@@ -113,7 +113,7 @@ fn route(name: &str, address: &str, action: &str, query: &Query, options: Option
         "settings" => {
             let path = until(action, &['?']);
             let section = if path == "settings" { "" } else { after(path, "settings/")? };
-            Link::Settings(section.to_owned())
+            Link::Settings(crate::settings::destination(section))
         }
         "premium_offer" => Link::Premium { referrer: query.owned("ref") },
         "restore_purchases" => Link::RestorePurchase,

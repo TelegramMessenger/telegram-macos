@@ -22,6 +22,7 @@ state button = [:]
 state admins = [] from peers.get(editor == nil ? [] : [editor.id])
 state edits = nil
 state phase = "idle"
+state asking = false
 state unsaved = false from ui.unsaved(hasDraft())
 
 func rights() = edits ?? editor.rights
@@ -37,9 +38,12 @@ on toggle(id) {
 }
 
 on open(id) {
-    if id == "dismiss" && canDismiss() {
-        let answer = await ui.ask(removals.admin())
-        if answer.ok && canDismiss() { save(nil) }
+    if id == "dismiss" && canDismiss() && !asking {
+        asking = true
+        var answer = nil
+        try { answer = await ui.ask(removals.admin()) } catch _ {}
+        asking = false
+        if answer != nil && answer.ok && canDismiss() { save(nil) }
     }
 }
 

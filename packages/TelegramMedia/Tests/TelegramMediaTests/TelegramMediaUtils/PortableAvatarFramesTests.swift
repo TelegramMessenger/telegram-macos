@@ -40,7 +40,7 @@ final class PortableAvatarFramesTests: XCTestCase {
 
     private func session() throws -> (session: PortableVideoEditSession, composition: AnyObject) {
         let session = try XCTUnwrap(PortableVideoEditSession(url: URL(fileURLWithPath: "/fixture/film.mp4"), decoder: Film(), pictures: Platform.headless().pictures,
-                                                             player: PortableMediaPlayer(surface: StandInScreen(), open: { _, _, _, _ in nil })))
+                                                             player: PortableMediaPlayer(surface: StandInScreen(), decoder: Film())))
         return (session, try XCTUnwrap(session.composition(size: CGSize(width: 32, height: 16), transform: AffineTransform())))
     }
 

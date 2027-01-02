@@ -277,38 +277,33 @@ extension ShareHost {
         }
     }
 
-    func paidMessageStars(_ ids: [EnginePeer.Id]) -> Signal<[EnginePeer.Id: StarsAmount], NoError> {
+    func deliveryTerms(_ ids: [EnginePeer.Id], submitting: Bool, checkPrices: Bool = true) -> Signal<(prices: [EnginePeer.Id: StarsAmount], channels: [(TelegramChannel, CachedChannelData?)]), NoError> {
         let engine = context.engine, accountPeerId = engine.account.peerId
-        return engine.data.get(EngineDataMap(ids.map { Item.Peer.Peer(id: $0) }), EngineDataMap(ids.map { Item.Peer.CachedData(id: $0) })) |> map { peers, cached -> ([EnginePeer.Id: StarsAmount], [EnginePeer.Id]) in
+        return engine.data.get(EngineDataMap(ids.map { Item.Peer.Peer(id: $0) }), EngineDataMap(ids.map { Item.Peer.CachedData(id: $0) })) |> mapToSignal { peers, cached in
+            var channels: [(TelegramChannel, CachedChannelData?)] = []
             var prices: [EnginePeer.Id: StarsAmount] = [:], unresolved: [EnginePeer.Id] = []
-            for id in ids where id != accountPeerId {
+            for id in ids {
                 guard let peer = (peers[id] ?? nil)?._asPeer() else { continue }
                 let cachedData = cached[id] ?? nil
+                if submitting, let channel = peer as? TelegramChannel { channels.append((channel, cachedData as? CachedChannelData)) }
+                guard checkPrices, id != accountPeerId else { continue }
                 if let price = paidMessagePrice(peer: peer, cachedData: cachedData, isSecretChat: id.namespace == Namespaces.Peer.SecretChat) {
                     prices[id] = price
                 } else if case .stars(.none)? = localRequirementToContact(peer: peer, cachedData: cachedData), peer.isPremium {
                     unresolved.append(id)
                 }
             }
-            return (prices, unresolved)
-        } |> mapToSignal { [engine] prices, unresolved in
-            guard !unresolved.isEmpty else { return .single(prices) }
-            return engine.peers.isPremiumRequiredToContact(unresolved) |> take(1) |> timeout(15, queue: .mainQueue(), alternate: .single([:])) |> map { req in
+            guard !unresolved.isEmpty else { return .single((prices, channels)) }
+            return engine.peers.isPremiumRequiredToContact(unresolved) |> take(1) |> timeout(15, queue: .mainQueue(), alternate: .single([:])) |> map { [prices, channels] req in
                 var prices = prices
                 for (id, r) in req { if case let .stars(price) = r, price.value > 0 { prices[id] = price } }
-                return prices
+                return (prices, channels)
             }
         }
     }
 
     static func shareTimestamp(_ local: TimeInterval, _ timeDifference: TimeInterval) -> Int32 {
         Int32(local + timeDifference)
-    }
-
-    func restrictions(_ ids: [EnginePeer.Id]) -> Signal<([(TelegramChannel, CachedChannelData?)], Set<EnginePeer.Id>), NoError> {
-        let engine = context.engine
-        let channels = engine.data.get(EngineDataMap(ids.map { Item.Peer.Peer(id: $0) }), EngineDataMap(ids.map { Item.Peer.CachedData(id: $0) })) |> map { peers, cached in ids.compactMap { id in ((peers[id] ?? nil)?._asPeer() as? TelegramChannel).map { ($0, (cached[id] ?? nil) as? CachedChannelData) } } }
-        return combineLatest(channels, engine.messages.unsentMessageIds() |> take(1) |> map { Set($0.map(\.peerId)) })
     }
 
     static func slowModeFailure(_ peerAndData: [(TelegramChannel, CachedChannelData?)], unsentIds: Set<EnginePeer.Id>, hasComment: Bool, several: Bool = false, timestamp: Int32) -> Blocked? {

@@ -46,7 +46,7 @@ final class FolderEditor {
     }
 
     private func record(_ draft: Draft, _ hidden: HiddenChatsVisibility, included: [EnginePeer], excluded: [EnginePeer]) -> Value {
-        let data = draft.filter.data, title = draft.filter.customTitle, limits = context.premiumLimits
+        let filter = draft.filter, data = filter.data, limits = context.premiumLimits
         let categories = folderCategories.filter { data?.allCategories.contains($0.value) == true }.map { ($0.name, TelegramFilterCategory(category: $0.value)) }
         avatars?.update(categories.map(\.1) + (included + excluded).map { $0._asPeer() })
         func rows(_ peers: [EnginePeer]) -> Value {
@@ -56,7 +56,7 @@ final class FolderEditor {
             "ready": true, "gone": .bool(draft.isGone), "isNew": .bool(draft.isNew), "changed": .bool(draft.filter != draft.stored), "isPremium": .bool(context.isPremium),
             "isShared": .bool(data?.isShared == true), "isAllChats": .bool(draft.filter.isAllChats),
             "defaultLimit": .int(limits.value(.folderChats, premium: false)), "premiumLimit": .int(limits.value(.folderChats, premium: true)),
-            "title": .optionalString(title?.text), "titleEntities": ChatTextRecords.records(title?.entities ?? []), "animated": .bool(title?.enableAnimations == true),
+            "title": filter.isAllChats ? .null : .string(filter.title), "titleEntities": ChatTextRecords.records(filter.entities), "animated": .bool(filter.enableAnimations),
             "iconName": .string(FolderIcon(draft.filter).emoticon.iconName), "color": .optionalInt(data?.color?.rawValue),
             "colors": .list((0 ..< 7).map { ["index": .int($0), "hex": .string(theme.colors.peerColors($0).bottom.hexString)] }),
             "categoryPeers": .record(LoomRecord(Dictionary(uniqueKeysWithValues: categories.map { ($0, ["id": .peerKey($1.id), "categoryName": .string($0)]) }))),
@@ -72,7 +72,7 @@ final class FolderEditor {
     func perform(_ request: LoomActionRequest, call: LoomCall) {
         func reply(_ event: String) -> (Value) -> Void { { if !event.isEmpty { call.send(event, [$0]) } } }
         switch request.fields {
-        case .folderEditorEdit(let change): edit(change)
+        case .folderEditorEdit(let change): draft.filter = Self.edit(draft.filter, change)
         case .folderEditorAddInclude: pick(include: true)
         case .folderEditorAddExclude: pick(include: false)
         case .folderEditorPickIcon(let anchor):
@@ -88,25 +88,20 @@ final class FolderEditor {
         }
     }
 
-    private func change(_ body: (inout ChatListFilterData) -> Void) {
-        guard var data = draft.filter.data else { return }
-        body(&data)
-        draft.filter = draft.filter.withUpdatedData(data)
-    }
-    private func edit(_ change: LoomRecord) {
+    static func edit(_ filter: ChatListFilter, _ change: LoomRecord) -> ChatListFilter {
+        guard case .filter(let id, var title, let icon, var data) = filter else { return filter }
         if let text = change["title"]?.asString {
-            draft.filter = draft.filter.withUpdatedTitle(string: text, entities: ChatTextRecords.messageEntities(text, change["entities"]), enableAnimations: change["animated"] == true)
+            title = ChatFolderTitle(text: text, entities: ChatTextRecords.messageEntities(text, change["entities"]), enableAnimations: change["animated"] == true)
         }
-        self.change { data in
-            if let color = change["color"] { data.color = color.asInt.flatMap { PeerNameColor(rawValue: Int32($0)) } }
-            if let id = change["removed"].flatMap({ Int64($0.text) }).map({ EnginePeer.Id($0) }) {
-                data.includePeers.setPeers(data.includePeers.peers.filter { $0 != id })
-                data.excludePeers.removeAll { $0 == id }
-            }
-            if let names = change["categories"]?.asList {
-                data.allCategories = folderCategories.reduce(into: []) { if names.contains(.string($1.name)) { $0.insert($1.value) } }
-            }
+        if let color = change["color"] { data.color = color.asInt.flatMap { PeerNameColor(rawValue: Int32($0)) } }
+        if let removed = change["removed"].flatMap({ Int64($0.text) }).map({ EnginePeer.Id($0) }) {
+            data.includePeers.setPeers(data.includePeers.peers.filter { $0 != removed })
+            data.excludePeers.removeAll { $0 == removed }
         }
+        if let names = change["categories"]?.asList {
+            data.allCategories = folderCategories.reduce(into: []) { if names.contains(.string($1.name)) { $0.insert($1.value) } }
+        }
+        return .filter(id: id, title: title, emoticon: icon, data: data)
     }
     private func pick(include: Bool) {
         guard case let opened = draft.filter, let data = opened.data else { return }
@@ -176,9 +171,10 @@ final class FolderEditor {
     private func export(_ ids: [EnginePeer.Id], failed: @escaping (Value) -> Void) {
         disposables.add((peers.exportChatFolder(filterId: draft.filter.folderId, title: "", peerIds: ids) |> deliverOnMainQueue).start(next: { [weak self] link in
             guard let self else { return }
-            change { data in
+            if var data = draft.filter.data {
                 data.isShared = true
                 for id in link.peerIds.reversed() { _ = data.includePeers.addPeer(id) }
+                draft.filter = draft.filter.withUpdatedData(data)
             }
             draft.links?.append(link)
             store(draft.filter, replacing: draft.stored)

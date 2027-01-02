@@ -61,6 +61,19 @@ test "a wallpaper stays until the answer is yes" {
     expect(element("cloud-color-4090761-0").exists)
 }
 
+test "a second Delete of the same wallpaper during the question does not ask or delete again" {
+    scenario("slowConfirmed")
+    set(gallery: ["ready": true, "phase": 0, "items": [["id": "cloud-color-4090761-0", "kind": "color", "cloud": true, "selected": false, "colors": [4090761], "rotation": 0, "thumb": ""]]])
+    handle("deleteWallpaper", args: ["cloud-color-4090761-0"])
+    handle("deleteWallpaper", args: ["cloud-color-4090761-0"])
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("themes.deleteWallpaper", args: ["cloud-color-4090761-0"], count: 1)
+    advance(100)
+    expectCall("ui.ask", count: 1)
+    expectCall("themes.deleteWallpaper", count: 1)
+}
+
 test "a wallpaper goes after a yes" {
     scenario("confirmed")
     set(gallery: ["ready": true, "phase": 0, "items": [["id": "cloud-color-4090761-0", "kind": "color", "cloud": true, "selected": false, "colors": [4090761], "rotation": 0, "thumb": ""]]])

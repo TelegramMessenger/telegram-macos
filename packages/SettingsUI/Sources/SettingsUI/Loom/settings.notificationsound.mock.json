@@ -8,6 +8,7 @@
     "nocloud": {"state": {"sounds": {"ready": true, "tone": "classic.2", "maxSavedCount": 5, "cloud": null}}},
     "loading": {"state": {"sounds": {"ready": false, "tone": "default", "maxSavedCount": 0, "cloud": null}}},
     "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
+    "slowConfirmed": {"libraries": {"ui.ask": {"value": {"ok": true}, "delayMs": 100}}},
     "cancelled": {"libraries": {"ui.ask": {"value": {"ok": false}}}},
     "remove-pending": {"state": {"busy": "cloud.8"}},
     "upload-pending": {"theme": "dark", "state": {"busy": "upload"}}

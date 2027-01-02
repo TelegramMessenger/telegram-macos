@@ -23,7 +23,7 @@ extension LoomTelegramEngineReadBackend {
         case .botsRecommendedAppIds: return bind(engine.peers.recommendedAppPeerIds()) { value in projectOptional(value) { projectList($0) { project($0) } } }
         case .botsUsernameAvailability: return bind(engine.peers.checkBotUsername((arguments.string(0))!), project)
         case .callsCachedDisplayPeers: return bind(engine.calls.cachedGroupCallDisplayAsAvailablePeers(peerId: (arguments.peerId(0).map(peerID))!)) { value in projectList(value) { project($0) } }
-        case .callsCurrent: return bind(liveCurrentGroupCall((arguments.peerId(0).map(peerID))!)) { value in projectOptional(value) { project($0) } }
+        case .callsCurrent: return bind(engine.data.subscribe(EngineItem.Peer.GroupCallDescription(id: (arguments.peerId(0).map(peerID))!))) { value in projectOptional(value) { project($0) } }
         case .callsHistory: return bind(callHistory(scope: arguments.string(0) ?? "all", count: arguments.integer(1) ?? 30, cursor: arguments.messageCursor(2), visibility: visibility))
         case .callsServerTime: return bind(engine.calls.serverTime(), project)
         case .chatsAdministeredPublicChannels: return bind(engine.peers.adminedPublicChannels(scope: .all)) { value in projectList(value) { project($0) } }
@@ -40,7 +40,7 @@ extension LoomTelegramEngineReadBackend {
         case .chatsFolders: return bind(engine.peers.updatedChatListFilters()) { value in projectList(value) { project($0) } }
         case .chatsFoldersSynced: return bind(engine.peers.chatListFiltersAreSynced(), project)
         case .chatsInactiveChannels: return bind(engine.peers.inactiveChannelList()) { value in projectList(value) { project($0) } }
-        case .chatsIsInCollapsedCommunity: return bind(liveIsHiddenByCollapsedCommunity((arguments.peerId(0).map(peerID))!), project)
+        case .chatsIsInCollapsedCommunity: return bind(engine.data.isHiddenByCollapsedCommunity((arguments.peerId(0).map(peerID))!), project)
         case .chatsLastMessages: return bind(lastMessages((arguments.peerId(0).map(peerID))!, count: arguments.integer(1) ?? 30)) { value in projectList(value, project) }
         case .chatsLeaveFolderSuggestions: return bind(engine.peers.requestLeaveChatFolderSuggestions(folderId: (arguments.int32(0))!)) { value in projectList(value) { project($0) } }
         case .chatsList: return bind(liveChatList(group: arguments.string(0).map(chatGroup) ?? .root, filterPredicate: nil, count: arguments.integer(1) ?? 30, cursor: arguments.chatCursor(2), visibility: visibility))
@@ -50,8 +50,8 @@ extension LoomTelegramEngineReadBackend {
         case .chatsOnlineCount: return bind(engine.peers.chatOnlineMembers(peerId: (arguments.peerId(0).map(peerID))!), project)
         case .chatsPeerUnread: return bind(peerUnread((arguments.peerId(0).map(peerID))!))
         case .chatsPeers: return bind(engine.messages.chatListPeers(group: arguments.string(0).map(chatGroup) ?? .root, filterPredicate: nil, count: arguments.integer(1) ?? 30)) { value in .record(["peers": peers(value.0), "hasEarlier": .bool(value.1)]) }
-        case .chatsPinnedIds: return bind(pinnedChatIds(group: arguments.string(0).map(chatGroup) ?? .root))
-        case .chatsPinnedTopics: return bind(livePinnedTopics((arguments.peerId(0).map(peerID))!)) { value in projectList(value) { project($0) } }
+        case .chatsPinnedIds: return bind(engine.loomReadPinnedChatIds((arguments.string(0).map(chatGroup) ?? .root)._asGroup()) |> distinctUntilChanged) { value in projectList(value, project) }
+        case .chatsPinnedTopics: return bind(engine.loomReadPinnedTopics((arguments.peerId(0).map(peerID))!) |> distinctUntilChanged) { value in projectList(value) { project($0) } }
         case .chatsRecentPeers: return bind(engine.peers.recentPeers(), project)
         case .chatsRecentSearches: return bind(engine.peers.recentlySearchedPeers()) { value in projectList(value) { project($0) } }
         case .chatsRecommendedChannelIds: return bind(engine.peers.recommendedChannelPeerIds(peerId: arguments.peerId(0).map(peerID))) { value in projectOptional(value) { projectList($0) { project($0) } } }
@@ -106,7 +106,7 @@ extension LoomTelegramEngineReadBackend {
         case .messagesGet: return bind(engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: (arguments.messageId(0).map(messageID))!))) { value in projectOptional(value) { project($0) } }
         case .messagesGroup: return bind(engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.MessageGroup(id: (arguments.messageId(0).map(messageID))!))) { value in projectList(value) { project($0) } }
         case .messagesHasSavedPeers: return bind(engine.messages.savedMessagesHasPeersOtherThanSaved(), project)
-        case .messagesHistory: return bind(historyMessages(peerId: (arguments.peerId(0).map(peerID))!, count: arguments.integer(1) ?? 30, cursor: arguments.messageCursor(2)))
+        case .messagesHistory: return bind(historyPage(location: .peer(peerId: (arguments.peerId(0).map(peerID))!, threadId: nil), tag: nil, count: arguments.integer(1) ?? 30, cursor: arguments.messageCursor(2)))
         case .messagesInRange: return bind(messagesInRange(peerId: (arguments.peerId(0).map(peerID))!, from: (arguments.int32(1))!, to: (arguments.int32(2))!, count: arguments.integer(3) ?? 50, cursor: arguments.messageCursor(4)))
         case .messagesLink: return bind(engine.messages.exportMessageLink(peerId: (arguments.peerId(0).map(peerID))!, messageId: (arguments.messageId(1).map(messageID))!, isThread: arguments.bool(2) ?? false)) { value in projectOptional(value) { project($0) } }
         case .messagesLinkPreviews: return bind(messageLinkPreviews(peerId: (arguments.peerId(0).map(peerID))!, messageId: arguments.messageId(1).map(messageID), count: arguments.integer(2) ?? 30, cursor: arguments.messageCursor(3)))
@@ -124,7 +124,7 @@ extension LoomTelegramEngineReadBackend {
         case .messagesMedia: return bind(mediaMessages(peerId: (arguments.peerId(0).map(peerID))!, filter: arguments.string(1) ?? "media", count: arguments.integer(2) ?? 50, cursor: arguments.messageCursor(3)))
         case .messagesMediaCounts: return bind(mediaCounts((arguments.peerId(0).map(peerID))!))
         case .messagesPeerLiveLocations: return bind(engine.messages.topPeerActiveLiveLocationMessages(peerId: (arguments.peerId(0).map(peerID))!)) { value in .record(["peer": projectOptional(value.0, project), "messages": projectList(value.1, project)]) }
-        case .messagesPinned: return bind(taggedMessages(peerId: (arguments.peerId(0).map(peerID))!, tag: .pinned, count: arguments.integer(1) ?? 50, cursor: arguments.messageCursor(2)))
+        case .messagesPinned: return bind(historyPage(location: .peer(peerId: (arguments.peerId(0).map(peerID))!, threadId: nil), tag: .tag(.pinned), count: arguments.integer(1) ?? 50, cursor: arguments.messageCursor(2)))
         case .messagesQuickReplies: return bind(engine.accountData.shortcutMessageList(onlyRemote: arguments.bool(0) ?? false), project)
         case .messagesReactors: return bind(messageReactors(messageId: (arguments.messageId(0).map(messageID))!, reaction: arguments.string(1), count: arguments.integer(2) ?? 50, cursor: arguments.string(3)))
         case .messagesReadReceipts: return bind(messageReadReceipts(messageId: (arguments.messageId(0).map(messageID))!))
@@ -144,7 +144,7 @@ extension LoomTelegramEngineReadBackend {
         case .messagesSearchHashtag: return bind(engine.messages.searchHashtagPosts(hashtag: (arguments.string(0))!, state: nil, limit: arguments.int32(1) ?? 50)) { value in project(value.0) }
         case .messagesStyleExample: return bind(engine.messages.getAIComposeToneExample(slug: (arguments.string(0))!, num: (arguments.int32(1))!)) { value in projectOptional(value) { project($0) } }
         case .messagesSummarize: return bind(summarizeMessage(messageId: (arguments.messageId(0).map(messageID))!, toLang: arguments.string(1)))
-        case .messagesSummary: return bind(messageSummary((arguments.messageId(0).map(messageID))!))
+        case .messagesSummary: return bind(engine.data.subscribe(EngineItem.Messages.Message(id: (arguments.messageId(0).map(messageID))!))) { value in projectOptional(value, projectMessageSummary) }
         case .messagesThread: return bind(threadMessages(peerId: (arguments.peerId(0).map(peerID))!, threadId: (arguments.int64(1))!, count: arguments.integer(2) ?? 30, cursor: arguments.messageCursor(3), visibility: visibility))
         case .messagesThreadInfo: return bind(threadInfo(peerId: (arguments.peerId(0).map(peerID))!, threadId: (arguments.int64(1))!, visibility: visibility))
         case .messagesThreadTree: return bind(messageThreadTree(peerId: (arguments.peerId(0).map(peerID))!, rootMessageId: (arguments.messageId(1).map(messageID))!, maxDepth: arguments.integer(2) ?? 4, maxNodes: arguments.integer(3) ?? 100))
@@ -163,7 +163,7 @@ extension LoomTelegramEngineReadBackend {
         case .profileCommonChats: return bind(commonChats(peerId: (arguments.peerId(0).map(peerID))!, count: arguments.integer(1) ?? 50))
         case .profileDismissedSuggestions: return bind(engine.notices.getServerDismissedSuggestions()) { value in projectList(value) { project($0) } }
         case .profileFindChannel: return bind(engine.peers.findChannelById(channelId: (arguments.int64(0))!)) { value in projectOptional(value) { project($0) } }
-        case .profileInfo: return bind(peerInfo((arguments.peerId(0).map(peerID))!))
+        case .profileInfo: return bind(engine.loomReadPeerView((arguments.peerId(0).map(peerID))!)) { value in projectPeerInfo(value) }
         case .profileNotificationSounds: return bind(engine.peers.notificationSoundList()) { value in projectOptional(value) { project($0) } }
         case .profilePeer: return bind(engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: (arguments.peerId(0).map(peerID))!))) { value in projectOptional(value) { project($0) } }
         case .profilePhotos: return bind(engine.peers.requestPeerPhotos(peerId: (arguments.peerId(0).map(peerID))!)) { value in projectList(value) { project($0) } }
@@ -184,7 +184,7 @@ extension LoomTelegramEngineReadBackend {
         case .savedMessagesMessages: return bind(savedMessagesFiltered(tag: arguments.string(0), count: arguments.integer(1) ?? 30, cursor: arguments.messageCursor(2), visibility: visibility))
         case .savedMessagesTagCounts: return bind(engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.SavedMessageTagStats(peerId: engine.account.peerId, threadId: nil))) { value in projectSavedTagStats(value) }
         case .savedMessagesTags: return bind(engine.stickers.savedMessageTags()) { value in projectSavedMessageTags(value.0, files: value.1) }
-        case .searchChats: return bind(searchLocalChats(query: (arguments.string(0))!, scope: arguments.string(1) ?? "everywhere")) { value in projectList(value) { project($0) } }
+        case .searchChats: return bind(engine.contacts.searchLocalPeers(query: (arguments.string(0))!, scope: searchMessagesScope(arguments.string(1) ?? "everywhere"), predicate: nil)) { value in projectList(value) { project($0) } }
         case .searchCount: return bind(searchMessagesCountFiltered(query: (arguments.string(0))!, filter: arguments.string(1) ?? "all", peerId: arguments.peerId(2).map(peerID), fromPeerId: arguments.peerId(3).map(peerID), minDate: arguments.int32(4), maxDate: arguments.int32(5), scope: arguments.string(6) ?? "everywhere", folderId: arguments.int32(7))) { value in projectOptional(value, project) }
         case .searchGifs: return bind(searchGifsPaginated(query: (arguments.string(0))!, cursor: arguments.string(1)))
         case .searchHashtag: return bind(searchHashtagPaginated(hashtag: (arguments.string(0))!, peerId: arguments.peerId(1).map(peerID), count: arguments.int32(2) ?? 50, cursor: arguments.string(3), visibility: visibility))

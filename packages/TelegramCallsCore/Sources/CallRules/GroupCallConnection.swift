@@ -8,10 +8,14 @@ package enum GroupCallJoinConnectionAction: Equatable {
     case remove
 
     package static func resolve(connectionMode: JoinGroupCallResult.ConnectionMode, hasStreamPlayer: Bool) -> GroupCallJoinConnectionAction {
-        switch (connectionMode, hasStreamPlayer) {
-        case (.rtc, false): return .rtc
-        case (.broadcast(isExternalStream: true), true): return .streamPlayerBroadcast(isExternalStream: true)
-        case (.broadcast(isExternalStream: false), false): return .callContextBroadcast(isExternalStream: false)
+        let (mode, isExternal): (UInt8, Bool) = switch connectionMode {
+        case .rtc: (0, false)
+        case let .broadcast(isExternalStream): (isExternalStream ? 1 : 2, isExternalStream)
+        }
+        switch callRule(80, [mode, hasStreamPlayer ? 1 : 0])[0] {
+        case 0: return .rtc
+        case 1: return .streamPlayerBroadcast(isExternalStream: isExternal)
+        case 2: return .callContextBroadcast(isExternalStream: isExternal)
         default: return .remove
         }
     }
@@ -26,7 +30,7 @@ package func groupCallJoinErrorCode(_ error: JoinGroupCallError) -> String? {
 }
 
 package struct GroupCallNetworkTransition: Equatable {
-    package enum CheckCallAction: Equatable {
+    package enum CheckCallAction: UInt8 {
         case none
         case start
         case stop
@@ -37,14 +41,10 @@ package struct GroupCallNetworkTransition: Equatable {
     package let checkCallAction: CheckCallAction
 
     package init(isConnected: Bool, isCurrentlyConnecting: Bool?) {
-        let isConnecting = !isConnected
         self.mappedState = isConnected ? .connected : .connecting
-        self.nextIsCurrentlyConnecting = isConnecting
-        if isCurrentlyConnecting != isConnecting {
-            self.checkCallAction = isConnecting ? .start : .stop
-        } else {
-            self.checkCallAction = .none
-        }
+        self.nextIsCurrentlyConnecting = !isConnected
+        let answer = callRule(81, [isConnected ? 1 : 0, isCurrentlyConnecting.map { $0 ? 2 : 1 } ?? 0])
+        self.checkCallAction = CheckCallAction(rawValue: answer[0])!
     }
 }
 

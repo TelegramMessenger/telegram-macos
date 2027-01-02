@@ -128,8 +128,8 @@ final class ChatListFolderDropSurface {
         guard force || lastUpdate != key else { return }
         lastUpdate = key
         resolveTarget(point, source: source)
-        if let highlight, highlight.isDeferred {
-            scheduleHighlightRetry(after: highlight.remaining)
+        if let deadline = highlight?.overlay.page.value(of: "retryAt")?.asDouble {
+            scheduleHighlightRetry(after: deadline - PlatformClock.now)
         }
     }
 

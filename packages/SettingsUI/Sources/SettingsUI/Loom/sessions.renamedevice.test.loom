@@ -42,3 +42,62 @@ test "a long name moves the keyboard back to the field" {
     handle("primary")
     expectCall("ui.focus", args: ["name"], count: 1)
 }
+
+test "repeated spaces do not put a saved device name over the limit" {
+    handle("appear")
+    type("name", "Study desktop - home  workstation")
+    expect(name == "Study desktop - home  workstation")
+    expect(regexFindAll(element("").text, "-?[0-9]+") == [])
+    handle("submit", args: ["name"])
+    handle("primary")
+    expectCall("device.rename", args: ["Study desktop - home workstation"], count: 1)
+    expectCall("ui.done", count: 1)
+    expect(!hasDraft())
+}
+
+test "only a change to the saved device name asks before closing" {
+    scenario("named")
+    handle("appear")
+    set(name: "  Work  laptop ")
+    expect(!hasDraft())
+    set(name: "   ")
+    expect(hasDraft())
+    handle("primary")
+    expectCall("device.rename", args: [""], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "the device name counter and Save use the same UTF-16 length" {
+    handle("appear")
+    set(name: "  " + padEnd("", 28, "a") + "  🌙 ")
+    expect(regexFindAll(element("").text, "-?[0-9]+") == ["1"])
+    set(name: "  " + padEnd("", 30, "a") + "  🌙 ")
+    expect(regexFindAll(element("").text, "-?[0-9]+") == ["-1"])
+    handle("primary")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("ui.focus", args: ["name"], count: 1)
+    expectCall("device.rename", count: 0)
+    expectCall("ui.done", count: 0)
+    expect(hasDraft())
+    set(name: "  " + padEnd("", 29, "a") + "  🌙 ")
+    handle("primary")
+    expectCall("device.rename", args: [padEnd("", 29, "a") + " 🌙"], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a device name keeps a mark after a space" {
+    set(name: "Work  " + fromCodepoints([769]) + "Desk")
+    handle("primary")
+    expectCall("device.rename", args: ["Work " + fromCodepoints([769]) + "Desk"], count: 1)
+}
+
+test "sixteen emoji fit a device name but seventeen do not" {
+    set(name: "🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙")
+    handle("primary")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("device.rename", count: 0)
+    set(name: " 🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙 ")
+    handle("submit", args: ["name"])
+    expectCall("device.rename", args: ["🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙🌙"], count: 1)
+    expectCall("ui.done", count: 1)
+}

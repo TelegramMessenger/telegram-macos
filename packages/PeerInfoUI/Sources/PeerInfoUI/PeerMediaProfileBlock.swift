@@ -9,12 +9,9 @@ struct ProfileMediaSubtitle: Equatable {
 }
 
 protocol PeerMediaProfileBlock: AnyObject {
-    var profileBlockScreen: LoomScreenController { get }
-    var profileBlockFrame: NSRect { get set }
+    var profileScreen: LoomScreenController? { get }
     var paneOwner: ObjectIdentifier? { get set }
-    func setAccessibilityHost(_ host: AnyObject?)
 
-    var isProfileBlockVisible: Bool { get }
     func setProfileBlockVisible(_ visible: Bool)
     var profileSubtitle: ProfileMediaSubtitle { get }
 

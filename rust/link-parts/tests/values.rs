@@ -240,7 +240,7 @@ fn a_link_by_id_does_not_capture_other_commands() {
         let address = format!("{name}?id=42");
         assert_eq!(tg(&address), Some(Link::Named(Named::UnsupportedScheme, name.into())), "{address}");
     }
-    assert_eq!(tg("settings"), Some(Link::Settings(String::new())));
+    assert_eq!(tg("settings"), Some(Link::Settings(telegram_link_parts::Settings::General)));
     assert!(matches!(tg("sendgrams?to=EQD&amount=1"), Some(Link::SendGrams(_))));
     let post = Link::Resolved { name: "_private_1234".into(), post: Some(7), opens_profile: false, action: None };
     assert_eq!(tg("privatepost?channel=1234&post=7"), Some(post));
@@ -258,4 +258,50 @@ fn only_the_stake_path_opens_staking() {
     assert_ne!(web("sendgrams/staker"), staking);
     assert_ne!(tg("sendgrams/stake/more"), staking);
     assert_ne!(web("sendgrams?startapp=stake"), staking);
+}
+
+#[test]
+fn settings_paths_only_select_known_destinations() {
+    use telegram_link_parts::Settings::*;
+    for (path, destination) in [
+        ("notifications/private-chats/new", Category { name: "privateChats", focus: "", stories: false }),
+        ("notifications/groups/show-sender", Category { name: "groupChats", focus: "", stories: false }),
+        ("notifications/channels/important", Category { name: "channels", focus: "", stories: false }),
+        ("notifications/stories/show", Category { name: "stories", focus: "", stories: true }),
+        ("notifications/stories/preview", Category { name: "stories", focus: "", stories: true }),
+        ("notifications/stories/important", Category { name: "stories", focus: "important", stories: true }),
+        ("notifications/stories/new", Category { name: "stories", focus: "enabled", stories: true }),
+        ("notifications/groups/show", Category { name: "groupChats", focus: "enabled", stories: false }),
+        ("notifications/groups/delete-exceptions", Category { name: "groupChats", focus: "deleteAll", stories: false }),
+        ("notifications/reactions/stories", Page("settings.reactionnotifications", Some(""))),
+        ("notifications/reactions/show-sender", Page("settings.reactionnotifications", Some("showSender"))),
+        ("notifications/reactions/sound", Page("settings.reactionnotifications", Some("sound"))),
+        ("notifications/reactions/secret", Page("settings.reactionnotifications", Some(""))),
+        ("devices//auto-terminate/ignored", Page("settings.sessions", Some("ttl"))),
+        ("devices/terminate-sessions-extra", Devices),
+        ("devices/\u{301}terminate-sessions", General),
+        ("privacy/auto-delete/delete-all", AutoDelete),
+        ("privacy/auto-delete/unknown", AutoDelete),
+        ("privacy//2sv/reset", TwoStep),
+        ("privacy/two-step", TwoStep),
+        ("password", Password),
+        ("privacy/passcode", Passcode),
+        ("privacy/email", LoginEmail),
+        ("privacy/login-email", LoginEmail),
+        ("login_email", LoginEmail),
+        ("devices/terminate-sessions", TerminateSessions),
+        ("change_number", ChangeNumber),
+        ("edit-profile/change-number", ChangeNumber),
+        ("enable_log", EnableLog),
+        ("privacy/calls", SelectivePrivacy("voiceCalls")),
+        ("privacy/p2p", SelectivePrivacy("voiceCalls")),
+        ("privacy/Phone", Privacy),
+        ("settings.sessions", General),
+        ("terminateSessions", General),
+        ("page/settings.sessions", General),
+    ] {
+        let address = format!("settings/{path}");
+        assert_eq!(tg(&address), Some(Link::Settings(destination)), "{path}");
+        assert_eq!(scheme_link(&format!("tg://{address}"), NONE), Some(Link::Nothing), "{path}");
+    }
 }

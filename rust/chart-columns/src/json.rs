@@ -4,6 +4,131 @@ use std::collections::HashMap;
 use telegram_characters::canonical;
 
 const DEPTH_LIMIT: usize = 512;
+const SMALL_OBJECT_LIMIT: usize = 16;
+const POW10: [f64; 16] = [
+    1.0,
+    10.0,
+    100.0,
+    1_000.0,
+    10_000.0,
+    100_000.0,
+    1_000_000.0,
+    10_000_000.0,
+    100_000_000.0,
+    1_000_000_000.0,
+    10_000_000_000.0,
+    100_000_000_000.0,
+    1_000_000_000_000.0,
+    10_000_000_000_000.0,
+    100_000_000_000_000.0,
+    1_000_000_000_000_000.0,
+];
+
+#[inline]
+fn is_space(byte: u8) -> bool {
+    matches!(byte, b' ' | b'\t' | b'\n' | b'\r')
+}
+
+#[inline]
+fn skip_space(bytes: &[u8], mut at: usize) -> usize {
+    if at < bytes.len() && bytes[at] > b' ' {
+        return at;
+    }
+    while at < bytes.len() && is_space(bytes[at]) {
+        at += 1;
+    }
+    at
+}
+
+#[inline]
+fn has_zero_byte(word: u64) -> u64 {
+    word.wrapping_sub(0x0101_0101_0101_0101) & !word & 0x8080_8080_8080_8080
+}
+
+#[inline]
+fn find_string_special(bytes: &[u8]) -> usize {
+    let mut offset = 0;
+    let (chunks, rest) = bytes.as_chunks::<8>();
+    for chunk in chunks {
+        let word = u64::from_le_bytes(*chunk);
+        let control = word.wrapping_sub(0x2020_2020_2020_2020) & !word & 0x8080_8080_8080_8080;
+        let quote = has_zero_byte(word ^ 0x2222_2222_2222_2222);
+        let slash = has_zero_byte(word ^ 0x5c5c_5c5c_5c5c_5c5c);
+        let mask = control | quote | slash;
+        if mask != 0 {
+            return offset + (mask.trailing_zeros() as usize >> 3);
+        }
+        offset += 8;
+    }
+    for (i, &byte) in rest.iter().enumerate() {
+        if byte < 0x20 || byte == b'"' || byte == b'\\' {
+            return offset + i;
+        }
+    }
+    bytes.len()
+}
+
+#[inline]
+fn parse_column_number(bytes: &[u8], start: usize) -> Option<(f64, usize)> {
+    let mut at = start;
+    let negative = match bytes.get(at) {
+        Some(&b'-') => {
+            at += 1;
+            true
+        }
+        Some(_) => false,
+        None => return None,
+    };
+    let int_start = at;
+    let mut int_val: u64 = 0;
+    while at < bytes.len() {
+        let digit = bytes[at].wrapping_sub(b'0');
+        if digit >= 10 {
+            break;
+        }
+        int_val = int_val.wrapping_mul(10).wrapping_add(u64::from(digit));
+        at += 1;
+    }
+    let int_digits = at - int_start;
+    if int_digits == 0 || (int_digits > 1 && bytes[int_start] == b'0') {
+        return None;
+    }
+    let next = bytes.get(at).copied();
+    if !matches!(next, Some(b'.' | b'e' | b'E')) {
+        if at - start > 17 {
+            return None;
+        }
+        let signed = int_val as i64;
+        return Some((if negative { -signed } else { signed } as f64, at));
+    }
+    if next != Some(b'.') {
+        return None;
+    }
+    at += 1;
+    let frac_start = at;
+    let mut mantissa = int_val;
+    while at < bytes.len() {
+        let digit = bytes[at].wrapping_sub(b'0');
+        if digit >= 10 {
+            break;
+        }
+        mantissa = mantissa.wrapping_mul(10).wrapping_add(u64::from(digit));
+        at += 1;
+    }
+    let frac_digits = at - frac_start;
+    if frac_digits == 0
+        || int_digits + frac_digits > 15
+        || frac_digits >= POW10.len()
+        || matches!(bytes.get(at), Some(b'e' | b'E'))
+    {
+        return None;
+    }
+    if mantissa == 0 {
+        return Some((0.0, at));
+    }
+    let value = mantissa as f64 / POW10[frac_digits];
+    Some((if negative { -value } else { value }, at))
+}
 
 #[derive(Debug)]
 pub enum Json {
@@ -19,7 +144,14 @@ pub enum Json {
 impl Json {
     pub fn take(&mut self, key: &str) -> Option<Json> {
         let Self::Object(pairs) = self else { return None };
-        let index = pairs.iter().position(|pair| canonical(&pair.0) == key)?;
+        let key_ascii = key.is_ascii();
+        let index = pairs.iter().position(|pair| {
+            if key_ascii && pair.0.is_ascii() {
+                pair.0 == key
+            } else {
+                canonical(&pair.0) == key
+            }
+        })?;
         Some(pairs.swap_remove(index).1)
     }
 
@@ -75,18 +207,20 @@ struct Parser<'a> {
 }
 
 impl Parser<'_> {
+    #[inline]
     fn peek(&self) -> Option<u8> {
         self.text.as_bytes().get(self.at).copied()
     }
 
+    #[inline]
     fn space(&mut self) {
-        while matches!(self.peek(), Some(b' ' | b'\t' | b'\n' | b'\r')) {
-            self.at += 1;
-        }
+        self.at = skip_space(self.text.as_bytes(), self.at);
     }
 
+    #[inline]
     fn take(&mut self, wanted: u8) -> bool {
-        let found = self.peek() == Some(wanted);
+        let bytes = self.text.as_bytes();
+        let found = self.at < bytes.len() && bytes[self.at] == wanted;
         self.at += usize::from(found);
         found
     }
@@ -97,38 +231,53 @@ impl Parser<'_> {
             b'{' if depth < DEPTH_LIMIT => self.object(depth + 1),
             b'[' if depth < DEPTH_LIMIT => self.array(depth + 1),
             b'"' => self.marked_string().map(Json::String),
-            b't' => self.word("true", Json::Bool(true)),
-            b'f' => self.word("false", Json::Bool(false)),
-            b'n' => self.word("null", Json::Null),
+            b't' => self.word(b"true", Json::Bool(true)),
+            b'f' => self.word(b"false", Json::Bool(false)),
+            b'n' => self.word(b"null", Json::Null),
             b'-' | b'0'..=b'9' => self.number(),
             _ => None,
         }
     }
 
-    fn word(&mut self, word: &str, value: Json) -> Option<Json> {
-        let found = self.text.get(self.at..)?.starts_with(word);
+    #[inline]
+    fn word(&mut self, word: &[u8], value: Json) -> Option<Json> {
+        let bytes = self.text.as_bytes();
+        let found = bytes.get(self.at..self.at + word.len()) == Some(word);
         self.at += word.len();
         found.then_some(value)
     }
 
+    #[inline]
     fn digits(&mut self) -> usize {
+        let bytes = self.text.as_bytes();
         let start = self.at;
-        while matches!(self.peek(), Some(b'0'..=b'9')) {
+        while self.at < bytes.len() && bytes[self.at].wrapping_sub(b'0') < 10 {
             self.at += 1;
         }
         self.at - start
     }
 
     fn number(&mut self) -> Option<Json> {
+        let bytes = self.text.as_bytes();
         let start = self.at;
-        self.take(b'-');
-        let zero = self.peek() == Some(b'0');
-        let count = self.digits();
-        if count == 0 || (zero && count > 1) {
+        let negative = self.take(b'-');
+        let digit_start = self.at;
+        let mut val: u64 = 0;
+        while self.at < bytes.len() {
+            let digit = bytes[self.at].wrapping_sub(b'0');
+            if digit >= 10 {
+                break;
+            }
+            val = val.wrapping_mul(10).wrapping_add(u64::from(digit));
+            self.at += 1;
+        }
+        let count = self.at - digit_start;
+        if count == 0 || (count > 1 && bytes[digit_start] == b'0') {
             return None;
         }
-        if self.at - start <= 17 && !matches!(self.peek(), Some(b'.' | b'e' | b'E')) {
-            return Some(Json::Number(Number::Signed(self.text[start..self.at].parse().ok()?)));
+        if self.at - start <= 17 && !matches!(bytes.get(self.at), Some(b'.' | b'e' | b'E')) {
+            let signed = val as i64;
+            return Some(Json::Number(Number::Signed(if negative { -signed } else { signed })));
         }
         if self.take(b'.') && self.digits() == 0 {
             return None;
@@ -154,44 +303,35 @@ impl Parser<'_> {
         Some(Json::Number(number))
     }
 
-    fn integer(&mut self) -> Option<f64> {
-        let bytes = self.text.as_bytes().get(self.at..)?;
-        let negative = bytes.first() == Some(&b'-');
-        let mut value: i64 = 0;
-        let mut end = usize::from(negative);
-        while let Some(digit @ b'0'..=b'9') = bytes.get(end) {
-            value = value.wrapping_mul(10).wrapping_add(i64::from(digit - b'0'));
-            end += 1;
-        }
-        let first = usize::from(negative);
-        let is_padded = end > first + 1 && bytes[first] == b'0';
-        if end == first || end > 17 || is_padded || matches!(bytes.get(end), Some(b'.' | b'e' | b'E')) {
-            return None;
-        }
-        self.at += end;
-        Some(if negative { -value } else { value } as f64)
-    }
-
     fn column(&mut self, depth: usize) -> Option<Json> {
         let id = self.marked_string()?;
         let mut values = Vec::new();
-        let mut is_whole = true;
-        self.space();
-        while self.take(b',') {
-            self.space();
-            if self.peek() == Some(b']') {
-                break;
-            }
-            if matches!(self.peek(), Some(b'[' | b'{')) {
+        let mut fast = true;
+        let bytes = self.text.as_bytes();
+        self.at = skip_space(bytes, self.at);
+        while self.at < bytes.len() && bytes[self.at] == b',' {
+            self.at = skip_space(bytes, self.at + 1);
+            if self.at >= bytes.len() {
                 return None;
             }
-            let whole = if is_whole { self.integer() } else { None };
-            is_whole = whole.is_some();
-            values.push(match whole {
-                Some(value) => value,
-                None => super::number(&self.value(depth)?, self.apple)?,
-            });
-            self.space();
+            let next = bytes[self.at];
+            if next == b']' {
+                self.at += 1;
+                return Some(Json::Column(id, values));
+            }
+            if next == b'[' || next == b'{' {
+                return None;
+            }
+            if fast {
+                if let Some((value, end)) = parse_column_number(bytes, self.at) {
+                    values.push(value);
+                    self.at = skip_space(bytes, end);
+                    continue;
+                }
+                fast = false;
+            }
+            values.push(super::number(&self.value(depth)?, self.apple)?);
+            self.at = skip_space(bytes, self.at);
         }
         self.take(b']').then_some(Json::Column(id, values))
     }
@@ -223,7 +363,7 @@ impl Parser<'_> {
     fn object(&mut self, depth: usize) -> Option<Json> {
         self.at += 1;
         let mut pairs: Vec<(String, Json)> = Vec::new();
-        let mut places = HashMap::new();
+        let mut places: Option<HashMap<String, usize>> = None;
         loop {
             self.space();
             if self.take(b'}') {
@@ -238,9 +378,46 @@ impl Parser<'_> {
                 return None;
             }
             let value = self.value(depth)?;
-            let place = *places.entry(canonical(&key).into_owned()).or_insert(pairs.len());
-            match pairs.get_mut(place) {
-                Some(pair) if !self.apple => pair.1 = value,
+            let existing = if let Some(map) = places.as_mut() {
+                let canonical_key = if key.is_ascii() { key.clone() } else { canonical(&key).into_owned() };
+                let entry = map.entry(canonical_key);
+                match entry {
+                    std::collections::hash_map::Entry::Occupied(occ) => Some(*occ.get()),
+                    std::collections::hash_map::Entry::Vacant(vac) => {
+                        vac.insert(pairs.len());
+                        None
+                    }
+                }
+            } else {
+                let key_ascii = key.is_ascii();
+                let mut found = None;
+                let mut lazy_canon = None;
+                for (index, pair) in pairs.iter().enumerate() {
+                    let same = if key_ascii && pair.0.is_ascii() {
+                        pair.0 == key
+                    } else {
+                        let target = lazy_canon.get_or_insert_with(|| canonical(&key));
+                        canonical(&pair.0) == *target
+                    };
+                    if same {
+                        found = Some(index);
+                        break;
+                    }
+                }
+                if found.is_none() && pairs.len() >= SMALL_OBJECT_LIMIT {
+                    let mut map = HashMap::with_capacity(pairs.len() * 2 + 1);
+                    for (index, pair) in pairs.iter().enumerate() {
+                        let k = if pair.0.is_ascii() { pair.0.clone() } else { canonical(&pair.0).into_owned() };
+                        map.entry(k).or_insert(index);
+                    }
+                    let k = if key_ascii { key.clone() } else { lazy_canon.unwrap_or_else(|| canonical(&key)).into_owned() };
+                    map.insert(k, pairs.len());
+                    places = Some(map);
+                }
+                found
+            };
+            match existing {
+                Some(place) if !self.apple => pairs[place].1 = value,
                 Some(_) => {}
                 None => pairs.push((key, value)),
             }
@@ -251,6 +428,7 @@ impl Parser<'_> {
         }
     }
 
+    #[inline]
     fn marked_string(&mut self) -> Option<String> {
         let text = self.string()?;
         match text.strip_prefix('\u{feff}') {
@@ -260,30 +438,47 @@ impl Parser<'_> {
     }
 
     fn string(&mut self) -> Option<String> {
+        let bytes = self.text.as_bytes();
         self.at += 1;
-        let mut out = String::new();
         let mut start = self.at;
+        let first = find_string_special(bytes.get(start..)?);
+        let pos = start + first;
+        let byte = *bytes.get(pos)?;
+        if byte == b'"' {
+            self.at = pos + 1;
+            let raw = &self.text[start..pos];
+            return Some(raw.strip_prefix('\u{feff}').unwrap_or(raw).to_owned());
+        }
+        if byte < 0x20 {
+            return None;
+        }
+        let mut out = String::with_capacity(first + 16);
+        out.push_str(self.segment_at(start, pos));
+        self.at = pos + 1;
+        out.push(self.escape()?);
+        start = self.at;
         loop {
-            match self.peek()? {
-                b'"' => {
-                    out.push_str(self.segment(start));
-                    self.at += 1;
-                    return Some(out);
-                }
-                b'\\' => {
-                    out.push_str(self.segment(start));
-                    self.at += 1;
-                    out.push(self.escape()?);
-                    start = self.at;
-                }
-                0..=0x1f => return None,
-                _ => self.at += 1,
+            let offset = find_string_special(bytes.get(start..)?);
+            let pos = start + offset;
+            let byte = *bytes.get(pos)?;
+            if byte == b'"' {
+                out.push_str(self.segment_at(start, pos));
+                self.at = pos + 1;
+                return Some(out);
             }
+            if byte < 0x20 {
+                return None;
+            }
+            out.push_str(self.segment_at(start, pos));
+            self.at = pos + 1;
+            out.push(self.escape()?);
+            start = self.at;
         }
     }
 
-    fn segment(&self, start: usize) -> &str {
-        let raw = &self.text[start..self.at];
+    #[inline]
+    fn segment_at(&self, start: usize, end: usize) -> &str {
+        let raw = &self.text[start..end];
         raw.strip_prefix('\u{feff}').unwrap_or(raw)
     }
 

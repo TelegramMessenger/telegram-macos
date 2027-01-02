@@ -303,15 +303,6 @@ TELEGRAM_RUST_ANSWER(telegram_loom_app_manifest);
 TELEGRAM_RUST_ANSWER(telegram_skin_folder_pack);
 TELEGRAM_RUST_ANSWER(telegram_skin_folder_split);
 
-TELEGRAM_RUST_ANSWER(telegram_lzw_expand);
-TELEGRAM_RUST_ANSWER(telegram_lzw_open);
-TELEGRAM_RUST_FILL(telegram_lzw_step);
-TELEGRAM_RUST_ANSWER(telegram_lzw_take);
-TELEGRAM_RUST_ANSWER(telegram_fax_open);
-TELEGRAM_RUST_FILL(telegram_fax_step);
-TELEGRAM_RUST_ANSWER(telegram_fax_take);
-TELEGRAM_RUST_ANSWER(telegram_fax_skip_end);
-
 TELEGRAM_RUST_ANSWER(telegram_draft_blocks);
 TELEGRAM_RUST_RAW_ANSWER(telegram_call_open);
 TELEGRAM_RUST_FILL(telegram_call_paint);
@@ -502,7 +493,6 @@ TELEGRAM_RUST_ANSWER(telegram_speech_routing_open);
 TELEGRAM_RUST_ANSWER(telegram_speech_routing_codes);
 TELEGRAM_RUST_ANSWER(telegram_speech_routing_verdict);
 TELEGRAM_RUST_FILL(telegram_speech_routing_route);
-TELEGRAM_RUST_FILL(telegram_speech_routing_policy);
 TELEGRAM_RUST_RAW_FILL(telegram_poll_rules_nice_percent);
 TELEGRAM_RUST_FILL(telegram_poll_rules_plan);
 TELEGRAM_RUST_RAW_FILL(telegram_localized_format);

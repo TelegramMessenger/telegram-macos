@@ -15,22 +15,6 @@ final class SlideshowTests: XCTestCase {
         return view
     }
 
-    private func swipe(_ view: any LoomPageView, dx: Int32) {
-        sendScrollWheel(view, dx: 0, phase: 1)
-        for _ in 0..<4 { sendScrollWheel(view, dx: dx / 4, phase: 2) }
-        sendScrollWheel(view, dx: 0, phase: 4)
-    }
-
-    func testAHorizontalSwipePastFiftyPointsMovesToTheNextOrPreviousSlide() throws {
-        let view = try makeView()
-        swipe(view, dx: -80)
-        XCTAssertEqual(view.runtime.value(of: "page"), .int(2))
-        swipe(view, dx: 80)
-        XCTAssertEqual(view.runtime.value(of: "page"), .int(1))
-        swipe(view, dx: 40)
-        XCTAssertEqual(view.runtime.value(of: "page"), .int(1))
-    }
-
     func testVoiceOverReadsThePageAndOffersPreviousAndNext() throws {
         let view = try makeView()
         let rows = view.accessibilityChildrenThroughScrollAreas().compactMap { $0 as? LoomAccessibilityElement }

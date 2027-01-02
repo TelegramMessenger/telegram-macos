@@ -224,3 +224,37 @@ test "an Apply with no answer gives Done back after 30 seconds and a late reply 
     expectCall("ui.done", count: 0)
     expectCall("ui.toast", count: 1)
 }
+
+test "a gift form that gets no answer gives Done back after 30 seconds and says so" {
+    scenario("silentForm")
+    handle("done")
+    advance(29999)
+    expect(saving && bar.loading)
+    expectCall("ui.toast", count: 0)
+    advance(1)
+    expect(!saving && !bar.loading && bar.enabled)
+    expectCall("ui.toast", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.ask", count: 0)
+    advance(70000)
+    expectCall("ui.ask", count: 0)
+    expectCall("ui.toast", count: 1)
+}
+
+test "a payment that gets no answer says so after 30 seconds, stays busy and is not sent again" {
+    scenario("silentPay")
+    handle("done")
+    advance(25)
+    expectCall("selectColor.pay", count: 1)
+    advance(29974)
+    expectCall("ui.toast", count: 0)
+    advance(1)
+    expectCall("ui.toast", args: ["Please check your internet connection and try again."], count: 1)
+    expect(saving && !canClose)
+    handle("done")
+    expectCall("selectColor.apply", count: 1)
+    expectCall("selectColor.pay", count: 1)
+    advance(15100)
+    expectCall("ui.toast", args: ["You successfully bought **Plush Pepe** for **500 Stars**"], count: 1)
+    expect(!saving && canClose)
+    expectCall("selectColor.pay", count: 1)
+}

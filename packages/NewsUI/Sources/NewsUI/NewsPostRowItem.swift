@@ -347,11 +347,6 @@ final class NewsPostRowItem: NewsRow {
         measuredReadLayout = nil
         payloadLock.unlock()
         guard let released else { return }
-        #if DEBUG
-        if NewsPostRowPayload.checksRoundTrip {
-            checkRoundTrip(released)
-        }
-        #endif
     }
 
     private var readMetricsLayout: NewsExpandedPostLayout {

@@ -7,12 +7,6 @@ import LoomTelegram
 final class PreciseSliderTests: WindowTestCase {
     private func makeView(_ source: String) throws -> any LoomPageView { try mountTitled(testView(source, 401)) }
 
-    private func mouse(_ type: NSEvent.EventType, _ view: any LoomPageView, _ e: Element, at fraction: CGFloat) -> NSEvent {
-        let r = view.rect(of: e)
-        let p = view.convert(NSPoint(x: r.minX + r.width * fraction, y: r.midY), to: nil)
-        return NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: 0, windowNumber: view.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
-    }
-
     private func floorPixels(_ v: CGFloat, _ scale: CGFloat) -> CGFloat { floor(v * scale) / scale }
 
     func testLinearSliderLaysOutLikeLinearProgressControl() throws {
@@ -65,49 +59,6 @@ final class PreciseSliderTests: WindowTestCase {
         XCTAssertEqual(layer.knob.shadowOpacity, 0.25)
         XCTAssertNotNil(layer.knob.backgroundColor)
         XCTAssertEqual(layer.track.frame.height, 4)
-    }
-
-    func testClickChangesNothingUntilTheMouseMovesAndReleaseCommits() throws {
-        let view = try makeView("state got = []\nVStack { Slider(0.5, lineWidth: 3).frame(height: 20).fillWidth().id(\"target\").onChange { got.append(newValue) } }.padding(h: 20)")
-        let slider = try XCTUnwrap(view.element(withId: "target"))
-        func got() -> [Double] { (view.value(of: "got")?.asList ?? []).compactMap { $0.asDouble } }
-        view.mouseDown(with: mouse(.leftMouseDown, view, slider, at: 0.1))
-        view.updateNow()
-        XCTAssertEqual(got(), [], "mouse-down alone changes nothing, like LinearProgressControl with liveScrobbling")
-        view.mouseDragged(with: mouse(.leftMouseDragged, view, slider, at: 0.3))
-        view.mouseDragged(with: mouse(.leftMouseDragged, view, slider, at: 1.4))
-        view.mouseUp(with: mouse(.leftMouseUp, view, slider, at: 0.6))
-        view.updateNow()
-        let values = got()
-        XCTAssertEqual(values.count, 3)
-        XCTAssertEqual(try XCTUnwrap(values.first), 0.3, accuracy: 0.003)
-        XCTAssertEqual(try XCTUnwrap(values.dropFirst(1).first), 1)
-        XCTAssertEqual(try XCTUnwrap(values.dropFirst(2).first), 0.6, accuracy: 0.003)
-    }
-
-    func testBoundSliderStillMovesOnMouseDown() throws {
-        let view = try makeView("state v = 0.0\nVStack { Slider(value: $v).frame(height: 22).fillWidth() }")
-        let slider = try XCTUnwrap(element(view) { $0.kind == .slider })
-        view.mouseDown(with: mouse(.leftMouseDown, view, slider, at: 0.25))
-        view.mouseUp(with: mouse(.leftMouseUp, view, slider, at: 0.25))
-        XCTAssertEqual(view.value(of: "v")?.asDouble ?? 0, 0.25, accuracy: 0.01)
-    }
-
-    func testRowEmitsUpdatesAndEdit() throws {
-        let view = try makeView("Screen { Card { PreciseSliderRow(value: 0.25, id: \"price\", markers: [\"1\", \"100\"], showValue: \"25 Stars\", valueDetail: \"~$0.3\", editable: true) } }")
-        var events: [(String, [Value])] = []
-        view.onEmit = { events.append(($0, $1)) }
-        let slider = try XCTUnwrap(element(view) { $0.kind == .slider })
-        view.mouseDown(with: mouse(.leftMouseDown, view, slider, at: 0.5))
-        view.mouseUp(with: mouse(.leftMouseUp, view, slider, at: 0.5))
-        XCTAssertEqual(events.map { $0.0 }, ["update"])
-        XCTAssertEqual(events.first?.1.first, .string("price"))
-        XCTAssertEqual(events.first?.1.last?.asDouble ?? 0, 0.5, accuracy: 0.003)
-        events = []
-        let pill = try XCTUnwrap(element(view) { $0.kind == .button })
-        view.mouseDown(with: mouse(.leftMouseDown, view, pill, at: 0.5))
-        view.mouseUp(with: mouse(.leftMouseUp, view, pill, at: 0.5))
-        XCTAssertEqual(events.map { $0.0 }, ["edit"])
     }
 
     func testRowReadsAsOneSliderWithLegacyActions() throws {

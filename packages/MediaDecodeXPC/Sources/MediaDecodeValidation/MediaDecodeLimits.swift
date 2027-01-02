@@ -51,7 +51,7 @@ public enum MediaDecodeLimits {
         var sides = SIMD4<Double>(bounds.width, bounds.height, maximum.width, maximum.height)
         var result = SIMD4<Double>()
         guard telegram_media_valid_planes(0, &sides, 32, &result, 24) == TELEGRAM_RUST_DONE else { return nil }
-        return (result.z, CGSize(width: result.x, height: result.y))
+        return (CGFloat(result.z), CGSize(width: result.x, height: result.y))
     }
 
     public static func validPlane(_ packed: MediaDecodePlane, width: Int, height: Int, allocationSize: Int) -> Bool {

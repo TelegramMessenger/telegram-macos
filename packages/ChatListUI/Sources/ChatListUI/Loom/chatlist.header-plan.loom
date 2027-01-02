@@ -44,11 +44,17 @@ export func headerPanels(s) {
     let forumHeight = s.tokens.forumBarHeight ?? (bar > 0 ? bar : 50)
     let navigation = boxed ? 92 : rail || topicBar || topicSearch ? forumHeight : oneRow ? bar : hidden ? 0 : s.mini ? (archive || community ? 66 : 36) :
         forum && !full ? 0 : wide && archiveField ? (folders ? 120 : 90) : archive && bar > 0 ? bar : 50
-    let hasStories = !rail && !s.mini && !s.contacts && !topics && (s.otherStories || (s.ownStories && !archive))
+    let others = s.otherStories ?? 0
+    let own = (s.ownStories ?? 0) > 0
+    let account = !archive && s.ownStories != nil && (own || s.mode == "plain")
+    let composer = account && s.mode == "plain" && s.ownStories == 0 && !s.storyPending
+    let hasStories = !rail && !s.mini && !s.contacts && !topics && (others > 0 || (own && !archive))
     return [
         "boxed": boxed,
         "folded": s.mini ? nil : headerPanels([...s, "mini": true]), "foldedRail": topics && !full ? railWidth ?? 70 : 0,
         "hasStories": hasStories, "addStory": s.mode == "plain", "archive": archive,
+        "storyAccount": account, "storyComposer": composer,
+        "compactCount": others + (account && !(composer && others > 0) ? 1 : 0),
         "overscroll": expanded && !s.forumPeer, "premium": s.premium && s.mode == "plain" && !s.contacts,
         "paging": folders && expanded && !s.forumPeer && s.multiple,
         "fadeStories": oneRow && s.tokens.searchOverlay == 1,

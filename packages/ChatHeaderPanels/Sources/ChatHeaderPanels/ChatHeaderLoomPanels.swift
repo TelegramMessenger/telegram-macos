@@ -14,7 +14,7 @@ import TelegramTheme
 import TelegramUtils
 
 class ChatHeaderLoomPanelView {
-    class var screenId: String { "" }
+    var panelKind: String? { nil }
     class var usesNamedImages: Bool { false }
 
     let chatInteraction: ChatInteraction
@@ -37,15 +37,7 @@ class ChatHeaderLoomPanelView {
         self.document = document
         self.documentKey = document.attach(self, key: documentKey)
         prepare(state, animated: false)
-        document.set(self, initialRecord(state))
-    }
-
-    class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
-        .null
-    }
-
-    func initialRecord(_ state: ChatHeaderState) -> Value {
-        stateRecord()
+        document.set(self, stateRecord())
     }
 
     func perform(_ action: LoomChatHeaderAction, arguments: [Value]) {}
@@ -128,17 +120,11 @@ class ChatHeaderLoomPanelView {
     }
 
     func stateRecord() -> Value {
-        type(of: self).record(headerState, chatInteraction: chatInteraction)
+        .null
     }
 }
 
 public enum ChatHeaderLoomPanels {
-    static let externallyDriven: Set<String> = ["chat.header.cluster", "chat.header.back", "chat.header.title", "chat.header.search", "chat.header.searchtags", "chat.header.monoforum"]
-
-    static func followsHeaderState(_ screenId: String) -> Bool {
-        !externallyDriven.contains(screenId)
-    }
-
     static func loomClass(_ main: ChatHeaderState.Value) -> ChatHeaderLoomPanelView.Type? {
         switch main {
         case .restartTopic: return ChatRestartTopicLoomView.self
@@ -156,15 +142,6 @@ public enum ChatHeaderLoomPanels {
         type.init(chatInteraction, state: .init(main: .none), document: document, documentKey: key)
     }
 
-    private static let documentKinds = Dictionary(uniqueKeysWithValues: [
-        "pinned", "actions", "promo", "requestchat", "removepaid", "pendingrequests",
-        "restarttopic", "groupcall", "translate", "botad", "botmanager", "monoforum",
-    ].map { ("chat.header." + $0, $0) })
-
-    static func documentKind(_ view: ChatHeaderLoomPanelView) -> String? {
-        documentKinds[type(of: view).screenId]
-    }
-
     static var dismissIcon: Value {
         let size = theme.icons[.chat_header_dismiss].backingSize
         return .record(["width": .double(Double(size.width)), "height": .double(Double(size.height)), "scale": .double(Double(System.backingScale))])
@@ -172,25 +149,21 @@ public enum ChatHeaderLoomPanels {
 }
 
 final class ChatPromoLoomView: ChatHeaderLoomPanelView {
-    override class var screenId: String { "chat.header.promo" }
+    override var panelKind: String? { "promo" }
 
-    override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
-        var fields: [String: Value] = ["dismissIcon": ChatHeaderLoomPanels.dismissIcon]
-        if case let .promo(kind) = state.main {
-            fields["backingScale"] = .double(System.backingScale)
-            fields["title"] = .string(kind.title)
-            fields["text"] = .string(kind.text)
-            switch kind {
-            case .proxy:
-                fields["promo"] = .string("proxy")
-            case .psa:
-                fields["promo"] = .string("psa")
-                fields["learnMore"] = .string(kind.learnMore ?? "")
-            }
-        } else {
-            fields["label"] = .string("")
+    override func stateRecord() -> Value {
+        guard case let .promo(kind) = headerState.main else { return .null }
+        var fields: LoomRecord = [
+            "dismissIcon": ChatHeaderLoomPanels.dismissIcon,
+            "backingScale": .double(System.backingScale)
+        ]
+        switch kind {
+        case .proxy: fields["promo"] = .string("proxy")
+        case let .psa(name, _):
+            fields["promo"] = .string("psa")
+            fields["text"] = .string(localizedPsa("psa.chat.text", type: name))
         }
-        return .record(LoomRecord(fields))
+        return .record(fields)
     }
 
     override func perform(_ action: LoomChatHeaderAction, arguments: [Value]) {
@@ -199,19 +172,14 @@ final class ChatPromoLoomView: ChatHeaderLoomPanelView {
             AccountPreferences(chatInteraction.context.account.id.int64).removePromoTitle(for: chatInteraction.peerId)
             chatInteraction.update { $0.updatedInitialAction(nil) }
         case .openPromo:
-            guard case let .promo(kind) = headerState.main else { return }
-            switch kind {
-            case .proxy: chatInteraction.openProxySettings()
-            case .psa:
-                if let link = kind.learnMore { LinkHooks.openExternalLink(link, false) }
-            }
+            if case .promo(.proxy) = headerState.main { chatInteraction.openProxySettings() }
         default: break
         }
     }
 }
 
 final class ChatGroupCallLoomView: ChatHeaderLoomPanelView {
-    override class var screenId: String { "chat.header.groupcall" }
+    override var panelKind: String? { "groupcall" }
 
     private var facts: LoomRecord?
     private let pulseSeed = Int.random(in: 0 ..< 1_000_000)
@@ -250,15 +218,15 @@ final class ChatGroupCallLoomView: ChatHeaderLoomPanelView {
 }
 
 final class ChatRestartTopicLoomView: ChatHeaderLoomPanelView {
-    override class var screenId: String { "chat.header.restarttopic" }
+    override var panelKind: String? { "restarttopic" }
 }
 
 final class ChatHeaderActionsLoomView: ChatHeaderLoomPanelView {
-    override class var screenId: String { "chat.header.actions" }
+    override var panelKind: String? { "actions" }
 
-    override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
+    override func stateRecord() -> Value {
         var fields: [String: Value] = ["dismissIcon": ChatHeaderLoomPanels.dismissIcon]
-        switch state.main {
+        switch headerState.main {
         case let .addContact(canBlock, autoArchived):
             fields["kind"] = .string("contact")
             fields["canBlock"] = .bool(canBlock)
@@ -307,15 +275,15 @@ final class ChatHeaderActionsLoomView: ChatHeaderLoomPanelView {
 }
 
 final class ChatTranslateLoomView: ChatHeaderLoomPanelView {
-    override class var screenId: String { "chat.header.translate" }
+    override var panelKind: String? { "translate" }
 
-    override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
+    override func stateRecord() -> Value {
         let actions = theme.icons[.chat_header_translate_actions].backingSize
         return .record([
             "translation": .record([
-                "targetKey": state.translate.flatMap { Translate.find($0.to) }.map { .string($0.localizationKey) } ?? .null,
-                "originalKey": state.translate.flatMap { Translate.find($0.from) }.map { .string($0.localizationKey) } ?? .null,
-                "translated": .bool(state.translate?.translate == true),
+                "targetKey": headerState.translate.flatMap { Translate.find($0.to) }.map { .string($0.localizationKey) } ?? .null,
+                "originalKey": headerState.translate.flatMap { Translate.find($0.from) }.map { .string($0.localizationKey) } ?? .null,
+                "translated": .bool(headerState.translate?.translate == true),
             ]),
             "actionsWidth": .double(Double(actions.width)),
             "actionsHeight": .double(Double(actions.height)),
@@ -323,9 +291,8 @@ final class ChatTranslateLoomView: ChatHeaderLoomPanelView {
         ])
     }
 
-    override func update(with state: ChatHeaderState, animated: Bool) {
+    override func prepare(_ state: ChatHeaderState, animated: Bool) {
         document?.view.dispatch("translateUpdate", [.string(documentKey), .bool(state.translate?.translate == true), .bool(animated)])
-        super.update(with: state, animated: animated)
     }
 
     override func perform(_ action: LoomChatHeaderAction, arguments: [Value]) {
@@ -342,10 +309,10 @@ final class ChatTranslateLoomView: ChatHeaderLoomPanelView {
 }
 
 final class ChatRequestChatLoomView: ChatHeaderLoomPanelView {
-    override class var screenId: String { "chat.header.requestchat" }
+    override var panelKind: String? { "requestchat" }
 
-    override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
-        guard case let .requestChat(requester, chat, timestamp, isChannel) = state.main else { return .null }
+    override func stateRecord() -> Value {
+        guard case let .requestChat(requester, chat, timestamp, isChannel) = headerState.main else { return .null }
         return .record([
             "requester": .string(requester),
             "chat": .string(chat),
@@ -361,7 +328,7 @@ final class ChatRequestChatLoomView: ChatHeaderLoomPanelView {
 }
 
 final class ChatBotManagerLoomView: ChatHeaderLoomPanelView {
-    override class var screenId: String { "chat.header.botmanager" }
+    override var panelKind: String? { "botmanager" }
 
     override class func makeImages(_ chatInteraction: ChatInteraction) -> LoomImageSource? {
         LoomPeerAvatars.make(account: chatInteraction.interactionContext.account, fallback: (chatInteraction.interactionContext as? LoomUIContextProviding)?.loomImages, placeholderFont: { _ in .avatar(.title) })
@@ -373,8 +340,8 @@ final class ChatBotManagerLoomView: ChatHeaderLoomPanelView {
         }
     }
 
-    override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
-        guard let data = state.botManager else { return .null }
+    override func stateRecord() -> Value {
+        guard let data = headerState.botManager else { return .null }
         let setup = theme.icons[.chat_header_bot_settings].backingSize
         return .record([
             "avatar": .string(LoomPeerAvatars.name(data.peer.id)),
@@ -402,10 +369,10 @@ final class ChatBotManagerLoomView: ChatHeaderLoomPanelView {
 }
 
 final class ChatRemovePaidLoomView: ChatHeaderLoomPanelView {
-    override class var screenId: String { "chat.header.removepaid" }
+    override var panelKind: String? { "removepaid" }
 
-    override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
-        guard case let .removePaidMessages(payer, amount, isDirectMessages) = state.main else { return .null }
+    override func stateRecord() -> Value {
+        guard case let .removePaidMessages(payer, amount, isDirectMessages) = headerState.main else { return .null }
         return .record([
             "peerTitle": .string(payer._asPeer().compactDisplayTitle),
             "title": .string(payer._asPeer().displayTitle),
@@ -418,7 +385,7 @@ final class ChatRemovePaidLoomView: ChatHeaderLoomPanelView {
 }
 
 final class ChatPendingRequestsLoomView: ChatHeaderLoomPanelView {
-    override class var screenId: String { "chat.header.pendingrequests" }
+    override var panelKind: String? { "pendingrequests" }
 
     override class func makeImages(_ chatInteraction: ChatInteraction) -> LoomImageSource? {
         LoomPeerAvatars.make(account: chatInteraction.interactionContext.account, fallback: (chatInteraction.interactionContext as? LoomUIContextProviding)?.loomImages, placeholderFont: { size in .avatar(size.height / 3 + 3) })
@@ -429,8 +396,8 @@ final class ChatPendingRequestsLoomView: ChatHeaderLoomPanelView {
         (images as? any LoomPeerAvatarSource)?.update(importers.compactMap { $0.peer.peer })
     }
 
-    override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
-        guard case let .pendingRequests(count, importers) = state.main else { return .null }
+    override func stateRecord() -> Value {
+        guard case let .pendingRequests(count, importers) = headerState.main else { return .null }
         return .record([
             "importerIds": .list(importers.map { $0.peer.peer.map { .string(String($0.id.toInt64())) } ?? .null }),
             "total": .int(count),
@@ -504,12 +471,11 @@ public final class ChatHeaderClusterImages: LoomImageSource {
 }
 
 final class ChatHeaderClusterLoomView: ChatHeaderLoomPanelView {
-    override class var screenId: String { "chat.header.cluster" }
     override class var usesNamedImages: Bool { true }
     var onAction: ((LoomChatHeaderAction) -> Void)?
     private var last = Value.null
 
-    override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
+    override func stateRecord() -> Value {
         .record(["buttons": .list([]), "done": .bool(false), "duration": .double(0.2)])
     }
 
@@ -524,10 +490,9 @@ final class ChatHeaderClusterLoomView: ChatHeaderLoomPanelView {
 }
 
 final class ChatHeaderBackLoomView: ChatHeaderLoomPanelView {
-    override class var screenId: String { "chat.header.back" }
     override class var usesNamedImages: Bool { true }
 
-    override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
+    override func stateRecord() -> Value {
         .record(["icon": .string(""), "w": .double(0), "h": .double(0)])
     }
 

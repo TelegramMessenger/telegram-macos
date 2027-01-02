@@ -79,8 +79,8 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         let originalLayout = text("Original body"), sameSizeLayout = text("Original body")
         XCTAssertEqual(sameSizeLayout.layoutSize, originalLayout.layoutSize)
 
-        for measures in [false, true] {
-            let scope = ChatLoomDrawnRows(options: .init(measures: measures)), token = NSObject()
+        do {
+            let scope = ChatLoomDrawnRows(), token = NSObject()
             scope.begin(token, key: 7, revision: 1, palette: palette, candidate: .bubble(bubble(originalLayout, mask: mask)))
             let prev = try XCTUnwrap(scope.registration(for: 7))
             let prevCount = scope.registry.count, prevCost = scope.registry.cost
@@ -91,17 +91,13 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
             XCTAssertTrue(Set(prev.registrations.map(\.gen)).isDisjoint(with: next.registrations.map(\.gen)) && next.registrations.count == 2)
             guard case let .record(record) = next.value, case let .list(spans) = record["text"], case let .record(span) = spans.first else { return XCTFail("Missing span") }
             XCTAssertTrue(record["x"] == .double(35) && record["lead"] == nil && span["host"]?.asString == next.registrations[0].id)
-            if measures {
-                XCTAssertTrue(scope.starts == [7: 1] && scope.attempts == [7: 2] && scope.stagedAttempts == 1 && scope.admissions == 2 && scope.peakCount == prevCount + 2)
-            }
             scope.finishPublication(previousCount: prevCount, previousCost: prevCost)
             XCTAssertTrue(scope.presentation(key: 7, revision: 1) == .null && prev.registrations.allSatisfy { scope.registry.entry($0.id) == nil })
             scope.end(token)
-            XCTAssertTrue(scope.registry.count == 0 && scope.registry.cost == 0 && scope.retiredIDs == (measures ? 5 : 0))
-            if !measures { XCTAssertTrue(scope.starts.isEmpty && scope.attempts.isEmpty && scope.admissions == 0) }
+            XCTAssertTrue(scope.registry.count == 0 && scope.registry.cost == 0)
         }
 
-        let scope = ChatLoomDrawnRows(options: .init(measures: true))
+        let scope = ChatLoomDrawnRows()
         let candidate = bubble(text("Same row"), mask: mask), first = NSObject(), second = NSObject()
         scope.begin(first, key: 1, revision: 7, palette: palette, candidate: .bubble(candidate))
         let old = try XCTUnwrap(scope.registration(for: 1))
@@ -119,7 +115,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         DispatchQueue.global().async { XCTAssertEqual(libs.callPure("app.rowData", [.int(1), .int(7)]), .null); returned.fulfill() }
         wait(for: [returned], timeout: 2)
         scope.end(second)
-        XCTAssertTrue(scope.registry.count == 0 && scope.retiredIDs == old.registrations.count + new.registrations.count)
+        XCTAssertTrue(scope.registry.count == 0)
     }
 
     func testCountByteImageBudgetsLimitsAndDuplicateBeginRollbacks() throws {
@@ -128,7 +124,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
             XCTAssertEqual(s.committedEntryLimit, limit == Int.max ? ChatLoomDrawnRows.entryLimit / 2 : 0)
             XCTAssertEqual(s.committedCostLimit, limit == Int.max ? ChatLoomDrawnRows.costLimit / 2 : 0)
         }
-        let scope = ChatLoomDrawnRows(options: .init(entryLimit: 9, measures: true))
+        let scope = ChatLoomDrawnRows(options: .init(entryLimit: 9))
         let mask = try image()
         let stable = bubble(text("Stable"), mask: mask, edited: false)
         let initial = bubble(text("Original"), mask: mask, edited: false)
@@ -163,44 +159,42 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
             XCTAssertTrue(previous.registrations.allSatisfy { scope.registry.entry($0.id) == nil } && scope.registry.count == scope.committedEntryLimit)
             previous = next; prevCandidate = nextCandidate
         }
-        XCTAssertTrue(scope.textRejects == 4 && scope.generationRejects == 0 && scope.imageRejects == 0)
         publish([(1, 1), (3, 5)], in: view); publish([(1, 1), (2, 5), (3, 5)], in: view)
-        XCTAssertTrue(scope.starts[2] == 2 && scope.registration(for: 2)?.registrations.first?.id != previous.registrations.first?.id)
+        XCTAssertTrue(scope.registration(for: 2)?.registrations.first?.id != previous.registrations.first?.id)
 
         let first = bubble(text("AAAAAA"), mask: mask, edited: false), second = bubble(text("BBBBBB"), mask: mask, edited: false)
         let costly = bubble(text("CCCCCCCCCC"), mask: mask, fill: try image(color: 0.5))
         let committed = try observedCost(stable, palette: palette) + observedCost(second, palette: palette)
         let rejectedCost = try observedCost(costly, palette: palette)
-        let byteScope = ChatLoomDrawnRows(options: .init(costLimit: 2 * committed + 1, imageLimit: 2, measures: true))
+        let byteScope = ChatLoomDrawnRows(options: .init(costLimit: 2 * committed + 1, imageLimit: 2))
         let o1 = NSObject(), o2 = NSObject(), o3 = NSObject()
         byteScope.begin(o1, key: 1, revision: 1, palette: palette, candidate: .bubble(stable))
         byteScope.begin(o2, key: 2, revision: 1, palette: palette, candidate: .bubble(first))
         byteScope.begin(o3, key: 3, revision: 1, palette: palette, candidate: .hosted)
         byteScope.stage([(3, 2), (2, 2)], palette: palette) { .bubble($0 == 3 ? costly : second) }
-        XCTAssertTrue(byteScope.registration(for: 3) == nil && byteScope.textRejects == 1 && byteScope.images.count == 1 && byteScope.peakCount == 7 && byteScope.peakCost == committed + rejectedCost)
+        XCTAssertTrue(byteScope.registration(for: 3) == nil && byteScope.images.count == 1)
         byteScope.finishPublication(previousCount: 4, previousCost: committed)
         byteScope.end(o2); byteScope.end(o1)
         byteScope.stage([(3, 3)], palette: palette) { _ in .bubble(costly) }
         byteScope.finishPublication(previousCount: 0, previousCost: 0)
         XCTAssertTrue(byteScope.images.count == 2 && byteScope.registry.cost == rejectedCost)
 
-        let dupScope = ChatLoomDrawnRows(options: .init(entryLimit: 9, measures: true))
+        let dupScope = ChatLoomDrawnRows(options: .init(entryLimit: 9))
         let d1 = NSObject(), d2 = NSObject(), d3 = NSObject()
         dupScope.begin(d1, key: 1, revision: 1, palette: palette, candidate: .bubble(stable))
         dupScope.begin(d2, key: 2, revision: 1, palette: palette, candidate: .bubble(costly))
         dupScope.begin(d2, key: 2, revision: 1, palette: palette, candidate: .bubble(stable))
         dupScope.begin(d3, key: 3, revision: 1, palette: palette, candidate: .bubble(stable))
-        XCTAssertTrue(Set(dupScope.registered.keys) == [1, 3] && dupScope.attempts == [1: 1, 2: 1, 3: 1] && dupScope.textRejects == 1)
+        XCTAssertTrue(Set(dupScope.registered.keys) == [1, 3])
         [d1, d2, d3].forEach(dupScope.end)
 
         let other = bubble(text("replacement"), mask: try image(color: 0.5), fill: try image(color: 0.25))
-        let imgScope = ChatLoomDrawnRows(options: .init(imageLimit: 2, measures: true))
+        let imgScope = ChatLoomDrawnRows(options: .init(imageLimit: 2))
         let i1 = NSObject(), i2 = NSObject()
         imgScope.begin(i1, key: 1, revision: 1, palette: palette, candidate: .bubble(bubble(text("body"), mask: mask)))
         let live = try XCTUnwrap(imgScope.registration(for: 1)), liveCount = imgScope.registry.count, liveCost = imgScope.registry.cost
         imgScope.begin(i2, key: 2, revision: 1, palette: palette, candidate: .bubble(other))
-        let otherCost = try observedCost(other, palette: palette)
-        XCTAssertTrue(imgScope.imageRejects == 1 && imgScope.images.count == 1 && imgScope.registry.count == liveCount && imgScope.peakCost == liveCost + otherCost && live.isValid(in: imgScope.registry, palette: palette))
+        XCTAssertTrue(imgScope.images.count == 1 && imgScope.registry.count == liveCount && live.isValid(in: imgScope.registry, palette: palette))
         withExtendedLifetime((i1, i2)) {}
     }
 
@@ -282,14 +276,6 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         XCTAssertTrue(LoomTableRow.height(settled) == 44)
         XCTAssertTrue(LoomTableRow.identity(inserted)?.key == 3 && LoomTableRow.insertion(inserted) == 9 && !LoomTableRow.hasTransition(settled) && LoomTableRow.hasTransition(morphing))
 
-        let familyCases: [(String, ChatLoomBubbleFamilies)] = [
-            ("", []), ("all", .all), ("nope, status", .status), ("gradient,links", [.gradient, .links]), ("chrome", .chrome),
-            ("sending,authorStatus", [.sending, .authorStatus]), ("rich", .rich), ("markup,poll", [.markup, .poll]),
-            ("stickers,dice,bigEmoji", [.stickers, .dice, .bigEmoji]), ("files,music,voice,round", [.files, .music, .voice, .roundVideo]),
-            ("service", .service), ("richtext", .richText), ("webpage", .webpage)
-        ]
-        for (list, expected) in familyCases { XCTAssertTrue(ChatLoomBubbleFamilies(list: list) == expected && ChatLoomBubbleFamilies.all.isSuperset(of: expected), list) }
-        XCTAssertTrue(ChatLoomHostTextFeatures(list: "spoilers, emoji") == [.spoilers, .emoji] && ChatLoomHostTextFeatures(list: "nope") == [])
         XCTAssertTrue(ChatLoomDrawnAudio.Kind.allCases.allSatisfy { !$0.family.isEmpty })
 
         let base: [NSAttributedString.Key: Any] = [.font: LoomFont.systemFont(ofSize: 13), .foregroundColor: PlatformColor.black.textValue]
@@ -304,7 +290,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
             XCTAssertEqual(ChatLoomTextBubble.textFamilies(TelegramTextLayout(m, width: 200)), expected)
         }
 
-        let palette = LoomTheme.light.identity, scope = ChatLoomDrawnRows(options: .init(measures: true, families: .all))
+        let palette = LoomTheme.light.identity, scope = ChatLoomDrawnRows()
         let link = LinkValue(), mutable = NSMutableAttributedString(string: "Struck and underlined link", attributes: base)
         mutable.addAttribute(.strikethroughStyle, value: true, range: NSRange(location: 0, length: 6))
         mutable.addAttribute(.underlineStyle, value: true, range: NSRange(location: 11, length: 10))
@@ -342,11 +328,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         XCTAssertTrue(try XCTUnwrap(ChatLoomReplyBar(colors: PeerNameColors.Colors(main: blue, secondary: blue.withAlphaComponent(0.2), tertiary: nil), frame: barFrame)).monochrome)
         XCTAssertNil(ChatLoomReplyBar(colors: PeerNameColors.Colors(main: blue, secondary: nil, tertiary: nil), frame: .zero))
 
-        let gated = ChatLoomDrawnRows(options: .init(measures: true, families: [.links]))
-        var gradient = bubble(text("Night"), mask: mask); gradient.families = .gradient
-        let g1 = NSObject(), g2 = NSObject(), g3 = NSObject()
-        gated.begin(g1, key: 1, revision: 1, palette: palette, candidate: .bubble(gradient))
-        XCTAssertTrue(gated.registration(for: 1) == nil && gated.familyRejects == 1)
+        let g2 = NSObject(), g3 = NSObject()
         var reactions = bubble(text("Reactions"), mask: mask); reactions.families = .reactions
         scope.begin(g2, key: 2, revision: 1, palette: palette, candidate: .bubble(reactions))
         XCTAssertNil(scope.registration(for: 2))
@@ -354,7 +336,7 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         scope.begin(g3, key: 3, revision: 1, palette: palette, candidate: .bubble(reactions))
         guard case let .record(rRec) = scope.registration(for: 3)?.value else { return XCTFail("Missing reactions row") }
         XCTAssertTrue(rRec["media"]?.asList?.count == 0 && scope.mediaControl(source: "chatreactions:3", size: NSSize(width: 80, height: 24)) == nil)
-        withExtendedLifetime((g1, g2, g3)) {}
+        withExtendedLifetime((g2, g3)) {}
     }
 
     final class StubFrameSource: FrameSourceProviding {
@@ -443,6 +425,17 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         XCTAssertTrue(stub.active == 1 && stub.cancelled == 1)
         publish([], in: view)
         XCTAssertTrue(stub.active == 0 && stub.cancelled == 2)
+
+        var shared = rowBubble([loop])
+        var chrome = ChatLoomDrawnRowChrome(families: .richText)
+        chrome.parts.append(.init(suffix: "author", text: shared.body))
+        shared.chrome = chrome
+        let lifetime = NSObject()
+        scope.begin(lifetime, key: 2, revision: 1, palette: palette, candidate: .bubble(shared))
+        XCTAssertEqual(scope.registration(for: 2)?.registrations.count, 3)
+        XCTAssertEqual(stub.active, 1)
+        scope.end(lifetime)
+        XCTAssertEqual(stub.active, 0)
 
         func field(_ value: Value?, _ key: String) -> Value? {
             guard case let .record(record)? = value else { return nil }

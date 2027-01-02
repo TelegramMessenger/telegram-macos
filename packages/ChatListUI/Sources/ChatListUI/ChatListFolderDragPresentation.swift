@@ -66,14 +66,11 @@ struct ChatListFolderDragMotion {
         decode(Self.result("motion", record, Self.rectValue(target), .double(progress), .string(phase.rawValue), .bool(reducedMotion), .bool(settling)))
     }
 
-    func duration(to target: NSRect, phase: Phase, reduced: Bool, remaining: TimeInterval?) -> TimeInterval {
-        Self.result("duration", Self.rectValue(frame), Self.rectValue(target), .string(phase.rawValue), .bool(reduced), remaining.map(Value.double) ?? .null).asDouble ?? 0
-    }
-
-    func animation(to target: NSRect, phase: Phase, reducedMotion: Bool, settling: Bool, duration: TimeInterval) -> (ChatListFolderDragMotion, NSRect, Value)? {
-        let sampled = Self.result("playback", record, Self.rectValue(target), .string(phase.rawValue), .bool(reducedMotion), .bool(settling), .double(duration))
-        guard case let .record(plan) = sampled, let final = plan["final"], let motion = plan["motion"] else { return nil }
-        return (decode(final), ChatListSlots(sampled).rect("panel"), motion)
+    func animation(to target: NSRect, phase: Phase, reducedMotion: Bool, remaining: TimeInterval?) -> (ChatListFolderDragMotion, NSRect, Value, TimeInterval)? {
+        let sampled = Self.result("playback", record, Self.rectValue(target), .string(phase.rawValue), .bool(reducedMotion), remaining.map(Value.double) ?? .null)
+        guard case let .record(plan) = sampled, let final = plan["final"], case let .record(motion)? = plan["motion"],
+              let duration = motion["duration"]?.asDouble else { return nil }
+        return (decode(final), ChatListSlots(sampled).rect("panel"), .record(motion), duration)
     }
 
     private static func result(_ event: String, _ values: Value...) -> Value {
@@ -119,16 +116,6 @@ final class ChatListFolderDragPresentation {
 
         func value(at progress: CGFloat) -> ChatListFolderDragMotion {
             from.value(to: target, progress: progress, phase: phase, reducedMotion: reducedMotion, settling: settling)
-        }
-
-        init(phase: ChatListFolderDragMotion.Phase, from: ChatListFolderDragMotion, target: NSRect, reducedMotion: Bool, remaining: TimeInterval? = nil) {
-            self.phase = phase
-            self.from = from
-            self.target = target
-            self.reducedMotion = reducedMotion
-            settling = remaining != nil
-            duration = from.duration(to: target, phase: phase, reduced: reducedMotion, remaining: remaining)
-            started = PlatformClock.now
         }
     }
 
@@ -244,15 +231,17 @@ final class ChatListFolderDragPresentation {
         return playback.map { $0.value(at: CGFloat((PlatformClock.now - $0.started) / $0.duration)) } ?? ChatListFolderDragMotion(frame: dragFrame, alpha: 1)
     }
 
-    private func animate(_ playback: Playback) {
+    private func animate(phase: ChatListFolderDragMotion.Phase, from: ChatListFolderDragMotion, target: NSRect, reducedMotion: Bool, remaining: TimeInterval? = nil) {
         guard let preview else { return }
-        guard let (final, frame, motion) = playback.from.animation(to: playback.target, phase: playback.phase, reducedMotion: playback.reducedMotion, settling: playback.settling, duration: playback.duration) else {
+        let started = PlatformClock.now
+        guard let (final, frame, motion, duration) = from.animation(to: target, phase: phase, reducedMotion: reducedMotion, remaining: remaining) else {
             invalidate()
             return
         }
         animationId += 1
         let id = animationId
-        self.playback = playback
+        playback = Playback(phase: phase, from: from, target: target, started: started, duration: duration,
+                            reducedMotion: reducedMotion, settling: remaining != nil)
         animationTimer?.invalidate()
         let played = preview.play(motion, key: "chatFolderDragMotion", in: frame, to: (final.frame, final.alpha, final.transform)) { [weak self] in
             self?.animationFinished(id)
@@ -291,7 +280,7 @@ final class ChatListFolderDragPresentation {
             restore()
         }
         let remaining = playback.duration - (PlatformClock.now - playback.started)
-        animate(Playback(phase: playback.phase, from: current, target: target ?? current.frame, reducedMotion: fade, remaining: remaining))
+        animate(phase: playback.phase, from: current, target: target ?? current.frame, reducedMotion: fade, remaining: remaining)
     }
 
     private func animationFinished(_ id: Int) {
@@ -312,7 +301,7 @@ final class ChatListFolderDragPresentation {
             }
             let reducedMotion = playback.reducedMotion || Platform.current.accessibility.reduceMotion
             let initial = ChatListFolderDragMotion(frame: target, alpha: 0)
-            animate(Playback(phase: .reappearing, from: initial, target: target, reducedMotion: reducedMotion))
+            animate(phase: .reappearing, from: initial, target: target, reducedMotion: reducedMotion)
         } else {
             restore()
             let timer = Foundation.Timer(fire: Date(timeIntervalSinceNow: 1.0 / 60.0), interval: 1.0 / 60.0, repeats: false, block: { [self] _ in
@@ -341,7 +330,7 @@ final class ChatListFolderDragPresentation {
         if !added && reducedMotion {
             restore()
         }
-        animate(Playback(phase: added ? .landing : .returning, from: current, target: target ?? current.frame, reducedMotion: reducedMotion))
+        animate(phase: added ? .landing : .returning, from: current, target: target ?? current.frame, reducedMotion: reducedMotion)
     }
 
     deinit {

@@ -67,9 +67,10 @@ extension TranslateHost {
         }
         if !key.isEmpty { guard case let .custom(style)? = existing?.content, style.isCreator else { return } }
         origin.withPresentation { [context, origin] in
-            LoomScreens.present("ai.style.edit", context: context, state: state, native: ["analyticsContext": TranslateAnalytics.capture(context, inherited: origin)], onResult: { [weak self] result in
+            let editor = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: origin)
+            LoomScreens.present("ai.style.edit", context: context, state: state, native: ["analyticsContext": editor], onResult: { [weak self] result in
                 guard case let .record(fields) = result, fields["saved"] == .bool(true) else { return }
-                TranslateAnalytics.withPresentation(context, inherited: origin) { _ in
+                Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: origin).withPresentation {
                     if fields["deleted"] == .bool(true) {
                         self?.styles[key] = nil
                         return call.send("styleDeleted", [.string(key)])

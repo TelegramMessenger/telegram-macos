@@ -392,11 +392,24 @@ test "a side column keeps the loading indicator over the messages and the compos
 
 test "a join request count change refreshes the header with the same importers" {
     handle("chromePresentation", args: [["requests": 1, "oldRequests": 2, "headerFacts": [false], "paidChanged": false]])
-    expectEvent("screenResult", args: [["sidebar": nil, "header": true, "forcePin": false, "emptyHistory": false]])
+    expectEvent("screenResult", args: [["sidebar": nil, "header": true, "forcePin": false, "emptyHistory": false,
+        "presenceChanged": false, "actionsChanged": nil, "menu": nil, "historyFilter": nil]])
     expect(chromePresentation(["requests": 0, "oldRequests": 1, "headerFacts": []]).header)
     expect(chromePresentation(["requests": 1, "oldRequests": 0, "headerFacts": []]).header)
     expect(!chromePresentation(["requests": 1, "oldRequests": 1, "headerFacts": [false]]).header)
     expect(chromePresentation(["requests": 1, "oldRequests": 1, "headerFacts": [true]]).header)
+}
+
+test "selection, filters and topic changes share one presentation update" {
+    handle("chromePresentation", args: [["selecting": true, "wasSelecting": false, "selectionChanged": true,
+        "tagChanged": true, "showAll": false, "threadChanged": true, "headerFacts": [], "paidChanged": false]])
+    expectEvent("screenResult", args: [["sidebar": nil, "header": true, "forcePin": false, "emptyHistory": false,
+        "presenceChanged": true, "actionsChanged": true, "menu": "done", "historyFilter": "tag"]])
+    expect(chromePresentation(["selecting": false, "selectionChanged": true, "headerFacts": []]).menu == "menu")
+    expect(chromePresentation(["showAll": true, "wasShowingAll": false, "headerFacts": []]).historyFilter == "all")
+    expect(chromePresentation(["topicsChanged": true, "horizontal": true, "headerFacts": []]).header)
+    expect(!chromePresentation(["topicsChanged": true, "horizontal": false, "headerFacts": []]).header)
+    expect(chromePresentation(["topicModeChanged": true, "headerFacts": []]).sidebar != nil)
 }
 
 test "the last join request leaves the header before the old avatars clear" {

@@ -1,6 +1,12 @@
 import Foundation
 
-public final class PortableMoviePlayback: PlatformMoviePlayback {
+enum PlatformMoviePlaybackEvent: Equatable {
+    case ready(duration: Double)
+    case ended
+    case failed
+}
+
+final class PortableMoviePlayback {
     private static let timescale: Int32 = 1_000_000
     private static let slack = 0.001
     private static let longestWait = 0.05
@@ -38,11 +44,6 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
     private var hasEnded = false
     private var hasFailed = false
 
-    public convenience init(_ decoder: PlatformMediaDecoding, _ url: URL, _ surface: PlatformVideoSurface, _ queue: DispatchQueue,
-                            _ send: @escaping (PlatformMoviePlaybackEvent) -> Void) {
-        self.init(decoder, url, surface, queue, sound: PortableSoundClock(audio: Platform.current.audio), send)
-    }
-
     init(_ decoder: PlatformMediaDecoding, _ url: URL, _ surface: PlatformVideoSurface, _ queue: DispatchQueue,
          sound: PortableSoundClock, _ send: @escaping (PlatformMoviePlaybackEvent) -> Void) {
         (self.decoder, self.sound, self.surface, self.queue, self.send) = (decoder, sound, surface, queue, send)
@@ -55,26 +56,26 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
         sound.shutdown()
     }
 
-    public var time: Double {
+    var time: Double {
         let end = lock.withLock { duration }
         return min(max(0, sound.seconds), end)
     }
 
-    public func play() {
+    func play() {
         _ = surface.isShown
         change(playing: true)
     }
 
-    public func pause() { change(playing: false) }
+    func pause() { change(playing: false) }
 
-    public func seek(to seconds: Double, tolerance: Double, completion: @escaping (Bool) -> Void) {
+    func seek(to seconds: Double, completion: @escaping (Bool) -> Void) {
         work.async { [self] in
             let done = move(to: seconds)
             queue.async { completion(done) }
         }
     }
 
-    public func setVolume(_ volume: Float) {
+    func setVolume(_ volume: Float) {
         let track = lock.withLock {
             level = volume
             return self.track
@@ -82,7 +83,7 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
         track?.volume = volume
     }
 
-    public func close() {
+    func close() {
         let isFirst = lock.withLock {
             defer { (isClosed, track) = (true, nil) }
             return !isClosed

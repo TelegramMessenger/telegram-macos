@@ -4,91 +4,74 @@ import PlatformTestSupport
 import XCTest
 
 final class PortableMediaPlayerTests: XCTestCase {
-    final class Movie: PlatformMoviePlayback {
-        let film: PlatformMediaDecoding?
-        let url: URL
-        let screen: PlatformVideoSurface
-        let send: (PlatformMoviePlaybackEvent) -> Void
-        let pictures: PlatformMediaPictureReader?, sound: PlatformMediaSoundReader?
-        private let clock: StandInClock
-        private var position = 0.0, startedAt: Double?, end: PlatformObservation?
-        private(set) var duration = 0.0
-        private(set) var seeks: [Double] = []
-        private(set) var isClosed = false
-        private(set) var volume: Float = 1
-        var completions: [(Bool) -> Void] = []
-        var seeksAtOnce = true
+    final class Bench {
+        let clock = StandInClock(), screen = StandInScreen(), closed = Locked(0), movies: FixtureMovies
+        private(set) var ends = 0
+        private(set) lazy var player = make()
+        let sounds = Locked<[PortableSoundClock]>([])
+        private let audio: PlatformAudio, held = Locked<(reached: DispatchSemaphore, released: DispatchSemaphore)?>(nil)
+        private var end: PlatformObservation?
 
-        init(_ film: PlatformMediaDecoding?, _ url: URL, _ screen: PlatformVideoSurface, _ clock: StandInClock, _ send: @escaping (PlatformMoviePlaybackEvent) -> Void) {
-            (self.film, self.url, self.screen, self.clock, self.send) = (film, url, screen, clock, send)
-            (pictures, sound) = (film?.openPictures(of: url), film?.openSound(of: url, index: 0))
-        }
-
-        var isRunning: Bool { startedAt != nil }
-        var time: Double { min(duration, position + (startedAt.map { clock.now - $0 } ?? 0)) }
-
-        func getReady(_ duration: Double = 10) {
-            self.duration = duration
-            send(.ready(duration: duration))
-        }
-
-        func play() {
-            guard startedAt == nil else { return }
-            startedAt = clock.now
-            end = clock.schedule(duration - position) { [weak self] in
-                self?.pause()
-                self?.send(.ended)
+        init(_ movies: FixtureMovies = FixtureMovies(), audio: PlatformAudio = UnavailableAudio()) {
+            (self.movies, self.audio) = (movies, audio)
+            movies.closed = { [closed] in closed.change { $0 += 1 } }
+            movies.read = { [held] _ in
+                var read: (reached: DispatchSemaphore, released: DispatchSemaphore)?
+                held.change { (read, $0) = ($0, nil) }
+                read?.reached.signal()
+                read?.released.wait()
             }
+            end = player.observeDidPlayToEnd { [weak self] in self?.ends += 1 }
         }
-
-        func pause() {
-            (position, startedAt) = (time, nil)
-            end?.cancel()
-        }
-
-        func seek(to seconds: Double, tolerance: Double, completion: @escaping (Bool) -> Void) {
-            XCTAssertFalse(isRunning)
-            seeks.append(seconds)
-            position = seconds
-            if let pictures, let time = PlatformVideoTime(seconds: seconds, timescale: 600) {
-                XCTAssertTrue(pictures.seek(to: time) && sound?.seek(to: time) != false)
-                if case let .next(picture) = pictures.read() { screen.show(picture.frame) }
-            }
-            if seeksAtOnce { completion(true) } else { completions.append(completion) }
-        }
-
-        func setVolume(_ volume: Float) { self.volume = volume }
-        func close() { isClosed = true }
-    }
-
-    private final class Bench {
-        let clock = StandInClock(), surface = StandInScreen(), queue = DispatchQueue(label: "media-player-bench")
-        var movies: [Movie] = []
-        var refuses = false
-        private(set) lazy var player: PortableMediaPlayer = make()
-        var ends = 0
-        var end: PlatformObservation?
 
         func make() -> PortableMediaPlayer {
-            PortableMediaPlayer(surface: surface, queue: queue, open: { [unowned self] url, screen, _, send in
-                guard !refuses else { return nil }
-                movies.append(Movie(nil, url, screen, clock, send))
-                return movies[movies.count - 1]
-            }, schedule: { [clock] in clock.schedule($0, $1) })
+            PortableMediaPlayer(surface: screen, decoder: movies, pictures: HeadlessPictures(), makeSound: { [clock, audio, sounds] in
+                let sound = PortableSoundClock(audio: audio, now: { clock.now })
+                sounds.add(sound)
+                return sound
+            }, schedule: clock.schedule)
         }
 
-        var movie: Movie { movies[movies.count - 1] }
+        var isRunning: Bool { (sounds.value.last?.clock.rate ?? 0) > 0 }
+        var isClosed: Bool { movies.opened.value > 0 && movies.opened.value == closed.value }
+        var levels: [UInt8] { screen.shown.map { $0.planes[0] } }
 
-        func load(_ name: String = "film", duration: Double? = 10) {
-            if end == nil { end = player.observeDidPlayToEnd { [unowned self] in ends += 1 } }
-            player.load(.url(URL(fileURLWithPath: "/\(name).mp4")))
-            if let duration { movie.getReady(duration) }
+        func load(_ name: String = "film", frames: Int = 10, size: (width: Int, height: Int) = (8, 4), sound: Bool = false) {
+            movies.movies[name] = FixtureMovies.Movie(frames: frames, step: (1, 1), size: size, sounds: sound ? [(48000, 1, Double(frames), { _, _ in 0.5 })] : [])
+            player.load(.url(FixtureMovies.url(name)))
         }
 
-        func drain() { queue.sync {} }
+        func start(line: UInt = #line) {
+            player.play()
+            wait(line: line) { isRunning }
+        }
+
+        func seek(to seconds: Double, line: UInt = #line) {
+            var done: Bool?
+            player.seek(to: seconds, tolerance: 0) { done = $0 }
+            wait(line: line) { done != nil }
+            XCTAssertEqual(done, true, line: line)
+        }
+
+        func wait(line: UInt = #line, _ condition: () -> Bool) {
+            until { condition() }
+            XCTAssertTrue(condition(), line: line)
+        }
+
+        func holdTheNextRead() -> (reached: DispatchSemaphore, released: DispatchSemaphore) {
+            let read = (reached: DispatchSemaphore(value: 0), released: DispatchSemaphore(value: 0))
+            held.change { $0 = read }
+            return read
+        }
+
+        func drain() {
+            var isDone = false
+            DispatchQueue.main.async { isDone = true }
+            until { isDone }
+        }
     }
 
-    private static let frame = PlatformVideoFrame(width: 2, height: 2, planes: [UInt8](repeating: 9, count: 6))
+    private func level(_ index: Int) -> UInt8 { FixtureMovies.level(index) }
 
     func testAFilmPlaysToItsEndAndSaysSoOnce() {
         let bench = Bench()
@@ -96,9 +79,8 @@ final class PortableMediaPlayerTests: XCTestCase {
         XCTAssertEqual(bench.player.currentTime, 0)
         bench.load()
         XCTAssertTrue(bench.player.isLoaded && !bench.player.isPlaying)
-        XCTAssertEqual(bench.movie.url.lastPathComponent, "film.mp4")
-        bench.player.play()
-        XCTAssertTrue(bench.player.isPlaying && bench.movie.isRunning)
+        bench.start()
+        XCTAssertTrue(bench.player.isPlaying)
         bench.clock.run(4)
         XCTAssertEqual(bench.player.currentTime, 4, accuracy: 1e-9)
         bench.player.pause()
@@ -106,29 +88,28 @@ final class PortableMediaPlayerTests: XCTestCase {
         XCTAssertEqual(bench.player.currentTime, 4, accuracy: 1e-9)
         bench.player.play()
         bench.clock.run(7)
+        bench.wait { bench.ends == 1 }
         XCTAssertEqual(bench.player.currentTime, 10, accuracy: 1e-9)
         XCTAssertFalse(bench.player.isPlaying)
-        XCTAssertEqual(bench.ends, 1)
         bench.player.play()
         XCTAssertFalse(bench.player.isPlaying)
         bench.clock.run(1)
+        bench.drain()
         XCTAssertEqual(bench.ends, 1)
         XCTAssertTrue(bench.clock.timers.isEmpty)
     }
 
     func testAFilmThatIsStillOpeningStartsWhenItIsReady() {
         let bench = Bench()
-        bench.load(duration: nil)
+        bench.load()
         bench.player.seek(to: 3, tolerance: 0, completion: nil)
         bench.player.play()
-        XCTAssertTrue(bench.player.isPlaying && !bench.movie.isRunning)
-        XCTAssertEqual(bench.movie.seeks, [])
+        XCTAssertTrue(bench.player.isPlaying && !bench.isRunning)
         XCTAssertEqual(bench.player.currentTime, 3)
         bench.clock.run(5)
         XCTAssertEqual(bench.player.currentTime, 3)
-        bench.movie.getReady()
-        XCTAssertEqual(bench.movie.seeks, [3])
-        XCTAssertTrue(bench.movie.isRunning)
+        bench.wait { bench.isRunning }
+        XCTAssertEqual(bench.levels, [level(0), level(3)])
         bench.clock.run(1)
         XCTAssertEqual(bench.player.currentTime, 4, accuracy: 1e-9)
     }
@@ -137,11 +118,11 @@ final class PortableMediaPlayerTests: XCTestCase {
         let bench = Bench()
         bench.load()
         bench.player.setForwardEndTime(2.5)
-        bench.player.play()
+        bench.start()
         bench.clock.run(2.4)
         XCTAssertTrue(bench.player.isPlaying)
         bench.clock.run(1)
-        XCTAssertFalse(bench.player.isPlaying || bench.movie.isRunning)
+        XCTAssertFalse(bench.player.isPlaying || bench.isRunning)
         XCTAssertEqual(bench.player.currentTime, 2.5)
         XCTAssertEqual(bench.ends, 1)
         bench.player.setForwardEndTime(nil)
@@ -155,89 +136,121 @@ final class PortableMediaPlayerTests: XCTestCase {
         XCTAssertEqual(bench.ends, 2)
         bench.player.setForwardEndTime(20)
         bench.player.seek(to: 9, tolerance: 0, completion: nil)
-        bench.player.play()
+        bench.start()
         bench.clock.run(5)
-        XCTAssertEqual(bench.ends, 3)
+        bench.wait { bench.ends == 3 }
         XCTAssertEqual(bench.player.currentTime, 10)
     }
 
     func testASeekIsTheTimeAtOnceAndTheFilmPlaysOnAfterIt() {
         let bench = Bench()
         bench.load()
-        bench.player.play()
+        bench.start()
         bench.clock.run(1)
-        bench.movie.seeksAtOnce = false
         var answers: [Bool] = []
         bench.player.seek(to: 6, tolerance: 0) { answers.append($0) }
         XCTAssertEqual(bench.player.currentTime, 6)
-        XCTAssertTrue(bench.player.isPlaying && !bench.movie.isRunning)
+        XCTAssertTrue(bench.player.isPlaying && !bench.isRunning)
         bench.clock.run(1)
         XCTAssertEqual(bench.player.currentTime, 6)
         XCTAssertEqual(answers, [])
-        bench.movie.completions[0](true)
+        bench.wait { bench.isRunning }
         XCTAssertEqual(answers, [true])
-        XCTAssertTrue(bench.movie.isRunning)
         bench.clock.run(1)
         XCTAssertEqual(bench.player.currentTime, 7, accuracy: 1e-9)
         bench.player.seek(to: -4, tolerance: 0, completion: nil)
         XCTAssertEqual(bench.player.currentTime, 0)
         bench.player.seek(to: 99, tolerance: 0, completion: nil)
         XCTAssertEqual(bench.player.currentTime, 10)
-        bench.movie.completions[1](true)
+        bench.wait { bench.ends == 1 }
         XCTAssertEqual(bench.player.currentTime, 10)
-        XCTAssertEqual(bench.movie.seeks, [6, 0, 10])
+        XCTAssertEqual(bench.levels.last, level(9))
+    }
+
+    func testASeekRightAtTheEndPlaysOnFromThere() {
+        let bench = Bench(), limit = Date().addingTimeInterval(5)
+        bench.load()
+        bench.start()
+        bench.clock.run(11)
+        while bench.isRunning, Date() < limit { Thread.sleep(forTimeInterval: 0.01) }
+        Thread.sleep(forTimeInterval: 0.05)
+        bench.seek(to: 2)
+        XCTAssertTrue(bench.player.isPlaying && bench.isRunning)
+        XCTAssertEqual(bench.player.currentTime, 2)
+        XCTAssertEqual(bench.ends, 0)
     }
 
     func testOnlyTheNewestOfManySeeksReachesTheFilm() {
         let bench = Bench()
         bench.load()
-        bench.movie.seeksAtOnce = false
+        bench.start()
+        bench.player.pause()
         var answers: [Int: Bool] = [:]
         for index in 1 ... 9 { bench.player.seek(to: Double(index), tolerance: 0) { answers[index] = $0 } }
-        XCTAssertEqual(bench.movie.seeks, [1])
         XCTAssertEqual(bench.player.currentTime, 9)
-        bench.drain()
-        XCTAssertEqual(answers, [2: false, 3: false, 4: false, 5: false, 6: false, 7: false, 8: false])
-        bench.movie.completions[0](true)
-        XCTAssertEqual(bench.movie.seeks, [1, 9])
-        XCTAssertEqual(answers[1], false)
-        XCTAssertNil(answers[9])
-        bench.movie.completions[1](true)
-        XCTAssertEqual(answers[9], true)
-        XCTAssertEqual(answers.count, 9)
+        bench.wait { answers[9] != nil }
+        XCTAssertEqual(answers, [1: false, 2: false, 3: false, 4: false, 5: false, 6: false, 7: false, 8: false, 9: true])
+        XCTAssertEqual(bench.levels, [level(0), level(1), level(9)])
     }
 
-    func testAnotherFilmTakesThePlaceOfTheFirst() throws {
-        let bench = Bench(), frame = try XCTUnwrap(Self.frame)
+    func testAnotherFilmTakesThePlaceOfTheFirst() {
+        let bench = Bench()
         bench.load("first")
-        let first = bench.movie
-        first.screen.show(frame)
-        XCTAssertEqual(bench.surface.frame, frame)
+        bench.start()
         bench.player.setForwardEndTime(2)
-        bench.player.updateVolume(0.5)
-        first.seeksAtOnce = false
+        var reads = 0
+        repeat {
+            reads = bench.movies.pictureReads.value
+            until(0.1) { false }
+        } while reads != bench.movies.pictureReads.value
+        let read = bench.holdTheNextRead()
         var answers: [Bool] = []
-        bench.player.seek(to: 1, tolerance: 0) { answers.append($0) }
-        bench.player.play()
-        bench.load("second")
-        bench.drain()
+        bench.player.seek(to: 7, tolerance: 0) { answers.append($0) }
+        XCTAssertEqual(read.reached.wait(timeout: .now() + 5), .success)
+        let shown = bench.screen.shown.count
+        bench.load("second", size: (16, 8))
+        XCTAssertEqual(bench.screen.clears, 1)
+        read.released.signal()
+        bench.wait { bench.isRunning }
         XCTAssertEqual(answers, [false])
-        XCTAssertTrue(first.isClosed)
-        XCTAssertNil(bench.surface.frame)
-        first.screen.show(frame)
-        first.completions[0](true)
-        first.send(.ended)
-        first.send(.failed)
-        XCTAssertNil(bench.surface.frame)
-        XCTAssertTrue(bench.player.isPlaying && bench.movie.isRunning)
-        XCTAssertEqual(bench.movie.volume, 1)
+        bench.wait { bench.closed.value == 1 }
+        XCTAssertEqual(Set(bench.screen.shown.prefix(shown).map(\.width)), [8])
+        XCTAssertEqual(Set(bench.screen.shown.dropFirst(shown).map(\.width)), [16])
         bench.clock.run(3)
+        XCTAssertTrue(bench.player.isPlaying)
         XCTAssertEqual(bench.player.currentTime, 3, accuracy: 1e-9)
         bench.player.clear()
         XCTAssertFalse(bench.player.isLoaded || bench.player.isPlaying)
-        XCTAssertTrue(bench.movie.isClosed)
+        bench.wait { bench.isClosed }
         XCTAssertEqual(bench.ends, 0)
         XCTAssertTrue(bench.clock.timers.isEmpty)
+    }
+
+    func testAReplacedFilmStopsAtOnceWhileItsPictureIsStillRead() {
+        let bench = Bench()
+        bench.load("first")
+        bench.start()
+        let read = bench.holdTheNextRead()
+        bench.clock.run(2)
+        XCTAssertEqual(read.reached.wait(timeout: .now() + 5), .success)
+        bench.load("second")
+        XCTAssertEqual(bench.sounds.value.first?.clock.rate, 0)
+        read.released.signal()
+        bench.wait { bench.isRunning && bench.closed.value == 1 }
+    }
+
+    func testAPictureThatComesAfterItsFilmIsNotShown() {
+        let bench = Bench()
+        bench.load()
+        bench.wait { !bench.screen.shown.isEmpty }
+        let shown = StandInScreen(), screen = PortableMediaPlayer.Screen(shown), picture = bench.screen.shown[0]
+        screen.show(picture)
+        XCTAssertEqual(shown.frame, picture)
+        screen.close()
+        screen.show(picture)
+        screen.close()
+        XCTAssertNil(shown.frame)
+        XCTAssertEqual([shown.shown.count, shown.clears], [1, 1])
     }
 
     func testObserversHearTheTimeWhileItPlaysAndAfterAJump() {
@@ -248,12 +261,12 @@ final class PortableMediaPlayerTests: XCTestCase {
         let quick = bench.player.observePeriodicTime(interval: 0) { _ in fast += 1 }
         bench.clock.run(2)
         XCTAssertEqual(times, [])
-        bench.player.play()
+        bench.start()
         bench.clock.run(1.2)
         XCTAssertEqual(times, [0, 0.5, 1])
         XCTAssertEqual(Double(fast), 145, accuracy: 2)
-        bench.player.seek(to: 5, tolerance: 0, completion: nil)
-        XCTAssertEqual(times, [0, 0.5, 1, 5])
+        bench.seek(to: 5)
+        bench.wait { times == [0, 0.5, 1, 5] }
         bench.clock.run(0.6)
         bench.player.pause()
         XCTAssertEqual(times, [0, 0.5, 1, 5, 5.5, 5.6])
@@ -271,63 +284,57 @@ final class PortableMediaPlayerTests: XCTestCase {
     func testEveryChangeOfThePlayStateIsReportedOnce() throws {
         let bench = Bench()
         var states: [PlatformPlaybackStatus] = []
-        func take() -> [PlatformPlaybackStatus] {
+        func take(_ expected: [PlatformPlaybackStatus], line: UInt = #line) {
+            until { states.count >= expected.count }
             bench.drain()
-            defer { states = [] }
-            return states
+            XCTAssertEqual(states, expected, line: line)
+            states = []
         }
         let observation = try XCTUnwrap(MemoryMediaControls().observePlayback(bench.player.underlyingPlayer) { states.append($0) })
-        bench.load(duration: nil)
+        bench.load()
         bench.player.play()
         bench.player.play()
-        XCTAssertEqual(take(), [.waitingToPlayAtSpecifiedRate])
-        bench.movie.getReady()
-        XCTAssertEqual(take(), [.playing])
+        take([.waitingToPlayAtSpecifiedRate, .playing])
         bench.clock.run(1)
         bench.player.seek(to: 5, tolerance: 0, completion: nil)
-        XCTAssertEqual(take(), [.waitingToPlayAtSpecifiedRate, .playing])
-        bench.movie.seeksAtOnce = false
+        take([.waitingToPlayAtSpecifiedRate, .playing])
         bench.player.seek(to: 6, tolerance: 0, completion: nil)
         bench.player.seek(to: 7, tolerance: 0, completion: nil)
-        XCTAssertEqual(take(), [.waitingToPlayAtSpecifiedRate])
-        bench.movie.completions[0](true)
-        XCTAssertEqual(take(), [])
-        bench.movie.completions[1](true)
-        XCTAssertEqual(take(), [.playing])
+        take([.waitingToPlayAtSpecifiedRate, .playing])
         bench.player.pause()
         bench.player.pause()
-        bench.player.seek(to: 8, tolerance: 0, completion: nil)
-        bench.movie.completions[2](true)
-        XCTAssertEqual(take(), [.paused])
+        bench.seek(to: 8)
+        take([.paused])
         bench.player.play()
         bench.clock.run(5)
+        take([.playing, .paused])
         XCTAssertEqual(bench.ends, 1)
-        XCTAssertEqual(take(), [.playing, .paused])
         bench.load("second")
         bench.player.play()
-        bench.load("third", duration: nil)
-        bench.movie.send(.failed)
-        XCTAssertEqual(take(), [.playing, .waitingToPlayAtSpecifiedRate, .paused])
+        take([.waitingToPlayAtSpecifiedRate, .playing])
+        bench.player.load(.url(FixtureMovies.url("missing")))
+        take([.waitingToPlayAtSpecifiedRate, .paused])
         observation.cancel()
         bench.load("fourth")
-        bench.player.play()
-        XCTAssertEqual(take(), [])
+        bench.start()
+        take([])
     }
 
     func testAPlayStateObserverHearsNothingFromBeforeItsStart() {
         let bench = Bench()
-        var states: [PlatformPlaybackStatus] = []
+        var states: [PlatformPlaybackStatus] = [], earlier: [PlatformPlaybackStatus] = []
+        let first = bench.player.observePlayback { earlier.append($0) }
         bench.load()
-        bench.player.play()
-        bench.queue.suspend()
+        bench.start()
         bench.player.pause()
         let observation = bench.player.observePlayback { states.append($0) }
-        bench.queue.resume()
         bench.drain()
         XCTAssertEqual(states, [])
         bench.player.play()
         bench.drain()
         XCTAssertEqual(states, [.playing])
+        XCTAssertEqual(earlier, [.waitingToPlayAtSpecifiedRate, .playing, .paused, .playing])
+        first.cancel()
         observation.cancel()
     }
 
@@ -356,7 +363,7 @@ final class PortableMediaPlayerTests: XCTestCase {
                 player.clear()
             }
         }
-        bench.player.play()
+        bench.start()
         bench.clock.run(8)
         XCTAssertEqual(count, 3)
         XCTAssertFalse(bench.player.isLoaded)
@@ -371,57 +378,70 @@ final class PortableMediaPlayerTests: XCTestCase {
         token = bench.player.observePeriodicTime(interval: 20) { _ in others += 1 }
         let firstEnd = bench.player.observeDidPlayToEnd { end?.cancel() }
         end = bench.player.observeDidPlayToEnd { others += 1 }
-        bench.player.play()
+        bench.start()
         bench.clock.run(11)
+        bench.wait { bench.ends == 1 }
         XCTAssertEqual(others, 0)
-        XCTAssertEqual(bench.ends, 1)
         first.cancel()
         firstEnd.cancel()
     }
 
     func testAFilmThatIsReplacedAtItsEndDoesNotEndTheNext() {
         let bench = Bench()
+        bench.movies.movies["second"] = FixtureMovies.Movie(frames: 10, step: (1, 1))
         bench.load("first")
+        var isReplaced = false
         let token = bench.player.observePeriodicTime(interval: 20) { [player = bench.player] time in
-            if time == 10 { player.load(.url(URL(fileURLWithPath: "/second.mp4"))) }
+            guard time == 10 else { return }
+            player.load(.url(FixtureMovies.url("second")))
+            isReplaced = true
         }
-        bench.player.play()
+        bench.start()
         bench.clock.run(11)
-        XCTAssertEqual(bench.movies.count, 2)
+        bench.wait { isReplaced }
+        bench.drain()
         XCTAssertEqual(bench.ends, 0)
+        XCTAssertTrue(bench.player.isLoaded)
         token.cancel()
     }
 
     func testTheVolumeIsMadeOfTheMixTheVolumeAndMute() {
-        let bench = Bench()
+        let audio = HeadlessAudio(), bench = Bench(audio: audio)
+        func heard(_ gain: Float, line: UInt = #line) { bench.wait(line: line) { audio.outputs.last.map { abs($0.gain - gain) < 1e-6 } == true } }
         bench.player.volume = 0.5
-        bench.load(duration: nil)
-        XCTAssertEqual(bench.movie.volume, 0.5)
+        bench.load(sound: true)
+        bench.player.play()
+        heard(0.5)
         bench.player.updateVolume(0.5)
-        XCTAssertEqual(bench.movie.volume, 0.25)
-        bench.player.updateAudioVolumes(muted: false, trackVolumes: [1: 0.8])
-        XCTAssertEqual(bench.movie.volume, 0.4, accuracy: 1e-6)
-        bench.player.updateAudioVolumes(muted: true, trackVolumes: [1: 0.8])
-        XCTAssertEqual(bench.movie.volume, 0)
+        heard(0.25)
+        bench.player.updateAudioVolumes(muted: false, trackVolumes: [2: 0.8])
+        heard(0.5)
+        bench.player.updateAudioVolumes(muted: true, trackVolumes: [3: 0.8])
+        heard(0)
         bench.player.updateAudioVolumes(muted: false, trackVolumes: [:])
+        heard(0.5)
         bench.player.isMuted = true
-        XCTAssertEqual(bench.movie.volume, 0)
+        heard(0)
         bench.player.isMuted = false
-        XCTAssertEqual(bench.movie.volume, 0.5)
-        for (volume, expected) in [(Float(7), Float(1)), (-1, 0), (.nan, 0)] {
+        heard(0.5)
+        for (volume, expected) in [(Float(7), Float(1)), (-1, 0), (1, 1), (.nan, 0), (0.5, 0.5)] {
             bench.player.volume = volume
-            XCTAssertEqual(bench.movie.volume, expected)
+            heard(expected)
         }
+        bench.player.updateVolume(0.5)
+        heard(0.25)
+        bench.load("second", sound: true)
+        heard(0.5)
     }
 
     func testAFilmThatFailsStopsAndDoesNotStartAgain() {
         let bench = Bench()
-        bench.load(duration: nil)
+        bench.player.load(.url(FixtureMovies.url("missing")))
         var answers: [Bool] = []
         bench.player.seek(to: 1, tolerance: 0) { answers.append($0) }
         bench.player.play()
-        bench.movie.send(.failed)
-        XCTAssertEqual(answers, [false])
+        XCTAssertTrue(bench.player.isPlaying)
+        bench.wait { answers == [false] }
         XCTAssertTrue(bench.player.isLoaded && !bench.player.isPlaying)
         bench.player.play()
         bench.player.seek(to: 2, tolerance: 0) { answers.append($0) }
@@ -431,11 +451,16 @@ final class PortableMediaPlayerTests: XCTestCase {
         XCTAssertEqual(bench.ends, 0)
     }
 
-    func testAFileThatCannotBeOpenedLeavesAnEmptyPlayer() {
+    func testAFilmThatCannotBePlayedLeavesAnEmptyPlayer() {
+        final class Other: PlatformVideoComposition {
+            let duration = 1.0, renderSize = CGSize(width: 2, height: 2), hasAudio = false
+            func withAudioVolumes(muted: Bool, trackVolumes: [Int32: Float]) -> PlatformVideoComposition { self }
+        }
         let bench = Bench()
-        bench.refuses = true
-        bench.load(duration: nil)
-        XCTAssertFalse(bench.player.isLoaded)
+        bench.load()
+        bench.start()
+        bench.player.load(.composition(Other()))
+        XCTAssertFalse(bench.player.isLoaded || bench.player.isPlaying)
         var answers: [Bool] = []
         bench.player.seek(to: 1, tolerance: 0) { answers.append($0) }
         bench.player.setForwardEndTime(1)
@@ -446,55 +471,71 @@ final class PortableMediaPlayerTests: XCTestCase {
 
     func testThePictureFillsOrFits() {
         let bench = Bench()
-        XCTAssertTrue(bench.player.videoLayer === bench.surface)
+        XCTAssertTrue(bench.player.videoLayer === bench.screen)
         bench.player.setAspectFill(false)
-        XCTAssertEqual(bench.surface.fills, false)
-        bench.player.videoGravity = .resizeAspectFill
-        XCTAssertEqual(bench.surface.fills, true)
+        XCTAssertEqual(bench.screen.fills, false)
+        bench.player.setAspectFill(true)
+        XCTAssertEqual(bench.screen.fills, true)
     }
 
     func testAPlayerThatIsGoneClosesItsFilm() {
         let bench = Bench()
+        bench.movies.movies["film"] = FixtureMovies.Movie(frames: 10, step: (1, 1))
         weak var gone: PortableMediaPlayer?
+        var read: (reached: DispatchSemaphore, released: DispatchSemaphore)?
         autoreleasing {
             let player = bench.make()
-            player.load(.url(URL(fileURLWithPath: "/film.mp4")))
-            bench.movie.getReady()
+            player.load(.url(FixtureMovies.url("film")))
             _ = player.observePeriodicTime(interval: 0.1) { _ in }
             player.setForwardEndTime(5)
             player.play()
+            bench.wait { bench.isRunning }
+            read = bench.holdTheNextRead()
+            bench.clock.run(2)
+            XCTAssertEqual(read?.reached.wait(timeout: .now() + 5), .success)
             gone = player
         }
         XCTAssertNil(gone)
-        XCTAssertTrue(bench.movie.isClosed)
+        XCTAssertFalse(bench.isRunning)
+        XCTAssertEqual(bench.screen.clears, 1)
+        read?.released.signal()
+        bench.wait { bench.isClosed }
         bench.clock.run(20)
     }
 
     private func autoreleasing(_ work: () -> Void) { work() }
 
     func testALoopPlaysItsRangeAgainAndAgainWithoutSound() {
-        let bench = Bench()
-        var loop: PortableLoopingVideoPlayer? = PortableLoopingVideoPlayer(url: URL(fileURLWithPath: "/loop.mp4"), range: PlatformMediaRange(start: 2, duration: 1.5), player: bench.make())
-        XCTAssertTrue(loop?.videoLayer === bench.surface)
-        XCTAssertEqual(bench.movie.volume, 0)
+        let audio = HeadlessAudio(), loud = Bench(audio: audio), bench = Bench(), url = FixtureMovies.url("film")
+        loud.movies.movies["film"] = FixtureMovies.Movie(frames: 10, step: (1, 1), sounds: [(48000, 1, 10, { _, _ in 0.5 })])
+        let silent = PortableLoopingVideoPlayer(url: url, range: nil, player: loud.player)
+        silent.play()
+        loud.wait { audio.outputs.last != nil }
+        XCTAssertEqual(audio.outputs.last?.gain, 0)
+        silent.invalidate()
+        bench.movies.movies["film"] = FixtureMovies.Movie(frames: 10, step: (1, 1))
+        var loop: PortableLoopingVideoPlayer? = PortableLoopingVideoPlayer(url: url, range: PlatformMediaRange(start: 2, duration: 1.5), player: bench.player)
+        XCTAssertTrue(loop?.videoLayer === bench.screen)
         loop?.play()
-        XCTAssertFalse(bench.movie.isRunning)
-        bench.movie.getReady()
-        XCTAssertTrue(bench.movie.isRunning)
-        bench.clock.run(1)
-        XCTAssertEqual(bench.movie.time, 3, accuracy: 1e-9)
-        bench.clock.run(5)
-        XCTAssertEqual(bench.movie.seeks, [2, 2, 2, 2, 2])
-        XCTAssertEqual(bench.movie.time, 2, accuracy: 1e-6)
+        XCTAssertFalse(bench.isRunning)
+        for round in 1 ... 4 {
+            bench.wait { bench.isRunning }
+            XCTAssertEqual(bench.player.currentTime, 2, accuracy: 1e-6)
+            bench.clock.run(1)
+            XCTAssertEqual(bench.player.currentTime, 3, accuracy: 1e-6)
+            bench.clock.run(0.5)
+            XCTAssertEqual(bench.ends, round)
+        }
         loop?.pause()
         bench.clock.run(5)
-        XCTAssertFalse(bench.movie.isRunning)
+        bench.drain()
+        XCTAssertFalse(bench.isRunning)
         loop?.play()
-        XCTAssertTrue(bench.movie.isRunning)
+        bench.wait { bench.isRunning }
         loop?.invalidate()
-        XCTAssertTrue(bench.movie.isClosed)
+        bench.wait { bench.isClosed }
         loop?.play()
-        XCTAssertEqual(bench.movies.count, 1)
+        XCTAssertFalse(bench.player.isLoaded || bench.player.isPlaying)
         loop = nil
         bench.clock.run(5)
         XCTAssertTrue(bench.clock.timers.isEmpty)
@@ -502,12 +543,18 @@ final class PortableMediaPlayerTests: XCTestCase {
 
     func testALoopWithoutARangePlaysTheWholeFilm() {
         for range in [nil, PlatformMediaRange(start: 3, duration: 0), PlatformMediaRange(start: 0, duration: .infinity)] {
-            let bench = Bench(), loop = PortableLoopingVideoPlayer(url: URL(fileURLWithPath: "/loop.mp4"), range: range, player: bench.make())
-            bench.movie.getReady(2)
+            let bench = Bench()
+            bench.movies.movies["film"] = FixtureMovies.Movie(frames: 2, step: (1, 1))
+            let loop = PortableLoopingVideoPlayer(url: FixtureMovies.url("film"), range: range, player: bench.player)
             loop.play()
-            bench.clock.run(7)
-            XCTAssertEqual(bench.movie.seeks, [0, 0, 0])
-            XCTAssertEqual(bench.movie.time, 1, accuracy: 1e-6)
+            for round in 1 ... 3 {
+                bench.wait { bench.isRunning }
+                XCTAssertEqual(bench.player.currentTime, 0, accuracy: 1e-6)
+                bench.clock.run(1)
+                XCTAssertEqual(bench.player.currentTime, 1, accuracy: 1e-6)
+                bench.clock.run(1)
+                bench.wait { bench.ends == round }
+            }
         }
     }
 

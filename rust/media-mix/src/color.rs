@@ -89,6 +89,8 @@ impl Color {
         let w = self.weights();
         let [r, g, b] = [w.red, w.green, w.blue].map(fixed);
         let [yr, yg, yb] = [w.red, w.green, w.blue].map(|c| fixed(c * w.luma));
+        let lights = |weight: i32| -> [i32; 256] { std::array::from_fn(|value| value as i32 * weight) };
+        let (red_light, green_light, blue_light) = (lights(yr), lights(yg), lights(yb));
         let scale_u = fixed(w.chroma / 2.0 / (1.0 - w.blue));
         let scale_v = fixed(w.chroma / 2.0 / (1.0 - w.red));
 
@@ -102,17 +104,27 @@ impl Color {
         let convert = |red: usize, blue: usize| {
             render(planes.zip(input), |(((y, u), v), src)| {
                 for (p, value) in src.iter().zip(y) {
-                    let light = i32::from(p[red]) * yr + i32::from(p[1]) * yg + i32::from(p[blue]) * yb;
+                    let light = red_light[usize::from(p[red])]
+                        + green_light[usize::from(p[1])]
+                        + blue_light[usize::from(p[blue])];
                     *value = (((light + 32768) >> 16) + w.base).min(255) as u8;
                 }
                 for ((pair, us), vs) in src.chunks(2 * width).zip(u.chunks_mut(line)).zip(v.chunks_mut(line)) {
                     let top = &pair[..width];
                     let bottom = &pair[pair.len() - width..];
-                    for (((a, bottom), u), v) in top.chunks(2).zip(bottom.chunks(2)).zip(us).zip(vs) {
-                        let j = a.len() - 1;
+                    let ((top, top_tail), (bottom, bottom_tail)) = (top.as_chunks::<2>(), bottom.as_chunks::<2>());
+                    let mut outputs = us.iter_mut().zip(vs.iter_mut());
+                    for ((a, bottom), (u, v)) in top.iter().zip(bottom).zip(&mut outputs) {
                         let sum = |i: usize| {
-                            i32::from(a[0][i]) + i32::from(a[j][i]) + i32::from(bottom[0][i]) + i32::from(bottom[j][i])
+                            i32::from(a[0][i]) + i32::from(a[1][i]) + i32::from(bottom[0][i]) + i32::from(bottom[1][i])
                         };
+                        let (x, z) = (sum(red), sum(blue));
+                        let gray = x * r + sum(1) * g + z * b;
+                        *u = component(z, gray, scale_u);
+                        *v = component(x, gray, scale_v);
+                    }
+                    if let ([a], [bottom], Some((u, v))) = (top_tail, bottom_tail, outputs.next()) {
+                        let sum = |i: usize| 2 * (i32::from(a[i]) + i32::from(bottom[i]));
                         let (x, z) = (sum(red), sum(blue));
                         let gray = x * r + sum(1) * g + z * b;
                         *u = component(z, gray, scale_u);

@@ -16,7 +16,7 @@ extension ChatControllerView {
     }
 
     func syncHistoryInset(_ height: CGFloat, animated: Bool = false) {
-        guard let plan = screenLayout?.request("inputInset", [
+        guard let plan = screenHost.request("inputInset", [
             .double(height), .double(Double(chatInteraction.bottomInset.with { $0 }))
         ]), plan["changed"]?.isTruthy == true, let bottom = plan["bottom"]?.asFiniteDouble else { return }
         _ = chatInteraction.bottomInset.swap(bottom)

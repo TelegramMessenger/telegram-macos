@@ -52,20 +52,8 @@ private final class SpeechResampler {
     private let id: UInt64
 
     init?(from rate: Int) {
-        guard (8_000...192_000).contains(rate) else { return nil }
-        let target = 16_000
-        var (a, b) = (rate, target)
-        while b != 0 { (a, b) = (b, a % b) }
-        let up = target / a, down = rate / a, cutoff = min(1, Double(up) / Double(down)), reach = Int((16 / cutoff).rounded(.up))
-        let phases: [Float] = (0 ..< up).flatMap { phase in
-            let taps = (0 ..< reach * 2).map { tap -> Double in
-                let distance = Double(tap - reach + 1) - Double(phase) / Double(up), angle = Double.pi * distance * cutoff
-                return (angle == 0 ? 1 : sin(angle) / angle) * (0.5 + 0.5 * cos(Double.pi * distance / Double(reach)))
-            }
-            let gain = taps.reduce(0, +)
-            return taps.map { Float($0 / gain) }
-        }
-        guard let id = telegram_voice_transcription_open(UInt64(rate), phases, phases.count * 4).object else { return nil }
+        guard let sampleRate = UInt64(exactly: rate),
+              let id = telegram_voice_transcription_open(sampleRate, [], 0).object else { return nil }
         (self.rate, self.id) = (rate, id)
     }
 

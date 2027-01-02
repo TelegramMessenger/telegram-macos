@@ -61,6 +61,11 @@
         }
       }
     },
+    "slowDeleteConfirmation": {
+      "libraries": {
+        "ui.confirm": {"value": true, "delayMs": 100}
+      }
+    },
     "deleteConfirmation": {
       "libraries": {
         "ui.confirm": {"sequence": [{"value": false}, {"value": true}]}

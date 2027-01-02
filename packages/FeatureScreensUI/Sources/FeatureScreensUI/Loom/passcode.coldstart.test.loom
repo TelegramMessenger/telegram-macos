@@ -112,3 +112,11 @@ test "element visibility reflects coldStart, recovery and canRetry" {
     expect(!element("action0").exists)
     expect(element("logout").exists)
 }
+
+test "the lock of the Desktop skin has a wide button and the link right under it" {
+    set(lock: ["coldStart": true, "touchId": false, "verifying": false, "recovery": nil, "canRetry": false])
+    expect(element("submit").frame.width == (flatLock() ? 225 : 26))
+    expect(!flatLock() || element("logout").frame.y < element("submit").frame.y + element("submit").frame.height + 10)
+    tap("submit")
+    expectEvent("command", args: ["submit"])
+}

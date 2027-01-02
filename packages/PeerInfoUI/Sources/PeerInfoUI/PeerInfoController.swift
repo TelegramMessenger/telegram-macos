@@ -528,7 +528,7 @@ final class PeerInfoView<Context: AccountContextProtocol> {
         let rowTop = list.rectOf(item: item).minY + item.inset.top - list.liveDocumentOffset.y
         let navigation = navigationBar.frame
         let pane = profileMediaPane.flatMap {
-            profileOwnsNavigationTitle && $0.scrollHost === list && list.peerInfoHostsMediaPane($0.controller.profileBlockScreen.view) ? $0 : nil
+            profileOwnsNavigationTitle && $0.scrollHost === list && $0.controller.profileScreen.map { list.peerInfoHostsMediaPane($0.view) } == true ? $0 : nil
         }
         let paneTop = pane.map { list.rectOf(item: $0).minY - list.liveDocumentOffset.y }
         let animated = window != nil && !Platform.current.accessibility.reduceMotion
@@ -647,7 +647,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
         page.analyticsPeer = AnalyticsValues.PeerType(peer: peer, accountPeerId: context.peerId)
         page.hostedAgentPeerID = peerId.toInt64()
         page.hostedNavigationBackdrop = surface.pushBackdrop.screen.map { LoomHostedControl($0.platformView) }
-        page.hostedNavigation = { [weak self] _ in self?.mediaController?.navigationController = self?.navigationController }
+        page.hostedNavigation = { [weak self] _ in self?.mediaController?.updateNavigation(self?.navigationController) }
         page.hostedHeaderOffset = { [weak self] overflow, _ in
             guard let self else { return }
             let header = self.navigationController?.barInset ?? overflow
@@ -708,7 +708,8 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
     private var argumentsAction: DisposableSet = DisposableSet()
     var disposable:MetaDisposable = MetaDisposable()
 
-    private(set) var mediaController: PeerMediaLoomProfileBlock<Context>?
+    private var mediaScreen: LoomScreenController?
+    private(set) var mediaController: PeerMediaPages<Context>?
     private let mediaPeerId: EnginePeer.Id
     private var didCreateMediaController = false, didStartMediaLoad = false, didScheduleMediaLoad = false
     private var isProfileActive = false
@@ -821,7 +822,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
             controller.inheritAnalyticsContext(origin)
             if shake { navigation.controller.view.shake(beep: true) }
             if let mediaMode {
-                controller.ensureMediaController()?.library.setMode(mediaMode)
+                controller.ensureMediaController()?.setMode(mediaMode)
                 controller.startMediaControllerLoadIfNeeded()
             }
             if initialState == .Edit { controller.state = .Edit }
@@ -853,7 +854,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
         if origin.isExcluded { analyticsContext?.scope?.exclude() }
         analyticsContext = origin
         page?.analyticsContext = origin
-        mediaController?.library.inheritAnalyticsContext(origin)
+        mediaController?.inheritAnalyticsContext(origin)
     }
 
     private let mediaMode: PeerMediaCollectionMode?
@@ -959,6 +960,9 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
     deinit {
         disposable.dispose()
         argumentsAction.dispose()
+        if let mediaScreen, !Thread.isMainThread {
+            DispatchQueue.main.async { withExtendedLifetime(mediaScreen) {} }
+        }
         window?.removeAllHandlers(for: self)
     }
 
@@ -966,7 +970,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
 
     private func viewDidAppear() {
         isProfileActive = true
-        mediaController?.library.setProfileActive(true)
+        mediaController?.setProfileActive(true)
         isAnalyticsVisible = true
         let submit: (PlatformInputEvent) -> KeyHandlerResult = { [weak self] _ in self?.returnKeyAction() ?? .rejected }
         window?.set(.Return, nil, with: self, priority: .high, submit)
@@ -1003,7 +1007,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
 
     private func viewWillDisappear() {
         isProfileActive = false
-        mediaController?.library.setProfileActive(false)
+        mediaController?.setProfileActive(false)
         loomEditFocusToRestore = nil
         _userArguments?.setEmojiPermissionRequestsActive(false)
         window?.removeAllHandlers(for: self)
@@ -1052,12 +1056,12 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
         let isPinned = mediaPane.map {
             PeerInfoMediaLayout.pane(top: table.rectOf(item: $0).minY, offset: table.liveDocumentOffset.y, navigation: PeerInfoView<Context>.navigationHeight)["pinned"]?.isTruthy == true
         } ?? false
-        let mediaIsEmbedded = mediaController.map { $0.isLoaded && table.peerInfoHostsMediaPane($0.profileBlockScreen.view) && $0.mainTable != nil } ?? false
+        let mediaIsEmbedded = mediaController?.profileScreen.map { table.peerInfoHostsMediaPane($0.view) && mediaController?.mainTable != nil } ?? false
         view.profileMediaPane = mediaIsEmbedded ? mediaPane : nil
 
         withoutLayerActions {
             view.setProfileGradient(gradient, editingContact: editingContact)
-            mediaController?.library.setProfileAppearance(view.bodyCardAppearance)
+            mediaController?.setProfileAppearance(view.bodyCardAppearance)
             updateNavigationGlassTint()
             if mediaIsEmbedded { mediaController?.setProfileBlockVisible(isPinned) }
         }
@@ -1080,42 +1084,49 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
     }
 
     func detachProfileMediaBlock() {
-        guard let mediaController, mediaController.isLoaded, surface.list.peerInfoHostsMediaPane(mediaController.profileBlockScreen.view) else { return }
+        guard let mediaController, let screen = mediaController.profileScreen, surface.list.peerInfoHostsMediaPane(screen.view) else { return }
         surface.profileMediaPane = nil
         mediaController.setProfileBlockVisible(false)
-        mediaController.profileBlockScreen.view.removeFromSuperview()
+        screen.view.removeFromSuperview()
     }
 
 
-    private func ensureMediaController() -> PeerMediaLoomProfileBlock<Context>? {
+    private func ensureMediaController() -> PeerMediaPages<Context>? {
         if didCreateMediaController { return mediaController }
         didCreateMediaController = true
         guard let screen = LoomScreens.controller("peerinfo.media", context: context,
             state: ["peerId": .int(Int(mediaPeerId.toInt64())), "isBot": .bool(peer.isBot), "profile": true],
             native: ["thread": threadInfo as Any, "mode": mediaMode as Any, "analytics": analyticsContext as Any, "gifts": starGiftsProfile as Any]) as? LoomScreenController,
               let library: PeerMediaPages<Context> = screen.hostObject("page") else { return nil }
-        let block = PeerMediaLoomProfileBlock(screen: screen, library: library)
-        mediaController = block
+        mediaScreen = screen
+        mediaController = library
         library.accountDirectory = sidebarClose == nil && mediaPeerId == context.peerId && mediaMode == nil && threadInfo == nil && LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") == 1
-        block.navigationController = navigationController
+        library.updateNavigation(navigationController)
         library.setProfileActive(isProfileActive)
         library.embeddedSubtitleChanged = { [weak self] in self?.surface.layoutProfileIdentity() }
         if isLoaded() { library.setProfileAppearance(surface.bodyCardAppearance) }
-        return block
+        return library
     }
 
     private func startMediaControllerLoadIfNeeded() {
         guard !didStartMediaLoad else { return }
         didStartMediaLoad = true
-        guard let mediaController = ensureMediaController() else {
+        guard let mediaController = ensureMediaController(), let mediaScreen else {
             mediaTabsPromise.set(.single(PeerMediaTabsData(collections: [], loaded: true)))
             return
         }
-        mediaController.navigationController = navigationController
-        mediaController.profileBlockFrame = NSMakeRect(0, 0, bounds.width, CGFloat(page?.application?.value(of: "mediaHeight")?.asDouble ?? 0))
+        mediaController.updateNavigation(navigationController)
         mediaController.headerOverflow = CGFloat(page?.application?.value(of: "mediaInset")?.asDouble ?? 0)
-        mediaController.loadProfile()
-        mediaTabsPromise.set(peerInfoMediaSignals(mediaMode: mediaMode, tabs: mediaController.library.tabsValue, ready: mediaController.library.profileReady.get()).tabs)
+        if mediaController.usesMediaDirectory {
+            mediaController.start()
+        } else {
+            let frame = NSMakeRect(0, 0, bounds.width, CGFloat(page?.application?.value(of: "mediaHeight")?.asDouble ?? 0))
+            mediaScreen.barHeight = 0
+            mediaScreen.loadViewIfNeeded(frame)
+            mediaScreen.view.frame = frame
+            mediaController.attachProfileScreen(mediaScreen)
+        }
+        mediaTabsPromise.set(peerInfoMediaSignals(mediaMode: mediaMode, tabs: mediaController.tabsValue, ready: mediaController.profileReady.get()).tabs)
     }
 
     private func attach() {
@@ -1270,8 +1281,8 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
                 scrollToMedia = true
                 self.surface.list.peerInfoScroll(to: stableId)
                 if let albumId = self.albumId {
-                    if mediaMode == .stories { self.mediaController?.library.selectStoryAlbum(albumId) }
-                    else if mediaMode == .gifts { self.mediaController?.library.selectGiftsAlbum(albumId) }
+                    if mediaMode == .stories { self.mediaController?.selectStoryAlbum(albumId) }
+                    else if mediaMode == .gifts { self.mediaController?.selectGiftsAlbum(albumId) }
                 }
             }
         }))
@@ -1369,7 +1380,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
             return .invoked
         }
         if let sidebarClose { sidebarClose(); return .invoked }
-        return mediaController?.isProfileBlockVisible == true ? mediaController!.library.escapeSelection() : .rejected
+        return mediaController?.isProfileBlockVisible == true ? mediaController!.escapeSelection() : .rejected
     }
 }
 

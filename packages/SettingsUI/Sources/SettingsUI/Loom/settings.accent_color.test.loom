@@ -15,6 +15,36 @@ test "Clicking the current accent keeps a partial hex edit" {
     expect(hexText == "#12AB")
 }
 
+test "another gradient colour waits for the current hex edit" {
+    scenario("gradient")
+    handle("select", args: ["mode", 1])
+    set(hexText: "#")
+    type("colors.hex", "12ab")
+    handle("select", args: ["colors", 1])
+    expect(hexText == "#12AB" && index == 0 && colors == data.outgoing && revision == 0)
+    expectCall("ui.shake", args: ["colors.hex"], count: 1)
+    expectCall("ui.publish", count: 0)
+    type("colors.hex", "ef")
+    handle("select", args: ["colors", 1])
+    expect(index == 1 && hexText == swatchColor(data.outgoing[1]))
+    expect(swatchColor(colors[0]) == "#12ABEF")
+}
+
+test "adding a gradient colour waits for a complete hex value" {
+    scenario("gradient")
+    handle("select", args: ["mode", 1])
+    set(hexText: "#")
+    type("colors.hex", "12ab")
+    handle("add", args: ["colors"])
+    expect(hexText == "#12AB" && index == 0 && colors == data.outgoing && revision == 0)
+    expectCall("ui.shake", args: ["colors.hex"], count: 1)
+    expectCall("ui.publish", count: 0)
+    type("colors.hex", "ef")
+    handle("add", args: ["colors"])
+    expect(count(colors) == 4 && index == 1 && hexText == "#12ABEF")
+    expect(colors[0] == colors[1] && swatchColor(colors[0]) == "#12ABEF")
+}
+
 test "the messages segment edits up to four colours and the accent one" {
     set(colors: [])
     set(data: ["ready": true, "bubbled": true, "supportsTransparentFontDrawing": true, "revision": 0, "backdrop": nil, "accent": [0, 0, 1], "outgoing": [[1, 0, 0], [0, 1, 0]]])

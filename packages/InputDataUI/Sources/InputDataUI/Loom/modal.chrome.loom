@@ -173,7 +173,7 @@ on cancel() {
     }
 }
 
-func placedHeader(h, corner) = mergeRecord(h, ["subtitle": menuMotion.open == true ? "" : h.subtitle, "hasActions": actionBar() != nil && !footer.footerView && actionBar().subtitle == "", "slide": titleSlide, "restart": titleRun, "corner": corner, "left": placedButton(h.left), "right": liftsDone() || h.right == nil ? nil : mergeRecord(placedButton(h.right), ["menuMotion": menuMotion])])
+func placedHeader(h, corner) = mergeRecord(h, ["subtitle": menuMotion.open == true ? "" : h.subtitle, "hasActions": actionBar() != nil && !footer.footerView && actionBar().subtitle == "" && footer.layout != "wide", "slide": titleSlide, "restart": titleRun, "corner": corner, "left": placedButton(h.left), "right": liftsDone() || h.right == nil ? nil : mergeRecord(placedButton(h.right), ["menuMotion": menuMotion])])
 
 func sheetWidth() = full ? bw : requested == nil ? w : requested[0]
 
@@ -265,7 +265,7 @@ func footerBar(q, state, name, cancel, height, enabled) {
         "extra": state.extraImage ?? "", "extraEnabled": state.extraEnabled ?? on,
         "cancel": split ? cancel : "", "hasCancel": split, "single": name == "" && cancel != "", "cancelLeft": split && m.cancelAlign == "leading",
         "cancelColor": m.cancelStyle == "destructive" ? "red" : "accent", "cancelStyle": m.cancelStyle == "filled" ? "filled" : "glass",
-        "layout": !split ? "single" : m.buttonLayout == "glass" ? "glass" : "plain",
+        "layout": m.buttonLayout == "wide" ? "wide" : !split ? "single" : m.buttonLayout == "glass" ? "glass" : "plain",
         "height": height, "inset": known(m.buttonInset) ?? 0, "border": m.buttonBorder == true, "shadow": m.buttonShadow == true,
         "contentMask": m.buttonShadow != true && m.footerFade != false, "showsShadow": m.footerFade != false]
 }

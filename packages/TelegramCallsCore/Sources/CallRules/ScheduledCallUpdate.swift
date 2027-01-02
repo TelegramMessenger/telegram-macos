@@ -1,13 +1,11 @@
 
-package enum ScheduledCallUpdateAction: Equatable {
+package enum ScheduledCallUpdateAction: UInt8 {
     case join
     case updateSummary
     case none
 }
 
 package func scheduledCallUpdateAction(serverScheduleTimestamp: Int32?, isScheduledStarted: Bool) -> ScheduledCallUpdateAction {
-    if isScheduledStarted {
-        return .none
-    }
-    return serverScheduleTimestamp == nil ? .join : .updateSummary
+    let answer = callRule(84, [serverScheduleTimestamp == nil ? 0 : 1, isScheduledStarted ? 1 : 0])
+    return ScheduledCallUpdateAction(rawValue: answer[0])!
 }

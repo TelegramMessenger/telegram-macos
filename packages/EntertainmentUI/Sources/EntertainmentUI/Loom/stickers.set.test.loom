@@ -36,7 +36,7 @@ test "premium preview fits a landscape sticker and a portrait effect" {
     scenario("wideStickerTallEffect")
     expect(element("premiumSticker").frame.width == 159 && element("premiumSticker").frame.height == 79)
     expect(element("premiumEffect").frame.width == 59 && element("premiumEffect").frame.height == 118)
-    expect(abs(element("premiumSticker").frame.x + 159 / 2 - 175) <= 0.5)
+    expect(abs(element("premiumSticker").frame.x + 159 / 2 - state("width") / 2) <= 0.5)
     expect(element("premiumSticker").frame.y == 50 + floor((118 - 79) / 2))
     expect(element("premiumEffect").frame.x + 59 / 2 == element("premiumSticker").frame.x + 159 / 2)
     expect(element("premiumEffect").frame.y == 50)
@@ -45,7 +45,7 @@ test "premium preview fits a landscape sticker and a portrait effect" {
 test "the same landscape sticker without an effect has no extra layer or vertical gap" {
     scenario("noEffectFrame")
     expect(element("premiumSticker").frame.width == 159 && element("premiumSticker").frame.height == 79)
-    expect(abs(element("premiumSticker").frame.x + 159 / 2 - 175) <= 0.5)
+    expect(abs(element("premiumSticker").frame.x + 159 / 2 - state("width") / 2) <= 0.5)
     expect(element("premiumSticker").frame.y == 50)
     expect(!element("premiumEffect").exists)
 }
@@ -79,7 +79,7 @@ test "grid cells derive media names and aspect-fitted offsets from raw dimension
     )
     handle("change", args: ["presented"])
     expect(element("sticker.1.7").exists)
-    expect(element("sticker.1.7").frame.width == 60 && element("sticker.1.7").frame.height == 60)
+    expect(element("sticker.1.7").frame.width == cellSide() && element("sticker.1.7").frame.height == cellSide())
 }
 
 test "repeated pack and file IDs keep their first records" {
@@ -106,7 +106,7 @@ test "a sticker link to an emoji pack shows and shares emoji, and a tap inserts 
     set(presented: ["id": 1, "packs": [["id": "71", "kind": "emoji", "name": "labemoji", "title": "Lab Emoji", "installed": false, "own": false, "files": [["id": "7", "emojiText": "🐱", "stickerText": nil, "premium": false, "mask": false, "dimensions": ["width": 100, "height": 100], "effectDimensions": nil]]]]])
     handle("change", args: ["presented"])
     expect(element("emoji.71.7").exists && !element("sticker.71.7").exists)
-    expect(state("button").title == "ADD 1 EMOJI")
+    expect(state("button").title == (desktopSet() ? "Add 1 Emoji" : "ADD 1 EMOJI"))
     tap("emoji.71.7")
     expectCall("ui.commitMedia", args: ["sent", "packFile:71/7", "emoji", false, false], count: 1)
     handle("packAction", args: ["share"])
@@ -120,7 +120,7 @@ test "an emoji link to a sticker pack shows and shares stickers, and a tap sends
     set(presented: ["id": 1, "packs": [["id": "72", "kind": "stickers", "name": "labstickers", "title": "Lab Stickers", "installed": false, "own": false, "files": [["id": "7", "emojiText": nil, "stickerText": "🐱", "premium": false, "mask": false, "dimensions": ["width": 512, "height": 512], "effectDimensions": nil]]]]])
     handle("change", args: ["presented"])
     expect(element("sticker.72.7").exists && !element("emoji.72.7").exists)
-    expect(startsWith(state("button").title, "ADD 1 STICKER"))
+    expect(startsWith(state("button").title, desktopSet() ? "Add 1 Sticker" : "ADD 1 STICKER"))
     tap("sticker.72.7")
     expectCall("ui.commitMedia", args: ["sent", "packFile:72/7", "sticker", false, false], count: 1)
     handle("packAction", args: ["share"])
@@ -135,7 +135,7 @@ test "packs of both kinds in one window keep their own grids and links" {
     ]])
     handle("change", args: ["presented"])
     expect(element("sticker.72.7").exists && element("emoji.71.8").exists)
-    expect(state("header") == "StickerPack.Stickers" && state("button").title == "ADD 2 STICKERS PACK")
+    expect(state("header") == "StickerPack.Stickers" && state("button").title == (desktopSet() ? "Add 2 Stickers Pack" : "ADD 2 STICKERS PACK"))
     handle("packAction", args: ["share"])
     expectCall("ui.share", args: ["https://t.me/addstickers/labstickers\nhttps://t.me/addemoji/labemoji"])
 }

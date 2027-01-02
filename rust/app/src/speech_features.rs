@@ -150,11 +150,8 @@ use telegram_speech_features::VoicePrepared;
 
 fn voice_open(rate:u64,input:&[u8])->LoomBridgeAnswer {
     keep(|_|0, || {
-        let (words,[])=input.as_chunks::<4>() else {return None;};
-        let rate=usize::try_from(rate).ok()?;
-        if words.len()!=VoicePrepared::coefficient_count(rate)? {return None;}
-        let taps=words.iter().map(|&w|f32::from_ne_bytes(w)).collect();
-        Some(Mutex::new(VoicePrepared::new(rate,taps)?))
+        if !input.is_empty() { return None; }
+        Some(Mutex::new(VoicePrepared::from_rate(usize::try_from(rate).ok()?)?))
     })
 }
 

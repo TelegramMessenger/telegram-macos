@@ -153,7 +153,7 @@ extension ChatLoomDrawnCard {
     static func candidate(_ row: HostedRowItem?, key: Int, list: ChatLoomHistoryList, owner: ChatLoomDrawnRows?, width: ChatLoomHistoryList.DrawnWidth?,
                           theme: (presentation: TelegramPresentationTheme, identity: Int, filterID: AnyHashable?)?,
                           palette: Int?, eligible: Bool) -> ChatLoomDrawnRows.Candidate? {
-        guard let row, let owner, owner.families.contains(.activityRows), eligible, let width, let theme,
+        guard let row, let owner, eligible, let width, let theme,
               let palette, theme.identity == palette,
               let presentation = (row as? ChatCompactActivityItem)?.presentation ?? (row as? ChatCompactAssistantWidgetItem)?.presentation else { return nil }
         guard width.isSettled, row.oldWidth == width.points else { return .staleWidth }

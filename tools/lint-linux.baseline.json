@@ -1,5 +1,5 @@
 {
-  "total": 333,
+  "total": 331,
   "packages": [
     "ApiCredentials",
     "AppAnalytics",
@@ -164,7 +164,7 @@
     "PeerMediaUI": ["PeerMediaPaging", "PeerMediaUI", "SharedMediaRows"],
     "PeerModerationUI": ["ModerationRules", "PeerModerationUI"],
     "PlatformIsolation": ["IsolatedFixtureHelper", "IsolatedProcess", "IsolatedProcessNative", "IsolatedServiceChecks", "IsolatedServiceProbes"],
-    "PlatformServices": ["PathRaster", "PlatformLinux", "PlatformServices", "PlatformWindows", "PlatformWindowsAudioNative", "PlatformWindowsCodeSigningNative", "PlatformWindowsPathsNative", "PlatformWindowsTextNative"],
+    "PlatformServices": ["PlatformLinux", "PlatformServices", "PlatformWindows", "PlatformWindowsAudioNative", "PlatformWindowsCodeSigningNative", "PlatformWindowsPathsNative", "PlatformWindowsTextNative"],
     "PremiumUI": ["PremiumUI"],
     "PreviewSenderUI": ["PreviewSenderRules", "PreviewSenderUI"],
     "RichTextEditorViews": ["EditorButtonColors", "EditorButtonLayout", "EditorTextGeometry", "RichTextEditorViews"],
@@ -174,7 +174,7 @@
     "StarsUI": ["StarsRules", "StarsUI"],
     "StoriesUI": ["StoriesUI", "StoryContent", "StoryCreation", "StoryRules", "StoryViewerPolicy"],
     "Strings": ["ColorLiterals", "Colors", "IdentifiedEquatable", "PhoneNumbers", "Strings"],
-    "Svg": ["Svg", "SvgPlayback"],
+    "Svg": ["Svg"],
     "SwiftMath": ["SwiftMath"],
     "TelegramCallsCore": ["BroadcastPlayback", "CCallEngine", "CallDeviceRouting", "CallEngine", "CallRules", "CallSessions", "TelegramCallsCore"],
     "TelegramContext": ["TelegramContext", "TelegramContextShare"],

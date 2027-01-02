@@ -261,6 +261,28 @@ test "a supergroup does not use the basic group creation limit" {
     expectCall("peers.createGroup", args: ["Team", ["100", "101"], 86400, "", false, true], count: 1)
 }
 
+test "a new group takes its name first and is created once the people are chosen" {
+    set(peerIds: [], name: "Team")
+    handle("appear")
+    expect(bar.title == (labeledFields() ? "Compose.Next" : "Compose.Create") && element("add").exists == !labeledFields())
+    handle("done")
+    expectCall("ui.pickPeers", count: labeledFields() ? 1 : 0)
+    expectCall("peers.createGroup", count: labeledFields() ? 0 : 1)
+    handle("added", args: [["100"]])
+    expect(!labeledFields() || bar.title == "Compose.Create" && !bar.loading)
+    advance(50)
+    expectCall("peers.createGroup", count: 1)
+}
+
+test "people chosen before the box of the name is back create the group once it is" {
+    set(peerIds: [], name: "Team", visible: false)
+    handle("added", args: [["100"]])
+    advance(50)
+    expectCall("peers.createGroup", count: 0)
+    handle("willAppear")
+    expectCall("peers.createGroup", count: labeledFields() ? 1 : 0)
+}
+
 test "adding members obeys the group limit in the picker, in the list and on create" {
     set(options: ["ready": true], limits: ["maxGroupMembers": 2, "maxSupergroupMembers": 200000], peerIds: ["100"], name: "Team")
     expect(element("add").exists)

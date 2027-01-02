@@ -472,6 +472,7 @@ name = "telegram-caption-wire"
 version = "0.1.0"
 dependencies = [
  "telegram-characters",
+ "telegram-digests",
 ]
 
 [[package]]
@@ -817,6 +818,9 @@ dependencies = [
 [[package]]
 name = "telegram-media-checks"
 version = "0.1.0"
+dependencies = [
+ "telegram-media-wire",
+]
 
 [[package]]
 name = "telegram-media-mix"
@@ -1174,7 +1178,6 @@ dependencies = [
  "telegram-pdf",
  "telegram-pdf-writer",
  "telegram-photo-editing",
- "telegram-picture-compression",
  "telegram-picture-filters",
  "telegram-pixel-buffer",
  "telegram-plain-pictures",

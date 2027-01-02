@@ -255,3 +255,15 @@ test "Return is left to the page while editing" {
     expect(editing)
     expectCall("ui.pass", count: 1)
 }
+
+test "a second Delete of the same quick reply during the question does not ask or delete again" {
+    scenario("slowConfirmed")
+    set(source: [["id": 5, "shortcut": "price"]], replies: ["ready": true, "configured": 20, "avatar": "", "items": [["id": "price", "preview": ["text": "Hi", "marks": []], "total": 1]]])
+    handle("remove", args: ["price"])
+    handle("remove", args: ["price"])
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("business.deleteQuickReplies", args: [[5]], count: 1)
+    advance(100)
+    expectCall("business.deleteQuickReplies", count: 1)
+}

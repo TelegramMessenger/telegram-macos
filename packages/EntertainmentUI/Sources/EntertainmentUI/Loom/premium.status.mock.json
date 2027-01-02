@@ -3,6 +3,7 @@
   "height": 200,
   "scenarios": {
     "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
+    "slowConfirmed": {"libraries": {"ui.ask": {"value": {"ok": true}, "delayMs": 100}}},
     "cancelled": {"libraries": {"ui.ask": {"value": {"ok": false}}}},
     "tabs": {
       "state": {

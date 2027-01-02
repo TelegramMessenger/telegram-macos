@@ -23,16 +23,15 @@ func businessOpening(from date: Date, afterMinutes minutes: Int, in zone: TimeZo
 private func businessHoursPresentation(_ hours: TelegramBusinessHours, date: Date, deviceZone: TimeZone,
                                        displayLocalTimezone: Bool, revealed: Bool) -> LoomRecord {
     let businessZone = FoundationTimeZone.zone(identifier: hours.timezoneId) ?? deviceZone
-    let now = profileBusinessWeekNow(zone: businessZone, date: date)
-    let localOffset = profileTimezoneOffsetMinutes(businessZone: businessZone, deviceZone: deviceZone, date: date)
+    let offset = businessZone.secondsFromGMT(for: date)
     guard let runtime = try? PeerInfoStructure.makeRuntime(document: "peer.info.business-hours",
                                                           environment: LoomStrings.shared) else { return [:] }
     let intervals = hours.weeklyTimeIntervals.map { Value.record(["start": .int($0.startMinute), "end": .int($0.endMinute)]) }
     guard case let .record(plan)? = runtime.run("schedule", [.record([
-        "today": .int(now.dayIndex), "weekMinute": .int(now.weekMinute), "intervals": .list(intervals),
-        "localOffset": .int(localOffset), "local": .bool(displayLocalTimezone), "revealed": .bool(revealed),
+        "weekMinute": .double((date.timeIntervalSinceReferenceDate + Double(offset)) / 60), "intervals": .list(intervals),
+        "localOffset": .int((deviceZone.secondsFromGMT(for: date) - offset) / 60), "local": .bool(displayLocalTimezone), "revealed": .bool(revealed),
     ])], reading: "result") else { return [:] }
-    let clock = LoomRecord(pairs: Set((plan["clockMinutes"]?.asList ?? []).compactMap(\.asInt)).map { minute in
+    let clock = LoomRecord(pairs: (plan["clockMinutes"]?.asList ?? []).compactMap(\.asInt).map { minute in
         (String(minute), .string(stringForShortTimestamp(hours: Int32(minute / 60), minutes: Int32(minute % 60))))
     })
     let openingDate = plan["openingSeconds"]?.asInt.flatMap { offset -> String? in
@@ -41,8 +40,7 @@ private func businessHoursPresentation(_ hours: TelegramBusinessHours, date: Dat
         return stringForRelativeSymbolicTimestamp(relativeTimestamp: Int32(opening.timeIntervalSince1970) + Int32(shift),
                                                   relativeTo: Int32(date.timeIntervalSince1970))
     }
-    guard case let .record(presentation)? = runtime.run("presentation", [.record(plan), .record(clock), openingDate.map(Value.string) ?? .null], reading: "result") else { return [:] }
-    return presentation
+    return PeerInfoHeaderInk.record(runtime.run("presentation", [.record(plan), .record(clock), openingDate.map(Value.string) ?? .null], reading: "result"))
 }
 
 final class PeerInfoLocationRowItem: PeerInfoRowItem {

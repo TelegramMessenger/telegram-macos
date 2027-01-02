@@ -1,2 +1,9 @@
 func canCollageState(isAppFile, mode, urlsCanCollage, mediaOnlyOptions) = !isAppFile && urlsCanCollage && (mode == "media" ? mediaOnlyOptions : mode != "archive")
 func effectStickerSource(key) = (key ?? "") == "" ? "" : "frames:" + key + ":once:end=last:tint"
+func paidStarsTotal(perItem, totalCount) = totalCount > 0 ? perItem * totalCount : 0
+func canHaveCaptionState(isAppFile, mediaCount, firstCanHaveCaption, isCollage) = isAppFile || (mediaCount == 1 ? firstCanHaveCaption : (isCollage && mediaCount > 0))
+func captionLeads(mode, above) = mode == "media" && above
+func separateComment(canCaption, grouped, mediaCount, hasText) = !canCaption && !grouped && mediaCount > 0 && hasText
+func messageCount(mediaCount, separate, parts) = mediaCount + (separate ? (parts ?? 1) : 0)
+func albumLimit() = 10
+func slowModeBlocksCaption(active, canCaption, mediaCount, typedLength) = active && (!canCaption || mediaCount > albumLimit()) && typedLength > 0

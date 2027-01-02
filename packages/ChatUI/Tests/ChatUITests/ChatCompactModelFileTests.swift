@@ -275,7 +275,7 @@ extension ChatHistoryMediaModeTests {
     func testEachRowOfAMessageShowsTheModelOfItsOwnFile() throws {
         try cardContext { context, peer, interaction in
             try withModelTiles(context) {
-                let root = LoomPlatformView.openPage(document: Document(), rendersInitially: false), rows = ChatLoomDrawnRows(options: .init(families: .all)), size = CGSize(width: 320, height: 240)
+                let root = LoomPlatformView.openPage(document: Document(), rendersInitially: false), rows = ChatLoomDrawnRows(), size = CGSize(width: 320, height: 240)
                 let list = ChatLoomHistoryList(attaching: root, presentation: theme, owner: rows, context: nil)
                 defer { withExtendedLifetime(list) {} }
                 ChatLoomDrawnAudioLive.install(on: list, context: context)

@@ -240,7 +240,42 @@ impl QrPicture {
             let below_row = &gray[below..below + width];
             let w_row = &mut w_grid[row..row + columns];
             let s_row = &mut s_grid[row..row + columns];
-            for cx in 0..full_cells {
+            let full_blocks = full_cells >> 2;
+            let block_tail = full_blocks << 2;
+            for cb in 0..full_blocks {
+                let x = cb << 4;
+                let a: &[u8; 16] = cur_row[x..x + 16].try_into().unwrap();
+                let r: &[u8; 16] = cur_row[x + 1..x + 17].try_into().unwrap();
+                let d: &[u8; 16] = below_row[x..x + 16].try_into().unwrap();
+                let mut wr = [0u16; 16];
+                let mut sr = [0u32; 16];
+                let mut wd = [0u16; 16];
+                let mut sd = [0u32; 16];
+                for i in 0..16 {
+                    let c = a[i];
+                    let ri = r[i];
+                    let di = d[i];
+                    let dr = c.abs_diff(ri);
+                    let dd = c.abs_diff(di);
+                    let wr_i = if dr > 2 { u16::from(dr) } else { 0 };
+                    let wd_i = if dd > 2 { u16::from(dd) } else { 0 };
+                    wr[i] = wr_i;
+                    sr[i] = u32::from(wr_i) * u32::from(u16::from(c) + u16::from(ri));
+                    wd[i] = wd_i;
+                    sd[i] = u32::from(wd_i) * u32::from(u16::from(c) + u16::from(di));
+                }
+                let cx = cb << 2;
+                let w_out = &mut w_row[cx..cx + 4];
+                let s_out = &mut s_row[cx..cx + 4];
+                for k in 0..4 {
+                    let i = k << 2;
+                    w_out[k] += u32::from(wr[i] + wr[i + 1] + wr[i + 2] + wr[i + 3]) * copies
+                        + u32::from(wd[i] + wd[i + 1] + wd[i + 2] + wd[i + 3]);
+                    s_out[k] += (sr[i] + sr[i + 1] + sr[i + 2] + sr[i + 3]) * copies
+                        + (sd[i] + sd[i + 1] + sd[i + 2] + sd[i + 3]);
+                }
+            }
+            for cx in block_tail..full_cells {
                 let base = cx << 2;
                 let c0 = cur_row[base];
                 let c1 = cur_row[base + 1];
@@ -480,6 +515,23 @@ impl QrPixels {
     }
 
     fn draw(&mut self, block: &[u8], start: usize) {
+        if self.step == 1 {
+            if let Some(coverage) = &mut self.coverage {
+                let end = start + self.width;
+                coverage.resize(end, 255);
+                Self::draw_gray_and_alpha_step1(block, &mut self.level.gray[start..end], &mut coverage[start..end]);
+                return;
+            }
+            let out_row = &mut self.level.gray[start..];
+            let opacity = Self::draw_gray_step1(block, out_row);
+            if opacity == 255 {
+                return;
+            }
+            let coverage = self.coverage.insert(vec![255; start]);
+            coverage.resize(start + out_row.len(), 255);
+            Self::draw_alpha_step1(block, &mut coverage[start..]);
+            return;
+        }
         let out_row = &mut self.level.gray[start..];
         let mut opacity = 255;
         Self::draw_row(block, out_row, self.width, self.step, &mut self.sums, |pixel| {
@@ -493,6 +545,82 @@ impl QrPixels {
         coverage.resize(start + out_row.len(), 255);
         if opacity != 255 {
             Self::draw_row(block, &mut coverage[start..], self.width, self.step, &mut self.sums, |pixel| pixel[3]);
+        }
+    }
+
+    fn draw_gray_and_alpha_step1(block: &[u8], out_row: &mut [u8], cov_row: &mut [u8]) {
+        const MASK_LOW: u64 = 0x0000_00FF_0000_00FF;
+        let (src_chunks, src_rem) = block.as_chunks::<8>();
+        let (dst_chunks, dst_rem) = out_row.as_chunks_mut::<2>();
+        let (cov_chunks, cov_rem) = cov_row.as_chunks_mut::<2>();
+        for ((dst, cov), src) in dst_chunks.iter_mut().zip(cov_chunks).zip(src_chunks) {
+            let p = u64::from_le_bytes(*src);
+            let r = p & MASK_LOW;
+            let g = (p >> 8) & MASK_LOW;
+            let b = (p >> 16) & MASK_LOW;
+            let a0 = (p >> 24) as u8;
+            let a1 = (p >> 56) as u8;
+            let y = (r * 77 + g * 150 + b * 29) >> 8;
+            dst[0] = (y as u8).saturating_add(255 - a0);
+            dst[1] = ((y >> 32) as u8).saturating_add(255 - a1);
+            cov[0] = a0;
+            cov[1] = a1;
+        }
+        for ((dst, cov), p) in dst_rem.iter_mut().zip(cov_rem).zip(src_rem.as_chunks::<4>().0) {
+            *dst = Self::gray(p);
+            *cov = p[3];
+        }
+    }
+
+    fn draw_gray_step1(block: &[u8], out_row: &mut [u8]) -> u8 {
+        const MASK_LOW: u64 = 0x0000_00FF_0000_00FF;
+        const ALPHA_MASK: u64 = 0xFF00_0000_FF00_0000;
+        let mut opacity = 255u8;
+        let (src_chunks, src_rem) = block.as_chunks::<32>();
+        let (dst_chunks, dst_rem) = out_row.as_chunks_mut::<8>();
+        for (dst, src) in dst_chunks.iter_mut().zip(src_chunks) {
+            let p0 = u64::from_le_bytes(src[0..8].try_into().unwrap());
+            let p1 = u64::from_le_bytes(src[8..16].try_into().unwrap());
+            let p2 = u64::from_le_bytes(src[16..24].try_into().unwrap());
+            let p3 = u64::from_le_bytes(src[24..32].try_into().unwrap());
+            let a = p0 & p1 & p2 & p3 & ALPHA_MASK;
+            if a == ALPHA_MASK {
+                let y0 = ((p0 & MASK_LOW) * 77 + ((p0 >> 8) & MASK_LOW) * 150 + ((p0 >> 16) & MASK_LOW) * 29) >> 8;
+                let y1 = ((p1 & MASK_LOW) * 77 + ((p1 >> 8) & MASK_LOW) * 150 + ((p1 >> 16) & MASK_LOW) * 29) >> 8;
+                let y2 = ((p2 & MASK_LOW) * 77 + ((p2 >> 8) & MASK_LOW) * 150 + ((p2 >> 16) & MASK_LOW) * 29) >> 8;
+                let y3 = ((p3 & MASK_LOW) * 77 + ((p3 >> 8) & MASK_LOW) * 150 + ((p3 >> 16) & MASK_LOW) * 29) >> 8;
+                *dst = [
+                    y0 as u8,
+                    (y0 >> 32) as u8,
+                    y1 as u8,
+                    (y1 >> 32) as u8,
+                    y2 as u8,
+                    (y2 >> 32) as u8,
+                    y3 as u8,
+                    (y3 >> 32) as u8,
+                ];
+            } else {
+                opacity &= ((a >> 24) & (a >> 56)) as u8;
+                for (out, px) in dst.iter_mut().zip(src.as_chunks::<4>().0) {
+                    *out = Self::gray(px);
+                }
+            }
+        }
+        for (dst, p) in dst_rem.iter_mut().zip(src_rem.as_chunks::<4>().0) {
+            opacity &= p[3];
+            *dst = Self::gray(p);
+        }
+        opacity
+    }
+
+    fn draw_alpha_step1(block: &[u8], out_row: &mut [u8]) {
+        let (src_chunks, src_rem) = block.as_chunks::<32>();
+        let (dst_chunks, dst_rem) = out_row.as_chunks_mut::<8>();
+        for (dst, src) in dst_chunks.iter_mut().zip(src_chunks) {
+            *dst = [src[3], src[7], src[11], src[15], src[19], src[23], src[27], src[31]];
+        }
+        for (dst, p) in dst_rem.iter_mut().zip(src_rem.as_chunks::<4>().0) {
+            *dst = p[3];
         }
     }
 

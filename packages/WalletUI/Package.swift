@@ -44,7 +44,6 @@ package = Package(
                 .product(name: "LoomUI", package: "Loom"),
                 .product(name: "LoomTelegramAPI", package: "LoomTelegramAPI"), .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
-                .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"),
                 .product(name: "TelegramRust", package: "TelegramRust"),
             ] + ["ChatCore", "TelegramLinks", "FeatureNavigation", "HiddenChats", "SharedCore", "TelegramUtils", "InputDataUI", "TelegramMediaImages", "ChatModeTypes", "LottiePlayer", "LoomTelegram"].map { .product(name: $0, package: $0) },
             path: "Sources/WalletUI",

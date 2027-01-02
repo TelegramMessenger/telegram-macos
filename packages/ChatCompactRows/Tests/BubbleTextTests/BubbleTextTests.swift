@@ -42,40 +42,23 @@ final class BubbleTextTests: XCTestCase {
         return BubbleTextParagraph(shape: shape, string: text, marks: marks, emojis: emojis, quotes: shape.blocks.map(\.frame), index: index, collapsable: collapsable, revealed: revealed)
     }
 
-    private func folded(_ paragraphs: [BubbleTextParagraph], ranges: [NSRange]? = nil, features: ChatLoomHostTextFeatures = .all,
-                        identifies: Bool = true) -> BubbleFoldedText<Int> {
+    private func folded(_ paragraphs: [BubbleTextParagraph], ranges: [NSRange]? = nil, identifies: Bool = true) -> BubbleFoldedText<Int> {
         BubbleFoldedText(paragraphs: paragraphs, ranges: ranges ?? paragraphs.map { NSRange(location: 0, length: ($0.string as NSString).length) },
-                         features: features, identifiesBlocks: identifies) { index, _ in index }
+                         identifiesBlocks: identifies) { index, _ in index }
     }
 
     func testEmptyAndUnplaceableTextIsRefused() {
         let empty = shape(""), plain = shape("hello")
-        XCTAssertNil(layout(.init(shape: empty, string: "", features: .all), empty))
-        let text = BubblePreparedText(shape: plain, string: "hello", features: .all)
+        XCTAssertNil(layout(.init(shape: empty, string: ""), empty))
+        let text = BubblePreparedText(shape: plain, string: "hello")
         XCTAssertEqual(layout(text, plain)?.origins, plain.glyphOrigins())
         XCTAssertNil(layout(text, plain, drawingSize: .zero))
         XCTAssertNil(layout(text, plain, origins: [CGPoint(x: CGFloat.nan, y: 0)]))
     }
 
-    func testEveryFeatureCanRefuseItsText() {
-        let shape = shape("hello"), whole = NSRange(location: 0, length: 5), frame = CGRect(x: 0, y: 0, width: 10, height: 10)
-        func isDrawn(_ features: ChatLoomHostTextFeatures, quotes: [(frame: CGRect, isCode: Bool)] = [], emojis: [BubbleTextEmoji] = [],
-                     spoilers: [NSRange] = [], cutout: Bool = false, fold: ChatLoomDrawnTextFold? = nil) -> Bool {
-            layout(.init(shape: shape, string: "hello", quotes: quotes, emojis: emojis, spoilers: spoilers, hasCutout: cutout, features: features), shape, fold: fold) != nil
-        }
-        let fold = ChatLoomDrawnTextFold(index: 0, size: shape.size, isRevealed: false, canReveal: true, wrapped: true, fadeOrigin: 4)
-        let emoji = BubbleTextEmoji(range: whole, rect: frame, kind: .other)
-        for features in [ChatLoomHostTextFeatures.all, []] {
-            let expected = features == .all
-            XCTAssertTrue(isDrawn(features))
-            XCTAssertEqual(isDrawn(features, quotes: [(frame, false)]), expected)
-            XCTAssertEqual(isDrawn(features, quotes: [(frame, true)]), expected)
-            XCTAssertEqual(isDrawn(features, emojis: [emoji]), expected)
-            XCTAssertEqual(isDrawn(features, spoilers: [whole]), expected)
-            XCTAssertEqual(isDrawn(features, cutout: true), expected)
-            XCTAssertEqual(isDrawn(features, fold: fold), expected)
-        }
-        XCTAssertFalse(isDrawn(.all, quotes: [(CGRect(x: CGFloat.infinity, y: 0, width: 1, height: 1), false)]))
+    func testAnUnboundedQuoteIsRefused() {
+        let shape = shape("hello")
+        XCTAssertNil(layout(.init(shape: shape, string: "hello", quotes: [(CGRect(x: CGFloat.infinity, y: 0, width: 1, height: 1), false)]), shape))
     }
 
     func testRulesSitUnderAndThroughTheirWords() throws {
@@ -134,7 +117,7 @@ final class BubbleTextTests: XCTestCase {
         }
         XCTAssertEqual(BubbleTextEmoji.placed(emojis, fold: fold(10), minWidth: 10) { "\($0)" }.map(\.id), ["0", "1", "5"])
         XCTAssertTrue(BubbleTextEmoji.placed(emojis, fold: fold(nil), minWidth: 10) { "\($0)" }.isEmpty)
-        let shape = shape("a🤡b"), text = BubblePreparedText(shape: shape, string: "a🤡b", emojis: [emojis[0]], features: .all)
+        let shape = shape("a🤡b"), text = BubblePreparedText(shape: shape, string: "a🤡b", emojis: [emojis[0]])
         XCTAssertEqual(layout(text, shape)?.emojis.map(\.id), ["e0"])
         XCTAssertEqual(layout(text, shape, drawsEmoji: false)?.emojis.isEmpty, true)
     }
@@ -174,7 +157,6 @@ final class BubbleTextTests: XCTestCase {
         XCTAssertEqual(Set(names).count, 3)
         XCTAssertEqual(names[1].dropLast(), names[2].dropLast())
         XCTAssertTrue(folded(paragraphs, identifies: false).blocks.allSatisfy { $0.fold.blockID == nil })
-        XCTAssertTrue(folded(paragraphs, features: [.emoji]).blocks.isEmpty)
         XCTAssertFalse(folded([paragraph("plain")]).lastLineIsBlock)
         XCTAssertNil(folded([]).lastLine)
     }

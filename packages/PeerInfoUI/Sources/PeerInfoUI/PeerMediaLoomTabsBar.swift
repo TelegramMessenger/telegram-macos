@@ -20,18 +20,18 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
     private let swipe = ValuePromise<Value>(.null)
     private let images: PeerMediaTabsImages
     private weak var host: LoomSectionsBar?
-    private(set) var facts = PeerMediaTabsFacts()
+    private(set) var facts = peerMediaInitialTabs
+    private(set) var titles: [String] = []
     var selectProfileTab: ((Int) -> Void)?
     var setMainTab: ((Int32) -> Void)?
     var positionChanged: (() -> Void)?
     var scrollPage: ((PlatformInputEvent) -> Bool)?
     var profileAppearance: PeerInfoCardAppearance? {
         didSet {
-            facts.tint = profileAppearance.map { String(PeerInfoLoomRowsItem.hex($0.fill).prefix(7)) }
+            facts["tint"] = profileAppearance.map { .string(String(PeerInfoLoomRowsItem.hex($0.fill).prefix(7))) } ?? .null
             publish()
         }
     }
-    var titles: [String] { facts.titles }
     var directoryHeader: CGFloat?
     var searching = false
     let drawsOutsideBar: Bool
@@ -51,10 +51,10 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
         didSet { if isHeaderPinned != oldValue { updateHeaderEdge() } }
     }
 
-    func setAccountCounts(_ counts: Value) { facts.accountCounts = counts; publish() }
+    func setAccountCounts(_ counts: Value) { facts["accountCounts"] = counts; publish() }
     var contentHeight: CGFloat? {
         if let directoryHeader { return directoryHeader + (searching ? Self.tabsHeight + 2 * Self.contentTabsInset : 0) }
-        if facts.accountCounts != .null { return 100 }
+        if facts["accountCounts"] != .null { return 100 }
         return showsTabs ? Self.contentTabsInset * 2 + Self.tabsHeight : 0
     }
 
@@ -67,7 +67,7 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
     init(account: Account? = nil, isProfileIntended: Bool) {
         showsTabs = account != nil
         drawsOutsideBar = isProfileIntended
-        tabs = ValuePromise(facts.value, ignoreRepeated: true)
+        tabs = ValuePromise(.record(facts), ignoreRepeated: true)
         images = PeerMediaTabsImages(account: account)
     }
 
@@ -80,38 +80,41 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
                 guard let self else { return }
                 if index < 0 { self.selectProfileTab?(index); return }
                 self.appliedPosition = CGFloat(index)
-                self.facts.selected = index
+                self.facts["selected"] = .int(index)
                 (self.selectProfileTab ?? self.host?.select)?(index)
             },
             setMain: { [weak self] in self?.setMainTab?($0) }
         )
-        let bar = controller.makeSectionsBar(source: visible ? Self.source : nil, libraries: libraries, images: images, content: self, height: facts.accountCounts == .null ? Self.contentTabsInset * 2 + Self.tabsHeight : 100)
+        let bar = controller.makeSectionsBar(source: visible ? Self.source : nil, libraries: libraries, images: images, content: self, height: facts["accountCounts"] == .null ? Self.contentTabsInset * 2 + Self.tabsHeight : 100)
         bar.view.isHidden = !visible
         host = bar
         return bar
     }
 
     func set(titles: [String], selected: Int) {
-        facts.titles = titles
+        self.titles = titles
+        facts["titles"] = .list(titles.map(Value.string))
         set(selected: selected, animated: false)
     }
 
     func set(gifts: [PeerMediaTabsGift]) {
         images.files = Dictionary(gifts.map { ($0.file.fileId.id, $0.file) }, uniquingKeysWith: { first, _ in first })
-        facts.gifts = gifts.map { .init(id: $0.id, file: $0.file.fileId.id) }
+        facts["gifts"] = .list(gifts.map { gift in
+            .record(["id": .string(gift.id), "file": .string(String(gift.file.fileId.id))])
+        })
         publish()
     }
 
     func set(tabs: [PeerMediaCollectionMode], own: Bool, canEdit: Bool) {
-        facts.mainIds = tabs.map { $0.profileTab == nil ? nil : $0.rawValue }
-        facts.giftTab = drawsOutsideBar ? tabs.firstIndex(of: .gifts) : nil
-        facts.own = own
-        facts.canEdit = canEdit
+        facts["mainIds"] = .list(tabs.map { $0.profileTab == nil ? .null : .int(Int($0.rawValue)) })
+        facts["giftTab"] = .int(drawsOutsideBar ? tabs.firstIndex(of: .gifts) ?? -1 : -1)
+        facts["own"] = .bool(own)
+        facts["canEdit"] = .bool(canEdit)
         publish()
     }
 
     func set(selected: Int, animated _: Bool) {
-        facts.selected = selected
+        facts["selected"] = .int(selected)
         appliedPosition = CGFloat(selected)
         swipe.set(.null)
         publish()
@@ -126,11 +129,11 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
     }
 
     func set(label: String?) {
-        facts.label = label ?? ""
+        facts["label"] = .string(label ?? "")
         publish()
     }
 
-    private func publish() { tabs.set(facts.value) }
+    private func publish() { tabs.set(.record(facts)) }
 
     func barScrollWheel(_ event: PlatformInputEvent) -> Bool { scrollPage?(event) == true }
 
@@ -168,17 +171,17 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
             shown = .record(["x": .double(page.minX - frame.minX), "width": .double(page.width), "tabsY": .double(frame.minY),
                              "overflow": .double(headerOverflow), "pinned": .bool(isHeaderPinned), "blur": .bool(Platform.current.glass.blurEnabled)])
         }
-        guard facts.edge != shown else { return }
-        facts.edge = shown
+        guard facts["edge"] != shown else { return }
+        facts["edge"] = shown
         publish()
     }
 
     func barDidLayout(_ frame: NSRect) {
         updateHeaderEdge()
         guard showsTabs else { return }
-        let maxWidth = blockWidth(frame.width)
-        if facts.maxWidth != maxWidth {
-            facts.maxWidth = maxWidth
+        let maxWidth = Value.double(Double(blockWidth(frame.width)))
+        if facts["maxWidth"] != maxWidth {
+            facts["maxWidth"] = maxWidth
             publish()
         }
     }

@@ -408,7 +408,7 @@ final class SendWindowWiringTests: WiringTestCase {
                 isAsked.signal()
                 return nil
             }
-            Platform.install(Platform.headless(pasteboard: pasteboard, filePanels: panels, films: films))
+            Platform.install(Platform.headless(pasteboard: pasteboard, filePanels: panels, films: films.films))
             var hooks = usual, isMade = false
             hooks.editVideo = { usual.editVideo($0, $1, $2, $3, $4, $5) |> afterNext { isMade = $0 != nil } }
             PreviewSenderImageEditorHooks.install(hooks)

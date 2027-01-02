@@ -565,3 +565,33 @@ test "the switch of a permission says its name, and Send Media how many kinds ar
     expect(permissionSwitchName("Send Media", "10/10") == "Send Media, 10/10")
     expect(permissionSwitchName("Add Members", "") == "Add Members")
 }
+
+test "the handlers of the switches, price and boost count ignore edits while Save applies slow mode" {
+    scenario("saveMultiple")
+    set(deferChanges: true)
+    tap("restrictBoosters")
+    handle("select", args: ["boostCount", 2])
+    handle("select", args: ["slowMode", 5])
+    handle("primary")
+    expect(slowBusy && boosters == 3)
+    handle("toggle", args: ["restrictBoosters"])
+    handle("toggle", args: ["chargeStars"])
+    handle("toggleRight", args: [33554432])
+    handle("select", args: ["boostCount", 4])
+    handle("update", args: ["price", 0.5])
+    expect(boosters == 3 && effectiveFlags() == 0 && price == nil)
+    advance(1)
+    advance(1)
+    expectCall("peers.setBoostsToUnrestrict", args: ["42", 3], count: 1)
+    expectCall("peers.setDefaultRights", count: 0)
+    expectCall("peers.setPaidMessagePrice", count: 0)
+}
+
+test "a switch made while a slow mode of a non-deferred page is saved still works" {
+    scenario("saveMultiple")
+    set(deferChanges: false)
+    handle("select", args: ["slowMode", 5])
+    expect(slowBusy)
+    handle("toggle", args: ["restrictBoosters"])
+    expect(boosters != nil)
+}

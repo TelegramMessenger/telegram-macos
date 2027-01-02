@@ -66,7 +66,10 @@ func followFold() {
     if fold == 0 && viewportWidth < 240 { foldRail = savedMessages || topicRows() ? tokens.forumRailWidth ?? 70 : 0 }
     if narrowForm == minimised { placeFold() } else { withAnimation(0.001) { placeFold() } }
 }
-on beginFill() { revealUpTo = -1 }
+on beginFill() {
+    filling = true
+    revealUpTo = -1
+}
 on revealFill() { writeIds = fillOrder(); revealStart() }
 state storyLoading = ""
 state focusPulse = nil
@@ -81,7 +84,16 @@ state litFill = "highlight"
 state hideFlip = false
 
 on select(id) { marked = nil; selected = id }
-on highlight(id) { highlighted = id }
+on highlight(id, start) {
+    if start == nil {
+        highlighted = id
+        return
+    }
+    focusPulse = ["id": id, "start": start]
+    after(1) {
+        if focusPulse.start == start { focusPulse = nil }
+    }
+}
 on open(id) { app.activateRow(id, "open") }
 on menu(id) { app.activateRow(id, "menu") }
 on story(id) { app.activateRow(id, "story") }

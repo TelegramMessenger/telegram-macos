@@ -1,5 +1,6 @@
 import Foundation
 import TelegramContext
+import TelegramRust
 import WalletContext
 import InputDataUI
 import PlatformServices
@@ -74,10 +75,24 @@ final class WalletStickerTutorial {
         let size = card.surfaceSize
         sticker = WalletContext.CardSticker(gift: gift, x: Double(offer.spot.center.x / max(1, size.width)), y: Double(offer.spot.center.y / max(1, size.height)), angle: 0, scale: Double(offer.spot.scale), modelFile: nil, geometryVersion: 1)
         tip?.handle("begin", [.double(PlatformClock.now)])
-        if let image = WalletCollectibleArtworks.shared.current(gift.address).art {
-            walletStickerOutline(PlatformImage(image)) { [weak self] path in
-                guard let self, let sticker = self.sticker, sticker.gift.address == gift.address, let path else { return }
-                self.card?.setStickerHint(sticker, outline: path)
+        guard let art = WalletCollectibleArtworks.shared.current(gift.address).art else { return }
+        let image = PlatformImage(art)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let side = 256
+            guard let rgba = image.pixels(width: side, height: side)?.premultipliedRGBA,
+                  rgba.count == side * side * 4 else { return }
+            let input = [UInt8](rgba)
+            guard let raw = telegram_sticker_outline_trace(UInt64(side), input, input.count).bytes else { return }
+            var reader = TelegramRustReader(raw)
+            var points: [[Double]] = []
+            points.reserveCapacity(raw.count / 16)
+            while reader.offset < raw.count {
+                guard let x = reader.f64(), let y = reader.f64() else { return }
+                points.append([x, y])
+            }
+            DispatchQueue.main.async { [points] in
+                guard let self, let sticker = self.sticker, sticker.gift.address == gift.address else { return }
+                self.card?.setStickerHint(sticker, outline: points)
             }
         }
     }
@@ -143,15 +158,5 @@ final class WalletStickerTutorial {
         guard geometry != tipGeometry else { return }
         tipGeometry = geometry
         tip.handle("target", geometry)
-    }
-}
-
-private func walletStickerOutline(_ image: PlatformImage, completion: @escaping ([CGPoint]?) -> Void) {
-    DispatchQueue.global(qos: .userInitiated).async {
-        let side = 256
-        let path = image.pixels(width: side, height: side).flatMap {
-            StickerOutline.trace($0.premultipliedRGBA, side: side)
-        }
-        DispatchQueue.main.async { completion(path) }
     }
 }

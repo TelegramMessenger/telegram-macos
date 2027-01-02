@@ -240,11 +240,16 @@ final class PortablePageStripTests: XCTestCase {
     }
 
     func testAFlickTurnsThePhotoBeforeAQuarterOfTheWay() {
-        for (step, events) in [(-40, ["began", "selected:2"]), (-10, ["began"])] as [(CGFloat, [String])] {
-            let viewer = Viewer(["a", "b", "c"], at: 1)
-            viewer.swipe(step, step, step)
-            viewer.scroll(.ended, after: 0.01)
-            XCTAssertEqual(viewer.source.events, events)
+        let previous = (LoomNavigation.LoomInterfaceDirection.isRightToLeft, LoomSwipeInput.isInverted)
+        defer { (LoomNavigation.LoomInterfaceDirection.isRightToLeft, LoomSwipeInput.isInverted) = previous }
+        for (rtl, sign) in [(false, 1), (false, -1), (true, 1), (true, -1)] as [(Bool, CGFloat)] {
+            (LoomNavigation.LoomInterfaceDirection.isRightToLeft, LoomSwipeInput.isInverted) = (rtl, sign > 0)
+            for (step, events) in [(-40 * sign, ["began", "selected:2"]), (40 * sign, ["began", "selected:0"]), (-10 * sign, ["began"])] {
+                let viewer = Viewer(["a", "b", "c"], at: 1)
+                viewer.swipe(step, step, step)
+                viewer.scroll(.ended, after: 0.01)
+                XCTAssertEqual(viewer.source.events, events)
+            }
         }
     }
 

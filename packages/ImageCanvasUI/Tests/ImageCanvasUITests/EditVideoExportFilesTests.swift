@@ -38,7 +38,7 @@ final class EditVideoExportFilesTests: XCTestCase {
         let contents = PlatformMediaContents(duration: times[1], picture: .init(start: times[0], duration: times[1], size: CGSize(width: 64, height: 64), frameRate: 30))
         films.film = { _ in contents }
         helpers.handle(IsolatedHelper.mediaDecode.name) { $1(.message(IsolatedInlineBulk.message(head: MediaDecodeReply(.busy).data, bulk: Data()))) }
-        Platform.install(Platform.headless(isolatedHelpers: helpers, films: films))
+        Platform.install(Platform.headless(isolatedHelpers: helpers, films: films.films))
         let spec = EditVideoRenderSpec(url: URL(fileURLWithPath: "/film.mp4"), trimStart: 0, trimEnd: 1, isMuted: true, tools: [.contrast: 20])
         let export = EditVideoExport.exportProgressively(spec, to: temporaryFolder().appendingPathComponent("output.mp4")).start()
         let asked = { helpers.receivedPayloads(of: IsolatedHelper.mediaDecode.name).count }

@@ -1,6 +1,8 @@
-const FAST: usize = 9;
-const PAIR: usize = 10;
+const FAST: usize = 10;
+const PAIR: usize = 13;
 const HIGH: u64 = 0x8080_8080_8080_8080;
+pub(super) const EOB_SKIP: u8 = 16;
+pub(super) const ZRL_SKIP: u8 = 17;
 
 pub(super) struct Codes {
     lookup: [u16; 1 << FAST],
@@ -14,7 +16,7 @@ pub(super) struct Codes {
 pub(super) struct Pair {
     pub(super) level: i16,
     pub(super) skip: u8,
-    used: u8,
+    pub(super) used: u8,
 }
 
 fn level(bits: usize, size: usize) -> i32 {
@@ -40,25 +42,51 @@ impl Codes {
             }
             codes.first[i] = next;
             codes.offsets[size] = codes.offsets[i] + count as usize;
+            let syms = &symbols[codes.offsets[i]..codes.offsets[size]];
             if size <= FAST {
                 let start = next << (FAST - size);
                 let stop = end << (FAST - size);
                 let slots = codes.lookup[start..stop].chunks_exact_mut(1 << (FAST - size));
-                for (chunk, &symbol) in slots.zip(&symbols[codes.offsets[i]..]) {
+                for (chunk, &symbol) in slots.zip(syms) {
                     chunk.fill((size as u16) << 8 | symbol as u16);
+                }
+            }
+            if size <= PAIR {
+                for (offset, &symbol) in syms.iter().enumerate() {
+                    let code = next + offset;
+                    let skip = symbol >> 4;
+                    let val_size = usize::from(symbol & 15);
+                    if val_size == 0 {
+                        if skip == 0 || skip == 15 {
+                            let shift = PAIR - size;
+                            let start = code << shift;
+                            let span = 1 << shift;
+                            let kind = if skip == 0 { EOB_SKIP } else { ZRL_SKIP };
+                            codes.pairs[start..start + span].fill(Pair { level: 0, skip: kind, used: size as u8 });
+                        }
+                    } else if size + val_size <= PAIR {
+                        let total = size + val_size;
+                        let shift = PAIR - total;
+                        let span = 1 << shift;
+                        let base = code << (val_size + shift);
+                        let count = 1 << val_size;
+                        for bits in 0..count {
+                            let start = base | (bits << shift);
+                            let pair = Pair { level: level(bits, val_size) as i16, skip, used: total as u8 };
+                            codes.pairs[start..start + span].fill(pair);
+                        }
+                    }
                 }
             }
             next = end * 2;
         }
-        for (bits, pair) in codes.pairs.iter_mut().enumerate() {
-            let hit = codes.lookup[bits >> (PAIR - FAST)] as usize;
-            let (length, size) = (hit >> 8, hit & 15);
-            if length > 0 && size > 0 && length + size <= PAIR {
-                let rest = bits >> (PAIR - length - size) & ((1 << size) - 1);
-                *pair = Pair { level: level(rest, size) as i16, skip: hit as u8 >> 4, used: (length + size) as u8 };
-            }
-        }
         Some(codes)
+    }
+
+    #[inline(always)]
+    fn lookup_symbol(&self, prefix: usize) -> (usize, u8) {
+        let hit = self.lookup[prefix >> (16 - FAST)];
+        if hit == 0 { self.long_code(prefix) } else { ((hit >> 8) as usize, hit as u8) }
     }
 
     fn long_code(&self, bits: usize) -> (usize, u8) {
@@ -88,32 +116,39 @@ impl<'a> Reader<'a> {
         self.at >= self.bytes.len() && self.held == 0
     }
 
-    fn fill(&mut self) {
-        if let Some(&next) = self.bytes.get(self.at..).and_then(<[u8]>::first_chunk) {
+    #[inline(always)]
+    fn fill_regs(&self, held: &mut u64, count: &mut usize, at: &mut usize) {
+        if let Some(&next) = self.bytes.get(*at..).and_then(<[u8]>::first_chunk) {
             let word = u64::from_be_bytes(next);
             if word & HIGH & (word & !HIGH).wrapping_add(HIGH >> 7) == 0 {
-                let bytes = (56 - self.count) / 8;
-                self.held = self.held << (bytes * 8) | word >> (64 - bytes * 8);
-                self.at += bytes;
-                self.count += bytes * 8;
+                let bytes = (63 - *count) >> 3;
+                *held = *held << (bytes * 8) | word >> (64 - bytes * 8);
+                *at += bytes;
+                *count += bytes * 8;
                 return;
             }
         }
-        while self.count <= 48 {
-            let byte = match self.bytes.get(self.at..) {
+        while *count <= 55 {
+            let byte = match self.bytes.get(*at..) {
                 Some([255, 0, ..]) => {
-                    self.at += 2;
+                    *at += 2;
                     255
                 }
                 Some([255, ..]) | Some([]) | None => 0,
                 Some(&[byte, ..]) => {
-                    self.at += 1;
+                    *at += 1;
                     byte
                 }
             };
-            self.held = (self.held << 8) | byte as u64;
-            self.count += 8;
+            *held = (*held << 8) | byte as u64;
+            *count += 8;
         }
+    }
+
+    fn fill(&mut self) {
+        let (mut held, mut count, mut at) = (self.held, self.count, self.at);
+        self.fill_regs(&mut held, &mut count, &mut at);
+        (self.held, self.count, self.at) = (held, count, at);
     }
 
     pub(super) fn bits(&mut self, size: usize) -> usize {
@@ -136,7 +171,7 @@ impl<'a> Reader<'a> {
             self.fill()
         }
         let pair = codes.pairs[(self.held >> (self.count - PAIR)) as usize & ((1 << PAIR) - 1)];
-        if pair.used == 0 || usize::from(pair.skip) > room {
+        if pair.used == 0 || pair.skip >= EOB_SKIP || usize::from(pair.skip) > room {
             return None;
         }
         self.count -= usize::from(pair.used);
@@ -148,10 +183,89 @@ impl<'a> Reader<'a> {
             self.fill()
         }
         let prefix = ((self.held >> (self.count - 16)) & 0xffff) as usize;
-        let hit = codes.lookup[prefix >> (16 - FAST)];
-        let (used, value) = if hit == 0 { codes.long_code(prefix) } else { ((hit >> 8) as usize, hit as u8) };
+        let (used, value) = codes.lookup_symbol(prefix);
         self.count -= used;
         value as usize
+    }
+
+    #[inline(always)]
+    pub(super) fn read_baseline_block(
+        &mut self,
+        dc: &Codes,
+        ac: &Codes,
+        prediction: &mut i32,
+        block: &mut [i16; 64],
+        order: &[usize; 64],
+    ) {
+        let (mut held, mut count, mut at) = (self.held, self.count, self.at);
+        if count < 16 {
+            self.fill_regs(&mut held, &mut count, &mut at);
+        }
+        let prefix = ((held >> (count - 16)) & 0xffff) as usize;
+        let (used, raw_dc) = dc.lookup_symbol(prefix);
+        count -= used;
+        let dc_size = usize::from(raw_dc).min(15);
+        if dc_size > 0 {
+            if count < dc_size {
+                self.fill_regs(&mut held, &mut count, &mut at);
+            }
+            count -= dc_size;
+            let bits = (held >> count) as usize & ((1 << dc_size) - 1);
+            *prediction = prediction.wrapping_add(level(bits, dc_size));
+        }
+        block[0] = *prediction as i16;
+        let mut place = 1usize;
+        let pair_mask = (1 << PAIR) - 1;
+        while place <= 63 {
+            if count < 16 {
+                self.fill_regs(&mut held, &mut count, &mut at);
+            }
+            let pair = ac.pairs[(held >> (count - PAIR)) as usize & pair_mask];
+            if pair.used != 0 {
+                let skip = pair.skip;
+                if skip < EOB_SKIP {
+                    let target = place + usize::from(skip);
+                    if target <= 63 {
+                        count -= usize::from(pair.used);
+                        block[order[target]] = pair.level;
+                        place = target + 1;
+                        continue;
+                    }
+                } else if skip == EOB_SKIP {
+                    count -= usize::from(pair.used);
+                    break;
+                } else {
+                    count -= usize::from(pair.used);
+                    place += 16;
+                    continue;
+                }
+            }
+            let prefix = ((held >> (count - 16)) & 0xffff) as usize;
+            let (used, raw_ac) = ac.lookup_symbol(prefix);
+            count -= used;
+            let symbol = usize::from(raw_ac);
+            let size = symbol & 15;
+            let skip = symbol >> 4;
+            if size == 0 {
+                if skip == 15 {
+                    place += 16;
+                    continue;
+                }
+                break;
+            }
+            place += skip;
+            if place > 63 {
+                break;
+            }
+            if count < size {
+                self.fill_regs(&mut held, &mut count, &mut at);
+            }
+            count -= size;
+            let bits = (held >> count) as usize & ((1 << size) - 1);
+            block[order[place]] = level(bits, size) as i16;
+            place += 1;
+        }
+        (self.held, self.count, self.at) = (held, count, at);
     }
 
     pub(super) fn restart(&mut self) -> bool {

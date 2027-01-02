@@ -4,9 +4,39 @@ import LoomApp
 import LoomUI; import PlatformServices
 import SwiftSignalKit
 import TelegramCallsCore
+import TelegramContext
+import TelegramTheme
 import TelegramUtils
 
-final class DesktopCaptureSession {
+public func presentDesktopCapturerWindow(
+    mode: VideoSourceMacMode,
+    select: @escaping (DesktopCaptureSelection, Bool) -> Void,
+    devices: DevicesContext,
+    microIsOff: Bool,
+    context: (any AccountContextProtocol)?
+) -> (any DesktopCapturePicker)? {
+    guard mode != .video || Platform.current.captureDevices.cameras(includingMuxed: true).contains(where: { $0.capturesVideo }),
+          let environment = InputDataUIHooks.loomEnvironment(darkAppearance) else { return nil }
+    let session = DesktopCaptureSession(mode: mode)
+    guard let controller = LoomScreens.controller("calls.desktopcapturer", environment: environment, account: context,
+        state: ["muted": .bool(microIsOff)], native: ["media": session.controls, "layers": session.layers], onResult: { [weak session] result in
+            guard let session else { return }
+            session.orderOut()
+            session.complete(result, select: select)
+        }) as? LoomScreenController else { return nil }
+    let window = Hosts.current.pickerWindow(controller, name: "DesktopCapturerWindow", size: CGSize(width: 700, height: 600))
+    session.window = window
+    session.controller = controller
+    window.closeInterceptor = { session.orderOut(); return false }
+    window.set(.Escape, nil, with: session, priority: .low) { [weak controller] _ in controller?.handle("windowKey", [.string("escape")]); return .invoked }
+    session.orderFront()
+    session.start(devices: devices.signal, exposure: window.exposure) { [weak controller] in controller?.handle("captureChanged", [$0]) }
+    return session
+}
+
+final class DesktopCaptureSession: DesktopCapturePicker {
+    fileprivate weak var window: HandlerWindow?
+    fileprivate var controller: LoomScreenController?
     private lazy var microphone = DesktopCapturerMicrophoneLayer()
     let mode: VideoSourceMacMode
     private let sources = DesktopCaptureSources()
@@ -28,6 +58,16 @@ final class DesktopCaptureSession {
     }
 
     deinit { disposables.dispose() }
+
+    func matchLevel(of window: PlatformWindow) { self.window?.matchLevel(of: window) }
+    func orderFront() { window?.makeKeyAndOrderFront(nil) }
+
+    func orderOut() {
+        window?.closeInterceptor = nil
+        window?.orderOut(nil)
+    }
+
+    func updateDefaultMuted(_ defaultMuted: Bool) { controller?.handle("muteChanged", [.bool(defaultMuted)]) }
 
     func start(devices: Signal<IODevices, NoError>, exposure: Signal<Bool, NoError>,
                wait: (Double) -> Signal<Never, NoError> = { .complete() |> suspendAwareDelay($0, queue: .mainQueue()) },

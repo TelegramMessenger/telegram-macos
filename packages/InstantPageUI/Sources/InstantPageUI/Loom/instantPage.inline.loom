@@ -1,6 +1,5 @@
-import text
 import ui
-import "./instantPage.content.loom"
+import "telegram:articleFlow"
 
 meta background = "clear"
 meta structuralAnimation = 0
@@ -9,26 +8,7 @@ meta widthState = "width"
 state width = 320
 state page = ["rtl": false, "partial": false, "colors": [:], "fonts": [:], "blocks": [], "lists": []]
 state expanded = [:]
-
-func fontMetrics(f, mono) = f.ascender != nil ? f
-    : text.font(mono ? ["size": f.size, "name": "Menlo"] : (f.serif ? ["size": f.size, "name": "Georgia"] : ["size": f.size]))
-
-func lineBox(f, m) {
-    let fontHeight = floor(m.ascender + m.descender)
-    let spacing = floor(fontHeight * f.factor)
-    let below = max(0, 0 - m.descender)
-    let inset = max(0, m.ascender - fontHeight)
-    let advance = fontHeight + spacing
-    let top = inset + fontHeight - (advance - m.ascender - below) / 2 - m.ascender
-    return [
-        "height": advance,
-        "top": top,
-        "bottom": inset - spacing + below - top,
-        "baseline": inset + fontHeight,
-        "overTop": max(0, m.ascender - m.capHeight),
-        "overBottom": below
-    ]
-}
+state canCopy = false
 
 func textAlign() = page.rtl ? "trailing" : "leading"
 
@@ -58,10 +38,11 @@ func blockGap(upper, lower) {
 func rowEnd(b) = count(b.path) > 0 && b.index == b.count - 1 ? blockGap(b.block, "") : 0
 func isInline(b) = contains(["text", "divider", "anchor", "item", "code", "quote", "pullQuote", "details"], b.kind)
     && count(b.path) <= (b.kind == "details" ? 0 : 1) && all(b.path, p => p.kind == "details")
+    && fitsFlow(b.runs) && fitsFlow(b.caption) && all(b.parts ?? [], runs => fitsFlow(runs))
 func rows() = page.partial || !all(page.blocks, b => isInline(b)) ? [] : filter(page.blocks, b => isShown(expanded, b.path) && (b.kind != "item" || b.item == 0))
 
 on link(target) {
-    emit("openUrl", target)
+    if target != "" { emit("openUrl", target, page.links[target] ?? "") }
 }
 
 on toggle(index, initial) {
@@ -70,11 +51,8 @@ on toggle(index, initial) {
 
 component BodyText(spans, f, color, align) {
     let box = lineBox(f, fontMetrics(f, false))
-    ArticleRichParagraph(spans: inlineSpans(spans, f), size: f.size, weight: f.weight, design: fontDesign(f, false),
-        lineHeight: box.height, ink: color, align: align)
-        .fillWidth()
-        .margin(top: box.top, bottom: box.bottom)
-        .onLink { emit("link", url) }
+    ArticleFlowText(spans: inlineSpans(spans, f), font: f, ink: color, align: align, box: box,
+        selectable: canCopy, design: fontDesign(f, false))
 }
 
 component ListBlock(b) {
@@ -106,10 +84,11 @@ component CodeBlock(b) {
             if trim(b.language) != "" {
                 ArticleCodeHeader(language: trim(b.language), accent: accent)
                     .id("\(b.id)_copy")
-                    .onTap { ui.copy(plainOf(b.runs), l10n("Share.Link.Copied")) }
+                    .onTap { if canCopy { ui.copy(plainOf(b.runs), l10n("Share.Link.Copied")) } }
             }
             ArticleCodeListing(spans: forced(inlineSpans(b.runs, f), ["mono": true]), size: f.size,
                 ink: page.fonts.paragraph.color, box: box)
+                .selectable(canCopy)
                 .onLink { emit("link", url) }
         }.fillWidth()
     }
@@ -179,12 +158,14 @@ component PullQuoteBlock(b) {
                 ArticleRichParagraph(spans: forced(inlineSpans(b.runs, f), ["italic": true]),
                     size: f.size, weight: "regular", design: fontDesign(f, false), lineHeight: box.height,
                     ink: page.fonts.paragraph.color, align: "center")
+                    .selectable(canCopy)
                     .margin(top: box.top + max(0, 10.5 - box.overTop), bottom: box.bottom + (count(b.caption) > 0 ? 0 : max(0, 10.5 - box.overBottom)))
                     .onLink { emit("link", url) }
                 if count(b.caption) > 0 {
                     ArticleRichParagraph(spans: forced(inlineSpans(b.caption, captionFont), ["italic": true, "weight": "bold", "color": accent]),
                         size: f.size, weight: "bold", design: fontDesign(f, false), lineHeight: box.height,
                         ink: accent, align: "center")
+                        .selectable(canCopy).onLink { emit("link", url) }
                         .margin(top: box.top + 2.5, bottom: box.bottom + max(0, 10.5 - box.overBottom))
                 }
             }.padding(leading: 26, trailing: 26)
@@ -195,8 +176,7 @@ component PullQuoteBlock(b) {
 
 component InlineBlock(b) {
     if b.kind == "text" {
-        let f = page.fonts[textStyle(b.style, b.level)]
-        BodyText(spans: b.runs, f: f, color: f.color, align: textAlign()).id(b.id)
+        ArticleFlowBlock(b: b, fonts: page.fonts, colors: page.colors, rtl: page.rtl, selectable: canCopy)
     } else if b.kind == "divider" {
         ArticleDivider(available: width, separator: page.colors.separator).id(b.id)
     } else if b.kind == "anchor" {

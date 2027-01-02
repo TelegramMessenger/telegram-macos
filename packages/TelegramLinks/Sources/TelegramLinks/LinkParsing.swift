@@ -128,7 +128,7 @@ private func readLink(_ link: String, _ answer: LinkFields, isWeb: Bool = false,
     case 12: return .requestSecureId(link: link, value: fields.passport())
     case 13: return .wallpaper(link: link, preview: fields.wallpaper())
     case 14: return .sendGrams(link: link, data: fields.sendGrams())
-    case 15: return .settings(link: link, section: InAppSettingsSection(rawValue: fields.text()) ?? .general)
+    case 15: return .settings(link: link, section: fields.settings())
     case 16: return .premiumOffer(link: link, ref: fields.maybeText())
     case 17: return .restorePurchase(link: link)
     case 18: return .multigift(link: link)

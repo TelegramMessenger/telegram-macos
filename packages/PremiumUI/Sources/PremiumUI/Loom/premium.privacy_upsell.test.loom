@@ -58,3 +58,23 @@ test "subscribing opens Premium features for last seen once and closes the sheet
     expectCall("navigate.premium", args: ["lastSeen", true], count: 1)
     expectCall("ui.done", count: 1)
 }
+
+test "a last seen change confirmed after Back does not toast or close the next page" {
+    scenario("silent")
+    handle("updatePrivacy")
+    handle("willDisappear")
+    advance(45000)
+    expectCall("premiumPrivacy.update", count: 1)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 0)
+    expectCall("ui.info", count: 0)
+}
+
+test "a last seen change that is not answered is not reported on another page" {
+    scenario("silent")
+    handle("updatePrivacy")
+    handle("willDisappear")
+    advance(30000)
+    expectCall("ui.info", count: 0)
+    expectCall("ui.toast", count: 0)
+}

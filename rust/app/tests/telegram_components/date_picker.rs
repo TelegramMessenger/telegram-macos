@@ -11,8 +11,33 @@ use loom_runtime::{
 const DAY: i64 = 86400;
 const TODAY: i64 = 20 * DAY;
 const TOMORROW: i64 = TODAY + DAY;
-struct Clock(i64);
-const NOW: &Clock = &Clock(TODAY + 10 * 3600 + 30 * 60 + 15);
+const JANUARY_1_UTC: i64 = 1_798_761_600;
+const MARCH_1_UTC: i64 = JANUARY_1_UTC + 59 * DAY;
+const NOVEMBER_1_UTC: i64 = JANUARY_1_UTC + 304 * DAY;
+const MARCH_14: i64 = MARCH_1_UTC + 13 * DAY + 5 * 3600;
+const NOVEMBER_7: i64 = NOVEMBER_1_UTC + 6 * DAY + 4 * 3600;
+
+enum Clock {
+    Utc(i64),
+    NewYork(i64),
+}
+
+impl Clock {
+    fn now(&self) -> i64 {
+        match *self {
+            Self::Utc(now) | Self::NewYork(now) => now,
+        }
+    }
+
+    fn offset(&self, seconds: i64) -> i64 {
+        match self {
+            Self::Utc(_) => 0,
+            Self::NewYork(_) if (MARCH_14 + 7200..NOVEMBER_7 + 7200).contains(&seconds) => -14400,
+            Self::NewYork(_) => -18000,
+        }
+    }
+}
+const NOW: &Clock = &Clock::Utc(TODAY + 10 * 3600 + 30 * 60 + 15);
 
 impl FactHost for Clock {
     fn resolve(&self, values: Values<'_>, queries: &[Query<'_>]) -> Result<Vec<Answer<'_>>> {
@@ -27,7 +52,11 @@ impl FactHost for Clock {
                     };
                 }
                 assert_eq!(q.opcode, loom_compiler::Builtin::DateParts as u8);
-                Answer::Format(&[Input::Int(0)])
+                match self.offset(values.double(q.arguments[0]).unwrap() as i64) {
+                    -14400 => Answer::Format(&[Input::Int(-14400)]),
+                    -18000 => Answer::Format(&[Input::Int(-18000)]),
+                    _ => Answer::Format(&[Input::Int(0)]),
+                }
             })
             .collect())
     }
@@ -37,23 +66,32 @@ impl PureHost for Clock {
         Some(([7. * text.chars().count() as f64, 16.], 1))
     }
     fn reply(&self, name: &str, values: Values<'_>, args: &[loom_runtime::model::Value]) -> Result<Option<Input<'_>>> {
+        let now = self.now();
         if name == "app.now" {
-            return Ok(Some(Input::Double(self.0 as f64)));
+            return Ok(Some(Input::Double(now as f64)));
         }
         assert_eq!(name, "app.dateMoment");
         let seconds = values.double(args[0]).unwrap() as i64;
-        let start = seconds / DAY * DAY;
-        let h = seconds % DAY / 3600;
-        let m = seconds / 60 % 60;
-        let title = if start == TODAY { "Today".into() } else { Value::string(&format!("Day {}", start / DAY)) };
+        let local = seconds + self.offset(seconds);
+        let midnight = local.div_euclid(DAY) * DAY;
+        let start = midnight - self.offset(midnight);
+        let h = local.rem_euclid(DAY) / 3600;
+        let m = local.rem_euclid(3600) / 60;
+        let day = match midnight {
+            NOVEMBER_1_UTC.. => 1 + (midnight - NOVEMBER_1_UTC) / DAY,
+            MARCH_1_UTC.. => 1 + (midnight - MARCH_1_UTC) / DAY,
+            JANUARY_1_UTC.. => 1 + (midnight - JANUARY_1_UTC) / DAY,
+            _ => midnight / DAY,
+        };
+        let title = if start == TODAY { "Today".into() } else { Value::string(&format!("Day {day}")) };
         Ok(Some(input(&record([
             ("start", start.into()),
             ("title", title),
-            ("today", (start == self.0 / DAY * DAY).into()),
+            ("today", (local.div_euclid(DAY) == (now + self.offset(now)).div_euclid(DAY)).into()),
             ("hours", h.into()),
             ("minutes", m.into()),
             ("seconds", (seconds % 60).into()),
-            ("time", Value::string(&format!("{h:02}:{m:02}"))),
+            ("time", if args.len() > 1 { Value::Null } else { Value::string(&format!("{h:02}:{m:02}")) }),
         ]))))
     }
 }
@@ -218,7 +256,7 @@ fn picking_today_clamps_past_time() {
 
 #[test]
 fn suggested_time_tracks_clock_until_day_is_picked() {
-    let mut p = open("schedule", "", Value::Null, Value::Null, false, true, &Clock(TODAY + 23 * 3600 + 52 * 60));
+    let mut p = open("schedule", "", Value::Null, Value::Null, false, true, &Clock::Utc(TODAY + 23 * 3600 + 52 * 60));
     for (h, m, title) in [(23, 58, "Send today at 23:58"), (0, 30, "Send on Day 21 at 00:30"), (23, 58, "Send today at 23:58")] {
         p.act("time.picker", PropKey::OnChange, &[time(h, m, Value::Null)]);
         assert_eq!(p.value("sendTitle"), title.into());
@@ -245,7 +283,7 @@ fn send_and_primary_finish_once() {
 
 #[test]
 fn last_minute_advances_to_midnight() {
-    let p = open("schedule", "", (TODAY + 23 * 3600).into(), Value::Null, false, true, &Clock(TODAY + 23 * 3600 + 59 * 60 + 10));
+    let p = open("schedule", "", (TODAY + 23 * 3600).into(), Value::Null, false, true, &Clock::Utc(TODAY + 23 * 3600 + 59 * 60 + 10));
     assert_eq!(p.value("sendTitle"), "Send on Day 21 at 00:00".into());
     assert_eq!(p.value("time"), time(0, 0, Value::Null));
     assert_eq!(p.value("day"), record([("start", TOMORROW.into()), ("title", "Day 21".into())]));
@@ -373,7 +411,7 @@ fn past_time_shakes_until_future_day_selected() {
     assert_eq!(p.performed(), [("ui.shakeWhole".into(), vec!["time".into()])]);
     p.handle("primary", &[]);
     assert_eq!(p.performed(), [("ui.shakeWhole".into(), vec!["time".into()])]);
-    p.session.refresh_environment(environment(&Clock(TOMORROW + 60))).unwrap();
+    p.session.refresh_environment(environment(&Clock::Utc(TOMORROW + 60))).unwrap();
     p.handle("primary", &[]);
     assert_eq!(p.performed(), [("ui.shakeWhole".into(), vec!["time".into()])]);
     let future = TODAY + 2 * DAY;
@@ -416,4 +454,129 @@ fn time_edits_retitle_schedule_and_action() {
     let after = action.value("button").field("title").text();
     assert!(before.starts_with("Publish ") && after.starts_with("Publish "));
     assert_ne!(before, after);
+}
+
+#[test]
+fn changing_zone_in_either_direction_keeps_the_picked_day() {
+    let utc = &Clock::Utc(1_799_730_000);
+    let ny = &Clock::NewYork(1_799_730_000);
+    let evening = 1_800_054_000i64;
+    for (from, start, to, expected) in [(utc, evening - 18000, ny, evening), (ny, evening, utc, evening - 18000)] {
+        let mut p = open("schedule", "", start.into(), Value::Null, false, true, from);
+        assert_eq!(p.value("time"), time(18, 0, Value::Null));
+        p.session.refresh_environment(environment(to)).unwrap();
+        p.act("time.picker", PropKey::OnChange, &[time(18, 1, Value::Null)]);
+        assert_eq!(p.value("sendTitle"), "Send on Day 15 at 18:01".into());
+        p.tap("send");
+        result(&p, expected + 60, Value::Null);
+    }
+}
+
+#[test]
+fn selected_times_survive_short_and_long_new_york_days() {
+    for (now, day, midnight, shift) in [
+        (&Clock::NewYork(1_804_870_800), 14, MARCH_14, -3600),
+        (&Clock::NewYork(1_825_430_400), 7, NOVEMBER_7, 3600),
+    ] {
+        for (hour, minute) in [(0, 30), (9, 0), (15, 0), (23, 30)] {
+            let start = midnight - 9 * 3600;
+            let mut p = open("schedule", "", start.into(), Value::Null, false, true, now);
+            assert!(p.session.has_handler("dayPicked"));
+            p.handle("dayPicked", &[midnight.into()]);
+            assert_eq!(p.value("time"), time(15, 0, Value::Null));
+            let picked = time(hour, minute, Value::Null);
+            p.act("time.picker", PropKey::OnChange, &[picked.clone()]);
+            assert_eq!(p.value("time"), picked);
+            assert_eq!(p.value("sendTitle"), Value::string(&format!("Send on Day {day} at {hour:02}:{minute:02}")));
+            p.tap("send");
+            result(&p, midnight + hour * 3600 + minute * 60 + if hour == 0 { 0 } else { shift }, Value::Null);
+        }
+    }
+}
+
+#[test]
+fn skipped_new_york_hour_moves_forward() {
+    let mut p = open("schedule", "", 1_805_040_000i64.into(), Value::Null, false, true, &Clock::NewYork(1_804_827_600));
+    p.act("time.picker", PropKey::OnChange, &[time(2, 30, Value::Null)]);
+    assert_eq!(p.value("time"), time(3, 30, Value::Null));
+    p.tap("send");
+    result(&p, 1_805_009_400, Value::Null);
+}
+
+#[test]
+fn past_times_move_to_the_next_minute_on_clock_change_days() {
+    for (now, midnight, hour, minute, expected) in [
+        (&Clock::NewYork(1_805_083_140), MARCH_14, 0, 0, 1_805_083_200),
+        (&Clock::NewYork(1_825_647_600), NOVEMBER_7, 23, 21, 1_825_647_660),
+    ] {
+        let mut p = open("schedule", "", (midnight + 3600).into(), Value::Null, false, true, now);
+        assert_eq!(p.value("time"), time(hour, minute, Value::Null));
+        p.tap("send");
+        result(&p, expected, Value::Null);
+    }
+}
+
+fn scheduled_call(clock: &'static Clock, start: i64) -> Page {
+    let s = screen("CallsUI", "calls.displayas");
+    let calls = bindings(&s, &["app.dateMoment", "app.now", "time.now", "calls.displayAs", "ui.done", "ui.pickDay", "ui.shakeWhole", "ui.publish"]);
+    let state = [("canBeScheduled", true.into()), ("schedule", true.into()), ("selected", "10".into()), ("scheduleDate", start.into())];
+    let mut p = Page::open(&s.document, Trust::App, &state, &calls, environment(clock));
+    let (slot, generation, _) = subscription(&p, "calls.displayAs");
+    let (timer, revision, _) = subscription(&p, "time.now");
+    let account = record([("id", "10".into()), ("user", record([("firstName", "Alice".into())]))]);
+    let data = record([("ready", true.into()), ("account", account), ("peers", Value::list(vec![]))]);
+    p.session.step(&[
+        Event::Source { slot, generation, value: input(&data) },
+        Event::Source { slot: timer, generation: revision, value: Input::Int(clock.now()) },
+    ]).unwrap();
+    p.handle("appear", &[]);
+    assert!(p.session.has_handler("scheduleDayPicked"));
+    p
+}
+
+fn call_time(p: &Page, day: i64, hour: i64, minute: i64, expected: i64) {
+    assert!(p.texts().contains(&format!("Day {day}")));
+    assert_eq!(prop(p, "schedule-time", PropKey::Markers), time(hour, minute, 0.into()));
+    assert_eq!(p.value("scheduleDate").as_double(), Some(expected as f64));
+}
+
+#[test]
+fn scheduled_calls_keep_local_times_across_both_clock_changes() {
+    for (now, day, midnight, next_day) in [
+        (&Clock::NewYork(1_804_870_800), 14, MARCH_14, 1_805_083_200i64),
+        (&Clock::NewYork(1_825_430_400), 7, NOVEMBER_7, 1_825_650_000i64),
+    ] {
+        let mut p = scheduled_call(now, midnight - 1800);
+        p.handle("scheduleDayPicked", &[midnight.into()]);
+        call_time(&p, day, 23, 30, next_day - 1800);
+        for (hour, minute, expected) in [(0, 30, midnight + 1800), (15, 0, next_day - 9 * 3600), (23, 30, next_day - 1800)] {
+            p.act("schedule-time", PropKey::OnChange, &[time(hour, minute, 0.into())]);
+            call_time(&p, day, hour, minute, expected);
+        }
+        p.handle("scheduleDayPicked", &[next_day.into()]);
+        let expected = next_day + DAY - 1800;
+        call_time(&p, day + 1, 23, 30, expected);
+        assert!(p.session.has_handler("primary"));
+        p.handle("primary", &[]);
+        assert_eq!(p.performed(), [("ui.done".into(), vec![record([("peerId", "10".into()), ("scheduleDate", expected.into())])])]);
+    }
+}
+
+#[test]
+fn scheduled_calls_roll_day_and_time_edits_out_of_the_skipped_hour() {
+    let mut p = scheduled_call(&Clock::NewYork(1_804_870_800), 1_804_923_000);
+    p.handle("scheduleDayPicked", &[MARCH_14.into()]);
+    call_time(&p, 14, 3, 30, 1_805_009_400);
+    p.act("schedule-time", PropKey::OnChange, &[time(2, 45, 0.into())]);
+    call_time(&p, 14, 3, 45, 1_805_010_300);
+}
+
+#[test]
+fn past_call_times_stay_on_the_selected_clock_change_day() {
+    let mut spring = scheduled_call(&Clock::NewYork(1_805_083_140), 1_805_162_400);
+    spring.handle("scheduleDayPicked", &[MARCH_14.into()]);
+    call_time(&spring, 14, 22, 0, 1_805_076_000);
+    let mut fall = scheduled_call(&Clock::NewYork(1_825_647_600), 1_825_729_200);
+    fall.handle("scheduleDayPicked", &[NOVEMBER_7.into()]);
+    call_time(&fall, 7, 23, 21, 1_825_647_660);
 }

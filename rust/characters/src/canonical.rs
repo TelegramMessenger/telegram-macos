@@ -2,6 +2,8 @@ use crate::clusters::{combining_class, joins_the_last};
 use crate::decompositions::DECOMPOSITIONS;
 use crate::properties::RANGES;
 use std::borrow::Cow;
+use std::collections::HashMap;
+use std::hash::BuildHasherDefault;
 use std::sync::LazyLock;
 
 const SYLLABLES: u32 = 0xAC00;
@@ -119,22 +121,34 @@ fn is_never_composed(character: char) -> bool {
     )
 }
 
-fn parts_of(index: u16) -> &'static str {
-    DECOMPOSITIONS[usize::from(index)].1
+#[derive(Default)]
+struct PartsHasher(u64);
+
+impl std::hash::Hasher for PartsHasher {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.0 = (self.0.rotate_left(5) ^ u64::from(byte)).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+        }
+    }
+
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0 ^ self.0 >> 32
+    }
 }
 
 fn composite(parts: &str) -> Option<char> {
-    static BY_PARTS: LazyLock<Vec<u16>> = LazyLock::new(|| {
-        let may_be_composed =
-            |entry: &(u32, &str)| char::from_u32(entry.0).is_some_and(|whole| !is_never_composed(whole));
-        let entries = (0..).zip(&DECOMPOSITIONS).filter(|(_, entry)| may_be_composed(entry));
-        let mut indices: Vec<_> = entries.map(|(index, _)| index).collect();
-        indices.sort_by_key(|&index| parts_of(index));
-        indices.dedup_by_key(|&mut index| parts_of(index));
-        indices
+    static BY_PARTS: LazyLock<HashMap<&'static str, char, BuildHasherDefault<PartsHasher>>> = LazyLock::new(|| {
+        let mut wholes = HashMap::with_capacity_and_hasher(DECOMPOSITIONS.len(), BuildHasherDefault::default());
+        for &(whole, parts) in &DECOMPOSITIONS {
+            if let Some(whole) = char::from_u32(whole).filter(|&whole| !is_never_composed(whole)) {
+                wholes.entry(parts).or_insert(whole);
+            }
+        }
+        wholes
     });
-    let index = BY_PARTS[BY_PARTS.binary_search_by_key(&parts, |&index| parts_of(index)).ok()?];
-    char::from_u32(DECOMPOSITIONS[usize::from(index)].0)
+    BY_PARTS.get(parts).copied()
 }
 
 fn composed_syllable(first: char, second: char) -> Option<char> {
@@ -169,6 +183,10 @@ pub fn composed(text: &str) -> Cow<'_, str> {
 }
 
 fn compose(text: &str, result: &mut String) {
+    if text.chars().all(|character| is_plain(character) && !follows_a_part(character)) {
+        result.push_str(text);
+        return;
+    }
     let (mut parts, mut marks) = (String::new(), String::new());
     let (mut starter, mut last_class) = (None, 0);
     for character in canonical(text).chars() {

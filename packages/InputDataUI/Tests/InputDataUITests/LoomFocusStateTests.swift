@@ -31,7 +31,7 @@ final class LoomFocusStateTests: XCTestCase {
         let page = try screen("meta search = \"searching\"\nstate searching = false\nSpacer()", in: window)
         for shown in [true, false] {
             page.set("searching", .bool(shown)); page.platformView?.updateNow()
-            let input = try XCTUnwrap(page.searchBand?.input)
+            let input = try XCTUnwrap(page.searchBand?.searchInput)
             XCTAssertEqual(window.firstResponder === input, shown)
         }
     }

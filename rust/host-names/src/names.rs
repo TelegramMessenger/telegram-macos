@@ -50,6 +50,9 @@ fn is_delimiter(character: char) -> bool {
 }
 
 fn mapped(name: &str) -> Option<String> {
+    if name.is_ascii() {
+        return Some(name.to_ascii_lowercase());
+    }
     let mut result = String::with_capacity(name.len());
     let mut has_parts = false;
     for character in name.chars() {

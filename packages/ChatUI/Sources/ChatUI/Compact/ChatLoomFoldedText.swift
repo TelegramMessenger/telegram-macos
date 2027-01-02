@@ -34,8 +34,7 @@ struct ChatLoomFoldedText {
 
     init(paragraphs: [Paragraph], ranges: [NSRange], interactions: TextViewInteractions, strokeLinks: Bool,
                  spoilerColor: PlatformColor?, mayItems: Bool, selectText: PlatformColor, identifiesBlocks: Bool, thinking: Bool) {
-        folded = BubbleFoldedText(paragraphs: paragraphs.map(\.block), ranges: ranges, features: ChatLoomHostTextFeatures.configured,
-                                  identifiesBlocks: identifiesBlocks, thinking: thinking) { index, fold in
+        folded = BubbleFoldedText(paragraphs: paragraphs.map(\.block), ranges: ranges, identifiesBlocks: identifiesBlocks, thinking: thinking) { index, fold in
             ChatLoomPreparedText(paragraphs[index].layout, interactions: interactions, strokeLinks: strokeLinks, spoilerColor: spoilerColor)
                 .selectable(fold: fold, mayItems: mayItems, selectText: selectText)
         }

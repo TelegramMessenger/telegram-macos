@@ -105,8 +105,10 @@ fn success_leaves_only_the_export() {
 fn names_and_texts_do_not_leak() {
     let places = Places::new("leaks");
     let title = "Secret Ops 🕵️ Чат";
-    let mut secrets = vec![title.to_string(), "Привет".into(), "line — hello".into()];
-    let outcome = places.run(&format!("ChatExport_{title}"), &mut TestHost::new(2), |folder, _| {
+    let folder_name = format!("ChatExport_{title}");
+    let mut secrets =
+        vec![title.to_string(), folder_name.clone(), "Привет".into(), "line — hello".into(), "Café 日本語.pdf".into()];
+    let outcome = places.run(&folder_name, &mut TestHost::new(2), |folder, _| {
         put(folder, "photos/passport_scan_holiday.pdf", b"a text that nobody else may read");
         secrets.extend(make_tree(folder).iter().flat_map(|path| path.split('/')).map(String::from));
         true
@@ -115,9 +117,18 @@ fn names_and_texts_do_not_leak() {
     secrets.push("a text that nobody else may read".into());
     secrets.retain(|secret| secret.len() >= 6);
     assert!(secrets.len() > 8);
+    let path_text = path.to_string_lossy();
+    assert!(secrets.iter().all(|secret| !path_text.contains(secret.as_str())));
+    assert_eq!(names(&path), ["Telegram Export.html", "data"]);
     let written = files(&path);
     assert!(written.len() > 8);
     for name in written {
+        if name != "Telegram Export.html" {
+            let parts: Vec<&str> = name.split(['/', '.']).collect();
+            let ["data", folder, id, index, "js"] = parts[..] else { panic!("{name}") };
+            assert!(id.len() == 16 && id.starts_with(folder) && folder.len() == 2, "{name}");
+            assert!(id.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')) && index.parse::<u32>().is_ok());
+        }
         let bytes = fs::read(path.join(&name)).expect("a file");
         let text = String::from_utf8(bytes).expect("text");
         assert!(secrets.iter().all(|secret| !text.contains(secret.as_str()) && !name.contains(secret.as_str())));

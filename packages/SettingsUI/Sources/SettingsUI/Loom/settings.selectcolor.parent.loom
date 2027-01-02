@@ -48,9 +48,10 @@ exclusive on done() {
                 finishApply()
                 ui.toast(refusal("timeout"))
             } else if result == "gift" {
-                let loaded = await selectColor.prepareBuy()
+                let loaded = await race(selectColor.prepareBuy(), time.sleep(saveReplyTimeout))
                 finishApply()
-                if loaded != nil { await askToBuy(loaded) }
+                if loaded == true { ui.toast(refusal("timeout")) }
+                else if loaded != nil { await askToBuy(loaded) }
             } else if result == "none" {
                 finishApply()
             } else {
@@ -89,10 +90,14 @@ async func payConfirmed() {
         canClose = false
         saving = true
         bar = applyBar()
+        var limit = nil
         try {
+            limit = after(saveReplyTimeout / 1000) { ui.toast(refusal("timeout")) }
             let notice = purchase.notice(await selectColor.pay())
+            limit.cancel()
             if notice != nil { ui.toast(notice) }
         } catch err {
+            limit.cancel()
             if err != "cancelled" { ui.toast(purchase.failure(err)) }
         }
         canClose = true

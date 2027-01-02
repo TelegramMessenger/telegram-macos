@@ -7,20 +7,10 @@ final class PortableVideoEditingTests: XCTestCase {
     private static let sides: [[CGFloat]] = [[1, 0, 0, 1], [0, 1, -1, 0], [-1, 0, 0, -1], [0, -1, 1, 0], [-1, 0, 0, 1], [1, 0, 0, -1], [0, 1, 1, 0], [0, -1, -1, 0]]
     private static let turns: [AffineTransform] = sides.map { AffineTransform(m11: $0[0], m12: $0[1], m21: $0[2], m22: $0[3], tX: 0, tY: 0) }
     private let movies = FixtureMovies()
-    private let screen = StandInScreen(), clock = StandInClock()
-    private var playback: PortableMediaPlayerTests.Movie?
-    private var plans: [() -> Void] = []
 
-    private func session(_ movie: FixtureMovies.Movie, _ name: String = "film") -> PortableVideoEditSession? {
-        movies.movies["film"] = movie
-        let player = PortableMediaPlayer(surface: screen, queue: .main, open: { [unowned self] url, screen, _, send in
-            playback = PortableMediaPlayerTests.Movie(nil, url, screen, clock, send)
-            return playback
-        }, schedule: { [unowned self] _, work in
-            plans.append(work)
-            return PlatformBlockObservation {}
-        })
-        return PortableVideoEditSession(url: FixtureMovies.url(name), decoder: movies, pictures: HeadlessPictures(), player: player)
+    private func session(_ movie: FixtureMovies.Movie, _ name: String = "film", _ bench: PortableMediaPlayerTests.Bench = .init()) -> PortableVideoEditSession? {
+        (movies.movies["film"], bench.movies.movies["film"]) = (movie, movie)
+        return PortableVideoEditSession(url: FixtureMovies.url(name), decoder: movies, pictures: HeadlessPictures(), player: bench.player)
     }
 
     private func film(_ frames: Int = 60) -> FixtureMovies.Movie {
@@ -129,17 +119,15 @@ final class PortableVideoEditingTests: XCTestCase {
     func testAFilmThatStartsLaterKeepsItsTimes() throws {
         var movie = film()
         movie.start = 15
-        let session = try XCTUnwrap(session(movie)), film = try XCTUnwrap(playback)
+        let bench = PortableMediaPlayerTests.Bench(), session = try XCTUnwrap(session(movie, "film", bench))
         XCTAssertEqual(session.duration, 2, accuracy: 1e-9)
-        film.getReady(2.5)
         session.seek(time: try time(0.25), end: try time(1))
-        XCTAssertEqual(film.time, 0.75, accuracy: 1e-9)
+        XCTAssertEqual(bench.player.currentTime, 0.75, accuracy: 1e-9)
         var heard: [Double] = [], ends = 0
         session.play(progress: { heard.append($0) }, ended: { ends += 1 })
         XCTAssertEqual(try XCTUnwrap(heard.last), 0.25, accuracy: 1e-9)
-        clock.now += 0.75
-        let due = plans
-        due.forEach { $0() }
+        bench.wait { bench.isRunning }
+        bench.clock.run(0.75)
         XCTAssertEqual(ends, 1)
         XCTAssertEqual(try XCTUnwrap(heard.last), 1, accuracy: 1e-9)
     }
@@ -157,30 +145,26 @@ final class PortableVideoEditingTests: XCTestCase {
     }
 
     func testTheSessionPlaysItsRangeWithoutSound() throws {
-        let session = try XCTUnwrap(session(film())), film = try XCTUnwrap(playback)
-        XCTAssertEqual(film.url, FixtureMovies.url("film"))
-        XCTAssertEqual(screen.fills, true)
-        XCTAssertTrue(session.playbackLayer() === screen)
+        let bench = PortableMediaPlayerTests.Bench(), session = try XCTUnwrap(session(film(), "film", bench))
+        XCTAssertEqual(bench.screen.fills, true)
+        XCTAssertTrue(session.playbackLayer() === bench.screen)
         XCTAssertTrue(session.configurePlayback(composition: try XCTUnwrap(session.composition(size: CGSize(width: 16, height: 8), transform: AffineTransform()))))
-        film.getReady(2)
         session.seek(time: try time(0.5), end: try time(1.5))
-        XCTAssertEqual(film.time, 0.5, accuracy: 1e-9)
-        XCTAssertEqual(film.volume, 0)
+        XCTAssertEqual(bench.player.currentTime, 0.5, accuracy: 1e-9)
+        XCTAssertTrue(bench.player.isMuted)
         var heard: [Double] = [], ends = 0
         session.play(progress: { heard.append($0) }, ended: { ends += 1 })
-        XCTAssertTrue(film.isRunning)
         XCTAssertEqual(try XCTUnwrap(heard.last), 0.5, accuracy: 1e-9)
-        clock.now += 1
-        let due = plans
-        due.forEach { $0() }
-        XCTAssertFalse(film.isRunning)
+        bench.wait { bench.isRunning }
+        bench.clock.run(1)
+        XCTAssertFalse(bench.isRunning)
         XCTAssertEqual(ends, 1)
         XCTAssertEqual(try XCTUnwrap(heard.last), 1.5, accuracy: 1e-9)
         session.play(progress: { heard.append($0) }, ended: { ends += 1 })
         let count = heard.count
         session.stop()
-        film.seek(to: 1.6, tolerance: 0) { _ in }
-        plans.forEach { $0() }
+        bench.seek(to: 1.6)
+        bench.clock.run(5)
         XCTAssertEqual([heard.count, ends], [count, 1])
     }
 

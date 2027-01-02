@@ -911,6 +911,7 @@ impl Session {
         if matches!(self.drag, Drag::Move { .. } | Drag::Handle { .. }) {
             self.reset_drag();
         }
+        self.gesture_stepped = false;
         if self.editing.touches.iter().any(Touch::blurs) {
             out.flags |= flag::NEEDS_BLUR;
         }
@@ -933,6 +934,7 @@ impl Session {
     }
 
     fn duplicate(&mut self, id: i64, new: i64, out: &mut Outcome) {
+        self.finish_text(true);
         let Some(mut copy) = self.editing.entity(id).cloned() else { return };
         if matches!(copy.content, Content::Link { .. }) && !self.can_add(false, out) {
             return;

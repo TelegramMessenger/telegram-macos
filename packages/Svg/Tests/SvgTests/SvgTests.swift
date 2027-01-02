@@ -1,6 +1,5 @@
 import Foundation
 @testable import Svg
-import SvgPlayback
 import XCTest
 
 final class SvgTests: XCTestCase {
@@ -78,7 +77,13 @@ final class SvgTests: XCTestCase {
         let tooDeep = String(repeating: "<g opacity=\".5\">", count: count) + "<path d=\"M0 0h9v9\"/>"
         let done = expectation(description: "parsed")
         let thread = Thread {
-            for text in valid { XCTAssertEqual(prepareSvgImage(Data("<svg viewBox=\"0 0 9 9\">\(text)</svg>".utf8)).flatMap(SvgPlayback.init)?.width, 9) }
+            for text in valid {
+                guard let prepared = prepareSvgImage(Data("<svg viewBox=\"0 0 9 9\">\(text)</svg>".utf8)) else {
+                    XCTFail()
+                    continue
+                }
+                XCTAssertTrue(validatePreparedSvg(prepared) { width, height in width == 9 && height == 9 })
+            }
             XCTAssertNil(prepareSvgImage(Data("<svg viewBox=\"0 0 9 9\">\(tooDeep)</svg>".utf8)))
             done.fulfill()
         }
@@ -247,6 +252,16 @@ final class SvgTests: XCTestCase {
         SvgSetWorkingMemoryLimit(200 * 1024)
         XCTAssertNil(createSvgImage(svg("<path d=\"M0 0\(String(repeating: "h1", count: 3000))\"/>"), CGSize(width: 40, height: 80), nil, nil, 1, false))
         XCTAssertTrue(SvgWorkingMemoryLimitExceeded())
+    }
+
+    func testValidatePreparedSvgChecksDimensions() {
+        let header = Data([1, 2, 0, 0, 3, 0, 0, 0])
+        XCTAssertTrue(validatePreparedSvg(header) { width, height in width == 513 && height == 3 })
+        XCTAssertFalse(validatePreparedSvg(header) { _, _ in false })
+        XCTAssertFalse(validatePreparedSvg(header.prefix(7)) { _, _ in true })
+        XCTAssertFalse(validatePreparedSvg(header + Data([99])) { _, _ in true })
+        XCTAssertNil(createPreparedSvgImage(header + Data([99]), CGSize(width: 4, height: 4), nil, 1))
+        XCTAssertNil(createPreparedSvgImage(header, CGSize(width: 16385, height: 1), nil, 1))
     }
 
     #if !canImport(PlatformRasterMac)

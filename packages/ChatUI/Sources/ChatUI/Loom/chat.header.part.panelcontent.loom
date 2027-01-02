@@ -72,13 +72,15 @@ func panelPromoWidth(width) = max(0, width - 70)
 func panelBotAdHeight(p) = p.height ?? (10 + (p.adHeight + 4) + p.headerHeight + 4 + p.textHeight + 10)
 func botAdLayout(f) {
     let titleFont = ["size": 13, "weight": "medium"]
-    let ad = text.measure(f.ad, titleFont)
-    let what = text.measure(f.what, 11)
+    let adLabel = f.ad ?? l10n("Chat.BotAd.Ad")
+    let whatLabel = f.what ?? l10n("Chat.Ad.WhatThis")
+    let ad = text.measure(adLabel, titleFont)
+    let what = text.measure(whatLabel, 11)
     let header = text.measure(f.header, titleFont, max(1, f.width - 50 - what[0]))
     let body = entities.spans(f.body, f.entities, ["inert": true, "base": ["color": "text"]])
     let available = max(1, f.width - 40)
     let measured = text.measure(body, 13, available)
-    let panel = ["ad": f.ad, "adWidth": ad[0], "adHeight": ad[1], "what": f.what, "whatWidth": what[0], "whatHeight": what[1],
+    let panel = ["ad": adLabel, "adWidth": ad[0], "adHeight": ad[1], "what": whatLabel, "whatWidth": what[0], "whatHeight": what[1],
         "header": f.header, "headerWidth": header[0], "headerHeight": header[1], "text": body,
         "textWidth": measured[0], "textHeight": measured[1], "textConstrainedWidth": available]
     return [...panel, "height": panelBotAdHeight(panel)]

@@ -264,7 +264,10 @@ extension LoomScreenController {
         }
         state.ids = spec.ids
         sections = state
-        for case let page as LoomScreenController in items where contentSectionsBar != nil && sizingTab != nil { (page.isEmbeddedPage, page.onContentHeight) = (true, { [weak self] _ in self.map { $0.onContentHeight?($0.listHeight) } }) }
+        for case let page as LoomScreenController in items where contentSectionsBar != nil && sizingTab != nil {
+            page.isEmbeddedPage = true
+            page.onContentUpdate = { [weak self] in self?.sectionDidUpdate() }
+        }
         state.updateInsets(sectionsContainerInsets)
         let container = state.pager
         container.view.update(context: environment.context)
@@ -364,7 +367,7 @@ extension LoomScreenController {
         guard let state = sections else { return }
         if let bar = contentSectionsBar { _ = bar.view.handleTaking("search", [.bool(shown), .bool(animated)]); return }
         var insets = containerContentInsets
-        if shown { insets.top += searchBand?.height ?? 0 }
+        if shown { insets.top += searchBand?.searchBandHeight ?? 0 }
         state.updateInsets(insets)
     }
 

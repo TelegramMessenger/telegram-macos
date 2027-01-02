@@ -369,20 +369,26 @@ final class VideoTrimTimelineTests: XCTestCase {
         XCTAssertEqual(playhead(record(state.box)).value("moving"), 0)
     }
 
-    private final class Film: PlatformMoviePlayback, PlatformVideoSurface {
-        var send: ((PlatformMoviePlaybackEvent) -> Void)?
-        var time = 0.0
-        func play() {}
-        func pause() {}
-        func seek(to seconds: Double, tolerance: Double, completion: @escaping (Bool) -> Void) {
-            time = seconds
-            completion(true)
+    private final class Film: PlatformMediaDecoding, PlatformMediaPictureReader, PlatformVideoSurface {
+        private let length = PlatformVideoTime(seconds: 10, timescale: 1)
+        private var next: Int64 = 0
+        func contents(of url: URL) -> PlatformMediaContents? {
+            guard let length, let start = PlatformVideoTime(ticks: 0, timescale: 1) else { return nil }
+            return PlatformMediaContents(duration: length, picture: .init(start: start, duration: length, size: CGSize(width: 2, height: 2), frameRate: 1))
         }
-        func setVolume(_ volume: Float) {}
-        func close() {}
+        func openPictures(of url: URL) -> PlatformMediaPictureReader? { self }
+        func openSound(of url: URL, index: Int) -> PlatformMediaSoundReader? { nil }
+        func seek(to time: PlatformVideoTime) -> Bool {
+            next = 0
+            return true
+        }
+        func read() -> PlatformMediaRead<PlatformMediaPicture> {
+            guard next < 10, let time = PlatformVideoTime(ticks: next, timescale: 1), let frame = PlatformVideoFrame(width: 2, height: 2, planes: [UInt8](repeating: 0, count: 6)) else { return .ended }
+            next += 1
+            return .next(PlatformMediaPicture(frame: frame, time: time))
+        }
         func show(_ frame: PlatformVideoFrame) {}
         func clear() {}
-        func setAspectFill(_ fill: Bool) {}
     }
 
     func testThePlayheadRunsWhileThePortablePlayerPlays() {
@@ -390,12 +396,9 @@ final class VideoTrimTimelineTests: XCTestCase {
         Platform.install(Platform.headless())
         defer { Platform.install(platform) }
         let (timeline, state) = watched()
-        let film = Film()
-        let player = PortableMediaPlayer(surface: film, open: { _, _, _, send in
-            film.send = send
-            return film
-        })
-        let sync = VideoTrimPlaybackSync(player: player.underlyingPlayer, timeline: timeline, time: { film.time }, isActive: { true })
+        let film = Film(), player = PortableMediaPlayer(surface: film, decoder: film)
+        var time = 0.0
+        let sync = VideoTrimPlaybackSync(player: player.underlyingPlayer, timeline: timeline, time: { time }, isActive: { true })
         func head() -> LoomRecord {
             let delivered = expectation(description: "the main queue delivers the play state")
             DispatchQueue.main.async { delivered.fulfill() }
@@ -404,10 +407,9 @@ final class VideoTrimTimelineTests: XCTestCase {
         }
         player.load(.url(URL(fileURLWithPath: "/film.mp4")))
         player.play()
-        XCTAssertEqual(head().value("moving"), 0)
-        film.send?(.ready(duration: 10))
-        XCTAssertEqual(head().value("moving"), 1)
-        film.time = 3
+        XCTAssertEqual(playhead(record(state.box)).value("moving"), 0)
+        wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in self.playhead(self.record(state.box)).value("moving") == 1 }, object: nil)], timeout: 10)
+        time = 3
         player.pause()
         let rest = head()
         XCTAssertEqual(rest.value("moving"), 0)

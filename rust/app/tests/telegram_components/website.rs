@@ -117,3 +117,83 @@ fn oauth_result_with_and_without_url() {
         assert_eq!(p.performed(), [publish(list(["reply".into(), result.into(), if accepted { link } else { Value::Null }]))]);
     }
 }
+
+fn failure() -> Value {
+    record([
+        ("title", "example.ton".into()),
+        ("url", "tonsite://example.ton/unavailable".into()),
+        ("mainPage", "tonsite://example.ton".into()),
+        ("estimatedProgress", 0.2.into()),
+        ("isSecure", false.into()),
+        ("canGoBack", true.into()),
+        ("canGoForward", false.into()),
+        ("backList", Value::list(vec![])),
+        ("forwardList", Value::list(vec![])),
+        ("error", "generic".into()),
+    ])
+}
+
+#[test]
+fn appearance_loads_once_and_navigation_keeps_one_full_page_view() {
+    let s = screen("WebAppUI", "webapp.website");
+    assert_eq!(s.document.meta.get("analytics"), Some(&"browser.tonsite".into()));
+    assert_eq!(s.document.meta.get("background"), Some(&"clear".into()));
+    assert!(s.document.meta.get("presentation").is_none());
+    let calls = bindings(&s, &["ui.publish", "ui.copy", "messages.authorizeLink", "ui.done"]);
+    let mut view = View::open(&s.document, &[("source", "page".into())], Opening { size: [400., 600.], ..CHAT }, &calls, Default::default());
+    let media = view.named("website");
+    let identity = view.identity(media);
+    assert_eq!(view.all(loom_runtime::layout::tree::Kind::Media), [media]);
+    assert_eq!(view.value_of("website", PropKey::Image), Some("website:page".into()));
+    assert_eq!(view.frame(media), [0., 0., 400., 600.]);
+    assert!(view.session().has_handler("appear"));
+    assert!(!view.session().has_handler("reappear"));
+    view.page.with_session(|session| session.step(&[Event::Handler("appear", &[])])).unwrap();
+    let session = view.session();
+    let mut actions = session.effects().iter().filter_map(|effect| match effect {
+        Effect::Action { function, args, .. } => Some((*function, args.as_slice())),
+        _ => None,
+    });
+    let (function, args) = actions.next().unwrap();
+    assert!(actions.next().is_none());
+    let doc = session.document();
+    assert_eq!(doc.constants.string(doc.functions[function as usize]), Some("ui.publish"));
+    assert_eq!(args.len(), 1);
+    assert_eq!(language::read(session.values(), args[0]), list(["load"]));
+    view.page.with_session(|session| session.step(&[Event::Handler("reappear", &[])])).unwrap();
+    assert!(!view.session().effects().iter().any(|e| matches!(e, Effect::Action { .. })));
+    for page in [state(false), state(true), failure(), state(true)] {
+        view.change("page", page.clone());
+        assert_eq!(view.value("page"), page);
+        assert_eq!(view.identity(view.named("website")), identity);
+    }
+}
+
+#[test]
+fn menu_home_depends_on_subpage_and_copy_uses_the_url_of_the_opened_menu() {
+    let mut p = website();
+    assert!(p.session.has_handler("menuRequested") && p.session.has_handler("menuPicked"));
+    let item = |id: &str, title: &str, icon: &str| record([("id", id.into()), ("title", title.into()), ("icon", icon.into())]);
+    let home = item("home", "Open Main Page", "menu_folder_home");
+    let copy = item("copy", "Copy Link", "menu_copy");
+    let reload = item("reload", "Reload Page", "menu_reload");
+    p.set("page", state(false));
+    p.handle("menuRequested", &[]);
+    assert_eq!(p.value("menu"), list([copy.clone(), reload.clone()]));
+    p.handle("menuPicked", &["home".into()]);
+    assert!(p.performed().is_empty());
+    p.set("page", state(true));
+    p.handle("menuRequested", &[]);
+    assert_eq!(p.value("menu"), list([home, copy, reload]));
+    p.set("page", failure());
+    for (id, expected) in [
+        ("home", publish(list(["address", "tonsite://example.ton"]))),
+        ("copy", ("ui.copy".into(), vec!["tonsite://example.ton/docs".into(), "Copied to Clipboard".into()])),
+        ("reload", publish(list(["reload".into(), Value::Null]))),
+    ] {
+        assert!(p.value("menu").as_list().unwrap().iter().any(|entry| entry.as_record().unwrap().get("id") == Some(&id.into())));
+        p.handle("menuPicked", &[id.into()]);
+        assert_eq!(p.performed(), [expected]);
+    }
+    assert_eq!(p.value("page"), failure());
+}

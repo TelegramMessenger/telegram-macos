@@ -372,3 +372,28 @@ fn data_shorter_than_the_keyword_has_no_streams() {
         assert!(PdfStreamScan::parse(text.as_bytes()).unwrap().structures.is_empty(), "{text}");
     }
 }
+
+#[test]
+fn hides_filter_and_endstream_match_across_block_boundaries() {
+    for offset in 0..=100 {
+        let mut data = vec![b'a'; offset + 12];
+        assert!(!pdf_scan::hides_filter(&data), "{offset}");
+        data[offset..offset + 6].copy_from_slice(b"FilteX");
+        assert!(pdf_scan::hides_filter(&data), "{offset}");
+
+        let mut body = vec![b'e'; 1 + offset + 16];
+        let structure = Structure { start: 1, filter: Filter::Flate, length: Some(1) };
+        assert_eq!(pdf_scan::encoded_bytes(structure, &body), body.len() - 1, "{offset}");
+        body[1 + offset..1 + offset + 9].copy_from_slice(b"endstream");
+        assert_eq!(pdf_scan::encoded_bytes(structure, &body), offset.max(1), "{offset}");
+    }
+    for pattern in [b"FFFFFF", b"FixteX", b"FiltaX"] {
+        let mut data = pattern.repeat(20);
+        assert!(!pdf_scan::hides_filter(&data));
+        data.extend_from_slice(b"FilteX");
+        assert!(pdf_scan::hides_filter(&data));
+    }
+    assert!(!pdf_scan::hides_filter(b""));
+    assert!(!pdf_scan::hides_filter(b"Filte"));
+    assert!(pdf_scan::hides_filter(b"FilteX"));
+}

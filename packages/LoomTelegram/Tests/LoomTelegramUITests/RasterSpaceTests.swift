@@ -219,7 +219,7 @@ final class RasterSpaceTests: XCTestCase {
             XCTAssertLessThanOrEqual(live.bounds.width, box.size.width + 2 * o.width + 2)
             XCTAssertEqual(live.frame, live.frame.integral)
             XCTAssertNil(t.contents)
-            let at = TextLayer.origin(box, bounds: t.bounds, inset: live.inset, align: live.align)
+            let at = TextLayer.origin(box, bounds: t.bounds, inset: Insets(), align: live.align)
             let full = LiveTextLayer()
             full.box = box
             full.color = live.color

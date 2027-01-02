@@ -1,27 +1,15 @@
 import PlatformServices
 import Foundation
 import LoomCore; import LoomApp; import FoundationUtils
-import ChatMessageContent
 import TelegramCore
 import TelegramTheme
 import InputDataUI
 
 extension ChatControllerView {
-    func updateEmptyHistory(_ presentation: TelegramPresentationTheme) {
-        let empty = loomHistoryList.pins.empty
-        if let paid = ChatEmptyPeerItem.paidMessages(chatInteraction: chatInteraction) {
-            empty.card = ChatLoomHistoryPaidEmptyItem(peer: paid.peer, stars: paid.stars, interaction: chatInteraction)
-        } else if let text = ChatEmptyPeerItem.compactText(chatInteraction: chatInteraction, presentation: presentation) {
-            empty.card = ChatLoomHistoryEmptyPeerItem(text: text, interaction: chatInteraction, presentation: presentation)
-        } else {
-            empty.card = ChatEmptyPeerItem(chatInteraction: chatInteraction, theme: presentation)
-        }
-    }
-
     func historySearch(_ presentation: ChatPresentationInterfaceState) -> (available: Bool, closePinned: Bool) {
         let mode = chatInteraction.mode
         let user = presentation.mainPeer as? TelegramUser
-        let plan = screenLayout?.request("historySearch", [.record([
+        let plan = screenHost.request("historySearch", [.record([
             "preview": .bool(mode == .preview),
             "custom": .bool(presentation.chatMode.customChatContents != nil),
             "botForum": .bool(user?.botInfo?.flags.contains(.hasForum) == true),

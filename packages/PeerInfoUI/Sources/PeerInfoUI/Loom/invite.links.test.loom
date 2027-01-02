@@ -311,3 +311,12 @@ test "a revoke answered in time shows no connection message" {
     expect(busy == "")
     expectCall("ui.info", count: 0)
 }
+
+test "a link cannot be edited while another link is being revoked or deleted" {
+    set(peerId: "10", busy: "https://t.me/+Old")
+    handle("linkAction", args: [["action": "edit", "url": "https://t.me/+First"]])
+    expectCall("ui.modal", count: 0)
+    set(busy: "")
+    handle("linkAction", args: [["action": "edit", "url": "https://t.me/+First"]])
+    expectCall("ui.modal", count: 1)
+}

@@ -17,10 +17,10 @@ final class PeerInfoPageMediaPaneControl: LoomHostProvider {
     var nativeHost: LoomHost { paneScreen.view }
     var drawsOutsideFrame: Bool { true }
 
-    init?(page: PeerInfoLoomPage, block: any PeerMediaProfileBlock, size: CGSize) {
-        block.profileBlockFrame = CGRect(origin: .zero, size: size)
+    init?(page: PeerInfoLoomPage, block: any PeerMediaProfileBlock) {
+        guard let screen = block.profileScreen else { return nil }
         block.headerOverflow = PeerInfoMediaLayout.pane().dimension("inset")
-        paneScreen = block.profileBlockScreen
+        paneScreen = screen
         self.page = page
         self.block = block
         paneScreen.view.autoresizingMask = []
@@ -33,7 +33,8 @@ final class PeerInfoPageMediaPaneControl: LoomHostProvider {
     deinit {
         guard let block, block.paneOwner == ObjectIdentifier(self) else { return }
         block.paneOwner = nil
-        block.setAccessibilityHost(nil)
+        paneScreen.platformView?.setAccessibilityElement(false)
+        paneScreen.platformView?.setAccessibilityRole(nil)
         block.currentMainPage = nil
         block.mainTable?.pageExternalScroll = nil
         block.setProfileBlockVisible(false)
@@ -46,7 +47,8 @@ final class PeerInfoPageMediaPaneControl: LoomHostProvider {
         paneScreen.view.isHidden = !pane.isMediaVisible
         if !attachedPage {
             attachedPage = true
-            block.setAccessibilityHost(page.screen?.view)
+            paneScreen.platformView?.setAccessibilityElement(true)
+            paneScreen.platformView?.setAccessibilityRole(.group)
             block.mainTable?.platformView?.updateNow()
         }
     }

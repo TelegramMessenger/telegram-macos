@@ -43,13 +43,14 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOriginPag
     private var collapsedHeight: CGFloat = 0, minimumWidth: CGFloat = 0
     var canCopy: Bool
     private let state: [String: Value]
-    private var richLayoutCache: [String: (width: CGFloat, theme: ObjectIdentifier, layout: TranslateRichLayout)] = [:]
+    private var richLayoutCache: [String: (width: CGFloat, theme: ObjectIdentifier, layout: ArticlePreviewLayout)] = [:]
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let text = arguments.state["text"]?.asString, let toLang = arguments.state["toLang"]?.asString else { return nil }
         let entities: [MessageTextEntity] = arguments.native("entities") ?? [], messageId: EngineMessage.Id? = arguments.native("messageId"), alwaysUsePeerId: EnginePeer.Id? = arguments.native("alwaysUsePeerId")
         let page: InstantPage? = arguments.native("richMessagePage") ?? arguments.native("richBlocks").flatMap { richTextInstantPage(from: outgoingBlocks(fromSelection: $0), media: [:]) }
-        (self.context, origin) = (context, TranslateAnalytics.capture(context, peerId: messageId?.peerId, inherited: arguments.native("analyticsContext")))
+        self.context = context
+        origin = Analytics.shared.captureContext(engine: context.engine, peerId: messageId?.peerId ?? context.peerId, inherited: arguments.native("analyticsContext") ?? Analytics.shared.unresolvedContext())
         (draft, onUse, onSend, onUseRich) = (arguments.native("draft"), arguments.native("onUse"), arguments.native("onSend"), arguments.native("onUseRich"))
         (onToneChanged, entireChat) = (arguments.native("onToneChanged"), arguments.native("translateEntireChat"))
         let filtered = onUse == nil ? entities : entities.filter { if case .FormattedDate = $0.type { return false }; return true }
@@ -75,25 +76,28 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOriginPag
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state.merge(state) { $1 }
         screen.meta["analytics"] = inputMode ? "chat.ai_editor" : "chat.translation"
-        screen.views = { [weak self] name, _, _ in
-            guard let self, richKey(name) != nil, let surface = ArticlePreview() else { return nil }
+        screen.media = { [weak self] slot, _ in
+            guard let self, richKey(slot.image) != nil, let surface = ArticlePreview() else { return nil }
             surface.view.layer?.masksToBounds = true
             (surface.context, surface.canCopy) = (context, false)
-            weak var applied: TranslateRichLayout?
+            weak var applied: ArticlePreviewLayout?
             return LoomScreenView(surface.view) { slot, _, _ in
-                guard let preview = self.richPreview(slot.image, width: slot.frame.width, limited: slot.maxHeight != nil) else { return }
-                surface.canCopy = preview.canCopy && slot.isSelectable
-                if applied !== preview.layout { applied = preview.layout; surface.update(layout: preview.layout.layout, theme: preview.layout.theme) }
+                guard let layout = self.layoutRich(key: richKey(slot.image), width: slot.frame.width) else { return }
+                surface.canCopy = self.canCopy && slot.isSelectable
+                if applied !== layout { applied = layout; surface.update(layout) }
             }
         }
-        screen.mediaMeasure = { [weak self] element, width in self?.richPreview(element.image, width: width, limited: element.maxHeight != nil).map { CGSize(width: width, height: ceil($0.height)) } }
+        screen.mediaMeasure = { [weak self] slot, width in
+            guard let key = richKey(slot.image), let layout = self?.layoutRich(key: key, width: width) else { return nil }
+            return CGSize(width: width, height: ceil(key == "original" && slot.maxHeight != nil ? layout.collapsed(at: self?.collapsedHeight ?? 0) : layout.bottom))
+        }
     }
 
     func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {
         switch action.fields {
         case let .translateBegin(width, collapsed, minimum):
             (collapsedHeight, minimumWidth) = (CGFloat(collapsed), CGFloat(minimum))
-            call.send("prepared", [richPage.map { .double(Double(layoutRich(key: "original", page: $0, width: CGFloat(width)).fullHeight)) } ?? .null])
+            call.send("prepared", [layoutRich(key: "original", width: CGFloat(width)).map { .double(Double($0.bottom)) } ?? .null])
             begin(call)
         case let .translateRemember(language): if inputMode { UserDefaults.settings.set(language, forKey: "translate_input_last_to_lang") }
         case let .translateTone(id): origin.withPresentation { onToneChanged?(TranslationTone(rawValue: id) ?? .neutral) }
@@ -118,44 +122,20 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOriginPag
     }
 
     private func apply(_ output: Output, _ send: Bool) {
-        TranslateAnalytics.withPresentation(context, peerId: messageId?.peerId, inherited: origin) { current in
+        let current = Analytics.shared.captureContext(engine: context.engine, peerId: messageId?.peerId ?? context.peerId, inherited: origin)
+        current.withPresentation {
             if !send, let onUseRich { if let page = output.page { onUseRich(coreBlocks(fromOutgoing: richTextOutgoing(from: page).blocks)) } } else {
                 let state = inputState(output.text, output.entities), result = output.text == text && output.entities == entities ? draft ?? state : state
                 (send ? onSend : onUse)?(current.isExcluded || current.scope?.isValid != true ? result.excludingAnalytics : result)
             }
         }
     }
-    fileprivate func richPreview(_ name: String, width: CGFloat, limited: Bool) -> (layout: TranslateRichLayout, height: CGFloat, canCopy: Bool)? {
-        guard let key = richKey(name), let page = key == "original" ? richPage : translatedPage else { return nil }
-        let layout = layoutRich(key: key, page: page, width: width)
-        return (layout, key == "original" && limited ? min(layout.fullHeight, layout.collapsedHeight) : layout.fullHeight, canCopy)
-    }
-    private func layoutRich(key: String, page: InstantPage, width: CGFloat) -> TranslateRichLayout {
+    private func layoutRich(key: String?, width: CGFloat) -> ArticlePreviewLayout? {
+        guard let key, let page = key == "original" ? richPage : translatedPage else { return nil }
         let available = max(minimumWidth, width), themeKey = ObjectIdentifier(theme)
         if let cached = richLayoutCache[key], cached.width == available, cached.theme == themeKey { return cached.layout }
-        let layout = TranslateRichLayout(page, width: available, collapsedLimit: collapsedHeight, presentation: theme)
+        let layout = ArticlePreviewLayout(page, width: available, presentation: theme, account: context, limit: key == "original" ? collapsedHeight : nil)
         richLayoutCache[key] = (available, themeKey, layout)
         return layout
-    }
-}
-
-private final class TranslateRichLayout {
-    let layout: InstantPageV2Layout, theme: InstantPageTheme
-    let fullHeight: CGFloat, collapsedHeight: CGFloat
-
-    init(_ page: InstantPage, width: CGFloat, collapsedLimit: CGFloat, presentation: TelegramPresentationTheme) {
-        theme = ChatInstantPageTheme.buildInstantPageTheme(for: presentation, isIncoming: true, isBubbled: false)
-        layout = layoutInstantPageV2(webpage: TelegramMediaWebpage(page: page), instantPage: page, boundingWidth: width, horizontalInset: 0, theme: theme)
-        fullHeight = layout.items.map(\.frame.maxY).max() ?? layout.contentSize.height
-        var snapped: CGFloat = 0
-        for item in layout.items {
-            if case let .text(textValue) = item {
-                for line in textValue.textItem.lines {
-                    let bottom = textValue.frame.minY + line.frame.maxY
-                    if bottom <= collapsedLimit { snapped = max(snapped, bottom) }
-                }
-            } else if item.frame.maxY <= collapsedLimit { snapped = max(snapped, item.frame.maxY) }
-        }
-        collapsedHeight = snapped > 0 ? snapped + 2 : collapsedLimit
     }
 }

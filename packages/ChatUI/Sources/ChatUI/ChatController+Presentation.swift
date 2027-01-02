@@ -34,17 +34,12 @@ extension ChatController {
             applyEditMessageChange(value.interfaceState.editState?.message.id)
         }
 
-        let selection = genericView.screenLayout?.request("selectionPresentation", [.record([
-            "selecting": .bool(value.selectionState != nil), "wasSelecting": .bool(oldValue.selectionState != nil),
-            "selectionChanged": .bool(value.selectionState != oldValue.selectionState),
-            "tagChanged": .bool(value.searchMode.tag != oldValue.searchMode.tag), "showAll": .bool(value.searchMode.showAll),
-            "wasShowingAll": .bool(oldValue.searchMode.showAll)
-        ])])
-        if selection?["presenceChanged"]?.isTruthy == true {
+        let chrome = chromePresentation(value, previous: oldValue)
+        if chrome?["presenceChanged"]?.isTruthy == true {
             genericView.loomHistoryList.selectionPresenceChanged()
             if chatInteraction.assistantLayout { relayoutForSelectionColumn(animated: animated) }
         }
-        if selection?["actionsChanged"]?.isTruthy == true {
+        if chrome?["actionsChanged"]?.isTruthy == true {
             applySelectionStateChange(value)
         }
 
@@ -62,10 +57,10 @@ extension ChatController {
         }
 
         if value.interfaceState.inputState != oldValue.interfaceState.inputState, appliedInitialHistory {
-            draftRule?.handle("draftChanged", [.bool(value.interfaceState.inputState.inputText.isEmpty)])
+            page?.handle("draftChanged", [.bool(value.interfaceState.inputState.inputText.isEmpty)])
         }
 
-        if let filter = selection?["historyFilter"]?.asString {
+        if let filter = chrome?["historyFilter"]?.asString {
             let content: ChatHistoryLocation = .Scroll(index: .upperBound, scrollPosition: .down(true), count: requestCount, animated: true)
             showHistory(content, tag: filter == "tag" ? value.searchMode.tag : nil)
         }
@@ -81,7 +76,7 @@ extension ChatController {
             }))
         }
 
-        if let menu = selection?["menu"]?.asString {
+        if let menu = chrome?["menu"]?.asString {
             genericView.bubblesView.setMenuMode(menu == "done" ? .done : .menu)
         }
 
@@ -101,7 +96,6 @@ extension ChatController {
             genericView.history.notifyScrollHandlers()
         }
 
-        let chrome = chromePresentation(value, previous: oldValue)
         if case let .record(sidebar)? = chrome?["sidebar"] {
             updateForumSidebar(value)
             let restored = genericView.updateMonoforumState(state: value.monoforumState, items: value.monoforumTopics, threadId: value.chatLocation.threadId, sidebarMode: sidebar["mode"]?.isTruthy == true, saved: sidebar["saved"]?.isTruthy == true, wasSaved: sidebar["wasSaved"]?.isTruthy == true, inherited: inheritedSidebarOpen, available: forumSidebarController != nil, animated: animated)
@@ -272,23 +266,19 @@ extension ChatController {
             case nil: return .null
             }
         }
-        func topicMode(_ mode: MonoforumUIState?) -> Value {
-            switch mode {
-            case .vertical: return .string("vertical")
-            case .horizontal: return .string("horizontal")
-            case .sidebar: return .string("sidebar")
-            case nil: return .null
-            }
-        }
-        return genericView.screenLayout?.request("chromePresentation", [.record([
+        return genericView.screenHost.request("chromePresentation", [.record([
+            "selecting": .bool(value.selectionState != nil), "wasSelecting": .bool(oldValue.selectionState != nil),
+            "selectionChanged": .bool(value.selectionState != oldValue.selectionState),
+            "tagChanged": .bool(value.searchMode.tag != oldValue.searchMode.tag), "showAll": .bool(value.searchMode.showAll),
+            "wasShowingAll": .bool(oldValue.searchMode.showAll),
             "sidebar": sidebarKind(chatSidebarKind(value)), "oldSidebar": sidebarKind(chatSidebarKind(oldValue)),
             "createTopics": ((value.mainPeer as? TelegramChannel)?.hasPermission(.createTopics)).map(Value.bool) ?? .null,
             "oldCreateTopics": ((oldValue.mainPeer as? TelegramChannel)?.hasPermission(.createTopics)).map(Value.bool) ?? .null,
-            "topicMode": topicMode(value.monoforumState), "oldTopicMode": topicMode(oldValue.monoforumState),
+            "topicModeChanged": .bool(value.monoforumState != oldValue.monoforumState),
+            "horizontal": .bool(value.monoforumState == .horizontal),
             "topicsChanged": .bool(value.monoforumTopics != oldValue.monoforumTopics), "locationChanged": .bool(value.chatLocation != oldValue.chatLocation),
             "title": (value.mainPeer?.displayTitle).map(Value.string) ?? .null, "oldTitle": (oldValue.mainPeer?.displayTitle).map(Value.string) ?? .null,
-            "thread": value.chatLocation.threadId.map { .string(String($0)) } ?? .null,
-            "oldThread": oldValue.chatLocation.threadId.map { .string(String($0)) } ?? .null,
+            "threadChanged": .bool(value.chatLocation.threadId != oldValue.chatLocation.threadId),
             "hidePin": .bool(value.hidePinnedMessage), "oldHidePin": .bool(oldValue.hidePinnedMessage),
             "requests": .int(Int(value.inviteRequestsPending ?? 0)), "oldRequests": .int(Int(oldValue.inviteRequestsPending ?? 0)),
             "historyCount": value.historyCount.map(Value.int) ?? .null, "oldHistoryCount": oldValue.historyCount.map(Value.int) ?? .null,

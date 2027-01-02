@@ -43,6 +43,8 @@ state revokeTarget = ""
 state revoking = ""
 state revoked = false
 state revokeRun = 0
+state named = false
+state chosen = false
 state creating = false
 state created = false
 state visible = true
@@ -77,9 +79,22 @@ func timerMenu(current) = (current > 0 ? [["id": 0, "title": l10n("PrivacySettin
     + map(timer.offered(timer.autoDeletePeriods(), current > 0 ? current : nil), v => ["id": v, "title": timerTitle(v), "checked": v == current])
 func memberLimit() = (limits?.maxGroupMembers ?? 0) > 0 ? limits.maxGroupMembers : 200
 func remainingMembers() = max(0, memberLimit() - count(peerIds))
+func labeledFields() = accountInfoLayout == 1
+func asksName() = labeledFields() && !named && count(peerIds) == 0 && !supergroup && !requiresUsername && !requiresForum
+func barFor(loading) = ["title": asksName() ? "Compose.Next" : "Compose.Create", "loading": loading]
+func timerRow(hidden) = ["kind": "selector", "id": "timer", "title": l10n("PrivacySettings.GlobalTimer"), "value": timerTitle(timeout()), "hidden": hidden]
 func shownMembers() = filter(members, m => contains(peerIds, m.id))
 
-on willAppear() { visible = true }
+on willAppear() {
+    visible = true
+    emit("createChosen")
+}
+on createChosen() {
+    if visible && chosen {
+        chosen = false
+        emit("done")
+    }
+}
 on willDisappear() { visible = false }
 on reappear() {
     if pendingGroup != nil {
@@ -91,6 +106,7 @@ on reappear() {
 
 on appear() {
     if opened == nil { opened = name }
+    bar = barFor(false)
     ui.focus("name")
 }
 
@@ -117,10 +133,12 @@ on done() {
             ui.shake("username")
             scroll.to("username")
             ui.focus("username")
+        } else if asksName() {
+            emit("open", "add")
         } else {
             creating = true
             submitted = ["name": name, "username": username]
-            bar = ["loading": true]
+            bar = barFor(true)
             let limit = after(saveReplyTimeout / 1000) { if visible { ui.info(refusal("timeout")) } }
             try {
                 let id = await peers.createGroup(title, peerIds, timeout(), requiresUsername ? submitted.username : "", requiresForum, supergroup || requiresUsername || requiresForum)
@@ -130,7 +148,7 @@ on done() {
             } catch err {
                 limit.cancel()
                 creating = false
-                bar = ["loading": false]
+                bar = barFor(false)
                 if !visible { return }
                 if err == "limit" { ui.publish("inactiveChannels") }
                 else if err != "cancelled" {
@@ -144,7 +162,7 @@ on done() {
 on open(id) {
     if id == "add" {
         if remainingMembers() > 0 {
-            ui.pickPeers("added", ["kind": "users", "title": l10n("Compose.SelectUsers"), "exclude": peerIds, "limit": remainingMembers()])
+            ui.pickPeers("added", ["kind": "users", "title": l10n(asksName() ? "ChannelMembers.AddMembers" : "Compose.SelectUsers"), "exclude": peerIds, "limit": remainingMembers()])
         }
     } else if contains(peerIds, id) {
         emit("menu", id)
@@ -167,10 +185,17 @@ on memberMenu(id) {
 }
 
 on added(ids) {
+    let creates = asksName()
     let extra = slice(filter(ids, p => !contains(peerIds, p)), 0, remainingMembers())
     if count(extra) > 0 {
         ui.publish("add_member")
         peerIds = peerIds + extra
+    }
+    if creates {
+        named = true
+        bar = barFor(false)
+        chosen = true
+        after(0.05) { emit("createChosen") }
     }
 }
 
@@ -256,13 +281,12 @@ on link(url) {
 }
 
 SettingsPage(ready: options.ready, sections: [
-    ["gap": 34, "trailing": 0, "rows": [["kind": "photoName", "id": "name"]]],
+    ["gap": 34, "trailing": 0, "rows": [["kind": "photoName", "id": "name"], timerRow(!labeledFields() || privacy == nil || privacy.available != true)]],
     ["id": "revoke", "hidden": !needsSlot()],
     ["id": "username", "hidden": !canEditUsername(), "header": l10n("CreateGroup.Requires.Username.Header"), "footer": hasValidation() ? nil : l10n("CreateGroup.Requires.Username.Info")],
     ["hidden": !requiresForum, "footer": l10n("PeerInfo.Forum.Info"), "rows": [["kind": "forum", "id": "forum"]]],
-    ["hidden": privacy == nil || privacy.available != true, "footer": l10n("PrivacySettings.GlobalTimer.Group"), "rows": [
-        ["kind": "selector", "id": "timer", "title": l10n("PrivacySettings.GlobalTimer"), "value": timerTitle(timeout())]]],
-    ["id": "members"]
+    ["hidden": labeledFields() || privacy == nil || privacy.available != true, "footer": l10n("PrivacySettings.GlobalTimer.Group"), "rows": [timerRow(false)]],
+    ["id": "members", "hidden": asksName()]
 ]) {
     slot row(r) {
         if r.kind == "forum" {
@@ -292,7 +316,7 @@ SettingsPage(ready: options.ready, sections: [
             }
         }
     }
-    if options.ready { SectionGap() }
+    if options.ready && !asksName() { SectionGap() }
 }.busy(creating)
     .onChange(of: username) { expiredName = "" }
     .onChange(of: checkingName()) { watchCheck() }

@@ -412,7 +412,6 @@
 		805B4FB8A9E14C2596AE7BC2 /* LockdownDialogs in Frameworks */ = {isa = PBXBuildFile; productRef = B36BDE8DE67E45E99C77DB9E /* LockdownDialogs */; };
 		72C71783A0E1779049B81298 /* TelegramContextShare in Frameworks */ = {isa = PBXBuildFile; productRef = 44E83C8CAD7652510D91ABEA /* TelegramContextShare */; };
 		77CD25EDB586F36B49940EE7 /* CallsCoreHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 694BC93769D0422AC9308ED5 /* CallsCoreHooksInstall.swift */; };
-		7B1578F6DEB008625ED7386C /* StarsHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAE966DA56984311BA2F5233 /* StarsHooksInstall.swift */; };
 		7E8466C5B161282397E216B9 /* InstantPageUI in Frameworks */ = {isa = PBXBuildFile; productRef = D67F7BB3735A3A6996E236D4 /* InstantPageUI */; };
 		F940DF36B2CE49A7B4D68516 /* InstantPageRendering in Frameworks */ = {isa = PBXBuildFile; productRef = 17394D53CAEC43DB8D39EDE0 /* InstantPageRendering */; };
 		7EEAC0DF8C232D86C4AC318E /* TelegramHelpers in Frameworks */ = {isa = PBXBuildFile; productRef = 4904FC383A3849531B7E21CF /* TelegramHelpers */; };
@@ -1634,7 +1633,6 @@
 		C2FD33FA1E6C169C008D13D4 /* Security.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Security.framework; path = System/Library/Frameworks/Security.framework; sourceTree = SDKROOT; };
 		C3F6EE5CA42EDA016F439B01 /* SceneEffects */ = {isa = PBXFileReference; lastKnownFileType = folder; name = SceneEffects; path = packages/SceneEffects; sourceTree = "<group>"; };
 		C8E557CD29F61B19E1E36EA0 /* TelegramContext */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TelegramContext; path = packages/TelegramContext; sourceTree = "<group>"; };
-		CAE966DA56984311BA2F5233 /* StarsHooksInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StarsHooksInstall.swift; sourceTree = "<group>"; };
 		D0076EEA25685BB5007EF588 /* libbz2.1.0.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libbz2.1.0.tbd; path = usr/lib/libbz2.1.0.tbd; sourceTree = SDKROOT; };
 		D00CA6502281BB0900FFACAD /* Telegram-Sandbox.entitlements */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.entitlements; path = "Telegram-Sandbox.entitlements"; sourceTree = "<group>"; };
 		D06E38AA24A5F3B700C7D03A /* MetalKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = MetalKit.framework; path = System/Library/Frameworks/MetalKit.framework; sourceTree = SDKROOT; };
@@ -3090,7 +3088,6 @@
 				47318F78978A06BD3FA4B985 /* PasscodeUIHooksInstall.swift */,
 				A290137C51BC0DCC4E64A4B0 /* LottieRenderHooksInstall.swift */,
 				B82B79FE406ED26EC2F7FE23 /* SettingsHooksInstall.swift */,
-				CAE966DA56984311BA2F5233 /* StarsHooksInstall.swift */,
 				241C84EEC6DE72CAF8FED0F1 /* AppLinksInstall.swift */,
 				E5E0DCAF7D2084EEA97A3FF0 /* AppActionsInstall.swift */,
 				9FBF83B9E609D8BC28E38586 /* StartupAlert.swift */,
@@ -4772,7 +4769,6 @@
 				60EC1573674723565258146E /* AppActionsInstall.swift in Sources */,
 				6DCB4879C6F331129C3908BC /* StartupAlert.swift in Sources */,
 				4814A4962B44210D05A4FD0F /* SettingsHooksInstall.swift in Sources */,
-				7B1578F6DEB008625ED7386C /* StarsHooksInstall.swift in Sources */,
 				77CD25EDB586F36B49940EE7 /* CallsCoreHooksInstall.swift in Sources */,
 				937ADAB292FE6D34D00CB063 /* LottieRenderHooksInstall.swift in Sources */,
 				30960C87A818B3C5EDE7F67F /* AppLinksInstall.swift in Sources */,

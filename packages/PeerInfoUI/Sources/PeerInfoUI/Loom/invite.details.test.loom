@@ -602,3 +602,13 @@ test "a link whose revoking gets no answer can be revoked again after 30 seconds
     handle("revoke")
     expectCall("peers.revokeInviteLink", count: 2)
 }
+
+test "a link that is being revoked cannot be opened for editing" {
+    set(peerId: "10", revoking: true)
+    set(details: [...details, "invite": [...details.invite, "url": "https://t.me/+Edit", "revoked": false, "permanent": false]])
+    handle("linkAction", args: ["edit"])
+    expectCall("ui.forward", count: 0)
+    set(revoking: false)
+    handle("linkAction", args: ["edit"])
+    expectCall("ui.forward", count: 1)
+}

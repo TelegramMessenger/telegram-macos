@@ -440,7 +440,7 @@ fn a_name_that_starts_with_a_command_is_a_name() {
 fn a_scheme_link_ignores_its_fragment() {
     assert_eq!(tg("resolve?domain=alice#top"), peer("alice"));
     assert_eq!(tg("resolve?domain=alice&start=abc#top"), chat("alice", start("abc")));
-    assert_eq!(tg("settings#top"), Some(Link::Settings(String::new())));
+    assert_eq!(tg("settings#top"), Some(Link::Settings(telegram_link_parts::Settings::General)));
     let shared = share("https://example.com/#part", Some("Hi"));
     assert_eq!(tg("msg_url?url=https://example.com/#part&text=Hi"), shared);
     assert_eq!(telegram_address("tg:resolve?domain=alice"), "tg://resolve?domain=alice");

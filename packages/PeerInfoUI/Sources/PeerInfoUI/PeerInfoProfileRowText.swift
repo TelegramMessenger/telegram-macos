@@ -64,14 +64,14 @@ enum PeerInfoProfileTextRow {
 
     private static func username<Context: AccountContextProtocol>(_ size: NSSize, _ entry: PeerInfoEntry, _ usernames: [String], arguments: PeerInfoArguments<Context>, share: ((String) -> Void)?) -> TextAndLabelItem {
         let names = Value.list(usernames.map(Value.string))
-        let plan = PeerInfoRowPolicy.record("username", ["usernames": names, "share": .bool(share != nil), "sidebar": .bool(arguments.sidebar),
-                                                           "fieldLayout": .int(LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") ?? 0), "prefix": .string(arguments.context.meUrlPrefix)])
+        let plan = PeerInfoStructure.record("username", ["usernames": names, "share": .bool(share != nil), "sidebar": .bool(arguments.sidebar),
+                                                           "fieldLayout": .int(LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") ?? 0), "prefix": .string(arguments.context.meUrlPrefix)], document: "peer.info.row-policy", environment: LoomStrings.shared)
         let link = plan["link"]?.asString ?? ""
         let interactions = TextViewInteractions()
         interactions.processURL = { link in
             guard let value = (link as? inAppLink)?.link else { return }
-            let action = PeerInfoRowPolicy.record("usernameAction", ["usernames": names, "link": .string(value), "share": .bool(share != nil),
-                                                                         "prefix": .string(arguments.context.meUrlPrefix)])
+            let action = PeerInfoStructure.record("usernameAction", ["usernames": names, "link": .string(value), "share": .bool(share != nil),
+                                                                         "prefix": .string(arguments.context.meUrlPrefix)], document: "peer.info.row-policy", environment: LoomStrings.shared)
             if action["fragment"] == .bool(true), let username = action["username"]?.asString {
                 arguments.openFragment(.username(username, isMain: action["main"] == .bool(true)))
             } else {
@@ -107,45 +107,5 @@ enum PeerInfoProfileTextRow {
             formats.append((link.range, .link(link.value)))
         }
         return PeerInfoSectionTextItem.make(size, stableId: stableId, text: .text(PeerInfoRowText(LoomCaptionSpans(spans: spans.spans, formats: formats))), viewType: viewType)
-    }
-}
-
-
-final class PeerInfoProfileRowText {
-    private var sectionSelections: [String: (row: AnyHashable, source: String, range: NSRange)] = [:]
-
-    func keepInfoLabels(_ active: Set<String>) {
-        sectionSelections = sectionSelections.filter { active.contains($0.key) }
-    }
-
-    func selectedText(_ row: PeerInfoSectionTextItem, index: Int, proposed: NSRange?) -> ChatTextCopy? {
-        selectedText(row, id: "info-text/\(index)/section", source: row.text.string, proposed: proposed, copy: row.text.selection)
-    }
-
-    func trackFooter(_ row: PeerInfoEditFooterItem) {
-        let id = row.kind.rawValue
-        if let selection = sectionSelections[id], selection.row != row.stableId || selection.source != row.plain {
-            sectionSelections[id] = nil
-        }
-    }
-
-    func selectedText(_ row: PeerInfoEditFooterItem, proposed: NSRange?) -> ChatTextCopy? {
-        selectedText(row, id: row.kind.rawValue, source: row.plain, proposed: proposed, copy: row.selectionText)
-    }
-
-    private func selectedText(_ row: PeerInfoRowItem, id: String, source: String, proposed: NSRange?,
-                      copy: (NSRange) -> ChatTextCopy?) -> ChatTextCopy? {
-        let retained = sectionSelections[id].flatMap { selection in
-            selection.row == row.stableId && selection.source == source ? selection.range : nil
-        }
-        let length = source.utf16.count
-        guard let range = retained ?? proposed, range.location >= 0, range.location < length,
-              range.length > 0, range.length <= length - range.location, let text = copy(range) else { return nil }
-        sectionSelections[id] = (row.stableId, source, range)
-        return text
-    }
-
-    func reset() {
-        sectionSelections.removeAll()
     }
 }

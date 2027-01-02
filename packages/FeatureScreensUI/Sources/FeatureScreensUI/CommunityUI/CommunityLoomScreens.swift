@@ -18,10 +18,7 @@ import TelegramUtils
 public enum CommunityLoomScreens {
     public static func register() {
         AppActions.register(.featureShowCommunityView) { context, id in
-            _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id)) |> deliverOnMainQueue).start(next: { peer in
-                let community: TelegramCommunity? = if case let .community(value) = peer { value } else { nil }
-                LoomScreens.present("community.view", context: context, native: ["communityId": id, "title": community?.title as Any, "canAddChats": community?.hasPermission(.manageLinkedPeers) == true])
-            })
+            LoomScreens.present("community.view", context: context, state: ["communityId": .peerKey(id)])
         }
         AppActions.register(.featureCommunityViewSnapshot) { communityViewSnapshot(context: $0, communityId: $1.0, refresh: $1.1) }
     }
@@ -34,17 +31,16 @@ func communityViewSnapshot(context: any AccountContextProtocol, communityId: Eng
     let linked = cached |> map { $0?.linkedPeers.map(\.peerId) ?? [] } |> distinctUntilChanged |> mapToSignal { ids -> Signal<([EnginePeer.Id: EnginePeer], [EnginePeer.Id: Int32], [EnginePeer.Id: CommunityViewPreview]), NoError> in
         guard !ids.isEmpty else { return .single(([:], [:], [:])) }
         if editing { ids.forEach { context.account.viewTracker.forceUpdateCachedPeerData(peerId: $0) } }
-        let peers = context.engine.data.subscribe(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.Peer.init)))
-        let counts = context.engine.data.subscribe(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.ParticipantCount.init)))
-        let defaults = context.engine.data.subscribe(TelegramEngine.EngineData.Item.NotificationSettings.Global()) |> map(PeerMuteRules.Defaults.init)
+        let linkedPeers = context.engine.data.subscribe(EngineDataMap(ids.map(EngineItem.Peer.Peer.init)), EngineDataMap(ids.map(EngineItem.Peer.ParticipantCount.init)))
+            |> map { ($0.compactMapValues { $0 }, $1.compactMapValues { $0.map(Int32.init) }) }
         let previews: Signal<[EnginePeer.Id: CommunityViewPreview], NoError> = editing ? .single([:]) : combineLatest(ids.map { id -> Signal<CommunityViewPreview, NoError> in
-            let muted = combineLatest(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id)), context.engine.storedPeerNotificationSettings([id]), defaults) |> map { peer, settings, defaults in
-                PeerMuteRules.isMuted(settings[id], peer: peer?._asPeer(), defaults: defaults, serverNow: PeerMuteRules.serverNow(timeDifference: context.timeDifference))
+            let muted = context.engine.data.subscribe(EngineItem.Peer.Peer(id: id), EngineItem.Peer.StoredNotificationSettings(id: id), EngineItem.NotificationSettings.Global()) |> map { peer, settings, defaults in
+                PeerMuteRules.isMuted(settings?._asNotificationSettings(), peer: peer?._asPeer(), defaults: .init(defaults), serverNow: PeerMuteRules.serverNow(timeDifference: context.timeDifference))
             }
             return combineLatest(context.engine.loomReadCommunityMessages(id), context.engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.PeerReadCounters(id: id)), muted, context.account.viewTracker.unseenPersonalMessagesAndReactionCount(peerId: id, threadId: nil))
                 |> map { CommunityViewPreview(messages: $0, readCounters: $1, isMuted: $2, unseen: $3) }
         }) |> map { Dictionary(zip(ids, $0), uniquingKeysWith: { first, _ in first }) }
-        return combineLatest(peers, counts, previews) |> map { ($0.compactMapValues { $0 }, $1.compactMapValues { $0.map(Int32.init) }, $2) }
+        return combineLatest(linkedPeers, previews) |> map { ($0.0, $0.1, $1) }
     }
     let requests = refresh && !editing ? CommunityMemberCountRequests() : nil
     return combineLatest(peer, cached, linked) |> beforeNext { _, data, linked in
@@ -187,7 +183,7 @@ final class CommunityHost: LoomBoundLibrary, LoomPageBackend {
                 guard !ids.isEmpty else { return .single(LoomAppDataUpdate(["ids": [], "details": [:]])) }
                 let unique = Set(ids)
                 unique.forEach { engine.account.viewTracker.forceUpdateCachedPeerData(peerId: $0) }
-                return combineLatest(engine.data.subscribe(EngineDataMap(unique.map(TelegramEngine.EngineData.Item.Peer.Peer.init))), engine.data.subscribe(EngineDataMap(unique.map(TelegramEngine.EngineData.Item.Peer.CachedData.init)))) |> map { peers, cached in
+                return engine.data.subscribe(EngineDataMap(unique.map(EngineItem.Peer.Peer.init)), EngineDataMap(unique.map(EngineItem.Peer.CachedData.init))) |> map { peers, cached in
                     var details = LoomRecord()
                     for id in unique {
                         guard case let .community(peer)? = peers[id] ?? nil else { continue }

@@ -85,6 +85,14 @@ extension ChatHistoryMediaModeTests {
         _ = cropped.makeSize(460, oldWidth: 0)
         let croppedMount = try XCTUnwrap(ChatDirectPreviewMount(item: cropped, frame: CGRect(x: 0, y: 0, width: cropped.width, height: cropped.height), news: true))
         XCTAssertTrue(previewReplySurface(in: croppedMount.view) == nil && previewBody(in: croppedMount.view) != nil)
+        let multiline = try XCTUnwrap(cropped.message).withUpdatedText("One\n\nTwo\nThree\nFour\nFive\nSix\nSeven\nEight\nNine\nTen\nEleven")
+        let marked = multiline.withUpdatedAttributes([TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< 3, type: .Spoiler)])])
+        for post in [multiline, marked] {
+            let body = try XCTUnwrap(ChatMessagePreview.makeNewsBody(for: post, column: 300, interaction: interaction, presentation: theme))
+            let short = try XCTUnwrap(body.shortCollapsedHeight)
+            XCTAssertLessThan(short, try XCTUnwrap(body.collapsedHeight))
+            XCTAssertLessThan(try XCTUnwrap(body.shortCollapsedLineEnd).y, short)
+        }
 
         let peer = user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(4)), name: "Alice")
         let entry = tagEntry("Captain", renderType: .bubble, replyTo: cardMessage(id: 8, chat: peer, media: []).withUpdatedText("Previous message"))

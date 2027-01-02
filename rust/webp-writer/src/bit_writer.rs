@@ -1,35 +1,114 @@
 const BUFFERED_BYTES: i32 = 6;
+const NORM: [u16; 256] = {
+    let mut table = [0u16; 256];
+    let mut i = 0u32;
+    while i < 255 {
+        let r = i + 1;
+        let shift = r.leading_zeros() - 24;
+        let range = (r << shift) - 1;
+        table[i as usize] = ((range as u16) << 8) | shift as u16;
+        i += 1;
+    }
+    table
+};
 
-pub struct Writer {
+pub(crate) struct Sink {
     bytes: Vec<u8>,
+    delayed: usize,
+}
+
+impl Sink {
+    pub fn new() -> Self {
+        Self { bytes: Vec::new(), delayed: 0 }
+    }
+
+    pub fn with_capacity(capacity: usize) -> Self {
+        Self { bytes: Vec::with_capacity(capacity), delayed: 0 }
+    }
+
+    #[inline(always)]
+    pub fn put(&mut self, state: &mut State, bit: bool, probability: u8) {
+        let split = (state.range * u32::from(probability)) >> 8;
+        let (value, index) = if bit {
+            (state.value + u64::from(split + 1), state.range - 1 - split)
+        } else {
+            (state.value, split)
+        };
+        let norm = u32::from(NORM[index as u8 as usize]);
+        let shift = norm & 7;
+        state.range = norm >> 8;
+        state.value = value << shift;
+        state.count += shift as i32;
+        if state.count > 8 * (BUFFERED_BYTES - 1) {
+            (state.value, state.count) = drain_buf(&mut self.bytes, &mut self.delayed, state.value, state.count);
+        }
+    }
+
+    #[inline(always)]
+    pub fn put_half(&mut self, state: &mut State, bit: bool) {
+        let split = state.range >> 1;
+        let (value, range) = if bit {
+            (state.value + u64::from(split + 1), state.range - split)
+        } else {
+            (state.value, split + 1)
+        };
+        let shift = u32::from(range < 128);
+        state.range = (range << shift) - 1;
+        state.value = value << shift;
+        state.count += shift as i32;
+        if state.count > 8 * (BUFFERED_BYTES - 1) {
+            (state.value, state.count) = drain_buf(&mut self.bytes, &mut self.delayed, state.value, state.count);
+        }
+    }
+
+    #[inline(never)]
+    fn drain(&mut self, state: &mut State) {
+        (state.value, state.count) = drain_buf(&mut self.bytes, &mut self.delayed, state.value, state.count);
+    }
+
+    pub fn finish(mut self, mut state: State) -> Vec<u8> {
+        self.drain(&mut state);
+        for _ in 0..(9 - state.count) {
+            self.put_half(&mut state, false);
+        }
+        self.drain(&mut state);
+        let _ = flush_one(&mut self.bytes, &mut self.delayed, state.value, 0);
+        self.bytes
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct State {
     range: u32,
     value: u64,
-    delayed: usize,
     count: i32,
+}
+
+impl State {
+    pub const fn new() -> Self {
+        Self { range: 254, value: 0, count: -8 }
+    }
+}
+
+pub struct Writer {
+    sink: Sink,
+    state: State,
 }
 
 impl Writer {
     pub fn new() -> Self {
-        Self { bytes: Vec::new(), range: 254, value: 0, delayed: 0, count: -8 }
+        Self { sink: Sink::new(), state: State::new() }
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn put(&mut self, bit: bool, probability: u8) -> bool {
-        let split = (self.range * u32::from(probability)) >> 8;
-        self.value += u64::from(if bit { split + 1 } else { 0 });
-        self.range = if bit { self.range - split - 1 } else { split };
-        let shift = (self.range + 1).leading_zeros() - 24;
-        self.range = ((self.range + 1) << shift) - 1;
-        self.value <<= shift;
-        self.count += shift as i32;
-        if self.count > 8 * (BUFFERED_BYTES - 1) {
-            self.drain()
-        }
+        self.sink.put(&mut self.state, bit, probability);
         bit
     }
 
     pub fn flag(&mut self, bit: bool) -> bool {
-        self.put(bit, 128)
+        self.sink.put_half(&mut self.state, bit);
+        bit
     }
 
     pub fn bits(&mut self, value: usize, count: usize) {
@@ -45,40 +124,56 @@ impl Writer {
         }
     }
 
+    #[cfg(test)]
     fn drain(&mut self) {
-        while self.count > 0 {
-            self.flush();
-        }
+        self.sink.drain(&mut self.state);
     }
 
-    fn flush(&mut self) {
-        let shift = 8 + self.count;
-        let bits = self.value >> shift;
-        self.value -= bits << shift;
-        self.count -= 8;
-        if bits & 255 == 255 {
-            self.delayed += 1;
-            return;
-        }
-        let carry = bits & 256 != 0;
-        if carry && let Some(byte) = self.bytes.last_mut() {
-            *byte = byte.wrapping_add(1)
-        }
-        if self.delayed != 0 {
-            self.bytes.resize(self.bytes.len() + self.delayed, if carry { 0 } else { 255 });
-            self.delayed = 0;
-        }
-        self.bytes.push(bits as u8);
+    pub fn finish(self) -> Vec<u8> {
+        self.sink.finish(self.state)
     }
+}
 
-    pub fn finish(mut self) -> Vec<u8> {
-        self.drain();
-        self.bits(0, (9 - self.count) as usize);
-        self.drain();
-        self.count = 0;
-        self.flush();
-        self.bytes
+#[inline(never)]
+fn drain_buf(bytes: &mut Vec<u8>, delayed: &mut usize, mut value: u64, mut count: i32) -> (u64, i32) {
+    if *delayed == 0 && count > 40 {
+        let tail = count - 32;
+        let chunk = value >> tail;
+        if chunk < (1u64 << 48) {
+            let has_ff = (!chunk).wrapping_sub(0x0000_0101_0101_0101) & chunk & 0x0000_8080_8080_8080;
+            if has_ff == 0 {
+                let out = chunk.to_be_bytes();
+                bytes.extend_from_slice(&out[2..]);
+                return (value & ((1u64 << tail) - 1), count - 48);
+            }
+        }
     }
+    while count > 0 {
+        (value, count) = flush_one(bytes, delayed, value, count);
+    }
+    (value, count)
+}
+
+#[inline(always)]
+fn flush_one(bytes: &mut Vec<u8>, delayed: &mut usize, mut value: u64, mut count: i32) -> (u64, i32) {
+    let shift = 8 + count;
+    let bits = value >> shift;
+    value -= bits << shift;
+    count -= 8;
+    if bits & 255 == 255 {
+        *delayed += 1;
+        return (value, count);
+    }
+    let carry = bits & 256 != 0;
+    if carry && let Some(byte) = bytes.last_mut() {
+        *byte = byte.wrapping_add(1)
+    }
+    if *delayed != 0 {
+        bytes.resize(bytes.len() + *delayed, if carry { 0 } else { 255 });
+        *delayed = 0;
+    }
+    bytes.push(bits as u8);
+    (value, count)
 }
 
 #[cfg(test)]

@@ -37,13 +37,16 @@ public final class PreviewSenderPolicy {
         return result
     }
 
-    public func delivery(_ state: PreviewSenderSendingState, count: Int) -> PreviewSenderDelivery? {
-        let plan = decide("delivery", .string(state.mode.rawValue), .bool(state.isCollage), .int(count), .bool(state.payAmount != nil), .bool(state.captionAbove))
-        return PreviewSenderDelivery(plan, count: count, isPaid: state.payAmount != nil)
+    public func delivery(_ state: PreviewSenderSendingState, count: Int, firstTakesCaption: Bool = false, slowMode: PreviewSenderDelivery.SlowMode? = nil,
+                         typedLength: Int = 0, hasText: Bool = false, price: Int64? = nil, balance: Int64? = nil, commentParts: Int = 1) -> PreviewSenderDelivery? {
+        let plan = decide("delivery", .string(state.mode.rawValue), .bool(state.isCollage), .int(count), .bool(state.payAmount != nil), .bool(state.captionAbove),
+                          .bool(firstTakesCaption), slowMode.map { .string($0.rawValue) } ?? .null, .int(typedLength), .bool(hasText),
+                          price.map { .int(Int($0)) } ?? .null, balance.map { .int(Int($0)) } ?? .null, .int(commentParts))
+        return PreviewSenderDelivery(plan, count: count, isPaid: state.payAmount != nil, hasPrice: price != nil)
     }
 
-    public func rows(_ state: PreviewSenderSendingState, starts: [Bool], urls: Int, windowHeight: CGFloat?, composerHeight: CGFloat, singlePreview: Bool) -> Rows? {
-        let plan = decide("planRows", .string(state.mode.rawValue), .bool(state.isCollage), .list(starts.map(Value.bool)), .int(urls), Self.optional(windowHeight), .double(Double(composerHeight)), .bool(singlePreview))
+    public func rows(_ state: PreviewSenderSendingState, standalone: [Int], count: Int, urls: Int, windowHeight: CGFloat?, composerHeight: CGFloat, singlePreview: Bool) -> Rows? {
+        let plan = decide("planRows", .string(state.mode.rawValue), .bool(state.isCollage), .list(standalone.map(Value.int)), .int(count), .int(urls), Self.optional(windowHeight), .double(Double(composerHeight)), .bool(singlePreview))
         guard case let .record(plan) = plan, let kind = plan["kind"]?.asString.flatMap(Rows.Kind.init), let count = plan["count"]?.asInt, let bounds = plan["starts"]?.asList.map({ $0.compactMap(\.asInt) + [count] }), bounds[0] == 0, zip(bounds, bounds.dropFirst()).allSatisfy(<) else { return nil }
         return Rows(kind: kind, parts: zip(bounds, bounds.dropFirst()).map { $0 ..< $1 }, previewWidth: plan["previewWidth"]?.asDouble.map { CGFloat($0) } ?? 320,
                     maxHeight: plan["maxHeight"]?.asDouble.map { CGFloat($0) }, showsRenderingPreview: plan["showsRenderingPreview"] == .bool(true))

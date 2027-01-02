@@ -22,7 +22,7 @@ public final class LoomEmbeddedScreen {
     public var presentationOverride: TelegramPresentationTheme? {
         didSet {
             guard presentationOverride !== oldValue else { return }
-            application.update(context: styled(overridden(appliedAppearance) ?? environment.currentContext), themeOnly: true)
+            application.update(context: styled(overridden(appliedAppearance) ?? environment.context), themeOnly: true)
             Self.releaseUnusedOverrideContext()
         }
     }
@@ -53,16 +53,12 @@ public final class LoomEmbeddedScreen {
         (self.environment, self.libraries) = (environment, libraries)
         (appliedAppearance, appliedTheme) = (initialAppearance, ObjectIdentifier(initialAppearance.presentation))
 
-        let base = environment.currentContext
+        let base = environment.context
         if prefetchImages, let prefetch = base.theme.prefetchImages {
             LoomScreenSource.prefetchImages(resolved.origin == .bundled ? source.id : nil, resolved.document, asyncInDebug: false, prefetch: prefetch)
         }
-        var initialState = state
-        if let slot = resolved.document.meta["widthState"]?.asString { initialState[slot] = .int(Int(frame.width)) }
-        if let slot = resolved.document.meta["heightState"]?.asString { initialState[slot] = .int(Int(frame.height)) }
-
         let accountContext = account as? LoomUIContextProviding
-        guard let hosted = source.openPage(resolved.document, context: source.viewContext(base, document: resolved.document, origin: resolved.origin, libraries: libraries, resolver: resolver), state: initialState, frame: frame, images: images ?? accountContext?.loomImages, media: LoomScreens.media(media, fallback: accountContext?.loomMedia), mediaMeasure: mediaMeasure, layers: layers, trust: source.trust(for: resolved.origin, resolver: resolver), hostText: hostTextRegistry) else { return nil }
+        guard let hosted = source.openPage(resolved.document, meta: resolved.document.meta, context: source.viewContext(base, document: resolved.document, origin: resolved.origin, libraries: libraries, resolver: resolver), state: state, frame: frame, images: images ?? accountContext?.loomImages, media: LoomScreens.media(media, fallback: accountContext?.loomMedia), mediaMeasure: mediaMeasure, layers: layers, trust: source.trust(for: resolved.origin, resolver: resolver), hostText: hostTextRegistry) else { return nil }
         (application, self.account) = (hosted, account)
         Self.live.add(self)
         platformView.applyScreenDefaults(from: resolved.document)
@@ -161,7 +157,7 @@ public final class LoomEmbeddedScreen {
         #if DEBUG
         platformView.applyScreenDefaults(from: document, resetBackground: true)
         #endif
-        application.reload(context: viewContext(environment.currentContext), document: document, bindLazyRowResources: bindLazyRowResources)
+        application.reload(context: viewContext(environment.context), document: document, bindLazyRowResources: bindLazyRowResources)
     }
 
     private func viewContext(_ base: LoomUIContext) -> LoomUIContext { source.viewContext(base, document: document, origin: origin, libraries: libraries, resolver: environment.resolver) }

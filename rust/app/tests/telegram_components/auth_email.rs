@@ -93,3 +93,19 @@ fn next_disabled_only_while_locked() {
         assert_eq!(p.property(p.find("next").unwrap(), PropKey::Disabled), Some(locked.into()));
     }
 }
+
+#[test]
+fn next_trims_email_only_on_submission() {
+    let initial = data(false, "", 0);
+    let (mut p, _, _) = open(initial.clone());
+    let s = screen("AuthUI", "auth.emailsetup");
+    let calls = bindings(&s, &["auth.step", "auth.submitEmail", "auth.clearError", "ui.shakeWhole", "ui.focus"]);
+    let view = View::open(&s.document, &[("data", initial)], Opening { size: [380., 600.], ..CHAT }, &calls, Default::default());
+    assert_eq!(view.frame(view.named("email")), [10., 10., 260., 18.]);
+    assert_eq!(view.value_of("email", PropKey::Placeholder), Some("AuthEmailSetup.Placeholder".into()));
+    let address = "  me@example.com ";
+    edit(&mut p, address);
+    assert_eq!(p.property(p.find("email").unwrap(), PropKey::Binding), Some(address.into()));
+    p.tap("next");
+    assert_eq!(p.performed(), [("auth.submitEmail".into(), vec!["me@example.com".into()])]);
+}

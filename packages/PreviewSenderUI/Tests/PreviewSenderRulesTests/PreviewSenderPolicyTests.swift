@@ -3,16 +3,20 @@ import LoomCompiler
 import XCTest
 @testable import PreviewSenderRules
 
-final class PreviewSenderPolicyTests: XCTestCase {
+class PreviewSenderDocumentTests: XCTestCase {
     private static let documents = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../Sources/PreviewSenderUI/Loom").standardizedFileURL
 
     static func source(_ name: String) throws -> String { try String(contentsOf: documents.appendingPathComponent(name), encoding: .utf8).replacingOccurrences(of: "\r\n", with: "\n") }
 
-    private func makePolicy() throws -> PreviewSenderPolicy {
-        let rules = try Self.source("media.preview_presentation.rules.loom"), text = try Self.source("media.preview_presentation.loom")
-        return PreviewSenderPolicy(try LoomCompiler.compile(text.replacingOccurrences(of: "import \"./media.preview_presentation.rules.loom\"\n", with: rules)))
-    }
+    var policy: PreviewSenderPolicy!
 
+    override func setUpWithError() throws {
+        let rules = try Self.source("media.preview_presentation.rules.loom"), text = try Self.source("media.preview_presentation.loom")
+        policy = PreviewSenderPolicy(try LoomCompiler.compile(text.replacingOccurrences(of: "import \"./media.preview_presentation.rules.loom\"\n", with: rules)))
+    }
+}
+
+final class PreviewSenderPolicyTests: PreviewSenderDocumentTests {
     private func state(_ mode: PreviewSenderSendingState.Mode, grouped: Bool = false, above: Bool = false, price: Int64? = nil) -> PreviewSenderSendingState {
         var state = PreviewSenderSendingState(mode: mode, isCollage: grouped)
         state.captionAbove = above
@@ -21,7 +25,6 @@ final class PreviewSenderPolicyTests: XCTestCase {
     }
 
     func testFirstModeFollowsTheFilesAndSlowMode() throws {
-        let policy = try makePolicy()
         func start(_ asMedia: Bool, _ onlyMedia: Bool, _ canCollage: Bool, wants: Bool = true, slow: Bool = false, count: Int = 3) -> PreviewSenderSendingState? {
             policy.initial(asMedia: asMedia, onlyMedia: onlyMedia, canCollage: canCollage, wantsCollage: wants, slowMode: slow, count: count)
         }
@@ -35,7 +38,6 @@ final class PreviewSenderPolicyTests: XCTestCase {
     }
 
     func testAnAlbumEndsWhenTheFilesNoLongerFit() throws {
-        let policy = try makePolicy()
         XCTAssertTrue(policy.reconciled(state(.media, grouped: true), canCollage: true, onlyMedia: true).isCollage)
         XCTAssertFalse(policy.reconciled(state(.media, grouped: true), canCollage: true, onlyMedia: false).isCollage)
         XCTAssertTrue(policy.reconciled(state(.file, grouped: true), canCollage: true, onlyMedia: false).isCollage)
@@ -51,13 +53,12 @@ final class PreviewSenderPolicyTests: XCTestCase {
     }
 
     func testAnAlbumComesBackWhenTheFilesFitAgain() throws {
-        let policy = try makePolicy(), alone = policy.reconciled(state(.media, grouped: true), canCollage: false, onlyMedia: true)
+        let alone = policy.reconciled(state(.media, grouped: true), canCollage: false, onlyMedia: true)
         XCTAssertFalse(alone.isCollage)
         XCTAssertEqual(policy.reconciled(alone, canCollage: true, onlyMedia: true), state(.media, grouped: true))
     }
 
     func testAFreeSelectionIsDeliveredAtOnce() throws {
-        let policy = try makePolicy()
         for (state, count, isAlbum, leading) in [(state(.media, grouped: true, above: true), 23, true, true), (state(.file, grouped: true, above: true), 14, true, false),
                                                  (state(.media, grouped: true), 1, false, false), (state(.media), 12, false, false), (state(.archive), 1, false, false), (state(.media), 0, false, false)] {
             let plan = policy.delivery(state, count: count)
@@ -67,7 +68,6 @@ final class PreviewSenderPolicyTests: XCTestCase {
     }
 
     func testEveryPaidFileIsSoldExactlyOnce() throws {
-        let policy = try makePolicy()
         for count in 1 ... 32 {
             for grouped in [false, true] {
                 let free = try XCTUnwrap(policy.delivery(state(.media, grouped: grouped), count: count))
@@ -82,11 +82,10 @@ final class PreviewSenderPolicyTests: XCTestCase {
     }
 
     func testAFileShakesTheAlbumThatHoldsIt() throws {
-        let policy = try makePolicy()
-        func rows(_ state: PreviewSenderSendingState, _ count: Int, _ items: [Int], starts: [Int] = [0, 10, 20]) -> [Int?]? {
-            policy.rows(state, starts: (0 ..< count).map(starts.contains), urls: count, windowHeight: 800, composerHeight: 40, singlePreview: false).map { items.map($0.row) }
+        func rows(_ state: PreviewSenderSendingState, _ count: Int, _ items: [Int], standalone: [Int] = []) -> [Int?]? {
+            policy.rows(state, standalone: standalone, count: count, urls: count, windowHeight: 800, composerHeight: 40, singlePreview: false).map { items.map($0.row) }
         }
-        XCTAssertEqual(rows(state(.media, grouped: true), 15, [0, 1, 10, 11, 12, 13, 14], starts: [0, 1, 11, 12, 13]), [0, 1, 1, 2, 3, 4, 4])
+        XCTAssertEqual(rows(state(.media, grouped: true), 15, [0, 1, 10, 11, 12, 13, 14], standalone: [0, 11, 12]), [0, 1, 1, 2, 3, 4, 4])
         XCTAssertEqual(rows(state(.media, grouped: true), 23, [0, 1, 2, 9, 10, 19, 20, 22, 23]), [0, 0, 0, 0, 1, 1, 2, 2, nil])
         XCTAssertEqual(rows(state(.file, grouped: true), 23, [0, 1, 2, 9, 22, 23]), [0, 1, 2, 9, 22, nil])
         XCTAssertEqual(rows(state(.media), 23, [-1, 0, 1, 22, 23]), [nil, 0, 1, 22, nil])
@@ -94,9 +93,8 @@ final class PreviewSenderPolicyTests: XCTestCase {
     }
 
     func testRowsFollowTheMode() throws {
-        let policy = try makePolicy()
         func rows(_ state: PreviewSenderSendingState, _ count: Int, urls: Int? = nil, height: CGFloat? = 800, single: Bool = false) -> PreviewSenderPolicy.Rows? {
-            policy.rows(state, starts: (0 ..< count).map { $0 % 10 == 0 }, urls: urls ?? count, windowHeight: height, composerHeight: 40, singlePreview: single)
+            policy.rows(state, standalone: [], count: count, urls: urls ?? count, windowHeight: height, composerHeight: 40, singlePreview: single)
         }
         let album = try XCTUnwrap(rows(state(.media, grouped: true), 23))
         XCTAssertEqual(album.kind, .album)
@@ -114,7 +112,6 @@ final class PreviewSenderPolicyTests: XCTestCase {
     }
 
     func testHeightsStayInTheirBounds() throws {
-        let policy = try makePolicy()
         XCTAssertEqual(policy.singleHeight(windowHeight: 800, composerHeight: 40), 570)
         XCTAssertNil(policy.singleHeight(windowHeight: 200, composerHeight: 40))
         XCTAssertNil(policy.singleHeight(windowHeight: nil, composerHeight: 40))
@@ -130,6 +127,6 @@ final class PreviewSenderPolicyTests: XCTestCase {
         let expected = Set(body.split(separator: "\n").compactMap { $0.split(separator: "\"").dropFirst().first.map(String.init) })
         XCTAssertGreaterThan(expected.count, 40)
         guard case let .record(fields) = PreviewSenderSnapshot(state(.media, grouped: true, price: 5)).value else { return XCTFail() }
-        XCTAssertEqual(Set(fields.keys), expected.union(["acceptsMoreMedia"]))
+        XCTAssertEqual(Set(fields.keys), expected)
     }
 }

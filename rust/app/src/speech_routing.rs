@@ -1,9 +1,6 @@
-use crate::call_captions;
+use crate::{call_captions, speech_models};
 use loom_bridge::{LoomBridgeAnswer, border, bytes, find, keep};
-use telegram_speech_routing::{
-    Route, Routing, Verdict, allows_download, labels, language_code, ordered, resolve,
-    should_refresh,
-};
+use telegram_speech_routing::{Route, Routing, Verdict, labels, language_code, ordered, resolve};
 
 border! {
     answer telegram_speech_routing_open = open_routing;
@@ -13,7 +10,6 @@ border! {
 
 border! {
     fill telegram_speech_routing_route = run_route;
-    fill telegram_speech_routing_policy = run_policy;
 }
 
 pub(crate) fn read_u8(rest: &mut &[u8]) -> Option<u8> {
@@ -26,6 +22,12 @@ pub(crate) fn read_u32(rest: &mut &[u8]) -> Option<usize> {
     let (head, tail) = rest.split_first_chunk::<4>()?;
     *rest = tail;
     usize::try_from(u32::from_le_bytes(*head)).ok()
+}
+
+pub(crate) fn read_u64(rest: &mut &[u8]) -> Option<u64> {
+    let (head, tail) = rest.split_first_chunk()?;
+    *rest = tail;
+    Some(u64::from_le_bytes(*head))
 }
 
 fn read_f32(rest: &mut &[u8]) -> Option<f32> {
@@ -47,7 +49,7 @@ pub(crate) fn read_str<'a>(rest: &mut &'a [u8]) -> Option<&'a str> {
     std::str::from_utf8(head).ok()
 }
 
-fn read_strs<'a>(rest: &mut &'a [u8]) -> Option<Vec<&'a str>> {
+pub(crate) fn read_strs<'a>(rest: &mut &'a [u8]) -> Option<Vec<&'a str>> {
     let count = read_u32(rest)?;
     if count > rest.len() / 4 {
         return None;
@@ -76,6 +78,10 @@ pub(crate) fn read_pairs<'a>(rest: &mut &'a [u8]) -> Option<Vec<(&'a str, &'a st
 pub(crate) fn push_u32(out: &mut Vec<u8>, value: usize) -> Option<()> {
     out.extend_from_slice(&u32::try_from(value).ok()?.to_le_bytes());
     Some(())
+}
+
+pub(crate) fn push_u64(out: &mut Vec<u8>, number: u64) {
+    out.extend(number.to_le_bytes());
 }
 
 pub(crate) fn push_str(out: &mut Vec<u8>, text: &str) -> Option<()> {
@@ -133,8 +139,10 @@ pub(crate) fn read_shares<'a>(rest: &mut &'a [u8]) -> Option<Vec<(&'a str, f32)>
 }
 
 pub fn open_routing(kind: u64, mut input: &[u8]) -> LoomBridgeAnswer {
-    if kind == 1 {
-        return call_captions::open(input);
+    match kind {
+        1 => return call_captions::open(input),
+        2 => return speech_models::open(input),
+        _ => {}
     }
     keep(|_| 0, || {
         let group_count = read_u32(&mut input)?;
@@ -231,54 +239,12 @@ pub fn run_route(id: u64, mut input: &[u8], out: &mut [u8]) -> bool {
     true
 }
 
-pub fn run_policy(op: u64, mut input: &[u8], out: &mut [u8]) -> bool {
-    if out.is_empty() {
-        return false;
-    }
-    match op {
-        0 => {
-            let (Some(a), Some(b), Some(c), Some(d), Some(e)) = (
-                read_u8(&mut input),
-                read_u8(&mut input),
-                read_u8(&mut input),
-                read_u8(&mut input),
-                read_u8(&mut input),
-            ) else {
-                return false;
-            };
-            if !input.is_empty() {
-                return false;
-            }
-            out[0] = u8::from(allows_download(a != 0, b != 0, c != 0, d != 0, e != 0));
-            true
-        }
-        1 => {
-            let Some(has_since) = read_u8(&mut input) else { return false };
-            let Some(since) = read_f64(&mut input) else { return false };
-            let Some(has_in_proc) = read_u8(&mut input) else { return false };
-            let Some(in_proc) = read_f64(&mut input) else { return false };
-            let Some(cached_age) = read_f64(&mut input) else { return false };
-            let Some(flags) = read_u8(&mut input) else { return false };
-            if !input.is_empty() {
-                return false;
-            }
-            out[0] = u8::from(should_refresh(
-                (has_since != 0).then_some(since),
-                (has_in_proc != 0).then_some(in_proc),
-                cached_age,
-                (flags & 1) != 0,
-                (flags & 2) != 0,
-                (flags & 4) != 0,
-            ));
-            true
-        }
-        _ => false,
-    }
-}
-
 pub fn run_codes(op: u64, mut input: &[u8]) -> LoomBridgeAnswer {
-    if op == 4 {
-        return call_captions::step(input);
+    match op {
+        4 => return call_captions::step(input),
+        5 => return speech_models::step(input),
+        6 => return speech_models::shown(input),
+        _ => {}
     }
     bytes(|| match op {
         0 => {
@@ -382,12 +348,7 @@ mod tests {
     }
 
     #[test]
-    fn runs_policy_and_codes() {
-        let mut out = [0u8; 1];
-        assert!(run_policy(0, &[1, 0, 1, 0, 0], &mut out));
-        assert_eq!(out[0], 1);
-        assert!(run_policy(0, &[1, 0, 1, 1, 0], &mut out));
-        assert_eq!(out[0], 0);
+    fn runs_codes() {
         let code = bytes_of(run_codes(0, b"nb-NO")).unwrap();
         assert_eq!(code[0], 1);
         assert_eq!(&code[5..], b"no");

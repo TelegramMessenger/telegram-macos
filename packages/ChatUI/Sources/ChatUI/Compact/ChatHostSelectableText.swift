@@ -75,7 +75,6 @@ final class ChatHostSelectableText: ChatLaidOutText {
         guard let layout = source.layout(width: width, lines: lines, alignment: alignment, mode: mode) else { return nil }
         let decorated = source.decorated(layout.host, strokesLink: strokeLinks ? { interactions.isDomainLink($0, $1) } : nil,
                                          highlight: highlight)
-        guard source.emojis.isEmpty || ChatLoomHostTextFeatures.configured.contains(.emoji) else { return nil }
         let spoilers = spoilerColor == nil ? [] : layout.paragraph.map { BubblePreparedText.spoilerRects(source.spoilerRanges, in: $0) } ?? []
         let host = decorated.withSpoilers(spoilers, color: spoilerColor?.withAlphaComponent(1).cgColor)
             .withEmojis(Self.emojis(source, slots: decorated.emojis))

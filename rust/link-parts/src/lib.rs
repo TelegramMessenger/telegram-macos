@@ -6,6 +6,7 @@ mod outside;
 mod query;
 mod scheme;
 mod send_grams;
+mod settings;
 mod text;
 mod wallpaper;
 mod web;
@@ -17,6 +18,7 @@ pub use outside::outside_address;
 pub use query::Query;
 pub use scheme::scheme_link;
 pub use send_grams::SendGrams;
+pub use settings::Settings;
 pub use wallpaper::Wallpaper;
 pub use web::web_link;
 pub use wire::{encode_address, encode_link, encode_query, fields};
@@ -64,7 +66,7 @@ pub enum Link {
     Passport { bot: i64, scope: String, callback: Option<String>, key: String, nonce: String, is_modern: bool },
     Wallpaper(Wallpaper),
     SendGrams(SendGrams),
-    Settings(String),
+    Settings(Settings),
     Premium { referrer: Option<String> },
     RestorePurchase,
     Multigift,

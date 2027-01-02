@@ -22,7 +22,7 @@ final class LoomInteractionContent: InteractionContentViewProtocol {
 public extension LoomScreenController {
     func previewPictures(_ handler: String, _ arguments: [Value], state: [String: Value], elements: [String], scale: CGFloat) -> [String: LoomPixelImage] {
         guard let view = platformView, let document = view.pageDocument else { return [:] }
-        let page = LoomApplicationPage(id: screenSource.id, document: document, context: viewContext(environment.currentContext), initialState: state, frame: view.bounds, images: view.images, trust: trust)
+        let page = LoomApplicationPage(id: screenSource.id, document: document, context: viewContext(environment.context), initialState: state, frame: view.bounds, images: view.images, trust: trust)
         page.platformView.backgroundToken = view.backgroundToken
         _ = page.handle(handler, arguments)
         page.platformView.updateNow()

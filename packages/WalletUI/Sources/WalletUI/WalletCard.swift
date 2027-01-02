@@ -256,9 +256,9 @@ final class WalletCardSession {
         }.loomValue
     }
 
-    func setStickerHint(_ sticker: WalletContext.CardSticker?, outline: [CGPoint]?) {
+    func setStickerHint(_ sticker: WalletContext.CardSticker?, outline: [[Double]]?) {
         var facts = sticker.map(Sticker.init)
-        facts?.points = outline?.map { [$0.x, $0.y] }
+        facts?.points = outline
         hint = facts.flatMap { $0.points?.count ?? 0 > 2 ? $0 : nil }.loomValue
         send("setStickerHint", [hint])
     }

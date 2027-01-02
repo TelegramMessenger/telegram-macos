@@ -164,10 +164,17 @@ on packMenu(id) {
     ui.menu("packMenuPicked", [["id": "remove", "title": l10n("Emoji.Context.Remove"), "icon": "menu_delete", "destructive": true]])
 }
 
+state packAsking = false
 on packMenuPicked(value) {
     let pack = menuPack
     menuPack = ""
-    if value == "remove" && pack != "" && (await ui.ask(removals.emojiPack())).ok { stickers.remove("emoji", substring(pack, 5)) }
+    if value == "remove" && pack != "" && !packAsking {
+        packAsking = true
+        var answer = nil
+        try { answer = await ui.ask(removals.emojiPack()) } catch _ {}
+        packAsking = false
+        if answer != nil && answer.ok { stickers.remove("emoji", substring(pack, 5)) }
+    }
 }
 
 on tab(id) {

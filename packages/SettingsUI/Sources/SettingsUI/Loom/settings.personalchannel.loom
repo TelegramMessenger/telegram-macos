@@ -18,6 +18,7 @@ state data = ["ready": true, "channels": [], "selected": ""] from account.person
 state resolvedPeers = [] from peers.get(map(filter(data.channels, c => needsPeer(c)), "id"))
 state firstChannels = nil
 state saving = nil
+state visible = true
 
 func needsPeer(c) = (trim(c.title ?? "") == "" && trim(c.sourceTitle ?? "") == "") || (c.avatar ?? "") == ""
 func status(c) = c.subscribers == nil ? l10n("Peer.Status.channel") : counts.grouped(l10n("Peer.Status.Subscribers_other", c.subscribers), c.subscribers)
@@ -27,6 +28,9 @@ on change(name) {
         firstChannels = count(data.channels) <= 22 ? 22 : 20
     }
 }
+
+on willAppear() { visible = true }
+on willDisappear() { visible = false }
 
 on pick(id) {
     if saving == nil && id != "" && id == data.selected {
@@ -39,11 +43,13 @@ on pick(id) {
         } catch err { reply = err }
         let outcome = saveReplyOutcome(reply)
         if outcome.saved {
-            ui.toast(l10n("PersonalChannel.Tooltip.Updated"))
-            ui.done()
+            if visible {
+                ui.toast(l10n("PersonalChannel.Tooltip.Updated"))
+                ui.done()
+            }
         } else {
             saving = nil
-            if outcome.showError { ui.info(l10n("UnknownError")) }
+            if outcome.showError && visible { ui.info(l10n("UnknownError")) }
         }
     }
 }

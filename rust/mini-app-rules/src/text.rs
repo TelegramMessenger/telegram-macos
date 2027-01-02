@@ -29,11 +29,21 @@ pub fn script_string(value: &str) -> String {
     quoted(value, true)
 }
 
+pub(crate) fn push_script_string(out: &mut String, value: &str) {
+    quote_into(out, value, true);
+}
+
 fn quoted(value: &str, serialized: bool) -> String {
+    let mut out = String::with_capacity(value.len() + 2);
+    quote_into(&mut out, value, serialized);
+    out
+}
+
+fn quote_into(out: &mut String, value: &str, serialized: bool) {
     const BLOCK: usize = 16;
     let may_need_escape = |byte: u8| (byte < 0x20) | (byte == b'"') | (byte == b'\\') | (byte == b'/') | (byte == 0xe2);
     let is_clean = |block: &&[u8; BLOCK]| !block.iter().fold(false, |any, &byte| any | may_need_escape(byte));
-    let mut out = String::with_capacity(value.len() + 2);
+    out.reserve(value.len() + 2);
     out.push('"');
     let mut at = 0;
     while at < value.len() {
@@ -66,7 +76,6 @@ fn quoted(value: &str, serialized: bool) -> String {
         }
     }
     out.push('"');
-    out
 }
 
 pub fn ends_with(value: &str, suffix: &str) -> bool {

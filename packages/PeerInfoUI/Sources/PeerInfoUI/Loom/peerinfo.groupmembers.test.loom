@@ -513,3 +513,25 @@ test "the stories ring of a member says Stories and whose they are" {
     expect(element("story:7").exists && element("story:5").exists)
     expect(memberStoryName("Ann") == "Stories, Ann")
 }
+
+test "a second Delete of the same member during the question does not ask or remove again" {
+    scenario("slowConfirmed")
+    set(data: [
+        "now": 1000000,
+        "editing": false, "basicGroup": true, "highlightAdmins": true,
+        "isAdmin": false, "removing": [], "background": "card", "text": "text",
+        "secondary": "secondary", "border": "separator", "accent": "accent",
+        "radius": 10, "accountId": "1", "basicRole": "owner",
+        "rows": [
+            ["avatar": "peer:3", "id": "3", "peerNumber": 3, "role": "member", "title": "Bob", "presence": "none"]
+        ]
+    ])
+    handle("change", args: ["data"])
+    handle("remove", args: ["3"])
+    handle("remove", args: ["3"])
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("peers.removeMember", args: ["", "3", "removeFailed"], count: 1)
+    advance(100)
+    expectCall("peers.removeMember", count: 1)
+}

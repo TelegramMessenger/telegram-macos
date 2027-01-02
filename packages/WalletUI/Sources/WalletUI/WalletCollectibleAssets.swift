@@ -54,7 +54,7 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
     private(set) var artwork = WalletCollectibleArtwork()
     var colorCollectionGifts: [String: StarGift.Gift] = [:]
     weak var modal: LoomScreenModal?
-    weak var lottiePlayer: WalletCollectibleLottieLayer?
+    weak var lottiePlayer: WalletLottieLayer?
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let walletContext: WalletContext = arguments.native("wallet"),

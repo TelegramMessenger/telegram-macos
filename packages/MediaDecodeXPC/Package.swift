@@ -31,7 +31,7 @@ package = Package(
     dependencies: ["BoundedInflate", "PlatformServices", "TelegramRust"].map { .package(name: $0, path: "../" + $0) } + macPackages,
     targets: [
         .target(name: "MediaDecodeValidation", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
-        .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeValidation", .product(name: "ContentDigest", package: "BoundedInflate"), platform] + macFrames),
+        .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeValidation", .product(name: "TelegramRust", package: "TelegramRust"), .product(name: "ContentDigest", package: "BoundedInflate"), platform] + macFrames),
         server,
         .testTarget(name: "MediaCrashJournalTests", dependencies: ["MediaDecodeValidation"]),
         .testTarget(name: "MediaDecodeXPCTests", dependencies: ["MediaDecodeXPC", "MediaDecodeValidation", "MediaDecodeServer", platform] + macFrames, exclude: [
@@ -85,7 +85,7 @@ package = Package(
     targets: [
         .target(name: "MediaDecodeValidation", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .target(name: "MediaDecodeTransport", linkerSettings: [.linkedFramework("CoreFoundation"), .linkedFramework("Foundation")]),
-        .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeValidation", .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "IsolatedBulk", package: "PlatformMac", condition: mac), .product(name: "MacVideoPixels", package: "PlatformMac", condition: mac), .product(name: "PlatformServices", package: "PlatformServices")]),
+        .target(name: "MediaDecodeXPC", dependencies: ["MediaDecodeValidation", .product(name: "TelegramRust", package: "TelegramRust"), .product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "IsolatedBulk", package: "PlatformMac", condition: mac), .product(name: "MacVideoPixels", package: "PlatformMac", condition: mac), .product(name: "PlatformServices", package: "PlatformServices")]),
         .target(name: "MediaDecodeSession", cSettings: ffmpegCSettings, linkerSettings: ffmpegLinkerSettings),
         .target(name: "MediaDecodeFFmpeg", dependencies: ["MediaDecodeSession", "MediaDecodeTransport"], cSettings: ffmpegCSettings),
         .target(name: "MediaDecodeServer", dependencies: ["MediaDecodeXPC", "MediaDecodeValidation", "MediaDecodeFFmpeg", "MediaDecodeSession", "MediaDecodeTransport", .product(name: "BoundedMemory", package: "BoundedInflate"), .product(name: "TelegramRust", package: "TelegramRust"), .product(name: "AssetBytes", package: "PlatformMac"), .product(name: "IsolatedXPC", package: "PlatformMac"), .product(name: "MacVideoPixels", package: "PlatformMac"), .product(name: "PlatformServices", package: "PlatformServices")], exclude: ["Portable"]),

@@ -1,3 +1,4 @@
+use std::fmt::Write;
 const LIMIT: f64 = 9_223_372_036_854_775_808.0;
 const WIDEST_EXACT: f64 = 9_007_199_254_740_992.0;
 const LONGEST_PLAIN_TOKEN: usize = 17;
@@ -114,8 +115,12 @@ impl Number {
 
     pub fn write(self, out: &mut String) {
         match self {
-            Self::Signed(value) => out.push_str(&value.to_string()),
-            Self::Unsigned(value) => out.push_str(&value.to_string()),
+            Self::Signed(value) => {
+                let _ = write!(out, "{value}");
+            }
+            Self::Unsigned(value) => {
+                let _ = write!(out, "{value}");
+            }
             Self::Double(value) => out.push_str(description(value).trim_end_matches(".0")),
             Self::Decimal { mantissa: 0, .. } => out.push('0'),
             Self::Decimal { negative, mantissa, exponent } => {

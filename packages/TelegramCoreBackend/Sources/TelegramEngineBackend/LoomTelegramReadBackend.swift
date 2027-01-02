@@ -117,15 +117,11 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
         engine.loomReadUnreadMessages(chats: chats, count: count, upperBound: upperBound, isVisible: visibility.isVisible)
         |> map { collected, missing in (projectUnreadPage(collected, count: count, hasLater: upperBound != nil), missing) }
     }
-    public func historyMessages(peerId: EnginePeer.Id, count: Int, cursor: TelegramReadMessageCursor?) -> AppValueSignal {
-        historyPage(location: .peer(peerId: peerId, threadId: nil), tag: nil, count: count, cursor: cursor)
-    }
     func contactsPage(count: Int, cursor: String?, withPresence: Bool) -> AppValueSignal {
         let offset = Int(TelegramReadOffsetCursor.offset(cursor) ?? 0)
         return engine.data.subscribe(EngineItem.Contacts.List(includePresences: withPresence))
         |> map { list -> Value in projectContactPage(list, offset: offset, count: count, withPresence: withPresence) } |> distinctUntilChanged
     }
-    func liveCurrentGroupCall(_ peer: EnginePeer.Id) -> Signal<EngineGroupCallDescription?, NoError> { engine.data.subscribe(EngineItem.Peer.GroupCallDescription(id: peer)) }
     func isOrderedMediaSaved(_ id: EngineMedia.Id, listId: Int32) -> Signal<Bool, NoError> {
         engine.orderedItems(listId) |> map { items in
             items.contains { RecentMediaItemId($0.id).mediaId == id }
@@ -162,8 +158,6 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
         return combineLatest(root, archive) |> map { rootPair, archivePair in localChannelIds(root: rootPair.0.entries, archive: archivePair.0.entries) }
         |> distinctUntilChanged
     }
-    func livePinnedTopics(_ peer: EnginePeer.Id) -> Signal<[Int64], NoError> { engine.loomReadPinnedTopics(peer) |> distinctUntilChanged }
-    func liveIsHiddenByCollapsedCommunity(_ peer: EnginePeer.Id) -> Signal<Bool, NoError> { engine.data.isHiddenByCollapsedCommunity(peer) }
     func liveCommunities() -> Signal<[EnginePeer], NoError> {
         engine.peers.updatedCommunitiesState() |> mapToSignal { [engine] state in engine.data.loomReadStoredPeers(state.communityIds ?? []) }
     }
@@ -206,9 +200,6 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
             return .record(dict)
         }
     }
-    func pinnedChatIds(group: EngineChatList.Group) -> AppValueSignal {
-        engine.loomReadPinnedChatIds(group._asGroup()) |> distinctUntilChanged |> map { projectList($0, project) }
-    }
     func messagesInRange(peerId: EnginePeer.Id, from: Int32, to: Int32, count: Int, cursor: TelegramReadMessageCursor?) -> AppValueSignal {
         guard from <= to else {
             return .single(.record(["items": .list([]), "from": project(from), "to": project(to), "hasEarlier": false, "hasLater": false, "nextCursor": .null]))
@@ -235,9 +226,6 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
                 "hasLater": .bool(history.hasLater), "earlierCursor": window.earlierCursor.map(Value.string) ?? .null,
                 "laterCursor": window.laterCursor.map(Value.string) ?? .null]
         }
-    }
-    func taggedMessages(peerId: EnginePeer.Id, tag: EngineMessage.Tags, count: Int, cursor: TelegramReadMessageCursor?) -> AppValueSignal {
-        historyPage(location: .peer(peerId: peerId, threadId: nil), tag: .tag(tag), count: count, cursor: cursor)
     }
     func threadMessages(peerId: EnginePeer.Id, threadId: Int64, count: Int, cursor: TelegramReadMessageCursor?, visibility: LoomTelegramReadVisibility) -> AppValueSignal {
         visibleThreadRead(peerId: peerId, threadId: threadId, visibility: visibility) {
@@ -276,8 +264,8 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
             }
         }
     }
-    private func historyPage(location: EngineChatLocationInput, tag: EngineHistoryViewInputTag?, count: Int,
-                             cursor: TelegramReadMessageCursor?, isVisible: @escaping (EngineRawMessage) -> Bool = { _ in true }) -> AppValueSignal {
+    func historyPage(location: EngineChatLocationInput, tag: EngineHistoryViewInputTag?, count: Int,
+                     cursor: TelegramReadMessageCursor?, isVisible: @escaping (EngineRawMessage) -> Bool = { _ in true }) -> AppValueSignal {
         let cutoff = cursor.map(messageIndex)
         let anchorIndex: EngineMessageHistoryAnchorIndex = cutoff.map(EngineMessageHistoryAnchorIndex.message) ?? .upperBound
         return engine.loomReadHistoryView(location, anchor: anchorIndex, count: cursor == nil ? count : min(200, count + 2), tag: tag)
@@ -331,12 +319,6 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
             return combineLatest(appConfig, view) |> map { config, peerView in projectTranslationAvailability(config: config, peerView: peerView) }
         }
         return appConfig |> map { config in projectTranslationAvailability(config: config, peerView: nil) }
-    }
-    func messageSummary(_ messageId: EngineMessage.Id) -> AppValueSignal {
-        engine.data.subscribe(EngineItem.Messages.Message(id: messageId)) |> map { message in
-            guard let message else { return .null }
-            return projectMessageSummary(message)
-        }
     }
     func legacySearchMessages(location: SearchMessagesLocation, query: String, count: Int32, visibility: LoomTelegramReadVisibility) -> AppValueSignal {
         let results = engine.messages.searchMessages(location: location, query: query, state: nil, centerId: nil, limit: count) |> map { project($0.0) }
@@ -392,16 +374,12 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
         let location = filteredLocation(filter, peerId, fromPeerId, minDate, maxDate, scope, folderId)
         return engine.messages.getSearchMessageCount(location: location, query: query)
     }
-    func searchLocalChats(query: String, scope: String) -> Signal<[EngineRenderedPeer], NoError> {
-        engine.contacts.searchLocalPeers(query: query, scope: searchMessagesScope(scope), predicate: nil)
-    }
     func searchGifsPaginated(query: String, cursor: String?) -> AppValueSignal {
         engine.stickers.searchGifs(query: query, nextOffset: cursor ?? "") |> map { collection in
             guard let collection else { return .record(["items": .list([]), "nextCursor": .null]) }
             return projectGifSearchResults(collection)
         }
     }
-    func peerInfo(_ peerId: EnginePeer.Id) -> AppValueSignal { engine.loomReadPeerView(peerId) |> map { view in projectPeerInfo(view) } }
     func commonChats(peerId: EnginePeer.Id, count: Int) -> AppValueSignal {
         return loomContextState(GroupsInCommonContext(account: engine.account, peerId: peerId), \.state) |> map { state in
             let isLoading: Bool, canLoadMore: Bool

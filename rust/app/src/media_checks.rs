@@ -179,6 +179,11 @@ fn check_planes(count: u64, input: &[u8], output: &mut [u8]) -> bool {
     let Ok(place) = <&mut [u8; 1]>::try_from(output) else {
         return false;
     };
+    if matches!(count, 6 | 7) {
+        let Some(fields) = words(input) else { return false };
+        place[0] = u8::from(telegram_media_checks::valid_reply(count == 7, fields));
+        return true;
+    }
     if count == 1 {
         let Some([w, h, width, height, row, element, offset, allocation]) = words(input) else {
             return false;
@@ -259,6 +264,19 @@ mod tests {
             assert_eq!(result, [expected]);
         }
         assert!(loom_bridge::loom_bridge_free(streams));
+    }
+
+    #[test]
+    fn native_and_portable_replies_use_exactly_ten_words() {
+        let mut ok = [0];
+        let facts = pack(&[4, 8, 0, 0, 9, 0, 0, -1, -1, 0]);
+        assert!(check_planes(6, &facts, &mut ok) && ok == [0]);
+        assert!(check_planes(7, &facts, &mut ok) && ok == [1]);
+        for kind in [6, 7] {
+            assert!(!check_planes(kind, &facts[..79], &mut ok));
+            assert!(!check_planes(kind, &[0; 81], &mut ok));
+            assert!(!check_planes(kind, &facts, &mut [0; 8]));
+        }
     }
 
     #[test]

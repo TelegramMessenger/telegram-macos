@@ -36,7 +36,7 @@ func creator(community) = community.isCreator ?? false
 func admin(community) = creator(community) || community.adminRights != nil
 func addChatsRestricted(community) = community.banManageLinkedPeers ?? false
 func hasChat(cached, id) = any(cached.links ?? [], chat => chat.id == id)
-func canRemoveChat(model, id, removing) = admin(model.community) && hasChat(model.cached, id) && !any(removing, peer => peer == id)
+func canRemoveChat(model, id, removing) = !saving && !deleting && admin(model.community) && hasChat(model.cached, id) && !any(removing, peer => peer == id)
 
 func userTitle(user, fallbacks) = featureUserTitle(user, fallbacks.anonymous, fallbacks.deleted)
 
@@ -233,7 +233,7 @@ SettingsPage(sections: [
         if r.kind == "mode" {
             ModeRow(id: r.id, title: r.title, description: r.value, selected: r.on, enabled: !saving)
         } else if r.kind == "title" {
-            InputRow(text: $title, id: "title", placeholder: l10n("CommunityEdit.CommunityName"), limit: typedName.titleLimit(), counter: true, disabled: !available())
+            InputRow(text: $title, id: "title", placeholder: l10n("CommunityEdit.CommunityName"), limit: typedName.titleLimit(), counter: true, disabled: !available(), counterLength: count(trim(title)))
         } else if r.kind == "pending" {
             Row(id: r.id, enabled: available()) {
                 RowIcon(name: "theme:Icon_Community_PendingRequests")

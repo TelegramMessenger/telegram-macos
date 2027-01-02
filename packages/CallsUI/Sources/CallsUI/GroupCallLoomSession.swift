@@ -99,9 +99,7 @@ public final class GroupCallLoomSession: LoomScreenLibrary, LoomPageBackend {
     private weak var sharing: (any DesktopCapturePicker)?
 
     private static let reactionStripId = "chat.reactions.bar"
-    private var reactionStripReady = false
     private var reactionRevealSource: StickerFrameSource?
-    private var isComposerOpen = false
     private var windowShown = true
     private var captionsState = CallCaptionsState(status: .off)
 
@@ -263,19 +261,15 @@ public final class GroupCallLoomSession: LoomScreenLibrary, LoomPageBackend {
             LoomScreens.present("share.modal", context: call.accountContext, state: ["link": .string(link)], native: ["presentation": darkAppearance, "defaultSelectedIds": peerIds], window: window)
         case "openMicrophoneSettings": Platform.current.workspace.openSettings(.microphone)
         case "composerOpened":
-            isComposerOpen = true
             loadReactions()
-            DispatchQueue.main.async { [weak self] in if self?.isComposerOpen == true { _ = self?.originView?.handleTaking("focusMessageInput", []) } }
+            DispatchQueue.main.async { [weak self] in _ = self?.originView?.handleTaking("focusMessageInput", []) }
         case "composerClosed":
-            isComposerOpen = false
             reactionsDisposable.set(nil)
-            reactionStripReady = false
             reactionRevealSource = nil
             messageEmojiPicker?.closePopover()
             messageEmojiPicker = nil
-            publish()
             DispatchQueue.main.async { [weak self] in
-                guard let self, !isComposerOpen, let view = originView, view.pageRect(id: "reactions-list") == nil else { return }
+                guard let view = self?.originView, view.value(of: "reactionsReady") != true, view.pageRect(id: "reactions-list") == nil else { return }
                 view.childDocuments[Self.reactionStripId] = nil
             }
         case "openReactionPicker": openReactionPicker()
@@ -330,8 +324,8 @@ public final class GroupCallLoomSession: LoomScreenLibrary, LoomPageBackend {
         reactionsDisposable.set((combineLatest(queue: .mainQueue(), call.engine.stickers.availableReactions(), top) |> take(1)).start(next: { [weak self, weak window] known, top in
             guard let self, window != nil else { return }
             use(known)
-            let enabled = (availableReactions?.reactions ?? []).filter(\.isEnabled)
-            offered = top.0.isEmpty ? enabled.compactMap { if case let .builtin(emoji) = $0.value { RecentReactionItem(.builtin(emoji)) } else { nil } } : top.0
+            let enabled = known?.enabled ?? []
+            offered = top.0
             let rows: [Value] = offered.map {
                 switch $0.content {
                 case let .builtin(emoji): ["kind": "builtin", "emoji": .string(emoji)]
@@ -340,18 +334,18 @@ public final class GroupCallLoomSession: LoomScreenLibrary, LoomPageBackend {
                 }
             }
             let enabledRows: [Value] = enabled.map { if case let .builtin(emoji) = $0.value { ["builtin": true, "emoji": .string(emoji)] } else { ["builtin": false] } }
-            _ = originView?.handleTaking("reactionsOffered", [.list(rows), .list(enabledRows), .bool(top.1), .double(cell)])
-            guard isComposerOpen, let view = originView, case let .record(strip)? = view.value(of: "reactionStrip") else { return }
+            guard let view = originView else { return }
+            view.handleTaking("reactionsOffered", [.list(rows), .list(enabledRows), .bool(top.1), .double(cell)])
+            guard case let .record(strip)? = view.value(of: "reactionStrip") else { return }
             let available: [ContextReaction] = (strip["picks"]?.asList ?? []).compactMap { pick in
-                guard case let .record(pick) = pick, let row = pick["row"]?.asInt, self.offered.indices.contains(row) else { return nil }
-                switch self.offered[row].content {
-                case let .builtin(emoji):
-                    return enabled.first { $0.value == .builtin(emoji) }.map { .builtin(value: $0.value, staticFile: $0.staticIcon._parse(), selectFile: $0.selectAnimation._parse(), appearFile: $0.appearAnimation._parse(), isSelected: false) }
-                case let .custom(file):
-                    let parsed = file._parse()
-                    return .custom(value: .custom(parsed.fileId.id), fileId: parsed.fileId.id, parsed, isSelected: false)
-                case .stars: return nil
+                guard case let .record(pick) = pick, let index = pick["enabled"]?.asInt else { return nil }
+                if enabled.indices.contains(index) {
+                    let item = enabled[index]
+                    guard case .builtin = item.value else { return nil }
+                    return .builtin(value: item.value, staticFile: item.staticIcon._parse(), selectFile: item.selectAnimation._parse(), appearFile: item.appearAnimation._parse(), isSelected: false)
                 }
+                guard index == -1, let row = pick["row"]?.asInt, top.0.indices.contains(row), case let .custom(file) = top.0[row].content else { return nil }
+                return .custom(value: .custom(file.fileId.id), fileId: file.fileId.id, file._parse(), isSelected: false)
             }
             guard !available.isEmpty else { return }
             let report: (String, [Value]) -> Void = { [weak self] name, arguments in
@@ -361,8 +355,7 @@ public final class GroupCallLoomSession: LoomScreenLibrary, LoomPageBackend {
             let revealSource: (StickerFrameSource) -> Void = { [weak self] in self?.reactionRevealSource = $0 }
             guard let child = LoomScreens.childDocument(Self.reactionStripId, account: context, native: ["reactions": available, "onEvent": report, "revealSource": revealSource]) else { return }
             view.childDocuments[Self.reactionStripId] = child
-            reactionStripReady = true
-            publish()
+            view.set("reactionsReady", true)
         }))
     }
 
@@ -371,7 +364,7 @@ public final class GroupCallLoomSession: LoomScreenLibrary, LoomPageBackend {
         var (id, text) = (known.map { $0.centerAnimation?._parse() ?? $0.selectAnimation._parse() }?.fileId.id, known?.title)
         if known == nil, case let .custom(fileId, file) = item {
             let kept = offered.lazy.compactMap { if case let .custom(file) = $0.content, file.fileId.id == fileId { file._parse() } else { nil } }.first
-            (id, text) = (fileId, (file ?? kept)?.attributes.lazy.compactMap { if case let .CustomEmoji(_, _, alt, _) = $0 { alt } else { nil } }.first)
+            (id, text) = (fileId, (file ?? kept)?.customEmojiText)
         }
         guard let id, let text else { return }
         let from: Value = place.map { originView?.convert($0, from: nil) ?? $0 }.map { .list([$0.minX, $0.minY, $0.width, $0.height].map { .double(Double($0)) }) } ?? .null
@@ -529,7 +522,6 @@ public final class GroupCallLoomSession: LoomScreenLibrary, LoomPageBackend {
         var record = facts.record
         record["windowPinned"] = .bool(activeWindow?.isPinned == true)
         record["windowShown"] = .bool(windowShown)
-        record["reactionsReady"] = .bool(reactionStripReady)
         record["emojiFrames"] = .record(Dictionary(uniqueKeysWithValues: frames.map { (String($0.key), .string($0.value.key)) }))
         record["captions"] = Self.captionRecords(captionsState)
         record["captionStatus"] = Self.captionStatus(captionsState)
@@ -743,7 +735,7 @@ public final class GroupCallLoomSession: LoomScreenLibrary, LoomPageBackend {
     }
 
     private func openReactionPicker() {
-        guard isComposerOpen, let source = reactionRevealSource, let window = activeWindow else { return }
+        guard let source = reactionRevealSource, let window = activeWindow else { return }
         let context = call.accountContext
         let close: () -> Void = { [weak self] in _ = self?.originView?.handleTaking("reactionPickerClosed", []) }
         AppActions.perform(.featureShowReactionsWindow, context, (context.peerId, [], { [weak self] sticker, fromRect in

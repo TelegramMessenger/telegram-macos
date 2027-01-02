@@ -26,9 +26,32 @@ pub struct Picture {
     pub premultiplied: bool,
 }
 
+enum Levels {
+    Table(Vec<u8>),
+    Index(usize),
+    Scaled { most: u32, half: u32 },
+}
+
 struct Channel<'a> {
     plane: &'a Plane,
-    levels: Vec<u8>,
+    levels: Levels,
+}
+
+fn write_row(
+    row: &[u16],
+    wide: usize,
+    width: usize,
+    x: usize,
+    output: &mut [u8],
+    step: usize,
+    level: impl Fn(u16) -> u8,
+) {
+    let output = output.iter_mut().skip(x).step_by(step);
+    if wide == width {
+        output.zip(row).for_each(|(out, &value)| *out = level(value));
+    } else {
+        output.enumerate().for_each(|(x, out)| *out = level(row[x * wide / width]));
+    }
 }
 
 impl Channel<'_> {
@@ -39,12 +62,26 @@ impl Channel<'_> {
             return;
         }
         let row = &self.plane.samples[y * high / height * wide..][..wide];
-        let level = |value: u16| self.levels.get(usize::from(value)).copied().unwrap_or(255);
-        let output = output.iter_mut().skip(x).step_by(step);
-        if wide == width {
-            output.zip(row).for_each(|(out, &value)| *out = level(value));
-        } else {
-            output.enumerate().for_each(|(x, out)| *out = level(row[x * wide / width]));
+        match &self.levels {
+            Levels::Table(table) => write_row(row, wide, width, x, output, step, |value| {
+                table.get(usize::from(value)).copied().unwrap_or(255)
+            }),
+            &Levels::Index(limit) => {
+                write_row(
+                    row,
+                    wide,
+                    width,
+                    x,
+                    output,
+                    step,
+                    |value| {
+                        if usize::from(value) < limit { value as u8 } else { 255 }
+                    },
+                )
+            }
+            &Levels::Scaled { most, half } => write_row(row, wide, width, x, output, step, |value| {
+                ((u32::from(value).min(most) * 255 + half) / most) as u8
+            }),
         }
     }
 }
@@ -72,16 +109,22 @@ pub(crate) fn picture(
     let palette = container.palette.as_ref().filter(|_| !options.indices && !container.channels.is_empty());
     let channel = |index: usize, column: Option<usize>| {
         let depth = stream.components.get(index)?.depth.min(16);
+        let plane = planes.get(index)?;
         let levels = match (palette, column) {
             (Some(palette), Some(column)) => {
                 let depth = *palette.depths.get(column)?;
                 let values = palette.values.iter().skip(column).step_by(palette.depths.len());
-                values.map(|&value| scaled(value.into(), depth)).collect()
+                Levels::Table(values.map(|&value| scaled(value.into(), depth)).collect())
             }
-            _ if options.indices => (0..256.min(1 << depth)).map(|value| value as u8).collect(),
-            _ => (0..1 << depth).map(|value| scaled(value, depth)).collect(),
+            _ if options.indices => Levels::Index(256.min(1 << depth)),
+            _ if depth == 8 => Levels::Index(256),
+            _ if plane.samples.len() < (1 << depth) => {
+                let most = (1u32 << depth) - 1;
+                Levels::Scaled { most, half: most / 2 }
+            }
+            _ => Levels::Table((0..1 << depth).map(|value| scaled(value, depth)).collect()),
         };
-        Some(Channel { plane: planes.get(index)?, levels })
+        Some(Channel { plane, levels })
     };
     let channels = if palette.is_some() {
         container.channels.iter().map(|&(index, column)| channel(index, column)).collect::<Option<Vec<_>>>()?
@@ -162,5 +205,58 @@ fn needed(kind: Kind) -> usize {
         Kind::Gray => 1,
         Kind::Rgb | Kind::Ycc => 3,
         Kind::Cmyk => 4,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn direct_levels_match_table_for_all_depths_and_samples() {
+        for depth in 1..=16u32 {
+            let scaled_table: Vec<u8> = (0..1 << depth).map(|value| scaled(value, depth)).collect();
+            let most = (1u32 << depth) - 1;
+            let direct = Levels::Scaled { most, half: most / 2 };
+            let index_limit = 256.min(1 << depth);
+            let index_table: Vec<u8> = (0..index_limit).map(|value| value as u8).collect();
+            let index_direct = Levels::Index(index_limit);
+            let mut row = [0u16; 256];
+            let mut expected = [0u8; 256];
+            let mut actual = [0u8; 256];
+            for chunk in 0..256u32 {
+                for i in 0..256u32 {
+                    row[i as usize] = (chunk * 256 + i) as u16;
+                }
+                write_row(&row, 256, 256, 0, &mut expected, 1, |v| {
+                    scaled_table.get(usize::from(v)).copied().unwrap_or(255)
+                });
+                match &direct {
+                    &Levels::Scaled { most, half } => {
+                        write_row(&row, 256, 256, 0, &mut actual, 1, |v| {
+                            ((u32::from(v).min(most) * 255 + half) / most) as u8
+                        });
+                    }
+                    _ => unreachable!(),
+                }
+                assert_eq!(actual, expected, "scaled depth {depth} chunk {chunk}");
+                if depth == 8 {
+                    write_row(&row, 256, 256, 0, &mut actual, 1, |v| if usize::from(v) < 256 { v as u8 } else { 255 });
+                    assert_eq!(actual, expected, "byte depth 8 chunk {chunk}");
+                }
+                write_row(&row, 256, 256, 0, &mut expected, 1, |v| {
+                    index_table.get(usize::from(v)).copied().unwrap_or(255)
+                });
+                match &index_direct {
+                    &Levels::Index(limit) => {
+                        write_row(&row, 256, 256, 0, &mut actual, 1, |v| {
+                            if usize::from(v) < limit { v as u8 } else { 255 }
+                        });
+                    }
+                    _ => unreachable!(),
+                }
+                assert_eq!(actual, expected, "index depth {depth} chunk {chunk}");
+            }
+        }
     }
 }

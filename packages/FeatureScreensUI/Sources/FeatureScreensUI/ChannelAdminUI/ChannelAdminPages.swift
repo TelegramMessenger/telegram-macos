@@ -8,21 +8,6 @@ import TelegramCore
 import TelegramEngineBackend
 import TelegramScreenBackend
 
-private func groupAdmins(_ view: EngineRawPeerView, accountPeerId: EnginePeer.Id) -> [RenderedChannelParticipant]? {
-    guard let participants = (view.cachedData as? CachedGroupData)?.participants?.participants,
-          let creator = participants.reversed().lazy.compactMap({ p -> EnginePeer? in if case .creator = p { return view.peers[p.peerId].map(EnginePeer.init) }; return nil }).first else { return nil }
-    return participants.compactMap { participant in
-        guard let peer = view.peers[participant.peerId] else { return nil }
-        switch participant {
-        case .creator: return RenderedChannelParticipant(participant: .creator(id: peer.id, adminInfo: nil, rank: nil), peer: .init(peer))
-        case .admin:
-            let info = ChannelParticipantAdminInfo(rights: TelegramChatAdminRights(rights: .internal_groupSpecific), promotedBy: creator.id, canBeEditedByAccountPeer: creator.id == accountPeerId)
-            return RenderedChannelParticipant(participant: .member(id: peer.id, invitedAt: 0, adminInfo: info, banInfo: nil, rank: nil, subscriptionUntilDate: nil), peer: .init(peer), peers: [creator.id: creator, peer.id: .init(peer)])
-        case .member: return nil
-        }
-    }
-}
-
 final class ChannelAdminsPage: LoomBoundLibrary, LoomPageBackend {
     private let context: any AccountContextProtocol, peerId: EnginePeer.Id
     private weak var screen: LoomScreenController?
@@ -43,10 +28,17 @@ final class ChannelAdminsPage: LoomBoundLibrary, LoomPageBackend {
         guard case .channelAdmins = read.fields else { return nil }
         let engine = context.engine, own = context.peerId, peerId = peerId
         let view = context.account.viewTracker.peerView(peerId)
-        let list: Signal<[RenderedChannelParticipant]?, NoError> = peerId.namespace == Namespaces.Peer.CloudChannel
-            ? context.peerChannelMemberCategoriesContextsManager.members(peerId, .admins, 5000) |> map { $0.loading && $0.participants.isEmpty ? nil : $0.participants }
-            : view |> map { groupAdmins($0, accountPeerId: own) }
-        let values = combineLatest(queue: .mainQueue(), view, list, engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App())) |> map { [weak self] view, list, config -> LoomAppDataUpdate in
+        let members: Signal<(EngineRawPeerView, [RenderedChannelParticipant]), NoError>
+        if peerId.namespace == Namespaces.Peer.CloudChannel {
+            members = combineLatest(view, context.peerChannelMemberCategoriesContextsManager.members(peerId, .admins, 5000) |> map(\.participants))
+        } else {
+            members = view |> map { view in
+                let participants = (view.cachedData as? CachedGroupData)?.participants?.participants ?? []
+                let admins = PeerPickerRules.groupMembers(participants, peers: view.peers, query: "", accountPeerId: own, adminsOnly: true, title: { $0.displayTitle })
+                return (view, admins ?? [])
+            }
+        }
+        let values = combineLatest(queue: .mainQueue(), members, engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.App())) |> map { [weak self] members, config -> LoomAppDataUpdate in
             guard let self else { return .emptyUpdate }
             if let id = (config.data?["telegram_antispam_user_id"] as? String).flatMap(Int64.init) {
                 _ = (engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)))) |> mapToSignal { peer -> Signal<Never, NoError> in
@@ -54,7 +46,7 @@ final class ChannelAdminsPage: LoomBoundLibrary, LoomPageBackend {
                     return engine.peers.updatedRemotePeer(peer: .user(id: id, accessHash: 0)) |> ignoreValues |> `catch` { _ in .never() }
                 }).start()
             }
-            let list = list ?? []
+            let (view, list) = members
             admins = Dictionary(list.map { ($0.peer.id, $0) }, uniquingKeysWith: { first, _ in first })
             return LoomAppDataUpdate(record(view, list, antispamSize: (config.data?["telegram_antispam_group_size_min"] as? Double).map(Int.init) ?? 100), native: list.map { $0.peer._asPeer() })
         }

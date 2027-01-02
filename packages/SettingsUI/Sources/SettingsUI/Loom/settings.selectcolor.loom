@@ -234,7 +234,11 @@ async func prepareBuy(control) {
     buyControl = control
     bar = doneBar()
     var loaded = nil
-    try { loaded = await selectColor.prepareBuy() } catch err { if err != "cancelled" { ui.toast(l10n("UnknownError")) } }
+    try { loaded = await race(selectColor.prepareBuy(), time.sleep(saveReplyTimeout)) } catch err { if err != "cancelled" { ui.toast(l10n("UnknownError")) } }
+    if loaded == true {
+        loaded = nil
+        ui.toast(refusal("timeout"))
+    }
     buying = ""
     bar = doneBar()
     if loaded != nil {
@@ -269,8 +273,11 @@ async func payConfirmed() {
     if !saving && buying == "" {
         buying = buyControl
         bar = doneBar()
+        var limit = nil
         try {
+            limit = after(saveReplyTimeout / 1000) { ui.toast(refusal("timeout")) }
             let paidNotice = notice(await selectColor.pay())
+            limit.cancel()
             if paidNotice != nil { ui.toast(paidNotice) }
             if buyControl == "done" {
                 ui.done()
@@ -279,6 +286,7 @@ async func payConfirmed() {
                 bar = doneBar()
             }
         } catch err {
+            limit.cancel()
             buying = ""
             bar = doneBar()
             if err != "cancelled" { ui.toast(failure(err)) }

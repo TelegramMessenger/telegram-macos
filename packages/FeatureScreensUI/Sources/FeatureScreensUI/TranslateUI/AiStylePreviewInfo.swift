@@ -5,7 +5,7 @@ import TelegramContext
 import TelegramCore
 
 public func fetchAiStylePreviewInfo(context: any AccountContextProtocol, slug: String, analyticsContext: AnalyticsContext? = nil) -> Signal<[String: Value]?, NoError> {
-    let origin = TranslateAnalytics.capture(context, inherited: analyticsContext)
+    let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: analyticsContext ?? Analytics.shared.unresolvedContext())
     let presentation = origin.beginPresentation()
     defer { presentation.end() }
     let url = context.meUrlPrefix + "addstyle/\(slug)"

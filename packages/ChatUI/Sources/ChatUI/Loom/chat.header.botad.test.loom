@@ -132,3 +132,9 @@ test "a screen reader hears the whole ad" {
     expect(botAdSpoken(["ad": "Ad", "text": [["text": "Try "], ["text": "this"]]]) == "Ad. Try this")
     expect(botAdSpoken(["ad": "Ad"]) == "Ad")
 }
+
+test "raw bot ad supplies no labels for the title and explanation" {
+    set(panel: ["width": 360, "header": "Bot", "body": "Try it", "entities": []])
+    expect(botAdLayout(panel).ad == "Ad")
+    expect(botAdLayout(panel).what == "what's this?")
+}

@@ -33,6 +33,7 @@ mod qr;
 mod code_highlight;
 mod helper_rules;
 mod call_rules;
+mod group_call_rules;
 mod preview_ranges;
 mod wallet_rules;
 mod sound;
@@ -74,7 +75,6 @@ mod plugin_updates;
 mod file_check;
 mod host_names;
 mod app_manifest;
-mod picture_compression;
 
 mod draft_blocks;
 
@@ -366,6 +366,7 @@ mod export_text;
 mod update_delta;
 mod script_arguments;
 mod studio_snapshot;
+mod speech_models;
 mod speech_routing;
 mod poll_rules;
 mod avatar_video;

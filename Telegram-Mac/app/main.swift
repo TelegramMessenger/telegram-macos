@@ -114,7 +114,6 @@ DispatchQueue.global(qos: .userInitiated).async {
     ImageDecodeClient.shared.prewarm()
 }
 installCallUIHooks()
-installStarsUIHooks()
 AppHooks.installMediaRecorder()
 installSettingsUIHooks()
 installKeyboardShortcuts()

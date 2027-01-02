@@ -1,3 +1,5 @@
+use std::sync::LazyLock;
+
 pub type Rgb = [f64; 3];
 
 fn mix(x: Rgb, y: Rgb, t: f64) -> Rgb {
@@ -18,6 +20,65 @@ pub(crate) fn gamma(c: f64) -> f64 {
     if x <= 0.0031308 { 12.92 * x } else { 1.055 * x.powf(1. / 2.4) - 0.055 }
 }
 
+struct GammaBytes {
+    thresholds: [f64; 256],
+    buckets: [u8; 256],
+}
+
+static GAMMA_BYTES: LazyLock<GammaBytes> = LazyLock::new(|| {
+    let mut thresholds = [f64::INFINITY; 256];
+    for slot in &mut thresholds[..=10] {
+        *slot = 0.0;
+    }
+    for k in 11..=254usize {
+        let mut t = ((k as f64 / 255. + 0.055) / 1.055).powf(2.4);
+        if t <= 0.0031308 {
+            t = 0.0031308_f64.next_up();
+        }
+        while t > 0.0031308 && (gamma(t) * 255.) as u8 >= k as u8 {
+            t = t.next_down();
+        }
+        while t < 1.0 && ((gamma(t) * 255.) as u8) < k as u8 {
+            t = t.next_up();
+        }
+        thresholds[k] = t;
+    }
+    let mut buckets = [10u8; 256];
+    for (i, slot) in buckets.iter_mut().enumerate() {
+        let s = (i as f64 + 0.5) / 256.;
+        let x = s * s;
+        if x > 0.0031308 {
+            *slot = (gamma(x) * 255.) as u8;
+        }
+    }
+    GammaBytes { thresholds, buckets }
+});
+
+#[inline]
+pub(crate) fn gamma_byte(c: f64) -> u8 {
+    if !(c > 0.) {
+        return 0;
+    }
+    if c >= 1. {
+        return 254;
+    }
+    if c <= 0.0031308 {
+        return (12.92 * c * 255.) as u8;
+    }
+    let table = &*GAMMA_BYTES;
+    let mut k = usize::from(table.buckets[((c.sqrt() * 256.) as usize).min(255)]);
+    if c < table.thresholds[k] {
+        while c < table.thresholds[k] {
+            k -= 1;
+        }
+    } else {
+        while k < 254 && c >= table.thresholds[k + 1] {
+            k += 1;
+        }
+    }
+    k as u8
+}
+
 fn luminance([r, g, b]: Rgb) -> f64 {
     0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
 }
@@ -35,10 +96,32 @@ pub fn oklab(rgb: Rgb) -> [f64; 3] {
 }
 
 #[inline]
+fn cube(x: f64) -> f64 {
+    if !(1e-100..=1e100).contains(&x.abs()) {
+        return x.powf(3.);
+    }
+    const SPLIT: f64 = 134_217_729.0;
+    let two_prod = |a: f64, b: f64| -> (f64, f64) {
+        let p = a * b;
+        let ca = SPLIT * a;
+        let a_hi = ca - (ca - a);
+        let a_lo = a - a_hi;
+        let cb = SPLIT * b;
+        let b_hi = cb - (cb - b);
+        let b_lo = b - b_hi;
+        let e = ((a_hi * b_hi - p) + a_hi * b_lo + a_lo * b_hi) + a_lo * b_lo;
+        (p, e)
+    };
+    let (s_hi, s_lo) = two_prod(x, x);
+    let (c_hi, c_lo) = two_prod(s_hi, x);
+    c_hi + (c_lo + s_lo * x)
+}
+
+#[inline]
 pub(crate) fn linear_rgb([light, a, b]: [f64; 3]) -> Rgb {
-    let l = (light + 0.3963377774 * a + 0.2158037573 * b).powf(3.);
-    let m = (light - 0.1055613458 * a - 0.0638541728 * b).powf(3.);
-    let s = (light - 0.0894841775 * a - 1.2914855480 * b).powf(3.);
+    let l = cube(light + 0.3963377774 * a + 0.2158037573 * b);
+    let m = cube(light - 0.1055613458 * a - 0.0638541728 * b);
+    let s = cube(light - 0.0894841775 * a - 1.2914855480 * b);
     [
         4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
         -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,

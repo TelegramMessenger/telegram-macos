@@ -117,75 +117,35 @@ final class ChatListFolderDropOverlay {
 
 final class ChatListFolderDropHighlight {
     let overlay: ChatListFolderDropOverlay
-    private var targetId: Int32?
-    private var deadline: TimeInterval = 0
-    private var neutralTarget = false
-    private var startFrame = NSRect.zero
-    private var endFrame = NSRect.zero
-    private var startTime: TimeInterval = 0
-    private var duration: TimeInterval = 0
-    private(set) var isDeferred = false
+    private var seeded = false
 
     init(overlay: ChatListFolderDropOverlay) {
         self.overlay = overlay
     }
 
     var visibleFrame: NSRect {
-        guard duration > 0 else { return endFrame }
-        let interpolation = decision("interpolate", record(startFrame), record(endFrame), .double(PlatformClock.now - startTime), .double(duration))
-        return ChatListSlots(.record(interpolation)).rect("frame")
+        overlay.page.handle("interpolate", [.double(PlatformClock.now)])
+        return ChatListSlots(overlay.page.value(of: "result")).rect("frame")
     }
 
     var remaining: TimeInterval {
-        return max(0, deadline - PlatformClock.now)
+        max(0, (overlay.page.value(of: "deadline")?.asDouble ?? 0) - PlatformClock.now)
     }
 
     func seed(_ frame: NSRect, filterId: Int32) {
-        guard targetId == nil, !frame.isEmpty else { return }
-        let frames = decision("seed", record(frame), .double(overlay.view.bounds.width))
-        let frame = ChatListSlots(.record(frames)).rect("frame")
-        targetId = filterId
-        startFrame = frame
-        endFrame = frame
+        guard !seeded, !frame.isEmpty else { return }
+        seeded = true
+        overlay.page.handle("seed", [record(frame), .int(Int(filterId))])
         overlay.view.updateNow()
     }
 
     func move(to frame: NSRect, filterId: Int32, neutral: Bool, settling: Bool = false) {
-        guard let previousId = targetId, !frame.isEmpty else { return }
-        let now = PlatformClock.now
-        let change = decision("retarget", .record([
-            "filter": .int(Int(previousId)), "frame": record(endFrame),
-            "deadline": .double(deadline), "neutral": .bool(neutralTarget),
-        ]), .record([
+        guard seeded, !frame.isEmpty else { return }
+        overlay.page.handle("retarget", [.record([
             "filter": .int(Int(filterId)), "frame": record(frame), "width": .double(overlay.view.bounds.width),
-            "neutral": .bool(neutral), "settling": .bool(settling), "now": .double(now),
-        ]))
-        if change["tone"]?.asList?.count == 2 {
-            neutralTarget = neutral
-        }
-        let disposition = change["disposition"]?.asString
-        isDeferred = disposition == "defer"
-        guard disposition == "travel" else {
-            overlay.view.updateNow()
-            return
-        }
-        let frame = ChatListSlots(.record(change)).rect("frame")
-        let current = visibleFrame
-        let travel = decision("travel", record(current), record(frame), change["retargeted"] ?? .bool(false))
-        guard let duration = travel["duration"]?.asDouble else { return }
-        self.duration = duration
-        targetId = filterId
-        startFrame = current
-        endFrame = frame
-        startTime = now
-        deadline = now + duration
+            "neutral": .bool(neutral), "settling": .bool(settling), "now": .double(PlatformClock.now),
+        ])])
         overlay.view.updateNow()
-    }
-
-    private func decision(_ event: String, _ values: Value...) -> LoomRecord {
-        overlay.page.handle(event, values)
-        if case let .record(record) = overlay.page.value(of: "result") { return record }
-        return [:]
     }
 
     private func record(_ frame: CGRect) -> Value {

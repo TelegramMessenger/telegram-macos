@@ -92,3 +92,29 @@ test "suggestions pause an incomplete member search and tags survive token edits
     expect(chatSearchDraft(output) == ["chooseSender": false, "query": nil, "loading": false, "clearTag": false])
     expect(chatSearchDraft([...output, "incompleteSender": false]) == ["chooseSender": false, "query": "Alex", "loading": true, "clearTag": false])
 }
+
+test "draft uses the same localized sender keyword as the field" {
+    handle("draft", args: [["request": "report from:", "group": true, "token": false]])
+    expect(output == ["chooseSender": true, "words": "report"])
+}
+
+test "selection follows paging, popup jumps, navigation and clearing the field" {
+    handle("page", args: [0, 3, true])
+    expect(output == ["index": 0, "jump": true])
+    handle("step", args: [true, 3])
+    expect(output == ["index": 1, "changed": true, "wantsOlder": false])
+    handle("page", args: [3, 5, true])
+    expect(output == ["index": 1, "jump": false])
+    handle("controls", args: [["loaded": 5, "index": 4, "total": 5, "token": false, "group": true, "history": true]])
+    expect(output.suggestionIndex == 4 && output.suggestMembers)
+    handle("step", args: [true, 5])
+    expect(output == ["index": 4, "changed": false, "wantsOlder": true])
+    handle("step", args: [false, 5])
+    expect(output.index == 3 && output.changed && !output.wantsOlder)
+    handle("controls", args: [["loaded": 5, "total": 5, "token": true, "group": true, "history": true]])
+    expect(output.current == 4 && !output.suggestMembers)
+    handle("controls", args: [["loaded": 0, "index": -1, "total": 0, "token": false]])
+    expect(output.current == 0 && output.suggestionIndex == nil)
+    handle("page", args: [0, 1, true])
+    expect(output.index == 0 && output.jump)
+}

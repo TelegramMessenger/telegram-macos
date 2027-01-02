@@ -26,29 +26,18 @@ final class MediaGroupPreviewRowItem: PreviewSenderItem {
     private let dimensions: CGSize
     private let amount: Int64?
     private let tiles: [Tile]
-    let items: [String: MediaPreviewRowItem]
     var height: CGFloat { dimensions.height }
     var photoSide: Int32 { tiles.map(\.facts).filter(\.image).map { max($0.pixelWidth ?? 0, $0.pixelHeight ?? 0) }.max() ?? 0 }
 
-    static func layout(width: CGFloat, indices: [Int], sizeFor: (Int) -> CGSize, place: (Int, CGRect) -> Void) -> CGSize {
+    init(width: CGFloat, indices: Range<Int>, payAmount: Int64?, sizeFor: (Int) -> CGSize, makeItem: (Int, CGSize) -> (String, MediaPreviewRowItem)) {
         let grid = ChatAlbumGrid(sizes: indices.map(sizeFor), maxSize: CGSize(width: width, height: width), spacing: 4, preview: true, scale: Platform.current.screens.main?.backingScaleFactor ?? 2)
-        for (offset, index) in indices.enumerated() {
-            place(index, grid.cells.indices.contains(offset) ? grid.cells[offset].layoutFrame : .zero)
-        }
-        return grid.size
-    }
-
-    init(width: CGFloat, indices: [Int], payAmount: Int64?, sizeFor: (Int) -> CGSize, makeItem: (Int, CGSize) -> (String, MediaPreviewRowItem)) {
         amount = payAmount
-        var items: [String: MediaPreviewRowItem] = [:]
-        var tiles: [Tile] = []
-        dimensions = Self.layout(width: width, indices: indices, sizeFor: sizeFor) { index, frame in
+        dimensions = grid.size
+        tiles = indices.enumerated().map { offset, index in
+            let frame = grid.cells.indices.contains(offset) ? grid.cells[offset].layoutFrame : .zero
             let (key, item) = makeItem(index, frame.size)
-            items[key] = item
-            tiles.append(Tile(key: key, facts: item.facts, x: frame.minX, y: frame.minY, w: frame.width, h: frame.height))
+            return Tile(key: key, facts: item.facts, x: frame.minX, y: frame.minY, w: frame.width, h: frame.height)
         }
-        self.items = items
-        self.tiles = tiles
     }
 
     func geometry(size: CGSize) -> Value {

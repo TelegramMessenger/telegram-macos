@@ -81,7 +81,7 @@ private struct PickerPeerKind {
     var worksWithGroups: Bool { (peer as? TelegramUser)?.botInfo.map { $0.flags.contains(.worksWithGroups) } ?? true }
 }
 
-package enum PeerPickerRules {
+public enum PeerPickerRules {
     package static func contactRows(contacts: [EngineRawPeer], account: EngineRawPeer, recent: [EngineRawPeer]?, blocks: [PeerPickerBlock], defaultSelected: [EnginePeer.Id], excluded: Set<EnginePeer.Id>, excludeBots: Bool, visibility: HiddenChatsVisibility, presence: (EnginePeer.Id) -> EngineRawPeerPresence?) -> [PeerPickerRow] {
         let ok: (EngineRawPeer) -> Bool = { !$0.isDeleted && (!excludeBots || !PickerPeerKind($0).isBot) }
         var rows: [PeerPickerRow] = [], seen: Set<EnginePeer.Id> = []
@@ -136,15 +136,19 @@ package enum PeerPickerRules {
         return peers.filter { !excluded.contains($0.id) && (title($0).lowercased().contains(lower) || typed.matches($0, title: title($0))) }
     }
 
-    package static func groupMembers(_ participants: [GroupParticipant], peers: [EnginePeer.Id: EngineRawPeer], query: String, accountPeerId: EnginePeer.Id, title: (EngineRawPeer) -> String) -> [RenderedChannelParticipant]? {
-        guard let creator = participants.first(where: { if case .creator = $0 { return true }; return false }).flatMap({ peers[$0.peerId] }) else { return nil }
-        let typed = TypedPeerName(query)
+    public static func groupMembers(_ participants: [GroupParticipant], peers: [EnginePeer.Id: EngineRawPeer], query: String, accountPeerId: EnginePeer.Id, adminsOnly: Bool = false, title: (EngineRawPeer) -> String) -> [RenderedChannelParticipant]? {
+        let owner = adminsOnly
+            ? participants.last(where: { if case .creator = $0 { return peers[$0.peerId] != nil }; return false })
+            : participants.first(where: { if case .creator = $0 { return true }; return false })
+        guard let owner, let creator = peers[owner.peerId].map(EnginePeer.init) else { return nil }
+        let typed = query.isEmpty ? nil : TypedPeerName(query)
         return participants.compactMap { part in
-            guard let peer = peers[part.peerId], typed.matches(peer, title: title(peer)) else { return nil }
+            if adminsOnly, case .member = part { return nil }
+            guard let peer = peers[part.peerId], typed?.matches(peer, title: title(peer)) != false else { return nil }
             if case .creator = part { return RenderedChannelParticipant(participant: .creator(id: peer.id, adminInfo: nil, rank: nil), peer: .init(peer)) }
             var admin: ChannelParticipantAdminInfo?
             if case .admin = part { admin = ChannelParticipantAdminInfo(rights: TelegramChatAdminRights(rights: .internal_groupSpecific), promotedBy: creator.id, canBeEditedByAccountPeer: creator.id == accountPeerId) }
-            return RenderedChannelParticipant(participant: .member(id: peer.id, invitedAt: 0, adminInfo: admin, banInfo: nil, rank: nil, subscriptionUntilDate: nil), peer: .init(peer), peers: [creator.id: .init(creator), peer.id: .init(peer)])
+            return RenderedChannelParticipant(participant: .member(id: peer.id, invitedAt: 0, adminInfo: admin, banInfo: nil, rank: nil, subscriptionUntilDate: nil), peer: .init(peer), peers: [creator.id: creator, peer.id: .init(peer)])
         }
     }
 

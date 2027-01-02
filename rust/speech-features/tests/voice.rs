@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use telegram_speech_features::VoicePcm48;
+use telegram_speech_features::{VoicePcm48, VoicePrepared};
 
 #[test]
 fn swift_frames_and_final_samples() {
@@ -13,6 +13,8 @@ fn swift_frames_and_final_samples() {
         let frames = numbers.next().unwrap();
         let lengths: Vec<_> = numbers.by_ref().take(frames).collect();
         let mut sampler = VoicePcm48::default();
+        let mut prepared = VoicePrepared::from_rate(48000).unwrap();
+        let mut actual = Vec::new();
         let mut output = Vec::new();
         for length in lengths {
             let pcm: Vec<_> = (0..length * channels * 2)
@@ -33,8 +35,12 @@ fn swift_frames_and_final_samples() {
                 .collect();
             assert!(sampler.append(&pcm, channels, &mut output));
             assert_eq!(output.len(), numbers.next().unwrap());
+            assert!(prepared.append(&pcm, channels, &mut actual));
+            assert_eq!(actual.len(), output.len());
         }
         sampler.finish(&mut output);
+        assert!(prepared.finish(&mut actual));
+        assert!(actual.iter().map(|x| x.to_bits()).eq(output.iter().map(|x| x.to_bits())));
         assert!(output.iter().map(|x| x.to_bits() as usize).eq(numbers));
     }
 }

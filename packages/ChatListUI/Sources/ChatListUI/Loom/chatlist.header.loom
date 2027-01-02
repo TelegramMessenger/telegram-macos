@@ -15,7 +15,7 @@ meta structuralAnimation = 0
 
 state panels = ["navigation": 50, "underButtons": 50, "status": 50]
 state metrics = ["width": 0, "height": 0, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2]
-state stories = ["shown": false, "count": -1, "progress": 1, "height": 0, "offset": 0]
+state stories = ["shown": false, "progress": 1, "height": 0, "offset": 0]
 state title = ["text": "", "status": false]
 state statusFlying = false
 state swipe = nil
@@ -172,7 +172,7 @@ component HeaderContent(fold) {
         let fraction = stories.shown ? stories.progress : 1
         let size = headingSize(title.text, f.maxTitle)
         let withStatus = size[0] + (title.status ? 24 : 0)
-        let heading = titleHeading(p, f, w, m.left, stories.shown ? stories.count : -1, 24, withStatus, size[0])
+        let heading = titleHeading(p, f, w, m.left, stories.shown ? p.compactCount : -1, 24, withStatus, size[0])
         let center = heading.center
         let titleX = center - (center - heading.title) * (1 - fraction)
         let field = lowered(f.search, shift)
@@ -181,7 +181,7 @@ component HeaderContent(fold) {
         let reserve = p.oneRow && stories.shown && !p.searching ? min(closedStoriesWidth(3) + 10, max(0, field[2] - 104 - lock)) * (1 - fraction) : 0
         let locks = p.oneRow && !p.searching && facts.passcode == true
         let fieldEnd = field[0] + field[2] - lock
-        let stripStart = p.oneRow ? fieldEnd - closedStoriesWidth(stories.count) : heading.strip
+        let stripStart = p.oneRow ? fieldEnd - closedStoriesWidth(p.compactCount) : heading.strip
         if p.rail || p.topicBar {
             Surface(role: .card) {}.frame(width: w, height: height).hitThrough().accessibility(role: "none").id("forum-bar")
         }

@@ -37,10 +37,10 @@ final class SidebarUITests: XCTestCase {
 
         let entity = MessageTextEntity(range: 0 ..< 2, type: .CustomEmoji(stickerPack: nil, fileId: 77))
         let orig = ChatListFilter.filter(id: 42, title: .init(text: "🔥 Work", entities: [entity], enableAnimations: false), emoticon: "🔥", data: filter(42, categories: .groups).data!)
-        XCTAssertTrue(ChatListFilter.allChats.isAllChats && ChatListFilter.allChats.data == nil && ChatListFilter.allChats.customTitle == nil && !ChatListFilter.allChats.enableAnimations && ChatListFilter.allChats.folderId == -1)
-        XCTAssertTrue(ChatListFilter.allChats.withUpdatedTitle(string: "X", entities: [entity], enableAnimations: true) == .allChats && ChatListFilter.allChats.withUpdatedTitle(.init(text: "X", entities: [], enableAnimations: true)) == .allChats && ChatListFilter.allChats.withUpdatedData(orig.data!) == .allChats)
-        let renamed = orig.withUpdatedTitle(string: "Team", entities: [], enableAnimations: true), newData = filter(42, categories: .bots).data!
-        XCTAssertTrue(!orig.isAllChats && orig.folderId == 42 && orig.title == "🔥 Work" && orig.entities == [entity] && !orig.enableAnimations && renamed.title == "Team" && renamed.entities.isEmpty && renamed.enableAnimations && renamed.folderId == 42 && orig.withUpdatedData(newData).data == newData)
+        XCTAssertTrue(ChatListFilter.allChats.isAllChats && ChatListFilter.allChats.data == nil && ChatListFilter.allChats.entities.isEmpty && !ChatListFilter.allChats.enableAnimations && ChatListFilter.allChats.folderId == -1)
+        XCTAssertTrue(FolderEditor.edit(.allChats, ["title": "X", "entities": [["type": "customEmoji", "offset": 0, "length": 2, "fileId": "77"]], "animated": true]) == .allChats && FolderEditor.edit(.allChats, ["title": "X", "entities": [], "animated": true]) == .allChats && ChatListFilter.allChats.withUpdatedData(orig.data!) == .allChats)
+        let renamed = FolderEditor.edit(orig, ["title": "Team", "entities": [], "animated": true]), newData = filter(42, categories: .bots).data!
+        XCTAssertTrue(!orig.isAllChats && orig.folderId == 42 && orig.title == "🔥 Work" && orig.entities == [entity] && !orig.enableAnimations && renamed.title == "Team" && renamed.entities.isEmpty && renamed.enableAnimations && renamed.folderId == 42 && renamed.emoticon == orig.emoticon && renamed.data == orig.data && orig.withUpdatedData(newData).data == newData)
 
         let ids = (1...105).map { peer(Int64($0)) }, added = sidebarMenuAddingPeers(filter(exclude: [peer(1), peer(105)]).data!, peerIds: [ids[0]] + ids, limit: 100)
         XCTAssertTrue(added.includePeers.peers == Array(ids.prefix(100)) && added.excludePeers == [peer(105)])

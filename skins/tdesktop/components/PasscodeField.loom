@@ -1,0 +1,13 @@
+component PasscodeField(verifying) {
+    VStack(spacing: 0, alignment: .center) {
+        Text(l10n("Passcode.EnterPasscodePlaceholder")).font(size: 19).color(.text).lineLimit(1).frame(height: 80)
+        ZStack(alignment: .topLeading) {
+            HStack(spacing: 0) { content }.frame(width: 221, height: 26).margin(leading: 2, top: 28)
+            Rect().background("#37A1DE|#6396CB").frame(width: 225, height: 2).hardEdges().accessibility(role: "none").margin(top: 59)
+        }.frame(width: 225, height: 61)
+        TextButton(title: l10n("VoiceOver.Common.Unlock"), size: 14, weight: "semibold", color: "filledButtonText", background: "filledButton", hover: "filledButtonHover", highlight: "filledButtonHover", radius: 6, width: 225, height: 42, scale: 1, enabled: !verifying, loading: verifying)
+            .ripple("accentHighlight").id("submit").margin(top: 40)
+            .accessibility(l10n(verifying ? "Passcode.LockController.CheckingPasscode" : "VoiceOver.Common.Unlock"))
+            .onTap { emit("unlock") }
+    }
+}

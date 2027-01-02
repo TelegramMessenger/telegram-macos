@@ -67,16 +67,20 @@ func installAppActions() {
 }
 
 private func installStarsAppActions() {
+    StarsHooks.onchainGiftTransferAddress = normalizedWalletAddress
+    #if APP_STORE
+    StarGift.UniqueGift.resaleOnlyForStars = true
+    #endif
     registerForAccount(.starsGiftTransferBlockchainOption, whenUnavailable: nil) { context, input in
         giftTransferBlockchainOption(context: context, window: input.0, gift: input.1, reference: input.2, profileGiftsContext: input.3, analyticsContext: input.4, request: input.5, walletAddress: {
-            if #available(macOS 10.15, *) { return giftWalletAddress(context) }
+            if #available(macOS 10.15, *) { return context.walletContext?.stateValue.phase.walletInfo?.address }
             return nil
         }, openWallet: {
             if #available(macOS 10.15, *) { WalletUI.showWallet(context: context, walletContext: context.walletContext, for: input.0, analyticsContext: input.4, opensCollectibles: true) }
         })
     }
     if #available(macOS 10.15, *) {
-        registerForAccount(.starsCanManageOnchainGift, whenUnavailable: false) { WalletUI.canManageOnchainGift(peerId: $0.peerId, gift: $1, walletAddress: giftWalletAddress($0)) }
+        registerForAccount(.starsCanManageOnchainGift, whenUnavailable: false) { WalletUI.canManageOnchainGift(peerId: $0.peerId, gift: $1, walletAddress: $0.walletContext?.stateValue.phase.walletInfo?.address) }
         registerForAccount(.starsCanMakeOnchainGiftOffer, whenUnavailable: false) { WalletUI.canMakeStarGiftOnchainOffer(context: $0, gift: $1) }
         registerForAccount(.starsOpenMarketplaceWallet) { context, window in
             if context.walletContext != nil {
@@ -94,7 +98,7 @@ private func installStarsAppActions() {
         registerForAccount(.starsBuyCraftGift) { WalletUI.buyCraftGift(context: $0, window: $1.0, gift: $1.1, ready: $1.2) }
         registerForAccount(.starsPerformOnchainGiftAction) { WalletUI.performOnchainGiftWalletAction(context: $0, window: $1.0, gift: $1.1, action: $1.2, submitted: $1.3, failed: $1.4) }
         registerForAccount(.starsGiftMoveToGiftsAction, whenUnavailable: nil) { context, input in
-            guard case let .address(address) = input.1.owner, let walletContext = context.walletContext, WalletContext.isSelfTransfer(recipient: address, walletAddress: giftWalletAddress(context)) else { return nil }
+            guard case let .address(address) = input.1.owner, let walletContext = context.walletContext, WalletContext.isSelfTransfer(recipient: address, walletAddress: walletContext.stateValue.phase.walletInfo?.address) else { return nil }
             let gift = input.1
             return { WalletUI.walletMoveCollectibleToGifts(context: context, walletContext: walletContext, collectible: nil, slug: gift.slug, name: "\(gift.title) #\(gift.number)", window: input.0) }
         }

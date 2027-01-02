@@ -243,3 +243,12 @@ test "A business that opens in 119 minutes does not open in one hour" {
     handle("presentation", args: [result, [:], nil])
     expect(result.today == "Opens in 1 minute")
 }
+
+test "The business clock wraps Monday-based minutes before and after the reference week" {
+    handle("schedule", args: [["weekMinute": -0.25, "intervals": [["start": 0, "end": 60], ["start": 1440, "end": 1500]], "localOffset": 0, "local": false]])
+    expect(!result.open && result.today == 6 && result.next == 1)
+    handle("schedule", args: [["weekMinute": 10080.5, "intervals": [["start": 0, "end": 60], ["start": 1440, "end": 1500]], "localOffset": 0, "local": false]])
+    expect(result.open && result.today == 0 && result.clockMinutes == [0, 60])
+    handle("schedule", args: [["weekMinute": 10140, "intervals": [["start": 0, "end": 60], ["start": 1440, "end": 1500]], "localOffset": 0, "local": false]])
+    expect(!result.open && result.next == 1380)
+}

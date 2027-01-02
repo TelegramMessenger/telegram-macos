@@ -53,7 +53,7 @@ struct ChatLoomPreparedText {
         let quotes = layout.quotes, items = layout.embeddedItems
         let prepared = BubblePreparedText(shape: layout.shape, string: layout.label.string, quotes: quotes.map { ($0.frame, $0.isCode) },
                                           emojis: ChatLoomDrawnHostText.placements(items), spoilers: spoilerRanges, hasCutout: layout.hasCutout,
-                                          features: ChatLoomHostTextFeatures.configured, size: layout.size)
+                                          size: layout.size)
         lazy var emojiColor = layout.ink(at: layout.label.length - 1) ?? theme.colors.text
         return prepared.hostLayout(fold: fold, drawingSize: drawingSize, drawsEmoji: drawsEmoji, emojiMinWidth: emojiMinWidth, borderSize: .borderSize,
                                    vouchedKeys: ChatLoomTextBubble.AttributeKeys.prepared, ink: presentation.colors.text.cgColor,

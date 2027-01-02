@@ -45,8 +45,10 @@ state starFunds = nil from account.stars()
 state unlisting = false
 state resalePending = false
 state loadingNext = false
+state nextRound = 0
 state menuMotion = nil
 state menuAction = true
+state menuShown = nil
 state data = [
     "ready": false,
     "mode": "quickLook",
@@ -505,10 +507,11 @@ on wear() {
         working = "wear"
         button = buttonFor(data)
         try {
-            let outcome = await gifts.wear()
+            let outcome = await race(gifts.wear(), time.sleep(saveReplyTimeout))
             working = ""
             button = buttonFor(data)
-            if outcome == "applied" { ui.confetti() }
+            if outcome == true { ui.info(refusal("timeout")) }
+            else if outcome == "applied" { ui.confetti() }
         } catch err {
             working = ""
             button = buttonFor(data)
@@ -546,13 +549,28 @@ on upgradeNext() {
     if !loadingNext && !resalePending && canClose && working == "" {
         loadingNext = true
         button = buttonFor(data)
+        nextRound += 1
+        let own = nextRound
+        let limit = after(saveReplyTimeout / 1000) {
+            if nextRound == own {
+                nextRound += 1
+                loadingNext = false
+                button = buttonFor(data)
+                ui.info(refusal("timeout"))
+            }
+        }
         try {
             let shown = await gifts.nextUpgrade()
+            limit.cancel()
+            if nextRound != own { return }
             if shown == false { ui.info(l10n("UnknownError")) }
         } catch err {
+            limit.cancel()
+            if nextRound != own { return }
             if err == "unavailable" { ui.done() }
             else if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }
+        nextRound += 1
         loadingNext = false
         button = buttonFor(data)
     }
@@ -584,7 +602,13 @@ on closeNow() {
     if canClose { ui.done() }
 }
 
-on headerMenu(id) { emit("performAction", id, true) }
+func staleChoice(id, shown) = shown != nil && ((id == "pin" && shown.pinned != data.menu?.pinned) || (id == "toggleVisibility" && shown.saved != data.profileSaved))
+
+on headerMenu(id) {
+    let shown = menuShown
+    menuShown = nil
+    if !staleChoice(id, shown) { emit("performAction", id, true) }
+}
 on tileAction(id) { emit("performAction", id, false) }
 
 on wearPremium(url) { navigate.premium("emojiStatus", true) }
@@ -1010,7 +1034,7 @@ GiftNftLayout(integrated: integratedGift(data)) {
                                     .busy(unlisting && menuAction)
                                     .tapOnPress()
                                     .accessibility(l10n("VoiceOver.Common.More"))
-                                    .onTap { if canClose { ui.menu("headerMenu", giftMenuItems(data), "", ["glassAnchor": "actionsButton"]) } }
+                                    .onTap { if canClose { menuShown = ["pinned": data.menu?.pinned, "saved": data.profileSaved]; ui.menu("headerMenu", giftMenuItems(data), "", ["glassAnchor": "actionsButton"]) } }
                                     .id("actionsButton")
                                 if unlisting && menuAction { RowSpinner().hitThrough() }
                             }.frame(width: 36, height: 36)

@@ -72,7 +72,6 @@ state data = [
     "hasMessagesSetting": false,
     "commentsEnabled": false,
     "messageInputOpen": false,
-    "reactionsReady": false,
     "messageLimit": 128,
     "hasActiveVideos": false,
     "hasMainVideo": false,
@@ -137,6 +136,7 @@ state reactionFlights = []
 state loadingFlights = []
 state landingReactions = []
 state reactionStrip = nil
+state reactionsReady = false
 state reactionPicked = false
 state seenMessageIds = []
 
@@ -688,6 +688,7 @@ func openComposer() {
 func closeComposer() {
     data.messageInputOpen = false
     reactionStrip = nil
+    reactionsReady = false
     ui.publish(["composerClosed"])
 }
 
@@ -983,18 +984,24 @@ func flyNewReactions() {
 let reactionStripLimit = 7
 
 func reactionEnabledIndex(row, enabled) = findIndex(enabled, e => e.builtin ? e.emoji == row.emoji : row.emoji == "")
-func reactionStripPick(row, index, enabled, premium) = row.kind == "builtin"
-    ? (reactionEnabledIndex(row, enabled) < 0 ? nil : ["row": index, "enabled": reactionEnabledIndex(row, enabled)])
-    : (row.kind == "custom" && premium ? ["row": index, "enabled": -1] : nil)
-func reactionStripPicks(rows, enabled, premium) = filter(map(range(0, count(rows)), i => reactionStripPick(rows[i], i, enabled, premium)), p => p != nil)
+func reactionStripPick(row, index, enabled, premium) {
+    let match = row.kind == "builtin" ? reactionEnabledIndex(row, enabled) : -1
+    return match >= 0 || (row.kind == "custom" && premium) ? ["row": index, "enabled": match] : nil
+}
+func reactionStripPicks(rows, enabled, premium) = count(rows) == 0
+    ? map(filter(range(0, count(enabled)), i => enabled[i].builtin), (index, row) => ["row": row, "enabled": index])
+    : filter(map(rows, (row, i) => reactionStripPick(row, i, enabled, premium)), p => p != nil)
 func reactionStripShown(picks) = slice(picks, 0, min(count(picks), reactionStripLimit))
 let reactionStripReveal = true
 func reactionStripSize(shown, cellWidth) = [(count(shown) + (reactionStripReveal ? 1 : 0)) * cellWidth + 20, 60]
-func reactionStripFor(rows, enabled, premium, cellWidth) = count(reactionStripShown(reactionStripPicks(rows, enabled, premium))) == 0 ? nil : [
-    "picks": reactionStripShown(reactionStripPicks(rows, enabled, premium)),
-    "reveal": reactionStripReveal,
-    "size": reactionStripSize(reactionStripShown(reactionStripPicks(rows, enabled, premium)), cellWidth)
-]
+func reactionStripFor(rows, enabled, premium, cellWidth) {
+    let shown = reactionStripShown(reactionStripPicks(rows, enabled, premium))
+    return count(shown) == 0 ? nil : [
+        "picks": shown,
+        "reveal": reactionStripReveal,
+        "size": reactionStripSize(shown, cellWidth)
+    ]
+}
 
 on reactionsOffered(rows, enabled, premium, cellWidth) {
     reactionStrip = data.messageInputOpen ? reactionStripFor(rows, enabled, premium, cellWidth) : nil
@@ -1007,7 +1014,9 @@ on reactionStripAdd(reaction, from) {
     calls.sendStripReaction(reaction, from)
 }
 
-on reactionStripExpand() { ui.publish(["openReactionPicker"]) }
+on reactionStripExpand() {
+    if data.messageInputOpen { ui.publish(["openReactionPicker"]) }
+}
 
 on reactionPickerClosed() {
     if !reactionPicked { closeComposer() }
@@ -1046,7 +1055,7 @@ on reactionFrameReady(id, event) {
 }
 
 on focusMessageInput() {
-    ui.focus("message-input")
+    if data.messageInputOpen { ui.focus("message-input") }
 }
 
 on openMessageEmoji() { ui.publish(["openMessageEmoji"]) }
@@ -1797,7 +1806,7 @@ component SendMessageOverlay(sidebar = false) {
             .id("message-overlay-backdrop")
         VStack(spacing: 10, alignment: .center) {
             ZStack(alignment: .topLeading) {
-                if data.reactionsReady && reactionStrip != nil {
+                if reactionsReady && reactionStrip != nil {
                     Media("chat.reactions.bar", state: ["size": reactionStrip.size, "reveal": reactionStrip.reveal, "bubble": false, "dark": true])
                         .frame(width: reactionStrip.size[0], height: reactionStrip.size[1])
                         .transition("springGrow@0.1|fade").animation(duration: 0.2, curve: "easeOut").id("reactions-list")

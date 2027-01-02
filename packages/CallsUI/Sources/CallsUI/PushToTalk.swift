@@ -35,82 +35,75 @@ struct PushToTalkHold {
 
     mutating func apply(_ input: PlatformShortcutEvent, binding: PushToTalkValue?, acceptsPresses: Bool = true) -> Change? {
         let previous = held
-        let previousCount = activeCount
-        switch input {
-        case let .keyUp(code): held.keyCodes.removeAll { $0 == code }
-        case let .mouseUp(button): held.otherMouse.removeAll { $0 == button }
-        case let .modifierChanged(code, _, _) where held.modifierFlags.contains { $0.keyCode == code }:
-            held.modifierFlags.removeAll { $0.keyCode == code }
-        case .interrupted:
-            defer { self = PushToTalkHold() }
-            return isActive ? .ended(held, isCancelled: true) : nil
-        case let .keyDown(code, isRepeat: false) where acceptsPresses && !held.keyCodes.contains(code):
-            held.keyCodes.append(code)
-        case let .mouseDown(button) where acceptsPresses && !held.otherMouse.contains(button):
-            held.otherMouse.append(button)
-        case let .modifierChanged(code, flags, isPressed: true) where acceptsPresses:
-            held.modifierFlags.append(.init(keyCode: code, flag: flags))
-        default: break
+        let (kind, code, flags): (UInt8, UInt64, UInt64) = switch input {
+        case let .keyDown(code, isRepeat: false): (1, UInt64(code), 0)
+        case .keyDown: (0, 0, 0)
+        case let .keyUp(code): (2, UInt64(code), 0)
+        case let .mouseDown(button): (3, UInt64(truncatingIfNeeded: button), 0)
+        case let .mouseUp(button): (4, UInt64(truncatingIfNeeded: button), 0)
+        case let .modifierChanged(code, flags, isPressed): (isPressed ? 5 : 6, UInt64(code), UInt64(flags))
+        case .interrupted: (7, 0, 0)
         }
-        if !isActive, activeCount > previousCount, matches(binding) {
-            isActive = true
-            return .began
+        var message: [UInt8] = [kind, acceptsPresses ? 1 : 0, isActive ? 1 : 0, binding == nil ? 0 : 1]
+        message += littleEndian(code) + littleEndian(flags) + littleEndian(UInt16(activeCount))
+        message += Self.records(held) + (binding.map(Self.records) ?? [])
+        let reply = callRule(87, message)
+        isActive = reply[1] == 1
+        held = .empty
+        for start in stride(from: 2, to: reply.count, by: 17) {
+            let first = littleEndianWord(reply[start + 1 ..< start + 9])
+            switch reply[start] {
+            case 1: held.keyCodes.append(UInt16(first))
+            case 2: held.otherMouse.append(Int(truncatingIfNeeded: first))
+            default:
+                let flag = UInt(littleEndianWord(reply[start + 9 ..< start + 17]))
+                held.modifierFlags.append(.init(keyCode: UInt16(first), flag: flag))
+            }
         }
-        if isActive, activeCount < previousCount, binding == nil || !matches(binding) {
-            isActive = false
-            return .ended(previous, isCancelled: false)
+        switch reply[0] {
+        case 0: return nil
+        case 1: return .began
+        default: return .ended(previous, isCancelled: reply[0] == 3)
         }
-        return nil
     }
 
-    private func matches(_ binding: PushToTalkValue?) -> Bool {
-        guard let binding else { return true }
-        guard !binding.keyCodes.isEmpty || !binding.otherMouse.isEmpty || !binding.modifierFlags.isEmpty else { return false }
-        guard binding.keyCodes.allSatisfy(held.keyCodes.contains), binding.otherMouse.allSatisfy(held.otherMouse.contains) else { return false }
-        var recorded: UInt = 0
-        var pressed: UInt = 0
-        for modifier in binding.modifierFlags {
-            guard let match = held.modifierFlags.first(where: { $0.keyCode == modifier.keyCode }) else { return false }
-            recorded |= modifier.flag
-            pressed |= match.flag
+    private static func records(_ value: PushToTalkValue) -> [UInt8] {
+        func record(_ tag: UInt8, _ first: UInt64, _ second: UInt64 = 0) -> [UInt8] {
+            [tag] + littleEndian(first) + littleEndian(second)
         }
-        return recorded == pressed
+        return value.keyCodes.flatMap { record(1, UInt64($0)) }
+            + value.otherMouse.flatMap { record(2, UInt64(truncatingIfNeeded: $0)) }
+            + value.modifierFlags.flatMap { record(3, UInt64($0.keyCode), UInt64($0.flag)) }
     }
 }
 
 struct PushToTalkCoordinator {
-    private var activeSources: Set<Int> = []
+    private var activeSources: UInt8 = 0
     private var sharesSpace = false
 
-    var isActive: Bool { !activeSources.isEmpty }
+    var isActive: Bool { activeSources != 0 }
 
     mutating func reset(sharesSpace: Bool = false) {
-        activeSources.removeAll()
+        activeSources = 0
         self.sharesSpace = sharesSpace
     }
 
     mutating func shouldToggle(_ change: PushToTalkHold.Change, from source: Int) -> Bool {
-        switch change {
-        case .began:
-            activeSources.insert(source)
-            return false
-        case let .ended(_, isCancelled):
-            guard activeSources.remove(source) != nil, !isCancelled else { return false }
-            if sharesSpace { activeSources.removeAll() }
-            return true
-        }
+        forwards(change, from: source, toggles: true)
     }
 
     mutating func apply(_ change: PushToTalkHold.Change, from source: Int) -> PushToTalkHold.Change? {
-        switch change {
-        case .began:
-            let wasIdle = activeSources.isEmpty
-            activeSources.insert(source)
-            return wasIdle ? .began : nil
-        case let .ended(value, isCancelled):
-            guard activeSources.remove(source) != nil, activeSources.isEmpty else { return nil }
-            return .ended(value, isCancelled: isCancelled)
+        forwards(change, from: source, toggles: false) ? change : nil
+    }
+
+    private mutating func forwards(_ change: PushToTalkHold.Change, from source: Int, toggles: Bool) -> Bool {
+        let kind: UInt8 = switch change {
+        case .began: 0
+        case let .ended(_, isCancelled): isCancelled ? 2 : 1
         }
+        let reply = callRule(88, [activeSources, sharesSpace ? 1 : 0, kind, UInt8(source), toggles ? 1 : 0])
+        activeSources = reply[0]
+        return reply[2] == 1
     }
 }
 

@@ -9,7 +9,7 @@ use telegram_media_checks::{
     AUDIO_RESERVED_STREAMS, Conversion, FrameFormat, FramePlan, MAXIMUM_PIXELS, MAXIMUM_SIDE, MAXIMUM_STREAMS,
     MAXIMUM_SURFACE_BYTES, MAXIMUM_TIME_SECONDS, MediaDecodePlane, PortableMediaTime, Size, StreamBudget,
     SurfaceBudget, SurfaceBudgetCore, accepts_audio_format, accepts_time, admits, valid_dimensions, valid_plane,
-    valid_planes,
+    valid_planes, valid_reply,
 };
 
 const MEBIBYTE: i64 = 1024 * 1024;
@@ -562,4 +562,90 @@ fn stream_display_matrix() {
         fields[12] = value.to_bits() as i64;
         assert_eq!(stream_frame_rate(&fields.map(i64::to_le_bytes)), None);
     }
+}
+
+#[test]
+fn reply_payloads_and_surfaces_match_the_command() {
+    let plain = |fields| valid_reply(false, fields);
+    assert!(plain([1, 0, 0, 0, 0, 0, 0, -1, -1, 0]));
+    assert!(!plain([1, 0, 0, 0, 0, 0, 0, -1, -1, 1]));
+    for (values, bytes, surfaces) in [(0, 0, 0), (9, 0, 1), (2, 1, 0)] {
+        let opened = |info, count| plain([2, 2, 0, info, values, 0, bytes, -1, -1, count]);
+        assert!(opened(16, surfaces));
+        assert!(!opened(15, surfaces));
+        assert!(!opened(17, surfaces));
+        assert!(!opened(16, 1 - surfaces));
+    }
+    for values in [1, 3, 8, 10] {
+        assert!(!plain([2, 2, 0, 16, values, 0, 0, -1, -1, 0]));
+    }
+    assert!(plain([3, 3, 0, 0, 9, 0, 0, -1, -1, 1]));
+    assert!(!plain([3, 3, 0, 0, 10, 0, 0, -1, -1, 1]));
+    assert!(!plain([3, 3, 0, 0, 9, 0, 0, -1, -1, 2]));
+    assert!(plain([3, 4, 1, 0, 2, 0, 1, -1, -1, 0]));
+    assert!(!plain([3, 4, 1, 0, 2, 0, 0, -1, -1, 0]));
+    assert!(plain([3, 10, 0, 0, 1, 1, 0, -1, -1, 0]));
+    assert!(!plain([3, 10, 0, 0, 1, 2, 0, -1, -1, 0]));
+    assert!(plain([8, 7, 0, 0, 3, 0, 0, -1, -1, 1]));
+    assert!(!plain([8, 7, 0, 0, 4, 0, 0, -1, -1, 1]));
+    for kind in 12..=14 {
+        assert!(plain([kind, 14, 0, 0, 0, 0, 1, -1, -1, 0]));
+        assert!(!plain([kind, 14, 0, 0, 0, 0, 0, -1, -1, 0]));
+    }
+}
+
+#[test]
+fn reply_probes_distinguish_missing_text_and_portable_supply() {
+    let facts = |command, words, title, artist, portable| {
+        valid_reply(portable, [command, 8, 0, 0, words, 0, 0, title, artist, 0])
+    };
+    assert!(facts(9, 7, -1, -1, false));
+    assert!(!facts(9, 7, 0, -1, false));
+    assert!(!facts(9, 8, -1, -1, false));
+    assert!(facts(10, 9, 4096, 4096, false));
+    assert!(!facts(10, 10, -1, -1, false));
+    assert!(!facts(10, 9, 4097, 0, false));
+    assert!(!facts(10, 9, 0, 4097, false));
+    for portable in [false, true] {
+        for command in 9..=11 {
+            assert_eq!(valid_reply(portable, [command, 1, 1, 0, 0, 0, 0, -1, -1, 0]), portable);
+            assert!(!valid_reply(portable, [command, 1, 0, 0, 0, 0, 0, -1, -1, 0]));
+            assert_eq!(valid_reply(portable, [command, 10, 0, 0, 0, 0, 0, -1, -1, 0]), portable);
+        }
+        assert_eq!(facts(4, 7, -1, -1, portable), portable);
+        assert_eq!(facts(4, 9, 0, 0, portable), portable);
+        assert!(!facts(4, 7, 0, -1, portable));
+        assert_eq!(valid_reply(portable, [4, 13, 0, 0, 0, 0, 1, -1, -1, 0]), portable);
+        assert!(!valid_reply(portable, [4, 14, 0, 0, 0, 0, 1, -1, -1, 0]));
+    }
+}
+
+#[test]
+fn stream_versions_accept_only_complete_fields_at_the_limits() {
+    let bits = |n: f64| n.to_bits() as i64;
+    let max = i64::from(i32::MAX);
+    let mut fields = [8192, 2048, 0, 0, max * max, max, 0, bits(100.), 0, 0, 0, 0, 0, 0, 0, bits(1000.), 0];
+    let valid = |values: [i64; 17], n| {
+        telegram_media_checks::stream_frame_rate(&values.map(i64::to_le_bytes)[..n]).is_some()
+    };
+    for n in 0..=17 {
+        assert_eq!(valid(fields, n), matches!(n, 8 | 15 | 16));
+    }
+    for (index, bad) in [
+        (0, 8193),
+        (1, 2049),
+        (4, max * max + 1),
+        (7, bits(100f64.next_up())),
+        (15, bits(1000f64.next_up())),
+    ] {
+        let mut trial = fields;
+        trial[index] = bad;
+        assert!(!valid(trial, 16));
+    }
+    fields[8..15].copy_from_slice(&[bits(1.), 0, 0, bits(1e-12), bits(32768.), bits(-32768.), 1]);
+    assert!(!valid(fields, 15));
+    fields[11] = bits(1e-12f64.next_up());
+    assert!(valid(fields, 15));
+    fields[12] = bits(32768f64.next_up());
+    assert!(!valid(fields, 15));
 }

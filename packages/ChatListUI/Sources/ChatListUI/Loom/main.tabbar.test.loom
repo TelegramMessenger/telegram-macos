@@ -1,5 +1,18 @@
+test "the bar follows its own size and tab visibility without another layout message" {
+    set(barWidth: 380, barHeight: 700)
+    handle("tabs", args: [[["key": "chats"]], 0, false, false, 2, ".", false])
+    expect(element("tabs").visible && capsuleWidth() == 340 && capsuleTop() == 636)
+    handle("tabs", args: [[["key": "chats"]], 0, false, true, 2, ".", false])
+    expect(!element("tabs").exists)
+    handle("tabs", args: [[], 0, false, false, 2, ".", false])
+    expect(!element("tabs").exists)
+    set(barWidth: 400, barHeight: 350)
+    handle("tabs", args: [[["key": "calls"]], 0, false, false, 2, ".", false])
+    expect(element("tabs").visible && capsuleWidth() == 360 && capsuleTop() == 286)
+}
+
 test "animated chats and the settings avatar share the tab capsule" {
-    handle("layout", args: [400, 350, false, 2])
+    set(barWidth: 400, barHeight: 350)
     handle("tabs", args: [[
         ["key": "chats", "id": "chats", "title": "Chats", "lottie": "mainTab.lottie:chats", "globalCount": 1200, "menuCount": nil],
         ["key": "settings", "id": "settings", "title": "Settings", "multipleAccounts": true, "sticker": "tab_settings", "revision": 0]
@@ -16,7 +29,7 @@ test "animated chats and the settings avatar share the tab capsule" {
 }
 
 test "global and local unread counts use their own colors and formats and clear at zero" {
-    handle("layout", args: [400, 350, false, 1])
+    set(barWidth: 400, barHeight: 350)
     handle("tabs", args: [[
         ["key": "settings", "title": "Settings", "lottie": "mainTab.lottie:settings", "globalCount": 1200, "menuCount": nil],
         ["key": "calls", "title": "Calls", "lottie": "mainTab.lottie:calls", "globalCount": nil, "menuCount": 1200]
@@ -82,7 +95,7 @@ test "a hidden private space adds the current account first; support and muted d
 }
 
 test "previewing a hidden avatar keeps the image tab and its unread badge in place" {
-    handle("layout", args: [400, 100, false, 2])
+    set(barWidth: 400, barHeight: 100)
     handle("tabs", args: [[
         ["key": "calls", "title": "Calls", "image": "icon.settingsAppearance", "selectedImage": "icon.settingsLanguage", "iconWidth": 26, "iconHeight": 22, "menuCount": 3],
         ["key": "settings", "title": "Settings", "multipleAccounts": true, "sticker": "tab_settings", "privateSpace": true]
@@ -100,7 +113,7 @@ test "previewing a hidden avatar keeps the image tab and its unread badge in pla
 }
 
 test "each tab page fades on its own element, and a page shown again replaces its fade" {
-    handle("layout", args: [400, 350, false, 2])
+    set(barWidth: 400, barHeight: 350)
     handle("pageFade", args: ["a", true])
     handle("pageFade", args: ["b", false])
     expect(count(pageFades) == 2)
@@ -115,7 +128,7 @@ test "each tab page fades on its own element, and a page shown again replaces it
 }
 
 test "the capsule divides tabs at fractional and whole pixel scales" {
-    handle("layout", args: [380, 700, false, 3])
+    set(barWidth: 380, barHeight: 700)
     handle("tabs", args: [[["key": "a"], ["key": "b"], ["key": "c"]], 0, false, false, 2, ".", false])
     expect(capsuleWidth() == 340 && capsuleTop() == 636)
     expect(itemLeft(0) == 4 && itemWidth(0) == 110.5)
@@ -123,7 +136,7 @@ test "the capsule divides tabs at fractional and whole pixel scales" {
     expect(itemLeft(2) == 225 && itemWidth(2) == 111)
     handle("tabs", args: [[["key": "a"], ["key": "b"], ["key": "c"]], 0, true, false, 1, ".", false])
     expect(itemLeft(1) == 114 && itemWidth(1) == 110)
-    handle("layout", args: [801, 700, false, 0])
+    set(barWidth: 801, barHeight: 700)
     expect(capsuleWidth() == 500)
 }
 
@@ -142,7 +155,7 @@ test "Unread items in excluded chats do not offer Read All" {
 }
 
 test "plugin symbols and missing glyphs both keep the plugin tab and its action" {
-    handle("layout", args: [400, 100, false, 2])
+    set(barWidth: 400, barHeight: 100)
     handle("tabs", args: [[
         ["key": "notes", "title": "Notes", "symbol": "pencil"],
         ["key": "extra", "title": "Extra", "symbol": ""]
@@ -161,7 +174,7 @@ test "Restoring and saving the visible tab order preserves hidden slots" {
 }
 
 test "a dismissed Wallet backdrop can select Chats but never repeats the current tab" {
-    handle("layout", args: [400, 100, false, 2])
+    set(barWidth: 400, barHeight: 100)
     handle("tabs", args: [[["key": "chats", "title": "Chats"], ["key": "settings", "title": "Settings"]], 1, false, false, 2, ".", true])
     handle("backdropTab", args: ["missing"])
     handle("backdropTab", args: ["settings"])
@@ -172,7 +185,7 @@ test "a dismissed Wallet backdrop can select Chats but never repeats the current
 }
 
 test "tab unread source prefers explicit zero global count over menu count, falls back when absent, and hides when both are missing" {
-    handle("layout", args: [400, 350, false, 4])
+    set(barWidth: 400, barHeight: 350)
     handle("tabs", args: [[
         ["key": "zero", "title": "Zero", "lottie": "mainTab.lottie:chats", "globalCount": 0, "menuCount": 15],
         ["key": "menu", "title": "Menu", "lottie": "mainTab.lottie:calls", "globalCount": nil, "menuCount": 1200],
@@ -196,12 +209,12 @@ test "tab unread source prefers explicit zero global count over menu count, fall
 }
 
 test "the tabs of a folding column keep their places and fade" {
-    handle("layout", args: [240, 350, false, 2])
+    set(barWidth: 240, barHeight: 350)
     handle("tabs", args: [[["key": "chats", "title": "Chats"], ["key": "settings", "title": "Settings"]], 0, false, false, 2, ".", false])
     expect(element("tabs").frame.width == 200 && fold() == 0)
-    handle("layout", args: [202.5, 350, false, 2])
+    set(barWidth: 202.5, barHeight: 350)
     expect(element("tabs").frame.width == 200 && fold() == 0.25)
-    handle("layout", args: [90, 350, false, 2])
+    set(barWidth: 90, barHeight: 350)
     expect(element("tabs").frame.width == 200 && fold() == 1)
 }
 

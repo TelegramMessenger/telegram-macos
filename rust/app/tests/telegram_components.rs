@@ -1330,3 +1330,9 @@ fn boost_reassign_cooldown_uses_server_time() {
         }
     }
 }
+
+#[path = "../../../packages/Loom/rust/render/tests/desktop_input/mod.rs"]
+#[allow(dead_code)]
+mod desktop_input;
+#[path = "telegram_components/segments.rs"]
+mod segments;

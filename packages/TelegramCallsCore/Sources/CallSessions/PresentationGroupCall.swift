@@ -403,7 +403,7 @@ open class GroupCallSession {
     private let isLiveStream: Bool
     private var currentConnectionMode: BroadcastMode = .none
     package private(set) var screencastCallContext: GroupCallMedia?
-    private var engineSelection: GroupCallEngineSelection?
+    private var usesReferenceEngine: Bool?
     private var dredJoinGate = GroupCallDredJoinGate()
     private var dredWeights: Data?
     private var dredWeightsDisposable: Disposable?
@@ -753,12 +753,9 @@ open class GroupCallSession {
         self.dredWeightsDisposable?.dispose()
     }
     
-    private func resolvedDredSettings() -> GroupCallDredSettings {
+    private func mediaSettings() -> GroupCallMediaSettings {
         let data = self.platform.configuration().data
-        return GroupCallDredSettings.resolve(
-            lossValue: data?[GroupCallDredSettings.lossAppConfigurationKey],
-            receiveKillswitchValue: data?[GroupCallDredSettings.receiveKillswitchAppConfigurationKey]
-        )
+        return GroupCallMediaSettings(isStream: self.isStream) { data?[$0] }
     }
 
     private func startSettlingDredWeights() {
@@ -984,13 +981,15 @@ open class GroupCallSession {
         }
 
         if case let .active(callInfo) = internalState {
-            let request = GroupCallDredJoinGate.Request(
+            let decision = self.dredJoinGate.decide(
                 wantsJoin: transition.wantsJoin,
-                usesStreamPlayer: self.platform.makePlayer != nil && GroupCallDredJoinGate.usesStreamPlayer(callIsStream: callInfo.isStream, isConference: self.isConference),
+                hasStreamPlayer: self.platform.makePlayer != nil,
+                isStream: callInfo.isStream,
+                isConference: self.isConference,
                 hasEngine: self.genericCallContext != nil,
-                waitsForWeights: self.resolvedDredSettings().needsWeights && OpusDredWeightsLoader.shared.inMemoryWeights() == nil
+                waitsForWeights: self.mediaSettings().needsWeights && OpusDredWeightsLoader.shared.inMemoryWeights() == nil
             )
-            switch self.dredJoinGate.decide(request) {
+            switch decision {
             case .none:
                 break
             case .join:
@@ -1019,7 +1018,7 @@ open class GroupCallSession {
     private typealias JoinedMedia = (joinPayload: Signal<(String, UInt32), NoError>, networkState: Signal<GroupCallMedia.NetworkState, NoError>, voices: Signal<[GroupCallInstance.Voice], NoError>)
 
     private func makeMediaImpl(callInfo: GroupCallInfo) -> JoinedMedia {
-        if let makePlayer = self.platform.makePlayer, GroupCallDredJoinGate.usesStreamPlayer(callIsStream: callInfo.isStream, isConference: self.isConference) {
+        if let makePlayer = self.platform.makePlayer, callInfo.isStream, !self.isConference {
             let player = self.streamPlayer ?? makePlayer({ [weak self] in
                 DispatchQueue.main.async { [weak self] in
                     guard let self, case .established = self.internalState else { return }
@@ -1037,24 +1036,20 @@ open class GroupCallSession {
         }
         let appConfiguration = self.platform.configuration()
         let prioritizeVP8 = appConfiguration.getBoolValue("macos_calls_prioritize_vp8", orElse: false)
-        let dredSettings = self.resolvedDredSettings()
-        let dredWeights = dredSettings.needsWeights ? (self.dredWeights ?? OpusDredWeightsLoader.shared.cachedWeights()) : nil
-        Logger.shared.log("GroupCall", "Opus DRED: send \(dredSettings.fixedPacketLossPercent > 0 ? "\(dredSettings.fixedPacketLossPercent)%" : "off"), receive \(dredSettings.receiveEnabled ? "on" : "off") (server group_call_dred_loss: \(appConfiguration.data?[GroupCallDredSettings.lossAppConfigurationKey].flatMap { "\($0)" } ?? "absent"), weights: \(dredWeights.flatMap { "\($0.count) bytes" } ?? "none"))")
-        let engineSelection = GroupCallEngineSelection.resolve(
-            appConfigCustomEngine: GroupCallEngineSelection.appConfigSwitchIsOn(appConfiguration.data?[GroupCallEngineSelection.customEngineAppConfigurationKey]),
-            isStream: self.isStream
-        )
-        self.engineSelection = engineSelection
-        Logger.shared.log("GroupCall", engineSelection.usesReferenceEngine ? "engine: reference" : "engine: custom\(self.isStream ? ", stream" : "")")
+        let settings = self.mediaSettings()
+        let dredWeights = settings.needsWeights ? (self.dredWeights ?? OpusDredWeightsLoader.shared.cachedWeights()) : nil
+        Logger.shared.log("GroupCall", "Opus DRED: send \(settings.fixedPacketLossPercent > 0 ? "\(settings.fixedPacketLossPercent)%" : "off"), receive \(settings.receiveEnabled ? "on" : "off") (server group_call_dred_loss: \(appConfiguration.data?[GroupCallMediaSettings.lossAppConfigurationKey].flatMap { "\($0)" } ?? "absent"), weights: \(dredWeights.flatMap { "\($0.count) bytes" } ?? "none"))")
+        self.usesReferenceEngine = settings.usesReferenceEngine
+        Logger.shared.log("GroupCall", settings.usesReferenceEngine ? "engine: reference" : "engine: custom\(self.isStream ? ", stream" : "")")
         var configuration = self.mediaConfiguration(video: .camera)
         let devices = self.platform.devices()
         configuration.audio = .system(input: devices.input ?? "", output: devices.output ?? "")
         configuration.isListener = self.isStream || self.isLiveStream
         configuration.isConference = self.isConference
-        configuration.usesReferenceEngine = engineSelection.usesReferenceEngine
+        configuration.usesReferenceEngine = settings.usesReferenceEngine
         configuration.prefersVP8 = prioritizeVP8
-        configuration.dredLossPercent = dredSettings.fixedPacketLossPercent
-        configuration.receivesDred = dredSettings.receiveEnabled
+        configuration.dredLossPercent = settings.fixedPacketLossPercent
+        configuration.receivesDred = settings.receiveEnabled
         configuration.opusWeights = dredWeights
         let genericCallContext = GroupCallMedia(configuration, camera: self.videoCapturer, identify: { [weak self] ssrcs, completion in
             Queue.mainQueue().async {
@@ -1619,7 +1614,7 @@ open class GroupCallSession {
     public var mustStopVideo:(()->Void)?
     
     public func requestScreencast(deviceId: String) {
-        guard !self.leaving, !self.markedAsCanBeRemoved, self.screencastCallContext == nil, self.genericCallContext != nil, let engineSelection = self.engineSelection, let callInfo = self.internalState.callInfo else { return }
+        guard !self.leaving, !self.markedAsCanBeRemoved, self.screencastCallContext == nil, self.genericCallContext != nil, let usesReferenceEngine = self.usesReferenceEngine, let callInfo = self.internalState.callInfo else { return }
         self.screencastRequestDisposable.set(nil)
         self.screenCapturer = CallCamera(deviceId)
         
@@ -1636,7 +1631,7 @@ open class GroupCallSession {
         
         var configuration = self.mediaConfiguration(video: .screen)
         configuration.isListener = true
-        configuration.usesReferenceEngine = engineSelection.shareUsesReferenceEngine
+        configuration.usesReferenceEngine = usesReferenceEngine
         let screencastCallContext = GroupCallMedia(configuration, camera: self.screenCapturer, identify: { _, completion in completion([:]) }, rejoin: nil)
 
         self.screencastCallContext = screencastCallContext
@@ -1742,23 +1737,14 @@ open class GroupCallSession {
     }
 
     public func updateMuteState(peerId: EnginePeer.Id, isMuted: Bool) -> GroupCallParticipantsContext.Participant.MuteState? {
-        let muteState: GroupCallParticipantsContext.Participant.MuteState?
-        let isLocal = peerId == self.joinAsPeerId
-        if isMuted {
-            let canManage = self.stateValue.canManageCall
-            let isLocalOnly = !isLocal && !canManage && !self.stateValue.adminIds.contains(self.account.peerId)
-            if isLocalOnly {
-                self.setVolume(peerId: peerId, volume: 0, sync: false)
-            }
-            let canUnmute = isLocal || !canManage || self.stateValue.adminIds.contains(peerId)
-            muteState = .init(canUnmute: canUnmute, mutedByYou: isLocalOnly)
-        } else if isLocal {
-            muteState = nil
-        } else if self.stateValue.canManageCall || self.stateValue.adminIds.contains(self.account.peerId) {
-            muteState = .init(canUnmute: true, mutedByYou: false)
-        } else {
-            self.setVolume(peerId: peerId, volume: 10000, sync: true)
-            muteState = nil
+        let admins = self.stateValue.adminIds
+        let facts = [isMuted, peerId == self.joinAsPeerId, self.stateValue.canManageCall, admins.contains(self.account.peerId), admins.contains(peerId)]
+        let reply = callRule(89, facts.map { $0 ? 1 : 0 })
+        let muteState: GroupCallParticipantsContext.Participant.MuteState? = reply[0] == 0
+            ? nil
+            : .init(canUnmute: reply[0] & 2 != 0, mutedByYou: reply[0] & 4 != 0)
+        if reply[1] != 0 {
+            self.setVolume(peerId: peerId, volume: reply[1] == 1 ? 0 : 10000, sync: reply[1] == 2)
         }
         self.participantsContext?.updateMuteState(peerId: peerId, muteState: muteState, volume: nil, raiseHand: nil)
         return muteState

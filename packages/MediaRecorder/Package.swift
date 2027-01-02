@@ -41,17 +41,17 @@ let deps: [(String, String)] = [
     ("LottiePlayer", "../LottiePlayer"),
 ]
 
+let opusProducts: [Product] = portableOnly && hasOpus ? [.library(name: "OpusPackets", targets: ["OpusPackets", "VoiceRecording"])] : []
+let recorderDependencies: [Target.Dependency] = ["VoiceRecording", .product(name: "LoomApp", package: "Loom"), .product(name: "TelegramRust", package: "TelegramRust")]
 let package = Package(
     name: "MediaRecorder",
     platforms: [.macOS(.v10_13)],
-    products: [
-        .library(name: "MediaRecorder", targets: ["MediaRecorder"]),
-    ] + (portableOnly && !folder.isEmpty ? [.library(name: "OpusPackets", targets: ["OpusPackets", "VoiceRecording"])] : []),
+    products: [.library(name: "MediaRecorder", targets: ["MediaRecorder"])] + opusProducts,
     dependencies: [.package(name: "Loom", path: "../Loom"), .package(name: "TelegramRust", path: "../TelegramRust")] + opusPackages + deps.map { .package(name: $0.0, path: $0.1) },
     targets: [
         .target(
             name: "MediaRecorder",
-            dependencies: ["VoiceRecording", .product(name: "LoomApp", package: "Loom"), .product(name: "TelegramRust", package: "TelegramRust")] + opus + deps.map { .product(name: $0.0, package: $0.0, condition: nil) },
+            dependencies: recorderDependencies + opus + deps.map { .product(name: $0.0, package: $0.0) },
             swiftSettings: nativeOpus ? [.define("MEDIA_RECORDER_OPUS_PACKETS")] : nil),
         .target(name: "VoiceRecording", dependencies: [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramRust", package: "TelegramRust")]),
         .target(name: "VoiceFixtures", dependencies: ["VoiceRecording"], path: "Tests/VoiceFixtures"),
@@ -71,7 +71,7 @@ let package = Package(
 )
 
 if portableOnly && !hasEngine {
-package.products = !folder.isEmpty ? [.library(name: "OpusPackets", targets: ["OpusPackets", "VoiceRecording"])] : []
-package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")]
-package.targets.removeAll { !["VoiceFixtures", "VoiceRecording", "VoiceRecordingTests", "COpusPackets", "OpusPackets", "OpusPacketsTests"].contains($0.name) }
+    package.products = opusProducts
+    package.dependencies = [.package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramRust", path: "../TelegramRust")]
+    package.targets.removeAll { !["VoiceFixtures", "VoiceRecording", "VoiceRecordingTests", "COpusPackets", "OpusPackets", "OpusPacketsTests"].contains($0.name) }
 }

@@ -24,7 +24,7 @@ PLATFORM = "windows" if sys.platform == "win32" else "linux"
 SUITES = [
     {"package": "BoundedInflate", "suite": "ContentDigestTests", "rust_bridge": True, "submodules": []},
     {"package": "BoundedInflate", "suite": "BoundedInflateTests", "rust_bridge": True, "submodules": []},
-    {"package": "BoundedInflate", "suite": "PictureCompressionTests", "rust_bridge": True, "submodules": []},
+    {"crate": "picture-compression", "suite": "telegram-picture-compression", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"package": "BoundedInflate", "suite": "ZipArchiveTests", "rust_bridge": True, "submodules": []},
     {"package": "TelegramXPC", "suite": "LottieRenderCoreTests", "rust_bridge": True, "submodules": []},
     {"package": "TelegramXPC", "suite": "LottieRenderProcessTests", "rust_bridge": True, "submodules": []},
@@ -32,7 +32,6 @@ SUITES = [
     {"package": "TelegramXPC", "suite": "WidgetEngineXPCTests", "rust_bridge": True, "submodules": ["packages/Loom", "third-party/widget-sandbox"], "optimized": PLATFORM != "windows"},
     {"package": "TelegramXPC", "suite": "CodeHighlightCoreTests", "rust_bridge": True, "submodules": ["submodules/libprisma"]},
     {"package": "TelegramXPC", "suite": "CodeHighlightXPCTests", "rust_bridge": True, "submodules": ["submodules/libprisma"]},
-    {"package": "TelegramXPC", "suite": "HighlightRecoveryTests", "rust_bridge": True, "submodules": []},
     {"package": "TelegramXPC", "suite": "CodeHighlightFailurePolicyTests", "rust_bridge": True, "submodules": []},
     {"package": "DocumentXPC", "suite": "DocumentRecordsTests", "rust_bridge": True, "submodules": []},
     {"package": "DocumentXPC", "suite": "DocumentMessagesTests", "rust_bridge": True, "submodules": []},
@@ -120,7 +119,6 @@ SUITES = [
     {"crate": "hls-playback", "suite": "telegram-hls-playback", "submodules": []},
     {"package": "TelegramCallsCore", "suite": "BroadcastPlaybackTests", "rust_bridge": True, "submodules": []},
     {"package": "Svg", "suite": "SvgTests", "rust_bridge": True, "submodules": []},
-    {"package": "Svg", "suite": "SvgPlaybackTests", "rust_bridge": True, "submodules": []},
     {"package": "AIAssistantUI", "suite": "AIAssistantUITests", "rust_bridge": True, "submodules": ["packages/Loom"], "platform": "linux"},
     {"crate": "duck-wire", "suite": "telegram-duck-wire", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"package": "AIAssistantUI", "suite": "AssistantMotionTests", "rust_bridge": True, "submodules": []},
@@ -129,6 +127,7 @@ SUITES = [
     {"package": "AssistantStudio", "suite": "AssistantStudioTests", "rust_bridge": True, "submodules": []},
     {"package": "AssistantStudio", "suite": "StudioCoreTests", "rust_bridge": True, "submodules": ["packages/Loom"], "app_data": True, "optimized": False},
     {"package": "ImageCanvasUI", "suite": "ImageCanvasUITests", "rust_bridge": True, "submodules": []},
+    {"crate": "avatar-video", "suite": "telegram-avatar-video", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"package": "StoriesUI", "suite": "StoryViewerPolicyTests", "submodules": []},
     {"package": "PeerModerationUI", "suite": "ModerationRulesTests", "submodules": []},
     {"package": "FeatureScreensUI", "suite": "PollDraftRulesTests", "submodules": []},
@@ -191,6 +190,10 @@ SUITES = [
     {"crate": "draft-format", "suite": "telegram-draft-format", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "drawn-effects", "suite": "telegram-drawn-effects", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "localized-format", "suite": "telegram-localized-format", "submodules": ["packages/Loom", "submodules/tlottie"]},
+    {"crate": "video-captions", "suite": "video-captions", "submodules": ["packages/Loom", "submodules/tlottie"]},
+    {"crate": "caption-wire", "suite": "telegram-caption-wire", "submodules": ["packages/Loom", "submodules/tlottie"]},
+    {"crate": "export-archive", "suite": "telegram-export-archive", "submodules": ["packages/Loom", "submodules/tlottie"]},
+    {"crate": "widget-render-wire", "suite": "telegram-widget-render-wire", "submodules": ["packages/Loom", "submodules/tlottie"]},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]

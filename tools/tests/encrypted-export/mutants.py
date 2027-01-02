@@ -27,20 +27,20 @@ let package = Package(
 
 MUTANTS = [
     ("modulo bias instead of rejection sampling", "password.rs", ".filter(|&byte| byte < limit)", ".filter(|&byte| byte < limit.max(256))", "passwords_are_drawn_evenly"),
-    ("password classes not enforced", "password.rs", "if CLASSES.iter().all(|class| password.iter().any(|letter| class.contains(letter))) {", "if password.iter().any(|&letter| letter != 0) {", "testPasswordShapeClassesAndEntropy"),
-    ("fixed salt", "export.rs", "host.fill_random(&mut salt)?;", "salt.fill(7);", "testTwoExportsAreIndependent"),
-    ("weaker default iterations", "EncryptedWebExport.swift", "public static let defaultIterations = 600_000", "public static let defaultIterations = 10_000", "testDefaultParametersAndLargeFileChunking"),
-    ("plaintext index written next to the data", "writer.rs", "let text = index(&files).into_bytes();", "let text = index(&files).into_bytes();\n        write_file(&self.export.root.join(\"index.json\"), &text, self.export.settings)?;", "testNoNamesOrContentLeakIntoTheOutput"),
-    ("partial folder kept after failure", "temporary.rs", "            self.lock.discard(&self.path);\n", "", "testJobFailureAndCancelCleanUp"),
+    ("password classes not enforced", "password.rs", "if CLASSES.iter().all(|class| password.iter().any(|letter| class.contains(letter))) {", "if password.iter().any(|&letter| letter != 0) {", "passwords_have_every_kind_of_letter"),
+    ("fixed salt", "export.rs", "host.fill_random(&mut salt)?;", "salt.fill(7);", "two_exports_have_independent_keys_salts_and_ids"),
+    ("weaker default iterations", "EncryptedWebExport.swift", "public static let defaultIterations = 600_000", "public static let defaultIterations = 10_000", "testNeutralBaseNameAndDefaultParameters"),
+    ("plaintext index written next to the data", "writer.rs", "let text = index(&files).into_bytes();", "let text = index(&files).into_bytes();\n        write_file(&self.export.root.join(\"index.json\"), &text, self.export.settings)?;", "names_and_texts_do_not_leak"),
+    ("partial folder kept after failure", "temporary.rs", "            self.lock.discard(&self.path);\n", "", "failure_and_cancelling_clean_up"),
     ("locked partial folders swept", "temporary.rs", "Ok(info) => info.kind == Kind::File && Lock::is_free(&lock),", "Ok(info) => info.kind == Kind::File,", "only_stale_leftovers_are_removed"),
-    ("plain rename may replace folders", "files.rs", "        DirBuilder::new().mode(0o700).create(to)?;\n        fs::rename(from, to)", "        let _ = DirBuilder::new().mode(0o700).create(to);\n        fs::rename(from, to)", "testNeutralNamesAndNoOverwrite"),
-    ("no free space check up front", "export.rs", "if available < required {", "if available < required.min(i64::MIN) {", "testFreeSpaceCountsTheWholeExport"),
-    ("no free space check while writing", "writer.rs", "Some(available) if available < SAFETY_MARGIN =>", "Some(available) if available < SAFETY_MARGIN.min(i64::MIN) =>", "testWritingStopsWhenFreeSpaceRunsLow"),
-    ("staged plaintext kept", "writer.rs", "            let _ = files::remove(&path);\n", "            let _ = path;\n", "testSourceFilesAreRemovedAsTheyAreEncrypted"),
+    ("plain rename may replace folders", "files.rs", "        DirBuilder::new().mode(0o700).create(to)?;\n        fs::rename(from, to)", "        let _ = DirBuilder::new().mode(0o700).create(to);\n        fs::rename(from, to)", "taken_names_are_left_alone"),
+    ("no free space check up front", "export.rs", "if available < required {", "if available < required.min(i64::MIN) {", "free_space_counts_the_whole_export"),
+    ("no free space check while writing", "writer.rs", "Some(available) if available < SAFETY_MARGIN =>", "Some(available) if available < SAFETY_MARGIN.min(i64::MIN) =>", "writing_stops_when_free_space_runs_low"),
+    ("staged plaintext kept", "writer.rs", "            let _ = files::remove(&path);\n", "            let _ = path;\n", "source_files_are_removed_as_they_are_encrypted"),
     ("size change ignored", "chunks.rs", ("!= *size {", "if is_end && !matches!"), ("!= *size && chunk.length == u64::MAX {", "if is_end && piece.is_empty() && !matches!"), "files_that_change_while_they_are_read_are_refused"),
-    ("cancel after publishing keeps the export", "job.rs", "            files::remove_folder(&path);\n", "            let _ = path;\n", "testCancelRacingCompletionDiscardsTheExport"),
-    ("crashed export partials not swept", "job.rs", "            remove_partial_if_stale(&partial, now, random);\n", "            let _ = (partial, now, random);\n", "testStagingDirectoryIsPrivateAndSweptByLock"),
-    ("index bound to nothing (no export id in the header)", "seal.rs", "header[4..20].copy_from_slice(export_id);", "let _ = export_id;", "testRoundTripThroughIndependentDecryptor"),
+    ("cancel after publishing keeps the export", "job.rs", "            files::remove_folder(&path);\n", "            let _ = path;\n", "a_cancel_that_races_the_end_removes_the_export"),
+    ("crashed export partials not swept", "job.rs", "            remove_partial_if_stale(&partial, now, random);\n", "            let _ = (partial, now, random);\n", "staging_is_private_and_swept_by_its_lock"),
+    ("index bound to nothing (no export id in the header)", "seal.rs", "header[4..20].copy_from_slice(export_id);", "let _ = export_id;", "round_trip_through_independent_decryptor"),
 ]
 
 
@@ -96,7 +96,7 @@ class Workspace:
             if status == 0 and failed:
                 sys.exit("tests that didn't run: " + ", ".join(failed))
         for name in rust:
-            status, output = self.run(["cargo", "test", "--release", "--locked", "--package", "telegram-export-archive", "--test", "archive", "--", "--exact", name], self.rust)
+            status, output = self.run(["cargo", "test", "--release", "--locked", "--package", "telegram-export-archive", "--tests", "--", "--exact", name], self.rust)
             if "running 1 test" not in output:
                 sys.exit("the test %s didn't run\n%s" % (name, output))
             if status != 0:

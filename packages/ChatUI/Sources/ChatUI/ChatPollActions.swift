@@ -10,8 +10,8 @@ enum ChatPollActions {
         scheduled || !flags.isDisjoint(with: [.Failed, .Sending, .Unsent])
     }
 
-    static func canAddOption(poll: TelegramMediaPoll, isClosed: Bool, appConfiguration: AppConfiguration) -> Bool {
-        !isClosed && ChatPollRules(poll).takesOptions(limit: Int(appConfiguration.getGeneralValue("poll_answers_max", orElse: 10)))
+    static func canAddOption(rules: ChatPollRules, isClosed: Bool, appConfiguration: AppConfiguration) -> Bool {
+        !isClosed && rules.takesOptions(limit: Int(appConfiguration.getGeneralValue("poll_answers_max", orElse: 10)))
     }
 
     static func perform(_ tap: ChatPollRules.Tap, messageId: EngineMessage.Id, interaction chatInteraction: ChatInteraction) {

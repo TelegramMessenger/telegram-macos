@@ -293,6 +293,13 @@ impl SoapBubble {
             self.membrane = Some(self.shape(&self.physics.nodes, center, Some(side), 1.0, 0.0));
         }
         let avatars = &self.physics.avatars;
+        if self.flights.is_empty() {
+            let mut poses = std::mem::take(&mut self.poses);
+            poses.clear();
+            poses.extend(avatars.iter().map(|avatar| (avatar.id, self.resting_pose(avatar))));
+            self.poses = poses;
+            return;
+        }
         let mut poses: Vec<_> = self
             .flights
             .iter()
@@ -384,37 +391,48 @@ impl SoapBubble {
 
     fn shape(&self, points: &[Point], center: Point, side: Option<f64>, forming: f64, thinning: f64) -> Membrane {
         let count = points.len();
-        let curves: Vec<[Point; 3]> = (0..count)
-            .map(|index| {
-                let (before, from) = (points[(index + count - 1) % count], points[index]);
-                let (to, after) = (points[(index + 1) % count], points[(index + 2) % count]);
-                let first = Point::new(from.x + (to.x - before.x) / 6.0, from.y + (to.y - before.y) / 6.0);
-                let second = Point::new(to.x - (after.x - from.x) / 6.0, to.y - (after.y - from.y) / 6.0);
-                [first, second, to]
-            })
-            .collect();
-        let middles = points.iter().zip(&curves).map(|(from, [first, second, to])| {
-            let x = from.x + 3.0 * (first.x + second.x) + to.x;
-            let y = from.y + 3.0 * (first.y + second.y) + to.y;
-            Point::new(x / 8.0, y / 8.0)
-        });
-        let spots = points.iter().copied().chain(middles).map(|point| Rect::new(point.x, point.y, 0.0, 0.0));
-        let whole = spots.reduce(|all, spot| all.around(spot)).unwrap_or(Rect::ZERO);
+        let curve_at = |index: usize| {
+            let (before, from) = (points[(index + count - 1) % count], points[index]);
+            let (to, after) = (points[(index + 1) % count], points[(index + 2) % count]);
+            let first = Point::new(from.x + (to.x - before.x) / 6.0, from.y + (to.y - before.y) / 6.0);
+            let second = Point::new(to.x - (after.x - from.x) / 6.0, to.y - (after.y - from.y) / 6.0);
+            [first, second, to]
+        };
+        let mut whole = Rect::new(points[0].x, points[0].y, 0.0, 0.0);
+        for point in points {
+            whole = whole.around(Rect::new(point.x, point.y, 0.0, 0.0));
+        }
+        for index in 0..count {
+            let from = points[index];
+            let [first, second, to] = curve_at(index);
+            let mid_x = (from.x + 3.0 * (first.x + second.x) + to.x) / 8.0;
+            let mid_y = (from.y + 3.0 * (first.y + second.y) + to.y) / 8.0;
+            whole = whole.around(Rect::new(mid_x, mid_y, 0.0, 0.0));
+        }
         let frame = whole.inset(-8.0);
         let bottom = frame.max_y();
-        let place = |point: Point| {
-            let x = ((point.x - frame.x) * 100.0).round() / 100.0;
-            let y = ((bottom - point.y) * 100.0).round() / 100.0;
-            (x, y)
-        };
-        let mut path = String::with_capacity(count * 40);
-        let (x, y) = place(points[0]);
-        let _ = write!(path, "M{x:?} {y:?}");
-        for curve in curves {
-            let [(ax, ay), (bx, by), (x, y)] = curve.map(place);
-            let _ = write!(path, "C{ax:?} {ay:?} {bx:?} {by:?} {x:?} {y:?}");
+        let mut bytes = Vec::with_capacity(count * 40);
+        bytes.push(b'M');
+        push_rounded(&mut bytes, (points[0].x - frame.x) * 100.0);
+        bytes.push(b' ');
+        push_rounded(&mut bytes, (bottom - points[0].y) * 100.0);
+        for index in 0..count {
+            let [a, b, p] = curve_at(index);
+            bytes.push(b'C');
+            push_rounded(&mut bytes, (a.x - frame.x) * 100.0);
+            bytes.push(b' ');
+            push_rounded(&mut bytes, (bottom - a.y) * 100.0);
+            bytes.push(b' ');
+            push_rounded(&mut bytes, (b.x - frame.x) * 100.0);
+            bytes.push(b' ');
+            push_rounded(&mut bytes, (bottom - b.y) * 100.0);
+            bytes.push(b' ');
+            push_rounded(&mut bytes, (p.x - frame.x) * 100.0);
+            bytes.push(b' ');
+            push_rounded(&mut bytes, (bottom - p.y) * 100.0);
         }
-        path.push('Z');
+        bytes.push(b'Z');
+        let path = String::from_utf8(bytes).unwrap_or_default();
         let (width, height) = side.map_or((whole.width, whole.height), |side| (side, side));
         Membrane {
             path,
@@ -426,6 +444,50 @@ impl SoapBubble {
             turn: self.physics.time * 0.35,
         }
     }
+}
+
+#[inline]
+fn push_rounded(out: &mut Vec<u8>, value: f64) {
+    let scaled = value.round();
+    if !scaled.is_finite() || scaled.abs() > 1e9 {
+        let rounded = scaled / 100.0;
+        let mut text = String::new();
+        let _ = write!(text, "{rounded:?}");
+        out.extend_from_slice(text.as_bytes());
+        return;
+    }
+    let mut buf = [0u8; 32];
+    let mut len = 0;
+    if scaled.is_sign_negative() {
+        buf[len] = b'-';
+        len += 1;
+    }
+    let mag = scaled.abs() as u64;
+    let whole = mag / 100;
+    let frac = mag % 100;
+    if whole == 0 {
+        buf[len] = b'0';
+        len += 1;
+    } else {
+        let mut w = whole;
+        let start = len;
+        while w > 0 {
+            buf[len] = b'0' + (w % 10) as u8;
+            len += 1;
+            w /= 10;
+        }
+        buf[start..len].reverse();
+    }
+    buf[len] = b'.';
+    len += 1;
+    buf[len] = b'0' + (frac / 10) as u8;
+    len += 1;
+    let d2 = frac % 10;
+    if d2 != 0 {
+        buf[len] = b'0' + d2 as u8;
+        len += 1;
+    }
+    out.extend_from_slice(&buf[..len]);
 }
 
 fn clamped(x: f64) -> f64 {

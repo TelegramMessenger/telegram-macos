@@ -2,7 +2,7 @@ use telegram_call_state::{
     Connection, Display, Engine, Reason, Session, Tone, hang_up_removes, step, termination_outcome, tone,
 };
 
-fn flag(byte: u8) -> Option<bool> {
+pub fn flag(byte: u8) -> Option<bool> {
     (byte < 2).then_some(byte == 1)
 }
 

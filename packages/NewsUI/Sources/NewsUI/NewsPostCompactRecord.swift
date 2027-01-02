@@ -207,7 +207,7 @@ extension NewsPostRowItem {
         fields["actions"] = actionsValue(layout)
         return NewsPostExpandedParts(fields: fields, tiles: tiles.map(\.fields), tileNames: tiles.map(\.name),
                                      mount: layout.body?.mountKey(recommendation: post.recommendation(for: post.message.id), surface: post.surface), body: drawnBodyValue(layout), bodyFrame: layout.bodyFrame,
-                                     previewFrame: layout.preview == nil ? nil : layout.previewFrame, preview: drawnPreviewValue(layout),
+                                     preview: drawnPreviewValue(layout),
                                      reactions: layout.reactions?.chips.map { ($0, chipFields($0)) }, reactionsY: layout.reactionsY)
     }
 
@@ -376,21 +376,6 @@ extension NewsPostRowItem {
         fields["x"] = parts.expanded.map { expandedValue($0, key: key, shares: shares, state: state) } ?? .null
         return .record(LoomRecord(fields))
     }
-
-    #if DEBUG
-    func checkRoundTrip(_ released: NewsPostRowPayload) {
-        let state = NewsPostRowState()
-        let times = NewsPostRowTimes()
-        let before = recordValue(parts: released.parts, key: 0, times: times, avatar: "", state: state)
-        let light = recordValue(parts: released.parts.released(compactTextHeight: released.measure.compactTextSize.height), key: 0, times: times, avatar: "", state: state)
-        let rebuilt = makePayload(width: released.measure.width)
-        let after = recordValue(parts: rebuilt.parts, key: 0, times: times, avatar: "", state: state)
-        let record = NewsPostRowPayload.withoutHostIdentity(before) == NewsPostRowPayload.withoutHostIdentity(after)
-        let shape = NewsPostRowPayload.shape(before) == NewsPostRowPayload.shape(light)
-        let height = rebuilt.measure.height == released.measure.height
-        NewsFeedTrace.log("payload check \(post.identity) record \(record) shape \(shape) height \(height)")
-    }
-    #endif
 }
 
 struct NewsPostRowMeasure {
@@ -412,34 +397,6 @@ final class NewsPostRowPayload {
         self.measure = measure
         self.parts = parts
     }
-
-    #if DEBUG
-    static let checksRoundTrip = ProcessInfo.processInfo.environment["TG_NEWS_PAYLOAD_CHECK"] == "1"
-
-    static func withoutHostIdentity(_ value: Value) -> Value {
-        switch value {
-        case let .list(items):
-            return .list(items.map(withoutHostIdentity))
-        case let .record(record):
-            var fields: [String: Value] = [:]
-            for key in record.keys where key != "gen" && key != "host" {
-                fields[key] = record[key].map(withoutHostIdentity) ?? .null
-            }
-            return .record(LoomRecord(fields))
-        default:
-            return value
-        }
-    }
-
-    static func shape(_ value: Value) -> [String] {
-        guard case let .record(record) = value else { return [] }
-        var keys = record.keys
-        if case let .record(expanded)? = record["x"] {
-            keys += expanded.keys.map { "x." + $0 }
-        }
-        return keys.sorted()
-    }
-    #endif
 }
 
 struct NewsPostRecordParts {
@@ -455,16 +412,6 @@ struct NewsPostRecordParts {
     func matches(width: CGFloat) -> Bool {
         self.width == width && themeIdentity == ObjectIdentifier(theme)
     }
-
-    func released(compactTextHeight: CGFloat) -> NewsPostRecordParts {
-        var parts = self
-        if case let .list(spans)? = fields["text"], !spans.isEmpty {
-            parts.fields["text"] = .list([])
-            parts.fields["textPH"] = .double(Double(compactTextHeight))
-        }
-        parts.expanded = expanded?.released()
-        return parts
-    }
 }
 
 fileprivate struct NewsPostExpandedParts {
@@ -474,21 +421,7 @@ fileprivate struct NewsPostExpandedParts {
     let mount: String?
     var body: Value?
     let bodyFrame: CGRect
-    let previewFrame: CGRect?
     var preview: Value?
     let reactions: [(chip: NewsPostReactionChip, fields: [String: Value])]?
     let reactionsY: CGFloat
-
-    static func placeholder(_ frame: CGRect) -> Value {
-        var fields = frame.slotFields
-        fields["ph"] = .bool(true)
-        return .record(LoomRecord(fields))
-    }
-
-    func released() -> NewsPostExpandedParts {
-        var parts = self
-        parts.body = mount != nil ? NewsPostExpandedParts.placeholder(bodyFrame) : nil
-        parts.preview = previewFrame.map(NewsPostExpandedParts.placeholder)
-        return parts
-    }
 }

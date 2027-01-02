@@ -84,10 +84,29 @@ impl Channel {
         let mut blur = [0; GRID * GRID];
         self.blur.write(plane, &mut blur, Path { corner: 0, row: GRID as isize, column: 1 });
         let soft = |cover: &Cover| {
-            let shares = cover.corners.iter().zip(cover.shares);
-            let sum: i32 = shares.map(|(&corner, share)| i32::from(blur[corner]) * share).sum();
+            let first = usize::from(cover.top_left).min(GRID * GRID - GRID - 2);
+            let [s0, s1, s2, s3] = cover.shares;
+            let sum = i32::from(blur[first]) * i32::from(s0)
+                + i32::from(blur[first + 1]) * i32::from(s1)
+                + i32::from(blur[first + GRID]) * i32::from(s2)
+                + i32::from(blur[first + GRID + 1]) * i32::from(s3);
             (sum - self.neutral * 4096) / 4
         };
+        if self.layers.is_empty() {
+            for cover in &self.covers {
+                let value = soft(cover);
+                let place = cover.place as usize;
+                let outside = i32::from(cover.outside);
+                let mixed = if outside == 256 {
+                    value / 256 * 256
+                } else {
+                    let inside = (i32::from(plane[place]) - self.neutral) * 4096;
+                    inside / 256 * (256 - outside) + value / 256 * outside
+                };
+                plane[place] = (((mixed + 2048) >> 12) + self.neutral).clamp(0, 255) as u8;
+            }
+            return;
+        }
         let mut values: Vec<i32> = self.covers.iter().map(soft).collect();
         for layer in &self.layers {
             let tints = &layer.tints[frame % layer.frames * (layer.tints.len() / layer.frames)..];
@@ -97,18 +116,20 @@ impl Channel {
             }
         }
         for (cover, value) in self.covers.iter().zip(values) {
-            let inside = (i32::from(plane[cover.place]) - self.neutral) * 4096;
-            let mixed = inside / 256 * (256 - cover.outside) + value / 256 * cover.outside;
-            plane[cover.place] = (((mixed + 2048) >> 12) + self.neutral).clamp(0, 255) as u8;
+            let place = cover.place as usize;
+            let outside = i32::from(cover.outside);
+            let inside = (i32::from(plane[place]) - self.neutral) * 4096;
+            let mixed = inside / 256 * (256 - outside) + value / 256 * outside;
+            plane[place] = (((mixed + 2048) >> 12) + self.neutral).clamp(0, 255) as u8;
         }
     }
 }
 
 struct Cover {
-    place: usize,
-    outside: i32,
-    corners: [usize; 4],
-    shares: [i32; 4],
+    place: u32,
+    shares: [u16; 4],
+    outside: u16,
+    top_left: u8,
 }
 
 impl Cover {
@@ -135,10 +156,10 @@ impl Cover {
                     [share - right, right]
                 });
                 covers.push(Self {
-                    place: row * side + column,
-                    outside: outside * 64,
-                    corners: [first, first + 1, first + GRID, first + GRID + 1],
-                    shares: [upper[0], upper[1], lower[0], lower[1]],
+                    place: (row * side + column) as u32,
+                    outside: (outside * 64) as u16,
+                    top_left: first as u8,
+                    shares: [upper[0] as u16, upper[1] as u16, lower[0] as u16, lower[1] as u16],
                 });
             }
         }
@@ -197,7 +218,8 @@ impl Mark {
         let (edge, left) = (self.edge / step, self.left / step);
         let top = side - edge;
         let overlay = |(index, cover): (usize, &Cover)| {
-            let (x, y) = (cover.place % side, cover.place / side);
+            let place = cover.place as usize;
+            let (x, y) = (place % side, place / side);
             ((left..left + edge).contains(&x) && y >= top).then(|| (index, (y - top) * edge + x - left))
         };
         let tint = |(rows, column): (&[[u8; 4]], usize)| {
@@ -266,22 +288,141 @@ impl Scale {
             return;
         };
         let used = right + self.across.taps - left;
-        let mut sums = vec![0; used];
-        let mut line = vec![0; used + 3];
+        let across_groups = self.across.taps.div_ceil(4);
+        let mut sums = if self.down.taps > 4 { vec![0; used] } else { Vec::new() };
+        let mut line = vec![0u16; used + 3];
+        let mut active = [(0usize, 0u32); 4];
         for (row, (first, weights)) in self.down.rows().enumerate() {
-            sums.fill(32);
-            for (tap, &weight) in weights.as_flattened().iter().enumerate() {
-                if weight != 0 {
-                    add(&plane[(first + tap) * self.stride + left..][..used], weight, &mut sums);
+            if self.down.taps <= 4 {
+                let mut count = 0;
+                for (tap, &weight) in weights.as_flattened().iter().enumerate() {
+                    if weight != 0 {
+                        active[count] = ((first + tap) * self.stride + left, u32::from(weight));
+                        count += 1;
+                    }
+                }
+                let out_line = &mut line[..used];
+                match count {
+                    1 => {
+                        let (o0, w0) = active[0];
+                        let r0 = &plane[o0..o0 + used];
+                        let (oc, orest) = out_line.as_chunks_mut::<8>();
+                        let (c0, rest0) = r0.as_chunks::<8>();
+                        for (to, a) in oc.iter_mut().zip(c0) {
+                            for i in 0..8 {
+                                to[i] = ((32 + u32::from(a[i]) * w0) >> 6) as u16;
+                            }
+                        }
+                        for (to, &v0) in orest.iter_mut().zip(rest0) {
+                            *to = ((32 + u32::from(v0) * w0) >> 6) as u16;
+                        }
+                    }
+                    2 => {
+                        let (o0, w0) = active[0];
+                        let (o1, w1) = active[1];
+                        let r0 = &plane[o0..o0 + used];
+                        let r1 = &plane[o1..o1 + used];
+                        let (oc, orest) = out_line.as_chunks_mut::<8>();
+                        let (c0, rest0) = r0.as_chunks::<8>();
+                        let (c1, rest1) = r1.as_chunks::<8>();
+                        for ((to, a), b) in oc.iter_mut().zip(c0).zip(c1) {
+                            for i in 0..8 {
+                                to[i] = ((32 + u32::from(a[i]) * w0 + u32::from(b[i]) * w1) >> 6) as u16;
+                            }
+                        }
+                        for ((to, &v0), &v1) in orest.iter_mut().zip(rest0).zip(rest1) {
+                            *to = ((32 + u32::from(v0) * w0 + u32::from(v1) * w1) >> 6) as u16;
+                        }
+                    }
+                    3 => {
+                        let (o0, w0) = active[0];
+                        let (o1, w1) = active[1];
+                        let (o2, w2) = active[2];
+                        let r0 = &plane[o0..o0 + used];
+                        let r1 = &plane[o1..o1 + used];
+                        let r2 = &plane[o2..o2 + used];
+                        let (oc, orest) = out_line.as_chunks_mut::<8>();
+                        let (c0, rest0) = r0.as_chunks::<8>();
+                        let (c1, rest1) = r1.as_chunks::<8>();
+                        let (c2, rest2) = r2.as_chunks::<8>();
+                        for (((to, a), b), c) in oc.iter_mut().zip(c0).zip(c1).zip(c2) {
+                            for i in 0..8 {
+                                to[i] = ((32
+                                    + u32::from(a[i]) * w0
+                                    + u32::from(b[i]) * w1
+                                    + u32::from(c[i]) * w2)
+                                    >> 6) as u16;
+                            }
+                        }
+                        for (((to, &v0), &v1), &v2) in orest.iter_mut().zip(rest0).zip(rest1).zip(rest2) {
+                            *to = ((32 + u32::from(v0) * w0 + u32::from(v1) * w1 + u32::from(v2) * w2) >> 6) as u16;
+                        }
+                    }
+                    4 => {
+                        let (o0, w0) = active[0];
+                        let (o1, w1) = active[1];
+                        let (o2, w2) = active[2];
+                        let (o3, w3) = active[3];
+                        let r0 = &plane[o0..o0 + used];
+                        let r1 = &plane[o1..o1 + used];
+                        let r2 = &plane[o2..o2 + used];
+                        let r3 = &plane[o3..o3 + used];
+                        let (oc, orest) = out_line.as_chunks_mut::<8>();
+                        let (c0, rest0) = r0.as_chunks::<8>();
+                        let (c1, rest1) = r1.as_chunks::<8>();
+                        let (c2, rest2) = r2.as_chunks::<8>();
+                        let (c3, rest3) = r3.as_chunks::<8>();
+                        for ((((to, a), b), c), d) in oc.iter_mut().zip(c0).zip(c1).zip(c2).zip(c3) {
+                            for i in 0..8 {
+                                to[i] = ((32
+                                    + u32::from(a[i]) * w0
+                                    + u32::from(b[i]) * w1
+                                    + u32::from(c[i]) * w2
+                                    + u32::from(d[i]) * w3)
+                                    >> 6) as u16;
+                            }
+                        }
+                        for ((((to, &v0), &v1), &v2), &v3) in orest.iter_mut().zip(rest0).zip(rest1).zip(rest2).zip(rest3) {
+                            *to = ((32
+                                + u32::from(v0) * w0
+                                + u32::from(v1) * w1
+                                + u32::from(v2) * w2
+                                + u32::from(v3) * w3)
+                                >> 6) as u16;
+                        }
+                    }
+                    _ => out_line.fill(0),
+                }
+            } else {
+                sums.fill(32);
+                for (tap, &weight) in weights.as_flattened().iter().enumerate() {
+                    if weight != 0 {
+                        add(&plane[(first + tap) * self.stride + left..][..used], weight, &mut sums);
+                    }
+                }
+                for (to, sum) in line.iter_mut().zip(&sums) {
+                    *to = (sum >> 6) as u16;
                 }
             }
-            for (to, sum) in line.iter_mut().zip(&sums) {
-                *to = (sum >> 6) as u16;
-            }
             let mut place = path.corner + row as isize * path.row;
-            for (start, weights) in self.across.rows() {
-                out[place as usize] = blend(&line[start - left..], weights);
-                place += path.column;
+            if across_groups == 1 {
+                for (&start, &[w0, w1, w2, w3]) in self.across.starts.iter().zip(&self.across.weights) {
+                    let values = &line[start - left..][..4];
+                    let sum = ((1i32 << 29) + (1i32 << 21))
+                        + (i32::from(values[0].wrapping_sub(32768) as i16) * i32::from(w0 as i16)
+                            + i32::from(values[1].wrapping_sub(32768) as i16) * i32::from(w1 as i16))
+                        + (i32::from(values[2].wrapping_sub(32768) as i16) * i32::from(w2 as i16)
+                            + i32::from(values[3].wrapping_sub(32768) as i16) * i32::from(w3 as i16));
+                    out[place as usize] = (sum as u32 >> 22) as u8;
+                    place += path.column;
+                }
+            } else {
+                for (&start, weights) in
+                    self.across.starts.iter().zip(self.across.weights.chunks_exact(across_groups))
+                {
+                    out[place as usize] = blend(&line[start - left..], weights);
+                    place += path.column;
+                }
             }
         }
     }
@@ -294,13 +435,14 @@ fn add(source: &[u8], weight: u16, sums: &mut [u32]) {
 }
 
 fn blend(line: &[u16], weights: &[[u16; 4]]) -> u8 {
-    let mut sums = [1 << 21, 0, 0, 0];
+    let mut sum = (1i32 << 29) + (1i32 << 21);
     for (values, weights) in line.as_chunks::<4>().0.iter().zip(weights) {
-        for i in 0..4 {
-            sums[i] += u32::from(values[i]) * u32::from(weights[i]);
-        }
+        sum += (i32::from(values[0].wrapping_sub(32768) as i16) * i32::from(weights[0] as i16)
+            + i32::from(values[1].wrapping_sub(32768) as i16) * i32::from(weights[1] as i16))
+            + (i32::from(values[2].wrapping_sub(32768) as i16) * i32::from(weights[2] as i16)
+                + i32::from(values[3].wrapping_sub(32768) as i16) * i32::from(weights[3] as i16));
     }
-    (sums.iter().sum::<u32>() >> 22) as u8
+    (sum as u32 >> 22) as u8
 }
 
 struct Axis {

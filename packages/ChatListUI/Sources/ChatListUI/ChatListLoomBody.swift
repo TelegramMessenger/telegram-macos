@@ -147,29 +147,18 @@ final class ChatListLoomBody {
     private var hasPublishedChatRows = false
     private var sawLoadingRows = false
 
-    private var fillPending = false
-    private var fillActive = false
-    private var fillDeadline: TimeInterval = 0
+    private var fillDeadline: TimeInterval?
     private var fillWork: DispatchWorkItem?
 
-    private func startFirstFill() {
-        fillActive = true
-        screen.set("filling", .bool(true))
-        _ = screen.handle("beginFill")
-        fillPending = true
-        fillDeadline = ProcessInfo.processInfo.systemUptime + 2.0
-        scheduleFillReveal()
-    }
-
-    private func scheduleFillReveal() {
+    private func scheduleFillReveal(by deadline: TimeInterval) {
         fillWork?.cancel()
-        let delay = max(0, min(0.6, fillDeadline - ProcessInfo.processInfo.systemUptime))
+        let delay = max(0, min(0.6, deadline - ProcessInfo.processInfo.systemUptime))
         let work = DispatchWorkItem { [weak self] in
-            guard let self, self.fillPending else { return }
-            self.fillPending = false
+            guard let self, self.fillDeadline != nil else { return }
+            self.fillDeadline = nil
             _ = self.screen.handle("revealFill")
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-                self?.fillActive = false
+                self?.fillWork = nil
                 self?.screen.set("filling", .bool(false))
             }
         }
@@ -416,7 +405,7 @@ final class ChatListLoomBody {
 
     func flush() {
         guard let prepared = preparation.prepared.swap(nil) else { return }
-        defer { if fillPending { scheduleFillReveal() } }
+        defer { if let fillDeadline { scheduleFillReveal(by: fillDeadline) } }
         #if DEBUG
         defer { markLaunchRows(entries.count) }
         #endif
@@ -468,7 +457,7 @@ final class ChatListLoomBody {
             } catch { return resyncFull(scrollToTop: scrollToTop) }
             let hasRowOps = !delta.headOps.isEmpty || !delta.pinnedOps.isEmpty || !delta.restOps.isEmpty
             if hasRowOps || loomView.hasPendingUpdate || scrollToTop != nil || hold != nil || collapse != nil {
-                let structural = prepared.animated && !fillActive && !fillPending &&
+                let structural = prepared.animated && fillWork == nil &&
                     (delta.headOps.contains(where: \.changesStructure) || delta.pinnedOps.contains(where: \.changesStructure) || delta.restOps.contains(where: \.changesStructure))
                 let bannerInserted = delta.headOps.contains(where: ChatListLoomBody.insertsBanner)
                 finishRowUpdate(in: loomView, animated: bannerInserted || structural, scrollToTop: scrollToTop, hold: hold, collapse: collapse, keepsTop: atTop)
@@ -479,7 +468,10 @@ final class ChatListLoomBody {
         let hasChatRows = !hasPublishedChatRows && result.entries.values.contains { ChatListLoomRows.isNative($0.entry) }
         let firstChatSnapshot = !hasPublishedChatRows && loomView != nil && hasChatRows
         if !hasPublishedChatRows && !hasChatRows { sawLoadingRows = true }
-        if firstChatSnapshot && sawLoadingRows { startFirstFill() }
+        if firstChatSnapshot && sawLoadingRows {
+            _ = screen.handle("beginFill")
+            fillDeadline = ProcessInfo.processInfo.systemUptime + 2.0
+        }
         if let page {
             do { try page.set(["rows": current]) }
             catch let failure as PageFailure where failure.retry == .whenAvailable { return resyncFull(scrollToTop: scrollToTop) }
@@ -572,18 +564,10 @@ final class ChatListLoomBody {
         }
     }
 
-    private var focusPulseStart: TimeInterval?
-
     func pulseFocus(_ key: String) {
         let start = PlatformClock.now
-        focusPulseStart = start
-        screen.set("focusPulse", .record(["id": .string(key), "start": .double(start)]))
+        screen.handle("highlight", [.string(key), .double(start)])
         screen.platformView?.pulseFocus(id: "chatlist-focus-pulse", since: start)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-            guard let self, self.focusPulseStart == start else { return }
-            self.focusPulseStart = nil
-            self.screen.set("focusPulse", .null)
-        }
     }
 
     func highlight(_ key: String?) {

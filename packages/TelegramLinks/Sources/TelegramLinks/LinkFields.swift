@@ -48,6 +48,30 @@ struct LinkFields {
         }
     }
 
+    mutating func settings() -> InAppSettingsSection {
+        switch text() {
+        case "page": return .page(text(), focus: maybeText())
+        case "category": return .category(text(), focus: text(), stories: flag())
+        case "selectivePrivacy": return .selectivePrivacy(text())
+        case "business": return .business(focus: text())
+        case "editProfile": return .editProfile(focus: text())
+        case "devices": return .devices(nil)
+        case "privacy": return .privacy(nil)
+        case "terminateSessions": return .devices(.terminate_sessions)
+        case "passcode": return .privacy(.passcode)
+        case "twoStep": return .privacy(.two_step)
+        case "loginEmail": return .privacy(.email)
+        case "password": return .password
+        case "changeNumber": return .change_number
+        case "enableLog": return .enable_log
+        case "premium": return .premium
+        case "stars": return .stars(ton: flag(), topUp: flag())
+        case "sendGift": return .sendGift(stars: flag())
+        case "general": return .general
+        case let name: return InAppSettingsSection.Shortcut(rawValue: name).map(InAppSettingsSection.shortcut) ?? .general
+        }
+    }
+
     mutating func wallpaper() -> ParsedWallpaperLink {
         let slug = maybeText(), hasSettings = flag(), isBlurred = flag(), intensity: Int32? = maybeNumber(), rotation: Int32? = maybeNumber()
         var colors: [UInt32] = []

@@ -19,9 +19,8 @@ test "the hidden bar releases its entire inset" {
 }
 
 test "the tab bar receives the current host bounds together" {
-    set(width: 380, height: 700)
-    handle("hostResized")
-    expectEvent("size", args: [380, 700])
+    scenario("resized")
+    expect(element("tabbar").frame.width == 380 && element("tabbar").frame.height == 700)
     handle("hostInsetsChanged")
     expectEvent("insets")
 }

@@ -76,6 +76,39 @@ impl Upsampler {
     }
 }
 
+fn resample_reduced(mut from: i16, rest: &[i16], mut ph: i64, step_in: i64, step_out: i64) -> (Vec<i16>, i64, i16) {
+    let divisor = step_out as u32;
+    let half = divisor / 2;
+    let reciprocal = u64::MAX / u64::from(divisor) + 1;
+    let span = rest.len() as u128 * step_out as u128;
+    let count = if (ph as u128) < span {
+        ((span - 1 - ph as u128) / step_in as u128 + 1) as usize
+    } else {
+        0
+    };
+    let mut output = vec![0i16; count];
+    let mut out = 0;
+    for &to in rest {
+        if ph < step_out {
+            let base = i64::from(from) * step_out;
+            let delta = i64::from(to) - i64::from(from);
+            let delta_step = delta * step_in;
+            let mut value = base + delta * ph;
+            while ph < step_out {
+                let magnitude = value.unsigned_abs() as u32 + half;
+                let quotient = ((u128::from(magnitude) * u128::from(reciprocal)) >> 64) as i64;
+                output[out] = if value < 0 { -quotient } else { quotient } as i16;
+                out += 1;
+                ph += step_in;
+                value += delta_step;
+            }
+        }
+        ph -= step_out;
+        from = to;
+    }
+    (output, ph, from)
+}
+
 /// Any rate to any rate by straight lines; the phase is carried between calls.
 pub struct LinearResampler {
     input_rate: i64,
@@ -96,11 +129,11 @@ impl LinearResampler {
             return Vec::new();
         }
         let mut from = self.previous.unwrap_or(first);
-        let expected = (input.len() as u64).saturating_mul(output_rate as u64) / input_rate as u64;
-        let mut output = Vec::with_capacity(expected.min(1 << 24) as usize + 1);
         let mut phase = self.phase;
         let rest = &input[usize::from(self.previous.is_none())..];
         if input_rate % output_rate == 0 {
+            let expected = (input.len() as u64).saturating_mul(output_rate as u64) / input_rate as u64;
+            let mut output = Vec::with_capacity(expected.min(1 << 24) as usize + 1);
             for &to in rest {
                 if phase == 0 {
                     output.push(from);
@@ -113,6 +146,21 @@ impl LinearResampler {
             self.previous = Some(from);
             return output;
         }
+        let (mut a, mut b) = (input_rate, output_rate);
+        while b != 0 {
+            (a, b) = (b, a % b);
+        }
+        let step_in = input_rate / a;
+        let step_out = output_rate / a;
+        let ph = phase / a;
+        if step_out <= i64::from(u32::MAX / 32_769) {
+            let (output, next_phase, last) = resample_reduced(from, rest, ph, step_in, step_out);
+            self.phase = next_phase * a;
+            self.previous = Some(last);
+            return output;
+        }
+        let expected = (input.len() as u64).saturating_mul(output_rate as u64) / input_rate as u64;
+        let mut output = Vec::with_capacity(expected.min(1 << 24) as usize + 1);
         for &to in rest {
             while phase < output_rate {
                 let value = i64::from(from) * (output_rate - phase) + i64::from(to) * phase;

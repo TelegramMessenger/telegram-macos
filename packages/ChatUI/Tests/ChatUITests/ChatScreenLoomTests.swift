@@ -102,21 +102,27 @@ final class ChatScreenLoomTests: XCTestCase {
     func testTheDocumentPlacesTopicsAndTheThemeSelectorAndReportsTheirSizes() throws {
         let slots = ChatScreenSlots(), bounds = NSMakeRect(0, 0, 600, 700), root = try chatScreenSlotRoot(bounds, slots: slots)
         slots.ensure(in: root)
-        let layout = try XCTUnwrap(ChatScreenLoomLayout(view: root)), document = try LoomCompiler.compile("Rect().fillWidth().fillHeight()")
+        let document = try LoomCompiler.compile("Rect().fillWidth().fillHeight()")
         var facts = screenFacts; facts.w = 600
-        func place(_ duration: Double = 0) throws {
-            _ = try XCTUnwrap(layout.request("place", [facts.loomValue, .record([:]), ["duration": .double(duration), "curve": "easeOut"]])); root.updateNow()
+        var placement: LoomRecord?
+        root.onEmit = { name, args in
+            if name == "screenResult", case let .record(record)? = args.first { placement = record }
         }
-        root.onEmit = { [weak layout] in _ = layout?.receive($0, $1) }
+        func place(_ duration: Double = 0) throws {
+            placement = nil
+            XCTAssertTrue(root.dispatch("place", [facts.loomValue, .record([:]), ["duration": .double(duration), "curve": "easeOut"]]))
+            _ = try XCTUnwrap(placement)
+            root.updateNow()
+        }
         func column() -> NSRect? { root.element(withId: "screen.topics").map { root.rect(of: $0) } }
         let selector = LoomViewSlot(LoomPlatformView.openPage(document: document, frame: .zero))
-        _ = layout.request("topics", [.record(["layout": "vertical"])])
+        _ = root.dispatch("topics", [.record(["layout": "vertical"])])
         slots.show(selector, slot: .overlay, as: .selector); try place()
         XCTAssertEqual(column(), NSMakeRect(12, 62, 80, 628))
         XCTAssertEqual(selector.view.frame, NSMakeRect(0, 470, 600, 230))
         slots.show(nil, slot: .overlay, as: .selector); try place(0.2)
         XCTAssertEqual(column(), NSMakeRect(12, 62, 80, 576))
-        _ = layout.request("topics", [.record([:])]); try place()
+        _ = root.dispatch("topics", [.record([:])]); try place()
         XCTAssertTrue(column() == nil && !slots.contains(ObjectIdentifier(selector.view)))
     }
 
@@ -125,15 +131,22 @@ final class ChatScreenLoomTests: XCTestCase {
     }
 
     func testStandaloneLayoutReadsBundledMetadataAndReceivesUnreadButtons() throws {
-        let layout = try XCTUnwrap(ChatScreenLoomLayout())
+        let document = try LoomScreenSource.bundled(id: "chat.screen", bundle: LoomChatRows.bundle).bundledDocument()
+        let layout = LoomRules(document: document, trust: .app)
+        var result: LoomRecord?
+        layout.onEmit = { name, args in
+            if name == "screenResult", case let .record(record)? = args.first { result = record }
+        }
         var facts = screenFacts
         facts.w = 480
         facts.panels = [["key": "p", "kind": "pinned"], ["key": "b", "kind": "botmanager"]]
-        _ = layout.request("unread", [ChatUnreadCounts(reactions: 2, pollVotes: 1).loomValue])
-        let plan = try XCTUnwrap(layout.request("resolve", [facts.loomValue, .record([:])]))
+        XCTAssertTrue(layout.handle("unread", [ChatUnreadCounts(reactions: 2, pollVotes: 1).loomValue]))
+        result = nil
+        XCTAssertTrue(layout.handle("resolve", [facts.loomValue, .record([:])]))
+        let plan = try XCTUnwrap(result)
         let buttons = try XCTUnwrap(plan.record("chrome")["nav"]?.asList)
         XCTAssertEqual(buttons.map { field($0, "id") }, [.string("reactions"), .string("pollVotes")])
-        XCTAssertEqual(try LoomScreenSource.bundled(id: "chat.screen", bundle: LoomChatRows.bundle).bundledDocument().meta["extendsBehindNavigationHeaders"], .bool(true))
+        XCTAssertEqual(document.meta["extendsBehindNavigationHeaders"], .bool(true))
     }
 }
 

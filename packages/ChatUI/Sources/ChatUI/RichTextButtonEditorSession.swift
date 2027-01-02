@@ -103,13 +103,13 @@ private final class ButtonPreviewMeasurement {
             return metrics.value
         }
         let laidOut = layout(spec: spec, width: width)
-        guard case let .buttonRow(row)? = laidOut.layout.items.first, let entry = row.buttons.first else { return .null }
+        guard case let .buttonRow(row)? = laidOut.layout?.items.first, let entry = row.buttons.first else { return .null }
         let value = previewValue(entry.attachment, size: entry.frame.size, palette: laidOut.theme)
         metrics = (spec, width, appearance, value)
         return value
     }
 
-    private func layout(spec: RichTextButtonPreview.Spec, width: CGFloat) -> RichTextPreviewLayout {
+    private func layout(spec: RichTextButtonPreview.Spec, width: CGFloat) -> ArticlePreviewLayout {
         preview.layout(key: spec, width: width) {
             let action: ButtonAction
             switch spec.actionKind {

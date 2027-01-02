@@ -16,17 +16,22 @@ final class ChatListStoriesStrip {
     private let screen: LoomEmbeddedScreen
     private var menuRevision = 0
     private var menuAction: ((String) -> Void)?
-    private var item: StoryListChatListRowItem?
-    private var entries: [StoryStripEntry] = []
+    private let actions: PeerListActions
+    private var subscriptions: EngineStorySubscriptions?
+    private var accountTitle: String?
+    private var isArchive = false
+    private var composes = false
     private var isUploading = false
-    private var opening: String?
+    private var opening: EnginePeer.Id?
     private var lastTheme: TelegramPresentationTheme?
     private var themeVersion = 0
 
     var view: any LoomPageView { screen.platformView }
 
-    init?(frame: NSRect, context: any AccountContextProtocol, environment: LoomUIEnvironment? = nil) {
-        guard let environment = environment ?? (context as? LoomUIContextProviding)?.loomUI else { return nil }
+    init?(frame: NSRect, arguments: PeerListActions) {
+        let context = arguments.context
+        guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
+        actions = arguments
         self.context = context
         images = StoryStripImages(context: context)
         guard let screen = LoomEmbeddedScreen(.bundled(id: "chatlist.stories-strip", bundle: .module), environment: environment, account: context, frame: frame, images: images) else { return nil }
@@ -34,7 +39,7 @@ final class ChatListStoriesStrip {
         screen.set("composeShader", .bool(LoomShaders.isAvailable))
         view.layer?.masksToBounds = false
         view.horizontalScrollClaim = { [weak self] point in
-            guard let self, let item = self.item, item.progress > 0 else { return false }
+            guard let self, self.actions.storyReveal.fraction > 0 else { return false }
             return self.view.bounds.contains(self.view.convert(point, from: nil))
         }
         screen.onEvent = { [weak self] event, args in self?.handle(event, args.first?.asString ?? "") }
@@ -44,24 +49,67 @@ final class ChatListStoriesStrip {
         uploadDisposable.dispose()
     }
 
+    private func peer(_ id: EnginePeer.Id) -> EnginePeer? {
+        guard let subscriptions else { return nil }
+        if accountTitle != nil, let account = subscriptions.accountItem, account.peer.id == id { return account.peer }
+        return subscriptions.items.first { $0.storyCount > 0 && $0.peer.id == id }?.peer
+    }
+
     private func handle(_ event: String, _ id: String) {
-        let entry = entries.first { $0.id == id }
+        let entry = Int64(id).flatMap { peer(EnginePeer.Id($0)) }
         switch (event, entry) {
-        case ("reveal", _): item?.reveal()
+        case ("reveal", _): actions.revealStoriesState()
         case ("loadMore", _): context.account.filteredStorySubscriptionsContext?.loadMore()
         case ("storyMenuSelection", _): menuAction?(id)
-        case let ("open", entry?): open(entry)
-        case let ("compose", entry?): AppActions.perform(.featureShowStoryCreator, context, (context.window, sourceView(entry.story.peer.id), nil))
-        case let ("menu", entry?): menu(entry)
+        case let ("open", peer?): open(peer.id, id: id)
+        case let ("compose", peer?): AppActions.perform(.featureShowStoryCreator, context, (context.window, sourceView(peer.id), nil))
+        case let ("menu", peer?): menu(peer, id: id)
         default: break
         }
     }
 
-    func set(item: StoryListChatListRowItem, size: CGSize? = nil, animated: Bool) {
-        let previous = self.item, title = L.storyList.myStory
-        self.item = item
-        let changed = previous?.state != item.state || previous?.state.accountItem?.hasPending != item.state.accountItem?.hasPending
-            || previous?.isArchive != item.isArchive || previous?.showsAddStory != item.showsAddStory || entries.first.map { $0.mine && $0.title != title } == true
+    func set(_ state: EngineStorySubscriptions, panels: ChatListSlots, animated: Bool) {
+        let first = subscriptions == nil
+        let title = panels["storyAccount"] ? L.storyList.myStory : nil
+        let changed = subscriptions != state || subscriptions?.accountItem?.hasPending != state.accountItem?.hasPending
+            || accountTitle != title || composes != panels["addStory"] || isArchive != panels["archive"]
+        guard changed else { return }
+        subscriptions = state
+        accountTitle = title
+        isArchive = panels["archive"]
+        composes = panels["addStory"]
+        screen.set("composes", .bool(composes))
+        resize(width: view.frame.width, animated: animated)
+        var peers: [EngineRawPeer] = []
+        var rows: [Value] = []
+        peers.reserveCapacity(state.items.count + 1)
+        rows.reserveCapacity(state.items.count + 1)
+        func append(_ story: EngineStorySubscriptions.Item, mine: Bool, composer: Bool, title: String) {
+            peers.append(story.peer._asPeer())
+            rows.append(.record([
+                "id": .string(String(story.peer.id.toInt64())), "title": .string(title), "mine": .bool(mine),
+                "opensComposer": .bool(composer), "storyCount": .int(story.storyCount), "unseenCount": .int(story.unseenCount),
+                "unseen": .bool(story.hasUnseen), "closeFriends": .bool(story.hasUnseenCloseFriends), "live": .bool(story.hasLiveItems),
+            ]))
+        }
+        if let title, let account = state.accountItem {
+            append(account, mine: true, composer: panels["storyComposer"], title: title)
+        }
+        for story in state.items where story.storyCount > 0 {
+            append(story, mine: false, composer: false, title: story.peer._asPeer().compactDisplayTitle)
+        }
+        images.avatars.replacePeers(peers)
+        screen.handle("show", [.list(rows), .bool(state.hasMoreToken != nil)])
+        if opening.map({ peer($0) == nil }) == true {
+            opening = nil
+            screen.set("loadingId", .null)
+        }
+        if view.hasPendingUpdate { view.updateNow() }
+        if first && !isArchive { followUpload() }
+    }
+
+    func resize(width: CGFloat, animated: Bool? = nil) {
+        let progress = actions.storyReveal.fraction
         if lastTheme !== theme {
             lastTheme = theme
             themeVersion &+= 1
@@ -71,21 +119,14 @@ final class ChatListStoriesStrip {
         }
         screen.set("backingScale", .double(Double(view.window?.backingScaleFactor ?? System.backingScale)))
         screen.set("systemScale", .double(Double(System.backingScale)))
-        screen.set("composes", .bool(item.showsAddStory))
-        let size = CGSize(width: max(300, size?.width ?? view.frame.width), height: size?.height ?? item.height)
+        let size = CGSize(width: max(300, width), height: 30 + 36 * progress)
         if view.frame.size != size { view.setFrameSize(size) }
-        screen.handle("resize", [.double(Double(size.width)), .double(Double(size.height)), .double(Double(item.progress)), .bool(animated && changed)])
-        if changed {
-            entries = StoryStripEntry.all(item.state, account: item.displayedAccountItem, showsAddStory: item.showsAddStory, accountTitle: title, title: { $0._asPeer().compactDisplayTitle })
-            images.avatars.replacePeers(entries.map { $0.story.peer._asPeer() })
-            screen.handle("show", [.list(entries.map(\.record)), .bool(item.state.hasMoreToken != nil)])
-        }
-        if item.progress < 1 || opening.map({ id in !entries.contains { $0.id == id } }) == true {
+        screen.handle("resize", [.double(size.width), .double(size.height), .double(progress), .bool(animated ?? false)])
+        if progress < 1 && opening != nil {
             opening = nil
             screen.set("loadingId", .null)
         }
-        if view.hasPendingUpdate { view.updateNow() }
-        if previous == nil, !item.isArchive { followUpload() }
+        if animated == nil && view.hasPendingUpdate { view.updateNow() }
     }
 
     private func followUpload() {
@@ -101,38 +142,45 @@ final class ChatListStoriesStrip {
             }))
     }
 
-    private func open(_ entry: StoryStripEntry) {
-        guard let item, item.progress == 1 else { return }
-        item.open(.init(peerId: entry.story.peer.id, id: nil, messageId: nil, transitionSlot: { [weak self] peerId, _, _ in
+    private func open(_ peerId: EnginePeer.Id, id: String) {
+        guard actions.storyReveal.fraction == 1 else { return }
+        actions.openStory(.init(peerId: peerId, id: nil, messageId: nil, transitionSlot: { [weak self] peerId, _, _ in
             self?.sourceView(peerId).map(ObjectIdentifier.init)
         }, setProgress: { [weak self] signal in
-            self?.opening = entry.id
+            self?.opening = peerId
             self?.screen.set("loadingId", .null)
             trackStoryOpening(signal) { [weak self] loading in
-                guard let self, self.opening == entry.id else { return }
-                self.screen.set("loadingId", loading ? .string(entry.id) : .null)
+                guard let self, self.opening == peerId else { return }
+                self.screen.set("loadingId", loading ? .string(id) : .null)
             }
-        }), false, item.isArchive)
+        }), false, isArchive)
     }
 
     private func sourceView(_ peerId: EnginePeer.Id) -> PlatformHost? {
-        guard let entry = entries.first(where: { $0.story.peer.id == peerId }) else { return nil }
-        screen.handle("bringIntoView", [.string(entry.id)])
+        guard peer(peerId) != nil else { return nil }
+        let key = String(peerId.toInt64())
+        screen.handle("bringIntoView", [.string(key)])
         view.updateNow()
-        let id = "story-avatar-" + entry.id
+        let id = "story-avatar-" + key
         return view.pageRect(id: id)?.intersects(view.bounds) == true ? view.interactionView(id: id) : nil
     }
 
-    private func menu(_ entry: StoryStripEntry) {
-        guard item?.progress == 1, view.window != nil, !LoomMenuPresenter.isShown else { return }
-        let input = entry.menu(account: context.peerId)
+    private func menu(_ peer: EnginePeer, id: String) {
+        guard actions.storyReveal.fraction == 1, view.window != nil, !LoomMenuPresenter.isShown else { return }
+        let channel = peer._asPeer() as? TelegramChannel
+        let user = peer._asPeer() as? TelegramUser
+        let broadcast = if case .broadcast? = channel?.info { true } else { false }
+        let input = Value.record([
+            "owner": .bool(peer.id == context.peerId), "service": .bool(peer.isService), "channel": .bool(broadcast),
+            "supergroup": .bool(channel != nil && !broadcast), "archived": .bool(user?.storiesHidden ?? channel?.storiesHidden ?? false),
+        ])
         menuRevision &+= 1
         let revision = menuRevision
         menuAction = { [context] action in
-            StoryListChatListRowItem.performStoryMenuAction(action, peer: entry.story.peer, context: context)
+            Self.performStoryMenuAction(action, peer: peer, context: context)
         }
         let event = view.menuInput ?? Platform.current.input.currentEvent
-        var options = LoomMenuOptions(event: event, anchor: view.popoverAnchor(id: "story-card-" + entry.id))
+        var options = LoomMenuOptions(event: event, anchor: view.popoverAnchor(id: "story-card-" + id))
         options.onClose = { [weak self] in
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.menuRevision == revision else { return }

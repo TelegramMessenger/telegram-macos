@@ -5,7 +5,10 @@ import TelegramContext
 import InputDataUI
 
 func topicShareLink(prefix: String, publicAddress: String?, groupId: Int64, threadId: Int64) -> String {
-    PeerInfoRowPolicy.shareLink(prefix: prefix, address: publicAddress, peer: String(groupId), thread: String(threadId))
+    PeerInfoStructure.resolve("share", .record([
+        "prefix": .string(prefix), "address": .optionalString(publicAddress),
+        "peer": .string(String(groupId)), "thread": .string(String(threadId)),
+    ]), document: "peer.info.row-policy", environment: LoomStrings.shared).asString ?? ""
 }
 
 final class TopicInfoArguments<Context: AccountContextProtocol>: PeerInfoArguments<Context> {
@@ -41,13 +44,17 @@ func topicInfoEntries<Context: AccountContextProtocol>(
     guard let group = peerViewMainPeer(view), let arguments = arguments as? TopicInfoArguments<Context>,
           let state = arguments.state as? TopicInfoState else { return [] }
     arguments.threadData = threadData
-    let link = topicShareLink(prefix: arguments.context.meUrlPrefix, publicAddress: group.addressName, groupId: group.id.id._internalGetInt64Value(), threadId: state.threadId)
-    let plan = PeerInfoStructure.record("topicProfile", ["loaded": .bool(mediaTabsData.loaded && arguments.profileSession?.mediaController != nil), "collections": .int(mediaTabsData.collections.count)], environment: LoomStrings.shared)
+    let plan = PeerInfoStructure.record("topicProfile", [
+        "loaded": .bool(mediaTabsData.loaded && arguments.profileSession?.mediaController != nil), "collections": .int(mediaTabsData.collections.count),
+        "prefix": .string(arguments.context.meUrlPrefix), "address": .optionalString(group.addressName),
+        "peer": .string(String(group.id.id._internalGetInt64Value())), "thread": .string(String(state.threadId)),
+    ], environment: LoomStrings.shared)
     return PeerInfoEntry.Content.entries(plan, arguments) { key, role in
         switch key {
         case "header": return .header(arguments, .init(view: view, matchesSingleMissingPeer: true), thread: threadData, threadId: state.threadId, threadPeer: threadPeer)
         case "shareLink":
-            return .init([link]) { [arguments] entry, size in
+            let link = role["text"]?.asString ?? ""
+            return .init { [arguments] entry, size in
                 TextAndLabelItem(size, stableId: entry.stableId.hashValue, label: entry.title, copyMenuText: role["copy"]?.asString ?? "", text: link, context: arguments.context, viewType: entry.viewType, isTextSelectable: false, callback: { [weak arguments] in
                     arguments?.showShareLink(link)
                 }, selectFullWord: true, _copyToClipboard: { [weak arguments] in arguments?.copy(link) })

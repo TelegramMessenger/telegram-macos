@@ -160,9 +160,16 @@ on removeConfirmed() {
     let current = map(serverList(known), "id")
     for id in ids { if contains(current, id) { proxy.remove(id) } }
 }
+state removeAsking = false
 on askRemove(id) {
     let server = first(serverList(known), server => server.id == id)
-    if server != nil && (await ui.ask(removals.proxy(serverEndpoint(server)))).ok { proxy.remove(id) }
+    if server != nil && !removeAsking {
+        removeAsking = true
+        var answer = nil
+        try { answer = await ui.ask(removals.proxy(serverEndpoint(server))) } catch _ {}
+        removeAsking = false
+        if answer != nil && answer.ok { proxy.remove(id) }
+    }
 }
 on proxyImportFailed() { ui.toast(l10n("ProxySettings.InvalidClipboard")) }
 

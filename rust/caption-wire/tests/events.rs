@@ -51,3 +51,32 @@ fn nonfinite_times_and_probabilities_are_rejected_before_writing() {
         assert_eq!(encode_events(&[Event::EndOfTurn { at: 1.0, probability: value }]), None);
     }
 }
+
+#[test]
+fn events_outside_the_limits_are_rejected() {
+    fn words(count: usize, text: usize) -> Vec<Word<'static>> {
+        vec![Word { text: "a".repeat(text).into(), start: 0.0, end: 0.0, join: false }; count]
+    }
+    let written = |events: &[Event]| encode_events(events).is_some();
+    assert!(written(&[Event::Commit(words(MAXIMUM_WORDS, 0))]));
+    assert!(!written(&[Event::Commit(words(1, 0)), Event::Partial { open: words(MAXIMUM_WORDS - 1, 0), tail: words(1, 0) }]));
+    assert!(written(&[Event::Commit(words(1, MAXIMUM_TEXT_BYTES))]));
+    assert!(!written(&[Event::Commit(words(1, MAXIMUM_TEXT_BYTES + 1))]));
+    assert!(!written(&[Event::Commit(words(300, 4000))]));
+    assert!(!written(&vec![Event::Language("en".into()); MAXIMUM_EVENTS + 1]));
+    for time in [f32::NAN, f32::INFINITY] {
+        assert!(!written(&[Event::EndOfTurn { at: time, probability: 0.0 }]));
+        assert!(!written(&[Event::Commit(vec![Word { text: "a".into(), start: 0.0, end: time, join: false }])]));
+    }
+}
+
+#[test]
+fn forged_events_are_rejected() {
+    let commit = encode_events(&[Event::Commit(vec![Word { text: "Привіт".into(), start: 0.25, end: 0.5, join: true }])]).unwrap();
+    for (index, byte) in [(commit.len() - 1, 2), (4, 9)] {
+        let mut forged = commit.clone();
+        forged[index] = byte;
+        assert_eq!(decode_events(&forged), None, "{index}");
+    }
+    assert_eq!(decode_events(&[255, 255, 255, 255, 1]), None);
+}

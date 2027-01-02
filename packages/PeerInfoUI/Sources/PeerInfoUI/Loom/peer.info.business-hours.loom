@@ -81,7 +81,7 @@ func hoursClockMinutes(days) = reduce(days, [], (minutes, day) =>
     reduce(day.intervals, minutes, (minutes, interval) => minutes + [interval.start, interval.end]))
 
 func planBusinessHours(d) {
-    let now = wrappedMinute(d.weekMinute, minutesPerWeek)
+    let now = wrappedMinute(floor(d.weekMinute), minutesPerWeek)
     let intervals = businessIntervals(d.intervals)
     let open = any(intervals, interval => coversMinute(interval, now) || coversMinute(interval, now + minutesPerWeek))
     let next = open || count(intervals) == 0 ? nil
@@ -92,7 +92,7 @@ func planBusinessHours(d) {
     let today = d.local ? hoursToday(shifted, wrappedMinute(now + d.localOffset, minutesPerWeek)) : hoursToday(days, now)
     let business = clockDays(days)
     let local = sameWeek ? business : clockDays(shifted)
-    let clockMinutes = hoursClockMinutes(sameWeek ? business : business + local)
+    let clockMinutes = unique(hoursClockMinutes(sameWeek ? business : business + local))
     return ["open": open, "next": next, "openingSeconds": next != nil && next >= 360 ? next * 60 : nil,
         "shiftOpeningDate": !d.local, "business": business, "local": local, "clockMinutes": clockMinutes,
         "localOffset": d.localOffset, "showLocal": d.local, "revealed": d.revealed, "today": today]

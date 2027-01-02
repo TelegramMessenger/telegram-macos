@@ -41,6 +41,7 @@
  "scenarios": {
   "noAnswer": {"libraries": {"channelAdmins.setSignatures": {"value": null, "delayMs": 45000}, "channelAdmins.toggleAntispam": {"value": null, "delayMs": 45000}}},
   "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
+  "slowConfirmed": {"libraries": {"ui.ask": {"value": {"ok": true}, "delayMs": 100}}},
   "channel": {
    "state": {
     "data": {

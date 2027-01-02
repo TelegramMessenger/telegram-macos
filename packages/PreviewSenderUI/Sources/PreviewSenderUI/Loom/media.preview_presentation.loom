@@ -17,26 +17,46 @@ on reconcileCollage(mode, urlsCanCollage, mediaOnlyOptions) {
     decision = canCollageState(false, mode, urlsCanCollage, mediaOnlyOptions)
 }
 
-on delivery(mode, grouped, count, paid, above) {
+on delivery(mode, grouped, count, paid, above, firstTakesCaption, slowMode, typedLength, hasText, price, balance, parts) {
     let album = grouped && count > 1
+    let canCaption = canHaveCaptionState(false, count, firstTakesCaption, grouped)
+    let separate = separateComment(canCaption, grouped, count, hasText)
+    let messages = messageCount(count, separate, parts)
+    let stars = paidStarsTotal(price ?? 0, messages)
     decision = [
         "album": album,
-        "stride": album && paid ? 10 : max(1, count),
-        "leading": mode == "media" && above
+        "stride": album && paid ? albumLimit() : max(1, count),
+        "leading": captionLeads(mode, above),
+        "separate": separate,
+        "blocked": slowMode == "locked" ? "locked" : slowModeBlocksCaption(slowMode == "active", canCaption, count, typedLength) ? "caption" : "",
+        "payment": price != nil && messages > 0 ? ["messages": messages, "stars": stars, "covered": balance == nil || balance >= stars] : nil
     ]
 }
 
-on planRows(mode, grouped, starts, urlCount, windowHeight, composerHeight, singlePreview) {
+on planRows(mode, grouped, standalone, mediaCount, urlCount, windowHeight, composerHeight, singlePreview) {
     let archive = mode == "archive"
-    let count = min(len(starts), archive ? 1 : urlCount)
+    let count = min(mediaCount, archive ? 1 : urlCount)
     let album = mode == "media" && grouped && (singlePreview != true || count > 1)
+    if album {
+        decision = []
+        var start = 0
+        for index in standalone + [count] {
+            if index >= start && index <= count {
+                for i in range(ceil((index - start) / albumLimit())) {
+                    decision.append(start + i * albumLimit())
+                }
+                if index < count { decision.append(index) }
+                start = index + 1
+            }
+        }
+    }
     decision = [
         "kind": archive ? "archive" : (album ? "album" : "single"),
         "count": count,
-        "starts": filter(range(count), i => !album || starts[i]),
+        "starts": album ? decision : range(count),
         "previewWidth": singlePreview == true && album ? 308 : 320,
         "showsRenderingPreview": mode == "media",
-        "maxHeight": archive || (!album && len(starts) == 1) ? maximumSingleHeight(windowHeight, composerHeight) : nil
+        "maxHeight": archive || (!album && mediaCount == 1) ? maximumSingleHeight(windowHeight, composerHeight) : nil
     ]
 }
 

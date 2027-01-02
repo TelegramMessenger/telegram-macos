@@ -92,6 +92,9 @@ func addSubmenuItems(gift) = [
     "id": "c:\(c.id)",
     "checked": contains(gift.collectionIds, c.id)
 ])
+
+func giftHidden(gift) = gift.saved == nil ? gift.invisible : !gift.saved
+
 func giftMenuItems(gift) = [
     ["title": l10n("PeerMedia.Gifts.Collection.Context.AddToCollection"), "icon": "menu_add_to_folder", "items": addSubmenuItems(gift)],
     ["separator": true]
@@ -103,7 +106,7 @@ func giftMenuItems(gift) = [
         ["title": l10n("Modal.CopyLink"), "id": "copy", "icon": "menu_copy"]
     ]
 ) : []) + [
-    ["title": (gift.saved == nil ? gift.invisible : !gift.saved) ? l10n("Gift.Context.Show") : l10n("Gift.Context.Hide"), "id": "visibility", "icon": (gift.saved == nil ? gift.invisible : !gift.saved) ? "menu_show" : "menu_hide"]
+    ["title": giftHidden(gift) ? l10n("Gift.Context.Show") : l10n("Gift.Context.Hide"), "id": "visibility", "icon": giftHidden(gift) ? "menu_show" : "menu_hide"]
 ] + (gift.isUnique ? [
     ["title": l10n("Gift.Context.Transfer"), "id": "transfer", "icon": "menu_transfer"]
 ] : [])
@@ -170,7 +173,7 @@ on giftMenu(key) {
     let gift = findGift(key)
     if gift != nil && gift.hasReference {
         menuGiftKey = key
-        menuGiftState = ["pinned": gift.pinned, "worn": gift.giftId == data.wornGiftId, "collections": gift.collectionIds]
+        menuGiftState = ["pinned": gift.pinned, "worn": gift.giftId == data.wornGiftId, "hidden": giftHidden(gift), "collections": gift.collectionIds]
         ui.menu("giftMenuPicked", giftMenuItems(gift))
     }
 }
@@ -211,6 +214,7 @@ on giftMenuPicked(action) {
             let link = collectibleLink(data.linkPrefix, gift.slug)
             if gift.isUnique && link != "" { ui.copy(link, l10n("Context.Alert.Copied")) }
         } else if action == "visibility" {
+            if shown != nil && shown.hidden != giftHidden(gift) { return }
             gifts.toggleSaved(gift.key)
         } else if action == "transfer" {
             navigate.transferGift(gift.key)

@@ -1,29 +1,9 @@
 import Foundation
 
-public enum PlatformMoviePlaybackEvent: Equatable {
-    case ready(duration: Double)
-    case ended
-    case failed
-}
-
-public protocol PlatformMoviePlayback: AnyObject {
-    var time: Double { get }
-    func play()
-    func pause()
-    func seek(to seconds: Double, tolerance: Double, completion: @escaping (Bool) -> Void)
-    func setVolume(_ volume: Float)
-    func close()
-}
-
-public typealias PlatformMoviePlaybackOpener = (URL, PlatformVideoSurface, DispatchQueue, @escaping (PlatformMoviePlaybackEvent) -> Void) -> PlatformMoviePlayback?
-
-public typealias PlatformDecodedPlaybackOpener = (PlatformMediaDecoding, URL, PlatformVideoSurface, DispatchQueue, @escaping (PlatformMoviePlaybackEvent) -> Void) -> PlatformMoviePlayback?
-
 public final class PortableMediaPlayer: PlatformMediaPlayer {
-    typealias Opener = (PlatformMediaSource, PlatformVideoSurface, DispatchQueue, @escaping (PlatformMoviePlaybackEvent) -> Void) -> (movie: PlatformMoviePlayback, film: MediaFilm?)?
     typealias Schedule = (Double, @escaping () -> Void) -> PlatformObservation
 
-    private final class Screen: PlatformVideoSurface {
+    final class Screen: PlatformVideoSurface {
         private let surface: PlatformVideoSurface
         private let lock = NSLock()
         private var isOpen = true
@@ -45,14 +25,13 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
 
     private struct Seek {
         let seconds: Double
-        let tolerance: Double
         let completion: ((Bool) -> Void)?
     }
 
     private final class Item {
         let screen: Screen
-        var movie: PlatformMoviePlayback?
-        var film: MediaFilm?
+        let film: MediaFilm
+        var movie: PortableMoviePlayback?
         var duration: Double?
         var hasFailed = false
         var forwardEnd: Double?
@@ -61,7 +40,7 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
         var waiting: Seek?
         var rest: Double?
 
-        init(_ screen: Screen) { self.screen = screen }
+        init(_ screen: Screen, _ film: MediaFilm) { (self.screen, self.film) = (screen, film) }
 
         var isSeeking: Bool { running != nil || waiting != nil }
         var end: Double? { [duration, forwardEnd].compactMap { $0 }.min() }
@@ -77,8 +56,9 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
 
     private static let slack = 0.002
     private let surface: PlatformVideoSurface
-    private let open: Opener
-    private let queue: DispatchQueue
+    private let decoder: PlatformMediaDecoding
+    private let pictures: PlatformPictures
+    private let makeSound: () -> PortableSoundClock
     private let schedule: Schedule
     private var item: Item?
     private var stop: PlatformObservation?
@@ -88,35 +68,15 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
     private var reportedPlayback = PlatformPlaybackStatus.paused
     public private(set) var isPlaying = false
 
-    public var videoGravity = PlatformMediaPlaybackRules.gravity(fill: true) { didSet { surface.setAspectFill(videoGravity == .resizeAspectFill) } }
     public var isMuted = false { didSet { sendVolume() } }
     public var volume: Float = 1 { didSet { sendVolume() } }
 
-    public convenience init(surface: PlatformVideoSurface, open: @escaping PlatformMoviePlaybackOpener) {
-        self.init(surface: surface, queue: .main, open: open, schedule: PlatformTimer.onMain)
+    public convenience init(surface: PlatformVideoSurface, decoder: PlatformMediaDecoding, pictures: PlatformPictures = Platform.current.pictures) {
+        self.init(surface: surface, decoder: decoder, pictures: pictures, makeSound: { PortableSoundClock(audio: Platform.current.audio) }, schedule: PlatformTimer.onMain)
     }
 
-    public convenience init(surface: PlatformVideoSurface, decoder: PlatformMediaDecoding, pictures: PlatformPictures = Platform.current.pictures,
-                            open: @escaping PlatformDecodedPlaybackOpener = PortableMoviePlayback.init) {
-        self.init(surface: surface, queue: .main, decoder: decoder, pictures: pictures, open: open, schedule: PlatformTimer.onMain)
-    }
-
-    convenience init(surface: PlatformVideoSurface, queue: DispatchQueue, open: @escaping PlatformMoviePlaybackOpener, schedule: @escaping Schedule) {
-        self.init(surface: surface, queue: queue, source: { source, screen, queue, send in
-            guard case let .url(url) = source else { return nil }
-            return open(url, screen, queue, send).map { ($0, nil) }
-        }, schedule: schedule)
-    }
-
-    convenience init(surface: PlatformVideoSurface, queue: DispatchQueue, decoder: PlatformMediaDecoding, pictures: PlatformPictures, open: @escaping PlatformDecodedPlaybackOpener, schedule: @escaping Schedule) {
-        self.init(surface: surface, queue: queue, source: { source, screen, queue, send in
-            guard let film = MediaFilm(source, decoder.playing, pictures) else { return nil }
-            return open(film, film.url, screen, queue, send).map { ($0, film) }
-        }, schedule: schedule)
-    }
-
-    private init(surface: PlatformVideoSurface, queue: DispatchQueue, source: @escaping Opener, schedule: @escaping Schedule) {
-        (self.surface, self.queue, open, self.schedule) = (surface, queue, source, schedule)
+    init(surface: PlatformVideoSurface, decoder: PlatformMediaDecoding, pictures: PlatformPictures, makeSound: @escaping () -> PortableSoundClock, schedule: @escaping Schedule) {
+        (self.surface, self.decoder, self.pictures, self.makeSound, self.schedule) = (surface, decoder, pictures, makeSound, schedule)
     }
 
     deinit {
@@ -137,19 +97,18 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
 
     public func load(_ source: PlatformMediaSource) {
         unload()
-        let item = Item(Screen(surface))
+        guard let film = MediaFilm(source, decoder.playing, pictures) else { return pause() }
+        let item = Item(Screen(surface), film)
         self.item = item
-        let opened = open(source, item.screen, queue) { [weak self, weak item] event in
+        item.movie = PortableMoviePlayback(film, film.url, item.screen, .main, sound: makeSound()) { [weak self, weak item] event in
             guard let self, let item, self.item === item else { return }
             self.receive(event, item)
         }
-        guard let opened else { return clear() }
-        (item.movie, item.film) = opened
         sendVolume()
     }
 
-    public func setAspectFill(_ fill: Bool) { videoGravity = PlatformMediaPlaybackRules.gravity(fill: fill) }
-    public func setVideoComposition(_ composition: PlatformVideoComposition?) { item?.film?.show((composition as? PortableMediaComposition)?.rule ?? .plain) }
+    public func setAspectFill(_ fill: Bool) { surface.setAspectFill(fill) }
+    public func setVideoComposition(_ composition: PlatformVideoComposition?) { item?.film.show((composition as? PortableMediaComposition)?.rule ?? .plain) }
 
     public func clear() {
         pause()
@@ -183,27 +142,27 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
 
     public func seek(to seconds: Double, tolerance: Double, completion: ((Bool) -> Void)?) {
         guard let item, seconds.isFinite, !item.hasFailed else {
-            if let completion { queue.async { completion(false) } }
+            if let completion { DispatchQueue.main.async { completion(false) } }
             return
         }
         let earlier = item.waiting
-        item.waiting = Seek(seconds: max(0, seconds), tolerance: PlatformMediaPlaybackRules.tolerance(tolerance), completion: completion)
+        item.waiting = Seek(seconds: max(0, seconds), completion: completion)
         item.rest = nil
         stop?.cancel()
-        if let completion = earlier?.completion { queue.async { completion(false) } }
+        if let completion = earlier?.completion { DispatchQueue.main.async { completion(false) } }
         reportPlayback()
         startSeek(item)
     }
 
     public func updateAudioVolumes(muted: Bool, trackVolumes: [Int32: Float]) {
-        guard let film = item?.film, !trackVolumes.isEmpty else { return updateVolume(muted ? 0 : trackVolumes.values.max() ?? 1) }
-        film.setVolumes(muted: muted, trackVolumes)
-        item?.mix = film.isSilent ? 0 : 1
+        guard let item, !trackVolumes.isEmpty else { return updateVolume(muted ? 0 : 1) }
+        item.film.setVolumes(muted: muted, trackVolumes)
+        item.mix = item.film.isSilent ? 0 : 1
         sendVolume()
     }
 
     public func updateVolume(_ volume: Float) {
-        item?.film?.setVolumes(muted: false, [:])
+        item?.film.setVolumes(muted: false, [:])
         item?.mix = volume
         sendVolume()
     }
@@ -230,19 +189,18 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
         reportPlayback()
         item.movie?.close()
         item.screen.close()
-        for completion in [item.running, item.waiting].compactMap({ $0?.completion }) { queue.async { completion(false) } }
+        for completion in [item.running, item.waiting].compactMap({ $0?.completion }) { DispatchQueue.main.async { completion(false) } }
     }
 
     private func receive(_ event: PlatformMoviePlaybackEvent, _ item: Item) {
         switch event {
         case let .ready(duration):
-            guard item.duration == nil else { return }
-            item.duration = duration.isFinite && duration > 0 ? duration : .infinity
+            item.duration = duration
             startSeek(item)
             run()
         case .ended:
             guard isPlaying, !item.isSeeking else { return }
-            finish(item, at: item.duration.flatMap { $0.isFinite ? $0 : nil } ?? item.movie?.time ?? 0)
+            finish(item, at: item.duration ?? 0)
         case .failed:
             let seeks = [item.running, item.waiting].compactMap { $0?.completion }
             (item.running, item.waiting, item.hasFailed) = (nil, nil, true)
@@ -256,7 +214,7 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
         (item.running, item.waiting) = (seek, nil)
         item.movie?.pause()
         let seconds = min(seek.seconds, item.duration ?? .infinity)
-        item.movie?.seek(to: seconds, tolerance: seek.tolerance) { [weak self, weak item] done in
+        item.movie?.seek(to: seconds) { [weak self, weak item] done in
             guard let self, let item, self.item === item, item.running != nil else { return }
             item.running = nil
             let isLast = item.waiting == nil
@@ -281,7 +239,7 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
         guard status != reportedPlayback else { return }
         reportedPlayback = status
         let listeners = playbacks.all
-        if !listeners.isEmpty { queue.async { [weak self] in self?.playbacks.deliver(listeners) { $0(status) } } }
+        if !listeners.isEmpty { DispatchQueue.main.async { [weak self] in self?.playbacks.deliver(listeners) { $0(status) } } }
     }
 
     private func watchTheEnd() {
@@ -319,21 +277,13 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
     }
 }
 
-public final class PortableLoopingVideoPlayer: PlatformLoopingVideoPlayer {
-    private let player: PortableMediaPlayer
+final class PortableLoopingVideoPlayer: PlatformLoopingVideoPlayer {
+    private let player: PlatformMediaPlayer
     private let start: Double
     private var end: PlatformObservation?
     private var isPlaying = false
 
-    public convenience init(url: URL, range: PlatformMediaRange?, surface: PlatformVideoSurface, open: @escaping PlatformMoviePlaybackOpener) {
-        self.init(url: url, range: range, player: PortableMediaPlayer(surface: surface, open: open))
-    }
-
-    public convenience init(url: URL, range: PlatformMediaRange?, surface: PlatformVideoSurface, decoder: PlatformMediaDecoding) {
-        self.init(url: url, range: range, player: PortableMediaPlayer(surface: surface, decoder: decoder))
-    }
-
-    init(url: URL, range: PlatformMediaRange?, player: PortableMediaPlayer) {
+    init(url: URL, range: PlatformMediaRange?, player: PlatformMediaPlayer) {
         let range = range.flatMap { $0.start.isFinite && $0.duration.isFinite && $0.duration > 0 ? $0 : nil }
         (self.player, start) = (player, max(0, range?.start ?? 0))
         player.isMuted = true
@@ -343,20 +293,20 @@ public final class PortableLoopingVideoPlayer: PlatformLoopingVideoPlayer {
         end = player.observeDidPlayToEnd { [weak self] in self?.again() }
     }
 
-    public var videoLayer: AnyObject { player.videoLayer }
+    var videoLayer: AnyObject { player.videoLayer }
 
-    public func play() {
+    func play() {
         guard end != nil else { return }
         isPlaying = true
         player.play()
     }
 
-    public func pause() {
+    func pause() {
         isPlaying = false
         player.pause()
     }
 
-    public func invalidate() {
+    func invalidate() {
         pause()
         end?.cancel()
         end = nil

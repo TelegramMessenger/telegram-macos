@@ -1,7 +1,53 @@
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
+use std::hash::{BuildHasherDefault, Hasher};
 
 use telegram_characters::{canonical, cluster_end};
+
+/// A fast multiplicative hasher for the short keys of the emoji tables (they are never attacker-chosen).
+#[derive(Default)]
+pub(crate) struct QuickHasher(u64);
+
+const SEED: u64 = 0x51_7c_c1_b7_27_22_0a_95;
+
+impl QuickHasher {
+    #[inline]
+    fn add(&mut self, word: u64) {
+        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(SEED);
+    }
+}
+
+impl Hasher for QuickHasher {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        let (words, tail) = bytes.as_chunks::<8>();
+        for word in words {
+            self.add(u64::from_le_bytes(*word));
+        }
+        if !tail.is_empty() {
+            let mut last = [0; 8];
+            last[..tail.len()].copy_from_slice(tail);
+            self.add(u64::from_le_bytes(last) ^ (tail.len() as u64) << 56);
+        }
+    }
+
+    #[inline]
+    fn write_u8(&mut self, byte: u8) {
+        self.add(u64::from(byte));
+    }
+
+    #[inline]
+    fn write_u32(&mut self, value: u32) {
+        self.add(u64::from(value));
+    }
+
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0 ^ self.0 >> 29
+    }
+}
+
+pub(crate) type Quick = BuildHasherDefault<QuickHasher>;
 
 pub const CATEGORIES: usize = 8;
 pub const MAXIMUM_PER_CATEGORY: usize = 2000;
@@ -32,9 +78,9 @@ pub fn panel<'a>(
     inventory: &[(&str, &'a str)],
 ) -> [Vec<&'a str>; CATEGORIES] {
     let ordered = categories.iter().map(Vec::len).sum::<usize>();
-    let mut known = HashMap::with_capacity(ordered + excluded.len());
+    let mut known = HashMap::with_capacity_and_hasher(ordered + excluded.len(), Quick::default());
     let mut slots = Vec::with_capacity(ordered);
-    let mut first_scalar = HashMap::with_capacity(ordered);
+    let mut first_scalar = HashMap::with_capacity_and_hasher(ordered, Quick::default());
     for (index, values) in categories.iter().enumerate() {
         for &value in values {
             let slot = *known.entry(stable(key(value))).or_insert(slots.len());
@@ -214,7 +260,7 @@ pub fn validate<'a>(
     {
         return Err(OrderingError::TooManyEmoji);
     }
-    let mut seen = HashSet::with_capacity(total + excluded.len());
+    let mut seen = HashSet::with_capacity_and_hasher(total + excluded.len(), Quick::default());
     for &value in categories.iter().flatten().chain(excluded) {
         if !is_emoji_sequence(value) {
             return Err(OrderingError::InvalidEmoji(value));

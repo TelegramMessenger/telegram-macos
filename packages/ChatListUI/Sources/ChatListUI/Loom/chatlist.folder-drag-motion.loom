@@ -124,11 +124,9 @@ func dragDuration(from, target, phase, reduced, remaining) {
     return reduced ? 0.15 : phase == "landing" ? 0.60 : dragReturnDuration(from, target)
 }
 
-on duration(from, target, phase, reduced, remaining) {
-    result = dragDuration(from, target, phase, reduced, remaining)
-}
-
-on playback(from, to, phase, reduced, settling, duration) {
+on playback(from, to, phase, reduced, remaining) {
+    let duration = dragDuration(from.frame, to, phase, reduced, remaining)
+    let settling = remaining != nil
     let frames = map(range(61), i => folderDragMotion(from, to, i / 60, phase, reduced, settling))
     let panel = dragPanelFrame(frames)
     let motion = ["absolute": true, "duration": duration, "curve": "linear",

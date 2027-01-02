@@ -319,3 +319,46 @@ fn an_oversized_width_does_not_allocate_columns() {
         assert!(coverage.rows().next_row().is_none());
     }
 }
+
+#[test]
+fn a_missing_part_with_short_locations_and_offset_is_reported() {
+    let sq = square();
+    let mut parts = words(&[-1, 0, 0, 0, 0]);
+    parts.extend(words(&[0x23, 9, 0, 0]));
+    parts.extend(words(&[3, 0, 100, 0]));
+    let file = [sq.as_slice(), parts.as_slice()].concat();
+    for places in [vec![0u32, sq.len() as u32, file.len() as u32], vec![0u32, sq.len() as u32]] {
+        let locations: Vec<u8> = places.into_iter().flat_map(u32::to_be_bytes).collect();
+        let outlines = Outlines {
+            locations: &locations,
+            has_long_locations: true,
+            glyphs: 2,
+            units_per_em: 1000.0,
+            size: Some(file.len()),
+        };
+        let mut room = Outlines::MOST_STEPS;
+        let (mut whole, mut damaged) = (Contours::new(), Contours::new());
+        let whole_ok = outlines.outline(0, &mut room, &mut whole, |start, size| file.get(start..start + size));
+        let damaged_ok = outlines.outline(1, &mut room, &mut damaged, |start, size| file.get(start..start + size));
+        assert_eq!((whole_ok, damaged_ok), (true, false));
+        let shifted: Vec<Point> = whole.points().iter().map(|&[x, y]| [x + 0.1, y]).collect();
+        assert_eq!(damaged.points(), shifted.as_slice());
+    }
+}
+
+#[test]
+fn a_charset_range_that_is_too_long_shows_one_glyph_too_many() {
+    assert_eq!(cff::charset(&[1, 0, 10, 2], 0, 3), vec![0, 10, 11, 12]);
+    assert_eq!(cff::charset(&[1, 0, 10, 2], 0, 4), vec![0, 10, 11, 12]);
+    assert_eq!(cff::charset(&[2, 0, 10, 0, 2], 0, 3), vec![0, 10, 11, 12]);
+    assert_eq!(cff::charset(&[2, 0, 10, 0, 2], 0, 5), vec![0, 10, 11, 12]);
+    assert_eq!(cff::charset(&[0, 0, 10, 0, 11], 0, 3), vec![0, 10, 11]);
+}
+
+#[test]
+fn color_dodge_clamps_negative_base_regardless_of_order() {
+    for bgr in [false, true] {
+        assert_eq!(Blend::Dodge.mix([-0.5, 0.0, 0.25, 1.0], [1.0, 0.5, 0.5, 1.0], bgr), [0.0, 0.0, 0.5, 1.0]);
+        assert_eq!(Blend::Dodge.mix([-0.5, 0.0, 0.25, 1.0], [0.5, 1.0, 0.5, 1.0], bgr), [0.0, 0.0, 0.5, 1.0]);
+    }
+}

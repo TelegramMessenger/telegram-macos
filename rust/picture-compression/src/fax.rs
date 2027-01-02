@@ -65,7 +65,7 @@ enum Mode {
     Vertical(isize),
 }
 
-pub const MAXIMUM_OUTPUT: usize = 256 << 20;
+const MAXIMUM_OUTPUT: usize = 256 << 20;
 
 pub struct FaxReader<S, Stop> {
     source: S,
@@ -135,22 +135,6 @@ impl<S: AsRef<[u8]>, Stop: FnMut() -> bool> FaxReader<S, Stop> {
 
     pub fn used_bytes(&self) -> usize {
         self.source.as_ref().len().min(self.position.div_ceil(8))
-    }
-
-    pub fn bit_position(&self) -> usize {
-        self.position
-    }
-
-    pub fn set_bit_position(&mut self, position: usize) {
-        self.position = position.min(self.source.as_ref().len().saturating_mul(8));
-    }
-
-    pub fn resume(&mut self) {
-        self.is_finished = false;
-    }
-
-    pub fn is_finished(&self) -> bool {
-        self.is_finished
     }
 
     fn repeat_row(&mut self) -> bool {

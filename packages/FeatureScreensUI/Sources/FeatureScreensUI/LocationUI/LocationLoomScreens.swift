@@ -28,8 +28,8 @@ final class LocationPreviewPage: LoomBoundLibrary {
     }
     func bind(_ screen: inout LoomScreenConfiguration) {
         guard screen.media == nil else { return }
-        screen.views = { [context, peer] name, _, changed in
-            guard name.hasPrefix(LocationMapView.prefix) else { return nil }
+        screen.media = { [context, peer] slot, changed in
+            guard slot.image.hasPrefix(LocationMapView.prefix) else { return nil }
             let mapView = Platform.current.makePreviewMap(showsPitchControl: peer != nil, showsBuildings: true)
             guard let map = LocationMapView(peer: peer, map: mapView, author: { id in
                 context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id))

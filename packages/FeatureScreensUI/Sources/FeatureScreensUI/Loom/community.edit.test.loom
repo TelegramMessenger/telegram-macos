@@ -34,6 +34,16 @@ test "a community's name of more than 128 letters isn't sent" {
     expectCall("ui.shake", args: ["title"], count: 1)
 }
 
+test "the rename counter measures the community name that Done saves" {
+    set(communityId: "9", savedTitle: "Makers", data: ["community": ["id": "9", "title": "Makers"]])
+    set(title: " " + padStart("😀", 127, "i") + " ")
+    expect(regexFindAll(element("").text, "-?[1-9][0-9]*") == ["1"])
+    set(title: " " + padStart("😀", 128, "i") + " ")
+    expect(regexFindAll(element("").text, "-?[1-9][0-9]*") == [])
+    handle("done")
+    expectCall("community.save", args: ["9", padStart("😀", 128, "i"), nil], count: 1)
+}
+
 test "community edit renders avatars and titles from raw peer ids" {
     set(data: [
         "community": [
@@ -198,6 +208,26 @@ test "a chat removal that gets no answer can be tried again after 30 seconds" {
     handle("chatMenu", args: ["1"])
     handle("removeConfirmed")
     expectCall("community.setLink", count: 2)
+}
+
+test "no chat is removed while the community is being saved or deleted" {
+    scenario("silent")
+    handle("chatMenu", args: ["1"])
+    set(saving: true)
+    handle("removeConfirmed")
+    handle("menu", args: ["1"])
+    handle("chatMenu", args: ["1"])
+    expectCall("community.setLink", count: 0)
+    expectCall("ui.menu", count: 0)
+    set(saving: false)
+    handle("chatMenu", args: ["1"])
+    set(deleting: true)
+    handle("removeConfirmed")
+    expectCall("community.setLink", count: 0)
+    set(deleting: false)
+    handle("chatMenu", args: ["1"])
+    handle("removeConfirmed")
+    expectCall("community.setLink", count: 1)
 }
 
 test "a refused community name moves the keyboard to the name" {

@@ -4,7 +4,12 @@ use crate::{
     names::{GLYPHS, MAC, WINDOWS},
 };
 use path_raster::{CharacterMap, Contours, Outlines, uint};
-use std::{borrow::Cow, cell::OnceCell, collections::HashMap, rc::Rc};
+use std::{
+    borrow::Cow,
+    cell::OnceCell,
+    collections::{HashMap, hash_map::Entry},
+    rc::Rc,
+};
 use telegram_characters::{cluster_end, is_number};
 
 struct Directory<'b, 'a> {
@@ -256,10 +261,15 @@ impl<'a> TrueType<'a> {
         let mut found: HashMap<usize, String> = HashMap::new();
         let mut place = |glyph: usize, ch: char| {
             if glyph != 0 && !ch.is_control() && !(0xe000..=0xf8ff).contains(&u32::from(ch)) {
-                match found.get(&glyph) {
-                    Some(old) if old.chars().next() <= Some(ch) => {}
-                    _ => {
-                        found.insert(glyph, ch.to_string());
+                match found.entry(glyph) {
+                    Entry::Vacant(slot) => {
+                        slot.insert(ch.to_string());
+                    }
+                    Entry::Occupied(mut slot) => {
+                        if slot.get().chars().next() > Some(ch) {
+                            slot.get_mut().clear();
+                            slot.get_mut().push(ch);
+                        }
                     }
                 }
             }
@@ -274,20 +284,59 @@ impl<'a> TrueType<'a> {
             let long = |at: usize| uint(part, at, 4);
             match word(0) {
                 Some(4) => {
-                    let count = word(6).unwrap_or(0) / 2;
-                    let map = CharacterMap::new(part);
+                    let size = word(6).unwrap_or(0);
+                    let count = size / 2;
+                    let even = size % 2 == 0;
+                    let mut map = None;
+                    let mut max_end: Option<usize> = None;
                     for segment in 0..count {
-                        let (Some(last), Some(first)) = (word(14 + segment * 2), word(16 + count * 2 + segment * 2))
+                        let (Some(raw_last), Some(first)) =
+                            (word(14 + segment * 2), word(16 + count * 2 + segment * 2))
                         else {
                             break;
                         };
-                        let last = last.min(0xfffe);
+                        let direct = even && max_end.is_none_or(|prev| first > prev);
+                        max_end = Some(max_end.map_or(raw_last, |prev| prev.max(raw_last)));
+                        let last = raw_last.min(0xfffe);
                         if first > last || !budget.charge(last - first + 1, 4) {
                             continue;
                         }
-                        for code in first..=last {
-                            if let (Some(glyph), Some(ch)) = (map.glyph(code), char::from_u32(code as u32)) {
-                                place(glyph, ch);
+                        if direct {
+                            let at = 16 + size + segment * 2;
+                            if let (Some(delta), Some(offset)) = (word(at + size), word(at + size * 2)) {
+                                if offset == 0 || offset == 0xFFFF {
+                                    for code in first..=last {
+                                        let glyph = (code + delta) & 0xFFFF;
+                                        if glyph != 0
+                                            && let Some(ch) = char::from_u32(code as u32)
+                                        {
+                                            place(glyph, ch);
+                                        }
+                                    }
+                                } else {
+                                    let table = at + size * 2 + offset;
+                                    if let Some(bytes) = part.get(table..) {
+                                        let n = last - first + 1;
+                                        for (step, &pair) in bytes.as_chunks::<2>().0.iter().take(n).enumerate() {
+                                            let raw = usize::from(u16::from_be_bytes(pair));
+                                            if raw != 0 {
+                                                let glyph = (raw + delta) & 0xFFFF;
+                                                if glyph != 0
+                                                    && let Some(ch) = char::from_u32((first + step) as u32)
+                                                {
+                                                    place(glyph, ch);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            let map = map.get_or_insert_with(|| CharacterMap::new(part));
+                            for code in first..=last {
+                                if let (Some(glyph), Some(ch)) = (map.glyph(code), char::from_u32(code as u32)) {
+                                    place(glyph, ch);
+                                }
                             }
                         }
                     }
@@ -655,5 +704,122 @@ mod tests {
         data[20..24].fill(255);
         assert!(TrueType::new(Bytes::new(&data), &mut budget).is_none());
         assert!(Fallback::new(Bytes::new(&data)).is_none());
+    }
+
+    fn cmap4(segs: &[(u16, u16, i16, Option<Vec<u16>>)], odd_size: bool) -> Vec<u8> {
+        let mut table = words(&[4, 0, 0, (segs.len() * 2 + usize::from(odd_size)) as u16, 0, 0, 0]);
+        for &(_, end, _, _) in segs {
+            table.extend(end.to_be_bytes());
+        }
+        table.extend(0u16.to_be_bytes());
+        for &(start, _, _, _) in segs {
+            table.extend(start.to_be_bytes());
+        }
+        for &(_, _, delta, _) in segs {
+            table.extend((delta as u16).to_be_bytes());
+        }
+        let mut glyphs: Vec<u16> = Vec::new();
+        for (i, &(_, _, _, ref arr)) in segs.iter().enumerate() {
+            match arr {
+                Some(entries) if entries.is_empty() => table.extend(0xffffu16.to_be_bytes()),
+                Some(entries) => {
+                    let offset = (segs.len() - i + glyphs.len()) * 2;
+                    table.extend((offset as u16).to_be_bytes());
+                    glyphs.extend(entries);
+                }
+                None => table.extend(0u16.to_be_bytes()),
+            }
+        }
+        for glyph in glyphs {
+            table.extend(glyph.to_be_bytes());
+        }
+        let len = table.len() as u16;
+        table[2..4].copy_from_slice(&len.to_be_bytes());
+        table
+    }
+
+    fn reference_invert(part: &[u8]) -> HashMap<usize, String> {
+        let mut found: HashMap<usize, String> = HashMap::new();
+        let word = |at: usize| uint(part, at, 2);
+        let count = word(6).unwrap_or(0) / 2;
+        let map = CharacterMap::new(part);
+        for segment in 0..count {
+            let (Some(last), Some(first)) = (word(14 + segment * 2), word(16 + count * 2 + segment * 2)) else {
+                break;
+            };
+            let last = last.min(0xfffe);
+            if first > last {
+                continue;
+            }
+            for code in first..=last {
+                if let (Some(glyph), Some(ch)) = (map.glyph(code), char::from_u32(code as u32))
+                    && glyph != 0
+                    && !ch.is_control()
+                    && !(0xe000..=0xf8ff).contains(&u32::from(ch))
+                {
+                    match found.get(&glyph) {
+                        Some(old) if old.chars().next() <= Some(ch) => {}
+                        _ => {
+                            found.insert(glyph, ch.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn cmap4_invert_matches_character_map_across_segment_shapes() {
+        let sorted = cmap4(
+            &[
+                (0x001e, 0x0025, 10, None),
+                (0x0041, 0x0046, 0, Some(vec![10, 0, 12, 65530, 10, 1])),
+                (0x0048, 0x004a, 6, Some(vec![65530, 0, 5])),
+                (0x0050, 0x0052, 5, Some(Vec::new())),
+                (0xd7f0, 0xd805, 1, None),
+                (0xe000, 0xe010, 2, None),
+                (0xfffd, 0xffff, 1, None),
+            ],
+            false,
+        );
+        let overlapping = cmap4(
+            &[
+                (0x0040, 0x0048, 100, None),
+                (0x0044, 0x004c, 200, None),
+                (0x0046, 0x0050, 0, Some(vec![5; 11])),
+            ],
+            false,
+        );
+        let unsorted = cmap4(
+            &[
+                (0x0060, 0x0065, 10, None),
+                (0x0041, 0x0045, 0, Some(vec![20, 21, 0, 23, 24])),
+                (0x0043, 0x0047, 50, None),
+                (0x0080, 0x0083, 1, None),
+            ],
+            false,
+        );
+        let mut truncated = cmap4(&[(0x0041, 0x0046, 1, Some(vec![10, 11, 12, 13, 14, 15]))], false);
+        truncated.truncate(truncated.len() - 5);
+        let odd = cmap4(&[(0x0041, 0x0043, 1, None), (0x0050, 0x0052, 2, None)], true);
+        let duplicates = cmap4(
+            &[
+                (0x0061, 0x0064, 0, Some(vec![7, 8, 7, 8])),
+                (0x0041, 0x0044, 0, Some(vec![8, 7, 7, 8])),
+            ],
+            false,
+        );
+        let samples = [sorted, overlapping, unsorted, truncated, odd, duplicates];
+        for (index, part) in samples.iter().enumerate() {
+            let mut cmap = words(&[0, 1, 3, 1, 0, 12]);
+            cmap.extend(part);
+            let data = sfnt(&[(b"cmap", cmap), (b"loca", vec![]), (b"glyf", vec![])]);
+            let mut budget = Budget::new(PAGE_WORK, &|| false);
+            let font = TrueType::new(Bytes::new(&data), &mut budget).expect("embedded");
+            let actual = font.invert(&mut budget);
+            let expected = reference_invert(part);
+            assert_eq!(actual, expected, "sample {index}");
+        }
     }
 }

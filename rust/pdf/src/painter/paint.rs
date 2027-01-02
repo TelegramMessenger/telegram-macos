@@ -35,26 +35,77 @@ pub(super) struct Tile {
     sheet: Sheet,
 }
 
+const BYTE_SHARE: [f32; 256] = {
+    let mut table = [0.0; 256];
+    let mut i = 0;
+    while i < 256 {
+        table[i] = i as f32 / 255.0;
+        i += 1;
+    }
+    table
+};
+
+#[inline(always)]
+fn tile_index(u: f64, size: f64, max: i64) -> usize {
+    let floor = if u.abs() < 4_503_599_627_370_496.0 {
+        let whole = u as i64 as f64;
+        if whole > u { whole - 1.0 } else { whole }
+    } else {
+        u.floor()
+    };
+    nearest((u - floor) * size, 0, max) as usize
+}
+
+#[inline(always)]
+fn tile_color(pixel: [u8; 4]) -> Color {
+    match pixel[3] {
+        0 => [0.; 4],
+        255 => [
+            BYTE_SHARE[usize::from(pixel[0])],
+            BYTE_SHARE[usize::from(pixel[1])],
+            BYTE_SHARE[usize::from(pixel[2])],
+            1.0,
+        ],
+        a => {
+            let alpha = f32::from(a);
+            [
+                f32::from(pixel[0]) / alpha,
+                f32::from(pixel[1]) / alpha,
+                f32::from(pixel[2]) / alpha,
+                BYTE_SHARE[usize::from(a)],
+            ]
+        }
+    }
+}
+
 impl Tile {
     fn row(&self, x: usize, y: usize, out: &mut [Color]) {
-        let pixels = self.sheet.values();
-        let index = |u: f64, n: usize| nearest((u - u.floor()) * n as f64, 0, n as i64 - 1) as usize;
+        if out.is_empty() {
+            return;
+        }
+        let pixels = self.sheet.values().as_chunks::<4>().0;
+        let width = self.width;
+        let width_f = width as f64;
+        let height_f = self.height as f64;
+        let max_col = width as i64 - 1;
+        let max_row = self.height as i64 - 1;
+        let [m0, m1, m2, m3, m4, m5] = self.back.0;
+        let py = y as f64 + 0.5;
+        if m1 == 0.0 && m2 == 0.0 {
+            let row = tile_index((m3 * py + m5 - self.bottom) / self.up, height_f, max_row);
+            let row_pixels = &pixels[row * width..][..width];
+            for (column, color) in (x..).zip(out) {
+                let a = m0 * (column as f64 + 0.5) + m4;
+                let col = tile_index((a - self.left) / self.across, width_f, max_col);
+                *color = tile_color(row_pixels[col]);
+            }
+            return;
+        }
         for (column, color) in (x..).zip(out) {
-            let [a, b] = self.back.apply([column as f64 + 0.5, y as f64 + 0.5]);
-            let col = index((a - self.left) / self.across, self.width);
-            let row = index((b - self.bottom) / self.up, self.height);
-            let i = (row * self.width + col) * 4;
-            let alpha = f32::from(pixels[i + 3]);
-            *color = if alpha > 0. {
-                [
-                    f32::from(pixels[i]) / alpha,
-                    f32::from(pixels[i + 1]) / alpha,
-                    f32::from(pixels[i + 2]) / alpha,
-                    alpha / 255.,
-                ]
-            } else {
-                [0.; 4]
-            };
+            let [a, b] = self.back.apply([column as f64 + 0.5, py]);
+            let col = tile_index((a - self.left) / self.across, width_f, max_col);
+            let row = tile_index((b - self.bottom) / self.up, height_f, max_row);
+            *color = tile_color(pixels[row * width + col]);
         }
     }
 }
@@ -299,6 +350,106 @@ impl<'a> Painter<'_, 'a> {
         }
         if let Some(key) = id {
             self.open_forms.remove(&key);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reference_row(tile: &Tile, x: usize, y: usize, out: &mut [Color]) {
+        let pixels = tile.sheet.values();
+        let index = |u: f64, n: usize| nearest((u - u.floor()) * n as f64, 0, n as i64 - 1) as usize;
+        for (column, color) in (x..).zip(out) {
+            let [a, b] = tile.back.apply([column as f64 + 0.5, y as f64 + 0.5]);
+            let col = index((a - tile.left) / tile.across, tile.width);
+            let row = index((b - tile.bottom) / tile.up, tile.height);
+            let i = (row * tile.width + col) * 4;
+            let alpha = f32::from(pixels[i + 3]);
+            *color = if alpha > 0. {
+                [
+                    f32::from(pixels[i]) / alpha,
+                    f32::from(pixels[i + 1]) / alpha,
+                    f32::from(pixels[i + 2]) / alpha,
+                    alpha / 255.,
+                ]
+            } else {
+                [0.; 4]
+            };
+        }
+    }
+
+    #[test]
+    fn tile_row_matches_reference_bits() {
+        let width = 16;
+        let height = 16;
+        let mut pixels = Vec::with_capacity(width * height * 4);
+        for i in 0..width * height {
+            let a = match i % 4 {
+                0 => 0,
+                1 => 255,
+                _ => (i as u8).wrapping_mul(37).max(1).min(254),
+            };
+            pixels.extend_from_slice(&[
+                (i as u8).wrapping_mul(13) & a,
+                (i as u8).wrapping_mul(29) & a,
+                (i as u8).wrapping_mul(53) & a,
+                a,
+            ]);
+        }
+        let budget = Budget::new(1 << 20, &|| false);
+        let hold = budget.hold(pixels.len()).expect("hold");
+        let sheet = Sheet::new(pixels, hold);
+        let matrices = [
+            Matrix([1.0, 0.0, 0.0, 1.0, 0.0, 0.0]),
+            Matrix([-1.25, 0.0, 0.0, 0.75, -13.5, 4.25]),
+            Matrix([0.0, 0.0, 0.0, -0.0, -0.0, -0.0]),
+            Matrix([0.866_025_4, 0.5, -0.5, 0.866_025_4, 2.5, -7.25]),
+            Matrix([1.0, 0.0, 0.25, 1.0, 0.0, 0.0]),
+        ];
+        for back in matrices {
+            let tile = Tile {
+                back,
+                left: 0.0,
+                bottom: 0.0,
+                across: 16.0,
+                up: 16.0,
+                width,
+                height,
+                sheet: sheet.clone(),
+            };
+            let mut empty = [];
+            tile.row(0, 0, &mut empty);
+            for y in [0, 7, 15, 100] {
+                let mut got = vec![[0.0; 4]; 64];
+                let mut expected = vec![[0.0; 4]; 64];
+                tile.row(3, y, &mut got);
+                reference_row(&tile, 3, y, &mut expected);
+                for (g, e) in got.iter().zip(&expected) {
+                    assert_eq!(g.map(f32::to_bits), e.map(f32::to_bits));
+                }
+            }
+        }
+        for u in [
+            0.0,
+            -0.0,
+            0.5,
+            -0.5,
+            -1.0,
+            1.0,
+            -1e-17,
+            4_503_599_627_370_496.0,
+            -4_503_599_627_370_496.5,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NAN,
+        ] {
+            let expected = nearest((u - u.floor()) * 16.0, 0, 15) as usize;
+            assert_eq!(tile_index(u, 16.0, 15), expected, "u={u}");
+        }
+        for a in 0..=255u8 {
+            assert_eq!(BYTE_SHARE[usize::from(a)].to_bits(), (f32::from(a) / 255.0).to_bits());
         }
     }
 }
