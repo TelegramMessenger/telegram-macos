@@ -10,7 +10,7 @@ fn spans(field: &str) -> Vec<Span> {
 }
 
 #[test]
-fn same_ranges_and_kept_objects_as_swift() {
+fn matches_swift_refresh_except_for_lone_carriage_returns() {
     for line in include_str!("refresh.txt").lines() {
         let fields: Vec<_> = line.split('|').collect();
         let text: Vec<u16> = fields[0].split_whitespace().map(|s| s.parse().unwrap()).collect();

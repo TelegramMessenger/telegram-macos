@@ -29,8 +29,12 @@ fn covered(marks: &mut &[Mark], at: isize, end: &mut isize) -> bool {
     covered
 }
 
-fn line_break(unit: u16) -> bool {
-    matches!(unit, 10 | 0x2028 | 0x2029)
+fn line_break(units: &[u16], index: usize) -> bool {
+    match units[index] {
+        13 => units.get(index + 1) != Some(&10),
+        10 | 0x2028 | 0x2029 => true,
+        _ => false,
+    }
 }
 
 fn should_remove(units: &[u16], marks: &[Mark], range: &Range<isize>, kind: Kind) -> Option<bool> {
@@ -46,9 +50,7 @@ fn should_remove(units: &[u16], marks: &[Mark], range: &Range<isize>, kind: Kind
         if covered(&mut animated, start, &mut end) {
             emoji = Some(emoji.unwrap_or(true) && styled);
         } else if kind != Kind::Quote
-            || (start as usize..end as usize).any(|i| {
-                !line_break(units[i]) && !units[i..].starts_with(&[13, 10])
-            })
+            || (start as usize..end as usize).any(|i| !line_break(units, i) && !units[i..].starts_with(&[13, 10]))
         {
             if !styled {
                 return Some(false);
@@ -119,7 +121,7 @@ fn line_breaks(
     }
     let needs_break = |at: isize| {
         let i = at as usize;
-        let inside_line = i > 0 && i < units.len() && !line_break(units[i - 1]) && !line_break(units[i]) && !crlf(at);
+        let inside_line = i > 0 && i < units.len() && !line_break(units, i - 1) && !line_break(units, i) && !crlf(at);
         inside_line
             && !(removing && matches!((units[i - 1], units[i]), (0xd800..=0xdbff, 0xdc00..=0xdfff)))
             && marks.iter().any(|m| m.kind == Kind::Quote && (m.start == at || m.end == at))

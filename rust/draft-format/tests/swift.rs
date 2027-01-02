@@ -71,6 +71,7 @@ fn a_quote_taken_off_a_part_of_a_line_goes_and_the_rest_stays_quoted() {
         ("one two three", 4..7, "one \ntwo\n three", 5..8, vec![(0, 4), (9, 15)]),
         ("one\ntwo three\nfour", 4..7, "one\ntwo\n three\nfour", 4..7, vec![(0, 3), (8, 19)]),
         ("one\ntwo\nthree", 4..7, "one\ntwo\nthree", 4..7, vec![(0, 3), (8, 13)]),
+        ("one\rtwo\rthree", 4..7, "one\rtwo\rthree", 4..7, vec![(0, 3), (8, 13)]),
         ("one\u{2028}two\u{2029}three", 4..7, "one\u{2028}two\u{2029}three", 4..7, vec![(0, 3), (8, 13)]),
         ("hello world", 0..11, "hello world", 0..11, vec![]),
     ] {
@@ -123,6 +124,9 @@ fn quoting_a_pasted_line_keeps_its_windows_line_break() {
     assert_eq!(added.text, text);
     assert_eq!(added.selection, 0..3);
     assert_eq!(added.marks, [quote]);
+    let units: Vec<_> = text.encode_utf16().collect();
+    let span = Span { range: 0..3, identity: 0 };
+    assert_eq!(refresh(&units, &[span], &[], &[]).unwrap().quotes, [Span { range: 0..4, identity: 0 }]);
 
     let both = Mark { end: 8, ..quote };
     for command in [Command::Toggle(Kind::Quote), Command::Clear(None), Command::Clear(Some(Kind::Quote))] {
@@ -154,7 +158,7 @@ fn toggling_two_quoted_windows_lines_removes_both_quotes() {
 
 #[test]
 fn quoting_either_side_of_a_pasted_separator_keeps_both_lines() {
-    for text in ["one\u{2028}two", "one\u{2029}two"] {
+    for text in ["one\rtwo", "one\u{2028}two", "one\u{2029}two"] {
         let units: Vec<_> = text.encode_utf16().collect();
         let first = Mark { kind: Kind::Quote, start: 0, end: 3, payload: 0 };
         let second = Mark { start: 4, end: 7, ..first };
@@ -171,6 +175,15 @@ fn quoting_either_side_of_a_pasted_separator_keeps_both_lines() {
         assert_eq!(removed.text, text);
         assert!(removed.marks.is_empty());
     }
+}
+
+#[test]
+fn quoting_only_a_carriage_return_leaves_the_draft_unstyled() {
+    let text = "one\rtwo";
+    let result = format(text, &[], 3..4, Command::Toggle(Kind::Quote));
+    assert_eq!(result.text, text);
+    assert_eq!(result.selection, 3..4);
+    assert!(result.marks.is_empty());
 }
 
 #[test]
