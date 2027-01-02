@@ -55,7 +55,7 @@ enum AnalyticsValidation {
         return Int(min(Double(maximumInteger), max(0, elapsed.rounded())))
     }
 
-    private static func ask(_ message: [UInt8]) -> [UInt8]? {
+    static func ask(_ message: [UInt8]) -> [UInt8]? {
         return telegram_helper_rules(0, message, message.count).bytes
     }
 
@@ -79,5 +79,49 @@ enum AnalyticsValidation {
         default:
             message.append(0)
         }
+    }
+}
+
+protocol AnalyticsRuledJourney: AnalyticsFlowJourney {
+    var state: [UInt8] { get set }
+}
+
+extension AnalyticsRuledJourney {
+    @discardableResult
+    func apply(_ operation: UInt8, _ event: UInt8, _ flags: [Bool] = [], _ bytes: [UInt8] = [], text: String? = nil) -> UInt8? {
+        var message: [UInt8] = [112, operation, UInt8(state.count)] + state + [event] + flags.map { $0 ? 1 : 0 } + bytes
+        if let text = text { message.append(counted: text.utf8) }
+        guard let reply = AnalyticsValidation.ask(message), !reply.isEmpty else {
+            endObservation()
+            return nil
+        }
+        var reader = TelegramRustReader(reply)
+        let length = Int(reader.u8() ?? 0)
+        state = Array(reply[1 ..< 1 + length])
+        reader.offset += length
+        func name() -> String {
+            let length = Int(reader.u8() ?? 0)
+            defer { reader.offset += length }
+            return String(decoding: reply[reader.offset ..< reader.offset + length], as: UTF8.self)
+        }
+        var granted: UInt8?
+        while let effect = reader.u8() {
+            switch effect {
+            case 1:
+                let key = Spec.Param(rawValue: name())
+                let kind = reader.u8()
+                let value: JSON? = kind == 1 ? .bool(reader.u8() == 1) : kind == 2 ? .string(name()) : nil
+                if let key = key { flow?.setValue(key, value) }
+            case 2:
+                if let step = Spec.Step(rawValue: name()) { flow?.step(step) }
+            case 3:
+                if let outcome = AnalyticsFlowOutcome(rawValue: name()) { finish(outcome) }
+            case 4:
+                endObservation()
+            default:
+                granted = reader.u8()
+            }
+        }
+        return granted
     }
 }

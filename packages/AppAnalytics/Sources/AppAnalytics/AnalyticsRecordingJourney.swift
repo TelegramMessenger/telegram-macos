@@ -6,28 +6,12 @@ public enum AnalyticsRecordingEnqueueResult {
     case rejected
 }
 
-public final class AnalyticsRecordingJourney: AnalyticsStagedFlowJourney {
+public final class AnalyticsRecordingJourney: AnalyticsRuledJourney {
     public typealias Spec = AnalyticsFlows.ChatRecording
-
-    enum Stage {
-        case attempt
-        case recording
-        case paused
-        case transcribing
-        case preparingMedia
-        case preparingText
-        case submittingMedia
-        case submittingText
-    }
 
     let scope: AnalyticsScope?
     var flow: AnalyticsFlow<Spec>?
-    var stage: Stage?
-    private var kind: Spec.RecordingKind?
-    private var locked = false
-    private var reviewed = false
-    private var pendingTrimChange = false
-    private var oneTime = false
+    var state: [UInt8] = []
 
     public init(context: AnalyticsContext, kind: Spec.RecordingKind, surface: Spec.Surface, initialMode: Spec.InitialMode, via: AnalyticsValues.Via? = nil, source: AnalyticsScreen? = nil) {
         self.scope = Self.eligibleScope(for: context, source: source)
@@ -38,168 +22,67 @@ public final class AnalyticsRecordingJourney: AnalyticsStagedFlowJourney {
             $0.set(via: via)
             $0.step(.attempt)
         }, activate: { _ in
-            self.kind = kind
-            self.locked = initialMode == .locked
-            self.stage = .attempt
+            apply(3, 0, [kind == .voice, initialMode == .locked])
         })
+    }
+
+    @discardableResult
+    private func run(_ event: UInt8, _ flags: [Bool] = [], _ bytes: [UInt8] = [], text: String? = nil) -> UInt8? {
+        scope?.perform { apply(3, event, flags, bytes, text: text) } ?? nil
     }
 
     fileprivate func restrict(to context: AnalyticsContext) { restrictScope(to: context) }
 
-    public func permissionResolved(granted: Bool) {
-        step(when: { stage == .attempt || stage == .transcribing }, granted ? .permissionGranted : .permissionDenied)
-    }
-
-    public func started() { transition(from: .attempt, to: .recording, step: .start) }
-
-    public func lock() {
-        step(when: { stage == .recording && !locked }, .lock) { locked = true }
-    }
-
-    public func paused() {
-        transition(when: { stage == .recording }, to: .paused, step: .pause) { _ in
-            reviewed = false
-            pendingTrimChange = false
-        }
-    }
-
-    public func previewReady() {
-        step(when: { stage == .paused && !reviewed }, .review) { reviewed = true }
-    }
+    public func permissionResolved(granted: Bool) { run(1, [granted]) }
+    public func started() { run(2) }
+    public func lock() { run(3) }
+    public func paused() { run(4) }
+    public func previewReady() { run(5) }
 
     public func trimChanged(changed: @autoclosure () -> Bool, committed: Bool) {
         scope?.perform {
-            guard stage == .paused, reviewed else { return }
-            let changed = pendingTrimChange || changed()
-            guard stage == .paused, reviewed, scope?.isValid == true else { return }
-            pendingTrimChange = changed
-            if committed {
-                if pendingTrimChange { trimApplied() }
-                pendingTrimChange = false
-            }
+            guard let pending = apply(3, 6) else { return }
+            let changed = pending == 1 || changed()
+            guard scope?.isValid == true else { return }
+            apply(3, 7, [changed, committed])
         }
     }
 
-    public func trimApplied() {
-        step(when: { stage == .paused && reviewed }, .trim)
-    }
-
-    public func resumed() {
-        transition(when: { stage == .paused }, to: .recording, step: .resume) { _ in
-            reviewed = false
-            pendingTrimChange = false
-        }
-    }
-
-    public func setOneTime(_ value: Bool) {
-        step(when: { (stage == .recording || stage == .paused) && oneTime != value }, value ? .oneTimeOn : .oneTimeOff) {
-            oneTime = value
-            flow?.set(oneTime: value)
-        }
-    }
-
-    public func beginTranscription() {
-        transition(when: { kind == .voice && (stage == .recording || stage == .paused) }, to: .transcribing, step: .transcribe) {
-            reviewed = false
-            pendingTrimChange = false
-            oneTime = false
-            $0.set(oneTime: nil)
-        }
-    }
-
-    public func draftInserted() {
-        finishStep(from: .transcribing, step: .draftInserted, outcome: .success) { $0.set(result: .draftInserted) }
-    }
-
-    public func step(_ step: Spec.Step) {
-        deliveryStep(step) { isInteractive && !(stage == .attempt && Self.scheduleSteps.contains(step)) }
-    }
-
-    public func blocked(_ reason: Spec.LastBlocker) {
-        step(when: { isInteractive }, .blocked) { flow?.set(lastBlocker: reason) }
-    }
-
-    public func fail(_ reason: Spec.LastBlocker) {
-        finishStep(when: { isInteractive || isPreparing }, step: .blocked, outcome: .fail) { $0.set(lastBlocker: reason) }
-    }
-
-    public func cancel() { finishStep(when: { isInteractive }, step: .cancel, outcome: .cancelled) }
+    public func trimApplied() { run(8) }
+    public func resumed() { run(9) }
+    public func setOneTime(_ value: Bool) { run(10, [value]) }
+    public func beginTranscription() { run(11) }
+    public func draftInserted() { run(12) }
+    public func step(_ step: Spec.Step) { run(13, text: step.rawValue) }
+    public func blocked(_ reason: Spec.LastBlocker) { run(14, text: reason.rawValue) }
+    public func fail(_ reason: Spec.LastBlocker) { run(15, text: reason.rawValue) }
+    public func cancel() { run(16) }
 
     public func prepareSubmission(via: Spec.SubmitVia) -> AnalyticsRecordingRequest? {
-        scope?.perform {
-            guard stage == .recording || stage == .paused || stage == .transcribing else { return nil }
-            if via == .durationLimit, kind != .video || stage != .recording {
-                return nil
-            }
-            let isText = stage == .transcribing
-            stage = isText ? .preparingText : .preparingMedia
-            pendingTrimChange = false
-            flow?.set(submitVia: via)
-            flow?.set(oneTime: isText ? nil : oneTime)
-            flow?.step(.prepareSubmission)
-            return AnalyticsRecordingRequest(journey: self)
-        } ?? nil
+        run(17, text: via.rawValue).map { _ in AnalyticsRecordingRequest(journey: self) }
     }
 
     fileprivate func commit(scheduled: Bool) -> AnalyticsRecordingSubmission? {
-        scope?.perform {
-            guard isPreparing else { return nil }
-            stage = stage == .preparingText ? .submittingText : .submittingMedia
-            flow?.set(scheduled: scheduled)
-            flow?.step(.submit)
-            return AnalyticsRecordingSubmission(journey: self)
-        } ?? nil
+        run(18, [scheduled]).map { _ in AnalyticsRecordingSubmission(journey: self) }
     }
 
-    fileprivate func preparationStep(_ step: Spec.Step) {
-        deliveryStep(step) { isPreparing }
-    }
-
-    private static let scheduleSteps: [Spec.Step] = [.openSchedule, .cancelSchedule]
-
-    private func deliveryStep(_ step: Spec.Step, when valid: () -> Bool) {
-        let isDelivery = (Self.scheduleSteps + [.openConfirmation, .cancelConfirmation]).contains(step)
-        self.step(when: { isDelivery && valid() }, step)
-    }
-
-    fileprivate func cancelPreparation() { finishStep(when: { isPreparing }, step: .cancel, outcome: .cancelled) }
-    fileprivate func failPreparation(_ reason: Spec.LastBlocker) { finishStep(when: { isPreparing }, step: .blocked, outcome: .fail) { $0.set(lastBlocker: reason) } }
-    fileprivate func endPreparation() { discardIf { isPreparing } }
-
-    private var isPreparing: Bool {
-        return stage == .preparingMedia || stage == .preparingText
-    }
+    fileprivate func preparationStep(_ step: Spec.Step) { run(19, text: step.rawValue) }
+    fileprivate func cancelPreparation() { run(20) }
+    fileprivate func failPreparation(_ reason: Spec.LastBlocker) { run(21, text: reason.rawValue) }
+    fileprivate func endPreparation() { scope?.policy.sync { _ = apply(3, 22) } }
 
     fileprivate func resolve(_ buildResult: () -> AnalyticsRecordingEnqueueResult?) {
         scope?.perform {
-            guard stage == .submittingMedia || stage == .submittingText else { return }
-            let submittingStage = stage
-            let result = buildResult()
-            guard stage == submittingStage, scope?.isValid == true else { return }
-            guard let result else {
-                discard()
-                return
+            guard let stage = apply(3, 23) else { return }
+            let result: UInt8 = switch buildResult() {
+            case nil: 0
+            case .accepted?: 1
+            case .partiallyAccepted?: 2
+            case .rejected?: 3
             }
-            switch result {
-            case .accepted:
-                finish(step: .accepted, .success) { $0.set(result: stage == .submittingText ? .textAccepted : .mediaAccepted) }
-            case .partiallyAccepted:
-                guard stage == .submittingText else { return discard() }
-                finish(step: .partiallyAccepted) {
-                    $0.set(result: .textPartiallyAccepted)
-                    $0.set(lastBlocker: .enqueueRejected)
-                }
-            case .rejected:
-                finish(step: .rejected) {
-                    $0.set(result: .rejected)
-                    $0.set(lastBlocker: .enqueueRejected)
-                }
-            }
+            guard scope?.isValid == true else { return }
+            apply(3, 24, [], [stage, result])
         }
-    }
-
-    private var isInteractive: Bool {
-        return stage != nil && !isPreparing && stage != .submittingMedia && stage != .submittingText
     }
 
     public func discard() {
@@ -207,15 +90,11 @@ public final class AnalyticsRecordingJourney: AnalyticsStagedFlowJourney {
     }
 
     func revokeAnalytics() {
-        resetStagedFlow()
-        kind = nil
-        locked = false
-        reviewed = false
-        pendingTrimChange = false
-        oneTime = false
+        resetFlow()
+        state = []
     }
 
-    var retainedStateCount: Int { retained([stage != nil, kind != nil, locked, reviewed, pendingTrimChange, oneTime]) }
+    var retainedStateCount: Int { retained([], extra: state.isEmpty ? 0 : 2 + (state[1] >> 1).nonzeroBitCount) }
 
     deinit {
         discard()
