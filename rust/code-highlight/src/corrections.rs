@@ -28,6 +28,8 @@ const CORRECTIONS: &[(&str, &str, &str)] = &[
     (BASH_COMMENT, r#"[^"{\\$]"#, r#"[\s;&|()<>]"#),
 ];
 
+const PERCENT_COMMENT: &[u8] = b"%.*";
+
 const ONE_CHARACTER: [(&str, &str); 15] = [
     (r#"'(?:[^\r\n'\\]|\\.|\\[Uux][\da-fA-F]{1,8})'"#, r#"[^\r\n'\\]"#),
     (r#"'(?:\\(?:\W|\w+)|[^\\])'"#, r#"[^\\]"#),
@@ -50,6 +52,10 @@ const ONE_CHARACTER: [(&str, &str); 15] = [
 ];
 
 const OUTSIDE_ASCII: &str = r#"[\xC0-\xF4][\x80-\xBF]{1,3}"#;
+
+pub(crate) fn escaped_lead(source: &[u8]) -> Option<&'static [u8]> {
+    (source == PERCENT_COMMENT).then_some(br"(^|[^\\](?:\\\\)*)%.*")
+}
 
 pub(crate) fn corrected(source: &[u8]) -> Option<Vec<u8>> {
     let original = str::from_utf8(source).ok()?;

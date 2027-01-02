@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use crate::corrections::corrected;
+use crate::corrections::{corrected, escaped_lead};
 use crate::kind::TokenKind;
 
 const EMBEDDED: u32 = 0;
@@ -146,6 +146,13 @@ impl Grammars {
         let names = [(b"embedded-language".as_slice(), EMBEDDED), (b"embedded-language-name", EMBEDDED_NAME), (b"script", SCRIPT), (b"spread", SPREAD)];
         let names = names.map(|(name, index)| (name.into(), index)).into();
         for place in &mut patterns {
+            if let Some(source) = escaped_lead(&bytes[place.source.clone()]) {
+                place.source = bytes.len()..bytes.len() + source.len();
+                bytes.extend(source);
+                let flags = [&bytes[place.flags.clone()], b"l"].concat();
+                place.flags = bytes.len()..bytes.len() + flags.len();
+                bytes.extend(flags);
+            }
             if let Some(source) = corrected(&bytes[place.source.clone()]) {
                 place.source = bytes.len()..bytes.len() + source.len();
                 bytes.extend(source);
