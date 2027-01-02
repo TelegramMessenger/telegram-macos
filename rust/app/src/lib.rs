@@ -249,7 +249,6 @@ loom_bridge::border! {
 loom_bridge::border! {
     fill telegram_code_highlight_request = code_highlight::request;
     fill telegram_code_highlight_language = code_highlight::language;
-    fill telegram_document_text_inline_check = document_text::inline_check;
     fill telegram_sound_check = sound_files::check;
     fill telegram_movie_add = movie::add;
     fill telegram_movie_finish = movie::finish;

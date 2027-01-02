@@ -172,3 +172,100 @@ fn a_disc_on_a_card_inside_a_clear_margin_is_found_without_a_point() {
 fn a_disc_on_a_card_inside_a_clear_margin_is_cut_without_the_ground_of_the_card() {
     assert_eq!(wrong_pixels_of_a_disc_on_a_card(Some((0.5, 0.5))), 0);
 }
+
+struct Scene {
+    size: (usize, usize),
+    pixels: Vec<u8>,
+}
+
+impl Scene {
+    fn new(width: usize, height: usize, color: impl Fn(i32, i32) -> [i32; 3]) -> Self {
+        let pixel = |place: usize| {
+            let color = color((place % width) as i32, (place / width) as i32);
+            [color[0] as u8, color[1] as u8, color[2] as u8, 255]
+        };
+        Self { size: (width, height), pixels: (0..width * height).flat_map(pixel).collect() }
+    }
+
+    fn cut(&self, point: Option<(f64, f64)>) -> Option<Vec<u8>> {
+        let (width, height) = self.size;
+        let photo = Photo::new(&self.pixels, width, height, width * 4, false).expect("a photo");
+        let found = photo.subjects(point, || false).expect("an answer")?;
+        Some(found.cut(&photo, |_| true, || false).expect("a picture"))
+    }
+}
+
+fn meadow(x: i32, y: i32) -> [i32; 3] {
+    [60 + y / 8, 120 + x / 12, 60 + (x * 31 + y * 17) % 9]
+}
+
+fn is_inside(x: i32, y: i32, circle: (i32, i32, i32)) -> bool {
+    (x - circle.0).pow(2) + (y - circle.1).pow(2) <= circle.2 * circle.2
+}
+
+fn columns(picture: &[u8], width: usize) -> std::ops::RangeInclusive<usize> {
+    let shown = || (0..picture.len() / 4).filter(|place| picture[place * 4 + 3] > 0).map(|place| place % width);
+    shown().min().expect("a subject")..=shown().max().expect("a subject")
+}
+
+#[test]
+fn a_ball_on_a_meadow_is_cut_along_its_edge() {
+    let ball = (75, 50, 23);
+    let scene = Scene::new(150, 100, |x, y| if is_inside(x, y, ball) { [210, 60, 40] } else { meadow(x, y) });
+    let picture = scene.cut(None).expect("a ball");
+    let wrong = (0..150 * 100).filter(|&place| {
+        let is_opaque = picture[place * 4 + 3] > 127;
+        is_opaque != is_inside((place % 150) as i32, (place / 150) as i32, ball)
+    });
+    assert!(wrong.count() < 47 * 47 * 3 / 100);
+    let bgra: Vec<u8> = scene.pixels.as_chunks::<4>().0.iter().flat_map(|&[r, g, b, a]| [b, g, r, a]).collect();
+    let padded: Vec<u8> = scene.pixels.chunks(600).flat_map(|row| row.iter().copied().chain([77; 20])).collect();
+    for (pixels, row_bytes, is_bgra) in [(bgra, 600, true), (padded, 620, false)] {
+        let photo = Photo::new(&pixels, 150, 100, row_bytes, is_bgra).expect("a photo");
+        let found = photo.subjects(None, || false).expect("an answer").expect("a ball");
+        assert_eq!(found.cut(&photo, |_| true, || false).expect("a picture"), picture);
+    }
+}
+
+#[test]
+fn a_point_on_the_background_still_gives_the_object() {
+    let scene = Scene::new(150, 100, |x, y| match is_inside(x, y, (75, 68, 14)) {
+        true => [210, 60, 40],
+        false if y < 50 => [120 + y / 2, 170 + y / 3, 235],
+        false => meadow(x, y),
+    });
+    let whole = scene.cut(None).expect("a ball");
+    assert!((26..=32).contains(&columns(&whole, 150).count()));
+    for point in [(0.2, 0.85), (1.0, 0.0)] {
+        assert!(scene.cut(Some(point)).expect("a ball") == whole, "{point:?}");
+    }
+}
+
+#[test]
+fn a_large_picture_is_cut_at_its_own_size() {
+    let ball = (450, 100, 60);
+    let scene = Scene::new(900, 200, |x, y| if is_inside(x, y, ball) { [210, 60, 40] } else { meadow(x, y) });
+    let picture = scene.cut(None).expect("a ball");
+    let columns = columns(&picture, 900);
+    assert!((113..=129).contains(&columns.clone().count()));
+    let mut rows = picture.chunks(900 * 4).map(|row| row.as_chunks::<4>().0.iter().any(|color| color[3] > 0));
+    let (top, bottom) = (rows.clone().position(|is_shown| is_shown), rows.rposition(|is_shown| is_shown));
+    let (top, bottom) = (top.expect("a top row"), bottom.expect("a bottom row"));
+    let alpha = |x: usize, y: usize| picture[(y * 900 + x) * 4 + 3];
+    let middle = alpha(columns.start() + columns.clone().count() / 2, top + (bottom + 1 - top) / 2);
+    assert_eq!([alpha(*columns.start(), top), middle], [0, 255]);
+    let is_possible = |&[b, g, r, a]: &[u8; 4]| b.max(g).max(r) <= a;
+    assert!(picture.as_chunks::<4>().0.iter().all(is_possible));
+}
+
+#[test]
+fn a_picture_without_an_object_gives_nothing() {
+    for scene in [
+        Scene::new(90, 60, |_, _| [128; 3]),
+        Scene::new(120, 80, meadow),
+        Scene::new(120, 80, |x, _| [x * 2; 3]),
+        Scene::new(8, 400, |x, y| [x * 30, y / 2, 0]),
+    ] {
+        assert!(scene.cut(None).is_none());
+    }
+}

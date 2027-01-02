@@ -20,7 +20,7 @@ pub fn sanitize<'a>(
     let mut text = Cow::Borrowed(input);
     for marker in ["<", "![", "]("] {
         if text.contains(marker)
-            && let Some(changed) = replace(&text, marker, labels, &mut host)?
+            && let Some(changed) = replace(&text, &hide(&text, marker), marker, labels, &mut host)?
         {
             text = Cow::Owned(changed);
         }
@@ -175,15 +175,19 @@ fn has_host(label: &str, host: &str) -> bool {
     })
 }
 
+fn hide<'a>(s: &'a str, mark: &str) -> Cow<'a, str> {
+    if mark == "<" { Cow::Borrowed(s) } else { mask(s) }
+}
+
 fn replace(
     s: &str,
+    text: &str,
     mark: &str,
     labels: Labels<'_>,
     host: &mut impl FnMut(&str) -> Option<String>,
 ) -> Option<Option<String>> {
     let tag = mark == "<";
     let image = mark == "![";
-    let text = if tag { Cow::Borrowed(s) } else { mask(s) };
     let mut result = String::new();
     let mut copied = 0;
     let mut count = 0;
@@ -292,4 +296,43 @@ fn replace(
     }
     result.push_str(&s[copied..]);
     Some(Some(result))
+}
+
+#[test]
+fn hiding_unclosed_links_changes_no_other_link() {
+    let parts = "[a](¦![b](¦](¦(¦)¦)¦\\>¦\\)¦\\(¦<¦>¦\"¦ \"t\"¦http://a.b¦```¦ ¦\t¦\n¦\r¦\r\n¦a¦1¦x^2¦\\¦`¦é¦\u{301}¦\u{fe0f}\
+        ¦\u{a0}¦\u{2028}¦\u{2029}¦\u{85}¦👨‍👩‍👧¦🙂¦٣¦ß¦\0¦\u{200d}";
+    let parts: Vec<_> = parts.split('¦').collect();
+    let labels = Labels { image_with_alt: "{alt} {host}", image: "{host}" };
+    let mut state = 2994_u64;
+    let mut below = |limit: usize| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 33) as usize % limit
+    };
+    let mut found = 0;
+    let mut check = |text: &str| {
+        for mark in ["![", "]("] {
+            let links = |searched: &str| replace(text, searched, mark, labels, &mut |address| Some(address.into()));
+            let expected = links(text);
+            assert_eq!(links(&mask(text)), expected, "{text:?}");
+            found += usize::from(expected.flatten().is_some());
+        }
+    };
+    for index in 0..30_000 {
+        let count = 1 + below(if index % 10 == 0 { 200 } else { 12 });
+        check(&(0..count).map(|_| parts[below(parts.len())]).collect::<String>());
+    }
+    for end in ["\n", "\r\n", "\r"] {
+        let document =
+            "# Title\n\n```\n$$\n```\n[A](https://a.org/(b) \"c\") ![](http://d.org)\n![B](\nhttp://b.org\n)\n";
+        let mut letters: Vec<char> = document.replace('\n', end).chars().collect();
+        for _ in 0..200 {
+            check(&letters.iter().collect::<String>());
+            let (first, second) = (below(letters.len()), below(letters.len()));
+            letters.swap(first, second);
+        }
+    }
+    assert!(found > 1_000, "{found}");
 }

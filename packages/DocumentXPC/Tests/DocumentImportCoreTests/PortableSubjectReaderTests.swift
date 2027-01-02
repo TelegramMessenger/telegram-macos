@@ -88,41 +88,8 @@ final class PortableSubjectReaderTests: XCTestCase {
         XCTAssertGreaterThan(both.subject.rect.width, 0.6)
     }
 
-    func testAPointOnTheBackgroundStillGivesTheObject() throws {
-        let scene = Scene(width: 150, height: 100) { x, y in
-            if Self.isInside(x, y, (75, 68, 14)) { return (210, 60, 40) }
-            return y < 50 ? (UInt8(120 + y / 2), UInt8(170 + y / 3), 235) : Self.meadow(x, y)
-        }
-        let whole = try XCTUnwrap(lift(reader(scene)))
-        XCTAssertEqual(whole.subject.width, 29, accuracy: 3)
-        for point in [CGPoint(x: 0.2, y: 0.85), CGPoint(x: 1, y: 0)] {
-            let lifted = try XCTUnwrap(lift(reader(scene, at: point), at: point))
-            XCTAssertEqual(lifted.subject.rect, whole.subject.rect, "\(point)")
-        }
-    }
-
-    func testALargePictureIsCutAtItsOwnSize() throws {
-        let scene = Scene(width: 900, height: 200) { x, y in
-            Self.isInside(x, y, (450, 100, 60)) ? (210, 60, 40) : Self.meadow(x, y)
-        }
-        let lifted = try XCTUnwrap(lift(reader(scene)))
-        XCTAssertEqual(lifted.subject.width, 121, accuracy: 8)
-        XCTAssertEqual(lifted.rgba[3], 0)
-        XCTAssertEqual(lifted.rgba[(lifted.subject.height / 2 * lifted.subject.width + lifted.subject.width / 2) * 4 + 3], 255)
-        for index in stride(from: 0, to: lifted.rgba.count, by: 4) where lifted.rgba[index + 3] < 255 {
-            guard max(lifted.rgba[index], lifted.rgba[index + 1], lifted.rgba[index + 2]) > lifted.rgba[index + 3] else { continue }
-            return XCTFail("color above opacity at \(index)")
-        }
-    }
-
     func testAPictureWithoutAnObjectGivesNothing() throws {
-        let scenes = [
-            Scene(width: 90, height: 60) { _, _ in (128, 128, 128) },
-            Scene(width: 120, height: 80, color: Self.meadow),
-            Scene(width: 120, height: 80) { x, _ in (UInt8(x * 2), UInt8(x * 2), UInt8(x * 2)) },
-            Scene(width: 8, height: 400) { x, y in (UInt8(x * 30), UInt8(y / 2), 0) },
-        ]
-        for scene in scenes { XCTAssertNil(try reader(scene).read()) }
+        XCTAssertNil(try reader(Scene(width: 120, height: 80, color: Self.meadow)).read())
     }
 
     func testACancelledReaderStops() throws {

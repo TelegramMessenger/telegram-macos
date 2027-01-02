@@ -367,3 +367,73 @@ fn page_triggers_preserve_line_breaks_and_character_boundaries() {
     }
     assert!(inline::wants_page(&("plain text\n".repeat(500) + "$$x$$")));
 }
+
+fn matches_formula(text: &str) -> bool {
+    let text: Vec<char> = text.chars().collect();
+    let before = |index: usize, marks: &[char]| index > 0 && marks.contains(&text[index - 1]);
+    let is_line_end = |letter: &char| matches!(letter, '\n'..='\r' | '\u{85}' | '\u{2028}' | '\u{2029}');
+    let is_mark = |pair: &[char]| {
+        matches!(pair[0], '^' | '_' | '{' | '}')
+            || pair[0] == '\\' && pair.get(1).is_some_and(char::is_ascii_alphabetic)
+    };
+    (0..text.len()).any(|start| {
+        let rest = &text[start + 1..];
+        if text[start] == '\\' && rest.first() == Some(&'(') && !before(start, &['\\']) {
+            let line = rest[1..].split(is_line_end).next().unwrap();
+            return line.windows(2).skip(1).any(|pair| pair == ['\\', ')']);
+        }
+        let Some(length) = rest.iter().position(|&letter| letter == '$') else { return false };
+        let (formula, after) = rest.split_at(length);
+        text[start] == '$'
+            && !before(start, &['\\', '$'])
+            && after.get(1) != Some(&'$')
+            && formula.first().is_some_and(|letter| !letter.is_whitespace())
+            && formula.last().is_some_and(|letter| !letter.is_whitespace())
+            && (0..length).any(|index| is_mark(&formula[index..]))
+    })
+}
+
+#[test]
+fn formulas_are_found_where_the_two_patterns_match() {
+    let shared =
+        " ¦\t¦\n¦\r¦\r\n¦a¦1¦x^2¦\\¦`¦é¦\u{301}¦\u{FE0F}¦\u{A0}¦\u{2028}¦\u{2029}¦\u{85}¦👨‍👩‍👧¦🙂¦٣¦ß¦\0¦\u{200D}";
+    let marks = [
+        "<¦</¦<a¦</a>¦<br/>¦<a-¦>¦>¦:¦-¦_¦\u{E33}¦\u{600}¦\u{AD}¦‿",
+        "\\(¦\\)¦\\(¦\\)¦$¦$¦$¦_¦{¦``",
+        "$$¦$$\n¦\\[¦\\[\n¦\\]¦\\]\n¦\n¦\n",
+        "|¦---|¦|---¦:---¦----:|¦--¦:¦ ",
+        "[a](¦![b](¦](¦(¦)¦)¦\\>¦\\)¦\\(¦<¦>¦\"¦ \"t\"¦http://a.b¦```",
+    ];
+    let shared: Vec<_> = shared.split('¦').collect();
+    let mut random = Random::new(2994);
+    let mut found = 0;
+    let mut check = |text: &str| {
+        let expected = matches_formula(text);
+        assert_eq!(inline::has_formula(text), expected, "{text:?}");
+        found += usize::from(expected);
+    };
+    for index in 0..30_000 {
+        let mut parts: Vec<_> = marks[index % marks.len()].split('¦').collect();
+        for _ in 0..random.below(5) {
+            parts.push(random.pick(&shared));
+        }
+        let count = 1 + random.below(if index % 50 < 5 { 200 } else { 12 });
+        check(&(0..count).map(|_| random.pick(&parts)).collect::<String>());
+    }
+    let document = "# Title\n\nText with $x^2$, \\(y\\) and <b>bold</b>.\n\n| a | b |\n|---|:-:|\n| 1 | 2 |\n\n$$\n\\sum x\n$$\n\n\\[\n  a = b\n\\]\n\n```\n$$\n```\n[A](https://a.org/(b) \"c\") ![](http://d.org)\n";
+    for end in ["\n", "\r\n", "\r"] {
+        let mut letters: Vec<char> = document.replace('\n', end).chars().collect();
+        for _ in 0..200 {
+            check(&letters.iter().collect::<String>());
+            let (first, second) = (random.below(letters.len()), random.below(letters.len()));
+            letters.swap(first, second);
+        }
+    }
+    for length in 250..=260 {
+        check(&format!("\\(\\(🙂\\({}\\) ${}$", "x".repeat(length), "y".repeat(length)));
+    }
+    for part in ["\\(", "$_", "$a ", "\\(a", "$$", "\\\\(", "\\)\\("] {
+        check(&part.repeat(2_000));
+    }
+    assert!(found > 1_000, "{found}");
+}
