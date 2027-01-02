@@ -372,6 +372,18 @@ fn default_font_returns_after_a_group_or_plain() {
 }
 
 #[test]
+fn a_font_name_ending_in_a_script_sets_the_code_page() {
+    let data = document(concat!(
+        r"\ansicpg1252{\fonttbl{\f0 Arial CYR;}{\f1 Arial Greek;}{\f2 Arial CE;}{\f3\fcharset0 Old CYR;}}",
+        r"\f0\'cf{\f1\'e1}{\f2\'e8}{\f3\'cf}",
+    ));
+    for sanitized in [false, true] {
+        let text = rtf::read(&data, sanitized, |_| false).unwrap();
+        assert_eq!(text.text, "\u{41f}\u{3b1}\u{10d}\u{cf}");
+    }
+}
+
+#[test]
 fn default_font_zero_and_ansi_fallback() {
     let fonts = r"{\fonttbl{\f0\cpg932 A;}{\f1 B;}}";
     for (default, body, expected) in [
