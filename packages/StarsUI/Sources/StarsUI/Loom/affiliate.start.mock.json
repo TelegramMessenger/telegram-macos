@@ -21,6 +21,7 @@
     "refused": {
       "libraries": {"peers.setStarRefProgram": {"value": {"program": {"commission": 250, "months": 12, "endDate": null}}, "delayMs": 20}}
     },
+    "noAnswerFails": {"libraries": {"peers.setStarRefProgram": {"error": "failed", "delayMs": 45000}}},
     "noAnswer": {
       "libraries": {"peers.setStarRefProgram": {"value": {"program": {"commission": 250, "months": 12, "endDate": null}}, "delayMs": 45000}}
     },
