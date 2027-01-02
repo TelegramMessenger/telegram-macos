@@ -437,6 +437,11 @@ fn is_opaque(output: &[u8]) -> bool {
 
 #[inline(always)]
 fn premultiplied([blue, green, red, alpha]: [u8; 4]) -> [u8; 4] {
-    let part = |value: u8| ((u16::from(value) * u16::from(alpha) + 127) / 255) as u8;
+    let alpha_wide = u32::from(alpha);
+    // (v + 127) / 255 for v up to 255 * 255, as a shift-and-add rounding of v / 255.
+    let part = |value: u8| {
+        let scaled = u32::from(value) * alpha_wide + 128;
+        ((scaled + (scaled >> 8)) >> 8) as u8
+    };
     [part(blue), part(green), part(red), alpha]
 }
