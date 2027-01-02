@@ -218,9 +218,6 @@ final class SettingsListTests: StudioTestCase {
     override var requiresTrustedInstall: Bool { true }
 
     func testApplyListAndMadeByAssistantSettingsWithUndo() throws {
-        let profile = LoomHostProfile.current
-        LoomHostProfile.current = LoomAgentDocs.hostProfile()
-        defer { LoomHostProfile.current = profile }
         let id = "assistant.notes"
         ok(agent.perform("addon_new", ["kind": "side_panel", "name": "Notes", "id": id]))
         let manifest = Sources.manifest(id, "Notes", permissions: [("messages.read", "Show messages.")], extensions: [

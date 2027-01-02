@@ -245,6 +245,7 @@ class StudioTestCase: XCTestCase {
     override func setUpWithError() throws {
         StudioLabEnvironment.installFixtureMetadata()
         LoomCompilation.useInProcessCompiler()
+        LoomAgentDocs.install()
         root = FileManager.default.temporaryDirectory.appendingPathComponent("assistant-studio-tests-" + UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         store = LoomStore(backend: LoomStoreMemoryBackend())
