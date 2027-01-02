@@ -449,7 +449,10 @@ impl<'f, 'a> Painter<'f, 'a> {
                     self.actual = None;
                 }
             }
-            "d1" => self.inked = true,
+            "d1" => {
+                self.inked = true;
+                self.state.stroke = self.state.fill.clone();
+            }
             _ => self.text_operator(word, v, resources),
         }
     }
