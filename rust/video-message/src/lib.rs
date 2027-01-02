@@ -235,7 +235,7 @@ impl Machine {
                 self.writer = Writer::None;
                 if seconds.is_finite() && seconds > 0. {
                     self.segments.push(Take { path: self.path.clone(), seconds })
-                } else if self.phase == Stopping && self.current > 0. {
+                } else if self.current > 0. {
                     self.cut = true;
                 }
                 self.current = 0.;
