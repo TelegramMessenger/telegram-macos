@@ -65,6 +65,8 @@
   },
   "scenarios": {
     "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
+    "inviteRevoke": {"libraries": {"ui.menu": {"value": "revoke", "delayMs": 50}, "ui.ask": {"value": {"ok": true}, "delayMs": 100}, "ui.request": {"value": null}}},
+    "inviteCopy": {"libraries": {"ui.menu": {"value": "copy", "delayMs": 50}, "ui.request": {"value": null}}},
     "toggleFails": {"libraries": {"peers.setUsernameActive": {"error": "limit"}}},
     "refusedLater": {"libraries": {"peers.reorderUsernames": {"error": "failed", "delayMs": 50}, "peers.setUsernameActive": {"error": "failed", "delayMs": 50}}},
     "slowRefusal": {"libraries": {"peers.setVisibility": {"error": "generic", "delayMs": 50}}},
