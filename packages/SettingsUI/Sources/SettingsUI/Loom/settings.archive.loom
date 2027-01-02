@@ -1,6 +1,9 @@
 title "Archive.Title"
 meta backKeyPassThrough = true
 meta swipeBackUsesDistanceThreshold = true
+meta presentation = modal ? "modal" : "push"
+meta closeButton = true
+meta headerContentInset = 56
 
 import account
 import archive
@@ -11,6 +14,7 @@ state settings = nil from archive.settings()
 state newChatsAvailable = true from account.config("autoarchive_setting_available")
 state premium = false from account.isPremium()
 state sending = [] from account.privacySending()
+state modal = false
 
 func keepUnmuted() = settings.keepArchivedUnmuted ?? false
 func keepFolders() = settings.keepArchivedFolders ?? false

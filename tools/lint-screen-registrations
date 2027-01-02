@@ -16,6 +16,8 @@ CALL = re.compile(r"\bLoomScreenRegistry\s*\.\s*register(?:Screen)?\b")
 HOST = re.compile(r'^meta host = "([^"]+)"', re.M)
 CLASS = re.compile(r"^[ \t]*(?:(?P<mods>(?:(?:public|package|internal|open|final|private|fileprivate|@\w+)\s+)*))(?P<kind>class|extension)\s+(?P<name>\w+)\s*:(?:(?!\bwhere\b)[^{}\x22/])*?\bLoomBoundLibrary\b", re.M)
 PRIVATE_CLASS = re.compile(r"^[ \t]*(?:(?:public|package|internal|open|final|@\w+)\s+)*(?:private|fileprivate)\s+(?:final\s+)?class\s+(\w+)\b", re.M)
+SHEET = re.compile(r'\b(?:ui\.(?:modal|forward)\(|app\.presentModal\()"([\w.\-]+)"|\bui\.open\("([\w.\-]+)",(?:(?!ui\.)[^\n])*?, "modal"\)')
+PRESENTATION = re.compile(r'^meta presentation =.*"modal"', re.M)
 NESTED = re.compile(r"<[^<>{}]*>|\([^(){}]*\)")
 POLICY = ("A Loom screen is known from its document (issue #939): `requires account, slot` in the header, its `state` slots as "
           "parameters, and libraries named by `binding` in TelegramLibraries.json. Nothing registers a screen in Swift.")
@@ -103,6 +105,20 @@ def hosts(root):
     return out
 
 
+def sheets(root):
+    pages, opened = {}, {}
+    for path in tracked(root, "packages/*.loom"):
+        if path.endswith(".test.loom"):
+            continue
+        with open(os.path.join(root, path), encoding="utf-8", errors="replace") as file:
+            source = file.read()
+        pages.setdefault(os.path.basename(path)[:-len(".loom")], []).append(bool(PRESENTATION.search(source)))
+        for match in SHEET.finditer(source):
+            opened.setdefault(match.group(1) or match.group(2), path)
+    return ["%s: %s is opened as a sheet and has no meta presentation that can be \"modal\", so nothing opens" % (path, name)
+            for name, path in sorted(opened.items()) if name in pages and not any(pages[name])]
+
+
 def problems(calls, bound, named, classes):
     out = []
     for path, count in sorted(calls.items()):
@@ -123,7 +139,7 @@ def main(arguments=None):
     options = parser.parse_args(arguments)
     try:
         calls, classes = scan(options.root)
-        found = problems(calls, bindings(options.root), hosts(options.root), classes)
+        found = problems(calls, bindings(options.root), hosts(options.root), classes) + sheets(options.root)
     except (RuntimeError, ValueError, OSError) as error:
         print("error: %s" % error)
         return 1
