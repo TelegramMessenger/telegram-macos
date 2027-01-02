@@ -134,6 +134,7 @@
     "chatListSearchInset": 11,
     "chatListSearchLead": 54,
     "chatHeaderSearchFirst": 1,
+    "chatHeaderStartsCall": 1,
     "headerIconOpacity": 100,
     "headerTitleX": 17,
     "headerTitleTop": 8,
