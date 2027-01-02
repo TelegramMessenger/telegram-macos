@@ -5,6 +5,14 @@ component ModalChromeFooter(f, width, cancel = "") {
     ZStack(alignment: .topLeading) {
         if f.subtitle != "" || f.footerView {
             BuiltIn()
+        } else if f.layout == "wide" {
+            ZStack(alignment: .topLeading) {
+                Rect().frame(height: f.height).fillWidth().background(.card).onTap {}.accessibility(role: "none")
+                if !f.hidden {
+                    AuthButton(title: f.accept, enabled: f.enabled && !f.loading, loading: f.loading).frame(width: max(0, width - 32), height: 42).offset(x: 16, y: 12)
+                        .onTap { emit("accept") }.accessibility(label: f.label, value: f.loading ? f.busyLabel : "").id("modal.accept")
+                }
+            }.frame(height: f.height).fillWidth().id("modal.footer")
         } else {
             ZStack(alignment: .topLeading) {
                 Rect().frame(height: f.height).fillWidth().background(.card).onTap {}.accessibility(role: "none")

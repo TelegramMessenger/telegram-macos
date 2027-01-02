@@ -6,9 +6,12 @@ meta headerContentInset = 56
 meta rightButton = "more"
 meta button = "StickerPack.Stickers"
 meta buttonState = "button"
-meta width = 350
+meta width = pickerLayout == 1 ? 364 : 350
 meta height = 400
-meta fixedHeight = 300
+meta fixedHeight = pickerLayout == 1 ? nil : 300
+meta maxHeight = pickerLayout == 1 ? 376 : nil
+meta buttonLayout = pickerLayout == 1 ? "wide" : nil
+meta buttonHeight = pickerLayout == 1 ? 66 : nil
 meta widthState = "width"
 meta titleState = "header"
 meta analytics = "stickers.set"
@@ -29,7 +32,7 @@ import picker from "./entertainment.panel.shared.loom"
 state emoji = false
 state mode = "install"
 state linkPrefix = ""
-state width = 350
+state width = pickerLayout == 1 ? 364 : 350
 state revision = 0
 state loaded = nil from stickers.loadSets(revision)
 state requested = nil
@@ -60,9 +63,17 @@ state dragging = ""
 state dragX = 0
 state dragY = 0
 state more = ["image": "icon.chatActionsActive", "label": "VoiceOver.Common.More", "hidden": false]
-state button = ["hidden": true]
+state button = ["hidden": true, "collapsed": pickerLayout == 1]
 state appLocale = nil from app.locale()
 
+func desktopSet() = pickerLayout == 1
+func cellSide() = desktopSet() ? 64 : 60
+func artSide() = desktopSet() ? 58 : 60
+func columnGap() = desktopSet() ? 0 : 10
+func rowGap() = desktopSet() ? 0 : 5
+func emojiCell() = desktopSet() ? [42, 39] : [40, 34]
+func hiddenButton() = ["hidden": true, "collapsed": desktopSet()]
+func buttonCase(title) = desktopSet() ? title : capitals(title, appLocale.language)
 func groupTitle() = mode == "groupSet" ? "StickerPack.Preview.SetGroup" : "StickerPack.Preview.RemoveGroup"
 func defaultTitle() = mode != "install" ? groupTitle() : emoji ? "StickerPack.Emoji" : "StickerPack.Stickers"
 func installed(pack) = pack.installed || contains(installedLocally, pack.id)
@@ -89,7 +100,7 @@ func editBadgeColor(sample) {
     return "#" + badgeHex(red * brightness) + badgeHex(green * brightness) + badgeHex(blue * brightness)
 }
 func stickerColumns() = 5
-func emojiColumns() = max(7, floor((width - 20) / 40))
+func emojiColumns() = max(7, floor((width - (desktopSet() ? 24 : 20)) / emojiCell()[0]))
 func emojiRowsPerChunk(columns) = ceil(32 / columns)
 func emojiRowCount(total, columns) = floor(total / 32) * emojiRowsPerChunk(columns) + ceil((total % 32) / columns)
 func emojiRowStart(row, columns) = floor(row / emojiRowsPerChunk(columns)) * 32 + row % emojiRowsPerChunk(columns) * columns
@@ -98,14 +109,14 @@ func stickerFiles(pack) = pack.own ? pack.files : sortBy(pack.files, file => fil
 func moved(files, original, destination) = original < destination
     ? slice(files, 0, original) + slice(files, original + 1, destination + 1) + [files[original]] + slice(files, destination + 1, count(files))
     : slice(files, 0, destination) + [files[original]] + slice(files, destination, original) + slice(files, original + 1, count(files))
-func addTitle(pack, remaining) = capitals(count(packs) == 1
+func addTitle(pack, remaining) = buttonCase(count(packs) == 1
     ? (emoji ? l10nPlural("EmojiPack.Add", count(pack.files)) : l10nPlural("StickerPack.Add1", count(pack.files)))
-    : (emoji ? l10nPlural("EmojiPack.Sets.Add", remaining) : l10nPlural("StickerPack.Sets.Add1", remaining)), appLocale.language)
+    : (emoji ? l10nPlural("EmojiPack.Sets.Add", remaining) : l10nPlural("StickerPack.Sets.Add1", remaining)))
 func primaryTitle(pack, remaining) = mode != "install" ? l10n(groupTitle())
     : ownPack(pack) && installed(pack) ? editing ? capitals(l10n("Modal.Done"), appLocale.language) : l10n("StickerPack.PreviewModalController.EditStickers")
     : remaining > 0 ? addTitle(pack, remaining) : ""
-func buttonWith(title) = title == "" ? ["hidden": true] : ["title": title, "hidden": false, "loading": deleting]
-func buttonFor() = premium != nil || count(packs) == 0 ? ["hidden": true] : buttonWith(primaryTitle(packs[0], count(filter(packs, pack => !installed(pack)))))
+func buttonWith(title) = title == "" ? hiddenButton() : ["title": title, "hidden": false, "collapsed": false, "loading": deleting]
+func buttonFor() = premium != nil || count(packs) == 0 ? hiddenButton() : buttonWith(primaryTitle(packs[0], count(filter(packs, pack => !installed(pack)))))
 func deleteEveryone(id) = ["id": id, "title": l10n("StickerPack.PreviewModalController.DeleteForEveryone"), "destructive": true]
 func reorderItem() = ["id": "reorder", "title": l10n("StickerPack.PreviewModalController.Reorder"), "icon": "menu_list"]
 func removeItem(id) = ["id": id, "title": l10n("Message.Context.Delete"), "destructive": true, "icon": "menu_delete"]
@@ -409,8 +420,8 @@ on dragSticker(pack, file, dx, dy, ended) {
             let files = packs[0].files
             let from = findIndex(files, item => item.id == file.id)
             if from >= 0 {
-                let column = min(stickerColumns() - 1, max(0, from % stickerColumns() + round(dx / 70)))
-                let row = max(0, floor(from / stickerColumns()) + round(dy / 65))
+                let column = min(stickerColumns() - 1, max(0, from % stickerColumns() + round(dx / (cellSide() + columnGap()))))
+                let row = max(0, floor(from / stickerColumns()) + round(dy / (cellSide() + rowGap())))
                 let to = min(count(files) - 1, row * stickerColumns() + column)
                 if from != to {
                     packs[0].files = moved(files, from, to)
@@ -436,25 +447,26 @@ component PackMedia(sourceName, w, h, preview = false, emoji = false) {
 
 component StickerCell(pack, file) {
     ZStack(alignment: .topLeading) {
-        let fitted = previewSize.fit(file.dimensions ?? ["width": 60, "height": 60], 60, 60)
-        let x = (60 - fitted.width) / 2
-        let y = (60 - fitted.height) / 2
+        let fitted = previewSize.fit(file.dimensions ?? ["width": 60, "height": 60], artSide(), artSide())
+        let x = (cellSide() - fitted.width) / 2
+        let y = (cellSide() - fitted.height) / 2
         let pending = busy == file.id
         let media = "packFile:" + pack.id + "/" + file.id
+        if desktopSet() { PickerSticker(name: "", side: cellSide()) }
         ZStack(alignment: .topLeading) {
-            PackMedia(media, 60, 60).value(editing ? badgeRevision : 0)
+            PackMedia(media, artSide(), artSide()).value(editing ? badgeRevision : 0)
             if editing && badgeColors[media] != nil {
                 StickerEditBadge(fill: badgeColors[media]).offset(x: 3, y: 3).id("editBadge." + pack.id + "." + file.id)
             }
-        }.frame(width: 60, height: 60).offset(x: x, y: y)
+        }.frame(width: artSide(), height: artSide()).offset(x: x, y: y).hitThrough(desktopSet())
             .opacity(pending ? 0.3 : 1).keyframes(opacity: pending ? [1, 1, 0.3] : [], times: [0, 0.625, 1], duration: 0.4)
-        if pending { ButtonSpinner(color: "accent").offset(x: 21, y: 21) }
+        if pending { ButtonSpinner(color: "accent").offset(x: (cellSide() - 18) / 2, y: (cellSide() - 18) / 2) }
         if editing {
             PlainButton { Spacer() }.frame(width: 20, height: 20).offset(x: x + 3, y: y + 3)
                 .pressOpacity(1).accessibility(l10n("VoiceOver.Common.More"), role: "button")
                 .onTap { emit("stickerMenu", pack, file) }
         }
-    }.frame(width: 60, height: 60).id("sticker." + pack.id + "." + file.id)
+    }.frame(width: cellSide(), height: cellSide()).id("sticker." + pack.id + "." + file.id)
         .accessibility(previewLabel(file, false) != "" ? previewLabel(file, false) : l10n("VoiceOver.Common.Sticker"), role: "button")
         .pressOpacity(1).pressScale(editing ? 1 : 0.95)
         .keyframes(rotation: editing && dragging != file.id ? [-2, 2, -2] : [], duration: 0.4, repeat: true)
@@ -470,16 +482,16 @@ component StickerGrid(pack) {
     let files = stickerFiles(pack)
     let total = count(files) + (addable(pack) ? 1 : 0)
     let columns = stickerColumns()
-    List(spacing: 5) {
+    List(spacing: rowGap()) {
         for row in range(ceil(total / columns)) key row {
             let start = row * columns
             let end = min(start + columns, count(files))
-            HStack(spacing: 10) {
+            HStack(spacing: columnGap()) {
                 for file in slice(files, start, end) key file.id {
                     StickerCell(pack: pack, file: file)
                 }
                 if addable(pack) && row == floor(count(files) / columns) {
-                    PickerAddTile(loading: busy == "add").frame(width: 60, height: 60)
+                    PickerAddTile(loading: busy == "add").frame(width: cellSide(), height: cellSide())
                         .pressScale(1.03).id("addSticker").accessibility(l10n("StickerPack.PreviewModalController.AddSticker"), role: "button")
                         .busy(busy == "add")
                         .onTap {
@@ -489,9 +501,9 @@ component StickerGrid(pack) {
                             ])
                         }
                 }
-            }.justify(.start).frame(height: 60)
+            }.justify(.start).frame(height: cellSide())
         }
-    }.padding(leading: 5, top: 9, bottom: 5)
+    }.padding(leading: desktopSet() ? 19 : 5, top: desktopSet() ? 5 : 9, bottom: desktopSet() ? 13 : 5)
 }
 
 component EmojiGrid(pack) {
@@ -519,15 +531,15 @@ component EmojiGrid(pack) {
                     for file in slice(pack.files, emojiRowStart(row, columns), emojiRowEnd(row, columns, total)) key file.id {
                         ZStack {
                             PackMedia("packFile:" + pack.id + "/" + file.id, 36, 30, emoji: true)
-                        }.frame(width: 40, height: 34).pixelCenter().id("emoji." + pack.id + "." + file.id)
+                        }.frame(width: emojiCell()[0], height: emojiCell()[1]).pixelCenter().id("emoji." + pack.id + "." + file.id)
                             .accessibility(previewLabel(file, true) != "" ? previewLabel(file, true) : l10n("VoiceOver.Common.Emoji"), role: "button")
                             .pressScale(1.03).onTap { emit("emojiPressed", pack, file) }
                             .onLongPress { ui.peekMedia() }
                     }
-                }.justify(.start).frame(height: 34)
+                }.justify(.start).frame(height: emojiCell()[1])
                 if row == min(rows, emojiRowsPerChunk(columns)) - 1 && pack.title != "" { Spacer().frame(height: 7) }
             }
-        }.padding(leading: 10)
+        }.padding(leading: desktopSet() ? 12 : 10)
     }
 }
 
