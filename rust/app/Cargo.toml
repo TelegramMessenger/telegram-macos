@@ -88,7 +88,6 @@ telegram-draft-edits = { path = "../draft-edits" }
 telegram-source-diff = { path = "../source-diff" }
 telegram-preview-ranges = { path = "../preview-ranges" }
 telegram-host-names = { path = "../host-names" }
-telegram-picture-compression = { path = "../picture-compression" }
 
 telegram-draft-blocks = { path = "../draft-blocks" }
 

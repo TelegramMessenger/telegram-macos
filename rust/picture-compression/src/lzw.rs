@@ -47,7 +47,7 @@ impl Text {
     }
 }
 
-pub const MAXIMUM_OUTPUT: usize = 512 << 20;
+const MAXIMUM_OUTPUT: usize = 512 << 20;
 
 pub struct LzwReader<S, Stop> {
     source: S,
@@ -124,37 +124,6 @@ impl<S: AsRef<[u8]>, Stop: FnMut() -> bool> LzwReader<S, Stop> {
         }
         self.buffer.truncate(self.end.min(size));
         self.buffer
-    }
-
-    pub fn step_chunk(&mut self, size: usize) -> bool {
-        let size = size.min(MAXIMUM_OUTPUT);
-        let mut room = if self.buffer.is_empty() {
-            size.min(SMALLEST_BUFFER.max(self.source.as_ref().len().saturating_mul(4)))
-        } else {
-            size.min(self.buffer.len().saturating_sub(ROOM).max(SMALLEST_BUFFER))
-        };
-        while !self.is_finished && self.end < size {
-            if self.buffer.len() < room + ROOM {
-                self.buffer.resize(room + ROOM, 0);
-            }
-            self.expand();
-            room = size.min(room.saturating_mul(2));
-        }
-        self.end >= size
-    }
-
-    pub fn resume(&mut self) {
-        self.is_finished = false;
-    }
-
-    pub fn is_finished(&self) -> bool {
-        self.is_finished
-    }
-
-    pub fn take_output(&mut self, size: usize) -> Vec<u8> {
-        let limit = self.end.min(size.min(MAXIMUM_OUTPUT));
-        self.buffer.truncate(limit);
-        std::mem::take(&mut self.buffer)
     }
 
     fn expand(&mut self) {
