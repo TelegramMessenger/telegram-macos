@@ -47,21 +47,14 @@ public final class LoomDeveloperRunner: LoomDeveloperKindRunner {
     private var timer: Timer?
     private var generation = 0
     private var checkGeneration = 0
-    private var folderWatchObserver: NSObjectProtocol?
 
     public init(projects: LoomDeveloperProjects, compile: @escaping LoomPluginPackage.Compile = LoomPluginPackage.compileIsolated) {
         self.projects = projects
         self.compile = compile
-        folderWatchObserver = NotificationCenter.default.addObserver(forName: LoomDeveloperFolderWatch.didLog, object: nil, queue: .main) { [weak self] note in
-            guard let self, let text = note.userInfo?["text"] as? String, let project = note.userInfo?["project"] as? String else { return }
-            self.append(text, error: note.userInfo?["error"] as? Bool == true, project: project)
-            self.onChange?()
-        }
     }
 
     deinit {
         timer?.invalidate()
-        folderWatchObserver.map(NotificationCenter.default.removeObserver)
     }
 
     public func record(_ key: String) -> LoomPluginRecord? {
