@@ -422,8 +422,7 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
     }
 
     private func menuOptions(_ rows: ChatListLoomBody, view: any LoomPageView, key: String, event: PlatformInputEvent, peers: [EnginePeer] = []) -> LoomMenuOptions {
-        var options = LoomMenuOptions(event: event, anchor: view.popoverAnchor(id: key))
-        options.style = LoomMenuDocument.style(presentation.colors)
+        var options = LoomMenuOptions(event: event, presentation: presentation.colors, anchor: view.popoverAnchor(id: key))
         ChatListRowLoomMenu.configureMedia(in: &options, for: peers, context: context)
         options.onShow = { [weak rows] in rows?.setContextMenuRow(key, visible: true) }
         options.onClose = { [weak rows] in rows?.setContextMenuRow(key, visible: false) }

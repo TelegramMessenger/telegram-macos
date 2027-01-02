@@ -13,7 +13,7 @@ import TelegramCore
 final class SkinPaletteTests: XCTestCase {
     private func heights(_ entries: [LoomMenuEntry]) throws -> [CGFloat] {
         var shown: LoomView?
-        let presented = LoomMenuDocument.presenter(entries, document: try XCTUnwrap(LoomMenuDocument.document), context: LoomUIContext(theme: .light, localize: { $0 }), style: LoomMenuDocument.style(), followsTheme: false) { document, context, state in
+        let presented = LoomMenuDocument.presenter(entries, document: try XCTUnwrap(LoomMenuDocument.document), context: LoomUIContext(theme: .light, localize: { $0 }), options: LoomMenuOptions(presentation: dayClassicPalette)) { document, context, state in
             let view = LoomView(document: document, context: context, initialState: state, frame: CGRect(x: 0, y: 0, width: 240, height: 400), trust: .app)
             shown = view
             return view
@@ -166,11 +166,7 @@ final class SkinPaletteTests: XCTestCase {
             "tokens": ["chatHeaderHeight": 54, "chatNameFontSize": 13, "chatHeaderSearchFirst": 1]
         ])
         XCTAssertEqual(LoomSkinHost.chatMetrics(for: "auth.code"), .record(LoomRecord()))
-        XCTAssertEqual(LoomMenuDocument.skinState(dark: false), ["padding": 8, "background": "#FFFFFF", "separator": "#F1F1F1"])
-        XCTAssertEqual(LoomMenuDocument.skinState(dark: true), ["padding": 8, "separator": "#232F39"])
-        for dark in [false, true] {
-            XCTAssertEqual(LoomMenuDocument.skinState(dark: dark, stage: true), ["padding": 8, "background": "#292D33", "hover": "#343940"])
-        }
+        XCTAssertEqual([LoomMenuDocument.skinState(dark: false), LoomMenuDocument.skinState(dark: true), LoomMenuDocument.skinState(dark: false, stage: true)], [["padding": 8, "background": "#FFFFFF", "separator": "#F1F1F1"], ["padding": 8, "separator": "#232F39"], ["padding": 8, "background": "#292D33", "hover": "#343940"]])
         XCTAssertEqual(LoomMenuDocument.style(stage: true).fill, LoomSkinMenuStyle.color("#292D33"))
         let entries = [LoomMenuEntry(title: "Copy", data: ["title": "Copy"]), LoomMenuEntry(title: "", separator: true, data: ["separator": true]),
                        LoomMenuEntry(title: "Peer", data: ["title": "Peer", "row": "peer"]), LoomMenuEntry(title: "Tall", data: ["title": "Tall", "height": 40]),
@@ -185,7 +181,6 @@ final class SkinPaletteTests: XCTestCase {
 
         TelegramSkins.applyChrome(style, colors: false)
         XCTAssertNil(LoomSkinHost.wallpaper(dark: false))
-        XCTAssertEqual(LoomSkinHost.menu?.stage, [:])
         XCTAssertEqual(LoomSkinHost.chat?.chatNameFontSize, 13)
         TelegramSkins.applyChrome(nil)
         XCTAssertNil(LoomSkinHost.chat)

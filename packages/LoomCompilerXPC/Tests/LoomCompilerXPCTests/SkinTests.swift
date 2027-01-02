@@ -708,9 +708,8 @@ extension LoomCompilerXPCTests {
         bytes = try client.editSkin(bytes, fields: ["style": ##"{"menu":{"day":{"separator":null},"night":{"background":"#17212B"},"stage":{"background":"#292D33","hover":"#343940"}}}"##])
         let package = try client.compileSkin(bytes, build: 1)
         XCTAssertEqual(package.style?.menu?.radius, 8)
-        XCTAssertEqual(package.style?.menu?.stage, ["background": "#292D33", "hover": "#343940"])
         XCTAssertEqual(package.style?.menu?.day, ["background": "#FFFFFF"])
-        XCTAssertEqual(package.style?.menu?.night, ["background": "#17212B"])
+        XCTAssertEqual([package.style?.menu?.night, package.style?.menu?.stage], [["background": "#17212B"], ["background": "#292D33", "hover": "#343940"]])
     }
 
     func testSkinTabBarIsFloatingOrHidden() throws {

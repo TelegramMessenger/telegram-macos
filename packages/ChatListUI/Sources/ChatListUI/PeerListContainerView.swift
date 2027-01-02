@@ -270,9 +270,7 @@ public final class PeerListPane: LoomScreenLibrary {
         let current = header.platformView.menuInput ?? Platform.current.input.currentEvent
         let isClick = current.map { $0.hostWindow === window && [.mouseDown, .mouseUp, .rightMouseDown, .rightMouseUp].contains($0.kind) } ?? false
         guard let event = isClick ? current : anchor.centeredMenuEvent() else { return }
-        var options = LoomMenuOptions(event: event, anchor: anchor)
-        options.style = LoomMenuDocument.style(PresentationTheme.current.colors)
-        menus.present(menu, in: header.platformView, options: options) { record in
+        menus.present(menu, in: header.platformView, options: LoomMenuOptions(event: event, presentation: PresentationTheme.current.colors, anchor: anchor)) { record in
             _ = header.handle("composeMenu", [record])
         }
     }

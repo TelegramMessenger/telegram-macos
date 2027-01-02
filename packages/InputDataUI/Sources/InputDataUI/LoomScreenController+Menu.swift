@@ -81,7 +81,7 @@ public struct LoomMenuOptions {
     public var glassFrame: CGRect?
     public var onShow: (() -> Void)?, onClose: (() -> Void)?
     public var announceAccessibility: ((LoomView) -> Void)?
-    public var context: LoomUIContext?, style: LoomMenuPresenter.Style?
+    public var context: LoomUIContext?
     public var images: LoomImageSource?
 
     public init(event: PlatformInputEvent? = nil, presentation: ColorPalette? = nil, topPanel: LoomMenuPresenter.TopPanel? = nil, bottomAnchor: Bool = false, anchor: PlatformHost? = nil, betterInside: Bool = false) {
@@ -128,7 +128,9 @@ public enum LoomMenuDocument {
 
     static func styled(_ context: LoomUIContext) -> LoomUIContext { LoomSkinHost.menuResolver == nil ? context : LoomSkinHost.style?("ui.menu", context, .bundled) ?? context }
 
-    static func presenter(_ entries: [LoomMenuEntry], document: Document, context base: LoomUIContext, style: LoomMenuPresenter.Style, followsTheme: Bool, stage: Bool = false, mode: LoomMenuPresenter.AppearMode = .click, maxHeight: CGFloat? = nil, make: @escaping (Document, LoomUIContext, [String: Value]) -> LoomView) -> (LoomMenuPresenter, () -> CGFloat) {
+    static func presenter(_ entries: [LoomMenuEntry], document: Document, context base: LoomUIContext, options: LoomMenuOptions, dark: Bool = false, over window: PlatformWindow? = nil, mode: LoomMenuPresenter.AppearMode = .click, maxHeight: CGFloat? = nil, make: @escaping (Document, LoomUIContext, [String: Value]) -> LoomView) -> (LoomMenuPresenter, () -> CGFloat) {
+        let stage = isStage(window), followsTheme = options.presentation == nil && options.context == nil && !dark && !stage
+        let style = style(stage ? darkAppearance.colors : options.presentation ?? (dark ? darkAppearance.colors : PresentationTheme.current.colors), stage: stage)
         var context = styled(base), skin = skinState(dark: style.dark, stage: stage), panel = style
         if stage, let hover = LoomSkinHost.menu?.stage["hover"].flatMap(LoomSkinMenuStyle.color) { context.theme.colors["menuHover"] = hover }
         let levels = NSHashTable<LoomView>.weakObjects()
@@ -149,6 +151,7 @@ public enum LoomMenuDocument {
             defer { prepared = nil }
             return prepared ?? makeView(items)
         }
+        (presenter.bottomAnchor, presenter.betterInside, presenter.blocksParentInput, presenter.announceAccessibility) = (options.bottomAnchor, options.betterInside, options.blocksParentInput, options.announceAccessibility)
         if followsTheme {
             let binding = LoomChromeTheme { theme in
                 guard let base = InputDataUIHooks.loomEnvironment(theme)?.refreshTheme() ?? LoomAppMenuHooks.context?(theme) else { return }
@@ -220,7 +223,7 @@ public enum LoomMenuDocument {
     public static func style(_ presentation: ColorPalette = theme.colors, stage: Bool = false) -> LoomMenuPresenter.Style {
         let glass = Platform.current.glass.enabled, blur = Platform.current.glass.blurEnabled, dark = presentation.isDark
         let fill = presentation.backdropColor(nativeGlass: glass, blur: blur), skin = LoomSkinHost.menu
-        let background = skin?.colors(dark: dark, stage: stage)["background"].flatMap(LoomSkinMenuStyle.color)
+        let background = skin?.record(dark: dark, stage: stage)["background"]?.asString.flatMap(LoomSkinMenuStyle.color)
 #if os(macOS)
         let submenus = LoomSkinHost.token("menuKeyboardSubmenus", screen: "ui.menu") == 1
         let consumeOutsideClick = LoomSkinHost.token("menuConsumeOutsideClick", screen: "ui.menu") == 1
@@ -232,7 +235,7 @@ public enum LoomMenuDocument {
     }
 
     static func isStage(_ window: PlatformWindow?) -> Bool { LoomSkinHost.menu?.stage.isEmpty == false && window.map(LoomModals.isStage) == true }
-    public static func skinState(dark: Bool, stage: Bool = false) -> Value { LoomSkinHost.menu?.record(dark: dark, stage: stage) ?? .record(LoomRecord()) }
+    public static func skinState(dark: Bool, stage: Bool = false) -> Value { .record(LoomSkinHost.menu?.record(dark: dark, stage: stage) ?? LoomRecord()) }
 }
 
 struct LoomMenuButton {
@@ -314,12 +317,8 @@ public extension LoomPageView {
         let session = LoomDocumentMenuSession(view: self, leaves: []), entries: [LoomMenuEntry]
         (entries, session.leaves) = LoomMenuDocument.entries(items, hasIcon: hasIcon, level: session.level)
         let owner = LoomScreenController.owner(of: self), own = owner.map { $0.overridden($0.environment.context) } ?? context, dark = own.theme.isDark && !PresentationTheme.current.colors.isDark
-        let stage = LoomMenuDocument.isStage(presentation.event.hostWindow ?? presentation.view.hostWindow)
-        let style = stage ? LoomMenuDocument.style(darkAppearance.colors, stage: true)
-            : options?.style ?? LoomMenuDocument.style(options?.presentation ?? (dark ? darkAppearance.colors : PresentationTheme.current.colors))
-        let glass = Platform.current.glass.enabled && buttonFrame != nil
-        let follows = options?.context == nil && options?.presentation == nil && options?.style == nil && !dark && !stage
-        let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: options?.context ?? (dark ? own : context), style: style, followsTheme: follows, stage: stage) { [images = self.images ?? owner?.images] document, context, state in
+        let window = presentation.event.hostWindow ?? presentation.view.hostWindow, glass = Platform.current.glass.enabled && buttonFrame != nil
+        let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: options?.context ?? (dark ? own : context), options: options ?? LoomMenuOptions(), dark: dark, over: window) { [images = self.images ?? owner?.images] document, context, state in
             LoomView(document: document, context: context, initialState: state, images: options?.images ?? images, media: media, trust: .app)
         }
         var trigger = presentation.event
@@ -344,8 +343,6 @@ public extension LoomPageView {
                 panel?.view.frame.size.width = width
             }
             presenter.topPanel = panel
-            (presenter.bottomAnchor, presenter.betterInside) = (options.bottomAnchor, options.betterInside)
-            (presenter.blocksParentInput, presenter.announceAccessibility) = (options.blocksParentInput, options.announceAccessibility)
         }
         (presenter.rootSource, session.presenter) = (session, presenter)
         presenter.anchor(to: presentation.view)
@@ -353,7 +350,7 @@ public extension LoomPageView {
         if let more { presenter.onLoadMore = { [weak session] source in if let session { more(session.levelId(source)) } } }
         shownMenuSession = session
         return presenter.bindAndShow(
-            event: trigger, entries: entries, window: presentation.event.hostWindow ?? presentation.view.hostWindow, surface: glass ? source : nil, glassAnchor: glassAnchor, button: button,
+            event: trigger, entries: entries, window: window, surface: glass ? source : nil, glassAnchor: glassAnchor, button: button,
             onShow: { [shown = options?.onShow] in shown?(); open?() }, onClose: { [closed = options?.onClose] in closed?(); close?() },
             shouldPick: { index in session.leaves.indices.contains(index) ? session.leaves[index].picks : true },
             onPick: { index in if session.leaves.indices.contains(index) { pick(session.leaves[index]) } },

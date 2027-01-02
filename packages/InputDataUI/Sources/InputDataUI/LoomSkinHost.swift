@@ -43,11 +43,10 @@ public struct LoomSkinMenuStyle: Equatable {
         func channel(_ shift: UInt64) -> CGFloat { CGFloat((rgba >> shift) & 0xFF) / 255 }
         return .loomSRGB(red: channel(24), green: channel(16), blue: channel(8), alpha: channel(0))
     }
-    func colors(dark: Bool, stage: Bool) -> [String: String] { stage ? self.stage : dark ? night : day }
-    public func record(dark: Bool, stage: Bool = false) -> Value {
-        var fields = colors(dark: dark, stage: stage).mapValues(Value.string)
+    func record(dark: Bool, stage: Bool) -> LoomRecord {
+        var fields = (stage ? self.stage : dark ? night : day).mapValues(Value.string)
         if let padding { fields["padding"] = .int(padding) }
-        return .record(LoomRecord(fields))
+        return LoomRecord(fields)
     }
 }
 
