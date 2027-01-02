@@ -110,6 +110,7 @@ on primary() {
     let amount = validAmount(amountText)
     if amount == nil {
         ui.shake("price")
+        ui.focus("price")
     } else if !answered {
         answered = true
         ui.done(amount)

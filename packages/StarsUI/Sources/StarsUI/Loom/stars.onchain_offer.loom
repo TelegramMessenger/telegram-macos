@@ -102,6 +102,7 @@ on primary() {
     let amount = offerAmount(amountText)
     if amount == nil {
         ui.shake("amount")
+        ui.focus("amount")
     } else if !preparing {
         prepare(amount)
     }
