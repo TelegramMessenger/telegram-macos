@@ -63,6 +63,29 @@ fn a_well_known_face_keeps_its_family_when_marked_as_fixed_pitch() {
 }
 
 #[test]
+fn latin_numbers_of_a_collection_are_drawn_when_the_font_is_not_embedded() {
+    struct Sans;
+    impl FontSource for Sans {
+        fn replacements(&self, _: Style) -> Vec<&[u8]> {
+            vec![include_bytes!("../../../skins/OfficialSkins/Fonts/OpenSans-Regular.ttf")]
+        }
+    }
+    let shape = |encoding: &str, code: u8| {
+        let mut file = File::open(PDF).unwrap();
+        let data = format!(
+            "<</Subtype/Type0/BaseFont/A/Encoding/{encoding}/DescendantFonts[<</CIDSystemInfo<</Ordering(Japan1)>>>>]>>"
+        );
+        let mut font = font(data.as_bytes(), &mut file, &mut Fonts::new(&Sans)).unwrap();
+        let b = &mut file.budget;
+        let code = font.letter(&[0, code], &mut 0, b).unwrap().code;
+        font.outline(code, b).points().to_vec()
+    };
+    let named = shape("UniJIS-UCS2-H", b'A');
+    assert!(!named.is_empty());
+    assert_eq!(shape("Identity-H", 34), named);
+}
+
+#[test]
 fn vertical_ranges_origins_and_cache_work() {
     let mut file = File::open(PDF).unwrap();
     let data=b"<</Subtype/Type0/Encoding/Identity-V/DescendantFonts[<</W[5 7 750 8[300]]/W2[6[-999 50 100]]/DW2[900 -777]>>]>>";
