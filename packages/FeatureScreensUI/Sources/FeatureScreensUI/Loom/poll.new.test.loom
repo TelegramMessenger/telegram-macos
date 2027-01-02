@@ -339,6 +339,22 @@ test "attachment and duration controls open their menus" {
     expectCall("ui.menu", count: 2)
 }
 
+test "A poll file without a thumbnail shows progress and still opens the attachment menu" {
+    scenario("tall")
+    expect(!element("upload.description").exists)
+    set(attachments: ["description": ["isFile": true, "hasFilePreview": false, "uploading": true, "progress": 0]])
+    expect(element("upload.description").exists)
+    set(attachments: ["description": [...attachments.description, "progress": 0.6]])
+    expect(element("upload.description").exists && element("attach.description").frame.width == 24)
+    tap("attach.description")
+    expect(pendingAttachSlot == "description")
+    expectCall("ui.menu", count: 1)
+    set(attachments: ["description": [...attachments.description, "uploading": false]])
+    expect(!element("upload.description").exists && element("attach.description").exists)
+    tap("attach.description")
+    expectCall("ui.menu", count: 2)
+}
+
 test "uploading stickers and photos keep their attachment targets" {
     scenario("tall")
     set(attachments: ["opt_1": ["isSticker": true, "image": "media:sticker", "uploading": true, "progress": 0.3], "opt_2": ["isFile": false, "image": "media:photo", "uploading": true, "progress": 0.7]])

@@ -52,6 +52,19 @@ test "a saved story sound replaces the suggestion and participates in Delete All
     expectCall("notifications.removeExceptions", args: ["stories", ["1"]])
 }
 
+test "A story sound exception checks the same inherited choice as the editor" {
+    set(stories: true, category: "stories", settings: ["ready": true, "loaded": true, "category": "stories", "storyMute": "unmuted", "automatic": [],
+        "exceptions": [["id": "1", "kind": "user", "title": "Ada", "storyMute": "default", "hideSender": "default", "storySound": "modern.1"]]])
+    expect(exceptionMenu(rows()[0])[0].icon == "menu_check_selected" && exceptionMenu(rows()[0])[1].icon == "menu_mute")
+    set(settings: [...settings, "storyMute": "muted"])
+    expect(exceptionMenu(rows()[0])[1].icon == "menu_check_selected" && exceptionMenu(rows()[0])[0].icon == "menu_unmuted")
+    set(settings: [...settings, "storyMute": "default", "automatic": [["id": "1", "title": "Ada"]]])
+    expect(exceptionMenu(rows()[0])[0].icon == "menu_check_selected")
+    set(settings: [...settings, "automatic": []])
+    expect(exceptionMenu(rows()[0])[1].icon == "menu_check_selected")
+    expect(storyItems(["storyMute": "unmuted"])[0].icon == "menu_check_selected")
+}
+
 test "stories suggest the first five recent peers" {
     set(stories: true, category: "stories", settings: ["ready": true, "loaded": true, "category": "stories", "storyMute": "default", "exceptions": [], "automatic": [["id": "1", "title": "A"], ["id": "2", "title": "B"], ["id": "3", "title": "C"], ["id": "4", "title": "D"], ["id": "5", "title": "E"], ["id": "6", "title": "F"]]])
     expect(element("5").exists && !element("6").exists)
