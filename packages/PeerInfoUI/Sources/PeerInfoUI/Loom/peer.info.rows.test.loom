@@ -1016,9 +1016,11 @@ test "rows without an icon and the warning start where the values of the profile
         ["id": "r0", "index": 0, "info": true, "label": "username", "labelColor": "#999999ff", "spans": [["text": "@tester"]], "plain": "@tester", "desc": ""],
         ["id": "r1", "index": 1, "kind": "action", "role": ["tone": "accent"], "enabled": true, "name": "Add Contact", "nameSize": 14, "nameColor": "accent", "hasCard": false, "position": "single",
             "layoutWidth": 420, "outerInset": 0, "leftInset": 14, "rightInset": 14, "topInset": 12, "bottomInset": 12, "height": 40],
-        ["id": "r2", "index": 2, "kind": "unofficialWarning", "text": "An unofficial client", "left": 14, "right": 14, "top": 12, "bottom": 12]
+        ["id": "r2", "index": 2, "kind": "unofficialWarning", "text": "An unofficial client", "left": 14, "right": 14, "top": 12, "bottom": 12],
+        ["id": "r3", "index": 3, "kind": "action", "role": ["tone": "accent"], "enabled": true, "name": "Add Contact", "height": 40]
     ]])
-    expect(call("actionTitleX", [call("infoRows", [data])[1]]) == element("value:r0").frame.x)
+    expect(call("actionTitleX", [call("infoRows", [data])[1]]) == element("value:r0").frame.x && call("actionTitleX", [call("infoRows", [data])[3]]) == element("value:r0").frame.x)
+    expect(call("infoRows", [data])[3].title[0].text == (call("infoRows", [data])[3].title[0].weight == "semibold" ? "ADD CONTACT" : "Add Contact"))
     expect(element("warning:r2").frame.x == element("value:r0").frame.x)
     expect(element("text:r2").frame.width == 420 - 2 * element("value:r0").frame.x)
 }
