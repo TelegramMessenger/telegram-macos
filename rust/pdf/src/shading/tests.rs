@@ -20,7 +20,7 @@ fn shade(file: &mut File<'static>, header: &'static [u8], data: Option<&'static 
             reference: Reference { number: 1, generation: 0 },
         }));
     }
-    Shading::read(Some(&object), &Dict::default(), file, Matrix::default(), 4, 4)
+    Shading::read(Some(&object), &Dict::default(), file, Matrix::default(), 4, 4, true)
 }
 
 #[test]
@@ -108,7 +108,7 @@ fn a_gradient_used_again_costs_the_same_and_follows_its_matrix() {
     let resources = Dict::default();
     let row = |file: &mut File<'static>, matrix| {
         let (left, data) = (file.budget.left(), file.budget.data());
-        let shading = Shading::read(object.as_ref(), &resources, file, matrix, 4, 4).expect("line");
+        let shading = Shading::read(object.as_ref(), &resources, file, matrix, 4, 4, true).expect("line");
         let cost = (left - file.budget.left(), data - file.budget.data());
         let mut pixels = [[0.; 4]; 4];
         shading.row(0, 0, &mut pixels, &mut file.budget);
@@ -125,7 +125,7 @@ fn a_gradient_used_again_costs_the_same_and_follows_its_matrix() {
     assert!(file.gradients.0.is_empty());
     assert_eq!(row(&mut file, far), second);
     let other = Dict::new(vec![(Bytes::new(b"A"), Object::Null)]);
-    Shading::read(object.as_ref(), &other, &mut file, near, 4, 4).expect("line");
+    Shading::read(object.as_ref(), &other, &mut file, near, 4, 4, true).expect("line");
     assert_eq!(file.gradients.0.len(), 2);
     for _ in 0..MOST_KNOWN {
         shade(&mut file, header, None).expect("line");

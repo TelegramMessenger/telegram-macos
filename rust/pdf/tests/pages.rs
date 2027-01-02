@@ -176,3 +176,16 @@ fn a_point_without_a_line_is_painted_only_with_round_caps() {
         assert_eq!(doc.pixels(0, 40, 20).unwrap()[(10 * 40 + 20) * 4] < 128, dot, "{cap} J {path}");
     }
 }
+
+#[test]
+fn shading_background_fills_patterns_but_not_the_sh_operator() {
+    let objects = "5 0 obj<</ShadingType 2/ColorSpace/DeviceRGB/Background[1 0 0]/Coords[1 0 3 0]\
+        /Function<</FunctionType 2/Domain[0 1]/C0[0 0 1]/C1[0 0 1]/N 1>>>>endobj\n\
+        6 0 obj<</PatternType 2/Shading 5 0 R>>endobj";
+    let fields = "/Resources<</Shading<</S 5 0 R>>/Pattern<</P 6 0 R>>>>";
+    for (commands, edge) in [("/S sh", WHITE), ("/Pattern cs /P scn 0 0 4 2 re f", RED)] {
+        let data = page(commands, "", fields, objects);
+        let mut doc = Document::open(&data, &()).unwrap();
+        assert_eq!(doc.pixels(0, 4, 2).unwrap(), [edge, BLUE, BLUE, edge].concat().repeat(2), "{commands}");
+    }
+}

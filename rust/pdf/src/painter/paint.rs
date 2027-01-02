@@ -187,6 +187,7 @@ impl<'a> Painter<'_, 'a> {
                 matrix,
                 self.canvas.width,
                 self.canvas.height,
+                true,
             )?;
             Paint::Shade(Rc::new(shade))
         } else {
@@ -268,7 +269,8 @@ impl<'a> Painter<'_, 'a> {
 
     pub(super) fn shade(&mut self, object: Option<&Object<'a>>, resources: &Dict<'a>) {
         let matrix = self.state.matrix;
-        let Some(shade) = Shading::read(object, resources, self.file, matrix, self.canvas.width, self.canvas.height)
+        let Some(shade) =
+            Shading::read(object, resources, self.file, matrix, self.canvas.width, self.canvas.height, false)
         else {
             return;
         };

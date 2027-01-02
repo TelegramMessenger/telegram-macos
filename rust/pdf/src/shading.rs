@@ -27,13 +27,16 @@ pub(crate) struct Shading<'a> {
 struct Known<'a> {
     values: Dict<'a>,
     resources: Dict<'a>,
+    backed: bool,
     shading: Shading<'a>,
     bill: Bill,
 }
 
 impl<'a> Known<'a> {
-    fn is_for(&self, values: &Dict<'a>, resources: &Dict<'a>) -> bool {
-        Rc::ptr_eq(&self.values.0, &values.0) && Rc::ptr_eq(&self.resources.0, &resources.0)
+    fn is_for(&self, values: &Dict<'a>, resources: &Dict<'a>, backed: bool) -> bool {
+        self.backed == backed
+            && Rc::ptr_eq(&self.values.0, &values.0)
+            && Rc::ptr_eq(&self.resources.0, &resources.0)
     }
 }
 
@@ -148,21 +151,22 @@ impl<'a> Shading<'a> {
         matrix: Matrix,
         width: usize,
         height: usize,
+        backed: bool,
     ) -> Option<Self> {
         let values = file.dictionary(object)?;
         if let Some(back) = matrix.inverse()
-            && let Some(known) = file.gradients.0.iter().find(|known| known.is_for(&values, resources))
+            && let Some(known) = file.gradients.0.iter().find(|known| known.is_for(&values, resources, backed))
             && file.budget.repeat(&known.bill)
         {
             return known.shading.gradient().map(|shading| Self { back, ..shading });
         }
         let (shading, bill) =
-            Budget::record(file, |file| Self::build(object, &values, resources, file, matrix, [width, height]));
+            Budget::record(file, |file| Self::build(object, &values, resources, file, matrix, [width, height], backed));
         let shading = shading?;
         if let Some(copy) = shading.gradient()
             && let Some(bill) = bill.filter(Bill::is_small)
         {
-            file.gradients.insert(Known { values, resources: resources.clone(), shading: copy, bill });
+            file.gradients.insert(Known { values, resources: resources.clone(), backed, shading: copy, bill });
         }
         Some(shading)
     }
@@ -183,13 +187,15 @@ impl<'a> Shading<'a> {
         file: &mut File<'a>,
         matrix: Matrix,
         [width, height]: [usize; 2],
+        backed: bool,
     ) -> Option<Self> {
         let space = ColorSpace::read(values.get("ColorSpace"), resources, file)?;
         if space.components() == 0 {
             return None;
         }
         let function = values.get("Function").and_then(|value| Function::read(Some(value), file));
-        let clear = file.numbers(values.get("Background")).map_or([0.; 4], |v| space.color(&v, &mut file.budget));
+        let paper = values.get("Background").filter(|_| backed);
+        let clear = file.numbers(paper).map_or([0.; 4], |v| space.color(&v, &mut file.budget));
         let bounds = file.bounds(values.get("BBox"));
         let places = file.numbers(values.get("Coords")).unwrap_or_default();
         let mut extend = [false; 2];
