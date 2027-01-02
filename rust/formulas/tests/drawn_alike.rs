@@ -76,7 +76,7 @@ fn arrow_and_matrix_options_ignore_leading_whitespace() {
 
 #[test]
 fn malformed_options_and_unclosed_groups_are_refused() {
-    for latex in [r"\cfrac[l{1}{2}", r"\not", r"\left({1\right)", r"\substack{1\\2"] {
+    for latex in [r"\cfrac[l{1}{2}", r"\not", r"\left({1\right)", r"\substack{1\\2", r"1\\[4pt]2"] {
         assert!(read_for_authoring(latex).is_none(), "{latex}");
     }
 }
@@ -314,6 +314,10 @@ fn every_part_of_a_nested_formula_keeps_its_place() {
         assert_eq!(found.join(" "), places, "{latex}");
     }
     let line = texts(r"(\text{ab}),x");
+    assert_eq!(line.iter().map(|text| text.0.as_str()).collect::<Vec<_>>(), ["(", "a", "b", ")", ",", "𝑥"]);
+    for (part, x) in line.iter().zip([0.0, 7.78, 17.78, 28.9, 36.68, 42.24]) {
+        assert!(is_near(part.1, x), "{} at {}", part.0, part.1);
+    }
     assert!(line.iter().all(|text| text.2 == line[0].2));
 }
 

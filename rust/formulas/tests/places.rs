@@ -199,3 +199,75 @@ fn centered_limits_keep_the_accent_aligned_with_the_operator() {
     let [.., operator, hat] = signs.as_slice() else { panic!("{signs:?}") };
     assert_eq!(rounded(hat.2[0] - operator.2[0]), -2.64);
 }
+
+#[test]
+fn fraction_bar_spans_the_wider_part_on_the_axis() {
+    let marks = vec![
+        text("1", 20.0, [0.0, 14.16]),
+        text("2", 20.0, [15.0, 27.7]),
+        text("34", 20.0, [10.0, 0.44]),
+        line([10.0, 19.16], [30.0, 19.16]),
+    ];
+    assert_eq!(drawn(r"1\frac{2}{34}"), (marks, [30.0, 42.0]));
+}
+
+#[test]
+fn text_keeps_its_place_in_its_list_apart_from_the_lists_origin() {
+    let gap = 40.0 / 9.0;
+    let marks = vec![
+        text("1", 20.0, [0.0, 27.7]),
+        Mark::Text("+".into(), 20.0, [rounded(10.0 + gap), 0.0], [0.0, 27.7]),
+        Mark::Text("2".into(), 20.0, [rounded(25.56 + 2.0 * gap), 0.0], [0.0, 27.7]),
+        text("3", 20.0, [rounded(12.78 + gap), 0.44]),
+        line([0.0, 19.16], [rounded(35.56 + 2.0 * gap), 19.16]),
+    ];
+    assert_eq!(drawn(r"\frac{1+2}{3}"), (marks, [45.0, 42.0]));
+}
+
+#[test]
+fn radical_bar_starts_at_the_sign_and_has_a_round_cap() {
+    let marks = vec![
+        text("1", 20.0, [16.66, 1.46]),
+        text("3", 10.0, [6.12, 12.188]),
+        sign(2311, [0.0, 19.2]),
+        Mark::Line([16.66, 19.6], [26.66, 19.6], 0.8, true),
+    ];
+    assert_eq!(drawn(r"\sqrt[3]{1}"), (marks, [27.0, 21.0]));
+}
+
+#[test]
+fn stretched_accent_follows_its_content() {
+    let marks = vec![
+        text("1", 20.0, [0.0, 0.44]),
+        text("234", 20.0, [10.0, 0.44]),
+        sign(1192, [10.0, 16.58]),
+        Mark::Sign(vec![(1193, 0.0)], 20.0, 1.7226, [19.195, 16.58]),
+        sign(1194, [29.86, 16.58]),
+    ];
+    let (mut found, canvas) = drawn(r"1\overrightarrow{234}");
+    if let Mark::Sign(_, _, stretch, _) = &mut found[3] {
+        *stretch = rounded(*stretch);
+    }
+    assert_eq!((found, canvas), (marks, [40.0, 27.0]));
+}
+
+#[test]
+fn tall_delimiter_is_assembled_from_its_parts() {
+    let column = rounded(17.5 + 20.0 / 9.0);
+    let whole = vec![
+        sign(1777, [0.0, 25.88]),
+        text("1", 20.0, [column, 48.44]),
+        text("2", 20.0, [column, 24.44]),
+        text("3", 20.0, [column, 0.44]),
+    ];
+    assert_eq!(drawn(r"\left(\begin{matrix}1\\2\\3\end{matrix}\right."), (whole, [30.0, 62.0]));
+    let pieces = vec![(1781, 0.0), (1782, 29.024), (1782, 33.128), (1782, 37.232), (1782, 41.336), (1783, 50.42)];
+    let assembled = vec![
+        Mark::Sign(pieces, 20.0, 1.0, [0.0, 2.5]),
+        text("1", 20.0, [column, 72.0]),
+        text("2", 20.0, [column, 48.0]),
+        text("3", 20.0, [column, 24.0]),
+        text("4", 20.0, [column, 0.0]),
+    ];
+    assert_eq!(drawn(r"\left(\begin{matrix}1\\2\\3\\4\end{matrix}\right."), (assembled, [30.0, 86.0]));
+}
