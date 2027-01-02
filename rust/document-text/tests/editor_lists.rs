@@ -1,0 +1,39 @@
+use telegram_document_text::html;
+
+fn check(source: &str, expected: &str) {
+    for sanitized in [false, true] {
+        let parsed = html::read(source.as_bytes(), sanitized, |_| false).unwrap();
+        assert_eq!(String::from_utf8(parsed.text).unwrap(), expected);
+    }
+}
+
+#[test]
+fn toast_ui_tasks_keep_their_boxes_in_the_editor_and_preview() {
+    check(
+        concat!(
+            r#"<ul><li class="task-list-item checked" data-task="true" data-task-checked="true"><p>ship</p>"#,
+            r#"<ul><li class="task-list-item" data-task="true"><p>test</p></li></ul></li>"#,
+            r#"<li class="task-list-item" data-task="true"><p>ship</p></li><li><p>normal</p></li></ul>"#,
+        ),
+        "☑ ship\n  ☐ test\n☐ ship\n• normal\n",
+    );
+    check(
+        concat!(
+            r#"<ul><li data-task="" class="task-list-item">one</li>"#,
+            r#"<li data-task-checked="" data-task="" class="task-list-item checked">two</li></ul>"#,
+        ),
+        "☐ one\n☑ two\n",
+    );
+}
+
+#[test]
+fn other_task_attributes_do_not_replace_list_markers() {
+    check(
+        concat!(
+            "<ul><li class=task-list-item><input type=checkbox checked>one</li>",
+            "<li data-task class=not-task-list-item>two</li><li data-task-checked>three</li>",
+            "<li hidden class=task-list-item data-task data-task-checked>four</li></ul>",
+        ),
+        "• ☑ one\n• two\n• three\n",
+    );
+}

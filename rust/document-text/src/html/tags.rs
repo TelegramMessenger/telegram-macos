@@ -116,6 +116,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
         let mut css = None;
         let mut hidden = None;
         let mut is_extra_copy = false;
+        let (mut task_class, mut task, mut task_checked) = (false, false, false);
         let (mut is_checkbox, mut is_checked) = (false, false);
         let mut is_short = true;
         let mut cursor = start;
@@ -189,10 +190,20 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
             } else if css.is_none() && key.eq_ignore_ascii_case(b"style") {
                 css = Some(value);
             } else if key.eq_ignore_ascii_case(b"class") {
-                is_extra_copy |= decoded(value).split(|&byte| is_space(byte)).any(is_extra_copy_class);
+                for class in decoded(value).split(|&byte| is_space(byte)) {
+                    is_extra_copy |= is_extra_copy_class(class);
+                    task_class |= class == b"task-list-item";
+                }
+            } else if tag.name.element == Element::Li && key.eq_ignore_ascii_case(b"data-task") {
+                task = matches!(value, b"" | b"true");
+            } else if tag.name.element == Element::Li && key.eq_ignore_ascii_case(b"data-task-checked") {
+                task_checked = matches!(value, b"" | b"true");
             } else if hidden.is_none() && key.eq_ignore_ascii_case(b"hidden") {
                 hidden = Some(!decoded(value).eq_ignore_ascii_case(b"until-found"));
             }
+        }
+        if task && task_class {
+            tag.marker = Some(if task_checked { Marker::Checked } else { Marker::Unchecked });
         }
         let (displayed, makes_marker) =
             css.map(|css| self.css.apply(&decoded(css), &mut tag.look, &mut tag.marker)).unwrap_or((None, true));
