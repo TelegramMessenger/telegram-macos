@@ -2,6 +2,7 @@ use telegram_broadcast_timeline::{
     Format, Quality,
     player::{EDGE, Event, Look, Order, Part, Player},
 };
+use telegram_hls_playback::{Line, player::Links};
 
 const QUALITIES: [Quality; 3] = [Quality::Thumbnail, Quality::Medium, Quality::Full];
 
@@ -30,6 +31,7 @@ pub struct Replay<'a> {
     at: usize,
     player: Player,
     look: Look,
+    line: Line,
     names: Vec<&'a str>,
     numbers: Vec<(String, u64)>,
     parts: Vec<(Option<usize>, Part)>,
@@ -43,6 +45,7 @@ impl<'a> Replay<'a> {
             at: 1,
             player: Player::new(format),
             look: Look::default(),
+            line: Line::new(Links::default()),
             names: Vec::new(),
             numbers: Vec::new(),
             parts: Vec::new(),
@@ -78,7 +81,12 @@ impl<'a> Replay<'a> {
             return Err(format!("line {}: nothing was ordered, the Swift has {line}", self.at));
         };
         let estimate = (*estimate != "-").then(|| bits(estimate));
-        self.look = Look { now: bits(now), network: network.parse().expect("a network"), estimate };
+        self.look = Look {
+            now: bits(now),
+            network: network.parse().expect("a network"),
+            estimate,
+            answer: self.line.first_byte(),
+        };
         let id = || self.numbers.iter().rfind(|(number, _)| number == rest[0]).expect("an order").1;
         let event = match *kind {
             "start" => Event::Start,
@@ -127,6 +135,11 @@ impl<'a> Replay<'a> {
             self.parts.push((name, part));
             return Ok(None);
         }
+        if let Order::Answered { ms } = order {
+            self.line.answered(ms);
+            self.look.answer = self.line.first_byte();
+            return Ok(None);
+        }
         let line = self.next().unwrap_or_default();
         let (wanted, answer) = line.split_once(" => ").unwrap_or((line, ""));
         let number = wanted.split(' ').nth(2).unwrap_or_default();
@@ -161,8 +174,13 @@ impl<'a> Replay<'a> {
             }
             Order::Seek { position_ms } => format!("seek {position_ms}"),
             Order::Rejoin => "ask-rejoin".to_owned(),
-            Order::Sample { duration_ms, bytes, first } => {
-                format!("sample {:x} {bytes} {first}", duration_ms.to_bits())
+            Order::Sample { bytes, seconds, was_idle } => {
+                let paid = seconds * 1000.0;
+                let waited = if was_idle { paid.min(self.line.first_byte() * 1000.0) } else { 0.0 };
+                let duration_ms = (paid - waited).max(50.0);
+                let is_same = (bits(number) - duration_ms).abs() < 1e-6;
+                let number = if is_same { number.to_owned() } else { format!("{:x}", duration_ms.to_bits()) };
+                format!("sample {number} {bytes} 500000")
             }
             Order::Slow(slow) => {
                 let level = |quality: Quality| quality as usize;
@@ -175,12 +193,12 @@ impl<'a> Replay<'a> {
                     slow.last.map_or(3, level),
                     slow.elapsed_ms.to_bits(),
                     slow.buffered.to_bits(),
-                    slow.answer.to_bits(),
+                    self.look.answer.to_bits(),
                     rates.join(","),
                     (slow.rates[level(slow.quality)] / 8.0) as i64
                 )
             }
-            Order::Rest | Order::Part { .. } => String::new(),
+            Order::Rest | Order::Part { .. } | Order::Answered { .. } => String::new(),
         };
         if wanted.strip_prefix("< ") != Some(&ours) {
             return Err(format!("line {}: ordered {ours}, the Swift has {line}", self.at));

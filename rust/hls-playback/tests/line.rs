@@ -70,6 +70,25 @@ fn a_sample_lasts_at_least_50_ms() {
         line.sample(12_500, seconds, true, 1.0);
         close(line.estimate().unwrap(), 2_000_000.0);
     }
+    let (_, line) = lines();
+    line.sample(12_500, 0.151, true, 1.0);
+    close(line.estimate().unwrap(), 100_000_000.0 / 51.0);
+}
+
+#[test]
+fn the_first_sample_starts_from_half_a_megabit() {
+    let (_, line) = lines();
+    line.sample(0, 0.2, false, 1.0);
+    assert_eq!(line.estimate(), Some(500_000.0));
+}
+
+#[test]
+fn the_answer_time_is_at_least_five_milliseconds() {
+    for (milliseconds, seconds) in [(0.0, 0.005), (5.0, 0.005), (6.0, 0.006)] {
+        let (_, mut line) = lines();
+        line.answered(milliseconds);
+        close(line.first_byte(), seconds);
+    }
 }
 
 #[test]

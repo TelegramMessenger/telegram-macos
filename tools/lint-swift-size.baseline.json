@@ -1,6 +1,6 @@
 {
  "policy": "Owner rule (2026-12-19): Swift only shrinks. Every unit (a package's sources, a package's tests, the app target, a tool) keeps at most its recorded line count, and the total keeps shrinking. Moving code to another package grows that package and fails; delete the old code instead. A unit that has to grow needs a reason in tools/lint-swift-size.allow.json. Since 2026-12-26 the total never rises, whatever the reason: a change that adds Swift removes at least as much elsewhere, and the same tests keep passing. --update-baseline only lowers ceilings, drops deleted units and records new ones.",
- "total": 851322,
+ "total": 850246,
  "units": {
   "Telegram-Mac": 10304,
   "TelegramShare": 1874,
@@ -56,7 +56,7 @@
   "packages/DocumentXPC:tests": 8267,
   "packages/EmojiCatalog:sources": 289,
   "packages/EmojiCatalog:tests": 99,
-  "packages/EntertainmentUI:sources": 4419,
+  "packages/EntertainmentUI:sources": 4406,
   "packages/EntertainmentUI:tests": 658,
   "packages/FeatureNavigation:sources": 1118,
   "packages/FeatureNavigation:tests": 272,
@@ -161,7 +161,7 @@
   "packages/Svg:tests": 752,
   "packages/SwiftMath:sources": 182,
   "packages/SwiftMath:tests": 374,
-  "packages/TelegramCallsCore:sources": 7712,
+  "packages/TelegramCallsCore:sources": 6727,
   "packages/TelegramCallsCore:tests": 2867,
   "packages/TelegramContext:sources": 4663,
   "packages/TelegramContext:tests": 4653,

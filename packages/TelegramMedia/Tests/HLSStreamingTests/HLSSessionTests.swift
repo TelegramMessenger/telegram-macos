@@ -43,11 +43,14 @@ final class HLSSessionTests: MediaBoxTestCase {
         return try XCTUnwrap(makeSession(heights.map { video($0) }, quality: quality))
     }
 
-    private func measured() throws -> Double {
-        let line = try XCTUnwrap(hlsAnswer(0, [1]).object)
-        defer { _ = loom_bridge_free(line) }
-        XCTAssertNotNil(hlsAnswer(line, [0], Data("wifi".utf8)).bytes)
-        return try XCTUnwrap(hlsAnswer(line, [1]).numbers)[0].real
+    private func measured() throws -> String {
+        let unknown = Double.nan.bitPattern
+        let player = try XCTUnwrap(hlsAnswer(0, [0, 1, 480, 0, 480, 480, 1, 3000, unknown]).object)
+        defer { _ = loom_bridge_free(player) }
+        XCTAssertNotNil(hlsAnswer(player, [7, 0, unknown], Data("wifi".utf8)).bytes)
+        let log = try String(decoding: XCTUnwrap(hlsAnswer(player, [17, 0]).bytes), as: UTF8.self)
+        XCTAssertTrue(log.contains("network=wifi"))
+        return String(log[try XCTUnwrap(log.range(of: "estimate=", options: .backwards)).upperBound...])
     }
 
     func testAPartIsMadeOnceItsBytesArrive() throws {
@@ -62,7 +65,7 @@ final class HLSSessionTests: MediaBoxTestCase {
         wait("the part is made") { !made.isEmpty }
         XCTAssertEqual(ranges, [[0 ..< 900, 1000 ..< 3000]])
         wait("the request ends") { server.active == 0 }
-        XCTAssertNotEqual(try measured().bitPattern, before.bitPattern)
+        XCTAssertNotEqual(try measured(), before)
         session.send(.made(made[0], audio: (0, 4.5), video: (0, 5)))
         XCTAssertEqual(buffers.last?.parts.map(\.key), [HLSPartKey(quality: 480, index: 0)])
         XCTAssertEqual(buffers.last?.parts.map(\.end), [5])
@@ -146,7 +149,7 @@ final class HLSSessionTests: MediaBoxTestCase {
         settle()
         server.send(Data(count: 3000), to: video(480))
         wait("the part is made") { !made.isEmpty }
-        XCTAssertEqual(try measured().bitPattern, before.bitPattern)
+        XCTAssertEqual(try measured(), before)
         withExtendedLifetime(session) {}
     }
 

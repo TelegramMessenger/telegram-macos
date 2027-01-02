@@ -432,6 +432,9 @@ version = "0.1.0"
 [[package]]
 name = "telegram-broadcast-timeline"
 version = "0.1.0"
+dependencies = [
+ "telegram-hls-playback",
+]
 
 [[package]]
 name = "telegram-call-parts"

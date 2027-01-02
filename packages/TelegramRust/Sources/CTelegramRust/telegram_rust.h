@@ -624,31 +624,35 @@ TELEGRAM_RUST_RAW_FILL(telegram_isolated_session_step);
 TELEGRAM_RUST_RAW_FILL(telegram_isolated_session_admit);
 TELEGRAM_RUST_RAW_FILL(telegram_isolated_session_effects);
 
-typedef enum : uint64_t { TelegramBroadcastStepLook, TelegramBroadcastStepAppend, TelegramBroadcastStepBegin, TelegramBroadcastStepObserve } TelegramBroadcastStep;
-typedef enum : uint64_t { TelegramBroadcastListEvents, TelegramBroadcastListQueue, TelegramBroadcastListRemoval } TelegramBroadcastList;
-typedef enum : uint64_t { TelegramBroadcastNothing, TelegramBroadcastAnnounce, TelegramBroadcastPlay, TelegramBroadcastPlayAnnounced, TelegramBroadcastStall, TelegramBroadcastHeld } TelegramBroadcastEventKind;
+typedef enum : uint64_t { TelegramBroadcastClock, TelegramBroadcastListener, TelegramBroadcastStream } TelegramBroadcastKind;
+typedef enum : uint64_t {
+    TelegramBroadcastContinue, TelegramBroadcastStart, TelegramBroadcastStop, TelegramBroadcastName, TelegramBroadcastChannel, TelegramBroadcastChannels,
+    TelegramBroadcastRejoined, TelegramBroadcastPlayback, TelegramBroadcastEdge, TelegramBroadcastTimer, TelegramBroadcastSpeaker, TelegramBroadcastLoaded,
+    TelegramBroadcastNotReady, TelegramBroadcastResync, TelegramBroadcastMissing
+} TelegramBroadcastEvent;
+typedef enum : uint64_t {
+    TelegramBroadcastRest, TelegramBroadcastAskEdge, TelegramBroadcastLoad, TelegramBroadcastWait, TelegramBroadcastCancel, TelegramBroadcastAddPart,
+    TelegramBroadcastDeliver, TelegramBroadcastDiscard, TelegramBroadcastPlay, TelegramBroadcastSeek, TelegramBroadcastRejoin
+} TelegramBroadcastOrderKind;
 typedef enum : uint8_t { TelegramBroadcastHandoffTick, TelegramBroadcastHandoffMode, TelegramBroadcastHandoffRtc, TelegramBroadcastHandoffStop } TelegramBroadcastHandoff;
 typedef struct {
-    TelegramBroadcastStep step;
-    int64_t timestamp, duration;
-    uint64_t flags;
-    double time;
-    uint64_t level;
-    int64_t byte_count, offset;
+    TelegramBroadcastEvent event;
+    uint64_t id, is_on, min, max;
+    int64_t value, duration;
+    double time, now;
 } TelegramBroadcastCall;
-typedef struct { int64_t buffered, position; double wake; uint64_t flags, room; } TelegramBroadcastPlayhead;
-typedef struct { TelegramBroadcastList list; double time; } TelegramBroadcastQuery;
-typedef struct { TelegramBroadcastEventKind kind; int64_t timestamp, offset; double host_time; } TelegramBroadcastEvent;
-typedef struct { int64_t reported, stalls, window; double count, increase; } TelegramBroadcastEdge;
-typedef struct { int64_t edge, position, part; } TelegramBroadcastAnchor;
+typedef struct {
+    TelegramBroadcastOrderKind kind;
+    uint64_t id, level;
+    int64_t channel, timestamp, value;
+    double time;
+} TelegramBroadcastOrder;
 typedef struct { int64_t timestamp; double duration; uint64_t has_audio; } TelegramBroadcastPart;
 typedef struct { uint8_t has_playing, is_playing, has_state, is_connected, is_transitioning, mode; } TelegramBroadcastChanges;
 
 TELEGRAM_RUST_RAW_ANSWER(telegram_broadcast_open);
-uint32_t telegram_broadcast_list(uint64_t id, const TelegramBroadcastQuery *_Nonnull input, size_t count, TelegramBroadcastEvent *_Nonnull output, size_t length);
-uint32_t telegram_broadcast_step(uint64_t id, const TelegramBroadcastCall *_Nonnull input, size_t count, TelegramBroadcastPlayhead *_Nonnull output, size_t length);
-uint32_t telegram_broadcast_bitrate(uint64_t id, const uint64_t *_Nonnull input, size_t count, double *_Nonnull output, size_t length);
-uint32_t telegram_broadcast_live(uint64_t id, const TelegramBroadcastEdge *_Nonnull input, size_t count, TelegramBroadcastAnchor *_Nonnull output, size_t length);
+TELEGRAM_RUST_FILL(telegram_broadcast_network);
+uint32_t telegram_broadcast_step(uint64_t id, const TelegramBroadcastCall *_Nonnull input, size_t count, TelegramBroadcastOrder *_Nonnull output, size_t length);
 uint32_t telegram_broadcast_offset(uint64_t id, const TelegramBroadcastPart *_Nonnull input, size_t count, double *_Nonnull output, size_t length);
 uint32_t telegram_broadcast_handoff(uint64_t id, const uint8_t *_Nonnull input, size_t count, TelegramBroadcastChanges *_Nonnull output, size_t length);
 

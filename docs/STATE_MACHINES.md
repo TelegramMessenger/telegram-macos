@@ -1079,17 +1079,35 @@ Tests: `VideoMessageMachineTests`, `VideoMessageLossTests`, `VideoRecorderPipeli
 
 **Findings:** none here; [recording-send](https://github.com/TelegramMessenger/telegram-macos/tree/9a404110bc87975a38ad11dca176aff56005938f/tools/tests/recording-send) and [recording-resume](https://github.com/TelegramMessenger/telegram-macos/tree/a6ab30fdccb9dd88a64a322d0909c1e82b7c95bc/tools/tests/recording-resume) cover this machine. It forwards `stop()` to MEDIA-M6/M7, which is where MEDIA-B5 and MEDIA-B6 surface.
 
-#### MEDIA-M9. `BroadcastPlaybackController` (skimmed only; calls code uses it)
-**File:** `packages/TelegramCallsCore/Sources/BroadcastPlayback/BroadcastPlaybackController.swift`. When a part plays and when the sound stalls is decided in [`rust/broadcast-timeline`](../rust/broadcast-timeline/README.md).
+#### MEDIA-M9. The player of live broadcasts
+**Files:**
+- `rust/broadcast-timeline/src/player.rs`: the rules and the state, described in [its README](../rust/broadcast-timeline/README.md). One `step` answers with the next order; an order that calls out is finished, with every call that comes back from inside it, before the next one is asked for.
+- `rust/app/src/broadcast_timeline.rs`: keeps the player and its `Line`, the shared speed of the network, and carries out the orders that need no app.
+- `packages/TelegramCallsCore/Sources/BroadcastPlayback/BroadcastPlaybackController.swift`: carries the other orders out and holds the running requests and timers by the id of their order. It has no state of a playback.
 
-**States:** `State = .idle | .starting | .playing | .stalled | .stopped` (41-47). Sub-flags: `isRejoining` (190), `isAwaitingResyncEdge` (200), `pendingUnified` (198), `isHoldingAfterStall` (199), `hasStartedPlaying` (192).
+**States:** `State = Idle | Starting | Playing | Stalled | Stopped`. Beside it:
+- `is_asking_edge`, `is_waiting_edge`: a request for the live edge runs, or waits to be tried again.
+- `is_rejoining`: the call joins again, nothing is asked for.
+- `is_resyncing`: a stream waits for a new live edge, nothing is asked for.
+- `anchor`: the place where a stream starts or jumps to, until enough is loaded.
+- `is_holding`: a stream stalled, and its parts wait until enough is loaded.
 
 **Transitions**
-- `start` (278-284): idle → starting.
-- `updatePlayback` (unified, 233-245) and `updateTimeline` (listener, 1079-1095): → playing / stalled.
-- `stop` (286-316): terminal. Every async entry checks `.stopped` (445, 501, 688, 705, 881, 904, 925, 944, 1033, 1071).
 
-**Findings:** none confirmed. `.stopped` is terminal in every path read.
+| Event | From | To | Code |
+|---|---|---|---|
+| `Start` | idle | starting, the live edge is asked for | `take` |
+| `Playback` that plays (stream) | any but idle and stopped | playing, `is_holding` off | `playback` |
+| `Playback` that waits (stream) | playing | stalled, `is_holding` on | `playback` |
+| The clock plays a part (listener) | any but stopped | playing | `play` |
+| The clock has nothing to play (listener) | any but stopped | stalled | `play` |
+| `Resync` | any but stopped | the loads are dropped; a listener moves its edge, a stream asks for it | `resync` |
+| `Rejoin`, `Rejoined` | any but stopped | `is_rejoining` on, off | `take`, `rejoined` |
+| `Stop` | any | stopped, every request and timer is cancelled, what has not played is discarded | `stop` |
+
+`Stopped` is terminal: the id of a late answer is unknown to the player. `BroadcastListenerSession` opens a new player for every play.
+
+**Findings:** none confirmed.
 
 #### Not machines in practice
 - `ManagedAudioSession` is vestigial on macOS.

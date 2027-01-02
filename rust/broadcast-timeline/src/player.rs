@@ -4,7 +4,7 @@
 use crate::{
     BitrateKey, Entry, Event as ClockEvent, Format, LevelBitrates, Listener, PART_DURATION_MS, Quality, edge_ms,
     live_sync_position_ms, part_timestamp,
-    quality::{AnswerTime, Choice, Room, choose},
+    quality::{Choice, Room, choose},
     target_latency_ms,
 };
 use std::collections::{BTreeMap, VecDeque};
@@ -21,8 +21,6 @@ const AHEAD_MS: i64 = 30_000;
 const PART_RETRY: f64 = 0.1;
 const EDGE_RETRY: f64 = 1.0;
 const WATCH: f64 = 0.1;
-const FIRST_ESTIMATE: f64 = 500_000.0;
-const SHORTEST_SAMPLE_MS: f64 = 50.0;
 const REMEMBERED_MS: i64 = 10 * PART_DURATION_MS;
 pub const EDGE: u64 = 1;
 const EDGE_TIMER: u64 = 2;
@@ -58,6 +56,7 @@ pub struct Look {
     pub now: f64,
     pub network: u64,
     pub estimate: Option<f64>,
+    pub answer: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -92,7 +91,8 @@ pub enum Order {
     Play { timestamp_ms: i64, host_time: f64, offset_ms: i64 },
     Seek { position_ms: i64 },
     Rejoin,
-    Sample { duration_ms: f64, bytes: i64, first: f64 },
+    Answered { ms: f64 },
+    Sample { bytes: i64, seconds: f64, was_idle: bool },
     Slow(Slow),
 }
 
@@ -104,7 +104,6 @@ pub struct Slow {
     pub last: Option<Quality>,
     pub elapsed_ms: f64,
     pub buffered: f64,
-    pub answer: f64,
     pub rates: [f64; 3],
 }
 
@@ -219,7 +218,6 @@ pub struct Player {
     refetches: Vec<(usize, Load)>,
     finished: BTreeMap<i64, f64>,
     levels: LevelBitrates,
-    answer: AnswerTime,
     fetch_at: Option<f64>,
     is_clock_set: bool,
     is_watching: bool,
@@ -266,7 +264,6 @@ impl Player {
             refetches: Vec::new(),
             finished: BTreeMap::new(),
             levels: LevelBitrates::new(),
-            answer: AnswerTime::default(),
             fetch_at: None,
             is_clock_set: false,
             is_watching: false,
@@ -281,7 +278,11 @@ impl Player {
     }
     pub fn step(&mut self, event: Event, look: Look) -> Order {
         self.look = look;
+        let is_only_told = matches!(event, Event::Name { .. } | Event::Channel { .. } | Event::Speaker { .. });
         self.take(event);
+        if is_only_told {
+            return Order::Rest;
+        }
         loop {
             if let Some(order) = self.orders.pop_front() {
                 return order;
@@ -660,7 +661,7 @@ impl Player {
                 Format::Listener => self.levels.bits_per_second(BitrateKey::Audio),
                 Format::Unified => 0.0,
             };
-            let room = Room { estimate, buffered: self.buffered(), answer: self.answer.ms() / 1000.0 };
+            let room = Room { estimate, buffered: self.buffered(), answer: self.look.answer };
             choose(&choices, self.rates(), sound, room)
         } else {
             channels.iter().map(|channel| channel.max).collect()
@@ -717,7 +718,7 @@ impl Player {
         let load = self.load_mut(id)?;
         if std::mem::take(&mut load.is_flying) && load.while_idle {
             let ms = (now - load.issued) * 1000.0;
-            self.answer.sample(ms);
+            self.orders.push_back(Order::Answered { ms });
         }
         self.load_mut(id)
     }
@@ -860,7 +861,11 @@ impl Player {
 
     fn refetched(&mut self, name: usize, load: &Load) {
         if load.network == self.look.network {
-            self.take_sample(load.bytes, load.charged, load.while_idle);
+            self.orders.push_back(Order::Sample {
+                bytes: load.bytes,
+                seconds: load.charged,
+                was_idle: load.while_idle,
+            });
         }
         let timestamp_ms = load.part.timestamp_ms;
         let delivered = self.delivered.get_mut(&timestamp_ms);
@@ -899,20 +904,8 @@ impl Player {
         if segment.loads().all(|load| load.network == self.look.network) {
             let bytes = segment.loads().fold(0_i64, |bytes, load| bytes.saturating_add(load.bytes));
             let charged = segment.loads().fold(0.0, |charged, load| charged + load.charged);
-            self.take_sample(bytes, charged, segment.primary.while_idle);
+            self.orders.push_back(Order::Sample { bytes, seconds: charged, was_idle: segment.primary.while_idle });
         }
-    }
-
-    fn take_sample(&mut self, bytes: i64, charged: f64, while_idle: bool) {
-        let mut duration_ms = charged * 1000.0;
-        if while_idle {
-            duration_ms -= self.answer.ms().min(duration_ms);
-        }
-        self.orders.push_back(Order::Sample {
-            duration_ms: duration_ms.max(SHORTEST_SAMPLE_MS),
-            bytes,
-            first: FIRST_ESTIMATE,
-        });
     }
 
     fn deliver(&mut self) {
@@ -1057,7 +1050,6 @@ impl Player {
             last: self.chosen.get(&name).copied(),
             elapsed_ms: (self.look.now - since) * 1000.0,
             buffered: self.buffered(),
-            answer: self.answer.ms() / 1000.0,
             rates: self.rates(),
         }));
     }
