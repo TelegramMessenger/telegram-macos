@@ -21,45 +21,21 @@ final class AIDuckWireTests: XCTestCase {
         return (0 ..< 4).map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }
     }
 
-    func testFramerDecodesAStreamSplitAtEveryOffset() {
-        let stream = messages.reduce(Data()) { $0 + DuckWire.encode($1) }
-        for split in 0 ... stream.count {
-            var framer = DuckWire.Framer()
-            var decoded: [DuckWire.Message] = []
-            framer.feed(stream.prefix(split))
-            drain(&framer, into: &decoded)
-            framer.feed(stream.dropFirst(split))
-            drain(&framer, into: &decoded)
-            XCTAssertEqual(decoded, messages, "split at \(split)")
-            XCTAssertFalse(framer.broken)
-        }
-    }
-
-    func testFramerFedOneByteAtATimeDecodesEveryMessage() {
-        let stream = [UInt8](messages.reduce(Data()) { $0 + DuckWire.encode($1) })
+    func testFramerBridgeKeepsOrderAndDrainsLargeBatches() {
+        let expected = Array(repeating: messages, count: 5).flatMap { $0 }
+        let stream = expected.reduce(Data()) { $0 + DuckWire.encode($1) }
+        XCTAssertGreaterThan(stream.count, 512)
         var framer = DuckWire.Framer()
+        framer.feed(stream.prefix(3))
+        XCTAssertNil(framer.next())
+        framer.feed(stream.dropFirst(3))
         var decoded: [DuckWire.Message] = []
-        for byte in stream {
-            framer.feed(CollectionOfOne(byte))
-            drain(&framer, into: &decoded)
-        }
-        XCTAssertEqual(decoded, messages)
-        XCTAssertFalse(framer.broken)
-    }
-
-    func testFramerWaitsForATruncatedFrame() {
-        let frame = [UInt8](DuckWire.encode(messages[2]))
-        var framer = DuckWire.Framer()
-        framer.feed([UInt8]())
-        XCTAssertNil(framer.next())
-        framer.feed(frame.prefix(3))
-        XCTAssertNil(framer.next())
-        framer.feed(frame[3 ..< frame.count - 1])
-        XCTAssertNil(framer.next())
-        XCTAssertFalse(framer.broken)
-        framer.feed(frame.suffix(1))
+        drain(&framer, into: &decoded)
+        XCTAssertEqual(decoded, expected)
+        framer.feed(DuckWire.encode(messages[2]))
         XCTAssertEqual(framer.next(), messages[2])
         XCTAssertNil(framer.next())
+        XCTAssertFalse(framer.broken)
     }
 
     func testFramerRejectsEmptyOversizedAndUndecodableFrames() {
