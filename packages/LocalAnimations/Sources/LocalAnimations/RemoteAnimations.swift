@@ -11,8 +11,9 @@ public typealias RemoteAnimationManifest = LocalAnimationsCore.RemoteAnimationMa
 
 extension RemoteAnimationManifest {
     static func readCatalog(from data: Data) -> (channelPeerId: EnginePeer.Id?, username: String, entries: [String: Entry])? {
-        let input = Array(data)
-        guard let raw = telegram_animation_catalog_read(0, input, input.count).bytes else { return nil }
+        var input: [UInt8] = [0]
+        input.append(contentsOf: data)
+        guard let raw = telegram_remote_animation(0, input, input.count).bytes else { return nil }
         var reader = TelegramRustReader(raw)
         guard let hasChannel = reader.u8(), let channelId = reader.word(Int64.self),
               let username = reader.string(), let count = reader.items(of: 28) else { return nil }
@@ -46,7 +47,7 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
 
     private weak var account: Account?
     private var channel: ChannelState = .unknown
-    private var downloads = RemoteAnimationsDownloadQueue()
+    private let downloads = telegram_remote_animation(0, [1], 1).object
     private var running: String?
     private var waiters: [String: Bag<(Data) -> Void>] = [:]
     private let resolveDisposable = MetaDisposable()
@@ -64,6 +65,8 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
         let caches = cachesDirectory ?? NSSearchPathForDirectoriesInDomains(.cachesDirectory, .userDomainMask, true).first ?? NSTemporaryDirectory()
         self.cache = RemoteAnimationsCache(directory: (caches as NSString).appendingPathComponent("\(Bundle.main.bundleIdentifier ?? "telegram")/remote-animations"))
     }
+
+    deinit { if let downloads = self.downloads { _ = loom_bridge_free(downloads) } }
 
     public static let maximumSize = RemoteAnimationManifest.maximumSize
     static let memoryByteLimit = 1024 * 1024
@@ -192,7 +195,7 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
             if self.account !== account {
                 self.account = account
                 self.channel = .unknown
-                self.downloads.forgetFailures()
+                _ = self.downloadCommand([8])
                 self.resolveDisposable.set(nil)
                 self.loadDisposable.set(nil)
                 self.running = nil
@@ -212,7 +215,7 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
             guard let self = self else {
                 return
             }
-            self.downloads.forgetFailures()
+            _ = self.downloadCommand([8])
             self.runNext()
         }))
         self.prefetchDisposable.set((Signal<Void, NoError>.single(Void()) |> delay(15.0, queue: self.queue)).start(next: { [weak self] in
@@ -300,15 +303,32 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
         return "\(emojiOrderingTag) v\(version) \(signature.base64EncodedString())"
     }
 
+    func downloadCommand(_ command: [UInt8], names: [String]? = nil) -> TelegramRustReader? {
+        guard let downloads = self.downloads else {
+            Logger.shared.log("RemoteAnimations", "download queue unavailable")
+            return nil
+        }
+        var input = command
+        if let names {
+            input.append(littleEndian: UInt32(names.count))
+            for name in names { input.append(counted: name.utf8) }
+        }
+        guard let reply = telegram_remote_animation(downloads, input, input.count).bytes else {
+            Logger.shared.log("RemoteAnimations", "download queue refused command")
+            return nil
+        }
+        return TelegramRustReader(reply)
+    }
+
     private func request(_ names: [String], urgent: Bool) {
         assert(self.queue.isCurrent())
         let missing = names.filter { !self.isAvailable(key: $0) }
-        self.downloads.request(missing, urgent: urgent)
+        _ = self.downloadCommand([2, urgent ? 1 : 0], names: missing)
         self.runNext()
     }
 
-    private func scheduleRetry() {
-        guard let delayValue = self.downloads.retryDelay(at: Date.timeIntervalSinceReferenceDate) else {
+    private func scheduleRetry(_ delayValue: Double?) {
+        guard let delayValue else {
             self.retryDisposable.set(nil)
             return
         }
@@ -323,7 +343,13 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
             return
         }
         let now = Date.timeIntervalSinceReferenceDate
-        let available = self.downloads.takeAll { self.isAvailable(key: $0) }
+        guard var pending = self.downloadCommand([3]), let count = pending.items(of: 4) else { return }
+        var available: [String] = []
+        for _ in 0 ..< count {
+            guard let name = pending.string() else { return }
+            if self.isAvailable(key: name) { available.append(name) }
+        }
+        if !available.isEmpty { guard self.downloadCommand([4], names: available) != nil else { return } }
         for name in available {
             guard let bag = self.waiters[name], let data = self.verifiedData(key: name) else {
                 continue
@@ -333,10 +359,12 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
                 waiter(data)
             }
         }
-        guard let index = self.downloads.nextIndex(at: now) else {
-            self.scheduleRetry()
-            return
-        }
+        var command: [UInt8] = [5, 0]
+        if case .resolved = self.channel { command[1] = 1 }
+        command.append(littleEndian: now.bitPattern)
+        command.append(littleEndian: Date.timeIntervalSinceReferenceDate.bitPattern)
+        guard var decision = self.downloadCommand(command), let action = decision.u8() else { return }
+        if action < 2 { self.scheduleRetry(action == 1 ? decision.f64() : nil); return }
         switch self.channel {
         case .unavailable, .resolving:
             return
@@ -355,7 +383,9 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
                     self.channel = .resolved(peer.id)
                 } else if peer == nil {
                     self.channel = .unknown
-                    self.downloads.fail(self.downloads.pending, at: Date.timeIntervalSinceReferenceDate)
+                    var command: [UInt8] = [6]
+                    command.append(littleEndian: Date.timeIntervalSinceReferenceDate.bitPattern)
+                    _ = self.downloadCommand(command)
                 } else {
                     Logger.shared.log("RemoteAnimations", "@\(username) resolved to another peer, remote animations are off")
                     self.channel = .unavailable
@@ -363,7 +393,7 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
                 self.runNext()
             }))
         case let .resolved(peerId):
-            let name = self.downloads.start(at: index)
+            guard action == 3, let name = decision.string() else { return }
             guard let entry = self.entries[name] else {
                 self.runNext()
                 return
@@ -374,15 +404,15 @@ public final class RemoteAnimations: LocalBundleRemoteSource {
                     return
                 }
                 self.running = nil
+                var command: [UInt8] = [7, data != nil ? 1 : 0]
+                command.append(littleEndian: Date.timeIntervalSinceReferenceDate.bitPattern)
+                _ = self.downloadCommand(command, names: [name])
                 if let data = data {
-                    self.downloads.succeed(name)
                     if let bag = self.waiters.removeValue(forKey: name) {
                         for waiter in bag.copyItems() {
                             waiter(data)
                         }
                     }
-                } else {
-                    self.downloads.fail([name], at: Date.timeIntervalSinceReferenceDate)
                 }
                 self.runNext()
             }))
