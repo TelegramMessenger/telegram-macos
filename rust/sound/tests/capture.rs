@@ -1,5 +1,5 @@
 use std::f64::consts::PI;
-use telegram_sound::{Capture, PACKET_BYTES, Rate};
+use telegram_sound::{Capture, Message, PACKET_BYTES, Rate};
 
 fn bytes(samples: &[i16]) -> Vec<u8> {
     samples.iter().flat_map(|sample| sample.to_le_bytes()).collect()
@@ -71,6 +71,52 @@ fn upsampling_interpolates_across_callback_boundaries() {
     let second = bytes(&[1000]);
     assert_eq!(samples(&upsample(&[&first, &second], 24_000)), [0, 500, 1000, 1000]);
     assert_eq!(samples(&upsample(&[&first, &second], 16_000)), [0, 333, 666, 1000, 1000, 1000]);
+}
+
+#[test]
+fn converted_sound_and_message_frames_keep_the_bytes_of_the_simple_form() {
+    let mut seed = 0x2545_f491_4f6c_dd1du64;
+    let mut random = move |below: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 16) as usize % below
+    };
+    for _ in 0..3000 {
+        let rate = [8_000, 16_000, 24_000, 32_000, 44_100, 96_000][random(6)];
+        let mut capture = Capture::default();
+        capture.set_rate(rate);
+        let mut simple = Rate::new(rate).unwrap();
+        let (mut got, mut expected) = (Vec::new(), Vec::new());
+        for _ in 0..random(5) {
+            let length = [0, 1, 2, 3, 882, 1921, random(6000)][random(7)];
+            let input: Vec<u8> = (0..length).map(|_| random(256) as u8).collect();
+            capture.receive(&input, &mut got);
+            if input.len() >= 2 {
+                let mut sound = vec![0; simple.room(&input)];
+                let written = simple.convert(&input, &mut sound).unwrap();
+                expected.extend(bytes(&sound[..written]));
+            }
+        }
+        got.extend_from_slice(capture.held());
+        assert_eq!(got, expected);
+
+        let mut message = Message::new(1, 312, "test", &mut Vec::new());
+        let (mut frames, mut sound) = (Vec::new(), Vec::new());
+        for _ in 0..random(5) {
+            let length = [0, 1, 959, 960, 961, random(3000)][random(6)];
+            let piece: Vec<i16> = (0..length).map(|_| random(65_536) as u16 as i16).collect();
+            assert!(message.take_frames(&bytes(&piece), &mut frames));
+            sound.extend(piece);
+        }
+        let whole = sound.len() / 960 * 960;
+        assert_eq!(frames, bytes(&sound[..whole]));
+        let mut last = sound[whole..].to_vec();
+        last.resize((sound.len() + 312).div_ceil(960) * 960, 0);
+        frames.clear();
+        assert_eq!(message.take_finish_frames(&mut frames), Some(false));
+        assert_eq!(frames, bytes(&last));
+    }
 }
 
 #[test]
