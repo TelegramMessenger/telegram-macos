@@ -99,6 +99,24 @@ test "a title is asked for in a group and not in a channel" {
     expect(element("rank").exists)
 }
 
+test "the bound bot title cannot change while the promotion waits" {
+    scenario("silent")
+    set(setup: [...setup, "kind": "supergroup", "isGroup": true, "adminId": "17"])
+    type("rank", "Editor")
+    handle("confirmed")
+    handle("confirmed")
+    expectCall("peers.addBotAdmin", count: 1)
+    set(rank: "EditorLater")
+    handle("input", args: ["rank", "EditorLater"])
+    expect(rank == "Editor" && element("rank").disabled)
+    advance(30000)
+    expect(phase == "idle" && !element("rank").disabled)
+    type("rank", "2")
+    expect(rank == "Editor2")
+    handle("confirmed")
+    expectCall("peers.addBotAdmin", count: 2)
+}
+
 test "a bot that gets no answer can be added again after 30 seconds" {
     scenario("silent")
     set(rank: "Editor", rankTyped: true)
