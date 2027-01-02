@@ -499,6 +499,19 @@ test "tiles open the gallery, maps and embed pages" {
     expect([tileId(["key": "image_0", "index": 3]), tileId(["key": "map_1"])] == ["media_3", "media_map_1"])
 }
 
+test "opening a link back to the top of an existing reader uses the same fallback as a local link" {
+    set(doc: ["isComplete": true, "anchors": [:], "blocks": []])
+    handle("openAnchor", args: ["Top"])
+    handle("openAnchor", args: ["t%6Fp"])
+    handle("openAnchor", args: [""])
+    expectCall("scroll.to", args: ["articleScroll", "top", false], count: 3)
+    handle("openAnchor", args: ["missing"])
+    expectCall("scroll.to", count: 3)
+    set(doc: ["isComplete": true, "anchors": ["Top": ["block": "b1", "empty": false]], "blocks": [["id": "b1", "path": []]]])
+    handle("openAnchor", args: ["Top"])
+    expectCall("scroll.to", args: ["b1", "top", false, -5], count: 1)
+}
+
 test "an encoded anchor opens the nested details around it once the page has it" {
     set(expanded: [:])
     set(doc: ["pageUrl": "https://example.com/a", "isComplete": false, "links": [:], "anchors": [:], "blocks": []])
@@ -515,6 +528,30 @@ test "an encoded anchor opens the nested details around it once the page has it"
     handle("link", args: ["https://example.com/a#caf%C3%A9"])
     expect(state("expanded") == ["0": true, "1": true])
     expectCall("ui.publish", count: 0)
+}
+
+test "a section chosen while loading wins over a saved row in the missing part" {
+    set(doc: ["ready": true, "isComplete": false, "anchor": "", "anchors": [:], "blocks": [], "links": [:], "read": ["block": 2, "offset": 30]])
+    handle("change", args: ["doc"])
+    handle("link", args: ["#first"])
+    handle("link", args: ["#end"])
+    expect(pendingAnchor == "end")
+    set(doc: ["ready": true, "isComplete": true, "anchor": "", "anchors": ["end": ["block": "block_3", "empty": false]], "links": [:],
+        "blocks": [["id": "block_2", "path": []], ["id": "block_3", "path": []]], "read": ["block": 2, "offset": 30]])
+    handle("change", args: ["doc"])
+    handle("change", args: ["doc"])
+    expectCall("scroll.to", args: ["block_3", "top", true, -5], count: 1)
+    expectCall("scroll.to", count: 1)
+}
+
+test "returning to the top cancels a late reading position" {
+    set(doc: ["ready": true, "isComplete": false, "anchor": "", "anchors": [:], "blocks": [], "links": [:]])
+    handle("change", args: ["doc"])
+    handle("link", args: ["#"])
+    set(doc: ["ready": true, "isComplete": true, "anchor": "", "anchors": [:], "blocks": [["id": "block_2"]], "read": ["block": 2, "offset": 30]])
+    handle("change", args: ["doc"])
+    expectCall("scroll.to", args: ["articleScroll", "top", true], count: 1)
+    expectCall("scroll.to", count: 1)
 }
 
 test "the article opens once where it was left" {
