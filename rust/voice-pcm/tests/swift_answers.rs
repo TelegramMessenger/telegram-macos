@@ -118,3 +118,86 @@ fn waveform_peaks_follow_floor_boundaries() {
         }
     }
 }
+
+fn naive_resample(input_rate: i64, output_rate: i64, packets: &[&[i16]]) -> Vec<i16> {
+    let mut phase = 0i64;
+    let mut previous = None;
+    let mut output = Vec::new();
+    for packet in packets {
+        let Some(&first) = packet.first() else { continue };
+        let mut from = previous.unwrap_or(first);
+        let rest = &packet[usize::from(previous.is_none())..];
+        for &to in rest {
+            while phase < output_rate {
+                let value = i64::from(from) * (output_rate - phase) + i64::from(to) * phase;
+                let magnitude = value.unsigned_abs() + output_rate as u64 / 2;
+                let quotient = magnitude / output_rate as u64;
+                output.push(if value < 0 { -(quotient as i64) } else { quotient as i64 } as i16);
+                phase += input_rate;
+            }
+            phase -= output_rate;
+            from = to;
+        }
+        previous = Some(from);
+    }
+    output
+}
+
+#[test]
+fn reduced_reciprocal_resampler_matches_naive_division() {
+    let source: Vec<i16> = (0..120)
+        .map(|i| match i % 7 {
+            0 => i16::MIN,
+            1 => i16::MAX,
+            2 => -1,
+            3 => 1,
+            4 => 0,
+            _ => (i * 5713 - 20_000) as i16,
+        })
+        .collect();
+    let pairs = [
+        (44_100, 48_000),
+        (48_000, 44_100),
+        (16_000, 44_100),
+        (44_100, 16_000),
+        (44_100, 192_000),
+        (192_000, 44_100),
+        (44_101, 48_007),
+        (1, 2),
+        (2, 3),
+        (3, 2),
+        (3, 9),
+        (5, 9),
+        (2, 131_068),
+        (2, 131_069),
+        (131_068, 131_067),
+        (131_069, 131_068),
+    ];
+    for (input_rate, output_rate) in pairs {
+        let short = &source[..16];
+        let full = naive_resample(input_rate, output_rate, &[short]);
+        for split in [0, 1, 3, 7, 15, 16] {
+            let mut converter = LinearResampler::new(input_rate, output_rate);
+            let mut actual = converter.resample(&short[..split]);
+            actual.extend(converter.resample(&[]));
+            actual.extend(converter.resample(&short[split..]));
+            assert_eq!(actual, full, "{input_rate}->{output_rate} split {split}");
+        }
+        let mut converter = LinearResampler::new(input_rate, output_rate);
+        assert_eq!(
+            converter.resample(&source),
+            naive_resample(input_rate, output_rate, &[&source]),
+            "{input_rate}->{output_rate}"
+        );
+    }
+    let mut big = LinearResampler::new(1, 131_068);
+    assert_eq!(
+        big.resample(&[i16::MIN, i16::MAX, i16::MIN]),
+        naive_resample(1, 131_068, &[&[i16::MIN, i16::MAX, i16::MIN]])
+    );
+    let mut extreme = LinearResampler::new(i64::from(i32::MAX), 3);
+    assert_eq!(
+        extreme.resample(&source),
+        naive_resample(i64::from(i32::MAX), 3, &[&source])
+    );
+}
