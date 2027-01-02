@@ -960,3 +960,13 @@ test "premium ad dismissal ignores repeated taps while disabling ads is in fligh
     expectCall("messages.setSponsoredEnabled", args: [false], count: 1)
     expectCall("ui.publish", args: [["hideAd"]], count: 1)
 }
+
+test "turning ads off can be asked again when the server does not answer" {
+    scenario("countdownNoAnswer")
+    set(data: [...data, "isPremium": true, "adClock": 5, "adDeadline": 100000, "adMinDuration": 100000])
+    tap("adClose")
+    advance(30000)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    tap("adClose")
+    expectCall("messages.setSponsoredEnabled", args: [false], count: 2)
+}
