@@ -57,7 +57,7 @@ func setEditing(active) {
 on change(name) {
     if name == "data" { setEditing(editing) }
     if name == "data" && !antispamBusy { localAntispam = nil }
-    if name == "data" && data.signed == localSign && data.showProfile == localShow {
+    if name == "data" && data.signed == localSign && (!data.signed || data.showProfile == localShow) {
         localSign = nil
         localShow = nil
     }
@@ -105,7 +105,7 @@ on toggle(id) {
         }
         antispamBusy = false
     }
-    if id == "sign" { await saveSignatures(!signed(), showOn(localShow, data.showProfile)) }
+    if id == "sign" { await saveSignatures(!signed(), false) }
     if id == "show" { await saveSignatures(signed(), !showOn(localShow, data.showProfile)) }
 }
 on remove(id) {
