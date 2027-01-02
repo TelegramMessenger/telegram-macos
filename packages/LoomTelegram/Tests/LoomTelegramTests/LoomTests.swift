@@ -517,7 +517,7 @@ final class LibraryTests: TelegramLoomTestCase {
         XCTAssertEqual(untrusted.root.children.first { $0.kind == .text }?.style.text, " · 1.5 KB")
         let b = try XCTUnwrap(untrusted.root.children.first { $0.kind == .button })
         untrusted.perform(action: try XCTUnwrap(b.style.onTap), on: b)
-        XCTAssertEqual(box.pings, [1536, 1536], "public actions still run")
+        XCTAssertEqual(box.pings, [1536], "a press that calls a refused action does nothing")
         XCTAssertFalse(box.loggedOut, "app actions never run for untrusted documents")
     }
 
