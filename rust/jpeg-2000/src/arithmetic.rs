@@ -79,7 +79,21 @@ impl<'a> Coder<'a> {
         coder
     }
 
+    #[inline(always)]
     fn read(&mut self) {
+        if let &[b0, b1, ..] = self.bytes
+            && b0 != 0xff
+        {
+            self.bytes = &self.bytes[1..];
+            self.code = self.code.wrapping_add(u32::from(b1) << 8);
+            self.count = 8;
+            return;
+        }
+        self.read_slow();
+    }
+
+    #[inline(never)]
+    fn read_slow(&mut self) {
         let tagged = self.bytes.first().copied().unwrap_or(0xff) == 0xff;
         let next = self.bytes.get(1).copied().unwrap_or(0xff);
         if tagged && next > 0x8f {
@@ -93,31 +107,19 @@ impl<'a> Coder<'a> {
     }
 
     #[inline(always)]
-    pub fn bit(&mut self, state: &mut u8) -> usize {
-        let entry = TABLE[usize::from(*state & 127)];
-        let size = entry >> 16;
-        let bit = usize::from(*state & 1);
-        self.range -= size;
-        let switched = if self.code >> 16 < size {
-            let switched = self.range >= size;
-            self.range = size;
-            switched
+    fn renew_code(&mut self, code: u32, shift: u32) {
+        let count = self.count;
+        if shift <= count {
+            self.code = code << shift;
+            self.count = count - shift;
         } else {
-            self.code -= size << 16;
-            if self.range & 0x8000 != 0 {
-                return bit;
-            }
-            self.range < size
-        };
-        *state = if switched { entry as u8 } else { (entry >> 8) as u8 };
-        self.renew();
-        bit ^ usize::from(switched)
+            self.renew_slow(code, shift);
+        }
     }
 
-    #[inline(always)]
-    fn renew(&mut self) {
-        let mut shift = self.range.leading_zeros() - 16;
-        self.range <<= shift;
+    #[inline(never)]
+    fn renew_slow(&mut self, code: u32, mut shift: u32) {
+        self.code = code;
         while shift > self.count {
             shift -= self.count;
             self.code <<= self.count;
@@ -125,5 +127,51 @@ impl<'a> Coder<'a> {
         }
         self.code <<= shift;
         self.count -= shift;
+    }
+
+    #[inline(always)]
+    pub fn bit(&mut self, state: &mut u8) -> usize {
+        let s = *state;
+        let entry = TABLE[usize::from(s & 127)];
+        let size = entry >> 16;
+        let size_shifted = size << 16;
+        let bit = usize::from(s & 1);
+        let range = self.range - size;
+        let code = self.code;
+        let lps_sub = code < size_shifted;
+        if range & 0x8000 != 0 && !lps_sub {
+            self.range = range;
+            self.code = code - size_shifted;
+            return bit;
+        }
+        let switched = lps_sub ^ (range < size);
+        let new_range = std::hint::select_unpredictable(lps_sub, size, range);
+        let new_code = std::hint::select_unpredictable(lps_sub, code, code.wrapping_sub(size_shifted));
+        *state = std::hint::select_unpredictable(switched, entry as u8, (entry >> 8) as u8);
+        let shift = new_range.leading_zeros() - 16;
+        self.range = new_range << shift;
+        self.renew_code(new_code, shift);
+        bit ^ usize::from(switched)
+    }
+
+    #[inline(always)]
+    pub(crate) fn uniform(&mut self) -> usize {
+        const SIZE: u32 = 0x5601;
+        const SIZE_SHIFTED: u32 = SIZE << 16;
+        let range = self.range - SIZE;
+        let code = self.code;
+        let lps_sub = code < SIZE_SHIFTED;
+        if range & 0x8000 != 0 && !lps_sub {
+            self.range = range;
+            self.code = code - SIZE_SHIFTED;
+            return 0;
+        }
+        let switched = lps_sub ^ (range < SIZE);
+        let new_range = std::hint::select_unpredictable(lps_sub, SIZE, range);
+        let new_code = std::hint::select_unpredictable(lps_sub, code, code.wrapping_sub(SIZE_SHIFTED));
+        let shift = new_range.leading_zeros() - 16;
+        self.range = new_range << shift;
+        self.renew_code(new_code, shift);
+        usize::from(switched)
     }
 }

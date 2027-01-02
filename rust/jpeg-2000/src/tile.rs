@@ -275,7 +275,27 @@ fn component<T: Wave>(
         if !limits.spend(group.iter().map(Job::cost).sum()) {
             return None;
         }
-        each(group.into_iter(), count, || {}, Job::run);
+        let helpers = group.len().min(count.saturating_sub(1));
+        if helpers == 0 {
+            let mut field = crate::block::Field::new();
+            let mut joined = Vec::new();
+            for job in group {
+                job.run(&mut field, &mut joined);
+            }
+        } else {
+            let items = std::sync::Mutex::new(group.into_iter());
+            let run = || {
+                let mut field = crate::block::Field::new();
+                let mut joined = Vec::new();
+                while let Some(job) = items.lock().ok().and_then(|mut iter| iter.next()) {
+                    job.run(&mut field, &mut joined);
+                }
+            };
+            std::thread::scope(|scope| {
+                let _ = (0..helpers).try_for_each(|_| std::thread::Builder::new().spawn_scoped(scope, run).map(drop));
+                run();
+            });
+        }
     }
     let mut bands = bands.into_iter();
     let mut low = bands.next()?;
