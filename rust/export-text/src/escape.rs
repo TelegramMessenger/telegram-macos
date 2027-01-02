@@ -33,7 +33,68 @@ impl Table {
 
 #[inline(always)]
 fn has(block: &[u8; BLOCK], is_mark: impl Fn(u8) -> bool) -> bool {
-    block.iter().fold(false, |found, &byte| found | is_mark(byte))
+    block.iter().fold(0u8, |found, &byte| found | u8::from(is_mark(byte))) != 0
+}
+
+#[inline(always)]
+fn find_block(text: &[u8], is_mark: impl Fn(u8) -> bool) -> Option<usize> {
+    let (blocks, rest) = text.as_chunks::<BLOCK>();
+    for (index, block) in blocks.iter().enumerate() {
+        if has(block, &is_mark) {
+            return Some(index * BLOCK);
+        }
+    }
+    let has_rest = rest.iter().fold(0u8, |found, &byte| found | u8::from(is_mark(byte))) != 0;
+    has_rest.then_some(text.len() - rest.len())
+}
+
+#[inline(always)]
+fn find_first_with_long(
+    bytes: &[u8],
+    is_mark: impl Fn(u8) -> bool,
+    lead: u8,
+    is_long_at: impl Fn(&[u8], usize) -> bool,
+) -> Option<usize> {
+    let (blocks, rest) = bytes.as_chunks::<BLOCK>();
+    for (index, block) in blocks.iter().enumerate() {
+        if has(block, |b| is_mark(b) | (b == lead)) {
+            let start = index * BLOCK;
+            if block
+                .iter()
+                .enumerate()
+                .any(|(offset, &byte)| is_mark(byte) || (byte == lead && is_long_at(bytes, start + offset)))
+            {
+                return Some(start);
+            }
+        }
+    }
+    let start = bytes.len() - rest.len();
+    rest.iter()
+        .enumerate()
+        .any(|(offset, &byte)| is_mark(byte) || (byte == lead && is_long_at(bytes, start + offset)))
+        .then_some(start)
+}
+
+#[inline(always)]
+fn find_seq(
+    bytes: &[u8],
+    lead: u8,
+    width: usize,
+    match_at: impl Fn(&[u8], usize) -> Option<&'static str>,
+) -> Option<(usize, usize, &'static str)> {
+    let mut from = 0;
+    while let Some(end) = bytes.len().checked_sub(width - 1).filter(|&end| from < end) {
+        let Some(block) = find_block(&bytes[from..end], |b| b == lead) else {
+            return None;
+        };
+        let search = from + block;
+        let at = search + bytes[search..end].iter().position(|&b| b == lead)?;
+        if let Some(replacement) = match_at(bytes, at) {
+            return Some((at, width, replacement));
+        }
+        from = at + 1;
+    }
+    None
 }
 
 #[inline(always)]
@@ -116,16 +177,50 @@ const fn json_table() -> Table {
     table
 }
 
+#[inline(always)]
 fn is_page_mark(byte: u8) -> bool {
     (byte == b'&') | (byte == b'<') | (byte == b'>') | (byte == b'"')
 }
 
-fn write_html(text: &[u8], table: &Table, is_mark: impl Fn(u8) -> bool, out: &mut Vec<u8>) {
-    let (blocks, rest) = text.as_chunks::<BLOCK>();
-    if blocks.iter().any(|block| has(block, &is_mark)) || rest.iter().any(|&b| is_mark(b)) {
-        replace(text, table, is_mark, out);
-    } else {
-        out.extend_from_slice(text);
+#[inline(always)]
+fn is_lines_mark(byte: u8) -> bool {
+    is_page_mark(byte) | (byte == b'\n')
+}
+
+#[inline(always)]
+fn is_rich_mark(byte: u8) -> bool {
+    (byte == b'&') | (byte == b'<') | (byte == b'>')
+}
+
+#[inline(always)]
+fn is_attribute_mark(byte: u8) -> bool {
+    is_page_mark(byte) | (byte == b'\'')
+}
+
+#[inline(always)]
+fn is_path_mark(byte: u8) -> bool {
+    is_page_mark(byte) | (byte == b'%') | (byte == b'#')
+}
+
+#[inline(always)]
+fn is_script_mark(byte: u8) -> bool {
+    (byte == b'\\') | (byte == b'\'') | (byte == b'"') | (byte == b'\n') | (byte == b'\r') | (byte == b'<') | (byte == b'>')
+}
+
+#[inline(always)]
+fn is_json_mark(byte: u8) -> bool {
+    (byte < 0x20) | (byte == b'"') | (byte == b'\\') | (byte == b'/')
+}
+
+#[inline(always)]
+fn line_sep_at(bytes: &[u8], at: usize) -> Option<&'static str> {
+    if bytes.get(at + 1) != Some(&0x80) {
+        return None;
+    }
+    match bytes.get(at + 2) {
+        Some(0xA8) => Some("\\u2028"),
+        Some(0xA9) => Some("\\u2029"),
+        _ => None,
     }
 }
 
@@ -141,55 +236,160 @@ impl Marks {
         }
     }
 
-    fn find_long(self, text: &str) -> Option<(usize, usize, &'static str)> {
+    fn find_long(self, bytes: &[u8]) -> Option<(usize, usize, &'static str)> {
         match self {
-            Self::Lines => text.find("\r\n").map(|at| (at, 2, "<br>")),
-            Self::Script => text.find(['\u{2028}', '\u{2029}']).map(|at| {
-                let is_line = text[at..].starts_with('\u{2028}');
-                (at, 3, if is_line { "\\u2028" } else { "\\u2029" })
-            }),
+            Self::Lines => find_seq(bytes, b'\r', 2, |b, at| (b[at + 1] == b'\n').then_some("<br>")),
+            Self::Script => find_seq(bytes, 0xE2, 3, line_sep_at),
             _ => None,
         }
     }
 
-    fn write_short(self, text: &str, out: &mut Vec<u8>) {
-        let (text, table) = (text.as_bytes(), self.table());
+    fn first_mark(self, bytes: &[u8]) -> Option<usize> {
         match self {
-            Self::Page => write_html(text, table, is_page_mark, out),
-            Self::Lines => replace(text, table, |byte| is_page_mark(byte) | (byte == b'\n'), out),
-            Self::Rich => replace(text, table, |byte| matches!(byte, b'&' | b'<' | b'>'), out),
-            Self::Attribute => replace(text, table, |byte| is_page_mark(byte) | (byte == b'\''), out),
-            Self::Path => write_html(text, table, |byte| is_page_mark(byte) | (byte == b'%') | (byte == b'#'), out),
-            Self::Script => {
-                replace(text, table, |byte| matches!(byte, b'\\' | b'\'' | b'"' | b'\n' | b'\r' | b'<' | b'>'), out)
-            }
+            Self::Page => find_block(bytes, is_page_mark),
+            Self::Lines => find_first_with_long(bytes, is_lines_mark, b'\r', |b, at| b.get(at + 1) == Some(&b'\n')),
+            Self::Rich => find_block(bytes, is_rich_mark),
+            Self::Attribute => find_block(bytes, is_attribute_mark),
+            Self::Path => find_block(bytes, is_path_mark),
+            Self::Script => find_first_with_long(bytes, is_script_mark, 0xE2, |b, at| line_sep_at(b, at).is_some()),
         }
     }
 
-    pub(crate) fn write(self, mut text: &str, out: &mut Vec<u8>) {
-        while let Some((at, length, replacement)) = self.find_long(text) {
-            self.write_short(&text[..at], out);
-            out.extend_from_slice(replacement.as_bytes());
-            text = &text[at + length..];
+    fn write_short(self, text: &[u8], out: &mut Vec<u8>) {
+        let table = self.table();
+        match self {
+            Self::Page => replace(text, table, is_page_mark, out),
+            Self::Lines => replace(text, table, is_lines_mark, out),
+            Self::Rich => replace(text, table, is_rich_mark, out),
+            Self::Attribute => replace(text, table, is_attribute_mark, out),
+            Self::Path => replace(text, table, is_path_mark, out),
+            Self::Script => replace(text, table, is_script_mark, out),
         }
-        self.write_short(text, out);
+    }
+
+    fn write_bytes(self, mut bytes: &[u8], out: &mut Vec<u8>) {
+        while let Some((at, length, replacement)) = self.find_long(bytes) {
+            self.write_short(&bytes[..at], out);
+            out.extend_from_slice(replacement.as_bytes());
+            bytes = &bytes[at + length..];
+        }
+        self.write_short(bytes, out);
+    }
+
+    pub(crate) fn write(self, text: &str, out: &mut Vec<u8>) {
+        self.write_bytes(text.as_bytes(), out);
     }
 }
 
 pub fn escape(text: &str, marks: Marks) -> Cow<'_, [u8]> {
-    let lengths = &marks.table().lengths;
-    let length = text.bytes().map(|byte| usize::from(lengths[usize::from(byte)])).sum();
-    if length == text.len() && marks.find_long(text).is_none() {
-        return text.as_bytes().into();
-    }
-    let mut out = Vec::with_capacity(length);
-    marks.write(text, &mut out);
+    let bytes = text.as_bytes();
+    let Some(first) = marks.first_mark(bytes) else {
+        return bytes.into();
+    };
+    let mut out = Vec::with_capacity(bytes.len().saturating_add((bytes.len() >> 4).max(16)));
+    out.extend_from_slice(&bytes[..first]);
+    marks.write_bytes(&bytes[first..], &mut out);
     out.into()
 }
 
 pub(crate) fn write_json(text: &str, out: &mut Vec<u8>) {
     out.push(b'"');
-    let is_mark = |byte| (byte < 0x20) | matches!(byte, b'"' | b'\\' | b'/');
-    replace(text.as_bytes(), &JSON, is_mark, out);
+    let bytes = text.as_bytes();
+    if let Some(first) = find_block(bytes, is_json_mark) {
+        out.extend_from_slice(&bytes[..first]);
+        replace(&bytes[first..], &JSON, is_json_mark, out);
+    } else {
+        out.extend_from_slice(bytes);
+    }
     out.push(b'"');
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reference_escape(text: &str, marks: Marks) -> Vec<u8> {
+        let mut out = Vec::with_capacity(text.len());
+        let mut rest = text;
+        let table = marks.table();
+        let find_old = |s: &str| match marks {
+            Marks::Lines => s.find("\r\n").map(|at| (at, 2, "<br>")),
+            Marks::Script => s.find(['\u{2028}', '\u{2029}']).map(|at| {
+                let is_line = s[at..].starts_with('\u{2028}');
+                (at, 3, if is_line { "\\u2028" } else { "\\u2029" })
+            }),
+            _ => None,
+        };
+        while let Some((at, len, repl)) = find_old(rest) {
+            for &b in rest[..at].as_bytes() {
+                let l = usize::from(table.lengths[usize::from(b)]);
+                out.extend_from_slice(&table.slots[usize::from(b)][..l]);
+            }
+            out.extend_from_slice(repl.as_bytes());
+            rest = &rest[at + len..];
+        }
+        for &b in rest.as_bytes() {
+            let l = usize::from(table.lengths[usize::from(b)]);
+            out.extend_from_slice(&table.slots[usize::from(b)][..l]);
+        }
+        out
+    }
+
+    #[test]
+    fn fast_scan_borrows_clean_and_false_positive_inputs() {
+        let clean = "a".repeat(80);
+        let cr_only = format!("{}\r{}\r", "a".repeat(31), "b".repeat(40));
+        let e2_only = format!("{}—{}…{}“”", "a".repeat(30), "b".repeat(31), "c".repeat(31));
+        for marks in [Marks::Page, Marks::Lines, Marks::Rich, Marks::Attribute, Marks::Path, Marks::Script] {
+            assert!(matches!(escape("", marks), Cow::Borrowed(b"")));
+            assert!(matches!(escape("plain", marks), Cow::Borrowed(b"plain")));
+            assert!(matches!(escape(&clean, marks), Cow::Borrowed(_)));
+        }
+        assert!(matches!(escape(&cr_only, Marks::Lines), Cow::Borrowed(_)));
+        assert!(matches!(escape(&e2_only, Marks::Script), Cow::Borrowed(_)));
+    }
+
+    #[test]
+    fn fast_scan_matches_reference_across_block_boundaries() {
+        let mut inputs = vec![
+            "".to_string(),
+            "\r".to_string(),
+            "\r\n".to_string(),
+            "—".to_string(),
+            "\u{2028}".to_string(),
+            "\u{2029}".to_string(),
+            format!("{}\r\n{}", "a".repeat(31), "b".repeat(40)),
+            format!("{}\r{}\r\n{}", "a".repeat(31), "b".repeat(40), "c".repeat(10)),
+            format!("{}\u{2028}{}", "a".repeat(30), "b".repeat(35)),
+            format!("{}\u{2029}{}", "a".repeat(31), "b".repeat(35)),
+            format!("{}—{}\u{2028}{}", "a".repeat(30), "b".repeat(32), "c".repeat(35)),
+            format!("{}…{}\u{2029}{}", "a".repeat(31), "b".repeat(31), "c".repeat(5)),
+        ];
+        for place in [0, 15, 31, 32, 33, 63, 64] {
+            inputs.push(format!("{}<{}&", "й".repeat(place), "🌍".repeat(3)));
+            inputs.push(format!("{}\r\n", "й".repeat(place)));
+            inputs.push(format!("{}\u{2028}{}\u{2029}", "й".repeat(place), "x".repeat(5)));
+        }
+        for marks in [Marks::Page, Marks::Lines, Marks::Rich, Marks::Attribute, Marks::Path, Marks::Script] {
+            for input in &inputs {
+                let got = escape(input, marks);
+                let expected = reference_escape(input, marks);
+                assert_eq!(got.as_ref(), expected.as_slice(), "{marks:?} {input:?}");
+                if got.as_ref() == input.as_bytes() {
+                    assert!(matches!(got, Cow::Borrowed(_)), "{marks:?} {input:?}");
+                }
+            }
+        }
+        for input in ["", "plain", &"a".repeat(64), &"й".repeat(40), "a\"b\\c/d\n\x00\x1f", &format!("{}<\"\\/", "a".repeat(33))] {
+            let mut got = Vec::new();
+            write_json(input, &mut got);
+            let mut expected = vec![b'"'];
+            for &b in input.as_bytes() {
+                let l = usize::from(JSON.lengths[usize::from(b)]);
+                expected.extend_from_slice(&JSON.slots[usize::from(b)][..l]);
+            }
+            expected.push(b'"');
+            assert_eq!(got, expected, "{input:?}");
+        }
+    }
 }
