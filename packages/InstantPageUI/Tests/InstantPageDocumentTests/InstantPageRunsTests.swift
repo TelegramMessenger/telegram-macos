@@ -32,13 +32,6 @@ final class InstantPageRunsTests: XCTestCase {
         XCTAssertEqual(runs(.textDate(text: .plain("a"), date: 1, format: nil)), [["text": "a"]])
     }
 
-    func testEqualNeighboursJoinAndCustomEmojiStaysAlone() {
-        XCTAssertEqual(runs(.concat([.plain("a"), .empty, .plain("b"), .bold(.plain("c")), .bold(.plain("d")), .plain("e")])), [["text": "ab"], ["text": "cd", "bold": true], ["text": "e"]])
-        let emoji = RichText.textCustomEmoji(fileId: 7, alt: "🙂")
-        XCTAssertEqual(runs(.concat([emoji, emoji, .plain("a"), .textCustomEmoji(fileId: 8, alt: "")])), [["text": "🙂", "emoji": "7"], ["text": "🙂", "emoji": "7"], ["text": "a"], ["text": " ", "emoji": "8"]])
-        XCTAssertEqual(plainText(source(.concat([.plain("a"), .bold(.plain("b"))]))), "ab")
-    }
-
     func testLinksOfEveryKind() {
         let plain = RichText.plain("a b")
         let links: [(RichText, String, Bool)] = [

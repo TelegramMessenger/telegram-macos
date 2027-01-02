@@ -194,6 +194,7 @@ SUITES = [
     {"crate": "caption-wire", "suite": "telegram-caption-wire", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "export-archive", "suite": "telegram-export-archive", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "widget-render-wire", "suite": "telegram-widget-render-wire", "submodules": ["packages/Loom", "submodules/tlottie"]},
+    {"crate": "instant-page-source", "suite": "telegram-instant-page-source", "submodules": ["packages/Loom", "submodules/tlottie"]},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
