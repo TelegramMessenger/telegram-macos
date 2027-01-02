@@ -73,7 +73,7 @@ component DictatorAction(id, title, value, color = "text", enabled = true) {
     Row(id: id, enabled: enabled) {
         RowTitle(text: title, color: color, enabled: enabled)
         Spacer()
-        if value != "" { Label(text: value, role: .rowValue).lineLimit(1).padding(leading: 16, top: 1) }
+        if value != "" { Label(text: value, role: .rowValue).lineLimit(2).padding(leading: 16, top: 1).id(id + "-value") }
     }
 }
 

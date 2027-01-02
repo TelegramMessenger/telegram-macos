@@ -453,3 +453,13 @@ test "Unknown phase" {
     expect(element("data").exists && !element("data").disabled)
     expect(element("uninstall").exists && !element("uninstall").disabled)
 }
+
+test "a long answer to Check for Updates takes a second line in the window of the app" {
+    scenario("french")
+    expect(element("check-value").frame.height == 35)
+    set(installer: [...state("installer"), "task": ["kind": "quitting"]])
+    expect(element("check-value").frame.height == 35)
+    set(installer: [...state("installer"), "task": ["kind": "downloading", "progress": 30]])
+    expect(element("check-value").frame.height == 35)
+    expect(element("check-value").frame.height < element("check").frame.height)
+}
