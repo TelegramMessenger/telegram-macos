@@ -68,3 +68,11 @@ test "spaces, dots, a minus sign and words around one number stay accepted" {
     type("value", "123456")
     expect(element("value").text == "99,999")
 }
+
+test "a refused number moves the keyboard back to the number" {
+    type("value", "10–20")
+    handle("primary")
+    expectCall("ui.shake", args: ["value"], count: 1)
+    expectCall("ui.focus", args: ["value"], count: 1)
+    expectCall("ui.done", count: 0)
+}

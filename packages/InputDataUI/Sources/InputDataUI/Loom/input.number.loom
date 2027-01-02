@@ -47,7 +47,7 @@ on input(id, raw) {
 
 on submit(id) { emit("primary") }
 on primary() {
-    if value != "" && !isOneNumber(value) { ui.shake("value") } else { ui.done(base) }
+    if value != "" && !isOneNumber(value) { ui.shake("value"); ui.focus("value") } else { ui.done(base) }
 }
 
 FormPage(sections: [
