@@ -1,3 +1,4 @@
+use crate::message::append_le;
 use crate::{Gather, Levels, RATE, Rate, Waveform, waveform};
 
 pub const PACKET_BYTES: usize = 16_000 / 1_000 * 60 * 2;
@@ -51,10 +52,7 @@ impl Capture {
                     return;
                 };
                 self.converted.clear();
-                self.converted.reserve(written * 2);
-                for &sample in &self.scratch[..written] {
-                    self.converted.extend_from_slice(&sample.to_le_bytes());
-                }
+                append_le(&mut self.converted, &self.scratch[..written]);
                 let mut rest = self.converted.as_slice();
                 while !rest.is_empty() {
                     let (taken, packet) = self.pending.next(rest);

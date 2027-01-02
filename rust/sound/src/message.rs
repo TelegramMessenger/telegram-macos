@@ -41,6 +41,14 @@ impl Track {
     }
 }
 
+pub(crate) fn append_le(bytes: &mut Vec<u8>, samples: &[i16]) {
+    let start = bytes.len();
+    bytes.resize(start + samples.len() * 2, 0);
+    for (pair, sample) in bytes[start..].as_chunks_mut::<2>().0.iter_mut().zip(samples) {
+        *pair = sample.to_le_bytes();
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Message {
     track: Track,
@@ -95,9 +103,7 @@ impl Message {
         while !rest.is_empty() {
             let (taken, frame) = self.sound.next(rest);
             if let Some(frame) = frame {
-                for &sample in frame {
-                    frames.extend_from_slice(&sample.to_le_bytes());
-                }
+                append_le(frames, frame);
             }
             rest = &rest[taken..];
         }
@@ -125,9 +131,7 @@ impl Message {
         let end = self.total + self.skipped;
         let mut encoded = self.track.encoded;
         while encoded < end {
-            for &sample in self.sound.padded() {
-                frames.extend_from_slice(&sample.to_le_bytes());
-            }
+            append_le(frames, self.sound.padded());
             encoded += FRAME as i64;
         }
         Some(false)
