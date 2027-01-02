@@ -9,4 +9,4 @@ meta widthState = "width"
 state width = 380
 state panel = ["items": []]
 
-HeaderPinned(p: panel, width: width, ns: "")
+HeaderPinned(panels: $panel, width: width, ns: "")

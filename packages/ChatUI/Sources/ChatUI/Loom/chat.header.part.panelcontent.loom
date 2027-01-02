@@ -50,6 +50,7 @@ func pinnedChange(f) {
     let outgoing = slide ? [["key": old.key, "leaving": plan.slideUp, "until": key]] : []
     return [
         "key": key, "header": plan.header, "pinAnimated": slide,
+        "pinRevision": (old.pinRevision ?? 0) + (f.changedMessage ? 1 : 0),
         "leaving": (old.leaving ?? []) + outgoing, "entering": slide || old.entering == true,
         "button": button, "buttonTitle": pinnedButtonTitle(f),
         "buttonAppearanceAt": !button ? nil : old.button ? old.buttonAppearanceAt : slide ? f.now : nil,
