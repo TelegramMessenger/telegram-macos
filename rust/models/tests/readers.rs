@@ -261,6 +261,60 @@ fn sublayers_and_nested_references_are_composed() {
 }
 
 #[test]
+fn a_point_instancer_places_every_instance() {
+    let payload = usda(
+        r#"def PointInstancer "field"
+{
+    rel prototypes = [</field/small>, </field/big>]
+    int[] protoIndices = [0, 1, 0]
+    point3f[] positions = [(0, 0, 0), (10, 0, 0), (20, 0, 0)]
+    float3[] scales = [(1, 1, 1), (2, 2, 2), (3, 3, 3)]
+
+    def Mesh "small"
+    {
+        int[] faceVertexCounts = [3]
+        int[] faceVertexIndices = [0, 1, 2]
+        point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+    }
+
+    def Xform "big"
+    {
+        double3 xformOp:translate = (1, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate"]
+
+        def Mesh "face"
+        {
+            int[] faceVertexCounts = [3]
+            int[] faceVertexIndices = [0, 1, 2]
+            point3f[] points = [(0, 0, 0), (2, 0, 0), (0, 2, 0)]
+        }
+    }
+}
+"#,
+    );
+    let mut spans: Vec<(f32, f32)> = payload
+        .meshes
+        .iter()
+        .map(|mesh| {
+            let x = mesh.positions.iter().step_by(3);
+            (x.clone().copied().fold(f32::MAX, f32::min), x.copied().fold(f32::MIN, f32::max))
+        })
+        .collect();
+    spans.sort_by(|left, right| left.0.total_cmp(&right.0));
+    assert_eq!(spans, [(0.0, 1.0), (12.0, 16.0), (20.0, 23.0)]);
+
+    let field = format!(
+        "def PointInstancer \"field\" {{\n rel prototypes = [</field/ball>]\n int[] protoIndices = [{}0]\n point3f[] positions = [{}(0, 0, 0)]\n def Sphere \"ball\" {{}}\n }}\ndef Cube \"floor\" {{}}\n",
+        "0, ".repeat(99),
+        "(0, 0, 0), ".repeat(99),
+    );
+    let limits = Limits { max_triangles: 1000, ..Limits::STANDARD };
+    let crowd = read(format!("#usda 1.0\n{field}").as_bytes(), "usda", limits, &NoResources).unwrap();
+    let triangles: usize = crowd.meshes.iter().map(|mesh| mesh.indices.len() / 3).sum();
+    assert!((100..=1000).contains(&triangles), "{triangles}");
+}
+
+#[test]
 fn a_file_cannot_ask_for_missing_files_without_end() {
     let asked = Cell::new(0);
     let resources = files(|_| {

@@ -18,6 +18,8 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 const MAX_CONVERTED: usize = 1 << 27;
+const MAX_INSTANCED_NODES: usize = 1 << 14;
+const MAX_INSTANCER_DEPTH: usize = 4;
 const Z_UP_TO_Y_UP: Mat4 = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0];
 
 struct Placement {
@@ -25,6 +27,7 @@ struct Placement {
     world: Mat4,
     material: Option<Binding>,
     skeleton: Option<Rc<str>>,
+    instance: bool,
 }
 
 struct Scene<'a, 'r> {
@@ -35,6 +38,9 @@ struct Scene<'a, 'r> {
     animations: Vec<u32>,
     converted: usize,
     material_indices: HashMap<String, i32>,
+    instancer_depth: usize,
+    instanced_nodes: usize,
+    repeated: HashSet<u32>,
 }
 
 pub fn payload<'a>(
@@ -57,6 +63,9 @@ pub fn payload<'a>(
         animations: Vec::new(),
         converted: 0,
         material_indices: HashMap::new(),
+        instancer_depth: 0,
+        instanced_nodes: 0,
+        repeated: HashSet::new(),
     };
     scene.payload()
 }
@@ -88,9 +97,13 @@ impl Scene<'_, '_> {
                 break;
             }
         }
-        let placements = std::mem::take(&mut self.placements);
+        let mut placements = std::mem::take(&mut self.placements);
+        placements.sort_by_key(|placement| placement.instance);
         for placement in placements {
-            self.add(&placement, skeleton.as_ref(), &world)?;
+            match self.add(&placement, skeleton.as_ref(), &world) {
+                Err(Error::TooComplex) if placement.instance => break,
+                added => added?,
+            }
         }
         let mut clips: Vec<Clip> = Vec::new();
         if let Some(skeleton) = &skeleton {
@@ -150,12 +163,18 @@ impl Scene<'_, '_> {
             let key = self.stage.symbols.known.skel_skeleton;
             skeleton = self.stage.target(node, key).or(skeleton);
         }
+        if self.instancer_depth > 0 {
+            self.instanced_nodes += 1;
+            self.repeated.insert(node);
+        }
         let kind = match self.stage.text(self.stage.nodes[node as usize].type_name) {
             "Mesh" => 0,
+            "Cube" | "Sphere" | "Cylinder" | "Cone" | "Capsule" if self.instancer_depth > 0 => 0,
             "Skeleton" => 1,
             "SkelAnimation" => 2,
             "Material" | "Shader" | "GeomSubset" => 3,
-            _ => 4,
+            "PointInstancer" => 4,
+            _ => 5,
         };
         match kind {
             0 => self.placements.push(Placement {
@@ -163,10 +182,12 @@ impl Scene<'_, '_> {
                 world,
                 material: clone_binding(&material),
                 skeleton: skeleton.clone(),
+                instance: self.instancer_depth > 0,
             }),
             1 => self.skeletons.push((node, world)),
             2 => self.animations.push(node),
             3 => return Ok(()),
+            4 if self.instance(node, &world, root, material.as_ref(), skeleton.as_ref())? => return Ok(()),
             _ => {
                 if let Some(shape) = gprim::shape(&self.stage, node) {
                     self.add_shape(&shape, node, &world, material.as_ref())?;
@@ -192,8 +213,59 @@ impl Scene<'_, '_> {
         Ok(index)
     }
 
+    fn instance(
+        &mut self,
+        node: u32,
+        world: &Mat4,
+        root: Option<&Mat4>,
+        material: Option<&Binding>,
+        skeleton: Option<&Rc<str>>,
+    ) -> Result<bool, Error> {
+        let Some(key) = self.stage.symbols.find("prototypes") else { return Ok(false) };
+        let paths = self.stage.targets(node, key);
+        let prototypes: Vec<Option<u32>> = paths.iter().map(|path| self.stage.node_at(path)).collect();
+        let indices = self.stage.symbols.find("protoIndices").and_then(|key| mesh::integers(&self.stage, node, key));
+        let floats = |name: &str| -> Vec<f32> {
+            let values = self.stage.value_named(node, name).and_then(Value::number_values);
+            values.map_or_else(Vec::new, |values| (0..values.len()).map(|index| values.get_f32(index)).collect())
+        };
+        let (positions, scales) = (floats("positions"), floats("scales"));
+        let mut orientations = floats("orientationsf");
+        if orientations.is_empty() {
+            orientations = floats("orientations");
+        }
+        let Some(indices) = indices else { return Ok(false) };
+        if prototypes.is_empty() || positions.is_empty() {
+            return Ok(false);
+        }
+        if self.instancer_depth >= MAX_INSTANCER_DEPTH {
+            return Ok(true);
+        }
+        self.instancer_depth += 1;
+        for (at, &position) in positions.as_chunks::<3>().0.iter().enumerate().take(indices.len()) {
+            if self.instanced_nodes >= MAX_INSTANCED_NODES {
+                break;
+            }
+            let index = usize::try_from(indices.get(at)).ok();
+            let Some(&Some(prototype)) = index.and_then(|index| prototypes.get(index)) else { continue };
+            let mut placed = math::mul_mat4(world, &transform::translation(position));
+            if let Some(&[w, x, y, z]) = orientations.as_chunks::<4>().0.get(at) {
+                let turn = math::matrix4_from_quaternion(math::real_first_quaternion(w, x, y, z));
+                placed = math::mul_mat4(&placed, &turn);
+            }
+            if let Some(&size) = scales.as_chunks::<3>().0.get(at) {
+                placed = math::mul_mat4(&placed, &transform::scale(size));
+            }
+            self.visit(prototype, placed, root, material.map(clone), skeleton.cloned())?;
+        }
+        self.instancer_depth -= 1;
+        Ok(true)
+    }
+
     fn owned(&mut self, node: u32, name: Sym, array: FloatArray) -> Vec<f32> {
-        self.stage.release_value(node, name);
+        if !self.repeated.contains(&node) {
+            self.stage.release_value(node, name);
+        }
         array.into_vec()
     }
 
@@ -213,6 +285,9 @@ impl Scene<'_, '_> {
     }
 
     fn add(&mut self, placement: &Placement, skeleton: Option<&Skeleton>, skeleton_world: &Mat4) -> Result<(), Error> {
+        if let Some(shape) = gprim::shape(&self.stage, placement.node) {
+            return self.add_shape(&shape, placement.node, &placement.world, placement.material.as_ref());
+        }
         let node = placement.node;
         let limits = *self.assembly.limits();
         self.convert(node)?;
@@ -442,7 +517,9 @@ impl Scene<'_, '_> {
 }
 
 fn clone_binding(binding: &Option<Binding>) -> Option<Binding> {
-    binding
-        .as_ref()
-        .map(|binding| Binding { path: binding.path.clone(), overrides_descendants: binding.overrides_descendants })
+    binding.as_ref().map(clone)
+}
+
+fn clone(binding: &Binding) -> Binding {
+    Binding { path: binding.path.clone(), overrides_descendants: binding.overrides_descendants }
 }
