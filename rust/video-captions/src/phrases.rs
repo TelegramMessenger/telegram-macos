@@ -82,8 +82,25 @@ fn greek(text: &str) -> bool {
     })
 }
 
+fn german_date(day: &str, month: &str) -> bool {
+    let Some(digits) = day.strip_suffix('.') else { return false };
+    if digits.len() > 2 || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return false;
+    }
+    let last = match month.trim_end_matches(['.', ',', ':', ';', '!', '?']) {
+        "Februar" => 29,
+        "April" | "Juni" | "September" | "November" => 30,
+        "Januar" | "März" | "Mai" | "Juli" | "August" | "Oktober" | "Dezember" => 31,
+        _ => return false,
+    };
+    digits.parse::<u8>().is_ok_and(|day| (1..=last).contains(&day))
+}
+
 fn word_mark(words: &[CaptionWord<'_>], index: usize) -> Mark {
     let word = bare(words[index].text);
+    if words.get(index + 1).is_some_and(|next| german_date(word, next.text)) {
+        return Mark::None;
+    }
     let article = index > 0
         && ["the", "a"]
             .iter()
@@ -503,6 +520,17 @@ mod tests {
         assert_eq!(phrases("Hablamos con la Sra. López esta mañana."), [0..7]);
         assert_eq!(phrases("Nos recibió la Srta. López esta mañana."), [0..7]);
         assert_eq!(phrases("I met John Smith Sr. Then we left."), [0..5, 5..8]);
+    }
+
+    #[test]
+    fn a_german_day_number_stays_with_its_month() {
+        assert_eq!(phrases("Wir treffen uns am 3. Oktober in Berlin."), [0..8]);
+        assert_eq!(phrases("Wir kommen am 31. März nach Berlin."), [0..7]);
+        assert_eq!(phrases("Wir kommen am 1. Mai nach Berlin."), [0..7]);
+        assert_eq!(phrases("Wir kommen am 29. Februar, gegen Mittag."), [0..7]);
+        assert_eq!(phrases("Das war Nummer 30. Februar und März folgen."), [0..4, 4..8]);
+        assert_eq!(phrases("Das war Nummer 32. Mai und Juni folgen."), [0..4, 4..8]);
+        assert_eq!(phrases("Das war Nummer 3. Danach kam Nummer vier."), [0..4, 4..8]);
     }
 
     #[test]
