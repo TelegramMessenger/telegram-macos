@@ -224,10 +224,11 @@ fn split_parts<'a>(
             }
             let mut span = found.full;
             if found.kind == Kind::Pre {
-                if !units[span.end..]
-                    .iter()
-                    .take_while(|&&unit| !newline(unit))
-                    .all(|&unit| space(unit))
+                if units[found.body].last().is_some_and(|&unit| newline(unit))
+                    && !units[span.end..]
+                        .iter()
+                        .take_while(|&&unit| !newline(unit))
+                        .all(|&unit| space(unit))
                 {
                     continue;
                 }

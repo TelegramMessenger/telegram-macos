@@ -562,6 +562,22 @@ fn an_indent_after_a_spoiler_goes_with_the_code() {
 }
 
 #[test]
+fn a_note_on_the_same_line_keeps_the_shell_block_literal() {
+    let prefix = format!("{} ", "x".repeat(4079));
+    for suffix in [" then check the output", ".", "\nNext step"] {
+        let code = "echo **draft** && ls";
+        let draft = format!("{prefix}```bash\n{code}```{suffix}");
+        let sent = split(&draft, &[], &[], 4096);
+        assert_eq!(sent.parts.len(), 2);
+        let second = &sent.parts[1];
+        assert_eq!(String::from_utf16(&sent.text[second.text.clone()]).unwrap(), format!("{code}{suffix}"));
+        let [mark] = &sent.marks[..] else { panic!("{:?}", sent.marks) };
+        assert_eq!((mark.kind, mark.start, mark.end), (Kind::Pre, 0, code.len() as isize));
+        assert_eq!(sent.languages[mark.payload], "bash");
+    }
+}
+
+#[test]
 fn pasted_shell_code_stays_in_one_message() {
     for (newline, prefix_length, blank_line, fits) in [
         ("\n", 4080, false, false),
