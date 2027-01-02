@@ -162,6 +162,25 @@ fn a_question_mark_in_a_file_name_keeps_the_encoded_link() {
 }
 
 #[test]
+fn encoded_ampersand_and_plus_in_a_fragment_match_the_label() {
+    for (url, label) in [
+        ("https://example.org/search?q=1#R%26D", "example.org/search?q=1#R&D"),
+        ("https://example.org/search?q=1#C%2B%2B", "https://example.org/search?q=1#C++"),
+        ("https://example.org/Pl%61n#ask?q=R%26D", "example.org/Plan#ask?q=R&D"),
+        ("https://example.org/search?q=%52#ask?q=C%2B%2B", "example.org/search?q=R#ask?q=C++"),
+    ] {
+        assert!(paste(&[Run { text: label, link: Some(url), ..Run::default() }]).styles.is_empty(), "{url}");
+    }
+    for (url, label) in [
+        ("https://example.org/search?q=R%26D#sec", "example.org/search?q=R&D#sec"),
+        ("https://example.org/search?q=C%2B%2B#sec?a=1", "example.org/search?q=C++#sec?a=1"),
+    ] {
+        let pasted = paste(&[Run { text: label, link: Some(url), ..Run::default() }]);
+        assert_eq!(pasted.styles, [(0..label.encode_utf16().count(), Style::Url(url))], "{url}");
+    }
+}
+
+#[test]
 fn strikethrough_stays_on_a_link_and_underline_does_not() {
     let url = "https://example.org/old";
     let pasted =
