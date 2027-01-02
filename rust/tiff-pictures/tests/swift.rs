@@ -545,6 +545,22 @@ fn os2_file_size_can_name_just_the_headers() {
 }
 
 #[test]
+fn a_packed_bitmap_stored_from_top_to_bottom_opens() {
+    let data = [2, 1, 0, 0, 2, 0, 0, 1];
+    let mut file = b"BM".to_vec();
+    file.extend([70, 0, 62, 40, 2].into_iter().flat_map(u32::to_le_bytes));
+    file.extend((-2_i32).to_le_bytes());
+    file.extend([1, 8].into_iter().flat_map(u16::to_le_bytes));
+    file.extend([1, 8, 0, 0, 2, 0, 0, 0x00_c8_28_14].into_iter().flat_map(u32::to_le_bytes));
+    file.extend(data);
+    let picture = WindowsBitmap::new(&file).expect("a picture");
+    let size = Size { width: 2, height: 2 };
+    let (pixels, _) = picture.premultiplied_bgra(size, &Fake::new(0..0)).unwrap();
+    let (top, bottom) = ([20, 40, 200, 255], [0, 0, 0, 255]);
+    assert_eq!(pixels, [top, top, bottom, bottom].concat());
+}
+
+#[test]
 fn bitmaps_with_a_device_color_space_or_a_photoshop_header_open() {
     let opaque = Some((vec![20, 40, 200, 255], true));
     let clear = Some((vec![10, 20, 100, 128], false));

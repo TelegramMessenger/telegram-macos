@@ -163,7 +163,7 @@ impl<'a> WindowsBitmap<'a> {
         let row_bytes = (width * bits).div_ceil(32) * 4;
         let room = end - offset;
         let size = if is_packed { if image_size > 0 { image_size } else { room } } else { row_bytes * height };
-        let has_room = size <= room && (!is_packed || size > 0 && !is_top_down);
+        let has_room = size <= room && (!is_packed || size > 0);
         if !has_room || !is_packed && image_size != 0 && image_size < size {
             return None;
         }
@@ -295,7 +295,8 @@ impl<'a> WindowsBitmap<'a> {
             if y.is_multiple_of(POLL_ROWS) {
                 poll.go_on()?;
             }
-            part.paint(0..self.width, self.height - 1 - y, |output| {
+            let row = if self.is_top_down { y } else { self.height - 1 - y };
+            part.paint(0..self.width, row, |output| {
                 each(line, output, |[index]| tones[usize::from(index)]);
                 if let Some(painter) = painter {
                     painter.paint(output.as_chunks_mut().0);
