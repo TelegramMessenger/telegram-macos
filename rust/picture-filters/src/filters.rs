@@ -1291,19 +1291,8 @@ impl ColorCube {
     }
 
     #[inline(always)]
-    pub fn lookup(&self, pixel: Ink) -> Ink {
+    fn sample_cell(&self, r: usize, g: usize, b: usize, x: f32, y: f32, z: f32) -> Ink {
         let dim = self.dimension;
-        let scale = (dim - 1) as f32;
-        let red = swift_min_f32(1.0, swift_max_f32(0.0, pixel[0])) * scale;
-        let green = swift_min_f32(1.0, swift_max_f32(0.0, pixel[1])) * scale;
-        let blue = swift_min_f32(1.0, swift_max_f32(0.0, pixel[2])) * scale;
-        let max_cell = dim - 2;
-        let r = (red as usize).min(max_cell);
-        let g = (green as usize).min(max_cell);
-        let b = (blue as usize).min(max_cell);
-        let x = red - r as f32;
-        let y = green - g as f32;
-        let z = blue - b as f32;
         let index = (b * dim + g) * dim + r;
         let next_row = index + dim;
         let plane = index + dim * dim;
@@ -1322,6 +1311,20 @@ impl ColorCube {
         add4(middle, scale4(sub4(high, middle), z))
     }
 
+    #[inline(always)]
+    pub fn lookup(&self, pixel: Ink) -> Ink {
+        let dim = self.dimension;
+        let scale = (dim - 1) as f32;
+        let red = swift_min_f32(1.0, swift_max_f32(0.0, pixel[0])) * scale;
+        let green = swift_min_f32(1.0, swift_max_f32(0.0, pixel[1])) * scale;
+        let blue = swift_min_f32(1.0, swift_max_f32(0.0, pixel[2])) * scale;
+        let max_cell = dim - 2;
+        let r = (red as usize).min(max_cell);
+        let g = (green as usize).min(max_cell);
+        let b = (blue as usize).min(max_cell);
+        self.sample_cell(r, g, b, red - r as f32, green - g as f32, blue - b as f32)
+    }
+
     pub fn apply_row(&self, line: &mut [Ink]) {
         for pixel in line.iter_mut() {
             *pixel = colored(*pixel, |c| self.lookup(c));
@@ -1329,13 +1332,14 @@ impl ColorCube {
     }
 
     pub fn apply_rgba(&self, pixels: &mut [u8], width: usize, height: usize, row_bytes: usize) -> bool {
+        const CACHE_LIMIT: usize = 1 << 14;
+        const CACHE_MIN: usize = 256;
         if !valid_rgba_layout(pixels.len(), width, height, row_bytes) {
             return false;
         }
-        let threads = thread_count(width * height, height);
         let rows = &mut pixels[..height * row_bytes];
-        let run = |chunk: &mut [u8]| {
-            for row in chunk.chunks_exact_mut(row_bytes) {
+        if width * height < CACHE_MIN {
+            for row in rows.chunks_exact_mut(row_bytes) {
                 for px in row[..width * 4].chunks_exact_mut(4) {
                     let a = px[3];
                     if a == 255 {
@@ -1346,6 +1350,48 @@ impl ColorCube {
                             1.0,
                         ]);
                         px.copy_from_slice(&ink_to_rgba(out));
+                    } else if a == 0 {
+                        px[0] = 0;
+                        px[1] = 0;
+                        px[2] = 0;
+                    } else {
+                        let ink = rgba_to_ink(px[0], px[1], px[2], a);
+                        px.copy_from_slice(&ink_to_rgba(colored(ink, |c| self.lookup(c))));
+                    }
+                }
+            }
+            return true;
+        }
+        let scale = (self.dimension - 1) as f32;
+        let max_cell = self.dimension - 2;
+        let mut axis = [(0usize, 0.0f32); 256];
+        for (i, slot) in axis.iter_mut().enumerate() {
+            let v = BYTE_TO_F32[i] * scale;
+            let c = (v as usize).min(max_cell);
+            *slot = (c, v - c as f32);
+        }
+        let axis_ref = &axis;
+        let threads = thread_count(width * height, height);
+        let run = |chunk: &mut [u8]| {
+            let chunk_pixels = (chunk.len() / row_bytes) * width;
+            let mut cache = vec![(0u32, [0u8; 4]); chunk_pixels.clamp(1, CACHE_LIMIT).next_power_of_two()];
+            let mask = cache.len() - 1;
+            for row in chunk.chunks_exact_mut(row_bytes) {
+                for px in row[..width * 4].chunks_exact_mut(4) {
+                    let a = px[3];
+                    if a == 255 {
+                        let key = u32::from_le_bytes([px[0], px[1], px[2], 1]);
+                        let slot = (key.wrapping_mul(0x9e37_79b1) >> 16) as usize & mask;
+                        if cache[slot].0 == key {
+                            px.copy_from_slice(&cache[slot].1);
+                        } else {
+                            let (ri, x) = axis_ref[px[0] as usize];
+                            let (gi, y) = axis_ref[px[1] as usize];
+                            let (bi, z) = axis_ref[px[2] as usize];
+                            let out = ink_to_rgba(self.sample_cell(ri, gi, bi, x, y, z));
+                            cache[slot] = (key, out);
+                            px.copy_from_slice(&out);
+                        }
                     } else if a == 0 {
                         px[0] = 0;
                         px[1] = 0;
@@ -1709,5 +1755,103 @@ impl WhiteBalance {
             });
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod color_cube_tests {
+    use super::*;
+
+    fn build_cube(dim: usize, alpha_scale: f32) -> ColorCube {
+        let mut data = Vec::with_capacity(dim * dim * dim * 16);
+        let denom = (dim - 1) as f32;
+        for b in 0..dim {
+            for g in 0..dim {
+                for r in 0..dim {
+                    let a = (0.3 + 0.7 * (r as f32 / denom)) * alpha_scale;
+                    let cr = (r as f32 / denom * 0.7 + g as f32 / denom * 0.25 + 0.05).min(1.0) * a;
+                    let cg = (g as f32 / denom * 0.8 + b as f32 / denom * 0.15 + 0.03).min(1.0) * a;
+                    let cb = (b as f32 / denom * 0.75 + r as f32 / denom * 0.2 + 0.04).min(1.0) * a;
+                    for v in [cr, cg, cb, a] {
+                        data.extend_from_slice(&v.to_le_bytes());
+                    }
+                }
+            }
+        }
+        ColorCube::new(&data, dim).unwrap()
+    }
+
+    fn apply_reference(cube: &ColorCube, pixels: &mut [u8], width: usize, height: usize, row_bytes: usize) {
+        for row in pixels[..height * row_bytes].chunks_exact_mut(row_bytes) {
+            for px in row[..width * 4].chunks_exact_mut(4) {
+                let a = px[3];
+                if a == 255 {
+                    let out = cube.lookup([
+                        BYTE_TO_F32[px[0] as usize],
+                        BYTE_TO_F32[px[1] as usize],
+                        BYTE_TO_F32[px[2] as usize],
+                        1.0,
+                    ]);
+                    px.copy_from_slice(&ink_to_rgba(out));
+                } else if a == 0 {
+                    px[0] = 0;
+                    px[1] = 0;
+                    px[2] = 0;
+                } else {
+                    let ink = rgba_to_ink(px[0], px[1], px[2], a);
+                    px.copy_from_slice(&ink_to_rgba(colored(ink, |c| cube.lookup(c))));
+                }
+            }
+        }
+    }
+
+    fn make_buffer(width: usize, height: usize, row_bytes: usize) -> Vec<u8> {
+        let mut buf = vec![0xa5u8; height * row_bytes];
+        let mut state = 0x9e37_79b9_7f4a_7c15u64;
+        for y in 0..height {
+            let row = &mut buf[y * row_bytes..y * row_bytes + width * 4];
+            for (x, px) in row.chunks_exact_mut(4).enumerate() {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                let pick = (x + y * 3) % 11;
+                if pick == 0 {
+                    px.copy_from_slice(&[0, 0, 0, 255]);
+                } else if pick == 1 {
+                    px.copy_from_slice(&[255, 255, 255, 255]);
+                } else if pick == 2 {
+                    px.copy_from_slice(&[12, 34, 56, 0]);
+                } else if pick == 3 {
+                    px.copy_from_slice(&[200, 120, 40, 100]);
+                } else if pick < 7 {
+                    let g = (x & 7) as u8 * 32;
+                    px.copy_from_slice(&[g, g.wrapping_add(16), 255 - g, 255]);
+                } else {
+                    px.copy_from_slice(&[state as u8, (state >> 8) as u8, (state >> 16) as u8, 255]);
+                }
+            }
+        }
+        buf
+    }
+
+    #[test]
+    fn color_cube_apply_rgba_matches_reference_bit_for_bit() {
+        for dim in [2usize, 3, 16, 32, 64] {
+            for alpha_scale in [1.0f32, 0.7] {
+                let cube = build_cube(dim, alpha_scale);
+                for (w, h, pad) in [(8, 8, 0), (17, 19, 12), (64, 16, 8), (320, 240, 0)] {
+                    let row_bytes = w * 4 + pad;
+                    let mut actual = make_buffer(w, h, row_bytes);
+                    let mut expected = actual.clone();
+                    assert!(cube.apply_rgba(&mut actual, w, h, row_bytes));
+                    apply_reference(&cube, &mut expected, w, h, row_bytes);
+                    assert_eq!(actual, expected, "dim={dim} alpha={alpha_scale} {w}x{h} pad={pad}");
+                }
+                assert!(!cube.apply_rgba(&mut [0u8; 4], 0, 1, 4));
+                assert!(!cube.apply_rgba(&mut [0u8; 4], 1, 0, 4));
+                assert!(!cube.apply_rgba(&mut [0u8; 4], 2, 1, 4));
+                assert!(!cube.apply_rgba(&mut [0u8; 3], 1, 1, 4));
+            }
+        }
     }
 }
