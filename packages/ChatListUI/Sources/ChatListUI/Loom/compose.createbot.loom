@@ -28,7 +28,9 @@ state standardLimit = nil from account.config("bots_create_limit_default")
 state premiumLimit = nil from account.config("bots_create_limit_premium")
 state premium = false from account.isPremium()
 state username = ["text": "", "premium": false, "available": false, "issue": nil, "error": false]
-state usernameCheck = nil from peers.botUsername(botLookup(botUsername, premium, configuredEndings), premium)
+state expiredName = ""
+state checkTimer = nil
+state usernameCheck = nil from peers.botUsername(lookupName(), premium)
 state submitting = false
 state submittedName = ""
 state submittedUsername = nil
@@ -73,6 +75,21 @@ func botLookup(name, paid, config) {
     return candidate.local == nil ? candidate.full : ""
 }
 
+func lookupName() = expiredName == botUsername ? "" : botLookup(botUsername, premium, configuredEndings)
+func checkingName() {
+    let name = lookupName()
+    return !submitting && !finished && name != "" && (usernameCheck.username != lower(name) || usernameCheck.status == "checking") ? botUsername : ""
+}
+func watchCheck() {
+    checkTimer.cancel()
+    let name = checkingName()
+    if name != "" {
+        checkTimer = after(30) {
+            if checkingName() == name { expiredName = name }
+        }
+    }
+}
+
 func botReview(candidate, check) {
     let current = check.username == lower(candidate.full)
     return [...candidate, "availability": candidate.local ?? (current ? check.status : "checking"), "suffixLimit": current ? check.limit : nil]
@@ -101,7 +118,7 @@ func usernamePresentation(check) {
             "issue": usernameIssue(check), "error": !acceptable || (status != "valid" && status != "checking")]
 }
 
-func reviewedUsername() = usernamePresentation(botReview(botCandidate(botUsername, premium, configuredEndings), usernameCheck))
+func reviewedUsername() = usernamePresentation(botReview(botCandidate(botUsername, premium, configuredEndings), expiredName == botUsername ? nil : usernameCheck))
 
 func quoted(ending) = "'" + ending + "'"
 func endingsList(endings) {
@@ -143,6 +160,7 @@ on input(id, text) {
     if id == "bot_name" { botName = text }
     if id == "bot_username" {
         botUsername = usernames.typed(text)
+        expiredName = ""
         username = reviewedUsername()
     }
     button = buttonRecord()
@@ -251,6 +269,9 @@ InfoColumn(bottom: 20, blocks: [
             InputRow(text: $botName, id: "bot_name", placeholder: l10n("CreateBot.BotNamePlaceholder"), limit: 64, counter: true).busy(submitting)
         } else {
             InputRow(text: $botUsername, id: "bot_username", label: l10n("BotUsername.Title"), limit: 128, prefix: "@", suffix: botSuffix(botUsername, submitting ? submittedUsername.endings : configuredEndings)).busy(submitting)
+            if expiredName != "" && expiredName == botUsername && !submitting {
+                ActionRow(title: l10n("AppDelegate.TryAgain"), id: "retryUsername").onTap { expiredName = "" }
+            }
         }
     }
-}
+}.onChange(of: checkingName()) { watchCheck() }

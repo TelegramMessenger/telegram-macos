@@ -135,6 +135,19 @@ test "Directory unban checks moderation rights and editability" {
     expectCall("peers.setBanned", count: 1)
 }
 
+test "a removed users search starts on the first page even while the old list is loading" {
+    set(peerId: "42", searching: true, limit: 500, banned: ["loading": true, "more": true, "members": []])
+    handle("search", args: ["ann"])
+    expectCall("peers.banned", args: ["42", "ann", 100], count: 1)
+    expectCall("peers.banned", args: ["42", "ann", 500], count: 0)
+    handle("loadMore", args: ["list"])
+    set(banned: ["loading": false, "more": true, "members": []])
+    handle("loadMore", args: ["list"])
+    expectCall("peers.banned", args: ["42", "ann", 200], count: 1)
+    handle("search", args: ["anna"])
+    expectCall("peers.banned", args: ["42", "anna", 100], count: 1)
+}
+
 test "a short blocklist can request another page without a new search" {
     set(banned: ["loading": false, "more": true, "members": [["peer": ["id": "7", "title": "Bob"]]]])
     handle("change", args: ["banned"])
