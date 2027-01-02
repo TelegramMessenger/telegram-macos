@@ -1,4 +1,3 @@
-// What the call's engine is connected to.
 public enum BroadcastMode: Int64 {
     case none
     case rtc
@@ -82,5 +81,4 @@ public struct BroadcastVideoChannelRequest: Equatable {
     }
 }
 
-// A film in the viewer's player, all in seconds: where its second starts and ends and where its sound starts.
 public typealias BroadcastFilm = (id: UInt64, start: Double, end: Double, sound: Double)

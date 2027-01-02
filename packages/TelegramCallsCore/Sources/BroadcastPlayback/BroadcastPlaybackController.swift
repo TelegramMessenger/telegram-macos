@@ -13,7 +13,6 @@ private final class BroadcastTask {
     }
 }
 
-// Carries out what the Rust rules of a broadcast order, for a listener and for the viewer of a stream.
 public final class BroadcastPlaybackController<Environment: BroadcastPlaybackEnvironment> {
     private weak var environment: Environment?
     private let id: UInt64
@@ -33,12 +32,10 @@ public final class BroadcastPlaybackController<Environment: BroadcastPlaybackEnv
 
     deinit { _ = loom_bridge_free(self.id) }
 
-    // Unified: the call joined, for the first time or again.
     public func joined() { self.take(TelegramBroadcastJoined) }
 
     public func stop() { self.take(TelegramBroadcastStop) }
 
-    // Listener format: the mode the call sets on its engine, with its keep flag, and the engine's own connection.
     public func setMode(_ mode: BroadcastMode, keepBroadcastIfWasEnabled: Bool) {
         self.take(TelegramBroadcastMode, value: mode.rawValue, isOn: keepBroadcastIfWasEnabled)
     }
@@ -56,7 +53,6 @@ public final class BroadcastPlaybackController<Environment: BroadcastPlaybackEnv
         self.take(TelegramBroadcastPlayback, isOn: isPlaying, time: position)
     }
 
-    // What became of a part given to `read`: a film with so many seconds of sound, or nothing that can be played.
     public func read(_ id: UInt64, isFilm: Bool, sound: Double?) {
         self.take(TelegramBroadcastPartRead, id: id, isOn: isFilm, time: sound ?? 0, qualities: (sound == nil ? 0 : 1, 0))
     }

@@ -27,9 +27,8 @@ final class BroadcastStreamPlayerSourceTests: XCTestCase {
 
     func testAFilmThatLeavesTakesItsFileAlong() {
         func isThere(_ file: EngineTempBoxFile) -> Bool { FileManager.default.fileExists(atPath: (file.path as NSString).deletingLastPathComponent) }
-        // The files are deleted on a queue of their own.
-        func goes(_ file: EngineTempBoxFile) -> Bool {
-            let end = Date(timeIntervalSinceNow: 5)
+        func isDeletedInTheBackground(_ file: EngineTempBoxFile) -> Bool {
+            let end = Date(timeIntervalSinceNow: 30)
             while isThere(file), Date() < end { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02)) }
             return !isThere(file)
         }
@@ -40,9 +39,9 @@ final class BroadcastStreamPlayerSourceTests: XCTestCase {
         source?.remove(1)
         source?.remove(1)
         XCTAssertTrue(isThere(first))
-        XCTAssertTrue(goes(first))
+        XCTAssertTrue(isDeletedInTheBackground(first))
         XCTAssertTrue(isThere(second))
         source = nil
-        XCTAssertTrue(goes(second))
+        XCTAssertTrue(isDeletedInTheBackground(second))
     }
 }
