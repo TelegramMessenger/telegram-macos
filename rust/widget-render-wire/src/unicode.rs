@@ -158,42 +158,156 @@ const UNASSIGNED: &[(u32, u32)] = &[
     (0xE0002, 0xE001F), (0xE0080, 0xE00FF), (0xE01F0, 0xEFFFF), (0xFFFFE, 0xFFFFF), (0x10FFFE, 0x10FFFF),
 ];
 
-fn in_ranges(table: &[(u32, u32)], value: u32) -> bool {
-    table
-        .binary_search_by(|(low, high)| {
-            if value < *low {
-                std::cmp::Ordering::Greater
-            } else if value > *high {
-                std::cmp::Ordering::Less
-            } else {
-                std::cmp::Ordering::Equal
-            }
-        })
-        .is_ok()
+const TABLE_LIMIT: u32 = 0x33480;
+const BLOCK_SHIFT: usize = 7;
+const BLOCK_SIZE: usize = 1 << BLOCK_SHIFT;
+const BLOCK_COUNT: usize = (TABLE_LIMIT as usize) >> BLOCK_SHIFT;
+const UNIQUE_BLOCKS: usize = 215;
+
+struct CategoryTables {
+    stage1: [u8; BLOCK_COUNT],
+    stage2: [[Category; BLOCK_SIZE]; UNIQUE_BLOCKS],
 }
 
+const fn fill_range(blocks: &mut [[Category; BLOCK_SIZE]; BLOCK_COUNT], lo: u32, hi: u32, cat: Category) {
+    if lo >= TABLE_LIMIT {
+        return;
+    }
+    let end = if hi >= TABLE_LIMIT { TABLE_LIMIT - 1 } else { hi };
+    let mut u = lo;
+    while u <= end {
+        let block = (u as usize) >> BLOCK_SHIFT;
+        let offset = (u as usize) & (BLOCK_SIZE - 1);
+        if offset == 0 && u + (BLOCK_SIZE as u32) - 1 <= end {
+            blocks[block] = [cat; BLOCK_SIZE];
+            u += BLOCK_SIZE as u32;
+        } else {
+            blocks[block][offset] = cat;
+            u += 1;
+        }
+    }
+}
+
+const fn block_eq(left: &[Category; BLOCK_SIZE], right: &[Category; BLOCK_SIZE]) -> bool {
+    let mut i = 0;
+    while i < BLOCK_SIZE {
+        if left[i] as u8 != right[i] as u8 {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+const fn verify_tail() {
+    let mut i = 0;
+    let mut format_tail = 0usize;
+    while i < FORMAT.len() {
+        let (lo, hi) = FORMAT[i];
+        if hi >= TABLE_LIMIT {
+            let expected = match format_tail {
+                0 => (0xE0001, 0xE0001),
+                1 => (0xE0020, 0xE007F),
+                _ => panic!("unexpected FORMAT range above TABLE_LIMIT"),
+            };
+            assert!(lo == expected.0 && hi == expected.1);
+            format_tail += 1;
+        }
+        i += 1;
+    }
+    assert!(format_tail == 2);
+
+    i = 0;
+    let mut unassigned_tail = 0usize;
+    while i < UNASSIGNED.len() {
+        let (lo, hi) = UNASSIGNED[i];
+        if hi >= TABLE_LIMIT {
+            let expected = match unassigned_tail {
+                0 => (0x3347A, 0xE0000),
+                1 => (0xE0002, 0xE001F),
+                2 => (0xE0080, 0xE00FF),
+                3 => (0xE01F0, 0xEFFFF),
+                4 => (0xFFFFE, 0xFFFFF),
+                5 => (0x10FFFE, 0x10FFFF),
+                _ => panic!("unexpected UNASSIGNED range above TABLE_LIMIT"),
+            };
+            assert!(lo == expected.0 && hi == expected.1);
+            unassigned_tail += 1;
+        }
+        i += 1;
+    }
+    assert!(unassigned_tail == 6);
+}
+
+const fn build_tables() -> CategoryTables {
+    verify_tail();
+    let mut raw = [[Category::Other; BLOCK_SIZE]; BLOCK_COUNT];
+    let mut i = 0;
+    while i < UNASSIGNED.len() {
+        fill_range(&mut raw, UNASSIGNED[i].0, UNASSIGNED[i].1, Category::Unassigned);
+        i += 1;
+    }
+    i = 0;
+    while i < FORMAT.len() {
+        fill_range(&mut raw, FORMAT[i].0, FORMAT[i].1, Category::Format);
+        i += 1;
+    }
+    fill_range(&mut raw, 0x2028, 0x2028, Category::LineSeparator);
+    fill_range(&mut raw, 0x2029, 0x2029, Category::ParagraphSeparator);
+    fill_range(&mut raw, 0xE000, 0xF8FF, Category::PrivateUse);
+    fill_range(&mut raw, 0x00, 0x1F, Category::Control);
+    fill_range(&mut raw, 0x7F, 0x9F, Category::Control);
+
+    let mut stage1 = [0u8; BLOCK_COUNT];
+    let mut stage2 = [[Category::Other; BLOCK_SIZE]; UNIQUE_BLOCKS];
+    let mut unique = 0usize;
+    let mut b = 0;
+    while b < BLOCK_COUNT {
+        if b > 0 && block_eq(&raw[b], &raw[b - 1]) {
+            stage1[b] = stage1[b - 1];
+            b += 1;
+            continue;
+        }
+        let mut found = None;
+        let mut k = 0;
+        while k < unique {
+            if block_eq(&raw[b], &stage2[k]) {
+                found = Some(k);
+                break;
+            }
+            k += 1;
+        }
+        let idx = match found {
+            Some(k) => k,
+            None => {
+                assert!(unique < UNIQUE_BLOCKS);
+                stage2[unique] = raw[b];
+                let idx = unique;
+                unique += 1;
+                idx
+            }
+        };
+        stage1[b] = idx as u8;
+        b += 1;
+    }
+    assert!(unique == UNIQUE_BLOCKS);
+    CategoryTables { stage1, stage2 }
+}
+
+const TABLES: CategoryTables = build_tables();
+
 pub fn unicode_category(c: char) -> Category {
-    if c.is_control() {
-        return Category::Control;
-    }
-    if c.is_ascii() {
-        return Category::Other;
-    }
     let u = u32::from(c);
-    if u == 0x2028 {
-        return Category::LineSeparator;
+    if u < 0x80 {
+        return if u < 0x20 || u == 0x7F { Category::Control } else { Category::Other };
     }
-    if u == 0x2029 {
-        return Category::ParagraphSeparator;
+    if u >= TABLE_LIMIT {
+        return match u {
+            0xE0001 | 0xE0020..=0xE007F => Category::Format,
+            0xE0100..=0xE01EF => Category::Other,
+            0xF0000..=0xFFFFD | 0x100000..=0x10FFFD => Category::PrivateUse,
+            _ => Category::Unassigned,
+        };
     }
-    if matches!(u, 0xE000..=0xF8FF | 0xF0000..=0xFFFFD | 0x100000..=0x10FFFD) {
-        return Category::PrivateUse;
-    }
-    if in_ranges(FORMAT, u) {
-        return Category::Format;
-    }
-    if in_ranges(UNASSIGNED, u) {
-        return Category::Unassigned;
-    }
-    Category::Other
+    TABLES.stage2[usize::from(TABLES.stage1[u as usize >> BLOCK_SHIFT])][u as usize & (BLOCK_SIZE - 1)]
 }
