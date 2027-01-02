@@ -68,7 +68,7 @@ on search(text) { if query != text { query = text; mark = nil } }
 
 on key(name, modifiers, repeated) {
     if name == "search" {
-        emit("rightButton")
+        if searching { emit("focusSearch") } else { emit("rightButton") }
     } else {
         let ids = searchingPacks() && !searchLoading() ? map(results.items, "id") : []
         let hit = searchField.pressResult(name, modifiers, repeated, ids, mark, query)
