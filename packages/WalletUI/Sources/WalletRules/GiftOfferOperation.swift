@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 private final class Locked<Value>: @unchecked Sendable {
     private let lock = NSLock()
@@ -58,9 +59,8 @@ package final class GiftOfferOperation {
     }
 }
 
-package struct GiftOfferIntent: Hashable {
-    private static let ids = Locked([GiftOfferIntent: (id: Int64, date: Date)]())
-
+package struct GiftOfferIntent {
+    private static let ids = telegram_helper_rules(0, [70], 1).object
     let account: Int64
     let slug: String
     let amount: Int64
@@ -73,20 +73,25 @@ package struct GiftOfferIntent: Hashable {
         self.duration = duration
     }
 
-    package var randomId: Int64 {
-        let date = Date()
-        return Self.ids.with { ids in
-            if let known = ids[self] { return known.id }
-            if ids.count >= 128, let oldest = ids.min(by: { $0.value.date < $1.value.date })?.key {
-                ids.removeValue(forKey: oldest)
-            }
-            let id = Int64.random(in: 1...Int64.max)
-            ids[self] = (id, date)
-            return id
-        }
+    private var key: [UInt8] {
+        var key: [UInt8] = []
+        key.append(littleEndian: account)
+        key.append(littleEndian: amount)
+        key.append(littleEndian: duration)
+        return key
+    }
+
+    package var randomId: Int64? {
+        var message = key
+        message.append(littleEndian: Date().timeIntervalSinceReferenceDate.bitPattern)
+        message.append(littleEndian: Int64.random(in: 1 ... Int64.max))
+        message.append(contentsOf: slug.utf8)
+        guard let ids = Self.ids, let bytes = walletRule(71, message, handle: ids) else { return nil }
+        var reader = TelegramRustReader(bytes)
+        return reader.u64().map(Int64.init(bitPattern:))
     }
 
     package func forget() {
-        _ = Self.ids.with { $0.removeValue(forKey: self) }
+        if let ids = Self.ids { _ = walletRule(72, key + slug.utf8, handle: ids) }
     }
 }

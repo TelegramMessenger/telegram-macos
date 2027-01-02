@@ -55,6 +55,7 @@
   "StarsUI -> TelegramScreenBackend": "Opens the shared people picker itself instead of through a closure of the Mac app",
   "StarsUI -> TelegramEngineBackend": "Groups the people of the gift picker by birthday with the picker's own block type",
   "StoriesUI -> TelegramScreenBackend": "Opens the shared people picker itself instead of through a closure of the Mac app",
+  "WalletRules -> TelegramRust": "Wallet hash, recovery word, gift slug and offer id rules run in rust/wallet-rules; the package calls them through TelegramRust",
   "WebAppUI -> TelegramScreenBackend": "Opens the shared people picker itself instead of through a closure of the Mac app",
   "PhoneNumbers -> PlatformServices": "Keeps the number formats that were used last in the cache of the platform",
   "FeatureScreensUI -> TelegramEngineBackend": "the community screen and the engine backend ask for the same member counts",

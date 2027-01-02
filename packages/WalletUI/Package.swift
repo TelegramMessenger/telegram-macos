@@ -28,7 +28,7 @@ package = Package(
         .package(name: "WidgetSandbox", path: "../../third-party/widget-sandbox"),
     ] + ["ChatCore", "TelegramLinks", "PlatformServices", "FeatureNavigation", "HiddenChats", "SharedCore", "AppAnalytics", "TelegramUtils", "InputDataUI", "TelegramTheme", "TelegramContext", "TelegramMediaImages", "ChatModeTypes", "LottiePlayer", "SceneEffects", "WalletEngine", "Loom", "LoomTelegram", "LoomTelegramAPI", "TelegramCoreBackend", "TelegramRust"].map { .package(name: $0, path: "../" + $0) },
     targets: [
-        .target(name: "WalletRules"),
+        .target(name: "WalletRules", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .testTarget(name: "WalletRulesTests", dependencies: ["WalletRules"]),
         .target(
             name: "WalletUI",
@@ -56,7 +56,7 @@ package = Package(
 package = Package(name: "WalletUI", dependencies: [.package(name: "TelegramRust", path: "../TelegramRust")], targets: [
     .target(name: "WalletUI", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")], path: "Sources/WalletUI/Portable"),
     .testTarget(name: "WalletUITests", dependencies: ["WalletUI"], path: "Tests/WalletUITests/Portable"),
-    .target(name: "WalletRules"),
+    .target(name: "WalletRules", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
     .testTarget(name: "WalletRulesTests", dependencies: ["WalletRules"]),
 ])
 }

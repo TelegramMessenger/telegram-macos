@@ -108,7 +108,9 @@ fn import_requires_a_complete_paste_and_an_idle_wallet() {
     assert_eq!(suggestions(" A ", 1, |s| vec![s.into()], |_| false), None);
     assert_eq!(suggestions("b", 2, |_| vec![], |_| false), Some((2, vec![])));
     assert_eq!(suggestions("b", 2, |_| vec![], |_| true), None);
-    assert_eq!(words("1\u{301}.word"), Err(Refusal::CharacterBoundary));
+    assert_eq!(words("1\u{301}.word").unwrap(), ["word"]);
+    assert_eq!(words("2\u{fe0f}\u{20e3} Baker 1\u{fe0f}\u{20e3} able").unwrap(), ["baker", "able"]);
+    assert_eq!(words("9\u{fe0f}\u{20e3} able").unwrap(), ["9\u{fe0f}\u{20e3}", "able"]);
 }
 
 #[test]
@@ -197,5 +199,112 @@ fn hash_comparison_prefers_bytes_then_untrimmed_lowercase() {
     assert_eq!(hashes::message_hash("a:ton:in:::one:nft:out:two"), Ok(Some("one")));
     assert_eq!(hashes::message_hash(":ton:out:"), Ok(None));
     assert_eq!(hashes::message_hash(":ton:in:\u{301}"), Err(Refusal::CharacterBoundary));
-    assert_eq!(collectible_slug("🎁#1"), Err(Refusal::CharacterBoundary));
+    assert_eq!(collectible_slug("🎁#1"), None);
+}
+
+#[test]
+fn every_spelling_of_a_hash_is_the_same() {
+    let bytes: Vec<u8> = (0..32).map(|i| i * 8 + 7).collect();
+    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    let base64 = "Bw8XHycvNz9HT1dfZ293f4ePl5+nr7e/x8/X3+fv9/8=";
+    let url = base64.replace('+', "-").replace('/', "_").replace('=', "");
+    let spaced = format!(" 0X{}\n", hex.to_uppercase());
+    for spelled in [hex.clone(), hex.to_uppercase(), format!("0x{hex}"), spaced, base64.into(), url] {
+        assert_eq!(hashes::normalized(&spelled), Ok(Some(hex.clone())), "{spelled}");
+        assert_eq!(hashes::matches(Some(&spelled), Some(&hex)), Ok(true), "{spelled}");
+    }
+}
+
+#[test]
+fn other_values_are_not_hashes() {
+    let hex = "07".repeat(32);
+    let short = "A".repeat(42);
+    for value in ["", "abc", &hex[1..], &format!("{hex}00"), &short] {
+        assert_eq!(hashes::normalized(value), Ok(None), "{value}");
+    }
+    assert_eq!(hashes::matches(None, None), Ok(false));
+    assert_eq!(hashes::matches(Some(&hex), None), Ok(false));
+    assert_eq!(hashes::matches(Some("Pending"), Some("pending")), Ok(true));
+    assert_eq!(hashes::matches(Some(&hex), Some("pending")), Ok(false));
+}
+
+#[test]
+fn message_hash_comes_from_the_server_id() {
+    for (id, hash) in [("1:ton:in:abc:0", "abc"), ("1:ton:out:abc", "abc"), ("1:nft:in:def:2", "def")] {
+        assert_eq!(hashes::message_hash(id), Ok(Some(hash)));
+    }
+    assert_eq!(hashes::message_hash("1:ton:in:"), Ok(None));
+    assert_eq!(hashes::message_hash("pending:1"), Ok(None));
+}
+
+#[test]
+fn recovery_normalization() {
+    assert_eq!(words("  ALPHA, beta\n\tGamma  ").unwrap(), ["alpha", "beta", "gamma"]);
+    assert_eq!(words("one;two\u{37e}three").unwrap(), ["one", "two", "three"]);
+}
+
+#[test]
+fn recovery_paste_strips_numbering_bullets_and_quotes() {
+    let list = ["alpha", "beta", "gamma"];
+    for format in ["N. w", "N.w", "N) w", "(N) w", "[N] w", "N: w", "N w"] {
+        let rows = list.iter().enumerate().map(|(i, w)| format.replace('N', &(i + 1).to_string()).replace('w', w));
+        assert_eq!(words(&rows.collect::<Vec<_>>().join("\n")).unwrap(), list, "{format}");
+    }
+    assert_eq!(words("• alpha\n• beta\n• gamma").unwrap(), list);
+    assert_eq!(words("“alpha”; “beta”; “gamma”").unwrap(), list);
+    assert_eq!(words("\"spirit\"").unwrap(), ["spirit"]);
+    assert!(words("• — 12. ;").unwrap().is_empty());
+    assert!(words("2").unwrap().is_empty());
+}
+
+#[test]
+fn recovery_paste_reorders_only_complete_numbered_lists() {
+    let order = [1, 7, 2, 8, 3, 9, 4, 10, 5, 11, 6, 12];
+    let text = |order: &[i32]| order.iter().map(|i| format!("{i}. word{i}")).collect::<Vec<_>>().join(" ");
+    let named = |order: &[i32]| order.iter().map(|i| format!("word{i}")).collect::<Vec<_>>();
+    assert_eq!(words(&text(&order)).unwrap(), named(&(1..=12).collect::<Vec<_>>()));
+    assert_eq!(words(&text(&order[..11])).unwrap(), named(&order[..11]));
+}
+
+#[test]
+fn recovery_paste_keeps_malformed_numbering_in_input_order() {
+    let rows: Vec<String> = (1..=24).rev().map(|i| format!("[{i}] word{i}")).collect();
+    let named: Vec<String> = (1..=24).rev().map(|i| format!("word{i}")).collect();
+    let text = rows.join("\n");
+    for extra in ["1.", "[25]", "999999999999999999999:"] {
+        assert_eq!(words(&format!("{extra} {text}")).unwrap(), named, "{extra}");
+        assert_eq!(words(&format!("{text} {extra}")).unwrap(), named, "{extra}");
+    }
+    assert_eq!(words("[2) (3] 4word ５. 6] 07:Word").unwrap(), ["[2)", "(3]", "4word", "５.", "6]", "word"]);
+}
+
+#[test]
+fn verification_compares_only_the_asked_words() {
+    let phrase: Vec<String> = ["alpha", "beta", "gamma", "delta"].map(String::from).into();
+    let check = |entered: [&str; 2], asked: &[isize]| mismatched(&entered.map(String::from), &phrase, asked);
+    assert_eq!(check([" Beta", "DELTA"], &[1, 3]), [].into());
+    assert_eq!(check(["beta", "gamma"], &[1, 3]), [1].into());
+    assert_eq!(check(["beta", "delta"], &[1]), [1].into());
+    assert_eq!(check(["beta", "delta"], &[1, 9]), [1].into());
+}
+
+#[test]
+fn offer_request_ids_are_reused_and_differ_by_offer() {
+    let mut ids = RequestIds::default();
+    let offer = |amount| Intent::new(1, "gift", amount, 3600);
+    assert_eq!(ids.get(offer(10), 0., || 5), Ok(5));
+    assert_eq!(ids.get(offer(10), 1., || 6), Ok(5));
+    assert_eq!(ids.get(offer(11), 2., || 7), Ok(7));
+    ids.forget(&offer(10));
+    assert_eq!(ids.get(offer(10), 3., || 8), Ok(8));
+}
+
+#[test]
+fn gift_names_become_slugs() {
+    assert_eq!(collectible_slug("Plush Pepe #12").as_deref(), Some("PlushPepe-12"));
+    assert_eq!(collectible_slug("Durov's Cap # 7 ").as_deref(), Some("DurovsCap-7"));
+    assert_eq!(collectible_slug("Durov’s Cap #7").as_deref(), Some("DurovsCap-7"));
+    for name in ["Plush Pepe", "Plush Pepe #", "#12", "Plush Pepe #1a", "Plush Pepe #\u{301}1"] {
+        assert_eq!(collectible_slug(name), None, "{name}");
+    }
 }

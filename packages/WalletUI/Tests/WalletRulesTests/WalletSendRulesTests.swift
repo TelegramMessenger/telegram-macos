@@ -137,12 +137,6 @@ final class WalletSendRulesTests: XCTestCase {
         XCTAssertTrue(walletSendCanOpenRecipientChat(Draft()))
     }
 
-    func testGiftNamesBecomeSlugs() {
-        XCTAssertEqual(walletCollectibleGiftSlug(name: "Plush Pepe #12"), "PlushPepe-12")
-        XCTAssertEqual(walletCollectibleGiftSlug(name: "Durov's Cap # 7 "), "DurovsCap-7")
-        for name in ["Plush Pepe", "Plush Pepe #", "#12", "Plush Pepe #1a"] { XCTAssertNil(walletCollectibleGiftSlug(name: name)) }
-    }
-
     func testCommentsPreserveContentButTrimEmptyEdges() {
         XCTAssertNil(walletTransactionComment(nil))
         XCTAssertNil(walletTransactionComment(" \n "))
