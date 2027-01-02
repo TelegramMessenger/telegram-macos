@@ -13,7 +13,7 @@ import PlatformServices
 import SwiftSignalKit
 import TelegramCallsCore
 import TelegramContext
-import TelegramCore
+@_spi(Testing) import TelegramCore
 import TelegramEngineBackend
 import TelegramTheme
 import TelegramUtils
