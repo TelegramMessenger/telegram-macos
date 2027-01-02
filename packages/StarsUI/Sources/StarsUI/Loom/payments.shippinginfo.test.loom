@@ -25,6 +25,14 @@ test "done sends the form once it is complete" {
     expect(state("request").saveInfo == true)
 }
 
+test "a one-letter city reaches shipping validation without padding" {
+    scenario("full")
+    set(country: "FR", city: " Y ", postcode: "80190", region: "Somme")
+    handle("primary")
+    expectCall("payments.validate", count: 1)
+    expect(request.info.city == "Y" && request.info.postcode == "80190")
+}
+
 test "a missing field shakes it" {
     scenario("address")
     handle("primary")

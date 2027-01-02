@@ -160,13 +160,13 @@ on sliderChanged(value) {
         } else {
             let fraction = max(0, min(1, value.progress ?? value))
             let snap = value.snap && fraction > progress()
-            var position = ceil(fraction * maximum())
-            if snap && amount < data.balance && fraction * maximum() > data.balance {
-                position = floor(max(0, min(data.balance, maximum() - 1) - baseBid()) * maximum() / (maximum() - baseBid() - 1))
-            }
-            slider = position
-            let next = baseBid() + 1 + floor(slider * (maximum() - baseBid() - 1) / maximum())
-            if next == data.balance && amount != next { ui.balanceHaptic() }
+            let position = ceil(fraction * maximum())
+            let start = baseBid() + 1
+            let proposed = start + floor(position * (maximum() - start) / maximum())
+            let stop = snap && amount < available() && proposed > available()
+            let next = stop ? available() : proposed
+            slider = stop ? ceil((next - start) * maximum() / (maximum() - start)) : position
+            if next == available() && amount != next { ui.balanceHaptic() }
             amount = next
             estimate = amount == data.myBid ? nil : estimatedBid(amount)
             emit("updateButton")
