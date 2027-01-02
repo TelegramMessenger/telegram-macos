@@ -82,23 +82,39 @@ fn greek(text: &str) -> bool {
     })
 }
 
+fn german_month(word: &str) -> Option<(u8, bool)> {
+    let word = word.trim_end_matches([',', ':', ';', '!', '?']);
+    let (name, has_dot) = word.strip_suffix('.').map_or((word, false), |name| (name, true));
+    Some(match name {
+        "Februar" | "Feber" => (29, false),
+        "April" | "Juni" | "September" | "November" => (30, false),
+        "Januar" | "Jänner" | "März" | "Mai" | "Juli" | "August" | "Oktober" | "Dezember" => (31, false),
+        "Feb" if has_dot => (29, true),
+        "Apr" | "Jun" | "Sep" | "Sept" | "Nov" if has_dot => (30, true),
+        "Jan" | "Jän" | "Mär" | "Jul" | "Aug" | "Okt" | "Dez" if has_dot => (31, true),
+        _ => return None,
+    })
+}
+
 fn german_date(day: &str, month: &str) -> bool {
     let Some(digits) = day.strip_suffix('.') else { return false };
     if digits.len() > 2 || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return false;
     }
-    let last = match month.trim_end_matches(['.', ',', ':', ';', '!', '?']) {
-        "Februar" => 29,
-        "April" | "Juni" | "September" | "November" => 30,
-        "Januar" | "März" | "Mai" | "Juli" | "August" | "Oktober" | "Dezember" => 31,
-        _ => return false,
-    };
+    let Some((last, _)) = german_month(month) else { return false };
     digits.parse::<u8>().is_ok_and(|day| (1..=last).contains(&day))
+}
+
+fn german_abbreviation(words: &[CaptionWord<'_>], index: usize) -> bool {
+    index > 0
+        && german_date(bare(words[index - 1].text), words[index].text)
+        && german_month(words[index].text).is_some_and(|(_, is_short)| is_short)
+        && words.get(index + 1).is_some_and(|next| bare(next.text).starts_with(char::is_lowercase))
 }
 
 fn word_mark(words: &[CaptionWord<'_>], index: usize) -> Mark {
     let word = bare(words[index].text);
-    if words.get(index + 1).is_some_and(|next| german_date(word, next.text)) {
+    if words.get(index + 1).is_some_and(|next| german_date(word, next.text)) || german_abbreviation(words, index) {
         return Mark::None;
     }
     let article = index > 0
@@ -531,6 +547,18 @@ mod tests {
         assert_eq!(phrases("Das war Nummer 30. Februar und März folgen."), [0..4, 4..8]);
         assert_eq!(phrases("Das war Nummer 32. Mai und Juni folgen."), [0..4, 4..8]);
         assert_eq!(phrases("Das war Nummer 3. Danach kam Nummer vier."), [0..4, 4..8]);
+    }
+
+    #[test]
+    fn austrian_months_and_abbreviations_stay_with_the_german_day_number() {
+        for month in ["Jänner", "Feber", "Jän.", "Jan.", "Feb.", "Mär.", "Apr.", "Jun.", "Jul.", "Aug.", "Sep.", "Sept.", "Okt.", "Nov.", "Dez.", "Jänner,"] {
+            let text = format!("Wir kommen alle am 3. {month} nach Wien zurück.");
+            assert_eq!(phrases(&text), [0..9], "{text}");
+        }
+        assert_eq!(phrases("Wir kommen alle am 3. Okt. Danach gehen wir heim."), [0..6, 6..10]);
+        assert_eq!(phrases("Das war doch Nummer 32. Jänner und Feber folgen."), [0..5, 5..9]);
+        assert_eq!(phrases("Das war doch Nummer 3. Jan sagte es uns."), [0..5, 5..9]);
+        assert_eq!(phrases("Das war doch Nummer 3. Januarius sagte er."), [0..5, 5..8]);
     }
 
     #[test]
