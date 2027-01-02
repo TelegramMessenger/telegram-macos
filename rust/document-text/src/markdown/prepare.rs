@@ -483,6 +483,7 @@ impl Formulas {
         let mut is_closed = true;
         let mut address: Option<usize> = None;
         let mut is_kept = false;
+        let mut explicit_link = false;
         let mut last_ticks = None;
         while let Some(&byte) = text.get(index) {
             if byte == b'`' && self.is_hidden(self.line_start + index) {
@@ -506,10 +507,12 @@ impl Formulas {
                     address = Some(0);
                     let scheme = text[..index].iter().rev().take_while(|byte| byte.is_ascii_alphabetic()).count();
                     let before = &text[..index - scheme];
-                    is_kept = before.ends_with(b"<") || before.trim_ascii_end().ends_with(b"](");
+                    explicit_link = before.ends_with(b"<") || before.trim_ascii_end().ends_with(b"](");
+                    is_kept = explicit_link;
                 }
                 b'(' | b'[' => address = address.map(|depth| depth + 1),
                 b')' | b']' => address = address.and_then(|depth| depth.checked_sub(1)),
+                0x80.. if explicit_link => {}
                 b' ' | b'\t' | b'\r' | b'\n' | b'<' | b'>' | b'"' | b'|' | 0x80.. => address = None,
                 _ => {}
             }
