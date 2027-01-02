@@ -46,6 +46,35 @@ test "Start With can retry the suggested minute when the stream window fails to 
     expectCall("ui.shakeWhole", count: 0)
 }
 
+test "Start With that gets no answer from the stream window gives the buttons back after 30 seconds" {
+    scenario("fiveSeconds")
+    tap("schedule")
+    handle("scheduleDayPicked", args: [1706659200])
+    handle("cancel")
+    expectCall("ui.publish", count: 1)
+    advance(29999)
+    expect(openingRTMP)
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    advance(1)
+    expect(!openingRTMP)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("cancel")
+    expectCall("ui.publish", count: 2)
+}
+
+test "an answer from the stream window in time keeps the timeout quiet" {
+    scenario("fiveSeconds")
+    tap("schedule")
+    handle("scheduleDayPicked", args: [1706659200])
+    handle("cancel")
+    advance(10000)
+    handle("rtmpOpened", args: [true])
+    advance(30000)
+    expectCall("ui.info", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
 test "changing the day adjusts a future time ten seconds away but keeps eleven seconds" {
     scenario("tenSeconds")
     set(scheduleDate: 1706790660)
