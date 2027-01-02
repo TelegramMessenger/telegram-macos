@@ -302,3 +302,21 @@ fn every_type_kept_from_auto_download_also_warns_before_opening() {
         assert!(verdict.is_danger_auto_download && verdict.needs_preview_warning, "{extension}");
     }
 }
+
+#[test]
+fn extension_checks_match_regardless_of_case() {
+    for ext in ["SH", "Html", "DMG", "Command"] {
+        assert!(is_preview_warning_extension(ext), "{ext}");
+        assert!(is_risky_file_extension(ext, SystemKind::Mac), "{ext}");
+        assert!(is_risky_file_extension(ext, SystemKind::Linux), "{ext}");
+        assert!(is_risky_file_extension(ext, SystemKind::Windows), "{ext}");
+    }
+    for ext in ["OSX", "CAction", "Command", "PKG"] {
+        assert!(is_danger_auto_download_extension(ext, SystemKind::Mac), "{ext}");
+    }
+    for ext in ["HTML", "Htm", "XHTML"] {
+        assert!(can_open_risky_extension(ext), "{ext}");
+    }
+    assert!(saved_file_verdict(Some("attachment.txt"), Some("HTML"), "d", true, true, SystemKind::Mac).needs_preview_warning);
+    assert!(saved_file_verdict(Some("attachment.txt"), Some("SH"), "d", true, true, SystemKind::Linux).needs_preview_warning);
+}

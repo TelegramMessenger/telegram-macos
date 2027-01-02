@@ -305,7 +305,8 @@ pub fn is_risky_for_system(extension: &str, system: SystemKind) -> bool {
 }
 
 pub fn is_preview_warning_extension(extension: &str) -> bool {
-    PREVIEW_WARNING_EXTENSIONS.binary_search(&extension).is_ok()
+    let lower = extension.to_lowercase();
+    PREVIEW_WARNING_EXTENSIONS.binary_search(&lower.as_str()).is_ok()
 }
 
 pub fn is_risky_file_extension(extension: &str, system: SystemKind) -> bool {
@@ -313,11 +314,13 @@ pub fn is_risky_file_extension(extension: &str, system: SystemKind) -> bool {
 }
 
 pub fn is_danger_auto_download_extension(extension: &str, system: SystemKind) -> bool {
-    DANGER_AUTO_DOWNLOAD_EXTENSIONS.binary_search(&extension).is_ok() || is_risky_for_system(extension, system)
+    let lower = extension.to_lowercase();
+    DANGER_AUTO_DOWNLOAD_EXTENSIONS.binary_search(&lower.as_str()).is_ok() || is_risky_for_system(extension, system)
 }
 
 pub fn can_open_risky_extension(extension: &str) -> bool {
-    LOCKDOWN_OPEN_EXTENSIONS.binary_search(&extension).is_ok()
+    let lower = extension.to_lowercase();
+    LOCKDOWN_OPEN_EXTENSIONS.binary_search(&lower.as_str()).is_ok()
 }
 
 pub fn saved_file_verdict(
