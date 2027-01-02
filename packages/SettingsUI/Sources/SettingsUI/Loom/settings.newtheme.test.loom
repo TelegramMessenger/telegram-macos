@@ -229,3 +229,15 @@ test "a theme that fails after the message frees the button and can be sent agai
     handle("primary")
     expectCall("themes.create", count: 2)
 }
+
+test "a refused theme name moves the keyboard back to the name" {
+    set(name: " ")
+    handle("primary")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("ui.focus", args: ["name"], count: 1)
+    set(name: padEnd("", 101, "x"))
+    handle("primary")
+    expectCall("ui.shake", args: ["name"], count: 2)
+    expectCall("ui.focus", args: ["name"], count: 2)
+    expectCall("themes.create", count: 0)
+}

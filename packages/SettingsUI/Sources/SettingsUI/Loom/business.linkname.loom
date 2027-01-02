@@ -26,6 +26,7 @@ on primary() {
     if !submitted {
         if utf16(trim(name)) > 32 {
             ui.shake("name")
+            ui.focus("name")
         } else {
             let changed = hasDraft()
             submitted = true
