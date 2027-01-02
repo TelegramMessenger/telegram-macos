@@ -2,9 +2,11 @@ use crate::colors::Samples;
 use crate::grid::{Grid, Regions, STEPS};
 use crate::number::cube_root;
 use crate::work;
+use std::ops::Range;
+use std::sync::OnceLock;
 
 const LONGEST_SIDE: f64 = 320.0;
-const ROWS: usize = 8;
+const ROWS: usize = 16;
 
 pub struct Source<'a> {
     pub pixels: &'a [u8],
@@ -48,6 +50,16 @@ struct Band<'a> {
     is_clear: &'a mut [bool],
 }
 
+fn cell(place: usize, length: usize, count: usize) -> Range<usize> {
+    let start = place * length / count;
+    start..((place + 1) * length / count).max(start + 1)
+}
+
+fn linear_table() -> &'static [f32; 256] {
+    static TABLE: OnceLock<[f32; 256]> = OnceLock::new();
+    TABLE.get_or_init(|| std::array::from_fn(|value| linear(value as u32)))
+}
+
 impl Picture {
     pub fn new(source: &Source) -> Self {
         let (width, height) = (source.width, source.height);
@@ -62,13 +74,14 @@ impl Picture {
             is_clear: vec![false; grid.count()],
             has_clear_ground: source.has_clear_ground(),
         };
-        let linear: Vec<f32> = (0..256).map(linear).collect();
+        let linear = linear_table();
+        let columns: Vec<Range<usize>> = (0..grid.width).map(|x| cell(x, source.width, grid.width)).collect();
         let bands = (picture.colors.chunks_mut(ROWS * grid.width))
             .zip(picture.labs.chunks_mut(ROWS * grid.width))
             .zip(picture.is_clear.chunks_mut(ROWS * grid.width))
             .enumerate()
             .map(|(at, ((colors, labs), is_clear))| Band { first: at * ROWS, colors, labs, is_clear });
-        work::each(bands, |band| band.fill(source, grid, &linear));
+        work::each(bands, |band| band.fill(source, grid, linear, &columns));
         picture
     }
 
@@ -96,13 +109,8 @@ impl Picture {
 }
 
 impl Band<'_> {
-    fn fill(self, source: &Source, grid: Grid, linear: &[f32]) {
+    fn fill(self, source: &Source, grid: Grid, linear: &[f32; 256], columns: &[Range<usize>]) {
         let (red, blue) = source.channels();
-        let cell = |place: usize, length: usize, count: usize| {
-            let start = place * length / count;
-            start..((place + 1) * length / count).max(start + 1)
-        };
-        let columns: Vec<_> = (0..grid.width).map(|x| cell(x, source.width, grid.width)).collect();
         let mut sums = vec![[0_u32; 4]; grid.width];
         let rows = self.colors.chunks_mut(grid.width).zip(self.labs.chunks_mut(grid.width));
         for (y, ((colors, labs), is_clear)) in rows.zip(self.is_clear.chunks_mut(grid.width)).enumerate() {
@@ -110,16 +118,18 @@ impl Band<'_> {
             sums.fill([0; 4]);
             for line in lines.clone() {
                 let line = source.row(line);
-                for (sum, columns) in sums.iter_mut().zip(&columns) {
-                    let mut own = [0_u32; 4];
-                    for pixel in &line[columns.clone()] {
-                        for (own, &byte) in own.iter_mut().zip(pixel) {
-                            *own += u32::from(byte);
-                        }
+                for (sum, columns) in sums.iter_mut().zip(columns) {
+                    let (mut s0, mut s1, mut s2, mut s3) = (0_u32, 0_u32, 0_u32, 0_u32);
+                    for &[p0, p1, p2, p3] in &line[columns.clone()] {
+                        s0 += u32::from(p0);
+                        s1 += u32::from(p1);
+                        s2 += u32::from(p2);
+                        s3 += u32::from(p3);
                     }
-                    for (sum, own) in sum.iter_mut().zip(own) {
-                        *sum = sum.wrapping_add(own);
-                    }
+                    sum[0] = sum[0].wrapping_add(s0);
+                    sum[1] = sum[1].wrapping_add(s1);
+                    sum[2] = sum[2].wrapping_add(s2);
+                    sum[3] = sum[3].wrapping_add(s3);
                 }
             }
             for (x, sum) in sums.iter().enumerate() {

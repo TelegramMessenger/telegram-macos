@@ -3,8 +3,6 @@ use crate::grid::Grid;
 use crate::number::exp;
 use crate::patches::Patches;
 use crate::picture::distance;
-use crate::work;
-use std::ops::Range;
 
 const BACKGROUND_WEIGHT: f32 = 1.5;
 const REACH: f32 = 0.25;
@@ -12,7 +10,63 @@ const MIDDLE: (f32, f32) = (0.8, 0.3);
 const POINT: (f32, f32) = (0.7, 0.22);
 const ROUNDS: usize = 120;
 const LEVELS: usize = 64;
-const PARTS: usize = 4;
+pub const PARTS: usize = 4;
+
+pub struct Prepared {
+    patches: Patches,
+    colors: Vec<f32>,
+    spread: f32,
+    edges: Vec<u32>,
+    adj: Vec<(u32, f32)>,
+    starts: Vec<usize>,
+}
+
+impl Prepared {
+    pub fn paths_part(&self, part: usize, stop: Stop) -> Option<Vec<f32>> {
+        let count = self.patches.count();
+        let start_col = part * count / PARTS;
+        let end_col = (part + 1) * count / PARTS;
+        let width = end_col - start_col;
+        let mut distances = vec![f32::INFINITY; count * width];
+        let mut changed = vec![0_u32; count];
+        for (place, patch) in (start_col..end_col).enumerate() {
+            distances[patch * width + place] = 0.0;
+            changed[patch] = 1;
+        }
+        let (mut seen, mut time) = (vec![0_u32; count], 1_u32);
+        let mut sweep = |order: &mut dyn Iterator<Item = usize>| -> Option<bool> {
+            let mut any_changed = false;
+            for patch in order {
+                if patch & 31 == 0 && stop() {
+                    return None;
+                }
+                time += 1;
+                let since = std::mem::replace(&mut seen[patch], time);
+                let patch_start = patch * width;
+                for &(other, length) in &self.adj[self.starts[patch]..self.starts[patch + 1]] {
+                    let other = other as usize;
+                    if changed[other] <= since {
+                        continue;
+                    }
+                    let other_start = other * width;
+                    let [own, from] = distances
+                        .get_disjoint_mut([patch_start..patch_start + width, other_start..other_start + width])
+                        .ok()?;
+                    if shorten(own, from, length) {
+                        changed[patch] = time;
+                        any_changed = true;
+                    }
+                }
+            }
+            Some(any_changed)
+        };
+        loop {
+            if !sweep(&mut (0..count))? || !sweep(&mut (0..count).rev())? {
+                return Some(distances);
+            }
+        }
+    }
+}
 
 pub struct Saliency {
     patches: Patches,
@@ -26,11 +80,18 @@ pub struct Saliency {
 }
 
 impl Saliency {
-    pub fn new(patches: Patches, clear: &[bool], stop: Stop) -> Option<Self> {
+    pub fn prepare(patches: Patches) -> Prepared {
         let count = patches.count();
-        let colors: Vec<f32> = (patches.colors.iter())
-            .flat_map(|&first| patches.colors.iter().map(move |&second| distance(first, second)))
-            .collect();
+        let mut colors = vec![0.0_f32; count * count];
+        for first in 0..count {
+            let color = patches.colors[first];
+            let row = first * count;
+            for second in first + 1..count {
+                let d = distance(color, patches.colors[second]);
+                colors[row + second] = d;
+                colors[second * count + first] = d;
+            }
+        }
         let nearest = patches.neighbors.iter().enumerate().map(|(patch, others)| {
             let colors = &colors[patch * count..][..count];
             others.iter().map(|&other| colors[other as usize]).reduce(f32::min).unwrap_or(0.0)
@@ -38,16 +99,53 @@ impl Saliency {
         let slack = nearest.fold(0.0_f32, |sum, nearest| sum + nearest) / count.max(1) as f32;
         let spread = (slack * 2.5).clamp(5.0, 10.0);
         let edges: Vec<u32> = (0..count as u32).filter(|&patch| patches.is_edge[patch as usize]).collect();
-        let distances = paths(&patches, &colors, slack, &edges, stop)?;
+        let mut adj = Vec::with_capacity(count * 8 + edges.len() * edges.len());
+        let mut starts = Vec::with_capacity(count + 1);
+        let mut seen_adj = vec![usize::MAX; count];
+        starts.push(0);
+        for patch in 0..count {
+            seen_adj[patch] = patch;
+            let row = &colors[patch * count..][..count];
+            for &other in &patches.neighbors[patch] {
+                let other_idx = other as usize;
+                if seen_adj[other_idx] != patch {
+                    seen_adj[other_idx] = patch;
+                    adj.push((other, (row[other_idx] - slack).max(0.0)));
+                }
+            }
+            if patches.is_edge[patch] {
+                for &other in &edges {
+                    let other_idx = other as usize;
+                    if seen_adj[other_idx] != patch {
+                        seen_adj[other_idx] = patch;
+                        adj.push((other, (row[other_idx] - slack).max(0.0)));
+                    }
+                }
+            }
+            starts.push(adj.len());
+        }
+        Prepared { patches, colors, spread, edges, adj, starts }
+    }
+
+    pub fn finish(prepared: Prepared, parts: &[Vec<f32>; PARTS], clear: &[bool]) -> Self {
+        let Prepared { patches, mut colors, spread, edges, .. } = prepared;
+        let count = patches.count();
+        let mut distances = Vec::with_capacity(count * count);
+        for patch in 0..count {
+            for part in parts {
+                let width = part.len() / count;
+                distances.extend_from_slice(&part[patch * width..][..width]);
+            }
+        }
         let mut hidden = vec![0_u32; count];
         for (&label, _) in patches.labels.iter().zip(clear).filter(|(_, is_clear)| **is_clear) {
             hidden[label as usize] += 1;
         }
         let is_hidden: Vec<bool> = hidden.iter().zip(&patches.sizes).map(|(hidden, size)| hidden * 2 > *size).collect();
         let background = background(&patches, &distances, spread, &is_hidden);
-        let contrast = contrast(&patches, &colors, &background);
         let (links, ends) = links(&patches, &colors, &edges, spread);
-        Some(Self { patches, distances, spread, is_hidden, background, contrast, links, ends })
+        let contrast = contrast(&patches, &mut colors, &background);
+        Self { patches, distances, spread, is_hidden, background, contrast, links, ends }
     }
 
     pub fn labels(&self) -> &[u32] {
@@ -59,16 +157,18 @@ impl Saliency {
         let side = width.max(height);
         let mut contrast = self.contrast.clone();
         if let Some(index) = at {
+            let scale = 2.0 * (self.spread * 2.0) * (self.spread * 2.0);
             for (contrast, from) in contrast.iter_mut().zip(self.from(index)) {
-                *contrast *= 0.35 + 0.65 * falloff(from, self.spread * 2.0);
+                *contrast *= 0.35 + 0.65 * exp(-from * from / scale);
             }
         }
         let (middle, (share, reach)) = match at {
             Some(index) => ([index % width, index / width].map(|value| value as f32 / side as f32), POINT),
             None => ([width, height].map(|value| value as f32 / (2 * side) as f32), MIDDLE),
         };
+        let reach_scale = 2.0 * reach * reach;
         for (contrast, center) in contrast.iter_mut().zip(&self.patches.centers) {
-            *contrast *= 1.0 - share + share * exp(-square(*center, middle) / (2.0 * reach * reach));
+            *contrast *= 1.0 - share + share * exp(-square(*center, middle) / reach_scale);
         }
         spread_out(&mut contrast);
         let threshold = threshold(&contrast);
@@ -81,10 +181,12 @@ impl Saliency {
     }
 
     pub fn near(&self, index: usize) -> Vec<f32> {
-        self.from(index).map(|distance| falloff(distance, self.spread * 1.5)).collect()
+        let spread = self.spread * 1.5;
+        let scale = 2.0 * spread * spread;
+        self.from(index).map(|distance| exp(-distance * distance / scale)).collect()
     }
 
-    fn from(&self, index: usize) -> impl Iterator<Item = f32> {
+    fn from(&self, index: usize) -> impl Iterator<Item = f32> + '_ {
         let patch = self.patches.labels[index] as usize;
         self.distances.iter().skip(patch).step_by(self.patches.count()).copied()
     }
@@ -121,6 +223,7 @@ impl Saliency {
 
 fn links(patches: &Patches, colors: &[f32], edges: &[u32], spread: f32) -> (Vec<(u32, f32)>, Vec<usize>) {
     let count = patches.count();
+    let scale = 2.0 * spread * spread;
     let (mut links, mut ends) = (Vec::new(), Vec::with_capacity(count));
     let mut reach = vec![usize::MAX; count];
     for (patch, near) in patches.neighbors.iter().enumerate() {
@@ -131,18 +234,17 @@ fn links(patches: &Patches, colors: &[f32], edges: &[u32], spread: f32) -> (Vec<
             edges.iter().for_each(|&other| reach[other as usize] = patch);
         }
         reach[patch] = usize::MAX;
+        let row = &colors[patch * count..][..count];
         for (other, _) in reach.iter().enumerate().filter(|(_, reach)| **reach == patch) {
-            links.push((other as u32, falloff(colors[patch * count + other], spread) + 0.1));
+            let d = row[other];
+            links.push((other as u32, exp(-d * d / scale) + 0.1));
         }
         ends.push(links.len());
     }
     (links, ends)
 }
 
-fn falloff(distance: f32, spread: f32) -> f32 {
-    exp(-distance * distance / (2.0 * spread * spread))
-}
-
+#[inline(always)]
 fn square(first: [f32; 2], second: [f32; 2]) -> f32 {
     let (x, y) = (first[0] - second[0], first[1] - second[1]);
     x * x + y * y
@@ -177,67 +279,6 @@ pub fn threshold(values: &[f32]) -> f32 {
     (best.1 as f32 + 0.5) / 63.0
 }
 
-fn paths(patches: &Patches, colors: &[f32], slack: f32, edges: &[u32], stop: Stop) -> Option<Vec<f32>> {
-    let count = patches.count();
-    let mut parts = [const { None }; PARTS];
-    work::each(parts.iter_mut().enumerate(), |(part, distances)| {
-        let columns = part * count / PARTS..(part + 1) * count / PARTS;
-        *distances = paths_to(columns, patches, colors, slack, edges, stop);
-    });
-    let mut distances = Vec::with_capacity(count * count);
-    let parts = parts.into_iter().collect::<Option<Vec<_>>>()?;
-    for patch in 0..count {
-        for part in &parts {
-            let width = part.len() / count;
-            distances.extend_from_slice(&part[patch * width..][..width]);
-        }
-    }
-    Some(distances)
-}
-
-fn paths_to(
-    columns: Range<usize>,
-    patches: &Patches,
-    colors: &[f32],
-    slack: f32,
-    edges: &[u32],
-    stop: Stop,
-) -> Option<Vec<f32>> {
-    let (count, width) = (patches.count(), columns.len());
-    let mut distances = vec![f32::INFINITY; count * width];
-    for (place, patch) in columns.enumerate() {
-        distances[patch * width + place] = 0.0;
-    }
-    let (mut changed, mut seen, mut time) = (vec![1_u32; count], vec![0_u32; count], 1);
-    loop {
-        let before = time;
-        for patch in (0..count).chain((0..count).rev()) {
-            if stop() {
-                return None;
-            }
-            time += 1;
-            let since = std::mem::replace(&mut seen[patch], time);
-            let far = if patches.is_edge[patch] { edges } else { &[] };
-            for &other in patches.neighbors[patch].iter().chain(far) {
-                let other = other as usize;
-                if changed[other] <= since || other == patch {
-                    continue;
-                }
-                let length = (colors[patch * count + other] - slack).max(0.0);
-                let [own, from] = distances
-                    .get_disjoint_mut([patch * width..(patch + 1) * width, other * width..(other + 1) * width])
-                    .ok()?;
-                if shorten(own, from, length) {
-                    changed[patch] = time;
-                }
-            }
-        }
-        if changed.iter().all(|&changed| changed <= before) {
-            return Some(distances);
-        }
-    }
-}
-
 fn shorten(own: &mut [f32], from: &[f32], length: f32) -> bool {
     let mut is_shorter = 0_u32;
     for (own, from) in own.iter_mut().zip(from) {
@@ -250,13 +291,18 @@ fn shorten(own: &mut [f32], from: &[f32], length: f32) -> bool {
 
 fn background(patches: &Patches, distances: &[f32], spread: f32, is_hidden: &[bool]) -> Vec<f32> {
     let count = patches.count();
+    let scale = 2.0 * spread * spread;
     let (mut area, mut border) = (vec![0.0_f32; count], vec![0.0_f32; count]);
     for (distances, &is_edge) in distances.chunks_exact(count).zip(&patches.is_edge) {
-        for ((area, border), &distance) in area.iter_mut().zip(&mut border).zip(distances) {
-            let near = falloff(distance, spread);
-            *area += near;
-            if is_edge {
+        if is_edge {
+            for ((area, border), &distance) in area.iter_mut().zip(&mut border).zip(distances) {
+                let near = exp(-distance * distance / scale);
+                *area += near;
                 *border += near;
+            }
+        } else {
+            for (area, &distance) in area.iter_mut().zip(distances) {
+                *area += exp(-distance * distance / scale);
             }
         }
     }
@@ -271,13 +317,23 @@ fn background(patches: &Patches, distances: &[f32], spread: f32, is_hidden: &[bo
         .collect()
 }
 
-fn contrast(patches: &Patches, colors: &[f32], background: &[f32]) -> Vec<f32> {
+fn contrast(patches: &Patches, colors: &mut [f32], background: &[f32]) -> Vec<f32> {
     let count = patches.count();
+    let scale = 2.0 * REACH * REACH;
+    for i in 0..count {
+        let center = patches.centers[i];
+        let row = i * count;
+        for j in i + 1..count {
+            let weight = exp(-square(center, patches.centers[j]) / scale);
+            colors[row + j] *= weight;
+            colors[j * count + i] *= weight;
+        }
+    }
     let mut contrast = vec![0.0_f32; count];
     for (other, &background) in background.iter().enumerate() {
-        let (center, colors) = (patches.centers[other], &colors[other * count..][..count]);
-        for ((contrast, own), color) in contrast.iter_mut().zip(&patches.centers).zip(colors) {
-            *contrast += color * exp(-square(*own, center) / (2.0 * REACH * REACH)) * background;
+        let weighted = &colors[other * count..][..count];
+        for (contrast, &weighted) in contrast.iter_mut().zip(weighted) {
+            *contrast += weighted * background;
         }
     }
     contrast

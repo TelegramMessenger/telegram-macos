@@ -6,7 +6,7 @@ const PARTS: usize = 5;
 const ROUNDS: usize = 6;
 
 type Lanes = [f32; LANES];
-type Block = [Lanes; 3];
+pub type Block = [Lanes; 3];
 
 pub struct Samples {
     blocks: Vec<Block>,
@@ -21,11 +21,26 @@ pub struct Colors {
 
 impl Samples {
     pub fn new(labs: &[[f32; 3]], is_wanted: impl Fn(usize) -> bool) -> Self {
-        let wanted = || (0..labs.len()).filter(|&index| is_wanted(index));
-        let count = wanted().count();
-        let mut blocks = vec![[[0.0; LANES]; 3]; count.div_ceil(LANES)];
-        for (place, index) in wanted().enumerate() {
-            put(&mut blocks[place / LANES], place % LANES, labs[index]);
+        let mut blocks = Vec::with_capacity(labs.len() / (LANES * 2));
+        let mut current = [[0.0; LANES]; 3];
+        let mut lane = 0;
+        let mut count = 0;
+        for (index, &[l, a, b]) in labs.iter().enumerate() {
+            if is_wanted(index) {
+                current[0][lane] = l;
+                current[1][lane] = a;
+                current[2][lane] = b;
+                lane += 1;
+                count += 1;
+                if lane == LANES {
+                    blocks.push(current);
+                    current = [[0.0; LANES]; 3];
+                    lane = 0;
+                }
+            }
+        }
+        if lane > 0 {
+            blocks.push(current);
         }
         Self { blocks, count }
     }
@@ -40,8 +55,22 @@ impl Samples {
 
     fn first_centers(&self) -> [[f32; 3]; PARTS] {
         let mut sum = [0.0_f32; 3];
-        for (block, count) in self.blocks() {
-            (0..count).for_each(|lane| add(&mut sum, sample(block, lane)));
+        let full = self.count / LANES;
+        let tail = self.count % LANES;
+        for block in &self.blocks[..full] {
+            for lane in 0..LANES {
+                sum[0] += block[0][lane];
+                sum[1] += block[1][lane];
+                sum[2] += block[2][lane];
+            }
+        }
+        if tail > 0 {
+            let block = &self.blocks[full];
+            for lane in 0..tail {
+                sum[0] += block[0][lane];
+                sum[1] += block[1][lane];
+                sum[2] += block[2][lane];
+            }
         }
         let mut centers = [sum.map(|sum| sum / self.count as f32); PARTS];
         let mut nearest = vec![[f32::INFINITY; LANES]; self.blocks.len()];
@@ -50,8 +79,9 @@ impl Samples {
         }
         for part in 1..PARTS {
             let mut farthest = [f32::NEG_INFINITY; LANES];
+            let center = &centers[part - 1];
             for (block, nearest) in self.blocks.iter().zip(&mut nearest) {
-                let lengths = lengths(block, &centers[part - 1]);
+                let lengths = lengths(block, center);
                 for ((length, nearest), farthest) in lengths.iter().zip(nearest).zip(&mut farthest) {
                     let length = length.sqrt();
                     *nearest = if length < *nearest { length } else { *nearest };
@@ -72,14 +102,59 @@ impl Colors {
             return None;
         }
         let mut centers = samples.first_centers();
-        let mut owners = vec![[0; LANES]; samples.blocks.len()];
-        for _ in 0..ROUNDS {
+        let full = samples.count / LANES;
+        let tail = samples.count % LANES;
+        for _ in 0..ROUNDS - 1 {
             let (mut sums, mut counts) = ([[0.0_f32; 3]; PARTS], [0_u32; PARTS]);
-            for ((block, count), owners) in samples.blocks().zip(&mut owners) {
-                *owners = nearest(&centers, block);
-                for (lane, &owner) in owners.iter().enumerate().take(count) {
-                    add(&mut sums[owner as usize], sample(block, lane));
-                    counts[owner as usize] += 1;
+            for block in &samples.blocks[..full] {
+                let owners = nearest(&centers, block);
+                for lane in 0..LANES {
+                    let owner = owners[lane] as usize;
+                    sums[owner][0] += block[0][lane];
+                    sums[owner][1] += block[1][lane];
+                    sums[owner][2] += block[2][lane];
+                    counts[owner] += 1;
+                }
+            }
+            if tail > 0 {
+                let block = &samples.blocks[full];
+                let owners = nearest(&centers, block);
+                for lane in 0..tail {
+                    let owner = owners[lane] as usize;
+                    sums[owner][0] += block[0][lane];
+                    sums[owner][1] += block[1][lane];
+                    sums[owner][2] += block[2][lane];
+                    counts[owner] += 1;
+                }
+            }
+            for ((center, sum), count) in centers.iter_mut().zip(sums).zip(counts).filter(|(_, count)| *count > 0) {
+                *center = sum.map(|sum| sum / count as f32);
+            }
+        }
+        let mut owners = vec![[0_u8; LANES]; samples.blocks.len()];
+        {
+            let (mut sums, mut counts) = ([[0.0_f32; 3]; PARTS], [0_u32; PARTS]);
+            for (block, owner_slot) in samples.blocks[..full].iter().zip(&mut owners[..full]) {
+                let found = nearest(&centers, block);
+                *owner_slot = found;
+                for lane in 0..LANES {
+                    let owner = found[lane] as usize;
+                    sums[owner][0] += block[0][lane];
+                    sums[owner][1] += block[1][lane];
+                    sums[owner][2] += block[2][lane];
+                    counts[owner] += 1;
+                }
+            }
+            if tail > 0 {
+                let block = &samples.blocks[full];
+                let found = nearest(&centers, block);
+                owners[full] = found;
+                for lane in 0..tail {
+                    let owner = found[lane] as usize;
+                    sums[owner][0] += block[0][lane];
+                    sums[owner][1] += block[1][lane];
+                    sums[owner][2] += block[2][lane];
+                    counts[owner] += 1;
                 }
             }
             for ((center, sum), count) in centers.iter_mut().zip(sums).zip(counts).filter(|(_, count)| *count > 0) {
@@ -87,12 +162,24 @@ impl Colors {
             }
         }
         let (mut spreads, mut counts) = ([[0.0_f32; 6]; PARTS], [0_u32; PARTS]);
-        for ((block, count), owners) in samples.blocks().zip(&owners) {
-            for (lane, &owner) in owners.iter().enumerate().take(count) {
-                let (sample, center) = (sample(block, lane), centers[owner as usize]);
-                let [x, y, z]: [f32; 3] = std::array::from_fn(|axis| sample[axis] - center[axis]);
-                add(&mut spreads[owner as usize], [x * x, x * y, x * z, y * y, y * z, z * z]);
-                counts[owner as usize] += 1;
+        for (block, owners) in samples.blocks[..full].iter().zip(&owners[..full]) {
+            for lane in 0..LANES {
+                let owner = owners[lane] as usize;
+                let center = centers[owner];
+                let (x, y, z) = (block[0][lane] - center[0], block[1][lane] - center[1], block[2][lane] - center[2]);
+                add(&mut spreads[owner], [x * x, x * y, x * z, y * y, y * z, z * z]);
+                counts[owner] += 1;
+            }
+        }
+        if tail > 0 {
+            let block = &samples.blocks[full];
+            let owners = &owners[full];
+            for lane in 0..tail {
+                let owner = owners[lane] as usize;
+                let center = centers[owner];
+                let (x, y, z) = (block[0][lane] - center[0], block[1][lane] - center[1], block[2][lane] - center[2]);
+                add(&mut spreads[owner], [x * x, x * y, x * z, y * y, y * z, z * z]);
+                counts[owner] += 1;
             }
         }
         let mut colors =
@@ -135,15 +222,18 @@ impl Colors {
     }
 }
 
-pub fn block(labs: &[[f32; 3]]) -> Block {
-    let mut block = [[0.0; LANES]; 3];
-    labs.iter().enumerate().take(LANES).for_each(|(lane, &lab)| put(&mut block, lane, lab));
-    block
-}
-
-#[inline(always)]
-fn put(block: &mut Block, lane: usize, sample: [f32; 3]) {
-    block.iter_mut().zip(sample).for_each(|(lanes, value)| lanes[lane] = value);
+pub fn blocks_of(labs: &[[f32; 3]]) -> Vec<Block> {
+    let mut blocks = Vec::with_capacity(labs.len().div_ceil(LANES));
+    for chunk in labs.chunks(LANES) {
+        let mut b = [[0.0; LANES]; 3];
+        for (lane, &[l, a, c]) in chunk.iter().enumerate() {
+            b[0][lane] = l;
+            b[1][lane] = a;
+            b[2][lane] = c;
+        }
+        blocks.push(b);
+    }
+    blocks
 }
 
 #[inline(always)]
@@ -156,12 +246,15 @@ fn add<const COUNT: usize>(sum: &mut [f32; COUNT], values: [f32; COUNT]) {
     sum.iter_mut().zip(values).for_each(|(sum, value)| *sum += value);
 }
 
+#[inline(always)]
 fn nearest(centers: &[[f32; 3]; PARTS], block: &Block) -> [u8; LANES] {
-    let (mut owners, mut nearest) = ([0_u32; LANES], [f32::INFINITY; LANES]);
-    for (part, center) in centers.iter().enumerate() {
-        for ((length, owner), nearest) in lengths(block, center).iter().zip(&mut owners).zip(&mut nearest) {
-            let is_nearer = length < nearest;
-            *nearest = if is_nearer { *length } else { *nearest };
+    let mut owners = [0_u32; LANES];
+    let mut nearest = lengths(block, &centers[0]);
+    for part in 1..PARTS {
+        let lengths = lengths(block, &centers[part]);
+        for ((length, owner), near) in lengths.iter().zip(&mut owners).zip(&mut nearest) {
+            let is_nearer = length < near;
+            *near = if is_nearer { *length } else { *near };
             *owner = if is_nearer { part as u32 } else { *owner };
         }
     }

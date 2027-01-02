@@ -3,7 +3,7 @@ use crate::cut::Links;
 use crate::grid::Regions;
 use crate::patches::Patches;
 use crate::picture::Picture;
-use crate::saliency::{Saliency, threshold};
+use crate::saliency::{PARTS, Prepared, Saliency, threshold};
 use crate::{Stop, cut, work};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -33,22 +33,54 @@ pub struct Search {
 
 impl Search {
     pub fn new(picture: &Picture, has_points: bool, stop: Stop) -> Option<Self> {
-        let mut layers: [Option<Option<Saliency>>; 3] = [None, None, None];
-        work::each(layers.iter_mut().zip(PATCHES), |(layer, wanted)| {
+        let mut planes = [
+            Vec::with_capacity(picture.labs.len()),
+            Vec::with_capacity(picture.labs.len()),
+            Vec::with_capacity(picture.labs.len()),
+        ];
+        for &[l, a, b] in &picture.labs {
+            planes[0].push(l);
+            planes[1].push(a);
+            planes[2].push(b);
+        }
+        let mut prepared: [Option<Option<Prepared>>; 3] = [None, None, None];
+        work::each(prepared.iter_mut().zip(PATCHES), |(slot, wanted)| {
             if stop() {
                 return;
             }
-            let patches = Patches::new(picture, wanted);
-            *layer = if patches.count() < FEWEST_PATCHES {
-                Some(None)
-            } else {
-                Saliency::new(patches, &picture.is_clear, stop).map(Some)
-            };
+            let patches = Patches::new(picture, &planes, wanted);
+            *slot = if patches.count() < FEWEST_PATCHES { Some(None) } else { Some(Some(Saliency::prepare(patches))) };
         });
-        let layers = layers.into_iter().collect::<Option<Option<Vec<_>>>>()?;
+        drop(planes);
+        let prepared = prepared.into_iter().collect::<Option<Option<Vec<_>>>>()?;
         let mut search =
             Self { layers: Vec::new(), links: Vec::new(), labels: vec![0; picture.grid.count()], is_exact: false };
-        let Some(layers) = layers else { return Some(search) };
+        let Some(prepared) = prepared else { return Some(search) };
+        let mut part_results: [[Option<Vec<f32>>; PARTS]; 3] = [const { [const { None }; PARTS] }; 3];
+        let tasks: Vec<(usize, usize, &mut Option<Vec<f32>>)> = part_results
+            .iter_mut()
+            .enumerate()
+            .rev()
+            .flat_map(|(layer, slots)| slots.iter_mut().enumerate().map(move |(part, slot)| (layer, part, slot)))
+            .collect();
+        work::each(tasks, |(layer, part, slot)| {
+            if stop() {
+                return;
+            }
+            *slot = prepared[layer].paths_part(part, stop);
+        });
+        let part_results: Vec<[Vec<f32>; PARTS]> = part_results
+            .into_iter()
+            .map(|slots| {
+                let v: Option<Vec<Vec<f32>>> = slots.into_iter().collect();
+                v.and_then(|v| v.try_into().ok())
+            })
+            .collect::<Option<Vec<_>>>()?;
+        let mut layers: [Option<Saliency>; 3] = [None, None, None];
+        work::each(layers.iter_mut().zip(prepared.into_iter().zip(&part_results)), |(slot, (prep, parts))| {
+            *slot = Some(Saliency::finish(prep, parts, &picture.is_clear));
+        });
+        let layers: Vec<Saliency> = layers.into_iter().collect::<Option<Vec<_>>>()?;
         if picture.has_clear_ground {
             let opaque: Vec<bool> = picture.is_clear.iter().map(|&is_clear| !is_clear).collect();
             let labels = parts(picture, &opaque, |_, _| true);
@@ -186,7 +218,16 @@ fn filled(mask: &[bool], picture: &Picture) -> Vec<bool> {
     let (outside, holes): (Vec<&[u32]>, Vec<&[u32]>) = (regions.iter().filter(|places| !mask[places[0] as usize]))
         .partition(|places| places.iter().any(|&place| picture.grid.is_edge(place as usize)));
     let mut result = mask.to_vec();
-    let mut tones = vec![0_usize; 1 << 15];
+    if holes.is_empty() {
+        return result;
+    }
+    if !holes.iter().any(|places| places.len() * 1500 >= mask.len()) {
+        for places in holes {
+            places.iter().for_each(|&place| result[place as usize] = true);
+        }
+        return result;
+    }
+    let mut tones = vec![0_u32; 1 << 15];
     let tone = |place: u32| {
         let steps = picture.labs[place as usize].map(|value| ((value / TONE_STEP).floor() as i32 + 16) & 31);
         (steps[0] << 10 | steps[1] << 5 | steps[2]) as usize
@@ -194,8 +235,12 @@ fn filled(mask: &[bool], picture: &Picture) -> Vec<bool> {
     outside.iter().copied().flatten().for_each(|&place| tones[tone(place)] += 1);
     let total: usize = outside.iter().map(|places| places.len()).sum();
     for places in holes {
-        let alike = places.iter().filter(|&&place| tones[tone(place)] * 300 > total).count();
-        if places.len() * 1500 < mask.len() || alike * 2 < places.len() {
+        if places.len() * 1500 < mask.len() {
+            places.iter().for_each(|&place| result[place as usize] = true);
+            continue;
+        }
+        let alike = places.iter().filter(|&&place| (tones[tone(place)] as usize) * 300 > total).count();
+        if alike * 2 < places.len() {
             places.iter().for_each(|&place| result[place as usize] = true);
         }
     }

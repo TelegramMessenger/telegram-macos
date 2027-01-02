@@ -6,6 +6,10 @@ const MOST_THREADS: usize = 8;
 pub fn each<Item: Send>(items: impl IntoIterator<Item = Item, IntoIter: Send>, work: impl Fn(Item) + Sync) {
     let items = items.into_iter();
     let wanted = items.size_hint().0.min(threads());
+    if wanted <= 1 {
+        items.for_each(work);
+        return;
+    }
     let items = Mutex::new(items);
     let next = || items.lock().ok().and_then(|mut items| items.next());
     let run = || {
