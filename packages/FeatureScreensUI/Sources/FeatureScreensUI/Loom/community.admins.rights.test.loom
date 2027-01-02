@@ -32,6 +32,18 @@ test "a community admin waits for the answer" {
     expectCall("peers.setCommunityAdmin", count: 0)
 }
 
+test "a second Dismiss during the question does not ask or dismiss again" {
+    scenario("slowConfirmed")
+    handle("open", args: ["dismiss"])
+    handle("open", args: ["dismiss"])
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("peers.setCommunityAdmin", args: ["42", "7", nil, true], count: 1)
+    advance(100)
+    expectCall("ui.ask", count: 1)
+    expectCall("peers.setCommunityAdmin", count: 1)
+}
+
 test "a community admin goes after a yes" {
     scenario("confirmed")
     handle("open", args: ["dismiss"])

@@ -17,6 +17,7 @@ import removals from "telegram:removals"
 
 state gallery = ["ready": false, "items": [], "phase": 0] from themes.wallpaperGallery()
 state removedIds = []
+state asking = false
 state chat = false
 
 func canPreview(item) = item.kind == "photo" || item.kind == "pattern" || item.kind == "color" || item.kind == "gradient"
@@ -39,9 +40,12 @@ on imported(status) {
 on close() { themes.cancelWallpaperImport(); ui.done() }
 on deleteWallpaper(id) {
     let item = find(visibleItems(), item => item.id == id)
-    if item != nil && canDelete(item) {
-        let answer = await ui.ask(removals.wallpaper())
-        if answer.ok && any(visibleItems(), item => item.id == id && canDelete(item)) {
+    if item != nil && canDelete(item) && !asking {
+        asking = true
+        var answer = nil
+        try { answer = await ui.ask(removals.wallpaper()) } catch _ {}
+        asking = false
+        if answer != nil && answer.ok && any(visibleItems(), item => item.id == id && canDelete(item)) {
             removedIds = removedIds + [id]
             themes.deleteWallpaper(id)
         }

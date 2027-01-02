@@ -1,5 +1,6 @@
 {
  "scenarios": {
-  "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}}
+  "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
+  "slowConfirmed": {"libraries": {"ui.ask": {"value": {"ok": true}, "delayMs": 100}}}
  }
 }
