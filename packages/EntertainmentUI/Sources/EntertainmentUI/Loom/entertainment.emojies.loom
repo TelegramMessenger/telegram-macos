@@ -160,7 +160,9 @@ func animatedCellWidth(isBig) = packs.gridCellWidth(width, packs.gridInset(isPop
 func sectionHeaderLeading() = isPopup() ? 4 : pickerHeadingHeight > 0 ? emojiGridInset + 8 : round(emojiGridInset + max(0, (unicodeCellWidth() - 30) / 2))
 func gridEdge() = isPopup() ? 0 : emojiGridInset
 func searchFieldHeight() = pickerSearchHeight
-func tabHighlightSize() = isPopup() ? 28 : pickerTabWidth
+func tabHighlightSize() = isPopup() || catalog.desktopPicker() ? 28 : pickerTabWidth
+func hoverPlate() = catalog.desktopPicker() ? [34, 32] : [30, 30]
+func showsHoverPlate() = !catalog.desktopPicker() || !isPopup()
 func messageEffectSection(id, items, isBig) = [
     "id": "set_" + id, "kind": "animatedBlock", "packId": id, "title": "", "isBig": isBig,
     "isInstalled": true, "hasPremium": any(items, i => i.isPremium), "groupEmojiPack": false,
@@ -745,7 +747,7 @@ component TabsBar(footer, entries) {
                                 let segSelected = activeSegment == seg.id
                                 ZStack {
                                     if segSelected {
-                                        PickerFill(tone: selectionTone()).frame(width: 30, height: 30).matchedGeometry("segsel").animation(duration: 0.2, curve: "easeOut")
+                                        PickerFill(tone: selectionTone()).frame(width: min(30, tabHighlightSize()), height: min(30, tabHighlightSize())).matchedGeometry("segsel").animation(duration: 0.2, curve: "easeOut")
                                     }
                                     TintedIcon(name: segSelected ? seg.activeIcon : seg.icon, ink: segSelected ? tabTints().activeIcon : tabTints().icon, size: 24)
                                 }.frame(width: tabWidth(), height: 36).pixelCenter().id("segTab." + str(seg.id))
@@ -793,7 +795,7 @@ component SearchBar() {
             if selectedCategory != "" {
                 let backIcon = "frames:app.emoji_category_search_to_arrow:once:tint"
                 IconButtonFrame(image: backIcon) {
-                    TintedMedia(name: backIcon, ink: "grayIcon@0.8").frame(width: 18, height: 18)
+                    TintedMedia(name: backIcon, ink: catalog.quietIcon()).frame(width: 18, height: 18)
                 }.frame(width: pickerSearchHeight, height: pickerSearchHeight).margin(trailing: 5).pixelCenter().pressScale(1.03).pressOpacity(1)
                     .id("closeCategory").accessibility(l10n("VoiceOver.Common.Back"), role: "button")
                     .onTap { emit("closeCategory") }
@@ -810,7 +812,7 @@ component SearchBar() {
                         let isSel = selectedCategory == cat.id
                         ZStack {
                             if isSel {
-                                PickerFill(tone: selectionTone()).frame(width: 25, height: 25)
+                                PickerFill(tone: catalog.desktopPicker() ? "selection" : selectionTone()).frame(width: 25, height: 25)
                             }
                             if cat.icon != "" {
                                 TintedIcon(name: cat.icon, ink: tints().icon, size: 22)
@@ -838,7 +840,7 @@ component UnicodeCell(item, isRecent, cellW) {
     let selected = order != nil || cursor.item.id == item.id
     ZStack {
         if selected || hoveredCell == cellId {
-            PickerFill(tone: selected ? "selection" : "tab").frame(width: 30, height: 30)
+            PickerFill(tone: selected ? "selection" : "cell").frame(width: hoverPlate()[0], height: hoverPlate()[1])
         }
         TintedLabel(text: item.emoji, font: 26).scale(order != nil ? 0.8 : 1)
         if order != nil {
@@ -872,9 +874,11 @@ component AnimatedSectionHeader(section, title) {
     let fixed = pickerHeadingHeight > 0 && !isPopup()
     let action = packAction(section)
     let packId = visiblePackId(section)
+    let locked = packHeaderLocked(section) && action != ""
+    let edges = catalog.desktopPicker() && !isPopup()
     HStack(spacing: 4) {
-        HStack(spacing: 4) {
-            if packHeaderLocked(section) && action != "" {
+        HStack(spacing: edges && locked ? 7 : 4) {
+            if locked {
                 Icon("theme:Icon_EmojiLock:grayIcon", size: 12)
             }
             PickerHeadingText(title: title)
@@ -893,12 +897,12 @@ component AnimatedSectionHeader(section, title) {
         } else if action == "add" {
             let actionTitle = l10n("Stickers.SearchAdd")
             ButtonSurface(variant: .picker, title: actionTitle) {
-                Label(actionTitle, role: "calloutStrong", tone: "onAccent")
-            }.padding(h: 10, v: 5)
+                Label(actionTitle, role: edges ? "textMedium" : "calloutStrong", tone: "onAccent")
+            }.padding(h: edges ? 12 : 10, v: edges ? 3 : 5)
                 .pressScale(1.03).pressOpacity(1).id("headerAction." + section.packId)
                 .onTap { emit("headerAction", section) }
         }
-    }.padding(leading: sectionHeaderLeading(), trailing: isPopup() ? 10 : 15, top: fixed ? 0 : 5, bottom: fixed ? 0 : action != "" ? 10 : 7).frame(height: headingHeight(action) - (fixed ? 0 : 7)).fillWidth()
+    }.padding(leading: edges && locked ? 7 : sectionHeaderLeading(), trailing: isPopup() ? 10 : edges ? 7 : 15, top: fixed ? 0 : 5, bottom: fixed ? 0 : action != "" ? 10 : 7).frame(height: headingHeight(action) - (fixed ? 0 : 7)).fillWidth()
 }
 
 component AnimatedSectionBlock(section, order) {
@@ -923,8 +927,8 @@ component AnimatedSectionBlock(section, order) {
                     for item, index in items key item.id {
                         let cellId = "a." + section.id + "." + item.id
                         ZStack {
-                            if hoveredCell == cellId && selections[index].selected == "" {
-                                PickerFill(tone: "tab").frame(width: 30, height: 30)
+                            if hoveredCell == cellId && selections[index].selected == "" && showsHoverPlate() {
+                                PickerFill(tone: "cell").frame(width: hoverPlate()[0], height: hoverPlate()[1])
                             }
                             EmojiCell(
                                 sectionId: section.id, packId: visiblePackId(section), isBig: section.isBig, isRecent: section.isRecent,

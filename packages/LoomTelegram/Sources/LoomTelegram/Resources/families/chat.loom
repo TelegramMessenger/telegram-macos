@@ -3135,7 +3135,7 @@ component StickerCategories(category, categoryOrder, selectionFill) {
                 if item.icon != nil {
                     Icon(item.icon, size: 23).contentMode("center")
                 } else {
-                    Media(item.media ?? ("stickerPanel:g:" + item.id)).frame(width: 23, height: 23).color(.grayIcon, opacity: 0.8)
+                    Media(item.media ?? ("stickerPanel:g:" + item.id)).frame(width: 23, height: 23).color(.grayIcon, opacity: pickerLayout == 1 ? 1 : 0.8)
                 }
             }.frame(width: 30, height: 30).id("category." + item.id)
                 .accessibility(item.title, role: "button")
@@ -4097,6 +4097,34 @@ component VoiceRecordingLockGroup(s, opacity, duration) {
         .opacity(opacity)
         .animation(duration: duration, curve: "easeOut")
         .glassGroup(spacing: 1)
+}
+component MentionSuggestionRow(row, detail, badge, on, hot, width) {
+    let limit = width - 57
+    RowBackdrop(variant: .suggestion, height: row.height, fill: on ? "listSelection" : (hot ? "track" : "clear")) {
+        Avatar(image: row.avatar, size: 30).margin(leading: 7)
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 4, alignment: .center) {
+                InputContextLine(row.title, "regular", on ? "listSelectionText" : "text", badge == "" ? limit : limit - 4 - imageSize(badge)[0])
+                if badge != "" { Icon(name: badge) }
+            }
+            if detail != "" {
+                InputContextLine(detail, "regular", on ? "listSelectionGray" : "secondary", limit)
+            }
+        }.frame(height: row.height).pixelCenter(detail == "" ? "round" : true).margin(leading: 47)
+    }
+}
+component CommandSuggestionRow(row, on, width) {
+    RowBackdrop(variant: .suggestion, height: row.height, fill: on ? "listSelection" : "clear") {
+        Avatar(image: row.avatar, size: 30).margin(leading: 10)
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .bottomLeading) {
+                InputContextLine("/" + row.command, "medium", on ? "listSelectionText" : "text", width - 60)
+            }.frame(height: 20)
+            ZStack(alignment: .topLeading) {
+                InputContextLine(row.detail, "regular", on ? "listSelectionGray" : "secondary", width - 60)
+            }.frame(height: 20)
+        }.margin(leading: 50)
+    }
 }
 component HashtagSuggestionRow(title, titleColor, limit, height, fill) {
     ZStack(alignment: .leading) {

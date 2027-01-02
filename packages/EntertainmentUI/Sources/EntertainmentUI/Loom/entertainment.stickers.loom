@@ -601,8 +601,7 @@ on prepare() {
 
 component StickerCell(section, item, column) {
     let media = cellMedia(section, item)
-    TintedMedia(name: app.rowContent(media, packs.epoch ?? 0, cellSide()) ?? media, ink: "text")
-        .frame(width: cellSide(), height: cellSide())
+    PickerSticker(name: app.rowContent(media, packs.epoch ?? 0, cellSide()) ?? media, side: cellSide())
         .margin(leading: cellLeading(column) + (item.w >= 1 && item.w >= item.h ? 0 : floor((cellSide() - cellFitted(item).w) / 2)),
                 top: cellTop() + (item.h >= 1 && item.h >= item.w ? 0 : floor((cellSide() - cellFitted(item).h) / 2)))
         .id(section.cellPrefix + item.id)
@@ -615,9 +614,10 @@ component StickerCell(section, item, column) {
 }
 
 component CreateTile(cell) {
-    Surface(role: "surface", shape: "tile") {
-        Surface(role: "accent", shape: "capsule") {}.frame(width: 16, height: 2)
-        Surface(role: "accent", shape: "capsule") {}.frame(width: 2, height: 16)
+    let plus = desktopCells() ? 22 : 16
+    Surface(role: "surface", shape: desktopCells() ? "capsule" : "tile") {
+        Surface(role: "accent", shape: "capsule") {}.frame(width: plus, height: 2)
+        Surface(role: "accent", shape: "capsule") {}.frame(width: 2, height: plus)
     }.frame(width: cellSide(), height: cellSide())
         .margin(leading: cellLeading(0), top: cellTop())
         .id(cell.id)

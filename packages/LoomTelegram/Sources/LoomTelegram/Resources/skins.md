@@ -152,6 +152,8 @@ The integer keys in `style.tokens` follow these ranges.
 | dataStorageLayout | 0–1 | Group automatic downloads by chat type and use compact storage controls. |
 | notificationSettingsLayout | 0–1 | Give notification categories separate sound and tone controls and full-sized exception rows. |
 | mediaSendDialog | 0–1 | Use the compact media preview with caption and dialog actions (1). Defaults to 0. |
+| suggestionsLayout | 0–1 | Show the people, hashtags, commands and stickers suggested while typing in a list as wide as the chat that stands on the input field, with rows of 40 points (1). Emoji keep a small card of their own. Defaults to 0. |
+| pickerLayout | 0–1 | Draw the panel of emoji, stickers and GIFs as Telegram Desktop does (1): a plate of 34 by 32 points under the emoji and one under the sticker that the pointer is on, a plate of 28 points under the chosen category, grey icons at full strength, the lock and the Add button of a set nearer to the edges. Defaults to 0. |
 | chatThemePanelHeight | 160–320 | Height of the chat's Select Theme panel with its margins; the messages end above it. Defaults to 230. |
 | chatThemePreviewWidth, chatThemePreviewHeight | 60–120, 60–140 | Size of a theme preview in that panel. Defaults to 70 by 80; every tile is 10 points wider and higher. |
 | themePreviewHeight | 55–120 | Height of a theme preview in the settings; it is 80 points wide. Defaults to 55. |
