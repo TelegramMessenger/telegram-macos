@@ -64,3 +64,10 @@ fn a_class_command_is_drawn_in_every_place() {
         }
     }
 }
+
+#[test]
+fn a_grave_accent_command_in_text_draws_the_marked_letter() {
+    for (latex, same) in [("\\text{tr\\`es}", "\\text{très}"), ("\\text{\\`{a}}", "\\text{à}")] {
+        assert_eq!(shapes(latex), shapes(same), "{latex:?}");
+    }
+}

@@ -267,7 +267,7 @@ impl<'a> Reader<'a> {
         if name.is_empty() {
             match self.take() {
                 Some(Sign::Ascii(byte)) if b"{}$#%&_| ,>:;!\\".contains(&byte) => {}
-                Some(Sign::Ascii(byte)) if self.keeps_spaces && b"'\".^~=(".contains(&byte) => {}
+                Some(Sign::Ascii(byte)) if self.keeps_spaces && b"'`\".^~=(".contains(&byte) => {}
                 Some(Sign::Other) if &self.source[start..self.at] == "\u{37E}" => {}
                 _ => self.at = start,
             }
