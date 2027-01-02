@@ -191,6 +191,7 @@ SUITES = [
     {"crate": "drawn-effects", "suite": "telegram-drawn-effects", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "localized-format", "suite": "telegram-localized-format", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "video-captions", "suite": "video-captions", "submodules": ["packages/Loom", "submodules/tlottie"]},
+    {"crate": "export-archive", "suite": "telegram-export-archive", "submodules": ["packages/Loom", "submodules/tlottie"]},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]

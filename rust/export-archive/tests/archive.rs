@@ -114,6 +114,21 @@ fn an_export_holds_the_page_and_unreadable_names() {
     }
     assert!(page.contains("<title>Telegram Export</title>") && page.contains("Content-Security-Policy"));
     assert_eq!(page.matches("<script").count(), 2);
+    assert!(page.contains("\"format\":1"));
+    let export_start = page.find("\"export\":\"").expect("export id") + "\"export\":\"".len();
+    let export_id = &page[export_start..export_start + 32];
+    assert!(export_id.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')));
+    assert_eq!(&page[export_start + 32..export_start + 33], "\"");
+}
+
+#[test]
+fn source_files_are_removed_as_they_are_encrypted() {
+    let work = Folder::new("remove-source");
+    let source = work.folder("source");
+    make_tree(&source);
+    let settings = Settings { removes_source_files: true, ..fast(NAME, PASSWORD) };
+    write(&source, &work.folder("out"), &settings, &mut TestHost::new(15)).expect("an export");
+    assert_eq!(files(&source), Vec::<String>::new());
 }
 
 #[test]

@@ -31,7 +31,7 @@
   "packages/ChatCore:sources": 13426,
   "packages/ChatCore:tests": 1898,
   "packages/ChatExportUI:sources": 3790,
-  "packages/ChatExportUI:tests": 2564,
+  "packages/ChatExportUI:tests": 2048,
   "packages/ChatHeaderPanels:sources": 3607,
   "packages/ChatHeaderPanels:tests": 230,
   "packages/ChatHistoryModel:sources": 4901,
