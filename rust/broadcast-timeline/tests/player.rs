@@ -16,7 +16,7 @@ struct Live {
 
 impl Live {
     fn new(format: Format) -> Self {
-        let look = Look { now: 100.0, ..Look::default() };
+        let look = Look { now: 100.0, answer: 0.1, ..Look::default() };
         Self { player: Player::new(format), look, loads: Vec::new(), timers: Vec::new() }
     }
 
@@ -92,11 +92,16 @@ fn delivers(orders: &[Order]) -> usize {
     orders.iter().filter(|order| **order == Order::Deliver).count()
 }
 
-fn sampled(orders: &[Order]) -> f64 {
-    let sample = orders
-        .iter()
-        .find_map(|order| if let Order::Sample { duration_ms, .. } = order { Some(*duration_ms) } else { None });
-    sample.expect("a sample")
+fn sampled(orders: &[Order]) -> Vec<(f64, bool)> {
+    let sample = |order: &Order| match order {
+        Order::Sample { seconds, was_idle, .. } => Some((*seconds, *was_idle)),
+        _ => None,
+    };
+    orders.iter().filter_map(sample).collect()
+}
+
+fn answered(orders: &[Order]) -> Vec<f64> {
+    orders.iter().filter_map(|order| if let Order::Answered { ms } = order { Some(*ms) } else { None }).collect()
 }
 
 fn slow(orders: &[Order]) -> Vec<Slow> {
@@ -238,7 +243,9 @@ fn a_part_that_is_not_ready_is_asked_again_after_a_tenth() {
     let mut live = Live::started(Format::Unified, 99_000);
     for _ in 0..1000 {
         let (id, part) = live.loads.remove(0);
-        assert_eq!(live.tell(Event::NotReady { id }), [Order::Wait { id, seconds: 0.1 }]);
+        let mut orders = live.tell(Event::NotReady { id });
+        orders.retain(|order| !matches!(order, Order::Answered { .. }));
+        assert_eq!(orders, [Order::Wait { id, seconds: 0.1 }]);
         assert_eq!(live.fire(0.1), [Order::Load { id, part }]);
         live.loads.rotate_right(1);
     }
@@ -313,31 +320,40 @@ fn a_stream_never_asks_for_a_thumbnail() {
 }
 
 #[test]
-fn a_sample_lasts_at_least_fifty_milliseconds() {
-    for (charged, duration_ms) in [(0.0, 50.0), (0.1, 50.0), (0.15, 50.0), (0.151, 51.0)] {
-        let orders = Live::started(Format::Unified, 99_000).loaded(charged);
-        assert!((sampled(&orders) - duration_ms).abs() < 1e-9, "{charged}: {orders:?}");
-    }
-}
-
-#[test]
-fn the_first_sample_starts_from_half_a_megabit() {
-    let orders = Live::started(Format::Unified, 99_000).loaded(0.2);
-    assert_eq!(orders[0], Order::Sample { duration_ms: 100.0, bytes: 1000, first: 500_000.0 });
-}
-
-#[test]
-fn the_answer_time_is_at_least_five_milliseconds() {
-    for (answer, duration_ms) in [(0.0, 995.0), (0.005, 995.0), (0.006, 994.0)] {
+fn a_sample_is_what_its_parts_paid() {
+    for (charged, was_idle) in [(0.0, true), (0.151, true), (1.0, false)] {
         let mut live = Live::started(Format::Unified, 99_000);
-        let (id, _) = live.loads.remove(0);
-        live.look.now += answer;
-        live.tell(Event::NotReady { id });
-        let (other, _) = live.loads.remove(0);
-        live.tell(Event::NotReady { id: other });
-        live.fire(0.1);
-        assert!((sampled(&live.loaded(1.0)) - duration_ms).abs() < 1e-6, "{answer}");
+        let first = live.loaded(charged);
+        let second = live.loaded(charged);
+        assert_eq!(sampled(if was_idle { &first } else { &second }), [(charged, was_idle)]);
     }
+}
+
+#[test]
+fn an_answer_without_a_part_is_an_answer_time() {
+    let mut live = Live::started(Format::Unified, 99_000);
+    live.look.now += 0.006;
+    let (id, _) = live.loads.remove(0);
+    let orders = live.tell(Event::NotReady { id });
+    let [Order::Answered { ms }, Order::Wait { .. }] = orders[..] else { panic!("{orders:?}") };
+    assert!((ms - 6.0).abs() < 1e-6, "{ms}");
+    let (other, _) = live.loads.remove(0);
+    assert_eq!(answered(&live.tell(Event::NotReady { id: other })), []);
+}
+
+#[test]
+fn a_part_told_between_orders_waits_for_them() {
+    let mut live = Live::started(Format::Listener, 100_000);
+    let first = live.take(97_000, true);
+    let event = Event::Loaded { id: first, bytes: 10, charged: 0.1, audio_duration_ms: Some(1000) };
+    let order = live.player.step(event, live.look);
+    assert!(matches!(order, Order::Sample { .. }));
+    for told in [Event::Name { place: 0 }, Event::Speaker { name: 0, channel: 7 }] {
+        assert_eq!(live.player.step(told, live.look), Order::Rest);
+    }
+    let rest = live.tell(Event::Continue { quality: None });
+    assert_eq!(delivers(&rest), 1);
+    assert!(plays(&rest));
 }
 
 #[test]
@@ -420,7 +436,7 @@ fn a_better_part_is_no_sample_of_another_network() {
         assert_eq!(live.loads.iter().map(|(_, part)| *part).collect::<Vec<_>>(), [part]);
         live.look.network = network;
         let orders = live.bring(99_000, false);
-        assert_eq!(orders.iter().filter(|order| matches!(order, Order::Sample { .. })).count(), samples, "{network}");
+        assert_eq!(sampled(&orders).len(), samples, "{network}");
         assert_eq!(delivers(&orders), 1);
     }
 }
@@ -528,15 +544,10 @@ fn a_second_answer_is_no_answer_time() {
     live.tell(Event::NotReady { id });
     live.look.now += 0.1;
     live.tell(Event::Timer { id });
-    for away in [0.2, 0.5] {
+    let answers = [0.2, 0.5].map(|away| {
         live.look.now += away;
-        live.tell(Event::NotReady { id });
-    }
-    live.tell(Event::Loaded { id, bytes: 1000, charged: 0.0, audio_duration_ms: None });
-    live.look.now += 1.0;
-    live.loads.clear();
-    live.tell(Event::Channels);
-    assert_eq!(live.asked(), [100_000]);
-    let orders = live.loaded(1.0);
-    assert!((sampled(&orders) - 800.0).abs() < 1e-6, "{orders:?}");
+        answered(&live.tell(Event::NotReady { id }))
+    });
+    let [[ms], []] = [&answers[0][..], &answers[1][..]] else { panic!("{answers:?}") };
+    assert!((ms - 200.0).abs() < 1e-6, "{ms}");
 }
