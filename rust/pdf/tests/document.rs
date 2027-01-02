@@ -232,6 +232,18 @@ fn a_pattern_inside_a_soft_mask_is_placed_by_the_mask_form() {
 }
 
 #[test]
+fn latin_widths_of_a_unicode_cmap_are_listed_by_character_id() {
+    for (name, ordering, second) in [("UniGB-UCS2-H", "GB1", "0042"), ("UniJIS-UCS2-H", "Japan1", "005C")] {
+        let font = format!(
+            "<</Type/Font/Subtype/Type0/BaseFont/A/Encoding/{name}/DescendantFonts[<</Subtype/CIDFontType0/BaseFont/A/CIDSystemInfo<</Ordering({ordering})>>/DW 1000/W[34[200 200]97[200]]>>]>>"
+        );
+        let text = format!("BT /F 10 Tf <0041{second}> Tj ET");
+        let data = file(&text, "/Font<</F 5 0 R>>", "", &[(font.as_str(), None)], 40, 20, "");
+        check(&data, &[(1, 15, BLACK), (3, 15, BLACK), (6, 15, WHITE), (12, 15, WHITE)], 3);
+    }
+}
+
+#[test]
 fn text_is_drawn_and_read() {
     let fonts = "/Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding/FirstChar 65/Widths[1000 1000 1000]>>>>";
     let data = file("1 0 0 rg BT /F 10 Tf 0 10 Td (AB) Tj 0 -10 Td [(A) -1000 (C)] TJ ET", fonts, "", &[], 40, 20, "");

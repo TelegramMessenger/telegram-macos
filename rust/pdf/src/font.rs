@@ -572,14 +572,18 @@ impl<'a> Font<'a> {
         Some(letter)
     }
 
+    /// The number a CID font lists the width of a letter under.
+    fn counted(&self, character: i64, code: i64) -> i64 {
+        let roman = (character == code && !self.ordering.is_empty()).then(|| self.encoding.roman(code));
+        roman.flatten().unwrap_or(character)
+    }
+
     fn keyed_letter(&self, code: i64, size: usize, budget: &mut Budget<'_>) -> Letter {
         let map = &self.encoding;
         let character = map.character(code, size);
-        let width = if map.is_mixed && character == 0 {
-            if size == 1 { 0.5 } else { 1. }
-        } else {
-            self.metrics.width(character)
-        };
+        let counted = self.counted(character, code);
+        let width =
+            if map.is_mixed && character == 0 { if size == 1 { 0.5 } else { 1. } } else { self.metrics.width(counted) };
         let key = character
             | if map.is_unicode || map.is_mixed || map.has_encoding() || self.unicode.is_some() {
                 code << 24
@@ -588,7 +592,7 @@ impl<'a> Font<'a> {
             };
         let (advance, origin) = if self.is_vertical {
             let (step, top) = self.metrics.default_vertical;
-            self.metrics.vertical.get(&character).copied().unwrap_or((step, [width / 2., top]))
+            self.metrics.vertical.get(&counted).copied().unwrap_or((step, [width / 2., top]))
         } else {
             (width, [0.; 2])
         };
@@ -659,7 +663,7 @@ impl<'a> Font<'a> {
                     }
                     None => return None,
                 };
-                let width = if self.encoding.is_mixed { 1. } else { self.metrics.width(id as i64) };
+                let width = if self.encoding.is_mixed { 1. } else { self.metrics.width(self.counted(id as i64, code)) };
                 fonts.iter().find_map(|font| font.outline(ch, width))
             }
         }
