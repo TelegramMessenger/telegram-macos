@@ -1135,3 +1135,15 @@ test "search row menu selection and hover forward to the host under distinct eve
     expectEvent("searchMenuHighlight", args: [["sound", "modern:1"]], count: 1)
     expectEvent("searchMenuHover", count: 0)
 }
+
+test "Return opens the first match after the highlighted row leaves the results" {
+    handle("setResults", args: [[["id": "a", "kind": "peer", "height": 50], ["id": "b", "kind": "peer", "height": 50]]])
+    handle("moveResult", args: ["down"])
+    handle("moveResult", args: ["down"])
+    expect(highlighted == "b")
+    handle("setResults", args: [[["id": "a", "kind": "peer", "height": 50], ["id": "b", "kind": "peer", "height": 50], ["id": "c", "kind": "peer", "height": 50]]])
+    expect(highlighted == "b")
+    handle("setResults", args: [[["id": "a", "kind": "peer", "height": 50], ["id": "c", "kind": "peer", "height": 50]]])
+    handle("chooseResult", args: [nil, false, true])
+    expect(keyboardTarget == "a")
+}
