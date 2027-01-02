@@ -934,6 +934,7 @@ impl Session {
     }
 
     fn duplicate(&mut self, id: i64, new: i64, out: &mut Outcome) {
+        self.finish_text(true);
         let Some(mut copy) = self.editing.entity(id).cloned() else { return };
         if matches!(copy.content, Content::Link { .. }) && !self.can_add(false, out) {
             return;
