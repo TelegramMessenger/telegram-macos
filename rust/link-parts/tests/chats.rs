@@ -387,6 +387,8 @@ fn a_message_link_keeps_its_poll_option() {
         assert_eq!(tg(&format!("privatepost?channel=123&post=42&{query}")), post("_private_123", 42, option));
     }
     assert_eq!(tg("resolve?domain=alice&option=AQ"), peer("alice"));
+    assert_eq!(web("c/123?option=AQ"), Some(Link::Resolved { name: "_private_123".into(), post: None, opens_profile: false, action: None }));
+    assert_eq!(web("c/123/0?option=AQ"), post("_private_123", 0, None));
     let bytes = Some(Action::PollOption(vec![0xfb, 0xff, 0xbf]));
     assert_eq!(web("alice/42?option=-_-_"), post("alice", 42, bytes.clone()));
     assert_eq!(web("alice/42?option=%2B/%2B/"), post("alice", 42, bytes.clone()));
@@ -401,6 +403,9 @@ fn a_message_link_keeps_its_media_time() {
     assert_eq!(web("c/123/42?t=10%3A23"), post("_private_123", 42, seek(623)));
     assert_eq!(tg("privatepost?channel=123&post=42&t=90"), post("_private_123", 42, seek(90)));
     assert_eq!(tg("resolve?domain=alice&t=90"), peer("alice"));
+    assert_eq!(web("c/123?t=30"), Some(Link::Resolved { name: "_private_123".into(), post: None, opens_profile: false, action: None }));
+    assert_eq!(web("c/123/0?t=30"), post("_private_123", 0, None));
+    assert_eq!(web("c/123/-5?t=30"), post("_private_123", -5, None));
     assert_eq!(tg("resolve?domain=alice&post=42&t=oops"), post("alice", 42, None));
     assert_eq!(tg("resolve?domain=alice&post=42&t=10:23&start=abc"), post("alice", 42, Some(start("abc"))));
     assert_eq!(web("alice/42?t=10:23"), post("alice", 42, seek(623)));

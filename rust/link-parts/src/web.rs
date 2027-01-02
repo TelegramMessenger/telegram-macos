@@ -1,4 +1,4 @@
-use crate::action::{Action, chat_action, media_action, message_action};
+use crate::action::{Action, chat_action, media_action};
 use crate::query::Query;
 use crate::send_grams::{self, SendGrams};
 use crate::text::{after, cut_at, find, is_digit, replaced, split, until, without_last_slash};
@@ -218,7 +218,7 @@ fn message_link(parts: &[&str], query: &Query, options: Options) -> Option<Link>
                 if query.has_flag("boost") {
                     return Link::Named(Named::Boost, name.clone());
                 }
-                Link::Resolved { name: name.clone(), post, opens_profile: false, action: message_action(query) }
+                Link::Resolved { name: name.clone(), post, opens_profile: false, action: media_action(post, query) }
             }),
         );
     }
