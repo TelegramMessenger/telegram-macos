@@ -91,7 +91,7 @@ final class PortablePageStrip: PageStrip {
     private final class Turn {
         var neighbour: Neighbour?
         var otherHolder: LoomHostView?
-        var swipe: LoomSwipeTracker?
+        var swipe: LoomSwipeUpdate?
         var scrolls: LoomEventMonitor?
     }
 
@@ -169,51 +169,46 @@ final class PortablePageStrip: PageStrip {
     }
 
     fileprivate func startsSwipe(_ event: LoomInputEvent) -> Bool {
-        guard event.eventPhase == .began, LoomSwipeTracker.begins(scrollingDeltaX: event.scrollingDeltaX, scrollingDeltaY: event.scrollingDeltaY) else { return false }
+        guard event.eventPhase == .began else { return false }
+        let swipe = Self.advance(.init(), event)
+        guard swipe.starts else { return false }
         let turn = begin()
-        follow(LoomSwipeTracker(fingerDelta: Self.fingers(event), at: event.timestamp), in: turn, turned: true)
+        follow(swipe, in: turn, turned: true)
         turn.scrolls = LoomPlatformView.input.monitor([.scroll]) { [weak self] in self?.tracksSwipe($0) == true }
         return true
     }
 
-    private static func fingers(_ event: LoomInputEvent) -> CGFloat {
-        LoomSwipeTracker.fingerDelta(scrollingDeltaX: event.scrollingDeltaX, inverted: LoomPlatformView.isScrollInverted, rightToLeft: false)
+    private static func advance(_ state: LoomSwipeUpdate, _ event: LoomInputEvent, phase: LoomEventPhase? = nil, x: CGFloat? = nil) -> LoomSwipeUpdate {
+        loom_nav_advance(state, UInt64((phase ?? event.eventPhase).rawValue), x ?? event.scrollingDeltaX, event.scrollingDeltaY, event.timestamp, LoomPlatformView.isScrollInverted, false, fingersPerPage, true)
     }
 
     private func tracksSwipe(_ event: LoomInputEvent) -> Bool {
-        guard let turn, var swipe = turn.swipe, event.eventWindow === stage.window else { return false }
-        switch event.eventPhase {
-        case .changed:
-            swipe.track(fingerDelta: Self.fingers(event), at: event.timestamp)
-            let past = -swipe.distance
-            if past > 0 {
-                swipe = LoomSwipeTracker(fingerDelta: Self.fingers(event), at: event.timestamp)
-                swipe.track(fingerDelta: 0, at: event.timestamp)
-                swipe.settle(at: past)
-            }
-            follow(swipe, in: turn, turned: past > 0)
-        case .began, .ended, .cancelled:
-            release(swipe.ending(width: Self.fingersPerPage, at: event.timestamp, cancelled: event.eventPhase != .ended, flings: true), in: turn)
-        default:
-            break
+        guard let turn, let current = turn.swipe, event.eventWindow === stage.window else { return false }
+        let phase = event.eventPhase == .began ? .cancelled : event.eventPhase
+        guard phase == .changed || phase == .ended || phase == .cancelled else { return true }
+        var swipe = Self.advance(current, event, phase: phase)
+        guard phase == .changed else {
+            (turn.swipe, turn.scrolls) = (nil, nil)
+            if swipe.phase == 3 /* committed */, let next = turn.neighbour { show(next, in: turn, duration: Self.releaseDuration) }
+            else { slide(turn, otherTo: turn.neighbour.map { side(of: $0.index) } ?? 0, duration: Self.releaseDuration) }
+            return true
         }
+        let past = -swipe.distance
+        if past > 0 {
+            swipe = Self.advance(Self.advance(.init(), event, phase: .began), event, phase: .changed, x: 0)
+            swipe.distance = past
+        }
+        follow(swipe, in: turn, turned: past > 0)
         return true
     }
 
-    private func follow(_ swipe: LoomSwipeTracker, in turn: Turn, turned: Bool) {
-        let back = swipe.direction == .back
+    private func follow(_ swipe: LoomSwipeUpdate, in turn: Turn, turned: Bool) {
         turn.swipe = swipe
-        if turned { place(index + (back ? -1 : 1), in: turn) }
+        if turned { place(index + (swipe.back ? -1 : 1), in: turn) }
         let pages = swipe.distance / Self.fingersPerPage, free: CGFloat = turn.neighbour == nil ? 0 : 1
-        let shown = (min(pages, free) + max(0, pages - free) / 4) * stage.bounds.width, offset = back ? shown : -shown
+        let shown = (min(pages, free) + max(0, pages - free) / 4) * stage.bounds.width, offset = swipe.back ? shown : -shown
         holder.frame.origin.x = offset
         if let next = turn.neighbour { next.holder.frame.origin.x = side(of: next.index) + offset }
-    }
-
-    private func release(_ swipe: LoomSwipeTracker, in turn: Turn) {
-        (turn.swipe, turn.scrolls) = (nil, nil)
-        if swipe.phase == .committed, let next = turn.neighbour { return show(next, in: turn, duration: Self.releaseDuration) }
-        slide(turn, otherTo: turn.neighbour.map { side(of: $0.index) } ?? 0, duration: Self.releaseDuration)
     }
 
     private func side(of other: Int) -> CGFloat { other < index ? -stage.bounds.width : stage.bounds.width }
