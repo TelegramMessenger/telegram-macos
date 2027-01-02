@@ -27,7 +27,7 @@ func bannerLine(spans, width, limit) {
 
 func bannerLayout(d, w) {
     let width = bannerWidth(d, w)
-    let title = bannerLine(bannerTitle(d), width, d.kind == "deprecated" || d.kind == "folder" ? 0 : d.kind == "birthday" ? 2 : 1)
+    let title = bannerLine(bannerTitle(d), width, d.kind == "deprecated" || d.kind == "folder" ? 0 : d.kind == "birthday" || d.kind == "grace" ? 2 : 1)
     let info = bannerLine(bannerInfo(d), width, d.kind == "birthday" || d.kind == "grace" ? 2 : 0)
     let padding = d.kind == "deprecated" ? 26 : d.kind == "folder" ? 20 : 24
     return ["title": title, "info": info, "label": title.label, "value": info.label, "height": padding + title.height + info.height]
