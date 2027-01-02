@@ -32,6 +32,9 @@ fn written(installed: &InstalledFonts, mut input: &[u8]) -> Option<Vec<u8>> {
     }
     let count = runs.iter().map(|run| run.style.font + 1).max().unwrap_or(0);
     let wanted = (0..count).map(|_| wanted(&mut input)).collect::<Option<Vec<_>>>()?;
+    for run in &mut runs {
+        run.style.is_bold = wanted[run.style.font].style.bold;
+    }
     if !input.is_empty() {
         return None;
     }
@@ -73,6 +76,7 @@ fn run(input: &mut &[u8]) -> Option<Run> {
         is_struck: flags & 8 != 0,
         rise,
         kern,
+        is_bold: false,
         alignment: match flags >> 4 {
             0 => Alignment::Leading,
             1 => Alignment::Center,
@@ -232,10 +236,12 @@ mod tests {
             });
         let folder = Folder::new("fonts", &fonts);
         let installed = folder.fonts();
-        for (text, used) in [("abc", [0, 1, 0]), ("bad", [0, 1, 2]), ("漢b漢", [0, 1, 2]), ("dddd", [0, 0, 0])] {
+        let cases =
+            [("abc", [0, 1, 0]), ("bad", [0, 1, 2]), ("漢b漢", [0, 1, 2]), ("a漢b", [0, 1, 0]), ("dddd", [0, 0, 0])];
+        for (text, used) in cases {
             let wanted = [(0, ""), (9, "Nobody"), (4, "")];
             let input = input(text, &used, &wanted[..=used.into_iter().max().unwrap() as usize]);
-            let style = |font| Style { font, size: 12.0, ..Style::default() };
+            let style = |font| Style { font, size: 12.0, is_bold: font == 1, ..Style::default() };
             let ends = [1, 2, text.encode_utf16().count()];
             let runs = [0, 1, 2].map(|index| Run { end: ends[index], style: style(used[index] as usize) });
             let layout = Layout { width: 612.0, height: 792.0, margin: 36.0, maximum_pages: 9, maximum_bytes: 1 << 24 };

@@ -22,6 +22,7 @@ pub struct Typeface<'a> {
     pub cap_height: f64,
     pub bounds: [f64; 4],
     pub italic_angle: f64,
+    pub is_bold: bool,
     pub is_slanted: bool,
     pub codes: Vec<Code>,
     file: usize,
@@ -58,6 +59,7 @@ impl<'a> Typeface<'a> {
         let allowed = |letter: &char| letter.is_ascii_alphanumeric() || *letter == '-';
         let italic_angle =
             post.and_then(|post| uint(post, 4, 4)).map_or(0.0, |angle| f64::from(angle as u32 as i32) / 65_536.0);
+        let weight = metrics.and_then(|table| uint(table, 4, 2)).unwrap_or(0);
         let is_slanted = |style: &String| style.contains("Italic") || style.contains("Oblique");
         Some(Self {
             name: full_name.chars().filter(allowed).take(63).collect(),
@@ -71,6 +73,7 @@ impl<'a> Typeface<'a> {
             cap_height: bounded(em(extended, 88), 0.7),
             bounds: [36, 38, 40, 42].map(|at| em(Some(head), at).unwrap_or(0.0) * 1000.0),
             italic_angle,
+            is_bold: weight >= 600 || names.style.iter().any(|style| style.contains("Bold")),
             is_slanted: italic_angle != 0.0 || names.style.iter().any(is_slanted),
             codes: vec![Code { glyph: 0, text: 0..0 }],
             file,

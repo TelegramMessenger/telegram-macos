@@ -32,6 +32,7 @@ pub enum Alignment {
 pub struct Style {
     pub font: usize,
     pub size: f64,
+    pub is_bold: bool,
     pub is_italic: bool,
     pub color: [f64; 3],
     pub background: Option<[f64; 3]>,
@@ -47,6 +48,7 @@ impl Default for Style {
         Self {
             font: 0,
             size: 12.0,
+            is_bold: false,
             is_italic: false,
             color: [0.0; 3],
             background: None,

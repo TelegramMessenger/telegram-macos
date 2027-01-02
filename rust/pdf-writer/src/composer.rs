@@ -246,6 +246,14 @@ impl Segment<'_> {
             let height = (typeface.ascent + typeface.descent) * size;
             fill(background, line - typeface.descent * size, height, output);
         }
+        let is_thickened = style.is_bold && !typeface.is_bold;
+        if is_thickened {
+            output.extend_from_slice(b"q 2 Tr 1 j ");
+            number(size / 30.0, output);
+            output.extend_from_slice(b" w ");
+            list(style.color, output);
+            output.extend_from_slice(b" RG\n");
+        }
         output.extend_from_slice(b"BT /F");
         whole(face + 1, output);
         output.push(b' ');
@@ -266,7 +274,7 @@ impl Segment<'_> {
                 output.extend(parts.iter().flat_map(|part| hex(part.0)));
             }
         }
-        output.extend_from_slice(b"> Tj ET\n");
+        output.extend_from_slice(if is_thickened { b"> Tj ET\nQ\n" } else { b"> Tj ET\n" });
         let thickness = (typeface.underline_thickness * size).max(0.5);
         if style.is_underlined {
             fill(style.color, line + typeface.underline_position * size - thickness / 2.0, thickness, output);
