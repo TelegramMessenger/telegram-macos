@@ -96,16 +96,13 @@ on primary() {
             } else {
                 joining = true
                 emit("refreshButtons")
+                let limit = after(saveReplyTimeout / 1000) { emit("failed", "timeout") }
                 try {
-                    let result = await race(folders.joinInvite(selected), time.sleep(saveReplyTimeout))
-                    if result == true {
-                        joining = false
-                        emit("refreshButtons")
-                        emit("failed", "timeout")
-                    } else {
-                        emit("joined", result)
-                    }
+                    let result = await folders.joinInvite(selected)
+                    limit.cancel()
+                    emit("joined", result)
                 } catch error {
+                    limit.cancel()
                     if error != "cancelled" {
                         joining = false
                         emit("refreshButtons")
