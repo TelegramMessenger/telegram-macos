@@ -96,14 +96,13 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         return pages
     }
 
-    public init(_ context: Context, frame: CGRect, shell: AppShell<Context>, pages: LoomNavigationHost, cursor: @escaping (PlatformCursorShape) -> LoomSplitCursor?) {
+    public init(_ context: Context, frame: CGRect, shell: AppShell<Context>, pages: LoomNavigationHost) {
         columns = WindowColumns(frame: frame, list: { shell.root }, content: pages,
-                                settings: .init(width: { DeviceSettings.leftColumnWidth ?? MainSplitLoomLayout.current.sidebarWidth ?? 300 }, setWidth: DeviceSettings.updateLeftColumnWidth, isNarrow: { DeviceSettings.isMinimisize }, setNarrow: { DeviceSettings.isMinimisize = $0 }),
-                                cursor: cursor)
+                                settings: .init(width: { DeviceSettings.leftColumnWidth ?? MainSplitLoomLayout.current.sidebarWidth ?? 300 }, setWidth: DeviceSettings.updateLeftColumnWidth, isNarrow: { DeviceSettings.isMinimisize }, setNarrow: { DeviceSettings.isMinimisize = $0 }))
         (self.context, self.shell, self.pages) = (context, shell, pages)
         split.layoutTokens = LoomSkinHost.tokens
-        split.sidebarSide = layout.sidebarSide
-        columns.canFold = { shell.isCanMinimisize() }
+        split.listTrails = layout.listTrails
+        split.canFold = { shell.isCanMinimisize() }
         columns.holdsKeyboard = { [weak self] in self?.window?.hasFocus(in: $0) == true }
         columns.willChange = { [weak self] in
             self?.layoutWillChange?($0)
@@ -250,8 +249,8 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
 
     public var hasFolders: Bool { folders.map { !$0.isEmpty && $0.sidebar } ?? false }
     public var foldersWidth: CGFloat { hasFolders ? foldersWidth(for: .single) : 0 }
-    private var foldersOnRight: Bool { (layout.foldersSide == .trailing) != (split.userInterfaceLayoutDirection == .rightToLeft) }
-    private func isListOnRight(in state: LoomSplitState) -> Bool { state != .single && layout.sidebarSide == .trailing }
+    private var foldersOnRight: Bool { layout.foldersTrail != (split.userInterfaceLayoutDirection == .rightToLeft) }
+    private func isListOnRight(in state: LoomSplitState) -> Bool { state != .single && layout.listTrails }
     private func foldersWidth(for state: LoomSplitState) -> CGFloat { state == .minimisize ? layout.foldersCollapsedWidth : layout.foldersWidth }
 
     private func apply(_ layout: MainSplitLoomLayout) {
@@ -261,7 +260,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         let previous = foldersWidth(for: .single)
         split.updateSidebarLayout(animated: true) {
             self.layout = layout
-            split.sidebarSide = layout.sidebarSide
+            split.listTrails = layout.listTrails
             columns.resizeList()
             placeFolders()
             updateChrome(for: split.state, animated: true)
@@ -271,7 +270,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
 
     private func placeFolders() {
         guard let column = folderColumn?.controller, split.contains(pane: column) else { return }
-        split.setSidebarAccessory(pane: column, side: layout.foldersSide, width: layout.foldersWidth, collapsedWidth: layout.foldersCollapsedWidth)
+        split.setSidebarAccessory(pane: column, trails: layout.foldersTrail, width: layout.foldersWidth, collapsedWidth: layout.foldersCollapsedWidth)
     }
 
     public func updateChrome(for state: LoomSplitState, animated: Bool = false) {
@@ -318,7 +317,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
             let state = split.state, width = foldersWidth(for: state)
             updateChrome(for: state)
             if let column = folderColumn?.controller, !split.contains(pane: column) {
-                split.insert(pane: column, proportion: LoomSplitProportion(min: width, max: width), at: 0)
+                split.insert(pane: column, min: width, max: width, at: 0)
                 placeFolders()
             }
             foldersMoved?(previous == nil ? 0 : shown ? width : -width, state == .single ? foldersOnRight : isListOnRight(in: state))

@@ -125,7 +125,7 @@ final class AuthorizedApplicationContext: NSObject {
         window.rootViewController = rightController
         let shell = MainShellSession(context)
         leftController = shell
-        panes = MainPanes(context, frame: NSRect(origin: .zero, size: window.contentView!.bounds.size), shell: shell, pages: rightController, cursor: { $0.nativeCursor })
+        panes = MainPanes(context, frame: NSRect(origin: .zero, size: window.contentView!.bounds.size), shell: shell, pages: rightController)
         super.init()
         panes.placesBar = window is AppWindow
         panes.isFullScreen = { [weak window] in window?.isFullScreen == true }

@@ -9,8 +9,8 @@ import XCTest
 final class MainSplitLoomLayoutTests: XCTestCase {
     func testBundledFolderDefaults() {
         let layout = MainSplitLoomLayout.current
-        XCTAssertEqual(layout.sidebarSide, .leading)
-        XCTAssertEqual(layout.foldersSide, .leading)
+        XCTAssertFalse(layout.listTrails)
+        XCTAssertFalse(layout.foldersTrail)
         XCTAssertEqual(layout.foldersWidth, 90)
         XCTAssertEqual(layout.foldersCollapsedWidth, 90)
         XCTAssertTrue(layout.foldersUnderWindowButtons)
@@ -22,8 +22,8 @@ final class MainSplitLoomLayoutTests: XCTestCase {
             "foldersCollapsedWidth": -4, "foldersUnderWindowButtons": "false"
         ]))
         let layout = MainSplitLoomLayout(document: document)
-        XCTAssertEqual(layout.sidebarSide, .leading)
-        XCTAssertEqual(layout.foldersSide, .leading)
+        XCTAssertFalse(layout.listTrails)
+        XCTAssertFalse(layout.foldersTrail)
         XCTAssertEqual(layout.foldersWidth, 104)
         XCTAssertEqual(layout.foldersCollapsedWidth, 104)
         XCTAssertTrue(layout.foldersUnderWindowButtons)
@@ -55,7 +55,7 @@ final class MainSplitLoomLayoutTests: XCTestCase {
         MainSplitLoomLayout.overrides = { LoomScreenResolver(directory: directory, prelude: nil) }
 
         let layout = MainSplitLoomLayout.current
-        XCTAssertEqual(layout.sidebarSide, .trailing)
+        XCTAssertTrue(layout.listTrails)
         XCTAssertEqual(layout.foldersWidth, 105)
         XCTAssertEqual(layout.foldersCollapsedWidth, 105)
     }
@@ -84,11 +84,11 @@ final class MainSplitLoomLayoutTests: XCTestCase {
             LoomScreenSource.developmentResolver = previousResolver
         }
 
-        XCTAssertEqual(MainSplitLoomLayout.current.foldersSide, .leading)
+        XCTAssertFalse(MainSplitLoomLayout.current.foldersTrail)
         let changed = expectation(description: "folder layout updates")
         let observation = MainSplitLoomLayout.observe { layout in
-            XCTAssertEqual(layout.sidebarSide, .leading)
-            XCTAssertEqual(layout.foldersSide, .trailing)
+            XCTAssertFalse(layout.listTrails)
+            XCTAssertTrue(layout.foldersTrail)
             XCTAssertEqual(layout.foldersWidth, 104)
             XCTAssertEqual(layout.foldersCollapsedWidth, 56)
             XCTAssertFalse(layout.foldersUnderWindowButtons)
@@ -101,7 +101,7 @@ final class MainSplitLoomLayoutTests: XCTestCase {
         withExtendedLifetime(observation) {
             wait(for: [changed], timeout: 3)
         }
-        XCTAssertEqual(MainSplitLoomLayout.current.foldersSide, .trailing)
+        XCTAssertTrue(MainSplitLoomLayout.current.foldersTrail)
     }
     #endif
 }

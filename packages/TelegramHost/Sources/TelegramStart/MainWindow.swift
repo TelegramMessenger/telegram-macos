@@ -20,7 +20,7 @@ final class MainWindow {
     init(_ context: StartContext, window: PortableWindow, first: LaunchNavigation?) {
         let empty = HiddenChatsCoordinator.emptyPage(context, isPrivate: false)
         let pages = MainPanes<StartContext>.pages(empty, in: window), shell = AppShell(context)
-        let panes = MainPanes(context, frame: window.root.bounds, shell: shell, pages: pages, cursor: { _ in "resizeLeftRight" }), columns = panes.columns
+        let panes = MainPanes(context, frame: window.root.bounds, shell: shell, pages: pages), columns = panes.columns
         let appearance = WindowAppearance(split: columns.split, pages: pages)
         (self.appearance, self.pages, self.shell, self.panes, ordinaryEmpty, self.empty) = (appearance, pages, shell, panes, empty, empty)
         columns.emptyPage = { [weak self] in self?.empty ?? empty }

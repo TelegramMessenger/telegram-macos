@@ -20,8 +20,8 @@ public struct MainSplitLoomLayout: Equatable {
 
     public let navigationTabHeight: CGFloat?
     public let sidebarWidth: CGFloat?
-    public let sidebarSide: LoomSplitSidebarSide
-    public let foldersSide: LoomSplitSidebarSide
+    public let listTrails: Bool
+    public let foldersTrail: Bool
     public let foldersWidth: CGFloat
     public let foldersCollapsedWidth: CGFloat
     public let foldersUnderWindowButtons: Bool
@@ -39,8 +39,8 @@ public struct MainSplitLoomLayout: Equatable {
         }
         navigationTabHeight = layout["navigationTabHeight"]?.asFiniteDouble.map { CGFloat($0) }
         sidebarWidth = layout["sidebarWidth"]?.asFiniteDouble.map { CGFloat($0) }
-        sidebarSide = layout["layout"]?.asString.flatMap(LoomSplitSidebarSide.init(rawValue:)) ?? .leading
-        foldersSide = layout["foldersSide"]?.asString.flatMap(LoomSplitSidebarSide.init(rawValue:)) ?? .leading
+        listTrails = layout["layout"]?.asString == "trailing"
+        foldersTrail = layout["foldersSide"]?.asString == "trailing"
         foldersWidth = CGFloat(layout["foldersWidth"]?.asFiniteDouble ?? 90)
         foldersCollapsedWidth = CGFloat(layout["foldersCollapsedWidth"]?.asFiniteDouble ?? 90)
         foldersUnderWindowButtons = layout["foldersUnderWindowButtons"]?.isTruthy ?? true
