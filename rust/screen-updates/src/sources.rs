@@ -47,8 +47,13 @@ pub enum SourceFile {
 }
 
 pub fn source_file(path: &str) -> Option<SourceFile> {
-    let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
-    let (&["packages", _, "Sources", .., "Loom", name], 5 | 6) = (parts.as_slice(), parts.len()) else {
+    let mut parts = [""; 6];
+    let mut count = 0;
+    for part in path.split('/').filter(|part| !part.is_empty()) {
+        *parts.get_mut(count)? = part;
+        count += 1;
+    }
+    let (&["packages", _, "Sources", .., "Loom", name], 5 | 6) = (&parts[..count], count) else {
         return None;
     };
     if name.ends_with(".test.loom") || name.ends_with(".mock.loom") {
