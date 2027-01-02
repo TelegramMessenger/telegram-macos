@@ -51,20 +51,28 @@ pub(super) fn md5(parts: &[&[u8]]) -> [u8; 16] {
 }
 
 fn md5_block(state: &mut [u32; 4], block: &[u8; 64]) {
-    let words = block.as_chunks::<4>().0;
+    let mut words = [0u32; 16];
+    for (word, bytes) in words.iter_mut().zip(block.as_chunks::<4>().0) {
+        *word = u32::from_le_bytes(*bytes);
+    }
     let [mut a, mut b, mut c, mut d] = *state;
     let constants = &*SINES;
-    for (i, &constant) in constants.iter().enumerate() {
-        let (mix, index) = match i / 16 {
-            0 => (b & c | !b & d, i),
-            1 => (d & b | !d & c, (5 * i + 1) % 16),
-            2 => (b ^ c ^ d, (3 * i + 5) % 16),
-            _ => (c ^ (b | !d), 7 * i % 16),
+    // Four rounds of 16 steps; each has its own mixing function and order of words.
+    macro_rules! round {
+        ($round:literal, $mix:expr, $index:expr) => {
+            for i in 0..16 {
+                let sum = a
+                    .wrapping_add($mix(b, c, d))
+                    .wrapping_add(constants[$round * 16 + i])
+                    .wrapping_add(words[$index(i)]);
+                (a, d, c, b) = (d, c, b, b.wrapping_add(sum.rotate_left(TURNS[$round * 4 + i % 4])));
+            }
         };
-        let sum = a.wrapping_add(mix).wrapping_add(constant).wrapping_add(u32::from_le_bytes(words[index]));
-        let shift = TURNS[i / 16 * 4 + i % 4];
-        (a, d, c, b) = (d, c, b, b.wrapping_add(sum.rotate_left(shift)));
     }
+    round!(0, |b: u32, c: u32, d: u32| b & c | !b & d, |i: usize| i);
+    round!(1, |b: u32, c: u32, d: u32| d & b | !d & c, |i: usize| (5 * i + 1) % 16);
+    round!(2, |b: u32, c: u32, d: u32| b ^ c ^ d, |i: usize| (3 * i + 5) % 16);
+    round!(3, |b: u32, c: u32, d: u32| c ^ (b | !d), |i: usize| 7 * i % 16);
     for (word, value) in state.iter_mut().zip([a, b, c, d]) {
         *word = word.wrapping_add(value)
     }
@@ -241,4 +249,27 @@ pub(super) fn sha512(data: &[u8], short: bool) -> [u8; 64] {
     let mut out = [0; 64];
     out.copy_from_slice(state.map(u64::to_be_bytes).as_flattened());
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::md5;
+
+    #[test]
+    fn md5_gives_the_answers_of_rfc_1321_in_any_pieces() {
+        let text = b"12345678901234567890123456789012345678901234567890123456789012345678901234567890";
+        let cases: [(&[u8], &str); 4] = [
+            (b"", "d41d8cd98f00b204e9800998ecf8427e"),
+            (b"abc", "900150983cd24fb0d6963f7d28e17f72"),
+            (b"message digest", "f96b697d7cb7938d525a2f31aaf161d0"),
+            (text, "57edf4a22be3c955ac49da2e2107b67a"),
+        ];
+        for (input, answer) in cases {
+            let hex = |digest: [u8; 16]| digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+            assert_eq!(hex(md5(&[input])), answer);
+            for cut in 0..input.len() {
+                assert_eq!(hex(md5(&[&input[..cut], &input[cut..]])), answer);
+            }
+        }
+    }
 }
