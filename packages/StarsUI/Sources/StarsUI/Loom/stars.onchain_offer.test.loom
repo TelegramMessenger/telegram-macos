@@ -51,3 +51,9 @@ test "the duration menu marks the hours that are chosen" {
     handle("durationPicked", args: [172800])
     expect(count(where(durationMenu(), "checked", true)) == 1 && where(durationMenu(), "checked", true)[0].id == 172800)
 }
+
+test "a refused offer moves the keyboard back to the field" {
+    set(amountText: "")
+    handle("primary")
+    expectCall("ui.focus", args: ["amount"], count: 1)
+}
