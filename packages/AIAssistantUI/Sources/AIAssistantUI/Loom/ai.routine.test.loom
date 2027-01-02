@@ -166,3 +166,15 @@ test "spaces around a name or instructions of exactly the limit are not counted"
     expectCall("ui.shake", count: 0)
     expectCall("ai.saveRoutine", count: 1)
 }
+
+test "a refused Save moves the keyboard to the title or to the instructions" {
+    set(name: "")
+    handle("save")
+    expectCall("ui.shake", args: ["title"], count: 1)
+    expectCall("ui.focus", args: ["title"], count: 1)
+    set(name: "Report", instructions: " ")
+    handle("save")
+    expectCall("ui.shake", args: ["instructions"], count: 1)
+    expectCall("ui.focus", args: ["instructions"], count: 1)
+    expectCall("ai.saveRoutine", count: 0)
+}

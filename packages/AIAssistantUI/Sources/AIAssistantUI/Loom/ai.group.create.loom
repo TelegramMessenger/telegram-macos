@@ -75,6 +75,7 @@ on primary() {
         let title = trim(name)
         if title == "" || utf16(title) > nameLimit() {
             ui.shake("name")
+            ui.focus("name")
         } else if count(members) == 0 || count(members) > maximum {
             ui.info(l10n("AIAssistant.GroupController.AgentRequired"))
         } else {

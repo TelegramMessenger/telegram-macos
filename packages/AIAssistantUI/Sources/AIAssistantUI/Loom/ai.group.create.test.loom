@@ -107,3 +107,12 @@ test "an agent made before a failed load is selected once after the retries" {
     expect(members == [2, 1, 4])
     expect(addedAgents == [])
 }
+
+test "a refused primary moves the keyboard to the group name" {
+    scenario("agents")
+    set(name: "  ")
+    handle("primary")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("ui.focus", args: ["name"], count: 1)
+    expectCall("ai.createGroup", count: 0)
+}
