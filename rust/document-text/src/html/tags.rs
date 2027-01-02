@@ -4,6 +4,7 @@ use super::{
     after_cr,
     css::{Css, Display},
     element::{Element, HIDDEN, IN_HEAD, Look, Name, kind},
+    gutters,
     is_name_byte, is_space,
     list::Marker,
     style,
@@ -120,6 +121,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
         let mut is_extra_copy = false;
         let (mut task_class, mut task, mut task_checked) = (false, false, false);
         let mut is_open = false;
+        let mut is_gutter = false;
         let (mut is_checkbox, mut is_checked) = (false, false);
         let mut is_short = true;
         let mut is_numbered_code = false;
@@ -201,6 +203,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
                 css = Some(value);
             } else if key.eq_ignore_ascii_case(b"class") {
                 let classes = decoded(value);
+                is_gutter |= gutters::has_gutter_class(&classes);
                 if matches!(tag.name.element, Element::Ol | Element::Li) {
                     is_numbered_code |= super::numbered::is_code_number(tag.name.element, &classes);
                 }
@@ -219,6 +222,10 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
                 task_checked = matches!(value, b"" | b"true");
             } else if key.eq_ignore_ascii_case(b"open") {
                 is_open = true;
+            } else if key.eq_ignore_ascii_case(b"data-line-number")
+                && matches!(tag.name.element, Element::Td | Element::Th)
+            {
+                is_gutter = true;
             } else if hidden.is_none() && key.eq_ignore_ascii_case(b"hidden") {
                 hidden = Some(!decoded(value).eq_ignore_ascii_case(b"until-found"));
             }
@@ -232,6 +239,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
         if tag.name.written.eq_ignore_ascii_case(b"dialog") && !is_open && displayed.is_none() {
             tag.is_hidden = true;
         }
+        tag.is_hidden |= is_gutter;
         tag.display = displayed.unwrap_or(Display::Inline);
         tag.makes_marker = makes_marker;
         is_checkbox |= tag.name.written.eq_ignore_ascii_case(b"en-todo");

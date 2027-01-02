@@ -7,6 +7,7 @@ mod numbered;
 mod office;
 mod output;
 mod slack;
+mod gutters;
 mod tags;
 mod tasks;
 mod tree;
