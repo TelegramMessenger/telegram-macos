@@ -69,7 +69,7 @@ final class BlockLayout {
     var attributedString: NSAttributedString {
         get { flow.text }
         set {
-            clearSpoilerRendering()
+            setSpoilerHidden([])
             flow.text.setAttributedString(newValue)
             invalidateContent()
         }
@@ -95,8 +95,6 @@ final class BlockLayout {
     }
 
     private var hiddenRanges: [NSRange] = []
-
-    private func clearSpoilerRendering() { setSpoilerHidden([]) }
 
     @discardableResult
     func setSpoilerHidden(_ ranges: [NSRange]) -> Bool {
@@ -203,7 +201,7 @@ final class BlockLayout {
     }
 
     func replace(start: Int, end: Int, with string: NSAttributedString) {
-        clearSpoilerRendering()
+        setSpoilerHidden([])
         flow.text.replaceExactly(in: NSRange(location: start, length: end - start), with: string)
         flow.didReplaceText()
     }

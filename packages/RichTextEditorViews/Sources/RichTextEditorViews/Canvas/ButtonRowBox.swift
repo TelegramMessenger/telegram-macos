@@ -22,8 +22,6 @@ final class ButtonRowBox {
     private var packedHeight: CGFloat = 0.0
     private var layoutWidth: CGFloat = 0.0
 
-    let textLayout = BlockLayout(width: 1)
-
     static let menuButtonSide: CGFloat = 28.0
     static let menuButtonGap: CGFloat = 6.0
     static var menuButtonReserve: CGFloat { menuButtonSide + menuButtonGap }

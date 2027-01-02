@@ -36,7 +36,7 @@ final class MediaDustTests: WindowTestCase {
 
     func testMediaDustTracksTheResizedPillOnThePage() throws {
         let view = try render(MediaDustTests.media)
-        let page = try XCTUnwrap(view.rustPage)
+        let page = try XCTUnwrap(view.runtime.handle)
         let pill = try XCTUnwrap(view.pageRect(id: "pill"))
         let dust = try XCTUnwrap(view.pageRect(id: "dust"))
         XCTAssertEqual(dust.size, CGSize(width: 241, height: 160))
@@ -48,7 +48,7 @@ final class MediaDustTests: WindowTestCase {
         XCTAssertEqual(view.pageRect(id: "pill"), wider)
         view.setAndUpdate("revealed", .bool(false))
         XCTAssertEqual(view.pageRect(id: "dust"), dust)
-        XCTAssertTrue(view.rustPage === page)
+        XCTAssertTrue(view.runtime.handle === page)
     }
 
     func testInitiallyRevealedMediaKeepsItsPillWhenHiddenAgain() throws {
@@ -65,7 +65,6 @@ final class MediaDustTests: WindowTestCase {
             ZStack { Rect().frame(width: 101, height: 31).id("f") }.pixelCenter().frame(width: 240, height: 160)
         }
         """)
-        _ = view.layoutPage(in: view.bounds.size)
         let r = try XCTUnwrap(view.element(withId: "r"))
         let f = try XCTUnwrap(view.element(withId: "f"))
         XCTAssertEqual(r.frame.origin, CGPoint(x: 70, y: 65))

@@ -2,10 +2,6 @@ import SwiftSignalKit
 import TelegramCore
 
 extension TelegramEngine {
-    public static func resolveEmojiFiles(account: Account, ids: [Int64]) -> Signal<[Int64: TelegramMediaFile], NoError> {
-        TelegramEngine(account: account).stickers.resolveInlineStickers(fileIds: ids)
-    }
-
     package func loomReorderStickerPacks(namespace: EngineItemCollectionId.Namespace, ids: [Int64]) -> Signal<Void, NoError> {
         data.get(EngineData.Item.ItemCollections.InstalledPackInfos(namespace: namespace)) |> mapToSignal { [stickers] infos in
             let order = Dictionary(ids.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })

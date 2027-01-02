@@ -8,12 +8,6 @@ import TelegramEngineBackend
 
 extension PeerInvitationImportersContext: @retroactive LoomScreenLibrary {}
 
-public extension LoomAppDataAppBackend {
-    convenience init(accountManager: AccountManager<TelegramAccountManagerTypes>, hooks: LoomAppDataAppHooks) {
-        self.init(accountManager: accountManager, hooks: hooks) { $1.ownerScreen?.hostObject($0) }
-    }
-}
-
 extension LoomPeerAvatars {
     public static func source(_ call: LoomCall, account: Account) -> (any LoomPeerAvatarSource)? {
         guard let screen = call.ownerScreen else { return nil }

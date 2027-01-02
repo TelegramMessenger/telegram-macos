@@ -17,7 +17,7 @@ final class DatePickerTests: WindowTestCase {
         XCTAssertEqual(e.frame.size, CGSize(width: 135, height: 30))
         XCTAssertEqual(LoomSurfaceValues.field(e.style.backdrop, "material")?.text, "glass")
         XCTAssertTrue(e.style.tapOnPress)
-        XCTAssertTrue(v.isInteractive(e))
+        XCTAssertTrue(v.pageTakesClick(at: CGPoint(x: e.frame.midX, y: e.frame.midY)))
         mountWindow(v)
         let down = try XCTUnwrap(mouse(.leftMouseDown, location: CGPoint(x: 60, y: v.bounds.height - 15), windowNumber: windows.last!.windowNumber))
         v.mouseDown(with: down)

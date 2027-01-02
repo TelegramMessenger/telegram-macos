@@ -410,12 +410,10 @@
 		47B0DD3615C85A822EF78058 /* WalletUI in Frameworks */ = {isa = PBXBuildFile; productRef = 5914C6317AE131771C31258C /* WalletUI */; };
 		4CDB128F111A388E89A4C588 /* TelegramUtils in Frameworks */ = {isa = PBXBuildFile; productRef = FC2A95D165DA8A9214690823 /* TelegramUtils */; };
 		525C3C1C7AA1F28772CA3D2D /* Exports.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0622EFB547D10790F4F02F6D /* Exports.swift */; };
-		532033F7F48F391836787019 /* AccountContextConformance.swift in Sources */ = {isa = PBXBuildFile; fileRef = E64BED76F5F0416925F8157C /* AccountContextConformance.swift */; };
 		805B4FB8A9E14C2596AE7BC2 /* LockdownDialogs in Frameworks */ = {isa = PBXBuildFile; productRef = B36BDE8DE67E45E99C77DB9E /* LockdownDialogs */; };
 		72C71783A0E1779049B81298 /* TelegramContextShare in Frameworks */ = {isa = PBXBuildFile; productRef = 44E83C8CAD7652510D91ABEA /* TelegramContextShare */; };
 		77CD25EDB586F36B49940EE7 /* CallsCoreHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 694BC93769D0422AC9308ED5 /* CallsCoreHooksInstall.swift */; };
 		7B1578F6DEB008625ED7386C /* StarsHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = CAE966DA56984311BA2F5233 /* StarsHooksInstall.swift */; };
-		7DDF34B321FE4083C8BC0512 /* AccountContextConformance.swift in Sources */ = {isa = PBXBuildFile; fileRef = E64BED76F5F0416925F8157C /* AccountContextConformance.swift */; };
 		7E8466C5B161282397E216B9 /* InstantPageUI in Frameworks */ = {isa = PBXBuildFile; productRef = D67F7BB3735A3A6996E236D4 /* InstantPageUI */; };
 		F940DF36B2CE49A7B4D68516 /* InstantPageRendering in Frameworks */ = {isa = PBXBuildFile; productRef = 17394D53CAEC43DB8D39EDE0 /* InstantPageRendering */; };
 		7EEAC0DF8C232D86C4AC318E /* TelegramHelpers in Frameworks */ = {isa = PBXBuildFile; productRef = 4904FC383A3849531B7E21CF /* TelegramHelpers */; };
@@ -550,7 +548,6 @@
 		001DCCC4C2AC0246BC3F5DD2 /* DevInspectorInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14DAD2D643C232AEF81C0593 /* DevInspectorInstall.swift */; };
 		5113DCB9775DA17AFE136B5C /* LoomDebugPreview+Mockups.swift in Sources */ = {isa = PBXBuildFile; fileRef = F6D46F4D82887825A572E29C /* LoomDebugPreview+Mockups.swift */; };
 		2A01D7B3DC2518043A2028F9 /* LoomEditorInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54BBD73D3BC11B912EF3219D /* LoomEditorInstall.swift */; };
-		E9AEC91F60F8EF72929BABB3 /* LoomDemoInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4940B3642967CD61E60BAD7D /* LoomDemoInstall.swift */; };
 		55E1B95B7CBF680D49420FBF /* LoomEditorConsentInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4348DB39A2576E3DA395AAA9 /* LoomEditorConsentInstall.swift */; };
 		A7463C06288F476D95F6280F /* LoomUIInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = D65065DACC903E5991FF2771 /* LoomUIInstall.swift */; };
 		1B9F929C2602A6BA69F337AD /* LoomUIContextExtensions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2828E211136AB37226B02AAE /* LoomUIContextExtensions.swift */; };
@@ -1553,7 +1550,6 @@
 		14DAD2D643C232AEF81C0593 /* DevInspectorInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = DevInspectorInstall.swift; sourceTree = "<group>"; };
 		F6D46F4D82887825A572E29C /* LoomDebugPreview+Mockups.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = "LoomDebugPreview+Mockups.swift"; sourceTree = "<group>"; };
 		54BBD73D3BC11B912EF3219D /* LoomEditorInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomEditorInstall.swift; sourceTree = "<group>"; };
-		4940B3642967CD61E60BAD7D /* LoomDemoInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomDemoInstall.swift; sourceTree = "<group>"; };
 		4348DB39A2576E3DA395AAA9 /* LoomEditorConsentInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomEditorConsentInstall.swift; sourceTree = "<group>"; };
 		D65065DACC903E5991FF2771 /* LoomUIInstall.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomUIInstall.swift; sourceTree = "<group>"; };
 		2828E211136AB37226B02AAE /* LoomUIContextExtensions.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = LoomUIContextExtensions.swift; sourceTree = "<group>"; };
@@ -1667,7 +1663,6 @@
 		D0D1391A2521F652005FCF35 /* discussion.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = discussion.tgs; sourceTree = "<group>"; };
 		D1EFE4428B52C940362DA386 /* TelegramTheme */ = {isa = PBXFileReference; lastKnownFileType = folder; name = TelegramTheme; path = packages/TelegramTheme; sourceTree = "<group>"; };
 		AC0C8FD904616523A51200FD /* MemoryPressureMonitor.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = MemoryPressureMonitor.swift; sourceTree = "<group>"; };
-		E64BED76F5F0416925F8157C /* AccountContextConformance.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AccountContextConformance.swift; sourceTree = "<group>"; };
 		FF4AC2C74FEF078584A9A354 /* AuthUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = AuthUI; path = packages/AuthUI; sourceTree = "<group>"; };
 		8A29BD92BE35D8BFCD606D73 /* ChatExportUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ChatExportUI; path = packages/ChatExportUI; sourceTree = "<group>"; };
 		797F34EC29B82055D2B6F617 /* FeatureScreensUI */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FeatureScreensUI; path = packages/FeatureScreensUI; sourceTree = "<group>"; };
@@ -2655,7 +2650,6 @@
 			children = (
 				9F7D422922240403007B68BB /* AccountContext.swift */,
 				726D2C319EBD3AB2BA2C237F /* AccountManagerSetup.swift */,
-				E64BED76F5F0416925F8157C /* AccountContextConformance.swift */,
 				9F7D422B222415C9007B68BB /* SharedAccountContext.swift */,
 				27CEA34C27B2A31B00472CB1 /* SupportAccountContext.swift */,
 				9F7B741022296FD7006610E4 /* SharedNotificationManager.swift */,
@@ -3089,7 +3083,6 @@
 				14DAD2D643C232AEF81C0593 /* DevInspectorInstall.swift */,
 				F6D46F4D82887825A572E29C /* LoomDebugPreview+Mockups.swift */,
 				54BBD73D3BC11B912EF3219D /* LoomEditorInstall.swift */,
-				4940B3642967CD61E60BAD7D /* LoomDemoInstall.swift */,
 				4348DB39A2576E3DA395AAA9 /* LoomEditorConsentInstall.swift */,
 				D65065DACC903E5991FF2771 /* LoomUIInstall.swift */,
 				2828E211136AB37226B02AAE /* LoomUIContextExtensions.swift */,
@@ -4742,7 +4735,6 @@
 			files = (
 				A21643B1D0C5E7F8A2134601 /* LoomBindings+TelegramShare.generated.swift in Sources */,
 				6826413903BCC0373C2104AA /* AccountManagerSetup.swift in Sources */,
-				7DDF34B321FE4083C8BC0512 /* AccountContextConformance.swift in Sources */,
 				525C3C1C7AA1F28772CA3D2D /* Exports.swift in Sources */,
 				9F147F7322314B5500D71BD1 /* AccountContext.swift in Sources */,
 				9F147F7422314B5500D71BD1 /* SharedAccountContext.swift in Sources */,
@@ -4775,7 +4767,6 @@
 				001DCCC4C2AC0246BC3F5DD2 /* DevInspectorInstall.swift in Sources */,
 				5113DCB9775DA17AFE136B5C /* LoomDebugPreview+Mockups.swift in Sources */,
 				2A01D7B3DC2518043A2028F9 /* LoomEditorInstall.swift in Sources */,
-				E9AEC91F60F8EF72929BABB3 /* LoomDemoInstall.swift in Sources */,
 				55E1B95B7CBF680D49420FBF /* LoomEditorConsentInstall.swift in Sources */,
 				A7463C06288F476D95F6280F /* LoomUIInstall.swift in Sources */,
 				1B9F929C2602A6BA69F337AD /* LoomUIContextExtensions.swift in Sources */,
@@ -4788,7 +4779,6 @@
 				77CD25EDB586F36B49940EE7 /* CallsCoreHooksInstall.swift in Sources */,
 				937ADAB292FE6D34D00CB063 /* LottieRenderHooksInstall.swift in Sources */,
 				30960C87A818B3C5EDE7F67F /* AppLinksInstall.swift in Sources */,
-				532033F7F48F391836787019 /* AccountContextConformance.swift in Sources */,
 				05976A10C30DCDC2DE7A700B /* main.swift in Sources */,
 				F6679659E4D9A18FC9DBFF58 /* Exports.swift in Sources */,
 				AAFDB93441D554F4DDDD2A3C /* MMMenuItem.swift in Sources */,

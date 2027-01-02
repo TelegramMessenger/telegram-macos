@@ -5,7 +5,7 @@ import XCTest
 final class SegmentsTests: XCTestCase {
     func view(_ source: String, width: CGFloat = 640) throws -> any LoomPageView {
         let v = try drawnTestView(source, width)
-        _ = v.layoutPage(in: v.bounds.size)
+        v.updateNow()
         return v
     }
 

@@ -31,7 +31,7 @@ extension DocumentEditor {
                 return overlaps ? table.currentBlock() : nil
             }
             if let code = box as? CodeBlockBox, lower < upper {
-                let text = code.textLayout.attributedString.string as NSString
+                let text = code.layout.attributedString.string as NSString
                 let selected = text.substring(with: NSRange(location: lower - start, length: upper - lower))
                 return .code(CodeBlock(id: BlockID.generate(), language: code.currentCode().language,
                                        runs: [TextRun(text: selected)]))

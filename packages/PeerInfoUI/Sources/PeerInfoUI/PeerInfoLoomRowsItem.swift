@@ -14,11 +14,8 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
     let rows: [PeerInfoRowItem]
     let legacyActionIds: [Int]
     let hoursRow: PeerInfoHoursRowItem?
-    let birthdayRow: TextAndLabelItem?
     let communityRow: CommunityInfoRowItem?
-    let locationIndex: Int?
-    var infoRows: [TextAndLabelItem] { rows.compactMap { $0 as? TextAndLabelItem } }
-    var sectionTextRows: [PeerInfoSectionTextItem] { rows.compactMap { $0 as? PeerInfoSectionTextItem } }
+    let locationRow: PeerInfoLocationRowItem?
     let context: any AccountContextProtocol
     private(set) var appearance: PeerInfoCardAppearance?
     let onExpand: (AnyHashable) -> Void
@@ -28,22 +25,12 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         self.rows = rows
         self.legacyActionIds = legacyActionIds
         self.hoursRow = rows.lazy.compactMap { $0 as? PeerInfoHoursRowItem }.first
-        self.birthdayRow = rows.lazy.compactMap { $0 as? TextAndLabelItem }.first(where: \.usesBirthdayTextSystem)
         self.communityRow = rows.lazy.compactMap { $0 as? CommunityInfoRowItem }.first
-        self.locationIndex = rows.firstIndex { $0 is PeerInfoLocationRowItem }
+        self.locationRow = rows.lazy.compactMap { $0 as? PeerInfoLocationRowItem }.first
         self.context = context
-        super.init(initialSize, height: 0, stableId: stableId, viewType: .singleItem, inset: PlatformEdgeInsets())
-        initialized = true
-        PeerInfoCardAppearance.applyCardLayout(to: self)
-        if measuredWidth == nil {
-            _ = makeSize(initialSize.width)
-        }
-        if !Thread.isMainThread {
-            _ = try? PeerInfoLoomRowsItem.source.bundledDocument()
-        }
+        super.init(initialSize, height: 0, stableId: stableId, viewType: .singleItem, cardLayout: PeerInfoCardAppearance.cardLayout, inset: PlatformEdgeInsets())
         communityRow?.onUpdate = { [weak self] in
             guard let self else { return }
-            self.cachedRecord = nil
             self.scrollHost?.peerInfoReload(row: self.index, animated: false)
         }
     }
@@ -54,11 +41,7 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
     var containsCommunity: Bool { communityRow != nil }
     var containsInfoText: Bool { rows.contains { $0 is TextAndLabelItem || $0 is PeerInfoActionRowItem || $0 is UnofficialWarningItem || $0 is PeerInfoSectionTextItem } }
 
-    var pageKey: String? {
-        didSet {
-            if pageKey != oldValue { cachedRecord = nil }
-        }
-    }
+    var pageKey: String?
 
     var keyPrefix: String { pageKey ?? "" }
 
@@ -92,20 +75,9 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         return false
     }
 
-    var needsLiveRecord: Bool {
-        containsCommunity || personalChannelRow != nil || locationRow != nil || containsHours || warningRow != nil
-    }
-
-    var warningRow: UnofficialWarningItem? {
-        rows.lazy.compactMap { $0 as? UnofficialWarningItem }.first
-    }
-
-    var locationRow: PeerInfoLocationRowItem? {
-        locationIndex.flatMap { rows[$0] as? PeerInfoLocationRowItem }
-    }
-
     var inlineStickerTexts: [[PeerInfoTextSegment]] {
-        infoRows.map(\.displayedValue.segments) + sectionTextRows.map(\.text.segments)
+        rows.compactMap { ($0 as? TextAndLabelItem)?.displayedValue.segments }
+            + rows.compactMap { ($0 as? PeerInfoSectionTextItem)?.text.segments }
     }
 
     var personalChannelEmoji: (items: [InlineStickerItem], color: PlatformColor) {
@@ -122,46 +94,18 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
     }
 
     var avatarPeer: EnginePeer? {
-        communityRow?.peer ?? rows.lazy.compactMap { ($0 as? PersonalChannelRowItem)?.peer }.first
+        communityRow?.peer ?? personalChannelRow?.peer
     }
 
     override func makeSize(_ width: CGFloat, oldWidth: CGFloat = 0) -> Bool {
-        let result = super.makeSize(width, oldWidth: oldWidth)
-        guard initialized else { return result }
-        if cachedRecord != nil, measuredWidth == width, measuredBlockWidth == blockWidth {
-            return result
-        }
         for row in rows where row.oldWidth != width {
             _ = row.makeSize(width, oldWidth: oldWidth)
         }
-        measuredWidth = width
-        measuredBlockWidth = blockWidth
-        cachedRecord = !Thread.isMainThread && !needsLiveRecord ? makeRecord() : nil
-        return result
-    }
-
-    private var cachedRecord: Value?
-    private var initialized = false
-    private var measuredWidth: CGFloat?
-    private var measuredBlockWidth: CGFloat?
-
-    func record() -> Value {
-        if let cachedRecord { return cachedRecord }
-        let record = makeRecord()
-        cachedRecord = record
-        return record
-    }
-
-    func record(scale: CGFloat) -> Value {
-        needsLiveRecord ? makeRecord(scale: scale) : record()
+        return super.makeSize(width, oldWidth: oldWidth)
     }
 
     override var height: CGFloat {
         rows.reduce(0) { $0 + $1.height }
-    }
-
-    override var instantlyResize: Bool {
-        true
     }
 
     override func resizeAnchor(previous: HostedRowItem) -> HostedRowResizeAnchor? {
@@ -190,9 +134,13 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
     func setAppearance(_ appearance: PeerInfoCardAppearance?) -> Bool {
         guard takesAppearance, self.appearance != appearance else { return false }
         self.appearance = appearance
-        infoRows.forEach { $0.updateProfileText(appearance) }
-        sectionTextRows.forEach { $0.updateProfileText(appearance) }
-        cachedRecord = nil
+        for row in rows {
+            if let text = row as? TextAndLabelItem {
+                text.updateProfileText(appearance)
+            } else if let section = row as? PeerInfoSectionTextItem {
+                section.updateProfileText(appearance)
+            }
+        }
         return true
     }
 
@@ -214,7 +162,6 @@ final class PeerInfoLoomRowsItem: PeerInfoRowItem {
         if value.hasPrefix("more:"), let index = Int(value.dropFirst(5)), rows.indices.contains(index), let row = rows[index] as? TextAndLabelItem {
             onExpand(row.stableId)
             row.expanded = true
-            cachedRecord = nil
             if let table = scrollHost {
                 table.peerInfoReload(row: self.index, animated: true)
             }

@@ -32,9 +32,9 @@ final class CanvasMediaUpdateProviderTests: AppKitTestCase {
         var updates = 0
         var removals = 0
         canvas.mediaBlockViewWillRemove = { _ in removals += 1 }
-        canvas.mediaGroupSliderUpdateProvider = hostedSlider { ids, spoilers, width, existing in
+        canvas.mediaGroupSliderUpdateProvider = { ids, spoilers, width, existing in
             updates += 1
-            return self.refill(existing, ids, spoilers, CGSize(width: width, height: 150))
+            return self.refill(existing?.appKitView, ids, spoilers, CGSize(width: width, height: 150))
         }
         seed(canvas)
         let hosted = try XCTUnwrap(canvas.mediaGroupTileViews["group#slider"])
@@ -57,9 +57,9 @@ final class CanvasMediaUpdateProviderTests: AppKitTestCase {
     func test_updateProviderReceivesRestoredSpoilersAndWidth() throws {
         let canvas = DocumentCanvasSession()
         var updates = 0
-        canvas.mediaGroupSliderUpdateProvider = hostedSlider { ids, spoilers, width, existing in
+        canvas.mediaGroupSliderUpdateProvider = { ids, spoilers, width, existing in
             updates += 1
-            return self.refill(existing, ids, spoilers, CGSize(width: width, height: 160))
+            return self.refill(existing?.appKitView, ids, spoilers, CGSize(width: width, height: 160))
         }
         seed(canvas)
         let slider = try XCTUnwrap(canvas.mediaGroupTileViews["group#slider"]?.view as? Slider)
@@ -77,8 +77,8 @@ final class CanvasMediaUpdateProviderTests: AppKitTestCase {
         let canvas = DocumentCanvasSession()
         var fail = false
         var removed: [TestHostView] = []
-        canvas.mediaBlockViewWillRemove = { removed.append($0.view.appKitView!) }
-        canvas.mediaGroupSliderUpdateProvider = hostedSlider { ids, spoilers, width, _ in
+        canvas.mediaBlockViewWillRemove = { removed.append($0.appKitView!) }
+        canvas.mediaGroupSliderUpdateProvider = { ids, spoilers, width, _ in
             guard !fail else { return nil }
             let view = Slider(frame: CGRect(x: 0, y: 0, width: width, height: 140))
             view.mediaIDs = ids

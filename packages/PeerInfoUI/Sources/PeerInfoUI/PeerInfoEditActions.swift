@@ -39,7 +39,7 @@ final class PeerInfoEditFooterItem: PeerInfoRowItem {
             }
         }
         self.linkValues = links
-        super.init(size, height: 0, stableId: stableId, viewType: viewType)
+        super.init(size, height: 0, stableId: stableId, viewType: viewType, cardLayout: PeerInfoCardAppearance.cardLayout)
     }
 
     var plain: String { text["plain"]?.asString ?? "" }

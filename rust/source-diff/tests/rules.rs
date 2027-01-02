@@ -97,3 +97,77 @@ fn unmatched_lines_do_not_disturb_the_stable_edit_path() {
         .collect();
     assert_eq!(edits(&before, &after), expected);
 }
+
+#[test]
+fn edits_follow_the_longest_common_lines() {
+    use telegram_source_diff::{Kind, edits};
+
+    let mut seed = 11_u64;
+    let mut random = |count: usize| {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (seed >> 33) as usize % count
+    };
+    let lines: Vec<_> = (0..12).map(|i| format!("line {i}")).collect();
+    for round in 0..300 {
+        let kinds = 1 + random(12);
+        let mut old = vec!["first"];
+        old.extend((0..random(40)).map(|_| lines[random(kinds)].as_str()));
+        old.push("last");
+        let mut new = vec!["other"];
+        new.extend((0..random(40)).map(|_| lines[random(kinds)].as_str()));
+        new.push("end");
+
+        let mut table = vec![vec![0; new.len() + 1]; old.len() + 1];
+        for i in (0..old.len()).rev() {
+            for j in (0..new.len()).rev() {
+                table[i][j] = if old[i] == new[j] {
+                    table[i + 1][j + 1] + 1
+                } else {
+                    table[i + 1][j].max(table[i][j + 1])
+                };
+            }
+        }
+        let mut expected = Vec::new();
+        let (mut i, mut j) = (0, 0);
+        while i < old.len() || j < new.len() {
+            if i < old.len() && j < new.len() && old[i] == new[j] {
+                expected.push((Kind::Same, old[i]));
+                i += 1;
+                j += 1;
+            } else if j == new.len() || i < old.len() && table[i + 1][j] >= table[i][j + 1] {
+                expected.push((Kind::Removed, old[i]));
+                i += 1;
+            } else {
+                expected.push((Kind::Added, new[j]));
+                j += 1;
+            }
+        }
+        assert_eq!(edits(&old, &new), expected, "round {round}");
+    }
+}
+
+#[test]
+fn edits_preserve_order_spelling_and_empty_sides() {
+    use telegram_source_diff::{Kind::{Added, Removed, Same}, edits};
+
+    assert_eq!(edits(&["a", "b"], &["b", "a"]), [(Removed, "a"), (Same, "b"), (Added, "a")]);
+    assert_eq!(edits(&["a"], &["b"]), [(Removed, "a"), (Added, "b")]);
+    assert_eq!(edits(&[], &["b"]), [(Added, "b")]);
+    assert_eq!(edits(&["a"], &[]), [(Removed, "a")]);
+    assert_eq!(
+        edits(&["x", "caf\u{e9}", "y"], &["z", "cafe\u{301}", "w"]),
+        [(Removed, "x"), (Added, "z"), (Same, "caf\u{e9}"), (Removed, "y"), (Added, "w")]
+    );
+}
+
+#[test]
+fn edits_replace_a_very_large_rewrite_as_a_whole() {
+    use telegram_source_diff::{Kind, edits};
+
+    let removed: Vec<_> = (0..1001).map(|i| format!("old {i}")).collect();
+    let added: Vec<_> = (0..1000).map(|i| format!("new {i}")).collect();
+    let old: Vec<_> = removed.iter().map(String::as_str).collect();
+    let new: Vec<_> = added.iter().map(String::as_str).collect();
+    let expected: Vec<_> = old.iter().map(|&s| (Kind::Removed, s)).chain(new.iter().map(|&s| (Kind::Added, s))).collect();
+    assert_eq!(edits(&old, &new), expected);
+}

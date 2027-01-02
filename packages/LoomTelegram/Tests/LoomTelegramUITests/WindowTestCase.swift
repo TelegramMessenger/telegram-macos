@@ -47,7 +47,9 @@ func glyphs(_ view: any LoomPageView) -> [CALayer] {
     return result
 }
 
-func displayLayers(_ view: any LoomPageView, _ element: Element) -> [CALayer] { view.attachmentLayers(id: element.style.id) }
+func displayLayers(_ view: any LoomPageView, _ element: Element) -> [CALayer] {
+    (view as? LoomMacPageView)?.layers(of: element)?.drawn ?? view.attachmentLayers(id: element.style.id)
+}
 
 func paintLayers(_ view: any LoomPageView, _ id: String, includingMasks: Bool = false) -> [CALayer] {
     let roots = view.attachmentLayers(id: id)

@@ -14,7 +14,7 @@ extension SelectorRowTests {
         let row = try XCTUnwrap(element(view) { $0.style.tapOnPress })
         view.mouseDown(with: mouse(.leftMouseDown, at: row, in: view))
         XCTAssertEqual(events, ["select:from"])
-        XCTAssertTrue(view.activeElement === row)
+        XCTAssertTrue(view.activeElementRect == view.rect(of: row))
         view.mouseUp(with: mouse(.leftMouseUp, at: row, in: view))
         XCTAssertEqual(events, ["select:from"])
     }
@@ -28,12 +28,12 @@ extension SelectorRowTests {
         let idle = fill()
         view.mouseDown(with: mouse(.leftMouseDown, at: row, in: view))
         XCTAssertNotEqual(fill(), idle)
-        let button = LoomPlatformView.primaryButtonDown
-        defer { LoomPlatformView.primaryButtonDown = button }
-        LoomPlatformView.primaryButtonDown = { true }
+        let button = LoomMacPageView.primaryButtonDown
+        defer { LoomMacPageView.primaryButtonDown = button }
+        LoomMacPageView.primaryButtonDown = { true }
         view.mouseMoved(with: mouse(.mouseMoved, at: row, in: view))
         XCTAssertNotEqual(fill(), idle)
-        LoomPlatformView.primaryButtonDown = { false }
+        LoomMacPageView.primaryButtonDown = { false }
         view.mouseMoved(with: mouse(.mouseMoved, at: row, in: view))
         XCTAssertEqual(fill(), idle)
     }
@@ -44,8 +44,7 @@ extension SelectorRowTests {
         """)
         var events: [String] = []
         view.onEmit = { name, args in events.append(name + ":" + (args.first?.text ?? "")) }
-        var rows: [Element] = []
-        view.runtime.root.forEachDescendant { if $0.style.tapOnPress { rows.append($0) } }
+        let rows = view.elements(where: { $0.style.tapOnPress })
         XCTAssertEqual(rows.count, 2)
         view.rightMouseDown(with: mouse(.rightMouseDown, at: rows[0], in: view))
         view.rightMouseDown(with: mouse(.rightMouseDown, at: rows[1], in: view))

@@ -252,7 +252,7 @@ final class MenuPresenterTests: XCTestCase {
         let items: Value = .list([.record(["title": .string("Maya"), "nameMark": mark])])
         let view = LoomPlatformView.openPage(document: Self.iconDocument, initialState: ["items": items], frame: CGRect(x: 0, y: 0, width: 200, height: 52), trust: .app)
         view.updateNow()
-        _ = view.layoutPage(in: view.bounds.size)
+        view.updateNow()
         let row = try XCTUnwrap(view.element(withId: "menu.0"))
         var title: Element?
         var media: Element?
@@ -274,14 +274,14 @@ final class MenuPresenterTests: XCTestCase {
     }
 
     private func icon(_ content: any LoomPageView, _ row: Int) throws -> Element {
-        let icons = try XCTUnwrap(content as? any LoomPageView).elements(in: "menu.\(row)", where: { $0.kind == .media })
+        let icons = RenderedInspection.elements(in: try XCTUnwrap(content.element(withId: "menu.\(row)")), limit: .max) { $0.kind == .media }
         XCTAssertEqual(icons.count, 1)
         return try XCTUnwrap(icons.first)
     }
 
     func menuText(_ content: any LoomPageView, _ row: Int) throws -> Element {
-        let view = try XCTUnwrap(content as? any LoomPageView), element = try XCTUnwrap(view.element(withId: "menu.\(row)"))
-        return try XCTUnwrap(view.elements(in: element.style.id, where: { $0.kind == .text }, limit: 1).first)
+        let element = try XCTUnwrap(content.element(withId: "menu.\(row)"))
+        return try XCTUnwrap(RenderedInspection.elements(in: element, limit: 1) { $0.kind == .text }.first)
     }
 
     func textX(_ content: any LoomPageView, _ row: Int) throws -> CGFloat { try XCTUnwrap(content as? any LoomPageView).rect(of: menuText(content, row)).minX }
@@ -326,7 +326,7 @@ final class MenuPresenterTests: XCTestCase {
         let items: Value = .list([entry("Copy", lottie: "menu_copy").data, entry("Voice", lottie: "menu_voice").data, entry("Bold", lottie: "menu_bold").data])
         let view = LoomPlatformView.openPage(document: try Self.menuDocument(component: "skins/tdesktop/components/MenuRowFrame.loom"), initialState: ["items": items, "menuIcons": ["templates": ["menu_bold"]]], frame: CGRect(x: 0, y: 0, width: 240, height: 120), trust: .app)
         view.updateNow()
-        XCTAssertTrue(view.elements(in: "menu.0", where: { $0.kind == .media }).isEmpty)
+        XCTAssertTrue(RenderedInspection.elements(in: try XCTUnwrap(view.element(withId: "menu.0")), limit: .max, where: { $0.kind == .media }).isEmpty)
         for row in 0..<3 {
             view.runtime.set("hovered", .int(row))
             view.updateNow()
@@ -335,7 +335,7 @@ final class MenuPresenterTests: XCTestCase {
             XCTAssertEqual(try textX(view, row), try textX(view, 0))
         }
         XCTAssertEqual(try icon(view, 1).style.image, "frames:menu.menu_voice:once:end=first:tint:rate=60:play=0")
-        XCTAssertEqual(view.elements(in: "menu.2", where: { $0.style.image == "menu_bold" }).count, 1)
+        XCTAssertEqual(RenderedInspection.elements(in: try XCTUnwrap(view.element(withId: "menu.2")), limit: .max, where: { $0.style.image == "menu_bold" }).count, 1)
     }
 
     func testAMenuKeepsTheSkinTemplateAndDestructiveTintInLiteMode() throws {
@@ -347,8 +347,8 @@ final class MenuPresenterTests: XCTestCase {
         content.runtime.set("menuIcons", .record(["templates": ["menu_copy"], "still": true]))
         content.updateNow()
         hover(menu, level, 0)
-        XCTAssertTrue(content.elements(in: "menu.0", where: { $0.kind == .media }).isEmpty)
-        XCTAssertEqual(content.elements(in: "menu.0", where: { $0.style.image == "menu_copy" }).count, 1)
+        XCTAssertTrue(RenderedInspection.elements(in: try XCTUnwrap(content.element(withId: "menu.0")), limit: .max, where: { $0.kind == .media }).isEmpty)
+        XCTAssertEqual(RenderedInspection.elements(in: try XCTUnwrap(content.element(withId: "menu.0")), limit: .max, where: { $0.style.image == "menu_copy" }).count, 1)
         hover(menu, level, 1)
         let icon = try icon(level.content, 1)
         XCTAssertEqual(icon.style.image, "frames:menu.menu_delete:once:end=first:tint:rate=60:play=0")
@@ -365,7 +365,7 @@ final class MenuPresenterTests: XCTestCase {
             hover(menu, level, hovered ? 0 : nil)
             XCTAssertEqual(content.pageRect(id: "menu.0")?.height, 28)
             var labels: [String: CGFloat] = [:]
-            let items = content.elements(in: "menu.0", where: { $0.kind == .hstack || $0.kind == .text })
+            let items = RenderedInspection.elements(in: try XCTUnwrap(content.element(withId: "menu.0")), limit: .max, where: { $0.kind == .hstack || $0.kind == .text })
             for (stack, label) in zip(items, items.dropFirst()) where stack.kind == .hstack && label.kind == .text {
                 labels[label.style.text] = stack.style.opacity
             }

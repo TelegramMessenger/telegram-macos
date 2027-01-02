@@ -9,6 +9,8 @@ import ApiCredentials
 #if SHARE
 import TelegramContextShare
 import TelegramThemeShare
+
+typealias SharedAccountContextBase = SharedAccountCore
 #else
 import AppWiring
 import ChatListUI
@@ -19,8 +21,9 @@ import TelegramUtils
 import WebAppUI
 import InputDataUI
 import TelegramTheme
-#endif
 
+typealias SharedAccountContextBase = AppShared
+#endif
 
 final class SharedAccountContext: SharedAccountContextBase {
     #if !SHARE
@@ -136,7 +139,10 @@ final class SharedAccountContext: SharedAccountContextBase {
     
     #if !SHARE
     override func switchToAccount(id: AccountRecordId, action: LaunchNavigation?) {
-        if let value = appDelegate?.supportAccountContextValue?.find(id) { return value.focus() }
+        if let account = appDelegate?.supportAccountContextValue?.find(id) {
+            account.window.makeKeyAndOrderFront(nil)
+            return
+        }
         super.switchToAccount(id: id, action: action)
     }
 

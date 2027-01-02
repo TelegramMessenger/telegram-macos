@@ -19,16 +19,12 @@ package final class LoomPluginSoundCache {
             value.utf8.allSatisfy { $0 == 0x2d || $0 == 0x2e || $0 == 0x5f || (0x30...0x39).contains($0) || (0x41...0x5a).contains($0) || (0x61...0x7a).contains($0) }
     }
 
-    static func validHash(_ value: String) -> Bool {
-        value.utf8.count == 64 && value.utf8.allSatisfy { (0x30...0x39).contains($0) || (0x61...0x66).contains($0) }
-    }
-
     func folder(_ id: String) -> URL? {
         Self.validName(id) ? directory.appendingPathComponent(id, isDirectory: true) : nil
     }
 
     func file(_ id: String, hash: String) -> URL? {
-        guard Self.validHash(hash) else { return nil }
+        guard LoomPluginManifest.sha256Hex(hash) else { return nil }
         return folder(id)?.appendingPathComponent(hash + ".tga1")
     }
 

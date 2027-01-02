@@ -7,9 +7,8 @@ protocol CanvasBlock: PaintedBlock {
     var mapper: AttributedStringMapper { get }
     var nodeSize: Int { get }
     var nodeStart: Int { get set }
-    var textLayout: BlockLayout { get }
+    var textLayout: BlockLayout? { get }
     var textStart: Int { get }
-    var textLength: Int { get }
     var textOrigin: CGPoint { get }
     var frame: CGRect { get set }
     var height: CGFloat { get }
@@ -25,17 +24,18 @@ protocol CanvasBlock: PaintedBlock {
 extension CanvasBlock {
     func recompute() {}
     var textStart: Int { nodeStart }
-    var textLength: Int { textLayout.length }
+    var textLayout: BlockLayout? { nil }
+    var textLength: Int { textLayout?.length ?? 0 }
     var textOrigin: CGPoint { frame.origin }
 
     func textOffset(at position: Int, includingSecondary: Bool = false) -> Int? {
-        if let paragraph = self as? BlockBox {
-            let start = paragraph.globalStart
-            return position >= start && position <= start + paragraph.length ? position - start : nil
+        if !includingSecondary || self is BlockBox {
+            guard let layout = textLayout else { return nil }
+            let start = textStart
+            return position >= start && position <= start + layout.length ? position - start : nil
         }
-        for region in leafRegions() where includingSecondary || region.globalStart == textStart {
+        for region in leafRegions() {
             if position >= region.globalStart, position <= region.globalStart + region.length { return position - region.globalStart }
-            if !includingSecondary { break }
         }
         return nil
     }

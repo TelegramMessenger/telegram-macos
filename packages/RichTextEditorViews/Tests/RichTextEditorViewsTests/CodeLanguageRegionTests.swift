@@ -172,7 +172,7 @@ final class CodeLanguageRegionTests: AppKitTestCase {
         XCTAssertTrue(runs(vp, "p").first?.attributes.bold == true)
         vp.setCaret(global: vp.boxes[0].textStart + 1)
         vp.insertEmoji(id: "1", altText: "🙂"); vp.insertFormula(latex: "x^2")
-        XCTAssertEqual(vp.boxes[0].textLayout.attributedString.string, "a\u{FFFC}\u{FFFC}b")
+        XCTAssertEqual(vp.boxes[0].textLayout?.attributedString.string, "a\u{FFFC}\u{FFFC}b")
     }
 
     func test_clipboardCopyCutPasteInLanguageAndCode() {
@@ -201,7 +201,7 @@ final class CodeLanguageRegionTests: AppKitTestCase {
         v.copySelectionToPasteboard()
         v.setCaret(global: v.boxes[1].textStart + 1)
         v.pasteFromPasteboard()
-        XCTAssertEqual(v.boxes[1].textLayout.attributedString.string, "asftb")
+        XCTAssertEqual(v.boxes[1].textLayout?.attributedString.string, "asftb")
 
         v.selectedGlobalRange = (box.textStart, box.textStart + 3)
         v.copySelectionToPasteboard()

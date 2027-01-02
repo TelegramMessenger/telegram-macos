@@ -109,11 +109,11 @@ extension DocumentCanvasSession {
                 code.blocks.append(block(box, "code"))
                 markTheme.nativeFonts["captionBlockHeader"] = StyleSheet.codeLanguageFont
                 let origin = box.languageOrigin
-                hints.hints.append(.init(text: editorLocalized("RichTextEditor.Placeholder.CodeLanguage", "Language"), font: "captionBlockHeader",
+                hints.hints.append(.init(text: RichTextEditorView.localize("RichTextEditor.Placeholder.CodeLanguage", "Language"), font: "captionBlockHeader",
                                          x: origin.x, y: origin.y, length: box.languageLength, clip: clipFrame))
             } else if let table = box as? TableBlockBox {
                 let clip = clip ?? table.visibleRect
-                table.cells.joined().flatMap(\.boxes).forEach { collect($0, clip: clip) }
+                table.cells.joined().lazy.flatMap(\.boxes).forEach { collect($0, clip: clip) }
             } else if let quote = box as? PullQuoteBox {
                 addPullQuote(quote, clip: clip)
             }

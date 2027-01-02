@@ -87,7 +87,6 @@ public final class ChatInputView {
 
     private var currentChatTheme: TelegramPresentationTheme?
     private var recordingPanel, dismissingRecordingPanel: ChatInputRecordingPanel?
-    private(set) var isTranscribing = false
     struct MessageEffectPreviewRequest {
         let generation: UUID
         let badgeKey: String
@@ -147,7 +146,7 @@ public final class ChatInputView {
     }
 
     private func refreshSendButton(presentation: ChatPresentationInterfaceState? = nil, hasRichDraft: Bool? = nil, animated: Bool) {
-        guard !isTranscribing else { return }
+        guard !sendButton.isDictating else { return }
         let plan = sendButton.update(ChatInputView.sendFacts(
             from: presentation ?? chatInteraction.presentation,
             hasRichDraft: hasRichDraft ?? (chatInteraction.richTextDraft != nil),
@@ -168,8 +167,7 @@ public final class ChatInputView {
     }
 
     public func setTranscribing(_ value: Bool, animated: Bool = false) {
-        guard isTranscribing != value else { return }
-        isTranscribing = value
+        guard sendButton.isDictating != value else { return }
         sendButton.setDictating(value, animated: animated)
         if value { container.isTranscribing = true }
         needUpdateChatState(with: chatState, false)
@@ -429,7 +427,7 @@ public final class ChatInputView {
 
     private func applyInterface(_ interaction: ChatInteraction) {
         chatInteraction = interaction
-        sendButton.prepare()
+        sendButton.updateVoiceIcon(animated: false)
         needUpdateChatState(with: chatState, false)
         needUpdateReplyMarkup(with: interaction.presentation, false)
         updateMessageEffect(interaction.presentation.interfaceState.messageEffect, animated: false)
@@ -497,7 +495,7 @@ public final class ChatInputView {
         selectionProvider?.chatTheme = theme
         accessory.publish()
         container.actions.refresh()
-        container.sendControl.prepare()
+        sendButton.updateVoiceIcon(animated: false)
         needUpdateReplyMarkup(with: chatInteraction.presentation, false)
         accessory.update(with: chatInteraction.presentation, context: chatInteraction.interactionContext, animated: false)
         let colors = chatInteraction.interactionContext.myPeer.flatMap { EnginePeer($0).namePeerColor }.map { chatInteraction.interactionContext.peerNameColors.get($0) } ?? .init(main: theme.colors.accent)
@@ -841,7 +839,7 @@ public final class ChatInputView {
         let startsDictation = (recording as? ChatRecordingAudioState)?.startsDictation == true
         let facts: Value = [
             "kind": .string(Self.stateKind(state)), "emptyBlock": .bool(Self.emptyBlock(state)),
-            "animated": .bool(animated), "glass": .bool(canMorphGlass), "transcribing": .bool(isTranscribing),
+            "animated": .bool(animated), "glass": .bool(canMorphGlass), "transcribing": .bool(sendButton.isDictating),
             "starts": .bool(startsDictation), "wasRecording": .bool(recordingPanel != nil),
             "now": canMorphGlass ? container.rootGlass.visibleFrames : .null, "panel": morphPanel
         ]
@@ -905,7 +903,7 @@ public final class ChatInputView {
         } else {
             document.place()
         }
-        if plan["input"] == .bool(true), isTranscribing {
+        if plan["input"] == .bool(true), sendButton.isDictating {
             container.updateLayout(motion: .null)
         }
 
@@ -916,14 +914,14 @@ public final class ChatInputView {
     }
 
     private func restoreComposerSelection(_ selection: Range<Int>) {
-        guard isTranscribing || chatInteraction.mode.customChatContents is ChatCustomComposer else { return }
+        guard sendButton.isDictating || chatInteraction.mode.customChatContents is ChatCustomComposer else { return }
         let range = NSRange(selection.clamped(to: 0 ..< textView.editorString.utf16.count))
         if textView.selectedRange != range { textView.select(range) }
     }
 
     public func updateInput(_ state: ChatPresentationInterfaceState, prevState: ChatPresentationInterfaceState, animated: Bool = true, updatesLoomActions: Bool = true) {
         let plan = ChatInputRootPlanner.shared.resolve("editorState", [
-            .string(Self.stateKind(state.state)), .bool(Self.emptyBlock(state.state)), .bool(isTranscribing), .bool(state.textRestriction != nil)
+            .string(Self.stateKind(state.state)), .bool(Self.emptyBlock(state.state)), .bool(sendButton.isDictating), .bool(state.textRestriction != nil)
         ], document: document)
         if case let .bool(editable)? = plan["editable"] { textView.isEditable = editable }
         if case let .bool(hidden)? = plan["hidden"] { textView.scrollView.isHidden = hidden }
@@ -1057,7 +1055,7 @@ public final class ChatInputView {
         let custom = chatInteraction.mode.customChatContents
         return ChatInputRootPlanner.shared.resolve("inputAccess", [
             .string(Self.stateKind(chatState)), .bool(presentation.interfaceState.editState.map { $0.loadingState != .none } ?? false),
-            .bool(isTranscribing), .bool(presentation.textRestriction != nil), .bool(custom?.kind == .welcomeMessages),
+            .bool(sendButton.isDictating), .bool(presentation.textRestriction != nil), .bool(custom?.kind == .welcomeMessages),
             custom?.messageLimit.map(Value.int) ?? .null, presentation.historyCount.map(Value.int) ?? .null
         ], document: document)["enabled"]?.isTruthy == true
     }

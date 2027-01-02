@@ -124,7 +124,7 @@ public class WPArticleLayout: WPLayout {
     public var isFullImageSize: Bool { previewContent.showsLargePicture(imageSize) }
 
     public override func measure(width: CGFloat) {
-        guard oldWidth != width else { return }
+        guard width != 0 else { return }
         super.measure(width: width)
 
         let emptyColor: TransformImageEmptyColor?

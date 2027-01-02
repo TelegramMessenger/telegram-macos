@@ -164,9 +164,8 @@ class TextAndLabelItem: PeerInfoRowItem {
 
 extension PeerInfoRowText {
     func copyCode(_ index: Int, interactions: TextViewInteractions, in window: PlatformWindow) {
-        let blocks = PeerInfoLoomRowsItem.codeBlocks(segments)
-        guard blocks.indices.contains(index) else { return }
-        let code = (string as NSString).substring(with: blocks[index].range)
+        let code: String = segments.lazy.filter { $0.codeBlock?.index == index }.map(\.text).joined()
+        guard !code.isEmpty else { return }
         (interactions.copyToClipboard ?? { Platform.current.pasteboard.copy($0) })(code)
         LoomAppUI.toast(L.share.linkCopied, for: window)
     }

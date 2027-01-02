@@ -339,12 +339,15 @@ final class MacPictures: PlatformPictures {
     }
 }
 
-public extension AVMutableVideoComposition {
-    static func pictures(of asset: AVAsset, renderer: PlatformPictureRenderer? = nil, _ render: @escaping (PlatformPicture, CMTime) -> PlatformPicture) -> AVMutableVideoComposition {
+extension AVMutableVideoComposition {
+    static func pictures(of asset: AVAsset, renderSize: CGSize?, frameDuration: (value: Int64, timescale: Int32)?, renderer: PlatformPictureRenderer?, _ render: @escaping (PlatformPicture, Double) -> PlatformPicture) -> AVMutableVideoComposition {
         let context = (renderer as? MacPictureRenderer)?.context
-        return AVMutableVideoComposition(asset: asset, applyingCIFiltersWithHandler: { request in
-            request.finish(with: render(MacPicture(request.sourceImage), request.compositionTime).native, context: context)
+        let composition = AVMutableVideoComposition(asset: asset, applyingCIFiltersWithHandler: { request in
+            request.finish(with: render(MacPicture(request.sourceImage), request.compositionTime.seconds).native, context: context)
         })
+        if let renderSize { composition.renderSize = renderSize }
+        if let frameDuration { composition.frameDuration = CMTime(value: frameDuration.value, timescale: frameDuration.timescale) }
+        return composition
     }
 }
 
@@ -355,9 +358,9 @@ public final class MacVideoInstruction: NSObject, AVVideoCompositionInstructionP
     public let containsTweening = true
     public let passthroughTrackID = kCMPersistentTrackID_Invalid
     public let requiredSourceTrackIDs: [NSValue]?
-    fileprivate let render: (CMTime, Frames) -> PlatformPicture?
+    fileprivate let render: (Double, Frames) -> PlatformPicture?
 
-    public init(timeRange: CMTimeRange, trackIDs: [CMPersistentTrackID], render: @escaping (CMTime, Frames) -> PlatformPicture?) {
+    public init(timeRange: CMTimeRange, trackIDs: [CMPersistentTrackID], render: @escaping (Double, Frames) -> PlatformPicture?) {
         (self.timeRange, requiredSourceTrackIDs, self.render) = (timeRange, trackIDs.map { NSNumber(value: $0) }, render)
     }
 }
@@ -372,7 +375,7 @@ public final class MacVideoCompositor: NSObject, AVVideoCompositing {
 
     public func startRequest(_ request: AVAsynchronousVideoCompositionRequest) {
         guard let instruction = request.videoCompositionInstruction as? MacVideoInstruction, let output = request.renderContext.newPixelBuffer(),
-              let picture = instruction.render(request.compositionTime, { request.sourceFrame(byTrackID: $0).map(MacPictures.picture(of:)) }) else {
+              let picture = instruction.render(request.compositionTime.seconds, { request.sourceFrame(byTrackID: $0).map(MacPictures.picture(of:)) }) else {
             return request.finish(with: NSError(domain: "MacVideoCompositor", code: 1))
         }
         context.render(picture.native, to: output, bounds: CGRect(origin: .zero, size: request.renderContext.size), colorSpace: CGColorSpace(name: CGColorSpace.sRGB))

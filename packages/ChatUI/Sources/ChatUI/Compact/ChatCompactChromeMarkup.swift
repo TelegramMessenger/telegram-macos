@@ -214,7 +214,7 @@ extension ChatCompactChrome {
         guard parts.count == 3, parts[0] == "markup" else { return nil }
         guard interaction.mode != .preview, let markup, let message, let row = Int(parts[1]), let column = Int(parts[2]), markup.rows.indices.contains(row),
               markup.rows[row].indices.contains(column) else { return false }
-        interaction.processBotKeyboard(with: message._asMessage()).proccess(markup.rows[row][column].source.button, { _ in })
+        interaction.processBotKeyboard(with: message._asMessage())(markup.rows[row][column].source.button)
         return true
     }
 }

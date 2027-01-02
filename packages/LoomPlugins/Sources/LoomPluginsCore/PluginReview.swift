@@ -66,15 +66,12 @@ package struct LoomPluginReview {
             used.formUnion(Self.grants(for: call, requested: requested))
         }
         if points.contains(where: { ![.settings, .timer, .link].contains($0) }) {
-            let fixtureFields = manifest.extensions.compactMap { entry -> LoomRecord? in
-                guard case let .record(fields) = Self.fixtureContext(entry).value({ _ in true }) else { return nil }
-                return fields
-            }
+            let contexts = manifest.extensions.map(Self.fixtureContext)
             let fields = Set(documents.flatMap(\.fieldNames))
-            if fields.contains("peerId"), fixtureFields.contains(where: { $0["peerId"] != nil }) {
+            if fields.contains("peerId"), contexts.contains(where: { $0.peer != nil }) {
                 used.formUnion(requested.intersection(["messages.read", "chats.read"]))
             }
-            if fields.contains("messageId"), fixtureFields.contains(where: { $0["messageId"] != nil }) {
+            if fields.contains("messageId"), contexts.contains(where: { $0.message != nil }) {
                 used.insert("messages.read")
             }
         }

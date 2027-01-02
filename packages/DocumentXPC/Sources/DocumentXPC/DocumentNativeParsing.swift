@@ -1,10 +1,11 @@
+import DocumentMessages
 import Foundation
 import DocumentRecords
 
 public extension DocumentClient {
     @discardableResult
     func parseContact(data: Data, completion: @escaping (DocumentContact?) -> Void) -> DocumentCancellation {
-        parseNative(data: data, kind: .contact, as: DocumentContact.self, completion: completion)
+        parseNative(data: data, kind: .contact, decode: DocumentContactWire.decode, completion: completion)
     }
 
     func cachedContact(vCard: String) -> DocumentContact? {

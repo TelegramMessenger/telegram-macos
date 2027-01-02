@@ -11,10 +11,10 @@ final class PeerPickerRulesTests: XCTestCase {
 
     private func describe(_ rows: [PeerPickerRow]) -> [String] {
         rows.map { row in
-            switch row {
-            case let .section(section): return "\(section)"
-            case let .peer(peer, _, enabled): return "\(peer.id.id._internalGetInt64Value())" + (enabled ? "" : " off")
-            }
+            if case let .section(section) = row { return "\(section)" }
+            if case let .peer(peer, _, enabled) = row { return "\(peer.id.id._internalGetInt64Value())" + (enabled ? "" : " off") }
+            XCTFail("Unexpected picker row from peer rules")
+            return ""
         }
     }
     private func contacts(_ people: [EngineRawPeer]? = nil, recent: [EngineRawPeer]? = nil, blocks: [PeerPickerBlock] = [], selected: [EnginePeer.Id] = [], excluded: Set<EnginePeer.Id> = [], excludeBots: Bool = false, visibility: HiddenChatsVisibility = .unfiltered) -> [String] {

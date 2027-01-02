@@ -190,7 +190,7 @@ final class StrokeKeyframesTests: WindowTestCase {
         XCTAssertEqual(layer.transform.m22, 0.9, accuracy: 1e-9)
         XCTAssertFalse(view.pressedGlass.isEmpty)
         XCTAssertTrue(CATransform3DIsIdentity(outside.transform))
-        view.runtime.invalidateAllLayout()
+        view.needsLayout = true
         view.updateNow()
         XCTAssertEqual(box.view.frame, rest, "a pass during the press keeps the unpressed frame")
         XCTAssertEqual(layer.transform.m11, 1.1, accuracy: 1e-9)

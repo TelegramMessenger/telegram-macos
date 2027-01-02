@@ -96,14 +96,14 @@ extension ChatInputPartScreen {
         return ChatInputPartScreen(.bundled(id: "chat.input.keyboard", bundle: ChatInputPanelBundle.bundle), environment: provider.loomUI, frame: .zero, images: images)
     }
 
-    func updateKeyboard(messageId: EngineMessage.Id, stableVersion: UInt32, rows: [ReplyMarkupRow], interactions: ReplyMarkupInteractions, theme: TelegramPresentationTheme, width: CGFloat, scale: CGFloat) {
+    func updateKeyboard(messageId: EngineMessage.Id, stableVersion: UInt32, rows: [ReplyMarkupRow], interactions: @escaping (ReplyMarkupButton) -> Void, theme: TelegramPresentationTheme, width: CGFloat, scale: CGFloat) {
         let icons = (images as? ChatComposerSceneSources)?.scene as? KeyboardImages
         let revision = "\(messageId):\(stableVersion)"
         onEvent = { name, args in
             guard name == "partKeyboardPress", args.count == 4, args[3].asString == revision,
                   let row = args[1].asInt, rows.indices.contains(row),
                   let index = args[2].asInt, rows[row].buttons.indices.contains(index) else { return }
-            interactions.proccess(rows[row].buttons[index], { _ in })
+            interactions(rows[row].buttons[index])
         }
         let kb: Value = ["width": loomD(width), "scale": loomD(scale), "content": Self.keyboardContent(rows, theme: theme, images: icons), "revision": .string(revision)]
         inCATransaction { _ = handle("update", [kb, 0]) }

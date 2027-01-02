@@ -36,7 +36,7 @@ final class BlockBoxTests: AppKitTestCase {
             let box = BlockBox(paragraph: ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "Hi")]), mapper: mapper, width: 200)
             func font() throws -> LoomFont { try XCTUnwrap(LoomFont.attribute(box.layout.attributedString.attribute(.font, at: 0, effectiveRange: nil))) }
             let before = try font()
-            box.applyDisplayOverride(alignment: alignment, forceBold: bold, mapper: mapper)
+            box.applyDisplayOverride(alignment: alignment, forceBold: bold)
             let after = try font()
             XCTAssertEqual(shownParagraph(of: box)?.alignment, alignment == .center ? .center : .left)
             XCTAssertEqual(box.currentParagraph().paragraph.alignment, .natural)

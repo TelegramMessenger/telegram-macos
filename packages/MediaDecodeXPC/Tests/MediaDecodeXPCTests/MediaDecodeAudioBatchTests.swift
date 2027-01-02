@@ -11,21 +11,29 @@ final class MediaDecodeAudioBatchTests: XCTestCase {
         ])
         XCTAssertEqual(MediaDecodeAudioBatch.encodePackets([packet], channels: 1), bytes)
         let slice = (Data([0]) + bytes).dropFirst()
-        let decoded = MediaDecodeAudioBatch.decode(slice, count: 1, sampleRate: 44_100, channels: 1) { $0 }
-        XCTAssertEqual(try XCTUnwrap(decoded), [packet])
-        XCTAssertNil(MediaDecodeAudioBatch.decode(slice.dropLast(), count: 1, sampleRate: 44_100, channels: 1) { $0 })
+        let decoded = try XCTUnwrap(MediaDecodeAudioBatch.decode(slice, count: 1, sampleRate: 44_100, channels: 1))
+        XCTAssertEqual(decoded.count, 1)
+        XCTAssertEqual(decoded.first?.data, packet.data)
+        XCTAssertEqual(decoded.first?.sampleCount, packet.sampleCount)
+        XCTAssertEqual(decoded.first?.pts.value, packet.ptsValue)
+        XCTAssertEqual(decoded.first?.pts.timescale, packet.ptsTimescale)
+        XCTAssertNil(MediaDecodeAudioBatch.decode(slice.dropLast(), count: 1, sampleRate: 44_100, channels: 1))
     }
 
     func testOnlyCachedReadsAdvancePosition() {
         let start = Int64(1) << 54
-        let buffer = MediaDecodeAudioReadBuffer(position: start) { (frame: Int64) in frame + 1 }
-        buffer.append([start, start + 1])
+        let buffer = MediaDecodeAudioReadBuffer()
+        buffer.resumeTime = MediaTime(value: start, timescale: 48_000)
+        buffer.append([start, start + 1].map {
+            MediaDecodeAudioFrame(data: Data([7, 9]), sampleCount: 1, sampleRate: 48_000, channels: 1,
+                                  pts: MediaTime(value: $0, timescale: 48_000), duration: MediaTime(value: 1, timescale: 48_000))
+        })
         XCTAssertNil(buffer.takeCached())
-        XCTAssertEqual(buffer.take(), start)
-        XCTAssertEqual(buffer.resumeTime, start)
+        XCTAssertEqual(buffer.take()?.pts.value, start)
+        XCTAssertEqual(buffer.resumeTime.value, start)
         buffer.enableCachedReads()
-        XCTAssertEqual(buffer.takeCached(), start + 1)
-        XCTAssertEqual(buffer.resumeTime, start + 2)
+        XCTAssertEqual(buffer.takeCached()?.pts.value, start + 1)
+        XCTAssertEqual(buffer.resumeTime.value, start + 2)
         buffer.markEnded()
         XCTAssertTrue(buffer.isAtEnd)
         buffer.reset()

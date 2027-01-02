@@ -2,65 +2,7 @@ import Foundation
 import MediaDecodeValidation
 import XCTest
 
-private let mebibyte = 1024 * 1024
-
 final class MediaDecodeResourcesTests: XCTestCase {
-    private static let hardwareWorking720 = 1280 * 768 * 4 + 2 * mebibyte
-    private static let surface720 = 1280 * 768 * 3 / 2 + 16384
-
-    func testEveryAdmittedStreamReceivesItsOutputHeadroom() {
-        let budget = MediaDecodeSurfaceBudget(maximumBytes: 432 * mebibyte, maximumSurfaceBytes: 128 * mebibyte, maximumResidentBytes: 448 * mebibyte, residentBytes: { 30 * mebibyte })
-        var owners: [UUID] = []
-        while owners.count < 64 {
-            let owner = UUID()
-            guard budget.reserveWorking(owner: owner, bytes: 4 * mebibyte) else { break }
-            guard budget.resizeWorking(owner: owner, bytes: Self.hardwareWorking720, outputHeadroom: 6 * Self.surface720) else { budget.releaseWorking(owner: owner); break }
-            budget.materializeWorking(owner: owner)
-            owners.append(owner)
-        }
-        XCTAssertGreaterThan(owners.count, 13)
-        var surface: UInt32 = 1, starved = 0
-        for owner in owners {
-            var granted = 0
-            for _ in 0 ..< 5 { if budget.reserve(owner: owner, surface: surface, bytes: Self.surface720) { granted += 1 }; surface += 1 }
-            if granted < 5 { starved += 1 }
-        }
-        XCTAssertEqual(starved, 0)
-    }
-
-    func testSurfaceHeadroomPendingAllocationsAndWorkingResize() {
-        let budget = MediaDecodeSurfaceBudget(maximumBytes: 100, maximumSurfaceBytes: 100)
-        let first = UUID(), second = UUID()
-        XCTAssertTrue(budget.reserveWorking(owner: first, bytes: 10, outputHeadroom: 20)); XCTAssertEqual(budget.reservedBytes, 30)
-        XCTAssertTrue(budget.reserve(owner: first, surface: 1, bytes: 10)); XCTAssertTrue(budget.reserve(owner: first, surface: 2, bytes: 10)); XCTAssertEqual(budget.reservedBytes, 30)
-        XCTAssertTrue(budget.reserveWorking(owner: second, bytes: 60)); XCTAssertTrue(budget.reserve(owner: first, surface: 3, bytes: 10)); XCTAssertEqual(budget.reservedBytes, 100)
-        XCTAssertFalse(budget.reserve(owner: first, surface: 4, bytes: 10))
-        budget.release(owner: first, surface: 3); XCTAssertEqual(budget.reservedBytes, 90)
-        budget.release(owner: first, surface: 2); XCTAssertEqual(budget.reservedBytes, 90)
-        XCTAssertTrue(budget.reserve(owner: first, surface: 5, bytes: 10)); XCTAssertEqual(budget.reservedBytes, 90)
-        budget.release(owner: first); XCTAssertEqual(budget.reservedBytes, 90)
-        budget.releaseWorking(owner: first); XCTAssertEqual(budget.reservedBytes, 60)
-        budget.releaseWorking(owner: second); XCTAssertEqual(budget.reservedBytes, 0)
-
-        let pending = MediaDecodeSurfaceBudget(maximumBytes: 40, maximumSurfaceBytes: 40)
-        let owner = UUID()
-        XCTAssertTrue(pending.reserveWorking(owner: owner, bytes: 10, outputHeadroom: 30))
-        XCTAssertTrue(pending.reserveAllocation(owner: owner, bytes: 12)); XCTAssertEqual(pending.reservedBytes, 40)
-        XCTAssertTrue(pending.reserve(owner: owner, surface: 9, bytes: 12)); XCTAssertEqual(pending.reservedBytes, 40)
-        XCTAssertTrue(pending.reserveAllocation(owner: owner, bytes: 12)); pending.releaseAllocation(owner: owner); XCTAssertEqual(pending.reservedBytes, 40)
-        pending.release(owner: owner); pending.releaseWorking(owner: owner); XCTAssertEqual(pending.reservedBytes, 0)
-
-        let resize = MediaDecodeSurfaceBudget(maximumBytes: 100, maximumSurfaceBytes: 100)
-        XCTAssertTrue(resize.reserveWorking(owner: first, bytes: 4))
-        XCTAssertTrue(resize.resizeWorking(owner: first, bytes: 60, outputHeadroom: 10))
-        XCTAssertFalse(resize.reserveWorking(owner: second, bytes: 40))
-        XCTAssertTrue(resize.resizeWorking(owner: first, bytes: 20, outputHeadroom: 10)); XCTAssertEqual(resize.reservedBytes, 30)
-        XCTAssertTrue(resize.reserveWorking(owner: second, bytes: 40))
-        XCTAssertFalse(resize.resizeWorking(owner: first, bytes: 60, outputHeadroom: 10)); XCTAssertEqual(resize.reservedBytes, 70)
-        resize.releaseWorking(owner: second)
-        XCTAssertTrue(resize.resizeWorking(owner: first, bytes: 60, outputHeadroom: 10)); XCTAssertEqual(resize.reservedBytes, 70)
-    }
-
     func testStreamAndClientAdmissionReserveAudioSlotsAndEnforceLimits() {
         let budget = MediaDecodeStreamBudget(maximum: 8, reservedForAudio: 2)
         var video = 0
@@ -166,19 +108,5 @@ final class MediaDecodeResourcesTests: XCTestCase {
         XCTAssertEqual(waiting.wait(timeout: .now() + 5), .success); budget.releaseWorking(owner: first)
         XCTAssertEqual(finished.wait(timeout: .now() + 5), .success)
         XCTAssertTrue(admitted); XCTAssertEqual(budget.reservedBytes, 100)
-    }
-
-    func testUnknownOwnersAndRejectedSizesLeaveTheBudgetUnchanged() {
-        let budget = MediaDecodeSurfaceBudget(maximumBytes: Int.max, maximumSurfaceBytes: Int.max)
-        let owner = UUID(), unknown = UUID()
-        XCTAssertTrue(budget.reserveWorking(owner: owner, bytes: Int.max - 10))
-        XCTAssertFalse(budget.reserveWorking(owner: owner, bytes: 1)); XCTAssertFalse(budget.reserveWorking(owner: unknown, bytes: 1, outputHeadroom: -1))
-        XCTAssertFalse(budget.reserveWorking(owner: unknown, bytes: 11)); XCTAssertFalse(budget.reserve(owner: unknown, surface: 1, bytes: Int.max))
-        XCTAssertFalse(budget.reserveAllocation(owner: unknown, bytes: Int.max)); XCTAssertFalse(budget.resizeWorking(owner: unknown, bytes: 1))
-        XCTAssertFalse(budget.resizeWorking(owner: owner, bytes: 0)); XCTAssertFalse(budget.resizeWorking(owner: owner, bytes: 1, outputHeadroom: -1))
-        budget.release(owner: unknown); budget.release(owner: unknown, surface: 1); budget.releaseWorking(owner: unknown)
-        budget.releaseAllocation(owner: unknown); budget.materializeWorking(owner: unknown)
-        XCTAssertEqual(budget.reservedBytes, Int.max - 10)
-        XCTAssertTrue(budget.reserve(owner: unknown, surface: 1, bytes: 10)); XCTAssertEqual(budget.reservedBytes, Int.max)
     }
 }

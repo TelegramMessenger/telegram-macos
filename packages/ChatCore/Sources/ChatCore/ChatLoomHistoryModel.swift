@@ -266,10 +266,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
 
     public var positionWindow: ChatHistoryPositionWindow = .whole
 
-    func resolvedStableId(_ stableId: AnyHashable) -> AnyHashable? {
-        findItem(stableId)?.stableId
-    }
-
     public var promptRole: ((HostedRowItem) -> ChatHistoryPromptRole)?
     public var liftsSentPrompts = false
 
@@ -345,7 +341,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         return index
     }
 
-    private func findItem(_ stableId: AnyHashable) -> HostedRowItem? {
+    func findItem(_ stableId: AnyHashable) -> HostedRowItem? {
         item(stableId: stableId) ?? delegate?.findGroupStableId(for: stableId).flatMap { item(stableId: $0) }
     }
 
@@ -517,8 +513,13 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
     public var rowOwnerWidth: CGFloat { frame.width }
 
     public func rowOwnerReload(_ item: HostedRowItem, animated: Bool, presentAsNew: Bool) {
-        guard let index = index(of: item) else { return }
-        reloadRow(index, animated: animated)
+        guard let row = index(of: item) else { return }
+        guard let current = optionalItem(at: row) else { return }
+        withMotion(animated && !instantRowGeometry && visibleRows().contains(row), ChatLoomHistoryMotion(slides: true, resizes: true)) {
+            invalidateGeometry()
+            surface?.surfaceReload(current)
+            presentEngine(cause: .history, animated: animated && visibleRows().contains(row), locations: [current.stableId: .whole])
+        }
     }
 
     public func rowOwnerNoteHeight(of item: HostedRowItem, animated: Bool) {
@@ -797,15 +798,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         }
     }
 
-    func reloadRow(_ row: Int, animated: Bool = false) {
-        guard let item = optionalItem(at: row) else { return }
-        withMotion(animated && !instantRowGeometry && visibleRows().contains(row), ChatLoomHistoryMotion(slides: true, resizes: true)) {
-            invalidateGeometry()
-            surface?.surfaceReload(item)
-            presentEngine(cause: .history, animated: animated && visibleRows().contains(row), locations: [item.stableId: .whole])
-        }
-    }
-
     public func reloadData() {
         guard !list.isEmpty else { return }
         for item in list {
@@ -950,10 +942,8 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
             }
         }
 
-        var inserted: [HostedRowItem] = []
         var removed: [HostedRowItem] = []
         var instantFades = Set<AnyHashable>()
-        var insertedItems: [HostedRowItem] = []
         var insertSignal = Set<AnyHashable>()
         for rdx in deleted.reversed() {
             guard rdx < list.count else { continue }
@@ -968,10 +958,9 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         }
         if list.isEmpty, !transition.inserted.isEmpty {
             list.reserveCapacity(transition.inserted.count)
-            inserted.reserveCapacity(transition.inserted.count)
         }
         for (idx, item) in transition.inserted {
-            let animates = rowsAnimate && !isLiveUpdate && (visibleRange.indexIn(idx) || visibleRange.isNone || !transition.animateVisibleOnly)
+            let animates = isLiveUpdate ? animatesRows && !oldEmpty : rowsAnimate && (visibleRange.indexIn(idx) || visibleRange.isNone || !transition.animateVisibleOnly)
             if animates && item.animatable {
                 insertSignal.insert(item.stableId)
             }
@@ -980,10 +969,6 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
             }
             insert(item, at: idx)
             changeCache.insert(item, at: idx)
-            insertedItems.append(item)
-            if item.animatable {
-                inserted.append(item)
-            }
         }
         if structural {
             reindexRows()
@@ -991,7 +976,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         invalidateGeometry()
 
         var morphable = Set<AnyHashable>()
-        var replacements: [(Int, HostedRowItem, Bool)] = []
+        var animatedReplacement = false
         for (index, item) in updated {
             var animated = visibleRange.indexIn(index) || !transition.animateVisibleOnly
             switch transition.state {
@@ -1008,16 +993,14 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
                     morphable.insert(item.stableId)
                 }
             }
-            replacements.append((index, item, animated))
+            if animated { animatedReplacement = true }
         }
-        for (index, item, _) in replacements {
+        for (index, item) in updated {
             replace(item: item, at: index)
         }
 
-        if animatesRows, isLiveUpdate, !oldEmpty {
-            insertSignal.formUnion(inserted.lazy.map { $0.stableId })
-        } else if animatesRows, !isLiveUpdate, appearAnimated {
-            for item in inserted {
+        if animatesRows, !isLiveUpdate, appearAnimated {
+            for (_, item) in transition.inserted where item.animatable {
                 let index = item.index
                 guard !deleted.contains(index) else { continue }
                 if let current = updated.first(where: { $0.0 == index })?.1, type(of: current) == type(of: item) {
@@ -1056,7 +1039,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
             ChatHistoryTrace.log("engine.merge state=\(transition.state) +\(transition.inserted.count) -\(transition.deleted.count) ~\(transition.updated.count) animated=\(transition.animated) opening=\(opening.map { "\($0.id)" } ?? "-") remainder=\(remainder) opens=\(opensHistory) intents=\(intents.map { $0.kind }) updated=\(transition.updated.prefix(6).map { "\($0.1.stableId)" }) prompt=\(promptRole == nil ? "no" : "yes")")
         }
         #endif
-        if intents.isEmpty, !opensHistory, opening == nil, let promptRole, let intent = bridge.promptIntent(inserted: insertedItems, role: promptRole, liftsSentPrompts: liftsSentPrompts) {
+        if intents.isEmpty, !opensHistory, opening == nil, let promptRole, let intent = bridge.promptIntent(inserted: transition.inserted, role: promptRole, liftsSentPrompts: liftsSentPrompts) {
             intents.append(intent)
         }
         let cause: TransactionCause = remainder && !opensHistory ? .remainder : opensHistory || opening != nil ? .opening : .history
@@ -1066,8 +1049,8 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
                                         following: following, containsNewest: containedNewest)
         let arrivalsAnimate = animatesRows && !instantRowGeometry && following && arrivals
         let engineAnimates = rowsAnimate || arrivalsAnimate
-        let changes = ChatHistoryPositionBridge.RowChanges(removed: removed.map { $0.stableId }, inserted: insertedItems, updated: replacements.map { $0.1 })
-        let decision = bridge.transact(intents: intents, cause: cause, animated: engineAnimates, locations: locations, allowArrivals: !opensHistory && !remainder, snapshot: preSnapshot, changes: hasPendingMeasurement || isLiveResizing ? nil : changes)
+        let decision = bridge.transact(intents: intents, cause: cause, animated: engineAnimates, locations: locations, allowArrivals: !opensHistory && !remainder,
+                                       snapshot: preSnapshot, changes: hasPendingMeasurement || isLiveResizing ? nil : transition, removed: removed)
         let navigates = ChatLoomHistoryModel.movesContent(decision)
         if navigates {
             instantFades.removeAll()
@@ -1080,7 +1063,7 @@ public final class ChatLoomHistoryModel: HostedRowOwner, InteractionContentViewP
         }
         let instant = decision.instantReason != nil && decision.instantReason != .instantPlacement
         let plan = session.motion(suppressed: !animatesRows || instantRowGeometry || navigates || instant, follows: followHold != nil,
-                                  animatesChanges: rowsAnimate, animatedReplacement: replacements.contains { $0.2 },
+                                  animatesChanges: rowsAnimate, animatedReplacement: animatedReplacement,
                                   composerInset: Double(bridge.bottomSpacer?.composerInset ?? 0), maximumTravel: frame.height,
                                   visible: visibleStableIds(in: visibleRows()), ghosts: fadingOut,
                                   height: { id in self.listhash[id].map { Double(ChatLoomHistoryModel.rowHeight($0)) } ?? 0 })

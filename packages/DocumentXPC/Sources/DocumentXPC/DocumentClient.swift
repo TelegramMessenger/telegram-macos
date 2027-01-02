@@ -95,7 +95,7 @@ public final class DocumentClient {
     public func importSanitizedText(data: Data, format: DocumentTextFormat, completion: @escaping (DocumentAttributedText?) -> Void) -> DocumentCancellation {
         guard let format = [.rtf: .sanitizedRTF, .rtfd: .sanitizedRTFD, .html: .sanitizedHTML][format.sourceFormat] as DocumentTextFormat? else { return deliver(nil, to: completion) }
         return submit(.text(format, nil), data: data, to: document, decode: { reply in
-            guard let value = DocumentWire.decode(DocumentAttributedText.self, data: reply.copyBulk()), value.isSanitized else { return .malformed }
+            guard let value = reply.copyBulk().flatMap(DocumentTextWire.decode), value.isSanitized else { return .malformed }
             return .value(value)
         }, completion: completion)
     }
@@ -104,7 +104,7 @@ public final class DocumentClient {
     public func importInlineMarkdown(data: Data, arriving: Bool = false, display: Bool = true, lockdown: DocumentMarkdownLockdown? = nil, completion: @escaping (DocumentInlineMarkdown?) -> Void) -> DocumentCancellation {
         let format: DocumentTextFormat = display ? (arriving ? .streamingMarkdown : .inlineMarkdown) : .outgoingMarkdown
         return submit(.text(format, lockdown), data: data, to: document, within: messages, decode: { reply in
-            guard let value = DocumentWire.decode(DocumentInlineMarkdown.self, data: reply.copyBulk()), lockdown == nil || value.isLockedDown else { return .malformed }
+            guard let value = reply.copyBulk().flatMap(DocumentInlineMarkdownWire.decode), lockdown == nil || value.isLockedDown else { return .malformed }
             return .value(value)
         }, completion: completion)
     }
@@ -140,11 +140,6 @@ public final class DocumentClient {
         submit(.native(kind), data: data, to: document, decode: { reply in
             reply.copyBulk().flatMap(decode).map(Reply.value) ?? .malformed
         }, completion: completion)
-    }
-
-    @discardableResult
-    func parseNative<Value: Decodable>(data: Data, kind: DocumentNativeKind, as type: Value.Type, completion: @escaping (Value?) -> Void) -> DocumentCancellation {
-        parseNative(data: data, kind: kind, decode: { DocumentWire.decode(type, data: $0) }, completion: completion)
     }
 
     func deliver<Value>(_ value: Value?, to completion: @escaping (Value?) -> Void) -> DocumentCancellation {

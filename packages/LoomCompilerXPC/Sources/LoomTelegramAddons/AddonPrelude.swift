@@ -16,7 +16,7 @@ public enum LoomAddonPrelude {
     public static let addonOnly = ["Composer"]
     public static let addonComponents = """
     component Composer(style = "plain", font = "default", size = 13, color = "", placeholder = "", accent = "", height = 0, commandPrefix = "") {
-        Image("composer:" + style + ";" + font + ";" + str(size) + ";" + color + ";" + placeholder + ";" + accent + ";" + commandPrefix).fillWidth().frame(height: height > 0 ? height : (style == "glass" ? 44 : max(24, size + 10))).opacity(0).accessibility(role: "none")
+        Image("composer:" + style + ";" + font + ";" + str(size) + ";" + color + ";" + placeholder + ";" + accent + ";" + commandPrefix, marker: "composer").fillWidth().frame(height: height > 0 ? height : (style == "glass" ? 44 : max(24, size + 10))).opacity(0).accessibility(role: "none")
     }
     func removeRowName(title) = title
     func nearsLimit(length, limit) = length >= floor(limit / 3) * 2

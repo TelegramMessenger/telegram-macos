@@ -1,6 +1,4 @@
-import ChatCore
 import ChatHistoryModel
-import ChatMessageContent
 import ChatModeTypes
 import Foundation
 import HiddenChats
@@ -9,8 +7,7 @@ import LoomApp
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
-import TelegramTheme
-import TelegramUtils
+import TelegramEngineBackend
 
 func chatHistoryAdditionalData(_ location: ChatLocation, mode: ChatMode, profile: Bool = false) -> [EngineHistoryAdditionalData] {
     let peerId = location.peerId
@@ -191,7 +188,7 @@ final class ChatHistoryLoader {
             preload?.dispose()
             preload = nil
         case let .readLiveEdge(newest, id):
-            edge.set((context.engine.chatLiveEdge(peerId: peerId, above: newest) |> deliverOnMainQueue).start(next: { [weak self] entries in
+            edge.set((context.engine.loomReadLiveEdge(peerId: peerId, above: newest) |> deliverOnMainQueue).start(next: { [weak self] entries in
                 guard let self, let host = self.host else { return }
                 self.send(.liveEdge(entries, request: id, host.historyPlace))
             }))

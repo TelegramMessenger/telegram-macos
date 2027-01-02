@@ -1,6 +1,7 @@
 use loom_bridge::{LoomBridgeAnswer, bytes};
 use telegram_document_records::{
-    cards, crop_reply, is_plain_link, is_safe_link, limits::CONTACT_BYTES,
+    cards, crop_reply, is_plain_link, is_safe_link,
+    limits::{CONTACT_BYTES, CONTACT_CARDS, CONTACT_FIELDS, CONTACT_FIELDS_OF_A_KIND},
 };
 
 fn put_u32(out: &mut Vec<u8>, value: usize) -> Option<()> {
@@ -33,43 +34,47 @@ pub fn contact_cards(_: u64, input: &[u8]) -> LoomBridgeAnswer {
             return None;
         }
         let parsed = cards(input)?;
+        let contact = parsed.first()?;
+        if parsed.len() > CONTACT_CARDS || contact.fields.len() > CONTACT_FIELDS
+            || contact.fields.chunk_by(|a, b| a.kind == b.kind).any(|group| group.len() > CONTACT_FIELDS_OF_A_KIND)
+        {
+            return None;
+        }
         let mut out = Vec::new();
         put_u32(&mut out, parsed.len())?;
-        for contact in &parsed {
-            for part in [
-                contact.given_name.as_bytes(),
-                contact.family_name.as_bytes(),
-                contact.middle_name.as_bytes(),
-                contact.name_prefix.as_bytes(),
-                contact.name_suffix.as_bytes(),
-                contact.organization.as_bytes(),
-                contact.job_title.as_bytes(),
-            ] {
-                put_slice(&mut out, part)?;
+        for part in [
+            contact.given_name.as_bytes(),
+            contact.family_name.as_bytes(),
+            contact.middle_name.as_bytes(),
+            contact.name_prefix.as_bytes(),
+            contact.name_suffix.as_bytes(),
+            contact.organization.as_bytes(),
+            contact.job_title.as_bytes(),
+        ] {
+            put_slice(&mut out, part)?;
+        }
+        match contact.birthday {
+            Some(birthday) => {
+                out.push(1);
+                put_option_u32(&mut out, birthday.era);
+                put_option_u32(&mut out, birthday.year);
+                put_option_u32(&mut out, birthday.month);
+                put_option_u32(&mut out, birthday.day);
             }
-            match contact.birthday {
-                Some(birthday) => {
+            None => out.push(0),
+        }
+        put_u32(&mut out, contact.fields.len())?;
+        for field in &contact.fields {
+            out.push(field.kind as u8);
+            match &field.label {
+                Some(label) => {
                     out.push(1);
-                    put_option_u32(&mut out, birthday.era);
-                    put_option_u32(&mut out, birthday.year);
-                    put_option_u32(&mut out, birthday.month);
-                    put_option_u32(&mut out, birthday.day);
+                    put_slice(&mut out, label.as_bytes())?;
                 }
                 None => out.push(0),
             }
-            put_u32(&mut out, contact.fields.len())?;
-            for field in &contact.fields {
-                out.push(field.kind as u8);
-                match &field.label {
-                    Some(label) => {
-                        out.push(1);
-                        put_slice(&mut out, label.as_bytes())?;
-                    }
-                    None => out.push(0),
-                }
-                put_slice(&mut out, field.value.as_bytes())?;
-                put_slice(&mut out, field.identifier.as_bytes())?;
-            }
+            put_slice(&mut out, field.value.as_bytes())?;
+            put_slice(&mut out, field.identifier.as_bytes())?;
         }
         Some(out)
     })
@@ -114,6 +119,15 @@ mod tests {
         }
         let id: u64 = text.split(['{', ':', ',']).nth(2)?.trim().parse().ok()?;
         Some(find::<Vec<u8>>(id)?.as_ref().clone())
+    }
+
+    #[test]
+    fn spaced_card_boundaries_count_both_cards_but_return_only_the_first() {
+        let card = b"BEGIN:VCARD \r\nVERSION:3.0\r\nN:Example;Alice;;;\r\nTEL:1\r\nEND:VCARD\t \r\n";
+        let single = answer_bytes(contact_cards(0, card)).unwrap();
+        let pair = answer_bytes(contact_cards(0, &card.repeat(2))).unwrap();
+        assert_eq!(&pair[..4], &2u32.to_le_bytes());
+        assert_eq!(&pair[4..], &single[4..]);
     }
 
     #[test]

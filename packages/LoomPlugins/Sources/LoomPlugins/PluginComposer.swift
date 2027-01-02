@@ -483,23 +483,6 @@ enum LoomPluginComposerContrast {
 
     private static func gray(_ white: CGFloat) -> PlatformColor { PlatformColor(red: white, green: white, blue: white) }
 
-    static func luminance(_ color: RGB) -> CGFloat {
-        func channel(_ value: CGFloat) -> CGFloat {
-            value <= 0.03928 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
-        }
-        return 0.2126 * channel(color.red) + 0.7152 * channel(color.green) + 0.0722 * channel(color.blue)
-    }
-
-    static func ratio(_ a: RGB, _ b: RGB) -> CGFloat {
-        let la = luminance(a), lb = luminance(b)
-        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
-    }
-
-    static func worstRatio(_ color: PlatformColor?, against samples: [RGB]) -> CGFloat {
-        guard let color, let ink = rgb(color), !samples.isEmpty else { return 0 }
-        return samples.map { ratio(ink, $0) }.min() ?? 0
-    }
-
     static func samples(of view: any LoomPageView, in rect: CGRect, columns: Int = 24, rows: Int = 6) -> [RGB] {
         guard rect.width >= 1, rect.height >= 1, rect.width.isFinite, rect.height.isFinite, view.bounds.width >= 1, view.bounds.height >= 1 else { return [] }
         let scale = max(0.1, min(1, CGFloat(columns) / rect.width, CGFloat(rows) / rect.height))

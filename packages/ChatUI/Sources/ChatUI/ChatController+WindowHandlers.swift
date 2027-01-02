@@ -72,7 +72,16 @@ extension ChatController {
     func editOrScrollHistory(command: Bool) -> KeyHandlerResult {
         let presentation = chatInteraction.presentation
         let choice = ChatWindowInputPresentation.choose(.historyUp, acceptsHistoryKeys, command, isComposerEmpty, presentation.state == .normal, presentation.interfaceState.replyMessageId != nil)
-        if choice == .scroll || choice == .tryEdit && !findAndSetEditableMessage() { genericView.history.scrollUp() }
+        if choice == .tryEdit, historyView?.originalView?.laterId == nil {
+            for row in historyMessages() {
+                let messages = row.messages
+                let candidate = messages.count > 1 ? messages.first { !$0.text.isEmpty } ?? messages.first : row.message
+                guard let candidate, canEditMessage(candidate, chatInteraction: chatInteraction, context: context) else { continue }
+                chatInteraction.beginEditingMessage(candidate)
+                return choice.keyResult
+            }
+        }
+        if choice == .scroll || choice == .tryEdit { genericView.history.scrollUp() }
         return choice.keyResult
     }
 

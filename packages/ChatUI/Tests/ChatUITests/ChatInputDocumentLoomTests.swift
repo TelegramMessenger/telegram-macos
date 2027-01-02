@@ -110,7 +110,7 @@ final class ChatInputDocumentLoomTests: ChatUITestCase {
         let (window, content) = makeWindow(NSSize(width: 600, height: 300), styleMask: [.titled]); defer { window.close() }
         let root = Flipped(frame: NSRect(x: 0, y: 248, width: 600, height: 52)); content.addSubview(root)
         let host = try makeHost(frame: root.frame, in: content)
-        let slot = try XCTUnwrap(ChatInputPartScreen.iconButton(environment: composerEnvironment(), role: "attach", frame: NSRect(x: 0, y: 0, width: 40, height: 40)))
+        let slot = ChatInputPartScreen(kind: "iconbutton", state: ["s": ["role": "attach"]], images: nil)
         slot.attach(to: host, role: "attach")
         func place(_ f: NSRect) { host.place(["attach": .slot(f)]); host.sync(); host.view.updateNow(); XCTAssertEqual(host.view.convert(host.composerFrame, to: content), root.frame) }
         var holds: [Bool] = []; let resolve = { slot.buttonMorphRegion(circular: true, onHold: { holds.append($0) }) }
@@ -176,7 +176,7 @@ final class ChatInputDocumentLoomTests: ChatUITestCase {
         let ghost = Platform.current.glass.surface(palette: presentation.colors, frame: .zero, customTint: .red)
         group.addGhost(ghost)
         let target = NSRect(x: 950, y: 8, width: 40, height: 40)
-        group.setGhostFrame(ghost, frame: target, transition: .immediate)
+        group.setGhostFrame(ghost, frame: target)
         let animatedEffect: NSView = ghost.effectView; animatedEffect.frame = target.offsetBy(dx: -400, dy: 0)
         ghost.customTint = .blue
         XCTAssertTrue(ghost.effectView !== animatedEffect && ghost.effectView.superview === group.glassContent && ghost.effectView.frame == target && ghost.frame == target)
@@ -227,7 +227,7 @@ final class ChatInputDocumentLoomTests: ChatUITestCase {
         place(shown: false)
         for (title, preview, hasTap) in [("Edit Message", "Original text", false), ("Reply to Alice", "An earlier message", true), ("Forward Message", "Text to forward", false)] {
             var firstY: CGFloat?, parts: [Element] = []
-            acc.onRender = { [weak acc, weak host] in if firstY == nil, let a = acc, let h = host, let p = h.loom.element(withId: a.prefix + "panel") { firstY = h.loom.absoluteFrame(p).minY } }
+            host.view.onUpdate = { [weak host] _ in if firstY == nil, let host, host.row(acc)?["st"] == acc.value, let panel = host.loom.element(withId: acc.prefix + "panel") { firstY = host.loom.absoluteFrame(panel).minY } }
             let rec: Value = .record(LoomRecord(["width": 518, "height": 36, "canDismiss": true, "hasTap": .bool(hasTap), "thumb": .string(""), "progress": .string(""),
                                                  "content": .record(LoomRecord(["line": "line", "left": 8, "media": 0, "cutout": 0, "lineY": 0, "lineH": 36, "width": 420, "scale": 2, "header": spans(title), "headerH": 17, "headerW": 160, "title": .string(title), "message": spans(preview), "messageH": 17, "messageW": 160, "text": .string(preview), "poll": "", "pollH": 0, "quote": "", "quoteW": 0]))]))
             host.batch { XCTAssertTrue(acc.handle("update", [rec])); place(shown: true, motion: motion); place(shown: true, motion: motion) }
@@ -241,7 +241,7 @@ final class ChatInputDocumentLoomTests: ChatUITestCase {
             let dismiss = try XCTUnwrap(host.loom.element(withId: acc.prefix + "dismiss"))
             XCTAssertEqual(host.loom.absoluteFrame(dismiss).maxX, accFrame.maxX - 6); XCTAssertEqual(host.loom.absoluteFrame(dismiss).midY, accFrame.midY, accuracy: 0.5)
             host.loom.runtime.perform(action: try XCTUnwrap(dismiss.style.onTap), on: dismiss)
-            XCTAssertTrue(dismiss.style.accessibilityRole == "button" && dismiss.style.accessibilityLabel == "VoiceOver.DiscardPreparedContent"); acc.onRender = nil; place(shown: false, motion: motion)
+            XCTAssertTrue(dismiss.style.accessibilityRole == "button" && dismiss.style.accessibilityLabel == "VoiceOver.DiscardPreparedContent"); host.view.onUpdate = nil; place(shown: false, motion: motion)
             XCTAssertTrue(host.loom.element(withId: acc.prefix + "dismiss") == nil && host.loom.element(withId: acc.prefix + "panel") == nil && host.planningRuntime.value(of: "accessoryFold") == "folding")
         }
         XCTAssertEqual(dismissals, 3)

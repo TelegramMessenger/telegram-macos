@@ -179,7 +179,11 @@ func adMenu(m) = groups([
     !(m.premiumIsBlocked ?? false) ? [entry(l10n("Search.Ad.RemoveAd"), "menu_clear_history", ["adRemove"])] : []
 ])
 
-func kindMenu(m) = m.kind == "community" ? [danger(l10n("ChatList.RemoveFromCommunity"), "menu_delete", ["removeFromCommunity"])]
+func kindMenu(m) = m.kind == "aiChat" ? [
+        entry(l10n("AIChatList.RowItem.Profile"), "menu_open_profile", ["profile"]),
+        pinItem(m.pinned)
+    ] + (m.unread > 0 ? [entry(l10n("ChatList.Context.MaskAsRead"), "menu_read", ["read"])] : [])
+      + [entry(l10n("AIChatList.RowItem.HideFromChatList"), "menu_hide", ["hide"])]
     : m.kind == "topic" ? topicMenu(m)
     : m.kind == "searchPeer" ? searchPeerMenu(m)
     : m.kind == "savedPeer" ? savedPeerMenu(m)

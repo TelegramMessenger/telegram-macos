@@ -245,7 +245,7 @@ struct ChatListFeed {
             }
             mapped.append(.space)
             mapped.sort()
-            let entries = mapped.map { AppearanceWrapperEntry(entry: $0, appearance: inputs.appearance) }
+            let entries = mapped.reversed().map { AppearanceWrapperEntry(entry: $0, appearance: inputs.appearance) }
             return .single((value, entries, state))
         }
     }

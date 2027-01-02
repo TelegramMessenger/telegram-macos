@@ -194,17 +194,13 @@ extension ChatLoomHistoryList {
         root.set("fly", .record(LoomRecord(entries)))
     }
 
-    private static func flightRect(_ rect: CGRect) -> Value {
-        .list([.double(Double(rect.minX)), .double(Double(rect.minY)), .double(Double(rect.width)), .double(Double(rect.height))])
-    }
-
     private func textFlightEntry(_ item: HostedRowItem, key: Int) -> Value? {
         guard let text = item as? ChatCompactTextItem, let message = text.message, !message.flags.contains(.Incoming),
               !text.isList, text.sendFlightCarriesEverything, let layout = compactTextFlightLayout(text), !layout.hidesBody,
               let first = layout.body.hosted?.host.origins.first, !layout.backdrop.frame.isEmpty else { return nil }
         let body = layout.body
         return .record(["id": .string(ChatSendFlightIds.text), "dx": .double(drawnOffset(key)),
-            "bubble": Self.flightRect(layout.backdrop.frame), "origin": .list([.double(body.origin.x), .double(body.origin.y)]),
+            "bubble": ChatScreenLoomLayout.rectValue(layout.backdrop.frame), "origin": .list([.double(body.origin.x), .double(body.origin.y)]),
             "first": .list([.double(first.x), .double(first.y)])])
     }
 
@@ -219,10 +215,10 @@ extension ChatLoomHistoryList {
         }
         guard matches else { return nil }
         return .record(["id": .string(ChatSendFlightIds.media), "dx": .double(drawnOffset(key)),
-            "visual": (row as? ChatCompactMediaItem).map { Self.flightRect($0.geometry.media) } ?? .null,
-            "hasBubble": .bool(row.hasBubble), "bubble": Self.flightRect(row.drawnBubbleFrame(rowWidth: width)),
-            "sticker": (row as? ChatCompactStickerItem).map { Self.flightRect($0.chromeContent) } ?? .null,
-            "attachment": (row as? ChatCompactAttachmentItem).map { Self.flightRect($0.contentFrame) } ?? .null])
+            "visual": (row as? ChatCompactMediaItem).map { ChatScreenLoomLayout.rectValue($0.geometry.media) } ?? .null,
+            "hasBubble": .bool(row.hasBubble), "bubble": ChatScreenLoomLayout.rectValue(row.drawnBubbleFrame(rowWidth: width)),
+            "sticker": (row as? ChatCompactStickerItem).map { ChatScreenLoomLayout.rectValue($0.chromeContent) } ?? .null,
+            "attachment": (row as? ChatCompactAttachmentItem).map { ChatScreenLoomLayout.rectValue($0.contentFrame) } ?? .null])
     }
 
     func compactTextFlightLayout(_ item: ChatCompactTextItem) -> ChatLoomTextBubble? {

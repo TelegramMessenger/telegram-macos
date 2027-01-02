@@ -1,20 +1,12 @@
 import Foundation
+import PlatformServices
 import TelegramRust
 
 public struct ChatAlbumGrid {
-    public struct Corners: OptionSet, Hashable {
-        public let rawValue: UInt
-        public init(rawValue: UInt) { self.rawValue = rawValue }
-    }
-
     public struct Cell {
         public let aspectRatio: CGFloat
-        public var layoutFrame = CGRect()
-        public var corners: Corners = []
-
-        fileprivate init(aspectRatio: CGFloat, layoutFrame: CGRect, corners: Corners) {
-            (self.aspectRatio, self.layoutFrame, self.corners) = (aspectRatio, layoutFrame, corners)
-        }
+        public var layoutFrame: CGRect
+        public var corners: PlatformCorners
     }
 
     public static func batches<Item>(_ items: [Item], joined: (Item, Item) -> Bool) -> [Range<Int>] {
@@ -44,7 +36,7 @@ public struct ChatAlbumGrid {
         cells = (0 ..< sizes.count).map { index in
             let at = 2 + index * 6
             let frame = CGRect(origin: CGPoint(x: output[at + 1], y: output[at + 2]), size: CGSize(width: output[at + 3], height: output[at + 4]))
-            return Cell(aspectRatio: CGFloat(output[at]), layoutFrame: frame, corners: Corners(rawValue: UInt(output[at + 5])))
+            return Cell(aspectRatio: CGFloat(output[at]), layoutFrame: frame, corners: PlatformCorners(rawValue: UInt(output[at + 5])))
         }
     }
 }

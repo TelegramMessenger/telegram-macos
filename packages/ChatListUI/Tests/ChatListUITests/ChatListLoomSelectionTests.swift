@@ -111,7 +111,7 @@ final class ChatListLoomSelectionTests: XCTestCase {
             view.updateNow()
             return view.inspectionRows().filter { $0["selected"] as? Bool == true }.compactMap { $0["path"] as? String }
         }
-        let rows = Value.list(["first", "second"].map { .record(["id": .string($0), "kind": .string("chat"), "title": .string($0), "label": .string($0), "next": .string(""), "swipe": .null]) })
+        let rows = Value.list(["first", "second"].map { .record(["id": .string($0), "kind": .string("chat"), "title": .string($0), "label": .string($0), "swipe": .null]) })
         let peers = Value.list(["first", "second"].map { .record(["id": .string($0), "title": .string($0), "presence": .null]) })
         let contacts = Value.record(["ready": .bool(true), "items": peers, "now": .int(100), "timeDifference": .int(0)])
         let documents: [(String) throws -> [String]] = [

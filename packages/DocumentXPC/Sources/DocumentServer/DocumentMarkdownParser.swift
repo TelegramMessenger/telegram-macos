@@ -48,7 +48,7 @@ extension DocumentParser {
             runs.append(.init(location: range.location, length: range.length, components: components, inline: inline, link: link, image: sanitized ? nil : url(NSAttributedString.Key("NSImageURL")), alternate: attributes[NSAttributedString.Key("NSAlternateDescription")] as? String))
         }
         guard valid else { return nil }
-        let result = DocumentMarkdownText.withoutRawHTML(text: string.string, runs: runs)
+        guard let result = DocumentMarkdownText.withoutRawHTML(text: string.string, runs: runs) else { return nil }
         return result.isValid && (!sanitized || result.isSanitized) ? result : nil
     }
 

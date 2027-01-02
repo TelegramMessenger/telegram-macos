@@ -14,7 +14,7 @@ import LoomTelegram
 
 enum ChatInputActionsShared {
     static func needsUpdate(_ value: ChatPresentationInterfaceState, _ oldValue: ChatPresentationInterfaceState, animated: Bool, document: ChatInputDocumentHost?) -> Bool {
-        if value.interfaceState != oldValue.interfaceState || !animated || value.inputQueryResult != oldValue.inputQueryResult || value.inputContext != oldValue.inputContext || value.sidebarShown != oldValue.sidebarShown || value.layout != oldValue.layout || value.slowMode != oldValue.slowMode || value.hasScheduled != oldValue.hasScheduled || value.messageSecretTimeout != oldValue.messageSecretTimeout || value.boostNeed != oldValue.boostNeed || value.restrictedByBoosts != oldValue.restrictedByBoosts || value.interfaceState.messageEffect != oldValue.interfaceState.messageEffect || value.sendPaidMessageStars != oldValue.sendPaidMessageStars || value.hasGift != oldValue.hasGift || value.allowPostSuggestion != oldValue.allowPostSuggestion || value.interfaceState.suggestPost != oldValue.interfaceState.suggestPost {
+        if value.interfaceState != oldValue.interfaceState || !animated || value.inputQueryResult != oldValue.inputQueryResult || value.inputContext != oldValue.inputContext || value.sidebarShown != oldValue.sidebarShown || value.slowMode != oldValue.slowMode || value.hasScheduled != oldValue.hasScheduled || value.messageSecretTimeout != oldValue.messageSecretTimeout || value.boostNeed != oldValue.boostNeed || value.restrictedByBoosts != oldValue.restrictedByBoosts || value.interfaceState.messageEffect != oldValue.interfaceState.messageEffect || value.sendPaidMessageStars != oldValue.sendPaidMessageStars || value.hasGift != oldValue.hasGift || value.allowPostSuggestion != oldValue.allowPostSuggestion || value.interfaceState.suggestPost != oldValue.interfaceState.suggestPost {
             return true
         }
         let keyboard = ChatInputReplyKeyboardAppearance(value, document: document)
@@ -204,7 +204,7 @@ final class ChatInputActionsModel {
     }
 
     func showEntertainment(hovering: Bool = false) {
-        guard shown("entertainments") != nil, let region = buttonRegion("entertainments"), let anchorView = screen.menuView else { return }
+        guard let region = buttonRegion("entertainments"), let anchorView = screen.menuView else { return }
         let content = window?.contentHost, anchor = region.view.rect(region.rect, toHost: content)
         let plan = ChatInputRootPlanner.shared.resolve("fieldButtonPopover", [Popover(
             above: content.map { $0.isFlipped ? anchor.minY : $0.bounds.height - anchor.maxY },

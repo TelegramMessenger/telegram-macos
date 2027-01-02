@@ -3,7 +3,6 @@ import DocumentRecords
 
 public enum DocumentContactWire {
     private static let magic = Data([68, 79, 67, 67, 65, 82, 68, 1])
-    private static let kinds: [DocumentContact.Field.Kind] = [.phone, .email, .url, .postal, .social, .instantMessage]
 
     public static func encode(_ value: DocumentContact) -> Data? {
         guard value.isValid else { return nil }
@@ -19,7 +18,7 @@ public enum DocumentContactWire {
         }
         writer.integer(value.fields.count)
         for field in value.fields {
-            guard let kind = kinds.firstIndex(of: field.kind) else { return nil }
+            guard let kind = DocumentContact.Field.wireKinds.firstIndex(of: field.kind) else { return nil }
             writer.integer(kind)
             writer.optionalString(field.label)
             writer.string(field.value)
@@ -43,8 +42,8 @@ public enum DocumentContactWire {
             var fields: [DocumentContact.Field] = []
             for _ in 0 ..< count {
                 let kind = try reader.integer()
-                guard kind < kinds.count else { throw DocumentWireError.invalid }
-                fields.append(.init(kind: kinds[kind], label: try reader.optionalString(limit: 512), value: try reader.string(limit: 8192), identifier: try reader.string(limit: 512)))
+                guard kind < DocumentContact.Field.wireKinds.count else { throw DocumentWireError.invalid }
+                fields.append(.init(kind: DocumentContact.Field.wireKinds[kind], label: try reader.optionalString(limit: 512), value: try reader.string(limit: 8192), identifier: try reader.string(limit: 512)))
             }
             let value = DocumentContact(fields: fields, organizationName: names[5], jobTitle: names[6], birthday: birthday, givenName: names[0], familyName: names[1], middleName: names[2], namePrefix: names[3], nameSuffix: names[4])
             return value.isValid ? value : nil

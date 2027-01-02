@@ -62,7 +62,7 @@ final class WalletCollectablesStage {
     private var collectibles: [String: WalletContext.Collectible] = [:]
     private var suppressed: Set<String> = []
     private var artworkDisposables: [String: Disposable] = [:]
-    private var patterns: [String: WalletCollectibleArtwork] = [:]
+    private var patterns: [WalletCollectibleArtwork.Shades: WalletCollectibleArtwork] = [:]
 
     var limitReached: (() -> Void)?
 
@@ -205,14 +205,17 @@ final class WalletCollectablesStage {
     }
 
     private func artworkUpdated(_ id: String, _ artwork: WalletCollectibleArtwork) {
-        if let style = artwork.style, artwork.pattern != nil {
-            patterns[walletCardStyleKey(style)] = artwork
+        if let shades = artwork.shades, artwork.pattern != nil {
+            patterns[shades] = artwork
         }
-        if let index = placements.firstIndex(where: { $0.gift.address == id }), let modelFile = artwork.modelFile, placements[index].modelFile != modelFile || (artwork.style != nil && walletCardStyleKey(placements[index].giftStyle) != walletCardStyleKey(artwork.style)) {
+        if let index = placements.firstIndex(where: { $0.gift.address == id }), let modelFile = artwork.modelFile {
             let sticker = placements[index]
-            placements[index] = WalletContext.CardSticker(gift: sticker.gift, x: sticker.x, y: sticker.y, angle: sticker.angle, scale: sticker.scale, modelFile: modelFile, geometryVersion: sticker.geometryVersion, style: sticker.style, giftStyle: artwork.style ?? sticker.giftStyle, aspectRatio: sticker.aspectRatio, cornerRadius: sticker.cornerRadius)
-            if drag == nil {
-                commit()
+            let colorsChanged = artwork.shades.map { $0.inner != sticker.giftStyle?.innerColor || $0.outer != sticker.giftStyle?.outerColor }
+            if sticker.modelFile != modelFile || colorsChanged == true {
+                placements[index] = WalletContext.CardSticker(gift: sticker.gift, x: sticker.x, y: sticker.y, angle: sticker.angle, scale: sticker.scale, modelFile: modelFile, geometryVersion: sticker.geometryVersion, style: sticker.style, giftStyle: artwork.style ?? sticker.giftStyle, aspectRatio: sticker.aspectRatio, cornerRadius: sticker.cornerRadius)
+                if drag == nil {
+                    commit()
+                }
             }
         }
         sync()
@@ -613,9 +616,10 @@ final class WalletCollectablesStage {
 
     private func styleArtwork(_ style: WalletContext.CardGiftStyle?) -> WalletCollectibleArtwork? {
         guard let style else { return nil }
-        let key = walletCardStyleKey(style)
+        let key = WalletCollectibleArtwork.Shades(outer: style.outerColor, inner: style.innerColor)
         if patterns[key] == nil {
-            patterns[key] = placements.lazy.filter { walletCardStyleKey($0.giftStyle) == key }.map { WalletCollectibleArtworks.shared.current($0.gift.address) }.first { $0.pattern != nil }
+            patterns[key] = placements.lazy.filter { $0.giftStyle?.innerColor == key.inner && $0.giftStyle?.outerColor == key.outer }
+                .map { WalletCollectibleArtworks.shared.current($0.gift.address) }.first { $0.pattern != nil }
         }
         return patterns[key]
     }

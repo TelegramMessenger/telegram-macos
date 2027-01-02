@@ -194,8 +194,8 @@ final class LeakTests: XCTestCase {
         }
 
         try assertViewFreed("VStack { Rect().cornerRadius(4).gradient(type: \"shimmer\", colors: [\"#74839133\", \"#748391@0.35\", \"clear\"], outside: \"#00000099\").frame(width: 200, height: 24).id(\"s\") Rect().cornerRadius(4).gradient(type: \"shimmer\", colors: [\"clear\", \"#ffffff@0.3\"], static: true).frame(width: 100, height: 40).id(\"g\") }", prelude: nil, size: NSSize(width: 300, height: 100)) { v, _ in
-            let s = (v.element(withId: "s")?.renderObject as? CALayer)?.sublayers?.first { $0.animation(forKey: "shimmer") != nil }
-            let g = (v.element(withId: "g")?.renderObject as? CALayer)?.sublayers?.first { $0.animation(forKey: "shimmer") != nil }
+            let s = v.attachmentLayer(id: "s")?.sublayers?.first { $0.animation(forKey: "shimmer") != nil }
+            let g = v.attachmentLayer(id: "g")?.sublayers?.first { $0.animation(forKey: "shimmer") != nil }
             XCTAssertNotNil(s)
             XCTAssertNotNil(g)
             return [WeakBox(s, "shimmer"), WeakBox(g, "glare")]
@@ -303,7 +303,7 @@ final class LeakTests: XCTestCase {
         let host = try XCTUnwrap(LoomHostTextLayout(lines: [CTLineCreateWithAttributedString(string)], origins: [CGPoint(x: 0, y: 13)], size: CGSize(width: 90, height: 17), lineHeight: 17, string: string, paletteIdentity: LoomTheme.light.identity, supported: true))
         let generation = registry.register(id, host)
         weak var weakView: (any LoomPageView)?
-        weak var weakRoot: Element?
+        weak var weakRoot: AnyObject?
         weak var weakText: Element?
         try autoreleasepool {
             let doc = try LoomCompiler.compile("state ink = \"#112233\"\nVStack { Text(spans: [[\"text\": \"Fallback\", \"host\": \"\(id)\", \"gen\": \(generation)]]).color(ink).id(\"hosted\") }")
@@ -313,7 +313,7 @@ final class LeakTests: XCTestCase {
             registry.register(id, host)
             view.setAndUpdate("ink", .string("#334455"))
             XCTAssertTrue(view.hasPendingUpdate)
-            weakView = view; weakRoot = view.runtime.root; weakText = element
+            weakView = view; weakRoot = view.runtime.handle; weakText = element
         }
         XCTAssertNil(weakView)
         XCTAssertNil(weakRoot)
@@ -331,7 +331,7 @@ final class LeakTests: XCTestCase {
                 v.scroll(scroll, toOffset: 0, animated: true)
             }
             v.updateNow()
-            return [WeakBox(v.runtime, "LoomRustSession"), WeakBox(v.runtime.root, "root")]
+            return [WeakBox(v.runtime, "LoomRustSession"), WeakBox(v.runtime.handle, "page")]
         }
 
         Loom2D.install()
@@ -602,9 +602,8 @@ final class LeakTests: XCTestCase {
             autoreleasepool {
                 view.updateNow()
                 drain { LoomShaders.live == live + 2 }
-                var found: LoomShaderState?
-                view.runtime.root.forEachDescendant { if found == nil { found = ($0.renderObject as? LoomLayer)?.shader } }
-                weakState = found
+                weakState = view.elements(where: { _ in true }).compactMap { (view.attachmentLayer(for: $0) as? LoomLayer)?.shader }.first
+                XCTAssertNotNil(weakState)
                 XCTAssertEqual(LoomShaders.live, live + 2)
                 view.setAndUpdate("on", .bool(false))
             }

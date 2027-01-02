@@ -31,7 +31,6 @@ final class ChatInputAccessoryProvider {
     private weak var chatInteraction: ChatInteraction?
     let nodeReady = Promise<Bool>()
     private lazy var policy = ChatInputDocumentKinds.document("chat.input.accessory.policy").map { Rules(document: $0, trust: .app) }
-    private var visibility: (mode: String, visible: Bool)?
     private var publication: ChatInputAccessoryResolution?
     private var lastMeasurementWidth: CGFloat?
     private var layoutSize: NSSize = .zero
@@ -45,7 +44,7 @@ final class ChatInputAccessoryProvider {
     private weak var publishedLayoutPublication: ChatInputAccessoryResolution?
     private(set) var size: NSSize = .zero
 
-    private let screen: ChatInputPartScreen
+    let screen: ChatInputPartScreen
     private var displayed: ChatInputAccessoryResolution?
     private let images = Images()
     private var emojiFrames: [String: EmojiFrameRegistration] = [:]
@@ -55,12 +54,9 @@ final class ChatInputAccessoryProvider {
 
     private var backingScale: CGFloat { screen.hostWindow?.backingScaleFactor ?? System.backingScale }
 
-    init?(chatInteraction: ChatInteraction) {
-        let context = chatInteraction.context
-        guard let environment = (context as? LoomUIContextProviding)?.loomUI else { return nil }
-        guard let screen = ChatInputPartScreen(.bundled(id: "chat.input.accessory", bundle: ChatInputPanelBundle.bundle), environment: environment, frame: .zero, images: images, automaticallyUpdatesAppearance: false) else { return nil }
+    init(chatInteraction: ChatInteraction) {
         self.chatInteraction = chatInteraction
-        self.screen = screen
+        screen = ChatInputPartScreen(kind: "accessory", state: ["acc": ["width": 0, "height": 0, "content": ""]], images: images)
         screen.onEvent = { [weak self] name, args in
             guard let current = self?.displayed else { return }
             switch name {
@@ -90,13 +86,7 @@ final class ChatInputAccessoryProvider {
             "liteEmoji": .bool(context?.isLite(.emoji) == true),
             "progress": ChatInputAccessoryLoomContent.progress(publication.editLoading)
         ]
-        if screen.value(of: "acc") != value { screen.handle("update", [value]) }
-    }
-
-    func attach(to document: ChatInputDocumentHost) {
-        guard !screen.isAttached else { return }
-        screen.attach(to: document, role: "accessory")
-        publish()
+        screen.handle("update", [value])
     }
 
     func update(with state: ChatPresentationInterfaceState, context: any AccountContextProtocol, animated: Bool) {
@@ -129,15 +119,7 @@ final class ChatInputAccessoryProvider {
         publish()
     }
 
-    func isVisibility() -> Bool {
-        guard publication?.model != nil, let chatInteraction else { return false }
-        let mode = ChatInputView.stateKind(chatInteraction.presentation.state)
-        if let visibility, visibility.mode == mode { return visibility.visible }
-        guard let output = policy?.run("accessoryVisibility", [.string(mode)], reading: "output") else { return false }
-        let visible = output == .bool(true)
-        visibility = (mode, visible)
-        return visible
-    }
+    var hasModel: Bool { publication?.model != nil }
 
     func measureSize(_ width: CGFloat) {
         lastMeasurementWidth = width

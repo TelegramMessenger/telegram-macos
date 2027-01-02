@@ -32,6 +32,7 @@ import "./chat.input.selection.view.loom"
 import "./chat.input.keyboard.view.loom"
 import "./chat.input.chips.view.loom"
 import "./chat.input.staged.view.loom"
+import "./chat.input.accessory.logic.loom"
 import "./chat.input.accessory.view.loom"
 import "./chat.input.fieldbuttons.view.loom"
 import "./chat.input.effect.artwork.loom"
@@ -2540,14 +2541,15 @@ func composerMeasure(m) {
 
 func composerStack(f) {
     let items = filter([
-        ["id": "accessory", "h": 10 + (f.accessoryH ?? 0), "on": f.accessoryShown], ["id": "staged", "h": 80, "on": f.staged], ["id": "plugin", "h": 44, "on": f.plugin]
+        ["id": "accessory", "h": 10 + (f.accessoryH ?? 0), "on": f.accessoryShown == true && accessoryVisible(f.kind ?? "normal")],
+        ["id": "staged", "h": 80, "on": f.staged], ["id": "plugin", "h": 44, "on": f.plugin]
     ], item => item.on == true)
     return map(items, (item, i) => ["id": item.id, "y": reduce(slice(items, 0, i), 0, (sum, above) => sum + above.h), "h": item.h])
 }
 
 func composerExtras(f) {
     let stack = composerStack(f)
-    return ["stack": stack, "total": reduce(stack, 0, (sum, item) => sum + item.h), "chips": f.chips ? 38 : 0]
+    return ["stack": stack, "accessoryShown": stack[0].id == "accessory", "total": reduce(stack, 0, (sum, item) => sum + item.h), "chips": f.chips ? 38 : 0]
 }
 
 func composerStackFrame(stack, id, x, w) {
@@ -2555,8 +2557,7 @@ func composerStackFrame(stack, id, x, w) {
     return item == nil ? nil : [x, item.y, max(0, w), item.h]
 }
 
-func composerBase(f, measured) {
-    let extra = composerExtras(f)
+func composerBase(f, measured, extra) {
     return composerContent([...f, "measured": measured, "accessory": extra.total, "chips": extra.chips])
 }
 
@@ -2588,7 +2589,7 @@ func composerRootFacts(f, height, ai) = [
 
 on measureComposer(facts) {
     let f = composerOwn(facts)
-    emit("composerResult", [...composerMeasured(f), "field": rootPlan(composerRootFacts(f, 0, false)).field[2], "content": composerBase(f, nil).height])
+    emit("composerResult", [...composerMeasured(f), "field": rootPlan(composerRootFacts(f, 0, false)).field[2], "content": composerBase(f, nil, composerExtras(f)).height])
 }
 
 func composerTextHeight(measured, minimum, maximum, previousHold, rewriteFloor, transcribing) {
@@ -2721,7 +2722,7 @@ func composerStaged(c, visible, entrance) = c.root == nil ? [:] : composerPlacem
 func composerFieldFacts(f, fit, content, root, extra) {
     let w = root.field[2]
     return ["w": w, "contentW": w - composerMeasured(f).inside, "contentH": content.height, "textW": composerMeasured(f).text, "textH": fit.height, "naturalTextH": fit.natural,
-        "accessoryH": f.accessoryH, "shown": f.accessoryShown, "stack": extra.stack, "accessory": extra.total,
+        "accessoryH": f.accessoryH, "shown": extra.accessoryShown, "stack": extra.stack, "accessory": extra.total,
         "sendAs": f.sendAs, "draft": f.preview ? f.draft : nil, "slot": content.slot, "expand": content.expand, "expandW": 24, "expandH": 24,
         "entertainmentW": 40, "entertainmentH": 40, "chips": f.chips, "chipsH": 38, "inField": f.inField, "sendW": f.send, "sendH": 40, "inset": 4,
         "textInset": composerTextInset(stripMetrics)]
@@ -2753,19 +2754,20 @@ on compose(facts, move) {
 }
 
 func layoutComposer(f, motion) {
-    if (f.accessoryShown == true) != (accessoryFold == "shown") {
+    let extra = composerExtras(f)
+    if extra.accessoryShown != (accessoryFold == "shown") {
         accessoryJob.cancel()
-        accessoryFold = f.accessoryShown == true ? "shown" : accessoryFold == "shown" ? "folding" : accessoryFold
+        accessoryFold = extra.accessoryShown ? "shown" : accessoryFold == "shown" ? "folding" : accessoryFold
         if accessoryFold == "folding" { accessoryJob = after(0.3) { accessoryFold = "rested" } }
     }
     let fit = composerFit(f, dictationHold)
-    let content = composerBase(f, fit.height)
+    let content = composerBase(f, fit.height, extra)
     let root = rootPlan(composerRootFacts(f, content.height, content.ai))
-    let field = composerField(composerFieldFacts(f, fit, content, root, composerExtras(f)))
+    let field = composerField(composerFieldFacts(f, fit, content, root, extra))
     let animated = motion.duration > 0
     dictationHold = fit.hold
     if f.bot != nil { botFrame = [12, f.h - root.content[1] - f.bot.pill[1] - f.bot.pill[3], f.bot.pill[2], f.bot.pill[3]] }
-    composition = ["h": f.h, "ai": content.ai, "root": root, "field": field, "accessoryShown": f.accessoryShown, "chips": f.chips, "link": f.link, "preview": f.preview]
+    composition = ["h": f.h, "ai": content.ai, "root": root, "field": field, "accessoryShown": extra.accessoryShown, "chips": f.chips, "link": f.link, "preview": f.preview]
     let glass = composerGlass(glassRoot, "layout", ["root": root, "morph": morphTargets(f.h), "chips": f.chips, "inField": f.inField,
         "keyboard": f.bottomHeight > 12, "spring": f.spring && animated && f.merges, "motion": motion])
     glassSeed = glass.seed ?? glassSeed
@@ -2775,7 +2777,8 @@ func layoutComposer(f, motion) {
 }
 
 on initialDraft(f, w) {
-    emit("composerResult", ["frame": draftFrame(12 + composerSendAsInset(sendAs.off != true), composerExtras(f).total, w, composerBase(f, nil).slot, f.draft)])
+    let extra = composerExtras(f)
+    emit("composerResult", ["frame": draftFrame(12 + composerSendAsInset(sendAs.off != true), extra.total, w, composerBase(f, nil, extra).slot, f.draft)])
 }
 
 func composerHeight(h, shown, keyboard, limit, margin, inset) {
@@ -2786,7 +2789,7 @@ func composerHeight(h, shown, keyboard, limit, margin, inset) {
 on planHeight(f, keyboard) {
     let fit = composerFit(f, dictationHold)
     dictationHold = fit.hold
-    emit("composerResult", composerHeight(composerBase(f, fit.height).height, f.keyboardShown, keyboard, replyKeyboardMaxHeight(replyKeyboardMetrics(stripMetrics)), 12, composerVerticalInset(stripMetrics, 12)))
+    emit("composerResult", composerHeight(composerBase(f, fit.height, composerExtras(f)).height, f.keyboardShown, keyboard, replyKeyboardMaxHeight(replyKeyboardMetrics(stripMetrics)), 12, composerVerticalInset(stripMetrics, 12)))
 }
 
 on replyKeyboardAppearance(rows, persistent, message, closed, normal) {

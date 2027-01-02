@@ -15,16 +15,18 @@ extension DocumentEditor {
 
     public func currentFormula() -> String? { currentFormulaPosition()?.latex }
 
-    func formulaAtomRange(atCanvasPoint p: NSPoint) -> (Int, Int)? {
-        let pos = closestGlobalPosition(to: p)
+    func selectFormula(atCanvasPoint p: NSPoint, near pos: Int) -> Bool {
         for atomStart in [pos, pos - 1] where atomStart >= 0 {
             guard formulaLatex(atGlobal: atomStart) != nil else { continue }
             let a = caretRect(forGlobal: atomStart)
             let b = caretRect(forGlobal: atomStart + 1)
             let loX = min(a.minX, b.minX) - 2, hiX = max(a.minX, b.minX) + 2
-            if p.x >= loX, p.x <= hiX, p.y >= a.minY - 2, p.y <= a.maxY + 2 { return (atomStart, atomStart + 1) }
+            if p.x >= loX, p.x <= hiX, p.y >= a.minY - 2, p.y <= a.maxY + 2 {
+                applySelection(from: atomStart, to: atomStart + 1)
+                return true
+            }
         }
-        return nil
+        return false
     }
 
     func formulaLatex(atGlobal pos: Int) -> String? {

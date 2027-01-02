@@ -150,32 +150,3 @@ public final class ChatHistoryView {
         return patchedPositions
     }
 }
-
-public struct ChatHistoryState : Equatable {
-    public let isDownOfHistory:Bool
-    fileprivate let replyStack:[EngineMessage.Id]
-    public init (isDownOfHistory:Bool = true, replyStack:[EngineMessage.Id] = []) {
-        self.isDownOfHistory = isDownOfHistory
-        self.replyStack = replyStack
-    }
-    
-    public func withUpdatedStateOfHistory(_ isDownOfHistory:Bool) -> ChatHistoryState {
-        return ChatHistoryState(isDownOfHistory: isDownOfHistory, replyStack: self.replyStack)
-    }
-    
-    public func withAddingReply(_ messageId:EngineMessage.Id) -> ChatHistoryState {
-        return ChatHistoryState(isDownOfHistory: isDownOfHistory, replyStack: replyStack + [messageId])
-    }
-    
-    public func withClearReplies() -> ChatHistoryState {
-        return ChatHistoryState(isDownOfHistory: isDownOfHistory, replyStack: [])
-    }
-    
-    public func reply() -> EngineMessage.Id? {
-        return replyStack.last
-    }
-    
-    public func withRemovingReplies(max: EngineMessage.Id) -> ChatHistoryState {
-        return ChatHistoryState(isDownOfHistory: isDownOfHistory, replyStack: replyStack.filter { $0 > max })
-    }
-}

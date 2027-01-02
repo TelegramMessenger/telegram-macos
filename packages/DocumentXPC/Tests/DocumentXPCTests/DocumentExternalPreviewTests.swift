@@ -70,9 +70,9 @@ final class DocumentExternalPreviewTests: XCTestCase {
 
     func testPreviewRoutesIncludeOlderMarkdownAndRTFD() {
         for ext in ["md", "markdown", "rtf", "rtfd", "svg", "SVG"] {
-            XCTAssertTrue(DocumentFilePreview.requiresIsolation(extension: ext))
+            XCTAssertTrue(DocumentFilePreviewPolicy.requiresIsolation(extension: ext))
         }
-        XCTAssertFalse(DocumentFilePreview.requiresIsolation(extension: "png"))
+        XCTAssertFalse(DocumentFilePreviewPolicy.requiresIsolation(extension: "png"))
         XCTAssertEqual(DocumentFilePreview.format(extension: "", mimeType: "text/markdown; charset=utf-8"), "md")
         XCTAssertEqual(DocumentFilePreview.format(extension: "txt", mimeType: "APPLICATION/RTF"), "rtf")
         XCTAssertEqual(DocumentFilePreview.format(extension: "png", mimeType: "image/svg+xml"), "svg")

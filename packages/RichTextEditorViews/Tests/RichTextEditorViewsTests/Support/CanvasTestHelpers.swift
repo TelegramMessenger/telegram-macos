@@ -208,23 +208,6 @@ class AppKitTestCase: XCTestCase {
 }
 
 @available(macOS 12, *)
-func hostedBlocks(_ provider: @escaping (String, String, Bool, CGFloat) -> TestHostView?) -> (String, String, Bool, CGFloat) -> HostedMediaBlock? {
-    { kind, mediaID, spoiler, width in provider(kind, mediaID, spoiler, width).map { HostedMediaBlock(view: $0) } }
-}
-
-@available(macOS 12, *)
-func hostedTiles(_ provider: @escaping (String, Bool, CGSize) -> TestHostView?) -> (String, Bool, CGSize) -> HostedMediaBlock? {
-    { mediaID, spoiler, size in provider(mediaID, spoiler, size).map { HostedMediaBlock(view: $0) } }
-}
-
-@available(macOS 12, *)
-func hostedSlider(_ provider: @escaping ([String], [Bool], CGFloat, TestHostView?) -> TestHostView?) -> ([String], [Bool], CGFloat, HostedMediaBlock?) -> HostedMediaBlock? {
-    { ids, spoilers, width, current in
-        provider(ids, spoilers, width, current?.view.appKitView).map { view in current.flatMap { $0.view === view ? $0 : nil } ?? HostedMediaBlock(view: view) }
-    }
-}
-
-@available(macOS 12, *)
 func hostedControls(_ provider: @escaping (MediaControlsContext) -> TestHostView?) -> (MediaControlsContext) -> HostedMediaControls? {
     { context in provider(context).map { HostedMediaControls(view: $0, context: context) } }
 }

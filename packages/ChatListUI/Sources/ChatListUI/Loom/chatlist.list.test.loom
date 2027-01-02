@@ -89,6 +89,14 @@ test "grace fallback preserves strings and close availability" {
     expect(!element("grace-close").exists)
 }
 
+test "notices use their fallback sizes before the list has a viewport" {
+    set(viewportWidth: 0)
+    expect(precedingHeight(["kind": "graceBanner"]) == 78)
+    expect(precedingHeight(["kind": "notice", "folderUpdate": true]) == 40)
+    expect(precedingHeight(["kind": "deprecated"]) == 70)
+    expect(precedingHeight(["kind": "graceBanner", "height": 84]) == 84)
+}
+
 test "session review preserves RTL and missing account details" {
     set(rows: ["head": [["id": "session", "kind": "session", "height": 120, "device": "Mac", "location": "دبي",
                          "fill": "card", "stroke": "separator", "acceptColor": "accent", "revokeColor": "destructive"]], "pinned": [], "rest": []])
@@ -1050,11 +1058,11 @@ test "group sender marks the avatar right to left in an RTL chat list" {
         "pinned": [],
         "rest": [
             ["id": "group-latin", "kind": "chat", "chatType": "group", "peerId": "1", "avatar": "", "title": "Message Lab", "titleColor": "text", "date": "08:22",
-             "senderName": "Alice Cooper", "senderAvatar": "avatar.1", "text": [["text": "Thanks"]], "typing": "", "badge": "", "label": "Message Lab", "tags": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "group-rtl"],
+             "senderName": "Alice Cooper", "senderAvatar": "avatar.1", "text": [["text": "Thanks"]], "typing": "", "badge": "", "label": "Message Lab", "tags": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true],
             ["id": "group-rtl", "kind": "chat", "chatType": "group", "peerId": "2", "avatar": "", "title": "فريق", "titleColor": "text", "date": "08:21",
-             "senderName": "דני", "senderAvatar": "avatar.2", "text": [["text": "שלום"]], "typing": "", "badge": "", "label": "فريق", "tags": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": "group-arabic"],
+             "senderName": "דני", "senderAvatar": "avatar.2", "text": [["text": "שלום"]], "typing": "", "badge": "", "label": "فريق", "tags": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true],
             ["id": "group-arabic", "kind": "chat", "chatType": "group", "peerId": "3", "avatar": "", "title": "مجموعة", "titleColor": "text", "date": "08:20",
-             "senderName": "أحمد علي", "senderAvatar": "avatar.3", "text": [["text": "مرحبا"]], "typing": "", "badge": "", "label": "مجموعة", "tags": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true, "next": ""]
+             "senderName": "أحمد علي", "senderAvatar": "avatar.3", "text": [["text": "مرحبا"]], "typing": "", "badge": "", "label": "مجموعة", "tags": [], "timer": "", "topic": "", "topicIcon": "", "inset": 70, "canMove": true]
         ]
     ])
     expect(contains(element("group-latin").text, fromCodepoints([8207]) + " 🤡 Alice Cooper"))

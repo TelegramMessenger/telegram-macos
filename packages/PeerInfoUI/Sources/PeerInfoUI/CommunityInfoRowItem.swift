@@ -4,7 +4,7 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramUtils; import FeatureNavigation
 
-final class CommunityInfoRowItem: PeerInfoButtonRowItem {
+final class CommunityInfoRowItem: PeerInfoRowItem {
 
     let communityId: EnginePeer.Id
 
@@ -18,7 +18,8 @@ final class CommunityInfoRowItem: PeerInfoButtonRowItem {
     init(_ initialSize: NSSize, stableId: AnyHashable, context: (any AccountContextProtocol), peerId: EnginePeer.Id, communityId: EnginePeer.Id, viewType: PeerInfoViewType) {
         self.communityId = communityId
 
-        super.init(initialSize, stableId: stableId, viewType: viewType, action: { AppActions.perform(.featureShowCommunityView, context, communityId) })
+        super.init(initialSize, stableId: stableId, viewType: viewType, cardLayout: PeerInfoCardAppearance.cardLayout,
+                   action: { AppActions.perform(.featureShowCommunityView, context, communityId) })
 
         context.account.viewTracker.forceUpdateCachedPeerData(peerId: communityId)
 

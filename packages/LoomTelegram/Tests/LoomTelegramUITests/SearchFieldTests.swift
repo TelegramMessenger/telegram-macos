@@ -148,7 +148,7 @@ final class SearchFieldTests: XCTestCase {
         XCTAssertEqual(s.frame.width, 300)
         try assertColor(view, at: CGPoint(x: 40, y: 4), LoomTheme.light.colors["surface"])
         XCTAssertTrue(s.host === view)
-        XCTAssertTrue(try s.layer === XCTUnwrap(view.rustPage?.inputLayer(XCTUnwrap(view.element(withId: "q")))))
+        XCTAssertTrue(view.attachmentLayers(id: "q").contains { $0 === s.layer })
         w.close()
     }
 

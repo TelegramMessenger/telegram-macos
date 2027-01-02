@@ -172,7 +172,7 @@ final class BackgroundsTests: WindowTestCase {
     }
 
     private func apply(_ theme: LoomTheme, to view: any LoomPageView) {
-        view.theme = theme
+        view.replaceTheme(theme)
         view.updateNow()
     }
 
@@ -213,7 +213,7 @@ final class BackgroundsTests: WindowTestCase {
         let source = "state colors = [\"#7FA381\", \"#FFF5C5\", \"#336F55\"]\nVStack { Wallpaper(colors: colors, pattern: \"pattern\", intensity: -40).frame(width: 300, height: 600).id(\"w\") }"
         let view = try mountTestView(testView(source, 300, 600, context: plainContext(patternTheme(.light))), windows: &windows)
         var tiles = try paperTiles(view)
-        let scale = max(1, view.themeScale)
+        let scale = max(1, try XCTUnwrap(view as? LoomMacPageView).text.scale)
         let tile = CGSize(width: floor(100 / scale * min(300 / (100 / scale), 600 / (200 / scale))), height: 0)
         XCTAssertEqual(tiles.count, Int(ceil(300 / tile.width)))
         XCTAssertEqual(tiles.first?.compositingFilter as? String, "softLightBlendMode")

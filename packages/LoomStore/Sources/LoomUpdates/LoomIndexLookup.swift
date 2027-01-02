@@ -93,15 +93,11 @@ final class LoomIndexLookup {
                     finish(nil)
                     return
                 }
-                let data = try? LoomIndexLookup.read(download: url, size: document.size)
+                let data = try? LoomUpdateFormat.readDownload(url, size: document.size, limit: LoomUpdateFormat.maxIndex, what: "index")
                 LoomUpdater.removeDownload(url)
                 finish(data)
             }
         }
-    }
-
-    static func read(download url: URL, size expected: Int) throws -> Data {
-        try LoomUpdateFormat.readDownload(url, size: expected, limit: LoomUpdateFormat.maxIndex, what: "index")
     }
 
     private func finish(_ data: Data?) {

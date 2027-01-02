@@ -34,7 +34,12 @@ final class ImageDecodeStarvationTests: XCTestCase {
             let first = expectation(description: "18 slow decodes"), second = expectation(description: "the other client decodes")
             client.decodeBatch((0 ..< 18).map { (Data([UInt8($0)]), ImageDecodeOptions()) }) { XCTAssertEqual($0.compactMap { $0?.image }.count, 18); first.fulfill() }
             waitUntil { service.callCount == 2 }
-            client.uncached().decodeWithRetryKeepingClient(Data([250])) { XCTAssertNotNil($0?.image); second.fulfill() }
+            let other = client.uncached()
+            other.decode(Data([250])) { result in
+                XCTAssertNotNil(result?.image)
+                second.fulfill()
+                withExtendedLifetime(other) {}
+            }
             wait(for: [first, second], timeout: 20)
             XCTAssertEqual(service.connectionCount, 1)
         }
@@ -84,11 +89,5 @@ final class ImageDecodeStarvationTests: XCTestCase {
             XCTAssertEqual(client.admittedRequestBytes, 0)
             withExtendedLifetime((heldFirst, heldSecond, blocker, small)) {}
         }
-    }
-}
-
-private extension ImageDecodeClient {
-    func decodeWithRetryKeepingClient(_ data: Data, completion: @escaping (ImageDecodeResult?) -> Void) {
-        decode(data) { result in withExtendedLifetime(self) { completion(result) } }
     }
 }

@@ -1,3 +1,4 @@
+import DocumentMessages
 import DocumentRecords
 import Foundation
 #if canImport(CoreGraphics)
@@ -13,13 +14,9 @@ public enum DocumentFilePreview {
         DocumentFilePreviewPolicy.format(extension: value, mimeType: mimeType)
     }
 
-    public static func requiresIsolation(extension value: String) -> Bool {
-        DocumentFilePreviewPolicy.requiresIsolation(extension: value)
-    }
-
     static func read(_ url: URL, formatHint: String? = nil) -> (data: Data, format: String)? {
         let ext = (formatHint ?? url.pathExtension).lowercased()
-        guard url.isFileURL, requiresIsolation(extension: ext) else { return nil }
+        guard url.isFileURL, DocumentFilePreviewPolicy.requiresIsolation(extension: ext) else { return nil }
         let member = ext == "rtfd" ? "TXT.rtf" : nil
         guard let file = Platform.current.regularFiles.readFile(url, member: member, maximumBytes: DocumentTextPolicy.maximumInputBytes) else { return nil }
         return (Data(file.bytes), file.isMember ? "rtf" : ext)
@@ -89,7 +86,7 @@ extension DocumentClient {
     @discardableResult
     func renderBoundedImage(data: Data, bounds: CGSize, scale: CGFloat, completion: @escaping (DocumentPDFPage?) -> Void) -> DocumentCancellation {
         let input = DocumentFaviconInput(data: data, size: bounds, scale: scale, allowSVG: false)
-        guard input.isValid, DocumentFilePreviewPolicy.isValidImageBounds(width: Double(bounds.width), height: Double(bounds.height)), let bytes = DocumentWire.encode(input) else {
+        guard DocumentFilePreviewPolicy.isValidImageBounds(width: Double(bounds.width), height: Double(bounds.height)), let bytes = DocumentImageWire.encode(input) else {
             return deliver(nil, to: completion)
         }
         return parseNative(data: bytes, kind: .boundedImage, decode: { reply in

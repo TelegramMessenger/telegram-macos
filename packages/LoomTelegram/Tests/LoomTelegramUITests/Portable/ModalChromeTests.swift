@@ -86,7 +86,7 @@ final class ModalChromeTests: WindowTestCase {
     private func hitEvent(_ view: any LoomPageView, at p: CGPoint) -> String? {
         var emitted: [String] = []
         view.onEmit = { name, _ in emitted.append(name) }
-        guard view.interactiveElement(at: p) != nil else { return nil }
+        guard view.interactiveRegion(at: p) != nil else { return nil }
         sendClick(view, p)
         return emitted.last ?? ""
     }
@@ -126,7 +126,7 @@ final class ModalChromeTests: WindowTestCase {
     func testNoFadeDrawsEdgesInsteadOfAMask() throws {
         let view = try makeButtonTestView(page("accept: \"OK\", glass: false, fade: false"), size: CGSize(width: 360, height: 276))
         var masks = 0, gradients = 0
-        view.runtime.root.forEachDescendant { e in
+        for e in view.elements(where: { _ in true }, limit: .max) {
             if e.style.mask != .null { masks += 1 }
             if case .record = e.style.gradient { gradients += 1 }
         }

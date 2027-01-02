@@ -62,15 +62,15 @@ func testChannel(id: Int64, title: String = "Group", flags: TelegramChannelFlags
 }
 
 func testUserArgs(context: EntryTestContext = EntryTestContext(), peerId: EnginePeer.Id, state: UserInfoState = UserInfoState()) -> UserInfoArguments<EntryTestContext> {
-    UserInfoArguments(context: context, peerId: peerId, state: state, pushViewController: { _ in }, pullNavigation: { nil }, mediaController: { nil })
+    UserInfoArguments(context: context, peerId: peerId, state: state, pushViewController: { _ in }, pullNavigation: { nil })
 }
 
 func testGroupArgs(context: EntryTestContext = EntryTestContext(), peerId: EnginePeer.Id, state: PeerInfoManagedState = PeerInfoManagedState(), navigation: LoomNavigationHost? = nil) -> GroupInfoArguments<EntryTestContext> {
-    GroupInfoArguments(context: context, peerId: peerId, state: state, pushViewController: { _ in }, pullNavigation: { navigation }, mediaController: { nil })
+    GroupInfoArguments(context: context, peerId: peerId, state: state, pushViewController: { _ in }, pullNavigation: { navigation })
 }
 
 func testChannelArgs(context: EntryTestContext = EntryTestContext(), peerId: EnginePeer.Id, state: PeerInfoManagedState = PeerInfoManagedState()) -> ChannelInfoArguments<EntryTestContext> {
-    ChannelInfoArguments(context: context, peerId: peerId, state: state, pushViewController: { _ in }, pullNavigation: { nil }, mediaController: { nil })
+    ChannelInfoArguments(context: context, peerId: peerId, state: state, pushViewController: { _ in }, pullNavigation: { nil })
 }
 
 class EntryTestContext: TestAccountContext {

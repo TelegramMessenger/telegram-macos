@@ -227,8 +227,9 @@ func headerCommandList(d) {
 
 func headerCommandButtons(d) {
     let buttons = headerCommandList(d)
-    let heights = map(buttons, b => (imageSize(b.icon) ?? [0, 0])[1] + b.textH + 10)
-    return ["buttons": buttons, "tileH": d.profile || buttons == [] ? nil : reduce(heights, 0, (top, h) => max(top, h))]
+    let tileH = d.profile || buttons == [] ? nil
+        : reduce(buttons, 0, (top, b) => max(top, (imageSize(b.icon) ?? [0, 0])[1] + b.textH + 10))
+    return ["buttons": buttons, "tileH": tileH]
 }
 
 func reactionSummary(d) {

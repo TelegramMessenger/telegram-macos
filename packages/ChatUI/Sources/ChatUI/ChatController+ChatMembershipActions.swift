@@ -82,7 +82,9 @@ extension ChatController {
                 "canStart": .bool(self.chatInteraction.peer?.groupAccess.canMakeVoiceChat == true)
             ])
             if let currentCall {
-                let join = self.groupCallJoiner(currentCall, peerId: peerId, info: groupCall?.data?.info, joinHash: joinHash)
+                let join: (EnginePeer.Id, Date?, Bool) -> Void = { [info = groupCall?.data?.info] joinAs, _, _ in
+                    _ = ChatUIHooks.requestOrJoinGroupCall(context, peerId, joinAs, currentCall, info, joinHash, nil).start()
+                }
                 switch plan?["action"]?.asString {
                 case "joinSelf":
                     join(context.account.peerId, nil, false)

@@ -1,4 +1,5 @@
 import Foundation
+import ChatCore
 import TelegramTheme
 import ChatModeTypes
 import InputDataUI
@@ -46,21 +47,19 @@ final class ChatInputStagedFilesProvider {
         }
     }
 
-    var onEdit: ((Int) -> Void)?
-    var onRemove: ((Int) -> Void)?
     let screen: ChatInputPartScreen
     private let images = Images()
     private var durations: [String: Double] = [:]
     private var loading: Set<String> = []
     private var files: [ChatCustomStagedFile] = []
 
-    init() {
+    init(chatInteraction: ChatInteraction) {
         screen = ChatInputPartScreen(kind: "staged", state: [:], images: images)
-        screen.onEvent = { [weak self] name, args in
+        screen.onEvent = { [weak self, weak chatInteraction] name, args in
             guard let self, let id = args.last?.asInt, let file = self.images.files[id] else { return }
             switch name {
-            case "partEdit": self.onEdit?(id)
-            case "partRemove": self.onRemove?(id)
+            case "partEdit": chatInteraction?.mode.customChatContents?.editStagedFile(id)
+            case "partRemove": chatInteraction?.mode.customChatContents?.removeStagedFile(id)
             case "partFinder" where file.isLocal: Platform.current.workspace.activateFileViewerSelecting([file.url])
             default: break
             }

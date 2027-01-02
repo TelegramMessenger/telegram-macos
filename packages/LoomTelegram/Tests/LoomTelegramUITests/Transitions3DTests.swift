@@ -31,9 +31,9 @@ final class Transitions3DTests: WindowTestCase {
             }.frame(width: 240, height: 150).cube(progress: p, direction: "right").id("c")
         }
         """)
-        let c = try XCTUnwrap(view.element(withId: "c")?.renderObject as? LoomLayer)
-        let a = try XCTUnwrap(view.element(withId: "a")?.renderObject as? LoomLayer)
-        let b = try XCTUnwrap(view.element(withId: "b")?.renderObject as? LoomLayer)
+        let c = try XCTUnwrap(view.attachmentLayer(id: "c"))
+        let a = try XCTUnwrap(view.attachmentLayer(id: "a"))
+        let b = try XCTUnwrap(view.attachmentLayer(id: "b"))
         XCTAssertFalse(CATransform3DIsIdentity(c.sublayerTransform))
         XCTAssertEqual(a.opacity, 0.5, accuracy: 1e-6)
         XCTAssertFalse(CATransform3DIsIdentity(b.transform))
@@ -49,8 +49,8 @@ final class Transitions3DTests: WindowTestCase {
             }.frame(width: 240, height: 150).cube(progress: p, direction: "left", settle: true).id("c")
         }
         """)
-        let c = try XCTUnwrap(view.element(withId: "c")?.renderObject as? LoomLayer)
-        let a = try XCTUnwrap(view.element(withId: "a")?.renderObject as? LoomLayer)
+        let c = try XCTUnwrap(view.attachmentLayer(id: "c"))
+        let a = try XCTUnwrap(view.attachmentLayer(id: "a"))
         XCTAssertNil(c.animation(forKey: "cube"))
         view.setAndUpdate("p", .double(1))
         let settle = try XCTUnwrap(c.animation(forKey: "cube") as? CABasicAnimation)

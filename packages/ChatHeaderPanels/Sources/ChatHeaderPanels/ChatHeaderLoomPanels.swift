@@ -198,7 +198,7 @@ final class ChatPromoLoomView: ChatHeaderLoomPanelView {
         switch action {
         case .dismissPromo:
             AccountPreferences(chatInteraction.context.account.id.int64).removePromoTitle(for: chatInteraction.peerId)
-            chatInteraction.update { $0.withoutInitialAction() }
+            chatInteraction.update { $0.updatedInitialAction(nil) }
         case .openPromo:
             guard case let .promo(kind) = headerState.main else { return }
             switch kind {

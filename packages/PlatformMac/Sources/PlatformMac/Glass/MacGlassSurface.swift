@@ -134,13 +134,7 @@ public class MacGlassSurface: GlassContentView, PlatformGlassSurface {
 
     public var customTint: NSColor? {
         didSet {
-            let changed: Bool
-            switch (oldValue, customTint) {
-            case (nil, nil): changed = false
-            case let (l?, r?): changed = !l.isEqual(r)
-            default: changed = true
-            }
-            if !changed { return }
+            guard oldValue != customTint else { return }
             if usesGlass, oldValue != nil {
                 rebuildEffectView()
             } else if rebuildState != nil {
@@ -169,25 +163,6 @@ public class MacGlassSurface: GlassContentView, PlatformGlassSurface {
 
     private var tintOverlay: CALayer?
 
-    func place(_ frame: NSRect, transition: MacGlassTransition) {
-        guard self.frame != frame else { return }
-        transition.apply { animated in
-            if animated { setAnimatorFrame(frame) } else { self.frame = frame }
-        }
-    }
-
-    public func setAnimatorFrame(_ frame: NSRect) {
-        updateCornerRadius(size: frame.size)
-        let sizeChanged = validLayout != frame.size
-
-        self.animator().frame = frame
-
-        if sizeChanged, effectView.superview === self {
-            let inner = NSRect(origin: .zero, size: frame.size)
-            effectView.animator().frame = inner
-        }
-        validLayout = frame.size
-    }
     private var validLayout: NSSize?
     public internal(set) var validGhostFrame: NSRect?
 
@@ -219,11 +194,6 @@ public class MacGlassSurface: GlassContentView, PlatformGlassSurface {
         let appearance = style.forceAppearance ?? (style.dark ? PlatformGlassAppearance.forceDark : .forceLight)
         if forceAppearance != appearance { forceAppearance = appearance }
         refresh()
-    }
-
-    public func stopAnimations() {
-        layer?.removeAllAnimations()
-        effectView.layer?.removeAllAnimations()
     }
 
     public var needsEffectRebuild: Bool { rebuildState != currentRebuildState() }
@@ -288,7 +258,6 @@ public class MacGlassSurface: GlassContentView, PlatformGlassSurface {
                 self.effectView = visual
             } else {
                 let solid = GlassContentView()
-                solid.wantsLayer = true
                 solid.layer?.backgroundColor = background
                 self.effectView = solid
             }
@@ -313,7 +282,7 @@ public class MacGlassSurface: GlassContentView, PlatformGlassSurface {
         applyBorder()
         applyShadow()
         if bounds.size != .zero {
-            updateLayout(size: bounds.size, transition: .immediate)
+            updateLayout(size: bounds.size)
         }
     }
 
@@ -416,7 +385,7 @@ public class MacGlassSurface: GlassContentView, PlatformGlassSurface {
     public override func layout() {
         super.layout()
         if bounds.size == validLayout { return }
-        updateLayout(size: bounds.size, transition: .immediate)
+        updateLayout(size: bounds.size)
     }
 
     public override var alphaValue: CGFloat {
@@ -433,16 +402,14 @@ public class MacGlassSurface: GlassContentView, PlatformGlassSurface {
         applyCornerRadius(min(cornerRadius, min(size.width, size.height) / 2))
     }
 
-    public func updateLayout(size: NSSize, transition: MacGlassTransition) {
-        let containerFrame = NSRect(origin: .zero, size: size)
+    public func updateLayout(size: NSSize, animated: Bool = false) {
         updateCornerRadius(size: size)
 
         if size == validLayout { return }
         validLayout = size
-        if effectView.superview === self {
-            transition.apply { animated in
-                if animated { effectView.animator().frame = containerFrame } else { effectView.frame = containerFrame }
-            }
+        if let effectView, effectView.superview === self {
+            let target = animated ? effectView.animator() : effectView
+            target.frame = NSRect(origin: .zero, size: size)
         }
     }
 }

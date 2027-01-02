@@ -259,7 +259,7 @@ final class DocumentReplayTests: DrawnEditorTestCase {
         try bothThemes { dark in
             let canvas = try editor([.core(para("a", "Above"))], dark: dark).0
             canvas.mediaGroupMosaic = { ids, width in ids.indices.map { CGRect(x: CGFloat($0) * width / 2, y: 0, width: width / 2, height: 80) } }
-            canvas.mediaGroupTileProvider = hostedTiles { _, _, size in TestHostView(frame: CGRect(origin: .zero, size: size)) }
+            canvas.mediaGroupTileProvider = { _, _, size in TestHostView(frame: CGRect(origin: .zero, size: size)) }
             canvas.mediaControlsProvider = hostedControls { _ in LeadingControls() }
             canvas.setModelBlocks([.core(para("a", "Above")), .mediaGroup(MediaGroupBlock(id: BlockID("g"), kind: .collage, mediaIDs: ["a", "b"]))], width: 420)
             layout(canvas)

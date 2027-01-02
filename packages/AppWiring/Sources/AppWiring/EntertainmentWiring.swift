@@ -14,7 +14,7 @@ public func installEntertainment() {
     ReactionHooks.collections = { $0.loomReadReactionCollections($1, count: $2) }
     EntertainmentHooks.packItems = { $0.loomReadStickerPackItems($1) }
     EntertainmentHooks.emojiPackContents = { $0.loomReadEmojiPackContents($1, minimum: $2) }
-    EntertainmentHooks.installedEmoji = { $0.loomReadInstalledEmoji(matching: $1) }
+    EntertainmentHooks.installedEmoji = { $0.stickers.searchInstalledEmojiItems(tokens: $1) }
     EntertainmentHooks.emojiPacks = { $0.loomReadEmojiPacks(listIds: $1) }
     EntertainmentHooks.stickerPage = { $0.loomReadStickerPage(collectionIndex: $1, collectionId: $2, around: $3, ids: $4, count: $5) }
     AppActions.register(.entertainmentMakeStickerImage) { context, input in

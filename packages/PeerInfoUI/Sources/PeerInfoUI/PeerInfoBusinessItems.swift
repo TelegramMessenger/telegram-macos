@@ -45,7 +45,7 @@ private func businessHoursPresentation(_ hours: TelegramBusinessHours, date: Dat
     return presentation
 }
 
-final class PeerInfoLocationRowItem: PeerInfoButtonRowItem {
+final class PeerInfoLocationRowItem: PeerInfoRowItem {
     let context: any AccountContextProtocol
     let location: TelegramBusinessLocation
     let title: String
@@ -61,13 +61,13 @@ final class PeerInfoLocationRowItem: PeerInfoButtonRowItem {
             let representation = TelegramMediaImageRepresentation(dimensions: PixelDimensions(PeerInfoLocationRowItem.imageSize), resource: resource, progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
             return TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: EngineMedia.Id.Id((resource.latitude * resource.longitude).hashValue)), representations: [representation], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
         }
-        super.init(initialSize, stableId: stableId, viewType: viewType.withUpdatedInsets(businessCardInsets), action: open)
+        super.init(initialSize, stableId: stableId, viewType: viewType.withUpdatedInsets(businessCardInsets), cardLayout: PeerInfoCardAppearance.cardLayout, action: open)
     }
 
     override var height: CGFloat { documentHeight > 0 ? documentHeight : 70 }
 }
 
-final class PeerInfoHoursRowItem: PeerInfoButtonRowItem {
+final class PeerInfoHoursRowItem: PeerInfoRowItem {
     let schedule: LoomRecord
     let revealed: Bool
     let toggleDisplayZoneTime: () -> Void
@@ -79,7 +79,7 @@ final class PeerInfoHoursRowItem: PeerInfoButtonRowItem {
         self.revealed = revealed
         self.toggleDisplayZoneTime = toggleDisplayZoneTime
         schedule = businessHoursPresentation(businessHours, date: date, deviceZone: deviceZone, displayLocalTimezone: displayLocalTimezone, revealed: revealed)
-        super.init(initialSize, stableId: stableId, viewType: viewType.withUpdatedInsets(businessCardInsets), action: open)
+        super.init(initialSize, stableId: stableId, viewType: viewType.withUpdatedInsets(businessCardInsets), cardLayout: PeerInfoCardAppearance.cardLayout, action: open)
     }
 
     override func makeSize(_ width: CGFloat, oldWidth: CGFloat = 0) -> Bool {

@@ -28,8 +28,6 @@ extension MediaDecodeHelperCore {
     func facts(_: MediaDecodeCommand, file _: FileHandle) -> MediaDecodeAnswer? { nil }
 }
 
-extension MDSessionFrame: MediaDecodeServerFrame {}
-
 final class PortableMediaDecoder {
     static let opensWithFirstFrame = false
 

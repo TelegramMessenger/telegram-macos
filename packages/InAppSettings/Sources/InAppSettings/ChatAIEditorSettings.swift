@@ -11,33 +11,25 @@ public struct ChatAIEditorSettings: Codable, Equatable {
     private let kindValue: Int32
     public let language: String?
     public let emojify: Bool
-    private let standardStyle: String?
-    private let customStyleId: Int64?
-    private let customStyleAccessHash: Int64?
-    private let styleSlug: String?
+    private var standardStyle: String?
+    private var customStyleId: Int64?
+    private var customStyleAccessHash: Int64?
+    private var styleSlug: String?
 
     public init(kind: Kind, language: String? = nil, emojify: Bool = false, style: TelegramComposeAIMessageMode.CloudStyle.Reference? = nil) {
         self.kindValue = kind.rawValue
         self.language = language
         self.emojify = emojify
-        if case let .slug(slug) = style {
-            styleSlug = slug
-        } else {
-            styleSlug = nil
-        }
         switch style {
         case let .standard(name):
             standardStyle = name
-            customStyleId = nil
-            customStyleAccessHash = nil
         case let .custom(id, accessHash):
-            standardStyle = nil
             customStyleId = id
             customStyleAccessHash = accessHash
-        case .slug, nil:
-            standardStyle = nil
-            customStyleId = nil
-            customStyleAccessHash = nil
+        case let .slug(slug):
+            styleSlug = slug
+        case nil:
+            break
         }
     }
 

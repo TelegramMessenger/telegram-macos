@@ -292,16 +292,16 @@ final class AudioPluginTests: XCTestCase {
     func testPhysicsBodiesAreSoundPositionsAndPauseFollowsTheGame() throws {
         Loom2D.install()
         let view = try page(fixture("audio-body"))
-        XCTAssertNotNil(view.plugin(LoomPhysicsPlugin.self))
-        view.advancePageScene(by: 1.0 / 60)
+        XCTAssertTrue(view.runtime.document.uses(.physics))
+        _ = try XCTUnwrap(view as? LoomMacPageView).display.advance(to: Date().timeIntervalSince1970 + 1.0 / 60)
         check(view, 1, "builtin:hum")
         let ball = try XCTUnwrap(view.element(withId: "ball"))
         var body = try XCTUnwrap(view.runtime.handle?.observe([.string("bodyDisplacement"), .string("ball")]))
-        let x = view.absoluteFrame(ball).midX + ball.style.offsetX
+        let x = try XCTUnwrap(view.pageRect(id: "ball", layoutOnly: true)).midX + ball.style.offsetX
         XCTAssertEqual(x + CGFloat(try XCTUnwrap(body.double())), 370, accuracy: 2)
         for paused in [true, false] {
             send(view, "p")
-            view.advancePageScene(by: 1.0 / 60)
+            _ = try XCTUnwrap(view as? LoomMacPageView).display.advance(to: Date().timeIntervalSince1970 + 1.0 / 60)
             send(view, "s")
             check(view, 2, "test")
             send(view, "f")
@@ -312,11 +312,11 @@ final class AudioPluginTests: XCTestCase {
     func testScene3DNodesUseTheEnvironmentAndCameraListener() throws {
         Loom3D.install()
         let view = try page(fixture("audio-camera"))
-        view.advancePageScene(by: 1.0 / 60)
+        _ = try XCTUnwrap(view as? LoomMacPageView).display.advance(to: Date().timeIntervalSince1970 + 1.0 / 60)
         check(view, 1, "builtin:hum")
         let scene = try XCTUnwrap(view.element(withId: "scene"))
-        let box = try XCTUnwrap(view.element(withId: "box"))
-        XCTAssertTrue(sequence(first: box, next: \.parent).contains { $0 === scene })
+        let box = try XCTUnwrap(RenderedInspection.elements(in: scene, limit: 1) { $0.style.id == "box" }.first)
+        XCTAssertEqual(box.style.id, "box")
         let camera = try XCTUnwrap(option("camera", of: scene.style.scene3d))
         XCTAssertEqual(option("position", of: camera), .list([.int(0), .int(0), .int(10)]))
         XCTAssertEqual(option("target", of: camera), .list([.int(0), .int(0), .int(0)]))
@@ -366,11 +366,11 @@ final class AudioGalleryTests: XCTestCase {
                 XCTAssertEqual(option("listener", of: world.style.audio)?.asString, "ear")
                 XCTAssertNotNil(view.element(withId: "ear"))
             default:
-                view.advancePageScene(by: 1.0 / 60)
+                _ = try XCTUnwrap(view as? LoomMacPageView).display.advance(to: Date().timeIntervalSince1970 + 1.0 / 60)
                 check(view, 1, "builtin:engine")
-                let engine = try XCTUnwrap(view.element(withId: "engine"))
+                let scene = try firstElement(view, .scene3D)
+                let engine = try XCTUnwrap(RenderedInspection.elements(in: scene, limit: 1) { $0.style.id == "engine" }.first)
                 XCTAssertEqual(option("loop", of: engine.style.sound), .bool(true))
-                XCTAssertTrue(sequence(first: engine, next: \.parent).contains { $0.kind == .scene3D })
             }
         }
     }

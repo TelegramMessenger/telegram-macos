@@ -21,28 +21,30 @@ enum LoomUpdateArchive {
         let extra = only?.reduce(0) { $0 + 4 + $1.utf8.count } ?? 0
         input.reserveCapacity(5 + extra + data.count)
         input.append(only == nil ? 0 : 1)
-        UpdateReader.appendU32(only?.count ?? 0, to: &input)
+        input.append(littleEndian: UInt32(only?.count ?? 0))
         if let only {
             for name in only {
-                let bytes = Array(name.utf8)
-                UpdateReader.appendU32(bytes.count, to: &input)
-                input.append(contentsOf: bytes)
+                input.append(counted: name.utf8)
             }
         }
         input.append(contentsOf: data)
-        var reader = try UpdateReader(telegram_screen_updates_archive_files(kind.code, input, input.count).bytes)
-        let count = reader.u32()
+        var reader = try TelegramRustReader(update: telegram_screen_updates_archive_files(kind.code, input, input.count).bytes)
+        guard let count = reader.items(of: 8) else { throw invalidUpdateReply }
         var out = [String: Data](minimumCapacity: count)
         for _ in 0 ..< count {
-            let name = reader.string()
-            out[name] = reader.slice(reader.u32())
+            guard let name = reader.string(), let contents = reader.slice() else { throw invalidUpdateReply }
+            out[name] = Data(contents)
         }
         return out
     }
 
     static func names(_ data: Data, kind: Kind = .update) throws -> [String] {
         let input = Array(data)
-        var reader = try UpdateReader(telegram_screen_updates_archive_names(kind.code, input, input.count).bytes)
-        return (0 ..< reader.u32()).map { _ in reader.string() }
+        var reader = try TelegramRustReader(update: telegram_screen_updates_archive_names(kind.code, input, input.count).bytes)
+        guard let count = reader.items(of: 4) else { throw invalidUpdateReply }
+        return try (0 ..< count).map { _ in
+            guard let name = reader.string() else { throw invalidUpdateReply }
+            return name
+        }
     }
 }

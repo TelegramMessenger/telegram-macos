@@ -24,7 +24,7 @@ final class ChatInputPlannerEnvironment: LoomEnvironment, LoomTextFontProvider {
     func loomTextFont(style: String, weight: String?, size: CGFloat?) -> LoomFont? { theme?.font(FontSpec(style: style, size: size, weight: weight)) }
 }
 
-public enum ChatInputPartUpdateTiming { case layout, immediate, coalesced }
+public enum ChatInputPartUpdateTiming { case layout, coalesced }
 
 public final class ChatInputPartScreen {
     public var onEvent: ((String, [Value]) -> Void)? { didSet { embedded?.onEvent = onEvent } }
@@ -32,8 +32,6 @@ public final class ChatInputPartScreen {
     public fileprivate(set) var key = ""
     public fileprivate(set) var state: [String: Value]
     private var cachedValue: Value?
-    public var onRender: (() -> Void)?
-    fileprivate var awaitsRender = false
     public var role: String? { didSet { if role != oldValue { document?.scheduleSync() } } }
     public var roleFrame: NSRect? { didSet { if roleFrame != oldValue { document?.scheduleSync() } } }
     public var isAttached: Bool { document != nil }
@@ -62,14 +60,14 @@ public final class ChatInputPartScreen {
     private var standaloneFrame = NSRect.zero
     public var canAttach: Bool { !kind.isEmpty }
 
-    public convenience init?(_ source: LoomScreenSource, environment: LoomUIEnvironment, frame: NSRect, state: [String: Value] = [:], images: LoomImageSource? = nil, automaticallyUpdatesAppearance: Bool = true) {
+    public convenience init?(_ source: LoomScreenSource, environment: LoomUIEnvironment, frame: NSRect, state: [String: Value] = [:], images: LoomImageSource? = nil) {
         let kind = source.id.flatMap { ChatInputDocumentKinds.ids[$0] }
         let fallback = kind == nil ? nil : source.id.flatMap(ChatInputDocumentKinds.document)
         let initial = fallback.map { Dictionary(uniqueKeysWithValues: $0.state.map { ($0.name, state[$0.name] ?? $0.initial) }) } ?? state
         self.init(kind: fallback == nil ? "" : kind ?? "", state: initial, images: images)
         standaloneFrame = frame
         make = { state, frame in
-            LoomEmbeddedScreen(source, environment: environment, account: nil, frame: frame, state: state, images: images, automaticallyUpdatesAppearance: automaticallyUpdatesAppearance, bundledFallback: fallback)
+            LoomEmbeddedScreen(source, environment: environment, account: nil, frame: frame, state: state, images: images, bundledFallback: fallback)
         }
         if !canAttach, materialize() == nil { return nil }
     }
@@ -93,7 +91,6 @@ public final class ChatInputPartScreen {
         guard document == nil, let screen = make?(state, standaloneFrame) else { return nil }
         embedded = screen
         screen.onEvent = onEvent
-        awaitsRender = false
         return screen
     }
 
@@ -103,7 +100,6 @@ public final class ChatInputPartScreen {
         if changed == true {
             cachedValue = nil
             if embedded == nil {
-                awaitsRender = onRender != nil
                 document?.partChanged(self, timing: timing)
             }
         }
@@ -220,11 +216,6 @@ public final class ChatInputDocumentHost {
         composerFrame = frame
         scene.sources.field = fieldControl
         scene.sources.host = self
-        let updated = view.onUpdate
-        view.onUpdate = { [weak self] metrics in
-            updated?(metrics)
-            self?.notifyRenderedParts()
-        }
         if stripMetrics != .record(LoomRecord()) { planningRuntime.set("stripMetrics", stripMetrics) }
         skinObserver = NotificationCenter.default.addObserver(forName: LoomSkinHost.changed, object: nil, queue: .main) { [weak self] _ in
             self?.skinChanged()
@@ -345,13 +336,6 @@ public final class ChatInputDocumentHost {
         }.first
     }
 
-    private func notifyRenderedParts() {
-        for part in registered where part.awaitsRender && row(part)?["st"] == part.value {
-            part.awaitsRender = false
-            part.onRender?()
-        }
-    }
-
     public func sync(motion: Value = .null) {
         if batchDepth > 0 {
             syncAfterBatch = true
@@ -406,7 +390,7 @@ public final class ChatInputDocumentHost {
     }
 
     fileprivate func partChanged(_ part: ChatInputPartScreen, timing: ChatInputPartUpdateTiming) {
-        guard !syncing, timing == .immediate || (batchDepth == 0 && !syncScheduled),
+        guard !syncing, batchDepth == 0, !syncScheduled,
               planningRuntime.applyListOps("composerParts", [.patch(key: .string(part.key), fields: ["st": part.value])]) else { return scheduleSync() }
         if timing != .coalesced { flush() }
     }
