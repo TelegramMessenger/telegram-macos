@@ -38,6 +38,56 @@ fn mix(pixel: &mut Pixel, color: Color, share: f32, blend: Blend) {
     }
 }
 
+const LUT_MIN_LEN: usize = 32;
+
+pub(super) struct SolidLut {
+    key: Option<[u32; 4]>,
+    table: [[u8; 256]; 4],
+}
+
+impl Default for SolidLut {
+    fn default() -> Self {
+        Self { key: None, table: [[0; 256]; 4] }
+    }
+}
+
+impl SolidLut {
+    #[inline]
+    pub(super) fn fill(&mut self, pixels: &mut [Pixel], color: Color, share: f32) {
+        let key = [color[0].to_bits(), color[1].to_bits(), color[2].to_bits(), share.to_bits()];
+        if self.key != Some(key) {
+            if pixels.len() < LUT_MIN_LEN
+                || !(share.is_normal() && share > 0.0 && share <= 1.0)
+                || !color[0].is_finite()
+                || !color[1].is_finite()
+                || !color[2].is_finite()
+            {
+                for pixel in pixels {
+                    put(pixel, color, share);
+                }
+                return;
+            }
+            let weight = share * 255.0;
+            let rest = 1.0 - share;
+            for (i, c) in [color[0], color[1], color[2], 1.0].into_iter().enumerate() {
+                let base = c * weight;
+                let row = &mut self.table[i];
+                for (p, slot) in row.iter_mut().enumerate() {
+                    *slot = truncated(base + f32::from(p as u8) * rest + 0.5);
+                }
+            }
+            self.key = Some(key);
+        }
+        let [r, g, b, a] = &self.table;
+        for pixel in pixels {
+            pixel[0] = r[usize::from(pixel[0])];
+            pixel[1] = g[usize::from(pixel[1])];
+            pixel[2] = b[usize::from(pixel[2])];
+            pixel[3] = a[usize::from(pixel[3])];
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Ink {
     pub color: Color,
@@ -51,16 +101,14 @@ impl Ink {
     }
 
     #[inline]
-    fn row(self, row: &mut [Pixel], strength: f32, covers: Covers<'_>) {
+    fn row(self, row: &mut [Pixel], strength: f32, covers: Covers<'_>, lut: &mut SolidLut) {
         match covers {
             Covers::Uniform(cover) => {
                 let share = cover.min(1.0) * strength;
                 if share >= 0.999 {
                     row.fill(self.opaque);
                 } else if share > 0.0 {
-                    for pixel in row {
-                        put(pixel, self.color, share);
-                    }
+                    lut.fill(row, self.color, share);
                 }
             }
             Covers::Cells(cells) => {
@@ -79,18 +127,21 @@ impl Ink {
     }
 }
 
-fn masked_solid(pixels: &mut [Pixel], color: Color, covers: Covers<'_>, opacity: Opacity<'_>, offset: usize) {
+pub(super) fn masked_solid(
+    pixels: &mut [Pixel],
+    color: Color,
+    covers: Covers<'_>,
+    opacity: Opacity<'_>,
+    offset: usize,
+    lut: &mut SolidLut,
+) {
     let [r, g, b, _] = color.map(|v| (v * 255.0 + 0.5) as u8);
     let opaque = [r, g, b, 255];
     if let Covers::Uniform(1.0) = covers {
         match opacity {
             Opacity::Level(255) => pixels.fill(opaque),
-            Opacity::Level(value) => {
-                let share = f32::from(value) / 255.0;
-                for pixel in pixels {
-                    put(pixel, color, share);
-                }
-            }
+            Opacity::Level(0) if color[0].is_finite() && color[1].is_finite() && color[2].is_finite() => {}
+            Opacity::Level(value) => lut.fill(pixels, color, f32::from(value) / 255.0),
             Opacity::Samples(values) => {
                 for (pixel, &value) in pixels.iter_mut().zip(values) {
                     match value {
@@ -127,6 +178,7 @@ fn masked_solid(pixels: &mut [Pixel], color: Color, covers: Covers<'_>, opacity:
 pub(super) struct Buffers {
     colors: Vec<Color>,
     shares: Vec<f32>,
+    lut: SolidLut,
     pub kept: Kept,
 }
 
@@ -147,19 +199,19 @@ pub(super) struct Fill<'a, B: ?Sized> {
 impl<B: Brush + ?Sized> Fill<'_, B> {
     pub fn paint(&mut self, span: Span<'_>, budget: &mut Budget<'_>) {
         let start = (span.y - self.top) * self.width + span.x;
-        let Buffers { colors, shares, kept } = &mut *self.buffers;
+        let Buffers { colors, shares, lut, kept } = &mut *self.buffers;
         if let Some(ink) = self.solid
             && self.blend == Blend::Normal
             && self.mask.is_none()
         {
             let pixels = &mut self.pixels[start..start + span.len];
             if !self.clip.masked() {
-                ink.row(pixels, ink.color[3] * self.alpha, span.covers);
+                ink.row(pixels, ink.color[3] * self.alpha, span.covers, lut);
                 return;
             }
             if self.alpha == 1.0 && ink.color[3] == 1.0 {
                 self.clip.segments(span.x, span.y, span.len, |offset, count, opacity| {
-                    masked_solid(&mut pixels[offset..offset + count], ink.color, span.covers, opacity, offset);
+                    masked_solid(&mut pixels[offset..offset + count], ink.color, span.covers, opacity, offset, lut);
                 });
                 return;
             }
@@ -178,8 +230,12 @@ impl<B: Brush + ?Sized> Fill<'_, B> {
                     if let Some(Ink { color, .. }) = self.solid {
                         let share = share * color[3];
                         if share > 0.0 {
-                            for pixel in pixels {
-                                mix(pixel, color, share, self.blend);
+                            if self.blend == Blend::Normal {
+                                lut.fill(pixels, color, share);
+                            } else {
+                                for pixel in pixels {
+                                    mix(pixel, color, share, self.blend);
+                                }
                             }
                         }
                     } else if let Some(straight) = self.straight

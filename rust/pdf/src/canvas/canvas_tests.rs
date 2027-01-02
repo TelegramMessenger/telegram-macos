@@ -243,3 +243,108 @@ fn a_picture_takes_no_rows_from_the_picture_before() {
     assert_eq!(draw(&mut canvas, &[60; 6], 120.5), [60, 60, 60, 255]);
     assert_eq!(draw(&mut canvas, &[90; 6], 390.5), [90, 90, 90, 255]);
 }
+
+#[test]
+fn solid_lut_matches_put_bit_for_bit_across_edges_and_all_bytes() {
+    use super::blend::{SolidLut, put};
+    let mut lut = SolidLut::default();
+    let base: Vec<[u8; 4]> = (0..256).map(|i| [i as u8, (i * 3) as u8, (255 - i) as u8, (i ^ 0x55) as u8]).collect();
+    let colors: &[Color] = &[
+        [0.42, 0.13, 0.84, 0.7],
+        [0.42, 0.13, 0.84, 0.25],
+        [0.0, -0.0, 1.0, 1.0],
+        [-0.25, 1.25, 0.5, 0.8],
+        [f32::NAN, 0.5, 0.2, 1.0],
+        [f32::INFINITY, f32::NEG_INFINITY, 0.1, 1.0],
+    ];
+    let shares: &[f32] = &[
+        0.0,
+        f32::from_bits(1),
+        1.0 / 255.0,
+        0.137,
+        0.5,
+        0.9989,
+        1.0,
+        1.25,
+        -0.5,
+        f32::NAN,
+        f32::INFINITY,
+    ];
+    for &color in colors {
+        for &share in shares {
+            for len in [0, 1, 31, 32, 33, 256] {
+                let mut got = base[..len].to_vec();
+                let mut expected = base[..len].to_vec();
+                lut.fill(&mut got, color, share);
+                for pixel in &mut expected {
+                    put(pixel, color, share);
+                }
+                assert_eq!(got, expected, "color={color:?} share={share:?} len={len}");
+            }
+        }
+    }
+    let mut budget = Budget::new(PAGE_WORK, &|| false);
+    let mut canvas = Canvas::new(128, 32, &mut budget).unwrap();
+    for (i, byte) in canvas.pixels.iter_mut().enumerate() {
+        *byte = (i.wrapping_mul(73) ^ (i >> 3)) as u8;
+    }
+    let initial = canvas.pixels.clone();
+    let rect = polygon([[2., 2.], [126., 2.], [126., 30.], [2., 30.]]);
+    let color = [0.2, 0.5, 0.8, 0.45];
+    canvas.pixels.copy_from_slice(&initial);
+    canvas.fill(&rect, false, &color, 0.8, Blend::Normal, &canvas.whole(), None, &mut budget);
+    let mut expected = initial.clone();
+    let share = color[3] * 0.8;
+    for y in 2..30 {
+        for x in 2..126 {
+            put(&mut expected.as_chunks_mut::<4>().0[y * 128 + x], color, share);
+        }
+    }
+    assert_eq!(canvas.pixels, expected);
+    let mut row_clip = polygon([[4., 2.], [120., 2.], [120., 28.], [4., 28.]]);
+    row_clip.push([[10., 4.], [114., 4.], [114., 26.], [10., 26.]]);
+    let clip = canvas.clip(&row_clip, true, &canvas.whole(), &mut budget);
+    let soft = polygon([[8., 1.], [124., 1.], [124., 30.], [8., 2.]]);
+    let soft_clip = canvas.clip(&soft, false, &clip, &mut budget);
+    for (alpha, solid) in [(1.0, [0.3, 0.6, 0.9, 1.0]), (0.6, [0.3, 0.6, 0.9, 1.0]), (0.7, [0.8, 0.2, 0.4, 0.5])] {
+        canvas.pixels.copy_from_slice(&initial);
+        canvas.fill(&rect, false, &solid, alpha, Blend::Normal, &soft_clip, None, &mut budget);
+        let mut expected = initial.clone();
+        let out = expected.as_chunks_mut::<4>().0;
+        for y in soft_clip.top..soft_clip.bottom {
+            let x0 = soft_clip.left;
+            soft_clip.segments(x0, y, soft_clip.width(), |offset, len, opacity| {
+                for i in 0..len {
+                    let level = match opacity {
+                        super::clip::Opacity::Level(v) => v,
+                        super::clip::Opacity::Samples(s) => s[i],
+                    };
+                    let s = alpha * (f32::from(level) / 255.0) * solid[3];
+                    if s > 0.0 {
+                        put(&mut out[y * 128 + x0 + offset + i], solid, s);
+                    }
+                }
+            });
+        }
+        assert_eq!(canvas.pixels, expected, "alpha={alpha} solid={solid:?}");
+    }
+    let finite_zero = [0.2, 0.5, 0.8, 1.0];
+    let mut zero_px = base.clone();
+    super::blend::masked_solid(&mut zero_px, finite_zero, Covers::Uniform(1.0), super::clip::Opacity::Level(0), 0, &mut lut);
+    assert_eq!(zero_px, base);
+    let mut mid_px = base.clone();
+    let mut mid_expected = base.clone();
+    super::blend::masked_solid(&mut mid_px, finite_zero, Covers::Uniform(1.0), super::clip::Opacity::Level(127), 0, &mut lut);
+    for pixel in &mut mid_expected {
+        put(pixel, finite_zero, f32::from(127u8) / 255.0);
+    }
+    assert_eq!(mid_px, mid_expected);
+    let mut nan_px = base.clone();
+    let mut nan_expected = base.clone();
+    let nan_color = [f32::NAN, 0.5, 0.2, 1.0];
+    super::blend::masked_solid(&mut nan_px, nan_color, Covers::Uniform(1.0), super::clip::Opacity::Level(0), 0, &mut lut);
+    for pixel in &mut nan_expected {
+        put(pixel, nan_color, 0.0);
+    }
+    assert_eq!(nan_px, nan_expected);
+}
