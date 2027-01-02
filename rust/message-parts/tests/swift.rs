@@ -377,6 +377,24 @@ fn spaces_after_a_code_fence_language_are_not_code() {
 }
 
 #[test]
+fn a_quoted_identifier_in_a_paragraph_without_spaces_stays_copyable() {
+    let prefix = format!("{}（", "请检查配置。".repeat(681));
+    for name in ["user_profile_id", "user_profile_id_2"] {
+        let draft = format!("{prefix}`{name}`）");
+        let sent = split(&draft, &[], &[], 4096);
+        assert_eq!(sent.parts.len(), 2);
+        assert_eq!(sent.parts[0].source_end, prefix.encode_utf16().count());
+        let second = &sent.parts[1];
+        assert_eq!(String::from_utf16(&sent.text[second.text.clone()]).unwrap(), format!("{name}）"));
+        assert_eq!(sent.marks, [Mark { kind: Kind::Code, start: 0, end: name.len() as isize, payload: 0 }]);
+    }
+    let open = format!("{prefix}`user_profile_id");
+    let sent = split(&open, &[], &[], 4096);
+    assert!(sent.marks.is_empty());
+    assert_eq!(String::from_utf16(&sent.text).unwrap(), open);
+}
+
+#[test]
 fn a_command_across_the_sender_limit_keeps_its_literal_arguments() {
     let prefix = format!("{} ", "x".repeat(4079));
     for command in ["echo **draft** && ls", "echo 😀 **test** && ls"] {
@@ -559,6 +577,22 @@ fn an_indent_after_a_spoiler_goes_with_the_code() {
             ..pre
         }
     );
+}
+
+#[test]
+fn a_note_on_the_same_line_keeps_the_shell_block_literal() {
+    let prefix = format!("{} ", "x".repeat(4079));
+    for suffix in [" then check the output", ".", "\nNext step"] {
+        let code = "echo **draft** && ls";
+        let draft = format!("{prefix}```bash\n{code}```{suffix}");
+        let sent = split(&draft, &[], &[], 4096);
+        assert_eq!(sent.parts.len(), 2);
+        let second = &sent.parts[1];
+        assert_eq!(String::from_utf16(&sent.text[second.text.clone()]).unwrap(), format!("{code}{suffix}"));
+        let [mark] = &sent.marks[..] else { panic!("{:?}", sent.marks) };
+        assert_eq!((mark.kind, mark.start, mark.end), (Kind::Pre, 0, code.len() as isize));
+        assert_eq!(sent.languages[mark.payload], "bash");
+    }
 }
 
 #[test]
