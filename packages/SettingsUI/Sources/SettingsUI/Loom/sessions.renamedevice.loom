@@ -15,18 +15,20 @@ state submitted = false
 state unsaved = false from ui.unsaved(hasDraft())
 state systemName = "" from device.systemName()
 
-func hasDraft() = !submitted && openedName != nil && name != openedName
+func savedName() = join(filter(split(name, " ") ?? [name], word => word != ""), " ")
+func hasDraft() = !submitted && openedName != nil && savedName() != openedName
 
-on appear() { if openedName == nil { openedName = name } }
+on appear() { if openedName == nil { openedName = savedName() } }
 
 func saveName() {
     if !submitted {
-        if utf16(name) > limit {
+        let saved = savedName()
+        if utf16(saved) > limit {
             ui.shake("name")
             ui.focus("name")
         } else {
             submitted = true
-            device.rename(name)
+            device.rename(saved)
             ui.done()
         }
     }
@@ -37,5 +39,5 @@ on primary() { saveName() }
 
 FormPage(sections: [
     ["header": l10n("RenameDevice.Controller.DeviceNameHeader"), "footer": l10n("RenameDevice.Controller.DeviceNameInfo"), "rows": [
-        ["kind": "input", "id": "name", "value": $name, "placeholder": systemName, "limit": limit, "counter": true]]]
+        ["kind": "input", "id": "name", "value": $name, "placeholder": systemName, "limit": limit, "counter": true, "counterLength": utf16(savedName())]]]
 ])
