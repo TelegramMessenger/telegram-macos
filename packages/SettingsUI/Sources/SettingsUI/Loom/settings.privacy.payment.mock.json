@@ -1,0 +1,6 @@
+{
+  "scenarios": {
+    "silent": {"libraries": {"account.clearPaymentInfo": {"value": null, "delayMs": 45000}}},
+    "silentFails": {"libraries": {"account.clearPaymentInfo": {"error": "failed", "delayMs": 45000}}}
+  }
+}
