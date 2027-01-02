@@ -142,23 +142,16 @@ public final class LoomAppHost {
         let text = String(message.prefix(512))
         noticeText = text
         notice?.platformView.removeFromSuperview()
-        let document = Document(
-            nodes: [
-                Node(kind: .text, props: [
-                    Prop(.text, .constant(.string(text))),
-                    Prop(.fontSize, .constant(.double(12))),
-                    Prop(.foreground, .constant(.string("#ff3b30"))),
-                ])
-            ],
-            root: 0
-        )
-        let context = LoomUIContext(theme: dark ? .dark : .light, localize: { $0 })
-        let notice = LoomApplicationPage(id: "app.notice", document: document, context: context, initialState: [:],
-                                         frame: CGRect(x: 12, y: 12, width: size.width - 24, height: 64), trust: .app)
+        let notice = Self.notice(text, dark: dark, width: size.width - 24)
         notice.startSources()
         notice.platformView.autoresizingMask = [.width]
         self.notice = notice
         surface.showNotice(notice.platformView)
+    }
+
+    static func notice(_ text: String, dark: Bool, width: CGFloat) -> LoomApplicationPage {
+        LoomApplicationPage(id: "app.notice", document: LoomPlans.notice, context: LoomUIContext(theme: dark ? .dark : .light, localize: { $0 }),
+                            initialState: ["message": .string(text)], frame: CGRect(x: 12, y: 12, width: width, height: 64), trust: .app)
     }
 
     private func hideNotice() {
