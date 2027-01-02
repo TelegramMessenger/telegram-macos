@@ -73,6 +73,7 @@ on submit() {
             auth.submitSignup(name.first, name.last, photo)
         } else {
             ui.shake("first")
+            ui.focus("first")
         }
     }
 }
