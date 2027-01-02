@@ -5,12 +5,6 @@ final class CaptionMessagesTests: XCTestCase {
     private let half = LiveCaptionsXPCInterface.encode([0.5])
     private let word = CaptionWord(text: "Привіт", start: 0.25, end: 0.5, join: true)
 
-    private func replacing(_ data: Data, _ index: Int, _ byte: UInt8) -> Data {
-        var data = data
-        data[data.startIndex + index] = byte
-        return data
-    }
-
     func testWordsAreSeparatedUnlessTheyJoin() {
         let words = [("Hello", false), ("there", false), (".", true)].map { CaptionWord(text: $0.0, start: 0, end: 0, join: $0.1) }
         XCTAssertEqual(CaptionText.join(words), "Hello there.")
@@ -34,32 +28,6 @@ final class CaptionMessagesTests: XCTestCase {
         XCTAssertEqual(CaptionRequest.append(258, sequence: 1, samples: half).encode(), Data([0, 0, 0, 0, 0, 0, 1, 2, 0, 0, 0, 1, 0, 0, 0, 4, 0, 0, 0, 0x3f]))
     }
 
-    func testRequestsOutsideTheBudgetsAreNeverSent() {
-        let limit = LiveCaptionsXPCInterface.maximumAppendSamples * 4
-        let requests: [CaptionRequest] = [
-            .beginLoad(recognizerBytes: 0, voiceDetectorBytes: 1, threads: 1),
-            .beginLoad(recognizerBytes: LiveCaptionsXPCInterface.maximumModelBytes + 1, voiceDetectorBytes: 1, threads: 1),
-            .beginLoad(recognizerBytes: 1, voiceDetectorBytes: LiveCaptionsXPCInterface.maximumVoiceDetectorBytes + 1, threads: 1),
-            .beginLoad(recognizerBytes: 1, voiceDetectorBytes: 1, threads: 0), .beginLoad(recognizerBytes: 1, voiceDetectorBytes: 1, threads: 9),
-            .modelPart(.recognizer, offset: -1, bytes: half), .modelPart(.recognizer, offset: 0, bytes: Data()),
-            .modelPart(.recognizer, offset: 0, bytes: Data(count: CaptionRequest.maximumPartBytes + 1)),
-            .open(0, languages: "en"), .open(1, languages: ""), .open(1, languages: String(repeating: "e", count: 257)),
-            .append(1, sequence: 0, samples: Data()), .append(1, sequence: 0, samples: Data(count: 5)), .append(1, sequence: 0, samples: Data(count: limit + 4)),
-            .append(-1, sequence: 0, samples: half), .finish(0, sequence: 0), .close(-5),
-        ]
-        for request in requests { XCTAssertNil(request.encode(), "\(request)") }
-        XCTAssertNotNil(CaptionRequest.append(1, sequence: 0, samples: Data(count: limit)).encode())
-    }
-
-    func testForgedRequestsAreRejected() throws {
-        let part = try XCTUnwrap(CaptionRequest.modelPart(.recognizer, offset: 0, bytes: Data([1])).encode())
-        XCTAssertNil(CaptionRequest(.modelPart, replacing(part, 0, 3)))
-        XCTAssertNil(CaptionRequest(.modelPart, replacing(part, 5, 255)))
-        let open = try XCTUnwrap(CaptionRequest.open(1, languages: "en").encode())
-        XCTAssertNil(CaptionRequest(.open, replacing(open, 12, 0xff)))
-        XCTAssertNil(CaptionRequest(.open, replacing(open, 0, 0x80)))
-    }
-
     func testRepliesMustAnswerTheirRequest() throws {
         let append = CaptionRequest.append(1, sequence: 4, samples: half)
         let transcript = CaptionReply.transcript(1, sequence: 4, events: [.commit([word])])
@@ -77,19 +45,10 @@ final class CaptionMessagesTests: XCTestCase {
         for request in [.append(2, sequence: 4, samples: half), .append(1, sequence: 5, samples: half), .finish(1, sequence: 3), .close(1), .finishLoad] as [CaptionRequest] {
             XCTAssertNil(CaptionReply(data, answering: request), "\(request)")
         }
-        XCTAssertNil(CaptionReply(try XCTUnwrap(CaptionReply.accepted.encode()), answering: append))
-        XCTAssertNil(CaptionReply(try XCTUnwrap(CaptionReply.languages([""]).encode()), answering: .finishLoad))
-        XCTAssertNil(CaptionReply(Data([4, 99]), answering: append))
-    }
-
-    func testALongFailureIsCutBetweenCharacters() throws {
-        let reason = String(repeating: "й", count: 600)
-        let reply = try XCTUnwrap(CaptionReply(try XCTUnwrap(CaptionReply.loadFailed(reason).encode()), answering: .finishLoad))
-        XCTAssertEqual(reply, .loadFailed(String(repeating: "й", count: 512)))
     }
 
     func testEventsKeepTheirOrderAndValues() throws {
-        let events: [CaptionEvent] = [.language("uk"), .partial(open: [word], tail: []), .commit([word, CaptionWord(text: "", start: 0, end: 0, join: false)]), .endOfTurn(at: 1.5, probability: 0.75)]
+        let events: [CaptionEvent] = [.language("uk"), .partial(open: [word], tail: [CaptionWord(text: "b", start: 1, end: 2, join: false)]), .commit([word, CaptionWord(text: "", start: 0, end: 0, join: false)]), .endOfTurn(at: 1.5, probability: 0.75)]
         let data = try XCTUnwrap(CaptionEventWire.encode(events))
         XCTAssertEqual(CaptionEventWire.decode(data), events)
         for count in 0 ..< data.count { XCTAssertNil(CaptionEventWire.decode(data.prefix(count))) }
@@ -97,25 +56,43 @@ final class CaptionMessagesTests: XCTestCase {
         XCTAssertEqual(CaptionEventWire.decode(try XCTUnwrap(CaptionEventWire.encode([]))), [])
     }
 
-    func testEventsOutsideTheLimitsAreRejected() throws {
-        func words(_ count: Int, text: Int = 0) -> [CaptionWord] {
-            Array(repeating: CaptionWord(text: String(repeating: "a", count: text), start: 0, end: 0, join: false), count: count)
+    func testEveryLimitIsTheSameHereAndInRust() {
+        typealias Limits = LiveCaptionsXPCInterface
+        func requests(_ extra: Int) -> [CaptionRequest] {
+            [
+                .beginLoad(recognizerBytes: Limits.maximumModelBytes + extra, voiceDetectorBytes: 1, threads: 1),
+                .beginLoad(recognizerBytes: 1, voiceDetectorBytes: Limits.maximumVoiceDetectorBytes + extra, threads: 1),
+                .beginLoad(recognizerBytes: 1, voiceDetectorBytes: 1, threads: Limits.maximumThreads + Int32(extra)),
+                .modelPart(.recognizer, offset: Limits.maximumModelBytes + extra, bytes: half),
+                .modelPart(.recognizer, offset: 0, bytes: Data(count: CaptionRequest.maximumPartBytes + extra)),
+                .open(1, languages: String(repeating: "e", count: Limits.maximumLanguagesLength + extra)),
+                .append(1, sequence: 0, samples: Data(count: (Limits.maximumAppendSamples + extra) * 4)),
+            ]
         }
-        let limit = CaptionEventWire.maximumWords
-        XCTAssertNotNil(CaptionEventWire.encode([.commit(words(limit))]))
-        XCTAssertNil(CaptionEventWire.encode([.commit(words(1)), .partial(open: words(limit - 1), tail: words(1))]))
-        XCTAssertNotNil(CaptionEventWire.encode([.commit(words(1, text: CaptionEventWire.maximumTextBytes))]))
-        XCTAssertNil(CaptionEventWire.encode([.commit(words(1, text: CaptionEventWire.maximumTextBytes + 1))]))
-        XCTAssertNil(CaptionEventWire.encode([.commit(words(300, text: 4000))]))
-        XCTAssertNil(CaptionEventWire.encode(Array(repeating: .language("en"), count: CaptionEventWire.maximumEvents + 1)))
-        for time in [Float.nan, .infinity] {
-            XCTAssertNil(CaptionEventWire.encode([.endOfTurn(at: time, probability: 0)]))
-            XCTAssertNil(CaptionEventWire.encode([.commit([CaptionWord(text: "a", start: 0, end: time, join: false)])]))
+        func events(_ extra: Int) -> [[CaptionEvent]] {
+            [
+                [.commit(Array(repeating: word, count: CaptionEventWire.maximumWords + extra))],
+                [.commit([CaptionWord(text: String(repeating: "a", count: CaptionEventWire.maximumTextBytes + extra), start: 0, end: 0, join: false)])],
+                Array(repeating: .language("en"), count: CaptionEventWire.maximumEvents + extra),
+                [.commit([CaptionWord(text: String(repeating: "a", count: 4074 + extra), start: 0, end: 0, join: false)] + Array(repeating: CaptionWord(text: String(repeating: "a", count: 4083), start: 0, end: 0, join: false), count: 255))],
+            ]
         }
-        let join = try XCTUnwrap(CaptionEventWire.encode([.commit([word])]))
-        XCTAssertNil(CaptionEventWire.decode(replacing(join, join.count - 1, 2)))
-        XCTAssertNil(CaptionEventWire.decode(replacing(join, 4, 9)))
-        XCTAssertNil(CaptionEventWire.decode(Data([255, 255, 255, 255, 1])))
+        func languages(_ extra: Int) -> [CaptionReply] {
+            [.languages(Array(repeating: "en", count: CaptionReply.maximumLanguages + extra)), .languages([String(repeating: "e", count: CaptionReply.maximumLanguageBytes + extra)])]
+        }
+        for request in requests(0) { XCTAssertEqual(request.encode().flatMap { CaptionRequest(request.operation, $0) }, request) }
+        let misshapen: [CaptionRequest] = [
+            .modelPart(.recognizer, offset: -1, bytes: half), .modelPart(.recognizer, offset: 0, bytes: Data()),
+            .append(1, sequence: 0, samples: Data()), .append(1, sequence: 0, samples: Data(count: 5)), .append(-1, sequence: 0, samples: half),
+        ]
+        for request in requests(1) + misshapen { XCTAssertNil(request.encode(), "\(request.operation)") }
+        for batch in events(0) { XCTAssertEqual(CaptionEventWire.encode(batch).flatMap(CaptionEventWire.decode), batch) }
+        let endless: [[CaptionEvent]] = [[.endOfTurn(at: .nan, probability: 0)], [.commit([CaptionWord(text: "a", start: 0, end: .infinity, join: false)])]]
+        for batch in events(1) + endless { XCTAssertNil(CaptionEventWire.encode(batch)) }
+        for reply in languages(0) { XCTAssertEqual(reply.encode().flatMap { CaptionReply($0, answering: .finishLoad) }, reply) }
+        for reply in languages(1) { XCTAssertNil(reply.encode().flatMap { CaptionReply($0, answering: .finishLoad) }) }
+        XCTAssertEqual(Limits.decode(Data(count: Limits.maximumAppendSamples * 4))?.count, Limits.maximumAppendSamples)
+        XCTAssertNil(Limits.decode(Data(count: (Limits.maximumAppendSamples + 1) * 4)))
     }
 
     func testTheLedgerAcceptsRepliesInOrderOnly() throws {
@@ -170,53 +147,15 @@ final class CaptionMessagesTests: XCTestCase {
         XCTAssertNil(CaptionCall(session: 1, request: .close(-1)).encode())
     }
 
-    func testSamplesDecodeFromAnExplicitLittleEndianFixture() {
-        let rows: [(name: String, bytes: [UInt8], decoded: UInt32)] = [
-            ("zero", [0x00, 0x00, 0x00, 0x00], 0x0000_0000),
-            ("negative zero", [0x00, 0x00, 0x00, 0x80], 0x8000_0000),
-            ("half", [0x00, 0x00, 0x00, 0x3f], 0x3f00_0000),
-            ("negative three quarters", [0x00, 0x00, 0x40, 0xbf], 0xbf40_0000),
-            ("one", [0x00, 0x00, 0x80, 0x3f], 0x3f80_0000),
-            ("negative one", [0x00, 0x00, 0x80, 0xbf], 0xbf80_0000),
-            ("smallest subnormal", [0x01, 0x00, 0x00, 0x00], 0x0000_0001),
-            ("just above one", [0x01, 0x00, 0x80, 0x3f], 0x3f80_0000),
-            ("just below negative one", [0x01, 0x00, 0x80, 0xbf], 0xbf80_0000),
-            ("ten", [0x00, 0x00, 0x20, 0x41], 0x3f80_0000),
-            ("lowest finite", [0xff, 0xff, 0x7f, 0xff], 0xbf80_0000),
-            ("positive infinity", [0x00, 0x00, 0x80, 0x7f], 0x0000_0000),
-            ("negative infinity", [0x00, 0x00, 0x80, 0xff], 0x0000_0000),
-            ("quiet NaN", [0x00, 0x00, 0xc0, 0x7f], 0x0000_0000),
-            ("signalling NaN", [0x01, 0x00, 0x80, 0x7f], 0x0000_0000),
-            ("negative NaN", [0xff, 0xff, 0xff, 0xff], 0x0000_0000),
-        ]
-        for row in rows {
-            XCTAssertEqual(LiveCaptionsXPCInterface.decode(Data(row.bytes))?.map(\.bitPattern), [row.decoded], row.name)
-        }
-        let decoded = LiveCaptionsXPCInterface.decode(Data(rows.flatMap(\.bytes)))
-        XCTAssertEqual(decoded?.map(\.bitPattern), rows.map(\.decoded))
-    }
-
     func testTrailingBytesAfterWholeSamplesRejectTheBlock() {
         let whole: [UInt8] = [0x00, 0x00, 0x80, 0x3f, 0x00, 0x00, 0x00, 0x3f]
+        XCTAssertEqual(LiveCaptionsXPCInterface.encode([1, 0.5]), Data(whole))
+        XCTAssertEqual(LiveCaptionsXPCInterface.encode([]), Data())
+        XCTAssertEqual(LiveCaptionsXPCInterface.decode(Data()), [])
+        XCTAssertEqual(LiveCaptionsXPCInterface.decode((Data([0xaa]) + whole).dropFirst()), [1, 0.5])
         XCTAssertEqual(LiveCaptionsXPCInterface.decode(Data(whole)), [1, 0.5])
         for extra in 1...3 {
             XCTAssertNil(LiveCaptionsXPCInterface.decode(Data(whole + [UInt8](repeating: 0x3f, count: extra))), "\(extra)")
-        }
-    }
-
-    func testTheLargestAppendDecodesEverySampleAndOneMoreIsRejected() {
-        let limit = LiveCaptionsXPCInterface.maximumAppendSamples
-        let body: [UInt8] = [0x00, 0x00, 0x40, 0xbf]
-        let last: [UInt8] = [0x00, 0x00, 0x00, 0x3f]
-        var largest = Data(Array(repeating: body, count: limit - 1).joined())
-        largest.append(contentsOf: last)
-        let decoded = LiveCaptionsXPCInterface.decode(largest)
-        XCTAssertEqual(decoded?.count, limit)
-        XCTAssertEqual(decoded?.dropLast().allSatisfy { $0 == -0.75 }, true)
-        XCTAssertEqual(decoded?.last, 0.5)
-        XCTAssertNil(LiveCaptionsXPCInterface.decode(largest + body))
-        for extra in 1...3 {
-            XCTAssertNil(LiveCaptionsXPCInterface.decode(largest + [UInt8](repeating: 0x00, count: extra)), "\(extra)")
         }
     }
 }

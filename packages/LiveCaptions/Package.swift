@@ -25,7 +25,6 @@ let package = Package(
         .executable(name: "LiveCaptionsServiceRunner", targets: ["LiveCaptionsServiceRunner"]),
     ],
     dependencies: [
-        .package(name: "BoundedInflate", path: "../BoundedInflate"),
         .package(name: "PlatformIsolation", path: "../PlatformIsolation"),
         .package(name: "PlatformMac", path: "../PlatformMac"),
         .package(name: "PlatformServices", path: "../PlatformServices"),
@@ -86,7 +85,6 @@ let package = Package(
                 "LiveCaptionsCore",
                 .target(name: "LiveCaptionsServiceRunner", condition: .when(platforms: [.linux, .windows, .android])),
                 "LiveCaptionsStreams",
-                .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows, .android])),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
@@ -109,7 +107,7 @@ for target in package.targets {
 #endif
 
 if portableOnly {
-package.dependencies.removeAll { ["BoundedInflate", "PlatformIsolation", "PlatformMac"].contains($0.name) }
+package.dependencies.removeAll { ["PlatformIsolation", "PlatformMac"].contains($0.name) }
 package.products.removeAll { $0.name != "LiveCaptions" }
 package.targets.removeAll { ["TinyASR", "LiveCaptionsCore", "LiveCaptionsServer", "LiveCaptionsServiceRunner", "LiveCaptionsCoreTests"].contains($0.name) }
 package.targets.append(.testTarget(
