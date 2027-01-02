@@ -1,6 +1,3 @@
-use std::collections::HashMap;
-use std::sync::LazyLock;
-
 #[repr(u8)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Form {
@@ -78,14 +75,16 @@ pub fn language_code_hash(code: &str, region: &str) -> u32 {
 pub fn language_prefix_hash(language: &str, region: &str) -> u32 {
     if language.eq_ignore_ascii_case("pt") && matches!(region, "AO" | "CH" | "CV" | "FR" | "GQ" | "GW" | "LU" | "MO" | "MZ" | "PT" | "ST" | "TL") {
         language_hash("pt-pt")
+    } else if language.is_ascii() {
+        language.bytes().take_while(|&b| b != 0).fold(0u32, |hash, b| (hash << 8).wrapping_add_signed(i32::from(b.to_ascii_lowercase() as i8)))
     } else {
         language_hash(&language.to_lowercase())
     }
 }
 
-static RULES: LazyLock<HashMap<u32, Rule>> = LazyLock::new(|| {
+const RULE_GROUPS: &[(&str, Rule)] = {
     use Rule::*;
-    [
+    &[
         ("af an asa ast az bal bem bez bg brx ce cgg chr ckb da de dv ee el en eo et eu fi fo fur fy gsw ha haw hu ia ie io jgo ji jmc ka kaj kcg kk kkj kl ks ksb ku ky lb lg lij mas mgo ml mn mr nah nb nd ne nl nn nnh no nr ny nyn om or os pap ps rm rof rwk saq sc sd sdh seh sn so sq ss ssy st sv sw syr ta te teo tig tk tn tr ts ug ur uz ve vo vun wae xh xog yi", One),
         ("ca es gl it lld scn vec", OneAndMillions),
         ("ak am as bh bho bn csw doi fa ff gu guw hi hy kab kn kok ln mg nso pa pcm si tg ti vi wa zu", ZeroOrOne),
@@ -116,21 +115,84 @@ static RULES: LazyLock<HashMap<u32, Rule>> = LazyLock::new(|| {
         ("tzm", Tamazight),
         ("cy", Welsh),
     ]
-    .into_iter()
-    .flat_map(|(codes, rule)| codes.split_ascii_whitespace().map(move |code| (language_hash(code), rule)))
-    .collect()
-});
+};
+
+const TABLE_SIZE: usize = 512;
+const TABLE_MASK: usize = TABLE_SIZE - 1;
+
+const fn slot_index(key: u32) -> usize {
+    (key.wrapping_mul(0x9e37_79b1) >> 23) as usize & TABLE_MASK
+}
+
+const fn build_rules() -> ([(u32, Option<Rule>); TABLE_SIZE], usize) {
+    let mut table = [(0u32, None); TABLE_SIZE];
+    let mut count = 0;
+    let mut g = 0;
+    while g < RULE_GROUPS.len() {
+        let (codes, rule) = RULE_GROUPS[g];
+        let bytes = codes.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            while i < bytes.len() && bytes[i] == b' ' {
+                i += 1;
+            }
+            if i >= bytes.len() {
+                break;
+            }
+            let mut hash = 0u32;
+            while i < bytes.len() && bytes[i] != b' ' {
+                let b = bytes[i];
+                if b == 0 {
+                    while i < bytes.len() && bytes[i] != b' ' {
+                        i += 1;
+                    }
+                    break;
+                }
+                hash = (hash << 8).wrapping_add_signed(b as i8 as i32);
+                i += 1;
+            }
+            let mut slot = slot_index(hash);
+            while table[slot].1.is_some() {
+                if table[slot].0 == hash {
+                    panic!("duplicate language rule");
+                }
+                slot = (slot + 1) & TABLE_MASK;
+            }
+            table[slot] = (hash, Some(rule));
+            count += 1;
+        }
+        g += 1;
+    }
+    (table, count)
+}
+
+const RULES: ([(u32, Option<Rule>); TABLE_SIZE], usize) = build_rules();
+
+#[inline]
+fn find_rule(language: u32) -> Option<Rule> {
+    let mut slot = slot_index(language);
+    loop {
+        let (key, rule) = RULES.0[slot];
+        let Some(found) = rule else {
+            return None;
+        };
+        if key == language {
+            return Some(found);
+        }
+        slot = (slot + 1) & TABLE_MASK;
+    }
+}
 
 #[test]
 fn every_language_has_one_rule() {
-    assert_eq!(RULES.len(), 194);
+    assert_eq!(RULES.1, 194);
     assert_eq!(plural_form(0, 1), Form::Other);
 }
 
 pub fn plural_form(language: u32, n: i32) -> Form {
     use Form::*;
     use Rule as R;
-    let Some(&rule) = RULES.get(&language) else { return Other };
+    let Some(rule) = find_rule(language) else { return Other };
     let ten = n % 10;
     let hundred = n % 100;
     let millions = n != 0 && n % 1_000_000 == 0;
