@@ -32,3 +32,15 @@ fn numbers_and_units_of_siunitx_are_typeset() {
         assert!(read(latex).is_err(), "{latex}");
     }
 }
+
+#[test]
+fn a_slanted_fraction_is_a_raised_and_a_lowered_part() {
+    for (written, meant) in [
+        (r"\nicefrac{1}{2}", r"{{}^{1}\!/_{2}}"),
+        (r"\sfrac{m}{s^2}x", r"{{}^{m}\!/_{s^2}}x"),
+        (r"\nicefrac[\mathrm]{a}{b}^2", r"{{}^{a}\!/_{b}}^2"),
+        (r"x_\nicefrac12", r"x_{{}^{1}\!/_{2}}"),
+    ] {
+        assert_eq!(drawn(written), drawn(meant), "{written}");
+    }
+}
