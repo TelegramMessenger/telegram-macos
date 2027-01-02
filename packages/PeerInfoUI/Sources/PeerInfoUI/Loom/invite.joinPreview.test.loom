@@ -157,13 +157,27 @@ test "a long name wraps beside its mark and the mark stays in the window" {
     expect(element("status").frame.y >= element("title").frame.y + element("title").frame.height)
 }
 
-test "a join with no answer returns to the preview after 30 seconds" {
+test "a join with no answer says so after 30 seconds and is not sent a second time" {
     scenario("silent")
     handle("primary")
     advance(29999)
-    expect(state("phase") == "joining")
+    expectCall("ui.info", count: 0)
     advance(1)
-    expect(state("phase") == "preview" && button.loading == false)
+    expect(state("phase") == "joining" && button.loading == true)
     expectCall("ui.info", count: 1)
-    expectCall("ui.done", count: 0)
+    handle("primary")
+    expectCall("peers.joinInvite", count: 1)
+    advance(15000)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.info", count: 1)
+}
+
+test "a refusal after the connection message gives the join button back" {
+    scenario("silentRefused")
+    handle("primary")
+    advance(45000)
+    expect(state("phase") == "preview" && button.loading == false)
+    expectCall("ui.info", count: 2)
+    handle("primary")
+    expectCall("peers.joinInvite", count: 2)
 }
