@@ -547,7 +547,7 @@ component AttachmentRow(row, source) {
         ZStack(alignment: .topTrailing) {
             ZStack(alignment: .leading) {
                 if thumb {
-                    MediaPreviewFile(m: ["thumbSource": "previewSender.thumb:" + row.key, "name": facts.fileName, "w": contentWidth],
+                    MediaPreviewFile(m: ["thumbSource": "previewSender.thumb:" + row.key, "name": attachmentFileName(facts), "w": contentWidth],
                         fileSubtitle: sizes.text(facts.documentBytes), musicTitle: "", audioSubtitle: "")
                 } else {
                     Media(source).frame(width: contentWidth, height: height).accessibility(attachmentLabel(facts), role: "image")
