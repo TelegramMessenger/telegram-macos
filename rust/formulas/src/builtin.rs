@@ -19,7 +19,7 @@ pub(crate) type Refusal = (ErrorCode, &'static str);
 
 #[rustfmt::skip]
 const NAMES: &[&str] = &[
-    "genfrac", "abs", "norm", "order", "qty", "expval", "comm", "acomm", "ketbra", "mel", "grad", "curl", "laplacian",
+    "genfrac", "abs", "norm", "order", "qty", "expval", "ev", "vev", "comm", "acomm", "ketbra", "mel", "grad", "curl", "laplacian",
     "divergence", "tr", "Tr", "rank", "erf", "Res", "PV", "ce", "dd", "dv", "pdv", "vb", "va", "vu", "eval", "num",
     "si", "unit", "SI", "nicefrac", "sfrac", "TeX", "LaTeX", "KaTeX", "Bra", "Ket", "Braket", "set", "Set",
 ];
@@ -298,9 +298,21 @@ impl Expander {
                 };
                 format!("{{{style} {body}}}")
             }
-            "expval" => {
+            "expval" | "ev" => {
+                let starred = arguments.takes('*');
                 let inside = arguments.required()?;
-                format!("\\left\\langle {inside}\\right\\rangle")
+                let state = arguments.group()?;
+                match (state, starred) {
+                    (None, false) => format!("\\left\\langle {inside}\\right\\rangle"),
+                    (None, true) => format!("\\langle {inside}\\rangle "),
+                    (Some(state), false) => format!("\\left\\langle {state}\\middle|{inside}\\middle|{state}\\right\\rangle"),
+                    (Some(state), true) => format!("\\langle {state}|{inside}|{state}\\rangle "),
+                }
+            }
+            "vev" => {
+                let starred = arguments.takes('*');
+                let inside = arguments.required()?;
+                if starred { format!("\\langle 0|{inside}|0\\rangle ") } else { format!("\\left\\langle 0\\middle|{inside}\\middle|0\\right\\rangle") }
             }
             "comm" | "acomm" => {
                 let first = arguments.required()?;

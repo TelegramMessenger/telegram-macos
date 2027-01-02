@@ -43,6 +43,7 @@ These were refused before, so a formula with one of them was shown as its source
 - `\celsius`, `\ohm`, `\micro`, `\perthousand` and `\euro` draw their sign, as `\degree` does.
 - `\href`, `\class`, `\cssId`, `\style` and `\htmlClass` of MathJax and KaTeX draw only their last group. The first argument, a link or a style, is skipped up to its closing brace.
 - Commands of the physics package that only stand for other commands are written out before the formula is read: `\abs`, `\norm`, `\qty` with `()`, `[]` or `||`, `\order`, `\expval`, `\comm`, `\acomm`, `\ketbra`, `\mel`, `\grad`, `\curl`, `\laplacian`, `\divergence`, and `\tr`, `\Tr`, `\rank`, `\erf`, `\Res` and `\PV` as operator names. A star after `\abs`, `\norm` and `\order` keeps the plain size. The rewriting is limited to 4,096 uses, 16 levels of nesting and 1 MiB of text.
+- `\ev` and `\vev` of physics, and a second argument of `\expval`: `\ev{A}{\psi}` is the mean of `A` in the state `\psi`, `\vev{A}` the one in the vacuum. A star keeps the plain size.
 - `\Bra`, `\Ket`, `\Braket`, `\set` and `\Set` of the braket package are written out the same way, as KaTeX defines them. In `\set` and `\Set` the first bar that is in no braces of its own separates the two parts, in `\Braket` every such bar does.
 - `\nicefrac` and `\sfrac` draw a slanted fraction: the first part raised, a slash, the second part lowered.
 - `\cancel`, `\bcancel` and `\xcancel`.
