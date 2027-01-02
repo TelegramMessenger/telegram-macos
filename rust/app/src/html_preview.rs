@@ -1,5 +1,5 @@
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
-use telegram_html_preview::{has_markup, summarize};
+use telegram_html_preview::summarize;
 use telegram_html_widgets::guard::Guard;
 use telegram_html_widgets::heights::Sizes;
 use telegram_html_widgets::markup::contains_body;
@@ -32,10 +32,6 @@ fn plain_text(input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
-pub fn markup(_: u64, input: &[u8], _: &mut [u8]) -> bool {
-    has_markup(input)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -54,7 +50,6 @@ mod tests {
     fn preview_helpers_match_expectations() {
         let html = b"<div class='widget'>One &amp; <b>two</b></div>";
         assert_eq!(answer_bytes(rules(0, html)).unwrap(), b"One & two\x01");
-        assert!(markup(0, html, &mut []));
         assert_eq!(answer_bytes(rules(0, b"plain")).unwrap(), b"plain\0");
         assert_eq!(answer_bytes(rules(0, b"")).unwrap(), b"\0");
         assert_eq!(answer_bytes(rules(0, b"<BoDy>hi\0")).unwrap(), b"hi\0\x02");
@@ -62,7 +57,6 @@ mod tests {
             answer_bytes(rules(0, b"<body class='widget'>")).unwrap(),
             b"\x03"
         );
-        assert!(!markup(0, b"plain", &mut []));
     }
 
     #[test]
