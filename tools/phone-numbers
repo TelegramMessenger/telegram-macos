@@ -21,6 +21,14 @@ CALLING_CODE = re.compile(rf"^[ \t]*\[countryCode(\d+)Array addObject:{TEXT}\];$
 CAPTURE = re.compile(r"\((?!\?)")
 TOKEN = re.compile(r"\\d|\[(?:\\d|\d(?:-\d)?)+\]|(?:[?*]|\{\d+(?:,\d*)?\})(?![?*{])|\(\?:|[()|\d]", re.A)
 
+NEWER_FORMATS = {
+    57: [("60", r"(\d{3})(\d{7})", "$1 $2")],
+    225: [("2", r"(\d{2})(\d{2})(\d)(\d{5})", "$1 $2 $3 $4"), ("0", r"(\d{2})(\d{2})(\d{2})(\d{4})", "$1 $2 $3 $4")],
+    229: [("01", r"(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})", "$1 $2 $3 $4 $5")],
+}
+KOSOVO = ("XK", "0", "", "", "", "[89]", r"(\d{3})(\d{5})", "$1 $2", "[2-4]", r"(\d{2})(\d{3})(\d{3})", "$1 $2 $3",
+          "2|39", r"(\d{3})(\d{3})(\d{3})", "$1 $2 $3")
+
 
 class MetadataError(Exception):
     pass
@@ -235,6 +243,15 @@ def row(regions):
     return ";".join(fields)
 
 
+def with_newer_plans(rows):
+    for code, formats in NEWER_FORMATS.items():
+        if code in rows:
+            rows[code] = ";".join([rows[code], *(field for rule in formats for field in rule)])
+    if 381 in rows:
+        rows[383] = ";".join(KOSOVO)
+    return dict(sorted(rows.items()))
+
+
 def render(rows):
     lines = "".join(f'    ({code}, r"{text}"),\n' for code, text in rows.items())
     return f"#[rustfmt::skip]\npub(crate) static ROWS: &[(u16, &str)] = &[\n{lines}];\n"
@@ -251,7 +268,7 @@ def main():
     if not folder.is_dir():
         sys.exit(f"phone-numbers: {folder} is missing: git submodule update --init -- submodules/telegram-ios, or use --metadata")
     try:
-        rows = {code: row(regions) for code, regions in read_metadata(folder).items()}
+        rows = with_newer_plans({code: row(regions) for code, regions in read_metadata(folder).items()})
         text = render(rows).encode()
     except (MetadataError, OSError, UnicodeError, re.error) as error:
         sys.exit(f"phone-numbers: {error}")

@@ -306,3 +306,23 @@ fn rejected_text() {
         assert!(PhoneNumber::new(text).is_none(), "{text:?}");
     }
 }
+
+#[test]
+fn numbering_plans_newer_than_the_metadata_are_grouped() {
+    for (typed, shown, region) in [
+        ("225 0123456789", "+225 01 23 45 6789", "CI"),
+        ("225 2123456789", "+225 21 23 4 56789", "CI"),
+        ("229 0195123456", "+229 01 95 12 34 56", "BJ"),
+        ("57 6012345678", "+57 601 2345678", "CO"),
+        ("383 43201234", "+383 43 201 234", "XK"),
+        ("383 390123456", "+383 390 123 456", "XK"),
+        ("383 80012345", "+383 800 12345", "XK"),
+        ("383 043201234", "+383 43 201 234", "XK"),
+        ("225 01234567", "+225 01 23 45 67", "CI"),
+        ("57 3211234567", "+57 321 1234567", "CO"),
+    ] {
+        let number = PhoneNumber::new(typed).unwrap();
+        assert_eq!(number.international(), shown, "{typed}");
+        assert_eq!(number.region_code(), Some(region), "{typed}");
+    }
+}
