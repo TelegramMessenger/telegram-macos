@@ -24,6 +24,26 @@ test "done saves the start page through the API" {
     expectCall("ui.done", count: 1)
 }
 
+test "a sticker returned after Done stays on the start page for the next save" {
+    scenario("slowReset")
+    set(ready: false, intro: ["enabled": true, "title": "Hello", "text": "Welcome", "sticker": "sticker:1"])
+    handle("change", args: ["intro"])
+    set(title: "Shop")
+    handle("input", args: ["title", title])
+    handle("done")
+    handle("picked", args: ["sticker:2"])
+    handle("done")
+    expectCall("business.setIntro", count: 1)
+    advance(400)
+    expectCall("ui.done", count: 0)
+    expect(saved.title == "Shop" && saved.sticker == "sticker:1" && sticker == "sticker:2")
+    expect(canSave && !saving.loading && saving.enabled)
+    handle("done")
+    expectCall("business.setIntro", args: ["Shop", "Welcome", "sticker:2"], count: 1)
+    advance(400)
+    expectCall("ui.done", count: 1)
+}
+
 test "reset removes the start page" {
     set(title: "Hi", sticker: "sticker:3")
     handle("reset")

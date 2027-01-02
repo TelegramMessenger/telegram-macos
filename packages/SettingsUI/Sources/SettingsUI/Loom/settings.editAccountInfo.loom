@@ -135,6 +135,9 @@ on change(name) {
                 firstName = follows ? data.firstName : profileName(firstName, old.firstName, data.firstName)
                 lastName = follows ? data.lastName : profileName(lastName, old.lastName, data.lastName)
                 initialized = true
+                if aboutEdited && !savingBio && submitted == nil && old.aboutKnown && trim(about) == old.about {
+                    aboutEdited = false
+                }
                 if !aboutEdited && data.aboutKnown {
                     about = data.about
                     acceptedAbout = data.about
