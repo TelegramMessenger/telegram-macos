@@ -616,3 +616,299 @@ fn reservation_covers_a_row_of_cells_and_one_aligned_frame() {
     assert!(picture.decoding_bytes() >= 4 * 1024 * 3 + 1024 * 64 * 12);
     assert_eq!(picture.decoding_bytes(), 4096 * 4 + 4 * 1024 * 3 + 1024 * 192 * 12 + 6 * 2 + 8 * 1024 * 1024);
 }
+
+fn find_bytes(haystack: &[u8], needle: &[u8]) -> usize {
+    haystack.windows(needle.len()).position(|window| window == needle).unwrap() + needle.len()
+}
+
+fn patched_sample(name: &str, changes: &[(&[u8], &[u8])]) -> Vec<u8> {
+    let mut bytes = sample(name);
+    for (kind, body) in changes {
+        let start = find_bytes(&bytes, kind);
+        bytes[start..start + body.len()].copy_from_slice(body);
+    }
+    bytes
+}
+
+fn sample_canvas(bytes: &[u8], picture: &Picture, width: usize, height: usize, turned: bool) -> Option<Canvas> {
+    let area = picture.area;
+    let area =
+        Area { x: area.x as usize, y: area.y as usize, width: area.width as usize, height: area.height as usize };
+    let grid = |layer: &telegram_images::heif::Layer| Grid {
+        cell_width: layer.cell.0,
+        cell_height: layer.cell.1,
+        columns: layer.columns,
+        matrix: layer.color.matrix.map(|value| value as usize),
+        is_full_range: layer.color.is_full_range,
+    };
+    let space = if let Some(range) = picture.colour.color.profile.clone() {
+        Space::Profile(&bytes[range])
+    } else if picture.colour.color.primaries == Some(12) {
+        Space::DisplayP3
+    } else {
+        Space::Srgb
+    };
+    let layout = Layout {
+        area,
+        colour: grid(&picture.colour),
+        alpha: picture.alpha.as_ref().map(grid),
+        orientation: picture.orientation,
+    };
+    Canvas::new(layout, width, height, turned, space)
+}
+
+fn draw_sample(
+    bytes: &[u8],
+    picture: &Picture,
+    width: usize,
+    height: usize,
+    turned: bool,
+    mut make: impl FnMut(
+        &telegram_images::heif::Layer,
+        &telegram_images::heif::Coded,
+    ) -> Option<(usize, usize, Vec<u8>, Vec<u8>, Vec<u8>, usize, bool)>,
+    cancel: &mut dyn FnMut() -> bool,
+) -> Option<Vec<u8>> {
+    let mut target = sample_canvas(bytes, picture, width, height, turned)?;
+    while let Some((colour_row, alpha_row)) = target.next() {
+        let mut load = |layer: &telegram_images::heif::Layer,
+                        row: usize|
+         -> Option<Vec<(usize, usize, Vec<u8>, Vec<u8>, Vec<u8>, usize, bool)>> {
+            let mut out = Vec::with_capacity(layer.columns);
+            for col in 0..layer.columns {
+                if cancel() {
+                    return None;
+                }
+                out.push(make(layer, &layer.pictures[row * layer.columns + col])?);
+            }
+            Some(out)
+        };
+        let colour_tiles = load(&picture.colour, colour_row)?;
+        let alpha_tiles = if let Some(alpha) = &picture.alpha { load(alpha, alpha_row)? } else { Vec::new() };
+        let colour_planes: Vec<Planes<'_>> = colour_tiles
+            .iter()
+            .map(|(w, h, y, u, v, m, f)| Planes {
+                width: *w,
+                height: *h,
+                chroma_width: if u.is_empty() { 0 } else { w.div_ceil(2) },
+                chroma_height: if u.is_empty() { 0 } else { h.div_ceil(2) },
+                luma: y,
+                blue: u,
+                red: v,
+                matrix: *m,
+                is_full_range: *f,
+            })
+            .collect();
+        let alpha_planes: Vec<Planes<'_>> = alpha_tiles
+            .iter()
+            .map(|(w, h, y, u, v, m, f)| Planes {
+                width: *w,
+                height: *h,
+                chroma_width: if u.is_empty() { 0 } else { w.div_ceil(2) },
+                chroma_height: if u.is_empty() { 0 } else { h.div_ceil(2) },
+                luma: y,
+                blue: u,
+                red: v,
+                matrix: *m,
+                is_full_range: *f,
+            })
+            .collect();
+        if !target.draw(&colour_planes, &alpha_planes, cancel) {
+            return None;
+        }
+    }
+    target.finish()
+}
+
+fn solid_tile(
+    width: usize,
+    height: usize,
+    level: u8,
+    blue: u8,
+    red: u8,
+    matrix: usize,
+    is_full_range: bool,
+) -> (usize, usize, Vec<u8>, Vec<u8>, Vec<u8>, usize, bool) {
+    let half = width.div_ceil(2);
+    let lines = height.div_ceil(2);
+    (
+        width,
+        height,
+        vec![level; width * height],
+        vec![blue; half * lines],
+        vec![red; half * lines],
+        matrix,
+        is_full_range,
+    )
+}
+
+#[test]
+fn sample_tiles_arrive_in_order_with_settings_and_data() {
+    for (name, settings, count) in
+        [("plain.avif", b"av1C", 1_usize), ("p3-turned.heic", b"hvcC", 1), ("mp12.heic", b"hvcC", 48)]
+    {
+        let bytes = sample(name);
+        let picture = Picture::parse(&bytes).unwrap();
+        let mut seen = Vec::new();
+        let drawn = draw_sample(
+            &bytes,
+            &picture,
+            picture.width as usize / 8,
+            picture.height as usize / 8,
+            false,
+            |layer, coded| {
+                seen.push((layer.codec, layer.cell, coded.configuration.clone(), picture.extents(coded)));
+                Some(solid_tile(layer.cell.0, layer.cell.1, seen.len() as u8, 128, 128, 6, true))
+            },
+            &mut || false,
+        )
+        .unwrap();
+        assert_eq!(seen.len(), count, "{name}");
+        let tile_data: Vec<u8> = seen
+            .iter()
+            .flat_map(|(_, _, _, extents)| extents.iter().flat_map(|r| bytes[r.clone()].iter().copied()))
+            .collect();
+        assert_eq!(tile_data, bytes[bytes.len() - tile_data.len()..], "{name}");
+        let start = find_bytes(&bytes, settings);
+        let expected_config = &bytes[start..start + usize::from(bytes[start - 5]) - 8];
+        for (codec, cell, config, _) in &seen {
+            let expected_cell = if count == 1 { (96, 64) } else { (512, 512) };
+            assert_eq!(*cell, expected_cell, "{name}");
+            assert_eq!(*codec == telegram_images::heif::Codec::Av1, settings == b"av1C", "{name}");
+            assert_eq!(&bytes[config.clone()], expected_config, "{name}");
+        }
+        if count == 48 {
+            let levels: Vec<usize> =
+                (0..48).map(|i| usize::from(drawn[((i / 8) * 64 * 504 + (i % 8) * 64) * 4])).collect();
+            assert_eq!(levels, (1..=48).collect::<Vec<_>>());
+        }
+    }
+}
+
+#[test]
+fn sample_cut_turn_and_size_reach_the_canvas() {
+    let cut: Vec<u8> = [90_i32, 1, 60, 1, 2, 1, -1, 1].into_iter().flat_map(i32::to_be_bytes).collect();
+    let bytes = patched_sample("odd.heic", &[(b"clap", &cut), (b"irot", &[3])]);
+    let picture = Picture::parse(&bytes).unwrap();
+    assert_eq!((picture.width, picture.height, picture.orientation), (90, 60, 6));
+    let rotated = patched_sample("odd.heic", &[(b"irot", &[1])]);
+    assert_eq!(Picture::parse(&rotated).unwrap().orientation, 8);
+    let draw = |width, height, turned| {
+        draw_sample(
+            &bytes,
+            &picture,
+            width,
+            height,
+            turned,
+            |layer, _| {
+                let (w, h) = layer.cell;
+                let luma = (0..w * h).map(|i| ((i % w + 2 * (i / w)) % 256) as u8).collect();
+                Some((w, h, luma, Vec::new(), Vec::new(), 6, true))
+            },
+            &mut || false,
+        )
+    };
+    let plain = draw(90, 60, false).unwrap();
+    let turned = draw(90, 60, true).unwrap();
+    assert_eq!((plain.len(), turned.len()), (90 * 60 * 4, 90 * 60 * 4));
+    assert_eq!([0, 89, 59 * 90].map(|i| plain[i * 4]), [14, 103, 132]);
+    assert_eq!([0, 59, 89 * 60].map(|i| turned[i * 4]), [132, 14, 221]);
+    assert_eq!(draw(45, 20, false).unwrap().len(), 45 * 20 * 4);
+    assert!(draw(91, 60, false).is_none());
+    assert!(draw(0, 1, false).is_none());
+}
+
+#[test]
+fn sample_color_of_file_or_stream_reaches_the_canvas() {
+    let pixel = |bytes: &[u8], blue: u8, red: u8, level: u8, matrix: usize, is_full_range: bool| {
+        let picture = Picture::parse(bytes).unwrap();
+        let bgra = draw_sample(
+            bytes,
+            &picture,
+            1,
+            1,
+            false,
+            |layer, _| Some(solid_tile(layer.cell.0, layer.cell.1, level, blue, red, matrix, is_full_range)),
+            &mut || false,
+        )
+        .unwrap();
+        [bgra[2], bgra[1], bgra[0], bgra[3]]
+    };
+    let wide = patched_sample("odd.heic", &[(b"colr", &[b"nclx".as_slice(), &[0, 12, 0, 13, 0, 1, 0]].concat())]);
+    let standard = patched_sample("odd.heic", &[(b"colr", &[b"nclx".as_slice(), &[0, 1, 0, 13, 0, 6, 0x80]].concat())]);
+    assert_eq!(Picture::parse(&wide).unwrap().colour.color.primaries, Some(12));
+    assert_eq!(Picture::parse(&standard).unwrap().colour.color.primaries, Some(1));
+    assert_eq!(pixel(&wide, 102, 240, 63, 6, true), [255, 0, 0, 255]);
+    assert_eq!(pixel(&standard, 100, 170, 180, 1, false), [239, 160, 130, 255]);
+    let unnamed = patched_sample("odd.heic", &[(b"colr", b"free")]);
+    assert_eq!(pixel(&unnamed, 30, 40, 20, 0, true), [40, 20, 30, 255]);
+    assert_eq!(pixel(&unnamed, 90, 240, 81, 6, false), [254, 0, 0, 255]);
+    let profile_bytes = sample("p3-turned.heic");
+    let start = find_bytes(&profile_bytes, b"prof");
+    let profile_picture = Picture::parse(&profile_bytes).unwrap();
+    assert_eq!(profile_picture.colour.color.profile, Some(start..start + 536));
+    assert_ne!(pixel(&profile_bytes, 100, 170, 180, 6, true), [239, 160, 130, 255]);
+}
+
+#[test]
+fn sample_alpha_picture_reaches_the_canvas() {
+    let bytes = sample("alpha.heic");
+    let picture = Picture::parse(&bytes).unwrap();
+    let mut levels = [200_u8, 51].into_iter();
+    let bgra = draw_sample(
+        &bytes,
+        &picture,
+        1,
+        1,
+        false,
+        |layer, _| Some(solid_tile(layer.cell.0, layer.cell.1, levels.next().unwrap(), 128, 128, 6, true)),
+        &mut || false,
+    )
+    .unwrap();
+    assert_eq!([bgra[2], bgra[1], bgra[0], bgra[3]], [40, 40, 40, 51]);
+}
+
+#[test]
+fn sample_reservation_covers_row_and_aligned_frame() {
+    for (name, expected) in [
+        ("odd.heic", 8_879_782),
+        ("plain.avif", 8_874_136),
+        ("alpha-large.heic", 21_586_620),
+        ("mp12.heic", 19_890_666),
+    ] {
+        assert_eq!(Picture::parse(&sample(name)).unwrap().decoding_bytes(), expected, "{name}");
+    }
+}
+
+#[test]
+fn sample_failed_tile_wrong_size_and_cancel_give_nothing() {
+    let bytes = sample("alpha-large.heic");
+    let picture = Picture::parse(&bytes).unwrap();
+    let run = |fail_at: Option<usize>, wrong_size: bool, cancel_after: Option<usize>| {
+        let calls = std::cell::Cell::new(0);
+        let drawn = draw_sample(
+            &bytes,
+            &picture,
+            8,
+            8,
+            false,
+            |layer, _| {
+                let next = calls.get() + 1;
+                calls.set(next);
+                if fail_at == Some(next) {
+                    return None;
+                }
+                if wrong_size {
+                    return Some(solid_tile(2, 2, 1, 128, 128, 6, true));
+                }
+                Some(solid_tile(layer.cell.0, layer.cell.1, 1, 128, 128, 6, true))
+            },
+            &mut || cancel_after.is_some_and(|limit| calls.get() > limit),
+        );
+        (drawn.is_some(), calls.get())
+    };
+    assert_eq!(run(None, false, None), (true, 12));
+    assert_eq!(run(Some(3), false, None), (false, 3));
+    assert!(!run(None, true, None).0);
+    assert_eq!(run(None, false, Some(0)), (false, 1));
+}

@@ -1,3 +1,4 @@
+use telegram_page_tables::reader::{align, column_widths};
 use telegram_page_tables::{Cell, Layout, Mode, Table};
 
 fn layout(rows: &[usize], spans: &[(i32, i32)], mode: Mode) -> Layout {
@@ -24,7 +25,21 @@ fn layout(rows: &[usize], spans: &[(i32, i32)], mode: Mode) -> Layout {
 
 #[test]
 fn reader_counts_columns_that_no_single_row_fills() {
-    let frames = layout(&[2, 2], &[(2, 1), (1, 1), (1, 1), (2, 1)], Mode::Reader).frames;
+    let spans = [(2, 1), (1, 1), (1, 1), (2, 1)];
+    let cells: Vec<_> = spans
+        .iter()
+        .map(|&(colspan, rowspan)| Cell { colspan, rowspan })
+        .collect();
+    let table = Table::place(&[2, 2], &cells).unwrap();
+    assert_eq!(table.column_count(), 3);
+    assert_eq!(table.cells()[1].columns.end, 3);
+    assert_eq!(table.cells()[3].columns.end, 3);
+    let frames = layout(&[2, 2], &spans, Mode::Reader).frames;
+    assert!(
+        frames
+            .iter()
+            .all(|f| align(f, 320., false, None).text_width > 0.)
+    );
     assert_eq!(frames[1].x, frames[0].x + frames[0].width);
     for i in [1, 3] {
         assert_eq!(frames[i].x + frames[i].width, 319.5);
@@ -38,6 +53,16 @@ fn enormous_spans_stay_bounded_in_reader_and_rich_messages() {
         let spans = [(i32::MAX, 1), (i32::MAX, i32::MAX), (large, 1), last];
         let table = layout(&[2, 2], &spans, mode);
         assert!(table.frames.iter().all(|f| f.x + f.width < 5000.));
+        if mode == Mode::Reader {
+            let cells: Vec<_> = spans
+                .iter()
+                .map(|&(colspan, rowspan)| Cell { colspan, rowspan })
+                .collect();
+            let placed = Table::place(&[2, 2], &cells).unwrap();
+            let mut widths = vec![0.; placed.column_count()];
+            let total = column_widths(&mut widths, &[], &[], 320., 1.).unwrap();
+            assert!(total > 0.);
+        }
     }
 }
 
@@ -93,10 +118,10 @@ fn both_layouts_skip_every_column_covered_by_a_row_span() {
         for (i, a) in frames.iter().enumerate() {
             for b in &frames[i + 1..] {
                 assert!(
-                    a.x + a.width <= b.x + 2.
-                        || b.x + b.width <= a.x + 2.
-                        || a.y + a.height <= b.y + 2.
-                        || b.y + b.height <= a.y + 2.,
+                    a.x + a.width <= b.x + 1.
+                        || b.x + b.width <= a.x + 1.
+                        || a.y + a.height <= b.y + 1.
+                        || b.y + b.height <= a.y + 1.,
                     "{a:?} overlaps {b:?}"
                 );
             }

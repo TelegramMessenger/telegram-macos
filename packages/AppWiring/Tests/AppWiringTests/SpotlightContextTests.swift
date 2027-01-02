@@ -49,23 +49,16 @@ final class SpotlightContextTests: WiringTestCase {
         wiringUser(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(id)), name)
     }
 
-    private func finish(_ signal: Signal<Never, NoError>) {
-        let ready = expectation(description: "end")
-        let disposable = (signal |> deliverOnMainQueue).start(completed: { ready.fulfill() })
-        wait(for: [ready], timeout: 30)
-        disposable.dispose()
-    }
-
     private func open(_ own: Int64, _ name: String, recent: [TelegramUser]) throws -> Account {
         let me = user(own, name)
         let account = try OfflineAccount.open(at: root, manager: manager, ownId: me.id) { $0.updatePeersInternal([me] + recent, update: { $1 }) }.account
         accounts.append(account)
-        for peer in recent { finish(TelegramEngine(account: account).peers.addRecentlySearchedPeer(peerId: peer.id) |> ignoreValues) }
+        for peer in recent { _ = values(of: TelegramEngine(account: account).peers.addRecentlySearchedPeer(peerId: peer.id) |> ignoreValues, timeout: 30) }
         return account
     }
 
     private func hide(_ peers: [TelegramUser], in account: Account) {
-        finish(HiddenChatsStorage.update(engine: TelegramEngine(account: account), userId: account.peerId) { _ in HiddenChatsSettings(peerIds: peers.map(\.id)) })
+        _ = values(of: HiddenChatsStorage.update(engine: TelegramEngine(account: account), userId: account.peerId) { _ in HiddenChatsSettings(peerIds: peers.map(\.id)) }, timeout: 30)
     }
 
     private func waitForTitles(_ expected: [String], line: UInt = #line) {
@@ -80,7 +73,7 @@ final class SpotlightContextTests: WiringTestCase {
         let found = index.ids.compactMap(parseSpotlightIdentifier)
         XCTAssertEqual(Set(found), [SpotlightIdentifier(recordId: first.id, peerId: user(11, "").id), SpotlightIdentifier(recordId: first.id, peerId: user(12, "").id),
                                     SpotlightIdentifier(recordId: second.id, peerId: user(11, "").id)])
-        finish(first.postbox.transaction { $0.updatePeersInternal([self.user(1, "Anna")], update: { $1 }) } |> ignoreValues)
+        _ = values(of: first.postbox.transaction { $0.updatePeersInternal([self.user(1, "Anna")], update: { $1 }) } |> ignoreValues, timeout: 30)
         waitForTitles(["Bob → Anna", "Bob → Dora", "Carl → Anna"])
         spotlights.show([second], thumbnail: nil)
         waitForTitles(["Bob → Dora"])

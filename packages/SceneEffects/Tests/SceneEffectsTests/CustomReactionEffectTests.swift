@@ -41,7 +41,7 @@ final class CustomReactionEffectTests: XCTestCase {
             let frame = CGRect(x: 0, y: 0, width: 160, height: 160)
             let view = try makeView(frame, reaction: CustomReactionEffect.reaction(.inlinePattern(mirrored: mirrored)))
             let start = PlatformClock.now
-            view.handle("start", [.bool(false), .double(start)])
+            view.handleTaking("start", [.bool(false), .double(start)])
             view.updateNow()
 
             let unit = min(frame.width, frame.height) * 0.72 / 512
@@ -92,8 +92,8 @@ final class CustomReactionEffectTests: XCTestCase {
     func testPlacedBurstCentresOnItsBox() throws {
         let view = try makeView(CGRect(x: 0, y: 0, width: 400, height: 300), reaction: CustomReactionEffect.reaction(.inlinePattern(mirrored: false)))
         let box = CGRect(x: 37, y: 51, width: 160, height: 120)
-        view.handle("place", [.double(Double(box.minX)), .double(Double(box.minY)), .double(Double(box.width)), .double(Double(box.height))])
-        view.handle("start", [.bool(true), .double(PlatformClock.now)])
+        view.handleTaking("place", [.double(Double(box.minX)), .double(Double(box.minY)), .double(Double(box.width)), .double(Double(box.height))])
+        view.handleTaking("start", [.bool(true), .double(PlatformClock.now)])
         view.updateNow()
         let unit = min(box.width, box.height) * 0.72 / 512
         let side = floor(500 * unit * 0.25)
@@ -112,12 +112,12 @@ final class CustomReactionEffectTests: XCTestCase {
 
     func testBuiltinAnimationFillsItsBoxLikeTheFormerPlayerFrame() throws {
         let view = try makeView(CGRect(x: 0, y: 0, width: 300, height: 200), reaction: CustomReactionEffect.lottieReaction)
-        view.handle("place", [.double(12), .double(-30), .double(120), .double(90)])
+        view.handleTaking("place", [.double(12), .double(-30), .double(120), .double(90)])
         view.updateNow()
         XCTAssertEqual(try view.stageFrame("lottie"), CGRect(x: 12, y: -30, width: 120, height: 90))
         XCTAssertNil(view.element(withId: "strike"))
         XCTAssertNil(view.element(withId: "copy-0"))
-        view.handle("place", [.double(40), .double(25), .double(120), .double(90)])
+        view.handleTaking("place", [.double(40), .double(25), .double(120), .double(90)])
         view.updateNow()
         XCTAssertEqual(try view.stageFrame("lottie"), CGRect(x: 40, y: 25, width: 120, height: 90))
         XCTAssertFalse(try view.stageMoves("box"))
@@ -125,10 +125,10 @@ final class CustomReactionEffectTests: XCTestCase {
 
     func testSpringZoomFollowsAndHoldsTheFormerSpringAnimation() throws {
         let view = try makeView(CGRect(x: 0, y: 0, width: 300, height: 200), reaction: CustomReactionEffect.lottieReaction)
-        view.handle("place", [.double(20), .double(10), .double(120), .double(120)])
+        view.handleTaking("place", [.double(20), .double(10), .double(120), .double(120)])
         let start = PlatformClock.now
         let from = 0.2, to = 1.0, duration = 0.35
-        view.handle("zoom", [.double(from), .double(to), .double(duration), .bool(true), .double(start), .int(1)])
+        view.handleTaking("zoom", [.double(from), .double(to), .double(duration), .bool(true), .double(start), .int(1)])
         view.updateNow()
         let track = try view.stageTrack("scale", of: "content"), values = track.values
         let count = Int(ceil(duration * 240))
@@ -153,7 +153,7 @@ final class CustomReactionEffectTests: XCTestCase {
     func testCollapseZoomEasesInOutLikeTheFormerBasicAnimation() throws {
         let view = try makeView(CGRect(x: 0, y: 0, width: 300, height: 200), reaction: CustomReactionEffect.lottieReaction)
         let start = PlatformClock.now
-        view.handle("zoom", [.double(1), .double(0.3), .double(0.25), .bool(false), .double(start), .int(2)])
+        view.handleTaking("zoom", [.double(1), .double(0.3), .double(0.25), .bool(false), .double(start), .int(2)])
         view.updateNow()
         let track = try view.stageTrack("scale", of: "content")
         XCTAssertEqual(track.values, [1, 0.3])

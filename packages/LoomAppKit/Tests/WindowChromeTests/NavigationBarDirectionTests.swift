@@ -10,7 +10,7 @@ final class NavigationBarDirectionTests: XCTestCase {
                             initialState: ["w": 900, "h": 52, "barX": .double(barX), "barW": 600, "barH": 52, "bar": [
                                 "back": ["kind": "back", "label": "Back"], "title": "General Settings", "status": "", "actions": []
                             ]], frame: CGRect(x: 0, y: 0, width: 900, height: 52), trust: .app)
-        view.userInterfaceLayoutDirection = rightToLeft ? .rightToLeft : .leftToRight
+        (view as! LoomView).userInterfaceLayoutDirection = rightToLeft ? .rightToLeft : .leftToRight
         view.updateNow()
         return try XCTUnwrap(view.pageRect(id: "navigation.back"))
     }

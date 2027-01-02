@@ -2,11 +2,9 @@ import Foundation
 import LoomApp
 
 public final class TelegramReadMockBackend: TelegramReadBackend {
-    public enum Mode: String, CaseIterable {
+    public enum Mode {
         case populated
-        case empty
         case loading
-        case error
     }
 
     public struct RecordedRequest {
@@ -32,14 +30,6 @@ public final class TelegramReadMockBackend: TelegramReadBackend {
         switch mode {
         case .loading:
             break
-        case .error:
-            emit(.null)
-            complete()
-        case .empty:
-            emit(emptyValue(for: source))
-            if !source.isLive {
-                complete()
-            }
         case .populated:
             emit(populatedValue(for: source, arguments: arguments))
             if !source.isLive {
@@ -54,89 +44,6 @@ public final class TelegramReadMockBackend: TelegramReadBackend {
 
     private func chatPage(_ items: [Value], hasEarlier: Bool = false, hasLater: Bool = false, nextCursor: Value = .null) -> Value {
         Self.chatPageShape.make([.bool(hasEarlier), .bool(hasLater), .bool(false), .list(items), nextCursor])
-    }
-
-    private func emptyValue(for source: TelegramReadSource) -> Value {
-        switch source {
-        case .chatsList, .chatsFiltered, .chatsFolderChats: return chatPage([])
-        case .chatsPeers: return ["peers": .list([]), "hasEarlier": false]
-        case .chatsUnreadSummary: return ["unreadMessages": 0, "unreadChats": 0, "totalUnreadMessages": 0, "totalUnreadChats": 0]
-        case .chatsPeerUnread:
-            return ["peerId": "peer:2:42", "unreadCount": 0, "isMarkedUnread": false, "isUnread": false, "isMuted": false, "unreadMentions": 0, "unreadReactions": 0, "unreadPollVotes": 0]
-        case .chatsFolderStatus: return ["folders": .list([]), "synced": true]
-        case .chatsFolderUpdates: return ["folderId": 2, "availableChatsToJoin": .list([])]
-        case .chatsMembers: return ["items": .list([]), "hasMore": false, "nextOffset": .null]
-        case .chatsRecentPeers: return ["enabled": true, "peers": .list([])]
-        case .chatsThreads: return ["items": .list([]), "isLoading": false]
-        case .chatsCommunitiesState: return ["communityIds": .list([])]
-        case .messagesForDay: return ["date": "2026-11-23", "items": .list([]), "hasEarlier": false, "hasLater": false, "nextCursor": .null]
-        case .messagesInRange: return ["items": .list([]), "from": 0, "to": 0, "hasEarlier": false, "hasLater": false, "nextCursor": .null]
-        case .messagesAround: return ["anchorId": .null, "items": .list([]), "hasEarlier": false, "hasLater": false, "earlierCursor": .null, "laterCursor": .null]
-        case .messagesPinned, .messagesThread, .messagesUnseenMentions, .messagesUnseenReactions, .messagesUnseenReplies, .savedMessagesMessages, .callsHistory, .messagesUnread, .messagesHistory, .contactsPage:
-            return TelegramReadRecords.page(items: .list([]), hasEarlier: false)
-        case .messagesMedia: return ["filter": "photos", "items": .list([]), "hasEarlier": false, "hasLater": false, "nextCursor": .null]
-        case .messagesMediaCounts: return ["media": 0, "photos": 0, "videos": 0, "files": 0, "music": 0, "links": 0, "voice": 0, "gifs": 0, "polls": 0, "pinned": 0]
-        case .messagesUnseenCounters: return TelegramReadRecords.unseenCounters(unreadMentions: 0, unreadReactions: 0, unreadPollVotes: 0)
-        case .messagesPeerLiveLocations: return ["peer": .null, "messages": .list([])]
-        case .messagesLoad: return ["status": "ready", "messages": .list([])]
-        case .searchMessages, .searchHashtag, .messagesSearch, .messagesSearchHashtag: return ["messages": .list([]), "totalCount": 0, "isComplete": true, "nextCursor": .null]
-        case .searchGifs: return ["items": .list([]), "nextCursor": .null]
-        case .profileCommonChats: return ["peers": .list([]), "count": 0, "isLoading": false, "canLoadMore": false]
-        case .profileSearchRemotePeers: return ["local": .list([]), "global": .list([])]
-        case .profileNotificationSounds, .profileTimeZones, .botsCommands, .reactionsAvailable, .reactionsMessageEffects: return ["items": .list([])]
-        case .feedInterests: return ["items": .list([]), "selectedIds": .list([])]
-        case .stickersSearch, .stickersSearchEmoji: return ["items": .list([]), "isFinal": true]
-        case .stickersSearchPacks, .stickersSearchEmojiPacks, .stickersSearchRemotePacks, .stickersSearchRemoteEmojiPacks: return ["packs": .list([]), "items": .list([])]
-        case .stickersEmojiCategories: return ["groups": .list([])]
-        case .stickersCachedPack, .stickersLoadPack: return ["status": "missing"]
-        case .stickersPeerPack, .stickersPeerEmojiPack: return ["pack": .null, "items": .null, "canSetup": false]
-        case .stickersInlineFiles, .stickersLocalInlineFiles, .storiesAllUploadProgress, .storiesPendingUploads: return [:]
-        case .storiesSubscriptions: return ["account": .null, "items": .list([])]
-        case .storiesPeerActive: return ["peerId": "peer:0:9", "maxReadId": 0, "items": .list([])]
-        case .storiesPeerPinned, .storiesPeerArchive: return ["items": .list([]), "totalCount": 0, "isLoading": false, "hasMore": false]
-        case .storiesPeerStats: return ["totalCount": 0, "unseenCount": 0, "hasUnseenCloseFriends": false, "hasLiveItems": false]
-        case .starsBalance: return TelegramReadRecords.starsBalance(amount: "0", nanos: 0, isPending: false, isLoading: false)
-        case .starsTransactions: return ["items": .list([]), "nextCursor": .null, "hasMore": false]
-        case .giftsPeer: return ["items": .list([]), "count": 0, "isLoading": false, "hasMore": false]
-        case .giftsPeerCount, .searchCount, .messagesSearchCount, .chatsOnlineCount, .messagesSavedPeersCount: return .int(0)
-        case .statsCanView: return ["peerId": "peer:2:42", "canViewStats": false, "isChannel": false, "isGroup": false, "isAdmin": false, "isCreator": false]
-        case .statsChannel, .statsGroup, .statsMessage, .callsCurrent, .messagesTop, .messagesWatch, .messagesGet, .messagesByLink, .messagesSummary, .profileInfo, .profilePeer, .profileSelf, .profilePresence, .profileCollectibleUsername, .storiesGet, .storiesUploadProgress, .storiesUploadEvents, .storiesPendingId, .messagesFindAtTime, .messagesAuthor, .messagesReadStats, .messagesDownload, .messagesLink, .messagesResolveLink, .messagesStyleExample, .messagesLookupCorrelationId, .messagesSavedPeerHead, .chatsNextOwner, .chatsBoostStatus, .profileFindChannel, .profileSupportId, .giftsCachedCollectible, .giftsCollectible, .localizationDeepLinkInfo, .localizationPreview, .localizationSuggestion, .stickersGreeting, .stickersSuggestPackName, .storiesLink, .messagesThreadInfo:
-            return .null
-        case .botsCanSendMessages, .chatsCanCreatePublicChannel, .chatsFoldersSynced, .chatsIsInCollapsedCommunity, .chatsRequiresPremium, .messagesHasSavedPeers, .stickersIsGifSaved, .stickersIsSaved, .storiesPeerReady:
-            return .bool(false)
-        case .callsServerTime: return .string("1795392000")
-        case .messagesTranslationAvailability: return TelegramReadRecords.translationAvailability(manualEnabled: false, autoEnabled: false, summaryEnabled: false)
-        case .analyticsMessageStats: return TelegramPowerQueryRecords.messageAnalytics(
-                peerId: "peer:2:42", scannedCount: 0, truncated: false, fromTimestamp: nil, toTimestamp: nil,
-                countsByDay: [], countsByHour: (0..<24).map { .record(["hour": .int($0), "count": .int(0)]) },
-                countsBySender: [], topWords: [],
-                mediaBreakdown: .record(["textOnly": .int(0), "photo": .int(0), "video": .int(0), "file": .int(0), "voice": .int(0), "music": .int(0), "link": .int(0), "gif": .int(0), "poll": .int(0), "sticker": .int(0), "other": .int(0)]),
-                totalWords: 0, avgCharsPerMessage: 0, computeMs: 0
-            )
-        case .searchRanked: return TelegramPowerQueryRecords.rankedSearchPage(query: "", items: [], totalScanned: 0, truncated: false)
-        case .messagesContext:
-            return TelegramPowerQueryRecords.messageContextWindow(peerId: "peer:2:42", anchorId: "message:2:42:0:7", anchor: .null, before: [], after: [], hasEarlier: false, hasLater: false)
-        case .messagesThreadTree:
-            return TelegramPowerQueryRecords.threadTree(peerId: "peer:2:42", rootMessageId: "message:2:42:0:7", root: .null, totalNodes: 0, maxDepthReached: 0, truncated: false, nodes: [])
-        case .messagesReactors: return TelegramPowerQueryRecords.reactorsPage(messageId: "message:2:42:0:7", reaction: nil, totalCount: 0, items: [], hasMore: false)
-        case .messagesReadReceipts: return TelegramPowerQueryRecords.readReceipts(messageId: "message:2:42:0:7", available: false, totalReadCount: 0, reactionCount: 0, receipts: [])
-        case .messagesLinkPreviews: return TelegramPowerQueryRecords.linkPreviewPage(peerId: "peer:2:42", items: [], hasEarlier: false)
-        case .profileSimilarity: return TelegramPowerQueryRecords.peerSimilarity(peerId: "peer:2:42", commonChats: [], commonChatCount: 0, similarPeers: [])
-        case .profileUsernames: return TelegramPowerQueryRecords.peerUsernames(peerId: "peer:2:42", primaryUsername: nil, usernames: [])
-        case .chatsBoostsAndPremium:
-            return TelegramPowerQueryRecords.chatBoostsAndPremium(peerId: "peer:2:42", isPremium: false, boostLevel: 0, boosts: 0, currentLevelBoosts: 0, nextLevelBoosts: 1, boostedByMe: false, premiumAudiencePercent: nil, requiresPremiumToMessage: false)
-        case .messagesTranslate:
-            return TelegramPowerQueryRecords.messageTranslation(messageId: "message:2:42:0:7", toLang: "en", tone: "neutral", originalText: "", translatedText: nil, cached: false, available: false)
-        case .messagesSummarize:
-            return TelegramPowerQueryRecords.messageSummarizeResult(messageId: "message:2:42:0:7", toLang: nil, summaryText: nil, fromLang: nil, cached: false, available: false)
-        case .messagesWindow:
-            return TelegramPowerQueryRecords.paginationWindowPage(peerId: "peer:2:42", anchorId: nil, items: [], windowStart: 0, windowEnd: 0, totalKnown: 0, hasEarlier: false, hasLater: false, earlierCursor: nil, laterCursor: nil)
-        case .eventsOnNewMessage, .eventsOnEdit, .eventsOnDelete, .eventsOnReaction, .eventsOnReadState, .eventsOnTyping, .eventsOnChatListChange, .eventsOnCall, .eventsOnStoryPosted:
-            return .null
-        case .profileResolveUsername: return ["status": "ready", "peer": .null]
-        case .profileUsernameAvailability, .profileValidateUsername, .botsUsernameAvailability, .chatsUsernameAssignment, .stickersValidatePackName: return .string("available")
-        default: return .list([])
-        }
     }
 
     private func populatedValue(for source: TelegramReadSource, arguments: TelegramReadArguments) -> Value {

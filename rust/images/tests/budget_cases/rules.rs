@@ -343,3 +343,31 @@ fn structure_streams_are_charged_for_their_objects() {
     assert_eq!(charge("/Filter/Fl", inflated(largest, 3, true), ""), Ok(MAXIMUM_BYTES));
     assert_eq!(charge("/Filter/Fl", inflated(largest + 1, 3, true), ""), Err(Refusal::Limit));
 }
+
+#[test]
+fn short_keys_fax_predictor_and_deep_jpeg_header() {
+    let fax = |end: bool, keys: [&'static str; 5]| {
+        stream(|objects| {
+            let parameters = objects.dictionary(vec![
+                ("Predictor", Value::Integer(12)),
+                ("Columns", Value::Integer(64)),
+                ("Colors", Value::Integer(3)),
+                ("BitsPerComponent", Value::Integer(16)),
+                ("Rows", Value::Integer(32)),
+                ("EndOfBlock", Value::Boolean(end)),
+            ]);
+            let filter = objects.names(&["AHx", "CCF"]);
+            let parms = objects.array(vec![Value::Null, parameters]);
+            let values = [Value::Integer(64), Value::Integer(32), Value::Integer(17), filter, parms];
+            std::iter::once(("Subtype", name("Image"))).chain(keys.into_iter().zip(values)).collect()
+        })
+    };
+    for keys in [["Width", "Height", "BitsPerComponent", "Filter", "DecodeParms"], ["W", "H", "BPC", "F", "DP"]] {
+        assert_eq!(fax(false, keys), Ok(64 * 32 * 24 * 3 + 64 * 3 * 2 * 4));
+        assert_eq!(fax(true, keys), Err(Refusal::Limit));
+    }
+    const DEEP: [u8; 17] = [0xff, 0xd8, 0xff, 0xc0, 0, 11, 12, 1, 0, 1, 0, 1, 1, 0x11, 0, 0xff, 0xda];
+    let jpeg =
+        page(|objects| vec![("X", objects.picture(image(16, 16, vec![("Filter", name("DCTDecode"))]), Some(&DEEP)))]);
+    assert_eq!(jpeg, Ok(256 * 256 * 16 + INPUT * 2));
+}

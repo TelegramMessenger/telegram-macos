@@ -676,14 +676,13 @@ private extension LinkResolver {
     }
 
     func premiumOffer(_ ref: String?) {
-        if !context.premiumIsBlocked {
-            if context.isPremium {
-                LoomAppUI.toast(L.premium.offsetAlreadyHave, for: window)
-            } else if let modal = findPremiumBoarding(in: window) {
-                _ = modal.screen.handle("buy")
-            } else {
-                context.showPremium(.deeplink(ref), in: window)
-            }
+        guard !context.premiumIsBlocked else { return }
+        if context.isPremium {
+            LoomAppUI.toast(L.premium.offsetAlreadyHave, for: window)
+        } else if let modal = findPremiumBoarding(in: window) {
+            _ = modal.screen.handle("buy")
+        } else {
+            context.showPremium(.deeplink(ref), in: window)
         }
     }
 

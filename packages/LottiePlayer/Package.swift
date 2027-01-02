@@ -9,7 +9,7 @@ let isPortable = true
 #endif
 let portableOnly = isPortable && (Context.environment["TELEGRAM_ENGINE"] ?? "").isEmpty
 let platform: [Package.Dependency] = isPortable ? [.package(name: "ImageDecodeXPC", path: "../ImageDecodeXPC")] : [.package(name: "PlatformMac", path: "../PlatformMac")]
-let windowTests: [Target.Dependency] = isPortable ? ["LoomApp", "LoomCompiler", "LoomCore", "LoomNavigation", "LoomUI"].map { .product(name: $0, package: "Loom") } : []
+let windowTests: [Target.Dependency] = isPortable ? ["LoomApp", "LoomCompiler", "LoomNavigation", "LoomUI"].map { .product(name: $0, package: "Loom") } : []
 let portableTests = isPortable ? [] : ["LottieLoomLayerTests.swift"]
 let native: [Target.Dependency] = isPortable ? [.product(name: "ImageDecodeXPC", package: "ImageDecodeXPC")] : ["MacPixels", "MacVideoPixels"].map { .product(name: $0, package: "PlatformMac", condition: .when(platforms: [.macOS])) }
 

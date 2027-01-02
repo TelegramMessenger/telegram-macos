@@ -47,7 +47,6 @@ let chatDictationTests: Target = .testTarget(
 let panelTests: Target = .testTarget(name: "ChatInputPanelTests", dependencies: [
     "ChatDictation", "ChatInputPanel", .product(name: "InputView", package: "InputView"), .product(name: "MediaRecorder", package: "MediaRecorder"), .product(name: "SharedCore", package: "SharedCore"),
     .product(name: "RichTextEditorCore", package: "RichTextEditor"), .product(name: "RichTextEditorViews", package: "RichTextEditorViews"),
-    .product(name: "LoomUI", package: "Loom"),
 ])
 
 let package = Package(

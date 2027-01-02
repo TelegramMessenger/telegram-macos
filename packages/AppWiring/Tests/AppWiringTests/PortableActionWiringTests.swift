@@ -137,15 +137,6 @@ final class PortableActionWiringTests: WiringTestCase {
         defer { observe.dispose() }
         waitUntil("Cloud theme is persisted in account manager") { savedId == 881 }
     }
-
-    private func values<T, E>(of signal: Signal<T, E>) -> [T] {
-        var values: [T] = []
-        let done = expectation(description: "The signal completes")
-        let disposable = (signal |> deliverOnMainQueue).start(next: { values.append($0) }, completed: { done.fulfill() })
-        wait(for: [done], timeout: 5)
-        disposable.dispose()
-        return values
-    }
 }
 
 private final class StubNotifications: PlatformNotifications {

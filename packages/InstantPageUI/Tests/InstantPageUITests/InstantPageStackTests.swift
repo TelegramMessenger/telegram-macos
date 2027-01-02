@@ -86,13 +86,11 @@ final class InstantPageStackTests: XCTestCase {
     }
 
     private func topRow(_ page: InstantPageStack.Page) throws -> String {
-        let view = try XCTUnwrap(page.controller.platformView)
+        let view = try XCTUnwrap(page.controller.platformView as? LoomView)
         view.updateNow()
-        func below(_ children: [Any]?) -> [NSAccessibilityProtocol] { (children ?? []).compactMap { $0 as? NSAccessibilityProtocol }.flatMap { [$0] + below($0.accessibilityChildren()) } }
-        let top = view.window?.convertToScreen(view.convert(view.bounds, to: nil)).maxY ?? 0
-        let rows = below(view.accessibilityChildren()).compactMap { element -> (y: CGFloat, text: String)? in
-            let text = element.accessibilityValue() as? String ?? element.accessibilityLabel() ?? "", frame = element.accessibilityFrame()
-            return text.hasPrefix("Row ") && top - frame.minY > 1 ? (top - frame.maxY, text.split(separator: " ")[1].description) : nil
+        let rows = view.elements(where: { $0.style.text.hasPrefix("Row ") }, limit: 10_000).compactMap { element -> (y: CGFloat, text: String)? in
+            let frame = view.rect(of: element)
+            return frame.maxY > 1 ? (frame.minY, element.style.text.split(separator: " ")[1].description) : nil
         }
         return try XCTUnwrap(rows.min { $0.y < $1.y }).text
     }

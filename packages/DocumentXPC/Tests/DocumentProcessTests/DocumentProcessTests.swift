@@ -691,6 +691,7 @@ final class DocumentProcessTests: XCTestCase {
         let outside = Data([0, 0, 1, 0, 1, 0, 16, 16, 0, 0, 1, 0, 32, 0, 64, 0, 0, 0, 255, 255, 255, 255])
         var badCRC = indexed
         badCRC[29] ^= 1
+        let reply = try outcome(helper, iconRequest(indexed)).get()
         let first = running()
         XCTAssertEqual(first.count, 1)
         for data in [tooWide, extraPixels, outside, badCRC, Data(indexed.dropLast())] {
@@ -698,7 +699,6 @@ final class DocumentProcessTests: XCTestCase {
         }
         XCTAssertEqual(try outcome(helper, iconRequest(Data("<svg/>".utf8))), .failure(.rejected(.malformedInput)))
         XCTAssertEqual(try outcome(helper, iconRequest(Data("%PDF-1.4".utf8))), .failure(.rejected(.unsupportedInput)))
-        let reply = try outcome(helper, iconRequest(indexed)).get()
         let icon = try XCTUnwrap(DocumentWire.decode(DocumentImagePreview.self, data: reply))
         XCTAssertEqual(icon.data, Data([0, 0, 0, 0, 128, 0, 0, 128, 0, 0, 255, 255]))
         XCTAssertEqual(try outcome(helper, iconRequest(indexed + Data("\n<!-- served by a proxy -->".utf8))).get(), reply)

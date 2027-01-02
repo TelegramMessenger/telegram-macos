@@ -44,7 +44,16 @@ pub trait Host<'a> {
 }
 
 pub fn document<'a>(text: &str, runs: &[Run], layout: &Layout, host: &mut impl Host<'a>) -> Option<Vec<u8>> {
-    if !layout.is_valid() || text.encode_utf16().count() > MAXIMUM_TEXT_UNITS || needs_shaping(text) {
+    if !layout.is_valid() {
+        return None;
+    }
+    if text.is_ascii() {
+        if text.len() > MAXIMUM_TEXT_UNITS {
+            return None;
+        }
+    } else if (text.len() > MAXIMUM_TEXT_UNITS && text.encode_utf16().count() > MAXIMUM_TEXT_UNITS)
+        || needs_shaping(text)
+    {
         return None;
     }
     let mut composer = composer::Composer::new(layout, host);

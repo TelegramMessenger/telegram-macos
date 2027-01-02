@@ -36,7 +36,6 @@ let package = Package(
         .target(name: "ImageDecodeTransportNative"),
         .target(name: "ImageDecodeTransport", dependencies: [
             "ImageDecodeValidation",
-            .product(name: "BoundedMemory", package: "BoundedInflate"),
             .product(name: "IsolatedBulk", package: "PlatformMac", condition: mac),
             .product(name: "MacPixels", package: "PlatformMac", condition: mac),
             .product(name: "PlatformServices", package: "PlatformServices"),

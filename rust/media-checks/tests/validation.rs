@@ -584,10 +584,46 @@ fn reply_payloads_and_surfaces_match_the_command() {
     assert!(!plain([3, 3, 0, 0, 9, 0, 0, -1, -1, 2]));
     assert!(plain([3, 4, 1, 0, 2, 0, 1, -1, -1, 0]));
     assert!(!plain([3, 4, 1, 0, 2, 0, 0, -1, -1, 0]));
+    assert!(plain([3, 10, 0, 0, 0, 0, 0, -1, -1, 0]));
+    assert!(!plain([3, 10, 0, 0, 0, 0, 0, -1, -1, 1]));
     assert!(plain([3, 10, 0, 0, 1, 1, 0, -1, -1, 0]));
     assert!(!plain([3, 10, 0, 0, 1, 2, 0, -1, -1, 0]));
+    assert!(plain([4, 1, 1, 0, 0, 0, 0, -1, -1, 0]));
+    assert!(!plain([4, 1, 1, 0, 0, 0, 0, -1, -1, 1]));
+    assert!(plain([5, 6, 0, 0, 0, 0, 0, -1, -1, 0]));
+    assert!(!plain([5, 6, 0, 0, 0, 0, 0, -1, -1, 1]));
     assert!(plain([8, 7, 0, 0, 3, 0, 0, -1, -1, 1]));
     assert!(!plain([8, 7, 0, 0, 4, 0, 0, -1, -1, 1]));
+    assert!(plain([10, 8, 0, 0, 9, 0, 0, -1, -1, 0]));
+    assert!(plain([10, 8, 0, 0, 9, 0, 0, 5, 6, 0]));
+    assert!(!plain([10, 8, 0, 0, 9, 0, 0, 5, 6, 1]));
+    assert!(plain([11, 13, 0, 0, 0, 0, (1024 * 1024) + 1, -1, -1, 0]));
+    assert!(!plain([11, 13, 0, 0, 0, 0, (1024 * 1024) + 1, -1, -1, 1]));
+    for refused in [
+        [1, 9, 0, 0, 0, 0, 0, -1, -1, 0],
+        [2, 3, 0, 0, 9, 0, 0, -1, -1, 1],
+        [2, 2, 0, 1, 0, 0, 0, -1, -1, 0],
+        [2, 12, 0, 0, 0, 0, 0, -1, -1, 0],
+        [3, 2, 0, 16, 0, 0, 0, -1, -1, 0],
+        [3, 1, 0, 0, 0, 0, 0, -1, -1, 0],
+        [3, 5, 1, 0, 0, 0, 0, -1, -1, 0],
+        [3, 4, 0, 0, 2, 0, 0, -1, -1, 0],
+        [3, 3, 0, 0, 9, 0, 1, -1, -1, 1],
+        [4, 0, 0, 0, 0, 0, 0, -1, -1, 0],
+        [5, 5, 0, 0, 0, 0, 0, -1, -1, 0],
+        [8, 3, 0, 0, 9, 0, 0, -1, -1, 1],
+        [9, 8, 0, 0, 9, 0, 0, -1, -1, 0],
+        [7, 10, 0, 0, 0, 0, 0, -1, -1, 0],
+        [9, 8, 0, 0, 7, 0, 0, -1, 6, 0],
+        [10, 9, 0, 0, 0, 0, 0, 5, -1, 0],
+        [1, 0, 0, 0, 0, 0, 0, 5, -1, 0],
+        [11, 13, 0, 0, 0, 0, 0, -1, -1, 0],
+        [11, 8, 0, 0, 1, 0, 0, -1, -1, 0],
+        [10, 13, 0, 0, 0, 0, 1, -1, -1, 0],
+        [3, 3, 0, 0, 9, 0, 0, -1, 6, 1],
+    ] {
+        assert!(!plain(refused), "{refused:?}");
+    }
     for kind in 12..=14 {
         assert!(plain([kind, 14, 0, 0, 0, 0, 1, -1, -1, 0]));
         assert!(!plain([kind, 14, 0, 0, 0, 0, 0, -1, -1, 0]));
@@ -611,9 +647,11 @@ fn reply_probes_distinguish_missing_text_and_portable_supply() {
             assert_eq!(valid_reply(portable, [command, 1, 1, 0, 0, 0, 0, -1, -1, 0]), portable);
             assert!(!valid_reply(portable, [command, 1, 0, 0, 0, 0, 0, -1, -1, 0]));
             assert_eq!(valid_reply(portable, [command, 10, 0, 0, 0, 0, 0, -1, -1, 0]), portable);
+            assert!(!valid_reply(portable, [command, 0, 0, 0, 0, 0, 0, -1, -1, 0]));
         }
         assert_eq!(facts(4, 7, -1, -1, portable), portable);
         assert_eq!(facts(4, 9, 0, 0, portable), portable);
+        assert!(!facts(4, 8, -1, -1, portable));
         assert!(!facts(4, 7, 0, -1, portable));
         assert_eq!(valid_reply(portable, [4, 13, 0, 0, 0, 0, 1, -1, -1, 0]), portable);
         assert!(!valid_reply(portable, [4, 14, 0, 0, 0, 0, 1, -1, -1, 0]));

@@ -6,7 +6,7 @@ import Foundation
 import FoundationUtils
 import InAppSettings
 import InstantPageRendering
-import LoomCore
+@testable import LoomCore
 import LoomNavigation
 @testable import LoomUI
 import PlatformServices
@@ -83,7 +83,7 @@ class ArticleTestCase: XCTestCase {
         view.view.mouseDown(with: try mouse(.leftMouseDown, view, at: point, clicks: clicks))
         #else
         (view.view.window as? TestWindow)?.mouse(.mouseDown, at: view.view.convert(point, to: nil), clicks: clicks)
-        (view.view as? any LoomPageView)?.click(at: point)
+        (view.view as? LoomView)?.click(at: point)
         #endif
         view.view.updateNow()
     }
@@ -95,7 +95,7 @@ class ArticleTestCase: XCTestCase {
         view.view.mouseMoved(with: try mouse(.mouseMoved, view, at: point, clicks: 0))
         return [NSCursor.iBeam: "iBeam", .pointingHand: "pointingHand", .arrow: "arrow"][NSCursor.current]
         #else
-        return (view.view as? any LoomPageView)?.deepestElement(at: point) { !$0.style.disabled && $0.style.onTap != nil }?.style.cursor
+        return (view.view as? LoomView)?.runtime.request([.string("pointer"), .double(Double(point.x)), .double(Double(point.y)), .bool(false)], observing: true).flatMap { (answer: LoomRustReader) -> UInt64? in var reader = answer; return reader.byte() == nil ? nil : reader.integer(4) }.map { [1: "pointingHand", 2: "iBeam"][$0] ?? "arrow" }
         #endif
     }
 }

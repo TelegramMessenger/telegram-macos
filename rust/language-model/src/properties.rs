@@ -6,21 +6,127 @@ pub(super) const UPPER: u8 = 16;
 pub(super) const LOWER: u8 = 32;
 const CASED: u8 = 64;
 
+const TABLE_LIMIT: usize = 0x33480;
+const BLOCK_SHIFT: usize = 7;
+const BLOCK_SIZE: usize = 1 << BLOCK_SHIFT;
+const BLOCK_COUNT: usize = TABLE_LIMIT >> BLOCK_SHIFT;
+const UNIQUE_BLOCKS: usize = 219;
+
+struct FlagsTable {
+    stage1: [u8; BLOCK_COUNT],
+    stage2: [[u8; BLOCK_SIZE]; UNIQUE_BLOCKS],
+}
+
+const fn build_table() -> FlagsTable {
+    let mut blocks = [[0u8; BLOCK_SIZE]; BLOCK_COUNT];
+    let mut i = 0;
+    let mut tail_step = 0usize;
+    let mut last_before_limit = 0u8;
+    while i < CHANGES.len() {
+        let (start, val) = CHANGES[i];
+        let end = if i + 1 < CHANGES.len() { CHANGES[i + 1].0 } else { 0x110000 };
+        assert!(start < end);
+        if (start as usize) >= TABLE_LIMIT {
+            assert!(last_before_limit == 0);
+            match tail_step {
+                0 => assert!(start == 0xe0100 && val == WORD),
+                1 => assert!(start == 0xe01f0 && val == 0),
+                _ => panic!("unexpected tail entry"),
+            }
+            tail_step += 1;
+        } else {
+            last_before_limit = val;
+            let stop = if (end as usize) < TABLE_LIMIT { end as usize } else { TABLE_LIMIT };
+            let mut cp = start as usize;
+            while cp < stop {
+                let b = cp >> BLOCK_SHIFT;
+                let o = cp & (BLOCK_SIZE - 1);
+                if o == 0 && cp + BLOCK_SIZE <= stop {
+                    blocks[b] = [val; BLOCK_SIZE];
+                    cp += BLOCK_SIZE;
+                } else {
+                    blocks[b][o] = val;
+                    cp += 1;
+                }
+            }
+        }
+        i += 1;
+    }
+    assert!(tail_step == 2);
+    let mut stage1 = [0u8; BLOCK_COUNT];
+    let mut stage2 = [[0u8; BLOCK_SIZE]; UNIQUE_BLOCKS];
+    let mut count = 0usize;
+    let mut b = 0usize;
+    while b < BLOCK_COUNT {
+        let block = blocks[b];
+        let mut found = None;
+        let mut u = 0usize;
+        while u < count {
+            let mut eq = true;
+            let mut j = 0usize;
+            while j < BLOCK_SIZE {
+                if stage2[u][j] != block[j] {
+                    eq = false;
+                    break;
+                }
+                j += 1;
+            }
+            if eq {
+                found = Some(u);
+                break;
+            }
+            u += 1;
+        }
+        let slot = match found {
+            Some(s) => s,
+            None => {
+                assert!(count < UNIQUE_BLOCKS);
+                stage2[count] = block;
+                let s = count;
+                count += 1;
+                s
+            }
+        };
+        stage1[b] = slot as u8;
+        b += 1;
+    }
+    assert!(count == UNIQUE_BLOCKS);
+    FlagsTable { stage1, stage2 }
+}
+
+static TABLES: FlagsTable = build_table();
+
 pub(super) fn flags(c: char) -> u8 {
-    let i = CHANGES.partition_point(|p| p.0 <= u32::from(c));
-    CHANGES[i - 1].1
+    let u = u32::from(c) as usize;
+    if u < TABLE_LIMIT {
+        TABLES.stage2[TABLES.stage1[u >> BLOCK_SHIFT] as usize][u & (BLOCK_SIZE - 1)]
+    } else if (0xe0100..0xe01f0).contains(&u) {
+        WORD
+    } else {
+        0
+    }
 }
 
 pub(super) fn has_case(text: &str, case: u8) -> bool {
-    let mut found = false;
-    let single = text.chars().nth(1).is_none();
-    for c in text.chars() {
+    let mut chars = text.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    let bits = flags(first);
+    let Some(second) = chars.next() else {
+        return bits & CASED != 0 && bits & case != 0;
+    };
+    if bits & CASED != 0 && bits & case == 0 {
+        return false;
+    }
+    let mut found = bits & CASED != 0 && bits & (UPPER | LOWER) != (UPPER | LOWER);
+    for c in [second].into_iter().chain(chars) {
         let bits = flags(c);
         if bits & CASED != 0 {
             if bits & case == 0 {
                 return false;
             }
-            found |= single || bits & (UPPER | LOWER) != (UPPER | LOWER);
+            found |= bits & (UPPER | LOWER) != (UPPER | LOWER);
         }
     }
     found

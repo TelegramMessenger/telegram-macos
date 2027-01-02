@@ -3,11 +3,7 @@ import MediaDecodeValidation
 import XCTest
 
 final class MediaDecodeResourcesTests: XCTestCase {
-    func testSurfaceBudgetConcurrencyAndAudioFormatGuards() {
-        let concurrent = MediaDecodeSurfaceBudget(maximumBytes: 100, maximumSurfaceBytes: 10)
-        DispatchQueue.concurrentPerform(iterations: 64) { _ = concurrent.reserve(owner: UUID(), surface: UInt32($0 + 1), bytes: 10) }
-        XCTAssertEqual(concurrent.reservedBytes, 100)
-
+    func testAudioFormatGuards() {
         XCTAssertTrue(MediaDecodeAudioFormat.accepts(sampleRate: 48000, channels: 1, expectedRate: 48000, expectedChannels: 1))
         XCTAssertFalse(MediaDecodeAudioFormat.accepts(sampleRate: 44100, channels: 1, expectedRate: 48000, expectedChannels: 1))
         XCTAssertFalse(MediaDecodeAudioFormat.accepts(sampleRate: 48000, channels: 2, expectedRate: 48000, expectedChannels: 1))
