@@ -2318,7 +2318,7 @@ component PeerRow(id, avatar, title, status = "", statusColor = "secondary", val
                 if paidStars > 0 { ZStack { ZStack(alignment: .topLeading) { PaidStarsBadge(text: compact(paidStars)) }.frame(height: 16) }.padding(leading: 4) }
             }
             if status != "" {
-                if statusImage != "" { HStack(spacing: 0, alignment: .top) { ZStack { Image(statusImage) }.padding(top: 2, trailing: 4); Text(status).font(.body).color(enabled ? statusColor : "secondary").lineLimit(1) } } else { Text(status).font(.body).color(enabled ? statusColor : "secondary").lineLimit(1) }
+                if statusImage != "" { HStack(spacing: 0, alignment: .top) { ZStack { Image(statusImage) }.padding(top: 2, trailing: 4); Text(status).font(.body).color(enabled ? statusColor : "secondary").lineLimit(1) } } else { Text(status).font(.body).color(enabled ? statusColor : "secondary").lineLimit(height < 66 ? 1 : 2) }
             }
         }.padding(leading: 10)
         Spacer()
