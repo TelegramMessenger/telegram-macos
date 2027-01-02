@@ -36,6 +36,19 @@ fn inherited_rotation_and_user_units() {
 }
 
 #[test]
+fn a_note_that_does_not_rotate_stays_upright_on_a_turned_page() {
+    let look = "5 0 obj<</BBox[0 0 1 1]/Length 14>>stream\n0 0 1 1 re f\n\nendstream\nendobj";
+    for (turn, flags, w, h, blue) in [(90, 16, 2, 4, 3), (90, 0, 2, 4, 2), (270, 16, 2, 4, 7), (180, 16, 4, 2, 7)] {
+        let note = format!("/Subtype/Stamp/F {flags}/Rect[1 0 2 1]/AP<</N 5 0 R>>");
+        let data = page("", &format!("/Rotate {turn}"), &format!("/Annots[<<{note}>>]"), look);
+        let mut doc = Document::open(&data, &()).unwrap();
+        let mut expected = [WHITE; 8];
+        expected[blue] = [0, 0, 0, 255];
+        assert_eq!(doc.pixels(0, w, h).unwrap(), expected.concat(), "{turn} {flags}");
+    }
+}
+
+#[test]
 fn blend_modes_leave_the_color_on_an_empty_page() {
     let commands = "0 1 0 rg 2 0 2 2 re f /G gs 0 0 1 rg 0 0 4 2 re f";
     for (mode, mixed) in [

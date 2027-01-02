@@ -216,7 +216,7 @@ impl<'f, 'a> Painter<'f, 'a> {
         self.state = start.clone();
         self.saved.clear();
         if let Some(notes) = self.file.array(page.dictionary.get("Annots")) {
-            self.annotations(&notes, &start, &page.resources);
+            self.annotations(&notes, &start, page.turns, &page.resources);
         }
     }
 
