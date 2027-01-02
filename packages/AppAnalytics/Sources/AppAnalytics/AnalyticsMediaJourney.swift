@@ -3,30 +3,13 @@ private struct WeakAnalyticsMediaSubmissionGroup {
     weak var value: AnalyticsMediaSubmissionGroup?
 }
 
-public final class AnalyticsMediaJourney: AnalyticsRetryFlowJourney {
+public final class AnalyticsMediaJourney: AnalyticsRuledJourney {
     public typealias Spec = AnalyticsFlows.ChatMediaCompose
-
-    enum Stage {
-        case acquiring
-        case preparing
-        case ready
-        case submitting
-    }
-
-    private enum PartResult {
-        case result(Spec.SubmissionResult)
-        case skipped
-    }
 
     let scope: AnalyticsScope?
     private let context: AnalyticsContext
     var flow: AnalyticsFlow<Spec>?
-    var stage: Stage?
-    var retryPending = false
-    var retryCount = 0
-    private var hasAttachments = false
-    private var expectedParts = 0
-    private var partResults: [Int: PartResult] = [:]
+    var state: [UInt8] = []
     private var groups: [Int: WeakAnalyticsMediaSubmissionGroup] = [:]
 
     public init(context: AnalyticsContext, entry: Spec.EntryPoint, mode: Spec.MediaMode, via: AnalyticsValues.Via? = nil, source: AnalyticsScreen? = nil) {
@@ -40,104 +23,49 @@ public final class AnalyticsMediaJourney: AnalyticsRetryFlowJourney {
             $0.set(retryCount: ._0)
             $0.step(.acquire)
         }, activate: { _ in
-            stage = .acquiring
+            apply(6, 0)
         })
     }
 
-    private var isEditable: Bool { stage != nil && stage != .submitting }
+    private func run(_ event: UInt8, _ bytes: [UInt8] = [], text: String? = nil) {
+        scope?.perform { _ = apply(6, event, [], bytes, text: text) }
+    }
+
+    private static func number(of part: Int) -> [UInt8] {
+        let part = UInt16(exactly: part) ?? .max
+        return [UInt8(truncatingIfNeeded: part), UInt8(part >> 8)]
+    }
 
     public func restrict(to context: AnalyticsContext) { restrictScope(to: context) }
 
     public func selected(count: Int, mode: Spec.MediaMode) {
         scope?.perform {
-            guard isEditable else { return }
-            guard count >= 0 else {
-                discard()
-                return
-            }
-            hasAttachments = count > 0
-            flow?.set(attachmentCount: Self.bucket(count))
-            flow?.set(mediaMode: mode)
-            if count > 0 {
-                flow?.step(.acquired)
-                self.stage = .ready
-            }
+            guard apply(6, 1, [count < 0], [UInt8(clamping: count)], text: mode.rawValue) != nil else { return }
+            apply(6, 15)
         }
     }
 
-    public func preparing() { transition(when: { isEditable }, to: .preparing, step: .prepare) }
-    public func previewShown() { transition(when: { isEditable && hasAttachments }, to: .ready, step: .preview) }
-
-    public func step(_ step: Spec.Step) {
-        scope?.perform {
-            guard isEditable else { return }
-            switch step {
-            case .addPaste, .addDrop, .addPicker, .addPasteUnchanged, .addDropUnchanged, .removeMedia, .reorderMedia,
-                 .openCoverPicker, .cancelCoverPicker, .applyCover, .removeCover,
-                 .openPrice, .applyPrice, .cancelPrice, .removePrice,
-                 .openEffectPremium,
-                 .openEditor, .applyEditor, .cancelEditor, .selectGrouped, .selectUngrouped,
-                 .toggleSpoiler, .openSchedule, .cancelSchedule, .openConfirmation, .cancelConfirmation:
-                flow?.step(step)
-            case .selectMedia, .selectFile, .selectArchive:
-                flow?.set(mediaMode: step == .selectMedia ? .media : step == .selectFile ? .file : .archive)
-                flow?.step(step)
-            default:
-                break
-            }
-        }
-    }
-
-    public func blocked(_ reason: Spec.LastBlocker) {
-        step(when: { isEditable }, .blocked) { flow?.set(lastBlocker: reason) }
-    }
-
-    public func retry() {
-        scope?.perform {
-            guard isEditable else { return }
-            recordRetry(param: .retryCount, step: .retry)
-        }
-    }
-
-    public func submissionBlocked(_ reason: Spec.LastBlocker) {
-        scope?.perform {
-            guard isEditable else { return }
-            retryPending = true
-            blocked(reason)
-        }
-    }
-
-    public func retrySubmissionIfBlocked() {
-        scope?.perform {
-            guard isEditable else { return }
-            consumeRetry(param: .retryCount, step: .retry)
-        }
-    }
+    public func preparing() { run(2) }
+    public func previewShown() { run(3) }
+    public func step(_ step: Spec.Step) { run(4, text: step.rawValue) }
+    public func blocked(_ reason: Spec.LastBlocker) { run(5, text: reason.rawValue) }
+    public func retry() { run(6) }
+    public func submissionBlocked(_ reason: Spec.LastBlocker) { run(7, text: reason.rawValue) }
+    public func retrySubmissionIfBlocked() { run(8) }
 
     public func beginSubmission(parts: Int, via: Spec.SubmitVia, scheduled: Bool, silent: Bool) -> AnalyticsMediaSubmission? {
         scope?.perform { () -> AnalyticsMediaSubmission? in
-            guard stage == .ready, hasAttachments else { return nil }
-            guard (1...256).contains(parts) else {
-                discard()
-                return nil
-            }
-            expectedParts = parts
-            retryPending = false
-            stage = .submitting
-            flow?.set(submitVia: via)
-            flow?.set(scheduled: scheduled)
-            flow?.set(silent: silent)
-            flow?.step(.submit)
+            guard apply(6, 9, [scheduled, silent], Self.number(of: parts), text: via.rawValue) != nil else { return nil }
             return AnalyticsMediaSubmission(journey: self)
         } ?? nil
     }
 
-    public func cancel() { finishStep(when: { isEditable }, step: .cancel, outcome: .cancelled) }
-    public func fail(_ reason: Spec.LastBlocker) { finishStep(when: { isEditable }, step: .blocked, outcome: .fail) { $0.set(lastBlocker: reason) } }
+    public func cancel() { run(10) }
+    public func fail(_ reason: Spec.LastBlocker) { run(11, text: reason.rawValue) }
 
     fileprivate var submissionContext: AnalyticsContext {
         context.policy.sync {
-            guard stage == .submitting, context.policy.accepts(scope) else {
+            guard context.policy.accepts(scope), apply(6, 12) != nil else {
                 return context.analytics?.unresolvedContext() ?? Analytics.shared.unresolvedContext()
             }
             return context
@@ -149,24 +77,17 @@ public final class AnalyticsMediaJourney: AnalyticsRetryFlowJourney {
     }
 
     fileprivate func complete(part: Int, result: Spec.SubmissionResult?) {
-        resolve(part: part, result: result.map(PartResult.result))
+        run(14, Self.number(of: part), text: result?.rawValue ?? "")
     }
 
     fileprivate func skip(part: Int) {
-        resolve(part: part, result: .skipped)
+        run(14, Self.number(of: part), text: "skipped")
     }
 
     fileprivate func group(part: Int, count: Int) -> AnalyticsMediaSubmissionGroup? {
         return scope?.perform { () -> AnalyticsMediaSubmissionGroup? in
-            guard stage == .submitting, (0..<expectedParts).contains(part), partResults[part] == nil, groups[part] == nil else { return nil }
-            guard (0...2).contains(count) else {
-                discard()
-                return nil
-            }
-            if count == 0 {
-                skip(part: part)
-                return nil
-            }
+            let size = UInt8(exactly: count) ?? .max
+            guard groups[part] == nil, apply(6, 13, [], Self.number(of: part) + [size]) != nil else { return nil }
             let group = AnalyticsMediaSubmissionGroup(scope: scope, count: count, completion: { result in
                 self.complete(part: part, result: result)
             })
@@ -180,45 +101,9 @@ public final class AnalyticsMediaJourney: AnalyticsRetryFlowJourney {
         return results.contains { $0 != .rejected } ? .partiallyAccepted : .rejected
     }
 
-    private func resolve(part: Int, result: PartResult?) {
-        scope?.perform {
-            guard stage == .submitting else { return }
-            guard (0..<expectedParts).contains(part) else {
-                discard()
-                return
-            }
-            guard partResults[part] == nil else { return }
-            guard let result = result else {
-                discard()
-                return
-            }
-            partResults[part] = result
-            guard partResults.count == expectedParts else { return }
-            let results: [Spec.SubmissionResult] = partResults.values.compactMap { part in
-                if case let .result(result) = part { return result }
-                return nil
-            }
-            guard !results.isEmpty else {
-                discard()
-                return
-            }
-            let outcome = Self.aggregate(results)
-            if outcome == .accepted {
-                finish(step: .accepted, .success) { $0.set(submissionResult: .accepted) }
-            } else {
-                finish(step: outcome == .partiallyAccepted ? .partiallyAccepted : .rejected) {
-                    $0.set(submissionResult: outcome)
-                    $0.set(lastBlocker: .enqueueRejected)
-                }
-            }
-        }
-    }
-
     func revokeAnalytics() {
-        resetRetryFlow()
-        hasAttachments = false
-        expectedParts = 0
-        partResults.removeAll()
+        resetFlow()
+        state = []
         let groups = self.groups.values.compactMap { $0.value }
         self.groups.removeAll()
         for group in groups {
@@ -226,17 +111,8 @@ public final class AnalyticsMediaJourney: AnalyticsRetryFlowJourney {
         }
     }
 
-    var retainedStateCount: Int { retained([stage != nil, retryPending], extra: partResults.count + retryCount + expectedParts) }
-
-    private static func bucket(_ count: Int) -> Spec.AttachmentCount {
-        switch count {
-        case 0: return ._0
-        case 1: return ._1
-        case 2...5: return ._2_5
-        case 6...20: return ._6_20
-        case 21...100: return ._21_100
-        default: return ._101_plus
-        }
+    var retainedStateCount: Int {
+        retained([], extra: state.isEmpty ? 0 : 1 + Int(state[1]) + Int(state[2]) + Int(state[4]) + Int(state[5]) << 8 + Int(state[6]) + Int(state[7]) << 8)
     }
 
     deinit {

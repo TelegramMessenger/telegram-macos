@@ -1,4 +1,4 @@
-//! What the journeys of `recording`, `sticker` and `media_edit` share: the effects of an event and the shape of an answer.
+//! What the journeys of `recording`, `sticker`, `media_edit` and `media` share: the effects of an event and the shape of an answer.
 //!
 //! A message is the journey's state (none before it starts and after it ends), an event and its arguments.
 //! The answer is the new state and the effects in the order the caller applies them.
