@@ -18,6 +18,7 @@
     "narrow": {"width": 330},
     "withdrawNoAnswer": {"libraries": {"monetization.checkWithdrawal": {"value": null, "delayMs": 45000}}},
     "wide": {"width": 600},
+    "bot-long-proceeds": {"width": 330, "state": {"revenue": {"isChannel": false, "isCreator": false, "isBot": true, "ton": {"amount": 750000000, "nanos": 0, "text": "0.7500", "usd": "$6.29"}, "totalTon": {"amount": 750000000, "nanos": 0, "text": "0.7500", "usd": "$6.29"}, "stars": null, "totalStars": null, "canWithdrawTon": false, "canWithdrawStars": false, "tonRows": [{"id": "bot-ads-proceeds", "source": "ads", "title": "", "date": 1796346000, "adsProceedsFromDate": 1764547200, "adsProceedsToDate": 1765065600, "amount": "0.75", "amountValue": 750000000, "amountNanos": 0, "isTon": true, "image": "", "paidMedia": false}]}}, "strings": {"Monetization.Transaction.Proceeds": "Hirdetésekből származó jutalmak"}},
     "bot": {
       "state": {
         "revenue": {

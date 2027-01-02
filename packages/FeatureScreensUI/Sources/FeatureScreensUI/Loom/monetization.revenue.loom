@@ -186,7 +186,7 @@ component TransactionRow(transaction, stars) {
         }.frame(width: 44).pixelCenter()
         Spacer().frame(width: 10)
         VStack(spacing: 0, alignment: .leading) {
-            Label(text: title, role: .heading).lineLimit(1).padding(bottom: 4)
+            Label(text: title, role: .heading).lineLimit(adsProceeds ? 2 : 1).padding(bottom: 4).id("title:" + transaction.id)
             if !adsProceeds && detail != nil {
                 HStack(spacing: 4) {
                     if transaction.preview != nil {

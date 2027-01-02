@@ -170,3 +170,9 @@ test "a withdrawal check that gets no answer gives the button back after 30 seco
     handle("withdrawalChosen", args: [1500])
     expectCall("monetization.checkWithdrawal", count: 2)
 }
+
+test "a long title of the ad proceeds row takes a second line" {
+    fixture("bot-long-proceeds")
+    scroll(900)
+    expect(element("title:bot-ads-proceeds").frame.height == 36)
+}
