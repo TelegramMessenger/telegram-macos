@@ -281,6 +281,19 @@ final class TIFFFloatYCbCrTests: XCTestCase {
         XCTAssertEqual(pixels(grayICCAssoc.file), [94, 94, 94, 128, 59, 59, 59, 128])
     }
 
+    func testEmbeddedProfilesReachTheReaderInTIFFAndPhotoshop() throws {
+        let profile = makeICCProfile(space: "GRAY", primaries: nil, gamma: 1.0), levels: [UInt8] = [0, 46, 128, 255]
+        let untagged: [UInt8] = [0, 46, 128, 255], linear: [UInt8] = [0, 118, 188, 255]
+        for (embedded, expected) in [([], untagged), (profile, linear), (Array(profile.dropLast()), untagged)] {
+            var tiff = TIFFWriter(4, 1, samples: 1, photometric: 1, cells: [levels])
+            if !embedded.isEmpty { tiff.fields[34675] = embedded }
+            let photoshop = PhotoshopWriter(height: 1, mode: 1, planes: [levels], resources: [(1039, embedded.map(UInt8.init))])
+            let picture = try XCTUnwrap(PhotoshopPicture(photoshop.file)), wanted: [UInt8] = expected.flatMap { [$0, $0, $0, 255] }
+            XCTAssertEqual(pixels(tiff.file), wanted)
+            XCTAssertEqual(picture.premultipliedBGRA(width: 4, height: 1, isTurned: false, isCancelled: { false }), wanted)
+        }
+    }
+
     func testUInt32SamplesPredictorsPlanarTiledAndProfiles() throws {
         let vals: [UInt32] = [0, 0x0080_0000, 0x0100_0000, 0x4000_0000, 0x8000_0000, 0xc000_0000, 0xffff_ffff]
         let expected: [UInt8] = [0, 0, 1, 64, 128, 191, 255]
