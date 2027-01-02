@@ -1482,6 +1482,21 @@ test "Sidebar members follow the directory and open a profile without shifting o
     expectCall("ui.publish", args: [["sidebarMember", "4", "profile"]])
 }
 
+test "The members under a profile have a button that adds one only where the header can" {
+    set(rows: [], memberKey: "members", memberFacts: ["rows": [["id": "4", "role": "admin", "title": "Admin", "presence": "present", "until": 1800000000]]])
+    handle("change", args: ["memberFacts"])
+    set(header: ["actions": ["buttons": [["action": "leave"], ["action": "more", "subItems": [["action": "mute"]]]]]])
+    expect(element("sidebarMembersHeader").exists && !element("sidebarMembersAdd").exists)
+    set(header: ["actions": ["buttons": [["action": "leave"], ["action": "more", "subItems": [["action": "mute"], ["action": "addMembers"]]]]]])
+    expect(element("sidebarMembersAdd").frame.x + element("sidebarMembersAdd").frame.width == element("sidebarMembersHeader").frame.x + element("sidebarMembersHeader").frame.width - 16)
+    tap("sidebarMembersAdd")
+    expectCall("ui.publish", args: [["moreOpened", 1]], count: 1)
+    expectCall("ui.request", args: [["headerPick", 1]], count: 1)
+    set(header: ["actions": ["buttons": [["action": "addMembers"]]]])
+    tap("sidebarMembersAdd")
+    expectCall("ui.request", args: [["headerTap", 0]], count: 1)
+}
+
 test "A right click on a member under a profile offers what the page of members offers" {
     set(rows: [], memberKey: "members", memberFacts: ["accountId": "1", "removing": [:],
         "channelRights": ["banMembers": true, "addAdmins": true, "manageRanks": true], "rows": [

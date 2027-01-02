@@ -1,8 +1,8 @@
 component HeaderGlyph(icon, width, height, id = "", close = false, variant = "action") {
-    let ink = id == "addSubscriber" || id == "searchOlder" || id == "searchNewer" ? "rowText" : contains(["infoActive", "searchFrom", "searchCalendar"], id) ? "accent"
+    let ink = id == "addSubscriber" || id == "addMember" || id == "searchOlder" || id == "searchNewer" ? "rowText" : contains(["infoActive", "searchFrom", "searchCalendar"], id) ? "accent"
         : id == "pinnedList" || id == "pinnedClose" || id == "boxMenu" ? "#999999|#737E87" : "grayIcon"
     let over = ink == "accent" ? ink : ink == "rowText" ? "rowText@0.65" : "#8A8A8A|#DCDCDC"
-    let glyphs = ["addSubscriber": "td_menu_invite", "search": "td_top_bar_search", "call": "td_top_bar_call", "groupCall": "td_top_bar_group_call",
+    let glyphs = ["addSubscriber": "td_menu_invite", "addMember": "td_menu_invite", "search": "td_top_bar_search", "call": "td_top_bar_call", "groupCall": "td_top_bar_group_call",
         "newsExpand": "td_top_bar_news_expand", "newsCollapse": "td_top_bar_news_collapse",
         "infoPanel": "td_top_bar_profile", "infoActive": "td_top_bar_profile",
         "searchFrom": "td_chat_search_from", "searchCalendar": "td_chat_search_calendar", "searchOlder": "td_chat_search_down", "searchNewer": "td_chat_search_down",
@@ -20,7 +20,7 @@ component HeaderGlyph(icon, width, height, id = "", close = false, variant = "ac
                 .mask(path: "M18,14A2,2 0 1 1 22,14A2,2 0 1 1 18,14ZM18,20A2,2 0 1 1 22,20A2,2 0 1 1 18,20ZM18,26A2,2 0 1 1 22,26A2,2 0 1 1 18,26Z").accessibility(role: "none")
         } else if glyphs[id] != nil {
             Image(glyphs[id]).tint(ink).hoverTint(over)
-                .contentMode("fit").frame(width: 32, height: 32).rotation(id == "searchOlder" ? 180 : 0).accessibility(role: "none").offset(y: id == "groupCall" ? 1 : 0)
+                .contentMode("fit").frame(width: id == "addMember" ? 38 : 32, height: id == "addMember" ? 38 : 32).rotation(id == "searchOlder" ? 180 : 0).accessibility(role: "none").offset(y: id == "groupCall" ? 1 : 0)
         } else {
             Icon(name: icon).frame(width: width, height: height)
         }
