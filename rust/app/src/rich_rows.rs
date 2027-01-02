@@ -135,6 +135,12 @@ pub fn fill_justified_buttons(_: u64, input: &[u8], output: &mut [u8]) -> bool {
         return false;
     }
     let count = count_f as usize;
+    let Some(expected) = count.checked_mul(32).and_then(|n| n.checked_add(8)) else {
+        return false;
+    };
+    if output.len() != expected {
+        return false;
+    }
     write_buttons(output, count, justified_buttons(count, available, inset, rtl != 0.0))
 }
 
@@ -237,5 +243,17 @@ mod tests {
         assert!(fill_spacing(1, &[3, 3], &mut sp_out));
         assert_eq!(read_f64(&sp_out, 0), Some(8.0));
         assert!(!fill_spacing(2, &[3, 3], &mut sp_out));
+    }
+
+    #[test]
+    fn justified_buttons_refuses_count_exceeding_output_without_allocating() {
+        let mut output = [0u8; 8];
+        for count in [f64::MAX, 1_000_000.0] {
+            let mut input = Vec::new();
+            for v in [count, 200.0, 10.0, 0.0] {
+                input.extend_from_slice(&v.to_le_bytes());
+            }
+            assert!(!fill_justified_buttons(0, &input, &mut output));
+        }
     }
 }
