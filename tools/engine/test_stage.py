@@ -169,6 +169,21 @@ class CopyTests(FolderTests):
         for folder in ("actual", "one", "two"):
             self.assertEqual((self.root / "out" / folder / "file").read_bytes(), b"data")
 
+    def test_overlapping_copy_directories_are_refused_before_writing(self):
+        self.put("source/file", b"data")
+        source = self.root / "source"
+        for target in (source, source / "out", self.root):
+            with self.subTest(target=target):
+                result = subprocess.run(
+                    [sys.executable, "-B", "-c",
+                     "import sys; from pathlib import Path; import files; sys.setrecursionlimit(80); "
+                     "root = Path(sys.argv[1]); files.copy(root / 'source', Path(sys.argv[2]))",
+                     str(self.root), str(target)],
+                    cwd=Path(files.__file__).parent, capture_output=True, text=True, timeout=5)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("ValueError: the source and destination directories overlap", result.stderr)
+        self.assertEqual(list(source.iterdir()), [source / "file"])
+
     def test_windows_import_does_not_need_the_ios_checkout(self):
         with patch.object(sys, "platform", "win32"), patch.object(files, "links") as links:
             runpy.run_path(stage.__file__)

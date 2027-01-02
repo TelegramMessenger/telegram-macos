@@ -89,6 +89,10 @@ def copy(source, target, excluded=(), linked=frozenset(), make_parent=True, _par
     source = resolved(source, linked)
     if extended(source).is_dir():
         directory = os.path.realpath(extended(source))
+        if not _parents:
+            destination = os.path.realpath(extended(target))
+            if Path(destination).is_relative_to(directory) or Path(directory).is_relative_to(destination):
+                raise ValueError(f"the source and destination directories overlap: {source}, {target}")
         if directory in _parents:
             raise ValueError(f"the directory links form a cycle at {source}")
         extended(target).mkdir(parents=True, exist_ok=True)
