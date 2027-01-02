@@ -42,7 +42,7 @@ final class InstantPageV2MediaSizingTests: XCTestCase {
         let result = layout(blocks)
         XCTAssertEqual(result.items.map { $0.frame.height }, [53, 53, 228, 228])
         XCTAssertEqual(result.items.map { $0.frame.minX }, [8, 8, 8, 8])
-        XCTAssertTrue(result.allMedias().isEmpty)
+        XCTAssertTrue(MeasuredRichPieces(result).allMedias().isEmpty)
     }
 
     func testHeadingAndThinkingRetainTheirTypographyAndRevealPolicy() throws {
@@ -69,8 +69,9 @@ final class InstantPageV2MediaSizingTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(cover.items.last).frame.height, try XCTUnwrap(ordinary.items.last).frame.height + 14)
 
         let group = layout([.collage(items: [photo, .divider], caption: caption), .slideshow(items: [photo, .divider], caption: caption)], image: image)
-        XCTAssertEqual(group.allMedias().map(\.index), [0, 1])
-        XCTAssertEqual(group.allMedias().map { $0.url?.url }, ["https://example.com", "https://example.com"])
+        let media = MeasuredRichPieces(group).allMedias()
+        XCTAssertEqual(media.map(\.index), [0, 1])
+        XCTAssertEqual(media.map { $0.url?.url }, ["https://example.com", "https://example.com"])
         guard case let .mediaImage(item)? = group.items.first else { return XCTFail("Expected the collage image") }
         XCTAssertTrue(item.spoiler)
     }

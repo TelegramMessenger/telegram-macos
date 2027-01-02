@@ -12,7 +12,7 @@ final class ChatLoomDrawnRichTextTests: ChatUITestCase {
     private func content(_ blocks: [InstantPageBlock], origin: CGPoint = CGPoint(x: 10, y: 20), spoilersRevealed: Bool = false) -> ChatLoomDrawnRichTextContent? {
         let (layout, theme) = self.layout(blocks)
         var content = ChatLoomDrawnRichTextContent(theme: theme, spoilersRevealed: spoilersRevealed)
-        return content.map(layout, at: origin) ? content : nil
+        return content.map(MeasuredRichPieces(layout), at: origin) ? content : nil
     }
 
     private func texts(_ content: ChatLoomDrawnRichTextContent) -> [(ChatLoomDrawnRichTextHost.Entry, CGPoint)] {
@@ -38,6 +38,26 @@ final class ChatLoomDrawnRichTextTests: ChatUITestCase {
     private func textEntry(_ text: String, y: CGFloat = 14, width: CGFloat = 120, links: [(NSRange, InstantPageUrlItem)] = []) -> ChatLoomDrawnRichTextHost.Entry {
         let label = LoomCoreTextBackend.Label(text, font: .systemFont(ofSize: 13), color: PlatformColor.black.cgColor)
         return .init(origins: [CGPoint(x: 0, y: y)], size: CGSize(width: width, height: 18), lineHeight: 16, label: label, links: links)
+    }
+
+    func testNestedRecordKeepsLineOriginsAndSelectionInReadingOrder() throws {
+        let blocks: [InstantPageBlock] = [.paragraph(.plain("Before")), .details(title: .plain("More"), blocks: [
+            .paragraph(.plain("זהו טקסט ארוך שנשבר על פני שורות רבות בשיחה הזאת")),
+            .details(title: .plain("Folded"), blocks: [.paragraph(.plain("Hidden"))], expanded: false)
+        ], expanded: true), .paragraph(.plain("After"))]
+        let (source, theme) = layout(blocks, width: 140)
+        let record = MeasuredRichPieces(source)
+        XCTAssertEqual(record.collapsed, [1])
+        XCTAssertEqual(record.revealCount, 3)
+        guard case let .details(outer) = record.records[record.root.lowerBound + 1], let body = outer.body,
+              case let .text(_, text, _) = record.records[body.lowerBound], case let .details(original) = source.items[1],
+              case let .text(line)? = original.innerLayout?.items.first else { return XCTFail("Missing expanded text") }
+        XCTAssertGreaterThan(text.lines.count, 1)
+        XCTAssertEqual(text.aligned, line.textItem.lines.map(line.textItem.alignedLineFrame))
+        var drawn = ChatLoomDrawnRichTextContent(theme: theme)
+        XCTAssertTrue(drawn.map(record, at: .zero))
+        let entries = texts(drawn).map { $0.0 }.filter(\.isSelectable)
+        XCTAssertEqual(entries.map(\.label.string), ["Before", text.text.string, "After"])
     }
 
     func testWordsAreCoveredStruckMarkedAndClickedInEveryDirection() throws {
@@ -163,7 +183,7 @@ final class ChatLoomDrawnRichTextTests: ChatUITestCase {
         let url = "https://telegram.org"
         let (tableLayout, pageTheme) = layout([.table(title: .empty, rows: [InstantPageTableRow(cells: [cell(wide), cell(wide), cell(.url(text: .plain("Telegram"), url: url, webpageId: nil))])], bordered: true, striped: false, compact: false)], width: 200)
         var tableContent = ChatLoomDrawnRichTextContent(theme: pageTheme)
-        XCTAssertTrue(tableContent.map(tableLayout, at: CGPoint(x: 10, y: 20)))
+        XCTAssertTrue(tableContent.map(MeasuredRichPieces(tableLayout), at: CGPoint(x: 10, y: 20)))
         guard case let .table(table)? = tableLayout.items.first(where: { if case .table = $0 { return true }; return false }), table.isHorizontallyScrollable else {
             return XCTFail("expected scrollable table")
         }
@@ -253,5 +273,20 @@ final class ChatLoomDrawnRichTextTests: ChatUITestCase {
         let paraHover = ChatLoomDrawnRowInteraction.HoverText(frame: CGRect(origin: paragraph.1, size: paragraph.0.size), layout: try XCTUnwrap(paragraph.0.drawingSource()), selectable: true, richText: paragraph.0)
         XCTAssertEqual(ChatLoomDrawnRowInteraction.cursor(at: CGPoint(x: paraHover.frame.minX + 6, y: paraHover.frame.minY + excluded.midY), over: [paraHover]), .iBeam)
         XCTAssertEqual(ChatLoomDrawnRowInteraction.cursor(at: CGPoint(x: paraHover.frame.minX + excluded.midX, y: paraHover.frame.minY + excluded.midY), over: [paraHover]), .arrow)
+    }
+}
+
+extension ChatHistoryMediaModeTests {
+    func testARevealThatStartsAfterTheRowIsMeasuredFinishes() throws {
+        try cardContext { _, peer, interaction in
+            let page = InstantPage(blocks: [.paragraph(.plain(String(repeating: "Answer ", count: 60)))], media: [:], isComplete: true, rtl: false, url: "", views: nil)
+            let message = cardMessage(id: 7_204, chat: peer, media: []).withUpdatedAuthor(peer).withUpdatedFlags([.Incoming])
+                .withUpdatedAttributes([RichTextMessageAttribute(instantPage: page, fullInstantPage: nil)])
+            let item = try XCTUnwrap(prepareRows([bubbleTestEntry(message, isRead: false)], interaction: interaction, width: 460).first as? ChatCompactTextItem)
+            XCTAssertNil(item.richCostMap)
+            _ = instantPageStreamRevealCursors.modify { $0.merging([item.stableId: RichDraftRevealProgress(cursor: 1)]) { $1 } }
+            XCTAssertNotNil(item.textRowLayout(width: 460))
+            XCTAssertFalse(item.isRevealAnimationActive)
+        }
     }
 }

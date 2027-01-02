@@ -38,6 +38,29 @@ pub struct Frame {
     pub height: f64,
 }
 
+impl Frame {
+    pub fn rich_content(&self, border: f64, row: usize, spec: [f64; 6]) -> Option<[f64; 5]> {
+        let [height, width, left, top, horizontal, vertical] = spec;
+        if ![width, left, top, border].into_iter().all(|n| n.is_finite() && n >= 0.0) || height.is_infinite() || height < 0.0 {
+            return None;
+        }
+        let x = match horizontal {
+            0.0 => border + left,
+            1.0 => border + (self.width - border - width) / 2.0,
+            2.0 => self.width - width - left,
+            _ => return None,
+        };
+        let y = match vertical {
+            0.0 => top,
+            1.0 => top.max((self.height - height) / 2.0),
+            2.0 => top.max(self.height - height - top),
+            _ => return None,
+        };
+        let line = |origin| if origin > border / 2.0 + 0.5 { border } else { 0.0 };
+        Some([x, y, line(self.y), line(self.x), (row % 2) as f64])
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub struct Layout {
     pub frames: Vec<Frame>,

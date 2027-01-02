@@ -311,29 +311,26 @@ struct ChatLoomDrawnRichTextContent: RichMessageGeometry {
         pieces.append(.element(border))
     }
 
-    mutating func map(_ layout: InstantPageV2Layout, at origin: CGPoint) -> Bool {
+    mutating func map(_ layout: MeasuredRichPieces, range: Range<Int>? = nil, at origin: CGPoint) -> Bool {
         let saved = (scope, local)
         defer {
             scope = saved.0
             local = saved.1
         }
-        for (index, item) in layout.items.enumerated() {
+        for (index, item) in layout.records[range ?? layout.root].enumerated() {
             scope = "\(saved.0)\(index)."
             local = 0
-            guard map(item, at: origin) else { return false }
+            guard map(item, in: layout, at: origin) else { return false }
         }
         return true
     }
 
-    private mutating func map(_ item: InstantPageV2LaidOutItem, at origin: CGPoint) -> Bool {
+    private mutating func map(_ item: MeasuredRichPieces.Piece, in layout: MeasuredRichPieces, at origin: CGPoint) -> Bool {
         switch item {
-        case let .text(text):
-            guard text.isThinking else {
-                return self.text(text.textItem, at: CGPoint(x: origin.x + text.frame.minX, y: origin.y + text.frame.minY))
-            }
+        case let .text(frame, text, isThinking):
             let before = pieces.count
-            guard self.text(text.textItem, at: CGPoint(x: origin.x + text.frame.minX, y: origin.y + text.frame.minY)) else { return false }
-            for case let .text(_, _, id) in pieces[before...] { thinking.insert(id) }
+            guard self.text(text, at: CGPoint(x: origin.x + frame.minX, y: origin.y + frame.minY)) else { return false }
+            if isThinking { for case let .text(_, _, id) in pieces[before...] { thinking.insert(id) } }
             return true
         case let .codeBlock(block):
             return codeBlock(block, at: origin)
@@ -364,9 +361,9 @@ struct ChatLoomDrawnRichTextContent: RichMessageGeometry {
             rect(frame, color: theme.codeBlockBackgroundColor, radius: placeholder.cornerRadius)
             return true
         case let .details(details):
-            return self.details(details, at: origin)
+            return self.details(details, in: layout, at: origin)
         case let .table(table):
-            return self.table(table, at: origin)
+            return self.table(table, in: layout, at: origin)
         case .anchor:
             return true
         case let .buttonRow(row):
@@ -390,7 +387,7 @@ struct ChatLoomDrawnRichTextContent: RichMessageGeometry {
         }
     }
 
-    private mutating func text(_ item: InstantPageTextItem, at origin: CGPoint, isSelectable: Bool = true) -> Bool {
+    private mutating func text(_ item: MeasuredRichPieces.Text, at origin: CGPoint, isSelectable: Bool = true) -> Bool {
         guard !item.lines.isEmpty, item.frame.width.isFinite, item.frame.height.isFinite else { return false }
         let colored = item.codeHighlight?.lines
         if let highlight = item.codeHighlight {
@@ -408,8 +405,7 @@ struct ChatLoomDrawnRichTextContent: RichMessageGeometry {
         var excludedRects: [CGRect] = []
         var inline: [(InstantPageInlineButtonAttachment, CGRect)] = []
         var formulas: [(LoomPixelImage, CGRect)] = []
-        for line in item.lines {
-            let lineFrame = item.alignedLineFrame(line)
+        for (line, lineFrame) in zip(item.lines, item.aligned) {
             let concealed = spoilersRevealed ? [] : line.spoilerItems
             for spoiler in concealed {
                 spoilers.append((spoiler.range, spoiler.frame.offsetBy(dx: lineFrame.minX, dy: 0)))
@@ -498,7 +494,7 @@ struct ChatLoomDrawnRichTextContent: RichMessageGeometry {
         return true
     }
 
-    private mutating func codeBlock(_ block: InstantPageV2CodeBlockItem, at origin: CGPoint) -> Bool {
+    private mutating func codeBlock(_ block: MeasuredRichPieces.Code, at origin: CGPoint) -> Bool {
         let frame = block.frame.offsetBy(dx: origin.x, dy: origin.y)
         let radius = block.cornerRadius
         rect(frame, color: block.backgroundColor, radius: radius)
@@ -514,9 +510,9 @@ struct ChatLoomDrawnRichTextContent: RichMessageGeometry {
                 image(icon, frame: Self.copyIconFrame(icon.backingSize, in: headerRect))
             }
             pieces.append(.anchor("richtext:code:\(codeBase + codes.count)", headerRect))
-            codes.append(block.textItem.text.string)
+            codes.append(block.text.text.string)
         }
-        return text(block.textItem, at: CGPoint(x: frame.minX + block.textItem.frame.minX, y: frame.minY + block.textItem.frame.minY))
+        return text(block.text, at: CGPoint(x: frame.minX + block.text.frame.minX, y: frame.minY + block.text.frame.minY))
     }
 
     private mutating func listMarker(_ marker: InstantPageV2ListMarkerItem, at origin: CGPoint) -> Bool {
@@ -566,18 +562,18 @@ struct ChatLoomDrawnRichTextContent: RichMessageGeometry {
         return true
     }
 
-    private mutating func details(_ details: InstantPageV2DetailsItem, at origin: CGPoint) -> Bool {
+    private mutating func details(_ details: MeasuredRichPieces.Details, in layout: MeasuredRichPieces, at origin: CGPoint) -> Bool {
         let base = CGPoint(x: origin.x + details.frame.minX, y: origin.y + details.frame.minY)
-        guard text(details.titleTextItem, at: CGPoint(x: base.x + details.titleTextItem.frame.minX, y: base.y + details.titleTextItem.frame.minY), isSelectable: false) else { return false }
+        guard text(details.title, at: CGPoint(x: base.x + details.title.frame.minX, y: base.y + details.title.frame.minY), isSelectable: false) else { return false }
         let header = details.titleFrame.offsetBy(dx: base.x, dy: base.y)
         let mark = Self.detailsChevronFrame(title: details.titleFrame, header: header, sideInset: details.sideInset, rtl: details.rtl, scale: System.backingScale)
         chevron(mark, color: theme.textCategories.paragraph.color, expanded: details.isExpanded)
         pieces.append(.anchor("richtext:details:\(details.index)", header))
-        if details.isExpanded, let inner = details.innerLayout {
+        if details.isExpanded, let inner = details.body {
             let saved = hostsMediaOverride
             hostsMediaOverride = true
             defer { hostsMediaOverride = saved }
-            return map(inner, at: CGPoint(x: base.x, y: base.y + details.titleFrame.maxY))
+            return map(layout, range: inner, at: CGPoint(x: base.x, y: base.y + details.titleFrame.maxY))
         }
         return true
     }
@@ -588,11 +584,11 @@ struct ChatLoomDrawnRichTextContent: RichMessageGeometry {
         hostsMediaOverride ?? hostsMedia
     }
 
-    private mutating func table(_ table: InstantPageV2TableItem, at origin: CGPoint) -> Bool {
+    private mutating func table(_ table: MeasuredRichPieces.Table, in layout: MeasuredRichPieces, at origin: CGPoint) -> Bool {
         let base = CGPoint(x: origin.x + table.frame.minX, y: origin.y + table.frame.minY)
-        if let titleFrame = table.titleFrame, let title = table.titleSubLayout {
+        if let titleFrame = table.titleFrame, let title = table.title {
             var content = sub()
-            guard content.map(title, at: CGPoint(x: base.x + titleFrame.minX, y: base.y + titleFrame.minY)) else { return false }
+            guard content.map(layout, range: title, at: CGPoint(x: base.x + titleFrame.minX, y: base.y + titleFrame.minY)) else { return false }
             pieces += content.pieces
             absorb(content)
         }
@@ -617,9 +613,9 @@ struct ChatLoomDrawnRichTextContent: RichMessageGeometry {
                 tableBorder(outer, radius: clamped, color: table.borderColor)
             }
             for cell in table.cells {
-                guard let sub = cell.subLayout else { continue }
+                guard let sub = cell.content else { continue }
                 var content = self.sub()
-                guard content.map(sub, at: CGPoint(x: grid.x + cell.frame.minX, y: grid.y + cell.frame.minY)) else { return false }
+                guard content.map(layout, range: sub, at: CGPoint(x: grid.x + cell.frame.minX, y: grid.y + cell.frame.minY)) else { return false }
                 pieces += content.pieces
                 absorb(content)
             }
@@ -639,9 +635,9 @@ struct ChatLoomDrawnRichTextContent: RichMessageGeometry {
             content.rect(line.offsetBy(dx: grid.x + local.x, dy: grid.y + local.y), color: table.borderColor)
         }
         for cell in table.cells {
-            guard let sub = cell.subLayout else { continue }
+            guard let sub = cell.content else { continue }
             var cellContent = content.sub()
-            guard cellContent.map(sub, at: CGPoint(x: grid.x + local.x + cell.frame.minX, y: grid.y + local.y + cell.frame.minY)) else { return false }
+            guard cellContent.map(layout, range: sub, at: CGPoint(x: grid.x + local.x + cell.frame.minX, y: grid.y + local.y + cell.frame.minY)) else { return false }
             content.pieces += cellContent.pieces
             content.absorb(cellContent)
         }
@@ -1030,19 +1026,7 @@ extension ChatLoomDrawnRichText {
         return chrome.element(container)
     }
 
-    static func slideshow(_ first: Int, in layout: InstantPageV2Layout) -> InstantPageV2MediaPlaceholderItem? {
-        for item in layout.items {
-            switch item {
-            case let .mediaPlaceholder(placeholder):
-                if placeholder.slideshowMedias.first?.index == first { return placeholder }
-            case let .details(details):
-                if let inner = details.innerLayout, let found = slideshow(first, in: inner) { return found }
-            default:
-                break
-            }
-        }
-        return nil
-    }
+    static func slideshow(_ first: Int, in layout: MeasuredRichPieces) -> InstantPageV2MediaPlaceholderItem? { layout.slides[first] }
 }
 
 struct RichDraftRevealProgress: Equatable {

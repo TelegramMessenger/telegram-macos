@@ -7,6 +7,7 @@ public struct InstantPageV2RevealCostMap {
     fileprivate let prefix: [UInt64]
     fileprivate let handles: TextRevealHandles
     public var isAvailable: Bool { !prefix.isEmpty }
+    public static var unavailable: Self { .init(total: -1, draftSegments: [], prefix: [], handles: TextRevealHandles()) }
 
     public enum DraftSegmentKey: Hashable {
         case group(id: String, occurrence: Int)
@@ -98,7 +99,7 @@ private final class TextRevealHandles {
 
 extension InstantPageV2Layout {
     public func computeRevealCostMap() -> InstantPageV2RevealCostMap {
-        streamCosts ?? measuredCosts() ?? .init(total: -1, draftSegments: [], prefix: [], handles: TextRevealHandles())
+        streamCosts ?? measuredCosts() ?? .unavailable
     }
 
     func measuredCosts(_ previous: InstantPageV2RevealCostMap? = nil, kept: Int = 0) -> InstantPageV2RevealCostMap? {
@@ -165,20 +166,31 @@ public struct InstantPageV2RevealPlan {
     public let animations: [Int: [(time: Double, count: Int)]]
 }
 
+public protocol RichRevealGeometry {
+    var contentSize: CGSize { get }
+    var revealCount: Int { get }
+    var revealBottom: CGFloat { get }
+}
+
+extension InstantPageV2Layout: RichRevealGeometry {
+    public var revealCount: Int { items.count }
+    public var revealBottom: CGFloat { items.map(\.frame.maxY).max() ?? 0 }
+}
+
 extension InstantPageV2RevealCostMap {
-    public func revealBounds(revealedCount: Int, layout: InstantPageV2Layout, draftCursors: [DraftSegmentKey: Int] = [:]) -> (size: CGSize, itemsMaxY: CGFloat) {
+    public func revealBounds(revealedCount: Int, layout: some RichRevealGeometry, draftCursors: [DraftSegmentKey: Int] = [:]) -> (size: CGSize, itemsMaxY: CGFloat) {
         var segments: [DraftSegmentKey: [(time: Double, count: Int)]] = [:]
         for group in draftSegments { segments[group.key] = [(0, draftCursors[group.key, default: 0])] }
         guard let plan = revealPlan(layout: layout, main: [(0, revealedCount)], segments: segments, pieces: []) else {
-            return (layout.contentSize, layout.items.map(\.frame.maxY).max() ?? 0)
+            return (layout.contentSize, layout.revealBottom)
         }
         return (plan.size, plan.itemsMaxY)
     }
 
-    public func revealPlan(layout: InstantPageV2Layout, main: [(time: Double, count: Int)],
+    public func revealPlan(layout: some RichRevealGeometry, main: [(time: Double, count: Int)],
                            segments: [DraftSegmentKey: [(time: Double, count: Int)]],
                            pieces: [(top: Int?, kind: UInt8)]) -> InstantPageV2RevealPlan? {
-        guard isAvailable, prefix[2] == UInt64(layout.items.count), prefix[0] == Double(layout.contentSize.width).bitPattern,
+        guard isAvailable, prefix[2] == UInt64(layout.revealCount), prefix[0] == Double(layout.contentSize.width).bitPattern,
               prefix[1] == Double(layout.contentSize.height).bitPattern else { return nil }
         var words = prefix
         words.append(UInt64(draftSegments.count))
@@ -193,7 +205,7 @@ extension InstantPageV2RevealCostMap {
         }
         words.append(UInt64(pieces.count))
         for piece in pieces {
-            if let top = piece.top, piece.kind != 0, layout.items.indices.contains(top) {
+            if let top = piece.top, piece.kind != 0, (0 ..< layout.revealCount).contains(top) {
                 words.append(UInt64(top) << 2 | UInt64(piece.kind))
             } else {
                 words.append(0)

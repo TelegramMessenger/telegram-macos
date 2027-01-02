@@ -109,7 +109,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         let mask: LoomPixelImage?
     }
     private var showMoreText: ShowMore?
-    private(set) var richLayout: InstantPageV2Layout? { didSet { plannedBounds = nil } }
+    private(set) var richLayout: MeasuredRichPieces? { didSet { plannedBounds = nil } }
     private(set) var richTheme: InstantPageTheme?
     private var richLayoutWidth: CGFloat?
     private(set) var richTrailingTextTop: CGFloat?
@@ -445,13 +445,13 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         message?.isScheduledMessage != true && (chrome.channel?.share == true || chrome.forwardShare || chrome.reviewsShare || webpageLayout?.content.type == "proxy")
     }
 
-    static func richDrawable(_ probe: InstantPageV2Layout, width: CGFloat, page: InstantPage, theme: InstantPageTheme, presentation: TelegramPresentationTheme, isIncoming: Bool, streaming: Bool, bubbled: Bool,
+    static func richDrawable(_ probe: MeasuredRichPieces, width: CGFloat, page: InstantPage, theme: InstantPageTheme, presentation: TelegramPresentationTheme, isIncoming: Bool, streaming: Bool, bubbled: Bool,
                              entry: ChatHistoryEntry, photo: ChatLoomDrawnRichTextContent.PhotoSource) -> Bool {
         var layouts = [probe]
         var toggled = entry.additionalData.detailsExpanded
         var current = probe
         for depth in 1 ... 4 {
-            let collapsed = collapsedIndices(current)
+            let collapsed = current.collapsed
             guard !collapsed.isEmpty else { break }
             toggled.formSymmetricDifference(collapsed)
             current = layoutRich(page, width: width, theme: theme, presentation: presentation, isIncoming: isIncoming, bubbled: bubbled, entry: entry, toggled: toggled, validation: streaming ? depth : 0)
@@ -464,24 +464,8 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         return true
     }
 
-    private static func collapsedIndices(_ layout: InstantPageV2Layout) -> Set<Int> {
-        var result = Set<Int>()
-        for item in layout.items {
-            switch item {
-            case let .details(details):
-                if !details.isExpanded { result.insert(details.index) }
-                if let inner = details.innerLayout { result.formUnion(collapsedIndices(inner)) }
-            case let .blockQuoteDecoration(quote):
-                if let disclosure = quote.disclosure, !disclosure.isExpanded { result.insert(disclosure.index) }
-            default:
-                break
-            }
-        }
-        return result
-    }
-
     private func richBleedClip(bubble: CGRect) -> ChatLoomDrawnRichTextContent.BleedClip? {
-        guard !isList, let richLayout, richLayout.items.contains(where: { $0.frame.minX < -0.5 }), let corners = richDocumentMediaCorners else { return nil }
+        guard !isList, let richLayout, richLayout.bleeds, let corners = richDocumentMediaCorners else { return nil }
         let addition = ChatCompactRowGeometry.additionInset
         var body = CGRect(x: bubble.minX + (leading ? addition : 0), y: bubble.minY, width: bubble.width - addition, height: bubble.height)
         body = body.insetBy(dx: 1, dy: 0)
@@ -491,7 +475,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     }
 
     static func layoutRich(_ page: InstantPage, width: CGFloat, theme: InstantPageTheme, presentation: TelegramPresentationTheme, isIncoming: Bool, bubbled: Bool,
-                           entry: ChatHistoryEntry, toggled: Set<Int>? = nil, reveal: Bool = false, draftGroups: [TypingDraftBlockGroup] = [], validation: Int = 0) -> InstantPageV2Layout {
+                           entry: ChatHistoryEntry, toggled: Set<Int>? = nil, reveal: Bool = false, draftGroups: [TypingDraftBlockGroup] = [], validation: Int = 0) -> MeasuredRichPieces {
         let collageMosaic: (([EngineMedia], CGFloat) -> [CGRect])? = entry.message.map { parent in
             { medias, maxWidth in
                 let messages = medias.enumerated().map { i, media in
@@ -503,7 +487,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                 return (0 ..< grouped.count).map { grouped.frame(at: $0) }
             }
         }
-        return measureRichMessage(webpage: TelegramMediaWebpage(page: page), instantPage: page, boundingWidth: width, horizontalInset: 0, theme: theme,
+        return MeasuredRichPieces(measureRichMessage(webpage: TelegramMediaWebpage(page: page), instantPage: page, boundingWidth: width, horizontalInset: 0, theme: theme,
                                    toggledDetails: toggled ?? entry.additionalData.detailsExpanded, fitToWidth: true, computeRevealCharacterRects: reveal,
                                    codeSyntaxThemeKeys: generateSyntaxThemeParams(presentation, bubbled: bubbled, isIncoming: isIncoming),
                                    codeTextColor: presentation.chat.bubble(isIncoming, bubbled).monospacedPre,
@@ -511,7 +495,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                                    mediaBleed: bubbled ? ChatCompactRowGeometry.bubbleInset - 1 : 0,
                                    unsupportedStyle: ChatUnsupportedPapercutStyle.make(presentation: presentation, isBubbled: bubbled, tornEdges: true),
                                    buttonsEnabled: entry.additionalData.canHighlightLinks || !isIncoming, draftBlockGroups: draftGroups,
-                                   streamID: reveal || validation > 0 ? entry.message.map { Int64($0.stableId) * 8 + Int64(validation) } : nil, presentation: presentation)
+                                   streamID: reveal || validation > 0 ? entry.message.map { Int64($0.stableId) * 8 + Int64(validation) } : nil, presentation: presentation))
     }
 
     private func openWebpageMedia(_ message: EngineRawMessage) {
@@ -656,10 +640,10 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                 let layout = Self.layoutRich(richPage, width: blockWidth, theme: richTheme, presentation: presentation, isIncoming: isIncoming, bubbled: !isList, entry: entry,
                                              reveal: reveal, draftGroups: richDraftGroups)
                 richLayout = layout
-                richCostMap = reveal ? layout.computeRevealCostMap() : nil
+                richCostMap = reveal ? layout.costs ?? .unavailable : nil
                 richLayoutWidth = blockWidth
             }
-            let layout = richLayout ?? InstantPageV2Layout(contentSize: .zero, items: [])
+            let layout = richLayout ?? .empty
             if richShowsMore {
                 if showMoreText?.width != blockWidth {
                     let title = ChatTextSpans(L.chat.richTextShowMore, color: chat.bubble(isIncoming, !isList).link, font: .normal(richTheme.textCategories.paragraph.font.size))
@@ -676,7 +660,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             if richStreaming {
                 let bounds = currentRevealBounds
                 let revealed = bounds.size
-                let bottomInset: CGFloat = layout.items.first.map { bounds.itemsMaxY > $0.frame.maxY ? 6 : 0 } ?? 0
+                let bottomInset: CGFloat = layout.firstBottom.map { bounds.itemsMaxY > $0 ? 6 : 0 } ?? 0
                 richContent = .init(size: CGSize(width: min(layout.contentSize.width, revealed.width), height: layout.contentSize.height),
                                     lastLine: nil, forcesLine: false)
                 streamHeightDelta = revealed.height - layout.contentSize.height - 4 + bottomInset
@@ -685,11 +669,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                                                  height: layout.contentSize.height + ChatLoomDrawnRichText.showMoreTopInset + more.size.height + ChatHistoryMetrics.defaultContentInnerInset),
                                     lastLine: (more.size.width, true), forcesLine: false)
             } else {
-                let last = lastTextLineFrameV2IfLastItemIsText(in: layout)
-                var lines = 0
-                for item in layout.items {
-                    if case let .text(text) = item { lines += text.textItem.lines.count }
-                }
+                let last = layout.lastLine, lines = layout.topLines
                 let separate = !isList && last == nil && dateText != nil
                 richContent = .init(size: CGSize(width: layout.contentSize.width, height: layout.contentSize.height + (separate ? 0 : ChatHistoryMetrics.defaultContentInnerInset)),
                                     lastLine: LoomPlatformView.interfaceRightToLeft ? nil : last.map { ($0.maxX, lines <= 1) }, forcesLine: last == nil || LoomPlatformView.interfaceRightToLeft)
@@ -1285,10 +1265,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                                                     hostsMedia: true, clip: richBleedClip(bubble: geometry.bubbleFrame),
                                                     spoilersRevealed: chatInteraction.presentation.interfaceState.revealedSpoilers.contains(message.id))
             guard rich.map(richLayout, at: richOrigin), rich.hasDrawable else { return nil }
-            let unsupported = richLayout.items.compactMap { item -> InstantPageV2UnsupportedItem? in
-                if case let .unsupported(unsupported) = item { return unsupported }
-                return nil
-            }
+            let unsupported = richLayout.unsupported
             if !unsupported.isEmpty, !isList {
                 let bands = unsupported.map { $0.layout.cleanTearRect(in: $0.frame) }
                 guard let cut = ChatLoomDrawnRichText.tornBackdrop(bands: bands, incoming: leading, bubble: geometry.bubbleFrame, richTop: richOrigin.y) else { return nil }
@@ -1671,7 +1648,13 @@ extension ChatCompactTextItem {
 }
 
 extension ChatCompactTextItem {
-    var richDocumentLayout: InstantPageV2Layout { richLayout ?? InstantPageV2Layout(contentSize: .zero, items: []) }
+    var richDocumentLayout: MeasuredRichPieces { richLayout ?? .empty }
+    func revealCosts() -> InstantPageV2RevealCostMap {
+        if let richCostMap { return richCostMap }
+        guard let richPage, let richTheme, let width = richLayoutWidth else { return .unavailable }
+        return Self.layoutRich(richPage, width: width, theme: richTheme, presentation: presentation, isIncoming: isIncoming, bubbled: !isList, entry: entry,
+                               reveal: true, draftGroups: richDraftGroups).costs ?? .unavailable
+    }
     var richDocumentDownload: AutomaticMediaDownloadSettings { entry.additionalData.automaticDownload.settings }
     var richDocumentAutoplay: AutoplayMediaPreferences { entry.autoplayMedia }
     var richDocumentMediaCorners: LoomImageOptions? { isList ? nil : messageBubbleCorners(incoming: leading, neighbors: neighbors, inset: 1) }

@@ -3,7 +3,7 @@ use telegram_characters::canonical;
 
 const LEAST_PLACE_BYTES: usize = 64;
 
-fn legacy_task(number: &str) -> Option<bool> {
+pub(super) fn legacy_task(number: &str) -> Option<bool> {
     match number {
         "\u{1f}tg-md-task:checked" => Some(true),
         "\u{1f}tg-md-task:unchecked" => Some(false),
@@ -11,12 +11,14 @@ fn legacy_task(number: &str) -> Option<bool> {
     }
 }
 
+pub(super) fn rtl(c: char) -> bool {
+    matches!(c as u32, 0x590..=0x8ff | 0xfb1d..=0xfdff | 0xfe70..=0xfeff | 0x10800..=0x10fff | 0x1e800..=0x1efff)
+}
+
 fn first_letter(text: &Text<'_>, depth: usize) -> Option<bool> {
     check_depth(depth).ok()?;
     match text {
-        Text::Plain(s) | Text::Emoji(_, s) | Text::Formula(s) => s.chars().find(|c| c.is_alphabetic()).map(|c| {
-            matches!(c as u32, 0x590..=0x8ff | 0xfb1d..=0xfdff | 0xfe70..=0xfeff | 0x10800..=0x10fff | 0x1e800..=0x1efff)
-        }),
+        Text::Plain(s) | Text::Emoji(_, s) | Text::Formula(s) => s.chars().find(|c| c.is_alphabetic()).map(rtl),
         Text::Parts(parts) => parts.iter().find_map(|part| first_letter(part, depth + 1)),
         Text::Indexed(_, inner) | Text::Styled(_, inner) | Text::Anchor(_, inner) | Text::Link(_, inner) | Text::Button(inner) => {
             first_letter(inner, depth + 1)
@@ -25,7 +27,7 @@ fn first_letter(text: &Text<'_>, depth: usize) -> Option<bool> {
     }
 }
 
-fn list_direction(items: &[Item<'_>], depth: usize) -> Option<bool> {
+pub(super) fn list_direction(items: &[Item<'_>], depth: usize) -> Option<bool> {
     items.iter().find_map(|item| match &item.body {
         ItemBody::Text(text) => first_letter(text, 0),
         ItemBody::Blocks(children) => children.iter().find_map(|b| b.direction(depth + 1)),

@@ -214,32 +214,42 @@ fn run_layout(id: u64, input: &[u8], output: &mut [u8]) -> Option<()> {
     let mode_raw = read_f64(&input[0..8]);
     let border = read_f64(&input[8..16]);
     let width_count = f64_to_usize(read_f64(&input[16..24]))?;
-    if mode_raw == 0.0 || mode_raw == 1.0 {
+    if mode_raw == 0.0 || mode_raw == 1.0 || mode_raw == 6.0 {
         let mode = if mode_raw == 0.0 { Mode::Reader } else { Mode::RichMessage };
         let widths_end = 24usize.checked_add(width_count.checked_mul(8)?)?;
-        let expected = widths_end.checked_add(cell_count.checked_mul(8)?)?;
+        let aligned = mode_raw == 6.0;
+        let fields = if aligned { 6 } else { 1 };
+        let stride = if aligned { 80 } else { 40 };
+        let expected = widths_end.checked_add(cell_count.checked_mul(fields * 8)?)?;
         if input.len() != expected {
             return None;
         }
-        let out_needed = 8usize.checked_add(cell_count.checked_mul(40)?)?;
+        let out_needed = 8usize.checked_add(cell_count.checked_mul(stride)?)?;
         if output.len() < out_needed {
             return None;
         }
         let widths: Vec<f64> = input[24..widths_end].chunks_exact(8).map(read_f64).collect();
-        let heights: Vec<Option<f64>> = input[widths_end..]
-            .chunks_exact(8)
-            .map(|c| {
-                let h = read_f64(c);
-                (!h.is_nan()).then_some(h)
-            })
-            .collect();
+        let cells = &input[widths_end..];
+        let heights: Vec<Option<f64>> = cells.chunks_exact(fields * 8).map(|c| {
+            let h = read_f64(&c[..8]);
+            if h.is_nan() { None } else if aligned { Some(h.ceil() + 2.0 * read_f64(&c[24..32])) } else { Some(h) }
+        }).collect();
         let laid = table.layout(&widths, &heights, border, mode)?;
         if laid.frames.len() != cell_count {
             return None;
         }
         write_f64(&mut output[0..8], laid.height);
         for (i, frame) in laid.frames.iter().enumerate() {
-            let base = 8 + i * 40;
+            let base = 8 + i * stride;
+            if aligned {
+                let c = cells.get(frame.cell * 48..)?.get(..48)?;
+                let spec = std::array::from_fn(|j| read_f64(&c[j * 8..j * 8 + 8]));
+                let placement = table.cells().get(frame.cell)?;
+                let geometry = frame.rich_content(border, placement.rows.start, spec)?;
+                for (chunk, value) in output[base + 40..base + stride].chunks_exact_mut(8).zip(geometry) {
+                    write_f64(chunk, value);
+                }
+            }
             write_f64(&mut output[base..base + 8], frame.cell as f64);
             write_f64(&mut output[base + 8..base + 16], frame.x);
             write_f64(&mut output[base + 16..base + 24], frame.y);
@@ -422,6 +432,9 @@ mod tests {
         assert_eq!(fields[20], 10.);
         assert_eq!(fields[27], fields[25] - 17.);
         assert_eq!(fields[30], 12.);
+        input[0] = 3.;
+        assert!(layout(id, &pack_f64(&input), &mut layout_bytes));
+        assert_eq!(read_f64(&layout_bytes[56..64]), 14.);
         input[0] = 5.;
         input[4] = 1.;
         assert!(layout(id, &pack_f64(&input), &mut layout_bytes));
@@ -456,6 +469,15 @@ mod tests {
         assert!(layout(id, &lreq, &mut lout));
         assert_eq!(read_f64(&lout[0..8]), 102.0);
         assert!(!layout(id, &lreq[..lreq.len() - 8], &mut lout));
+        let mut rich = vec![6., 1., 2., 30., 50.];
+        rich.extend([10.5, 15., 6., 7., 1., 2.].repeat(3));
+        let mut out = vec![0; 8 + 3 * 80];
+        assert!(layout(id, &pack_f64(&rich), &mut out));
+        assert_eq!(read_f64(&out[8..16]), 1.0);
+        assert_eq!(read_f64(&out[48..56]), 18.0);
+        assert!(!layout(id, &pack_f64(&rich), &mut lout));
+        rich.pop();
+        assert!(!layout(id, &pack_f64(&rich), &mut out));
         assert!(answer_id(place(0, &req[..req.len() - 4])).is_none());
     }
 }
