@@ -128,6 +128,19 @@ fn numbered_and_common_named_references_are_decoded_once() {
 }
 
 #[test]
+fn accented_latin_letters_by_name_are_decoded() {
+    for (html, text) in [
+        ("M&uuml;nchen, Stra&szlig;e, &Auml;rger", "M\u{fc}nchen, Stra\u{df}e, \u{c4}rger"),
+        ("Caf&eacute; d&eacute;j&agrave; vu, gar&ccedil;on", "Caf\u{e9} d\u{e9}j\u{e0} vu, gar\u{e7}on"),
+        ("Espa&ntilde;a, &Oslash;re, &THORN;&yuml;", "Espa\u{f1}a, \u{d8}re, \u{de}\u{ff}"),
+        ("&OElig;uvre, s&oelig;ur, 2&times;3&divide;1", "\u{152}uvre, s\u{153}ur, 2\u{d7}3\u{f7}1"),
+        ("&EAcute; &eacute", "&EAcute; &eacute"),
+    ] {
+        assert_eq!(summarize(html.as_bytes()).text, text, "{html:?}");
+    }
+}
+
+#[test]
 fn boundary_offsets_preserve_exact_results() {
     for pad in 0..=17 {
         let prefix = "a".repeat(pad);

@@ -204,6 +204,15 @@ fn is_lone_space(bytes: &[u8], at: usize) -> bool {
         && matches!(bytes.get(at + 1), Some(&next) if (next.is_ascii() || matches!(next, 0xd0 | 0xd1)) && !SPECIAL[next as usize])
 }
 
+const LATIN: [&[u8]; 64] = [
+    b"Agrave", b"Aacute", b"Acirc", b"Atilde", b"Auml", b"Aring", b"AElig", b"Ccedil", b"Egrave", b"Eacute", b"Ecirc",
+    b"Euml", b"Igrave", b"Iacute", b"Icirc", b"Iuml", b"ETH", b"Ntilde", b"Ograve", b"Oacute", b"Ocirc", b"Otilde",
+    b"Ouml", b"times", b"Oslash", b"Ugrave", b"Uacute", b"Ucirc", b"Uuml", b"Yacute", b"THORN", b"szlig", b"agrave",
+    b"aacute", b"acirc", b"atilde", b"auml", b"aring", b"aelig", b"ccedil", b"egrave", b"eacute", b"ecirc", b"euml",
+    b"igrave", b"iacute", b"icirc", b"iuml", b"eth", b"ntilde", b"ograve", b"oacute", b"ocirc", b"otilde", b"ouml",
+    b"divide", b"oslash", b"ugrave", b"uacute", b"ucirc", b"uuml", b"yacute", b"thorn", b"yuml",
+];
+
 #[inline]
 fn lookup_named(name: &[u8]) -> Option<char> {
     match name {
@@ -264,7 +273,9 @@ fn lookup_named(name: &[u8]) -> Option<char> {
         b"thinsp" => Some('\u{2009}'),
         b"iquest" => Some('¿'),
         b"hearts" => Some('♥'),
-        _ => None,
+        b"OElig" => Some('Œ'),
+        b"oelig" => Some('œ'),
+        _ => LATIN.iter().position(|&known| known == name).and_then(|at| char::from_u32(0xc0 + at as u32)),
     }
 }
 
