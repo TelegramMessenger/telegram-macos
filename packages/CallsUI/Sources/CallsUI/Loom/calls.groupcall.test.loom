@@ -512,6 +512,13 @@ test "a voice conference places its encryption key above participants and invita
     expectCall("ui.publish", args: [["shareInviteLinks"]])
 }
 
+test "long titles of the invitation rows beside a video take a second line" {
+    fixture("conference-sidebar-long-titles")
+    expect(element("invite-members-row-title").frame.height == 32)
+    expect(element("share-invite-row-title").frame.height == 32)
+    expect(element("share-invite-row").frame.height == 42)
+}
+
 test "the revealed conference key has four emojis and closes by button or backdrop" {
     fixture("conference-key")
     expect(!element("conference-key-pill").exists)

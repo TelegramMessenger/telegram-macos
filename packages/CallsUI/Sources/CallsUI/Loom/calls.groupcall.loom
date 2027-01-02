@@ -1426,7 +1426,7 @@ component InviteRow(id, icon, title, drawLine = true) {
         PressRow(kind: "onDark") { HStack(spacing: 0, alignment: .center) {
             Icon(icon, size: 24).contentMode("center")
             Spacer().frame(width: desktopCall() ? 23 : 16)
-            Label(title, role: desktopCall() ? "textBold" : "row", tone: desktopCall() ? "onColorMuted" : "onColor").lineLimit(1)
+            Label(title, role: desktopCall() ? "textBold" : "row", tone: desktopCall() ? "onColorMuted" : "onColor").lineLimit(2).id(id + "-title")
             Spacer()
         }.padding(leading: 16, trailing: 14).frame(height: inviteRowHeight()).fillWidth() }
             .onTap { if id == "share-invite-row" { emit("shareInviteLinks") } else { emit("inviteMembers") } }
