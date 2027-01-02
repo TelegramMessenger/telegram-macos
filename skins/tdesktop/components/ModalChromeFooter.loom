@@ -1,6 +1,6 @@
 component ModalChromeFooter(f, width, cancel = "") {
     let corner = f.corner ?? 9
-    let title = f.cancel != "" ? f.cancel : (f.hasClose || f.single != true ? cancel : "")
+    let title = f.cancel != "" ? f.cancel : (f.accept != cancel && (f.hasClose || f.single != true) ? cancel : "")
     let leading = f.cancelLeft && f.cancelColor != "red"
     ZStack(alignment: .topLeading) {
         if f.subtitle != "" || f.footerView {

@@ -4,6 +4,7 @@ meta analytics = "stories.media.album_name"
 meta width = 280
 meta height = 300
 meta header = true
+meta headerContentInset = 56
 meta closeButton = false
 meta titleState = "headerTitle"
 meta modalBackgroundState = "bgColor"

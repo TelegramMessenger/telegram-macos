@@ -1,6 +1,7 @@
 title "ExampleApps.Title"
 meta presentation = "modal"
 meta closeButton = true
+meta headerContentInset = 56
 meta width = 340
 meta height = 300
 
