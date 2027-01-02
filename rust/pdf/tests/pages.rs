@@ -82,6 +82,16 @@ fn a_picture_with_its_own_soft_mask_replaces_the_mask_of_the_state() {
 }
 
 #[test]
+fn a_large_soft_mask_on_a_small_picture_is_sampled_at_the_mask_size() {
+    let objects = "5 0 obj<</Subtype/Image/Width 1/Height 1/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/ASCIIHexDecode/SMask 6 0 R/Length 7>>stream\nFF0000>\nendstream\nendobj\n\
+         6 0 obj<</Subtype/Image/Width 2/Height 1/ColorSpace/DeviceGray/BitsPerComponent 8/Filter/ASCIIHexDecode/Length 5>>stream\nFF00>\nendstream\nendobj";
+    let data = page("3 0 0 1 0 0 cm /I Do", "", "/Resources<</XObject<</I 5 0 R>>>>", objects);
+    let mut doc = Document::open(&data, &()).unwrap();
+    let half = [255, 128, 128, 255];
+    assert_eq!(doc.pixels(0, 4, 2).unwrap(), [[WHITE; 4], [RED, half, WHITE, WHITE]].concat().concat());
+}
+
+#[test]
 fn even_odd_clip_is_scoped_to_save_and_restore() {
     let data = page("q 0 0 4 2 re 1 0 2 2 re W* n 1 0 0 rg 0 0 4 2 re f Q 0 0 1 rg 1 0 1 2 re f", "", "/Group<<>>", "");
     let mut doc = Document::open(&data, &()).unwrap();
