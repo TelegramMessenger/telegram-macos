@@ -518,20 +518,21 @@ impl Reduction {
     fn reduce_line(line: &[Ink], groups: &[Group], reduced: &mut [Ink]) {
         for (group, out) in groups.iter().zip(reduced.chunks_exact_mut(4)) {
             let [sa, sb, sc, sd] = group.starts;
+            let count = group.taps.len();
+            let la = &line[sa..sa + count];
+            let lb = &line[sb..sb + count];
+            let lc = &line[sc..sc + count];
+            let ld = &line[sd..sd + count];
             let mut a = [0.0f32; 4];
             let mut b = [0.0f32; 4];
             let mut c = [0.0f32; 4];
             let mut d = [0.0f32; 4];
-            for (k, &[wa, wb, wc, wd]) in group.taps.iter().enumerate() {
-                let la = line[sa + k];
-                let lb = line[sb + k];
-                let lc = line[sc + k];
-                let ld = line[sd + k];
+            for ((((&[wa, wb, wc, wd], &pa), &pb), &pc), &pd) in group.taps.iter().zip(la).zip(lb).zip(lc).zip(ld) {
                 for ch in 0..4 {
-                    a[ch] += la[ch] * wa;
-                    b[ch] += lb[ch] * wb;
-                    c[ch] += lc[ch] * wc;
-                    d[ch] += ld[ch] * wd;
+                    a[ch] += pa[ch] * wa;
+                    b[ch] += pb[ch] * wb;
+                    c[ch] += pc[ch] * wc;
+                    d[ch] += pd[ch] * wd;
                 }
             }
             out[0] = a;
@@ -541,32 +542,63 @@ impl Reduction {
         }
     }
 
-    fn combine(rows: &[Ink], width: usize, weights: &[f32], output: &mut [Ink]) {
-        let mut i = 0;
-        while i < width {
-            let mut a = output[i];
-            let mut b = output[i + 1];
-            let mut c = output[i + 2];
-            let mut d = output[i + 3];
-            let mut k = i;
-            for &weight in weights {
-                let r0 = rows[k];
-                let r1 = rows[k + 1];
-                let r2 = rows[k + 2];
-                let r3 = rows[k + 3];
+    fn reduce_line_pair(l0: &[Ink], l1: &[Ink], groups: &[Group], o0: &mut [Ink], o1: &mut [Ink]) {
+        for ((group, out0), out1) in groups.iter().zip(o0.chunks_exact_mut(4)).zip(o1.chunks_exact_mut(4)) {
+            let [sa, sb, sc, sd] = group.starts;
+            let count = group.taps.len();
+            let a0s = &l0[sa..sa + count];
+            let b0s = &l0[sb..sb + count];
+            let c0s = &l0[sc..sc + count];
+            let d0s = &l0[sd..sd + count];
+            let a1s = &l1[sa..sa + count];
+            let b1s = &l1[sb..sb + count];
+            let c1s = &l1[sc..sc + count];
+            let d1s = &l1[sd..sd + count];
+            let (mut a0, mut b0, mut c0, mut d0) = ([0.0f32; 4], [0.0f32; 4], [0.0f32; 4], [0.0f32; 4]);
+            let (mut a1, mut b1, mut c1, mut d1) = ([0.0f32; 4], [0.0f32; 4], [0.0f32; 4], [0.0f32; 4]);
+            for k in 0..count {
+                let [wa, wb, wc, wd] = group.taps[k];
+                let (p0a, p0b, p0c, p0d) = (a0s[k], b0s[k], c0s[k], d0s[k]);
+                let (p1a, p1b, p1c, p1d) = (a1s[k], b1s[k], c1s[k], d1s[k]);
                 for ch in 0..4 {
-                    a[ch] += r0[ch] * weight;
-                    b[ch] += r1[ch] * weight;
-                    c[ch] += r2[ch] * weight;
-                    d[ch] += r3[ch] * weight;
+                    a0[ch] += p0a[ch] * wa;
+                    b0[ch] += p0b[ch] * wb;
+                    c0[ch] += p0c[ch] * wc;
+                    d0[ch] += p0d[ch] * wd;
+                    a1[ch] += p1a[ch] * wa;
+                    b1[ch] += p1b[ch] * wb;
+                    c1[ch] += p1c[ch] * wc;
+                    d1[ch] += p1d[ch] * wd;
                 }
-                k += width;
             }
-            output[i] = a;
-            output[i + 1] = b;
-            output[i + 2] = c;
-            output[i + 3] = d;
-            i += 4;
+            out0[0] = a0;
+            out0[1] = b0;
+            out0[2] = c0;
+            out0[3] = d0;
+            out1[0] = a1;
+            out1[1] = b1;
+            out1[2] = c1;
+            out1[3] = d1;
+        }
+    }
+
+    fn combine(rows: &[Ink], width: usize, weights: &[f32], output: &mut [Ink]) {
+        for (i, out) in output[..width].chunks_exact_mut(4).enumerate() {
+            let base = i * 4;
+            let [mut a, mut b, mut c, mut d] = [out[0], out[1], out[2], out[3]];
+            for (&weight, row) in weights.iter().zip(rows.chunks_exact(width)) {
+                let r = &row[base..base + 4];
+                for ch in 0..4 {
+                    a[ch] += r[0][ch] * weight;
+                    b[ch] += r[1][ch] * weight;
+                    c[ch] += r[2][ch] * weight;
+                    d[ch] += r[3][ch] * weight;
+                }
+            }
+            out[0] = a;
+            out[1] = b;
+            out[2] = c;
+            out[3] = d;
         }
     }
 
@@ -649,22 +681,37 @@ impl Reduction {
                 ring_len = ring_len.max(j - oldest + 1);
             }
             let mut line = vec![[0.0f32; 4]; src_width];
+            let mut line2 = vec![[0.0f32; 4]; src_width];
             let mut reduced = vec![[0.0f32; 4]; reduced_width * batch];
             let mut accum = vec![[0.0f32; 4]; ring_len * reduced_width];
             let mut flushed = 0usize;
-            for index in bottom..top {
-                let src_y = (src_height - 1).saturating_sub(index as usize);
+            let fill_line = |dst: &mut [Ink], row_index: i64| {
+                let src_y = (src_height - 1).saturating_sub(row_index as usize);
                 let srow = &src[src_y * src_row_bytes..src_y * src_row_bytes + src_width * 4];
-                for (slot, px) in line.iter_mut().zip(srow.chunks_exact(4)) {
+                for (slot, px) in dst.iter_mut().zip(srow.chunks_exact(4)) {
                     let a = px[3];
                     *slot = [px[0].min(a) as f32, px[1].min(a) as f32, px[2].min(a) as f32, a as f32];
                 }
-                let slot = (index - bottom) as usize % batch;
-                let batch_start = index - slot as i64;
-                Self::reduce_line(&line, x_groups, &mut reduced[slot * reduced_width..(slot + 1) * reduced_width]);
-                if slot != batch - 1 && index != top - 1 {
+            };
+            let mut next = bottom;
+            while next < top {
+                let slot = (next - bottom) as usize % batch;
+                let (index, end_slot) = if next + 1 < top && slot + 1 < batch {
+                    fill_line(&mut line, next);
+                    fill_line(&mut line2, next + 1);
+                    let (o0, o1) = reduced[slot * reduced_width..(slot + 2) * reduced_width].split_at_mut(reduced_width);
+                    Self::reduce_line_pair(&line, &line2, x_groups, o0, o1);
+                    (next + 1, slot + 1)
+                } else {
+                    fill_line(&mut line, next);
+                    Self::reduce_line(&line, x_groups, &mut reduced[slot * reduced_width..(slot + 1) * reduced_width]);
+                    (next, slot)
+                };
+                next = index + 1;
+                if end_slot != batch - 1 && index != top - 1 {
                     continue;
                 }
+                let batch_start = index - end_slot as i64;
                 for (j, r) in row_slice[flushed..].iter().enumerate() {
                     let row_j = flushed + j;
                     if r.0 > index {
