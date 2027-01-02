@@ -258,6 +258,23 @@ test "the text under Send a Gift wraps before the edges of the window" {
     expect(element("stars-heading").frame.height > 60)
 }
 
+test "a late upgrade preview cannot open or end the next auction check" {
+    scenario("slowAttributes")
+    set(activeGift: "gold", pendingAuction: "gold", auction: ["giftId": 25, "hasVariants": true], selfGift: true)
+    handle("auctionConfirmed", args: [true])
+    advance(29999)
+    expect(checking == "gold")
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(checking == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("auctionContinue", args: ["gold"])
+    expectCall("gifts.prepareUpgrade", count: 2)
+    advance(15000)
+    expect(checking == "gold")
+    expectCall("navigate.giftItem", count: 0)
+}
+
 test "an auction gift that couldn't be prepared says so and can be pressed again" {
     scenario("refused")
     set(activeGift: "gold", pendingAuction: "gold", auction: ["giftId": 25, "hasVariants": true], selfGift: true)
