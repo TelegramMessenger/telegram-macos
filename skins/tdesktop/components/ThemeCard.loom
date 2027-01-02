@@ -4,11 +4,8 @@ component ThemeCard(id, title, image, selected = false, loading = false, platfor
             ZStack {
                 if loading { Spinner().color(.grayIcon).padding(leading: 1, top: 1) }
                 slot preview { Image(image).frame(width: 78, height: themePreviewHeight - 2) }
-                if !platform && !loading {
-                    ZStack(alignment: .center) {
-                        Circle().frame(width: 22, height: 22).border("#FFFFFF", 2)
-                        Circle().frame(width: 10, height: 10).background("#FFFFFF").scale(selected ? 1 : 0.2).opacity(selected ? 1 : 0).animation(duration: 0.12, curve: "linear")
-                    }.frame(width: 22, height: 22).alignSelf(.bottom).margin(bottom: 11).hitThrough().accessibility(role: "none")
+                if selected || (!platform && !loading) {
+                    Radio(selected: selected).alignSelf(.bottom).margin(bottom: 12).hitThrough().accessibility(role: "none")
                 }
             }.frame(width: 80, height: themePreviewHeight).background(platform ? "card" : "surface").cornerRadius(4).border(selected ? "accent" : "separator", selected ? 2 : 1)
                 .pressOpacity(1).onTap { emit("open", id) }.onMenu { emit("menu", id) }.accessibility(title, role: "radioButton", value: selected).id(id)

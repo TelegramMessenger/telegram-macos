@@ -43,6 +43,7 @@ state skinTarget = ""
 state skinOperation = ""
 state groupedStickers = nil
 
+func tallPreviews() = themePreviewHeight > 55
 func isMonochrome(parent) = parent == "monochrome" || parent == "monochromeDark"
 func monochromePending() = !data.triedMonochrome && !isMonochrome(data.parent)
 func rgba(argb) = "#" + padStart(hex((argb % 16777216) * 256 + floor(argb / 16777216)), 8, "0")
@@ -567,8 +568,8 @@ SettingsPage(sections: [
                         HStack(spacing: 12) {
                             for i in [0, 1, 2, 3, 4] key i {
                                 VStack(spacing: 6, alignment: .center) {
-                                    ShimmerBlock(radius: 10).frame(width: 84, height: 58)
-                                    ShimmerBlock(radius: 4).frame(width: 56, height: 11)
+                                    ShimmerBlock(radius: 10).frame(width: tallPreviews() ? 80 : 84, height: tallPreviews() ? themePreviewHeight : 58)
+                                    ShimmerBlock(radius: 4).frame(width: 56, height: tallPreviews() ? 19 : 11)
                                 }
                             }
                         }.padding(h: 16, v: 12).fillWidth()
