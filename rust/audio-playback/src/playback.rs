@@ -331,6 +331,11 @@ pub struct StepResult {
     pub effects: Vec<Effect>,
 }
 
+struct Played {
+    id: u64,
+    counts: bool,
+}
+
 pub struct Playback {
     kind: Kind,
     phase: Phase,
@@ -343,7 +348,7 @@ pub struct Playback {
     showing_fetch: bool,
     current: Option<usize>,
     tracks: Vec<Track>,
-    played: Vec<u64>,
+    played: Vec<Played>,
     subscription: Option<u64>,
     started: bool,
     next_id: u64,
@@ -451,8 +456,8 @@ impl Playback {
         }
         if !forward {
             while let Some(last) = self.played.pop() {
-                if last != self.tracks[current].id
-                    && let Some(index) = self.tracks.iter().position(|t| t.id == last)
+                if last.id != self.tracks[current].id
+                    && let Some(index) = self.tracks.iter().position(|t| t.id == last.id)
                 {
                     return Some(index);
                 }
@@ -460,14 +465,26 @@ impl Playback {
         }
         let index = self.shuffled_index(choice, true)?;
         if forward {
-            self.played.push(self.tracks[current].id);
+            self.played.push(Played { id: self.tracks[current].id, counts: true });
         }
         Some(index)
     }
 
+    fn history(&self) -> HashSet<u64, BuildHasherDefault<IdHasher>> {
+        self.played.iter().filter(|song| song.counts).map(|song| song.id).collect()
+    }
+
+    fn leave(&mut self, song: Track, next: usize) {
+        if self.order == OrderState::Random
+            && song.id != self.tracks[next].id
+            && self.played.last().is_none_or(|last| last.id != song.id)
+        {
+            self.played.push(Played { id: song.id, counts: false });
+        }
+    }
+
     fn shuffled_index(&mut self, choice: usize, wrap: bool) -> Option<usize> {
-        let history: HashSet<u64, BuildHasherDefault<IdHasher>> =
-            self.played.iter().copied().collect();
+        let history = self.history();
         let mut candidates: Vec<usize> = (0..self.tracks.len())
             .filter(|&i| Some(i) != self.current && !history.contains(&self.tracks[i].id))
             .collect();
@@ -524,6 +541,9 @@ impl Playback {
             && let Some(preferred) = preferred
             && preferred < self.tracks.len()
         {
+            if let Some(current) = self.current {
+                self.leave(previous[current], preferred);
+            }
             return self.select(preferred, request);
         }
         let Some(current) = self.current else {
@@ -618,8 +638,7 @@ impl Playback {
             OrderState::Normal => current == 0,
             OrderState::Reversed => current == self.tracks.len() - 1,
             OrderState::Random => {
-                let mut history: HashSet<u64, BuildHasherDefault<IdHasher>> = HashSet::default();
-                history.extend(self.played.iter().copied());
+                let history = self.history();
                 (0..self.tracks.len()).all(|i| i == current || history.contains(&self.tracks[i].id))
             }
         };
@@ -775,6 +794,9 @@ impl Playback {
                 if index >= self.tracks.len() {
                     None
                 } else {
+                    if let Some(current) = self.current {
+                        self.leave(self.tracks[current], index);
+                    }
                     let request = self.alloc_token();
                     Some(self.select(index, request))
                 }
