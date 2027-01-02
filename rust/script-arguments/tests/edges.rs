@@ -98,6 +98,13 @@ fn days_follow_the_calendar() {
 }
 
 #[test]
+fn day_dates_require_ascii_digits() {
+    for day in ["2026-+1-01", "2026-01-+1", "2026-+1-+2", "2026- 1-01", "2026-01- 1", "+999-01-01"] {
+        assert!(day_date(day).is_none(), "{day}");
+    }
+}
+
+#[test]
 fn message_links_ignore_fragments() {
     for link in ["https://t.me/telegram/123", "t.me/c/42/7/9", "telegram.me/abc/1?single"] {
         let expected = message_link(link).unwrap();
