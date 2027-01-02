@@ -66,7 +66,7 @@ on primary() {
     let current = noteValue(note, entities)
     let changed = current != savedNote()
     if !rename && !changed { ui.done(); return }
-    if changed && !typedName.noteFits(current.text) { ui.shake("note"); return }
+    if changed && !typedName.noteFits(current.text) { ui.shake("note"); ui.focus("note"); return }
     saving = true
     attempt += 1
     let own = attempt

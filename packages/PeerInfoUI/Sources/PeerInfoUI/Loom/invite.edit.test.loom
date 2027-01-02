@@ -551,3 +551,16 @@ test "spaces added around the name of an opened link are not an unsaved change" 
     set(name: "Friends 2")
     expect(hasDraft())
 }
+
+test "a refused fee moves the keyboard to the fee field" {
+    scenario("retry")
+    handle("appear")
+    tap("subscription")
+    handle("input", args: ["fee", "500"])
+    set(maxFeeConfig: 499)
+    handle("change", args: ["maxFeeConfig"])
+    handle("primary")
+    expectCall("ui.shake", args: ["fee"], count: 1)
+    expectCall("ui.focus", args: ["fee"], count: 1)
+    expectCall("peers.createInviteLink", count: 0)
+}
