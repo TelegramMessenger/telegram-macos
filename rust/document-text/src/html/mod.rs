@@ -253,6 +253,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         if tag.display == css::Display::InlineFlow && !is_part && element != Element::Table {
             tag.traits &= !BREAKING;
         }
+        let aria_box = tasks::aria_box(&self.bytes[start..end]).filter(|_| element != Element::Li);
         tag.traits |= tree.display_traits(&tag);
         if tag.has(BREAKING | LINE) && tag.flags(tree.style.flags) & style::HIDDEN == 0 {
             if matches!(element, Element::Ol | Element::Ul) {
@@ -280,6 +281,8 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         if element == Element::Div
             && let Some(is_checked) = tasks::action_item(&self.bytes[start..end])
         {
+            self.checkbox(is_checked, &tag)?;
+        } else if let Some(is_checked) = aria_box {
             self.checkbox(is_checked, &tag)?;
         }
         Ok(match element {

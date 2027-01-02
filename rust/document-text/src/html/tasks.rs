@@ -42,3 +42,18 @@ pub(super) fn action_item(tag: &[u8]) -> Option<bool> {
         _ => None,
     }
 }
+
+/// ARIA checkbox widgets written as plain elements (`<div role="checkbox" aria-checked="true">`), as drawn by
+/// Google Keep and many web editors. `mixed` (partly checked) is shown as an open box.
+pub(super) fn aria_box(tag: &[u8]) -> Option<bool> {
+    let role = attribute(tag, b"role")?.split(|byte| byte.is_ascii_whitespace()).find(|part| !part.is_empty())?;
+    if !["checkbox", "menuitemcheckbox", "switch"].iter().any(|known| role.eq_ignore_ascii_case(known.as_bytes())) {
+        return None;
+    }
+    let state = attribute(tag, b"aria-checked")?.trim_ascii();
+    match state {
+        _ if state.eq_ignore_ascii_case(b"true") => Some(true),
+        _ if state.eq_ignore_ascii_case(b"false") || state.eq_ignore_ascii_case(b"mixed") => Some(false),
+        _ => None,
+    }
+}
