@@ -61,6 +61,12 @@ on key(name, modifiers) {
     } else { ui.pass() }
 }
 
+on change(name) {
+    if name == "chat" && chat != nil && pendingTimeout == nil && pickedTimeout == currentTimeout() {
+        pickedTimeout = nil
+    }
+}
+
 on select(id, index) {
     let value = durations()[index]
     if id == "timeout" && canSetTimer() && pendingTimeout == nil && value != nil {

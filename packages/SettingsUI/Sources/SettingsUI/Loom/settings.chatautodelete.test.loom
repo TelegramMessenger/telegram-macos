@@ -53,6 +53,27 @@ test "a failed save gives Done back with the error" {
     expectCall("ui.done", count: 0)
 }
 
+test "a timer already applied in another window follows later changes before Done" {
+    handle("select", args: ["timeout", 2])
+    set(chat: [...chat, "autoremoveTimeout": 604800])
+    handle("change", args: ["chat"])
+    set(chat: [...chat, "autoremoveTimeout": 2592000])
+    handle("change", args: ["chat"])
+    expect(selectedTimeout() == 2592000)
+    handle("primary")
+    expectCall("chats.setAutoremove", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "a different timer from another window does not erase the local choice" {
+    handle("select", args: ["timeout", 2])
+    set(chat: [...chat, "autoremoveTimeout": 2592000])
+    handle("change", args: ["chat"])
+    expect(selectedTimeout() == 604800)
+    handle("primary")
+    expectCall("chats.setAutoremove", args: ["1001", 604800], count: 1)
+}
+
 test "Done with the same timer closes without saving" {
     handle("primary")
     expectCall("chats.setAutoremove", count: 0)
