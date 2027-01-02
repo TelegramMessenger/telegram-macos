@@ -618,6 +618,14 @@ impl<'a> Builder<'a> {
     }
 }
 
+fn names_english(languages: &[u8]) -> bool {
+    languages.split(|&byte| byte == b',').any(|language| {
+        let language = language.trim_ascii();
+        language.get(..2).is_some_and(|start| start.eq_ignore_ascii_case(b"en"))
+            && matches!(language.get(2), None | Some(b'-'))
+    })
+}
+
 impl<'a> Visitor<'a> for Builder<'a> {
     fn start(&mut self, name: &'a [u8], attributes: &[Attribute<'a>]) -> Result<(), Error> {
         if self.elements.is_empty() {
@@ -666,7 +674,8 @@ impl<'a> Visitor<'a> for Builder<'a> {
                     cost += cost_of_declarations(text);
                     style = Some(value);
                 }
-                Name::RequiredExtensions | Name::SystemLanguage => is_conditional = true,
+                Name::RequiredExtensions => is_conditional = true,
+                Name::SystemLanguage => is_conditional |= !names_english(text),
                 _ => {}
             }
             self.has_variables |= starts_in_any_case(text, 0, b"var(");
