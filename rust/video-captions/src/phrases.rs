@@ -91,6 +91,11 @@ fn word_mark(words: &[CaptionWord<'_>], index: usize) -> Mark {
     if ["Mr.", "Mrs.", "Ms.", "Dr.", "Prof."].contains(&word) && !article {
         return Mark::None;
     }
+    let spanish_title = matches!(word, "Sra." | "Srta." | "Dra.")
+        || (word == "Sr." && index > 0 && matches!(bare(words[index - 1].text), "el" | "al" | "del"));
+    if spanish_title && words.get(index + 1).is_some_and(|next| bare(next.text).starts_with(char::is_uppercase)) {
+        return Mark::None;
+    }
     let continued = initials(word)
         && words.get(index + 1).is_some_and(|next| {
             let next = bare(next.text);
@@ -489,6 +494,15 @@ mod tests {
         assert_eq!(phrases("We discussed J. K. Rowling in class."), [0..7]);
         assert_eq!(phrases("Our choice was A. Then we voted."), [0..4, 4..7]);
         assert_eq!(phrases("We visited the U.S. Then we left."), [0..4, 4..7]);
+    }
+
+    #[test]
+    fn a_spanish_title_stays_with_the_name() {
+        assert_eq!(phrases("Hablamos con el Sr. García Márquez ayer."), [0..7]);
+        assert_eq!(phrases("Nos recibió la Dra. María Neira ayer."), [0..7]);
+        assert_eq!(phrases("Hablamos con la Sra. López esta mañana."), [0..7]);
+        assert_eq!(phrases("Nos recibió la Srta. López esta mañana."), [0..7]);
+        assert_eq!(phrases("I met John Smith Sr. Then we left."), [0..5, 5..8]);
     }
 
     #[test]
