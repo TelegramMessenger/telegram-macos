@@ -15,6 +15,7 @@ meta agentKind = "profile"
 meta extendsBehindNavigationHeaders = true
 meta replaceInSplit = true
 meta backKeyPassThroughState = "editing"
+meta headerSurface = "profile"
 meta ready = "ready"
 meta readyWithoutTimeout = true
 meta widthState = "width"
@@ -56,14 +57,15 @@ func editAction() {
     return ["id": "edit", "title": label, "label": label, "image": "", "enabled": editable, "hidden": !editable, "loading": false, "menu": false, "style": "plain", "editing": editing]
 }
 func moreAction() = ["id": "botMore", "title": "", "image": "icon.chatActions", "label": l10n("VoiceOver.Common.More"), "enabled": true, "hidden": false, "loading": false, "menu": true]
-func boxInset() = pushedManagement || boxed ? max(0, modalHeaderHeight - header) : 0
+func flowsUnderHeader() = profileCompactHeader == 1 && boxed && !pushedManagement && management == nil
+func boxInset() = flowsUnderHeader() ? 0 : pushedManagement || boxed ? max(0, modalHeaderHeight - header) : 0
 func mediaRoom() = max(0, height - boxInset() - mediaInset)
 func viewport() {
     let x = max(card, leading)
     let top = card + header
     let w = max(0, width - 2 * card)
     let h = max(0, height - top - card)
-    let cover = boxed || card > 0 || w <= 0 || barHeight <= 0 ? nil : ["x": 0, "y": overflow, "w": w, "h": barHeight / 2 + 58, "bar": barHeight]
+    let cover = boxed && !flowsUnderHeader() || card > 0 || w <= 0 || barHeight <= 0 ? nil : ["x": 0, "y": overflow, "w": w, "h": barHeight / 2 + 58, "bar": barHeight]
     return ["x": x, "y": top + overflow, "w": max(0, width - x - card), "h": barHeight, "contentW": w, "contentH": h, "top": top,
             "cover": cover, "sampleY": top + overflow + barHeight / 2]
 }
@@ -87,10 +89,11 @@ on mediaPane(viewport, shown, top, offset, navigationBottom) {
 }
 on clearIdentity() { pinnedMedia = false }
 on placeIdentity(center, origin, back, actions, paneTop, animated, viewportX) {
-    let available = max(1, 2 * (min(center - origin - (back ?? 52), origin + actions - center) - 8))
+    let backEdge = back ?? (flowsUnderHeader() ? 50 : nil)
+    let available = max(1, 2 * (min(center - origin - (backEdge ?? 52), origin + actions - center) - 8))
     let pinned = paneTop != nil && (pinnedMedia ? paneTop < barHeight + 4 : paneTop <= barHeight)
     identity = ["available": available, "media": pinned, "fade": animated && paneTop != nil && pinned != pinnedMedia,
-        "titleX": sidePanel || back == nil ? nil : origin + back + 10 - (viewportX ?? 0)]
+        "titleX": sidePanel || backEdge == nil ? nil : origin + backEdge + 10 - (viewportX ?? 0)]
     pinnedMedia = pinned
 }
 on navigationEffect(cover, blur) {

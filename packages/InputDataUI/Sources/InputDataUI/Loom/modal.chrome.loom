@@ -188,9 +188,9 @@ func layerTop(p) {
 func layerWidth(p) = max(0, min(bw - 2 * (p.margin ?? 48), p.width ?? 392))
 
 func layerContentHeight() {
-    let top = header == nil && fitLayer == "inline" ? 0 : headerH
+    let top = header == nil && fitLayer == "inline" || profileFlows() ? 0 : headerH
     let measured = fitLayer.maxListHeight != nil ? min(layerListHeight, fitLayer.maxListHeight + (fitLayer.fixedBottom ?? 0)) : layerListHeight
-    let bottom = fitLayer.maxListHeight != nil ? 0 : header.directory != nil ? 2 : full || header == nil ? 0 : radius
+    let bottom = fitLayer.maxListHeight != nil ? 0 : header.directory != nil ? 2 : full || header == nil || profileFlows() ? 0 : radius
     return layerListHeight > 0 && (header != nil || fitLayer) ? measured + top + (actionBar().height ?? 0) + bottom : sheetHeight()
 }
 
@@ -205,6 +205,7 @@ func boxHeight(p) {
     return fittedHeight(p, p.height ?? layerContentHeight())
 }
 
+func profileFlows() = profileCompactHeader == 1 && header.surface == "profile" && (header.title ?? "") == ""
 func headerIsEmpty() = header != nil && header.title == "" && header.subtitle == "" && header.badge == nil && header.left == nil && header.right == nil
 
 func flag(v) = v == true || v == false ? v : nil
@@ -389,7 +390,7 @@ func windowChrome(p) {
 
 component ModalBox(w, h) {
     let footer = actionBar()
-    let edgeHidden = headerIsEmpty() || (hideTitle || edgeOnlyActive) && !active
+    let edgeHidden = headerIsEmpty() || profileFlows() || (hideTitle || edgeOnlyActive) && !active
     let masked = !below && (header != nil || footer != nil) && (footer == nil || (footer.contentMask && footer.flowsBehind))
     let fadeTop = header != nil && !edgeHidden && h > 0 ? min(1, headerH / h) : 0
     let fadeBottom = footer != nil && h > 0 ? max(0, 1 - footer.height / h) : 1
