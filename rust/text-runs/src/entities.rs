@@ -13,6 +13,35 @@ pub struct Timecode {
     pub seconds: u32,
 }
 
+const ASCII_DELIM: u8 = 1;
+const ASCII_CHAPTER: u8 = 2;
+const ASCII_VALID_BEFORE: u8 = 4;
+const ASCII_MENTION: u8 = 8;
+const ASCII_TIMECODE_END: u8 = ASCII_DELIM | ASCII_CHAPTER;
+
+const ASCII_FLAGS: [u8; 128] = {
+    let mut table = [0u8; 128];
+    let mut i = 0usize;
+    while i < 128 {
+        let mut flags = 0u8;
+        if matches!(i, 9..=13 | 32..=35 | 37..=42 | 44..=47 | 58..=59 | 63..=64 | 91..=93 | 95 | 123 | 125) {
+            flags |= ASCII_DELIM;
+        }
+        if matches!(i, 44 | 45 | 126) {
+            flags |= ASCII_CHAPTER;
+        }
+        if matches!(i, 9..=13 | 32 | 34 | 39 | 40 | 91) {
+            flags |= ASCII_VALID_BEFORE;
+        }
+        if matches!(i, 48..=57 | 65..=90 | 95 | 97..=122) {
+            flags |= ASCII_MENTION;
+        }
+        table[i] = flags;
+        i += 1;
+    }
+    table
+};
+
 pub fn parse_timecode(text: &[u16]) -> Option<u32> {
     let mut seconds = 0;
     let mut count = 0;
@@ -39,8 +68,19 @@ pub fn parse_timecode(text: &[u16]) -> Option<u32> {
 
 pub fn timecodes(text: &[u16], existing: &[Range<usize>], duration: f64, punctuation: Punctuation) -> Vec<Timecode> {
     let mut result = Vec::new();
-    if duration.is_nan() || duration < 0.0 || !text.contains(&58) {
+    if duration.is_nan() || duration < 0.0 {
         return result;
+    }
+    let Some(colon) = first_colon(text) else {
+        return result;
+    };
+    let mut i = colon;
+    while i > 0 {
+        let prev = text[i - 1];
+        if prev.wrapping_sub(48) > 10 && is_timecode_end(prev, punctuation) {
+            break;
+        }
+        i -= 1;
     }
 
     let mut ordered = Cow::Borrowed(existing);
@@ -49,38 +89,61 @@ pub fn timecodes(text: &[u16], existing: &[Range<usize>], duration: f64, punctua
     }
     let mut pending = ordered.iter().filter(|r| !r.is_empty()).peekable();
     let mut next_chapter = None;
-    let mut active: Option<Range<usize>> = None;
-    for (i, &unit) in text.iter().chain([&32]).enumerate() {
-        if matches!(unit, 48..=58) {
-            if keycap_digit(&text[i..]) {
-                continue;
+    let len = text.len();
+    while i < len {
+        i = find_digit_or_colon(text, i);
+        if i >= len {
+            break;
+        }
+        let unit = text[i];
+        if unit < 58 && is_keycap_after(text, i) {
+            i += 1;
+            continue;
+        }
+        if !(i == 0 || next_chapter == Some(i) || valid_before_timecode(text[i - 1])) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        let mut end = i;
+        i += 1;
+        let mut terminated = false;
+        let mut ended_with_chapter = false;
+        while i < len {
+            let u = text[i];
+            if u.wrapping_sub(48) <= 10 {
+                if u < 58 && is_keycap_after(text, i) {
+                    i += 1;
+                    continue;
+                }
+                end = i + 1;
+            } else if is_timecode_end(u, punctuation) {
+                terminated = true;
+                ended_with_chapter = chapter_mark(u);
+                break;
             }
-            if let Some(range) = &mut active {
-                range.end = i + 1;
-            } else if i == 0 || next_chapter == Some(i) || valid_before_timecode(text[i - 1]) {
-                active = Some(i..i);
-            }
-        } else if (surrogate(unit) || symbol(unit) || delimiter(unit, punctuation) || chapter_mark(unit))
-            && let Some(range) = active.take()
+            i += 1;
+        }
+        let range = start..end;
+        let candidate = &text[range.clone()];
+        let marked = start > 0 && (quote(text[start - 1]) || symbol(text[start - 1]));
+        if !((marked || next_chapter == Some(start)) && !matches!(candidate, [.., 58, 48..=57, 48..=57]))
+            && let Some(seconds) = parse_timecode(candidate)
         {
-            let candidate = &text[range.clone()];
-            let marked = range.start > 0 && (quote(text[range.start - 1]) || symbol(text[range.start - 1]));
-            if (marked || next_chapter == Some(range.start)) && !matches!(candidate, [.., 58, 48..=57, 48..=57]) {
-                continue;
-            }
-            let Some(seconds) = parse_timecode(candidate) else { continue };
-            if chapter_mark(unit) {
+            if ended_with_chapter {
                 next_chapter = Some(i + 1);
             }
-            if f64::from(seconds) > duration {
-                continue;
+            if f64::from(seconds) <= duration {
+                while pending.peek().is_some_and(|r| r.end <= range.start) {
+                    pending.next();
+                }
+                if pending.peek().is_none_or(|r| r.start >= range.end) {
+                    result.push(Timecode { range, seconds });
+                }
             }
-            while pending.peek().is_some_and(|r| r.end <= range.start) {
-                pending.next();
-            }
-            if pending.peek().is_none_or(|r| r.start >= range.end) {
-                result.push(Timecode { range, seconds });
-            }
+        }
+        if terminated {
+            i += 1;
         }
     }
     result
@@ -88,48 +151,193 @@ pub fn timecodes(text: &[u16], existing: &[Range<usize>], duration: f64, punctua
 
 pub fn mentions(text: &[u16], punctuation: Punctuation) -> Vec<Range<usize>> {
     let mut result = Vec::new();
-    let mut active: Option<Range<usize>> = None;
-    let mut command = false;
-    for (i, &unit) in text.iter().chain([&32]).enumerate() {
-        match unit {
-            47 => {
-                command =
-                    i == 0 || surrogate(text[i - 1]) || symbol(text[i - 1]) || delimiter(text[i - 1], punctuation);
-                if !command {
-                    active = None;
-                }
-            }
-            64 if command => continue,
-            64 => {}
-            48..=57 if keycap_digit(&text[i..]) => continue,
-            48..=57 | 65..=90 | 95 | 97..=122 => {
-                if let Some(range) = &mut active {
-                    range.end = i + 1;
-                }
-                continue;
-            }
-            _ if surrogate(unit) || symbol(unit) || delimiter(unit, punctuation) => command = false,
-            _ => continue,
+    let len = text.len();
+    let mut i = 0;
+    while i < len {
+        i = find_mention_trigger(text, i);
+        if i >= len {
+            break;
         }
-        if let Some(range) = active.take() {
-            result.push(range);
+        if text[i] == 47 {
+            let command = i == 0 || is_boundary(text[i - 1], punctuation);
+            i = if command { skip_command(text, i + 1, punctuation) } else { i + 1 };
+            continue;
         }
-        if unit == 64 {
-            active = Some(i..i);
+        let mut start = i;
+        let mut end = i;
+        i += 1;
+        while i < len {
+            let unit = text[i];
+            if unit == 47 {
+                let command = is_boundary(text[i - 1], punctuation);
+                if command {
+                    result.push(start..end);
+                    i = skip_command(text, i + 1, punctuation);
+                } else {
+                    i += 1;
+                }
+                start = usize::MAX;
+                break;
+            } else if unit == 64 {
+                result.push(start..end);
+                start = i;
+                end = i;
+            } else if unit.wrapping_sub(48) < 10 {
+                if !is_keycap_after(text, i) {
+                    end = i + 1;
+                }
+            } else if is_mention_char(unit) {
+                end = i + 1;
+            } else if is_boundary(unit, punctuation) {
+                result.push(start..end);
+                start = usize::MAX;
+                i += 1;
+                break;
+            }
+            i += 1;
+        }
+        if start != usize::MAX {
+            result.push(start..end);
         }
     }
     result
 }
 
-fn chapter_mark(unit: u16) -> bool {
-    matches!(unit, 44 | 45 | 126 | 0x60c | 0x2010..=0x2015 | 0x3001 | 0x301c | 0xff0c | 0xff5e)
+#[inline]
+fn skip_command(text: &[u16], mut i: usize, punctuation: Punctuation) -> usize {
+    let len = text.len();
+    while i < len {
+        let unit = text[i];
+        i += 1;
+        if unit == 47 {
+            if !is_boundary(text[i - 2], punctuation) {
+                break;
+            }
+        } else if unit != 64 && !is_mention_char(unit) && is_boundary(unit, punctuation) {
+            break;
+        }
+    }
+    i
 }
 
+#[inline]
+fn first_colon(text: &[u16]) -> Option<usize> {
+    if !text.contains(&58) {
+        return None;
+    }
+    let mut i = 0;
+    while i + 16 <= text.len() {
+        let mut hit = 0u8;
+        for &u in &text[i..i + 16] {
+            hit |= u8::from(u == 58);
+        }
+        if hit != 0 {
+            break;
+        }
+        i += 16;
+    }
+    while i < text.len() {
+        if text[i] == 58 {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+#[inline]
+fn find_digit_or_colon(text: &[u16], mut i: usize) -> usize {
+    let len = text.len();
+    while i + 16 <= len {
+        let mut hit = 0u8;
+        for &u in &text[i..i + 16] {
+            hit |= u8::from(u.wrapping_sub(48) <= 10);
+        }
+        if hit != 0 {
+            break;
+        }
+        i += 16;
+    }
+    while i < len && text[i].wrapping_sub(48) > 10 {
+        i += 1;
+    }
+    i
+}
+
+#[inline]
+fn find_mention_trigger(text: &[u16], mut i: usize) -> usize {
+    let len = text.len();
+    while i + 16 <= len {
+        let mut hit = 0u8;
+        for &u in &text[i..i + 16] {
+            hit |= u8::from(u == 47 || u == 64);
+        }
+        if hit != 0 {
+            break;
+        }
+        i += 16;
+    }
+    while i < len && text[i] != 47 && text[i] != 64 {
+        i += 1;
+    }
+    i
+}
+
+#[inline]
+fn is_keycap_after(text: &[u16], i: usize) -> bool {
+    match text.get(i + 1) {
+        Some(&0x20e3) => true,
+        Some(&0xfe0f) => text.get(i + 2) == Some(&0x20e3),
+        _ => false,
+    }
+}
+
+#[inline]
+fn is_mention_char(unit: u16) -> bool {
+    unit < 128 && ASCII_FLAGS[unit as usize] & ASCII_MENTION != 0
+}
+
+#[inline]
+fn is_boundary(unit: u16, punctuation: Punctuation) -> bool {
+    if unit < 128 {
+        ASCII_FLAGS[unit as usize] & ASCII_DELIM != 0
+    } else {
+        surrogate(unit) || symbol(unit) || wide_delimiter(unit, punctuation)
+    }
+}
+
+#[inline]
+fn is_timecode_end(unit: u16, punctuation: Punctuation) -> bool {
+    if unit < 128 {
+        ASCII_FLAGS[unit as usize] & ASCII_TIMECODE_END != 0
+    } else {
+        surrogate(unit) || symbol(unit) || chapter_mark(unit) || wide_delimiter(unit, punctuation)
+    }
+}
+
+#[inline]
+fn chapter_mark(unit: u16) -> bool {
+    if unit < 128 {
+        ASCII_FLAGS[unit as usize] & ASCII_CHAPTER != 0
+    } else {
+        matches!(unit, 0x60c | 0x2010..=0x2015 | 0x3001 | 0x301c | 0xff0c | 0xff5e)
+    }
+}
+
+#[inline]
 fn valid_before_timecode(unit: u16) -> bool {
+    if unit < 128 {
+        ASCII_FLAGS[unit as usize] & ASCII_VALID_BEFORE != 0
+    } else {
+        wide_valid_before_timecode(unit)
+    }
+}
+
+#[inline(never)]
+fn wide_valid_before_timecode(unit: u16) -> bool {
     matches!(
         unit,
-        40 | 91
-            | 0x3008
+        0x3008
             | 0x300a
             | 0x300c
             | 0x300e
@@ -147,31 +355,24 @@ fn valid_before_timecode(unit: u16) -> bool {
         || space(unit)
 }
 
+#[inline]
 fn quote(unit: u16) -> bool {
     matches!(unit, 34 | 39 | 0xab | 0xbb | 0x2018..=0x201f | 0x2039 | 0x203a)
 }
 
-fn keycap_digit(text: &[u16]) -> bool {
-    matches!(text, [48..=57, 0x20e3, ..] | [48..=57, 0xfe0f, 0x20e3, ..])
-}
-
+#[inline]
 fn symbol(unit: u16) -> bool {
     matches!(unit, 0x20e3 | 0x2190..=0x21ff | 0x2300..=0x23ff | 0x25a0..=0x27bf | 0x2b00..=0x2bff | 0xfe0f)
 }
 
+#[inline]
 fn surrogate(unit: u16) -> bool {
     (0xd800..=0xdfff).contains(&unit)
 }
 
+#[inline]
 fn space(unit: u16) -> bool {
     matches!(unit, 9..=13 | 32 | 133 | 160 | 5760 | 8192..=8203 | 8232 | 8233 | 8239 | 8287 | 12288)
-}
-
-fn delimiter(unit: u16, punctuation: Punctuation) -> bool {
-    if unit < 128 {
-        return matches!(unit, 9..=13 | 32..=35 | 37..=42 | 44..=47 | 58..=59 | 63..=64 | 91..=93 | 95 | 123 | 125);
-    }
-    wide_delimiter(unit, punctuation)
 }
 
 #[inline(never)]
