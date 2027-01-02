@@ -33,6 +33,7 @@ state preview = nil
 state submitted = false
 state button = ["title": ""]
 
+func perkInfoWidth(info) = text.measure(info, ["size": 13], 400, 1)[0]
 func canHighlight() = amount > (minimum ?? 0) && amount <= 10000
 func buttonState() = ["title": l10n("Story.LiveStream.StarMessage.Add", amounts.starsLabel(amount)), "enabled": canHighlight()]
 
@@ -107,10 +108,14 @@ FillScreen(bottom: 0, surface: "card") {
         Spacer().frame(height: 20)
         AmountControl(value: amount)
         Spacer().frame(height: 15)
+        let pin = l10n("Story.LiveStream.StarMessage.PinInChat")
+        let characters = l10n("Story.LiveStream.StarMessage.Characters")
+        let emojis = l10n("Story.LiveStream.StarMessage.Emoji")
+        let perkHeight = max(perkInfoWidth(pin), perkInfoWidth(characters), perkInfoWidth(emojis)) > 113 ? 66 : 50
         HStack(spacing: 10) {
-            StoryPerkTile(id: "period", title: timer.shortPeriod(config.period), info: l10n("Story.LiveStream.StarMessage.PinInChat"))
-            StoryPerkTile(id: "length", title: str(config.length), info: l10n("Story.LiveStream.StarMessage.Characters"))
-            StoryPerkTile(id: "emojis", title: str(config.emojis), info: l10n("Story.LiveStream.StarMessage.Emoji"))
+            StoryPerkTile(id: "period", title: timer.shortPeriod(config.period), info: pin, height: perkHeight)
+            StoryPerkTile(id: "length", title: str(config.length), info: characters, height: perkHeight)
+            StoryPerkTile(id: "emojis", title: str(config.emojis), info: emojis, height: perkHeight)
         }.padding(h: 10).fillWidth()
         Spacer().frame(height: 25)
         Label(text: l10n("Story.LiveStream.StarMessage.HighlightInfo", peerTitle), role: "primary").markdown("medium").textAlign(.center)

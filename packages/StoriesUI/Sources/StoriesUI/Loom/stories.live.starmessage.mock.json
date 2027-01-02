@@ -120,6 +120,11 @@
         "Story.LiveStream.StarMessage.PinInChat": "в чате"
       }
     },
+    "french": {
+      "strings": {
+        "Story.LiveStream.StarMessage.PinInChat": "épingler dans l'échange"
+      }
+    },
     "high": {
       "state": {
         "amount": 2500,
