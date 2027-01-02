@@ -456,7 +456,7 @@ class CheckTests(unittest.TestCase):
         self.check_viewer("photo", 129, ["Probe 129"])
         self.check_viewer("video", 127, ["", "Probe 127"], native=True)
 
-    def check_switch(self, *, bad_stop=None, wrong_probe=False, arrival=False, sent=False, topics=False):
+    def check_switch(self, *, bad_stop=None, wrong_probe=False, arrival=False, sent=False, topics=False, native=False):
         def page(lab, text, comments):
             controls = [node("title|title", 0, 30, "@0", "Stress Lab" if lab else "Stress Channel"),
                         node("editable-content", 108, 40, "@1") if lab else node("action", 108, 40, "@1", "Mute")]
@@ -469,6 +469,7 @@ class CheckTests(unittest.TestCase):
         probe = "Probe 1" if arrival else checks.LAST
         text = "plain" if sent else "staysafe" if arrival else probe
         d = live.Driver(None, None)
+        d.native = native
         d.page = live.Page(page(True, text, False))
         d.wait = lambda delay: None
         if arrival:
@@ -486,10 +487,11 @@ class CheckTests(unittest.TestCase):
             if name == "header-back":
                 back.append(name)
             elif gesture == "hover":
+                self.assertFalse(d.native)
                 self.assertEqual(name, checks.CHANNEL)
                 hover.append(len(reads))
             else:
-                if topics and len(visits) == 2:
+                if topics and len(visits) == 2 and not d.native:
                     self.assertTrue(hover and len(reads) >= hover[-1] + 2, "channel still covered by topics")
                 visits.append(name)
 
@@ -535,3 +537,4 @@ class CheckTests(unittest.TestCase):
 
     def test_switch_handles_topics_opening_after_the_lab_rows(self):
         self.check_switch(topics=True)
+        self.check_switch(topics=True, native=True)

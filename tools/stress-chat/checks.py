@@ -369,8 +369,11 @@ def switch(d):
             if d.read(lambda p: not p.find("header-back")).find("header-back"):
                 d.press("header-back")
             d.expect(lambda p: not p.find("header-back") and p.find(name), "could not return from topics")
-            d.press(name, "hover")
-            d.expect(over_row, f"pointer did not reach {title} after closing topics")
+            if d.native:
+                d.wait(.3)
+            else:
+                d.press(name, "hover")
+                d.expect(over_row, f"pointer did not reach {title} after closing topics")
         d.press(name)
         d.expect(ready, f"did not switch to {title} with its latest message", 3)
         if step == 1:
