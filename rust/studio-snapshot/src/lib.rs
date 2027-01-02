@@ -125,16 +125,30 @@ fn integer(bytes: &[u8], at: usize, width: usize, end: usize) -> Option<usize> {
     usize::try_from(i64::try_from(value).ok()?).ok()
 }
 
+const PATH_BYTES: [bool; 256] = {
+    let mut table = [false; 256];
+    let mut byte = 0;
+    while byte < 256 {
+        table[byte] = (byte as u8).is_ascii_alphanumeric() || matches!(byte as u8, b'-' | b'.' | b'_');
+        byte += 1;
+    }
+    table
+};
+
 pub fn allowed_path(path: &str) -> bool {
-    let parts = path.split('/').count();
-    let part_allowed = |part: &str| {
-        !part.is_empty()
+    if !(1..=MOST_NAME_BYTES).contains(&path.len()) {
+        return false;
+    }
+    let mut parts = 0;
+    for part in path.split('/') {
+        parts += 1;
+        let part_allowed = !part.is_empty()
             && !part.starts_with('.')
             && !part.ends_with('.')
-            && part.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_'))
-    };
-    if !(1..=MOST_NAME_BYTES).contains(&path.len()) || parts > 4 || !path.split('/').all(part_allowed) {
-        return false;
+            && part.bytes().all(|byte| PATH_BYTES[usize::from(byte)]);
+        if parts > 4 || !part_allowed {
+            return false;
+        }
     }
     if path == "plugin.json" {
         true
