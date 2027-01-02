@@ -96,3 +96,95 @@ fn matches_the_example_of_fips197() {
     let key = std::array::from_fn(|byte| byte as u8);
     check_chain(&key, &[0; AES_BLOCK], "00112233445566778899aabbccddeeff", "8ea2b7ca516745bfeafc49904b496089");
 }
+
+fn fill_bytes(state: &mut u64, out: &mut [u8]) {
+    for byte in out {
+        *state ^= *state << 13;
+        *state ^= *state >> 7;
+        *state ^= *state << 17;
+        *byte = (*state >> 56) as u8;
+    }
+}
+
+#[test]
+fn chain_roundtrips_zero_to_nineteen_blocks() {
+    let mut state = 0x9e37_79b9_7f4a_7c15u64;
+    for count in 0..20 {
+        let mut key = [0u8; 32];
+        let mut vector = [0u8; AES_BLOCK];
+        fill_bytes(&mut state, &mut key);
+        fill_bytes(&mut state, &mut vector);
+        let mut plain = vec![[0u8; AES_BLOCK]; count];
+        fill_bytes(&mut state, plain.as_flattened_mut());
+        let cipher = Aes256::new(&key);
+        let mut data = plain.clone();
+        cipher.encrypt_chain(&vector, &mut data);
+        cipher.decrypt_chain(&vector, &mut data);
+        assert_eq!(data, plain, "count {count}");
+    }
+}
+
+#[test]
+fn counter_mode_matches_fips197_vector() {
+    let key = std::array::from_fn(|index| index as u8);
+    let block = std::array::from_fn(|index| (index * 0x11) as u8);
+    let mut output = [0u8; AES_BLOCK];
+    Aes256::new(&key).apply_counter(&block, &mut output);
+    let hex: String = output.iter().map(|byte| format!("{byte:02x}")).collect();
+    assert_eq!(hex, "8ea2b7ca516745bfeafc49904b496089");
+}
+
+#[test]
+fn counter_carries_through_its_last_eight_bytes() {
+    let cipher = Aes256::new(&std::array::from_fn(|index| index as u8));
+    let mut counter = [0xffu8; AES_BLOCK];
+    counter[15] = 0xfe;
+    let mut stream = [0u8; 96];
+    cipher.apply_counter(&counter, &mut stream);
+    let mut wrapped_counter = [0u8; AES_BLOCK];
+    wrapped_counter[..8].fill(0xff);
+    let mut wrapped = [0u8; 64];
+    cipher.apply_counter(&wrapped_counter, &mut wrapped);
+    assert_eq!(&stream[32..], &wrapped);
+}
+
+#[test]
+fn every_block_of_a_long_stream_belongs_to_its_counter() {
+    let key = std::array::from_fn(|index| (index * 5 + 1) as u8);
+    let cipher = Aes256::new(&key);
+    for last in [0u8, 3, 250] {
+        let mut counter = [0xffu8; AES_BLOCK];
+        for (index, slot) in counter[..8].iter_mut().enumerate() {
+            *slot = (index * 17) as u8;
+        }
+        counter[15] = last;
+        let mut stream = [0u8; 40 * AES_BLOCK];
+        cipher.apply_counter(&counter, &mut stream);
+        for block in 0..40u64 {
+            let low = (u64::MAX - 0xff + u64::from(last)).wrapping_add(block);
+            let mut block_counter = counter;
+            block_counter[8..].copy_from_slice(&low.to_be_bytes());
+            let mut single = [0u8; AES_BLOCK];
+            cipher.apply_counter(&block_counter, &mut single);
+            let start = block as usize * AES_BLOCK;
+            assert_eq!(&stream[start..start + AES_BLOCK], &single, "block {block} after {last}");
+        }
+    }
+}
+
+#[test]
+fn every_length_is_a_prefix_and_leaves_the_rest_of_the_output() {
+    let key = std::array::from_fn(|index| (32 + index) as u8);
+    let counter = std::array::from_fn(|index| (100 + index) as u8);
+    let cipher = Aes256::new(&key);
+    let input: Vec<u8> = (0..600usize).map(|index| index.wrapping_mul(13) as u8).collect();
+    let mut whole = input.clone();
+    cipher.apply_counter(&counter, &mut whole);
+    for count in (0..=40).chain(250..=262).chain([511, 512, 513, 599]) {
+        let mut output = vec![0xa5u8; 600];
+        output[..count].copy_from_slice(&input[..count]);
+        cipher.apply_counter(&counter, &mut output[..count]);
+        assert_eq!(&output[..count], &whole[..count], "count {count}");
+        assert!(output[count..].iter().all(|&byte| byte == 0xa5), "count {count}");
+    }
+}
