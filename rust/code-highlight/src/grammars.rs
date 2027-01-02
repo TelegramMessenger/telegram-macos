@@ -175,7 +175,7 @@ impl Grammars {
             multiline: flags.contains(&b'm'),
             keeps_lead: flags.contains(&b'l'),
             greedy: flags.contains(&b'y'),
-            kind: TokenKind::named(&self.bytes[place.name.clone()]),
+            kind: alias_kind(&self.bytes[place.name.clone()]),
             inside: place.inside,
         }
     }
@@ -194,7 +194,7 @@ impl Grammars {
             let text = &self.bytes[reader.text()?];
             let next = self.names.len() as u32;
             let name = *self.names.entry(text.into()).or_insert(next);
-            let kind = TokenKind::named(text);
+            let kind = TokenKind::named(text).or((text == b"asp-comment").then_some(TokenKind::Comment));
             for number in 0..reader.byte()? as u32 {
                 self.rules.push(Rule { name, number, pattern: reader.word()? as u32, kind });
             }
@@ -203,4 +203,15 @@ impl Grammars {
         self.grammars[grammar].rules = Some(rules.clone());
         Some(rules)
     }
+}
+
+fn alias_kind(alias: &[u8]) -> Option<TokenKind> {
+    TokenKind::named(alias).or(match alias {
+        b"code" | b"info" | b"debug" => Some(TokenKind::Keyword),
+        b"error" | b"warning" => Some(TokenKind::Important),
+        b"trace" => Some(TokenKind::Comment),
+        b"arrow" => Some(TokenKind::Operator),
+        b"marco" => Some(TokenKind::Property),
+        _ => None,
+    })
 }
