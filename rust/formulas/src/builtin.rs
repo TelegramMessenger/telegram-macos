@@ -21,7 +21,7 @@ pub(crate) type Refusal = (ErrorCode, &'static str);
 const NAMES: &[&str] = &[
     "abs", "norm", "order", "qty", "expval", "comm", "acomm", "ketbra", "mel", "grad", "curl", "laplacian",
     "divergence", "tr", "Tr", "rank", "erf", "Res", "PV", "ce", "dd", "dv", "pdv", "vb", "va", "vu", "eval", "num",
-    "si", "unit", "SI", "TeX", "LaTeX", "KaTeX",
+    "si", "unit", "SI", "TeX", "LaTeX", "KaTeX", "Bra", "Ket", "Braket", "set", "Set",
 ];
 
 /// Returns the text with every use of a command of these packages replaced by what it stands for.
@@ -282,6 +282,19 @@ impl Expander {
                 let (open, close) = if name == "comm" { ("[", "]") } else { ("\\{", "\\}") };
                 format!("\\left{open}{first},{second}\\right{close}")
             }
+            "Bra" => format!("\\left\\langle {}\\right|", arguments.required()?),
+            "Ket" => format!("\\left|{}\\right\\rangle", arguments.required()?),
+            "Braket" => {
+                let bar = "\\,\\middle\\vert\\,";
+                let inside = with_bars(arguments.required()?, bar, bar, false);
+                format!("\\left\\langle {inside}\\right\\rangle")
+            }
+            "Set" => {
+                let (bar, double) = ("\\;\\middle\\vert\\;", "\\;\\middle\\Vert\\;");
+                let inside = with_bars(arguments.required()?, bar, double, true);
+                format!("\\left\\{{\\:{inside}\\:\\right\\}}")
+            }
+            "set" => format!("\\{{\\,{}\\,\\}}", with_bars(arguments.required()?, "\\mid ", "\\|", true)),
             "ketbra" => {
                 let first = arguments.required()?;
                 let second = arguments.group()?.unwrap_or(first);
@@ -344,6 +357,41 @@ impl Expander {
         };
         Ok(Some(body))
     }
+}
+
+/// Returns the text with the bars that are in no braces of their own replaced, as the `braket` package does.
+fn with_bars(text: &str, bar: &str, double: &str, only_first: bool) -> String {
+    let mut out = String::new();
+    let mut depth = 0usize;
+    let mut at = 0;
+    while let Some(character) = text[at..].chars().next() {
+        let rest = &text[at..];
+        let mut length = if character == '\\' { control_sequence(rest).1 } else { character.len_utf8() };
+        let replacement = match &rest[..length] {
+            "{" => {
+                depth += 1;
+                None
+            }
+            "}" => {
+                depth = depth.saturating_sub(1);
+                None
+            }
+            "|" if depth == 0 && rest[1..].starts_with('|') => {
+                length = 2;
+                Some(double)
+            }
+            "|" if depth == 0 => Some(bar),
+            "\\|" if depth == 0 => Some(double),
+            _ => None,
+        };
+        out.push_str(replacement.unwrap_or(&rest[..length]));
+        at += length;
+        if only_first && replacement.is_some() {
+            out.push_str(&text[at..]);
+            break;
+        }
+    }
+    out
 }
 
 /// A number with its unit, `{9.8}{m/s^2}` of siunitx.
