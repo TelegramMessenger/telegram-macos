@@ -13,7 +13,7 @@ final class ModelPreviewMessagesTests: XCTestCase {
     func testPolicyAndExtentAreCheckedOnBothSides() throws {
         for trust in ModelPreviewTrust.allCases {
             let maximum = Int(trust.limits.maxFileSize)
-            for format in ModelPreviewTrust.portableFormats where trust == .standard || ModelPreviewLimits.pluginExtensions.contains(format) {
+            for format in ModelPreviewTrust.gltfFormats.union(ModelReader.codes.keys) where trust == .standard || ModelPreviewLimits.pluginExtensions.contains(format) {
                 let request = try XCTUnwrap(ModelPreviewRequest(trust: trust, format: format, count: maximum))
                 let read = try XCTUnwrap(ModelPreviewRequest.read(request.encoded))
                 XCTAssertEqual(read.trust, trust)
@@ -130,7 +130,7 @@ final class ModelPreviewMessagesTests: XCTestCase {
     }
 
     func testTheHelperReadsTheOtherFormatsAsTheReadersDo() throws {
-        XCTAssertEqual(ModelPreviewTrust.portableFormats, ModelPreviewTrust.gltfFormats.union(ModelReader.codes.keys))
+        for format in ModelPreviewTrust.gltfFormats.union(ModelReader.codes.keys) { XCTAssertTrue(ModelPreviewTrust.standard.allows(format), format) }
         try checkReaderFormats(modelBackend())
     }
 
@@ -235,15 +235,15 @@ final class ModelPreviewMessagesTests: XCTestCase {
     }
 
     func testReplyBudgetIsReservedBeforeAccumulatingPages() throws {
-        let admission = ModelPreviewAdmission(maximumReplyBytes: 3)
-        let ticket = try XCTUnwrap(admission.take())
+        let remote = ModelPreviewRemote(replyBudget: 3, service: { Platform.current.isolatedService(ModelPreviewRequest.helper) })
+        let ticket = try XCTUnwrap(remote.take())
         var pages = ModelPreviewPages(maximum: 4, ticket: ticket)
         XCTAssertFalse(pages.append(ModelPreviewPages.page(Data(count: 5), at: 0)))
         XCTAssertFalse(pages.append(ModelPreviewPages.page(Data(count: 4), at: 0)))
         XCTAssertEqual(pages.received, 0)
         XCTAssertTrue(pages.append(ModelPreviewPages.page(Data(count: 3), at: 0)))
         XCTAssertEqual(pages.complete, Data(count: 3))
-        let other = try XCTUnwrap(admission.take())
+        let other = try XCTUnwrap(remote.take())
         XCTAssertFalse(other.reserve(1))
         ticket.finish()
         XCTAssertTrue(other.reserve(3))

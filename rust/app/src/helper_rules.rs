@@ -1,3 +1,4 @@
+use crate::{model_rules as model, models};
 use code_highlight::{Recovery, check_counted_reply};
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::sync::{Mutex, PoisonError};
@@ -19,6 +20,16 @@ pub fn rules(id: u64, input: &[u8]) -> LoomBridgeAnswer {
         [19, message @ ..] => bytes(|| validator::request(message)),
         [20, message @ ..] => bytes(|| validator::reply(message)),
         [21, message @ ..] => bytes(|| validator::open_options(message)),
+        [48, message @ ..] => model::request(message),
+        [49, page @ ..] => model::page(id, page),
+        [50, state @ ..] => model::next(state),
+        [51, limits @ ..] => model::open(limits),
+        [52, rest @ ..] => model::take(id, rest),
+        [53, ticket @ ..] => model::reserve(id, ticket),
+        [54, ticket @ ..] => model::finish(id, ticket),
+        [55, window @ ..] => model::failures(window),
+        [56, failure @ ..] => model::blames(failure),
+        [57, image @ ..] => models::picture(0, image),
         _ => bytes(|| None),
     }
 }
@@ -194,8 +205,55 @@ mod tests {
             }
             assert_eq!(row(&[input, &[0]].concat()), None, "{input:?}");
         }
-        for operation in [0, 4, 15, 22, 255] {
+        for operation in [0, 4, 15, 22, 47, 58, 255] {
             assert_eq!(row(&[operation, 12, 1]), None, "{operation}");
         }
+    }
+
+    #[test]
+    fn model_operations_refuse_cut_extra_and_unknown_input() {
+        let number = |value: u64| value.to_le_bytes();
+        let ask = |id: u64, input: &[u8]| answer(rules(id, input));
+        let object = |input: &[u8]| {
+            let text = format!("{:?}", rules(0, input));
+            text.split(['{', ':', ',']).nth(2).unwrap().trim().parse::<u64>().unwrap()
+        };
+        let request = [&[48][..], &[0, 0, 0, 1, 0, 0, 0, 3], b"obj", &[0, 0, 0, 1]].concat();
+        assert_eq!(ask(0, &request), words(&[128 << 20]));
+        let admission = object(&[&[51][..], &number(1), &number(5)].concat());
+        let take = ask(admission, &[52]).unwrap();
+        assert_eq!(ask(admission, &[52]), None);
+        let page = |total: u64, count: u8| {
+            let header = [0, 0, 0, 0, 0, 0, 0, count, 0, 0, 0, count];
+            [&[49][..], &take, &number(0), &number(9), &number(total), &number(u64::from(count)), &header].concat()
+        };
+        let verdict = |id: u64, input: &[u8]| ask(id, input).unwrap()[0];
+        assert_eq!(verdict(admission, &page(u64::MAX, 6)), 2);
+        assert_eq!(verdict(admission, &page(u64::MAX, 10)), 0);
+        assert_eq!(ask(admission, &page(u64::MAX, 5)), Some([&[1][..], &number(5)].concat()));
+        assert_eq!(verdict(admission, &page(u64::MAX, 5)), 2);
+        assert_eq!(verdict(0, &page(5, 5)), 1);
+        let reserve = [&[53][..], &take, &number(1)].concat();
+        assert_eq!(ask(admission, &reserve), Some(vec![0]));
+        let finish = [&[54][..], &take].concat();
+        assert_eq!(ask(admission, &finish), Some(Vec::new()));
+        let next = [&[50][..], &number(0), &number(0), &number(7)].concat();
+        assert_eq!(ask(0, &next), Some(vec![7, 0, 0, 0, 1]));
+        assert_eq!(ask(0, &[&[55, 0][..], &number(0)].concat()), Some(vec![1]));
+        assert_eq!(ask(0, &[&[55, 1][..], &number(0)].concat()), Some(0.0_f64.to_le_bytes().to_vec()));
+        assert_eq!(ask(0, &[56, 1, 1]), Some(vec![1]));
+        assert_eq!(ask(0, &[56, 4, 1]), None);
+        assert_eq!(ask(0, &[56, 1, 2]), None);
+        for input in [&request[..], &reserve, &finish, &[56, 1, 1], &[&[55, 0][..], &number(0)].concat()] {
+            for cut in 0..input.len() {
+                assert_eq!(ask(admission, &input[..cut]), None, "{input:?} {cut}");
+            }
+            assert_eq!(ask(admission, &[input, &[0]].concat()), None, "{input:?}");
+        }
+        for closed in [&[52][..], &reserve, &finish] {
+            assert_eq!(ask(0, closed), None);
+        }
+        assert!(loom_bridge::loom_bridge_free(admission));
+        assert_eq!(ask(admission, &[52]), None);
     }
 }

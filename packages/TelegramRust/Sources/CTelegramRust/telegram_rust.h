@@ -110,7 +110,6 @@ TELEGRAM_RUST_FILL(telegram_images_heif_bitstream);
 TELEGRAM_RUST_ANSWER(telegram_models_read);
 TELEGRAM_RUST_ANSWER(telegram_models_start);
 TELEGRAM_RUST_ANSWER(telegram_models_step);
-TELEGRAM_RUST_ANSWER(telegram_model_picture);
 TELEGRAM_RUST_ANSWER(telegram_model_shown);
 TELEGRAM_RUST_ANSWER(telegram_model_wireframe);
 

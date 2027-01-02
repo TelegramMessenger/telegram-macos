@@ -1,5 +1,6 @@
 import Foundation
 import LoomModelPayload
+import ModelPreviewCore
 import TelegramRust
 
 public enum ModelReader {
@@ -16,9 +17,8 @@ public enum ModelReader {
     }
 
     package static func picture(from image: Data, limits: ModelPreviewLimits) -> Picture? {
-        let input = request(image, limits: limits)
-        guard let answer = telegram_model_picture(0, input, input.count).bytes, answer.count >= 16 else { return nil }
-        return (Int(readU64(answer, 0)), Int(readU64(answer, 8)), Data(answer[16...]))
+        guard let answer = ModelPreviewRules.ask(57, request(image, limits: limits)), answer.count >= 16 else { return nil }
+        return (ModelPreviewRules.number(answer[0 ..< 8]), ModelPreviewRules.number(answer[8 ..< 16]), Data(answer[16...]))
     }
 
     private static func request(_ data: Data, limits: ModelPreviewLimits) -> [UInt8] {
@@ -59,7 +59,7 @@ public enum ModelReader {
                 reply = [0]
             case 4:
                 guard response.count >= 9 else { throw ModelReaderError.malformed }
-                let maxDim = Int(readU64(response, 1))
+                let maxDim = ModelPreviewRules.number(response[1 ..< 9])
                 if let texture = texture(Data(response[9...]), maxDim),
                    texture.width >= 1, texture.height >= 1, texture.width <= maxDim, texture.height <= maxDim,
                    texture.pixels.count == texture.width * texture.height * 4 {
@@ -90,11 +90,5 @@ public enum ModelReader {
         }
         guard tag == 1 else { throw ModelReaderError.malformed }
         return Data(raw.dropFirst())
-    }
-
-    private static func readU64(_ bytes: [UInt8], _ offset: Int) -> UInt64 {
-        var value: UInt64 = 0
-        for index in 0 ..< 8 { value |= UInt64(bytes[offset + index]) << (index * 8) }
-        return value
     }
 }

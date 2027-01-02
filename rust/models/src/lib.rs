@@ -23,6 +23,7 @@ mod validate;
 pub mod color;
 pub mod math;
 pub mod names;
+pub mod preview;
 pub mod usd;
 pub mod viewer;
 
