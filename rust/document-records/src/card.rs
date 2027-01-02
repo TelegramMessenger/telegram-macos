@@ -205,9 +205,14 @@ impl<'a> Reading<'a> {
                 self.push_filled(FieldKind::Phone, property, number, labels::of_a_phone);
             }
             "EMAIL" => self.push_filled(FieldKind::Email, property, trimmed_value(), labels::of_an_address),
-            "URL" => {
+            "URL" | "CALURI" | "FBURL" | "X-EVOLUTION-BLOG-URL" | "X-EVOLUTION-VIDEO-URL" => {
                 let link = trimmed_value();
-                if split(&link, b';', Skip::Nothing).next() != Some("") {
+                let show = if property.name == "URL" {
+                    split(&link, b';', Skip::Nothing).next() != Some("")
+                } else {
+                    link.starts_with(['h', 'H']) && crate::is_safe_link(&link)
+                };
+                if show {
                     self.push_filled(FieldKind::Link, property, link, labels::of_an_address);
                 }
             }
