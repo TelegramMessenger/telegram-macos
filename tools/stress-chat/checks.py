@@ -359,13 +359,21 @@ def switch(d):
             return comments and p.label("Mute|Unmute") and p.messages(probe) == [last]
         return not comments and p.find("editable-content") and settled(p) and lab_tail(p) == [last]
 
+    def over_row(p):
+        target = p.find(name)
+        return target and (target.data.get("hovered") or any(e.data.get("hovered") for e in p.children(target)))
+
     for step, (name, title) in enumerate([(CHANNEL, "Stress Channel"), (LAB, "Stress Lab")] * 2):
         if d.page.find("header-back"):
             d.press("header-back")
             if d.read(lambda p: not p.find("header-back")).find("header-back"):
                 d.press("header-back")
             d.expect(lambda p: not p.find("header-back") and p.find(name), "could not return from topics")
-            d.wait(.3)
+            if d.native:
+                d.wait(.3)
+            else:
+                d.press(name, "hover")
+                d.expect(over_row, f"pointer did not reach {title} after closing topics")
         d.press(name)
         d.expect(ready, f"did not switch to {title} with its latest message", 3)
         if step == 1:
