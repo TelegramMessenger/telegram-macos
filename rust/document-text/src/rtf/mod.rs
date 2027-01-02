@@ -635,6 +635,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                 self.state.fallback = value.unwrap_or(1).clamp(0, 255) as u8;
                 return Ok(());
             }
+            b"cell" if !ends_row(self.rest) => return self.append(0x09),
             b"par" | b"cell" | b"nestcell" => self.newline()?,
             b"sect" => {
                 if self.state.dest == Destination::Text
@@ -920,4 +921,12 @@ fn field_part(rest: &mut &[u16]) -> Option<(String, bool)> {
     let n = tail.iter().position(|&u| if quoted { u == 34 } else { u <= 32 }).unwrap_or(tail.len());
     *rest = &tail[(n + usize::from(quoted)).min(tail.len())..];
     Some((String::from_utf16_lossy(&tail[..n]), first == 92))
+}
+
+/// True when the control word `\row` follows at once: the cell that ends here is the last one of its row and closes
+/// the line, every other cell is followed by a tab.
+fn ends_row(rest: &[u8]) -> bool {
+    let rest = rest.trim_ascii_start();
+    let rest = rest.strip_prefix(b"}").map_or(rest, <[u8]>::trim_ascii_start);
+    rest.strip_prefix(br"\row").is_some_and(|after| !after.first().is_some_and(u8::is_ascii_alphabetic))
 }
