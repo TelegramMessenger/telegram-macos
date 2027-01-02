@@ -234,3 +234,9 @@ fn no_text_becomes_markup() {
         assert!(!script.contains(['<', '>', '\n', '\u{2028}']) && !script.replace("\\\"", "").contains('"'));
     }
 }
+
+#[test]
+fn the_code_of_a_block_has_no_look_of_its_own_line() {
+    let reset = "\n.text pre code {\n    background: none;\n    padding: 0;\n    color: inherit;\n}";
+    assert_has(&text(style(None)), &[reset]);
+}

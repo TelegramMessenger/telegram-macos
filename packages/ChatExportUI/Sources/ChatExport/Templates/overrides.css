@@ -84,6 +84,11 @@ body {
     border-radius: 3px;
     white-space: pre-wrap;
 }
+.text pre code {
+    background: none;
+    padding: 0;
+    color: inherit;
+}
 .text blockquote {
     border-left: 3px solid #3892db;
     margin: 6px 0;
