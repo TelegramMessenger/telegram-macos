@@ -9,21 +9,34 @@ meta height = 400
 import "./peer.info.agent-icon.loom"
 import agents
 import ui
+import "telegram:refusals"
 
 state agentIcons = [:]
 state botName = ""
 state reload = 0
 state catalog = ["status": "loading", "items": []] from agents.providers(reload)
 state finished = false
+state slowCatalog = false
+state catalogWait = nil
 
 func providerIcon(provider) = provider.icon ?? "agentProvider:\(provider.iconEmojiId ?? ""):\(provider.name)"
+func watchCatalog() {
+    catalogWait.cancel()
+    slowCatalog = false
+    if catalog.status == "loading" { catalogWait = after(saveReplyTimeout / 1000) { if catalog.status == "loading" { slowCatalog = true } } }
+}
+
+on appear() { watchCatalog() }
+on change(slot) { if slot == "catalog" && catalog.status != "loading" { slowCatalog = false } }
+
 func providerFor(id) = find(catalog.items, provider => id == "provider.\(provider.id)")
 
 on open(id) {
     if !finished {
-        if id == "retry" && catalog.status == "failed" {
+        if id == "retry" && (catalog.status == "failed" || slowCatalog) {
             catalog = ["status": "loading", "items": []]
             reload += 1
+            watchCatalog()
         } else if catalog.status == "ready" {
             let provider = providerFor(id)
             if provider != nil {
@@ -56,9 +69,9 @@ component ProviderLabel(provider) {
 
 FormPage(sections: [["id": "providers", "header": l10n("Agent.ProviderController.ProviderHeader"), "footer": l10n("Agent.ProviderController.SelectProvider")]]) {
     slot section(s) {
-        if catalog.status == "loading" {
+        if catalog.status == "loading" && !slowCatalog {
             PageRows(rows: [["kind": "action", "id": "loading", "title": l10n("Agent.ProviderController.LoadingProviders"), "enabled": false, "loading": true]])
-        } else if catalog.status == "failed" {
+        } else if catalog.status == "failed" || slowCatalog {
             PageRows(rows: [["kind": "action", "id": "retry", "title": l10n("Agent.ProviderController.LoadFailed")]])
         } else if count(catalog.items) > 0 {
             Card {
