@@ -1,5 +1,6 @@
 use crate::{larger, smaller};
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::OnceLock;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -15,6 +16,29 @@ impl Frame {
     }
 }
 
+/// Multiply-fold hasher for the row ids; the index lives and dies with one `Rows`.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct IdHasher(u64);
+
+impl Hasher for IdHasher {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.0 = (self.0.rotate_left(8) ^ u64::from(byte)).wrapping_mul(0x517c_c1b7_2722_0a95);
+        }
+    }
+
+    #[inline]
+    fn write_u64(&mut self, value: u64) {
+        self.0 = (self.0.rotate_left(5) ^ value).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0 ^ (self.0 >> 32)
+    }
+}
+
 /// The rows of the list as they stand: what `NewsListRows` answers from, given by the caller.
 /// `offsets` may be shorter than `ids` while the list is not placed yet.
 #[derive(Clone, Debug, Default)]
@@ -24,7 +48,7 @@ pub struct Rows {
     pub(crate) offsets: Vec<f64>,
     total_height: f64,
     first_lookup: OnceLock<(u64, Option<usize>)>,
-    indices: OnceLock<HashMap<u64, usize>>,
+    indices: OnceLock<HashMap<u64, usize, BuildHasherDefault<IdHasher>>>,
 }
 
 impl Rows {
