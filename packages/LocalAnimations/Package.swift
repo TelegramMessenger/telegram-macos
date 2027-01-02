@@ -26,6 +26,7 @@ let package = Package(
             dependencies: [
                 .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "TelegramRust", package: "TelegramRust"),
             ]),
         .target(
             name: "LocalAnimations",
