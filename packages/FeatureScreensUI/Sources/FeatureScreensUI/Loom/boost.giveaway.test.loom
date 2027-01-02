@@ -157,6 +157,38 @@ test "a prepaid launch that failed and is started again waits its own 30 seconds
     expect(closable && button.loading)
 }
 
+test "a giveaway cannot start at its closing time and a new date keeps its terms" {
+    scenario("deadline")
+    set(additionalPrizes: true, prize: "A book")
+    handle("primary")
+    expectCall("giveaway.purchase", count: 0)
+    expectCall("ui.pickDate", count: 1)
+    expect(!buying && prize == "A book")
+    handle("datePicked", args: [1768479000])
+    handle("primary")
+    handle("primary")
+    expectCall("giveaway.purchase", count: 1)
+    expect(buying && endDate == 1768479000)
+}
+
+test "a prepaid confirmation cannot launch after the end date" {
+    scenario("deadline")
+    set(mode: "prepaid", endDate: 1768478399)
+    handle("launch")
+    expectCall("giveaway.purchase", count: 0)
+    expectCall("ui.pickDate", count: 1)
+    expect(!buying && closable)
+}
+
+test "direct gifts have no drawing date to expire" {
+    scenario("deadline")
+    set(premium: ["monthly": 1, "options": [["months": 12, "users": 1, "amount": 4000, "currency": "USD", "storeTotals": [:]]]])
+    handle("recipientsPicked", args: [[["id": "2", "title": "Sam"]]])
+    handle("primary")
+    expectCall("giveaway.purchase", count: 1)
+    expectCall("ui.pickDate", count: 0)
+}
+
 test "a paid launch spins in the button while the invoice loads and can still be closed" {
     set(setup: [
         "ready": true, "peer": ["id": "1", "title": "Sponsor", "avatar": "peer:1", "private": false, "group": false],
