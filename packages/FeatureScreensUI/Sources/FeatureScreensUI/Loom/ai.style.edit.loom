@@ -68,8 +68,10 @@ on primary() {
     let trimmedInstructions = trim(instructions)
     if trimmedName == "" || utf16(trimmedName) > (titleMax ?? 12) {
         ui.shake("name")
+        ui.focus("name")
     } else if trimmedInstructions == "" || utf16(trimmedInstructions) > (promptMax ?? 1024) {
         ui.shake("instructions")
+        ui.focus("instructions")
     } else if fileId == "" {
         ui.shake("icon")
     } else if styleId != "" && opened == fields() {
