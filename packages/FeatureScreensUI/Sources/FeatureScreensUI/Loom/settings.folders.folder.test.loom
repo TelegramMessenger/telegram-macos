@@ -343,19 +343,33 @@ test "Remove looks the same for included and excluded chats" {
     expectCall("ui.menu", args: ["peerMenuPicked", [["title": "Remove", "id": ["exclude", "201"], "icon": "menu_delete", "destructive": true]]], count: 1)
 }
 
-test "Create of a folder that gets no answer gives the button back after 30 seconds" {
+test "Create waits for the first answer even after the connection warning" {
     scenario("slowReply")
     set(data: [...data, "isNew": true, "changed": true], title: "Weekend")
     handle("done")
     advance(29999)
     expect(saving && doneBar.loading)
     advance(1)
-    expect(!saving && !doneBar.loading && doneBar.enabled && hasDraft() && title == "Weekend")
+    expect(saving && doneBar.loading && hasDraft() && title == "Weekend")
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
-    handle("done")
-    expectCall("folderEditor.save", count: 2)
+    handle("primary")
+    handle("submit", args: ["name"])
+    expectCall("folderEditor.save", count: 1)
     advance(15000)
-    expectCall("ui.done", count: 0)
+    expectCall("ui.done", count: 1)
+    expect(!hasDraft())
+}
+
+test "a refused creation can be tried again and leaves no connection warning" {
+    scenario("refused")
+    set(data: [...data, "isNew": true, "changed": true], title: "Weekend")
+    handle("primary")
+    advance(500)
+    expect(!saving && !doneBar.loading && hasDraft() && title == "Weekend")
+    handle("primary")
+    expectCall("folderEditor.save", count: 2)
+    advance(30000)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 0)
 }
 
 test "the name's emoji button opens the picker at itself" {
