@@ -4,6 +4,7 @@ use crate::crease;
 use crate::cursor::{ByteCursor, key};
 use crate::error::Error;
 use crate::math::{IDENTITY, Vec3};
+use crate::numbers::{decimal, is_space};
 use crate::parallel::{parts, share};
 use crate::payload::{Lighting, Material};
 use crate::polygon;
@@ -81,45 +82,543 @@ fn append(count: usize, words: &mut ByteCursor, values: &mut Vec<f32>) {
     }
 }
 
-fn more_positions(cursor: &mut ByteCursor, source: &mut MeshSource, limit: usize, threads: usize) {
-    const BATCH: usize = 1 << 16;
-    if threads == 1 {
-        return;
+#[inline(always)]
+fn byte_mask(word: u64, byte: u8) -> u64 {
+    let pattern = word ^ (u64::from(byte) * 0x0101_0101_0101_0101);
+    pattern.wrapping_sub(0x0101_0101_0101_0101) & !pattern & 0x8080_8080_8080_8080
+}
+
+#[inline(always)]
+fn skip_eol(bytes: &[u8], mut index: usize) -> usize {
+    if index < bytes.len() && bytes[index] == 13 {
+        index += 1;
     }
-    let bytes = cursor.bytes;
-    let mut lines = Vec::new();
-    let remaining = (limit - source.vertex_count()).min(BATCH);
-    while lines.len() < remaining && bytes[cursor.offset..].starts_with(b"v ") {
-        let mut comment = None;
-        let Some(line) = cursor.line_with_comment(&mut comment) else { break };
-        if bytes[line.end - 1] == b'\\' {
-            cursor.offset = line.start;
+    if index < bytes.len() && bytes[index] == 10 {
+        index += 1;
+    }
+    index
+}
+
+#[inline(always)]
+fn find_eol(bytes: &[u8], mut index: usize) -> usize {
+    let end = bytes.len();
+    while index + 8 <= end {
+        let mut raw = [0u8; 8];
+        raw.copy_from_slice(&bytes[index..index + 8]);
+        let word = u64::from_le_bytes(raw);
+        let hit = byte_mask(word, 10) | byte_mask(word, 13);
+        if hit != 0 {
+            return index + (hit.trailing_zeros() / 8) as usize;
+        }
+        index += 8;
+    }
+    while index < end {
+        let byte = bytes[index];
+        if byte == 10 || byte == 13 {
+            return index;
+        }
+        index += 1;
+    }
+    end
+}
+
+#[inline(always)]
+fn find_plain_line(bytes: &[u8], start: usize, mut index: usize) -> Option<(usize, usize)> {
+    let end = bytes.len();
+    while index + 8 <= end {
+        let mut raw = [0u8; 8];
+        raw.copy_from_slice(&bytes[index..index + 8]);
+        let word = u64::from_le_bytes(raw);
+        let hit = byte_mask(word, 10) | byte_mask(word, 13) | byte_mask(word, 35);
+        if hit != 0 {
+            let pos = index + (hit.trailing_zeros() / 8) as usize;
+            let byte = bytes[pos];
+            if byte == 35 || (pos > start && bytes[pos - 1] == b'\\') {
+                return None;
+            }
+            return Some((pos, skip_eol(bytes, pos)));
+        }
+        index += 8;
+    }
+    while index < end {
+        let byte = bytes[index];
+        if byte == 35 {
+            return None;
+        }
+        if byte == 10 || byte == 13 {
+            if index > start && bytes[index - 1] == b'\\' {
+                return None;
+            }
+            return Some((index, skip_eol(bytes, index)));
+        }
+        index += 1;
+    }
+    if end > start && bytes[end - 1] == b'\\' {
+        return None;
+    }
+    Some((end, end))
+}
+
+fn is_line_start(bytes: &[u8], at: usize) -> bool {
+    at == 0 || bytes[at - 1] == 10 || (bytes[at - 1] == 13 && bytes.get(at) != Some(&10))
+}
+
+fn scan_plain_run(bytes: &[u8], start: usize, prefix: &[u8], limit: usize) -> (usize, usize) {
+    let mut at = start;
+    let mut lines = 0usize;
+    let prefix_len = prefix.len();
+    while lines < limit && bytes[at..].starts_with(prefix) {
+        let Some((_, next)) = find_plain_line(bytes, at, at + prefix_len) else {
             break;
-        }
-        lines.push(line.start + 2..comment.unwrap_or(line.end));
+        };
+        at = next;
+        lines += 1;
     }
-    let count = parts(threads, lines.len(), 4096);
-    if count == 1 || lines.len() < 256 {
-        for line in lines {
-            append(3, &mut ByteCursor::within(bytes, line), &mut source.positions);
+    (at, lines)
+}
+
+fn split_lines(bytes: &[u8], start: usize, end: usize, count: usize) -> Vec<usize> {
+    let mut bounds = Vec::with_capacity(count + 1);
+    bounds.push(start);
+    let len = end - start;
+    for part in 1..count {
+        let prev = *bounds.last().unwrap_or(&start);
+        let rough = start + len * part / count;
+        let split = if rough > prev && is_line_start(bytes, rough) {
+            rough
+        } else {
+            skip_eol(bytes, find_eol(bytes, rough.max(prev))).min(end)
+        };
+        if split > prev && split < end {
+            bounds.push(split);
         }
+    }
+    bounds.push(end);
+    bounds
+}
+
+#[inline(always)]
+fn is_h_space(byte: u8) -> bool {
+    byte == 32 || byte == 9 || byte == 11 || byte == 12
+}
+
+#[inline(always)]
+fn parse_vector_line<const N: usize>(bytes: &[u8], start: usize, end: usize, out: &mut Vec<f32>) -> usize {
+    let mut at = start;
+    let mut parsed = [0.0f32; N];
+    for slot in &mut parsed {
+        while at < end && is_h_space(bytes[at]) {
+            at += 1;
+        }
+        if at >= end || bytes[at] == 10 || bytes[at] == 13 {
+            out.extend_from_slice(&parsed);
+            return skip_eol(bytes, at).min(end);
+        }
+        let saved = at;
+        if let Some(value) = decimal(bytes, &mut at, end)
+            && value.to_bits() & 0x1fff_ffff != 0x1000_0000
+            && (value == 0.0 || value.abs() >= 1e-30)
+        {
+            *slot = value as f32;
+        } else {
+            let eol = find_eol(bytes, saved).min(end);
+            let mut full = ByteCursor::within(bytes, start..eol);
+            append(N, &mut full, out);
+            return skip_eol(bytes, eol).min(end);
+        }
+    }
+    out.extend_from_slice(&parsed);
+    while at < end && is_h_space(bytes[at]) {
+        at += 1;
+    }
+    if at >= end || bytes[at] == 10 || bytes[at] == 13 {
+        return skip_eol(bytes, at).min(end);
+    }
+    skip_eol(bytes, find_eol(bytes, at).min(end)).min(end)
+}
+
+fn parse_vector_range<const N: usize>(
+    bytes: &[u8],
+    start: usize,
+    end: usize,
+    prefix_len: usize,
+    out: &mut Vec<f32>,
+) {
+    let mut at = start;
+    while at < end {
+        at = parse_vector_line::<N>(bytes, at + prefix_len, end, out);
+    }
+}
+
+fn more_vectors<const N: usize>(
+    cursor: &mut ByteCursor,
+    prefix: &[u8],
+    values: &mut Vec<f32>,
+    limit: usize,
+    threads: usize,
+) {
+    let bytes = cursor.bytes;
+    let start = cursor.offset;
+    let remaining = limit.saturating_sub(values.len() / N);
+    if remaining == 0 || !bytes[start..].starts_with(prefix) {
         return;
     }
-    let start = source.positions.len();
-    source.positions.resize(start + lines.len() * 3, 0.0);
-    let per = lines.len().div_ceil(count);
-    std::thread::scope(|scope| {
-        for (lines, values) in lines.chunks(per).zip(source.positions[start..].chunks_mut(per * 3)) {
-            share(scope, move || {
-                for (line, point) in lines.iter().zip(values.as_chunks_mut::<3>().0) {
-                    let mut words = ByteCursor::within(bytes, line.clone());
-                    for value in point {
-                        *value = words.float_in(words.end).unwrap_or(0.0);
-                    }
+    let prefix_len = prefix.len();
+    if threads == 1 {
+        let mut at = start;
+        let mut done = 0usize;
+        let end = bytes.len();
+        while done < remaining && bytes[at..].starts_with(prefix) {
+            let saved_len = values.len();
+            let mut pos = at + prefix_len;
+            let mut ok = true;
+            let mut parsed = [0.0f32; N];
+            for slot in &mut parsed {
+                while pos < end && is_h_space(bytes[pos]) {
+                    pos += 1;
                 }
+                if pos >= end || bytes[pos] == 10 || bytes[pos] == 13 {
+                    if pos > at && bytes[pos - 1] == b'\\' {
+                        ok = false;
+                    }
+                    break;
+                }
+                if let Some(value) = decimal(bytes, &mut pos, end)
+                    && value.to_bits() & 0x1fff_ffff != 0x1000_0000
+                    && (value == 0.0 || value.abs() >= 1e-30)
+                {
+                    *slot = value as f32;
+                } else {
+                    ok = false;
+                    break;
+                }
+            }
+            if ok {
+                while pos < end && is_h_space(bytes[pos]) {
+                    pos += 1;
+                }
+                if (pos >= end || bytes[pos] == 10 || bytes[pos] == 13) && !(pos > at && bytes[pos - 1] == b'\\') {
+                    values.extend_from_slice(&parsed);
+                    at = skip_eol(bytes, pos);
+                    done += 1;
+                    continue;
+                }
+            }
+            values.truncate(saved_len);
+            let Some((eol, next)) = find_plain_line(bytes, at, at + prefix_len) else {
+                break;
+            };
+            parse_vector_line::<N>(bytes, at + prefix_len, eol, values);
+            at = next;
+            done += 1;
+        }
+        cursor.offset = at;
+        return;
+    }
+    let (end, lines) = scan_plain_run(bytes, start, prefix, remaining);
+    cursor.offset = end;
+    let count = parts(threads, lines, 8192);
+    if count <= 1 {
+        values.reserve(lines * N);
+        parse_vector_range::<N>(bytes, start, end, prefix_len, values);
+        return;
+    }
+    let bounds = split_lines(bytes, start, end, count);
+    if bounds.len() <= 2 {
+        values.reserve(lines * N);
+        parse_vector_range::<N>(bytes, start, end, prefix_len, values);
+        return;
+    }
+    let mut chunks: Vec<Vec<f32>> = Vec::new();
+    chunks.resize_with(bounds.len() - 1, Vec::new);
+    std::thread::scope(|scope| {
+        let (first, rest) = chunks.split_first_mut().unwrap();
+        for (slot, pair) in rest.iter_mut().zip(bounds[1..].windows(2)) {
+            let (chunk_start, chunk_end) = (pair[0], pair[1]);
+            share(scope, move || {
+                let mut out = Vec::with_capacity(((chunk_end - chunk_start) / 20 + 1) * N);
+                parse_vector_range::<N>(bytes, chunk_start, chunk_end, prefix_len, &mut out);
+                *slot = out;
             });
         }
+        first.reserve(((bounds[1] - bounds[0]) / 20 + 1) * N);
+        parse_vector_range::<N>(bytes, bounds[0], bounds[1], prefix_len, first);
     });
+    let total: usize = chunks.iter().map(Vec::len).sum();
+    values.reserve(total);
+    for chunk in chunks {
+        values.extend_from_slice(&chunk);
+    }
+}
+
+struct FaceChunk {
+    corners: Vec<Corner>,
+    added: usize,
+    error: Option<Error>,
+}
+
+fn parse_face_words(
+    words: &mut ByteCursor,
+    source: &MeshSource,
+    corner_limit: usize,
+    remaining: usize,
+    out: &mut Vec<Corner>,
+    face: &mut Vec<Corner>,
+    points: &mut Vec<Vec3>,
+) -> Result<usize, Error> {
+    if corner_limit >= 3
+        && let Some(w0) = words.word()
+    {
+        let c0 = corner(w0, words, source).ok_or(Error::Malformed)?;
+        let Some(w1) = words.word() else { return Ok(0) };
+        let c1 = corner(w1, words, source).ok_or(Error::Malformed)?;
+        let Some(w2) = words.word() else { return Ok(0) };
+        let c2 = corner(w2, words, source).ok_or(Error::Malformed)?;
+        if let Some(w3) = words.word() {
+            if corner_limit == 3 {
+                return Err(Error::TooComplex);
+            }
+            face.clear();
+            face.push(c0);
+            face.push(c1);
+            face.push(c2);
+            face.push(corner(w3, words, source).ok_or(Error::Malformed)?);
+            while let Some(word) = words.word() {
+                if face.len() >= corner_limit {
+                    return Err(Error::TooComplex);
+                }
+                face.push(corner(word, words, source).ok_or(Error::Malformed)?);
+            }
+            let tri_corners = (face.len() - 2) * 3;
+            if tri_corners > remaining {
+                return Err(Error::TooComplex);
+            }
+            points.clear();
+            for c in face.iter() {
+                let index = c.position as usize;
+                points.push(if index < source.vertex_count() {
+                    [
+                        source.positions[index * 3],
+                        source.positions[index * 3 + 1],
+                        source.positions[index * 3 + 2],
+                    ]
+                } else {
+                    [0.0; 3]
+                });
+            }
+            polygon::triangles(points, |a, b, c| {
+                out.push(face[a]);
+                out.push(face[b]);
+                out.push(face[c]);
+            });
+            return Ok(tri_corners);
+        }
+        if 3 > remaining {
+            return Err(Error::TooComplex);
+        }
+        out.extend_from_slice(&[c0, c1, c2]);
+        return Ok(3);
+    }
+    if corner_limit < 3 && words.word().is_some() {
+        return Err(Error::TooComplex);
+    }
+    Ok(0)
+}
+
+#[inline(always)]
+fn run_in(bytes: &[u8], at: &mut usize, end: usize) -> Option<(u32, usize)> {
+    let start = *at;
+    let mut value = 0u32;
+    while *at < end {
+        let digit = bytes[*at].wrapping_sub(b'0');
+        if digit >= 10 {
+            break;
+        }
+        if *at - start == 9 {
+            return None;
+        }
+        value = value * 10 + u32::from(digit);
+        *at += 1;
+    }
+    Some((value, *at - start))
+}
+
+#[inline(always)]
+fn quick_corner_step(bytes: &[u8], at: &mut usize, end: usize) -> Option<Option<Corner>> {
+    let mut index = *at;
+    let (position, length) = run_in(bytes, &mut index, end)?;
+    if length == 0 {
+        return None;
+    }
+    let (mut texcoord, mut normal) = (ABSENT, ABSENT);
+    if index < end && bytes[index] == b'/' {
+        index += 1;
+        let (value, length) = run_in(bytes, &mut index, end)?;
+        if length > 0 && value != 0 {
+            texcoord = value - 1;
+        }
+        if index < end && bytes[index] == b'/' {
+            index += 1;
+            let (value, length) = run_in(bytes, &mut index, end)?;
+            if length > 0 && value != 0 {
+                normal = value - 1;
+            }
+        }
+    }
+    if index < end && !is_space(bytes[index]) {
+        return None;
+    }
+    *at = index;
+    Some((position != 0).then(|| Corner { position: position - 1, normal, texcoord }))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn parse_face_range(
+    bytes: &[u8],
+    start: usize,
+    end: usize,
+    source: &MeshSource,
+    corner_limit: usize,
+    mut remaining: usize,
+    out: &mut Vec<Corner>,
+    face: &mut Vec<Corner>,
+    points: &mut Vec<Vec3>,
+) -> Result<usize, Error> {
+    let mut at = start;
+    let mut total = 0usize;
+    while at < end {
+        let mut pos = at + 2;
+        if corner_limit >= 3 {
+            let mut tri = [Corner { position: 0, normal: ABSENT, texcoord: ABSENT }; 3];
+            let mut fast = true;
+            for slot in &mut tri {
+                while pos < end && is_h_space(bytes[pos]) {
+                    pos += 1;
+                }
+                match quick_corner_step(bytes, &mut pos, end) {
+                    Some(Some(c)) => *slot = c,
+                    _ => {
+                        fast = false;
+                        break;
+                    }
+                }
+            }
+            if fast {
+                while pos < end && is_h_space(bytes[pos]) {
+                    pos += 1;
+                }
+                if pos >= end || bytes[pos] == 10 || bytes[pos] == 13 {
+                    if 3 > remaining {
+                        return Err(Error::TooComplex);
+                    }
+                    out.extend_from_slice(&tri);
+                    total += 3;
+                    remaining -= 3;
+                    at = skip_eol(bytes, pos).min(end);
+                    continue;
+                }
+            }
+        }
+        let eol = find_eol(bytes, at + 2).min(end);
+        let mut words = ByteCursor::within(bytes, at + 2..eol);
+        let added = parse_face_words(&mut words, source, corner_limit, remaining, out, face, points)?;
+        total += added;
+        remaining -= added;
+        at = skip_eol(bytes, eol).min(end);
+    }
+    Ok(total)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn more_faces(
+    cursor: &mut ByteCursor,
+    source: &MeshSource,
+    corner_limit: usize,
+    corner_count: &mut usize,
+    target: &mut Vec<Corner>,
+    threads: usize,
+    face: &mut Vec<Corner>,
+    points: &mut Vec<Vec3>,
+) -> Result<(), Error> {
+    let bytes = cursor.bytes;
+    let start = cursor.offset;
+    if !bytes[start..].starts_with(b"f ") {
+        return Ok(());
+    }
+    if threads == 1 {
+        let mut at = start;
+        let mut remaining = corner_limit.saturating_sub(*corner_count);
+        while bytes[at..].starts_with(b"f ") {
+            let Some((eol, next)) = find_plain_line(bytes, at, at + 2) else {
+                break;
+            };
+            let mut words = ByteCursor::within(bytes, at + 2..eol);
+            let added = parse_face_words(&mut words, source, corner_limit, remaining, target, face, points)?;
+            *corner_count += added;
+            remaining -= added;
+            at = next;
+        }
+        cursor.offset = at;
+        return Ok(());
+    }
+    let (end, lines) = scan_plain_run(bytes, start, b"f ", corner_limit.max(1));
+    cursor.offset = end;
+    let count = parts(threads, lines, 4096);
+    let bounds = if count > 1 { split_lines(bytes, start, end, count) } else { Vec::new() };
+    if bounds.len() <= 2 {
+        let remaining = corner_limit.saturating_sub(*corner_count);
+        let added = parse_face_range(bytes, start, end, source, corner_limit, remaining, target, face, points)?;
+        *corner_count += added;
+        return Ok(());
+    }
+    let remaining_limit = corner_limit.saturating_sub(*corner_count);
+    let run_chunk = |chunk_start: usize, chunk_end: usize| -> FaceChunk {
+        let mut corners = Vec::with_capacity(((chunk_end - chunk_start) / 24 + 1) * 3);
+        let mut local_face = Vec::new();
+        let mut local_points = Vec::new();
+        match parse_face_range(
+            bytes,
+            chunk_start,
+            chunk_end,
+            source,
+            corner_limit,
+            remaining_limit,
+            &mut corners,
+            &mut local_face,
+            &mut local_points,
+        ) {
+            Ok(added) => FaceChunk { corners, added, error: None },
+            Err(error) => FaceChunk { corners, added: 0, error: Some(error) },
+        }
+    };
+    let mut chunks: Vec<FaceChunk> = Vec::new();
+    chunks.resize_with(bounds.len() - 1, || FaceChunk { corners: Vec::new(), added: 0, error: None });
+    std::thread::scope(|scope| {
+        let (first, rest) = chunks.split_first_mut().unwrap();
+        for (slot, pair) in rest.iter_mut().zip(bounds[1..].windows(2)) {
+            let (chunk_start, chunk_end) = (pair[0], pair[1]);
+            share(scope, move || *slot = run_chunk(chunk_start, chunk_end));
+        }
+        *first = run_chunk(bounds[0], bounds[1]);
+    });
+    let mut total_corners = 0usize;
+    for (chunk, pair) in chunks.iter().zip(bounds.windows(2)) {
+        let remaining = corner_limit.saturating_sub(*corner_count + total_corners);
+        if chunk.error.is_some() {
+            let mut scratch = Vec::new();
+            parse_face_range(bytes, pair[0], pair[1], source, corner_limit, remaining, &mut scratch, face, points)?;
+        }
+        if chunk.added > remaining {
+            return Err(Error::TooComplex);
+        }
+        total_corners += chunk.added;
+    }
+    target.reserve(total_corners);
+    for chunk in chunks {
+        target.extend_from_slice(&chunk.corners);
+    }
+    *corner_count += total_corners;
+    Ok(())
 }
 
 fn index_of(words: &ByteCursor, part: Range<usize>, count: usize) -> Option<u32> {
@@ -288,54 +787,43 @@ pub fn read(bytes: &[u8], assembly: &mut Assembly) -> Result<(), Error> {
                     return Err(Error::TooComplex);
                 }
                 append(3, &mut words, &mut source.positions);
-                more_positions(&mut cursor, &mut source, limits.max_vertices, assembly.threads());
+                more_vectors::<3>(&mut cursor, b"v ", &mut source.positions, limits.max_vertices, assembly.threads());
             }
             NORMAL => {
                 if source.normals.len() / 3 >= corner_limit {
                     return Err(Error::TooComplex);
                 }
                 append(3, &mut words, &mut source.normals);
+                more_vectors::<3>(&mut cursor, b"vn ", &mut source.normals, corner_limit, assembly.threads());
             }
             TEXCOORD => {
                 if source.texcoords.len() / 2 >= corner_limit {
                     return Err(Error::TooComplex);
                 }
                 append(2, &mut words, &mut source.texcoords);
+                more_vectors::<2>(&mut cursor, b"vt ", &mut source.texcoords, corner_limit, assembly.threads());
             }
             POLYGON => {
-                face.clear();
-                while let Some(word) = words.word() {
-                    if face.len() >= corner_limit {
-                        return Err(Error::TooComplex);
-                    }
-                    face.push(corner(word, &words, &source).ok_or(Error::Malformed)?);
-                }
-                if face.len() < 3 {
-                    continue;
-                }
-                corner_count += (face.len() - 2) * 3;
-                if corner_count > corner_limit {
-                    return Err(Error::TooComplex);
-                }
-                let target = &mut groups[group].corners;
-                if face.len() == 3 {
-                    target.extend_from_slice(&face);
-                    continue;
-                }
-                points.clear();
-                for corner in &face {
-                    let index = corner.position as usize;
-                    points.push(if index < source.vertex_count() {
-                        [source.positions[index * 3], source.positions[index * 3 + 1], source.positions[index * 3 + 2]]
-                    } else {
-                        [0.0; 3]
-                    });
-                }
-                polygon::triangles(&points, |a, b, c| {
-                    target.push(face[a]);
-                    target.push(face[b]);
-                    target.push(face[c]);
-                });
+                let remaining = corner_limit.saturating_sub(corner_count);
+                corner_count += parse_face_words(
+                    &mut words,
+                    &source,
+                    corner_limit,
+                    remaining,
+                    &mut groups[group].corners,
+                    &mut face,
+                    &mut points,
+                )?;
+                more_faces(
+                    &mut cursor,
+                    &source,
+                    corner_limit,
+                    &mut corner_count,
+                    &mut groups[group].corners,
+                    assembly.threads(),
+                    &mut face,
+                    &mut points,
+                )?;
             }
             USE_MATERIAL => {
                 let name = rest(&words);
