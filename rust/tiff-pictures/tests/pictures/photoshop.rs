@@ -321,3 +321,41 @@ fn damaged_files_are_refused_or_drawn_without_harm() {
         }
     }
 }
+
+#[test]
+fn embedded_linear_gray_profile_reaches_tiff_and_photoshop() {
+    let mut profile = vec![0u8; 160];
+    let parts: [(usize, &[u8]); 9] = [
+        (3, &[160]),
+        (16, b"GRAYXYZ "),
+        (36, b"acsp"),
+        (131, &[1]),
+        (132, b"kTRC"),
+        (139, &[144]),
+        (143, &[14]),
+        (144, b"curv"),
+        (155, &[1, 1]),
+    ];
+    for (place, bytes) in parts {
+        profile[place..place + bytes.len()].copy_from_slice(bytes);
+    }
+    let levels = [0u8, 46, 128, 255];
+    let linear = [0u8, 118, 188, 255];
+    for (embedded, expected) in [(&[][..], levels), (&profile[..], linear), (&profile[..profile.len() - 1], levels)] {
+        let mut tiff = crate::writer::Writer::new(4, 1, vec![levels.to_vec()]);
+        if !embedded.is_empty() {
+            let values: Vec<i64> = embedded.iter().map(|byte| i64::from(*byte)).collect();
+            tiff = tiff.with(34675, &values);
+        }
+        let photoshop = Writer {
+            height: 1,
+            resources: vec![(1039, embedded.to_vec())],
+            ..Writer::new(1, 8, vec![levels.to_vec()])
+        };
+        let wanted: Vec<[u8; 4]> = expected.into_iter().map(|value| [value, value, value, 255]).collect();
+        let tiff_pixels = crate::pixels(&tiff.file()).unwrap();
+        let flat: Vec<u8> = wanted.iter().copied().flatten().collect();
+        assert_eq!(tiff_pixels, flat);
+        assert_eq!(pixels(&photoshop.file()).as_deref(), Some(&wanted[..]));
+    }
+}

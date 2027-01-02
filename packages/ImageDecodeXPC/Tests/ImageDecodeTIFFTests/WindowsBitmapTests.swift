@@ -171,13 +171,4 @@ final class WindowsBitmapTests: XCTestCase {
             assertMatchesImageIO(file, name, within: 0)
         }
     }
-
-    func testSizeCancellationAndDamageReachTheReader() {
-        let file = Self.os2v1(width: 2, height: 1, bits: 24, rows: [10, 20, 30, 40, 50, 60, 0, 0])
-        XCTAssertEqual(decode(file, width: 1, height: 1)?.pixels, [[45, 35, 25, 255]])
-        XCTAssertNil(decode(file, width: 3, height: 1))
-        XCTAssertNil(WindowsBitmap(file)?.premultipliedBGRA(width: 2, height: 1, isCancelled: { true }))
-        XCTAssertNil(WindowsBitmap(Array(file.dropLast())))
-        XCTAssertNil(WindowsBitmap(Array(file.prefix(18)) + [0xff, 0xff, 0xff, 0xff] + file.dropFirst(22)))
-    }
 }

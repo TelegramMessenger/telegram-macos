@@ -75,7 +75,7 @@
   "packages/ImageCanvasUI:sources": 6532,
   "packages/ImageCanvasUI:tests": 3374,
   "packages/ImageDecodeXPC:sources": 5436,
-  "packages/ImageDecodeXPC:tests": 8345,
+  "packages/ImageDecodeXPC:tests": 8246,
   "packages/InAppSettings:sources": 2641,
   "packages/InAppSettings:tests": 862,
   "packages/InlineStickerLayer:sources": 1054,
