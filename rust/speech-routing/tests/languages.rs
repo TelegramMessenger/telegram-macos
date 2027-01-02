@@ -138,6 +138,13 @@ fn suggested_languages_keep_their_order_before_the_language_of_the_chat() {
 }
 
 #[test]
+fn norwegian_filipino_and_hebrew_are_listened_to_by_their_old_codes() {
+    let locales = Locales::new(&["en_US", "fil_PH", "he_IL", "nb_NO"], &["en-US"]);
+    assert_eq!(locales.automatic(&["no"], "iw"), ["nb_NO", "he_IL", "en_US"]);
+    assert_eq!(locales.automatic(&[], "tl"), ["fil_PH", "en_US"]);
+}
+
+#[test]
 fn a_flag_is_of_the_region() {
     for (id, expected) in [("en_GB", "🇬🇧"), ("ru-RU", "🇷🇺"), ("zh-Hant-TW", "🇹🇼"), ("zh_CN", "🇨🇳")]
     {

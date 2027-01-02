@@ -484,17 +484,21 @@ impl<'a> Locales<'a> {
         let mut stack = [0u8; 64];
         for &name in suggested {
             let key = normalized_into(name, &mut stack);
-            if let Some(idx) = self.resolved_index(&key) {
+            if let Some(idx) = self.resolved_index(&key).or_else(|| self.resolved_index(alias(&key)?)) {
                 push_index(idx);
             }
         }
         if !chat.is_empty() {
-            let chat_key = normalized_into(chat, &mut stack);
-            let chat_lang = language(&chat_key);
+            let key = normalized_into(chat, &mut stack);
+            let chat_key = match self.resolved_index(&key) {
+                None => alias(&key).unwrap_or(&key),
+                Some(_) => &key,
+            };
+            let chat_lang = language(chat_key);
             let regional = self.system.iter().find(|(sys, _)| sys.lang(arena) == chat_lang);
             let resolved = match regional {
                 Some((_, idx)) => *idx,
-                None => self.resolved_index(&chat_key),
+                None => self.resolved_index(chat_key),
             };
             if let Some(idx) = resolved {
                 push_index(idx);
