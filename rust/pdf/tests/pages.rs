@@ -192,6 +192,16 @@ fn the_function_of_a_mesh_is_applied_between_its_corners() {
 }
 
 #[test]
+fn a_note_of_a_switched_off_layer_is_not_drawn_without_an_appearance() {
+    let note = "<</Subtype/Highlight/OC 5 0 R/Rect[0 0 2 2]/QuadPoints[0 2 2 2 0 0 2 0]/C[0 0 1]>>";
+    let data = page("", "", &format!("/Annots[{note}]"), "5 0 obj<</Type/OCG/Name(A)>>endobj");
+    let off = "/Pages 2 0 R/OCProperties<</OCGs[5 0 R]/D<</OFF[5 0 R]>>>>>>";
+    let data = String::from_utf8(data).unwrap().replace("/Pages 2 0 R>>", off);
+    let mut doc = Document::open(data.as_bytes(), &()).unwrap();
+    assert_eq!(doc.pixels(0, 4, 2).unwrap(), WHITE.repeat(8));
+}
+
+#[test]
 fn a_dotted_line_keeps_its_first_dot() {
     let data = page("0 0 0 RG 0.6 w 1 J [0 1.2] 0 d 0.5 1 m 3.5 1 l S", "", "", "");
     let mut doc = Document::open(&data, &()).unwrap();

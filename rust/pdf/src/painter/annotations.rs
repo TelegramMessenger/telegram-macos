@@ -37,6 +37,7 @@ impl<'a> Painter<'_, 'a> {
             let Some(note) = self.file.dictionary(Some(object)) else { continue };
             if self.file.integer(note.get("F")).unwrap_or(0) & 0x22 != 0
                 || self.file.name(note.get("Subtype")).as_deref() == Some(b"Popup")
+                || self.is_hidden(note.get("OC"))
             {
                 continue;
             }
@@ -55,9 +56,6 @@ impl<'a> Painter<'_, 'a> {
                 continue;
             };
             let Some(frame) = self.file.bounds(look.dictionary.get("BBox")) else { continue };
-            if self.is_hidden(note.get("OC")) {
-                continue;
-            }
             let corners = frame.corners().map(|p| Matrix(self.file.matrix(look.dictionary.get("Matrix"))).apply(p));
             let xs = corners.map(|p| p[0]);
             let ys = corners.map(|p| p[1]);
