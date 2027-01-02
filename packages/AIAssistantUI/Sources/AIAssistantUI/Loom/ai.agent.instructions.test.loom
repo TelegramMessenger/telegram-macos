@@ -58,3 +58,26 @@ test "a refused Save moves the keyboard to the instructions" {
     expectCall("ui.shake", args: ["instructions"], count: 1)
     expectCall("ui.focus", args: ["instructions"], count: 1)
 }
+
+test "an instructions save that gets no answer can be tried again after 30 seconds" {
+    set(agentId: 3, name: "Scout", instructions: "Look")
+    handle("save")
+    expectCall("ai.saveAgent", count: 1)
+    advance(29999)
+    expect(saving)
+    advance(1)
+    expect(!saving)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("save")
+    expectCall("ai.saveAgent", count: 2)
+}
+
+test "an answer that comes in time keeps the instructions save timeout quiet" {
+    set(agentId: 3, name: "Scout", instructions: "Look")
+    handle("save")
+    advance(10000)
+    handle("saved", args: ["", ["id": 7, "name": "Scout"]])
+    advance(30000)
+    expectCall("ui.info", count: 0)
+    expectCall("ui.done", count: 1)
+}
