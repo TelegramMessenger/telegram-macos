@@ -16,7 +16,7 @@ cuts ruby 276 0 bf65cf1801f652f3
 cuts sql 312 0 41e48710c18f4ab1
 cuts swift 348 0 3511499724230654
 cuts typescript 312 4 6dc67eb48ab35a7b
-cuts yaml 144 0 efa46a9c0be975f9
+cuts yaml 144 0 9621e5b6a7a1b7e3
 depth and node limits 224 82 8d7c54b0832b1469
 grammars 1 0 d80d6caea7dc7eec
 language abap 24 0 f6ef86172aa242c5
@@ -469,9 +469,9 @@ language xquery 24 0 230f3afdbebe3d1c
 language xsd 24 0 8432488b560ec4ba
 language xsl 24 0 8432488b560ec4ba
 language xslt 24 0 8432488b560ec4ba
-language yaml 24 0 931568b58b535f90
+language yaml 24 0 c39965218c0faf61
 language yang 24 0 3ef450bad97fc2ff
-language yml 24 0 931568b58b535f90
+language yml 24 0 c39965218c0faf61
 language zig 24 0 fdac001bd1d901a8
 language zsh 24 0 c517277cbfc704f6
 long code 108 17 3a7cfe210e7562b4
@@ -492,7 +492,7 @@ random code 1 ruby 60 0 329fd28f73e5ad6b
 random code 1 sql 60 0 6fbdfb057760319a
 random code 1 swift 60 0 a288449457098ada
 random code 1 typescript 60 0 422eae3ddc9656d4
-random code 1 yaml 60 0 aaf54236d5ebeb
+random code 1 yaml 60 0 a82e1fa439c978b1
 random patterns 1 21000 3397 3cb07c2598f88933
 recovery 3000 0 fddc6504d9dbe4b9
 replies 19923 19190 7a4b8dfb62be6a97
