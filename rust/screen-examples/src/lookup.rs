@@ -1026,7 +1026,7 @@ impl OwnedIndex {
                 suggestions,
             };
         }
-        let mut seen: HashSet<&str> = HashSet::new();
+        let mut seen = ScreenSet::default();
         let mut unique = Vec::new();
         for key in &keys {
             if let Some(entry) = self.keys.get(key.as_ref()) {
@@ -1064,7 +1064,7 @@ impl OwnedIndex {
             }
             seen.len()
         } else {
-            let shown_set: Option<HashSet<&str>> = (examples.len() > 8)
+            let shown_set: Option<ScreenSet> = (examples.len() > 8)
                 .then(|| examples.iter().map(|example| example.screen.as_ref()).collect());
             seen.clear();
             for key in &keys {
