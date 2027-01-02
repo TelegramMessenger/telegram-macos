@@ -212,7 +212,7 @@ extension ChatHistoryMediaModeTests {
                 return grouped([m0, m1], info: musicInfo, render: render)
             }
             func fileAlbum(_ texts: [String], _ render: ChatItemRenderType) -> ChatHistoryEntry {
-                grouped(texts.enumerated().map { idx, text in groupMsg(Int32(30 + idx), info: fileInfo, media: localTestFile(Int64(30 + idx), mime: "application/pdf", attributes: [.FileName(fileName: "r\(idx).pdf")]), text: text) }, info: fileInfo, render: render)
+                grouped(texts.enumerated().map { idx, text in groupMsg(Int32(30 + idx), info: fileInfo, media: localTestFile(Int64(30 + idx), mime: idx == 1 ? "image/webp" : "application/pdf", attributes: [.FileName(fileName: "r\(idx).pdf")]), text: text) }, info: fileInfo, render: render)
             }
 
             for render: ChatItemRenderType in [.bubble, .list] {

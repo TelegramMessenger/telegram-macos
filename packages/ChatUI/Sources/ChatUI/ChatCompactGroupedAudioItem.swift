@@ -50,7 +50,7 @@ final class ChatCompactGroupedAudioItem: ChatCompactMediaHostedItem, ChatCompact
             switch ChatLayoutUtils.contentKind(for: file) {
             case .music: kind = .music
             case .voice: kind = .voice
-            case .file: kind = .file
+            case .file, .sticker: kind = .file
             default: return nil
             }
             files.append((message, file, kind))
