@@ -22,6 +22,16 @@ export func lineBox(f, m) {
     ]
 }
 
+export func flowBox(f, m, runs) {
+    let box = lineBox(f, m)
+    let script = regexMatches(plainOf(runs), "[ؠ-ۿݐ-ݿࡰ-ࣉﭐ-﷿ﹰ-ﻼ]")
+    let extra = script ? max(0, ceil(f.size * 1.242 * 1.2) - box.height) : 0
+    let up = script ? max(1, floor(extra / 2)) : 0
+    let down = script ? max(1, extra - floor(extra / 2)) : 0
+    return mergeRecord(box, ["height": box.height + extra, "top": box.top + up - extra / 2,
+        "bottom": box.bottom + down - extra / 2, "baseline": box.baseline + up])
+}
+
 component ArticleFlowText(spans, font, ink, align, box = nil, selectable = false, lineHeight = 1.32, design = "default", blockId = nil) {
     if box != nil {
         ArticleRichParagraph(spans: spans, size: font.size, weight: font.weight, design: design, lineHeight: box.height, ink: ink, align: align)
@@ -37,7 +47,7 @@ export func flowAlign(runs, rtl) = rtl || text.rightToLeft(plainOf(runs)) ? "tra
 component ArticleFlowBlock(b, fonts, colors, rtl, selectable = false) {
     let f = fonts[textStyle(b.style, b.level)]
     ArticleFlowText(spans: styled(b.runs, f, colors, false), font: f, ink: f.color, align: flowAlign(b.runs, rtl),
-        box: lineBox(f, fontMetrics(f, false)), selectable: selectable, design: fontDesign(f, false), blockId: b.id)
+        box: flowBox(f, fontMetrics(f, false), b.runs), selectable: selectable, design: fontDesign(f, false), blockId: b.id)
 }
 
 export func listRTL(b, rtl) = rtl || b.listRTL == true
@@ -51,7 +61,7 @@ component FlowMarker(item, number, font, colors, m, box) {
 
 component ArticleFlowListItem(item, number, font, colors, rtl, selectable = false) {
     let m = fontMetrics(font, false)
-    let box = lineBox(font, m)
+    let box = flowBox(font, m, item.runs)
     let right = listRTL(item, rtl)
     HStack(spacing: 0, alignment: .top) {
         if !right { FlowMarker(item: item, number: number, font: font, colors: colors, m: m, box: box) }
