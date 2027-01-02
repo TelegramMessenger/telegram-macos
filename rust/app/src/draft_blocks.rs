@@ -1,5 +1,6 @@
 use loom_bridge::{LoomBridgeAnswer, bytes};
 use telegram_draft_blocks::{Block, Format, Mark, Style, convert as make_blocks};
+use telegram_formulas::article_formulas;
 
 struct Reader<'a> {
     rest: &'a [u8],
@@ -35,8 +36,25 @@ fn push_u64(out: &mut Vec<u8>, value: u64) {
     out.extend_from_slice(&value.to_le_bytes());
 }
 
-pub fn convert(_: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
+pub fn convert(task: u64, input: &[u8]) -> LoomBridgeAnswer {
+    bytes(|| match task {
+        0 => blocks(input),
+        1 => formulas(input),
+        _ => None,
+    })
+}
+
+fn formulas(input: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    for found in article_formulas(&[std::str::from_utf8(input).ok()?]) {
+        for value in [found.range.start, found.range.end, found.latex.start, found.latex.end] {
+            push_u64(&mut out, value as u64);
+        }
+    }
+    Some(out)
+}
+
+fn blocks(input: &[u8]) -> Option<Vec<u8>> {
         let mut reader = Reader { rest: input };
         let unit_count = reader.len()?;
         let byte_count = unit_count.checked_mul(2)?;
@@ -120,7 +138,6 @@ pub fn convert(_: u64, input: &[u8]) -> LoomBridgeAnswer {
             }
         }
         Some(out)
-    })
 }
 
 #[cfg(test)]
@@ -167,5 +184,15 @@ mod tests {
         let mut bad = input.clone();
         bad[8 + 6 + 8] = 11;
         assert!(answer_id(convert(0, &bad)).is_none());
+        assert!(answer_id(convert(2, &input)).is_none());
+    }
+
+    #[test]
+    fn formulas_answer_byte_ranges_and_refuse_broken_text() {
+        let answer = |text: &str| find::<Vec<u8>>(answer_id(convert(1, text.as_bytes())).unwrap()).unwrap();
+        let words = |values: &[u64]| values.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>();
+        assert_eq!(*answer("é $x^2$ and $$ y $$"), words(&[3, 8, 4, 7, 13, 20, 16, 17]));
+        assert!(answer("$5 and $10").is_empty());
+        assert!(answer_id(convert(1, &[b'$', 0xff])).is_none());
     }
 }

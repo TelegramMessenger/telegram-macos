@@ -751,78 +751,23 @@ public func extractingAIFormulas(_ blocks: [Block]) -> [Block] {
 }
 
 private func extractingFormulaRuns(_ runs: [TextRun]) -> [TextRun] {
-    var out: [TextRun] = []
-    for run in runs {
-        guard run.attributes.formula == nil, run.attributes.emoji == nil, !run.attributes.inlineCode else { out.append(run); continue }
-        let segments = latexSegments(in: run.text)
-        guard segments.contains(where: { $0.latex != nil }) else { out.append(run); continue }
-        for segment in segments {
-            if let latex = segment.latex {
-                var a = run.attributes; a.formula = latex
-                out.append(TextRun(text: "\u{FFFC}", attributes: a))
-            } else if !segment.text.isEmpty {
-                out.append(TextRun(text: segment.text, attributes: run.attributes))
-            }
+    runs.flatMap { run -> [TextRun] in
+        let text = Array(run.text.utf8)
+        guard run.attributes.formula == nil, run.attributes.emoji == nil, !run.attributes.inlineCode,
+              let found = telegram_draft_blocks(1, text, text.count).bytes, !found.isEmpty, found.count.isMultiple(of: 32) else { return [run] }
+        var out: [TextRun] = [], done = 0
+        func plain(to end: Int) {
+            if end > done { out.append(TextRun(text: String(decoding: text[done ..< end], as: UTF8.self), attributes: run.attributes)) }
         }
-    }
-    return out
-}
-
-private struct LatexSegment {
-    let text: String
-    let latex: String?
-}
-
-private func latexSegments(in text: String) -> [LatexSegment] {
-    let chars = Array(text)
-    var segments: [LatexSegment] = []
-    var plain = ""
-    var i = 0
-    func flushPlain() {
-        if !plain.isEmpty { segments.append(LatexSegment(text: plain, latex: nil)); plain = "" }
-    }
-    func findCloser(_ first: Character, _ second: Character?, from: Int, allowNewlines: Bool) -> Int? {
-        var j = from
-        let width = second == nil ? 1 : 2
-        while j <= chars.count - width {
-            if chars[j] == "\\" && first != "\\" { j += 2; continue }
-            if !allowNewlines && chars[j] == "\n" { return nil }
-            if chars[j] == first, second == nil || (j + 1 < chars.count && chars[j + 1] == second) { return j }
-            j += 1
+        for start in stride(from: 0, to: found.count, by: 32) {
+            let at = (0 ..< 4).map { field in (0 ..< 8).reduce(0) { $0 | Int(found[start + field * 8 + $1]) << ($1 * 8) } }
+            plain(to: at[0])
+            var attributes = run.attributes
+            attributes.formula = String(decoding: text[at[2] ..< at[3]], as: UTF8.self)
+            out.append(TextRun(text: "\u{FFFC}", attributes: attributes))
+            done = at[1]
         }
-        return nil
+        plain(to: text.count)
+        return out
     }
-    func isInlineLatex(_ content: String) -> Bool {
-        guard !content.isEmpty, content.count <= 200,
-              let first = content.first, let last = content.last, !first.isWhitespace, !last.isWhitespace else { return false }
-        return content.contains(where: { "\\^_{}=".contains($0) }) || content.count <= 3
-    }
-    func emitLatex(_ latex: String, next: Int) -> Bool {
-        guard !latex.isEmpty else { return false }
-        flushPlain()
-        segments.append(LatexSegment(text: "", latex: latex))
-        i = next
-        return true
-    }
-    while i < chars.count {
-        let c = chars[i]
-        if c == "\\", i + 1 < chars.count {
-            let next = chars[i + 1]
-            if (next == "[" || next == "("), let end = findCloser("\\", next == "[" ? "]" : ")", from: i + 2, allowNewlines: true),
-               emitLatex(String(chars[(i + 2)..<end]).trimmingCharacters(in: .whitespacesAndNewlines), next: end + 2) { continue }
-            if next == "$" { plain.append("\\$"); i += 2; continue }
-        } else if c == "$" {
-            if i + 1 < chars.count, chars[i + 1] == "$" {
-                if let end = findCloser("$", "$", from: i + 2, allowNewlines: true),
-                   emitLatex(String(chars[(i + 2)..<end]).trimmingCharacters(in: .whitespacesAndNewlines), next: end + 2) { continue }
-            } else if let end = findCloser("$", nil, from: i + 1, allowNewlines: false), end + 1 == chars.count || ![chars[i + 1], chars[end + 1]].allSatisfy(("0" ... "9").contains) {
-                let content = String(chars[(i + 1)..<end])
-                if isInlineLatex(content), emitLatex(content.trimmingCharacters(in: .whitespaces), next: end + 1) { continue }
-            }
-        }
-        plain.append(c)
-        i += 1
-    }
-    flushPlain()
-    return segments
 }
