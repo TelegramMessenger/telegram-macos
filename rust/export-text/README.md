@@ -40,6 +40,8 @@ let free = name.names(LengthUnit::Bytes).find(|name| !folder.join(name).exists()
 
 The templates are the files in `packages/ChatExportUI/Sources/ChatExport/Templates`, there is no second copy.
 
+A text of somebody else that shares a line with the page's own words (a poll answer before its votes, a forwarded name, a sender before `via @bot`, a checklist item) and a poll question stand in `<bdi>`, so a right-to-left text keeps our words where they are. Swift didn't write these tags.
+
 ## Tests
 
 `tests/swift/answers.txt` holds a hash of what Swift writes for every letter in use and for 6,000 random inputs, a part of them damaged. `EXPORT_TEXT_CASES` names a file for the inputs, `EXPORT_TEXT_ANSWERS` one with other answers, `EXPORT_TEXT_SEED` and `EXPORT_TEXT_COUNT` choose other inputs.

@@ -41,7 +41,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
 
         XCTAssertTrue(first.contains("<title>A &amp; &lt;B&gt;</title>"))
         XCTAssertTrue(first.contains("<div class=\"subtitle details\">2 &quot;people&quot;</div>"))
-        XCTAssertTrue(first.contains("{{title}} &amp; &lt;A&gt; <span class=\"details\">via @bot&lt;1&gt;</span>"))
+        XCTAssertTrue(first.contains("<bdi>{{title}} &amp; &lt;A&gt;</bdi> <span class=\"details\">via @bot&lt;1&gt;</span>"))
         XCTAssertTrue(first.contains("class=\"message default clearfix joined\" id=\"message2\""))
         XCTAssertTrue(first.contains("href=\"#go_to_message20\" onclick=\"return GoToMessage(20)\""))
         XCTAssertTrue(first.contains("<b>Rendered text</b>"))
@@ -102,7 +102,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
                 isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0
             )
             let page = try String(decoding: exportedPage(textHtml: "", media: [.poll(poll)]), as: UTF8.self)
-            XCTAssertTrue(page.contains("<div class=\"question bold\">Lunch?</div>\n<div class=\"details\">\(details)</div>"))
+            XCTAssertTrue(page.contains("<div class=\"question bold\"><bdi>Lunch?</bdi></div>\n<div class=\"details\">\(details)</div>"))
         }
     }
 
@@ -114,8 +114,8 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         )
         let media = ExportMediaRender.checklist(todo)
         let page = try String(decoding: exportedPage(textHtml: "", media: [media]), as: UTF8.self)
-        XCTAssertTrue(page.contains("<div class=\"question bold\">Trip &lt;b&gt;&amp;</div>\n<div class=\"details\">Checklist</div>"))
-        XCTAssertTrue(page.contains("<div class=\"answer\">&#9745; Book &lt;b&gt;&amp;</div>\n<div class=\"answer\">&#9744; Pack</div>"))
+        XCTAssertTrue(page.contains("<div class=\"question bold\"><bdi>Trip &lt;b&gt;&amp;</bdi></div>\n<div class=\"details\">Checklist</div>"))
+        XCTAssertTrue(page.contains("<div class=\"answer\">&#9745; <bdi>Book &lt;b&gt;&amp;</bdi></div>\n<div class=\"answer\">&#9744; <bdi>Pack</bdi></div>"))
 
         guard case let .checklist(title, items) = media else { return XCTFail() }
         let json = ChatExportHtmlWriter.checklistJSON(title: title, items: items)

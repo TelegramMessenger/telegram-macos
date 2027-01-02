@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use telegram_export_text::{JsonText, Node, chat_json, chat_page};
+use telegram_export_text::{JsonText, Node, chat_json, chat_media, chat_message, chat_page};
 
 fn decode(hex: &str) -> Vec<u8> {
     if hex == "-" {
@@ -376,4 +376,47 @@ fn animated_stickers_show_their_preview_image() {
     }
     let html = sticker("stickers/d.tgs", None);
     assert!(html.contains("href=\"stickers/d.tgs\"") && !html.contains("src=\"stickers/d.tgs\""), "{html}");
+}
+
+#[test]
+fn texts_beside_the_pages_own_words_keep_their_own_direction() {
+    let mut poll = vec![0, 10];
+    field(&mut poll, "מה עדיף?");
+    field(&mut poll, "12 votes");
+    poll.extend([0, 1]);
+    poll.extend(1u32.to_le_bytes());
+    field(&mut poll, "קפה");
+    field(&mut poll, "7 votes");
+    let html = String::from_utf8(chat_media(&poll).unwrap()).unwrap();
+    assert!(html.contains("<bdi>מה עדיף?</bdi>"), "{html}");
+    assert!(html.contains("- <bdi>קפה</bdi> <span class=\"details\">7 votes</span>"), "{html}");
+
+    let mut list = vec![0, 11];
+    field(&mut list, "רשימה");
+    list.extend(1u32.to_le_bytes());
+    field(&mut list, "חלב (2)");
+    list.push(0);
+    let html = String::from_utf8(chat_media(&list).unwrap()).unwrap();
+    assert!(html.contains("&#9744; <bdi>חלב (2)</bdi>"), "{html}");
+
+    let mut message = 1i32.to_le_bytes().to_vec();
+    field(&mut message, "דוד (HR)");
+    message.extend(0i64.to_le_bytes());
+    field(&mut message, "ד");
+    message.push(0);
+    field(&mut message, "1 January 2027");
+    field(&mut message, "12:00");
+    message.push(0);
+    for value in ["gif", "محمد (تهران)"] {
+        message.push(1);
+        field(&mut message, value);
+    }
+    message.push(0);
+    message.extend(0u32.to_le_bytes());
+    field(&mut message, "");
+    message.push(0);
+    message.extend(0u32.to_le_bytes());
+    let html = String::from_utf8(chat_message(&message, 0, false).unwrap()).unwrap();
+    assert!(html.contains("<bdi>דוד (HR)</bdi> <span class=\"details\">via @gif</span>"), "{html}");
+    assert!(html.contains("Forwarded from <bdi>محمد (تهران)</bdi></div>"), "{html}");
 }
