@@ -1,10 +1,80 @@
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::{Arc, Weak};
 use telegram_sticker_frames::{decode, encode};
 
 pub const DEFAULT_CACHE_BYTES: usize = 32 * 1024 * 1024;
 const ENTRY_OVERHEAD: usize = 128;
 const SURFACE_OVERHEAD: usize = 96;
+
+/// A cheap multiplicative hasher for the cache maps. The keys are the cache's own and never come from a peer, and
+/// nothing reads the iteration order of the maps.
+#[derive(Default)]
+struct FastHasher {
+    hash: u64,
+}
+
+impl FastHasher {
+    const K: u64 = 0x517c_c1b7_2722_0a95;
+
+    #[inline(always)]
+    fn mix(&mut self, word: u64) {
+        self.hash = (self.hash.rotate_left(5) ^ word).wrapping_mul(Self::K);
+    }
+}
+
+impl Hasher for FastHasher {
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.hash
+    }
+
+    #[inline]
+    fn write(&mut self, mut bytes: &[u8]) {
+        while let Some((word, rest)) = bytes.split_first_chunk::<8>() {
+            self.mix(u64::from_ne_bytes(*word));
+            bytes = rest;
+        }
+        if let Some((word, rest)) = bytes.split_first_chunk::<4>() {
+            self.mix(u64::from(u32::from_ne_bytes(*word)));
+            bytes = rest;
+        }
+        if let Some((word, rest)) = bytes.split_first_chunk::<2>() {
+            self.mix(u64::from(u16::from_ne_bytes(*word)));
+            bytes = rest;
+        }
+        if let Some(&byte) = bytes.first() {
+            self.mix(u64::from(byte));
+        }
+    }
+
+    #[inline(always)]
+    fn write_u8(&mut self, value: u8) {
+        self.mix(u64::from(value));
+    }
+
+    #[inline(always)]
+    fn write_u32(&mut self, value: u32) {
+        self.mix(u64::from(value));
+    }
+
+    #[inline(always)]
+    fn write_i32(&mut self, value: i32) {
+        self.mix(value as u32 as u64);
+    }
+
+    #[inline(always)]
+    fn write_u64(&mut self, value: u64) {
+        self.mix(value);
+    }
+
+    #[inline(always)]
+    fn write_usize(&mut self, value: usize) {
+        self.mix(value as u64);
+    }
+}
+
+type FastMap<K, V> = HashMap<K, V, BuildHasherDefault<FastHasher>>;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct CacheKey {
@@ -40,9 +110,9 @@ pub struct FrameCache {
     used: usize,
     tick: u64,
     next_blob_id: u64,
-    entries: HashMap<CacheKey, CachedFrame>,
-    surfaces: HashMap<(String, u32, u32), SurfaceState>,
-    blob_refs: HashMap<u64, (usize, usize)>,
+    entries: FastMap<CacheKey, CachedFrame>,
+    surfaces: FastMap<(String, u32, u32), SurfaceState>,
+    blob_refs: FastMap<u64, (usize, usize)>,
 }
 
 impl Default for FrameCache {
@@ -58,9 +128,9 @@ impl FrameCache {
             used: 0,
             tick: 0,
             next_blob_id: 0,
-            entries: HashMap::new(),
-            surfaces: HashMap::new(),
-            blob_refs: HashMap::new(),
+            entries: FastMap::default(),
+            surfaces: FastMap::default(),
+            blob_refs: FastMap::default(),
         }
     }
 
