@@ -355,7 +355,8 @@ func giftIcon(name, dark) = "theme:" + giftIconAssets[name] + (dark ? ":black" :
 
 func quickActionTile(id, title, action, locked) {
     let dark = (action.backdropLightness ?? 1) > 0.8
-    let style = mergeRecord(giftQuickActionFont, ["color": dark ? "#000000cc" : "#ffffffcc"])
+    let long = text.measure(title, giftQuickActionFont, 200)[0] > (locked ? 76 : 96)
+    let style = mergeRecord(giftQuickActionFont, ["size": long ? 12 : 13, "color": dark ? "#000000cc" : "#ffffffcc"])
     let titleSpan = giftSpan(style, locked ? title + " " : title, nil)
     let lockSpan = giftSpan(style, giftEmojiPlaceholder, "theme:Icon_EmojiLock:" + (dark ? "black" : "white") + ":0.8")
     return ["id": id, "label": title, "icon": giftIcon(id, dark),

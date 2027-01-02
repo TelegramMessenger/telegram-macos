@@ -1170,7 +1170,7 @@
     },
     "GiftActionTile": {
       "family": "stars", "version": 1, "protected": false,
-      "summary": "An action tile in the gift NFT header (transfer, wear, sell, share, unlist): an icon or spinner over a one-line caption, on glass or a solid fill. Tapping emits tileAction with the tile id.",
+      "summary": "An action tile in the gift NFT header (transfer, wear, sell, share, unlist): an icon or spinner over a caption of one or two lines, on glass or a solid fill. Tapping emits tileAction with the tile id.",
       "parameters": ["id", "icon", "title", "label", "glass = true", "tint = nil", "fill = \"\"", "busy = false"],
       "events": {"tileAction": [1]}, "ids": [], "roles": ["button"], "sizes": {},
       "sample": "id: \"transfer\", icon: \"icon.giftTransfer\", title: [[\"text\": \"Transfer\"]], label: \"Transfer\", glass: true, tint: nil, fill: \"\", busy: false"

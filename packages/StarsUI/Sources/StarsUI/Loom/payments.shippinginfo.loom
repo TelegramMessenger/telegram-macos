@@ -209,7 +209,7 @@ on close() {
 
 component ShippingField(text, id, label, placeholder) {
     HStack(spacing: 4, alignment: .top) {
-        Label(text: label).lineLimit(1).frame(width: 100).accessibility(role: "none")
+        Label(text: label).lineLimit(2).frame(width: 100).accessibility(role: "none").id(id + "Label")
         PlainTextInput(text: text, placeholder: placeholder).limit(fieldLimit(id)).fillWidth().id(id).accessibility(label)
             .onChange { emit("input", id, newValue) }.onTap { emit("submit", id) }
     }.padding(leading: 14, top: 12, bottom: 11, trailing: 14).fillWidth()

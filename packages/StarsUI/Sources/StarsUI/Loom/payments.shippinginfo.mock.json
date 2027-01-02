@@ -31,6 +31,14 @@
         "phone": "+1 408 555 0100"
       }
     },
+    "longLabels": {
+      "height": 1000,
+      "strings": { "CheckoutInfo.ShippingInfoCity": "Населений пункт" },
+      "state": {
+        "address1": "1 Infinite Loop",
+        "city": "Cupertino"
+      }
+    },
     "address": {
       "state": {
         "address1": "",

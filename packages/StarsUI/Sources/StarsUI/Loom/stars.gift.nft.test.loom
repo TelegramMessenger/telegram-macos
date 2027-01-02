@@ -489,6 +489,15 @@ test "generic-table table rows" {
     expect(element("row.owner").frame.y < element("row.giftText").frame.y)
 }
 
+test "a caption longer than its tile goes on in a second line under the icon" {
+    fixture("long-action-tiles")
+    expect(element("actionTitle.unlist").text == "Aus dem Verkauf nehmen")
+    expect(element("actionTitle.unlist").frame.height == 2 * element("actionTitle.wear").frame.height)
+    expect(element("actionTitle.unlist").frame.width <= element("action.unlist").frame.width)
+    expect(element("actionTitle.unlist").frame.y - element("action.unlist").frame.y == 26)
+    expect(element("actionTitle.wear").frame.y - element("action.wear").frame.y == 34)
+}
+
 test "managed-action-tiles quick actions" {
     fixture("managed-action-tiles")
     expect(element("header").frame.height == 278 + (element("dismiss").frame.x > element("header").frame.width / 2 ? -4 : 0))
