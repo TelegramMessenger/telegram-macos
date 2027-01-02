@@ -96,7 +96,7 @@ impl<'a> Batch<'a> {
             page.scanned += 1;
             newest = newest.max(message.timestamp);
 
-            let body = Body::new(text, &mut buffer, fold_greek);
+            let body = Body::new(text, &mut buffer, fold_greek).for_terms(needles.len());
             let mut hits = needles
                 .iter()
                 .enumerate()

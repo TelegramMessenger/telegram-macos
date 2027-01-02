@@ -243,6 +243,26 @@ fn search_finds_a_conjunct_written_with_a_zero_width_joiner() {
 }
 
 #[test]
+fn a_pasted_catalog_list_matches_each_reference_after_a_long_intro() {
+    let query = (0..60).map(|id| format!("ref{id:03}")).collect::<Vec<_>>().join(" ");
+    let intro = "🏷️ Stock available for delivery. ".repeat(105);
+    let mut text = String::new();
+    let messages: Vec<_> = (0..100)
+        .map(|i| {
+            let start = text.len();
+            text.push_str(&format!("{i}: {intro}{query}"));
+            assert!(text[start..].encode_utf16().count() <= 4096);
+            Message { text: start..text.len(), ..Message::default() }
+        })
+        .collect();
+    let batch = Batch::new(&text, &messages).unwrap();
+    let page = batch.search(&Search { query: &query, ..Search::default() });
+    assert_eq!(page.scanned, 100);
+    assert_eq!(page.next_offset, Some(30));
+    assert!(page.hits.iter().all(|hit| hit.terms.len() == 60 && hit.snippet.contains("ref000")));
+}
+
+#[test]
 fn repeated_street_names_rank_the_same_on_the_first_page_in_either_spelling() {
     let mixed = "Straße ".repeat(40);
     let upper = "STRASSE ".repeat(40);
