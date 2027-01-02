@@ -55,13 +55,13 @@ final class LottieRenderFailureTests: XCTestCase {
         XCTAssertFalse(render(renderers[limit], 1))
         XCTAssertNil(make("new"))
         XCTAssertEqual(helpers.launchCount(of: name), limit)
-        XCTAssertFalse(pool.client.isPoisoned(LottieIsolatedClient.policyKey(for: Data("\(limit)".utf8))))
+        XCTAssertEqual(pool.frameSource.block(LottieIsolatedClient.policyKey(for: Data("\(limit)".utf8)))?.isPoisoned, false)
     }
 
     func testInstallKeepsOnePoolSoItsBlocksSurvive() {
         let first = LottieRenderPool.install()
-        first.client.recordFailure(-1, "test")
+        first.frameSource.blame(-1, .crashed, crash: 0, while: "opening it")
         XCTAssertTrue(LottieRenderPool.install() === first && LottieRenderPool.shared === first)
-        XCTAssertEqual(LottieRenderPool.shared?.client.failureCount(-1), 1)
+        XCTAssertEqual(LottieRenderPool.shared?.frameSource.block(-1)?.isTerminal, true)
     }
 }

@@ -1,6 +1,5 @@
 import Foundation
 import PlatformServices
-import TelegramRust
 
 public final class LottieIsolatedClient {
     public typealias Completion<Value> = (Result<Value, IsolatedServiceError>) -> Void
@@ -23,11 +22,9 @@ public final class LottieIsolatedClient {
 
     private static let timeout: TimeInterval = 30
     package static let maximumFrameBytesInFlight = 64 << 20
-    package static let failuresBeforePoisoned = 3
     public var log: ((String) -> Void)?
-    package var clock: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    weak var source: LottieFrameSource?
     private let service: () -> IsolatedService
-    private let policyHandle: UInt64
     private let lock = NSLock()
     private var live: Set<LottieIsolatedAnimation> = []
     private var pending = 0
@@ -38,42 +35,12 @@ public final class LottieIsolatedClient {
 
     public init(service: @escaping () -> IsolatedService = { Platform.current.isolatedService(.lottieRender) }) {
         self.service = service
-        self.policyHandle = telegram_render_policy_open(0, [0], 0).object ?? 0
     }
-
-    deinit { if policyHandle != 0 { _ = loom_bridge_free(policyHandle) } }
 
     package static func policyKey(for input: Data) -> Int {
         var hasher = Hasher()
         hasher.combine(input)
         return hasher.finalize()
-    }
-
-    package func failureCount(_ key: Int) -> Int { Int(policyQuery(2, key, clock())) }
-    package func hasTerminalFailure(_ key: Int) -> Bool { policyQuery(4, key) != 0 }
-    package func isPoisoned(_ key: Int) -> Bool { policyQuery(5, key, clock()) != 0 }
-    package func recordCleanLoop(_ key: Int, since: TimeInterval) {
-        _ = policyStep(11, key) {
-            $0.put(since)
-            $0.put(clock())
-        }
-    }
-
-    package func recordFailure(_ key: Int, _ reason: String = "failure") {
-        _ = policyEmit(9, key) {
-            $0.put(false)
-            $0.put(Int64(0))
-            $0.put(clock())
-            $0.put(reason)
-        }
-    }
-
-    package func recordSlowRender(_ key: Int, duration: TimeInterval, frames: Int32) -> Bool {
-        policyEmit(10, key) {
-            $0.put(duration)
-            $0.put(frames)
-            $0.put(clock())
-        }
     }
 
     public func isLive(_ animation: LottieIsolatedAnimation) -> Bool {
@@ -97,17 +64,14 @@ public final class LottieIsolatedClient {
     public func open(_ input: Data, options: LottieRenderOptions = LottieRenderOptions(),
                      completion: @escaping Completion<LottieIsolatedAnimation>) -> IsolatedRequestHandle? {
         let key = Self.policyKey(for: input)
-        guard options.isValid, let encoded = try? JSONEncoder().encode(options), !isPoisoned(key) else {
+        guard options.isValid, let encoded = try? JSONEncoder().encode(options) else {
             completion(.failure(.invalidRequest))
             return nil
         }
         return submit(.open(input: input, options: encoded), key: key, while: "opening it") { [self] result in
             completion(result.flatMap { body in
                 guard let animation = LottieIsolatedAnimation(body, key: key) else { return .failure(.invalidReply) }
-                guard lock.withLock({ live.insert(animation).inserted }) else { return .failure(.invalidReply) }
-                guard hasTerminalFailure(key) else { return .success(animation) }
-                close(animation)
-                return .failure(.invalidRequest)
+                return lock.withLock { live.insert(animation).inserted } ? .success(animation) : .failure(.invalidReply)
             })
         }
     }
@@ -209,18 +173,7 @@ public final class LottieIsolatedClient {
             }
             return self.losses
         }
-        guard let key else { return }
-        let kind: UInt8
-        switch error {
-        case .crashed, .timeLimitExceeded, .invalidReply: kind = 1
-        case .connectionLost, .protocolViolation: kind = 2
-        default: return
-        }
-        _ = policyEmit(6, key, kind: kind) {
-            $0.put(Int64(losses))
-            $0.put(clock())
-            $0.put(activity)
-        }
+        if let key { source?.blame(key, error, crash: losses, while: activity) }
     }
 
     private func makeLease(_ service: IsolatedService) -> IsolatedLease {
@@ -237,27 +190,5 @@ public final class LottieIsolatedClient {
             defer { lease = pending > 0 ? makeLease(service) : nil }
             return lease
         }
-    }
-
-    private func policyQuery(_ op: UInt8, _ key: Int, _ now: TimeInterval? = nil) -> Int64 {
-        policyStep(op, key) { if let now { $0.put(now) } }.flatMap { IsolatedReader.read(Data($0), { try $0.integer() }) } ?? 0
-    }
-
-    private func policyStep(_ op: UInt8, _ key: Int, kind: UInt8? = nil, _ fill: (inout IsolatedWriter) -> Void) -> [UInt8]? {
-        guard policyHandle != 0 else { return nil }
-        let input = Array(IsolatedWriter.write {
-            $0.put(op)
-            if let kind { $0.put(kind) }
-            $0.put(Int64(key))
-            fill(&$0)
-        })
-        return telegram_render_policy_step(policyHandle, input, input.count).bytes
-    }
-
-    private func policyEmit(_ op: UInt8, _ key: Int, kind: UInt8? = nil, _ fill: (inout IsolatedWriter) -> Void) -> Bool {
-        guard let bytes = policyStep(op, key, kind: kind, fill),
-              let text = IsolatedReader.read(Data(bytes), { r in try r.bool() ? try r.string(maximum: 4096) : nil }) ?? nil else { return false }
-        log?(text)
-        return true
     }
 }

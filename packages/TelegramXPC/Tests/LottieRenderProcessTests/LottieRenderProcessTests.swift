@@ -135,6 +135,9 @@ final class LottieRenderProcessTests: XCTestCase {
     func testAFullHelperRefusesMoreWithoutBlameAndOpensThemWhenOthersClose() throws {
         let pool = pool(service()), data = try file("menu_apps"), size = Size(512, 512), local = try local(data)
         let large = try json(data) + Data(repeating: UInt8(ascii: " "), count: 4 << 20), key = LottieIsolatedClient.policyKey(for: large)
+        let lock = NSLock()
+        var notes: [String] = []
+        pool.client.log = { note in lock.withLock { notes.append(note) } }
         let playing = try (0 ..< 4).map { _ in try XCTUnwrap(make(pool, data: data)) }
         var others: [LottieFrameSourceSession] = []
         while others.count < 200, let next = make(pool, data: large) { others.append(next) }
@@ -151,8 +154,8 @@ final class LottieRenderProcessTests: XCTestCase {
             let expected = try frame(local, index, size)
             for renderer in current { XCTAssertEqual(frame(renderer, index, size), expected) }
         }
-        XCTAssertEqual(pool.client.failureCount(key), 0)
-        XCTAssertFalse(pool.client.isPoisoned(key))
+        XCTAssertEqual(lock.withLock { notes }, [])
+        XCTAssertEqual(pool.frameSource.block(key)?.isPoisoned, false)
         others.removeLast(8)
         awaitTrue("opened after others closed") { make(pool, data: large) != nil }
         XCTAssertEqual(backend.launches, 1)
@@ -328,9 +331,9 @@ final class LottieRenderProcessTests: XCTestCase {
     }
 
     func testAFileThatAlwaysEndsTheHelperIsBlockedAndOthersStillPlay() throws {
-        let pool = pool(service()), client = pool.client, fatal = empty("fatal"), rounds = LottieIsolatedClient.failuresBeforePoisoned * 2
+        let pool = pool(service()), client = pool.client, fatal = empty("fatal"), key = LottieIsolatedClient.policyKey(for: fatal), rounds = 6
         for round in 1 ... rounds {
-            XCTAssertFalse(client.isPoisoned(LottieIsolatedClient.policyKey(for: fatal)))
+            XCTAssertEqual(pool.frameSource.block(key)?.isPoisoned, false)
             XCTAssertNoThrow(try outcome { client.warmUp(completion: $0) }.get())
             let process = try stop(), lost = expectation(description: "lost")
             client.open(fatal) { result in
@@ -342,7 +345,7 @@ final class LottieRenderProcessTests: XCTestCase {
             wait(for: [lost], timeout: 30)
             XCTAssertEqual(backend.launches, round)
         }
-        XCTAssertTrue(client.isPoisoned(LottieIsolatedClient.policyKey(for: fatal)))
+        XCTAssertEqual(pool.frameSource.block(key)?.isPoisoned, true)
         XCTAssertNil(make(pool, data: fatal))
         XCTAssertEqual([backend.launches, backend.sent(fatal)], [rounds, rounds])
         let data = try file("menu_bookmark"), renderer = try XCTUnwrap(make(pool, data: data))

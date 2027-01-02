@@ -53,9 +53,9 @@ public final class LottieFrameSource: FrameSourceProviding {
     private var requests: [UInt64: (key: String, cache: CacheSpec?)] = [:]
     private var animations: [Int64: LottieIsolatedAnimation] = [:]
     private var mediaSessions: [Int64: FrameSourceMediaSession] = [:]
-    private var freshlyOpened: Set<Int64> = []
     private var sinks: [WeakSink] = []
     package var idleParkDelay: TimeInterval = 2.0
+    package var clock: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
 
     public convenience init(client: LottieIsolatedClient) {
         self.init(client: client, maxInFlight: IsolatedHelper.lottieRender.maximumConcurrentRequests)
@@ -68,6 +68,7 @@ public final class LottieFrameSource: FrameSourceProviding {
             if let cacheBytes { $0.put(UInt32(max(0, cacheBytes))) }
         })
         handle = telegram_frame_source_open(0, bytes, bytes.count).object ?? 0
+        client.source = self
     }
 
     deinit { if handle != 0 { _ = loom_bridge_free(handle) } }
@@ -102,14 +103,20 @@ public final class LottieFrameSource: FrameSourceProviding {
         lock.withLock { (inputs.values.compactMap(\.loader).count, inputs.values.compactMap(\.loaded).count) }
     }
 
-    package func hasTerminalFailure(key: String) -> Bool {
-        guard let policyKey = lock.withLock({ inputs[key]?.policyKey }) else { return false }
-        return client.hasTerminalFailure(policyKey)
+    package func hasTerminalFailure(key: String) -> Bool { block(key)?.isTerminal == true }
+    package func isPoisoned(key: String) -> Bool { block(key)?.isPoisoned == true }
+    private func block(_ key: String) -> (isPoisoned: Bool, isTerminal: Bool)? { lock.withLock { inputs[key]?.policyKey }.flatMap(block) }
+    package func block(_ policyKey: Int) -> (isPoisoned: Bool, isTerminal: Bool)? {
+        call(encode(22) { $0.put(Int64(policyKey)) }).map { ($0[0] != 0, $0[1] != 0) }
     }
 
-    package func isPoisoned(key: String) -> Bool {
-        guard let policyKey = lock.withLock({ inputs[key]?.policyKey }) else { return false }
-        return client.isPoisoned(policyKey)
+    func blame(_ policyKey: Int, _ error: IsolatedServiceError, crash: Int, while activity: String) {
+        send(21) {
+            $0.put(Self.code(error))
+            $0.put(Int64(policyKey))
+            $0.put(Int64(crash))
+            $0.put(activity)
+        }
     }
 
     public func register(_ descriptor: FrameSourceDescriptor, load: @escaping FrameSourceLoader) -> FrameSourceRegistration? {
@@ -128,7 +135,7 @@ public final class LottieFrameSource: FrameSourceProviding {
 
     private func register(_ source: FrameSourceResolved, maximumOutputSize: Int) -> FrameSourceRegistration? {
         guard maximumOutputSize > 0, maximumOutputSize <= LottieRenderLimits.maximumJSONSize else { return nil }
-        let input = Self.encode(1) { Self.write(source.descriptor, to: &$0) }
+        let input = encode(1) { Self.write(source.descriptor, to: &$0) }
         guard let (key, token) = lock.withLock({ () -> (String, UInt64)? in
             guard let reply = call(input), let key = IsolatedReader.read(Data(reply), { try $0.string(maximum: Self.maximumStringBytes) }) else { return nil }
             nextToken += 1
@@ -181,7 +188,8 @@ public final class LottieFrameSource: FrameSourceProviding {
 
     private func storeCache(_ spec: CacheSpec, raw: Data, mirror: Bool) -> Data? {
         guard handle != 0 else { return nil }
-        var input = Self.specBytes(spec, extraCapacity: 1 + raw.count)
+        var input = Self.specBytes(spec)
+        input.reserveCapacity(input.count + 1 + raw.count)
         input.append(0)
         input.append(contentsOf: raw)
         if mirror {
@@ -193,7 +201,7 @@ public final class LottieFrameSource: FrameSourceProviding {
     }
 
     private func unregister(_ key: String, token: UInt64) {
-        let input = Self.encode(12) { $0.put(key) }
+        let input = encode(12) { $0.put(key) }
         lock.withLock {
             loaders[key]?.removeAll { $0.0 == token }
             if loaders[key]?.isEmpty == true {
@@ -213,21 +221,25 @@ public final class LottieFrameSource: FrameSourceProviding {
         }.forEach(deliver)
     }
 
-    private func send(_ op: UInt8, attaching sink: FrameSourceSink? = nil, pixels: (UInt64, Data)? = nil, onReopenMismatch: (() -> Void)? = nil, _ fill: (inout IsolatedWriter) -> Void) {
-        let input = Self.encode(op, fill)
+    private func send(_ op: UInt8, attaching sink: FrameSourceSink? = nil, pixels: (UInt64, Data)? = nil, pruning: Bool = false, _ fill: (inout IsolatedWriter) -> Void) {
+        var input = encode(op, fill)
         lock.lock()
         if let sink { sinks.append(WeakSink(value: sink)) }
+        if pruning {
+            let dead = animations.filter { !client.isLive($0.value) }.map(\.key)
+            dead.forEach { animations.removeValue(forKey: $0) }
+            input += IsolatedWriter.write { $0.put(dead) { $0.put($1) } }
+        }
         guard let bytes = call(input) else {
             lock.unlock()
             return
         }
         var actions: [() -> Void] = []
         var replies: [() -> Void] = []
-        var mismatched = false
         let maxStr = Self.maximumStringBytes
         let parsed = IsolatedReader.read(Data(bytes)) { r -> Bool in
             func str(_ r: inout IsolatedReader) throws -> String { try r.string(maximum: maxStr) }
-            _ = try r.array(maximum: 4096) { r -> Int in
+            _ = try r.array(maximum: bytes.count) { r -> Int in
                 switch try r.integer(UInt8.self) {
                 case 1:
                     let (key, gen) = (try str(&r), try r.integer(UInt64.self))
@@ -276,8 +288,8 @@ public final class LottieFrameSource: FrameSourceProviding {
                     }
                     cancelSlot(.idle(key), into: &actions)
                 case 10:
-                    let (key, since) = (try str(&r), try r.double())
-                    if let k = inputs[key]?.policyKey { actions.append { self.client.recordCleanLoop(k, since: since) } }
+                    let text = try str(&r)
+                    actions.append { self.client.log?(text) }
                 case 11:
                     let (key, gen, delayMs) = (try str(&r), try r.integer(UInt64.self), try r.integer(UInt32.self))
                     actions.append {
@@ -290,7 +302,7 @@ public final class LottieFrameSource: FrameSourceProviding {
                 }
                 return 0
             }
-            _ = try r.array(maximum: 4097) { r -> Int in
+            _ = try r.array(maximum: bytes.count) { r -> Int in
                 switch try r.integer(UInt8.self) {
                 case 1:
                     let (key, w, h, hasFrames, frames, rate, tint) = (try str(&r), try r.integer(UInt32.self), try r.integer(UInt32.self),
@@ -301,14 +313,13 @@ public final class LottieFrameSource: FrameSourceProviding {
                     let (key, reason) = (try str(&r), try r.raw(FrameSourceFailure.self))
                     replies.append { [sinks] in sinks.forEach { $0.value?.openFailed(key, reason: reason) } }
                 case 3:
-                    let (req, row, mirror, w, h, count, last) = (try r.integer(UInt64.self), Int(try r.integer(UInt64.self)), try r.bool(),
-                                                                 try r.integer(UInt32.self), try r.integer(UInt32.self), Int(try r.integer(UInt64.self)), try r.bool())
+                    let (req, row, mirror, w, count, last) = (try r.integer(UInt64.self), Int(try r.integer(UInt64.self)), try r.bool(),
+                                                              try r.integer(UInt32.self), Int(try r.integer(UInt64.self)), try r.bool())
                     replies.append {
-                        self.deliverFrames(req, row: row, mirror: mirror, width: w, height: h, count: count, isLast: last, pixels: pixels)
+                        self.deliverFrames(req, row: row, mirror: mirror, width: w, count: count, isLast: last, pixels: pixels)
                     }
                 case 4:
                     let (req, reason) = (try r.integer(UInt64.self), try r.raw(FrameSourceFailure.self))
-                    if reason == .invalidReply { mismatched = true }
                     requests.removeValue(forKey: req)
                     replies.append { self.notify { $0.framesFailed(req, reason: reason) } }
                 default: throw IsolatedFailureCode.malformedInput
@@ -319,7 +330,6 @@ public final class LottieFrameSource: FrameSourceProviding {
         }
         lock.unlock()
         guard parsed == true else { return }
-        if mismatched { onReopenMismatch?() }
         actions.forEach { $0() }
         replies.forEach { $0() }
     }
@@ -343,14 +353,14 @@ public final class LottieFrameSource: FrameSourceProviding {
         lock.withLock { slots.removeValue(forKey: .idle(key)) }?.cancel?()
     }
 
-    private func deliverFrames(_ request: UInt64, row: Int, mirror: Bool, width: UInt32, height: UInt32, count: Int, isLast: Bool, pixels: (UInt64, Data)?) {
+    private func deliverFrames(_ request: UInt64, row: Int, mirror: Bool, width: UInt32, count: Int, isLast: Bool, pixels: (UInt64, Data)?) {
         let pending = lock.withLock { requests.removeValue(forKey: request) }
         guard let (reqID, raw) = pixels, reqID == request else {
             return notify { $0.framesFailed(request, reason: .invalidReply) }
         }
         let adjusted = pending?.cache.map { $0.count == count ? $0 : CacheSpec(key: $0.key, first: $0.first, count: count, step: $0.step, width: $0.width, height: $0.height) }
         let body = adjusted.map { storeCache($0, raw: raw, mirror: mirror) }
-            ?? (mirror ? Self.mirror(raw, width: width, height: height, rowBytes: UInt32(row), count: UInt32(count)) : raw)
+            ?? (mirror ? Self.mirror(raw, width: width, rowBytes: row) : raw)
         guard let body else {
             return notify { $0.framesFailed(request, reason: .invalidReply) }
         }
@@ -374,8 +384,8 @@ public final class LottieFrameSource: FrameSourceProviding {
         }
     }
 
-    private func sendKeyGen(_ op: UInt8, _ key: String, _ gen: UInt64, _ extra: ((inout IsolatedWriter) -> Void)? = nil) {
-        send(op) {
+    private func sendKeyGen(_ op: UInt8, _ key: String, _ gen: UInt64, pruning: Bool = false, _ extra: ((inout IsolatedWriter) -> Void)? = nil) {
+        send(op, pruning: pruning) {
             $0.put(key)
             $0.put(gen)
             extra?(&$0)
@@ -433,10 +443,12 @@ public final class LottieFrameSource: FrameSourceProviding {
                 }) else { return }
                 guard let loaded else { return self.sendKeyGen(4, key, gen) }
                 func ready(_ kind: FrameSourceKind?) {
+                    let isMedia = [.videoWebm, .stillImage].contains(kind ?? loader.descriptor.kind)
                     self.sendKeyGen(3, key, gen) {
                         $0.put(UInt64(loaded.data.count))
                         $0.put(UInt8(loaded.tintable.map { $0 ? 2 : 1 } ?? 0))
                         $0.put(UInt8(kind.map { $0.rawValue + 1 } ?? 0))
+                        $0.put(Int64(isMedia ? 0 : LottieIsolatedClient.policyKey(for: loaded.data)))
                     }
                 }
                 if loader.descriptor.kind == .auto, (loaded.kind ?? .auto) == .auto {
@@ -448,9 +460,8 @@ public final class LottieFrameSource: FrameSourceProviding {
     }
 
     private func closeHandle(_ animID: Int64) {
-        let found = lock.withLock { () -> (LottieIsolatedAnimation?, FrameSourceMediaSession?) in
-            freshlyOpened.remove(animID)
-            return (animations.removeValue(forKey: animID), mediaSessions.removeValue(forKey: animID))
+        let found = lock.withLock {
+            (animations.removeValue(forKey: animID), mediaSessions.removeValue(forKey: animID))
         }
         if let anim = found.0 { client.close(anim) }
         found.1?.close()
@@ -493,31 +504,21 @@ public final class LottieFrameSource: FrameSourceProviding {
             return
         }
         guard let (slot, data) = beginSlot(id, { inputs[key]?.loaded?.data }) else { return fail(.loadFailed, false) }
-        let policyKey = LottieIsolatedClient.policyKey(for: data)
-        if client.isPoisoned(policyKey) {
-            lock.withLock { _ = slots.removeValue(forKey: id) }
-            return fail(client.hasTerminalFailure(policyKey) ? .loadFailed : .helperLost, false)
-        }
         if let req = client.open(data, options: options, completion: { [weak self] result in
             guard let self else { return }
             switch result {
             case let .success(anim):
                 self.lock.withLock {
                     self.animations[anim.id] = anim
-                    self.freshlyOpened.insert(anim.id)
                     if self.slots.removeValue(forKey: id) != nil { self.inputs[key]?.policyKey = anim.key }
                 }
-                self.send(5, onReopenMismatch: { self.client.recordFailure(anim.key, "reopened with other timing") }) {
-                    $0.put(key)
-                    $0.put(gen)
+                self.sendKeyGen(5, key, gen) {
                     $0.put(anim.id)
                     for value in [anim.width, anim.height, anim.start, anim.end, anim.fps] { $0.put(value) }
                 }
             case let .failure(error):
                 self.lock.withLock { _ = self.slots.removeValue(forKey: id) }
-                self.pruneDeadHandles()
-                let (reason, retryable, _) = self.mapError(error, open: true, terminal: self.client.hasTerminalFailure(policyKey))
-                fail(reason, retryable)
+                self.sendKeyGen(16, key, gen, pruning: true) { $0.put(Self.code(error)) }
             }
         }) { attachCancel(slot) { req.cancelIfWaiting() } }
     }
@@ -552,39 +553,24 @@ public final class LottieFrameSource: FrameSourceProviding {
             return
         }
         guard let (slot, animation) = beginSlot(id, { animations[animID] }) else { return sendFail(request, .helperLost, true, true) }
-        if client.isPoisoned(animation.key) {
-            if let removed = lock.withLock({ () -> LottieIsolatedAnimation? in
-                slots.removeValue(forKey: id)
-                freshlyOpened.remove(animID)
-                return animations.removeValue(forKey: animID)
-            }) { client.close(removed) }
-            return sendFail(request, client.hasTerminalFailure(animation.key) ? .loadFailed : .helperLost, false, true)
-        }
         let cancel = client.renderBytes(animation, batch, colors: colors) { [weak self] result in
             guard let self else { return }
-            let wasFresh = self.lock.withLock { () -> Bool in
-                _ = self.slots.removeValue(forKey: id)
-                return self.freshlyOpened.remove(animation.id) != nil
-            }
+            self.lock.withLock { _ = self.slots.removeValue(forKey: id) }
             switch result {
             case let .success((bytes, duration)):
-                let slow = self.client.recordSlowRender(animation.key, duration: duration, frames: batch.count)
-                let now = self.client.clock()
                 self.send(8, pixels: (request, bytes)) {
                     $0.put(request)
                     $0.put(UInt64(batch.bytesPerRow))
                     $0.put(UInt64(bytes.count))
-                    $0.put(now)
-                    $0.put(slow)
+                    $0.put(duration)
                 }
             case let .failure(error):
                 let wasLive = self.client.isLive(animation)
-                if case let .rejected(code) = error, code != .resourceLimit, wasFresh {
-                    self.client.recordFailure(animation.key, "render refused after open")
+                self.send(17, pruning: true) {
+                    $0.put(Self.code(error))
+                    $0.put(request)
+                    $0.put(wasLive)
                 }
-                self.pruneDeadHandles()
-                let (reason, retryable, drop) = self.mapError(error, open: false, live: wasLive, terminal: self.client.hasTerminalFailure(animation.key))
-                self.sendFail(request, reason, retryable, drop)
             }
         }
         attachCancel(slot, cancel)
@@ -605,27 +591,16 @@ public final class LottieFrameSource: FrameSourceProviding {
         slot.cancel = nil
     }
 
-    private func pruneDeadHandles() {
-        let dead = lock.withLock { () -> [Int64] in
-            let ids = animations.compactMap { client.isLive($0.value) ? nil : $0.key }
-            for id in ids {
-                animations.removeValue(forKey: id)
-                freshlyOpened.remove(id)
-            }
-            return ids
-        }
-        if !dead.isEmpty { _ = lock.withLock { call(Self.encode(10) { $0.put(dead) { $0.put($1) } }) } }
-    }
-
-    private static func encode(_ op: UInt8, _ fill: (inout IsolatedWriter) -> Void) -> [UInt8] {
+    private func encode(_ op: UInt8, _ fill: (inout IsolatedWriter) -> Void) -> [UInt8] {
         Array(IsolatedWriter.write {
+            $0.put(clock())
             $0.put(op)
             fill(&$0)
         })
     }
 
-    private static func specBytes(_ spec: CacheSpec, extraCapacity: Int = 0) -> [UInt8] {
-        Array(IsolatedWriter.write(capacity: 40 + spec.key.utf8.count + extraCapacity) { Self.putSpec(spec, to: &$0) })
+    private static func specBytes(_ spec: CacheSpec) -> [UInt8] {
+        Array(IsolatedWriter.write(capacity: 40 + spec.key.utf8.count) { Self.putSpec(spec, to: &$0) })
     }
 
     private static func putSpec(_ spec: CacheSpec, to writer: inout IsolatedWriter) {
@@ -648,26 +623,23 @@ public final class LottieFrameSource: FrameSourceProviding {
         }
     }
 
-    private func mapError(_ error: IsolatedServiceError, open: Bool, live: Bool = true, terminal: Bool) -> (FrameSourceFailure, Bool, Bool) {
-        let code: UInt8 = switch error {
+    private static func code(_ error: IsolatedServiceError) -> UInt8 {
+        switch error {
         case .connectionLost: 1
         case .protocolViolation: 2
-        case .crashed, .timeLimitExceeded, .unavailable: 3
+        case .crashed, .timeLimitExceeded: 3
         case .invalidRequest: 4
         case .invalidReply: 5
         case .cancelled: 6
+        case .unavailable: 7
         case let .rejected(code): 10 + UInt8(truncatingIfNeeded: code.rawValue)
         default: 0
         }
-        guard let answer = call([16, code, open ? 1 : 0, live ? 1 : 0, terminal ? 1 : 0]), answer.count == 3,
-              let reason = FrameSourceFailure(rawValue: answer[0]) else { return (.loadFailed, false, true) }
-        return (reason, answer[1] != 0, answer[2] != 0)
     }
 
-    private static func mirror(_ raw: Data, width: UInt32, height: UInt32, rowBytes: UInt32, count: UInt32) -> Data? {
-        var input = Array(IsolatedWriter.write(capacity: 16 + raw.count) { for value in [width, height, rowBytes, count] { $0.put(value) } })
-        input.append(contentsOf: raw)
+    private static func mirror(_ raw: Data, width: UInt32, rowBytes: Int) -> Data? {
+        let layout = UInt64(rowBytes) << 32 | UInt64(width), input = [UInt8](raw)
         var output = [UInt8](repeating: 0, count: raw.count)
-        return telegram_frame_source_mirror(0, input, input.count, &output, output.count) == TELEGRAM_RUST_DONE ? Data(output) : nil
+        return telegram_pixel_mirror(layout, input, input.count, &output, output.count) == TELEGRAM_RUST_DONE ? Data(output) : nil
     }
 }

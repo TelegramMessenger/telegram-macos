@@ -11,18 +11,17 @@ const REMEMBERED_CRASHES: usize = 64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChargeKind {
-    None = 0,
-    Culprit = 1,
-    Suspicion = 2,
+    None,
+    Culprit,
+    Suspicion,
 }
 
 impl ChargeKind {
-    pub fn from_raw(raw: u8) -> Option<Self> {
-        match raw {
-            0 => Some(Self::None),
-            1 => Some(Self::Culprit),
-            2 => Some(Self::Suspicion),
-            _ => None,
+    pub fn for_error(code: u8) -> Self {
+        match code {
+            3 | 5 => Self::Culprit,
+            1 | 2 => Self::Suspicion,
+            _ => Self::None,
         }
     }
 }
@@ -73,19 +72,17 @@ impl Default for RenderPolicy {
 }
 
 impl RenderPolicy {
-    pub fn set_config(&mut self, record_lifetime: f64, maximum_records: usize) {
-        self.record_lifetime = record_lifetime;
-        self.maximum_records = maximum_records;
-    }
-
+    #[cfg(test)]
     pub fn record_count(&self) -> usize {
         self.records.len()
     }
 
+    #[cfg(test)]
     pub fn failure_count(&self, key: i64, now: f64) -> i32 {
         self.record(key, now).map_or(0, |record| record.strikes)
     }
 
+    #[cfg(test)]
     pub fn suspicion_count(&self, key: i64, now: f64) -> i32 {
         self.record(key, now).map_or(0, |record| record.suspicions)
     }
@@ -257,18 +254,18 @@ impl RenderPolicy {
     }
 }
 
-pub fn error_outcome(code: u8, open: bool, live: bool, terminal: bool) -> Option<(FailureReason, bool, bool)> {
+pub fn error_outcome(code: u8, open: bool, live: bool, terminal: bool) -> (FailureReason, bool, bool) {
     use FailureReason::{HelperLost, InvalidReply, InvalidRequest, LoadFailed};
     let (mut reason, mut retryable, mut drop) = match code {
         1 | 2 if open => (HelperLost, true, true),
         4 if !open && !live => (HelperLost, true, true),
-        1..=3 => (HelperLost, false, true),
+        1..=3 | 7 => (HelperLost, false, true),
         11 | 15 if !open => (HelperLost, false, true),
         5 => (InvalidReply, false, true),
         6 | 13 if !open => (HelperLost, false, false),
         4 | 12 if !open => (InvalidRequest, false, false),
         0 | 4 | 6 | 11..=15 => (LoadFailed, false, false),
-        _ => return None,
+        _ => (LoadFailed, false, true),
     };
     if terminal {
         if reason == HelperLost || (!open && reason == InvalidReply) {
@@ -276,7 +273,7 @@ pub fn error_outcome(code: u8, open: bool, live: bool, terminal: bool) -> Option
         }
         (retryable, drop) = (false, true);
     }
-    Some((reason, retryable, drop))
+    (reason, retryable, drop)
 }
 
 #[cfg(test)]
@@ -304,10 +301,12 @@ mod tests {
         assert_eq!(policy.failure_count(1, now), 0);
 
         let mut capped = RenderPolicy::default();
-        for key in 0..=MAXIMUM_TERMINAL_PAYLOADS as i64 {
+        for key in 0..4096 {
             capped.record_culprit(key, "test");
         }
-        assert!(capped.has_terminal_failure(0));
+        assert!(capped.has_terminal_failure(4095));
+        assert!(!capped.has_terminal_failure(i64::MAX));
+        capped.record_culprit(4096, "test");
         assert!(capped.has_terminal_failure(i64::MAX));
     }
 
@@ -327,14 +326,21 @@ mod tests {
         policy.charge(ChargeKind::Suspicion, 2, 3, "drawing it", now);
         assert_eq!(policy.failure_count(2, now), 1);
 
-        let mut bounded = RenderPolicy::default();
-        bounded.set_config(10.0, 8);
+        let mut bounded = RenderPolicy { record_lifetime: 10.0, maximum_records: 8, ..RenderPolicy::default() };
         for key in 0..40 {
             bounded.record_failure(key, "failure", None, now);
             now += 1.0;
         }
         assert!(bounded.record_count() <= 8);
         assert_eq!((bounded.failure_count(39, now), bounded.failure_count(0, now)), (1, 0));
+
+        let mut usual = RenderPolicy::default();
+        for key in 0..2050 {
+            usual.record_failure(key, "failure", None, key as f64 / 1000.0);
+            assert_eq!(usual.record_count() as i64, (key + 1).min(2048));
+        }
+        assert_eq!((usual.failure_count(1, 3.0), usual.failure_count(2, 3.0)), (0, 1));
+        assert_eq!((usual.failure_count(2049, 3602.0), usual.failure_count(2049, 3602.1)), (1, 0));
     }
 
     #[test]
@@ -353,7 +359,7 @@ mod tests {
     #[test]
     fn helper_errors_map_to_reason_retry_and_drop() {
         use FailureReason::{HelperLost as Lost, InvalidReply as Reply, InvalidRequest as Request, LoadFailed as Load};
-        let table: [(u8, [(FailureReason, bool, bool); 3]); 12] = [
+        let table: [(u8, [(FailureReason, bool, bool); 3]); 14] = [
             (0, [(Load, false, false), (Load, false, false), (Load, false, false)]),
             (1, [(Lost, true, true), (Lost, false, true), (Lost, false, true)]),
             (2, [(Lost, true, true), (Lost, false, true), (Lost, false, true)]),
@@ -361,22 +367,24 @@ mod tests {
             (4, [(Load, false, false), (Request, false, false), (Lost, true, true)]),
             (5, [(Reply, false, true), (Reply, false, true), (Reply, false, true)]),
             (6, [(Load, false, false), (Lost, false, false), (Lost, false, false)]),
+            (7, [(Lost, false, true), (Lost, false, true), (Lost, false, true)]),
             (11, [(Load, false, false), (Lost, false, true), (Lost, false, true)]),
             (12, [(Load, false, false), (Request, false, false), (Request, false, false)]),
             (13, [(Load, false, false), (Lost, false, false), (Lost, false, false)]),
             (14, [(Load, false, false), (Load, false, false), (Load, false, false)]),
             (15, [(Load, false, false), (Lost, false, true), (Lost, false, true)]),
+            (16, [(Load, false, true), (Load, false, true), (Load, false, true)]),
         ];
         for (code, [opening, live, dead]) in table {
             for (open, is_live, expected) in [(true, true, opening), (false, true, live), (false, false, dead)] {
-                assert_eq!(error_outcome(code, open, is_live, false), Some(expected), "{code} {open} {is_live}");
+                assert_eq!(error_outcome(code, open, is_live, false), expected, "{code} {open} {is_live}");
                 let (reason, ..) = expected;
                 let reason = if reason == Lost || (!open && reason == Reply) { Load } else { reason };
-                assert_eq!(error_outcome(code, open, is_live, true), Some((reason, false, true)), "{code} {open}");
+                assert_eq!(error_outcome(code, open, is_live, true), (reason, false, true), "{code} {open}");
             }
         }
-        for code in [7, 10, 16, 255] {
-            assert_eq!(error_outcome(code, false, true, false), None, "{code}");
+        for (kind, codes) in [(ChargeKind::Culprit, &[3, 5][..]), (ChargeKind::Suspicion, &[1, 2]), (ChargeKind::None, &[0, 4, 6, 7, 11, 12, 13, 14, 15, 16])] {
+            assert!(codes.iter().all(|&code| ChargeKind::for_error(code) == kind), "{kind:?}");
         }
     }
 }

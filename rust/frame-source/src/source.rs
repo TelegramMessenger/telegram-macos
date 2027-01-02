@@ -9,6 +9,7 @@ use crate::limits::{
     is_valid_dimensions, is_valid_timing, mirror_rows_bgra,
 };
 use crate::media::{RetryPolicy, resolve_loaded_kind};
+use crate::policy::{ChargeKind, RenderPolicy, error_outcome};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
@@ -66,7 +67,7 @@ pub enum Action {
     HelperClose { handle: i64 },
     ResolveName { key: String, generation: u64, prefix: String, name: String },
     DropBytes { key: String },
-    CleanLoop { key: String, since_bits: u64 },
+    Log { text: String },
     RetryOpen { key: String, generation: u64, delay_ms: u32 },
     CancelRetry { key: String, generation: u64 },
 }
@@ -80,7 +81,6 @@ pub enum Reply {
         row_bytes: usize,
         mirror: bool,
         width: u32,
-        height: u32,
         count: usize,
         is_last: bool,
     },
@@ -146,6 +146,8 @@ struct Entry {
     open_count: usize,
     has_uncached_reader: bool,
     has_bytes: bool,
+    payload: i64,
+    unanswered: Option<i64>,
     clean_since: Option<f64>,
     clean_covered: Option<i32>,
     clean_finished: bool,
@@ -196,6 +198,8 @@ pub struct FrameSource {
     cached_meta: HashMap<String, CachedMeta>,
     max_in_flight: usize,
     next_generation: u64,
+    policy: RenderPolicy,
+    now: f64,
 }
 
 impl Default for FrameSource {
@@ -220,6 +224,34 @@ impl FrameSource {
             cached_meta: HashMap::new(),
             max_in_flight: max_in_flight.max(1),
             next_generation: 0,
+            policy: RenderPolicy::default(),
+            now: 0.0,
+        }
+    }
+
+    pub fn advance(&mut self, now: f64) {
+        self.now = now;
+    }
+
+    pub fn blame(&mut self, error: u8, payload: i64, crash: i64, activity: &str) -> StepOutput {
+        let text = self.policy.charge(ChargeKind::for_error(error), payload, crash, activity, self.now);
+        let actions = text.map(|text| Action::Log { text }).into_iter().collect();
+        StepOutput { actions, ..StepOutput::default() }
+    }
+
+    pub fn block(&self, payload: i64) -> (bool, bool) {
+        (self.policy.is_poisoned(payload, self.now), self.policy.has_terminal_failure(payload))
+    }
+
+    fn refusal(&self, key: &str) -> Option<FailureReason> {
+        let entry = self.entries.get(key)?;
+        if matches!(entry.effective_kind, Some(SourceKind::VideoWebm | SourceKind::StillImage)) {
+            return None;
+        }
+        match self.block(entry.payload) {
+            (_, true) => Some(FailureReason::LoadFailed),
+            (true, false) => Some(FailureReason::HelperLost),
+            (false, false) => None,
         }
     }
 
@@ -243,6 +275,8 @@ impl FrameSource {
             open_count: 0,
             has_uncached_reader: false,
             has_bytes: false,
+            payload: 0,
+            unanswered: None,
             clean_since: None,
             clean_covered: None,
             clean_finished: false,
@@ -380,6 +414,8 @@ impl FrameSource {
                         open_count: 1,
                         has_uncached_reader: false,
                         has_bytes: false,
+                        payload: 0,
+                        unanswered: None,
                         clean_since: None,
                         clean_covered: None,
                         clean_finished: false,
@@ -412,6 +448,8 @@ impl FrameSource {
                         open_count: 1,
                         has_uncached_reader: false,
                         has_bytes: false,
+                        payload: 0,
+                        unanswered: None,
                         clean_since: None,
                         clean_covered: None,
                         clean_finished: false,
@@ -460,10 +498,12 @@ impl FrameSource {
         out
     }
 
-    pub fn bytes_loaded(&mut self, key: &str, generation: u64, byte_len: usize, tintable: Option<bool>) -> StepOutput {
-        self.bytes_loaded_with_kind(key, generation, byte_len, tintable, None, &[])
+    #[cfg(test)]
+    fn bytes_loaded(&mut self, key: &str, generation: u64, byte_len: usize, tintable: Option<bool>) -> StepOutput {
+        self.bytes_loaded_with_kind(key, generation, byte_len, tintable, None, &[], 0)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn bytes_loaded_with_kind(
         &mut self,
         key: &str,
@@ -472,6 +512,7 @@ impl FrameSource {
         tintable: Option<bool>,
         loaded_kind: Option<SourceKind>,
         bytes_prefix: &[u8],
+        payload: i64,
     ) -> StepOutput {
         let mut out = StepOutput::default();
         let Some(entry) = self.entries.get_mut(key) else {
@@ -491,6 +532,7 @@ impl FrameSource {
                 entry.effective_kind = Some(resolved_kind);
                 let resolved_tintable = tintable.unwrap_or_else(|| entry.descriptor.as_ref().is_some_and(|d| d.tintable));
                 entry.has_bytes = true;
+                entry.payload = payload;
                 entry.state = EntryState::OpeningHelper { generation, attempt: 1, tintable: resolved_tintable };
                 self.enqueue_open(key, generation);
                 self.pump(&mut out);
@@ -509,6 +551,7 @@ impl FrameSource {
                     entry.effective_kind = resolve_loaded_kind(registered_kind, loaded_kind, bytes_prefix);
                 }
                 entry.has_bytes = true;
+                entry.payload = payload;
                 entry.retry.reset();
                 entry.state = EntryState::ReopeningHelper { generation, info, start, end };
                 self.enqueue_open(key, generation);
@@ -614,7 +657,21 @@ impl FrameSource {
         end: i32,
         fps: i32,
     ) -> StepOutput {
-        self.helper_opened_media(key, generation, handle, width, height, start, Some(end), fps)
+        if self.refusal(key) == Some(FailureReason::LoadFailed) {
+            let mut out = self.helper_open_failed(key, generation, FailureReason::LoadFailed, false);
+            out.actions.push(Action::HelperClose { handle });
+            return out;
+        }
+        let payload = self.entries.get(key).map(|entry| entry.payload);
+        let mut out = StepOutput::default();
+        self.place_opened(key, generation, handle, width, height, start, Some(end), fps, &mut out);
+        let is_mismatched = out.replies.iter().any(|reply| matches!(reply, Reply::FramesFailed { reason: FailureReason::InvalidReply, .. }));
+        if let Some(payload) = payload.filter(|_| is_mismatched) {
+            let text = self.policy.record_failure(payload, "reopened with other timing", None, self.now);
+            out.actions.push(Action::Log { text });
+        }
+        self.pump(&mut out);
+        out
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -630,13 +687,30 @@ impl FrameSource {
         fps: i32,
     ) -> StepOutput {
         let mut out = StepOutput::default();
+        self.place_opened(key, generation, handle, width, height, start, end, fps, &mut out);
+        self.pump(&mut out);
+        out
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn place_opened(
+        &mut self,
+        key: &str,
+        generation: u64,
+        handle: i64,
+        width: i32,
+        height: i32,
+        start: i32,
+        end: Option<i32>,
+        fps: i32,
+        out: &mut StepOutput,
+    ) {
         self.active_ops.remove(&ActiveOp::Open { key: key.to_owned(), generation });
         let Some(entry) = self.entries.get_mut(key) else {
             if handle > 0 {
                 out.actions.push(Action::HelperClose { handle });
             }
-            self.pump(&mut out);
-            return out;
+            return;
         };
         let valid = match end {
             Some(end_frame) => {
@@ -658,9 +732,8 @@ impl FrameSource {
                     if handle > 0 {
                         out.actions.push(Action::HelperClose { handle });
                     }
-                    self.fail_open_entry(key, FailureReason::InvalidReply, &mut out);
-                    self.pump(&mut out);
-                    return out;
+                    self.fail_open_entry(key, FailureReason::InvalidReply, out);
+                    return;
                 }
                 entry.retry.reset();
                 entry.webm_estimate = end.filter(|_| entry.effective_kind == Some(SourceKind::VideoWebm));
@@ -672,6 +745,7 @@ impl FrameSource {
                     tintable,
                 };
                 entry.state = EntryState::Open { generation, handle: Some(handle), info, start, end };
+                entry.unanswered = Some(handle);
                 out.replies.push(Reply::OpenReady { key: key.to_owned(), info });
                 let is_lottie = entry.effective_kind.unwrap_or(SourceKind::Lottie) == SourceKind::Lottie;
                 let mut pending: Vec<u64> = self
@@ -736,11 +810,11 @@ impl FrameSource {
                     entry.state = EntryState::Failed;
                     entry.has_bytes = false;
                     out.actions.push(Action::DropBytes { key: key.to_owned() });
-                    self.fail_all_requests_for(key, FailureReason::InvalidReply, &mut out);
-                    self.pump(&mut out);
-                    return out;
+                    self.fail_all_requests_for(key, FailureReason::InvalidReply, out);
+                    return;
                 }
                 entry.retry.reset();
+                entry.unanswered = Some(handle);
                 let next_info = OpenInfo {
                     frames: effective_end.map(|e| (e - start) as usize).or(old_info.frames),
                     ..old_info
@@ -774,8 +848,6 @@ impl FrameSource {
                 }
             }
         }
-        self.pump(&mut out);
-        out
     }
 
     pub fn helper_open_failed(
@@ -787,9 +859,21 @@ impl FrameSource {
     ) -> StepOutput {
         let mut out = StepOutput::default();
         self.active_ops.remove(&ActiveOp::Open { key: key.to_owned(), generation });
+        self.fail_open(key, generation, reason, retryable, &mut out);
+        self.pump(&mut out);
+        out
+    }
+
+    pub fn helper_open_refused(&mut self, key: &str, generation: u64, error: u8, dead: &[i64]) -> StepOutput {
+        self.invalidate_handles(dead);
+        let is_terminal = self.refusal(key) == Some(FailureReason::LoadFailed);
+        let (reason, retryable, _) = error_outcome(error, true, true, is_terminal);
+        self.helper_open_failed(key, generation, reason, retryable)
+    }
+
+    fn fail_open(&mut self, key: &str, generation: u64, reason: FailureReason, retryable: bool, out: &mut StepOutput) {
         let Some(entry) = self.entries.get_mut(key) else {
-            self.pump(&mut out);
-            return out;
+            return;
         };
         match entry.state {
             EntryState::OpeningHelper { generation: current, attempt, tintable } if current == generation => {
@@ -799,13 +883,13 @@ impl FrameSource {
                         entry.state = EntryState::WaitingRetry { generation, tintable };
                         out.actions.push(Action::RetryOpen { key: key.to_owned(), generation, delay_ms });
                     } else {
-                        self.fail_open_entry(key, reason, &mut out);
+                        self.fail_open_entry(key, reason, out);
                     }
                 } else if retryable && attempt == 1 {
                     entry.state = EntryState::OpeningHelper { generation, attempt: 2, tintable };
                     self.enqueue_open(key, generation);
                 } else {
-                    self.fail_open_entry(key, reason, &mut out);
+                    self.fail_open_entry(key, reason, out);
                 }
             }
             EntryState::ReopeningHelper { generation: current, info, start, end } if current == generation => {
@@ -814,14 +898,12 @@ impl FrameSource {
                 {
                     entry.reopen_retry_pending = true;
                     out.actions.push(Action::RetryOpen { key: key.to_owned(), generation, delay_ms });
-                    self.pump(&mut out);
-                    return out;
+                    return;
                 }
                 if retryable && entry.effective_kind == Some(SourceKind::Lottie) && entry.retry.attempts == 0 {
                     entry.retry.attempts = 1;
                     self.enqueue_open(key, generation);
-                    self.pump(&mut out);
-                    return out;
+                    return;
                 }
                 entry.retry.reset();
                 if reason == FailureReason::InvalidReply {
@@ -831,12 +913,10 @@ impl FrameSource {
                 } else {
                     entry.state = EntryState::Open { generation, handle: None, info, start, end };
                 }
-                self.fail_all_requests_for(key, reason, &mut out);
+                self.fail_all_requests_for(key, reason, out);
             }
             _ => {}
         }
-        self.pump(&mut out);
-        out
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -972,10 +1052,23 @@ impl FrameSource {
         request: u64,
         row_bytes: usize,
         byte_len: usize,
-        now: f64,
-        slow: bool,
+        duration: f64,
     ) -> StepOutput {
-        self.helper_frames_ok_inner(request, row_bytes, byte_len, None, None, false, Some((now, slow)))
+        self.first_answer(request);
+        let drawn = self.requests.get(&request).and_then(|drawn| Some((self.entries.get(&drawn.key)?.payload, drawn.batch.count)));
+        let slow = drawn.and_then(|(payload, count)| self.policy.record_slow_render(payload, duration, count, self.now));
+        let mut out = self.helper_frames_ok_inner(request, row_bytes, byte_len, None, None, false, Some(slow.is_some()));
+        out.actions.extend(slow.map(|text| Action::Log { text }));
+        out
+    }
+
+    fn first_answer(&mut self, request: u64) -> Option<i64> {
+        let answered = self.requests.get(&request)?;
+        let entry = self.entries.get_mut(&answered.key)?;
+        let EntryState::Open { handle: Some(handle), .. } = entry.state else {
+            return None;
+        };
+        (answered.handle == Some(handle) && entry.unanswered.take_if(|first| *first == handle).is_some()).then_some(entry.payload)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1000,7 +1093,7 @@ impl FrameSource {
         delivered_override: Option<usize>,
         discovered_frames: Option<usize>,
         eof: bool,
-        timing: Option<(f64, bool)>,
+        slow: Option<bool>,
     ) -> StepOutput {
         let mut out = StepOutput::default();
         self.active_ops.remove(&ActiveOp::Render { request });
@@ -1062,7 +1155,7 @@ impl FrameSource {
             let mirror = entry.descriptor.as_ref().is_some_and(|d| d.mirror);
             let last_frame = in_flight.batch.frame + (count as i32 - 1) * in_flight.batch.step;
             let is_last = eof || end.is_some_and(|e| last_frame >= e - 1);
-            if let Some((now, slow)) = timing {
+            if let Some(slow) = slow {
                 if slow {
                     entry.clean_covered = None;
                     entry.clean_finished = false;
@@ -1071,16 +1164,13 @@ impl FrameSource {
                     let step = in_flight.batch.step.max(1);
                     if entry.clean_finished && in_flight.batch.frame <= start {
                         if let Some(since) = entry.clean_since {
-                            out.actions.push(Action::CleanLoop {
-                                key: in_flight.key.clone(),
-                                since_bits: since.to_bits(),
-                            });
+                            self.policy.record_clean_loop(entry.payload, since, self.now);
                         }
                         entry.clean_covered = None;
                         entry.clean_finished = false;
                     }
                     if contiguous && in_flight.batch.frame == start {
-                        entry.clean_since = Some(now);
+                        entry.clean_since = Some(self.now);
                         entry.clean_covered = Some(last_frame);
                         entry.clean_finished = false;
                     } else if contiguous
@@ -1105,7 +1195,6 @@ impl FrameSource {
                 row_bytes,
                 mirror,
                 width: in_flight.batch.width as u32,
-                height: in_flight.batch.height as u32,
                 count,
                 is_last,
             });
@@ -1127,14 +1216,29 @@ impl FrameSource {
     ) -> StepOutput {
         let mut out = StepOutput::default();
         self.active_ops.remove(&ActiveOp::Render { request });
+        self.fail_frames(request, reason, retryable, drop_handle, &mut out);
+        self.pump(&mut out);
+        out
+    }
+
+    pub fn helper_frames_refused(&mut self, request: u64, error: u8, is_live: bool, dead: &[i64]) -> StepOutput {
+        let first = self.first_answer(request).filter(|_| matches!(error, 11 | 12 | 14 | 15));
+        let refused = first.map(|payload| self.policy.record_failure(payload, "render refused after open", None, self.now));
+        self.invalidate_handles(dead);
+        let is_terminal = self.requests.get(&request).and_then(|request| self.refusal(&request.key)) == Some(FailureReason::LoadFailed);
+        let (reason, retryable, drop_handle) = error_outcome(error, false, is_live, is_terminal);
+        let mut out = self.helper_frames_failed(request, reason, retryable, drop_handle);
+        out.actions.extend(refused.map(|text| Action::Log { text }));
+        out
+    }
+
+    fn fail_frames(&mut self, request: u64, reason: FailureReason, retryable: bool, drop_handle: bool, out: &mut StepOutput) {
         let Some(mut in_flight) = self.requests.remove(&request) else {
-            self.pump(&mut out);
-            return out;
+            return;
         };
         let Some(entry) = self.entries.get_mut(&in_flight.key) else {
             out.replies.push(Reply::FramesFailed { request, reason });
-            self.pump(&mut out);
-            return out;
+            return;
         };
         let same_gen = match entry.state {
             EntryState::Open { generation, .. }
@@ -1144,8 +1248,7 @@ impl FrameSource {
         };
         if !same_gen {
             out.replies.push(Reply::FramesFailed { request, reason });
-            self.pump(&mut out);
-            return out;
+            return;
         }
         entry.clean_covered = None;
         entry.clean_finished = false;
@@ -1164,8 +1267,7 @@ impl FrameSource {
                 in_flight.waiting_reopen = false;
                 self.requests.insert(request, in_flight);
                 self.queued_ops.push_back(QueuedOp::Render { request });
-                self.pump(&mut out);
-                return out;
+                return;
             }
             in_flight.waiting_reopen = true;
             self.requests.insert(request, in_flight);
@@ -1181,8 +1283,7 @@ impl FrameSource {
                     out.actions.push(Action::LoadBytes { key, generation });
                 }
             }
-            self.pump(&mut out);
-            return out;
+            return;
         }
         if drop_handle
             && matches_current
@@ -1194,23 +1295,9 @@ impl FrameSource {
             entry.state = EntryState::Open { generation, handle: None, info, start, end };
         }
         out.replies.push(Reply::FramesFailed { request, reason });
-        self.pump(&mut out);
-        out
     }
 
-    pub fn helper_lost(&mut self) {
-        for entry in self.entries.values_mut() {
-            if let EntryState::Open { handle, .. } = &mut entry.state {
-                *handle = None;
-            }
-        }
-    }
-
-    pub fn invalidate_handles(&mut self, handles: &[i64]) {
-        if handles.is_empty() {
-            self.helper_lost();
-            return;
-        }
+    fn invalidate_handles(&mut self, handles: &[i64]) {
         for entry in self.entries.values_mut() {
             if let EntryState::Open { handle: Some(current), .. } = &mut entry.state
                 && handles.contains(current)
@@ -1313,7 +1400,7 @@ impl FrameSource {
         };
         if entry.clean_finished {
             if let Some(since) = entry.clean_since {
-                out.actions.push(Action::CleanLoop { key: key.to_owned(), since_bits: since.to_bits() });
+                self.policy.record_clean_loop(entry.payload, since, self.now);
             }
             entry.clean_covered = None;
             entry.clean_finished = false;
@@ -1564,6 +1651,10 @@ impl FrameSource {
                     if !still_waiting {
                         continue;
                     }
+                    if let Some(reason) = self.refusal(&key) {
+                        self.fail_open(&key, generation, reason, false, out);
+                        continue;
+                    }
                     let active = ActiveOp::Open { key: key.clone(), generation };
                     if self.active_ops.insert(active) {
                         out.actions.push(Action::HelperOpen { key, generation });
@@ -1613,6 +1704,10 @@ impl FrameSource {
                         RenderAction::Dispatch(handle) => {
                             req.dispatched = true;
                             req.handle = Some(handle);
+                            if let Some(reason) = self.refusal(&key) {
+                                self.fail_frames(request, reason, false, true, out);
+                                continue;
+                            }
                             self.active_ops.insert(ActiveOp::Render { request });
                             out.actions.push(Action::HelperRender { request, key, generation, handle, batch });
                         }
@@ -1784,7 +1879,6 @@ mod tests {
                 row_bytes: 128,
                 mirror: false,
                 width: 32,
-                height: 32,
                 count: 1,
                 is_last: false,
             }]
@@ -1963,7 +2057,6 @@ mod tests {
                 row_bytes: 128,
                 mirror: false,
                 width: 32,
-                height: 32,
                 count: 4,
                 is_last: false,
             }]
@@ -1975,7 +2068,6 @@ mod tests {
                 row_bytes: 512,
                 mirror: false,
                 width: 128,
-                height: 128,
                 count: 2,
                 is_last: true,
             }]
@@ -2073,7 +2165,7 @@ mod tests {
 
         source.frames(1, &key, 0, 1, 1, 64, 64);
         source.frames(2, &key, 1, 1, 1, 64, 64);
-        source.helper_lost();
+        source.invalidate_handles(&[10]);
         let lost1 = source.helper_frames_failed(1, FailureReason::HelperLost, true, true);
         assert_eq!(lost1.actions, vec![Action::HelperOpen { key: key.clone(), generation: 3 }]);
         assert!(lost1.replies.is_empty());
@@ -2088,7 +2180,7 @@ mod tests {
 
         let done1 = source.helper_frames_ok(1, 256, 256 * 64);
         assert_eq!(done1.replies.len(), 1);
-        source.helper_lost();
+        source.invalidate_handles(&[20]);
         let lost2_again = source.helper_frames_failed(2, FailureReason::HelperLost, true, true);
         assert!(lost2_again.actions.is_empty());
         assert_eq!(
@@ -2174,7 +2266,7 @@ mod tests {
             assert!(dup.actions.is_empty());
             assert!(dup.replies.is_empty());
         }
-        let loaded = source.bytes_loaded_with_kind(&key, 1, 4096, Some(false), Some(SourceKind::VideoWebm), &[]);
+        let loaded = source.bytes_loaded_with_kind(&key, 1, 4096, Some(false), Some(SourceKind::VideoWebm), &[], 0);
         assert_eq!(loaded.actions, vec![Action::HelperOpen { key: key.clone(), generation: 1 }]);
         assert_eq!(source.effective_kind(&key), Some(SourceKind::VideoWebm));
 
@@ -2229,7 +2321,7 @@ mod tests {
             })
             .unwrap();
         assert_eq!(source.open(&still_key).actions, vec![Action::LoadBytes { key: still_key.clone(), generation: 1 }]);
-        let open_still = source.bytes_loaded_with_kind(&still_key, 1, 512, Some(false), Some(SourceKind::StillImage), &[]);
+        let open_still = source.bytes_loaded_with_kind(&still_key, 1, 512, Some(false), Some(SourceKind::StillImage), &[], 0);
         assert_eq!(open_still.actions, vec![Action::HelperOpen { key: still_key.clone(), generation: 1 }]);
         let retry_still = source.helper_open_failed(&still_key, 1, FailureReason::HelperLost, true);
         assert_eq!(retry_still.actions, vec![Action::RetryOpen { key: still_key.clone(), generation: 1, delay_ms: 200 }]);
@@ -2265,7 +2357,7 @@ mod tests {
         assert_eq!(failed_once.actions, vec![Action::RetryOpen { key: auto_key.clone(), generation: 2, delay_ms: 200 }]);
         assert_eq!(source.retry_ready(&auto_key, 2).actions, vec![Action::LoadBytes { key: auto_key.clone(), generation: 2 }]);
         let webp_header = b"RIFF\x20\x00\x00\x00WEBPVP8 ";
-        let auto_loaded = source.bytes_loaded_with_kind(&auto_key, 2, 1024, Some(true), None, webp_header);
+        let auto_loaded = source.bytes_loaded_with_kind(&auto_key, 2, 1024, Some(true), None, webp_header, 0);
         assert_eq!(source.effective_kind(&auto_key), Some(SourceKind::StillImage));
         assert_eq!(auto_loaded.actions, vec![Action::HelperOpen { key: auto_key.clone(), generation: 2 }]);
 
@@ -2429,7 +2521,6 @@ mod tests {
                 row_bytes: 32,
                 mirror: false,
                 width: 8,
-                height: 8,
                 count: 1,
                 is_last: true,
             }]
@@ -2465,7 +2556,12 @@ mod tests {
         source.bytes_loaded(&k2, 2, 100, None);
         source.helper_opened(&k2, 2, 43, 64, 64, 0, 10, 30);
 
-        source.invalidate_handles(&[42]);
+        let k3 = source.register(lottie("refused/3", false)).unwrap();
+        source.open(&k3);
+        source.bytes_loaded(&k3, 3, 100, None);
+        source.policy.record_failure(7, "slow", None, 0.0);
+        source.helper_open_refused(&k3, 3, 3, &[42]);
+        assert_eq!(source.policy.failure_count(7, 0.0), 1);
 
         let ask2 = source.frames(9, &k2, 0, 1, 1, 32, 32);
         assert!(matches!(ask2.actions[0], Action::HelperRender { request: 9, handle: 43, .. }));
@@ -2482,7 +2578,6 @@ mod tests {
                 row_bytes: 128,
                 mirror: true,
                 width: 32,
-                height: 32,
                 count: 1,
                 is_last: false,
             }]
@@ -2495,7 +2590,7 @@ mod tests {
         let desc = Descriptor { kind: SourceKind::Auto, ..lottie("emoji/resize", false) };
         let key = source.register(desc).unwrap();
         source.open(&key);
-        source.bytes_loaded_with_kind(&key, 1, 128, None, Some(SourceKind::Lottie), &[]);
+        source.bytes_loaded_with_kind(&key, 1, 128, None, Some(SourceKind::Lottie), &[], 0);
         source.helper_opened(&key, 1, 10, 64, 64, 0, 10, 30);
         source.cache_put(&key, 0, 1, 1, 16, 16, &[0; 1024]).unwrap();
         source.close(&key);
@@ -2514,7 +2609,7 @@ mod tests {
                 break;
             }
             assert_eq!(source.retry_ready(&key, generation).actions, miss.actions);
-            source.bytes_loaded_with_kind(&key, generation, 128, None, Some(SourceKind::Lottie), &[]);
+            source.bytes_loaded_with_kind(&key, generation, 128, None, Some(SourceKind::Lottie), &[], 0);
             let ready = source.helper_opened(&key, generation, 11, 64, 64, 0, 10, 30);
             assert!(matches!(ready.actions[..], [Action::HelperRender { request: 2, handle: 11, .. }]));
             source.helper_frames_ok(2, 128, 4096);
@@ -2584,13 +2679,20 @@ mod tests {
         let mut source = FrameSource::default();
         let key = source.register(lottie("changing/1", false)).unwrap();
         source.open(&key);
-        source.bytes_loaded(&key, 1, 100, None);
+        source.bytes_loaded_with_kind(&key, 1, 100, None, None, &[], 7);
         source.helper_opened(&key, 1, 10, 64, 64, 0, 30, 30);
         source.frames(1, &key, 0, 1, 1, 32, 32);
         source.helper_frames_failed(1, FailureReason::HelperLost, true, true);
 
         let bad = source.helper_opened(&key, 1, 11, 64, 64, 0, 15, 30);
-        assert_eq!(bad.actions, vec![Action::HelperClose { handle: 11 }, Action::DropBytes { key: key.clone() }]);
+        assert_eq!(
+            bad.actions,
+            vec![
+                Action::HelperClose { handle: 11 },
+                Action::DropBytes { key: key.clone() },
+                Action::Log { text: "animation 7 reopened with other timing (1)".into() },
+            ]
+        );
         assert_eq!(
             bad.replies,
             vec![Reply::FramesFailed { request: 1, reason: FailureReason::InvalidReply }]
@@ -2923,7 +3025,7 @@ mod tests {
         assert!(source.open(key).actions.is_empty());
         source.frames(1, key, 0, 1, 1, 16, 16);
         source.resolved(key, 1, descriptor);
-        source.bytes_loaded_with_kind(key, 1, 128, None, Some(SourceKind::Lottie), &[]);
+        source.bytes_loaded_with_kind(key, 1, 128, None, Some(SourceKind::Lottie), &[], 0);
         let ready = source.helper_opened(key, 1, 10, 64, 64, 0, 10, 30);
         assert!(matches!(ready.actions[..], [Action::HelperRender { request: 1, .. }]));
         assert!(source.close(key).actions.is_empty());
@@ -3106,7 +3208,7 @@ mod tests {
             desc.kind = kind;
             let key = source.register(desc).unwrap();
             source.open(&key);
-            source.bytes_loaded_with_kind(&key, gen_id, 256, None, Some(kind), &[]);
+            source.bytes_loaded_with_kind(&key, gen_id, 256, None, Some(kind), &[], 0);
             source.helper_opened_media(&key, gen_id, handle, 64, 64, 0, Some(1), 30);
             source.unregister(&key);
             assert_eq!(source.open(&key).replies, vec![Reply::OpenFailed { key: key.clone(), reason: FailureReason::UnknownKey }]);
@@ -3130,15 +3232,15 @@ mod tests {
         let ke = source.register(d_extra).unwrap();
 
         source.open(&kw);
-        source.bytes_loaded_with_kind(&kw, 1, 256, None, Some(SourceKind::VideoWebm), &[]);
+        source.bytes_loaded_with_kind(&kw, 1, 256, None, Some(SourceKind::VideoWebm), &[], 0);
         source.helper_opened_media(&kw, 1, 100, 64, 64, 0, None, 30);
 
         source.open(&ks);
-        source.bytes_loaded_with_kind(&ks, 2, 256, None, Some(SourceKind::StillImage), &[]);
+        source.bytes_loaded_with_kind(&ks, 2, 256, None, Some(SourceKind::StillImage), &[], 0);
         source.helper_opened_media(&ks, 2, 200, 64, 64, 0, Some(1), 1);
 
         source.open(&ke);
-        source.bytes_loaded_with_kind(&ke, 3, 256, None, Some(SourceKind::VideoWebm), &[]);
+        source.bytes_loaded_with_kind(&ke, 3, 256, None, Some(SourceKind::VideoWebm), &[], 0);
         source.helper_opened_media(&ke, 3, 300, 64, 64, 0, None, 30);
 
         let make_frame = |seed: u8| -> Vec<u8> {
@@ -3194,5 +3296,195 @@ mod tests {
         assert!(matches!(resumed.actions.as_slice(), [Action::HelperRender { request: 2, handle: 71, .. }]));
         assert_eq!(source.helper_frames_ok(2, 64, 64 * 16).replies.len(), 1);
         assert_eq!(source.close(&key).actions, vec![Action::HelperClose { handle: 71 }, Action::DropBytes { key }]);
+    }
+
+    fn load(source: &mut FrameSource, id: &str, payload: i64) -> (String, StepOutput) {
+        let key = source.register(lottie(id, false)).unwrap();
+        source.open(&key);
+        let loaded = source.bytes_loaded_with_kind(&key, source.next_generation, 100, None, None, &[], payload);
+        (key, loaded)
+    }
+
+    fn play(source: &mut FrameSource, id: &str, payload: i64, handle: i64) -> String {
+        let (key, _) = load(source, id, payload);
+        source.helper_opened(&key, source.next_generation, handle, 64, 64, 0, 10, 30);
+        key
+    }
+
+    fn logged(out: &StepOutput) -> Vec<&str> {
+        out.actions.iter().filter_map(|action| if let Action::Log { text } = action { Some(text.as_str()) } else { None }).collect()
+    }
+
+    #[test]
+    fn slow_renders_block_the_file_under_every_key_until_the_time_passes() {
+        let mut source = FrameSource::default();
+        source.advance(100.0);
+        let key = play(&mut source, "slow/1", 7, 10);
+        for (request, text) in [
+            (1, "animation 7 slow render 600 ms for 1 frames (1)"),
+            (2, "animation 7 slow render 600 ms for 1 frames (2)"),
+            (3, "animation 7 blocked for 15 s after 3 failures, last: slow render 600 ms for 1 frames"),
+        ] {
+            source.frames(request, &key, 0, 1, 1, 16, 16);
+            let slow = source.helper_frames_ok_timed(request, 64, 1024, 0.6);
+            assert_eq!(logged(&slow), [text]);
+            assert!(matches!(slow.replies[..], [Reply::FramesReady { .. }]));
+        }
+        source.advance(114.9);
+        assert_eq!(source.block(7), (true, false));
+        let refused = source.frames(4, &key, 0, 1, 1, 16, 16);
+        assert_eq!(refused.actions, [Action::HelperClose { handle: 10 }]);
+        assert_eq!(refused.replies, [Reply::FramesFailed { request: 4, reason: FailureReason::HelperLost }]);
+        let (other, blocked) = load(&mut source, "slow/2", 7);
+        assert_eq!(blocked.actions, [Action::DropBytes { key: other.clone() }]);
+        assert_eq!(blocked.replies, [Reply::OpenFailed { key: other, reason: FailureReason::HelperLost }]);
+        source.advance(115.0);
+        assert_eq!(source.block(7), (false, false));
+        let again = source.frames(5, &key, 0, 1, 1, 16, 16);
+        assert_eq!(again.actions, [Action::HelperOpen { key, generation: 1 }]);
+    }
+
+    #[test]
+    fn a_blamed_file_never_opens_again_and_its_late_handle_is_closed() {
+        let mut source = FrameSource::default();
+        let (late, opening) = load(&mut source, "fatal/1", 7);
+        assert_eq!(opening.actions, [Action::HelperOpen { key: late.clone(), generation: 1 }]);
+        let blamed = source.blame(3, 7, 1, "drawing it");
+        assert_eq!(logged(&blamed), ["animation 7 disabled for this session after attributed service failure while drawing it"]);
+        assert_eq!(source.block(7), (true, true));
+        let opened = source.helper_opened(&late, 1, 10, 64, 64, 0, 10, 30);
+        assert_eq!(opened.actions, [Action::DropBytes { key: late.clone() }, Action::HelperClose { handle: 10 }]);
+        assert_eq!(opened.replies, [Reply::OpenFailed { key: late, reason: FailureReason::LoadFailed }]);
+        source.advance(1e9);
+        let (again, blocked) = load(&mut source, "fatal/2", 7);
+        assert_eq!(blocked.replies, [Reply::OpenFailed { key: again, reason: FailureReason::LoadFailed }]);
+        let (fine, allowed) = load(&mut source, "fine", 8);
+        assert_eq!(allowed.actions, [Action::HelperOpen { key: fine, generation: 3 }]);
+        let video = source.register(Descriptor { kind: SourceKind::VideoWebm, ..lottie("video", false) }).unwrap();
+        source.open(&video);
+        let video_open = source.bytes_loaded_with_kind(&video, 4, 100, None, None, &[], 7);
+        assert_eq!(video_open.actions, [Action::HelperOpen { key: video, generation: 4 }]);
+    }
+
+    #[test]
+    fn a_refused_file_gives_its_place_to_the_next_one() {
+        let mut source = FrameSource::with_max_in_flight(1);
+        let (first, _) = load(&mut source, "first", 1);
+        let (bad, waiting) = load(&mut source, "bad", 7);
+        assert!(waiting.actions.is_empty());
+        let (next, _) = load(&mut source, "next", 2);
+        source.blame(5, 7, 1, "opening it");
+        let out = source.helper_open_refused(&first, 1, 3, &[]);
+        assert_eq!(
+            out.actions,
+            [
+                Action::DropBytes { key: first.clone() },
+                Action::DropBytes { key: bad.clone() },
+                Action::HelperOpen { key: next, generation: 3 },
+            ]
+        );
+        assert_eq!(
+            out.replies,
+            [
+                Reply::OpenFailed { key: first, reason: FailureReason::HelperLost },
+                Reply::OpenFailed { key: bad, reason: FailureReason::LoadFailed },
+            ]
+        );
+    }
+
+    #[test]
+    fn only_a_refusal_that_is_the_first_answer_after_an_open_counts() {
+        let refused = ["animation 7 render refused after open (1)"];
+        for (error, expected) in [(11, &refused[..]), (12, &refused), (13, &[]), (14, &refused), (15, &refused), (1, &[]), (4, &[]), (6, &[])] {
+            let mut source = FrameSource::default();
+            let key = play(&mut source, "fresh", 7, 10);
+            source.frames(1, &key, 0, 1, 1, 16, 16);
+            source.frames(2, &key, 1, 1, 1, 32, 32);
+            let dead: &[i64] = if error == 11 { &[10] } else { &[] };
+            assert_eq!(logged(&source.helper_frames_refused(1, error, error != 11, dead)), expected, "{error}");
+            assert!(logged(&source.helper_frames_refused(2, 15, true, &[])).is_empty(), "{error}");
+        }
+        let mut source = FrameSource::default();
+        let key = play(&mut source, "fresh", 7, 10);
+        for (request, refusal) in [(1, None), (2, Some(15))] {
+            source.frames(request, &key, 0, 1, 1, 16, 16);
+            let out = match refusal {
+                None => source.helper_frames_ok_timed(request, 64, 1024, 0.01),
+                Some(error) => source.helper_frames_refused(request, error, true, &[]),
+            };
+            assert!(logged(&out).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_clean_loop_forgives_a_strike_and_a_slow_one_does_not() {
+        for (cost, count) in [(0.01, "(1)"), (0.6, "after 3 failures")] {
+            let mut source = FrameSource::default();
+            source.advance(100.0);
+            let key = play(&mut source, "loop", 7, 10);
+            source.frames(1, &key, 0, 1, 1, 32, 32);
+            assert_eq!(logged(&source.helper_frames_refused(1, 15, true, &[])), ["animation 7 render refused after open (1)"]);
+            source.advance(101.0);
+            for (request, first, frames, cost) in [(2, 0, 4, 0.01), (3, 4, 4, cost), (4, 8, 2, 0.01), (5, 0, 1, 0.01)] {
+                source.frames(request, &key, first, frames, 1, 16, 16);
+                if request == 2 {
+                    source.helper_opened(&key, 1, 11, 64, 64, 0, 10, 30);
+                }
+                source.helper_frames_ok_timed(request, 64, frames * 1024, cost * frames as f64);
+            }
+            let text = source.policy.record_failure(7, "slow", None, 102.0);
+            assert!(text.contains(count), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_clean_loop_forgives_a_strike_when_the_animation_is_parked() {
+        let mut source = FrameSource::default();
+        source.advance(100.0);
+        let key = play(&mut source, "parked", 7, 10);
+        source.policy.record_failure(7, "slow", None, 100.0);
+        source.advance(101.0);
+        for (request, first, frames) in [(1, 0, 4), (2, 4, 4), (3, 8, 2)] {
+            source.frames(request, &key, first, frames, 1, 16, 16);
+            source.helper_frames_ok_timed(request, 64, frames * 1024, 0.01);
+        }
+        assert_eq!(source.policy.failure_count(7, 101.0), 1);
+        source.park(&key);
+        assert_eq!(source.policy.failure_count(7, 101.0), 0);
+    }
+
+    #[test]
+    fn a_file_that_changed_its_size_is_counted_before_the_next_one_opens() {
+        let mut source = FrameSource::with_max_in_flight(1);
+        source.advance(100.0);
+        let key = play(&mut source, "changed/1", 7, 10);
+        source.policy.record_failure(7, "slow", None, 100.0);
+        source.policy.record_failure(7, "slow", None, 100.0);
+        source.park_idle(&key);
+        assert_eq!(source.frames(1, &key, 0, 1, 1, 16, 16).actions, [Action::HelperOpen { key: key.clone(), generation: 1 }]);
+        let (other, waiting) = load(&mut source, "changed/2", 7);
+        assert!(waiting.actions.is_empty());
+        let out = source.helper_opened(&key, 1, 11, 32, 64, 0, 10, 30);
+        assert_eq!(logged(&out), ["animation 7 blocked for 15 s after 3 failures, last: reopened with other timing"]);
+        assert_eq!(
+            out.replies,
+            [
+                Reply::FramesFailed { request: 1, reason: FailureReason::InvalidReply },
+                Reply::OpenFailed { key: other, reason: FailureReason::HelperLost },
+            ]
+        );
+    }
+
+    #[test]
+    fn past_the_limit_of_remembered_culprits_every_file_is_refused() {
+        let mut source = FrameSource::default();
+        for payload in 0..4096 {
+            source.blame(3, payload, 1, "opening it");
+        }
+        assert_eq!(source.block(-1), (false, false));
+        source.blame(3, 0, 1, "opening it");
+        assert_eq!(source.block(-1), (false, false));
+        source.blame(3, 5000, 1, "opening it");
+        assert_eq!(source.block(-1), (true, true));
     }
 }
