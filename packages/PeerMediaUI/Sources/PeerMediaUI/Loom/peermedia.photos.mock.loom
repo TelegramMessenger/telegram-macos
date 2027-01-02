@@ -107,6 +107,18 @@ scenario "narrow" {
         ]
     ])
 }
+scenario "narrow-long-unsupported" {
+    width(280)
+    height(280)
+    state(width: 280, data: [
+        "ready": true, "loading": false, "query": "", "external": false, "selected": nil,
+        "embedded": false, "section": nil,
+        "items": [
+            ["id": "g5", "month": 1792065600, "animated": false, "video": false, "timestamp": 1790942400, "sensitive": false]
+        ]
+    ])
+    strings(["MediaCell.Unsupported": "Nicht unterstützt"])
+}
 scenario "wide" {
     width(700)
     height(420)
