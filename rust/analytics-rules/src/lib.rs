@@ -1,6 +1,7 @@
 //! Which analytics events may leave the app. The tables come from `docs/analytics/events.yaml`.
 
 mod journey;
+mod media_edit;
 mod recording;
 mod sticker;
 #[rustfmt::skip]
@@ -235,6 +236,7 @@ const DEPTH: u8 = 4;
 ///    the step is one of the flow's.
 /// 3: the state of a recording journey and what happened to it, see `recording`.
 /// 4: the same for the journey of a sticker, see `sticker`.
+/// 5: the same for the journey of a media edit, see `media_edit`.
 pub fn answer(message: &[u8]) -> Option<Vec<u8>> {
     let mut reader = Reader(message);
     match reader.byte()? {
@@ -273,6 +275,7 @@ pub fn answer(message: &[u8]) -> Option<Vec<u8>> {
         }
         3 => recording::answer(reader),
         4 => sticker::answer(reader),
+        5 => media_edit::answer(reader),
         _ => None,
     }
 }
