@@ -624,6 +624,26 @@ fn test_the_english_style_comes_before_the_other_languages_of_windows() {
 }
 
 #[test]
+fn test_the_full_style_name_is_read_in_english() {
+    let full_style = |records: &[(i32, i32, i32, &str)]| {
+        let mut font = TestFont::new("Names", "Names", 500);
+        let mut words = vec![0, records.len() as i32, (6 + records.len() * 12) as i32];
+        let mut storage = Vec::new();
+        for &(platform, language, id, style) in records {
+            let text = TestFont::words(&style.encode_utf16().map(i32::from).collect::<Vec<_>>());
+            words.extend_from_slice(&[platform, 1, language, id, text.len() as i32, storage.len() as i32]);
+            storage.extend_from_slice(&text);
+        }
+        font.tables.insert(*b"name", [TestFont::words(&words), storage].concat());
+        Face::faces(&font.bytes())[0].names().full_style
+    };
+    let semibold = [(3, 0x403, 17, "Seminegreta"), (3, 0x409, 2, "Regular"), (3, 0x409, 17, "Semibold")];
+    assert_eq!(full_style(&semibold).as_deref(), Some("Semibold"));
+    assert_eq!(full_style(&[(0, 0, 17, "Black"), (3, 0x809, 17, "Heavy")]).as_deref(), Some("Black"));
+    assert_eq!(full_style(&[(3, 0x409, 2, "Bold"), (3, 0x407, 17, "Fett")]), None);
+}
+
+#[test]
 fn test_a_short_answer_is_no_font() {
     assert_eq!(Face::faces(&[0, 1]).len(), 0);
     assert_eq!(Face::faces(&[]).len(), 0);

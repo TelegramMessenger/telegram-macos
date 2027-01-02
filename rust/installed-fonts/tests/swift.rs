@@ -70,7 +70,7 @@ fn style_and_emoji_words_need_both_character_boundaries() {
     ];
     let fonts = Catalog::new(&faces);
     assert_eq!(fonts.named("Text"), Some(1));
-    assert_eq!(fonts.covering('A', &[], Style::default(), |_, _| true), Some(1));
+    assert_eq!(fonts.covering('A', &[], Style::default(), |index, _| index < 4), Some(1));
     assert_eq!(fonts.file(None, &["Text"], Style { bold: true, italic: true }), Some(2));
     assert_eq!(fonts.typeface(None, &[], &[], |_| true).unwrap().primary, 6);
 }
@@ -91,6 +91,25 @@ fn the_first_standard_match_wins_within_the_first_available_family() {
     assert_eq!(choose(2), Some(1));
     assert_eq!(choose(4), Some(2));
     assert_eq!(choose(6), Some(4));
+}
+
+#[test]
+fn a_borrowed_letter_keeps_the_weight_of_the_text() {
+    let faces = [
+        face(&["Georgian Black"], &["Black", "Regular"]),
+        face(&["Georgian"], &["Bold"]),
+        face(&["Georgian"], &["Regular"]),
+        face(&["Gothic Semibold"], &["Semibold", "Regular"]),
+        face(&["Text"], &["Italic"]),
+        face(&["Text"], &["Bold Italic"]),
+    ];
+    let fonts = Catalog::new(&faces);
+    let letter = |bold, italic, skipped| {
+        fonts.covering('ა', &["Text"], Style { bold, italic }, |index, _| index < 4 && index != skipped)
+    };
+    assert_eq!([letter(false, false, 4), letter(true, false, 4)], [Some(2), Some(1)]);
+    assert_eq!([letter(false, true, 4), letter(true, true, 4)], [Some(2), Some(1)]);
+    assert_eq!([letter(false, true, 2), letter(true, true, 1)], [Some(0), Some(2)]);
 }
 
 #[test]

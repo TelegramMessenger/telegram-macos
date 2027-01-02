@@ -147,7 +147,10 @@ impl InstalledFonts {
             }
             let names: Vec<_> = records
                 .iter()
-                .map(|(names, _)| [&names.family, &names.style, &names.post_script].map(|names| strs(names)))
+                .map(|(names, _)| {
+                    let styles = names.full_style.iter().chain(&names.style).map(String::as_str).collect();
+                    [strs(&names.family), styles, strs(&names.post_script)]
+                })
                 .collect();
             let faces: Vec<_> = names
                 .iter()
