@@ -231,7 +231,85 @@ impl AIDuckBubblePhysics {
         self.avatars.iter().filter(|a| !a.leaving).map(|a| a.id).collect()
     }
 
+    fn new_avatar(id: i64) -> Avatar {
+        let angle = Self::phase(id);
+        let c = angle.cos();
+        let s = angle.sin();
+        Avatar {
+            id,
+            position: Point::new(c * 1.5, s * 1.5),
+            velocity: Vector::new(c * 30.0, s * 30.0),
+            angle: 0.0,
+            spin: 0.0,
+            presence: 0.0,
+            growth: 0.0,
+            leaving: false,
+            phase: angle,
+        }
+    }
+
     pub fn set_members(&mut self, ids: &[i64]) {
+        if self.avatars.len() >= 8 && ids.len().saturating_mul(self.avatars.len()) > 128 {
+            let cap = (self.avatars.len().saturating_mul(2)).max(16).next_power_of_two();
+            let mask = cap - 1;
+            let mut table = vec![usize::MAX; cap];
+            let mut has_duplicate = false;
+            for (index, avatar) in self.avatars.iter().enumerate() {
+                let h = (avatar.id as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+                let mut slot = ((h ^ (h >> 32)) as usize) & mask;
+                loop {
+                    let existing = table[slot];
+                    if existing == usize::MAX {
+                        table[slot] = index;
+                        break;
+                    }
+                    if self.avatars[existing].id == avatar.id {
+                        has_duplicate = true;
+                        break;
+                    }
+                    slot = (slot + 1) & mask;
+                }
+                if has_duplicate {
+                    break;
+                }
+            }
+            if !has_duplicate {
+                for avatar in &mut self.avatars {
+                    avatar.leaving = true;
+                }
+                let mut ordered = Vec::with_capacity(ids.len() + self.avatars.len());
+                for &id in ids {
+                    let h = (id as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+                    let mut slot = ((h ^ (h >> 32)) as usize) & mask;
+                    let mut found = None;
+                    loop {
+                        let index = table[slot];
+                        if index == usize::MAX {
+                            break;
+                        }
+                        if self.avatars[index].id == id {
+                            found = Some(index);
+                            break;
+                        }
+                        slot = (slot + 1) & mask;
+                    }
+                    if let Some(index) = found {
+                        let avatar = &mut self.avatars[index];
+                        avatar.leaving = false;
+                        ordered.push(*avatar);
+                    } else {
+                        ordered.push(Self::new_avatar(id));
+                    }
+                }
+                for avatar in &self.avatars {
+                    if avatar.leaving {
+                        ordered.push(*avatar);
+                    }
+                }
+                self.avatars = ordered;
+                return;
+            }
+        }
         for avatar in &mut self.avatars {
             avatar.leaving = !ids.contains(&avatar.id);
         }
@@ -240,20 +318,7 @@ impl AIDuckBubblePhysics {
             if let Some(existing) = self.avatars.iter().find(|a| a.id == id) {
                 ordered.push(*existing);
             } else {
-                let angle = Self::phase(id);
-                let c = angle.cos();
-                let s = angle.sin();
-                ordered.push(Avatar {
-                    id,
-                    position: Point::new(c * 1.5, s * 1.5),
-                    velocity: Vector::new(c * 30.0, s * 30.0),
-                    angle: 0.0,
-                    spin: 0.0,
-                    presence: 0.0,
-                    growth: 0.0,
-                    leaving: false,
-                    phase: angle,
-                });
+                ordered.push(Self::new_avatar(id));
             }
         }
         for avatar in &self.avatars {
