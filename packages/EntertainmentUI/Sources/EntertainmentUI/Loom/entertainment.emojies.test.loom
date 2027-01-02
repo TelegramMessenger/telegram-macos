@@ -1171,3 +1171,19 @@ test "a second Clear Recent Emoji during the question does not ask or clear agai
     advance(100)
     expectCall("stickers.clearRecentEmoji", count: 1)
 }
+
+test "the emoji marked with the arrows stays marked when more of the panel loads" {
+    set(width: 345, data: ["mode": "emoji", "segments": [["id": 1, "glyphs": ["😀", "😃", "😄"]]]])
+    handle("hostWillAppear")
+    key("down")
+    key("right")
+    expect(cursor.item.emoji == "😃")
+    set(data: ["mode": "emoji", "segments": [["id": 1, "glyphs": ["😀", "😃", "😄"]]], "packs": [["id": "7", "title": "Cats", "items": []]]])
+    handle("change", args: ["data"])
+    expect(cursor.item.emoji == "😃")
+    key("return")
+    expectCall("emojiPanel.insertEmoji", args: ["😃", "u.s1_1_😃"], count: 1)
+    set(data: ["mode": "emoji", "segments": [["id": 1, "glyphs": ["😄"]]]])
+    handle("change", args: ["data"])
+    expect(cursor == nil)
+}
