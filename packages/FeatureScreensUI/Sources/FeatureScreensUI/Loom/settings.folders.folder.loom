@@ -167,6 +167,7 @@ on done() {
         if !validTitle() {
             ui.shake("name")
             scroll.to("name")
+            ui.focus("name")
         } else if matchesAllChats(data.categoryPeers) {
             ui.toast(l10n("ChatList.Filter.Error.LikeChats"))
         } else if isEmptyFolder() {
@@ -245,6 +246,7 @@ on shareInvite() {
         if !validTitle() {
             ui.shake("name")
             scroll.to("name")
+            ui.focus("name")
         } else if count(included) > 0 {
             emit("shakeRows", "inc.", included)
             ui.toast(l10n("ChatList.Filter.InviteLink.IncludeExcludeError"))
