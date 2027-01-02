@@ -128,6 +128,16 @@ test "a link in the list goes after a yes" {
     expectCall("peers.revokeInviteLink", args: ["10", data.primary.url], count: 1)
 }
 
+test "a second Revoke in the list while the question is open does not ask or revoke again" {
+    scenario("slowConfirmed")
+    set(peerId: "10", busy: "")
+    handle("linkAction", args: [["action": "revoke", "url": data.primary.url]])
+    handle("linkAction", args: [["action": "revoke", "url": data.primary.url]])
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("peers.revokeInviteLink", args: ["10", data.primary.url], count: 1)
+}
+
 test "revoking a link of a channel speaks of the channel" {
     scenario("channelEmpty")
     set(peerId: "10", busy: "")

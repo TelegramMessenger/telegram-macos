@@ -27,6 +27,7 @@ state width = 600
 state now = 0 from time.now(1000, hasCountdown())
 state busy = ""
 state deleteRequest = nil
+state asking = false
 
 func publicURL() = !data.isAdmin && data.username != nil && data.username != "" ? (urlPrefix ?? "https://t.me/") + data.username : nil
 func activeLinks() = data.active == nil ? nil : filter(data.active, link => link != nil && link.url != nil && (data.primary == nil || link.url != data.primary.url))
@@ -125,12 +126,18 @@ on linkAction(choice) {
         ui.modal("invite.qr", ["link": url, "isChannel": data.isChannel], "qrClosed")
     } else if action == "edit" && link != nil && !link.revoked && !link.permanent && busy == "" {
         ui.modal("invite.edit", ["peerId": peerId, "invite": link], "saved")
-    } else if action == "delete" && link != nil && link.revoked && url != data.primary.url && busy == "" {
-        let answer = await ui.ask(removals.question(nil, l10n("Business.Links.ConfirmRemove"), l10n("Modal.Delete")))
-        if answer.ok { emit("deleteLink", url) }
-    } else if action == "revoke" && link != nil && !link.revoked && !adminIsBot() && busy == "" {
-        let answer = await ui.ask(removals.inviteLink(false, data.isChannel))
-        if answer.ok { emit("revoke", url) }
+    } else if action == "delete" && link != nil && link.revoked && url != data.primary.url && busy == "" && !asking {
+        asking = true
+        var answer = nil
+        try { answer = await ui.ask(removals.question(nil, l10n("Business.Links.ConfirmRemove"), l10n("Modal.Delete"))) } catch _ {}
+        asking = false
+        if answer != nil && answer.ok { emit("deleteLink", url) }
+    } else if action == "revoke" && link != nil && !link.revoked && !adminIsBot() && busy == "" && !asking {
+        asking = true
+        var answer = nil
+        try { answer = await ui.ask(removals.inviteLink(false, data.isChannel)) } catch _ {}
+        asking = false
+        if answer != nil && answer.ok { emit("revoke", url) }
     }
 }
 
