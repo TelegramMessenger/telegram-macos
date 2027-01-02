@@ -1,0 +1,302 @@
+//! Commands of packages such as `physics` that are only shorthand for other commands. They are rewritten in the text
+//! before it is read, so the reader never sees them. The text comes from other people's messages, so every step is
+//! limited and the arithmetic is checked before anything is appended.
+
+use std::borrow::Cow;
+
+use crate::reader::ErrorCode;
+
+/// Uses of these commands in one formula.
+pub(crate) const MAXIMUM_USES: usize = 4096;
+/// These commands inside the arguments of these commands.
+pub(crate) const MAXIMUM_DEPTH: usize = 16;
+/// The text after all uses, in bytes.
+pub(crate) const MAXIMUM_EXPANDED_BYTES: usize = 1 << 20;
+/// Bytes that are looked at in all, counting every pass over an argument.
+pub(crate) const MAXIMUM_WORK: usize = 1 << 23;
+
+pub(crate) type Refusal = (ErrorCode, &'static str);
+
+#[rustfmt::skip]
+const NAMES: &[&str] = &[
+    "abs", "norm", "order", "qty", "expval", "comm", "acomm", "ketbra", "mel", "grad", "curl", "laplacian",
+    "divergence", "tr", "Tr", "rank", "erf", "Res", "PV",
+];
+
+/// Returns the text with every use of a command of these packages replaced by what it stands for.
+pub(crate) fn expand(source: &str) -> Result<Cow<'_, str>, Refusal> {
+    if !uses(source) {
+        return Ok(Cow::Borrowed(source));
+    }
+    let mut expander = Expander { uses: 0, work: 0 };
+    let mut out = String::new();
+    expander.run(source, 0, &mut out)?;
+    Ok(Cow::Owned(out))
+}
+
+fn uses(source: &str) -> bool {
+    let mut rest = source;
+    while let Some(at) = rest.find('\\') {
+        rest = &rest[at + 1..];
+        let word = rest.bytes().take_while(u8::is_ascii_alphabetic).count();
+        if NAMES.contains(&&rest[..word]) {
+            return true;
+        }
+        rest = rest.strip_prefix('\\').unwrap_or(rest);
+    }
+    false
+}
+
+fn too_complex() -> Refusal {
+    (ErrorCode::TooComplex, "Too many or too large uses of commands")
+}
+
+fn missing() -> Refusal {
+    (ErrorCode::CharacterNotFound, "Missing argument")
+}
+
+fn ends_in_control_word(text: &str) -> bool {
+    let letters = text.bytes().rev().take_while(u8::is_ascii_alphabetic).count();
+    if letters == 0 {
+        return false;
+    }
+    let before = &text.as_bytes()[..text.len() - letters];
+    before.iter().rev().take_while(|byte| **byte == b'\\').count() % 2 == 1
+}
+
+/// The control sequence at the start of `text`: a backslash with letters or with one other character.
+fn control_sequence(text: &str) -> (&str, usize) {
+    let Some(after) = text.strip_prefix('\\') else { return ("", 0) };
+    let letters = after.bytes().take_while(u8::is_ascii_alphabetic).count();
+    let length = if letters > 0 { 1 + letters } else { 1 + after.chars().next().map_or(0, char::len_utf8) };
+    (&text[..length], length)
+}
+
+/// The inside of the braces at the start of `text` and the bytes up to after the closing brace.
+fn group(text: &str) -> Option<(&str, usize)> {
+    let inside = text.strip_prefix('{')?;
+    let mut depth = 0usize;
+    let mut characters = inside.char_indices();
+    while let Some((at, character)) = characters.next() {
+        match character {
+            '\\' => {
+                characters.next();
+            }
+            '{' => depth += 1,
+            '}' if depth == 0 => return Some((&inside[..at], at + 2)),
+            '}' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The text after a command, from which its arguments are taken one by one.
+struct Arguments<'t> {
+    text: &'t str,
+    used: usize,
+}
+
+impl<'t> Arguments<'t> {
+    fn rest(&self) -> &'t str {
+        &self.text[self.used..]
+    }
+
+    fn skip_spaces(&mut self) {
+        self.used = self.text.len() - self.rest().trim_start().len();
+    }
+
+    /// Takes `character` when it is the next one.
+    fn takes(&mut self, character: char) -> bool {
+        let rest = self.rest();
+        if rest.starts_with(character) {
+            self.used += character.len_utf8();
+            return true;
+        }
+        false
+    }
+
+    /// A braced group after spaces, if one is next.
+    fn group(&mut self) -> Result<Option<&'t str>, Refusal> {
+        let before = self.used;
+        self.skip_spaces();
+        let rest = self.rest();
+        if !rest.starts_with('{') {
+            self.used = before;
+            return Ok(None);
+        }
+        let (inside, length) = group(rest).ok_or((ErrorCode::MismatchedBraces, "Missing closing brace"))?;
+        self.used += length;
+        Ok(Some(inside))
+    }
+
+    /// A braced group or a single token after spaces.
+    fn required(&mut self) -> Result<&'t str, Refusal> {
+        if let Some(inside) = self.group()? {
+            return Ok(inside);
+        }
+        self.skip_spaces();
+        let rest = self.rest();
+        let length = match rest.chars().next() {
+            None | Some('}') => return Err(missing()),
+            Some('\\') => control_sequence(rest).1,
+            Some(character) => character.len_utf8(),
+        };
+        self.used += length;
+        Ok(&rest[..length])
+    }
+}
+
+struct Expander {
+    uses: usize,
+    work: usize,
+}
+
+impl Expander {
+    fn spend(&mut self, bytes: usize) -> Result<(), Refusal> {
+        self.work = self.work.checked_add(bytes).filter(|work| *work <= MAXIMUM_WORK).ok_or_else(too_complex)?;
+        Ok(())
+    }
+
+    fn append(&mut self, out: &mut String, piece: &str) -> Result<(), Refusal> {
+        let separated = ends_in_control_word(out) && piece.starts_with(|character: char| character.is_ascii_alphabetic());
+        let length = out.len().checked_add(piece.len()).and_then(|length| length.checked_add(usize::from(separated)));
+        if length.is_none_or(|length| length > MAXIMUM_EXPANDED_BYTES) {
+            return Err(too_complex());
+        }
+        if separated {
+            out.push(' ');
+        }
+        out.push_str(piece);
+        Ok(())
+    }
+
+    fn run(&mut self, text: &str, depth: usize, out: &mut String) -> Result<(), Refusal> {
+        if depth > MAXIMUM_DEPTH {
+            return Err((ErrorCode::NestingTooDeep, "Commands are nested too deeply"));
+        }
+        self.spend(text.len())?;
+        let mut at = 0;
+        while at < text.len() {
+            let rest = &text[at..];
+            let next = rest.find(['\\', '%']).unwrap_or(rest.len());
+            self.append(out, &rest[..next])?;
+            at += next;
+            let rest = &text[at..];
+            if rest.is_empty() {
+                break;
+            }
+            if rest.starts_with('%') {
+                let end = rest.find('\n').unwrap_or(rest.len());
+                self.append(out, &rest[..end])?;
+                at += end;
+                continue;
+            }
+            let (name, length) = control_sequence(rest);
+            at += length;
+            let mut arguments = Arguments { text: &text[at..], used: 0 };
+            let replacement = if NAMES.contains(&name.trim_start_matches('\\')) {
+                self.uses += 1;
+                if self.uses > MAXIMUM_USES {
+                    return Err(too_complex());
+                }
+                self.apply(name.trim_start_matches('\\'), &mut arguments)?
+            } else {
+                None
+            };
+            match replacement {
+                Some(body) => {
+                    at += arguments.used;
+                    let mut inner = String::new();
+                    self.run(&body, depth + 1, &mut inner)?;
+                    self.append(out, &inner)?;
+                }
+                None => self.append(out, name)?,
+            }
+        }
+        Ok(())
+    }
+
+    fn apply(&mut self, name: &str, arguments: &mut Arguments) -> Result<Option<String>, Refusal> {
+        let body = match name {
+            "abs" | "norm" => {
+                let (open, close) = if name == "abs" { ("|", "|") } else { ("\\Vert ", "\\Vert ") };
+                let starred = arguments.takes('*');
+                let inside = arguments.required()?;
+                if starred {
+                    format!("{open}{inside}{close}")
+                } else {
+                    format!("\\left{open}{inside}\\right{close}")
+                }
+            }
+            "order" => {
+                let starred = arguments.takes('*');
+                let inside = arguments.required()?;
+                if starred { format!("\\mathcal{{O}}({inside})") } else { format!("\\mathcal{{O}}\\left({inside}\\right)") }
+            }
+            "qty" => {
+                let rest = arguments.rest();
+                let (open, close) = match rest.chars().next() {
+                    Some('(') => ('(', ')'),
+                    Some('[') => ('[', ']'),
+                    Some('|') => ('|', '|'),
+                    _ => return Ok(None),
+                };
+                let inside = &rest[1..];
+                let end = closing(inside, open, close).ok_or((ErrorCode::MismatchedBraces, "Missing closing delimiter"))?;
+                arguments.used += 2 + end;
+                format!("\\left{open}{}\\right{close}", &inside[..end])
+            }
+            "expval" => {
+                let inside = arguments.required()?;
+                format!("\\left\\langle {inside}\\right\\rangle")
+            }
+            "comm" | "acomm" => {
+                let first = arguments.required()?;
+                let second = arguments.required()?;
+                let (open, close) = if name == "comm" { ("[", "]") } else { ("\\{", "\\}") };
+                format!("\\left{open}{first},{second}\\right{close}")
+            }
+            "ketbra" => {
+                let first = arguments.required()?;
+                let second = arguments.group()?.unwrap_or(first);
+                format!("\\left|{first}\\right\\rangle\\left\\langle {second}\\right|")
+            }
+            "mel" => {
+                let left = arguments.required()?;
+                let middle = arguments.required()?;
+                let right = arguments.group()?.unwrap_or(left);
+                format!("\\left\\langle {left}\\middle|{middle}\\middle|{right}\\right\\rangle")
+            }
+            "grad" => "\\nabla ".to_owned(),
+            "curl" => "\\nabla\\times ".to_owned(),
+            "laplacian" => "\\nabla^2 ".to_owned(),
+            "divergence" => "\\nabla\\cdot ".to_owned(),
+            "tr" | "Tr" | "rank" | "erf" | "Res" | "PV" => format!("\\operatorname{{{name}}}"),
+            _ => return Ok(None),
+        };
+        Ok(Some(body))
+    }
+}
+
+/// The length of the text before the delimiter `close` that closes a delimiter `open` which was just taken.
+fn closing(text: &str, open: char, close: char) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut braces = 0usize;
+    let mut characters = text.char_indices();
+    while let Some((at, character)) = characters.next() {
+        match character {
+            '\\' => {
+                characters.next();
+            }
+            '{' => braces += 1,
+            '}' => braces = braces.saturating_sub(1),
+            _ if braces > 0 => {}
+            _ if character == close && depth == 0 => return Some(at),
+            _ if character == close => depth -= 1,
+            _ if character == open && open != close => depth += 1,
+            _ => {}
+        }
+    }
+    None
+}
