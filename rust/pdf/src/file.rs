@@ -314,7 +314,14 @@ impl<'a> File<'a> {
                 if let Some(page) = self.dictionary(Some(&Object::indirect(n)))
                     && self.resolve(page.get("Type")).name() == Some("Page")
                 {
-                    self.add_page(&page, Self::attributes(&page, [None; 4]));
+                    let mut family = vec![page];
+                    while family.len() < 64
+                        && let Some(parent) = family.last().and_then(|node| self.dictionary(node.get("Parent")))
+                    {
+                        family.push(parent);
+                    }
+                    let inherited = family.iter().rev().fold([None; 4], |above, node| Self::attributes(node, above));
+                    self.add_page(&family[0], inherited);
                 }
             }
         }

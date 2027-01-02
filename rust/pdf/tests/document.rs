@@ -413,3 +413,13 @@ fn damaged_files_are_repaired_or_refused() {
         }
     }
 }
+
+#[test]
+fn a_page_found_without_the_tree_inherits_from_its_parents() {
+    let form = "0 1 0 rg 0 0 40 20 re f";
+    let bytes = format!(
+        "%PDF-1.7\n1 0 obj<</Producer(x)>>endobj\n2 0 obj<</Type/Pages/MediaBox[0 0 40 20]/Resources<</XObject<</F 4 0 R>>>>>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/Contents 5 0 R>>endobj\n4 0 obj<</Subtype/Form/BBox[0 0 40 20]/Length {0}>>stream\n{form}\nendstream endobj\n5 0 obj<</Length 5>>stream\n/F Do\nendstream endobj\ntrailer<</Root 1 0 R>>\n%%EOF",
+        form.len()
+    );
+    check(bytes.as_bytes(), &[(10, 10, GREEN)], 3);
+}
