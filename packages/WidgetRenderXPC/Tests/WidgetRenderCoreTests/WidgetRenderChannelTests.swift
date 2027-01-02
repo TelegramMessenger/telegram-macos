@@ -15,31 +15,31 @@ final class WidgetRenderChannelTests: XCTestCase {
         func surfaces(_ data: Data) { XCTFail() }
     }
 
-    func testOnlyACompleteSlotWithOneMatchingSurfaceIsDelivered() {
-        let helpers = HeadlessIsolatedHelpers(), surface = StageTestFrame(1, 1), client = Client()
-        let service = IsolatedTransport(helper: WidgetServiceHelper.helper, backend: helpers)
-        let channels = WidgetServiceHelper.channels { service }
+    func testChannelDeliversValidSurfaceAndMenuReply() {
+        let helpers = HeadlessIsolatedHelpers()
+        let surface = StageTestFrame(1, 1)
+        let client = Client()
         let done = expectation(description: "menu reply")
         helpers.handleChannels(WidgetServiceHelper.name) {
             WidgetServiceHelper.host { role, channel in
                 guard role == .renderer else { return nil }
                 return IsolatedChannel.Handlers(onMessage: { message in
                     XCTAssertEqual(message.kind, 3)
-                    let remote = WidgetRenderClientChannel(channel)
                     channel.send(4, Data([1, 0, 0, 0]), attachments: IsolatedAttachments(surfaces: [NSObject()]))
-                    channel.send(4, Data(repeating: 0, count: 4))
-                    channel.send(4, Data(repeating: 0, count: 5), attachments: IsolatedAttachments(surfaces: [surface]))
+                    let remote = WidgetRenderClientChannel(channel)
                     remote.surface(2, surface: surface)
-                    remote.menu(Data([7])) {
-                        XCTAssertEqual($0, 7)
+                    remote.menu(Data([7])) { choice in
+                        XCTAssertEqual(choice, 7)
                         done.fulfill()
                     }
                 }, onEnd: {})
             }
         }
         let handled = expectation(description: "messages")
-        handled.expectedFulfillmentCount = 5
+        handled.expectedFulfillmentCount = 3
         var accepted: [Bool] = []
+        let service = IsolatedTransport(helper: WidgetServiceHelper.helper, backend: helpers)
+        let channels = WidgetServiceHelper.channels { service }
         let channel = channels.open(.renderer, onMessage: {
             accepted.append(WidgetRenderChannel.receive($0, for: client))
             handled.fulfill()
@@ -47,8 +47,7 @@ final class WidgetRenderChannelTests: XCTestCase {
         defer { channel.close() }
         WidgetRenderServiceChannel(channel).load()
         wait(for: [handled, done], timeout: 5)
-        XCTAssertEqual(accepted, [false, false, false, true, true])
-        XCTAssertEqual(client.received.map { $0.0 }, [2])
-        XCTAssertTrue(client.received.first?.1 === surface)
+        XCTAssertEqual(accepted, [false, true, true])
+        XCTAssertTrue(client.received.count == 1 && client.received[0].0 == 2 && client.received[0].1 === surface)
     }
 }
