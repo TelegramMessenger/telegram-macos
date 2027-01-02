@@ -472,6 +472,7 @@ name = "telegram-caption-wire"
 version = "0.1.0"
 dependencies = [
  "telegram-characters",
+ "telegram-digests",
 ]
 
 [[package]]

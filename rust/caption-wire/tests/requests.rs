@@ -1,6 +1,6 @@
 use telegram_caption_wire::{
     Call, ModelPart, Operation, Request, MAXIMUM_APPEND_SAMPLES, MAXIMUM_LANGUAGES_LENGTH, MAXIMUM_MODEL_BYTES,
-    MAXIMUM_PART_BYTES,
+    MAXIMUM_PART_BYTES, MAXIMUM_VOICE_DETECTOR_BYTES,
 };
 
 fn both(operation: Operation, data: &[u8], expected: Option<Request>) {
@@ -69,4 +69,46 @@ fn append_and_open_validation_keeps_exact_payloads() {
     both(Operation::Open, &trailing, None);
     both(Operation::Open, &stream(3, b"", None), None);
     both(Operation::Open, &stream(3, &[0xff], None), None);
+}
+
+#[test]
+fn requests_outside_the_budgets_are_never_written() {
+    let load = |recognizer_bytes, voice_detector_bytes, threads| Request::BeginLoad { recognizer_bytes, voice_detector_bytes, threads };
+    let part = |count| Request::ModelPart { part: ModelPart::Recognizer, offset: 0, bytes: vec![0; count] };
+    let open = |stream, count| Request::Open { stream, languages: "e".repeat(count) };
+    let append = |stream, count| Request::Append { stream, sequence: 0, samples: vec![0; count] };
+    let limit = MAXIMUM_APPEND_SAMPLES * 4;
+    for request in [
+        load(0, 1, 1),
+        load(MAXIMUM_MODEL_BYTES + 1, 1, 1),
+        load(1, MAXIMUM_VOICE_DETECTOR_BYTES + 1, 1),
+        load(1, 1, 0),
+        load(1, 1, 9),
+        part(0),
+        part(MAXIMUM_PART_BYTES + 1),
+        open(0, 2),
+        open(1, 0),
+        open(1, 257),
+        append(1, 0),
+        append(1, 5),
+        append(1, limit + 4),
+        append(-1, 4),
+        Request::Finish { stream: 0, sequence: 0 },
+        Request::Close { stream: -5 },
+    ] {
+        assert!(!request.is_valid() && request.encode().is_none(), "{:?}", request.operation());
+    }
+    assert!(append(1, limit).encode().is_some());
+}
+
+#[test]
+fn forged_requests_are_rejected() {
+    let part = Request::ModelPart { part: ModelPart::Recognizer, offset: 0, bytes: vec![1] };
+    let open = Request::Open { stream: 1, languages: "en".into() };
+    for (request, index, byte) in [(&part, 0, 3), (&part, 5, 255), (&open, 12, 0xff), (&open, 0, 0x80)] {
+        let mut forged = request.encode().unwrap();
+        both(request.operation(), &forged, Some(request.clone()));
+        forged[index] = byte;
+        both(request.operation(), &forged, None);
+    }
 }
