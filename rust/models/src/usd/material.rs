@@ -15,7 +15,16 @@ enum Input {
 
 pub fn display_color(stage: &Stage, node: u32) -> [f32; 4] {
     let single = |name: &str, width: usize| {
-        let values = stage.value_named(node, name)?.number_values()?;
+        let key = stage.symbols.find(name)?;
+        let mut at = node;
+        while stage.value(at, key).is_none() && at != 0 {
+            at = stage.nodes[at as usize].parent;
+        }
+        let interpolation = stage.attribute(at, key)?.interpolation;
+        if at != node && interpolation.is_some_and(|text| stage.text(text) != "constant") {
+            return None;
+        }
+        let values = stage.value(at, key)?.number_values()?;
         let repeats = values.len() >= width
             && values.len().is_multiple_of(width)
             && (width..values.len()).all(|at| values.get_f32(at) == values.get_f32(at - width));

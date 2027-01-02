@@ -358,3 +358,23 @@ fn a_mesh_without_a_material_has_its_display_colour() {
         payload.meshes.iter().map(|mesh| payload.materials[mesh.material as usize].color).collect();
     assert_eq!(colors, [[1.0, 0.0, 0.0, 0.5], [0.0, 0.0, 1.0, 1.0], [1.0; 4], [0.0, 1.0, 0.0, 1.0], [1.0; 4]]);
 }
+
+#[test]
+fn a_mesh_has_the_constant_display_colour_of_its_parent() {
+    let mesh = |name: &str, extra: &str| {
+        format!(
+            "def Mesh \"{name}\" {{\n int[] faceVertexCounts = [3]\n int[] faceVertexIndices = [0, 1, 2]\n point3f[] points = [(0,0,0), (1,0,0), (0,1,0)]\n{extra}}}\n"
+        )
+    };
+    let group = |name: &str, colour: &str, inside: String| {
+        format!("def Xform \"{name}\" {{\n color3f[] primvars:displayColor = {colour}\n{inside}}}\n")
+    };
+    let own = " color3f[] primvars:displayColor = [(0,0,1)]\n";
+    let red = format!("def Xform \"Deeper\" {{\n{}}}\n{}", mesh("A", ""), mesh("B", own));
+    let varying = "[(1,0,0)] (\n interpolation = \"vertex\"\n )";
+    let text = group("Red", "[(1,0,0)]", red) + &group("Varying", varying, mesh("C", ""));
+    let payload = read(format!("#usda 1.0\n{text}").as_bytes(), "usda", Limits::STANDARD, &NoResources).expect("model");
+    let colors: Vec<[f32; 4]> =
+        payload.meshes.iter().map(|mesh| payload.materials[mesh.material as usize].color).collect();
+    assert_eq!(colors, [[1.0, 0.0, 0.0, 1.0], [0.0, 0.0, 1.0, 1.0], [1.0; 4]]);
+}
