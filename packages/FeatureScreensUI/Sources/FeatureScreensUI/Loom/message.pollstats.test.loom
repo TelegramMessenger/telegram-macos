@@ -1,3 +1,31 @@
+test "a failed vote graph retries once for the original poll" {
+    set(stats: ["graphState": "available", "chart": ["id": "votes", "state": "error", "failed": true]])
+    handle("change", args: ["stats"])
+    expect(element("retryStatistics").exists)
+    tap("retryStatistics")
+    handle("retryStatistics")
+    advance(50)
+    expectCall("messages.pollTimeline", args: ["42", 7], count: 2)
+    expect(!element("retryStatistics").exists)
+    set(stats: ["graphState": "onDemand"])
+    handle("change", args: ["stats"])
+    expectCall("messages.loadPollTimeline", args: ["42", 7], count: 1)
+    advance(20000)
+    expect(element("retryStatistics").exists)
+    set(stats: ["graphState": "available", "chart": ["state": "empty"]])
+    handle("change", args: ["stats"])
+    expect(!element("retryStatistics").exists && element("voteTimelineTitle").exists)
+}
+
+test "a missing first poll response does not leave the timeline loading forever" {
+    set(stats: nil)
+    handle("appear")
+    advance(19999)
+    expect(!element("retryStatistics").exists)
+    advance(1)
+    expect(element("retryStatistics").exists)
+}
+
 test "the vote timeline requests a missing graph once" {
     set(stats: ["graphState": "onDemand"])
     handle("change", args: ["stats"])
