@@ -101,7 +101,6 @@ if portableOnly {
             .product(name: "HiddenChats", package: "HiddenChats"),
         ] + securityKeys + portableDependencies),
         .testTarget(name: "TelegramScreenBackendTests", dependencies: ["TelegramEngineBackend", "TelegramScreenBackend"] + screenDependencies
-            + ["Postbox", "TelegramCore"].map { .product(name: $0, package: "TelegramEngine") }
-            + ["InAppSettings", "Strings", "ThemeSettings"].map { .product(name: $0, package: $0) }),
+            + [.product(name: "TelegramCore", package: "TelegramEngine")]),
     ]
 }

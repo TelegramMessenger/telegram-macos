@@ -37,7 +37,6 @@ let package = Package(
             .product(name: "ContentDigest", package: "BoundedInflate"),
             .product(name: "IsolatedBulk", package: "PlatformMac", condition: mac),
             .product(name: "MacPixels", package: "PlatformMac", condition: mac),
-            .product(name: "PlatformRasterMac", package: "PlatformMac", condition: mac),
             .product(name: "PlatformServices", package: "PlatformServices"),
             .product(name: "TelegramRust", package: "TelegramRust")
         ], exclude: [onAndroid ? "Mac" : "Portable"], linkerSettings: [.linkedFramework("AppKit", .when(platforms: [.macOS])), .linkedFramework("IOSurface", .when(platforms: [.macOS]))]),

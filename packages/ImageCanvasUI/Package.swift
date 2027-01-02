@@ -58,7 +58,6 @@ package = Package(
                 "DocumentXPC", "FeatureNavigation", "ImageCanvasUI", "LottiePlayer", "MediaDecodeXPC", "PhotoEditing", "TelegramMedia", "SharedCore", "TelegramTheme", "TelegramContext", "InputDataUI", "LoomTelegram",
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LoomApp", package: "Loom"),
-                .product(name: "LoomUI", package: "Loom"),
             ] + macTests, exclude: portableOnly ? macTestFiles : []),
     ]
 )
