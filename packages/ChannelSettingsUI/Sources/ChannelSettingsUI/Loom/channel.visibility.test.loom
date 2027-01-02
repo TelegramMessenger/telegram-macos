@@ -629,6 +629,8 @@ test "back to members keeps the approval choice as an unsaved change" {
     tap("everyone")
     tap("members")
     expect(approved() && hasDraft())
+}
+
 test "the names to give up wait for the limits and offer Premium only where it is sold" {
     set(data: [
         "ready": true, "kind": "broadcast", "addressName": nil, "prefix": "https://t.me/",
