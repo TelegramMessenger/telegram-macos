@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod archive;
+pub mod disk;
 mod error;
 mod fields;
 mod index;
@@ -8,6 +9,8 @@ pub mod json;
 mod manifest;
 pub mod names;
 mod signed;
+pub mod sources;
+pub mod store;
 
 pub use archive::{ArchiveKind, archive_files, archive_names};
 pub use error::Error;

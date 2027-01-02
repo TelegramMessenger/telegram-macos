@@ -3,25 +3,6 @@ import XCTest
 @testable import LoomUpdates
 
 final class LoomArchiveMemoryTests: XCTestCase {
-    func testScreenNameAlphabetAndBoundaries() {
-        let common = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
-        for scalar in (0...127).compactMap(UnicodeScalar.init) {
-            let character = Character(scalar)
-            let name = "a\(character)b"
-            XCTAssertEqual(LoomUpdateFormat.isValidScreenId(name), common.contains(character), "ASCII \(scalar.value)")
-        }
-        for name in ["", ".hidden", "é", "a\u{301}", "a\r\nb", "x／y", "a🐈b"] {
-            XCTAssertFalse(LoomUpdateFormat.isValidScreenId(name))
-        }
-        for name in ["components", "a..b", "chat.default", "a+b"] {
-            XCTAssertFalse(LoomUpdateFormat.isValidScreenId(name))
-        }
-        let id = String(repeating: "X", count: 96)
-        XCTAssertTrue(LoomUpdateFormat.isValidScreenId(id))
-        XCTAssertFalse(LoomUpdateFormat.isValidScreenId(id + "a"))
-        XCTAssertTrue(LoomUpdateFormat.isValidScreenId("a.default."))
-    }
-
     func testUpdateHashesKeepLowercaseAndLeadingZeros() {
         XCTAssertEqual(LoomUpdateFormat.sha256(Data()), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
         let bytes = Data("xabc".utf8).dropFirst()
@@ -29,18 +10,9 @@ final class LoomArchiveMemoryTests: XCTestCase {
     }
 
     func testDownloadAndArchiveChecks() throws {
-        XCTAssertThrowsError(try LoomUpdateFormat.integer(["value": true], "value"))
-        XCTAssertThrowsError(try LoomUpdateFormat.integer(["value": false], "value"))
-        XCTAssertThrowsError(try LoomUpdateFormat.integer(["value": NSNumber(value: true)], "value"))
-        XCTAssertEqual(try LoomUpdateFormat.integer(["value": NSNumber(value: 42)], "value"), 42)
-
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("loom-shared-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        let jsonURL = root.appendingPathComponent("nested/record.json")
-        try LoomUpdateFormat.writeJSON(["sequence": NSNumber(value: 9)], to: jsonURL, createDirectory: true)
-        let object = try LoomUpdateFormat.object(try Data(contentsOf: jsonURL), limit: 256)
-        XCTAssertEqual(try LoomUpdateFormat.integer(object, "sequence"), 9)
-
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let fileURL = root.appendingPathComponent("payload.bin")
         let payload = Data("hello-update".utf8)
         try payload.write(to: fileURL)
@@ -61,10 +33,6 @@ final class LoomArchiveMemoryTests: XCTestCase {
         XCTAssertThrowsError(try config.verifyArchive(payload, size: payload.count, sha256: LoomUpdateFormat.sha256(payload), signature: Data(repeating: 1, count: 64), verify: verify, what: "archive"))
         XCTAssertEqual(try config.loadSignedArchive(at: fileURL, signature: sig, verify: verify, what: "kept sources'"), payload)
         XCTAssertThrowsError(try config.loadSignedArchive(at: fileURL, signature: Data(repeating: 1, count: 64), verify: verify, what: "kept sources'"))
-        XCTAssertNoThrow(try config.verifyTarget(flavour: "beta", appBuild: "100", abi: abi, revision: 5, expectedRevision: 5, what: "update"))
-        XCTAssertThrowsError(try config.verifyTarget(flavour: "stable", appBuild: "100", abi: abi, revision: 5, expectedRevision: 5, what: "sources", plural: true))
-        XCTAssertThrowsError(try config.verifyTarget(flavour: "beta", appBuild: "100", abi: String(repeating: "b", count: 64), revision: 5, expectedRevision: 5, what: "update"))
-        XCTAssertThrowsError(try config.verifyTarget(flavour: "beta", appBuild: "100", abi: abi, revision: 4, expectedRevision: 5, what: "update"))
 
         let matched = LoomUpdateIndex.Build(flavour: "beta", appBuild: "100", abi: abi, update: nil)
         let wrongABI = LoomUpdateIndex.Build(flavour: "beta", appBuild: "100", abi: String(repeating: "b", count: 64), update: nil)

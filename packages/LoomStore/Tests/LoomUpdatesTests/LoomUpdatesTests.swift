@@ -437,18 +437,6 @@ final class LoomUpdatesTests: XCTestCase {
         XCTAssertEqual(store.installedRevision, 11); XCTAssertEqual(store.servedScreens, ["chat.row"])
     }
 
-    func testWholeNumbersRejectBooleansFractionsAndText() throws {
-        func integer(_ literal: String) throws -> Int64 {
-            try LoomUpdateFormat.integer(LoomUpdateFormat.object(Data("{\"value\":\(literal)}".utf8), limit: 64), "value")
-        }
-        for (literal, expected) in [("0", 0), ("1", 1), ("7.0", 7), ("127", 127), ("5000000000", 5_000_000_000)] as [(String, Int64)] {
-            XCTAssertEqual(try integer(literal), expected, literal)
-        }
-        for literal in ["true", "false", "-1", "1.5", "\"1\"", "null"] {
-            XCTAssertThrowsError(try integer(literal), literal)
-        }
-    }
-
     func testIndexSignatureUpdaterMatchingFlavourIsolationAndSequences() throws {
         let screen = try changedScreen, archive = fixture.archive(revision: 10, files: ["chat.info": screen])
         let doc = try fixture.index([try fixture.entry(archive, revision: 10)]), key = Data(base64Encoded: fixture.publicKey)!
@@ -780,16 +768,5 @@ final class LoomUpdatesTests: XCTestCase {
         var tampered = try Data(contentsOf: kept); tampered[tampered.count / 2] ^= 0xff; try tampered.write(to: kept)
         XCTAssertNil(cached(makeSources(ech, dir: esrc.directory)))
 
-        let m = Data("{}".utf8), raw = Data(repeating: 42, count: 8192); var z = zip([("manifest.json", m), ("chat.row.loomb", raw)])
-        let comment = Data("archive comment".utf8); z[z.endIndex - 2] = UInt8(comment.count); z.append(comment)
-        let slice = (Data(repeating: 0, count: 51) + z + Data(repeating: 0, count: 17))[51 ..< (51 + z.count)]
-        XCTAssertEqual(try LoomUpdateArchive.names(slice), ["manifest.json", "chat.row.loomb"])
-        XCTAssertEqual(try LoomUpdateArchive.files(slice, only: ["manifest.json"]), ["manifest.json": m])
-        let unpacked = try LoomUpdateArchive.files(slice); XCTAssertEqual(unpacked["chat.row.loomb"], raw); XCTAssertEqual(unpacked["chat.row.loomb"]?.startIndex, 0)
-        XCTAssertNoThrow(try LoomUpdateArchive.names(zip([("manifest.json", m), ("sources/packages/A/Sources/A/Loom/a.loom", Data())]), kind: .sources))
-        for name in ["sources/../a.loom", "sources/packages//a.loom", "sources/.hidden/a.loom", "sources/a\\b.loom", "a.loomb", "sources/a b.loom"] {
-            XCTAssertThrowsError(try LoomUpdateArchive.names(zip([("manifest.json", m), (name, Data())]), kind: .sources), name)
-        }
-        XCTAssertThrowsError(try LoomUpdateArchive.names(zip([("manifest.json", m), ("sources/packages/A/Sources/A/Loom/a.loom", Data())])))
     }
 }

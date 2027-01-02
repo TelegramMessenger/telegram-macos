@@ -108,6 +108,9 @@ fn numbers_are_read_as_foundation_reads_them() {
     };
     for (number, expected) in [
         ("0", 0),
+        ("1", 1),
+        ("42", 42),
+        ("127", 127),
         ("7.0", 7),
         ("1e3", 1000),
         ("-0", 0),
@@ -221,6 +224,16 @@ fn names_and_paths_stay_inside_their_folder() {
             assert!(!ArchiveKind::Update.allows(&name), "{name}");
         }
     }
+    for byte in 0..=127u8 {
+        let name = format!("a{}b", char::from(byte));
+        let allowed = byte.is_ascii_alphanumeric() || b"._-".contains(&byte);
+        assert_eq!(names::is_valid_screen_id(&name), allowed, "{name:?}");
+    }
+    for id in ["", ".hidden", "é", "a\u{301}", "a\r\nb", "x／y", "a🐈b", "components", "a..b", "chat.default", "a+b"] {
+        assert!(!names::is_valid_screen_id(id), "{id}");
+    }
+    assert!(names::is_valid_screen_id(&long_id));
+    assert!(!names::is_valid_screen_id(&format!("{long_id}a")));
     for (id, is_protected) in
         [("auth.code", true), ("settings.appupdate", true), ("author", false), ("auth.\u{301}", false)]
     {
@@ -237,6 +250,12 @@ fn an_archive_gives_only_the_files_that_are_wanted() {
         let wants = |name: &str| name.starts_with(wanted);
         archive_files(&archive, ArchiveKind::Update, wants, |_, _| None).unwrap()
     };
+    let mut commented = archive.clone();
+    let comment = b"archive comment";
+    let length = commented.len() - 2;
+    commented[length] = comment.len() as u8;
+    commented.extend_from_slice(comment);
+    assert_eq!(archive_names(&commented, ArchiveKind::Update).unwrap(), ["manifest.json", "chat.row.loomb"]);
     assert_eq!(files("").len(), 2);
     assert_eq!(files("manifest.json").into_keys().collect::<Vec<_>>(), ["manifest.json"]);
     let refused = refusal(archive_names(&archive, ArchiveKind::Sources));

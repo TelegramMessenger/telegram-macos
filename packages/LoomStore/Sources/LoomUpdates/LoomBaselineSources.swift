@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public final class LoomBaselineSources {
     public enum Step: String {
@@ -83,16 +84,11 @@ public final class LoomBaselineSources {
         }
     }
 
-    private enum FileKind {
-        case document
-        case companion
-    }
-
     private struct Unpacked {
-        let manifest: LoomSourcesManifest
-        let target: URL
-        let documents: [String: [String]]
+        let commit: String
+        let revision: Int64
         let digests: [String: String]
+        let screens: [(id: String, source: URL, binary: URL, sha256: String, matches: Bool)]
     }
 
     private struct Kept {
@@ -339,7 +335,7 @@ public final class LoomBaselineSources {
 
     func install(archive: Data, baseline: LoomUpdateIndex.Baseline) throws -> Catalog {
         try configuration.verifyArchive(archive, size: baseline.size, sha256: baseline.sha256, signature: baseline.signature, verify: verify, what: "sources", plural: true)
-        let catalog = baselineCatalog(try unpack(archive, kind: .baseline, into: LoomBaselineSources.baselineFiles.folder))
+        let catalog = baselineCatalog(try unpack(archive, revision: nil, into: LoomBaselineSources.baselineFiles.folder))
         try keep(archive, signature: baseline.signature, revision: nil, LoomBaselineSources.baselineFiles)
         configuration.removeOtherBuilds(in: directory)
         return catalog
@@ -347,8 +343,7 @@ public final class LoomBaselineSources {
 
     func installRevision(archive: Data, sources: LoomUpdateIndex.Sources) throws -> Revision {
         try configuration.verifyArchive(archive, size: sources.size, sha256: sources.sha256, signature: sources.signature, verify: verify, what: "revision sources", plural: true)
-        let unpacked = try unpack(archive, kind: .revision, into: LoomBaselineSources.revisionFiles.folder, revision: sources.revision)
-        let revision = revisionCatalog(unpacked)
+        let revision = revisionCatalog(try unpack(archive, revision: sources.revision, into: LoomBaselineSources.revisionFiles.folder))
         try keep(archive, signature: sources.signature, revision: sources.revision, LoomBaselineSources.revisionFiles)
         return revision
     }
@@ -361,134 +356,89 @@ public final class LoomBaselineSources {
 
     private func loadBaseline() throws -> Catalog {
         let archive = try keptArchive(LoomBaselineSources.baselineFiles)
-        return baselineCatalog(try unpack(archive.data, kind: .baseline, into: LoomBaselineSources.baselineFiles.folder))
+        return baselineCatalog(try unpack(archive.data, revision: nil, into: LoomBaselineSources.baselineFiles.folder))
     }
 
     private func loadRevision() throws -> Revision {
         let archive = try keptArchive(LoomBaselineSources.revisionFiles)
-        return revisionCatalog(try unpack(archive.data, kind: .revision, into: LoomBaselineSources.revisionFiles.folder, revision: archive.revision))
+        return revisionCatalog(try unpack(archive.data, revision: archive.revision, into: LoomBaselineSources.revisionFiles.folder))
     }
 
     private func keep(_ archive: Data, signature: Data, revision: Int64?, _ files: Kept) throws {
-        let folder = buildDirectory
-        var record: [String: Any] = ["abi": configuration.abi, "signature": signature.base64EncodedString()]
-        if let revision {
-            record["revision"] = NSNumber(value: revision)
+        var input = [UInt8]()
+        input.append(path: buildDirectory)
+        for text in [files.archive, files.record, configuration.abi, signature.base64EncodedString()] {
+            input.append(counted: text.utf8)
         }
-        do {
-            try archive.write(to: folder.appendingPathComponent(files.archive), options: .atomic)
-            try LoomUpdateFormat.writeJSON(record, to: folder.appendingPathComponent(files.record))
-        } catch {
-            throw LoomUpdateError("can't keep the sources: \(error.localizedDescription)")
-        }
+        input.append(revision == nil ? 0 : 1)
+        input.append(littleEndian: revision ?? 0)
+        input.append(contentsOf: archive)
+        _ = try TelegramRustReader(update: telegram_screen_updates_sources(1, input, input.count).bytes)
+    }
+
+    private func record(_ files: Kept) throws -> (signature: Data, revision: Int64?) {
+        var input = [UInt8]()
+        input.append(path: buildDirectory.appendingPathComponent(files.record))
+        input.append(counted: configuration.abi.utf8)
+        guard let raw = telegram_screen_updates_sources(2, input, input.count).bytes else { throw LoomUpdateError("the kept sources are for another build") }
+        var reader = try TelegramRustReader(update: raw)
+        guard let text = reader.string(), let isWhole = reader.u8(), let revision = reader.word(Int64.self) else { throw invalidUpdateReply }
+        guard let signature = Data(base64Encoded: text), signature.count == 64 else { throw LoomUpdateError("the kept sources are for another build") }
+        return (signature, isWhole != 0 ? revision : nil)
     }
 
     private func keptSignature(_ files: Kept) -> Data? {
-        guard let data = try? Data(contentsOf: buildDirectory.appendingPathComponent(files.record)),
-              let record = try? LoomUpdateFormat.object(data, limit: 4096) else { return nil }
-        return keptSignature(in: record)
-    }
-
-    private func keptSignature(in record: [String: Any]) -> Data? {
-        guard record["abi"] as? String == configuration.abi,
-              let text = record["signature"] as? String, let signature = Data(base64Encoded: text), signature.count == 64 else {
-            return nil
-        }
-        return signature
+        try? record(files).signature
     }
 
     private func keptArchive(_ files: Kept) throws -> (data: Data, revision: Int64) {
-        let folder = buildDirectory
-        let record = try LoomUpdateFormat.object(try Data(contentsOf: folder.appendingPathComponent(files.record)), limit: 4096)
-        guard let signature = keptSignature(in: record) else { throw LoomUpdateError("the kept sources are for another build") }
-        let archive = try configuration.loadSignedArchive(at: folder.appendingPathComponent(files.archive), signature: signature, verify: verify, what: "kept sources'")
-        let revision = record["revision"] == nil ? 0 : try LoomUpdateFormat.integer(record, "revision")
+        let record = try record(files)
+        let archive = try configuration.loadSignedArchive(at: buildDirectory.appendingPathComponent(files.archive), signature: record.signature, verify: verify, what: "kept sources'")
+        guard let revision = record.revision else { throw LoomUpdateError("revision is not a whole number") }
         return (archive, revision)
     }
 
-    private func unpack(_ archive: Data, kind: LoomSourcesManifest.Kind, into name: String, revision: Int64 = 0) throws -> Unpacked {
-        let files = try LoomUpdateArchive.files(archive, kind: .sources)
-        guard let manifestData = files[LoomUpdateArchive.manifestName] else { throw LoomUpdateError("the sources have no manifest") }
-        let manifest = try LoomSourcesManifest.parse(manifestData)
-        guard manifest.kind == kind else { throw LoomUpdateError("the sources are a \(manifest.kind.rawValue), not a \(kind.rawValue)") }
-        try configuration.verifyTarget(flavour: manifest.flavour, appBuild: manifest.appBuild, abi: manifest.abi, revision: manifest.revision, expectedRevision: revision, what: "sources", plural: true)
-        let folder = buildDirectory
-        let manager = FileManager.default
-        let target = folder.appendingPathComponent(name, isDirectory: true)
-        let staging = folder.appendingPathComponent(".staging-\(UUID().uuidString)", isDirectory: true)
-        var documents: [String: [String]] = [:]
-        var digests: [String: String] = [:]
-        let resolvedTarget = folder.resolvingSymlinksInPath().appendingPathComponent(name, isDirectory: true)
+    private func unpack(_ archive: Data, revision: Int64?, into name: String) throws -> Unpacked {
+        let bundled = LoomUpdateStore.bundledScreens(in: configuration.bundles).sorted(by: { $0.key < $1.key })
+        var input = [UInt8]()
+        input.append(revision == nil ? 0 : 1)
+        input.append(littleEndian: revision ?? 0)
+        input.append(path: buildDirectory)
+        input.append(counted: name.utf8)
+        configuration.appendTarget(to: &input)
+        input.append(littleEndian: UInt32(bundled.count))
+        for (id, binary) in bundled {
+            input.append(counted: id.utf8)
+            input.append(path: binary)
+        }
+        input.append(contentsOf: archive)
+        var reader = try TelegramRustReader(update: telegram_screen_updates_sources(0, input, input.count).bytes)
+        guard let commit = reader.string(), let found = reader.word(Int64.self), let digestCount = reader.items(of: 8) else { throw invalidUpdateReply }
+        let target = buildDirectory.appendingPathComponent(name, isDirectory: true)
         let prefix = target.standardizedFileURL.path + "/"
-        let resolvedPrefix = resolvedTarget.standardizedFileURL.path + "/"
-        var directories = Set<Substring>()
-        for item in (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] where item.lastPathComponent.hasPrefix(".staging-") {
-            try? manager.removeItem(at: item)
+        let resolvedPrefix = buildDirectory.resolvingSymlinksInPath().appendingPathComponent(name, isDirectory: true).standardizedFileURL.path + "/"
+        var digests: [String: String] = [:]
+        for _ in 0 ..< digestCount {
+            guard let path = reader.string(), let digest = reader.string() else { throw invalidUpdateReply }
+            digests[prefix + path] = digest
+            digests[resolvedPrefix + path] = digest
         }
-        do {
-            try manager.createDirectory(at: staging, withIntermediateDirectories: true)
-            for (name, data) in files where name.hasPrefix(LoomUpdateArchive.sourcesPrefix) {
-                let path = String(name.dropFirst(LoomUpdateArchive.sourcesPrefix.count))
-                guard let kind = LoomBaselineSources.kind(of: path), let slash = path.lastIndex(of: "/") else { continue }
-                let url = staging.appendingPathComponent(path, isDirectory: false)
-                if directories.insert(path[..<slash]).inserted {
-                    try manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                }
-                try data.write(to: url)
-                let digest = LoomUpdateFormat.sha256(data)
-                digests[prefix + path] = digest
-                if resolvedPrefix != prefix { digests[resolvedPrefix + path] = digest }
-                if kind == .document {
-                    let id = String(path[path.index(after: slash)...].dropLast(".loom".count))
-                    documents[id, default: []].append(path)
-                }
-            }
-            try? manager.removeItem(at: target)
-            try manager.moveItem(at: staging, to: target)
-        } catch {
-            try? manager.removeItem(at: staging)
-            throw LoomUpdateError("can't unpack the sources: \(error.localizedDescription)")
+        guard let screenCount = reader.items(of: 13) else { throw invalidUpdateReply }
+        let binaries = Dictionary(uniqueKeysWithValues: bundled.map { ($0.key, $0.value) })
+        let screens = try (0 ..< screenCount).map { _ in
+            guard let id = reader.string(), let path = reader.string(), let sha256 = reader.string(), let matches = reader.u8(), let binary = binaries[id] else { throw invalidUpdateReply }
+            return (id: id, source: target.appendingPathComponent(path), binary: binary, sha256: sha256, matches: matches != 0)
         }
-        return Unpacked(manifest: manifest, target: target, documents: documents, digests: digests)
-    }
-
-    private static func path(of id: String, binary: URL, in documents: [String: [String]]) -> String? {
-        let paths = documents[id] ?? []
-        if paths.count == 1 { return paths.first }
-        let bundle = binary.pathComponents.last { $0.hasSuffix(".bundle") }
-        let package = bundle.flatMap { $0.split(separator: "_").first }.map(String.init) ?? ""
-        return paths.first { $0.hasPrefix("packages/\(package)/") }
+        return Unpacked(commit: commit, revision: found, digests: digests, screens: screens)
     }
 
     private func baselineCatalog(_ unpacked: Unpacked) -> Catalog {
-        let recorded = Dictionary(unpacked.manifest.files.map { ($0.id, $0.sha256) }, uniquingKeysWith: { first, _ in first })
-        var screens: [Screen] = []
-        for (id, binary) in LoomUpdateStore.bundledScreens(in: configuration.bundles).sorted(by: { $0.key < $1.key }) {
-            guard let path = LoomBaselineSources.path(of: id, binary: binary, in: unpacked.documents) else { continue }
-            let bundled = try? Data(contentsOf: binary, options: .mappedIfSafe)
-            let matches = recorded[id] != nil && bundled.map(LoomUpdateFormat.sha256) == recorded[id]
-            screens.append(Screen(id: id, source: unpacked.target.appendingPathComponent(path), binary: binary, matchesBuild: matches))
-        }
-        return Catalog(commit: unpacked.manifest.commit, screens: screens, digests: unpacked.digests)
+        let screens = unpacked.screens.map { Screen(id: $0.id, source: $0.source, binary: $0.binary, matchesBuild: $0.matches) }
+        return Catalog(commit: unpacked.commit, screens: screens, digests: unpacked.digests)
     }
 
     private func revisionCatalog(_ unpacked: Unpacked) -> Revision {
-        let bundled = LoomUpdateStore.bundledScreens(in: configuration.bundles)
-        var screens: [UpdatedScreen] = []
-        for file in unpacked.manifest.files.sorted(by: { $0.id < $1.id }) {
-            guard let binary = bundled[file.id], let path = LoomBaselineSources.path(of: file.id, binary: binary, in: unpacked.documents) else { continue }
-            screens.append(UpdatedScreen(id: file.id, source: unpacked.target.appendingPathComponent(path), sha256: file.sha256))
-        }
-        return Revision(revision: unpacked.manifest.revision, commit: unpacked.manifest.commit, screens: screens, digests: unpacked.digests)
-    }
-
-    private static func kind(of path: String) -> FileKind? {
-        let parts = path.split(separator: "/")
-        guard parts.count == 5 || parts.count == 6, parts[0] == "packages", parts[2] == "Sources", parts[parts.count - 2] == "Loom",
-              let name = parts.last else { return nil }
-        if name.hasSuffix(".test.loom") || name.hasSuffix(".mock.loom") { return nil }
-        if name.hasSuffix(".loom") { return .document }
-        if name.hasSuffix(".mock.json") { return .companion }
-        return nil
+        let screens = unpacked.screens.map { UpdatedScreen(id: $0.id, source: $0.source, sha256: $0.sha256) }
+        return Revision(revision: unpacked.revision, commit: unpacked.commit, screens: screens, digests: unpacked.digests)
     }
 }
