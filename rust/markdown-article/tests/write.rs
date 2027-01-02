@@ -111,6 +111,33 @@ fn inline_code_at_the_start_of_a_list_item_stays_literal() {
 }
 
 #[test]
+fn a_task_mark_alone_in_backticks_or_before_more_code_stays_code() {
+    use corpus::message::*;
+
+    let parts = [part(3, PARAGRAPH), Part { value: 1, ..part(2, ITEM) }, part(1, BULLETS)];
+    let code = Look { style: INLINE_CODE, ..Look::default() };
+    for runs in [&["[x]"][..], &["[ ]"], &["[x]", " ", "done"], &["[x] foo", " bar"]] {
+        let mut draft = Draft::default();
+        for (index, run) in runs.iter().enumerate() {
+            draft.run(run, if index == 1 { Look::default() } else { code }, &parts);
+        }
+        let bytes = draft.message();
+        let message = Message::read(&bytes).unwrap();
+        let bytes = article(&message, |_| None).unwrap().write(&message);
+        let mut reader = Reader { rest: &bytes };
+        reader.optional_string();
+        reader.optional_string();
+        assert_eq!(reader.integer(), 0);
+        assert_eq!(reader.integer(), 0);
+        let blocks = reader.many(Reader::block);
+        let [Block::List { items, .. }] = &blocks[..] else { panic!() };
+        assert_eq!(items[0].label, Label::None, "{runs:?}");
+        let Entry::Text(text) = &items[0].entry else { panic!() };
+        assert_eq!(text.plain(), runs.concat());
+    }
+}
+
+#[test]
 fn a_whole_task_example_in_backticks_stays_code() {
     use corpus::message::*;
 
