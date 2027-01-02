@@ -32,16 +32,24 @@ fn circle(left: f64, right: f64, bottom: f64, top: f64) -> Contour {
 }
 
 impl<'a> Painter<'_, 'a> {
-    pub(super) fn annotations(&mut self, notes: &[Object<'a>], start: &State<'a>, resources: &Dict<'a>) {
+    pub(super) fn annotations(&mut self, notes: &[Object<'a>], page: &State<'a>, turns: u8, resources: &Dict<'a>) {
         for object in notes.iter().take(4096) {
             let Some(note) = self.file.dictionary(Some(object)) else { continue };
-            if self.file.integer(note.get("F")).unwrap_or(0) & 0x22 != 0
+            let flags = self.file.integer(note.get("F")).unwrap_or(0);
+            if flags & 0x22 != 0
                 || self.file.name(note.get("Subtype")).as_deref() == Some(b"Popup")
                 || self.is_hidden(note.get("OC"))
             {
                 continue;
             }
             let Some(bounds) = self.file.bounds(note.get("Rect")) else { continue };
+            let mut start = page.clone();
+            if flags & 0x10 != 0 && turns != 0 {
+                let (cos, sin) = [(1., 0.), (0., 1.), (-1., 0.), (0., -1.)][usize::from(turns % 4)];
+                let (x, y) = (bounds.left, bounds.top);
+                let upright = Matrix([cos, sin, -sin, cos, x - cos * x + sin * y, y - sin * x - cos * y]);
+                start.matrix = upright * start.matrix;
+            }
             let Some(looks) = self.file.dictionary(note.get("AP")).filter(|looks| looks.get("N").is_some()) else {
                 self.state = start.clone();
                 self.mark(&note, bounds);
