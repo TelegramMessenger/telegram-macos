@@ -84,14 +84,15 @@ fn title(bytes: &[u8], start: usize, budget: &mut Budget) -> Option<Part> {
     };
     let mut last = None;
     let mut index = start + 1;
+    let mut is_escaped = false;
     while let Some(&byte) = bytes.get(index) {
         if byte == close {
             last = Some(index);
         }
-        let is_escaped = index > start + 1 && bytes[index - 1] == b'\\';
         if !is_escaped && (byte == close || byte == open) {
             break;
         }
+        is_escaped = !is_escaped && byte == b'\\';
         index += 1;
     }
     budget.steps += index - start;
