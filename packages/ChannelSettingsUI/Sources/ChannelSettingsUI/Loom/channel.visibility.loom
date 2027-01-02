@@ -195,7 +195,7 @@ on toggle(id) {
     }
 }
 
-on done() {
+exclusive on done() {
     if data.kind != "none" && doneEnabled() && busy == "" {
         try { await ui.request(["step", "save"]) } catch _ {}
         let name = updatedAddressName()

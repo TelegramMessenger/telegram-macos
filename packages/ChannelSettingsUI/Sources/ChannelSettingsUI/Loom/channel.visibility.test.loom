@@ -725,3 +725,14 @@ test "the names to give up wait for the limits and offer Premium only where it i
     set(limits: ["premium": false, "free": ["publicLinks": 11], "max": ["publicLinks": 20]])
     expect(!element("10").exists && element("username").exists)
 }
+
+test "a second Done while the make private question is open does not ask or save twice" {
+    scenario("slowQuestion")
+    set(peerId: "100")
+    tap("private")
+    handle("done")
+    handle("done")
+    advance(100)
+    expectCall("ui.confirm", count: 1)
+    expectCall("peers.setVisibility", count: 1)
+}
