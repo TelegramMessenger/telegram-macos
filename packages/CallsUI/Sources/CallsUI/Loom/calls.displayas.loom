@@ -24,6 +24,7 @@ import nameMark from "telegram:peerStatus"
 import calls
 import time
 import ui
+import "telegram:refusals"
 import people from "telegram:people"
 
 state peerId = ""
@@ -35,6 +36,7 @@ state scheduleDate = 0
 state revealed = false
 state submitted = false
 state openingRTMP = false
+state rtmpRun = 0
 state button = ["title": "DisplayMeAs.Modern.Start"]
 state titleKey = ""
 state data = ["ready": false, "isGroup": false, "isSupergroup": false, "account": nil, "peers": nil] from calls.displayAs(peerId)
@@ -153,6 +155,14 @@ on cancel() {
             ui.shakeWhole("schedule-pickers")
         } else {
             openingRTMP = true
+            rtmpRun += 1
+            let own = rtmpRun
+            after(saveReplyTimeout / 1000) {
+                if openingRTMP && rtmpRun == own {
+                    openingRTMP = false
+                    ui.info(refusal("timeout"))
+                }
+            }
             ui.publish(canBeScheduled && schedule ? scheduleDate : nil)
         }
     }

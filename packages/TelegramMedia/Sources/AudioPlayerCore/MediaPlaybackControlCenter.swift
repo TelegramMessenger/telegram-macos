@@ -29,7 +29,7 @@ public final class MediaPlaybackControlCenter {
     public static var isLocked: Bool {
         get { call(0, 11)?.bytes.first == 1 }
         set {
-            let activeNow = !newValue ? call(0, 11).flatMap { var r = $0; _ = r.u8(); return r.u64().flatMap { live[$0]?()?.now() } } ?? ProcessInfo.processInfo.systemUptime : 0
+            let activeNow = newValue ? 0 : ProcessInfo.processInfo.systemUptime
             guard var reply = call(0, 1, [newValue ? 1 : 0], doubles: [activeNow]),
                   reply.u8() == 1, let activeId = reply.u64(), let hasItem = reply.u8(), let dt = reply.f64() else { return }
             Platform.current.mediaControls.publish(hasItem != 0 ? live[activeId]?()?.published?.advanced(by: dt) : nil)
@@ -37,7 +37,7 @@ public final class MediaPlaybackControlCenter {
     }
 
     private let id: UInt64
-    private var generation: UInt64
+    private(set) var commandGeneration: UInt64
     private var observations: [PlatformObservation] = []
     private var published: PlatformNowPlaying?
     #if !MEDIA_CONTROLS_ONLY
@@ -45,10 +45,6 @@ public final class MediaPlaybackControlCenter {
     private let artworkRequest = MetaDisposable()
     #endif
     public var restoreNowPlaying: (() -> Bool)?
-    var commandGeneration: UUID { Self.uuid(generation) }
-    private(set) var nowPlayingPublishCount = 0
-    private(set) var controlsUpdateCount = 0
-    var now = { ProcessInfo.processInfo.systemUptime }
     public var nextTrack = { false }
     public var prevTrack = { false }
     public var play = { false }
@@ -58,7 +54,7 @@ public final class MediaPlaybackControlCenter {
 
     public init() {
         guard var reply = Self.call(0, 0), let ownerId = reply.u64(), let gen = reply.u64() else { preconditionFailure() }
-        (id, generation) = (ownerId, gen)
+        (id, commandGeneration) = (ownerId, gen)
     }
 
     public func activate() {
@@ -66,7 +62,7 @@ public final class MediaPlaybackControlCenter {
         guard var reply = Self.call(id, 2, [restoreNowPlaying != nil ? 1 : 0]),
               let detached = reply.u64(), let detachedGen = reply.u64(), let observe = reply.u8(), let gen = reply.u64() else { return }
         if detached != 0 { Self.live[detached]?()?.detachLocal(detachedGen) }
-        generation = gen
+        commandGeneration = gen
         if observe != 0 { receiveCommands(gen) }
     }
 
@@ -74,7 +70,7 @@ public final class MediaPlaybackControlCenter {
     public func setupNowPlaying(_ item: PlatformNowPlaying) {
         let flags: UInt8 = (published?.artwork != item.artwork ? 1 : 0) | (item.artwork != nil ? 2 : 0) | (item.artist != nil ? 4 : 0) | (item.trackIdentity != nil ? 8 : 0)
         let state = UInt8(Self.states.firstIndex(of: item.state) ?? 1)
-        guard var reply = Self.call(id, 3, [flags, item.kind == .audio ? 0 : 1, state], doubles: [now(), item.duration, item.elapsed, item.rate], strings: [item.title, item.artist, item.trackIdentity?.uuidString].compactMap { $0 }) else { return }
+        guard var reply = Self.call(id, 3, [flags, item.kind == .audio ? 0 : 1, state], doubles: [ProcessInfo.processInfo.systemUptime, item.duration, item.elapsed, item.rate], strings: [item.title, item.artist, item.trackIdentity?.uuidString].compactMap { $0 }) else { return }
         _ = applyPublish(&reply, title: item.title, artist: item.artist, kind: item.kind, artwork: item.artwork, trackIdentity: item.trackIdentity)
     }
     #else
@@ -87,7 +83,7 @@ public final class MediaPlaybackControlCenter {
         default: (0, song.status.timestamp, song.status.duration)
         }
         let strings = [song.songName, song.performerName] + (resource.map { [$0.id.stringRepresentation] } ?? [])
-        guard var reply = Self.call(id, 5, [(audioEntry == song.stableId ? 1 : 0) | (resource != nil ? 2 : 0), kind], words: [UInt64(bitPattern: account.id.int64)], doubles: [now(), pos, dur, song.status.baseRate], strings: strings),
+        guard var reply = Self.call(id, 5, [(audioEntry == song.stableId ? 1 : 0) | (resource != nil ? 2 : 0), kind], words: [UInt64(bitPattern: account.id.int64)], doubles: [ProcessInfo.processInfo.systemUptime, pos, dur, song.status.baseRate], strings: strings),
               let outcome = applyPublish(&reply, title: song.songName, artist: song.performerName, kind: .audio) else { return }
         if outcome.flags & 1 != 0 { audioEntry = song.stableId }
         guard #available(macOS 10.13.2, *), outcome.flags & 2 != 0, let resource else { return }
@@ -97,9 +93,8 @@ public final class MediaPlaybackControlCenter {
         |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
         |> map { data in data.read().flatMap { isolatedCGImage(data: $0) }.flatMap { Platform.current.image($0) } }
         |> deliverOnMainQueue).start(next: { [weak self] image in
-            guard let self, let image, var reply = Self.call(self.id, 6, words: [outcome.token], doubles: [self.now()]),
-                  reply.u8() == 1, let emit = reply.u8(), let count = reply.u64(), let dt = reply.f64(), let last = self.published else { return }
-            self.nowPlayingPublishCount = Int(count)
+            guard let self, let image, var reply = Self.call(self.id, 6, words: [outcome.token], doubles: [ProcessInfo.processInfo.systemUptime]),
+                  reply.u8() == 1, let emit = reply.u8(), let dt = reply.f64(), let last = self.published else { return }
             var item = last.advanced(by: dt)
             item.artwork = image
             self.published = item
@@ -108,14 +103,13 @@ public final class MediaPlaybackControlCenter {
     }
 
     public func setupNowPlaying(videoTitle: String, status: MediaPlayerStatus) {
-        guard var reply = Self.call(id, 4, [status.status.wireKind], doubles: [now(), status.duration, status.timestamp, status.baseRate], strings: [videoTitle]) else { return }
+        guard var reply = Self.call(id, 4, [status.status.wireKind], doubles: [ProcessInfo.processInfo.systemUptime, status.duration, status.timestamp, status.baseRate], strings: [videoTitle]) else { return }
         _ = applyPublish(&reply, title: videoTitle, artist: nil, kind: .video)
     }
     #endif
 
     private func applyPublish(_ reader: inout TelegramRustReader, title: String, artist: String?, kind: PlatformNowPlaying.Kind, artwork: PlatformImage? = nil, trackIdentity: UUID? = nil) -> (flags: UInt8, token: UInt64)? {
-        guard let flags = reader.u8(), let token = reader.u64(), let count = reader.u64() else { return nil }
-        nowPlayingPublishCount = Int(count)
+        guard let flags = reader.u8(), let token = reader.u64() else { return nil }
         if flags & 1 != 0 {
             published = nil
             #if !MEDIA_CONTROLS_ONLY
@@ -135,14 +129,13 @@ public final class MediaPlaybackControlCenter {
 
     public func updateControlsAvaiability(nextEnabled: Bool, prevEnabled: Bool, seekEnabled: Bool = true) {
         let bits: UInt8 = (nextEnabled ? 1 : 0) | (prevEnabled ? 2 : 0) | (seekEnabled ? 4 : 0)
-        guard var reply = Self.call(id, 7, [bits]), let changed = reply.u8(), let outBits = reply.u8(), let count = reply.u64() else { return }
-        controlsUpdateCount = Int(count)
+        guard var reply = Self.call(id, 7, [bits]), let changed = reply.u8(), let outBits = reply.u8() else { return }
         if changed != 0 { Platform.current.mediaControls.setAvailable(PlatformMediaCommands(rawValue: Int(outBits))) }
     }
 
-    func performCommand(generation: UUID, action: (MediaPlaybackControlCenter) -> Bool) -> Bool {
+    func performCommand(generation: UInt64, action: (MediaPlaybackControlCenter) -> Bool) -> Bool {
         guard Thread.isMainThread else { return DispatchQueue.main.sync { performCommand(generation: generation, action: action) } }
-        return Self.call(id, 9, [0], words: [generation == commandGeneration ? self.generation : 0])?.bytes.first == 1 && action(self)
+        return Self.call(id, 9, [0], words: [generation])?.bytes.first == 1 && action(self)
     }
 
     private func receiveCommands(_ registration: UInt64) {
@@ -157,8 +150,7 @@ public final class MediaPlaybackControlCenter {
             return true
         }
         let pause = { [weak self] in
-            guard let self, Self.call(self.id, 9, [0], words: [registration])?.bytes.first == 1 else { return }
-            _ = self.pause()
+            _ = self?.performCommand(generation: registration) { $0.pause() }
         }
         let sleep = Platform.current.workspace.observe(.willSleep) { Thread.isMainThread ? pause() : DispatchQueue.main.async(execute: pause) }
         observations = [commands, sleep].compactMap { $0 }
@@ -176,7 +168,7 @@ public final class MediaPlaybackControlCenter {
     }
 
     private func detachLocal(_ nextGen: UInt64) {
-        generation = nextGen
+        commandGeneration = nextGen
         published = nil
         #if !MEDIA_CONTROLS_ONLY
         audioEntry = nil
@@ -197,8 +189,8 @@ public final class MediaPlaybackControlCenter {
     }
 
     public func clearNowPlaying() {
-        detachLocal(generation)
-        if let gen = Self.finishRelease(Self.call(id, 10, [1])) { generation = gen }
+        detachLocal(commandGeneration)
+        if let gen = Self.finishRelease(Self.call(id, 10, [1])) { commandGeneration = gen }
     }
 
     deinit {

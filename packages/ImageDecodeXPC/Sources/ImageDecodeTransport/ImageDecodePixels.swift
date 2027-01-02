@@ -15,7 +15,6 @@ struct ImageDecodeAttachments {
         #if canImport(CoreGraphics)
         attachments.surface = parts.surface
         #endif
-        guard ImageDecodeLimits.validReplyPayload(byteCount: parts.count, hasSurface: attachments.surface != nil) else { return nil }
         attachments.carried = parts.count > 0 ? parts : nil
         return (parts.head, attachments)
     }

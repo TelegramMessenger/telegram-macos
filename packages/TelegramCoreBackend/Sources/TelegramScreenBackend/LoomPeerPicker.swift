@@ -310,7 +310,7 @@ final class PeerPickerSession: LoomBoundLibrary, LoomPageBackend {
             let excludeBots = settings.contains(.excludeBots)
             return query |> mapToSignal { [context] q in
                 if q.isEmpty {
-                    let accountPeer = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: context.peerId))
+                    let accountPeer = context.engine.data.storedPeer(context.peerId)
                     return combineLatest(context.engine.data.subscribe(TelegramEngine.EngineData.Item.Contacts.List(includePresences: true)), accountPeer, context.engine.peers.recentPeers(), HiddenChatsContext.context(for: account).visibility)
                         |> deliverOn(prepareQueue)
                         |> map { view, accPeer, recent, vis in

@@ -1,4 +1,7 @@
-use telegram_image_wire::{Property, Reply};
+use telegram_image_wire::{
+    Format, Options, Property, Reply, allocation_bytes, needs_thumbnail, raster, scaled_size, thumbnail_side,
+    valid_frame, valid_output, valid_payload, valid_pixels, valid_surface,
+};
 
 const PROPERTY_SIZE: usize = 24;
 const INLINE_PROPERTIES: usize = 16;
@@ -149,7 +152,95 @@ fn write_decoded_reply(
 }
 
 pub fn decode_reply(mode: u64, input: &[u8], output: &mut [u8]) -> bool {
-    match mode {
+    if mode == 4 {
+        if let Ok(result) = <&mut [u8; 8]>::try_from(&mut *output) {
+            let (words, []) = input.as_chunks::<8>() else { return false };
+            let Ok(fields) = <&[[u8; 8]; 8]>::try_from(words) else { return false };
+            let [width, height, count, webp, bytes, overhead, limit, side] = fields.map(i64::from_ne_bytes);
+            let Some(retained) = telegram_images::picture_header::retained_animation_bytes(
+                width, height, count, webp != 0, bytes, overhead, limit, side,
+            ) else { return false };
+            *result = retained.to_ne_bytes();
+            return true;
+        }
+        let ([index, count], []) = input.as_chunks::<8>() else { return false };
+        let [valid] = output else { return false };
+        *valid = u8::from(valid_frame(i64::from_ne_bytes(*index), i64::from_ne_bytes(*count)));
+        return true;
+    }
+    if mode == 3 {
+        let (words, []) = input.as_chunks::<8>() else { return false };
+        let value = |word: &[u8; 8]| i64::from_ne_bytes(*word);
+        if let Ok(result) = <&mut [u8; 8]>::try_from(&mut *output) {
+            let Some(size) = (match words {
+                [row, height, alignment] => allocation_bytes(value(row), value(height), value(alignment)),
+                [w, h, requested, pixel, limit] if telegram_images::limits::valid_source(value(w), value(h)) => {
+                    thumbnail_side(value(w), value(h), value(requested), value(pixel), value(limit))
+                }
+                _ => None,
+            }) else { return false };
+            *result = size.to_ne_bytes();
+            return true;
+        }
+        if let ([first, second], []) = output.as_chunks_mut::<8>() {
+            let pair = match words {
+                [w, h, maximum] => scaled_size(value(w), value(h), value(maximum)),
+                [w, h, maximum, depth, subsample, webp] => {
+                    let Some(pair) = raster(
+                        value(w), value(h), value(maximum), value(depth), value(subsample) != 0, value(webp) != 0,
+                    ) else { return false };
+                    pair
+                }
+                _ => return false,
+            };
+            [*first, *second] = pair.map(i64::to_ne_bytes);
+            return true;
+        }
+        let [valid] = output else { return false };
+        *valid = u8::from(match words {
+            [maximum, index, format, slots, bytes, inc, gif, webp, color, depth, profile, w, h, scale, side, plugin] => {
+                let Some(format) = u8::try_from(value(format)).ok().and_then(Format::from_raw) else { return false };
+                let (Ok(slot_count), Ok(slot_bytes)) = (usize::try_from(value(slots)), usize::try_from(value(bytes)))
+                else { return false };
+                let options = Options {
+                    max_pixel_size: value(maximum),
+                    frame_index: value(index),
+                    format,
+                    slot_count,
+                    slot_bytes,
+                    incremental: value(inc) != 0,
+                    gif_session: value(gif) != 0,
+                    web_p_session: value(webp) != 0,
+                    preserve_source_color_space: value(color) != 0,
+                    preserve_source_bit_depth: value(depth) != 0,
+                    has_profile: value(profile) != 0,
+                    size: [f64::from_ne_bytes(*w), f64::from_ne_bytes(*h)],
+                    scale: f64::from_ne_bytes(*scale),
+                    sticker_side: f64::from_ne_bytes(*side),
+                };
+                match value(plugin) {
+                    0 => options.valid(),
+                    1 => options.is_valid_plugin_image(),
+                    _ => return false,
+                }
+            }
+            [w, h] => telegram_images::limits::valid_source(value(w), value(h)),
+            [w, h, pixel] => valid_output(value(w), value(h), value(pixel)),
+            [w, h, requested, thumbnail] => needs_thumbnail(value(w), value(h), value(requested), value(thumbnail) != 0),
+            [w, h, pixel, row, bytes, maximum] => {
+                valid_pixels(value(w), value(h), value(pixel), value(row), value(bytes), value(maximum))
+            }
+            [w, h, format, stride, planes, row, allocation] => {
+                valid_surface(value(w), value(h), value(format), value(stride), value(planes), value(row), value(allocation))
+            }
+            _ => return false,
+        });
+        return true;
+    }
+    if !valid_payload((mode >> 9) as i64, mode & 0x100 != 0) {
+        return false;
+    }
+    match mode & 0xff {
         0 => {
             let Some(reply) = Reply::decode(input) else {
                 return false;
@@ -208,6 +299,44 @@ mod tests {
     }
 
     #[test]
+    fn animation_frame_limit_and_retention() {
+        let mut out = [0; 8];
+        let fields = [1024_i64, 1024, 64, 1, 1000, 20 << 20, 512 << 20, 0].map(i64::to_ne_bytes);
+        assert!(decode_reply(4, fields.as_flattened(), &mut out));
+        assert_eq!(i64::from_ne_bytes(out), 65536 + 2000 + (272 << 20));
+        assert!(!decode_reply(4, &fields.as_flattened()[..63], &mut out));
+        assert!(!decode_reply(4, fields.as_flattened(), &mut [0]));
+        let mut valid = [0];
+        assert!(decode_reply(4, [4095_i64, 4096].map(i64::to_ne_bytes).as_flattened(), &mut valid));
+        assert_eq!(valid, [1]);
+    }
+
+    #[test]
+    fn plugin_preflight_and_full_options() {
+        let mut fields = [0_i64; 16];
+        fields[0] = 512;
+        fields[2] = 6;
+        fields[11..15].copy_from_slice(&[512.0_f64, 512.0, 1.0, 512.0].map(|v| v.to_bits() as i64));
+        let accepts = |fields: [i64; 16]| {
+            let mut ok = [0];
+            assert!(decode_reply(3, fields.map(i64::to_ne_bytes).as_flattened(), &mut ok));
+            ok == [1]
+        };
+        for plugin_only in [0, 1] {
+            fields[15] = plugin_only;
+            assert!(accepts(fields));
+            for index in [1, 3, 5, 6, 7, 8, 9, 10] {
+                let mut bad = fields;
+                bad[index] = 1;
+                assert!(!accepts(bad));
+            }
+            let mut bad = fields;
+            bad[13] = 4.1_f64.to_bits() as i64;
+            assert_eq!(accepts(bad), plugin_only == 1);
+        }
+    }
+
+    #[test]
     fn decodes_reply_empty_inline_stripped_overflow_and_oversized() {
         let make = |cs: Option<&[u8]>, props: Vec<(&str, Property<'_>)>| {
             Reply {
@@ -233,6 +362,14 @@ mod tests {
 
         let inline = make(Some(&[]), vec![("a", Property::Integer(7)), ("b", Property::Bool(true))]);
         assert!(decode_reply(0, &inline, &mut packet));
+        assert!(decode_reply(0x100, &inline, &mut packet));
+        assert!(!decode_reply(0x100 | (1 << 9), &inline, &mut packet));
+        assert!(!decode_reply(((64 << 20) + 1) << 9, &inline, &mut packet));
+        let mut valid = [0];
+        let pixels = [3_i64, 2, 4, 12, 24, 8192].map(i64::to_ne_bytes).concat();
+        assert!(decode_reply(3, &pixels, &mut valid));
+        assert_eq!(valid, [1]);
+        assert!(!decode_reply(3, &pixels[..47], &mut valid));
         assert_eq!((read_u64(&packet, 104), read_u64(&packet, 112), packet[122]), (3, 0, 1));
 
         let mut span = [0u8; 16];

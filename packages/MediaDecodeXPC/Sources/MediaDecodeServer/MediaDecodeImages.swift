@@ -5,6 +5,7 @@ import MacVideoPixels
 import MediaDecodeValidation
 import MediaDecodeXPC
 import PlatformServices
+import TelegramRust
 
 enum MediaDecodeImages {
     static func firstFrameGeometry(size: CGSize, transform: CGAffineTransform, aspect: Double, maximumSize: CGSize) -> (CGAffineTransform, CGSize)? {
@@ -14,26 +15,35 @@ enum MediaDecodeImages {
         guard display.a.isFinite, display.b.isFinite else { return nil }
         let bounds = CGRect(origin: .zero, size: size).applying(display)
         guard !bounds.isInfinite, !bounds.isNull, bounds.origin.x.isFinite, bounds.origin.y.isFinite,
-              let (scale, output) = MediaDecodeFramePlan.fit(bounds.size, within: maximumSize) else { return nil }
+              let (scale, output) = MediaDecodeLimits.fit(bounds.size, within: maximumSize) else { return nil }
         let normalized = display.concatenating(CGAffineTransform(translationX: -bounds.minX, y: -bounds.minY))
         return (normalized.concatenating(CGAffineTransform(scaleX: scale, y: scale)), output)
     }
 
     static func firstFrameImage(_ pixels: MacVideoPixels, transform: CGAffineTransform, aspect: Double, maximumSize: CGSize,
                                 makeTransfer: () -> PlatformVideoTransfer? = { MacVideoTransfer()?.transfer }) -> PlatformImage? {
-        let width = pixels.width, height = pixels.height, format: MediaDecodeFramePlan.Format
-        switch pixels.pixelFormat {
-        case MacVideoPixels.packedFormat: format = .bgra
-        case MacVideoPixels.videoRangeFormat: format = .videoRangeNV12
-        default: format = .other
+        let size = CGSize(width: pixels.width, height: pixels.height)
+        guard let (display, output) = firstFrameGeometry(size: size, transform: transform, aspect: aspect, maximumSize: maximumSize) else { return nil }
+        var request = SIMD16<Int64>()
+        request[0] = Int64(pixels.width)
+        request[1] = Int64(pixels.height)
+        request[2] = MediaDecodeWire.word(output.width)
+        request[3] = MediaDecodeWire.word(output.height)
+        request[4] = MediaDecodeWire.word(transform.a)
+        request[5] = MediaDecodeWire.word(transform.b)
+        request[6] = MediaDecodeWire.word(transform.c)
+        request[7] = MediaDecodeWire.word(transform.d)
+        request[8] = Int64(pixels.pixelFormat)
+        var plan = SIMD4<Double>()
+        guard telegram_media_valid_planes(0, &request, 72, &plan, 24) == TELEGRAM_RUST_DONE else { return nil }
+        let transferSize = CGSize(width: plan.x, height: plan.y)
+        switch plan.z {
+        case 0, 1:
+            return pixels.firstFrame(sourceSize: transferSize, outputSize: output, transform: display, converts: plan.z == 1, makeTransfer: makeTransfer)
+        case 2, 3, 4:
+            guard let (orientation, _) = firstFrameGeometry(size: transferSize, transform: transform, aspect: 1, maximumSize: output) else { return nil }
+            return pixels.firstFrame(sourceSize: transferSize, outputSize: output, transform: orientation, rotated: plan.z == 2 ? nil : plan.z == 4, makeTransfer: makeTransfer)
+        default: return nil
         }
-        guard let (display, outputSize) = firstFrameGeometry(size: CGSize(width: width, height: height), transform: transform, aspect: aspect, maximumSize: maximumSize),
-              let plan = MediaDecodeFramePlan(width: width, height: height, output: outputSize, format: format,
-                                              a: transform.a, b: transform.b, c: transform.c, d: transform.d) else { return nil }
-        guard case let .orientedNV12(rotated, resample) = plan.conversion else {
-            return pixels.firstFrame(sourceSize: plan.transferSize, outputSize: outputSize, transform: display, converts: plan.conversion != .bgra, makeTransfer: makeTransfer)
-        }
-        guard let (orientation, _) = firstFrameGeometry(size: plan.transferSize, transform: transform, aspect: 1, maximumSize: outputSize) else { return nil }
-        return pixels.firstFrame(sourceSize: plan.transferSize, outputSize: outputSize, transform: orientation, rotated: resample ? rotated : nil, makeTransfer: makeTransfer)
     }
 }

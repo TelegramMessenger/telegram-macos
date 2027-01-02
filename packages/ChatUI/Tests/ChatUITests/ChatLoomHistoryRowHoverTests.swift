@@ -1,5 +1,4 @@
 import Foundation
-import LoomCompiler
 import LoomCore
 import LoomTelegram
 import LoomUI
@@ -10,9 +9,7 @@ enum ChatDrawnHistoryScene {
     static func row(_ id: Int, height: Int = 40, revision: Int = 1) -> Value { .record(["h": .int(height), "k": .int(id), "r": .int(revision)]) }
 
     static func open(shareKey: Int? = nil, count: Int = 5) throws -> any LoomPageView {
-        var directory = URL(fileURLWithPath: #filePath)
-        for _ in 0 ..< 3 { directory.deleteLastPathComponent() }
-        let document = try Document(data: try LoomScreenBuild.binary(at: directory.appendingPathComponent("Sources/ChatUI/Loom/chat.history.list.drawn.loomb"), profile: .telegram), limits: .bundled)
+        let document = try ChatLiveRowsScene.document()
         let libraries = LoomLibraries([LoomTelegramLibraries.app])
         libraries.implement("app.rowData") { args in
             guard args.count == 2, let key = args[0].asInt, let revision = args[1].asInt else { return .null }
@@ -26,7 +23,8 @@ enum ChatDrawnHistoryScene {
             return .record(rec)
         }
         var context = LoomUIContext(theme: .light, localize: { $0 }); context.libraries = libraries
-        var state: [String: Value] = ["rows": .list((1 ... count).map { row($0) })]
+        var state: [String: Value] = ["audioFrame": 0, "reducedMotion": false, "now": 0,
+                                      "rows": .list((1 ... count).map { row($0) })]
         if shareKey == nil { state["ix"] = .record(["4": .record(["ck": .record(["u": .string("check"), "uw": .int(16), "uh": .int(16), "w": .int(16), "h": .int(16), "x": .int(8), "y": .int(10)])])]) }
         let view = LoomPlatformView.openPage(document: document, context: context, initialState: state, frame: NSRect(x: 0, y: 0, width: 300, height: 120), trust: .app, startsSources: false)
         view.structuralAnimation = 0; view.renderMargins = (0, 0); view.updateNow()

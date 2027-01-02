@@ -12,7 +12,9 @@ extension ChatInputDocumentHost {
     static func inScene(_ environment: LoomUIEnvironment, size: NSSize, frame: NSRect, textView: InputEditingSession = InputEditingSession(size: .zero)) throws -> ChatInputDocumentHost {
         let sources = ChatComposerSceneSources(scene: LoomMediaImages())
         let app = LoomApplicationPage(id: "chat.screen", document: try XCTUnwrap(ChatInputDocumentKinds.document("chat.screen")), context: environment.context,
-                                      initialState: ["s": ["w": loomD(size.width), "h": loomD(size.height)]], frame: size.bounds,
+                                      initialState: ["emptyStars": .null, "adStatus": .record([:]), "groupCallHalfSecond": 0, "groupCallFrame": 0,
+                                                     "reducedMotion": false, "revealClock": 0, "recordingElapsed": 0,
+                                                     "s": ["w": loomD(size.width), "h": loomD(size.height)]], frame: size.bounds,
                                       images: sources, media: { element, _ in sources.media(element) }, trust: .app)
         app.onEvent = { _ = sources.perform($0, $1) }
         let view = try XCTUnwrap(app.platformView)

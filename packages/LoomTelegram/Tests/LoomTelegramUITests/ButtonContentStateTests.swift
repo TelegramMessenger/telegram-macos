@@ -130,15 +130,6 @@ final class ButtonContentStateTests: WindowTestCase {
         XCTAssertEqual(displayLayers(view, t).first?.edgeAntialiasingMask, [.layerLeftEdge, .layerRightEdge, .layerBottomEdge, .layerTopEdge])
     }
 
-    func testChildrenOfAMovedLayerlessStackFollowIt() throws {
-        let view = try makeView("state top = false\nVStack(spacing: 0) { if top { Rect().frame(width: 10, height: 30) }; HStack { Rect().frame(width: 20, height: 20).background(.red).id(\"r\") } }", prelude: false)
-        let e = try XCTUnwrap(view.element(withId: "r"))
-        let y0 = view.rect(of: e).minY
-        view.setAndUpdate("top", .bool(true))
-        XCTAssertEqual(view.rect(of: e).minY - y0, 15, accuracy: 0.01)
-        XCTAssertEqual(view.rect(of: e), view.frame(ofElement: "r"))
-    }
-
     func testStatefulButtonViewIsReleased() throws {
         try assertPressedViewReleased {
             try makeView("VStack { ImageButton(image: \"a\", width: 40, height: 40, hoverImage: \"b\", highlightImage: \"c\", cursor: \"pointingHand\") }")

@@ -193,15 +193,7 @@ final class MacWorkspace: PlatformWorkspace, PlatformAccessibility {
 
 extension MacWorkspace {
     func readingOrder(_ children: [Any], header: (items: [Any], frame: CGRect)?) -> [Any] {
-        if let header {
-            let inline = Set(children.indices.filter { index in
-                guard let frame = (children[index] as? NSAccessibilityProtocol)?.accessibilityFrame() else { return false }
-                return frame.height > 0 && frame.height <= header.frame.height + 4 && header.frame.minY...header.frame.maxY ~= frame.midY
-            })
-            guard !inline.isEmpty else { return header.items + children }
-            func x(_ item: Any) -> CGFloat { (item as? NSAccessibilityProtocol)?.accessibilityFrame().minX ?? 0 }
-            return (header.items + inline.sorted().map { children[$0] }).sorted { x($0) < x($1) } + children.indices.compactMap { inline.contains($0) ? nil : children[$0] }
-        }
+        if let header { return readingOrder(children, alongside: header, isRightToLeft: false) }
         guard Platform.accessibilityTreeEnabled, (2...64).contains(children.count),
               let elements = children as? [NSAccessibilityProtocol] else { return children }
         let panes: Set<NSAccessibility.Role> = [.list, .table, .outline, .scrollArea, .browser, .splitGroup, .init(rawValue: "AXWebArea")]
@@ -221,22 +213,7 @@ extension MacWorkspace {
             }
             return order.map { children[$0] }
         }
-        guard frames.allSatisfy({ $0.width >= 1 && $0.height >= 1 }), frames.indices.contains(where: { i in
-            frames.dropFirst(i + 1).contains {
-                $0.minY >= frames[i].maxY + 2 && min($0.maxX, frames[i].maxX) - max($0.minX, frames[i].minX) >= min($0.width, frames[i].width) / 2
-            }
-        }) else { return children }
-        var remaining = frames.indices.sorted { frames[$0].midY > frames[$1].midY }
-        var order = [Int]()
-        while let first = remaining.first {
-            let row = remaining.filter {
-                let a = frames[first], b = frames[$0]
-                return first == $0 || min(a.maxY, b.maxY) - max(a.minY, b.minY) >= min(a.height, b.height) / 2
-            }
-            order += row.sorted { (frames[$0].minX, $0) < (frames[$1].minX, $1) }
-            remaining.removeAll(where: row.contains)
-        }
-        return order.map { children[$0] }
+        return accessibilityRowsFromTop(children, frames: frames, isRightToLeft: false)
     }
 
     func audit(_ root: AnyObject) -> [String] {

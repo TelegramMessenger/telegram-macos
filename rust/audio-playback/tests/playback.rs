@@ -363,6 +363,44 @@ fn pending_row_selection_holds_track_end_until_resolved() {
 }
 
 #[test]
+fn a_failed_player_waits_for_the_requested_row() {
+    for found in [true, false] {
+        let mut queue = make_queue(2, Kind::Music, 1);
+        queue.reduce(Event::Order(OrderState::Normal), None, 0);
+        queue.reduce(Event::CycleRepeat { one_first: true }, None, 0);
+        let session = queue.session().unwrap();
+        queue.reduce(Event::Authorized { token: session, allowed: true, initial: None }, Some(session), 0);
+        queue.reduce(Event::BeginPending, None, 0);
+        let mut failure = Vec::new();
+        put_u64(&mut failure, session);
+        put_u64(&mut failure, 0);
+        failure.push(16);
+        for value in [10., 60., 0., 0., 5., 1.] {
+            put_f64(&mut failure, value);
+        }
+        put_f32(&mut failure, 1.);
+        put_u64(&mut failure, 0);
+        failure.extend([PlaybackStatus::Paused.to_u8(), 1]);
+        for _ in 0..2 {
+            let reply = step_playback(&mut queue, &failure).unwrap();
+            assert_eq!(reply[4] & 16, 0);
+            assert_eq!(queue.session(), Some(session));
+        }
+        assert!(queue.reduce(Event::Ended, Some(session), 0).effects.is_empty());
+        if found {
+            let selected = Event::Playlist { tracks: tracks(3), preferred: Some(2), updated: false, selecting: true };
+            assert!(queue.reduce(selected, queue.subscription(), 0).effects.contains(&Effect::Bind));
+            assert_eq!(queue.current(), Some(2));
+            assert_eq!(step_playback(&mut queue, &failure).unwrap()[0], 0);
+        } else {
+            let fallback = queue.reduce(Event::ResolvePendingFailed, None, 0);
+            assert!(fallback.effects.contains(&Effect::Advance(0)));
+        }
+        assert!(queue.reduce(Event::ResolvePendingFailed, None, 0).effects.is_empty());
+    }
+}
+
+#[test]
 fn an_empty_voice_message_does_not_block_the_queue_or_repeat() {
     let paused = status(0.0, 0.0, 0.0, 1.0, PlaybackStatus::Paused);
     let mut failed = paused;

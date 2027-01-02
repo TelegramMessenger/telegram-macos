@@ -508,7 +508,7 @@ elif "dump-package" in args:
         marker.touch()
         sys.exit(1)
     targets = [{"name": name, "type": "test", "dependencies": []}
-               for name in ("EditorButtonColorsTests", "EditorButtonLayoutTests")]
+               for name in ("EditorButtonColorsTests", "EditorTextGeometryTests")]
     if os.environ["REPORT_KIND"] == "missing":
         targets.pop(0)
     elif os.environ["REPORT_KIND"] == "regular":
@@ -532,7 +532,7 @@ else:
             prefix = [sys.executable, str(fixture)]
             command = [sys.executable, "-B", str(runner), "--prefix",
                        subprocess.list2cmdline(prefix) if os.name == "nt" else shlex.join(prefix),
-                       "EditorButtonColorsTests", "EditorButtonLayoutTests"]
+                       "EditorButtonColorsTests", "EditorTextGeometryTests"]
             env = os.environ.copy()
             summary = root / "summary.md"
             for kind, code in (("xctest", "1"), ("xctest", "0"), ("swift", "0"),
@@ -553,8 +553,8 @@ else:
                     self.assertNotIn("Traceback", result.stderr)
                     verdict = "failed" if kind in ("xctest", "swift") else "failed: manifest"
                     self.assertRegex(result.stdout, rf"\| EditorButtonColorsTests \| .* \| 0 \| \d+ \| {verdict} \|")
-                    self.assertRegex(result.stdout, r"\| EditorButtonLayoutTests \| .* \| 1 \| \d+ \| passed \|")
-                    self.assertIn("| EditorButtonLayoutTests |", summary.read_text(encoding="utf-8"))
+                    self.assertRegex(result.stdout, r"\| EditorTextGeometryTests \| .* \| 1 \| \d+ \| passed \|")
+                    self.assertIn("| EditorTextGeometryTests |", summary.read_text(encoding="utf-8"))
 
 
 class OverlapTests(unittest.TestCase):
@@ -582,7 +582,7 @@ if command == ["--version"]:
     print("fixture tools")
 elif "dump-package" in command:
     print(json.dumps({"targets": [{"name": name, "type": "test", "dependencies": []}
-                                 for name in ("EditorButtonColorsTests", "EditorButtonLayoutTests")]}))
+                                 for name in ("EditorButtonColorsTests", "EditorTextGeometryTests")]}))
 elif command[0] == "test":
     report = Path(command[command.index("--xunit-output") + 1])
     report.write_text('<testsuite><testcase name="one"/></testsuite>')
@@ -626,10 +626,10 @@ else:
             self.assertEqual(first.returncode, 0, stderr)
             self.assertRegex(stdout, r"\| EditorButtonColorsTests \| .* \| 1 \| \d+ \| passed \|")
             self.assertFalse(package.with_name(f"RichTextEditorViews.{tool.PLATFORM}").exists())
-            next_suite = subprocess.run([*command, "EditorButtonLayoutTests"], env=env, capture_output=True, text=True, timeout=15)
+            next_suite = subprocess.run([*command, "EditorTextGeometryTests"], env=env, capture_output=True, text=True, timeout=15)
             self.assertEqual(next_suite.returncode, 0, next_suite.stderr)
             self.assertEqual(report.read_bytes(), old)
-            self.assertTrue(report.with_name("EditorButtonLayoutTests.xml").is_file())
+            self.assertTrue(report.with_name("EditorTextGeometryTests.xml").is_file())
 
 
 class SubmoduleTests(unittest.TestCase):

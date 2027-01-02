@@ -11,7 +11,6 @@ import SwiftSignalKit
 import TelegramApi
 import TelegramContext
 @_spi(Testing) import TelegramCore
-import TelegramHelpers
 import TelegramMediaImages
 import TelegramTheme
 import XCTest
@@ -269,10 +268,6 @@ final class StoriesWiringTests: WiringTestCase {
         var missing = 0
         ChatUIHooks.showSingleStory(context, EngineStoryId(peerId: EnginePeer.Id(7), id: 9), nil, { missing += 1 }, Analytics.shared.unresolvedContext())
         waitUntil("the missing story is reported") { missing == 1 }
-    }
-
-    func testTheEmojiRuleOfTheMacRunsInTheViewer() {
-        XCTAssertEqual(fixingUndefinedEmojies("\u{2665}", entities: []).text, "\u{2764}\u{fe0f}")
     }
 
     func testTheReplyFieldOfAStoryReportsItsText() throws {

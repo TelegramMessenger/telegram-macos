@@ -2,7 +2,8 @@ import actions from "./sidebar.folder.actions.loom"
 
 state items = []
 on menu(folder) {
-    items = folder.compact == true && !folder.all ? actions.shortMenu(folder) : actions.folderMenu(folder, folder.muted)
+    let compact = folder.compact ?? ((folder.layout ?? folderSettingsLayout) == 1)
+    items = compact && !folder.all ? actions.shortMenu(folder) : actions.folderMenu(folder, folder.muted)
 }
 
 VStack {}

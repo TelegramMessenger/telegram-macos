@@ -193,6 +193,29 @@ test "birthday gifts keep catalog order within groups and resale ignores gift re
     expect(tabs() == ["all"] && count(catalogGifts("all")) == 1 && catalogGifts("all")[0].key == "b")
 }
 
+test "a changed transfer price needs a new confirmation for the same collectible" {
+    set(catalog: ["peerId": "42", "peerName": "Alice", "collectibles": [["key": "mine", "cost": 0, "title": "Cap", "number": 7, "unique": ["sticker": "sticker:1"]]]], starFunds: ["available": true, "balance": 100])
+    handle("gift", args: ["mine"])
+    set(catalog: [...catalog, "collectibles": [[...catalog.collectibles[0], "cost": 45]]])
+    handle("transferConfirmed", args: [true])
+    handle("transferConfirmed", args: [true])
+    expectCall("gifts.transfer", count: 0)
+    expectCall("ui.done", count: 0)
+    handle("gift", args: ["mine"])
+    expectCall("ui.modal", count: 2)
+    handle("transferConfirmed", args: [true])
+    expectCall("gifts.transfer", args: ["mine"], count: 1)
+}
+
+test "a collectible that left the inventory does not close the gift picker" {
+    set(catalog: ["peerId": "42", "peerName": "Alice", "collectibles": [["key": "mine", "cost": 0, "title": "Cap", "number": 7, "unique": ["sticker": "sticker:1"]]]])
+    handle("gift", args: ["mine"])
+    set(catalog: [...catalog, "collectibles": []])
+    handle("transferConfirmed", args: [true])
+    expectCall("gifts.transfer", count: 0)
+    expect(!closing && pendingTransfer == "")
+}
+
 test "a transfer requires a positive response for the selected collectible" {
     set(catalog: ["peerId": "42", "peerName": "Alice", "collectibles": [["key": "mine", "cost": 0, "title": "Cap", "number": 7, "unique": ["sticker": "sticker:1"]]]])
     handle("gift", args: ["mine"])

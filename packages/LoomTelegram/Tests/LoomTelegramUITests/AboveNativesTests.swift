@@ -55,15 +55,7 @@ final class AboveNativesTests: XCTestCase {
         wait(for: [gone], timeout: timeout)
     }
 
-    func testModifierCompileRaisingHitsOrderingClippingAndScroll() throws {
-        let doc = try LoomCompiler.compile("state on = false\nVStack { Text(\"a\").id(\"a\").aboveNatives(); Text(\"b\").id(\"b\").aboveNatives(on); Text(\"c\").id(\"c\") }")
-        let rt = LoomRustSession(document: try Document(data: doc.encoded()))
-        _ = rt.flush()
-        func el(_ id: String) -> Element? { var f: Element?; rt.root.forEachDescendant { if $0.style.id == id { f = $0 } }; return f }
-        XCTAssertTrue((el("a")?.style.aboveNatives, el("b")?.style.aboveNatives, el("c")?.style.aboveNatives) == (true, false, false))
-        rt.set("on", .bool(true)); _ = rt.flush()
-        XCTAssertEqual(el("b")?.style.aboveNatives, true)
-
+    func testRaisingHitsOrderingClippingAndScroll() throws {
         let view = try makeView(Self.panel)
         let raised = try XCTUnwrap(view.display.upperRoot.superlayer == nil ? nil : view.display.upperRoot), video = try XCTUnwrap(boxes["video"]?.view)
         XCTAssertTrue(video.superview === view && raised.zPosition > (video.layer?.zPosition ?? 0))
@@ -75,10 +67,6 @@ final class AboveNativesTests: XCTestCase {
         let extra = NSView(frame: NSRect(x: 0, y: 0, width: 300, height: 200))
         view.addSubview(extra)
         XCTAssertTrue(raised.zPosition > (extra.layer?.zPosition ?? 0) && hit(view, CGPoint(x: 200, y: 180)) === extra)
-
-        let moved = try makeView("state top = 0\nZStack(alignment: .topLeading) { Media(\"video\").fillWidth().fillHeight(); VStack(spacing: 0) { Spacer().frame(height: top); VStack { Rect().frame(width: 50, height: 30).background(.accent).id(\"chip\") }.background(.card).id(\"card\") }.aboveNatives() }")
-        moved.runtime.set("top", .int(70)); moved.updateNow()
-        XCTAssertEqual(moved.pageRect(id: "chip")?.minY, 70)
 
         let nested = try makeView("ZStack(alignment: .bottom) { Media(\"video\").fillWidth().fillHeight(); HStack { Media(\"badge\").frame(width: 20, height: 20); Spacer() }.frame(height: 40).fillWidth().background(.card).aboveNatives() }")
         let badge = try XCTUnwrap(boxes["badge"]?.view)

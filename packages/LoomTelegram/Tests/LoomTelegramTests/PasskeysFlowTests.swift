@@ -4,17 +4,11 @@ import XCTest
 
 final class PasskeysFlowTests: XCTestCase {
     private final class Calls {
-        var limitUpdate: ((Value) -> Void)?
-        var limit: Int? { didSet { limitUpdate?(limit.map(Value.int) ?? .null) } }
-        var limitKeys: [String] = []
         var creations: [Int: (Value) -> Void] = [:]
         var deletions: [String] = []
         var deleteReply: ((Value) -> Void)?
-        var deleteFailure: ((Value) -> Void)?
         var cancelledCreations: [Int] = []
         var cancelledDeletions = 0
-        var menus: [[Value]] = []
-        var confirmations: [[Value]] = []
         var alerts: [String] = []
         var results: [Value] = []
     }
@@ -30,10 +24,8 @@ final class PasskeysFlowTests: XCTestCase {
             update(.list(items))
             return {}
         }
-        libraries.implementSource("account.config") { args, _, update in
-            calls.limitKeys.append(args[0].text)
-            calls.limitUpdate = update
-            update(calls.limit.map(Value.int) ?? .null)
+        libraries.implementSource("account.config") { _, _, update in
+            update(.null)
             return {}
         }
         libraries.implementSource("passkeys.create") { args, _, update in
@@ -44,18 +36,15 @@ final class PasskeysFlowTests: XCTestCase {
         libraries.implementAsync("passkeys.delete") { args, call in
             calls.deletions.append(args[0].text)
             calls.deleteReply = { call.reply($0) }
-            calls.deleteFailure = { call.fail($0) }
             call.onCancel { calls.cancelledDeletions += 1 }
         }
-        libraries.implementAction("ui.menu") { args, _ in calls.menus.append(args) }
-        libraries.implementAction("ui.confirm") { args, _ in calls.confirmations.append(args) }
         libraries.implementAction("ui.info") { args, _ in calls.alerts.append(args[0].text) }
         libraries.implementAction("ui.done") { args, _ in calls.results.append(args.first ?? .null) }
         let document = try Document(data: compileFeatureLoom(file, libraries: libraries).encoded())
         XCTAssertEqual(document.meta["button"], .string("Passkeys.CreatePasskey"))
         XCTAssertEqual(document.meta["buttonEnabled"], .string("createEnabled"))
         XCTAssertEqual(document.meta["returnKey"], .string("primary"))
-        let runtime = LoomRustSession(document: document, libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: document, initialState: ["initial": .null, "creation": .null, "limitConfig": .null], libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime

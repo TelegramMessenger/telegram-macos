@@ -13,8 +13,4 @@ extension TelegramEngine {
             return stickers.reorderStickerPacks(namespace: namespace, itemIds: sorted) |> map { _ -> Void in } |> then(.single(Void()))
         }
     }
-
-    package func loomReadInstalledPacks(namespace: EngineItemCollectionId.Namespace) -> Signal<[StickerPackCollectionInfo], NoError> {
-        data.subscribe(EngineData.Item.ItemCollections.InstalledPackInfos(namespace: namespace)) |> map { $0.compactMap { $0.info as? StickerPackCollectionInfo } }
-    }
 }

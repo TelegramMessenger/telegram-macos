@@ -292,7 +292,7 @@ final class MediaDecodeFilmTests: MediaDecodeHelperTestCase {
         }
         XCTAssertTrue(quarter == expected)
         XCTAssertGreaterThan(Set(plain).count, 100)
-        let small = try firstFrame(Self.tone, 80, 45, in: client), size = try XCTUnwrap(MediaDecodeFramePlan.fit(upright.sourceSize, within: CGSize(width: 80, height: 45))).size
+        let small = try firstFrame(Self.tone, 80, 45, in: client), size = try XCTUnwrap(MediaDecodeLimits.fit(upright.sourceSize, within: CGSize(width: 80, height: 45))).size
         XCTAssertEqual([small.image.width, small.image.height], [Int(size.width), Int(size.height)])
         XCTAssertEqual(small.sourceSize, upright.sourceSize)
     }

@@ -218,26 +218,29 @@ fn pdf_image_rejects_every_truncation_and_bad_signature() {
     assert_eq!(PdfImageHeader::parse(b"%PDF-1.7"), None);
 }
 
+use telegram_images::picture_header::FileHeader;
+
+fn photo(marker: u8, before: &[u8]) -> Vec<u8> {
+    let mut data = vec![0xff, 0xd8];
+    data.extend(before);
+    data.extend([0xff, marker, 0, 11, 8, 1, 0, 2, 0, 1, 0, 0x11, 0, 0xff, 0xda, 0, 5, 1, 0, 0]);
+    data
+}
+
+fn exif(value: u8, kind: u8, offset: u8, count: u8) -> Vec<u8> {
+    let mut bytes = b"\xff\xe1\0\x2aExif\0\0MM\0*\0\0\0".to_vec();
+    bytes.extend([
+        offset, 0, 2, 1, 0x0f, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0x12, 0, kind, 0, 0, 0, count, 0, value, 0, 0,
+    ]);
+    bytes
+}
+
 #[test]
 fn picture_jpeg_orientation_and_frame_refusals() {
-    use telegram_images::picture_header::FileHeader;
-    let photo = |marker, before: &[u8]| {
-        let mut data = vec![0xff, 0xd8];
-        data.extend(before);
-        data.extend([0xff, marker, 0, 11, 8, 1, 0, 2, 0, 1, 0, 0x11, 0, 0xff, 0xda, 0, 5, 1, 0, 0]);
-        data
-    };
     let plain = FileHeader::parse(&photo(0xc0, &[])).unwrap();
     assert_eq!((plain.width, plain.height, plain.orientation), (512, 256, 1));
     assert!(!plain.has_alpha && !plain.is_animated);
     assert!(FileHeader::parse(&photo(0xc2, &[])).is_some());
-    let exif = |value, kind, offset, count| {
-        let mut bytes = b"\xff\xe1\0\x2aExif\0\0MM\0*\0\0\0".to_vec();
-        bytes.extend([
-            offset, 0, 2, 1, 0x0f, 0, 2, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0x12, 0, kind, 0, 0, 0, count, 0, value, 0, 0,
-        ]);
-        bytes
-    };
     for value in 1..=8 {
         let image = photo(0xc0, &exif(value, 3, 8, 1));
         assert_eq!(FileHeader::parse(&image).unwrap().orientation, i64::from(value));
@@ -266,17 +269,21 @@ fn picture_jpeg_orientation_and_frame_refusals() {
     }
 }
 
-#[test]
-fn picture_png_and_webp_flags() {
-    use telegram_images::picture_header::FileHeader;
+fn png_and_webp() -> [Vec<u8>; 3] {
     let png = answers::decode(
         "89504e470d0a1a0a0000000d49484452000000400000002008020000002dffe9d30000001a6558496649492a0008000000010012010300010000000800000000000000a2c2031b000000414944415478daedd7c10d00300803b1d0fd77a653a052c9b700f22f5467b61a3e70f27900000000000000000000efaa6476b0b77f00000000000000000000606b172092053b2f8f13df0000000049454e44ae426082",
     );
     let lossless = answers::decode(
         "5249464638000000574542505650384c2c0000002f3fc007101f201048de1f3a8df9171014fc1fdd0046640f804880c4939ef4a4894c8de8ff040c8bbe82475f",
     );
-    let animated = answers::decode("524946464201000057454250565038580a000000020000003f00001f0000414e49");
     let lossy = answers::decode("52494646800000005745425056503820740000003006009d012a400020003e2d10");
+    [png, lossy, lossless]
+}
+
+#[test]
+fn picture_png_and_webp_flags() {
+    let [png, lossy, lossless] = png_and_webp();
+    let animated = answers::decode("524946464201000057454250565038580a000000020000003f00001f0000414e49");
     let image = FileHeader::parse(&png).unwrap();
     assert_eq!((image.width, image.height, image.orientation), (64, 32, 8));
     assert!(!image.has_alpha);
@@ -285,4 +292,68 @@ fn picture_png_and_webp_flags() {
         assert_eq!((image.width, image.height, image.orientation), (64, 32, 1));
         assert_eq!((image.has_alpha, image.is_animated), (alpha, movie));
     }
+}
+
+#[test]
+fn picture_header_prefixes_and_foreign_data() {
+    let jpeg = photo(0xc0, &exif(6, 3, 8, 1));
+    let [mut png, mut lossy, lossless] = png_and_webp();
+    let pixels = png.windows(4).position(|chunk| chunk == b"IDAT").unwrap() + 4;
+    for (data, end) in [(&jpeg, jpeg.len() - 5), (&png, pixels), (&lossy, 30), (&lossless, 25)] {
+        for length in 0..end {
+            assert_eq!(FileHeader::parse(&data[..length]), None, "{length} of {end}");
+        }
+        let header = FileHeader::parse(data).unwrap();
+        assert_eq!(FileHeader::parse(&data[..end]), Some(header));
+        let padded = [&[0, 0][..], data].concat();
+        assert!(FileHeader::parse(&padded[2..]).is_some());
+    }
+    for (width, height) in [(10000, 10000), (10001, 10000), (65537, 1), (0, 32), (u32::MAX, u32::MAX)] {
+        png[16..24].copy_from_slice(&[width.to_be_bytes(), height.to_be_bytes()].concat());
+        assert_eq!(FileHeader::parse(&png).is_some(), width == 10000);
+    }
+    lossy[4..8].copy_from_slice(b"ftyp");
+    let mut long = b"\xff\xd8\xff\xe0ftyp".to_vec();
+    long.extend([0; 0x6670]);
+    long.extend(&jpeg[2..]);
+    for data in
+        [&lossy[..], &long, b"", b"GIF89a", b"%PDF-1.7", b"RIFF\0\0\0\0WAVEfmt ", b"RIFF\0\0\0\0WEBPALPH\0\0\0\0"]
+    {
+        assert_eq!(FileHeader::parse(data), None);
+    }
+}
+
+#[test]
+fn picture_empty_exif_precedes_png_orientation() {
+    let [png, _, _] = png_and_webp();
+    let empty = [&png[..33], b"\0\0\0\0eXIf\0\0\0\0", &png[33..]].concat();
+    assert_eq!(FileHeader::parse(&empty).unwrap().orientation, 1);
+}
+
+#[test]
+fn heif_tile_start_codes_and_grain() {
+    use telegram_images::bitstream::holds_one_picture;
+    use telegram_images::heif::Picture;
+
+    let turned = include_bytes!("../../../packages/ImageDecodeXPC/Tests/ImageDecodeHEIFTests/Samples/p3-turned.heic");
+    let small = include_bytes!("../../../packages/ImageDecodeXPC/Tests/ImageDecodeHEIFTests/Samples/small-cell.heic");
+    let honest = Picture::parse(turned).unwrap();
+    let large = Picture::parse(small).unwrap();
+    let coded = &large.colour.pictures[0];
+    let tile: Vec<_> = large.extents(coded).iter().flat_map(|range| small[range.clone()].iter().copied()).collect();
+    let mut filler = vec![0x4c, 0x01, 0xff];
+    for set in [
+        "40010c01ffff01600000030090000003000003005d959409",
+        "42010101600000030090000003000003005da0020080301c03c300b0e595952930bc05a02000000300200000030321",
+        "4401c0718312",
+    ] {
+        filler.extend([0, 0, 1]);
+        filler.extend(answers::decode(set));
+    }
+    let mut data = vec![0, 0, 0, filler.len() as u8];
+    data.extend(filler);
+    data.extend(&tile);
+    assert!(!holds_one_picture(false, &turned[honest.colour.pictures[0].configuration.clone()], &data));
+    let grain = [0, 0, 0, 11, 0x4e, 0x01, 0x13, 0x06, 0x00, 0x20, 0x00, 0x00, 0xff, 0xa0, 0x80];
+    assert!(holds_one_picture(false, &small[coded.configuration.clone()], &[&grain[..], &tile].concat()));
 }

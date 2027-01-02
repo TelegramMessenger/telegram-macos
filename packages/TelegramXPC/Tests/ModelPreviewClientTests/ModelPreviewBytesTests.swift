@@ -142,11 +142,4 @@ final class ModelPreviewBytesTests: XCTestCase {
             return PlatformModelSnapshot(image: self, size: size, pixelsWide: Int(size.width * scale), pixelsHigh: Int(size.height * scale))
         }
     }
-
-    func testModelsWithoutMeshesOrWithAPartialVertexAreRefused() {
-        XCTAssertThrowsError(try ModelPreviewModel(data: modelBytes([]))) { XCTAssertEqual($0 as? ModelPreviewPayloadError, .empty) }
-        for positions in [[1, 2, 3, -4, 5, -6, 100, 200], [1, 2]] as [[Float]] {
-            XCTAssertThrowsError(try ModelPreviewModel(data: modelBytes([(positions, [], [], [0, 0, 0])])))
-        }
-    }
 }

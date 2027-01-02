@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public enum ImageDecodeFormat: Int {
     case automatic
@@ -36,7 +37,6 @@ public enum ImageDecodeLimits {
     public static let maximumOutputBytes = 64 * 1024 * 1024
     public static let maximumColorSpaceBytes = 1024 * 1024
     public static let maximumSide = 8192
-    public static let maximumSourcePixels = 100_000_000
     public static let maximumFrames = 4096
     public static let maximumQueued = 128
     public static let maximumPending = 16
@@ -48,48 +48,50 @@ public enum ImageDecodeLimits {
     public static let workerCount = min(8, max(2, ProcessInfo.processInfo.processorCount / 2))
 
     public static func validSource(width: Int, height: Int) -> Bool {
-        return width > 0 && height > 0 && width <= 65536 && height <= 65536 && width * height <= maximumSourcePixels
+        var input = SIMD2<Int64>(Int64(width), Int64(height))
+        var valid: UInt8 = 0
+        return telegram_image_wire_decode_reply(3, &input, 16, &valid, 1) == TELEGRAM_RUST_DONE && valid != 0
     }
 
     public static func validOutput(width: Int, height: Int, bytesPerPixel: Int = 4) -> Bool {
-        return (bytesPerPixel == 4 || bytesPerPixel == 8) && width > 0 && height > 0 && width <= maximumSide && height <= maximumSide && width * height <= maximumOutputBytes / bytesPerPixel
+        var dimensions = SIMD4<Int64>(Int64(width), Int64(height), Int64(bytesPerPixel), 0)
+        var valid: UInt8 = 0
+        return telegram_image_wire_decode_reply(3, &dimensions, 24, &valid, 1) == TELEGRAM_RUST_DONE && valid != 0
     }
 
     public static func validFrameCount(_ count: Int) -> Bool {
-        return count > 0 && count <= maximumFrames
+        validFrame(0, count: count)
     }
 
     public static func validFrame(_ index: Int, count: Int) -> Bool {
-        return validFrameCount(count) && index >= 0 && index < count
+        var frame = SIMD2<Int64>(Int64(index), Int64(count))
+        var valid: UInt8 = 0
+        return telegram_image_wire_decode_reply(4, &frame, 16, &valid, 1) == TELEGRAM_RUST_DONE && valid != 0
     }
 
     public static func needsThumbnail(width: Int, height: Int, requested: Int, thumbnail: Bool) -> Bool {
-        thumbnail || max(width, height) > requested || !validOutput(width: width, height: height)
+        var request = SIMD4<Int64>(Int64(width), Int64(height), Int64(requested), thumbnail ? 1 : 0)
+        var needed: UInt8 = 0
+        return telegram_image_wire_decode_reply(3, &request, 32, &needed, 1) != TELEGRAM_RUST_DONE || needed != 0
     }
 
     public static func scaledSize(width: Int, height: Int, maximum: Int) -> (width: Int, height: Int) {
-        let ratio = min(1, Double(maximum) / Double(max(width, height)))
-        return (max(1, Int(Double(width) * ratio)), max(1, Int(Double(height) * ratio)))
+        var request = SIMD4<Int64>(Int64(width), Int64(height), Int64(maximum), 0)
+        var size = SIMD2<Int64>()
+        guard telegram_image_wire_decode_reply(3, &request, 24, &size, 16) == TELEGRAM_RUST_DONE else { return (0, 0) }
+        return (Int(size.x), Int(size.y))
     }
 
     public static func validPixels(width: Int, height: Int, bytesPerPixel: Int = 4, rowBytes: Int, byteCount: Int, maximumPixelSize: Int = maximumSide) -> Bool {
-        guard validOutput(width: width, height: height, bytesPerPixel: bytesPerPixel), width <= maximumPixelSize, height <= maximumPixelSize else { return false }
-        let packedBytes = width * bytesPerPixel
-        guard rowBytes >= packedBytes, rowBytes <= packedBytes + 4096, rowBytes % bytesPerPixel == 0 else { return false }
-        let (expected, overflow) = rowBytes.multipliedReportingOverflow(by: height)
-        return !overflow && byteCount <= maximumOutputBytes && byteCount == expected
-    }
-}
-
-extension ImageDecodeLimits {
-    public static func validReplyPayload(byteCount: Int, hasSurface: Bool) -> Bool {
-        (0 ... maximumOutputBytes).contains(byteCount) && (!hasSurface || byteCount == 0)
+        var layout = SIMD8<Int64>(Int64(width), Int64(height), Int64(bytesPerPixel), Int64(rowBytes), Int64(byteCount), Int64(maximumPixelSize), 0, 0)
+        var valid: UInt8 = 0
+        return telegram_image_wire_decode_reply(3, &layout, 48, &valid, 1) == TELEGRAM_RUST_DONE && valid != 0
     }
 
     public static func validSurface(width: Int, height: Int, pixelFormat: UInt32, bytesPerElement: Int,
                                     planeCount: Int, rowBytes: Int, allocationSize: Int) -> Bool {
-        guard validOutput(width: width, height: height), pixelFormat == 0x42475241, bytesPerElement == 4, planeCount == 0,
-              rowBytes >= width * 4, rowBytes <= width * 4 + 4096, rowBytes % 4 == 0 else { return false }
-        return allocationSize >= rowBytes * height && allocationSize <= maximumOutputBytes
+        var layout = SIMD8<Int64>(Int64(width), Int64(height), Int64(pixelFormat), Int64(bytesPerElement), Int64(planeCount), Int64(rowBytes), Int64(allocationSize), 0)
+        var valid: UInt8 = 0
+        return telegram_image_wire_decode_reply(3, &layout, 56, &valid, 1) == TELEGRAM_RUST_DONE && valid != 0
     }
 }

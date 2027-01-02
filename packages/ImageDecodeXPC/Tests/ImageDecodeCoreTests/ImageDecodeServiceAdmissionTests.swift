@@ -27,7 +27,7 @@ final class ImageDecodeServiceAdmissionTests: XCTestCase {
 
     func testASmallerPictureIsReadOnlyWhenItStillCoversTheAskedSize() {
         func bytes(_ maximum: Int, type: String? = "public.jpeg", thumbnail: Bool = true) -> Int {
-            ImageDecodeWorkingSet.imageIOBytes(width: 801, height: 400, maximum: maximum, thumbnail: thumbnail, bitsPerComponent: 8, type: type)
+            ImageDecodeWorkingSet.raster(width: 801, height: 400, maximum: maximum, thumbnail: thumbnail, bitsPerComponent: 8, type: type).bytes
         }
         let whole = 801 * 400 * 8
         XCTAssertEqual(bytes(100), 101 * 50 * 8)

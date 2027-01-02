@@ -29,9 +29,8 @@ final class ChatInputStagedFilesProvider {
             guard parts.count >= 3, let id = Int(parts[2]), let file = files[id] else { update(nil, false); return nil }
             let key = name + "@\(scale)"
             if let image = cache[key] { update(image, false); return nil }
-            let side = file.isImage ? ChatInputStagedFilesView.tile : ChatInputStagedFilesView.icon
             var cancelled = false
-            let request = ChatInputStagedFilesView.thumbnail(file, size: side, scale: scale) { [weak self] thumbnail in
+            let request = ChatInputStagedFilesView.thumbnail(file, size: size.width, scale: scale) { [weak self] thumbnail in
                 guard !cancelled else { return }
                 if let thumbnail { self?.cache[key] = thumbnail }
                 update(thumbnail, false)

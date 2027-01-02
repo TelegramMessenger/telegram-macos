@@ -326,7 +326,7 @@ pub struct Playback {
     started: bool,
     next_id: u64,
     pending: bool,
-    pending_end: Option<u64>,
+    pending_end: Option<(u64, Event)>,
 }
 
 impl Playback {
@@ -644,8 +644,8 @@ impl Playback {
             Event::ResolvePendingFailed => {
                 let saved_end = self.pending_end.take();
                 self.pending = false;
-                if let Some(end_source) = saved_end {
-                    return self.reduce(Event::Ended, Some(end_source), choice);
+                if let Some((end_source, event)) = saved_end {
+                    return self.reduce(event, Some(end_source), choice);
                 }
                 return StepResult { accepted: true, cancel_pending: false, effects: Vec::new() };
             }
@@ -697,9 +697,15 @@ impl Playback {
         if matches!(event, Event::Ended) && self.status() == Status::Paused {
             return StepResult { accepted: false, cancel_pending: false, effects: Vec::new() };
         }
-        if matches!(event, Event::Ended) && self.pending && source.is_some() && source == self.session {
-            self.pending_end = source;
-            return StepResult { accepted: true, cancel_pending: false, effects: Vec::new() };
+        if self.pending && let Some(source) = source {
+            if matches!(event, Event::Status(status) if status.is_failed) {
+                self.pending_end = Some((source, event));
+                return StepResult { accepted: true, cancel_pending: false, effects: Vec::new() };
+            }
+            if matches!(event, Event::Ended) {
+                self.pending_end.get_or_insert((source, event));
+                return StepResult { accepted: true, cancel_pending: false, effects: Vec::new() };
+            }
         }
 
         if matches!(event, Event::Playlist { selecting: true, .. }) {

@@ -19,7 +19,7 @@ public final class LoomTelegramEngineWriteBackend: TelegramWriteBackend {
         return result.with { $0 }
     }
     private func cachedPeerValue<T>(_ id: TelegramReadPeerID, fallback: T, _ project: @escaping (EnginePeer?) -> T) -> T {
-        syncRead(engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerID(id))) |> map(project), fallback: fallback)
+        syncRead(engine.data.storedPeer(peerID(id)) |> map(project), fallback: fallback)
     }
     public func resolvePeerTitle(_ peerId: TelegramReadPeerID) -> String? { cachedPeerValue(peerId, fallback: nil) { $0?.debugDisplayTitle } }
     static func canPin(_ peer: EnginePeer?) -> Bool {
@@ -88,7 +88,7 @@ public final class LoomTelegramEngineWriteBackend: TelegramWriteBackend {
         engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: id)) |> map { message -> Value in message.map { Value.string($0.text) } ?? .null }
     }
     func currentPeerTitle(_ peerId: EnginePeer.Id) -> Signal<Value, NoError> {
-        engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> map { peer -> Value in
+        engine.data.storedPeer(peerId) |> map { peer -> Value in
             if case let .channel(channel) = peer { return .string(channel.title) }
             if case let .legacyGroup(group) = peer { return .string(group.title) }
             return .null
@@ -101,7 +101,7 @@ public final class LoomTelegramEngineWriteBackend: TelegramWriteBackend {
         }
     }
     func currentContactName(_ peerId: EnginePeer.Id) -> Signal<Value, NoError> {
-        engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId), TelegramEngine.EngineData.Item.Peer.IsContact(id: peerId)) |> map { peer, isContact -> Value in
+        engine.data.peerAndContact(peerId) |> map { peer, isContact -> Value in
             var user: TelegramUser?
             if case let .user(value) = peer { user = value }
             return [ "isContact": .bool(isContact), "firstName": .string(user?.firstName ?? ""), "lastName": .string(user?.lastName ?? "")]

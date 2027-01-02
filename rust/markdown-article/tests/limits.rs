@@ -1,7 +1,8 @@
 #[allow(dead_code)]
 mod corpus;
 
-use corpus::message::{CELL, Draft, HEADER_ROW, Look, Part, ROW, TABLE, part};
+use corpus::limits::{paragraphs, table};
+use corpus::message::{BULLETS, CELL, Draft, HEADER_ROW, ITEM, Look, PARAGRAPH, Part, ROW, TABLE, part};
 use telegram_markdown_article::{Block, Message, article};
 
 #[test]
@@ -39,6 +40,44 @@ fn empty_rows_between_records_count_toward_the_cell_limit() {
         }
         assert_eq!(rows[last as usize].cells[0].text.plain(), "Kate");
     }
+}
+
+#[test]
+fn large_tables_keep_every_cell_or_refuse_the_article() {
+    let widths = |rows, columns| {
+        let bytes = table(rows, columns, 1000).message();
+        let message = Message::read(&bytes).unwrap();
+        let page = article(&message, |_| None)?;
+        let [Block::Table(rows)] = page.blocks.as_slice() else { panic!() };
+        Some(rows.iter().map(|row| row.cells.len()).collect::<Vec<_>>())
+    };
+    assert_eq!(widths(62, 32), Some(vec![32; 62]));
+    assert_eq!(widths(63, 32), None);
+    assert_eq!(widths(200, 10), Some(vec![10; 200]));
+    assert_eq!(widths(201, 10), None);
+}
+
+#[test]
+fn list_depth_and_paragraph_count_refuse_the_whole_article() {
+    let count = |draft: Draft| {
+        let bytes = draft.message();
+        let message = Message::read(&bytes).unwrap();
+        article(&message, |_| None).map(|page| page.blocks.len())
+    };
+    let listed = |depth| {
+        let mut parts = vec![part(1, PARAGRAPH)];
+        for level in 0..depth {
+            parts.push(Part { value: 1, ..part(level * 2 + 2, ITEM) });
+            parts.push(part(level * 2 + 3, BULLETS));
+        }
+        let mut draft = Draft::default();
+        draft.run("a", Look::default(), &parts);
+        draft
+    };
+    assert_eq!(count(listed(42)), Some(1));
+    assert_eq!(count(listed(43)), None);
+    assert_eq!(count(paragraphs(5000)), Some(5000));
+    assert_eq!(count(paragraphs(5001)), None);
 }
 
 #[test]

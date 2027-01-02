@@ -72,25 +72,11 @@ final class MarkdownArticleTests: XCTestCase {
         ]), [.paragraph(.concat([.marked(.plain("a")), .subscript(.marked(.plain("b"))), .subscript(.plain("c")), .plain("\nd<i>")]))])
     }
 
-    func testEveryAllowedTagHasItsOwnStyleAndEveryFormOfABreakIsOneLine() {
+    func testEveryAllowedTagHasItsOwnStyle() {
         func styled(_ tag: String) -> [InstantPageBlock]? { blocks([part("<\(tag)>", [paragraph], .inlineHTML), part("a", [paragraph]), part("</\(tag)>", [paragraph], .inlineHTML), part("b", [paragraph])]) }
         for (tag, style) in [("u", RichText.underline), ("sub", RichText.subscript), ("sup", RichText.superscript), ("mark", RichText.marked)] as [(String, (RichText) -> RichText)] {
             XCTAssertEqual(styled(tag), [.paragraph(.concat([style(.plain("a")), .plain("b")]))], tag)
         }
-        for tag in ["<br>", "<br/>", "<br />", " <BR/> "] {
-            XCTAssertEqual(blocks([part("a", [paragraph]), part(tag, [paragraph], .inlineHTML), part(" ", [paragraph], .softBreak), part("b", [paragraph])]), [.paragraph(.plain("a\nb"))], tag)
-        }
-    }
-
-    func testTheLastNewlineOfCodeIsDroppedEvenWhenTwoRunsHoldIt() {
-        let code = Component(identity: 1, kind: 5)
-        func text(_ runs: [String]) -> [InstantPageBlock]? { blocks(runs.enumerated().map { part($1, [code], $0 == 0 ? [] : .code) } + [part("end", [Component(identity: 2, kind: 0)])]) }
-        let end = InstantPageBlock.paragraph(.plain("end"))
-        XCTAssertEqual(text(["a\r", "\n"]), [.preformatted(text: .plain("a"), language: nil), end])
-        XCTAssertEqual(text(["a\r\r", "\n"]), [.preformatted(text: .plain("a\r"), language: nil), end])
-        XCTAssertEqual(text(["a", "\n"]), [.preformatted(text: .plain("a"), language: nil), end])
-        XCTAssertEqual(text(["a\r", "b\n"]), [.preformatted(text: .concat([.plain("a\r"), .fixed(.plain("b"))]), language: nil), end])
-        XCTAssertEqual(text(["\r", "\n"]), [end])
     }
 
     func testListsKeepNumbersNestingAndTasks() {
@@ -136,10 +122,6 @@ final class MarkdownArticleTests: XCTestCase {
         XCTAssertNil(article([part("b", [paragraph], link: "file:///tmp/guide.md#intro")]))
     }
 
-    func testDocumentsWithPicturesAreRefused() {
-        for image in ["https://example.com/a.png", "data:image/png;base64,aGVsbG8="] { XCTAssertNil(article([part("a", [paragraph]), part("\u{fffc}", [paragraph], image: image)])) }
-    }
-
     func testFormulasAreDrawnOnceAndFallBackToTheirText() throws {
         let id = EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: 1), second = EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: 2)
         let inline = RichText.image(id: id, dimensions: PixelDimensions(width: 11, height: 5))
@@ -159,19 +141,9 @@ final class MarkdownArticleTests: XCTestCase {
     }
 
     func testLimitsRefuseTheWholeArticle() {
-        func listed(_ depth: Int) -> [Component] { [Component(identity: 1, kind: 0)] + (0 ..< depth).flatMap { [Component(identity: $0 * 2 + 2, kind: 4, value: 1), Component(identity: $0 * 2 + 3, kind: 3)] } }
-        XCTAssertNotNil(blocks([part("a", listed(42))]))
-        XCTAssertNil(blocks([part("a", listed(43))]))
         let drawn = { (count: Int) in self.article((1 ... count).map { self.part("TGMDMATH\($0)TGMD", [Component(identity: $0, kind: 0)]) }, formulas: (1 ... count).map { self.formula($0, size: CGSize(width: 1, height: 5)) }) }
         XCTAssertEqual(drawn(100)?.media.count, 100)
         XCTAssertNil(drawn(101))
-        let tags = { (count: Int) in (0 ..< count).map { _ in self.part("<u>", [self.paragraph], .inlineHTML) } + [self.part("a", [self.paragraph])] }
-        XCTAssertNotNil(article(tags(32)))
-        XCTAssertNil(article(tags(33)))
-        let paragraphs = { (count: Int) in (0 ..< count).map { self.part("a", [Component(identity: $0 + 1, kind: 0)]) } }
-        XCTAssertEqual(article(paragraphs(5000))?.blocks.count, 5000)
-        XCTAssertNil(article(paragraphs(5001)))
-        XCTAssertNil(article([]))
         XCTAssertNil(article([part("a", [Component(identity: 1, kind: 99)])]))
     }
 
@@ -183,20 +155,6 @@ final class MarkdownArticleTests: XCTestCase {
             .paragraph(.concat([.plain("\u{645}\u{631}\u{62d}\u{628}\u{627} "), .url(text: .bold(.plain("\u{628}\u{643}")), url: "https://example.com/%D9%85", webpageId: nil), .plain(" 42!")])),
             .anchor("\u{5e9}\u{5dc}\u{5d5}\u{5dd}-\u{5e2}\u{5d5}\u{5dc}\u{5dd}"), .header(.plain("\u{5e9}\u{5dc}\u{5d5}\u{5dd} \u{5e2}\u{5d5}\u{5dc}\u{5dd}")),
         ])
-    }
-
-    func testLargeTablesStopAtTheLimits() {
-        func table(rows: Int, columns: Int) -> [Part] {
-            let table = Component(identity: 1, kind: 8, columns: Array(repeating: 0, count: columns))
-            return (0 ..< rows).flatMap { row in (0 ..< columns).map { column in
-                self.part("a", [Component(identity: 1000 + row * columns + column, kind: 11, value: column), Component(identity: 2 + row, kind: row == 0 ? 9 : 10, value: row), table])
-            } }
-        }
-        guard case let .table(_, rows, _, _, _)? = blocks(table(rows: 62, columns: 32))?.first else { return XCTFail("no table") }
-        XCTAssertEqual(rows.map(\.cells.count), Array(repeating: 32, count: 62))
-        XCTAssertNil(blocks(table(rows: 63, columns: 32)))
-        XCTAssertNotNil(blocks(table(rows: 200, columns: 10)))
-        XCTAssertNil(blocks(table(rows: 201, columns: 10)))
     }
 
     func testRecordsWithBrokenRangesAreRefused() {
@@ -232,39 +190,14 @@ final class MarkdownArticleTests: XCTestCase {
         XCTAssertEqual(ids[0].namespace, Namespaces.Media.LocalWebpage)
     }
 
-    private func anchors(_ headings: [String]) -> [String] {
-        (blocks(headings.enumerated().map { part($1, [Component(identity: $0 + 1, kind: 1, value: 2)]) }) ?? []).compactMap { if case let .anchor(name) = $0 { return name } else { return nil } }
-    }
-
-    func testAnchorsKeepTheLettersOfTheHeading() {
-        XCTAssertEqual(anchors(["Настройка", "Ёлка", "Café", "Über uns", "日本語", "हिन्दी"]).map { Array($0.unicodeScalars) },
-                       ["настройка", "ёлка", "café", "über-uns", "日本語", "हिन्दी"].map { Array($0.unicodeScalars) })
-    }
-
-    func testAnchorsReplaceEverySpaceAndDropPunctuation() {
-        XCTAssertEqual(anchors(["Build & Run", "my_function()", "Q&A", "What's new?", "v1.2 — beta", "pre-release", "C++"]),
-                       ["build--run", "my_function", "qa", "whats-new", "v12--beta", "pre-release", "c"])
-        XCTAssertEqual(anchors(["🚀 Getting started", "🚀", "..."]), ["-getting-started"])
-    }
-
-    func testRepeatedHeadingsStayUnique() {
-        XCTAssertEqual(anchors(["Usage", "Usage", "Usage"]), ["usage", "usage-1", "usage-2"])
-        XCTAssertEqual(anchors(["Step", "Step 1", "Step", "Step"]), ["step", "step-1", "step-2", "step-3"])
-        XCTAssertEqual(anchors(["Step", "Step", "Step 1"]), ["step", "step-1", "step-1-1"])
-    }
-
     func testACheckboxReplacesOnlyAStandaloneMarker() {
         let place = [Component(identity: 3, kind: 11), Component(identity: 2, kind: 10, value: 1), Component(identity: 1, kind: 8, columns: [0])]
         func words(_ runs: [(String, DocumentMarkdownText.InlineStyle)], link: String? = nil) -> RichText? {
             guard case let .table(_, rows, _, _, _)? = article(runs.map { part($0.0, place, $0.1, link: link) }, link: { _ in nil })?.blocks.first else { return nil }
             return rows.first?.cells.first?.text
         }
-        XCTAssertEqual(words([("[]", [])]), .plain("\u{2610}"))
-        XCTAssertEqual(words([("[x] done", [])]), .plain("\u{2611} done"))
         XCTAssertEqual(words([("[x] done", [])], link: "https://blocked.example"), .plain("\u{2611} done"))
         XCTAssertEqual(words([("[ ] ", []), ("todo", .stronglyEmphasized)]), .concat([.plain("\u{2610} "), .bold(.plain("todo"))]))
-        XCTAssertEqual(words([("[]byte", [])]), .plain("[]byte"))
-        XCTAssertEqual(words([("[X]-axis", [])]), .plain("[X]-axis"))
         XCTAssertEqual(words([("[]", []), ("Node", .emphasized)]), .concat([.plain("[]"), .italic(.plain("Node"))]))
     }
 

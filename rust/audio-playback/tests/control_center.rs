@@ -69,20 +69,6 @@ fn clamping_buffering_drift_dedup_and_passcode_lock() {
     let clamped = cc.setup_video(video, 100.0, "Video".into(), PlaybackStatus::Playing, 60.0, 100.0, 1.5);
     assert_eq!(clamped.item.unwrap().elapsed, 60.0);
 
-    let mut cc2 = ControlCenter::new();
-    let (clip, _) = cc2.allocate_owner();
-    let _ = cc2.activate(clip, false).unwrap();
-    assert!(cc2.update_controls(clip, true, false, true).changed);
-    assert!(cc2.setup_video(clip, 100.0, "Clip".into(), PlaybackStatus::Playing, 120.0, 10.0, 1.0).wrote);
-    for step in 1..=20 {
-        let dt = f64::from(step) * 0.1;
-        assert!(!cc2.setup_video(clip, 100.0 + dt, "Clip".into(), PlaybackStatus::Playing, 120.0, 10.0 + dt, 1.0).wrote);
-        assert!(!cc2.update_controls(clip, true, false, true).changed);
-    }
-    let jumped = cc2.setup_video(clip, 102.0, "Clip".into(), PlaybackStatus::Playing, 120.0, 45.0, 1.0);
-    assert!(jumped.wrote);
-    assert_eq!(jumped.publish_count, 2);
-
     assert!(cc.admit_command(video, generation, true, false, 0.0));
     assert!(!cc.admit_command(video, generation, false, true, f64::NAN));
     let locked = cc.set_locked(true, 110.0);
@@ -95,6 +81,57 @@ fn clamping_buffering_drift_dedup_and_passcode_lock() {
     let unlocked = cc.set_locked(false, 120.0);
     let restored = unlocked.item.unwrap();
     assert_eq!((restored.title.as_str(), restored.state, restored.elapsed), ("Next", 1, 20.0));
+}
+
+#[test]
+fn steady_playback_skips_writes_until_a_jump_pause_or_control_change() {
+    for raw in [false, true] {
+        let mut center = ControlCenter::new();
+        let (clip, _) = center.allocate_owner();
+        center.activate(clip, false).unwrap();
+        let update = |center: &mut ControlCenter, now, elapsed, status| {
+            if raw {
+                let paused = status == PlaybackStatus::Paused;
+                let item = NowPlaying::clamped(
+                    "Clip".into(),
+                    None,
+                    1,
+                    u8::from(paused),
+                    120.0,
+                    elapsed,
+                    if paused { 0.0 } else { 1.0 },
+                    None,
+                    false,
+                );
+                center.setup_raw(clip, now, false, item)
+            } else {
+                center.setup_video(clip, now, "Clip".into(), status, 120.0, elapsed, 1.0)
+            }
+        };
+        let controls = center.update_controls(clip, true, false, true);
+        let first = update(&mut center, 100.0, 10.0, PlaybackStatus::Playing);
+        assert!(controls.changed && first.wrote && first.emit_platform);
+        assert_eq!((first.publish_count, controls.controls_count), (1, 1));
+        for step in 1..=20 {
+            let dt = f64::from(step) * 0.1;
+            let tick = update(&mut center, 100.0 + dt, 10.0 + dt, PlaybackStatus::Playing);
+            let controls = center.update_controls(clip, true, false, true);
+            assert!(!tick.wrote && !tick.emit_platform && !controls.changed);
+            assert_eq!((tick.publish_count, controls.controls_count), (1, 1));
+        }
+        let jumped = update(&mut center, 102.0, 45.0, PlaybackStatus::Playing);
+        assert!(jumped.wrote && jumped.emit_platform);
+        assert_eq!(jumped.publish_count, 2);
+        assert_eq!(jumped.item.unwrap().elapsed, 45.0);
+        let paused = update(&mut center, 102.0, 45.0, PlaybackStatus::Paused);
+        assert!(paused.wrote && paused.emit_platform);
+        assert_eq!(paused.publish_count, 3);
+        assert_eq!(paused.item.unwrap().state, 1);
+        let controls = center.update_controls(clip, true, true, true);
+        assert!(controls.changed);
+        assert_eq!(controls.controls_count, 2);
+        assert_eq!(controls.bits, 0b111);
+    }
 }
 
 #[test]

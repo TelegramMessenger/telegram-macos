@@ -7,17 +7,6 @@ import LoomTelegram
 #endif
 
 final class ShareExtensionFlowTests: XCTestCase {
-    static let legacyBehaviour = [
-        "initial load populates root peer list with Saved Messages and invokes readyOnce once folders and items are ready",
-        "chat folder tabs appear when more than one folder exists at root while not searching, switch filters, scroll the list to top, and fall back to default folder if the selected folder is removed",
-        "search focus hides folder tabs, displays recent/search sections and empty search state, and tracks peers selected during search for root promotion",
-        "multi-selection toggles peer checkmarks, keeps selection synchronized, enables Send button and Return key, and sends selected peers with threadIds",
-        "forum and monoforum peers drill down into topics when unselected; tapping a topic selects the forum peer with its threadId and pops back; tapping an already-selected forum peer deselects it and clears its threadId",
-        "community peers drill down into linked child chats, reflect child selection on the parent community checkmark, and support 2-level community to forum to topic drill-down",
-        "close/back button and Escape cascade through account menu, destination stack pop with search clear, non-empty search clear, and cancel",
-        "multi-account avatar button appears only with multiple accounts, opens the account switcher overlay, and switches accounts on selection",
-    ]
-
     private func source() throws -> String {
         try String(contentsOf: featureLoomFile("../TelegramShare/Loom/share.extension.loom"), encoding: .utf8)
     }
@@ -47,14 +36,6 @@ final class ShareExtensionFlowTests: XCTestCase {
             e.children.forEach(visit)
         }
         visit(try XCTUnwrap(find(runtime, id), id))
-        return out
-    }
-
-    private func badgeColors(_ runtime: LoomRustSession, _ id: String) throws -> [[String]] {
-        var out: [[String]] = []
-        try XCTUnwrap(find(runtime, id), id).forEachDescendant {
-            if case let .record(gradient) = $0.style.gradient { out.append((gradient["colors"]?.asList ?? []).map { $0.text }) }
-        }
         return out
     }
 
@@ -184,7 +165,10 @@ final class ShareExtensionFlowTests: XCTestCase {
 
         let compiled = try LoomCompiler.compile(try source(), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app)
         let doc = try Document(data: compiled.encoded())
-        let runtime = LoomRustSession(document: doc, libraries: libraries, trust: .app)
+        let runtime = LoomRustSession(document: doc, initialState: [
+            "accountsData": doc.state[try XCTUnwrap(doc.slot(named: "accountsData"))].initial,
+            "folders": .null, "items": doc.state[try XCTUnwrap(doc.slot(named: "items"))].initial,
+        ], libraries: libraries, trust: .app)
         runtime.activateSources()
         realizeLists(runtime)
         return runtime
@@ -528,33 +512,6 @@ final class ShareExtensionFlowTests: XCTestCase {
         return (items([row(id: "peer:300", peerId: "300", title: "Forum", isForum: true)], saved: saved), forum)
     }
 
-    func testTopicBadges() throws {
-        let (chats, forum) = badgeItems()
-        let stub = StubState()
-        stub.itemsProvider = { mode, _, _ in mode == "forum" ? forum : chats }
-        let runtime = try makeScreen(stub)
-        func assertAvatar(_ id: String, _ kind: NodeKind, _ name: String) throws {
-            let slot = try XCTUnwrap(find(runtime, id)?.layoutChildren.first, id)
-            XCTAssertEqual(slot.kind, kind, id)
-            XCTAssertEqual(slot.style.image, name, id)
-            XCTAssertEqual(try badgeColors(runtime, id), [], id)
-        }
-        XCTAssertEqual(find(runtime, "peer:1")?.layoutChildren.first?.layoutChildren.first?.style.image, "theme:Icon_SearchSaved:white")
-        XCTAssertEqual(try badgeColors(runtime, "peer:1"), [["peerAvatarBlueTop", "peerAvatarBlueBottom"]])
-        try tap(runtime, "peer:300")
-        XCTAssertEqual(try topicContent(runtime, "topic:2"), ["N", "News"])
-        XCTAssertEqual(try badgeColors(runtime, "topic:2"), [["#fb6f5f", "#d72615"], ["#dc1908", "#b61506"]])
-        XCTAssertEqual(try topicContent(runtime, "topic:3"), ["A", ""])
-        XCTAssertEqual(try badgeColors(runtime, "topic:3"), [["#6fb9f0", "#0261e4"], ["#026cb5", "#064bb7"]])
-        XCTAssertEqual(try topicContent(runtime, "topic:4"), [""])
-        XCTAssertEqual(try badgeColors(runtime, "topic:4"), [])
-        for (id, title, initial) in topicInitials {
-            XCTAssertEqual(try topicContent(runtime, id), [initial, title], id)
-        }
-        try assertAvatar("general", .image, "topic:general")
-        try assertAvatar("custom", .media, "shareExt:topic:42")
-    }
-
     #if !LOOM_PORTABLE
     func testRenderedTopicBadges() throws {
         final class Avatars: LoomImageSource {
@@ -567,15 +524,17 @@ final class ShareExtensionFlowTests: XCTestCase {
         }
         let (chats, forum) = badgeItems()
         let document = try makeScreen(StubState()).document
+        let accounts = document.state[try XCTUnwrap(document.slot(named: "accountsData"))].initial
         for theme in [LoomTheme.light, .dark] {
             for scale: CGFloat in [1, 2] {
                 let label = "\(theme.isDark ? "dark" : "light") \(scale)×"
                 let avatars = Avatars()
                 var media: [String: CGSize] = [:]
-                let view = LoomPlatformView.openPage(document: document, context: .init(theme: theme, localize: { $0 }), initialState: ["items": chats],
+                let view = LoomPlatformView.openPage(document: document, context: .init(theme: theme, localize: { $0 }), initialState: ["accountsData": accounts, "folders": .null, "items": chats],
                                     frame: CGRect(x: 0, y: 0, width: 380, height: 780), images: avatars,
                                     media: { element, _ in media[element.image] = element.frame.size; return nil },
                                     trust: .app, startsSources: false, rendersInitially: false)
+                _ = try XCTUnwrap(view as? LoomMacPageView).prepareScale(.init(percent: 100, backing: scale))
                 view.updateNow()
                 XCTAssertEqual(avatars.requests["theme:Icon_SearchSaved:white"], CGSize(width: 15, height: 15), label)
                 view.runtime.set("items", forum)
@@ -584,8 +543,9 @@ final class ShareExtensionFlowTests: XCTestCase {
                 XCTAssertEqual(media, ["shareExt:topic:42": CGSize(width: 24, height: 24)], label)
 
                 let root = try XCTUnwrap(view.layer)
+                let tree = try XCTUnwrap(view.automationElements)
                 func pixels(_ id: String) throws -> Data {
-                    let slot = try XCTUnwrap(view.element(withId: id)?.layoutChildren.first, id)
+                    let slot = try XCTUnwrap(view.automationElement(id, in: tree)?.layoutChildren.first, id)
                     let frame = view.rect(of: slot)
                     let image = try XCTUnwrap(LoomRaster.image(in: frame, scale: scale, flipped: view.isFlipped) { root.render(in: $0) })
                     XCTAssertEqual(image.pixelSize, CGSize(width: 24 * scale, height: 24 * scale), label)

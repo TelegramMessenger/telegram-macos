@@ -7,6 +7,7 @@ use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::sync::{Mutex, PoisonError};
 use telegram_frame_source::SourceKind;
 use telegram_lottie_request::row as lottie;
+use telegram_models::preview as model_preview;
 use telegram_sticker_helper::Helper;
 use telegram_widget_engine_messages::row as widget;
 use telegram_widget_wire::row as validator;
@@ -36,13 +37,16 @@ pub fn rules(id: u64, input: &[u8]) -> LoomBridgeAnswer {
         [52, rest @ ..] => model::take(id, rest),
         [53, ticket @ ..] => model::reserve(id, ticket),
         [54, ticket @ ..] => model::finish(id, ticket),
-        [55, window @ ..] => model::failures(window),
+        [55, window @ ..] => model::failures(id, window),
         [56, failure @ ..] => model::blames(failure),
         [57, image @ ..] => models::picture(0, image),
         [58] => keep(|_| 0, || Some(Mutex::new(widget_recovery::Recovery::default()))),
         [59, event @ ..] => bytes(|| widget_recovery::step(id, event)),
         [60] => keep(|_| 0, || Some(Mutex::new(widget_priority::Priority::default()))),
         [61, event @ ..] => bytes(|| widget_priority::step(id, event)),
+        [62, extension @ ..] if id == 0 => bytes(|| model_preview::file_format(extension, &[]).map(|_| vec![1])),
+        [62, format @ ..] => bytes(|| model_preview::format_limits(id.try_into().ok()?, format).map(|_| vec![1])),
+        [63, mime @ ..] => bytes(|| Some(model_preview::file_format(&[], mime)?.as_bytes().to_vec())),
         [73, edits @ ..] => bytes(|| preview::edit(edits)),
         [74, cuts @ ..] => bytes(|| preview::delete(cuts)),
         [operation @ 64..=72, message @ ..] => wallet::rules(id, *operation, message),
@@ -287,6 +291,37 @@ mod tests {
     }
 
     #[test]
+    fn model_file_formats_distinguish_gallery_and_import() {
+        for format in ["obj", "usd", "usda", "usdc", "usdz", "ply", "stl", "gltf", "glb", "jpg", ""] {
+            let input = [&[62][..], format.as_bytes()].concat();
+            let accepted = |trust| answer(rules(trust, &input)) == Some(vec![1]);
+            let gallery = matches!(format, "obj" | "usd" | "usda" | "usdc" | "usdz" | "ply" | "stl");
+            assert_eq!(accepted(0), gallery);
+            assert_eq!(accepted(1), gallery || matches!(format, "gltf" | "glb"));
+            assert_eq!(accepted(2), matches!(format, "usdz" | "obj" | "gltf" | "glb"));
+            assert!(!accepted(3));
+        }
+        let mime = |name: &str| answer(rules(0, &[&[63][..], name.as_bytes()].concat()));
+        for (name, expected) in [
+            ("model/vnd.usdz+zip", "usdz"),
+            ("model/vnd.pixar.usd", "usd"),
+            ("model/usd", "usd"),
+            ("model/obj", "obj"),
+            ("model/stl", "stl"),
+            ("model/x.stl-binary", "stl"),
+            ("model/x.stl-ascii", "stl"),
+            ("application/sla", "stl"),
+            ("application/vnd.ms-pki.stl", "stl"),
+            ("model/ply", "ply"),
+            ("application/ply", "ply"),
+        ] {
+            assert_eq!(mime(name).as_deref(), Some(expected.as_bytes()));
+        }
+        assert_eq!(mime("model/gltf-binary"), None);
+        assert_eq!(mime("application/octet-stream"), None);
+    }
+
+    #[test]
     fn model_operations_refuse_cut_extra_and_unknown_input() {
         let number = |value: u64| value.to_le_bytes();
         let ask = |id: u64, input: &[u8]| answer(rules(id, input));
@@ -315,8 +350,14 @@ mod tests {
         assert_eq!(ask(admission, &finish), Some(Vec::new()));
         let next = [&[50][..], &number(0), &number(0), &number(7)].concat();
         assert_eq!(ask(0, &next), Some(vec![7, 0, 0, 0, 1]));
-        assert_eq!(ask(0, &[&[55, 0][..], &number(0)].concat()), Some(vec![1]));
-        assert_eq!(ask(0, &[&[55, 1][..], &number(0)].concat()), Some(0.0_f64.to_le_bytes().to_vec()));
+        let window = |record, time: f64| ask(admission, &[&[55, record][..], &time.to_le_bytes()].concat());
+        for _ in 0..8 {
+            assert_eq!(window(0, 0.0), Some(vec![1]));
+            assert_eq!(window(1, 0.0), Some(Vec::new()));
+        }
+        assert_eq!(window(0, 59.99), Some(vec![0]));
+        assert_eq!(window(0, 60.0), Some(vec![1]));
+        assert_eq!(window(2, 0.0), None);
         assert_eq!(ask(0, &[56, 1, 1]), Some(vec![1]));
         assert_eq!(ask(0, &[56, 4, 1]), None);
         assert_eq!(ask(0, &[56, 1, 2]), None);
@@ -331,5 +372,6 @@ mod tests {
         }
         assert!(loom_bridge::loom_bridge_free(admission));
         assert_eq!(ask(admission, &[52]), None);
+        assert_eq!(window(0, 60.0), None);
     }
 }

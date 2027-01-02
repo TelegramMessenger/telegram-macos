@@ -957,14 +957,7 @@ fn menu_layout_desktop_rows_stay_static_and_share_font_and_alignment() {
         ("menuIcons", record([("templates", list(["menu_bold"]))])),
     ];
     let mut view = View::open(&compiled.document, &state, Opening { size: [240., 120.], ..CHAT }, &[], Default::default());
-    let descendants = |view: &View, row: i64| {
-        let instances = view.session().instances();
-        let id = format!("menu.{row}");
-        let at = (0..instances.len()).find(|&i| view.property(i, PropKey::Id) == Some(id.as_str().into())).unwrap();
-        (0..instances.len())
-            .filter(|&i| std::iter::successors(instances[i].parent, |&p| instances[p as usize].parent).any(|p| p as usize == at))
-            .collect::<Vec<_>>()
-    };
+    use menu::descendants;
     let media = |view: &View, row| {
         descendants(view, row)
             .into_iter()
@@ -1010,18 +1003,22 @@ fn screen(package: &str, name: &str) -> Loaded {
 
 fn bindings(screen: &Loaded, names: &[&'static str]) -> Vec<Binding<'static>> {
     let registry = &screen.setup.env.libraries;
-    names.iter().map(|&name| {
-        let f = registry.function(name)
-            .or_else(|| registry.function_of_kind(name, FunctionKind::Async))
-            .unwrap_or_else(|| panic!("missing {name}"));
-        let kind = match f.kind {
-            FunctionKind::Pure => Kind::Pure,
-            FunctionKind::Action => Kind::Action,
-            FunctionKind::Source => Kind::Source,
-            FunctionKind::Async => Kind::Async,
-        };
-        language::binding(name, kind, Trust::App, [*f.arity().start() as u8, *f.arity().end() as u8])
-    }).collect()
+    names
+        .iter()
+        .map(|&name| {
+            let f = registry
+                .function(name)
+                .or_else(|| registry.function_of_kind(name, FunctionKind::Async))
+                .unwrap_or_else(|| panic!("missing {name}"));
+            let kind = match f.kind {
+                FunctionKind::Pure => Kind::Pure,
+                FunctionKind::Action => Kind::Action,
+                FunctionKind::Source => Kind::Source,
+                FunctionKind::Async => Kind::Async,
+            };
+            language::binding(name, kind, Trust::App, [*f.arity().start() as u8, *f.arity().end() as u8])
+        })
+        .collect()
 }
 
 #[path = "telegram_components/video_avatar.rs"]
@@ -1031,26 +1028,48 @@ use loom_runtime::{host::Effect, model::SlotId, session::Event};
 
 fn subscription(p: &Page, name: &str) -> (SlotId, u64, Vec<Value>) {
     let doc = p.session.document();
-    p.session.effects().iter().find_map(|effect| {
-        let Effect::Subscribe {slot, generation, function, args, ..} = effect else { return None };
-        (doc.constants.string(doc.functions[*function as usize]) == Some(name)).then(|| {
-            (*slot, *generation, args.iter().map(|&v| language::read(p.session.values(), v)).collect())
+    p.session
+        .effects()
+        .iter()
+        .find_map(|effect| {
+            let Effect::Subscribe { slot, generation, function, args, .. } = effect else { return None };
+            (doc.constants.string(doc.functions[*function as usize]) == Some(name))
+                .then(|| (*slot, *generation, args.iter().map(|&v| language::read(p.session.values(), v)).collect()))
         })
-    }).unwrap_or_else(|| panic!("missing source {name}"))
+        .unwrap_or_else(|| panic!("missing source {name}"))
 }
 
 #[path = "telegram_components/passcode.rs"]
 mod passcode;
 
-fn type_text(p:&mut Page, id:&str, text:&str) {
-    let field=p.session.instances()[p.find(id).unwrap()];
-    let props=field.properties.slice(p.session.properties()).unwrap();
-    let slot=props.iter().find_map(|prop|prop.binding).unwrap();
-    let change=props.iter().any(|prop|prop.key==PropKey::OnChange as u16 && prop.action.is_some());
-    p.session.step(&[Event::Set(slot,loom_runtime::session::Input::Text(text))]).unwrap();
-    if change { p.act(id,PropKey::OnChange,&[text.into()]); }
+fn type_text(p: &mut Page, id: &str, text: &str) {
+    let field = p.session.instances()[p.find(id).unwrap()];
+    let props = field.properties.slice(p.session.properties()).unwrap();
+    let slot = props.iter().find_map(|prop| prop.binding).unwrap();
+    let change = props.iter().any(|prop| prop.key == PropKey::OnChange as u16 && prop.action.is_some());
+    p.session.step(&[Event::Set(slot, loom_runtime::session::Input::Text(text))]).unwrap();
+    if change {
+        p.act(id, PropKey::OnChange, &[text.into()]);
+    }
 }
 
+use loom_runtime::{
+    environment::Environment,
+    host::PureHost,
+    session::Input,
+    values::{Result, Values},
+};
+
+struct SingleLineText;
+
+impl PureHost for SingleLineText {
+    fn text_size(&self, text: &str, _: f64, _: i64) -> Option<([f64; 2], i64)> {
+        Some(([8. * text.chars().count() as f64, 17.], 1))
+    }
+    fn reply(&self, _: &str, _: Values<'_>, _: &[loom_runtime::model::Value]) -> Result<Option<Input<'_>>> {
+        Ok(None)
+    }
+}
 #[path = "telegram_components/auth_phone.rs"]
 mod auth_phone;
 #[path = "telegram_components/table_search.rs"]
@@ -1094,10 +1113,19 @@ fn ui_environment() -> loom_tools::check::Environment {
 
 fn tap_all(p: &mut Page) {
     let property = PropKey::OnTap as u16;
-    let events: Vec<_> = p.session.instances().iter().enumerate().filter_map(|(i, node)| {
-        let props = node.properties.slice(p.session.properties()).unwrap();
-        props.iter().any(|v| v.key == property && v.action.is_some()).then_some(Event::Activate { instance: i as u32, property })
-    }).collect();
+    let events: Vec<_> = p
+        .session
+        .instances()
+        .iter()
+        .enumerate()
+        .filter_map(|(i, node)| {
+            let props = node.properties.slice(p.session.properties()).unwrap();
+            props
+                .iter()
+                .any(|v| v.key == property && v.action.is_some())
+                .then_some(Event::Activate { instance: i as u32, property })
+        })
+        .collect();
     p.session.step(&events).unwrap();
 }
 
@@ -1113,18 +1141,22 @@ mod wallet_details;
 #[path = "telegram_components/peers.rs"]
 mod peers;
 
-fn component_view(family:&str,source:&str,state:&[(&str,Value)],size:[f64;2],right_to_left:bool)->View {
-    let mut components=prelude();
-    if !family.is_empty(){
-        let path=format!("../../packages/LoomTelegram/Sources/LoomTelegram/Resources/families/{family}.loom");
+fn component_view(family: &str, source: &str, state: &[(&str, Value)], size: [f64; 2], right_to_left: bool) -> View {
+    let mut components = prelude();
+    if !family.is_empty() {
+        let path = format!("../../packages/LoomTelegram/Sources/LoomTelegram/Resources/families/{family}.loom");
         components.push('\n');
         components.push_str(&std::fs::read_to_string(path).unwrap());
     }
-    let prelude=loom_compiler::Prelude::parse(&components).unwrap();
-    let libraries=loom_compiler::libraries::Libraries::standard();
-    let options=loom_compiler::Options{trust:loom_compiler::Trust::Untrusted, prelude:Some(&prelude),..language::options(&libraries)};
-    let doc=loom_compiler::compile(source,&options).unwrap().document;
-    View::open(&doc,state,Opening{size,right_to_left,..CHAT},&[],Default::default())
+    let prelude = loom_compiler::Prelude::parse(&components).unwrap();
+    let libraries = loom_compiler::libraries::Libraries::standard();
+    let options = loom_compiler::Options {
+        trust: loom_compiler::Trust::Untrusted,
+        prelude: Some(&prelude),
+        ..language::options(&libraries)
+    };
+    let doc = loom_compiler::compile(source, &options).unwrap().document;
+    View::open(&doc, state, Opening { size, right_to_left, ..CHAT }, &[], Default::default())
 }
 
 #[path = "telegram_components/shared_part.rs"]
@@ -1159,3 +1191,142 @@ mod auth_email;
 
 #[path = "telegram_components/suspicious_revoke.rs"]
 mod suspicious_revoke;
+
+#[path = "telegram_components/theme_strip.rs"]
+mod theme_strip;
+
+#[path = "telegram_components/text_filter.rs"]
+mod text_filter;
+
+#[path = "telegram_components/toggle.rs"]
+mod toggle;
+
+#[path = "telegram_components/sidebar.rs"]
+mod sidebar;
+
+#[path = "telegram_components/page_compiler.rs"]
+mod page_compiler;
+
+#[path = "telegram_components/compiler_inputs.rs"]
+mod compiler_inputs;
+
+#[path = "telegram_components/date_picker.rs"]
+mod date_picker;
+
+#[path = "telegram_components/topic_plate.rs"]
+mod topic_plate;
+
+#[path = "telegram_components/share_badges.rs"]
+mod share_badges;
+
+#[path = "telegram_components/example_keys.rs"]
+mod example_keys;
+#[path = "telegram_components/audio.rs"]
+mod audio;
+
+#[path = "telegram_components/menu.rs"]
+mod menu;
+#[path = "telegram_components/reveal.rs"]
+mod reveal;
+
+#[path = "telegram_components/page_controls.rs"]
+mod page_controls;
+#[path = "telegram_components/plugin_samples.rs"]
+mod plugin_samples;
+#[path = "telegram_components/storage_usage.rs"]
+mod storage_usage;
+
+#[path = "telegram_components/notification_sound.rs"]
+mod notification_sound;
+
+#[test]
+fn boost_cooldown_uses_the_server_clock_on_fast_and_slow_computers() {
+    use language::{input, list, record};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let screen = screen("FeatureScreensUI", "boost.reassign");
+    let calls = bindings(&screen, &["boosts.mine", "peers.peer", "account.config", "time.now"]);
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64;
+    for difference in [-7200, 0, 7200] {
+        for remaining in [3600, -3600] {
+            let until = now + difference + remaining;
+            let slot = record([
+                ("slot", 1.into()),
+                ("peerId", "7".into()),
+                ("title", "Channel".into()),
+                ("avatar", "".into()),
+                ("cooldownUntil", until.into()),
+                ("expires", (until + 30 * 86400).into()),
+            ]);
+            let data = record([
+                ("ready", true.into()),
+                ("title", "Target".into()),
+                ("avatar", "".into()),
+                ("boostsPerGift", 3.into()),
+                ("timeDifference", difference.into()),
+                ("slots", list([slot])),
+            ]);
+            let env = loom_tools::runner::menus::environment(&[]).unwrap();
+            let mut page = Page::open(&screen.document, Trust::App, &[("data", data)], &calls, env);
+            let (slot, generation, _) = subscription(&page, "time.now");
+            page.session.step(&[Event::Source { slot, generation, value: input(&now.into()) }]).unwrap();
+            let texts = page.texts();
+            let counts = ["BoostReassign.Status.AvailableIn", "BoostReassign.Status.ExpiresOn"]
+                .map(|key| texts.iter().filter(|text| text.contains(key)).count());
+            assert_eq!(counts, if remaining > 0 { [1, 0] } else { [0, 1] }, "{difference} {remaining}");
+        }
+    }
+}
+#[path = "telegram_components/story_editor.rs"]
+mod story_editor;
+#[path = "telegram_components/page_layout.rs"]
+mod page_layout;
+#[path = "telegram_components/gallery.rs"]
+mod gallery;
+
+#[path = "telegram_components/model_viewer.rs"]
+mod model_viewer;
+
+#[path = "telegram_components/chat_list.rs"]
+mod chat_list;
+
+#[test]
+fn boost_reassign_cooldown_uses_server_time() {
+    use language::{list, record};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let screen = screen("FeatureScreensUI", "boost.reassign");
+    let calls = bindings(&screen, &["boosts.mine", "peers.peer", "account.config"]);
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs() as i64;
+    for difference in [-7200, 0, 7200] {
+        for (remaining, expected) in [(3600, [1, 0]), (-3600, [0, 1])] {
+            let until = now + difference + remaining;
+            let slot = record([
+                ("slot", 1.into()),
+                ("peerId", "7".into()),
+                ("title", "Channel".into()),
+                ("avatar", "".into()),
+                ("cooldownUntil", until.into()),
+                ("expires", (until + 30 * 86400).into()),
+            ]);
+            let data = record([
+                ("ready", true.into()),
+                ("title", "Target".into()),
+                ("avatar", "".into()),
+                ("boostsPerGift", 3.into()),
+                ("timeDifference", difference.into()),
+                ("slots", list([slot])),
+            ]);
+            let environment = loom_tools::runner::menus::environment(&[]).unwrap();
+            let mut page = Page::open(&screen.document, Trust::App, &[("data", data)], &calls, environment);
+            page.session.suspend_sources();
+            page.session.forget_clocks();
+            page.session.set_clock(0., Some(now as f64)).unwrap();
+            page.session.activate_sources().unwrap();
+            let texts = page.texts();
+            let counts = ["BoostReassign.Status.AvailableIn", "BoostReassign.Status.ExpiresOn"]
+                .map(|key| texts.iter().filter(|text| text.contains(key)).count());
+            assert_eq!(counts, expected, "offset {difference}, remaining {remaining}: {texts:?}");
+        }
+    }
+}

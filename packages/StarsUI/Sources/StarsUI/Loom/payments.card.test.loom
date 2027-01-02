@@ -15,6 +15,21 @@ test "a declined card gives the button back and shows the provider's message" {
     expectCall("ui.info", args: ["Your card was declined."], count: 1)
 }
 
+test "a card check that gets no answer gives the form back after 30 seconds" {
+    scenario("silent")
+    handle("primary")
+    expectCall("payments.tokenize", count: 1)
+    expect(state("pending") == true && state("canClose") == false)
+    advance(29999)
+    expect(state("pending") == true && state("canClose") == false)
+    advance(1)
+    expect(state("pending") == false && state("canClose") == true && state("button").loading == false)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    expectCall("payments.tokenize", count: 2)
+}
+
 test "a Stripe error key is shown as text" {
     expect(tokenError(["message": "Your_card_was_declined"], "4242424242424242", "123") == "Your card was declined.")
     expect(tokenError(["message": "Your_card_has_expired"], "4242424242424242", "123") == "Your card has expired.")

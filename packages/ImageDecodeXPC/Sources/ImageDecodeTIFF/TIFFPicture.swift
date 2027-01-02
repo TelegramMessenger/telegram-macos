@@ -112,11 +112,6 @@ public struct TIFFPicture: RowPicture {
     public var bufferBytes: Int { picture.bufferBytes }
     public var correctedSize: (width: Double, height: Double)? { picture.correctedSize }
 
-    public static func matches(_ data: Data) -> Bool {
-        data.starts(with: [0x49, 0x49, 42, 0]) || data.starts(with: [0x4d, 0x4d, 0, 42]) ||
-        data.starts(with: [0x49, 0x49, 43, 0, 8, 0, 0, 0]) || data.starts(with: [0x4d, 0x4d, 0, 43, 0, 8, 0, 0])
-    }
-
     public init?(_ bytes: [UInt8], page: Int) {
         guard (0 ..< ImageDecodeLimits.maximumFrames).contains(page), let picture = Picture(bytes, key: UInt64(page)) else { return nil }
         self.picture = picture
@@ -136,8 +131,6 @@ public struct PhotoshopPicture: RowPicture {
     public var hasAlpha: Bool { picture.hasAlpha }
     public var bufferBytes: Int { picture.bufferBytes }
 
-    public static func matches(_ data: Data) -> Bool { data.starts(with: [0x38, 0x42, 0x50, 0x53, 0, 1]) }
-
     public init?(_ bytes: [UInt8]) {
         guard let picture = Picture(bytes, key: 4096) else { return nil }
         self.picture = picture
@@ -155,8 +148,6 @@ public struct WindowsBitmap {
     public var height: Int { picture.height }
     public var hasAlpha: Bool { picture.hasAlpha }
     public var bufferBytes: Int { picture.bufferBytes }
-
-    public static func matches(_ data: Data) -> Bool { data.starts(with: [0x42, 0x4d]) }
 
     public init?(_ data: Data) { self.init([UInt8](data)) }
 

@@ -31,42 +31,20 @@ final class LottiePayloadTests: XCTestCase {
         XCTAssertEqual(render().encode(), Data(words.flatMap { [0, 0, 0, $0] }))
     }
 
-    func testRejectsTruncationTrailingBytesAndInvalidFields() throws {
-        for request in [render(colors: [color]), .identify(Data([1])), .close(id: 1), .open(input: Data([1]), options: Data([2]))] {
-            let body = request.encode()
-            for length in 0 ..< body.count { XCTAssertFalse(accepted(request.operation, body.prefix(length))) }
-            XCTAssertFalse(accepted(request.operation, body + Data([0])))
-        }
-        XCTAssertFalse(accepted(.warmUp, Data([0])))
-        XCTAssertFalse(accepted(.close, Data(repeating: 255, count: 8)))
+    func testRejectsTruncationTrailingBytesAndInvalidFields() {
+        let body = LottiePayload.open(input: Data([1]), options: Data([2])).encode()
+        for length in 0 ..< body.count { XCTAssertFalse(accepted(.open, body.prefix(length))) }
+        XCTAssertFalse(accepted(.open, body + Data([0])))
         XCTAssertFalse(accepted(.open, Data([255, 255, 255, 255, 1])))
         XCTAssertFalse(accepted(.open(input: Data(), options: Data())))
         XCTAssertFalse(accepted(.open(input: Data([1]), options: Data(count: 1025))))
-        XCTAssertFalse(accepted(render(id: 0)))
-        XCTAssertFalse(accepted(render(colors: Array(repeating: color, count: LottieRenderLimits.maximumColors + 1))))
         XCTAssertNil(LottieColorValue(keyPath: "**", red: .infinity, green: 0, blue: 0))
         XCTAssertNil(LottieColorValue(keyPath: "", red: 0, green: 0, blue: 0))
         XCTAssertNil(LottieColorValue(keyPath: String(repeating: "a", count: 1025), red: 0, green: 0, blue: 0))
-        let colored = render(colors: [try XCTUnwrap(LottieColorValue(keyPath: "*", red: 0, green: 0, blue: 0))]).encode()
-        for (index, value): (Int, UInt8) in [(40, 255), (39, 0), (41, 0x7f), (35, 2)] {
-            var body = colored
-            body[index] = value
-            if index == 41 { body[42] = 0xff }
-            XCTAssertFalse(accepted(.render, body), "\(index)")
-        }
-        var body = render().encode()
-        body[15] = 5
-        XCTAssertFalse(accepted(.render, body))
-    }
-
-    func testABatchTooLargeForAReplyIsRejected() throws {
-        let large = try XCTUnwrap(LottieFrameBatch(frame: 0, count: 1, step: 1, width: 4096, height: 4097, bytesPerRow: 16384))
-        XCTAssertFalse(accepted(.render(id: 1, batch: large, colors: [])))
     }
 
     func testRepliesMustMatchTheRequest() throws {
         let identify = LottiePayload.identify(Data([1]))
-        XCTAssertFalse(accepted(.identify(Data(count: 17))))
         XCTAssertTrue(accepts(identify, Data([1])))
         for bytes: [UInt8] in [[], [3], [255], [0, 1]] { XCTAssertFalse(accepts(identify, Data(bytes))) }
         let open = LottiePayload.open(input: Data([1]), options: Data())

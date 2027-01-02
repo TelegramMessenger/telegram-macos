@@ -77,6 +77,17 @@ test "missing authors suppress timers and the current account takes priority ove
     expect(state("output") == [["text": "Ada", "link": "author"], ["text": " uses a self-destruct timer for all chats.\nAll new messages in this chat will be automatically deleted after 2 days they are sent."]])
 }
 
+test "auto-delete previews count whole four-week months until the first full year" {
+    handle("timer", args: [["plain": true, "hasAuthor": true, "seconds": 360 * 86400, "channel": true]])
+    expect(state("output") == "Messages in this channel will be automatically deleted after 12 months")
+    handle("timer", args: [["plain": true, "hasAuthor": true, "seconds": 364 * 86400, "channel": true]])
+    expect(state("output") == "Messages in this channel will be automatically deleted after 13 months")
+    handle("timer", args: [["plain": true, "hasAuthor": true, "seconds": 365 * 86400, "channel": true]])
+    expect(state("output") == "Messages in this channel will be automatically deleted after 1 year")
+    handle("timer", args: [["hasAuthor": true, "seconds": 360 * 86400, "channel": true]])
+    expect(state("output") == [["text": "Messages in this channel will be automatically deleted after 1 year"]])
+}
+
 test "a one-year auto-delete timer is named in years" {
     handle("timer", args: [["hasAuthor": true, "seconds": 31536000, "channel": true]])
     expect(state("output") == [["text": "Messages in this channel will be automatically deleted after 1 year"]])
@@ -231,6 +242,19 @@ test "bot captions keep secure field order and distinguish missing requested pee
     expect(state("output") == [["text": "You shared "], ["text": "Ada", "link": "0"], ["text": ", "], ["text": "Bea", "link": "1"], ["text": " with Echo."]])
     handle("gameScore", args: [["score": 42, "game": "Puzzle"]])
     expect(state("output") == [["text": "scored 42 in Puzzle"]])
+}
+
+test "bot previews preserve literal names, document order and missing peers" {
+    handle("secureValues", args: [["plain": true, "peer": "Vault", "types": [9, 0, 2]]])
+    expect(state("output") == "Vault received the following documents: Email Address, Personal Details, Driver's License")
+    handle("requestedPeer", args: [["plain": true, "bot": "Echo", "names": [nil]]])
+    expect(state("output") == "")
+    handle("requestedPeer", args: [["plain": true, "bot": "Echo", "names": ["Ada", nil, "**Bea**"]]])
+    expect(state("output") == "You shared Ada, **Bea** with Echo.")
+    handle("botInvitation", args: [["plain": true, "forBot": true, "inviter": "👩🏽‍💻"]])
+    expect(state("output") == "👩🏽‍💻 invited you to this bot.")
+    handle("botInvitation", args: [["plain": true, "forBot": false, "inviter": ""]])
+    expect(state("output") == "This user was invited to the bot.")
 }
 
 test "bot access and invite notices link the one who invited" {
@@ -434,6 +458,10 @@ test "free-message notice links the peer" {
     expect(state("output") == [["text": "👩🏽‍💻", "link": "0"], ["text": " used your link to message you for free"]])
     handle("noPaidMessages", args: [["byAccount": true, "peer": "Ada"]])
     expect(state("output") == [["text": "You used "], ["text": "Ada", "link": "0"], ["text": "’s link to message for free"]])
+    handle("noPaidMessages", args: [["plain": true, "byAccount": true, "peer": "👩🏽‍💻"]])
+    expect(state("output") == "You used 👩🏽‍💻’s link to message for free")
+    handle("noPaidMessages", args: [["plain": true, "byAccount": false, "peer": "Ada"]])
+    expect(state("output") == "Ada used your link to message you for free")
 }
 
 test "wallet request captions keep status precedence for named and unnamed requests" {

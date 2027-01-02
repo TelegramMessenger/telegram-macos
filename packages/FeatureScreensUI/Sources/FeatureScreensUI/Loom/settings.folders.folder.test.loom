@@ -89,6 +89,26 @@ test "a colour without Premium asks to upgrade" {
     expectCall("folderEditor.edit", count: 0)
 }
 
+test "a folder save for one invite blocks competing saves until the host releases it" {
+    scenario("shared")
+    set(data: [...data, "changed": true, "creatingLink": false, "categoryPeers": [:], "excludePeerIds": [], "excludePeers": []])
+    handle("openLink", args: [data.inviteLinks[1].url])
+    handle("shareInvite")
+    handle("done")
+    expectCall("folderEditor.openInviteLink", count: 0)
+    expectCall("folderEditor.createInviteLink", count: 0)
+    expectCall("folderEditor.save", count: 0)
+    set(data: [...data, "linkSaving": nil])
+    handle("openLink", args: [data.inviteLinks[0].url])
+    expectCall("folderEditor.openInviteLink", count: 1)
+    set(data: [...data, "creatingLink": true])
+    handle("done")
+    expectCall("folderEditor.save", count: 0)
+    set(data: [...data, "creatingLink": false])
+    handle("done")
+    expectCall("folderEditor.save", count: 1)
+}
+
 test "a shared folder has no excluded chats section" {
     scenario("shared")
     expect(!element("addExclude").exists)
@@ -258,6 +278,22 @@ test "both creating and sharing require a visible folder name within the field l
     set(title: "ABCDEFGHIJKL")
     tap("shareInvite")
     expectCall("folderEditor.createInviteLink", count: 1)
+}
+
+test "opening an existing invite cannot save a blank folder name or an empty folder" {
+    scenario("shared")
+    set(data: [...data, "changed": true, "creatingLink": false, "linkSaving": nil, "categoryPeers": [:], "includePeerCount": 1], title: "   ")
+    handle("openLink", args: [data.inviteLinks[0].url])
+    expectCall("folderEditor.openInviteLink", count: 0)
+    expectCall("ui.focus", args: ["name"], count: 1)
+    set(title: "Team", data: [...data, "includePeerCount": 0])
+    handle("openLink", args: [data.inviteLinks[0].url])
+    expectCall("folderEditor.openInviteLink", count: 0)
+    expectCall("ui.shake", args: ["addInclude"], count: 1)
+    set(data: [...data, "includePeerCount": 1])
+    handle("openLink", args: [data.inviteLinks[0].url])
+    expectCall("folderEditor.openInviteLink", args: ["inviteError", "https://t.me/addlist/AbCd"], count: 1)
+    expectCall("folderEditor.createInviteLink", count: 0)
 }
 
 test "a refused name is scrolled back into view" {
@@ -500,4 +536,9 @@ test "a refused Done or Share moves the keyboard to the folder name" {
     tap("shareInvite")
     expectCall("ui.shake", args: ["name"], count: 2)
     expectCall("ui.focus", args: ["name"], count: 2)
+}
+
+test "settings use the named theme icon or the supplied image" {
+    expect(settingsIcon(["iconName": "Icon_Sidebar_Channel"]) == "theme:Icon_Sidebar_Channel:grayIcon")
+    expect(settingsIcon(["icon": "folders:icon:0:0"]) == "folders:icon:0:0")
 }

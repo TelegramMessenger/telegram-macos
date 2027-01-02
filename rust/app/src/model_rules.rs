@@ -94,21 +94,18 @@ pub fn finish(id: u64, mut input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
-pub fn failures(mut input: &[u8]) -> LoomBridgeAnswer {
+pub fn failures(id: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
-        let (&record, rest) = input.split_first()?;
-        input = rest;
-        let now = f64::from_bits(number(&mut input)?);
-        let (times, rest) = input.as_chunks::<8>();
-        if !rest.is_empty() || times.len() > 8 {
-            return None;
-        }
-        let times: Vec<f64> = times.iter().map(|time| f64::from_le_bytes(*time)).collect();
-        match record {
-            0 => Some(vec![u8::from(preview::allows_connection(&times, now))]),
-            1 => Some(preview::record_failure(&times, now).into_iter().flat_map(f64::to_le_bytes).collect()),
+        let (&record, time) = input.split_first()?;
+        let now = f64::from_le_bytes(time.try_into().ok()?);
+        admission(id, |state| match record {
+            0 => Some(vec![u8::from(state.allows_connection(now))]),
+            1 => {
+                state.record_failure(now);
+                Some(Vec::new())
+            }
             _ => None,
-        }
+        })?
     })
 }
 

@@ -50,6 +50,13 @@ func description() =
     folder.mode == "updates" ? addChatsText() :
     folder.mode == "remove" ? l10n("SharedFolder.Status.Remove", folderName()) : l10n("SharedFolder.Status.Links")
 
+on change(name) {
+    if name == "folder" && any(selected, id => !any(folder.peers, p => p.id == id)) {
+        selected = filter(selected, id => any(folder.peers, p => p.id == id))
+        emit("refreshButtons")
+    }
+}
+
 on appear() {
     selected = map(filter(folder.peers, p => folder.defaultSelection == nil || contains(folder.defaultSelection, p.id)), "id")
     emit("refreshButtons")

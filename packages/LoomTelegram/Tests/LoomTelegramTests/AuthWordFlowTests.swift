@@ -8,15 +8,13 @@ import LoomTelegram
 final class AuthWordFlowTests: XCTestCase {
     private var calls: [String] = []
 
-    private func state(kind: String = "word", startsWith: String? = nil, locked: Bool = false, error: String? = nil, errorRevision: Int = 1) -> Value {
-        .record(["ready": .bool(true), "locked": .bool(locked), "error": .string(error ?? ""), "errorRevision": .int(error == nil ? 0 : errorRevision), "kind": .string(kind), "startsWith": startsWith.map(Value.string) ?? .null, "number": .string("+1 555 123 4567")])
-    }
-
-    private func makeRuntime(_ initial: Value) throws -> LoomRustSession {
+    func testResend() throws {
         let file = featureLoomFile("AuthUI/Sources/AuthUI/Loom/auth.word.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("auth.step") { args, _, update in
-            XCTAssertEqual(args.first, .string("word")); update(initial); return {}
+            XCTAssertEqual(args.first, .string("word"))
+            update(["ready": true, "locked": false, "error": "", "errorRevision": 0, "kind": "word", "startsWith": .null, "number": "+1 555 123 4567"])
+            return {}
         }
         libraries.implementAction("auth.submitSecret") { [unowned self] args, _ in self.calls.append("submit:\(args.first?.text ?? "")") }
         libraries.implementAction("auth.checkWord") { [unowned self] _, _ in self.calls.append("edited") }
@@ -25,19 +23,15 @@ final class AuthWordFlowTests: XCTestCase {
         let doc = try Document(data: compileFeatureLoom(file, libraries: libraries).encoded())
         XCTAssertEqual(doc.meta["analytics"], .string("auth.word"))
         XCTAssertEqual(doc.meta["acceptsFocus"], .bool(false))
-        let runtime = LoomRustSession(document: doc, libraries: libraries, trust: .app)
+        let defaults = ["data": doc.state[try XCTUnwrap(doc.slot(named: "data"))].initial]
+        let runtime = LoomRustSession(document: doc, initialState: defaults, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
-        return runtime
-    }
-
-    func testResend() throws {
-        let runtime = try makeRuntime(state())
         let size = CGSize(width: 380, height: 551)
         #if !LOOM_PORTABLE
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = try XCTUnwrap(runtime.libraries)
-        let view = LoomPlatformView.openPage(document: runtime.document, context: context, frame: CGRect(origin: .zero, size: size), trust: .app)
+        let view = LoomPlatformView.openPage(document: runtime.document, context: context, initialState: defaults, frame: CGRect(origin: .zero, size: size), trust: .app)
         view.updateNow()
         let element = view.element(withId:)
         let rect: (Element) -> CGRect = view.rect(of:)

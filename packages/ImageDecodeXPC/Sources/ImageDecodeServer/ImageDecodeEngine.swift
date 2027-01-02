@@ -177,24 +177,23 @@ public enum ImageDecodeEngine {
             let thumbnail = ImageDecodeLimits.needsThumbnail(width: width, height: height, requested: options.maxPixelSize, thumbnail: options.thumbnail)
             let bytesPerPixel = options.preserveSourceColorSpace ? 8 : 4
             var maximum = requestedMaximum
-            var reservedRasterBytes = ImageDecodeWorkingSet.imageIOBytes(width: width, height: height, maximum: maximum, thumbnail: thumbnail, bitsPerComponent: depth, type: sourceType)
-            if thumbnail, ImageDecodeWorkingSet.supportsImageIOSubsampling(type: sourceType), ImageDecodeWorkingSet.subsampleFactor(width: width, height: height, maximum: maximum) == 1,
-               reservedRasterBytes + outputBytes(width: width, height: height, maximum: maximum, bytesPerPixel: bytesPerPixel) > ImageDecodeWorkingSet.maximumBytes - workingSet.bytes {
+            var raster = ImageDecodeWorkingSet.raster(width: width, height: height, maximum: maximum, thumbnail: thumbnail, bitsPerComponent: depth, type: sourceType)
+            if thumbnail, ImageDecodeWorkingSet.supportsImageIOSubsampling(type: sourceType), raster.factor == 1,
+               raster.bytes + outputBytes(width: width, height: height, maximum: maximum, bytesPerPixel: bytesPerPixel) > ImageDecodeWorkingSet.maximumBytes - workingSet.bytes {
                 maximum = max(1, min(maximum, max(width, height) / 2))
-                reservedRasterBytes = ImageDecodeWorkingSet.imageIOBytes(width: width, height: height, maximum: maximum, thumbnail: thumbnail, bitsPerComponent: depth, type: sourceType)
+                raster = ImageDecodeWorkingSet.raster(width: width, height: height, maximum: maximum, thumbnail: thumbnail, bitsPerComponent: depth, type: sourceType)
             }
-            try workingSet.reserve(reservedRasterBytes + outputBytes(width: width, height: height, maximum: maximum, bytesPerPixel: bytesPerPixel))
+            try workingSet.reserve(raster.bytes + outputBytes(width: width, height: height, maximum: maximum, bytesPerPixel: bytesPerPixel))
             defer {
                 if source.retainsGIFCompositor {
                     if let previous = source.previousGIFFrame, previous != options.frameIndex { imageIO.evict(previous) }
                     source.previousGIFFrame = options.frameIndex
                 } else { imageIO.evict(options.frameIndex) }
             }
-            let factor = thumbnail && ImageDecodeWorkingSet.supportsImageIOSubsampling(type: sourceType) ? ImageDecodeWorkingSet.subsampleFactor(width: width, height: height, maximum: maximum) : 1
-            guard let image = imageIO.image(at: options.frameIndex, thumbnail: thumbnail ? maximum : nil, transform: options.transform, subsample: factor, cache: source.retainsGIFCompositor),
+            guard let image = imageIO.image(at: options.frameIndex, thumbnail: thumbnail ? maximum : nil, transform: options.transform, subsample: raster.factor, cache: source.retainsGIFCompositor),
                   !thumbnail || (image.width <= maximum && image.height <= maximum), image.bitsPerComponent <= 32 else { return nil }
-            let actualRasterBytes = ImageDecodeWorkingSet.rasterBytes(width: image.width, height: image.height, webP: false, bitsPerComponent: image.bitsPerComponent)
-            try workingSet.reserve(max(0, actualRasterBytes - reservedRasterBytes))
+            let actualRasterBytes = ImageDecodeWorkingSet.raster(width: image.width, height: image.height, webP: false, bitsPerComponent: image.bitsPerComponent).bytes
+            try workingSet.reserve(max(0, actualRasterBytes - raster.bytes))
             metadata.orientation = orientation
             return try render(image, options: decode, metadata: metadata, retainOutput: retainOutput)
         }
@@ -237,7 +236,7 @@ public enum ImageDecodeEngine {
         let properties: [String: Any] = ["PixelWidth": width, "PixelHeight": height, "duration": decoder.frameDuration(at: UInt(options.frameIndex))]
         let metadata = ImageDecodeReply(width: width, height: height, count: count, type: "org.webmproject.webp", properties: properties)
         if options.probeOnly { return metadata }
-        try workingSet.reserve(ImageDecodeWorkingSet.rasterBytes(width: width, height: height, webP: true) + outputBytes(width: width, height: height, maximum: options.maxPixelSize, bytesPerPixel: options.preserveSourceColorSpace ? 8 : 4))
+        try workingSet.reserve(ImageDecodeWorkingSet.raster(width: width, height: height, webP: true).bytes + outputBytes(width: width, height: height, maximum: options.maxPixelSize, bytesPerPixel: options.preserveSourceColorSpace ? 8 : 4))
         guard let image = decoder.createFrame(at: UInt(options.frameIndex)) else { return nil }
         return try render(image, options: decode, metadata: metadata, retainOutput: retainOutput)
     }

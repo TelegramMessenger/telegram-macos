@@ -5,7 +5,7 @@ import PlatformMacSystem
 import PlatformServices
 
 extension NSEvent: PlatformInputEvent {
-    public var kind: PlatformEventKind { eventKinds[type] ?? .other }
+    public var kind: PlatformEventKind { PlatformEventKind(rawValue: type.rawValue) ?? .other }
     public var hostWindow: PlatformWindow? { window }
     public func removingModifiers(_ removed: PlatformModifierFlags) -> PlatformInputEvent? {
         guard !modifiers.isDisjoint(with: removed) else { return self }
@@ -40,16 +40,10 @@ public extension PlatformInputEvent {
     var nativeEvent: NSEvent? { self as? NSEvent }
 }
 
-private let eventKinds: [NSEvent.EventType: PlatformEventKind] = [
-    .leftMouseDown: .mouseDown, .leftMouseDragged: .mouseDragged, .leftMouseUp: .mouseUp, .rightMouseDown: .rightMouseDown,
-    .rightMouseDragged: .rightMouseDragged, .rightMouseUp: .rightMouseUp, .otherMouseDown: .otherMouseDown, .otherMouseDragged: .otherMouseDragged, .otherMouseUp: .otherMouseUp, .mouseMoved: .mouseMoved, .mouseEntered: .mouseEntered,
-    .mouseExited: .mouseExited, .pressure: .pressure, .scrollWheel: .scroll, .swipe: .swipe, .magnify: .magnify, .rotate: .rotate, .keyDown: .keyDown, .keyUp: .keyUp, .flagsChanged: .modifiersChanged
-]
-
 public extension NSEvent.EventType {
     init?(_ kind: PlatformEventKind) {
-        guard let type = eventKinds.first(where: { $0.value == kind })?.key else { return nil }
-        self = type
+        guard kind != .other else { return nil }
+        self.init(rawValue: kind.rawValue)
     }
 }
 
@@ -89,8 +83,10 @@ extension MacApplication {
     }
 
     var hardwareClickOrKeyIdleTime: TimeInterval {
-        let kinds: [CGEventType] = [.leftMouseUp, .keyDown, .rightMouseUp, .otherMouseUp]
-        return kinds.map { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) }.min() ?? .infinity
+        PlatformEventKind.clicksAndKeys.reduce(.infinity) { idle, kind in
+            guard let type = CGEventType(rawValue: UInt32(kind.rawValue)) else { return idle }
+            return min(idle, CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: type))
+        }
     }
 
     var currentEvent: PlatformInputEvent? { NSApp?.currentEvent }
@@ -108,12 +104,12 @@ extension MacApplication {
 
     func monitorLocal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> PlatformInputEvent?) -> PlatformObservation? {
         let token = NSEvent.addLocalMonitorForEvents(matching: .init(rawValue: .init(mask))) { handler($0) as? NSEvent }
-        return token.map(EventMonitor.init)
+        return token.map { monitor in PlatformBlockObservation { NSEvent.removeMonitor(monitor) } }
     }
 
     func monitorGlobal(mask: UInt64, handler: @escaping (PlatformInputEvent) -> Void) -> PlatformObservation? {
         let token = NSEvent.addGlobalMonitorForEvents(matching: .init(rawValue: .init(mask))) { handler($0) }
-        return token.map(EventMonitor.init)
+        return token.map { monitor in PlatformBlockObservation { NSEvent.removeMonitor(monitor) } }
     }
 
     func latinCharacter(forKeyCode keyCode: UInt16) -> String? { MacLatinCharacter(keyCode) }
@@ -129,24 +125,5 @@ extension MacApplication {
         } else {
             _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
         }
-    }
-}
-
-private final class EventMonitor: PlatformObservation {
-    private var token: Any?
-
-    init(_ token: Any) {
-        self.token = token
-    }
-
-    func cancel() {
-        if let token {
-            self.token = nil
-            NSEvent.removeMonitor(token)
-        }
-    }
-
-    deinit {
-        cancel()
     }
 }

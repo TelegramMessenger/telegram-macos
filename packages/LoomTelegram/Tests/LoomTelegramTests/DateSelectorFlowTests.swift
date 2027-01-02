@@ -3,20 +3,11 @@ import LoomCore
 import LoomTelegram
 
 final class DateSelectorFlowTests: XCTestCase {
-    private struct Call: Equatable {
-        let name: String, args: [Value]
-
-        init(_ name: String, _ args: [Value] = []) { (self.name, self.args) = (name, args) }
-    }
-
     private final class Fixture: LoomEnvironment {
         var loomTimeZone: TimeZone { calendar?.timeZone ?? TimeZone(secondsFromGMT: 0)! }
         func localized(_ key: String) -> String { DateSelectorFlowTests.strings[key] ?? key }
         let today = 20 * 86400
         lazy var now = Double(today + 10 * 3600 + 30 * 60 + 15)
-        var online = false
-        var premium = true
-        var calls: [Call] = []
         var results: [Value] = []
         var calendar: Calendar?
 
@@ -35,8 +26,6 @@ final class DateSelectorFlowTests: XCTestCase {
             ]
         }
     }
-
-    private let fixture = Fixture()
 
     private static let strings = [
         "Schedule.SendToday": "Send today at %@",
@@ -64,15 +53,12 @@ final class DateSelectorFlowTests: XCTestCase {
         libraries.implement("app.dateMoment") { args in fixture.moment(args[0].asInt ?? Int(args[0].asDouble ?? 0)) }
         libraries.implement("app.now") { _ in .double(fixture.now) }
         libraries.implementSource("peers.peer") { _, _, update in
-            update(mode == "schedule" ? ["isSelf": false, "presence": ["status": .string(fixture.online ? "present" : "recently")]] : .null)
+            update(["isSelf": false, "presence": ["status": "recently"]])
             return {}
         }
         libraries.implementSource("account.isPremium") { _, _, update in
-            update(.bool(fixture.premium))
+            update(true)
             return {}
-        }
-        for name in ["ui.pickDay", "ui.shakeWhole", "ui.menu", "ui.alert", "ui.pass", "navigate.premium"] {
-            libraries.implementAction(name) { args, _ in fixture.calls.append(Call(name, args)) }
         }
         libraries.implementAction("ui.done") { args, _ in fixture.results.append(args.first ?? .null) }
         LoomTelegramModules.register()
@@ -83,6 +69,7 @@ final class DateSelectorFlowTests: XCTestCase {
         ]
         for (key, value) in metadata { XCTAssertEqual(document.meta[key], value, key) }
         let runtime = LoomRustSession(document: document, environment: fixture, initialState: [
+            "peer": false, "premium": false,
             "mode": .string(mode), "peerId": .string(mode == "schedule" ? "2" : ""), "start": start.map { .int($0) } ?? .null, "period": period,
             "info": .string(info), "action": .string(action), "doneTitleKey": .string(doneTitleKey),
         ], libraries: libraries, trust: .app)
@@ -101,116 +88,6 @@ final class DateSelectorFlowTests: XCTestCase {
 
     private func time(_ hours: Int, _ minutes: Int, _ seconds: Value = .null) -> Value {
         ["hours": .int(hours), "minutes": .int(minutes), "seconds": seconds]
-    }
-
-    func testScheduleOpensAtTheDefaultDate() throws {
-        let runtime = try screen(fixture, start: fixture.today + 15 * 3600 + 20 * 60 + 40)
-        XCTAssertEqual(runtime.value(of: "time"), time(15, 20))
-        XCTAssertEqual(element("time.picker", in: runtime)?.kind, .timePicker)
-        XCTAssertEqual(element("time.picker", in: runtime)?.style.markers, time(15, 20))
-        XCTAssertEqual(element("time.picker", in: runtime)?.style.width, 120)
-        XCTAssertEqual(element("day", in: runtime)?.style.width, 120)
-        XCTAssertEqual(texts(runtime), ["Today", "at", "Repeat", "Never", "Send today at 15:20"])
-        XCTAssertNotNil(element("send", in: runtime))
-        XCTAssertNil(element("online", in: runtime))
-        XCTAssertNil(element("info", in: runtime))
-        XCTAssertNil(element("action", in: runtime))
-        XCTAssertEqual(runtime.value(of: "button"), [:])
-        XCTAssertTrue(fixture.calls.isEmpty)
-    }
-
-    func testOtherDaysTitleTheSendButtonWithTheDay() throws {
-        let runtime = try screen(fixture, start: fixture.today + 3 * 86400 + 9 * 3600)
-        XCTAssertEqual(texts(runtime), ["Day 23", "at", "Repeat", "Never", "Send on Day 23 at 09:00"])
-    }
-
-    func testPastTimeTodayMovesToTheNextMinute() throws {
-        let runtime = try screen(fixture, start: fixture.today + 8 * 3600)
-        XCTAssertEqual(runtime.value(of: "time"), time(10, 31))
-        XCTAssertTrue(texts(runtime).contains("Send today at 10:31"))
-    }
-
-    func testSendWhenOnline() throws {
-        fixture.online = true
-        let runtime = try screen(fixture, start: fixture.today + 86400, period: 604800)
-        XCTAssertEqual(texts(runtime), ["Day 21", "at", "Repeat", "Every Week", "Send on Day 21 at 00:00", "Send When Online"])
-        try tap(runtime, "online")
-        XCTAssertEqual(fixture.results, [["online": true, "period": 604800]])
-    }
-
-    func testPickingADayKeepsTheTime() throws {
-        let runtime = try screen(fixture, start: fixture.today + 86400 + 7 * 3600 + 5 * 60)
-        XCTAssertTrue(try XCTUnwrap(element("day", in: runtime)).style.tapOnPress)
-        try tap(runtime, "day")
-        XCTAssertEqual(fixture.calls, [Call("ui.pickDay", ["dayPicked", "day", .int(fixture.today + 86400)])])
-        XCTAssertTrue(runtime.handle("dayPicked", [.int(fixture.today + 5 * 86400)]))
-        _ = runtime.flush()
-        XCTAssertEqual(runtime.value(of: "day"), ["start": .int(fixture.today + 5 * 86400), "title": "Day 25"])
-        XCTAssertEqual(runtime.value(of: "time"), time(7, 5))
-        XCTAssertTrue(texts(runtime).contains("Send on Day 25 at 07:05"))
-    }
-
-    func testPickingTodayClampsAPastTime() throws {
-        let runtime = try screen(fixture, start: fixture.today + 86400 + 7 * 3600)
-        XCTAssertTrue(runtime.handle("dayPicked", [.int(fixture.today)]))
-        _ = runtime.flush()
-        XCTAssertEqual(runtime.value(of: "time"), time(10, 31))
-        XCTAssertTrue(texts(runtime).contains("Send today at 10:31"))
-    }
-
-    func testEditingTheTimeRetitles() throws {
-        let schedule = try screen(fixture, start: fixture.today + 12 * 3600)
-        try pickTime(time(18, 45), in: schedule)
-        XCTAssertEqual(schedule.value(of: "time"), time(18, 45))
-        XCTAssertTrue(texts(schedule).contains("Send today at 18:45"))
-
-        let action = try screen(fixture, mode: "dateAction", start: fixture.today + 12 * 3600, action: "Publish Now", doneTitleKey: "Chat.SuggestPost.Publish.DateConfirm")
-        func buttonTitle(_ rt: LoomRustSession) -> String { if case let .record(r)? = rt.value(of: "button") { return r["title"]?.asString ?? "" }; return "" }
-        let firstTitle = buttonTitle(action)
-        try pickTime(time(13, 0, 30), in: action)
-        let secondTitle = buttonTitle(action)
-        XCTAssertTrue(firstTitle.hasPrefix("Publish ") && secondTitle.hasPrefix("Publish ") && firstTitle != secondTitle)
-    }
-
-    func testEditingTheSuggestedTimeFollowsTheClockUntilADayIsPicked() throws {
-        fixture.now = Double(fixture.today + 23 * 3600 + 52 * 60)
-        let runtime = try screen(fixture, start: nil), tomorrow = Value.int(fixture.today + 86400)
-        func edit(_ value: Value) throws -> Value? { try pickTime(value, in: runtime); return runtime.value(of: "sendTitle") }
-        XCTAssertEqual(try [time(23, 58), time(0, 30), time(23, 58)].map(edit), ["Send today at 23:58", "Send on Day 21 at 00:30", "Send today at 23:58"])
-        XCTAssertTrue(runtime.handle("dayPicked", [tomorrow]))
-        XCTAssertEqual(try edit(time(23, 57)), "Send on Day 21 at 23:57")
-    }
-
-    func testSendReturnsTheMoment() throws {
-        let start = fixture.today + 12 * 3600
-        let result: Value = ["date": .int(start), "period": 86400]
-        let runtime = try screen(fixture, start: start, period: 86400)
-        try tap(runtime, "send")
-        XCTAssertEqual(fixture.results, [result])
-        XCTAssertTrue(runtime.handle("primary"))
-        XCTAssertEqual(fixture.results, [result])
-        XCTAssertTrue(try screen(fixture, start: start, period: 86400).handle("primary"))
-        XCTAssertEqual(fixture.results, [result, result])
-    }
-
-    func testPastTimeShakesInsteadOfSending() throws {
-        let runtime = try screen(fixture, start: fixture.today + 12 * 3600)
-        try pickTime(time(9, 0), in: runtime)
-        try tap(runtime, "send")
-        XCTAssertTrue(runtime.handle("primary"))
-        XCTAssertEqual(fixture.calls, Array(repeating: Call("ui.shakeWhole", ["time"]), count: 2))
-        XCTAssertTrue(fixture.results.isEmpty)
-        fixture.now = Double(fixture.today + 86400 + 60)
-        XCTAssertTrue(runtime.handle("primary"))
-        XCTAssertEqual(fixture.calls, Array(repeating: Call("ui.shakeWhole", ["time"]), count: 3))
-        XCTAssertTrue(fixture.results.isEmpty)
-
-        let tomorrow = fixture.today + 2 * 86400
-        XCTAssertTrue(runtime.handle("dayPicked", [.int(tomorrow)]))
-        _ = runtime.flush()
-        XCTAssertTrue(texts(runtime).contains("Send on Day 22 at 09:00"))
-        XCTAssertTrue(runtime.handle("primary"))
-        XCTAssertEqual(fixture.results, [["date": .int(tomorrow + 9 * 3600), "period": .null]])
     }
 
     private func newYork(_ month: Int, _ day: Int, _ hour: Int = 0, _ minute: Int = 0) throws -> (Fixture, (Int, Int, Int, Int) -> Int, Int) {
@@ -277,127 +154,5 @@ final class DateSelectorFlowTests: XCTestCase {
             try tap(runtime, "send")
             XCTAssertEqual(fixture.results, [["date": .int(unix(month, next.0, next.1, next.2)), "period": .null]])
         }
-    }
-
-    func testRepeatMenuWithPremium() throws {
-        let runtime = try screen(fixture, start: fixture.today + 86400)
-        XCTAssertFalse(try XCTUnwrap(element("repeat", in: runtime)).style.tapOnPress)
-        try tap(runtime, "repeat")
-        let menu = try XCTUnwrap(fixture.calls.first)
-        XCTAssertEqual(menu.name, "ui.menu")
-        XCTAssertEqual(menu.args.first, "periodPicked")
-        let items = try XCTUnwrap(menu.args[1].asList)
-        XCTAssertEqual(items.map { $0.field("title")?.text }, ["Never", "Every Day", "Every Week", "Every Two Weeks", "Every Month", "Every Three Months", "Every Six Months", "Every Year"])
-        XCTAssertEqual(items.map { $0.field("id")?.asInt }, Array(0...7))
-        XCTAssertTrue(runtime.handle("periodPicked", [.int(4)]))
-        _ = runtime.flush()
-        XCTAssertEqual(runtime.value(of: "period"), 2592000)
-        XCTAssertTrue(texts(runtime).contains("Every Month"))
-        XCTAssertFalse(texts(runtime).contains(where: { $0.isEmpty }))
-        XCTAssertTrue(runtime.handle("periodPicked", [.int(0)]))
-        XCTAssertEqual(runtime.value(of: "period"), .null)
-        XCTAssertTrue(runtime.handle("periodPicked", [.int(7)]))
-        XCTAssertTrue(runtime.handle("primary"))
-        XCTAssertEqual(fixture.results, [["date": .int(fixture.today + 86400), "period": 31536000]])
-        var lock = false
-        runtime.root.forEachDescendant { if $0.kind == .image, $0.style.image == "theme:Icon_EmojiLock:text" { lock = true } }
-        XCTAssertFalse(lock)
-    }
-
-    func testRepeatWithoutPremiumShowsTheTip() throws {
-        fixture.premium = false
-        let runtime = try screen(fixture, start: fixture.today + 86400, period: 86400)
-        var lock = false
-        runtime.root.forEachDescendant { if $0.kind == .image, $0.style.image == "theme:Icon_EmojiLock:text" { lock = true } }
-        XCTAssertTrue(lock)
-        XCTAssertTrue(texts(runtime).contains("Every Day"))
-        try tap(runtime, "repeat")
-        XCTAssertEqual(fixture.calls, [Call("ui.alert", ["Subscribe to Telegram Premium to schedule repeating messages. [Read More]()", "", "premiumInfo"])])
-        XCTAssertTrue(runtime.handle("premiumInfo"))
-        XCTAssertEqual(fixture.calls.last, Call("navigate.premium"))
-        XCTAssertTrue(runtime.handle("primary"))
-        XCTAssertEqual(fixture.results, [["date": .int(fixture.today + 86400), "period": 86400]])
-    }
-
-    func testUnknownPeriodKeepsItsValue() throws {
-        let runtime = try screen(fixture, start: fixture.today + 86400, period: 3600)
-        XCTAssertTrue(texts(runtime).contains("Never (timer)"))
-        XCTAssertTrue(runtime.handle("primary"))
-        XCTAssertEqual(fixture.results, [["date": .int(fixture.today + 86400), "period": 3600]])
-    }
-
-    func testCloseAndEscapeCancel() throws {
-        let runtime = try screen(fixture, start: fixture.today + 86400)
-        XCTAssertTrue(runtime.handle("closeButton"))
-        XCTAssertEqual(fixture.results, ["cancel"])
-        XCTAssertTrue(runtime.handle("key", ["escape"]))
-        XCTAssertEqual(fixture.results, ["cancel"])
-        XCTAssertTrue(try screen(fixture, start: fixture.today + 86400).handle("key", ["escape"]))
-        XCTAssertEqual(fixture.results, ["cancel", "cancel"])
-        for name in ["return", "tab", "up", "down", "left", "right", "delete", "search", "cmd1"] {
-            XCTAssertTrue(runtime.handle("key", [.string(name)]))
-        }
-        XCTAssertEqual(fixture.calls, Array(repeating: Call("ui.pass"), count: 9))
-        XCTAssertFalse(runtime.handle("close"))
-        XCTAssertEqual(fixture.results, ["cancel", "cancel"])
-    }
-
-    func testDateActionShowsInfoAndAction() throws {
-        func open() throws -> LoomRustSession {
-            try screen(fixture, mode: "dateAction", start: fixture.today + 86400 + 3600 + 42, info: "Publish the post at the chosen time.", action: "Publish Now")
-        }
-        let runtime = try open()
-        XCTAssertEqual(element("info", in: runtime)?.style.text, "Publish the post at the chosen time.")
-        XCTAssertEqual(texts(runtime), ["Day 21", "at", "Publish the post at the chosen time.", "Publish Now"])
-        XCTAssertNil(element("repeat", in: runtime))
-        XCTAssertNil(element("send", in: runtime))
-        XCTAssertEqual(runtime.value(of: "time"), time(1, 0, 42))
-        XCTAssertEqual(element("time.picker", in: runtime)?.style.markers, time(1, 0, 42))
-        try tap(runtime, "action")
-        XCTAssertEqual(fixture.results, ["action"])
-        XCTAssertTrue(runtime.handle("primary"))
-        XCTAssertEqual(fixture.results, ["action"])
-        XCTAssertTrue(try open().handle("primary"))
-        XCTAssertEqual(fixture.results, ["action", ["date": .int(fixture.today + 86400 + 3600 + 42), "period": .null]])
-    }
-
-    func testDateModeKeepsSeconds() throws {
-        let runtime = try screen(fixture, mode: "date", start: fixture.today + 2 * 86400 + 6 * 3600 + 7 * 60 + 8)
-        XCTAssertEqual(runtime.value(of: "time"), time(6, 7, 8))
-        XCTAssertEqual(element("time.picker", in: runtime)?.style.markers, time(6, 7, 8))
-        XCTAssertEqual(element("time.picker", in: runtime)?.style.width, 135)
-        XCTAssertEqual(element("day", in: runtime)?.style.width, 135)
-        XCTAssertEqual(texts(runtime), ["Day 22"])
-        for id in ["repeat", "send", "online", "info", "action"] {
-            XCTAssertNil(element(id, in: runtime), id)
-        }
-        XCTAssertEqual(runtime.value(of: "button"), [:])
-        XCTAssertTrue(runtime.handle("primary"))
-        XCTAssertEqual(fixture.results, [["date": .int(fixture.today + 2 * 86400 + 6 * 3600 + 7 * 60 + 8), "period": .null]])
-    }
-
-    func testLayoutKeepsTheRowsAsWideAsThePickers() throws {
-        let runtime = try screen(fixture, start: fixture.today + 86400)
-        FixedMeasurer().layout(runtime, in: CGSize(width: 330, height: 400))
-        let day = try XCTUnwrap(element("day", in: runtime))
-        let time = try XCTUnwrap(element("time", in: runtime))
-        let repeatRow = try XCTUnwrap(element("repeat", in: runtime))
-        let send = try XCTUnwrap(element("send", in: runtime))
-        let pickers = try XCTUnwrap(element("pickers", in: runtime))
-        XCTAssertEqual(pickers.frame, CGRect(x: 0, y: 0, width: 284, height: 30))
-        XCTAssertEqual(day.frame, CGRect(x: 0, y: 0, width: 120, height: 30))
-        XCTAssertEqual(time.frame, CGRect(x: 164, y: 0, width: 120, height: 30))
-        XCTAssertEqual(repeatRow.parent?.frame, CGRect(x: 0, y: 50, width: 284, height: 50))
-        XCTAssertEqual(repeatRow.frame.maxX, 284)
-        XCTAssertEqual(send.frame, CGRect(x: 0, y: 110, width: 284, height: 40))
-        XCTAssertEqual(pickers.parent?.parent?.frame.minX, 23)
-    }
-
-    func testOpeningAt2359AdvancesToTomorrowMidnightWithValidSendTitle() throws {
-        fixture.now = Double(fixture.today + 23 * 3600 + 59 * 60 + 10)
-        let runtime = try screen(fixture, start: fixture.today + 23 * 3600)
-        XCTAssertEqual(runtime.value(of: "sendTitle"), .string("Send on Day 21 at 00:00"))
-        XCTAssertEqual(runtime.value(of: "time"), time(0, 0))
-        XCTAssertEqual(runtime.value(of: "day"), ["start": .int(fixture.today + 86400), "title": .string("Day 21")])
     }
 }

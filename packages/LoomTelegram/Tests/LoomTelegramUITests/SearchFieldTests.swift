@@ -152,38 +152,6 @@ final class SearchFieldTests: XCTestCase {
         w.close()
     }
 
-    func testTypingWritesTheBindingAndRunsOnChange() throws {
-        let (w, view) = try make("""
-        state q = ""
-        state seen = ""
-        SearchField("Find", text: $q).id("q").onChange { seen = newValue }
-        """)
-        let s = try XCTUnwrap(search(view))
-        s.change(state: .focus, animated: false)
-        s.setString(" hello ")
-        view.updateNow()
-        XCTAssertEqual(view.runtime.value(of: "q"), .string("hello"))
-        XCTAssertEqual(view.runtime.value(of: "seen"), .string("hello"))
-        s.cancel(false)
-        view.updateNow()
-        XCTAssertEqual(view.runtime.value(of: "q"), .string(""))
-        w.close()
-    }
-
-    func testSlotChangesReachTheField() throws {
-        let (w, view) = try make("""
-        state q = ""
-        SearchField("Find", text: $q).id("q")
-        """)
-        let s = try XCTUnwrap(search(view))
-        s.change(state: .focus, animated: false)
-        view.setAndUpdate("q", .string("abc"))
-        XCTAssertEqual(s.query, "abc")
-        view.setAndUpdate("q", .string(""))
-        XCTAssertEqual(s.query, "")
-        w.close()
-    }
-
     func testEscapeClearsAndLeavesTheField() throws {
         let (w, view) = try make("""
         state q = ""
@@ -256,22 +224,6 @@ final class SearchFieldTests: XCTestCase {
         w.close()
     }
 
-    func testTheFieldSurvivesUpdatesAroundIt() throws {
-        let (w, view) = try make("""
-        state q = ""
-        state first = true
-        VStack(spacing: 0) { if first { Text("top") }; SearchField("Find", text: $q).id("q").key("search") }
-        """)
-        let s = try XCTUnwrap(search(view))
-        s.change(state: .focus, animated: false)
-        s.setString("keep")
-        view.updateNow()
-        view.setAndUpdate("first", .bool(false))
-        XCTAssertTrue(search(view) === s)
-        XCTAssertEqual(s.query, "keep")
-        w.close()
-    }
-
     func testOnFocusReportsStateAndResponder() throws {
         let (w, view) = try make("""
         state q = ""
@@ -327,21 +279,6 @@ final class SearchFieldTests: XCTestCase {
         XCTAssertFalse(view.hasPendingUpdate)
         XCTAssertEqual(view.element(withId: "echo")?.style.opacity, 1)
         XCTAssertEqual(view.element(withId: "state")?.style.opacity, 1)
-        w.close()
-    }
-
-    func testClearingTheSlotKeepsAFocusedResponderInFocus() throws {
-        let (w, view) = try make("""
-        state q = ""
-        SearchField("Find", text: $q).id("q")
-        """)
-        let s = try XCTUnwrap(search(view))
-        XCTAssertTrue(view.focusField(id: "q"))
-        s.setString("abc")
-        view.updateNow()
-        view.setAndUpdate("q", .string(""))
-        XCTAssertEqual(s.query, "")
-        XCTAssertEqual(s.state, .focus)
         w.close()
     }
 

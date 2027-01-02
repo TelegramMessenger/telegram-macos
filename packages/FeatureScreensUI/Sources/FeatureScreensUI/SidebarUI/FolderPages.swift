@@ -2,6 +2,7 @@ import InAppSettings
 import InputDataUI
 import LocalAnimations
 import LoomApp
+import LoomTelegram
 import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramContext
@@ -48,11 +49,11 @@ final class FolderSettingsPage: LoomAppDataHost, LoomBoundLibrary {
             (self.filters, self.featured) = (filters, featured)
             let isPremium = context.isPremium
             let rows: [Value] = counted.0.filter { isPremium || !$0.0.isAllChats }.map { filter, count in
-                let icon = FolderIcon(filter)
-                return ["id": .string(String(filter.folderId)), "icon": .string(icon.settingsImage), "iconWidth": .int(Int(TelegramVectorIcons.named(icon.emoticon.iconName)!.size.width)),
+                let icon = FolderIcon(filter).emoticon.iconName
+                return ["id": .string(String(filter.folderId)), "iconName": .string(icon), "iconWidth": .int(Int(TelegramVectorIcons.named(icon)!.size.width)),
                         "tagColor": .string(filter.data?.color.map { theme.colors.peerColors(Int($0.rawValue)).bottom.hexString } ?? ""),
                         "all": .bool(filter.isAllChats), "shared": .bool(filter.data?.isShared == true), "count": .int(count),
-                        "title": .optionalString(filter.customTitle?.text), "animated": .bool(filter.enableAnimations), "entities": .list(filter.entities.compactMap(SidebarEmoji.init).map(sidebarLoomValue))]
+                        "title": .optionalString(filter.customTitle?.text), "animated": .bool(filter.enableAnimations), "entities": filter.entities.compactMap(SidebarEmoji.init).loomValue]
             }
             update(["ready": true, "sidebar": .bool(counted.1), "showTags": .bool(tags), "filters": .list(rows),
                     "suggested": .list(featured.enumerated().map { ["index": .int($0), "title": .string($1.title.text), "text": .string($1.description)] })])

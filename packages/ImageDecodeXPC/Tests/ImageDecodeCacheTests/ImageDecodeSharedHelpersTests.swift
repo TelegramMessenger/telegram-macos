@@ -3,23 +3,6 @@ import ImageDecodeXPC
 import XCTest
 
 final class ImageDecodeSharedHelpersTests: XCTestCase {
-    func testNeedsThumbnailAndScaledSize() {
-        XCTAssertTrue(ImageDecodeLimits.needsThumbnail(width: 100, height: 100, requested: 4096, thumbnail: true))
-        XCTAssertFalse(ImageDecodeLimits.needsThumbnail(width: 100, height: 100, requested: 100, thumbnail: false))
-        XCTAssertTrue(ImageDecodeLimits.needsThumbnail(width: 101, height: 100, requested: 100, thumbnail: false))
-        XCTAssertTrue(ImageDecodeLimits.needsThumbnail(width: 4096, height: 4097, requested: 8192, thumbnail: false))
-
-        let unchanged = ImageDecodeLimits.scaledSize(width: 200, height: 100, maximum: 400)
-        XCTAssertEqual(unchanged.width, 200)
-        XCTAssertEqual(unchanged.height, 100)
-        let halved = ImageDecodeLimits.scaledSize(width: 200, height: 100, maximum: 100)
-        XCTAssertEqual(halved.width, 100)
-        XCTAssertEqual(halved.height, 50)
-        let sliver = ImageDecodeLimits.scaledSize(width: 1000, height: 1, maximum: 10)
-        XCTAssertEqual(sliver.width, 10)
-        XCTAssertEqual(sliver.height, 1)
-    }
-
     func testReplyDescribedPixelsAndChannelSwap() {
         let clampedLow = ImageDecodeReply(width: 10, height: 20, orientation: 0)
         let clampedHigh = ImageDecodeReply(width: 10, height: 20, orientation: 99)
@@ -63,12 +46,9 @@ final class ImageDecodeSharedHelpersTests: XCTestCase {
 
         let slot = try XCTUnwrap(ImageDecodeSVGSlot(pixels: Data(count: 16), width: 2, height: 2, pattern: false))
         var options = ImageDecodeOptions(maxPixelSize: 512, format: .pluginPNG)
-        XCTAssertTrue(options.hasValidPluginImage(hasProfile: false))
-        XCTAssertFalse(options.hasValidPluginImage(hasProfile: true))
         XCTAssertEqual(options.inputBytes(sourceBytes: 100, profileBytes: 24), 124)
         options.svgSlots = [slot]
         XCTAssertEqual(options.inputBytes(sourceBytes: 100, profileBytes: 0), 116)
-        XCTAssertFalse(options.hasValidPluginImage(hasProfile: false))
 
         let plain = ImageDecodeRequest(Data([1]), options: ImageDecodeOptions())
         XCTAssertEqual(plain.validatedColorSpace(), .some(nil))

@@ -90,13 +90,9 @@ extension TranslateHost {
         tasks.add((info |> deliverOnMainQueue).start(next: { [weak self] message, cached, peer in
             guard let self else { return }
             canCopy = Self.canCopyMessage(message, cachedData: cached, peer: peer)
-            let kind = switch peer {
-            case nil, .user: "chat"
-            case .legacyGroup: "group"
-            case let .channel(channel): channel.isSupergroup ? "group" : "channel"
-            default: "channel"
-            }
-            call.send("protection", [.bool(canCopy), .string(canCopy ? "" : kind)])
+            let raw = peer?._asPeer()
+            call.send("protection", [.bool(canCopy), raw.map { .bool($0.isUser) } ?? .null,
+                                     .bool(raw?.isGroup == true), .bool(raw?.isSupergroup == true)])
         }))
     }
 

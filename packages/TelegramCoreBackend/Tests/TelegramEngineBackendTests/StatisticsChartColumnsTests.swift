@@ -13,7 +13,7 @@ final class StatisticsChartColumnsTests: XCTestCase {
             "names": ["a": "Views", "b": "Подписки"],
             "colors": ["a": "orange#000000", "b": "#00aBbC80"],
         ]))
-        XCTAssertEqual(data.x, [1700000000, 1700000060])
+        XCTAssertEqual(data.x, [.double(1700000000), .double(1700000060)])
         XCTAssertEqual(data.series, [
             .record(["id": "y0", "name": "Подписки", "color": "#00ABBC", "values": .list([.double(7), .double(8.5)])]),
             .record(["id": "y1", "name": "Views", "color": "#FF9500", "values": .list([.double(-4), .double(0)])]),

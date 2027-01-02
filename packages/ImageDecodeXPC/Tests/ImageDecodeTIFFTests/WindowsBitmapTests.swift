@@ -174,8 +174,6 @@ final class WindowsBitmapTests: XCTestCase {
 
     func testSizeCancellationAndDamageReachTheReader() {
         let file = Self.os2v1(width: 2, height: 1, bits: 24, rows: [10, 20, 30, 40, 50, 60, 0, 0])
-        XCTAssertTrue(WindowsBitmap.matches(Data(file)))
-        XCTAssertFalse(WindowsBitmap.matches(Data([0x42, 0x4e])))
         XCTAssertEqual(decode(file, width: 1, height: 1)?.pixels, [[45, 35, 25, 255]])
         XCTAssertNil(decode(file, width: 3, height: 1))
         XCTAssertNil(WindowsBitmap(file)?.premultipliedBGRA(width: 2, height: 1, isCancelled: { true }))

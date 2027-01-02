@@ -77,11 +77,11 @@ final class ImageDecodeDownsamplingTests: XCTestCase {
         XCTAssertLessThan(gif.length, 100000)
         XCTAssertNil(ImageDecodeEngine.reply(gif as Data, options: ImageDecodeOptions(maxPixelSize: 64)))
 
-        XCTAssertEqual(ImageDecodeWorkingSet.imageIOBytes(width: side, height: side, maximum: 64, thumbnail: true, bitsPerComponent: 8), 800000000)
+        XCTAssertEqual(ImageDecodeWorkingSet.raster(width: side, height: side, maximum: 64, thumbnail: true, bitsPerComponent: 8).bytes, 800000000)
         for type in ["com.compuserve.gif", "public.png", "public.tiff", "com.microsoft.bmp", "public.avif", "unknown"] {
             XCTAssertFalse(ImageDecodeWorkingSet.supportsImageIOSubsampling(type: type))
             for depth in [8, 16, 32] {
-                XCTAssertEqual(ImageDecodeWorkingSet.imageIOBytes(width: side, height: side, maximum: 64, thumbnail: true, bitsPerComponent: depth, type: type), ImageDecodeWorkingSet.rasterBytes(width: side, height: side, webP: false, bitsPerComponent: depth), type)
+                XCTAssertEqual(ImageDecodeWorkingSet.raster(width: side, height: side, maximum: 64, thumbnail: true, bitsPerComponent: depth, type: type).bytes, ImageDecodeWorkingSet.raster(width: side, height: side, webP: false, bitsPerComponent: depth).bytes, type)
             }
         }
 
@@ -99,24 +99,21 @@ final class ImageDecodeDownsamplingTests: XCTestCase {
         let source = try XCTUnwrap(CGImageSourceCreateWithData(try jpeg() as CFData, nil))
         let decoded = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceSubsampleFactor: 8, kCGImageSourceShouldCache: false] as CFDictionary))
         XCTAssertEqual(decoded.width, width / 8); XCTAssertEqual(decoded.height, height / 8)
-        XCTAssertGreaterThanOrEqual(ImageDecodeWorkingSet.imageIOBytes(width: width, height: height, maximum: 64, thumbnail: true, bitsPerComponent: 8, type: "public.jpeg"), ImageDecodeWorkingSet.rasterBytes(width: decoded.width, height: decoded.height, webP: false))
+        XCTAssertGreaterThanOrEqual(ImageDecodeWorkingSet.raster(width: width, height: height, maximum: 64, thumbnail: true, bitsPerComponent: 8, type: "public.jpeg").bytes, ImageDecodeWorkingSet.raster(width: decoded.width, height: decoded.height, webP: false).bytes)
 
         for type in ["public.jpeg", "public.heic", "public.heif"] {
             XCTAssertTrue(ImageDecodeWorkingSet.supportsImageIOSubsampling(type: type))
-            XCTAssertEqual(ImageDecodeWorkingSet.imageIOBytes(width: width, height: height, maximum: 64, thumbnail: true, bitsPerComponent: 8, type: type), (width / 8) * (height / 8) * 8)
+            XCTAssertEqual(ImageDecodeWorkingSet.raster(width: width, height: height, maximum: 64, thumbnail: true, bitsPerComponent: 8, type: type).bytes, (width / 8) * (height / 8) * 8)
             for depth in [8, 10, 16] {
-                XCTAssertEqual(ImageDecodeWorkingSet.imageIOBytes(width: width, height: height, maximum: 4096, thumbnail: true, bitsPerComponent: depth, type: type), ImageDecodeWorkingSet.rasterBytes(width: width, height: height, webP: false, bitsPerComponent: depth))
+                XCTAssertEqual(ImageDecodeWorkingSet.raster(width: width, height: height, maximum: 4096, thumbnail: true, bitsPerComponent: depth, type: type).bytes, ImageDecodeWorkingSet.raster(width: width, height: height, webP: false, bitsPerComponent: depth).bytes)
             }
         }
         for depth in [8, 10, 16, 32] {
-            let full = ImageDecodeWorkingSet.rasterBytes(width: width, height: height, webP: false, bitsPerComponent: depth)
-            XCTAssertEqual(ImageDecodeWorkingSet.imageIOBytes(width: width, height: height, maximum: 64, thumbnail: false, bitsPerComponent: depth, type: "public.jpeg"), full)
-            XCTAssertEqual(ImageDecodeWorkingSet.imageIOBytes(width: width, height: height, maximum: width, thumbnail: true, bitsPerComponent: depth, type: "public.jpeg"), full)
-            XCTAssertEqual(ImageDecodeWorkingSet.imageIOBytes(width: width, height: height, maximum: 64, thumbnail: true, bitsPerComponent: depth, type: "public.jpeg"), ImageDecodeWorkingSet.rasterBytes(width: width / 8, height: height / 8, webP: false, bitsPerComponent: depth))
-            XCTAssertEqual(ImageDecodeWorkingSet.imageIOBytes(width: height, height: width, maximum: 64, thumbnail: true, bitsPerComponent: depth, type: "public.jpeg"), ImageDecodeWorkingSet.rasterBytes(width: height / 8, height: width / 8, webP: false, bitsPerComponent: depth))
-        }
-        for (maximum, factor) in [(4096, 1), (4032, 2), (2016, 4), (64, 8)] {
-            XCTAssertEqual(ImageDecodeWorkingSet.subsampleFactor(width: width, height: height, maximum: maximum), factor)
+            let full = ImageDecodeWorkingSet.raster(width: width, height: height, webP: false, bitsPerComponent: depth).bytes
+            XCTAssertEqual(ImageDecodeWorkingSet.raster(width: width, height: height, maximum: 64, thumbnail: false, bitsPerComponent: depth, type: "public.jpeg").bytes, full)
+            XCTAssertEqual(ImageDecodeWorkingSet.raster(width: width, height: height, maximum: width, thumbnail: true, bitsPerComponent: depth, type: "public.jpeg").bytes, full)
+            XCTAssertEqual(ImageDecodeWorkingSet.raster(width: width, height: height, maximum: 64, thumbnail: true, bitsPerComponent: depth, type: "public.jpeg").bytes, ImageDecodeWorkingSet.raster(width: width / 8, height: height / 8, webP: false, bitsPerComponent: depth).bytes)
+            XCTAssertEqual(ImageDecodeWorkingSet.raster(width: height, height: width, maximum: 64, thumbnail: true, bitsPerComponent: depth, type: "public.jpeg").bytes, ImageDecodeWorkingSet.raster(width: height / 8, height: width / 8, webP: false, bitsPerComponent: depth).bytes)
         }
 
         let preview = try jpeg(width: 6144, height: 4608)
@@ -138,7 +135,7 @@ final class ImageDecodeDownsamplingTests: XCTestCase {
                 for maximum in [4096, 64] {
                     try autoreleasepool {
                         let admitted = maximum == 4096 ? 4032 : maximum
-                        let reservation = data.count * 9 + 65536 + ImageDecodeWorkingSet.imageIOBytes(width: width, height: height, maximum: admitted, thumbnail: true, bitsPerComponent: depth, type: "public.jpeg") + admitted * admitted * 8
+                        let reservation = data.count * 9 + 65536 + ImageDecodeWorkingSet.raster(width: width, height: height, maximum: admitted, thumbnail: true, bitsPerComponent: depth, type: "public.jpeg").bytes + admitted * admitted * 8
                         XCTAssertLessThan(reservation, ImageDecodeWorkingSet.maximumBytes)
                         let output = try XCTUnwrap(ImageDecodeEngine.reply(data, options: ImageDecodeOptions(maxPixelSize: maximum)))
                         let result = try XCTUnwrap(ImageDecodeResult(output))

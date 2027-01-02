@@ -117,7 +117,6 @@ fn put_publish_outcome(out: &mut Vec<u8>, outcome: &PublishOutcome) {
         | (u8::from(outcome.preserve_artwork) << 4);
     out.push(flags);
     put_u64(out, outcome.artwork_token);
-    put_u64(out, outcome.publish_count);
     if outcome.wrote
         && let Some(item) = &outcome.item
     {
@@ -231,7 +230,6 @@ pub fn handle_control_center(center: &mut ControlCenter, owner: u64, input: &[u8
             let outcome = center.attach_artwork(owner, token, now);
             out.push(u8::from(outcome.wrote));
             out.push(u8::from(outcome.emit_platform));
-            put_u64(&mut out, outcome.publish_count);
             put_f64(&mut out, outcome.advance_by);
         }
         7 => {
@@ -240,7 +238,6 @@ pub fn handle_control_center(center: &mut ControlCenter, owner: u64, input: &[u8
             let outcome = center.update_controls(owner, bits & 1 != 0, bits & 2 != 0, bits & 4 != 0);
             out.push(u8::from(outcome.changed));
             out.push(outcome.bits);
-            put_u64(&mut out, outcome.controls_count);
         }
         8 => {
             let flags = reader.u8()?;
@@ -272,7 +269,6 @@ pub fn handle_control_center(center: &mut ControlCenter, owner: u64, input: &[u8
         11 => {
             reader.finish()?;
             out.push(u8::from(center.is_locked()));
-            put_u64(&mut out, center.active_owner());
         }
         _ => return None,
     }

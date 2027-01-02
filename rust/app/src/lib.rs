@@ -7,6 +7,7 @@ mod blur;
 mod call_part_header;
 mod call_film_validation;
 mod call_sound_validation;
+mod call_captions;
 mod call_pixels;
 mod film;
 mod frame_pixels;
@@ -171,7 +172,6 @@ loom_bridge::border! {
     answer telegram_images_heif_parse = images::heif_parse;
     answer telegram_inflate = inflate::decompress;
     answer telegram_models_read = models::read_sync;
-    answer telegram_models_start = models::start;
     answer telegram_models_step = models::step;
     answer telegram_model_shown = models::shown;
     answer telegram_model_wireframe = models::wireframe;
@@ -262,7 +262,6 @@ loom_bridge::border! {
     fill telegram_images_icns_pixels = images::icns_pixels;
     fill telegram_images_pdf_image_header = images::pdf_image_header;
     fill telegram_images_pdf_hides_filter = images::pdf_hides_filter;
-    fill telegram_images_heif_has_header = images::heif_has_header;
     fill telegram_images_heif_bitstream = images::heif_bitstream;
     fill telegram_svg_preflight = svg::preflight;
     fill telegram_svg_playback_validate = svg::playback_validate;

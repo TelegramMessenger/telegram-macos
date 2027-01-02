@@ -1,5 +1,6 @@
 import Foundation
 import ImageDecodeValidation
+import TelegramRust
 
 public final class ImageDecodeOutputBudget {
     private let lock = NSLock()
@@ -11,12 +12,10 @@ public final class ImageDecodeOutputBudget {
     }
 
     public static func allocationBytes(rowBytes: Int, height: Int, alignment: Int) -> Int? {
-        let limit = ImageDecodeLimits.maximumOutputBytes
-        guard rowBytes > 0, height > 0, rowBytes <= limit / height, alignment > 0 else { return nil }
-        let bytes = rowBytes * height
-        let padding = (alignment - bytes % alignment) % alignment
-        guard padding <= limit - bytes else { return nil }
-        return bytes + padding
+        var layout = SIMD4<Int64>(Int64(rowBytes), Int64(height), Int64(alignment), 0)
+        var bytes: Int64 = 0
+        guard telegram_image_wire_decode_reply(3, &layout, 24, &bytes, 8) == TELEGRAM_RUST_DONE else { return nil }
+        return Int(bytes)
     }
 
     public func reserve(bytes: Int) -> ImageDecodeServiceAdmission.Ticket? {

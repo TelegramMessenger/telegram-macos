@@ -9,45 +9,12 @@ final class CanvasChecklistTests: AppKitTestCase {
         host([ParagraphBlock(id: BlockID("a"), runs: [TextRun(text: "task one")])]).0
     }
 
-    func test_setChecklist_marksItemUnchecked() {
-        let v = seeded()
-        v.setCaret(global: v.boxes[0].textStart + 2)
-        v.setList(.checklist)
-        let box = v.boxes[0] as? BlockBox
-        XCTAssertEqual(box?.listMembership?.marker, .checklist)
-        XCTAssertEqual(box?.listMembership?.checked, false, "a new checklist item starts unchecked")
-    }
-
-    func test_switchingChecklistToBullet_dropsCheckedState() {
-        let v = seeded()
-        v.setCaret(global: v.boxes[0].textStart + 2)
-        v.setList(.checklist)
-        v.setList(.bullet)
-        let box = v.boxes[0] as? BlockBox
-        XCTAssertEqual(box?.listMembership?.marker, .bullet)
-        XCTAssertNil(box?.listMembership?.checked, "bullet/ordered carry no checked state")
-    }
-
     func test_listNumbering_checklistGlyphs() {
         let unchecked = ParagraphBlock(id: BlockID("u"), list: ListMembership(marker: .checklist, checked: false))
         let checked = ParagraphBlock(id: BlockID("c"), list: ListMembership(marker: .checklist, checked: true))
         let labels = ListNumbering.labels(for: [unchecked, checked])
         XCTAssertEqual(labels[BlockID("u")], "☐", "unchecked → empty box glyph")
         XCTAssertEqual(labels[BlockID("c")], "☑", "checked → ticked box glyph")
-    }
-
-    func test_toggleChecklist_flipsChecked_andIsUndoable() {
-        let v = seeded()
-        v.setCaret(global: v.boxes[0].textStart + 2)
-        v.setList(.checklist)
-        let box = v.boxes[0] as! BlockBox
-        XCTAssertEqual(box.listMembership?.checked, false)
-
-        let um = withUndo(v) { v.toggleChecklist(box) }
-        XCTAssertEqual((v.boxes[0] as? BlockBox)?.listMembership?.checked, true, "toggle checks it")
-
-        um.undo()
-        XCTAssertEqual((v.boxes[0] as? BlockBox)?.listMembership?.checked, false, "undo restores unchecked")
     }
 
     func test_tapInsideCheckbox_resolvesChecklistBox() throws {

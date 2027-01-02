@@ -49,25 +49,17 @@ public struct MediaDecodeInfo {
     }
 
     public init?(values: [Int64]) {
-        guard values.count == 8 || values.count == 15 || values.count == 16,
-              values[4] >= 0, MediaDecodeLimits.acceptsTime(value: values[4], timescale: values[5]) else { return nil }
-        let video = values[0] > 0 && values[1] > 0 && values[0] <= MediaDecodeLimits.maximumSide && values[1] <= MediaDecodeLimits.maximumSide && values[0] <= Int64(MediaDecodeLimits.maximumPixels) / values[1] && values[2] == 0 && values[3] == 0
-        let audio = values[0] == 0 && values[1] == 0 && (8000 ... 192000).contains(values[2]) && (1 ... 2).contains(values[3])
-        let rotation = MediaDecodeWire.double(values[6]), aspect = MediaDecodeWire.double(values[7])
-        guard (video || audio), rotation.isFinite, aspect.isFinite, aspect > 0, aspect <= 100 else { return nil }
-        let rate = video && values.count == 16 ? MediaDecodeWire.double(values[15]) : 0
-        guard rate.isFinite, (0 ... 1000).contains(rate) else { return nil }
+        guard let rate = MediaDecodeLimits.streamFrameRate(values) else { return nil }
         frameRate = rate
         width = Int(values[0]); height = Int(values[1]); sampleRate = Int(values[2]); channels = Int(values[3])
         durationValue = values[4]
         durationTimescale = Int32(values[5])
-        rotationRadians = rotation; sampleAspectRatio = aspect
+        rotationRadians = MediaDecodeWire.double(values[6])
+        sampleAspectRatio = MediaDecodeWire.double(values[7])
         if values.count >= 15 && values[14] == 1 {
             let transform = values[8 ..< 14].map(MediaDecodeWire.double)
-            guard transform.allSatisfy({ $0.isFinite && abs($0) <= 32768 }), abs(transform[0] * transform[3] - transform[1] * transform[2]) > 0.000000000001 else { return nil }
             displayMatrix = (transform[0], transform[1], transform[2], transform[3], transform[4], transform[5])
         } else {
-            guard values.count == 8 || values[8 ... 14].allSatisfy({ $0 == 0 }) else { return nil }
             displayMatrix = nil
         }
     }

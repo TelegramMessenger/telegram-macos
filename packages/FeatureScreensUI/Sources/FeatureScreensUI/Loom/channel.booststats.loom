@@ -43,24 +43,22 @@ func boosterAvatar(booster) = booster.peer != nil ? booster.peer.avatar + ":lett
 func prepaidColors(months) = [["peerAvatarRedBottom", "peerAvatarRedTop"], ["peerAvatarOrangeBottom", "peerAvatarOrangeTop"], ["peerAvatarVioletBottom", "peerAvatarVioletTop"], ["peerAvatarGreenBottom", "peerAvatarGreenTop"], ["peerAvatarCyanBottom", "peerAvatarCyanTop"], ["peerAvatarBlueBottom", "peerAvatarBlueTop"], ["peerAvatarPinkBottom", "peerAvatarPinkTop"]][months % 7]
 
 on linkCopy(url) {
-    if data.link != "" {
-        ui.copy(data.link, l10n("Share.Link.Copied"))
+    if url != "" && url == data.link {
+        ui.copy(url, l10n("Share.Link.Copied"))
     }
 }
 
 on linkShare(url) {
-    if data.link != "" { ui.share(data.link) }
+    if url != "" && url == data.link { ui.share(url) }
 }
 
 on linkMenu(url) {
-    if data.link != "" {
-        ui.menu("linkAction", [["id": "copy", "title": l10n("Context.Copy"), "icon": "menu_copy"]])
+    if url != "" && url == data.link {
+        ui.menu("linkAction", [["id": url, "title": l10n("Context.Copy"), "icon": "menu_copy"]])
     }
 }
 
-on linkAction(id) {
-    if id == "copy" { emit("linkCopy", data.link) }
-}
+on linkAction(url) { emit("linkCopy", url) }
 
 on groupMenu(hiddenActions) {
     var actions = []

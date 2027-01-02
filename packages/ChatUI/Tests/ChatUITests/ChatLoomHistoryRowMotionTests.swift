@@ -1,7 +1,7 @@
 import AppKit
 import LoomCore
 @testable import LoomUI
-import XCTest
+@testable import LoomCoreAnimationCA
 @testable import ChatUI
 import LoomCompiler
 
@@ -28,7 +28,7 @@ final class ChatLoomHistoryRowMotionTests: XCTestCase {
         var result: [AnyHashable: LoomRowMotion.Target] = [:]
         for id in range {
             guard let row = view.element(withId: "m\(id)") else { continue }
-            result[id] = LoomRowMotion.drawnTarget(of: row, view: view, root: root, presented: presented, shownBy: view.attachmentLayers(id: row.style.id))
+            result[id] = LoomRowMotion.drawnTarget(frame: row.frame, layerless: row.kind == .scroll || !row.needsLayer, root: root, presented: presented, shownBy: view.attachmentLayers(id: row.style.id))
         }
         return result
     }
@@ -90,6 +90,7 @@ final class ChatLoomHistoryRowMotionTests: XCTestCase {
         let followView = try makeDrawnHistory(); followView.renderMargins = (0, 240)
         XCTAssertTrue(followView.runtime.applyListOps("rows", (6 ... 30).map { .insert(at: $0 - 1, record: ChatDrawnHistoryScene.row($0)) })); followView.updateNow(); followView.structuralAnimation = 0.2
         try withPresentedWindow(followView) { _ in
+            followView.frameClock.visibilityOverride = true
             let scope = "history.rows"
             let b = try XCTUnwrap(followView.rowViewport(in: scope)).offset, held = try XCTUnwrap(followView.rowPosition(in: scope))
             CATransaction.begin()
@@ -104,10 +105,10 @@ final class ChatLoomHistoryRowMotionTests: XCTestCase {
             followView.jumpRows(in: scope, to: viewport.limit, duration: LoomRowMotion.Policy.chatHistory.duration, timing: .curve(.easeOut))
             CATransaction.commit()
             let slide = try XCTUnwrap(followView.shownScroll(in: scope))
-            XCTAssertTrue(slide.jumps && abs(slide.rest - (b + 40)) <= 0.5 && abs(slide.rest - slide.offset - 40) <= 0.5)
+            XCTAssertTrue(slide.jumps && abs(slide.rest - (b + 40)) <= 0.5 && abs(slide.rest - slide.offset - 40) <= 0.5, "start \(b), limit \(viewport.limit), first \(slide)")
             followView.updateNow()
             let next = try XCTUnwrap(followView.shownScroll(in: scope))
-            XCTAssertTrue(next.jumps && next.rest - next.offset > 1 && next.rest - next.offset <= 40.5)
+            XCTAssertTrue(next.jumps && next.rest - next.offset > 1 && next.rest - next.offset <= 40.5, "next \(next)")
         }
     }
 

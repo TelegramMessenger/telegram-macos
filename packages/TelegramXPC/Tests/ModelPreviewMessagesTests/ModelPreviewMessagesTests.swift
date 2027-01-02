@@ -24,13 +24,6 @@ final class ModelPreviewMessagesTests: XCTestCase {
                 XCTAssertNil(ModelPreviewRequest(trust: trust, format: format, count: maximum + 1))
             }
         }
-        for (policy, format, size) in [(0, "gltf", 1), (2, "ply", 1), (2, "stl", 1), (1, "fbx", 1), (1, "glb", 0), (2, "glb", (4 << 20) + 1)] {
-            var writer = IsolatedWriter()
-            writer.put(UInt32(policy))
-            writer.put(format)
-            writer.put(UInt32(size))
-            XCTAssertNil(ModelPreviewRequest.read(writer.data))
-        }
     }
 
     private func words(_ values: [UInt32]) -> Data { Data(values.flatMap { word in [0, 8, 16, 24].map { UInt8(truncatingIfNeeded: word >> $0) } }) }

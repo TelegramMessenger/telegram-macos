@@ -404,6 +404,23 @@ fn sending_a_missing_movie_after_reported_progress_is_a_write_error() {
 }
 
 #[test]
+fn a_missing_resumed_movie_is_reported_at_preview_before_sending() {
+    for seconds in [0., 2.] {
+        let mut m = recording_after(&[3.]);
+        assert_eq!(m.handle(Pause), [End]);
+        let preview = m.handle(Ended(seconds));
+        if seconds == 0. {
+            assert_eq!(preview, [Publish(Phase::Paused), NotStored { seconds: Some(3.), sent: false }]);
+        } else {
+            assert_eq!(m.handle(Joined(1, Some(take("joined", 5.)))), [Publish(Phase::Paused)]);
+        }
+        assert_eq!(m.handle(Ended(0.)), []);
+        assert_eq!(m.handle(Stop), [Publish(Phase::Stopping), AbandonJoin, Publish(Phase::Finished), CloseCapture]);
+        assert_eq!(m.result().unwrap().seconds, 3. + seconds);
+    }
+}
+
+#[test]
 fn a_write_error_after_a_pause_keeps_the_finished_segment() {
     for pause in [false, true] {
         let mut m = recording_after(&[3.]);

@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import TelegramRust
 @_exported import ImageDecodeValidation
 
 public struct ImageDecodeColorSpace: Hashable {
@@ -118,10 +119,17 @@ public struct ImageDecodeOptions: Hashable {
         sourceBytes + slotBytes + (profileBytes ?? displayColorSpace?.profile.count ?? 0)
     }
 
-    public func hasValidPluginImage(hasProfile: Bool) -> Bool {
-        maxPixelSize <= ImageDecodeLimits.maximumPluginImageSide && frameIndex == 0 && !incremental &&
-            !gifSession && !webPSession && !preserveSourceColorSpace && !preserveSourceBitDepth &&
-            !hasProfile && svgSlots.isEmpty
+    public func accepts(hasProfile: Bool, pluginOnly: Bool) -> Bool {
+        let size = outputSize
+        var fields = SIMD16<Int64>(
+            Int64(maxPixelSize), Int64(frameIndex), Int64(format.rawValue), Int64(svgSlots.count),
+            Int64(pluginOnly ? 0 : slotBytes), incremental ? 1 : 0, gifSession ? 1 : 0, webPSession ? 1 : 0,
+            preserveSourceColorSpace ? 1 : 0, preserveSourceBitDepth ? 1 : 0, hasProfile ? 1 : 0,
+            Int64(bitPattern: Double(size.width).bitPattern), Int64(bitPattern: Double(size.height).bitPattern),
+            Int64(bitPattern: scale.bitPattern), Int64(bitPattern: (stickerSide ?? 512).bitPattern), pluginOnly ? 1 : 0
+        )
+        var valid: UInt8 = 0
+        return telegram_image_wire_decode_reply(3, &fields, 128, &valid, 1) == TELEGRAM_RUST_DONE && valid != 0
     }
 }
 
@@ -216,10 +224,11 @@ extension ImageDecodeLimits {
     }
 
     public static func thumbnailMaximum(width: Int, height: Int, requested: Int, bytesPerPixel: Int = 4) -> Int? {
-        guard bytesPerPixel == 4 || bytesPerPixel == 8, validSource(width: width, height: height), requested > 0, requested <= maximumSide else { return nil }
+        var input = SIMD8<Int64>(Int64(width), Int64(height), Int64(requested), Int64(bytesPerPixel), Int64(maximumCarriedBytes), 0, 0, 0)
+        var side: Int64 = 0
+        guard telegram_image_wire_decode_reply(3, &input, 40, &side, 8) == TELEGRAM_RUST_DONE else { return nil }
         let larger = max(width, height)
-        let areaScale = min(1, sqrt(Double(maximumCarriedBytes / bytesPerPixel) / Double(width * height)))
-        var maximum = max(1, min(requested, Int(Double(larger) * areaScale)))
+        var maximum = Int(side)
         while true {
             let outputWidth = max(1, (width * maximum + larger - 1) / larger)
             let outputHeight = max(1, (height * maximum + larger - 1) / larger)

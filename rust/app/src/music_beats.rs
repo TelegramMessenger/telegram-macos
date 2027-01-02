@@ -44,21 +44,6 @@ fn features_reset(handle: u64, input: &[u8], output: &mut [u8]) -> bool {
     true
 }
 
-fn features_status(handle: u64, input: &[u8], output: &mut [u8]) -> bool {
-    if !input.is_empty() || output.len() != 16 {
-        return false;
-    }
-    let Some(state) = find::<Mutex<Features>>(handle) else {
-        return false;
-    };
-    let Ok(features) = state.lock() else {
-        return false;
-    };
-    write_f64(output, 0, features.buffered() as f64);
-    write_f64(output, 8, features.next_time());
-    true
-}
-
 fn features_append_f32(handle: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
         if input.len() % 4 != 0 {
@@ -175,7 +160,6 @@ loom_bridge::border! {
 
 loom_bridge::border! {
     fill telegram_music_features_reset = features_reset;
-    fill telegram_music_features_status = features_status;
     fill telegram_music_beats_reset = beats_reset;
     fill telegram_music_beats_append = beats_append;
     fill telegram_music_beats_sample = beats_sample;
@@ -200,9 +184,8 @@ mod tests {
         let ans = features_append_f32(handle, &raw);
         let text = format!("{ans:?}");
         assert!(text.contains("length: 20, state: 0"));
-        let mut status = [0u8; 16];
-        assert!(features_status(handle, &[], &mut status));
-        assert_eq!(read_f64(&status, 0), 2048.0);
+        let state = find::<Mutex<Features>>(handle).unwrap();
+        assert_eq!(state.lock().unwrap().buffered(), 2048);
 
         let fps = rate / 512.0;
         let beats = id(beats_open(0, &fps.to_ne_bytes())).unwrap();

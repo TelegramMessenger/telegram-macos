@@ -10,7 +10,6 @@ final class MacLanguageRecognitionTests: XCTestCase {
     ]
 
     func testConcurrentChecksKeepTheirOwnLanguage() throws {
-        guard #available(macOS 10.14, *) else { throw XCTSkip("Language detection needs macOS 10.14") }
         let recognition = MacPlatform().languageRecognition, samples = Array(texts)
         let detected = DispatchQueue(label: "detected")
         var mismatches: [String] = []
@@ -32,5 +31,6 @@ final class MacLanguageRecognitionTests: XCTestCase {
 
     func testEveryPlatformSharesOneRecognizer() {
         XCTAssertTrue(MacPlatform().languageRecognition === MacPlatform().languageRecognition)
+        XCTAssertTrue(MacPlatform().languageRecognition === Platform.headless().languageRecognition)
     }
 }

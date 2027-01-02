@@ -145,8 +145,8 @@ func runs(_ v: DocumentCanvasSession, _ id: String) -> [TextRun] {
 }
 
 @available(macOS 12, *)
-func cellInfo(_ v: DocumentCanvasSession, _ row: Int, _ col: Int, table: Int? = nil) -> (blocks: Int, firstText: String, runs: [TextRun])? {
-    let box = table.map { v.boxes[$0] } ?? v.boxes.first { $0 is TableBlockBox }
+func cellInfo(_ v: DocumentCanvasSession, _ row: Int, _ col: Int) -> (blocks: Int, firstText: String, runs: [TextRun])? {
+    let box = v.boxes.first { $0 is TableBlockBox }
     guard let box = box as? TableBlockBox, case .table(let model) = box.currentBlock(),
           model.rows.indices.contains(row), model.rows[row].cells.indices.contains(col) else { return nil }
     let blocks = model.rows[row].cells[col].blocks

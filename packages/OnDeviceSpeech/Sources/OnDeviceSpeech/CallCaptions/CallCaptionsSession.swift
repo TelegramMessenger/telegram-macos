@@ -107,7 +107,7 @@ public final class CallCaptionsSession {
     private let preparationDisposable = MetaDisposable()
     private let progressDisposable = MetaDisposable()
     private let loadDisposable = MetaDisposable()
-    private var engine: (any CallCaptionsAudioEngine)?
+    private var engine: CallCaptionsRoutedEngine?
     private var engineToken: UUID?
     private var catalogToken: UUID?
     private var catalogAvailability = CallCaptionsCatalogAvailability.waiting
@@ -260,7 +260,7 @@ public final class CallCaptionsSession {
                 let status = progress.map(CallCaptionsState.Status.downloading) ?? .preparing
                 self.stateValue = CallCaptionsState(status: status, language: language)
             }))
-            let files = await store.callCaptionFiles(for: route)
+            let files = await store.callCaptionFiles(for: route.key)
             guard let self, !Task.isCancelled, self.preparationToken == token else { return }
             self.progressDisposable.set(nil)
             self.preparationToken = nil
@@ -294,7 +294,7 @@ public final class CallCaptionsSession {
         }
     }
 
-    private func installInput(for engine: any CallCaptionsAudioEngine) {
+    private func installInput(for engine: CallCaptionsRoutedEngine) {
         guard !self.installedHandler else { return }
         self.installedHandler = true
         setAudioHandler(engine.receive)

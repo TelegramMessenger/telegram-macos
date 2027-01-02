@@ -69,12 +69,7 @@ public enum ChatCustomContentsKind: Equatable {
     }
 
     public var isLocalConversation: Bool {
-        switch self {
-        case .aiAssistant:
-            return true
-        default:
-            return false
-        }
+        isAIAssistant
     }
 
     public var hashtag: String? {
@@ -753,13 +748,7 @@ public enum ChatMode : ValueEquatable {
     
     
     public func activityCategory(_ threadId: Int64?) -> PeerActivitySpace.Category {
-        let activityCategory: PeerActivitySpace.Category
-        if let threadId {
-            activityCategory = .thread(threadId)
-        } else {
-            activityCategory = .global
-        }
-        return activityCategory
+        threadId.map(PeerActivitySpace.Category.thread) ?? .global
     }
     
     public var tagMask: EngineMessage.Tags? {

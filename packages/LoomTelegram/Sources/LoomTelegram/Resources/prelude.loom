@@ -65,6 +65,7 @@ let languagePackLayout = 0
 let accountInfoLayout = 0
 let dataStorageLayout = 0
 let notificationSettingsLayout = 0
+let authLayout = 0
 let mediaSendDialog = 0
 component Screen() {
     ScrollView { VStack(spacing: 0, alignment: .leading) { content; Spacer().frame(height: 20) } }.background(.background).fillHeight()

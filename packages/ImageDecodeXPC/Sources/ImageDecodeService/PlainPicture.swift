@@ -8,10 +8,15 @@ struct PlainPicture {
     let height: Int
     private let bytes: [UInt8]
 
-    static func matches(_ data: Data) -> Bool {
+    enum Kind: UInt8 {
+        case other, netpbm, radiance, icns, ico, bitmap, photoshop, pdf, tiff, heif
+    }
+
+    static func kind(_ data: Data) -> Kind? {
         let prefix = Array(data.prefix(12))
-        var kind: [UInt8] = [0]
-        return telegram_plain_picture_header(0, prefix, prefix.count, &kind, kind.count) == TELEGRAM_RUST_DONE
+        var kind: UInt8 = 0
+        guard telegram_plain_picture_header(1, prefix, prefix.count, &kind, 1) == TELEGRAM_RUST_DONE else { return nil }
+        return Kind(rawValue: kind)
     }
 
     init?(_ data: Data) {

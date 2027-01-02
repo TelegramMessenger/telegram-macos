@@ -121,7 +121,7 @@ final class WidgetInputCaptureTests: XCTestCase {
 
         XCTAssertTrue(host.route(try move(5, 2)))
         XCTAssertTrue(host.route(try move(1, 0)))
-        try XCTUnwrap(view as? LoomPointerLockHost).lockFlushPointerLook()
+        try XCTUnwrap(view as? LoomMacPageView).lockFlushPointerLook()
         XCTAssertEqual(try XCTUnwrap(view.runtime.value(of: "yaw")?.asDouble), 6, accuracy: 0.001)
 
         XCTAssertTrue(host.route(try scroll(-3, phase: 1, over: view, at: CGPoint(x: 180, y: 80))))

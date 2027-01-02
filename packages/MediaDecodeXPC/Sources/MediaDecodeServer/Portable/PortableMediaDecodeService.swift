@@ -194,9 +194,9 @@ final class PortableMediaDecoder {
 
     private func surface() -> MediaPlaneBuffer? {
         let width = Int(frame.width), height = Int(frame.height), layout = frame.layout, sample = layout.tenBit ? 2 : 1
-        guard MediaDecodeLimits.validDimensions(width: width, height: height) else { return nil }
         let format = layout.alpha ? MediaPlaneBuffer.Format.videoRangeAlpha : frame.fullRange ? .fullRange : .videoRange
         let count = MediaPlaneBuffer.byteCount(format, width: width, height: height)
+        guard count > 0 else { return nil }
         if !layout.tenBit, pixels.count != count { pixels = [UInt8](repeating: 0, count: count) }
         var bytes: [UInt8] = [], end = 0
         for plane in 0 ..< Int(layout.planeCount) {

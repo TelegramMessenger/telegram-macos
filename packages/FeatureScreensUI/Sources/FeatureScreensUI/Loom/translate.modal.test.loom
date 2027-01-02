@@ -684,3 +684,18 @@ test "a second press does not put the rewritten text in the field again" {
     expectCall("translate.apply", count: 1)
     expectCall("ui.done", count: 1)
 }
+
+test "copy restrictions use the chat, group or channel wording and clear when allowed" {
+    handle("protection", args: [false, nil, false, false])
+    expect(!data.canCopy && data.copyRestrictionKind == "chat")
+    handle("protection", args: [false, true, false, false])
+    expect(!data.canCopy && data.copyRestrictionKind == "chat")
+    handle("protection", args: [false, false, true, false])
+    expect(!data.canCopy && data.copyRestrictionKind == "group")
+    handle("protection", args: [false, false, false, true])
+    expect(!data.canCopy && data.copyRestrictionKind == "group")
+    handle("protection", args: [false, false, false, false])
+    expect(!data.canCopy && data.copyRestrictionKind == "channel")
+    handle("protection", args: [true, false, true, false])
+    expect(data.canCopy && data.copyRestrictionKind == "")
+}

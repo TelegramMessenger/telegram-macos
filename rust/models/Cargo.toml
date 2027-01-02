@@ -12,3 +12,6 @@ doctest = false
 loom-gltf = { path = "../../packages/Loom/rust/gltf" }
 loom-model-payload = { path = "../../packages/Loom/rust/model-payload" }
 telegram-model-wireframe = { path = "../model-wireframe" }
+
+[dev-dependencies]
+telegram-zip-archive = { path = "../zip-archive" }

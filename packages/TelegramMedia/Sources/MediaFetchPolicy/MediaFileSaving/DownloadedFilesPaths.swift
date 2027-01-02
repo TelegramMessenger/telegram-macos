@@ -17,27 +17,18 @@ struct DownloadedPath: Codable, Equatable {
 }
 
 struct DownloadedFilesPaths: Codable, Equatable {
-    static let defaultValue = DownloadedFilesPaths(paths: [])
-
     let paths: [DownloadedPath]
 
     private enum CodingKeys: String, CodingKey {
         case paths = "p"
     }
-
-    func path(for mediaId: EngineMedia.Id) -> DownloadedPath? {
-        paths.first { $0.id == mediaId }
-    }
-
-    func withAddedPath(_ path: DownloadedPath) -> DownloadedFilesPaths {
-        DownloadedFilesPaths(paths: paths.filter { $0.id != path.id } + [path])
-    }
 }
 
-func downloadedFilePaths(_ engine: TelegramEngine) -> Signal<DownloadedFilesPaths, NoError> {
-    return engine.data.get(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.downloadedPaths)) |> map { $0?.get(DownloadedFilesPaths.self) ?? .defaultValue }
-}
-
-func updateDownloadedFilePaths(_ engine: TelegramEngine, _ f: @escaping(DownloadedFilesPaths) -> DownloadedFilesPaths) -> Signal<Never, NoError> {
-    return engine.preferences.update(id: ApplicationSpecificPreferencesKeys.downloadedPaths) { EnginePreferencesEntry(f($0?.get(DownloadedFilesPaths.self) ?? .defaultValue)) }
+func updateDownloadedFilePaths(_ engine: TelegramEngine, _ path: DownloadedPath) -> Signal<Never, NoError> {
+    engine.preferences.update(id: ApplicationSpecificPreferencesKeys.downloadedPaths) { entry in
+        var paths = entry?.get(DownloadedFilesPaths.self)?.paths ?? []
+        paths.removeAll { $0.id == path.id }
+        paths.append(path)
+        return EnginePreferencesEntry(DownloadedFilesPaths(paths: paths))
+    }
 }

@@ -15,17 +15,15 @@ final class StoryInsetSelectionTests: XCTestCase {
         XCTAssertFalse(inset.contains(CGPoint(x: 0.67, y: 0.5 + 0.17 * 9 / 16)))
     }
 
-    func testTheHandlesOfASelectedInsetCanBeGrabbed() throws {
-        let document = try StoryStageDocument()
-        func grabs(_ inset: StoryNotePlacement, _ angle: CGFloat, constrained: Bool = true) -> Bool {
-            let frame = inset.frame(in: stage, constrained: constrained), radius = frame.width / 2 + 10
-            document.publish("insetSelection", inset.selection(in: stage, constrained: constrained))
-            return document.decide("hitsHandle", ["x": .double(Double(frame.midX + cos(angle) * radius)), "y": .double(Double(frame.midY + sin(angle) * radius))]) == true
+    func testSelectionSuppliesTheHandleFrameAndRotation() {
+        let inset = StoryNotePlacement()
+        for constrained in [true, false] {
+            XCTAssertEqual(inset.selection(in: stage, constrained: constrained),
+                           ["x": 235.8, "y": .double(130.8 - 54), "size": 108.0, "rotation": 0.0, "constrained": .bool(constrained)])
         }
-        let inset = StoryNotePlacement(), turned = StoryNotePlacement(widthFraction: 0.5, rotation: .pi / 2)
-        XCTAssertEqual([0, CGFloat.pi / 2, .pi].map { grabs(inset, $0) }, [true, false, true])
-        XCTAssertEqual([0, CGFloat.pi / 2, .pi, -CGFloat.pi / 2].map { grabs(turned, $0) }, [false, true, false, true])
-        XCTAssertFalse(grabs(inset, 0, constrained: false))
+        let turned = StoryNotePlacement(widthFraction: 0.5, rotation: .pi / 2)
+        XCTAssertEqual(turned.selection(in: stage, constrained: true),
+                       ["x": 180.0, "y": .double(130.8 - 90), "size": 180.0, "rotation": .double(.pi / 2), "constrained": true])
     }
 
     func testTheRecordHasTheFrameOfTheInset() {

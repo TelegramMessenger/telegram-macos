@@ -56,7 +56,7 @@ public final class ChatHistoryPositionBridge {
     public var sectionGap: CGFloat = 0
     public var openingTarget: ((HostedRowItem) -> Bool)?
     private var awaitingWindow: (id: IntentId, target: WindowTarget)?
-    private var displayed: (sequence: UInt64, hold: (item: HostedRowItem, rowTop: CGFloat))?
+    private var displayed: (sequence: UInt64, hold: ChatHistoryRowPosition)?
 
     public init(model: ChatLoomHistoryModel) {
         self.model = model
@@ -74,8 +74,6 @@ public final class ChatHistoryPositionBridge {
     }
 
     deinit { timers.values.forEach { $0.work.cancel() } }
-
-    var isApplying: Bool { depth > 0 }
 
     public var summary: ModeSummary { engine.summary }
 
@@ -505,10 +503,12 @@ public final class ChatHistoryPositionBridge {
     }
 
     public func perform(_ decision: Decision) {
+        var navigating = decision.mode.navigating
         switch decision.navigation {
         case .none:
             break
         case let .start(start):
+            navigating = start.id
             startGlide(id: start.id, target: start.targetOffsetPx, duration: start.curve.duration, timing: .spring)
         case let .retarget(retarget):
             let remaining = glide.map { max(0, $0.duration - (PlatformClock.now - $0.startedAt)) } ?? 0
@@ -534,12 +534,6 @@ public final class ChatHistoryPositionBridge {
                 }
             }
         }
-        var navigating: IntentId?
-        if case let .start(start) = decision.navigation {
-            navigating = start.id
-        } else if let id = decision.mode.navigating {
-            navigating = id
-        }
         for id in decision.appliedIntents where id != navigating {
             if let completion = completions.removeValue(forKey: id) {
                 finished.append((completion, true))
@@ -558,8 +552,7 @@ public final class ChatHistoryPositionBridge {
                 ChatHistoryPositionBridge.highlightStarts += 1
                 #endif
                 ChatHistoryTrace.log("engine.highlight start key=\(start.key.raw) id=\(start.id)")
-                let focus = focuses[start.id]
-                model.playEngineFocus(item, innerId: focus?.innerId, text: focus?.string, range: focus?.range, action: focus?.action)
+                model.playEngineFocus(item, focus: focuses[start.id])
             case let .clear(_, id):
                 focuses.removeValue(forKey: id)
             case .moved, .fadeOut:
@@ -715,7 +708,7 @@ public final class ChatHistoryPositionBridge {
     }
 
     public func didScroll(leavingGlide: Bool) {
-        guard !isApplying else { return }
+        guard depth == 0 else { return }
         if tracking != nil {
             handle(.frame)
         } else if glide == nil || leavingGlide {

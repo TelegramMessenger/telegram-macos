@@ -174,7 +174,7 @@ public class MacGlassSurface: GlassContentView, PlatformGlassSurface {
         tintAlpha = style.tintAlpha
         customTint = style.customTint.flatMap { NSColor(cgColor: $0.cgColor) }
         forceBlur = style.forceBlur
-        forceAppearance = style.forceAppearance ?? (style.dark ? .forceDark : .forceLight)
+        forceAppearance = style.resolvedAppearance
         background = style.background.cgColor
         darkBorder = style.darkBorder
         super.init(frame: .zero)
@@ -191,7 +191,7 @@ public class MacGlassSurface: GlassContentView, PlatformGlassSurface {
         tintAlpha = style.tintAlpha
         let tint = style.customTint.flatMap { NSColor(cgColor: $0.cgColor) }
         if customTint != tint { customTint = tint }
-        let appearance = style.forceAppearance ?? (style.dark ? PlatformGlassAppearance.forceDark : .forceLight)
+        let appearance = style.resolvedAppearance
         if forceAppearance != appearance { forceAppearance = appearance }
         refresh()
     }
@@ -298,15 +298,8 @@ public class MacGlassSurface: GlassContentView, PlatformGlassSurface {
     }
 
     private func applyAppearance() {
-        if forceAppearance == .forceDark {
-            if #available(macOS 10.14, *) {
-                effectView.appearance = NSAppearance(named: .darkAqua)
-            } else {
-                effectView.appearance = NSAppearance(named: .vibrantDark)
-            }
-        } else {
-            effectView.appearance = NSAppearance(named: .aqua)
-        }
+        let appearance: PlatformAppearance = forceAppearance == .forceDark ? .dark : .light
+        effectView.appearance = NSAppearance(named: appearance.appearanceName)
         if #available(macOS 26.0, *), let glass = effectView as? NSGlassEffectView {
             glass.tintColor = customTint ?? NSColor(cgColor: background)?.withAlphaComponent(tintAlpha)
         } else if let visual = effectView as? NSVisualEffectView {

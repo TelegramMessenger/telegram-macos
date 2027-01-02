@@ -501,4 +501,418 @@ mod tests {
         );
         assert!(decode_file(&file, Limits::PLUGIN).is_err());
     }
+
+    const AAC: &[u8] = include_bytes!(
+        "../../../packages/TelegramXPC/Tests/AudioDecodeXPCTests/Fixtures/aacStereoM4A.m4a"
+    );
+    const ALAC: &[u8] = include_bytes!(
+        "../../../packages/TelegramXPC/Tests/AudioDecodeXPCTests/Fixtures/alacMonoM4A.m4a"
+    );
+    const ADTS: &[u8] = include_bytes!(
+        "../../../packages/TelegramXPC/Tests/AudioDecodeXPCTests/Fixtures/monoADTS.aac"
+    );
+    const PCM: &[u8] = include_bytes!(
+        "../../../packages/TelegramXPC/Tests/AudioDecodeXPCTests/Fixtures/pcmMonoCAF.caf"
+    );
+    const CAF: &[u8] = include_bytes!(
+        "../../../packages/TelegramXPC/Tests/AudioDecodeXPCTests/Fixtures/alacStereoCAF.caf"
+    );
+    const BIG_ENDIAN: &[u8] = include_bytes!(
+        "../../../packages/TelegramXPC/Tests/AudioDecodeXPCTests/Fixtures/pcmBigEndianCAF.caf"
+    );
+    const FLOAT: &[u8] = include_bytes!(
+        "../../../packages/TelegramXPC/Tests/AudioDecodeXPCTests/Fixtures/floatStereoCAF.caf"
+    );
+
+    struct Recording {
+        file: &'static [u8],
+        extension: &'static str,
+        rate: u32,
+        tones: &'static [f64],
+        frames: std::ops::RangeInclusive<u32>,
+    }
+
+    const RECORDINGS: [Recording; 7] = [
+        Recording {
+            file: AAC,
+            extension: "m4a",
+            rate: 44100,
+            tones: &[440., 660.],
+            frames: 13230..=13312,
+        },
+        Recording {
+            file: ALAC,
+            extension: "m4a",
+            rate: 8000,
+            tones: &[440.],
+            frames: 1600..=1600,
+        },
+        Recording {
+            file: ADTS,
+            extension: "aac",
+            rate: 48000,
+            tones: &[440.],
+            frames: 16384..=16384,
+        },
+        Recording {
+            file: PCM,
+            extension: "caf",
+            rate: 8000,
+            tones: &[440.],
+            frames: 1600..=1600,
+        },
+        Recording {
+            file: CAF,
+            extension: "caf",
+            rate: 11025,
+            tones: &[440., 660.],
+            frames: 2205..=2205,
+        },
+        Recording {
+            file: BIG_ENDIAN,
+            extension: "caf",
+            rate: 8000,
+            tones: &[440.],
+            frames: 1600..=1600,
+        },
+        Recording {
+            file: FLOAT,
+            extension: "caf",
+            rate: 8000,
+            tones: &[440., 660.],
+            frames: 800..=800,
+        },
+    ];
+
+    #[test]
+    fn recordings_keep_their_rates_channels_lengths_and_tones() {
+        for Recording {
+            file,
+            extension,
+            rate,
+            tones,
+            frames,
+        } in RECORDINGS
+        {
+            let bytes = decode(&request(extension.as_bytes(), file)).unwrap();
+            assert_eq!(
+                decode(&request(extension.to_ascii_uppercase().as_bytes(), file)).unwrap(),
+                bytes
+            );
+            let sound = Pcm::parse(&bytes, Limits::PLUGIN).unwrap();
+            assert_eq!(sound.sample_rate(), rate);
+            assert_eq!(usize::from(sound.channels()), tones.len());
+            assert!(
+                frames.contains(&sound.frames()),
+                "{extension} {}",
+                sound.frames()
+            );
+            let decoded = sound.decode().unwrap();
+            for (plane, &tone) in decoded
+                .samples
+                .chunks_exact(sound.frames() as usize)
+                .zip(tones)
+            {
+                let level = |hz: f64| {
+                    let mut real = 0.;
+                    let mut imaginary = 0.;
+                    for (index, &sample) in plane.iter().enumerate() {
+                        let angle = std::f64::consts::TAU * hz * index as f64 / f64::from(rate);
+                        real += f64::from(sample) * angle.cos();
+                        imaginary += f64::from(sample) * angle.sin();
+                    }
+                    (real * real + imaginary * imaginary).sqrt() / plane.len() as f64
+                };
+                let own = level(tone);
+                assert!(own > 0.02 && own > level(1000.) * 8., "{extension} {tone}");
+            }
+        }
+    }
+
+    fn patched(file: &[u8], marker: &[u8], offset: usize, replacement: &[u8]) -> Vec<u8> {
+        let mut changed = file.to_vec();
+        let start = file
+            .windows(marker.len())
+            .position(|part| part == marker)
+            .unwrap()
+            + offset;
+        changed[start..start + replacement.len()].copy_from_slice(replacement);
+        changed
+    }
+
+    #[test]
+    fn recordings_reject_wrong_extensions_and_unknown_codecs() {
+        for Recording {
+            file, extension, ..
+        } in RECORDINGS
+        {
+            for name in ["wav", "m4a", "aac", "caf", "mp3", "flac"] {
+                if name != extension {
+                    assert_eq!(
+                        decode(&request(name.as_bytes(), file)),
+                        Err(Failure::Unsupported),
+                        "{extension} as {name}"
+                    );
+                }
+            }
+        }
+        for (name, file) in [
+            ("m4a", patched(AAC, b"mp4a", 0, b"opus")),
+            ("m4a", patched(ALAC, b"alac", 0, b"ulaw")),
+            ("caf", patched(CAF, b"alac", 0, b"ulaw")),
+        ] {
+            assert_eq!(
+                decode(&request(name.as_bytes(), &file)),
+                Err(Failure::Malformed)
+            );
+        }
+    }
+
+    #[test]
+    fn recordings_decode_again_after_every_cut() {
+        for Recording {
+            file, extension, ..
+        } in RECORDINGS
+        {
+            let read = |length| decode(&request(extension.as_bytes(), &file[..length]));
+            let n = file.len();
+            let expected = read(n).unwrap();
+            assert_eq!(read(0), Err(Failure::TooLarge));
+            assert_eq!(read(n - 1), Err(Failure::Malformed));
+            for cut in [1, 11, 12, 13, 20, 40, 100, n / 4, n / 2, n * 3 / 4] {
+                if let Ok(payload) = read(cut) {
+                    assert_eq!(verdict(0, &payload), 0, "{extension} {cut}");
+                }
+                assert_eq!(read(n).unwrap(), expected);
+            }
+        }
+    }
+
+    fn mutations() -> impl FnMut(usize) -> usize {
+        let mut state = 0x9e37_79b9_7f4a_7c15u64;
+        move |bound| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % bound as u64) as usize
+        }
+    }
+
+    #[test]
+    fn recordings_with_damaged_bytes_are_refused_or_bounded() {
+        let mut next = mutations();
+        let extremes = [0, 1, 2, 0x7f, 0x80, 0xff];
+        let mut accepted = 0;
+        for Recording {
+            file, extension, ..
+        } in RECORDINGS
+        {
+            for _ in 0..100 {
+                let mut data = file.to_vec();
+                for _ in 0..=next(3) {
+                    let offset = if next(2) == 0 {
+                        next(data.len())
+                    } else {
+                        next(data.len().min(400))
+                    };
+                    data[offset] = if next(2) == 0 {
+                        extremes[next(extremes.len())]
+                    } else {
+                        next(256) as u8
+                    };
+                }
+                if let Ok(payload) = decode(&request(extension.as_bytes(), &data)) {
+                    assert_eq!(verdict(0, &payload), 0, "{extension}");
+                    accepted += 1;
+                }
+            }
+        }
+        assert!(accepted > 0 && accepted < RECORDINGS.len() * 100);
+    }
+
+    #[test]
+    fn recordings_reject_long_streams_wrong_rates_channels_and_empty_frames() {
+        assert_eq!(
+            decode(&request(b"aac", &ADTS.repeat(200))),
+            Err(Failure::TooLong)
+        );
+        for rate in [192001f64, 7000.] {
+            let bad = patched(PCM, b"desc", 12, &rate.to_be_bytes());
+            assert_eq!(decode(&request(b"caf", &bad)), Err(Failure::Malformed));
+        }
+        for channels in [6u32, 9] {
+            let bad = patched(PCM, b"desc", 36, &channels.to_be_bytes());
+            assert_eq!(decode(&request(b"caf", &bad)), Err(Failure::Malformed));
+        }
+        let mut empty = ADTS.to_vec();
+        empty[3] &= 0xfc;
+        empty[4] = 0;
+        empty[5] &= 0x1f;
+        assert_eq!(decode(&request(b"aac", &empty)), Err(Failure::Malformed));
+    }
+
+    fn waveform(
+        frames: usize,
+        channels: u16,
+        rate: u32,
+        bits: u16,
+        float: bool,
+        extensible: bool,
+    ) -> (Vec<u8>, Vec<f32>) {
+        let width = usize::from(bits / 8);
+        let mut data = Vec::new();
+        let mut expected = vec![0.; frames * usize::from(channels)];
+        for frame in 0..frames {
+            for channel in 0..usize::from(channels) {
+                let value = ((frame * (channel + 1)) as f64 * 0.17).sin()
+                    * if frame % 7 == 0 { 1. } else { 0.6 };
+                expected[channel * frames + frame] = if float {
+                    if bits == 32 {
+                        data.extend((value as f32).to_le_bytes());
+                    } else {
+                        data.extend(value.to_le_bytes());
+                    }
+                    value as f32
+                } else {
+                    let scale = f64::from(1u32 << (bits - 1));
+                    let level = (value * scale).round().clamp(-scale, scale - 1.);
+                    let word = level as i64 + if bits == 8 { 128 } else { 0 };
+                    data.extend(&word.to_le_bytes()[..width]);
+                    (level / scale) as f32
+                };
+            }
+        }
+        let tag: u16 = if float { 3 } else { 1 };
+        let align = channels * bits / 8;
+        let mut file = b"RIFF\0\0\0\0WAVEfmt ".to_vec();
+        file.extend(if extensible { 40u32 } else { 16 }.to_le_bytes());
+        file.extend(if extensible { 0xfffe } else { tag }.to_le_bytes());
+        file.extend(channels.to_le_bytes());
+        file.extend(rate.to_le_bytes());
+        file.extend((rate * u32::from(align)).to_le_bytes());
+        file.extend(align.to_le_bytes());
+        file.extend(bits.to_le_bytes());
+        if extensible {
+            file.extend(22u16.to_le_bytes());
+            file.extend(bits.to_le_bytes());
+            file.extend(if channels == 1 { 4u32 } else { 3 }.to_le_bytes());
+            file.extend(u32::from(tag).to_le_bytes());
+            file.extend([0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71]);
+        }
+        file.extend(b"LIST\x03\0\0\0\x01\x02\x03\0data");
+        file.extend((data.len() as u32).to_le_bytes());
+        file.extend(data);
+        if file.len() % 2 != 0 {
+            file.push(0);
+        }
+        let size = (file.len() - 8) as u32;
+        file[4..8].copy_from_slice(&size.to_le_bytes());
+        (file, expected)
+    }
+
+    #[test]
+    fn waveforms_keep_every_sample_in_its_plane() {
+        for (bits, float) in [
+            (8, false),
+            (16, false),
+            (24, false),
+            (32, false),
+            (32, true),
+            (64, true),
+        ] {
+            for (channels, rate, extensible) in
+                [(1, 8000, false), (2, 44100, false), (2, 48000, true)]
+            {
+                let (file, expected) = waveform(5001, channels, rate, bits, float, extensible);
+                let bytes = decode(&request(b"WAV", &file)).unwrap();
+                let header = [
+                    &b"TGA1\x01\0"[..],
+                    &channels.to_le_bytes(),
+                    &rate.to_le_bytes(),
+                    &5001u32.to_le_bytes(),
+                ]
+                .concat();
+                assert_eq!(&bytes[..16], header);
+                assert_eq!(bytes.len(), 16 + expected.len() * 4);
+                for (sample, value) in bytes[16..].as_chunks::<4>().0.iter().zip(expected) {
+                    assert_eq!(
+                        f32::from_le_bytes(*sample),
+                        value,
+                        "{bits} {float} {channels}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn waveforms_with_mutations_are_rejected_or_in_range() {
+        let seeds = [
+            (1, 16, false, false),
+            (2, 24, false, true),
+            (2, 32, true, false),
+        ]
+        .map(|(channels, bits, float, extensible)| {
+            waveform(40, channels, 8000, bits, float, extensible).0
+        });
+        let mut next = mutations();
+        let extremes = [0, 1, 2, 0x7f, 0x80, 0xff];
+        let mut accepted = 0;
+        for i in 0..6000 {
+            let mut data = seeds[i % seeds.len()].clone();
+            for _ in 0..=next(3) {
+                let offset = if next(3) == 0 {
+                    next(data.len())
+                } else {
+                    4 + next(80)
+                };
+                data[offset] = if next(2) == 0 {
+                    extremes[next(extremes.len())]
+                } else {
+                    next(256) as u8
+                };
+            }
+            if next(4) == 0 {
+                data.truncate(12 + next(data.len() - 12));
+            }
+            if let Ok(bytes) = decode(&request(b"wav", &data)) {
+                let (samples, remainder) = bytes[16..].as_chunks::<4>();
+                assert!(!samples.is_empty() && remainder.is_empty());
+                assert!(
+                    samples
+                        .iter()
+                        .all(|&sample| f32::from_le_bytes(sample).abs() <= 4.)
+                );
+                accepted += 1;
+            }
+        }
+        assert!(accepted > 0 && accepted < 6000);
+    }
+
+    #[test]
+    fn synthetic_files_respect_format_duration_and_actual_extent() {
+        let wav = |file: &[u8]| decode(&request(b"wav", file));
+        let script = [&b"#!/bin/sh\n"[..], &[0; 64]].concat();
+        assert_eq!(wav(&script), Err(Failure::Unsupported));
+        let mut mulaw = wave(8000, &[0x7f; 8000]);
+        mulaw[20] = 7;
+        mulaw[28..32].copy_from_slice(&8000u32.to_le_bytes());
+        mulaw[32] = 1;
+        mulaw[34] = 8;
+        assert_eq!(wav(&mulaw), Err(Failure::Unsupported));
+        let fake = [&b"\0\0\0\x18ftypM4A "[..], &[0x41; 200]].concat();
+        assert!(decode(&request(b"m4a", &fake)).is_err());
+        let pattern: Vec<_> = (0..4000).map(|i| (i * 31) as u8).collect();
+        assert!(wav(&wave(8000, &pattern)).is_ok());
+        let long = wave(8000, &vec![0; 8000 * 2 * 61]);
+        assert!(long.len() < 2 << 20);
+        assert_eq!(wav(&long), Err(Failure::TooLong));
+        let mut short = wave(8000, &[0; 16000]);
+        short[4..8].copy_from_slice(&20u32.to_le_bytes());
+        short[40..44].copy_from_slice(&0xffff_fff0u32.to_le_bytes());
+        if let Ok(bytes) = wav(&short) {
+            let sound = Pcm::parse(&bytes, Limits::PLUGIN).unwrap();
+            assert!(f64::from(sound.frames()) / f64::from(sound.sample_rate()) <= 1.01);
+        }
+    }
 }

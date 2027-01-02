@@ -48,8 +48,8 @@ final class LocationMapView {
         isSettingRegion = false
     }
 
-    func update(_ slot: LoomScreenSlot) {
-        let source = slot.name
+    func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+        let source = slot.image
         guard source.hasPrefix(Self.prefix) else { return }
         let parts = source.dropFirst(Self.prefix.count).split(separator: ":", omittingEmptySubsequences: false)
         guard parts.count <= 2, let pin = parts.first?.split(separator: ",", omittingEmptySubsequences: false),
@@ -65,11 +65,11 @@ final class LocationMapView {
             span = delta
         }
         updatePin(coordinate, Int64(pin[2]).map(EnginePeer.Id.init))
-        map.setAccessibilityLabel(slot.label)
-        map.setAppearance(isDark: slot.isDark)
-        if radius != slot.radius { radius = slot.radius; map.roundCorners(radius) }
+        map.setAccessibilityLabel(slot.accessibilityLabel)
+        map.setAppearance(isDark: theme.isDark)
+        if radius != slot.cornerRadius { radius = slot.cornerRadius; map.roundCorners(radius) }
         guard request?.center != center || request?.span != span || request?.revision != revision else { return }
-        pending = (center, span, request != nil && (slot.isAnimated || request?.revision != revision))
+        pending = (center, span, request != nil && (animated || request?.revision != revision))
         request = (center, span, revision)
         layoutMap()
     }

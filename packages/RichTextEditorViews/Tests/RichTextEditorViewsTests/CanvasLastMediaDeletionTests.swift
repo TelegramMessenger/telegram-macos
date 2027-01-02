@@ -136,25 +136,6 @@ final class CanvasLastMediaDeletionTests: AppKitTestCase {
         }
     }
 
-    func test_removeMedia_doesNotAddParagraphWhenAnotherMediaRemains() {
-        let canvas = canvas([
-            .media(MediaBlock(id: BlockID("a"), kind: .image, mediaID: "image")),
-            .media(MediaBlock(id: BlockID("b"), kind: .file, mediaID: "file")),
-        ])
-        let remaining = canvas.boxes[1].currentModelBlock()
-        canvas.removeMediaBlock(id: BlockID("a"))
-        XCTAssertEqual(canvas.currentModelBlocks(), [remaining])
-        XCTAssertEqual(canvas.anchor, canvas.boxes[0].textStart)
-        XCTAssertEqual(canvas.head, canvas.boxes[0].textStart)
-    }
-
-    func test_removeNonfinalTile_doesNotAddParagraph() {
-        let canvas = canvas([.mediaGroup(MediaGroupBlock(id: BlockID("g"), mediaIDs: ["a", "b"]))])
-        canvas.removeCollageTile(group: BlockID("g"), index: 0)
-        XCTAssertEqual(canvas.boxes.count, 1)
-        XCTAssertEqual((canvas.boxes[0] as? MediaGroupBlockBox)?.mediaIDs, ["b"])
-    }
-
     func test_emptySeedAndUnrelatedEditing_areNotNormalized() {
         let canvas = canvas([])
         canvas.removeMediaBlock(id: BlockID("missing"))

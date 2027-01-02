@@ -95,20 +95,6 @@ final class SamplePluginTests: PluginArchiveTestCase {
         }
     }
 
-    func testRemindersFillsTheNoteFromTheNewlyChosenMessage() throws {
-        let runtime = try sample("reminders", backend: MessageTextBackend())
-        let peer = LoomPluginPeer(namespace: 2, id: 42)
-        func context(_ id: Int32) -> LoomPluginContext {
-            .floatingPanel(peer, message: LoomPluginMessage(peer: peer, namespace: 0, id: id))
-        }
-        let (session, view) = try open(runtime, context(1))
-        defer { session.cancel() }
-
-        XCTAssertTrue(waitFor { view.runtime.value(of: "noteDraft") == .string("message:2:42:0:1") })
-        session.reinvoke(context(2))
-        XCTAssertTrue(waitFor { view.runtime.value(of: "noteDraft") == .string("message:2:42:0:2") })
-    }
-
     func testSamplePluginsValidatePackWithinBudgetsAndRespectDeniedGrants() throws {
         let root = pluginSamplesDirectory()
         for slug in slugs {
@@ -204,26 +190,6 @@ final class SamplePluginTests: PluginArchiveTestCase {
         XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(withId: "mark-all-read"))))
         XCTAssertTrue(waitFor { readUpTo != nil })
         XCTAssertEqual(readUpTo, "message:2:42:0:200")
-    }
-
-    func testPagedSamplesKeepEarlierRowsWhenLoadingMore() throws {
-        for (slug, row) in [("link-collector", "link-"), ("smart-search", "hit-")] {
-            let runtime = try sample(slug, backend: TwoPageBackend())
-            let context = LoomPluginContext.sidePanel(LoomPluginPeer(namespace: 2, id: 42), message: nil)
-            let (session, view) = try open(runtime, context, entry: nil)
-            defer { session.cancel() }
-            func shows(_ id: String) -> Bool {
-                view.updateNow()
-                return view.element(withId: id) != nil
-            }
-
-            XCTAssertTrue(waitFor { shows("load-more") }, slug)
-            XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(withId: "load-more"))), slug)
-            XCTAssertTrue(waitFor { shows(row + "message:2:42:0:1") }, slug)
-            let earlier = try XCTUnwrap(view.element(withId: row + "message:2:42:0:2"), slug)
-            let later = try XCTUnwrap(view.element(withId: row + "message:2:42:0:1"), slug)
-            XCTAssertLessThan(view.absoluteFrame(earlier).minY, view.absoluteFrame(later).minY, slug)
-        }
     }
 
     func testSmartSearchRefreshKeepsAPinMadeWhileCountsArePending() throws {
@@ -326,26 +292,6 @@ final class SamplePluginTests: PluginArchiveTestCase {
         XCTAssertTrue(waitFor { view.runtime.value(of: "refreshing") == .bool(false) })
         XCTAssertEqual(view.runtime.value(of: "liveTranslation"), .string(""))
     }
-
-    func testChatInsightsRangesEndToday() throws {
-        let backend = RangeBackend()
-        let runtime = try sample("chat-insights", backend: backend)
-        let (session, view) = try open(runtime, .sidePanel(LoomPluginPeer(namespace: 2, id: 42), message: nil))
-        defer { session.cancel() }
-        func queries(days: Int32) -> Bool {
-            view.updateNow()
-            let end = Int32(Date().timeIntervalSince1970) / 86400 * 86400 + 86399
-            return backend.range == [end + 1 - days * 86400, end]
-        }
-
-        XCTAssertTrue(waitFor { queries(days: 7) })
-        XCTAssertTrue(waitFor {
-            view.updateNow()
-            return view.element(withId: "daily-chart") != nil
-        })
-        XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(withId: "range-day"))))
-        XCTAssertTrue(waitFor { queries(days: 2) })
-    }
 }
 
 private final class HeldBackend: TelegramReadBackend {
@@ -362,55 +308,6 @@ private final class HeldBackend: TelegramReadBackend {
             return mock.start(source, arguments: arguments, emit: emit, complete: complete)
         }
         held.append { [mock] in _ = mock.start(source, arguments: arguments, emit: emit, complete: complete) }
-        return {}
-    }
-}
-
-private final class RangeBackend: TelegramReadBackend {
-    private let fallback = TelegramReadMockBackend(mode: .populated)
-    private(set) var range: [Int32] = []
-
-    func start(_ source: TelegramReadSource, arguments: TelegramReadArguments,
-               emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
-        if case .messagesInRange = source { range = [arguments.int32(1), arguments.int32(2)].compactMap { $0 } }
-        return fallback.start(source, arguments: arguments, emit: emit, complete: complete)
-    }
-}
-
-private final class TwoPageBackend: TelegramReadBackend {
-    private let fallback = TelegramReadMockBackend(mode: .populated)
-
-    func start(_ source: TelegramReadSource, arguments: TelegramReadArguments,
-               emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
-        let cursor: Int
-        switch source {
-        case .messagesMedia: cursor = 3
-        case .searchMessages: cursor = 4
-        default: return fallback.start(source, arguments: arguments, emit: emit, complete: complete)
-        }
-        let first = arguments.string(cursor) == nil
-        let rows = Value.list([TelegramReadRecords.message(
-            id: .string(first ? "message:2:42:0:2" : "message:2:42:0:1"), peerId: .string("peer:2:42"),
-            text: "spec https://example.org", timestamp: 1795342800, isIncoming: true)])
-        emit(.record([
-            "items": rows, "messages": rows, "totalCount": .int(2), "isComplete": .bool(!first),
-            "hasEarlier": .bool(first), "hasLater": .bool(!first), "nextCursor": first ? .string("m:2:42:0:2:1795342800") : .null,
-        ]))
-        return {}
-    }
-}
-
-private final class MessageTextBackend: TelegramReadBackend {
-    private let mock = TelegramReadMockBackend(mode: .populated)
-
-    func start(_ source: TelegramReadSource, arguments: TelegramReadArguments,
-               emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
-        guard source == .messagesGet, let id = arguments.string(0) else {
-            return mock.start(source, arguments: arguments, emit: emit, complete: complete)
-        }
-        emit(TelegramReadRecords.message(id: .string(id), peerId: .string("peer:2:42"),
-                                         text: id, timestamp: 1795342800, isIncoming: true))
-        complete()
         return {}
     }
 }

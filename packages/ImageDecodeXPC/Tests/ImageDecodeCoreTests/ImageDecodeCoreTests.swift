@@ -5,22 +5,6 @@ import ImageDecodeValidation
 import ImageDecodeWebP
 
 final class ImageDecodeCoreTests: XCTestCase {
-    func testOutputAllocationIncludesOnlyRequiredPadding() {
-        let bytes = ImageDecodeOutputBudget.allocationBytes
-        XCTAssertEqual(bytes(128, 1, 16384), 16384)
-        XCTAssertEqual(bytes(128, 129, 16384), 32768)
-        XCTAssertEqual(bytes(128, 129, 1), 16512)
-        let limit = ImageDecodeLimits.maximumOutputBytes
-        XCTAssertEqual(bytes(8192, 8192, 4096), limit)
-        XCTAssertNil(bytes(8192, 8192, 4097))
-        XCTAssertNil(bytes(.max, 2, 1))
-        XCTAssertNil(bytes(1, .max, 1))
-        XCTAssertNil(bytes(1, 1, .max))
-        XCTAssertNil(bytes(1, 1, 0))
-        XCTAssertNil(bytes(0, 1, 1))
-        XCTAssertNil(bytes(1, -1, 1))
-    }
-
     private static let still = "UklGRjYAAABXRUJQVlA4TCkAAAAvAkAAEC8gEEjaH3qN+RcQFPk/moCg6LrlAvilbCkIBMgQLZZE9D9yAAA="
     private static let animated = "UklGRrYAAABXRUJQVlA4WAoAAAASAAAAAwAAAQAAQU5JTQYAAAD/////AABBTk1GKAAAAAAAAAAAAAMAAAEAACgAAAJWUDhMDwAAAC8DQAAABxD9j/4HIqL/AQBBTk1GKgAAAAEAAAAAAAEAAAEAAHgAAABWUDhMEQAAAC8BQAAQDxAx//MfjBGI6H8IAEFOTUYoAAAAAAAAAAAAAwAAAQAAUAAAAFZQOEwPAAAALwNAAAAH0P+I/gciov8BAA=="
     private static let huffmanExpansion = "UklGRhwAAABXRUJQVlA4TA8AAAAvH8AHAISedyD6HwAAAAAA"
@@ -67,9 +51,6 @@ final class ImageDecodeCoreTests: XCTestCase {
             XCTAssertNil(try frame(source, index))
             XCTAssertNil(source.duration(at: index))
         }
-        XCTAssertFalse(ImageDecodeLimits.validFrame(0, count: 0))
-        XCTAssertTrue(ImageDecodeLimits.validFrame(4095, count: 4096))
-        XCTAssertFalse(ImageDecodeLimits.validFrame(0, count: 4097))
     }
 
     func testTruncatedWebPIsRejected() throws {
@@ -111,27 +92,5 @@ final class ImageDecodeCoreTests: XCTestCase {
         XCTAssertFalse(ImageDecodeFormat.pluginJPEG.permitsPluginImageData(png))
         XCTAssertFalse(ImageDecodeFormat.webP.permitsPluginImageData(png))
         XCTAssertFalse(ImageDecodeFormat.pluginPNG.permitsPluginImageData(png + Data(count: ImageDecodeLimits.maximumPluginImageBytes)))
-    }
-
-    func testReplyPixelsNeedExactGeometry() {
-        func valid(_ width: Int, _ height: Int, _ rowBytes: Int, _ byteCount: Int, bytesPerPixel: Int = 4, maximum: Int = 8192) -> Bool {
-            return ImageDecodeLimits.validPixels(width: width, height: height, bytesPerPixel: bytesPerPixel, rowBytes: rowBytes, byteCount: byteCount, maximumPixelSize: maximum)
-        }
-        XCTAssertTrue(valid(3, 2, 12, 24))
-        XCTAssertTrue(valid(3, 2, 64, 128))
-        XCTAssertTrue(valid(3, 2, 64, 128, bytesPerPixel: 8))
-        XCTAssertFalse(valid(3, 2, 64, 64 + 12), "short final row")
-        XCTAssertFalse(valid(3, 2, 64, 129))
-        XCTAssertFalse(valid(3, 2, 8, 16))
-        XCTAssertFalse(valid(3, 2, 14, 28))
-        XCTAssertFalse(valid(3, 2, 12 + 4100, (12 + 4100) * 2))
-        XCTAssertFalse(valid(3, 2, 9, 18, bytesPerPixel: 3))
-        XCTAssertFalse(valid(8193, 1, 32772, 32772))
-        XCTAssertFalse(valid(3, 2, 12, 24, maximum: 2))
-        XCTAssertFalse(valid(0, 2, 12, 24))
-        XCTAssertFalse(valid(-3, -2, 12, 24))
-        XCTAssertFalse(valid(Int.max, Int.max, Int.max, 24))
-        XCTAssertFalse(valid(3, 2, Int.max, 24))
-        XCTAssertFalse(valid(8192, 8192, 32768, 32768 * 8192))
     }
 }

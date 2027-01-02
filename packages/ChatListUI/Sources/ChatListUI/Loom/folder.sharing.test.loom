@@ -313,3 +313,26 @@ test "a link that is gone when its deletion reaches the limit gets no message" {
     expect(count(state("deleting")) == 0)
     expectCall("ui.info", count: 0)
 }
+
+test "a chat that leaves the invitation is dropped from the selection and is not joined" {
+    set(folder: ["mode": "join", "name": "Work", "nameEmoji": [], "localFilterId": nil, "hasSharedLinks": false, "defaultSelection": nil, "peers": [["id": "1", "title": "Design Team", "joined": false, "isChannel": false, "isForum": false], ["id": "2", "title": "Product News", "joined": false, "isChannel": true, "isForum": false]]])
+    handle("appear")
+    expect(selected == ["1", "2"])
+    set(folder: ["mode": "join", "name": "Work", "nameEmoji": [], "localFilterId": nil, "hasSharedLinks": false, "defaultSelection": nil, "peers": [["id": "1", "title": "Design Team", "joined": false, "isChannel": false, "isForum": false]]])
+    handle("change", args: ["folder"])
+    expect(selected == ["1"])
+    expect(button.enabled)
+    handle("primary")
+    expectCall("folders.joinInvite", args: [["1"]], count: 1)
+}
+
+test "an invitation whose only selected chat left cannot be joined" {
+    set(folder: ["mode": "join", "name": "Work", "nameEmoji": [], "localFilterId": nil, "hasSharedLinks": false, "defaultSelection": nil, "peers": [["id": "1", "title": "Design Team", "joined": false, "isChannel": false, "isForum": false]]])
+    handle("appear")
+    set(folder: ["mode": "join", "name": "Work", "nameEmoji": [], "localFilterId": nil, "hasSharedLinks": false, "defaultSelection": nil, "peers": []])
+    handle("change", args: ["folder"])
+    expect(selected == [])
+    expect(!button.enabled)
+    handle("primary")
+    expectCall("folders.joinInvite", count: 0)
+}

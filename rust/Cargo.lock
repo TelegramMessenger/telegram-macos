@@ -880,6 +880,7 @@ dependencies = [
  "loom-gltf",
  "loom-model-payload",
  "telegram-model-wireframe",
+ "telegram-zip-archive",
 ]
 
 [[package]]
@@ -1077,6 +1078,7 @@ dependencies = [
  "loom-mini-app-rules",
  "loom-model-payload",
  "loom-motion",
+ "loom-render",
  "loom-runtime",
  "loom-tools",
  "loom-wire-bytes",
@@ -1300,6 +1302,10 @@ version = "0.1.0"
 [[package]]
 name = "telegram-speech-routing"
 version = "0.1.0"
+dependencies = [
+ "telegram-caption-wire",
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-sticker-colors"

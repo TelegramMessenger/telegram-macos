@@ -52,9 +52,10 @@ public struct MediaDecodeFrames {
             self.format = format
             width = Int(try reader.integer(UInt32.self))
             height = Int(try reader.integer(UInt32.self))
-            try reader.check(MediaDecodeLimits.validDimensions(width: width, height: height))
-            bytes = try reader.slice(maximum: IsolatedFrame.maximumPayloadBytes)
-            try reader.check(bytes.count == MediaPlaneBuffer.byteCount(format, width: width, height: height))
+            let count = MediaPlaneBuffer.byteCount(format, width: width, height: height)
+            try reader.check(count > 0)
+            bytes = try reader.slice(maximum: min(count, IsolatedFrame.maximumPayloadBytes))
+            try reader.check(bytes.count == count)
         }
     }
 

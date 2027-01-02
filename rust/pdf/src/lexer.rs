@@ -5,6 +5,54 @@ const MOST_MADE: usize = 1 << 24;
 const LONGEST_NAME: usize = 128;
 const DEEPEST: usize = 64;
 const FREE_LOOK: usize = 64;
+const SWAR_EACH: u64 = 0x0101_0101_0101_0101;
+const SWAR_HIGH: u64 = 0x8080_8080_8080_8080;
+
+#[inline(always)]
+fn string_marks(word: u64) -> u64 {
+    let open = word ^ (SWAR_EACH * u64::from(b'('));
+    let close = word ^ (SWAR_EACH * u64::from(b')'));
+    let slash = word ^ (SWAR_EACH * u64::from(b'\\'));
+    ((open.wrapping_sub(SWAR_EACH) & !open)
+        | (close.wrapping_sub(SWAR_EACH) & !close)
+        | (slash.wrapping_sub(SWAR_EACH) & !slash))
+        & SWAR_HIGH
+}
+
+#[inline(never)]
+fn next_string_mark(bytes: &[u8], mut at: usize) -> usize {
+    let (blocks, tail) = bytes[at..].as_chunks::<16>();
+    for block in blocks {
+        let low = string_marks(u64::from_le_bytes([
+            block[0], block[1], block[2], block[3], block[4], block[5], block[6], block[7],
+        ]));
+        if low != 0 {
+            return at + (low.trailing_zeros() / 8) as usize;
+        }
+        let high = string_marks(u64::from_le_bytes([
+            block[8], block[9], block[10], block[11], block[12], block[13], block[14], block[15],
+        ]));
+        if high != 0 {
+            return at + 8 + (high.trailing_zeros() / 8) as usize;
+        }
+        at += 16;
+    }
+    let (words, tail) = tail.as_chunks::<8>();
+    for word in words {
+        let mark = string_marks(u64::from_le_bytes(*word));
+        if mark != 0 {
+            return at + (mark.trailing_zeros() / 8) as usize;
+        }
+        at += 8;
+    }
+    for &b in tail {
+        if matches!(b, b'(' | b')' | b'\\') {
+            return at;
+        }
+        at += 1;
+    }
+    at
+}
 
 pub struct Lexer<'a> {
     bytes: Bytes<'a>,
@@ -210,16 +258,21 @@ impl<'a> Lexer<'a> {
         self.at += 1;
         let mut depth = 1;
         let mut plain = self.at;
+        let mut run = 0usize;
         let mut out: Option<Vec<u8>> = None;
         while let Some(&b) = self.bytes.get(self.at) {
             self.at += 1;
             match b {
-                b'(' => depth += 1,
+                b'(' => {
+                    depth += 1;
+                    run = 0;
+                }
                 b')' => {
                     depth -= 1;
                     if depth == 0 {
                         break;
                     }
+                    run = 0;
                 }
                 b'\\' => {
                     let bytes = out.get_or_insert_with(Vec::new);
@@ -246,8 +299,15 @@ impl<'a> Lexer<'a> {
                         _ => bytes.push(escaped),
                     }
                     plain = self.at;
+                    run = 0;
                 }
-                _ => {}
+                _ => {
+                    run += 1;
+                    if run == 5 {
+                        self.at = next_string_mark(&self.bytes, self.at);
+                        run = 0;
+                    }
+                }
             }
         }
         let end = self.at - usize::from(depth == 0);
@@ -334,5 +394,64 @@ impl<'a> Iterator for Lexer<'a> {
         self.most =
             self.made.saturating_add(MOST_ITEMS * 2).min(if self.references { MOST_ITEMS * 2 } else { MOST_MADE });
         self.read(0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lex_strings(input: &[u8]) -> (Vec<Vec<u8>>, usize) {
+        let mut lexer = Lexer::new(input, false);
+        let mut out = Vec::new();
+        for token in lexer.by_ref() {
+            if let Object::String(bytes) = token {
+                out.push(bytes.to_vec());
+            }
+        }
+        (out, lexer.at)
+    }
+
+    #[test]
+    fn literal_string_scan_matches_every_chunk_boundary_and_escape() {
+        for mark in [b'(', b')', b'\\'] {
+            for len in 0..=40 {
+                let mut data = vec![b'a'; len];
+                data.push(mark);
+                data.extend_from_slice(b"tail");
+                assert_eq!(next_string_mark(&data, 0), len);
+                let mut prefixed = vec![b'z'; 3];
+                prefixed.extend_from_slice(&data);
+                assert_eq!(next_string_mark(&prefixed, 3), 3 + len);
+            }
+        }
+        for len in 0..=40 {
+            let data = vec![b'x'; len];
+            assert_eq!(next_string_mark(&data, 0), len);
+        }
+        for neighbor in [0u8, 0x27, 0x2a, 0x5b, 0x5d, 0xff] {
+            for mark in [b'(', b')', b'\\'] {
+                for pos in 0..16 {
+                    let mut block = vec![neighbor; 24];
+                    block[pos] = mark;
+                    assert_eq!(next_string_mark(&block, 0), pos);
+                }
+            }
+        }
+        let samples: &[(&[u8], &[&[u8]], usize)] = &[
+            (b"()", &[b""], 2),
+            (b"(a)", &[b"a"], 3),
+            (b"(0123456789abcdef)(ghij)", &[b"0123456789abcdef", b"ghij"], 24),
+            (b"((nested) (ok))", &[b"(nested) (ok)"], 15),
+            (b"(a\\nb\\rc\\td\\be\\f\\(\\)\\\\\\\r\n\\\n\\101\\7)", &[b"a\nb\rc\td\x08e\x0c()\\A\x07"], 34),
+            (b"(0123456789abcdef\\n0123456789abcdef)", &[b"0123456789abcdef\n0123456789abcdef"], 36),
+            (b"(unterminated plain bytes past sixteen)", &[b"unterminated plain bytes past sixteen"], 39),
+            (b"(trailing\\", &[b"trailing"], 10),
+        ];
+        for &(input, expected, end) in samples {
+            let (got, at) = lex_strings(input);
+            let exp: Vec<Vec<u8>> = expected.iter().map(|s| s.to_vec()).collect();
+            assert_eq!((got, at), (exp, end), "{:?}", String::from_utf8_lossy(input));
+        }
     }
 }

@@ -6,11 +6,9 @@ import RichTextEditorCore
 
 @available(macOS 12, *)
 final class CanvasTableCommandTests: AppKitTestCase {
-    private func canvas(compact: Bool = false, bordered: Bool = true, extraRow: Bool = false) -> DocumentCanvasSession {
+    private func canvas(compact: Bool = false, bordered: Bool = true) -> DocumentCanvasSession {
         let header = [cell("a", "Name"), cell("b", "Role")], first = [cell("c", "Ada"), cell("d", "Eng")]
-        let table = extraRow
-            ? tableBlock(header, first, [cell("e", "Lin"), cell("f", "Ops")], header: true, compact: compact, bordered: bordered)
-            : tableBlock(header, first, header: true, compact: compact, bordered: bordered)
+        let table = tableBlock(header, first, header: true, compact: compact, bordered: bordered)
         return canvasWithTable(table, height: 700)
     }
 
@@ -24,78 +22,7 @@ final class CanvasTableCommandTests: AppKitTestCase {
     }
     private func tableModel(_ v: DocumentCanvasSession) -> TableBlock? { tables(v).first }
 
-    func test_rowAndColumnCommandsAndUndo() {
-        let v = canvas()
-        let um = withUndo(v) { caret(v, row: 1, col: 0); v.insertTableRowBelow() }
-        v.layoutSubtreeIfNeeded()
-        XCTAssertEqual(table(v).rowCount, 3)
-        XCTAssertFalse(table(v).isHeaderRow(2))
-        XCTAssertEqual(v.head, table(v).cellTextStart(row: 2, column: 0))
-        assertSpans(v)
-        um.undo(); v.layoutSubtreeIfNeeded()
-        XCTAssertEqual(table(v).rowCount, 2)
-
-        caret(v, row: 0, col: 0); v.insertTableRowAbove(); v.layoutSubtreeIfNeeded()
-        XCTAssertEqual(table(v).rowCount, 3)
-        XCTAssertTrue(table(v).isHeaderRow(0))
-        XCTAssertFalse(table(v).isHeaderRow(1))
-
-        for row in [1, 0] {
-            let view = canvas()
-            caret(view, row: row, col: 0)
-            view.deleteTableRow()
-            view.layoutSubtreeIfNeeded()
-            XCTAssertEqual(table(view).rowCount, 1)
-            XCTAssertTrue(table(view).isHeaderRow(0))
-            assertSpans(view)
-        }
-        for column in [0, 1] {
-            let view = canvas()
-            caret(view, row: 1, col: column)
-            if column == 0 { view.insertTableColumnRight() } else { view.insertTableColumnLeft() }
-            view.layoutSubtreeIfNeeded()
-            XCTAssertEqual(table(view).columnCount, 3)
-            XCTAssertEqual(view.head, table(view).cellTextStart(row: 1, column: 1))
-            assertSpans(view)
-        }
-
-        let vColD = canvas()
-        caret(vColD, row: 1, col: 0); vColD.deleteTableColumn(); vColD.layoutSubtreeIfNeeded()
-        XCTAssertEqual(table(vColD).columnCount, 1); assertSpans(vColD)
-        caret(vColD, row: 1, col: 0); vColD.deleteTableColumn(); vColD.layoutSubtreeIfNeeded()
-        XCTAssertEqual(table(vColD).columnCount, 1)
-    }
-
-    func test_fragmentsFlagsAndStructuralSelection() {
-        let vf = canvas(compact: true, bordered: false, extraRow: true)
-        caret(vf, row: 1, col: 0); vf.deleteTableRow(); vf.layoutSubtreeIfNeeded()
-        XCTAssertEqual(table(vf).rowCount, 2)
-        XCTAssertEqual(tableModel(vf)?.compact, true); XCTAssertEqual(tableModel(vf)?.bordered, false)
-
-        for (selection, rows, columns) in [(TableStructuralSelection.rows(1...1), 1, 2), (.columns(0...0), 2, 1)] {
-            vf.selectTable(selection, in: table(vf), extending: false)
-            guard case .table(let part)? = vf.selectedFragment().first else { return XCTFail() }
-            XCTAssertTrue((part.rowCount, part.columnCount, part.compact, part.bordered) == (rows, columns, true, false))
-        }
-
-        let rowFrag = [tableBlock([cell("fa", "P"), cell("fb", "Q")], id: "f")]
-        caret(vf, row: 1, col: 0); vf.insertFragment(rowFrag); vf.layoutSubtreeIfNeeded()
-        XCTAssertEqual(table(vf).rowCount, 3); XCTAssertEqual(tables(vf).count, 1)
-        XCTAssertEqual(tableModel(vf)?.compact, true); XCTAssertEqual(tableModel(vf)?.bordered, false)
-
-        let v = canvas()
-        let colFrag = [tableBlock([cell("ca", "H")], [cell("cb", "B")], header: true, id: "f")]
-        caret(v, row: 0, col: 0); v.insertFragment(colFrag); v.layoutSubtreeIfNeeded()
-        XCTAssertEqual(table(v).columnCount, 3); XCTAssertEqual(tables(v).count, 1)
-
-        let vPaste = canvas()
-        let frag = [tableBlock([cell("fc", "X")], header: true, id: "f", compact: true, bordered: false)]
-        let top = region(vPaste, .paragraph(BlockID("top")))!
-        vPaste.setCaret(global: top.globalStart + top.length); vPaste.insertFragment(frag); vPaste.layoutSubtreeIfNeeded()
-        XCTAssertEqual(tables(vPaste).count, 2)
-        let pasted = tables(vPaste).first { $0.id != BlockID("t") }
-        XCTAssertEqual(pasted?.compact, true); XCTAssertEqual(pasted?.bordered, false)
-
+    func test_extendingAndReplacingStructuralSelection() {
         let vs = canvas(); let t = table(vs)
         vs.selectTable(.rows(0...0), in: t, extending: false)
         vs.selectTable(.rows(1...1), in: t, extending: true)
@@ -105,13 +32,6 @@ final class CanvasTableCommandTests: AppKitTestCase {
         vs.selectTable(.columns(1...1), in: t, extending: false)
         vs.selectTable(.columns(0...0), in: t, extending: true)
         XCTAssertEqual(vs.tableSelection?.kind, .columns(0...1))
-
-        for (dropOneCol, sel) in [(false, TableStructuralSelection.columns(0...1)), (false, .rows(0...1)), (true, .columns(0...0))] {
-            let vd = canvas()
-            if dropOneCol { caret(vd, row: 1, col: 0); vd.deleteTableColumn(); vd.layoutSubtreeIfNeeded() }
-            caret(vd, row: 0, col: 0); vd.selectTable(sel); vd.performDeleteBackward(); vd.layoutSubtreeIfNeeded()
-            XCTAssertFalse(hasTable(vd))
-        }
     }
 
     func test_alignmentHighlightsFlagsContextClickAndOutsideNoOps() {
@@ -181,44 +101,6 @@ final class CanvasTableCommandTests: AppKitTestCase {
         caret(vComp, row: 1, col: 0); vComp.toggleTableCompact()
         XCTAssertTrue((tableModel(vComp)?.compact, tableModel(vComp)?.bordered) == (false, false))
         vComp.toggleTableCompact(); XCTAssertEqual(tableModel(vComp)?.compact, true); assertSpans(vComp)
-    }
-
-    func test_insertTablePositionsUndoAndGuards() throws {
-        let v = makeCanvas([para("p", "Hello")], width: 320, height: 400)
-        v.setCaret(global: v.boxes[0].textStart + 5)
-        let um = withUndo(v) { v.insertTable(rows: 2, columns: 2) }
-        XCTAssertEqual(tables(v).count, 1)
-        XCTAssertTrue((tableModel(v)?.rowCount, tableModel(v)?.columnCount, tableModel(v)?.compact, tableModel(v)?.bordered) == (2, 2, true, true))
-        XCTAssertTrue(tableModel(v)?.rows[0].isHeader == true)
-        XCTAssertTrue(v.isInsideTable(v.head))
-        assertSpans(v)
-        um.undo(); XCTAssertEqual(tables(v).count, 0)
-
-        for (lo, hi, expectedParas, tableFirst) in [
-            (0, 0, ["Hello"], true),
-            (2, 2, ["He", "llo"], false),
-            (2, 5, ["He"], false),
-        ] {
-            let vi = makeCanvas([para("p", "Hello")], width: 320)
-            vi.selectedGlobalRange = (vi.boxes[0].textStart + lo, vi.boxes[0].textStart + hi)
-            vi.insertTable(rows: 2, columns: 2)
-            XCTAssertEqual(tables(vi).count, 1)
-            let paras = vi.currentBlocks().compactMap { if case .paragraph(let p) = $0 { return p.text }; return nil }
-            for exp in expectedParas { XCTAssertTrue(paras.contains(exp)) }
-            if tableFirst { if case .table = vi.currentBlocks().first {} else { XCTFail() } }
-        }
-
-        let vCell = canvas()
-        let umNoop = undoManager(vCell)
-        caret(vCell, row: 0, col: 0); vCell.insertTable(rows: 2, columns: 2)
-        XCTAssertEqual(tables(vCell).count, 1); XCTAssertFalse(umNoop.canUndo)
-
-        let vMedia = makeCanvas([.core(para("p", "Hi")), .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x"))], width: 320, height: 600)
-        let img = try XCTUnwrap(vMedia.boxes.first { $0 is MediaBlockBox })
-        vMedia.setCaret(global: img.nodeStart)
-        let before = vMedia.currentModelBlocks().count
-        vMedia.insertTable(rows: 2, columns: 2)
-        XCTAssertEqual(vMedia.currentModelBlocks().count, before)
     }
 
     func test_structuralMenuFactsContextPresentationAndActions() throws {

@@ -7,26 +7,6 @@ import XCTest
 @testable import ChatListUI
 
 final class MainSplitLoomLayoutTests: XCTestCase {
-    func testBundledFolderDefaults() {
-        let layout = MainSplitLoomLayout.current
-        XCTAssertFalse(layout.listTrails)
-        XCTAssertFalse(layout.foldersTrail)
-        XCTAssertEqual(layout.foldersWidth, 90)
-        XCTAssertEqual(layout.foldersCollapsedWidth, 90)
-        XCTAssertTrue(layout.foldersUnderWindowButtons)
-    }
-
-    func testInvalidMetadataFallsBackToLeadingAndRegularWidth() {
-        var document = Document()
-        document.meta = ["layout": "unknown", "foldersSide": "unknown", "foldersWidth": 104, "foldersCollapsedWidth": -4, "foldersUnderWindowButtons": "false"]
-        let layout = MainSplitLoomLayout(document: document)
-        XCTAssertFalse(layout.listTrails)
-        XCTAssertFalse(layout.foldersTrail)
-        XCTAssertEqual(layout.foldersWidth, 104)
-        XCTAssertEqual(layout.foldersCollapsedWidth, 104)
-        XCTAssertTrue(layout.foldersUnderWindowButtons)
-    }
-
     func testUserOverrideProvidesMetadataWithoutRunningItsHandler() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

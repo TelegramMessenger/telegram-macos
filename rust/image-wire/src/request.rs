@@ -1,12 +1,15 @@
 use crate::wire::{Reader, Writer};
-use crate::{MAXIMUM_COLOR_SPACE_BYTES, MAXIMUM_SIDE};
+use crate::{MAXIMUM_COLOR_SPACE_BYTES, MAXIMUM_SIDE, valid_output};
 
 const MAXIMUM_FRAMES: i64 = 4096;
 const MAXIMUM_ENDED_SESSIONS: usize = 16;
 const MAXIMUM_SLOTS: usize = 16;
 const MAXIMUM_SLOT_BYTES: usize = 4 * 1024 * 1024;
-const MAXIMUM_OUTPUT_PIXELS: i64 = 64 * 1024 * 1024 / 4;
 const MAXIMUM_PLUGIN_IMAGE_SIDE: i64 = 1024;
+
+pub fn valid_frame(index: i64, count: i64) -> bool {
+    (1..=MAXIMUM_FRAMES).contains(&count) && (0..count).contains(&index)
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Format {
@@ -34,14 +37,6 @@ impl Format {
     }
 }
 
-fn is_valid_output(width: i64, height: i64) -> bool {
-    width > 0
-        && height > 0
-        && width <= MAXIMUM_SIDE
-        && height <= MAXIMUM_SIDE
-        && width * height <= MAXIMUM_OUTPUT_PIXELS
-}
-
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SvgSlot<'a> {
     pub pixels: &'a [u8],
@@ -52,7 +47,7 @@ pub struct SvgSlot<'a> {
 
 impl<'a> SvgSlot<'a> {
     pub fn new(pixels: &'a [u8], width: i64, height: i64, pattern: bool) -> Option<Self> {
-        let fits = is_valid_output(width, height)
+        let fits = valid_output(width, height, 4)
             && pixels.len() as i64 == width * height * 4
             && pixels.len() <= MAXIMUM_SLOT_BYTES;
         fits.then_some(Self { pixels, width, height, pattern })
@@ -94,7 +89,7 @@ impl<'a> Request<'a> {
 
     fn read(reader: &mut Reader<'a>) -> Option<Self> {
         let max_pixel_size = reader.long().filter(|size| (1..=MAXIMUM_SIDE).contains(size))?;
-        let frame_index = reader.long().filter(|index| (0..MAXIMUM_FRAMES).contains(index))?;
+        let frame_index = reader.long().filter(|index| valid_frame(*index, MAXIMUM_FRAMES))?;
         let format = Format::from_raw(reader.byte()?)?;
         let thumbnail = reader.bool()?;
         let transform = reader.bool()?;
@@ -197,11 +192,50 @@ impl<'a> Request<'a> {
     }
 
     pub fn has_valid_options(&self) -> bool {
+        Options {
+            max_pixel_size: self.max_pixel_size,
+            frame_index: self.frame_index,
+            format: self.format,
+            slot_count: self.svg_slots.len(),
+            slot_bytes: self.svg_slots.iter().map(|slot| slot.pixels.len()).sum(),
+            incremental: self.incremental,
+            gif_session: self.gif_session,
+            web_p_session: self.web_p_session,
+            preserve_source_color_space: self.preserve_source_color_space,
+            preserve_source_bit_depth: self.preserve_source_bit_depth,
+            has_profile: self.profile.is_some(),
+            size: self.size.unwrap_or([self.max_pixel_size as f64; 2]),
+            scale: self.scale,
+            sticker_side: self.sticker_side.unwrap_or(512.0),
+        }
+        .valid()
+    }
+}
+
+pub struct Options {
+    pub max_pixel_size: i64,
+    pub frame_index: i64,
+    pub format: Format,
+    pub slot_count: usize,
+    pub slot_bytes: usize,
+    pub incremental: bool,
+    pub gif_session: bool,
+    pub web_p_session: bool,
+    pub preserve_source_color_space: bool,
+    pub preserve_source_bit_depth: bool,
+    pub has_profile: bool,
+    pub size: [f64; 2],
+    pub scale: f64,
+    pub sticker_side: f64,
+}
+
+impl Options {
+    pub fn valid(&self) -> bool {
         let (maximum, format, scale) = (self.max_pixel_size, self.format, self.scale);
-        if !(1..=MAXIMUM_SIDE).contains(&maximum) || !(0..MAXIMUM_FRAMES).contains(&self.frame_index) {
+        if !(1..=MAXIMUM_SIDE).contains(&maximum) || !valid_frame(self.frame_index, MAXIMUM_FRAMES) {
             return false;
         }
-        let [width, height] = self.size.unwrap_or([maximum as f64; 2]);
+        let [width, height] = self.size;
         let side = MAXIMUM_SIDE as f64;
         let fits = width.is_finite()
             && height.is_finite()
@@ -216,14 +250,13 @@ impl<'a> Request<'a> {
             return false;
         }
         let is_free = matches!(format, Format::Automatic | Format::WebP) || format.is_plugin_image();
-        if !is_free && !is_valid_output((width * scale).ceil() as i64, (height * scale).ceil() as i64) {
+        if !is_free && !valid_output((width * scale).ceil() as i64, (height * scale).ceil() as i64, 4) {
             return false;
         }
-        let slot_bytes: usize = self.svg_slots.iter().map(|slot| slot.pixels.len()).sum();
-        if self.svg_slots.len() > MAXIMUM_SLOTS
-            || slot_bytes > 16 * 1024 * 1024
-            || !(1.0..=65536.0).contains(&self.sticker_side.unwrap_or(512.0))
-            || (self.preserve_source_color_space && self.profile.is_some())
+        if self.slot_count > MAXIMUM_SLOTS
+            || self.slot_bytes > 16 * 1024 * 1024
+            || !(1.0..=65536.0).contains(&self.sticker_side)
+            || (self.preserve_source_color_space && self.has_profile)
         {
             return false;
         }
@@ -237,7 +270,7 @@ impl<'a> Request<'a> {
             || (matches!(format, Format::Automatic | Format::WebP) && !self.incremental && !self.gif_session)
     }
 
-    fn is_valid_plugin_image(&self) -> bool {
+    pub fn is_valid_plugin_image(&self) -> bool {
         self.max_pixel_size <= MAXIMUM_PLUGIN_IMAGE_SIDE
             && self.frame_index == 0
             && !self.incremental
@@ -245,7 +278,7 @@ impl<'a> Request<'a> {
             && !self.web_p_session
             && !self.preserve_source_color_space
             && !self.preserve_source_bit_depth
-            && self.profile.is_none()
-            && self.svg_slots.is_empty()
+            && !self.has_profile
+            && self.slot_count == 0
     }
 }

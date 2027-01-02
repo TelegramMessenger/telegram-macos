@@ -8,15 +8,13 @@ import LoomUI
 final class AuthEmailSetupFlowTests: XCTestCase {
     private var calls: [String] = []
 
-    private func state(locked: Bool = false, error: String = "", errorRevision: Int = 1) -> Value {
-        .record(["ready": .bool(true), "locked": .bool(locked), "error": .string(error), "errorRevision": .int(error.isEmpty ? 0 : errorRevision)])
-    }
-
-    private func makeRuntime(_ initial: Value) throws -> LoomRustSession {
+    private func makeRuntime() throws -> LoomRustSession {
         let file = featureLoomFile("AuthUI/Sources/AuthUI/Loom/auth.emailsetup.loom")
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("auth.step") { args, _, update in
-            XCTAssertEqual(args.first, .string("emailSetup")); update(initial); return {}
+            XCTAssertEqual(args.first, .string("emailSetup"))
+            update(["ready": true, "locked": false, "error": "", "errorRevision": 0])
+            return {}
         }
         libraries.implementAction("auth.submitEmail") { [unowned self] args, _ in self.calls.append("submit:" + (args.first?.text ?? "")) }
         libraries.implementAction("auth.clearError") { [unowned self] args, _ in XCTAssertEqual(args.first, .string("emailSetup")); self.calls.append("edit") }
@@ -25,7 +23,8 @@ final class AuthEmailSetupFlowTests: XCTestCase {
         XCTAssertEqual(doc.meta["analytics"], .string("auth.email_setup"))
         XCTAssertEqual(doc.meta["ready"], .string("data"))
         XCTAssertEqual(doc.meta["acceptsFocus"], .bool(false))
-        let runtime = LoomRustSession(document: doc, libraries: libraries, trust: .app)
+        let defaults = ["data": doc.state[try XCTUnwrap(doc.slot(named: "data"))].initial]
+        let runtime = LoomRustSession(document: doc, initialState: defaults, libraries: libraries, trust: .app)
         runtime.activateSources()
         _ = runtime.flush()
         return runtime
@@ -38,7 +37,7 @@ final class AuthEmailSetupFlowTests: XCTestCase {
     }
 
     func testNextSendsTheTrimmedAddress() throws {
-        let runtime = try makeRuntime(state())
+        let runtime = try makeRuntime()
         #if !LOOM_PORTABLE
         let layout = FixedMeasurer(text: TextSystem(theme: .light))
         #else

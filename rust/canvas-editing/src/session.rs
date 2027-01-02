@@ -851,6 +851,11 @@ impl Session {
             }
             _ => {}
         }
+        self.reset_drag();
+    }
+
+    fn reset_drag(&mut self) {
+        self.drag = Drag::None;
         self.snap_x = false;
         self.snap_y = false;
         self.guide = None;
@@ -901,7 +906,12 @@ impl Session {
     fn restore(&mut self, direction: HistoryDirection, out: &mut Outcome) {
         if !self.editing.restore(direction) {
             out.flags |= flag::BEEP;
-        } else if self.editing.touches.iter().any(Touch::blurs) {
+            return;
+        }
+        if matches!(self.drag, Drag::Move { .. } | Drag::Handle { .. }) {
+            self.reset_drag();
+        }
+        if self.editing.touches.iter().any(Touch::blurs) {
             out.flags |= flag::NEEDS_BLUR;
         }
     }

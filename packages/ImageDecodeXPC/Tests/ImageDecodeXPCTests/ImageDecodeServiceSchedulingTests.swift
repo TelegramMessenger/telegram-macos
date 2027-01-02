@@ -194,8 +194,6 @@ final class ImageDecodeServiceSchedulingTests: XCTestCase {
     }
 
     func testWorkingSetLimitsContentionRollbackAndRelease() throws {
-        XCTAssertEqual(ImageDecodeWorkingSet.rasterBytes(width: 32, height: 32, webP: false, bitsPerComponent: 32), 32768)
-        XCTAssertEqual(ImageDecodeWorkingSet.rasterBytes(width: 32, height: 32, webP: true), 40960)
         let budget = ImageDecodeOutputBudget(maximumBytes: 100)
         var first: ImageDecodeWorkingSet? = ImageDecodeWorkingSet(budget: budget, maximumBytes: 80)
         try first?.reserve(60)

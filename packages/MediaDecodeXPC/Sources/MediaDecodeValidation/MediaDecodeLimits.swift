@@ -19,12 +19,7 @@ public enum MediaDecodeLimits {
     public static let maximumPictureSide: Int32 = 2048
     public static let maximumStreams = 64
     public static let audioReservedStreams = 4
-
-    public static func admits(audio: Bool, streams: Int, audioStreams: Int, maximum: Int = maximumStreams, reservedForAudio: Int = audioReservedStreams) -> Bool {
-        streams < maximum && (audio || streams - audioStreams < maximum - reservedForAudio)
-    }
     public static let maximumSide = 8192
-    public static let maximumPixels = 4096 * 4096
     public static let maximumSurfaceBytes = 128 * 1024 * 1024
     public static let audioCapacity = 1024 * 1024
     public static let maximumMetadataStringBytes = 4096
@@ -40,16 +35,29 @@ public enum MediaDecodeLimits {
     public static let timeout: TimeInterval = 10
 
     public static func validDimensions(width: Int, height: Int) -> Bool {
-        return width > 0 && height > 0 && width <= maximumSide && height <= maximumSide && width <= maximumPixels / height
+        var input = SIMD2<Int64>(Int64(width), Int64(height))
+        var valid: UInt8 = 0
+        return telegram_media_valid_planes(0, &input, 16, &valid, 1) == TELEGRAM_RUST_DONE && valid != 0
     }
 
-    public static func validPlane(width: Int, height: Int, bytesPerRow: Int, bytesPerElement: Int, offset: Int, allocationSize: Int) -> Bool {
-        guard width > 0, width <= maximumSide, height > 0, height <= maximumSide,
-              bytesPerElement > 0, bytesPerElement <= 4, bytesPerRow > 0,
-              allocationSize > 0, allocationSize <= maximumSurfaceBytes, offset >= 0, offset < allocationSize else { return false }
-        let minimumRow = width.multipliedReportingOverflow(by: bytesPerElement)
-        let length = bytesPerRow.multipliedReportingOverflow(by: height)
-        return !minimumRow.overflow && !length.overflow && bytesPerRow >= minimumRow.partialValue && length.partialValue <= allocationSize - offset
+    public static func streamFrameRate(_ values: [Int64]) -> Double? {
+        guard values.count >= 8 else { return nil }
+        var rate = 0.0
+        guard telegram_media_valid_planes(0, values, values.count * 8, &rate, 8) == TELEGRAM_RUST_DONE else { return nil }
+        return rate
+    }
+
+    public static func fit(_ bounds: CGSize, within maximum: CGSize) -> (scale: CGFloat, size: CGSize)? {
+        var sides = SIMD4<Double>(bounds.width, bounds.height, maximum.width, maximum.height)
+        var result = SIMD4<Double>()
+        guard telegram_media_valid_planes(0, &sides, 32, &result, 24) == TELEGRAM_RUST_DONE else { return nil }
+        return (result.z, CGSize(width: result.x, height: result.y))
+    }
+
+    public static func validPlane(_ packed: MediaDecodePlane, width: Int, height: Int, allocationSize: Int) -> Bool {
+        var plane = SIMD8<Int64>(Int64(width), Int64(height), Int64(packed.width), Int64(packed.height), Int64(packed.bytesPerRow), 4, Int64(packed.offset), Int64(allocationSize))
+        var ok: UInt8 = 0
+        return telegram_media_valid_planes(1, &plane, 64, &ok, 1) == TELEGRAM_RUST_DONE && ok != 0
     }
 
     public static func validPlanes(_ planes: [MediaDecodePlane], width: Int, height: Int, alpha: Bool, bytesPerSample: Int, allocationSize: Int) -> Bool {

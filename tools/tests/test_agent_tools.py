@@ -692,7 +692,7 @@ class TgcheckTests(unittest.TestCase):
         self.assertIn("not inside a Swift package", problem)
 
     def test_a_conditional_target_dependency_is_not_a_target(self):
-        owning, problem = tgcheck.resolve("packages/TelegramXPC/Tests/AudioDecodeHelperCoreTests/PortableAudioDecoderTests.swift")
+        owning, problem = tgcheck.resolve("packages/TelegramXPC/Tests/AudioDecodeXPCTests/AudioDecodeProcessTests.swift")
         self.assertIsNone(owning)
         self.assertIn("not in a library target", problem)
 

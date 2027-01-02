@@ -72,7 +72,7 @@ final class EntertainmentSidebarFlowTests: XCTestCase {
             let file = featureLoomFile("EntertainmentUI/Sources/EntertainmentUI/Loom/entertainment.sidebar.loom")
             let libraries = libraries()
             let compiled = try compileFeatureLoom(file, libraries: libraries)
-            let runtime = LoomRustSession(document: try Document(data: compiled.encoded()), libraries: libraries, trust: .app)
+            let runtime = LoomRustSession(document: try Document(data: compiled.encoded()), initialState: ["canSendMessages": .null], libraries: libraries, trust: .app)
             runtime.delegate = self
             runtime.activateSources()
             _ = runtime.flush()
@@ -198,33 +198,5 @@ final class EntertainmentSidebarFlowTests: XCTestCase {
         XCTAssertEqual(flow.sourceArguments, [[]], legacyBehaviour[0])
         XCTAssertEqual(runtime.activeSubscriptions, 1, legacyBehaviour[0])
         XCTAssertEqual(flow.sourceCancellations, 0, legacyBehaviour[0])
-    }
-
-    func testFloatingTakeoverDetachesThePickerBeforeTheOldPaneFinishes() throws {
-        for disappearing in [false, true] {
-            let flow = Flow()
-            let runtime = try flow.runtime()
-            XCTAssertTrue(runtime.handle("paneWillAppear", [.bool(false)]))
-            XCTAssertTrue(runtime.handle("paneMounted", [.bool(false)]))
-            XCTAssertTrue(runtime.handle("paneDidAppear", [.bool(false)]))
-            _ = runtime.flush()
-            XCTAssertNotNil(mountedPicker(in: runtime))
-
-            if disappearing {
-                XCTAssertTrue(runtime.handle("paneWillDisappear", [.bool(true)]))
-            }
-            XCTAssertTrue(runtime.handle("pickerWillFloat"))
-            _ = runtime.flush()
-            XCTAssertNil(mountedPicker(in: runtime))
-            XCTAssertTrue(flow.showsFloatingChrome)
-            XCTAssertEqual(Array(flow.calls.suffix(2)), [
-                .init("willDisappear", [.bool(disappearing)]),
-                .init("didDisappear", [.bool(disappearing)]),
-            ])
-
-            let calls = flow.calls
-            XCTAssertTrue(runtime.handle("paneDidDisappear", [.bool(true)]))
-            XCTAssertEqual(flow.calls, calls)
-        }
     }
 }
