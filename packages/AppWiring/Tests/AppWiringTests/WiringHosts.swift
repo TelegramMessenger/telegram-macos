@@ -57,7 +57,7 @@ final class WiredAccount: AppContext<WiredShared>, AppAccountContext, LoomUICont
 final class OpenedScreen: LoomBoundLibrary {
     static var opened: [LoomScreenArguments] = []
     static var answer: Value?
-    static weak var screen: LoomScreenController? { didSet { answer.map { screen?.onResult?($0) } } }
+    static weak var screen: LoomScreenController? { didSet { answer.map { if opened.last?.id != "alerts.progress_modal" { screen?.onResult?($0) } } } }
 
     init?(_ arguments: LoomScreenArguments) {
         Self.opened.append(arguments)

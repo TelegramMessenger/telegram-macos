@@ -105,7 +105,7 @@ final class SettingsWiringTests: WiringTestCase {
         LinkHooks.openExternalLink = { link, _ in told.append(link) }
         LoomAsk.presentProvider = { window, request, _, _, _, _, _, reply in
             guard window === other, case let .record(notice) = request else { return }
-            told.append(["title", "text", "ok"].map { notice[$0]?.text ?? "" }.joined(separator: "|"))
+            told.append(["title", "text", "ok"].map { notice[$0]?.text ?? ($0 == "ok" && notice["single"]?.isTruthy == true ? translate(key: "Modal.OK", []) : "") }.joined(separator: "|"))
             answer = reply
         }
         _ = try account().engine.itemCache.put(collectionId: Namespaces.CachedItemCollection.cachedTwoStepToken, id: EngineDataBuffer("\u{1}"), item: token).start()
@@ -190,6 +190,8 @@ extension WiringTestCase {
     }
 
     func sendToTheBlockchain(_ page: LoomScreenModal, _ server: PendingPageServer) {
+        let told = LoomAsk.presentProvider
+        defer { LoomAsk.presentProvider = told }
         LoomAsk.presentProvider = { _, _, _, _, _, _, _, reply in reply(LoomAsk.answer(button: "ok", checked: false)) }
         page.screen.onPublish?("blockchain")
         waitUntil("The server is asked") { server.requestCount == 1 }
