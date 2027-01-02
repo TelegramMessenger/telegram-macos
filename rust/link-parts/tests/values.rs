@@ -502,6 +502,14 @@ fn a_profile_link_opens_the_row_it_names() {
 }
 
 #[test]
+fn the_ton_page_has_both_names_in_settings_links() {
+    use telegram_link_parts::Settings::Stars;
+    for address in ["settings/ton", "settings/grams"] {
+        assert_eq!(tg(address), Some(Link::Settings(Stars { ton: true, top_up: false })), "{address}");
+    }
+}
+
+#[test]
 fn scheme_boundaries() {
     for command in
         ["companion", "agent", "dictator", "user", "openmessage", "socks", "proxy", "webproxy", "confirmphone"]
