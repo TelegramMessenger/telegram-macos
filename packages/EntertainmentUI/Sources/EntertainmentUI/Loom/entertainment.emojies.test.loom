@@ -1147,3 +1147,27 @@ test "typing in the reaction picker search keeps the same field focused" {
     expectCall("ui.focus", count: 0)
     expectCall("emojiPanel.focusMediaSearch", args: [false], count: 0)
 }
+
+test "a second Remove of the same emoji pack during the question does not ask or remove again" {
+    scenario("slowConfirmed")
+    handle("packTabMenu", args: [["id": "43", "archive": false]])
+    handle("packTabMenuAction", args: ["remove"])
+    handle("packTabMenuAction", args: ["remove"])
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("stickers.remove", args: ["emoji", "43", false], count: 1)
+    advance(100)
+    expectCall("stickers.remove", count: 1)
+}
+
+test "a second Clear Recent Emoji during the question does not ask or clear again" {
+    scenario("slowConfirmed")
+    set(data: ["mode": "emoji"])
+    handle("clearRecentEmoji")
+    handle("clearRecentEmoji")
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("stickers.clearRecentEmoji", count: 1)
+    advance(100)
+    expectCall("stickers.clearRecentEmoji", count: 1)
+}
