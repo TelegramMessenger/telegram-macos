@@ -120,21 +120,24 @@ public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
             case "scrollToTop": screen.pageScrollToTop(animated: true, completion: { _ in })
             case "sendMedia":
                 guard args.count == 3, let file = gifFiles.file(id) else { screen.handle("sent", [false]); return }
-                let cell: LoomPlatformView? = view.popoverAnchor(id: id)
+                let layer = view.attachmentLayer(id: id)
+                let cell: LoomPlatformView? = layer.flatMap { _ in
+                    view.pageRect(id: id, skipHidden: true).map { view.popoverAnchor(frame: $0) }
+                }
                 if let slowMode = chat.chatInteraction?.presentationSlowMode, slowMode.hasLocked {
                     showSlowModeTimeoutTooltip(slowMode, at: .init(view: cell ?? view, rect: (cell ?? view).bounds))
                     screen.handle("sent", [false])
                     return
                 }
                 let scheduled = args[2].isTruthy
-                if !scheduled, let interaction = chat.chatInteraction, let cell, let layer = view.attachmentLayer(id: id) {
+                if !scheduled, let interaction = chat.chatInteraction, let cell, let layer {
                     // The portable page attaches the film inside its slot layer; Mac uses the film layer directly.
                     #if LOOM_PORTABLE || !canImport(AppKit)
-                    let film = layer.sublayers?.first ?? layer
+                    let film = layer.sublayers?.first
                     #else
-                    let film = layer
+                    let film: LoomHostLayer? = layer
                     #endif
-                    interaction.sendFlight?.launch(from: cell, film, mediaId: file.fileId)
+                    if let film { interaction.sendFlight?.launch(from: cell, film, mediaId: file.fileId) }
                 }
                 chat.interactions?.sendGIF(file, args[1].isTruthy, scheduled)
                 screen.handle("sent", [true])
