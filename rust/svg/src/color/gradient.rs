@@ -1,6 +1,6 @@
 use super::affine::Affine;
 use super::budget::Mode;
-use super::look::Look;
+use super::look::{Look, origin};
 use super::marker::Source;
 use super::painter::{DEPTH, Painter};
 use super::shade::{Form, Ramp, Shade, Spread, Stop};
@@ -54,7 +54,11 @@ impl<'a> Painter<'a> {
         let is = |name, word: &[u8]| value(name).is_some_and(|value| value.eq_ignore_ascii_case(word));
         let is_box = !is(Name::GradientUnits, b"userSpaceOnUse");
         let view = if is_box { [1.0; 2] } else { spot.view };
-        let parse = |text| Affine::from(Matrix::of_a_paint(text, spot.look.font_size, view));
+        let origin = value(Name::TransformOrigin).and_then(|text| origin(text, spot.look.font_size, view));
+        let parse = |text| {
+            let matrix = Matrix::of_a_paint(text, spot.look.font_size, view);
+            Affine::from(matrix.around(origin.unwrap_or_default()))
+        };
         let mut matrix = value(Name::GradientTransform).map_or(Affine::IDENTITY, parse);
         if is_box {
             let bounds = source.bounds(self).unwrap_or_default();

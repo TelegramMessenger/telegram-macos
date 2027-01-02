@@ -1,5 +1,6 @@
 use super::affine::Affine;
 use super::frame::Frame;
+use super::look::origin;
 use super::marker::Source;
 use super::painter::{DEPTH, Painter, Spot};
 use super::region::{Rect, Units};
@@ -54,7 +55,11 @@ impl<'a> Painter<'a> {
         if tile.is_empty() {
             return None;
         }
-        let parse = |text| Affine::from(Matrix::of_a_paint(text, spot.look.font_size, spot.view));
+        let origin = value(Name::TransformOrigin).and_then(|text| origin(text, spot.look.font_size, spot.view));
+        let parse = |text| {
+            let matrix = Matrix::of_a_paint(text, spot.look.font_size, spot.view);
+            Affine::from(matrix.around(origin.unwrap_or_default()))
+        };
         let transform = value(Name::PatternTransform).map_or(Affine::IDENTITY, parse);
         let matrix = transform.followed_by(&spot.matrix);
         let length = |[x, y]: Point| (x * x + y * y).sqrt();
