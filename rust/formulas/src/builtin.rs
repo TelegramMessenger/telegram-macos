@@ -19,7 +19,7 @@ pub(crate) type Refusal = (ErrorCode, &'static str);
 
 #[rustfmt::skip]
 const NAMES: &[&str] = &[
-    "abs", "norm", "order", "qty", "expval", "comm", "acomm", "ketbra", "mel", "grad", "curl", "laplacian",
+    "genfrac", "abs", "norm", "order", "qty", "expval", "comm", "acomm", "ketbra", "mel", "grad", "curl", "laplacian",
     "divergence", "tr", "Tr", "rank", "erf", "Res", "PV", "ce", "dd", "dv", "pdv", "vb", "va", "vu", "eval", "num",
     "si", "unit", "SI", "nicefrac", "sfrac", "TeX", "LaTeX", "KaTeX", "Bra", "Ket", "Braket", "set", "Set",
 ];
@@ -271,6 +271,32 @@ impl Expander {
                 let end = closing(inside, open, close).ok_or((ErrorCode::MismatchedBraces, "Missing closing delimiter"))?;
                 arguments.used += 2 + end;
                 format!("\\left{open}{}\\right{close}", &inside[..end])
+            }
+            "genfrac" => {
+                let (left, right) = (arguments.required()?, arguments.required()?);
+                let (thickness, style) = (arguments.required()?.trim(), arguments.required()?.trim());
+                let (numerator, denominator) = (arguments.required()?, arguments.required()?);
+                let amount = thickness.trim_end_matches(|character: char| character.is_ascii_alphabetic()).trim_end();
+                let mut body = if thickness.is_empty() {
+                    format!("\\frac{{{numerator}}}{{{denominator}}}")
+                } else if amount.parse() == Ok(0.0) {
+                    format!("{{{{{numerator}}}\\atop{{{denominator}}}}}")
+                } else {
+                    return Ok(None);
+                };
+                if !left.trim().is_empty() || !right.trim().is_empty() {
+                    let side = |side: &str| if side.trim().is_empty() { ".".to_owned() } else { side.trim().to_owned() };
+                    body = format!("\\left{}{body}\\right{}", side(left), side(right));
+                }
+                let style = match style {
+                    "" => return Ok(Some(body)),
+                    "0" => "\\displaystyle",
+                    "1" => "\\textstyle",
+                    "2" => "\\scriptstyle",
+                    "3" => "\\scriptscriptstyle",
+                    _ => return Ok(None),
+                };
+                format!("{{{style} {body}}}")
             }
             "expval" => {
                 let inside = arguments.required()?;
