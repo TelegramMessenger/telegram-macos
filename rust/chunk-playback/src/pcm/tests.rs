@@ -185,6 +185,17 @@ fn silent_playback_skips_only_elapsed_samples_and_keeps_one_before_the_clock_is_
 }
 
 #[test]
+fn a_five_second_ring_asks_for_more_at_two_seconds() {
+    let mut p = output();
+    assert_eq!(p.step(Event::Setup, 0).span.count, 882_000);
+    p.step(Event::Begin, 0);
+    p.queue.append(352_804, 882_000, 0);
+    assert_eq!(p.step(Event::Request, 0).action, Action::None);
+    assert!(render(&mut p, 4, None).low);
+    assert_eq!(p.step(Event::Request, 0).action, Action::Read);
+}
+
+#[test]
 fn a_read_keeps_its_original_size_and_the_tail_returns_at_the_low_watermark() {
     let mut p = output();
     p.step(Event::Begin, 0);
