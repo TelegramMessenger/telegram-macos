@@ -1,4 +1,5 @@
-use crate::text::{after, cut_at, find, lowercased, split, starts_alone, until};
+use std::borrow::Cow;
+use crate::text::{after, cut_at, eq_lowercased, find, lowercased, lowercased_cow, split, starts_alone, until};
 use crate::{Link, Options};
 use telegram_characters::cluster_end;
 
@@ -20,11 +21,11 @@ pub struct Address<'a> {
 
 impl Address<'_> {
     fn is_scheme(&self, scheme: &str) -> bool {
-        self.scheme.is_some_and(|own| lowercased(own) == scheme)
+        self.scheme.is_some_and(|own| eq_lowercased(own, scheme))
     }
 
     fn is_host(&self, host: &str) -> bool {
-        self.host.is_some_and(|own| lowercased(own) == host)
+        self.host.is_some_and(|own| eq_lowercased(own, host))
     }
 
     fn is_web(&self) -> bool {
@@ -75,7 +76,15 @@ impl Address<'_> {
 }
 
 pub fn telegram_address(link: &str) -> String {
-    with_small_host(&with_whole_scheme(&with_small_scheme(link)))
+    let schemed = with_small_scheme(link);
+    let wholed = with_whole_scheme(&schemed);
+    match with_small_host(&wholed) {
+        Cow::Owned(out) => out,
+        Cow::Borrowed(_) => match wholed {
+            Cow::Owned(out) => out,
+            Cow::Borrowed(_) => schemed.into_owned(),
+        },
+    }
 }
 
 pub fn has_subdomain(link: &str) -> bool {
@@ -89,15 +98,18 @@ pub fn web_path(link: &str) -> Option<usize> {
 }
 
 pub fn without_subdomain(link: &str, host: Option<&str>, has_scheme: bool) -> Option<String> {
-    let [name, "t", "me"] = split(host?, '.').collect::<Vec<_>>()[..] else { return None };
-    let small = lowercased(name);
+    let mut parts = split(host?, '.');
+    let (Some(name), Some("t"), Some("me"), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
+        return None;
+    };
+    let small = lowercased_cow(name);
     let start = find(link, "://").filter(|_| has_scheme).map_or(0, |at| at + 3);
     let page = &link[start + until(&link[start..], &['/', '?', '#']).len()..];
     let page = if after(page, "/?").is_some() { &page[1..] } else { page };
     if small == "www" {
         return Some(format!("https://t.me{page}"));
     }
-    (name.len() > 1 && !RESERVED.contains(&small.as_str())).then(|| format!("https://t.me/{name}{page}"))
+    (name.len() > 1 && !RESERVED.contains(&small.as_ref())).then(|| format!("https://t.me/{name}{page}"))
 }
 
 fn clusters(text: &str) -> impl Iterator<Item = &str> {
@@ -109,38 +121,65 @@ fn clusters(text: &str) -> impl Iterator<Item = &str> {
     })
 }
 
-fn with_small_scheme(link: &str) -> String {
+fn with_small_scheme(link: &str) -> Cow<'_, str> {
     let scheme = cut_at(link, &[':']).map_or("", |at| &link[..at]);
-    let is_scheme = scheme.starts_with(char::is_alphabetic)
-        && clusters(scheme).nth(1).is_some()
-        && clusters(scheme).all(|part| part.starts_with(char::is_alphanumeric) || matches!(part, "+" | "-"));
-    if is_scheme { lowercased(scheme) + &link[scheme.len()..] } else { link.to_owned() }
+    let is_scheme = if scheme.is_ascii() {
+        let bytes = scheme.as_bytes();
+        bytes.len() >= 2
+            && bytes[0].is_ascii_alphabetic()
+            && bytes.iter().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'-'))
+    } else {
+        scheme.starts_with(char::is_alphabetic)
+            && clusters(scheme).nth(1).is_some()
+            && clusters(scheme).all(|part| part.starts_with(char::is_alphanumeric) || matches!(part, "+" | "-"))
+    };
+    if !is_scheme {
+        return Cow::Borrowed(link);
+    }
+    if scheme.is_ascii() {
+        if !scheme.bytes().any(|byte| byte.is_ascii_uppercase()) {
+            return Cow::Borrowed(link);
+        }
+        let mut out = link.to_owned();
+        out[..scheme.len()].make_ascii_lowercase();
+        return Cow::Owned(out);
+    }
+    Cow::Owned(lowercased(scheme) + &link[scheme.len()..])
 }
 
-fn with_whole_scheme(link: &str) -> String {
+fn with_whole_scheme(link: &str) -> Cow<'_, str> {
     match after(link, "tg:") {
-        Some(rest) if after(rest, "/").is_none() => format!("tg://{rest}"),
-        _ => link.to_owned(),
+        Some(rest) if after(rest, "/").is_none() => Cow::Owned(format!("tg://{rest}")),
+        _ => Cow::Borrowed(link),
     }
 }
 
-fn with_small_host(link: &str) -> String {
+fn with_small_host(link: &str) -> Cow<'_, str> {
     let start = match find(link, "://").filter(|&at| cut_at(link, &['/', '?', '#']).is_none_or(|end| at < end)) {
         Some(at) if matches!(&link[..at], "http" | "https") => at + 3,
-        Some(_) => return link.to_owned(),
+        Some(_) => return Cow::Borrowed(link),
         None => 0,
     };
     let authority = until(&link[start..], &['/', '?', '#']);
     let site = split(authority, '@').last().unwrap_or(authority);
     let host = until(site, &[':']);
-    let small = lowercased(host);
+    let small = lowercased_cow(host);
     let end = start + authority.len() - site.len() + host.len();
-    let length = if SITES.contains(&small.as_str()) {
+    let length = if SITES.contains(&small.as_ref()) {
         host.len()
     } else if small.ends_with(".t.me") && starts_alone(host, host.len() - 5) {
         5
     } else {
-        return link.to_owned();
+        return Cow::Borrowed(link);
     };
-    format!("{}{}{}", &link[..end - length], lowercased(&link[end - length..end]), &link[end..])
+    let target = &link[end - length..end];
+    if target.is_ascii() {
+        if !target.bytes().any(|byte| byte.is_ascii_uppercase()) {
+            return Cow::Borrowed(link);
+        }
+        let mut out = link.to_owned();
+        out[end - length..end].make_ascii_lowercase();
+        return Cow::Owned(out);
+    }
+    Cow::Owned(format!("{}{}{}", &link[..end - length], lowercased(target), &link[end..]))
 }

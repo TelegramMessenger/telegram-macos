@@ -1,5 +1,6 @@
+use std::borrow::Cow;
 use crate::text::{
-    clamped_number, decoded_value, duration, find, lowercased, poll_option, replaced, split, split_found,
+    clamped_number, decoded_value, duration, find, lowercased, poll_option, replaced_cow, split, split_found,
 };
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -20,7 +21,7 @@ impl Query {
                 continue;
             }
             let value = &part[key.len() + 1..];
-            let value = if is_form || name == "text" { &replaced(value, '+', " ") } else { value };
+            let value = if is_form || name == "text" { replaced_cow(value, '+', " ") } else { Cow::Borrowed(value) };
             query.values.push((name, decoded_value(value)));
         }
         query

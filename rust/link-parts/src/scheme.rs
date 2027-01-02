@@ -1,7 +1,7 @@
 use crate::action::{Action, chat_action, draft, media_action};
 use crate::query::Query;
 use crate::send_grams::{self, SendGrams};
-use crate::text::{after, cut_at, decoded, find, linked_number, linked_peer, until};
+use crate::text::{after, cut_at, decoded, find, is_found_at, linked_number, linked_peer, until};
 use crate::wallpaper::Wallpaper;
 use crate::web::{share, thread_link, topic_link};
 use crate::{Link, Named, Options, PRIVATE_PEER, SLUG_ROUTES};
@@ -69,7 +69,7 @@ pub fn scheme_link(whole: &str, options: Options) -> Option<Link> {
 }
 
 fn starts_with(text: &str, prefix: &str) -> bool {
-    text.starts_with(prefix) && find(&text[prefix.len() - 1..], &prefix[prefix.len() - 1..]) == Some(0)
+    text.starts_with(prefix) && is_found_at(text, prefix.len())
 }
 
 fn fragment_start(address: &str) -> usize {
