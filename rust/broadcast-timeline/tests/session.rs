@@ -254,6 +254,8 @@ fn a_play_that_ended_waits_for_no_join() {
     call.hears(Event::Mode { mode: Mode::None, keeps: true });
     assert!(call.player(0, Told::Rejoin { id: parts[0] }).contains(&Order::Player { play: 0, order: Asked::Rejoin }));
     assert!(call.hears(Event::Rtc { is_connected: true }).contains(&Order::Clear));
+    call.mode(Mode::Rtc);
+    assert_eq!(call.leaves(Mode::None, false).1, Some((false, false, Mode::None)));
     call.mode(Mode::Broadcast);
     let orders = call.mode(Mode::None);
     assert_eq!(orders[0], Order::Playing { is_playing: false });
@@ -397,5 +399,32 @@ fn the_ends_of_the_time_are_only_far_away() {
             }
             assert!(call.hears(Event::Stop).contains(&Order::Clear));
         }
+    }
+}
+
+fn rejoining() -> Call {
+    let mut call = Call::playing();
+    let asked = call.edge(0);
+    assert!(!asked.is_empty());
+    let orders = call.player(0, Told::Rejoin { id: asked[0] });
+    assert!(orders.iter().any(|order| matches!(order, Order::Player { order: Asked::Rejoin, .. })), "{orders:?}");
+    call
+}
+
+#[test]
+fn a_listener_loads_again_whatever_was_asked_during_the_new_join() {
+    for modes in [
+        vec![(Mode::None, false)],
+        vec![(Mode::None, false), (Mode::None, KEEPS)],
+        vec![(Mode::None, KEEPS)],
+        vec![(Mode::None, KEEPS), (Mode::None, false)],
+        vec![(Mode::None, KEEPS), (Mode::Rtc, false), (Mode::None, false)],
+    ] {
+        let mut call = rejoining();
+        for (mode, keeps) in &modes {
+            call.leaves(*mode, *keeps);
+        }
+        assert!(!loads(&call.mode(Mode::Broadcast)).is_empty(), "silent after {modes:?}");
+        assert_eq!(call.tick().1, Some((true, false, Mode::Broadcast)), "{modes:?}");
     }
 }

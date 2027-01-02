@@ -60,11 +60,10 @@ impl Session {
                 if self.is_rejoining && mode == Mode::None && !keeps {
                     return Order::Rest;
                 }
-                if std::mem::take(&mut self.is_rejoining) && mode == Mode::Broadcast {
+                let changes = self.handoff.set_mode(mode, keeps);
+                self.follow(changes, look);
+                if mode == Mode::Broadcast && std::mem::take(&mut self.is_rejoining) {
                     told = Told::Rejoined;
-                } else {
-                    let changes = self.handoff.set_mode(mode, keeps);
-                    self.follow(changes, look);
                 }
             }
             Event::Rtc { is_connected } => {
