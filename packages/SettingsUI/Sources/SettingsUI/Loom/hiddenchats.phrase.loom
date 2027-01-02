@@ -22,7 +22,7 @@ on appear() { barTitle = change ? "HiddenChats.Phrase.ChangeTitle" : "HiddenChat
 
 on appeared() { ui.focus("phrase") }
 
-func savePhrase() {
+exclusive on save() {
     let check = await account.checkHiddenPhrase()
     if check == "phrase" || check == "repeat" {
         ui.shake(check)
@@ -79,9 +79,9 @@ func changePhrase() {
     if open { ui.open("hiddenchats.phrase", ["change": true], "push") } else { ui.info(l10n("HiddenChats.Phrase.Closed")) }
 }
 
-on done() { savePhrase() }
+on done() { emit("save") }
 
-on submit(id) { savePhrase() }
+on submit(id) { emit("save") }
 
 on link(url) { ui.open("hiddenchats.about") }
 

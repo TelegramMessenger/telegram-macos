@@ -47,3 +47,12 @@ test "a second Delete while the question is open does not ask or delete the hidd
     expectCall("ui.confirm", count: 1)
     expectCall("account.deleteHiddenSpace", count: 1)
 }
+
+test "a second Done while the remember question is open does not ask or save twice" {
+    scenario("slowQuestion")
+    handle("done")
+    handle("submit", args: ["phrase"])
+    advance(100)
+    expectCall("ui.confirm", count: 1)
+    expectCall("account.saveHiddenPhrase", count: 1)
+}
