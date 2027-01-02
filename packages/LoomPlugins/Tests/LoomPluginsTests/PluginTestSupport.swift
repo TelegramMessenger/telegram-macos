@@ -62,6 +62,22 @@ extension LoomPageView {
     func emitPluginTest(_ name: String) { runtime.delegate?.loomRuntime(runtime, emitted: name, args: []) }
 }
 
+final class PluginTestWrites: TelegramWriteBackend {
+    private(set) var executed: [(operation: TelegramWriteOperation, values: [Value])] = []
+
+    func resolvePeerTitle(_ peerId: TelegramReadPeerID) -> String? { nil }
+    func canPinMessages(in peerId: TelegramReadPeerID) -> Bool { false }
+
+    func executeWrite(_ operation: TelegramWriteOperation, arguments: TelegramReadArguments, completion: @escaping (Result<TelegramWriteExecutionResult, TelegramAPIError>) -> Void) {
+        executed.append((operation, arguments.rawValues))
+        completion(.success(TelegramWriteExecutionResult(result: .null, undoPayload: TelegramWriteUndoPayload.make(operation, arguments: arguments, previous: .null))))
+    }
+
+    func executeUndo(originalOperation: TelegramWriteOperation, undoPayload: Value, completion: @escaping (Result<Value, TelegramAPIError>) -> Void) {
+        completion(.failure(TelegramAPIError(.undoUnavailable)))
+    }
+}
+
 final class PluginTestImages: LoomPluginHostImageProvider {
     private(set) var requests: [(key: String, update: (LoomPixelImage?) -> Void, completion: () -> Void)] = []
     func loadHostImage(_ handle: LoomPluginImageHandle, maxPixelSize: Int, update: @escaping (LoomPixelImage?) -> Void, completion: @escaping () -> Void) -> LoomImageRequest? {

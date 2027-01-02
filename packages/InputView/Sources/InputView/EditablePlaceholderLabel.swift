@@ -7,14 +7,13 @@ final class EditablePlaceholderLabel {
     let view: any LoomPageView
     private let hostText = LoomHostText(limit: 1, keepsTextForRegistration: true)
     private let inset: CGSize
-    private var inkOutset: CGSize = .zero
     private var line = (top: CGFloat.zero, height: CGFloat.zero)
     private var source: (text: LoomCoreTextBackend.Label, width: CGFloat, lineLimit: Int)?
 
     var isVisible: Bool { view.value(of: "visible")?.isTruthy == true }
     var isAnimated: Bool { view.value(of: "motion")?.asString != "none" }
 
-    var textFrame: CGRect { view.frame.insetBy(dx: inkOutset.width, dy: inkOutset.height) }
+    var textFrame: CGRect { view.frame.insetBy(dx: inset.width, dy: inset.height) }
 
     init?() {
         guard let document = EditableLoom.document("input.editable.placeholder") else { return nil }
@@ -40,27 +39,18 @@ final class EditablePlaceholderLabel {
                                       .double(Double(size.width)), .double(Double(line.height)), .int(Int(lineLimit)), .bool(rightToLeft), .bool(caret)])
         guard case let .record(position)? = view.value(of: "position"),
               let x = position["x"]?.asFiniteDouble, let y = position["y"]?.asFiniteDouble else { return nil }
-        return CGRect(origin: CGPoint(x: x, y: CGFloat(y) - line.top), size: size).insetBy(dx: -inkOutset.width, dy: -inkOutset.height)
+        return CGRect(origin: CGPoint(x: x, y: CGFloat(y) - line.top), size: size).insetBy(dx: -inset.width, dy: -inset.height)
     }
 
     func update(_ text: LoomCoreTextBackend.Label, width: CGFloat, lineLimit: Int) {
         if let source, source.text == text, source.width == width, source.lineLimit == lineLimit { return }
         source = (text, width, lineLimit)
         let linked = text.extractingLinks()
-        let shape = linked.label.layout(width: max(width, CGFloat.leastNonzeroMagnitude), lineLimit: lineLimit, alignment: .natural)
-        let content: Value
-        if let shape {
-            let generation = hostText.register("text", shape.withLinks(linked.links, paletteIdentity: view.theme.identity))
-            content = LoomHostText.spans(id: "text", generation: generation, text: text.string)
-        } else {
-            hostText.unregister("text")
-            content = .list([])
-        }
-        let origin = textFrame.origin
-        inkOutset = shape == nil ? .zero : inset
-        if let band = shape?.inkBand { line = band }
-        view.frame = CGRect(origin: origin, size: shape?.size ?? .zero).insetBy(dx: -inkOutset.width, dy: -inkOutset.height)
-        view.set("content", content)
+        guard let shape = linked.label.layout(width: max(width, CGFloat.leastNonzeroMagnitude), lineLimit: lineLimit, alignment: .natural) else { return }
+        let generation = hostText.register("text", shape.withLinks(linked.links, paletteIdentity: view.theme.identity))
+        if let band = shape.inkBand { line = band }
+        view.frame.size = CGSize(width: shape.size.width + 2 * inset.width, height: shape.size.height + 2 * inset.height)
+        view.set("content", LoomHostText.spans(id: "text", generation: generation, text: text.string))
         view.updateNow()
     }
 

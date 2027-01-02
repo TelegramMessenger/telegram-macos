@@ -87,8 +87,8 @@ on trimKey(id, name) {
     videoTrim.key(id, name)
 }
 
-on key(name) {
-    if trimFocus != "" && (name == "left" || name == "right") {
+on key(name, modifiers) {
+    if trimFocus != "" && (name == "left" || name == "right") && count(modifiers ?? []) == 0 {
         videoTrim.key(trimFocus, name)
     } else {
         ui.pass()

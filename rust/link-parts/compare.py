@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""The Swift parser before the crate beside the one that calls the crate: compare.py OUT LIBRARY_DIR [--old DIR] [--count N] [--seed N] [--jobs N]"""
+"""The Swift parser that reads the start of a link beside the one that leaves it to the crate: compare.py OUT LIBRARY_DIR [--old DIR] [--count N] [--seed N] [--jobs N]"""
 import argparse
 import random
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-BASE = "a52a732dda"
+BASE = "7701567eb5"
 parser = argparse.ArgumentParser()
 parser.add_argument("out", type=Path)
 parser.add_argument("library", type=Path)
@@ -90,20 +90,19 @@ while let line = readLine() {
         peerId: has(0) ? EnginePeer.Id(namespace: 0, id: ._internalFromInt64Value(7)) : nil, messageId: has(1) ? EngineMessage.Id(value: 9) : nil,
         urlAuthDomains: has(2) ? ["example.com", "t.me"] : [], hasContext: has(3), hasOpenInfo: has(4), hasHashtag: has(5), hasCommand: has(6),
         hasApplyProxy: has(7), confirm: has(8))
-    let plain = urlVars(with: link), form = urlVars(with: link, formEncoded: true)
-    let answers = [shown(parseInAppLink(link as NSString, options: options)), sorted(plain.0), "\(plain.1.sorted())", sorted(form.0), "\(form.1.sorted())", "\(proxySettings(from: link))"]
+    let plain = urlVars(with: link)
+    let answers = [shown(parseInAppLink(link as NSString, options: options)), sorted(plain.0), "\(plain.1.sorted())", "\(proxySettings(from: link))"]
     print(answers.joined(separator: " | ").unicodeScalars.map { $0.value < 32 || $0.value == 0x7F ? "\\\($0.value)" : String($0) }.joined())
 }
 """
 
-NAMES = ["BotInviteLink", "ContactTokenLink", "InAppSettingsSection", "LinkFields", "LinkParsing", "ParsedInAppLink", "TelegramHosts", "URLHelpers", "WallpaperLink"]
+OLD_NAMES = ["BotInviteLink", "ContactTokenLink"]
+NAMES = ["InAppSettingsSection", "LinkFields", "LinkParsing", "ParsedInAppLink", "TelegramHosts", "URLHelpers", "WallpaperLink"]
 
 
 def source(name, is_old):
     if not is_old:
         return (links / f"{name}.swift").read_text()
-    if name == "LinkFields":
-        return ""
     if args.old:
         return (args.old / f"{name}.swift").read_text()
     path = (links / f"{name}.swift").relative_to(packages.parent)
@@ -114,13 +113,12 @@ def build(name):
     is_old = name == "old"
     folder = out / name
     folder.mkdir(exist_ok=True)
-    texts = {word: source(word, is_old) for word in NAMES}
+    texts = {word: source(word, is_old) for word in NAMES + OLD_NAMES * is_old}
     texts["URLHelpers"] = texts["URLHelpers"].split("public func instantViewPage")[0]
     texts["HexColorLiteral"] = (packages / "Strings/Sources/ColorLiterals/HexColorLiteral.swift").read_text()
     texts["Stubs"] = STUBS
     texts["main"] = "import Foundation\n" + DRIVER
-    if not is_old:
-        texts["TelegramRust"] = (packages / "TelegramRust/Sources/TelegramRust/TelegramRust.swift").read_text()
+    texts["TelegramRust"] = (packages / "TelegramRust/Sources/TelegramRust/TelegramRust.swift").read_text()
     dropped = [f"import {word}\n" for word in ("SwiftSignalKit", "TelegramCore", "NetworkPrimitives", "Strings", "TelegramRust")]
     for word, text in texts.items():
         for line in dropped:
@@ -128,8 +126,7 @@ def build(name):
         (folder / f"{word}.swift").write_text(text)
     command = ["swiftc", "-O", "-swift-version", "5", "-module-name", "Links", "-o", out / f"{name}.run", *(folder / f"{word}.swift" for word in texts)]
     library = args.library.resolve()
-    if not is_old:
-        command += ["-I", header, f"-L{library}", "-ltelegram_rust", "-Xlinker", "-rpath", "-Xlinker", library]
+    command += ["-I", header, f"-L{library}", "-ltelegram_rust", "-Xlinker", "-rpath", "-Xlinker", library]
     subprocess.run(command, check=True)
 
 
@@ -164,6 +161,17 @@ def query(dice):
 
 def valid(dice):
     pick = dice.choice
+    at = lambda: pick(["", "", "", "", "u@", "u:p@", ":p@"])
+    port = lambda: pick(["", "", "", "", ":80", ":"])
+    host = lambda: pick(["t.me", "T.me", "telegram.me", "Telegram.DOG", "www.t.me", "WWW.T.ME", "durov.t.me", "Web.t.me", "a.b.t.me", "t.me.", "x.t.me", "пример.T.me", "example.com"])
+    scheme = lambda: pick(["https://", "http://", "HTTPS://", "", "//", "tg://", "tonsite://", "tg:", "ftp://", "İ://", "a://", "x+1:"])
+    name = lambda: pick(["durov_bot", "A" * 32, "A" * 33, "", "bad-name", "имя", "a%5Fb", "a/b", "a/", "XXXX:YYY", "XX%2FYY", "%zz", "a b", "e\u0301", "\u0301"])
+    if dice.random() < 0.3:
+        return pick([
+            lambda: f"{pick(['tg://', 'TG://', 'tg:', 'Tg:/'])}{at()}{pick(['botinvite', 'BotInvite', 'contact', 'CONTACT'])}{port()}{pick(['', '', '', '/', '/x'])}?{pick(['username', 'token', 'Token', 'username=x&username'])}={name()}{pick(['', '&free=', '&free=AB%2B', '&free', '&free&free=x', '&token=2', '&username=z', '&username', '#f'])}",
+            lambda: f"{scheme()}{at()}{host()}{port()}/{pick(['botinvite', 'botinvite/', 'contact/', 'contact', 'Contact/', 'botinvitex/', '/contact/'])}{name()}{pick(['', '?', '/'])}{pick(['', '', '?free=AB', '?free=', '?free', '?free=%zz', '&free=1', '#x', '?username=a'])}",
+            lambda: f"{scheme()}{at()}{host()}{port()}{pick(['', '/', '/?', '?', '#', '//'])}{pick(['', name(), 'start=1', 'boost', '12', 'a?start=x'])}",
+        ])()
     return pick([
         lambda: f"tg://proxy?server=a.b&port={pick(VALUES)}&secret={pick(VALUES)}", lambda: f"https://t.me/{pick(['proxy', 'socks', 'proxy/', 'socks/'])}?server={pick(VALUES)}&port=443&user={pick(VALUES)}&pass={pick(VALUES)}&secret=ee",
         lambda: f"tg://passport?bot_id=12&scope={pick(VALUES)}&public_key={pick(VALUES)}&callback_url={pick(VALUES)}&nonce={pick(VALUES)}&payload={pick(VALUES)}",

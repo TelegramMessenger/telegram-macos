@@ -98,11 +98,8 @@ func drawChatMessageImageFile(arguments: TransformImageArguments, data: ImageRen
     }
     let image = decode(data.fullSizeData, identity: data.fullSizeIdentity, transform: false)
     let blurred = image == nil ? decode(data.thumbnailData, identity: data.thumbnailIdentity, transform: true).flatMap { blurredMediaThumbnail($0, strong: false) } : nil
-    let rect = arguments.centered(arguments.mediaSize, scale: scale)
-    return arguments.layered(scale: scale, rect: rect, blurred: blurred, image: image, isHighQuality: data.fullSizeData != nil, quality: arguments.emptyColor == nil ? .medium : .automatic, blend: .normal) { drawing in
-        if arguments.underfills { drawing.fill(arguments.drawingRect, theme.colors.transparentBackground) }
-        if image != nil, arguments.emptyColor == nil { drawing.fill(rect, theme.colors.transparentBackground) }
-    }
+    return arguments.composed(PictureRule(under: .transparent, sharpness: .automaticWithEmptyColor, blending: .over), size: arguments.mediaSize, scale: scale,
+                              blurred: blurred, image: image, isHighQuality: data.fullSizeData != nil)
 }
 
 public func instantPageImageFile(account: Account, fileReference: FileMediaReference, scale: CGFloat) -> Signal<ImageDataTransformation, NoError> {
@@ -119,9 +116,7 @@ func drawInstantPageImageFile(arguments: TransformImageArguments, data: ImageRen
     let size = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
     let limit = Int(exactly: (max(size.width, size.height) * scale).rounded(.up)).flatMap { $0 > 0 ? $0 : nil }
     let image = data.fullSizeData.flatMap { bytes in limit.flatMap { isolatedCGImage(data: bytes, maxPixelSize: $0, sourceIdentity: data.fullSizeIdentity) } }
-    let rect = arguments.centered(size, scale: scale)
-    return arguments.picture(scale: scale) { drawing in
-        guard let image else { return }
+    return arguments.composed(PictureRule(blending: .over), size: size, scale: scale, image: image) { drawing, image, rect in
         if case let .color(color)? = arguments.emptyColor, isDarkTemplate(image) {
             drawing.isolated {
                 $0.mirror(vertically: true, about: CGPoint(x: rect.midX, y: rect.midY))

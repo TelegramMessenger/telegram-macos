@@ -336,3 +336,12 @@ test "a birthday without a suggestion is still picked by its day" {
     tap("day.27")
     expectCall("ui.done", count: 1)
 }
+
+test "Option or Command with the left and right keys is left to the window" {
+    handle("key", args: ["left", ["alt"]])
+    handle("key", args: ["left", ["cmd"]])
+    expect(displayYear == 2026 && displayMonth == 2)
+    expectCall("ui.pass", count: 2)
+    handle("key", args: ["left", []])
+    expect(displayYear == 2026 && displayMonth == 1)
+}

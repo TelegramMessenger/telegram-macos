@@ -12,3 +12,12 @@ test "the pane delegates arrows without changing selection" {
     handle("key", args: ["right"])
     expectCall("ui.publish", args: ["right"])
 }
+
+test "Option or Command with the arrows is left to the window, and Find still reaches the pane" {
+    handle("key", args: ["left", ["alt"]])
+    handle("key", args: ["right", ["cmd"]])
+    expectCall("ui.publish", count: 0)
+    expectCall("ui.pass", count: 2)
+    handle("key", args: ["search", ["cmd"]])
+    expectCall("ui.publish", args: ["search"], count: 1)
+}

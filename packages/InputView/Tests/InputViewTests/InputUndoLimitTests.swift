@@ -25,6 +25,9 @@ class InputUndoLimitTests: XCTestCase {
         XCTAssertEqual(first["text"]?.asString, "Message")
         XCTAssertGreaterThan(label.frame.width, 0)
 
+        input.placeholderString = LoomCoreTextBackend.Label(input: NSAttributedString(string: ""))
+        XCTAssertEqual(Set(container.subviews.map(ObjectIdentifier.init)), original)
+
         input.placeholderString = LoomCoreTextBackend.Label(input: NSAttributedString(string: "New message", attributes: [.font: LoomFont.systemFont(ofSize: 14)]))
         guard case let .record(updated)? = label.runtime.value(of: "content")?.asList?.first else { return XCTFail() }
         XCTAssertEqual(updated["text"]?.asString, "New message")

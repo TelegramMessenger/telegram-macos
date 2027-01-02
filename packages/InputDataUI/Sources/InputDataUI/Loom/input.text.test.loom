@@ -67,3 +67,24 @@ test "an optional folder link name can still be cleared" {
     handle("primary")
     expectCall("ui.done", args: [""])
 }
+
+test "spaces around a name are not a change to discard" {
+    set(text: "Aurora")
+    handle("appear")
+    expect(!hasDraft())
+    set(text: " Aurora  ")
+    expect(!hasDraft())
+    key("escape")
+    expectCall("navigate.back", count: 1)
+}
+
+test "a changed name is a draft until the first text is put back, ignoring spaces" {
+    set(text: "Aurora")
+    handle("appear")
+    set(text: "Aurora B")
+    expect(hasDraft())
+    key("escape")
+    expectCall("navigate.back", count: 0)
+    set(text: "  Aurora")
+    expect(!hasDraft())
+}

@@ -184,6 +184,23 @@ fn hidden_and_tracked_deleted_text_is_not_imported() {
 }
 
 #[test]
+fn nested_table_rows_do_not_repeat_the_break_for_older_readers() {
+    for fallback in ["", r"{\nonesttables\par}"] {
+        let data = document(&format!(
+            concat!(
+                r"June\par\intbl\itap2 Mon\nestcell Tue\nestcell{{\*\nesttableprops\nestrow}}{0}",
+                r"12\nestcell 13\nestcell{{\*\nesttableprops\nestrow}}{0}\itap1 July\cell\row"
+            ),
+            fallback
+        ));
+        for sanitized in [false, true] {
+            let text = rtf::read(&data, sanitized, |_| false).unwrap();
+            assert_eq!(text.text, "June\nMon\nTue\n12\n13\nJuly\n");
+        }
+    }
+}
+
+#[test]
 fn an_rtf_footnote_continuation_notice_is_not_body_text() {
     for (body, text) in [
         (r"{\ftncn\pard Continued on next page\par}Chapter 1", "Chapter 1"),

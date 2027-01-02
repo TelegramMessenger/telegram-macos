@@ -80,13 +80,16 @@ public final class GiftCraftMedia: LoomAudioAssetSource, LoomPageBackend {
         guard refs.count == ids.count, let first = selected.first, case let .unique(firstGift) = first.gift else { return reply(["outcome": "error", "kind": "generic"]) }
         guard firstGift.giftAddress == nil || context.appConfiguration.getBoolValue("stargifts_craft_minted_first_source", orElse: false) else { return reply(["outcome": "error", "kind": "firstSlot"]) }
         guard !crafting && !closed && outcome != nil else { return true }
+        let keys = selected.compactMap(\.gift.unique).map { PendingPurchases.Key(context.account, .slug("craft/\($0.slug)")) }
+        if keys.contains(where: PendingPurchases.shared.waits) { return reply(["outcome": "error", "kind": "pending"]) }
         crafting = true
         func consume() {
             craft.removeGifts(references: refs)
             profile.removeStarGifts(references: refs + ids.map { .slug(slug: $0) })
             Queue.mainQueue().after(1) { [weak craft] in craft?.reload() }
         }
-        _ = (craft.craft(references: refs) |> deliverOnMainQueue).startStandalone(next: { [self] result in
+        let request = keys.reduce(craft.craft(references: refs)) { signal, key in PendingPurchases.shared.payment(key, blocked: .fail(.generic)) { signal } }
+        _ = (request |> deliverOnMainQueue).startStandalone(next: { [self] result in
             consume()
             profile.insertStarGifts(gifts: [result])
             let item = finish(result)

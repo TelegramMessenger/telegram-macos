@@ -1170,7 +1170,7 @@ on crafted(r) {
         } else if r.kind == "firstSlot" {
             await ui.ask(firstSlotAlert())
         } else {
-            ui.toast(l10n("UnknownError"))
+            ui.toast(l10n(r.kind == "pending" ? "Monetization.Transaction.Pending" : "UnknownError"))
         }
     }
 }

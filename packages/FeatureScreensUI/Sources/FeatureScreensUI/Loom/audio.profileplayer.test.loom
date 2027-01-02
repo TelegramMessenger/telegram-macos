@@ -391,3 +391,21 @@ test "only the song that plays is the current one of the list" {
     set(playback: nil)
     expect(!isCurrent(["id": "t1"]) && !isCurrent([:]))
 }
+
+test "a held Left or Right skips one track, and Option or Command with them is left to the window" {
+    set(playbackData: ["track": ["trackId": "t2", "title": "Song", "previous": true, "next": true], "timeline": ["phase": "playing"]])
+    handle("change", args: ["playbackData"])
+    handle("key", args: ["right", [], false])
+    handle("key", args: ["right", [], true])
+    handle("key", args: ["right", [], true])
+    expectCall("audioPlayer.next", count: 1)
+    handle("key", args: ["left", [], false])
+    handle("key", args: ["left", [], true])
+    expectCall("audioPlayer.previous", count: 1)
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["left", ["alt"], false])
+    handle("key", args: ["right", ["cmd"], false])
+    expectCall("audioPlayer.previous", count: 1)
+    expectCall("audioPlayer.next", count: 1)
+    expectCall("ui.pass", count: 2)
+}

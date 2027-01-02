@@ -1,29 +1,18 @@
 import Foundation
+import TelegramRust
 
 public struct WidgetInboundRate {
     public static let maxMessagesPerSecond = 2000
     public static let maxBytesPerSecond = 32 << 20
 
-    private let maxMessages: Int
-    private let maxBytes: Int
-    private var windowStart: Double = 0
-    private var messages = 0
-    private var bytes = 0
+    private var state: [UInt8]
 
     public init(maxMessages: Int = WidgetInboundRate.maxMessagesPerSecond, maxBytes: Int = WidgetInboundRate.maxBytesPerSecond) {
-        self.maxMessages = maxMessages
-        self.maxBytes = maxBytes
+        state = WidgetRustRule.words([WidgetRustRule.u(maxMessages), WidgetRustRule.u(maxBytes), 0, 0, 0])
     }
 
     public mutating func allows(_ size: Int, now: Double) -> Bool {
-        if now - windowStart >= 1 {
-            windowStart = now
-            messages = 0
-            bytes = 0
-        }
-        messages += 1
-        bytes += size
-        return messages <= maxMessages && bytes <= maxBytes
+        WidgetRustRule.decide(.inboundRateAllows, &state, [WidgetRustRule.u(size), now.bitPattern]) ?? false
     }
 }
 
@@ -32,50 +21,69 @@ public final class WidgetMainBudget {
     public static let maxBytes = 64 << 20
 
     private let lock = NSLock()
-    private var blocks = 0
-    private var bytes = 0
-    private var tripped = false
+    private var state = [UInt8](repeating: 0, count: 17)
 
     public init() {}
 
-    public func trip() {
-        lock.lock()
-        tripped = true
-        lock.unlock()
-    }
-
-    public func take(_ size: Int) -> Bool {
+    private func sync<T>(_ body: () -> T) -> T {
         lock.lock()
         defer { lock.unlock() }
-        guard !tripped else {
-            return false
-        }
-        guard blocks + 1 <= Self.maxBlocks, bytes + size <= Self.maxBytes else {
-            tripped = true
-            return false
-        }
-        blocks += 1
-        bytes += size
-        return true
+        return body()
     }
 
-    public func give(_ size: Int) {
-        lock.lock()
-        blocks -= 1
-        bytes -= size
-        lock.unlock()
-    }
-
-    public var isTripped: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return tripped
-    }
+    public func trip() { sync { state[16] = 1 } }
+    public var isTripped: Bool { sync { state[16] != 0 } }
+    public func take(_ size: Int) -> Bool { step(.mainBudgetTake, size) }
+    public func give(_ size: Int) { _ = step(.mainBudgetGive, size) }
 
     public var pending: (blocks: Int, bytes: Int) {
-        lock.lock()
-        defer { lock.unlock() }
-        return (blocks, bytes)
+        sync {
+            var r = TelegramRustReader(state)
+            guard let blocks = r.i64(), let bytes = r.i64() else { return (0, 0) }
+            return (blocks, bytes)
+        }
+    }
+
+    private func step(_ op: WidgetRuleOp, _ size: Int) -> Bool {
+        sync {
+            guard let ok = WidgetRustRule.decide(op, &state, [WidgetRustRule.u(size)]) else {
+                state[16] = 1
+                return false
+            }
+            return ok
+        }
+    }
+}
+
+@_spi(WidgetRenderXPC)
+public struct WidgetDiagGate {
+    private var state = [UInt8](repeating: 0, count: 24)
+
+    public init() {}
+
+    public mutating func admit(now: Double) -> Bool {
+        WidgetRustRule.decide(.diagGateAdmit, &state, [now.bitPattern]) ?? false
+    }
+
+    public mutating func finish() {
+        _ = WidgetRustRule.step(.diagGateFinish, &state)
+    }
+}
+
+@_spi(WidgetRenderXPC)
+public enum WidgetInboundAdmission {
+    public static func allowsMessage(type: String?, eventType: String?, size: Int) -> Bool {
+        var input = WidgetRustRule.words([WidgetRustRule.u(size)])
+        input.append(eventType == "input" ? 1 : 0)
+        if let type, type.utf8.count <= 16 {
+            input.append(contentsOf: type.utf8)
+        }
+        return WidgetRustRule.check(.inboundMessageAllows, input)
+    }
+
+    public static func messageCost(sourceBytes: Int, payloadBytes: Int, nodes: Int, minimumSourceBytes: Int) -> Int? {
+        let input = WidgetRustRule.words([WidgetRustRule.u(sourceBytes), WidgetRustRule.u(payloadBytes), WidgetRustRule.u(nodes), WidgetRustRule.u(minimumSourceBytes)])
+        return WidgetRustRule.i64(.inboundMessageCost, input).flatMap { $0 >= 0 ? $0 : nil }
     }
 }
 
@@ -88,9 +96,7 @@ public struct WidgetHeldSizes<Message> {
 
     public init() {}
 
-    public var isEmpty: Bool {
-        return sizes.isEmpty
-    }
+    public var isEmpty: Bool { sizes.isEmpty }
 
     public mutating func hold(size message: Message) {
         received += 1
@@ -101,9 +107,7 @@ public struct WidgetHeldSizes<Message> {
     }
 
     public mutating func hold(answer message: Message) -> Bool {
-        guard !sizes.isEmpty else {
-            return false
-        }
+        guard !sizes.isEmpty else { return false }
         answers.append(message)
         return true
     }
@@ -111,13 +115,11 @@ public struct WidgetHeldSizes<Message> {
     public mutating func releaseSizes(upTo index: Int = .max) -> [Message] {
         let ready = sizes.filter { $0.index <= index }
         sizes.removeAll { $0.index <= index }
-        return ready.map { $0.message }
+        return ready.map(\.message)
     }
 
     public mutating func releaseAnswers() -> [Message] {
-        guard sizes.isEmpty else {
-            return []
-        }
+        guard sizes.isEmpty else { return [] }
         let ready = answers
         answers.removeAll()
         return ready

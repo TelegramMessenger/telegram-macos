@@ -35,8 +35,10 @@ on change(slot) {
     }
 }
 
-on key(name) {
-    if name == "return" { emit("primary") } else { ui.pass() }
+on key(name, modifiers, repeated) {
+    if name == "return" {
+        if !repeated { emit("primary") }
+    } else { ui.pass() }
 }
 
 on primary() {

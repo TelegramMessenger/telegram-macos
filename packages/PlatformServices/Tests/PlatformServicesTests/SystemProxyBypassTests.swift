@@ -15,8 +15,6 @@ final class SystemProxyBypassTests: XCTestCase {
 
         var recordedURLs: [URL] { lock.withLock { urls } }
 
-        func currentSettings() -> SystemProxySettings { SystemProxySettings() }
-
         func resolve(for url: URL) -> SystemProxyResolution {
             lock.withLock { urls.append(url) }
             return resolution
@@ -33,12 +31,7 @@ final class SystemProxyBypassTests: XCTestCase {
         XCTAssertEqual(IPAddressText.bracketed("[::1]"), "[::1]")
     }
 
-    func testUserInfoStrippingAndTargetURI() throws {
-        XCTAssertEqual(SystemProxyEndpoint.strippingUserInfo("socks5://user:pass@proxy:1080/path"), "socks5://proxy:1080/path")
-        XCTAssertEqual(SystemProxyEndpoint.strippingUserInfo("socks5://a@b:secret@[::1]:1080"), "socks5://[::1]:1080")
-        XCTAssertEqual(SystemProxyEndpoint.strippingUserInfo("http://proxy:8080/user@path"), "http://proxy:8080/user@path")
-        XCTAssertEqual(SystemProxyEndpoint.strippingUserInfo("socks5://proxy:1080"), "socks5://proxy:1080")
-
+    func testTargetURI() throws {
         let ipv6URL = try XCTUnwrap(URL(string: "wss://[2001:db8::1]:8443/chat?q=1"))
         let ipv6Target = try XCTUnwrap(SystemProxyTarget(ipv6URL))
         XCTAssertEqual(ipv6Target.uri(port: ipv6URL.port), "https://[2001:db8::1]:8443/")

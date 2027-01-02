@@ -18,7 +18,6 @@ final class SystemProxyFollowerTests: XCTestCase {
 
         func change() { changed?() }
 
-        func currentSettings() -> SystemProxySettings { SystemProxySettings() }
         func resolve(for url: URL) -> SystemProxyResolution { .unavailable }
         func resolve(for url: URL, completion: @escaping @Sendable (SystemProxyResolution) -> Void) {
             waiting[asked.count] = completion

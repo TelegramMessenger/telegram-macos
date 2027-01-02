@@ -1,13 +1,13 @@
 import Foundation
 
 public struct PlatformRemoteWidgetInput: Codable, Equatable {
-    public enum Kind: String, Codable, CaseIterable {
-        case down
-        case drag
-        case up
-        case move
-        case exit
-        case scroll
+    public enum Kind: UInt8, Codable, CaseIterable {
+        case down = 1
+        case drag = 2
+        case up = 3
+        case move = 4
+        case exit = 5
+        case scroll = 6
     }
 
     public var kind: Kind

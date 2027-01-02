@@ -219,3 +219,154 @@ fn geometry_snapshot_frames_and_bounded_text_boundaries() {
     assert_eq!(bounded_text_len("é🎁!".as_bytes(), 0), 0);
     assert_eq!(bounded_text_len("é🎁!".as_bytes(), -5), 0);
 }
+
+#[test]
+fn admission_rate_budget_and_diag_boundaries() {
+    let mut rate = InboundRate::default();
+    for bad_now in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -0.001, -1.0] {
+        assert!(!rate.allows(1, bad_now));
+    }
+    for _ in 0..MAX_RATE_MESSAGES {
+        assert!(rate.allows(1, 10.0));
+    }
+    assert!(!rate.allows(1, 10.0));
+    assert!(!rate.allows(1, 10.999999));
+    assert!(!rate.allows(1, 9.5));
+    assert!(rate.allows(1, 11.0));
+    assert!(!rate.allows(1, 10.999999));
+
+    let mut byte_rate = InboundRate::default();
+    assert!(byte_rate.allows(MAX_RATE_BYTES, 10.0));
+    assert!(!byte_rate.allows(1, 10.0));
+    assert!(byte_rate.allows(MAX_RATE_BYTES, 11.0));
+    assert!(!byte_rate.allows(1, 11.5));
+    assert!(!byte_rate.allows(MAX_RATE_BYTES + 1, 12.0));
+    assert!(!byte_rate.allows(1, 12.5));
+    assert!(byte_rate.allows(1, 13.0));
+
+    let mut zero_rate = InboundRate::new(0, 0);
+    assert!(!zero_rate.allows(0, 1.0));
+    assert!(InboundRate::from_raw(-1, 10, 0.0, 0, 0).is_none());
+    assert!(InboundRate::from_raw(10, -1, 0.0, 0, 0).is_none());
+    assert!(InboundRate::from_raw(10, 10, f64::NAN, 0, 0).is_none());
+    assert!(InboundRate::from_raw(10, 10, -1.0, 0, 0).is_none());
+
+    let mut block_budget = MainBudgetState::default();
+    for _ in 0..MAX_MAIN_BLOCKS {
+        assert!(block_budget.take(0));
+    }
+    assert!(!block_budget.tripped());
+    assert_eq!(block_budget.pending(), (MAX_MAIN_BLOCKS, 0));
+    assert!(!block_budget.take(0));
+    assert!(block_budget.tripped());
+    assert!(block_budget.give(0));
+    assert_eq!(block_budget.pending(), (MAX_MAIN_BLOCKS - 1, 0));
+    assert!(!block_budget.take(0));
+
+    let mut byte_budget = MainBudgetState::default();
+    assert!(byte_budget.take(MAX_MAIN_BYTES));
+    assert!(!byte_budget.tripped());
+    assert!(!byte_budget.take(1));
+    assert!(byte_budget.tripped());
+    assert!(byte_budget.give(MAX_MAIN_BYTES));
+    assert!(!byte_budget.give(1));
+    assert_eq!(byte_budget.pending(), (0, 0));
+
+    let mut over_byte_budget = MainBudgetState::default();
+    assert!(!over_byte_budget.take(MAX_MAIN_BYTES + 1));
+    assert!(over_byte_budget.tripped());
+    assert!(!over_byte_budget.give(0));
+    assert!(MainBudgetState::from_raw(-1, 0, 0).is_none());
+    assert!(MainBudgetState::from_raw(0, -1, 0).is_none());
+    assert!(MainBudgetState::from_raw((MAX_MAIN_BLOCKS + 1) as i64, 0, 0).is_none());
+    assert!(MainBudgetState::from_raw(0, (MAX_MAIN_BYTES + 1) as i64, 0).is_none());
+    assert!(MainBudgetState::from_raw(0, 0, 2).is_none());
+
+    for kind in [b"event".as_slice(), b"resize", b"gesture", b"size"] {
+        assert!(!allows_inbound_message(kind, false, 0));
+        assert!(allows_inbound_message(kind, false, 1));
+        assert!(allows_inbound_message(kind, false, MAX_EVENT_BYTES));
+        assert!(!allows_inbound_message(kind, false, MAX_EVENT_BYTES + 1));
+    }
+    assert!(!allows_inbound_message(b"event", true, 0));
+    assert!(allows_inbound_message(b"event", true, MAX_PLAIN_MESSAGE_BYTES));
+    assert!(!allows_inbound_message(b"event", true, MAX_PLAIN_MESSAGE_BYTES + 1));
+    assert!(!allows_inbound_message(b"other", false, 0));
+    assert!(allows_inbound_message(b"other", false, MAX_PLAIN_MESSAGE_BYTES));
+    assert!(!allows_inbound_message(b"other", false, MAX_PLAIN_MESSAGE_BYTES + 1));
+    assert!(!allows_inbound_message(b"", false, 0));
+    assert!(allows_inbound_message(b"", false, MAX_PLAIN_MESSAGE_BYTES));
+    assert!(!allows_inbound_message(b"", false, MAX_PLAIN_MESSAGE_BYTES + 1));
+    assert!(!allows_inbound_message(b"result", false, 0));
+    assert!(allows_inbound_message(b"result", false, MAX_RESULT_MESSAGE_BYTES));
+    assert!(!allows_inbound_message(b"result", false, MAX_RESULT_MESSAGE_BYTES + 1));
+
+    assert_eq!(admitted_message_cost(0, 0, 0, 0), None);
+    assert_eq!(admitted_message_cost(9, 0, 0, 10), None);
+    assert_eq!(admitted_message_cost(10, 0, 0, 10), Some(40));
+    assert_eq!(admitted_message_cost(10, 20, 3, 10), Some(20 * 4 + 3 * 64));
+    assert_eq!(admitted_message_cost(16 << 20, 0, 0, 1), Some(MAX_MAIN_BYTES));
+    assert_eq!(admitted_message_cost((16 << 20) + 1, 0, 0, 1), None);
+    assert_eq!(admitted_message_cost(16 << 20, 0, 1, 1), None);
+    assert_eq!(admitted_message_cost(1, 0, MAX_MAIN_BYTES / 64, 1), None);
+    assert_eq!(admitted_message_cost(16, 0, (MAX_MAIN_BYTES / 64) - 1, 1), Some(MAX_MAIN_BYTES));
+    assert_eq!(admitted_message_cost(17, 0, (MAX_MAIN_BYTES / 64) - 1, 1), None);
+    assert_eq!(admitted_message_cost(usize::MAX, 0, 0, 1), None);
+    assert_eq!(admitted_message_cost(1, 0, usize::MAX, 1), None);
+
+    let mut diag = DiagGate::default();
+    for bad_now in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1.0] {
+        assert!(!diag.admit(bad_now));
+    }
+    for _ in 0..MAX_PENDING_DIAGS {
+        assert!(diag.admit(10.0));
+    }
+    assert_eq!(diag.pending(), MAX_PENDING_DIAGS);
+    assert!(!diag.admit(10.0));
+    assert!(diag.finish());
+    assert_eq!(diag.pending(), MAX_PENDING_DIAGS - 1);
+    for _ in 0..(MAX_PENDING_DIAGS - 1) {
+        assert!(diag.finish());
+    }
+    assert!(!diag.finish());
+
+    let mut diag_rate = DiagGate::default();
+    for _ in 0..MAX_DIAGS_PER_SECOND {
+        assert!(diag_rate.admit(10.0));
+        assert!(diag_rate.finish());
+    }
+    assert!(!diag_rate.admit(10.0));
+    assert!(!diag_rate.admit(10.999999));
+    assert!(!diag_rate.admit(9.5));
+    assert!(diag_rate.admit(11.0));
+    assert!(DiagGate::from_raw(0.0, 0, (MAX_PENDING_DIAGS + 1) as u64).is_none());
+
+    let kind_exact = format!("{}{}", "a".repeat(MAX_DIAG_KIND_BYTES - 4), "🎁");
+    assert_eq!(kind_exact.len(), MAX_DIAG_KIND_BYTES);
+    assert_eq!(bounded_text_len(kind_exact.as_bytes(), MAX_DIAG_KIND_BYTES as i64), MAX_DIAG_KIND_BYTES);
+    let kind_split = format!("{}{}", "a".repeat(MAX_DIAG_KIND_BYTES - 2), "🎁");
+    assert_eq!(bounded_text_len(kind_split.as_bytes(), MAX_DIAG_KIND_BYTES as i64), MAX_DIAG_KIND_BYTES - 2);
+    let ks = MAX_DIAG_KIND_BYTES - 3;
+    assert_eq!(
+        bounded_text_window(MAX_DIAG_KIND_BYTES as i64, ks as i64, &kind_split.as_bytes()[ks..=MAX_DIAG_KIND_BYTES]),
+        Some(MAX_DIAG_KIND_BYTES - 2)
+    );
+
+    let detail_exact = format!("{}{}", "b".repeat(MAX_DIAG_DETAIL_BYTES - 4), "🎁");
+    assert_eq!(detail_exact.len(), MAX_DIAG_DETAIL_BYTES);
+    assert_eq!(bounded_text_len(detail_exact.as_bytes(), MAX_DIAG_DETAIL_BYTES as i64), MAX_DIAG_DETAIL_BYTES);
+    let detail_split = format!("{}{}", "b".repeat(MAX_DIAG_DETAIL_BYTES - 2), "🎁");
+    assert_eq!(bounded_text_len(detail_split.as_bytes(), MAX_DIAG_DETAIL_BYTES as i64), MAX_DIAG_DETAIL_BYTES - 2);
+    let ds = MAX_DIAG_DETAIL_BYTES - 3;
+    assert_eq!(
+        bounded_text_window(
+            MAX_DIAG_DETAIL_BYTES as i64,
+            ds as i64,
+            &detail_split.as_bytes()[ds..=MAX_DIAG_DETAIL_BYTES],
+        ),
+        Some(MAX_DIAG_DETAIL_BYTES - 2)
+    );
+    assert_eq!(bounded_text_window(10, 7, &[0x80, 0x80, 0x80, 0x80]), None);
+    assert_eq!(bounded_text_window(10, 6, &[b'a'; 4]), None);
+    assert_eq!(bounded_text_window(10, 7, &[b'a'; 3]), None);
+}

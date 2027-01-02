@@ -188,3 +188,12 @@ test "a new button without a label is not made" {
     handle("primary")
     expectCall("ui.done", count: 1)
 }
+
+test "a refused button moves the keyboard to the label or the address" {
+    set(label: "  ", actionKind: "url", actionText: "https://example.org")
+    handle("primary")
+    expectCall("ui.focus", args: ["label"], count: 1)
+    set(label: "Code", actionText: padEnd("https://example.org/", 1025, "a"))
+    handle("primary")
+    expectCall("ui.focus", args: ["url"], count: 1)
+}

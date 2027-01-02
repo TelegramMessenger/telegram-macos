@@ -89,3 +89,9 @@ test "each reason switch can toggle its own row" {
     tap("echo")
     expect(!hasDraft())
 }
+
+test "a comment that is too long moves the keyboard back to the field" {
+    set(comment: padEnd("", 300, "a"))
+    handle("primary")
+    expectCall("ui.focus", args: ["comment"], count: 1)
+}

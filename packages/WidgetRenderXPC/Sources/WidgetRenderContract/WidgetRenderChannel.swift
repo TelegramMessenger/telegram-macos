@@ -124,8 +124,10 @@ public enum WidgetRenderChannel {
         let body = message.body
         var input: [UInt8] = []
         input.reserveCapacity(20 + max(prefix, splitTail + 4))
-        input.append(littleEndian: message.kind); input.append(message.reply != nil ? 1 : 0)
-        input.append(littleEndian: UInt32(message.attachments.files.count)); input.append(littleEndian: UInt32(message.attachments.surfaces.count))
+        input.append(littleEndian: message.kind)
+        input.append(message.reply != nil ? 1 : 0)
+        input.append(littleEndian: UInt32(message.attachments.files.count))
+        input.append(littleEndian: UInt32(message.attachments.surfaces.count))
         if let frameSurface { input.append(frameSurface ? 1 : 0) }
         input.append(littleEndian: UInt64(body.count))
         if splitTail > 0 {
@@ -133,7 +135,8 @@ public enum WidgetRenderChannel {
             let i = body.startIndex
             let len = (Int(body[i]) << 24) | (Int(body[i + 1]) << 16) | (Int(body[i + 2]) << 8) | Int(body[i + 3])
             if len <= body.count - 4 - splitTail {
-                input.append(contentsOf: body[i ..< i + 4]); input.append(contentsOf: body[i + 4 + len ..< i + 4 + len + splitTail])
+                input.append(contentsOf: body[i ..< i + 4])
+                input.append(contentsOf: body[i + 4 + len ..< i + 4 + len + splitTail])
             }
         } else if prefix > 0 { input.append(contentsOf: body.prefix(prefix)) }
         return input
@@ -143,7 +146,8 @@ public enum WidgetRenderChannel {
         guard let kind = WidgetRenderServiceChannel.Kind(rawValue: message.kind) else { return false }
         let input = header(message, prefix: kind == .open ? 0 : kind.replyBytes, splitTail: kind == .open ? 20 : 0)
         guard let out = WidgetRustRule.call(.decodeServiceChannel, input, kind.replyBytes) else { return false }
-        var r = TelegramRustReader(out); let body = message.body
+        var r = TelegramRustReader(out)
+        let body = message.body
         switch kind {
         case .open:
             guard let reply = message.reply, let t = r.count(), let s = r.count(), let w = r.f64(), let sc = r.f64(), r.offset == out.count,
@@ -190,7 +194,8 @@ public enum WidgetRenderChannel {
         let surface = message.attachments.surfaces.first as? PlatformFrameSurface
         let input = header(message, frameSurface: surface != nil, prefix: kind == .diag ? 0 : kind.replyBytes, splitTail: kind == .diag ? 4 : 0)
         guard let out = WidgetRustRule.call(.decodeClientChannel, input, kind.replyBytes) else { return false }
-        var r = TelegramRustReader(out); let body = message.body
+        var r = TelegramRustReader(out)
+        let body = message.body
         switch kind {
         case .preparedMessage:
             guard let src = r.i64(), let n = r.count(), r.offset == out.count, let payload = WidgetRustRule.slice(body, 12, n) else { return false }

@@ -2,15 +2,6 @@ import Foundation
 import PlatformServices
 import TelegramRust
 
-private extension WidgetRemoteInput.Kind {
-    var wireTag: UInt8 { [.down: 1, .drag: 2, .up: 3, .move: 4, .exit: 5, .scroll: 6][self]! }
-    init?(wireTag: UInt8) {
-        let all: [Self] = [.down, .drag, .up, .move, .exit, .scroll]
-        guard (1 ... 6).contains(wireTag) else { return nil }
-        self = all[Int(wireTag - 1)]
-    }
-}
-
 public enum WidgetRenderOperation: UInt16, Equatable, CaseIterable {
     case decodePayload = 1, input = 4
     public var maximumRequestBytes: Int { self == .decodePayload ? 5 + WidgetRenderLimits.maxPayloadBytes : 62 }
@@ -53,7 +44,7 @@ public enum WidgetRenderRequest: Equatable {
             data.append(payload)
             return (.decodePayload, data)
         case let .input(e):
-            let raw = [e.kind.wireTag, e.precise ? 1 : 0] + WidgetRustRule.words([e.x.bitPattern, e.y.bitPattern, WidgetRustRule.u(e.clickCount), UInt64(e.modifiers), e.deltaX.bitPattern, e.deltaY.bitPattern, UInt64(e.phase), UInt64(e.momentumPhase)])
+            let raw = [e.kind.rawValue, e.precise ? 1 : 0] + WidgetRustRule.words([e.x.bitPattern, e.y.bitPattern, WidgetRustRule.u(e.clickCount), UInt64(e.modifiers), e.deltaX.bitPattern, e.deltaY.bitPattern, UInt64(e.phase), UInt64(e.momentumPhase)])
             return WidgetRustRule.call(.encodeInput, raw, 62).map { (.input, Data($0)) }
         }
     }
@@ -67,7 +58,7 @@ public enum WidgetRenderRequest: Equatable {
         case .input:
             guard let out = WidgetRustRule.call(.decodeInput, Array(body), 66) else { return nil }
             var r = TelegramRustReader(out)
-            guard let tag = r.u8(), let kind = WidgetRemoteInput.Kind(wireTag: tag), let precise = r.u8(), precise <= 1,
+            guard let tag = r.u8(), let kind = WidgetRemoteInput.Kind(rawValue: tag), let precise = r.u8(), precise <= 1,
                   let x = r.f64(), let y = r.f64(), let clicks = r.i64(), let modsRaw = r.u64(),
                   let dx = r.f64(), let dy = r.f64(), let phRaw = r.u64(), let momRaw = r.u64(),
                   r.offset == out.count,
@@ -117,7 +108,8 @@ public struct WidgetClientFrames: Equatable {
 
     public mutating func acceptFrame(number: Int, slot: Int, width: Double, height: Double, top: Double, sizes: Int) -> WidgetFrameGeometry? {
         guard let out = WidgetRustRule.call(.clientFramesAccept, state + WidgetRustRule.words([WidgetRustRule.u(number), WidgetRustRule.u(slot), width.bitPattern, height.bitPattern, top.bitPattern, WidgetRustRule.u(sizes)]), 128) else { return nil }
-        var r = TelegramRustReader(out); r.offset = 64
+        var r = TelegramRustReader(out)
+        r.offset = 64
         guard let last = r.i64(), let geometry = WidgetFrameGeometry(from: &r), r.offset == out.count else { return nil }
         state = Array(out.prefix(72))
         lastFrameNumber = last

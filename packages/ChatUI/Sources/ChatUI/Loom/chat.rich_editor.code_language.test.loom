@@ -32,3 +32,10 @@ test "padding the language does not change the code block" {
     expect(language == "python " && trim(language) == openedLanguage)
     expect(!hasDraft())
 }
+
+test "an over-limit language moves the keyboard back to the field" {
+    scenario("filled")
+    set(language: padEnd("", 31, "a"))
+    handle("primary")
+    expectCall("ui.focus", args: ["language"], count: 1)
+}

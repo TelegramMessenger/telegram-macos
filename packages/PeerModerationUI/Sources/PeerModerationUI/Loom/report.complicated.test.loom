@@ -191,3 +191,8 @@ test "a late success of an older request does not close the page over a newer on
     expectCall("ui.done", count: 0)
     expect(choice != nil)
 }
+
+test "a refused report comment moves the keyboard back to the field" {
+    tap("send")
+    expectCall("ui.focus", args: ["comment"], count: 1)
+}

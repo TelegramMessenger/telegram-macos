@@ -55,3 +55,13 @@ test "the ash canvas covers the whole sheet" {
     expect(element("ash").frame.y == 0)
     expect(element("ash").frame.height > element("slider").frame.y + element("slider").frame.height)
 }
+
+test "Option or Command with the arrows does not move the slider and is left to the window" {
+    handle("key", args: ["right", ["alt"], false])
+    handle("key", args: ["right", ["cmd"], false])
+    expect(state("target") == 0)
+    expectCall("ui.confirmSlide", count: 0)
+    expectCall("ui.pass", count: 2)
+    key("right")
+    expect(state("target") == 0.25)
+}

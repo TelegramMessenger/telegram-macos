@@ -27,7 +27,7 @@ class LineReplyTests(unittest.TestCase):
                 shutil.copyfile(ROOT / "rust" / name / "compare.py", path)
                 source = root / "packages/TelegramLinks/Sources/TelegramLinks"
                 source.mkdir(parents=True)
-                for file in ("BotInviteLink", "ContactTokenLink", "InAppSettingsSection", "LinkFields", "LinkParsing", "ParsedInAppLink", "TelegramHosts", "URLHelpers", "WallpaperLink"):
+                for file in ("InAppSettingsSection", "LinkFields", "LinkParsing", "ParsedInAppLink", "TelegramHosts", "URLHelpers", "WallpaperLink"):
                     (source / (file + ".swift")).write_text("")
                 for filename in ("Strings/Sources/ColorLiterals/HexColorLiteral.swift", "TelegramRust/Sources/TelegramRust/TelegramRust.swift", "InputView/Sources/ChatInputText/Portable/DateExtraction.swift", "InputView/Sources/ChatInputText/Portable/DateWithTime.swift"):
                     target = root / "packages" / filename

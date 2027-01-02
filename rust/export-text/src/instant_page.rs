@@ -1,7 +1,7 @@
 use crate::bodies::allowed;
 use crate::{Marks, escape};
 use std::borrow::Cow;
-use telegram_characters::{extends_the_last, joins_the_last};
+use telegram_characters::{extends_the_last, joins_the_last, shifted};
 
 pub enum RichText<'a> {
     Empty,
@@ -220,6 +220,13 @@ fn add_plain(text: &RichText<'_>, out: &mut String) {
     match text {
         RichText::Empty | RichText::Image => {}
         RichText::Plain(string) | RichText::Formula(string) | RichText::CustomEmoji(string) => out.push_str(string),
+        RichText::Styled(style @ (TextStyle::Subscript | TextStyle::Superscript), inner) => {
+            let plain = plain_text(inner);
+            match shifted(&plain, *style == TextStyle::Superscript) {
+                Some(shifted) => out.push_str(&shifted),
+                None => out.push_str(&plain),
+            }
+        }
         RichText::Styled(_, inner)
         | RichText::Url { text: inner, .. }
         | RichText::AutoUrl(inner)

@@ -30,15 +30,6 @@ public final class LinuxSystemProxy: PlatformSystemProxy, Sendable {
         self.queue = queue
     }
 
-    public func currentSettings() -> SystemProxySettings {
-        guard bus == nil else { return SystemProxySettings() }
-        let values = environment()
-        return SystemProxySettings(
-            proxy: Self.proxyValue(for: "https", in: values).map(SystemProxyEndpoint.strippingUserInfo),
-            proxyBypass: Self.noProxyValue(in: values)
-        )
-    }
-
     public func resolve(for url: URL) -> SystemProxyResolution {
         let request = LinuxProxyRequest()
         start(request, for: url)

@@ -75,6 +75,7 @@ on discarded() { ui.done() }
 on primary() {
     if !submitted && invalid() {
         ui.shake("amount")
+        ui.focus("amount")
     } else if !submitted {
         submitted = true
         ui.done(amount())

@@ -114,3 +114,11 @@ test "a tag rename with no answer gives the button back after 30 seconds" {
     expectCall("ui.info", count: 1)
     expectCall("ui.done", count: 0)
 }
+
+test "an oversized tag moves the keyboard back to the field" {
+    set(reaction: ["stars": true])
+    handle("appear")
+    type("label", "abcdefghijk😀")
+    handle("primary")
+    expectCall("ui.focus", args: ["label"], count: 1)
+}

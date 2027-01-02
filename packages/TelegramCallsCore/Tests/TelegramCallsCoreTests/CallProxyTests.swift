@@ -10,7 +10,6 @@ final class CallProxyTests: XCTestCase {
         private let answer: SystemProxyResolution?
         init(_ answer: SystemProxyResolution?) { self.answer = answer }
 
-        func currentSettings() -> SystemProxySettings { SystemProxySettings() }
         func resolve(for url: URL) -> SystemProxyResolution {
             XCTAssertNotNil(answer, "the system was asked for nothing")
             return answer ?? .unavailable
