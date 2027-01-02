@@ -26,6 +26,7 @@ on primary() {
     if !submitted {
         if utf16(language) > 30 {
             ui.shake("language")
+            ui.focus("language")
         } else {
             submitted = true
             ui.done(language)

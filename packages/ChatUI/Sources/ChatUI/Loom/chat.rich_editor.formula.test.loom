@@ -44,3 +44,9 @@ test "a second press does not insert the formula again" {
     expectCall("ui.done", args: ["x^2"], count: 1)
     expectCall("ui.done", count: 1)
 }
+
+test "a formula over the limit moves the keyboard back to the field" {
+    set(latex: join(range(1025), ""))
+    handle("primary")
+    expectCall("ui.focus", args: ["latex"], count: 1)
+}

@@ -19,6 +19,7 @@ on primary() {
     if !finished {
         if utf16(text) > 255 {
             ui.shake("comment")
+            ui.focus("comment")
         } else {
             finished = true
             ui.done(text)
