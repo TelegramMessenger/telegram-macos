@@ -678,6 +678,24 @@ test "unpinning from the menu shows Unpinned" {
     expectCall("ui.toast", args: ["Gift Unpinned"])
 }
 
+test "an old gift menu cannot flip a pin or the profile visibility that changed meanwhile" {
+    fixture("owned")
+    tap("actionsButton")
+    set(data: [...state("data"), "menu": [...state("data").menu, "pinned": true]])
+    handle("headerMenu", args: ["pin"])
+    expectCall("gifts.togglePin", count: 0)
+    expectCall("ui.toast", count: 0)
+    tap("actionsButton")
+    set(data: [...state("data"), "profileSaved": false])
+    handle("headerMenu", args: ["toggleVisibility"])
+    expectCall("gifts.toggleSaved", count: 0)
+    tap("actionsButton")
+    handle("headerMenu", args: ["toggleVisibility"])
+    expectCall("gifts.toggleSaved", count: 1)
+    handle("headerMenu", args: ["pin"])
+    expectCall("gifts.togglePin", args: ["current"], count: 1)
+}
+
 test "a seventh gift is not pinned" {
     fixture("owned")
     set(data: [...state("data"), "menu": [...state("data").menu, "pinnedOthers": 6]])

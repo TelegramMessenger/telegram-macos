@@ -47,6 +47,7 @@ state resalePending = false
 state loadingNext = false
 state menuMotion = nil
 state menuAction = true
+state menuShown = nil
 state data = [
     "ready": false,
     "mode": "quickLook",
@@ -584,7 +585,13 @@ on closeNow() {
     if canClose { ui.done() }
 }
 
-on headerMenu(id) { emit("performAction", id, true) }
+func staleChoice(id, shown) = shown != nil && ((id == "pin" && shown.pinned != data.menu?.pinned) || (id == "toggleVisibility" && shown.saved != data.profileSaved))
+
+on headerMenu(id) {
+    let shown = menuShown
+    menuShown = nil
+    if !staleChoice(id, shown) { emit("performAction", id, true) }
+}
 on tileAction(id) { emit("performAction", id, false) }
 
 on wearPremium(url) { navigate.premium("emojiStatus", true) }
@@ -1010,7 +1017,7 @@ GiftNftLayout(integrated: integratedGift(data)) {
                                     .busy(unlisting && menuAction)
                                     .tapOnPress()
                                     .accessibility(l10n("VoiceOver.Common.More"))
-                                    .onTap { if canClose { ui.menu("headerMenu", giftMenuItems(data), "", ["glassAnchor": "actionsButton"]) } }
+                                    .onTap { if canClose { menuShown = ["pinned": data.menu?.pinned, "saved": data.profileSaved]; ui.menu("headerMenu", giftMenuItems(data), "", ["glassAnchor": "actionsButton"]) } }
                                     .id("actionsButton")
                                 if unlisting && menuAction { RowSpinner().hitThrough() }
                             }.frame(width: 36, height: 36)

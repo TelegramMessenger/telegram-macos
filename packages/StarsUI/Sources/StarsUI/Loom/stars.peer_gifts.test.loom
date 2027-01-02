@@ -215,6 +215,18 @@ test "an old gift menu cannot undo a collection or pin change from another windo
     expectCall("gifts.togglePin", args: ["card"], count: 1)
 }
 
+test "an old gift menu cannot flip the profile visibility changed from another window" {
+    fixture("collections")
+    set(data: [...data, "selectedCollection": -1, "gifts": [["key": "card", "hasReference": true, "isUnique": true, "saved": true, "pinned": false, "collectionIds": [], "giftId": "9"]]])
+    handle("giftMenu", args: ["card"])
+    set(data: [...data, "gifts": [[...data.gifts[0], "saved": false]]])
+    handle("giftMenuPicked", args: ["visibility"])
+    expectCall("gifts.toggleSaved", count: 0)
+    handle("giftMenu", args: ["card"])
+    handle("giftMenuPicked", args: ["visibility"])
+    expectCall("gifts.toggleSaved", args: ["card"], count: 1)
+}
+
 test "the menu of a gift adds nothing to a full collection and still removes from it" {
     fixture("collections")
     set(collectionGiftsLimit: 2, menuGiftKey: "new", data: [...data, "gifts": [["key": "new", "collectionIds": [9]], ["key": "old", "collectionIds": [7]]]])
