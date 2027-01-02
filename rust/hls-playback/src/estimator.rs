@@ -12,17 +12,19 @@ pub struct Average {
     alpha: f64,
     raw: f64,
     weight: f64,
+    filled: f64,
 }
 
 impl Average {
     pub fn new(half_life: f64) -> Self {
-        Self { alpha: (0.5_f64.ln() / half_life).exp(), raw: 0.0, weight: 0.0 }
+        Self { alpha: (0.5_f64.ln() / half_life).exp(), raw: 0.0, weight: 0.0, filled: 0.0 }
     }
 
     pub fn sample(&mut self, weight: f64, value: f64) {
         let kept = self.alpha.powf(weight);
         self.raw = value * (1.0 - kept) + kept * self.raw;
         self.weight += weight;
+        self.filled = 1.0 - self.alpha.powf(self.weight);
     }
 
     pub fn weight(&self) -> f64 {
@@ -30,13 +32,13 @@ impl Average {
     }
 
     pub fn estimate(&self) -> f64 {
-        let filled = 1.0 - self.alpha.powf(self.weight);
-        if filled == 0.0 { self.raw } else { self.raw / filled }
+        if self.filled == 0.0 { self.raw } else { self.raw / self.filled }
     }
 
     /// The same estimate, as if one sample of this weight had given it.
     pub fn with_weight(&self, weight: f64) -> Self {
-        Self { alpha: self.alpha, raw: self.estimate() * (1.0 - self.alpha.powf(weight)), weight }
+        let filled = 1.0 - self.alpha.powf(weight);
+        Self { alpha: self.alpha, raw: self.estimate() * filled, weight, filled }
     }
 }
 

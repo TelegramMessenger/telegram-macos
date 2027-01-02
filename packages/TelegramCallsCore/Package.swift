@@ -139,8 +139,8 @@ let dependencies: [Package.Dependency] = [
 let targets: [Target] = [
     .target(name: "CallDeviceRouting"),
     .testTarget(name: "CallDeviceRoutingTests", dependencies: ["CallDeviceRouting"]),
-    .target(name: "BroadcastPlayback", dependencies: ["CallRules", .product(name: "TelegramRust", package: "TelegramRust")]),
-    .testTarget(name: "BroadcastPlaybackTests", dependencies: ["BroadcastPlayback", "CallRules"]),
+    .target(name: "BroadcastPlayback", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
+    .testTarget(name: "BroadcastPlaybackTests", dependencies: ["BroadcastPlayback"]),
     .target(
         name: "CallRules",
         dependencies: [.product(name: "ContentDigest", package: "BoundedInflate"), .product(name: "TelegramRust", package: "TelegramRust")] + engineModules,

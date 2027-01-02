@@ -232,7 +232,7 @@ pub struct Player {
     given: Vec<Part>,
 }
 
-fn end_of(timestamp_ms: i64) -> i64 {
+pub(crate) fn end_of(timestamp_ms: i64) -> i64 {
     timestamp_ms.saturating_add(PART_DURATION_MS)
 }
 
@@ -290,6 +290,10 @@ impl Player {
             let Some(work) = self.works.pop() else { return Order::Rest };
             self.work(work);
         }
+    }
+
+    pub fn is_done(&self) -> bool {
+        self.orders.is_empty() && self.works.is_empty()
     }
 
     fn take(&mut self, event: Event) {

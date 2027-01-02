@@ -1,3 +1,5 @@
+mod whole;
+
 use telegram_broadcast_timeline::{
     Format, Quality,
     player::{EDGE, Event, Look, Order, Part, Player},
@@ -218,8 +220,11 @@ pub fn replay(text: &str) -> (usize, Vec<String>) {
     for recording in text.split("= ").skip(1) {
         let recording = format!("= {recording}");
         count += 1;
-        if let Err(place) = Replay::run(recording.lines().collect()) {
-            different.push(format!("recording {count}, {place}"));
+        let lines: Vec<&str> = recording.lines().collect();
+        let name = lines[0].split_once(": ").map(|(_, name)| name);
+        let result = if name.is_some() { whole::Replay::run(lines) } else { Replay::run(lines) };
+        if let Err(place) = result {
+            different.push(format!("recording {} {count}, {place}", name.unwrap_or_default()));
         }
     }
     (count, different)
