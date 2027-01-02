@@ -247,3 +247,15 @@ test "recipient names render both marks beside a long title" {
     advance(20)
     expect(element("42.verification.frames").exists && element("42.status.frames").exists)
 }
+
+test "a second Remove of the greeting during the question does not ask or delete again" {
+    scenario("slowConfirmed")
+    set(data: ["saved": nil, "shortcut": ["id": 5, "count": 1]])
+    handle("shortcutRemoved", args: [5])
+    handle("shortcutRemoved", args: [5])
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("business.deleteQuickReplies", args: [[5]], count: 1)
+    advance(100)
+    expectCall("business.deleteQuickReplies", count: 1)
+}
