@@ -18,8 +18,8 @@ func attachmentEditRows(e) {
 }
 
 func attachmentBotAllowed(b, p) = b.inMenu && (
-    p.user ? b.all || b.user
-    : p.bot ? b.all || b.bot || (b.sameBot && b.matchesPeer)
+    p.bot ? b.all || b.bot || (b.sameBot && b.matchesPeer)
+    : p.user ? b.all || b.user
     : p.group || p.supergroup ? b.all || b.group
     : p.channel && !p.channelBansText ? b.all || b.channel
     : false
