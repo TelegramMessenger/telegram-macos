@@ -79,9 +79,13 @@ pub fn unpack_words(line: &[u8], kind: Kind, output: &mut [u16]) {
         Kind::Words { is_little_endian: true } => put(output, pairs.map(|pair| u16::from_le_bytes(*pair))),
         Kind::Words { .. } => put(output, pairs.map(|pair| u16::from_be_bytes(*pair))),
         Kind::Half { is_little_endian: true } => {
-            put(output, pairs.map(|pair| level(half(u16::from_le_bytes(*pair)))));
+            let levels = half_levels();
+            put(output, pairs.map(|pair| levels[usize::from(u16::from_le_bytes(*pair))]));
         }
-        Kind::Half { .. } => put(output, pairs.map(|pair| level(half(u16::from_be_bytes(*pair))))),
+        Kind::Half { .. } => {
+            let levels = half_levels();
+            put(output, pairs.map(|pair| levels[usize::from(u16::from_be_bytes(*pair))]));
+        }
         Kind::Longs { is_little_endian: true } => {
             put(output, longs.map(|word| shortened(u32::from_le_bytes(*word))));
         }
@@ -158,6 +162,15 @@ fn level(value: f32) -> u16 {
 #[inline(always)]
 fn short_level(value: f32) -> u16 {
     (value.clamp(0.0, 1.0) * 65535.0 + 0.5) as u16
+}
+
+/// `level(half(bits))` for every 16-bit pattern, built on first use.
+fn half_levels() -> &'static [u16; 1 << 16] {
+    static LEVELS: std::sync::OnceLock<Box<[u16; 1 << 16]>> = std::sync::OnceLock::new();
+    LEVELS.get_or_init(|| {
+        let levels: Box<[u16]> = (0..=u16::MAX).map(|bits| level(half(bits))).collect();
+        levels.try_into().expect("one level for each of the 65536 patterns")
+    })
 }
 
 fn half(value: u16) -> f32 {
