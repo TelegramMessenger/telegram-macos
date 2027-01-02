@@ -1,0 +1,2478 @@
+~1
+#1|no:1810:1:1:no;ja:11981:3:1000:ja;silero-vad:52717:1:37000000:silero-vad;tinylid:91068:3:0:tinylid;de,fr:23587:3:0:fr,de;en,ru:63060:2:130000001:en,ru|3600|1|-|1
+@0|en,ru:63061:1;ja:11981:1;no:1811:1;silero-vad:52717:1;tinylid:91069:1|en,nb-NO|en,ru,pt-BR|011
+100000 account 1
+ P
+ s
+=11 no:no:u:00;ja:ja:o:00;fr:de,fr:n:00;de:de,fr:n:00;en:en,ru:u:00;ru:en,ru:u:00|
+100000 network 1 1
+ R f1
+100000 alone 0
+100200 listed f1 de,fr:12777:3:130000001:de,fr;uk:9072:1:37000000:uk;de,fr:23587:3:0:fr,de;silero-vad:35286:1:0:silero-vad;tinylid:91068:3:0:tinylid;tinylid:91068:3:0:tinylid;no:1810:1:1:no
+ A
+ P
+=11 uk:uk:n:00;fr:de,fr:n:00;de:de,fr:n:00;no:no:u:00|
+106000 minute
+@0|en,ru:63061:0;ja:11981:1;no:1811:1;silero-vad:52717:1;tinylid:91069:1|en,nb-NO|en,ru,pt-BR|011
+106201 account 1
+ P
+ s
+112000 minute
+118000 minute
+124000 minute
+130000 minute
+136000 minute
+142000 minute
+@0|en,ru:63061:0;ja:11981:1;no:1811:1;silero-vad:52717:1;tinylid:91069:1|en,nb-NO|fr_FR,de|011
+143201 selected 0
+143502 asked w1 uk 1 1
+ F d1 uk
+ P
+ z 0
+@0|en,ru:63061:0;ja:11981:1;no:1811:1;silero-vad:52717:1;tinylid:91069:1|en,nb-NO|fr_FR,de|010
+=11 uk:uk:n:00;fr:de,fr:n:00;de:de,fr:n:00;no:no:u:00|uk=0
+143502 fetched d1 1
+ U d1 uk
+ p
+=11 uk:uk:n:00;fr:de,fr:n:00;de:de,fr:n:00;no:no:u:00|
+143502 asked w2 no 1 1
+ r g1 no
+144202 asked w3 uk 0 1
+ a w3 0
+148000 minute
+@0|en,ru:63061:0;ja:11981:1;no:1811:1;silero-vad:52717:1;tinylid:91069:1|en,nb-NO|es,zh|110
+150202 selected 0
+150202 asked w4 en,ru 0 1
+ a w4 0
+154000 minute
+160000 minute
+166000 minute
+172000 minute
+173502 left w1
+ a w1 0
+173502 left w2
+ a w2 0
+178000 minute
+181202 network 1 0
+181204 unpacked d1 1
+ C
+ S d1 uk
+@0|en,ru:63061:0;ja:11981:1;no:1811:1;silero-vad:52717:1;tinylid:91069:1;uk:9072:1|en,nb-NO|es,zh|110
+181204 stored d1 1
+ K uk
+ P
+=11 uk:uk:o:00;fr:de,fr:n:00;de:de,fr:n:00;no:no:u:00|
+184000 minute
+185234 wanted ru
+185465 asked w5 uk 0 1
+ a w5 1
+190000 minute
+191465 alone 1
+9191465 minute
+ R f2
+9191466 account 1
+ P
+ s
+9191466 alone 0
+9191566 network 1 1
+9194696 read g1 1
+ K no
+9197465 minute
+ R f3
+9203465 minute
+9209465 minute
+9215465 minute
+9221465 minute
+9225796 listed f2 de,fr:23587:3:0:fr,de;uk:9072:1:37000000:uk;en,es,pt:95586:1:0:pt,es,en;tinylid:91068:3:0:tinylid;no:1810:1:1:no;ja:75135:1:1000:ja;silero-vad:35286:1:0:silero-vad;en,ru:83733:2:130000001:ru,en
+9225826 arrived d1 0
+9225926 network 1 1
+9227026 listed f3 uk:40313:1:0:uk;no:1810:1:1:no;silero-vad:35286:1:0:silero-vad
+ A
+ P
+=11 uk:uk:u:00;no:no:u:00|
+9227027 alone 1
+ F d2 no
+ P
+9227057 fetched d2 1
+ U d2 no
+ p
+9227465 minute
+9233057 unpacked d2 1
+ C
+ S d2 no
+@0|en,ru:63061:0;ja:11981:1;no:1810:1;silero-vad:52717:1;tinylid:91069:1;uk:9072:1|en,nb-NO|es,zh|110
+9233057 stored d2 1
+ F d3 silero-vad
+ K no
+ P
+=11 uk:uk:u:00;no:no:o:00|
+@0|en,ru:63061:0;ja:11981:1;no:1810:1;silero-vad:52717:1;tinylid:91069:1;uk:9072:1|en,nb-NO|es,zh|100
+9233465 minute
+9239465 minute
+9245087 fetched d3 1
+ U d3 silero-vad
+ p
+9245465 minute
+9245787 asked w6 en,ru 1 1
+ a w6 0
+9251465 minute
+9257465 minute
+9257787 unpacked d3 1
+ C
+ S d3 silero-vad
+@0|en,ru:63061:0;ja:11981:1;no:1810:1;silero-vad:35286:1;tinylid:91069:1;uk:9072:1|en,nb-NO|es,zh|100
+9257787 stored d3 1
+ F d4 uk
+ L no
+ L uk
+ P
+9263465 minute
+9263787 wanted no
+ P
+9264487 fetched d4 1
+ U d4 uk
+ p
+9267587 paused ja
+9268287 account 1
+ C
+ P
+ s
+9269465 minute
+@0|en,ru:63061:0;ja:11981:1;no:1810:1;silero-vad:35286:1;tinylid:91069:1;uk:9072:1|en,zh,nb-NO,zh|es,zh|100
+9269688 network 1 1
+~2
+#1|silero-vad:30642:2:0:silero-vad;ja:20831:3:130000001:ja;en,ru:37391:1:1:en,ru;de,fr:48436:1:1000:fr,de;en,es,pt:29017:3:37000000:en,es,pt;uk:7329:2:1000:uk|86399|0|-|0
+@0|de,fr:48436:1;en,ru:37391:1;silero-vad:30643:1;uk:7330:1|en,nb-NO|es,nb-NO,fr_FR|110
+100000 account 1
+ P
+ s
+=11 ja:ja:n:00;en:en,ru:o:00;ru:en,ru:o:00;fr:de,fr:o:00;de:de,fr:o:00;es:en,es,pt:n:00;pt:en,es,pt:n:00;uk:uk:u:00|
+100000 network 1 0
+ R f1
+100000 alone 1
+100030 listed f1 ja:66427:1:130000001:ja;silero-vad:30642:2:0:silero-vad
+ A
+ F d1 ja
+ P
+=11 ja:ja:n:00|ja=0
+100130 asked w1 tinylid 0 1
+ a w1 0
+100830 network 1 1
+100830 arrived d1 0
+101530 asked w2 en,es,pt 0 1
+ a w2 0
+101530 arrived d1 130000006
+ P
+ p
+=11 ja:ja:n:00|ja=3ff0000000000000
+102930 arrived d1 130650006
+ P
+ p
+102930 network 1 0
+102931 network 1 1
+103931 arrived d1 131950006
+ P
+ p
+103961 network 1 1
+106000 minute
+107061 asked w3 xx 1 1
+ a w3 0
+110161 fetched d1 1
+ U d1 ja
+ p
+=11 ja:ja:n:00|
+112000 minute
+116161 wanted de
+116161 paused zh
+116561 network 1 1
+118000 minute
+@0|de,fr:48436:1;en,ru:37391:1;silero-vad:30643:1;uk:7330:1|en,nb-NO||110
+119691 selected 1
+119691 asked w4 tinylid 0 1
+ a w4 0
+119691 unpacked d1 0
+ C
+ F d2 silero-vad
+ P
+ R f2
+=11 ja:ja:n:01|
+119691 arrived d2 0
+119691 asked w5 en,es,pt 1 1
+ a w5 0
+119691 arrived d2 0
+119791 wanted zh
+119791 asked w6 ja 0 1
+ a w6 0
+124000 minute
+125791 wanted en
+130000 minute
+132491 asked w7 en,ru 0 1
+ a w7 0
+133491 unlisted f2
+134191 asked w8 xx 1 1
+ a w8 0
+134221 wanted uk
+136000 minute
+142000 minute
+148000 minute
+154000 minute
+160000 minute
+@0|de,fr:48436:1;en,ru:37391:1;silero-vad:30643:1;uk:7330:1|en,nb-NO||100
+166000 minute
+171222 asked w9 en,es,pt 1 0
+ a w9 0
+172000 minute
+174422 wanted de
+177522 fetched d1 1
+178000 minute
+178322 unpacked d1 1
+181422 asked w10 xx 1 1
+ a w10 0
+182422 asked w11 no 0 1
+ a w11 0
+182452 arrived d2 0
+184000 minute
+184452 network 1 0
+ C
+187552 asked w12 en,ru 1 1
+ a w12 0
+9187552 minute
+ R f3
+9187552 network 1 1
+ F d3 silero-vad
+ P
+9187652 fetched d3 1
+ U d3 silero-vad
+ p
+9187652 asked w13 tinylid 0 1
+ a w13 0
+9188352 listed f3 en,es,pt:55724:1:1:pt,es,en;ja:16366:3:1:ja;uk:85710:2:130000001:uk;silero-vad:30642:2:0:silero-vad;no:50471:3:0:no;de,fr:29552:3:37000000:fr,de;tinylid:29141:1:130000001:tinylid
+ A
+ P
+=11 pt:en,es,pt:n:00;es:en,es,pt:n:00;en:en,es,pt:n:00;ja:ja:n:00;uk:uk:u:00;no:no:n:00;fr:de,fr:u:00;de:de,fr:u:00|
+18188352 minute
+ R f4
+18188352 refresh
+27188352 minute
+27188352 unpacked d3 1
+ C
+ S d3 silero-vad
+@0|de,fr:48436:1;en,ru:37391:1;silero-vad:30642:1;uk:7330:1|en,nb-NO||100
+27188352 stored d3 1
+ F d4 de,fr
+ P
+~3
+#1|en,ru:32542:3:0:ru,en;tinylid:83168:3:0:tinylid;uk:12738:3:0:uk;silero-vad:47195:2:1000:silero-vad|86399|1|4000|0
+@0|en,ru:32543:1|en,ja,en||100
+100000 account 1
+ P
+ s
+=11 ru:en,ru:u:00;en:en,ru:u:00;uk:uk:n:00|
+100000 network 1 1
+100000 alone 1
+ F d1 silero-vad
+ P
+=11 ru:en,ru:u:00;en:en,ru:u:00;uk:uk:n:00|de,fr=0;en,es,pt=0;en,ru=0;ja=0;no=0;uk=0
+100031 asked w1 ja 0 1
+ a w1 0
+100031 refresh
+ R f1
+@0|en,ru:32543:1|en,ja,en||110
+100831 paused ru
+ P
+=11 ru:en,ru:p0:00;en:en,ru:u:00;uk:uk:n:00|de,fr=0;en,es,pt=0;en,ru=0;ja=0;no=0;uk=0
+100832 listed f1 uk:53196:2:37000000:uk;en,ru:84826:1:0:en,ru;en,es,pt:4507:2:1000:pt,es,en;silero-vad:23561:3:0:silero-vad;ja:93386:1:1000:ja;tinylid:83168:3:0:tinylid
+ A
+ C
+ F d2 silero-vad
+ P
+=11 uk:uk:n:00;en:en,ru:u:00;ru:en,ru:u:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;ja:ja:n:00|de,fr=0;en,es,pt=0;en,ru=0;ja=0;no=0;uk=0
+@-100000|en,ru:32543:1|en,nb-NO,nb-NO||110
+104134 fetched d2 1
+ U d2 silero-vad
+ p
+=11 uk:uk:n:00;en:en,ru:u:00;ru:en,ru:u:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;ja:ja:n:00|
+104265 wanted de
+106000 minute
+110365 wanted no
+110367 unpacked d2 1
+ C
+ S d2 silero-vad
+@-100000|en,ru:32543:1;silero-vad:23561:1|en,nb-NO,nb-NO||110
+110367 stored d2 1
+ F d3 tinylid
+ P
+110567 fetched d3 1
+ U d3 tinylid
+ p
+110797 paused en
+ P
+=11 uk:uk:n:00;en:en,ru:p0:00;ru:en,ru:u:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;ja:ja:n:00|
+112000 minute
+112198 asked w2 en,es,pt 0 0
+ a w2 0
+115498 network 0 0
+ C
+118000 minute
+118628 paused de
+124000 minute
+124828 asked w3 en,ru 1 1
+ r g1 en,ru
+127828 left w3
+ a w3 0
+128628 asked w4 uk 0 1
+ a w4 0
+130000 minute
+134628 wanted ru
+ P
+=11 uk:uk:n:00;en:en,ru:u:00;ru:en,ru:u:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;ja:ja:n:00|
+136000 minute
+142000 minute
+148000 minute
+154000 minute
+160000 minute
+166000 minute
+168928 account 1
+ P
+ s
+172000 minute
+172028 network 1 0
+172028 refresh
+ R f2
+173058 listed f2 en,ru:84826:1:0:en,ru;de,fr:12620:1:130000001:de,fr;en,es,pt:4507:2:1000:pt,es,en;silero-vad:23561:3:0:silero-vad;en,es,pt:4507:2:1000:pt,es,en
+ A
+ P
+=11 en:en,ru:u:00;ru:en,ru:u:00;de:de,fr:n:00;fr:de,fr:n:00;pt:en,es,pt:n:00;es:en,es,pt:n:00|
+173088 wanted de
+ F d4 de,fr
+ P
+=11 en:en,ru:u:00;ru:en,ru:u:00;de:de,fr:d0:10;fr:de,fr:n:10;pt:en,es,pt:n:00;es:en,es,pt:n:00|de,fr=0
+173088 arrived d4 1300000
+ p
+=11 en:en,ru:u:00;ru:en,ru:u:00;de:de,fr:d3f847ae14509751c:10;fr:de,fr:n:10;pt:en,es,pt:n:00;es:en,es,pt:n:00|de,fr=3f847ae14509751c
+173788 read g1 1
+ K en,ru
+174488 arrived d4 130000001
+ P
+ p
+=11 en:en,ru:u:00;ru:en,ru:u:00;de:de,fr:d3ff0000000000000:10;fr:de,fr:n:10;pt:en,es,pt:n:00;es:en,es,pt:n:00|de,fr=3ff0000000000000
+174688 network 1 1
+178000 minute
+180688 alone 1
+180689 arrived d4 130650001
+ P
+ p
+180689 asked w5 en,ru 1 1
+ a w5 1
+184000 minute
+186689 network 0 1
+ C
+=11 en:en,ru:u:00;ru:en,ru:u:00;de:de,fr:n:00;fr:de,fr:n:00;pt:en,es,pt:n:00;es:en,es,pt:n:00|
+189789 arrived d4 130650001
+189819 alone 1
+~4
+#1||-|0|-|0
+@0||en,zh,ru,zh|ja,zh|100
+100000 account 1
+ P
+ s
+=00 |
+100000 network 1 0
+ R f1
+100000 alone 1
+@0||en,zh,ru,zh|pt-BR|000
+101000 selected 1
+106000 minute
+107000 listed f1 silero-vad:10923:2:1:silero-vad;tinylid:88798:3:130000001:tinylid;en,ru:42021:3:1000:en,ru;de,fr:29713:1:1000:de,fr;uk:41108:2:1:uk
+ A
+ P
+=10 en:en,ru:n:00;ru:en,ru:n:00;de:de,fr:n:00;fr:de,fr:n:00;uk:uk:n:00|
+107001 asked w1 en,es,pt 0 1
+ a w1 0
+@0||en,zh,ru,zh|pt-BR|010
+112000 minute
+112102 asked w2 de,fr 0 1
+ F d1 silero-vad
+ P
+=11 en:en,ru:n:00;ru:en,ru:n:00;de:de,fr:n:00;fr:de,fr:n:00;uk:uk:n:00|de,fr=0;en,es,pt=0;en,ru=0;ja=0;no=0;uk=0
+112102 asked w3 tinylid 1 1
+112303 fetched d1 1
+ U d1 silero-vad
+ p
+=11 en:en,ru:n:00;ru:en,ru:n:00;de:de,fr:n:00;fr:de,fr:n:00;uk:uk:n:00|
+@0||en,zh,ru,zh|es,zh,fr_FR|110
+113003 selected 0
+113003 alone 1
+116103 paused no
+118000 minute
+119203 paused en
+ P
+=11 en:en,ru:p0:00;ru:en,ru:n:00;de:de,fr:n:00;fr:de,fr:n:00;uk:uk:n:00|
+120203 asked w4 xx 1 0
+ a w4 0
+120203 wanted zh
+120204 asked w5 uk 0 1
+121205 asked w6 de,fr 1 1
+121205 asked w7 en,es,pt 1 1
+ a w7 0
+123204 left w5
+ a w5 0
+124000 minute
+124205 left w6
+ a w6 0
+125506 asked w8 uk 1 1
+125507 deleted
+ C
+ P
+ X
+ a w2 0
+ a w3 0
+ a w8 0
+ z 1
+@0||en,zh,ru,zh|es,zh,fr_FR|111
+=10 en:en,ru:n:00;ru:en,ru:n:00;de:de,fr:n:00;fr:de,fr:n:00;uk:uk:n:00|
+128607 network 1 1
+128607 fetched d1 1
+130000 minute
+134607 arrived d1 0
+136000 minute
+137707 asked w9 en,ru 0 1
+ F d2 silero-vad
+ P
+=11 en:en,ru:n:00;ru:en,ru:n:00;de:de,fr:n:00;fr:de,fr:n:00;uk:uk:n:00|de,fr=0;en,es,pt=0;en,ru=0;ja=0;no=0;uk=0
+142000 minute
+144407 arrived d2 0
+147507 wanted zh
+147508 fetched d2 0
+ C
+ P
+ R f2
+ a w9 0
+=10 en:en,ru:n:00;ru:en,ru:n:00;de:de,fr:n:00;fr:de,fr:n:00;uk:uk:n:00|
+147509 listed f2 en,es,pt:75593:1:1000:en,es,pt;silero-vad:10923:2:1:silero-vad;uk:41108:2:1:uk;de,fr:29713:1:1000:de,fr;ja:17581:1:0:ja;en,ru:52746:3:37000000:ru,en;tinylid:88798:3:130000001:tinylid
+ A
+ P
+=10 en:en,es,pt:n:00;es:en,es,pt:n:00;pt:en,es,pt:n:00;uk:uk:n:00;de:de,fr:n:00;fr:de,fr:n:00;ja:ja:n:00;ru:en,ru:n:00|
+148000 minute
+148310 unpacked d1 1
+154000 minute
+154310 wanted es
+ F d3 silero-vad
+ P
+ z 0
+@0||en,zh,ru,zh|es,zh,fr_FR|110
+=11 en:en,es,pt:n:10;es:en,es,pt:d0:10;pt:en,es,pt:n:10;uk:uk:n:00;de:de,fr:n:00;fr:de,fr:n:00;ja:ja:n:00;ru:en,ru:n:00|de,fr=0;en,es,pt=0;en,ru=0;ja=0;no=0;uk=0
+154310 fetched d3 1
+ U d3 silero-vad
+ p
+=11 en:en,es,pt:n:10;es:en,es,pt:d0:10;pt:en,es,pt:n:10;uk:uk:n:00;de:de,fr:n:00;fr:de,fr:n:00;ja:ja:n:00;ru:en,ru:n:00|
+@0||en,zh,ru,zh||110
+154311 selected 1
+154741 asked w10 no 0 1
+ a w10 0
+157841 unpacked d3 0
+ C
+ F d4 tinylid
+ P
+ R f3
+158541 fetched d4 1
+ U d4 tinylid
+ p
+160000 minute
+164541 unpacked d4 1
+ C
+ S d4 tinylid
+@0|tinylid:88798:1|en,zh,ru,zh||110
+164541 stored d4 1
+ K tinylid
+ P
+=11 en:en,es,pt:n:00;es:en,es,pt:n:00;pt:en,es,pt:n:00;uk:uk:n:00;de:de,fr:n:00;fr:de,fr:n:00;ja:ja:n:00;ru:en,ru:n:00|
+166000 minute
+170542 paused es
+ P
+172000 minute
+173672 wanted ru
+ P
+173972 asked w11 tinylid 1 1
+ a w11 1
+174002 asked w12 no 0 1
+ a w12 0
+~5
+#1|tinylid:30672:3:1000:tinylid;uk:51326:1:1:uk;silero-vad:96911:3:0:silero-vad;ja:17463:2:37000000:ja;no:261:2:1:no;en,ru:86873:3:37000000:ru,en|80000|1|-|0
+@0|en,ru:86873:1;ja:17463:1;silero-vad:96911:1;tinylid:30672:1;uk:51326:1|en|zh,es|100
+100000 account 1
+ P
+ s
+=11 uk:uk:o:00;ja:ja:o:00;no:no:n:00;ru:en,ru:o:00;en:en,ru:o:00|
+100000 network 1 1
+100000 alone 1
+100100 asked w1 tinylid 0 1
+ r g1 tinylid
+103100 left w1
+ a w1 0
+106000 minute
+112000 minute
+112100 network 1 1
+118000 minute
+118100 asked w2 de,fr 0 1
+ a w2 0
+121200 wanted ru
+ P
+@0|en,ru:86873:1;ja:17463:1;silero-vad:96911:1;tinylid:30672:1;uk:51326:1|en|zh,nb-NO,ja|000
+121900 selected 1
+ F d1 no
+ P
+=11 uk:uk:o:00;ja:ja:o:00;no:no:n:00;ru:en,ru:o:00;en:en,ru:o:00|no=0
+9121900 minute
+ R f1
+9121900 asked w3 de,fr 1 1
+ a w3 0
+18121900 minute
+18121900 read g1 1
+ K tinylid
+18125000 fetched d1 1
+ U d1 no
+ p
+=11 uk:uk:o:00;ja:ja:o:00;no:no:n:00;ru:en,ru:o:00;en:en,ru:o:00|
+18125100 unpacked d1 0
+ C
+ P
+=11 uk:uk:o:00;ja:ja:o:00;no:no:n:01;ru:en,ru:o:00;en:en,ru:o:00|
+18125200 listed f1 silero-vad:1385:2:130000001:silero-vad;en,es,pt:27002:1:0:en,es,pt;no:261:2:1:no;ja:17463:2:37000000:ja;uk:51326:1:1:uk;tinylid:30672:3:1000:tinylid;no:261:2:1:no
+ A
+ F d2 silero-vad
+ P
+=11 en:en,es,pt:n:00;es:en,es,pt:n:00;pt:en,es,pt:n:00;no:no:n:00;ja:ja:o:00;uk:uk:o:00|
+18125230 arrived d2 0
+18127900 minute
+ R f2
+18131230 wanted ru
+18133900 minute
+18137230 asked w4 no 1 0
+ a w4 0
+18139900 minute
+18140330 listed f2 en,es,pt:12828:1:1000:en,es,pt;ja:26917:2:1000:ja;en,ru:10148:2:1000:ru,en;en,ru:31695:2:0:ru,en;silero-vad:1385:2:130000001:silero-vad;de,fr:89433:2:1000:de,fr
+ A
+ P
+=11 en:en,ru:u:00;es:en,es,pt:n:00;pt:en,es,pt:n:00;ja:ja:u:00;ru:en,ru:u:00;de:de,fr:n:00;fr:de,fr:n:00|
+18140331 fetched d2 1
+ U d2 silero-vad
+ p
+18145900 minute
+18146331 asked w5 ja 1 1
+ r g2 ja
+18147331 left w5
+ a w5 0
+18147431 wanted de
+ P
+=11 en:en,ru:u:00;es:en,es,pt:n:00;pt:en,es,pt:n:00;ja:ja:u:00;ru:en,ru:u:00;de:de,fr:d0:10;fr:de,fr:n:10|
+18151900 minute
+18157900 minute
+18163900 minute
+18169900 minute
+18175900 minute
+18178431 asked w6 en,es,pt 0 0
+ a w6 0
+18178431 unpacked d2 1
+ C
+ S d2 silero-vad
+@0|en,ru:86873:1;ja:17463:1;silero-vad:1385:1;tinylid:30672:1;uk:51326:1|en|zh,nb-NO,ja|000
+18178431 stored d2 1
+ F d3 de,fr
+ P
+=11 en:en,ru:u:00;es:en,es,pt:n:00;pt:en,es,pt:n:00;ja:ja:u:00;ru:en,ru:u:00;de:de,fr:d0:10;fr:de,fr:n:10|de,fr=3fefffefde416bea
+18181900 minute
+18184431 asked w7 ja 1 1
+ r g3 ja
+18185132 read g2 1
+18214431 left w7
+ a w7 0
+27185132 minute
+ R f3
+27185132 asked w8 de,fr 1 0
+ a w8 0
+27185133 asked w9 de,fr 0 1
+@-3600|en,ru:86873:1;ja:17463:1;silero-vad:1385:1;tinylid:30672:1;uk:51326:1|en|zh,nb-NO,ja|000
+27188133 left w9
+ a w9 0
+27188233 asked w10 no 1 1
+ a w10 0
+27189233 asked w11 ja 0 1
+@-3600|en,ru:86873:1;ja:17463:1;silero-vad:1385:1;tinylid:30672:1;uk:51326:1|en||100
+27189234 selected 0
+27189234 asked w12 en,es,pt 0 1
+27189234 arrived d3 10
+ P
+ p
+=11 en:en,ru:u:00;es:en,es,pt:n:00;pt:en,es,pt:n:00;ja:ja:u:00;ru:en,ru:u:00;de:de,fr:d3f847ae147ae147b:10;fr:de,fr:n:10|de,fr=3feffff0078d913c
+27189234 arrived d3 0
+ p
+=11 en:en,ru:u:00;es:en,es,pt:n:00;pt:en,es,pt:n:00;ja:ja:u:00;ru:en,ru:u:00;de:de,fr:d0:10;fr:de,fr:n:10|de,fr=3fefffefde416bea
+27192233 left w11
+ a w11 0
+27219234 left w12
+ a w12 0
+36189234 minute
+36189264 fetched d3 0
+ C
+ F d4 en,ru
+ P
+=11 en:en,ru:u:00;es:en,es,pt:n:00;pt:en,es,pt:n:00;ja:ja:u:00;ru:en,ru:u:00;de:de,fr:n:01;fr:de,fr:n:01|
+36195234 minute
+36195264 fetched d4 1
+ U d4 en,ru
+ p
+@-3600|en,ru:86873:1;ja:17463:1;silero-vad:1385:1;tinylid:30672:1;uk:51326:1|en|pt-BR|000
+36198364 selected 1
+36198564 read g3 1
+ K ja
+36201234 minute
+36204564 asked w13 tinylid 1 0
+ a w13 0
+36204664 asked w14 uk 0 1
+ a w14 0
+36204665 unpacked d1 1
+@-3600|en,ru:86873:1;ja:17463:1;silero-vad:1385:1;tinylid:30672:1;uk:51326:1|en,nb-NO|pt-BR|000
+36204866 asked w15 ja 0 1
+ a w15 1
+36204866 asked w16 no 0 1
+ a w16 0
+36204926 network 1 1
+36207234 minute
+36208026 wanted ja
+ P
+=11 en:en,ru:u:00;es:en,es,pt:n:00;pt:en,es,pt:n:00;ja:ja:d0:10;ru:en,ru:u:00;de:de,fr:n:01;fr:de,fr:n:01|
+36208056 asked w17 ja 0 1
+ a w17 1
+36208886 unpacked d4 1
+ C
+ S d4 en,ru
+@-3600|en,ru:31695:1;ja:17463:1;silero-vad:1385:1;tinylid:30672:1;uk:51326:1|en,nb-NO|pt-BR|000
+36208886 stored d4 1
+ F d5 ja
+ K en,ru
+ P
+=11 en:en,ru:o:00;es:en,es,pt:n:00;pt:en,es,pt:n:00;ja:ja:d0:10;ru:en,ru:o:00;de:de,fr:n:01;fr:de,fr:n:01|
+36213234 minute
+36214886 deleted
+ C
+ L en,ru
+ L ja
+ L tinylid
+ P
+ X
+ z 1
+@-3600||en,nb-NO|pt-BR|001
+=10 en:en,es,pt:n:00;es:en,es,pt:n:00;pt:en,es,pt:n:00;ja:ja:n:00;ru:en,ru:n:00;de:de,fr:n:00;fr:de,fr:n:00|
+45214886 minute
+45214886 listed f3 tinylid:94156:1:1:tinylid;silero-vad:1385:2:130000001:silero-vad
+ A
+ P
+=00 |
+~6
+#1|ja:78265:2:1:ja;tinylid:12867:2:1000:tinylid;no:69728:2:1:no;silero-vad:93109:1:130000001:silero-vad|3599|0|20|1
+@0|ja:78265:1;no:69728:1;silero-vad:93109:1;tinylid:12867:1|en,en|ru|000
+100000 account 1
+ P
+ s
+=11 ja:ja:o:00;no:no:o:00|
+100000 network 1 0
+100000 alone 1
+103100 wanted uk
+104200 network 1 0
+ R f1
+105230 network 1 1
+105230 listed f1 silero-vad:93109:1:130000001:silero-vad;de,fr:46687:1:1000:de,fr;tinylid:91086:1:0:tinylid;uk:77735:1:1:uk;en,es,pt:33446:2:0:pt,es,en;ja:63926:2:0:ja
+ A
+ F d1 ja
+ P
+=11 de:de,fr:n:00;fr:de,fr:n:00;uk:uk:n:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;en:en,es,pt:n:00;ja:ja:u:00|
+106000 minute
+111230 wanted ru
+111231 paused ja
+ C
+ F d2 tinylid
+ P
+=11 de:de,fr:n:00;fr:de,fr:n:00;uk:uk:n:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;en:en,es,pt:n:00;ja:ja:p0:00|
+111232 paused uk
+ P
+112000 minute
+@0|ja:78265:1;no:69728:1;silero-vad:93109:1;tinylid:12867:1|en,en||100
+117232 selected 0
+118000 minute
+123432 paused zh
+@0|ja:78265:0;no:69728:1;silero-vad:93109:1;tinylid:12867:1|en,en||100
+124000 minute
+124132 paused en
+ P
+=11 de:de,fr:n:00;fr:de,fr:n:00;uk:uk:n:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;en:en,es,pt:p0:00;ja:ja:p0:00|
+124333 asked w1 de,fr 0 0
+ a w1 0
+130000 minute
+136000 minute
+142000 minute
+148000 minute
+154000 minute
+158433 arrived d2 0
+9158433 minute
+ R f2
+9158433 wanted ru
+9158434 listed f2 tinylid:91086:1:0:tinylid;uk:77735:1:1:uk;en,ru:69302:3:1000:en,ru;en,es,pt:33446:2:0:pt,es,en;ja:63926:2:0:ja;ja:63926:2:0:ja;silero-vad:34025:1:37000000:silero-vad
+ A
+ P
+=11 uk:uk:n:00;en:en,es,pt:p0:00;ru:en,ru:n:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;ja:ja:p0:00|
+9158434 paused no
+9158434 account 1
+ C
+ P
+ s
+=11 uk:uk:n:00;en:en,es,pt:n:00;ru:en,ru:n:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;ja:ja:n:00|
+9161534 arrived d2 0
+18161534 minute
+ R f3
+18161534 fetched d2 1
+18161534 wanted uk
+ F d3 uk
+ P
+=11 uk:uk:d0:10;en:en,es,pt:n:00;ru:en,ru:n:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;ja:ja:n:00|uk=3feffffff17d6f0d
+18167534 minute
+@0|ja:78265:0;no:69728:1;silero-vad:93109:0;tinylid:12867:1|en,en||100
+18173534 minute
+=11 uk:uk:d0:10;en:en,es,pt:n:00;ru:en,ru:n:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;ja:ja:n:00|uk=0
+18173534 arrived d2 0
+18173734 wanted ja
+ P
+=11 uk:uk:d0:10;en:en,es,pt:n:00;ru:en,ru:n:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;ja:ja:d0:10|uk=0
+18173734 fetched d3 1
+ U d3 uk
+ p
+=11 uk:uk:d3ff0000000000000:10;en:en,es,pt:n:00;ru:en,ru:n:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;ja:ja:d0:10|
+18173735 unpacked d1 1
+18173735 unpacked d3 1
+ C
+ S d3 uk
+@0|ja:78265:0;no:69728:1;silero-vad:93109:0;tinylid:12867:1;uk:77735:1|en,en||100
+18173735 stored d3 1
+ F d4 silero-vad
+ K uk
+ P
+=11 uk:uk:n:00;en:en,es,pt:n:00;ru:en,ru:n:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;ja:ja:d0:10|de,fr=0;en,es,pt=0;en,ru=0;ja=0;no=0;uk=0
+18173765 fetched d4 1
+ U d4 silero-vad
+ p
+=11 uk:uk:n:00;en:en,es,pt:n:00;ru:en,ru:n:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;ja:ja:d0:10|
+18173965 unpacked d4 1
+ C
+ S d4 silero-vad
+@0|ja:78265:0;no:69728:1;silero-vad:34025:1;tinylid:12867:1;uk:77735:1|en,en||100
+18173965 stored d4 1
+ F d5 ja
+ L uk
+ P
+=11 uk:uk:o:00;en:en,es,pt:n:00;ru:en,ru:n:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;ja:ja:d0:10|ja=3ff0000000000000
+18173965 asked w2 tinylid 0 1
+ r g1 tinylid
+18173995 fetched d5 0
+ C
+ P
+ a w2 0
+=11 uk:uk:o:00;en:en,es,pt:n:00;ru:en,ru:n:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;ja:ja:n:01|
+18174696 paused no
+18174726 asked w3 tinylid 1 1
+18179534 minute
+18180726 read g1 1
+ K tinylid
+ a w3 1
+18181757 account 1
+ P
+ R f4
+ s
+18182458 account 1
+ P
+ s
+18182458 wanted ru
+ F d6 en,ru
+ P
+=11 uk:uk:o:00;en:en,es,pt:n:00;ru:en,ru:d0:10;pt:en,es,pt:n:00;es:en,es,pt:n:00;ja:ja:n:01|en,ru=3fefffc7525e14b7
+18185534 minute
+18188658 asked w4 tinylid 0 1
+ a w4 1
+18188658 fetched d6 1
+ U d6 en,ru
+ p
+=11 uk:uk:o:00;en:en,es,pt:n:00;ru:en,ru:d3ff0000000000000:10;pt:en,es,pt:n:00;es:en,es,pt:n:00;ja:ja:n:01|
+18191534 minute
+ R f5
+18197534 minute
+18203534 minute
+18209534 minute
+18215534 minute
+18221534 minute
+18225658 unpacked d6 0
+ C
+ P
+=11 uk:uk:o:00;en:en,es,pt:n:00;ru:en,ru:n:01;pt:en,es,pt:n:00;es:en,es,pt:n:00;ja:ja:n:01|
+18227534 minute
+18228058 arrived d6 0
+18228088 asked w5 uk 0 1
+ r g2 uk
+18228788 left w5
+ a w5 0
+18228788 wanted ja
+ P
+18228988 fetched d6 1
+~7
+#1|no:35447:1:0:no;en,es,pt:52236:2:130000001:pt,es,en;silero-vad:10400:2:0:silero-vad;ja:29280:2:130000001:ja;tinylid:48403:2:1000:tinylid;tinylid:38961:2:1:tinylid|90000|1|20|0
+@0|en,es,pt:52236:1;ja:29280:1;silero-vad:10400:1;tinylid:38962:1|en|de|101
+100000 account 1
+ P
+ s
+=11 no:no:n:00;pt:en,es,pt:o:00;es:en,es,pt:o:00;en:en,es,pt:o:00;ja:ja:o:00|
+100000 network 1 1
+100000 alone 1
+100000 asked w1 en,es,pt 1 1
+ r g1 en,es,pt
+ z 0
+@0|en,es,pt:52236:1;ja:29280:1;silero-vad:10400:1;tinylid:38962:1|en|de|100
+=11 no:no:n:00;pt:en,es,pt:o:00;es:en,es,pt:o:00;en:en,es,pt:o:00;ja:ja:o:00|
+@0|en,es,pt:52236:1;ja:29280:1;silero-vad:10400:1;tinylid:38962:1|en,ja,en|de|100
+100130 read g1 0
+ P
+ a w1 0
+ f en,es,pt
+@0|ja:29280:1;silero-vad:10400:1;tinylid:38962:1|en,ja,en|de|100
+=11 no:no:n:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;en:en,es,pt:n:00;ja:ja:o:00|
+103430 paused ja
+ P
+106000 minute
+ R f1
+112000 minute
+118000 minute
+124000 minute
+130000 minute
+136000 minute
+142000 minute
+143790 listed f1 no:61377:1:130000001:no;en,ru:10357:3:1000:en,ru;uk:23645:3:1000:uk;tinylid:38961:2:1:tinylid
+ A
+ P
+=01 no:no:n:00;en:en,ru:n:00;ru:en,ru:n:00;uk:uk:n:00|
+144590 alone 1
+148000 minute
+150590 network 1 0
+154000 minute
+154390 paused ru
+ P
+9154421 minute
+ R f2
+@90000|ja:29280:1;silero-vad:10400:1;tinylid:38962:1|en,pt-BR|de|100
+9155551 asked w2 de,fr 1 1
+ a w2 0
+9160421 minute
+9162051 asked w3 tinylid 0 0
+ a w3 0
+9163051 paused zh
+9166421 minute
+9169781 asked w4 en,es,pt 1 0
+ a w4 0
+@180000|ja:29280:1;silero-vad:10400:1;tinylid:38962:1|en,pt-BR|de|100
+9170482 network 1 0
+9172421 minute
+9173782 wanted ja
+9178421 minute
+9184421 minute
+9190421 minute
+9196421 minute
+9202421 minute
+@180000|ja:29280:1;silero-vad:10400:1;tinylid:38962:1|en,pt-BR|zh|000
+9204882 selected 1
+9204912 asked w5 tinylid 1 1
+ a w5 0
+9208421 minute
+9210912 wanted no
+9214421 minute
+9216912 refresh
+9220012 asked w6 de,fr 0 1
+ a w6 0
+9220421 minute
+9220712 asked w7 uk 0 1
+ a w7 0
+18220712 minute
+18220712 paused ru
+ P
+18226712 minute
+18226712 asked w8 en,es,pt 0 1
+ a w8 0
+18226713 unlisted f2
+18232712 minute
+ R f3
+18238712 minute
+18244712 minute
+18250712 minute
+18256712 minute
+18257713 wanted es
+18262712 minute
+18263713 paused ja
+18267514 asked w9 en,es,pt 1 0
+ a w9 0
+18268712 minute
+18273714 network 0 0
+18274712 minute
+18279714 wanted uk
+~8
+#1|en,ru:51421:3:1:en,ru;de,fr:36279:3:130000001:fr,de;silero-vad:99304:3:1000:silero-vad;de,fr:29253:1:0:fr,de;tinylid:67054:1:1:tinylid;no:67157:2:130000001:no|10|1|20|0
+@0|de,fr:29253:1;en,ru:51421:1;no:67158:1;silero-vad:99305:1|en,pt-BR,ja|ru,uk|000
+100000 account 1
+ P
+ s
+=11 en:en,ru:o:00;ru:en,ru:o:00;fr:de,fr:u:00;de:de,fr:u:00;no:no:u:00|
+100000 network 1 1
+100000 alone 1
+ F d1 de,fr
+ P
+100000 arrived d1 650000
+ p
+100700 arrived d1 0
+ p
+101430 wanted ja
+@0|de,fr:29253:1;en,ru:51421:1;no:67158:1;silero-vad:99305:1|en,pt-BR,ja|uk|000
+104530 selected 0
+@0|de,fr:29253:1;en,ru:51421:1;no:67158:1;silero-vad:99305:1|en,pt-BR,ja|uk|010
+105360 asked w1 tinylid 0 1
+106000 minute
+106060 wanted no
+ P
+=11 en:en,ru:o:00;ru:en,ru:o:00;fr:de,fr:u:00;de:de,fr:u:00;no:no:d0:10|
+112000 minute
+112060 arrived d1 1300000
+ p
+112060 arrived d1 0
+ p
+115160 wanted uk
+115160 asked w2 tinylid 1 1
+115160 left w1
+ a w1 0
+115190 network 1 0
+ C
+ F d2 no
+ P
+116190 wanted de
+ P
+=11 en:en,ru:o:00;ru:en,ru:o:00;fr:de,fr:u:10;de:de,fr:d0:10;no:no:d0:10|
+@0|de,fr:29253:1;en,ru:51421:1;no:67158:1;silero-vad:99305:1|en,pt-BR,ja|uk|000
+118000 minute
+119291 asked w3 xx 0 1
+ a w3 0
+119322 paused ru
+ P
+124000 minute
+125322 asked w4 no 0 1
+ r g1 no
+130000 minute
+131322 asked w5 de,fr 0 1
+ r g2 de,fr
+134322 left w5
+ a w5 0
+136000 minute
+137322 fetched d2 1
+ U d2 no
+ p
+=11 en:en,ru:o:00;ru:en,ru:o:00;fr:de,fr:u:10;de:de,fr:d0:10;no:no:d3ff0000000000000:10|
+137352 wanted ru
+ P
+142000 minute
+145160 left w2
+ a w2 0
+146452 fetched d1 1
+146682 unpacked d2 1
+ C
+ S d2 no
+@0|de,fr:29253:1;en,ru:51421:1;no:67157:1;silero-vad:99305:1|en,pt-BR,ja|uk|000
+146682 stored d2 1
+ F d3 tinylid
+ K no
+ P
+ a w4 1
+=11 en:en,ru:o:00;ru:en,ru:o:00;fr:de,fr:u:10;de:de,fr:d0:10;no:no:o:00|
+147383 paused uk
+147383 read g1 1
+148000 minute
+154000 minute
+160000 minute
+166000 minute
+172000 minute
+178000 minute
+178383 network 1 1
+178583 network 1 1
+@0|de,fr:29253:1;en,ru:51421:1;no:67157:1;silero-vad:99305:1|en,pt-BR,ja||100
+178583 selected 0
+179583 arrived d3 1
+ P
+ p
+180283 arrived d3 6
+ P
+ p
+180283 asked w6 tinylid 0 1
+183383 fetched d3 1
+ U d3 tinylid
+ p
+184000 minute
+186483 paused no
+ P
+210283 left w6
+ a w6 0
+9186483 minute
+ R f1
+9186483 asked w7 de,fr 0 1
+9189583 asked w8 ja 1 1
+ a w8 0
+9192483 minute
+9195583 read g2 1
+ K de,fr
+ a w7 1
+9195613 refresh
+9196313 asked w9 xx 0 1
+ a w9 0
+9198483 minute
+9202313 alone 1
+9202343 network 0 1
+ C
+=11 en:en,ru:o:00;ru:en,ru:o:00;fr:de,fr:u:00;de:de,fr:u:00;no:no:o:00|
+9204483 minute
+9208543 account 0
+ P
+ s
+=01 en:en,ru:o:00;ru:en,ru:o:00;fr:de,fr:u:00;de:de,fr:u:00;no:no:o:00|
+9210483 minute
+9211644 network 1 1
+9211674 asked w10 en,es,pt 1 1
+ a w10 0
+9211874 account 1
+ P
+ R f2
+ s
+=11 en:en,ru:o:00;ru:en,ru:o:00;fr:de,fr:u:00;de:de,fr:u:00;no:no:o:00|
+9211874 listed f1 de,fr:13735:3:37000000:fr,de;en,ru:51421:3:1:en,ru;silero-vad:99304:3:1000:silero-vad
+9216483 minute
+@0|de,fr:29253:1;en,ru:51421:1;no:67157:1;silero-vad:99305:1|en,pt-BR,ja|ja,zh|000
+9217874 selected 1
+9219574 asked w11 en,es,pt 1 1
+ a w11 0
+9219674 arrived d3 1
+9219774 asked w12 xx 1 1
+ a w12 0
+~9
+#1||-|0|4000|0
+@0||en,fr_FR||111
+100000 account 1
+ P
+ s
+=00 |
+100000 network 1 0
+ R f1
+100000 alone 1
+100001 paused es
+103101 listed f1 -
+ A
+ P
+106000 minute
+112000 minute
+112232 selected 1
+112432 selected 1
+118000 minute
+118432 refresh
+ R f2
+118432 listed f2 no:52902:1:1000:no;en,ru:25133:3:130000001:en,ru;en,ru:58138:2:1:ru,en;silero-vad:79642:2:0:silero-vad;de,fr:71555:1:1:de,fr;uk:22721:2:0:uk;tinylid:26309:2:0:tinylid
+ A
+ P
+=10 no:no:n:00;en:en,ru:n:00;ru:en,ru:n:00;de:de,fr:n:00;fr:de,fr:n:00;uk:uk:n:00|
+119962 network 1 1
+120162 refresh
+124000 minute
+126892 asked w1 tinylid 1 1
+ F d1 tinylid
+ P
+ z 0
+@0||en,fr_FR||110
+=11 no:no:n:00;en:en,ru:n:00;ru:en,ru:n:00;de:de,fr:n:00;fr:de,fr:n:00;uk:uk:n:00|
+126992 arrived d1 0
+127092 left w1
+ a w1 0
+127193 asked w2 de,fr 1 1
+127293 asked w3 xx 1 1
+ a w3 0
+127493 fetched d1 1
+ U d1 tinylid
+ p
+128223 unpacked d1 0
+ C
+ F d2 silero-vad
+ P
+ R f3
+=11 no:no:n:00;en:en,ru:n:00;ru:en,ru:n:00;de:de,fr:n:00;fr:de,fr:n:00;uk:uk:n:00|de,fr=0;en,es,pt=0;en,ru=0;ja=0;no=0;uk=0
+157193 left w2
+ a w2 0
+9128223 minute
+9128223 asked w4 no 0 0
+ a w4 0
+9129223 wanted zh
+9129923 arrived d2 0
+9133023 arrived d2 0
+9133223 deleted
+ C
+ P
+ X
+ z 1
+@0||en,fr_FR||111
+=10 no:no:n:00;en:en,ru:n:00;ru:en,ru:n:00;de:de,fr:n:00;fr:de,fr:n:00;uk:uk:n:00|
+9133253 alone 1
+9133953 refresh
+9133953 listed f3 silero-vad:79891:3:1:silero-vad;en,ru:88769:2:0:ru,en;uk:22721:2:0:uk
+ A
+ P
+=10 ru:en,ru:n:00;en:en,ru:n:00;uk:uk:n:00|
+9134153 asked w5 de,fr 0 1
+ a w5 0
+9134223 minute
+ R f4
+9134253 fetched d2 0
+9140223 minute
+9146223 minute
+9152223 minute
+9158223 minute
+9164223 minute
+9165455 account 1
+ P
+ R f5
+ s
+@3600||en,fr_FR||111
+9165585 asked w6 xx 1 1
+ a w6 0
+9166785 asked w7 tinylid 0 1
+ a w7 0
+9166787 deleted
+ P
+ X
+9167487 wanted ja
+9167587 wanted de
+9167787 paused es
+9167817 listed f4 de,fr:15558:1:0:de,fr;tinylid:74192:1:1:tinylid;silero-vad:46435:1:130000001:silero-vad;ja:39527:3:1:ja;en,ru:88769:2:0:ru,en
+9168847 listed f5 -
+ A
+ P
+=00 |
+~10
+#1|tinylid:75225:2:130000001:tinylid;ja:29602:2:0:ja;no:41236:2:130000001:no;tinylid:10257:1:0:tinylid;silero-vad:52201:3:37000000:silero-vad;en,es,pt:44979:2:37000000:pt,es,en|3599|1|59|0
+@0|en,es,pt:44979:1;ja:29602:1;no:41236:1;silero-vad:52201:1;tinylid:75225:1|en||101
+100000 account 1
+ P
+ s
+=11 ja:ja:o:00;no:no:o:00;pt:en,es,pt:o:00;es:en,es,pt:o:00;en:en,es,pt:o:00|
+100000 network 1 1
+100000 alone 0
+101000 alone 1
+104330 asked w1 ja 1 1
+ r g1 ja
+ z 0
+@0|en,es,pt:44979:1;ja:29602:1;no:41236:1;silero-vad:52201:1;tinylid:75225:1|en||100
+=11 ja:ja:o:00;no:no:o:00;pt:en,es,pt:o:00;es:en,es,pt:o:00;en:en,es,pt:o:00|
+104530 network 1 0
+104861 network 1 1
+@0|en,es,pt:44979:1;ja:29602:1;no:41236:1;silero-vad:52201:1;tinylid:75225:1|en|uk,pt-BR|000
+105561 selected 1
+@0|en,es,pt:44979:1;ja:29602:1;no:41236:1;silero-vad:52201:1;tinylid:75225:1|en|nb-NO,es|000
+105591 selected 0
+106000 minute
+@0|en,es,pt:44979:1;ja:29602:1;no:41236:1;silero-vad:52201:1;tinylid:75225:1|en|de|100
+111591 selected 0
+@0|en,es,pt:44979:1;ja:29602:1;no:41236:1;silero-vad:52201:1;tinylid:75225:1|en|pt-BR|100
+111691 selected 1
+112000 minute
+114791 read g1 1
+ K ja
+ a w1 1
+114891 wanted es
+ P
+118000 minute
+124000 minute
+126891 asked w2 en,es,pt 1 1
+ r g2 en,es,pt
+126892 network 1 0
+127592 account 1
+ P
+ a w2 0
+ s
+130000 minute
+134592 wanted ja
+ P
+136000 minute
+137692 asked w3 en,es,pt 1 1
+140692 left w3
+ a w3 0
+142000 minute
+148000 minute
+154000 minute
+160000 minute
+166000 minute
+172000 minute
+178000 minute
+184000 minute
+190000 minute
+196000 minute
+200392 wanted ru
+201092 wanted uk
+@0|en,es,pt:44979:1;ja:29602:1;no:41236:1;silero-vad:52201:1;tinylid:75225:1|en|en,de,ja|100
+201792 selected 1
+202000 minute
+208000 minute
+210892 read g2 1
+ K en,es,pt
+210892 asked w4 no 0 1
+ r g3 no
+213892 left w4
+ a w4 0
+214000 minute
+216892 asked w5 no 0 0
+216892 network 1 0
+217892 asked w6 no 0 1
+217992 wanted no
+ P
+217993 asked w7 ja 1 1
+ a w7 1
+218223 read g3 1
+ K no
+ L ja
+ a w5 1
+ a w6 1
+@0|en,es,pt:44979:1;ja:29602:1;no:41236:1;silero-vad:52201:1;tinylid:75225:1|en||100
+218323 selected 1
+220000 minute
+221423 asked w8 tinylid 0 1
+ r g4 tinylid
+221423 asked w9 no 0 0
+ a w9 1
+224524 read g4 1
+ K tinylid
+ a w8 1
+226000 minute
+232000 minute
+238000 minute
+244000 minute
+250000 minute
+255524 asked w10 ja 0 1
+ r g5 ja
+255724 account 0
+ P
+ a w10 0
+ s
+=01 ja:ja:o:00;no:no:o:00;pt:en,es,pt:o:00;es:en,es,pt:o:00;en:en,es,pt:o:00|
+255754 paused ru
+9255754 minute
+@0|en,es,pt:44979:1;ja:29602:0;no:41236:1;silero-vad:52201:1;tinylid:75225:1|en||100
+9255785 asked w11 tinylid 0 1
+ a w11 0
+=01 ja:ja:n:00;no:no:o:00;pt:en,es,pt:o:00;es:en,es,pt:o:00;en:en,es,pt:o:00|
+9255885 read g5 1
+~11
+#1||-|0|60|0
+@0||en,de,de,ja|ja|100
+100000 account 1
+ P
+ s
+=00 |
+100000 network 1 1
+ R f1
+100000 alone 1
+106000 minute
+106000 unlisted f1
+9106000 minute
+ R f2
+9109800 listed f2 ja:38494:1:37000000:ja;no:70588:1:1000:no;no:63648:2:0:no;tinylid:35770:3:1:tinylid;silero-vad:65313:2:1:silero-vad;uk:45453:2:0:uk;de,fr:86611:3:1000:de,fr
+ A
+ F d1 silero-vad
+ P
+=11 ja:ja:n:00;no:no:n:00;uk:uk:n:00;de:de,fr:n:00;fr:de,fr:n:00|de,fr=0;en,es,pt=0;en,ru=0;ja=0;no=0;uk=0
+9112000 minute
+9113100 refresh
+ R f3
+9113100 asked w1 uk 0 0
+ a w1 0
+9113800 asked w2 en,ru 0 1
+ a w2 0
+9113800 asked w3 xx 0 1
+ a w3 0
+9114500 paused uk
+ P
+=11 ja:ja:n:00;no:no:n:00;uk:uk:p0:00;de:de,fr:n:00;fr:de,fr:n:00|de,fr=0;en,es,pt=0;en,ru=0;ja=0;no=0;uk=0
+9118000 minute
+9118300 wanted de
+ P
+=11 ja:ja:n:00;no:no:n:00;uk:uk:p0:00;de:de,fr:d0:10;fr:de,fr:n:10|de,fr=0;en,es,pt=0;en,ru=0;ja=0;no=0;uk=0
+@3600||en,de,de,ja|ja|100
+9124000 minute
+9124500 asked w4 ja 1 1
+9127500 left w4
+ a w4 0
+9130000 minute
+9130500 listed f3 tinylid:35770:3:1:tinylid;en,ru:62210:1:130000001:ru,en
+ A
+ C
+ P
+=00 ru:en,ru:n:00;en:en,ru:n:00|
+9130501 network 1 1
+9130531 account 1
+ P
+ s
+9136000 minute
+9142000 minute
+9148000 minute
+9154000 minute
+9160000 minute
+9161531 wanted ru
+9166000 minute
+9172000 minute
+9178000 minute
+9184000 minute
+9190000 minute
+9192531 unpacked d1 1
+9192531 fetched d1 0
+9193231 asked w5 en,es,pt 1 1
+ a w5 0
+9196000 minute
+9197331 asked w6 no 1 0
+ a w6 0
+@3600||en,es,zh,pt-BR|de,fr_FR|100
+9198361 selected 1
+9198461 asked w7 no 1 1
+ a w7 0
+18201561 minute
+ R f4
+18201561 alone 1
+18201591 account 1
+ P
+ s
+18204891 wanted de
+18207561 minute
+ R f5
+18213561 minute
+18219561 minute
+18225561 minute
+18231561 minute
+18235891 asked w8 xx 1 1
+ a w8 0
+27235891 minute
+27235991 listed f5 de,fr:90164:2:130000001:de,fr;silero-vad:33645:1:1:silero-vad;ja:94170:1:0:ja;tinylid:96478:2:1000:tinylid;ja:44009:1:0:ja;tinylid:35770:3:1:tinylid;silero-vad:46279:1:130000001:silero-vad;uk:23330:1:37000000:uk
+ A
+ P
+=10 de:de,fr:n:00;fr:de,fr:n:00;ja:ja:n:00;uk:uk:n:00|
+27236691 listed f4 no:67032:2:1000:no;silero-vad:46279:1:130000001:silero-vad;uk:23330:1:37000000:uk;uk:44530:3:130000001:uk;en,ru:50422:3:1:en,ru;en,ru:56812:1:0:en,ru;tinylid:35770:3:1:tinylid;de,fr:4912:1:130000001:de,fr;ja:1444:2:130000001:ja
+27241891 minute
+ R f6
+27242791 alone 1
+ F d2 silero-vad
+ P
+=11 de:de,fr:n:00;fr:de,fr:n:00;ja:ja:n:00;uk:uk:n:00|de,fr=0;en,es,pt=0;en,ru=0;ja=0;no=0;uk=0
+@3600||en,es,zh,pt-BR||100
+27242791 selected 1
+27247891 minute
+27248791 network 1 1
+27253891 minute
+27254792 wanted uk
+ P
+=11 de:de,fr:n:00;fr:de,fr:n:00;ja:ja:n:00;uk:uk:d0:10|de,fr=0;en,es,pt=0;en,ru=0;ja=0;no=0;uk=0
+27255492 arrived d2 650000
+ p
+=11 de:de,fr:n:00;fr:de,fr:n:00;ja:ja:n:00;uk:uk:d0:10|de,fr=3f647ae14509751c;en,es,pt=3f747ae14509751c;en,ru=3f747ae14509751c;ja=3f747ae14509751c;no=3f747ae14509751c;uk=3f6fe2914f44c3aa
+27255522 fetched d2 1
+ U d2 silero-vad
+ p
+=11 de:de,fr:n:00;fr:de,fr:n:00;ja:ja:n:00;uk:uk:d0:10|
+27258622 asked w9 ja 1 0
+ a w9 0
+36258622 minute
+36258622 arrived d2 43983333
+~12
+#1|silero-vad:67841:1:37000000:silero-vad;no:53517:2:0:no;tinylid:5770:3:1000:tinylid;ja:46068:3:37000000:ja;en,es,pt:99720:1:130000001:pt,es,en;tinylid:81584:1:0:tinylid|80000|1|-|0
+@0|ja:46069:1;no:53517:1;silero-vad:67841:1;tinylid:81584:1|en,zh|fr_FR,de,nb-NO|000
+100000 account 1
+ P
+ s
+=11 no:no:o:00;ja:ja:u:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;en:en,es,pt:n:00|
+100000 network 1 1
+100000 alone 1
+ F d1 ja
+ P
+106000 minute
+@0|ja:46069:1;no:53517:1;silero-vad:67841:1;tinylid:81584:1|en,zh|de,uk,es|100
+106000 selected 0
+@3600|ja:46069:1;no:53517:1;silero-vad:67841:1;tinylid:81584:1|en,zh|de,uk,es|100
+106030 arrived d1 185000
+ p
+109130 refresh
+ R f1
+109161 listed f1 no:53517:2:0:no;en,es,pt:99720:1:130000001:pt,es,en;silero-vad:60611:1:1:silero-vad;tinylid:81584:1:0:tinylid;uk:11409:1:130000001:uk;en,ru:40045:3:0:en,ru
+ A
+ C
+ F d2 en,es,pt
+ P
+=11 no:no:o:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;en:en,es,pt:n:00;uk:uk:n:00;ru:en,ru:n:00|en,es,pt=3e4084e40c309722
+109191 network 1 0
+112000 minute
+112991 arrived d2 650000
+ p
+=11 no:no:o:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;en:en,es,pt:n:00;uk:uk:n:00;ru:en,ru:n:00|en,es,pt=3f747ae353015745
+114021 fetched d2 0
+ C
+ P
+=11 no:no:o:00;pt:en,es,pt:n:01;es:en,es,pt:n:01;en:en,es,pt:n:01;uk:uk:n:00;ru:en,ru:n:00|
+@3600|ja:46069:1;no:53517:1;silero-vad:67841:1;tinylid:81584:1|en,zh|es|100
+114122 selected 1
+118000 minute
+ R f2
+120322 account 1
+ P
+ s
+120322 network 0 0
+120322 unlisted f2
+124000 minute
+126322 asked w1 tinylid 1 1
+ r g1 tinylid
+126352 asked w2 de,fr 1 1
+ a w2 0
+@3600|ja:46069:0;no:53517:1;silero-vad:67841:1;tinylid:81584:1|en,zh|es|100
+127082 wanted de
+127212 account 0
+ P
+ a w1 0
+ s
+=01 no:no:o:00;pt:en,es,pt:n:01;es:en,es,pt:n:01;en:en,es,pt:n:01;uk:uk:n:00;ru:en,ru:n:00|
+129012 paused en
+ P
+130000 minute
+135212 asked w3 xx 1 1
+ a w3 0
+135242 wanted ja
+@3600|ja:46069:0;no:53517:1;silero-vad:67841:1;tinylid:81584:1|en,zh|nb-NO,ja|000
+135243 selected 1
+136000 minute
+@3600|ja:46069:0;no:53517:0;silero-vad:67841:1;tinylid:81584:1|en,zh||100
+141443 selected 0
+=01 no:no:n:00;pt:en,es,pt:n:01;es:en,es,pt:n:01;en:en,es,pt:n:01;uk:uk:n:00;ru:en,ru:n:00|
+142000 minute
+142143 wanted en
+148000 minute
+148543 network 1 0
+154000 minute
+154543 network 1 0
+157843 network 1 0
+157943 read g1 1
+158043 wanted en
+158173 asked w4 en,ru 1 1
+ a w4 0
+160000 minute
+164173 paused es
+ P
+164373 wanted es
+164403 asked w5 tinylid 1 1
+ a w5 0
+9164403 minute
+9170403 minute
+9170403 network 0 1
+9171403 selected 1
+~13
+#1||-|0|4000|0
+@0||en,fr_FR,es|en,en|110
+9100700 minute
+=00 |
+@0||en,fr_FR,es||110
+9101700 selected 1
+9102601 asked w1 uk 0 1
+ a w1 0
+9106700 minute
+9108601 deleted
+ P
+ X
+ z 1
+@0||en,fr_FR,es||111
+=00 |
+9108601 paused en
+9109301 asked w2 uk 0 1
+ a w2 0
+9109303 account 1
+ P
+ s
+9109333 account 1
+ P
+ s
+18112463 minute
+18113463 asked w3 en,es,pt 0 1
+ a w3 0
+@0||en,fr_FR,es|ru,fr_FR|011
+18113463 selected 1
+ z 0
+@0||en,fr_FR,es|ru,fr_FR|010
+=00 |
+27113463 minute
+27113463 network 1 0
+ R f1
+27113563 network 1 1
+27119463 minute
+27122663 listed f1 silero-vad:99668:1:130000001:silero-vad;uk:97708:3:0:uk;de,fr:2017:2:37000000:de,fr;de,fr:50831:2:1000:de,fr;tinylid:68680:2:1000:tinylid;ja:2640:2:0:ja;no:82039:3:0:no
+ A
+ P
+=10 uk:uk:n:00;de:de,fr:n:00;fr:de,fr:n:00;ja:ja:n:00;no:no:n:00|
+@0||en,de,en,de|ru,fr_FR|010
+27122963 asked w4 tinylid 0 1
+ a w4 0
+27125463 minute
+27126063 asked w5 en,ru 0 1
+ a w5 0
+27126093 account 1
+ P
+ s
+27126293 asked w6 en,es,pt 1 0
+ a w6 0
+27129393 paused en
+27131463 minute
+27135393 asked w7 ja 1 1
+ F d1 silero-vad
+ P
+=11 uk:uk:n:00;de:de,fr:n:00;fr:de,fr:n:00;ja:ja:n:00;no:no:n:00|de,fr=0;en,es,pt=0;en,ru=0;ja=0;no=0;uk=0
+@0||en,de,en,de|uk|010
+27135423 selected 0
+27135423 left w7
+ a w7 0
+27135523 fetched d1 1
+ U d1 silero-vad
+ p
+=11 uk:uk:n:00;de:de,fr:n:00;fr:de,fr:n:00;ja:ja:n:00;no:no:n:00|
+27137463 minute
+27138623 unpacked d1 0
+ C
+ P
+ R f2
+=10 uk:uk:n:00;de:de,fr:n:00;fr:de,fr:n:00;ja:ja:n:00;no:no:n:00|
+27138623 wanted de
+ F d2 tinylid
+ P
+=11 uk:uk:n:00;de:de,fr:d0:10;fr:de,fr:n:10;ja:ja:n:00;no:no:n:00|
+27138723 arrived d2 10
+ P
+ p
+27138723 asked w8 uk 1 0
+ a w8 0
+27139723 asked w9 en,ru 0 1
+ a w9 0
+27142823 asked w10 xx 1 1
+ a w10 0
+@0||en,de,en,de|en,zh|110
+27142824 selected 0
+27143463 minute
+27145924 fetched d2 1
+ U d2 tinylid
+ p
+27149224 asked w11 uk 1 1
+ a w11 0
+27149463 minute
+@0||en,de,en,de|en,zh|100
+27150954 asked w12 en,es,pt 1 1
+ a w12 0
+27155463 minute
+27156954 wanted de
+ P
+27161463 minute
+@0||en,de,en,de|ja,uk,zh|000
+27162954 selected 1
+27162954 asked w13 ja 0 1
+ a w13 0
+27162954 paused uk
+ P
+=11 uk:uk:p0:00;de:de,fr:d0:10;fr:de,fr:n:10;ja:ja:n:00;no:no:n:00|
+~14
+#1||-|0|100000|0
+@0||en,es,ja|ja,uk|000
+101000 asked w1 no 0 1
+ a w1 0
+=00 |
+104101 asked w2 uk 1 1
+ a w2 0
+106000 minute
+112000 minute
+118000 minute
+124000 minute
+130000 minute
+@-3600||en,es,ja|ja,uk|000
+135301 asked w3 uk 1 1
+ a w3 0
+136000 minute
+142000 minute
+148000 minute
+154000 minute
+160000 minute
+166000 minute
+167001 wanted uk
+168101 asked w4 en,es,pt 0 1
+ a w4 0
+9171201 minute
+9171201 wanted es
+9171301 wanted zh
+9171302 asked w5 tinylid 1 1
+ a w5 0
+9171702 account 1
+ P
+ s
+9171802 asked w6 en,es,pt 1 1
+ a w6 0
+9174902 deleted
+ P
+ X
+ z 1
+@-3600||en,es,ja|ja,uk|001
+=00 |
+9177201 minute
+@-3600||en,es,ja|ru,fr_FR|001
+9181103 selected 0
+9183201 minute
+9184903 account 1
+ P
+ s
+9188004 asked w7 uk 1 0
+ a w7 0
+9189201 minute
+9189704 alone 1
+9189734 wanted zh
+9195201 minute
+9195734 wanted zh
+9201201 minute
+9207201 minute
+9213201 minute
+9219201 minute
+9225201 minute
+9231201 minute
+9232734 wanted no
+9233735 asked w8 ja 0 1
+ a w8 0
+9236835 wanted ja
+9237201 minute
+@86400||en,es,ja|ru,fr_FR|001
+9243035 asked w9 xx 0 0
+ a w9 0
+9243035 asked w10 de,fr 1 1
+ a w10 0
+9243201 minute
+9249201 minute
+9252236 network 1 1
+ R f1
+9252236 refresh
+9255201 minute
+9261201 minute
+9267201 minute
+9273201 minute
+9279201 minute
+9283436 listed f1 uk:31313:2:0:uk;no:23815:3:37000000:no;silero-vad:8766:2:0:silero-vad;en,ru:67399:3:130000001:ru,en;tinylid:78236:1:1000:tinylid;de,fr:29954:3:130000001:de,fr
+ A
+ P
+=10 uk:uk:n:00;no:no:n:00;ru:en,ru:n:00;en:en,ru:n:00;de:de,fr:n:00;fr:de,fr:n:00|
+9285201 minute
+ R f2
+@86400||en,es,ja|pt-BR|101
+9290137 selected 0
+ F d1 silero-vad
+ P
+ z 0
+@86400||en,es,ja|pt-BR|100
+=11 uk:uk:n:00;no:no:n:00;ru:en,ru:n:00;en:en,ru:n:00;de:de,fr:n:00;fr:de,fr:n:00|de,fr=0;en,es,pt=0;en,ru=0;ja=0;no=0;uk=0
+9291137 network 1 1
+9291201 minute
+9297201 minute
+9303201 minute
+9309201 minute
+9315201 minute
+9321201 minute
+9322138 arrived d1 0
+9322139 asked w11 uk 0 1
+~15
+#1|en,es,pt:52900:2:37000000:pt,es,en;uk:19963:2:37000000:uk;de,fr:1577:3:37000000:de,fr;no:52554:2:0:no;tinylid:27019:3:0:tinylid;silero-vad:113:1:1000:silero-vad|10|1|100000|0
+@0|en,es,pt:52900:1;uk:19963:1|en,de,ru|zh|000
+100000 account 1
+ P
+ s
+=11 pt:en,es,pt:n:00;es:en,es,pt:n:00;en:en,es,pt:n:00;uk:uk:n:00;de:de,fr:n:00;fr:de,fr:n:00;no:no:n:00|
+100000 network 1 1
+100000 alone 1
+100700 asked w1 en,es,pt 0 1
+ F d1 silero-vad
+ P
+=11 pt:en,es,pt:n:00;es:en,es,pt:n:00;en:en,es,pt:n:00;uk:uk:n:00;de:de,fr:n:00;fr:de,fr:n:00;no:no:n:00|de,fr=0;en,es,pt=0;en,ru=0;ja=0;no=0;uk=0
+100900 fetched d1 0
+ C
+ P
+ R f1
+ a w1 0
+=11 pt:en,es,pt:n:00;es:en,es,pt:n:00;en:en,es,pt:n:00;uk:uk:n:00;de:de,fr:n:00;fr:de,fr:n:00;no:no:n:00|
+105001 listed f1 -
+ A
+ P
+=01 |
+105101 wanted ja
+105101 network 0 0
+105201 network 1 1
+106000 minute
+112000 minute
+118000 minute
+124000 minute
+130000 minute
+136000 minute
+136201 asked w2 de,fr 0 1
+ a w2 0
+136401 asked w3 de,fr 1 1
+ a w3 0
+136431 asked w4 xx 0 0
+ a w4 0
+142000 minute
+@0|en,es,pt:52900:1;uk:19963:1|en,nb-NO,fr_FR,es|zh|000
+143391 alone 1
+144791 asked w5 tinylid 0 1
+ a w5 0
+144821 asked w6 de,fr 1 1
+ a w6 0
+145521 paused ru
+148000 minute
+149751 alone 1
+149751 arrived d1 0
+149981 account 0
+ P
+ s
+154000 minute
+160000 minute
+162011 account 1
+ P
+ s
+163211 asked w7 de,fr 1 1
+ a w7 0
+166000 minute
+166311 asked w8 no 0 1
+ a w8 0
+@0|en,es,pt:52900:1;uk:19963:1|en,nb-NO,fr_FR,es|ru,zh|000
+166311 selected 0
+166311 asked w9 uk 1 1
+ a w9 0
+167312 account 1
+ P
+ s
+167343 alone 1
+172000 minute
+178000 minute
+184000 minute
+190000 minute
+196000 minute
+202000 minute
+203143 refresh
+ R f2
+206473 unlisted f2
+207373 wanted ru
+208000 minute
+208073 wanted de
+214000 minute
+220000 minute
+226000 minute
+232000 minute
+238000 minute
+239174 paused no
+239874 account 1
+ P
+ s
+239974 asked w10 en,es,pt 1 0
+ a w10 0
+~16
+#1||-|0|-|0
+@0||en|ja,ja|101
+100000 account 1
+ P
+ s
+=00 |
+100000 network 1 1
+ R f1
+100000 alone 1
+106000 minute
+106000 asked w1 no 1 1
+ a w1 0
+106100 paused uk
+106200 wanted ru
+112000 minute
+113000 asked w2 en,es,pt 1 0
+ a w2 0
+113030 paused es
+113031 listed f1 silero-vad:9808:3:1:silero-vad;de,fr:94993:1:1000:fr,de;en,es,pt:30377:1:130000001:pt,es,en;uk:60024:3:130000001:uk;uk:66927:2:1000:uk;ja:83734:2:130000001:ja;no:41318:3:1000:no;en,ru:31691:1:1:en,ru
+ A
+ P
+=10 fr:de,fr:n:00;de:de,fr:n:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;en:en,es,pt:n:00;uk:uk:n:00;ja:ja:n:00;no:no:n:00;ru:en,ru:n:00|
+118000 minute
+124000 minute
+130000 minute
+136000 minute
+142000 minute
+144031 account 0
+ P
+ s
+=00 fr:de,fr:n:00;de:de,fr:n:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;en:en,es,pt:n:00;uk:uk:n:00;ja:ja:n:00;no:no:n:00;ru:en,ru:n:00|
+147131 paused ja
+ P
+148000 minute
+@0||en|ja,ja|111
+154000 minute
+157131 network 0 0
+160000 minute
+166000 minute
+172000 minute
+178000 minute
+184000 minute
+190000 minute
+196000 minute
+197961 wanted zh
+198691 wanted ja
+198691 paused en
+ P
+@-100000||en|ja,ja|111
+201422 asked w3 tinylid 0 0
+ a w3 0
+202000 minute
+207422 network 1 1
+9207422 minute
+9207422 network 1 1
+9207522 asked w4 de,fr 0 1
+ a w4 0
+9213422 minute
+9219422 minute
+9225422 minute
+9231422 minute
+9237422 minute
+9243422 minute
+9245252 wanted no
+9248352 paused ja
+ P
+9249422 minute
+9255052 account 1
+ P
+ R f2
+ s
+=10 fr:de,fr:n:00;de:de,fr:n:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;en:en,es,pt:n:00;uk:uk:n:00;ja:ja:n:00;no:no:n:00;ru:en,ru:n:00|
+9255422 minute
+@-100000||en,uk|ja,ja|111
+9255952 network 1 1
+9257152 wanted uk
+ F d1 silero-vad
+ P
+ z 0
+@-100000||en,uk|ja,ja|110
+=11 fr:de,fr:n:00;de:de,fr:n:00;pt:en,es,pt:n:00;es:en,es,pt:n:00;en:en,es,pt:n:00;uk:uk:d0:10;ja:ja:n:00;no:no:n:00;ru:en,ru:n:00|de,fr=0;en,es,pt=0;en,ru=0;ja=0;no=0;uk=0
+9257352 asked w5 de,fr 0 1
+ a w5 0
+18257352 minute
+18257352 asked w6 en,ru 1 1
+18257382 asked w7 ja 1 1
+18257582 asked w8 tinylid 1 1
+ a w8 0
+18257612 listed f2 tinylid:233:2:1:tinylid;uk:16242:1:0:uk;en,ru:31691:1:1:en,ru;no:48334:2:0:no
+ A
+ C
+ P
+ a w6 0
+ a w7 0
+=00 uk:uk:n:00;en:en,ru:n:00;ru:en,ru:n:00;no:no:n:00|
+18258612 network 1 0
+ R f3
+18258812 listed f3 -
+ A
+ P
+=00 |
+18259813 alone 1
+18262913 arrived d1 0
+~17
+#1|uk:7789:3:0:uk;ja:5403:2:130000001:ja;en,ru:44879:2:130000001:ru,en;ja:17744:1:130000001:ja;tinylid:83863:2:0:tinylid;de,fr:5567:3:0:fr,de|90000|1|-|0
+@0|de,fr:5567:1;en,ru:44879:1;ja:17744:1;tinylid:83863:0;uk:7790:1|en|ja,ja,en|100
+100000 account 1
+ P
+ s
+=01 uk:uk:u:00;ja:ja:u:00;ru:en,ru:n:00;en:en,ru:n:00;fr:de,fr:n:00;de:de,fr:n:00|
+100000 network 1 0
+ R f1
+100000 alone 1
+103100 wanted en
+103200 asked w1 de,fr 1 0
+ a w1 0
+106000 minute
+106300 asked w2 uk 0 0
+ a w2 0
+106400 asked w3 de,fr 0 1
+ a w3 0
+@90000|de,fr:5567:1;en,ru:44879:1;ja:17744:1;tinylid:83863:0;uk:7790:1|en|ja,ja,en|100
+109600 network 1 1
+@90000|de,fr:5567:1;en,ru:44879:1;ja:17744:1;tinylid:83863:0;uk:7790:1|en|uk|000
+109630 selected 1
+109630 listed f1 silero-vad:98366:1:0:silero-vad;no:96042:3:1000:no;silero-vad:20803:3:1:silero-vad;en,ru:44879:2:130000001:ru,en;ja:17744:1:130000001:ja;en,es,pt:77750:1:130000001:en,es,pt;tinylid:83863:2:0:tinylid
+ A
+ F d1 silero-vad
+ P
+=11 no:no:n:00;ru:en,ru:n:00;en:en,ru:n:00;ja:ja:n:00;es:en,es,pt:n:00;pt:en,es,pt:n:00|de,fr=0;en,es,pt=0;en,ru=0;ja=0;no=0;uk=0
+109631 paused de
+110331 arrived d1 0
+111031 network 1 0
+112000 minute
+114131 arrived d1 0
+114831 arrived d1 0
+114831 wanted en
+ P
+118000 minute
+120831 fetched d1 0
+ C
+ F d2 tinylid
+ P
+ R f2
+=11 no:no:n:00;ru:en,ru:n:00;en:en,ru:n:00;ja:ja:n:00;es:en,es,pt:n:00;pt:en,es,pt:n:00|
+120861 arrived d2 0
+121562 alone 1
+121662 alone 1
+121663 listed f2 en,ru:44879:2:130000001:ru,en;uk:65186:1:1000:uk;tinylid:79584:3:130000001:tinylid;ja:17744:1:130000001:ja;no:7762:2:1:no;de,fr:28406:1:130000001:de,fr;en,es,pt:77750:1:130000001:en,es,pt;ja:17744:1:130000001:ja;uk:54665:3:37000000:uk;no:96042:3:1000:no
+ A
+ C
+ P
+=01 ru:en,ru:n:00;en:en,ru:n:00;ja:ja:n:00;de:de,fr:u:00;fr:de,fr:u:00;es:en,es,pt:n:00;pt:en,es,pt:n:00;uk:uk:u:00;no:no:n:00|
+124000 minute
+125463 fetched d2 1
+129293 asked w4 uk 0 1
+ a w4 0
+129293 asked w5 en,es,pt 1 1
+ a w5 0
+130000 minute
+136000 minute
+142000 minute
+148000 minute
+154000 minute
+160000 minute
+160293 asked w6 no 0 1
+ a w6 0
+160293 paused no
+ P
+9160293 minute
+ R f3
+9160323 arrived d1 6
+9160323 paused ru
+ P
+9166293 minute
+9166323 wanted es
+9167553 network 1 1
+9168553 wanted uk
+9172293 minute
+9178293 minute
+9184293 minute
+9190293 minute
+9196293 minute
+9199553 network 1 1
+9199753 asked w7 de,fr 1 1
+ a w7 0
+9199753 alone 1
+9202293 minute
+9208293 minute
+9214293 minute
+9220293 minute
+9226293 minute
+9230753 network 0 0
+9232293 minute
+9238293 minute
+9244293 minute
+9250293 minute
+9256293 minute
+9261883 listed f3 de,fr:28406:1:130000001:de,fr;silero-vad:60905:1:1000:silero-vad;tinylid:79584:3:130000001:tinylid;de,fr:84577:3:1:fr,de;en,es,pt:77750:1:130000001:en,es,pt
+ A
+ P
+=11 fr:de,fr:u:00;de:de,fr:u:00;en:en,es,pt:n:00;es:en,es,pt:n:00;pt:en,es,pt:n:00|
+9262083 account 1
+ P
+ s
+9262293 minute
+9268083 paused no
+9268293 minute
+9268783 paused uk
+9269683 asked w8 en,ru 1 1
+ a w8 0
+@90000|de,fr:5567:1;en,ru:44879:1;ja:17744:1;tinylid:83863:0;uk:7790:1|en||100
+9272783 selected 0
+9272784 asked w9 no 1 1
+ a w9 0
+9272784 selected 1
+9272784 asked w10 no 1 1
+ a w10 0
+~18
+#1|silero-vad:24541:2:0:silero-vad;uk:42514:2:1000:uk;ja:7413:2:0:ja;tinylid:74286:2:37000000:tinylid;en,es,pt:45173:3:1000:en,es,pt|86399|1|100000|0
+@0|ja:7413:1;silero-vad:24541:1;uk:42515:1|en,de|ja|001
+100000 account 1
+ P
+ s
+=11 uk:uk:u:00;ja:ja:o:00;en:en,es,pt:n:00;es:en,es,pt:n:00;pt:en,es,pt:n:00|
+100000 network 1 1
+100000 alone 0
+103100 wanted de
+104330 asked w1 en,ru 0 0
+ a w1 0
+106000 minute
+ R f1
+112000 minute
+118000 minute
+124000 minute
+130000 minute
+@0|ja:7413:1;silero-vad:24541:1;uk:42515:1|en,de|ja|011
+136000 minute
+138460 wanted de
+141760 wanted de
+142000 minute
+148000 minute
+148261 wanted no
+148361 wanted es
+ F d1 tinylid
+ P
+ z 0
+@0|ja:7413:1;silero-vad:24541:1;uk:42515:1|en,de|ja|010
+=11 uk:uk:u:00;ja:ja:o:00;en:en,es,pt:n:10;es:en,es,pt:d0:10;pt:en,es,pt:n:10|
+154000 minute
+154361 arrived d1 12333333
+ P
+ p
+154391 listed f1 silero-vad:73398:2:37000000:silero-vad;uk:89987:3:130000001:uk;de,fr:98405:2:1:fr,de;en,es,pt:45173:3:1000:en,es,pt;tinylid:74286:2:37000000:tinylid;en,ru:57722:2:1000:ru,en
+ A
+ P
+=11 uk:uk:u:00;fr:de,fr:n:00;de:de,fr:n:00;en:en,es,pt:n:10;es:en,es,pt:d0:10;pt:en,es,pt:n:10;ru:en,ru:n:00|
+154491 account 1
+ C
+ P
+ s
+=11 uk:uk:u:00;fr:de,fr:n:00;de:de,fr:n:00;en:en,es,pt:n:00;es:en,es,pt:n:00;pt:en,es,pt:n:00;ru:en,ru:n:00|
+154691 asked w2 uk 0 0
+ r g1 uk
+154721 network 1 1
+157691 left w2
+ a w2 0
+157821 arrived d1 37000000
+158521 arrived d1 0
+158521 asked w3 xx 0 1
+ a w3 0
+158721 asked w4 ja 0 1
+ a w4 0
+158722 fetched d1 1
+@0|ja:7413:1;silero-vad:24541:1;uk:42515:1|en,de||110
+158723 selected 0
+@90000|ja:7413:1;silero-vad:24541:1;uk:42515:1|en,de||110
+160000 minute
+160453 read g1 0
+ P
+ R f2
+ f uk
+@90000|ja:7413:1;silero-vad:24541:1|en,de||110
+=11 uk:uk:n:00;fr:de,fr:n:00;de:de,fr:n:00;en:en,es,pt:n:00;es:en,es,pt:n:00;pt:en,es,pt:n:00;ru:en,ru:n:00|
+166000 minute
+172000 minute
+178000 minute
+184000 minute
+190000 minute
+192154 asked w5 en,es,pt 1 1
+ F d2 en,es,pt
+ P
+=11 uk:uk:n:00;fr:de,fr:n:00;de:de,fr:n:00;en:en,es,pt:n:00;es:en,es,pt:n:00;pt:en,es,pt:n:00;ru:en,ru:n:00|en,es,pt=3fefffc7525e14b7
+192354 fetched d2 0
+ C
+ P
+ a w5 0
+=11 uk:uk:n:00;fr:de,fr:n:00;de:de,fr:n:00;en:en,es,pt:n:01;es:en,es,pt:n:01;pt:en,es,pt:n:01;ru:en,ru:n:00|
+192355 wanted no
+192355 paused no
+192355 asked w6 en,ru 1 1
+ F d3 en,ru
+ P
+=11 uk:uk:n:00;fr:de,fr:n:00;de:de,fr:n:00;en:en,es,pt:n:01;es:en,es,pt:n:01;pt:en,es,pt:n:01;ru:en,ru:n:00|en,ru=3fefffc7525e14b7
+192455 selected 1
+192455 paused no
+193155 asked w7 ja 1 1
+ a w7 0
+193355 paused uk
+ P
+193585 wanted en
+ P
+193585 arrived d3 0
+193585 left w6
+ a w6 0
+194585 fetched d3 1
+ U d3 en,ru
+ p
+=11 uk:uk:n:00;fr:de,fr:n:00;de:de,fr:n:00;en:en,es,pt:n:01;es:en,es,pt:n:01;pt:en,es,pt:n:01;ru:en,ru:n:00|
+194585 paused de
+ P
+194785 wanted uk
+ P
+=11 uk:uk:d0:10;fr:de,fr:n:00;de:de,fr:n:00;en:en,es,pt:n:01;es:en,es,pt:n:01;pt:en,es,pt:n:01;ru:en,ru:n:00|
+196000 minute
+197885 network 1 1
+198085 selected 1
+198185 asked w8 en,es,pt 1 0
+ a w8 0
+202000 minute
+208000 minute
+214000 minute
+220000 minute
+226000 minute
+232000 minute
+232285 listed f2 tinylid:74286:2:37000000:tinylid;silero-vad:73398:2:37000000:silero-vad;no:59391:1:37000000:no;ja:51978:1:37000000:ja
+ A
+ C
+ F d4 tinylid
+ P
+=11 no:no:n:00;ja:ja:u:00|
+232385 fetched d4 1
+ U d4 tinylid
+ p
+238000 minute
+ R f3
+238386 account 1
+ C
+ P
+ s
+238387 asked w9 uk 1 0
+ a w9 0
+239387 wanted no
+ F d5 tinylid
+ P
+=11 no:no:d0:10;ja:ja:u:00|
+~19
+#1|no:72207:2:37000000:no;en,es,pt:56977:3:37000000:pt,es,en;en,ru:57902:2:130000001:ru,en;tinylid:5065:1:1:tinylid;tinylid:80738:3:1000:tinylid;uk:5374:2:0:uk;no:74308:3:1:no;silero-vad:64939:1:0:silero-vad|80000|1|59|0
+@0|en,es,pt:56977:1;en,ru:57902:1;no:74308:1;silero-vad:64940:1;tinylid:80738:1;uk:5374:1|en,ru,uk,ja||100
+100000 account 1
+ P
+ s
+=11 pt:en,es,pt:o:00;es:en,es,pt:o:00;en:en,es,pt:o:00;ru:en,ru:o:00;uk:uk:o:00;no:no:o:00|
+100000 network 1 1
+100000 alone 1
+ F d1 silero-vad
+ P
+101000 asked w1 en,es,pt 0 1
+ r g1 en,es,pt
+101030 asked w2 uk 1 1
+ r g2 uk
+104000 left w1
+ a w1 0
+104030 left w2
+ a w2 0
+9101030 minute
+ R f1
+9101030 fetched d1 1
+ U d1 silero-vad
+ p
+9104130 listed f1 uk:5374:2:0:uk;en,es,pt:69224:3:1:en,es,pt;tinylid:80738:3:1000:tinylid;no:74308:3:1:no;de,fr:47252:1:0:fr,de;silero-vad:64939:1:0:silero-vad;tinylid:80738:3:1000:tinylid
+ A
+ P
+=11 uk:uk:o:00;en:en,es,pt:u:00;es:en,es,pt:u:00;pt:en,es,pt:u:00;no:no:o:00;fr:de,fr:n:00;de:de,fr:n:00|
+18104130 minute
+ R f2
+18104130 asked w3 en,es,pt 0 1
+18104131 unpacked d1 1
+ C
+ S d1 silero-vad
+@0|en,es,pt:56977:1;en,ru:57902:1;no:74308:1;silero-vad:64939:1;tinylid:80738:1;uk:5374:1|en,ru,uk,ja||100
+18104131 stored d1 1
+ F d2 en,es,pt
+ P
+ r g3 en,es,pt
+18104132 listed f2 de,fr:47252:1:0:fr,de;ja:59050:1:1:ja;en,ru:4385:2:0:en,ru;tinylid:80738:3:1000:tinylid;no:74308:3:1:no;silero-vad:64939:1:0:silero-vad;uk:5374:2:0:uk;de,fr:47252:1:0:fr,de
+ A
+ C
+ F d3 en,ru
+ P
+ a w3 0
+=11 fr:de,fr:n:00;de:de,fr:n:00;ja:ja:n:00;en:en,ru:u:00;ru:en,ru:u:00;no:no:o:00;uk:uk:o:00|
+18105132 fetched d3 1
+ U d3 en,ru
+ p
+18110130 minute
+18111332 unpacked d3 1
+ C
+ S d3 en,ru
+@0|en,es,pt:56977:1;en,ru:4385:1;no:74308:1;silero-vad:64939:1;tinylid:80738:1;uk:5374:1|en,ru,uk,ja||100
+18111332 stored d3 1
+ K en,ru
+ P
+=11 fr:de,fr:n:00;de:de,fr:n:00;ja:ja:n:00;en:en,ru:o:00;ru:en,ru:o:00;no:no:o:00;uk:uk:o:00|
+18111432 asked w4 en,es,pt 1 0
+ a w4 0
+18111433 read g2 1
+18112433 asked w5 en,es,pt 0 0
+ a w5 0
+@0|en,es,pt:56977:1;en,ru:4385:1;no:74308:1;silero-vad:64939:1;tinylid:80738:1;uk:5374:1|en,ru,uk,ja|zh,uk,ja|100
+18112433 selected 1
+18116130 minute
+18118433 network 1 0
+18122130 minute
+18124433 asked w6 ja 0 1
+ F d4 ja
+ P
+=11 fr:de,fr:n:00;de:de,fr:n:00;ja:ja:n:00;en:en,ru:o:00;ru:en,ru:o:00;no:no:o:00;uk:uk:o:00|ja=0
+18124463 network 1 1
+@0|en,es,pt:56977:1;en,ru:4385:1;no:74308:1;silero-vad:64939:1;tinylid:80738:1;uk:5374:1|en,ru,uk,ja|fr_FR,ru|100
+18124463 selected 1
+18128130 minute
+18134130 minute
+18140130 minute
+18146130 minute
+18152130 minute
+18154433 left w6
+ a w6 0
+18157165 arrived d4 6
+ P
+ p
+=11 fr:de,fr:n:00;de:de,fr:n:00;ja:ja:n:00;en:en,ru:o:00;ru:en,ru:o:00;no:no:o:00;uk:uk:o:00|ja=3ff0000000000000
+@0|en,es,pt:56977:1;en,ru:4385:0;no:74308:1;silero-vad:64939:1;tinylid:80738:1;uk:5374:1|en,ru,uk,ja|fr_FR,ru|100
+18157166 wanted es
+=11 fr:de,fr:n:00;de:de,fr:n:00;ja:ja:n:00;en:en,ru:n:00;ru:en,ru:n:00;no:no:o:00;uk:uk:o:00|ja=3ff0000000000000
+18158130 minute
+18163267 alone 0
+ C
+=11 fr:de,fr:n:00;de:de,fr:n:00;ja:ja:n:00;en:en,ru:n:00;ru:en,ru:n:00;no:no:o:00;uk:uk:o:00|
+18163467 arrived d4 1
+18163567 fetched d4 1
+18164130 minute
+18170130 minute
+18176130 minute
+18182130 minute
+18188130 minute
+18194130 minute
+18200130 minute
+18200567 paused zh
+18201367 arrived d1 5
+18201368 paused ru
+ P
+18206130 minute
+18212130 minute
+18218130 minute
+18224130 minute
+18230130 minute
+18235468 network 0 1
+18235668 asked w7 tinylid 0 1
+ r g4 tinylid
+18235868 asked w8 uk 0 1
+ r g5 uk
+18235868 asked w9 en,es,pt 0 1
+ a w9 0
+18235998 asked w10 xx 1 1
+ a w10 0
+18235998 paused ja
+ P
+18236098 alone 1
+18236098 wanted zh
+18236130 minute
+18238868 left w8
+ a w8 0
+@0|en,es,pt:56977:0;en,ru:4385:0;no:74308:1;silero-vad:64939:1;tinylid:80738:1;uk:5374:1|en,ru,uk,ja|fr_FR,ru|100
+18242130 minute
+18242298 asked w11 xx 0 1
+ a w11 0
+18242398 asked w12 ja 0 0
+ a w12 0
+18245498 paused es
+18248130 minute
+18251498 refresh
+18251498 asked w13 tinylid 1 1
+~20
+#1|tinylid:37094:2:130000001:tinylid;uk:85129:1:130000001:uk;en,ru:90198:3:1:en,ru;ja:3273:2:0:ja;no:16539:1:130000001:no;silero-vad:87419:1:0:silero-vad|86399|1|-|0
+@0|en,ru:90198:1;ja:3274:0;no:16539:1;silero-vad:87419:1;tinylid:37094:1;uk:85130:1|en||100
+100000 account 1
+ P
+ s
+=11 uk:uk:u:00;en:en,ru:o:00;ru:en,ru:o:00;ja:ja:n:00;no:no:o:00|
+100000 network 1 0
+100000 alone 0
+100200 asked w1 ja 0 1
+ a w1 0
+100400 asked w2 tinylid 0 1
+ r g1 tinylid
+103400 left w2
+ a w2 0
+106000 minute
+ R f1
+@0|en,ru:90198:1;ja:3274:0;no:16539:1;silero-vad:87419:1;tinylid:37094:1;uk:85130:1|en|de|000
+106430 selected 1
+9106430 minute
+18106430 minute
+18106430 deleted
+ P
+ X
+ z 1
+@0||en|de|001
+=10 uk:uk:n:00;en:en,ru:n:00;ru:en,ru:n:00;ja:ja:n:00;no:no:n:00|
+18106431 wanted uk
+ F d1 silero-vad
+ P
+ z 0
+@0||en|de|000
+=11 uk:uk:d0:10;en:en,ru:n:00;ru:en,ru:n:00;ja:ja:n:00;no:no:n:00|de,fr=0;en,es,pt=0;en,ru=0;ja=0;no=0;uk=0
+@0||en|de,ru|100
+18107131 selected 0
+18110231 listed f1 tinylid:37094:2:130000001:tinylid;en,es,pt:24410:3:0:en,es,pt;uk:85129:1:130000001:uk;en,ru:90198:3:1:en,ru;silero-vad:87419:1:0:silero-vad
+ A
+ P
+=11 en:en,es,pt:n:00;es:en,es,pt:n:00;pt:en,es,pt:n:00;uk:uk:d0:10;ru:en,ru:n:00|de,fr=0;en,es,pt=0;en,ru=0;ja=0;no=0;uk=0
+18112430 minute
+ R f2
+18116231 unlisted f2
+18116361 arrived d1 0
+18116561 fetched d1 1
+ U d1 silero-vad
+ p
+=11 en:en,es,pt:n:00;es:en,es,pt:n:00;pt:en,es,pt:n:00;uk:uk:d0:10;ru:en,ru:n:00|
+@0||en|fr_FR,zh|100
+18116661 selected 1
+18118430 minute
+18124430 minute
+18130430 minute
+18136430 minute
+18142430 minute
+18148430 minute
+@0||en|fr_FR,zh,de|100
+18150761 selected 1
+18153862 wanted es
+ P
+=11 en:en,es,pt:n:10;es:en,es,pt:d0:10;pt:en,es,pt:n:10;uk:uk:d0:10;ru:en,ru:n:00|
+18153892 asked w3 uk 1 1
+18153892 unpacked d1 1
+ C
+ S d1 silero-vad
+@0|silero-vad:87419:1|en|fr_FR,zh,de|100
+18153892 stored d1 1
+ F d2 tinylid
+ P
+18154430 minute
+18154592 fetched d2 1
+ U d2 tinylid
+ p
+18154592 asked w4 en,es,pt 0 1
+ a w4 0
+18154592 unpacked d2 1
+ C
+ S d2 tinylid
+@0|silero-vad:87419:1;tinylid:37094:1|en|fr_FR,zh,de|100
+18154592 stored d2 1
+ F d3 uk
+ K tinylid
+ P
+=11 en:en,es,pt:n:10;es:en,es,pt:d0:10;pt:en,es,pt:n:10;uk:uk:d0:10;ru:en,ru:n:00|uk=0
+18160430 minute
+18160592 asked w5 ja 1 1
+ a w5 0
+18160792 arrived d3 130000001
+ P
+ p
+=11 en:en,es,pt:n:10;es:en,es,pt:d0:10;pt:en,es,pt:n:10;uk:uk:d3ff0000000000000:10;ru:en,ru:n:00|uk=3ff0000000000000
+18166430 minute
+@0|silero-vad:87419:1;tinylid:37094:1|en|fr_FR,nb-NO|000
+18166792 selected 1
+18167792 network 1 0
+18167792 fetched d3 1
+ U d3 uk
+ p
+=11 en:en,es,pt:n:10;es:en,es,pt:d0:10;pt:en,es,pt:n:10;uk:uk:d3ff0000000000000:10;ru:en,ru:n:00|
+18172430 minute
+18173792 asked w6 tinylid 1 1
+ a w6 1
+18174792 left w3
+ a w3 0
+18174892 read g1 1
+@0|silero-vad:87419:1;tinylid:37094:1|en,fr_FR,pt-BR,ja|fr_FR,nb-NO|000
+18175022 network 1 1
+27175022 minute
+ R f3
+27175222 wanted ja
+27178352 listed f3 en,ru:90198:3:1:en,ru;tinylid:37094:2:130000001:tinylid;silero-vad:87419:1:0:silero-vad;ja:38356:1:0:ja;en,es,pt:94918:3:1:pt,es,en
+ A
+ C
+ F d4 en,es,pt
+ P
+=11 en:en,es,pt:n:10;ru:en,ru:n:00;ja:ja:n:00;pt:en,es,pt:n:10;es:en,es,pt:d0:10|en,es,pt=0
+27178353 fetched d4 1
+ U d4 en,es,pt
+ p
+=11 en:en,es,pt:n:10;ru:en,ru:n:00;ja:ja:n:00;pt:en,es,pt:n:10;es:en,es,pt:d3ff0000000000000:10|
+27179054 unpacked d4 1
+ C
+ S d4 en,es,pt
+@0|en,es,pt:94918:1;silero-vad:87419:1;tinylid:37094:1|en,fr_FR,pt-BR,ja|fr_FR,nb-NO|000
+27179054 stored d4 1
+ K en,es,pt
+ P
+=11 en:en,es,pt:o:00;ru:en,ru:n:00;ja:ja:n:00;pt:en,es,pt:o:00;es:en,es,pt:o:00|
+27179785 asked w7 de,fr 0 0
+ a w7 0
+27181022 minute
+27185785 alone 1
+27187022 minute
+27193022 minute
+27199022 minute
+27204685 asked w8 uk 1 1
+ a w8 0
+27205022 minute
+36210685 minute
+ R f4
+36210685 asked w9 ja 0 1
+ F d5 ja
+ P
+=11 en:en,es,pt:o:00;ru:en,ru:n:00;ja:ja:n:00;pt:en,es,pt:o:00;es:en,es,pt:o:00|ja=0
+@0|en,es,pt:94918:1;silero-vad:87419:1;tinylid:37094:1|en,fr_FR,pt-BR,ja|uk|100
+36210745 selected 0
+36240685 left w9
+ a w9 0
+45210745 minute
+45210745 asked w10 en,es,pt 1 1
+ a w10 1
+45210746 paused no
+45210846 wanted de
+~21
+#1|silero-vad:11:2:1000:silero-vad;uk:12:2:1000:uk;ja:13:2:1000:ja;en,ru:14:2:1000:en,ru|10|1|-|0
+@0|en,ru:14:1;ja:13:1;silero-vad:11:1;uk:2:1|en|uk|000
+100100 account 1
+ P
+ s
+=11 uk:uk:u:00;ja:ja:o:00;en:en,ru:o:00;ru:en,ru:o:00|
+100200 network 1 0
+100300 alone 1
+100400 asked w1 uk 1 1
+ r g1 uk
+100500 network 1 1
+ F d1 uk
+ P
+100600 arrived d1 500
+ P
+ p
+100700 fetched d1 1
+ U d1 uk
+ p
+100800 unpacked d1 1
+ C
+ S d1 uk
+@0|en,ru:14:1;ja:13:1;silero-vad:11:1;uk:12:1|en|uk|000
+100800 stored d1 1
+ K uk
+ P
+ a w1 1
+=11 uk:uk:o:00;ja:ja:o:00;en:en,ru:o:00;ru:en,ru:o:00|
+100900 asked w2 ja 1 1
+ r g2 ja
+101000 read g2 1
+ K ja
+ a w2 1
+101100 asked w3 en,ru 1 1
+ r g3 en,ru
+101200 read g3 1
+ K en,ru
+ L uk
+ a w3 1
+101300 asked w4 uk 1 1
+101400 read g1 1
+ r g4 uk
+101500 read g4 1
+ K uk
+ L ja
+ a w4 1

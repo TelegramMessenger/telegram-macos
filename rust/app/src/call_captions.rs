@@ -1,16 +1,11 @@
 use crate::speech_routing::{
-    push_str, push_strs, push_u32, read_f64, read_pairs, read_route, read_shares, read_str, read_u8, read_u32,
+    push_str, push_strs, push_u32, push_u64, read_f64, read_pairs, read_route, read_shares, read_str, read_u8,
+    read_u32, read_u64,
 };
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::sync::Mutex;
 use telegram_caption_wire::decode_events;
 use telegram_speech_routing::{Caption, Captions, Event, Order, Route, Routing, SILENCE, Sound, Verdict};
-
-fn read_u64(rest: &mut &[u8]) -> Option<u64> {
-    let (head, tail) = rest.split_first_chunk()?;
-    *rest = tail;
-    Some(u64::from_le_bytes(*head))
-}
 
 fn read_speaker(rest: &mut &[u8]) -> Option<u32> {
     read_u32(rest)?.try_into().ok()
@@ -20,10 +15,6 @@ fn read_known<'a>(rest: &mut &'a [u8]) -> Option<Option<&'a str>> {
     let is_known = read_u8(rest)? != 0;
     let text = read_str(rest)?;
     Some(is_known.then_some(text))
-}
-
-fn push_u64(out: &mut Vec<u8>, number: u64) {
-    out.extend(number.to_le_bytes());
 }
 
 fn push_sound(out: &mut Vec<u8>, speaker: u32, sound: &Sound) -> Option<()> {
