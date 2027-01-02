@@ -116,6 +116,72 @@ fn levels(input: &[u8]) -> Option<Vec<u8>> {
     Some(answer)
 }
 
+fn chord(records: &[[u8; 17]]) -> Option<Chord> {
+    let mut chord = Chord::default();
+    for record in records {
+        let (&tag, record) = record.split_first()?;
+        let (first, second) = record.split_first_chunk::<8>()?;
+        let first = u64::from_le_bytes(*first);
+        let second = u64::from_le_bytes(second.try_into().ok()?);
+        match tag {
+            1 => chord.keys.push(u16::try_from(first).ok()?),
+            2 => chord.buttons.push(first.cast_signed()),
+            3 => chord.modifiers.push((u16::try_from(first).ok()?, second)),
+            _ => return None,
+        }
+    }
+    Some(chord)
+}
+
+fn records(chord: &Chord, answer: &mut Vec<u8>) {
+    let keys = chord.keys.iter().map(|&key| (1, u64::from(key), 0));
+    let buttons = chord.buttons.iter().map(|&button| (2, button.cast_unsigned(), 0));
+    let modifiers = chord.modifiers.iter().map(|&(code, flags)| (3, u64::from(code), flags));
+    for (tag, first, second) in keys.chain(buttons).chain(modifiers) {
+        answer.push(tag);
+        answer.extend_from_slice(&first.to_le_bytes());
+        answer.extend_from_slice(&second.to_le_bytes());
+    }
+}
+
+fn hold(input: &[u8]) -> Option<Vec<u8>> {
+    let (&[kind, accepts, active, bound], rest) = input.split_first_chunk::<4>()?;
+    let (code, rest) = rest.split_first_chunk::<8>()?;
+    let (flags, rest) = rest.split_first_chunk::<8>()?;
+    let (count, rest) = rest.split_first_chunk::<2>()?;
+    let (chords, []) = rest.as_chunks::<17>() else {
+        return None;
+    };
+    let (held, binding) = chords.split_at_checked(usize::from(u16::from_le_bytes(*count)))?;
+    let code = u64::from_le_bytes(*code);
+    let key = || u16::try_from(code).ok();
+    let input = match kind {
+        0 => Input::Other,
+        1 => Input::KeyDown(key()?),
+        2 => Input::KeyUp(key()?),
+        3 => Input::ButtonDown(code.cast_signed()),
+        4 => Input::ButtonUp(code.cast_signed()),
+        5 => Input::ModifierDown { code: key()?, flags: u64::from_le_bytes(*flags) },
+        6 => Input::ModifierUp { code: key()? },
+        7 => Input::Interrupted,
+        _ => return None,
+    };
+    let binding = if flag(bound)? { Some(chord(binding)?) } else { None };
+    let mut hold = Hold { held: chord(held)?, active: flag(active)? };
+    let change = hold.apply(input, binding.as_ref(), flag(accepts)?);
+    let mut answer = vec![
+        match change {
+            Change::Nothing => 0,
+            Change::Began => 1,
+            Change::Ended => 2,
+            Change::Cancelled => 3,
+        },
+        u8::from(hold.active),
+    ];
+    records(&hold.held, &mut answer);
+    Some(answer)
+}
+
 pub fn answer(operation: u8, input: &[u8]) -> Option<Vec<u8>> {
     match (operation, input) {
         (79, &[previous, next]) => {
@@ -165,6 +231,33 @@ pub fn answer(operation: u8, input: &[u8]) -> Option<Vec<u8>> {
             Some(vec![action, u8::from(active)])
         }
         (86, _) => levels(input),
+        (87, _) => hold(input),
+        (88, &[active, shares, change, source, toggles]) => {
+            if source > 7 {
+                return None;
+            }
+            let change = [Change::Began, Change::Ended, Change::Cancelled].get(usize::from(change)).copied()?;
+            let mut sources = Sources { active, shares_space: flag(shares)? };
+            let forward =
+                if flag(toggles)? { sources.toggle(change, source) } else { sources.hold(change, source) };
+            Some(vec![sources.active, shares, u8::from(forward)])
+        }
+        (89, &[mute, local, manages, self_admin, peer_admin]) => {
+            let (muted, volume) = mute_participant(
+                flag(mute)?,
+                flag(local)?,
+                flag(manages)?,
+                flag(self_admin)?,
+                flag(peer_admin)?,
+            );
+            let muted = muted.map_or(0, |muted| 1 | u8::from(muted.can_unmute) << 1 | u8::from(muted.by_you) << 2);
+            let volume = match volume {
+                Volume::Keep => 0,
+                Volume::Silence => 1,
+                Volume::Full => 2,
+            };
+            Some(vec![muted, volume])
+        }
         _ => None,
     }
 }
@@ -187,6 +280,6 @@ mod tests {
             assert_eq!(answer(operation, &input), Some(bytes(fields.next().unwrap())), "{line}");
             count += 1;
         }
-        assert_eq!(count, 1_780);
+        assert_eq!(count, 2_280);
     }
 }

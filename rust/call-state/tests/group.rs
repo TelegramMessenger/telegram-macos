@@ -284,3 +284,246 @@ fn a_speaker_who_is_no_longer_heard_stays_for_three_seconds() {
     assert_eq!(peers(&second), [2]);
     assert_eq!(peers(&speakers(&second, &[level(3, 20, 0.1, true)], 103)), [0i64; 0]);
 }
+
+fn keys(keys: &[u16]) -> Chord {
+    Chord { keys: keys.to_vec(), ..Chord::default() }
+}
+
+fn modifiers(modifiers: &[(u16, u64)]) -> Chord {
+    Chord { modifiers: modifiers.to_vec(), ..Chord::default() }
+}
+
+const SHIFT: (u16, u64) = (56, 1 << 17);
+const OPTION: (u16, u64) = (58, 1 << 19);
+const BOTH: u64 = SHIFT.1 | OPTION.1;
+
+fn press(modifier: (u16, u64)) -> Input {
+    Input::ModifierDown { code: modifier.0, flags: modifier.1 }
+}
+
+#[test]
+fn hold_transitions() {
+    use Change::{Began, Cancelled, Ended};
+    use Input::{ButtonDown, ButtonUp, Interrupted, KeyDown, KeyUp, ModifierUp, Other};
+    let mouse = Chord { buttons: vec![3], ..Chord::default() };
+    let both = Chord { keys: vec![0], buttons: vec![3], ..Chord::default() };
+    let cases: [(&str, Option<Chord>, Vec<Input>, Vec<(Change, Chord)>); 12] = [
+        (
+            "repeat",
+            Some(keys(&[0])),
+            vec![KeyDown(0), Other, KeyUp(0), KeyUp(0)],
+            vec![(Began, keys(&[0])), (Ended, keys(&[0]))],
+        ),
+        (
+            "press after an interruption",
+            Some(keys(&[0])),
+            vec![KeyDown(0), Interrupted, Other, KeyUp(0), Interrupted, KeyDown(0), KeyUp(0)],
+            vec![(Began, keys(&[0])), (Cancelled, keys(&[0])), (Began, keys(&[0])), (Ended, keys(&[0]))],
+        ),
+        (
+            "unrelated key",
+            Some(keys(&[0])),
+            vec![KeyDown(0), KeyDown(7), KeyUp(7), KeyUp(0)],
+            vec![(Began, keys(&[0])), (Ended, keys(&[0]))],
+        ),
+        (
+            "unrelated key outlives the hold",
+            Some(keys(&[0])),
+            vec![KeyDown(7), KeyDown(0), KeyUp(0), KeyDown(8), KeyUp(8), KeyUp(7)],
+            vec![(Began, keys(&[7, 0])), (Ended, keys(&[7, 0]))],
+        ),
+        (
+            "chord",
+            Some(keys(&[0, 1])),
+            vec![KeyDown(0), KeyDown(1), KeyUp(0), KeyUp(1)],
+            vec![(Began, keys(&[0, 1])), (Ended, keys(&[0, 1]))],
+        ),
+        (
+            "mouse",
+            Some(mouse.clone()),
+            vec![ButtonDown(3), ButtonUp(4), ButtonUp(3)],
+            vec![(Began, mouse.clone()), (Ended, mouse)],
+        ),
+        (
+            "modifier",
+            Some(modifiers(&[SHIFT])),
+            vec![press(SHIFT), ModifierUp { code: 56 }],
+            vec![(Began, modifiers(&[SHIFT])), (Ended, modifiers(&[SHIFT]))],
+        ),
+        (
+            "modifier released before it was pressed",
+            Some(modifiers(&[SHIFT])),
+            vec![ModifierUp { code: 56 }, Interrupted],
+            vec![],
+        ),
+        ("empty binding", Some(Chord::default()), vec![KeyDown(0), KeyUp(0)], vec![]),
+        (
+            "label without inputs",
+            Some(Chord::default()),
+            vec![KeyDown(0), KeyUp(0), ButtonDown(3), ButtonUp(3), press(SHIFT), Interrupted],
+            vec![],
+        ),
+        (
+            "recording",
+            None,
+            vec![KeyDown(0), ButtonDown(3), KeyUp(0), ButtonUp(3)],
+            vec![(Began, keys(&[0])), (Ended, both.clone())],
+        ),
+        (
+            "interrupted recording",
+            None,
+            vec![KeyDown(0), ButtonDown(3), Interrupted, KeyUp(0), ButtonUp(3)],
+            vec![(Began, keys(&[0])), (Cancelled, both)],
+        ),
+    ];
+    for (name, binding, inputs, expected) in cases {
+        let mut hold = Hold::default();
+        let mut changes = Vec::new();
+        for input in inputs {
+            let before = hold.held.clone();
+            match hold.apply(input, binding.as_ref(), true) {
+                Change::Nothing => {}
+                Change::Began => changes.push((Began, hold.held.clone())),
+                change => changes.push((change, before)),
+            }
+        }
+        assert_eq!(changes, expected, "{name}");
+        assert_eq!(hold.held, Chord::default(), "{name}");
+    }
+}
+
+#[test]
+fn modifier_chord_order() {
+    let chord = |first: (u16, u64), second: (u16, u64)| modifiers(&[first, (second.0, BOTH)]);
+    let recordings = [chord(SHIFT, OPTION), chord(OPTION, SHIFT)];
+    for binding in &recordings {
+        for pressed in &recordings {
+            let mut active = Hold::default();
+            assert_eq!(active.apply(press(pressed.modifiers[0]), Some(binding), true), Change::Nothing);
+            assert_eq!(active.apply(press(pressed.modifiers[1]), Some(binding), true), Change::Began);
+            for (released, remaining) in [(SHIFT, OPTION), (OPTION, SHIFT)] {
+                let mut hold = active.clone();
+                let up = Input::ModifierUp { code: released.0 };
+                assert_eq!(hold.apply(up, Some(binding), true), Change::Ended);
+                let up = Input::ModifierUp { code: remaining.0 };
+                assert_eq!(hold.apply(up, Some(binding), true), Change::Nothing);
+                assert_eq!(hold.held, Chord::default());
+            }
+            assert_eq!(active.apply(Input::Interrupted, Some(binding), true), Change::Cancelled);
+            assert_eq!(active.apply(Input::Interrupted, Some(binding), true), Change::Nothing);
+            assert_eq!(active.held, Chord::default());
+        }
+    }
+    let extra = (56, BOTH | 1 << 18);
+    let mismatched = [
+        ("wrong right shift key", recordings[0].clone(), [OPTION, (60, BOTH)]),
+        ("extra flag on held modifier", recordings[0].clone(), [OPTION, extra]),
+        ("extra flag in binding", modifiers(&[extra, (58, BOTH | 1 << 18)]), [OPTION, SHIFT]),
+    ];
+    for (name, binding, presses) in mismatched {
+        let mut hold = Hold::default();
+        for modifier in presses {
+            assert_eq!(hold.apply(press(modifier), Some(&binding), true), Change::Nothing, "{name}");
+        }
+        assert_eq!(hold.apply(Input::Interrupted, Some(&binding), true), Change::Nothing, "{name}");
+    }
+}
+
+#[test]
+fn a_press_that_is_not_accepted_is_not_held() {
+    for input in [Input::KeyDown(0), Input::ButtonDown(3), press(SHIFT)] {
+        let mut hold = Hold::default();
+        assert_eq!(hold.apply(input, None, false), Change::Nothing);
+        assert_eq!(hold, Hold::default());
+    }
+}
+
+#[test]
+fn overlapping_holds_end_only_after_the_last_source_releases() {
+    for (first, second) in [(0, 1), (1, 0)] {
+        let mut sources = Sources::default();
+        assert!(sources.hold(Change::Began, first));
+        assert!(!sources.hold(Change::Began, second));
+        assert!(!sources.hold(Change::Ended, first));
+        assert_ne!(sources.active, 0);
+        assert!(sources.hold(Change::Ended, second));
+        assert_eq!(sources.active, 0);
+    }
+}
+
+#[test]
+fn reset_then_reconfigure_starts_a_new_hold() {
+    let mut sources = Sources::default();
+    assert!(sources.hold(Change::Began, 0));
+    assert!(!sources.hold(Change::Began, 1));
+    sources = Sources::default();
+    assert_eq!(sources.active, 0);
+    assert!(!sources.hold(Change::Ended, 0));
+    assert!(!sources.hold(Change::Ended, 1));
+    assert!(sources.hold(Change::Began, 1));
+    assert!(!sources.hold(Change::Ended, 0));
+    assert!(sources.hold(Change::Ended, 1));
+    assert_eq!(sources.active, 0);
+}
+
+#[test]
+fn cancellation_of_one_source_keeps_the_other_speaking() {
+    let mut sources = Sources::default();
+    assert!(sources.hold(Change::Began, 0));
+    assert!(!sources.hold(Change::Began, 1));
+    assert!(!sources.hold(Change::Cancelled, 0));
+    assert_ne!(sources.active, 0);
+    assert!(sources.hold(Change::Cancelled, 1));
+    assert_eq!(sources.active, 0);
+}
+
+#[test]
+fn duplicate_and_unknown_events_are_ignored() {
+    let mut sources = Sources::default();
+    assert!(!sources.hold(Change::Ended, 0));
+    assert!(sources.hold(Change::Began, 0));
+    assert!(!sources.hold(Change::Began, 0));
+    assert!(sources.hold(Change::Ended, 0));
+    assert!(!sources.hold(Change::Ended, 0));
+    assert_eq!(sources.active, 0);
+}
+
+#[test]
+fn shared_space_toggles_on_only_the_first_release() {
+    for first in [0, 1] {
+        let mut sources = Sources { active: 0, shares_space: true };
+        assert!(!sources.toggle(Change::Began, 0));
+        assert!(!sources.toggle(Change::Began, 1));
+        assert!(sources.toggle(Change::Ended, first));
+        assert!(!sources.toggle(Change::Ended, 1 - first));
+        assert!(!sources.toggle(Change::Began, 1));
+        assert!(sources.toggle(Change::Ended, 1));
+    }
+}
+
+#[test]
+fn cancelled_and_independent_toggle_shortcuts() {
+    let mut sources = Sources { active: 0, shares_space: true };
+    assert!(!sources.toggle(Change::Began, 0));
+    assert!(!sources.toggle(Change::Began, 1));
+    assert!(!sources.toggle(Change::Cancelled, 0));
+    assert!(!sources.toggle(Change::Cancelled, 1));
+    let mut sources = Sources::default();
+    assert!(!sources.toggle(Change::Began, 0));
+    assert!(!sources.toggle(Change::Began, 1));
+    assert!(sources.toggle(Change::Ended, 0));
+    assert!(sources.toggle(Change::Ended, 1));
+}
+
+#[test]
+fn a_participant_mute() {
+    let muted = |can_unmute, by_you| Some(Muted { can_unmute, by_you });
+    assert_eq!(mute_participant(true, false, false, false, false), (muted(true, true), Volume::Silence));
+    assert_eq!(mute_participant(true, false, false, true, false), (muted(true, false), Volume::Keep));
+    assert_eq!(mute_participant(true, false, true, false, false), (muted(false, false), Volume::Keep));
+    assert_eq!(mute_participant(true, false, true, false, true), (muted(true, false), Volume::Keep));
+    assert_eq!(mute_participant(true, true, true, false, false), (muted(true, false), Volume::Keep));
+    assert_eq!(mute_participant(false, true, false, false, false), (None, Volume::Keep));
+    assert_eq!(mute_participant(false, false, false, true, false), (muted(true, false), Volume::Keep));
+    assert_eq!(mute_participant(false, false, false, false, false), (None, Volume::Full));
+}

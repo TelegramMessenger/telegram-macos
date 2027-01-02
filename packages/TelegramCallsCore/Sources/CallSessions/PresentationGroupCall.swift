@@ -1737,23 +1737,14 @@ open class GroupCallSession {
     }
 
     public func updateMuteState(peerId: EnginePeer.Id, isMuted: Bool) -> GroupCallParticipantsContext.Participant.MuteState? {
-        let muteState: GroupCallParticipantsContext.Participant.MuteState?
-        let isLocal = peerId == self.joinAsPeerId
-        if isMuted {
-            let canManage = self.stateValue.canManageCall
-            let isLocalOnly = !isLocal && !canManage && !self.stateValue.adminIds.contains(self.account.peerId)
-            if isLocalOnly {
-                self.setVolume(peerId: peerId, volume: 0, sync: false)
-            }
-            let canUnmute = isLocal || !canManage || self.stateValue.adminIds.contains(peerId)
-            muteState = .init(canUnmute: canUnmute, mutedByYou: isLocalOnly)
-        } else if isLocal {
-            muteState = nil
-        } else if self.stateValue.canManageCall || self.stateValue.adminIds.contains(self.account.peerId) {
-            muteState = .init(canUnmute: true, mutedByYou: false)
-        } else {
-            self.setVolume(peerId: peerId, volume: 10000, sync: true)
-            muteState = nil
+        let admins = self.stateValue.adminIds
+        let facts = [isMuted, peerId == self.joinAsPeerId, self.stateValue.canManageCall, admins.contains(self.account.peerId), admins.contains(peerId)]
+        let reply = callRule(89, facts.map { $0 ? 1 : 0 })
+        let muteState: GroupCallParticipantsContext.Participant.MuteState? = reply[0] == 0
+            ? nil
+            : .init(canUnmute: reply[0] & 2 != 0, mutedByYou: reply[0] & 4 != 0)
+        if reply[1] != 0 {
+            self.setVolume(peerId: peerId, volume: reply[1] == 1 ? 0 : 10000, sync: reply[1] == 2)
         }
         self.participantsContext?.updateMuteState(peerId: peerId, muteState: muteState, volume: nil, raiseHand: nil)
         return muteState
