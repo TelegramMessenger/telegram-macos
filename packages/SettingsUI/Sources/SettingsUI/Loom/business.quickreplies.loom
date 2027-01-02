@@ -17,6 +17,7 @@ state me = nil from account.me()
 state limitConfig = nil from account.config("quick_replies_limit")
 state replies = ["ready": false, "configured": 20, "avatar": "", "items": []]
 state naming = nil
+state asking = false
 state editing = false
 state bar = ["title": "Navigation.Edit", "hidden": true]
 
@@ -87,9 +88,12 @@ on rowAction(pick) {
 }
 on remove(id) {
     let target = shortcutId(id)
-    if target != nil {
-        let answer = await ui.ask(removals.quickReply())
-        if answer.ok && shortcutId(id) == target { business.deleteQuickReplies([target]) }
+    if target != nil && !asking {
+        asking = true
+        var answer = nil
+        try { answer = await ui.ask(removals.quickReply()) } catch _ {}
+        asking = false
+        if answer != nil && answer.ok && shortcutId(id) == target { business.deleteQuickReplies([target]) }
     }
 }
 on reordered(from, to) {

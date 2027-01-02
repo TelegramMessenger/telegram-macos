@@ -33,3 +33,16 @@ test "an emoji pack counts emoji, not stickers" {
     handle("change", args: ["snapshot"])
     expect(contains(element("pack-19").text, "7 Emoji"))
 }
+
+test "a second Remove of the same pack during the question does not ask or remove again" {
+    scenario("slowConfirmed")
+    set(snapshot: [["id": "19", "stored": 7, "shortName": "cats", "title": "Cats", "count": 7, "thumbnail": ""]])
+    handle("change", args: ["snapshot"])
+    handle("removePack", args: ["19"])
+    handle("removePack", args: ["19"])
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("stickers.remove", args: ["emoji", "19"], count: 1)
+    advance(100)
+    expectCall("stickers.remove", count: 1)
+}
