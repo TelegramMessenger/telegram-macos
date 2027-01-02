@@ -68,3 +68,22 @@ fn invalid_code_lengths_and_missing_symbols_are_rejected() {
     input[18] = 20;
     assert!(decode(&input, None, &mut Budget::new(PAGE_WORK, &|| false)).is_none());
 }
+
+#[test]
+fn a_scan_without_its_end_marker_keeps_the_last_partial_row() {
+    let mut input = vec![255, 216, 255, 219, 0, 67, 0];
+    input.extend([1; 64]);
+    input.extend([255, 192, 0, 11, 8, 0, 9, 0, 1, 1, 1, 17, 0, 255, 196, 0, 39]);
+    let mut dc = [0; 18];
+    dc[13] = 1;
+    dc[17] = 10;
+    let mut ac = [0; 19];
+    ac[0] = 16;
+    ac[10] = 2;
+    ac[18] = 10;
+    input.extend(dc);
+    input.extend(ac);
+    input.extend([255, 218, 0, 8, 1, 1, 0, 0, 63, 0, 0, 5, 0, 0, 128]);
+    let image = decode(&input, None, &mut Budget::new(PAGE_WORK, &|| false)).unwrap();
+    assert_eq!((image.samples[0], image.samples[8]), (31, 80));
+}
