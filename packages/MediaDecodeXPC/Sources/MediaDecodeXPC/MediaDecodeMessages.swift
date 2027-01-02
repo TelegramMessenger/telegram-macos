@@ -212,7 +212,7 @@ extension MediaDecodeCommand.Kind {
         IsolatedOperation(id: id, maximumRequestBytes: self == .write ? MediaEncodeFormat.maximumBytes + 32 : MediaDecodeCommand.maximumBytes, maximumReplyBytes: MediaDecodeFrames.maximumReplyBytes, timeLimit: MediaDecodeLimits.watchdog,
                           requestAttachments: MediaDecodeFrames.requestAttachments(self), replyAttachments: MediaDecodeFrames.attachments(takesFile ? 0 : 1),
                           validateRequest: { MediaDecodeFrames.accepts(self, $0.data) },
-                          validateReply: { reply, _ in MediaDecodeFrames(reply)?.answers(self, surfaces: MediaDecodeFrames.count(in: reply)) == true })
+                          validateReply: { reply, _ in MediaDecodeFrames(reply).map { $0.answers(self, surfaces: $0.surfaceCount) } == true })
     }
 }
 

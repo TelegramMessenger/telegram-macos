@@ -36,6 +36,7 @@ public typealias MediaDecodeSurface = MediaPlaneBuffer
 public struct MediaDecodeFrames {
     let reply: MediaDecodeReply
     private let picture: Picture?
+    var surfaceCount: Int { picture == nil ? 0 : 1 }
     var surface: MediaPlaneBuffer? {
         picture.flatMap { MediaPlaneBuffer(format: $0.format, width: $0.width, height: $0.height, bytes: [UInt8]($0.bytes)) }
     }
@@ -85,7 +86,6 @@ public struct MediaDecodeFrames {
     static func requestAttachments(_: MediaDecodeCommand.Kind) -> IsolatedAttachmentCount { .none }
     static let maximumReplyBytes = IsolatedFrame.maximumPayloadBytes
     static func attachments(_: Int) -> IsolatedAttachmentCount { .none }
-    static func count(in message: IsolatedMessage) -> Int { IsolatedInlineBulk(message).map { $0.count > 0 ? 1 : 0 } ?? 0 }
 
     static func prewarm() {}
 

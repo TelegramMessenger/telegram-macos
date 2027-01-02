@@ -9,9 +9,11 @@ public typealias MediaDecodeSurface = PlatformFrameSurface
 struct MediaDecodeFrames {
     let reply: MediaDecodeReply
     let surface: MediaDecodeSurface?
+    let surfaceCount: Int
 
     init?(_ message: IsolatedMessage) {
         guard let reply = MediaDecodeReply(message.data) else { return nil }
+        surfaceCount = message.attachments.surfaces.count
         (self.reply, surface) = (reply, message.attachments.surfaces.first as? MediaDecodeSurface)
     }
 
@@ -21,7 +23,6 @@ struct MediaDecodeFrames {
     static func requestAttachments(_ kind: MediaDecodeCommand.Kind) -> IsolatedAttachmentCount { IsolatedAttachmentCount(files: kind.takesFile ? 1 : 0) }
     static let maximumReplyBytes = MediaDecodeReply.maximumBytes
     static func attachments(_ maximum: Int) -> IsolatedAttachmentCount { IsolatedAttachmentCount(surfaces: 0 ... maximum) }
-    static func count(in message: IsolatedMessage) -> Int { message.attachments.surfaces.count }
     static func prewarm() { MacVideoPixels.prewarm() }
 
     static func pixels(_ surface: MediaDecodeSurface, color: MediaPlaneBuffer.Color, chromaLeft: Bool, lease: @autoclosure () -> AnyObject) -> PlatformVideoPixels? {
