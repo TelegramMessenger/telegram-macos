@@ -1,4 +1,4 @@
-use telegram_widget_engine_messages::row;
+use telegram_widget_engine_messages::{Event, row};
 
 fn bytes(hex: &str) -> Vec<u8> {
     (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect()
@@ -79,4 +79,21 @@ fn empty_texts_and_byte_order_marks_have_places_a_reader_can_slice() {
     assert_eq!(row::input(&only_mark), Some(words(&[4, 5, 3])));
     assert_eq!(row::reply(&[1, 1, 0, 0, 0, 0]), Some(words(&[1, 0, 0])));
     assert_eq!(event(9, &[0, 0, 0, 0, 0, 0, 0, 0]), Some(words(&[9, 0, 0, 0, 0])));
+}
+
+#[test]
+fn a_callback_payload_is_limited_to_32_mib_together() {
+    const LIMIT: usize = 32 << 20;
+    let (large, one, two) = (vec![b'a'; LIMIT - 1], [b'b'], [b'b'; 2]);
+    let text = std::str::from_utf8(&large).unwrap();
+    let decodes = |event: Event| {
+        let (kind, body) = event.encode().unwrap();
+        Event::decode(kind, &body).is_some()
+    };
+    assert!(decodes(Event::Ops(text, Some(&one))));
+    assert!(!decodes(Event::Ops(text, Some(&two))));
+    assert!(decodes(Event::BinaryOps(&large, &one, None)));
+    assert!(decodes(Event::BinaryOps(&large, &[], Some(&one))));
+    assert!(!decodes(Event::BinaryOps(&large, &one, Some(&one))));
+    assert!(!decodes(Event::BinaryOps(&large, &two, None)));
 }

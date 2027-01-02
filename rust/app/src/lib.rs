@@ -92,6 +92,7 @@ mod caption_wire;
 mod mention_order;
 mod agent_markup;
 mod linux_mime;
+mod widget_priority;
 mod widget_recovery;
 mod widget_transport;
 mod canvas_strokes;
