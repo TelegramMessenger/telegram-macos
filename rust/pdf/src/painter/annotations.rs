@@ -1,4 +1,8 @@
-use super::{Color, ColorSpace, Contour, Dict, MOST_OPERANDS, Matrix, Object, PageBox, Painter, Point, State};
+use super::{
+    Bytes, Color, ColorSpace, Contour, Dict, MOST_OPERANDS, Matrix, Object, PageBox, Painter, Point, State,
+    text::Replacement,
+};
+use crate::names::WINDOWS;
 use path_raster::Blend;
 
 fn line(mut points: impl Iterator<Item = Point>) -> Option<Contour> {
@@ -52,7 +56,7 @@ impl<'a> Painter<'_, 'a> {
             }
             let Some(looks) = self.file.dictionary(note.get("AP")).filter(|looks| looks.get("N").is_some()) else {
                 self.state = start.clone();
-                self.mark(&note, bounds);
+                self.mark(&note, bounds, resources);
                 continue;
             };
             let normal = looks.get("N");
@@ -93,7 +97,7 @@ impl<'a> Painter<'_, 'a> {
         Some(space.color(&values, &mut self.file.budget))
     }
 
-    fn mark(&mut self, note: &Dict<'a>, bounds: PageBox) {
+    fn mark(&mut self, note: &Dict<'a>, bounds: PageBox, resources: &Dict<'a>) {
         if self.text_only {
             return;
         }
@@ -180,7 +184,91 @@ impl<'a> Painter<'_, 'a> {
                 }
                 self.finish(false, ink.is_some() && self.state.width > 0., false, &Dict::default());
             }
+            "FreeText" => self.note_text(note, bounds, ink.is_some(), resources),
             _ => {}
+        }
+    }
+
+    fn note_text(&mut self, note: &Dict<'a>, bounds: PageBox, filled: bool, resources: &Dict<'a>) {
+        let look =
+            self.file.resolve(note.get("DA")).string().map(String::from_utf8_lossy).unwrap_or_default().into_owned();
+        let look: Vec<&str> = look.split_ascii_whitespace().take(64).collect();
+        let (mut size, mut color) = (12., [0., 0., 0., 1.]);
+        for (at, &word) in look.iter().enumerate() {
+            let (count, space) = match word {
+                "Tf" => {
+                    size = look[..at].last().and_then(|v| v.parse().ok()).filter(|&v| v > 0.).unwrap_or(size);
+                    continue;
+                }
+                "g" => (1, ColorSpace::Gray),
+                "rg" => (3, ColorSpace::Rgb),
+                "k" => (4, ColorSpace::Cmyk),
+                _ => continue,
+            };
+            let values: Vec<f64> = look[at.saturating_sub(count)..at].iter().filter_map(|v| v.parse().ok()).collect();
+            if values.len() == count {
+                color = space.color(&values, &mut self.file.budget);
+            }
+        }
+        let corners = [[bounds.left, bounds.bottom], [bounds.right, bounds.bottom]];
+        let top = [[bounds.right, bounds.top], [bounds.left, bounds.top]];
+        self.path.clear();
+        self.path.extend(line(corners.into_iter().chain(top)));
+        self.waiting_clip = Some(false);
+        self.finish(filled, false, false, &Dict::default());
+
+        let name = |text: &'static [u8]| Object::Name(Bytes::new(text));
+        let helvetica = Object::Dictionary(Dict::new(vec![
+            (Bytes::new(b"Subtype"), name(b"Type1")),
+            (Bytes::new(b"BaseFont"), name(b"Helvetica")),
+            (Bytes::new(b"Encoding"), name(b"WinAnsiEncoding")),
+        ]));
+        let Some(face) = self.font(&helvetica) else { return };
+        let contents = self.file.resolve(note.get("Contents"));
+        let Some(contents) = contents.string().map(Replacement::decode) else { return };
+        self.state.fill.color = color;
+        self.state.font = Some(face.clone());
+        self.state.size = size;
+        let pad = (size * 0.2).min(2.);
+        let room = bounds.width() - 2. * pad;
+        let mut baseline = bounds.top - pad - size * 0.8;
+        for text in contents.text.split(['\r', '\n']).take(1024) {
+            let codes: Vec<u8> = text
+                .chars()
+                .take(4096)
+                .filter_map(|c| {
+                    let c = if matches!(c, '\t' | '\u{a0}') { ' ' } else { c };
+                    WINDOWS.iter().position(|&w| w == Some(c)).map(|code| code as u8)
+                })
+                .collect();
+            let mut rest = &codes[..];
+            loop {
+                let (mut end, mut width, mut space) = (0, 0., None);
+                while let Some(&code) = rest.get(end) {
+                    let letter = face.borrow_mut().letter(&[code], &mut 0, &mut self.file.budget);
+                    width += letter.map_or(0., |l| l.advance) * size;
+                    if width > room && end > 0 {
+                        break;
+                    }
+                    if code == b' ' {
+                        space = Some(end);
+                    }
+                    end += 1;
+                }
+                if rest.get(end).is_some_and(|&code| code != b' ') {
+                    end = space.filter(|&at| at > 0).unwrap_or(end);
+                }
+                if baseline + size < bounds.bottom || self.file.budget.left() == 0 {
+                    return;
+                }
+                self.text = Matrix([1., 0., 0., 1., bounds.left + pad, baseline]);
+                self.show(Some(&rest[..end]), resources);
+                baseline -= size * 1.15;
+                rest = rest[end..].trim_ascii_start();
+                if rest.is_empty() {
+                    break;
+                }
+            }
         }
     }
 }
