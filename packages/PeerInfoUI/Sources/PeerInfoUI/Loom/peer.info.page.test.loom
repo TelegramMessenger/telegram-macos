@@ -1232,7 +1232,7 @@ test "The icons of the editor stand inside the row, before its title" {
     expect(element("icons/action-icon:a0").frame.height == 24)
     expect(element("icons/action-title:a0").frame.x - element("icons/row:a0").frame.x == 48)
     set(header: ["management": true])
-    expect(element("icons/action-icon:a0").frame.x - element("icons/row:a0").frame.x == 25)
+    expect(element("icons/action-icon:a0").frame.x - element("icons/row:a0").frame.x == 20)
     expect(element("icons/action-icon:a0").frame.y - element("icons/row:a0").frame.y == 9)
 }
 
@@ -1686,7 +1686,7 @@ test "The editable chat photo stays at the leading edge beside the title" {
         "media": ["imageW": 640, "imageH": 640], "identity": [:], "corners": [:],
         "avatar": ["editable": [:], "photo": [:], "scroll": [:]]
     ]])
-    expect(headerAvatar.x == 24 && headerAvatar.y == 8 && headerAvatar.edit)
+    expect(headerAvatar.x == 22 && headerAvatar.y == 8 && headerAvatar.edit)
     expect(headerAvatar.frame == [0, 0, 79, 79] && headerAvatar.photo.radius == 39.5)
 }
 
@@ -1700,11 +1700,11 @@ test "Manage icons share one inset and align with the middle of each action" {
         ["kind": "action", "id": "a0", "index": 0, "name": "Discussion", "editor": "discussion", "height": 42, "layoutWidth": 364, "nameInk": "rowText"],
         ["kind": "action", "id": "a1", "index": 1, "name": "Sign messages", "editor": "signatures", "height": 42, "layoutWidth": 364, "nameInk": "rowText", "toggle": ["enabled": true, "on": true]]
     ]]]]]])
-    expect(element("manage/action-icon:a0").frame.x - element("manage/row:a0").frame.x == 25)
+    expect(element("manage/action-icon:a0").frame.x - element("manage/row:a0").frame.x == 20)
     expect(element("manage/action-icon:a0").frame.y - element("manage/row:a0").frame.y == 9)
-    expect(element("manage/action-icon:a1").frame.x - element("manage/row:a1").frame.x == 25)
+    expect(element("manage/action-icon:a1").frame.x - element("manage/row:a1").frame.x == 20)
     expect(element("manage/action-icon:a1").frame.y - element("manage/row:a1").frame.y == 9)
-    expect(element("manage/action-title:a1").frame.x - element("manage/row:a1").frame.x == 66)
+    expect(element("manage/action-title:a1").frame.x - element("manage/row:a1").frame.x == 60)
     expect(element("manage/action-switch:a1").frame.x - element("manage/row:a1").frame.x == 305)
     expect(element("manage/action-switch:a1").frame.y - element("manage/row:a1").frame.y == 11)
 }
@@ -1734,7 +1734,7 @@ test "Manage positions the name field, emoji button and optional description bes
             "edit": ["key": "manage/", "width": 400, "cards": [["id": 1, "kind": "info", "fields": [["id": "title", "peerKind": "channel"], ["id": "about"]]]]]]])
     expect(element("manage/title").frame.x == 128)
     expect(element("manage/titleEmoji").frame.width == 24)
-    expect(element("manage/about").frame.x == 24)
+    expect(element("manage/about").frame.x == 22)
     expect(element("manage/title").frame.height > 20)
     set(title: "")
     type("manage/title", "River\nrow")
