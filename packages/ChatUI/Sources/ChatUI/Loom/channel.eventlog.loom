@@ -170,7 +170,9 @@ on rightButton() {
     if !searching { emit("search", "") }
 }
 on key(name, modifiers) {
-    if name == "search" || (name == "escape" && searching) {
+    if name == "search" && searching {
+        emit("focusSearch")
+    } else if name == "search" || (name == "escape" && searching) {
         emit("rightButton")
     } else if !searching && (name == "end" || (name == "down" && contains(modifiers ?? [], "cmd"))) {
         focusedEvent = ""

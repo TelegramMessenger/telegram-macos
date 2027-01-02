@@ -327,3 +327,13 @@ test "info tells whose actions the list holds" {
     tap("info")
     expectCall("ui.ask", args: [["title": "What is the event log?", "text": "This is a list of all notable actions by group members and admins in the last 48 hours.", "single": true]], count: 1)
 }
+
+test "Find again keeps the Recent Actions search open and asks to focus it" {
+    handle("rightButton")
+    expect(searching)
+    handle("key", args: ["search", ["cmd"]])
+    expect(searching)
+    expectEvent("focusSearch", count: 1)
+    handle("key", args: ["escape", []])
+    expect(!searching)
+}
