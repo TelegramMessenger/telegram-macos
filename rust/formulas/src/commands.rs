@@ -308,14 +308,32 @@ const TEXT_ACCENTS: &[(&str, Mark)] = &[
     ("v", Mark::Check), ("r", Mark::Ring), ("H", Mark::DoubleAcute),
 ];
 
+const fn text_command_entries() -> [(&'static str, Command); TEXT_SIGNS.len() + TEXT_ACCENTS.len()] {
+    let mut entries = [("", Command::End); TEXT_SIGNS.len() + TEXT_ACCENTS.len()];
+    let mut count = 0;
+    let mut index = 0;
+    while index < TEXT_SIGNS.len() {
+        entries[count] = (TEXT_SIGNS[index].0, Command::Sign(Kind::Ordinary, TEXT_SIGNS[index].1));
+        count += 1;
+        index += 1;
+    }
+    index = 0;
+    while index < TEXT_ACCENTS.len() {
+        entries[count] = (TEXT_ACCENTS[index].0, Command::Accent(TEXT_ACCENTS[index].1));
+        count += 1;
+        index += 1;
+    }
+    entries
+}
+
+static TEXT_COMMANDS: Names<Command, { TEXT_SIGNS.len() + TEXT_ACCENTS.len() }, 128> =
+    Names::new(text_command_entries());
+
 pub(crate) fn text_command(name: &str) -> Option<Command> {
     if name == "(" {
         return Some(Command::InlineMath);
     }
-    if let Some((_, character)) = TEXT_SIGNS.iter().find(|(command, _)| *command == name) {
-        return Some(Command::Sign(Kind::Ordinary, *character));
-    }
-    TEXT_ACCENTS.iter().find(|(command, _)| *command == name).map(|(_, mark)| Command::Accent(*mark))
+    TEXT_COMMANDS.find(name).copied()
 }
 
 #[rustfmt::skip]
@@ -586,22 +604,131 @@ const fn delimiter_entries() -> [(&'static str, Delimiter); DELIMITERS.len() + 1
 static COMMANDS: Names<Command, { command_count() }, 2048> = Names::new(command_entries());
 static BOUNDARIES: Names<Delimiter, { DELIMITERS.len() + 1 }, 256> = Names::new(delimiter_entries());
 
-const NEGATED: &[(&str, char)] = &[
-    ("equiv", '\u{2262}'),
-    ("subset", '\u{2284}'),
-    ("sub", '\u{2284}'),
-    ("in", '\u{2209}'),
-    ("isin", '\u{2209}'),
-    ("approx", '\u{2249}'),
-    ("supset", '\u{2285}'),
-    ("=", '\u{2260}'),
-    ("<", '\u{226E}'),
-    (">", '\u{226F}'),
-];
+const fn pasted_max_count() -> usize {
+    let mut count = 0;
+    let mut group = 0;
+    while group < SIGNS.len() {
+        count += SIGNS[group].1.len();
+        group += 1;
+    }
+    group = 0;
+    while group < OPERATORS.len() {
+        count += OPERATORS[group].1.len();
+        group += 1;
+    }
+    count
+}
+
+const fn single_codepoint(text: &str) -> Option<u32> {
+    let bytes = text.as_bytes();
+    match bytes.len() {
+        1 if bytes[0] < 0x80 => Some(bytes[0] as u32),
+        2 if bytes[0] & 0xE0 == 0xC0 => Some(((bytes[0] as u32 & 0x1F) << 6) | (bytes[1] as u32 & 0x3F)),
+        3 if bytes[0] & 0xF0 == 0xE0 => {
+            Some(((bytes[0] as u32 & 0x0F) << 12) | ((bytes[1] as u32 & 0x3F) << 6) | (bytes[2] as u32 & 0x3F))
+        }
+        4 if bytes[0] & 0xF8 == 0xF0 => Some(
+            ((bytes[0] as u32 & 0x07) << 18)
+                | ((bytes[1] as u32 & 0x3F) << 12)
+                | ((bytes[2] as u32 & 0x3F) << 6)
+                | (bytes[3] as u32 & 0x3F),
+        ),
+        _ => None,
+    }
+}
+
+const fn pasted_slot(code: u32, slots: usize) -> usize {
+    let hash = code.wrapping_mul(0x9E37_79B9);
+    (hash ^ (hash >> 16)) as usize % slots
+}
+
+struct Pasted<const COUNT: usize, const SLOTS: usize> {
+    entries: [(u32, Command); COUNT],
+    slots: [u16; SLOTS],
+}
+
+impl<const COUNT: usize, const SLOTS: usize> Pasted<COUNT, SLOTS> {
+    const fn new() -> Self {
+        let mut entries = [(0, Command::End); COUNT];
+        let mut slots = [0u16; SLOTS];
+        let mut count = 0;
+        let mut group = 0;
+        while group < SIGNS.len() {
+            let (kind, signs) = SIGNS[group];
+            let mut index = 0;
+            while index < signs.len() {
+                let character = signs[index].1;
+                let code = character as u32;
+                let mut at = pasted_slot(code, SLOTS);
+                let mut seen = false;
+                while slots[at] != 0 {
+                    if entries[slots[at] as usize - 1].0 == code {
+                        seen = true;
+                        break;
+                    }
+                    at = (at + 1) % SLOTS;
+                }
+                if !seen {
+                    entries[count] = (code, Command::Sign(kind, character));
+                    count += 1;
+                    slots[at] = count as u16;
+                }
+                index += 1;
+            }
+            group += 1;
+        }
+        group = 0;
+        while group < OPERATORS.len() {
+            let (limits, operators) = OPERATORS[group];
+            let mut index = 0;
+            while index < operators.len() {
+                let name = operators[index].1;
+                if let Some(code) = single_codepoint(name) {
+                    let mut at = pasted_slot(code, SLOTS);
+                    let mut seen = false;
+                    while slots[at] != 0 {
+                        if entries[slots[at] as usize - 1].0 == code {
+                            seen = true;
+                            break;
+                        }
+                        at = (at + 1) % SLOTS;
+                    }
+                    if !seen {
+                        entries[count] = (code, Command::Operator { name, limits });
+                        count += 1;
+                        slots[at] = count as u16;
+                    }
+                }
+                index += 1;
+            }
+            group += 1;
+        }
+        Self { entries, slots }
+    }
+
+    fn find(&self, character: char) -> Option<Command> {
+        let code = character as u32;
+        let mut at = pasted_slot(code, SLOTS);
+        loop {
+            let (known, value) = self.entries[usize::from(self.slots[at].checked_sub(1)?)];
+            if known == code {
+                return Some(value);
+            }
+            at = (at + 1) % SLOTS;
+        }
+    }
+}
+
+static PASTED: Pasted<{ pasted_max_count() }, 1024> = Pasted::new();
 
 pub(crate) fn math_text_sign(name: &str) -> Option<Command> {
-    let (_, character) = TEXT_SIGNS.iter().find(|(command, _)| *command == name && command.starts_with("text"))?;
-    Some(Command::Sign(Kind::Ordinary, *character))
+    if !name.starts_with("text") {
+        return None;
+    }
+    match TEXT_COMMANDS.find(name).copied() {
+        found @ Some(Command::Sign(..)) => found,
+        _ => None,
+    }
 }
 
 pub(crate) fn command(name: &str) -> Option<&'static Command> {
@@ -621,14 +748,7 @@ pub(crate) fn pasted(character: char) -> Option<Command> {
         }
         _ => {}
     }
-    let sign = SIGNS.iter().find(|(_, signs)| signs.iter().any(|&(_, sign)| sign == character));
-    if let Some(&(kind, _)) = sign {
-        return Some(Command::Sign(kind, character));
-    }
-    OPERATORS.iter().find_map(|&(limits, operators)| {
-        let (_, name) = operators.iter().find(|(_, name)| name.chars().eq([character]))?;
-        Some(Command::Operator { name, limits })
-    })
+    PASTED.find(character)
 }
 
 pub(crate) fn delimiter(name: &str) -> Option<Delimiter> {
@@ -636,7 +756,18 @@ pub(crate) fn delimiter(name: &str) -> Option<Delimiter> {
 }
 
 pub(crate) fn negation(name: &str) -> Option<Command> {
-    if let Some(&(_, sign)) = NEGATED.iter().find(|(known, _)| *known == name) {
+    let direct = match name {
+        "equiv" => Some('\u{2262}'),
+        "subset" | "sub" => Some('\u{2284}'),
+        "in" | "isin" => Some('\u{2209}'),
+        "approx" => Some('\u{2249}'),
+        "supset" => Some('\u{2285}'),
+        "=" => Some('\u{2260}'),
+        "<" => Some('\u{226E}'),
+        ">" => Some('\u{226F}'),
+        _ => None,
+    };
+    if let Some(sign) = direct {
         return Some(Command::Sign(Kind::Relation, sign));
     }
     let name = match COMMANDS.find(name)? {
@@ -644,7 +775,17 @@ pub(crate) fn negation(name: &str) -> Option<Command> {
         Command::Sign(..) | Command::Operator { .. } | Command::Space(_) | Command::Style(_) => name,
         _ => return None,
     };
-    match command(&format!("n{name}")).copied() {
+    let mut buffer = [0u8; 64];
+    let length = 1 + name.len();
+    if length > buffer.len() {
+        return None;
+    }
+    buffer[0] = b'n';
+    buffer[1..length].copy_from_slice(name.as_bytes());
+    let Ok(negated) = std::str::from_utf8(&buffer[..length]) else {
+        return None;
+    };
+    match command(negated).copied() {
         found @ Some(Command::Sign(..) | Command::Operator { .. } | Command::Space(_) | Command::Style(_)) => found,
         _ => None,
     }
@@ -657,6 +798,7 @@ mod tests {
     #[test]
     fn every_name_is_found() {
         for (name, command) in COMMANDS.entries {
+            assert!(name.len() < 64, "{name}");
             assert_eq!(COMMANDS.find(name), Some(&command), "{name}");
         }
         for (name, target) in ALIASES {
@@ -668,5 +810,15 @@ mod tests {
         for name in ["", "alph", "alphaa", "ALPHA", "*", "leftrightarrowleftrightarrow"] {
             assert_eq!(COMMANDS.find(name), None, "{name}");
         }
+        for (name, character) in TEXT_SIGNS {
+            assert_eq!(text_command(name), Some(Command::Sign(Kind::Ordinary, *character)), "{name}");
+            let expected = name.starts_with("text").then_some(Command::Sign(Kind::Ordinary, *character));
+            assert_eq!(math_text_sign(name), expected, "{name}");
+        }
+        for (name, mark) in TEXT_ACCENTS {
+            assert_eq!(text_command(name), Some(Command::Accent(*mark)), "{name}");
+            assert_eq!(math_text_sign(name), None, "{name}");
+        }
+        assert_eq!(text_command("("), Some(Command::InlineMath));
     }
 }
