@@ -122,7 +122,7 @@ public func createChannel<Context: AccountContextProtocol>(with context: Context
     let create = {
         if let page = LoomScreens.controller("channel.create", context: context, native: ["onComplete": onComplete]) as? LoomScreenHost { show(page) }
     }
-    guard DeviceSettings.needShowChannelIntro, let intro = LoomScreens.controller("compose.channel_intro", context: context) as? LoomScreenController else { return create() }
+    guard DeviceSettings.needShowChannelIntro, LoomSkinHost.token("accountInfoLayout", screen: "channel.create") != 1, let intro = LoomScreens.controller("compose.channel_intro", context: context) as? LoomScreenController else { return create() }
     intro.onEvent = { name, _ in
         if name == "next" { create() }
     }

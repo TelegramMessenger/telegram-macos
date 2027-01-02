@@ -191,7 +191,7 @@ public struct LoomSkinStyle: Codable {
             return Self.kinds.contains(kind) && (240...720).contains(width ?? 392) && (240...1200).contains(height ?? 700)
                 && (0...120).contains(margin ?? 48) && (0...120).contains(verticalMargin ?? 28) && topValid
                 && ["top", "bottom"].contains(anchor ?? "top") && ["slide", "fade"].contains(animation ?? "slide")
-                && (dim.map { $0.utf8.count == 9 && LoomSkinPackage.isPaletteColor($0) } ?? true)
+                && (dim.map { [9, 19].contains($0.utf8.count) && $0.split(separator: "|").allSatisfy { $0.utf8.count == 9 && LoomSkinPackage.isPaletteColor(String($0)) } } ?? true)
         }
     }
 
