@@ -9,6 +9,20 @@
     }
   },
   "scenarios": {
+    "long-error": {
+      "state": {
+        "lastError": "invalidFirstName",
+        "first": "Ann",
+        "data": {
+          "ready": true,
+          "locked": true,
+          "error": "invalidFirstName"
+        }
+      },
+      "strings": {
+        "Login.InvalidFirstNameError": "Ez a keresztnév nem engedélyezett, kérjük, próbálj meg egy másikat."
+      }
+    },
     "error": {
       "state": {
         "lastError": "invalidFirstName",

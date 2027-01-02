@@ -114,3 +114,9 @@ test "a name of spaces gives the keyboard back to the first name" {
     expectCall("ui.focus", args: ["first"], count: 1)
     expectCall("auth.submitSignup", count: 0)
 }
+
+test "a long error takes a second line" {
+    fixture("long-error")
+    expect(element("error").frame.height == 32)
+    expect(element("error").frame.y + 32 <= element("next").frame.y)
+}

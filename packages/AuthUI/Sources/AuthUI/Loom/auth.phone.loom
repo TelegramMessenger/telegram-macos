@@ -317,7 +317,7 @@ ScrollView {
                         for error in [lastError] key error {
                             ErrorLabel(text: errorText(error), shown: data.error != "").id("error").transition(.fade)
                         }
-                    }.padding(top: 10).frame(height: 40).fillWidth()
+                    }.padding(top: 10).frame(minHeight: 40).fillWidth()
                 }
                 slot action {
                     ZStack(alignment: .top) {
