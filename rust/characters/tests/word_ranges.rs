@@ -48,4 +48,29 @@ fn unsupported_input_never_returns_a_partial_list() {
     }
     assert!(word_ranges(&units("💬"), 1..2).is_none());
     assert!(word_ranges(&units("a"), 0..2).is_none());
+    for text in [
+        vec![b'a' as u16, b'.' as u16, 0xd800],
+        vec![b'a' as u16, b'.' as u16, 0xdc00],
+        units("a_\u{301}"),
+        units("a.\u{301}"),
+        units("a.\u{200d}"),
+        units("a\u{200d}b"),
+    ] {
+        assert!(word_ranges(&text, 0..text.len()).is_none());
+        assert!(search_tokens(&text).is_none());
+    }
+}
+
+#[test]
+fn separators_and_scripts_match_word_boundaries() {
+    assert_eq!(search_tokens(&units("_.a a_.b a._b _a a_ 1_2 1.2")).unwrap(), [
+        2..3, 4..5, 7..8, 9..10, 12..13, 15..16, 17..18, 20..23, 24..27,
+    ]);
+    assert_eq!(search_tokens(&units("a\u{301}_b a's \u{200d}hi")).unwrap(), [0..2, 3..4, 5..8, 10..12]);
+    let cyr = units("Привет, мир! Пример_имени.ру 123.");
+    assert_eq!(word_ranges(&cyr, 0..cyr.len()).unwrap(), [0..6, 8..11, 13..28, 29..32]);
+    assert_eq!(search_tokens(&cyr).unwrap(), [0..6, 8..11, 13..19, 20..25, 26..28, 29..32]);
+    assert_eq!(word_ranges(&units("a   b"), 0..5).unwrap(), [0..1, 4..5]);
+    assert_eq!(word_ranges(&[], 0..0).unwrap(), []);
+    assert_eq!(search_tokens(&[]).unwrap(), []);
 }
