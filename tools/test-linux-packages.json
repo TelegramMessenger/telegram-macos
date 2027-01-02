@@ -99,7 +99,7 @@
     "GalleryUI": "GalleryUI",
     "HTMLBubbles": "HTMLBubbles",
     "ImageCanvasUI": "ImageCanvasUI",
-    "InlineStickerLayer": "InlineStickerLayer",
+    "InlineStickerLayer": "InlineText",
     "InputTextView": "InputTextView",
     "InputView": "InputView",
     "InstantPageRendering": "InstantPageRendering",
