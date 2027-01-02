@@ -763,6 +763,45 @@ test "Return that reaches the window while a field has the focus walks on too" {
     expectCall("messages.rewritePoll", count: 0)
 }
 
+test "a lower answer limit holds a pending poll without dropping answers" {
+    set(configuredLimit: 3)
+    handle("fieldInput", args: ["question", "When?", []])
+    handle("fieldInput", args: ["opt_1", "Today", []])
+    handle("fieldInput", args: ["opt_2", "Tomorrow", []])
+    handle("addOption")
+    handle("fieldInput", args: ["opt_3", "Friday", []])
+    handle("primary")
+    set(configuredLimit: 2)
+    handle("change", args: ["configuredLimit"])
+    expect(!button.enabled)
+    handle("rewriteFinished", args: [nil])
+    handle("primary")
+    expectCall("messages.sendPoll", count: 0)
+    expectCall("messages.rewritePoll", count: 1)
+    expect(options[2].text == "Friday")
+    handle("fieldInput", args: ["opt_3", "  ", []])
+    expect(button.enabled)
+    handle("primary")
+    handle("rewriteFinished", args: [nil])
+    expectCall("messages.sendPoll", count: 1)
+}
+
+test "Add counts existing answers when the account limit changes" {
+    scenario("addOption")
+    handle("fieldInput", args: ["opt_3", "Maybe", []])
+    set(configuredLimit: 2)
+    handle("change", args: ["configuredLimit"])
+    expect(!button.enabled)
+    handle("primary")
+    handle("returnPressed")
+    expectCall("messages.addPollOption", count: 0)
+    set(configuredLimit: 3)
+    handle("change", args: ["configuredLimit"])
+    expect(button.enabled)
+    handle("primary")
+    expectCall("messages.addPollOption", count: 1)
+}
+
 test "a question or an answer over its limit is not sent" {
     handle("fieldInput", args: ["question", padEnd("", 255, "a"), []])
     handle("fieldInput", args: ["opt_1", padEnd("", 100, "a"), []])

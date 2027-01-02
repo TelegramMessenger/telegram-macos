@@ -420,7 +420,7 @@ SettingsPage(ready: data.ready, sections: [
 if deferChanges {
     ChromeFill {
         VStack(spacing: 0) {
-            PermissionBody().grow()
+            PermissionBody().grow().busy(slowBusy)
             inline for cancel in [l10n("Modal.Cancel")] { AlertActions(ok: l10n("Modal.Save"), confirm: ["text": cancel, "isThird": false], enabled: data.ready && !slowBusy) }
         }.fillHeight().fillWidth()
     }

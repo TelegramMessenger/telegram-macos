@@ -94,6 +94,19 @@ test "an exception menu marks that chat's stored duration" {
     expect(count(where(keepMenu(0), "checked", true)) == 0)
 }
 
+test "a group exception received during picking keeps its one-day timer" {
+    scenario("groups")
+    tap("add")
+    expect(picking)
+    set(data: ["ready": true, "items": data.items + [["id": "42", "kind": "group", "title": "Hiking", "timeout": 86400]]])
+    handle("change", args: ["data"])
+    advance(15)
+    expect(!picking)
+    expectCall("storage.addExceptions", count: 0)
+    handle("menu", args: ["42"])
+    expectCall("ui.menu", args: ["keepPicked", keepMenu(86400)], count: 1)
+}
+
 test "adding an exception does not stack pickers while one is open" {
     scenario("groups")
     tap("add")

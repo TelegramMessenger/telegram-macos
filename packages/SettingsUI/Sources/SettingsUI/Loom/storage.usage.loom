@@ -25,7 +25,7 @@ state menuCategory = ""
 state unselected = []
 state otherRevealed = false
 state bar = ["hidden": true]
-state pending = ["size": 0, "ids": [], "all": false]
+state pending = nil
 state tab = ""
 state tabStep = 1
 
@@ -144,31 +144,38 @@ on clearAll() {
     let size = selectedBytes()
     let ids = map(filter(data.categories, c => !contains(unselected, c.id)), "id")
     if size > 0 && count(ids) > 0 {
-        pending = ["kind": "all", "size": size, "ids": ids, "all": count(filter(unselected, k => k != "other")) == 0]
+        pending = ["kind": "all", "ids": ids, "all": count(filter(unselected, k => k != "other")) == 0]
         ui.confirm("clearAllConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), data.peer == "" && pending.all ? l10n("StorageUsage.Clear.Confirm.OK.All") : l10n("StorageUsage.Clear.Confirm.OK.Part"))
     }
 }
 on clearAllConfirmed() {
     let request = pending
     if request.kind == "all" {
-        pending = ["size": 0, "ids": [], "all": false]
-        storageUsageScreen.clearAll(request.ids, request.all)
-        unselected = []
-        if request.size > 0 { ui.toast(clearedText(request.size)) }
+        pending = nil
+        let remaining = filter(data.categories, c => contains(request.ids, c.id))
+        let size = sum(remaining, "bytes")
+        if size > 0 {
+            storageUsageScreen.clearAll(map(remaining, "id"), request.all && count(remaining) == count(data.categories))
+            unselected = []
+            ui.toast(clearedText(size))
+        }
     }
 }
 on clearSelected() {
     if data.selecting && data.selectedBytes > 0 {
-        pending = ["kind": "selected", "size": data.selectedBytes, "ids": [], "all": false]
+        pending = ["kind": "selected"]
         ui.confirm("clearSelectedConfirmed", nil, l10n("StorageUsage.Clear.Confirm.Info"), l10n("StorageUsage.Clear.Confirm.OK.Part"))
     }
 }
 on clearSelectedConfirmed() {
     let request = pending
     if request.kind == "selected" {
-        pending = ["size": 0, "ids": [], "all": false]
-        storageUsageScreen.clearSelected()
-        if request.size > 0 { ui.toast(clearedText(request.size)) }
+        pending = nil
+        let size = data.selectedBytes
+        if data.selecting && size > 0 {
+            storageUsageScreen.clearSelected()
+            ui.toast(clearedText(size))
+        }
     }
 }
 on refreshed(cleared) {
