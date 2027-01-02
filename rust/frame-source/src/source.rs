@@ -509,6 +509,7 @@ impl FrameSource {
                     entry.effective_kind = resolve_loaded_kind(registered_kind, loaded_kind, bytes_prefix);
                 }
                 entry.has_bytes = true;
+                entry.retry.reset();
                 entry.state = EntryState::ReopeningHelper { generation, info, start, end };
                 self.enqueue_open(key, generation);
                 self.pump(&mut out);
@@ -539,6 +540,14 @@ impl FrameSource {
             }
             Some(EntryState::ReopeningLoad { generation: g, info, start, end }) if g == generation => {
                 if let Some(entry) = self.entries.get_mut(key) {
+                    if entry.descriptor.as_ref().is_some_and(|d| d.kind == SourceKind::Auto)
+                        && let Some(delay_ms) = entry.retry.next_delay_ms(true)
+                    {
+                        entry.reopen_retry_pending = true;
+                        out.actions.push(Action::RetryOpen { key: key.to_owned(), generation, delay_ms });
+                        return out;
+                    }
+                    entry.retry.reset();
                     entry.state = EntryState::Open { generation, handle: None, info, start, end };
                 }
                 self.fail_all_requests_for(key, FailureReason::LoadFailed, &mut out);
@@ -554,11 +563,17 @@ impl FrameSource {
         let Some(entry) = self.entries.get_mut(key) else {
             return out;
         };
-        if let EntryState::ReopeningHelper { generation: current, .. } = entry.state
-            && current == generation && std::mem::take(&mut entry.reopen_retry_pending)
+        if let EntryState::ReopeningHelper { generation: current, .. }
+            | EntryState::ReopeningLoad { generation: current, .. } = entry.state
+            && current == generation
+            && std::mem::take(&mut entry.reopen_retry_pending)
         {
-            self.enqueue_open(key, generation);
-            self.pump(&mut out);
+            if entry.has_bytes {
+                self.enqueue_open(key, generation);
+                self.pump(&mut out);
+            } else {
+                out.actions.push(Action::LoadBytes { key: key.to_owned(), generation });
+            }
             return out;
         }
         let EntryState::WaitingRetry { generation: current, tintable } = entry.state else {
@@ -1247,11 +1262,11 @@ impl FrameSource {
                 return out;
             }
             EntryState::Resolving { .. } => {}
+            EntryState::ReopeningHelper { generation, .. } | EntryState::ReopeningLoad { generation, .. } if retry_pending => {
+                out.actions.push(Action::CancelRetry { key: key.to_owned(), generation });
+            }
             EntryState::FetchingBytes { generation } | EntryState::ReopeningLoad { generation, .. } => {
                 out.actions.push(Action::CancelBytes { key: key.to_owned(), generation });
-            }
-            EntryState::ReopeningHelper { generation, .. } if retry_pending => {
-                out.actions.push(Action::CancelRetry { key: key.to_owned(), generation });
             }
             EntryState::WaitingRetry { generation, .. } => {
                 out.actions.push(Action::CancelRetry { key: key.to_owned(), generation });
@@ -2463,6 +2478,39 @@ mod tests {
                 is_last: false,
             }]
         );
+    }
+
+    #[test]
+    fn an_auto_emoji_retries_loading_bytes_for_an_uncached_size() {
+        let mut source = FrameSource::default();
+        let desc = Descriptor { kind: SourceKind::Auto, ..lottie("emoji/resize", false) };
+        let key = source.register(desc).unwrap();
+        source.open(&key);
+        source.bytes_loaded_with_kind(&key, 1, 128, None, Some(SourceKind::Lottie), &[]);
+        source.helper_opened(&key, 1, 10, 64, 64, 0, 10, 30);
+        source.cache_put(&key, 0, 1, 1, 16, 16, &[0; 1024]).unwrap();
+        source.close(&key);
+        for generation in 2..=3 {
+            source.open(&key);
+            let miss = source.frames_with_mode(generation, &key, 0, 1, 1, 32, 32, true);
+            assert_eq!(miss.actions, [Action::LoadBytes { key: key.clone(), generation }]);
+            let failed = source.bytes_failed(&key, generation);
+            assert!(failed.replies.is_empty());
+            assert_eq!(failed.actions, [Action::RetryOpen { key: key.clone(), generation, delay_ms: 200 }]);
+            assert!(source.cache_get(&key, 0, 1, 1, 16, 16).is_some());
+            if generation == 3 {
+                let closed = source.close(&key);
+                assert!(closed.actions.contains(&Action::CancelRetry { key: key.clone(), generation }));
+                assert!(source.retry_ready(&key, generation).actions.is_empty());
+                break;
+            }
+            assert_eq!(source.retry_ready(&key, generation).actions, miss.actions);
+            source.bytes_loaded_with_kind(&key, generation, 128, None, Some(SourceKind::Lottie), &[]);
+            let ready = source.helper_opened(&key, generation, 11, 64, 64, 0, 10, 30);
+            assert!(matches!(ready.actions[..], [Action::HelperRender { request: 2, handle: 11, .. }]));
+            source.helper_frames_ok(2, 128, 4096);
+            source.close(&key);
+        }
     }
 
     #[test]
