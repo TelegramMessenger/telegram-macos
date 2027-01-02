@@ -39,6 +39,14 @@ impl Message {
         Self::ALL.into_iter().find(|m| m.0 == name)
     }
 
+    pub fn from_index(index: u8) -> Option<Self> {
+        Self::ALL.get(usize::from(index)).copied()
+    }
+
+    pub fn index(self) -> Option<u8> {
+        Self::ALL.iter().position(|&m| m == self).and_then(|i| u8::try_from(i).ok())
+    }
+
     pub fn name(self) -> &'static str {
         self.0
     }
@@ -103,6 +111,12 @@ impl Frame {
         Some(parts(&self.payload)?.1)
     }
 
+    pub fn fields_bytes(&self) -> Option<Vec<u8>> {
+        let saved = codec::save(codec::decode(&self.payload, LIMITS)?, MAX_HEADER_BYTES).ok()?;
+        let end = saved.len().checked_sub(4 + self.message.name().len())?;
+        saved.get(4..end).map(<[u8]>::to_vec)
+    }
+
     pub fn decode(header: &[u8], blob: &[u8]) -> Result<Self, WireError> {
         if header.len() > MAX_HEADER_BYTES || blob.len() > MAX_BLOB_BYTES {
             return Err(WireError::TooLarge);
@@ -111,6 +125,12 @@ impl Frame {
         let (message, _) = parts(&payload).ok_or(WireError::Malformed)?;
         Ok(Self { message, payload, blob: blob.to_vec() })
     }
+}
+
+pub fn encode_fields(message: Message, fields_bytes: &[u8], blob: &[u8]) -> Result<Vec<u8>, WireError> {
+    let payload = codec::store(fields_bytes, false, LIMITS).ok_or(WireError::Malformed)?;
+    let values = codec::decode(&payload, LIMITS).ok_or(WireError::Malformed)?;
+    encode(message, values, blob)
 }
 
 pub fn encode(message: Message, fields: Values<'_>, blob: &[u8]) -> Result<Vec<u8>, WireError> {

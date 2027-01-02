@@ -1,7 +1,9 @@
-use loom_bridge::{LoomBridgeAnswer, bytes};
+use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
+use std::sync::{Mutex, PoisonError};
 use telegram_app_manifest::{
-    CallTarget, Decision, DenyReason, Failure, Manifest, Policy, ReadTarget, RequestKind,
-    filter_grants, icon_size, valid_id, valid_source, valid_title,
+    CallTarget, Channel, ChannelEnd, ChannelFinish, Decision, DenyReason, Failure, Frame, Manifest,
+    Message, Policy, ReadTarget, Reader, ReceiveAction, RequestKind, SendAction, WireError,
+    encode_fields, filter_grants, icon_size, valid_id, valid_source, valid_title,
 };
 use telegram_script_arguments::{Kind, Parameter};
 
@@ -23,6 +25,12 @@ fn read_u32(rest: &mut &[u8]) -> Option<u32> {
     let (head, tail) = rest.split_first_chunk::<4>()?;
     *rest = tail;
     Some(u32::from_le_bytes(*head))
+}
+
+fn read_u64(rest: &mut &[u8]) -> Option<u64> {
+    let (head, tail) = rest.split_first_chunk::<8>()?;
+    *rest = tail;
+    Some(u64::from_le_bytes(*head))
 }
 
 fn read_i64(rest: &mut &[u8]) -> Option<i64> {
@@ -75,6 +83,9 @@ fn read_allowed(rest: &[u8]) -> Option<Vec<&str>> {
 }
 
 fn app_op(op: u64, input: &[u8], out: &mut [u8]) -> bool {
+    if op & 7 == 6 && op != 6 {
+        return out.is_empty() && channel_control(op >> 3, input).unwrap_or(false);
+    }
     match op {
         0 => out.is_empty() && std::str::from_utf8(input).is_ok_and(valid_id),
         1 => out.is_empty() && std::str::from_utf8(input).is_ok_and(valid_title),
@@ -93,6 +104,24 @@ fn app_op(op: u64, input: &[u8], out: &mut [u8]) -> bool {
         4 => policy_subscribe(input, out).is_some(),
         5 => policy_call(input, out).is_some(),
         _ => false,
+    }
+}
+
+fn channel_control(handle: u64, mut input: &[u8]) -> Option<bool> {
+    let kept = find::<Mutex<Channel>>(handle)?;
+    let mut channel = kept.lock().unwrap_or_else(PoisonError::into_inner);
+    match read_u8(&mut input)? {
+        0 if input.is_empty() => Some(channel.start()),
+        1 if input.is_empty() => Some(channel.is_open()),
+        2 => {
+            let count = usize::try_from(read_u64(&mut input)?).ok()?;
+            if !input.is_empty() {
+                return None;
+            }
+            channel.flushed(count);
+            Some(true)
+        }
+        _ => None,
     }
 }
 
@@ -149,6 +178,12 @@ fn policy_call(mut input: &[u8], out: &mut [u8]) -> Option<()> {
 }
 
 fn manifest(id: u64, mut input: &[u8]) -> LoomBridgeAnswer {
+    if id == 4 && input == [2] {
+        return keep(|_: &Mutex<Reader>| 0, || Some(Mutex::new(Reader::default())));
+    }
+    if id == 5 && input == [0] {
+        return keep(|_: &Mutex<Channel>| 0, || Some(Mutex::new(Channel::new())));
+    }
     bytes(|| match id & 7 {
         0 => {
             let length = usize::try_from(id >> 3).ok()?;
@@ -193,8 +228,101 @@ fn manifest(id: u64, mut input: &[u8]) -> LoomBridgeAnswer {
             let refs: Vec<&[&str]> = lists.iter().map(Vec::as_slice).collect();
             Some(filter_grants(&refs, &allowed).join("\0").into_bytes())
         }
+        4 => wire_op(id >> 3, input),
+        5 => channel_op(id >> 3, input),
         _ => None,
     })
+}
+
+fn wire_op(handle: u64, mut input: &[u8]) -> Option<Vec<u8>> {
+    if handle != 0 {
+        let kept = find::<Mutex<Reader>>(handle)?;
+        let mut reader = kept.lock().unwrap_or_else(PoisonError::into_inner);
+        return match reader.append(input) {
+            Ok(frames) => encode_frames(&frames),
+            Err(error) => Some(vec![wire_error_tag(error)]),
+        };
+    }
+    match read_u8(&mut input)? {
+        0 => {
+            let message = Message::from_index(read_u8(&mut input)?)?;
+            let fields = read_bytes(&mut input)?;
+            encode_fields(message, fields, input).ok()
+        }
+        1 => {
+            let header = read_bytes(&mut input)?;
+            match Frame::decode(header, input) {
+                Ok(frame) => encode_frames(&[frame]),
+                Err(error) => Some(vec![wire_error_tag(error)]),
+            }
+        }
+        _ => None,
+    }
+}
+
+fn channel_op(handle: u64, mut input: &[u8]) -> Option<Vec<u8>> {
+    if handle == 0 {
+        return None;
+    }
+    let kept = find::<Mutex<Channel>>(handle)?;
+    let mut channel = kept.lock().unwrap_or_else(PoisonError::into_inner);
+    match read_u8(&mut input)? {
+        1 => {
+            let message = Message::from_index(read_u8(&mut input)?)?;
+            let fields = read_bytes(&mut input)?;
+            match channel.send(message, fields, input) {
+                SendAction::Send(encoded) => {
+                    let mut out = Vec::with_capacity(1 + encoded.len());
+                    out.push(0);
+                    out.extend_from_slice(&encoded);
+                    Some(out)
+                }
+                SendAction::Overloaded(done) => Some(encode_finish(done)),
+                SendAction::InvalidFrame | SendAction::Closed => Some(vec![2]),
+            }
+        }
+        2 => match channel.receive(input) {
+            ReceiveAction::Frames(frames) => encode_frames(&frames),
+            ReceiveAction::End(done) => Some(encode_finish(done)),
+            ReceiveAction::Ignore => Some(vec![2]),
+        },
+        3 => {
+            let reason = ChannelEnd::from_code(read_u8(&mut input)?)?;
+            if !input.is_empty() {
+                return None;
+            }
+            Some(match channel.finish(reason) {
+                Some(done) => encode_finish(done),
+                None => vec![2],
+            })
+        }
+        _ => None,
+    }
+}
+
+fn wire_error_tag(error: WireError) -> u8 {
+    match error {
+        WireError::TooLarge => 1,
+        WireError::Malformed => 2,
+    }
+}
+
+fn encode_finish(done: ChannelFinish) -> Vec<u8> {
+    vec![1, done.reason.code(), u8::from(done.close_read_descriptor)]
+}
+
+fn encode_frames(frames: &[Frame]) -> Option<Vec<u8>> {
+    let mut out = vec![0];
+    out.extend_from_slice(&u32::try_from(frames.len()).ok()?.to_le_bytes());
+    for frame in frames {
+        let fields = frame.fields_bytes()?;
+        out.push(frame.message.index()?);
+        out.extend_from_slice(&u32::try_from(fields.len()).ok()?.to_le_bytes());
+        out.extend_from_slice(&fields);
+        out.extend_from_slice(&u32::try_from(frame.blob.len()).ok()?.to_le_bytes());
+        out.extend_from_slice(&frame.blob);
+    }
+    Some(out)
 }
 
 fn encode_manifest(result: Result<Manifest, Failure>) -> Vec<u8> {
@@ -258,5 +386,68 @@ mod tests {
         assert_eq!(u32::from_le_bytes(out[0..4].try_into().unwrap()), 256);
         assert_eq!(u32::from_le_bytes(out[4..8].try_into().unwrap()), 256);
         assert!(!app_op(3, b"GIF89a", &mut out));
+    }
+
+    #[test]
+    fn wire_ops_encode_decode_and_reader_roundtrip() {
+        let mut encode_in = vec![0, 0];
+        encode_in.extend_from_slice(&2u32.to_le_bytes());
+        encode_in.extend_from_slice(&[7, 0]);
+        encode_in.extend_from_slice(&[1, 2, 3]);
+        let encoded = wire_op(0, &encode_in).unwrap();
+
+        let header_len = u32::from_le_bytes(encoded[0..4].try_into().unwrap()) as usize;
+        let mut decode_in = vec![1];
+        decode_in.extend_from_slice(&(header_len as u32).to_le_bytes());
+        decode_in.extend_from_slice(&encoded[8..8 + header_len]);
+        decode_in.extend_from_slice(&encoded[8 + header_len..]);
+        let decoded = wire_op(0, &decode_in).unwrap();
+        assert_eq!(decoded[0], 0);
+        assert_eq!(u32::from_le_bytes(decoded[1..5].try_into().unwrap()), 1);
+        assert_eq!(decoded[5], 0);
+
+        let reader = manifest(4, &[2]);
+        assert_eq!(reader.state, 0);
+        let part1 = wire_op(reader.id, &encoded[..4]).unwrap();
+        assert_eq!(part1, [0, 0, 0, 0, 0]);
+        let part2 = wire_op(reader.id, &encoded[4..]).unwrap();
+        assert_eq!(part2, decoded);
+        assert_eq!(wire_op(reader.id, &[0; 8]).unwrap(), [1]);
+        assert_eq!(wire_op(reader.id, &[4, 0, 0, 0, 0, 0, 0, 0, 9, 9, 9, 9]).unwrap(), [2]);
+        assert!(loom_bridge::loom_bridge_free(reader.id));
+    }
+
+    #[test]
+    fn channel_ops_lifecycle_backpressure_and_errors() {
+        let opened = manifest(5, &[0]);
+        assert_eq!(opened.state, 0);
+        let id = opened.id;
+        assert!(app_op((id << 3) | 6, &[1], &mut []));
+        assert!(app_op((id << 3) | 6, &[0], &mut []));
+        assert!(!app_op((id << 3) | 6, &[0], &mut []));
+
+        let mut send_in = vec![1, 9];
+        send_in.extend_from_slice(&2u32.to_le_bytes());
+        send_in.extend_from_slice(&[7, 0]);
+        let sent = channel_op(id, &send_in).unwrap();
+        assert_eq!(sent[0], 0);
+
+        let mut flushed_in = vec![2];
+        flushed_in.extend_from_slice(&((sent.len() - 1) as u64).to_le_bytes());
+        assert!(app_op((id << 3) | 6, &flushed_in, &mut []));
+
+        let mut recv_in = vec![2];
+        recv_in.extend_from_slice(&sent[1..]);
+        let received = channel_op(id, &recv_in).unwrap();
+        assert_eq!(received[0], 0);
+        assert_eq!(u32::from_le_bytes(received[1..5].try_into().unwrap()), 1);
+        assert_eq!(received[5], 9);
+
+        let ended = channel_op(id, &[3, 0]).unwrap();
+        assert_eq!(ended, [1, 0, 0]);
+        assert!(!app_op((id << 3) | 6, &[1], &mut []));
+        assert_eq!(channel_op(id, &[3, 0]).unwrap(), [2]);
+        assert_eq!(channel_op(id, &send_in).unwrap(), [2]);
+        assert!(loom_bridge::loom_bridge_free(id));
     }
 }
