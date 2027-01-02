@@ -55,3 +55,13 @@ test "The trim strip runs from left to right in a right-to-left interface" {
     expect(element("scrubber.playhead").frame.x == 193)
     expect(element("scrubber.curtainRight").frame.x == 693)
 }
+
+test "Option or Command with the arrows does not nudge the trim handle and is left to the window" {
+    set(trimFocus: "start")
+    handle("key", args: ["left", ["alt"]])
+    handle("key", args: ["right", ["cmd"]])
+    expectCall("videoTrim.key", count: 0)
+    expectCall("ui.pass", count: 2)
+    handle("key", args: ["left", []])
+    expectCall("videoTrim.key", args: ["start", "left"], count: 1)
+}
