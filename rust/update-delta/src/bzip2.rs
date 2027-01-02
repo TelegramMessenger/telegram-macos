@@ -64,6 +64,9 @@ const MAX_BITS: usize = 20;
 const MAX_SELECTORS: usize = 18002;
 const FRONT: usize = 16;
 const STEP: usize = 32;
+const CRC_LANES: usize = 4;
+const CRC_WORD: usize = 8;
+const CRC_SHORT_LIMIT: usize = 128;
 
 struct Code {
     fast: [u16; 1 << FAST_BITS],
@@ -474,30 +477,53 @@ impl<'a> Bzip2Decoder<'a> {
     }
 }
 
-static CRC: [[u32; 256]; 16] = {
-    let mut tables = [[0; 256]; 16];
-    let mut i = 0;
-    while i < 256 {
-        let mut v = (i as u32) << 24;
-        let mut step = 0;
-        while step < 128 {
-            v = (v << 1) ^ if v >> 31 != 0 { 0x04c11db7 } else { 0 };
-            if step % 8 == 7 {
-                tables[step / 8][i] = v;
+static CRC: [[u32; 256]; CRC_WORD * CRC_LANES] = {
+    let mut tables = [[0; 256]; CRC_WORD * CRC_LANES];
+    let mut lane = 0;
+    while lane < CRC_WORD * CRC_LANES {
+        let mut i = 0;
+        while i < 256 {
+            let mut v = if lane == 0 {
+                (i as u32) << 24
+            } else {
+                tables[lane - 1][i]
+            };
+            let mut step = 0;
+            while step < 8 {
+                v = (v << 1) ^ if v >> 31 != 0 { 0x04c11db7 } else { 0 };
+                step += 1;
             }
-            step += 1;
+            tables[lane][i] = v;
+            i += 1;
         }
-        i += 1;
+        lane += 1;
     }
     tables
 };
 
+#[inline(always)]
+fn crc_step(before: u32, word: [u8; CRC_WORD], farthest: usize) -> u32 {
+    let [a, b, c, d, e, f, g, h] = word;
+    let [h0, h1, h2, h3] = (before ^ u32::from_be_bytes([a, b, c, d])).to_be_bytes();
+    CRC[farthest][usize::from(h0)]
+        ^ CRC[farthest - 1][usize::from(h1)]
+        ^ CRC[farthest - 2][usize::from(h2)]
+        ^ CRC[farthest - 3][usize::from(h3)]
+        ^ CRC[farthest - 4][usize::from(e)]
+        ^ CRC[farthest - 5][usize::from(f)]
+        ^ CRC[farthest - 6][usize::from(g)]
+        ^ CRC[farthest - 7][usize::from(h)]
+}
+
 fn update_crc(mut state: u32, bytes: &[u8]) -> u32 {
+    if bytes.len() >= CRC_SHORT_LIMIT {
+        return update_crc_lanes(state, bytes);
+    }
     let (blocks, rest) = bytes.as_chunks::<16>();
     for &[a, b, c, d, ref tail @ ..] in blocks {
         let head = (state ^ u32::from_be_bytes([a, b, c, d])).to_be_bytes();
         state = 0;
-        for (byte, table) in head.iter().chain(tail).zip(CRC.iter().rev()) {
+        for (byte, table) in head.iter().chain(tail).zip(CRC[..16].iter().rev()) {
             state ^= table[usize::from(*byte)];
         }
     }
@@ -505,6 +531,29 @@ fn update_crc(mut state: u32, bytes: &[u8]) -> u32 {
         state = (state << 8) ^ CRC[0][((state >> 24) as u8 ^ byte) as usize];
     }
     state
+}
+
+#[inline(never)]
+fn update_crc_lanes(state: u32, bytes: &[u8]) -> u32 {
+    let (words, rest) = bytes.as_chunks::<CRC_WORD>();
+    let (groups, _) = words.as_chunks::<CRC_LANES>();
+    let groups = &groups[..groups.len().saturating_sub(1)];
+    let mut lanes = [state, 0, 0, 0];
+    for group in groups {
+        for (lane, word) in lanes.iter_mut().zip(group) {
+            *lane = crc_step(*lane, *word, CRC_WORD * CRC_LANES - 1);
+        }
+    }
+    let mut lanes = lanes.into_iter();
+    let mut value = 0;
+    for word in &words[groups.len() * CRC_LANES..] {
+        value = crc_step(value ^ lanes.next().unwrap_or(0), *word, CRC_WORD - 1);
+    }
+    value ^= lanes.next().unwrap_or(0);
+    for &byte in rest {
+        value = (value << 8) ^ CRC[0][((value >> 24) as u8 ^ byte) as usize];
+    }
+    value
 }
 
 #[cfg(test)]
@@ -608,5 +657,32 @@ mod tests {
                 assert_eq!(update_crc(u32::MAX, &bytes[start..end]), plain);
             }
         }
+    }
+
+    #[test]
+    fn crc_lanes_match_bitwise_reference() {
+        let data: Vec<u8> = (0..320usize)
+            .map(|i| i.wrapping_mul(73).wrapping_add(19) as u8)
+            .collect();
+        let bitwise = |start: u32, bytes: &[u8]| {
+            bytes.iter().fold(start, |state, &byte| {
+                (0..8).fold(state ^ (u32::from(byte) << 24), |v, _| {
+                    (v << 1) ^ if v >> 31 != 0 { 0x04c11db7 } else { 0 }
+                })
+            })
+        };
+        for start in [0, 0x1234_5678, u32::MAX] {
+            for len in 0..=data.len() {
+                assert_eq!(update_crc(start, &data[..len]), bitwise(start, &data[..len]));
+            }
+            for split in [CRC_SHORT_LIMIT - 5, CRC_SHORT_LIMIT, CRC_SHORT_LIMIT + 13] {
+                let combined = update_crc(update_crc(start, &data[..split]), &data[split..]);
+                assert_eq!(combined, bitwise(start, &data));
+            }
+        }
+        let large: Vec<u8> = (0..16_384usize)
+            .map(|i| i.wrapping_mul(131).wrapping_add(7) as u8)
+            .collect();
+        assert_eq!(update_crc(u32::MAX, &large), bitwise(u32::MAX, &large));
     }
 }
