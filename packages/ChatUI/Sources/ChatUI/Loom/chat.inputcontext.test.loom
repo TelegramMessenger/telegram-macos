@@ -265,6 +265,30 @@ test "Refreshing mentions keeps the person chosen with Down" {
     expectCall("ui.chooseSuggestion", args: ["paul", false, ""], count: 1)
 }
 
+test "Return mentions the chosen member after more names arrive and the order changes" {
+    handle("update", args: [[["id": "anna", "kind": "peer", "title": "Anna"], ["id": "paul", "kind": "peer", "title": "Paul"]], "mentions", -1, false, "@"])
+    handle("navKey", args: ["down"])
+    handle("update", args: [[["id": "bob", "kind": "peer", "title": "Bob"], rows[0], rows[1]], "mentions", -1, false, "@"])
+    handle("update", args: [[rows[1], rows[2], rows[0]], "mentions", -1, false, "@"])
+    handle("navKey", args: ["return"])
+    expectCall("ui.chooseSuggestion", args: ["paul", false, ""], count: 1)
+    handle("update", args: [[rows[0], rows[2]], "mentions", -1, false, "@"])
+    expect(selected == "anna")
+}
+
+test "Tab keeps a marked sender through a reorder but a new query starts at the top" {
+    set(highlightOnly: true)
+    handle("update", args: [[["id": "anna", "kind": "peer", "title": "Anna"], ["id": "amy", "kind": "peer", "title": "Amy"]], "mentions", -1, false, "@"])
+    handle("navKey", args: ["down"])
+    handle("update", args: [[rows[1], rows[0]], "mentions", -1, false, "@"])
+    handle("update", args: [[rows[1], rows[0]], "mentions", -1, false, "@"])
+    handle("navKey", args: ["tab"])
+    expectCall("ui.chooseSuggestion", args: ["amy", true, ""], count: 1)
+    handle("typed")
+    handle("update", args: [[["id": "ada", "kind": "peer", "title": "Ada"], rows[1]], "mentions", -1, false, "@a"])
+    expect(highlighted == "ada")
+}
+
 test "Refreshing mentions keeps the highlighted sender until a new list opens" {
     set(width: 400, highlightOnly: true)
     handle("update", args: [[["id": "anna", "kind": "peer", "title": "Anna"], ["id": "paul", "kind": "peer", "title": "Paul"]], "mentions", -1, false, ""])
