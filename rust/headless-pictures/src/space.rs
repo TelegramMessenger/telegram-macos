@@ -91,6 +91,92 @@ static STEPS: LazyLock<Box<[[f32; 2]; 8192]>> = LazyLock::new(|| {
     steps
 });
 
+#[derive(Clone, Copy)]
+struct Bin {
+    edge: f32,
+    base: u8,
+}
+
+struct Encoded {
+    bins: Box<[Bin; 4097]>,
+}
+
+type Pairs = [[u8; 2]; 65536];
+
+static ENCODED: LazyLock<Encoded> = LazyLock::new(Encoded::new);
+
+impl Encoded {
+    fn new() -> Self {
+        let mut edges = [f32::INFINITY; 256];
+        let mut lo = 0.0f32.to_bits();
+        for k in 0..255u8 {
+            let mut hi = 1.0f32.to_bits();
+            while lo < hi {
+                let mid = lo + (hi - lo) / 2;
+                if rounded_channel(f32::from_bits(mid)) > k {
+                    hi = mid;
+                } else {
+                    lo = mid + 1;
+                }
+            }
+            edges[usize::from(k)] = f32::from_bits(lo);
+        }
+        let mut bins = Box::new([Bin { edge: f32::INFINITY, base: 0 }; 4097]);
+        let mut k = 0usize;
+        for (step, slot) in bins.iter_mut().enumerate() {
+            let low = ((step as f32 - 0.5) / 4096.0).max(0.0);
+            let high = ((step as f32 + 0.5) / 4096.0).min(1.0);
+            while k < 255 && edges[k] <= low {
+                k += 1;
+            }
+            let edge = if step > 0 && k < 255 && edges[k] <= high { edges[k] } else { f32::INFINITY };
+            *slot = Bin { edge, base: k as u8 };
+        }
+        Self { bins }
+    }
+
+    #[inline(always)]
+    fn byte(&self, value: f32) -> u8 {
+        let raised = if value >= 0.0 { value } else { 0.0 };
+        let unit = if raised < 1.0 { raised } else { 1.0 };
+        let index = ((unit * 4096.0 + WHOLE).to_bits() & 0x1fff) as usize;
+        let bin = self.bins[index];
+        let curve = bin.base + u8::from(unit >= bin.edge);
+        let linear = ((12.92 * unit) * 255.0).round() as u8;
+        if unit > 0.0031308 { curve } else { linear }
+    }
+}
+
+fn rounded_channel(value: f32) -> u8 {
+    let scaled = srgb_encode(value) * 255.0;
+    let raised = if scaled >= 0.0 { scaled } else { 0.0 };
+    (if raised < 255.0 { raised } else { 255.0 }).round() as u8
+}
+
+fn pairs(conversion: Conversion) -> Option<&'static Pairs> {
+    static TO_SRGB: OnceLock<Box<Pairs>> = OnceLock::new();
+    static TO_P3: OnceLock<Box<Pairs>> = OnceLock::new();
+    let (slot, target) = match conversion {
+        Conversion::ToSrgb => (&TO_SRGB, Conversion::ToSrgb),
+        Conversion::ToP3 => (&TO_P3, Conversion::ToP3),
+        Conversion::Unchanged => return None,
+    };
+    Some(slot.get_or_init(|| {
+        let levels = decoded();
+        let encoded = &*ENCODED;
+        let mut table = Box::new([[0u8; 2]; 65536]);
+        for r in 0..256usize {
+            let red = levels[r];
+            let offset = r << 8;
+            for g in 0..256usize {
+                let [out_r, out_g, _, _] = target.apply(red, levels[g], 0.0);
+                table[offset | g] = [encoded.byte(out_r), encoded.byte(out_g)];
+            }
+        }
+        table
+    }))
+}
+
 fn curve(c: f32) -> f32 {
     if c <= 0.0031308 { 12.92 * c } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 }
 }
@@ -210,6 +296,10 @@ impl Space {
             let value = times(pixel, 255.0);
             return rounded(value, 255.0).unwrap_or_else(|| clamped(value));
         }
+        if pixel[3] == 1.0 {
+            let encoded = &*ENCODED;
+            return [encoded.byte(pixel[0]), encoded.byte(pixel[1]), encoded.byte(pixel[2]), 255];
+        }
         let color = pixel.map(|part| part / pixel[3]);
         let alpha = pixel[3] * 255.0;
         let position = times(limited(color, 0.0, 1.0), 4096.0);
@@ -268,16 +358,88 @@ fn conversion(pixels: &[u8], from: ColorSpace, to: ColorSpace) -> Option<(Space,
     (pixels.len() <= BYTE_LIMIT && pixels.len().is_multiple_of(4)).then_some((space, conversion))
 }
 
-fn converter(space: Space, conversion: Conversion) -> impl Fn([u8; 4]) -> [u8; 4] {
-    move |pixel| match pixel[3] {
-        0 => [0; 4],
+#[cold]
+#[inline(never)]
+fn translucent(space: Space, pixel: [u8; 4], conversion: Conversion) -> [u8; 4] {
+    space.bytes(space.pixel(pixel, conversion))
+}
+
+fn mapped_pixel(
+    space: Space,
+    pixel: [u8; 4],
+    conversion: Conversion,
+    pairs: &'static Pairs,
+    levels: &'static Levels,
+    encoded: &'static Encoded,
+) -> [u8; 4] {
+    match pixel[3] {
         255 => {
-            let levels = decoded();
-            let [r, g, b, _] = pixel.map(|byte| levels[usize::from(byte)]);
-            space.bytes(conversion.apply(r, g, b))
+            let (r, g, b) = (usize::from(pixel[0]), usize::from(pixel[1]), usize::from(pixel[2]));
+            let [out_r, out_g] = pairs[(r << 8) | g];
+            let blue = conversion.apply(levels[r], levels[g], levels[b])[2];
+            [out_r, out_g, encoded.byte(blue), 255]
         }
-        _ => space.bytes(space.pixel(pixel, conversion)),
+        0 => [0; 4],
+        _ => translucent(space, pixel, conversion),
     }
+}
+
+fn convert_mapped(
+    pixels: &mut [[u8; 4]],
+    space: Space,
+    conversion: Conversion,
+    pairs: &'static Pairs,
+    levels: &'static Levels,
+    encoded: &'static Encoded,
+) {
+    for pixel in pixels {
+        match pixel[3] {
+            255 => {
+                let (r, g, b) = (usize::from(pixel[0]), usize::from(pixel[1]), usize::from(pixel[2]));
+                let [out_r, out_g] = pairs[(r << 8) | g];
+                let blue = conversion.apply(levels[r], levels[g], levels[b])[2];
+                pixel[0] = out_r;
+                pixel[1] = out_g;
+                pixel[2] = encoded.byte(blue);
+            }
+            0 => *pixel = [0; 4],
+            alpha => {
+                let [r, g, b, _] = translucent(space, *pixel, conversion);
+                *pixel = [r, g, b, alpha];
+            }
+        }
+    }
+}
+
+fn sum_mapped(
+    pixels: &[[u8; 4]],
+    space: Space,
+    conversion: Conversion,
+    pairs: &'static Pairs,
+    levels: &'static Levels,
+    encoded: &'static Encoded,
+) -> [usize; 3] {
+    let mut sums = [0usize; 3];
+    for pixel in pixels {
+        match pixel[3] {
+            255 => {
+                let (r, g, b) = (usize::from(pixel[0]), usize::from(pixel[1]), usize::from(pixel[2]));
+                let [out_r, out_g] = pairs[(r << 8) | g];
+                let blue = conversion.apply(levels[r], levels[g], levels[b])[2];
+                sums[0] += usize::from(out_r);
+                sums[1] += usize::from(out_g);
+                sums[2] += usize::from(encoded.byte(blue));
+            }
+            0 => {}
+            alpha => {
+                let [r, g, b, _] = translucent(space, *pixel, conversion);
+                sums[0] += usize::from(r.min(alpha));
+                sums[1] += usize::from(g.min(alpha));
+                sums[2] += usize::from(b.min(alpha));
+            }
+        }
+    }
+    sums
 }
 
 fn has_runs(pixels: &[[u8; 4]]) -> bool {
@@ -319,15 +481,17 @@ pub fn convert(pixels: &mut [u8], from: ColorSpace, to: ColorSpace) -> bool {
         return true;
     }
     let Some((space, conversion)) = conversion(pixels, from, to) else { return false };
+    let Some(pairs) = pairs(conversion) else { return false };
+    let levels = decoded();
+    let encoded = &*ENCODED;
     let count = pixels.len() / 4;
     let part = count.div_ceil(threads(count, PIXELS_PER_THREAD)).max(1) * 4;
     let run = |part: &mut [u8]| {
         let pixels = part.as_chunks_mut::<4>().0;
-        let color = converter(space, conversion);
         if has_runs(pixels) {
-            convert_part(pixels, reuse(color));
+            convert_part(pixels, reuse(|pixel| mapped_pixel(space, pixel, conversion, pairs, levels, encoded)));
         } else {
-            convert_part(pixels, color);
+            convert_mapped(pixels, space, conversion, pairs, levels, encoded);
         }
     };
     if pixels.len() <= part {
@@ -344,15 +508,18 @@ pub fn color_sums(pixels: &[u8], from: ColorSpace, to: ColorSpace) -> Option<[us
     if count == 0 {
         return None;
     }
+    let pairs = pairs(conversion);
+    let levels = decoded();
+    let encoded = &*ENCODED;
     let run = |part: &[u8]| {
         let pixels = part.as_chunks::<4>().0;
-        let color = converter(space, conversion);
-        if conversion == Conversion::Unchanged {
-            sum_part(pixels, std::convert::identity)
-        } else if has_runs(pixels) {
-            sum_part(pixels, reuse(color))
+        let Some(pairs) = pairs else {
+            return sum_part(pixels, std::convert::identity);
+        };
+        if has_runs(pixels) {
+            sum_part(pixels, reuse(|pixel| mapped_pixel(space, pixel, conversion, pairs, levels, encoded)))
         } else {
-            sum_part(pixels, color)
+            sum_mapped(pixels, space, conversion, pairs, levels, encoded)
         }
     };
     let part = count.div_ceil(threads(count, PIXELS_PER_THREAD)) * 4;
