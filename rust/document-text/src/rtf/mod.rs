@@ -828,6 +828,11 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
         let name = raw.trim_matches(|c: char| c.is_whitespace() || c == '\u{200b}');
         let family = name.to_lowercase();
         font.wingdings = family == "wingdings";
+        if font.page.is_none() {
+            let sets = [(" ce", 238), (" cyr", 204), (" greek", 161), (" tur", 162), (" baltic", 186)];
+            let set = sets.iter().find(|(suffix, _)| family.ends_with(suffix));
+            font.page = set.and_then(|&(_, set)| CodePage::for_charset(set)).map(CodePage::new);
+        }
         font.fixed &= !font.variable && !font.page.is_some_and(CodePage::is_wide);
         let joined = family.replace(' ', "");
         font.fixed |= [
