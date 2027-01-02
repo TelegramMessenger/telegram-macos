@@ -492,7 +492,8 @@ impl Playback {
             } else {
                 0
             };
-            return self.select(preferred.unwrap_or(default_index), request);
+            let first = preferred.filter(|&index| index < self.tracks.len());
+            return self.select(first.unwrap_or(default_index), request);
         }
         if (selecting || self.phase == Phase::Waiting)
             && let Some(preferred) = preferred

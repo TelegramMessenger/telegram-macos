@@ -514,3 +514,18 @@ fn wire_open_and_step_round_trip() {
     assert!(toggled_pause.accepted);
     assert_eq!(playback.status(), Status::Paused);
 }
+
+#[test]
+fn a_first_list_with_a_stale_preferred_index_starts_inside_the_list() {
+    for (kind, expected) in [(Kind::Music, 0), (Kind::Voice, 0), (Kind::Profile, 1)] {
+        let mut queue = Playback::new(kind, 1.0, 1.0);
+        let _ = queue.reduce(Event::Start, None, 0);
+        let sub = queue.subscription();
+        let update = |preferred| Event::Playlist { tracks: tracks(2), preferred, updated: false, selecting: false };
+        let _ = queue.reduce(update(Some(5)), sub, 0);
+        assert_eq!(queue.current(), Some(expected), "{kind:?}");
+        let _ = queue.reduce(Event::Order(OrderState::Random), None, 0);
+        let _ = queue.reduce(Event::Step { forward: true }, None, 0);
+        let _ = queue.reduce(update(None), sub, 0);
+    }
+}
