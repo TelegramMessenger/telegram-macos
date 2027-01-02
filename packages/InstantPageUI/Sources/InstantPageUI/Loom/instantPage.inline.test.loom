@@ -11,6 +11,7 @@ test "Nested details open and close from their raw path" {
     expect(rows()[1].id == "c")
     handle("toggle", args: [0, true])
     expect(count(rows()) == 3)
+    expectEvent("resized", count: 2)
 }
 
 test "selection does not change the measured RTL paragraph or its link and spoiler runs" {
@@ -41,6 +42,29 @@ test "A page the preview cannot show whole renders nothing" {
 test "A block the preview cannot draw leaves the page to the message renderer" {
     set(page: mergeRecord(page, ["blocks": [["id": "m", "kind": "media", "block": "media", "after": "", "index": 0, "count": 1, "path": []]]]))
     expect(count(rows()) == 0)
+}
+
+test "folded quotes reserve the inner toggle even while only the outer and following disclosures show" {
+    set(page: mergeRecord(page, ["blocks": [
+        ["id": "q", "kind": "quote", "block": "blockQuote", "after": "", "index": 0, "count": 1,
+            "path": [["kind": "quote", "disclosure": 0, "after": ""]], "collapsed": true, "disclosure": 1,
+            "parts": [[["text": "Nested quote"]]], "caption": []],
+        ["id": "s", "kind": "details", "block": "details", "after": "blockQuote", "index": 1, "count": 2,
+            "path": [], "details": 0, "disclosure": 2, "expanded": false, "runs": [["text": "Following disclosure"]]],
+        ["id": "t", "kind": "text", "block": "paragraph", "style": "paragraph", "after": "", "index": 0, "count": 1,
+            "path": [["kind": "details", "details": 0, "disclosure": 2, "expanded": false]], "runs": [["text": "Child"]]]
+    ]]))
+    expect(count(rows()) == 2)
+    expect(element("q_outer_toggle").frame.width == 22)
+    expect(element("details_toggle_2").frame.height > 0)
+    tap("q_outer_toggle")
+    expect(count(rows()) == 2 && expanded["0"])
+    expect(element("q_toggle").frame.width == 22)
+    tap("q_toggle")
+    tap("details_toggle_2")
+    expect(count(rows()) == 3 && rows()[2].id == "t")
+    tap("q_outer_toggle")
+    expect(count(rows()) == 3 && !expanded["0"] && expanded["1"] && expanded["2"])
 }
 
 test "Spacing follows the neighbouring blocks" {

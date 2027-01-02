@@ -35,11 +35,13 @@ func blockGap(upper, lower) {
                             : (upper == "details" ? above + 4 + below : above + 8 + below))))))
 }
 
-func rowEnd(b) = count(b.path) > 0 && b.index == b.count - 1 ? blockGap(b.block, "") : 0
+func nestedQuote(b) = b.kind == "quote" && b.collapsed == true && count(b.path) == 1 && b.path[0].kind == "quote" && b.path[0].disclosure != nil && b.disclosure != nil
+func rowEnd(b) = !nestedQuote(b) && count(b.path) > 0 && b.index == b.count - 1 ? blockGap(b.block, "") : 0
 func isInline(b) = contains(["text", "divider", "anchor", "item", "code", "quote", "pullQuote", "details"], b.kind)
-    && count(b.path) <= (b.kind == "details" ? 0 : 1) && all(b.path, p => p.kind == "details")
+    && count(b.path) <= (b.kind == "details" ? 0 : 1) && (nestedQuote(b) || all(b.path, p => p.kind == "details"))
     && fitsFlow(b.runs) && fitsFlow(b.caption) && all(b.parts ?? [], runs => fitsFlow(runs))
-func rows() = page.partial || !all(page.blocks, b => isInline(b)) ? [] : filter(page.blocks, b => isShown(expanded, b.path) && (b.kind != "item" || b.item == 0))
+func shown(b) = all(b.path, p => p.kind != "details" || isOpen(expanded, p.disclosure ?? p.details, p.expanded))
+func rows() = page.partial || !all(page.blocks, b => isInline(b)) ? [] : filter(page.blocks, b => shown(b) && (b.kind != "item" || b.item == 0))
 
 on link(target) {
     if target != "" { emit("openUrl", target, page.links[target] ?? "") }
@@ -47,12 +49,13 @@ on link(target) {
 
 on toggle(index, initial) {
     expanded["\(index)"] = !isOpen(expanded, index, initial)
+    emit("resized")
 }
 
-component BodyText(spans, f, color, align) {
+component BodyText(spans, f, color, align, selectable = true) {
     let box = lineBox(f, fontMetrics(f, false))
     ArticleFlowText(spans: inlineSpans(spans, f), font: f, ink: color, align: align, box: box,
-        selectable: canCopy, design: fontDesign(f, false))
+        selectable: selectable && canCopy, design: fontDesign(f, false))
 }
 
 component ListBlock(b) {
@@ -84,12 +87,12 @@ component CodeBlock(b) {
     }
 }
 
-component QuoteBlock(b) {
+component QuoteShell(b) {
     let f = page.fonts.paragraph
     let box = lineBox(f, fontMetrics(f, false))
     let accent = page.colors.accent
     let collapsible = b.collapsed
-    let open = !collapsible || isOpen(expanded, b.id, false)
+    let open = !collapsible || isOpen(expanded, b.disclosure ?? b.id, false)
     let rtl = containsRTL(plainOf(joinedRuns(b.parts)))
     let captionFont = mergeRecord(page.fonts.caption, ["size": f.size, "weight": "bold", "serif": f.serif, "ascender": f.ascender, "descender": f.descender, "capHeight": f.capHeight])
     let hasCaption = open && count(b.caption) > 0
@@ -98,6 +101,8 @@ component QuoteBlock(b) {
             if !open {
                 ArticleQuoteSummary(text: plainOf(joinedRuns(b.parts)),
                     size: f.size, weight: f.weight, design: fontDesign(f, false), ink: f.color, box: box, rtl: rtl)
+            } else if b.outer == true {
+                content
             } else if count(b.parts) == 1 {
                 VStack(spacing: 0, alignment: .leading) {
                     BodyText(spans: b.parts[0], f: f, color: f.color, align: rtl ? "trailing" : "leading")
@@ -128,12 +133,23 @@ component QuoteBlock(b) {
                     .pressOpacity(1)
                     .accessibility(l10n(open ? "VoiceOver.Common.Collapse" : "VoiceOver.Common.Expand"), role: "button")
                     .id("\(b.id)_toggle")
-                    .onTap { emit("toggle", b.id, false) }
+                    .onTap { emit("toggle", b.disclosure ?? b.id, false) }
                 if rtl { Spacer() }
             }.fillWidth().padding(leading: 2, top: 1, trailing: 2)
         }
     }
         .id(b.id)
+}
+
+component QuoteBlock(b) {
+    if nestedQuote(b) {
+        QuoteShell(b: ["id": "\(b.id)_outer", "outer": true, "collapsed": true, "disclosure": b.path[0].disclosure,
+            "parts": [[["text": "…"]]], "caption": []]) {
+            QuoteShell(b: b).padding(top: 6, bottom: 6)
+        }
+    } else {
+        QuoteShell(b: b)
+    }
 }
 
 component PullQuoteBlock(b) {
@@ -184,12 +200,13 @@ component InlineBlock(b) {
 
 component DetailsHeader(b) {
     let f = mergeRecord(page.fonts.paragraph, ["weight": "semibold"])
-    let open = isOpen(expanded, b.details, b.expanded)
+    let index = b.disclosure ?? b.details
+    let open = isOpen(expanded, index, b.expanded)
     let rtl = page.rtl
     ArticlePressButton {
         ZStack(alignment: rtl ? .trailing : .leading) {
             VStack(spacing: 0, alignment: .leading) {
-                BodyText(spans: b.runs, f: f, color: f.color, align: textAlign())
+                BodyText(spans: b.runs, f: f, color: f.color, align: textAlign(), selectable: false)
             }.fillWidth().padding(leading: rtl ? 32 : 23, top: 7.5, trailing: rtl ? 23 : 32, bottom: 7.5)
             ArticleDisclosureGlyph(open: open, color: f.color)
         }
@@ -197,8 +214,8 @@ component DetailsHeader(b) {
             .fillWidth()
     }
         .accessibility(plainOf(b.runs), role: "button", value: open ? "1" : "0")
-        .id("details_toggle_\(b.details)")
-        .onTap { emit("toggle", b.details, b.expanded) }
+        .id("details_toggle_\(index)")
+        .onTap { emit("toggle", index, b.expanded) }
 }
 
 VStack(spacing: 0, alignment: .leading) {
@@ -211,7 +228,7 @@ VStack(spacing: 0, alignment: .leading) {
             } else {
                 InlineBlock(b: b)
             }
-        }.fillWidth().padding(top: blockGap(b.after, b.block), bottom: rowEnd(b))
+        }.fillWidth().padding(top: blockGap(nestedQuote(b) ? b.path[0].after : b.after, b.block), bottom: rowEnd(b))
     }
 }
     .fillWidth()

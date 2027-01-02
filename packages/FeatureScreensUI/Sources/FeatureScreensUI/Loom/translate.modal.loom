@@ -667,7 +667,7 @@ Screen {
 
                             if data.isRich {
                                 Media("translate.rich:original").selectable(data.canCopy)
-                                    .frame(maxHeight: fromRevealed() ? nil : collapsedRichHeight + 2).fillWidth().id("original_rich")
+                                    .frame(maxHeight: fromRevealed() || data.fromRichHeight != nil && data.fromRichHeight <= collapsedRichHeight ? nil : collapsedRichHeight + 2).fillWidth().id("original_rich")
                             } else if usesStandaloneOriginalReveal {
                                 if data.text != "" {
                                     let body = fromRevealed() ? data.text : replace(data.text, "\n", " ")

@@ -55,11 +55,48 @@ fn collapsed_quote_keeps_the_fourth_paragraph_and_caption_for_expansion() {
 }
 
 #[test]
-fn nested_collapsed_quotes_require_the_message_renderer() {
+fn nested_collapsed_quotes_reserve_both_indices_before_the_following_disclosure() {
     let quote = |child| Block::Quote { children: vec![child], caption: Text::Empty, collapsed: true };
     let input = [quote(quote(paragraph("Nested quote"))), section("Following disclosure", vec![])];
     let doc = document(&input).unwrap();
-    assert_eq!(get(&doc, "partial"), &Value::Bool(true));
+    assert_eq!(get(&doc, "partial"), &Value::Bool(false));
+    let rows = list(get(&doc, "blocks"));
+    assert_eq!(rows.len(), 2);
+    let outer = &list(get(&rows[0], "path"))[0];
+    assert_eq!(get(outer, "kind"), &Value::String("quote".into()));
+    assert_eq!(get(outer, "disclosure"), &Value::Int(0));
+    assert_eq!(get(&rows[0], "disclosure"), &Value::Int(1));
+    assert_eq!(text(&list(get(&rows[0], "parts"))[0]), "Nested quote");
+    assert_eq!(get(&rows[1], "disclosure"), &Value::Int(2));
+    assert_eq!(get(&rows[1], "details"), &Value::Int(0));
+}
+
+#[test]
+fn only_the_inline_disclosure_sequence_includes_folded_quotes() {
+    let quote = |collapsed| Block::Quote { children: vec![paragraph("First")], caption: Text::Empty, collapsed };
+    let input = [quote(false), quote(true), section("Following disclosure", vec![paragraph("Child")])];
+    let doc = document(&input).unwrap();
+    let rows = list(get(&doc, "blocks"));
+    assert_eq!(get(&rows[1], "disclosure"), &Value::Int(0));
+    assert_eq!(get(&rows[2], "disclosure"), &Value::Int(1));
+    let parent = &list(get(&rows[3], "path"))[0];
+    assert_eq!(get(parent, "disclosure"), &Value::Int(1));
+    assert_eq!(get(parent, "details"), &Value::Int(0));
+}
+
+#[test]
+fn unsupported_quote_children_still_use_the_message_renderer() {
+    let quote = |children, caption| Block::Quote { children, caption, collapsed: true };
+    let folded = || quote(vec![paragraph("Nested quote")], Text::Empty);
+    for block in [
+        quote(vec![folded(), paragraph("Sibling")], Text::Empty),
+        quote(vec![folded()], Text::Plain("Outer caption")),
+        quote(vec![quote(vec![folded()], Text::Empty)], Text::Empty),
+        quote(vec![quote(vec![Block::Divider], Text::Empty)], Text::Empty),
+    ] {
+        let input = [block];
+        assert_eq!(get(&document(&input).unwrap(), "partial"), &Value::Bool(true));
+    }
 }
 
 #[test]

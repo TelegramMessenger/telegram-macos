@@ -43,7 +43,7 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOriginPag
     private var collapsedHeight: CGFloat = 0, minimumWidth: CGFloat = 0
     var canCopy: Bool
     private let state: [String: Value]
-    private var richLayoutCache: [String: (width: CGFloat, theme: ObjectIdentifier, layout: ArticlePreviewLayout)] = [:]
+    private var richLayoutCache: [String: (width: CGFloat, theme: ObjectIdentifier, limit: CGFloat?, layout: ArticlePreviewLayout)] = [:]
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let text = arguments.state["text"]?.asString, let toLang = arguments.state["toLang"]?.asString else { return nil }
@@ -82,13 +82,13 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOriginPag
             (surface.context, surface.canCopy) = (context, false)
             weak var applied: ArticlePreviewLayout?
             return LoomScreenView(surface.view) { slot, _, _ in
-                guard let layout = self.layoutRich(key: richKey(slot.image), width: slot.frame.width) else { return }
+                guard let layout = self.layoutRich(key: richKey(slot.image), width: slot.frame.width, clipped: slot.maxHeight != nil) else { return }
                 surface.canCopy = self.canCopy && slot.isSelectable
                 if applied !== layout { applied = layout; surface.update(layout) }
             }
         }
         screen.mediaMeasure = { [weak self] slot, width in
-            guard let key = richKey(slot.image), let layout = self?.layoutRich(key: key, width: width) else { return nil }
+            guard let key = richKey(slot.image), let layout = self?.layoutRich(key: key, width: width, clipped: slot.maxHeight != nil) else { return nil }
             return CGSize(width: width, height: ceil(key == "original" && slot.maxHeight != nil ? layout.collapsed(at: self?.collapsedHeight ?? 0) : layout.bottom))
         }
     }
@@ -97,7 +97,7 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOriginPag
         switch action.fields {
         case let .translateBegin(width, collapsed, minimum):
             (collapsedHeight, minimumWidth) = (CGFloat(collapsed), CGFloat(minimum))
-            call.send("prepared", [layoutRich(key: "original", width: CGFloat(width)).map { .double(Double($0.bottom)) } ?? .null])
+            call.send("prepared", [layoutRich(key: "original", width: CGFloat(width), clipped: true).map { .double(Double($0.bottom)) } ?? .null])
             begin(call)
         case let .translateRemember(language): if inputMode { UserDefaults.settings.set(language, forKey: "translate_input_last_to_lang") }
         case let .translateTone(id): origin.withPresentation { onToneChanged?(TranslationTone(rawValue: id) ?? .neutral) }
@@ -130,12 +130,12 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOriginPag
             }
         }
     }
-    private func layoutRich(key: String?, width: CGFloat) -> ArticlePreviewLayout? {
+    private func layoutRich(key: String?, width: CGFloat, clipped: Bool) -> ArticlePreviewLayout? {
         guard let key, let page = key == "original" ? richPage : translatedPage else { return nil }
-        let available = max(minimumWidth, width), themeKey = ObjectIdentifier(theme)
-        if let cached = richLayoutCache[key], cached.width == available, cached.theme == themeKey { return cached.layout }
-        let layout = ArticlePreviewLayout(page, width: available, presentation: theme, account: context, limit: key == "original" ? collapsedHeight : nil)
-        richLayoutCache[key] = (available, themeKey, layout)
+        let available = max(minimumWidth, width), themeKey = ObjectIdentifier(theme), limit = clipped && key == "original" ? collapsedHeight : nil
+        if let cached = richLayoutCache[key], cached.width == available, cached.theme == themeKey, cached.limit == limit { return cached.layout }
+        let layout = ArticlePreviewLayout(page, width: available, presentation: theme, account: context, limit: limit)
+        richLayoutCache[key] = (available, themeKey, limit, layout)
         return layout
     }
 }
