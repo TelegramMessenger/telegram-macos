@@ -434,3 +434,97 @@ fn formatting_across_the_markers_keeps_them_literal() {
         &[(Kind::Italic, 2..6, "")],
     );
 }
+
+#[test]
+fn a_style_typed_inside_another_one_is_sent_too() {
+    use Kind::*;
+    for (draft, text, expected) in [
+        (
+            "**__both__**",
+            "both",
+            &[(Bold, 0..4, ""), (Italic, 0..4, "")][..],
+        ),
+        (
+            "a __**both**__!",
+            "a both!",
+            &[(Bold, 2..6, ""), (Italic, 2..6, "")],
+        ),
+        (
+            "||the **end**||",
+            "the end",
+            &[(Spoiler, 0..7, ""), (Bold, 4..7, "")],
+        ),
+        (
+            "**😀 __one__ and ~~two~~** x",
+            "😀 one and two x",
+            &[(Bold, 0..14, ""), (Italic, 3..6, ""), (Strike, 11..14, "")],
+        ),
+        (
+            "**__~~||all||~~__** ~~x~~",
+            "all x",
+            &[
+                (Bold, 0..3, ""),
+                (Italic, 0..3, ""),
+                (Strike, 0..3, ""),
+                (Spoiler, 0..3, ""),
+                (Strike, 4..5, ""),
+            ],
+        ),
+    ] {
+        assert_sent(draft, &[], text, expected);
+    }
+}
+
+#[test]
+fn marks_inside_a_style_that_are_not_a_style_stay_as_typed() {
+    use Kind::*;
+    for (draft, text, expected) in [
+        ("**a __b**", "a __b", &[(Bold, 0..5, "")][..]),
+        ("**my__init__name**", "my__init__name", &[(Bold, 0..14, "")]),
+        ("**____**", "____", &[(Bold, 0..4, "")]),
+        ("****x****", "**x**", &[(Bold, 0..5, "")]),
+        (
+            "**__**x**__**",
+            "**x**",
+            &[(Bold, 0..5, ""), (Italic, 0..5, "")],
+        ),
+        (
+            "**run `__init__` now**",
+            "run `__init__` now",
+            &[(Bold, 0..18, "")],
+        ),
+        ("`**__a__**`", "**__a__**", &[(Code, 0..9, "")]),
+    ] {
+        assert_sent(draft, &[], text, expected);
+    }
+}
+
+#[test]
+fn a_link_after_two_styles_keeps_its_place() {
+    assert_sent(
+        "> **__both__** link",
+        &[(Kind::Quote, 0..19, "0"), (Kind::Url, 15..19, URL)],
+        "> both link",
+        &[
+            (Kind::Quote, 0..11, "0"),
+            (Kind::Bold, 2..6, ""),
+            (Kind::Italic, 2..6, ""),
+            (Kind::Url, 7..11, URL),
+        ],
+    );
+}
+
+#[test]
+fn styles_inside_each_other_keep_their_place_in_every_part() {
+    let draft = "**__one__** **__two__**";
+    let sent = telegram_message_parts::split(draft, &[], &[], 12);
+    assert_eq!(sent.parts.len(), 2);
+    for part in &sent.parts {
+        let found: Vec<_> = sent.marks[part.marks.clone()]
+            .iter()
+            .map(|m| (m.kind, m.start..m.end))
+            .collect();
+        assert_eq!(part.text.len(), 3);
+        assert_eq!(found, [(Kind::Bold, 0..3), (Kind::Italic, 0..3)]);
+    }
+}
