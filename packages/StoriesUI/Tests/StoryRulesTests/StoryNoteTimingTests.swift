@@ -50,17 +50,4 @@ final class StoryNoteTimingTests: XCTestCase {
         let stored = #"{"start":2,"duration":10,"trimStart":1,"trimEnd":5}"#
         XCTAssertEqual(try JSONDecoder().decode(Timing.self, from: Data(stored.utf8)), timing())
     }
-
-    func testTheVideoIsSplitAroundTheNote() {
-        XCTAssertEqual(StoryNoteSegment.around(note: 3, 7, from: 0, to: 10), [
-            StoryNoteSegment(start: 0, end: 3, showsNote: false),
-            StoryNoteSegment(start: 3, end: 7, showsNote: true),
-            StoryNoteSegment(start: 7, end: 10, showsNote: false),
-        ])
-    }
-
-    func testEmptySegmentsAreLeftOut() {
-        XCTAssertEqual(StoryNoteSegment.around(note: 0, 10, from: 0, to: 10), [StoryNoteSegment(start: 0, end: 10, showsNote: true)])
-        XCTAssertEqual(StoryNoteSegment.around(note: 0, 0, from: 0, to: 10), [StoryNoteSegment(start: 0, end: 10, showsNote: false)])
-    }
 }

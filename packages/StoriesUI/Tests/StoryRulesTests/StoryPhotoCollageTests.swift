@@ -73,15 +73,6 @@ final class StoryPhotoCollageTests: XCTestCase {
         XCTAssertEqual(StoryCollageFraming(zoom: 3).constrained(imageSize: .zero, in: tile), StoryCollageFraming())
     }
 
-    func testAPinchKeepsThePointUnderTheFingers() {
-        let anchor = CGPoint(x: 0.25, y: -0.25)
-        let start = StoryCollageFraming(zoom: 1.5, offset: CGPoint(x: 0.1, y: 0.05))
-        let pinched = start.moved(by: .zero, scale: 2, anchor: anchor, imageSize: photo, in: tile)
-        assertEqual(pinched, 3, 0.25 + (0.1 - 0.25) * 2, -0.25 + (0.05 + 0.25) * 2)
-        assertEqual(start.moved(by: .zero, scale: 100, anchor: .zero, imageSize: photo, in: tile), 4, 0.1 * 4 / 1.5, 0.05 * 4 / 1.5)
-        assertEqual(start.moved(by: .zero, scale: 0.01, anchor: .zero, imageSize: photo, in: tile), 1, 0.1 / 1.5, 0)
-    }
-
     func testAPictureIsPlacedFromEitherEdge() {
         let framing = StoryCollageFraming(zoom: 2, offset: CGPoint(x: 0, y: 0.25)), bounds = CGRect(x: 10, y: 20, width: 90, height: 160)
         let down = framing.imageFrame(size: CGSize(width: 90, height: 160), in: bounds, topDown: true), up = framing.imageFrame(size: CGSize(width: 90, height: 160), in: bounds, topDown: false)

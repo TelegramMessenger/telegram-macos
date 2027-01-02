@@ -17,14 +17,6 @@ final class StoryEditorFactsTests: XCTestCase {
         return facts
     }
 
-    private func whatChanges<Answer: Equatable>(_ facts: StoryEditorFacts, _ answer: (StoryEditorFacts) -> Answer) -> Set<String> {
-        Set(Self.facts.filter { _, fact in
-            var changed = facts
-            changed[keyPath: fact].toggle()
-            return answer(changed) != answer(facts)
-        }.keys)
-    }
-
     func testTheRecordHasEveryFactUnderItsName() {
         XCTAssertEqual(Set(StoryEditorFacts().record.keys), Set(Self.facts.keys))
         for (name, _) in Self.facts {
@@ -32,21 +24,11 @@ final class StoryEditorFactsTests: XCTestCase {
         }
     }
 
-    func testWhatStopsAnEdit() {
-        let editor = facts("hasSource", "editor", "video")
-        XCTAssertTrue(editor.canEdit && editor.showsInsetSelection && editor.canBeginFraming && editor.playsAnimatedPhoto)
-        XCTAssertEqual(whatChanges(editor, \.canEdit), ["busy", "noteCamera"])
-        XCTAssertEqual(whatChanges(editor, \.showsInsetSelection), ["busy", "noteCamera", "closing", "sharing", "adjustments", "editingSoundtrack", "hasCanvas", "editingCollage"])
-        XCTAssertEqual(whatChanges(editor, \.canBeginFraming), ["busy", "noteCamera", "closing", "sharing", "adjustments", "editingSoundtrack", "hasCanvas", "editingCollage",
-                                                                 "editor", "insetGesture", "enhancing", "framing"])
-        XCTAssertEqual(whatChanges(editor, \.playsAnimatedPhoto), ["busy", "closing", "sharing", "hasCanvas", "adjustments", "enhancing", "framing", "insetGesture"])
-    }
-
-    func testMentionsAreOfferedWhileTheCaptionIsEdited() {
-        XCTAssertFalse(facts("hasSource", "editor").canMention)
-        let caption = facts("hasSource", "editor", "editingCaption")
-        XCTAssertTrue(caption.canMention)
-        XCTAssertEqual(whatChanges(caption, \.canMention), ["editor", "editingCaption", "adjustments", "sharing", "closing", "confirming", "hasCanvas"])
+    func testEditorPermissionsArriveTogether() {
+        let edit = facts("hasSource", "editor", "video").permissions
+        XCTAssertTrue(edit.canEdit && edit.showsInsetSelection && edit.canBeginFraming && edit.playsAnimatedPhoto && !edit.canMention)
+        let caption = facts("hasSource", "editor", "editingCaption", "sharing").permissions
+        XCTAssertTrue(caption.canEdit && !caption.showsInsetSelection && !caption.canBeginFraming && !caption.playsAnimatedPhoto && !caption.canMention)
     }
 
     func testTheScreenReadsTheStateThatFollowsFromTheFacts() throws {

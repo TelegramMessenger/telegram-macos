@@ -32,25 +32,22 @@ package struct StoryNoteTiming<DualVideo: Codable & Equatable>: Codable, Equatab
     }
 
     package mutating func move(by seconds: Double, in story: ClosedRange<Double>) {
-        start = min(max(story.lowerBound, story.upperBound - (trimEnd - trimStart)), max(story.lowerBound, start + seconds))
+        start = StoryEdit.moveNote([start, trimStart, trimEnd, seconds, story.lowerBound, story.upperBound], count: 1)[0]
     }
 
     package func overlap(from lower: Double, to upper: Double) -> StoryNoteOverlap? {
-        let overlap = StoryNoteOverlap(start: max(lower, start), end: min(upper, end))
-        return overlap.end > overlap.start ? overlap : nil
+        let range = StoryEdit.overlap([start, end, lower, upper])
+        return range.count == 2 ? StoryNoteOverlap(start: range[0], end: range[1]) : nil
     }
 }
 
-package struct StoryNoteSegment<Time: Comparable>: Equatable {
-    package let start: Time
-    package let end: Time
+package struct StoryNoteSegment {
+    package let start, end: Double
     package let showsNote: Bool
 
-    package static func around(note noteStart: Time, _ noteEnd: Time, from start: Time, to end: Time) -> [Self] {
-        return [
-            Self(start: start, end: noteStart, showsNote: false),
-            Self(start: noteStart, end: noteEnd, showsNote: true),
-            Self(start: noteEnd, end: end, showsNote: false),
-        ].filter { $0.end > $0.start }
+    package static func around(note noteStart: Double, _ noteEnd: Double, from start: Double, to end: Double) -> [Self] {
+        let parts = StoryEdit.segments([noteStart, noteEnd, start, end])
+        guard parts.count <= 9, parts.count.isMultiple(of: 3) else { return [] }
+        return stride(from: 0, to: parts.count, by: 3).map { Self(start: parts[$0], end: parts[$0 + 1], showsNote: parts[$0 + 2] == 1) }
     }
 }

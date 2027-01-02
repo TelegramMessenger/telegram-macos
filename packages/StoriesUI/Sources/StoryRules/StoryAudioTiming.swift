@@ -19,17 +19,15 @@ package struct StoryAudioTiming: Codable {
     package func trackTime(at time: Double) -> Double { trim.nearest(time - start + trim.lowerBound) }
 
     package func fitted(to duration: Double) -> Self? {
-        let lower = min(duration, max(0, trim.lowerBound))
-        let upper = min(duration, max(lower, trim.upperBound))
-        guard start.isFinite, start >= 0, upper > lower else { return nil }
-        return Self(start: start, trim: lower...upper, volume: volume)
+        let range = StoryEdit.fitAudio([start, trim.lowerBound, trim.upperBound, duration])
+        guard range.count == 2, range[0] < range[1] else { return nil }
+        return Self(start: start, trim: range[0]...range[1], volume: volume)
     }
 
     package func clip(in story: ClosedRange<Double>, sourceStart: Double) -> StoryAudioClip? {
-        let from = max(story.lowerBound, start)
-        let to = min(story.upperBound, start + selectedDuration)
-        guard to > from else { return nil }
-        return StoryAudioClip(sourceTime: sourceStart + trim.lowerBound + from - start, duration: to - from, storyTime: from - story.lowerBound)
+        let clip = StoryEdit.clipAudio([start, trim.lowerBound, trim.upperBound, story.lowerBound, story.upperBound, sourceStart])
+        guard clip.count == 3 else { return nil }
+        return StoryAudioClip(sourceTime: clip[0], duration: clip[1], storyTime: clip[2])
     }
 }
 

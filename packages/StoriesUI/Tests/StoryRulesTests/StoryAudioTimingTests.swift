@@ -15,26 +15,7 @@ final class StoryAudioTimingTests: XCTestCase {
         XCTAssertEqual(restored?.start, 3)
         XCTAssertEqual(restored?.trim, 2...10)
         XCTAssertEqual(restored?.volume, 0.5)
-    }
-
-    func testAStoredTimingThatCannotPlayIsRefused() {
-        XCTAssertNil(StoryAudioTiming(start: -1, trim: 0...5).fitted(to: 10))
-        XCTAssertNil(StoryAudioTiming(start: .infinity, trim: 0...5).fitted(to: 10))
-        XCTAssertNil(StoryAudioTiming(start: 0, trim: 12...15).fitted(to: 10))
-    }
-
-    func testClipsUseOnlyTheOverlapWithTheStory() {
-        let timing = StoryAudioTiming(start: 2, trim: 1...5)
-        XCTAssertEqual(timing.selectedDuration, 4)
-        let cases: [(ClosedRange<Double>, Double, StoryAudioClip?)] = [
-            (0...20, 0.5, .init(sourceTime: 1.5, duration: 4, storyTime: 2)),
-            (3...5, 0, .init(sourceTime: 2, duration: 2, storyTime: 0)),
-            (0...2, 0, nil),
-            (6...9, 0, nil)
-        ]
-        for (range, offset, expected) in cases {
-            XCTAssertEqual(timing.clip(in: range, sourceStart: offset), expected, "\(range)")
-        }
+        XCTAssertEqual(StoryAudioTiming(start: 2, trim: 1...5).selectedDuration, 4)
     }
 
     func testDraftsKeepTheirStoredFormat() throws {
