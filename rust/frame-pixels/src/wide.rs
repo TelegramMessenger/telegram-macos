@@ -29,10 +29,10 @@ pub struct Tables {
 pub struct Known {
     pixels: Vec<u64>,
     colors: [u32; BLOCK],
-    keys: [u32; BLOCK],
     places: [u16; BLOCK],
     new: [u32; BLOCK],
     levels: [[u32; 4]; BLOCK],
+    dense: bool,
 }
 
 impl Tables {
@@ -103,10 +103,10 @@ impl Known {
         Box::new(Self {
             pixels: vec![0; count.next_power_of_two().min(MOST_KNOWN)],
             colors: [0; BLOCK],
-            keys: [0; BLOCK],
             places: [0; BLOCK],
             new: [0; BLOCK],
             levels: [[0; 4]; BLOCK],
+            dense: false,
         })
     }
 
@@ -120,34 +120,51 @@ impl Known {
 
     pub fn paint(&mut self, tables: &Tables, matrix: &Matrix, luma: &[u8], target: &mut [[u8; 4]]) {
         static CODE: OnceLock<Box<[u8; CODES]>> = OnceLock::new();
-        for ((key, color), luma) in self.keys.iter_mut().zip(&self.colors).zip(luma) {
-            *key = color | u32::from(*luma);
-        }
+        let len = luma.len().min(target.len()).min(BLOCK);
         let last = self.pixels.len() - 1;
         let mut count = 0;
-        let Self { pixels, keys, places, new, .. } = &mut *self;
-        let mut look = |x: usize, key: &u32, target: &mut [u8; 4]| {
-            let pixel = pixels[*key as usize & last];
-            *target = (pixel as u32).to_le_bytes();
-            places[count % BLOCK] = x as u16;
-            new[count % BLOCK] = *key;
-            count += usize::from((pixel >> 32) as u32 != *key);
-        };
-        let (steps, rest) = target.as_chunks_mut::<STEP>();
-        let done = steps.len() * STEP;
-        for (index, (keys, targets)) in keys.as_chunks::<STEP>().0.iter().zip(steps).enumerate() {
-            for part in 0..STEP {
-                look(index * STEP + part, &keys[part], &mut targets[part]);
+        let Self { pixels, colors, places, new, levels, dense } = &mut *self;
+        if *dense {
+            let mut look = |x: usize, color: u32, y: u8, dst: &mut [u8; 4]| {
+                let key = color | u32::from(y);
+                let pixel = pixels[key as usize & last];
+                *dst = (pixel as u32).to_le_bytes();
+                places[count % BLOCK] = x as u16;
+                new[count % BLOCK] = key;
+                count += usize::from((pixel >> 32) as u32 != key);
+            };
+            let (target_steps, target_rest) = target[..len].as_chunks_mut::<STEP>();
+            let (luma_steps, luma_rest) = luma[..len].as_chunks::<STEP>();
+            let (color_steps, color_rest) = colors[..len].as_chunks::<STEP>();
+            let done = target_steps.len() * STEP;
+            for (index, ((cs, ys), dsts)) in color_steps.iter().zip(luma_steps).zip(target_steps).enumerate() {
+                let base = index * STEP;
+                for part in 0..STEP {
+                    look(base + part, cs[part], ys[part], &mut dsts[part]);
+                }
+            }
+            for (offset, ((&c, &y), dst)) in color_rest.iter().zip(luma_rest).zip(target_rest).enumerate() {
+                look(done + offset, c, y, dst);
+            }
+        } else {
+            for (x, ((&color, &y), dst)) in colors[..len].iter().zip(&luma[..len]).zip(&mut target[..len]).enumerate() {
+                let key = color | u32::from(y);
+                let pixel = pixels[key as usize & last];
+                if (pixel >> 32) as u32 == key {
+                    *dst = (pixel as u32).to_le_bytes();
+                } else {
+                    places[count % BLOCK] = x as u16;
+                    new[count % BLOCK] = key;
+                    count += 1;
+                }
             }
         }
-        for (x, target) in (done..BLOCK).zip(rest) {
-            look(x, &keys[x], target);
-        }
+        *dense = count * 8 >= len;
         if count == 0 {
             return;
         }
-        let (places, keys) = (&self.places[..count], &self.new[..count]);
-        let levels = &mut self.levels[..count];
+        let (places, keys) = (&places[..count], &new[..count]);
+        let levels = &mut levels[..count];
         for (levels, key) in levels.iter_mut().zip(keys) {
             let cb = key >> 8 & 15 | key >> 12 & 0xf0;
             let cr = key >> 12 & 15 | key >> 16 & 0xf0;
@@ -158,7 +175,7 @@ impl Known {
         for ((codes, key), place) in levels.iter().zip(keys).zip(places) {
             let [red, green, blue, _] = codes.map(|index| u32::from(code[index as usize % CODES]));
             let pixel = 255 << 24 | red << 16 | green << 8 | blue;
-            self.pixels[*key as usize & last] = u64::from(*key) << 32 | u64::from(pixel);
+            pixels[*key as usize & last] = u64::from(*key) << 32 | u64::from(pixel);
             target[usize::from(*place)] = pixel.to_le_bytes();
         }
     }
