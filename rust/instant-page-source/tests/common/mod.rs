@@ -193,7 +193,8 @@ fn wire(v: &Value, out: &mut String) {
 }
 fn record<'a>(fields: impl Iterator<Item = (&'a str, &'a Value<'a>)>, out: &mut String) {
     out.push('{');
-    for (i, (key, v)) in fields.enumerate() {
+    let swift_fields = fields.filter(|(key, _)| *key != "listRTL");
+    for (i, (key, v)) in swift_fields.enumerate() {
         if i > 0 {
             out.push(',')
         }

@@ -13,7 +13,7 @@ public final class ArticlePreviewLayout {
     public init(_ page: InstantPage, width: CGFloat, presentation: TelegramPresentationTheme, account: AnyObject?, limit: CGFloat? = nil) {
         self.width = width
         theme = ChatInstantPageTheme.buildInstantPageTheme(for: presentation, isIncoming: true, isBubbled: false)
-        if !page.rtl, let account, let surface = InstantPageInlineHooks.makeSurface(account),
+        if let account, let surface = InstantPageInlineHooks.makeSurface(account),
            let measured = surface.update(page: page, theme: theme, width: width), measured <= (limit ?? .infinity) {
             (inline, layout, height, bottom) = (surface, nil, measured, measured)
         } else {

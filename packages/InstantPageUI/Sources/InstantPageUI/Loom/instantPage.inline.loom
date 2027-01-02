@@ -56,21 +56,11 @@ component BodyText(spans, f, color, align) {
 }
 
 component ListBlock(b) {
-    let f = page.fonts.paragraph
-    let m = fontMetrics(f, false)
-    let box = lineBox(f, m)
     let numbers = listNumbers(page.lists[b.list])
     VStack(spacing: 4, alignment: .leading) {
         for item in filter(page.blocks, x => x.kind == "item" && x.list == b.list) key item.id {
-            HStack(spacing: 0, alignment: .top) {
-                ArticleListMarker(checked: item.checked, ordered: b.ordered, number: b.ordered ? numbers[item.item] : "",
-                    size: f.size, design: fontDesign(f, false), ink: f.color, box: box, ascender: m.ascender,
-                    descender: m.descender, xHeight: m.xHeight, accent: page.colors.panelAccent,
-                    foreground: page.colors.checkboxForeground, outline: page.colors.checklistBorder)
-                VStack(spacing: 0, alignment: .leading) {
-                    BodyText(spans: item.runs, f: f, color: f.color, align: textAlign())
-                }.grow()
-            }.fillWidth()
+            ArticleFlowListItem(item: item, number: b.ordered ? numbers[item.item] : "", font: page.fonts.paragraph,
+                colors: page.colors, rtl: page.rtl, selectable: canCopy)
         }
     }.fillWidth()
 }

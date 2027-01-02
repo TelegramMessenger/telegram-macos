@@ -3,7 +3,59 @@ use telegram_characters::canonical;
 
 const LEAST_PLACE_BYTES: usize = 64;
 
+fn legacy_task(number: &str) -> Option<bool> {
+    match number {
+        "\u{1f}tg-md-task:checked" => Some(true),
+        "\u{1f}tg-md-task:unchecked" => Some(false),
+        _ => None,
+    }
+}
+
+fn first_letter(text: &Text<'_>, depth: usize) -> Option<bool> {
+    check_depth(depth).ok()?;
+    match text {
+        Text::Plain(s) | Text::Emoji(_, s) | Text::Formula(s) => s.chars().find(|c| c.is_alphabetic()).map(|c| {
+            matches!(c as u32, 0x590..=0x8ff | 0xfb1d..=0xfdff | 0xfe70..=0xfeff | 0x10800..=0x10fff | 0x1e800..=0x1efff)
+        }),
+        Text::Parts(parts) => parts.iter().find_map(|part| first_letter(part, depth + 1)),
+        Text::Styled(_, inner) | Text::Anchor(_, inner) | Text::Link(_, inner) | Text::Button(inner) => {
+            first_letter(inner, depth + 1)
+        }
+        Text::Empty | Text::Image(_) => None,
+    }
+}
+
+fn list_direction(items: &[Item<'_>], depth: usize) -> Option<bool> {
+    items.iter().find_map(|item| match &item.body {
+        ItemBody::Text(text) => first_letter(text, 0),
+        ItemBody::Blocks(children) => children.iter().find_map(|b| b.direction(depth + 1)),
+        ItemBody::Unknown => None,
+    })
+}
+
 impl<'a> Block<'a> {
+    fn direction(&self, depth: usize) -> Option<bool> {
+        check_depth(depth).ok()?;
+        let text = |t: &Text<'_>| first_letter(t, 0);
+        let blocks = |children: &[Block<'_>]| children.iter().find_map(|b| b.direction(depth + 1));
+        let credit = |c: &Caption<'_>| text(&c.text).or_else(|| text(&c.credit));
+        match self {
+            Self::Text(_, t) | Self::Author(t, _) | Self::Code { text: t, .. } | Self::Related(t, _) => text(t),
+            Self::List { items, .. } => list_direction(items, depth),
+            Self::Cover(child) => child.direction(depth + 1),
+            Self::Details { title, children, .. } => text(title).or_else(|| blocks(children)),
+            Self::Quote { children, caption, .. } => blocks(children).or_else(|| text(caption)),
+            Self::PullQuote(t, caption) => text(t).or_else(|| text(caption)),
+            Self::Table { title, cells, .. } => text(title).or_else(|| cells.iter().find_map(text)),
+            Self::Post { children, caption, .. } | Self::Collage(children, caption) | Self::Slideshow(children, caption) => {
+                blocks(children).or_else(|| credit(caption))
+            }
+            Self::Image { caption, .. } | Self::Video { caption, .. } | Self::Audio { caption, .. }
+            | Self::Map { caption, .. } | Self::Embed { caption, .. } => credit(caption),
+            Self::Anchor(_) | Self::Divider | Self::Unsupported => None,
+        }
+    }
+
     fn kind(&self) -> &'static str {
         match self {
             Self::Cover(_) => "cover",
@@ -329,8 +381,13 @@ impl<'a> Builder<'a> {
             return Ok(false);
         }
         let list = self.lists.len();
+        let rtl = self.path.iter().any(|p| {
+            matches!(p, Record(fields) if fields.0.contains(&("listRTL", Bool(true))))
+        }) || list_direction(items, depth).unwrap_or(false);
         let numbers = if ordered {
-            items.iter().map(|item| if item.number.is_empty() { Null } else { string(item.number) }).collect()
+            items.iter().map(|item| {
+                if item.number.is_empty() || legacy_task(item.number).is_some() { Null } else { string(item.number) }
+            }).collect()
         } else {
             vec![]
         };
@@ -338,6 +395,7 @@ impl<'a> Builder<'a> {
         for (i, item) in items.iter().enumerate() {
             let mut fields = Fields::from([
                 ("ordered", Bool(ordered)),
+                ("listRTL", Bool(rtl)),
                 ("list", Int(list as i64)),
                 ("item", Int(i as i64)),
                 ("items", Int(items.len() as i64)),
@@ -359,7 +417,7 @@ impl<'a> Builder<'a> {
             }
             let id = self.id();
             fields.insert("runs", self.runs(lead, id)?);
-            fields.insert("checked", item.checked.map_or(Null, Bool));
+            fields.insert("checked", item.checked.or_else(|| legacy_task(item.number)).map_or(Null, Bool));
             self.row("item", id, place, fields);
             if let (Some(path), Some(rest)) = (nested, rest) {
                 self.path.push(path);
