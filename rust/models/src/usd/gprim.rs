@@ -9,6 +9,7 @@ pub struct Gprim {
     pub points: Vec<[f32; 3]>,
     pub normals: Vec<[f32; 3]>,
     pub triangles: Vec<usize>,
+    pub double_sided: bool,
 }
 
 struct Ring {
@@ -74,9 +75,20 @@ pub fn shape(stage: &Stage, node: u32) -> Option<Gprim> {
             let profile: Vec<Ring> = lower.into_iter().chain(upper).collect();
             shape.lathe(axis, &profile, (Some(-half - radius), Some(half + radius)));
         }
+        "Plane" => {
+            shape.plane(axis, number("width", 2.0) / 2.0, number("length", 2.0) / 2.0);
+        }
         _ => return None,
     }
     Some(shape)
+}
+
+fn placed(axis: usize, height: f32, x: f32, y: f32) -> [f32; 3] {
+    match axis {
+        0 => [height, x, y],
+        1 => [y, height, x],
+        _ => [x, y, height],
+    }
 }
 
 impl Gprim {
@@ -97,18 +109,22 @@ impl Gprim {
         }
     }
 
+    fn plane(&mut self, axis: usize, width: f32, length: f32) {
+        let (x, y) = if axis == 2 { (width, length) } else { (length, width) };
+        let corners = [(-x, -y), (x, -y), (x, y), (-x, y)];
+        self.points = corners.iter().map(|&(x, y)| placed(axis, 0.0, x, y)).collect();
+        self.normals = vec![placed(axis, 1.0, 0.0, 0.0); 4];
+        self.triangles = vec![0, 1, 2, 0, 2, 3];
+        self.double_sided = true;
+    }
+
     fn lathe(&mut self, axis: usize, profile: &[Ring], poles: (Option<f32>, Option<f32>)) {
-        let placed = |height: f32, x: f32, y: f32| match axis {
-            0 => [height, x, y],
-            1 => [y, height, x],
-            _ => [x, y, height],
-        };
         let first = self.points.len();
         for entry in profile {
             for segment in 0..SEGMENTS {
                 let angle = segment as f32 * 2.0 * PI / SEGMENTS as f32;
-                self.points.push(placed(entry.height, entry.radius * cosine(angle), entry.radius * sine(angle)));
-                self.normals.push(placed(entry.along, entry.out * cosine(angle), entry.out * sine(angle)));
+                self.points.push(placed(axis, entry.height, entry.radius * cosine(angle), entry.radius * sine(angle)));
+                self.normals.push(placed(axis, entry.along, entry.out * cosine(angle), entry.out * sine(angle)));
             }
         }
         for index in 0..profile.len().saturating_sub(1) {
@@ -130,8 +146,8 @@ impl Gprim {
             }
             let pole = self.points.len();
             let base = first + index * SEGMENTS;
-            self.points.push(placed(height, 0.0, 0.0));
-            self.normals.push(placed(sign, 0.0, 0.0));
+            self.points.push(placed(axis, height, 0.0, 0.0));
+            self.normals.push(placed(axis, sign, 0.0, 0.0));
             for segment in 0..SEGMENTS {
                 let next = (segment + 1) % SEGMENTS;
                 if sign < 0.0 {

@@ -495,7 +495,7 @@ impl Scene<'_, '_> {
             .stage
             .value(node, self.stage.symbols.known.double_sided)
             .and_then(|value| flag(value, &self.stage.symbols))
-            .unwrap_or(false);
+            .unwrap_or(shape.double_sided);
         let index = self.material_index(node, material, double_sided)?;
         self.assembly.add(&source, &corners, world, index)
     }
