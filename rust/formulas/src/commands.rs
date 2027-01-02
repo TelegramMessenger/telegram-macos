@@ -138,6 +138,7 @@ const SIGNS: &[(Kind, &[(&str, char)])] = &[
         ("nLeftarrow", '\u{21CD}'), ("nRightarrow", '\u{21CF}'), ("nleftrightarrow", '\u{21AE}'),
         ("nLeftrightarrow", '\u{21CE}'), ("vDash", '\u{22A8}'), ("Vdash", '\u{22A9}'), ("Vvdash", '\u{22AA}'),
         ("smile", '\u{2323}'), ("frown", '\u{2322}'), ("triangleq", '\u{225C}'), ("coloneqq", '\u{2254}'),
+        ("And", '&'), ("nleqq", '\u{2270}'), ("ngeqq", '\u{2271}'), ("lvertneqq", '\u{2268}'), ("gvertneqq", '\u{2269}'),
         ("eqqcolon", '\u{2255}'), ("lll", '\u{22D8}'), ("ggg", '\u{22D9}'), ("leqq", '\u{2266}'),
         ("geqq", '\u{2267}'), ("Subset", '\u{22D0}'), ("Supset", '\u{22D1}'), ("backsim", '\u{223D}'),
         ("backsimeq", '\u{22CD}'), ("eqsim", '\u{2242}'), ("precsim", '\u{227E}'), ("succsim", '\u{227F}'),
@@ -149,7 +150,7 @@ const SIGNS: &[(Kind, &[(&str, char)])] = &[
         ("lesseqgtr", '\u{22DA}'), ("gtreqless", '\u{22DB}'), ("lesseqqgtr", '\u{2A8B}'),
         ("gtreqqless", '\u{2A8C}'), ("eqslantless", '\u{2A95}'), ("eqslantgtr", '\u{2A96}'),
         ("curlyeqprec", '\u{22DE}'), ("curlyeqsucc", '\u{22DF}'), ("blacktriangleleft", '\u{25C0}'),
-        ("blacktriangleright", '\u{25B6}'),
+        ("blacktriangleright", '\u{25B6}'), ("imageof", '\u{22B7}'), ("origof", '\u{22B6}'),
     ]),
     (Kind::BinaryOperator, &[
         ("times", '\u{D7}'), ("div", '\u{F7}'), ("pm", '\u{B1}'), ("dagger", '\u{2020}'), ("ddagger", '\u{2021}'),
@@ -161,7 +162,7 @@ const SIGNS: &[(Kind, &[(&str, char)])] = &[
         ("amalg", '\u{2A3F}'), ("ltimes", '\u{22C9}'), ("rtimes", '\u{22CA}'), ("circledast", '\u{229B}'),
         ("circledcirc", '\u{229A}'), ("circleddash", '\u{229D}'), ("boxdot", '\u{22A1}'), ("boxminus", '\u{229F}'),
         ("boxplus", '\u{229E}'), ("boxtimes", '\u{22A0}'), ("divideontimes", '\u{22C7}'), ("dotplus", '\u{2214}'),
-        ("lhd", '\u{22B2}'), ("rhd", '\u{22B3}'), ("unlhd", '\u{22B4}'), ("unrhd", '\u{22B5}'),
+        ("lhd", '\u{22B2}'), ("rhd", '\u{22B3}'), ("Dagger", '\u{2021}'), ("unlhd", '\u{22B4}'), ("unrhd", '\u{22B5}'),
         ("intercal", '\u{22BA}'), ("barwedge", '\u{22BC}'), ("veebar", '\u{22BB}'), ("curlywedge", '\u{22CF}'),
         ("curlyvee", '\u{22CE}'), ("doublebarwedge", '\u{2A5E}'), ("centerdot", '\u{22C5}'), ("bigcirc", '\u{25EF}'),
         ("bigtriangleup", '\u{25B3}'), ("bigtriangledown", '\u{25BD}'), ("triangleleft", '\u{25C1}'),
@@ -248,6 +249,10 @@ const ALIASES: &[(&str, &str)] = &[
     ("trianglerighteq", "unrhd"), ("vartriangle", "triangle"), ("Diamond", "lozenge"), ("hslash", "hbar"),
     ("restriction", "upharpoonright"), ("Doteq", "doteqdot"), ("leadsto", "rightsquigarrow"), ("hdots", "ldots"),
     ("mathellipsis", "ldots"), ("dotsi", "cdots"), ("adots", "iddots"), ("Colon", "dblcolon"),
+    ("gggtr", "ggg"), ("llless", "lll"), ("weierp", "wp"), ("thetasym", "vartheta"), ("sect", "S"),
+    ("mathsterling", "pounds"), ("varvdots", "vdots"), ("hearts", "heartsuit"), ("spades", "spadesuit"),
+    ("clubs", "clubsuit"), ("diamonds", "diamondsuit"), ("space", " "), ("nobreakspace", " "), ("newline", "\\"),
+    ("relax", "nonumber"), ("nobreak", "nonumber"), ("underbar", "underline"),
     ("colonequals", "coloneq"), ("doublecap", "Cap"), ("doublecup", "Cup"), ("intop", "int"), ("bold", "mathbf"), ("pmb", "boldsymbol"), ("Bbb", "mathbb"),
     ("operatornamewithlimits", "operatorname*"),
 ];
@@ -267,7 +272,7 @@ const DELIMITERS: &[(&str, char)] = &[
     ("urcorner", '\u{231D}'), ("llcorner", '\u{231E}'), ("lrcorner", '\u{231F}'), ("llbracket", '\u{27E6}'),
     ("rrbracket", '\u{27E7}'), ("lbrack", '['), ("rbrack", ']'), ("lparen", '('), ("rparen", ')'),
     ("arrowvert", '|'), ("Arrowvert", '\u{2016}'),
-    ("bracevert", '\u{23AA}'),
+    ("bracevert", '\u{23AA}'), ("lt", '\u{2329}'), ("gt", '\u{232A}'),
 ];
 
 #[rustfmt::skip]
