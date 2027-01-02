@@ -125,7 +125,17 @@ enum EntryState {
     Failed,
 }
 
+#[derive(Clone, Copy)]
+struct CachedMeta {
+    info: OpenInfo,
+    start: i32,
+    end: Option<i32>,
+    kind: Option<SourceKind>,
+    webm_estimate: Option<i32>,
+}
+
 struct Entry {
+    webm_estimate: Option<i32>,
     descriptor: Option<CanonicalDescriptor>,
     effective_kind: Option<SourceKind>,
     retry: RetryPolicy,
@@ -183,7 +193,7 @@ pub struct FrameSource {
     active_ops: HashSet<ActiveOp>,
     queued_ops: VecDeque<QueuedOp>,
     cache: FrameCache,
-    cached_meta: HashMap<String, (OpenInfo, i32, Option<i32>, Option<SourceKind>)>,
+    cached_meta: HashMap<String, CachedMeta>,
     max_in_flight: usize,
     next_generation: u64,
 }
@@ -222,6 +232,7 @@ impl FrameSource {
         let key = key_for_canonical(&canonical);
         let initial_kind = (canonical.kind != SourceKind::Auto).then_some(canonical.kind);
         let entry = self.entries.entry(key.clone()).or_insert_with(|| Entry {
+            webm_estimate: None,
             descriptor: None,
             effective_kind: None,
             retry: RetryPolicy::default(),
@@ -312,7 +323,8 @@ impl FrameSource {
                     self.next_generation += 1;
                     let generation = self.next_generation;
                     entry.retry.reset();
-                    if let Some((info, start, end, kind)) = cached_resume {
+                    if let Some(CachedMeta { info, start, end, kind, webm_estimate }) = cached_resume {
+                        entry.webm_estimate = webm_estimate;
                         entry.has_bytes = false;
                         if kind.is_some() {
                             entry.effective_kind = kind;
@@ -361,6 +373,7 @@ impl FrameSource {
                         effective_kind: None,
                         retry: RetryPolicy::default(),
                         reopen_retry_pending: false,
+                        webm_estimate: None,
                         override_colors: parsed.key_path_colors,
                         registrations: 0,
                         is_resolved: true,
@@ -392,6 +405,7 @@ impl FrameSource {
                         effective_kind: None,
                         retry: RetryPolicy::default(),
                         reopen_retry_pending: false,
+                        webm_estimate: None,
                         override_colors: Vec::new(),
                         registrations: 0,
                         is_resolved: false,
@@ -625,6 +639,7 @@ impl FrameSource {
                     return out;
                 }
                 entry.retry.reset();
+                entry.webm_estimate = end.filter(|_| entry.effective_kind == Some(SourceKind::VideoWebm));
                 let info = OpenInfo {
                     width: width as u32,
                     height: height as u32,
@@ -679,12 +694,9 @@ impl FrameSource {
             EntryState::ReopeningHelper { generation: current, info: old_info, start: old_start, end: old_end }
                 if current == generation =>
             {
-                let effective_end = match (old_end, end) {
-                    (Some(known), None) => Some(known),
-                    (_, next) => next,
-                };
+                let effective_end = old_end.or(end);
                 let end_matches = match (old_end, end) {
-                    (Some(a), Some(b)) => a == b,
+                    (Some(a), Some(b)) => a == b || entry.webm_estimate == Some(b),
                     (Some(_), None) | (None, None) | (None, Some(_)) => true,
                 };
                 let matches = valid
@@ -1215,7 +1227,8 @@ impl FrameSource {
             | EntryState::ReopeningLoad { info, start, end, .. } = state
                 && self.cache.has_any_for(key)
             {
-                self.cached_meta.insert(key.to_owned(), (info, start, end, saved_kind));
+                let meta = CachedMeta { info, start, end, kind: saved_kind, webm_estimate: entry.webm_estimate };
+                self.cached_meta.insert(key.to_owned(), meta);
                 if self.cached_meta.len() > 256 {
                     let cache = &self.cache;
                     self.cached_meta.retain(|k, _| cache.has_any_for(k));
@@ -2250,6 +2263,38 @@ mod tests {
             source.close(&cancelled_key).actions,
             vec![Action::CancelRetry { key: cancelled_key.clone(), generation: 3 }, Action::DropBytes { key: cancelled_key }]
         );
+    }
+
+    #[test]
+    fn a_reopened_webm_keeps_the_decoded_end_when_the_duration_estimate_returns() {
+        let mut source = FrameSource::default();
+        let desc = Descriptor { kind: SourceKind::VideoWebm, ..lottie("video/estimate", false) };
+        let key = source.register(desc).unwrap();
+        source.open(&key);
+        source.bytes_loaded(&key, 1, 128, None);
+        source.helper_opened_media(&key, 1, 10, 64, 64, 0, Some(30), 30);
+        source.frames(1, &key, 26, 4, 1, 16, 16);
+        let tail = source.helper_frames_ok_media(1, 64, 3072, 3, Some(29), true);
+        assert!(matches!(tail.replies[..], [Reply::FramesReady { count: 3, is_last: true, .. }]));
+        source.park_idle(&key);
+        source.frames(2, &key, 28, 1, 1, 16, 16);
+        let resumed = source.helper_opened_media(&key, 1, 11, 64, 64, 0, Some(30), 30);
+        assert!(matches!(resumed.actions[..], [Action::HelperRender { request: 2, handle: 11, .. }]));
+        let last = source.helper_frames_ok_media(2, 64, 1024, 1, None, false);
+        assert!(matches!(last.replies[..], [Reply::FramesReady { is_last: true, .. }]));
+        assert!(source.cache_put(&key, 28, 1, 1, 16, 16, &[0; 1024]).is_some());
+        source.close(&key);
+        let cached = source.open(&key);
+        assert!(matches!(cached.replies[..], [Reply::OpenReady { info: OpenInfo { frames: Some(29), .. }, .. }]));
+        source.frames(3, &key, 0, 1, 1, 32, 32);
+        source.bytes_loaded(&key, 2, 128, None);
+        let ready = source.helper_opened_media(&key, 2, 12, 64, 64, 0, Some(30), 30);
+        assert!(matches!(ready.actions[..], [Action::HelperRender { request: 3, handle: 12, .. }]));
+        source.helper_frames_ok_media(3, 128, 4096, 1, None, false);
+        source.park_idle(&key);
+        source.frames(4, &key, 0, 1, 1, 16, 16);
+        let wrong = source.helper_opened_media(&key, 2, 13, 64, 64, 0, Some(31), 30);
+        assert_eq!(wrong.replies, [Reply::FramesFailed { request: 4, reason: FailureReason::InvalidReply }]);
     }
 
     #[test]
