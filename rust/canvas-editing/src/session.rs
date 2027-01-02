@@ -911,6 +911,7 @@ impl Session {
         if matches!(self.drag, Drag::Move { .. } | Drag::Handle { .. }) {
             self.reset_drag();
         }
+        self.gesture_stepped = false;
         if self.editing.touches.iter().any(Touch::blurs) {
             out.flags |= flag::NEEDS_BLUR;
         }
