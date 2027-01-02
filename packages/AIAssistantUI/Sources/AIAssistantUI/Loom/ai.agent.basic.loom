@@ -37,8 +37,10 @@ func hasDraft() = opened != nil && fields() != opened
 func submitAgent() {
     if trim(name) == "" {
         ui.shake("name")
+        ui.focus("name")
     } else if trim(instructions) == "" {
         ui.shake("instructions")
+        ui.focus("instructions")
     } else if !saving {
         saving = true
         attempt += 1
