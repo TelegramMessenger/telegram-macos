@@ -126,6 +126,14 @@ test "pin reorder reports a late refusal without overwriting a newer move" {
     expectCall("ui.info", count: 1)
 }
 
+test "a drag after a refused pin reorder starts from the order the server has" {
+    scenario("pinReorderReplies")
+    move("mf.1", to: 1)
+    advance(2000)
+    move("mf.1", to: 1)
+    expectCall("chats.setPinnedTopics", args: ["100", [12, 1]], count: 2)
+}
+
 test "RTL preserves mixed-direction titles and logical action indices" {
     scenario("rtl")
     expect(element("mf.4").text == "🤡   Long mixed-direction name שלום and مرحبا with a very long ending 1")

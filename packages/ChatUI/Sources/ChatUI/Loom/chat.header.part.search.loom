@@ -402,7 +402,10 @@ component HeaderMonoforum(p, width, ns, pinnedOrder, motion = false) {
                         let moved = movedTopicIds(order, from, to)
                         pinnedOrder = ["peer": p.peerId, "base": ids, "ids": moved]
                         try { await chats.setPinnedTopics(p.peerId, moved) }
-                        catch error { if pinReorderRefused(error) { ui.info(l10n("UnknownError")) } }
+                        catch error {
+                            if pinnedOrder.ids == moved { pinnedOrder = nil }
+                            if pinReorderRefused(error) { ui.info(l10n("UnknownError")) }
+                        }
                     }
                 }
                 for t, i in slice(tabs, moveEnd, count(tabs)) key str(t.id) {
