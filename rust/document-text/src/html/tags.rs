@@ -7,6 +7,7 @@ use super::{
     gutters,
     is_name_byte, is_space,
     list::Marker,
+    sheet::Sheet,
     style,
 };
 use crate::{
@@ -90,6 +91,7 @@ pub(super) struct Tags<'a, Ask> {
     ask: Ask,
     pub can_close: bool,
     css: Css,
+    sheet: Sheet,
 }
 
 // KaTeX and MathJax 2 draw a formula and put a second, visually clipped copy of it next to the drawing.
@@ -99,7 +101,7 @@ fn is_extra_copy_class(class: &[u8]) -> bool {
 
 impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
     pub fn new(bytes: &'a [u8], is_sanitized: bool, ask: Ask) -> Self {
-        Self { bytes, is_sanitized, ask, can_close: true, css: Css::default() }
+        Self { bytes, is_sanitized, ask, can_close: true, css: Css::default(), sheet: Sheet::default() }
     }
 
     pub fn read(&mut self, start: usize, links: &mut Vec<u8>) -> Option<Found<'a>> {
@@ -117,6 +119,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
     fn read_attributes(&mut self, tag: &mut Tag<'a>, start: usize, links: &mut Vec<u8>) -> Option<usize> {
         let bytes = self.bytes;
         let mut css = None;
+        let mut styled_classes = None;
         let mut hidden = None;
         let mut is_extra_copy = false;
         let (mut task_class, mut task, mut task_checked) = (false, false, false);
@@ -203,6 +206,9 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
                 css = Some(value);
             } else if key.eq_ignore_ascii_case(b"class") {
                 let classes = decoded(value);
+                if !self.sheet.is_empty() {
+                    styled_classes.get_or_insert(value);
+                }
                 is_gutter |= gutters::has_gutter_class(&classes);
                 if matches!(tag.name.element, Element::Ol | Element::Li) {
                     is_numbered_code |= super::numbered::is_code_number(tag.name.element, &classes);
@@ -232,6 +238,9 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
         }
         if task && task_class {
             tag.marker = Some(if task_checked { Marker::Checked } else { Marker::Unchecked });
+        }
+        if let Some(classes) = styled_classes {
+            self.sheet.apply(tag.name.written, &decoded(classes), &mut tag.look);
         }
         let (displayed, makes_marker) =
             css.map(|css| self.css.apply(&decoded(css), &mut tag.look, &mut tag.marker)).unwrap_or((None, true));
@@ -359,6 +368,9 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
                 && bytes[open + 2..name_end].eq_ignore_ascii_case(name)
                 && (is_space(next) || next == b'>' || next == b'/')
             {
+                if name.eq_ignore_ascii_case(b"style") {
+                    self.sheet.read(&bytes[start..open]);
+                }
                 return find_byte(bytes, name_end, b'>').map_or(bytes.len(), |end| end + 1);
             }
         }
