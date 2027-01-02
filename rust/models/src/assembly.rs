@@ -73,6 +73,10 @@ impl<'a> Assembly<'a> {
         Ok(index)
     }
 
+    pub fn material_count(&self) -> usize {
+        self.materials.len()
+    }
+
     pub fn default_material(&mut self) -> Result<i32, Error> {
         self.material("", |_| {
             Ok(Material {

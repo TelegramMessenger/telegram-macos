@@ -180,14 +180,15 @@ impl Scene<'_, '_> {
         Ok(())
     }
 
-    fn material_index(&mut self, binding: Option<&Binding>, double_sided: bool) -> Result<i32, Error> {
-        let Some(binding) = binding else { return material::unbound(double_sided, &mut self.assembly) };
+    fn material_index(&mut self, node: u32, binding: Option<&Binding>, double_sided: bool) -> Result<i32, Error> {
+        let color = material::display_color(&self.stage, node);
+        let Some(binding) = binding else { return material::unbound(color, double_sided, &mut self.assembly) };
         let path = binding.path.clone();
-        let key = format!("{}{path}", if double_sided { "2" } else { "1" });
+        let key = format!("{}{:?}{path}", if double_sided { "2" } else { "1" }, color.map(f32::to_bits));
         if let Some(&index) = self.material_indices.get(&key) {
             return Ok(index);
         }
-        let index = material::material(&mut self.stage, &path, double_sided, &mut self.assembly)?;
+        let index = material::material(&mut self.stage, &path, color, double_sided, &mut self.assembly)?;
         self.material_indices.insert(key, index);
         Ok(index)
     }
@@ -380,7 +381,7 @@ impl Scene<'_, '_> {
             if corners.is_empty() {
                 continue;
             }
-            let material = self.material_index(binding.as_ref(), double_sided)?;
+            let material = self.material_index(node, binding.as_ref(), double_sided)?;
             self.assembly.add(&source, &corners, &transform, material)?;
         }
         Ok(())
@@ -412,7 +413,7 @@ impl Scene<'_, '_> {
             .value(node, self.stage.symbols.known.double_sided)
             .and_then(|value| flag(value, &self.stage.symbols))
             .unwrap_or(false);
-        let index = self.material_index(material, double_sided)?;
+        let index = self.material_index(node, material, double_sided)?;
         self.assembly.add(&source, &corners, world, index)
     }
 

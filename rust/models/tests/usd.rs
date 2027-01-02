@@ -338,3 +338,23 @@ def Mesh "M" {
         assert_eq!(format == "usdz", data.as_ptr_range().contains(&(*place as *const u8)));
     }
 }
+
+#[test]
+fn a_mesh_without_a_material_has_its_display_colour() {
+    let mesh = |name: &str, extra: &str| {
+        format!(
+            "def Mesh \"{name}\" {{\n int[] faceVertexCounts = [3]\n int[] faceVertexIndices = [0, 1, 2]\n point3f[] points = [(0,0,0), (1,0,0), (0,1,0)]\n{extra}}}\n"
+        )
+    };
+    let red = " color3f[] primvars:displayColor = [(1, 0, 0)]\n float[] primvars:displayOpacity = [0.5]\n";
+    let blue = " color3f[] primvars:displayColor = [(0,0,1), (0,0,1), (0,0,1)] (\n interpolation = \"vertex\"\n )\n";
+    let mixed = " color3f[] primvars:displayColor = [(0,0,1), (0,1,0), (0,0,1)]\n";
+    let unresolved = " color3f[] primvars:displayColor = [(0,1,0)]\n rel material:binding = </Nothing>\n";
+    let text = [("A", red), ("B", blue), ("C", mixed), ("D", unresolved), ("E", "")]
+        .map(|(name, extra)| mesh(name, extra))
+        .concat();
+    let payload = read(format!("#usda 1.0\n{text}").as_bytes(), "usda", Limits::STANDARD, &NoResources).expect("model");
+    let colors: Vec<[f32; 4]> =
+        payload.meshes.iter().map(|mesh| payload.materials[mesh.material as usize].color).collect();
+    assert_eq!(colors, [[1.0, 0.0, 0.0, 0.5], [0.0, 0.0, 1.0, 1.0], [1.0; 4], [0.0, 1.0, 0.0, 1.0], [1.0; 4]]);
+}
