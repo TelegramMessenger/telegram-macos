@@ -189,6 +189,7 @@ SUITES = [
     {"crate": "message-parts", "suite": "telegram-message-parts", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "draft-marks", "suite": "telegram-draft-marks", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "draft-format", "suite": "telegram-draft-format", "submodules": ["packages/Loom", "submodules/tlottie"]},
+    {"crate": "pdf-writer", "suite": "telegram-pdf-writer", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "drawn-effects", "suite": "telegram-drawn-effects", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "localized-format", "suite": "telegram-localized-format", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "video-captions", "suite": "video-captions", "submodules": ["packages/Loom", "submodules/tlottie"]},
@@ -207,7 +208,7 @@ SUITES = [
     {"crate": "speech-routing", "suite": "telegram-speech-routing", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "speech-features", "suite": "telegram-speech-features", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "chat-position", "suite": "telegram-chat-position", "submodules": []},
-    {"crate": "pdf-writer", "suite": "telegram-pdf-writer", "submodules": ["packages/Loom", "submodules/tlottie"]},
+    {"crate": "svg", "suite": "telegram-svg", "submodules": ["packages/Loom", "submodules/tlottie"]},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
