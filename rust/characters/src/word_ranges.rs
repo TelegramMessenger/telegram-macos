@@ -18,24 +18,28 @@ pub(super) enum Kind {
     Break,
 }
 
+const SMALL: usize = 0x800;
+
 fn kind(c: char) -> Option<Kind> {
-    static ASCII: [Kind; 128] = {
-        let mut table = [Kind::Break; 128];
+    static LOW: [Option<Kind>; SMALL] = {
+        let mut table = [None; SMALL];
         let mut i = 0;
         let mut range = 0;
-        while i < table.len() {
-            if i > WORDS[range].1 as usize {
+        while i < SMALL {
+            while WORDS[range].1 < i as u32 {
                 range += 1;
             }
-            table[i] = WORDS[range].2;
+            if WORDS[range].0 <= i as u32 {
+                table[i] = Some(WORDS[range].2);
+            }
             i += 1;
         }
         table
     };
-    if c.is_ascii() {
-        return Some(ASCII[c as usize]);
-    }
     let code = u32::from(c);
+    if let Some(&property) = LOW.get(code as usize) {
+        return property;
+    }
     let &(first, _, property) = WORDS.get(WORDS.partition_point(|&(_, end, _)| end < code))?;
     (code >= first).then_some(property)
 }
