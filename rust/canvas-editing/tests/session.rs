@@ -331,6 +331,27 @@ fn undo_during_a_size_scrub_retires_the_old_gesture() {
 }
 
 #[test]
+fn a_copy_made_while_typing_ends_the_typing_first() {
+    let mut s = open(vec![], vec![]);
+    s.step(Command::AddText { id: 1 });
+    s.step(Command::Typed { string: "hi".to_owned(), measured: [80.0, 100.0] });
+    s.step(Command::Duplicate { id: 1, new: 2 });
+    assert_eq!(s.editing.editing_id(), None);
+    assert_eq!(s.editing.selected_id, Some(2));
+    assert_eq!(s.editing.entities.len(), 2);
+    assert!(s.selection().is_some());
+    s.step(Command::Undo);
+    assert_eq!(s.editing.entities.len(), 1);
+    s.step(Command::Undo);
+    assert_eq!(s.editing.entities.len(), 0);
+    let mut s = open(vec![], vec![]);
+    s.step(Command::AddText { id: 1 });
+    s.step(Command::Duplicate { id: 1, new: 2 });
+    assert_eq!(s.editing.editing_id(), None);
+    assert_eq!(s.editing.entities.len(), 0);
+}
+
+#[test]
 fn a_step_that_changes_nothing_answers_with_the_flag_alone() {
     let mut s = open(vec![], vec![]);
     let (words, flags) = answered(&mut s, 8, &[500.0, 500.0]);
