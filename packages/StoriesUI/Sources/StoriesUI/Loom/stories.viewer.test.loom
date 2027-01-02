@@ -1353,3 +1353,45 @@ test "a long tooltip button keeps its width and the text wraps" {
     scenario("tooltipLongButton")
     expect(element("tooltipText").frame.height > 20)
 }
+
+test "holding Right moves to the next story once" {
+    set(data: ["ready": true, "hasStory": true, "itemAfter": true])
+    handle("key", args: ["right", [], false])
+    handle("key", args: ["right", [], true])
+    handle("key", args: ["right", [], true])
+    expectCall("ui.publish", args: [["next"]], count: 1)
+}
+
+test "holding Right keeps moving the caret of a written reply" {
+    set(data: ["ready": true, "hasStory": true, "itemAfter": true, "isInputFocused": true])
+    handle("key", args: ["right", [], false])
+    handle("key", args: ["right", [], true])
+    handle("key", args: ["right", [], true])
+    expectCall("ui.publish", args: [["next"]], count: 0)
+    expectCall("ui.pass", count: 3)
+}
+
+test "holding Up opens the viewers of an own story once" {
+    set(data: ["ready": true, "hasStory": true, "isOwnStory": true])
+    handle("key", args: ["up", [], false])
+    handle("key", args: ["up", [], true])
+    handle("key", args: ["up", [], true])
+    expectCall("ui.publish", args: [["showViewers"]], count: 1)
+}
+
+test "holding Down leaves an empty reply once and keeps passing the key" {
+    set(data: ["ready": true, "hasStory": true, "isInputFocused": true, "isTextEmpty": true])
+    handle("key", args: ["down", [], false])
+    handle("key", args: ["down", [], true])
+    handle("key", args: ["down", [], true])
+    expectCall("ui.publish", args: [["resetInput"]], count: 1)
+    expectCall("ui.pass", count: 3)
+}
+
+test "holding Delete asks to delete an own story once" {
+    set(data: ["ready": true, "hasStory": true, "isOwnStory": true])
+    handle("key", args: ["delete", [], false])
+    handle("key", args: ["delete", [], true])
+    handle("key", args: ["delete", [], true])
+    expectCall("ui.publish", args: [["requestDelete"]], count: 1)
+}
