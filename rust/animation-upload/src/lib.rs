@@ -1,8 +1,10 @@
 #![forbid(unsafe_code)]
 
+mod machine;
 mod names;
 mod plan;
 
+pub use machine::{Effect, Machine, Notice, OwnedFile, Reply};
 pub use names::{name_hint, upload_key};
 pub use plan::Plan;
 
@@ -48,6 +50,26 @@ pub enum Event<'a> {
     Unconfirmed(&'a str),
 }
 
+impl Event<'_> {
+    /// Existing debug upload log wording, in the same order as channel operations.
+    pub fn line(self) -> String {
+        match self {
+            Self::CannotDownload(id) => format!("message {id}: cannot download it"),
+            Self::Mismatch(name, id) => format!("{name}: message {id} carries its name but different bytes"),
+            Self::Found(name, id) => format!("{name}: found as {id}"),
+            Self::CannotRead(from) => format!("cannot read the channel history after {from}"),
+            Self::CannotReadRecent => "cannot read the latest channel history".into(),
+            Self::Scanned { posted, missing, newest } => {
+                format!("{posted} already posted, {missing} to post, newest message {newest}")
+            }
+            Self::CapReached(cap) => format!("post cap of {cap} reached, stopping"),
+            Self::Failed(name) => format!("{name}: sending failed"),
+            Self::TimedOut(name) => format!("{name}: still in the outgoing queue, checking the channel"),
+            Self::Unconfirmed(name) => format!("{name}: not confirmed; stopping the run"),
+        }
+    }
+}
+
 pub trait Channel {
     fn scan(&mut self, from: i32) -> Option<Window>;
     fn download(&mut self, document: &Document) -> Option<&[u8]>;
@@ -74,6 +96,8 @@ pub enum Refusal {
     NonAsciiFileName,
     NegativeAttempts,
     HistoryOverflow,
+    InvalidCorpus,
+    InvalidStep,
 }
 
 #[derive(Debug, PartialEq, Eq)]
