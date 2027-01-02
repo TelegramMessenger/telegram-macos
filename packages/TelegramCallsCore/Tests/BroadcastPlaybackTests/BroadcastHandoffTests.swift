@@ -29,11 +29,16 @@ final class BroadcastHandoffTests: XCTestCase {
             var requests: [Int64] = []
             var answers: [(BroadcastPartOutcome) -> Void] = []
             var starts: [Int64] = []
+            var timers = 0
+            var discarded: [Int64] = []
             func answer(_ index: Int, _ outcome: BroadcastPartOutcome) throws {
                 try XCTUnwrap(answers.indices.contains(index) ? answers[index] : nil)(outcome)
             }
             func cancel() {}
-            func schedule(after delay: Double, _ action: @escaping () -> Void) -> BroadcastCancellable { self }
+            func schedule(after delay: Double, _ action: @escaping () -> Void) -> BroadcastCancellable {
+                timers += 1
+                return self
+            }
             func requestLiveEdge(completion: @escaping (BroadcastEdgeOutcome) -> Void) -> BroadcastCancellable {
                 completion(.edge(reportedMs: 100_250))
                 return self
@@ -48,7 +53,7 @@ final class BroadcastHandoffTests: XCTestCase {
                 starts.append(segmentTimestampMs + Int64(offsetMs))
             }
             func setUnifiedPosition(_ positionMs: Int64) { starts.append(positionMs) }
-            func discard(_ requests: [BroadcastPartRequest]) {}
+            func discard(_ requests: [BroadcastPartRequest]) { discarded += requests.map(\.timestampMs) }
             func requestRejoin() {}
         }
         let ready = BroadcastPartOutcome.data(bytes: 10, responseTimestamp: 100, info: .init())
@@ -73,6 +78,14 @@ final class BroadcastHandoffTests: XCTestCase {
             if format == .unified {
                 for index in 5 ... 7 { try live.answer(index, ready) }
                 XCTAssertEqual(live.starts, [first + 40_250])
+                let timers = live.timers
+                player.updatePlayback(positionMs: first + 41_250, isPlaying: false)
+                XCTAssertEqual(live.timers, timers)
+                player.updatePlayback(positionMs: first + 41_250, isPlaying: true)
+                XCTAssertEqual(live.timers, timers + 1)
+                live.discarded = []
+                player.stop()
+                XCTAssertEqual(live.discarded, [first + 41_000, first + 42_000])
             }
         }
     }

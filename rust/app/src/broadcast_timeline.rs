@@ -393,6 +393,32 @@ mod tests {
     }
 
     #[test]
+    fn a_part_starts_when_the_one_before_it_ends() {
+        let id = opened(LISTENER, "bridge times");
+        told(id, WHOLE, [1, 0, 0, 0]);
+        told(id, WHOLE, [8, EDGE, 1, 100_000]);
+        let mut orders = told(id, 100.5, [11, 6, 1, 10]);
+        orders.extend(told(id, 100.75, [11, 7, 1, 10]));
+        let plays = orders.iter().filter(|order| order[0] == 8);
+        let plays: Vec<_> = plays
+            .map(|order| (order[4], f64::from_bits(order[6])))
+            .collect();
+        assert_eq!(plays, [(97_000, 100.5), (98_000, 101.5)]);
+    }
+
+    #[test]
+    fn a_dropped_part_leaves_the_network() {
+        for (answer, next) in [(13, 1), (14, 10)] {
+            let id = opened(STREAM, "bridge dropped");
+            told(id, WHOLE, [1, 0, 0, 0]);
+            told(id, WHOLE, [8, EDGE, 1, 99_000]);
+            assert_eq!(look(id).2, 2);
+            assert_eq!(kinds(&told(id, 100.5, [answer, 6, 0, 0])), [4, next]);
+            assert_eq!(look(id).2, 0);
+        }
+    }
+
+    #[test]
     fn a_broadcast_measures_its_network() {
         let id = opened(STREAM, "bridge line");
         assert_eq!(look(id), (None, 0.1, 0));
@@ -463,7 +489,62 @@ mod tests {
         };
         with(id, sample).expect("a live broadcast");
         assert_eq!(look(id).0, Some(400_000.0));
+        let whole_bytes = Slow {
+            buffered: 3.85001,
+            rates: [200_000.0, 600_000.0, 1_500_004.0],
+            ..slow(None)
+        };
+        let kept = |live: &mut Live| Some(live.lower(&whole_bytes, 3.0));
+        assert_eq!(with(id, kept), Some(None));
         assert_eq!(lower(3.0), Some(Quality::Thumbnail));
+    }
+
+    #[test]
+    fn the_player_hears_which_quality_replaces_a_slow_part() {
+        let id = opened(LISTENER, "bridge slow player");
+        for event in [3, 4, 5, 1] {
+            told(id, WHOLE, [event, 0, 0, 0]);
+        }
+        told(id, WHOLE, [8, EDGE, 1, 100_000]);
+        told(id, WHOLE, [10, 0, 0, 77]);
+        let orders = told(id, WHOLE, [11, 6, 1, 1_000_000]);
+        let full = orders.iter().find(|order| order[0] == 2 && order[2] == 3);
+        assert_eq!(full.expect("a full video")[1..5], [9, 3, 77, 99_000]);
+        told(id, WHOLE, [11, 7, 1, 1_000_000]);
+        let sample = |live: &mut Live| {
+            live.line.sample(1_000_000, 20.0, false, WHOLE);
+            Some(())
+        };
+        with(id, sample).expect("a live broadcast");
+        let orders = told(id, 100.75, [9, 5, 0, 0]);
+        assert_eq!(kinds(&orders), [4, 2, 3]);
+        assert_eq!(orders[0][1], 9);
+        assert_eq!(orders[1][1..5], [10, 1, 77, 99_000]);
+        assert_eq!(look(id).2, 2);
+    }
+
+    #[test]
+    fn only_a_stream_that_plays_is_watched() {
+        for (is_playing, orders) in [(0, vec![]), (1, vec![3])] {
+            let id = opened(STREAM, "bridge watch");
+            told(id, WHOLE, [1, 0, 0, 0]);
+            told(id, WHOLE, [8, EDGE, 1, 99_000]);
+            assert_eq!(kinds(&told(id, WHOLE, [7, 0, is_playing, 97_000])), orders);
+        }
+    }
+
+    #[test]
+    fn a_part_that_has_played_is_not_dropped_at_the_stop() {
+        let id = opened(STREAM, "bridge position");
+        told(id, WHOLE, [1, 0, 0, 0]);
+        told(id, WHOLE, [8, EDGE, 1, 99_000]);
+        for part in [6, 7] {
+            told(id, WHOLE, [11, part, 1, 10]);
+        }
+        told(id, WHOLE, [7, 0, 0, 98_000]);
+        let orders = told(id, WHOLE, [2, 0, 0, 0]);
+        let parts = orders.iter().filter(|order| order[0] == 5);
+        assert_eq!(parts.map(|part| part[4]).collect::<Vec<_>>(), [98_000]);
     }
 
     #[test]
