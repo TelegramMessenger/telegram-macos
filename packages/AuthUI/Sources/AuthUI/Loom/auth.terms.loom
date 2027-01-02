@@ -125,9 +125,12 @@ on declineConfirmed() {
 on deleteConfirmed() {
     if !accepting && !deleting {
         deleting = true
+        let limit = after(saveReplyTimeout / 1000) { ui.toast(refusal("timeout")) }
         try {
             await terms.deleteAccount()
+            limit.cancel()
         } catch err {
+            limit.cancel()
             deleting = false
             if err != "cancelled" { ui.toast(l10n("UnknownError")) }
         }

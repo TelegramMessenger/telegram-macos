@@ -163,3 +163,28 @@ test "the terms can be accepted again after 30 seconds without an answer" {
     handle("ageConfirmed")
     expectCall("terms.accept", count: 4)
 }
+
+test "an account deletion with no answer says so after 30 seconds and is not sent a second time" {
+    scenario("deleteSilent")
+    handle("deleteConfirmed")
+    advance(29999)
+    expectCall("ui.toast", count: 0)
+    advance(1)
+    expectCall("ui.toast", args: ["Please check your internet connection and try again."], count: 1)
+    expect(deleting)
+    handle("deleteConfirmed")
+    expectCall("terms.deleteAccount", count: 1)
+    advance(15000)
+    expect(deleting)
+    expectCall("ui.toast", count: 1)
+}
+
+test "a refusal of the account deletion after the message frees the buttons" {
+    scenario("deleteSilentFails")
+    handle("deleteConfirmed")
+    advance(45000)
+    expect(!deleting)
+    expectCall("ui.toast", count: 2)
+    handle("deleteConfirmed")
+    expectCall("terms.deleteAccount", count: 2)
+}
