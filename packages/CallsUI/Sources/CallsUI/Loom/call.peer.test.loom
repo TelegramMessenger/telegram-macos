@@ -1143,6 +1143,12 @@ test "busy and disconnected calls each offer one redial" {
     expect(!element("action_redial").exists)
 }
 
+test "a long caption of the redial button is not cut" {
+    fixture("busy-long-caption")
+    expect(element("actionTitle_redial").frame.width >= 98)
+    expect(element("action_end").frame.x - element("action_redial").frame.x >= element("actionTitle_redial").frame.width)
+}
+
 test "narrow calls keep the preview clear of controls and suppress stale frames after camera changes" {
     scenario("video-small")
     expect(element("callTitle").frame.y >= element("secretKey").frame.y + element("secretKey").frame.height)

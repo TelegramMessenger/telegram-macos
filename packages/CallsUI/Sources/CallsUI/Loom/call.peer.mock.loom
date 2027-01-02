@@ -135,6 +135,18 @@ scenario "ended-resized" {
     ]]]]])
 }
 
+scenario "busy-long-caption" {
+    width(720)
+    height(560)
+    strings(["Call.Recall": "Opnieuw bellen"])
+    actions([["handle": ["name": "callChanged", "args": [[
+        "width": 720, "height": 560, "backingScale": 2, "mouseInside": true, "callStateKnown": true,
+        "peer": ["id": 42, "isUser": true, "firstName": "Alice", "lastName": "Nguyen"], "avatar": "peer:42",
+        "callStatus": ["phase": "terminated", "ended": "busy"], "supportsConferenceCalls": true,
+        "camera": "inactive", "cameraPermitted": true, "remoteVideo": "inactive", "videos": []
+    ]]]]])
+}
+
 scenario "busy" {
     width(720)
     height(560)
