@@ -460,6 +460,27 @@ fn slug_aliases_and_fallbacks() {
 }
 
 #[test]
+fn a_profile_link_opens_the_row_it_names() {
+    use telegram_link_parts::Settings::*;
+    for page in ["edit", "edit-profile", "edit_profile"] {
+        for (item, row) in [
+            ("bio", "about"),
+            ("birthday", "birthday"),
+            ("your-color", "name_color"),
+            ("channel", "personal_channel"),
+            ("add-account", "add_account"),
+            ("log-out", "logout"),
+            ("first-name", ""),
+        ] {
+            let path = format!("settings/{page}/{item}");
+            assert_eq!(tg(&path), Some(Link::Settings(EditProfile(row))), "{path}");
+        }
+    }
+    let translation = Page("settings.language", Some("translateChats"));
+    assert_eq!(tg("settings/language/translate-chats"), Some(Link::Settings(translation)));
+}
+
+#[test]
 fn scheme_boundaries() {
     for command in
         ["companion", "agent", "dictator", "user", "openmessage", "socks", "proxy", "webproxy", "confirmphone"]
