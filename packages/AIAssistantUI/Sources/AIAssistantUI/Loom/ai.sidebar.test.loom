@@ -206,3 +206,12 @@ test "sidebar avatar closes only its current playback" {
     expect(state("loadedAvatars")["group:5"] == nil)
     expectCall("assistantSidebar.request", args: ["finishAvatar", "group:5", 2], count: 1)
 }
+
+test "an agent question that opens late leaves the chat question its own answer" {
+    scenario("questions")
+    handle("menuPicked", args: [["operation": "deleteChat", "item": 7, "value": "Plans"]])
+    handle("removalInfo", args: [55, ["name": "Scout", "routineKinds": [], "groups": []]])
+    advance(50)
+    expectCall("assistantSidebar.request", args: ["deleteChat", 7])
+    expectCall("assistantSidebar.request", args: ["deleteAgent", 55])
+}

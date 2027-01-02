@@ -236,3 +236,8 @@ scenario "many" {
 scenario "reduced" {
     state(["env.reduceMotion": true])
 }
+
+scenario "questions" {
+    library("assistantSidebar.symbol", ["image": "circle", "w": 14, "h": 14])
+    library("ui.confirm", ["value": true, "delayMs": 50])
+}
