@@ -10,6 +10,7 @@
     "levelRequired": {"state": {"boost": {"status": {"level": 1}}, "text": "🤡🤡", "entities": [{"type": "customEmoji", "fileId": "1", "text": "🤡", "offset": 0, "length": 2}, {"type": "customEmoji", "fileId": "2", "text": "🤡", "offset": 2, "length": 2}]}},
     "disabled": {"state": {"enabled": false, "supportsPaid": true}},
     "saving": {"state": {"canSave": false, "supportsPaid": true}},
+    "savePending": {"libraries": {"peers.setReactions": {"value": null, "delayMs": 500}}},
     "saveFails": {"libraries": {"peers.setReactions": {"error": "failed"}}},
     "boostRequired": {"libraries": {"peers.setReactions": {"error": "boostRequired", "delayMs": 1}}}
   }
