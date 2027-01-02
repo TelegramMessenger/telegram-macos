@@ -915,30 +915,27 @@ The media-p3 signed runner requires paired production scenarios and full-module 
 
 **Violations:** MEDIA-B1 (J2/J3/J4) and MEDIA-B7 (the PIP flag).
 
-#### MEDIA-M4. FFmpeg `MediaPlayerContext` (explicit enum)
-**File:** `packages/MediaPlayerCore/Sources/MediaPlayerCore/MediaPlayer.swift`.
+#### MEDIA-M4. FFmpeg `MediaPlayerContext` (Rust player)
+**Files:** [decoded.rs](../rust/chunk-playback/src/decoded.rs) decides; [MediaPlayer.swift](../packages/MediaPlayerCore/Sources/MediaPlayerCore/MediaPlayer.swift) sends events to `telegram_player_step` and performs the returned order.
 
-**States:** `MediaPlayerState = .empty | .seeking(frameSource, timestamp, seekState, disposable, action, enableSound) | .paused(loaded) | .playing(loaded)` (51-56). Side flags: `stoppedAtEnd` (112), `actionAtEnd` (108), `tickTimer` (103).
+**States:** `Phase = Empty | Opening | Flushing | Ready`. The play intent (`playing`) is separate from the phase. Side flags: `hidden`, `stopped`, `end_pending`.
 
 **Invariants**
-- **K1.** In `.seeking`, exactly one live seek subscription exists: the one held in the state's `disposable`.
-- **K2.** `tickTimer` is armed only in `.playing` / `.paused` (`tick`, 672-886; invalidated in `seek`, 247).
+- **K1.** Each seek takes a new generation. Decoder, flush and take events of an older generation change nothing.
+- **K2.** A failure releases both tracks and returns to `Empty`.
 
 **Transitions**
 
-| Event | From | To | Code |
-|---|---|---|---|
-| `play()` | `.empty` | `seek(0, .play)` → `.seeking` | 441-466 |
-| `play()` | `.seeking` | same state, action `.play` | 467-470 |
-| `play()` | `.paused` | `.playing`, or `seek(0)` if `stoppedAtEnd` | 471-485 |
-| `seek(t, action)` | `.paused` / `.playing` | `.seeking` | 224-300 |
-| `seek(t, action)` | `.seeking` | `.seeking` (new frame source) | 238-245, 300 |
-| Seek completes | `.seeking` | After the audio flush, the current frame source and latest intent determine whether playback is paused or playing. A superseded source cannot publish a transition. | `seekingCompleted` |
-| `pause()` | `.playing` | `.paused` | 606-627 |
-| `pause()` | `.seeking` | action `.pause` | 606-627 |
-| `tick` at end | `.playing` | loop seek, or `stoppedAtEnd` + `.paused` | 864-885 |
-
-**Violations:** MEDIA-B8 (K1).
+| Event | From | Effect |
+|---|---|---|
+| `Play` | `Empty`, or stopped at the end | Seek to 0 and play |
+| `Play` / `Pause` | `Opening`, `Flushing`, `Ready` | Change the play intent |
+| `Seek` | any | `Opening` with a new generation; a repeated target of a pending seek changes only the intent |
+| First frames of all tracks | `Opening` | `Flushing` |
+| Flush done | `Flushing` | `Ready` |
+| Decoder failure | any | `Empty`, paused, failure report |
+| End reached with stop or an action | `Ready` | The status is published, then the action runs |
+| End reached with a loop | `Ready` | Seek to 0 and play |
 
 #### Profile music visualization
 
@@ -3789,8 +3786,8 @@ Regression coverage: `test_phase1_scope.py`, `run-preview-contract.py` (2 cases)
 |---|---|---|
 | Local recording preview | Seek/open | `MediaPlayerContext.seek` opens every resource, local recordings included, through `IsolatedMediaFrameSource`. The FFmpeg source inside the app and `LocalMediaFrameSource` are gone. |
 | Native playback opening | Descriptor or range input | The service uses option-bearing unscoped constructors inside its existing watchdog/crash guard. Scoped native APIs still require paired callbacks; the helper no longer passes nil callbacks to them. |
-| Received playback active | Read failure, invalid frame or terminal stream state | `IsolatedMediaFrameSource.fail` advances generation, closes both streams, cancels input/fetch and emits `decodedFailure`. Buffers discard queued output; late replies are ignored. Failure never emits EOF. |
-| Received player loaded | Failed buffer notification | `MediaPlayerContext.failPlayback` stops audio requests and clocks, clears renderers and extra video frames, releases the loaded state and publishes paused placeholder state. It does not invoke completion or loop actions. |
+| Received playback active | Read failure, invalid frame or terminal stream state | The Rust player releases both tracks and returns to `Empty`; Swift releases the frame source, which closes its streams and cancels input/fetch. Late replies are ignored. Failure never counts as EOF. |
+| Received player loaded | Failed buffer notification | `MediaPlayerContext` performs the `Failed` order: it stops audio requests and clocks, clears renderers and extra video frames, releases the frame source and publishes a paused status. It does not invoke completion or loop actions. |
 | WebM display active | Poison or invalid decoded pixels | `WebmRenderer` releases its source and returns `failed`, including subsequent requests for cached prefix frames. Renderer state discards queued/cached frames and cancels. |
 | WebM render task failed | Owner callback | Verify container identity, cancel polling/render work, remove the display exactly once and publish `failed`. Stale failures cannot remove a replacement renderer. Waiting and successful EOF keep their existing behavior. |
 | Received thumbnail requested | Input setup | Use the bounded descriptor loader directly, avoiding snapshot creation/rename/removal. Other native asset consumers retain their existing owned snapshots. |
