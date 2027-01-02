@@ -515,8 +515,6 @@ TELEGRAM_RUST_FILL(telegram_speech_routing_route);
 TELEGRAM_RUST_FILL(telegram_speech_routing_policy);
 TELEGRAM_RUST_RAW_FILL(telegram_poll_rules_nice_percent);
 TELEGRAM_RUST_FILL(telegram_poll_rules_plan);
-TELEGRAM_RUST_FILL(telegram_proxy_rules_check);
-TELEGRAM_RUST_ANSWER(telegram_proxy_rules_endpoint);
 TELEGRAM_RUST_RAW_FILL(telegram_localized_format);
 TELEGRAM_RUST_ANSWER(telegram_images_heif_canvas_open);
 TELEGRAM_RUST_ANSWER(telegram_images_heif_canvas_draw);

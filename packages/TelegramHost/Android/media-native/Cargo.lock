@@ -1291,10 +1291,6 @@ name = "telegram-poll-rules"
 version = "0.1.0"
 
 [[package]]
-name = "telegram-proxy-rules"
-version = "0.1.0"
-
-[[package]]
 name = "telegram-qr-reader"
 version = "0.1.0"
 dependencies = [
@@ -1403,7 +1399,6 @@ dependencies = [
  "telegram-png-pixels",
  "telegram-png-writer",
  "telegram-poll-rules",
- "telegram-proxy-rules",
  "telegram-qr-reader",
  "telegram-qr-writer",
  "telegram-quote-slices",

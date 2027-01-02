@@ -34,8 +34,6 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
     let speech: PlatformSpeech
     private let ownAudio: PlatformAudio?
     var audio: PlatformAudio { ownAudio ?? Platform.installedAudio ?? UnavailableAudio() }
-    private let ownSystemProxy: PlatformSystemProxy?
-    var systemProxy: PlatformSystemProxy { ownSystemProxy ?? Platform.installedSystemProxy ?? NoopSystemProxy() }
     let callSound: PlatformCallSound
     let videoMedia: PlatformVideoMedia?
     private let films: PlatformFilms?
@@ -58,7 +56,7 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
          geocoder: PlatformGeocoder? = nil, sharing: PlatformSharing? = nil,
          captureProtection: PlatformCaptureProtection? = nil, callSound: PlatformCallSound? = nil, codeSigning: PlatformCodeSigning? = nil,
          modelPreview: PlatformModelPreview? = nil, screenSharing: PlatformScreenSharing? = nil, films: PlatformFilms? = nil,
-         systemProxy: PlatformSystemProxy? = nil, accessibility: PlatformAccessibility? = nil) {
+         accessibility: PlatformAccessibility? = nil) {
         self.accessibility = accessibility ?? HeadlessWorkspace()
         self.workspace = workspace ?? HeadlessWorkspace()
         self.pasteboard = pasteboard ?? MemoryPasteboard()
@@ -74,7 +72,6 @@ final class HeadlessPlatform: PlatformServicing, PlatformVideoSamples {
         self.mediaControls = mediaControls
         self.speech = speech
         ownAudio = audio
-        ownSystemProxy = systemProxy
         self.callSound = callSound ?? UnavailableCallSound()
         self.videoMedia = videoMedia ?? films?.makeVideoMedia(isolatedHelpers)
         self.films = films
