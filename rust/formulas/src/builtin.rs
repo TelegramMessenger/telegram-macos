@@ -21,7 +21,7 @@ pub(crate) type Refusal = (ErrorCode, &'static str);
 const NAMES: &[&str] = &[
     "abs", "norm", "order", "qty", "expval", "comm", "acomm", "ketbra", "mel", "grad", "curl", "laplacian",
     "divergence", "tr", "Tr", "rank", "erf", "Res", "PV", "ce", "dd", "dv", "pdv", "vb", "va", "vu", "eval", "num",
-    "si", "unit", "SI", "TeX", "LaTeX", "KaTeX", "Bra", "Ket", "Braket", "set", "Set",
+    "si", "unit", "SI", "nicefrac", "sfrac", "TeX", "LaTeX", "KaTeX", "Bra", "Ket", "Braket", "set", "Set",
 ];
 
 /// Returns the text with every use of a command of these packages replaced by what it stands for.
@@ -295,6 +295,12 @@ impl Expander {
                 format!("\\left\\{{\\:{inside}\\:\\right\\}}")
             }
             "set" => format!("\\{{\\,{}\\,\\}}", with_bars(arguments.required()?, "\\mid ", "\\|", true)),
+            "nicefrac" | "sfrac" => {
+                arguments.option()?;
+                let numerator = arguments.required()?;
+                let denominator = arguments.required()?;
+                format!("{{{{}}^{{{numerator}}}\\!/_{{{denominator}}}}}")
+            }
             "ketbra" => {
                 let first = arguments.required()?;
                 let second = arguments.group()?.unwrap_or(first);
