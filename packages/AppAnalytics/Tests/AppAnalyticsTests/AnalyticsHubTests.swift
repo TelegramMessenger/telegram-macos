@@ -115,8 +115,7 @@ final class AnalyticsHubTests: AnalyticsFlowTestCase {
         XCTAssertNotNil(events.last?.1["session_id"])
 
         for event in [AnalyticsEvents.menuSelect(chatMessage: .reply, screen: .chat), AnalyticsEvents.settingsChange(.notificationsGroups(.disabled)), AnalyticsEvents.callEnd(duration: .init(bucketing: 30), video: false, reason: .hangup), AnalyticsEvents.screenShow(screen: .chat, source: .chatList, peerType: .user)] {
-            XCTAssertTrue(Set(event.params.keys).isSubset(of: AnalyticsValidationSpec.events[event.name].map { Set($0.params.keys) } ?? []), event.name.rawValue)
-            XCTAssertTrue((AnalyticsValidationSpec.events[event.name]?.required ?? []).isSubset(of: Set(event.params.keys)), event.name.rawValue)
+            XCTAssertEqual(Analytics.validate(type: event.name.rawValue, params: event.params), [], event.name.rawValue)
         }
         XCTAssertEqual(Analytics.validate(type: "chat.message.send", params: ["kind": .string("text")]), [])
         XCTAssertEqual(Analytics.validate(type: "chat.message.send", params: ["text": .string("hi")]), ["chat.message.send has unknown param text", "chat.message.send is missing kind"])

@@ -34,7 +34,7 @@ macOS also keeps its screen coverage complete. After adding, removing or renamin
 
 ```sh
 python3 tools/tg_events.py coverage
-python3 tools/tg_events.py gen --check --swift ../../packages/AppAnalytics/Sources/AppAnalytics/AnalyticsRegistry.swift
+python3 tools/tg_events.py gen --check --swift ../../packages/AppAnalytics/Sources/AppAnalytics/AnalyticsRegistry.swift --rust ../../rust/analytics-rules/src/tables.rs
 python3 -m unittest discover -s tools -p 'test_*.py'
 ```
 
@@ -45,7 +45,7 @@ For a subclass that inherits its runtime screen tags, its mapping may declare `t
 macOS also regenerates its Swift registry:
 
 ```sh
-python3 tools/tg_events.py gen --swift ../../packages/AppAnalytics/Sources/AppAnalytics/AnalyticsRegistry.swift
+python3 tools/tg_events.py gen --swift ../../packages/AppAnalytics/Sources/AppAnalytics/AnalyticsRegistry.swift --rust ../../rust/analytics-rules/src/tables.rs
 ```
 
 ## Implementing in another client with an AI agent

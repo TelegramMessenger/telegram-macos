@@ -60,6 +60,7 @@ pub fn rules(id: u64, input: &[u8]) -> LoomBridgeAnswer {
         [91, action, text @ ..] if id == 0 => bytes(|| phone_numbers::answer(*action, text)),
         [98, items @ ..] => bytes(|| recents::merge(items)),
         [99, bindings @ ..] => bytes(|| shortcuts::resolve(bindings)),
+        [112, message @ ..] => bytes(|| telegram_analytics_rules::answer(message)),
         _ => bytes(|| None),
     }
 }

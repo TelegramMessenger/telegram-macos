@@ -12,13 +12,14 @@ let package = Package(
         .package(name: "PlatformServices", path: "../PlatformServices"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "SharedCore", path: "../SharedCore"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
     ],
     targets: [
         .target(
             name: "AppAnalytics",
             dependencies: [
                 .product(name: "SharedCore", package: "SharedCore"),
-                .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "LoomCore", package: "Loom"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramRust", package: "TelegramRust"),
             ],
             path: "Sources/AppAnalytics"),
         .testTarget(
