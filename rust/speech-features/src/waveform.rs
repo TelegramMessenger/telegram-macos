@@ -63,11 +63,13 @@ impl AudioWaveform {
     }
 }
 
+const MAX_SCALED_AMPLITUDE: u64 = 32_768 * 31;
+const RECIP_SHIFT: u32 = 40;
+
 #[inline(always)]
-fn sample_to_5bit(lo: u8, hi: u8, peak: i32) -> u64 {
-    let raw = i16::from_le_bytes([lo, hi]);
-    let amplitude = i32::from(raw).abs();
-    ((amplitude * 31) / peak).min(31) as u64
+fn sample_to_5bit(pair: [u8; 2], cap: u16, mul: u64) -> u64 {
+    let amplitude = i16::from_le_bytes(pair).unsigned_abs().min(cap);
+    (u64::from(amplitude) * mul) >> RECIP_SHIFT
 }
 
 pub fn make_bitstream(samples: &[u8], peak: i32) -> Vec<u8> {
@@ -80,18 +82,23 @@ pub fn make_bitstream(samples: &[u8], peak: i32) -> Vec<u8> {
     if peak <= 0 {
         return result;
     }
+    let divisor = peak as u64;
+    if divisor > MAX_SCALED_AMPLITUDE {
+        return result;
+    }
+    let cap = divisor.min(32_768) as u16;
+    let mul = (((1_u64 << RECIP_SHIFT) + divisor - 1) / divisor) * 31;
+    let mut vals = [0_u64; 8];
     let full_blocks = num_samples / 8;
-    let in_chunks = samples[..full_blocks * 16].chunks_exact(16);
+    let in_chunks = samples[..full_blocks * 16].as_chunks::<16>().0;
     let out_chunks = result[..full_blocks * 5].chunks_exact_mut(5);
-    for (src, dst) in in_chunks.zip(out_chunks) {
-        let bits = sample_to_5bit(src[0], src[1], peak)
-            | (sample_to_5bit(src[2], src[3], peak) << 5)
-            | (sample_to_5bit(src[4], src[5], peak) << 10)
-            | (sample_to_5bit(src[6], src[7], peak) << 15)
-            | (sample_to_5bit(src[8], src[9], peak) << 20)
-            | (sample_to_5bit(src[10], src[11], peak) << 25)
-            | (sample_to_5bit(src[12], src[13], peak) << 30)
-            | (sample_to_5bit(src[14], src[15], peak) << 35);
+    for (src, dst) in in_chunks.iter().zip(out_chunks) {
+        for (slot, &pair) in vals.iter_mut().zip(src.as_chunks::<2>().0) {
+            *slot = sample_to_5bit(pair, cap, mul);
+        }
+        let lo4 = vals[0] | (vals[1] << 5) | (vals[2] << 10) | (vals[3] << 15);
+        let hi4 = vals[4] | (vals[5] << 5) | (vals[6] << 10) | (vals[7] << 15);
+        let bits = lo4 | (hi4 << 20);
         let bytes = bits.to_le_bytes();
         dst[0] = bytes[0];
         dst[1] = bytes[1];
@@ -100,7 +107,7 @@ pub fn make_bitstream(samples: &[u8], peak: i32) -> Vec<u8> {
         dst[4] = bytes[4];
     }
     for index in full_blocks * 8..num_samples {
-        let value = sample_to_5bit(samples[index * 2], samples[index * 2 + 1], peak) as u16;
+        let value = sample_to_5bit([samples[index * 2], samples[index * 2 + 1]], cap, mul) as u16;
         let bit_offset = index * 5;
         let byte_offset = bit_offset / 8;
         let shift = bit_offset % 8;
@@ -118,34 +125,34 @@ pub fn peaks_raw_from_samples(samples: &[u8], count: usize) -> (Vec<u16>, f64) {
         return (Vec::new(), 1.0);
     }
     let aligned = &samples[..source_count * 2];
-    let mut max_sample: u16 = 0;
-    for pair in aligned.chunks_exact(2) {
-        let sample = u16::from_le_bytes([pair[0], pair[1]]);
-        if sample > max_sample {
-            max_sample = sample;
-        }
-    }
-    let inv_scale = 1.0_f64 / 1.0_f64.max(f64::from(max_sample));
     let quotient = source_count / count;
     let remainder = source_count % count;
     let mut peaks = vec![0_u16; count];
-    for (index, slot) in peaks.iter_mut().enumerate() {
-        let idx = index as u128;
-        let q = quotient as u128;
-        let r = remainder as u128;
-        let c = count as u128;
-        let start = (idx * q + idx * r / c) as usize;
-        let next = ((idx + 1) * q + (idx + 1) * r / c) as usize;
+    let mut max_sample: u16 = 0;
+    let mut start = 0_usize;
+    let mut rem = 0_usize;
+    for slot in &mut peaks {
+        let mut next = start + quotient;
+        rem += remainder;
+        if rem >= count {
+            rem -= count;
+            next += 1;
+        }
         let end = source_count.min((start + 1).max(next));
         let mut peak: u16 = 0;
-        for pair in aligned[start * 2..end * 2].chunks_exact(2) {
-            let sample = u16::from_le_bytes([pair[0], pair[1]]);
+        for &pair in aligned[start * 2..end * 2].as_chunks::<2>().0 {
+            let sample = u16::from_le_bytes(pair);
             if sample > peak {
                 peak = sample;
             }
         }
         *slot = peak;
+        if peak > max_sample {
+            max_sample = peak;
+        }
+        start = next;
     }
+    let inv_scale = 1.0_f64 / 1.0_f64.max(f64::from(max_sample));
     (peaks, inv_scale)
 }
 

@@ -138,6 +138,107 @@ fn testBitstreamLimitsAndRoundTrip() {
 }
 
 #[test]
+fn testMakeBitstreamMatchesDirectDivisionAcrossEdgePeaks() {
+    let mut pcm = Vec::with_capacity(2048 * 2);
+    let mut state = 0x1234_5678_9abc_def0_u64;
+    for i in 0..2048 {
+        state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        let sample = match i {
+            0 => 0_i16,
+            1 => 1,
+            2 => -1,
+            3 => i16::MAX,
+            4 => i16::MIN,
+            _ => (state >> 48) as i16,
+        };
+        pcm.extend_from_slice(&sample.to_le_bytes());
+    }
+    let expected = |bytes: &[u8], peak: i32| -> Vec<u8> {
+        let count = bytes.len() / 2;
+        let mut out = vec![0_u8; (count * 5 + 7) / 8];
+        if peak <= 0 {
+            return out;
+        }
+        for i in 0..count {
+            let amp = i32::from(i16::from_le_bytes([bytes[i * 2], bytes[i * 2 + 1]])).abs();
+            let value = ((amp * 31) / peak).min(31) as u16;
+            let bit = i * 5;
+            let at = bit / 8;
+            let shift = bit % 8;
+            out[at] |= (value << shift) as u8;
+            if shift > 3 {
+                out[at + 1] |= (value >> (8 - shift)) as u8;
+            }
+        }
+        out
+    };
+    let peaks = [
+        i32::MIN,
+        -1,
+        0,
+        1,
+        2,
+        3,
+        15,
+        30,
+        31,
+        32,
+        1000,
+        16_124,
+        18_432,
+        24_576,
+        32_767,
+        32_768,
+        32_769,
+        1_015_807,
+        1_015_808,
+        1_015_809,
+        i32::MAX,
+    ];
+    for len in [0, 1, 7, 8, 9, 19, 2048] {
+        let slice = &pcm[..len * 2];
+        for &peak in &peaks {
+            assert_eq!(make_bitstream(slice, peak), expected(slice, peak), "len={len} peak={peak}");
+        }
+    }
+}
+
+#[test]
+fn testPeaksRawMatchesDirectDivisionAcrossBucketCounts() {
+    let mut samples = Vec::with_capacity(317 * 2);
+    let mut state = 0xfedc_ba98_7654_3210_u64;
+    for _ in 0..317 {
+        state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        samples.extend_from_slice(&((state >> 48) as u16).to_le_bytes());
+    }
+    let expected = |bytes: &[u8], count: usize| -> (Vec<u16>, f64) {
+        let n = bytes.len() / 2;
+        let max_sample = (0..n).map(|i| u16::from_le_bytes([bytes[i * 2], bytes[i * 2 + 1]])).max().unwrap_or(0);
+        let inv = 1.0_f64 / 1.0_f64.max(f64::from(max_sample));
+        let q = n / count;
+        let r = n % count;
+        let mut peaks = Vec::with_capacity(count);
+        for i in 0..count {
+            let start = i * q + i * r / count;
+            let next = (i + 1) * q + (i + 1) * r / count;
+            let end = n.min((start + 1).max(next));
+            let peak = (start..end).map(|k| u16::from_le_bytes([bytes[k * 2], bytes[k * 2 + 1]])).max().unwrap_or(0);
+            peaks.push(peak);
+        }
+        (peaks, inv)
+    };
+    for len in [1, 2, 17, 317] {
+        let slice = &samples[..len * 2];
+        for count in [1, 2, 3, 7, 16, 17, 18, 63, 100, 317, 500] {
+            let (got_peaks, got_inv) = peaks_raw_from_samples(slice, count);
+            let (exp_peaks, exp_inv) = expected(slice, count);
+            assert_eq!(got_peaks, exp_peaks, "len={len} count={count}");
+            assert_eq!(got_inv.to_bits(), exp_inv.to_bits(), "len={len} count={count}");
+        }
+    }
+}
+
+#[test]
 fn testSpeechOnlyAndRmsLimitsAndEdgeCases() {
     assert!(speech_only(&[]).is_empty());
     assert_eq!(speech_rms(&[]), 0.0);
