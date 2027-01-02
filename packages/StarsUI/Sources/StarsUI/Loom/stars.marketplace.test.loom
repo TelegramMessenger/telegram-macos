@@ -434,6 +434,26 @@ test "the gifts that are not for sale open again after Close while their first p
     expect(nextUnlisted == nil && !fetchingUnlisted)
 }
 
+test "the gifts that are not for sale give a retry and a message when the first page gets no answer" {
+    fixture("unlisted-silent")
+    tap("viewUnlisted")
+    expect(fetchingUnlisted && !unlistedError)
+    advance(29999)
+    expect(fetchingUnlisted && !unlistedError)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(!fetchingUnlisted && unlistedError)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    tap("loadUnlisted")
+    advance(10)
+    expectCall("gifts.unlisted", count: 3)
+    expect(count(offers) == 1 && offers[0].key == "sun" && count(unavailable) == 1)
+    expect(!unlistedError && !fetchingUnlisted)
+    advance(90000)
+    expect(count(offers) == 1 && offers[0].key == "sun" && count(unavailable) == 1)
+    expectCall("ui.info", count: 1)
+}
+
 test "a refusal that comes after Close leaves no error for the next visit" {
     fixture("unlisted-slow-error")
     tap("viewUnlisted")

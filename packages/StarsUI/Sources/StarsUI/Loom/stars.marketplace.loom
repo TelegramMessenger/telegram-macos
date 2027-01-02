@@ -334,9 +334,12 @@ on loadUnlisted() {
         unlistedError = false
         let visit = unlistedVisit
         try {
-            let page = await gifts.unlisted(acceptsOffers, nextUnlisted)
+            let page = await race(gifts.unlisted(acceptsOffers, nextUnlisted), time.sleep(saveReplyTimeout))
             if visit == unlistedVisit {
-                if page == nil {
+                if page == true {
+                    unlistedError = true
+                    ui.info(refusal("timeout"))
+                } else if page == nil {
                     unlistedError = true
                 } else {
                     if acceptsOffers { offers = offers + page.cards } else { unavailable = unavailable + page.cards }
