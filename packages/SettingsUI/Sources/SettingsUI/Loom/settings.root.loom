@@ -669,7 +669,7 @@ component AccountHeader(header) {
                 let phone = shownPhone(header.user.phone ?? "")
                 VStack(spacing: 3, alignment: .leading) {
                     if phone != "" { Label(text: phone, role: .lead).lineLimit(1).id("info-phone") }
-                    if (header.username ?? "") != "" { Label(text: "@" + header.username, role: .lead, tone: "secondary").lineLimit(1).id("info-username") }
+                    if (header.username ?? "") != "" { Label(text: "@" + header.username, role: .lead, tone: "secondary").lineLimit(1).margin(trailing: phone == "" ? 34 : 0).id("info-username") }
                 }.accessibility(role: "none").id("info-details")
             } else if details != "" {
                 Label(text: details, role: .primary, tone: active ? "onAccent" : "secondary").lineLimit(4).accessibility(role: "none").id("info-details")
