@@ -1,4 +1,5 @@
 use std::f64::consts::PI;
+use std::sync::OnceLock;
 
 /// Swift's `min`, `max`: which of two equal or unordered numbers comes back matters.
 pub fn min(first: f64, second: f64) -> f64 {
@@ -13,6 +14,9 @@ pub fn clamped(value: f64) -> f64 {
     min(max(value, 0.0), 1.0)
 }
 
+/// The sRGB decoding of every byte value, computed once with the same expression as the direct evaluation.
+static LINEAR: OnceLock<[f64; 256]> = OnceLock::new();
+
 #[derive(Clone, Copy)]
 pub struct Oklch {
     pub l: f64,
@@ -22,10 +26,13 @@ pub struct Oklch {
 
 impl Oklch {
     pub fn from_rgb(rgb: u32) -> Self {
-        let linear = |value: u32| {
-            let c = f64::from(value & 0xff) / 255.0;
-            if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
-        };
+        let table = LINEAR.get_or_init(|| {
+            std::array::from_fn(|byte| {
+                let c = byte as f64 / 255.0;
+                if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+            })
+        });
+        let linear = |value: u32| table[(value & 0xff) as usize];
         let (r, g, b) = (linear(rgb >> 16), linear(rgb >> 8), linear(rgb));
         let l = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b).cbrt();
         let m = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b).cbrt();
