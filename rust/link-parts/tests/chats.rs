@@ -316,7 +316,10 @@ fn other_parameters_do_not_change_the_target() {
     }
     for query in ["x=1", "x=a/b"] {
         assert_eq!(web(&format!("boost?c=123&{query}")), named(Named::Boost, "_private_123"), "{query}");
+        assert_eq!(web(&format!("boost/?c=123&{query}")), named(Named::Boost, "_private_123"), "/?{query}");
     }
+    assert_eq!(web("boost/?c=123"), named(Named::Boost, "_private_123"));
+    assert_eq!(web("boost/"), peer("boost"));
     let shared = share("https://example.com/#part", Some("Hi"));
     assert_eq!(web("share/url?url=https://example.com/#part&text=Hi"), shared);
 }

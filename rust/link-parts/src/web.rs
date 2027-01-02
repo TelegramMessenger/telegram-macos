@@ -102,11 +102,15 @@ fn command_link(link: &str, options: Options) -> Option<Link> {
         return Some(Link::ConfirmPhone { phone: query.owned("phone")?, hash: query.owned("hash")? });
     }
     if address == "boost" || after(address, "boost/").is_some() || after(address, "boost?").is_some() {
-        let mut parts = split(address, '/');
-        if let (Some("boost"), Some(name), None) = (parts.next(), parts.next(), parts.next()) {
-            return Some(named(Named::Boost, name));
+        if let Some(name) = after(address, "boost/") {
+            if !name.is_empty() && find(name, "/").is_none() {
+                return Some(named(Named::Boost, name));
+            }
+            if !name.is_empty() {
+                return None;
+            }
         }
-        let query = Query::read(address, false);
+        let query = Query::read(link, false);
         return query.get("c").map(|channel| named(Named::Boost, &format!("{PRIVATE_PEER}{channel}")));
     }
     None
