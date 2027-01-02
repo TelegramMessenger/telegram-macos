@@ -195,6 +195,11 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
             {
                 return Ok(after);
             }
+            if word::is_symbol(raw)
+                && let Some(after) = self.word_symbols(&tag, end)?
+            {
+                return Ok(after);
+            }
         }
         let tree = &mut self.tree;
         let element = tag.name.element;
@@ -377,6 +382,15 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         }
         tree.flush_marker()?;
         tree.output.push(tree.style, "\t".repeat(count).as_bytes(), true)?;
+        Ok(Some(after))
+    }
+
+    fn word_symbols(&mut self, tag: &tags::Tag<'a>, start: usize) -> Result<Option<usize>, Refused> {
+        let Some((raw, after)) = self.tags.inner_text(tag.name.written, start, word::LONGEST_LABEL * 16) else {
+            return Ok(None);
+        };
+        let Some(shown) = word::symbols(&decoded(&raw)) else { return Ok(None) };
+        self.literal(shown.as_bytes(), tag)?;
         Ok(Some(after))
     }
 

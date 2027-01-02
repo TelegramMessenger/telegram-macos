@@ -178,3 +178,14 @@ td.xl67 {text-decoration:underline;}
         page.runs.iter().filter(|run| run.style != 0).map(|run| (run.location, run.length, run.style)).collect();
     assert_eq!(styled, [(0, 5, style::BOLD), (6, 3, style::ITALIC | style::STRIKETHROUGH), (10, 3, style::UNDERLINE)]);
 }
+
+#[test]
+fn the_wingdings_characters_word_types_are_pasted_as_the_signs_they_show() {
+    let page = text(
+        "<p>Done <span style='font-family:Wingdings;mso-char-type:symbol;mso-symbol-font-family:Wingdings'>\
+<span style='mso-char-type:symbol;mso-symbol-font-family:Wingdings'>J</span></span> then \
+<span style='mso-char-type:symbol;mso-symbol-font-family:Wingdings'>&agrave;</span> J \
+<span style='mso-char-type:symbol;mso-symbol-font-family:\"Wingdings 2\"'>J</span></p>",
+    );
+    assert_eq!(page, "Done \u{263a} then \u{2192} J J\n");
+}
