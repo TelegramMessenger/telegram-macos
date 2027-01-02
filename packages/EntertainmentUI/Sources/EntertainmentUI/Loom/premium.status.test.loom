@@ -431,3 +431,20 @@ test "removing an emoji pack is a dangerous row of its menu" {
     handle("packMenu", args: ["pack.7"])
     expectCall("ui.menu", args: ["packMenuPicked", [["id": "remove", "title": l10n("Emoji.Context.Remove"), "icon": "menu_delete", "destructive": true]]], count: 1)
 }
+
+test "a second Remove of a pack during the question does not ask or remove again" {
+    scenario("slowConfirmed")
+    set(mode: "status", catalog: ["ready": true, "premium": true, "packs": [
+        ["id": "pack.7", "title": "Cats", "installed": true, "items": [["id": "0_99", "customText": "🐈"]]]]])
+    handle("change", args: ["catalog"])
+    handle("packMenu", args: ["pack.7"])
+    handle("packMenuPicked", args: ["remove"])
+    handle("packMenu", args: ["pack.7"])
+    handle("packMenuPicked", args: ["remove"])
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("stickers.remove", args: ["emoji", "7"], count: 1)
+    advance(100)
+    expectCall("ui.ask", count: 1)
+    expectCall("stickers.remove", count: 1)
+}
