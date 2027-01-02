@@ -181,6 +181,16 @@ fn both_ways_to_multiply_the_base_point_agree() {
         assert_eq!(Point::base_multiple_plus(&scalar, &base, &[0; 4]).words(), secret, "{scalar:x?}");
         assert_eq!(Point::base_multiple_plus(&[0; 4], &base, &scalar).words(), secret, "{scalar:x?}");
     }
+    for high in [
+        [u64::MAX; 4],
+        [u64::MAX - 1, u64::MAX, u64::MAX, u64::MAX],
+        [0, 0, 0, 1 << 63],
+        [0x8888_8888_8888_8888; 4],
+        [0, 0, 0, 0xf << 60],
+    ] {
+        let expected = Point::base_by_secret(&reduced([high[0], high[1], high[2], high[3], 0, 0, 0, 0])).words();
+        assert_eq!(Point::base_by_secret(&high).words(), expected, "{high:x?}");
+    }
 }
 
 fn product(scalar: &[u8; 32], u: &[u8; 32]) -> [u8; 32] {

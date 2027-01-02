@@ -17,13 +17,79 @@ static CONSTANTS: LazyLock<Constants> = LazyLock::new(|| {
     }
 });
 
+const BASE_CHUNKS: usize = 16;
+const BASE_DIGITS: usize = 8;
+
 static BASE_POINT: LazyLock<Point> = LazyLock::new(|| Point::new(BASE).expect("the base point"));
 static ODD_BASE_MULTIPLES: LazyLock<Vec<Addend>> = LazyLock::new(|| BASE_POINT.odd_multiples(32));
-static BASE_MULTIPLES: LazyLock<Vec<Addend>> = LazyLock::new(|| {
-    let step = Addend::new(&BASE_POINT);
-    let multiples = std::iter::successors(Some(Point::IDENTITY), |point| Some(point.adding(&step, false)));
-    multiples.take(16).map(|point| Addend::new(&point)).collect()
+static BASE_TABLES: LazyLock<(Vec<AffineAddend>, AffineAddend)> = LazyLock::new(|| {
+    let mut points = Vec::with_capacity(BASE_CHUNKS * BASE_DIGITS + 1);
+    let mut base = *BASE_POINT;
+    for _ in 0..BASE_CHUNKS {
+        let step = Addend::new(&base);
+        let mut current = base;
+        points.push(current);
+        for _ in 1..BASE_DIGITS {
+            current = current.adding(&step, false);
+            points.push(current);
+        }
+        base = current.doubled(false);
+        for _ in 0..11 {
+            base = base.doubled(false);
+        }
+        base = base.doubled(true);
+    }
+    points.push(base);
+    let mut addends = affine_addends(&points);
+    let carry = addends.pop().expect("the carry point");
+    (addends, carry)
 });
+
+#[derive(Clone, Copy)]
+struct AffineAddend {
+    sum: Field,
+    difference: Field,
+    scaled_t: Field,
+}
+
+impl AffineAddend {
+    const IDENTITY: Self = Self { sum: Field::ONE, difference: Field::ONE, scaled_t: Field::ZERO };
+
+    fn replace(&mut self, other: &Self, mask: u64) {
+        self.sum.replace(&other.sum, mask);
+        self.difference.replace(&other.difference, mask);
+        self.scaled_t.replace(&other.scaled_t, mask);
+    }
+
+    fn negate(&mut self, mask: u64) {
+        let old_sum = self.sum;
+        self.sum.replace(&self.difference, mask);
+        self.difference.replace(&old_sum, mask);
+        let negated_t = Field::ZERO - self.scaled_t;
+        self.scaled_t.replace(&negated_t, mask);
+    }
+}
+
+fn affine_addends(points: &[Point]) -> Vec<AffineAddend> {
+    let two_d = CONSTANTS.coefficient + CONSTANTS.coefficient;
+    let mut product = Field::ONE;
+    let mut before = Vec::with_capacity(points.len());
+    for point in points {
+        before.push(product);
+        product = product * point.z;
+    }
+    let mut inverse = product.inverse();
+    let mut addends = Vec::with_capacity(points.len());
+    for (point, before) in points.iter().zip(before).rev() {
+        let z_inv = inverse * before;
+        inverse = inverse * point.z;
+        let x = point.x * z_inv;
+        let y = point.y * z_inv;
+        addends.push(AffineAddend { sum: y + x, difference: y - x, scaled_t: x * y * two_d });
+    }
+    addends.reverse();
+    addends
+}
 
 #[derive(Clone, Copy)]
 struct Addend {
@@ -42,13 +108,6 @@ impl Addend {
             double_z: point.z + point.z,
             scaled_t: point.t * (coefficient + coefficient),
         }
-    }
-
-    fn replace(&mut self, other: &Self, mask: u64) {
-        self.sum.replace(&other.sum, mask);
-        self.difference.replace(&other.difference, mask);
-        self.double_z.replace(&other.double_z, mask);
-        self.scaled_t.replace(&other.scaled_t, mask);
     }
 }
 
@@ -118,17 +177,46 @@ impl Point {
         multiples.take(count).map(|point| Addend::new(&point)).collect()
     }
 
+    fn adding_affine(&self, other: &AffineAddend) -> Self {
+        let (a, b) = (self.y.minus(self.x) * other.difference, self.y.plus(self.x) * other.sum);
+        let (c, d) = (self.t * other.scaled_t, self.z.plus(self.z));
+        let (e, h, f, g) = (b.minus(a), b.plus(a), d.minus(c), d.plus(c));
+        Self { x: e * f, y: g * h, z: f * g, t: e * h }
+    }
+
     pub fn base_by_secret(scalar: &[u64; 4]) -> Self {
-        let multiples = &*BASE_MULTIPLES;
-        (0..64).rev().fold(Self::IDENTITY, |sum, place| {
-            let digit = scalar[place / 16] >> (place % 16 * 4) & 15;
-            let mut addend = multiples[0];
-            for (index, multiple) in (0..).zip(multiples).skip(1) {
-                let other: u64 = index ^ digit;
-                addend.replace(multiple, black_box(((other | other.wrapping_neg()) >> 63).wrapping_sub(1)));
+        let (tables, carry_point) = &*BASE_TABLES;
+        let mut digits = [0i8; 64];
+        let mut carry = 0u64;
+        for (place, digit) in digits.iter_mut().enumerate() {
+            let raw = (scalar[place / 16] >> (place % 16 * 4) & 15) + carry;
+            carry = (raw + 8) >> 4;
+            *digit = (raw as i64 - (carry as i64) * 16) as i8;
+        }
+        let mut sum = Self::IDENTITY;
+        for step in (0..4).rev() {
+            if step < 3 {
+                sum = sum.doubled(false).doubled(false).doubled(false).doubled(true);
             }
-            sum.doubled(false).doubled(false).doubled(false).doubled(true).adding(&addend, false)
-        })
+            for chunk in 0..BASE_CHUNKS {
+                let signed = digits[chunk * 4 + step];
+                let negative = (signed >> 7) as u64;
+                let magnitude = ((signed as i64 ^ negative as i64) - negative as i64) as u64;
+                let table = &tables[chunk * BASE_DIGITS..(chunk + 1) * BASE_DIGITS];
+                let mut addend = AffineAddend::IDENTITY;
+                for (index, multiple) in (1..).zip(table) {
+                    let other: u64 = index ^ magnitude;
+                    addend.replace(multiple, black_box(((other | other.wrapping_neg()) >> 63).wrapping_sub(1)));
+                }
+                addend.negate(black_box(negative));
+                sum = sum.adding_affine(&addend);
+            }
+        }
+        let mut tail = AffineAddend::IDENTITY;
+        tail.replace(carry_point, black_box(carry.wrapping_neg()));
+        sum = sum.adding_affine(&tail);
+        crate::wipe::wipe(&mut digits);
+        sum
     }
 
     pub fn base_multiple_plus(scalar: &[u64; 4], other: &Self, other_scalar: &[u64; 4]) -> Self {
