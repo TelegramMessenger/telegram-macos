@@ -276,8 +276,15 @@ impl<'a> Replay<'a> {
     fn tell(&mut self, event: Event) -> Result<(), String> {
         let mut order = self.step(event);
         while order != Order::Rest {
+            let is_last = match &self.side {
+                Side::Listener(session) => session.is_done(),
+                Side::Viewer(viewer) => viewer.is_done(),
+            };
             self.carry(order)?;
             order = self.step(told(Told::Continue { quality: None }));
+            if is_last && order != Order::Rest {
+                return Err(format!("line {}: {order:?} after the last order", self.at));
+            }
         }
         Ok(())
     }
