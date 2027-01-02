@@ -9,7 +9,7 @@ use crate::bounds::Bounds;
 use crate::line::Lines;
 use crate::matrix::Matrix;
 use crate::number::{Reach, next_number, number, pixels, starts_number};
-use crate::scan::{byte, starts};
+use crate::scan::{byte, starts_in_any_case};
 use std::f32::consts::PI;
 use std::rc::Rc;
 
@@ -187,7 +187,7 @@ impl<'a> Painter<'a> {
             return None;
         }
         let orient = self.tree.attribute(target, Name::Orient).unwrap_or_default();
-        let automatic = starts(orient, 0, b"auto");
+        let automatic = starts_in_any_case(orient, 0, b"auto");
         let turn = if automatic {
             if slot == 0 && orient.eq_ignore_ascii_case(b"auto-start-reverse") { 180.0 } else { 0.0 }
         } else {
