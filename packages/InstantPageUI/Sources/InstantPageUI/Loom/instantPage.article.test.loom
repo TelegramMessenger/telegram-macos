@@ -45,6 +45,66 @@ test "table references scroll from the first row below the title" {
     expectCall("scroll.to", args: ["t", "top", false, -5], count: 1)
 }
 
+test "a closed section reveals its bold body only after expansion" {
+    set(expanded: [:], doc: ["blocks": [
+        ["path": [], "kind": "details", "details": 0, "expanded": false, "runs": [["text": "Section"]]],
+        ["path": [["kind": "details", "details": 0, "expanded": false]], "runs": [["text": "before quoted passage after", "bold": true]]]
+    ]])
+    expect(count(visibleBlocks()) == 1)
+    handle("toggleDetails", args: [0, false])
+    expect(count(visibleBlocks()) == 2)
+    expect(visibleBlocks()[1].runs[0].text == "before quoted passage after")
+    expect(visibleBlocks()[1].runs[0].bold == true)
+}
+
+test "nested parents open in order without revealing the unrelated body" {
+    set(expanded: [:], doc: ["blocks": [
+        ["path": [], "kind": "details", "details": 0, "expanded": false, "runs": [["text": "Outer"]]],
+        ["path": [["kind": "details", "details": 0, "expanded": false]], "kind": "details", "details": 1, "expanded": false, "runs": [["text": "Inner"]]],
+        ["path": [["kind": "details", "details": 0, "expanded": false], ["kind": "details", "details": 1, "expanded": false]], "runs": [["text": "deep quote"]]],
+        ["path": [], "kind": "details", "details": 2, "expanded": false, "runs": [["text": "Unrelated"]]],
+        ["path": [["kind": "details", "details": 2, "expanded": false]], "runs": [["text": "other text"]]]
+    ]])
+    handle("toggleDetails", args: [0, false])
+    expect(count(visibleBlocks()) == 3)
+    expect(visibleBlocks()[1].runs[0].text == "Inner")
+    expect(visibleBlocks()[2].runs[0].text == "Unrelated")
+    handle("toggleDetails", args: [1, false])
+    expect(count(visibleBlocks()) == 4)
+    expect(visibleBlocks()[2].runs[0].text == "deep quote")
+    expect(visibleBlocks()[3].runs[0].text == "Unrelated")
+}
+
+test "expanding nested details preserves another open section" {
+    set(expanded: ["2": true], doc: ["blocks": [
+        ["path": [], "kind": "details", "details": 0, "expanded": false, "runs": [["text": "Outer"]]],
+        ["path": [["kind": "details", "details": 0, "expanded": false]], "kind": "details", "details": 1, "expanded": false, "runs": [["text": "Inner"]]],
+        ["path": [["kind": "details", "details": 0, "expanded": false], ["kind": "details", "details": 1, "expanded": false]], "runs": [["text": "target"]]],
+        ["path": [], "kind": "details", "details": 2, "expanded": false, "runs": [["text": "Other"]]],
+        ["path": [["kind": "details", "details": 2, "expanded": false]], "runs": [["text": "already open"]]]
+    ]])
+    expect(count(visibleBlocks()) == 3)
+    expect(visibleBlocks()[2].runs[0].text == "already open")
+    handle("toggleDetails", args: [0, false])
+    handle("toggleDetails", args: [1, false])
+    expect(count(visibleBlocks()) == 5)
+    expect(visibleBlocks()[2].runs[0].text == "target")
+    expect(visibleBlocks()[4].runs[0].text == "already open")
+}
+
+test "a section that starts open can be closed and reopened" {
+    set(expanded: [:], doc: ["blocks": [
+        ["path": [], "kind": "details", "details": 0, "expanded": true, "runs": [["text": "Section"]]],
+        ["path": [["kind": "details", "details": 0, "expanded": true]], "runs": [["text": "target"]]]
+    ]])
+    handle("toggleDetails", args: [0, true])
+    expect(count(visibleBlocks()) == 1)
+    expect(visibleBlocks()[0].runs[0].text == "Section")
+    handle("toggleDetails", args: [0, true])
+    expect(count(visibleBlocks()) == 2)
+    expect(visibleBlocks()[1].runs[0].text == "target")
+}
+
 test "mergeDetails fixtures 1" {
     expect(mergeDetails([:], [:]) == [:])
     expect(mergeDetails([:], ["0": true]) == ["0": true])
@@ -630,4 +690,37 @@ test "the mark of a slideshow belongs to the slide that is shown" {
     handle("page", args: ["s0", 1])
     tap("media_slide_1_link")
     expectCall("ui.publish", args: [["openUrl", "https://example.org/second", "", "urlProgress"]], count: 1)
+}
+
+test "opening details around a list never renumbers its sibling" {
+    set(expanded: [:], doc: ["blocks": [
+        ["path": [], "title": "Outer", "details": 0],
+        ["path": [["kind": "details", "details": 0, "expanded": false], ["kind": "item"]], "title": "Inner", "details": 1],
+        ["path": [["kind": "details", "details": 0, "expanded": false], ["kind": "item"], ["kind": "details", "details": 1, "expanded": false]], "title": "target"],
+        ["path": [], "title": "Sibling", "details": 2],
+        ["path": [["kind": "details", "details": 2, "expanded": false]], "title": "sibling"]
+    ]])
+    expect(count(visibleBlocks()) == 2)
+    expect(visibleBlocks()[0].details == 0)
+    expect(visibleBlocks()[1].details == 2)
+    handle("toggleDetails", args: [0, false])
+    expect(count(visibleBlocks()) == 3)
+    expect(visibleBlocks()[0].details == 0)
+    expect(visibleBlocks()[1].details == 1)
+    expect(visibleBlocks()[2].details == 2)
+}
+
+test "a contact is underlined without underlining the following period" {
+    set(doc: ["fonts": ["paragraph": ["size": 17, "weight": "regular"]], "colors": ["link": "#007ee5"], "blocks": [
+        ["text": "mail", "link": "mailto:name@example.com", "contact": true], ["text": "."],
+        ["text": "phone", "link": "tel:+123", "contact": true], ["text": "."],
+        ["text": "name@example.com", "link": "mailto:name@example.com"], ["text": "."]
+    ]])
+    expect(articleSpans(doc.blocks, "paragraph")[0].underline == true)
+    expect(articleSpans(doc.blocks, "paragraph")[1].underline == false)
+    expect(articleSpans(doc.blocks, "paragraph")[1].link == nil)
+    expect(articleSpans(doc.blocks, "paragraph")[2].underline == true)
+    expect(articleSpans(doc.blocks, "paragraph")[3].link == nil)
+    expect(articleSpans(doc.blocks, "paragraph")[4].underline == false)
+    expect(articleSpans(doc.blocks, "paragraph")[5].link == nil)
 }
