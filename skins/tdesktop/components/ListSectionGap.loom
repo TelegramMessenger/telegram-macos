@@ -1,1 +1,1 @@
-component ListSectionGap() { Rect().frame(height: sectionGap).fillWidth().background(.highlight) }
+component ListSectionGap() { Rect().frame(height: 8).fillWidth().background("divider") }

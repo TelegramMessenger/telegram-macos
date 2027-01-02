@@ -69,19 +69,19 @@ func editPeerColorsWidth(colors) = count(colors) == 0 ? 24 : (count(colors) - 1)
 
 func manageActionLayout(r) {
     let destructive = r.editor == "leave"
-    let x = destructive ? 25 : 66
-    let available = max(1, r.layoutWidth - x - 25)
+    let x = destructive ? 25 : 60
+    let available = max(1, r.layoutWidth - x - 22)
     let name = r.editor == "color" ? trim(r.sampleName ?? "") : ""
     let sample = name == "" ? nil : ["text": name, "ink": r.swatches[0].main ?? "accent", "w": min(available * 0.5, 16 + ceil(text.measure(name, ["size": 13, "weight": "semibold"])[0]))]
     let accessory = r.toggle != nil ? 44 : sample != nil ? sample.w + 8 :
         r.countText != nil ? editCountSize(r.countText).w + 8 : r.loading != nil ? 28 : 0
-    let detail = r.detail == nil ? nil : editLabel(r.detail, 14, "accent", available * 0.5, "regular", 1)
+    let detail = r.detail == nil ? nil : editLabel(r.detail, 13, "accent", available * 0.5, "regular", 1)
     let width = available - accessory - (detail == nil ? 0 : detail.w + 10)
-    let title = editLabel(r.name, 14, r.editor == "autotranslate" ? "rowText" : r.nameInk, width, "regular", 1)
+    let title = editLabel(r.name, 13, r.editor == "autotranslate" || (r.enabled != false && r.nameInk == "text") ? "rowText" : r.nameInk, width, "regular", 1)
     let icon = destructive ? nil : ["image": editActionIcons[r.editor] ?? r.editor, "width": 24, "height": 24]
     let toggle = r.toggle == nil ? nil : [...r.toggle, "x": r.layoutWidth - 59, "y": round((r.height - 20) / 2)]
     return [...r, "label": r.label ?? editActionLabel(r), "pressColor": "highlight", "icon": icon, "toggle": toggle,
-        "leftInset": 25, "rightInset": 25, "sample": sample, "swatches": nil, "boostLevel": nil, "locked": r.editor == "autotranslate" && r.boostLevel != nil, "title": [...title, "x": x, "y": round((r.height - title.h) / 2) + 1],
+        "leftInset": 20, "rightInset": 22, "sample": sample, "swatches": nil, "boostLevel": nil, "locked": r.editor == "autotranslate" && r.boostLevel != nil, "title": [...title, "x": x, "y": round((r.height - title.h) / 2) + 1],
         "value": detail == nil ? nil : [...detail, "y": round((r.height - detail.h) / 2) + 1],
         "swatchAlpha": r.enabled == false ? 0.7 : 1,
         "accessibilityValue": r.accessibilityValue ?? r.detail ?? r.countText, "next": nil, "border": nil, "topRadius": 0, "bottomRadius": 0]
@@ -380,7 +380,7 @@ component ManageTitle(field, text, id, saving) {
                     .onTap { ui.insertEmoji(id, id + "Emoji") }.id(id + "Emoji").disabled(saving == true)
             }.fillWidth()
         }
-    }.margin(leading: 133, top: 23, trailing: 24)
+    }.margin(leading: 128, top: 23, trailing: 22)
 }
 
 component EditCard(pressedValue, data, firstName, lastName, note, noteEntities, title, about) {
@@ -423,10 +423,10 @@ component EditCard(pressedValue, data, firstName, lastName, note, noteEntities, 
                 if field != nil {
                     VStack(spacing: 0) {
                         ProfileEditorInput(text: about, placeholder: l10n("PeerInfo.Manage.Description"), palette: colors)
-                            .rich(["measurementWidth": "available", "transforms": false]).frame(minHeight: 20, maxHeight: 160)
+                            .rich(["measurementWidth": "available", "transforms": false]).frame(minHeight: 20, maxHeight: 134)
                             .lineLimit(28).limit(editTextLimit(field)).id(data.key + field.id).fillWidth().disabled(data.saving == true)
                             .onChange { emit("input", field.id, about) }.onTap { emit("submit", field.id) }
-                    }.margin(leading: 24, top: 10, trailing: 24, bottom: 11).id(data.key + "info")
+                    }.margin(leading: 22, top: 10, trailing: 22, bottom: 11).id(data.key + "info")
                 } else {
                     Spacer().frame(height: 1)
                 }

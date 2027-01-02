@@ -61,7 +61,7 @@ func editedDay(t) {
     return suggestedDay == nil ? localStart(pickedDay) : (momentOf(today, t) > app.now() ? today : localStart(suggestedDay))
 }
 func pickerWidth() = mode == "date" ? 135 : 120
-func dayWidth() = max(pickerWidth(), text.measure(day.title, ["size": 13], 1000, 1)[0] + 12)
+func dayWidth() = max(pickerWidth(), text.measure(day.title, ["size": chatDateCalendar == 1 ? 14 : 13], 1000, 1)[0] + 12)
 func periods() = [nil, 86400, 604800, 1209600, 2592000, 7862400, 15724800, 31536000]
 func periodTitles() = [
     l10n("DateSelector.Schedule.Repeat.Never"),
