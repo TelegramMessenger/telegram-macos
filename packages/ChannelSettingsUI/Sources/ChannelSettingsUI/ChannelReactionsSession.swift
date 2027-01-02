@@ -14,6 +14,7 @@ import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import TelegramMediaImages
+import TelegramMediaResources
 import TelegramUtils
 
 final class ChannelReactionsSession: LoomBoundLibrary, LoomPageBackend {
@@ -21,9 +22,7 @@ final class ChannelReactionsSession: LoomBoundLibrary, LoomPageBackend {
 
     private let context: any AccountContextProtocol
     private let peerId: EnginePeer.Id
-    private let builtins: [Int64: MessageReaction.Reaction]
     private let paidId = ChannelReactionsSession.paidReactionFile.fileId.id
-    private let paidPickerId: Int64?
     private let opening: LoomScreenArguments
     private let boostRequest = MetaDisposable()
     private var picker: (any EmojiPicker)?
@@ -34,9 +33,6 @@ final class ChannelReactionsSession: LoomBoundLibrary, LoomPageBackend {
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let peerId = arguments.peer() ?? arguments.peer("peer") else { return nil }
         (self.context, self.peerId, opening) = (context, peerId, arguments)
-        let reactions = (arguments.native("availableReactions") ?? context.reactions.available)?.reactions ?? []
-        builtins = Dictionary(reactions.map { ($0.activateAnimation.fileId.id, $0.value) }, uniquingKeysWith: { first, _ in first })
-        paidPickerId = reactions.first(where: { $0.value == .stars })?.activateAnimation.fileId.id
     }
 
     func bind(_ screen: inout LoomScreenConfiguration) {
@@ -113,7 +109,7 @@ final class ChannelReactionsSession: LoomBoundLibrary, LoomPageBackend {
     }
 
     private func selectedIds(_ selected: Value) -> [Int64] {
-        (selected.asList ?? []).compactMap { Int64($0.text).map { $0 == paidId ? (paidPickerId ?? $0) : $0 } }
+        (selected.asList ?? []).compactMap { Int64($0.text) }
     }
 
     private func handle(_ command: String, args: [Value], call: LoomCall) {
@@ -126,9 +122,8 @@ final class ChannelReactionsSession: LoomBoundLibrary, LoomPageBackend {
                 picker = AppActions.perform(.featureEmojiPicker, context, ("channelReactions", peerId, selectedIds(args[2]), { [weak self] sticker, _ in
                     guard let self else { return }
                     let file = sticker.file._parse(), id = file.fileId.id
-                    let customEmojiText = file.attributes.compactMap { if case let .CustomEmoji(_, _, alt, _) = $0 { return alt }; return nil }.first
                     self.pickedFiles[id] = file
-                    self.picked?(id, self.builtins[id]?.string ?? customEmojiText ?? file.stickerText ?? clown)
+                    self.picked?(id, file.customEmojiText ?? file.stickerText ?? clown)
                 })) ?? nil
             }
             guard let picker else { return }

@@ -37,6 +37,7 @@ state forumInfo = nil from peers.forum(peer)
 state me = nil from account.me()
 state freeTopicEmoji = [] from stickers.topicEmoji()
 state pickerReady = false
+state pickerSelection = nil
 state editor = ["ready": false]
 state bar = ["title": "ForumTopic.Done.New", "enabled": false]
 state canSave = false
@@ -90,19 +91,24 @@ func iconSpec() = icon.kind == "emoji" ? "emoji:" + icon.fileId : icon.kind == "
 func originalIconRecord() = general ? ["kind": "general", "fileId": "", "color": 0, "title": ""]
     : originalIcon != "" ? ["kind": "emoji", "fileId": originalIcon, "color": 0, "title": ""]
     : ["kind": "letter", "fileId": "", "color": originalColor, "title": name]
-func pickerSpec() = icon.kind == "letter" ? "letter:" + str(icon.color) + ":" + name : "emoji:" + icon.fileId
+func pickerSpec() = icon.kind == "letter"
+    ? ["kind": "letter", "color": icon.color, "title": name]
+    : ["kind": "emoji", "fileId": icon.fileId]
 
 on syncPicker() {
     if !general {
         let spec = pickerSpec()
-        let run = iconAppearRun
-        let retained = shownIcon.frame ?? previousIcon.frame
-        try {
-            let key = await ui.request(retained == nil ? ["syncPicker", spec] : ["syncPicker", spec, retained])
-            if run == iconAppearRun && pendingIcon?.run == run && key != nil && key != "" {
-                pendingIcon = [...pendingIcon, "frame": key]
-            }
-        } catch _ {}
+        if spec != pickerSelection {
+            pickerSelection = spec
+            let run = iconAppearRun
+            let retained = shownIcon.frame ?? previousIcon.frame
+            try {
+                let key = await ui.request(retained == nil ? ["syncPicker", spec] : ["syncPicker", spec, retained])
+                if run == iconAppearRun && pendingIcon?.run == run && key != nil && key != "" {
+                    pendingIcon = [...pendingIcon, "frame": key]
+                }
+            } catch _ {}
+        }
     }
 }
 

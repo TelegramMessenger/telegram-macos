@@ -45,8 +45,8 @@ class ChannelInfoArguments<Context: AccountContextProtocol>: PeerInfoManagedArgu
 
     override func openReactions(_ allowed: PeerAllowedReactions?, available: AvailableReactions?, maximum: Int32?, paid: Bool?) {
         manageStep?(.openReactions)
-        guard let available else { return }
-        LoomScreens.open("channel.reactions", context: context, native: ["peerId": peerId, "allowed": allowed as Any, "availableReactions": available, "maximum": maximum as Any, "paid": paid as Any], presentation: .modal)
+        guard available != nil else { return }
+        LoomScreens.open("channel.reactions", context: context, native: ["peerId": peerId, "allowed": allowed as Any, "maximum": maximum as Any, "paid": paid as Any], presentation: .modal)
     }
 
     func stats(_ datacenterId: Int32, monetization: Bool, stars: Bool) {
