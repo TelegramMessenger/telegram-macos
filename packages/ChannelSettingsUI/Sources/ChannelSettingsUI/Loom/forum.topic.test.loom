@@ -533,3 +533,11 @@ test "a window closed and opened again still does not send a second time" {
     expect(purpose == "edit" && threadId == "9" && !saving)
     expectCall("navigate.openTopic", count: 1)
 }
+
+test "a refused Done with a blank name moves the keyboard to the name" {
+    set(purpose: "edit", titleKey: "ForumTopic.Title.Edit", originalName: "News", name: "  ")
+    handle("done")
+    expectCall("peers.editForumTopic", count: 0)
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("ui.focus", args: ["name"], count: 1)
+}

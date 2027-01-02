@@ -285,6 +285,7 @@ on done() {
             }
         } else if edited() {
             ui.shake("name")
+            ui.focus("name")
         }
     }
 }
