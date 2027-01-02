@@ -154,7 +154,10 @@ fn starts(text: &str, prefix: &str) -> bool {
 }
 
 pub(crate) fn is_link(text: &str) -> bool {
-    ["t.me/bg/", "https://t.me/bg/", "http://t.me/bg/"].iter().any(|prefix| starts(text, prefix))
+    ["t.me/bg/", "https://t.me/bg/", "http://t.me/bg/"].iter().any(|prefix| {
+        text.get(..prefix.len()).is_some_and(|head| head.eq_ignore_ascii_case(prefix))
+            && cluster_end(text, prefix.len() - 1) == prefix.len()
+    })
 }
 
 /// `PlatformColor(hexString:)`, which reads a wallpaper's color more freely than a color of the list.
