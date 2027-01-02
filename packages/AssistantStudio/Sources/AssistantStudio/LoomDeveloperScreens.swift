@@ -1,5 +1,6 @@
 import Foundation
 import LoomCore
+import LoomTools
 import LoomUI
 
 public struct LoomDeveloperScreen: Equatable {
@@ -8,14 +9,6 @@ public struct LoomDeveloperScreen: Equatable {
     public let note: String?
     public let overridden: Bool
     public let refusal: String?
-
-    public init(id: String, group: String, note: String? = nil, overridden: Bool, refusal: String?) {
-        self.id = id
-        self.group = group
-        self.note = note
-        self.overridden = overridden
-        self.refusal = refusal
-    }
 
     public var file: String { id + ".loom" }
 }
@@ -334,7 +327,7 @@ public final class LoomDeveloperScreenRunner: LoomDeveloperKindRunner {
             "Override: \(screen.overridden ? "applied" : "none, the bundled screen is shown"). Run state: \(phase(of: key).rawValue).",
         ]
         if let refusal = screen.refusal { lines.append("This screen can't be changed: \(refusal)") }
-        if hasDraft(key), let applied = host.source(of: id), let diff = LoomTextMerge.unifiedDiff(from: applied, to: text(key), name: file) {
+        if hasDraft(key), let applied = host.source(of: id), case let diff = LoomPortableAST.shortDiff(from: applied, to: text(key), name: id), !diff.isEmpty {
             lines.append("Change not applied yet:\n" + String(diff.prefix(4000)))
         }
         lines += LoomDeveloperRunner.errorLines(diagnostics, log: log)

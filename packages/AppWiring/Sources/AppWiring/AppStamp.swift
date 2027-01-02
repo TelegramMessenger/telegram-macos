@@ -1,6 +1,6 @@
 import Foundation
 import LoomCore
-import LoomUI
+import LoomUpdates
 
 public struct AppStamp {
     public let flavour: String?, abi: String?, build: String?, publicKey: String?
@@ -20,7 +20,7 @@ public struct AppStamp {
             let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
             return "\((path as NSString).lastPathComponent):\(Int64(modified)):\(size)"
         }
-        return "unstamped-\(Document.formatVersion)-" + LoomOverrideRecord.sha256(stamps.joined(separator: ","))
+        return "unstamped-\(Document.formatVersion)-" + LoomUpdateFormat.sha256(Data(stamps.joined(separator: ",").utf8))
     }
 
     public func customizations(in folder: URL) -> URL {

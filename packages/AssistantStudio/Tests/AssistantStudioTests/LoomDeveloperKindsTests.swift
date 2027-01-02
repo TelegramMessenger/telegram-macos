@@ -111,6 +111,9 @@ final class LoomDeveloperKindsTests: XCTestCase {
         XCTAssertTrue(runner.hasDraft(key))
         XCTAssertEqual(try liveTitle("demo.counter"), "Live")
         XCTAssertTrue(runner.assistantContext(key, file: "demo.counter.loom", dirty: false)?.contains("Change not applied yet") == true)
+        try runner.save(key, text: edited.replacingOccurrences(of: "Edited", with: "Live"), byAssistant: true)
+        XCTAssertTrue(runner.hasDraft(key))
+        XCTAssertEqual(runner.assistantContext(key, file: "demo.counter.loom", dirty: false)?.contains("Change not applied yet"), false)
         runner.discardDraft(key)
         XCTAssertEqual(try liveTitle("demo.counter"), "Live")
 

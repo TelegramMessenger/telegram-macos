@@ -200,9 +200,9 @@ private func localAgentMacLocation() -> Signal<LocalAgentMacLocationResult, NoEr
 
 private func localAgentLoomApplied(_ context: any AccountContextProtocol, _ change: LocalAgentLoomChange) {
     let title = LoomScreenController.visible.first { $0.screenId == change.id }.map { $0.titleText ?? $0.defaultBarTitle } ?? ""
-    let history = try? LoomAgentScreens.tools?.host.history(id: change.id)
-    let shown = history.flatMap { h in h.versions.first { $0.version == h.current } }
-    let summary = shown.map { $0.request.isEmpty ? $0.summary : $0.request } ?? ""
+    let history = LoomAgentScreens.tools?.call("loom_history", ["id": change.id]) ?? [:]
+    let shown = (history["versions"] as? [[String: Any]])?.dropFirst().first { $0["version"] as? Int == history["current"] as? Int }
+    let summary = ["request", "summary"].compactMap { shown?[$0] as? String }.first { !$0.isEmpty } ?? ""
     AIAssistantChats.shared(context: context).designChanged(change, title: title, summary: summary)
 }
 
@@ -1574,7 +1574,7 @@ enum LoomAgentScreens {
 
     static func perform(_ name: String, _ params: [String: Any], completion: @escaping ([String: Any]) -> Void) {
         let run = { DispatchQueue.main.async { completion(name == "loom_design_review" ? designReview(params) : call(name, params)) } }
-        guard !LocalAgentActionDispatcher.loomToolsWithoutSources.contains(name), params["id"] as? String != LoomOverrideHistory.componentsID else { return run() }
+        guard !LocalAgentActionDispatcher.loomToolsWithoutSources.contains(name), params["id"] as? String != "components" else { return run() }
         DispatchQueue.main.async {
             loomScreenUpdates.prepareSources { problem in
                 guard let problem else { return run() }
