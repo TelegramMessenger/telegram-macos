@@ -128,7 +128,9 @@ on slid() {
 }
 
 on key(name, modifiers, repeated) {
-    if name == "left" && !destroying {
+    if count(modifiers ?? []) > 0 {
+        ui.pass()
+    } else if name == "left" && !destroying {
         if !repeated { step(-0.25) }
     } else if name == "right" && !destroying {
         if !repeated { step(0.25) }
