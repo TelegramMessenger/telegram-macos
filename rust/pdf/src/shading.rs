@@ -249,7 +249,18 @@ impl<'a> Shading<'a> {
                 let bytes = file.data(&stream)?;
                 let mesh = Mesh::read(ty, &bytes, values, file, &source)?;
                 back?;
-                Kind::Mesh(mesh.paint(matrix, width, height, clear, &mut file.budget)?)
+                if source.function.is_none() {
+                    Kind::Mesh(mesh.paint(matrix, width, height, clear, &mut file.budget)?)
+                } else {
+                    let decode = file.numbers(values.get("Decode"))?;
+                    let (low, high) = (*decode.get(4)?, *decode.get(5)?);
+                    let colors: [Color; 256] = std::array::from_fn(|i| {
+                        source.color(&[low + (high - low) * i as f64 / 255.], &mut file.budget)
+                    });
+                    let mut sheet = mesh.paint(matrix, width, height, [0.; 4], &mut file.budget)?;
+                    sheet.look_up(&colors, clear);
+                    Kind::Mesh(sheet)
+                }
             }
             _ => return None,
         };

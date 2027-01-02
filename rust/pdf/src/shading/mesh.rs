@@ -66,6 +66,11 @@ impl Reader<'_, '_> {
     }
 
     fn color(&mut self, budget: &mut Budget<'_>) -> Color {
+        if self.source.function.is_some() {
+            let share = f64::from(bits(self.data, self.at, self.component)) / ((1u64 << self.component) - 1) as f64;
+            self.at += self.component;
+            return [share as f32, 0., 0., 0.];
+        }
         let mut values = [0.; 32];
         let input = &mut values[..self.count];
         for (i, value) in input.iter_mut().enumerate() {
@@ -325,6 +330,17 @@ impl Sheet {
     #[cfg(test)]
     pub(super) fn pixels(&self) -> &[Color] {
         &self.pixels
+    }
+
+    pub(super) fn look_up(&mut self, colors: &[Color; 256], clear: Color) {
+        for pixel in &mut self.pixels {
+            *pixel = if pixel[3] > 0. {
+                let [red, green, blue, _] = colors[(pixel[0] * 255. + 0.5) as u8 as usize];
+                [red, green, blue, 1.]
+            } else {
+                clear
+            };
+        }
     }
 
     pub(super) fn row(&self, x: usize, y: usize, out: &mut [Color], clear: Color) {
