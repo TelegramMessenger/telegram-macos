@@ -172,6 +172,40 @@ fn a_door_in_a_flat_usd_wall_stays_open() {
 }
 
 #[test]
+fn a_usd_plane_is_a_two_sided_rectangle() {
+    for (axis, normal, size) in
+        [("X", [1.0, 0.0, 0.0], [0.0, 6.0, 4.0]), ("Y", [0.0, 1.0, 0.0], [4.0, 0.0, 6.0]), ("Z", [0.0, 0.0, 1.0], [4.0, 6.0, 0.0])]
+    {
+        let payload = usda(&format!(
+            "def Plane \"floor\" {{\n uniform token axis = \"{axis}\"\n double width = 4\n double length = 6\n}}\n"
+        ));
+        let mesh = &payload.meshes[0];
+        for side in 0..3 {
+            let values = mesh.positions.iter().skip(side).step_by(3);
+            let low = values.clone().copied().fold(f32::MAX, f32::min);
+            let high = values.copied().fold(f32::MIN, f32::max);
+            assert_eq!((low, high), (-size[side] / 2.0, size[side] / 2.0));
+        }
+        assert!(mesh.normals.chunks(3).all(|found| found == normal));
+        let turn: f32 = mesh
+            .indices
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|face| {
+                let [a, b, c] = face.map(|corner| &mesh.positions[corner as usize * 3..][..3]);
+                let (u, v) = ([0, 1, 2].map(|i| b[i] - a[i]), [0, 1, 2].map(|i| c[i] - a[i]));
+                let cross = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+                (0..3).map(|i| cross[i] * normal[i]).sum::<f32>() / 2.0
+            })
+            .sum();
+        close(turn, 24.0, 1e-5);
+        assert!(payload.materials[mesh.material as usize].double_sided);
+    }
+    close(area(&usda("def Plane \"floor\" {}\n").meshes[0]), 4.0, 1e-6);
+}
+
+#[test]
 fn polygons_and_strips_are_triangulated() {
     let points = "0 0 0\n1 0 0\n1 1 0\n0 1 0\n0.5 2 0\n";
     let header =
