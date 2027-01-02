@@ -1,4 +1,5 @@
 use crate::spectrum::{HALF, LANES, Spectrum};
+use std::f64::consts::{LN_2, SQRT_2};
 use std::ops::RangeInclusive;
 
 pub const LENGTH: usize = 2048;
@@ -23,6 +24,43 @@ pub struct Features {
     pending: Vec<f32>,
     used: usize,
     start: f64,
+}
+
+#[inline(always)]
+fn fast_ln1p_core(x: f32) -> f32 {
+    let u = f64::from(x) + 1.0;
+    let bits = u.to_bits();
+    let e0 = ((bits >> 52) as i32) - 1023;
+    let m0 = f64::from_bits((bits & 0x000f_ffff_ffff_ffff) | 0x3ff0_0000_0000_0000);
+    let hi = m0 >= SQRT_2;
+    let exp = e0 + i32::from(hi);
+    let m = if hi { m0 * 0.5 } else { m0 };
+    let r = (m - 1.0) / (m + 1.0);
+    let r2 = r * r;
+    let p = (((((((1.0 / 17.0) * r2 + (1.0 / 15.0)) * r2 + (1.0 / 13.0)) * r2 + (1.0 / 11.0)) * r2 + (1.0 / 9.0)) * r2
+        + (1.0 / 7.0))
+        * r2
+        + (1.0 / 5.0))
+        * r2
+        + (1.0 / 3.0);
+    (exp as f64 * LN_2 + (2.0 * r) * (1.0 + r2 * p)) as f32
+}
+
+#[inline(always)]
+fn fast_ln1p(x: f32) -> f32 {
+    if !(x >= 1e-4 && x <= 1e7) || x.to_bits() == 0x3efd_81ad {
+        return x.ln_1p();
+    }
+    fast_ln1p_core(x)
+}
+
+#[inline(always)]
+fn ln1p_row(roots: [f32; LANES]) -> [f32; LANES] {
+    if roots.iter().all(|&x| x >= 1e-4 && x <= 1e7 && x.to_bits() != 0x3efd_81ad) {
+        roots.map(fast_ln1p_core)
+    } else {
+        roots.map(fast_ln1p)
+    }
 }
 
 impl Features {
@@ -99,22 +137,46 @@ impl Features {
 
     fn frame(&mut self, from: usize) -> Frame {
         self.spectrum.transform(&self.pending[from..from + LENGTH]);
-        let (mut bass, mut all, mut flux) = (0.0, 0.0, 0.0);
+        let (mut bass, mut all, mut flux) = (0.0f32, 0.0f32, 0.0f32);
+        let bass_end = *self.bass.end();
+        let bass_start = *self.bass.start();
+        let top = self.top;
         for (index, powers) in self.spectrum.powers().enumerate() {
+            let base = index * LANES;
             let roots = powers.map(f32::sqrt);
-            for lane in 0..LANES {
-                let bin = index * LANES + lane;
-                if bin == 0 || bin > self.top {
-                    continue;
+            let levels = ln1p_row(roots);
+            if base > 0 && base + LANES - 1 <= top {
+                let prev = &mut self.previous[base..base + LANES];
+                for lane in 0..LANES {
+                    let power = powers[lane];
+                    all += power;
+                    let level = levels[lane];
+                    flux += (level - prev[lane]).max(0.0);
+                    prev[lane] = level;
                 }
-                let power = powers[lane];
-                all += power;
-                if self.bass.contains(&bin) {
-                    bass += power;
+                if base <= bass_end && base + LANES - 1 >= bass_start {
+                    for lane in 0..LANES {
+                        let bin = base + lane;
+                        if bin >= bass_start && bin <= bass_end {
+                            bass += powers[lane];
+                        }
+                    }
                 }
-                let level = roots[lane].ln_1p();
-                flux += (level - self.previous[bin]).max(0.0);
-                self.previous[bin] = level;
+            } else {
+                for lane in 0..LANES {
+                    let bin = base + lane;
+                    if bin == 0 || bin > top {
+                        continue;
+                    }
+                    let power = powers[lane];
+                    all += power;
+                    if bin >= bass_start && bin <= bass_end {
+                        bass += power;
+                    }
+                    let level = levels[lane];
+                    flux += (level - self.previous[bin]).max(0.0);
+                    self.previous[bin] = level;
+                }
             }
         }
         let decibels = |power: f32| 10.0 * (power + 1e-6).log10();
