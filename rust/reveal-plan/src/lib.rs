@@ -120,7 +120,7 @@ impl Track<'_> {
             }
             budgets.push(cursor.saturating_sub(item.start) as i64);
         }
-        if budgets.len() < 2 || !budgets.is_sorted() {
+        if budgets.len() < 2 || budgets.last() == Some(&0) || !budgets.is_sorted() {
             return Vec::new();
         }
         reveal(lines, &budgets)
@@ -245,8 +245,12 @@ pub fn plan(items: &[Item<'_>], size: (f64, f64), streams: Streams<'_>, pieces: 
     let mut history = Vec::new();
     history.try_reserve_exact(items.len() - prefix).map_err(|_| Refusal::Capacity)?;
     history.resize_with(items.len() - prefix, History::default);
-    let paragraph =
-        tracks.first().zip(items.get(prefix)).map_or_else(Vec::new, |(track, item)| track.paragraph(item, &times));
+    let mut paragraphs = Vec::new();
+    paragraphs.try_reserve_exact(items.len() - prefix).map_err(|_| Refusal::Capacity)?;
+    for t in tracks.iter() {
+        let rest = &items[prefix + paragraphs.len()..t.end];
+        paragraphs.extend(rest.iter().map(|item| t.paragraph(item, &times)));
+    }
     let mut first_size = None;
     let mut first_bottom = 0.0;
     let mut delay = None;
@@ -263,7 +267,7 @@ pub fn plan(items: &[Item<'_>], size: (f64, f64), streams: Streams<'_>, pieces: 
                 Some(t.start + count.min(t.cost))
             };
             for i in start..t.end {
-                let prepared = if i == prefix { paragraph.get(index) } else { None };
+                let prepared = paragraphs[i - prefix].get(index);
                 let (state, rect) = cursor.map_or((State::Hidden, None), |c| items[i].at(c, total, prepared));
                 history[i - prefix].record(index == 0, time, state);
                 if let Some(r) = rect {

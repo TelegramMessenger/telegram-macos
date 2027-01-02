@@ -156,6 +156,97 @@ fn the_growing_paragraph_reuses_lines_until_the_first_full_frame() {
 }
 
 #[test]
+fn every_paragraph_of_a_stream_shows_what_a_single_measurement_shows() {
+    use telegram_text_reveal::{Character, reveal};
+
+    let mut seed = 0x2545_f491_4f6c_dd1du64;
+    let mut random = move |limit: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % limit as u64) as usize
+    };
+    for case in 0..3000 {
+        let widths = [0., 1., 2.5, 7.25, 0.1, 3.3, -1., 12.];
+        let glyphs: Vec<Vec<Character>> = (0..24)
+            .map(|_| (0..random(6)).map(|at| Character { width: widths[random(8)], offset: at as f64 }).collect())
+            .collect();
+        let lines: Vec<Vec<Line>> = (0..1 + random(6))
+            .map(|_| {
+                (0..random(5))
+                    .map(|at| Line {
+                        left: 0.,
+                        bottom: 10. * (at + 1) as f64,
+                        visual_right: random(30) as f64,
+                        content: if random(8) == 0 {
+                            Content::Unmeasured { length: random(5) as u32, width: widths[random(6)] }
+                        } else {
+                            Content::Characters(&glyphs[random(24)])
+                        },
+                    })
+                    .collect()
+            })
+            .collect();
+        let mut end = 0;
+        let items: Vec<Item> = lines
+            .iter()
+            .map(|text| {
+                let start = end;
+                end += random(40);
+                let frame = Rect { x: 0., y: 0., width: 100., height: 50. };
+                Item { start, end, frame, kind: Kind::Text(text) }
+            })
+            .collect();
+        let (mut time, mut count) = (0., random(10));
+        let samples: Vec<Sample> = (0..1 + random(20))
+            .map(|_| {
+                time += random(3) as f64;
+                count = if random(10) == 0 { random(end + 2) } else { count + random(12) };
+                Sample { time, count }
+            })
+            .collect();
+        let pieces: Vec<Piece> = (0..items.len()).map(Piece::Text).collect();
+        let mut kept = Vec::new();
+        let mut animations = Vec::new();
+        for (piece, (item, text)) in items.iter().zip(&lines).enumerate() {
+            let mut frames: Vec<Sample> = Vec::new();
+            for (at, sample) in samples.iter().enumerate() {
+                if samples.get(at + 1).is_some_and(|next| next.time == sample.time) {
+                    continue;
+                }
+                let count = if sample.count >= item.end {
+                    i32::MAX as usize
+                } else if sample.count <= item.start {
+                    0
+                } else {
+                    reveal(text, &[(sample.count - item.start) as i64])[0].count
+                };
+                if frames.last().is_none_or(|last| last.count != count) {
+                    frames.push(Sample { time: sample.time, count });
+                }
+            }
+            let first = samples.iter().rfind(|sample| sample.time == samples[0].time).unwrap().count;
+            if first < item.end && first <= item.start {
+                continue;
+            }
+            kept.push(piece);
+            let all_full = samples
+                .iter()
+                .enumerate()
+                .filter(|&(at, sample)| samples.get(at + 1).is_none_or(|next| next.time != sample.time))
+                .all(|(_, sample)| sample.count >= item.end);
+            if !all_full {
+                animations.push(Animation { piece, frames });
+            }
+        }
+        let decision = plan(&items, (100., 60.), Streams::Main(&samples), &pieces).unwrap();
+        let Decision::Show(shown) = decision else { panic!("{case}") };
+        assert_eq!(shown.kept, kept, "{case}");
+        assert_eq!(shown.animations, animations, "{case}");
+    }
+}
+
+#[test]
 fn nested_table_refresh_keeps_the_first_bottom_separate_from_padding() {
     let rows = [Row { start: 2, bottom: 8. }, Row { start: 7, bottom: 19. }];
     let frame = Rect { x: 4., y: 5., width: 26., height: 48. };
