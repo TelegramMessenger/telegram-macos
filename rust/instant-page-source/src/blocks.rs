@@ -36,7 +36,7 @@ pub(super) fn list_direction(items: &[Item<'_>], depth: usize) -> Option<bool> {
 }
 
 impl<'a> Block<'a> {
-    fn direction(&self, depth: usize) -> Option<bool> {
+    pub(super) fn direction(&self, depth: usize) -> Option<bool> {
         check_depth(depth).ok()?;
         let text = |t: &Text<'_>| first_letter(t, 0);
         let blocks = |children: &[Block<'_>]| children.iter().find_map(|b| b.direction(depth + 1));

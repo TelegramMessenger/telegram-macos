@@ -61,6 +61,7 @@ impl Column {
                 let right = children.iter().any(|b| match b {
                     Block::Text(Paragraph::Thinking, _) => false,
                     Block::Text(_, text) | Block::Code { text, .. } => text.plain().chars().any(rtl),
+                    Block::List { .. } | Block::Quote { .. } => b.direction(0) == Some(true),
                     _ => false,
                 });
                 let x = inset + if right { trailing } else { 9.0 };
