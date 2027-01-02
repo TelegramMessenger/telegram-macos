@@ -1,5 +1,5 @@
 component ModalChromeFooter(f, width, cancel = "") {
-    let title = f.cancel != "" ? f.cancel : cancel
+    let title = f.cancel != "" ? f.cancel : (f.accept == cancel ? "" : cancel)
     ZStack(alignment: .topLeading) {
         if f.subtitle != "" || f.footerView {
             BuiltIn()

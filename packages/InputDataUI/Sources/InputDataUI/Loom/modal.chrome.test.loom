@@ -190,6 +190,12 @@ test "a footer cancel replacing close keeps its side and an explicit cancel keep
     expectEvent("footerCancel", count: 1)
 }
 
+test "a page whose own button is Cancel gets no second one" {
+    set(cancelTitle: "Cancel", footer: nil)
+    set(footer: windowFooter(["root": ["meta": ["button": "Cancel"]]], ["state": [:]]))
+    expect(footer.accept == "Cancel" && element("modal.accept").exists && !element("modal.cancel").exists)
+}
+
 test "a box of the Desktop skin moves the done button of its page to a footer with Cancel" {
     set(doneInFooter: true, cancelTitle: "Cancel", bw: 420, bh: 380, radius: 9, headerH: 56, headerOverlay: true, footer: nil, requested: [420, 380], layerListHeight: 200, placement: ["kind": "modal", "top": [24, 11, 11]], header: ["title": "Select Users", "subtitle": "0 / 200", "right": ["kind": "text", "title": "Next", "label": "Next", "close": false]])
     expect(!element("modal.right").exists)
