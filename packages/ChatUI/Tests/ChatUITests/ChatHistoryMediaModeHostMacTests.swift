@@ -104,7 +104,7 @@ extension ChatHistoryMediaModeTests {
         let eView = NSView(frame: NSRect(origin: .zero, size: eWin.frame.size)); eView.wantsLayer = true; eWin.contentView = eView
         let renderer = offscreenRenderer(for: eWin); defer { withExtendedLifetime(renderer) { eWin.close() } }
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: nil, emoji: .init(fileId: 1, file: nil, emoji: ""), size: sFrame.size, playPolicy: .playCount(2), checkStatus: true)
+        let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: nil, emoji: .init(fileId: 1, file: nil, emoji: ""), size: sFrame.size, playPolicy: .playCount(2))
         sticker.frame = sFrame; try XCTUnwrap(eView.layer).addSublayer(sticker)
         CATransaction.commit(); CATransaction.flush()
         XCTAssertEqual(try XCTUnwrap(sticker.presentation()).frame, sFrame); XCTAssertNil(sticker.animation(forKey: "position"))

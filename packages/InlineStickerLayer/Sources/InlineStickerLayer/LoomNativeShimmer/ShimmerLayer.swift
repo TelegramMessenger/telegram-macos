@@ -4,6 +4,9 @@ import PlatformServices
 import LoomApp
 import LoomUI
 import Colors
+import InputDataUI
+import LoomCore
+import TelegramTheme
 
 private final class StickerSilhouetteSource: LoomImageSource {
     private var data: Data?
@@ -100,4 +103,14 @@ public final class StickerShimmer {
         host.set(silhouette ? "silhouette" : "shimmer", .record(LoomRecord(spec)))
         host.updateNow()
     }
+}
+
+private func loomAppTheme() -> LoomTheme {
+    InputDataUIHooks.loomEnvironment(theme)?.context.theme ?? .light
+}
+
+private func bundledStatusDocument(_ name: String) -> Document? {
+    guard let url = Bundle.module.url(forResource: name, withExtension: "loomb", subdirectory: "Loom"),
+          let data = try? Data(contentsOf: url) else { return nil }
+    return try? Document(data: data, limits: .bundled)
 }
