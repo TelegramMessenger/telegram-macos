@@ -1,7 +1,6 @@
 import BroadcastPlayback
 import CallEngine
 import CallParts
-import CallRules
 import Foundation
 import SwiftSignalKit
 import TelegramCore
@@ -11,17 +10,11 @@ package func broadcastNetworkClass(_ type: NetworkType) -> String {
 }
 
 package final class BroadcastToken: BroadcastCancellable {
-    package private(set) var isCancelled = false
-    private let disposable = MetaDisposable()
+    private let disposable: Disposable
 
-    package init() {}
+    package init(_ disposable: Disposable = EmptyDisposable) { self.disposable = disposable }
 
-    package func set(_ disposable: Disposable) { self.disposable.set(disposable) }
-
-    package func cancel() {
-        isCancelled = true
-        disposable.dispose()
-    }
+    package func cancel() { disposable.dispose() }
 }
 
 package struct GroupCallBroadcastStream {
@@ -46,32 +39,32 @@ package final class GroupCallBroadcastParts {
         |> beforeNext { [weak self] in self?.source = $0 }
     }
 
-    package func edge(completion: @escaping (BroadcastEdgeOutcome) -> Void) -> Disposable {
+    package func edge(completion: @escaping (BroadcastEdgeOutcome) -> Void) -> BroadcastCancellable {
         let (calls, stream) = (calls, stream)
-        let fallback = calls.serverTime() |> map { max(0, $0 - BroadcastLivePosition.partDurationMs) }
+        let fallback = calls.serverTime() |> map { max(0, $0 - BroadcastPartRequest.durationMs) }
         let time = !stream.isExternal ? calls.serverTime() : dataSource() |> mapToSignal { source -> Signal<Int64, NoError> in
             guard let source else { return fallback }
             return calls.requestStreamState(dataSource: source, callId: stream.callId, accessHash: stream.accessHash) |> mapToSignal { state in
                 state.map { .single($0.channels.first { $0.id == 1 }?.latestTimestamp ?? 0) } ?? fallback
             }
         }
-        return (time |> deliverOn(queue)).start(next: { completion($0 > 0 ? .edge(reportedMs: $0) : .failed) })
+        return BroadcastToken((time |> deliverOn(queue)).start(next: { completion($0 > 0 ? .edge(reportedMs: $0) : .failed) }))
     }
 
-    package func load(_ request: BroadcastPartRequest, completion: @escaping (BroadcastPartOutcome, Data?) -> Void) -> Disposable {
+    package func load(_ request: BroadcastPartRequest, completion: @escaping (BroadcastPartOutcome, Data?) -> Void) -> BroadcastCancellable {
         let (calls, stream, queue) = (calls, stream, queue)
         let part = dataSource() |> mapToSignal { source -> Signal<GetAudioBroadcastPartResult?, NoError> in
             guard let source else { return .single(nil) |> delay(2, queue: queue) }
             let video: (channel: Int32, quality: BroadcastQuality)
             switch request.kind {
             case .audio:
-                return calls.getAudioBroadcastPart(dataSource: source, callId: stream.callId, accessHash: stream.accessHash, timestampIdMilliseconds: request.timestampMs, durationMilliseconds: BroadcastLivePosition.partDurationMs) |> map(Optional.init)
+                return calls.getAudioBroadcastPart(dataSource: source, callId: stream.callId, accessHash: stream.accessHash, timestampIdMilliseconds: request.timestampMs, durationMilliseconds: BroadcastPartRequest.durationMs) |> map(Optional.init)
             case let .video(channel, quality): video = (channel, quality)
             case let .unified(quality): video = (1, quality)
             }
-            return calls.getVideoBroadcastPart(dataSource: source, callId: stream.callId, accessHash: stream.accessHash, timestampIdMilliseconds: request.timestampMs, durationMilliseconds: BroadcastLivePosition.partDurationMs, channelId: video.channel, quality: Int32(video.quality.rawValue)) |> map(Optional.init)
+            return calls.getVideoBroadcastPart(dataSource: source, callId: stream.callId, accessHash: stream.accessHash, timestampIdMilliseconds: request.timestampMs, durationMilliseconds: BroadcastPartRequest.durationMs, channelId: video.channel, quality: Int32(video.quality.rawValue)) |> map(Optional.init)
         }
-        return (part |> deliverOn(queue)).start(next: { part in
+        return BroadcastToken((part |> deliverOn(queue)).start(next: { part in
             switch part?.status {
             case let .data(data):
                 completion(.data(bytes: Int64(data.count), responseTimestamp: part?.responseTimestamp ?? 0, info: BroadcastPartInfo()), data)
@@ -79,7 +72,7 @@ package final class GroupCallBroadcastParts {
             case .resyncNeeded: completion(.resyncNeeded(responseTimestamp: part?.responseTimestamp ?? 0), nil)
             case .rejoinNeeded: completion(.rejoinNeeded, nil)
             }
-        })
+        }))
     }
 }
 
@@ -94,17 +87,18 @@ package final class GroupCallMedia {
         }
     }
 
-    private final class Native: BroadcastListenerPlatform {
+    private final class Native: BroadcastPlaybackEnvironment {
         let queue: Queue
         var instance: GroupCallInstance?
         var parts: GroupCallBroadcastParts?
-        var session: BroadcastListenerSession<Native>?
+        var session: BroadcastPlaybackController<Native>?
         var isConnected = false
         var channels: [GroupCallInstance.Channel]?
         let network = MetaDisposable()
+        let states: ValuePromise<NetworkState>
         let rejoin: () -> Void
 
-        init(queue: Queue, rejoin: @escaping () -> Void) { (self.queue, self.rejoin) = (queue, rejoin) }
+        init(queue: Queue, states: ValuePromise<NetworkState>, rejoin: @escaping () -> Void) { (self.queue, self.states, self.rejoin) = (queue, states, rejoin) }
 
         func close() {
             network.dispose()
@@ -118,42 +112,31 @@ package final class GroupCallMedia {
         var now: Double { GroupCallInstance.broadcastTime }
 
         func schedule(after delay: Double, _ action: @escaping () -> Void) -> BroadcastCancellable {
-            let token = BroadcastToken()
-            queue.after(max(0, delay)) { [weak self] in
-                if self?.instance != nil, !token.isCancelled { action() }
-            }
-            return token
-        }
-
-        private func request(_ start: (GroupCallBroadcastParts, @escaping (() -> Void) -> Void) -> Disposable) -> BroadcastCancellable? {
-            guard let parts else { return nil }
-            let token = BroadcastToken()
-            token.set(start(parts) { [weak self] answer in
-                if self?.instance != nil, !token.isCancelled { answer() }
-            })
-            return token
+            queue.after(max(0, delay), action)
+            return BroadcastToken()
         }
 
         func requestLiveEdge(completion: @escaping (BroadcastEdgeOutcome) -> Void) -> BroadcastCancellable {
-            if let request = request({ parts, answer in parts.edge { outcome in answer { completion(outcome) } } }) { return request }
+            if let parts { return parts.edge(completion: completion) }
             completion(.failed)
             return BroadcastToken()
         }
 
         func loadPart(_ request: BroadcastPartRequest, completion: @escaping (BroadcastPartOutcome, CallPart?) -> Void) -> BroadcastCancellable {
-            if let request = self.request({ [queue] parts, answer in
-                parts.load(request) { outcome, data in
-                    guard case let .data(bytes, timestamp, _) = outcome, let data else { return answer { completion(outcome, nil) } }
-                    CallPart.read(data, isSound: request.kind == .audio) { part in
-                        queue.async { answer { completion(.data(bytes: bytes, responseTimestamp: timestamp, info: BroadcastPartInfo(part)), part) } }
-                    }
+            guard let parts else {
+                completion(.notReady, nil)
+                return BroadcastToken()
+            }
+            return parts.load(request) { [queue] outcome, data in
+                guard case let .data(bytes, timestamp, _) = outcome, let data else { return completion(outcome, nil) }
+                CallPart.read(data, isSound: request.kind == .audio) { part in
+                    queue.async { completion(.data(bytes: bytes, responseTimestamp: timestamp, info: BroadcastPartInfo(part)), part) }
                 }
-            }) { return request }
-            completion(.notReady, nil)
-            return BroadcastToken()
+            }
         }
 
         func setPlaying(_ isPlaying: Bool) { instance?.setBroadcastPlaying(isPlaying) }
+        func setState(isConnected: Bool, isTransitioningFromBroadcastToRtc: Bool) { states.set(.init(isConnected: isConnected, isTransitioningFromBroadcastToRtc: isTransitioningFromBroadcastToRtc)) }
         func addAudio(_ part: CallPart, at timestampMs: Int64) { if case let .sound(sound) = part { instance?.addBroadcast(sound, at: timestampMs) } }
         func addVideo(_ part: CallPart, of endpointId: String, at timestampMs: Int64) { if case let .film(film) = part { instance?.addBroadcast(film, of: endpointId, at: timestampMs) } }
         func play(segmentTimestampMs: Int64, at hostTime: Double, offsetMs: Int) { instance?.playBroadcast(from: segmentTimestampMs, at: hostTime, offset: offsetMs) }
@@ -169,7 +152,7 @@ package final class GroupCallMedia {
     let voices = ValuePipe<[GroupCallInstance.Voice]>()
 
     init(_ configuration: GroupCallInstance.Configuration, camera: CallCamera?, identify: @escaping ([UInt32], @escaping ([UInt32: Int64]) -> Void) -> Void, rejoin: (() -> Void)?) {
-        native = Native(queue: queue, rejoin: rejoin ?? {})
+        native = Native(queue: queue, states: states, rejoin: rejoin ?? {})
         let (native, queue, offers, states, voices) = (native, queue, offers, states, voices)
         queue.async {
             native.instance = GroupCallInstance(configuration, camera: camera, queue: queue.queue) { [weak native] event in
@@ -184,8 +167,7 @@ package final class GroupCallMedia {
             }
             native.instance?.requestJoin()
             guard rejoin != nil, !configuration.isConference else { return }
-            native.session = BroadcastListenerSession(platform: native)
-            native.session?.networkStateUpdated = { states.set(.init(isConnected: $0.isConnected, isTransitioningFromBroadcastToRtc: $0.isTransitioningFromBroadcastToRtc)) }
+            native.session = BroadcastPlaybackController(format: .listener, environment: native)
         }
     }
 
@@ -216,7 +198,7 @@ package final class GroupCallMedia {
         }
     }
 
-    func setMode(_ mode: BroadcastHandoffCoordinator.Mode, keepsBroadcast: Bool = false) {
+    func setMode(_ mode: BroadcastMode, keepsBroadcast: Bool = false) {
         with { [offers] native, instance in
             if mode != .broadcast || native.isConnected {
                 native.isConnected = mode == .rtc

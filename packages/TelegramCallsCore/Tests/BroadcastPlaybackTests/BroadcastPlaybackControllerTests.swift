@@ -1,38 +1,19 @@
 import BroadcastPlayback
-import CallRules
 import XCTest
 
-final class BroadcastHandoffTests: XCTestCase {
-    private final class Tick: BroadcastCancellable {
-        let delay: Double
-        let fire: () -> Void
-        var cancellations = 0
-
-        init(_ delay: Double, _ fire: @escaping () -> Void) {
-            self.delay = delay
-            self.fire = fire
-        }
-
-        func cancel() { cancellations += 1 }
-    }
-
-    private var ticks: [Tick] = []
-    private lazy var call = BroadcastHandoffCoordinator { [weak self] delay, fire in
-        let tick = Tick(delay, fire)
-        self?.ticks.append(tick)
-        return tick
-    }
-
+final class BroadcastPlaybackControllerTests: XCTestCase {
     func testResyncKeepsBufferedPartAndRejoinSkipsExpiredWindow() throws {
         final class Live: BroadcastPlaybackEnvironment, BroadcastCancellable {
             var now = 100.0
             var requests: [Int64] = []
-            var answers: [(BroadcastPartOutcome) -> Void] = []
+            var answers: [(BroadcastPartOutcome, Int64?) -> Void] = []
             var starts: [Int64] = []
             var timers = 0
+            var shown: [Int64] = []
             var discarded: [Int64] = []
+            var readPart: ((UInt64) -> Void)?
             func answer(_ index: Int, _ outcome: BroadcastPartOutcome) throws {
-                try XCTUnwrap(answers.indices.contains(index) ? answers[index] : nil)(outcome)
+                try XCTUnwrap(answers.indices.contains(index) ? answers[index] : nil)(outcome, requests[index])
             }
             func cancel() {}
             func schedule(after delay: Double, _ action: @escaping () -> Void) -> BroadcastCancellable {
@@ -43,17 +24,21 @@ final class BroadcastHandoffTests: XCTestCase {
                 completion(.edge(reportedMs: 100_250))
                 return self
             }
-            func loadPart(_ request: BroadcastPartRequest, completion: @escaping (BroadcastPartOutcome) -> Void) -> BroadcastCancellable {
+            func loadPart(_ request: BroadcastPartRequest, completion: @escaping (BroadcastPartOutcome, Int64?) -> Void) -> BroadcastCancellable {
                 requests.append(request.timestampMs)
                 answers.append(completion)
                 return self
             }
-            func deliver(_ segment: BroadcastSegment) {}
             func play(segmentTimestampMs: Int64, at hostTime: Double, offsetMs: Int) {
                 starts.append(segmentTimestampMs + Int64(offsetMs))
             }
-            func setUnifiedPosition(_ positionMs: Int64) { starts.append(positionMs) }
-            func discard(_ requests: [BroadcastPartRequest]) { discarded += requests.map(\.timestampMs) }
+            func seek(to positionMs: Int64) { starts.append(positionMs) }
+            func read(_ part: Int64, id: UInt64) { readPart?(id) }
+            func show(_ films: [BroadcastFilm]) {
+                let films = films.map { Int64($0.start * 1000) }
+                discarded += shown.filter { !films.contains($0) }
+                shown = films
+            }
             func requestRejoin() {}
         }
         let ready = BroadcastPartOutcome.data(bytes: 10, responseTimestamp: 100, info: .init())
@@ -61,8 +46,9 @@ final class BroadcastHandoffTests: XCTestCase {
             let live = Live(), first: Int64 = format == .listener ? 97_000 : 98_000
             let player = BroadcastPlaybackController(format: format, environment: live)
             player.setNetworkClass("handoff \(format)")
+            live.readPart = { [weak player] in player?.read($0, isFilm: true, sound: 1) }
             defer { player.stop() }
-            player.start()
+            format == .listener ? player.setMode(.broadcast, keepBroadcastIfWasEnabled: false) : player.joined()
             XCTAssertEqual(live.requests, [first, first + 1000])
             try live.answer(0, ready)
             XCTAssertEqual(live.requests, [first, first + 1000, first + 2000])
@@ -73,15 +59,20 @@ final class BroadcastHandoffTests: XCTestCase {
             try live.answer(4, .rejoinNeeded)
             XCTAssertEqual(live.requests.count, 5)
             live.now += 40
-            player.rejoined()
+            if format == .listener {
+                player.setMode(.none, keepBroadcastIfWasEnabled: false)
+                player.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
+            } else {
+                player.joined()
+            }
             XCTAssertEqual(live.requests.suffix(2), [first + 40_000, first + 41_000])
             if format == .unified {
                 for index in 5 ... 7 { try live.answer(index, ready) }
                 XCTAssertEqual(live.starts, [first + 40_250])
                 let timers = live.timers
-                player.updatePlayback(positionMs: first + 41_250, isPlaying: false)
+                player.updatePlayback(position: Double(first + 41_250) / 1000, isPlaying: false)
                 XCTAssertEqual(live.timers, timers)
-                player.updatePlayback(positionMs: first + 41_250, isPlaying: true)
+                player.updatePlayback(position: Double(first + 41_250) / 1000, isPlaying: true)
                 XCTAssertEqual(live.timers, timers + 1)
                 live.discarded = []
                 player.stop()
@@ -101,6 +92,7 @@ final class BroadcastHandoffTests: XCTestCase {
             let now = 100.0
             var log: [String] = []
             var callbacks: [Any] = []
+            weak var part: NSObject?
             func schedule(after delay: Double, _ action: @escaping () -> Void) -> BroadcastCancellable {
                 log.append("wait")
                 callbacks.append(action)
@@ -110,24 +102,23 @@ final class BroadcastHandoffTests: XCTestCase {
                 completion(.edge(reportedMs: 96_500))
                 return Task { [unowned self] in log.append("cancel edge") }
             }
-            func loadPart(_ request: BroadcastPartRequest, completion: @escaping (BroadcastPartOutcome) -> Void) -> BroadcastCancellable {
+            func loadPart(_ request: BroadcastPartRequest, completion: @escaping (BroadcastPartOutcome, NSObject?) -> Void) -> BroadcastCancellable {
+                let part = NSObject()
+                self.part = part
                 log.append("ask")
                 callbacks.append(completion)
-                completion(.notReady)
+                completion(.notReady, part)
                 log.append("asked")
                 return Task { [unowned self] in log.append("cancel load") }
             }
-            func deliver(_ segment: BroadcastSegment) {}
-            func play(segmentTimestampMs: Int64, at hostTime: Double, offsetMs: Int) {}
-            func setUnifiedPosition(_ positionMs: Int64) {}
-            func discard(_ requests: [BroadcastPartRequest]) {}
             func requestRejoin() {}
         }
         let live = Live()
-        var player: BroadcastPlaybackController? = BroadcastPlaybackController(format: .listener, environment: live)
+        var player: BroadcastPlaybackController<Live>? = BroadcastPlaybackController(format: .unified, environment: live)
         weak var gone = player
-        player?.start()
+        player?.joined()
         XCTAssertEqual(live.log, ["ask", "asked", "wait", "ask", "asked", "wait"])
+        XCTAssertNil(live.part)
         live.log = []
         player?.stop()
         XCTAssertEqual(live.log, ["cancel wait", "cancel wait"])
@@ -137,7 +128,7 @@ final class BroadcastHandoffTests: XCTestCase {
     }
 
     func testANewPlayStartsAfreshAndTheStoppedOneIsForgotten() throws {
-        final class Listener: BroadcastListenerPlatform {
+        final class Listener: BroadcastPlaybackEnvironment {
             final class Task: BroadcastCancellable {
                 static var alive = 0
                 init() { Task.alive += 1 }
@@ -170,7 +161,7 @@ final class BroadcastHandoffTests: XCTestCase {
         }
         let listener = Listener()
         let ready = BroadcastPartOutcome.data(bytes: 10, responseTimestamp: 100, info: .init(audioDurationMs: 1000))
-        var session: BroadcastListenerSession<Listener>? = BroadcastListenerSession(platform: listener)
+        var session: BroadcastPlaybackController<Listener>? = BroadcastPlaybackController(format: .listener, environment: listener)
         weak var gone = session
         session?.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
         XCTAssertEqual(listener.loads.map(\.request.timestampMs), [97_000, 98_000])
@@ -204,7 +195,7 @@ final class BroadcastHandoffTests: XCTestCase {
     }
 
     func testUnwatchReleasesVideoThatFinishedBeforeTheRestOfItsSegment() throws {
-        final class Listener: BroadcastListenerPlatform, BroadcastCancellable {
+        final class Listener: BroadcastPlaybackEnvironment, BroadcastCancellable {
             let now = 100.0
             var loads: [BroadcastPartRequest: (BroadcastPartOutcome, NSObject?) -> Void] = [:]
             func cancel() {}
@@ -217,7 +208,7 @@ final class BroadcastHandoffTests: XCTestCase {
             func play(segmentTimestampMs: Int64, at hostTime: Double, offsetMs: Int) {}
             func requestRejoin() { XCTFail("Unexpected rejoin") }
         }
-        let listener = Listener(), session = BroadcastListenerSession(platform: listener)
+        let listener = Listener(), session = BroadcastPlaybackController(format: .listener, environment: listener)
         defer { session.stop() }
         session.setRequestedVideoChannels([.init(endpointId: "one", minQuality: .thumbnail, maxQuality: .full)])
         session.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
@@ -234,116 +225,85 @@ final class BroadcastHandoffTests: XCTestCase {
         XCTAssertNil(held)
     }
 
-    func testSwitchToRtcFromPlayingCallbackPublishesOnlyRtc() {
-        var modes: [BroadcastHandoffCoordinator.Mode] = []
-        call.networkStateUpdated = { modes.append($0.mode) }
-        call.broadcastPlayingUpdated = { [weak call] playing in
-            if playing {
-                XCTAssertEqual(call?.networkState.mode, BroadcastHandoffCoordinator.Mode.none)
-                call?.setMode(.rtc, keepBroadcastIfWasEnabled: false)
+    func testEveryOrderReachesTheSystem() throws {
+        final class Live: BroadcastPlaybackEnvironment {
+            final class Task: BroadcastCancellable {
+                var isCancelled = false
+                func cancel() { isCancelled = true }
             }
+
+            let now = 100.0
+            var player: BroadcastPlaybackController<Live>?
+            var log: [String] = []
+            var loads: [(request: BroadcastPartRequest, answer: (BroadcastPartOutcome, String?) -> Void)] = []
+            var timers: [(task: Task, fire: () -> Void)] = []
+            weak var asked: Task?
+            func schedule(after delay: Double, _ action: @escaping () -> Void) -> BroadcastCancellable {
+                let task = Task()
+                timers.append((task, action))
+                return task
+            }
+            func requestLiveEdge(completion: @escaping (BroadcastEdgeOutcome) -> Void) -> BroadcastCancellable {
+                completion(.edge(reportedMs: 98_000))
+                return Task()
+            }
+            func loadPart(_ request: BroadcastPartRequest, completion: @escaping (BroadcastPartOutcome, String?) -> Void) -> BroadcastCancellable {
+                let task = Task()
+                loads.append((request, completion))
+                asked = task
+                return task
+            }
+            func requestRejoin() { log.append("rejoin") }
+            func setPlaying(_ isPlaying: Bool) { log.append(isPlaying ? "start" : "stop") }
+            func setState(isConnected: Bool, isTransitioningFromBroadcastToRtc: Bool) { log.append("state \(isConnected) \(isTransitioningFromBroadcastToRtc)") }
+            func addAudio(_ part: String, at timestampMs: Int64) { log.append("sound \(timestampMs)") }
+            func addVideo(_ part: String, of endpointId: String, at timestampMs: Int64) { log.append("\(part) of \(endpointId)") }
+            func read(_ part: String, id: UInt64) { player?.read(id, isFilm: true, sound: 1.25) }
+            func show(_ films: [BroadcastFilm]) { log.append("show \(films.map { [$0.start, $0.end, $0.sound] })") }
+            func free(_ film: UInt64) { log.append("free \(film)") }
         }
-        call.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
-        XCTAssertEqual(modes, [.rtc])
-        XCTAssertEqual(call.networkState.mode, .rtc)
-    }
+        var live: Live? = Live()
+        func answer(_ outcome: BroadcastPartOutcome) { live?.loads.removeFirst().answer(outcome, "part") }
+        let sound = BroadcastPartOutcome.data(bytes: 10, responseTimestamp: 100, info: .init(videoChannels: ["two": 7], audioDurationMs: 1000))
+        live?.player = BroadcastPlaybackController(format: .listener, environment: live!)
+        live?.player?.setRequestedVideoChannels(["one", "two"].map { .init(endpointId: $0, minQuality: .full, maxQuality: .full) })
+        live?.player?.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
+        live?.timers[0].fire()
+        XCTAssertEqual(live?.log, ["start", "state false false", "state true false"])
+        live?.log = []
+        answer(sound)
+        answer(sound)
+        XCTAssertEqual(live?.timers.filter(\.task.isCancelled).count, 1)
+        let set = live?.timers.count
+        live?.timers.first { $0.task.isCancelled }?.fire()
+        XCTAssertEqual(live?.timers.count, set)
+        answer(sound)
+        answer(sound)
+        XCTAssertEqual(live?.log, ["sound 95000", "sound 96000", "sound 97000", "part of two"])
+        XCTAssertNil(live?.asked)
+        live?.log = []
+        live?.player?.setMode(.rtc, keepBroadcastIfWasEnabled: true)
+        live?.player?.setRtcConnected(true)
+        XCTAssertEqual(live?.log, ["state true true", "stop", "state true false"])
+        live?.player?.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
+        answer(sound)
+        answer(sound)
+        live?.loads.swapAt(0, 1)
+        answer(sound)
+        answer(.data(bytes: 10, responseTimestamp: 100, info: .init(audioDurationMs: 1000)))
+        XCTAssertEqual(live?.log.suffix(5), ["start", "state false false", "sound 95000", "sound 96000", "sound 97000"])
 
-    func testListenerKeepsPlayingUntilRtcConnects() throws {
-        var playing: [Bool] = []
-        call.broadcastPlayingUpdated = { playing.append($0) }
-        call.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
-        XCTAssertEqual(playing, [true])
-        XCTAssertFalse(call.networkState.isConnected)
-        try XCTUnwrap(ticks.first).fire()
-        XCTAssertEqual(call.networkState, .init(isConnected: true, isTransitioningFromBroadcastToRtc: false, mode: .broadcast))
-        call.setMode(.none, keepBroadcastIfWasEnabled: true)
-        XCTAssertEqual(call.networkState, .init(isConnected: true, isTransitioningFromBroadcastToRtc: true, mode: .none))
-        call.setMode(.rtc, keepBroadcastIfWasEnabled: false)
-        call.setRtcConnected(false)
-        try XCTUnwrap(ticks.last).fire()
-        XCTAssertEqual(ticks.map(\.delay), [0, 0.5, 0.5])
-        XCTAssertEqual(call.networkState, .init(isConnected: true, isTransitioningFromBroadcastToRtc: true, mode: .rtc))
-        XCTAssertEqual(playing, [true])
-        call.setRtcConnected(true)
-        XCTAssertEqual(playing, [true, false])
-        XCTAssertEqual(call.networkState, .init(isConnected: true, isTransitioningFromBroadcastToRtc: false, mode: .rtc))
-    }
-
-    func testKeptListenerConnectsOnFirstTickDuringRejoin() throws {
-        call.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
-        call.setMode(.none, keepBroadcastIfWasEnabled: true)
-        call.setMode(.rtc, keepBroadcastIfWasEnabled: false)
-        XCTAssertTrue(call.isBroadcastPlaying)
-        XCTAssertEqual(call.networkState, .init(isConnected: false, isTransitioningFromBroadcastToRtc: false, mode: .rtc))
-        try XCTUnwrap(ticks.first).fire()
-        XCTAssertEqual(call.networkState, .init(isConnected: true, isTransitioningFromBroadcastToRtc: true, mode: .rtc))
-    }
-
-    func testLosingRtcEndsTheHandoff() throws {
-        call.setRtcConnected(true)
-        call.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
-        try XCTUnwrap(ticks.first).fire()
-        call.setMode(.rtc, keepBroadcastIfWasEnabled: true)
-        XCTAssertEqual(call.networkState, .init(isConnected: true, isTransitioningFromBroadcastToRtc: true, mode: .rtc))
-        call.setRtcConnected(false)
-        XCTAssertFalse(call.isBroadcastPlaying)
-        XCTAssertEqual(call.networkState, .init(isConnected: false, isTransitioningFromBroadcastToRtc: false, mode: .rtc))
-    }
-
-    func testLosingRtcStopsKeptPlaybackEvenAfterReenteringBroadcast() throws {
-        call.setRtcConnected(true)
-        call.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
-        try XCTUnwrap(ticks.first).fire()
-        call.setMode(.none, keepBroadcastIfWasEnabled: true)
-        call.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
-        XCTAssertTrue(call.isBroadcastPlaying)
-        XCTAssertEqual(call.networkState, .init(isConnected: false, isTransitioningFromBroadcastToRtc: false, mode: .broadcast))
-        try XCTUnwrap(ticks.last).fire()
-        XCTAssertEqual(call.networkState, .init(isConnected: true, isTransitioningFromBroadcastToRtc: false, mode: .broadcast))
-        call.setRtcConnected(false)
-        XCTAssertFalse(call.isBroadcastPlaying)
-    }
-
-    func testLeavingWithoutKeepStopsImmediately() throws {
-        call.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
-        try XCTUnwrap(ticks.first).fire()
-        call.setMode(.rtc, keepBroadcastIfWasEnabled: false)
-        XCTAssertFalse(call.isBroadcastPlaying)
-        XCTAssertEqual(call.networkState, .init(isConnected: false, isTransitioningFromBroadcastToRtc: false, mode: .rtc))
-        var updates = 0
-        call.networkStateUpdated = { _ in updates += 1 }
-        call.stop()
-        call.setRtcConnected(true)
-        XCTAssertEqual(call.networkState, .init(isConnected: false, isTransitioningFromBroadcastToRtc: false, mode: .rtc))
-        XCTAssertEqual(updates, 0)
-    }
-
-    func testStopCancelsOnceAndIgnoresLateTick() throws {
-        call.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
-        let tick = try XCTUnwrap(ticks.first)
-        let state = call.networkState
-        var updates = 0
-        call.networkStateUpdated = { _ in updates += 1 }
-        call.stop()
-        call.stop()
-        tick.fire()
-        call.setMode(.rtc, keepBroadcastIfWasEnabled: false)
-        call.setRtcConnected(true)
-        call.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
-        XCTAssertEqual(tick.cancellations, 1)
-        XCTAssertEqual(ticks.count, 1)
-        XCTAssertEqual(call.networkState, state)
-        XCTAssertEqual(updates, 0)
-        XCTAssertFalse(call.isBroadcastPlaying)
-    }
-
-    func testStopFromConnectedCallbackDoesNotScheduleAnotherTick() throws {
-        call.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
-        call.networkStateUpdated = { [weak call] state in
-            if state.isConnected { call?.stop() }
-        }
-        try XCTUnwrap(ticks.first).fire()
-        XCTAssertFalse(call.isBroadcastPlaying)
-        XCTAssertEqual(ticks.map(\.delay), [0])
+        weak var gone = live
+        live = Live()
+        XCTAssertNil(gone)
+        live?.player = BroadcastPlaybackController(format: .unified, environment: live!)
+        live?.player?.joined()
+        answer(sound)
+        answer(sound)
+        XCTAssertEqual(live?.log, ["show [[96.0, 97.0, 96.0]]", "show [[96.0, 97.0, 96.0], [97.0, 98.0, 97.25]]"])
+        answer(.rejoinNeeded)
+        XCTAssertEqual(live?.log.last, "rejoin")
+        live?.player?.updatePlayback(position: 98.001, isPlaying: false)
+        XCTAssertEqual(live?.log.suffix(2), ["show [[97.0, 98.0, 97.25]]", "free 1"])
     }
 }

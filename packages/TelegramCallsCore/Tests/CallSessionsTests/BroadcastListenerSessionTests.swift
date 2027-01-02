@@ -1,6 +1,5 @@
 import BroadcastPlayback
 import CallEngine
-import CallRules
 import Foundation
 import SwiftSignalKit
 import XCTest
@@ -18,9 +17,10 @@ final class BroadcastListenerSessionTests: XCTestCase {
         func cancel() { isCancelled = true }
     }
 
-    private final class Platform: BroadcastListenerPlatform {
+    private final class Platform: BroadcastPlaybackEnvironment {
         var now = 100.0
         var log: [String] = []
+        var states: [Bool] = []
         var asksForRejoin = false
         private var timers: [(time: Double, token: Token, action: () -> Void)] = []
 
@@ -44,6 +44,7 @@ final class BroadcastListenerSessionTests: XCTestCase {
         }
 
         func setPlaying(_ isPlaying: Bool) { log.append(isPlaying ? "start" : "stop") }
+        func setState(isConnected: Bool, isTransitioningFromBroadcastToRtc _: Bool) { states.append(isConnected) }
         func addAudio(_ data: Data, at timestampMs: Int64) { log.append("audio \(timestampMs) \(String(decoding: data, as: UTF8.self) == "\(timestampMs)")") }
         func addVideo(_ data: Data, of endpointId: String, at timestampMs: Int64) { log.append("video \(endpointId) \(timestampMs)") }
         func play(segmentTimestampMs: Int64, at _: Double, offsetMs _: Int) { log.append("play \(segmentTimestampMs)") }
@@ -100,9 +101,7 @@ final class BroadcastListenerSessionTests: XCTestCase {
 
     func testABroadcastPlaysOnThroughARejoinAndStopsOnce() {
         let platform = Platform()
-        let session = BroadcastListenerSession(platform: platform)
-        var states: [Bool] = []
-        session.networkStateUpdated = { states.append($0.isConnected) }
+        let session = BroadcastPlaybackController(format: .listener, environment: platform)
         session.setRequestedVideoChannels([.init(endpointId: "one", minQuality: .thumbnail, maxQuality: .thumbnail)])
         platform.run(1)
         XCTAssertEqual(platform.log, [])
@@ -111,7 +110,7 @@ final class BroadcastListenerSessionTests: XCTestCase {
         session.setRequestedVideoChannels([.init(endpointId: "one", minQuality: .full, maxQuality: .full)])
         platform.run(4)
         XCTAssertEqual(platform.log.first, "start")
-        XCTAssertEqual(states.last, true)
+        XCTAssertEqual(platform.states.last, true)
         let audio = platform.log.filter { $0.hasPrefix("audio") }
         XCTAssertGreaterThan(audio.count, 4)
         XCTAssertEqual(Set(audio).count, audio.count)

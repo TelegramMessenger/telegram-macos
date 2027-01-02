@@ -47,6 +47,20 @@ impl Call {
         self.hears(Event::Mode { mode, keeps: false })
     }
 
+    fn leaves(&mut self, mode: Mode, keeps: bool) -> (Vec<bool>, Option<(bool, bool, Mode)>) {
+        said(&self.hears(Event::Mode { mode, keeps }))
+    }
+
+    fn rtc(&mut self, is_connected: bool) -> (Vec<bool>, Option<(bool, bool, Mode)>) {
+        said(&self.hears(Event::Rtc { is_connected }))
+    }
+
+    fn tick(&mut self) -> (Vec<bool>, Option<(bool, bool, Mode)>) {
+        let orders = self.player(0, Told::Timer { id: 0 });
+        assert_eq!(orders.last(), Some(&Order::Player { play: 0, order: Asked::Wait { id: 0, seconds: 0.5 } }));
+        said(&orders)
+    }
+
     fn player(&mut self, play: u32, event: Told) -> Vec<Order> {
         self.hears(Event::Player { play, event })
     }
@@ -60,6 +74,20 @@ impl Call {
         self.player(0, Told::Channel { name: 0, min: Quality::Thumbnail, max: Quality::Thumbnail });
         self.player(0, Told::Channels);
     }
+}
+
+const KEEPS: bool = true;
+
+fn said(orders: &[Order]) -> (Vec<bool>, Option<(bool, bool, Mode)>) {
+    let playing = orders.iter().filter_map(|order| match order {
+        Order::Playing { is_playing } => Some(*is_playing),
+        _ => None,
+    });
+    let state = orders.iter().find_map(|order| match order {
+        Order::State(state) => Some((state.is_connected, state.is_transitioning_from_broadcast_to_rtc, state.mode)),
+        _ => None,
+    });
+    (playing.collect(), state)
 }
 
 fn loads(orders: &[Order]) -> Vec<u64> {
@@ -176,6 +204,9 @@ fn nothing_is_asked_or_told_after_the_stop() {
     assert_eq!(orders[0], Order::Player { play: 0, order: Asked::Cancel { id: 0 } });
     assert_eq!(orders.last(), Some(&Order::Clear));
     for event in [
+        Event::Mode { mode: Mode::Rtc, keeps: false },
+        Event::Rtc { is_connected: true },
+        Event::Mode { mode: Mode::Broadcast, keeps: false },
         Event::Player { play: 0, event: Told::Timer { id: 0 } },
         Event::Player { play: 0, event: loaded(parts[0]) },
         Event::Stop,
@@ -260,6 +291,60 @@ fn a_stop_from_inside_the_tick_sets_no_other_tick() {
     assert!(matches!(first, Order::State(_)), "{first:?}");
     let orders = call.hears(Event::Stop);
     assert!(!orders.iter().any(|order| matches!(order, Order::Player { order: Asked::Wait { .. }, .. })), "{orders:?}");
+}
+
+#[test]
+fn a_listener_plays_until_the_call_is_connected() {
+    let mut call = Call::default();
+    assert_eq!(call.hears(Event::Open), [Order::Player { play: 0, order: Asked::Wait { id: 0, seconds: 0.0 } }]);
+    assert_eq!(call.leaves(Mode::Broadcast, false), (vec![true], Some((false, false, Mode::Broadcast))));
+    assert_eq!(call.tick(), (vec![], Some((true, false, Mode::Broadcast))));
+    assert_eq!(call.leaves(Mode::None, KEEPS), (vec![], Some((true, true, Mode::None))));
+    assert_eq!(call.leaves(Mode::Rtc, false), (vec![], Some((true, true, Mode::Rtc))));
+    assert_eq!(call.rtc(false), (vec![], None));
+    assert_eq!(call.tick(), (vec![], None));
+    assert_eq!(call.rtc(true), (vec![false], Some((true, false, Mode::Rtc))));
+}
+
+#[test]
+fn a_kept_listener_is_connected_by_the_first_tick() {
+    let mut call = Call::playing();
+    call.leaves(Mode::None, KEEPS);
+    assert_eq!(call.leaves(Mode::Rtc, false), (vec![], Some((false, false, Mode::Rtc))));
+    assert_eq!(call.tick(), (vec![], Some((true, true, Mode::Rtc))));
+}
+
+#[test]
+fn losing_the_connection_ends_the_handoff() {
+    let mut call = Call::default();
+    call.hears(Event::Open);
+    call.rtc(true);
+    call.mode(Mode::Broadcast);
+    call.tick();
+    assert_eq!(call.leaves(Mode::Rtc, KEEPS), (vec![], Some((true, true, Mode::Rtc))));
+    assert_eq!(call.rtc(false), (vec![false], Some((false, false, Mode::Rtc))));
+}
+
+#[test]
+fn a_kept_broadcast_ends_with_the_connection_even_after_coming_back() {
+    let mut call = Call::default();
+    call.hears(Event::Open);
+    call.rtc(true);
+    call.mode(Mode::Broadcast);
+    call.tick();
+    call.leaves(Mode::None, KEEPS);
+    assert_eq!(call.leaves(Mode::Broadcast, false), (vec![], Some((false, false, Mode::Broadcast))));
+    assert_eq!(call.tick(), (vec![], Some((true, false, Mode::Broadcast))));
+    assert_eq!(call.rtc(false).0, [false]);
+}
+
+#[test]
+fn leaving_without_keep_stops_at_once() {
+    let mut call = Call::playing();
+    call.tick();
+    assert_eq!(call.leaves(Mode::Rtc, false), (vec![false], Some((false, false, Mode::Rtc))));
+    assert_eq!(said(&call.hears(Event::Stop)), (vec![], None));
+    assert_eq!(call.rtc(true), (vec![], None));
 }
 
 #[test]

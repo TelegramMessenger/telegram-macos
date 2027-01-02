@@ -401,7 +401,7 @@ open class GroupCallSession {
     private var incomingAudioHandler: CallIncomingAudioHandler?
     package private(set) var streamPlayer: GroupCallPlayer?
     private let isLiveStream: Bool
-    private var currentConnectionMode: BroadcastHandoffCoordinator.Mode = .none
+    private var currentConnectionMode: BroadcastMode = .none
     package private(set) var screencastCallContext: GroupCallMedia?
     private var engineSelection: GroupCallEngineSelection?
     private var dredJoinGate = GroupCallDredJoinGate()

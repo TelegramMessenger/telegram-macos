@@ -5,8 +5,11 @@ use crate::{
 use loom_bridge::{LoomBridgeAnswer, border, find, keep};
 use std::{collections::BTreeMap, sync::Mutex};
 use telegram_broadcast_timeline::{
-    Format, Handoff, Mode, Quality, Stream,
-    player::{EDGE, Event, Look, Order, Part, Player, Slow},
+    Mode, Quality,
+    player::{EDGE, Event as Told, Look, Order as Asked, Part, Slow},
+    session::Session,
+    steps::{Event, Order},
+    viewer::Viewer,
 };
 use telegram_hls_playback::{Line, Load, Picture};
 
@@ -16,35 +19,26 @@ border! {
 border! {
     fill telegram_broadcast_network = network;
     fill telegram_broadcast_step = step;
-    fill telegram_broadcast_offset = offset;
-    fill telegram_broadcast_handoff = handoff;
 }
 
 const QUALITIES: [Quality; 3] = [Quality::Thumbnail, Quality::Medium, Quality::Full];
 
-const CLOCK: u64 = 0;
-const LISTENER: u64 = 1;
-const STREAM: u64 = 2;
-
-const TICK: u8 = 0;
-const MODE: u8 = 1;
-const RTC: u8 = 2;
-const STOP: u8 = 3;
+const LISTENER: u64 = 0;
+const STREAM: u64 = 1;
 
 const MODES: [Mode; 3] = [Mode::None, Mode::Rtc, Mode::Broadcast];
 
-#[derive(Default)]
-struct Broadcast {
-    stream: Stream,
-    handoff: Handoff,
+enum Side {
+    Listener(Session),
+    Stream(Viewer),
 }
 
 struct Live {
-    player: Player,
+    side: Side,
     line: Line,
     networks: Vec<String>,
     network: u64,
-    loads: BTreeMap<u64, Load>,
+    loads: BTreeMap<(u32, u64), Load>,
 }
 
 #[derive(Default)]
@@ -59,25 +53,24 @@ struct Row {
 }
 
 fn open(kind: u64, _: &[u8]) -> LoomBridgeAnswer {
-    let live = |format| keep(|_| 0, || Some(Mutex::new(Live::new(format))));
-    match kind {
-        CLOCK => keep(|_| 0, || Some(Mutex::new(Broadcast::default()))),
-        LISTENER => live(Format::Listener),
-        STREAM => live(Format::Unified),
-        _ => keep(|_| 0, || None::<Mutex<Live>>),
-    }
+    let side = match kind {
+        LISTENER => Side::Listener(Session::default()),
+        STREAM => Side::Stream(Viewer::default()),
+        _ => return keep(|_| 0, || None::<Mutex<Live>>),
+    };
+    keep(|_| 0, || Some(Mutex::new(Live::new(side))))
 }
 
-fn with<T: Send + 'static, R>(id: u64, work: impl FnOnce(&mut T) -> Option<R>) -> Option<R> {
-    let kept = find::<Mutex<T>>(id)?;
-    let mut kept = kept.lock().ok()?;
-    work(&mut kept)
+fn with<R>(id: u64, work: impl FnOnce(&mut Live) -> Option<R>) -> Option<R> {
+    let live = find::<Mutex<Live>>(id)?;
+    let mut live = live.lock().ok()?;
+    work(&mut live)
 }
 
 impl Live {
-    fn new(format: Format) -> Self {
+    fn new(side: Side) -> Self {
         Self {
-            player: Player::new(format),
+            side,
             line: Line::new(LINKS.clone()),
             networks: vec!["unknown".to_owned()],
             network: 0,
@@ -96,15 +89,17 @@ impl Live {
     }
 
     fn told(&mut self, mut event: Event, now: f64) -> Order {
-        match &mut event {
-            Event::Loaded { id, charged, .. } => {
-                let load = self.loads.remove(id);
-                *charged = load.map_or(0.0, |load| self.line.end(load, now));
+        if let Event::Player { play, event } = &mut event {
+            match event {
+                Told::Loaded { id, charged, .. } => {
+                    let load = self.loads.remove(&(*play, *id));
+                    *charged = load.map_or(0.0, |load| self.line.end(load, now));
+                }
+                Told::NotReady { id } | Told::Resync { id, .. } | Told::Rejoin { id } => {
+                    self.forget(*play, *id, now);
+                }
+                _ => {}
             }
-            Event::NotReady { id } | Event::Resync { id, .. } | Event::Rejoin { id } => {
-                self.forget(*id, now);
-            }
-            _ => {}
         }
         loop {
             let look = Look {
@@ -113,31 +108,56 @@ impl Live {
                 estimate: self.line.estimate(),
                 answer: self.line.first_byte(),
             };
-            let mut quality = None;
-            match self.player.step(event, look) {
-                Order::Answered { ms } => self.line.answered(ms),
-                Order::Sample {
-                    bytes,
-                    seconds,
-                    was_idle,
-                } => self.line.sample(bytes, seconds, was_idle, now),
-                Order::Slow(slow) => quality = self.lower(&slow, now),
-                order => {
-                    if let Order::Load { id, .. } | Order::Cancel { id } = order {
-                        self.forget(id, now);
+            let order = match &mut self.side {
+                Side::Listener(session) => session.step(event, look),
+                Side::Stream(viewer) => viewer.step(event, look),
+            };
+            let quality = match order {
+                Order::Player { play, order: asked } => match asked {
+                    Asked::Answered { ms } => {
+                        self.line.answered(ms);
+                        None
                     }
-                    if let Order::Load { id, .. } = order {
-                        self.loads.insert(id, self.line.begin(now));
+                    Asked::Sample {
+                        bytes,
+                        seconds,
+                        was_idle,
+                    } => {
+                        self.line.sample(bytes, seconds, was_idle, now);
+                        None
                     }
+                    Asked::Slow(slow) => self.lower(&slow, now),
+                    Asked::Load { id, .. } => {
+                        self.forget(play, id, now);
+                        self.loads.insert((play, id), self.line.begin(now));
+                        return order;
+                    }
+                    Asked::Cancel { id } => {
+                        self.forget(play, id, now);
+                        return order;
+                    }
+                    _ => return order,
+                },
+                Order::Playing { is_playing: true } => {
+                    self.line = Line::new(LINKS.clone());
+                    self.line.set_network(&self.networks[self.network as usize]);
                     return order;
                 }
-            }
-            event = Event::Continue { quality };
+                Order::Clear => {
+                    self.loads.clear();
+                    return order;
+                }
+                _ => return order,
+            };
+            event = Event::Player {
+                play: 0,
+                event: Told::Continue { quality },
+            };
         }
     }
 
-    fn forget(&mut self, id: u64, now: f64) {
-        if let Some(load) = self.loads.remove(&id) {
+    fn forget(&mut self, play: u32, id: u64, now: f64) {
+        if let Some(load) = self.loads.remove(&(play, id)) {
             self.line.cancel(load, now);
         }
     }
@@ -160,7 +180,7 @@ impl Live {
 }
 
 fn network(id: u64, input: &[u8], _: &mut [u8]) -> bool {
-    let joined = with(id, |live: &mut Live| {
+    let joined = with(id, |live| {
         live.join(str::from_utf8(input).ok()?);
         Some(())
     });
@@ -168,7 +188,7 @@ fn network(id: u64, input: &[u8], _: &mut [u8]) -> bool {
 }
 
 fn step(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let row = with(id, |live: &mut Live| {
+    let row = with(id, |live| {
         let (event, now) = read(words(input)?)?;
         Some(row(live.told(event, now)))
     });
@@ -193,45 +213,59 @@ fn quality(index: u64) -> Option<Quality> {
 }
 
 fn read(call: [u64; 9]) -> Option<(Event, f64)> {
-    let [event, id, is_on, min, max, value, duration, time, now] = call;
+    let [event, of, is_on, min, max, value, duration, time, now] = call;
     let (value, time, is_on) = (value.cast_signed(), f64::from_bits(time), is_on != 0);
-    let name = usize::try_from(id).ok()?;
+    let (play, id) = ((of >> 32) as u32, of & u64::from(u32::MAX));
+    let name = usize::try_from(of).ok()?;
+    let told = |event| Event::Player { play, event };
     let event = match event {
-        0 => Event::Continue { quality: None },
-        1 => Event::Start,
+        0 => told(Told::Continue { quality: None }),
+        1 => Event::Joined,
         2 => Event::Stop,
-        3 => Event::Name { place: name },
-        4 => Event::Channel {
+        3 => told(Told::Name { place: name }),
+        4 => told(Told::Channel {
             name,
             min: quality(min)?,
             max: quality(max)?,
+        }),
+        5 => told(Told::Channels),
+        6 => Event::Mode {
+            mode: *MODES.get(usize::try_from(value).ok()?)?,
+            keeps: is_on,
         },
-        5 => Event::Channels,
-        6 => Event::Rejoined,
         7 => Event::Playback {
-            position_ms: value,
+            seconds: time,
             is_playing: is_on,
         },
-        8 => Event::Edge {
+        8 => told(Told::Edge {
             reported_ms: is_on.then_some(value),
-        },
-        9 => Event::Timer { id },
-        10 => Event::Speaker {
+        }),
+        9 => told(Told::Timer { id }),
+        10 => told(Told::Speaker {
             name,
             channel: i32::try_from(value).ok()?,
-        },
-        11 => Event::Loaded {
+        }),
+        11 => told(Told::Loaded {
             id,
             bytes: value,
             charged: 0.0,
             audio_duration_ms: is_on.then_some(duration.cast_signed()),
-        },
-        12 => Event::NotReady { id },
-        13 => Event::Resync {
+        }),
+        12 => told(Told::NotReady { id }),
+        13 => told(Told::Resync {
             id,
             server_time: time,
+        }),
+        14 => told(Told::Rejoin { id }),
+        15 => Event::Open,
+        16 => Event::Rtc {
+            is_connected: is_on,
         },
-        14 => Event::Rejoin { id },
+        17 => Event::Read {
+            id: of,
+            is_film: is_on,
+            sound: (min != 0).then_some(time),
+        },
         _ => return None,
     };
     Some((event, f64::from_bits(now)))
@@ -243,27 +277,63 @@ fn row(order: Order) -> Row {
         id,
         ..Row::default()
     };
-    let of = |kind, id, part: Part| Row {
+    match order {
+        Order::Rest => Row::default(),
+        Order::Player { play, order } => asked(play, order),
+        Order::Keep => new(11, 0),
+        Order::Playing { is_playing } => new(12, is_playing.into()),
+        Order::State(state) => Row {
+            level: state.is_transitioning_from_broadcast_to_rtc.into(),
+            ..new(13, state.is_connected.into())
+        },
+        Order::Clear => new(14, 0),
+        Order::Read { id } => new(15, id),
+        Order::Film {
+            id,
+            start_ms,
+            end_ms,
+            sound,
+        } => Row {
+            timestamp: start_ms,
+            value: end_ms,
+            time: sound,
+            ..new(16, id)
+        },
+        Order::Show => new(17, 0),
+        Order::Free { id } => new(18, id),
+    }
+}
+
+fn asked(play: u32, order: Asked) -> Row {
+    let new = |kind, id| Row {
+        kind,
+        id: u64::from(play) << 32 | id,
+        ..Row::default()
+    };
+    let of = |row: Row, part: Part| Row {
         level: part.level.index() as u64,
         channel: part.channel.into(),
         timestamp: part.timestamp_ms,
-        ..new(kind, id)
+        ..row
     };
     match order {
-        Order::Rest | Order::Answered { .. } | Order::Sample { .. } | Order::Slow(_) => {
+        Asked::Rest | Asked::Answered { .. } | Asked::Sample { .. } | Asked::Slow(_) => {
             Row::default()
         }
-        Order::AskEdge => new(1, EDGE),
-        Order::Load { id, part } => of(2, id, part),
-        Order::Wait { id, seconds } => Row {
+        Asked::AskEdge => new(1, EDGE),
+        Asked::Load { id, part } => of(new(2, id), part),
+        Asked::Wait { id, seconds } => Row {
             time: seconds,
             ..new(3, id)
         },
-        Order::Cancel { id } => new(4, id),
-        Order::Part { part, name } => of(5, name.unwrap_or_default() as u64, part),
-        Order::Deliver => new(6, 0),
-        Order::Discard => new(7, 0),
-        Order::Play {
+        Asked::Cancel { id } => new(4, id),
+        Asked::Part { part, name } => Row {
+            value: name.unwrap_or_default() as i64,
+            ..of(new(5, 0), part)
+        },
+        Asked::Deliver => new(6, 0),
+        Asked::Discard => new(7, 0),
+        Asked::Play {
             timestamp_ms,
             host_time,
             offset_ms,
@@ -273,49 +343,12 @@ fn row(order: Order) -> Row {
             time: host_time,
             ..new(8, 0)
         },
-        Order::Seek { position_ms } => Row {
+        Asked::Seek { position_ms } => Row {
             timestamp: position_ms,
             ..new(9, 0)
         },
-        Order::Rejoin => new(10, 0),
+        Asked::Rejoin => new(10, 0),
     }
-}
-
-fn offset(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let offset = with(id, |Broadcast { stream, .. }: &mut Broadcast| {
-        let [timestamp, duration, has_audio] = words(input)?;
-        let duration = (has_audio != 0).then_some(f64::from_bits(duration));
-        Some(stream.offset(timestamp.cast_signed(), duration))
-    });
-    offset.is_some_and(|offset| write(output, [offset.to_bits()]))
-}
-
-fn handoff(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let changes = with(id, |Broadcast { handoff, .. }: &mut Broadcast| {
-        let &[step, value, keeps] = input else {
-            return None;
-        };
-        Some(match step {
-            TICK => handoff.tick(),
-            MODE => handoff.set_mode(*MODES.get(usize::from(value))?, keeps != 0),
-            RTC => handoff.set_rtc_connected(value != 0),
-            STOP => handoff.stop(),
-            _ => return None,
-        })
-    });
-    let (Some(changes), Ok(output)) = (changes, <&mut [u8; 6]>::try_from(output)) else {
-        return false;
-    };
-    let state = changes.state.unwrap_or_default();
-    *output = [
-        changes.playing.is_some().into(),
-        changes.playing.unwrap_or_default().into(),
-        changes.state.is_some().into(),
-        state.is_connected.into(),
-        state.is_transitioning_from_broadcast_to_rtc.into(),
-        state.mode as u8,
-    ];
-    true
 }
 
 #[cfg(test)]
@@ -335,7 +368,8 @@ mod tests {
     }
 
     fn told(id: u64, now: f64, [event, of, is_on, value]: [u64; 4]) -> Vec<[u64; 7]> {
-        let mut call = [event, of, is_on, 0, 2, value, 1000, 0, now.to_bits()];
+        let seconds = (value as f64 / 1000.0).to_bits();
+        let mut call = [event, of, is_on, 0, 2, value, 1000, seconds, now.to_bits()];
         let mut orders = Vec::new();
         loop {
             let mut order = [9; 56];
@@ -371,10 +405,11 @@ mod tests {
         let loads = told(id, WHOLE, [8, EDGE, 1, 99_000]);
         assert_eq!(loads[0][..5], [2, 6, 6, 0, 97_000]);
         assert_eq!(loads[1][..5], [2, 7, 6, 0, 98_000]);
-        assert_eq!(kinds(&told(id, 101.0, [11, 6, 1, 1234])), [2]);
+        assert_eq!(kinds(&told(id, 101.0, [11, 6, 1, 1234])), [11, 2]);
         let orders = told(id, 101.0, [11, 7, 1, 1234]);
-        assert_eq!(kinds(&orders), [9, 5, 6, 5, 6, 2]);
-        assert_eq!(orders[0][4], 97_000);
+        assert_eq!(kinds(&orders), [11, 9, 5, 15, 5, 15, 2]);
+        assert_eq!(orders[1][4], 97_000);
+        assert_eq!([orders[3][1], orders[5][1]], [1, 2]);
         assert_eq!(kinds(&told(id, 101.0, [2, 0, 0, 0])), [4, 4, 5, 5, 7]);
         assert_eq!(look(id).2, 0);
     }
@@ -382,28 +417,37 @@ mod tests {
     #[test]
     fn a_listener_names_its_channels_and_their_speakers() {
         let id = opened(LISTENER, "bridge speakers");
-        for event in [3, 4, 5, 1] {
-            told(id, WHOLE, [event, 0, 0, 0]);
+        for (event, name) in [(3, 0), (3, 1), (4, 1), (5, 0)] {
+            told(id, WHOLE, [event, name, 0, 0]);
         }
+        told(id, WHOLE, [6, 0, 0, 2]);
         told(id, WHOLE, [8, EDGE, 1, 100_000]);
-        told(id, WHOLE, [10, 0, 0, 77]);
+        told(id, WHOLE, [10, 1, 0, 77]);
         let orders = told(id, WHOLE, [11, 6, 1, 1_000_000]);
         let video = orders.iter().find(|order| order[0] == 2 && order[2] == 3);
-        assert_eq!(video.expect("a full video")[3], 77);
+        let video = video.expect("a full video");
+        assert_eq!(video[3], 77);
+        for part in [7, video[1]] {
+            told(id, WHOLE, [11, part, 1, 10]);
+        }
+        told(id, WHOLE, [10, 1, 0, 77]);
+        let orders = told(id, WHOLE, [11, 8, 1, 10]);
+        let given = orders.iter().find(|order| order[0] == 5 && order[2] == 3);
+        assert_eq!(given.expect("the same video")[3..6], [77, video[4], 1]);
     }
 
     #[test]
     fn a_part_starts_when_the_one_before_it_ends() {
         let id = opened(LISTENER, "bridge times");
-        told(id, WHOLE, [1, 0, 0, 0]);
-        told(id, WHOLE, [8, EDGE, 1, 100_000]);
+        told(id, WHOLE, [6, 0, 0, 2]);
+        told(id, WHOLE, [8, EDGE, 1, 100_250]);
         let mut orders = told(id, 100.5, [11, 6, 1, 10]);
         orders.extend(told(id, 100.75, [11, 7, 1, 10]));
         let plays = orders.iter().filter(|order| order[0] == 8);
         let plays: Vec<_> = plays
-            .map(|order| (order[4], f64::from_bits(order[6])))
+            .map(|order| (order[4], order[5], f64::from_bits(order[6])))
             .collect();
-        assert_eq!(plays, [(97_000, 100.5), (98_000, 101.5)]);
+        assert_eq!(plays, [(97_000, 250, 100.75), (98_000, 0, 101.5)]);
     }
 
     #[test]
@@ -443,9 +487,10 @@ mod tests {
     fn a_part_asked_twice_keeps_one_load() {
         let id = opened(LISTENER, "bridge twice");
         told(id, WHOLE, [3, 0, 0, 0]);
-        for event in [4, 4, 5, 1] {
+        for event in [4, 4, 5] {
             told(id, WHOLE, [event, 0, 0, 0]);
         }
+        told(id, WHOLE, [6, 0, 0, 2]);
         told(id, WHOLE, [8, EDGE, 1, 100_000]);
         told(id, WHOLE, [10, 0, 0, 77]);
         let orders = told(id, WHOLE, [11, 6, 1, 10]);
@@ -502,9 +547,10 @@ mod tests {
     #[test]
     fn the_player_hears_which_quality_replaces_a_slow_part() {
         let id = opened(LISTENER, "bridge slow player");
-        for event in [3, 4, 5, 1] {
+        for event in [3, 4, 5] {
             told(id, WHOLE, [event, 0, 0, 0]);
         }
+        told(id, WHOLE, [6, 0, 0, 2]);
         told(id, WHOLE, [8, EDGE, 1, 100_000]);
         told(id, WHOLE, [10, 0, 0, 77]);
         let orders = told(id, WHOLE, [11, 6, 1, 1_000_000]);
@@ -529,6 +575,9 @@ mod tests {
             let id = opened(STREAM, "bridge watch");
             told(id, WHOLE, [1, 0, 0, 0]);
             told(id, WHOLE, [8, EDGE, 1, 99_000]);
+            for part in [6, 7] {
+                told(id, WHOLE, [11, part, 1, 10]);
+            }
             assert_eq!(kinds(&told(id, WHOLE, [7, 0, is_playing, 97_000])), orders);
         }
     }
@@ -563,42 +612,118 @@ mod tests {
     }
 
     #[test]
-    fn every_step_of_the_handoff_says_what_changed() {
-        let id = open(CLOCK, &[]).id;
-        for (call, expected) in [
-            ([1, 2, 0], [1, 1, 1, 0, 0, 2]),
-            ([0, 0, 0], [0, 0, 1, 1, 0, 2]),
-            ([0, 0, 0], [0; 6]),
-            ([1, 1, 1], [0, 0, 1, 1, 1, 1]),
-            ([2, 1, 0], [1, 0, 1, 1, 0, 1]),
-            ([2, 1, 0], [0; 6]),
-            ([1, 2, 0], [1, 1, 1, 0, 0, 2]),
-            ([3, 0, 0], [1, 0, 0, 0, 0, 0]),
-            ([1, 1, 0], [0; 6]),
-        ] {
-            let mut changes = [9; 6];
-            assert!(handoff(id, &call, &mut changes), "{call:?}");
-            assert_eq!(changes, expected, "{call:?}");
+    fn a_play_is_told_first_and_the_state_last() {
+        let id = opened(0, "bridge plays");
+        assert_eq!(told(id, WHOLE, [15, 0, 0, 0])[0][..2], [3, 0]);
+        let orders = told(id, WHOLE, [6, 0, 0, 2]);
+        assert_eq!(kinds(&orders), [12, 1, 13]);
+        assert_eq!(orders[0][1], 1);
+        assert_eq!(orders[2][1..3], [0, 0]);
+        let orders = told(id, WHOLE, [9, 0, 0, 0]);
+        assert_eq!(kinds(&orders), [13, 3]);
+        assert_eq!(orders[0][1..3], [1, 0]);
+        assert_eq!(f64::from_bits(orders[1][6]), 0.5);
+        told(id, WHOLE, [8, EDGE, 1, 100_000]);
+        let orders = told(id, WHOLE, [6, 0, 1, 1]);
+        assert_eq!(orders, [[13, 1, 1, 0, 0, 0, 0]]);
+        let orders = told(id, WHOLE, [16, 0, 1, 0]);
+        assert_eq!(kinds(&orders), [12, 4, 4, 14, 13]);
+        assert_eq!(orders[0][1], 0);
+        assert_eq!(orders[4][1..3], [1, 0]);
+        let orders = told(id, WHOLE, [16, 0, 0, 0]);
+        assert_eq!(orders, [[13, 0, 0, 0, 0, 0, 0]]);
+        assert_eq!(kinds(&told(id, WHOLE, [2, 0, 0, 0])), [4]);
+    }
+
+    #[test]
+    fn the_id_says_which_play_it_belongs_to() {
+        let id = opened(LISTENER, "bridge numbers");
+        told(id, WHOLE, [6, 0, 0, 2]);
+        told(id, WHOLE, [8, EDGE, 1, 100_000]);
+        told(id, WHOLE, [6, 0, 0, 0]);
+        let second = |of| 1 << 32 | of;
+        assert_eq!(told(id, WHOLE, [6, 0, 0, 2])[1][..2], [1, second(EDGE)]);
+        assert_eq!(told(id, WHOLE, [8, EDGE, 1, 100_000]), [[0; 7]; 0]);
+        let loads = told(id, WHOLE, [8, second(EDGE), 1, 100_000]);
+        assert_eq!(loads[0][..2], [2, second(6)]);
+        assert_eq!(told(id, WHOLE, [11, 6, 1, 10]), [[0; 7]; 0]);
+        assert_eq!(look(id).2, 2);
+        let orders = told(id, WHOLE, [11, second(6), 1, 10]);
+        assert_eq!(orders[0][0], 11);
+        assert!(orders.iter().any(|order| order[0] == 2));
+        assert_eq!(look(id).2, 2);
+    }
+
+    #[test]
+    fn a_new_play_forgets_the_wait_for_a_first_byte_and_the_loads_before_it() {
+        let id = opened(LISTENER, "bridge again");
+        told(id, WHOLE, [6, 0, 0, 2]);
+        told(id, WHOLE, [8, EDGE, 1, 98_250]);
+        told(id, 100.04, [12, 6, 0, 0]);
+        assert!((look(id).1 - 0.04).abs() < 1e-9);
+        let forgotten = |live: &mut Live| live.loads.insert((0, 99), live.line.begin(WHOLE));
+        assert!(with(id, |live| Some(forgotten(live))).is_some());
+        told(id, 101.0, [6, 0, 0, 0]);
+        assert_eq!(look(id).2, 0);
+        told(id, 101.0, [6, 0, 0, 2]);
+        assert_eq!(look(id).1, 0.1);
+        let measured = |live: &mut Live| {
+            live.line.sample(100_000, 1.0, false, 101.0);
+            live.line.estimate()
+        };
+        assert_eq!(with(id, measured), Some(800_000.0));
+        assert_eq!(look(opened(LISTENER, "bridge again")).0, Some(800_000.0));
+    }
+
+    #[test]
+    fn a_film_comes_with_its_times_and_goes_with_its_number() {
+        let id = opened(1, "bridge films");
+        told(id, WHOLE, [1, 0, 0, 0]);
+        told(id, WHOLE, [8, EDGE, 1, 99_000]);
+        for part in 6..=8 {
+            told(id, WHOLE, [11, part, 1, 10]);
         }
+        let read = |of: u64, is_film: u64, sound: Option<f64>| {
+            let has_sound = sound.is_some().into();
+            let sound = sound.unwrap_or_default().to_bits();
+            let call = [17, of, is_film, has_sound, 0, 0, 0, sound, WHOLE.to_bits()];
+            let mut order = [9; 56];
+            assert!(step(id, &pack(&call), &mut order));
+            let mut orders = vec![words(&order).expect("seven words")];
+            orders.extend(told(id, WHOLE, [0, 0, 0, 0]));
+            orders
+        };
+        let film =
+            |of: u64, start: u64, sound: f64| [16, of, 0, 0, start, start + 1000, sound.to_bits()];
+        let show = [17, 0, 0, 0, 0, 0, 0];
+        assert_eq!(read(1, 1, Some(1.02)), [film(1, 97_000, 97.0), show]);
+        assert_eq!(
+            read(2, 1, None),
+            [film(1, 97_000, 97.0), film(2, 98_000, 98.02), show]
+        );
+        assert_eq!(read(3, 1, None)[2], film(3, 99_000, 99.0));
+        assert_eq!(read(4, 1, None), [[18, 4, 0, 0, 0, 0, 0]]);
+        assert_eq!(read(4, 0, None), [[0; 7]]);
+        let orders = told(id, WHOLE, [7, 0, 0, 99_001]);
+        assert_eq!(orders.last(), Some(&[18, 1, 0, 0, 0, 0, 0]));
+        assert!(orders.contains(&film(2, 98_000, 98.02)));
     }
 
     #[test]
     fn a_wrong_call_is_refused() {
         let (id, mut order) = (opened(STREAM, "bridge wrong"), [0; 56]);
         let call = |event, min| pack(&[event, 0, 1, min, 0, 0, 0, 0, 0]);
-        assert!(!step(id, &call(15, 0), &mut order));
+        assert!(!step(id, &call(18, 0), &mut order));
         assert!(!step(id, &call(4, 3), &mut order));
         assert!(!step(id, &call(1, 0)[8..], &mut order));
         assert!(!step(id, &call(1, 0), &mut order[8..]));
         assert!(!step(0, &call(1, 0), &mut order));
         assert!(!network(id, &[0xff], &mut []));
         assert!(step(id, &call(1, 0), &mut order));
-        assert_eq!(open(3, &[]).id, 0);
-        let clock = open(CLOCK, &[]).id;
-        assert!(!step(clock, &call(1, 0), &mut order));
-        assert!(!network(clock, b"wifi", &mut []));
-        assert!(!handoff(clock, &[1, 3, 0], &mut [0; 6]));
-        assert!(!handoff(clock, &[4, 0, 0], &mut [0; 6]));
-        assert!(!handoff(id, &[0, 0, 0], &mut [0; 6]));
+        assert_eq!(open(2, &[]).id, 0);
+        let mode = |value| pack(&[6, 0, 0, 0, 0, value, 0, 0, 0]);
+        assert!(!step(id, &mode(3), &mut order));
+        assert!(!step(id, &mode(u64::MAX), &mut order));
+        assert!(step(id, &mode(2), &mut order));
     }
 }

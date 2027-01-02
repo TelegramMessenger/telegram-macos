@@ -1,33 +1,61 @@
-import CallRules
 import TelegramRust
 
-public final class BroadcastPlaybackController {
-    private let environment: BroadcastPlaybackEnvironment
-    private let player: BroadcastClock
-    private var requests: [UInt64: BroadcastCancellable] = [:]
-    private var timers: [UInt64: BroadcastCancellable] = [:]
-    private var endpoints: [String] = []
+// Carries out what the Rust rules of a broadcast order, for a listener and for the viewer of a stream.
+public final class BroadcastPlaybackController<Environment: BroadcastPlaybackEnvironment> {
+    private final class Task {
+        var work: BroadcastCancellable?
+        var isCancelled = false
 
-    public init(format: BroadcastFormat, environment: BroadcastPlaybackEnvironment) {
-        self.environment = environment
-        self.player = BroadcastClock(format == .listener ? TelegramBroadcastListener : TelegramBroadcastStream)
+        func cancel() {
+            self.isCancelled = true
+            self.work?.cancel()
+            self.work = nil
+        }
     }
 
-    public func start() { self.take(TelegramBroadcastStart) }
+    private weak var environment: Environment?
+    private let id: UInt64
+    private var requests: [UInt64: Task] = [:]
+    private var timers: [UInt64: Task] = [:]
+    private var endpoints: [String] = []
+    private var held: [BroadcastPartRequest: Environment.Part] = [:]
+
+    public init(format: BroadcastFormat, environment: Environment) {
+        let kind = format == .listener ? TelegramBroadcastListener : TelegramBroadcastStream
+        guard let id = telegram_broadcast_open(kind.rawValue, [], 0).object else { preconditionFailure() }
+        self.id = id
+        self.environment = environment
+        self.take(TelegramBroadcastOpen)
+    }
+
+    deinit { _ = loom_bridge_free(self.id) }
+
+    // Unified: the call joined, for the first time or again.
+    public func joined() { self.take(TelegramBroadcastJoined) }
 
     public func stop() { self.take(TelegramBroadcastStop) }
 
-    public func rejoined() { self.take(TelegramBroadcastRejoined) }
+    // Listener format: the mode the call sets on its engine, with its keep flag, and the engine's own connection.
+    public func setMode(_ mode: BroadcastMode, keepBroadcastIfWasEnabled: Bool) {
+        self.take(TelegramBroadcastMode, value: mode.rawValue, isOn: keepBroadcastIfWasEnabled)
+    }
+
+    public func setRtcConnected(_ isConnected: Bool) { self.take(TelegramBroadcastRtc, isOn: isConnected) }
 
     public func setNetworkClass(_ networkClass: String) {
         var none: UInt8 = 0
         let name = Array(networkClass.utf8)
-        let status = telegram_broadcast_network(self.player.id, name, name.count, &none, 0)
+        let status = telegram_broadcast_network(self.id, name, name.count, &none, 0)
         precondition(status == TELEGRAM_RUST_DONE)
     }
 
-    public func updatePlayback(positionMs: Int64, isPlaying: Bool) {
-        self.take(TelegramBroadcastPlayback, value: positionMs, isOn: isPlaying)
+    public func updatePlayback(position: Double, isPlaying: Bool) {
+        self.take(TelegramBroadcastPlayback, isOn: isPlaying, time: position)
+    }
+
+    // What became of a part given to `read`: a film with so many seconds of sound, or nothing that can be played.
+    public func read(_ id: UInt64, isFilm: Bool, sound: Double?) {
+        self.take(TelegramBroadcastPartRead, id: id, isOn: isFilm, time: sound ?? 0, qualities: (sound == nil ? 0 : 1, 0))
     }
 
     public func setRequestedVideoChannels(_ channels: [BroadcastVideoChannelRequest]) {
@@ -52,8 +80,10 @@ public final class BroadcastPlaybackController {
         isOn: Bool = false,
         durationMs: Int = 0,
         time: Double = 0,
-        qualities: (min: Int, max: Int) = (0, 0)
+        qualities: (min: Int, max: Int) = (0, 0),
+        part: (request: BroadcastPartRequest, part: Environment.Part)? = nil
     ) {
+        guard let environment = self.environment else { return }
         var call = TelegramBroadcastCall(
             event: event,
             id: id,
@@ -63,30 +93,31 @@ public final class BroadcastPlaybackController {
             value: value,
             duration: Int64(durationMs),
             time: time,
-            now: self.environment.now
+            now: environment.now
         )
         var parts: [(endpoint: Int, request: BroadcastPartRequest)] = []
+        var films: [BroadcastFilm] = []
         while true {
-            let order = BroadcastClock.fill(TelegramBroadcastOrder()) {
-                telegram_broadcast_step(self.player.id, &call, MemoryLayout<TelegramBroadcastCall>.size, &$0, $1)
-            }
+            var order = TelegramBroadcastOrder()
+            let status = telegram_broadcast_step(self.id, &call, MemoryLayout<TelegramBroadcastCall>.size, &order, MemoryLayout<TelegramBroadcastOrder>.size)
+            precondition(status == TELEGRAM_RUST_DONE)
             switch order.kind {
             case TelegramBroadcastAskEdge:
                 self.ask(\.requests, order.id, {
-                    self.environment.requestLiveEdge(completion: $0)
+                    environment.requestLiveEdge(completion: $0)
                 }, then: { controller, outcome in
-                    guard case let .edge(reportedMs) = outcome else { return controller.take(TelegramBroadcastEdge) }
-                    controller.take(TelegramBroadcastEdge, value: reportedMs, isOn: true)
+                    guard case let .edge(reportedMs) = outcome else { return controller.take(TelegramBroadcastEdge, id: order.id) }
+                    controller.take(TelegramBroadcastEdge, id: order.id, value: reportedMs, isOn: true)
                 })
             case TelegramBroadcastLoad:
-                self.ask(\.requests, order.id, {
-                    self.environment.loadPart(order.request, completion: $0)
-                }, then: { controller, outcome in
-                    controller.answer(outcome, id: order.id)
+                self.ask(\.requests, order.id, { answer in
+                    environment.loadPart(order.request, completion: { answer(($0, $1)) })
+                }, then: { controller, answer in
+                    controller.answer(answer.0, part: answer.1, to: order)
                 })
             case TelegramBroadcastWait:
                 self.ask(\.timers, order.id, { fire in
-                    self.environment.schedule(after: order.time, { fire(()) })
+                    environment.schedule(after: order.time, { fire(()) })
                 }, then: { controller, _ in
                     controller.take(TelegramBroadcastTimer, id: order.id)
                 })
@@ -94,39 +125,58 @@ public final class BroadcastPlaybackController {
                 self.requests.removeValue(forKey: order.id)?.cancel()
                 self.timers.removeValue(forKey: order.id)?.cancel()
             case TelegramBroadcastAddPart:
-                parts.append((Int(order.id), order.request))
+                parts.append((Int(order.value), order.request))
+            case TelegramBroadcastKeep:
+                if let part { self.held[part.request] = part.part }
             case TelegramBroadcastDeliver:
-                let pairs = parts.dropFirst().map { (self.endpoints[$0.endpoint], $0.request) }
-                let video = Dictionary(uniqueKeysWithValues: pairs)
-                self.environment.deliver(BroadcastSegment(primary: parts[0].request, video: video))
-                parts.removeAll()
+                if let audio = self.held[parts[0].request] { environment.addAudio(audio, at: parts[0].request.timestampMs) }
+                for (endpoint, request) in parts.dropFirst() {
+                    if let video = self.held[request] { environment.addVideo(video, of: self.endpoints[endpoint], at: request.timestampMs) }
+                }
+                fallthrough
             case TelegramBroadcastDiscard:
-                self.environment.discard(parts.map(\.request))
+                parts.forEach { self.held.removeValue(forKey: $0.request) }
                 parts.removeAll()
+            case TelegramBroadcastRead:
+                if let part = self.held.removeValue(forKey: parts.removeLast().request) { environment.read(part, id: order.id) }
+            case TelegramBroadcastClear:
+                self.held.removeAll()
+            case TelegramBroadcastPlaying:
+                environment.setPlaying(order.id != 0)
+            case TelegramBroadcastState:
+                environment.setState(isConnected: order.id != 0, isTransitioningFromBroadcastToRtc: order.level != 0)
+            case TelegramBroadcastFilm:
+                films.append((order.id, Double(order.timestamp) / 1000, Double(order.value) / 1000, order.time))
+            case TelegramBroadcastShow:
+                environment.show(films)
+                films.removeAll()
+            case TelegramBroadcastFree:
+                environment.free(order.id)
             case TelegramBroadcastPlay:
-                self.environment.play(segmentTimestampMs: order.timestamp, at: order.time, offsetMs: Int(order.value))
+                environment.play(segmentTimestampMs: order.timestamp, at: order.time, offsetMs: Int(order.value))
             case TelegramBroadcastSeek:
-                self.environment.setUnifiedPosition(order.timestamp)
+                environment.seek(to: order.timestamp)
             case TelegramBroadcastRejoin:
-                self.environment.requestRejoin()
+                environment.requestRejoin()
             default:
                 return
             }
             call = TelegramBroadcastCall()
-            call.now = self.environment.now
+            call.now = environment.now
         }
     }
 
     private func ask<Answer>(
-        _ tasks: ReferenceWritableKeyPath<BroadcastPlaybackController, [UInt64: BroadcastCancellable]>,
+        _ tasks: ReferenceWritableKeyPath<BroadcastPlaybackController, [UInt64: Task]>,
         _ id: UInt64,
         _ request: (@escaping (Answer) -> Void) -> BroadcastCancellable,
         then handle: @escaping (BroadcastPlaybackController, Answer) -> Void
     ) {
         var isAsking = true
         var early: Answer?
-        let task = request { [weak self] answer in
-            guard let self else { return }
+        let task = Task()
+        task.work = request { [weak self] answer in
+            guard let self, !task.isCancelled else { return }
             if isAsking {
                 early = answer
             } else {
@@ -136,23 +186,25 @@ public final class BroadcastPlaybackController {
         }
         isAsking = false
         self[keyPath: tasks][id] = early == nil ? task : nil
-        if let early { handle(self, early) }
+        guard let answer = early else { return }
+        early = nil
+        handle(self, answer)
     }
 
-    private func answer(_ outcome: BroadcastPartOutcome, id: UInt64) {
+    private func answer(_ outcome: BroadcastPartOutcome, part: Environment.Part?, to order: TelegramBroadcastOrder) {
         switch outcome {
         case let .data(bytes, _, info):
             for (endpointId, channel) in info.videoChannels {
                 self.take(TelegramBroadcastSpeaker, id: self.number(of: endpointId), value: Int64(channel))
             }
             let length = info.audioDurationMs
-            self.take(TelegramBroadcastLoaded, id: id, value: bytes, isOn: length != nil, durationMs: length ?? 0)
+            self.take(TelegramBroadcastLoaded, id: order.id, value: bytes, isOn: length != nil, durationMs: length ?? 0, part: part.map { (order.request, $0) })
         case .notReady:
-            self.take(TelegramBroadcastNotReady, id: id)
+            self.take(TelegramBroadcastNotReady, id: order.id)
         case let .resyncNeeded(responseTimestamp):
-            self.take(TelegramBroadcastResync, id: id, time: responseTimestamp)
+            self.take(TelegramBroadcastResync, id: order.id, time: responseTimestamp)
         case .rejoinNeeded:
-            self.take(TelegramBroadcastMissing, id: id)
+            self.take(TelegramBroadcastMissing, id: order.id)
         }
     }
 }

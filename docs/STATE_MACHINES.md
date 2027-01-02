@@ -1082,8 +1082,9 @@ Tests: `VideoMessageMachineTests`, `VideoMessageLossTests`, `VideoRecorderPipeli
 #### MEDIA-M9. The player of live broadcasts
 **Files:**
 - `rust/broadcast-timeline/src/player.rs`: the rules and the state, described in [its README](../rust/broadcast-timeline/README.md). One `step` answers with the next order; an order that calls out is finished, with every call that comes back from inside it, before the next one is asked for.
-- `rust/app/src/broadcast_timeline.rs`: keeps the player and its `Line`, the shared speed of the network, and carries out the orders that need no app.
-- `packages/TelegramCallsCore/Sources/BroadcastPlayback/BroadcastPlaybackController.swift`: carries the other orders out and holds the running requests and timers by the id of their order. It has no state of a playback.
+- `rust/broadcast-timeline/src/session.rs` and `src/viewer.rs`: what stands around the player. `Session` opens a new one for every play of a listener and holds the handoff to RTC. `Viewer` holds the films of a live stream and the broken seconds between them.
+- `rust/app/src/broadcast_timeline.rs`: keeps the session or the viewer and its `Line`, the shared speed of the network, and carries out the orders that need no app. The id of an order carries the number of its play.
+- `packages/TelegramCallsCore/Sources/BroadcastPlayback/BroadcastPlaybackController.swift`: carries the other orders out for a listener and for a viewer. It holds the running requests and timers by the id of their order, and the parts that wait. It has no state of a playback.
 
 **States:** `State = Idle | Starting | Playing | Stalled | Stopped`. Beside it:
 - `is_asking_edge`, `is_waiting_edge`: a request for the live edge runs, or waits to be tried again.
@@ -1105,7 +1106,7 @@ Tests: `VideoMessageMachineTests`, `VideoMessageLossTests`, `VideoRecorderPipeli
 | `Rejoin`, `Rejoined` | any but stopped | `is_rejoining` on, off | `take`, `rejoined` |
 | `Stop` | any | stopped, every request and timer is cancelled, what has not played is discarded | `stop` |
 
-`Stopped` is terminal: the id of a late answer is unknown to the player. `BroadcastListenerSession` opens a new player for every play.
+`Stopped` is terminal: the id of a late answer is unknown to the player. `Session` opens a new player for every play, and an answer to an earlier one is not heard.
 
 **Findings:** none confirmed.
 

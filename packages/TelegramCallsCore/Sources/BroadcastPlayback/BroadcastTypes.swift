@@ -1,4 +1,9 @@
-import Foundation
+// What the call's engine is connected to.
+public enum BroadcastMode: Int64 {
+    case none
+    case rtc
+    case broadcast
+}
 
 // A video channel's or a stream's quality, as `upload.getFile`'s `videoQuality` numbers them.
 public enum BroadcastQuality: Int, CaseIterable, Comparable {
@@ -27,6 +32,8 @@ public enum BroadcastPartKind: Hashable {
 
 // One 1-second part: `timestampMs` is the part's start on the server's millisecond grid (a multiple of 1000).
 public struct BroadcastPartRequest: Hashable {
+    public static let durationMs: Int64 = 1000
+
     public var timestampMs: Int64
     public var kind: BroadcastPartKind
 }
@@ -75,11 +82,5 @@ public struct BroadcastVideoChannelRequest: Equatable {
     }
 }
 
-// One second of broadcast, all of its parts loaded.
-public struct BroadcastSegment: Equatable {
-    public var timestampMs: Int64 { primary.timestampMs }
-    // The audio part (listener format) or the unified part.
-    public var primary: BroadcastPartRequest
-    // Endpoint → video part (listener format only).
-    public var video: [String: BroadcastPartRequest]
-}
+// A film in the viewer's player, all in seconds: where its second starts and ends and where its sound starts.
+public typealias BroadcastFilm = (id: UInt64, start: Double, end: Double, sound: Double)

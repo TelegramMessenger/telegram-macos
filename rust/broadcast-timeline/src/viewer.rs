@@ -299,6 +299,23 @@ mod tests {
         assert_eq!(given.film(third, 1.0).0, [(third, 98.0)]);
         assert_eq!(given.film(first, 1.02).0, [(first, 96.0), (third, 98.0)]);
         assert_eq!(given.film(second, 1.0).0, [(first, 96.0), (second, 97.02), (third, 98.0)]);
+        let mut given = Given::new();
+        let (five, six, four) = (given.give(5_000), given.give(6_000), given.give(4_000));
+        assert_eq!(given.film(five, 1.02).0, [(five, 5.0)]);
+        assert_eq!(given.film(six, 1.0).0, [(five, 5.0), (six, 6.02)]);
+        assert_eq!(given.film(four, 1.0).0, [(four, 4.0), (five, 5.0), (six, 6.02)]);
+    }
+
+    #[test]
+    fn a_film_leaves_when_it_is_over_for_more_than_a_second() {
+        let mut given = Given::new();
+        let (first, second) = (given.give(1_000), given.give(1_000));
+        assert_eq!(given.film(first, 1.0), (vec![], vec![first]));
+        assert_eq!(given.film(second, 1.0), (vec![(second, 1.0)], vec![]));
+        let report = |seconds| Event::Playback { seconds, is_playing: true };
+        assert_eq!(given.hears(report(3.0)), []);
+        assert_eq!(given.hears(report(3.001)), [Order::Show, Order::Free { id: second }]);
+        assert_eq!(given.hears(Event::Stop), []);
     }
 
     #[test]
