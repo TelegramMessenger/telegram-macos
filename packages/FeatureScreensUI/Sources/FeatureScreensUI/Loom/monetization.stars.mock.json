@@ -19,6 +19,7 @@
   },
   "scenarios": {
     "ready": {},
+    "long-withdraw": {"strings": {"Monetization.BalanceWithdraw.Stars": "Kivétel Fragmenten keresztül"}},
     "withdrawNoAnswer": {"libraries": {"monetization.checkWithdrawal": {"value": null, "delayMs": 45000}}},
     "withdraw-pending": {"theme": "dark", "state": {"checking": true}, "actions": [{"advance": 500}]}
   }

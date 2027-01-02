@@ -121,3 +121,9 @@ test "a withdrawal check that gets no answer gives the button back after 30 seco
     handle("withdrawChosen", args: [1500])
     expectCall("monetization.checkWithdrawal", count: 2)
 }
+
+test "a long title of the withdraw button takes a second line" {
+    fixture("long-withdraw")
+    expect(element("title:Kivétel Fragmenten keresztül").frame.height == 32)
+    expect(element("withdraw").frame.height == 40)
+}
