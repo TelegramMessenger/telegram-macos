@@ -49,20 +49,27 @@ fn find_block(text: &[u8], is_mark: impl Fn(u8) -> bool) -> Option<usize> {
 }
 
 #[inline(always)]
-fn find_first_with_long(
-    bytes: &[u8],
-    is_mark: impl Fn(u8) -> bool,
-    lead: u8,
-    is_long_at: impl Fn(&[u8], usize) -> bool,
-) -> Option<usize> {
+fn block_has_ls(block: &[u8; BLOCK]) -> bool {
+    let mut found = 0u8;
+    for i in 0..BLOCK - 2 {
+        found |= u8::from(
+            (block[i] == 0xE2) & (block[i + 1] == 0x80) & ((block[i + 2] == 0xA8) | (block[i + 2] == 0xA9)),
+        );
+    }
+    found != 0
+}
+
+#[inline(always)]
+fn find_first_script(bytes: &[u8]) -> Option<usize> {
     let (blocks, rest) = bytes.as_chunks::<BLOCK>();
     for (index, block) in blocks.iter().enumerate() {
-        if has(block, |b| is_mark(b) | (b == lead)) {
+        if has(block, |b| is_script_mark(b) | (b == 0xE2)) {
             let start = index * BLOCK;
-            if block
-                .iter()
-                .enumerate()
-                .any(|(offset, &byte)| is_mark(byte) || (byte == lead && is_long_at(bytes, start + offset)))
+            if has(block, is_script_mark) || block_has_ls(block) {
+                return Some(start);
+            }
+            if (block[BLOCK - 2] == 0xE2 && line_sep_at(bytes, start + BLOCK - 2).is_some())
+                || (block[BLOCK - 1] == 0xE2 && line_sep_at(bytes, start + BLOCK - 1).is_some())
             {
                 return Some(start);
             }
@@ -71,7 +78,7 @@ fn find_first_with_long(
     let start = bytes.len() - rest.len();
     rest.iter()
         .enumerate()
-        .any(|(offset, &byte)| is_mark(byte) || (byte == lead && is_long_at(bytes, start + offset)))
+        .any(|(offset, &byte)| is_script_mark(byte) || (byte == 0xE2 && line_sep_at(bytes, start + offset).is_some()))
         .then_some(start)
 }
 
@@ -225,6 +232,7 @@ fn line_sep_at(bytes: &[u8], at: usize) -> Option<&'static str> {
 }
 
 impl Marks {
+    #[cfg(test)]
     fn table(self) -> &'static Table {
         match self {
             Self::Page => &PAGE,
@@ -247,16 +255,23 @@ impl Marks {
     fn first_mark(self, bytes: &[u8]) -> Option<usize> {
         match self {
             Self::Page => find_block(bytes, is_page_mark),
-            Self::Lines => find_first_with_long(bytes, is_lines_mark, b'\r', |b, at| b.get(at + 1) == Some(&b'\n')),
+            Self::Lines => find_block(bytes, is_lines_mark),
             Self::Rich => find_block(bytes, is_rich_mark),
             Self::Attribute => find_block(bytes, is_attribute_mark),
             Self::Path => find_block(bytes, is_path_mark),
-            Self::Script => find_first_with_long(bytes, is_script_mark, 0xE2, |b, at| line_sep_at(b, at).is_some()),
+            Self::Script => find_first_script(bytes),
         }
     }
 
     fn write_short(self, text: &[u8], out: &mut Vec<u8>) {
-        let table = self.table();
+        let table = match self {
+            Self::Page => &PAGE,
+            Self::Lines => &LINES,
+            Self::Rich => &RICH,
+            Self::Attribute => &ATTRIBUTE,
+            Self::Path => &PATH,
+            Self::Script => &SCRIPT,
+        };
         match self {
             Self::Page => replace(text, table, is_page_mark, out),
             Self::Lines => replace(text, table, is_lines_mark, out),
@@ -285,6 +300,11 @@ pub fn escape(text: &str, marks: Marks) -> Cow<'_, [u8]> {
     let bytes = text.as_bytes();
     let Some(first) = marks.first_mark(bytes) else {
         return bytes.into();
+    };
+    let first = if marks == Marks::Lines && first > 0 && bytes[first - 1] == b'\r' {
+        first - 1
+    } else {
+        first
     };
     let mut out = Vec::with_capacity(bytes.len().saturating_add((bytes.len() >> 4).max(16)));
     out.extend_from_slice(&bytes[..first]);
@@ -355,6 +375,7 @@ mod tests {
             "".to_string(),
             "\r".to_string(),
             "\r\n".to_string(),
+            "\r\r\n".to_string(),
             "—".to_string(),
             "\u{2028}".to_string(),
             "\u{2029}".to_string(),
@@ -365,10 +386,13 @@ mod tests {
             format!("{}—{}\u{2028}{}", "a".repeat(30), "b".repeat(32), "c".repeat(35)),
             format!("{}…{}\u{2029}{}", "a".repeat(31), "b".repeat(31), "c".repeat(5)),
         ];
-        for place in [0, 15, 31, 32, 33, 63, 64] {
+        for place in [0, 15, 29, 30, 31, 32, 33, 62, 63, 64] {
             inputs.push(format!("{}<{}&", "й".repeat(place), "🌍".repeat(3)));
             inputs.push(format!("{}\r\n", "й".repeat(place)));
+            inputs.push(format!("{}\r\n{}", "a".repeat(place), "b".repeat(place)));
             inputs.push(format!("{}\u{2028}{}\u{2029}", "й".repeat(place), "x".repeat(5)));
+            inputs.push(format!("{}\u{2028}{}", "a".repeat(place), "b".repeat(place)));
+            inputs.push(format!("{}<&>'\"%#\\\n\r\x01/{}", "a".repeat(place), "z".repeat(place)));
         }
         for marks in [Marks::Page, Marks::Lines, Marks::Rich, Marks::Attribute, Marks::Path, Marks::Script] {
             for input in &inputs {
