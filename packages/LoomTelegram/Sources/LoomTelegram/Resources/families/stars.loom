@@ -725,13 +725,13 @@ component AuctionAcquiredTable(item, leftWidth) {
                 }.pixelCenter("round").padding(h: 10).fillWidth()
             }
             AuctionAcquiredCell(id: "bid." + item.id, last: true) {
-                TableLabelCell(text: l10n("Star.Auction.Acquired.AcceptedBid"), width: leftWidth, lines: 1)
+                TableLabelCell(text: l10n("Star.Auction.Acquired.AcceptedBid"), width: leftWidth, lines: 2)
                 HStack(spacing: 0, alignment: .center) {
                     Picture(name: "theme:Icon_Star_Currency").frame(width: 18, height: 18).margin(trailing: 5).accessibility(l10n("VoiceOver.Common.Stars"))
                     Label(text: item.amount, role: .primary).lineLimit(1).padding(v: 12)
                     Spacer().frame(width: 6)
                     HStack(spacing: 0, alignment: .center) {
-                        TintedLabel(text: l10n("Star.Auction.Acquired.TopRank", item.place), font: 11, ink: "accent").lineLimit(1)
+                        TintedLabel(text: l10n("Star.Auction.Acquired.TopRank", item.place), font: 11, ink: "accent").lineLimit(1).id("place." + item.id)
                     }.padding(h: 5, v: 2).background("accent@0.2").cornerRadius(999, curve: "continuous")
                     Spacer()
                 }.pixelCenter("round").padding(h: 10).fillWidth()
