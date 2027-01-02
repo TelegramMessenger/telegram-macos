@@ -312,3 +312,9 @@ A \xmapsto[f]{g} B
 \let\eps\varepsilon \eps>0
 \DeclareMathOperator*{\argmin}{arg\,min} \argmin_x f
 \newcommand{\root}[2][2]{\sqrt[#1]{#2}}\root[3]{x}
+\abs{\frac{a}{b}}+\norm{v}
+\qty(x+1)\qty[y]\qty|z|
+\expval{A}=\mel{n}{A}{m}+\ketbra{a}{b}
+\comm{A}{B}+\acomm{A}{B}+\order{x^2}
+\grad f\cdot\curl\vec{F}+\laplacian\phi
+\tr A+\Tr B+\rank C+\erf x+\Res f+\PV f

@@ -183,6 +183,29 @@ test "changed reactions count as unsaved, also while they are being saved" {
 }
 
 
+test "deleting a reaction while Save waits leaves the newer choice editable" {
+    scenario("savePending")
+    set(allowed: [["builtin": "👍"], ["builtin": "👎"]], maximum: 7, paid: false, available: [
+        ["reaction": ["builtin": "👍"], "fileId": "10", "isEnabled": true],
+        ["reaction": ["builtin": "👎"], "fileId": "20", "isEnabled": true]
+    ])
+    handle("change", args: ["available"])
+    handle("select", args: ["max_limit", 2])
+    handle("primary")
+    expect(!element("emojies").disabled && !canSave)
+    handle("input", args: ["emojies", "👍", [entities[0]]])
+    handle("primary")
+    expectCall("peers.setReactions", count: 1)
+    advance(500)
+    expectCall("ui.done", count: 0)
+    expect(canSave && !button.loading && hasDraft() && selected() == ["10"])
+    expect(opened.maximum == 3 && count(opened.allowed) == 2)
+    handle("primary")
+    expectCall("peers.setReactions", args: ["100", ["allowed": [["builtin": "👍"]], "maxReactionCount": 3, "starsAllowed": false]], count: 1)
+    advance(500)
+    expectCall("ui.done", count: 1)
+}
+
 test "channel reactions recovers at the save deadline" {
     scenario("saveDeadline")
     handle("toggle", args: ["enabled"])

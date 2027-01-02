@@ -149,11 +149,13 @@ fn risky_extensions_documents_and_preview_warnings() {
     assert!(!is_risky_for_system("hta", SystemKind::Mac));
     assert!(!is_risky_for_system("snap", SystemKind::Mac));
 
-    for name in ["a//é.pdf", "a//é.pdf...", "dir///тест.txt", "report.PDF", "notes.txt "] {
-        assert!(is_document(name, false), "{name:?}");
-    }
-    for name in ["a//é", "a//é.exe", "a//\u{202E}b.pdf"] {
-        assert!(!is_document(name, false), "{name:?}");
+    for windows in [false, true] {
+        for name in ["a//é.pdf", "a//é.pdf...", "dir///тест.txt", "report.PDF", "notes.txt "] {
+            assert!(is_document(name, windows), "{name:?}");
+        }
+        for name in ["a//é", "a//é.exe", "a//\u{202E}b.pdf"] {
+            assert!(!is_document(name, windows), "{name:?}");
+        }
     }
 
     assert!(is_preview_warning_extension("command"));
