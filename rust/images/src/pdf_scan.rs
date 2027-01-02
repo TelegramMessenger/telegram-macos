@@ -59,6 +59,31 @@ pub(crate) fn encoded_after(structure: Structure, data: &[u8], terminator: &mut 
 fn find(data: &[u8], needle: &[u8]) -> Option<usize> {
     let first = *needle.first()?;
     let mut from = 0;
+    let len = needle.len();
+    let last_off = len - 1;
+    if data.len() >= 32 + last_off {
+        let mid_off = len / 3;
+        let mid = needle[mid_off];
+        let last = needle[last_off];
+        while from + 32 + last_off <= data.len() {
+            let window = &data[from..from + 32 + last_off];
+            let a = &window[..32];
+            let b = &window[mid_off..mid_off + 32];
+            let c = &window[last_off..last_off + 32];
+            let mut any = false;
+            for at in 0..32 {
+                any |= (a[at] == first) & (b[at] == mid) & (c[at] == last);
+            }
+            if any {
+                for at in 0..32 {
+                    if a[at] == first && b[at] == mid && c[at] == last && &window[at..at + len] == needle {
+                        return Some(from + at);
+                    }
+                }
+            }
+            from += 32;
+        }
+    }
     while let Some(found) = data[from..].iter().position(|&byte| byte == first) {
         let at = from + found;
         if data[at..].starts_with(needle) {
