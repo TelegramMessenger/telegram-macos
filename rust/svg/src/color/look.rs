@@ -325,7 +325,7 @@ fn length(value: &[u8], font_size: f32, whole: f32) -> Option<f32> {
     length.filter(|length| length.is_finite())
 }
 
-fn origin(value: &[u8], font_size: f32, view: [f32; 2]) -> Option<[f32; 2]> {
+pub(super) fn origin(value: &[u8], font_size: f32, view: [f32; 2]) -> Option<[f32; 2]> {
     let mut parts = words(prefix(value, LONGEST_ORIGIN));
     let first = parts.next()?;
     let second = parts.next().unwrap_or(b"center");

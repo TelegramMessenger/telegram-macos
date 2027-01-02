@@ -58,3 +58,21 @@ fn a_transform_turns_around_its_origin() {
     assert_eq!(half("transform-origin='top'"), painted("<rect x='12' y='4' width='6' height='3' fill='red'/>"));
     assert_eq!(half(""), painted("<rect x='2' y='4' width='6' height='3' fill='red'/>"));
 }
+
+#[test]
+fn a_transform_of_a_paint_turns_around_its_origin() {
+    let filled = |paint: String| painted(&format!("{paint}<rect x='4' y='4' width='32' height='32' fill='url(#a)'/>"));
+    let stops = "<stop stop-color='red'/><stop offset='1' stop-color='blue'/>";
+    let gradient = |more: &str| filled(format!("<linearGradient id='a' {more}>{stops}</linearGradient>"));
+    let pattern = |more: &str| {
+        let dots = "<path d='M0 0H6V3Z' fill='red'/>";
+        filled(format!("<pattern id='a' width='7' height='7' patternUnits='userSpaceOnUse' {more}>{dots}</pattern>"))
+    };
+    let around = gradient("gradientTransform='rotate(180 0.5 0.5)'");
+    assert!(gradient("gradientTransform='rotate(180)' transform-origin='center'") == around);
+    assert!(gradient("gradientTransform='rotate(180)' transform-origin='50% 50%'") == around);
+    assert!(gradient("transform-origin='center'") == gradient(""));
+    let around = pattern("patternTransform='rotate(90 20 20)'");
+    assert!(pattern("patternTransform='rotate(90)' transform-origin='20 20'") == around);
+    assert!(pattern("patternTransform='rotate(90)' transform-origin='center'") == around);
+}
