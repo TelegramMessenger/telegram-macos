@@ -468,7 +468,7 @@ TELEGRAM_RUST_FILL(telegram_signature_check);
 TELEGRAM_RUST_FILL(telegram_hmac_sha512);
 TELEGRAM_RUST_FILL(telegram_digests_compute);
 
-TELEGRAM_RUST_ANSWER(telegram_animation_catalog_read);
+TELEGRAM_RUST_ANSWER(telegram_remote_animation);
 
 TELEGRAM_RUST_RAW_FILL(telegram_rich_reveal_simulate);
 
