@@ -91,7 +91,7 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
         guard renderer == nil else {
             return "the widget render session is already open"
         }
-        guard width.isFinite, width > 0, width <= 4096, scale.isFinite, scale >= 1, scale <= 4 else {
+        guard WidgetRenderLimits.acceptsSize(width: width, height: 1, scale: scale) else {
             return "invalid widget size"
         }
         guard let ring = WidgetFrameRing() else {
@@ -195,7 +195,7 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
         if renderer.prefersBottomResize != settings.prefersBottomResize {
             renderer.prefersBottomResize = settings.prefersBottomResize
         }
-        if let rgba = settings.selectionColor, rgba.count == 4, rgba.allSatisfy({ $0.isFinite && $0 >= 0 && $0 <= 1 }) {
+        if let rgba = settings.selectionColor, WidgetRenderLimits.validSelectionColor(rgba) {
             renderer.textSelectionColor = PlatformColor(red: CGFloat(rgba[0]), green: CGFloat(rgba[1]), blue: CGFloat(rgba[2]), alpha: CGFloat(rgba[3])).nsColor
         }
         let anchor = settings.resizeAnchor.flatMap(WidgetResizeAnchor.init(rawValue:))
@@ -423,7 +423,7 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
     }
 
     func prewarm(width: Double, scale: Double) {
-        guard permitted, width.isFinite, width > 0, width <= 4096, scale.isFinite, scale >= 1, scale <= 4 else {
+        guard permitted, WidgetRenderLimits.acceptsSize(width: width, height: 1, scale: scale) else {
             return
         }
         DispatchQueue.main.async {
@@ -701,7 +701,7 @@ final class WidgetRenderSession: WidgetRenderServiceXPC {
     }
 
     private func dispatch(_ input: WidgetRemoteInput) {
-        guard let stage = stage, input.x.isFinite, input.y.isFinite else {
+        guard let stage = stage else {
             return
         }
         pacing.receiveInput(now: ProcessInfo.processInfo.systemUptime)

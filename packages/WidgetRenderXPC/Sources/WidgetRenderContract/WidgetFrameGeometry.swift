@@ -1,7 +1,8 @@
 import Foundation
 import TelegramRust
 
-enum WidgetRuleOp: UInt8 {
+@_spi(WidgetRenderCore)
+public enum WidgetRuleOp: UInt8 {
     case payloadHeader = 1, menuCleanTitle
     case acceptableSurface, acceptableDimensions, pixelSize, frameGeometry, snapshotRows
     case clientFramesReset, clientFramesRegister, clientFramesAccept
@@ -10,6 +11,9 @@ enum WidgetRuleOp: UInt8 {
     case inboundRateAllows, mainBudgetTake, mainBudgetGive, diagGateAdmit, diagGateFinish
     case inboundMessageAllows, inboundMessageCost, boundedTextLen
     case menuBound, menuAccepts, inputTrustStep, inputTrustAllowsMenu, inputTrustAdmit, boundSurface, boundResizeDiff
+    case startupGateReceive, stageCanvasHeight, stageLayoutInit, stageLayoutResize, stageLayoutViewport
+    case acceptsSize, acceptsViewport, acceptableSurfaceDescriptor, surfaceBudgetTake, surfaceBudgetGive
+    case validColorMatrix, validSelectionColor, heldSizesHold, heldSizesRelease, planInputDispatch
 }
 
 extension TelegramRustReader {
@@ -23,7 +27,8 @@ extension TelegramRustReader {
     }
 }
 
-enum WidgetRustRule {
+@_spi(WidgetRenderCore)
+public enum WidgetRustRule {
     static func run(_ op: WidgetRuleOp, _ payload: [UInt8], _ output: inout [UInt8]) -> Bool {
         var unused: UInt8 = 0
         let id = UInt64(op.rawValue)
@@ -32,21 +37,21 @@ enum WidgetRustRule {
             : telegram_widget_render_rule(id, payload, payload.count, &output, output.count) == TELEGRAM_RUST_DONE
     }
 
-    static func words(_ values: [UInt64]) -> [UInt8] {
+    public static func words(_ values: [UInt64]) -> [UInt8] {
         var bytes: [UInt8] = []
         bytes.reserveCapacity(values.count * 8)
         for value in values { bytes.append(littleEndian: value) }
         return bytes
     }
 
-    static func ok(_ op: WidgetRuleOp, _ values: [UInt64]) -> Bool { check(op, words(values)) }
+    public static func ok(_ op: WidgetRuleOp, _ values: [UInt64]) -> Bool { check(op, words(values)) }
 
     static func check(_ op: WidgetRuleOp, _ payload: [UInt8]) -> Bool {
         var output: [UInt8] = []
         return run(op, payload, &output)
     }
 
-    static func call(_ op: WidgetRuleOp, _ payload: [UInt8], _ count: Int) -> [UInt8]? {
+    public static func call(_ op: WidgetRuleOp, _ payload: [UInt8], _ count: Int) -> [UInt8]? {
         var output = [UInt8](repeating: 0, count: count)
         return run(op, payload, &output) ? output : nil
     }
@@ -58,22 +63,35 @@ enum WidgetRustRule {
         return value
     }
 
-    static func step(_ op: WidgetRuleOp, _ state: inout [UInt8], _ values: [UInt64] = []) -> Bool {
-        guard let o = call(op, state + words(values), state.count) else { return false }
-        state = o
-        return true
-    }
-
-    static func decide(_ op: WidgetRuleOp, _ state: inout [UInt8], _ values: [UInt64], tail: [UInt8] = []) -> Bool? {
-        guard let out = call(op, state + words(values) + tail, state.count + 1) else { return nil }
+    private static func transition<T>(_ op: WidgetRuleOp, _ state: inout [UInt8], _ values: [UInt64], tail: [UInt8] = [], extra: Int, read: (inout TelegramRustReader) -> T?) -> T? {
+        guard let out = call(op, state + words(values) + tail, state.count + extra) else { return nil }
         var r = TelegramRustReader(out)
         r.offset = state.count
-        guard let flag = r.u8(), flag <= 1, r.offset == out.count else { return nil }
+        guard let value = read(&r), r.offset == out.count else { return nil }
         state = Array(out.prefix(state.count))
-        return flag != 0
+        return value
     }
 
-    static func f64s(_ op: WidgetRuleOp, _ payload: [UInt8], count: Int) -> [Double]? {
+    public static func step(_ op: WidgetRuleOp, _ state: inout [UInt8], _ values: [UInt64] = [], tail: [UInt8] = []) -> Bool {
+        transition(op, &state, values, tail: tail, extra: 0) { _ in true } == true
+    }
+
+    public static func decide(_ op: WidgetRuleOp, _ state: inout [UInt8], _ values: [UInt64], tail: [UInt8] = []) -> Bool? {
+        transition(op, &state, values, tail: tail, extra: 1) { r in r.u8().flatMap { $0 <= 1 ? $0 != 0 : nil } }
+    }
+
+    static func stepCount(_ op: WidgetRuleOp, _ state: inout [UInt8], _ values: [UInt64]) -> Int? {
+        transition(op, &state, values, extra: 8) { r in r.i64().flatMap { $0 >= 0 ? $0 : nil } }
+    }
+
+    public static func f64(_ bytes: [UInt8], at offset: Int) -> Double {
+        var r = TelegramRustReader(bytes)
+        r.offset = offset
+        guard let value = r.f64() else { preconditionFailure() }
+        return value
+    }
+
+    public static func f64s(_ op: WidgetRuleOp, _ payload: [UInt8], count: Int) -> [Double]? {
         guard let out = call(op, payload, count * 8) else { return nil }
         var r = TelegramRustReader(out)
         var values: [Double] = []
@@ -85,7 +103,21 @@ enum WidgetRustRule {
         return r.offset == out.count ? values : nil
     }
 
-    static func u(_ value: Int) -> UInt64 { UInt64(bitPattern: Int64(value)) }
+    public static func planInputDispatch(_ input: WidgetRemoteInput) -> (action: UInt8, reports: Bool, phase: UInt8, momentum: UInt8, clicks: Int, modifiers: UInt)? {
+        let payload = [input.kind.rawValue] + words([
+            input.x.bitPattern, input.y.bitPattern, u(input.clickCount), UInt64(input.modifiers),
+            input.deltaX.bitPattern, input.deltaY.bitPattern, UInt64(input.phase), UInt64(input.momentumPhase),
+        ])
+        guard let out = call(.planInputDispatch, payload, 16) else { return nil }
+        var r = TelegramRustReader(out)
+        guard let action = r.u8(), let reports = r.u8(), reports <= 1,
+              let phase = r.u8(), let momentum = r.u8(),
+              let clicks = r.i32(), let modsRaw = r.u64(),
+              r.offset == out.count, let modifiers = UInt(exactly: modsRaw) else { return nil }
+        return (action, reports != 0, phase, momentum, clicks, modifiers)
+    }
+
+    public static func u(_ value: Int) -> UInt64 { UInt64(bitPattern: Int64(value)) }
 
     static func range(_ b: Data, _ o: Int, _ n: Int) -> Range<Data.Index>? {
         guard o >= 0, n >= 0, o <= b.count, n <= b.count - o else { return nil }
@@ -129,11 +161,15 @@ public enum WidgetRenderLimits {
     public static func accepts(slot: Int) -> Bool { slot >= 0 && slot < slots }
 
     public static func acceptsSize(width: Double, height: Double, scale: Double) -> Bool {
-        width.isFinite && height.isFinite && scale.isFinite && width > 0 && width <= maxWidth && height > 0 && height <= maxHeight && scale >= 1 && scale <= 4
+        WidgetRustRule.ok(.acceptsSize, [width.bitPattern, height.bitPattern, scale.bitPattern])
     }
 
     public static func acceptsViewport(top: Double, height: Double) -> Bool {
-        top.isFinite && height.isFinite && top > -maxHeight && top <= maxHeight && height > 0 && height <= maxHeight
+        WidgetRustRule.ok(.acceptsViewport, [top.bitPattern, height.bitPattern])
+    }
+
+    public static func validSelectionColor(_ values: [Double]) -> Bool {
+        values.count == 4 && WidgetRustRule.ok(.validSelectionColor, values.map(\.bitPattern))
     }
 }
 

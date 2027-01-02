@@ -606,3 +606,171 @@ fn menu_surface_state_and_resize_boundaries() {
     assert_eq!(small_diff.bottom, 120.0);
     assert_eq!(small_diff.to, Some(0.0));
 }
+
+#[test]
+fn startup_gate_and_stage_layout_boundaries() {
+    let mut gate = StartupGate::default();
+    assert!(gate.waits_for_content());
+    gate.receive(0, Some("ops"));
+    assert!(gate.waits_for_content());
+    gate.receive(MAX_STARTUP_MESSAGE_BYTES + 1, Some("ops"));
+    assert!(gate.waits_for_content());
+    gate.receive(MAX_STARTUP_MESSAGE_BYTES + 1, Some("query"));
+    assert!(gate.waits_for_content());
+    gate.receive(MAX_STARTUP_MESSAGE_BYTES, Some("beginTask"));
+    gate.receive(1, Some("beginTask"));
+    gate.receive(1, Some("ops"));
+    gate.receive(1, Some("endTask"));
+    assert!(gate.waits_for_content());
+    gate.receive(1, Some("endTask"));
+    assert!(!gate.waits_for_content());
+
+    gate.reset();
+    assert!(gate.waits_for_content());
+    gate.receive(1, Some("endTask"));
+    assert_eq!(gate.to_raw(), (1, 0, 0));
+    let mut saturated = StartupGate::from_raw(1, 0, u64::MAX).unwrap();
+    saturated.receive(1, Some("beginTask"));
+    assert_eq!(saturated.to_raw(), (1, 0, u64::MAX));
+    saturated.receive(1, Some("query"));
+    assert!(!saturated.waits_for_content());
+    assert!(StartupGate::from_raw(2, 0, 0).is_none());
+    assert!(StartupGate::from_raw(1, 2, 0).is_none());
+
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -10.0, 0.0, 1.0, STAGE_STEP] {
+        assert_eq!(stage_canvas_height(bad), STAGE_STEP);
+    }
+    assert_eq!(stage_canvas_height(STAGE_STEP.next_up()), STAGE_STEP * 2.0);
+    assert_eq!(stage_canvas_height(MAX_HEIGHT), MAX_HEIGHT);
+    assert_eq!(stage_canvas_height(MAX_HEIGHT.next_up()), MAX_HEIGHT);
+
+    let clamped = StageLayout::new(f64::NAN, f64::INFINITY, 0.0, f64::NAN, f64::NEG_INFINITY);
+    assert_eq!(clamped.width, 1.0);
+    assert_eq!(clamped.height, 1.0);
+    assert_eq!(clamped.scale, 1.0);
+    assert_eq!(clamped.canvas_height, STAGE_STEP);
+    assert_eq!(clamped.top, 0.0);
+
+    let max_clamped = StageLayout::new(MAX_WIDTH + 1.0, MAX_HEIGHT + 1.0, 5.0, WINDOW_THRESHOLD, STAGE_DEFAULT_MARGIN);
+    assert_eq!(max_clamped.width, MAX_WIDTH);
+    assert_eq!(max_clamped.height, MAX_HEIGHT);
+    assert_eq!(max_clamped.scale, 4.0);
+    assert!(max_clamped.is_windowed(WINDOW_THRESHOLD));
+
+    let edge = StageLayout::new(320.0, WINDOW_THRESHOLD, 2.0, WINDOW_THRESHOLD, STAGE_DEFAULT_MARGIN);
+    assert!(!edge.is_windowed(WINDOW_THRESHOLD));
+    let over_edge = StageLayout::new(320.0, WINDOW_THRESHOLD.next_up(), 2.0, WINDOW_THRESHOLD, STAGE_DEFAULT_MARGIN);
+    assert!(over_edge.is_windowed(WINDOW_THRESHOLD));
+
+    let mut tall = StageLayout::new(320.0, 3000.0, 2.0, WINDOW_THRESHOLD, STAGE_DEFAULT_MARGIN);
+    assert_eq!(tall.canvas_height, 2560.0);
+    assert!(tall.set_viewport(100.0, 600.0, WINDOW_THRESHOLD, STAGE_DEFAULT_MARGIN));
+    assert_eq!(tall.canvas_height, 1664.0);
+    assert_eq!(tall.top, 0.0);
+    assert!(!tall.set_viewport(100.5, 600.5, WINDOW_THRESHOLD, STAGE_DEFAULT_MARGIN));
+    assert!(!tall.set_viewport(2400.0, 600.0, WINDOW_THRESHOLD, STAGE_DEFAULT_MARGIN));
+    assert_eq!(tall.top, 1336.0);
+    assert!(tall.resize(320.0, 3000.0, 3.0, WINDOW_THRESHOLD, STAGE_DEFAULT_MARGIN));
+    assert!(!tall.resize(MAX_WIDTH.next_up(), 100.0, 2.0, WINDOW_THRESHOLD, STAGE_DEFAULT_MARGIN));
+    assert!(!tall.resize(320.0, MAX_HEIGHT.next_up(), 2.0, WINDOW_THRESHOLD, STAGE_DEFAULT_MARGIN));
+    assert!(!tall.resize(320.0, 100.0, 4.0_f64.next_up(), WINDOW_THRESHOLD, STAGE_DEFAULT_MARGIN));
+    assert!(!tall.set_viewport(-MAX_HEIGHT, 100.0, WINDOW_THRESHOLD, STAGE_DEFAULT_MARGIN));
+    assert!(!tall.set_viewport(0.0, 0.0, WINDOW_THRESHOLD, STAGE_DEFAULT_MARGIN));
+    assert!(!tall.set_viewport(0.0, MAX_HEIGHT.next_up(), WINDOW_THRESHOLD, STAGE_DEFAULT_MARGIN));
+
+    assert!(StageLayout::from_raw(0.5, 100.0, 100.0, 128.0, 1.0, 0.0, 0.0, 0.0, 0).is_none());
+    assert!(StageLayout::from_raw(100.0, 100.0, 100.0, 127.0, 1.0, 0.0, 0.0, 0.0, 0).is_none());
+    assert!(StageLayout::from_raw(100.0, 100.0, 100.0, 128.0, 1.0, 0.0, 1.0, 0.0, 0).is_none());
+    assert!(StageLayout::from_raw(100.0, 100.0, 100.0, 128.0, 1.0, 0.0, 0.0, 0.5, 1).is_none());
+    assert!(StageLayout::from_raw(100.0, 100.0, 100.0, 128.0, 1.0, 0.0, 0.0, 0.0, 2).is_none());
+    let (raw_f, raw_has) = tall.to_raw();
+    assert_eq!(
+        StageLayout::from_raw(
+            raw_f[0], raw_f[1], raw_f[2], raw_f[3], raw_f[4], raw_f[5], raw_f[6], raw_f[7], raw_has
+        ),
+        Some(tall)
+    );
+}
+
+#[test]
+fn surface_descriptor_budget_color_held_sizes_and_dispatch_boundaries() {
+    assert!(acceptable_surface_descriptor(BGRA_PIXEL_FORMAT, 4, 0, 4096, 16384, 16384, MAX_BYTES));
+    assert!(!acceptable_surface_descriptor(BGRA_PIXEL_FORMAT + 1, 4, 0, 32, 32, 128, 4096));
+    assert!(!acceptable_surface_descriptor(0, 4, 0, 32, 32, 128, 4096));
+    assert!(!acceptable_surface_descriptor(BGRA_PIXEL_FORMAT, 3, 0, 32, 32, 128, 4096));
+    assert!(!acceptable_surface_descriptor(BGRA_PIXEL_FORMAT, 5, 0, 32, 32, 128, 4096));
+    assert!(!acceptable_surface_descriptor(BGRA_PIXEL_FORMAT, 4, 1, 32, 32, 128, 4096));
+
+    let mut sb = SurfaceBudgetState::new();
+    assert!(!sb.take(0));
+    assert!(!sb.take(MAX_BYTES + 1));
+    assert!(sb.take(MAX_BYTES));
+    assert!(sb.take(MAX_BYTES));
+    assert_eq!(sb.retained(), MAX_RETAINED_BYTES);
+    assert!(!sb.take(1));
+    assert!(!sb.give(0));
+    assert!(!sb.give(MAX_RETAINED_BYTES + 1));
+    assert_eq!(sb.retained(), MAX_RETAINED_BYTES);
+    assert!(sb.give(1));
+    assert!(sb.take(1));
+    assert!(sb.give(MAX_RETAINED_BYTES));
+    assert_eq!(sb.retained(), 0);
+    assert!(!sb.give(1));
+
+    assert!(valid_color_matrix(&[4.0, -4.0, 0.0, 1.0, -1.0, 0.5, -0.5, 4.0, -4.0]));
+    assert!(!valid_color_matrix(&[1.0; 8]));
+    assert!(!valid_color_matrix(&[1.0; 10]));
+    for bad in [4.0_f64.next_up(), (-4.0_f64).next_down(), f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(!valid_color_matrix(&[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, bad]));
+    }
+
+    assert!(valid_selection_color(&[0.0, 0.5, 1.0, 1.0]));
+    assert!(!valid_selection_color(&[0.0; 3]));
+    assert!(!valid_selection_color(&[0.0; 5]));
+    for bad in [(-0.0_f64).next_down(), 1.0_f64.next_up(), f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(!valid_selection_color(&[0.0, 0.0, 0.0, bad]));
+    }
+
+    let mut held = HeldSizesWindow::default();
+    assert!(held.is_empty());
+    assert_eq!(held.release_sizes(i64::MAX), 0);
+    for _ in 0..MAX_HELD_SIZES {
+        assert_eq!(held.hold_size(), Some(false));
+    }
+    assert_eq!(held.len(), MAX_HELD_SIZES);
+    assert_eq!(held.hold_size(), Some(true));
+    assert_eq!(held.hold_size(), Some(true));
+    assert_eq!(held.release_sizes(2), 0);
+    assert_eq!(held.release_sizes(3), 1);
+    assert_eq!(held.release_sizes(i64::MAX), MAX_HELD_SIZES - 1);
+    assert!(held.is_empty());
+    let mut overflow = HeldSizesWindow::from_raw(i64::MAX, 0).unwrap();
+    assert_eq!(overflow.hold_size(), None);
+    assert!(HeldSizesWindow::from_raw(-1, 0).is_none());
+    assert!(HeldSizesWindow::from_raw(10, -1).is_none());
+    assert!(HeldSizesWindow::from_raw(100, (MAX_HELD_SIZES + 1) as i64).is_none());
+    assert!(HeldSizesWindow::from_raw(5, 6).is_none());
+
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert_eq!(plan_input_dispatch(Kind::Down, bad, 0.0, 1, 0, 0.0, 0.0, 0, 0), None);
+        assert_eq!(plan_input_dispatch(Kind::Down, 0.0, bad, 1, 0, 0.0, 0.0, 0, 0), None);
+        assert_eq!(plan_input_dispatch(Kind::Scroll, 0.0, 0.0, 0, 0, bad, 0.0, 0, 0), None);
+        assert_eq!(plan_input_dispatch(Kind::Scroll, 0.0, 0.0, 0, 0, 0.0, bad, 0, 0), None);
+    }
+    let down = plan_input_dispatch(Kind::Down, 10.0, 20.0, i64::MAX, u64::MAX, 0.0, 0.0, 0, 0).unwrap();
+    assert_eq!(down.click_count, MAX_CLICK_COUNT);
+    assert_eq!(down.modifiers, KEYBOARD_MODIFIER_MASK);
+    assert!(down.reports_state);
+    let neg_clicks = plan_input_dispatch(Kind::Up, 10.0, 20.0, -4, (1 << 20) | (1 << 23) | 1, 0.0, 0.0, 0, 0).unwrap();
+    assert_eq!(neg_clicks.click_count, 0);
+    assert_eq!(neg_clicks.modifiers, 1 << 20);
+    assert!(neg_clicks.reports_state);
+    let scroll = plan_input_dispatch(Kind::Scroll, 10.0, 20.0, 0, 0, -2.5, 40.25, 4, u64::MAX).unwrap();
+    assert!(!scroll.reports_state);
+    assert_eq!(scroll.phase, 4);
+    assert_eq!(scroll.momentum_phase, 255);
+    for kind in [Kind::Drag, Kind::Move, Kind::Exit] {
+        assert!(!plan_input_dispatch(kind, 0.0, 0.0, 1, 0, 0.0, 0.0, 0, 0).unwrap().reports_state);
+    }
+}
+

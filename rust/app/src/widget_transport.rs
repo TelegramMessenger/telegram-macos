@@ -1,11 +1,16 @@
+use std::sync::Mutex;
 use telegram_widget_render_wire::{
-    ClientFrame, ClientFrames, DiagGate, Geometry, Header, InboundRate, Input, InputTrust, Kind, MAX_MENU_ITEMS,
-    MAX_MENU_TITLE_BYTES, MAX_MENU_WIRE_BYTES, MAX_SURFACES, MAX_SURFACE_TOKEN_BYTES, MainBudgetState, Rect, Request,
-    Resize, ServiceFrame, Verdict, acceptable_dimensions, acceptable_surface, admit_surface, admitted_message_cost,
-    allows_inbound_message, bounded_text_window, clean_menu_title, encode_decode_header, encode_page_header,
-    menu_accepts, menu_presentation_rect, menu_reply, open_reply_header, pixel_size, snapshot_rows,
-    valid_page_reply_header, valid_payload_length,
+    ClientFrame, ClientFrames, DiagGate, Geometry, Header, HeldSizesWindow, InboundRate, Input, InputTrust, Kind,
+    MAX_MENU_ITEMS, MAX_MENU_TITLE_BYTES, MAX_MENU_WIRE_BYTES, MAX_SURFACES, MAX_SURFACE_TOKEN_BYTES, MainBudgetState,
+    Rect, Request, Resize, ServiceFrame, StageLayout, StartupGate, SurfaceBudgetState, Verdict, acceptable_dimensions,
+    acceptable_surface, acceptable_surface_descriptor, accepts_size, accepts_viewport, admit_surface,
+    admitted_message_cost, allows_inbound_message, bounded_text_window, clean_menu_title, encode_decode_header,
+    encode_page_header, menu_accepts, menu_presentation_rect, menu_reply, open_reply_header, pixel_size,
+    plan_input_dispatch, snapshot_rows, stage_canvas_height, valid_color_matrix, valid_page_reply_header,
+    valid_payload_length, valid_selection_color,
 };
+
+static SURFACE_BUDGET: Mutex<SurfaceBudgetState> = Mutex::new(SurfaceBudgetState::new());
 
 #[repr(u8)]
 enum RuleOp {
@@ -43,6 +48,21 @@ enum RuleOp {
     InputTrustAdmit = 32,
     BoundSurface = 33,
     BoundResizeDiff = 34,
+    StartupGateReceive = 35,
+    StageCanvasHeight = 36,
+    StageLayoutInit = 37,
+    StageLayoutResize = 38,
+    StageLayoutViewport = 39,
+    AcceptsSize = 40,
+    AcceptsViewport = 41,
+    AcceptableSurfaceDescriptor = 42,
+    SurfaceBudgetTake = 43,
+    SurfaceBudgetGive = 44,
+    ValidColorMatrix = 45,
+    ValidSelectionColor = 46,
+    HeldSizesHold = 47,
+    HeldSizesRelease = 48,
+    PlanInputDispatch = 49,
 }
 
 impl RuleOp {
@@ -82,6 +102,21 @@ impl RuleOp {
             32 => Some(Self::InputTrustAdmit),
             33 => Some(Self::BoundSurface),
             34 => Some(Self::BoundResizeDiff),
+            35 => Some(Self::StartupGateReceive),
+            36 => Some(Self::StageCanvasHeight),
+            37 => Some(Self::StageLayoutInit),
+            38 => Some(Self::StageLayoutResize),
+            39 => Some(Self::StageLayoutViewport),
+            40 => Some(Self::AcceptsSize),
+            41 => Some(Self::AcceptsViewport),
+            42 => Some(Self::AcceptableSurfaceDescriptor),
+            43 => Some(Self::SurfaceBudgetTake),
+            44 => Some(Self::SurfaceBudgetGive),
+            45 => Some(Self::ValidColorMatrix),
+            46 => Some(Self::ValidSelectionColor),
+            47 => Some(Self::HeldSizesHold),
+            48 => Some(Self::HeldSizesRelease),
+            49 => Some(Self::PlanInputDispatch),
             _ => None,
         }
     }
@@ -264,6 +299,34 @@ fn write_cleaned_title(w: &mut BufWriter<'_>, raw: &[u8]) -> Option<()> {
     w.u32(u32::try_from(cleaned.len()).ok()?)?;
     w.bytes(cleaned.as_bytes())?;
     w.zeros(slot - cleaned.len())
+}
+
+fn read_stage_layout(r: &mut BufReader<'_>) -> Option<StageLayout> {
+    StageLayout::from_raw(r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.u8()?)
+}
+
+fn write_stage_layout(w: &mut BufWriter<'_>, layout: &StageLayout) -> Option<()> {
+    let (values, has_vp) = layout.to_raw();
+    for v in values {
+        w.f64(v)?;
+    }
+    w.u8(has_vp)
+}
+
+fn read_surface_descriptor(r: &mut BufReader<'_>) -> Option<(u32, usize, usize, usize, usize, usize, usize)> {
+    let (fmt, bpe, planes, width, height, stride, alloc) =
+        (r.u64()?, r.i64()?, r.i64()?, r.i64()?, r.i64()?, r.i64()?, r.i64()?);
+    if !r.done() {
+        return None;
+    }
+    let fmt = u32::try_from(fmt).ok()?;
+    let bpe = usize::try_from(bpe).ok()?;
+    let planes = usize::try_from(planes).ok()?;
+    let width = usize::try_from(width).ok()?;
+    let height = usize::try_from(height).ok()?;
+    let stride = usize::try_from(stride).ok()?;
+    let alloc = usize::try_from(alloc).ok()?;
+    Some((fmt, bpe, planes, width, height, stride, alloc))
 }
 
 fn dispatch_rule(id: u64, input: &[u8], output: &mut [u8]) -> Option<bool> {
@@ -835,6 +898,178 @@ fn dispatch_rule(id: u64, input: &[u8], output: &mut [u8]) -> Option<bool> {
             w.f64(bounded.to.unwrap_or(0.0))?;
             Some(w.done())
         }
+        RuleOp::StartupGateReceive => {
+            let mut gate = StartupGate::from_raw(r.u8()?, r.u8()?, r.u64()?)?;
+            let byte_len = r.i64()?;
+            let kind_raw = r.rest();
+            if kind_raw.len() > 16 || w.data.len() != 10 {
+                return None;
+            }
+            let kind = (!kind_raw.is_empty()).then(|| std::str::from_utf8(kind_raw).ok()).flatten();
+            if !kind_raw.is_empty() && kind.is_none() {
+                return None;
+            }
+            if let Ok(len) = usize::try_from(byte_len) {
+                gate.receive(len, kind);
+            }
+            let (waits, has_ops, depth) = gate.to_raw();
+            w.u8(waits)?;
+            w.u8(has_ops)?;
+            w.u64(depth)?;
+            Some(w.done())
+        }
+        RuleOp::StageCanvasHeight => {
+            let height = r.f64()?;
+            if !r.done() || w.data.len() != 8 {
+                return None;
+            }
+            w.f64(stage_canvas_height(height))?;
+            Some(w.done())
+        }
+        RuleOp::StageLayoutInit => {
+            let (width, height, scale, threshold, margin) = (r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?);
+            if !r.done() || w.data.len() != 65 {
+                return None;
+            }
+            let layout = StageLayout::new(width, height, scale, threshold, margin);
+            write_stage_layout(&mut w, &layout)?;
+            Some(w.done())
+        }
+        RuleOp::StageLayoutResize => {
+            let mut layout = read_stage_layout(&mut r)?;
+            let (width, height, scale, threshold, margin) = (r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?);
+            if !r.done() || w.data.len() != 66 {
+                return None;
+            }
+            let regrow = layout.resize(width, height, scale, threshold, margin);
+            write_stage_layout(&mut w, &layout)?;
+            w.u8(u8::from(regrow))?;
+            Some(w.done())
+        }
+        RuleOp::StageLayoutViewport => {
+            let mut layout = read_stage_layout(&mut r)?;
+            let (top, height, threshold, margin) = (r.f64()?, r.f64()?, r.f64()?, r.f64()?);
+            if !r.done() || w.data.len() != 66 {
+                return None;
+            }
+            let regrow = layout.set_viewport(top, height, threshold, margin);
+            write_stage_layout(&mut w, &layout)?;
+            w.u8(u8::from(regrow))?;
+            Some(w.done())
+        }
+        RuleOp::AcceptsSize => {
+            let (width, height, scale) = (r.f64()?, r.f64()?, r.f64()?);
+            if !r.done() || !w.done() {
+                return None;
+            }
+            Some(accepts_size(width, height, scale))
+        }
+        RuleOp::AcceptsViewport => {
+            let (top, height) = (r.f64()?, r.f64()?);
+            if !r.done() || !w.done() {
+                return None;
+            }
+            Some(accepts_viewport(top, height))
+        }
+        RuleOp::AcceptableSurfaceDescriptor => {
+            if !w.done() {
+                return None;
+            }
+            let Some((fmt, bpe, planes, width, height, stride, alloc)) = read_surface_descriptor(&mut r) else {
+                return Some(false);
+            };
+            Some(acceptable_surface_descriptor(fmt, bpe, planes, width, height, stride, alloc))
+        }
+        RuleOp::SurfaceBudgetTake => {
+            if !w.done() {
+                return None;
+            }
+            let Some((fmt, bpe, planes, width, height, stride, alloc)) = read_surface_descriptor(&mut r) else {
+                return Some(false);
+            };
+            if !acceptable_surface_descriptor(fmt, bpe, planes, width, height, stride, alloc) {
+                return Some(false);
+            }
+            let Ok(mut budget) = SURFACE_BUDGET.lock() else {
+                return Some(false);
+            };
+            Some(budget.take(alloc))
+        }
+        RuleOp::SurfaceBudgetGive => {
+            let alloc = r.i64()?;
+            if !r.done() || !w.done() {
+                return None;
+            }
+            let Ok(alloc) = usize::try_from(alloc) else {
+                return Some(false);
+            };
+            let Ok(mut budget) = SURFACE_BUDGET.lock() else {
+                return Some(false);
+            };
+            Some(budget.give(alloc))
+        }
+        RuleOp::ValidColorMatrix => {
+            if input.len() != 72 || !w.done() {
+                return None;
+            }
+            let values = [
+                r.f64()?, r.f64()?, r.f64()?,
+                r.f64()?, r.f64()?, r.f64()?,
+                r.f64()?, r.f64()?, r.f64()?,
+            ];
+            Some(valid_color_matrix(&values))
+        }
+        RuleOp::ValidSelectionColor => {
+            if input.len() != 32 || !w.done() {
+                return None;
+            }
+            let values = [r.f64()?, r.f64()?, r.f64()?, r.f64()?];
+            Some(valid_selection_color(&values))
+        }
+        RuleOp::HeldSizesHold => {
+            let mut window = HeldSizesWindow::from_raw(r.i64()?, r.i64()?)?;
+            if !r.done() || w.data.len() != 17 {
+                return None;
+            }
+            let dropped = window.hold_size()?;
+            let (received, count) = window.to_raw();
+            w.i64(received)?;
+            w.i64(count)?;
+            w.u8(u8::from(dropped))?;
+            Some(w.done())
+        }
+        RuleOp::HeldSizesRelease => {
+            let mut window = HeldSizesWindow::from_raw(r.i64()?, r.i64()?)?;
+            let through = r.i64()?;
+            if !r.done() || w.data.len() != 24 {
+                return None;
+            }
+            let released = window.release_sizes(through);
+            let (received, count) = window.to_raw();
+            w.i64(received)?;
+            w.i64(count)?;
+            w.i64(i64::try_from(released).ok()?)?;
+            Some(w.done())
+        }
+        RuleOp::PlanInputDispatch => {
+            let kind = kind_from_tag(r.u8()?)?;
+            let (x, y) = (r.f64()?, r.f64()?);
+            let clicks = r.i64()?;
+            let modifiers = r.u64()?;
+            let (dx, dy) = (r.f64()?, r.f64()?);
+            let (phase, momentum) = (r.u64()?, r.u64()?);
+            if !r.done() || w.data.len() != 16 {
+                return None;
+            }
+            let plan = plan_input_dispatch(kind, x, y, clicks, modifiers, dx, dy, phase, momentum)?;
+            w.u8(plan.kind as u8)?;
+            w.u8(u8::from(plan.reports_state))?;
+            w.u8(plan.phase)?;
+            w.u8(plan.momentum_phase)?;
+            w.i32(plan.click_count)?;
+            w.u64(plan.modifiers)?;
+            Some(w.done())
+        }
     }
 }
 
@@ -1109,5 +1344,148 @@ mod tests {
         assert_eq!(f64::from_le_bytes(diff_out[32..40].try_into().unwrap()), 0.0);
         assert_eq!(f64::from_le_bytes(diff_out[40..48].try_into().unwrap()), 500.0);
         assert!(!widget_render_rule(RuleOp::BoundResizeDiff as u64, &diff_in, &mut [0u8; 47]));
+    }
+
+    #[test]
+    fn startup_stage_surface_color_held_and_dispatch_rules_round_trip() {
+        use telegram_widget_render_wire::{
+            BGRA_PIXEL_FORMAT, KEYBOARD_MODIFIER_MASK, MAX_BYTES, MAX_HELD_SIZES, MAX_STARTUP_MESSAGE_BYTES,
+            STAGE_DEFAULT_MARGIN, WINDOW_THRESHOLD,
+        };
+
+        let mut gate = [1u8, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        let step_gate = |state: &mut [u8; 10], len: i64, kind: &[u8]| {
+            let mut inp = state.to_vec();
+            inp.extend_from_slice(&len.to_le_bytes());
+            inp.extend_from_slice(kind);
+            let mut out = [0u8; 10];
+            assert!(widget_render_rule(RuleOp::StartupGateReceive as u64, &inp, &mut out));
+            *state = out;
+        };
+        step_gate(&mut gate, (MAX_STARTUP_MESSAGE_BYTES + 1) as i64, b"ops");
+        assert_eq!(gate[0], 1);
+        step_gate(&mut gate, 20, b"beginTask");
+        step_gate(&mut gate, 20, b"ops");
+        assert_eq!(gate[0], 1);
+        step_gate(&mut gate, 20, b"endTask");
+        assert_eq!(gate[0], 0);
+        assert!(!widget_render_rule(RuleOp::StartupGateReceive as u64, &[2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0], &mut [0u8; 10]));
+
+        let mut ch_out = [0u8; 8];
+        assert!(widget_render_rule(RuleOp::StageCanvasHeight as u64, &1624.0f64.to_le_bytes(), &mut ch_out));
+        assert_eq!(f64::from_le_bytes(ch_out), 1664.0);
+        assert!(!widget_render_rule(RuleOp::StageCanvasHeight as u64, &1624.0f64.to_le_bytes(), &mut [0u8; 7]));
+
+        let mut init_in = Vec::new();
+        for v in [320.0f64, 3000.0, 2.0, WINDOW_THRESHOLD, STAGE_DEFAULT_MARGIN] {
+            init_in.extend_from_slice(&v.to_le_bytes());
+        }
+        let mut stage_state = [0u8; 65];
+        assert!(widget_render_rule(RuleOp::StageLayoutInit as u64, &init_in, &mut stage_state));
+        assert_eq!(f64::from_le_bytes(stage_state[24..32].try_into().unwrap()), 2560.0);
+
+        let mut vp_in = stage_state.to_vec();
+        for v in [100.0f64, 600.0, WINDOW_THRESHOLD, STAGE_DEFAULT_MARGIN] {
+            vp_in.extend_from_slice(&v.to_le_bytes());
+        }
+        let mut vp_out = [0u8; 66];
+        assert!(widget_render_rule(RuleOp::StageLayoutViewport as u64, &vp_in, &mut vp_out));
+        assert_eq!(vp_out[65], 1);
+        assert_eq!(f64::from_le_bytes(vp_out[24..32].try_into().unwrap()), 1664.0);
+        stage_state.copy_from_slice(&vp_out[..65]);
+
+        let mut rs_in = stage_state.to_vec();
+        for v in [320.0f64, 3000.0, 3.0, WINDOW_THRESHOLD, STAGE_DEFAULT_MARGIN] {
+            rs_in.extend_from_slice(&v.to_le_bytes());
+        }
+        let mut rs_out = [0u8; 66];
+        assert!(widget_render_rule(RuleOp::StageLayoutResize as u64, &rs_in, &mut rs_out));
+        assert_eq!(rs_out[65], 1);
+        assert_eq!(f64::from_le_bytes(rs_out[32..40].try_into().unwrap()), 3.0);
+
+        let mut sz_in = Vec::new();
+        for v in [4096.0f64, 16384.0, 4.0] {
+            sz_in.extend_from_slice(&v.to_le_bytes());
+        }
+        assert!(widget_render_rule(RuleOp::AcceptsSize as u64, &sz_in, &mut []));
+        let mut bad_sz = Vec::new();
+        for v in [4096.0_f64.next_up(), 100.0, 2.0] {
+            bad_sz.extend_from_slice(&v.to_le_bytes());
+        }
+        assert!(!widget_render_rule(RuleOp::AcceptsSize as u64, &bad_sz, &mut []));
+
+        let mut av_in = Vec::new();
+        for v in [0.0f64, 16384.0] {
+            av_in.extend_from_slice(&v.to_le_bytes());
+        }
+        assert!(widget_render_rule(RuleOp::AcceptsViewport as u64, &av_in, &mut []));
+        let mut bad_av = Vec::new();
+        for v in [-16384.0f64, 100.0] {
+            bad_av.extend_from_slice(&v.to_le_bytes());
+        }
+        assert!(!widget_render_rule(RuleOp::AcceptsViewport as u64, &bad_av, &mut []));
+
+        let mut desc = Vec::new();
+        desc.extend_from_slice(&u64::from(BGRA_PIXEL_FORMAT).to_le_bytes());
+        for v in [4i64, 0, 4096, 16384, 16384, MAX_BYTES as i64] {
+            desc.extend_from_slice(&v.to_le_bytes());
+        }
+        assert!(widget_render_rule(RuleOp::AcceptableSurfaceDescriptor as u64, &desc, &mut []));
+        assert!(widget_render_rule(RuleOp::SurfaceBudgetTake as u64, &desc, &mut []));
+        assert!(widget_render_rule(RuleOp::SurfaceBudgetTake as u64, &desc, &mut []));
+        assert!(!widget_render_rule(RuleOp::SurfaceBudgetTake as u64, &desc, &mut []));
+        assert!(widget_render_rule(RuleOp::SurfaceBudgetGive as u64, &(MAX_BYTES as i64).to_le_bytes(), &mut []));
+        assert!(widget_render_rule(RuleOp::SurfaceBudgetTake as u64, &desc, &mut []));
+        assert!(widget_render_rule(RuleOp::SurfaceBudgetGive as u64, &(MAX_BYTES as i64).to_le_bytes(), &mut []));
+        assert!(widget_render_rule(RuleOp::SurfaceBudgetGive as u64, &(MAX_BYTES as i64).to_le_bytes(), &mut []));
+        assert!(!widget_render_rule(RuleOp::SurfaceBudgetGive as u64, &1i64.to_le_bytes(), &mut []));
+
+        let mut cm = Vec::new();
+        for v in [1.0f64, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, -4.0] {
+            cm.extend_from_slice(&v.to_le_bytes());
+        }
+        assert!(widget_render_rule(RuleOp::ValidColorMatrix as u64, &cm, &mut []));
+        cm[64..72].copy_from_slice(&4.0_f64.next_up().to_le_bytes());
+        assert!(!widget_render_rule(RuleOp::ValidColorMatrix as u64, &cm, &mut []));
+
+        let mut sc = Vec::new();
+        for v in [0.0f64, 0.5, 1.0, 1.0] {
+            sc.extend_from_slice(&v.to_le_bytes());
+        }
+        assert!(widget_render_rule(RuleOp::ValidSelectionColor as u64, &sc, &mut []));
+        sc[24..32].copy_from_slice(&1.0_f64.next_up().to_le_bytes());
+        assert!(!widget_render_rule(RuleOp::ValidSelectionColor as u64, &sc, &mut []));
+
+        let mut held = [0u8; 16];
+        let mut hold_out = [0u8; 17];
+        for i in 0..=MAX_HELD_SIZES {
+            assert!(widget_render_rule(RuleOp::HeldSizesHold as u64, &held, &mut hold_out));
+            assert_eq!(hold_out[16], u8::from(i == MAX_HELD_SIZES));
+            held.copy_from_slice(&hold_out[..16]);
+        }
+        let mut rel_in = held.to_vec();
+        rel_in.extend_from_slice(&2i64.to_le_bytes());
+        let mut rel_out = [0u8; 24];
+        assert!(widget_render_rule(RuleOp::HeldSizesRelease as u64, &rel_in, &mut rel_out));
+        assert_eq!(i64::from_le_bytes(rel_out[16..24].try_into().unwrap()), 1);
+
+        let mut disp_in = vec![Kind::Down as u8];
+        disp_in.extend_from_slice(&10.0f64.to_le_bytes());
+        disp_in.extend_from_slice(&20.0f64.to_le_bytes());
+        disp_in.extend_from_slice(&9i64.to_le_bytes());
+        disp_in.extend_from_slice(&u64::MAX.to_le_bytes());
+        disp_in.extend_from_slice(&0.0f64.to_le_bytes());
+        disp_in.extend_from_slice(&0.0f64.to_le_bytes());
+        disp_in.extend_from_slice(&4u64.to_le_bytes());
+        disp_in.extend_from_slice(&u64::MAX.to_le_bytes());
+        let mut disp_out = [0u8; 16];
+        assert!(widget_render_rule(RuleOp::PlanInputDispatch as u64, &disp_in, &mut disp_out));
+        assert_eq!(disp_out[0], Kind::Down as u8);
+        assert_eq!(disp_out[1], 1);
+        assert_eq!(disp_out[2], 4);
+        assert_eq!(disp_out[3], 255);
+        assert_eq!(i32::from_le_bytes(disp_out[4..8].try_into().unwrap()), 3);
+        assert_eq!(u64::from_le_bytes(disp_out[8..16].try_into().unwrap()), KEYBOARD_MODIFIER_MASK);
+        assert!(!widget_render_rule(RuleOp::PlanInputDispatch as u64, &disp_in, &mut [0u8; 15]));
     }
 }

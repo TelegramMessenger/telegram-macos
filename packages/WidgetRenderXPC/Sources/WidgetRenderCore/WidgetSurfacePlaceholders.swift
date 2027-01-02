@@ -16,7 +16,7 @@ public struct WidgetSurfacePlaceholders {
     }
 
     public mutating func laidOut(_ token: String, size: CGSize, active: Bool) {
-        if size.width < 1 || size.height < 1 {
+        if !(size.width.isFinite && size.height.isFinite && size.width >= 1 && size.height >= 1) {
             placed[token] = nil
             surfaces[token] = nil
         } else if surfaces[token] != nil {
