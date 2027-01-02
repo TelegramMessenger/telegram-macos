@@ -64,6 +64,7 @@
     "username": "loom_news"
   },
   "scenarios": {
+    "slowQuestion": {"libraries": {"ui.confirm": {"value": true, "delayMs": 100}}},
     "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
     "inviteRevoke": {"libraries": {"ui.menu": {"value": "revoke", "delayMs": 50}, "ui.ask": {"value": {"ok": true}, "delayMs": 100}, "ui.request": {"value": null}}},
     "inviteCopy": {"libraries": {"ui.menu": {"value": "copy", "delayMs": 50}, "ui.request": {"value": null}}},
