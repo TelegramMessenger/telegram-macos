@@ -32,3 +32,16 @@ fn calendar_links_count_toward_the_same_limit_as_homepages() {
         assert_eq!(contact(data.as_bytes(), |_| None).is_some(), count < CONTACT_FIELDS_OF_A_KIND);
     }
 }
+
+#[test]
+fn a_calendar_request_address_is_a_link_in_card_order() {
+    let data = b"BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Sam\r\nURL:https://example.org/\r\n\
+        CALADRURI:https://example.org/invite\r\nitem1.CALADRURI;PREF=1:http://example.org/team\r\n\
+        item1.X-ABLabel:Team\r\nCALADRURI:mailto:sam@example.org\r\nCALADRURI:\r\nCALADRURI-NOTE:https://example.org/note\r\nEND:VCARD\r\n";
+    let parsed = cards(data).unwrap();
+    let links: Vec<_> = parsed[0].of_kind(FieldKind::Link).collect();
+    let values: Vec<_> = links.iter().map(|field| field.value.as_ref()).collect();
+    assert_eq!(values, ["http://example.org/team", "https://example.org/", "https://example.org/invite"]);
+    assert_eq!(links[0].label.as_deref(), Some("Team"));
+    assert_eq!(links[2].label.as_deref(), Some(""));
+}
