@@ -133,7 +133,7 @@ final class StartPages {
             guard let before = page.before else {
                 return reportAndClose(page, ["answer": "no controls", "controls": controls(page.screen, menu: false).map(\.name)])
             }
-            if let error = documents.compactMap(\.pageError).first { return reportAndClose(page, ["answer": "error " + error]) }
+            if let error = documents.compactMap(\.runtime.lastActionError).first { return reportAndClose(page, ["answer": "error " + error]) }
             let opened = route().filter { before.route[$0.key] == nil }.values.sorted()
             if !opened.isEmpty { return reportAndClose(page, ["answer": "opened " + opened.joined(separator: ", ")]) }
             if menu {
