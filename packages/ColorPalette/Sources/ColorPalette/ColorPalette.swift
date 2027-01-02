@@ -2,6 +2,7 @@ import Colors
 import Foundation
 import PlatformServices
 import Strings
+import TelegramRust
 
 public final class InputViewTheme: ValueEquatable {
     public final class Quote: ValueEquatable {
@@ -161,16 +162,6 @@ public enum PaletteColor: Int, CaseIterable, CodingKey {
         default: return nil
         }
     }
-
-    fileprivate static let opaque: [PaletteColor] = [
-        .background, .grayBackground, .grayForeground, .text, .link, .grayText, .accent, .textBubble_incoming, .textBubble_outgoing,
-        .grayTextBubble_incoming, .grayTextBubble_outgoing, .bubbleBackground_incoming, .linkBubble_incoming, .linkBubble_outgoing, .chatBackground
-    ]
-
-    private static let preservedAlpha: [PaletteColor] = [
-        .listBackground, .listGrayText, .grayHighlight, .focusAnimationColor, .premium, .vibrant, .selectMessage, .selectMessageBubble
-    ]
-    fileprivate static let clampedAlpha = all.filter { !preservedAlpha.contains($0) }
 }
 
 struct PaletteInfo {
@@ -291,26 +282,9 @@ public class ColorPalette : ValueEquatable {
     }
 
     convenience init(normalizing info: PaletteInfo, colors: [PlatformColor], outgoing: [PlatformColor]) {
-        var colors = colors
-        for key in PaletteColor.opaque {
-            colors[key.rawValue] = colors[key.rawValue].withAlphaComponent(1.0)
-        }
-        let outgoing = outgoing.map { $0.withAlphaComponent(1.0) }
-        let blendedOutgoing = outgoing.reduce(outgoing.first!) { $0.blended(withFraction: 0.5, of: $1) }
-        func keepReadable(_ keys: [PaletteColor], on background: PlatformColor) {
-            for key in keys where colors[key.rawValue].isTooCloseHSV(to: background) {
-                colors[key.rawValue] = background.brightnessAdjustedColor
-            }
-        }
-        keepReadable([.link, .text, .accent, .accentIcon, .grayIcon, .grayText, .accentSelect], on: colors[PaletteColor.background.rawValue])
-        keepReadable([.textBubble_incoming, .grayTextBubble_incoming, .grayIconBubble_incoming, .accentIconBubble_incoming],
-                     on: colors[PaletteColor.bubbleBackground_incoming.rawValue])
-        keepReadable([.textBubble_outgoing, .grayTextBubble_outgoing, .grayIconBubble_outgoing, .accentIconBubble_outgoing], on: blendedOutgoing)
-        for key in PaletteColor.clampedAlpha {
-            let color = colors[key.rawValue]
-            colors[key.rawValue] = color.withAlphaComponent(max(0.6, color.alphaComponent))
-        }
-        self.init(info, colors: colors, outgoing: outgoing)
+        let readable = ColorPalette.ruled(.readable, given: outgoing) { colors[$0.rawValue] }
+        assert(readable != nil, "rust/palette-file refused the palette \(info.name)")
+        self.init(info, colors: readable?.colors ?? colors, outgoing: readable?.outgoing ?? outgoing)
     }
 
     private static func signature(_ colors: [PlatformColor], _ outgoing: [PlatformColor]) -> UInt64 {
@@ -335,6 +309,10 @@ public class ColorPalette : ValueEquatable {
 
     @usableFromInline func liveColor(_ key: PaletteColor) -> PlatformColor {
         return colors[key.rawValue]
+    }
+
+    var currentColors: [PlatformColor] {
+        return Array(colors)
     }
 
     public var bubbleBackground_outgoing: [PlatformColor] {
@@ -511,25 +489,16 @@ public class ColorPalette : ValueEquatable {
     }
 
     public var toString: String {
-        var string: String = ""
-        string += "isDark = \(self.isDark ? 1 : 0)\n"
-        string += "tinted = \(self.tinted ? 1 : 0)\n"
-        string += "name = \(self.name)\n"
-        string += "//Fallback for parameters which didn't define. Available values: day, dayClassic, dark, nightAccent\n"
-        string += "parent = \(self.parent.rawValue)\n"
-        string += "copyright = \(self.copyright)\n"
-        for (name, color) in namedColors {
-            if name == "chatBackground" {
-                string += "//Parameter is usually using for minimalistic chat mode, but also works as fallback for bubbles if wallpaper not installed\n"
-            }
-            string += "\(name) = \(color.hexString.lowercased())\n"
+        var input: [UInt8] = [(isDark ? 1 : 0) | (tinted ? 2 : 0)]
+        [name, parent.rawValue, copyright, wallpaper.toString].forEach { input.append(counted: $0.utf8) }
+        let named = namedColors
+        input.append(littleEndian: UInt32(named.count))
+        for (name, color) in named {
+            input.append(counted: name.utf8)
+            input.append(color)
         }
-        if !bubbleBackground_outgoing.isEmpty {
-            string += "bubbleBackground_outgoing = \(bubbleBackground_outgoing.map { $0.hexString.lowercased() }.joined(separator: ","))\n"
-        }
-        string += "//Parameter only affects bubble chat mode. Available values: none, builtin, hexColor or url to cloud backgound like a t.me/bg/%slug%\n"
-        string += "wallpaper = \(wallpaper.toString)\n"
-        return string
+        input.append(list: bubbleBackground_outgoing)
+        return String(decoding: telegram_palette_file_patched(PaletteRule.text.rawValue, input, input.count).bytes ?? [], as: UTF8.self)
     }
 
     public func withoutAccentColor() -> ColorPalette {
@@ -541,188 +510,30 @@ public class ColorPalette : ValueEquatable {
     }
 
     public func withMediaBubbleColors(fill: PlatformColor, text: PlatformColor, accent: PlatformColor) -> ColorPalette {
-        let highlight = fill.blended(withFraction: 0.12, of: text)
-        let colors = PaletteColor.all.map { key -> PlatformColor in
-            switch key {
-            case .background, .bubbleBackground_incoming, .bubbleBorder_incoming, .bubbleBorder_outgoing, .fileActivityForegroundBubble_incoming,
-                 .fileActivityForegroundBubble_outgoing, .chatBackground, .listBackground:
-                return fill
-            case .text, .monospacedPreBubble_incoming, .monospacedPreBubble_outgoing, .monospacedCodeBubble_incoming, .monospacedCodeBubble_outgoing,
-                 .textBubble_incoming, .textBubble_outgoing, .chatReplyTextEnabledBubble_incoming, .chatReplyTextEnabledBubble_outgoing:
-                return text
-            case .grayText, .link, .accent, .accentSelect, .accentIcon, .grayTextBubble_incoming, .grayTextBubble_outgoing, .grayIconBubble_incoming,
-                 .grayIconBubble_outgoing, .accentIconBubble_incoming, .accentIconBubble_outgoing, .linkBubble_incoming, .linkBubble_outgoing,
-                 .fileActivityBackgroundBubble_incoming, .fileActivityBackgroundBubble_outgoing, .waveformForegroundBubble_incoming,
-                 .waveformForegroundBubble_outgoing, .webPreviewActivity, .webPreviewActivityBubble_incoming, .webPreviewActivityBubble_outgoing,
-                 .chatReplyTitleBubble_incoming, .chatReplyTitleBubble_outgoing, .chatReplyTextDisabledBubble_incoming, .chatReplyTextDisabledBubble_outgoing:
-                return accent
-            case .bubbleBackgroundHighlight_incoming, .bubbleBackgroundHighlight_outgoing:
-                return highlight
-            default:
-                return self[key]
-            }
-        }
-        return ColorPalette(info, colors: colors, outgoing: [fill])
+        ruled(.media, given: [fill, text, accent])
     }
 
     public func withUpdatedName(_ name: String) -> ColorPalette {
         var info = self.info
         info.name = name
-        return ColorPalette(info, colors: PaletteColor.all.map { self[$0] }, outgoing: bubbleBackground_outgoing)
+        return ColorPalette(info, colors: currentColors, outgoing: bubbleBackground_outgoing)
     }
 
     public func withUpdatedWallpaper(_ wallpaper: PaletteWallpaper) -> ColorPalette {
         var info = self.info
         info.wallpaper = wallpaper
         let outgoing = bubbleBackground_outgoing
-        return ColorPalette(normalizing: info, colors: PaletteColor.all.map { self[$0] }, outgoing: outgoing)
+        return ColorPalette(normalizing: info, colors: currentColors, outgoing: outgoing)
     }
 
     public func withAccentColor(_ color: PaletteAccentColor, disableTint: Bool = false) -> ColorPalette {
-        let accent = color.accent
-        let hsb = accent.hsb
-        let adjusted = PlatformColor(hue: hsb.0, saturation: hsb.1, brightness: max(hsb.2, 0.18), alpha: 1)
-
-        let outgoing: [PlatformColor]
-        let blended: PlatformColor
-        if let messages = color.messages, let first = messages.first {
-            outgoing = messages
-            blended = messages.reduce(first) { $0.blended(withFraction: 0.5, of: $1) }
-        } else {
-            if parent == .dayClassic {
-                let hsb = adjusted.hsb
-                blended = PlatformColor(hue: hsb.0, saturation: hsb.1 > 0 && hsb.2 > 0 ? 0.14 : 0, brightness: 0.79 + hsb.2 * 0.21, alpha: 1)
-            } else {
-                blended = accent
-            }
-            outgoing = [blended]
-        }
-
-        let first = outgoing[0]
-        let light = first.lightness > 0.75
-        let white = PlatformColor(rgb: 0xffffff)
-        let text = light ? PlatformColor(rgb: 0) : white
-        let shade = light
-            ? first.withMultiplied(hue: 1.344 * 0.75, saturation: 4.554 * 1.1, brightness: 0.549)
-            : text.withMultiplied(hue: 0.956, saturation: 0.17, brightness: 1.0)
-        let secondary = light ? shade.withAlphaComponent(0.8) : shade
-        let backgroundActivity = light ? secondary.withAlphaComponent(1) : white
-        let silentWaveform = PlatformColor(0xffffff, 0)
-
-        let tintColors = tinted && !disableTint ? TintedPaletteColors(adjusted) : nil
-        let replacements = PaletteAccentColors(
-            accent: accent, white: white, primaryText: text, secondaryText: secondary,
-            backgroundActivity: backgroundActivity, link: light ? secondary : white,
-            fileForeground: light ? white : accent, replyText: light ? text : secondary,
-            incomingWaveform: accent.withAlphaComponent(0.6),
-            waveformForeground: light ? secondary : silentWaveform,
-            waveformBackground: light ? shade.withAlphaComponent(0.4) : silentWaveform,
-            border: blended.withAlphaComponent(0.7),
-            highlight: (light ? first : blended).withMultiplied(hue: 1.024, saturation: 0.9, brightness: 0.9),
-            selection: light ? (first.hsb.saturation > 0 || first.hsb.brightness * 1.2 <= 1 ? first.lighter(amount: 0.2) : first.withMultiplied(hue: 1.013 * 0.75, saturation: 1.292, brightness: 0.871)) : nil, tint: tintColors
-        )
-        let colors = PaletteColor.all.map { replacements.color(for: $0) ?? self[$0] }
-        return ColorPalette(normalizing: info, colors: colors, outgoing: outgoing)
+        ruled(.accent, flags: (parent == .dayClassic ? 1 : 0) | (tinted && !disableTint ? 2 : 0), given: [color.accent] + (color.messages ?? []))
     }
-}
 
-
-private struct PaletteAccentColors {
-    let accent: PlatformColor
-    let white: PlatformColor
-    let primaryText: PlatformColor
-    let secondaryText: PlatformColor
-    let backgroundActivity: PlatformColor
-    let link: PlatformColor
-    let fileForeground: PlatformColor
-    let replyText: PlatformColor
-    let incomingWaveform: PlatformColor
-    let waveformForeground: PlatformColor
-    let waveformBackground: PlatformColor
-    let border: PlatformColor
-    let highlight: PlatformColor
-    let selection: PlatformColor?
-    let tint: TintedPaletteColors?
-
-    func color(for key: PaletteColor) -> PlatformColor? {
-        switch key {
-        case .link, .accent, .accentSelect, .accentIcon, .badge, .fileActivityBackground, .fileActivityBackgroundBubble_incoming, .waveformForeground,
-             .waveformForegroundBubble_incoming, .webPreviewActivity, .chatReplyTitle, .chatReplyTitleBubble_incoming:
-            return accent
-        case .monospacedPreBubble_outgoing, .monospacedCodeBubble_outgoing, .textBubble_outgoing:
-            return primaryText
-        case .grayTextBubble_outgoing, .grayIconBubble_outgoing, .chatReplyTitleBubble_outgoing, .chatReplyTextDisabledBubble_outgoing:
-            return secondaryText
-        case .accentIconBubble_outgoing, .linkBubble_outgoing:
-            return link
-        case .fileActivityBackgroundBubble_outgoing, .webPreviewActivityBubble_outgoing:
-            return backgroundActivity
-        case .fileActivityForegroundBubble_incoming:
-            return white
-        case .fileActivityForegroundBubble_outgoing:
-            return fileForeground
-        case .waveformBackgroundBubble_incoming:
-            return incomingWaveform
-        case .waveformBackgroundBubble_outgoing:
-            return waveformBackground
-        case .waveformForegroundBubble_outgoing:
-            return waveformForeground
-        case .chatReplyTextEnabledBubble_outgoing:
-            return replyText
-        case .bubbleBorder_outgoing:
-            return border
-        case .bubbleBackgroundHighlight_outgoing:
-            return highlight
-        case .selectTextBubble_outgoing:
-            return selection
-        case .background:
-            return tint?.background
-        case .border:
-            return tint?.border
-        case .grayBackground, .grayForeground:
-            return tint?.graySurface
-        case .selectMessage:
-            return tint?.selection
-        case .bubbleBackground_incoming:
-            return tint?.incomingBubble
-        case .bubbleBorder_incoming, .bubbleBackgroundHighlight_incoming:
-            return tint?.incomingBorder
-        case .chatBackground:
-            return tint?.chatBackground
-        case .listBackground:
-            return tint?.listBackground
-        case .grayHighlight:
-            return tint?.grayHighlight
-        default:
-            return nil
-        }
-    }
-}
-
-private struct TintedPaletteColors {
-    let background: PlatformColor
-    let border: PlatformColor
-    let graySurface: PlatformColor
-    let incomingBubble: PlatformColor
-    let incomingBorder: PlatformColor
-    let chatBackground: PlatformColor
-    let selection: PlatformColor
-    let listBackground: PlatformColor
-    let grayHighlight: PlatformColor
-
-    init(_ accent: PlatformColor) {
-        func color(_ saturation: CGFloat, _ brightness: CGFloat) -> PlatformColor {
-            accent.withMultiplied(hue: 1.024, saturation: saturation, brightness: brightness)
-        }
-        background = color(0.585, 0.25)
-        border = color(0.585, 0.3)
-        graySurface = color(0.573, 0.18)
-        incomingBubble = color(0.573, 0.28)
-        incomingBorder = color(0.573, 0.38)
-        chatBackground = color(0.570, 0.14)
-        selection = color(0.570, 0.3)
-        listBackground = color(0.572, 0.16)
-        grayHighlight = background.darker(amount: 0.08)
+    private func ruled(_ rule: PaletteRule, flags: UInt8 = 0, given: [PlatformColor]) -> ColorPalette {
+        let current = currentColors
+        guard let new = ColorPalette.ruled(rule, flags: flags, given: given, { current[$0.rawValue] }) else { return self }
+        return ColorPalette(info, colors: new.colors, outgoing: new.outgoing)
     }
 }
 

@@ -21,7 +21,7 @@ pub struct Color {
 }
 
 impl Color {
-    fn new(rgb: u32, alpha: f64) -> Color {
+    pub(crate) fn new(rgb: u32, alpha: f64) -> Color {
         Color {
             red: CHANNELS[(rgb >> 16 & 0xff) as usize],
             green: CHANNELS[(rgb >> 8 & 0xff) as usize],
@@ -30,12 +30,12 @@ impl Color {
         }
     }
 
-    fn darker(self, amount: f64) -> Color {
+    pub(crate) fn darker(self, amount: f64) -> Color {
         let (hue, saturation, brightness) = self.hsb();
         from_hsb(hue, saturation, brightness * (1.0 + -amount), self.alpha)
     }
 
-    fn hsb(self) -> (f64, f64, f64) {
+    pub fn hsb(self) -> (f64, f64, f64) {
         let Color { red, green, blue, .. } = self;
         let high = max(max(red, green), blue);
         let range = high - min(min(red, green), blue);
@@ -51,18 +51,26 @@ impl Color {
         };
         ((if sector <= 0.0 { sector + 6.0 } else { sector }) / 6.0, range / high, high)
     }
+
+    pub fn lightness(self) -> f64 {
+        0.2126 * self.red + 0.7152 * self.green + 0.0722 * self.blue
+    }
+
+    pub(crate) fn channels(self) -> [f64; 3] {
+        [self.red, self.green, self.blue]
+    }
 }
 
 // Swift's `max` and `min`, which differ from `f64::max` for NaN.
-fn max(x: f64, y: f64) -> f64 {
+pub(crate) fn max(x: f64, y: f64) -> f64 {
     if y >= x { y } else { x }
 }
 
-fn min(x: f64, y: f64) -> f64 {
+pub(crate) fn min(x: f64, y: f64) -> f64 {
     if y < x { y } else { x }
 }
 
-fn from_hsb(hue: f64, saturation: f64, brightness: f64, alpha: f64) -> Color {
+pub(crate) fn from_hsb(hue: f64, saturation: f64, brightness: f64, alpha: f64) -> Color {
     let sector = (if hue >= 1.0 { 0.0 } else { max(0.0, hue) }) * 6.0;
     let fraction = sector - sector.floor();
     let low = brightness * (1.0 - saturation);
@@ -145,7 +153,7 @@ fn eight_digits(value: &str) -> Option<Option<Color>> {
 }
 
 /// Foundation's `CharacterSet.whitespaces`.
-fn is_space(character: char) -> bool {
+pub(crate) fn is_space(character: char) -> bool {
     matches!(
         character,
         '\t' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200b}' | '\u{202f}' | '\u{205f}' | '\u{3000}'
@@ -153,7 +161,7 @@ fn is_space(character: char) -> bool {
 }
 
 // Swift compares whole characters: a bracket or a comma with a mark on it is another one.
-fn stands_alone(text: &str, at: usize) -> bool {
+pub(crate) fn stands_alone(text: &str, at: usize) -> bool {
     !text[..at].chars().next_back().is_some_and(joins_the_next)
         && !text[at + 1..].chars().next().is_some_and(joins_the_last)
 }

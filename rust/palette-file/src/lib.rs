@@ -3,9 +3,15 @@
 mod color;
 mod double;
 mod json;
+mod rules;
+mod shade;
+mod text;
 
 pub use color::{Color, color, patched};
 use json::Reader;
+pub use rules::{KEYS, Key, Palette, media};
+pub use shade::Shade;
+pub use text::{Sheet, read_text};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Theme {
@@ -83,17 +89,7 @@ pub fn read(data: &[u8]) -> Result<PaletteFile, String> {
     reader.advance();
     let mut name = None;
     let mut first_error = None;
-    let mut file = PaletteFile {
-        name: String::new(),
-        parent: Theme::DayClassic,
-        is_dark: false,
-        tinted: false,
-        wallpaper: None,
-        copyright: "Telegram".to_owned(),
-        accent_list: Vec::new(),
-        entries: Vec::new(),
-        outgoing: Vec::new(),
-    };
+    let mut file = PaletteFile::new();
     let mut first = true;
     while reader.next(b'}', first)? {
         first = false;
@@ -150,6 +146,20 @@ pub fn read(data: &[u8]) -> Result<PaletteFile, String> {
 }
 
 impl PaletteFile {
+    fn new() -> PaletteFile {
+        PaletteFile {
+            name: String::new(),
+            parent: Theme::DayClassic,
+            is_dark: false,
+            tinted: false,
+            wallpaper: None,
+            copyright: "Telegram".to_owned(),
+            accent_list: Vec::new(),
+            entries: Vec::new(),
+            outgoing: Vec::new(),
+        }
+    }
+
     /// What Swift's `builtinPalette` asks of a file that ships with the app.
     pub fn check_builtin(&self, keys: &[&str]) -> Result<(), String> {
         if self.entries.len() != keys.len() || !self.entries.iter().zip(keys).all(|(entry, key)| entry.0 == *key) {

@@ -12,6 +12,11 @@ pub fn double(text: &str) -> Option<f64> {
     Some(if negative { -value } else { value })
 }
 
+pub fn float(text: &str) -> Option<f32> {
+    let wide = double(text)?;
+    Some(text.parse().unwrap_or(wide as f32))
+}
+
 fn hexadecimal(text: &str) -> Option<f64> {
     let (digits, power) = match text.split_once(['p', 'P']) {
         Some((digits, power)) => (digits, Some(power)),

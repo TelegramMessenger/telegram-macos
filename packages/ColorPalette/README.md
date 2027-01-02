@@ -69,7 +69,7 @@ let override = file.palette(from: theme.colors)
 
 ## Adding a colour
 
-1. Add the case to `PaletteColor` and a getter to `ColorPalette`, both at the position where the key belongs.
+1. Add the case to `PaletteColor`, to `Key` in `rust/palette-file/src/rules.rs` and a getter to `ColorPalette`, all at the position where the key belongs.
 2. Add the colour at the same position in every built-in JSON file.
-3. If the key must stay opaque, keep its alpha, follow the accent colour or follow the media bubble colours, add it to `isOpaque`, `keepsAlpha`, `PaletteAccentColors.color(for:)` or `withMediaBubbleColors`.
+3. If the key must stay opaque, keep its alpha, follow the accent colour or follow the media bubble colours, add it to `OPAQUE`, `KEEPS_ALPHA`, `take_accent` or `media` in `rules.rs`.
 4. Re-record the golden fixtures in ColorPalette and ThemeSettings (`PALETTE_GOLDEN_RECORD=1 swift test` in each package). The new key changes `colorSignature` and the stored bytes, and the commit should say so.

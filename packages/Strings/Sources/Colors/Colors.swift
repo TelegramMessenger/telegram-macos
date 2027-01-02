@@ -94,11 +94,6 @@ public extension PlatformColor {
         return ((sector <= 0 ? sector + 6 : sector) / 6, range / high, high)
     }
 
-    func isTooCloseHSV(to color: PlatformColor) -> Bool {
-        let (own, other) = (hsb, color.hsb)
-        return abs(own.hue + own.saturation + own.brightness - other.hue - other.saturation - other.brightness) < 0.005
-    }
-
     var brightnessAdjustedColor: PlatformColor { lightness > 0.7 ? .black : .white }
 
     var readableInk: PlatformColor {
