@@ -46,6 +46,15 @@ enum SvgBytes {
 }
 
 enum SvgPicture {
+    static func validatePrepared(_ data: Data, dimensions: (Int, Int) -> Bool) -> Bool {
+        let input = [UInt8](data)
+        var size = [UInt8](repeating: 0, count: 8)
+        guard telegram_svg_playback_validate(0, input, input.count, &size, size.count) == TELEGRAM_RUST_DONE else { return false }
+        let width = Int(Int32(bitPattern: SvgBytes.u32(size, 0)))
+        let height = Int(Int32(bitPattern: SvgBytes.u32(size, 4)))
+        return dimensions(width, height)
+    }
+
     static func render(
         _ data: Data,
         size: CGSize,
@@ -56,23 +65,29 @@ enum SvgPicture {
         background: (Float, Float, Float, Float)?,
         foreground: (Float, Float, Float)?,
         slotImages: [(width: Int, height: Int, isPattern: Bool, pixels: [UInt8])],
-        mostWork: Int
+        mostWork: Int,
+        isPrepared: Bool = false
     ) -> (width: Int, height: Int, pixels: [UInt8], work: Int)? {
         let memory = SvgWorkingMemory.ofPicture
         let limit = UInt64(max(0, memory.limit ?? 0)) & ((UInt64(1) << 63) - 1)
-        let hasSlots = !slotImages.isEmpty
+        let hasSlots = !isPrepared && !slotImages.isEmpty
         var textHash: Int64 = 0
         if hasSlots {
             guard let text = String(data: data, encoding: .utf8) else { return nil }
             textHash = Int64((text as NSString).hash)
         }
         var mode: UInt8 = 0
-        if hidesSlots { mode |= 1 }
-        if isUpright { mode |= 2 }
-        if usePictureSizeWhenZero { mode |= 4 }
-        if background != nil { mode |= 8 }
-        if foreground != nil { mode |= 16 }
-        if hasSlots { mode |= 32 }
+        if isPrepared {
+            mode = 64
+            if background != nil { mode |= 8 }
+        } else {
+            if hidesSlots { mode |= 1 }
+            if isUpright { mode |= 2 }
+            if usePictureSizeWhenZero { mode |= 4 }
+            if background != nil { mode |= 8 }
+            if foreground != nil { mode |= 16 }
+            if hasSlots { mode |= 32 }
+        }
         let slotBytes = hasSlots ? 20 + slotImages.reduce(0) { $0 + 9 + $1.pixels.count } : 0
         var input: [UInt8] = []
         input.reserveCapacity(65 + data.count + slotBytes)
@@ -113,10 +128,11 @@ enum SvgPicture {
         }
         guard tag == 1, raw.count >= 17 else { return nil }
         let at = raw.count - 17
-        let width = Int(SvgBytes.u32(raw, at)), height = Int(SvgBytes.u32(raw, at + 4))
+        let width = Int(SvgBytes.u32(raw, at))
+        let height = Int(SvgBytes.u32(raw, at + 4))
         let work = Int(clamping: SvgBytes.u64(raw, at + 8))
         raw.removeLast(17)
-        guard raw.count == width * height * 4 else { return nil }
+        guard (1 ... 16384).contains(width), (1 ... 16384).contains(height), width * height <= 16_777_216, raw.count == width * height * 4 else { return nil }
         return (width, height, raw, work)
     }
 

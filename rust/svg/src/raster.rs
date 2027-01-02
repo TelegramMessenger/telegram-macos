@@ -1,15 +1,19 @@
 use crate::memory::Error;
 use crate::picture::{Path, Picture, Slot, neat_slot};
+use crate::playback::{Command, Playback};
 use path_raster::{Bend, Cap, Contours, Coverage, Ink, Join, Lines, Point, Rule, Stroke};
 
 const LONGEST_SIDE: f64 = 16384.0;
 const MOST_PIXELS: f64 = 16_777_216.0;
+const LONGEST_SIDE_USIZE: usize = 16384;
+const MOST_PIXELS_USIZE: usize = 16_777_216;
 const TOLERANCE: f64 = 0.04;
 const WORK_OF_A_POINT: usize = 16;
 const PIXELS_PER_WORK: usize = 16;
 const LINES: usize = 16;
 
 pub const DEFAULT_MOST_WORK: usize = 1 << 24;
+pub const MOST_PREPARED_BYTES: usize = 1 << 26;
 
 #[derive(Clone, Copy, Debug)]
 pub struct MonochromeOptions {
@@ -41,6 +45,20 @@ impl Default for MonochromeOptions {
             text_hash: 0,
             seed: 0,
         }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct PreparedOptions {
+    pub size: [f64; 2],
+    pub scale: f64,
+    pub background: Option<[f32; 4]>,
+    pub most_work: usize,
+}
+
+impl Default for PreparedOptions {
+    fn default() -> Self {
+        Self { size: [0.0, 0.0], scale: 1.0, background: None, most_work: DEFAULT_MOST_WORK }
     }
 }
 
@@ -92,7 +110,7 @@ struct Store {
 
 impl Store {
     fn new(most_work: usize) -> Self {
-        Self { most_work, work: 0, is_full: false }
+        Self { most_work: most_work.min(DEFAULT_MOST_WORK), work: 0, is_full: false }
     }
 
     fn left(&self) -> usize {
@@ -144,6 +162,200 @@ impl Rng {
     }
 }
 
+fn canvas_dimensions(size: [f64; 2], scale: f64) -> Result<(usize, usize, usize), Error> {
+    if !(scale.is_finite()
+        && scale > 0.0
+        && size[0].is_finite()
+        && size[1].is_finite()
+        && size[0] > 0.0
+        && size[1] > 0.0)
+    {
+        return Err(Error::Refused);
+    }
+    let width_f = (size[0] * scale).ceil();
+    let height_f = (size[1] * scale).ceil();
+    if !(width_f.is_finite()
+        && height_f.is_finite()
+        && width_f >= 1.0
+        && height_f >= 1.0
+        && width_f <= LONGEST_SIDE
+        && height_f <= LONGEST_SIDE
+        && width_f * height_f <= MOST_PIXELS)
+    {
+        return Err(Error::Refused);
+    }
+    let width = width_f as usize;
+    let height = height_f as usize;
+    if width == 0 || height == 0 || width > LONGEST_SIDE_USIZE || height > LONGEST_SIDE_USIZE {
+        return Err(Error::Refused);
+    }
+    let pixel_count = width.checked_mul(height).ok_or(Error::Refused)?;
+    if pixel_count > MOST_PIXELS_USIZE {
+        return Err(Error::Refused);
+    }
+    let byte_count = pixel_count.checked_mul(4).ok_or(Error::Refused)?;
+    byte_count.checked_add(17).ok_or(Error::Refused)?;
+    Ok((width, height, byte_count))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn paint_background(
+    pixels: &mut [u8],
+    width: usize,
+    coverage: &mut Coverage<LINES>,
+    place: &Place,
+    size: [f64; 2],
+    ink: [f32; 4],
+    lines: &mut Lines,
+    store: &mut Store,
+) {
+    lines.clear();
+    if store.allows_points(1) {
+        lines.start(place.point(0.0, 0.0));
+    }
+    for [x, y] in [[size[0], 0.0], [size[0], size[1]], [0.0, size[1]]] {
+        if store.allows_points(1) {
+            lines.line(place.point(x, y), false);
+        }
+    }
+    paint(pixels, width, coverage, lines.contours(), Rule::NonZero, ink, store);
+}
+
+fn fit_picture(place: &mut Place, size: [f64; 2], pw: f64, ph: f64) {
+    let fit = (size[0] / pw.max(1.0)).max(size[1] / ph.max(1.0));
+    place.scale(fit, fit);
+    place.translate(
+        (size[0] - (pw * fit).floor()) / (2.0 * fit),
+        (size[1] - (ph * fit).floor()) / (2.0 * fit),
+    );
+}
+
+pub fn render_prepared(data: &[u8], options: &PreparedOptions) -> Result<MonochromeImage, Error> {
+    if data.len() > MOST_PREPARED_BYTES {
+        return Err(Error::Refused);
+    }
+    let mut playback = Playback::new(data).ok_or(Error::Refused)?;
+    let size = if options.size[0] == 0.0 && options.size[1] == 0.0 {
+        [f64::from(playback.width), f64::from(playback.height)]
+    } else {
+        options.size
+    };
+    let (width, height, byte_count) = canvas_dimensions(size, options.scale)?;
+    let mut pixels = Vec::with_capacity(byte_count + 17);
+    pixels.resize(byte_count, 0);
+    let mut coverage: Coverage<LINES> = Coverage::new(width, height);
+    let mut store = Store::new(options.most_work);
+    let mut place = Place { x: 0.0, y: height as f64, across: options.scale, down: -options.scale };
+    let mut lines = Lines::new();
+    let mut pieces = Contours::new();
+    let mut fill_ink = [0.0f32, 0.0, 0.0, 1.0];
+    let mut stroke_ink = [0.0f32, 0.0, 0.0, 1.0];
+    let mut stroke_width = 1.0f64;
+    let mut miter_limit = 10.0f64;
+    let mut cap = Cap::Butt;
+    let mut join = Join::Miter;
+
+    if let Some(bg) = options.background {
+        let alpha = clamp_unit(bg[3]);
+        if alpha > 0.0 {
+            let ink = [bg[2] * alpha, bg[1] * alpha, bg[0] * alpha, alpha];
+            fill_ink = ink;
+            paint_background(&mut pixels, width, &mut coverage, &place, size, ink, &mut lines, &mut store);
+            lines.clear();
+            if store.is_full {
+                return Err(Error::Refused);
+            }
+        }
+    }
+
+    fit_picture(&mut place, size, f64::from(playback.width), f64::from(playback.height));
+
+    while !playback.is_at_end() {
+        if !store.allows(1) {
+            return Err(Error::Refused);
+        }
+        let command = playback.next().ok_or(Error::Refused)?;
+        match command {
+            Command::FillStyle(opacity) => {
+                let alpha = clamp_unit(f32::from(opacity) / 255.0);
+                fill_ink = [alpha, alpha, alpha, alpha];
+            }
+            Command::StrokeStyle { opacity, miter_limit: miter, width: line_width, cap: c, join: j } => {
+                let alpha = clamp_unit(f32::from(opacity) / 255.0);
+                stroke_ink = [alpha, alpha, alpha, alpha];
+                stroke_width = f64::from(line_width);
+                miter_limit = f64::from(miter);
+                cap = Cap::from(i32::from(c));
+                join = Join::from(i32::from(j));
+            }
+            Command::BeginPath => {
+                lines.clear();
+            }
+            Command::Move([x, y]) => {
+                if store.allows_points(1) {
+                    lines.start(place.point(f64::from(x), f64::from(y)));
+                }
+            }
+            Command::Line([x, y]) => {
+                let point = place.point(f64::from(x), f64::from(y));
+                if lines.is_empty() {
+                    if store.allows_points(1) {
+                        lines.start(point);
+                    }
+                } else if store.allows_points(1) {
+                    lines.line(point, false);
+                }
+            }
+            Command::Curve([x1, y1, x2, y2, x3, y3]) => {
+                let c1 = place.point(f64::from(x1), f64::from(y1));
+                let c2 = place.point(f64::from(x2), f64::from(y2));
+                let end = place.point(f64::from(x3), f64::from(y3));
+                if lines.is_empty() && store.allows_points(1) {
+                    lines.start(c1);
+                }
+                if let Some(start) = lines.end() {
+                    let bend = Bend::new(start, c1, c2, end, TOLERANCE);
+                    if store.allows_points(bend.parts()) {
+                        lines.curve(&bend);
+                    }
+                }
+            }
+            Command::Close => {
+                lines.close();
+            }
+            Command::EvenOddFill => {
+                paint(&mut pixels, width, &mut coverage, lines.contours(), Rule::EvenOdd, fill_ink, &mut store);
+                lines.clear();
+            }
+            Command::Fill => {
+                paint(&mut pixels, width, &mut coverage, lines.contours(), Rule::NonZero, fill_ink, &mut store);
+                lines.clear();
+            }
+            Command::Stroke => {
+                let stroke = Stroke::new(stroke_width * place.across.abs(), miter_limit, cap, join, TOLERANCE);
+                pieces.clear();
+                let mut ok = true;
+                for line in lines.iter() {
+                    let count = stroke.outline(line, store.left() / WORK_OF_A_POINT, &mut pieces);
+                    if !store.allows_points(count) {
+                        ok = false;
+                        break;
+                    }
+                }
+                if ok {
+                    paint(&mut pixels, width, &mut coverage, &pieces, Rule::NonZero, stroke_ink, &mut store);
+                }
+                lines.clear();
+            }
+        }
+        if store.is_full {
+            return Err(Error::Refused);
+        }
+    }
+
+    Ok(MonochromeImage { width, height, pixels, work: store.work })
+}
+
 pub fn render_monochrome(
     data: &[u8],
     options: &MonochromeOptions,
@@ -159,45 +371,19 @@ pub fn render_monochrome(
     } else {
         options.size
     };
-    let scale = options.scale;
-    let width_f = (size[0] * scale).ceil();
-    let height_f = (size[1] * scale).ceil();
-    if !(scale.is_finite()
-        && scale > 0.0
-        && width_f.is_finite()
-        && height_f.is_finite()
-        && width_f >= 1.0
-        && height_f >= 1.0
-        && width_f <= LONGEST_SIDE
-        && height_f <= LONGEST_SIDE
-        && width_f * height_f <= MOST_PIXELS)
-    {
-        return Err(Error::Refused);
-    }
-    let width = width_f as usize;
-    let height = height_f as usize;
-    let byte_count = width * height * 4;
+    let (width, height, byte_count) = canvas_dimensions(size, options.scale)?;
     let mut pixels = Vec::with_capacity(byte_count + 17);
     pixels.resize(byte_count, 0);
     let mut coverage: Coverage<LINES> = Coverage::new(width, height);
     let mut store = Store::new(options.most_work);
-    let mut place = Place { x: 0.0, y: height_f, across: scale, down: -scale };
+    let mut place = Place { x: 0.0, y: height as f64, across: options.scale, down: -options.scale };
     let mut lines = Lines::new();
     let mut pieces = Contours::new();
 
     if let Some(bg) = options.background {
         let alpha = clamp_unit(bg[3]);
         let ink = [bg[2] * alpha, bg[1] * alpha, bg[0] * alpha, alpha];
-        lines.clear();
-        if store.allows_points(1) {
-            lines.start(place.point(0.0, 0.0));
-        }
-        for [x, y] in [[size[0], 0.0], [size[0], size[1]], [0.0, size[1]]] {
-            if store.allows_points(1) {
-                lines.line(place.point(x, y), false);
-            }
-        }
-        paint(&mut pixels, width, &mut coverage, lines.contours(), Rule::NonZero, ink, &mut store);
+        paint_background(&mut pixels, width, &mut coverage, &place, size, ink, &mut lines, &mut store);
     }
 
     if options.is_upright {
@@ -205,14 +391,7 @@ pub fn render_monochrome(
         place.scale(1.0, -1.0);
     }
 
-    let pw = f64::from(picture.width);
-    let ph = f64::from(picture.height);
-    let fit = (size[0] / pw.max(1.0)).max(size[1] / ph.max(1.0));
-    place.scale(fit, fit);
-    place.translate(
-        (size[0] - (pw * fit).floor()) / (2.0 * fit),
-        (size[1] - (ph * fit).floor()) / (2.0 * fit),
-    );
+    fit_picture(&mut place, size, f64::from(picture.width), f64::from(picture.height));
 
     let fg = options.foreground;
     for shape in &picture.shapes {
