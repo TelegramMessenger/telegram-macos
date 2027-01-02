@@ -19,6 +19,12 @@ test "a recipient link closes the modals and opens the profile" {
     expectCall("navigate.peer", args: ["42"], count: 1)
 }
 
+test "a long place of a bid keeps its number" {
+    scenario("longPlace")
+    expect(element("place.3").text == "NAJLEPSZA 4")
+    expect(element("place.3").frame.width == 77)
+}
+
 test "a date that does not fit beside a long label goes on in a second line" {
     scenario("longLabels")
     expect(element("date.3").frame.height > element("recipient.3").frame.height)

@@ -29,7 +29,8 @@ on peer(id) {
     navigate.peer(id)
 }
 
-func labelColumnWidth() = max(map([l10n("Star.Auction.Acquired.Recipient"), l10n("Star.Transaction.Date"), l10n("Star.Auction.Acquired.AcceptedBid")], label => 10 + ceil(text.measure(label, 13, 340 / 1.5 - 40)[0]) + 10))
+func bidWidth(item) = 59 + ceil(text.measure(item.amount, 13)[0]) + ceil(text.measure(l10n("Star.Auction.Acquired.TopRank", item.place), 11)[0])
+func labelColumnWidth() = min(max(map([l10n("Star.Auction.Acquired.Recipient"), l10n("Star.Transaction.Date"), l10n("Star.Auction.Acquired.AcceptedBid")], label => 10 + ceil(text.measure(label, 13, 340 / 1.5 - 40)[0]) + 10)), 340 - 2 * infoInset - (max(map(shownItems(), item => bidWidth(item))) ?? 0))
 
 func shownItem(item, peer) = [
     "id": str(item.round), "title": gift.title, "number": str(item.number ?? (item.round - 1) * gift.perRound + item.position), "round": str(item.round), "sticker": gift.sticker,
