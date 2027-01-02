@@ -22,7 +22,7 @@ let package = Package(
             resources: [.copy("Palettes")]),
         .testTarget(
             name: "ColorPaletteTests",
-            dependencies: ["ColorPalette", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "Colors", package: "Strings")],
+            dependencies: ["ColorPalette", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "Colors", package: "Strings"), .product(name: "TelegramRust", package: "TelegramRust")],
             exclude: ["palette-golden.json"]),
     ]
 )

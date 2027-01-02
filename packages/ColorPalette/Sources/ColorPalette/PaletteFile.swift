@@ -23,8 +23,15 @@ public struct PaletteFile {
     }
 
     public init(json data: Data) throws {
-        let input = [UInt8](data)
-        try self.init(answer: telegram_palette_file_read(0, input, input.count).bytes ?? [])
+        try self.init(kind: 0, [UInt8](data))
+    }
+
+    init(text: String) throws {
+        try self.init(kind: 1, Array(text.utf8))
+    }
+
+    private init(kind: UInt64, _ input: [UInt8]) throws {
+        try self.init(answer: telegram_palette_file_read(kind, input, input.count).bytes ?? [])
     }
 
     init(answer raw: [UInt8]) throws {
@@ -186,7 +193,54 @@ public struct PaletteFile {
     }()
 }
 
+enum PaletteRule: UInt64 {
+    case readable = 1, accent, media, text
+}
+
+extension ColorPalette {
+    typealias Recolored = (colors: [PlatformColor], outgoing: [PlatformColor])
+
+    static func ruled(_ rule: PaletteRule, flags: UInt8 = 0, given: [PlatformColor], _ color: (PaletteColor) -> PlatformColor) -> Recolored? {
+        var input = [flags]
+        input.append(list: given)
+        if rule != .media { PaletteColor.all.forEach { input.append(color($0)) } }
+        return recolored(by: telegram_palette_file_patched(rule.rawValue, input, input.count).bytes ?? [], color)
+    }
+
+    static func recolored(by answer: [UInt8], _ color: (PaletteColor) -> PlatformColor) -> Recolored? {
+        var reader = TelegramRustReader(answer)
+        guard let new = reader.spacedColors(), let taken = reader.slice(), let outgoing = reader.spacedColors(),
+              reader.offset == answer.count, taken.count == PaletteColor.all.count,
+              taken.allSatisfy({ $0 < new.count || $0 == .max }) else { return nil }
+        return (zip(PaletteColor.all, taken).map { $1 == .max ? color($0) : new[Int($1)] }, outgoing)
+    }
+}
+
+private let blendedSpace = PlatformColorSpace.named("kCGColorSpaceGenericRGB")
+
+extension [UInt8] {
+    mutating func append(_ color: PlatformColor) {
+        let isBlended = color.space == blendedSpace
+        append(isBlended ? 1 : 0)
+        for value in (isBlended ? color : color.sRGB).components { append(littleEndian: Double(value).bitPattern) }
+    }
+
+    mutating func append(list colors: [PlatformColor]) {
+        append(littleEndian: UInt32(colors.count))
+        colors.forEach { append($0) }
+    }
+}
+
 private extension TelegramRustReader {
+    mutating func spacedColors() -> [PlatformColor]? {
+        guard let count = items(of: 33) else { return nil }
+        let colors = (0 ..< count).compactMap { _ -> PlatformColor? in
+            guard let space = u8(), space < 2, let color = color() else { return nil }
+            return space == 0 ? color : PlatformColor(space: blendedSpace, components: color.components)
+        }
+        return colors.count == count ? colors : nil
+    }
+
     mutating func color() -> PlatformColor? {
         guard let r = f64(), let g = f64(), let b = f64(), let a = f64() else { return nil }
         return PlatformColor(red: CGFloat(r), green: CGFloat(g), blue: CGFloat(b), alpha: CGFloat(a))

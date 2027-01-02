@@ -1,6 +1,6 @@
 {
  "policy": "Owner rule (2026-12-19): Swift only shrinks. Every unit (a package's sources, a package's tests, the app target, a tool) keeps at most its recorded line count, and the total keeps shrinking. Moving code to another package grows that package and fails; delete the old code instead. A unit that has to grow needs a reason in tools/lint-swift-size.allow.json. Since 2026-12-26 the total never rises, whatever the reason: a change that adds Swift removes at least as much elsewhere, and the same tests keep passing. --update-baseline only lowers ceilings, drops deleted units and records new ones.",
- "total": 831880,
+ "total": 831696,
  "units": {
   "Telegram-Mac": 9969,
   "TelegramShare": 1874,
@@ -48,7 +48,7 @@
   "packages/ChatModeTypes:tests": 2246,
   "packages/ChatUI:sources": 58909,
   "packages/ChatUI:tests": 28470,
-  "packages/ColorPalette:sources": 1537,
+  "packages/ColorPalette:sources": 1352,
   "packages/ColorPalette:tests": 1115,
   "packages/CurrencyFormat:sources": 200,
   "packages/CurrencyFormat:tests": 38,
@@ -154,7 +154,7 @@
   "packages/StarsUI:tests": 1193,
   "packages/StoriesUI:sources": 16599,
   "packages/StoriesUI:tests": 4532,
-  "packages/Strings:sources": 879,
+  "packages/Strings:sources": 874,
   "packages/Strings:tests": 345,
   "packages/Svg:sources": 614,
   "packages/Svg:tests": 171,

@@ -8,7 +8,7 @@ final class LiveSystemPalette: ColorPalette {
 
     init(_ palette: ColorPalette) {
         super.init(palette.info, colors: Array(palette.colors), outgoing: palette.outgoing, live: {
-            LiveSystemPalette.color($0) ?? palette.colors[$0.rawValue]
+            LiveSystemPalette.color($0, accent: LiveSystemPalette.systemAccent) ?? palette.colors[$0.rawValue]
         })
     }
 
@@ -21,7 +21,7 @@ final class LiveSystemPalette: ColorPalette {
     private static let control = PlatformColor(0x1E1E1E)
     private static let secondaryLabel = PlatformColor(0xffffff, 0.55)
 
-    private static func color(_ key: PaletteColor) -> PlatformColor? {
+    private static func color(_ key: PaletteColor, accent: @autoclosure () -> PlatformColor?) -> PlatformColor? {
         switch key {
         case .background:
             return PlatformColor(0x282828)
@@ -29,11 +29,11 @@ final class LiveSystemPalette: ColorPalette {
             return window
         case .link, .accent, .accentIcon, .webPreviewActivity, .fileActivityBackground, .waveformForeground, .chatReplyTitle,
              .bubbleBackgroundHighlight_outgoing, .linkBubble_incoming, .fileActivityForegroundBubble_outgoing:
-            return systemAccent
+            return accent()
         case .selectText, .selectTextBubble_incoming:
-            return systemAccent?.darker()
+            return accent()?.darker()
         case .accentSelect, .bubbleBorder_outgoing:
-            return systemAccent?.darker(amount: 0.2)
+            return accent()?.darker(amount: 0.2)
         case .grayIcon, .grayText:
             return secondaryLabel
         case .listGrayText:
@@ -71,14 +71,23 @@ final class LiveSystemPalette: ColorPalette {
         }
     }
 
+    override var currentColors: [PlatformColor] {
+        let accent = LiveSystemPalette.systemAccent
+        return PaletteColor.all.map { liveColor($0, accent: accent) }
+    }
+
     override func liveColor(_ key: PaletteColor) -> PlatformColor {
+        return liveColor(key, accent: LiveSystemPalette.systemAccent)
+    }
+
+    private func liveColor(_ key: PaletteColor, accent: @autoclosure () -> PlatformColor?) -> PlatformColor {
         switch key {
         case .fileActivityForeground:
             return underSelectedColor
         case .waveformForegroundBubble_outgoing:
             return colors[PaletteColor.grayIconBubble_outgoing.rawValue]
         default:
-            return LiveSystemPalette.color(key) ?? colors[key.rawValue]
+            return LiveSystemPalette.color(key, accent: accent()) ?? colors[key.rawValue]
         }
     }
 

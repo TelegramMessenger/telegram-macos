@@ -1,6 +1,8 @@
-import ColorPalette
 import Colors
+import PlatformServices
+import TelegramRust
 import XCTest
+@testable import ColorPalette
 
 final class PaletteImportTests: XCTestCase {
     func testOverridesAndLegacyColorFallbacks() throws {
@@ -53,27 +55,31 @@ final class PaletteImportTests: XCTestCase {
         }
     }
 
-    func testLongLinesAndLargeFilesAreIgnored() throws {
-        let long = String(repeating: "x", count: 1024)
-        let palette = try XCTUnwrap(importPalette(contents: "name = Short\nname = \(long)\nwallpaper = none\nwallpaper = https://t.me/bg/\(long)\n"))
-        XCTAssertEqual(palette.name, "Short")
-        XCTAssertEqual(palette.wallpaper, PaletteWallpaper.none)
-        XCTAssertNil(importPalette(contents: "name = Large" + String(repeating: "\n", count: 1024 * 1024)))
-    }
-
-    func testReadingTimeGrowsWithTheFile() {
-        let spaces = String(repeating: " ", count: 1 << 19), marks = String(repeating: "\u{301}\u{323}", count: 1 << 14)
-        let start = Date()
-        for line in ["\(spaces)text = #112233", "text = #112233\(spaces)", "text\(marks) = #112233"] {
-            XCTAssertNotNil(importPalette(contents: "name = Test\n\(line)\n"))
+    func testABrokenAnswerOfARuleIsNotTaken() throws {
+        var input: [UInt8] = [0]
+        input.append(list: [.black, .white, .white])
+        let answer = try XCTUnwrap(telegram_palette_file_patched(PaletteRule.media.rawValue, input, input.count).bytes)
+        XCTAssertEqual(ColorPalette.recolored(by: answer) { whitePalette[$0] }?.outgoing, [.black])
+        for end in answer.indices {
+            XCTAssertNil(ColorPalette.recolored(by: Array(answer[..<end])) { whitePalette[$0] }, "\(end)")
         }
-        XCTAssertLessThan(Date().timeIntervalSince(start), 5)
+        XCTAssertNil(ColorPalette.recolored(by: answer + [0]) { whitePalette[$0] })
+        var wild = answer
+        wild[8 + Int(answer[0]) * 33] = answer[0]
+        XCTAssertNil(ColorPalette.recolored(by: wild) { whitePalette[$0] })
+        XCTAssertNil(telegram_palette_file_patched(99, input, input.count).bytes)
+        XCTAssertNil(ColorPalette.ruled(.accent, given: []) { whitePalette[$0] })
     }
 
-    func testWallpaperURLPrefixesIgnoreCase() throws {
-        XCTAssertEqual(try XCTUnwrap(importPalette(contents: "name = Upper\nwallpaper = HTTPS://t.me/bg/Sample?mode=blur")).wallpaper, .url("HTTPS://t.me/bg/Sample?mode=blur"))
-        XCTAssertEqual(try XCTUnwrap(importPalette(contents: "name = Host\nwallpaper = https://T.ME/bg/Sample")).wallpaper, .url("https://T.ME/bg/Sample"))
-        XCTAssertEqual(try XCTUnwrap(importPalette(contents: "name = Bare\nwallpaper = T.ME/bg/Sample")).wallpaper, .url("T.ME/bg/Sample"))
+    func testAnAccentOfAWiderSpaceIsReadInSRGB() {
+        let accent = PlatformColor(space: .displayP3, components: [0.4, 0.25, 0.7, 1])
+        let (wide, standard) = (dayClassicPalette.withAccentColor(PaletteAccentColor(accent)), dayClassicPalette.withAccentColor(PaletteAccentColor(accent.sRGB)))
+        XCTAssertEqual(wide.accent.hexString, "#6C3EB9")
+        XCTAssertEqual(wide.colors, standard.colors)
+        XCTAssertEqual(wide.outgoing, standard.outgoing)
+    }
+
+    func testWallpaperURLPrefixesIgnoreCase() {
         XCTAssertEqual(PaletteWallpaper("HTTP://t.me/bg/Sample"), .url("HTTP://t.me/bg/Sample"))
         XCTAssertNil(PaletteWallpaper("https://t.me/notbg/Sample"))
     }

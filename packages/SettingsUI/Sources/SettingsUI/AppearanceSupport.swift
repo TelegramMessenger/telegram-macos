@@ -360,7 +360,7 @@ private func saveCloudTheme(backend: LoomAppDataAccountBackend, accountManager: 
     if let palette {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("palette")
         let data = Data(palette.utf8)
-        guard (try? data.write(to: file, options: .atomic)) != nil else { return call.fail("failed") }
+        guard !data.isEmpty, (try? data.write(to: file, options: .atomic)) != nil else { return call.fail("failed") }
         resource = LocalFileReferenceMediaResource(localFilePath: file.path, randomId: Int64.random(in: Int64.min ... Int64.max), isUniquelyReferencedTemporaryFile: true, size: Int64(data.count))
         temporary = file
     }
