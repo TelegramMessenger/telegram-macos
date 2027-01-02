@@ -8,7 +8,7 @@ pub fn answer(line: &str) -> Result<String, Refusal> {
     let text = text.replace("\\r", "\r").replace("\\n", "\n");
     match kind {
         "words" => Ok(recovery::words(&text)?.join("/")),
-        "slug" => Ok(collectible_slug(&text)?.unwrap_or_default()),
+        "slug" => Ok(collectible_slug(&text).unwrap_or_default()),
         "id" => Ok(hashes::message_hash(&text)?.unwrap_or_default().into()),
         "hash" => Ok(hashes::normalized(&text)?.unwrap_or_default()),
         "gate" => {

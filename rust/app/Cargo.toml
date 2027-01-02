@@ -118,6 +118,7 @@ telegram-reveal-plan = { path = "../reveal-plan" }
 telegram-chart-columns = { path = "../chart-columns" }
 telegram-gift-background = { path = "../gift-background" }
 telegram-characters = { path = "../characters" }
+telegram-wallet-rules = { path = "../wallet-rules" }
 telegram-formulas = { path = "../formulas" }
 telegram-formula-raster = { path = "../formula-raster" }
 telegram-design-review = { path = "../design-review" }

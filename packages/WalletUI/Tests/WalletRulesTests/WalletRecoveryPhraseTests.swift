@@ -6,51 +6,6 @@ final class WalletRecoveryPhraseTests: XCTestCase {
         .init(words: Array(repeating: "", count: count))
     }
 
-    func testRecoveryNormalization() {
-        XCTAssertEqual(walletRecoveryWords("  ALPHA, beta\n\tGamma  "), ["alpha", "beta", "gamma"])
-    }
-
-    func testRecoveryPasteStripsNumberingBulletsAndQuotes() {
-        let words = ["spirit", "sock", "salmon", "echo", "canvas", "gorilla", "bicycle", "frozen", "pencil", "orbit", "candy", "muffin"]
-        let numbered: [(Int, String) -> String] = [
-            { "\($0). \($1)" },
-            { "\($0).\($1)" },
-            { "\($0)) \($1)" },
-            { "(\($0)) \($1)" },
-            { "[\($0)] \($1)" },
-            { "\($0): \($1)" },
-            { "\($0) \($1)" }
-        ]
-        for format in numbered {
-            let text = words.enumerated().map { format($0.offset + 1, $0.element) }.joined(separator: "\n")
-            XCTAssertEqual(walletRecoveryWords(text), words)
-        }
-        XCTAssertEqual(walletRecoveryWords(words.map { "• \($0)" }.joined(separator: "\n")), words)
-        XCTAssertEqual(walletRecoveryWords(words.map { "“\($0)”" }.joined(separator: "; ")), words)
-        XCTAssertEqual(walletRecoveryWords("\"spirit\""), ["spirit"])
-        XCTAssertEqual(walletRecoveryWords("• — 12. ;"), [])
-        XCTAssertEqual(walletRecoveryWords("2"), [])
-    }
-
-    func testRecoveryPasteReordersOnlyCompleteNumberedLists() {
-        let words = ["spirit", "sock", "salmon", "echo", "canvas", "gorilla", "bicycle", "frozen", "pencil", "orbit", "candy", "muffin"]
-        let rowOrder = [1, 7, 2, 8, 3, 9, 4, 10, 5, 11, 6, 12]
-        XCTAssertEqual(walletRecoveryWords(rowOrder.map { "\($0). \(words[$0 - 1])" }.joined(separator: " ")), words)
-        let incomplete = rowOrder.dropLast().map { "\($0). \(words[$0 - 1])" }.joined(separator: " ") + " muffin"
-        XCTAssertEqual(walletRecoveryWords(incomplete), rowOrder.dropLast().map { words[$0 - 1] } + ["muffin"])
-    }
-
-    func testRecoveryPasteKeepsMalformedNumberingInInputOrder() {
-        let words = (1...24).map { "word\($0)" }
-        let reversed = words.indices.reversed().map { "[\($0 + 1)]\(words[$0])" }.joined(separator: " ")
-        XCTAssertEqual(walletRecoveryWords(reversed), words)
-        for extra in ["1.", "[25]", "999999999999999999999:"] {
-            XCTAssertEqual(walletRecoveryWords(extra + " " + reversed), Array(words.reversed()))
-            XCTAssertEqual(walletRecoveryWords(reversed + " " + extra), Array(words.reversed()))
-        }
-        XCTAssertEqual(walletRecoveryWords("[2) (3] 4word ５. 6] 07:Word"), ["[2)", "(3]", "4word", "５.", "6]", "word"])
-    }
-
     func testRecoveryPasteSelectsTwelveOrTwentyFourFields() {
         for count in [12, 24] {
             var state = importState()
@@ -144,13 +99,5 @@ final class WalletRecoveryPhraseTests: XCTestCase {
         XCTAssertEqual(suggest("Abo"), .init(index: 2, words: ["about", "above"]))
         XCTAssertEqual(suggest("zo"), .init(index: 2, words: ["zoo"]))
         XCTAssertEqual(suggest("xyz"), .init(index: 2, words: []))
-    }
-
-    func testVerificationComparesOnlyTheAskedWords() {
-        let phrase = ["alpha", "beta", "gamma", "delta"]
-        XCTAssertEqual(walletMismatchedWords([" Beta", "DELTA"], phrase: phrase, asked: [1, 3]), [])
-        XCTAssertEqual(walletMismatchedWords(["beta", "gamma"], phrase: phrase, asked: [1, 3]), [1])
-        XCTAssertEqual(walletMismatchedWords(["beta", "delta"], phrase: phrase, asked: [1]), [1])
-        XCTAssertEqual(walletMismatchedWords(["beta", "delta"], phrase: phrase, asked: [1, 9]), [1])
     }
 }

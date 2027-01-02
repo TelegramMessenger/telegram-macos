@@ -389,7 +389,10 @@ public func sendStarGiftOnchainOffer(context: any AccountContextProtocol, window
     }
     let intent = GiftOfferIntent(account: context.account.id.int64, slug: gift.slug, amount: grossAmount, duration: duration)
     func requestOffer(retryExpired: Bool) -> Signal<StarGiftOnchainOfferTransaction, TonApiRequestError> {
-        return context.engine.payments.sendStarGiftOnchainOffer(slug: gift.slug, amount: grossAmount, duration: duration, randomId: intent.randomId)
+        guard let randomId = intent.randomId else {
+            return .fail(TonApiRequestError(code: 500, description: "REQUEST_ID_UNAVAILABLE"))
+        }
+        return context.engine.payments.sendStarGiftOnchainOffer(slug: gift.slug, amount: grossAmount, duration: duration, randomId: randomId)
         |> deliverOnMainQueue
         |> `catch` { error -> Signal<StarGiftOnchainOfferTransaction, TonApiRequestError> in
             if error.description.contains("INTENT_EXPIRED") {
