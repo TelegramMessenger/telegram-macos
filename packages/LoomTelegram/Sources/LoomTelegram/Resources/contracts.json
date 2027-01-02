@@ -3545,6 +3545,20 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "progress: 0.35, running: true"
     },
+    "AuthStep": {
+      "family": "auth", "version": 1, "protected": true,
+      "summary": "The column of a sign-in step. Its parts arrive in slots: head (the title and the explanation), field, error, action (the button) and more (links under it). The built-in puts them one under another, a design may give each its own place. fieldTop and moreTop are the places of the field and of the links in such a design.",
+      "parameters": ["fieldTop = 96", "moreTop = 170"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "fieldTop: 96, moreTop: 170"
+    },
+    "AuthBackButton": {
+      "family": "auth", "version": 1, "protected": true,
+      "summary": "The button that leaves a sign-in step or closes the sign-in of one more account. The caller places it and adds the id, the label and the tap.",
+      "parameters": ["enabled = true"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "enabled: true"
+    },
     "AuthHeader": {
       "family": "auth", "version": 1, "protected": true,
       "summary": "The top of a sign-in step: an optional animation (a lottie name) above the step title. Centered keeps the title centered when it wraps.",
@@ -3562,15 +3576,15 @@
     },
     "AuthField": {
       "family": "auth", "version": 1, "protected": true,
-      "summary": "The box around the native text fields of a sign-in step, one or two lines tall with a rule between the lines. The fields arrive as content; a skin never contains a text input.",
-      "parameters": ["lines = 1"],
+      "summary": "The box around the native text fields of a sign-in step, one or two lines tall with a rule between the lines. focused is the line that takes the keys, -1 for none. The fields arrive as content; a skin never contains a text input.",
+      "parameters": ["lines = 1", "focused = -1"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "lines: 2"
+      "sample": "lines: 2, focused: 0"
     },
     "PhoneInput": {
       "family": "auth", "version": 1, "protected": true,
-      "summary": "The phone number card: the country row (the chosen country, or a placeholder) that emits country on tap, menu or long press, a separator of the host's hairline height, and the host's code and number fields as content.",
-      "parameters": ["country", "separator = 0.5"],
+      "summary": "The phone number card: the country row (the chosen country, or a placeholder) that emits country on tap, menu or long press, a separator of the host's hairline height, and the host's code and number fields as content. focused is phoneCode or phoneNumber while that field takes the keys.",
+      "parameters": ["country", "separator = 0.5", "focused = \"\""],
       "events": {"country": [0]}, "ids": ["country"], "roles": ["button"], "sizes": {},
       "sample": "country: \"🇦🇪 United Arab Emirates\", separator: 0.5"
     },

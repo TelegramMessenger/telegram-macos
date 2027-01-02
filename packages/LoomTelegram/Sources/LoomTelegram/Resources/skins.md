@@ -158,6 +158,7 @@ The integer keys in `style.tokens` follow these ranges.
 | chatThemePreviewWidth, chatThemePreviewHeight | 60–120, 60–140 | Size of a theme preview in that panel. Defaults to 70 by 80; every tile is 10 points wider and higher. |
 | themePreviewHeight | 55–120 | Height of a theme preview in the settings; it is 80 points wide. Defaults to 55. |
 | callWindowLayout | 0–1 | Lay out the window of a call as Telegram Desktop does: a photo of 160 points, the name and the status under it, buttons 68 points apart and the signal bars beside the emoji key. Defaults to 0. |
+| authLayout | 0–1 | Lay out the steps of signing in as Telegram Desktop does: a column of 300 points from the left with the title, the text, the fields and the button at fixed places, and an arrow back at the top left. Defaults to 0. |
 | similarChannelsLayout | 0–1 | Show the similar channels of a chat with 50-point photos in a card of at most 424 by 128 points (1). Defaults to 0. |
 | menuAtPointer | 0–1 | Open an activated button’s menu at the pointer event. Keyboard activation retains the button anchor. Defaults to 0. |
 | buttonPointer | 0–1 | Use a pointing hand for enabled buttons and tap targets without an explicit cursor. Defaults to 0. |

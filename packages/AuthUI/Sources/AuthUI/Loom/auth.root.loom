@@ -239,9 +239,9 @@ ZStack {
         }.fillWidth().fillHeight().transition(.none)
     }
     ZStack(alignment: .topTrailing) {
-        IconAction(variant: .standard, image: "icon.glassClose", enabled: !backHidden())
+        AuthBackButton(enabled: !backHidden())
             .opacity(backHidden() ? 0 : 1).animation(duration: 0.2, curve: "easeInOut")
-            .margin(top: 10, trailing: 10).aboveNatives().id("back")
+            .alignSelf(authLayout == 1 ? .topLeading : .topTrailing).margin(h: authLayout == 1 ? 8 : 10, top: authLayout == 1 ? 8 : 10).aboveNatives().id("back")
             .accessibility(l10n("VoiceOver.Common.Close"), role: backHidden() ? "none" : "button")
             .onTap {
                 if activeStep() != "" {
@@ -254,7 +254,7 @@ ZStack {
             }
         if proxyVisible() {
             AuthProxyButton(image: proxyIcon(), connecting: proxyConnecting())
-                .margin(top: 10, trailing: backHidden() ? 10 : 58).animation(duration: 0.2, curve: "easeInOut")
+                .margin(top: 10, trailing: backHidden() || authLayout == 1 ? 10 : 58).animation(duration: 0.2, curve: "easeInOut")
                 .aboveNatives()
                 .id("proxy")
                 .accessibility(l10n("ProxySettings.Title"), role: "button")

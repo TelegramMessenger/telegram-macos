@@ -1,17 +1,27 @@
-component PhoneInput(country, separator = 0.5) {
-    VStack(spacing: 0) {
-        HStack(spacing: 0) {
-            Text(country).font(size: 16).color(.text).lineLimit(1)
-            Spacer()
-            Image("theme:Icon_GeneralNext:grayIcon").flipsForRightToLeft().frame(width: 7, height: 12).accessibility(role: "none")
-        }.padding(leading: 10, trailing: 10).frame(height: 40).fillWidth().id("country")
+component PhoneInput(country, separator = 0.5, focused = "") {
+    VStack(spacing: 6) {
+        ZStack(alignment: .topLeading) {
+            Rect().background("#E0E0E0|#313C49").frame(width: 300, height: 1).hardEdges().margin(top: 60).accessibility(role: "none")
+            Text(country).font(size: 16).color(.text).lineLimit(1).margin(leading: 3, top: 28, trailing: 32)
+            TintedIcon(name: "td_channel_dropdown", ink: "menuIcon", size: 12).margin(leading: 279, top: 34).accessibility(role: "none")
+        }.frame(width: 300, height: 61).id("country")
             .accessibility(l10n("Login.countryLabel"), role: "button", value: country)
             .pressOpacity(1)
             .onTap { emit("country") }
             .onMenu { emit("country") }
             .onLongPress { emit("country") }
-        Divider().frame(width: 280, height: separator)
-        content
-        Divider().frame(width: 280, height: separator)
-    }.frame(width: 280)
+        ZStack(alignment: .topLeading) {
+            ZStack(alignment: .bottomLeading) {
+                Rect().background("#E0E0E0|#313C49").frame(width: 64, height: 1).hardEdges()
+                Rect().background("#37A1DE|#6396CB").frame(width: 64, height: 2).hardEdges()
+                    .scale(x: focused == "phoneCode" ? 1 : 0, y: 1).opacity(focused == "phoneCode" ? 1 : 0).animation(duration: 0.15, curve: "easeOut")
+            }.frame(width: 64, height: 2).accessibility(role: "none").margin(top: 59)
+            ZStack(alignment: .bottomLeading) {
+                Rect().background("#E0E0E0|#313C49").frame(width: 225, height: 1).hardEdges()
+                Rect().background("#37A1DE|#6396CB").frame(width: 225, height: 2).hardEdges()
+                    .scale(x: focused == "phoneNumber" ? 1 : 0, y: 1).opacity(focused == "phoneNumber" ? 1 : 0).animation(duration: 0.15, curve: "easeOut")
+            }.frame(width: 225, height: 2).accessibility(role: "none").margin(leading: 75, top: 59)
+            content
+        }.frame(width: 300, height: 61).layoutDirection(.leftToRight)
+    }.frame(width: 300)
 }

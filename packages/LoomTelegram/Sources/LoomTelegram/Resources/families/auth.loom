@@ -11,6 +11,19 @@ component HeroGlow(colors, animated = false) {
 component GlassStatusCard(appearance = nil) {
     ZStack(alignment: .leading) { content }.glass(radius: 18, tintAlpha: 0.12, appearance: appearance, shadow: false, border: true)
 }
+let authLayout = 0
+component AuthStep(fieldTop = 96, moreTop = 170) {
+    VStack(spacing: 0) {
+        slot head {}
+        slot field {}
+        slot error {}
+        slot action {}
+        slot more {}
+    }.pixelCenter("round").fillWidth()
+}
+component AuthBackButton(enabled = true) {
+    IconAction(variant: .standard, image: "icon.glassClose", enabled: enabled)
+}
 component AuthHeader(title, animation = "", size = 140, centered = false) {
     VStack(spacing: 0) {
         if animation != "" { Media(animation).frame(width: size, height: size).accessibility(role: "none") }
@@ -93,13 +106,13 @@ component AuthButton(title, enabled = true, loading = nil, variant = "primary") 
             .cornerRadius(18, curve: "continuous").pressScale(1.03).pressOpacity(1).disabled(!enabled)
     }
 }
-component AuthField(lines = 1) {
+component AuthField(lines = 1, focused = -1) {
     ZStack(alignment: .topLeading) {
         content
         if lines > 1 { Rect().background(.separator).frame(width: 260, height: 1).margin(leading: 10, top: 40) }
     }.frame(width: 280, height: lines * 40).background(.surface).cornerRadius(10, curve: "continuous")
 }
-component PhoneInput(country, separator = 0.5) {
+component PhoneInput(country, separator = 0.5, focused = "") {
     ZStack(alignment: .top) {
         VStack(spacing: 0) {
             ZStack(alignment: .topLeading) {
