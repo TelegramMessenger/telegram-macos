@@ -129,6 +129,7 @@ struct Entry {
     descriptor: Option<CanonicalDescriptor>,
     effective_kind: Option<SourceKind>,
     retry: RetryPolicy,
+    reopen_retry_pending: bool,
     override_colors: Vec<ColorValue>,
     registrations: usize,
     is_resolved: bool,
@@ -224,6 +225,7 @@ impl FrameSource {
             descriptor: None,
             effective_kind: None,
             retry: RetryPolicy::default(),
+            reopen_retry_pending: false,
             override_colors: Vec::new(),
             registrations: 0,
             is_resolved: false,
@@ -358,6 +360,7 @@ impl FrameSource {
                         descriptor: None,
                         effective_kind: None,
                         retry: RetryPolicy::default(),
+                        reopen_retry_pending: false,
                         override_colors: parsed.key_path_colors,
                         registrations: 0,
                         is_resolved: true,
@@ -388,6 +391,7 @@ impl FrameSource {
                         descriptor: None,
                         effective_kind: None,
                         retry: RetryPolicy::default(),
+                        reopen_retry_pending: false,
                         override_colors: Vec::new(),
                         registrations: 0,
                         is_resolved: false,
@@ -536,6 +540,13 @@ impl FrameSource {
         let Some(entry) = self.entries.get_mut(key) else {
             return out;
         };
+        if let EntryState::ReopeningHelper { generation: current, .. } = entry.state
+            && current == generation && std::mem::take(&mut entry.reopen_retry_pending)
+        {
+            self.enqueue_open(key, generation);
+            self.pump(&mut out);
+            return out;
+        }
         let EntryState::WaitingRetry { generation: current, tintable } = entry.state else {
             return out;
         };
@@ -762,6 +773,14 @@ impl FrameSource {
                 }
             }
             EntryState::ReopeningHelper { generation: current, info, start, end } if current == generation => {
+                if entry.effective_kind == Some(SourceKind::StillImage)
+                    && let Some(delay_ms) = entry.retry.next_delay_ms(retryable)
+                {
+                    entry.reopen_retry_pending = true;
+                    out.actions.push(Action::RetryOpen { key: key.to_owned(), generation, delay_ms });
+                    self.pump(&mut out);
+                    return out;
+                }
                 if retryable && entry.effective_kind == Some(SourceKind::Lottie) && entry.retry.attempts == 0 {
                     entry.retry.attempts = 1;
                     self.enqueue_open(key, generation);
@@ -1188,6 +1207,7 @@ impl FrameSource {
         entry.clean_covered = None;
         entry.clean_finished = false;
         entry.retry.reset();
+        let retry_pending = std::mem::take(&mut entry.reopen_retry_pending);
         let drop_entry = entry.registrations == 0;
         if key.starts_with("fs_") {
             if let EntryState::Open { info, start, end, .. }
@@ -1216,6 +1236,9 @@ impl FrameSource {
             EntryState::Resolving { .. } => {}
             EntryState::FetchingBytes { generation } | EntryState::ReopeningLoad { generation, .. } => {
                 out.actions.push(Action::CancelBytes { key: key.to_owned(), generation });
+            }
+            EntryState::ReopeningHelper { generation, .. } if retry_pending => {
+                out.actions.push(Action::CancelRetry { key: key.to_owned(), generation });
             }
             EntryState::WaitingRetry { generation, .. } => {
                 out.actions.push(Action::CancelRetry { key: key.to_owned(), generation });
@@ -2395,6 +2418,38 @@ mod tests {
                 is_last: false,
             }]
         );
+    }
+
+    #[test]
+    fn a_busy_still_decoder_keeps_parked_readers_until_retry_or_close() {
+        let mut source = FrameSource::with_max_in_flight(1);
+        let desc = Descriptor { kind: SourceKind::StillImage, ..lottie("park/still", false) };
+        let key = source.register(desc).unwrap();
+        source.open(&key);
+        source.bytes_loaded(&key, 1, 128, None);
+        source.helper_opened_media(&key, 1, 10, 64, 64, 0, Some(1), 1);
+        for id in [1, 3] {
+            source.park_idle(&key);
+            source.frames(id, &key, 0, 1, 1, 16, 16);
+            let busy = source.helper_open_failed(&key, 1, FailureReason::HelperLost, true);
+            assert_eq!(busy.actions, [Action::RetryOpen { key: key.clone(), generation: 1, delay_ms: 200 }]);
+            assert!(busy.replies.is_empty());
+            if id == 3 {
+                let closed = source.close(&key);
+                assert!(closed.actions.contains(&Action::CancelRetry { key: key.clone(), generation: 1 }));
+                assert!(source.retry_ready(&key, 1).actions.is_empty());
+                break;
+            }
+            assert!(source.frames(2, &key, 0, 1, 1, 32, 32).actions.is_empty());
+            assert!(source.retry_ready(&key, 2).actions.is_empty());
+            assert_eq!(source.retry_ready(&key, 1).actions, [Action::HelperOpen { key: key.clone(), generation: 1 }]);
+            assert!(source.retry_ready(&key, 1).actions.is_empty());
+            let ready = source.helper_opened_media(&key, 1, 11, 64, 64, 0, Some(1), 1);
+            assert!(matches!(ready.actions[..], [Action::HelperRender { request: 1, handle: 11, .. }]));
+            let next = source.helper_frames_ok(1, 64, 1024);
+            assert!(matches!(next.actions[..], [Action::HelperRender { request: 2, handle: 11, .. }]));
+            source.helper_frames_ok(2, 128, 4096);
+        }
     }
 
     #[test]
