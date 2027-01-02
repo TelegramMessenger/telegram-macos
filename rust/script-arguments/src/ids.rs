@@ -158,7 +158,12 @@ pub fn day_date(text: &str) -> Option<DayDate> {
     (text.len() == 10).then_some(())?;
     let mut parts = text.split('-');
     let (year, month, day) = (parts.next()?, parts.next()?, parts.next()?);
-    if parts.next().is_some() || year.len() != 4 || month.len() != 2 || day.len() != 2 {
+    if parts.next().is_some()
+        || year.len() != 4
+        || month.len() != 2
+        || day.len() != 2
+        || ![year, month, day].into_iter().all(|part| part.bytes().all(|byte| byte.is_ascii_digit()))
+    {
         return None;
     }
     let year = year.parse::<i64>().ok().filter(|year| (1970..=2099).contains(year))?;
