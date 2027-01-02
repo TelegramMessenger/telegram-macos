@@ -516,8 +516,7 @@ public final class LottieFrameSource: FrameSourceProviding {
             case let .failure(error):
                 self.lock.withLock { _ = self.slots.removeValue(forKey: id) }
                 self.pruneDeadHandles()
-                let base = Self.mapError(error, open: true)
-                let (reason, retryable) = base.0 == .helperLost && self.client.hasTerminalFailure(policyKey) ? (.loadFailed, false) : (base.0, base.1)
+                let (reason, retryable, _) = self.mapError(error, open: true, terminal: self.client.hasTerminalFailure(policyKey))
                 fail(reason, retryable)
             }
         }) { attachCancel(slot) { req.cancelIfWaiting() } }
@@ -584,10 +583,8 @@ public final class LottieFrameSource: FrameSourceProviding {
                     self.client.recordFailure(animation.key, "render refused after open")
                 }
                 self.pruneDeadHandles()
-                let base = Self.mapError(error, open: false, live: wasLive)
-                let isTerminal = self.client.hasTerminalFailure(animation.key)
-                let reason = (base.0 == .helperLost || base.0 == .invalidReply) && isTerminal ? .loadFailed : base.0
-                self.sendFail(request, reason, isTerminal ? false : base.1, isTerminal ? true : base.2)
+                let (reason, retryable, drop) = self.mapError(error, open: false, live: wasLive, terminal: self.client.hasTerminalFailure(animation.key))
+                self.sendFail(request, reason, retryable, drop)
             }
         }
         attachCancel(slot, cancel)
@@ -651,25 +648,20 @@ public final class LottieFrameSource: FrameSourceProviding {
         }
     }
 
-    private static func mapError(_ error: IsolatedServiceError, open: Bool, live: Bool = true) -> (FrameSourceFailure, Bool, Bool) {
-        switch error {
-        case .connectionLost where open, .protocolViolation where open:
-            return (.helperLost, true, true)
-        case .invalidRequest where !open && !live:
-            return (.helperLost, true, true)
-        case .connectionLost, .protocolViolation, .crashed, .timeLimitExceeded, .unavailable:
-            return (.helperLost, false, true)
-        case .rejected(.malformedInput) where !open, .rejected(.internalError) where !open:
-            return (.helperLost, false, true)
-        case .invalidReply:
-            return (.invalidReply, false, true)
-        case .rejected(.resourceLimit) where !open, .cancelled where !open:
-            return (.helperLost, false, false)
-        case .rejected(.unsupportedInput) where !open, .invalidRequest where !open:
-            return (.invalidRequest, false, false)
-        default:
-            return (.loadFailed, false, false)
+    private func mapError(_ error: IsolatedServiceError, open: Bool, live: Bool = true, terminal: Bool) -> (FrameSourceFailure, Bool, Bool) {
+        let code: UInt8 = switch error {
+        case .connectionLost: 1
+        case .protocolViolation: 2
+        case .crashed, .timeLimitExceeded, .unavailable: 3
+        case .invalidRequest: 4
+        case .invalidReply: 5
+        case .cancelled: 6
+        case let .rejected(code): 10 + UInt8(truncatingIfNeeded: code.rawValue)
+        default: 0
         }
+        guard let answer = call([16, code, open ? 1 : 0, live ? 1 : 0, terminal ? 1 : 0]), answer.count == 3,
+              let reason = FrameSourceFailure(rawValue: answer[0]) else { return (.loadFailed, false, true) }
+        return (reason, answer[1] != 0, answer[2] != 0)
     }
 
     private static func mirror(_ raw: Data, width: UInt32, height: UInt32, rowBytes: UInt32, count: UInt32) -> Data? {
