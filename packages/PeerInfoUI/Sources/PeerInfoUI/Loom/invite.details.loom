@@ -30,6 +30,7 @@ state isChannel = false
 state details = nil from peers.inviteLinkDetails(peerId, link)
 state now = 0 from time.now(1000, details.invite.expires != nil && !details.invite.revoked && !expired())
 state revoking = false
+state asking = false
 state heading = nil
 
 func peopleText(key, n) = numbers.grouped(l10n(key, n), n)
@@ -81,9 +82,13 @@ on linkAction(id) {
     else if id == "edit" && !details.invite.revoked && !details.invite.permanent && !revoking {
         ui.forward("invite.edit", ["peerId": peerId, "invite": details.invite], "edited")
     }
-    else if id == "revoke" && !details.invite.revoked && !details.admin.bot && !revoking {
-        let answer = await ui.ask(removals.inviteLink(false, isChannel))
-        if answer.ok { emit("revoke") }
+    else if id == "revoke" && !details.invite.revoked && !details.admin.bot && !revoking && !asking {
+        let requested = link
+        asking = true
+        var answer = nil
+        try { answer = await ui.ask(removals.inviteLink(false, isChannel)) } catch _ {}
+        asking = false
+        if answer != nil && answer.ok && link == requested { emit("revoke") }
     }
 }
 
