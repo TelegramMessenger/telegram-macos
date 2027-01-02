@@ -167,6 +167,14 @@ func indented(r, extra) = extra <= 0 || r.contactMode != nil ? r : r.kind == "un
 
 func hoursArrow(r, data) = ["arrow": "theme:Icon_HorizontalChevron:" + (data.icon == "" ? "grayIcon" : data.label), "arrowW": 16, "arrowH": 16, "arrowUp": r.revealed == true]
 
+func directoryMeasured(r) {
+    let link = r.contactMode == 27
+    let rowHeight = link ? 58 : 38
+    let top = !link && profileRoundTop(r.position) ? 7 : 0
+    let bottom = !link && profileRoundBottom(r.position) ? 7 : 0
+    return [...r, "rowHeight": rowHeight, "rowTop": top, "height": top + rowHeight + bottom]
+}
+
 func infoLayout(row, data) {
     let round = !data.plainList || row.hasCard
     let r = indented(row.position == nil ? row : [...row, "border": profileSeparator(row.position, data.plainList),
@@ -177,7 +185,7 @@ func infoLayout(row, data) {
     if r.info == true { return infoMeasured(r, data) }
     if r.kind == "hours" { return r.today == nil ? [...hoursArrow(r, data), ...r] : hoursMeasured([...hoursArrow(r, data), ...r], data) }
     if r.name == nil { return r }
-    if r.contactMode != nil { return [...r, "height": r.contactMode == 27 ? 58 : 42] }
+    if r.contactMode != nil { return directoryMeasured(r) }
     if r.kind == "action" { return actionMeasured(actionFacts(r, data), data) }
     if r.kind == "personalChannel" { return channelMeasured(r, data) }
     if r.kind == "community" { return communityMeasured(r, data) }
@@ -845,7 +853,7 @@ component RowBody(pressedValue, r, data, agentIcons, pending = nil) {
         Community(r: r, data: data)
     } else if r.contactMode != nil {
         HStack(spacing: 0) {
-            ProfileMediaListRow(label: r.name, mode: r.contactMode, height: r.height)
+            ProfileMediaListRow(label: r.name, mode: r.contactMode, height: r.rowHeight ?? r.height)
                 .accessibility(r.name, role: "button")
                 .onTap { emit("rowPress", r.index, "row", profileRowCardKey(r, data)) }.id(r.id).grow()
             if r.contactMode == 31 {
@@ -853,7 +861,7 @@ component RowBody(pressedValue, r, data, agentIcons, pending = nil) {
                     .accessibility(l10n("PeerInfo.AddMember"), role: "button")
                     .onTap { emit("rowPress", r.index, "inviteMember", profileRowCardKey(r, data)) }.id("invite:" + r.id).margin(trailing: 12)
             }
-        }.fillWidth()
+        }.fillWidth().margin(top: r.rowTop ?? 0)
     } else if r.kind == "hours" {
         HoursRow(r: r, data: data)
     } else if r.kind == "location" {

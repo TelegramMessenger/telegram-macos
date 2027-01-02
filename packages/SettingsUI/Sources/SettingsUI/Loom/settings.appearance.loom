@@ -479,7 +479,7 @@ SettingsPage(sections: [
     ["id": "skins", "hidden": !skinsShown(), "header": l10n("Appearance.Skin.Header"), "error": skinError(), "footer": skinFooter() == "" ? nil : skinFooter()],
     ["id": "scale", "header": l10n("Appearance.Settings.InterfaceScale")],
     ["id": "text", "header": fixedFontSize() ? nil : l10n("AppearanceSettings.TextSize.Header")],
-    ["hidden": !(groupedStickers ?? (accountInfoLayout == 1)), "rows": [["kind": "link", "id": "stickers", "title": l10n("AccountSettings.StickersAndEmoji")]]],
+    ["hidden": !(groupedStickers ?? (accountInfoLayout == 1)), "trailing": 0, "rows": [["kind": "link", "id": "stickers", "title": l10n("AccountSettings.StickersAndEmoji")]]],
     ["header": l10n("Appearance.Settings.AutoNightHeader"), "rows": [["kind": "autoNight", "id": "theme_auto_night"]]],
     ["id": "dock", "hidden": !data.ready || count(data.dock) == 0, "header": l10n("AppearanceSettings.DockIcon")]
 ]) {
