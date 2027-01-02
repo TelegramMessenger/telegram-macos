@@ -92,7 +92,7 @@ public protocol PlatformServicing: AnyObject {
 public extension PlatformServicing {
     var systemProxy: PlatformSystemProxy { Platform.installedSystemProxy ?? NoopSystemProxy() }
     func pdf(of text: NSAttributedString, layout: PlatformPDFLayout) -> Data? {
-        PortablePDF.document(of: text, layout: layout, fonts: fonts, files: regularFiles)
+        PortablePDF.document(of: text, layout: layout, fonts: fonts)
     }
     func nativeImage(_ image: PlatformImage) -> AnyObject? { nil }
     func nativeImage<Native: AnyObject>(_ image: PlatformImage, as type: Native.Type) -> Native? { nativeImage(image) as? Native }

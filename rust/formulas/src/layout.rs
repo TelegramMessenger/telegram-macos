@@ -100,11 +100,22 @@ pub fn render(latex: &str, font: &Font, size: f64, mode: Mode, sizes: &[TextSize
 }
 
 pub fn lay_out(formula: Formula, font: &Font, size: f64, mode: Mode, sizes: &[TextSize]) -> Layout {
+    let mut sizes = sizes.iter().copied();
+    lay_out_measured(formula, font, size, mode, &mut |_, _| sizes.next())
+}
+
+pub fn lay_out_measured(
+    formula: Formula,
+    font: &Font,
+    size: f64,
+    mode: Mode,
+    measure: &mut dyn FnMut(&str, f64) -> Option<TextSize>,
+) -> Layout {
     if !size.is_finite() || size <= 0.0 || formula.atoms.len() > MAXIMUM_ATOMS {
         return Layout::default();
     }
     let root = formula.root;
-    let mut typesetter = Typesetter::new(formula, font, sizes);
+    let mut typesetter = Typesetter::new(formula, font, measure);
     let style = match mode {
         Mode::Display => LineStyle::Display,
         Mode::Text => LineStyle::Text,
@@ -124,7 +135,7 @@ pub fn lay_out(formula: Formula, font: &Font, size: f64, mode: Mode, sizes: &[Te
 struct Typesetter<'a> {
     formula: Formula,
     font: &'a Font,
-    sizes: &'a [TextSize],
+    measure: &'a mut dyn FnMut(&str, f64) -> Option<TextSize>,
     em: f64,
     nodes: Nodes,
     degrees: BTreeMap<usize, Option<Id>>,
@@ -136,12 +147,12 @@ struct Typesetter<'a> {
 }
 
 impl<'a> Typesetter<'a> {
-    fn new(formula: Formula, font: &'a Font, sizes: &'a [TextSize]) -> Self {
+    fn new(formula: Formula, font: &'a Font, measure: &'a mut dyn FnMut(&str, f64) -> Option<TextSize>) -> Self {
         let count = formula.atoms.len();
         Self {
             formula,
             font,
-            sizes,
+            measure,
             nodes: Nodes::with_capacity(count + count / 2 + 2),
             degrees: BTreeMap::new(),
             letters: Vec::with_capacity(count),

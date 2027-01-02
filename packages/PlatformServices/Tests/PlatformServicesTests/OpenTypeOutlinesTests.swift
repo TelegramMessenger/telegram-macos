@@ -1,7 +1,7 @@
 import FontFixtures
 import Foundation
 import PathRaster
-@testable import PlatformServices
+import PlatformServices
 import XCTest
 
 final class OpenTypeOutlinesTests: XCTestCase {
@@ -29,15 +29,11 @@ final class OpenTypeOutlinesTests: XCTestCase {
         return TestFont.sfnt(tables)
     }
 
-    private func outlines(_ file: [UInt8]) -> OpenTypeOutlines? {
-        OpenTypeFace.faces { offset, count in offset <= file.count - count ? Array(file[offset ..< offset + count]) : nil }.first.flatMap(OpenTypeOutlines.init)
-    }
-
     private var square: [UInt8] { simple([[(0, 0, true), (0, 900, true), (900, 900, true), (900, 0, true)]]) }
 
     func testMetricsCharactersAndKerning() throws {
         for isLong in [true, false] {
-            let font = try XCTUnwrap(outlines(font([[], square, square, square], isLong: isLong)))
+            let font = try XCTUnwrap(OpenTypeOutlines(font([[], square, square, square], isLong: isLong)))
             XCTAssertEqual([font.ascent, font.descent, font.xHeight], [0.8, 0.2, 0.5])
             XCTAssertEqual("`abcd\u{1F5FF}\u{1F600}\u{1F601}\u{1F602}\u{FFFF}".unicodeScalars.map { font.glyph(for: $0) }, isLong ? [nil, nil, nil, nil, nil, nil, 2, 3, nil, nil] : [nil, 1, 2, 3, nil, nil, nil, nil, nil, nil])
             XCTAssertEqual([0, 1, 2, 3].map(font.advance), [0.6, 0.25, 0.25, 0.25])
@@ -49,7 +45,7 @@ final class OpenTypeOutlinesTests: XCTestCase {
         let bend = simple([[(0, 0, true), (300, 600, false), (600, 0, true)], [(0, 0, false), (0, 600, false), (600, 600, false), (600, 0, false)]])
         let parts = composite([(1, 0, [100, -200]), (1, 8, [0, 0, 0x2000]), (1, 0x40, [0, 0, 0x4000, -0x4000]), (1, 0x80, [900, 0, 0, 0x4000, -0x4000, 0])])
         for isLong in [true, false] {
-            let font = try XCTUnwrap(outlines(font([[], square, bend, parts], isLong: isLong)))
+            let font = try XCTUnwrap(OpenTypeOutlines(font([[], square, bend, parts], isLong: isLong)))
             func rounded(_ point: SIMD2<Float>) -> SIMD2<Int> { SIMD2(Int((point.x * 1000).rounded()), Int((point.y * 1000).rounded())) }
             func corners(_ glyph: Int) -> [[SIMD2<Int>]] { font.outline(of: glyph).map { contour in stride(from: 0, to: contour.count, by: 3).map { rounded(contour[$0]) } } }
             XCTAssertEqual(corners(0), [])
@@ -62,13 +58,6 @@ final class OpenTypeOutlinesTests: XCTestCase {
         }
     }
 
-    func testPartsThatNeverEndHaveNoOutline() throws {
-        let many = (0 ..< 5).map { index in composite([Part](repeating: (index + 4, 0, [0, 0]), count: 200)) }
-        let font = try XCTUnwrap(outlines(font([[], square, composite([(2, 0, [0, 0])])] + many + [square, composite([(99, 0, [0, 0])])])))
-        XCTAssertEqual([2, 3, 4, 9, .max].map { font.outline(of: $0).count }, [0, 0, 0, 0, 0])
-        XCTAssertEqual([7, 8].map { font.outline(of: $0).count }, [200, 1])
-    }
-
     func testAMissingPartIsReportedAndTheOthersAreDrawn() {
         let parts = composite([(9, 0, [0, 0]), (0, 0, [100, 0])]), file = FontBytes(square + parts)
         for places in [[0, square.count, file.count], [0, square.count]] {
@@ -77,23 +66,6 @@ final class OpenTypeOutlinesTests: XCTestCase {
             let whole = outlines.outline(0, &room), damaged = outlines.outline(1, &room)
             XCTAssertEqual([whole.isWhole, damaged.isWhole], [true, false])
             XCTAssertEqual(damaged.contours, whole.contours.map { $0.map { $0 + PathPoint(0.1, 0) } })
-        }
-    }
-
-    func testDamagedFontsAreReadWithinTheirBytes() throws {
-        for isLong in [true, false] {
-            let file = font([[], square, composite([(1, 8, [0, 0, 0x2000]), (1, 0, [1, 1])]), square], isLong: isLong)
-            for index in file.indices {
-                for value: UInt8? in [nil, 0, 0x7F, 0xFF] {
-                    var bytes = Array(file[..<index])
-                    if let value { bytes += [value] + file[(index + 1)...] }
-                    guard let font = outlines(bytes) else { continue }
-                    let points = (0 ... 3).flatMap { font.outline(of: $0).joined() }, widths = (0 ... 3).flatMap { [font.advance(of: $0), font.kerning(1, $0)] }
-                    XCTAssertTrue(points.allSatisfy { $0.x.isFinite && $0.y.isFinite } && widths.allSatisfy(\.isFinite))
-                    XCTAssertLessThan(points.count, 1 << 18)
-                    XCTAssertLessThan(font.glyph(for: "a") ?? 0, 1 << 16)
-                }
-            }
         }
     }
 

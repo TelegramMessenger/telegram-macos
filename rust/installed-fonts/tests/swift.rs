@@ -25,7 +25,7 @@ fn all_styles_for_typefaces_but_only_the_first_for_printing() {
         face(&["Café"], &["SemiBold"]),
         face(&["Café"], &["Bold"]),
     ];
-    let fonts = Catalog::new(&faces).unwrap();
+    let fonts = Catalog::new(&faces);
     assert_eq!(fonts.named("Café"), Some(1));
     assert_eq!(fonts.file(None, &["Cafe\u{301}"], Style::default()), Some(0));
     let bold = Style { bold: true, italic: false };
@@ -41,7 +41,7 @@ fn true_type_outlines_are_only_required_for_printing() {
         Face { has_outlines: false, ..face(&["Emoji B"], &[]) },
         face(&["Emoji A"], &[]),
     ];
-    let fonts = Catalog::new(&faces).unwrap();
+    let fonts = Catalog::new(&faces);
     let font = fonts.typeface(None, &["Text"], &[], |_| true).unwrap();
     assert_eq!((font.primary, font.emoji), (0, Some(2)));
     assert_eq!(fonts.file(Some("Text"), &["Emoji B"], Style::default()), None);
@@ -50,9 +50,11 @@ fn true_type_outlines_are_only_required_for_printing() {
 }
 
 #[test]
-fn ambiguous_emoji_order_stays_with_swift() {
-    let faces = [face(&["Emoji éx"], &[]), face(&["Emoji e\u{301}"], &[])];
-    assert!(matches!(Catalog::new(&faces), Err(telegram_installed_fonts::Refusal::EmojiNameOrder)));
+fn emoji_families_are_taken_in_the_order_of_their_composed_names() {
+    let faces = [face(&["Emoji e\u{301}"], &[]), face(&["Emoji f"], &[]), face(&["Emoji éx"], &[])];
+    let fonts = Catalog::new(&faces);
+    let first = |allowed: &[usize]| fonts.typeface(None, &[], &[], |index| allowed.contains(&index)).unwrap().primary;
+    assert_eq!([first(&[0, 1, 2]), first(&[0, 2]), first(&[2])], [1, 0, 2]);
 }
 
 #[test]
@@ -66,7 +68,7 @@ fn style_and_emoji_words_need_both_character_boundaries() {
         face(&["EMOJI\u{301}"], &[]),
         face(&["EmoJi"], &[]),
     ];
-    let fonts = Catalog::new(&faces).unwrap();
+    let fonts = Catalog::new(&faces);
     assert_eq!(fonts.named("Text"), Some(1));
     assert_eq!(fonts.covering('A', &[], Style::default(), |_, _| true), Some(1));
     assert_eq!(fonts.file(None, &["Text"], Style { bold: true, italic: true }), Some(2));
@@ -84,7 +86,7 @@ fn the_first_standard_match_wins_within_the_first_available_family() {
         face(&["A"], &["Bold"]),
     ];
     let bold = Style { bold: true, italic: false };
-    let choose = |count| Catalog::new(&faces[..count]).unwrap().file(Some("A"), &["B"], bold);
+    let choose = |count| Catalog::new(&faces[..count]).file(Some("A"), &["B"], bold);
     assert_eq!(choose(1), Some(0));
     assert_eq!(choose(2), Some(1));
     assert_eq!(choose(4), Some(2));
@@ -92,17 +94,17 @@ fn the_first_standard_match_wins_within_the_first_available_family() {
 }
 
 #[test]
-fn owned_typeface_catalog_keeps_explicit_order_and_indices() {
+fn an_owned_catalog_keeps_its_order_and_indices() {
     let catalog = {
-        let regular = String::from("Émoji A");
+        let regular = String::from("Émile Emoji");
         let styled = String::from("Emoji B");
         let names = [regular.as_str()];
         let other_names = [styled.as_str()];
         let faces = [face(&names, &[]), face(&other_names, &["Bold"]), face(&other_names, &[])];
-        Catalog::with_emoji_order(&faces, Some(&["Emoji B", "E\u{301}moji A"])).unwrap().into_owned()
+        Catalog::new(&faces).into_owned()
     };
-    assert_eq!(catalog.named("Émoji A"), Some(0));
+    assert_eq!(catalog.named("Émile Emoji"), Some(0));
     assert_eq!(catalog.named("Emoji B"), Some(2));
-    assert_eq!(catalog.emoji_indices(), &[2, 0]);
-    assert_eq!(catalog.typeface(Some("AppleColorEmoji"), &[], &[], |i| i != 2).unwrap().primary, 0);
+    let primary = |taken: usize| catalog.typeface(Some("AppleColorEmoji"), &[], &[], |i| i != taken).unwrap().primary;
+    assert_eq!([primary(0), primary(2)], [2, 0]);
 }

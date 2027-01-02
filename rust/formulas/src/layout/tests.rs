@@ -11,7 +11,7 @@ fn font() -> Font {
 }
 
 fn typesetter(font: &Font) -> Typesetter<'_> {
-    Typesetter::new(read("").unwrap(), font, &[])
+    Typesetter::new(read("").unwrap(), font, Box::leak(Box::new(|_: &str, _: f64| None)))
 }
 
 #[test]
