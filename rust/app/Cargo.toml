@@ -135,6 +135,7 @@ telegram-album-grid = { path = "../album-grid" }
 telegram-music-beats = { path = "../music-beats" }
 telegram-passcode-strength = { path = "../passcode-strength" }
 telegram-animation-catalog = { path = "../animation-catalog" }
+telegram-animation-upload = { path = "../animation-upload" }
 telegram-rich-reveal = { path = "../rich-reveal" }
 telegram-theme-design = { path = "../theme-design" }
 telegram-palette-file = { path = "../palette-file" }
