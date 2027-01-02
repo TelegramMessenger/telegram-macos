@@ -188,7 +188,8 @@ final class PortableMoviePlaybackTests: XCTestCase {
 
     func testALoopOutOfSightDecodesNothing() {
         let movie = FakeMovie(), screen = Screen()
-        let player = PortableLoopingVideoPlayer(url: URL(fileURLWithPath: "/film"), range: PlatformMediaRange(start: 0.1, duration: 0.2), player: PortableMediaPlayer(surface: screen, decoder: movie))
+        let player = PortableMediaPlayer(surface: screen, decoder: movie)
+        player.loop(URL(fileURLWithPath: "/film"), PlatformMediaRange(start: 0.1, duration: 0.2))
         player.play()
         until { screen.shown.value.count > 3 }
         screen.isSeen.change { $0 = false }
@@ -327,12 +328,12 @@ final class PortableMoviePlaybackTests: XCTestCase {
         let movie = FakeMovie()
         movie.frames = 8
         let screen = Screen()
-        var looper: PortableLoopingVideoPlayer? = PortableLoopingVideoPlayer(url: URL(fileURLWithPath: "/film"), range: nil, player: PortableMediaPlayer(surface: screen, decoder: movie))
-        looper?.play()
+        let looper = PortableMediaPlayer(surface: screen, decoder: movie)
+        looper.loop(URL(fileURLWithPath: "/film"), nil)
+        looper.play()
         until { screen.shown.value.count >= 26 }
         XCTAssertEqual(Array(screen.shown.value.prefix(25)), [0] + Array(1 ..< 8) + Array(0 ..< 8) + Array(0 ..< 8) + [0])
-        looper?.invalidate()
-        looper = nil
+        looper.invalidate()
         until { movie.readers.value == 0 }
         XCTAssertEqual(movie.readers.value, 0)
     }
