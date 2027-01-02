@@ -18,3 +18,8 @@ test "a recipient link closes the modals and opens the profile" {
     expectCall("ui.closeModals", args: [true], count: 1)
     expectCall("navigate.peer", args: ["42"], count: 1)
 }
+
+test "a date that does not fit beside a long label goes on in a second line" {
+    scenario("longLabels")
+    expect(element("date.3").frame.height > element("recipient.3").frame.height)
+}

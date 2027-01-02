@@ -12,5 +12,10 @@
       { "id": "42", "kind": "user", "title": "Alice", "avatar": "" },
       { "id": "43", "kind": "user", "title": "Bob", "avatar": "" }
     ]
+  },
+  "scenarios": {
+    "longLabels": {
+      "strings": { "Star.Auction.Acquired.AcceptedBid": "Akzeptiertes Gebot" }
+    }
   }
 }

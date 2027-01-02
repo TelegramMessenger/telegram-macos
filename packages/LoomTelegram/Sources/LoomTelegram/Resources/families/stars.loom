@@ -166,22 +166,19 @@ component AffiliateProgramRow(title, avatar, fee, term, bonus = "", connected = 
         }
     }.frame(height: 50).fillWidth().pressColor(.highlight).pressScale(1.03)
 }
-component GiftActionTileContent(icon, title, busy) {
-    ZStack(alignment: .top) {
-        VStack(spacing: 0, alignment: .center) {
+component GiftActionTileContent(id, icon, title, busy) {
+    VStack(spacing: 0, alignment: .center) {
+        ZStack(alignment: .top) {
             if busy { RowSpinner(size: 20) }
             else { Picture(name: icon).accessibility(role: "none") }
-        }.padding(top: 5).fillWidth()
-        VStack(spacing: 0, alignment: .center) {
-            Spacer()
-            Text(spans: title).lineLimit(1).padding(bottom: 10)
-        }.frame(height: 60).fillWidth()
-    }.frame(height: 60).fillWidth()
+        }.frame(height: 29)
+        Text(spans: title).lineLimit(2).textAlign(.center).id("actionTitle." + id)
+    }.justify(.center).alignsOverflow().padding(bottom: 5).frame(height: 60).fillWidth()
 }
 component GiftActionTile(id, icon, title, label, glass = true, tint = nil, fill = "", busy = false) {
     if glass {
         ButtonFrame {
-            GiftActionTileContent(icon: icon, title: title, busy: busy)
+            GiftActionTileContent(id: id, icon: icon, title: title, busy: busy)
         }.spacing(0).grow().frame(height: 60)
             .glass(radius: 20, tint: tint, appearance: "light", interactive: true)
             .pressOpacity(1)
@@ -190,7 +187,7 @@ component GiftActionTile(id, icon, title, label, glass = true, tint = nil, fill 
             .id("action." + id)
     } else {
         ButtonFrame {
-            GiftActionTileContent(icon: icon, title: title, busy: busy)
+            GiftActionTileContent(id: id, icon: icon, title: title, busy: busy)
         }.spacing(0).grow().frame(height: 60)
             .background(fill)
             .cornerRadius(20, curve: "continuous")
@@ -723,7 +720,7 @@ component AuctionAcquiredTable(item, leftWidth) {
             AuctionAcquiredCell(id: "date." + item.id, last: false) {
                 TableLabelCell(text: l10n("Star.Transaction.Date"), width: leftWidth, lines: 1)
                 HStack(spacing: 0, alignment: .center) {
-                    Label(text: item.date, role: .primary).lineLimit(1).padding(v: 12)
+                    Label(text: item.date, role: .primary).lineLimit(2).padding(v: 12)
                     Spacer()
                 }.pixelCenter("round").padding(h: 10).fillWidth()
             }

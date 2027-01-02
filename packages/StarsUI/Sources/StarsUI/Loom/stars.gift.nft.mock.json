@@ -593,6 +593,22 @@
         }
       }
     }}}},
+    "long-action-tiles": {"strings": {"StarGift.Nft.Controller.RemoveListing": "Aus dem Verkauf nehmen"}, "libraries": {"gifts.detail": {"value": {
+      "hasHostPeer": true, "hasUniqueGift": true, "isConfirmingOnchainSale": false,
+      "menu": {"manages": true,
+        "isListedOnchain": true, "isMySale": false, "usesOnchainSale": true
+      },
+      "mode": "quickLook", "ready": true, "converted": false,       "header": {
+        "uniqueTitle": "Gift", "uniqueNumber": 7, "backdropKey": "",
+        "modelKey": "",
+        "giftSender": null, "glassTint": "#336699ff", "craftGlassTint": "#336699ff",
+        "quickAction": {
+          "backdropLightness": 0.9, "hasAddress": true, "hostIsAccount": true, "peerIsAccount": true,
+          "hasGiftPurpose": false,
+          "hasStarsListing": false, "liquidGlass": true, "canManagePeer": true, "restrictsResale": false, "weared": true
+        }
+      }
+    }}}},
     "restricted-action-tiles": {"libraries": {"gifts.detail": {"value": {
       "hasHostPeer": true, "hasUniqueGift": true, "isConfirmingOnchainSale": false,
       "menu": {"manages": true,

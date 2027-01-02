@@ -119,3 +119,9 @@ test "a missing or refused field gets the keyboard" {
     expectCall("ui.shake", args: ["address1"], count: 1)
     expectCall("ui.focus", args: ["address1"], count: 1)
 }
+
+test "a field name longer than its column goes on in a second line" {
+    scenario("longLabels")
+    expect(element("cityLabel").frame.width <= 100)
+    expect(element("cityLabel").frame.height == 2 * element("address1Label").frame.height)
+}
