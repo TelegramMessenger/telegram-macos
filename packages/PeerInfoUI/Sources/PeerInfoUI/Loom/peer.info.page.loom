@@ -55,10 +55,15 @@ on memberPicked(choice) {
     }
 }
 
+state removeAsking = false
 on removeMember(id) {
-    let answer = await ui.ask(removals.member(sidebarMember(id).title, false))
+    if removeAsking { return }
+    removeAsking = true
+    var answer = nil
+    try { answer = await ui.ask(removals.member(sidebarMember(id).title, false)) } catch _ {}
+    removeAsking = false
     let row = sidebarMember(id)
-    if answer.ok && row != nil && canRemove(row, memberFacts) { peers.removeMember(memberKey, id, "memberRemoveFailed") }
+    if answer != nil && answer.ok && row != nil && canRemove(row, memberFacts) { peers.removeMember(memberKey, id, "memberRemoveFailed") }
 }
 
 on memberRemoveFailed() { ui.info(l10n("UnknownError")) }

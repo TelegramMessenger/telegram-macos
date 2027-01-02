@@ -154,9 +154,14 @@ ScrollView {
     }.fillWidth()
 }.fillHeight()
 
+state asking = false
 on remove(id) {
-    let answer = await ui.ask(removals.member(member(id).title, false))
-    if answer.ok && member(id) != nil && !data.removing[id] { peers.removeMember(source, id, "removeFailed") }
+    if asking { return }
+    asking = true
+    var answer = nil
+    try { answer = await ui.ask(removals.member(member(id).title, false)) } catch _ {}
+    asking = false
+    if answer != nil && answer.ok && member(id) != nil && !data.removing[id] { peers.removeMember(source, id, "removeFailed") }
 }
 
 on removeFailed() { ui.info(l10n("UnknownError")) }

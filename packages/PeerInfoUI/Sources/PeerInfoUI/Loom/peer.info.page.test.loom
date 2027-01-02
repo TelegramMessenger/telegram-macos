@@ -1519,6 +1519,21 @@ test "Removing a member under a profile asks first and follows the rights of tha
     expectCall("ui.menu", count: 1)
 }
 
+test "a second Delete of the same member during the question does not ask or remove again" {
+    scenario("slowConfirmed")
+    set(rows: [], memberKey: "members", memberFacts: ["basicGroup": true, "basicRole": "owner", "accountId": "1", "removing": [:], "rows": [
+        ["id": "5", "role": "member", "title": "Other", "presence": "recently"]
+    ]])
+    handle("change", args: ["memberFacts"])
+    handle("memberPicked", args: [["peer": "5", "action": "remove"]])
+    handle("memberPicked", args: [["peer": "5", "action": "remove"]])
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("peers.removeMember", args: ["members", "5", "memberRemoveFailed"], count: 1)
+    advance(100)
+    expectCall("peers.removeMember", count: 1)
+}
+
 test "A member under a profile that is being removed has no menu" {
     set(rows: [], memberKey: "members", memberFacts: ["basicGroup": true, "basicRole": "owner", "accountId": "1", "removing": ["5": true], "rows": [
         ["id": "5", "role": "member", "title": "Other", "presence": "recently"]

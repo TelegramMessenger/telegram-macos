@@ -292,3 +292,12 @@ test "escape clears the join request search before it closes the page" {
     handle("key", args: ["escape", [], false])
     expectCall("ui.pass", count: 1)
 }
+
+test "a second Dismiss All during the question does not ask again" {
+    handle("pickAction", args: ["dismissAll"])
+    handle("pickAction", args: ["dismissAll"])
+    advance(25)
+    expectCall("ui.ask", count: 1)
+    advance(200)
+    expectCall("peers.reviewAllJoinRequests", count: 0)
+}
