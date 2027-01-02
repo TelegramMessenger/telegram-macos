@@ -157,3 +157,22 @@ fn a_dotted_line_keeps_its_first_dot() {
     let inked: Vec<bool> = [5, 11, 17, 23, 29].map(|x| pixels[(10 * 40 + x) * 4] < 128).into();
     assert_eq!(inked, [true, false, true, false, true]);
 }
+
+#[test]
+fn a_point_without_a_line_is_painted_only_with_round_caps() {
+    for (cap, path, dot) in [
+        (1, "2 1 m", false),
+        (1, "2 1 m 0.5 0.2 m 1 0.2 l", false),
+        (1, "2 1 m h", true),
+        (1, "2 1 m 2 1 l", true),
+        (2, "2 1 m", false),
+        (2, "2 1 m h", false),
+        (2, "2 1 m 2 1 l", false),
+        (2, "2 1 m 2 1 2 1 2 1 c", false),
+        (2, "2 1 0 0 re", false),
+    ] {
+        let data = page(&format!("0 0 0 RG 0.8 w {cap} J {path} S"), "", "", "");
+        let mut doc = Document::open(&data, &()).unwrap();
+        assert_eq!(doc.pixels(0, 40, 20).unwrap()[(10 * 40 + 20) * 4] < 128, dot, "{cap} J {path}");
+    }
+}

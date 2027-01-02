@@ -98,7 +98,12 @@ impl<'a> Painter<'_, 'a> {
             if state.width * scale < 0.3 { 1. / scale * if state.width == 0. { 1. } else { 0.5 } } else { state.width };
         let pen = Stroke::new(width, state.miter, state.cap.into(), state.join.into(), tolerance);
         let budget = &mut self.file.budget;
-        let lines = canvas::lines(path.iter().map(Contour::parts), Matrix::default(), tolerance, budget);
+        let painted = |contour: &&Contour| {
+            state.cap == 1 && (contour.closed || contour.points.len() > 1)
+                || contour.points.iter().any(|&point| point != contour.points[0])
+        };
+        let path = path.iter().filter(painted).map(Contour::parts);
+        let lines = canvas::lines(path, Matrix::default(), tolerance, budget);
         let dashed = if state.dash.is_empty() {
             Vec::new()
         } else {
