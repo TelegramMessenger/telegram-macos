@@ -86,7 +86,34 @@ public enum MacRaster {
         CTLineDraw(CTLineCreateWithAttributedString(string), context)
     }
 
+    public typealias Image = CGImage
+    public typealias Color = CGColor
+
     public static func surfaceID(_ surface: IOSurfaceRef) -> UInt32 { IOSurfaceGetID(surface) }
+
+    public static func rgba(_ color: CGColor) -> (Float, Float, Float, Float) {
+        let target = CGColorSpace(name: CGColorSpace.sRGB).flatMap { color.converted(to: $0, intent: .defaultIntent, options: nil) } ?? color
+        guard let parts = target.components else { return (0, 0, 0, Float(color.alpha)) }
+        if parts.count >= 4 { return (Float(parts[0]), Float(parts[1]), Float(parts[2]), Float(parts[3])) }
+        if parts.count == 2 { return (Float(parts[0]), Float(parts[0]), Float(parts[0]), Float(parts[1])) }
+        return (0, 0, 0, Float(color.alpha))
+    }
+
+    public static func image(width: Int, height: Int, bgra: [UInt8]) -> CGImage? {
+        guard width > 0, height > 0, width <= 16384, height <= 16384, width * height <= 16_777_216, bgra.count == width * height * 4,
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let provider = CGDataProvider(data: Data(bgra) as CFData) else { return nil }
+        return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: space, bitmapInfo: CGBitmapInfo(rawValue: MacRasterLayout.bgra.info), provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+    }
+
+    public static func bgra(of image: CGImage) -> (width: Int, height: Int, pixels: [UInt8])? {
+        let width = image.width, height = image.height
+        guard width > 0, height > 0, width <= 16384, height <= 16384, width * height <= 16_777_216,
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let data = image.bytes(in: space, .bgra, limit: width * height * 4),
+              data.count == width * height * 4 else { return nil }
+        return (width, height, [UInt8](data))
+    }
 }
 
 public extension SurfaceBytes {

@@ -84,7 +84,7 @@ pub fn charset(bytes: &[u8], start: usize, glyphs: usize) -> Vec<u32> {
     let (glyphs, size, mut at) = (glyphs.min(MOST_GLYPHS), format.min(2), start + 1);
     while ids.len() < glyphs {
         let (Some(first), Some(left)) = (uint(bytes, at, 2), uint(bytes, at + 2, size)) else { break };
-        ids.extend(first as u32..=(first + left.min(glyphs - ids.len())) as u32);
+        ids.extend(first as u32..=(first + left.min(glyphs - ids.len() - 1)) as u32);
         at += 2 + size;
     }
     ids

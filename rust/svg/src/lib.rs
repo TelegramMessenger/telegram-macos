@@ -24,4 +24,7 @@ pub use memory::Error;
 pub use picture::{Layout, Path, Picture, Shape, Slot, layout_of_slots, neat_slot, prepare};
 pub use playback::{Command, Playback, prepared_size};
 pub use preflight::is_acceptable;
-pub use raster::{DEFAULT_MOST_WORK, MonochromeImage, MonochromeOptions, SlotImage, render_monochrome};
+pub use raster::{
+    DEFAULT_MOST_WORK, MOST_PREPARED_BYTES, MonochromeImage, MonochromeOptions, PreparedOptions, SlotImage,
+    render_monochrome, render_prepared,
+};

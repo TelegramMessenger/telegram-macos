@@ -3,16 +3,17 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, PoisonError};
 use telegram_svg::{
-    DEFAULT_MOST_WORK, Error, MonochromeOptions, SlotImage,
+    DEFAULT_MOST_WORK, Error, MonochromeImage, MonochromeOptions, PreparedOptions, SlotImage,
     color::{
         ColorPicture, Family, FontFace, FontMetrics, FontReader, FontStyle, Limits, PictureReader, PreparedTexture,
     },
-    decode_data_uri, is_acceptable, layout_of_slots, prepare, prepared_size, render_monochrome,
+    decode_data_uri, is_acceptable, layout_of_slots, prepare, prepared_size, render_monochrome, render_prepared,
 };
 
 const MOST_INPUT_BYTES: usize = 1 << 26;
 const MOST_COLOR_BYTES: usize = 1 << 23;
 const DEFAULT_PICTURE_LIMIT: usize = 1 << 29;
+const MODE_PREPARED: u8 = 64;
 
 const TAG_REFUSED: u8 = 0;
 const TAG_OK: u8 = 1;
@@ -587,78 +588,94 @@ pub fn prepare_svg(limit: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
+fn encode_monochrome_result(result: Result<MonochromeImage, Error>) -> Option<Vec<u8>> {
+    match result {
+        Ok(image) => {
+            let w = u32::try_from(image.width).ok()?;
+            let h = u32::try_from(image.height).ok()?;
+            let mut out = image.pixels;
+            out.reserve_exact(17);
+            put_u32(&mut out, w);
+            put_u32(&mut out, h);
+            put_u64(&mut out, image.work as u64);
+            out.push(TAG_OK);
+            Some(out)
+        }
+        Err(error) => Some(error_tag(error)),
+    }
+}
+
+fn monochrome_render_bytes(limit: u64, input: &[u8]) -> Option<Vec<u8>> {
+    let mut wire = Wire::new(input);
+    let mode = wire.u8()?;
+    let width = wire.f64()?;
+    let height = wire.f64()?;
+    let scale = wire.f64()?;
+    let most_work = usize::try_from(wire.u64()?).unwrap_or(DEFAULT_MOST_WORK).min(DEFAULT_MOST_WORK);
+    let bg = [wire.f32()?, wire.f32()?, wire.f32()?, wire.f32()?];
+    let fg = [wire.f32()?, wire.f32()?, wire.f32()?];
+    let svg_len = usize::try_from(wire.u32()?).ok()?;
+    if svg_len > MOST_INPUT_BYTES {
+        return Some(vec![TAG_REFUSED]);
+    }
+    let svg_data = wire.take(svg_len)?;
+    let background = (mode & 8 != 0).then_some(bg);
+    if mode & MODE_PREPARED != 0 {
+        if mode & !(8 | MODE_PREPARED) != 0 || !wire.is_empty() {
+            return Some(vec![TAG_REFUSED]);
+        }
+        let options = PreparedOptions { size: [width, height], scale, background, most_work };
+        return encode_monochrome_result(render_prepared(svg_data, &options));
+    }
+    if mode & !63 != 0 {
+        return Some(vec![TAG_REFUSED]);
+    }
+    let hides_slots = mode & 1 != 0;
+    let is_upright = mode & 2 != 0;
+    let use_picture_size_when_zero = mode & 4 != 0;
+    let foreground = if mode & 16 != 0 { fg } else { [0.0, 0.0, 0.0] };
+    let has_slots = mode & 32 != 0;
+    let mut text_hash = 0i64;
+    let mut seed = 0u64;
+    let mut slots = Vec::new();
+    if has_slots {
+        text_hash = wire.u64()? as i64;
+        seed = wire.u64()?;
+        let count = usize::try_from(wire.u32()?).ok()?;
+        if count > 4096 {
+            return Some(vec![TAG_REFUSED]);
+        }
+        slots.reserve_exact(count);
+        for _ in 0..count {
+            let img_w = usize::try_from(wire.u32()?).ok()?;
+            let img_h = usize::try_from(wire.u32()?).ok()?;
+            let is_pattern = wire.u8()? != 0;
+            let byte_count = img_w.checked_mul(img_h)?.checked_mul(4)?;
+            let img_pixels = wire.take(byte_count)?;
+            slots.push(SlotImage { width: img_w, height: img_h, is_pattern, pixels: img_pixels });
+        }
+    }
+    if !wire.is_empty() {
+        return Some(vec![TAG_REFUSED]);
+    }
+    let options = MonochromeOptions {
+        size: [width, height],
+        scale,
+        hides_slots,
+        is_upright,
+        use_picture_size_when_zero,
+        background,
+        foreground,
+        most_work,
+        memory_limit: picture_limit(limit),
+        text_hash,
+        seed,
+    };
+    encode_monochrome_result(render_monochrome(svg_data, &options, &slots))
+}
+
 pub fn monochrome_render(limit: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let mut wire = Wire::new(input);
-        let mode = wire.u8()?;
-        let width = wire.f64()?;
-        let height = wire.f64()?;
-        let scale = wire.f64()?;
-        let most_work = usize::try_from(wire.u64()?).unwrap_or(DEFAULT_MOST_WORK).min(DEFAULT_MOST_WORK);
-        let bg = [wire.f32()?, wire.f32()?, wire.f32()?, wire.f32()?];
-        let fg = [wire.f32()?, wire.f32()?, wire.f32()?];
-        let svg_len = usize::try_from(wire.u32()?).ok()?;
-        if svg_len > MOST_INPUT_BYTES {
-            return Some(vec![TAG_REFUSED]);
-        }
-        let svg_data = wire.take(svg_len)?;
-        let hides_slots = mode & 1 != 0;
-        let is_upright = mode & 2 != 0;
-        let use_picture_size_when_zero = mode & 4 != 0;
-        let background = (mode & 8 != 0).then_some(bg);
-        let foreground = if mode & 16 != 0 { fg } else { [0.0, 0.0, 0.0] };
-        let has_slots = mode & 32 != 0;
-        let mut text_hash = 0i64;
-        let mut seed = 0u64;
-        let mut slots = Vec::new();
-        if has_slots {
-            text_hash = wire.u64()? as i64;
-            seed = wire.u64()?;
-            let count = usize::try_from(wire.u32()?).ok()?;
-            if count > 4096 {
-                return Some(vec![TAG_REFUSED]);
-            }
-            slots.reserve_exact(count);
-            for _ in 0..count {
-                let img_w = usize::try_from(wire.u32()?).ok()?;
-                let img_h = usize::try_from(wire.u32()?).ok()?;
-                let is_pattern = wire.u8()? != 0;
-                let byte_count = img_w.checked_mul(img_h)?.checked_mul(4)?;
-                let img_pixels = wire.take(byte_count)?;
-                slots.push(SlotImage { width: img_w, height: img_h, is_pattern, pixels: img_pixels });
-            }
-        }
-        if !wire.is_empty() {
-            return Some(vec![TAG_REFUSED]);
-        }
-        let options = MonochromeOptions {
-            size: [width, height],
-            scale,
-            hides_slots,
-            is_upright,
-            use_picture_size_when_zero,
-            background,
-            foreground,
-            most_work,
-            memory_limit: picture_limit(limit),
-            text_hash,
-            seed,
-        };
-        match render_monochrome(svg_data, &options, &slots) {
-            Ok(image) => {
-                let w = u32::try_from(image.width).ok()?;
-                let h = u32::try_from(image.height).ok()?;
-                let mut out = image.pixels;
-                out.reserve_exact(17);
-                put_u32(&mut out, w);
-                put_u32(&mut out, h);
-                put_u64(&mut out, image.work as u64);
-                out.push(TAG_OK);
-                Some(out)
-            }
-            Err(error) => Some(error_tag(error)),
-        }
-    })
+    bytes(|| monochrome_render_bytes(limit, input))
 }
 
 pub fn slots_layout(limit: u64, input: &[u8]) -> LoomBridgeAnswer {
@@ -945,5 +962,135 @@ mod tests {
             put_u32(&mut huge, v);
         }
         assert_eq!(step_session(&s, &huge).unwrap(), vec![TAG_REFUSED]);
+    }
+
+    fn render_request(
+        mode: u8,
+        size: [f64; 2],
+        scale: f64,
+        most_work: u64,
+        bg: [f32; 4],
+        fg: [f32; 3],
+        payload: &[u8],
+    ) -> Vec<u8> {
+        let mut req = Vec::with_capacity(65 + payload.len());
+        req.push(mode);
+        put_f64(&mut req, size[0]);
+        put_f64(&mut req, size[1]);
+        put_f64(&mut req, scale);
+        put_u64(&mut req, most_work);
+        for v in bg {
+            put_f32(&mut req, v);
+        }
+        for v in fg {
+            put_f32(&mut req, v);
+        }
+        put_u32(&mut req, payload.len() as u32);
+        req.extend_from_slice(payload);
+        req
+    }
+
+    #[test]
+    fn prepared_render_matches_colors_sizes_and_rejects_bad_wire_or_limits() {
+        let svg = b"<svg viewBox=\"0 0 100 100\"><rect width=\"50\" height=\"100\" opacity=\"0.5\"/></svg>";
+        let prepared = prepare(svg, None).unwrap();
+
+        let plain = render_request(MODE_PREPARED, [4.0, 4.0], 1.0, DEFAULT_MOST_WORK as u64, [0.0; 4], [0.0; 3], &prepared);
+        let out = monochrome_render_bytes(0, &plain).unwrap();
+        assert_eq!(*out.last().unwrap(), TAG_OK);
+        let at = out.len() - 17;
+        assert_eq!(u32::from_le_bytes(out[at..at + 4].try_into().unwrap()), 4);
+        assert_eq!(u32::from_le_bytes(out[at + 4..at + 8].try_into().unwrap()), 4);
+        let work = u64::from_le_bytes(out[at + 8..at + 16].try_into().unwrap());
+        assert_eq!(&out[0..4], &[127, 127, 127, 127]);
+        assert_eq!(&out[12..16], &[0, 0, 0, 0]);
+
+        let exact_work = render_request(MODE_PREPARED, [4.0, 4.0], 1.0, work, [0.0; 4], [0.0; 3], &prepared);
+        assert_eq!(*monochrome_render_bytes(0, &exact_work).unwrap().last().unwrap(), TAG_OK);
+        let under_work = render_request(MODE_PREPARED, [4.0, 4.0], 1.0, work - 1, [0.0; 4], [0.0; 3], &prepared);
+        assert_eq!(monochrome_render_bytes(0, &under_work).unwrap(), vec![TAG_REFUSED]);
+
+        let blue = render_request(
+            MODE_PREPARED | 8,
+            [4.0, 4.0],
+            1.0,
+            DEFAULT_MOST_WORK as u64,
+            [0.0, 0.0, 1.0, 1.0],
+            [0.0; 3],
+            &prepared,
+        );
+        let blue_out = monochrome_render_bytes(0, &blue).unwrap();
+        assert_eq!(*blue_out.last().unwrap(), TAG_OK);
+        assert_eq!(&blue_out[0..4], &[255, 127, 127, 255]);
+        assert_eq!(&blue_out[12..16], &[255, 0, 0, 255]);
+
+        let clear = render_request(
+            MODE_PREPARED | 8,
+            [4.0, 4.0],
+            1.0,
+            DEFAULT_MOST_WORK as u64,
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0; 3],
+            &prepared,
+        );
+        let clear_out = monochrome_render_bytes(0, &clear).unwrap();
+        assert_eq!(*clear_out.last().unwrap(), TAG_OK);
+        assert_eq!(&clear_out[0..4], &[127, 127, 127, 127]);
+        assert_eq!(&clear_out[12..16], &[0, 0, 0, 0]);
+
+        let zero_size = render_request(MODE_PREPARED, [0.0, 0.0], 1.0, DEFAULT_MOST_WORK as u64, [0.0; 4], [0.0; 3], &prepared);
+        let zero_out = monochrome_render_bytes(0, &zero_size).unwrap();
+        assert_eq!(*zero_out.last().unwrap(), TAG_OK);
+        let zat = zero_out.len() - 17;
+        assert_eq!(u32::from_le_bytes(zero_out[zat..zat + 4].try_into().unwrap()), 100);
+        assert_eq!(u32::from_le_bytes(zero_out[zat + 4..zat + 8].try_into().unwrap()), 100);
+
+        for bad_mode in [MODE_PREPARED | 1, MODE_PREPARED | 2, MODE_PREPARED | 4, MODE_PREPARED | 16, MODE_PREPARED | 32, MODE_PREPARED | 128, 128] {
+            let req = render_request(bad_mode, [4.0, 4.0], 1.0, DEFAULT_MOST_WORK as u64, [0.0; 4], [0.0; 3], &prepared);
+            assert_eq!(monochrome_render_bytes(0, &req).unwrap(), vec![TAG_REFUSED]);
+        }
+
+        let mut trailing = plain.clone();
+        trailing.push(0);
+        assert_eq!(monochrome_render_bytes(0, &trailing).unwrap(), vec![TAG_REFUSED]);
+
+        for bad_size in [[16385.0, 1.0], [1.0, 16385.0], [4096.0, 4097.0], [0.0, 4.0], [-1.0, 4.0], [f64::NAN, 4.0], [f64::INFINITY, 4.0]] {
+            let req = render_request(MODE_PREPARED, bad_size, 1.0, DEFAULT_MOST_WORK as u64, [0.0; 4], [0.0; 3], &prepared);
+            assert_eq!(monochrome_render_bytes(0, &req).unwrap(), vec![TAG_REFUSED]);
+        }
+
+        let edge_wide = render_request(MODE_PREPARED, [16384.0, 1.0], 1.0, DEFAULT_MOST_WORK as u64, [0.0; 4], [0.0; 3], &prepared);
+        assert_eq!(*monochrome_render_bytes(0, &edge_wide).unwrap().last().unwrap(), TAG_OK);
+
+        let mut too_long_header = render_request(MODE_PREPARED, [4.0, 4.0], 1.0, DEFAULT_MOST_WORK as u64, [0.0; 4], [0.0; 3], &[]);
+        let len_at = too_long_header.len() - 4;
+        too_long_header[len_at..].copy_from_slice(&((MOST_INPUT_BYTES + 1) as u32).to_le_bytes());
+        assert_eq!(monochrome_render_bytes(0, &too_long_header).unwrap(), vec![TAG_REFUSED]);
+
+        let mut bad_stream = prepared[..8].to_vec();
+        bad_stream.push(99);
+        let bad_req = render_request(MODE_PREPARED, [4.0, 4.0], 1.0, DEFAULT_MOST_WORK as u64, [0.0; 4], [0.0; 3], &bad_stream);
+        assert_eq!(monochrome_render_bytes(0, &bad_req).unwrap(), vec![TAG_REFUSED]);
+    }
+
+    #[test]
+    fn playback_validate_checks_coordinate_and_size_boundaries() {
+        let mut header = Vec::new();
+        header.extend_from_slice(&513i32.to_le_bytes());
+        header.extend_from_slice(&3i32.to_le_bytes());
+        let mut at_limit = header.clone();
+        at_limit.push(4);
+        put_f32(&mut at_limit, -1_000_000.0);
+        put_f32(&mut at_limit, 1_000_000.0);
+        let mut out = [0u8; 8];
+        assert!(playback_validate(0, &at_limit, &mut out));
+        assert_eq!(i32::from_le_bytes(out[0..4].try_into().unwrap()), 513);
+        assert_eq!(i32::from_le_bytes(out[4..8].try_into().unwrap()), 3);
+
+        let mut over_limit = header;
+        over_limit.push(4);
+        put_f32(&mut over_limit, 1_000_000.0f32.next_up());
+        put_f32(&mut over_limit, 0.0);
+        assert!(!playback_validate(0, &over_limit, &mut out));
     }
 }

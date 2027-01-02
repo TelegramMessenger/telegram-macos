@@ -1,6 +1,5 @@
 import FontFixtures
 import Foundation
-import PathRaster
 import PlatformServices
 import XCTest
 
@@ -55,32 +54,6 @@ final class OpenTypeOutlinesTests: XCTestCase {
             XCTAssertEqual(corners(3), [[SIMD2(100, -200), SIMD2(100, 700), SIMD2(1000, 700), SIMD2(1000, -200), SIMD2(100, -200)], [SIMD2(0, 0), SIMD2(0, 450), SIMD2(450, 450), SIMD2(450, 0), SIMD2(0, 0)],
                                         [SIMD2(0, 0), SIMD2(0, -900), SIMD2(900, -900), SIMD2(900, 0), SIMD2(0, 0)], [SIMD2(900, 0), SIMD2(0, 0), SIMD2(0, 900), SIMD2(900, 900), SIMD2(900, 0)]])
             XCTAssertEqual(corners(4), [])
-        }
-    }
-
-    func testAMissingPartIsReportedAndTheOthersAreDrawn() {
-        let parts = composite([(9, 0, [0, 0]), (0, 0, [100, 0])]), file = FontBytes(square + parts)
-        for places in [[0, square.count, file.count], [0, square.count]] {
-            let outlines = TrueTypeOutlines(locations: FontBytes(TestFont.longs(places)), hasLongLocations: true, glyphs: 2, unitsPerEm: 1000, size: file.count, read: file.part)
-            var room = TrueTypeOutlines.mostSteps
-            let whole = outlines.outline(0, &room), damaged = outlines.outline(1, &room)
-            XCTAssertEqual([whole.isWhole, damaged.isWhole], [true, false])
-            XCTAssertEqual(damaged.contours, whole.contours.map { $0.map { $0 + PathPoint(0.1, 0) } })
-        }
-    }
-
-    func testCFFCharsetCapsRangesToGlyphCount() {
-        XCTAssertEqual(FontBytes([1, 0, 10, 2]).cffCharset(at: 0, glyphs: 3), [0, 10, 11])
-        XCTAssertEqual(FontBytes([1, 0, 10, 2]).cffCharset(at: 0, glyphs: 4), [0, 10, 11, 12])
-        XCTAssertEqual(FontBytes([2, 0, 10, 0, 2]).cffCharset(at: 0, glyphs: 3), [0, 10, 11])
-        XCTAssertEqual(FontBytes([2, 0, 10, 0, 2]).cffCharset(at: 0, glyphs: 5), [0, 10, 11, 12])
-        XCTAssertEqual(FontBytes([0, 0, 10, 0, 11]).cffCharset(at: 0, glyphs: 3), [0, 10, 11])
-    }
-
-    func testColorDodgeClampsNegativeBaseRegardlessOfOrder() {
-        for bgr in [false, true] {
-            XCTAssertEqual(PathBlend.dodge.mix(SIMD4(-0.5, 0, 0.25, 1), SIMD4(1, 0.5, 0.5, 1), bgr: bgr), SIMD4(0, 0, 0.5, 1))
-            XCTAssertEqual(PathBlend.dodge.mix(SIMD4(-0.5, 0, 0.25, 1), SIMD4(0.5, 1, 0.5, 1), bgr: bgr), SIMD4(0, 0, 0.5, 1))
         }
     }
 }
