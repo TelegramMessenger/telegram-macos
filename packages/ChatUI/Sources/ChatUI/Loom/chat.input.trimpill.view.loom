@@ -1,3 +1,0 @@
-component ChatInputTrimPillPart(key, st) {
-    ChatInputTrimPill(key: key, st: st)
-}

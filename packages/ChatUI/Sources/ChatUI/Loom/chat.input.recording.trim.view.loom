@@ -1,3 +1,0 @@
-component ChatInputRecordingTrimPart(key, st) {
-    ChatInputRecordingTrim(key: key, st: st)
-}

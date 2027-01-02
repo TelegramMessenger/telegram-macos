@@ -35,7 +35,6 @@ import "./chat.input.staged.view.loom"
 import "./chat.input.accessory.logic.loom"
 import "./chat.input.accessory.view.loom"
 import "./chat.input.fieldbuttons.view.loom"
-import "./chat.input.effect.artwork.loom"
 import "./chat.input.attach.menu.logic.loom"
 import "./chat.input.iconbutton.view.loom"
 import "./chat.input.botmenu.view.loom"
@@ -1020,6 +1019,14 @@ on emptyFacts(facts) {
 func emptyObstruction() = historyObstruction(s.h, stripFrame() == nil ? nil : (composerDoc.top ?? 0) + stripFrame()[1]).height
 func emptyPage() = [...empty.facts, "w": s.w, "h": s.h, "bottom": emptyObstruction()]
 func emptyAreas() = empty == nil ? [] : [[0, 0, s.w, s.h]]
+
+component MessageEffectArtwork(key, width, height, emoji = nil) {
+    MessageEffectPreview(key: key, width: width, height: height, shown: emoji == nil) {
+        if emoji {
+            TintedLabel(text: emoji, font: 12).lineLimit(1).accessibility(role: "none").id("effect-text")
+        }
+    }
+}
 
 component EmptyHistory() {
     if empty != nil && empty.facts != nil {
