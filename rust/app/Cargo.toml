@@ -25,6 +25,7 @@ telegram-linux-mime = { path = "../linux-mime" }
 telegram-broadcast-timeline = { path = "../broadcast-timeline" }
 telegram-call-parts = { path = "../call-parts" }
 telegram-call-pixels = { path = "../call-pixels" }
+telegram-call-state = { path = "../call-state" }
 telegram-frame-pixels = { path = "../frame-pixels" }
 telegram-frame-source = { path = "../frame-source" }
 telegram-image-blur = { path = "../image-blur" }

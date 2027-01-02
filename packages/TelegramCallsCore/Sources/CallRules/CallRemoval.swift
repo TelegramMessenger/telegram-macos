@@ -1,17 +1,7 @@
 import TelegramCore
 
 package func hangUpMakesCallRemovable(_ state: CallSessionState?, isOutgoing: Bool, hasCallContext: Bool) -> Bool {
-    guard let state else {
-        return false
-    }
-    if case .terminated = state {
-        return true
-    }
-    return isOutgoing && !hasCallContext
-}
-
-package func terminationKeepsCallForRecall(_ reason: CallSessionTerminationReason, hangUpRequested: Bool) -> Bool {
-    return reason.recall && !hangUpRequested
+    callRule(78, callSessionBytes(state) + [isOutgoing ? 1 : 0, hasCallContext ? 1 : 0]) == [1]
 }
 
 public func callSlot<T: AnyObject>(_ current: T?, removing owner: T) -> T? {

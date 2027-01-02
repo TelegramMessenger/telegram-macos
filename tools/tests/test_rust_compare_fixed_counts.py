@@ -14,7 +14,6 @@ CRATES = {
     "animation-upload": 200000,
     "assistant-rules": 200000,
     "instant-page-theme": 200000,
-    "call-state": 276480,
 }
 SENTINEL = b"last verified recording\n"
 
