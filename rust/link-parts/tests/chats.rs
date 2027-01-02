@@ -127,6 +127,12 @@ fn a_bot_invitation_path_with_a_foreign_name_opens_nothing() {
 }
 
 #[test]
+fn an_invoice_link_may_have_its_sign_encoded() {
+    assert_eq!(web("%24abc"), named(Named::Invoice, "abc"));
+    assert_eq!(web("%24abc/"), named(Named::Invoice, "abc"));
+}
+
+#[test]
 fn a_subdomain_names_the_chat() {
     assert_eq!(site("alice.t.me", "/42"), post("alice", 42, None));
     assert_eq!(site("alice.t.me", ""), peer("alice"));
