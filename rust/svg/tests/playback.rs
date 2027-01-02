@@ -97,6 +97,7 @@ fn far_places_can_be_played_but_are_not_accepted_from_a_helper() {
 
 #[test]
 fn prepared_render_matches_monochrome_caps_joins_and_colors() {
+    let mut seen = std::collections::HashSet::new();
     for cap in ["butt", "round", "square"] {
         for join in ["miter", "round", "bevel"] {
             let svg = format!(
@@ -117,6 +118,7 @@ fn prepared_render_matches_monochrome_caps_joins_and_colors() {
             let mono_alpha: Vec<u8> = mono.pixels.chunks_exact(4).map(|p| p[3]).collect();
             let prep_alpha: Vec<u8> = rendered.pixels.chunks_exact(4).map(|p| p[3]).collect();
             assert_eq!(prep_alpha, mono_alpha, "{cap} {join}");
+            assert!(seen.insert(prep_alpha), "{cap} {join}");
         }
     }
 
@@ -133,6 +135,34 @@ fn prepared_render_matches_monochrome_caps_joins_and_colors() {
     .unwrap();
     assert_eq!(&blue.pixels[0..4], &[255, 127, 127, 255]);
     assert_eq!(&blue.pixels[12..16], &[255, 0, 0, 255]);
+
+    let bar = prepare(
+        b"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><rect width=\"100\" height=\"25\"/></svg>",
+        None,
+    )
+    .unwrap();
+    let drawn_bounds = |image: &telegram_svg::MonochromeImage| {
+        let mut left = usize::MAX;
+        let mut right = 0;
+        let mut top = usize::MAX;
+        let mut bottom = 0;
+        for y in 0..image.height {
+            for x in 0..image.width {
+                if image.pixels[(y * image.width + x) * 4 + 3] > 127 {
+                    left = left.min(x);
+                    right = right.max(x);
+                    top = top.min(y);
+                    bottom = bottom.max(y);
+                }
+            }
+        }
+        (left != usize::MAX).then(|| [left, top, right - left + 1, bottom - top + 1])
+    };
+    let flipped = render_prepared(&bar, &PreparedOptions { size: [100.0, 100.0], ..PreparedOptions::default() }).unwrap();
+    assert_eq!(drawn_bounds(&flipped), Some([0, 75, 100, 25]));
+    let doubled = render_prepared(&bar, &PreparedOptions { size: [0.0, 0.0], scale: 2.0, ..PreparedOptions::default() }).unwrap();
+    assert_eq!((doubled.width, doubled.height), (200, 200));
+    assert_eq!(drawn_bounds(&doubled), Some([0, 150, 200, 50]));
 }
 
 #[test]

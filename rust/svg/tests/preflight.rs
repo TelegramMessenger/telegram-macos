@@ -47,6 +47,7 @@ fn other_encodings_broken_headers_and_entities_are_refused() {
         assert!(!is_acceptable(text.as_bytes(), false), "{text}");
         assert!(!is_acceptable(text.as_bytes(), true), "{text}");
     }
+    assert!(!is_acceptable(&[0xFF], false));
     assert!(!is_acceptable(&[0xFF], true));
 }
 
