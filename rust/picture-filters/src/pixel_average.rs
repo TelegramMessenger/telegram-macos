@@ -27,22 +27,18 @@ impl CellWeight32 {
     }
 
     #[inline(always)]
-    fn mean(self, sum: [u32; 4]) -> [u8; 4] {
-        if self.share > 0 {
-            [
-                ((sum[0].wrapping_mul(self.share)) >> 24) as u8,
-                ((sum[1].wrapping_mul(self.share)) >> 24) as u8,
-                ((sum[2].wrapping_mul(self.share)) >> 24) as u8,
-                ((sum[3].wrapping_mul(self.share)) >> 24) as u8,
-            ]
-        } else {
-            [
-                (sum[0] / self.size) as u8,
-                (sum[1] / self.size) as u8,
-                (sum[2] / self.size) as u8,
-                (sum[3] / self.size) as u8,
-            ]
-        }
+    fn mean_share(self, sum: [u32; 4]) -> [u8; 4] {
+        [
+            ((sum[0].wrapping_mul(self.share)) >> 24) as u8,
+            ((sum[1].wrapping_mul(self.share)) >> 24) as u8,
+            ((sum[2].wrapping_mul(self.share)) >> 24) as u8,
+            ((sum[3].wrapping_mul(self.share)) >> 24) as u8,
+        ]
+    }
+
+    #[inline(always)]
+    fn mean_div(self, sum: [u32; 4]) -> [u8; 4] {
+        [(sum[0] / self.size) as u8, (sum[1] / self.size) as u8, (sum[2] / self.size) as u8, (sum[3] / self.size) as u8]
     }
 }
 
@@ -65,21 +61,246 @@ impl CellWeight64 {
     }
 
     #[inline(always)]
-    fn mean(self, sum: [u64; 4]) -> [u8; 4] {
-        if self.share > 0 {
-            [
-                ((sum[0].wrapping_mul(self.share)) >> 24) as u8,
-                ((sum[1].wrapping_mul(self.share)) >> 24) as u8,
-                ((sum[2].wrapping_mul(self.share)) >> 24) as u8,
-                ((sum[3].wrapping_mul(self.share)) >> 24) as u8,
-            ]
+    fn mean_share(self, sum: [u64; 4]) -> [u8; 4] {
+        [
+            ((sum[0].wrapping_mul(self.share)) >> 24) as u8,
+            ((sum[1].wrapping_mul(self.share)) >> 24) as u8,
+            ((sum[2].wrapping_mul(self.share)) >> 24) as u8,
+            ((sum[3].wrapping_mul(self.share)) >> 24) as u8,
+        ]
+    }
+
+    #[inline(always)]
+    fn mean_div(self, sum: [u64; 4]) -> [u8; 4] {
+        [(sum[0] / self.size) as u8, (sum[1] / self.size) as u8, (sum[2] / self.size) as u8, (sum[3] / self.size) as u8]
+    }
+}
+
+#[inline(always)]
+fn add_px(acc: &mut [u16; 4], px: [u8; 4]) {
+    acc[0] += u16::from(px[0]);
+    acc[1] += u16::from(px[1]);
+    acc[2] += u16::from(px[2]);
+    acc[3] += u16::from(px[3]);
+}
+
+#[inline(always)]
+fn avg_shift(sum: [u16; 4], half: u16, shift: u32) -> [u8; 4] {
+    [
+        ((sum[0] + half) >> shift) as u8,
+        ((sum[1] + half) >> shift) as u8,
+        ((sum[2] + half) >> shift) as u8,
+        ((sum[3] + half) >> shift) as u8,
+    ]
+}
+
+#[inline(always)]
+fn avg_share(sum: [u16; 4], half: u32, share: u32) -> [u8; 4] {
+    [
+        (((u32::from(sum[0]) + half).wrapping_mul(share)) >> 24) as u8,
+        (((u32::from(sum[1]) + half).wrapping_mul(share)) >> 24) as u8,
+        (((u32::from(sum[2]) + half).wrapping_mul(share)) >> 24) as u8,
+        (((u32::from(sum[3]) + half).wrapping_mul(share)) >> 24) as u8,
+    ]
+}
+
+#[inline(always)]
+fn fill_direct_n1<const ROWS: usize>(
+    rows: [&[[u8; 4]]; ROWS],
+    columns: &[Span],
+    out_active: &mut [[u8; 4]],
+    rounded: bool,
+) {
+    match ROWS {
+        1 => {
+            let r0 = rows[0];
+            let h = u16::from(rounded);
+            for (column, out_px) in columns.iter().zip(out_active.iter_mut()) {
+                let s = column.start;
+                if column.count == 1 {
+                    *out_px = r0[s];
+                } else {
+                    let a = r0[s];
+                    let b = r0[s + 1];
+                    *out_px = [
+                        ((u16::from(a[0]) + u16::from(b[0]) + h) >> 1) as u8,
+                        ((u16::from(a[1]) + u16::from(b[1]) + h) >> 1) as u8,
+                        ((u16::from(a[2]) + u16::from(b[2]) + h) >> 1) as u8,
+                        ((u16::from(a[3]) + u16::from(b[3]) + h) >> 1) as u8,
+                    ];
+                }
+            }
+        }
+        2 => {
+            let (r0, r1) = (rows[0], rows[1]);
+            let (h0, h1) = if rounded { (1u16, 2u16) } else { (0u16, 0u16) };
+            for (column, out_px) in columns.iter().zip(out_active.iter_mut()) {
+                let s = column.start;
+                let a = r0[s];
+                let b = r1[s];
+                let mut sum = [
+                    u16::from(a[0]) + u16::from(b[0]),
+                    u16::from(a[1]) + u16::from(b[1]),
+                    u16::from(a[2]) + u16::from(b[2]),
+                    u16::from(a[3]) + u16::from(b[3]),
+                ];
+                if column.count == 1 {
+                    *out_px = avg_shift(sum, h0, 1);
+                } else {
+                    add_px(&mut sum, r0[s + 1]);
+                    add_px(&mut sum, r1[s + 1]);
+                    *out_px = avg_shift(sum, h1, 2);
+                }
+            }
+        }
+        4 => {
+            let [r0, r1, r2, r3] = [rows[0], rows[1], rows[2], rows[3]];
+            let (h0, h1) = if rounded { (2u16, 4u16) } else { (0u16, 0u16) };
+            for (column, out_px) in columns.iter().zip(out_active.iter_mut()) {
+                let s = column.start;
+                let mut sum = [0u16; 4];
+                add_px(&mut sum, r0[s]);
+                add_px(&mut sum, r1[s]);
+                add_px(&mut sum, r2[s]);
+                add_px(&mut sum, r3[s]);
+                if column.count == 1 {
+                    *out_px = avg_shift(sum, h0, 2);
+                } else {
+                    add_px(&mut sum, r0[s + 1]);
+                    add_px(&mut sum, r1[s + 1]);
+                    add_px(&mut sum, r2[s + 1]);
+                    add_px(&mut sum, r3[s + 1]);
+                    *out_px = avg_shift(sum, h1, 3);
+                }
+            }
+        }
+        _ => {
+            let w0 = CellWeight32::new(ROWS, rounded);
+            let w1 = CellWeight32::new(ROWS * 2, rounded);
+            for (column, out_px) in columns.iter().zip(out_active.iter_mut()) {
+                let s = column.start;
+                let mut sum = [0u16; 4];
+                for row in rows {
+                    add_px(&mut sum, row[s]);
+                }
+                if column.count == 1 {
+                    *out_px = avg_share(sum, w0.half, w0.share);
+                } else {
+                    for row in rows {
+                        add_px(&mut sum, row[s + 1]);
+                    }
+                    *out_px = avg_share(sum, w1.half, w1.share);
+                }
+            }
+        }
+    }
+}
+
+#[inline(always)]
+fn fill_direct_share<const ROWS: usize, const NARROW: usize>(
+    rows: [&[[u8; 4]]; ROWS],
+    columns: &[Span],
+    out_active: &mut [[u8; 4]],
+    exact_x: bool,
+    rounded: bool,
+) {
+    let w0 = CellWeight32::new(ROWS * NARROW, rounded);
+    let (h0, s0) = (w0.half, w0.share);
+    if exact_x {
+        let len = out_active.len() * NARROW;
+        let trimmed = rows.map(|r| &r[..len]);
+        for (idx, out_px) in out_active.iter_mut().enumerate() {
+            let start = idx * NARROW;
+            let mut sum = [0u16; 4];
+            for row in trimmed {
+                for k in 0..NARROW {
+                    add_px(&mut sum, row[start + k]);
+                }
+            }
+            *out_px = avg_share(sum, h0, s0);
+        }
+        return;
+    }
+    let w1 = CellWeight32::new(ROWS * (NARROW + 1), rounded);
+    let (h1, s1) = (w1.half, w1.share);
+    for (column, out_px) in columns.iter().zip(out_active.iter_mut()) {
+        let start = column.start;
+        let mut sum = [0u16; 4];
+        for row in rows {
+            for k in 0..NARROW {
+                add_px(&mut sum, row[start + k]);
+            }
+        }
+        if column.count == NARROW {
+            *out_px = avg_share(sum, h0, s0);
         } else {
-            [
-                (sum[0] / self.size) as u8,
-                (sum[1] / self.size) as u8,
-                (sum[2] / self.size) as u8,
-                (sum[3] / self.size) as u8,
-            ]
+            for row in rows {
+                add_px(&mut sum, row[start + NARROW]);
+            }
+            *out_px = avg_share(sum, h1, s1);
+        }
+    }
+}
+
+#[inline(always)]
+fn fill_direct_rows<const ROWS: usize>(
+    rows: [&[[u8; 4]]; ROWS],
+    columns: &[Span],
+    out_active: &mut [[u8; 4]],
+    narrow: usize,
+    exact_x: bool,
+    rounded: bool,
+) {
+    match narrow {
+        1 => fill_direct_n1::<ROWS>(rows, columns, out_active, rounded),
+        2 => fill_direct_share::<ROWS, 2>(rows, columns, out_active, exact_x, rounded),
+        3 => fill_direct_share::<ROWS, 3>(rows, columns, out_active, exact_x, rounded),
+        _ => unreachable!(),
+    }
+}
+
+fn fill_line_u16(line: &mut [u16], pixels: &[u8], source_row_bytes: usize, src_active: usize, lines: Span) {
+    let first = &pixels[lines.start * source_row_bytes..lines.start * source_row_bytes + src_active];
+    for (acc, &byte) in line.iter_mut().zip(first.iter()) {
+        *acc = u16::from(byte);
+    }
+    let mut y = lines.start + 1;
+    let end = lines.start + lines.count;
+    while y + 1 < end {
+        let r0 = &pixels[y * source_row_bytes..y * source_row_bytes + src_active];
+        let r1 = &pixels[(y + 1) * source_row_bytes..(y + 1) * source_row_bytes + src_active];
+        for ((acc, &b0), &b1) in line.iter_mut().zip(r0.iter()).zip(r1.iter()) {
+            *acc += u16::from(b0) + u16::from(b1);
+        }
+        y += 2;
+    }
+    if y < end {
+        let r0 = &pixels[y * source_row_bytes..y * source_row_bytes + src_active];
+        for (acc, &b0) in line.iter_mut().zip(r0.iter()) {
+            *acc += u16::from(b0);
+        }
+    }
+}
+
+fn fill_line_u32(line: &mut [u32], pixels: &[u8], source_row_bytes: usize, src_active: usize, lines: Span) {
+    let first = &pixels[lines.start * source_row_bytes..lines.start * source_row_bytes + src_active];
+    for (acc, &byte) in line.iter_mut().zip(first.iter()) {
+        *acc = u32::from(byte);
+    }
+    let mut y = lines.start + 1;
+    let end = lines.start + lines.count;
+    while y + 1 < end {
+        let r0 = &pixels[y * source_row_bytes..y * source_row_bytes + src_active];
+        let r1 = &pixels[(y + 1) * source_row_bytes..(y + 1) * source_row_bytes + src_active];
+        for ((acc, &b0), &b1) in line.iter_mut().zip(r0.iter()).zip(r1.iter()) {
+            *acc += u32::from(b0) + u32::from(b1);
+        }
+        y += 2;
+    }
+    if y < end {
+        let r0 = &pixels[y * source_row_bytes..y * source_row_bytes + src_active];
+        for (acc, &b0) in line.iter_mut().zip(r0.iter()) {
+            *acc += u32::from(b0);
         }
     }
 }
@@ -252,31 +473,92 @@ fn fill_averaged(
     }
 
     if use_narrow {
+        let upscale_x = source.0 <= target.0;
+        let exact_x = source.0 == target.0 * narrow;
         let run = |spans_slice: &[Span], out_chunk: &mut [u8]| {
-            let mut line = vec![0u16; src_active];
+            let mut line = Vec::new();
+            let row_px = |y: usize| -> &[[u8; 4]] {
+                pixels[y * source_row_bytes..y * source_row_bytes + src_active].as_chunks::<4>().0
+            };
             for (lines, out_row) in spans_slice.iter().zip(out_chunk.chunks_exact_mut(target_row_bytes)) {
-                line.fill(0);
-                for y in lines.start..lines.start + lines.count {
-                    let src_row = &pixels[y * source_row_bytes..y * source_row_bytes + src_active];
-                    for (acc, &byte) in line.iter_mut().zip(src_row.iter()) {
-                        *acc += u16::from(byte);
+                let out_active = out_row[..target.0 * 4].as_chunks_mut::<4>().0;
+                if lines.count == 1 && upscale_x {
+                    let src_row = row_px(lines.start);
+                    for (column, out_px) in columns.iter().zip(out_active.iter_mut()) {
+                        *out_px = src_row[column.start];
                     }
+                    continue;
                 }
+                if narrow <= 3 && lines.count <= 4 {
+                    let y = lines.start;
+                    match lines.count {
+                        1 => fill_direct_rows([row_px(y)], &columns, out_active, narrow, exact_x, rounded),
+                        2 => {
+                            fill_direct_rows([row_px(y), row_px(y + 1)], &columns, out_active, narrow, exact_x, rounded)
+                        }
+                        3 => fill_direct_rows(
+                            [row_px(y), row_px(y + 1), row_px(y + 2)],
+                            &columns,
+                            out_active,
+                            narrow,
+                            exact_x,
+                            rounded,
+                        ),
+                        4 => fill_direct_rows(
+                            [row_px(y), row_px(y + 1), row_px(y + 2), row_px(y + 3)],
+                            &columns,
+                            out_active,
+                            narrow,
+                            exact_x,
+                            rounded,
+                        ),
+                        _ => unreachable!(),
+                    }
+                    continue;
+                }
+                if line.is_empty() {
+                    line.resize(src_active, 0u16);
+                }
+                fill_line_u16(&mut line, pixels, source_row_bytes, src_active, *lines);
                 let w0 = CellWeight32::new(lines.count * narrow, rounded);
                 let w1 = CellWeight32::new(lines.count * (narrow + 1), rounded);
-                let out_active = &mut out_row[..target.0 * 4];
-                for (column, out_px) in columns.iter().zip(out_active.chunks_exact_mut(4)) {
-                    let weight = if column.count == narrow { w0 } else { w1 };
-                    let mut sum = [weight.half; 4];
-                    let start = column.start * 4;
-                    let slice = &line[start..start + column.count * 4];
-                    for px in slice.chunks_exact(4) {
-                        sum[0] += u32::from(px[0]);
-                        sum[1] += u32::from(px[1]);
-                        sum[2] += u32::from(px[2]);
-                        sum[3] += u32::from(px[3]);
+                if exact_x && w0.share > 0 {
+                    for (slice, out_px) in line.chunks_exact(narrow * 4).zip(out_active.iter_mut()) {
+                        let mut sum = [w0.half; 4];
+                        for px in slice.as_chunks::<4>().0 {
+                            sum[0] += u32::from(px[0]);
+                            sum[1] += u32::from(px[1]);
+                            sum[2] += u32::from(px[2]);
+                            sum[3] += u32::from(px[3]);
+                        }
+                        *out_px = w0.mean_share(sum);
                     }
-                    out_px.copy_from_slice(&weight.mean(sum));
+                } else if w1.share > 0 {
+                    for (column, out_px) in columns.iter().zip(out_active.iter_mut()) {
+                        let weight = if column.count == narrow { w0 } else { w1 };
+                        let mut sum = [weight.half; 4];
+                        let start = column.start * 4;
+                        for px in line[start..start + column.count * 4].as_chunks::<4>().0 {
+                            sum[0] += u32::from(px[0]);
+                            sum[1] += u32::from(px[1]);
+                            sum[2] += u32::from(px[2]);
+                            sum[3] += u32::from(px[3]);
+                        }
+                        *out_px = weight.mean_share(sum);
+                    }
+                } else {
+                    for (column, out_px) in columns.iter().zip(out_active.iter_mut()) {
+                        let weight = if column.count == narrow { w0 } else { w1 };
+                        let mut sum = [weight.half; 4];
+                        let start = column.start * 4;
+                        for px in line[start..start + column.count * 4].as_chunks::<4>().0 {
+                            sum[0] += u32::from(px[0]);
+                            sum[1] += u32::from(px[1]);
+                            sum[2] += u32::from(px[2]);
+                            sum[3] += u32::from(px[3]);
+                        }
+                        *out_px = if weight.share > 0 { weight.mean_share(sum) } else { weight.mean_div(sum) };
+                    }
                 }
             }
         };
@@ -296,28 +578,36 @@ fn fill_averaged(
         let run = |spans_slice: &[Span], out_chunk: &mut [u8]| {
             let mut line = vec![0u32; src_active];
             for (lines, out_row) in spans_slice.iter().zip(out_chunk.chunks_exact_mut(target_row_bytes)) {
-                line.fill(0);
-                for y in lines.start..lines.start + lines.count {
-                    let src_row = &pixels[y * source_row_bytes..y * source_row_bytes + src_active];
-                    for (acc, &byte) in line.iter_mut().zip(src_row.iter()) {
-                        *acc += u32::from(byte);
-                    }
-                }
+                fill_line_u32(&mut line, pixels, source_row_bytes, src_active, *lines);
                 let w0 = CellWeight64::new(lines.count * narrow, rounded);
                 let w1 = CellWeight64::new(lines.count * (narrow + 1), rounded);
-                let out_active = &mut out_row[..target.0 * 4];
-                for (column, out_px) in columns.iter().zip(out_active.chunks_exact_mut(4)) {
-                    let weight = if column.count == narrow { w0 } else { w1 };
-                    let mut sum = [weight.half; 4];
-                    let start = column.start * 4;
-                    let slice = &line[start..start + column.count * 4];
-                    for px in slice.chunks_exact(4) {
-                        sum[0] += u64::from(px[0]);
-                        sum[1] += u64::from(px[1]);
-                        sum[2] += u64::from(px[2]);
-                        sum[3] += u64::from(px[3]);
+                let out_active = out_row[..target.0 * 4].as_chunks_mut::<4>().0;
+                if w1.share > 0 {
+                    for (column, out_px) in columns.iter().zip(out_active.iter_mut()) {
+                        let weight = if column.count == narrow { w0 } else { w1 };
+                        let mut sum = [weight.half; 4];
+                        let start = column.start * 4;
+                        for px in line[start..start + column.count * 4].as_chunks::<4>().0 {
+                            sum[0] += u64::from(px[0]);
+                            sum[1] += u64::from(px[1]);
+                            sum[2] += u64::from(px[2]);
+                            sum[3] += u64::from(px[3]);
+                        }
+                        *out_px = weight.mean_share(sum);
                     }
-                    out_px.copy_from_slice(&weight.mean(sum));
+                } else {
+                    for (column, out_px) in columns.iter().zip(out_active.iter_mut()) {
+                        let weight = if column.count == narrow { w0 } else { w1 };
+                        let mut sum = [weight.half; 4];
+                        let start = column.start * 4;
+                        for px in line[start..start + column.count * 4].as_chunks::<4>().0 {
+                            sum[0] += u64::from(px[0]);
+                            sum[1] += u64::from(px[1]);
+                            sum[2] += u64::from(px[2]);
+                            sum[3] += u64::from(px[3]);
+                        }
+                        *out_px = if weight.share > 0 { weight.mean_share(sum) } else { weight.mean_div(sum) };
+                    }
                 }
             }
         };
