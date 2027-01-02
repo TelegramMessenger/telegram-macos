@@ -127,7 +127,7 @@ fn name_link(name: &str, query: &Query, options: Options) -> Option<Link> {
     if !options.has_context {
         return None;
     }
-    if let Some(slug) = after(name, "$") {
+    if let Some(slug) = ["$", "%24"].iter().find_map(|sign| after(name, sign)) {
         return Some(Link::Named(Named::Invoice, slug.to_owned()));
     }
     let opens_profile = query.has_flag("profile");
