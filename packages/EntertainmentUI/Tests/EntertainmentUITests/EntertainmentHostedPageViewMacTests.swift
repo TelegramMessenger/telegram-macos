@@ -7,10 +7,8 @@ import XCTest
 extension EntertainmentHostedPageViewTests {
     func testHostedAccessibilityChildrenRemainExposed() throws {
         let hosted = NSView(frame: .zero)
-        let child = directPage("entertainment.stickers", [Node(kind: .text, props: [
-            Prop(.text, .constant(.string("Emoji on the page"))),
-            Prop(.accessibilityRole, .constant(.string("button"))),
-        ])], frame: NSRect(x: 0, y: 0, width: 350, height: 510))
+        let child = directPage("entertainment.stickers", "Text(\"Emoji on the page\").accessibility(role: \"button\")",
+                               frame: NSRect(x: 0, y: 0, width: 350, height: 510))
         hosted.addSubview(child.platformView)
         let host = pageHost(EntertainmentHostedPageControl(hosting: hosted)), root = host.platformView!
         let window = NSWindow(contentRect: root.frame, styleMask: [.borderless], backing: .buffered, defer: false)
