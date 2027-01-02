@@ -220,3 +220,12 @@ fn only_the_first_fragment_mark_of_an_address_stays() {
     let spaces = " ".repeat(1_000_000);
     assert_eq!(outside_address(&format!("{spaces}example.org{spaces}")), "http://example.org");
 }
+
+#[test]
+fn a_phone_number_written_with_the_newest_decimal_digits_is_still_a_phone_number() {
+    for zero in [0x660, 0x10d30, 0x10d40, 0x116d0, 0x116da, 0x11bf0, 0x16130, 0x16d70, 0x1ccf0, 0x1e5f1] {
+        let phone: String = (0..10).filter_map(|digit| char::from_u32(zero + digit)).collect();
+        assert_eq!(phone.chars().count(), 10);
+        assert_eq!(web(&format!("+{phone}")), chat(&phone, None, None), "U+{zero:X}");
+    }
+}
