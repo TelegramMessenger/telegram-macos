@@ -95,6 +95,10 @@ fn find_attr_stop(haystack: &[u8]) -> Option<usize> {
     haystack.iter().position(|&byte| ATTR_STOP[byte as usize])
 }
 
+fn opens_value(before: &[u8]) -> bool {
+    before.iter().rev().find(|&&byte| !SPACE[byte as usize]) == Some(&b'=')
+}
+
 fn has_byte_tag(html: &[u8]) -> bool {
     let mut cursor = 0;
     'scan: while let Some(offset) = find_byte(&html[cursor..], b'<') {
@@ -117,6 +121,7 @@ fn has_byte_tag(html: &[u8]) -> bool {
         while let Some(stop) = find_attr_stop(&tail[index..]) {
             index += stop;
             match tail[index] {
+                b'"' | b'\'' if !opens_value(&tail[..index]) => index += 1,
                 b'"' | b'\'' => {
                     let quote = tail[index];
                     let Some(close) = find_byte(&tail[index + 1..], quote) else {
@@ -200,6 +205,7 @@ fn next_tag(html: &str) -> Option<Tag<'_>> {
         while let Some(stop) = find_attr_stop(&tail_bytes[index..]) {
             index += stop;
             match tail_bytes[index] {
+                b'"' | b'\'' if !opens_value(&tail_bytes[..index]) => index += 1,
                 b'"' | b'\'' => {
                     let quote = tail_bytes[index];
                     let close = find_byte(&tail_bytes[index + 1..], quote)?;

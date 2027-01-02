@@ -29,6 +29,17 @@ fn only_complete_tags_within_four_mib_count_as_markup() {
 }
 
 #[test]
+fn quote_inside_an_unquoted_value_does_not_hide_the_tag() {
+    for html in
+        ["<a href=https://en.wikipedia.org/wiki/It's>film</a>", "<img alt=don't><i x=5\">film</i>", "<i don't>film</i>"]
+    {
+        assert!(has_markup(html.as_bytes()), "{html}");
+        assert_eq!(summarize(html.as_bytes()).text, "film", "{html}");
+    }
+    assert_eq!(summarize(b"<a title = 'x>y'>film</a>").text, "film");
+}
+
+#[test]
 fn swift_examples() {
     let mut count = 0;
     for line in include_str!("swift.txt").lines() {
