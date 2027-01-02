@@ -247,7 +247,7 @@ impl Player {
                 self.playing = false;
                 self.refresh();
             }
-            Event::Play | Event::Toggle if !self.failed => self.play(),
+            Event::Play | Event::Toggle if !self.failed => self.play(look.time),
             Event::Pause => self.pause(),
             Event::Sleep if self.sound && self.playing => self.pause(),
             Event::Seek { to, play } => self.works.push(Work::SeekTo { to, play }),
@@ -297,8 +297,12 @@ impl Player {
         self.audio.rearm();
     }
 
-    fn play(&mut self) {
-        if self.stopped_at_end {
+    fn play(&mut self, time: f64) {
+        let position = self.pending_seek.unwrap_or(time);
+        let paused_at_end = !self.playing && self.duration.and_then(finite).is_some_and(|duration| {
+            duration > END_TOLERANCE && position >= duration - END_TOLERANCE
+        });
+        if self.stopped_at_end || paused_at_end {
             self.works.push(Work::SeekTo { to: 0.0, play: Some(true) });
             return;
         }
@@ -782,6 +786,31 @@ mod tests {
         assert_eq!(find(&orders, Kind::SetRate), Some(Order::new(Kind::SetRate)));
         assert!(sent(&mut player, 9.0, 1.15).is_none());
         assert!(sent(&mut player, 9.1, 1.2).is_some());
+    }
+
+    #[test]
+    fn one_play_after_a_paused_seek_to_the_end_restarts_the_video() {
+        for event in [Event::Play, Event::Toggle] {
+            for target in [60.0, 60.0 - 1.0 / 30.0] {
+                let mut player = playing(60.0);
+                let before = look(1.0, 10.0);
+                all(&mut player, Event::Pause, before);
+                all(&mut player, Event::Seek { to: target, play: None }, before);
+                let at = look(2.0, target);
+                all(&mut player, Event::Settled { seek: 1 }, at);
+                all(&mut player, Event::FramePresented, at);
+                let orders = all(&mut player, event, at);
+                assert_eq!(find(&orders, Kind::SeekSource).map(|order| order.time), Some(0.0));
+                assert!(find(&orders, Kind::EndAction).is_none());
+                assert!(all(&mut player, Event::Play, at).iter().all(|order| order.kind != Kind::Halt));
+            }
+        }
+        let mut player = playing(60.0);
+        let before = look(1.0, 59.8);
+        all(&mut player, Event::Pause, before);
+        let resumed = all(&mut player, Event::Play, before);
+        assert_eq!(find(&resumed, Kind::SetRate).unwrap().rate, 1.0);
+        assert!(find(&resumed, Kind::SeekSource).is_none());
     }
 
     #[test]
