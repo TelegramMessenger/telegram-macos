@@ -243,12 +243,12 @@ test "a tick that must be made keeps the action off" {
 }
 
 test "new words on an open question reset the tick, a new look doesn't" {
-    set(ask: ["title": "First", "text": "", "option": "Also"])
+    set(ask: ["title": "First", "text": "Sure?", "option": "Also"])
     handle("appear")
     handle("toggleOption", args: [0])
     set(look: ["dark": true, "monochrome": false])
     expect(data.dark && selected == [true])
-    set(ask: ["title": "Second", "text": "", "option": "Also"])
+    set(ask: ["title": "Second", "text": "Sure?", "option": "Also"])
     expect(modalTitle.text == "Second" && selected == [false])
 }
 
@@ -471,4 +471,15 @@ test "a refused footer field moves the keyboard back to it" {
     expectCall("ui.shake", args: ["footer1Field"], count: 1)
     expectCall("ui.focus", args: ["footer1Field"], count: 1)
     expectCall("ui.done", count: 0)
+}
+
+test "a skin without the app name asks a question that has only a title as plain text" {
+    set(appNameShown: 1, ask: ["title": "Delete selected message?", "text": "", "option": "Delete for Everyone", "checked": true])
+    expect(data.title == "Delete selected message?" && data.info == "")
+    set(appNameShown: 0, ask: ["title": "Delete selected messages?", "text": "", "option": "Delete for Everyone", "checked": true])
+    expect(data.title == nil && data.info == "Delete selected messages?" && data.options[0].text == "Delete for Everyone")
+    set(ask: ["title": "Leave?", "text": "You can come back"])
+    expect(data.title == "Leave?" && data.info == "You can come back")
+    set(ask: ["title": "Name?", "text": "", "field": ["placeholder": "Name", "limit": 12, "text": ""]])
+    expect(data.title == "Name?" && data.info == "")
 }

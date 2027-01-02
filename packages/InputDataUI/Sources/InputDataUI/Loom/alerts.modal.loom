@@ -58,15 +58,19 @@ func questionField(field) = [
 
 func tableInk(color) = contains(["text", "secondary", "accent", "red"], color) || (color != nil && regexMatches(color, "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$")) ? color : nil
 
+func titleIsMessage(q, screens) = appNameShown == 0 && filled(q.title) != nil && filled(q.text) == nil && filled(q.description) == nil
+    && q.rich == nil && q.field == nil && count(q.table ?? []) == 0 && !q.closeButton && filled(q.third) == nil
+    && count(q.avatars ?? []) == 0 && filled(q.avatar) == nil && filled(screens.header) == nil && filled(screens.footer) == nil
+
 func question(q, shown, screens, revision) = [
     "ready": true,
     "revision": revision,
     "fieldRevision": 0,
     "dark": shown.dark,
     "monochrome": shown.monochrome,
-    "title": filled(q.title),
+    "title": titleIsMessage(q, screens) ? nil : filled(q.title),
     "appTitle": q.appTitle,
-    "info": q.rich == nil ? str(q.text ?? "") : "",
+    "info": titleIsMessage(q, screens) ? q.title : q.rich == nil ? str(q.text ?? "") : "",
     "richInfo": questionRich(q),
     "alignment": q.alignment == "left" ? 0 : 1,
     "ok": filled(q.ok) ?? l10n(q.single ? "Modal.OK" : "Alert.OK"),
