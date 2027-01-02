@@ -10,7 +10,6 @@ import ChatModeTypes
 import InputDataUI
 import LoomApp
 import LoomTelegram
-import LoomUI
 
 #if DEBUG
 func floatDebug(_ text: String) {
@@ -1140,11 +1139,22 @@ public final class AIFloatingAssistant {
         return AIFloatingExternalWindow.resolve(number: number).map(HoverTarget.external)
     }
 
-    private func makeFloatingWindowTarget(from dropTarget: AssistantDropTarget) -> AIFloatingWindowTarget {
+    private func windowTarget(in window: PlatformWindow, at point: NSPoint) -> HoverTarget? {
+        let modal = AIFloatingAssistant.isLocked || !(window is AssistantWindow) ? nil : LoomModals.controllers(in: window).last as? LoomScreenModal
+        var found = modal?.assistantContextTarget(atWindowPoint: point)
+        if found == nil {
+            for provider in AIFloatingAssistant.windowTargets {
+                if let target = provider(context, window, point) {
+                    return .window(target)
+                }
+            }
+            found = window.assistantTarget(at: point)
+        }
+        guard let dropTarget = found else { return nil }
         let key = dropTarget.id
         let hostView: PlatformHost = dropTarget.view ?? dropTarget.window?.contentHost ?? host ?? LoomHostView(frame: .zero)
         let rect = dropTarget.highlightRectInWindow.isEmpty ? hostView.rect(hostView.bounds, toHost: nil) : dropTarget.highlightRectInWindow
-        return AIFloatingWindowTarget(
+        return .window(AIFloatingWindowTarget(
             key: key,
             peer: nil,
             title: dropTarget.title,
@@ -1172,7 +1182,7 @@ public final class AIFloatingAssistant {
                     }
                 )
             }
-        )
+        ))
     }
 
     private func dropTarget(in window: PlatformWindow, at point: NSPoint) -> HoverTarget? {
@@ -1185,29 +1195,6 @@ public final class AIFloatingAssistant {
         case let .message(message, chat):
             return .message(AIFloatingMessageTarget(message: message, chat: chat, rect: target.rect, view: content, overlay: content, cornerRadius: target.cornerRadius, quote: AIFloatingMessageTarget.quote(message, chat: chat)))
         }
-    }
-
-    private func windowTarget(in window: PlatformWindow, at point: NSPoint) -> HoverTarget? {
-        if let screenTarget = topModalScreenTarget(in: window, at: point) {
-            return .window(makeFloatingWindowTarget(from: screenTarget))
-        }
-        for provider in AIFloatingAssistant.windowTargets {
-            if let target = provider(context, window, point) {
-                return .window(target)
-            }
-        }
-        if let dropTarget = AssistantContextResolver.resolve(in: window, atWindowPoint: point) {
-            return .window(makeFloatingWindowTarget(from: dropTarget))
-        }
-        return nil
-    }
-
-    private func topModalScreenTarget(in window: PlatformWindow, at point: NSPoint) -> AssistantDropTarget? {
-        guard !AIFloatingAssistant.isLocked, let window = window as? AssistantWindow,
-              let provider = LoomModals.controllers(in: window).last as? AssistantContextProviding else {
-            return nil
-        }
-        return provider.assistantContextTarget(atWindowPoint: point)
     }
 
     private func keepsCurrentHover(_ current: HoverTarget, over target: HoverTarget?, in hovered: PlatformWindow, at point: NSPoint) -> Bool {

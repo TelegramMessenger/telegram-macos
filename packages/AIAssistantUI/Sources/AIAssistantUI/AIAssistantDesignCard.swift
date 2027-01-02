@@ -3,7 +3,6 @@ import ChatModeTypes
 import InputDataUI
 import LocalAgent
 import LoomApp
-import LoomUI
 import TelegramContext
 
 protocol AssistantEmbeddedCard: ChatEmbeddedCard {

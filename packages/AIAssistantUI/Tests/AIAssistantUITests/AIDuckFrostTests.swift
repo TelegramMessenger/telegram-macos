@@ -8,10 +8,13 @@ final class AIDuckFrostTests: XCTestCase {
     }
 
     private func still(inset: Int) -> CGImage {
-        let side = 64
-        let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+        still(CGRect(x: inset, y: inset, width: 64 - inset * 2, height: 64 - inset * 2))
+    }
+
+    private func still(_ rects: CGRect...) -> CGImage {
+        let context = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 64 * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
         context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
-        context.fill(CGRect(x: inset, y: inset, width: side - inset * 2, height: side - inset * 2))
+        rects.forEach { context.fill($0) }
         return context.makeImage()!
     }
 
@@ -61,13 +64,7 @@ final class AIDuckFrostTests: XCTestCase {
     }
 
     func testTurningTheDuckMirrorsTheAppliedMaskAtOnce() {
-        let asymmetric: CGImage = {
-            let context = CGContext(data: nil, width: 64, height: 64, bitsPerComponent: 8, bytesPerRow: 64 * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
-            context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
-            context.fill(CGRect(x: 4, y: 8, width: 36, height: 48))
-            context.fill(CGRect(x: 40, y: 30, width: 14, height: 10))
-            return context.makeImage()!
-        }()
+        let asymmetric = still(CGRect(x: 4, y: 8, width: 36, height: 48), CGRect(x: 40, y: 30, width: 14, height: 10))
         let view = makeView(stills: [.rest: asymmetric])
         view.update(style: .blue, pose: .rest, mirrored: false)
         settle(view)
@@ -87,6 +84,9 @@ final class AIDuckFrostTests: XCTestCase {
         let original = AIDuckFrost.mask(asymmetric, size: CGSize(width: 32, height: 32), mirrored: false)
         if let back, let original {
             XCTAssertEqual(back.dataProvider?.data as Data?, original.dataProvider?.data as Data?)
+            let pixels = [UInt8](original.dataProvider?.data as Data? ?? Data())
+            let turned = pixels.indices.map { pixels[$0 / 256 * 256 + 252 - $0 % 256 / 4 * 4 + $0 % 4] }
+            XCTAssertEqual(shown?.dataProvider?.data as Data?, Data(turned))
         }
     }
 

@@ -2,7 +2,6 @@ import Foundation; import PlatformServices; import LoomApp
 import FoundationUtils; import Colors
 import TelegramContext
 import InputDataUI
-import LoomUI
 
 final class AIFloatingPanelView {
     let sheets = LoomHostView(frame: .zero)
