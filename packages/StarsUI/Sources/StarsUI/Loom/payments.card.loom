@@ -12,6 +12,7 @@ import payments
 import text
 import time
 import ui
+import "telegram:refusals"
 import "./payments.shared.loom"
 import "./stars.shared.loom"
 
@@ -205,11 +206,14 @@ on primary() {
             canClose = false
             button = ["loading": true]
             try {
-                let token = await payments.tokenize([
+                let token = await race(payments.tokenize([
                     "number": digits, "month": substring(expiry, 0, 2), "year": substring(expiry, 3, 5), "cvc": cvc,
                     "name": hasHolder ? trim(holder) : nil, "country": hasCountry ? country : nil, "zip": hasZip ? zip : nil
-                ])
-                if token != nil {
+                ]), time.sleep(saveReplyTimeout))
+                if token == true {
+                    settle()
+                    ui.info(refusal("timeout"))
+                } else if token != nil {
                     pending = false
                     finished = true
                     canClose = true
