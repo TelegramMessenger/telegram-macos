@@ -7,6 +7,7 @@ mod font;
 mod formula;
 mod layout;
 mod letters;
+mod macros;
 mod numbers;
 mod reader;
 

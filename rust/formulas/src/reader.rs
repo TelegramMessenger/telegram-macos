@@ -4,6 +4,7 @@ use std::num::NonZeroU32;
 use crate::clusters::sorts_within;
 use crate::commands::{self, Command};
 use crate::formula::*;
+use crate::macros;
 use telegram_characters::{cluster_end, joins_the_next};
 
 pub const MAXIMUM_DEPTH: u32 = 64;
@@ -72,6 +73,8 @@ fn read_checking_lines(latex: &str) -> Fallible<(Formula, bool)> {
         return Err(error(ErrorCode::TooLong, "The formula is too long."));
     }
     let (source, is_inline) = without_delimiters(latex);
+    let expanded = macros::expand(source).map_err(|(code, message)| error(code, message))?;
+    let source = expanded.as_ref();
     let mut reader = Reader::new(source);
     let mut list = reader.read_list(Until::End)?;
     if reader.at < source.len() {
