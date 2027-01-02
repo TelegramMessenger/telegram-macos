@@ -217,10 +217,13 @@ final class SendWindowWiringTests: WiringTestCase {
             let chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
             let modal = try open(chat, ["appFile": gif])
             let view = try XCTUnwrap(modal.screen.platformView)
+            XCTAssertTrue(AttachmentComposer.add([try file("first.txt")], toWindowOf: chat))
+            XCTAssertTrue(AttachmentComposer.add([try file("second.txt")], toWindowOf: chat))
             waitUntil("the window takes more files") { view.dispatch("dropEntered", [.int(1)]) && view.runtime.value(of: "dropCount") == .int(1) }
             view.dispatch("dropped", [.list([.string(note.path), .string(pasted.path)])])
             let copies = { try files.contentsOfDirectory(atPath: NSTemporaryDirectory()).filter { $0.hasPrefix("tg_preview_\(id)_") } }
-            waitUntil("the GIF is copied") { (try? copies().count) == 1 }
+            waitUntil("the GIF is copied and the drop arrives") { (try? copies().count) == 1 && session("mediaCount", modal) == .int(5) }
+            XCTAssertEqual(session("rows", modal)?.asList?.dropFirst().prefix(2).map { fields(fields($0)["attachment"])["fileName"] }, [.string("first.txt"), .string("second.txt")])
             XCTAssertEqual(try copies().map { files.contents(atPath: NSTemporaryDirectory() + $0) }, [film])
             (modal.screen.host() as AttachmentComposer?)?.close()
             waitUntil("the copy and the pasted picture are gone") { (try? copies()) == [] && !files.fileExists(atPath: pasted.path) }

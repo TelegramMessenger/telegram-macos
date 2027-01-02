@@ -400,7 +400,6 @@ private final class PreviewSenderSession {
     private let renderCancelDisposable = MetaDisposable()
     private let sendCheckDisposable = MetaDisposable()
     private let senderOptionsDisposable = MetaDisposable(), filesQueue = Queue(name: "PreviewSender.files", qos: .userInitiated)
-    private let appFilePromoteDisposable = MetaDisposable()
     private let copies = TemporaryCopies()
 
     private var temporaryInputState: ChatTextInputState?
@@ -809,13 +808,7 @@ private final class PreviewSenderSession {
             self?.applyMediaState(mediaState)
         }))
 
-        prepareSenderOptions(_urls) { [weak self] options in
-            guard let self else { return }
-            guard let state = self.policy.initial(asMedia: self.asMedia, onlyMedia: options == [.media], canCollage: self.canCollage,
-                wantsCollage: DeviceSettings.isNeedCollage, slowMode: self.chat.presentation.slowMode != nil, count: self._urls.count) else { return }
-            self.sendingState = state
-            self.submitMediaRequest()
-        }
+        prepareSenderOptions(_urls, initial: true)
     }
 
     private func submitMediaRequest() {
@@ -922,17 +915,26 @@ private final class PreviewSenderSession {
 
     private var canCollage: Bool { senderOptionsCache?.canCollage ?? true }
 
-    private func prepareSenderOptions(_ urls: [URL], completion: @escaping ([PreviewOptions]) -> Void) {
+    private func prepareSenderOptions(_ urls: [URL], initial: Bool = false) {
+        if appFile != nil && senderOptionsPending { return }
         copies.add(Set(urls.map(\.path)))
         senderOptionsPending = true
         publishStateIfReady()
+        if let appFile { return promoteAppFile(appFile) }
         let options = deferred { Signal<([PreviewOptions], Bool), NoError>.single((takeSenderOptions(for: urls), canCollagesFromUrl(urls))) } |> runOn(filesQueue) |> deliverOnMainQueue
         senderOptionsDisposable.set(options.start(next: { [weak self] value, canCollage in
             guard let self, !self.pendingActions.isClosed, !self.sent, self._urls == urls else { return }
             self.senderOptionsCache = (urls, value, canCollage)
             self.senderOptionsPending = false
             self.publishStateIfReady()
-            completion(value)
+            if initial {
+                guard let state = self.policy.initial(asMedia: self.asMedia, onlyMedia: value == [.media], canCollage: canCollage,
+                    wantsCollage: DeviceSettings.isNeedCollage, slowMode: self.chat.presentation.slowMode != nil, count: urls.count) else { return }
+                self.sendingState = state
+            } else {
+                self.sendingState = self.reconciledCollage(self.sendingState, options: value)
+            }
+            self.submitMediaRequest()
         }))
     }
 
@@ -949,11 +951,7 @@ private final class PreviewSenderSession {
         let isChanged = update(&attachments)
         if isChanged { pendingActions.invalidate() }
         attachmentEdits.update(_urls)
-        prepareSenderOptions(_urls) { [weak self] options in
-            guard let self else { return }
-            self.sendingState = self.reconciledCollage(self.sendingState, options: options)
-            self.submitMediaRequest()
-        }
+        prepareSenderOptions(_urls)
         return isChanged
     }
 
@@ -993,39 +991,37 @@ private final class PreviewSenderSession {
         appFile.map { $0.isAnimated || $0.isVideo } ?? true
     }
 
-    private func promoteAppFileAndInsert(_ list: [URL], route: AnalyticsMediaJourney.Spec.Step) {
-        guard !pendingActions.isClosed, !sent, let file = appFile, canAcceptAdditionalMedia(), !list.isEmpty else { return }
-        copies.add(Set(list.map(\.path)))
-        let filePath = context.engine.resources.data(resource: EngineMediaResource(file.resource)) |> filter(\.isComplete) |> take(1) |> map { $0.storagePath }
-        appFilePromoteDisposable.set((filePath |> deliverOnMainQueue).start(next: { [weak self] path in
+    private func promoteAppFile(_ file: TelegramMediaFile) {
+        let fetch = chatMessageFileInteractiveFetched(account: context.account, fileReference: .standalone(media: file))
+        senderOptionsDisposable.set((last(signal: fetch) |> deliverOnMainQueue).start(next: { [weak self] source in
             guard let self, !self.pendingActions.isClosed, !self.sent, self.appFile != nil else { return }
             let named = file.fileName?.pathWithSingleSlashes.pathExtension ?? ""
             let ext = !named.isEmpty ? named : file.mimeType.hasSuffix("gif") ? "gif" : "mp4"
             let tempUrl = URL(fileURLWithPath: NSTemporaryDirectory() + "tg_preview_\(file.fileId.id)_\(UInt32.random(in: .min ... .max)).\(ext)")
-            guard (try? loomCopyStoredFile(atPath: path, toPath: tempUrl.path)) != nil else { return Platform.current.sounds.beep() }
+            guard source != nil, let path = self.context.engine.resources.completedResourceStoragePath(id: EngineMediaResource.Id(file.resource.id)),
+                  (try? loomCopyStoredFile(atPath: path, toPath: tempUrl.path)) != nil else {
+                self.senderOptionsPending = false
+                self.publishStateIfReady()
+                return Platform.current.sounds.beep()
+            }
             self.appFile = nil
-            _ = self.attachments.set([tempUrl] + list)
+            _ = self.attachments.set([tempUrl] + self._urls)
             self.attachmentEdits.update(self._urls)
-            self.scrollAfterTransition = true
             self.setupMediaPipeline()
-            self.analyticsMediaJourney?.step(route)
-            self.analyticsMediaJourney?.selected(count: self._urls.count, mode: self.sendingState.analyticsMode)
-            self.publishStateIfReady()
         }))
     }
 
     func insertAdditionUrls(_ list: [URL], route: AnalyticsMediaJourney.Spec.Step) {
-        guard !pendingActions.isClosed, !sent else { return }
-        if appFile != nil { return promoteAppFileAndInsert(list, route: route) }
+        guard !pendingActions.isClosed, !sent, canAcceptAdditionalMedia(), !list.isEmpty else { return }
         scrollAfterTransition = true
         if !updateAttachments({ $0.add(list) }) {
             scrollAfterTransition = false
-            if !list.isEmpty, route == .addPaste { analyticsMediaJourney?.step(.addPasteUnchanged) }
-            if !list.isEmpty, route == .addDrop { analyticsMediaJourney?.step(.addDropUnchanged) }
+            if route == .addPaste { analyticsMediaJourney?.step(.addPasteUnchanged) }
+            if route == .addDrop { analyticsMediaJourney?.step(.addDropUnchanged) }
             Platform.current.sounds.beep()
         } else {
             analyticsMediaJourney?.step(route)
-            analyticsMediaJourney?.selected(count: _urls.count, mode: sendingState.analyticsMode)
+            analyticsMediaJourney?.selected(count: appFile == nil ? _urls.count : _urls.count + 1, mode: sendingState.analyticsMode)
         }
     }
 
@@ -1457,6 +1453,7 @@ private final class PreviewSenderSession {
         let bypassAgent = agentCaptionBypass
         agentCaptionBypass = false
         guard validateSendSource() else { return call.send(event, lostSource) }
+        if appFile != nil, !_urls.isEmpty { return prepareSenderOptions(_urls) }
         if appFile == nil, !senderOptionsPending { submitMediaRequest() }
         if appFile == nil, renderWait.isRendering || senderOptionsPending || stateValue.with({ !isCurrentMedia($0) || $0.isPreparing }) || archiveReadiness.retry() {
             let current = renderWait.isRendering ? nil : pendingActions.capture()
@@ -1511,6 +1508,7 @@ private final class PreviewSenderSession {
         let inputState = textView.interactions.presentation
         var input = preparedInput(inputState)
         if let appFile {
+            guard _urls.isEmpty else { return }
             if let text = chat.presentation.sendRefusal(for: appFile) { return refuse(.banned(text, items: [0], boosts: nil), event: event, call: call) }
             let caption: ChatTextInputState? = input.inputText.isEmpty ? nil : input
             sentMedias = [.file(appFile)]
@@ -1821,7 +1819,6 @@ private final class PreviewSenderSession {
         sendCheckDisposable.dispose()
         draft.filePicks.cancel()
         senderOptionsDisposable.dispose()
-        appFilePromoteDisposable.dispose()
         stopAgentCaption()
         if !sent {
             analyticsMediaJourney?.discard()
@@ -2122,7 +2119,7 @@ private final class PreviewSenderSession {
         (snapshot.chatComposer, snapshot.hasPeer, snapshot.isSecretChat) = (chatComposer, peer != nil, isSecretChat)
         (snapshot.isChannel, snapshot.isUserPeer) = (peer?.isChannel == true, peer?.isUser == true)
         snapshot.paidMediaAllowed = cachedData?.flags.contains(.paidMediaAllowed) == true
-        snapshot.isPreparing = !isAppFile && (senderOptionsPending || !isCurrentMedia(mediaState) || mediaState.isPreparing)
+        snapshot.isPreparing = senderOptionsPending || !isAppFile && (!isCurrentMedia(mediaState) || mediaState.isPreparing)
         (snapshot.canCancelRender, snapshot.pendingRenderSend) = (renderWait.cancel != nil, renderWait.holdsSend)
         snapshot.captionLength = textView.string().trimmed.length
         snapshot.hasChanges = attachments.hasChanges || initialCaptionState != textView.inputTextState.textInputState().withUpdatedRange(0..<0) || _urls.contains { editedVideos[$0] != nil || mediaState.editedData[$0] != nil }
