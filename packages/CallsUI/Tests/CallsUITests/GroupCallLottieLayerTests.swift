@@ -1,6 +1,6 @@
 import Foundation
 import LoomCompiler
-import LoomApp; import LoomCore
+import LoomApp; @testable import LoomCore
 import LoomUI
 import LottiePlayer
 import PlatformServices
@@ -26,18 +26,18 @@ final class GroupCallLottieLayerTests: XCTestCase {
         LocalBundleResources.install(AnyAnimation())
         defer { makeLottieRenderer = nil }
         let icon = GroupCallLottieLayer()
-        var element: LoomMediaSlot?, ends = 0
+        var style = Style(), ends = 0
         let page = LoomApplicationPage(id: "groupcall.lottie", document: try LoomCompiler.compile("""
             state mode = "follow"
             Media("gcLottie:speak:voice_chat_mute:\\(mode):48:0:#ffffff").frame(width: 48, height: 48)
-            """), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: CGRect(x: 0, y: 0, width: 48, height: 48), layers: { element = $0; return icon }, trust: .app)
+            """), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: CGRect(x: 0, y: 0, width: 48, height: 48), layers: { style.image = $0.image; return icon }, trust: .app)
         page.startSources(); let view = try XCTUnwrap(page.platformView)
         var picture: LoomPixelImage? { icon.layer.sublayers?.last?.contents as! LoomPixelImage? }
         func play(_ mode: String?, scale: CGFloat = 1) throws {
-            if let mode { page.set(["mode": .string(mode)]) }
+            if let mode { page.set(["mode": .string(mode)]); style.image = "gcLottie:speak:voice_chat_mute:\(mode):48:0:#ffffff" }
             view.updateNow()
             icon.onPlaybackEvent = { _ in ends += 1 }
-            icon.update(try XCTUnwrap(element), size: CGSize(width: 48, height: 48), scale: scale, space: LoomRasterSpace.sRGB, theme: .light)
+            icon.update(LoomMediaSlot(kind: .media, properties: style), size: CGSize(width: 48, height: 48), scale: scale, space: LoomRasterSpace.sRGB, theme: .light)
             RunLoop.main.run(until: Date().addingTimeInterval(0.4))
         }
         try play(nil)
