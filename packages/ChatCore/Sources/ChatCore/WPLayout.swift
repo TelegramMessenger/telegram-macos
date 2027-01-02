@@ -56,7 +56,7 @@ open class WPLayout: Equatable {
 
     public let hasText: Bool
     
-    public var insets: PlatformEdgeInsets = PlatformEdgeInsets(top: 3, left: 8.0, bottom: 5, right: 6)
+    public var insets: PlatformEdgeInsets = { let more = ChatHistoryMetrics.current.linkCardPadding; return PlatformEdgeInsets(top: 3 + more, left: 8 + more, bottom: 5 + more, right: 6 + more / 2) }()
     public var imageInsets: PlatformEdgeInsets = PlatformEdgeInsets(top: 3, left: 0, bottom: 0, right: 0)
     
     public var mediaCount: Int? {

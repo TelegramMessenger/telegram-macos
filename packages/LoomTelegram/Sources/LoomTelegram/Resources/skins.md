@@ -268,6 +268,8 @@ The integer keys in `style.tokens` follow these ranges.
 | reactionGap | 0–12 | Space between chips and between their rows, 5 by default |
 | reactionAvatarStep | 8–20 | From one avatar to the next in a chip that shows who reacted; with it the avatars stand 1 from the emoji and from the end. Without it they step by 12 |
 | reactionOutset | 0–8 | How far to the left of the text the chips inside a bubble begin, 0 by default |
+| linkCardPadding | 0–8 | Added to the 3 points above, 8 before and 5 under the text of a link preview in a message, and half of it to the 6 after it. 0 by default |
+| quoteRadius | 0–10 | Corners of a quote and of a block of code inside a text, 3 by default |
 | servicePhotoSize | 60–240 | Side of the picture under a message that the photo of a chat changed, 200 by default |
 | serviceTopMargin | 0–20 | Empty space above a service message, added to its own margins, 0 by default |
 | inlineButtonHeight | 28–44 | Height of a button under a message of a bot, 34 by default |

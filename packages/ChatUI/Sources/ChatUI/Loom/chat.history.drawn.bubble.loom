@@ -69,12 +69,12 @@ component TextBubble(b, hovered = false, x = null, ins = 0, upd = null, tk = nil
                     }
                 }
                 if b.state {
-                    Icon(name: b.state).frame(width: b.sw, height: b.sh).offset(x: b.sx, y: b.sy)
+                    MessageTick(name: b.state, width: b.sw, height: b.sh, selected: selected).offset(x: b.sx, y: b.sy)
                         .transition("|shrink@0.01/0.2").animation(upd)
                         .keyframes(scale: deliveryCheckScale(ins, b.previousChecks, "state"), duration: 0.2, curve: "easeOut")
                 }
                 if b.read {
-                    Icon(name: b.read).frame(width: b.rw, height: b.rh).offset(x: b.rx, y: b.ry)
+                    MessageTick(name: b.read, width: b.rw, height: b.rh, selected: selected).offset(x: b.rx, y: b.ry)
                         .transition("|shrink@0.01/0.2").animation(upd)
                         .keyframes(scale: deliveryCheckScale(ins, b.previousChecks, "read"), duration: 0.2, curve: "easeOut")
                 }
