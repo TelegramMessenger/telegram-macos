@@ -19,6 +19,11 @@
     }
   },
   "scenarios": {
+    "lateRefusal": {"libraries": {"business.createLink": {"error": "failed", "delayMs": 31000}}},
+    "silent": {"libraries": {"business.createLink": {"value": null, "delayMs": 3600000}}},
+    "late": {"libraries": {"business.createLink": {"value": "https://t.me/m/late", "delayMs": 31000}}},
+    "answered": {"libraries": {"business.createLink": {"value": "https://t.me/m/ready", "delayMs": 100}}},
+    "refused": {"libraries": {"business.createLink": {"sequence": [{"error": "failed", "delayMs": 100}, {"value": null, "delayMs": 3600000}]}}},
     "phoneOnly": {
       "libraries": {
         "business.links": {
