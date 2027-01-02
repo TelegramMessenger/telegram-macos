@@ -243,6 +243,16 @@ fn search_finds_a_conjunct_written_with_a_zero_width_joiner() {
 }
 
 #[test]
+fn a_later_exact_spelling_does_not_move_the_snippet_past_the_first_street() {
+    for (first, last) in [("Straße", "STRASSE"), ("STRASSE", "Straße")] {
+        let text = format!("Erste {first}: {} Letzte {last}", "weiter gehen. ".repeat(150));
+        let result = snippets(&text, last);
+        assert!(result[0].starts_with(&format!("Erste {first}: ")), "{}", result[0]);
+        assert!(result[0].ends_with('…'));
+    }
+}
+
+#[test]
 fn search_reads_sharp_s_and_double_s_as_the_same_letters() {
     for (word, query) in [("Straße", "STRASSE"), ("Straße", "strasse"), ("STRASSE", "Straße"), ("STRAẞE", "strasse")] {
         let text = format!("{}{word}{}", "🙂".repeat(50), ".".repeat(100));

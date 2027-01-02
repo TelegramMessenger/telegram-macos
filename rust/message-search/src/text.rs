@@ -158,18 +158,16 @@ impl<'a> Body<'a> {
 
     pub fn position(&self, needle: &Needle) -> Option<usize> {
         let text = self.text.as_ref();
-        self.place(text, needle).or_else(|| {
-            if !needle.has_double_s() {
-                return None;
-            }
-            let has_sharp_s = text.contains('ß');
-            if !has_sharp_s && !needle.text().contains('ß') {
-                return None;
-            }
-            let folded = needle.text().replace('ß', "ss");
-            let haystack = if has_sharp_s { Cow::Owned(text.replace('ß', "ss")) } else { Cow::Borrowed(text) };
-            self.place(&haystack, &Needle::new(&folded))
-        })
+        if !needle.has_double_s() {
+            return self.place(text, needle);
+        }
+        let has_sharp_s = text.contains('ß');
+        if !has_sharp_s && !needle.text().contains('ß') {
+            return self.place(text, needle);
+        }
+        let folded = needle.text().replace('ß', "ss");
+        let haystack = if has_sharp_s { Cow::Owned(text.replace('ß', "ss")) } else { Cow::Borrowed(text) };
+        self.place(&haystack, &Needle::new(&folded))
     }
 
     fn place(&self, haystack: &str, needle: &Needle) -> Option<usize> {
