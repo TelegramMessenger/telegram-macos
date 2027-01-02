@@ -152,9 +152,15 @@ impl Color {
             for (row, dst) in out.chunks_mut(width).enumerate() {
                 let row = part * band + row;
                 let start = (row / 2) * line;
-                let colors = u[start..].iter().zip(&v[start..]);
                 let light = &y[row * width..][..width];
+                if neutral(&u[start..start + line]) && neutral(&v[start..start + line]) {
+                    grayscale(dst, light, w.base, gain);
+                    continue;
+                }
+                let colors = u[start..].iter().zip(&v[start..]);
                 let paint = |value: u8, cb: u8, cr: u8| {
+                    #[cfg(test)]
+                    TINTS.set(TINTS.get() + 1);
                     let (cb, cr) = (i32::from(cb) - 128, i32::from(cr) - 128);
                     let light = (i32::from(value) - w.base) * gain + 32768;
                     let byte = |tint: i32| ((light + tint) >> 16).clamp(0, 255) as u8;
@@ -176,6 +182,52 @@ impl Color {
         });
         Some(())
     }
+}
+
+#[inline(never)]
+fn grayscale(dst: &mut [[u8; 4]], light: &[u8], base: i32, gain: i32) {
+    let pixel = |gray: u32| (0xff00_0000 | gray * 0x0001_0101).to_le_bytes();
+    if base == 0 {
+        for (out, &gray) in dst.iter_mut().zip(light) {
+            *out = pixel(u32::from(gray));
+        }
+    } else {
+        for (out, &value) in dst.iter_mut().zip(light) {
+            let level = ((i32::from(value) - base) * gain + 32768) >> 16;
+            *out = pixel(level.clamp(0, 255) as u32);
+        }
+    }
+}
+
+fn neutral(row: &[u8]) -> bool {
+    let (blocks, tail) = row.as_chunks::<16>();
+    blocks.iter().all(|block| *block == [128; 16]) && tail.iter().all(|&value| value == 128)
+}
+
+#[cfg(test)]
+thread_local! {
+    static TINTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[test]
+fn neutral_rows_skip_tints_and_keep_the_last_chroma_sample() {
+    let color = Color { matrix: Matrix::Bt709, full_range: true };
+    let size = Size { width: 257, height: 3 };
+    let mut planes = vec![128; size.bytes().unwrap()];
+    let mut pixels = vec![0; 257 * 3 * 4];
+    for (i, y) in planes[..257 * 3].iter_mut().enumerate() {
+        *y = i as u8;
+    }
+    TINTS.set(0);
+    color.pixels(&planes, size, Order::Bgra, 1, &mut pixels).unwrap();
+    assert_eq!(TINTS.get(), 0);
+    for (i, pixel) in pixels.chunks_exact(4).enumerate() {
+        assert_eq!(pixel, [i as u8, i as u8, i as u8, 255]);
+    }
+    *planes.last_mut().unwrap() = 255;
+    color.pixels(&planes, size, Order::Bgra, 1, &mut pixels).unwrap();
+    assert_eq!(TINTS.get(), 257);
+    assert!(pixels[pixels.len() - 2] > 2);
 }
 
 fn component(value: i32, gray: i32, scale: i32) -> u8 {
