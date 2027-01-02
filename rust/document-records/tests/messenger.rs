@@ -83,6 +83,27 @@ fn android_contacts_write_google_talk_with_a_space_and_netmeeting() {
 }
 
 #[test]
+fn kaddressbook_keeps_messaging_addresses_and_does_not_repeat_google_talk() {
+    for version in ["3.0", "4.0"] {
+        let data = format!(
+            "BEGIN:VCARD\r\nVERSION:{version}\r\nFN:Alice\r\n\
+             X-IRC:alice_irc\r\nX-GTALK:alice@example.org\r\nX-SMS:+12025550123\r\n\
+             X-MEANWHILE:alice_work\r\nIMPP:gtalk:alice@example.org\r\n\
+             X-IRC-NOTE:private note\r\nX-SKYPE:alice_s\r\nEND:VCARD\r\n"
+        );
+        let contacts = cards(data.as_bytes()).unwrap();
+        let fields = contacts[0].fields.iter().map(|field| (field.label.as_deref(), field.value.as_ref())).collect::<Vec<_>>();
+        assert_eq!(fields, [
+            (Some("IRC"), "alice_irc"),
+            (Some("GoogleTalk"), "alice@example.org"),
+            (Some("SMS"), "+12025550123"),
+            (Some("Meanwhile"), "alice_work"),
+            (Some("Skype"), "alice_s"),
+        ]);
+    }
+}
+
+#[test]
 fn twitter_matrix_outlook_and_android_sip_addresses_are_kept() {
     let data = b"BEGIN:VCARD\r\nVERSION:3.0\r\nN:;Alice;;;\r\nFN:Alice\r\n\
         X-TWITTER;TYPE=HOME:alice_t\r\nX-MATRIX;TYPE=HOME:@alice:example.org\r\n\
