@@ -193,8 +193,9 @@ class WiringTestCase: XCTestCase {
     func settle() { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.2)) }
 
     func configure(_ context: WiredAccount, _ values: [String: JSON]) {
-        let entry = EnginePreferencesEntry(AppConfiguration(data: .dictionary(values), hash: 0))
-        _ = context.engine.messages.debugApplySampleUpdates { $0.setPreferencesEntry(key: PreferencesKeys.appConfiguration, value: entry) }.start()
+        var configuration = AppConfiguration.defaultValue
+        configuration.data = .dictionary(values)
+        _ = context.engine.messages.debugApplySampleUpdates { [configuration] in $0.setPreferencesEntry(key: PreferencesKeys.appConfiguration, value: EnginePreferencesEntry(configuration)) }.start()
     }
 
     func values<T, E>(of signal: Signal<T, E>, timeout: TimeInterval = 5) -> [T] {
