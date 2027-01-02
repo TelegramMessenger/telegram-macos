@@ -30,12 +30,31 @@ fn put<Value>(output: &mut [Value], values: impl Iterator<Item = Value>) {
 }
 
 pub fn unpack_bytes(line: &[u8], bits: usize, output: &mut [u8]) {
-    if bits == 8 {
-        return put(output, line.iter().copied());
+    match bits {
+        1 => spread::<1, 8>(line, output),
+        2 => spread::<2, 4>(line, output),
+        4 => spread::<4, 2>(line, output),
+        8 => put(output, line.iter().copied()),
+        _ => unpack_bits(line, bits, output),
     }
+}
+
+fn unpack_bits(line: &[u8], bits: usize, output: &mut [u8]) {
     let mask = 0xff >> (8 - bits);
     let shifts = (0..8).step_by(bits).rev();
     put(output, line.iter().flat_map(|byte| shifts.clone().map(move |shift| byte >> shift & mask)));
+}
+
+/// Every whole byte of `line` that has room for all its `PER` values is split in a fixed-size loop,
+/// the rest goes through the general path.
+fn spread<const BITS: usize, const PER: usize>(line: &[u8], output: &mut [u8]) {
+    let mask = 0xff >> (8 - BITS);
+    let (chunks, _) = output.as_chunks_mut::<PER>();
+    let count = chunks.len().min(line.len());
+    for (chunk, byte) in chunks.iter_mut().zip(line) {
+        *chunk = std::array::from_fn(|index| byte >> (8 - BITS * (index + 1)) & mask);
+    }
+    unpack_bits(&line[count..], BITS, &mut output[count * PER..]);
 }
 
 pub fn unpack_words(line: &[u8], kind: Kind, output: &mut [u16]) {
@@ -44,11 +63,18 @@ pub fn unpack_words(line: &[u8], kind: Kind, output: &mut [u16]) {
     match kind {
         Kind::Bytes => put(output, line.iter().map(|byte| u16::from(*byte))),
         Kind::Pairs => {
-            let values = line.chunks(3).flat_map(|group| {
+            let (groups, _) = line.as_chunks::<3>();
+            let (pairs, _) = output.as_chunks_mut::<2>();
+            let count = groups.len().min(pairs.len());
+            for (pair, &[a, b, c]) in pairs.iter_mut().zip(groups) {
+                let [a, b, c] = [a, b, c].map(u16::from);
+                *pair = [a << 4 | b >> 4, (b & 15) << 8 | c];
+            }
+            let values = line[count * 3..].chunks(3).flat_map(|group| {
                 let [a, b, c] = [0, 1, 2].map(|index| u16::from(group.get(index).copied().unwrap_or(0)));
                 [a << 4 | b >> 4, (b & 15) << 8 | c]
             });
-            put(output, values);
+            put(&mut output[count * 2..], values);
         }
         Kind::Words { is_little_endian: true } => put(output, pairs.map(|pair| u16::from_le_bytes(*pair))),
         Kind::Words { .. } => put(output, pairs.map(|pair| u16::from_be_bytes(*pair))),
@@ -141,4 +167,35 @@ fn half(value: u16) -> f32 {
     let number = f32::from_bits(rest << 13) * scale;
     let infinity = if rest >= 0x7c00 { 0x7f80_0000 } else { 0 };
     f32::from_bits(number.to_bits() | infinity | sign)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn small_depths_match_the_general_path_for_every_length() {
+        let line: Vec<u8> = (0..40u32).map(|index| (index * 37 + 11) as u8).collect();
+        for bits in [1, 2, 4] {
+            for length in 0..line.len() {
+                for room in 0..(length * 8 / bits + 12) {
+                    let (mut fast, mut general) = (vec![7; room], vec![7; room]);
+                    unpack_bytes(&line[..length], bits, &mut fast);
+                    unpack_bits(&line[..length], bits, &mut general);
+                    assert_eq!(fast, general, "bits={bits} length={length} room={room}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn twelve_bit_samples_follow_three_byte_groups_and_a_short_tail() {
+        let line = [0x12, 0x34, 0x56, 0x9a, 0xbc, 0xde, 0xf1, 0x23];
+        let mut output = [0u16; 7];
+        unpack_words(&line, Kind::Pairs, &mut output);
+        assert_eq!(output, [0x123, 0x456, 0x9ab, 0xcde, 0xf12, 0x300, 0]);
+        let mut short = [0u16; 3];
+        unpack_words(&line, Kind::Pairs, &mut short);
+        assert_eq!(short, [0x123, 0x456, 0x9ab]);
+    }
 }
