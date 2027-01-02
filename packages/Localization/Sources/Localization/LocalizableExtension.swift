@@ -379,26 +379,6 @@ private func resolveFormat(
     return _LocalizedStringFor(key, asciiHash: asciiHash, primary: primary, secondary: secondary)
 }
 
-private let argumentRegex = try! NSRegularExpression(pattern: "(%(((\\d+)\\$)?)([0-9])%(((\\d+)\\$)?)([@df]))|(%(((\\d+)\\$)?)([@df]))", options: [])
-
-internal func scanArgumentRanges(_ value: String) -> [(Int, NSRange, Int)] {
-    var result: [(Int, NSRange, Int)] = []
-    let string = value as NSString
-    let matches = argumentRegex.matches(in: string as String, options: [], range: NSRange(location: 0, length: string.length))
-    result.reserveCapacity(matches.count)
-    var index = 0
-    for match in matches {
-        let range = match.range(at: 0)
-        var valueIndex = index
-        if range.length >= 4, let index = Int(string.substring(with: NSMakeRange(range.location + 1, range.length - 3))) {
-            valueIndex = index
-        }
-        result.append((index, range, valueIndex))
-        index += 1
-    }
-    return result
-}
-
 public final class TelegramLocalization : ValueEquatable {
     
     
