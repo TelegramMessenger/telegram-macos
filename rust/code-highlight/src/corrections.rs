@@ -75,5 +75,8 @@ pub(crate) fn corrected(source: &[u8]) -> Option<Vec<u8>> {
         let verbatim = original.replace(r#"(?:""|\\[\s\S]|"#, r#"(?:""|"#);
         text = Some(verbatim.replace(r#"[^\\"])*""#, r#"[^"])*""#).replace(r#"[^\\"{])*""#, r#"[^"{])*""#));
     }
+    if original == r#""(?:[^"\\]|\\.)*""# {
+        text = Some(format!(r#"#?\\"(?![^\s()\[\]{{}},;])|{original}"#));
+    }
     text.map(String::into_bytes)
 }
