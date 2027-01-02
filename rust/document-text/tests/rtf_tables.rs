@@ -19,6 +19,19 @@ fn cells_of_a_row_are_joined_with_tabs_and_rows_with_lines() {
 }
 
 #[test]
+fn word_repeats_table_properties_before_ending_each_row() {
+    let properties = r"\trowd\trgaph108\trleft-108\cellx2000\cellx4000";
+    for suffix in ["", properties] {
+        let rows = format!(
+            r"{properties}\pard\intbl Apples\cell 12\cell{suffix}\row{properties}\pard\intbl Pears\cell 34\cell{suffix}\row\pard Total"
+        );
+        assert_eq!(text(&rows), "Apples\t12\nPears\t34\nTotal");
+    }
+    assert_eq!(text(r"\intbl A\cell\cell\trowd\cellx40\cellx80\row"), "A\t\n");
+    assert_eq!(text(r"A\tab\row B\cell C\row D"), "A\tB\tCD");
+}
+
+#[test]
 fn word_and_textedit_spellings_of_the_row_end() {
     assert_eq!(text(r"\trowd\cellx1000\cellx2000\intbl One\cell Two\cell \row\pard After\par"), "One\tTwo\nAfter\n");
     assert_eq!(text(r"{\trowd\intbl{One\cell}{Two\cell}\row}\pard After"), "One\tTwo\nAfter");

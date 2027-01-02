@@ -118,6 +118,7 @@ struct Reader<'a, F> {
     high: Option<u16>,
     pieces: Vec<Piece>,
     paragraph: usize,
+    cell_end: Option<usize>,
     starts_run: bool,
     fonts: HashMap<i32, Font>,
     font: Option<(i32, Font)>,
@@ -167,6 +168,7 @@ pub fn read_with_work(data: &[u8], sanitized: bool, ask: impl FnMut(&[u8]) -> bo
         high: None,
         pieces: Vec::new(),
         paragraph: 0,
+        cell_end: None,
         starts_run: true,
         fonts: HashMap::new(),
         font: None,
@@ -635,7 +637,20 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                 self.state.fallback = value.unwrap_or(1).clamp(0, 255) as u8;
                 return Ok(());
             }
-            b"cell" if !ends_row(self.rest) => return self.append(0x09),
+            b"cell" if !ends_row(self.rest) => {
+                self.append(0x09)?;
+                if self.state.dest == Destination::Text && !self.state.unseen() {
+                    self.cell_end = Some(self.units);
+                }
+                return Ok(());
+            }
+            b"row" if self.state.dest == Destination::Text && !self.state.unseen() => {
+                if self.cell_end.take() == Some(self.units) {
+                    self.text.pop();
+                    self.text.push('\n');
+                    self.end_paragraph()?;
+                }
+            }
             b"par" | b"cell" | b"nestcell" => self.newline()?,
             b"sect" => {
                 if self.state.dest == Destination::Text
