@@ -47,7 +47,7 @@ func phoneConsentRuns(appName, phone) {
     let nameMarker = "TGMD" + uuid(appName) + "NAME"
     let phoneMarker = "TGMD" + uuid(phone) + "PHONE"
     let runs = markdown.spans(l10n("LoginWidget.PhoneAccessInfo", nameMarker, phoneMarker), ["base": ["bold": false], "bold": ["bold": true]])
-    return map(runs, run => ["text": replace(replace(run.text, nameMarker, appName), phoneMarker, phone), "bold": run.bold])
+    return map(runs, run => ["text": replace(replace(run.text, nameMarker, appName), phoneMarker, (env.rtl ? fromCodepoints([8206]) : "") + phone), "bold": run.bold])
 }
 func avatar(name, letters) = name == "" ? "" : "\(name):letters:\(letters)"
 func accountTitle(name) = count(name) > 20 ? substring(name, 0, 17) + "..." : name

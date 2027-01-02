@@ -18,6 +18,9 @@
     }
   },
   "scenarios": {
+    "rtl": {
+      "direction": "rtl"
+    },
     "otherSession": {
       "state": {
         "data": {

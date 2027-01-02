@@ -28,6 +28,13 @@ test "back removes auth on initial steps when other accounts exist and confirms 
     expectCall("auth.removeAuth", count: 1)
 }
 
+test "right to left keeps the number to confirm in its order" {
+    scenario("rtl")
+    set(data: ["ready": true, "stage": "phoneEntry", "hasOtherAccounts": false, "proxyReady": true, "probeFailed": false, "proxyHasServers": false, "proxyEnabled": false, "proxyHasActiveServer": false, "proxyConnection": "online", "languageTitle": "", "languageCode": "", "prompt": ["id": 1, "kind": "confirmPhone", "value": "14155550100"]])
+    handle("change", args: ["data"])
+    expectCall("ui.confirm", args: ["phoneConfirmed", nil, "Is " + fromCodepoints([8206]) + "+1 415 555 0100 your phone number?", "Yes", false, "No"])
+}
+
 test "proxy visibility and suggested language button follow shell state" {
     set(data: ["ready": true, "stage": "phoneEntry", "hasOtherAccounts": false, "proxyReady": true, "probeFailed": false, "proxyHasServers": false, "proxyEnabled": false, "proxyHasActiveServer": false, "proxyConnection": "online", "languageTitle": "", "languageCode": "", "prompt": ["id": 0, "kind": "", "value": ""]])
     expect(!element("proxy").exists)

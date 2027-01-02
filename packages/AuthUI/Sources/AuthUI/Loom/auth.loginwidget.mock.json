@@ -37,6 +37,9 @@
     "emoji": {}
   },
   "scenarios": {
+    "rtl": {
+      "direction": "rtl"
+    },
     "codes": {
       "state": {
         "prompt": {

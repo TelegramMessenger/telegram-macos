@@ -44,6 +44,11 @@ test "phone consent bolds the site and the number and keeps their markdown liter
     expect(phoneConsentRuns("**x** [y](z)", "")[0] == ["text": "**x** [y](z)", "bold": true])
 }
 
+test "right to left keeps the number of the phone consent in its order" {
+    scenario("rtl")
+    expect(phoneConsentRuns("example.com", "+1 415 555 0100")[2].text == fromCodepoints([8206]) + "+1 415 555 0100")
+}
+
 test "phone consent asks before accepting and shares only on allow" {
     set(
         accountId: "a",

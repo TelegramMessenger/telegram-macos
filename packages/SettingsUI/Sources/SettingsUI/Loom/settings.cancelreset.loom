@@ -29,6 +29,7 @@ state refused = false
 state button = ["loading": false]
 
 func shownPhone() = app.formatPhone(startsWith(phone, "+") ? phone : "+" + phone)
+func sentencePhone() = (env.rtl ? fromCodepoints([8206]) : "") + shownPhone()
 func timeout() = info.next == nil || info.timeout == nil ? -1 : max(0, info.timeout)
 func countdownStart() = timeout() < 0 ? 0.0 : info.receivedAt
 func left() = timeout() < 0 ? -1 : max(0, timeout() - elapsed)
@@ -39,7 +40,7 @@ func option() = info.next == nil ? (info.type == "call" ? l10n("Login.PhoneDiale
     : left() < 0 ? l10n("Login.SendSmsIfNotReceivedAppCode")
     : left() > 0 ? (info.next == 1 ? clock("Login.willCall") : info.next == 0 ? clock("Login.willSendSms") : fallback())
     : fallback()
-func footer() = option() == "" ? l10n("CancelResetAccount.TextSMS", shownPhone()) : l10n("CancelResetAccount.TextSMS", shownPhone()) + "\n\n" + option()
+func footer() = option() == "" ? l10n("CancelResetAccount.TextSMS", sentencePhone()) : l10n("CancelResetAccount.TextSMS", sentencePhone()) + "\n\n" + option()
 
 on appear() {
     emit("change", "info")
@@ -117,7 +118,7 @@ on primary() {
                 ui.focus("code")
             } else {
                 ui.done()
-                ui.info(l10n("CancelResetAccount.Success", shownPhone()))
+                ui.info(l10n("CancelResetAccount.Success", sentencePhone()))
             }
         } catch err {
             if err != "cancelled" {

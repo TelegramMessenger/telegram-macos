@@ -22,6 +22,9 @@
     }
   },
   "scenarios": {
+    "rtl": {
+      "direction": "rtl", "libraries": {"app.formatPhone": {"value": "+1 415 555 0100"}}
+    },
     "shortQr": {
       "width": 640,
       "height": 360,

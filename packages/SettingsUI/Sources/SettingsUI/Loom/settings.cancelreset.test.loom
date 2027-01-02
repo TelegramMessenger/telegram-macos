@@ -4,6 +4,11 @@ test "the code goes to the formatted number" {
     expect(shownPhone() == "+1 (202) 555-0123")
 }
 
+test "right to left keeps the number in the sentence in its order" {
+    scenario("rtl")
+    expect(contains(footer(), fromCodepoints([8206]) + "+1 (202) 555-0123"))
+}
+
 test "the wait for an SMS counts minutes and padded seconds" {
     set(info: ["hash": "", "length": nil, "type": "other", "next": 0, "timeout": 59, "receivedAt": 0])
     expect(option() == "Sending you an SMS in 0:59")

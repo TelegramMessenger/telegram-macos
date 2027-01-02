@@ -24,7 +24,7 @@ func infoSpans(text) = markdown.spans(text, ["base": ["size": 13.5, "weight": "r
 VStack(spacing: 0) {
     if data.ready {
         AuthHeader(title: l10n("Login.New.Reset.Header"), animation: "lottie:keychain:once", centered: true)
-        RichLabel(spans: infoSpans(l10n("Login.New.Reset.Info", data.number, l10n(remaining() > 0 ? "Login.New.Reset.WillAble" : "Login.New.Reset.Able")))).textAlign(.center).padding(top: 10)
+        RichLabel(spans: infoSpans(l10n("Login.New.Reset.Info", (env.rtl ? fromCodepoints([8206]) : "") + data.number, l10n(remaining() > 0 ? "Login.New.Reset.WillAble" : "Login.New.Reset.Able")))).textAlign(.center).padding(top: 10).id("info")
         RichLabel(spans: timer(remaining())).opacity(remaining() > 0 ? 1 : 0).padding(top: 20).id("countdown")
         AuthButton(title: l10n("Login.New.Reset.Button"), enabled: remaining() <= 0, loading: data.resetting == true)
             .busy(data.resetting == true).margin(top: 20).id("reset")

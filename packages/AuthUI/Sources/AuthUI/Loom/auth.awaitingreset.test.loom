@@ -3,6 +3,11 @@ test "the reset button starts the reset once it is allowed" {
     expectCall("auth.requestReset", count: 1)
 }
 
+test "right to left keeps the number of the reset message in its order" {
+    scenario("rtl")
+    expect(contains(element("info").text, fromCodepoints([8206]) + "+1 555 0100"))
+}
+
 test "the reset button waits while the account is reset and ignores taps" {
     scenario("resetting")
     tap("reset")

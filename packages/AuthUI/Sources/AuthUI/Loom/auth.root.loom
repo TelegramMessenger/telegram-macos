@@ -81,7 +81,7 @@ on change(name) {
             lastPromptId = data.prompt.id
             if data.prompt.kind == "confirmPhone" {
                 pendingPhone = data.prompt.value
-                ui.confirm("phoneConfirmed", nil, l10n("Auth.Login.ConfirmPhone", app.formatPhone(pendingPhone)), l10n("Alert.Yes"), false, l10n("Alert.NO"))
+                ui.confirm("phoneConfirmed", nil, l10n("Auth.Login.ConfirmPhone", (env.rtl ? fromCodepoints([8206]) : "") + app.formatPhone(pendingPhone)), l10n("Alert.Yes"), false, l10n("Alert.NO"))
             } else if data.prompt.kind == "alreadyAuthorized" {
                 pendingAccountId = data.prompt.value
                 askAlreadyAuthorized()
