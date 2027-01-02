@@ -445,7 +445,7 @@ impl<'a> TrueType<'a> {
             return Some(glyph);
         }
         match self.maps.first() {
-            Some((_, map)) => map.lookup(code, budget),
+            Some((_, map)) => Some(map.lookup(code, budget).unwrap_or(0)),
             None => Some(code),
         }
     }
