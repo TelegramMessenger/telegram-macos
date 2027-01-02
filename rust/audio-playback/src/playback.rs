@@ -318,6 +318,7 @@ pub struct Playback {
     base_rate: f64,
     session: Option<u64>,
     position: Option<PlayerStatus>,
+    showing_fetch: bool,
     current: Option<usize>,
     tracks: Vec<Track>,
     played: Vec<u64>,
@@ -339,6 +340,7 @@ impl Playback {
             base_rate: rate,
             session: None,
             position: None,
+            showing_fetch: false,
             current: None,
             tracks: Vec::new(),
             played: Vec::new(),
@@ -434,7 +436,15 @@ impl Playback {
                 }
             }
         }
-        let others: Vec<usize> = (0..self.tracks.len()).filter(|&i| i != current).collect();
+        let index = self.shuffled_index(choice, true)?;
+        if forward {
+            self.played.push(self.tracks[current].id);
+        }
+        Some(index)
+    }
+
+    fn shuffled_index(&mut self, choice: usize, wrap: bool) -> Option<usize> {
+        let others: Vec<usize> = (0..self.tracks.len()).filter(|&i| Some(i) != self.current).collect();
         let history: HashSet<u64> = self.played.iter().copied().collect();
         let mut candidates: Vec<usize> = others
             .iter()
@@ -442,11 +452,11 @@ impl Playback {
             .filter(|&i| !history.contains(&self.tracks[i].id))
             .collect();
         if candidates.is_empty() {
+            if !wrap || others.is_empty() {
+                return None;
+            }
             self.played.clear();
             candidates = others;
-        }
-        if forward {
-            self.played.push(self.tracks[current].id);
         }
         Some(candidates[choice % candidates.len()])
     }
@@ -484,7 +494,7 @@ impl Playback {
             };
             return self.select(preferred.unwrap_or(default_index), request);
         }
-        if selecting
+        if (selecting || self.phase == Phase::Waiting)
             && let Some(preferred) = preferred
             && preferred < self.tracks.len()
         {
@@ -514,7 +524,10 @@ impl Playback {
             return self.complete_session(request);
         }
         if self.order == OrderState::Random {
-            return self.select(choice % self.tracks.len(), request);
+            return match self.shuffled_index(choice, self.repeat == RepeatState::Circle) {
+                Some(index) => self.select(index, request),
+                None => self.complete_session(request),
+            };
         }
         let ids: HashSet<u64> = self.tracks.iter().map(|t| t.id).collect();
         let normal = self.order == OrderState::Normal;
@@ -542,6 +555,7 @@ impl Playback {
         }
         self.session = Some(request);
         self.position = None;
+        self.showing_fetch = false;
         self.phase = Phase::Completing;
         self.subscription = None;
         vec![
@@ -556,6 +570,7 @@ impl Playback {
         let notify = self.session.is_some() && self.phase.status() != Status::Stopped;
         self.session = Some(request);
         self.position = None;
+        self.showing_fetch = false;
         self.phase = Phase::Stopped;
         let mut effects = vec![Effect::Detach];
         if notify {
@@ -679,6 +694,9 @@ impl Playback {
             return StepResult { accepted: false, cancel_pending: false, effects: Vec::new() };
         }
 
+        if matches!(event, Event::Ended) && self.status() == Status::Paused {
+            return StepResult { accepted: false, cancel_pending: false, effects: Vec::new() };
+        }
         if matches!(event, Event::Ended) && self.pending && source.is_some() && source == self.session {
             self.pending_end = source;
             return StepResult { accepted: true, cancel_pending: false, effects: Vec::new() };
@@ -862,6 +880,7 @@ impl Playback {
                         Some(Vec::new())
                     } else {
                         self.position = Some(status);
+                        self.showing_fetch = false;
                         Some(vec![
                             Effect::Display(status.audio_state()),
                             Effect::Timer(status.moves()),
@@ -892,6 +911,7 @@ impl Playback {
                 if self.position.is_some_and(PlayerStatus::moves) {
                     Some(Vec::new())
                 } else {
+                    self.showing_fetch = true;
                     Some(vec![Effect::Display(DisplayState::Fetching(progress))])
                 }
             }
@@ -903,7 +923,12 @@ impl Playback {
                 if current + 1 < self.tracks.len() {
                     indices.push(current + 1);
                 }
-                vec![Effect::Prefetch(indices)]
+                if std::mem::take(&mut self.showing_fetch) {
+                    let state = self.position.map_or(DisplayState::Waiting, PlayerStatus::audio_state);
+                    vec![Effect::Display(state), Effect::Prefetch(indices)]
+                } else {
+                    vec![Effect::Prefetch(indices)]
+                }
             }),
             Event::BeginPending
             | Event::ResolvePendingFailed
