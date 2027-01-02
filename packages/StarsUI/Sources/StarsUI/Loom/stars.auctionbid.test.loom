@@ -310,3 +310,17 @@ test "a bid without an answer lets the window close after 30 seconds and is not 
     handle("close")
     expectCall("ui.done", count: 1)
 }
+
+test "a refused bid moves the keyboard back to the bid" {
+    set(custom: true, data: ["round": 1, "balance": 4000, "myMinimum": 700, "myBid": 0])
+    type("customAmount", "125")
+    type("customAmount", ",")
+    type("customAmount", "5")
+    handle("submit", args: ["customAmount"])
+    expectCall("ui.shake", args: ["customAmount"], count: 1)
+    expectCall("ui.focus", args: ["customAmount"], count: 1)
+    type("customAmount", "100")
+    handle("submit", args: ["customAmount"])
+    expectCall("ui.shake", args: ["customAmount"], count: 2)
+    expectCall("ui.focus", args: ["customAmount"], count: 2)
+}

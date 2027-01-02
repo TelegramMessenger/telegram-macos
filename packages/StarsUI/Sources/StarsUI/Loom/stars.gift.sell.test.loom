@@ -299,3 +299,21 @@ test "a price written another way but equal to the opening one is not a change" 
     handle("input", args: ["amount", "2.6"])
     expect(hasDraft())
 }
+
+test "a refused sale price moves the keyboard back to the price" {
+    handle("input", args: ["amount", "125,5"])
+    handle("submit", args: ["amount"])
+    expectCall("ui.shake", args: ["amount"], count: 1)
+    expectCall("ui.focus", args: ["amount"], count: 1)
+}
+
+test "a listing price that changed while confirming moves the keyboard back to the price" {
+    scenario("listing")
+    set(confirmsListing: true, starsMax: 500)
+    handle("primary")
+    set(starsMax: 499)
+    handle("save", args: [500, "stars"])
+    expectCall("ui.shake", args: ["amount"], count: 1)
+    expectCall("ui.focus", args: ["amount"], count: 1)
+    expectCall("gifts.listForSale", count: 0)
+}

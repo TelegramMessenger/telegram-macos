@@ -157,6 +157,7 @@ on primary() {
         let neededStars = starsRequired(currency, value, messageFee)
         if !validAmount(value) {
             ui.shake("amount")
+            ui.focus("amount")
         } else if !balancesKnown() {
             return
         } else if currency == "TON" && value > tonBalance() {

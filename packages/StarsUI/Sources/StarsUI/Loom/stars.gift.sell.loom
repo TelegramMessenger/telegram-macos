@@ -146,6 +146,7 @@ on primary() {
         let quote = quoteFor(amountText, currency)
         if quote.amount == nil {
             ui.shake("amount")
+            ui.focus("amount")
         } else if currency == opened[1] && quote.amount == listedAmount() {
             ui.done()
         } else if confirmsListing {
@@ -160,6 +161,7 @@ on save(amount, saleCurrency) {
     if !submitted {
         if saleCurrency != currency || quoteFor(amountText, currency).amount != amount {
             ui.shake("amount")
+            ui.focus("amount")
             return
         }
         acceptedText = amountText
