@@ -74,3 +74,90 @@ fn rows_over_the_largest_output_are_refused() {
     assert_eq!(rows(&[0x83], 16, most / 2 + 1, Scheme::Plain, 1), []);
     assert_eq!(rows(&[0x83], 8 * most, usize::MAX, Scheme::Plain, 1), []);
 }
+
+#[test]
+fn plain_rows_spanning_word_boundaries_match_expected_bits() {
+    let pack = |bits: &str| {
+        let mut bytes = vec![0u8; bits.len().div_ceil(8)];
+        for (i, b) in bits.bytes().enumerate() {
+            if b == b'1' {
+                bytes[i / 8] |= 1 << (7 - i % 8);
+            }
+        }
+        bytes
+    };
+    let white_codes = [
+        (0usize, "00110101"),
+        (1, "000111"),
+        (2, "0111"),
+        (3, "1000"),
+        (4, "1011"),
+        (5, "1100"),
+        (6, "1110"),
+        (7, "1111"),
+        (63, "00110100"),
+    ];
+    let white_code = |run: usize| white_codes.iter().find(|&&(r, _)| r == run).unwrap().1;
+    let black_codes = [
+        (1usize, "010"),
+        (2, "11"),
+        (3, "10"),
+        (4, "011"),
+        (5, "0011"),
+        (6, "0010"),
+        (7, "00011"),
+        (63, "000001100111"),
+    ];
+    let black_code = |run: usize| black_codes.iter().find(|&&(r, _)| r == run).unwrap().1;
+    for width in [199usize, 200, 201, 255, 256, 257] {
+        let mut encoded = String::new();
+        let mut expected = vec![0u8; width.div_ceil(8)];
+        let mut x = 0usize;
+        let mut idx = 0usize;
+        while x < width {
+            let rem = width - x;
+            let wrun = if rem <= 7 {
+                rem
+            } else if idx % 3 == 0 && rem >= 63 {
+                63
+            } else {
+                2
+            };
+            encoded.push_str(white_code(wrun));
+            x += wrun;
+            if x >= width {
+                break;
+            }
+            let rem = width - x;
+            let brun = if rem <= 7 {
+                rem
+            } else if idx % 5 == 0 && rem >= 63 {
+                63
+            } else {
+                3
+            };
+            encoded.push_str(black_code(brun));
+            for p in x..x + brun {
+                expected[p / 8] |= 1 << (7 - p % 8);
+            }
+            x += brun;
+            idx += 1;
+        }
+        assert_eq!(x, width);
+        let source = pack(&encoded);
+        assert_eq!(rows(&source, width, 1, Scheme::Plain, 1), expected, "width {width}");
+    }
+}
+
+#[test]
+fn read_leaves_buffer_untouched_when_alignment_fails() {
+    for (width, alignment, source) in [(1usize, 8usize, [0x01u8]), (2, 16, [0x01])] {
+        for scheme in [Scheme::Plain, Scheme::Lines { is_compared: false }] {
+            let layout = Layout { scheme, alignment };
+            let mut reader = FaxReader::new(source, width, layout, || false);
+            let mut buf = vec![0xAAu8; width.div_ceil(8)];
+            assert_eq!(reader.read(&mut buf), 0, "w={width} a={alignment}");
+            assert!(buf.iter().all(|&b| b == 0xAA), "mutated w={width} a={alignment}");
+        }
+    }
+}
