@@ -394,6 +394,17 @@ impl Scene<'_, '_> {
             groups.push((binding, Some(members)));
         }
         groups.push((clone_binding(&placement.material), None));
+        let mut tints = Vec::new();
+        if groups.len() == 1
+            && placement.material.is_none()
+            && let Some(found) = material::face_colors(&self.stage, node, &taken)
+        {
+            groups.clear();
+            for (color, members) in found {
+                groups.push((None, Some(members)));
+                tints.push(color);
+            }
+        }
         let plain = |primvar: &Primvar| {
             primvar.indices.is_none() && matches!(primvar.interpolation, Interpolation::Vertex | Interpolation::Absent)
         };
@@ -411,7 +422,7 @@ impl Scene<'_, '_> {
             _ => None,
         };
         let mut points: Vec<Vec3> = Vec::new();
-        for (binding, members) in groups {
+        for (at, (binding, members)) in groups.into_iter().enumerate() {
             let mut corners: Vec<Corner> = Vec::new();
             if let Some(indices) = direct {
                 let normal_present = normals.interpolation == Interpolation::Vertex;
@@ -464,7 +475,10 @@ impl Scene<'_, '_> {
             if corners.is_empty() {
                 continue;
             }
-            let material = self.material_index(node, binding.as_ref(), double_sided)?;
+            let material = match tints.get(at) {
+                Some(&color) => material::unbound(color, double_sided, &mut self.assembly)?,
+                None => self.material_index(node, binding.as_ref(), double_sided)?,
+            };
             self.assembly.add(&source, &corners, &transform, material)?;
         }
         Ok(())

@@ -340,6 +340,23 @@ def Mesh "M" {
 }
 
 #[test]
+fn a_mesh_with_a_display_colour_for_each_face_shows_them() {
+    let colours = |colours: &str, indices: &str| {
+        let text = format!(
+            "#usda 1.0\ndef Mesh \"A\" {{\n int[] faceVertexCounts = [4, 3, 3]\n int[] faceVertexIndices = [0,1,2,3, 0,1,4, 1,2,4]\n point3f[] points = [(0,0,0), (1,0,0), (1,1,0), (0,1,0), (0,0,1)]\n color3f[] primvars:displayColor = {colours} (\n interpolation = \"uniform\"\n )\n{indices}}}\n"
+        );
+        let payload = read(text.as_bytes(), "usda", Limits::STANDARD, &NoResources).expect("model");
+        let shown =
+            payload.meshes.iter().map(|mesh| (payload.materials[mesh.material as usize].color, mesh.indices.len() / 3));
+        shown.collect::<Vec<_>>()
+    };
+    let expected = [([1.0, 0.0, 0.0, 1.0], 3), ([0.0, 0.0, 1.0, 1.0], 1)];
+    assert_eq!(colours("[(1,0,0), (0,0,1), (1,0,0)]", ""), expected);
+    assert_eq!(colours("[(1,0,0), (0,0,1)]", " int[] primvars:displayColor:indices = [0, 1, 0]\n"), expected);
+    assert_eq!(colours("[(1,0,0), (0,0,1)]", ""), [([1.0; 4], 4)]);
+}
+
+#[test]
 fn a_mesh_without_a_material_has_its_display_colour() {
     let mesh = |name: &str, extra: &str| {
         format!(
