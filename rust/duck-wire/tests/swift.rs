@@ -136,3 +136,101 @@ fn fields_and_limits() {
         assert!(out.is_empty());
     }
 }
+
+fn ordinary_messages() -> [Message; 4] {
+    [
+        Message::Hello {
+            version: 1,
+            width: 242,
+            height: 242,
+            slots: 3,
+            color_space: ColorSpace::DisplayP3,
+        },
+        Message::Welcome {
+            version: 1,
+            oldest: 1,
+            status: WelcomeStatus::Ok,
+            slots: 3,
+            width: 242,
+            height: 242,
+            slot_bytes: 242 * 242 * 4,
+            converts: true,
+        },
+        Message::Render {
+            sequence: 7,
+            slot: 1,
+            width: 242,
+            height: 242,
+            style: 2,
+            pose: "chat-🦆".into(),
+            sample: 12.5,
+            dim: 0.25,
+            look_x: 0.1,
+            look_y: -0.1,
+            adds: vec![
+                Add {
+                    name: "beak:closed".into(),
+                    value: -1.0,
+                },
+                Add {
+                    name: "eye.L:closed_t".into(),
+                    value: 0.5,
+                },
+            ],
+        },
+        Message::Rendered {
+            sequence: 7,
+            slot: 1,
+            status: RenderStatus::Ok,
+            width: 242,
+            height: 242,
+            converted: true,
+            beak: Some([0.5, 0.25]),
+            micros: 1234,
+        },
+    ]
+}
+
+#[test]
+fn validates_the_ordinary_stream_split_at_every_offset() {
+    let messages = ordinary_messages();
+    for message in &messages {
+        assert_eq!(decode(&encode(message)[4..]).as_ref(), Some(message));
+    }
+    let stream: Vec<_> = messages.iter().flat_map(encode).collect();
+    for split in 0..=stream.len() {
+        let mut framer = Framer::default();
+        let mut out = Vec::new();
+        framer.feed_validated(&stream[..split], &mut out);
+        framer.feed_validated(&stream[split..], &mut out);
+        assert_eq!(out, stream, "split at {split}");
+        assert!(!framer.broken());
+    }
+}
+
+#[test]
+fn validates_the_ordinary_stream_one_byte_at_a_time() {
+    let stream: Vec<_> = ordinary_messages().iter().flat_map(encode).collect();
+    let mut framer = Framer::default();
+    let mut out = Vec::new();
+    for byte in stream.chunks(1) {
+        framer.feed_validated(byte, &mut out);
+    }
+    assert_eq!(out, stream);
+    assert!(!framer.broken());
+}
+
+#[test]
+fn a_valid_render_waits_until_its_last_byte() {
+    let frame = encode(&ordinary_messages()[2]);
+    let mut framer = Framer::default();
+    let mut out = Vec::new();
+    for chunk in [&frame[..0], &frame[..3], &frame[3..frame.len() - 1]] {
+        framer.feed_validated(chunk, &mut out);
+        assert!(out.is_empty());
+        assert!(!framer.broken());
+    }
+    framer.feed_validated(&frame[frame.len() - 1..], &mut out);
+    assert_eq!(out, frame);
+    assert!(!framer.broken());
+}
