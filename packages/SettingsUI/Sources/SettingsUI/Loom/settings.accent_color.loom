@@ -31,6 +31,7 @@ state hexText = "#"
 state tokens = [:]
 state modalSize = nil
 state opened = nil
+state closing = false
 state unsaved = false from ui.unsaved(hasDraft())
 
 func modes(messages) = messages ? [l10n("Appearance.Theme.Accent"), l10n("Appearance.Theme.Accent.Messages")] : [l10n("Appearance.Theme.Accent")]
@@ -119,8 +120,11 @@ on key(name) {
 }
 on primary() {
     if parseAccentIncomplete() { ui.shake("colors.hex"); return }
+    if closing { return }
+    closing = true
     ui.publish("save")
-    await time.sleep(100)
+    try { await time.sleep(100) } catch _ {}
+    closing = false
     ui.done()
 }
 on willDisappear() { time.cancelAwaits() }

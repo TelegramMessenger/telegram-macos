@@ -29,6 +29,7 @@ state recipients = []
 state contactLabel = ""
 state nonContactLabel = ""
 state deletedShortcut = nil
+state asking = false
 state changed = false
 state saving = nil
 state unsaved = false from ui.unsaved(changed)
@@ -157,7 +158,13 @@ on menu(id) {
 }
 
 on shortcutRemoved(id) {
-    let answer = id != nil && id == shortcut().id ? await ui.ask(removals.businessMessage(l10n(barTitle))) : nil
+    if asking { return }
+    var answer = nil
+    if id != nil && id == shortcut().id {
+        asking = true
+        try { answer = await ui.ask(removals.businessMessage(l10n(barTitle))) } catch _ {}
+        asking = false
+    }
     if answer?.ok && id == shortcut().id {
         business.deleteQuickReplies([id])
         deletedShortcut = id
