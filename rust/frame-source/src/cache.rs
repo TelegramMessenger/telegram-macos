@@ -107,8 +107,14 @@ impl FrameCache {
             let step = surface.step.max(1);
             let mut frame = start;
             let mut all_present = true;
+            let mut key = CacheKey {
+                source: source.to_owned(),
+                width: *width,
+                height: *height,
+                frame,
+            };
             while frame < end {
-                let key = CacheKey { source: source.to_owned(), width: *width, height: *height, frame };
+                key.frame = frame;
                 if !self.entries.contains_key(&key) {
                     all_present = false;
                     break;
