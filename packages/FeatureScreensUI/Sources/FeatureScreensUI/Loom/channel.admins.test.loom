@@ -147,6 +147,19 @@ test "refused author profiles go back and keep the signatures" {
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
 }
 
+test "turning off signatures clears author profiles and follows the next administrator change" {
+    set(peerId: "10", data: ["kind": "channel", "broadcast": true, "canChangeInfo": true, "signed": true, "showProfile": true, "admins": []])
+    handle("toggle", args: ["sign"])
+    expectCall("channelAdmins.setSignatures", args: ["10", false, false], count: 1)
+    set(data: ["kind": "channel", "broadcast": true, "canChangeInfo": true, "signed": false, "showProfile": false, "admins": []])
+    handle("change", args: ["data"])
+    handle("change", args: ["data"])
+    expect(!signed() && !element("show").exists)
+    set(data: ["kind": "channel", "broadcast": true, "canChangeInfo": true, "signed": true, "showProfile": false, "admins": []])
+    handle("change", args: ["data"])
+    expect(signed() && element("show").exists && !showOn(localShow, data.showProfile))
+}
+
 test "signatures follow another administrator once a change of this page is confirmed" {
     set(peerId: "10", data: ["kind": "channel", "broadcast": true, "canDelete": false, "memberCount": nil, "antispamMinSize": 100, "antispamOn": false, "canAdd": false, "canChangeInfo": true, "creator": false, "accountId": "2", "signed": false, "showProfile": false, "admins": []])
     handle("change", args: ["data"])
