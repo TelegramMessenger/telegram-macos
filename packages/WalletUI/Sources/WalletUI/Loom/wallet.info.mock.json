@@ -2,6 +2,7 @@
   "state": {"dailyLimit": 3, "facts": {"unitsPerGram": 0, "currencySymbol": ""}},
   "scenarios": {
     "firstGrams": {"state": {"mode": "firstGrams", "facts": {"unitsPerGram": 2.15, "currencySymbol": "$"}}},
-    "gram": {"state": {"mode": "gram"}}
+    "gram": {"state": {"mode": "gram"}},
+    "longTitle": {"strings": {"Wallet.InfoController.BlockchainVerified": "Every payment is verified by the blockchain"}}
   }
 }
