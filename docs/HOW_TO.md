@@ -64,7 +64,7 @@ Read: [engine/telegram-api.md](loom/engine/telegram-api.md) (delivery modes, sou
 
 1. Check out the metadata of libphonenumber with `git submodule update --init -- submodules/telegram-ios`, or name another copy of its `submodules/libphonenumber/Sources` with `--metadata <folder>`.
 2. Run `python3 -B tools/phone-numbers` and commit `rust/phone-numbers/src/table.rs`. Never edit it by hand. `--check` only compares.
-3. Add a sample for every new calling code to `PhoneNumberSamples.swift`. Prove: `swift test --package-path packages/Strings --filter PhoneNumbersTests` after `rust/app/build.sh`, and `cargo test -p telegram-phone-numbers` in `rust/`.
+3. Add a sample for every new calling code to `rust/phone-numbers/tests/samples.txt`. Prove: `cargo test -p telegram-phone-numbers` in `rust/`, and `swift test --package-path packages/Strings --filter PhoneNumbersTests` after `rust/app/build.sh`.
 
 ## Fix a UI bug in a Loom screen
 
