@@ -1,3 +1,6 @@
+use std::collections::HashSet;
+use std::hash::{BuildHasherDefault, Hasher};
+
 use telegram_characters::canonical;
 use telegram_isolated_payload::{Reader, Writer};
 
@@ -7,6 +10,47 @@ const MESSAGE: usize = 1 << 20;
 const PAGE: usize = 4 << 20;
 
 pub type Parameters<'a> = Vec<(&'a str, &'a str)>;
+
+/// Multiply-rotate hasher over 8-byte words for the per-message key sets; they never outlive a decode.
+#[derive(Default)]
+struct KeyHasher(u64);
+
+const MULTIPLIER: u64 = 0x517c_c1b7_2722_0a95;
+
+impl KeyHasher {
+    #[inline(always)]
+    fn add(&mut self, word: u64) {
+        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(MULTIPLIER);
+    }
+}
+
+impl Hasher for KeyHasher {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        let mut words = bytes.chunks_exact(8);
+        for word in &mut words {
+            self.add(u64::from_le_bytes(word.try_into().unwrap_or_default()));
+        }
+        let rest = words.remainder();
+        if !rest.is_empty() {
+            let mut tail = [0_u8; 8];
+            tail[..rest.len()].copy_from_slice(rest);
+            self.add(u64::from_le_bytes(tail) ^ ((rest.len() as u64) << 56));
+        }
+    }
+
+    #[inline]
+    fn write_u8(&mut self, byte: u8) {
+        self.add(u64::from(byte));
+    }
+
+    #[inline]
+    fn finish(&self) -> u64 {
+        (self.0 ^ (self.0 >> 32)).wrapping_mul(MULTIPLIER)
+    }
+}
+
+type Keys<'a> = HashSet<std::borrow::Cow<'a, str>, BuildHasherDefault<KeyHasher>>;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Viewport {
@@ -102,7 +146,7 @@ fn duration(r: &mut Reader<'_>) -> Option<f64> {
 fn strings<'a>(r: &mut Reader<'a>) -> Option<Parameters<'a>> {
     let count = r.count(4096)?;
     let mut entries = Vec::with_capacity(count);
-    let mut keys = std::collections::HashSet::with_capacity(count);
+    let mut keys = Keys::with_capacity_and_hasher(count, BuildHasherDefault::default());
     for _ in 0..count {
         let key = r.text(FIELD)?;
         if !keys.insert(canonical(key)) {
