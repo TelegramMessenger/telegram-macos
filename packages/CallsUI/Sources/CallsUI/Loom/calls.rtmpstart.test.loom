@@ -42,3 +42,13 @@ test "the start button works once the address and the key are there" {
     advance(1)
     expect(button.enabled == true)
 }
+
+test "a failed request can be asked again for the same chat" {
+    scenario("failed")
+    tap("try_again")
+    handle("retry")
+    advance(50)
+    expectCall("rtmp.credentials", args: [42], count: 2)
+    set(credentials: ["reference": "ref-2", "keyLength": 44])
+    expect(element("server-url").exists && !element("try_again").exists)
+}
