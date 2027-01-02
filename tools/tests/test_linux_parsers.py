@@ -380,7 +380,7 @@ exit {code}
             report = root / "DemoTests.xml"
             for path in tool.reports(report):
                 path.write_bytes(b"active report")
-            entry = {"package": "Demo", "suite": "DemoTests", "webp": True, "loom_media": True, "tlottie": True}
+            entry = {"package": "Demo", "suite": "DemoTests", "webp": True, "loom_media": True}
             with mock.patch.object(tool, "ROOT", root), mock.patch.object(tool.subprocess, "run", side_effect=AssertionError("started a build")):
                 with self.assertRaises(SystemExit) as stopped:
                     tool.run(entry, root, [])
@@ -673,7 +673,7 @@ class SubmoduleTests(unittest.TestCase):
             for args, needs in cases:
                 with self.subTest(args=args), mock.patch("sys.argv", ["test-linux-parsers", "--submodules", *args]), mock.patch("builtins.print") as output:
                     self.assertEqual(tool.main(), 0)
-                    self.assertEqual(output.call_args_list, [mock.call("packages/Loom")] if needs else [])
+                    self.assertEqual(output.call_args_list, [mock.call("packages/Loom\nsubmodules/tlottie")] if needs else [])
 
     def test_bridge_runs_once_on_host_before_link_and_propagates_failure(self):
         args = ["test-linux-parsers", "--prefix", "container", "ContentDigestTests", "BoundedInflateTests", "PictureCompressionTests"]
@@ -685,6 +685,7 @@ class SubmoduleTests(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "git submodule update --init -- packages/Loom"):
                     tool.main()
             crate.touch()
+            (root / "submodules/tlottie/src").mkdir(parents=True)
             script = root / "rust/app/build.sh"
             cases = [(args, False, ["bridge", "ContentDigestTests", "BoundedInflateTests", "PictureCompressionTests"]),
                      ([*args[:3], "DraftSavesTests", "AlbumGeometryTests"], False, ["DraftSavesTests", "bridge", "AlbumGeometryTests"]),
