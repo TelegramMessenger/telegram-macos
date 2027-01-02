@@ -78,7 +78,7 @@ on linkAction(id) {
     if id == "copy" { emit("copy") }
     else if id == "share" && canShare() { ui.share(details.invite.url) }
     else if id == "qr" && canShare() { ui.modal("invite.qr", ["link": details.invite.url, "isChannel": isChannel], "qrClosed") }
-    else if id == "edit" && !details.invite.revoked && !details.invite.permanent {
+    else if id == "edit" && !details.invite.revoked && !details.invite.permanent && !revoking {
         ui.forward("invite.edit", ["peerId": peerId, "invite": details.invite], "edited")
     }
     else if id == "revoke" && !details.invite.revoked && !details.admin.bot && !revoking {
