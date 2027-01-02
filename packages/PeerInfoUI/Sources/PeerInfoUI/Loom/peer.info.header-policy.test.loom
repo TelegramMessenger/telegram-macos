@@ -262,6 +262,18 @@ test "Channel owner More retains the shortcuts and follows desktop profile order
     expect(result.buttons[3].subItems[8].text == "Leave channel" && result.buttons[3].subItems[8].destruct)
 }
 
+test "Basic group admins can leave from More when all three tiles are occupied" {
+    handle("commands", args: [["directory": true, "profile": true, "group": true, "groupArguments": true, "member": true,
+        "groupCache": true, "manageable": true, "muted": false, "voiceChat": true]])
+    handle("buttons", args: [["plan": result, "profile": true, "runnable": ["mute", "manage", "basicVoiceChat", "leave"]]])
+    expect(result.buttons[2].action == "basicVoiceChat" && result.buttons[3].action == "more")
+    expect(last(result.buttons[3].subItems).action == "leave" && last(result.buttons[3].subItems).text == "Leave group")
+    handle("commands", args: [["directory": true, "group": true, "groupArguments": true, "member": false, "muted": false]])
+    expect(count(where(result.actions, "id", "leave")) == 0)
+    handle("commands", args: [["directory": true, "group": true, "groupArguments": true, "member": true, "muted": false]])
+    expect(result.actions[1].id == "leave" && result.order.menu == [])
+}
+
 test "Supergroup admin can edit archived stories without post rights" {
     handle("commands", args: [["directory": true, "profile": true, "channel": true, "supergroup": true, "groupArguments": true,
         "channelCache": true, "member": true, "admin": true, "editable": true, "manageable": true, "muted": false, "editStories": true,
