@@ -1,6 +1,6 @@
 struct TIFFWriter {
     var fields: [Int: [Int]]
-    let cells: [[UInt8]]
+    var cells: [[UInt8]]
 
     init(_ width: Int, _ height: Int, samples: Int = 1, photometric: Int = 1, compression: Int = 1, rows: Int? = nil, cells: [[UInt8]]) {
         fields = [256: [width], 257: [height], 258: [Int](repeating: 8, count: samples), 259: [compression], 262: [photometric], 277: [samples], 278: [rows ?? height]]

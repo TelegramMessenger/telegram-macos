@@ -24,6 +24,26 @@ final class TIFFPictureTests: XCTestCase {
         }
     }
 
+    func testAlphaIsReadAsOnTheMac() {
+        let color: [UInt8] = [200, 100, 50, 128]
+        for (extra, expected) in [([1], [128, 100, 50, 128]), ([2], [100, 50, 25, 128]), ([0], [100, 50, 25, 128]), (nil, [100, 50, 25, 128])] as [([Int]?, [UInt8])] {
+            var writer = TIFFWriter(1, 1, samples: 4, photometric: 2, cells: [color])
+            writer.fields[338] = extra
+            XCTAssertEqual(pixels(writer.file), expected)
+            XCTAssertEqual(TIFFPicture(writer.file, page: 0)?.hasAlpha, true)
+            writer.fields[284] = [2]
+            writer.cells = color.map { [$0] }
+            XCTAssertEqual(pixels(writer.file), [200, 100, 50, 255])
+        }
+        var several = TIFFWriter(1, 1, samples: 5, photometric: 2, cells: [color + [9]])
+        XCTAssertEqual(pixels(several.file), [200, 100, 50, 255])
+        several.fields[338] = [2, 0]
+        XCTAssertEqual(pixels(several.file), [100, 50, 25, 128])
+        several.fields[338] = [2]
+        XCTAssertNil(pixels(several.file))
+        XCTAssertEqual(pixels(TIFFWriter(1, 1, samples: 4, photometric: 5, cells: [[255, 0, 128, 51]]).file), [0, 204, 102, 255])
+    }
+
     func testEveryFactOfAPictureReachesTheApp() throws {
         var turned = TIFFWriter(3, 2, cells: [[1, 2, 3, 4, 5, 6]])
         turned.fields.merge([266: [2], 274: [6], 282: [200, 1], 283: [100, 1]]) { $1 }

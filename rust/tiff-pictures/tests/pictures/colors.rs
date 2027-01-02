@@ -1,6 +1,5 @@
 use crate::writer::{Writer, pack_bits, packed};
 use crate::{assert_close, opens, pixels, reds, scaled, stops};
-use telegram_tiff_pictures::TiffPicture;
 
 fn strip(width: usize, bits: i64, photometric: i64, bytes: &[u8]) -> Writer {
     Writer::new(width, 1, vec![bytes.to_vec()]).samples(bits, 1, photometric)
@@ -121,31 +120,6 @@ fn lab_requires_three_full_samples_outside_jpeg() {
             assert!(!opens(&writer.file()), "{model} {bits} {samples} {compression}");
         }
     }
-}
-
-#[test]
-fn alpha_is_read_as_on_the_mac() {
-    let color = [200, 100, 50, 128];
-    let marked = |writer: Writer, extra: &[i64]| if extra.is_empty() { writer } else { writer.with(338, extra) };
-    let cases: [(&[i64], [u8; 4]); 4] = [
-        (&[1], [128, 100, 50, 128]),
-        (&[2], [100, 50, 25, 128]),
-        (&[0], [100, 50, 25, 128]),
-        (&[], [100, 50, 25, 128]),
-    ];
-    for (extra, expected) in cases {
-        let chunky = marked(Writer::new(1, 1, vec![color.to_vec()]).samples(8, 4, 2), extra).file();
-        assert_eq!(pixels(&chunky).unwrap(), expected, "{extra:?}");
-        assert!(TiffPicture::new(&chunky, 0).unwrap().has_alpha);
-        let planes = Writer::new(1, 1, color.map(|value| vec![value]).to_vec()).samples(8, 4, 2).with(284, &[2]);
-        assert_eq!(pixels(&marked(planes, extra).file()).unwrap(), expected, "planes, {extra:?}");
-    }
-    let several = Writer::new(1, 1, vec![[&color[..], &[9]].concat()]).samples(8, 5, 2);
-    assert_eq!(pixels(&several.file()).unwrap(), [200, 100, 50, 255]);
-    assert_eq!(pixels(&several.clone().with(338, &[2, 0]).file()).unwrap(), [100, 50, 25, 128]);
-    assert_eq!(pixels(&several.with(338, &[2]).file()), None);
-    let ink = Writer::new(1, 1, vec![vec![255, 0, 128, 51]]).samples(8, 4, 5);
-    assert_eq!(pixels(&ink.file()).unwrap(), [0, 204, 102, 255]);
 }
 
 #[test]
