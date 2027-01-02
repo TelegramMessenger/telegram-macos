@@ -138,8 +138,21 @@ impl Pcm {
             output_limit.min((self.origin + received as f64 / inputs_per_output).round() as i64);
         let first = self.output_index;
         let (input, _) = data.as_chunks::<2>();
-        if inputs_per_output < 1.0 {
+        if sample_rate == 8000
+            && channels == 1
+            && self.origin.fract() == 0.0
+            && first == self.origin as i64 + base * 2
+            && end - first == 2 * sample_count as i64
+        {
+            let start = (first - self.first_sample) as usize;
+            for (pair, &bytes) in samples[start..].as_chunks_mut::<2>().0.iter_mut().zip(input) {
+                *pair = [f32::from(i16::from_le_bytes(bytes)) / 32768.0; 2];
+            }
+            self.output_index = end;
+        } else if inputs_per_output < 1.0 {
             for index in 0..sample_count {
+                #[cfg(test)]
+                SINGLE_STEPS.set(SINGLE_STEPS.get() + 1);
                 if self.output_index >= end {
                     break;
                 }
@@ -281,9 +294,31 @@ impl Pcm {
             }
         };
         while self.output_index < output_limit && lower < sample_count {
+            #[cfg(test)]
+            SINGLE_STEPS.set(SINGLE_STEPS.get() + 1);
             let next = self.output_index + 1;
             lower = self.samples_one_by_one(input, samples, end, next, lower, &boundary);
-            lower = whole_samples(self, input, samples, end, lower, &boundary);
+            if self.input_rate == 24000 && channels == 1 && self.origin.fract() == 0.0 {
+                let pairs = ((end - self.output_index) / 2).min((sample_count - lower) / 3);
+                if pairs > 0 {
+                    let first = (self.output_index - self.first_sample) as usize;
+                    let out = &mut samples[first..first + 2 * pairs as usize];
+                    let groups = input[lower as usize..].as_chunks::<3>().0;
+                    let long_first = (self.output_index - self.origin as i64) % 2 == 0;
+                    for (dst, group) in out.as_chunks_mut::<2>().0.iter_mut().zip(groups) {
+                        let [a, b, c] = group.map(|bytes| f32::from(i16::from_le_bytes(bytes)));
+                        *dst = if long_first {
+                            [(a + b) / 65536.0, c / 32768.0]
+                        } else {
+                            [a / 32768.0, (b + c) / 65536.0]
+                        };
+                    }
+                    self.output_index += 2 * pairs;
+                    lower += 3 * pairs;
+                }
+            } else {
+                lower = whole_samples(self, input, samples, end, lower, &boundary);
+            }
         }
     }
 
@@ -377,6 +412,8 @@ impl Pcm {
                         place = first;
                         for (index, end) in (index..).zip(&mut *ends) {
                             if is_near_half(place) {
+                                #[cfg(test)]
+                                SINGLE_STEPS.set(SINGLE_STEPS.get() + 1);
                                 *end = (boundary(index) - base - lower) as u32;
                             }
                             place = place.wrapping_add(step);
@@ -479,6 +516,11 @@ fn sum(input: &[[u8; 2]]) -> i64 {
         [a, b, c] => decode(a) + decode(b) + decode(c),
         _ => input.iter().map(decode).sum(),
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    static SINGLE_STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]
@@ -586,6 +628,27 @@ mod tests {
                     (index as f64 * rate).round() as i64,
                     "{index}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn aligned_mono_blocks_use_paired_outputs() {
+        let data: Vec<_> = (0..1024_i16).flat_map(i16::to_le_bytes).collect();
+        for rate in [8000, 24000] {
+            let mut mixer = Pcm::new(None);
+            let mut scratch = Vec::new();
+            for i in 0..3 {
+                let block = PcmBlock {
+                    data: &data,
+                    channels: 1,
+                    sample_count: 1024,
+                    sample_rate: rate,
+                    pts: f64::from(i * 1024) / f64::from(rate),
+                };
+                super::SINGLE_STEPS.set(0);
+                assert!(mixer.mix_slice(block, 0.0, 16000, &mut scratch).is_some());
+                assert!(super::SINGLE_STEPS.get() <= 3, "rate {rate}");
             }
         }
     }
