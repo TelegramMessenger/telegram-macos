@@ -401,6 +401,7 @@ fn modifier_chord_order() {
             let mut active = Hold::default();
             assert_eq!(active.apply(press(pressed.modifiers[0]), Some(binding), true), Change::Nothing);
             assert_eq!(active.apply(press(pressed.modifiers[1]), Some(binding), true), Change::Began);
+            assert_eq!(active.held.modifiers, pressed.modifiers);
             for (released, remaining) in [(SHIFT, OPTION), (OPTION, SHIFT)] {
                 let mut hold = active.clone();
                 let up = Input::ModifierUp { code: released.0 };
@@ -449,6 +450,16 @@ fn overlapping_holds_end_only_after_the_last_source_releases() {
         assert!(sources.hold(Change::Ended, second));
         assert_eq!(sources.active, 0);
     }
+}
+
+#[test]
+fn releasing_the_last_source_ends_the_hold_once() {
+    let mut sources = Sources::default();
+    assert!(sources.hold(Change::Began, 0));
+    assert!(!sources.hold(Change::Began, 1));
+    assert!(!sources.hold(Change::Ended, 0));
+    assert!(sources.hold(Change::Ended, 1));
+    assert!(!sources.hold(Change::Ended, 1));
 }
 
 #[test]
