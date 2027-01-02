@@ -61,6 +61,13 @@ test "one unknown file shows the localized fallback and its zero-byte caption" {
     expectCall("downloads.control", args: ["r42_0_24"], count: 0)
 }
 
+test "a download with a blank file name has the same title as one without a file name" {
+    expect(fileTitle(["fileName": ""]) == fileTitle(["fileName": nil]))
+    expect(fileTitle(["fileName": "   "]) == fileTitle([:]))
+    expect(fileTitle(["fileName": " Plan.pdf"]) == " Plan.pdf")
+    expect(contains(element("d42_0_39").text, fileTitle([:])))
+}
+
 test "filtered recent downloads cannot clear the whole history" {
     set(data: ["ready": true, "active": [], "recent": [data.recent[2]], "query": "report"])
     expect(element("recentHeader").exists && !contains(lower(element("recentHeader").text), "clear"))
@@ -69,7 +76,7 @@ test "filtered recent downloads cannot clear the whole history" {
 test "rows preserve each source's order and captions" {
     expect(element("d42_0_70").text == "Report.pdf 1 KB • " + fileDate(1699963200))
     expect(element("d42_0_51").text == "تقرير طويل جدًا يتجاوز مساحة اسم الملف.pdf 1.9 KB • " + fileDate(1699963200))
-    expect(element("d42_0_39").text == "1023 B • " + fileDate(1699963200))
+    expect(element("d42_0_39").text == "Unknown 1023 B • " + fileDate(1699963200))
     expect(element("d42_0_24").text == "Unknown 0 B • " + fileDate(1699963200))
     expect(element("d42_0_70").frame.y < element("d42_0_51").frame.y)
     expect(element("d42_0_51").frame.y < element("d42_0_39").frame.y)
