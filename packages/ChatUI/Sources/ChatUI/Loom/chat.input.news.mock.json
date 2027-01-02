@@ -137,6 +137,9 @@
     }
   },
   "scenarios": {
+    "rtl": {
+      "direction": "rtl"
+    },
     "pending": {
       "state": {
         "s": {
