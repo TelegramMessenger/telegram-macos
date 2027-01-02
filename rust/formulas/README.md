@@ -113,6 +113,10 @@ Swift spaced the first minus of a matrix cell like a subtraction, so `\begin{pma
 
 Swift gave a relation or a binary sign in an index the side space it has in the line, so `x_{i=1}` and `a_{n+1}` stretched to `i = 1` and `n + 1`. As in TeX, such a sign has no side space in an index, in an exponent, under a sum and in other small parts. `compare.py` makes the same change in the old Swift. This changes 989 of the 42,667 entries in `tests/layout.hashes`, all with such a part.
 
+## Other names of KaTeX
+
+Names such as `\Dagger`, `\And`, `\newline`, `\space`, `\nleqq`, `\underbar`, `\LaTeX` and `\left\lt` were shown as source. Swift refuses them too. This changes 5 of the 42,667 entries in `tests/layout.hashes` and 5 of the 30,825 entries in `tests/reading.hashes`.
+
 ## Tests
 
 `cargo test --release` compares 30,000 formulas with the trees and 42,000 with the layouts of Swift recorded in `tests`.

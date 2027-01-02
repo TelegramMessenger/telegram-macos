@@ -21,7 +21,7 @@ pub(crate) type Refusal = (ErrorCode, &'static str);
 const NAMES: &[&str] = &[
     "abs", "norm", "order", "qty", "expval", "comm", "acomm", "ketbra", "mel", "grad", "curl", "laplacian",
     "divergence", "tr", "Tr", "rank", "erf", "Res", "PV", "ce", "dd", "dv", "pdv", "vb", "va", "vu", "eval", "num",
-    "si", "unit", "SI",
+    "si", "unit", "SI", "TeX", "LaTeX", "KaTeX",
 ];
 
 /// Returns the text with every use of a command of these packages replaced by what it stands for.
@@ -338,6 +338,7 @@ impl Expander {
             "laplacian" => "\\nabla^2 ".to_owned(),
             "divergence" => "\\nabla\\cdot ".to_owned(),
             "tr" | "Tr" | "rank" | "erf" | "Res" | "PV" => format!("\\operatorname{{{name}}}"),
+            "TeX" | "LaTeX" | "KaTeX" => format!("\\text{{{name}}}"),
             "ce" => crate::chemistry::formula(arguments.required()?),
             _ => return Ok(None),
         };
