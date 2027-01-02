@@ -131,7 +131,6 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
     private(set) var state: State
 
     private var started = false
-    private var removingOriginalInfo = false
     var observers: [UUID: () -> Void] = [:]
     private var frames: [Int64: EmojiFrameRegistration] = [:]
     private let seed = Int.random(in: 1...0x3fffffff)
@@ -765,16 +764,16 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
     }
 
     func deleteOriginalInfo(_ details: Value, call: LoomCall) {
-        guard !removingOriginalInfo, let price = state.dropDetailsStars, let reference else { return }
+        guard let price = state.dropDetailsStars, let reference, let id = state.gift.unique?.id else { return }
+        let key = PendingPurchases.Key(context.account, .slug("original/\(id)"))
         let window = resolveWindow(call)
         let footer = LoomAskRegion(source: .bundled(id: "stars.gift.remove_original_details_footer", bundle: .module), state: ["info": details], account: context)
         LoomAppUI.ask(L.starGift.removeDescriptionInfo, title: L.starGift.removeDescriptionTitle, ok: L.starGift.removeDescriptionConfirm(L.star.listItemCount(Int(price))), question: LoomQuestion(footer: footer), for: window) { [weak self, weak window] answer in
-            guard answer.ok, let self, window != nil, !removingOriginalInfo else { return }
-            removingOriginalInfo = true
-            let request = context.engine.payments.dropStarGiftOriginalDetails(reference: reference)
+            guard answer.ok, let self, window != nil else { return }
+            if PendingPurchases.shared.waits(key) { return notice("transactionPending") }
+            let request = PendingPurchases.shared.payment(key, blocked: .fail(.generic)) { [context] in context.engine.payments.dropStarGiftOriginalDetails(reference: reference) }
             _ = starGiftOriginalDetailsRemovalOutcome(request).startStandalone(next: { [weak self] removed in
                 guard let self else { return }
-                removingOriginalInfo = false
                 guard removed else {
                     notice("failed")
                     return
