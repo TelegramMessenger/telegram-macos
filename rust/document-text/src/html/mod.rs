@@ -363,6 +363,9 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         if tag.flags(tree.style.flags) & style::HIDDEN != 0 {
             return Ok(());
         }
+        if tag.checkbox.is_some() && tree.task_label(is_checked) {
+            return Ok(());
+        }
         tree.flush_marker()?;
         tree.output.push(tree.style, if is_checked { "\u{2611}" } else { "\u{2610}" }.as_bytes(), true)?;
         tree.output.push_space(tree.style);

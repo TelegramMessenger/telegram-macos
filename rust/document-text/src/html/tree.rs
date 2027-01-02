@@ -178,6 +178,16 @@ impl<'a, 'b> Tree<'a, 'b> {
         }
     }
 
+    pub fn task_label(&mut self, is_checked: bool) -> bool {
+        let [.., item, label] = self.stack.as_mut_slice() else { return false };
+        if self.marker.is_none() || !item.tag.task_item || !label.tag.name.written.eq_ignore_ascii_case(b"label") {
+            return false;
+        }
+        item.tag.task_item = false;
+        self.mark_task(is_checked, None);
+        true
+    }
+
     pub fn flush_marker(&mut self) -> Result<(), Refused> {
         if let Some(marker) = self.marker.take() {
             let plain = Style::default();

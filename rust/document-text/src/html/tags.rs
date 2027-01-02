@@ -42,6 +42,7 @@ pub(super) struct Tag<'a> {
     pub reversed: bool,
     pub makes_marker: bool,
     pub checkbox: Option<bool>,
+    pub task_item: bool,
     pub indent: u8,
 }
 
@@ -61,6 +62,7 @@ impl Tag<'_> {
         reversed: false,
         makes_marker: true,
         checkbox: None,
+        task_item: false,
         indent: 0,
     };
 
@@ -156,6 +158,8 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
                 && tag.marker.is_none()
             {
                 tag.marker = Marker::from_type(&decoded(value));
+            } else if tag.name.element == Element::Li && key.eq_ignore_ascii_case(b"data-type") {
+                tag.task_item = value == b"taskItem";
             } else if tag.name.element == Element::Li && key.eq_ignore_ascii_case(b"data-list") && tag.marker.is_none() {
                 tag.marker = match value {
                     b"checked" => Some(Marker::Checked),

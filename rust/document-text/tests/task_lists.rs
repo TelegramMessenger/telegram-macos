@@ -33,6 +33,20 @@ fn lexical_keeps_subtasks_under_their_parent_without_an_explicit_level() {
 }
 
 #[test]
+fn tiptap_keeps_the_box_on_the_first_line_of_the_task() {
+    let data = concat!(
+        r#"<ul data-type="taskList"><li data-checked="true" data-type="taskItem">"#,
+        r#"<label><input type="checkbox" checked="checked"><span></span></label><div><p>Pack</p></div></li>"#,
+        r#"<li data-checked="false" data-type="taskItem">"#,
+        r#"<label><input type="checkbox"><span></span></label><div><p>Call</p></div></li></ul>"#,
+    );
+    assert_eq!(text(data), "☑ Pack\n☐ Call\n");
+    assert_eq!(text(&data.replace("Pack", "Pack</p><p>Tent")), "☑ Pack\nTent\n☐ Call\n");
+    assert_eq!(text(&data.replace("<input", "<input hidden")), "• Pack\n• Call\n");
+    assert_eq!(text("<ul><li><label><input type=checkbox></label>Milk</li></ul>"), "• ☐ Milk\n");
+}
+
+#[test]
 fn github_task_list_keeps_which_items_are_done() {
     let data = r#"<div class="markdown-body"><h2 dir="auto">Plan</h2>
 <ul class="contains-task-list">
