@@ -29,9 +29,25 @@ impl Ink {
                         *pixel = over(ink, rest, *pixel);
                     }
                 }
-                (Part::Cells { start, covers }, _) => {
-                    for (pixel, cover) in pixels[start..start + covers.len()].iter_mut().zip(covers) {
-                        let (ink, rest) = self.covering(*cover);
+                (Part::Cells { start, covers }, Some(solid)) => {
+                    for (pixel, &cover) in pixels[start..start + covers.len()].iter_mut().zip(covers) {
+                        if cover == 0.0 {
+                            continue;
+                        }
+                        if cover >= 1.0 {
+                            *pixel = solid;
+                            continue;
+                        }
+                        let (ink, rest) = self.covering(cover);
+                        *pixel = over(ink, rest, *pixel);
+                    }
+                }
+                (Part::Cells { start, covers }, None) => {
+                    for (pixel, &cover) in pixels[start..start + covers.len()].iter_mut().zip(covers) {
+                        if cover == 0.0 {
+                            continue;
+                        }
+                        let (ink, rest) = self.covering(cover);
                         *pixel = over(ink, rest, *pixel);
                     }
                 }

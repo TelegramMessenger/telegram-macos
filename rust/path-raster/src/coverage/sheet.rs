@@ -139,6 +139,15 @@ impl<const LINES: usize> Sheet<LINES> {
                     }
                     self.pair(first, second, columns);
                 }
+                [first, second]
+                    if self.states.is_none()
+                        && first.from == 0
+                        && usize::from(first.to) == LINES
+                        && second.from == 0
+                        && usize::from(second.to) == LINES =>
+                {
+                    self.pair_full(first, second, columns);
+                }
                 _ if cluster.len() <= GROUP => self.group(cluster, columns),
                 _ if dense => self.crowd::<true>(cluster, columns, &chains.edges, row),
                 _ => self.crowd::<false>(cluster, columns, &chains.edges, row),
@@ -225,45 +234,287 @@ impl<const LINES: usize> Sheet<LINES> {
         }
     }
 
+    fn pair_full(&mut self, first: &Track, second: &Track, columns: &Columns<LINES>) {
+        let s0 = self.state;
+        let w0 = first.chain.winding;
+        let w1 = second.chain.winding;
+        let sm_ab = (s0 + w0) & self.mask;
+        let sm_ba = (s0 + w1) & self.mask;
+        let s2 = (sm_ab + w1) & self.mask;
+        self.state = s2;
+        let left = &columns.column(first)[..LINES];
+        let right = &columns.column(second)[..LINES];
+        let cells = &mut self.cells;
+        let (left, right, sm) = if first.high < second.low {
+            (left, right, sm_ab)
+        } else if second.high < first.low {
+            (right, left, sm_ba)
+        } else {
+            if s0 == 0 && s2 == 0 && sm_ab != 0 && sm_ba != 0 {
+                for (&a, &b) in left.iter().zip(right) {
+                    let (from, to) = if a <= b { (a, b) } else { (b, a) };
+                    let (start, end) = (from as usize, to as usize);
+                    if start == end {
+                        cells[start].hold(to - from);
+                    } else {
+                        cells[start].enter((start as f64 + 1.0 - from) as f32);
+                        cells[end].leave((to - end as f64) as f32);
+                    }
+                }
+                return;
+            }
+            let leave0 = s0 != 0;
+            let enter2 = s2 != 0;
+            for (&a, &b) in left.iter().zip(right) {
+                let (from, to, sm) = if a <= b { (a, b, sm_ab) } else { (b, a, sm_ba) };
+                let (start, end) = (from as usize, to as usize);
+                if leave0 {
+                    cells[start].leave((from - start as f64) as f32);
+                }
+                if sm != 0 {
+                    if start == end {
+                        cells[start].hold(to - from);
+                    } else {
+                        cells[start].enter((start as f64 + 1.0 - from) as f32);
+                        cells[end].leave((to - end as f64) as f32);
+                    }
+                }
+                if enter2 {
+                    cells[end].enter((end as f64 + 1.0 - to) as f32);
+                }
+            }
+            return;
+        };
+        let (t0, t1) = if first.high < second.low { (first, second) } else { (second, first) };
+        let leave0 = s0 != 0;
+        let mid = sm != 0;
+        let enter2 = s2 != 0;
+        if t0.low == t0.high && t1.low == t1.high {
+            let (c0, c1) = (t0.low as usize, t1.low as usize);
+            let (f0, f1) = (f64::from(t0.low), f64::from(t1.low));
+            let (mut p0, mut st0) = (cells[c0].part, cells[c0].steps);
+            match (leave0, mid) {
+                (false, true) => {
+                    let top0 = f0 + 1.0;
+                    for &a in left {
+                        p0 += (top0 - a) as f32;
+                    }
+                    st0 += ENTER * LINES as u32;
+                }
+                (true, false) => {
+                    for &a in left {
+                        p0 += (a - f0) as f32;
+                    }
+                    st0 += LEAVE * LINES as u32;
+                }
+                (true, true) => {
+                    let top0 = f0 + 1.0;
+                    for &a in left {
+                        p0 += (a - f0) as f32;
+                        p0 += (top0 - a) as f32;
+                    }
+                    st0 += (LEAVE + ENTER) * LINES as u32;
+                }
+                (false, false) => {}
+            }
+            let (mut p1, mut st1) = (cells[c1].part, cells[c1].steps);
+            match (mid, enter2) {
+                (false, true) => {
+                    let top1 = f1 + 1.0;
+                    for &b in right {
+                        p1 += (top1 - b) as f32;
+                    }
+                    st1 += ENTER * LINES as u32;
+                }
+                (true, false) => {
+                    for &b in right {
+                        p1 += (b - f1) as f32;
+                    }
+                    st1 += LEAVE * LINES as u32;
+                }
+                (true, true) => {
+                    let top1 = f1 + 1.0;
+                    for &b in right {
+                        p1 += (b - f1) as f32;
+                        p1 += (top1 - b) as f32;
+                    }
+                    st1 += (LEAVE + ENTER) * LINES as u32;
+                }
+                (false, false) => {}
+            }
+            cells[c0].part = p0;
+            cells[c0].steps = st0;
+            cells[c1].part = p1;
+            cells[c1].steps = st1;
+            return;
+        }
+        for (&from, &to) in left.iter().zip(right) {
+            let (start, end) = (from as usize, to as usize);
+            if leave0 {
+                cells[start].leave((from - start as f64) as f32);
+            }
+            if mid {
+                cells[start].enter((start as f64 + 1.0 - from) as f32);
+                cells[end].leave((to - end as f64) as f32);
+            }
+            if enter2 {
+                cells[end].enter((end as f64 + 1.0 - to) as f32);
+            }
+        }
+    }
+
     fn single(&mut self, track: &Track, columns: &Columns<LINES>) {
         let before = self.state;
         let after = (before + track.chain.winding) & self.mask;
         let lines = usize::from(track.from)..usize::from(track.to);
-        if lines.len() == LINES {
+        let count = lines.len();
+        if count == LINES {
             self.state = after;
         } else {
             let mut states = [before; LINES];
             states[lines.clone()].fill(after);
             self.states = Some(states);
         }
-        let step = if before != 0 { LEAVE } else { 0 } + if after != 0 { ENTER } else { 0 };
-        let column = columns.column(track);
+        let col = &columns.column(track)[lines.clone()];
+        let leave = before != 0;
+        let enter = after != 0;
         if track.low == track.high {
             let cell = &mut self.cells[track.low as usize];
             let floor = f64::from(track.low);
-            for &x in &column[lines.clone()] {
-                if before != 0 {
-                    cell.part += (x - floor) as f32;
+            let mut part = cell.part;
+            match (leave, enter) {
+                (false, true) => {
+                    let top = floor + 1.0;
+                    for &x in col {
+                        part += (top - x) as f32;
+                    }
+                    cell.part = part;
+                    cell.steps += ENTER * count as u32;
                 }
-                if after != 0 {
-                    cell.part += (floor + 1.0 - x) as f32;
+                (true, false) => {
+                    for &x in col {
+                        part += (x - floor) as f32;
+                    }
+                    cell.part = part;
+                    cell.steps += LEAVE * count as u32;
                 }
+                (true, true) => {
+                    let top = floor + 1.0;
+                    for &x in col {
+                        part += (x - floor) as f32;
+                        part += (top - x) as f32;
+                    }
+                    cell.part = part;
+                    cell.steps += (LEAVE + ENTER) * count as u32;
+                }
+                (false, false) => {}
             }
-            cell.steps += step * lines.len() as u32;
             return;
         }
-        for line in lines.clone().step_by(STEP) {
-            let Some(x) = column[line..].first_chunk::<STEP>() else { break };
-            let count = (lines.end - line).min(STEP);
-            let floors = floors(x);
-            let (leaves, enters) = (parts(&floors, x), parts(x, &floors.map(|floor| floor + 1.0)));
-            let numbers = cells(&floors);
-            for lane in 0..count {
-                let cell = &mut self.cells[numbers[lane] as usize];
-                cell.part += if before != 0 { leaves[lane] } else { 0.0 };
-                cell.part += if after != 0 { enters[lane] } else { 0.0 };
-                cell.steps += step;
+        if track.high == track.low + 1 {
+            let low = track.low as usize;
+            let high = low + 1;
+            let floor_low = f64::from(track.low);
+            let floor_high = f64::from(track.high);
+            let mut p_low = self.cells[low].part;
+            let mut s_low = self.cells[low].steps;
+            let mut p_high = self.cells[high].part;
+            let mut s_high = self.cells[high].steps;
+            match (leave, enter) {
+                (false, true) => {
+                    let top_low = floor_low + 1.0;
+                    let top_high = floor_high + 1.0;
+                    for &x in col {
+                        if x < floor_high {
+                            p_low += (top_low - x) as f32;
+                            s_low += ENTER;
+                        } else {
+                            p_high += (top_high - x) as f32;
+                            s_high += ENTER;
+                        }
+                    }
+                }
+                (true, false) => {
+                    for &x in col {
+                        if x < floor_high {
+                            p_low += (x - floor_low) as f32;
+                            s_low += LEAVE;
+                        } else {
+                            p_high += (x - floor_high) as f32;
+                            s_high += LEAVE;
+                        }
+                    }
+                }
+                (true, true) => {
+                    let top_low = floor_low + 1.0;
+                    let top_high = floor_high + 1.0;
+                    for &x in col {
+                        if x < floor_high {
+                            p_low += (x - floor_low) as f32;
+                            p_low += (top_low - x) as f32;
+                            s_low += LEAVE + ENTER;
+                        } else {
+                            p_high += (x - floor_high) as f32;
+                            p_high += (top_high - x) as f32;
+                            s_high += LEAVE + ENTER;
+                        }
+                    }
+                }
+                (false, false) => return,
             }
+            self.cells[low].part = p_low;
+            self.cells[low].steps = s_low;
+            self.cells[high].part = p_high;
+            self.cells[high].steps = s_high;
+            return;
+        }
+        let step = if leave { LEAVE } else { 0 } + if enter { ENTER } else { 0 };
+        let column = columns.column(track);
+        match (leave, enter) {
+            (false, true) => {
+                for line in lines.clone().step_by(STEP) {
+                    let Some(x) = column[line..].first_chunk::<STEP>() else { break };
+                    let count = (lines.end - line).min(STEP);
+                    let floors = floors(x);
+                    let enters = parts(x, &floors.map(|floor| floor + 1.0));
+                    let numbers = cells(&floors);
+                    for lane in 0..count {
+                        let cell = &mut self.cells[numbers[lane] as usize];
+                        cell.part += enters[lane];
+                        cell.steps += ENTER;
+                    }
+                }
+            }
+            (true, false) => {
+                for line in lines.clone().step_by(STEP) {
+                    let Some(x) = column[line..].first_chunk::<STEP>() else { break };
+                    let count = (lines.end - line).min(STEP);
+                    let floors = floors(x);
+                    let leaves = parts(&floors, x);
+                    let numbers = cells(&floors);
+                    for lane in 0..count {
+                        let cell = &mut self.cells[numbers[lane] as usize];
+                        cell.part += leaves[lane];
+                        cell.steps += LEAVE;
+                    }
+                }
+            }
+            (true, true) => {
+                for line in lines.clone().step_by(STEP) {
+                    let Some(x) = column[line..].first_chunk::<STEP>() else { break };
+                    let count = (lines.end - line).min(STEP);
+                    let floors = floors(x);
+                    let (leaves, enters) = (parts(&floors, x), parts(x, &floors.map(|floor| floor + 1.0)));
+                    let numbers = cells(&floors);
+                    for lane in 0..count {
+                        let cell = &mut self.cells[numbers[lane] as usize];
+                        cell.part += leaves[lane];
+                        cell.part += enters[lane];
+                        cell.steps += step;
+                    }
+                }
+            }
+            (false, false) => {}
         }
     }
 
@@ -271,8 +522,10 @@ impl<const LINES: usize> Sheet<LINES> {
         let mut starts = [0u16; LINES];
         let mut events = [false; LINES];
         let (mut start, mut end) = (LINES, 0);
+        let mut all_full = true;
         for (index, (track, wave)) in cluster.iter().zip(&mut self.waves).enumerate() {
             (wave.from, wave.to, wave.winding) = (track.from.into(), track.to.into(), track.chain.winding);
+            all_full &= wave.from == 0 && wave.to == LINES;
             starts[wave.from] |= 1 << index;
             events[wave.from] = true;
             if let Some(event) = events.get_mut(wave.to) {
@@ -290,6 +543,54 @@ impl<const LINES: usize> Sheet<LINES> {
         let waves = &self.waves[..cluster.len()];
         let (mut alive, mut count) = ([&waves[0]; GROUP], 0);
         let mut states = self.states.unwrap_or([self.state; LINES]);
+        if all_full {
+            let sorted_always = cluster.windows(2).all(|pair| pair[0].high < pair[1].low);
+            for (slot, wave) in alive.iter_mut().zip(waves) {
+                *slot = wave;
+            }
+            count = waves.len();
+            for (line, state) in states.iter_mut().enumerate() {
+                if !sorted_always {
+                    for index in 1..count {
+                        let wave = alive[index];
+                        let x = wave.x[line];
+                        if alive[index - 1].x[line] > x {
+                            let mut at = index;
+                            while at > 0 && alive[at - 1].x[line] > x {
+                                alive[at] = alive[at - 1];
+                                at -= 1;
+                            }
+                            alive[at] = wave;
+                        }
+                    }
+                }
+                let Some((mut from, rest)) = alive[..count].split_first() else { continue };
+                let mut s = *state;
+                if s != 0 {
+                    self.cells[from.cells[line] as usize].leave(from.leaves[line]);
+                }
+                for to in rest {
+                    s = (s + from.winding) & self.mask;
+                    if s != 0 {
+                        let (start, end) = (from.cells[line] as usize, to.cells[line] as usize);
+                        if start == end {
+                            self.cells[start].hold(to.x[line] - from.x[line]);
+                        } else {
+                            self.cells[start].enter(from.enters[line]);
+                            self.cells[end].leave(to.leaves[line]);
+                        }
+                    }
+                    from = to;
+                }
+                s = (s + from.winding) & self.mask;
+                if s != 0 {
+                    self.cells[from.cells[line] as usize].enter(from.enters[line]);
+                }
+                *state = s;
+            }
+            self.settle(states);
+            return;
+        }
         for (line, state) in states.iter_mut().enumerate().take(end).skip(start) {
             if events[line] {
                 let mut kept = 0;
@@ -305,22 +606,32 @@ impl<const LINES: usize> Sheet<LINES> {
                 }
                 count = kept;
             }
-            for index in 1..count {
-                let wave = alive[index];
-                let mut at = index;
-                while at > 0 && alive[at - 1].x[line] > wave.x[line] {
-                    alive[at] = alive[at - 1];
-                    at -= 1;
+            if count == 2 {
+                if alive[0].x[line] > alive[1].x[line] {
+                    alive.swap(0, 1);
                 }
-                alive[at] = wave;
+            } else {
+                for index in 1..count {
+                    let wave = alive[index];
+                    let x = wave.x[line];
+                    if alive[index - 1].x[line] > x {
+                        let mut at = index;
+                        while at > 0 && alive[at - 1].x[line] > x {
+                            alive[at] = alive[at - 1];
+                            at -= 1;
+                        }
+                        alive[at] = wave;
+                    }
+                }
             }
             let Some((mut from, rest)) = alive[..count].split_first() else { continue };
-            if *state != 0 {
+            let mut s = *state;
+            if s != 0 {
                 self.cells[from.cells[line] as usize].leave(from.leaves[line]);
             }
             for to in rest {
-                *state = (*state + from.winding) & self.mask;
-                if *state != 0 {
+                s = (s + from.winding) & self.mask;
+                if s != 0 {
                     let (start, end) = (from.cells[line] as usize, to.cells[line] as usize);
                     if start == end {
                         self.cells[start].hold(to.x[line] - from.x[line]);
@@ -331,10 +642,11 @@ impl<const LINES: usize> Sheet<LINES> {
                 }
                 from = to;
             }
-            *state = (*state + from.winding) & self.mask;
-            if *state != 0 {
+            s = (s + from.winding) & self.mask;
+            if s != 0 {
                 self.cells[from.cells[line] as usize].enter(from.enters[line]);
             }
+            *state = s;
         }
         self.settle(states);
     }
