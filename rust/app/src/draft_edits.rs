@@ -1,7 +1,8 @@
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::str;
 use telegram_draft_edits::{
-    Draft, Kind, Mark, Shortcuts, expand_shortcuts, fence_for_attributes, fix_undefined_emoji,
+    Draft, Kind, Mark, Replacement, Shortcuts, expand_shortcuts, fence_for_attributes,
+    fix_undefined_emoji, replace_selection,
 };
 
 struct Reader<'a> {
@@ -66,7 +67,12 @@ impl<'a> Reader<'a> {
             let start = self.i64()?.clamp(isize::MIN as i64, isize::MAX as i64) as isize;
             let end = self.i64()?.clamp(isize::MIN as i64, isize::MAX as i64) as isize;
             let payload = self.len()?;
-            marks.push(Mark { kind, start, end, payload });
+            marks.push(Mark {
+                kind,
+                start,
+                end,
+                payload,
+            });
         }
         Some(marks)
     }
@@ -167,7 +173,12 @@ pub fn expand(id: u64, input: &[u8]) -> LoomBridgeAnswer {
         if !reader.rest.is_empty() {
             return None;
         }
-        Some(encode_draft(expand_shortcuts(text, &marks, sel_start..sel_end, &table)))
+        Some(encode_draft(expand_shortcuts(
+            text,
+            &marks,
+            sel_start..sel_end,
+            &table,
+        )))
     })
 }
 
@@ -190,10 +201,50 @@ fn fix_symbols(input: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
+fn replace(input: &[u8]) -> Option<Vec<u8>> {
+    let mut reader = Reader { rest: input };
+    let text = reader.str()?;
+    let mut marks = reader.marks()?;
+    let own = reader.len()?;
+    if own > marks.len() {
+        return None;
+    }
+    let incoming = marks.split_off(own);
+    let fragment = reader.str()?;
+    let range = reader.i64()? as isize..reader.i64()? as isize;
+    let mode = reader.u8()?;
+    let at = reader.i64()? as isize;
+    let allowed: Vec<bool> = reader.rest.iter().map(|&flag| flag != 0).collect();
+    if allowed.len() != if mode == 3 { marks.len() } else { 0 } {
+        return None;
+    }
+    let replacement = match mode {
+        0 => Replacement::Selection(&incoming),
+        1 => Replacement::Characters,
+        2 => Replacement::Insertion(&incoming),
+        3 => Replacement::Inheriting {
+            marks: &incoming,
+            at,
+            allowed: &allowed,
+        },
+        _ => return None,
+    };
+    Some(encode_draft(replace_selection(
+        text,
+        &marks,
+        range,
+        fragment,
+        replacement,
+    )))
+}
+
 pub fn fence(id: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
         if id == 1 {
             return fix_symbols(input);
+        }
+        if id == 2 {
+            return replace(input);
         }
         let mut reader = Reader { rest: input };
         let text = reader.str()?;
@@ -227,9 +278,9 @@ pub fn message_parts(_: u64, input: &[u8]) -> LoomBridgeAnswer {
         }
         if marks.iter().any(|m| match m.kind {
             Kind::Pre => m.payload >= languages.len(),
-            Kind::Mention | Kind::Url | Kind::Animated | Kind::Date | Kind::Quote => {
-                marks.get(m.payload).is_none_or(|source| source.kind != m.kind)
-            }
+            Kind::Mention | Kind::Url | Kind::Animated | Kind::Date | Kind::Quote => marks
+                .get(m.payload)
+                .is_none_or(|source| source.kind != m.kind),
             _ => false,
         }) {
             return None;
@@ -321,6 +372,67 @@ mod tests {
     }
 
     #[test]
+    fn replaced_characters_take_the_marks_of_the_first_one() {
+        let mut input = Vec::new();
+        push_bytes(&mut input, b"abcd");
+        push_u64(&mut input, 1);
+        input.push(0);
+        for value in [2, 3, 0, 1] {
+            push_i64(&mut input, value);
+        }
+        push_bytes(&mut input, b"xy");
+        push_i64(&mut input, 2);
+        push_i64(&mut input, 3);
+        input.push(1);
+        push_i64(&mut input, 0);
+        let data = find::<Vec<u8>>(answer_id(fence(2, &input)).unwrap()).unwrap();
+        let mut reader = Reader { rest: &data };
+        assert_eq!(reader.str(), Some("abxyd"));
+        assert_eq!((reader.u64(), reader.u64()), (Some(4), Some(4)));
+        assert_eq!(
+            reader.marks(),
+            Some(vec![Mark {
+                kind: Kind::Bold,
+                start: 2,
+                end: 4,
+                payload: 0
+            }])
+        );
+    }
+
+    #[test]
+    fn an_edit_inside_a_surrogate_pair_moves_the_marks_behind_it_by_its_length() {
+        let mut input = Vec::new();
+        push_bytes(&mut input, "a\u{1f600}bc".as_bytes());
+        push_u64(&mut input, 1);
+        input.push(0);
+        for value in [3, 5, 0, 1] {
+            push_i64(&mut input, value);
+        }
+        push_bytes(&mut input, b"xy");
+        push_i64(&mut input, 2);
+        push_i64(&mut input, 3);
+        input.push(1);
+        push_i64(&mut input, 0);
+        let data = find::<Vec<u8>>(answer_id(fence(2, &input)).unwrap()).unwrap();
+        let mut reader = Reader { rest: &data };
+        assert_eq!(reader.str(), Some("a\u{fffd}xybc"));
+        assert_eq!((reader.u64(), reader.u64()), (Some(4), Some(4)));
+        assert_eq!(
+            reader.marks(),
+            Some(vec![Mark {
+                kind: Kind::Bold,
+                start: 4,
+                end: 6,
+                payload: 0
+            }])
+        );
+        assert!(answer_id(fence(2, &input[..input.len() - 1])).is_none());
+        input.push(0);
+        assert!(answer_id(fence(2, &input)).is_none());
+    }
+
+    #[test]
     fn every_built_in_shortcut_expands_in_a_sent_draft() {
         let table = telegram_emoji_glyphs::shortcuts();
         assert!(table.len() > 1100);
@@ -371,7 +483,10 @@ mod tests {
         assert_eq!(r.len32(), Some(1));
         assert_eq!(r.len32(), Some(text.len()));
         let text_len = r.len32().unwrap();
-        assert_eq!(str::from_utf8(r.take(text_len).unwrap()), Ok("bold and code"));
+        assert_eq!(
+            str::from_utf8(r.take(text_len).unwrap()),
+            Ok("bold and code")
+        );
         assert_eq!(r.len32(), Some(2));
         assert!(answer_id(message_parts(0, &req[..req.len() - 1])).is_none());
 
