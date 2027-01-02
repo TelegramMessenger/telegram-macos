@@ -277,7 +277,7 @@ fn root_size(tree: &Tree) -> [f32; 2] {
             .iter()
             .rfind(|item| item.name == name)
             .map(|item| tree.text(item.value()))
-            .filter(|value| starts_number(byte(value, 0)) && !value.ends_with(b"%"));
+            .filter(|value| starts_number(byte(value, 0)) && !value.iter().any(|byte| b"%vV".contains(byte)));
         value.map_or(0.0, |value| pixels(value, look::FONT_SIZE, Reach::NONE))
     })
 }

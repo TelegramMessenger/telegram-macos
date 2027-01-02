@@ -5,7 +5,6 @@ use crate::scan::{byte, find_in_any_case, is_digit, is_space, prefix, starts_in_
 
 const LONGEST: usize = 256;
 const LONGEST_BASELINE: usize = 20;
-const ROOT_FONT_SIZE: f32 = 16.0;
 const BOLD: f64 = 600.0;
 
 const SIZES: [(&[u8], f32); 8] = [
@@ -200,12 +199,7 @@ pub fn font_size(name: Name, value: &[u8], outer: f32) -> Option<f32> {
             size_in_a_font(value).and_then(|(start, end)| font_size(Name::FontSize, &value[start..end], outer))
         }
         Name::FontSize if starts_number(byte(value, 0)) => {
-            let is_of_the_root = value.last_chunk::<3>().is_some_and(|unit| unit.eq_ignore_ascii_case(b"rem"));
-            let size = if is_of_the_root {
-                number(value) as f32 * ROOT_FONT_SIZE
-            } else {
-                pixels(value, outer, Reach::of(outer))
-            };
+            let size = pixels(value, outer, Reach::of(outer));
             size.is_finite().then(|| larger(0.0, size))
         }
         Name::FontSize if value.eq_ignore_ascii_case(b"smaller") => Some(outer / 1.2),

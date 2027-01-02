@@ -7,6 +7,7 @@ const TENS: [f64; 23] = [
 const LONGEST: usize = 63;
 const MOST_DIGITS: usize = 18;
 const INCH: f32 = 96.0;
+const ROOT_FONT_SIZE: f32 = 16.0;
 
 fn power_of_ten(power: usize) -> f64 {
     TENS.get(power).copied().unwrap_or_else(|| 10f64.powf(power as f64))
@@ -177,9 +178,11 @@ pub fn in_pixels(value: f32, unit: &[u8], font_size: f32, reach: Reach) -> f32 {
         (b'm', b'm') => value / 25.4 * INCH,
         (b'c', b'm') => value / 2.54 * INCH,
         (b'i', b'n') => value * INCH,
-        (b'%', _) => reach.origin + value / 100.0 * reach.length,
+        (b'q', _) => value / 101.6 * INCH,
+        (b'%' | b'v', _) | (_, b'v') => reach.origin + value / 100.0 * reach.length,
         (b'e', b'm') => value * font_size,
         (b'e', b'x') => value * font_size * 0.52,
+        (b'r', b'e') => value * ROOT_FONT_SIZE,
         _ => value,
     }
 }
