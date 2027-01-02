@@ -205,7 +205,7 @@ impl<'a> Reading<'a> {
                 self.push_filled(FieldKind::Phone, property, number, labels::of_a_phone);
             }
             "EMAIL" => self.push_filled(FieldKind::Email, property, trimmed_value(), labels::of_an_address),
-            "URL" | "CALURI" | "FBURL" | "X-EVOLUTION-BLOG-URL" | "X-EVOLUTION-VIDEO-URL" => {
+            "URL" | "CALURI" | "CALADRURI" | "FBURL" | "X-EVOLUTION-BLOG-URL" | "X-EVOLUTION-VIDEO-URL" => {
                 let link = trimmed_value();
                 let show = if property.name == "URL" {
                     split(&link, b';', Skip::Nothing).next() != Some("")
