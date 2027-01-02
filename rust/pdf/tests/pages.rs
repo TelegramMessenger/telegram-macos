@@ -124,6 +124,21 @@ fn type_three_can_draw_and_reenter_its_own_font() {
 }
 
 #[test]
+fn lines_of_an_uncolored_glyph_take_the_text_color() {
+    let glyph = "1 0 0 0 1 1 d1 0 1 0 RG 1 w 0 0.5 m 1 0.5 l S";
+    let objects = format!(
+        "5 0 obj<</Subtype/Type3/Encoding<</Differences[65/A]>>/FontMatrix[1 0 0 1 0 0]\
+         /CharProcs<</A 6 0 R>>/FirstChar 65/Widths[1]>>endobj\n\
+         6 0 obj<</Length {}>>stream\n{glyph}\nendstream endobj\n",
+        glyph.len(),
+    );
+    let commands = "0 0 1 RG 1 0 0 rg BT /F 2 Tf (A) Tj ET";
+    let data = page(commands, "/Resources<</Font<</F 5 0 R>>>>", "", &objects);
+    let mut doc = Document::open(&data, &()).unwrap();
+    assert_eq!(doc.pixels(0, 4, 2).unwrap(), [RED, RED, WHITE, WHITE].concat().repeat(2));
+}
+
+#[test]
 fn hidden_text_of_a_painted_font_is_not_drawn() {
     let objects = "5 0 obj<</Subtype/Type3/Encoding<</Differences[65/A]>>/FontMatrix[1 0 0 1 0 0]\
         /CharProcs<</A 6 0 R>>/FirstChar 65/Widths[1]>>endobj\n\
