@@ -17,10 +17,10 @@ const DANGER_AUTO_DOWNLOAD_EXTENSIONS: &[&str] = &[
 
 const PREVIEW_WARNING_EXTENSIONS: &[&str] = &[
     "7z", "action", "alias", "apk", "app", "appex", "appimage", "applescript", "bash", "bat", "bin", "bundle", "bz2",
-    "class", "cmd", "com", "command", "conf", "cpgz", "cpio", "csh", "deb", "desktop", "dmg", "docm", "dylib", "exe",
+    "caction", "class", "cmd", "com", "command", "conf", "cpgz", "cpio", "csh", "deb", "desktop", "dmg", "docm", "dylib", "exe",
     "fileloc", "fish", "framework", "gz", "htm", "html", "img", "inetloc", "ini", "ipa", "iso", "jar", "js", "jse",
     "kext", "ksh", "lnk", "lua", "lz", "lzma", "md", "mdimporter", "mhtml", "mjs", "mobileconfig", "mpkg", "msi",
-    "osax", "out", "php", "pkg", "pl", "plist", "plugin", "pm", "pptm", "prefpane", "ps1", "psm1", "py", "pyc", "pyw",
+    "osax", "osx", "out", "php", "pkg", "pl", "plist", "plugin", "pm", "pptm", "prefpane", "ps1", "psm1", "py", "pyc", "pyw",
     "pyz", "pyzw", "qlgenerator", "rar", "rb", "rpm", "run", "saver", "scpt", "scptd", "scr", "sh", "shtml", "so",
     "sparseimage", "svg", "tar", "tbz", "tcl", "tcsh", "terminal", "tgz", "tool", "txz", "url", "vbe", "vbs",
     "webarchive", "webloc", "workflow", "wsf", "xhtm", "xhtml", "xip", "xlsm", "xpc", "xz", "zip", "zsh", "zst",

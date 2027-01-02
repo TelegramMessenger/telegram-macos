@@ -288,3 +288,15 @@ fn a_file_name_that_ends_with_an_invisible_character_keeps_its_warning() {
     assert!(!plain.needs_preview_warning && !plain.is_danger_auto_download && !plain.can_open_in_lockdown);
     assert_eq!((plain.saved_extension.as_str(), plain.save_panel_extension.as_str()), ("txt", "txt"));
 }
+
+#[test]
+fn every_type_kept_from_auto_download_also_warns_before_opening() {
+    const BLOCKED: &str =
+        "action app bin caction command csh mpkg osx pkg terminal url webarchive workflow xhtm";
+    for extension in BLOCKED.split_whitespace() {
+        assert!(is_danger_auto_download_extension(extension, SystemKind::Mac), "{extension}");
+        assert!(is_preview_warning_extension(extension), "{extension}");
+        let verdict = saved_file_verdict(Some(&format!("a.{extension}")), None, "d", true, false, SystemKind::Mac);
+        assert!(verdict.is_danger_auto_download && verdict.needs_preview_warning, "{extension}");
+    }
+}
