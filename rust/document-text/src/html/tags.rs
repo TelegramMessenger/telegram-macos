@@ -167,6 +167,12 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
                 tag.marker = Marker::from_type(&decoded(value));
             } else if tag.name.element == Element::Li && key.eq_ignore_ascii_case(b"data-type") {
                 tag.task_item = value == b"taskItem";
+            } else if tag.name.element == Element::Ul && key.eq_ignore_ascii_case(b"data-checked") && tag.marker.is_none() {
+                tag.marker = match value {
+                    b"true" => Some(Marker::Checked),
+                    b"false" => Some(Marker::Unchecked),
+                    _ => None,
+                };
             } else if tag.name.element == Element::Li && key.eq_ignore_ascii_case(b"data-list") && tag.marker.is_none() {
                 tag.marker = match value {
                     b"checked" => Some(Marker::Checked),

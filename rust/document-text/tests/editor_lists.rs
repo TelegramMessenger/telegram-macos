@@ -27,6 +27,24 @@ fn toast_ui_tasks_keep_their_boxes_in_the_editor_and_preview() {
 }
 
 #[test]
+fn quill_one_groups_items_with_the_same_check_state() {
+    check(
+        concat!(
+            r#"<ul data-checked="true"><li>ship</li><li>test</li></ul>"#,
+            r#"<ul data-checked="false"><li>ship</li></ul><ul><li>normal</li></ul>"#,
+        ),
+        "☑ ship\n☑ test\n☐ ship\n• normal\n",
+    );
+    check(
+        concat!(
+            "<ul data-checked=true><li>one<ul data-checked=false><li>two</li></ul></li><li>three</li></ul>",
+            "<ul data-checked><li>four</li></ul><ol data-checked=false><li>five</li></ol>",
+        ),
+        "☑ one\n  ☐ two\n☑ three\n• four\n1. five\n",
+    );
+}
+
+#[test]
 fn other_task_attributes_do_not_replace_list_markers() {
     check(
         concat!(
