@@ -148,10 +148,15 @@ impl Color {
         let area = width * size.height;
         let w = self.weights();
         let gain = fixed(1.0 / w.luma);
-        let red = fixed(2.0 * (1.0 - w.red) / w.chroma);
-        let blue = fixed(2.0 * (1.0 - w.blue) / w.chroma);
-        let green_red = fixed(2.0 * (1.0 - w.red) * w.red / w.green / w.chroma);
-        let green_blue = fixed(2.0 * (1.0 - w.blue) * w.blue / w.green / w.chroma);
+        let coeffs = YuvCoeffs {
+            base: w.base,
+            gain,
+            bias: 32768 - w.base * gain,
+            red: fixed(2.0 * (1.0 - w.red) / w.chroma),
+            blue: fixed(2.0 * (1.0 - w.blue) / w.chroma),
+            green_red: fixed(2.0 * (1.0 - w.red) * w.red / w.green / w.chroma),
+            green_blue: fixed(2.0 * (1.0 - w.blue) * w.blue / w.green / w.chroma),
+        };
         let (y, uv) = planes.split_at(area);
         let (u, v) = uv.split_at(uv.len() / 2);
         if output.len() != area * 4 {
@@ -159,55 +164,209 @@ impl Color {
         }
         let line = width.div_ceil(2);
         let band = rows(size, processors);
-        let parts = output.as_chunks_mut::<4>().0.chunks_mut(band * width).enumerate();
-        render(parts, |(part, out)| {
-            for (row, dst) in out.chunks_mut(width).enumerate() {
-                let row = part * band + row;
-                let start = (row / 2) * line;
-                let light = &y[row * width..][..width];
-                if neutral(&u[start..start + line]) && neutral(&v[start..start + line]) {
-                    grayscale(dst, light, w.base, gain);
-                    continue;
-                }
-                let colors = u[start..].iter().zip(&v[start..]);
-                let paint = |value: u8, cb: u8, cr: u8| {
-                    #[cfg(test)]
-                    TINTS.set(TINTS.get() + 1);
-                    let (cb, cr) = (i32::from(cb) - 128, i32::from(cr) - 128);
-                    let light = (i32::from(value) - w.base) * gain + 32768;
-                    let byte = |tint: i32| ((light + tint) >> 16).clamp(0, 255) as u8;
-                    let (r, g, b) = (byte(cr * red), byte(-cr * green_red - cb * green_blue), byte(cb * blue));
-                    match order {
-                        Order::Rgba => [r, g, b, 255],
-                        Order::Bgra => [b, g, r, 255],
+        let full = self.full_range;
+        let run = |paint_pair: fn(&mut [[u8; 4]], &mut [[u8; 4]], &[u8], &[u8], &[u8], &[u8], YuvCoeffs),
+                   paint_one: fn(&mut [[u8; 4]], &[u8], &[u8], &[u8], YuvCoeffs),
+                   output: &mut [u8]| {
+            let parts = output.as_chunks_mut::<4>().0.chunks_mut(band * width).enumerate();
+            render(parts, |(part, out)| {
+                let mut gray_lut = None;
+                let y_band = &y[part * band * width..][..out.len()];
+                let uv_base = (part * band / 2) * line;
+                for (pair_idx, (dst_pair, y_pair)) in
+                    out.chunks_mut(2 * width).zip(y_band.chunks(2 * width)).enumerate()
+                {
+                    let start = uv_base + pair_idx * line;
+                    let u_row = &u[start..start + line];
+                    let v_row = &v[start..start + line];
+                    if neutral(u_row) && neutral(v_row) {
+                        for (dst, light) in dst_pair.chunks_mut(width).zip(y_pair.chunks(width)) {
+                            if full {
+                                grayscale_full(dst, light);
+                            } else {
+                                grayscale_lim(dst, light, coeffs.base, coeffs.gain, &mut gray_lut);
+                            }
+                        }
+                        continue;
                     }
-                };
-                let (pairs, last) = dst.as_chunks_mut::<2>();
-                for ((p, l), (&cb, &cr)) in pairs.iter_mut().zip(light.as_chunks::<2>().0).zip(colors) {
-                    *p = [paint(l[0], cb, cr), paint(l[1], cb, cr)];
+                    if dst_pair.len() == 2 * width {
+                        let (dt, db) = dst_pair.split_at_mut(width);
+                        let (yt, yb) = y_pair.split_at(width);
+                        paint_pair(dt, db, yt, yb, u_row, v_row, coeffs);
+                    } else {
+                        paint_one(dst_pair, y_pair, u_row, v_row, coeffs);
+                    }
                 }
-                if let [p] = last {
-                    let j = start + width / 2;
-                    *p = paint(light[width - 1], u[j], v[j]);
-                }
-            }
-        });
+            });
+        };
+        match (full, order) {
+            (true, Order::Rgba) => run(paint_pair_full::<false>, paint_one_full::<false>, output),
+            (true, Order::Bgra) => run(paint_pair_full::<true>, paint_one_full::<true>, output),
+            (false, Order::Rgba) => run(paint_pair_lim::<false>, paint_one_lim::<false>, output),
+            (false, Order::Bgra) => run(paint_pair_lim::<true>, paint_one_lim::<true>, output),
+        }
         Some(())
     }
 }
 
+#[derive(Clone, Copy)]
+struct YuvCoeffs {
+    base: i32,
+    gain: i32,
+    bias: i32,
+    red: i32,
+    blue: i32,
+    green_red: i32,
+    green_blue: i32,
+}
+
+#[inline(always)]
+fn pack_full<const BGRA: bool>(y: u8, dr: i16, dg: i16, db: i16) -> [u8; 4] {
+    let y = i16::from(y);
+    let r = (y + dr).clamp(0, 255) as u8;
+    let g = (y + dg).clamp(0, 255) as u8;
+    let b = (y + db).clamp(0, 255) as u8;
+    if BGRA { [b, g, r, 255] } else { [r, g, b, 255] }
+}
+
+#[inline(always)]
+fn pack_lim<const BGRA: bool>(light: i32, rt: i32, gt: i32, bt: i32) -> [u8; 4] {
+    let r = (((light + rt) >> 16) as i16).clamp(0, 255) as u8;
+    let g = (((light + gt) >> 16) as i16).clamp(0, 255) as u8;
+    let b = (((light + bt) >> 16) as i16).clamp(0, 255) as u8;
+    if BGRA { [b, g, r, 255] } else { [r, g, b, 255] }
+}
+
+#[inline(always)]
+fn full_offsets(cb: u8, cr: u8, c: YuvCoeffs) -> (i16, i16, i16) {
+    let (cb, cr) = (i32::from(cb) - 128, i32::from(cr) - 128);
+    (
+        ((cr * c.red + 32768) >> 16) as i16,
+        ((-cr * c.green_red - cb * c.green_blue + 32768) >> 16) as i16,
+        ((cb * c.blue + 32768) >> 16) as i16,
+    )
+}
+
+#[inline(always)]
+fn lim_offsets(cb: u8, cr: u8, c: YuvCoeffs) -> (i32, i32, i32) {
+    let (cb, cr) = (i32::from(cb) - 128, i32::from(cr) - 128);
+    (cr * c.red + c.bias, -cr * c.green_red - cb * c.green_blue + c.bias, cb * c.blue + c.bias)
+}
+
+fn paint_pair_full<const BGRA: bool>(
+    dt: &mut [[u8; 4]],
+    db: &mut [[u8; 4]],
+    yt: &[u8],
+    yb: &[u8],
+    u: &[u8],
+    v: &[u8],
+    c: YuvCoeffs,
+) {
+    #[cfg(test)]
+    TINTS.set(TINTS.get() + dt.len() + db.len());
+    let half = dt.len() / 2;
+    let ((dtp, dtl), (dbp, dbl)) = (dt.as_chunks_mut::<2>(), db.as_chunks_mut::<2>());
+    let ((ytp, ytl), (ybp, ybl)) = (yt.as_chunks::<2>(), yb.as_chunks::<2>());
+    for ((((dt, db), yt), yb), (&cb, &cr)) in
+        dtp.iter_mut().zip(dbp).zip(ytp).zip(ybp).zip(u[..half].iter().zip(&v[..half]))
+    {
+        let (dr, dg, db_off) = full_offsets(cb, cr, c);
+        *dt = [pack_full::<BGRA>(yt[0], dr, dg, db_off), pack_full::<BGRA>(yt[1], dr, dg, db_off)];
+        *db = [pack_full::<BGRA>(yb[0], dr, dg, db_off), pack_full::<BGRA>(yb[1], dr, dg, db_off)];
+    }
+    if let ([dt], [db], [yt], [yb]) = (dtl, dbl, ytl, ybl) {
+        let (dr, dg, db_off) = full_offsets(u[half], v[half], c);
+        *dt = pack_full::<BGRA>(*yt, dr, dg, db_off);
+        *db = pack_full::<BGRA>(*yb, dr, dg, db_off);
+    }
+}
+
+fn paint_one_full<const BGRA: bool>(dst: &mut [[u8; 4]], y_row: &[u8], u: &[u8], v: &[u8], c: YuvCoeffs) {
+    #[cfg(test)]
+    TINTS.set(TINTS.get() + dst.len());
+    let half = dst.len() / 2;
+    let (pairs, last) = dst.as_chunks_mut::<2>();
+    let (ypairs, ylast) = y_row.as_chunks::<2>();
+    for ((p, l), (&cb, &cr)) in pairs.iter_mut().zip(ypairs).zip(u[..half].iter().zip(&v[..half])) {
+        let (dr, dg, db_off) = full_offsets(cb, cr, c);
+        *p = [pack_full::<BGRA>(l[0], dr, dg, db_off), pack_full::<BGRA>(l[1], dr, dg, db_off)];
+    }
+    if let ([p], [l]) = (last, ylast) {
+        let (dr, dg, db_off) = full_offsets(u[half], v[half], c);
+        *p = pack_full::<BGRA>(*l, dr, dg, db_off);
+    }
+}
+
+fn paint_pair_lim<const BGRA: bool>(
+    dt: &mut [[u8; 4]],
+    db: &mut [[u8; 4]],
+    yt: &[u8],
+    yb: &[u8],
+    u: &[u8],
+    v: &[u8],
+    c: YuvCoeffs,
+) {
+    #[cfg(test)]
+    TINTS.set(TINTS.get() + dt.len() + db.len());
+    let half = dt.len() / 2;
+    let ((dtp, dtl), (dbp, dbl)) = (dt.as_chunks_mut::<2>(), db.as_chunks_mut::<2>());
+    let ((ytp, ytl), (ybp, ybl)) = (yt.as_chunks::<2>(), yb.as_chunks::<2>());
+    for ((((dt, db), yt), yb), (&cb, &cr)) in
+        dtp.iter_mut().zip(dbp).zip(ytp).zip(ybp).zip(u[..half].iter().zip(&v[..half]))
+    {
+        let (rt, gt, bt) = lim_offsets(cb, cr, c);
+        *dt = [
+            pack_lim::<BGRA>(i32::from(yt[0]) * c.gain, rt, gt, bt),
+            pack_lim::<BGRA>(i32::from(yt[1]) * c.gain, rt, gt, bt),
+        ];
+        *db = [
+            pack_lim::<BGRA>(i32::from(yb[0]) * c.gain, rt, gt, bt),
+            pack_lim::<BGRA>(i32::from(yb[1]) * c.gain, rt, gt, bt),
+        ];
+    }
+    if let ([dt], [db], [yt], [yb]) = (dtl, dbl, ytl, ybl) {
+        let (rt, gt, bt) = lim_offsets(u[half], v[half], c);
+        *dt = pack_lim::<BGRA>(i32::from(*yt) * c.gain, rt, gt, bt);
+        *db = pack_lim::<BGRA>(i32::from(*yb) * c.gain, rt, gt, bt);
+    }
+}
+
+fn paint_one_lim<const BGRA: bool>(dst: &mut [[u8; 4]], y_row: &[u8], u: &[u8], v: &[u8], c: YuvCoeffs) {
+    #[cfg(test)]
+    TINTS.set(TINTS.get() + dst.len());
+    let half = dst.len() / 2;
+    let (pairs, last) = dst.as_chunks_mut::<2>();
+    let (ypairs, ylast) = y_row.as_chunks::<2>();
+    for ((p, l), (&cb, &cr)) in pairs.iter_mut().zip(ypairs).zip(u[..half].iter().zip(&v[..half])) {
+        let (rt, gt, bt) = lim_offsets(cb, cr, c);
+        *p = [
+            pack_lim::<BGRA>(i32::from(l[0]) * c.gain, rt, gt, bt),
+            pack_lim::<BGRA>(i32::from(l[1]) * c.gain, rt, gt, bt),
+        ];
+    }
+    if let ([p], [l]) = (last, ylast) {
+        let (rt, gt, bt) = lim_offsets(u[half], v[half], c);
+        *p = pack_lim::<BGRA>(i32::from(*l) * c.gain, rt, gt, bt);
+    }
+}
+
 #[inline(never)]
-fn grayscale(dst: &mut [[u8; 4]], light: &[u8], base: i32, gain: i32) {
-    let pixel = |gray: u32| (0xff00_0000 | gray * 0x0001_0101).to_le_bytes();
-    if base == 0 {
-        for (out, &gray) in dst.iter_mut().zip(light) {
-            *out = pixel(u32::from(gray));
-        }
-    } else {
-        for (out, &value) in dst.iter_mut().zip(light) {
-            let level = ((i32::from(value) - base) * gain + 32768) >> 16;
-            *out = pixel(level.clamp(0, 255) as u32);
-        }
+fn grayscale_full(dst: &mut [[u8; 4]], light: &[u8]) {
+    for (out, &gray) in dst.iter_mut().zip(light) {
+        *out = (0xff00_0000 | u32::from(gray) * 0x0001_0101).to_le_bytes();
+    }
+}
+
+#[inline(never)]
+fn grayscale_lim(dst: &mut [[u8; 4]], light: &[u8], base: i32, gain: i32, lut: &mut Option<[u32; 256]>) {
+    let table = lut.get_or_insert_with(|| {
+        std::array::from_fn(|val| {
+            let level = ((val as i32 - base) * gain + 32768) >> 16;
+            0xff00_0000 | (level.clamp(0, 255) as u32) * 0x0001_0101
+        })
+    });
+    for (out, &value) in dst.iter_mut().zip(light) {
+        *out = table[usize::from(value)].to_le_bytes();
     }
 }
 
