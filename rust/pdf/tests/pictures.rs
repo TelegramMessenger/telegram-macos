@@ -77,6 +77,17 @@ fn predictor_rows_and_expansion_limits() {
 }
 
 #[test]
+fn png_predictor_rounds_pixel_stride_up_to_whole_bytes() {
+    let mut file = reader();
+    let rgb4 = dict(b"<</F/Fl/DP<</Predictor 11/Colors 3/BitsPerComponent 4/Columns 4>>>>");
+    let data = Bytes::new(&[1, 0x10, 0x20, 0x05, 0x03, 0x01, 0x02]);
+    assert_eq!(&*file.decode(data, &rgb4).unwrap().bytes, &[0x10, 0x20, 0x15, 0x23, 0x16, 0x25]);
+    let devn4 = dict(b"<</F/Fl/DP<</Predictor 14/Colors 5/BitsPerComponent 4/Columns 2>>>>");
+    let rows = Bytes::new(&[0, 10, 20, 30, 10, 20, 4, 50, 60, 70, 5, 6]);
+    assert_eq!(&*file.decode(rows, &devn4).unwrap().bytes, &[10, 20, 30, 10, 20, 60, 80, 100, 65, 86]);
+}
+
+#[test]
 fn downsampling_averages_covered_pixels_and_preserves_transparency() {
     let mut file = reader();
     let rgb = plate(&mut file, b"<</W 2/H 2/CS/RGB>>", &[0, 5, 255, 2, 1, 255, 0, 0, 255, 0, 0, 255]).unwrap();

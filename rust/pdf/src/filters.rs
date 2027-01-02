@@ -208,7 +208,7 @@ fn predict<'a>(mut bytes: Vec<u8>, dict: &Dict<'a>, file: &mut File<'a>, limit: 
         return None;
     }
     let (colors, bits, columns) = (colors as usize, bits as usize, columns as usize);
-    let size = (colors * bits / 8).max(1);
+    let size = (colors * bits).div_ceil(8);
     let line = (colors * bits * columns).div_ceil(8);
     let count = bytes.len().div_ceil(line + 1).checked_mul(line).filter(|&n| n <= limit)?;
     if kind == 2 {
