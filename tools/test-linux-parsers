@@ -208,6 +208,7 @@ SUITES = [
     {"crate": "speech-features", "suite": "telegram-speech-features", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "chat-position", "suite": "telegram-chat-position", "submodules": []},
     {"crate": "svg", "suite": "telegram-svg", "submodules": ["packages/Loom", "submodules/tlottie"]},
+    {"crate": "password-key", "suite": "telegram-password-key", "submodules": []},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
