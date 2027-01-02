@@ -367,11 +367,10 @@ fn split_parts<'a>(
             messages.text.truncate(text_start + keep.len());
             formatted.retain_mut(|m| m.clip(&keep));
         }
-        formatted.sort_by_key(|m| m.kind);
+        formatted.sort_by_key(|m| (m.kind, m.start));
         formatted.dedup_by(|next, previous| {
             previous.merge(next, |a, b| same_language(&messages.languages, a, b))
         });
-        formatted.sort_by_key(|m| (m.kind, m.start));
         messages.marks.append(&mut formatted);
         if excluded && !keep.is_empty() {
             messages.marks.push(Mark {
