@@ -171,6 +171,17 @@ component GalleryControlsBar(author, tools, hover = "") {
 component MediaPlate(kind = "badge", radius = 0, fill = "", continuous = false) {
     ZStack(alignment: .topLeading) { content }.background(fill != "" ? fill : mediaPlateFills[kind]).cornerRadius(radius, curve: continuous ? "continuous" : nil)
 }
+component SavedNotice(spans) {
+    MediaPlate(kind: "strong", radius: 10, continuous: true) {
+        ZStack(alignment: .top) {
+            Media("frames:app.success_saved:once").frame(width: 200, height: 150).id("animation")
+            if count(spans) > 0 {
+                RichLabel(spans: spans, role: "leadBold", tone: "onColor", links: true).textAlign(.center)
+                    .frame(maxWidth: 160).margin(top: 135).id("caption")
+            }
+        }.frame(width: 200, height: 200).pixelCenter("round")
+    }
+}
 component MediaCounter(text) {
     Text(text).font(size: 15).color("#ffffff").lineLimit(1).monospaced("digits").counter()
 }

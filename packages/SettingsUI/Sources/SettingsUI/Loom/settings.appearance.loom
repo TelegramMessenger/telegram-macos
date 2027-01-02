@@ -43,6 +43,7 @@ state skinTarget = ""
 state skinOperation = ""
 state groupedStickers = nil
 
+func tallPreviews() = themePreviewHeight > 55
 func isMonochrome(parent) = parent == "monochrome" || parent == "monochromeDark"
 func monochromePending() = !data.triedMonochrome && !isMonochrome(data.parent)
 func rgba(argb) = "#" + padStart(hex((argb % 16777216) * 256 + floor(argb / 16777216)), 8, "0")
@@ -446,7 +447,7 @@ component ThemeThumbnail(id, fileless, installed) {
     ZStack {
         AppearanceThumbnail(image: "theme:" + id, palette: data.thumbnailPalettes[id], bubbled: data.bubbled, centered: fileless, imageMode: fileless ? "center" : "stretch")
         if fileless && installed {
-            Picture(name: "theme:Icon_AppearanceAddTheme:accentIcon").frame(width: 78, height: 53).contentMode("center").accessibility(role: "none")
+            Picture(name: "theme:Icon_AppearanceAddTheme:accentIcon").frame(width: 78, height: themePreviewHeight - 2).contentMode("center").accessibility(role: "none")
                 .transition("fade|").animation(duration: 0.2, curve: "linear").id("theme.add." + id)
         }
     }
@@ -459,7 +460,7 @@ component SkinPreview(card, thumbnail) {
             ThemeThumbnail(id: thumbnail, fileless: cloud?.hasFile == false, installed: cloud?.installed == true)
         }
     } else if card.kind == "add" {
-        ZStack { Picture(name: card.id == "createSkin" ? "symbol:plus:20:accent" : "symbol:square.and.arrow.down:20:accent") }.frame(width: 78, height: 53).pixelCenter("round")
+        ZStack { Picture(name: card.id == "createSkin" ? "symbol:plus:20:accent" : "symbol:square.and.arrow.down:20:accent") }.frame(width: 78, height: themePreviewHeight - 2).pixelCenter("round")
     } else {
         SkinThumbnail(look: skinLook(card.preview), radius: skinBubbleRadius(card.preview))
     }
@@ -544,7 +545,7 @@ SettingsPage(sections: [
                                             else { ThemeThumbnail(id: t.id, fileless: t.hasFile == false, installed: t.installed == true) }
                                         }
                                     }
-                                    if busy == t.id { ZStack { BusyIndicator(variant: .tile) }.frame(width: 80, height: 55).margin(leading: 10) }
+                                    if busy == t.id { ZStack { BusyIndicator(variant: .tile) }.frame(width: 80, height: themePreviewHeight).margin(leading: 10) }
                                 }.busy(busy == t.id)
                             }
                         }
@@ -567,8 +568,8 @@ SettingsPage(sections: [
                         HStack(spacing: 12) {
                             for i in [0, 1, 2, 3, 4] key i {
                                 VStack(spacing: 6, alignment: .center) {
-                                    ShimmerBlock(radius: 10).frame(width: 84, height: 58)
-                                    ShimmerBlock(radius: 4).frame(width: 56, height: 11)
+                                    ShimmerBlock(radius: 10).frame(width: tallPreviews() ? 80 : 84, height: tallPreviews() ? themePreviewHeight : 58)
+                                    ShimmerBlock(radius: 4).frame(width: 56, height: tallPreviews() ? 19 : 11)
                                 }
                             }
                         }.padding(h: 16, v: 12).fillWidth()

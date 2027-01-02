@@ -20,7 +20,7 @@ test "Dark Mode follows the applied theme through confirmation or dismissal" {
 test "loading keeps the preview skeleton and ignores input" {
     scenario("loading")
     expect(element("theme_preview").frame.height == 176)
-    expect(element("theme_list").frame.height == 99)
+    expect(element("theme_list").frame.height == (tallPreviews() ? 141 : 99))
     expect(element("theme_accent_list").frame.height == 60)
     expect(element("theme_wallpaper").exists)
     expect(!element("theme.dayClassic").exists && !element("dock_icon").exists)
@@ -60,12 +60,12 @@ test "a long theme name widens only its own place in the strip" {
     expect(element("nightAccent").frame.width == 80 && element("theme.day").frame.width == 90)
     expect(abs(element("nightAccent").frame.x + 35 - element("theme.nightAccent").frame.x - element("theme.nightAccent").frame.width / 2) <= 0.5)
     expect(element("theme.system").frame.x == element("theme.nightAccent").frame.x + element("theme.nightAccent").frame.width)
-    expect(element("theme.nightAccent").frame.height == 74 && element("theme_list").frame.height == 98)
+    expect(element("nightAccent").frame.height == (tallPreviews() ? 92 : 55) && element("theme.nightAccent").frame.height == (tallPreviews() ? 117 : 74) && element("theme_list").frame.height == (tallPreviews() ? 141 : 98))
 }
 
 test "a typed theme name of any length stops at 130 points" {
     scenario("single")
-    expect(element("theme.c7").frame.width > 110 && element("theme.c7").frame.width <= 130 && element("theme.c7").frame.height == 74)
+    expect(element("theme.c7").frame.width > 110 && element("theme.c7").frame.width <= 130 && element("theme.c7").frame.height == (tallPreviews() ? 117 : 74))
 }
 
 test "the chat background picker opens from the wallpaper row" {
@@ -227,7 +227,7 @@ test "More cannot share a replacement cloud theme" {
 }
 
 test "skin cards list the built-in design, every installed skin and the creation and import cards" {
-    expect(element("skin_list").frame.height == 98)
+    expect(element("skin_list").frame.height == (tallPreviews() ? 141 : 98))
     expect(element("theme.skin.builtin").text == "Built-in")
     expect(element("theme.skin.tdesktop").text == "Desktop")
     expect(element("theme.skin.paper").text == "Paper")

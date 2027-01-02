@@ -48,7 +48,7 @@ component ModalChromeHeader(header, height, titleOpacity) {
             }.justify(.start).pixelCenter("round").fillWidth()
             if giftMenu || header.surface == "wallet" && header.right != nil && !rightClose {
                 Button {
-                    HeaderGlyph(variant: .action, id: "menu", icon: "", width: 32, height: 32)
+                    HeaderGlyph(variant: .action, id: "boxMenu", icon: "", width: 32, height: 32)
                 }.justify(.center).frame(width: 42, height: 42).cornerRadius(21).ripple("track")
                     .onTap { emit("headerButton", "right") }.accessibility(label: header.right.label).id("modal.right")
             } else if header.right != nil && !rightClose {
