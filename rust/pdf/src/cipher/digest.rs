@@ -181,44 +181,72 @@ const CONSTANTS: [u64; 80] = [
     0x6c44198c4a475817,
 ];
 
-fn padded(data: &[u8], block: usize) -> Vec<u8> {
-    let size = (data.len() + 1 + block / 8).next_multiple_of(block);
-    let mut input = vec![0; size];
-    input[..data.len()].copy_from_slice(data);
-    input[data.len()] = 128;
-    input[size - 8..].copy_from_slice(&(data.len() as u64 * 8).to_be_bytes());
-    input
-}
-
 pub(super) fn sha256(data: &[u8]) -> [u8; 32] {
     let mut state = INITIAL.map(|x| (x >> 32) as u32);
-    for chunk in padded(data, 64).as_chunks::<64>().0 {
-        let mut words = [0u32; 64];
-        for (word, &bytes) in words.iter_mut().zip(chunk.as_chunks::<4>().0) {
-            *word = u32::from_be_bytes(bytes)
-        }
-        for i in 16..64 {
-            let (x, y) = (words[i - 15], words[i - 2]);
-            let low = x.rotate_right(7) ^ x.rotate_right(18) ^ x >> 3;
-            let high = y.rotate_right(17) ^ y.rotate_right(19) ^ y >> 10;
-            words[i] = words[i - 16].wrapping_add(low).wrapping_add(words[i - 7]).wrapping_add(high)
-        }
-        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = state;
-        for (word, k) in words.into_iter().zip(CONSTANTS) {
-            let s = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
-            let t = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
-            let first =
-                h.wrapping_add(s).wrapping_add((f ^ g) & e ^ g).wrapping_add(word).wrapping_add((k >> 32) as u32);
-            let second = t.wrapping_add(a & b | c & (a | b));
-            (a, b, c, d, e, f, g, h) = (first.wrapping_add(second), a, b, c, d.wrapping_add(first), e, f, g);
-        }
-        for (x, y) in state.iter_mut().zip([a, b, c, d, e, f, g, h]) {
-            *x = x.wrapping_add(y)
-        }
+    let (blocks, rest) = data.as_chunks::<64>();
+    for block in blocks {
+        compress256(&mut state, block);
+    }
+    let mut tail = [0; 128];
+    tail[..rest.len()].copy_from_slice(rest);
+    tail[rest.len()] = 128;
+    let end = if rest.len() < 56 { 64 } else { 128 };
+    tail[end - 8..end].copy_from_slice(&(data.len() as u64 * 8).to_be_bytes());
+    for block in tail[..end].as_chunks::<64>().0 {
+        compress256(&mut state, block);
     }
     let mut out = [0; 32];
     out.copy_from_slice(state.map(u32::to_be_bytes).as_flattened());
     out
+}
+
+fn compress256(state: &mut [u32; 8], block: &[u8; 64]) {
+    let mut words: [u32; 16] = std::array::from_fn(|i| u32::from_be_bytes(block[i * 4..][..4].try_into().unwrap()));
+    let mut mixed = *state;
+    // Sixteen steps at a time, each group of words made from the group before it.
+    for group in 0..4 {
+        if group > 0 {
+            expand256(&mut words);
+        }
+        let constants: [u32; 16] = std::array::from_fn(|i| (CONSTANTS[group * 16 + i] >> 32) as u32);
+        rounds256(&mut mixed, &words, &constants);
+    }
+    for (word, mixed) in state.iter_mut().zip(mixed) {
+        *word = word.wrapping_add(mixed);
+    }
+}
+
+#[inline(always)]
+fn expand256(words: &mut [u32; 16]) {
+    macro_rules! expanded {
+        ($($index:literal)*) => {
+            $(let (early, late) = (words[($index + 1) % 16], words[($index + 14) % 16]);
+            words[$index] = words[$index]
+                .wrapping_add(early.rotate_right(7) ^ early.rotate_right(18) ^ early >> 3)
+                .wrapping_add(words[($index + 9) % 16])
+                .wrapping_add(late.rotate_right(17) ^ late.rotate_right(19) ^ late >> 10);)*
+        };
+    }
+    expanded!(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15);
+}
+
+#[inline(always)]
+fn rounds256(state: &mut [u32; 8], words: &[u32; 16], constants: &[u32; 16]) {
+    // Step `$index` works on the state turned by `$index` places, so no value is moved.
+    macro_rules! mixed {
+        ($($index:literal)*) => {
+            $(let [a, b, c, e, f, g, h] = [0, 1, 2, 4, 5, 6, 7].map(|letter| state[(letter + 16 - $index) % 8]);
+            let first = h
+                .wrapping_add(e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25))
+                .wrapping_add((f ^ g) & e ^ g)
+                .wrapping_add(words[$index])
+                .wrapping_add(constants[$index]);
+            let second = (a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22)).wrapping_add(a & b | c & (a | b));
+            state[(19 - $index) % 8] = state[(19 - $index) % 8].wrapping_add(first);
+            state[(23 - $index) % 8] = first.wrapping_add(second);)*
+        };
+    }
+    mixed!(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15);
 }
 
 pub(super) fn sha512(data: &[u8], short: bool) -> [u8; 64] {
@@ -345,5 +373,23 @@ mod sha512_tests {
             let chain: Vec<u8> = (0..=300).flat_map(|n| sha512(&data[..n], short)[..width].to_vec()).collect();
             assert_eq!(hex(&sha512(&chain, short)[..width]), answer);
         }
+    }
+}
+
+#[cfg(test)]
+mod sha256_tests {
+    use super::sha256;
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    #[test]
+    fn sha256_gives_the_standard_answers_at_every_padding_length() {
+        assert_eq!(hex(&sha256(b"abc")), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(hex(&sha256(b"")), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+        let data: Vec<u8> = (0..300).map(|i| (i * 37 + 11) as u8).collect();
+        let chain: Vec<u8> = (0..=300).flat_map(|n| sha256(&data[..n])).collect();
+        assert_eq!(hex(&sha256(&chain)), "04fb0a96a55968fbda07295fecba14af486380896cc1d6946aa2da7478e5d0ba");
     }
 }
