@@ -146,8 +146,8 @@ func headerPillText(id, spans, size, weight, measured) = ["id": id, "spans": spa
 func headerPillIcon(id, name, ink, size) = ["id": id, "name": name, "ink": ink, "x": 0, "y": 0, "w": size == nil ? 0 : size[0], "h": size == nil ? 0 : size[1]]
 
 func headerMusicSpans(m, d) = [
-    ["text": m.title ?? l10n("Audio.UntitledSong"), "color": d.primary, "weight": "semibold"],
-    ["text": " - ", "color": d.secondary], ["text": m.performer ?? l10n("Audio.UnknownArtist"), "color": d.secondary]
+    ["text": trim(m.title ?? "") == "" ? l10n("Audio.UntitledSong") : m.title, "color": d.primary, "weight": "semibold"],
+    ["text": " - ", "color": d.secondary], ["text": trim(m.performer ?? "") == "" ? l10n("Audio.UnknownArtist") : m.performer, "color": d.secondary]
 ]
 
 func headerMusicFont(d) = ["size": d.compactPills == true ? 11 : d.colorful ? 12 : 13]
