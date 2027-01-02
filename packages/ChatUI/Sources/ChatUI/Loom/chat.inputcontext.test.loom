@@ -305,6 +305,19 @@ test "Refreshing mentions keeps the highlighted sender until a new list opens" {
     expect(highlighted == "anna")
 }
 
+test "Return sends the bot result reached with Down after the next page arrives" {
+    handle("update", args: [[["id": "a", "kind": "inlineResult", "height": 60, "title": "First"], ["id": "b", "kind": "inlineResult", "height": 60, "title": "Second"]], "inline", -1, false, "@bot cat"])
+    handle("navKey", args: ["down"])
+    handle("navKey", args: ["down"])
+    expect(selected == "b")
+    handle("update", args: [rows + [["id": "c", "kind": "inlineResult", "height": 60, "title": "Third"]], "inline", -1, false, "@bot cat"])
+    expect(selected == "b" && count(rows) == 3)
+    handle("navKey", args: ["return"])
+    expectCall("ui.chooseSuggestion", args: ["b", false, ""], count: 1)
+    handle("update", args: [rows, "inline", -1, false, "@bot dog"])
+    expect(selected == "")
+}
+
 test "Return opens the message reached with the arrows from the current match" {
     set(width: 400, highlightOnly: true)
     handle("update", args: [[
