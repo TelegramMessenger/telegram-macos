@@ -418,3 +418,12 @@ test "a create answered in time shows no connection message" {
     advance(30000)
     expectCall("ui.info", count: 1)
 }
+
+test "Return in the username with a name that is too long moves the keyboard to the name" {
+    scenario("typed")
+    handle("input", args: ["bot_name", "🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖a"])
+    handle("submit", args: ["bot_username"])
+    expectCall("ui.shake", args: ["bot_name"], count: 1)
+    expectCall("ui.focus", args: ["bot_name"], count: 1)
+    expectCall("peers.createBot", count: 0)
+}
