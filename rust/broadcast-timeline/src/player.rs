@@ -124,7 +124,7 @@ struct Channel {
     max: Quality,
 }
 
-const STREAM: Channel = Channel { name: 0, min: Quality::Medium, max: Quality::Full };
+const STREAM: Channel = Channel { name: usize::MAX, min: Quality::Medium, max: Quality::Full };
 
 #[derive(Clone, Copy, Debug)]
 struct Load {
@@ -181,6 +181,7 @@ enum Work {
     Issue { id: u64 },
     Watch,
     WatchOn,
+    Look { segment: u64 },
     Settle { segment: u64 },
     Deliver,
     Replace { segment: u64, name: usize, video: Option<(i32, Quality)> },
@@ -351,6 +352,7 @@ impl Player {
                     self.watch();
                 }
             }
+            Work::Look { segment } => self.look_at(segment),
             Work::Settle { segment } => self.settle(segment),
             Work::Deliver => self.deliver(),
             Work::Replace { segment, name, video } => {
@@ -1021,13 +1023,16 @@ impl Player {
         if self.state == State::Stopped {
             return;
         }
-        for segment in self.loading.iter().rev() {
-            let previous_ms = segment.timestamp_ms().saturating_sub(PART_DURATION_MS);
-            let previous = self.loading.iter().find(|previous| previous.timestamp_ms() == previous_ms);
-            if previous.is_none_or(Segment::is_complete) {
-                let ids: Vec<u64> = segment.loads().map(|load| load.id).collect();
-                self.works.extend(ids.into_iter().rev().map(|id| Work::Check { id }));
-            }
+        self.works.extend(self.loading.iter().rev().map(|segment| Work::Look { segment: segment.primary.id }));
+    }
+
+    fn look_at(&mut self, id: u64) {
+        let Some(segment) = self.loading.iter().find(|segment| segment.primary.id == id) else { return };
+        let previous_ms = segment.timestamp_ms().saturating_sub(PART_DURATION_MS);
+        let previous = self.loading.iter().find(|previous| previous.timestamp_ms() == previous_ms);
+        if previous.is_none_or(Segment::is_complete) {
+            let ids: Vec<u64> = segment.loads().map(|load| load.id).collect();
+            self.works.extend(ids.into_iter().rev().map(|id| Work::Check { id }));
         }
     }
 

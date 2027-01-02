@@ -1,6 +1,6 @@
 # The clock of live broadcasts
 
-What a listener of a live broadcast hears and when. The app calls the crate through `rust/app/src/broadcast_timeline.rs`; the Swift side is `BroadcastTimeline.swift` and `BroadcastHandoffCoordinator.swift` in `packages/TelegramCallsCore/Sources/CallRules`. No sound and no picture crosses the border, only times, sizes and numbers.
+What a listener of a live broadcast hears and when. The app calls all of it but `player::Player` through `rust/app/src/broadcast_timeline.rs`; the Swift side is `BroadcastTimeline.swift` and `BroadcastHandoffCoordinator.swift` in `packages/TelegramCallsCore/Sources/CallRules`. No sound and no picture crosses the border, only times, sizes and numbers.
 
 | Part | What it decides |
 |---|---|
@@ -15,9 +15,11 @@ What a listener of a live broadcast hears and when. The app calls the crate thro
 
 ## The player
 
-`Player::step` takes one event and the app's look at the world (its clock, the kind of network and the estimate of its speed) and answers one order. The app carries it out and asks with `Event::Continue` until the answer is `Order::Rest`. An answer may come while an order is carried out: its own orders go first, then the rest of the earlier ones.
+The app still plays with `BroadcastPlaybackController.swift`; these are its rules, for the change that connects them.
 
-A channel that the app names twice is loaded twice, as in the Swift before: `Order::Load` comes again with the same id and quality. The quality is the one chosen for the last mention, or, once the speed is known, for the mention with the highest limit. Each answer and each timer of that id counts, and `Order::Cancel` ends the newest of them.
+`Player::step` takes one event and a look at the world (the clock, the kind of network and the estimate of its speed) and answers one order. The caller carries it out and asks with `Event::Continue` until the answer is `Order::Rest`. An answer may come while an order is carried out: its own orders go first, then the rest of the earlier ones.
+
+A channel that is named twice is loaded twice, as in the Swift: `Order::Load` comes again with the same id and quality. The quality is the one chosen for the last mention, or, once the speed is known, for the mention with the highest limit. Each answer and each timer of that id counts, and `Order::Cancel` ends the newest of them.
 
 | Limit | Value |
 |---|---|
@@ -35,7 +37,7 @@ A channel that the app names twice is loaded twice, as in the Swift before: `Ord
 | A sample of the link | at least 50 ms long; the first estimate is 500 kbit/s |
 | The time of an answer | at least 5 ms, 100 ms before the first |
 
-Each has a test with its name in `tests/player.rs`. The estimate of the link belongs to all players of the app, so it stays with them: the player gets it with every call, answers `Order::Sample` with what it measured, and asks with `Order::Slow` whether a load should go on in a lower quality.
+Each is held by a test in `tests/player.rs`. The estimate of the link belongs to all players of the app, so it stays outside: the player gets it with every call, answers `Order::Sample` with what it measured, and asks with `Order::Slow` whether a load should go on in a lower quality.
 
 ## From listener to speaker
 
@@ -54,6 +56,9 @@ Every step answers `Changes`: whether the broadcast plays now, and the network s
 cargo test --manifest-path rust/broadcast-timeline/Cargo.toml --locked
 python3 rust/broadcast-timeline/compare.py
 python3 rust/broadcast-timeline/compare_handoff.py
+cargo run --release --manifest-path rust/broadcast-timeline/Cargo.toml --example replay < rust/broadcast-timeline/tests/player.txt
 ```
 
-`tests/swift.txt` holds answers of the Swift that the app had before, and `tests/player.txt` recordings of its player: what happened (`>`, or `>>` inside an order) and what it ordered (`<`). The two comparisons build that Swift from the history of the repository and give it and the crate the same random cases.
+`tests/swift.txt` holds answers of the Swift that the app had before. The two comparisons build that Swift from the history of the repository and give it and the crate the same random cases. They do not touch the player.
+
+The player is held by `tests/player.rs` and by `tests/player.txt`, recordings of `BroadcastPlaybackController.swift`: what happened (`>`, or `>>` inside an order) and what it ordered (`<`). `examples/replay.rs` gives any such recordings to the crate and prints where the orders differ.

@@ -46,6 +46,27 @@ impl Live {
         orders
     }
 
+    fn channels(&mut self, channels: &[(Quality, Quality)]) -> Vec<Order> {
+        for &(min, max) in channels {
+            self.tell(Event::Channel { name: 0, min, max });
+        }
+        self.tell(Event::Channels)
+    }
+
+    fn take(&mut self, timestamp_ms: i64, is_sound: bool) -> u64 {
+        let wanted = |part: &Part| part.timestamp_ms == timestamp_ms && (part.level == BitrateKey::Audio) == is_sound;
+        let at = self.loads.iter().position(|(_, part)| wanted(part)).expect("a load");
+        self.loads.remove(at).0
+    }
+
+    fn bring(&mut self, timestamp_ms: i64, is_sound: bool) -> Vec<Order> {
+        let id = self.take(timestamp_ms, is_sound);
+        if is_sound {
+            self.tell(Event::Speaker { name: 0, channel: 7 });
+        }
+        self.tell(Event::Loaded { id, bytes: 1000, charged: 0.1, audio_duration_ms: Some(1000) })
+    }
+
     fn asked(&self) -> Vec<i64> {
         self.loads.iter().map(|(_, part)| part.timestamp_ms).collect()
     }
@@ -128,7 +149,10 @@ fn a_rejoin_past_thirty_seconds_starts_again_at_the_edge() {
 
 #[test]
 fn a_stall_adds_at_most_one_part_of_delay() {
-    for (stalls, first) in [(0, 197_000), (1, 196_000), (2, 196_000), (5, 196_000)] {
+    let stalls = [(0, 197_000), (1, 196_000), (2, 196_000), (5, 196_000)];
+    for (stalls, first, reported_ms) in
+        stalls.into_iter().flat_map(|(stalls, first)| [(stalls, first, 199_000), (stalls, first, 199_999)])
+    {
         let mut live = Live::started(Format::Unified, 99_000);
         live.loaded(0.1);
         live.loaded(0.1);
@@ -138,8 +162,8 @@ fn a_stall_adds_at_most_one_part_of_delay() {
         }
         let (id, _) = live.loads.remove(0);
         assert_eq!(live.tell(Event::Resync { id, server_time: 0.0 }), [Order::AskEdge]);
-        live.tell(Event::Edge { reported_ms: Some(199_000) });
-        assert_eq!(live.asked()[0], first, "{stalls}");
+        live.tell(Event::Edge { reported_ms: Some(reported_ms) });
+        assert_eq!(live.asked()[0], first, "{stalls}, {reported_ms}");
     }
 }
 
@@ -262,7 +286,11 @@ fn a_lower_quality_takes_the_place_of_a_slow_load() {
 
 #[test]
 fn sound_is_never_given_up() {
-    let mut live = Live::started(Format::Listener, 100_000);
+    let mut live = Live::new(Format::Listener);
+    live.tell(Event::Name { place: 0 });
+    live.channels(&[(Quality::Thumbnail, Quality::Full)]);
+    live.tell(Event::Start);
+    live.tell(Event::Edge { reported_ms: Some(100_000) });
     live.look.estimate = Some(1.0);
     live.loaded(0.1);
     for _ in 0..50 {
@@ -353,14 +381,107 @@ fn the_stop_throws_away_every_part_that_did_not_play() {
     assert_eq!(orders[orders.len() - 3..], [sound(97_000), sound(98_000), Order::Discard]);
 }
 
+#[test]
+fn a_choice_without_a_wait_comes_first() {
+    for (estimate, quality) in [(3_859_650.0, Quality::Full), (3_859_640.0, Quality::Medium)] {
+        let mut live = Live::started(Format::Unified, 99_000);
+        live.look.estimate = Some(estimate);
+        let (id, _) = live.loads.remove(0);
+        live.tell(Event::Loaded { id, bytes: 412_500, charged: 0.1, audio_duration_ms: None });
+        let part = Part { timestamp_ms: 99_000, level: BitrateKey::Unified(quality), channel: 0 };
+        assert_eq!(live.loads[1].1, part, "{estimate}");
+    }
+}
+
+#[test]
+fn a_stream_asks_for_nothing_until_it_knows_the_edge_again() {
+    let mut live = Live::started(Format::Unified, 99_000);
+    let (id, _) = live.loads.remove(0);
+    assert_eq!(live.tell(Event::Resync { id, server_time: 0.0 }).last(), Some(&Order::AskEdge));
+    live.tell(Event::Playback { position_ms: 97_000, is_playing: true });
+    assert_eq!(live.asked(), []);
+    live.tell(Event::Edge { reported_ms: Some(99_000) });
+    assert_eq!(live.asked(), [97_000, 98_000]);
+}
+
+#[test]
+fn a_better_part_is_no_sample_of_another_network() {
+    for (network, samples) in [(0, 1), (1, 0)] {
+        let mut live = Live::new(Format::Listener);
+        live.tell(Event::Name { place: 0 });
+        live.channels(&[(Quality::Thumbnail, Quality::Medium)]);
+        live.tell(Event::Start);
+        live.tell(Event::Edge { reported_ms: Some(100_000) });
+        for (timestamp_ms, is_sound) in [(97_000, true), (98_000, true), (99_000, true), (99_000, false)] {
+            live.bring(timestamp_ms, is_sound);
+        }
+        live.channels(&[(Quality::Thumbnail, Quality::Full)]);
+        let part = Part { timestamp_ms: 99_000, level: BitrateKey::Video(Quality::Full), channel: 7 };
+        assert_eq!(live.loads.iter().map(|(_, part)| *part).collect::<Vec<_>>(), [part]);
+        live.look.network = network;
+        let orders = live.bring(99_000, false);
+        assert_eq!(orders.iter().filter(|order| matches!(order, Order::Sample { .. })).count(), samples, "{network}");
+        assert_eq!(delivers(&orders), 1);
+    }
+}
+
+#[test]
+fn a_stream_does_not_mind_a_channel() {
+    let orders = [false, true].map(|is_named| {
+        let mut live = Live::started(Format::Unified, 99_000);
+        live.look.estimate = Some(1_000_000.0);
+        live.tell(Event::Playback { position_ms: 97_000, is_playing: true });
+        if is_named {
+            live.tell(Event::Name { place: 0 });
+            live.channels(&[(Quality::Thumbnail, Quality::Thumbnail)]);
+            live.channels(&[(Quality::Thumbnail, Quality::Full)]);
+            live.channels(&[]);
+        }
+        let mut orders = live.fire(0.1);
+        assert_eq!(slow(&orders).len(), 1);
+        orders.extend(live.loaded(0.1));
+        orders
+    });
+    assert_eq!(orders[0], orders[1]);
+}
+
+#[test]
+fn a_second_behind_a_replaced_part_is_not_looked_at() {
+    let mut live = Live::new(Format::Listener);
+    live.tell(Event::Name { place: 0 });
+    live.channels(&[(Quality::Thumbnail, Quality::Full); 2]);
+    live.tell(Event::Start);
+    live.tell(Event::Edge { reported_ms: Some(100_000) });
+    live.bring(97_000, true);
+    live.bring(98_000, true);
+    live.look.now += 4.0;
+    live.fire(1.0);
+    live.bring(100_000, true);
+    live.bring(100_000, false);
+    live.bring(100_000, false);
+    live.bring(101_000, true);
+    live.bring(101_000, false);
+    let id = live.take(101_000, false);
+    live.tell(Event::NotReady { id });
+    live.tell(Event::Timer { id });
+    assert!(live.asked().contains(&102_000));
+    live.look.estimate = Some(1_000_000.0);
+    let (watch, _) = *live.timers.iter().find(|(id, seconds)| *id < 6 && *seconds == 0.1).expect("the watch");
+    live.look.now += 2.0;
+    let (mut asked, mut order) = (0, live.player.step(Event::Timer { id: watch }, live.look));
+    while order != Order::Rest {
+        let is_slow = matches!(order, Order::Slow(_));
+        asked += usize::from(is_slow);
+        order = live.player.step(Event::Continue { quality: is_slow.then_some(Quality::Thumbnail) }, live.look);
+    }
+    assert_eq!(asked, 2);
+}
+
 fn named_twice(qualities: [Quality; 2], estimate: Option<f64>) -> (Live, u64, Part) {
     let mut live = Live::new(Format::Listener);
     live.look.estimate = estimate;
     live.tell(Event::Name { place: 0 });
-    for max in qualities {
-        live.tell(Event::Channel { name: 0, min: Quality::Thumbnail, max });
-    }
-    live.tell(Event::Channels);
+    live.channels(&qualities.map(|max| (Quality::Thumbnail, max)));
     live.tell(Event::Start);
     live.tell(Event::Edge { reported_ms: Some(100_000) });
     live.tell(Event::Speaker { name: 0, channel: 7 });
