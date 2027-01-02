@@ -1,6 +1,6 @@
 {
  "policy": "Owner rule (2026-12-19): Swift only shrinks. Every unit (a package's sources, a package's tests, the app target, a tool) keeps at most its recorded line count, and the total keeps shrinking. Moving code to another package grows that package and fails; delete the old code instead. A unit that has to grow needs a reason in tools/lint-swift-size.allow.json. Since 2026-12-26 the total never rises, whatever the reason: a change that adds Swift removes at least as much elsewhere, and the same tests keep passing. --update-baseline only lowers ceilings, drops deleted units and records new ones.",
- "total": 880476,
+ "total": 871113,
  "units": {
   "Telegram-Mac": 10355,
   "TelegramShare": 1874,
@@ -46,7 +46,7 @@
   "packages/ChatMessageContent:tests": 1343,
   "packages/ChatModeTypes:sources": 7349,
   "packages/ChatModeTypes:tests": 2326,
-  "packages/ChatUI:sources": 59406,
+  "packages/ChatUI:sources": 59405,
   "packages/ChatUI:tests": 28477,
   "packages/ColorPalette:sources": 1537,
   "packages/ColorPalette:tests": 1256,
@@ -66,8 +66,6 @@
   "packages/FoundationUtils:tests": 1358,
   "packages/GalleryUI:sources": 8590,
   "packages/GalleryUI:tests": 4076,
-  "packages/HLSPlayback:sources": 3118,
-  "packages/HLSPlayback:tests": 5432,
   "packages/HTMLBubbles:sources": 3653,
   "packages/HTMLBubbles:tests": 3139,
   "packages/HiddenChats:sources": 2158,
@@ -163,7 +161,7 @@
   "packages/Svg:tests": 752,
   "packages/SwiftMath:sources": 182,
   "packages/SwiftMath:tests": 374,
-  "packages/TelegramCallsCore:sources": 7735,
+  "packages/TelegramCallsCore:sources": 7725,
   "packages/TelegramCallsCore:tests": 3064,
   "packages/TelegramContext:sources": 4700,
   "packages/TelegramContext:tests": 4653,
@@ -177,10 +175,10 @@
   "packages/TelegramIconsTheme:tests": 80,
   "packages/TelegramLinks:sources": 960,
   "packages/TelegramLinks:tests": 1236,
-  "packages/TelegramMedia:sources": 7592,
+  "packages/TelegramMedia:sources": 7359,
   "packages/TelegramMedia:tests": 4079,
   "packages/TelegramMediaImages:sources": 2635,
-  "packages/TelegramMediaImages:tests": 580,
+  "packages/TelegramMediaImages:tests": 564,
   "packages/TelegramMediaResources:sources": 1364,
   "packages/TelegramMediaResources:tests": 923,
   "packages/TelegramRust:sources": 76,
@@ -188,7 +186,7 @@
   "packages/TelegramTheme:tests": 3509,
   "packages/TelegramUtils:sources": 3757,
   "packages/TelegramUtils:tests": 2481,
-  "packages/TelegramXPC:sources": 5695,
+  "packages/TelegramXPC:sources": 5614,
   "packages/TelegramXPC:tests": 5961,
   "packages/ThemeSettings:sources": 1060,
   "packages/ThemeSettings:tests": 378,
@@ -202,7 +200,7 @@
   "packages/WidgetRenderXPC:tests": 4110,
   "tools/engine": 5271,
   "tools/loom-telegram-gen": 142,
-  "tools/robustness": 568,
-  "tools/tests": 5426
+  "tools/robustness": 566,
+  "tools/tests": 5344
  }
 }

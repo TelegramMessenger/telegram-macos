@@ -1,5 +1,4 @@
 import Foundation
-import HLSPlayback
 import IsolatedProcess
 import MediaDecodeSession
 import MediaDecodeValidation
@@ -98,21 +97,26 @@ final class PortableMediaDecoder {
             }
             if command == .timing(fragment: true) && stream.size <= 64 << 20 {
                 guard reserve(stream.size + (32 << 20), stream) else { return stream.refusal }
-                guard let data = Self.start(stream, Int(stream.size)) else { return MediaDecodeAnswer(.rejected) }
-                if let timing = HLSFragmentTiming.parse(data) { return MediaDecodeAnswer(facts: MediaDecodeTimingProbe.values(timing)) }
+                let question = MediaDecodeTimingProbe.question(size: stream.size)
+                for count in MediaDecodeTimingProbe.fragmentReads(size: stream.size) {
+                    guard let asked = Self.start(stream, count, after: question) else { return MediaDecodeAnswer(.rejected) }
+                    if let values = MediaDecodeTimingProbe.values(asking: asked) { return MediaDecodeAnswer(facts: values) }
+                }
             }
             guard reserve(32 << 20, stream) else { return stream.refusal }
             return command.kind == .timing ? MediaDecodeServerProbe.timing(stream) : MediaDecodeServerProbe.metadata(stream)
         }
     }
 
-    private static func start(_ stream: MediaDecodeHelperStream, _ size: Int) -> Data? {
-        var data = Data(capacity: size)
-        while data.count < size {
-            guard let part = stream.input(offset: Int64(data.count), count: Int32(min(MediaDecodeNeed.maximumBytes, size - data.count))), !part.isEmpty else { return nil }
-            data.append(part)
+    private static func start(_ stream: MediaDecodeHelperStream, _ size: Int, after question: [UInt8] = []) -> [UInt8]? {
+        var bytes = question
+        let end = question.count + size
+        bytes.reserveCapacity(end)
+        while bytes.count < end {
+            guard let part = stream.input(offset: Int64(bytes.count - question.count), count: Int32(min(MediaDecodeNeed.maximumBytes, end - bytes.count))), !part.isEmpty else { return nil }
+            bytes += part
         }
-        return data
+        return bytes
     }
 
     private func firstFrame(_ stream: MediaDecodeHelperStream, _ maximum: CGSize) -> MediaDecodeAnswer? {

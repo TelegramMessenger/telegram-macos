@@ -2,28 +2,34 @@ import TelegramCore
 import SwiftSignalKit
 import Foundation
 import RangeSet
-import HLSPlayback
-
-
-
-internal extension PixelDimensions {
-    var size: CGSize {
-        return CGSize(width: CGFloat(self.width), height: CGFloat(self.height))
-    }
-}
-
 
 public enum HLSVideoContent {
     public static func qualityKey(keys: [Int], initialQuality: UniversalVideoContentVideoQuality?) -> Int? {
-        switch initialQuality {
-        case let .quality(quality)?:
-            func distance(_ key: Int) -> UInt {
-                UInt(bitPattern: max(key, quality) &- min(key, quality))
-            }
-            return keys.min { (distance($0), $0) < (distance($1), $1) }
-        case .auto?, nil:
-            return HLSLevels.preloadQualityKey(keys: keys)
+        var picked: [UInt64] = [0, 0]
+        if case let .quality(quality)? = initialQuality { picked = [1, quality.word] }
+        return hlsAnswer(0, [4] + picked + keys.map(\.word)).numbers.map { Int($0[0]) }
+    }
+
+    public typealias Segments = (header: Range<Int64>, segments: [(start: Double, end: Double, bytes: Range<Int64>)])
+
+    public static func segments(engine: TelegramEngine, playlist: FileMediaReference, of file: TelegramMediaFile, userLocation: MediaResourceUserLocation) -> Signal<Segments?, NoError> {
+        let fetch = engine.resources.fetch(reference: playlist.resourceReference(playlist.media.resource), userLocation: userLocation, userContentType: MediaResourceUserContentType(file: playlist.media), preferBackgroundReferenceRevalidation: true, continueInBackground: true)
+        return bytes(engine: engine, playlist: playlist, fetch: fetch) |> map { segments($0, of: file) }
+    }
+
+    private static func bytes(engine: TelegramEngine, playlist: FileMediaReference, fetch: Signal<EngineFetchResourceSourceType, EngineFetchResourceError>) -> Signal<Data, NoError> {
+        Signal { subscriber in
+            let fetching = (fetch |> retry(2.0, maxDelay: 30.0, onQueue: Queue.concurrentDefaultQueue())).start()
+            let reading = engine.resources.data(resource: EngineMediaResource(playlist.media.resource)).start(next: { data in
+                if data.isComplete { subscriber.putNext(data.read() ?? Data()) }
+            })
+            return ActionDisposable { fetching.dispose(); reading.dispose() }
         }
+    }
+
+    static func segments(_ playlist: Data, of file: TelegramMediaFile) -> Segments? {
+        guard let numbers = hlsAnswer(0, [3, file.fileId.id.word, (file.size ?? 0).word], playlist).numbers else { return nil }
+        return (numbers[0] ..< numbers[1], stride(from: 2, to: numbers.count, by: 4).map { (numbers[$0].real, numbers[$0 + 1].real, numbers[$0 + 2] ..< numbers[$0 + 3]) })
     }
     
     public static func minimizedHLSQuality(file: FileMediaReference, initialQuality: UniversalVideoContentVideoQuality? = nil) -> (playlist: FileMediaReference, file: FileMediaReference)? {
@@ -41,37 +47,11 @@ public enum HLSVideoContent {
             return .single(nil)
         }
         
-        let playlistData: Signal<Range<Int64>?, NoError> = Signal { subscriber in
-            var fetchDisposable: Disposable?
-            if autofetchPlaylist {
-                fetchDisposable = (engine.resources.fetch(reference: fileSet.playlist.resourceReference(fileSet.playlist.media.resource), userLocation: userLocation, userContentType: MediaResourceUserContentType(file: fileSet.playlist.media))
-                |> retry(2.0, maxDelay: 30.0, onQueue: Queue.concurrentDefaultQueue())).start()
-            }
-            let dataDisposable = engine.resources.data(resource: EngineMediaResource(fileSet.playlist.media.resource)).start(next: { data in
-                if !data.isComplete {
-                    return
-                }
-                guard let data = data.read(), let text = String(data: data, encoding: .utf8), let playlist = try? HLSMediaPlaylist.parse(text) else {
-                    subscriber.putNext(nil)
-                    subscriber.putCompletion()
-                    return
-                }
-                subscriber.putNext(playlist.prefixRange(seconds: Double(prefixSeconds)))
-                subscriber.putCompletion()
-            })
-            
-            return ActionDisposable {
-                fetchDisposable?.dispose()
-                dataDisposable.dispose()
-            }
-        }
-        
-        return playlistData
-        |> map { range -> (FileMediaReference, Range<Int64>)? in
-            guard let range else {
-                return nil
-            }
-            return (fileSet.file, range)
+        let fetch = autofetchPlaylist ? engine.resources.fetch(reference: fileSet.playlist.resourceReference(fileSet.playlist.media.resource), userLocation: userLocation, userContentType: MediaResourceUserContentType(file: fileSet.playlist.media)) : .complete()
+        return bytes(engine: engine, playlist: fileSet.playlist, fetch: fetch)
+        |> take(1)
+        |> map { playlist in
+            hlsAnswer(0, [2, Double(prefixSeconds).bitPattern], playlist).numbers.map { (fileSet.file, $0[0] ..< $0[1]) }
         }
     }
 }
@@ -153,4 +133,8 @@ public final class HLSQualitySet {
             return nil
         }
     }
+}
+
+public func roundToStandardQuality(size: Int) -> Int {
+    [360, 480, 720, 1080, 1440, 2160].min(by: { abs($0 - size) < abs($1 - size) }) ?? size
 }

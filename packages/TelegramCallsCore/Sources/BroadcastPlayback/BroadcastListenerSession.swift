@@ -1,5 +1,4 @@
 import CallRules
-import HLSPlayback
 
 // What a listener session needs from its host: the network and the engine that decodes and plays the parts. Every call
 // and callback happens on the session's one thread.
@@ -104,7 +103,7 @@ public final class BroadcastListenerSession<Platform: BroadcastListenerPlatform>
     private var controller: BroadcastPlaybackController?
     private var held: [BroadcastPartRequest: Platform.Part] = [:]
     private var requestedChannels: [BroadcastVideoChannelRequest] = []
-    private var networkClass: HLSNetworkClass?
+    private var networkClass: String?
     private var rejoinPending = false
 
     public var networkStateUpdated: ((BroadcastHandoffCoordinator.NetworkState) -> Void)?
@@ -148,7 +147,7 @@ public final class BroadcastListenerSession<Platform: BroadcastListenerPlatform>
         self.controller?.setRequestedVideoChannels(channels)
     }
 
-    public func setNetworkClass(_ networkClass: HLSNetworkClass) {
+    public func setNetworkClass(_ networkClass: String) {
         self.networkClass = networkClass
         self.controller?.setNetworkClass(networkClass)
     }

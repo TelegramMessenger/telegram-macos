@@ -672,6 +672,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-hls-playback"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-host-names"
 version = "0.1.0"
 dependencies = [
@@ -1120,6 +1124,7 @@ dependencies = [
  "telegram-gift-background",
  "telegram-h264-units",
  "telegram-headless-pictures",
+ "telegram-hls-playback",
  "telegram-host-names",
  "telegram-html-preview",
  "telegram-html-widgets",

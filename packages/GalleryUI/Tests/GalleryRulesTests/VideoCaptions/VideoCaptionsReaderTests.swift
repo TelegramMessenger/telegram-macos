@@ -1,5 +1,4 @@
 import Foundation
-import HLSPlayback
 import SwiftSignalKit
 import XCTest
 @testable import GalleryRules
@@ -50,9 +49,8 @@ final class VideoCaptionsReaderTests: XCTestCase {
         return result
     }
 
-    private func playlist(_ ranges: [Range<Int64>]) throws -> HLSMediaPlaylist {
-        let segments = ranges.map { "#EXTINF:1.0,\n#EXT-X-BYTERANGE:\($0.count)@\($0.lowerBound)\nmtproto:1\n" }
-        return try HLSMediaPlaylist.parse("#EXTM3U\n#EXT-X-MAP:URI=\"mtproto:1\",BYTERANGE=\"2@0\"\n" + segments.joined() + "#EXT-X-ENDLIST\n")
+    private func playlist(_ ranges: [Range<Int64>]) -> VideoCaptionsReader.Playlist {
+        (0 ..< 2, ranges.enumerated().map { (Double($0.offset), Double($0.offset + 1), $0.element) })
     }
 
     func testLocalFileSeeksBeforeTheRangeAndPlacesFrames() throws {
@@ -82,7 +80,7 @@ final class VideoCaptionsReaderTests: XCTestCase {
         let bytes = Data(0 ..< 20)
         var parts: [Data] = []
         var playlistLoads = 0
-        let list = try playlist([2 ..< 5, 5 ..< 9, 9 ..< 14, 14 ..< 20])
+        let list = playlist([2 ..< 5, 5 ..< 9, 9 ..< 14, 14 ..< 20])
         let hls = VideoCaptionsReader.HLS(file: file(bytes), playlistSize: 100, playlist: Signal { subscriber in
             playlistLoads += 1
             subscriber.putNext(list)
@@ -101,10 +99,10 @@ final class VideoCaptionsReaderTests: XCTestCase {
         XCTAssertEqual(playlistLoads, 1)
     }
 
-    func testRejectedAndOversizedPlaylistsGiveNothing() throws {
+    func testRejectedAndOversizedPlaylistsGiveNothing() {
         let bytes = Data(0 ..< 20)
         var loads = 0
-        func reader(size: Int64?, playlist: HLSMediaPlaylist?) -> VideoCaptionsReader {
+        func reader(size: Int64?, playlist: VideoCaptionsReader.Playlist?) -> VideoCaptionsReader {
             VideoCaptionsReader(file: file(bytes, isLocal: false), hls: .init(file: file(bytes), playlistSize: size, playlist: Signal { subscriber in
                 loads += 1
                 subscriber.putNext(playlist)
@@ -115,11 +113,11 @@ final class VideoCaptionsReaderTests: XCTestCase {
             }
         }
         for size in [nil, 0, 2_097_153] as [Int64?] {
-            XCTAssertNil(samples(reader(size: size, playlist: try playlist([2 ..< 5])), 0 ..< 1))
+            XCTAssertNil(samples(reader(size: size, playlist: playlist([2 ..< 5])), 0 ..< 1))
         }
         XCTAssertEqual(loads, 0)
         XCTAssertNil(samples(reader(size: 2_097_152, playlist: nil), 0 ..< 1))
-        XCTAssertNil(samples(reader(size: 100, playlist: try playlist([2 ..< 21])), 0 ..< 1))
+        XCTAssertNil(samples(reader(size: 100, playlist: playlist([2 ..< 21])), 0 ..< 1))
         XCTAssertEqual(loads, 2)
     }
 

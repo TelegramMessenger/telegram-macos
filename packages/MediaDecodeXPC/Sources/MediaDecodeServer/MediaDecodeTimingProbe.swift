@@ -1,13 +1,30 @@
 import Foundation
-import HLSPlayback
 import MediaDecodeSession
 import MediaDecodeValidation
 import MediaDecodeXPC
+import TelegramRust
 
 public enum MediaDecodeTimingProbe {
-    static func values(_ timing: HLSFragmentTiming.Info) -> [Int64]? {
-        values(audio: timing.audio.map { ($0.start, $0.duration) }, video: timing.video.map { ($0.start, $0.duration) },
-               codec: timing.video == nil ? 0 : timing.videoCodecName.flatMap { MediaDecodeTiming.codecNames.firstIndex(of: $0) } ?? 0)
+    static func fragmentReads(size: Int64) -> [Int] {
+        size > 64 << 10 ? [64 << 10, Int(size)] : [Int(size)]
+    }
+
+    static func question(size: Int64) -> [UInt8] {
+        var question: [UInt8] = []
+        question.append(littleEndian: 5 as UInt64)
+        question.append(littleEndian: UInt64(size))
+        return question
+    }
+
+    public static func values(ofFragment head: Data, size: Int64) -> [Int64]? {
+        values(asking: question(size: size) + head)
+    }
+
+    static func values(asking question: [UInt8]) -> [Int64]? {
+        telegram_hls(0, question, question.count).bytes.map { answer in
+            var reader = TelegramRustReader(answer)
+            return (0 ..< 7).compactMap { _ in reader.word() }
+        }
     }
 
     static func values(_ timing: MDMediaTiming) -> [Int64]? {
