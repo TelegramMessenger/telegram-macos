@@ -31,3 +31,9 @@ test "spaces added around the name are not an unsaved change" {
     type("name", "  ")
     expect(text == "Research notes  " && !hasDraft())
 }
+
+test "a refused name moves the keyboard back to the name" {
+    handle("primary")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("ui.focus", args: ["name"], count: 1)
+}

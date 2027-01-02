@@ -24,3 +24,10 @@ test "spaces around a value of exactly the limit are not counted or sent" {
     expectCall("ui.shake", count: 0)
     expectCall("ui.done", args: [padEnd("", 1000, "a")], count: 1)
 }
+
+test "a refused value moves the keyboard back to the value" {
+    handle("primary")
+    expectCall("ui.shake", args: ["value"], count: 1)
+    expectCall("ui.focus", args: ["value"], count: 1)
+    expectCall("ui.done", count: 0)
+}
