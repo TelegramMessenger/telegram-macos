@@ -374,7 +374,9 @@ impl<'a> Painter<'_, 'a> {
             }
             return;
         }
-        let smooth = plate.is_smooth() || size[0] < plate.width() as f64 * 2. && size[1] < plate.height() as f64 * 2.;
+        let (width, height) = veil.as_ref().map_or((0, 0), |veil| (veil.width(), veil.height()));
+        let (width, height) = (width.max(plate.width()) as f64, height.max(plate.height()) as f64);
+        let smooth = plate.is_smooth() || size[0] < width * 2. && size[1] < height * 2.;
         let Some(picture) = plate.picture(across, down, veil.as_ref(), matte, smooth, &mut self.file.budget) else {
             return;
         };
