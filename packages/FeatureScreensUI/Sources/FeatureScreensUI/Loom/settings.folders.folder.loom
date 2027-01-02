@@ -106,6 +106,7 @@ func linkSlug(url) {
 
 func hasDraft() = !saved && data.changed
 func validTitle() = trim(title) != "" && utf16(title) <= folderTitleLimit
+func folderSavePending() = saving || data.creatingLink || data.linkSaving != nil
 func folderBar() = ["title": data.isNew ? "ChatList.Filter.Done" : leadingFolderIcon() ? "Modal.Save" : "Navigation.Done", "enabled": true, "loading": saving]
 
 on syncData() {
@@ -162,8 +163,10 @@ on submit(id) {
 }
 on richEmoji(field, anchor) { ui.insertEmoji(field, anchor, true) }
 
-on done() {
-    if !saving {
+on done() { emit("saveFolder", nil) }
+
+on saveFolder(link) {
+    if !folderSavePending() {
         if !validTitle() {
             ui.shake("name")
             scroll.to("name")
@@ -173,6 +176,8 @@ on done() {
         } else if isEmptyFolder() {
             ui.toast(l10n("ChatList.Filter.Error.Empty"))
             ui.shake("addInclude")
+        } else if link != nil {
+            folderEditor.openInviteLink("inviteError", link)
         } else {
             submitted = ["title": title, "entities": titleEntities]
             saving = true
@@ -240,7 +245,7 @@ on shakeRows(prefix, ids) {
 }
 
 on shareInvite() {
-    if !data.creatingLink {
+    if !folderSavePending() {
         let included = includeCategoryIds(data.categoryPeers)
         let excluded = excludedIds(data.categoryPeers)
         if !validTitle() {
@@ -263,8 +268,8 @@ on shareInvite() {
 }
 
 on openLink(url) {
-    if !data.creatingLink {
-        folderEditor.openInviteLink("inviteError", url)
+    if !folderSavePending() {
+        if data.changed { emit("saveFolder", url) } else { folderEditor.openInviteLink("inviteError", url) }
     }
 }
 
