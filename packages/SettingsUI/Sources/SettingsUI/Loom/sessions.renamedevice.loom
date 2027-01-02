@@ -38,6 +38,6 @@ on submit(id) { saveName() }
 on primary() { saveName() }
 
 FormPage(sections: [
-    ["header": l10n("RenameDevice.Controller.DeviceNameHeader"), "footer": l10n("RenameDevice.Controller.DeviceNameInfo"), "rows": [
-        ["kind": "input", "id": "name", "value": $name, "placeholder": systemName, "limit": limit, "counter": true, "counterLength": utf16(savedName())]]]
+    ["header": l10n("RenameDevice.Controller.DeviceNameHeader"), "footer": accountInfoLayout == 1 ? nil : l10n("RenameDevice.Controller.DeviceNameInfo"), "rows": [
+        ["kind": "input", "id": "name", "value": $name, "placeholder": systemName, "limit": limit, "counter": true, "counterLength": utf16(savedName()), "inline": accountInfoLayout == 1]]]
 ])

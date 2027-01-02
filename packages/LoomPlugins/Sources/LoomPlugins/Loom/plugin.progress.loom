@@ -2,7 +2,7 @@ requires account
 meta presentation = "modal"
 meta titleState = "heading"
 meta closeButton = true
-meta button = "Plugins.Cancel"
+meta button = "Modal.Cancel"
 meta width = 360
 
 state heading = ""
