@@ -146,7 +146,7 @@ impl<'a> TiffPicture<'a> {
         let is_valid = is_valid_source(width, height)
             && (model.channels()..=8).contains(&samples)
             && [1, 2, 4, 8, 12, 16, 32].contains(&bits)
-            && depths.iter().all(|depth| *depth == bits)
+            && depths.iter().take(samples).all(|depth| *depth == bits)
             && (model != Model::Palette || bits <= 8)
             && (!model.is_lab() || bits >= 8 && samples == 3 && compression != Compression::Jpeg)
             && (!compression.is_fax() || bits == 1 && samples == 1 && model.is_gray())
