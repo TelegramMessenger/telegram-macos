@@ -129,6 +129,7 @@ fn styled(
     Style {
         font: named * 8 + (flags & 1) + (flags >> 2 & 6),
         size: f64::from(size) / 100.0,
+        is_bold: false,
         is_italic: flags & 1 != 0,
         color: ink.unwrap_or_default(),
         background,

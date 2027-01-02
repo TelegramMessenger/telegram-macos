@@ -213,6 +213,23 @@ fn an_italic_text_is_slanted_unless_the_font_is() {
 }
 
 #[test]
+fn a_bold_text_is_thickened_unless_the_font_is_bold() {
+    let text = |style, is_bold| {
+        let mut case = Case::new("ab", &[TestFont { style, ..TestFont::new("ab") }]);
+        case.runs = vec![
+            Run { end: 1, style: Style { is_bold, color: [0.5, 0.0, 1.0], ..Style::default() } },
+            Run { end: 2, style: Style::default() },
+        ];
+        text_of(&case)
+    };
+    let thick = "q 2 Tr 1 j 0.40 w 0.50 0 1 RG\nBT /F1 12 Tf 0.50 0 1 rg 0 Tc 1 0 0 1 36 746.40 Tm <0001> Tj ET\nQ\n";
+    assert!(text("Regular", true).contains(&format!("{thick}BT /F1")));
+    for (style, is_bold) in [("Regular", false), ("Bold", true), ("Bold Italic", true)] {
+        assert!(!text(style, is_bold).contains(" Tr "), "{style} {is_bold}");
+    }
+}
+
+#[test]
 fn a_font_that_forbids_embedding_is_refused() {
     let document = |embedding| Case::new("a", &[TestFont { embedding, ..TestFont::new("a") }]).document();
     assert!([0, 4, 8].into_iter().all(|embedding| document(embedding).is_some()));
