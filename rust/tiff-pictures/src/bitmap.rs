@@ -315,7 +315,7 @@ impl<'a> WindowsBitmap<'a> {
                 break;
             }
             if y >= self.height {
-                return None;
+                break;
             }
             match (*count, *code) {
                 (0, 0) => {
@@ -325,10 +325,10 @@ impl<'a> WindowsBitmap<'a> {
                 (0, 2) => {
                     let ([right, up], rest) = stream.split_first_chunk()?;
                     stream = rest;
-                    x += usize::from(*right);
+                    x = self.width.min(x + usize::from(*right));
                     let next = y + usize::from(*up);
-                    if x >= self.width || next >= self.height {
-                        return None;
+                    if next >= self.height {
+                        break;
                     }
                     for y in y..next {
                         finish(line, y)?;

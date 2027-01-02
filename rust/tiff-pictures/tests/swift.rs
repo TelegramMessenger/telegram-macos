@@ -187,6 +187,7 @@ fn recorded_answers_of_swift() {
         let recorded = u64::from_le_bytes(take(&mut rest));
         let wanted = match count {
             157 => 0x3cc7_3e18_eb72_354f,
+            158 | 160 | 161 => 0xa06b_5a19_8bcc_018f,
             162 => 0x590b_b2b6_c2c6_2993,
             163 => 0x0227_644d_84eb_f49b,
             272 => 0x7c75_8705_ea9b_df0e,
@@ -568,6 +569,25 @@ fn a_windows_color_space_written_in_reverse_byte_order_opens() {
     for info in [108, 124] {
         assert_eq!(bitmap(info, 3, 0x206e_6957, 0xff00_0000), Some((vec![10, 20, 100, 128], false)), "{info}");
         assert_eq!(bitmap(info, 3, 0x206e_6957, 0), Some((vec![20, 40, 200, 255], true)), "{info}");
+    }
+}
+
+#[test]
+fn a_packed_bitmap_keeps_what_it_drew_before_leaving_the_picture() {
+    let past_the_rows: &[u8] = &[2, 1, 0, 2, 0, 5, 2, 1, 0, 1];
+    let after_the_last_row: &[u8] = &[2, 1, 0, 0, 2, 1, 0, 0, 2, 1, 0, 1];
+    let past_the_row_end: &[u8] = &[0, 2, 9, 0, 2, 1, 0, 0, 2, 1, 0, 1];
+    for (data, bottom, top) in [(past_the_rows, 1, 0), (after_the_last_row, 1, 1), (past_the_row_end, 0, 1)] {
+        let mut file = b"BM".to_vec();
+        file.extend([0, 0, 62, 40, 2, 2].into_iter().flat_map(u32::to_le_bytes));
+        file.extend([1, 8].into_iter().flat_map(u16::to_le_bytes));
+        file.extend([1, data.len() as u32, 0, 0, 2, 0, 0, 0x00_c8_28_14].into_iter().flat_map(u32::to_le_bytes));
+        file.extend(data);
+        let picture = WindowsBitmap::new(&file).unwrap();
+        let size = Size { width: 2, height: 2 };
+        let (pixels, _) = picture.premultiplied_bgra(size, &Fake::new(0..0)).expect("pixels");
+        let color = |index| if index == 1 { [20, 40, 200, 255] } else { [0, 0, 0, 255] };
+        assert_eq!(pixels, [color(top), color(top), color(bottom), color(bottom)].concat(), "{data:?}");
     }
 }
 
