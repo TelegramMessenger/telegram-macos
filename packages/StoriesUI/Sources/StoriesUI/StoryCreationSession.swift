@@ -1216,7 +1216,7 @@ final class StoryCreationSession: LoomPageBackend {
             "blurGuide": blurGuideRecord(), "histograms": .list(histograms.map { .list($0.map { .int($0) }) }),
         ]
         let collageState = StoryPhotoCollage.state(filling: collage, tiles: collageTiles.count, finished: facts.editor ? source?.collage?.grid : nil)
-        return .record(facts.state.merging(collageState).merging(fields))
+        return .record(facts.state.merging(collageState).merging(LoomRecord(fields)))
     }
 
     private func blurGuideRecord() -> Value {
