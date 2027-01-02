@@ -45,6 +45,15 @@ test "an unavailable uploaded tone falls back only after the list arrives" {
     expect(!missingTone("cloud.9007199254740993"))
 }
 
+test "a saved tone never loses its only visible text when hiding an extension" {
+    set(sounds: ["ready": true, "tone": "cloud.7", "maxSavedCount": 2, "cloud": [["id": "cloud.7", "fileName": "  .mp3", "voice": false]]])
+    expect(element("cloud.7").text == "  .mp3")
+    set(sounds: [...sounds, "cloud": [["id": "cloud.7", "fileName": "  Bell.mp3", "voice": false]]])
+    expect(element("cloud.7").text == "  Bell")
+    set(sounds: [...sounds, "cloud": [["id": "cloud.7", "fileName": " .m4a", "voice": false]]])
+    expect(element("cloud.7").text == " .m4a")
+}
+
 test "a tone is called by its file name without the extension" {
     set(sounds: ["ready": true, "tone": "default", "maxSavedCount": 20, "cloud": [
         ["id": "cloud.0", "fileName": "a.b.m4a", "voice": true], ["id": "cloud.1", "fileName": "a..m4a", "voice": true], ["id": "cloud.2", "fileName": "Ünï.m4a", "voice": true], ["id": "cloud.3", "fileName": ".m4a", "voice": true], ["id": "cloud.4", "fileName": "..m4a", "voice": true], ["id": "cloud.5", "fileName": "a.", "voice": true], ["id": "cloud.6", "fileName": "plain", "voice": true], ["id": "cloud.7", "fileName": "Dr. No", "voice": true], ["id": "cloud.8", "fileName": "Song 1.5 mix", "voice": true], ["id": "cloud.9", "fileName": "12.30", "voice": true], ["id": "cloud.10", "fileName": "a/.m4a", "voice": true]

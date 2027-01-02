@@ -44,6 +44,12 @@ test "topics, Saved Messages chats and ordinary chats are still pinned" {
     expect(count(where(rowMenu(["kind": "savedPeer", "direct": false]), "title", "Pin")) == 1)
 }
 
+test "the sound submenu keeps an extension when it is the only visible part of the name" {
+    expect(soundItems("cloud:7", [["id": "cloud:7", "name": "  .mp3", "voice": false]])[3].title == "  .mp3")
+    expect(soundItems("cloud:7", [["id": "cloud:7", "name": "  .mp3", "voice": false]])[3].checked)
+    expect(soundItems("default", [["id": "cloud:7", "name": "  Bell.mp3", "voice": false]])[3].title == "  Bell")
+}
+
 test "a muted chat is unmuted with one click, a chat with sound offers for how long" {
     expect(muteItem(["muted": true]).title == "Unmute" && muteItem(["muted": true]).id[0] == "mute" && muteItem(["muted": true]).items == nil)
     expect(muteItem(["muted": false, "sound": "default", "cloudSounds": []]).title == "Mute")

@@ -20,7 +20,8 @@ func classicSoundKey(index) = ["NotificationsSound.Tritone", "NotificationsSound
 
 func withoutExtension(name) {
     let parts = split(name, ".")
-    return count(parts) > 1 && first(parts) != "" && last(parts) != "" ? join(slice(parts, 0, count(parts) - 1), ".") : name
+    let stem = count(parts) > 1 && first(parts) != "" && last(parts) != "" ? join(slice(parts, 0, count(parts) - 1), ".") : name
+    return trim(stem) == "" ? name : stem
 }
 
 func cloudSoundTitle(sound) = (sound.name ?? "") == "" && sound.voice
