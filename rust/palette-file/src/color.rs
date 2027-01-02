@@ -1,6 +1,16 @@
 use crate::double::double;
-use crate::json::hex_digit;
+use crate::json::{hex_digit, hex_value};
 use telegram_characters::{cluster_end, joins_the_last, joins_the_next};
+
+const CHANNELS: [f64; 256] = {
+    let mut table = [0.0; 256];
+    let mut byte = 0usize;
+    while byte < 256 {
+        table[byte] = byte as f64 / 255.0;
+        byte += 1;
+    }
+    table
+};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Color {
@@ -12,8 +22,12 @@ pub struct Color {
 
 impl Color {
     fn new(rgb: u32, alpha: f64) -> Color {
-        let channel = |shift: u32| f64::from(rgb >> shift & 0xff) / 255.0;
-        Color { red: channel(16), green: channel(8), blue: channel(0), alpha }
+        Color {
+            red: CHANNELS[(rgb >> 16 & 0xff) as usize],
+            green: CHANNELS[(rgb >> 8 & 0xff) as usize],
+            blue: CHANNELS[(rgb & 0xff) as usize],
+            alpha,
+        }
     }
 
     fn darker(self, amount: f64) -> Color {
@@ -75,12 +89,22 @@ pub fn color(text: &str) -> Option<Color> {
 }
 
 fn hex(rest: &str) -> Option<Color> {
-    let digits = rest.as_bytes().get(..6)?;
-    let rgb = digits.iter().try_fold(0, |rgb, &byte| Some(rgb << 4 | hex_digit(byte)?))?;
-    match rest.as_bytes().get(6) {
+    let bytes = rest.as_bytes();
+    let &[d0, d1, d2, d3, d4, d5] = bytes.first_chunk::<6>()?;
+    let v = [hex_value(d0), hex_value(d1), hex_value(d2), hex_value(d3), hex_value(d4), hex_value(d5)];
+    if (v[0] | v[1] | v[2] | v[3] | v[4] | v[5]) < 0 {
+        return None;
+    }
+    let rgb = (u32::from(v[0] as u8) << 20)
+        | (u32::from(v[1] as u8) << 16)
+        | (u32::from(v[2] as u8) << 12)
+        | (u32::from(v[3] as u8) << 8)
+        | (u32::from(v[4] as u8) << 4)
+        | u32::from(v[5] as u8);
+    match bytes.get(6) {
         None => Some(Color::new(rgb, 1.0)),
         Some(b':') => {
-            let alpha = double(&String::from_utf8_lossy(&rest.as_bytes()[7..]))?;
+            let alpha = double(&rest[7..])?;
             (0.0..=1.0).contains(&alpha).then(|| Color::new(rgb, alpha))
         }
         Some(_) => None,

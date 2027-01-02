@@ -1,88 +1,69 @@
+use std::borrow::Cow;
+
 /// Swift recurses without a limit; a palette file is four levels deep.
 const DEPTH: usize = 128;
 
-pub enum Json {
-    String(String),
-    Bool(bool),
-    Array(Vec<Json>),
-    Object(Vec<(String, Json)>),
-}
-
-impl Json {
-    pub fn string(&self) -> Option<&str> {
-        match self {
-            Json::String(text) => Some(text),
-            _ => None,
-        }
+const HEX: [i8; 256] = {
+    let mut table = [-1; 256];
+    let mut byte = 0usize;
+    while byte < 256 {
+        table[byte] = match byte as u8 {
+            b'0'..=b'9' => (byte as u8 - b'0') as i8,
+            b'a'..=b'f' => (byte as u8 - b'a' + 10) as i8,
+            b'A'..=b'F' => (byte as u8 - b'A' + 10) as i8,
+            _ => -1,
+        };
+        byte += 1;
     }
-}
+    table
+};
 
-pub fn parse(bytes: &[u8]) -> Result<Json, String> {
-    let mut reader = Reader { bytes, index: 0 };
-    let value = reader.value(0)?;
-    reader.skip_space();
-    if reader.index != bytes.len() {
-        return Err(reader.failure());
-    }
-    Ok(value)
+pub(crate) fn hex_value(byte: u8) -> i8 {
+    HEX[usize::from(byte)]
 }
 
 pub fn hex_digit(byte: u8) -> Option<u32> {
-    char::from(byte).to_digit(16)
+    let value = hex_value(byte);
+    (value >= 0).then_some(value as u32)
 }
 
-struct Reader<'a> {
+pub(crate) struct Reader<'a> {
     bytes: &'a [u8],
     index: usize,
 }
 
-impl Reader<'_> {
-    fn failure(&self) -> String {
+impl<'a> Reader<'a> {
+    pub(crate) fn new(bytes: &'a [u8]) -> Self {
+        Self { bytes, index: 0 }
+    }
+
+    pub(crate) fn failure(&self) -> String {
         format!("json at byte {}", self.index)
     }
 
-    fn peek(&self) -> Option<u8> {
+    pub(crate) fn finish(&mut self) -> Result<(), String> {
+        self.skip_space();
+        if self.index != self.bytes.len() {
+            return Err(self.failure());
+        }
+        Ok(())
+    }
+
+    pub(crate) fn peek(&self) -> Option<u8> {
         self.bytes.get(self.index).copied()
     }
 
-    fn value(&mut self, depth: usize) -> Result<Json, String> {
-        self.skip_space();
-        match self.peek().ok_or_else(|| self.failure())? {
-            b'{' | b'[' if depth == DEPTH => Err(self.failure()),
-            b'{' => {
-                self.index += 1;
-                let mut members = Vec::new();
-                while self.next(b'}', members.is_empty())? {
-                    self.skip_space();
-                    let key = self.string()?;
-                    self.skip_space();
-                    self.expect(b':')?;
-                    members.push((key, self.value(depth + 1)?));
-                }
-                Ok(Json::Object(members))
-            }
-            b'[' => {
-                self.index += 1;
-                let mut items = Vec::new();
-                while self.next(b']', items.is_empty())? {
-                    items.push(self.value(depth + 1)?);
-                }
-                Ok(Json::Array(items))
-            }
-            b'"' => Ok(Json::String(self.string()?)),
-            _ if self.consume(b"true") => Ok(Json::Bool(true)),
-            _ if self.consume(b"false") => Ok(Json::Bool(false)),
-            _ => Err(self.failure()),
-        }
+    pub(crate) fn advance(&mut self) {
+        self.index += 1;
     }
 
-    fn skip_space(&mut self) {
+    pub(crate) fn skip_space(&mut self) {
         while matches!(self.peek(), Some(b' ' | b'\n' | b'\r' | b'\t')) {
             self.index += 1;
         }
     }
 
-    fn next(&mut self, closing: u8, first: bool) -> Result<bool, String> {
+    pub(crate) fn next(&mut self, closing: u8, first: bool) -> Result<bool, String> {
         self.skip_space();
         if self.peek() == Some(closing) {
             self.index += 1;
@@ -94,7 +75,7 @@ impl Reader<'_> {
         Ok(true)
     }
 
-    fn expect(&mut self, byte: u8) -> Result<(), String> {
+    pub(crate) fn expect(&mut self, byte: u8) -> Result<(), String> {
         if self.peek() != Some(byte) {
             return Err(self.failure());
         }
@@ -102,7 +83,7 @@ impl Reader<'_> {
         Ok(())
     }
 
-    fn consume(&mut self, word: &[u8]) -> bool {
+    pub(crate) fn consume(&mut self, word: &[u8]) -> bool {
         let found = self.bytes[self.index..].starts_with(word);
         if found {
             self.index += word.len();
@@ -110,22 +91,112 @@ impl Reader<'_> {
         found
     }
 
-    fn plain(&self) -> usize {
-        let rest = &self.bytes[self.index..];
-        rest.iter().position(|&byte| byte == b'"' || byte == b'\\' || byte < 0x20).unwrap_or(rest.len())
+    pub(crate) fn skip_value(&mut self, depth: usize) -> Result<(), String> {
+        self.skip_space();
+        match self.peek().ok_or_else(|| self.failure())? {
+            b'{' | b'[' if depth == DEPTH => Err(self.failure()),
+            b'{' => {
+                self.index += 1;
+                let mut first = true;
+                while self.next(b'}', first)? {
+                    first = false;
+                    self.skip_space();
+                    self.skip_string()?;
+                    self.skip_space();
+                    self.expect(b':')?;
+                    self.skip_value(depth + 1)?;
+                }
+                Ok(())
+            }
+            b'[' => {
+                self.index += 1;
+                let mut first = true;
+                while self.next(b']', first)? {
+                    first = false;
+                    self.skip_value(depth + 1)?;
+                }
+                Ok(())
+            }
+            b'"' => self.skip_string(),
+            _ if self.consume(b"true") => Ok(()),
+            _ if self.consume(b"false") => Ok(()),
+            _ => Err(self.failure()),
+        }
     }
 
-    fn string(&mut self) -> Result<String, String> {
+    fn plain(&self) -> usize {
+        let rest = &self.bytes[self.index..];
+        let (chunks, tail) = rest.as_chunks::<8>();
+        for (chunk_index, chunk) in chunks.iter().enumerate() {
+            let word = u64::from_le_bytes(*chunk);
+            let low = word.wrapping_sub(0x2020_2020_2020_2020) & !word;
+            let quote = word ^ 0x2222_2222_2222_2222;
+            let quote = quote.wrapping_sub(0x0101_0101_0101_0101) & !quote;
+            let slash = word ^ 0x5c5c_5c5c_5c5c_5c5c;
+            let slash = slash.wrapping_sub(0x0101_0101_0101_0101) & !slash;
+            let hit = (low | quote | slash) & 0x8080_8080_8080_8080;
+            if hit != 0 {
+                return chunk_index * 8 + (hit.trailing_zeros() >> 3) as usize;
+            }
+        }
+        let base = chunks.len() * 8;
+        for (offset, &byte) in tail.iter().enumerate() {
+            if byte == b'"' || byte == b'\\' || byte < 0x20 {
+                return base + offset;
+            }
+        }
+        rest.len()
+    }
+
+    fn skip_string(&mut self) -> Result<(), String> {
+        self.expect(b'"')?;
+        loop {
+            self.index += self.plain();
+            let byte = self.peek().ok_or_else(|| self.failure())?;
+            self.index += 1;
+            match byte {
+                b'"' => return Ok(()),
+                b'\\' => {
+                    self.escape()?;
+                }
+                0..0x20 => return Err(self.failure()),
+                _ => {}
+            }
+        }
+    }
+
+    pub(crate) fn string(&mut self) -> Result<Cow<'a, str>, String> {
         self.expect(b'"')?;
         let start = self.index;
         self.index += self.plain();
-        let mut text = self.bytes[start..self.index].to_vec();
-        while let Some(byte) = self.peek() {
+        let head = &self.bytes[start..self.index];
+        let next = self.peek().ok_or_else(|| self.failure())?;
+        self.index += 1;
+        if next == b'"' {
+            return Ok(match std::str::from_utf8(head) {
+                Ok(text) => Cow::Borrowed(text),
+                Err(_) => Cow::Owned(String::from_utf8_lossy(head).into_owned()),
+            });
+        }
+        if next < 0x20 {
+            return Err(self.failure());
+        }
+        let mut text = Vec::with_capacity(head.len() + 16);
+        text.extend_from_slice(head);
+        let character = self.escape()?;
+        text.extend_from_slice(character.encode_utf8(&mut [0; 4]).as_bytes());
+        loop {
+            let chunk_start = self.index;
+            self.index += self.plain();
+            text.extend_from_slice(&self.bytes[chunk_start..self.index]);
+            let byte = self.peek().ok_or_else(|| self.failure())?;
             self.index += 1;
             match byte {
                 b'"' => {
-                    return Ok(String::from_utf8(text)
-                        .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned()));
+                    return Ok(Cow::Owned(
+                        String::from_utf8(text)
+                            .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned()),
+                    ));
                 }
                 b'\\' => {
                     let character = self.escape()?;
@@ -135,7 +206,6 @@ impl Reader<'_> {
                 _ => text.push(byte),
             }
         }
-        Err(self.failure())
     }
 
     fn escape(&mut self) -> Result<char, String> {
