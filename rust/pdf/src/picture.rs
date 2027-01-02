@@ -245,6 +245,10 @@ impl Samples<'_> {
             let tall = lines.len();
             sums.fill([0.; 4]);
             for y in lines {
+                if self.bits == 8 && self.components == 1 {
+                    self.add_gray(&mut sums, y, across, palette);
+                    continue;
+                }
                 self.gather(&mut sums, y, across, |sum, value| {
                     for (sum, level) in sum.iter_mut().zip(palette[value]) {
                         *sum += level
@@ -253,6 +257,35 @@ impl Samples<'_> {
             }
             for (x, (pixel, &sum)) in output.iter_mut().zip(&sums).enumerate() {
                 *pixel = mean(sum, (tall * (self.width - x * across).min(across)) as f32)
+            }
+        }
+    }
+
+    /// One row of 8-bit samples added into the sums of `across` samples each. Four whole parts go
+    /// together: each sum still adds its levels in order, but the four chains overlap.
+    fn add_gray(&self, sums: &mut [Color], row: usize, across: usize, palette: &[Color]) {
+        let line = &self.bytes[row * self.line..][..self.width];
+        let quads = line.len() / across / 4;
+        let (head, rest) = line.split_at(quads * 4 * across);
+        let (head_sums, rest_sums) = sums.split_at_mut(quads * 4);
+        for (sums, block) in head_sums.chunks_exact_mut(4).zip(head.chunks_exact(across * 4)) {
+            let (first, second) = block.split_at(across * 2);
+            let ((a, b), (c, d)) = (first.split_at(across), second.split_at(across));
+            let mut at = [sums[0], sums[1], sums[2], sums[3]];
+            for (((&a, &b), &c), &d) in a.iter().zip(b).zip(c).zip(d) {
+                for (sum, value) in at.iter_mut().zip([a, b, c, d]) {
+                    for (sum, level) in sum.iter_mut().zip(palette[usize::from(value)]) {
+                        *sum += level
+                    }
+                }
+            }
+            sums.copy_from_slice(&at);
+        }
+        for (sum, part) in rest_sums.iter_mut().zip(rest.chunks(across)) {
+            for &value in part {
+                for (sum, level) in sum.iter_mut().zip(palette[usize::from(value)]) {
+                    *sum += level
+                }
             }
         }
     }
