@@ -8,7 +8,6 @@ meta analytics = "peer_info.broadcast_group_intro"
 
 import chats
 import ui
-import time
 import "telegram:refusals"
 
 state peerId = nil
@@ -25,17 +24,15 @@ on confirmed() {
     if phase == "idle" {
         phase = "converting"
         button = ["loading": true]
+        let limit = after(saveReplyTimeout / 1000) { ui.info(refusal("timeout")) }
         try {
-            if await race(chats.convertToBroadcastGroup(peerId), time.sleep(saveReplyTimeout)) == true {
-                phase = "idle"
-                button = ["loading": false]
-                ui.info(refusal("timeout"))
-            } else {
-                phase = "done"
-                ui.toast(l10n("BroadcastGroups.Success"))
-                ui.done()
-            }
+            await chats.convertToBroadcastGroup(peerId)
+            limit.cancel()
+            phase = "done"
+            ui.toast(l10n("BroadcastGroups.Success"))
+            ui.done()
         } catch err {
+            limit.cancel()
             if err != "cancelled" {
                 phase = "idle"
                 button = ["loading": false]
