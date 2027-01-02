@@ -157,9 +157,7 @@ impl Target {
                     if work.has_failed() {
                         return;
                     }
-                    for (pixel, ink) in output.as_chunks_mut::<4>().0.iter_mut().zip(&line) {
-                        *pixel = bytes(*ink);
-                    }
+                    fill_bytes(output.as_chunks_mut::<4>().0, &line, &bytes);
                 }
             }
         };
@@ -171,6 +169,37 @@ impl Target {
             }
             run();
         });
+    }
+}
+
+#[inline(always)]
+fn same_ink(a: Ink, b: Ink) -> bool {
+    a.map(f32::to_bits) == b.map(f32::to_bits)
+}
+
+#[inline(always)]
+fn fill_bytes(output: &mut [[u8; 4]], line: &[Ink], bytes: &impl Fn(Ink) -> [u8; 4]) {
+    for (out, inks) in output.chunks_mut(64).zip(line.chunks(64)) {
+        if inks.len() >= 4 && same_ink(inks[0], inks[1]) && same_ink(inks[1], inks[2]) && same_ink(inks[2], inks[3]) {
+            let mut prev_bits = inks[0].map(f32::to_bits);
+            let mut prev_px = bytes(inks[0]);
+            out[0] = prev_px;
+            out[1] = prev_px;
+            out[2] = prev_px;
+            out[3] = prev_px;
+            for (pixel, &ink) in out[4..].iter_mut().zip(&inks[4..]) {
+                let bits = ink.map(f32::to_bits);
+                if bits != prev_bits {
+                    prev_bits = bits;
+                    prev_px = bytes(ink);
+                }
+                *pixel = prev_px;
+            }
+        } else {
+            for (pixel, &ink) in out.iter_mut().zip(inks) {
+                *pixel = bytes(ink);
+            }
+        }
     }
 }
 
