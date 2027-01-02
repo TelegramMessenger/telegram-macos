@@ -95,3 +95,23 @@ fn a_document_type_passes_only_where_it_is_allowed() {
     assert!(!is_acceptable(b"<!DOCTYPE svg><svg/>", false));
     assert!(is_acceptable(b"<!DOCTYPE svg><svg/>", true));
 }
+
+#[test]
+fn xml_prefixed_processing_instruction_is_not_treated_as_xml_declaration() {
+    let artwork = r#"<?xml-stylesheet type="text/css" href="encoding.css"?>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2">
+        <rect width="2" height="2" fill="red"/>
+        </svg>"#;
+    assert!(is_acceptable(artwork.as_bytes(), false));
+    assert!(is_acceptable(artwork.as_bytes(), true));
+    let image = ColorPicture::read(artwork.as_bytes().to_vec()).unwrap().image(1.0).unwrap();
+    assert_eq!((image.width, image.height), (2, 2));
+
+    let query = r#"<?xml-stylesheet type="text/xsl" href="style.xsl?encoding=utf-16"?><svg/>"#;
+    assert!(is_acceptable(query.as_bytes(), false));
+    assert!(is_acceptable(query.as_bytes(), true));
+
+    let doctype = r#"<?xml-stylesheet type="text/css" href="encoding.css"?><!DOCTYPE svg><svg/>"#;
+    assert!(!is_acceptable(doctype.as_bytes(), false));
+    assert!(is_acceptable(doctype.as_bytes(), true));
+}
