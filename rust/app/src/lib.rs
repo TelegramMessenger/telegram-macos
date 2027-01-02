@@ -31,6 +31,7 @@ mod plain_pictures;
 mod qr;
 mod code_highlight;
 mod helper_rules;
+mod call_rules;
 mod preview_ranges;
 mod wallet_rules;
 mod sound;

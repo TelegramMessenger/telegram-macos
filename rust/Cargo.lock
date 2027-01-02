@@ -1091,6 +1091,7 @@ dependencies = [
  "telegram-broadcast-timeline",
  "telegram-call-parts",
  "telegram-call-pixels",
+ "telegram-call-state",
  "telegram-canvas-editing",
  "telegram-canvas-strokes",
  "telegram-caption-offsets",
