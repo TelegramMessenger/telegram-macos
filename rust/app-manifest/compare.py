@@ -90,7 +90,7 @@ if CommandLine.arguments.count > 1 {
 '''
 swift += limits[:limits.index("public struct LoomStoreConfiguration")] + limits[limits.index("public enum LoomStoreError"):]
 for path in files:
-    if path.name == "LoomAppManifest.swift":
+    if path.name in ("LoomAppManifest.swift", "LoomAppWire.swift"):
         reference = "0afd1f9b01:" + str(path.relative_to(packages.parent))
         text = subprocess.check_output(["git", "show", reference], cwd=root, text=True)
     else:

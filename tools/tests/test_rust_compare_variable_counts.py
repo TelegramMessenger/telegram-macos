@@ -20,6 +20,7 @@ class VariableCountComparisonTests(unittest.TestCase):
     def setUpClass(cls):
         files = [
             "LoomApps/Sources/LoomAppsCore/LoomAppManifest.swift",
+            "LoomApps/Sources/LoomAppsCore/LoomAppWire.swift",
             "LoomCompilerXPC/Sources/LoomCompilerXPC/LoomSandboxEffects.swift",
             *(f"LoomPlugins/Sources/LoomPluginsCore/Plugin{name}.swift" for name in (
                 "Links", "Payments", "Context", "UpdateSource", "Limits", "OverlayProfile", "DocumentRules",

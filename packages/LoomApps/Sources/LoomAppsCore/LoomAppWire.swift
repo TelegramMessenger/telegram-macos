@@ -1,32 +1,13 @@
 import Foundation
 import LoomApp
 import LoomStore
+import TelegramRust
 
 public enum LoomAppMessage: String, CaseIterable {
-    case hello
-    case document
-    case diagnostic
-    case emit
-    case complete
-    case reply
-    case theme
-    case probe
-    case tap
-    case quit
-    case ready
-    case subscribe
-    case unsubscribe
-    case call
-    case cancel
-    case probeResult
-    case log
+    case hello, document, diagnostic, emit, complete, reply, theme, probe, tap, quit
+    case ready, subscribe, unsubscribe, call, cancel, probeResult, log
 
-    public var fromTelegram: Bool {
-        switch self {
-        case .hello, .document, .diagnostic, .emit, .complete, .reply, .theme, .probe, .tap, .quit: return true
-        case .ready, .subscribe, .unsubscribe, .call, .cancel, .probeResult, .log: return false
-        }
-    }
+    public var fromTelegram: Bool { LoomAppWire.codes[self].map { $0 < 10 } == true }
 }
 
 public struct LoomAppFrame: Equatable {
@@ -43,83 +24,59 @@ public struct LoomAppFrame: Equatable {
     public func int(_ key: String) -> Int? { fields[key]?.asInt }
     public func string(_ key: String) -> String? { fields[key]?.asString }
     public func list(_ key: String) -> [Value]? { fields[key]?.asList }
-
-    public func bool(_ key: String) -> Bool? {
-        guard case let .bool(value)? = fields[key] else { return nil }
-        return value
-    }
+    public func bool(_ key: String) -> Bool? { if case let .bool(value)? = fields[key] { return value } else { return nil } }
 }
 
-enum LoomAppWireError: Error, Equatable {
-    case tooLarge
-    case malformed
-}
+enum LoomAppWireError: Error, Equatable { case tooLarge, malformed }
 
 enum LoomAppWire {
     static let maximumHeaderBytes = 4 << 20
     static let maximumBlobBytes = 4 << 20
     static let maximumFieldCount = 16
-    private static let prefixBytes = 8
+    static let codes = Dictionary(uniqueKeysWithValues: LoomAppMessage.allCases.enumerated().map { ($1, UInt8($0)) })
+
+    static func pack(_ frame: LoomAppFrame, op: UInt8) -> [UInt8]? {
+        guard let code = codes[frame.message],
+              let fields = LoomStoreCodec.encode(.record(LoomRecord(frame.fields)), limit: maximumHeaderBytes) else { return nil }
+        var input: [UInt8] = [op, code]
+        input.append(counted: fields)
+        input.append(contentsOf: frame.blob)
+        return input
+    }
 
     static func encode(_ frame: LoomAppFrame) -> Data? {
-        guard frame.fields.count <= maximumFieldCount, frame.blob.count <= maximumBlobBytes else { return nil }
-        let header = Value.record(["m": .string(frame.message.rawValue), "f": .record(LoomRecord(frame.fields))])
-        guard let bytes = LoomStoreCodec.encode(header, limit: maximumHeaderBytes) else { return nil }
-        var out = Data(capacity: prefixBytes + bytes.count + frame.blob.count)
-        append(UInt32(bytes.count), to: &out)
-        append(UInt32(frame.blob.count), to: &out)
-        out.append(bytes)
-        out.append(frame.blob)
-        return out
+        pack(frame, op: 0).flatMap { LoomAppManifest.answer(4, $0).map(Data.init) }
     }
 
     static func decode(header: Data, blob: Data) throws -> LoomAppFrame {
-        guard let value = LoomStoreCodec.decode(header), case let .record(record) = value, record.count == 2,
-              let name = record["m"]?.asString, let message = LoomAppMessage(rawValue: name),
-              case let .record(fields)? = record["f"], fields.count <= maximumFieldCount else { throw LoomAppWireError.malformed }
-        return LoomAppFrame(message, fields.dictionary, blob: blob)
+        var input: [UInt8] = [1]
+        input.append(counted: header)
+        input.append(contentsOf: blob)
+        guard let frame = try readFrames(LoomAppManifest.answer(4, input)).first else { throw LoomAppWireError.malformed }
+        return frame
     }
 
-    static func word(_ data: Data, at index: Int) -> Int {
-        Int(data[index]) | Int(data[index + 1]) << 8 | Int(data[index + 2]) << 16 | Int(data[index + 3]) << 24
-    }
-
-    private static func append(_ value: UInt32, to data: inout Data) {
-        for shift in stride(from: 0, to: 32, by: 8) {
-            data.append(UInt8(truncatingIfNeeded: value >> shift))
+    static func readFrames(_ bytes: [UInt8]?) throws -> [LoomAppFrame] {
+        guard let bytes else { throw LoomAppWireError.malformed }
+        var reader = TelegramRustReader(bytes)
+        guard let status = reader.u8() else { throw LoomAppWireError.malformed }
+        if status == 1 { throw LoomAppWireError.tooLarge }
+        guard status == 0, let count = reader.count() else { throw LoomAppWireError.malformed }
+        return try (0 ..< count).map { _ in
+            guard let code = reader.u8(), Int(code) < LoomAppMessage.allCases.count,
+                  let encoded = reader.slice(), case let .record(fields)? = LoomStoreCodec.decode(Data(encoded)),
+                  let blob = reader.slice() else { throw LoomAppWireError.malformed }
+            return LoomAppFrame(LoomAppMessage.allCases[Int(code)], fields.dictionary, blob: Data(blob))
         }
     }
 }
 
-struct LoomAppFrameReader {
-    private var buffer = Data()
+final class LoomAppFrameReader {
+    private let handle: UInt64 = {
+        guard let id = telegram_loom_app_manifest(4, [2], 1).object else { preconditionFailure() }
+        return id
+    }()
 
-    mutating func append(_ data: Data) throws -> [LoomAppFrame] {
-        buffer.append(data)
-        var frames: [LoomAppFrame] = []
-        var cursor = buffer.startIndex
-        while buffer.endIndex - cursor >= 8 {
-            let headerLength = LoomAppWire.word(buffer, at: cursor)
-            let blobLength = LoomAppWire.word(buffer, at: cursor + 4)
-            guard headerLength > 0, headerLength <= LoomAppWire.maximumHeaderBytes,
-                  blobLength >= 0, blobLength <= LoomAppWire.maximumBlobBytes else {
-                buffer = Data()
-                throw LoomAppWireError.tooLarge
-            }
-            let total = 8 + headerLength + blobLength
-            guard buffer.endIndex - cursor >= total else { break }
-            let headerEnd = cursor + 8 + headerLength
-            let blob = blobLength == 0 ? Data() : buffer.subdata(in: headerEnd..<(cursor + total))
-            guard let frame = try? LoomAppWire.decode(header: buffer[(cursor + 8)..<headerEnd], blob: blob) else {
-                buffer = Data()
-                throw LoomAppWireError.malformed
-            }
-            frames.append(frame)
-            cursor += total
-        }
-        if cursor > buffer.startIndex {
-            buffer = cursor < buffer.endIndex ? Data(buffer[cursor...]) : Data()
-        }
-        return frames
-    }
+    deinit { _ = loom_bridge_free(handle) }
+    func append(_ data: Data) throws -> [LoomAppFrame] { try LoomAppWire.readFrames(LoomAppManifest.answer((handle << 3) | 4, Array(data))) }
 }

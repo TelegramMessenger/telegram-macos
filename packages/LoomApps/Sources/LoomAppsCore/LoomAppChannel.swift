@@ -1,18 +1,16 @@
 import Foundation
+import TelegramRust
 #if os(Windows)
 import WinSDK
 #endif
 
-public enum LoomAppChannelEnd: Equatable {
-    case closed
-    case malformed
-    case overloaded
-}
+public enum LoomAppChannelEnd: UInt8, Equatable { case closed, malformed, overloaded }
 
 public final class LoomAppChannel {
     public static let maximumQueuedBytes = 24 << 20
     private static let readChunk = 64 * 1024
 
+    private let handle: UInt64
     private let readDescriptor: Descriptor
     private let writeDescriptor: Descriptor
     private let readQueue: DispatchQueue
@@ -20,10 +18,6 @@ public final class LoomAppChannel {
     private let deliveryQueue: DispatchQueue
     private let lock = NSLock()
     private var source: DispatchSourceRead?
-    private var reader = LoomAppFrameReader()
-    private var queuedBytes = 0
-    private var ended = false
-    private var started = false
 
     public var onFrame: ((LoomAppFrame) -> Void)?
     public var onEnd: ((LoomAppChannelEnd) -> Void)?
@@ -39,6 +33,8 @@ public final class LoomAppChannel {
             closeDescriptor(read)
             return nil
         }
+        guard let handle = telegram_loom_app_manifest(5, [0], 1).object else { preconditionFailure() }
+        self.handle = handle
         self.readDescriptor = read
         self.writeDescriptor = write
         self.deliveryQueue = deliveryQueue
@@ -46,64 +42,38 @@ public final class LoomAppChannel {
         self.writeQueue = DispatchQueue(label: label + ".write")
     }
 
+    deinit { _ = loom_bridge_free(handle) }
+
+    public var isOpen: Bool { control([1]) }
+
     public func start() {
         lock.lock()
-        guard !ended, !started else {
-            lock.unlock()
-            return
-        }
+        guard control([0]) else { return lock.unlock() }
         let source = makeReadSource(readDescriptor, queue: readQueue)
         let descriptor = readDescriptor
         source.setEventHandler { [weak self] in self?.readAvailable() }
         source.setCancelHandler { closeDescriptor(descriptor) }
-        started = true
         self.source = source
         lock.unlock()
         source.resume()
     }
 
-    public var isOpen: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return !ended
-    }
-
     @discardableResult
     public func send(_ frame: LoomAppFrame) -> Bool {
-        guard let data = LoomAppWire.encode(frame) else { return false }
-        lock.lock()
-        guard !ended else {
-            lock.unlock()
-            return false
-        }
-        guard queuedBytes + data.count <= Self.maximumQueuedBytes else {
-            lock.unlock()
-            finish(.overloaded)
-            return false
-        }
-        queuedBytes += data.count
-        lock.unlock()
-        writeQueue.async { [weak self] in
-            self?.flush(data)
-        }
+        guard let input = LoomAppWire.pack(frame, op: 1), let result = step(input), result.first == 0 else { return false }
+        let bytes = Array(result.dropFirst())
+        writeQueue.async { [weak self] in self?.flush(bytes) }
         return true
     }
 
-    public func close() {
-        finish(.closed)
-    }
+    public func close() { _ = step([3, LoomAppChannelEnd.closed.rawValue]) }
 
     private func readAvailable() {
         var buffer = [UInt8](repeating: 0, count: Self.readChunk)
         guard let count = readBytes(readDescriptor, into: &buffer) else { return }
-        guard count > 0 else { return finish(.closed) }
-        let frames: [LoomAppFrame]
-        do {
-            frames = try reader.append(Data(buffer.prefix(count)))
-        } catch {
-            return finish(.malformed)
-        }
-        guard !frames.isEmpty else { return }
+        let input: [UInt8] = count > 0 ? [2] + buffer.prefix(count) : [2]
+        guard let result = step(input), result.first == 0,
+              let frames = try? LoomAppWire.readFrames(result), !frames.isEmpty else { return }
         deliveryQueue.async { [weak self] in
             for frame in frames {
                 guard let self, self.isOpen else { return }
@@ -113,41 +83,44 @@ public final class LoomAppChannel {
         onDelivery?()
     }
 
-    private func flush(_ data: Data) {
-        let bytes = [UInt8](data)
+    private func flush(_ bytes: [UInt8]) {
         var offset = 0
         while offset < bytes.count {
             let chunk = offset == 0 ? bytes : Array(bytes[offset...])
             guard let written = writeBytes(writeDescriptor, chunk) else { continue }
-            guard written > 0 else { return finish(.closed) }
+            guard written > 0 else { return close() }
             offset += written
         }
-        lock.lock()
-        queuedBytes -= data.count
-        lock.unlock()
+        var input: [UInt8] = [2]
+        input.append(littleEndian: UInt64(bytes.count))
+        _ = control(input)
     }
 
-    private func finish(_ reason: LoomAppChannelEnd) {
+    private func step(_ input: [UInt8]) -> [UInt8]? {
         lock.lock()
-        guard !ended else {
-            lock.unlock()
-            return
-        }
-        ended = true
-        let source = self.source
-        let readOpen = !started
-        self.source = nil
+        let result = LoomAppManifest.answer((handle << 3) | 5, input)
+        let ending = result?.first == 1
+        let source = ending ? self.source : nil
+        if ending { self.source = nil }
         lock.unlock()
-        source?.cancel()
-        if readOpen { closeDescriptor(readDescriptor) }
-        let descriptor = writeDescriptor
-        writeQueue.async { closeDescriptor(descriptor) }
-        deliveryQueue.async { [weak self] in
-            self?.onEnd?(reason)
-            self?.onEnd = nil
-            self?.onFrame = nil
+        if ending, let result, result.count == 3, let reason = LoomAppChannelEnd(rawValue: result[1]) {
+            source?.cancel()
+            if result[2] != 0 { closeDescriptor(readDescriptor) }
+            let descriptor = writeDescriptor
+            writeQueue.async { closeDescriptor(descriptor) }
+            deliveryQueue.async { [weak self] in
+                self?.onEnd?(reason)
+                self?.onEnd = nil
+                self?.onFrame = nil
+            }
+            onDelivery?()
         }
-        onDelivery?()
+        return result
+    }
+
+    private func control(_ input: [UInt8]) -> Bool {
+        var empty: UInt8 = 0
+        return telegram_loom_app_id((handle << 3) | 6, input, input.count, &empty, 0) == TELEGRAM_RUST_DONE
     }
 }
 
