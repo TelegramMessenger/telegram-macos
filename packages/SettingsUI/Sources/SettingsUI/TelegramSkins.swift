@@ -10,6 +10,7 @@ import LoomApp
 import LoomDeveloperBridge
 import LoomTelegram
 import LoomUI
+import LoomUpdates
 import TelegramContext
 import TelegramTheme
 import ThemeSettings
@@ -227,7 +228,7 @@ public final class TelegramSkins {
     }
 
     static let bundledVersion = 1
-    static let preludeDigest = LoomOverrideRecord.sha256(LoomPrelude.telegram)
+    static let preludeDigest = LoomUpdateFormat.sha256(Data(LoomPrelude.telegram.utf8))
 
     static func bundledURL(_ id: String) -> URL? {
         guard LoomScreenResolver.isValidScreenId(id) else { return nil }
@@ -247,7 +248,7 @@ public final class TelegramSkins {
         var layers: [LaunchLayer] = []
         for fields in listed {
             guard fields.count == 3, fields[2] == "official", LoomScreenResolver.isValidScreenId(fields[0]),
-                  let bytes = layer(fields[0]), LoomOverrideRecord.sha256(bytes) == fields[1] else { return nil }
+                  let bytes = layer(fields[0]), LoomUpdateFormat.sha256(bytes) == fields[1] else { return nil }
             layers.append(LaunchLayer(id: fields[0], digest: fields[1], official: true))
         }
         guard let package = (try? PropertyListDecoder().decode(LoomSkinPackage.self, from: body))?.sharingPreludes, package.manifest.id == id,
@@ -569,7 +570,7 @@ public final class TelegramSkins {
             do {
                 let package = try compiler.compileSkin(try LoomSkinPackage.chain(layers), build: build)
                 names[names.count - 1] = package.manifest.id
-                let launch = zip(names, layers).map { LaunchLayer(id: $0, digest: LoomOverrideRecord.sha256($1.bytes), official: $1.official) }
+                let launch = zip(names, layers).map { LaunchLayer(id: $0, digest: LoomUpdateFormat.sha256($1.bytes), official: $1.official) }
                 return (package, launch)
             } catch {
                 guard let parent = LoomSkinPackage.missingParent(error), layers.count < LoomSkinContracts.maximumChain, named.insert(parent).inserted else { throw error }
@@ -599,7 +600,7 @@ public final class TelegramSkins {
     static func digest(_ package: LoomSkinPackage) -> String? {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        return (try? encoder.encode(package)).map(LoomOverrideRecord.sha256)
+        return (try? encoder.encode(package)).map(LoomUpdateFormat.sha256)
     }
 
     private func launchHeader(_ id: String) -> [String: Any]? {
@@ -661,7 +662,7 @@ public final class TelegramSkins {
         for layer in layers {
             guard layer.count == 3, LoomScreenResolver.isValidScreenId(layer[0]), (layer[2] == "official") == Self.isOfficial(layer[0]),
                   let bytes = try? Self.layerBytes(layer[0], folder: folder) else { return nil }
-            if LoomOverrideRecord.sha256(bytes) != layer[1] { stale = true }
+            if LoomUpdateFormat.sha256(bytes) != layer[1] { stale = true }
         }
         guard !stale || allowingStale else { return nil }
         guard let package = (try? PropertyListDecoder().decode(LoomSkinPackage.self, from: body))?.sharingPreludes,
@@ -756,7 +757,7 @@ public final class TelegramSkins {
     private func recentlyCompiled(_ id: String, folder: URL) -> (package: LoomSkinPackage, layers: [LaunchLayer])? {
         guard let known = lock.withLock({ recent.first { $0.package.manifest.id == id } }) else { return nil }
         return known.layers.allSatisfy { layer in
-            layer.official == Self.isOfficial(layer.id) && (try? packageBytes(layer.id, folder: folder)).map(LoomOverrideRecord.sha256) == layer.digest
+            layer.official == Self.isOfficial(layer.id) && (try? packageBytes(layer.id, folder: folder)).map(LoomUpdateFormat.sha256) == layer.digest
         } ? known : nil
     }
 

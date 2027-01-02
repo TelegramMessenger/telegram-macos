@@ -1,13 +1,11 @@
-import InputTextView
 import Foundation
 import AppAnalytics
-import Strings
-import PlatformServices; import LoomSignalBridge
+import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 import TelegramContext
 import ChatModeTypes
-import LoomUI
+import LoomCore
 import InputDataUI
 
 enum GalleryAppActions {
@@ -29,10 +27,10 @@ public enum GalleryHooks {
     private static let preview = MetaDisposable()
 
     static func previewLoomFile(_ context: any AccountContextProtocol, _ file: TelegramMediaFile) -> Bool {
-        guard let openLoomSource, let name = file.fileName, LoomFile.canOpen(fileName: name) else { return false }
+        guard let openLoomSource, let name = file.fileName, (name as NSString).pathExtension.lowercased() == "loom" else { return false }
         let data = context.engine.resources.data(resource: EngineMediaResource(file.resource))
         preview.set((data |> filter(\.isComplete) |> take(1) |> deliverOnMainQueue).start(next: { data in
-            guard let bytes = data.read(), let source = try? LoomFile.source(bytes, fileName: name) else { return }
+            guard let bytes = data.read(), bytes.count <= LoomRuntimeLimits.sourceBytes, let source = String(data: bytes, encoding: .utf8) else { return }
             openLoomSource(source, name)
         }))
         return true
