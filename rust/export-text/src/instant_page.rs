@@ -151,7 +151,10 @@ fn push_joined(out: &mut String, text: &str, between: &str) {
 
 fn normalized(url: &str) -> Cow<'_, str> {
     let ends_a_character = |at: usize| !url[at..].chars().next().is_some_and(joins_the_last);
-    let is_prefix = |prefix: &str| url.starts_with(prefix) && ends_a_character(prefix.len());
+    let is_prefix = |prefix: &str| {
+        let start = url.as_bytes().get(..prefix.len());
+        start.is_some_and(|start| start.eq_ignore_ascii_case(prefix.as_bytes())) && ends_a_character(prefix.len())
+    };
     let scheme = url.match_indices("://").find(|&(at, _)| !url[at + 3..].chars().next().is_some_and(extends_the_last));
     let has_scheme = scheme.is_some_and(|(at, _)| {
         url.as_bytes()[0].is_ascii_alphabetic()

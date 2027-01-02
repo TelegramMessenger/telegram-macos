@@ -283,6 +283,8 @@ fn auto_detected_links_without_a_scheme_get_one() {
         ("example.com/x", "http://example.com/x"),
         ("example.com:8080/x", "http://example.com:8080/x"),
         ("https://t.me/a", "https://t.me/a"),
+        ("MAILTO:ada@example.com", "MAILTO:ada@example.com"),
+        ("Tel:+15550100", "Tel:+15550100"),
     ] {
         let (html, _) = single_rich_body(&paragraph(wrapped(b'L', plain(text)))).unwrap();
         assert_eq!(html, format!("<p><a href=\"{target}\">{text}</a></p>\n"));

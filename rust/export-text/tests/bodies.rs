@@ -287,6 +287,12 @@ fn hashtags_commands_emails_and_phones_use_the_whole_entity() {
 }
 
 #[test]
+fn a_mail_or_phone_link_in_capitals_keeps_its_own_scheme() {
+    let html = marked_html("MAILTO:ada@example.com TEL:+15550100", &[(0, 22, URL), (23, 36, URL)]);
+    assert_eq!(targets(&html), ["MAILTO:ada@example.com", "TEL:+15550100"]);
+}
+
+#[test]
 fn a_cashtag_is_not_a_hashtag_even_when_formatting_splits_it() {
     let html = marked_html("$TON #ad", &[(0, 4, HASHTAG), (5, 8, HASHTAG), (2, 4, BOLD)]);
     assert_eq!(html.matches("ShowCashtag('TON')").count(), 2);
