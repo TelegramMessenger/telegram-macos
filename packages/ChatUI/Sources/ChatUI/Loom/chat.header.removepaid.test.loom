@@ -132,3 +132,14 @@ test "a fee lookup that answers in time asks for confirmation" {
     expectCall("peers.finishFeeException", args: ["late", true, false], count: 1)
     expectCall("ui.info", count: 0)
 }
+
+test "a fee answer after another author was chosen asks nothing and gives the token back" {
+    scenario("feeLateAnswer")
+    tap("removeFee")
+    advance(1000)
+    set(panel: ["scopeId": "1", "targetId": "3", "amount": 1, "peerTitle": "Bea", "monoforum": true])
+    advance(20000)
+    expectCall("ui.ask", count: 0)
+    expectCall("peers.finishFeeException", args: ["late", false, false], count: 1)
+    expect(removeFeePhase == "")
+}
