@@ -283,7 +283,10 @@ impl<'a> Recipe<'a> {
                 ];
                 let scale = turns
                     .into_iter()
-                    .find_map(|(suffix, scale)| values.ends_with(suffix).then_some(scale))
+                    .find_map(|(suffix, scale)| {
+                        let start = values.len().checked_sub(suffix.len())?;
+                        values[start..].eq_ignore_ascii_case(suffix).then_some(scale)
+                    })
                     .unwrap_or(1.0);
                 colors(turn((number(values) * scale) as f32))
             }
