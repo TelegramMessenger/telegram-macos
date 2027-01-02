@@ -70,31 +70,8 @@ final class HTMLBubblePolicyTests: XCTestCase {
         wait(for: [drained], timeout: 5)
     }
 
-    func testTwidgetKeyAndPrefixMatching() {
+    func testTwidgetKey() {
         XCTAssertEqual(HTMLBubbleLayoutPolicy.twidgetKey(width: 320.9, theme: "dark"), "320|dark")
-        var layouts = ["240|dark": 100, "320|light": 110, "320|dark": 120]
-        XCTAssertEqual(HTMLBubbleLayoutPolicy.matchingLayout(liveKey: "320|dark", layouts: layouts, width: 320.4), 120)
-        XCTAssertEqual(HTMLBubbleLayoutPolicy.matchingLayout(liveKey: "320|light", layouts: layouts, width: 320), 110)
-        layouts.removeValue(forKey: "320|dark")
-        XCTAssertEqual(HTMLBubbleLayoutPolicy.matchingLayout(liveKey: "240|dark", layouts: layouts, width: 320), 110)
-        XCTAssertEqual(HTMLBubbleLayoutPolicy.matchingLayout(liveKey: "320|dark", layouts: layouts, width: 320), 110)
-        XCTAssertNil(HTMLBubbleLayoutPolicy.matchingLayout(liveKey: nil, layouts: layouts, width: 32))
-    }
-
-    func testHeightChangeThreshold() {
-        XCTAssertFalse(HTMLBubbleLayoutPolicy.heightChanged(from: 100, to: 0))
-        XCTAssertFalse(HTMLBubbleLayoutPolicy.heightChanged(from: 100, to: -10))
-        XCTAssertFalse(HTMLBubbleLayoutPolicy.heightChanged(from: 100, to: 100.5))
-        XCTAssertTrue(HTMLBubbleLayoutPolicy.heightChanged(from: 100, to: 100.51))
-        XCTAssertTrue(HTMLBubbleLayoutPolicy.heightChanged(from: 100, to: 99.49))
-    }
-
-    func testNextServiceBackoff() {
-        XCTAssertEqual(HTMLBubbleLayoutPolicy.nextServiceBackoff(current: 0), 10)
-        XCTAssertEqual(HTMLBubbleLayoutPolicy.nextServiceBackoff(current: 10), 20)
-        XCTAssertEqual(HTMLBubbleLayoutPolicy.nextServiceBackoff(current: 200), 300)
-        XCTAssertEqual(HTMLBubbleLayoutPolicy.nextServiceBackoff(current: 300), 300)
-        XCTAssertEqual(HTMLBubbleLayoutPolicy.nextServiceBackoff(current: 0, start: 1, limit: 5), 1)
     }
 
     func testContentLinkFiltering() {

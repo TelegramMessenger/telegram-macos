@@ -69,7 +69,8 @@ on add() {
             picked = await ui.pickChats(["kinds": kinds, "exclude": map(data.items, "id"), "excludeSelf": category == "groups" || category == "channels", "single": true])
         } catch _ {}
         picking = false
-        if picked != nil && count(picked) > 0 { storage.addExceptions(picked) }
+        let added = filter(picked ?? [], id => !any(data.items, item => item.id == id))
+        if count(added) > 0 { storage.addExceptions(added) }
     }
 }
 on removeAllConfirmed() {

@@ -185,7 +185,7 @@ public final class HTMLBubbleState {
         }
     }
     private var twidgetRendererExecutor: WidgetExecutor?
-    private var twidgetHeights = HTMLBubbleHeights()
+    private let twidgetHeights = HTMLBubbleHeights()
     private var twidgetPrepared: (key: String, value: WidgetPrepared)?
     private var remotePrepared: (key: String, host: WidgetHost, renderer: TwidgetRendering)?
     private var twidgetHasHost = false
@@ -880,7 +880,7 @@ public final class HTMLBubbleState {
         }
         bubble.onHostContent = bubble.onSnapshotChange
         lock.lock()
-        twidgetHeights.liveKey = key
+        twidgetHeights.setLive(key)
         lock.unlock()
         bubbleStorageGeneration = widgetStorageGeneration
         twidgetBubble = bubble

@@ -2,6 +2,7 @@
 import Foundation
 import InputDataUI
 import LoomCore
+import LoomRenderer
 @_spi(LoomTools) import LoomUI
 import PlatformServices
 import SwiftSignalKit
@@ -21,7 +22,7 @@ extension TelegramStart {
             let command = fields[0].text, value = fields[1].text
             var reply = Data()
             if command == "tree" || command == "shot" {
-                let views = StartPages.inside(window.root).filter { !$0.isHiddenOrHasHiddenAncestor && !$0.visibleRect.isEmpty }
+                let views = StartPages.inside(RenderWindows.current.stage?.window.root ?? window.root).filter { !$0.isHiddenOrHasHiddenAncestor && !$0.visibleRect.isEmpty }
                 if command == "tree" {
                     reply = (try? JSONSerialization.data(withJSONObject: ["loom": views.map { view -> [String: Any] in
                         let p = view.convert(CGPoint.zero, to: nil)
@@ -115,8 +116,7 @@ final class StartPages {
             let pending = documents.reduce(0) { $0 + $1.runtime.pendingAwaitCount }
             if !path.isEmpty {
                 guard page.before == nil || menu else { return reportAndClose(page, ["answer": "menu unavailable"]) }
-                let targets = controls(page.screen, menu: menu)
-                guard let target = targets.first(where: { $0.name == path[0] }) else { return reportAndClose(page, ["answer": "unavailable"]) }
+                guard let target = controls(page.screen, menu: menu).first(where: { $0.name == path[0] }) else { return reportAndClose(page, ["answer": "unavailable"]) }
                 page.before = (snapshot(documents), pending, route(), start.window.firstResponder.map(ObjectIdentifier.init), target)
                 if let screen = (page.screen as? LoomScreenModal)?.screen ?? page.screen as? LoomScreenController {
                     screen.onEvent = screen.onEvent ?? { [weak start] name, _ in start?.warn("page-effect asks its caller: " + name) }
@@ -133,7 +133,7 @@ final class StartPages {
             guard let before = page.before else {
                 return reportAndClose(page, ["answer": "no controls", "controls": controls(page.screen, menu: false).map(\.name)])
             }
-            if let error = documents.compactMap(\.pageError).first { return reportAndClose(page, ["answer": "error " + error]) }
+            if let error = documents.compactMap(\.runtime.lastActionError).first { return reportAndClose(page, ["answer": "error " + error]) }
             let opened = route().filter { before.route[$0.key] == nil }.values.sorted()
             if !opened.isEmpty { return reportAndClose(page, ["answer": "opened " + opened.joined(separator: ", ")]) }
             if menu {

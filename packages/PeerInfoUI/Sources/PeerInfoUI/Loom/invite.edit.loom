@@ -217,9 +217,9 @@ on primary() {
             ui.pickDate("datePicked", floor(app.now()) + week(), l10n("EditInvitation.ExpiryDate"), l10n("EditInvitation.Save"))
         } else if utf16(linkName()) > titleLimit && (!isEditing || titleChanged()) {
             ui.shake("title")
-        } else if feeOn && !isEditing && feeAmount() <= 0 {
+        } else if feeOn && !isEditing && (feeAmount() <= 0 || feeAmount() > maxFee()) {
             ui.shake("fee")
-            if amounts.isFraction(fee) { ui.info(wholeFeeNote()) }
+            if amounts.isFraction(fee) || feeAmount() > maxFee() { ui.info(wholeFeeNote()) }
         } else {
             submitted = ["name": name, "fee": fee]
             saving = true

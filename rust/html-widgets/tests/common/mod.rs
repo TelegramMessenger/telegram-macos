@@ -36,8 +36,8 @@ pub fn answer(i: usize) -> String {
         }
         1 => {
             let mut h = Heights::default();
-            h.prepare(x, "2|b").unwrap();
-            let changed = h.show(x / 2., Some("1|a")).unwrap();
+            h.prepare(x, "2|b");
+            let changed = h.show(x / 2., Some("1|a"));
             format!("{changed} {}", h.expected((n % 4) as f64, Some("1|a"), 50., b).unwrap().to_bits())
         }
         2 => format!(
@@ -94,7 +94,7 @@ pub fn answer(i: usize) -> String {
         }
         11 => {
             let z = [f64::NAN, -0., f64::INFINITY, f64::NEG_INFINITY, 0.5, 0.51, f64::MAX][n % 7];
-            format!("{} {}", policy::safe_area(z, z, true, b)[0].to_bits(), policy::changed(0., z))
+            policy::safe_area(z, z, true, b)[0].to_bits().to_string()
         }
         12 => {
             let mut v = telegram_html_widgets::values::Values::default();

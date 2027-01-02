@@ -92,6 +92,35 @@ test "a saved tone is removed after a yes" {
     expectCall("notifications.removeTone", args: ["cloud.7"], count: 1)
 }
 
+test "a confirmed deletion frees a slot and prevents choosing the removed sound again" {
+    scenario("confirmed")
+    set(sounds: [...sounds, "maxSavedCount": count(sounds.cloud)])
+    expect(tonesFull())
+    handle("menu", args: ["cloud.7"])
+    handle("remove", args: ["cloud.7"])
+    handle("open", args: ["cloud.7"])
+    expectCall("notifications.setTone", count: 0)
+    expect(!element("cloud.7").exists && element("upload").exists)
+    expect(missingTone("cloud.7"))
+    handle("change", args: ["sounds"])
+    handle("remove", args: ["cloud.7"])
+    expectCall("notifications.removeTone", count: 1)
+    tap("cloud.8")
+    expectCall("notifications.setTone", args: [["kind": "app"], "cloud.8"], count: 1)
+}
+
+test "a saved sound returns after the list acknowledged its removal" {
+    scenario("confirmed")
+    handle("remove", args: ["cloud.7"])
+    expect(!element("cloud.7").exists)
+    set(sounds: [...sounds, "cloud": []])
+    handle("change", args: ["sounds"])
+    set(sounds: [...sounds, "cloud": [["id": "cloud.7", "fileName": "Night.m4a"]]])
+    handle("change", args: ["sounds"])
+    tap("cloud.7")
+    expectCall("notifications.setTone", args: [["kind": "app"], "cloud.7"], count: 1)
+}
+
 test "Cancel keeps the saved tone" {
     scenario("cancelled")
     handle("remove", args: ["cloud.7"])
@@ -118,5 +147,6 @@ test "removing a sound gives the list back after 30 seconds without an answer" {
     handle("remove", args: ["cloud.7"])
     advance(30000)
     expect(busy == "")
+    expect(element("cloud.7").exists)
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
 }

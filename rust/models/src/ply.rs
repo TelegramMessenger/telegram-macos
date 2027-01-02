@@ -320,7 +320,7 @@ fn vertices(
     threads: usize,
     source: &mut MeshSource,
 ) -> Result<(), Error> {
-    if element.count > max_vertices {
+    if element.count > max_vertices.saturating_sub(source.vertex_count()) {
         return Err(Error::TooComplex);
     }
     let mut present = [false; 6];

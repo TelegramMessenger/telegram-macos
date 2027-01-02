@@ -256,6 +256,24 @@ test "Restored terms close without asking" {
     expectCall("ui.done", count: 1)
 }
 
+test "closing a free suggestion asks before discarding a Stars correction" {
+    set(mode: "edit", channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 200], tonFunds: ["ready": true, "balance": 0])
+    handle("appear")
+    handle("input", args: [""])
+    type("price", "125.5")
+    expect(fractional && amountText == "125.5" && amount() == 0)
+    handle("primary")
+    tap("dismiss")
+    expectCall("ui.done", count: 0)
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.unsaved", args: [true])
+    handle("input", args: ["0"])
+    expect(!hasDraft())
+    tap("dismiss")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
 test "A suggested post without a price stays free until a price is typed" {
     set(mode: "edit", channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 20000, "nanos": 0], tonFunds: ["ready": true, "balance": 0])
     handle("appear")

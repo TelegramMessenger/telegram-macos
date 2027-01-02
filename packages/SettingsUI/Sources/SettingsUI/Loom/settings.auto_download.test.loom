@@ -1,3 +1,23 @@
+test "a source sheet follows the saved choices rather than its opening snapshot" {
+    set(sourceField: "groupChats", choices: ["photo": true, "video": true, "file": false])
+    set(data: ["ready": true, "privateChats": true, "groupChats": false, "channels": true])
+    expect(!choices.photo && choices.video && !choices.file)
+    set(data: [...data, "groupChats": true])
+    expect(choices.photo)
+    set(data: [...data, "channels": false])
+    expect(choices.photo)
+    expectCall("autoDownload.toggle", count: 0)
+}
+
+test "live video and file preferences follow only the open source" {
+    set(sourceField: "channels", choices: ["photo": true, "video": true, "file": false])
+    set(videos: ["ready": true, "groupChats": true, "channels": false], files: ["ready": true, "groupChats": false, "channels": true])
+    expect(choices.photo && !choices.video && choices.file)
+    set(videos: [...videos, "channels": true], files: [...files, "channels": false])
+    expect(choices.photo && choices.video && !choices.file)
+    expectCall("autoDownload.toggle", count: 0)
+}
+
 test "switches reach the library" {
     scenario("video")
     tap("privateChats")
@@ -86,4 +106,15 @@ test "non-video categories reject preload toggles, unknown fields, and photo siz
     handle("select", args: ["size", 0])
     handle("select", args: ["other", 0])
     expectCall("autoDownload.setSize", count: 0)
+}
+
+test "a source row opens a sheet and a media row opens a page" {
+    handle("openingMeta")
+    expectEvent("presentation", args: ["push"], count: 1)
+    set(sourceField: "groupChats")
+    handle("openingMeta")
+    expectEvent("presentation", args: ["modal"], count: 1)
+    set(sourceField: "")
+    handle("openingMeta")
+    expectEvent("presentation", args: ["push"], count: 2)
 }
