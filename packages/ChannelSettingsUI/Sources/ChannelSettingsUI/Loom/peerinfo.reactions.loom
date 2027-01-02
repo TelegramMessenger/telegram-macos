@@ -27,6 +27,8 @@ state catalog = nil from stickers.availableReactions()
 state quick = nil from stickers.quickReaction()
 state me = nil from account.me()
 state draft = nil
+state confirmedDraft = nil
+state draftSaves = 0
 state saving = false
 state saved = false
 state saveState = ["hidden": true]
@@ -121,7 +123,16 @@ func toggleAll() {
 
 on saveDraft() {
     if mode != "quick" && peer != "" && draft != nil {
-        try { await peers.setReactions(peer, commitPayload(draft.commit)) } catch _ {}
+        let sent = draft
+        draftSaves += 1
+        let mine = draftSaves
+        var failed = false
+        try { await peers.setReactions(peer, commitPayload(sent.commit)) } catch _ { failed = true }
+        if !failed { confirmedDraft = sent }
+        if failed && mine == draftSaves {
+            draft = confirmedDraft
+            ui.info(l10n("UnknownError"))
+        }
     }
 }
 
