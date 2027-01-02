@@ -170,3 +170,27 @@ fn an_odd_number_of_frames_keeps_the_planes_separate() {
         assert_eq!(decoded[16..], want);
     }
 }
+
+#[test]
+fn sox_stdout_uses_its_placeholder_lengths_for_unknown_length_pcm() {
+    let limits = telegram_wav_pcm::Limits::PLUGIN;
+    let mut file = wav(1, &[42, 214, 438, 663]);
+    let expected = decode_wav(&file, "wav", limits).unwrap();
+    file[4..8].copy_from_slice(&0x7fff_f024u32.to_le_bytes());
+    assert_eq!(decode_wav(&file, "wav", limits), Err(Failure::Malformed));
+    file[40..44].copy_from_slice(&0x7fff_f000u32.to_le_bytes());
+    assert_eq!(decode_wav(&file, "wav", limits).unwrap(), expected);
+    file.pop();
+    assert_eq!(decode_wav(&file, "wav", limits), Err(Failure::Malformed));
+
+    let mut file = wav(1, &[0, 0]);
+    file[28..32].copy_from_slice(&144000u32.to_le_bytes());
+    file[32..34].copy_from_slice(&3u16.to_le_bytes());
+    file[34..36].copy_from_slice(&24u16.to_le_bytes());
+    file[40..44].copy_from_slice(&3u32.to_le_bytes());
+    file[4..8].copy_from_slice(&40u32.to_le_bytes());
+    let expected = decode_wav(&file, "wav", limits).unwrap();
+    file[4..8].copy_from_slice(&0x7fff_f024u32.to_le_bytes());
+    file[40..44].copy_from_slice(&0x7fff_efffu32.to_le_bytes());
+    assert_eq!(decode_wav(&file, "wav", limits).unwrap(), expected);
+}
