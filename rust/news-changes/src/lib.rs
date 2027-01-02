@@ -3,6 +3,7 @@
 pub mod viewed;
 
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 use std::num::NonZeroUsize;
 
 pub mod rows;
@@ -28,6 +29,53 @@ pub struct Changes {
     pub inserted: Vec<usize>,
     pub retained: Vec<(usize, usize)>,
     pub save_visible: bool,
+}
+
+/// Multiply-rotate hasher for the small integer keys of `Identity`; the index is local to one call.
+#[derive(Default)]
+struct IdentityHasher(u64);
+
+const MULTIPLIER: u64 = 0x517c_c1b7_2722_0a95;
+
+impl IdentityHasher {
+    #[inline(always)]
+    fn add(&mut self, word: u64) {
+        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(MULTIPLIER);
+    }
+}
+
+impl Hasher for IdentityHasher {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.add(u64::from(byte));
+        }
+    }
+
+    #[inline]
+    fn write_u8(&mut self, value: u8) {
+        self.add(u64::from(value));
+    }
+
+    #[inline]
+    fn write_u32(&mut self, value: u32) {
+        self.add(u64::from(value));
+    }
+
+    #[inline]
+    fn write_u64(&mut self, value: u64) {
+        self.add(value);
+    }
+
+    #[inline]
+    fn write_usize(&mut self, value: usize) {
+        self.add(value as u64);
+    }
+
+    #[inline]
+    fn finish(&self) -> u64 {
+        (self.0 ^ (self.0 >> 29)).wrapping_mul(MULTIPLIER)
+    }
 }
 
 #[derive(Default)]
@@ -71,7 +119,10 @@ pub fn changes(left: &[Row], right: &[Row], preserves_prepends: bool) -> Changes
             save_visible: false,
         };
     }
-    let mut index = HashMap::<&Identity, Positions>::with_capacity(left.len());
+    let mut index = HashMap::<&Identity, Positions, BuildHasherDefault<IdentityHasher>>::with_capacity_and_hasher(
+        left.len(),
+        BuildHasherDefault::default(),
+    );
     for (i, row) in left.iter().enumerate() {
         index.entry(&row.identity).or_default().last[row.feedback as usize] =
             NonZeroUsize::new(i + 1);
