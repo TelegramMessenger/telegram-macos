@@ -6,6 +6,43 @@ use std::borrow::Cow;
 use text::Text;
 
 const LIMIT: usize = 4 << 20;
+const LO: u64 = 0x0101_0101_0101_0101;
+const HI: u64 = 0x8080_8080_8080_8080;
+
+const SPACE: [bool; 256] = {
+    let mut table = [false; 256];
+    table[9] = true;
+    table[10] = true;
+    table[11] = true;
+    table[12] = true;
+    table[13] = true;
+    table[b' ' as usize] = true;
+    table
+};
+
+const NAME_STOP: [bool; 256] = {
+    let mut table = SPACE;
+    table[b'/' as usize] = true;
+    table[b'<' as usize] = true;
+    table[b'>' as usize] = true;
+    table
+};
+
+const KEY_STOP: [bool; 256] = {
+    let mut table = SPACE;
+    table[b'/' as usize] = true;
+    table[b'=' as usize] = true;
+    table
+};
+
+const ATTR_STOP: [bool; 256] = {
+    let mut table = [false; 256];
+    table[b'"' as usize] = true;
+    table[b'\'' as usize] = true;
+    table[b'<' as usize] = true;
+    table[b'>' as usize] = true;
+    table
+};
 
 pub struct Summary {
     pub text: String,
@@ -21,12 +58,41 @@ fn bounded(bytes: &[u8]) -> Cow<'_, str> {
     }
 }
 
-fn find_byte(haystack: &[u8], needle: u8) -> Option<usize> {
-    haystack.iter().position(|&byte| byte == needle)
+#[inline]
+fn has_zero_byte(word: u64) -> u64 {
+    word.wrapping_sub(LO) & !word & HI
 }
 
-fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack.windows(needle.len()).position(|window| window == needle)
+fn find_byte(haystack: &[u8], needle: u8) -> Option<usize> {
+    let spread = LO * u64::from(needle);
+    let mut chunks = haystack.chunks_exact(8);
+    let mut offset = 0;
+    for chunk in chunks.by_ref() {
+        let word = u64::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3], chunk[4], chunk[5], chunk[6], chunk[7]]);
+        let mask = has_zero_byte(word ^ spread);
+        if mask != 0 {
+            return Some(offset + (mask.trailing_zeros() as usize >> 3));
+        }
+        offset += 8;
+    }
+    chunks.remainder().iter().position(|&byte| byte == needle).map(|pos| offset + pos)
+}
+
+fn find_comment_end(haystack: &[u8]) -> Option<usize> {
+    let mut from = 2;
+    while from < haystack.len() {
+        let offset = find_byte(&haystack[from..], b'>')?;
+        let gt = from + offset;
+        if haystack[gt - 1] == b'-' && haystack[gt - 2] == b'-' {
+            return Some(gt - 2);
+        }
+        from = gt + 1;
+    }
+    None
+}
+
+fn find_attr_stop(haystack: &[u8]) -> Option<usize> {
+    haystack.iter().position(|&byte| ATTR_STOP[byte as usize])
 }
 
 fn has_byte_tag(html: &[u8]) -> bool {
@@ -36,32 +102,32 @@ fn has_byte_tag(html: &[u8]) -> bool {
         cursor = start + 1;
         let rest = &html[cursor..];
         if let Some(comment) = rest.strip_prefix(b"!--") {
-            return find_bytes(comment, b"-->").is_some();
+            return find_comment_end(comment).is_some();
         }
         let Some(&first) = rest.first() else { return false };
         if !first.is_ascii_alphabetic() && first != b'!' && first != b'/' {
             continue;
         }
-        let Some(offset) = rest[1..].iter().position(|b| space(b) || matches!(b, b'/' | b'<' | b'>')) else {
+        let Some(offset) = rest[1..].iter().position(|&b| NAME_STOP[b as usize]) else {
             return false;
         };
         let end = 1 + offset;
         let tail = &rest[end..];
-        let mut quote = None;
-        for (index, &byte) in tail.iter().enumerate() {
-            if let Some(active) = quote {
-                if byte == active {
-                    quote = None;
+        let mut index = 0;
+        while let Some(stop) = find_attr_stop(&tail[index..]) {
+            index += stop;
+            match tail[index] {
+                b'"' | b'\'' => {
+                    let quote = tail[index];
+                    let Some(close) = find_byte(&tail[index + 1..], quote) else {
+                        return false;
+                    };
+                    index += close + 2;
                 }
-            } else {
-                match byte {
-                    b'"' | b'\'' => quote = Some(byte),
-                    b'>' => return true,
-                    b'<' => {
-                        cursor += end + index;
-                        continue 'scan;
-                    }
-                    _ => {}
+                b'>' => return true,
+                _ => {
+                    cursor += end + index;
+                    continue 'scan;
                 }
             }
         }
@@ -86,7 +152,7 @@ pub fn summarize(bytes: &[u8]) -> Summary {
         text.append(tag.before);
         text.push(' ');
         html = tag.after;
-        if widget.is_none() && !tag.before.as_bytes().iter().all(space) {
+        if widget.is_none() && !tag.before.as_bytes().iter().all(|&b| SPACE[b as usize]) {
             widget = Some(false);
         }
         if tag.name.eq_ignore_ascii_case("script") || tag.name.eq_ignore_ascii_case("style") {
@@ -100,7 +166,7 @@ pub fn summarize(bytes: &[u8]) -> Summary {
 }
 
 fn space(byte: &u8) -> bool {
-    matches!(*byte, 9..=13 | b' ')
+    SPACE[*byte as usize]
 }
 
 struct Tag<'a> {
@@ -111,44 +177,40 @@ struct Tag<'a> {
 }
 
 fn next_tag(html: &str) -> Option<Tag<'_>> {
+    let bytes = html.as_bytes();
     let mut cursor = 0;
-    'scan: while let Some(offset) = html[cursor..].find('<') {
+    'scan: while let Some(offset) = find_byte(&bytes[cursor..], b'<') {
         let start = cursor + offset;
         let before = &html[..start];
         cursor = start + 1;
         let rest = &html[cursor..];
-        if let Some(comment) = rest.strip_prefix("!--") {
-            let (_, after) = comment.split_once("-->")?;
-            return Some(Tag { before, name: "!", attributes: &[], after });
+        let rest_bytes = &bytes[cursor..];
+        if let Some(comment) = rest_bytes.strip_prefix(b"!--") {
+            let end = find_comment_end(comment)?;
+            return Some(Tag { before, name: "!", attributes: &[], after: &rest[3 + end + 3..] });
         }
-        let first = *rest.as_bytes().first()?;
+        let first = *rest_bytes.first()?;
         if !first.is_ascii_alphabetic() && first != b'!' && first != b'/' {
             continue;
         }
-        let end = 1 + rest.as_bytes()[1..].iter().position(|b| space(b) || matches!(b, b'/' | b'<' | b'>'))?;
+        let end = 1 + rest_bytes[1..].iter().position(|&b| NAME_STOP[b as usize])?;
         let (name, tail) = rest.split_at(end);
-        let mut quote = None;
-        for (index, byte) in tail.bytes().enumerate() {
-            if let Some(active) = quote {
-                if byte == active {
-                    quote = None;
+        let tail_bytes = tail.as_bytes();
+        let mut index = 0;
+        while let Some(stop) = find_attr_stop(&tail_bytes[index..]) {
+            index += stop;
+            match tail_bytes[index] {
+                b'"' | b'\'' => {
+                    let quote = tail_bytes[index];
+                    let close = find_byte(&tail_bytes[index + 1..], quote)?;
+                    index += close + 2;
                 }
-            } else {
-                match byte {
-                    b'"' | b'\'' => quote = Some(byte),
-                    b'>' => {
-                        return Some(Tag {
-                            before,
-                            name,
-                            attributes: &tail.as_bytes()[..index],
-                            after: &tail[index + 1..],
-                        });
-                    }
-                    b'<' => {
-                        cursor += end + index;
-                        continue 'scan;
-                    }
-                    _ => {}
+                b'>' => {
+                    return Some(Tag { before, name, attributes: &tail_bytes[..index], after: &tail[index + 1..] });
+                }
+                _ => {
+                    cursor += end + index;
+                    continue 'scan;
                 }
             }
         }
@@ -157,44 +219,66 @@ fn next_tag(html: &str) -> Option<Tag<'_>> {
     None
 }
 
-fn after_block<'a>(mut html: &'a str, name: &str) -> &'a str {
-    while let Some((_, rest)) = html.split_once("</") {
-        html = rest;
-        if let Some(prefix) = rest.get(..name.len())
-            && prefix.eq_ignore_ascii_case(name)
-            && let Some(after) =
-                rest[name.len()..].trim_start_matches(|c| matches!(c, '\t'..='\r' | ' ')).strip_prefix('>')
-        {
-            return after;
+fn after_block<'a>(html: &'a str, name: &str) -> &'a str {
+    let bytes = html.as_bytes();
+    let target = name.as_bytes();
+    let mut cursor = 0;
+    while let Some(offset) = find_byte(&bytes[cursor..], b'<') {
+        let pos = cursor + offset + 1;
+        if bytes.get(pos) == Some(&b'/') {
+            let start = pos + 1;
+            if bytes.len() > start + target.len() && bytes[start..start + target.len()].eq_ignore_ascii_case(target) {
+                let mut i = start + target.len();
+                while let Some(&b) = bytes.get(i) {
+                    if SPACE[b as usize] {
+                        i += 1;
+                    } else {
+                        break;
+                    }
+                }
+                if bytes.get(i) == Some(&b'>') {
+                    return &html[i + 1..];
+                }
+            }
+            cursor = start;
+        } else {
+            cursor = pos;
         }
     }
     ""
 }
 
 fn trim(mut bytes: &[u8]) -> &[u8] {
-    while bytes.first().is_some_and(space) {
-        bytes = &bytes[1..];
+    while let Some((&first, rest)) = bytes.split_first() {
+        if SPACE[first as usize] {
+            bytes = rest;
+        } else {
+            break;
+        }
     }
     bytes
 }
 
 fn widget_class(mut attributes: &[u8]) -> bool {
     while let Some((&first, rest)) = attributes.split_first() {
-        if space(&first) || matches!(first, b'/' | b'=') {
+        if KEY_STOP[first as usize] {
             attributes = rest;
             continue;
         }
-        let end = attributes.iter().position(|b| space(b) || matches!(b, b'/' | b'=')).unwrap_or(attributes.len());
-        let class = attributes[..end].eq_ignore_ascii_case(b"class");
+        let end = attributes.iter().position(|&b| KEY_STOP[b as usize]).unwrap_or(attributes.len());
+        let class = end == 5 && attributes[..5].eq_ignore_ascii_case(b"class");
         attributes = trim(&attributes[end..]);
         if let Some(value) = attributes.strip_prefix(b"=") {
             attributes = trim(value);
             if let Some((&quote, value)) = attributes.split_first()
                 && matches!(quote, b'"' | b'\'')
             {
-                let end = value.iter().position(|b| *b == quote).unwrap_or(value.len());
+                let end = find_byte(value, quote).unwrap_or(value.len());
                 if class {
-                    return end <= 4096 && value[..end].split(space).any(|word| word.eq_ignore_ascii_case(b"widget"));
+                    return end <= 4096
+                        && value[..end]
+                            .split(space)
+                            .any(|word| word.len() == 6 && word.eq_ignore_ascii_case(b"widget"));
                 }
                 attributes = value.get(end + 1..).unwrap_or_default();
             } else {

@@ -115,3 +115,112 @@ fn numbered_and_common_named_references_are_decoded_once() {
         assert_eq!(summarize(html.as_bytes()).text, text, "{html:?}");
     }
 }
+
+#[test]
+fn boundary_offsets_preserve_exact_results() {
+    for pad in 0..=17 {
+        let prefix = "a".repeat(pad);
+        let double_space = format!("{prefix}  tail");
+        let want_double = if pad == 0 { "tail".to_owned() } else { format!("{prefix} tail") };
+        assert_eq!(summarize(double_space.as_bytes()).text, want_double, "pad={pad}");
+        let trailing_space = format!("{prefix} ");
+        assert_eq!(summarize(trailing_space.as_bytes()).text, prefix, "trailing pad={pad}");
+        let amp = format!("{prefix}&amp;b");
+        assert_eq!(summarize(amp.as_bytes()).text, format!("{prefix}&b"), "amp pad={pad}");
+        let cyr_double = format!("{prefix}Привет  мир");
+        assert_eq!(summarize(cyr_double.as_bytes()).text, format!("{prefix}Привет мир"), "cyr pad={pad}");
+        let cyr_space_ascii = format!("{prefix}Привет x y");
+        assert_eq!(summarize(cyr_space_ascii.as_bytes()).text, format!("{prefix}Привет x y"), "cyr ascii pad={pad}");
+        let tag = format!("{prefix}<b>x</b>");
+        assert!(has_markup(tag.as_bytes()), "tag pad={pad}");
+        let want_tag = if pad == 0 { "x".to_owned() } else { format!("{prefix} x") };
+        assert_eq!(summarize(tag.as_bytes()).text, want_tag, "tag sum pad={pad}");
+        let comment = format!("{prefix}<!--a---b--c-->d");
+        assert!(has_markup(comment.as_bytes()), "comment pad={pad}");
+        let want_comment = if pad == 0 { "d".to_owned() } else { format!("{prefix} d") };
+        assert_eq!(summarize(comment.as_bytes()).text, want_comment, "comment sum pad={pad}");
+        let unclosed_comment = format!("{prefix}<!--a->b--c");
+        assert!(!has_markup(unclosed_comment.as_bytes()), "unclosed comment pad={pad}");
+    }
+    let named = [
+        ("nbsp", " "),
+        ("lt", "<"),
+        ("gt", ">"),
+        ("quot", "\""),
+        ("amp", "&"),
+        ("apos", "'"),
+        ("LT", "<"),
+        ("GT", ">"),
+        ("QUOT", "\""),
+        ("AMP", "&"),
+        ("copy", "©"),
+        ("COPY", "©"),
+        ("reg", "®"),
+        ("REG", "®"),
+        ("trade", "™"),
+        ("hellip", "…"),
+        ("ndash", "–"),
+        ("mdash", "—"),
+        ("lsquo", "‘"),
+        ("rsquo", "’"),
+        ("sbquo", "‚"),
+        ("ldquo", "“"),
+        ("rdquo", "”"),
+        ("bdquo", "„"),
+        ("laquo", "«"),
+        ("raquo", "»"),
+        ("bull", "•"),
+        ("middot", "·"),
+        ("deg", "°"),
+        ("plusmn", "±"),
+        ("times", "×"),
+        ("divide", "÷"),
+        ("euro", "€"),
+        ("pound", "£"),
+        ("yen", "¥"),
+        ("cent", "¢"),
+        ("sect", "§"),
+        ("para", "¶"),
+        ("micro", "µ"),
+        ("frac12", "½"),
+        ("frac14", "¼"),
+        ("frac34", "¾"),
+        ("permil", "‰"),
+        ("frasl", "⁄"),
+        ("minus", "−"),
+        ("prime", "′"),
+        ("Prime", "″"),
+        ("larr", "←"),
+        ("rarr", "→"),
+        ("uarr", "↑"),
+        ("darr", "↓"),
+        ("ensp", "\u{2002}"),
+        ("emsp", "\u{2003}"),
+        ("thinsp", "\u{2009}"),
+        ("zwnj", "\u{200c}"),
+        ("zwj", "\u{200d}"),
+        ("shy", "\u{ad}"),
+        ("iexcl", "¡"),
+        ("iquest", "¿"),
+        ("sup2", "²"),
+        ("sup3", "³"),
+        ("check", "✓"),
+        ("hearts", "♥"),
+    ];
+    for (name, expected) in named {
+        let html = format!("x&{name};y");
+        let want = if matches!(name, "nbsp" | "ensp" | "emsp" | "thinsp") {
+            "x y".to_owned()
+        } else {
+            format!("x{expected}y")
+        };
+        assert_eq!(summarize(html.as_bytes()).text, want, "{name}");
+    }
+    assert_eq!(summarize(b"a<script>1</script</script>b").text, "a b");
+    assert_eq!(summarize(b"a<script>1</script >b").text, "a b");
+    assert_eq!(summarize(b"a<style>1</style\t>b").text, "a b");
+    assert_eq!(summarize("Привет\u{301}  мир \u{301}ё".as_bytes()).text, "Привет\u{301} мир ё");
+    assert_eq!(summarize(b"a \x00b").text, "a \x00b");
+    assert_eq!(summarize(b"a       !").text, "a !");
+    assert_eq!(summarize(b"a\t\t!").text, "a !");
+}
