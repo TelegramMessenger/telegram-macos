@@ -10,6 +10,7 @@ mod slack;
 mod gutters;
 mod tags;
 mod tasks;
+mod selects;
 mod tree;
 mod word;
 mod forms;
@@ -79,6 +80,7 @@ pub fn read(data: &[u8], is_sanitized: bool, ask: impl FnMut(&[u8]) -> bool) -> 
         count: 0,
         reversed: None,
         word_level: 1,
+        choice: None,
     };
     let html = reader.read().and_then(|()| reader.finish()).ok()?;
     let is_accepted = html.runs.len() <= MOST_RUNS && !(is_sanitized && contains(&html.text, OBJECT));
@@ -129,6 +131,7 @@ struct Reader<'a, Ask> {
     count: usize,
     reversed: Option<std::collections::BTreeMap<usize, i32>>,
     word_level: usize,
+    choice: Option<selects::Choice>,
 }
 
 impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
@@ -237,6 +240,9 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
             tree.output.push_line(true)?;
         }
         if is_closing {
+            if element == Element::Select {
+                self.choice = None;
+            }
             if !tag.has(VOID) {
                 tree.close(&tag)?;
             }
@@ -284,6 +290,11 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         }
         if element == Element::Ul && tasks::is_to_do_list(&self.bytes[start..end]) {
             tag.marker.get_or_insert(list::Marker::None);
+        }
+        match element {
+            Element::Select => self.choice = selects::Choice::new(self.bytes, start, end),
+            Element::Option => tag.is_hidden |= self.choice.as_mut().is_some_and(|choice| !choice.shows_next()),
+            _ => {}
         }
         tag.indent = slack::indent(element, &self.bytes[start..end]);
         tree.open(tag)?;
