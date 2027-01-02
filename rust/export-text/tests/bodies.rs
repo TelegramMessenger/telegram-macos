@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-use telegram_export_text::{BodyFormat, message_bodies, single_message_html};
+use telegram_export_text::{BodyFormat, Marks, escape, message_bodies, single_message_html, single_message_runs};
 
 fn decode(hex: &str) -> Vec<u8> {
     if hex == "-" {
@@ -326,4 +326,221 @@ fn a_formatted_quote_stays_in_one_blockquote() {
             "<blockquote>next</blockquote> end"
         )
     );
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Extra {
+    Text(String),
+    Integer(i64),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct DecodedRun {
+    kind: String,
+    text: String,
+    extra: Option<(String, Extra)>,
+    document_id: Option<i64>,
+}
+
+fn read_u32(bytes: &[u8], cursor: &mut usize) -> u32 {
+    let value = u32::from_le_bytes(bytes[*cursor..*cursor + 4].try_into().unwrap());
+    *cursor += 4;
+    value
+}
+
+fn read_i64(bytes: &[u8], cursor: &mut usize) -> i64 {
+    let value = i64::from_le_bytes(bytes[*cursor..*cursor + 8].try_into().unwrap());
+    *cursor += 8;
+    value
+}
+
+fn read_str(bytes: &[u8], cursor: &mut usize) -> String {
+    let len = read_u32(bytes, cursor) as usize;
+    let value = std::str::from_utf8(&bytes[*cursor..*cursor + len]).unwrap().to_owned();
+    *cursor += len;
+    value
+}
+
+fn decode_runs(row: &[u8]) -> Vec<DecodedRun> {
+    let bytes = single_message_runs(row).unwrap();
+    let mut cursor = 0;
+    let count = read_u32(&bytes, &mut cursor) as usize;
+    let mut runs = Vec::with_capacity(count);
+    for _ in 0..count {
+        let kind = read_str(&bytes, &mut cursor);
+        let text = read_str(&bytes, &mut cursor);
+        let extra = match bytes[cursor] {
+            0 => {
+                cursor += 1;
+                None
+            }
+            1 => {
+                cursor += 1;
+                let key = read_str(&bytes, &mut cursor);
+                let value = read_str(&bytes, &mut cursor);
+                Some((key, Extra::Text(value)))
+            }
+            2 => {
+                cursor += 1;
+                let key = read_str(&bytes, &mut cursor);
+                let value = read_i64(&bytes, &mut cursor);
+                Some((key, Extra::Integer(value)))
+            }
+            other => panic!("unexpected extra tag {other}"),
+        };
+        let document_id = match bytes[cursor] {
+            0 => {
+                cursor += 1;
+                None
+            }
+            1 => {
+                cursor += 1;
+                Some(read_i64(&bytes, &mut cursor))
+            }
+            other => panic!("unexpected emoji tag {other}"),
+        };
+        runs.push(DecodedRun { kind, text, extra, document_id });
+    }
+    assert_eq!(cursor, bytes.len());
+    runs
+}
+
+fn push_mark(row: &mut Vec<u8>, start: i32, end: i32, tag: u8) {
+    row.extend(start.to_le_bytes());
+    row.extend(end.to_le_bytes());
+    row.push(tag);
+}
+
+#[test]
+fn a_formatted_word_inside_a_link_keeps_the_link_target() {
+    let mut row = record(b"read the docs here");
+    push_mark(&mut row, 0, 18, 8);
+    row.extend(record(b"https://example.com"));
+    push_mark(&mut row, 9, 13, BOLD);
+    let summary: Vec<String> = decode_runs(&row)
+        .into_iter()
+        .map(|run| match run.extra {
+            Some((_, Extra::Text(value))) => format!("{}|{}|{value}", run.kind, run.text),
+            Some((_, Extra::Integer(value))) => format!("{}|{}|{value}", run.kind, run.text),
+            None => format!("{}|{}", run.kind, run.text),
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        [
+            "text_link|read the |https://example.com",
+            "text_link|docs|https://example.com",
+            "text_link| here|https://example.com",
+        ]
+    );
+}
+
+#[test]
+fn a_formatted_name_inside_a_mention_keeps_the_user() {
+    let mut row = record(b"hi Ada");
+    push_mark(&mut row, 3, 6, 13);
+    row.extend(42i64.to_le_bytes());
+    push_mark(&mut row, 3, 4, ITALIC);
+    let runs = decode_runs(&row);
+    let labels: Vec<String> = runs.iter().map(|run| format!("{}|{}", run.kind, run.text)).collect();
+    assert_eq!(labels, ["plain|hi ", "mention_name|A", "mention_name|da"]);
+    assert_eq!(runs[1].extra, Some(("user_id".to_owned(), Extra::Integer(42))));
+    assert_eq!(runs[2].extra, Some(("user_id".to_owned(), Extra::Integer(42))));
+}
+
+#[test]
+fn a_custom_emoji_inside_a_link_keeps_its_document_and_the_link_target() {
+    let mut row = record("go 👍 now".as_bytes());
+    push_mark(&mut row, 0, 9, 8);
+    row.extend(record(b"https://example.com"));
+    push_mark(&mut row, 3, 5, 17);
+    row.extend(77i64.to_le_bytes());
+    let runs = decode_runs(&row);
+    let kinds: Vec<&str> = runs.iter().map(|run| run.kind.as_str()).collect();
+    let hrefs: Vec<Option<&str>> = runs
+        .iter()
+        .map(|run| match &run.extra {
+            Some((k, Extra::Text(v))) if k == "href" => Some(v.as_str()),
+            _ => None,
+        })
+        .collect();
+    let docs: Vec<Option<i64>> = runs.iter().map(|run| run.document_id).collect();
+    assert_eq!(kinds, ["text_link", "text_link", "text_link"]);
+    assert_eq!(hrefs, [Some("https://example.com"); 3]);
+    assert_eq!(docs, [None, Some(77), None]);
+    assert_eq!(runs[1].text, "👍");
+}
+
+#[test]
+fn a_custom_emoji_without_a_link_is_still_exported_as_a_custom_emoji() {
+    let mut row = record("👍 hi".as_bytes());
+    push_mark(&mut row, 0, 2, 17);
+    row.extend(77i64.to_le_bytes());
+    let runs = decode_runs(&row);
+    let kinds: Vec<&str> = runs.iter().map(|run| run.kind.as_str()).collect();
+    let docs: Vec<Option<i64>> = runs.iter().map(|run| run.document_id).collect();
+    assert_eq!(kinds, ["custom_emoji", "plain"]);
+    assert_eq!(docs, [Some(77), None]);
+}
+
+#[test]
+fn overlapping_styles_without_a_link_still_use_the_last_entity() {
+    let row = marked("bold italic", &[(0, 11, BOLD), (5, 11, ITALIC)]);
+    let summary: Vec<String> = decode_runs(&row)
+        .into_iter()
+        .map(|run| format!("{}|{}", run.kind, run.text))
+        .collect();
+    assert_eq!(summary, ["bold|bold ", "italic|italic"]);
+}
+
+#[test]
+fn entities_html_and_json_segmentation_and_escaping() {
+    assert_eq!(String::from_utf8(single_message_html(&record(b"")).unwrap()).unwrap(), "");
+    assert!(decode_runs(&record(b"")).is_empty());
+
+    let mut row = record(b"Hi <b>\n@user #tag'\" /cmd\\x example.com\nlet x = 1\n");
+    push_mark(&mut row, 0, 6, BOLD);
+    push_mark(&mut row, 3, 6, ITALIC);
+    push_mark(&mut row, 7, 12, MENTION);
+    push_mark(&mut row, 13, 19, HASHTAG);
+    push_mark(&mut row, 20, 26, COMMAND);
+    push_mark(&mut row, 27, 38, URL);
+    push_mark(&mut row, 39, 48, 7);
+    row.extend(record(b"swift\"1"));
+
+    let html = String::from_utf8(single_message_html(&row).unwrap()).unwrap();
+    for part in [
+        "<strong>Hi </strong><strong><em>&lt;b&gt;</em></strong><br>",
+        "<a href=\"https://t.me/user\">@user</a>",
+        "ShowHashtag('tag\\&#39;\\&quot;')",
+        "ShowBotCommand('cmd\\\\x')",
+        "<a href=\"http://example.com\">example.com</a>",
+        "<pre><code class=\"language-swift&quot;1\">let x = 1</code></pre>",
+    ] {
+        assert!(html.contains(part), "missing {part:?} in {html:?}");
+    }
+
+    let runs = decode_runs(&row);
+    assert_eq!(runs.len(), 13);
+    assert_eq!(runs[0].kind, "bold");
+    assert_eq!(runs[1].kind, "italic");
+    assert_eq!(runs[3].kind, "mention");
+    assert_eq!(runs[11].kind, "pre");
+    assert_eq!(runs[11].extra, Some(("language".to_owned(), Extra::Text("swift\"1".to_owned()))));
+
+    assert_eq!(
+        escape("a&b<c>\"d\r\ne", Marks::Lines).into_owned(),
+        b"a&amp;b&lt;c&gt;&quot;d<br>e"
+    );
+}
+
+#[test]
+fn emails_phones_and_formatting_reach_their_links() {
+    let html = marked_html(
+        "me@example.com +1 555 0100",
+        &[(0, 14, EMAIL), (15, 26, PHONE), (3, 14, UNDERLINE), (15, 26, QUOTE)],
+    );
+    for part in ["href=\"mailto:me@example.com\"", "href=\"tel:+15550100\"", "<u>", "<blockquote>"] {
+        assert!(html.contains(part), "missing {part:?} in {html:?}");
+    }
 }
