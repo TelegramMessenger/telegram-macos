@@ -2,6 +2,7 @@ import Foundation
 import PlatformServices
 import Strings
 import SwiftSignalKit
+import TelegramRust
 
 public struct KeyboardShortcut: Hashable {
     public static let modifierMask: PlatformModifierFlags = [.control, .option, .shift, .command]
@@ -25,20 +26,23 @@ public struct KeyboardShortcut: Hashable {
     }
 
     public init?(_ text: String) {
-        var parts = text.split(separator: "+", omittingEmptySubsequences: false).map(String.init)
-        guard let last = parts.popLast(), let key = KeyboardShortcut.keysByName[last] else { return nil }
+        var parts = text.utf8.split(separator: UInt8(ascii: "+"), omittingEmptySubsequences: false)
+        guard let last = parts.popLast(), let key = KeyboardShortcut.keysByName[String(decoding: last, as: UTF8.self)] else { return nil }
         var modifiers: PlatformModifierFlags = []
         for part in parts {
-            guard let flag = KeyboardShortcut.modifierNames.first(where: { $0.name == part })?.flag, !modifiers.contains(flag) else { return nil }
+            let name = String(decoding: part, as: UTF8.self)
+            guard let flag = KeyboardShortcut.modifierNames.first(where: { $0.name == name })?.flag, !modifiers.contains(flag) else { return nil }
             modifiers.insert(flag)
         }
         self.init(key, modifiers)
     }
 
     public var text: String {
-        var parts = KeyboardShortcut.modifierNames.filter { modifiers.contains($0.flag) }.map(\.name)
-        parts.append(KeyboardShortcut.keyNames[key] ?? "")
-        return parts.joined(separator: "+")
+        var text = ""
+        for (flag, name) in Self.modifierNames where modifiers.contains(flag) {
+            text += name + "+"
+        }
+        return text + (Self.keyNames[key] ?? "")
     }
 
     public var hasCommandModifier: Bool {
@@ -51,8 +55,8 @@ public struct KeyboardShortcut: Hashable {
         (.control, "ctrl"), (.option, "opt"), (.shift, "shift"), (.command, "cmd"),
     ]
 
-    private static func functionKey(_ code: Int) -> String {
-        String(Character(UnicodeScalar(UInt32(code)) ?? " "))
+    fileprivate var code: UInt32 {
+        UInt32(key.rawValue) | UInt32(modifiers.rawValue)
     }
 
     static let supportedKeys: [(key: KeyboardKey, name: String, character: String?)] = {
@@ -70,11 +74,11 @@ public struct KeyboardShortcut: Hashable {
             (.Semicolon, "Semicolon", ";"), (.Quote, "Quote", "'"), (.Comma, "Comma", ","), (.Period, "Period", "."),
             (.Slash, "Slash", "/"), (.Backslash, "Backslash", "\\"), (.Grave, "Grave", "`"), (.SectionSign, "SectionSign", "§"),
             (.Space, "Space", " "), (.Return, "Return", "\r"), (.Tab, "Tab", "\t"), (.Delete, "Delete", "\u{8}"), (.Escape, "Escape", "\u{1b}"),
-            (.ForwardDelete, "ForwardDelete", functionKey(0xF728)),
-            (.LeftArrow, "LeftArrow", functionKey(0xF702)), (.RightArrow, "RightArrow", functionKey(0xF703)),
-            (.UpArrow, "UpArrow", functionKey(0xF700)), (.DownArrow, "DownArrow", functionKey(0xF701)),
-            (.Home, "Home", functionKey(0xF729)), (.End, "End", functionKey(0xF72B)),
-            (.PageUp, "PageUp", functionKey(0xF72C)), (.PageDown, "PageDown", functionKey(0xF72D)),
+            (.ForwardDelete, "ForwardDelete", "\u{F728}"),
+            (.LeftArrow, "LeftArrow", "\u{F702}"), (.RightArrow, "RightArrow", "\u{F703}"),
+            (.UpArrow, "UpArrow", "\u{F700}"), (.DownArrow, "DownArrow", "\u{F701}"),
+            (.Home, "Home", "\u{F729}"), (.End, "End", "\u{F72B}"),
+            (.PageUp, "PageUp", "\u{F72C}"), (.PageDown, "PageDown", "\u{F72D}"),
         ]
         let keypad: [(KeyboardKey, String)] = [
             (.Keypad0, "Keypad0"), (.Keypad1, "Keypad1"), (.Keypad2, "Keypad2"), (.Keypad3, "Keypad3"), (.Keypad4, "Keypad4"),
@@ -180,10 +184,6 @@ public struct ShortcutSettings: Equatable, Codable {
         self.overrides = overrides
         self.custom = custom
     }
-
-    public var plain: [String: Any] {
-        ["overrides": overrides, "custom": custom]
-    }
 }
 
 public final class Shortcuts {
@@ -221,8 +221,7 @@ public final class Shortcuts {
         guard let provider = catalogProvider else { return ShortcutCatalog() }
         let provided = provider() ?? ShortcutCatalog()
         loadedCatalog = provided
-        currentSettings = sanitized(currentSettings, provided)
-        index = nil
+        currentSettings = resolve(currentSettings, provided)
         return provided
     }
 
@@ -250,19 +249,23 @@ public final class Shortcuts {
     public func install(store: Store) {
         self.store = store
         let decoded = store.load().flatMap { try? JSONDecoder().decode(ShortcutSettings.self, from: $0) } ?? ShortcutSettings()
-        currentSettings = loadedCatalog.map { sanitized(decoded, $0) } ?? decoded
+        index = nil
+        currentSettings = loadedCatalog.map { resolve(decoded, $0) } ?? decoded
         changed()
     }
 
     public func setCatalog(_ catalog: ShortcutCatalog) {
         guard catalog != loadedCatalog else { return }
         loadedCatalog = catalog
-        currentSettings = sanitized(currentSettings, catalog)
+        index = nil
+        currentSettings = resolve(currentSettings, catalog)
         changed()
     }
 
     public func replaceSettings(_ settings: ShortcutSettings) {
-        let clean = sanitized(settings, catalog)
+        let catalog = self.catalog
+        guard settings != currentSettings else { return }
+        let clean = resolve(settings, catalog)
         guard clean != currentSettings else { return }
         currentSettings = clean
         if let store, let data = try? JSONEncoder().encode(clean) {
@@ -295,53 +298,68 @@ public final class Shortcuts {
         return event.modifiers.intersection(KeyboardShortcut.modifierMask) == key.modifiers
     }
 
-    private func sanitized(_ settings: ShortcutSettings, _ catalog: ShortcutCatalog) -> ShortcutSettings {
-        guard !catalog.actions.isEmpty else { return settings }
-        var out = ShortcutSettings()
-        for (id, text) in settings.overrides {
-            guard let action = catalog.action(id), action.editable else { continue }
-            if text.isEmpty {
-                if !action.defaults.isEmpty { out.overrides[id] = "" }
-                continue
+    private func resolve(_ settings: ShortcutSettings, _ catalog: ShortcutCatalog) -> ShortcutSettings {
+        let edits = Array(settings.overrides) + settings.custom.sorted { $0.key < $1.key }
+        let keys = edits.map { KeyboardShortcut($0.value) }
+        var accepted: [UInt8] = []
+        if !edits.isEmpty {
+            var input: [UInt8] = [99, catalog.actions.isEmpty ? 0 : 1]
+            input.reserveCapacity(10 + 4 * catalog.reserved.count + 11 * edits.count)
+            input.append(littleEndian: UInt32(settings.overrides.count))
+            input.append(littleEndian: UInt32(catalog.reserved.count))
+            for key in catalog.reserved { input.append(littleEndian: key.code) }
+            for ((id, text), key) in zip(edits, keys) {
+                let action = catalog.action(id)
+                input.append(id.isEmpty ? 0 : 1)
+                input.append(action.map { $0.editable ? 2 : 1 } ?? 0)
+                input.append(key.map { $0.hasCommandModifier ? 3 : 2 } ?? (text.isEmpty ? 0 : 1))
+                input.append(littleEndian: key?.code ?? 0)
+                input.append(littleEndian: UInt32(action?.defaults.count ?? 0))
+                for key in action?.defaults ?? [] { input.append(littleEndian: key.code) }
             }
-            guard let shortcut = KeyboardShortcut(text), catalog.allows(shortcut), action.defaults != [shortcut] else { continue }
-            out.overrides[id] = shortcut.text
+            guard let result = telegram_helper_rules(0, input, input.count).bytes, result.count == edits.count else { preconditionFailure() }
+            accepted = result
         }
-        for (command, text) in settings.custom {
-            guard !command.isEmpty, catalog.action(command) == nil, let shortcut = KeyboardShortcut(text), catalog.allows(shortcut) else { continue }
-            out.custom[command] = shortcut.text
+
+        var out = catalog.actions.isEmpty ? settings : ShortcutSettings()
+        if !catalog.actions.isEmpty {
+            for i in edits.indices where accepted[i] != 0 {
+                let id = edits[i].key, text = keys[i]?.text ?? ""
+                if i < settings.overrides.count { out.overrides[id] = text }
+                else { out.custom[id] = text }
+            }
         }
+        if index != nil && out == currentSettings { return out }
+
+        var index: [KeyboardShortcut: [String]] = [:]
+        var bound: [String: [KeyboardShortcut]] = [:]
+        for i in 0 ..< settings.overrides.count where accepted[i] != 0 {
+            bound[edits[i].key] = keys[i].map { [$0] } ?? []
+        }
+        for action in catalog.actions {
+            let shortcuts = out.overrides[action.id] == nil ? action.defaults : bound[action.id] ?? []
+            bound[action.id] = shortcuts
+            for shortcut in shortcuts { index[shortcut, default: []].append(action.id) }
+        }
+        for i in settings.overrides.count ..< edits.count where accepted[i] != 0 {
+            guard let key = keys[i] else { preconditionFailure() }
+            let id = edits[i].key
+            bound[id] = [key]
+            index[key, default: []].append(id)
+        }
+        self.index = index
+        self.bound = bound
         return out
     }
 
     private func resolvedIndex() -> [KeyboardShortcut: [String]] {
         if let index { return index }
         let catalog = self.catalog
-        if let index { return index }
-        var index: [KeyboardShortcut: [String]] = [:]
-        var bound: [String: [KeyboardShortcut]] = [:]
-        for action in catalog.actions {
-            let shortcuts: [KeyboardShortcut]
-            if let text = currentSettings.overrides[action.id] {
-                shortcuts = KeyboardShortcut(text).map { [$0] } ?? []
-            } else {
-                shortcuts = action.defaults
-            }
-            bound[action.id] = shortcuts
-            for shortcut in shortcuts { index[shortcut, default: []].append(action.id) }
-        }
-        for (command, text) in currentSettings.custom.sorted(by: { $0.key < $1.key }) {
-            guard let shortcut = KeyboardShortcut(text) else { continue }
-            bound[command, default: []].append(shortcut)
-            index[shortcut, default: []].append(command)
-        }
-        self.index = index
-        self.bound = bound
-        return index
+        if index == nil { _ = resolve(currentSettings, catalog) }
+        return index ?? [:]
     }
 
     private func changed() {
-        index = nil
         revisionValue += 1
         revision.set(revisionValue)
     }

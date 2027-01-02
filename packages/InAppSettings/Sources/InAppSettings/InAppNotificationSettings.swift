@@ -1,22 +1,14 @@
 import SwiftSignalKit
 import TelegramCore
 
-
 public enum TotalUnreadCountDisplayCategory: Int32 {
     case chats = 0
     case messages = 1
-    
+
     var statsType: EngineChatListTotalUnreadStateStats {
-        switch self {
-        case .chats:
-            return .chats
-        case .messages:
-            return .messages
-        }
+        self == .chats ? .chats : .messages
     }
 }
-
-
 
 private enum PeerMessageSoundValue: Int32 {
     case none
@@ -26,56 +18,46 @@ private enum PeerMessageSoundValue: Int32 {
     case cloud
 }
 
-final class PeerMessageSoundNativeCodable : Codable {
-    
+private struct PeerMessageSoundNativeCodable: Codable {
     let value: PeerMessageSound
     init(_ value: PeerMessageSound) {
         self.value = value
     }
-    
+
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
-                
-        switch try container.decode(Int32.self, forKey: "s1.v") {
-            case PeerMessageSoundValue.none.rawValue:
-                self.value = .none
-            case PeerMessageSoundValue.bundledModern.rawValue:
-                self.value = .bundledModern(id: try container.decode(Int32.self, forKey: "s1.i"))
-            case PeerMessageSoundValue.bundledClassic.rawValue:
-                self.value = .bundledClassic(id: try container.decode(Int32.self, forKey: "s1.i"))
-            case PeerMessageSoundValue.default.rawValue:
-                self.value = .default
-        case PeerMessageSoundValue.cloud.rawValue:
-            self.value = .cloud(fileId: try container.decode(Int64.self, forKey: "s1.i"))
-            default:
-                self.value = .bundledModern(id: 0)
+
+        switch PeerMessageSoundValue(rawValue: try container.decode(Int32.self, forKey: "s1.v")) {
+        case .none?: value = .none
+        case .bundledModern?: value = .bundledModern(id: try container.decode(Int32.self, forKey: "s1.i"))
+        case .bundledClassic?: value = .bundledClassic(id: try container.decode(Int32.self, forKey: "s1.i"))
+        case .default?: value = .default
+        case .cloud?: value = .cloud(fileId: try container.decode(Int64.self, forKey: "s1.i"))
+        case nil: value = .bundledModern(id: 0)
         }
     }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: StringCodingKey.self)
-        switch self.value {
-            case .none:
-                try container.encode(PeerMessageSoundValue.none.rawValue, forKey: "s1.v")
-            case let .bundledModern(id):
-                try container.encode(PeerMessageSoundValue.bundledModern.rawValue, forKey: "s1.v")
-                try container.encode(id, forKey: "s1.i")
-            case let .bundledClassic(id):
-                try container.encode(PeerMessageSoundValue.bundledClassic.rawValue, forKey: "s1.v")
-                try container.encode(id, forKey: "s1.i")
-            case .default:
-                try container.encode(PeerMessageSoundValue.default.rawValue, forKey: "s1.v")
-        case .cloud(fileId: let fileId):
+        switch value {
+        case .none:
+            try container.encode(PeerMessageSoundValue.none.rawValue, forKey: "s1.v")
+        case let .bundledModern(id):
+            try container.encode(PeerMessageSoundValue.bundledModern.rawValue, forKey: "s1.v")
+            try container.encode(id, forKey: "s1.i")
+        case let .bundledClassic(id):
+            try container.encode(PeerMessageSoundValue.bundledClassic.rawValue, forKey: "s1.v")
+            try container.encode(id, forKey: "s1.i")
+        case .default:
+            try container.encode(PeerMessageSoundValue.default.rawValue, forKey: "s1.v")
+        case let .cloud(fileId):
             try container.encode(PeerMessageSoundValue.cloud.rawValue, forKey: "s1.v")
             try container.encode(fileId, forKey: "s1.i")
         }
     }
 }
 
-
-
 public struct InAppNotificationSettings: Codable, SettingsRecord, Equatable {
-    
     public var enabled: Bool
     public var playSounds: Bool
     public var tone: PeerMessageSound
@@ -88,18 +70,16 @@ public struct InAppNotificationSettings: Codable, SettingsRecord, Equatable {
     public var showNotificationsOutOfFocus: Bool
     public var badgeEnabled: Bool
     public var requestUserAttention: Bool
-    
+
     public var deprecatedNotice: Int32?
-    
-    public static var defaultSettings: InAppNotificationSettings {
-        return InAppNotificationSettings(enabled: true, playSounds: true, tone: .default, displayPreviews: true, muteUntil: 0, totalUnreadCountDisplayStyle: .filtered, totalUnreadCountDisplayCategory: .chats, totalUnreadCountIncludeTags: .all, notifyAllAccounts: true, showNotificationsOutOfFocus: true, badgeEnabled: true, requestUserAttention: false, deprecatedNotice: nil)
-    }
+
+    public static let defaultSettings = InAppNotificationSettings(enabled: true, playSounds: true, tone: .default, displayPreviews: true, muteUntil: 0, totalUnreadCountDisplayStyle: .filtered, totalUnreadCountDisplayCategory: .chats, totalUnreadCountIncludeTags: .all, notifyAllAccounts: true, showNotificationsOutOfFocus: true, badgeEnabled: true, requestUserAttention: false, deprecatedNotice: nil)
 }
 
 extension InAppNotificationSettings {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
-        
+
         self.enabled = try container.decode(Int32.self, forKey: "e") != 0
         self.playSounds = try container.decode(Int32.self, forKey: "s") != 0
         self.tone = try container.decodeIfPresent(PeerMessageSoundNativeCodable.self, forKey: "tone")?.value ?? .default
@@ -109,18 +89,13 @@ extension InAppNotificationSettings {
         self.totalUnreadCountDisplayStyle = EngineChatListTotalUnreadStateCategory(rawValue: try container.decode(Int32.self, forKey: "tds")) ?? .filtered
         self.totalUnreadCountDisplayCategory = TotalUnreadCountDisplayCategory(rawValue: try container.decode(Int32.self, forKey: "totalUnreadCountDisplayCategory")) ?? .chats
 
-        if let value = try container.decodeIfPresent(Int32.self, forKey: "totalUnreadCountIncludeTags_2") {
-            self.totalUnreadCountIncludeTags = EnginePeerSummaryCounterTags(rawValue: value)
-        } else {
-            self.totalUnreadCountIncludeTags = .all
-        }
+        self.totalUnreadCountIncludeTags = try container.decodeIfPresent(Int32.self, forKey: "totalUnreadCountIncludeTags_2").map(EnginePeerSummaryCounterTags.init(rawValue:)) ?? .all
         self.showNotificationsOutOfFocus = try container.decode(Int32.self, forKey: "snoof") != 0
         self.badgeEnabled = try container.decode(Bool.self, forKey: "badge")
         self.requestUserAttention = try container.decode(Bool.self, forKey: "requestUserAttention")
         self.deprecatedNotice = try container.decodeIfPresent(Int32.self, forKey: "deprecatedNotice1")
-        
     }
-    
+
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: StringCodingKey.self)
 

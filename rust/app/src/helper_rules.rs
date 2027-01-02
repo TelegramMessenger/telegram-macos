@@ -1,3 +1,5 @@
+mod recents;
+mod shortcuts;
 mod story;
 
 use crate::{
@@ -56,6 +58,8 @@ pub fn rules(id: u64, input: &[u8]) -> LoomBridgeAnswer {
         [operation @ 79..=89, message @ ..] => bytes(|| group_call::answer(*operation, message)),
         [90, edit @ ..] => bytes(|| story::answer(edit)),
         [91, action, text @ ..] if id == 0 => bytes(|| phone_numbers::answer(*action, text)),
+        [98, items @ ..] => bytes(|| recents::merge(items)),
+        [99, bindings @ ..] => bytes(|| shortcuts::resolve(bindings)),
         _ => bytes(|| None),
     }
 }

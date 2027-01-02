@@ -46,10 +46,14 @@ public enum PeerMuteRules {
     }
 
     public static func isMuted(_ state: State, inherited: Bool, serverNow: Int32) -> Bool {
+        activeMute(state, inherited: inherited, serverNow: serverNow) != nil
+    }
+
+    private static func activeMute(_ state: State, inherited: Bool, serverNow: Int32) -> Int32? {
         switch state {
-        case .followDefault: return inherited
-        case .on: return false
-        case let .mutedUntil(until): return until > serverNow
+        case .followDefault: return inherited ? .max : nil
+        case .on: return nil
+        case let .mutedUntil(until): return until > serverNow ? until : nil
         }
     }
 
@@ -113,11 +117,7 @@ public enum PeerMuteRules {
     }
 
     public static func mutedUntil(_ state: State, byDefault: Bool, serverNow: Int32) -> Int {
-        switch state {
-        case .on: return 0
-        case .followDefault: return byDefault ? Int(Int32.max) : 0
-        case let .mutedUntil(until): return until > serverNow ? Int(until) : 0
-        }
+        Int(activeMute(state, inherited: byDefault, serverNow: serverNow) ?? 0)
     }
 
     public enum Change: Equatable {

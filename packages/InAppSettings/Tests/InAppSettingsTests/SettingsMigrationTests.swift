@@ -57,6 +57,19 @@ final class SettingsMigrationTests: IsolatedSettingsTestCase {
         XCTAssertEqual(Set(SettingsMigration.device([:]).keys), ["kSidebarShownType2"])
     }
 
+    func testStoredBindingsUseTheCurrentCatalog() throws {
+        let old = Data(#"{"overrides":{"find":"cmd+opt+J","edit":"cmd+E","off":""},"custom":{"plugin":"opt+cmd+J","quit":"cmd+Q"}}"#.utf8)
+        DeviceSettings.store = SettingsTable(SettingsMigration.device(["kKeyboardShortcuts": old]))
+        let shortcuts = Shortcuts()
+        shortcuts.install(store: .init(load: { DeviceSettings.keyboardShortcuts }, save: { _ in XCTFail() }))
+        let actions: [Any] = [["id": "find", "editable": true, "keys": ["cmd+K"]], ["id": "edit", "keys": ["UpArrow"]], ["id": "off", "editable": true, "keys": ["cmd+B"]]]
+        shortcuts.setCatalog(try XCTUnwrap(ShortcutCatalog(plain: ["actions": actions, "reserved": ["cmd+Q"]])))
+        XCTAssertEqual(shortcuts.settings, ShortcutSettings(overrides: ["find": "opt+cmd+J", "off": ""], custom: ["plugin": "opt+cmd+J"]))
+        XCTAssertEqual(shortcuts.commands(for: try XCTUnwrap(KeyboardShortcut("cmd+opt+J"))), ["find", "plugin"])
+        XCTAssertEqual(shortcuts.shortcuts(for: "edit").map(\.text), ["UpArrow"])
+        XCTAssertEqual(shortcuts.shortcuts(for: "off"), [])
+    }
+
     func testPeerValuesAndProfileBelongToTheMigratedAccount() {
         let peer = EnginePeer.Id(99), uuid = UUID()
         let old: [String: Any] = ["\(peer)_m_muted": true, "\(peer)_monoforum_state": 2, "\(peer)_confirm_paid_4_4": true, "promo_\(peer)_1": false, "IsSecretChatWebPreviewAvailable_1": true, "_uuid_1": uuid.uuidString]

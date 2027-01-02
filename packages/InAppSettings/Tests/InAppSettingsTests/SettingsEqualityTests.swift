@@ -19,6 +19,35 @@ final class SettingsEqualityTests: XCTestCase {
         }
     }
 
+    func testOldNotificationRecordsKeepSoundIdsAndBadgeDefaults() throws {
+        var old: [String: Any] = ["e": 1, "s": 1, "p": 1, "m2": 0, "naa": true, "tds": 0, "totalUnreadCountDisplayCategory": 0, "snoof": 1, "badge": true, "requestUserAttention": false]
+        func read() throws -> InAppNotificationSettings {
+            try JSONDecoder().decode(InAppNotificationSettings.self, from: JSONSerialization.data(withJSONObject: old))
+        }
+        XCTAssertEqual(try read(), .defaultSettings)
+        let hidden = [ExcludedUnreadCount(count: 6, isRemovedFromTotal: true, tags: .group)]
+        XCTAssertEqual(excludedUnreadValue(hidden, inAppSettings: try read()), 0)
+        old["tds"] = 1
+        old["totalUnreadCountDisplayCategory"] = 1
+        XCTAssertEqual(excludedUnreadValue(hidden, inAppSettings: try read()), 6)
+        for (tone, expected) in [
+            (["s1.v": 0], PeerMessageSound.none), (["s1.v": 1, "s1.i": 7], .bundledModern(id: 7)),
+            (["s1.v": 2, "s1.i": 8], .bundledClassic(id: 8)), (["s1.v": 3], .default),
+            (["s1.v": 4, "s1.i": 9007199254740993], .cloud(fileId: 9007199254740993))
+        ] {
+            old["tone"] = tone
+            let settings = try read()
+            XCTAssertEqual(settings.tone, expected)
+            let written = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(settings)) as? [String: Any])
+            XCTAssertEqual(written["tone"] as? [String: Int], tone)
+            XCTAssertEqual(EnginePreferencesEntry(settings)?.get(InAppNotificationSettings.self), settings)
+        }
+        old["tone"] = ["s1.v": 99]
+        XCTAssertEqual(try read().tone, .bundledModern(id: 0))
+        old["tone"] = ["s1.v": 4]
+        XCTAssertThrowsError(try read())
+    }
+
     func testCallSettingsKeepTheirStoredForm() throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys

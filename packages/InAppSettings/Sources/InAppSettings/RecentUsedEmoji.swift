@@ -2,6 +2,7 @@ import Foundation
 import PlatformServices
 import SwiftSignalKit
 import TelegramCore
+import TelegramRust
 import Strings
 
 public let diceSymbol: String = "🎲"
@@ -43,12 +44,29 @@ private func recentEmojiLegacyDisplayed(_ emoji: String, skinModifiers: [EmojiSk
     return displayed.unicodeScalars.contains("\u{fe0f}") ? displayed : displayed + "\u{fe0f}"
 }
 
-private func recentEmojiUsing(_ emoji: String, in emojies: [String]) -> [String] {
-    guard emoji.isRecentEmojiCandidate else {
-        return emojies
+func recentEmojiUsing(_ used: [String], in stored: [String]) -> [String] {
+    var input: [UInt8] = [98, 0]
+    input.append(littleEndian: UInt32(used.count))
+    var keys = Set<String>(minimumCapacity: used.count + stored.count)
+    func appendKey(_ emoji: String) {
+        let key = emoji.unicodeScalars.contains("\u{fe0f}") ? emoji.strippedEmoji : emoji
+        input.append(counted: keys.insert(key).memberAfterInsert.utf8)
     }
-    let key = emoji.strippedEmoji
-    return Array(([emoji] + emojies.filter { $0.strippedEmoji != key }).prefix(35))
+    for emoji in used {
+        input.append(emoji.isRecentEmojiCandidate ? 1 : 0)
+        appendKey(emoji)
+    }
+    for emoji in stored { appendKey(emoji) }
+    return orderedRecents(used, stored, input: input)
+}
+
+private func orderedRecents<Item>(_ used: [Item], _ stored: [Item], input: [UInt8]) -> [Item] {
+    guard let answer = telegram_helper_rules(0, input, input.count).bytes else { preconditionFailure() }
+    var reader = TelegramRustReader(answer)
+    return (0 ..< answer.count / 4).map { _ in
+        guard let i = reader.count() else { preconditionFailure() }
+        return i < used.count ? used[i] : stored[i - used.count]
+    }
 }
 
 private extension String {
@@ -60,7 +78,7 @@ private extension String {
             $0 == "\u{fe0f}" || $0 == "\u{20e3}" || $0.properties.isEmojiPresentation || $0.properties.isEmojiModifier
         }
     }
-    
+
     var recentEmojiCanonical: String {
         var scalars = String.UnicodeScalarView(unicodeScalars.filter { $0 != "\u{fe0e}" && $0 != "\u{fe0f}" })
         while scalars.last == "\u{200d}" {
@@ -72,7 +90,7 @@ private extension String {
         }
         return normalized
     }
-    
+
     var rendersAsSingleEmoji: Bool {
         guard count == 1, containsEmoji else {
             return false
@@ -82,9 +100,9 @@ private extension String {
         }
         return recentEmojiFont.width(of: self) <= recentSingleEmojiWidth * 1.5
     }
-    
+
     var isRecentEmojiCandidate: Bool {
-        let scalars = Array(unicodeScalars)
+        let scalars = unicodeScalars
         guard let first = scalars.first, let last = scalars.last else {
             return false
         }
@@ -102,41 +120,33 @@ private extension String {
 }
 
 public class RecentUsedEmoji: Codable, ValueEquatable {
-    public let emojies:[String]
-    public let skinModifiers:[EmojiSkinModifier]
-    public let animated:[EngineMedia.Id]
+    public let emojies: [String]
+    public let skinModifiers: [EmojiSkinModifier]
+    public let animated: [EngineMedia.Id]
     public init(emojies:[String], animated: [EngineMedia.Id], skinModifiers: [EmojiSkinModifier]) {
         self.emojies = emojies
         self.animated = animated
         self.skinModifiers = skinModifiers
     }
-    
-    public static var defaultSettings: RecentUsedEmoji {
-        return RecentUsedEmoji(emojies: ["😂", "😘", "❤️", "😍", "😊", "🤔", "😁", "👍", "☺️", "😔", "😄", "😭", "💋", "😒", "😳", "😜", "🙈", "😉", "😃", "😢", "😝", "😱", "😡", "😏", "😞", "😅", "😚", "🙊", "😌", "😀", "😋", "😆", "🌚", "😐", "😕", "👎", diceSymbol, dartSymbol].map { $0.recentEmojiCanonical }, animated: [], skinModifiers: [])
-    }
-    
+
+    public static let defaultSettings = RecentUsedEmoji(emojies: ["😂", "😘", "❤️", "😍", "😊", "🤔", "😁", "👍", "☺️", "😔", "😄", "😭", "💋", "😒", "😳", "😜", "🙈", "😉", "😃", "😢", "😝", "😱", "😡", "😏", "😞", "😅", "😚", "🙊", "😌", "😀", "😋", "😆", "🌚", "😐", "😕", "👎", diceSymbol, dartSymbol].map(\.recentEmojiCanonical), animated: [], skinModifiers: [])
+
     public required init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: StringCodingKey.self)
-        
+
         self.animated = try container.decode([EngineMedia.Id].self, forKey: "ae")
-        self.skinModifiers = try container.decode([EmojiSkinModifier].self, forKey: "sm_new")
+        let modifiers = try container.decode([EmojiSkinModifier].self, forKey: "sm_new")
+        self.skinModifiers = modifiers
         let emojies = try container.decode([String].self, forKey: "e")
         let version = try container.decodeIfPresent(Int32.self, forKey: "v") ?? 0
 
-        var isset = Set<String>()
-        var list:[String] = []
-        for emoji in emojies {
-            let emoji = (version < recentEmojiFormatVersion ? recentEmojiLegacyDisplayed(emoji, skinModifiers: skinModifiers) : emoji).recentEmojiCanonical
-            if emoji.isRecentEmojiCandidate, isset.insert(emoji.strippedEmoji).inserted {
-                list.append(emoji)
-            }
+        let stored = emojies.compactMap { item -> String? in
+            let emoji = (version < recentEmojiFormatVersion ? recentEmojiLegacyDisplayed(item, skinModifiers: modifiers) : item).recentEmojiCanonical
+            return emoji.isRecentEmojiCandidate ? emoji : nil
         }
-        self.emojies = list
-        
-        
+        self.emojies = recentEmojiUsing([], in: stored)
     }
-    
-    
+
     public func removingEmoji(_ emoji: String) -> RecentUsedEmoji {
         let key = emoji.recentEmojiCanonical.strippedEmoji
         return RecentUsedEmoji(emojies: emojies.filter { $0.recentEmojiCanonical.strippedEmoji != key }, animated: animated, skinModifiers: skinModifiers)
@@ -148,35 +158,32 @@ public class RecentUsedEmoji: Codable, ValueEquatable {
         try container.encode(skinModifiers, forKey: "sm_new")
         try container.encode(animated, forKey: "ae")
         try container.encode(recentEmojiFormatVersion, forKey: "v")
-
-        
     }
-}
 
-extension RecentUsedEmoji {
     public func isValueEqual(to rhs: RecentUsedEmoji) -> Bool {
         return emojies == rhs.emojies && skinModifiers == rhs.skinModifiers && animated == rhs.animated
     }
 }
 
-
 public func saveUsedEmoji(_ list:[String], engine: TelegramEngine) -> Signal<Void, NoError> {
     return engine.updateSetting(ApplicationSpecificPreferencesKeys.recentEmoji, default: .defaultSettings) { (value: RecentUsedEmoji) in
-        let used = list.map { $0.recentEmojiCanonical }
-        let lastForms = Dictionary(used.map { ($0.strippedEmoji, $0) }, uniquingKeysWith: { _, last in last })
-        var emojies = value.emojies
-        for emoji in used.reversed() {
-            emojies = recentEmojiUsing(lastForms[emoji.strippedEmoji] ?? emoji, in: emojies)
-        }
+        let emojies = recentEmojiUsing(list.map(\.recentEmojiCanonical), in: value.emojies)
         return RecentUsedEmoji(emojies: emojies, animated: value.animated, skinModifiers: value.skinModifiers)
     }
 }
 
 public func saveAnimatedUsedEmoji(_ list:[EngineMedia.Id], engine: TelegramEngine) -> Signal<Void, NoError> {
     return engine.updateSetting(ApplicationSpecificPreferencesKeys.recentEmoji, default: .defaultSettings) { (value: RecentUsedEmoji) in
-        var seen = Set<EngineMedia.Id>()
-        let animated = (list + value.animated).filter { seen.insert($0).inserted }
-        return RecentUsedEmoji(emojies: value.emojies, animated: Array(animated.prefix(32)), skinModifiers: value.skinModifiers)
+        var input: [UInt8] = [98, 1]
+        input.reserveCapacity(2 + (list.count + value.animated.count) * 12)
+        for ids in [list, value.animated] {
+            for id in ids {
+                input.append(littleEndian: id.namespace)
+                input.append(littleEndian: id.id)
+            }
+        }
+        let animated = orderedRecents(list, value.animated, input: input)
+        return RecentUsedEmoji(emojies: value.emojies, animated: animated, skinModifiers: value.skinModifiers)
     }
 }
 
@@ -188,7 +195,7 @@ public func modifySkinEmoji(_ emoji:String, modifier: String?, recentEmoji: Stri
         }
         var emojies = settings.emojies
         if let recentEmoji = recentEmoji, emojies.contains(where: { $0.strippedEmoji == recentEmoji.recentEmojiCanonical.strippedEmoji }) {
-            emojies = recentEmojiUsing((modifier.map { emoji.emojiWithSkinModifier($0) } ?? emoji).recentEmojiCanonical, in: emojies)
+            emojies = recentEmojiUsing([(modifier.map { emoji.emojiWithSkinModifier($0) } ?? emoji).recentEmojiCanonical], in: emojies)
         }
         return RecentUsedEmoji(emojies: emojies, animated: settings.animated, skinModifiers: skinModifiers)
     }

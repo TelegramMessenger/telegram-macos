@@ -46,6 +46,35 @@ pub struct Correction {
 }
 
 #[derive(Clone, Copy, Default)]
+pub struct Counters {
+    pub absolute: i32,
+    pub filtered: i32,
+}
+
+impl Folder<'_> {
+    pub fn badge(&self, totals: &[[Counters; 5]; 2], delta: Correction) -> (i64, bool) {
+        let Correction {
+            mut count,
+            mut unmuted,
+        } = delta;
+        let groups = if self.exclude_archived { 1 } else { 2 };
+        for group in &totals[..groups] {
+            for (on, counters) in self.categories.iter().zip(group) {
+                if *on {
+                    count += i64::from(if self.exclude_muted {
+                        counters.filtered
+                    } else {
+                        counters.absolute
+                    });
+                    unmuted += i64::from(counters.filtered);
+                }
+            }
+        }
+        (count.max(0), unmuted > 0)
+    }
+}
+
+#[derive(Clone, Copy, Default)]
 struct PeerMasks {
     associated: u8,
     included: u8,
@@ -236,4 +265,99 @@ fn sparse_corrections(peers: &[Peer<'_>], folders: &[Folder<'_>]) -> Vec<Correct
         results.push(delta);
     }
     results
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn badges_combine_the_selected_groups_and_categories_before_clamping() {
+        let mut totals = [[Counters::default(); 5]; 2];
+        totals[0][0] = Counters {
+            absolute: 3,
+            filtered: 2,
+        };
+        totals[0][3] = Counters {
+            absolute: 8,
+            filtered: 1,
+        };
+        totals[0][4] = Counters {
+            absolute: 9,
+            filtered: 8,
+        };
+        totals[1][0] = Counters {
+            absolute: 2,
+            filtered: 0,
+        };
+        totals[1][3] = Counters {
+            absolute: 5,
+            filtered: 2,
+        };
+        for (exclude_archived, exclude_muted, expected) in [
+            (false, false, (15, true)),
+            (false, true, (2, true)),
+            (true, false, (8, false)),
+            (true, true, (0, false)),
+        ] {
+            let folder = Folder {
+                categories: [true, false, false, true, false],
+                exclude_archived,
+                exclude_muted,
+                included: &[],
+                pinned: &[],
+                excluded: &[],
+            };
+            assert_eq!(
+                folder.badge(
+                    &totals,
+                    Correction {
+                        count: -3,
+                        unmuted: -3
+                    }
+                ),
+                expected
+            );
+            assert_eq!(
+                folder.badge(
+                    &totals,
+                    Correction {
+                        count: -20,
+                        unmuted: -20
+                    }
+                ),
+                (0, false)
+            );
+        }
+    }
+
+    #[test]
+    fn badges_keep_wide_totals_and_independent_unmuted_flags() {
+        let folder = Folder {
+            categories: [true; 5],
+            exclude_archived: false,
+            exclude_muted: false,
+            included: &[],
+            pinned: &[],
+            excluded: &[],
+        };
+        let totals = [[Counters {
+            absolute: i32::MAX,
+            filtered: 0,
+        }; 5]; 2];
+        assert_eq!(
+            folder.badge(&totals, Correction::default()),
+            (10 * i64::from(i32::MAX), false)
+        );
+        assert_eq!(
+            folder.badge(
+                &[[Counters::default(); 5]; 2],
+                Correction {
+                    count: -1,
+                    unmuted: 1
+                }
+            ),
+            (0, true)
+        );
+    }
 }
