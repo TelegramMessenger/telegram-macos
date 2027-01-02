@@ -14,12 +14,6 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 
-private var _nextSeekdId: Int = 0
-private func nextSeekdId() -> Int {
-    _nextSeekdId += 1
-    return _nextSeekdId
-}
-
 struct StoryLoading: Equatable {
     let on: Bool
     let animated: Bool
@@ -49,13 +43,12 @@ class StoryLayoutView {
         case waiting
         case playing(MediaPlayerStatus)
         case paused(MediaPlayerStatus)
-        case loading(MediaPlayerStatus)
         case stream
         case finished
         
         var status: MediaPlayerStatus? {
             switch self {
-            case let .playing(status), let .paused(status), let .loading(status):
+            case let .playing(status), let .paused(status):
                 return status
             default:
                 return nil
@@ -65,8 +58,8 @@ class StoryLayoutView {
         func shouldBeUpdated(compared: State) -> Bool {
             switch (self, compared) {
             case let (.paused(next), .paused(previous)):
-                return next.timestamp != previous.timestamp || next.seekId != previous.seekId || next.duration != previous.duration
-            case (.stream, .stream), (.waiting, .waiting), (.loading, .loading), (.finished, .finished):
+                return next.timestamp != previous.timestamp || next.seekId != previous.seekId || next.duration != previous.duration || next.isFailed != previous.isFailed
+            case (.stream, .stream), (.waiting, .waiting), (.finished, .finished):
                 return false
             default:
                 return true
@@ -98,16 +91,16 @@ class StoryLayoutView {
         if self.state != state, state.shouldBeUpdated(compared: self.state) {
             self.state = state
             
+            self.timer?.invalidate()
+            self.timer = nil
             switch state {
-            case let .playing(status):
-                self.timer?.invalidate()
+            case let .playing(status) where !(self is StoryVideoView), let .paused(status) where status.isFailed:
                 self.timer = SwiftSignalKit.Timer(timeout: max(0, self.duration - status.timestamp), repeat: false, completion: { [weak self] in
                     self?.updateState(.finished)
                 }, queue: .mainQueue())
                 self.timer?.start()
             default:
-                self.timer?.invalidate()
-                self.timer = nil
+                break
             }
             self.onStateUpdate?(state)
         }
@@ -176,14 +169,12 @@ class StoryLayoutView {
         
     }
     
-    fileprivate func playbackStatus(_ status: MediaPlayerCore.MediaPlayerPlaybackStatus, generation: Double,
-                                    timestamp: @autoclosure () -> Double, volume: Float? = nil, seekId: @autoclosure () -> Int = 0) -> MediaPlayerCore.MediaPlayerStatus {
-        .init(generationTimestamp: generation, duration: duration, dimensions: .zero, timestamp: timestamp(), baseRate: 1,
-              volume: volume ?? DeviceSettings.volumeStoryRate, seekId: seekId(), status: status)
+    private func clockStatus(_ status: MediaPlayerPlaybackStatus, at timestamp: Double) -> MediaPlayerStatus {
+        .init(generationTimestamp: PlatformClock.now, duration: duration, dimensions: .zero, timestamp: timestamp, baseRate: 1, volume: 1, seekId: 0, status: status)
     }
 
     func restart() {
-        updateState(.playing(playbackStatus(.playing, generation: PlatformClock.now, timestamp: 0)))
+        updateState(.playing(clockStatus(.playing, at: 0)))
     }
 
     func appear(isMuted: Bool, volume: Float) {
@@ -207,37 +198,14 @@ class StoryLayoutView {
         self.priorityDisposable.set(nil)
     }
     func pause() {
-        pauseClock(volume: nil)
-    }
-
-    func bufferingPause() {
-        pauseClock(volume: 1)
+        if case .paused = state { return }
+        let elapsed = state.status.map { $0.timestamp + (PlatformClock.now - $0.generationTimestamp) }
+        updateState(.paused(clockStatus(.paused, at: elapsed ?? 0)))
     }
 
     func play() {
-        resumeClock(volume: 1)
-    }
-
-    func bufferingPlay() {
-        resumeClock(volume: nil)
-    }
-
-    private func pauseClock(volume: Float?) {
-        let current = state.status
-        if case .paused = current?.status { return }
-        if let current {
-            updateState(.paused(playbackStatus(.paused, generation: current.generationTimestamp,
-                timestamp: current.timestamp + (PlatformClock.now - current.generationTimestamp), volume: volume)))
-        } else {
-            updateState(.paused(playbackStatus(.paused, generation: PlatformClock.now, timestamp: 0)))
-        }
-    }
-
-    private func resumeClock(volume: Float?) {
-        let current = state.status
-        if case .playing = current?.status { return }
-        updateState(.playing(playbackStatus(.playing, generation: PlatformClock.now, timestamp: current?.timestamp ?? 0,
-            volume: current == nil ? nil : volume)))
+        if case .playing = state { return }
+        updateState(.playing(clockStatus(.playing, at: state.status?.timestamp ?? 0)))
     }
 
     func mute() {
@@ -541,17 +509,7 @@ class StoryVideoView : StoryImageView {
         
         self.view.preventsCapture = story.isForwardingDisabled && peerId != context.peerId
         
-        var shouldBeResumedAfterBufferring = false
-        
-        statusDisposable.set((mediaPlayer.status |> deliverOnMainQueue).start(next: { [weak self] status in
-            if case let .buffering(_, whilePlaying) = status.status {
-                self?.bufferingPause()
-                shouldBeResumedAfterBufferring = whilePlaying
-            } else if shouldBeResumedAfterBufferring {
-                self?.bufferingPlay()
-                shouldBeResumedAfterBufferring = false
-            }
-        }))
+        statusDisposable.set((mediaPlayer.status |> deliverOnMainQueue).start(next: { [weak self] in self?.apply($0) }))
         
     }
     
@@ -581,9 +539,11 @@ class StoryVideoView : StoryImageView {
         return max(Double(file?.videoDuration ?? 5.0), 1)//max(Double(max(duration, Double(file?.videoDuration ?? 5))), 1.0)
     }
     
+    func apply(_ status: MediaPlayerStatus) {
+        updateState(status.moves ? .playing(status) : .paused(status))
+    }
     override func restart() {
-        super.restart()
-        mediaPlayer?.seek(timestamp: 0)
+        mediaPlayer?.seek(timestamp: 0, play: true)
     }
     override func mute() {
         super.mute()
@@ -597,11 +557,9 @@ class StoryVideoView : StoryImageView {
     }
     
     override func play() {
-        super.play()
         mediaPlayer?.play()
     }
     override func pause() {
-        super.pause()
         mediaPlayer?.pause()
     }
     override func appear(isMuted: Bool, volume: Float) {
@@ -624,22 +582,7 @@ class StoryVideoView : StoryImageView {
     
     
     override func seek(toProgress progress: Double) {
-        let seek = self.duration * progress
-        let result = min(duration * Double(progress), duration)
-
-        self.mediaPlayer?.seek(timestamp: seek)
-        
-        guard let status = state.status else {
-            return
-        }
-        switch status.status {
-        case .playing:
-            updateState(.playing(playbackStatus(.playing, generation: PlatformClock.now, timestamp: result, seekId: nextSeekdId())))
-        case .paused:
-            updateState(.paused(playbackStatus(.paused, generation: PlatformClock.now, timestamp: result, seekId: nextSeekdId())))
-        case .buffering:
-            break
-        }
+        mediaPlayer?.seek(timestamp: duration * progress)
     }
     
     
