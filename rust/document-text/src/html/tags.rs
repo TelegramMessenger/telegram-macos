@@ -319,7 +319,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
 }
 
 pub(super) fn attribute<'a>(tag: &'a [u8], key: &[u8]) -> Option<&'a [u8]> {
-    let mut rest = &tag[tag.iter().position(|&byte| is_space(byte))?..];
+    let mut rest = &tag[tag.iter().position(|&byte| is_space(byte) || byte == b'/')?..];
     loop {
         rest = &rest[rest.iter().position(|&byte| !is_space(byte) && byte != b'/')?..];
         let end = rest.iter().skip(1).position(|&byte| is_space(byte) || b"/>=".contains(&byte))? + 1;
