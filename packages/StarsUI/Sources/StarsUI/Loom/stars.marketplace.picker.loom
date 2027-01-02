@@ -88,6 +88,9 @@ on appear() {
             initialAll = true
             useUnchecked = true
             unchecked = []
+        } else {
+            let available = allIds()
+            checked = filter(unique(checked), id => contains(available, id))
         }
         initial = checked
     }

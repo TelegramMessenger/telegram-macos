@@ -18,6 +18,25 @@ test "navigation closes only after exhausting history" {
     expectCall("ui.done", count: 0)
 }
 
+test "Copy Link keeps the menu's page across a redirect and refreshes on the next menu" {
+    handle("location", args: ["https://example.org/a?x=1#part", "https", "example.org/a?x=1#part", "example.org", true])
+    handle("menuRequested")
+    handle("location", args: ["https://example.com/b", "https", "example.com/b", "example.com", true])
+    handle("menuPicked", args: ["copy"])
+    expectCall("ui.copy", args: ["https://example.org/a?x=1#part", l10n("Share.Link.Copied")], count: 1)
+    handle("menuRequested")
+    handle("menuPicked", args: ["copy"])
+    expectCall("ui.copy", args: ["https://example.com/b", l10n("Share.Link.Copied")], count: 1)
+}
+
+test "Copy Link uses the opening address before the first location report" {
+    set(address: "https://example.org/start")
+    handle("menuRequested")
+    handle("location", args: ["https://example.org/end", "https", "example.org/end", "example.org", false])
+    handle("menuPicked", args: ["copy"])
+    expectCall("ui.copy", args: ["https://example.org/start", l10n("Share.Link.Copied")], count: 1)
+}
+
 test "home keeps the address from when the menu opened" {
     handle("location", args: ["https://example.org/sub", "https", "example.org/sub", "example.org", true])
     handle("menuRequested")

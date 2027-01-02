@@ -40,6 +40,33 @@ test "reset compares membership when the selection has the original size" {
     expectCall("ui.done", args: [["model:2", "model:1"]])
 }
 
+test "a model missing from the new inventory cannot turn one picked model into all models" {
+    set(kind: "model", started: false, checked: ["model:1"], items: [
+        ["id": "model:2", "name": "Sun", "owned": true, "count": 2],
+        ["id": "model:3", "name": "Star", "owned": true, "count": 1]
+    ])
+    handle("appear")
+    tap("item.model:2")
+    handle("appear")
+    handle("primary")
+    expectCall("ui.done", args: [["model:2"]], count: 1)
+}
+
+test "reset keeps the surviving model and choosing both still clears the filter" {
+    set(kind: "model", started: false, checked: ["model:1", "model:2"], items: [
+        ["id": "model:2", "name": "Sun", "owned": true, "count": 2],
+        ["id": "model:3", "name": "Star", "owned": true, "count": 1]
+    ])
+    handle("appear")
+    expect(!allChecked())
+    tap("item.model:2")
+    handle("reset")
+    expect(checked == ["model:2"] && !changed())
+    tap("item.model:3")
+    handle("primary")
+    expectCall("ui.done", args: [[]], count: 1)
+}
+
 test "marketplace bulk choices keep hidden collections unchanged" {
     set(items: [["id": "a", "name": "Moon", "count": 3], ["id": "b", "name": "Sun", "count": 2], ["id": "c", "name": "Star", "count": 1]], checked: ["b"], query: "moon")
     handle("selectAll")

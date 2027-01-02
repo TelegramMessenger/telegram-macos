@@ -61,6 +61,21 @@ test "an emoji pack or a mask pack is not found by the group sticker set and can
     expectCall("stickers.setGroupPack", args: ["42", "72"], count: 1)
 }
 
+test "pasting a shared sticker link looks up only the set, just like opening it" {
+    set(meUrlPrefix: "https://t.me/", initial: ["ready": true, "pack": nil])
+    handle("change", args: ["initial"])
+    type("packLink", "https://t.me/addstickers/Cats_2/?utm_source=site")
+    expect(input == "Cats_2" && lookup == "Cats_2")
+    handle("input", args: ["packLink", "tg://addstickers?set=Owls_3&ref=test"])
+    expect(input == "Owls_3" && lookup == "Owls_3")
+    handle("input", args: ["packLink", "tg://addemoji?set=Faces"])
+    expect(lookup != "Faces" && !savable())
+    handle("input", args: ["packLink", "tg://addstickers?set="])
+    expect(lookup != "" && !savable())
+    handle("input", args: ["packLink", "Dogs"])
+    expect(lookup == "Dogs")
+}
+
 test "a pasted link becomes the pack short name in the document" {
     expect(packShortName("t.me/addstickers/Cats_2", "t.me/addstickers/") == "Cats_2")
     expect(packShortName("see t.me/addstickers/cats!", "t.me/addstickers/") == "cats")
