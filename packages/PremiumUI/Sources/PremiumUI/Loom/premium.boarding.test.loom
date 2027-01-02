@@ -295,20 +295,55 @@ test "the screen closes by itself once the server accepts a gift code" {
     expectCall("ui.done", count: 1)
 }
 
-test "a gift code without an answer lets the screen close after 30 seconds" {
+test "a gift code with no answer says so after 30 seconds, lets the screen close and is not sent a second time" {
     scenario("silent-code")
     set(data: ["source": "gift", "isPremium": false, "canPay": true, "gift": ["sent": false, "unclaimed": true, "hasCode": true, "recipient": true, "slug": "abc123"], "periods": [["months": 1, "amount": 499, "currency": "USD"]]])
     handle("buy")
     advance(29999)
     expect(!closable && accepting)
+    expectCall("ui.toast", count: 0)
     advance(1)
-    expect(closable && !accepting)
+    expect(closable && accepting)
     expectCall("ui.toast", args: ["Please check your internet connection and try again."], count: 1)
     expectCall("ui.done", count: 0)
-    advance(16000)
-    expectCall("ui.confetti", count: 0)
+    handle("buy")
+    expectCall("boosts.applyGiftCode", args: ["abc123"], count: 1)
     handle("close")
     expectCall("ui.done", count: 1)
+}
+
+test "a gift code accepted after the message finishes as usual" {
+    scenario("silent-code")
+    set(data: ["source": "gift", "isPremium": false, "canPay": true, "gift": ["sent": false, "unclaimed": true, "hasCode": true, "recipient": true, "slug": "abc123"], "periods": [["months": 1, "amount": 499, "currency": "USD"]]])
+    handle("buy")
+    advance(45000)
+    expectCall("ui.toast", count: 2)
+    expectCall("ui.confetti", count: 1)
+    expectCall("ui.done", count: 1)
+    expectCall("boosts.applyGiftCode", count: 1)
+}
+
+test "a gift code accepted after the screen was closed does not close it twice" {
+    scenario("silent-code")
+    set(data: ["source": "gift", "isPremium": false, "canPay": true, "gift": ["sent": false, "unclaimed": true, "hasCode": true, "recipient": true, "slug": "abc123"], "periods": [["months": 1, "amount": 499, "currency": "USD"]]])
+    handle("buy")
+    advance(30000)
+    handle("close")
+    expectCall("ui.done", count: 1)
+    advance(15000)
+    expectCall("ui.confetti", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a gift code refused after the message gives the button back and can be sent again" {
+    scenario("silent-refused-code")
+    set(data: ["source": "gift", "isPremium": false, "canPay": true, "gift": ["sent": false, "unclaimed": true, "hasCode": true, "recipient": true, "slug": "abc123"], "periods": [["months": 1, "amount": 499, "currency": "USD"]]])
+    handle("buy")
+    advance(45000)
+    expect(!accepting && closable)
+    expectCall("ui.toast", count: 2)
+    handle("buy")
+    expectCall("boosts.applyGiftCode", args: ["abc123"], count: 2)
 }
 
 test "an ads switch that the server refuses says so" {
