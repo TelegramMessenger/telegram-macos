@@ -30,6 +30,17 @@ fn links_in_a_quote_do_not_take_the_preceding_line_break() {
 }
 
 #[test]
+fn a_blank_line_in_a_quote_stays_outside_the_link_below_it() {
+    for breaks in 1..=3 {
+        let text = format!("Agenda{}Docs", "\r\n".repeat(breaks));
+        let end = text.encode_utf16().count() as isize;
+        let result = copy(&text, &[(0..end, Quote), (end - 4..end, Link("https://example.org"))]);
+        let expected = format!(r#"Agenda{}<a href="https://example.org">Docs</a>"#, "<br>".repeat(breaks));
+        assert!(result.html.contains(&expected), "{}", result.html);
+    }
+}
+
+#[test]
 fn copy_keeps_paragraph_breaks_before_blocks() {
     let heading = "Bookmark on table";
     let flow = r#"<span style="white-space:pre-wrap">"#;
