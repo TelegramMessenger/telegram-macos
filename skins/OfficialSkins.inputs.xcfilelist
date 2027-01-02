@@ -389,6 +389,7 @@ $(SRCROOT)/skins/tdesktop/components/RowSeparator.loom
 $(SRCROOT)/skins/tdesktop/components/RowSurface.loom
 $(SRCROOT)/skins/tdesktop/components/RowTile.loom
 $(SRCROOT)/skins/tdesktop/components/SavedMessagesAvatar.loom
+$(SRCROOT)/skins/tdesktop/components/SavedNotice.loom
 $(SRCROOT)/skins/tdesktop/components/ScreenToastFrame.loom
 $(SRCROOT)/skins/tdesktop/components/ScrollToBottom.loom
 $(SRCROOT)/skins/tdesktop/components/SearchFieldClear.loom

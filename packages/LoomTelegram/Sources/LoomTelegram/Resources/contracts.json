@@ -3059,6 +3059,13 @@
       "events": {"galleryDismiss": [0], "galleryClose": [0], "galleryAuthor": [0], "galleryDate": [0], "galleryHover": [2], "galleryTool": [1]}, "ids": ["background", "close", "photo", "name", "date", "zoomOut", "zoomIn", "rotate", "fastSave", "share", "more"], "roles": ["button"], "sizes": {},
       "sample": "author: [\"heading\": \"2 of 4\", \"headingWidth\": 320, \"name\": \"Ada Lovelace\", \"title\": \"Ada Lovelace\", \"avatar\": \"\", \"date\": \"12 March 2026 at 10:41\", \"dateLink\": true], tools: [\"zoom\": true, \"zoomIn\": true, \"zoomOut\": true, \"rotate\": true, \"save\": true, \"share\": true, \"more\": true]"
     },
+    "SavedNotice": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "The notice that a photo, video or file was saved: text runs whose links emit link(url), under a check.",
+      "parameters": ["spans"],
+      "events": {"link": [1]}, "ids": [], "roles": [], "sizes": {},
+      "sample": "spans: [[\"text\": \"Photo saved\"]]"
+    },
     "MediaPlate": {
       "family": "media", "version": 1, "protected": false,
       "summary": "A plate under chrome over media or a media list card around caller content: a dark overlay kind (none, clear, dim, badge, strong, solid, black, light, or caption for the media viewer's caption box) or a data fill, with a corner radius in points, optionally continuous.",

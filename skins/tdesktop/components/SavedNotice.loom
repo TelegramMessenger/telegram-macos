@@ -1,0 +1,7 @@
+component SavedNotice(spans) {
+    ZStack(alignment: .topLeading) {
+        Image("td_menu_player_check").tint("toastText").contentMode("fit").frame(width: 32, height: 32).accessibility(role: "none").margin(leading: 18, top: 14)
+        Text(spans: map(spans, s => s.link == nil ? s : [...s, "color": "toastLink"])).font(size: 16).color("toastText").onLink { emit("link", url) }
+            .accessibility(role: "staticText").padding(leading: 55, trailing: 29, top: 19, bottom: 20).id("caption")
+    }.background("toast").cornerRadius(8)
+}
