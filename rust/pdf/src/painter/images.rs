@@ -184,7 +184,12 @@ fn fill(canvas: &mut Canvas, state: &State<'_>, brush: &impl Brush, budget: &mut
 }
 
 fn draw(canvas: &mut Canvas, state: &State<'_>, picture: &Picture, budget: &mut Budget<'_>) {
-    if let Some(back) = state.matrix.inverse() {
+    let Some(back) = state.matrix.inverse() else { return };
+    if let Some(curves) = &state.transfer {
+        if let Some(picture) = picture.mapped(curves, budget) {
+            fill(canvas, state, &PictureBrush::new(&picture, back), budget);
+        }
+    } else {
         fill(canvas, state, &PictureBrush::new(picture, back), budget);
     }
 }

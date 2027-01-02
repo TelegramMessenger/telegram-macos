@@ -1,4 +1,4 @@
-use super::{Clip, ColorSpace, Contour, Contours, Dict, Matrix, Painter, Point, mem};
+use super::{Clip, ColorSpace, Contour, Contours, Dict, Matrix, Painter, Point, mem, paint::transferred};
 use crate::{
     budget::Budget,
     canvas::{self, TOLERANCE},
@@ -64,7 +64,7 @@ impl<'a> Painter<'_, 'a> {
             self.canvas.fill(
                 polygons,
                 even,
-                &state.fill.color,
+                &transferred(&state.transfer, state.fill.color),
                 state.fill_alpha,
                 state.blend,
                 &state.clip,

@@ -26,6 +26,7 @@ const DEEPEST: usize = 24;
 const MOST_CONTOURS: usize = 1 << 20;
 const MOST_OPERANDS: usize = 1 << 17;
 type Face<'a> = Rc<RefCell<Font<'a>>>;
+type Transfer = [[u8; 256]; 3];
 
 #[derive(Clone)]
 struct Ink<'a> {
@@ -50,6 +51,7 @@ struct State<'a> {
     stroke_alpha: f32,
     blend: Blend,
     mask: Option<Sheet>,
+    transfer: Option<Rc<Transfer>>,
     width: f64,
     cap: i32,
     join: i32,
@@ -78,6 +80,7 @@ impl State<'_> {
             stroke_alpha: 1.,
             blend: Blend::Normal,
             mask: None,
+            transfer: None,
             width: 1.,
             cap: 0,
             join: 0,
@@ -115,6 +118,7 @@ pub(crate) struct Painter<'f, 'a> {
     text_points: usize,
     base: Matrix,
     tint: Option<paint::Tint<'a>>,
+    curves: Option<([Reference; 3], Rc<Transfer>)>,
     depth: usize,
     inked: bool,
     pub(crate) on_paper: bool,
@@ -181,6 +185,7 @@ impl<'f, 'a> Painter<'f, 'a> {
             text_points: 0,
             base: matrix,
             tint: None,
+            curves: None,
             depth: 0,
             inked: false,
             on_paper: false,
@@ -508,6 +513,11 @@ impl<'f, 'a> Painter<'f, 'a> {
                 }
                 _ => {}
             }
+        }
+        if !self.text_only
+            && let Some(object) = look.get("TR2").or_else(|| look.get("TR"))
+        {
+            self.state.transfer = self.transfer(object);
         }
     }
 }

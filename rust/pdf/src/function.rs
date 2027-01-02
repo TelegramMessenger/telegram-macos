@@ -11,7 +11,7 @@ use calculator::Program;
 use plan::Plan;
 pub(crate) use plan::{LANES, Lanes};
 
-const OUTPUTS: usize = 32;
+pub(crate) const OUTPUTS: usize = 32;
 const MOST_NODES: usize = 1 << 13;
 const MOST_AXES: usize = 6;
 
