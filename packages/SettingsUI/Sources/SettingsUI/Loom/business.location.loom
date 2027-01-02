@@ -75,6 +75,7 @@ on removeMap() {
 on done() {
     if trim(address) == "" && (address != "" || onMap()) {
         ui.shake("address")
+        ui.focus("address")
     } else if changed && saving?.loading != true {
         let point = currentPoint()
         saving = ["loading": true]

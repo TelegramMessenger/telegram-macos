@@ -75,3 +75,13 @@ test "spaces around a typed link name are not part of the name or of its limit" 
     expectCall("ui.shake", count: 0)
     expectCall("ui.done", args: [padEnd("", 32, "a")], count: 1)
 }
+
+test "an over-limit link name moves the keyboard back to the name" {
+    scenario("named")
+    handle("appear")
+    set(name: padEnd("", 33, "a"))
+    handle("primary")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("ui.focus", args: ["name"], count: 1)
+    expectCall("ui.done", count: 0)
+}

@@ -37,9 +37,11 @@ on primary() {
     if !submitted {
         if name == "" || utf16(name) > shortcutLimit {
             ui.shake("name")
+            ui.focus("name")
         } else if name != initial && (source == nil ? contains(names, name) : any(source, r => r.shortcut == name)) {
             error = l10n("Business.QuickReply.Add.Error")
             ui.shake("name")
+            ui.focus("name")
         } else {
             submitted = true
             ui.done(name)
