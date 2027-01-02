@@ -50,7 +50,7 @@ public final class PendingPurchases {
         init(accountID: Int64, _ source: BotPaymentInvoiceSource, quantity: Int = 1) {
             let id: String
             switch source {
-            case let .slug(slug): id = "invoice/\(slug)"
+            case let .slug(slug): id = "invoice/\(slug)"; selection = [Int64(quantity)]
             case let .message(m): id = "message/\(m.peerId.toInt64())/\(m.namespace)/\(m.id)"
             case let .starsChatSubscription(hash): id = "subscription/\(hash)"
             case let .starGift(_, upgrade, peer, gift, _, _): id = "gift/\(peer.toInt64())/\(gift)"; selection = [Int64(quantity), upgrade ? 1 : 0]

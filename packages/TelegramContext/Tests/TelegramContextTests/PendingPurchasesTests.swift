@@ -51,7 +51,7 @@ final class PendingPurchasesTests: XCTestCase {
     }
 
     func testChangingTheOfferCannotStartOrClaimThePendingPurchase() {
-        let offers = [(topUp(1), topUp(2), topUp(1, account: 2))] + [prepaid(account: 2), prepaid(channel: 3), prepaid(4)].map { (prepaid(), prepaid(terms: 2), $0) }
+        let offers = [(topUp(1), topUp(2), topUp(1, account: 2)), (.init(accountID: 1, .slug("gift"), quantity: 1), .init(accountID: 1, .slug("gift"), quantity: 2), .init(accountID: 1, .slug("other")))] + [prepaid(account: 2), prepaid(channel: 3), prepaid(4)].map { (prepaid(), prepaid(terms: 2), $0) }
         for (first, changed, elsewhere) in offers {
             let queue = PendingPurchases()
             var finish: ((Bool) -> Void)?, results: [Bool?] = []

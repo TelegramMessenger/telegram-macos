@@ -1538,7 +1538,7 @@ final class LoomAppDataTests: XCTestCase {
             (.setStickerSuggestion, ["other"]), (.setQuickReaction, [["stars": true]]), (.setQuickReaction, [["custom": 0]]),
             (.replayMedia, ["hero", "other"]), (.replayMedia, [1]),
             (.resaleCurrencies, [["USD"]]), (.resaleCollections, [["1", "2", "3", "4", "5", "6"]]), (.resaleSort, ["other"]),
-            (.walletRecipient, [0, "text"]), (.walletPeer, ["unknown", "missing"]), (.deleteReceived, ["other"]), (.convert, ["event", "other"]),
+            (.walletRecipient, [0, "text"]), (.walletPeer, ["unknown", "missing"]), (.deleteReceived, ["event", "other"]), (.convert, ["event", "other"]),
             (.selectCollection, [.int(Int.max)]), (.setNotifications, ["true"]),
             (.selectCollectible, [-1]), (.displayOnProfile, ["slug", "yes", "done"]), (.placeCollectible, [true, "done", -1]),
             (.walletAnswer, [1, "yes", false]), (.enableBackup, ["secret"]), (.deleteWallet, ["wallet"]),
