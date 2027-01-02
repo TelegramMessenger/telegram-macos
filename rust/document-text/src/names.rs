@@ -1,15 +1,24 @@
-use crate::markdown::entities::ENTITIES;
+use crate::markdown::entities::{self, HASH_SEED, hash_step};
 
 pub(crate) const LONGEST: usize = 8;
+const TABLE_SIZE: usize = 1024;
+const TABLE_MASK: usize = TABLE_SIZE - 1;
+const TABLE_SHIFT: u32 = 54;
+const TABLE_PRIME: u64 = 0x9e37_79b9_7f4a_7c15;
 
-static NAMES: [(u64, u32); 259] = names(include_bytes!("tables/names.txt"));
+static NAMES: [(u64, u32); TABLE_SIZE] = names(include_bytes!("tables/names.txt"));
 
-const fn names<const N: usize>(text: &[u8]) -> [(u64, u32); N] {
-    let mut names = [(0, 0); N];
+#[inline]
+const fn name_slot(key: u64) -> usize {
+    (key.wrapping_mul(TABLE_PRIME) >> TABLE_SHIFT) as usize
+}
+
+const fn names(text: &[u8]) -> [(u64, u32); TABLE_SIZE] {
+    let mut table = [(0, 0); TABLE_SIZE];
     let mut filled = 0;
     let mut index = 0;
     while index < text.len() {
-        let mut name = (0, 0);
+        let mut name = (0u64, 0u32);
         while text[index] != b':' {
             name.0 = name.0 << 8 | text[index] as u64;
             index += 1;
@@ -20,16 +29,16 @@ const fn names<const N: usize>(text: &[u8]) -> [(u64, u32); N] {
             index += 1;
         }
         index += 1;
-        let mut place = filled;
-        while place > 0 && names[place - 1].0 > name.0 {
-            names[place] = names[place - 1];
-            place -= 1;
+        assert!(name.0 != 0);
+        let mut slot = name_slot(name.0);
+        while table[slot].0 != 0 {
+            slot = (slot + 1) & TABLE_MASK;
         }
-        names[place] = name;
+        table[slot] = name;
         filled += 1;
     }
-    assert!(filled == N);
-    names
+    assert!(filled == 259);
+    table
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -44,19 +53,29 @@ pub(crate) fn reference(html: &[u8], start: usize, place: Place) -> Option<(char
     if rest.starts_with(b"#") {
         return numbered(html, start + 2);
     }
-    let mut key = 0;
+    let mut key = 0u64;
+    let mut length = 0;
+    let limit = rest.len().min(LONGEST);
+    while length < limit && rest[length].is_ascii_alphanumeric() {
+        key = key << 8 | u64::from(rest[length]);
+        length += 1;
+    }
+    if length < 2 {
+        return None;
+    }
+    if rest.get(length) == Some(&b';') {
+        return letter_with(key).map(|letter| (letter, start + length + 2));
+    }
+    let mut prefix_key = 0u64;
     let mut unfinished = None;
-    for (index, &byte) in rest.iter().take(LONGEST).enumerate() {
-        if !byte.is_ascii_alphanumeric() {
-            break;
+    for (index, &byte) in rest[..length].iter().enumerate() {
+        prefix_key = prefix_key << 8 | u64::from(byte);
+        if index == 0 {
+            continue;
         }
-        key = key << 8 | u64::from(byte);
-        let Some(letter) = letter_with(key) else {
+        let Some(letter) = letter_with(prefix_key) else {
             continue;
         };
-        if rest.get(index + 1) == Some(&b';') {
-            return Some((letter, start + index + 3));
-        }
         if u8::try_from(letter).is_ok() && letter != '\'' {
             unfinished = Some((letter, start + index + 2));
         }
@@ -71,12 +90,22 @@ pub(crate) fn reference(html: &[u8], start: usize, place: Place) -> Option<(char
 pub(crate) fn long_reference(html: &[u8], start: usize) -> Option<(&'static str, usize)> {
     const LONGEST_NAME: usize = 31;
     let rest = &html[start + 1..];
-    let length = rest.iter().take(LONGEST_NAME).take_while(|byte| byte.is_ascii_alphanumeric()).count();
-    if rest.get(length) != Some(&b';') {
+    let limit = rest.len().min(LONGEST_NAME);
+    let mut length = 0;
+    let mut hash = HASH_SEED;
+    while length < limit {
+        let byte = rest[length];
+        if !byte.is_ascii_alphanumeric() {
+            break;
+        }
+        hash = hash_step(hash, byte);
+        length += 1;
+    }
+    if length < 2 || rest.get(length) != Some(&b';') {
         return None;
     }
-    let place = ENTITIES.binary_search_by(|entity| entity.0.as_bytes().cmp(&rest[..length])).ok()?;
-    Some((ENTITIES[place].1, start + length + 2))
+    let value = entities::lookup_with_hash(&rest[..length], hash)?;
+    Some((value, start + length + 2))
 }
 
 fn numbered(html: &[u8], start: usize) -> Option<(char, usize)> {
@@ -106,15 +135,26 @@ fn numbered(html: &[u8], start: usize) -> Option<(char, usize)> {
     Some((letter.unwrap_or(char::REPLACEMENT_CHARACTER), end))
 }
 
+#[inline]
 pub(crate) fn letter(name: &[u8]) -> Option<char> {
-    if name.len() > LONGEST {
+    if name.len() < 2 || name.len() > LONGEST {
         return None;
     }
-    let key = name.iter().fold(0, |key, &byte| key << 8 | u64::from(byte));
+    let key = name.iter().fold(0u64, |key, &byte| key << 8 | u64::from(byte));
     letter_with(key)
 }
 
+#[inline]
 fn letter_with(key: u64) -> Option<char> {
-    let place = NAMES.binary_search_by_key(&key, |name| name.0).ok()?;
-    char::from_u32(NAMES[place].1)
+    let mut slot = name_slot(key);
+    loop {
+        let (entry_key, value) = NAMES[slot];
+        if entry_key == 0 {
+            return None;
+        }
+        if entry_key == key {
+            return char::from_u32(value);
+        }
+        slot = (slot + 1) & TABLE_MASK;
+    }
 }

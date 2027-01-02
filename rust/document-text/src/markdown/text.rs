@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use super::entities::ENTITIES;
+use super::entities::{self, HASH_SEED, hash_step};
 use crate::{Refused, letters, names, scan::find};
 
 pub(super) const STEPS_PER_BYTE: usize = 64;
@@ -69,11 +69,21 @@ pub(super) fn reference(bytes: &[u8], index: usize) -> Option<(Decoded, usize)> 
     if *bytes.get(index + 1)? != b'#' {
         const LONGEST_NAME: usize = 31;
         let rest = &bytes[index + 1..];
-        let length = rest.iter().take(LONGEST_NAME).take_while(|byte| byte.is_ascii_alphanumeric()).count();
-        if rest.get(length) != Some(&b';') {
+        let limit = rest.len().min(LONGEST_NAME);
+        let mut length = 0;
+        let mut hash = HASH_SEED;
+        while length < limit {
+            let byte = rest[length];
+            if !byte.is_ascii_alphanumeric() {
+                break;
+            }
+            hash = hash_step(hash, byte);
+            length += 1;
+        }
+        if length < 2 || rest.get(length) != Some(&b';') {
             return None;
         }
-        return Some((named(&rest[..length])?, index + length + 2));
+        return Some((named_with_hash(&rest[..length], hash)?, index + length + 2));
     }
     let is_hex = bytes.get(index + 2).is_some_and(|byte| byte | 0x20 == b'x');
     let (start, radix, limit) = match is_hex {
@@ -101,11 +111,21 @@ pub(super) enum Decoded {
 }
 
 pub(super) fn named(name: &[u8]) -> Option<Decoded> {
-    if let Some(letter) = names::letter(name) {
+    let mut hash = HASH_SEED;
+    for &byte in name {
+        hash = hash_step(hash, byte);
+    }
+    named_with_hash(name, hash)
+}
+
+#[inline]
+fn named_with_hash(name: &[u8], hash: u32) -> Option<Decoded> {
+    if name.len() <= names::LONGEST
+        && let Some(letter) = names::letter(name)
+    {
         return Some(Decoded::Letter(letter));
     }
-    let place = ENTITIES.binary_search_by(|entity| entity.0.as_bytes().cmp(name)).ok()?;
-    Some(Decoded::Text(ENTITIES[place].1))
+    entities::lookup_with_hash(name, hash).map(Decoded::Text)
 }
 
 pub(super) fn push_reference(output: &mut Vec<u8>, decoded: Decoded) {
