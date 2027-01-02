@@ -267,8 +267,9 @@ on step(forward) {
     }
 }
 
-on key(name) {
+on key(name, modifiers) {
     if (!showHeader || selecting) && name == "escape" { emit("calendarCancel") }
+    else if count(modifiers ?? []) != 0 { ui.pass() }
     else if !showHeader && (name == "home" || name == "end") { emit("edge", name == "end") }
     else if !showHeader && (name == "up" || name == "pageUp") { emit("step", false) }
     else if !showHeader && (name == "down" || name == "pageDown") { emit("step", true) }
