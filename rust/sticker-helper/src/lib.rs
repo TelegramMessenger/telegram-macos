@@ -384,11 +384,14 @@ impl Helper {
                 if instance.drawn_by.is_some() {
                     return if cancelled { Err(Failure::Cancelled) } else { Ok(Outcome::Again { wait: true }) };
                 }
-                instance.drawn_by = Some(token);
-                apply(instance, std::mem::take(&mut render.colors));
                 if !batch.fits(instance.measure.start, instance.measure.end) {
                     return Err(Failure::UnsupportedInput);
                 }
+                if cancelled {
+                    return Err(Failure::Cancelled);
+                }
+                instance.drawn_by = Some(token);
+                apply(instance, std::mem::take(&mut render.colors));
                 render.started = (self.clock)();
             }
             if cancelled {
