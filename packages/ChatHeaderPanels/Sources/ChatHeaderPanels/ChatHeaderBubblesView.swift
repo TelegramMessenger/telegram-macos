@@ -415,7 +415,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         let mainPeer = peerViewMainPeer(peerView)
         let peerPlan = headerDocument.request("headerPeer", [
             "peer": .bool(mainPeer != nil), "custom": headerDocument.clusterActions(customActionFacts(customActions))?["hasCustom"] ?? .bool(false),
-            "history": .bool(chatInteraction.mode == .history),
+            "history": .bool(chatInteraction.mode == .history), "starts": .bool(LoomSkinHost.token("chatHeaderStartsCall", screen: "chat.screen") == 1 && mainPeer?.groupAccess.canMakeVoiceChat == true),
             "saved": .bool(chatInteraction.mode.isSavedMessagesThread), "own": .bool(context.peerId == chatInteraction.peerId),
             "group": .bool(mainPeer.map { $0.isGroup || $0.isSupergroup || $0.isChannel } ?? false),
             "participants": (presentation.groupCall?.data?.participantCount).map(Value.int) ?? .null,

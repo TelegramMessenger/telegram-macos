@@ -212,6 +212,7 @@ The integer keys in `style.tokens` follow these ranges.
 | requestsPanelHeight | 28–64 | Height of the join requests panel under the chat header, 36 by default |
 | translatePanelHeight | 28–64 | Height of the translate panel under the chat header, 36 by default |
 | chatHeaderSearchFirst | 0–1 | 1 puts the chat header search button before the call button |
+| chatHeaderStartsCall | 0–1 | 1 shows the call button in the header of a group or channel to everybody who may start a video chat there. 0 by default: only a running empty call has the button |
 | headerIconOpacity | 0–100 | Opacity in percent of the chat header bar's action and back icons, 40 by default. Use 100 with `theme.icons` roles to draw them in a solid colour |
 | peerSidebarWidth | 292–392 | Enables a profile pane in wide chats. Omit to keep the standard presentation. |
 | headerMenuOverlap | 0–10 | How far the chat header bar's trailing menu button overlaps the button before it, 0 by default; the other action buttons move toward the menu by this much |

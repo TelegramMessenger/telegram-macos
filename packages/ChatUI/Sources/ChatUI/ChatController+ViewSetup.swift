@@ -84,12 +84,12 @@ extension ChatController {
         }
 
         genericView.bubblesView.callHandler = { [weak self] in
-            guard let self else { return }
-            if let groupCall = self.chatInteraction.presentation.groupCall {
-                self.chatInteraction.joinGroupCall(groupCall.activeCall, groupCall.joinHash)
-            } else {
-                self.chatInteraction.call()
-            }
+            guard let interaction = self?.chatInteraction else { return }
+            if let groupCall = interaction.presentation.groupCall {
+                interaction.joinGroupCall(groupCall.activeCall, groupCall.joinHash)
+            } else if interaction.peer?.groupAccess.canMakeVoiceChat == true {
+                ChatNavigationHooks.openVoiceChat(interaction.interactionContext, interaction.peerId, nil, nil)
+            } else { interaction.call() }
         }
 
         genericView.bubblesView.doneHandler = { [weak self] in
