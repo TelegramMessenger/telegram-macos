@@ -4,6 +4,7 @@ use super::words::{Kind, Name};
 use crate::markup::{Attribute, Visitor, decoded, read};
 use crate::memory::Error;
 use crate::number::starts_number;
+use crate::preflight::decoded_legacy;
 use crate::scan::{byte, contains, find_byte, find_in_any_case, starts_in_any_case, trimmed, words};
 use std::borrow::Cow;
 
@@ -240,6 +241,7 @@ pub struct Tree {
 
 impl Tree {
     pub fn read(file: Vec<u8>) -> Result<Self, Error> {
+        let file = decoded_legacy(&file).unwrap_or(file);
         if file.len() > MOST_BYTES {
             return Err(Error::Refused);
         }

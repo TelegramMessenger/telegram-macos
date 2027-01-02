@@ -1,4 +1,6 @@
-use telegram_svg::{color::ColorPicture, is_acceptable};
+use std::cell::RefCell;
+use telegram_svg::color::{ColorPicture, FontFace, FontMetrics, FontReader, FontStyle};
+use telegram_svg::is_acceptable;
 
 #[test]
 fn utf8_passes_with_and_without_a_header() {
@@ -115,4 +117,52 @@ fn xml_prefixed_processing_instruction_is_not_treated_as_xml_declaration() {
     let doctype = r#"<?xml-stylesheet type="text/css" href="encoding.css"?><!DOCTYPE svg><svg/>"#;
     assert!(!is_acceptable(doctype.as_bytes(), false));
     assert!(is_acceptable(doctype.as_bytes(), true));
+}
+
+struct AskedLetters(RefCell<String>);
+
+impl FontFace for &AskedLetters {
+    fn metrics(&self) -> FontMetrics {
+        FontMetrics { is_italic: false, ascent: 1.0, descent: 0.5, x_height: 0.5 }
+    }
+    fn glyph(&self, scalar: char) -> Option<u32> {
+        self.0.borrow_mut().push(scalar);
+        Some(1)
+    }
+    fn advance(&self, _: u32) -> f32 {
+        1.0
+    }
+    fn kerning(&self, _: u32, _: u32) -> f32 {
+        0.0
+    }
+    fn outline(&self, _: u32) -> Vec<Vec<[f32; 2]>> {
+        Vec::new()
+    }
+}
+
+impl FontReader for AskedLetters {
+    fn fonts(&self, _: FontStyle) -> Vec<Box<dyn FontFace + '_>> {
+        vec![Box::new(self)]
+    }
+}
+
+#[test]
+fn text_in_windows_1251_and_iso_8859_1_is_read_in_its_encoding() {
+    let cases: [(&str, &[u8], &str); 3] = [
+        ("Windows-1251", b"\xC4\xE0 \xB9\xB8", "\u{414}\u{430} \u{2116}\u{451}"),
+        ("iso-8859-1", b"\xE9t\xE9 \xDF", "\u{E9}t\u{E9} \u{DF}"),
+        ("windows-1252", b"\x80 \x93a\x94", "\u{20AC} \u{201C}a\u{201D}"),
+    ];
+    for (encoding, bytes, letters) in cases {
+        let head = format!(
+            r#"<?xml version="1.0" encoding="{encoding}"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 2"><text y="1" font-size="1">"#
+        );
+        let file = [head.as_bytes(), bytes, b"</text></svg>"].concat();
+        assert!(is_acceptable(&file, false), "{encoding}");
+        let fonts = AskedLetters(RefCell::new(String::new()));
+        let picture = ColorPicture::read(file).unwrap();
+        picture.with_readers(Some(&fonts), None).unwrap().image(1.0).unwrap();
+        let asked = fonts.0.borrow();
+        assert!(letters.chars().all(|letter| asked.contains(letter)), "{encoding}: {asked}");
+    }
 }
