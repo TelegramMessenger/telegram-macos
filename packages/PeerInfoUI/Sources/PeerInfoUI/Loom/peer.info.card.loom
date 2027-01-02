@@ -211,7 +211,8 @@ func actionContext(r) {
 
 func actionMeasured(r, data) {
     let color = data.icon != "" ? "white" : r.enabled ? r.nameColor : "secondary"
-    let title = [["text": r.name, "color": color, "size": r.nameSize]]
+    let main = profileMediaList == 1 && r.role.tone == "accent" && r.agentName == nil
+    let title = [["text": main ? upper(r.name) : r.name, "color": color, "size": r.nameSize, "weight": main ? "semibold" : "regular"]]
     let nameWidth = profileActionWidth(r, r.rightEdge - r.titleInset)
     let size = text.measure(title, ["style": "row", "rendered": true], nameWidth, 1)
     let vendor = r.vendor == nil ? nil : [["text": r.vendor, "color": "secondary", "size": 13]]
@@ -701,7 +702,7 @@ component InfoTextRow(r, data) {
         .onMenu { if rowHasMenu(r) { emit("rowPress", r.index, "menu", profileRowCardKey(r, data)) } }
 }
 
-func actionTitleX(r) = r.titleX ?? (r.leadingInset == nil ? 14 : r.leadingInset + (r.leadingIcon == nil ? 0 : r.leadingIcon.width + 10))
+func actionTitleX(r) = r.titleX ?? (r.leadingInset == nil ? r.titleInset ?? 14 : r.leadingInset + (r.leadingIcon == nil ? 0 : r.leadingIcon.width + 10))
 
 func actionValue(r, titleX) {
     let x = r.value.x ?? (r.rightEdge - r.next.width - 6 - r.value.width)
