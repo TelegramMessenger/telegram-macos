@@ -166,3 +166,7 @@ impl<'a> ByteCursor<'a> {
         numbers::swift_double(&self.bytes[word])
     }
 }
+
+pub(crate) fn without_byte_order_mark(bytes: &[u8]) -> &[u8] {
+    bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes)
+}

@@ -287,6 +287,28 @@ fn broken_faces_are_skipped() {
 }
 
 #[test]
+fn obj_and_stl_files_with_a_byte_order_mark_read_like_files_without_it() {
+    let marked = |text: &str| format!("\u{feff}{text}");
+    let obj = "v 0 0 0\nv 2 0 0\nv 0 3 0\nv 0 0 1\nf 1 2 3\nf 1 2 4\n";
+    assert_eq!(model(&marked(obj), "obj"), model(obj, "obj"));
+
+    let stl =
+        "solid part\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 2 0 0\nvertex 0 3 0\nendloop\nendfacet\n"
+            .repeat(4);
+    for threads in [1, 3] {
+        let payload = read_with_threads(marked(&stl).as_bytes(), "stl", Limits::STANDARD, &NoResources, threads);
+        assert_eq!(payload.as_ref(), Ok(&model(&stl, "stl")), "{threads}");
+    }
+
+    let object = "mtllib part.mtl\nusemtl red\nv 0 0 0\nv 2 0 0\nv 0 3 0\nf 1 2 3\n";
+    let library = marked("newmtl red\nKd 1 0 0\n");
+    let resources = files(move |name| (name == "part.mtl").then(|| library.clone().into_bytes()));
+    let plain = files(|name| (name == "part.mtl").then(|| b"newmtl red\nKd 1 0 0\n".to_vec()));
+    let read_with = |resources| read(object.as_bytes(), "obj", Limits::STANDARD, resources).unwrap();
+    assert_eq!(read_with(&resources), read_with(&plain));
+}
+
+#[test]
 fn stl_files_with_capitals_or_a_solid_binary_header_open() {
     let small =
         "solid part\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 2 0 0\nvertex 0 3 0\nendloop\nendfacet\n"
