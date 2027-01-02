@@ -189,3 +189,29 @@ fn shading_background_fills_patterns_but_not_the_sh_operator() {
         assert_eq!(doc.pixels(0, 4, 2).unwrap(), [edge, BLUE, BLUE, edge].concat().repeat(2), "{commands}");
     }
 }
+
+#[test]
+fn layer_rules_decide_what_is_drawn() {
+    let cases = [
+        ("6 0 R", "/VE[/And 5 0 R 6 0 R]", false),
+        ("6 0 R", "/VE[/Or 5 0 R 6 0 R]", true),
+        ("6 0 R", "/VE[/Not 6 0 R]/OCGs 6 0 R", true),
+        ("6 0 R", "/VE[/Not[/Or 6 0 R 5 0 R]]", false),
+        ("6 0 R", "/VE[/And 5 0 R[/Not 6 0 R]]", true),
+        ("6 0 R", "/VE[/What 5 0 R]/OCGs 6 0 R", false),
+        ("", "/VE[/Not 5 0 R]", false),
+        ("", "/OCGs[5 0 R 6 0 R]/P/AnyOff", false),
+        ("", "/OCGs[5 0 R 6 0 R]/P/AllOn", true),
+    ];
+    for (off, rule, shown) in cases {
+        let objects = format!(
+            "5 0 obj<</Type/OCG/Name(A)>>endobj\n6 0 obj<</Type/OCG/Name(B)>>endobj\n7 0 obj<</Type/OCMD{rule}>>endobj"
+        );
+        let data = page("/OC /L BDC 1 0 0 rg 0 0 4 2 re f EMC", "", "/Resources<</Properties<</L 7 0 R>>>>", &objects);
+        let layers = format!("/Catalog/OCProperties<</OCGs[5 0 R 6 0 R]/D<</OFF[{off}]>>>>");
+        let data = String::from_utf8(data).unwrap().replace("/Catalog", &layers).into_bytes();
+        let color = if shown { RED } else { WHITE };
+        let mut doc = Document::open(&data, &()).unwrap();
+        assert_eq!(doc.pixels(0, 4, 2).unwrap(), color.repeat(8), "{off} {rule}");
+    }
+}

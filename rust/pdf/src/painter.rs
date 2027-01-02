@@ -241,13 +241,18 @@ impl<'f, 'a> Painter<'f, 'a> {
         if self.hidden_groups.is_none() {
             self.hidden_groups = Some(self.hidden_groups());
         }
-        let Some(hidden) = self.hidden_groups.as_ref().filter(|h| !h.is_empty()) else { return false };
+        let Some(hidden) = &self.hidden_groups else { return false };
         if object.reference().is_some_and(|r| hidden.contains(&r)) {
             return true;
         }
         let Some(values) = self.file.dictionary(Some(object)) else { return false };
         if self.file.name(values.get("Type")).as_deref() != Some(b"OCMD") {
             return false;
+        }
+        if let Some(rule) = values.get("VE")
+            && let Some(shown) = is_shown(rule, hidden, self.file, 0)
+        {
+            return !shown;
         }
         let value = values.get("OCGs");
         let groups = self.file.array(value).unwrap_or_else(|| Rc::from([value.cloned().unwrap_or_default()]));
@@ -501,6 +506,25 @@ impl<'f, 'a> Painter<'f, 'a> {
                 _ => {}
             }
         }
+    }
+}
+
+fn is_shown<'a>(rule: &Object<'a>, hidden: &HashSet<Reference>, file: &mut File<'a>, depth: usize) -> Option<bool> {
+    if depth >= DEEPEST || !file.budget.spend(64) {
+        return None;
+    }
+    let Some(parts) = file.array(Some(rule)) else {
+        file.dictionary(Some(rule))?;
+        return rule.reference().map(|r| !hidden.contains(&r));
+    };
+    let (word, parts) = parts.split_first()?;
+    let word = file.name(Some(word))?;
+    let mut parts = parts.iter().filter_map(|part| is_shown(part, hidden, file, depth + 1));
+    match &*word {
+        b"And" => Some(parts.all(|shown| shown)),
+        b"Or" => Some(parts.any(|shown| shown)),
+        b"Not" => parts.next().map(|shown| !shown),
+        _ => None,
     }
 }
 
