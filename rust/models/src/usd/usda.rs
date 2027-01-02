@@ -3,7 +3,7 @@ use super::layer::{Budget, Layer, MAX_DEPTH, MAX_PRIMS, Specifier, SymMap};
 use super::symbols::{EMPTY, Sym, Symbols};
 use super::value::{Numbers, Reference, Value};
 use crate::Error;
-use crate::numbers::{decimal, is_space, swift_double};
+use crate::numbers::{POWERS, decimal, is_space, swift_double};
 
 fn odd_number(word: &[u8]) -> bool {
     let head = word.split(|&byte| byte == 0).next().unwrap_or(word);
@@ -101,32 +101,83 @@ pub(super) fn blanks(bytes: &[u8], mut at: usize) -> usize {
     at
 }
 
+#[inline(always)]
+fn scale_pow10(mantissa: u64, exponent: i64, negative: bool) -> f64 {
+    let size = if exponent < 0 {
+        mantissa as f64 / POWERS[(-exponent) as usize]
+    } else {
+        mantissa as f64 * POWERS[exponent as usize]
+    };
+    if negative { -size } else { size }
+}
+
 pub(super) fn number_at(bytes: &[u8], start: usize) -> Option<(f64, usize)> {
-    let negative = bytes.get(start) == Some(&b'-');
-    let first = start + usize::from(negative);
-    let mut end = first;
-    let mut mantissa = 0u64;
-    while end < bytes.len() && bytes[end].wrapping_sub(b'0') < 10 {
-        mantissa = mantissa.wrapping_mul(10).wrapping_add(u64::from(bytes[end] - b'0'));
-        end += 1;
+    let mut index = start;
+    let negative = bytes.get(index) == Some(&b'-');
+    if negative {
+        index += 1;
     }
-    if end > first
-        && end - first <= 18
-        && mantissa <= 1 << 53
-        && (end == bytes.len() || BREAKS[usize::from(bytes[end])])
-    {
-        let value = mantissa as f64;
-        return Some((if negative { -value } else { value }, end));
+    let whole = index;
+    let mut mantissa: u64 = 0;
+    while let Some(&byte) = bytes.get(index) {
+        let digit = byte.wrapping_sub(b'0');
+        if digit >= 10 {
+            break;
+        }
+        mantissa = mantissa.wrapping_mul(10).wrapping_add(u64::from(digit));
+        index += 1;
     }
-    end = start;
-    while end < bytes.len() && !BREAKS[usize::from(bytes[end])] {
-        end += 1;
-    }
-    if end == start {
+    let mut count = index - whole;
+    if count == 0 {
         return None;
     }
-    let mut index = start;
-    decimal(bytes, &mut index, end).map(|value| (value, end))
+    let next = bytes.get(index).copied();
+    if next.is_none_or(|byte| BREAKS[usize::from(byte)]) {
+        if count > 18 || mantissa > 1 << 53 {
+            return None;
+        }
+        let value = mantissa as f64;
+        return Some((if negative { -value } else { value }, index));
+    }
+    let mut exponent: i64 = 0;
+    if next == Some(b'.') {
+        index += 1;
+        let part = index;
+        while let Some(&byte) = bytes.get(index) {
+            let digit = byte.wrapping_sub(b'0');
+            if digit >= 10 {
+                break;
+            }
+            mantissa = mantissa.wrapping_mul(10).wrapping_add(u64::from(digit));
+            index += 1;
+        }
+        exponent = part as i64 - index as i64;
+        count += index - part;
+        if exponent >= 0 || count > 18 || mantissa > 1 << 53 {
+            return None;
+        }
+        if bytes.get(index).is_none_or(|&byte| BREAKS[usize::from(byte)]) {
+            let size = mantissa as f64 / POWERS[(-exponent) as usize];
+            return Some((if negative { -size } else { size }, index));
+        }
+    } else if count > 18 || mantissa > 1 << 53 {
+        return None;
+    }
+    if bytes.len() - index >= 4 && bytes[index] | 32 == b'e' {
+        let sign = bytes[index + 1];
+        let tens = bytes[index + 2].wrapping_sub(b'0');
+        let ones = bytes[index + 3].wrapping_sub(b'0');
+        if !(sign == b'-' || sign == b'+') || tens >= 10 || ones >= 10 {
+            return None;
+        }
+        let power = i64::from(tens) * 10 + i64::from(ones);
+        exponent += if sign == b'-' { -power } else { power };
+        index += 4;
+    }
+    if bytes.get(index).is_some_and(|&byte| !BREAKS[usize::from(byte)]) || exponent.abs() > 22 {
+        return None;
+    }
+    Some((scale_pow10(mantissa, exponent, negative), index))
 }
 
 pub fn is_float_family(type_name: &str) -> bool {

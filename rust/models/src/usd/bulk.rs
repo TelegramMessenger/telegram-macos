@@ -12,7 +12,55 @@ pub(super) struct Run {
     pub(super) width: usize,
 }
 
-pub(super) fn run(bytes: &[u8], from: usize, closing: u8, numbers: &mut Builder, mut remaining: usize) -> Run {
+trait NumbersSink {
+    fn len(&self) -> usize;
+    fn push(&mut self, value: f64);
+    fn truncate(&mut self, length: usize);
+}
+
+impl NumbersSink for Vec<f64> {
+    #[inline(always)]
+    fn len(&self) -> usize {
+        Vec::len(self)
+    }
+
+    #[inline(always)]
+    fn push(&mut self, value: f64) {
+        Vec::push(self, value);
+    }
+
+    #[inline(always)]
+    fn truncate(&mut self, length: usize) {
+        Vec::truncate(self, length);
+    }
+}
+
+impl NumbersSink for Builder {
+    #[inline(always)]
+    fn len(&self) -> usize {
+        Builder::len(self)
+    }
+
+    #[inline(always)]
+    fn push(&mut self, value: f64) {
+        Builder::push(self, value);
+    }
+
+    #[inline(always)]
+    fn truncate(&mut self, length: usize) {
+        Builder::truncate(self, length);
+    }
+}
+
+pub(super) fn run(bytes: &[u8], from: usize, closing: u8, numbers: &mut Builder, remaining: usize) -> Run {
+    match &mut numbers.numbers {
+        Numbers::F64(values) => run_into(bytes, from, closing, values, remaining),
+        _ => run_into(bytes, from, closing, numbers, remaining),
+    }
+}
+
+#[inline(always)]
+fn run_into(bytes: &[u8], from: usize, closing: u8, numbers: &mut impl NumbersSink, mut remaining: usize) -> Run {
     let mut at = from;
     let (mut count, mut width) = (0, 0);
     loop {
