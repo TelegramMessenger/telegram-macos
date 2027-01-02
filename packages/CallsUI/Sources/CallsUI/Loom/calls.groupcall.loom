@@ -30,6 +30,8 @@ import countdown from "telegram:countdown"
 import timer from "telegram:timer"
 
 state attempt = 0
+state leaving = false
+state stoppingRecord = false
 state removingPeer = ""
 state menuMember = nil
 state participantsScroll = nil
@@ -563,10 +565,16 @@ on change(name) {
 
 on leaveTap() {
     if data.canManageCall || data.isCreator {
-        let answer = await ui.ask(["title": l10n(ofChannel(data) ? "VoiceChat.End.Title.Channel" : "VoiceChat.End.Title"),
-            "text": l10n(ofChannel(data) ? "VoiceChat.End.Text.Channel" : "VoiceChat.End.Text"), "ok": l10n("VoiceChat.End.OK"),
-            "option": l10n(ofChannel(data) ? "VoiceChat.End.Third.Channel" : "VoiceChat.End.Third"), "palette": "call"])
-        if answer.ok { calls.leave(answer.checked) }
+        if leaving { return }
+        leaving = true
+        var answer = nil
+        try {
+            answer = await ui.ask(["title": l10n(ofChannel(data) ? "VoiceChat.End.Title.Channel" : "VoiceChat.End.Title"),
+                "text": l10n(ofChannel(data) ? "VoiceChat.End.Text.Channel" : "VoiceChat.End.Text"), "ok": l10n("VoiceChat.End.OK"),
+                "option": l10n(ofChannel(data) ? "VoiceChat.End.Third.Channel" : "VoiceChat.End.Third"), "palette": "call"])
+        } catch _ {}
+        leaving = false
+        if answer != nil && answer.ok { calls.leave(answer.checked) }
     } else {
         calls.leave(false)
     }
@@ -708,9 +716,15 @@ on typingStarted() {
 
 on recordTap() {
     if data.canManageCall {
-        let answer = await ui.ask(["title": l10n("VoiceChat.Recording.Stop.Title"), "text": l10n("VoiceChat.Recording.Stop.Text"),
-            "ok": l10n("VoiceChat.Recording.Stop.OK"), "palette": "call"])
-        if answer.ok && data.isRecording {
+        if stoppingRecord { return }
+        stoppingRecord = true
+        var answer = nil
+        try {
+            answer = await ui.ask(["title": l10n("VoiceChat.Recording.Stop.Title"), "text": l10n("VoiceChat.Recording.Stop.Text"),
+                "ok": l10n("VoiceChat.Recording.Stop.OK"), "palette": "call"])
+        } catch _ {}
+        stoppingRecord = false
+        if answer != nil && answer.ok && data.isRecording {
             calls.stopRecording()
             ui.toast(l10n("VoiceChat.Toast.Stop"))
         }
