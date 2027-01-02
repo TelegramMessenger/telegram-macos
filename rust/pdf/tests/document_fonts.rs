@@ -75,6 +75,16 @@ fn letters_unknown_to_a_true_type_font_show_its_first_shape() {
 }
 
 #[test]
+fn shapes_of_a_true_type_font_may_be_stored_in_any_order() {
+    let mut program = base64_bytes(TRUE_TYPE);
+    assert_eq!((&program[28..32], &program[36..44]), (&b"glyf"[..], &[0, 0, 0, 168, 0, 0, 0, 34][..]));
+    program[39] -= 8;
+    program[43] += 8;
+    program[304..310].copy_from_slice(&[0, 21, 0, 4, 0, 0]);
+    check_font(&format!("/Subtype/TrueType{SIMPLE}"), "2", "(AA)", &program, &[]);
+}
+
+#[test]
 fn true_type_font_with_keys_is_drawn() {
     let program = base64_bytes(TRUE_TYPE);
     check_font("/Subtype/CIDFontType2/CIDToGIDMap/Identity", "2", "<00010001>", &program, &[]);

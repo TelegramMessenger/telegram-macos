@@ -120,8 +120,29 @@ impl Outlines<'_> {
         contours: &mut Contours,
         read: impl FnMut(usize, usize) -> Option<Bytes>,
     ) -> bool {
+        self.draw(glyph, room, contours, read, true)
+    }
+
+    pub fn outline_in_any_order<Bytes: AsRef<[u8]>>(
+        &self,
+        glyph: usize,
+        room: &mut i64,
+        contours: &mut Contours,
+        read: impl FnMut(usize, usize) -> Option<Bytes>,
+    ) -> bool {
+        self.draw(glyph, room, contours, read, false)
+    }
+
+    fn draw<Bytes: AsRef<[u8]>>(
+        &self,
+        glyph: usize,
+        room: &mut i64,
+        contours: &mut Contours,
+        read: impl FnMut(usize, usize) -> Option<Bytes>,
+        is_ordered: bool,
+    ) -> bool {
         let known = contours.points().len();
-        let mut pen = Pen { outlines: self, room, contours, read, flags: Vec::new(), points: Vec::new() };
+        let mut pen = Pen { outlines: self, is_ordered, room, contours, read, flags: Vec::new(), points: Vec::new() };
         let is_whole = pen.draw(glyph, 0);
         for point in &mut contours.points_mut()[known..] {
             *point = [point[0] / self.units_per_em, point[1] / self.units_per_em];
@@ -129,15 +150,18 @@ impl Outlines<'_> {
         is_whole
     }
 
-    fn place(&self, glyph: usize) -> Option<(usize, usize)> {
+    fn place(&self, glyph: usize, is_ordered: bool) -> Option<(usize, usize)> {
         let (size, scale) = if self.has_long_locations { (4, 1) } else { (2, 2) };
         let place = |glyph: usize| uint(self.locations, glyph.checked_mul(size)?, size).map(|place| place * scale);
-        Some((place(glyph)?, place(glyph + 1).or(self.size)?))
+        let start = place(glyph)?;
+        let end = place(glyph + 1).filter(|&end| is_ordered || end >= start).or(self.size)?;
+        Some((start, end))
     }
 }
 
 struct Pen<'a, Read> {
     outlines: &'a Outlines<'a>,
+    is_ordered: bool,
     room: &'a mut i64,
     contours: &'a mut Contours,
     read: Read,
@@ -150,7 +174,7 @@ impl<Bytes: AsRef<[u8]>, Read: FnMut(usize, usize) -> Option<Bytes>> Pen<'_, Rea
         if depth >= 8 || glyph >= self.outlines.glyphs {
             return false;
         }
-        let Some((start, end)) = self.outlines.place(glyph) else { return false };
+        let Some((start, end)) = self.outlines.place(glyph, self.is_ordered) else { return false };
         if end <= start {
             return true;
         }
