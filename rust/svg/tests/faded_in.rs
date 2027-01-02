@@ -51,3 +51,30 @@ fn a_very_long_animation_is_not_searched() {
     let words = " x".repeat(10_000);
     assert!(!faded("to { opacity: 1 }", &format!("fade 1s forwards{words}")));
 }
+
+#[test]
+fn keyframes_accept_case_insensitive_keywords_and_require_whitespace_after_at_rule() {
+    for rule in [
+        "@KEYFRAMES fade { to { opacity: 1 } }",
+        "@Keyframes fade { TO { OPACITY: 1 } }",
+        "@keyframes fade { To { Opacity: 1 } }",
+    ] {
+        assert!(
+            is_ink_in_the_middle(&format!(
+                r##"<style>{rule} .late {{ opacity: 0; animation: fade 0.3s forwards }}</style><rect class="late" width="40" height="40"/>"##
+            )),
+            "{rule}"
+        );
+    }
+    for rule in [
+        "@keyframesfade { to { opacity: 1 } }",
+        "@keyframes FADE { to { opacity: 1 } }",
+    ] {
+        assert!(
+            !is_ink_in_the_middle(&format!(
+                r##"<style>{rule} .late {{ opacity: 0; animation: fade 0.3s forwards }}</style><rect class="late" width="40" height="40"/>"##
+            )),
+            "{rule}"
+        );
+    }
+}

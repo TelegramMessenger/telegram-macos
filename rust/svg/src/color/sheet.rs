@@ -103,11 +103,15 @@ impl Rules {
                 }
                 index += 1;
             }
-            if let Some(name) = head.strip_prefix(b"@keyframes") {
+            let keyframes = b"@keyframes";
+            if let Some(name) = head.get(keyframes.len()..).filter(|rest| {
+                head[..keyframes.len()].eq_ignore_ascii_case(keyframes)
+                    && rest.first().is_some_and(|&byte| is_space(byte))
+            }) {
                 let (skipped, name) = trimmed(name);
                 let frames = &sheet[brace + 1..if depth == 0 { index - 1 } else { index }];
                 if let Some(opacity) = last_opacity(frames) {
-                    ends.push((place.part(start + b"@keyframes".len() + skipped, name), opacity));
+                    ends.push((place.part(start + keyframes.len() + skipped, name), opacity));
                 }
                 if ends.len() > MOST_RULES {
                     return Err(Error::Refused);
@@ -230,13 +234,16 @@ fn last_opacity(frames: &[u8]) -> Option<f32> {
         let Some(brace) = find_byte(frame, 0, b'{') else {
             continue;
         };
-        let is_the_end = |key: &[u8]| matches!(trimmed(key).1, b"to" | b"100%");
+        let is_the_end = |key: &[u8]| {
+            let key = trimmed(key).1;
+            key.eq_ignore_ascii_case(b"to") || key == b"100%"
+        };
         if !frame[..brace].split(|&byte| byte == b',').any(is_the_end) {
             continue;
         }
         for part in frame[brace + 1..].split(|&byte| byte == b';') {
             if let Some(colon) = find_byte(part, 0, b':')
-                && trimmed(&part[..colon]).1 == b"opacity"
+                && trimmed(&part[..colon]).1.eq_ignore_ascii_case(b"opacity")
             {
                 last = fraction(trimmed(&part[colon + 1..]).1).or(last);
             }
