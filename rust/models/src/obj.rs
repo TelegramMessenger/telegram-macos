@@ -45,7 +45,7 @@ fn logical_line(cursor: &mut ByteCursor, joined: &mut Vec<u8>) -> Option<Logical
     let bytes = cursor.bytes;
     let mut comment = None;
     let first = cursor.line_with_comment(&mut comment)?;
-    if !first.is_empty() && bytes[first.end - 1] == b'\\' {
+    if comment.is_none() && !first.is_empty() && bytes[first.end - 1] == b'\\' {
         joined.clear();
         joined.extend_from_slice(&bytes[first]);
         while joined.last() == Some(&b'\\')
