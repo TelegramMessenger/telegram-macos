@@ -7,11 +7,13 @@ meta closeButton = true
 meta returnKey = "primary"
 meta analytics = "settings.folders.sharing"
 meta ready = "data"
+meta widthState = "pageWidth"
 meta host = "ChatListUI.FolderLinkBinding"
 requires account
 
 import "./chatlist.shared.loom"
 import folders
+import text
 import time
 import ui
 import "telegram:refusals"
@@ -27,6 +29,7 @@ state button = ["enabled": false]
 state pending = false
 state deleting = false
 state seenEligible = []
+state pageWidth = 340
 state unsaved = false from ui.unsaved(hasDraft())
 
 func hasDraft() = !deleting && link != nil && (draftTitle != (link.title ?? "") || count(selectionOverrides) > 0)
@@ -46,6 +49,7 @@ func disabledNotice(p) = l10n(!includedIds[p.id] ? "ShareFolder.Status.Disallowe
     p.kind == "bot" ? "ShareFolder.Status.Disallowed.Alert.Bot" :
     p.kind == "user" ? "ShareFolder.Status.Disallowed.Alert.PrivateChats" :
     p.kind == "channel" ? "ShareFolder.Status.Disallowed.Alert.Channel" : "ShareFolder.Status.Disallowed.Alert.Group")
+func rowHeight(p) = text.measure(status(p), 13)[0] > pageWidth - 2 * pageInset - 108 ? 66 : 50
 
 on appear() {
     seenEligible = seenEligible + filter(eligibleIds(), id => !contains(seenEligible, id))
@@ -248,10 +252,14 @@ InfoColumn(ready: data.ready, bottom: 20, blocks: [
             FolderSelectHeader(title: showToggle || count(eligible) > 0 ? caption : l10n("ShareFolder.Header.Empty.Title"), showToggle: showToggle,
                 toggleTitle: l10n(allSelected(editable, selected) ? "ShareFolder.DeselectAll" : "ShareFolder.SelectAll"))
             if peerCount > 0 {
-                LazySection(items: eligible + filterEq(data.peers, "eligible", false), height: 50, inset: 80) {
-                    slot row(peer, index) {
-                        PeerRow(id: peer.id, title: peer.title, avatar: "peer:" + peer.id, status: status(peer),
-                            enabled: peer.eligible || contains(selected, peer.id), select: "left", picked: contains(selected, peer.id), passLeft: true)
+                let peers = eligible + filterEq(data.peers, "eligible", false)
+                Card(trailing: 0) {
+                    List(spacing: 0) {
+                        for peer, i in peers key peer.id {
+                            PeerRow(id: peer.id, title: peer.title, avatar: "peer:" + peer.id, status: status(peer), height: rowHeight(peer),
+                                enabled: peer.eligible || contains(selected, peer.id), select: "left", picked: contains(selected, peer.id), passLeft: true)
+                            if i < peerCount - 1 { RowSeparator(inset: 80) } else { Spacer().frame(height: 1) }
+                        }.rowHeight(rowHeight(peer))
                     }
                 }
             }

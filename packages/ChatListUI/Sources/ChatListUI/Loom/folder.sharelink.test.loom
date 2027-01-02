@@ -214,3 +214,19 @@ test "edits are ignored while a delete of a folder link waits for its answer" {
     expectCall("ui.done", args: ["deleted"], count: 1)
     expectCall("ui.success", count: 0)
 }
+
+test "the reason a chat cannot be shared takes a second line in the window of the app" {
+    scenario("french")
+    expect(element("101").frame.height == 49)
+    expect(element("104").frame.height == 65)
+}
+
+test "a jump to the end of a long folder shows its last chats" {
+    scenario("french")
+    set(includedIds: jsonParse("{\"u" + join(range(1, 51), "\":true,\"u") + "\":true}"),
+        data: ["ready": true, "peers": jsonParse("[{\"id\":\"g" + join(range(1, 51), "\",\"title\":\"Chat\",\"eligible\":true,\"kind\":\"group\"},{\"id\":\"g") + "\",\"title\":\"Chat\",\"eligible\":true,\"kind\":\"group\"},{\"id\":\"u" + join(range(1, 51), "\",\"title\":\"Chat\",\"eligible\":false,\"kind\":\"user\"},{\"id\":\"u") + "\",\"title\":\"Chat\",\"eligible\":false,\"kind\":\"user\"}]")])
+    scroll(100000)
+    expect(element("u49").visible && element("u50").visible)
+    expect(element("u50").frame.y - element("u49").frame.y == 66)
+    expect(element("u50").frame.y > 600)
+}

@@ -40,7 +40,7 @@ component PeerRow(id, avatar, title, status = "", statusColor = "secondary", val
                 if paidStars > 0 { ZStack { ZStack(alignment: .topLeading) { PaidStarsBadge(text: compact(paidStars)) }.frame(height: 16) }.padding(leading: 4) }
             }
             if status != "" {
-                if statusImage != "" { HStack(spacing: 0, alignment: .top) { ZStack { Image(statusImage) }.padding(top: 2, trailing: 4); Text(status).font(size: 13).color(enabled ? statusInk : "secondary").lineLimit(1) } } else { Text(status).font(size: 13).color(enabled ? statusInk : "secondary").lineLimit(1) }
+                if statusImage != "" { HStack(spacing: 0, alignment: .top) { ZStack { Image(statusImage) }.padding(top: 2, trailing: 4); Text(status).font(size: 13).color(enabled ? statusInk : "secondary").lineLimit(1) } } else { Text(status).font(size: 13).color(enabled ? statusInk : "secondary").lineLimit(height < 66 ? 1 : 2) }
             }
         }.padding(leading: photo >= 42 ? 16 : 12)
         Spacer()

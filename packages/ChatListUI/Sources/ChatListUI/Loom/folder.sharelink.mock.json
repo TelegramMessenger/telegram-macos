@@ -25,6 +25,7 @@
       {"id": "104", "title": "Anna Petrova", "eligible": false, "kind": "user"},
       {"id": "105", "title": "Helper Bot", "eligible": false, "kind": "bot"}
     ]}}}},
+    "french": {"width": 340, "strings": {"ShareFolder.Status.Disallowed.PrivateChats": "vous ne pouvez pas partager les échanges en privés"}},
     "empty": {"state": {"link": null}, "libraries": {"folders.linkPeers": {"value": {"ready": true, "peers": []}}}},
     "loading": {"libraries": {"folders.linkPeers": {"value": {"ready": false, "peers": []}}}},
     "deletedTwice": {"libraries": {"folders.deleteLink": {"sequence": [{"value": "deleted", "delayMs": 45000}, {"error": "error", "delayMs": 45000}]}}},
