@@ -432,6 +432,18 @@ fn a_scheme_in_a_query_or_fragment_does_not_hide_a_telegram_host() {
     ] {
         assert_eq!(telegram_address(link), address, "{link}");
     }
+    assert_eq!(
+        without_subdomain("alice.t.me/share/url?url=https://example.com", Some("alice.t.me"), true).as_deref(),
+        Some("https://t.me/alice/share/url?url=https://example.com")
+    );
+    assert_eq!(
+        without_subdomain("alice.t.me?next=https://example.com", Some("alice.t.me"), true).as_deref(),
+        Some("https://t.me/alice?next=https://example.com")
+    );
+    assert_eq!(
+        without_subdomain("alice.t.me#https://example.com", Some("alice.t.me"), true).as_deref(),
+        Some("https://t.me/alice#https://example.com")
+    );
 }
 
 #[test]
