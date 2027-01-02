@@ -1,42 +1,37 @@
 import Foundation
 import TelegramRust
 
-struct CanvasTransform: Equatable, Sendable {
-    let width: Double
-    let height: Double
-    let radians: Double
-    private let originalWidth: Double
-    private let originalHeight: Double
+struct EditImageCanvasTransform {
+    let size: CGSize
+    let radians: CGFloat
+    private let original: CGSize
     private let flipped: Bool
-    private let cosine: Double
-    private let sine: Double
+    private let cosine: CGFloat
+    private let sine: CGFloat
 
-    init(width: Double, height: Double, angle: Double, flipped: Bool) {
+    init(size: CGSize, angle: CGFloat, flipped: Bool) {
         let radians = angle * .pi / 180
         let cosine = cos(radians)
         let sine = sin(radians)
         self.radians = radians
-        originalWidth = width
-        originalHeight = height
+        original = size
         self.flipped = flipped
         self.cosine = cosine
         self.sine = sine
-        self.width = abs(width * cosine) + abs(height * sine)
-        self.height = abs(width * sine) + abs(height * cosine)
+        self.size = CGSize(width: abs(size.width * cosine) + abs(size.height * sine),
+                           height: abs(size.width * sine) + abs(size.height * cosine))
     }
 
-    func apply(x: Double, y: Double) -> (x: Double, y: Double) {
-        let centeredX = (flipped ? originalWidth - x : x) - originalWidth / 2
-        let centeredY = y - originalHeight / 2
-        return (
-            centeredX * cosine - centeredY * sine + width / 2,
-            centeredX * sine + centeredY * cosine + height / 2
-        )
+    func apply(_ point: CGPoint) -> CGPoint {
+        let centeredX = (flipped ? original.width - point.x : point.x) - original.width / 2
+        let centeredY = point.y - original.height / 2
+        return CGPoint(x: centeredX * cosine - centeredY * sine + size.width / 2,
+                       y: centeredX * sine + centeredY * cosine + size.height / 2)
     }
 }
 
 enum CanvasVectorGeometry {
-    private static func flatPoints(_ points: [(x: Double, y: Double)], prefix: [Double] = []) -> [Double] {
+    private static func flatPoints(_ points: [CGPoint], prefix: [Double] = []) -> [Double] {
         var flat = prefix
         flat.reserveCapacity(prefix.count + points.count * 2)
         for point in points {
@@ -46,20 +41,20 @@ enum CanvasVectorGeometry {
         return flat
     }
 
-    static func arrowHead(points: [(x: Double, y: Double)], lineWidth: Double, canvasWidth: Double, canvasHeight: Double) -> [(x: Double, y: Double)]? {
+    static func arrowHead(points: [CGPoint], lineWidth: Double, canvasSize: CGSize) -> [CGPoint]? {
         guard points.count >= 3 else { return nil }
-        let input = flatPoints(points, prefix: [lineWidth, canvasWidth, canvasHeight])
+        let input = flatPoints(points, prefix: [lineWidth, canvasSize.width, canvasSize.height])
         var out = [Double](repeating: 0, count: 6)
         guard telegram_canvas_strokes_arrow_head(0, input, input.count * 8, &out, 48) == TELEGRAM_RUST_DONE else { return nil }
-        return [(x: out[0], y: out[1]), (x: out[2], y: out[3]), (x: out[4], y: out[5])]
+        return [CGPoint(x: out[0], y: out[1]), CGPoint(x: out[2], y: out[3]), CGPoint(x: out[4], y: out[5])]
     }
 
-    static func markerBrushAlpha(alpha: Double, weight: Double) -> Double {
+    static func markerBrushAlpha(alpha: CGFloat, weight: CGFloat) -> CGFloat {
         let step = max(1.0, weight / 16.0)
         return min(1.0, alpha / max(1.0, weight / step) * 5.5)
     }
 
-    static func markerStamps(points: [(x: Double, y: Double)], weight: Double) -> [(x: Double, y: Double)] {
+    static func markerStamps(points: [CGPoint], weight: Double) -> [CGPoint] {
         guard !points.isEmpty else { return [] }
         let input = flatPoints(points)
         var out = [Double](repeating: 0, count: 1 + max(64, points.count * 12) * 2)
@@ -69,6 +64,6 @@ enum CanvasVectorGeometry {
             out = [Double](repeating: 0, count: 1 + count * 2)
             guard telegram_canvas_strokes_marker_stamps(weight.bitPattern, input, input.count * 8, &out, out.count * 8) == TELEGRAM_RUST_DONE else { return [] }
         }
-        return (0 ..< count).map { (x: out[1 + $0 * 2], y: out[2 + $0 * 2]) }
+        return (0 ..< count).map { CGPoint(x: out[1 + $0 * 2], y: out[2 + $0 * 2]) }
     }
 }

@@ -26,8 +26,6 @@ func addVerification(kind, limit) {
         "field": ["placeholderKey": "BotVerification.Verify.Placeholder", "limit": limit, "emoji": true, "rich": true]]
 }
 
-func verificationNotice(d) = d.removing ? l10n("BotVerification.Removed", d.title) : l10n("BotVerification.Added", d.title)
-
 func verificationDraft(d) = [
     "description": d.text == "" ? nil : d.text,
     "entities": d.text == "" ? [] : d.entities,
@@ -39,7 +37,6 @@ func blockConfirmation(d) = d.blocked ? [
 ] : ["confirm": false]
 
 on verification(data) { result = verificationPrompt(data) }
-on verificationNotice(data) { result = verificationNotice(data) }
 on verificationDraft(data) { result = verificationDraft(data) }
 on block(data) { result = blockConfirmation(data) }
 

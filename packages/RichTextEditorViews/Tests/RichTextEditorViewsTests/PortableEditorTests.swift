@@ -77,8 +77,8 @@ final class PortableEditorTests: AppKitTestCase {
         let canvas = makeCanvas([para("p", "A long line of text")])
         canvas.selectedGlobalRange = (canvas.boxes[0].textStart + 2, canvas.boxes[0].textStart + 15)
         canvas.setBlocks([para("q", "ab")], width: 320)
-        XCTAssertLessThan(canvas.documentSizeValue, 15)
-        XCTAssertLessThanOrEqual(max(canvas.anchor, canvas.head), canvas.documentSizeValue)
+        XCTAssertLessThan(canvas.documentSize, 15)
+        XCTAssertLessThanOrEqual(max(canvas.anchor, canvas.head), canvas.documentSize)
     }
 
     func testOnlyAMovedCaretIsReported() {

@@ -63,7 +63,7 @@ public struct ChatHeaderInputs {
             header.cachedData = view.cachedData
             header.threadInfo = topic
             header.isGeneralTopicClosed = isGeneralTopicClosed
-            header.translateState = translate.map(ChatPresentationInterfaceState.TranslateState.init)
+            header.translateState = translate?.header
             header.sendAsPeers = sendAsPeers
             header.peer = isDisguised ? (peer as? TelegramChannel).map(hiddenChatsStrangerChannel) ?? peer : peer
             header.mainPeer = isDisguised ? (mainPeer as? TelegramChannel).map(hiddenChatsStrangerChannel) ?? mainPeer : mainPeer

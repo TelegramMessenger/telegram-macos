@@ -23,8 +23,9 @@ final class EditedAvatarVideo {
     private let url: URL
 
     init?(path: String) {
-        guard let session = Platform.current.makeVideoEditSession(url: URL(fileURLWithPath: path)),
-              canStartAvatarVideo(duration: session.duration) else { return nil }
+        let url = URL(fileURLWithPath: path)
+        guard let session = Platform.current.makeVideoEditSession(url: url),
+              session.duration.isFinite, EditedAvatarVideoRange(duration: min(session.duration, 10)) != nil else { return nil }
         guard let geometry = EditedAvatarVideoGeometry(naturalSize: session.naturalSize, transform: session.transform),
               let composition = Self.composition(session, geometry),
               session.configurePlayback(composition: composition) else { return nil }
@@ -32,7 +33,7 @@ final class EditedAvatarVideo {
         self.geometry = geometry
         self.duration = session.duration
         self.renderSize = geometry.size
-        self.url = URL(fileURLWithPath: path)
+        self.url = url
     }
 
     func playerLayer() -> LoomHostedLayer? { (session.playbackLayer() as? LoomHostLayer).map(EditedAvatarVideoLayer.init) }
@@ -64,8 +65,7 @@ final class EditedAvatarVideo {
         guard let composition = composition(crop), let range = range(trim, keyFrame: frame),
               let time = PlatformVideoTime(ticks: range.thumbnailTicks, timescale: EditedAvatarVideoRange.timescale),
               let selection = geometry.selection(crop.rect, viewSize: crop.size) else { return nil }
-        let scale = Double(EditedAvatarVideoRange.timescale)
-        var spec = EditVideoRenderSpec(url: url, trimStart: Double(range.startTicks) / scale, trimEnd: Double(range.endTicks) / scale, isMuted: true)
+        var spec = EditVideoRenderSpec(url: url, trimStart: range.start, trimEnd: range.end, isMuted: true)
         (spec.crop, spec.quality, spec.maximumBytes, spec.maximumSide) = (selection, .medium, avatarVideoMaximumBytes, editedAvatarMaximumSide)
         return Signal { [session] subscriber in
             let files = AvatarVideoFiles()

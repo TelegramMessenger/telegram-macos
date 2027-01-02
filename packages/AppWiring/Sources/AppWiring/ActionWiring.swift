@@ -61,7 +61,7 @@ public enum AppHooks {
         }
         ChatNavigationHooks.requestConferenceCall = { requestOrJoinConferenceCall(context: $0, initialInfo: $1, reference: $2) |> map { _ in } }
         ChatNavigationHooks.selectGroupCallJoiner = { selectGroupCallJoiner(context: $0, peerId: $1, completion: $2, waiting: ambientInlineWait($0.window, bound: true)) }
-        ChatNavigationHooks.openJoinChatBotWebView = { openJoinChatBotWebView(context: $0, botId: $1, url: $2, queryId: $3, joinedPeerId: $4, analyticsContext: $5) }
+        ChatNavigationHooks.openJoinChatBotWebView = openJoinChatBotWebView
     }
 
     public static func installMedia(_ account: @escaping () -> (any AppAccountContext)?) {

@@ -70,7 +70,7 @@ final class CanvasMediaBlockTests: AppKitTestCase {
             para("b", "Below"),
         ])
         let tree = DocumentTree.build(from: doc)
-        XCTAssertEqual(v.documentSizeValue, DocumentTree.documentSize(doc))
+        XCTAssertEqual(v.documentSize, DocumentTree.documentSize(doc))
         XCTAssertEqual(img.textStart, PositionResolver.globalPosition(of: .caption(BlockID("img")), offset: 0, in: tree))
 
         let snap = v.currentModelBlocks()

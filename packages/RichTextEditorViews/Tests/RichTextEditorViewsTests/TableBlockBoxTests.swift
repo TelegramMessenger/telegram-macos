@@ -24,7 +24,7 @@ final class TableBlockBoxTests: AppKitTestCase {
         let v = makeCanvas([para("top", "Top"), .table(table2x2()), para("bot", "Bot")], width: 320, height: 600)
         let doc = Document(blocks: v.currentBlocks())
         let tree = DocumentTree.build(from: doc)
-        XCTAssertEqual(v.documentSizeValue, DocumentTree.documentSize(doc))
+        XCTAssertEqual(v.documentSize, DocumentTree.documentSize(doc))
         for id in ["ap", "bp", "cp", "dp"] {
             XCTAssertEqual(region(v, .paragraph(BlockID(id)))?.globalStart, PositionResolver.globalPosition(of: .paragraph(BlockID(id)), offset: 0, in: tree))
         }

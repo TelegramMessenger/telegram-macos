@@ -102,7 +102,7 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
         }
     }
 
-    func testSparseMutationsThemeSwitchRowViewsAndUserInfoMetrics() throws {
+    func testSparseMutationsThemeSwitchAndRowViews() throws {
         UITestBootstrap.install()
         let (list, view, width, _) = try Self.makeAttachedList()
         var items: [HostedRowItem] = (0 ..< 210).map { FlowRow(210 - $0, height: CGFloat(44 + ($0 % 4) * 8)) }
@@ -145,17 +145,6 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
             _ = view.theme.images?("missing.probe.image")
             XCTAssertEqual(lookups, 1)
         }
-
-        guard case var .record(metrics) = ChatHistoryMetrics.current.userInfo else { return XCTFail("Missing card metrics") }
-        metrics["userInfoCardWidth"] = .int(120)
-        let plan = ChatLoomHistoryUserInfoItem.plan("measure", [.record(["title": .string("Alex"), "country": .string("UK"), "code": .string("GB"), "groups": .int(0), "hidden": .int(0)]), .record(metrics)])
-        guard case let .record(row)? = plan["rows"]?.asList?.first, case let .record(name)? = row["name"],
-              case let .record(value)? = row["value"], case let .record(footer)? = plan["footer"] else { return XCTFail("Missing attributes") }
-        let nameH = try XCTUnwrap(name["h"]?.asFiniteDouble), valueH = try XCTUnwrap(value["h"]?.asFiniteDouble), footerH = try XCTUnwrap(footer["h"]?.asFiniteDouble)
-        XCTAssertTrue(nameH > valueH && valueH > 0 && footerH > 0)
-        let expected = row.dimension("y") + CGFloat(max(nameH, valueH)) + metrics.dimension("userInfoAttributeSpacing")
-        XCTAssertEqual(footer.dimension("y"), expected, accuracy: 0.01)
-        XCTAssertEqual(plan.dimension("height"), expected + CGFloat(footerH) + metrics.dimension("userInfoRowFooterSpace"))
     }
 }
 

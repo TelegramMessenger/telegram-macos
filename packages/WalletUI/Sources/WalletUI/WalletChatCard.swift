@@ -1,3 +1,4 @@
+import CurrencyFormat
 import ChatCore
 import Foundation
 import InputDataUI

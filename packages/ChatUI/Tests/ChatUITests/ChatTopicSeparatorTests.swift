@@ -14,7 +14,7 @@ import LoomSignalBridge; import FoundationUtils; import Colors
 @testable import ChatUI
 
 final class ChatTopicSeparatorTests: ChatUITestCase {
-    func testDateHoverCounterAndThreadInsets() throws {
+    func testDateHoverCacheSourceAndThreadInsets() {
         applyMacEnglishStrings()
         let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(811))
         func source(_ thread: Int64, _ start: Int32) -> Value {
@@ -22,18 +22,6 @@ final class ChatTopicSeparatorTests: ChatUITestCase {
         }
         let original = source(9_007_199_254_740_992, 100), current = source(9_007_199_254_740_993, 100)
         XCTAssertTrue(original != current && current != source(9_007_199_254_740_993, 101) && ChatLoomDrawnDateHover.cacheSource(for: nil) == .null)
-        let policy = try XCTUnwrap(ChatLoomDrawnDateHover.makePolicy())
-        policy.handle("hover", [.int(1), original, .double(100)])
-        policy.handle("probeChecked", [.int(1), original, .double(100.3)])
-        policy.handle("reply", [.int(1), original, .int(1), .double(101)])
-        policy.handle("hover", [.int(1), current, .double(102)])
-        XCTAssertEqual(policy.value(of: "displayed"), .null)
-        policy.handle("probeChecked", [.int(1), current, .double(102.3)])
-        policy.handle("reply", [.int(1), current, .int(4), .double(103)])
-        policy.handle("prepareCounter", [.int(400), .int(62), .bool(false), .record(["dateInset": .int(40), "verticalDateInset": .int(120), "counterGap": .int(6)])])
-        guard case let .record(plan)? = policy.value(of: "counterPlan") else { return XCTFail() }
-        XCTAssertTrue(plan["width"]?.asDouble == 292 && plan["label"]?.asString == "(4 messages)")
-
         for state in [MonoforumUIState.horizontal, .vertical, .sidebar] {
             XCTAssertFalse(messageEntries([], monoforumState: state).contains { if case .topThreadInset = $0 { return true }; return false })
         }

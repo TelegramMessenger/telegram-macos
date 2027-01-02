@@ -4,7 +4,7 @@ import XCTest
 @testable import LoomUI
 import LoomTelegram
 
-extension SelectionControlsTests {
+final class SelectionControlsTests: WindowTestCase {
     private struct SwitchPaint {
         let track: CALayer, knob: CALayer
         var lifted: Bool { knob.bounds.height > track.bounds.height }
@@ -23,7 +23,7 @@ extension SelectionControlsTests {
     }
 
     func testSwitchMatchesSwitchViewGeometry() throws {
-        let view = try makeView("state on = false\nVStack { Switch(on: on).id(\"s\") }")
+        let view = try makeButtonTestView("state on = false\nVStack { Switch(on: on).id(\"s\") }", size: CGSize(width: 300, height: 200))
         let toggle = try firstElement(view, .toggle)
         let layer = try switchPaint(view)
         let bounds = view.rect(of: toggle)
@@ -37,7 +37,7 @@ extension SelectionControlsTests {
     }
 
     func testSwitchSettlesWithSwitchMotionSpring() throws {
-        let view = try makeView("state on = false\nVStack { Switch(on: on).id(\"s\") }")
+        let view = try makeButtonTestView("state on = false\nVStack { Switch(on: on).id(\"s\") }", size: CGSize(width: 300, height: 200))
         let layer = try switchPaint(view)
         XCTAssertNil(layer.knob.animation(forKey: "switchPosition"))
         view.setAndUpdate("on", .bool(true))
@@ -54,7 +54,7 @@ extension SelectionControlsTests {
     }
 
     func testPressLiftsTheThumbAndReleaseSettles() throws {
-        let view = try makeView("state on = false\nVStack { Switch(on: on).id(\"s\").onTap { on = !on } }")
+        let view = try makeButtonTestView("state on = false\nVStack { Switch(on: on).id(\"s\").onTap { on = !on } }", size: CGSize(width: 300, height: 200))
         let toggle = try firstElement(view, .toggle)
         let layer = try switchPaint(view)
         defer { view.cancelPress() }
@@ -74,7 +74,7 @@ extension SelectionControlsTests {
     }
 
     func testDragMovesTheThumbAndSnapsAtTheMiddle() throws {
-        let view = try makeView("state on = false\nstate taps = 0\nVStack { Switch(on: on).id(\"s\").onTap { on = !on; taps = taps + 1 } }")
+        let view = try makeButtonTestView("state on = false\nstate taps = 0\nVStack { Switch(on: on).id(\"s\").onTap { on = !on; taps = taps + 1 } }", size: CGSize(width: 300, height: 200))
         let toggle = try firstElement(view, .toggle)
         let layer = try switchPaint(view)
         send(.leftMouseDown, view, toggle)
@@ -108,7 +108,7 @@ extension SelectionControlsTests {
 
     func testDraggedSwitchStaysForALaterAnswerAndReturnsWhenControlled() throws {
         for controlled in [false, true] {
-            let view = try makeView("state on = false\nVStack { Toggle(value: on).id(\"s\").controlled(\(controlled)).onTap { } }")
+            let view = try makeButtonTestView("state on = false\nVStack { Toggle(value: on).id(\"s\").controlled(\(controlled)).onTap { } }", size: CGSize(width: 300, height: 200))
             let toggle = try firstElement(view, .toggle)
             let layer = try switchPaint(view)
             send(.leftMouseDown, view, toggle)
@@ -121,7 +121,7 @@ extension SelectionControlsTests {
     }
 
     func testEscapeCancelsAPress() throws {
-        let view = try makeView("state on = false\nVStack { Switch(on: on).id(\"s\").onTap { on = !on } }")
+        let view = try makeButtonTestView("state on = false\nVStack { Switch(on: on).id(\"s\").onTap { on = !on } }", size: CGSize(width: 300, height: 200))
         let toggle = try firstElement(view, .toggle)
         let layer = try switchPaint(view)
         send(.leftMouseDown, view, toggle)
@@ -147,7 +147,7 @@ extension SelectionControlsTests {
     }
 
     func testSwitchOffAndDisabledTracksFollowTheirTints() throws {
-        let view = try makeView("state on = false\nstate enabled = true\nVStack { Toggle(value: on).id(\"switch\").tint(\"#0000ff\").offTint(\"#ff0000\").disabledTint(\"#00ff00\").disabled(!enabled) }")
+        let view = try makeButtonTestView("state on = false\nstate enabled = true\nVStack { Toggle(value: on).id(\"switch\").tint(\"#0000ff\").offTint(\"#ff0000\").disabledTint(\"#00ff00\").disabled(!enabled) }", size: CGSize(width: 300, height: 200))
         let track = try XCTUnwrap(view.attachmentLayers(id: "switch").first)
         XCTAssertGreaterThan(view.attachmentLayers(id: "switch").count, 1)
         func rgb(_ c: CGColor?) -> [Int] { (c?.converted(to: CGColorSpace(name: CGColorSpace.sRGB)!, intent: .defaultIntent, options: nil)?.components ?? []).prefix(3).map { Int(($0 * 255).rounded()) } }
@@ -159,7 +159,7 @@ extension SelectionControlsTests {
     }
 
     func testDisabledSwitchDoesNotLift() throws {
-        let view = try makeView("VStack { Switch(on: true, enabled: false).id(\"switch\").onTap { } }")
+        let view = try makeButtonTestView("VStack { Switch(on: true, enabled: false).id(\"switch\").onTap { } }", size: CGSize(width: 300, height: 200))
         let toggle = try firstElement(view, .toggle)
         let thumb = try XCTUnwrap(view.attachmentLayers(id: "switch").dropFirst().last)
         send(.leftMouseDown, view, toggle)
@@ -169,7 +169,7 @@ extension SelectionControlsTests {
     }
 
     func testCheckboxRunsTheSelectionCircleMotion() throws {
-        let view = try makeView("state on = false\nstate show = true\nVStack { if show { Checkbox(selected: on, selectedImage: \"a\", unselectedImage: \"b\").id(\"c\") } }")
+        let view = try makeButtonTestView("state on = false\nstate show = true\nVStack { if show { Checkbox(selected: on, selectedImage: \"a\", unselectedImage: \"b\").id(\"c\") } }", size: CGSize(width: 300, height: 200))
         let images = view.elements(where: { $0.kind == .image })
         XCTAssertEqual(images.count, 1)
         let box = try XCTUnwrap(images.first)
@@ -212,7 +212,7 @@ extension SelectionControlsTests {
     }
 
     func testCheckboxIsOneLayerAndSkipsFullPaint() throws {
-        let view = try makeView("state on = false\nstate show = true\nVStack { if show { Checkbox(selected: on, selectedImage: \"a\", unselectedImage: \"b\").padding(top: 2).frame(width: 22, height: 24).opacity(0.7).id(\"c\") } }")
+        let view = try makeButtonTestView("state on = false\nstate show = true\nVStack { if show { Checkbox(selected: on, selectedImage: \"a\", unselectedImage: \"b\").padding(top: 2).frame(width: 22, height: 24).opacity(0.7).id(\"c\") } }", size: CGSize(width: 300, height: 200))
         let e = try firstElement(view, .image)
         let layer = try XCTUnwrap(view.attachmentLayer(id: "c"))
         let mark = try XCTUnwrap(layer.sublayers?.first)

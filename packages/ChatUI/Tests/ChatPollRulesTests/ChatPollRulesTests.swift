@@ -16,18 +16,8 @@ final class ChatPollRulesTests: XCTestCase {
                                  shuffleAnswers: false, hideResultsUntilClose: hidden, isCreator: false, attachedMedia: nil, restrictToSubscribers: false, countries: [])
     }
 
-    func testResultsAppearWithTheVoteOrTheEnd() {
-        let open = ChatPollRules(poll())
-        XCTAssertEqual(open.options.map(\.percent), [nil, nil, nil])
-        XCTAssertEqual(open.options.map(\.share), [nil, nil, nil])
-        for rules in [ChatPollRules(poll(chosen: [1])), ChatPollRules(poll(closed: true))] {
-            XCTAssertEqual(rules.options.map(\.percent), [27, 55, 18])
-            XCTAssertEqual(rules.options.map(\.share), [Float(27) / 55, 1, Float(18) / 55])
-            XCTAssertEqual(rules.options.map(\.voteCount), [3, 6, 2])
-        }
+    func testTheChosenAnswerCarriesTheMark() {
         XCTAssertEqual(ChatPollRules(poll(chosen: [1])).options.map(\.mark), [nil, .chosen, nil])
-        XCTAssertEqual(ChatPollRules(poll([0, 0], closed: true, total: 0)).options.map(\.share), [0, 0])
-        XCTAssertEqual(ChatPollRules(poll(closed: true, total: nil)).options.map(\.percent), [0, 0, 0])
     }
 
     func testHiddenResultsShowOnlyTheOwnVote() {

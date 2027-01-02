@@ -22,7 +22,7 @@ final class CanvasMarkedTextTests: AppKitTestCase {
     }
 
     private func text(_ view: DocumentCanvasSession) -> String {
-        view.text(inGlobalRange: 0, view.documentSizeValue)
+        view.text(inGlobalRange: 0, view.documentSize)
     }
 
     private func mark(_ string: String, in view: DocumentCanvasSession, selection: NSRange? = nil, replacement: NSRange? = nil) {

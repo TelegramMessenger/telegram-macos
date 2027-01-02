@@ -76,15 +76,6 @@ final class VideoAvatarCommandTests: XCTestCase {
         XCTAssertNil(command("playback", [0.2, 0.6, .number(-.infinity), false]))
     }
 
-    func testAPreviewThatDoesNotAnimateIsDoneAtOnce() {
-        XCTAssertEqual(VideoAvatarPreviewReply.received(images: true, animated: true), [.ready(animated: true)])
-        XCTAssertEqual(VideoAvatarPreviewReply.received(images: true, animated: false), [.ready(animated: false), .done(success: true)])
-        XCTAssertEqual(VideoAvatarPreviewReply.received(images: false, animated: true), [.done(success: false)])
-        XCTAssertEqual(VideoAvatarPreviewReply.ready(animated: true).event.name, "previewReady")
-        XCTAssertEqual(VideoAvatarPreviewReply.done(success: true).event.name, "previewDone")
-        XCTAssertFalse(VideoAvatarPreviewReply.done(success: false).event.flag)
-    }
-
     func testOnlyTheLatestRequestOfEachKindCounts() throws {
         var requests = VideoAvatarRequests()
         XCTAssertFalse(requests.isLatest(0, .preview))

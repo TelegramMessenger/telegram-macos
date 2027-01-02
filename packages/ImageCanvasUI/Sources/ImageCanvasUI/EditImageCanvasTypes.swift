@@ -47,10 +47,6 @@ public final class EditImageDrawTouch: Equatable {
     func addPoint(_ point: NSPoint) {
         self.lines.append(point)
     }
-
-    func copy() -> EditImageDrawTouch {
-        return EditImageDrawTouch(action: action, lines: lines, canvasSize: canvasSize, color: color, width: width)
-    }
 }
 
 public struct EditImageCanvasOptions {

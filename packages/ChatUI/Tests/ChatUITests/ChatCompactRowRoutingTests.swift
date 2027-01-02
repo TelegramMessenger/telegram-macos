@@ -133,7 +133,7 @@ extension ChatHistoryMediaModeTests {
 
             let doc = localTestFile(41, mime: "application/pdf", attributes: [.FileName(fileName: "report.pdf")])
             let captioned = bubbleMessage(id: 8, flags: [.Incoming], peer: peer, author: peer, media: [doc]).withUpdatedText("the quarterly report")
-            let additional = MessageEntryAdditionalData(highlightFoundText: .init(query: "quarterly", isMessage: true))
+            let additional = MessageEntryAdditionalData(highlightFoundText: "quarterly")
             XCTAssertTrue(ChatCompactChrome.admitsLog(additional, interaction: interaction))
             XCTAssertNotNil(ChatCompactAttachmentItem.make(CGSize(width: 460, height: 0), entry: .MessageEntry(captioned, captioned.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, additional)), interaction: interaction, presentation: theme))
             let caption = ChatCompactCaption.Text(spans: ChatTextSpans("the quarterly report", color: theme.colors.text, font: .normal(.text)))

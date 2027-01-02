@@ -226,13 +226,7 @@ enum ChatCompactForward {
             if case .Full = itemType {
                 kind = "full"
             } else {
-                switch forwardType {
-                case .FullHeader?: kind = "full"
-                case .ShortHeader?: kind = "short"
-                case .Inside?: kind = "inside"
-                case .Bottom?: kind = "bottom"
-                case nil: kind = nil
-                }
+                kind = forwardType?.rawValue
             }
             let text = ChatTextSpans(segments: [
                 .init(title, font: forward.author == nil && forward.source?.isChannel != true ? .normal(.text) : .medium(.text), link: link),

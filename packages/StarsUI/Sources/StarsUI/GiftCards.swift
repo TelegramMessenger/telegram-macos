@@ -66,10 +66,6 @@ public struct GiftCardAsset: Equatable {
     var nativeProfileGift: ProfileGiftsContext.State.StarGift?
     var nativeStarUniqueGift: StarGift.UniqueGift?
 
-    var gift: StarGift? {
-        nativeStarUniqueGift.map(StarGift.unique) ?? nativeStarGift.map(StarGift.generic) ?? nativeProfileGift?.gift
-    }
-
     static func initialize(_ option: StarGift.Gift, preview: Bool = false) -> Self {
         .init(file: option.file, preview: preview, nativeStarGift: option)
     }

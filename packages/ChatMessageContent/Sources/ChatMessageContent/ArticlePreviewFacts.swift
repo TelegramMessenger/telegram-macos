@@ -145,10 +145,8 @@ extension InstantPageV2Layout {
                 fields = ["kind": "quote", "ink": b.color.articleColor, "bar": .double(b.barWidth), "rtl": .bool(b.rtl),
                           "icon": .bool(b.drawsIcon), "radius": .double(b.backgroundCornerRadius), "index": b.disclosure.map { .int($0.index) } ?? .null,
                           "expanded": b.disclosure.map { .bool($0.isExpanded) } ?? .null]
-            case let .shape(b):
-                switch b.kind {
-                case let .roundedRect(radius): fields = ["kind": "rect", "ink": b.color.articleColor, "radius": .double(radius)]
-                }
+            case let .shape(b, radius):
+                fields = ["kind": "rect", "ink": b.color.articleColor, "radius": .double(radius)]
             case let .pullQuoteMark(b):
                 fields = ["kind": "mark", "ink": b.color.articleColor, "open": .bool(b.kind == .open)]
             case let .details(b):

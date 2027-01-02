@@ -35,27 +35,6 @@ func walletFiatRates(_ walletState: WalletContext.State) -> Value {
 public enum WalletTonConnectSubject: Equatable {
     case connection(WalletContext.TonConnectRequest)
     case operation(WalletContext.TonConnectOperationRequest)
-
-    var applicationName: String {
-        switch self {
-        case let .connection(request): return request.applicationName
-        case let .operation(request): return request.applicationName
-        }
-    }
-
-    var domain: String {
-        switch self {
-        case let .connection(request): return request.domain
-        case let .operation(request): return request.domain
-        }
-    }
-
-    var icon: WalletTonConnectIcon? {
-        switch self {
-        case let .connection(request): return request.icon
-        case let .operation(request): return request.icon
-        }
-    }
 }
 
 @available(macOS 10.15, *)

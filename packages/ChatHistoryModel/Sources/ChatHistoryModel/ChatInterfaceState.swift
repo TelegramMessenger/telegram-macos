@@ -267,7 +267,7 @@ public enum ChatUnfinishedEdits {
             var shared: Kept?
             var kept = entries.compactMap { entry -> Kept? in
                 guard let account = entry.account else { return nil }
-                guard entry.edit.place == place, account === engine.account else { return entry }
+                guard entry.edit.place == place, account.postbox === engine.account.postbox else { return entry }
                 let isOwned = entry.owners.contains { $0.value === owner }
                 var current = entry
                 current.owners.removeAll { $0.value == nil || $0.value === owner }
@@ -291,7 +291,7 @@ public enum ChatUnfinishedEdits {
     }
 
     static func state(in place: SubmittedEdit.Place?, of engine: TelegramEngine?) -> ChatEditState? {
-        all.with { $0.last { $0.edit.place == place && $0.account === engine?.account }?.edit.edit }
+        all.with { $0.last { $0.edit.place == place && $0.account?.postbox === engine?.account.postbox }?.edit.edit }
     }
 
     public static func store() {

@@ -8,7 +8,6 @@ import PlatformServices; import Colors
 import LoomTelegram
 import LoomUI
 import OnDeviceSpeech
-import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramTheme
@@ -310,18 +309,14 @@ final class ChatHeaderActionsLoomView: ChatHeaderLoomPanelView {
 final class ChatTranslateLoomView: ChatHeaderLoomPanelView {
     override class var screenId: String { "chat.header.translate" }
 
-    static func translation(_ state: ChatPresentationInterfaceState.TranslateState?) -> Value {
-        .record([
-            "targetKey": state.flatMap { Translate.find($0.to) }.map { .string($0.localizationKey) } ?? .null,
-            "originalKey": state?.from.flatMap(Translate.find).map { .string($0.localizationKey) } ?? .null,
-            "translated": .bool(state?.translate == true),
-        ])
-    }
-
     override class func record(_ state: ChatHeaderState, chatInteraction: ChatInteraction) -> Value {
         let actions = theme.icons[.chat_header_translate_actions].backingSize
         return .record([
-            "translation": translation(state.translate),
+            "translation": .record([
+                "targetKey": state.translate.flatMap { Translate.find($0.to) }.map { .string($0.localizationKey) } ?? .null,
+                "originalKey": state.translate.flatMap { Translate.find($0.from) }.map { .string($0.localizationKey) } ?? .null,
+                "translated": .bool(state.translate?.translate == true),
+            ]),
             "actionsWidth": .double(Double(actions.width)),
             "actionsHeight": .double(Double(actions.height)),
             "backingScale": .double(Double(System.backingScale)),

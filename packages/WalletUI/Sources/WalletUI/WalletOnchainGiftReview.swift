@@ -1,10 +1,11 @@
 import ChatModeTypes
 import Foundation
 import CurrencyFormat
-import LoomCore
+import LoomApp
 import TelegramContext
 import TelegramCore
-import LoomUI; import PlatformServices
+import TelegramEngineBackend
+import PlatformServices
 import WalletContext
 import WalletRules
 import InputDataUI
@@ -114,7 +115,7 @@ private func giftWalletReviewAttributes(_ gift: StarGift.UniqueGift) -> [Value] 
         default:
             return nil
         }
-        return .record(["type": .string(type), "name": .string(name), "rarity": walletGiftRarityValue(rarity)])
+        return .record(["type": .string(type), "name": .string(name), "rarity": LoomAppDataAccountBackend.rarity(rarity)])
     }
 }
 

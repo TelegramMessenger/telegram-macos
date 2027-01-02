@@ -154,7 +154,7 @@ open class AccountContextCore<Shared: SharedAccountContextProtocol> {
         mainQueueContextsValue = Atomic(value: AccountMainQueueContexts(engine: engine, window: window))
         engine.feed.resumeEventReporting()
         #if !SHARE
-        peerChannelMemberCategoriesContextsManager = PeerChannelMemberCategoriesContextsManager(engine, account: account)
+        peerChannelMemberCategoriesContextsManager = PeerChannelMemberCategoriesContextsManager(engine)
         starsContext = engine.payments.peerStarsContext()
         tonContext = engine.payments.peerTonContext()
         starsSubscriptionsContext = engine.payments.peerStarsSubscriptionsContext(starsContext: starsContext)

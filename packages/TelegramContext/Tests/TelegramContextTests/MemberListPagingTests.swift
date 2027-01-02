@@ -22,7 +22,7 @@ final class MemberListPagingTests: XCTestCase {
         var cancelled: [Int] = []
         var replies: [([RenderedChannelParticipant]) -> Void] = []
 
-        func loadMoreSignal(count: Int32) -> Signal<[RenderedChannelParticipant], NoError> {
+        func loadMoreSignal() -> Signal<[RenderedChannelParticipant], NoError> {
             let offset = listStateValue.list.count
             return Signal { [weak self] subscriber in
                 self?.offsets.append(offset)

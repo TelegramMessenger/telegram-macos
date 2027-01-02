@@ -75,7 +75,7 @@ public final class GiftCardsLoom: LoomScreenLibrary, LoomPageBackend {
     public func reset() {
         cards = [:]
         records.removeAll()
-        senders?.replacePeers([EnginePeer]().map { $0._asPeer() })
+        senders?.replacePeers([])
     }
 
     public func record<Input: Equatable>(key: String, input: Input, build: () -> Value) -> Value {
@@ -116,7 +116,9 @@ public final class GiftCardsLoom: LoomScreenLibrary, LoomPageBackend {
     public func record(_ option: GiftCardAsset, key: String, surface: PlatformColor? = nil) -> Value {
         let frame = context.flatMap { EmojiFrames.register(file: option.file, context: $0) }
         cards[key] = (frame, option.peer)
-        var fields = CardFields(asset: key, model: frame?.themedKey ?? "", key: key, id: "gift." + key, giftId: option.gift.map { String($0.id) } ?? key,
+        let generic = option.nativeStarGift ?? option.nativeProfileGift?.gift.generic
+        let unique = option.nativeStarUniqueGift ?? option.nativeProfileGift?.gift.unique
+        var fields = CardFields(asset: key, model: frame?.themedKey ?? "", key: key, id: "gift." + key, giftId: (generic?.id ?? unique?.id).map { String($0) } ?? key,
                                 decimal: walletDecimalSeparator, grouping: walletGroupingSeparator, liquid: Platform.current.glass.enabled,
                                 animated: option.file?.isAnimatedSticker == true, payment: option.payment != nil, market: option.nativeStarUniqueGift != nil,
                                 bare: option.nativeStarUniqueGift != nil && !option.showNumber, profile: option.nativeProfileGift != nil,
@@ -124,7 +126,7 @@ public final class GiftCardsLoom: LoomScreenLibrary, LoomPageBackend {
                                 scale: Double(System.backingScale), now: Int(Date().timeIntervalSince1970))
         fields.surface = surface.flatMap { LoomColorHex.clampedSRGB($0.cgColor) }
         fields.toggle = option.selected
-        if let generic = option.gift?.generic {
+        if let generic {
             fields.title = generic.title
             fields.emoji = [generic.file.customEmojiText, generic.file.stickerText].compactMap { $0 }.first { !$0.isEmpty }
             fields.upgrade = generic.upgradeStars != nil
@@ -143,8 +145,7 @@ public final class GiftCardsLoom: LoomScreenLibrary, LoomPageBackend {
                 fields.auctionStart = generic.auctionStartDate.map { Int($0) }
                 fields.lockDate = generic.lockedUntilDate.map { Int($0) }
             }
-        }
-        if let gift = option.gift, let unique = gift.unique {
+        } else if let unique {
             fields.title = unique.title
             fields.number = Int(unique.number)
             fields.collectibleOuter = unique.attributes.lazy.compactMap { attribute -> Int? in
@@ -155,8 +156,7 @@ public final class GiftCardsLoom: LoomScreenLibrary, LoomPageBackend {
                 fields.backdropKey = backdrops.backdrop(backdrop)
                 fields.glassTint = LoomColorHex.clampedSRGB(PlatformColor(rgb: backdrop.colors.center).blended(withFraction: 0.35, of: PlatformColor(rgb: backdrop.colors.edge)).withAlphaComponent(0.85))
             }
-            let listed = option.nativeProfileGift != nil || option.nativeStarUniqueGift != nil
-            fields.tonOnly = listed && unique.resellForTonOnly
+            fields.tonOnly = unique.resellForTonOnly
             if let context, option.nativeProfileGift != nil || option.showNumber {
                 fields.resellStars = unique.resellStars(context).map { Int($0.amount.value) }
             }

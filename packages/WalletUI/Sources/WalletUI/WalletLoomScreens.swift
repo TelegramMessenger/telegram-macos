@@ -30,7 +30,7 @@ public enum WalletLoomScreens {
 
     @available(macOS 10.15, *)
     public static func transferScreen(_ address: String) -> String {
-        WalletContext.transferAddress(from: walletParseRecipient(address).address) == nil ? "wallet.recipient" : "wallet.send"
+        WalletContext.transferAddress(from: LoomTransferLink(address).address) == nil ? "wallet.recipient" : "wallet.send"
     }
 
     @available(macOS 10.15, *)
@@ -187,16 +187,15 @@ public final class WalletHero: LoomBoundLibrary {
 
 @available(macOS 10.15, *)
 public final class WalletPrompt: LoomBoundLibrary {
-    private let prompt: WalletUIAuthorizationPrompt, base: LoomUIEnvironment?
+    private let prompt: LoomLibraries, base: LoomUIEnvironment?
 
     public init?(_ arguments: LoomScreenArguments) {
-        guard let prompt: WalletUIAuthorizationPrompt = arguments.native("prompt") else { return nil }
+        guard let prompt: LoomLibraries = arguments.native("prompt") else { return nil }
         (self.prompt, base) = (prompt, arguments.environment)
     }
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
         screen.environment = base.map(walletLoomEnvironment)
-        screen.state["touchId"] = .bool(prompt.authenticateBiometrics != nil)
-        screen.libraries = prompt.bindings
+        screen.libraries = prompt
     }
 }

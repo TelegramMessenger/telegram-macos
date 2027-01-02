@@ -412,9 +412,9 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
         }))
     }
 
-    private func showFragmentGiftPrice(_ gift: StarGift.UniqueGift, window: PlatformWindow, initialAmount: Int64?, title: String? = nil, isChangingPrice: Bool = false) {
-        var state: [String: Value] = ["changing": .bool(isChangingPrice), "initialAmount": initialAmount.map { .int(Int($0)) } ?? .null]
-        if let title { state["titleKey"] = .string(title) }
+    private func showFragmentGiftPrice(_ gift: StarGift.UniqueGift, window: PlatformWindow, initialAmount: Int64?, listed: Bool? = nil) {
+        let isChangingPrice = listed == true
+        let state: [String: Value] = ["changing": listed.map(Value.bool) ?? .null, "initialAmount": initialAmount.map { .int(Int($0)) } ?? .null]
         LoomScreens.present("stars.fragment_price", context: context, state: state, window: window, onResult: { [weak self, weak window] value in
             guard let amount = value.asInt.map(Int64.init), amount > 0, let self, let window,
                   !isChangingPrice || amount != initialAmount else { return }
@@ -636,9 +636,8 @@ public final class GiftPresentation: LoomBoundLibrary, LoomPageBackend {
                 performOnchainGiftAction(gift, action: .cancel, relist: updatePrice, window: window)
                 return
             }
-            let title = listed ? L.starGift.nftControllerChangePrice : L.starGift.nftControllerListOnBlockchain
             let previous = listed ? gift.resell(.ton)?.amount.value : nil
-            showFragmentGiftPrice(gift, window: window, initialAmount: previous, title: title, isChangingPrice: listed)
+            showFragmentGiftPrice(gift, window: window, initialAmount: previous, listed: listed)
             return
         }
 

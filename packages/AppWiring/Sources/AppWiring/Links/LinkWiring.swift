@@ -82,10 +82,6 @@ public func installLinks(_ links: AppLinks) {
         if case let .tonTransfer(link, _) = parsed, !wallet.transfers(link) { return .nothing }
         return nil
     }
-    installLinkActions()
-}
-
-private func installLinkActions() {
     AppHooks.register(.linkOpen, or: ()) { context, input in
         let (link, window, confirm, analyticsContext, completed, openInfo) = input
         if let link = link as? inAppLink { execute(inapp: link, window: window, closesWindow: true, afterComplete: completed) }

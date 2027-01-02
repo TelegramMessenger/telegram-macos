@@ -59,7 +59,7 @@ extension DocumentEditor {
 
     func deleteButtonPillIfNeeded() -> Bool {
         let pill: (box: ButtonRowBox, index: Int)?
-        if selFrom == selTo {
+        if !hasSelection {
             pill = buttonRowPill(at: selTo)
             if pill == nil, buttonRow(containing: selTo) != nil {
                 let caret = snapToRenderable(selTo, forward: false)

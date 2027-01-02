@@ -1,11 +1,11 @@
 
 public let simpleDif: Int32 = 10 * 60
 
-public enum ForwardItemType {
-    case FullHeader;
-    case ShortHeader;
-    case Inside;
-    case Bottom;
+public enum ForwardItemType: String {
+    case FullHeader = "full"
+    case ShortHeader = "short"
+    case Inside = "inside"
+    case Bottom = "bottom"
 }
 
 public enum AdminBadgeType: Equatable {

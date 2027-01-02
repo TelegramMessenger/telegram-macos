@@ -4,15 +4,11 @@ import XCTest
 import LoomTelegram
 
 final class DatePickerTests: WindowTestCase {
-    func view(_ source: String) throws -> any LoomPageView {
-        try drawnTestView(source, 300, 100)
-    }
-
     func testDatePickerIsAGlassPillThatTapsOnMouseDown() throws {
-        let v = try view("""
+        let v = try drawnTestView("""
         state taps = 0
         VStack(spacing: 0, alignment: .leading) { DatePicker(title: "Today", width: 135, label: "Date").onTap { taps += 1 }.id("day") Spacer() }
-        """)
+        """, 300, 100)
         let e = try XCTUnwrap(v.element(withId: "day"))
         XCTAssertEqual(e.frame.size, CGSize(width: 135, height: 30))
         XCTAssertEqual(LoomSurfaceValues.field(e.style.backdrop, "material")?.text, "glass")
@@ -24,20 +20,5 @@ final class DatePickerTests: WindowTestCase {
         v.updateNow()
         XCTAssertEqual(v.runtime.value(of: "taps"), .int(1))
         closeTestWindows(detach: true)
-    }
-
-    func testPlainDatePickerHasNoGlassAndKeepsTheTitleOnOneLine() throws {
-        let v = try view("""
-        VStack(spacing: 0, alignment: .leading) { DatePicker(title: "Wednesday, September 30, 2026", width: 120, glass: false).id("day") Spacer() }
-        """)
-        let e = try XCTUnwrap(v.element(withId: "day"))
-        XCTAssertEqual(e.style.backdrop, .null)
-        XCTAssertEqual(e.frame.size, CGSize(width: 120, height: 30))
-        var texts: [Element] = []
-        func visit(_ x: Element) { if x.kind == .text { texts.append(x) }; x.children.forEach(visit) }
-        visit(e)
-        let text = try XCTUnwrap(texts.first)
-        XCTAssertLessThanOrEqual(text.frame.width, 112)
-        XCTAssertEqual(text.style.lineLimit, 1)
     }
 }

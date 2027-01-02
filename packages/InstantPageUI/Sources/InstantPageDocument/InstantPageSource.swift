@@ -235,7 +235,6 @@ package struct InstantPageSource {
     package let codeHighlights: [InstantPageCodeHighlight<Never>]
     package let page: InstantPage
     package let media: [EngineMedia.Id: EngineMedia]
-    package let webPage: TelegramMediaWebpage
     private let partial: Bool
 
     package init(page: InstantPage, webPage: TelegramMediaWebpage) {
@@ -259,7 +258,6 @@ package struct InstantPageSource {
         }
         self.page = page
         self.media = media
-        self.webPage = webPage
         anchors = record()
         let sounds = list()
         blocks = list()

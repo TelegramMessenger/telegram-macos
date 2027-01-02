@@ -113,7 +113,7 @@ extension TelegramLoomPlugins {
         LoomDeveloperHooks.externalToolsEnabled = true
         #endif
         DeveloperLoomTools.showsDeveloper = true
-        LoomDeveloperHooks.runHost = { developmentHost(for: $0) }
+        LoomDeveloperHooks.runHost = developmentHost
         LoomDeveloperHooks.linkStudioProject = { context, id, folder, changed in
             guard let context = context as? AccountContext, let id, let folder else { return }
             loadStudio(for: context) { studio in

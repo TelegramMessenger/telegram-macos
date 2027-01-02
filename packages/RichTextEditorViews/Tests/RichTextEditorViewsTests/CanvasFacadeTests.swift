@@ -60,7 +60,7 @@ final class CanvasFacadeTests: AppKitTestCase {
         guard case .paragraph(let p2)? = e.document.blocks.first else { return XCTFail() }
         XCTAssertTrue(p2.runs.allSatisfy { !$0.attributes.bold })
 
-        e.canvas.selectedGlobalRange = (e.canvas.documentSizeValue, e.canvas.documentSizeValue)
+        e.canvas.selectedGlobalRange = (e.canvas.documentSize, e.canvas.documentSize)
         e.canvas.insertNewline(); e.view.layoutSubtreeIfNeeded()
         XCTAssertGreaterThan(e.canvas.frame.height, h0)
 

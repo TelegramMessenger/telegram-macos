@@ -121,12 +121,12 @@ public struct ChatHeaderState : Equatable {
     public var main: Value
     public var pinnedBesideSearch: Value? = nil
     public var voiceChat: ChatActiveGroupCallInfo?
-    public var translate: ChatPresentationInterfaceState.TranslateState?
+    public var translate: ChatLiveTranslateContext.State?
     public var botManager: ChatBotManagerData?
     public var botAd: BotAdMessage?
     public var monoforumHorizontal: MonoforumData?
 
-    public init(main: Value, pinnedBesideSearch: Value? = nil, voiceChat: ChatActiveGroupCallInfo? = nil, translate: ChatPresentationInterfaceState.TranslateState? = nil, botManager: ChatBotManagerData? = nil, botAd: BotAdMessage? = nil, monoforumHorizontal: MonoforumData? = nil) {
+    public init(main: Value, pinnedBesideSearch: Value? = nil, voiceChat: ChatActiveGroupCallInfo? = nil, translate: ChatLiveTranslateContext.State? = nil, botManager: ChatBotManagerData? = nil, botAd: BotAdMessage? = nil, monoforumHorizontal: MonoforumData? = nil) {
         self.main = main
         self.pinnedBesideSearch = pinnedBesideSearch
         self.voiceChat = voiceChat

@@ -1,3 +1,4 @@
+import LoomCore
 import PasscodeCore
 import SwiftSignalKit
 import TelegramContext
@@ -12,37 +13,37 @@ private func makeWalletPasscodePrompt(
     session: Atomic<PasscodeSession?>,
     syncPasscodeCredential: @escaping (String, String) -> Void,
     authenticateBiometricsPrompt: @escaping (String, PasscodeSession.Lifetime, String, @escaping (PasscodeSession?) -> Void) -> Void
-) -> WalletUIAuthorizationPrompt {
-    let verify: (String, @escaping (WalletUIPasscodeVerification) -> Void) -> Void = { code, completion in
+) -> LoomLibraries {
+    let verify: (String, @escaping ([Value]) -> Void) -> Void = { code, completion in
         Queue.concurrentDefaultQueue().async {
-            let result: WalletUIPasscodeVerification
+            let result: [Value]
             do {
                 syncPasscodeCredential(code, rootPath)
                 let value = try PasscodeCredentialStore.shared.verify(code, scope: .resource(namespace: namespace), lifetime: lifetime)
                 session.swap(value)?.invalidate()
-                result = .authorized
+                result = ["authorized", 0]
             } catch PasscodeError.invalidCode {
-                result = .invalidCode
+                result = ["invalidCode", 0]
             } catch let PasscodeError.cooldown(seconds) {
-                result = .cooldown(seconds)
+                result = ["cooldown", .int(seconds)]
             } catch {
-                result = .unavailable
+                result = ["unavailable", 0]
             }
             Queue.mainQueue().async {
                 completion(result)
             }
         }
     }
-    let authenticateBiometrics: ((@escaping (WalletUIPasscodeVerification) -> Void) -> Void)?
+    let authenticateBiometrics: ((@escaping ([Value]) -> Void) -> Void)?
     if biometrics {
         authenticateBiometrics = { completion in
             authenticateBiometricsPrompt(namespace, lifetime, L.wallet.biometricsConfirmAccess) { value in
-                let result: WalletUIPasscodeVerification
+                let result: [Value]
                 if let value {
                     session.swap(value)?.invalidate()
-                    result = .authorized
+                    result = ["authorized", 0]
                 } else {
-                    result = .cancelled
+                    result = ["cancelled", 0]
                 }
                 Queue.mainQueue().async {
                     completion(result)
@@ -52,7 +53,7 @@ private func makeWalletPasscodePrompt(
     } else {
         authenticateBiometrics = nil
     }
-    return WalletUIAuthorizationPrompt(verify: verify, authenticateBiometrics: authenticateBiometrics)
+    return LoomLibraries.secretPrompt(field: "walletAuthorize.passcode", empty: ["empty", 0], biometrics: authenticateBiometrics, submit: verify)
 }
 
 @available(macOS 10.15, *)
@@ -70,15 +71,7 @@ public func requestWalletPasscodeAuthorization(context: (any AccountContextProto
     let rootPath = context.sharedContext.accountManager.basePath.nsstring.deletingLastPathComponent
     let window = context.window
     let session = Atomic<PasscodeSession?>(value: nil)
-    let prompt = makeWalletPasscodePrompt(
-        rootPath: rootPath,
-        namespace: request.namespace,
-        lifetime: request.lifetime,
-        biometrics: settings.enabled && settings.biometricsEnabled,
-        session: session,
-        syncPasscodeCredential: hooks.syncPasscodeCredential,
-        authenticateBiometricsPrompt: hooks.authenticateBiometrics
-    )
+    let biometrics = settings.enabled && settings.biometricsEnabled
     let presentation = Atomic<(cancelled: Bool, dismiss: (() -> Void)?)>(value: (false, nil))
     return try await withTaskCancellationHandler(operation: {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<PasscodeSession, Error>) in
@@ -87,7 +80,16 @@ public func requestWalletPasscodeAuthorization(context: (any AccountContextProto
                     continuation.resume(throwing: PasscodeError.cancelled)
                     return
                 }
-                let dismiss = presentWalletAuthorization(prompt, window: window, completion: { authorized in
+                let prompt = makeWalletPasscodePrompt(
+                    rootPath: rootPath,
+                    namespace: request.namespace,
+                    lifetime: request.lifetime,
+                    biometrics: biometrics,
+                    session: session,
+                    syncPasscodeCredential: hooks.syncPasscodeCredential,
+                    authenticateBiometricsPrompt: hooks.authenticateBiometrics
+                )
+                let dismiss = presentWalletAuthorization(prompt, biometrics: biometrics, window: window, completion: { authorized in
                     _ = presentation.modify { ($0.cancelled, nil) }
                     if authorized, let value = session.swap(nil) {
                         continuation.resume(returning: value)

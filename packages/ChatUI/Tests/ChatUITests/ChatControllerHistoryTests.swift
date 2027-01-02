@@ -835,12 +835,12 @@ extension ChatHistoryMediaModeTests {
                 tab.assertReachesAndSettles { tab.shown.last != tab.ids.last }
                 XCTAssertEqual(tab.top(restored), restoredTop, accuracy: 0.5)
             }
-            guard let older = tab.chat.loader?.machine.request, case .Navigation(_, _, _, .upper) = older.content else { return XCTFail("Restoration paged toward newer rows") }
+            guard let older = tab.chat.loader?.machine.request, case .Navigation(_, _, .upper) = older.content else { return XCTFail("Restoration paged toward newer rows") }
             let anchor = try XCTUnwrap(tab.ids.first), target: CGFloat = 32
             let expectedTop = tab.top(anchor) + target - tab.scroll.scrollOffset.y
             wheel(target - tab.scroll.scrollOffset.y)
             tab.assertReachesAndSettles {
-                guard let request = tab.chat.loader?.machine.request, case .Navigation(_, _, _, .lower) = request.content else { return false }
+                guard let request = tab.chat.loader?.machine.request, case .Navigation(_, _, .lower) = request.content else { return false }
                 return request.id != older.id
             }
             XCTAssertEqual(tab.shown.first, anchor)

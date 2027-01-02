@@ -8,24 +8,15 @@ protocol VideoAvatarArgument {
 }
 
 struct VideoAvatarCrop: Equatable {
-    private let x: Double
-    private let y: Double
-    private let side: Double
-    private let width: Double
-    private let height: Double
-
-    var rect: CGRect { CGRect(origin: CGPoint(x: x, y: y), size: CGSize(width: side, height: side)) }
-    var size: CGSize { CGSize(width: width, height: height) }
+    let rect: CGRect
+    let size: CGSize
 
     init?<Argument: VideoAvatarArgument>(_ crop: Argument, size: Argument) {
         guard let x = crop.field("x")?.asDouble, let y = crop.field("y")?.asDouble, let side = crop.field("side")?.asDouble,
               let width = size.field("width")?.asDouble, let height = size.field("height")?.asDouble,
               [x, y, side, width, height].allSatisfy(\.isFinite), side > 0, width > 0, height > 0 else { return nil }
-        self.x = x
-        self.y = y
-        self.side = side
-        self.width = width
-        self.height = height
+        rect = CGRect(x: x, y: y, width: side, height: side)
+        self.size = CGSize(width: width, height: height)
     }
 }
 
@@ -63,23 +54,6 @@ enum VideoAvatarCommand: Equatable {
             self = .stop
         default:
             return nil
-        }
-    }
-}
-
-enum VideoAvatarPreviewReply: Equatable {
-    case ready(animated: Bool)
-    case done(success: Bool)
-
-    static func received(images: Bool, animated: Bool) -> [VideoAvatarPreviewReply] {
-        guard images else { return [.done(success: false)] }
-        return animated ? [.ready(animated: true)] : [.ready(animated: false), .done(success: true)]
-    }
-
-    var event: (name: String, flag: Bool) {
-        switch self {
-        case let .ready(animated): return ("previewReady", animated)
-        case let .done(success): return ("previewDone", success)
         }
     }
 }

@@ -30,7 +30,7 @@ final class FacadeFocusTests: AppKitTestCase {
         let escape = keyEvent("\u{1b}", code: 53, in: win)
         XCTAssertFalse(editor.handleKeyDuringComposition(escape),
                        "without marked text Escape belongs to the host, which closes the modal")
-        XCTAssertEqual(editor.canvas.text(inGlobalRange: 0, editor.canvas.documentSizeValue), "prefix")
+        XCTAssertEqual(editor.canvas.text(inGlobalRange: 0, editor.canvas.documentSize), "prefix")
     }
 
     func test_keyDuringCompositionReachesTheInputContext() {
@@ -40,7 +40,7 @@ final class FacadeFocusTests: AppKitTestCase {
         let delete = keyEvent("\u{7f}", code: 51, in: win)
         XCTAssertTrue(editor.handleKeyDuringComposition(delete),
                       "while composing, the key must be consumed by the editor instead of the host")
-        XCTAssertEqual(editor.canvas.text(inGlobalRange: 0, editor.canvas.documentSizeValue), "prefix")
+        XCTAssertEqual(editor.canvas.text(inGlobalRange: 0, editor.canvas.documentSize), "prefix")
         XCTAssertFalse(editor.canvas.hasMarkedText())
     }
 
@@ -54,7 +54,7 @@ final class FacadeFocusTests: AppKitTestCase {
         XCTAssertFalse(editor.canvas.hasMarkedText(),
                        "an input method that leaves Escape to the client must not keep the composition open")
         XCTAssertEqual(editor.canvas.view.markedRange().location, NSNotFound)
-        XCTAssertEqual(editor.canvas.text(inGlobalRange: 0, editor.canvas.documentSizeValue), "prefix")
+        XCTAssertEqual(editor.canvas.text(inGlobalRange: 0, editor.canvas.documentSize), "prefix")
     }
 
     func test_nonScrollingModeHostsCanvasDirectly() {

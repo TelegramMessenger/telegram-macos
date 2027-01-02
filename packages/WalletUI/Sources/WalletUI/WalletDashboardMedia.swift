@@ -155,7 +155,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         guard let modal = screen.hostModal else { return invalidate() }
         self.modal = modal
         modal.onDeinit = invalidate
-        if let analytics, let lifetime { modal.attachWalletAnalytics(analytics, presentation: lifetime) }
+        if let analytics, let lifetime { modal.adoptAnalyticsPresentation(analytics, presentation: lifetime) }
         screen.onEvent = { [weak self] event, arguments in
             switch event {
             case "homeOpening": self?.willAppear()
@@ -445,29 +445,15 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
 }
 
 @available(macOS 10.15, *)
-public func showWallet(context: any AccountContextProtocol, walletContext: WalletContext?, for window: PlatformWindow, morphRegion: (() -> ModalMorphRegion?)? = nil, opensCollectibles: Bool = false, opensStaking: Bool = false) {
-    presentWallet(context: context, walletContext: walletContext, for: window, morphRegion: morphRegion, analyticsContext: nil, opensCollectibles: opensCollectibles, opensStaking: opensStaking)
-}
-
-@available(macOS 10.15, *)
-public func showWallet(context: any AccountContextProtocol, walletContext: WalletContext?, for window: PlatformWindow, analyticsContext: AnalyticsContext, opensCollectibles: Bool = false) {
-    presentWallet(context: context, walletContext: walletContext, for: window, morphRegion: nil, analyticsContext: analyticsContext, opensCollectibles: opensCollectibles, opensStaking: false)
-}
-
-extension ModalPresentable {
-    func attachWalletAnalytics(_ analyticsContext: AnalyticsContext, presentation: AnalyticsPresentation) {
-        self.analyticsContext = analyticsContext
-        (self as? LoomScreenModal)?.screen.analyticsContext = analyticsContext
-        let onDeinit = self.onDeinit
-        self.onDeinit = {
-            onDeinit?()
-            presentation.end()
-        }
-    }
-}
-
-@available(macOS 10.15, *)
-private func presentWallet(context: any AccountContextProtocol, walletContext: WalletContext?, for window: PlatformWindow, morphRegion: (() -> ModalMorphRegion?)?, analyticsContext: AnalyticsContext?, opensCollectibles: Bool, opensStaking: Bool) {
+public func showWallet(
+    context: any AccountContextProtocol,
+    walletContext: WalletContext?,
+    for window: PlatformWindow,
+    morphRegion: (() -> ModalMorphRegion?)? = nil,
+    analyticsContext: AnalyticsContext? = nil,
+    opensCollectibles: Bool = false,
+    opensStaking: Bool = false
+) {
     guard let walletContext = walletContext else {
         return
     }
@@ -487,7 +473,7 @@ private func presentWallet(context: any AccountContextProtocol, walletContext: W
         case .keychainStatus: code = "storage"
         }
         if let settings = LoomScreens.controller("wallet.settings", context: context, native: ["wallet": walletContext]) as? ModalPresentable {
-            if let analyticsContext, let presentation { settings.attachWalletAnalytics(analyticsContext, presentation: presentation) }
+            if let analyticsContext, let presentation { settings.adoptAnalyticsPresentation(analyticsContext, presentation: presentation) }
             LoomScreens.present(settings, for: window)
         }
         showWalletNotice("openFailed", ["code": .string(code)], context: context, for: window)

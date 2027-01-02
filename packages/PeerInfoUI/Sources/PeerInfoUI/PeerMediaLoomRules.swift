@@ -40,12 +40,8 @@ enum PeerMediaMyStories {
         return LoomMenuHost.menu(items, betterInside: true)
     }
 
-    final class Marker {
-        var isMyStories = false
-    }
-
-    static func isCurrentPage(screenId: String?, screenAccount: AnyObject?, account: AnyObject, marker: @autoclosure () -> Marker) -> Bool {
-        screenId == self.screenId && screenAccount === account && marker().isMyStories
+    static func isCurrentPage(screenId: String?, screenAccount: AnyObject?, account: AnyObject, myStoriesOnly: @autoclosure () -> Bool) -> Bool {
+        screenId == self.screenId && screenAccount === account && myStoriesOnly()
     }
 
     enum Destination<Page> {

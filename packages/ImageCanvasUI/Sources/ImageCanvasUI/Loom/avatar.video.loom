@@ -259,10 +259,12 @@ on requestPreview(animated) {
 on previewReady(request, animated) {
     if !closed && request == previewRequest {
         previewRevision = request
-        preview = animated ? "flash" : "settled"
         if animated {
+            preview = "flash"
             debounce("coverFly", 0.8) { emit("previewFly", request) }
             debounce("coverDone", 1.1) { emit("previewDone", request, true) }
+        } else {
+            emit("previewDone", request, true)
         }
     }
 }

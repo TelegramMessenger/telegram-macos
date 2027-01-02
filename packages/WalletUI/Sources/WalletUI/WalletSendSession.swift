@@ -14,14 +14,11 @@ import WalletContext
 import WalletRules
 import PasscodeCore
 import AppAnalytics
-import CurrencyFormat
 import LoomCore
 import LoomUI
 import LoomTelegram
 
 import LoomTelegramAPI
-
-func walletParseRecipient(_ value: String) -> LoomTransferLink { LoomTransferLink(value) }
 
 @available(macOS 10.15, *)
 struct WalletSendState: Equatable, WalletSendDraft {
@@ -148,12 +145,12 @@ public extension WalletContext {
 }
 
 @available(macOS 10.15, *)
-func showWalletSendMoney(context: any AccountContextProtocol, walletContext: WalletContext, peer: EnginePeer) {
-    showWalletSendMoney(context: context, walletContext: walletContext, peer: peer, analyticsContext: Analytics.shared.unresolvedContext())
-}
-
-@available(macOS 10.15, *)
-public func showWalletSendMoney(context: any AccountContextProtocol, walletContext: WalletContext, peer: EnginePeer, analyticsContext: AnalyticsContext) {
+public func showWalletSendMoney(
+    context: any AccountContextProtocol,
+    walletContext: WalletContext,
+    peer: EnginePeer,
+    analyticsContext: AnalyticsContext = Analytics.shared.unresolvedContext()
+) {
     let analyticsContext = Analytics.shared.captureContext(engine: context.engine, peerId: peer.id, inherited: analyticsContext)
     let presentation = analyticsContext.beginPresentation()
     let completed = walletOpenRecipientChat(context: context, window: context.window, peerId: peer.id)
@@ -165,17 +162,12 @@ public func showWalletSendMoney(context: any AccountContextProtocol, walletConte
         presentation.end()
         return
     }
-    controller.attachWalletAnalytics(analyticsContext, presentation: presentation)
+    controller.adoptAnalyticsPresentation(analyticsContext, presentation: presentation)
     LoomScreens.present(controller, for: context.window)
 }
 
 @available(macOS 10.15, *)
-func submitWalletTransferDetached(context: any AccountContextProtocol, walletContext: WalletContext, prepared: WalletContext.PreparedTransfer, window: PlatformWindow, recipientName: String?, recipientPeerId: EnginePeer.Id? = nil, session: PasscodeSession? = nil, showTransferSuccess: Bool = true, submitted: @escaping () -> Void = {}, failed: @escaping () -> Void = {}) {
-    submitWalletTransferDetached(context: context, walletContext: walletContext, prepared: prepared, window: window, recipientName: recipientName, recipientPeerId: recipientPeerId, session: session, showTransferSuccess: showTransferSuccess, submitted: submitted, failed: failed, analyticsContext: Analytics.shared.unresolvedContext())
-}
-
-@available(macOS 10.15, *)
-func submitWalletTransferDetached(context: any AccountContextProtocol, walletContext: WalletContext, prepared: WalletContext.PreparedTransfer, window: PlatformWindow, recipientName: String?, recipientPeerId: EnginePeer.Id? = nil, session: PasscodeSession? = nil, showTransferSuccess: Bool = true, submitted: @escaping () -> Void = {}, failed: @escaping () -> Void = {}, analyticsContext: AnalyticsContext) {
+func submitWalletTransferDetached(context: any AccountContextProtocol, walletContext: WalletContext, prepared: WalletContext.PreparedTransfer, window: PlatformWindow, recipientName: String?, recipientPeerId: EnginePeer.Id? = nil, session: PasscodeSession? = nil, showTransferSuccess: Bool = true, submitted: @escaping () -> Void = {}, failed: @escaping () -> Void = {}, analyticsContext: AnalyticsContext = Analytics.shared.unresolvedContext()) {
     let analyticsContext = Analytics.shared.captureContext(engine: context.engine, peerId: recipientPeerId ?? context.peerId, inherited: analyticsContext)
     let presentation = analyticsContext.beginPresentation()
     defer { withExtendedLifetime(presentation) {} }
@@ -278,7 +270,7 @@ public final class WalletSendSession: LoomBoundLibrary {
             initialState.amountSource = .transferLink
         }
         if let initialAddress = arguments.state["initialAddress"]?.asString, !initialAddress.isEmpty {
-            let parsed = walletParseRecipient(initialAddress)
+            let parsed = LoomTransferLink(initialAddress)
             if let amount = parsed.amount {
                 initialState.amount = amount
                 initialState.amountSource = .transferLink
@@ -348,7 +340,7 @@ public final class WalletSendSession: LoomBoundLibrary {
             presentation.end()
             return
         }
-        controller.attachWalletAnalytics(analyticsContext, presentation: presentation)
+        controller.adoptAnalyticsPresentation(analyticsContext, presentation: presentation)
         LoomScreens.present(controller, for: targetWindow, source: source)
     }
 

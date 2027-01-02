@@ -180,3 +180,4 @@ telegram-audio-playback = { path = "../audio-playback" }
 
 [dev-dependencies]
 loom-motion = { path = "../../packages/Loom/rust/motion" }
+loom-tools = { path = "../../packages/Loom/rust/tools" }

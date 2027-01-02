@@ -107,3 +107,16 @@ test "Drawn count shaping keeps the original width, vertical inset and collapse"
     handle("cancel")
     expect(counterPlan == nil)
 }
+
+test "Adjacent large thread IDs never share a date counter" {
+    handle("hover", args: [1, ["8589935403", "9007199254740992", 100, 199], 100])
+    handle("probeChecked", args: [1, ["8589935403", "9007199254740992", 100, 199], 100.3])
+    handle("reply", args: [1, ["8589935403", "9007199254740992", 100, 199], 1, 101])
+    expect(displayed.count == 1)
+    handle("hover", args: [1, ["8589935403", "9007199254740993", 100, 199], 102])
+    expect(displayed == nil)
+    handle("probeChecked", args: [1, ["8589935403", "9007199254740993", 100, 199], 102.3])
+    handle("reply", args: [1, ["8589935403", "9007199254740993", 100, 199], 4, 103])
+    handle("prepareCounter", args: [400, 62, false, ["dateInset": 40, "verticalDateInset": 120, "counterGap": 6]])
+    expect(counterPlan.width == 292 && counterPlan.label == "(4 messages)")
+}

@@ -20,7 +20,7 @@ public struct ParagraphFormatState: Equatable {
 extension DocumentEditor {
     func selectionTouchesRange(lo: Int, hi: Int) -> Bool {
         guard selFrom <= hi else { return false }
-        return selFrom == selTo ? selFrom >= lo : selTo > lo
+        return !hasSelection ? selFrom >= lo : selTo > lo
     }
 
     private func forEachSelectedParagraph(_ visit: (BlockBox) -> Void) {

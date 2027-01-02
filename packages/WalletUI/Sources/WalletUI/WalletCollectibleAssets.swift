@@ -180,13 +180,7 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
 
     func refreshCardActions() {
         updateState { current in
-            if let gift = current.collectible, let cardStage, cardStage.canCustomizeCard(for: gift.address) {
-                let sticker = cardStage.cardSticker(for: gift.address)
-                current.card = .init(hasSticker: sticker != nil, hasStyle: sticker?.style != nil,
-                                     colorRestricted: cardStage.isColorRestricted(for: gift.address), canApplyColor: cardStage.canApplyColor(for: gift.address))
-            } else {
-                current.card = nil
-            }
+            current.card = current.collectible.flatMap { cardStage?.cardActions(for: $0.address) }
         }
     }
 
@@ -215,15 +209,15 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
     func transfer(call: LoomCall, event: String) {
         let state = stateValue.with { $0 }
         guard isActive, !walletRestrictsTrading, !state.listed, let current = state.collectible else { return }
-        if case .wallet = walletContext.stateValue.phase,
-           let balance = walletContext.stateValue.balance.currentValue, balance < 100_000_000 {
+        let wallet = walletContext.stateValue
+        guard case let .wallet(info) = wallet.phase else { return }
+        if let balance = wallet.balance.currentValue, balance < 100_000_000 {
             return
         }
-        switch walletCollectibleTransferRoute(walletContext.stateValue.phase) {
-        case .transfer:
+        if info.canSign {
             restoreAuthorization.end()
             presentTransfer(current, call: call, event: event)
-        case .restoreSigningAccess:
+        } else if info.canExportPhrase {
             restoreDisposable.set(walletRestoreSigningAccess(context: context, window: window, walletContext: walletContext, authorization: restoreAuthorization, retry: { [weak self] in
                 self?.transfer(call: call, event: event)
             }, next: { [weak self] in
@@ -232,10 +226,8 @@ public final class WalletCollectibleAssets: LoomScreenLibrary {
                 guard self.isActive, !state.listed, let updated = state.collectible, updated.address == current.address else { return }
                 self.presentTransfer(updated, call: call, event: event)
             }, failed: {}))
-        case .enterRecoveryPhrase:
+        } else {
             LoomScreens.present("wallet.import", context: context, native: ["wallet": walletContext, "mode": WalletImportMode.enterRecoveryPhrase], window: window)
-        case .unavailable:
-            break
         }
     }
 

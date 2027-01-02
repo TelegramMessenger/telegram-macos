@@ -214,21 +214,11 @@ final class ChatHistoryLoader {
         let context = self.context, floor = self.floor, cache = machine.rules.isProfile ? nil : context.diceCache, contents = mode.customChatContents
         let hiddenChats = HiddenChatsContext.context(for: context.account)
         let main = floor != nil && !machine.rules.isProfile && mode == .history && input.chatLocation.threadId == nil ? hiddenChats.mainMessages(peerId: peerId) |> map { $0.map { $0._asMessage() } } : .single([])
-        let account = context.account, count = input.content.count, tag = input.tag
         let data = chatHistoryAdditionalData(input.chatLocation, mode: mode, profile: machine.rules.isProfile)
-        let reads: ChatHistoryReads = (
-            interest: { [openingView] in openingView ?? account.viewTracker.aroundMessageOfInterestHistoryViewForLocation($0, count: count, tag: tag, additionalData: data) },
-            message: { location, id, ignore, cached in
-                account.viewTracker.aroundIdMessageHistoryViewForLocation(location, count: count, ignoreRelatedChats: ignore, messageId: id, tag: tag, additionalData: data, includeAnchorWhileLoading: cached)
-            },
-            window: { location, index, anchor, ignore, states, ids in
-                account.viewTracker.aroundMessageHistoryViewForLocation(location, index: index, anchorIndex: anchor, count: count, ignoreRelatedChats: ignore, fixedCombinedReadStates: states, tag: tag, additionalData: data, keepingMessageIdsUnderHoles: ids)
-            }
-        )
         let updates = chatHistoryViewForLocation(
-            input.content, context: context, chatLocation: input.chatLocation, fixedCombinedReadStates: nil, tag: input.tag, mode: mode,
-            reads: reads, chatLocationContextHolder: holder,
-            keptMessageIds: input.keptMessageIds, initialThreadView: openingView
+            input.content, context: context, chatLocation: input.chatLocation, tag: input.tag, mode: mode,
+            additionalData: data, chatLocationContextHolder: holder,
+            keptMessageIds: input.keptMessageIds, openingView: openingView
         )
         openingView = nil
         let serial = Atomic(value: 0)
@@ -246,7 +236,7 @@ final class ChatHistoryLoader {
                 answer.change = .init(type: type, scroll: scroll, side: input.content.side)
                 answer.view = view
                 answer.window = ChatHistoryWindow(view, readIndex: contents?.maxReadIndex)
-                if case let .InitialSearch(.id(id, _, _), _, _) = input.content, let message = view.entries.first(where: { $0.message.id == id })?.message,
+                if case let .InitialSearch(id, _, _, _, _) = input.content, let message = view.entries.first(where: { $0.message.id == id })?.message,
                    floor.map({ hiddenChats.isVisibleWithoutHistory(message.id, timestamp: message.timestamp, floor: $0) }) != false {
                     answer.target = message.index
                 }

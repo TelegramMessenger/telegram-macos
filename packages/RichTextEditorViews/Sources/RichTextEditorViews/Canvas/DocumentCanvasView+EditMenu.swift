@@ -35,10 +35,10 @@ extension DocumentCanvasSession {
         placeCaretForContextClick(at: p)
 
         if let handler = contextMenuRequested {
-            if handler(p, mediaContext(atCanvasPoint: p), selFrom != selTo, event) { return }
+            if handler(p, mediaContext(atCanvasPoint: p), hasSelection, event) { return }
         }
 
-        let facts = EditMenuFacts(selection: selFrom != selTo, canPaste: pasteboard.hasStrings, hasText: documentSize > 0)
+        let facts = EditMenuFacts(selection: hasSelection, canPaste: pasteboard.hasStrings, hasText: documentSize > 0)
         presentMenu(facts, event: event) { [weak self] id in self?.performEditMenuAction(id, at: pointInWindow) }
     }
 
@@ -123,7 +123,7 @@ extension DocumentCanvasSession {
 extension DocumentCanvasSession {
     func allowsCommand(named name: String) -> Bool? {
         switch name {
-        case "copy:", "cut:": return selFrom != selTo
+        case "copy:", "cut:": return hasSelection
         case "paste:": return pasteboard.hasStrings || hostPasteFallback != nil
         case "selectAll:": return documentSize > 0
         case "undo:": return undoManager?.canUndo == true
@@ -177,7 +177,7 @@ extension DocumentCanvasSession {
     }
 
     private func target(of movement: String, extending: Bool) -> Int? {
-        let collapses = !extending && selFrom != selTo
+        let collapses = !extending && hasSelection
         switch movement {
         case "moveLeft:": return collapses ? selFrom : prevTextPosition(before: head)
         case "moveRight:": return collapses ? selTo : nextTextPosition(after: head)

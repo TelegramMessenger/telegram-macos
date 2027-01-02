@@ -235,13 +235,6 @@ final class CanvasNativeCompactionTests: XCTestCase {
         return nil
     }
 
-    private func record(_ value: Value?) -> LoomRecord? {
-        if case let .record(record)? = value {
-            return record
-        }
-        return nil
-    }
-
     private func number(_ value: Value?) -> CGFloat {
         return CGFloat(value?.asDouble ?? .nan)
     }
@@ -253,16 +246,16 @@ final class CanvasNativeCompactionTests: XCTestCase {
             size: CGSize(width: 200, height: 100), tailPosition: CGPoint(x: 0.25, y: 40))), position: CGPoint(x: 200, y: 150), rotation: 0.3, referenceSize: reference)
         let session = canvasFixture(image, [bubble])
         let canvas = session.canvas
-        XCTAssertNil(record(record(session.stateValue())?["selection"]))
+        XCTAssertEqual(session.stateValue().field("selection"), .null)
 
         canvas.secondaryPress(at: canvas.toCanvas(bubble.position), event: nil)
-        let selection = try XCTUnwrap(record(record(session.stateValue())?["selection"]))
+        let selection = try XCTUnwrap(session.stateValue().field("selection"))
         let frame = canvas.contentFrame
-        XCTAssertEqual(selection["frame"]?.asList?.map { number($0) }, [frame.minX, frame.minY, frame.width, frame.height])
-        XCTAssertEqual(selection["snapX"], .bool(false))
-        XCTAssertEqual(selection["guide"], .null)
-        XCTAssertNil(selection["outline"])
-        let handles = try XCTUnwrap(selection["handles"]?.asList)
+        XCTAssertEqual(selection.field("frame")?.asList?.map { number($0) }, [frame.minX, frame.minY, frame.width, frame.height])
+        XCTAssertEqual(selection.field("snapX"), .bool(false))
+        XCTAssertEqual(selection.field("guide"), .null)
+        XCTAssertNil(selection.field("outline"))
+        let handles = try XCTUnwrap(selection.field("handles")?.asList)
         let expected = try XCTUnwrap(session.state.page.selection).handles.map(\.point)
         XCTAssertEqual(handles.count, 9)
         for (value, point) in zip(handles, expected) {
@@ -277,13 +270,13 @@ final class CanvasNativeCompactionTests: XCTestCase {
         let target = CGPoint(x: center.x + 1, y: center.y - 1)
         canvas.press(at: start)
         canvas.drag(to: target)
-        let snapped = try XCTUnwrap(record(record(session.stateValue())?["selection"]))
-        XCTAssertEqual(snapped["snapX"], .bool(true))
-        XCTAssertEqual(snapped["snapY"], .bool(true))
+        let snapped = try XCTUnwrap(session.stateValue().field("selection"))
+        XCTAssertEqual(snapped.field("snapX"), .bool(true))
+        XCTAssertEqual(snapped.field("snapY"), .bool(true))
         canvas.release()
-        let released = try XCTUnwrap(record(record(session.stateValue())?["selection"]))
-        XCTAssertEqual(released["snapX"], .bool(false))
-        XCTAssertEqual(released["snapY"], .bool(false))
+        let released = try XCTUnwrap(session.stateValue().field("selection"))
+        XCTAssertEqual(released.field("snapX"), .bool(false))
+        XCTAssertEqual(released.field("snapY"), .bool(false))
     }
 
     private func hostedEditor(_ editor: EditImageCanvasSession? = nil, ui: LoomLibraries = LoomLibraries([LoomTelegramLibraries.ui]), localize: @escaping (String) -> String = { $0 }) throws -> (session: EditImageCanvasSession, view: any LoomPageView) {
@@ -392,13 +385,14 @@ final class CanvasNativeCompactionTests: XCTestCase {
             defer { withExtendedLifetime(view) {} }
             session.canvas.secondaryPress(at: session.canvas.toCanvas(entity.position), event: nil)
             view.updateNow()
-            let button = try XCTUnwrap(view.element(withId: "text-font"), font.title)
-            var label: Element?
-            button.forEachDescendant { if $0.kind == .text, label == nil { label = $0 } }
+            let label = view.elements(where: { element in
+                guard element.kind == .text else { return false }
+                return sequence(first: element, next: { $0.parent }).dropFirst().contains { $0.style.id == "text-font" }
+            }, limit: 1).first
             let width = view.rect(of: try XCTUnwrap(label, font.title)).width
             let legacy = canvasTextWidth(font.drawn.title, font.drawn.font(size: 15))
             let system = canvasTextWidth(font.drawn.title, .systemFont(ofSize: 15, weight: .semibold))
-            XCTAssertEqual(record(record(session.stateValue())?["selectedText"])?["fontId"], .int(font.drawn.rawValue), font.title)
+            XCTAssertEqual(session.stateValue().field("selectedText")?.field("fontId"), .int(font.drawn.rawValue), font.title)
             XCTAssertEqual(session.state.selectedEntity?.text?.font, font)
             XCTAssertEqual(width, ceil(legacy), font.title)
             if ceil(legacy) != ceil(system) {
@@ -412,27 +406,27 @@ final class CanvasNativeCompactionTests: XCTestCase {
         let image = try canvasBitmap(80, 60, [([1, 0, 0], CGRect(x: 0, y: 0, width: 80, height: 60))])
         let session = canvasFixture(image, [])
         session.openEyedropperFromPicker()
-        XCTAssertEqual(record(session.stateValue())?["eyedropper"], .null)
+        XCTAssertEqual(session.stateValue().field("eyedropper"), .null)
         let frame = session.canvas.contentFrame
         let point = CGPoint(x: frame.minX + frame.width * 0.25 + 0.5, y: frame.minY + frame.height * 0.75)
         session.hoverEyedropper(hovering: true, at: point)
-        let loupe = try XCTUnwrap(record(record(session.stateValue())?["eyedropper"]))
-        let width = try XCTUnwrap(loupe["w"]?.asInt)
-        let height = try XCTUnwrap(loupe["h"]?.asInt)
-        XCTAssertEqual(number(loupe["x"]), point.x)
-        XCTAssertEqual(number(loupe["y"]), point.y)
-        XCTAssertEqual(loupe["cellX"], .int(Int((point.x - frame.minX) / frame.width * CGFloat(width))))
-        XCTAssertEqual(loupe["cellY"], .int(Int((point.y - frame.minY) / frame.height * CGFloat(height))))
-        XCTAssertEqual(loupe["color"], .string("#FF0000"))
-        let name = try XCTUnwrap(loupe["image"]?.asString)
+        let loupe = try XCTUnwrap(session.stateValue().field("eyedropper"))
+        let width = try XCTUnwrap(loupe.field("w")?.asInt)
+        let height = try XCTUnwrap(loupe.field("h")?.asInt)
+        XCTAssertEqual(number(loupe.field("x")), point.x)
+        XCTAssertEqual(number(loupe.field("y")), point.y)
+        XCTAssertEqual(loupe.field("cellX"), .int(Int((point.x - frame.minX) / frame.width * CGFloat(width))))
+        XCTAssertEqual(loupe.field("cellY"), .int(Int((point.y - frame.minY) / frame.height * CGFloat(height))))
+        XCTAssertEqual(loupe.field("color"), .string("#FF0000"))
+        let name = try XCTUnwrap(loupe.field("image")?.asString)
         XCTAssertTrue(name.hasPrefix("canvas:snapshot:"))
         session.hoverEyedropper(hovering: true, at: CGPoint(x: frame.minX - 1, y: frame.minY))
-        XCTAssertEqual(record(session.stateValue())?["eyedropper"], .null)
+        XCTAssertEqual(session.stateValue().field("eyedropper"), .null)
         session.hoverEyedropper(hovering: true, at: point)
         session.hoverEyedropper(hovering: false, at: point)
-        XCTAssertEqual(record(session.stateValue())?["eyedropper"], .null)
+        XCTAssertEqual(session.stateValue().field("eyedropper"), .null)
         session.hideEyedropper()
-        XCTAssertEqual(record(session.stateValue())?["eyedropper"], .null)
+        XCTAssertEqual(session.stateValue().field("eyedropper"), .null)
     }
 
     func testEyedropperPicksThePixelUnderThePointer() throws {
@@ -442,12 +436,12 @@ final class CanvasNativeCompactionTests: XCTestCase {
         let frame = session.canvas.contentFrame
         session.openEyedropperFromPicker()
         session.pickEyedropper(at: CGPoint(x: frame.minX - 1, y: frame.midY))
-        XCTAssertEqual(record(session.stateValue())?["eyedropperOpen"], .bool(false))
-        XCTAssertNotEqual(record(session.stateValue())?["currentColor"], .string("#0000FF"))
+        XCTAssertEqual(session.stateValue().field("eyedropperOpen"), .bool(false))
+        XCTAssertNotEqual(session.stateValue().field("currentColor"), .string("#0000FF"))
         session.openEyedropperFromPicker()
         session.pickEyedropper(at: CGPoint(x: frame.midX, y: frame.midY))
-        XCTAssertEqual(record(session.stateValue())?["eyedropperOpen"], .bool(false))
-        XCTAssertEqual(record(session.stateValue())?["currentColor"], .string("#0000FF"))
+        XCTAssertEqual(session.stateValue().field("eyedropperOpen"), .bool(false))
+        XCTAssertEqual(session.stateValue().field("currentColor"), .string("#0000FF"))
     }
 
 }
