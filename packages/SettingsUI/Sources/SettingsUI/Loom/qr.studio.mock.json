@@ -97,6 +97,7 @@
   "scenarios": {
     "refused": {"libraries": {"account.exportMessageLink": {"value": null}}},
     "coded": {"libraries": {"app.qrMatrix": {"value": {"size": 4, "rows": [[0, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 0]], "scale": 2}}}},
+    "codedRtl": {"direction": "rtl", "libraries": {"app.qrMatrix": {"value": {"size": 4, "rows": [[0, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 0]], "scale": 2}}}},
     "closed": {},
     "light": {
       "state": {

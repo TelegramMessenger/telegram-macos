@@ -565,11 +565,11 @@ component QrStudioCardInk(ink, height, shape, logo, line) {
         }
         if line != nil {
             Text("@").font(size: line.size, weight: "heavy", design: "rounded").kerning(-0.24).color(ink).lineLimit(1).smoothFonts()
-                .frame(width: line.sign + 1).offset(x: line.x, y: line.signTop)
+                .frame(width: line.sign + 1).offset(y: line.signTop).margin(leading: line.x).id("cardSign")
             Text(line.text).font(size: line.size, weight: "bold", design: "rounded").kerning(-0.24).color(ink).lineLimit(1).smoothFonts()
-                .frame(width: line.body).offset(x: line.x + line.sign, y: line.top)
+                .frame(width: line.body).offset(y: line.top).margin(leading: line.x + line.sign).id("cardName")
         }
-    }.frame(width: 300, height: height)
+    }.frame(width: 300, height: height).layoutDirection(.leftToRight)
 }
 component QrStudioCardFace(height, ink, colors, shape, logo, line, plane = "") {
     ZStack(alignment: .topLeading) {
