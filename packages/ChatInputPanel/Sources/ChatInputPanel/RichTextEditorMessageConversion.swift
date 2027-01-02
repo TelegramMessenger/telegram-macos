@@ -70,107 +70,12 @@ public func richTextDocument(text: String, entities: [MessageTextEntity]) -> Doc
 }
 
 private func styledRichTextDocument(text: String, entities: [MessageTextEntity]) -> Document? {
-    let nsText = text as NSString
-    var input: [UInt8] = [], linkKeys: [String: Int] = [:], links: [Int: String] = [:]
-    func putU64(_ value: UInt64) { for s in stride(from: 0, to: 64, by: 8) { input.append(UInt8(truncatingIfNeeded: value >> s)) } }
-    input.reserveCapacity(16 + nsText.length * 2 + entities.count * 25)
-    putU64(UInt64(nsText.length))
-    for u in text.utf16 { input.append(UInt8(u & 0xff)); input.append(UInt8(u >> 8)) }
-    putU64(UInt64(entities.count))
-    for (index, entity) in entities.enumerated() {
-        var kind: UInt8 = 10, key = 0
-        func link(_ url: String) {
-            kind = 6
-            links[index] = url
-            key = linkKeys[url] ?? linkKeys.count
-            linkKeys[url] = key
-        }
-        switch entity.type {
-        case .Bold: kind = 0
-        case .Italic: kind = 1
-        case .Underline: kind = 2
-        case .Strikethrough: kind = 3
-        case .Code: kind = 4
-        case .Spoiler: kind = 5
-        case let .TextUrl(url):
-            link(url)
-        case let .TextMention(peerId) where peerId.namespace == Namespaces.Peer.CloudUser:
-            link("tg://user?id=\(peerId.id._internalGetInt64Value())")
-        case let .FormattedDate(format, date):
-            link(ChatInputRichTextEditorLink.dateLink(date, format))
-        case .CustomEmoji: kind = 7
-        case .BlockQuote: kind = 8
-        case .Pre: kind = 9
-        default: break
-        }
-        input.append(kind)
-        putU64(UInt64(bitPattern: Int64(entity.range.lowerBound)))
-        putU64(UInt64(bitPattern: Int64(entity.range.upperBound)))
-        putU64(UInt64(key))
-    }
-    guard let bytes = telegram_draft_blocks(0, input, input.count).bytes else { return nil }
-    var cursor = 0
-    func nextInt() -> Int? {
-        guard bytes.count - cursor >= 8 else { return nil }
-        let v = (0 ..< 8).reduce(UInt64(0)) { $0 | UInt64(bytes[cursor + $1]) << ($1 * 8) }; cursor += 8; return Int(exactly: v)
-    }
-    guard let blockCount = nextInt() else { return nil }
-    enum RawBlock { case quote(mark: Int, children: Range<Int>), code(Range<Int>, mark: Int), paragraph(runs: Range<Int>) }
-    var rawBlocks: [RawBlock] = []; rawBlocks.reserveCapacity(blockCount)
-    for _ in 0 ..< blockCount {
-        guard cursor < bytes.count else { return nil }
-        let kind = bytes[cursor]; cursor += 1
-        guard let lo = nextInt(), let hi = nextInt(), lo <= hi else { return nil }
-        switch kind {
-        case 0: guard let m = nextInt(), let c0 = nextInt(), let c1 = nextInt(), c0 <= c1 else { return nil }; rawBlocks.append(.quote(mark: m, children: c0 ..< c1))
-        case 1: guard let m = nextInt() else { return nil }; rawBlocks.append(.code(lo ..< hi, mark: m))
-        case 2: guard let r0 = nextInt(), let r1 = nextInt(), r0 <= r1 else { return nil }; rawBlocks.append(.paragraph(runs: r0 ..< r1))
-        default: return nil
-        }
-    }
-    guard let runCount = nextInt() else { return nil }
-    struct EmojiKey: Hashable { let mark, lo, hi: Int }
-    var emojiRefs: [EmojiKey: EmojiRef] = [:], runs: [TextRun] = []
-    runs.reserveCapacity(runCount)
-    for _ in 0 ..< runCount {
-        guard cursor < bytes.count else { return nil }
-        let flags = bytes[cursor]; cursor += 1
-        guard let lo = nextInt(), let hi = nextInt(), lo <= hi else { return nil }
-        var attrs = CharacterAttributes.plain
-        attrs.bold = flags & 1 != 0; attrs.italic = flags & 2 != 0; attrs.underline = flags & 4 != 0
-        attrs.strikethrough = flags & 8 != 0; attrs.inlineCode = flags & 16 != 0; attrs.spoiler = flags & 32 != 0
-        if flags & 64 != 0 { guard let m = nextInt() else { return nil }; attrs.link = links[m] }
-        if flags & 128 != 0 {
-            guard let m = nextInt(), let a0 = nextInt(), let a1 = nextInt(), m < entities.count, case let .CustomEmoji(_, fileId) = entities[m].type else { return nil }
-            let key = EmojiKey(mark: m, lo: a0, hi: a1)
-            attrs.emoji = emojiRefs[key] ?? {
-                let ref = EmojiRef(id: "\(fileId)", instanceID: BlockID.generate().rawValue, altText: nsText.substring(with: NSRange(location: a0, length: a1 - a0)))
-                emojiRefs[key] = ref; return ref
-            }()
-        }
-        runs.append(TextRun(text: attrs.emoji != nil ? "\u{FFFC}" : nsText.substring(with: NSRange(location: lo, length: hi - lo)), attributes: attrs))
-    }
-    func build(_ range: Range<Int>) -> [Block] {
-        var result: [Block] = [], i = range.lowerBound
-        while i < range.upperBound {
-            switch rawBlocks[i] {
-            case let .quote(mark, children):
-                let collapsed = mark < entities.count && { if case let .BlockQuote(c) = entities[mark].type { return c }; return false }()
-                result.append(.blockQuote(BlockQuote(id: BlockID.generate(), children: build(children), collapsed: collapsed)))
-                i = children.upperBound
-            case let .code(textRange, mark):
-                let language: String? = mark < entities.count ? { if case let .Pre(l) = entities[mark].type, l?.isEmpty == false { return l }; return nil }() : nil
-                result.append(.code(CodeBlock(id: BlockID.generate(), language: language, runs: [TextRun(text: nsText.substring(with: NSRange(location: textRange.lowerBound, length: textRange.count)))])))
-                i += 1
-            case let .paragraph(runRange):
-                result.append(.paragraph(bodyParagraph(Array(runs[runRange]))))
-                i += 1
-            }
-        }
-        return result
-    }
-    let blocks = build(0 ..< rawBlocks.count)
-    return Document(blocks: blocks.isEmpty ? [.paragraph(bodyParagraph())] : blocks)
+    struct Input: Encodable { let text: String; let entities: [MessageTextEntity] }
+    guard let encoded = try? JSONEncoder().encode(Input(text: text, entities: entities)) else { return nil }
+    let input = [UInt8](encoded)
+    guard let answer = telegram_draft_blocks(0, input, input.count).bytes,
+          let blocks = try? JSONDecoder().decode([Block].self, from: Data(answer)) else { return nil }
+    return Document(blocks: blocks)
 }
 
 public func richTextDocument(from instantPage: InstantPage) -> Document {
