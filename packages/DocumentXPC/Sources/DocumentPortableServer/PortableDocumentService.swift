@@ -99,9 +99,8 @@ public enum PortableDocumentService {
     }
 
     private static func preparedMarkdown(_ data: Data) -> DocumentPreparedMarkdown? {
-        guard let source = markdownPreparedSource(data: data), let markdown = DocumentMarkdownReader.read(source.text) else { return nil }
-        let formulas = source.formulasByPlaceholder.values.map { ($0.placeholder, $0.latex, $0.mode == .block) }
-        return DocumentPreparedMarkdown.build(markdown: markdown, formulas: formulas) { latex, block, limit in
+        guard let source = DocumentMarkdownReader.read(data) else { return nil }
+        return DocumentPreparedMarkdown.build(markdown: source.markdown, formulas: source.formulas) { latex, block, limit in
             let picture = PortableFormulas.picture(latex, isBlock: block)
             guard picture?.byteCount ?? 0 <= limit else { return nil }
             return .some(picture?.draw())

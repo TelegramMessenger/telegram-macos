@@ -1,3 +1,4 @@
+import DocumentTextCore
 import XCTest
 import AppKit
 @testable import DocumentXPC
@@ -40,7 +41,7 @@ final class DocumentSanitizedTextTests: XCTestCase {
     @available(macOS 12.0, *)
     func testStrictMarkdownDropsImageAttributesAndUnsafeLinks() throws {
         let source = "# Title\n\n**bold** [safe](https://example.org) [unsafe](file:///etc/passwd) ![image](data:image/svg+xml;base64,PHN2Zy8+)"
-        let value = try XCTUnwrap(DocumentParser.importMarkdown(data: Data(source.utf8), sanitized: true))
+        let value = try XCTUnwrap(DocumentMarkdownReader.read(Data(source.utf8))?.markdown)
         XCTAssertTrue(value.isSanitized)
         XCTAssertTrue(value.runs.allSatisfy { $0.image == nil })
         XCTAssertEqual(value.runs.compactMap(\.link), ["https://example.org"])

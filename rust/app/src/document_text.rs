@@ -114,13 +114,24 @@ fn resolved(address: &[u8]) -> Option<Address> {
     Some(Address { text: absolute.into_bytes(), is_safe })
 }
 
+const MOST_PREPARED: usize = 2_097_152;
+
 pub fn markdown(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
         if flags != 0 {
             return None;
         }
-        let parsed = markdown::read(input, resolved).0?;
+        let prepared = markdown::prepare(input)?;
+        if prepared.text.len() > MOST_PREPARED {
+            return None;
+        }
+        let parsed = markdown::read(&prepared.text, resolved).0?;
         let mut out = Vec::new();
+        put_u32(&mut out, prepared.formulas.len())?;
+        for formula in &prepared.formulas {
+            out.push(u8::from(formula.is_block));
+            put_slice(&mut out, &formula.latex)?;
+        }
         put_slice(&mut out, &parsed.text)?;
         put_slice(&mut out, &parsed.strings)?;
         put_slice(&mut out, &parsed.columns)?;
@@ -194,36 +205,6 @@ pub fn inline_markdown(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
             if let Some(span) = extra {
                 put_slice(&mut out, &parsed.strings.as_bytes()[span.range()])?;
             }
-        }
-        Some(out)
-    })
-}
-
-pub fn prepare(_: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let prepared = markdown::prepare(input)?;
-        let mut out = Vec::with_capacity(prepared.text.len() + 16);
-        put_slice(&mut out, &prepared.text)?;
-        put_u32(&mut out, prepared.formulas.len())?;
-        for formula in &prepared.formulas {
-            out.push(u8::from(formula.is_block));
-            put_slice(&mut out, &formula.latex)?;
-        }
-        Some(out)
-    })
-}
-
-pub fn html_blocks(_: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let mut blocks: Vec<(bool, Vec<u8>)> = Vec::new();
-        markdown::html_blocks(input, |text, is_code| {
-            blocks.push((is_code, text.to_vec()));
-        });
-        let mut out = Vec::new();
-        put_u32(&mut out, blocks.len())?;
-        for (is_code, text) in &blocks {
-            out.push(u8::from(*is_code));
-            put_slice(&mut out, text)?;
         }
         Some(out)
     })
@@ -338,15 +319,75 @@ mod tests {
         assert!(is_safe(&at.text) && !is_safe(&past.text) && !is_safe(b"https://\xff/"));
     }
 
+    fn markdown_text(input: &[u8]) -> Option<(usize, Vec<u8>)> {
+        let raw = answer_bytes(markdown(0, input))?;
+        let mut rest = &raw[..];
+        let formulas = read_u32(&mut rest)?;
+        for _ in 0..formulas {
+            read_u8(&mut rest)?;
+            read_slice(&mut rest)?;
+        }
+        Some((formulas, read_slice(&mut rest)?.to_vec()))
+    }
+
+    fn markdown_runs(input: &str) -> Option<usize> {
+        let prepared = markdown::prepare(input.as_bytes())?;
+        Some(markdown::read(&prepared.text, resolved).0?.runs.len())
+    }
+
     #[test]
-    fn html_markdown_prepare_and_blocks_round_trip() {
+    fn html_and_markdown_round_trip() {
         let h = answer_bytes(html(1, b"<p>Hello <b>world</b></p>")).unwrap();
         assert_eq!(read_slice(&mut &h[..]), Some(&b"Hello world\n"[..]));
-        let m = answer_bytes(markdown(0, b"# Title\n\n**bold**")).unwrap();
-        assert!(read_slice(&mut &m[..]).unwrap().starts_with(b"Title"));
-        let p = answer_bytes(prepare(0, b"See $x^2$")).unwrap();
-        assert!(!p.is_empty());
-        let b = answer_bytes(html_blocks(0, b"<p>One</p><pre>Two</pre>")).unwrap();
-        assert_eq!(&b[..4], &2u32.to_le_bytes());
+        let (formulas, text) = markdown_text(b"# Title\n\n**bold** $x^2$").unwrap();
+        assert_eq!((formulas, &text[..]), (1, &b"Titlebold TGMDMATH0TGMD"[..]));
+        let reply = answer_bytes(markdown(0, b"See $x^2$ and\n\n$$\ny\n$$")).unwrap();
+        let mut rest = &reply[..];
+        assert_eq!(read_u32(&mut rest), Some(2));
+        assert_eq!((read_u8(&mut rest), read_slice(&mut rest)), (Some(0), Some(&b"x^2"[..])));
+        assert_eq!((read_u8(&mut rest), read_slice(&mut rest)), (Some(1), Some(&b"y"[..])));
+        assert!(markdown_text(b"").is_none());
+    }
+
+    #[test]
+    fn markdown_input_is_read_up_to_two_mebibytes_and_not_one_byte_past_them() {
+        let mut input = vec![b'\n'; MOST_PREPARED];
+        input[0] = b'a';
+        assert_eq!(markdown_text(&input), Some((0, b"a".to_vec())));
+        input.push(b'\n');
+        assert!(markdown_text(&input).is_none());
+    }
+
+    #[test]
+    fn prepared_markdown_is_read_up_to_two_mebibytes_and_not_one_byte_past_them() {
+        let growth = "TGMDMATH0TGMD".len() - "$x$".len();
+        let mut input = vec![b'\n'; MOST_PREPARED - growth];
+        input[..3].copy_from_slice(b"$x$");
+        assert_eq!(markdown::prepare(&input).unwrap().text.len(), MOST_PREPARED);
+        assert_eq!(markdown_text(&input), Some((1, b"TGMDMATH0TGMD".to_vec())));
+        input.push(b'\n');
+        assert!(input.len() < MOST_PREPARED);
+        assert!(markdown_text(&input).is_none());
+    }
+
+    #[test]
+    fn markdown_limits_hold_at_the_value_and_one_past_it() {
+        let units = format!("{}{}", format!("{}\n", "a".repeat(999)).repeat(399), "a".repeat(1000));
+        assert_eq!(markdown_text(units.as_bytes()).map(|(_, text)| text.len()), Some(400_000));
+        assert!(markdown_text(format!("{units}a").as_bytes()).is_none());
+
+        let lines = "*a*\n".repeat(9_999);
+        assert_eq!(markdown_runs(&format!("{lines}*a* b")), Some(20_000));
+        assert_eq!(markdown_runs(&format!("{lines}*a* b *c*")), None);
+
+        assert_eq!(markdown_runs(&"a\n\n".repeat(10_000)), Some(10_000));
+        assert_eq!(markdown_runs(&"a\n\n".repeat(10_001)), None);
+
+        let nested = format!("{}a", "- ".repeat(63));
+        assert_eq!(markdown_runs(&format!("> {nested}")), Some(1));
+        assert_eq!(markdown_runs(&format!("> > {nested}")), None);
     }
 }
+
+#[cfg(test)]
+mod apple_markdown;

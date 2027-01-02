@@ -15,9 +15,13 @@ final class DocumentMarkdownReaderTests: XCTestCase {
          ["пример →https://xn--e1afmkfd.xn--p1ai/%D0%BF%D1%83%D1%82%D1%8C?q=%D1%91#%D1%8F p#1", "  p#1", "space →https://example.org/a%20b%20c%25zz%7Cd p#1"]),
     ]
 
+    private func read(_ source: String) -> DocumentMarkdownText? {
+        DocumentMarkdownReader.read(Data(source.utf8))?.markdown
+    }
+
     func testDocumentsReadAsOnTheMac() throws {
         for (source, runs) in Self.documents {
-            XCTAssertEqual(try described(XCTUnwrap(DocumentMarkdownReader.read(source))), runs, source.debugDescription)
+            XCTAssertEqual(try described(XCTUnwrap(read(source))), runs, source.debugDescription)
         }
     }
 
@@ -32,10 +36,15 @@ final class DocumentMarkdownReaderTests: XCTestCase {
     }
 
     func testDocumentsBeyondTheLimitsAreRefused() {
-        XCTAssertNil(DocumentMarkdownReader.read(String(repeating: "a", count: DocumentTextPolicy.maximumTextUnits + 1)))
-        XCTAssertNil(DocumentMarkdownReader.read(""))
+        let units = String(repeating: String(repeating: "a", count: 999) + "\n", count: 399) + String(repeating: "a", count: 1_000)
+        XCTAssertEqual(read(units)?.text.utf16.count, DocumentTextPolicy.maximumTextUnits)
+        XCTAssertNil(read(units + "a"))
+        XCTAssertNil(read(""))
+        let blank = "a" + String(repeating: "\n", count: DocumentTextPolicy.maximumInputBytes - 1)
+        XCTAssertEqual(read(blank)?.text, "a")
+        XCTAssertNil(read(blank + "\n"))
         let definition = "[a]: https://example.org/" + String(repeating: "u", count: 1_000) + "\n\n"
-        let links = DocumentMarkdownReader.read(definition + String(repeating: "[a] ", count: 1_000))?.runs.compactMap(\.link).count
+        let links = read(definition + String(repeating: "[a] ", count: 1_000))?.runs.compactMap(\.link).count
         XCTAssertEqual(links, 98)
     }
 

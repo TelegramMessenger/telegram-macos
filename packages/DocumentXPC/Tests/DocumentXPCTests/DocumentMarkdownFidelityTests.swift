@@ -1,3 +1,4 @@
+import DocumentTextCore
 import XCTest
 @testable import DocumentXPC
 @testable import DocumentServer
@@ -25,7 +26,7 @@ final class DocumentMarkdownFidelityTests: XCTestCase {
     }
 
     private func parse(_ source: String) -> DocumentMarkdownText? {
-        guard let value = DocumentParser.importMarkdown(data: Data(source.utf8)) else { XCTFail(); return nil }
+        guard let value = DocumentMarkdownReader.read(Data(source.utf8))?.markdown else { XCTFail(); return nil }
         XCTAssertTrue(value.isValid)
         XCTAssertTrue(value.runs.allSatisfy { $0.inline <= 0x1ff })
         XCTAssertNotNil(value.makeAttributedString(baseURL: nil))
@@ -74,7 +75,7 @@ final class DocumentMarkdownFidelityTests: XCTestCase {
 
     func testSanitizedPreparedUniqueIdentities() throws {
         let source = "# Title\n\n<p align=\"center\"><a href=\"javascript:alert(1)\">Logo link</a></p>\n\n<details><summary>More</summary>\n\nBody\n</details>\n"
-        let sanitized = try XCTUnwrap(DocumentParser.importMarkdown(data: Data(source.utf8), sanitized: true))
+        let sanitized = try XCTUnwrap(DocumentMarkdownReader.read(Data(source.utf8))?.markdown)
         XCTAssertTrue(sanitized.isSanitized)
         XCTAssertEqual(sanitized.text, "TitleLogo linkMoreBody")
         XCTAssertTrue(sanitized.runs.allSatisfy { $0.link == nil })
