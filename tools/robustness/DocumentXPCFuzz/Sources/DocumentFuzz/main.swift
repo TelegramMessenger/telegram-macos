@@ -84,7 +84,7 @@ func target(_ pointer: UnsafePointer<UInt8>?, _ count: Int) -> Int32 {
             }
         case 15: _ = DocumentParser.importText(data: payload, format: .rtf)
         case 16: _ = DocumentParser.importText(data: payload, format: .rtfd)
-        case 17: _ = DocumentParser.importMarkdown(data: payload)
+        case 17: _ = DocumentParser.importPreparedMarkdown(data: payload)
         case 18:
             let (head, body) = split(payload)
             let side = Double(max(1, Int(head.first ?? 32)))

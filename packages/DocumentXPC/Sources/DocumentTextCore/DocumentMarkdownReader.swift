@@ -4,11 +4,20 @@ import TelegramRust
 
 @available(macOS 12.0, *)
 public enum DocumentMarkdownReader {
-    public static func read(_ source: String) -> DocumentMarkdownText? {
-        guard !source.isEmpty else { return nil }
-        let input = Array(source.utf8)
+    public typealias Formula = (placeholder: String, latex: String, block: Bool)
+
+    public static func read(_ data: Data) -> (markdown: DocumentMarkdownText, formulas: [Formula])? {
+        guard data.count <= DocumentTextPolicy.maximumInputBytes else { return nil }
+        let input = [UInt8](data)
         guard let raw = telegram_document_text_markdown(0, input, input.count).bytes else { return nil }
         var reader = TelegramRustReader(raw)
+        guard let formulaCount = reader.items(of: 5) else { return nil }
+        var formulas: [Formula] = []
+        formulas.reserveCapacity(formulaCount)
+        for index in 0 ..< formulaCount {
+            guard let isBlock = reader.u8(), let latex = reader.slice() else { return nil }
+            formulas.append(("TGMDMATH\(index)TGMD", String(decoding: latex, as: UTF8.self), isBlock != 0))
+        }
         guard let textBytes = reader.slice(),
               let stringsBytes = reader.slice(),
               let columnsBytes = reader.slice(),
@@ -46,6 +55,7 @@ public enum DocumentMarkdownReader {
             runs.append(.init(location: location, length: length, components: paths[component], inline: UInt(style), link: link, image: nil, alternate: title))
         }
         let markdown = DocumentMarkdownText(text: String(decoding: textBytes, as: UTF8.self), runs: runs)
-        return markdown.isSanitized ? markdown : nil
+        guard markdown.isSanitized else { return nil }
+        return (markdown, formulas)
     }
 }

@@ -1,7 +1,7 @@
+import DocumentTextCore
 import Foundation
 import XCTest
 @testable import DocumentXPC
-@testable import DocumentServer
 
 @available(macOS 12.0, *)
 final class DocumentMarkdownTests: XCTestCase {
@@ -15,16 +15,28 @@ final class DocumentMarkdownTests: XCTestCase {
         return result
     }
 
+    private func read(_ source: String) -> DocumentMarkdownText? {
+        DocumentMarkdownReader.read(Data(source.utf8))?.markdown
+    }
+
     func testNativeMarkdownParityThroughPlainWireAndReconstruction() throws {
         let base = URL(fileURLWithPath: "/tmp/received/")
         let cases = ["# Title 🦆\n\n**bold** *italic* ~~gone~~ `code`  \nnext\n", "> Quote\n>\n> 3. first\n> 4. second\n\n---\n", "| Left | Right |\n|:--|--:|\n| a | b |\n", "```swift\nlet x = 1\n```\n", "[relative](sibling.md#anchor) [remote](https://example.org/a) ![caption](image.png)\n", "<b>html</b> and [fragment](#hello)", "![bytes](data:image/png;base64,aGVsbG8=)"]
         for source in cases {
-            let data = Data(source.utf8)
-            let expected = try NSAttributedString(markdown: data, options: .init(), baseURL: base)
-            let parsed = try XCTUnwrap(DocumentParser.importMarkdown(data: data))
+            let expected = NSMutableAttributedString(attributedString: try NSAttributedString(markdown: Data(source.utf8), options: .init(), baseURL: base))
+            expected.enumerateAttributes(in: NSRange(location: 0, length: expected.length)) { attributes, range, _ in
+                expected.removeAttribute(NSAttributedString.Key("NSImageURL"), range: range)
+                if DocumentTextPolicy.safeLink((attributes[.link] as? URL)?.absoluteString) == nil { expected.removeAttribute(.link, range: range) }
+            }
+            let parsed = try XCTUnwrap(read(source))
             let decoded = try XCTUnwrap(DocumentWire.decode(DocumentMarkdownText.self, data: DocumentWire.encode(parsed)))
             XCTAssertEqual(signature(try XCTUnwrap(decoded.makeAttributedString(baseURL: base))), signature(expected), source)
         }
+        let local = DocumentMarkdownText(text: "a b", runs: [.init(location: 0, length: 3, components: [.init(identity: 1, kind: 0)], inline: 0, link: "sibling.md#anchor", image: "image.png", alternate: "c")])
+        let decoded = try XCTUnwrap(DocumentWire.decode(DocumentMarkdownText.self, data: DocumentWire.encode(local)))
+        let attributes = try XCTUnwrap(decoded.makeAttributedString(baseURL: base)).attributes(at: 0, effectiveRange: nil)
+        XCTAssertEqual((attributes[.link] as? URL)?.absoluteString, "file:///tmp/received/sibling.md#anchor")
+        XCTAssertEqual((attributes[NSAttributedString.Key("NSImageURL")] as? URL)?.absoluteString, "file:///tmp/received/image.png")
     }
 
     func testInlineStylesAndAlignmentsMatchFoundation() {
@@ -38,7 +50,7 @@ final class DocumentMarkdownTests: XCTestCase {
     }
 
     func testMarkdownRejectsMalformedRangesAndUnboundedIntents() throws {
-        let valid = try XCTUnwrap(DocumentParser.importMarkdown(data: Data("# title".utf8)))
+        let valid = try XCTUnwrap(read("# title"))
         var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(valid)) as? [String: Any])
         XCTAssertNil(object["isValid"])
         var runs = try XCTUnwrap(object["runs"] as? [[String: Any]])
@@ -48,7 +60,7 @@ final class DocumentMarkdownTests: XCTestCase {
         let decoded = try JSONDecoder().decode(DocumentMarkdownText.self, from: JSONSerialization.data(withJSONObject: object))
         XCTAssertFalse(decoded.isValid)
         XCTAssertNil(decoded.makeAttributedString(baseURL: nil))
-        XCTAssertNil(DocumentParser.importMarkdown(data: Data(repeating: 65, count: 2_097_153)))
+        XCTAssertNil(DocumentMarkdownReader.read(Data(repeating: 65, count: 2_097_153)))
     }
     func testInvalidIntentGraphsFlagsAndSurrogateRangesCannotReconstruct() {
         func run(_ components: [DocumentMarkdownText.Component], inline: UInt = 0, location: Int = 0, length: Int = 1) -> DocumentMarkdownText.Run {
@@ -73,20 +85,20 @@ final class DocumentMarkdownTests: XCTestCase {
     }
 
     func testMarkdownWireBoundsTruncationSlicesAndCorruptionFailClosed() throws {
-        let small = try XCTUnwrap(DocumentParser.importMarkdown(data: Data("# Title\n\n**bold** [link](a.md)\n".utf8)))
+        let small = try XCTUnwrap(read("# Title\n\n**bold** [link](a.md)\n"))
         let smallWire = try XCTUnwrap(DocumentWire.encode(small))
         XCTAssertLessThan(smallWire.count, 512)
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         XCTAssertEqual(try encoder.encode(small), try encoder.encode(try XCTUnwrap(DocumentWire.decode(DocumentMarkdownText.self, data: smallWire))))
 
-        let emoji = try XCTUnwrap(DocumentParser.importMarkdown(data: Data("> **🦆** [link](other.md)\n".utf8)))
+        let emoji = try XCTUnwrap(read("> **🦆** [link](other.md)\n"))
         let emojiWire = try XCTUnwrap(DocumentWire.encode(emoji))
         for count in 0 ..< emojiWire.count { XCTAssertNil(DocumentWire.decode(DocumentMarkdownText.self, data: Data(emojiWire.prefix(count)))) }
         XCTAssertNil(DocumentWire.decode(DocumentMarkdownText.self, data: emojiWire + Data([0])))
         XCTAssertEqual(DocumentWire.decode(DocumentMarkdownText.self, data: (Data([9, 8, 7]) + emojiWire).dropFirst(3))?.text, emoji.text)
 
-        let tiny = try XCTUnwrap(DocumentParser.importMarkdown(data: Data("# x".utf8)))
+        let tiny = try XCTUnwrap(read("# x"))
         let wire = try XCTUnwrap(DocumentWire.encode(tiny))
         for offset in stride(from: 8, through: 49, by: 4) {
             var changed = wire
