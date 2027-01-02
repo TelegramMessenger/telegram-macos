@@ -32,10 +32,35 @@ component ArticleFlowText(spans, font, ink, align, box = nil, selectable = false
     }
 }
 
+export func flowAlign(runs, rtl) = rtl || text.rightToLeft(plainOf(runs)) ? "trailing" : "leading"
+
 component ArticleFlowBlock(b, fonts, colors, rtl, selectable = false) {
     let f = fonts[textStyle(b.style, b.level)]
-    ArticleFlowText(spans: styled(b.runs, f, colors, false), font: f, ink: f.color, align: rtl ? "trailing" : "leading",
+    ArticleFlowText(spans: styled(b.runs, f, colors, false), font: f, ink: f.color, align: flowAlign(b.runs, rtl),
         box: lineBox(f, fontMetrics(f, false)), selectable: selectable, design: fontDesign(f, false), blockId: b.id)
+}
+
+export func listRTL(b, rtl) = rtl || b.listRTL == true
+
+component FlowMarker(item, number, font, colors, m, box) {
+    ArticleListMarker(checked: item.checked, ordered: item.ordered, number: number,
+        size: font.size, design: fontDesign(font, false), ink: font.color, box: box, ascender: m.ascender,
+        descender: m.descender, xHeight: m.xHeight, accent: colors.panelAccent,
+        foreground: colors.checkboxForeground, outline: colors.checklistBorder).id("\(item.id)_marker")
+}
+
+component ArticleFlowListItem(item, number, font, colors, rtl, selectable = false) {
+    let m = fontMetrics(font, false)
+    let box = lineBox(font, m)
+    let right = listRTL(item, rtl)
+    HStack(spacing: 0, alignment: .top) {
+        if !right { FlowMarker(item: item, number: number, font: font, colors: colors, m: m, box: box) }
+        VStack(spacing: 0, alignment: .leading) {
+            ArticleFlowText(spans: styled(item.runs, font, colors, false), font: font, ink: font.color,
+                align: right ? "trailing" : "leading", box: box, selectable: selectable, design: fontDesign(font, false), blockId: item.id)
+        }.grow()
+        if right { FlowMarker(item: item, number: number, font: font, colors: colors, m: m, box: box) }
+    }.fillWidth().layoutDirection(.leftToRight)
 }
 
 export func fitsFlow(runs) = count(runs ?? []) <= maxSpans

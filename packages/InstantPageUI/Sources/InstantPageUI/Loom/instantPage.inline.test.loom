@@ -64,6 +64,38 @@ test "A list is one row with its items inside" {
     expect(count(where(rows(), "kind", "item")) == count(page.lists))
 }
 
+test "Hebrew block items put the marker after the body on a left to right page" {
+    set(page: mergeRecord(page, ["rtl": false, "lists": [[]], "blocks": [
+        ["id": "first", "kind": "item", "block": "list", "after": "", "path": [], "list": 0, "item": 0, "ordered": false, "listRTL": true, "runs": [["text": "שלום עולם"]]],
+        ["id": "second", "kind": "item", "block": "list", "after": "", "path": [], "list": 0, "item": 1, "ordered": false, "listRTL": true, "runs": [["text": "פריט שני"]]]
+    ]]))
+    expect(element("first_marker").frame.x == 290)
+    expect(element("second_marker").frame.x == 290)
+    expect(element("first").frame.x == 0 && element("first").frame.width == 290)
+}
+
+test "a right to left message mirrors even an English ordered list" {
+    set(page: mergeRecord(page, ["rtl": false, "lists": [[nil, nil]], "blocks": [
+        ["id": "one", "kind": "item", "block": "list", "after": "", "path": [], "list": 0, "item": 0, "ordered": true, "listRTL": false, "runs": [["text": "One"]]],
+        ["id": "two", "kind": "item", "block": "list", "after": "", "path": [], "list": 0, "item": 1, "ordered": true, "listRTL": false, "runs": [["text": "Two"]]]
+    ]]))
+    expect(element("one_marker").frame.x == 0 && element("two").frame.x == 30)
+    set(page: mergeRecord(page, ["rtl": true]))
+    expect(element("one_marker").frame.x == 290 && element("two").frame.x == 0)
+}
+
+test "legacy task numbers leave room for both boxes without wrapping the labels" {
+    set(page: mergeRecord(page, ["rtl": false, "lists": [["17", nil, nil, nil]], "blocks": [
+        ["id": "a", "kind": "item", "block": "list", "after": "", "path": [], "list": 0, "item": 0, "ordered": true, "runs": [["text": "First"]]],
+        ["id": "b", "kind": "item", "block": "list", "after": "", "path": [], "list": 0, "item": 1, "ordered": true, "runs": [["text": "Blank number"]]],
+        ["id": "c", "kind": "item", "block": "list", "after": "", "path": [], "list": 0, "item": 2, "ordered": true, "checked": true, "runs": [["text": "Legacy task"]]],
+        ["id": "d", "kind": "item", "block": "list", "after": "", "path": [], "list": 0, "item": 3, "ordered": true, "checked": false, "runs": [["text": "Explicit task"]]]
+    ]]))
+    expect(listNumbers(page.lists[0]) == ["17.", " ", " ", " "])
+    expect(element("c_marker").frame.height == element("d_marker").frame.height)
+    expect(element("d").frame.y - element("a").frame.y < 120 && element("d").frame.x == 30)
+}
+
 test "blockGap trailing block mirrors the leading case" {
     expect(blockGap("paragraph", "") == 6)
     expect(blockGap("anchor", "") == 0)
@@ -94,4 +126,12 @@ test "fontMetrics queries text.font when metrics are omitted" {
     expect(fontMetrics(["size": 17, "serif": false], true).xHeight > 0)
     expect(lineBox(["factor": 1.0], fontMetrics(["size": 17, "serif": false], false)).height > 0)
     expect(fontMetrics(["size": 17, "serif": false, "ascender": 16, "descender": -3, "capHeight": 12, "xHeight": 9], false).ascender == 16)
+}
+
+test "paragraphs and headings keep the direction of their text across runs" {
+    expect(flowAlign([["text": "שלום"], ["text": " 42 London"]], false) == "trailing")
+    expect(flowAlign([["text": "123 "], ["text": "العربية"], ["text": " ABC"]], false) == "trailing")
+    expect(flowAlign([["text": "English 42 "], ["text": "שלום"]], false) == "leading")
+    expect(flowAlign([["text": "Heading 42"]], true) == "trailing")
+    expect(flowAlign([["text": "42"]], false) == "leading")
 }
