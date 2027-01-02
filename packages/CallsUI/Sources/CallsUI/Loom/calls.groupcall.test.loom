@@ -469,6 +469,15 @@ test "a yes to stop says nothing when the recording has already stopped" {
     expectCall("ui.toast", count: 0)
 }
 
+test "a second press on the screen button while the question is open does not ask or share twice" {
+    fixture("screen-late-yes")
+    handle("screenTap")
+    handle("screenTap")
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("ui.publish", args: [["shareScreencast", false]], count: 1)
+}
+
 test "recording stops and organizer leave choices dispatch only after mock responses" {
     fixture("recording-organizer")
     tap("recording-dot")

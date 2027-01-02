@@ -393,6 +393,12 @@ scenario "recording-late-yes" {
     library("ui.ask", ["delayMs": 100, "value": ["button": "ok", "ok": true, "checked": false]])
 }
 
+scenario "screen-late-yes" {
+    state(data: ["mainVideoMembers": [["peerId": "101", "compactTitle": "Ada", "presentationEndpoint": "ada-screen"]]])
+    library("ui.hasScreencastPicker", ["value": false])
+    library("ui.ask", ["delayMs": 100, "value": ["button": "ok", "ok": true, "checked": false]])
+}
+
 scenario "remove-from-call" {
     state(data: ["callMembers": [["peerId": "101", "title": "Ada", "hasState": true]]])
     library("ui.ask", ["sequence": [

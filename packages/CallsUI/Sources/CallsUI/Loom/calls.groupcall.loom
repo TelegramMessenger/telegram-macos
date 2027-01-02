@@ -641,7 +641,7 @@ on videoTap() {
     }
 }
 
-on screenTap() {
+exclusive on screenTap() {
     if data.hasScreencast {
         ui.publish(["cancelShareScreencast"])
     } else if sharingObstacle() != "" {
