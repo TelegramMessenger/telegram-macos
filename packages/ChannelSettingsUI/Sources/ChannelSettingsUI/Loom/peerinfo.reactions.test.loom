@@ -199,3 +199,31 @@ test "removing the last reaction survives a trip through None" {
     handle("done")
     expectCall("peers.setReactions", args: ["100", ["allowed": [["builtin": "🔥"]]]], count: 1)
 }
+
+test "a channel reaction that could not be saved is shown as it was and says so" {
+    scenario("slow")
+    set(peer: "100", mode: "channel", allowed: ["chat": "all", "ids": []], catalog: [
+        ["id": "👍", "title": "Like", "fileId": "10", "isEnabled": true, "isPremium": false],
+        ["id": "👎", "title": "Dislike", "fileId": "20", "isEnabled": true, "isPremium": false]
+    ])
+    tap("👍")
+    expect(state("draft").commit.keys == ["builtin:👎"])
+    advance(500)
+    expect(state("draft") == nil)
+    expectCall("ui.info", count: 1)
+}
+
+test "a channel reaction that was saved stays shown after a later one failed" {
+    scenario("savedThenFailed")
+    set(peer: "100", mode: "channel", allowed: ["chat": "all", "ids": []], catalog: [
+        ["id": "👍", "title": "Like", "fileId": "10", "isEnabled": true, "isPremium": false],
+        ["id": "👎", "title": "Dislike", "fileId": "20", "isEnabled": true, "isPremium": false]
+    ])
+    tap("👍")
+    advance(100)
+    tap("👎")
+    expect(state("draft").commit.chat == "none")
+    advance(100)
+    expect(state("draft").commit.keys == ["builtin:👎"])
+    expectCall("ui.info", count: 1)
+}
