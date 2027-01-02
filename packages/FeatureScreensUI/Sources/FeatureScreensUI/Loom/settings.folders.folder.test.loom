@@ -489,3 +489,15 @@ test "two answers after the limit, a failure then a failure, leave no link locke
     advance(30000)
     expectCall("ui.info", count: 3)
 }
+
+test "a refused Done or Share moves the keyboard to the folder name" {
+    scenario("new")
+    set(title: "  ")
+    handle("done")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("ui.focus", args: ["name"], count: 1)
+    set(data: [...data, "includePeerCount": 1])
+    tap("shareInvite")
+    expectCall("ui.shake", args: ["name"], count: 2)
+    expectCall("ui.focus", args: ["name"], count: 2)
+}
