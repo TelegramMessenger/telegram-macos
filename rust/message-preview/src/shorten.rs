@@ -98,10 +98,15 @@ fn is_ordered(letter: &char) -> bool {
 }
 
 pub fn sorted_marks(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
     let mut from = 0;
-    while from + SHORTEST_LONG_RUN <= text.len() {
+    while from + SHORTEST_LONG_RUN <= bytes.len() {
         let mut at = from + SHORTEST_LONG_RUN - 1;
-        while !text.is_char_boundary(at) {
+        if bytes[at] < 0x80 {
+            from = at + 1;
+            continue;
+        }
+        while (bytes[at] & 0xC0) == 0x80 {
             at -= 1;
         }
         let letter = text[at..].chars().next()?;

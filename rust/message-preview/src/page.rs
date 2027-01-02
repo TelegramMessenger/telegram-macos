@@ -137,7 +137,15 @@ fn write_prefix<I: ListItem>(item: &I, out: &mut Output, ordered: bool, has_expl
         out.append("• ");
     } else {
         if !has_explicit {
-            out.append(&(count + 1).to_string());
+            let mut n = count + 1;
+            let mut buf = [0u8; 20];
+            let mut pos = buf.len();
+            while n > 0 {
+                pos -= 1;
+                buf[pos] = b'0' + (n % 10) as u8;
+                n /= 10;
+            }
+            out.append(std::str::from_utf8(&buf[pos..]).unwrap());
         } else if let Some(number) = explicit(item.number()) {
             out.append(number);
         } else {
@@ -169,10 +177,15 @@ enum Work<'a, N: Node> {
     Rollback(Position, usize),
 }
 
+#[inline]
 fn space(c: char) -> bool {
-    matches!(c as u32, 9..=13 | 32 | 0x85 | 0xa0 | 0x1680 | 0x2000..=0x200b | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000)
+    if c.is_ascii() {
+        return matches!(c as u8, 9..=13 | 32);
+    }
+    matches!(c as u32, 0x85 | 0xa0 | 0x1680 | 0x2000..=0x200b | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000)
 }
 
+#[inline]
 fn blank(c: char) -> bool {
     space(c) || matches!(c, '\u{200c}' | '\u{200d}' | '\u{2060}' | '\u{feff}')
 }
@@ -205,12 +218,25 @@ impl Output {
             self.text.push_str(s);
             self.units += if s.is_ascii() { s.len() } else { s.encode_utf16().count() };
         } else {
-            for mut u in s.encode_utf16() {
-                for _ in 0..self.hidden {
-                    super::mask(std::slice::from_mut(&mut u));
+            self.text.reserve(s.len().saturating_mul(3));
+            if self.hidden == 1 {
+                for u in s.encode_utf16() {
+                    let masked = super::mask_unit(u);
+                    if let Some(ch) = char::from_u32(u32::from(masked)) {
+                        self.text.push(ch);
+                    }
+                    self.units += 1;
                 }
-                self.text.push(char::from_u32(u32::from(u)).unwrap());
-                self.units += 1;
+            } else {
+                for mut u in s.encode_utf16() {
+                    for _ in 0..self.hidden {
+                        u = super::mask_unit(u);
+                    }
+                    if let Some(ch) = char::from_u32(u32::from(u)) {
+                        self.text.push(ch);
+                    }
+                    self.units += 1;
+                }
             }
         }
     }
