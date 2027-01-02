@@ -14,7 +14,7 @@ pub use enhancement::Enhancement;
 pub use filters::{ColorCube, Curve, Gaussian, HighlightsAndShadows, WhiteBalance};
 pub use pixel_average::{averaged, averaged_into, averaged_strided};
 pub use power::{srgb_decode_all, srgb_encode_all};
-pub use reduction::{Reduction, ReductionAxis, TileKey, TilePlan, Tiles};
+pub use reduction::{Reduction, ReductionAxis, TileKey, Tiles};
 pub use story_histograms::story_image_histograms;
 pub use vignette_grain::VignetteAndGrain;
 

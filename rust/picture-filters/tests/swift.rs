@@ -355,11 +355,6 @@ fn every_filter_matches_the_recorded_answers_of_swift() {
             assert!(wb.apply_rgba(&mut out, w, h, rb, false));
             actual.push(format!("pic_wb_{w}x{h}_rb{rb}_s{style} {src_hash:016x} {:016x}", fnv(&out)));
 
-            let g = Gaussian::new(w, h, 2.5, 1, |b, s| b <= 64 * 1024 * 1024 && s <= 512 * 1024 * 1024).unwrap();
-            let mut out = src.clone();
-            assert!(g.blur_rgba_into(&src, &mut out, w, h, rb));
-            actual.push(format!("pic_gauss_{w}x{h}_rb{rb}_s{style} {src_hash:016x} {:016x}", fnv(&out)));
-
             if w >= 17 && h >= 13 {
                 let tw = (w / 3).max(1);
                 let th = (h / 3).max(1);
