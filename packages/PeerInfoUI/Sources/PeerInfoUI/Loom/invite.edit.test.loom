@@ -83,6 +83,36 @@ test "the monthly fee survives switching it off and back on" {
     expectCall("peers.createInviteLink", args: ["100", ["title": "Friends", "expireDate": nil, "usageLimit": nil, "requestNeeded": false, "stars": feeAmount()]], count: 1)
 }
 
+test "Create checks the latest subscription limit without changing the chosen fee" {
+    scenario("retry")
+    handle("appear")
+    tap("subscription")
+    handle("input", args: ["fee", "500"])
+    set(maxFeeConfig: 499)
+    handle("change", args: ["maxFeeConfig"])
+    handle("primary")
+    handle("submit", args: ["fee"])
+    expectCall("peers.createInviteLink", count: 0)
+    expectCall("ui.shake", args: ["fee"], count: 2)
+    expect(fee == "500" && !saving)
+    set(maxFeeConfig: 500)
+    handle("change", args: ["maxFeeConfig"])
+    handle("primary")
+    handle("primary")
+    expectCall("peers.createInviteLink", count: 1)
+    expect(saving && fee == "500")
+}
+
+test "a lower subscription limit does not block a free link" {
+    scenario("retry")
+    handle("appear")
+    tap("subscription")
+    tap("subscription")
+    set(maxFeeConfig: 499)
+    handle("primary")
+    expectCall("peers.createInviteLink", count: 1)
+}
+
 test "a fee with a fraction is refused and not taken for ten times as much" {
     scenario("retry")
     handle("appear")
