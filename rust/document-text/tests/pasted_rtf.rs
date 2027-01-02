@@ -127,7 +127,7 @@ fn links_pass_the_shared_check() {
 
 #[test]
 fn tables_become_lines_and_service_parts_stay_out() {
-    assert_eq!(text(r"x\par\trowd\cellx1000\cellx2000\pard\intbl a\cell b\cell\row\pard y"), "x\na\nb\ny");
+    assert_eq!(text(r"x\par\trowd\cellx1000\cellx2000\pard\intbl a\cell b\cell\row\pard y"), "x\na\tb\ny");
     let hidden = r"{\info{\title T}}{\header h}{\footer f}{\stylesheet{\s0 Normal;}}{\*\unknown u}{\pict\pngblip 8950}{\object{\*\objdata 01}{\result r}}{\comment c}{\shp{\*\shpinst{\sp{\sn n}{\sv v}}}}";
     assert_eq!(text(&format!("{hidden}z")), "z");
     assert_eq!(text("a{\\pict\\bin5 }}}}}b}c\\bin2 xyz"), "acz");
