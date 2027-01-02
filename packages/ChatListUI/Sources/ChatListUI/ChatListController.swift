@@ -111,10 +111,6 @@ public final class ChatListSession<Context: AccountContextProtocol>: PeerListSes
     private lazy var rowActions = makeListArguments()
 
     override func attach() {
-        #if DEBUG
-        NotificationCenter.default.post(name: Notification.Name("LaunchTimeline.mark"), object: "chatList.viewDidLoad")
-        #endif
-
         setupStoryPreloading()
         setupLoomList()
         super.attach()

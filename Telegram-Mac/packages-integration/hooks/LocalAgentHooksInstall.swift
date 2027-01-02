@@ -826,9 +826,6 @@ func activateAIAssistant(context: AccountContext) {
         }
     }
     TeleharnessUpdater.shared.watch(context: context)
-    #if DEBUG
-    runAIAssistantSelfTest(context: context)
-    #endif
 }
 
 private func teleharnessUpdateLocation(_ internalUrl: String) -> (username: String, messageId: Int32)? {
@@ -1065,64 +1062,6 @@ private final class TeleharnessUpdater {
         }
     }
 }
-
-#if DEBUG
-private let aiAssistantSelfTest = MetaDisposable()
-
-private func runAIAssistantSelfTest(context: AccountContext) {
-    let environment = ProcessInfo.processInfo.environment
-    let text = environment["AI_ASSISTANT_SEND"]
-    let voicePath = environment["AI_ASSISTANT_SEND_VOICE"]
-    if environment["AI_ASSISTANT_OPEN"] != nil {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak context] in
-            guard let context else {
-                return
-            }
-            openAIAssistantChat(context)
-            guard environment["AI_ASSISTANT_SIDEBAR"] != nil else {
-                return
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-                func chatsButton(in view: NSView) -> (any NSAccessibilityProtocol)? {
-                    guard !view.isHiddenOrHasHiddenAncestor else { return nil }
-                    if view is any LoomPageView, view.identifier?.rawValue == "chat.screen" {
-                        return view.accessibilityChildren()?.compactMap { $0 as? any NSAccessibilityProtocol }.first {
-                            $0.accessibilityLabel() == "Chats"
-                        }
-                    }
-                    return view.subviews.lazy.compactMap(chatsButton).first
-                }
-                _ = context.window.contentView.flatMap(chatsButton)?.accessibilityPerformPress()
-            }
-        }
-    }
-    guard text != nil || voicePath != nil else {
-        return
-    }
-    aiAssistantSelfTest.set((AIAssistantService.shared.connection |> filter { $0.isOnline } |> take(1) |> deliverOnMainQueue).start(next: { [weak context] _ in
-        guard let context else {
-            return
-        }
-        if environment["AI_ASSISTANT_NEW_CHAT"] != nil {
-            AIAssistantChats.shared(context: context).newChat()
-        } else {
-            openAIAssistantChat(context)
-        }
-        let contents = AIAssistantChatContents.shared(context: context)
-        var messages: [EnqueueMessage] = []
-        if let voicePath, let data = try? Data(contentsOf: URL(fileURLWithPath: voicePath)) {
-            let resource = LocalFileMediaResource(fileId: Int64.random(in: 1 ... Int64.max))
-            context.engine.resources.storeResourceData(id: EngineMediaResource.Id(resource.id), data: data, synchronous: true)
-            let file = TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.LocalFile, id: resource.fileId), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "audio/ogg", size: Int64(data.count), attributes: [.Audio(isVoice: true, duration: 3, title: nil, performer: nil, waveform: nil)], alternativeRepresentations: [])
-            messages.append(.message(text: "", attributes: [], inlineStickers: [:], mediaReference: .standalone(media: file), threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: []))
-        }
-        if let text {
-            messages.append(.message(text: text, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: []))
-        }
-        _ = contents.enqueueMessages(messages: messages).start()
-    }))
-}
-#endif
 
 private var aiAssistantCallObservers: [String: Disposable] = [:]
 private var aiAssistantSpeakerObservers: [String: Disposable] = [:]
