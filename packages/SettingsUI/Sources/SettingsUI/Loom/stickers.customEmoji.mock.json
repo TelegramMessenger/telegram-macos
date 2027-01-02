@@ -6,6 +6,7 @@
   ]}, "suggest": true},
   "scenarios": {
     "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
+    "slowConfirmed": {"libraries": {"ui.ask": {"value": {"ok": true}, "delayMs": 100}}},
     "empty": {"state": {"packs": {"ready": true, "items": []}, "suggest": false}},
     "loading": {"state": {"packs": {"ready": false, "items": []}}}
   }
