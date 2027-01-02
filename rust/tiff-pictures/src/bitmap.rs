@@ -323,21 +323,20 @@ impl<'a> WindowsBitmap<'a> {
                 }
                 (0, length) => {
                     let length = usize::from(length);
-                    let output = line[x..].get_mut(..length)?;
+                    let output = &mut line[x..self.width.min(x + length)];
                     let (values, rest) = stream.split_at_checked((length * self.bits).div_ceil(16) * 2)?;
                     stream = rest;
                     if self.bits == 8 {
-                        output.copy_from_slice(&values[..length]);
+                        output.copy_from_slice(&values[..output.len()]);
                     } else {
                         for (pair, value) in output.chunks_mut(2).zip(values) {
                             spread(pair, *value);
                         }
                     }
-                    x += length;
+                    x += output.len();
                 }
                 (length, value) => {
-                    let length = usize::from(length);
-                    let output = line[x..].get_mut(..length)?;
+                    let output = &mut line[x..self.width.min(x + usize::from(length))];
                     if self.bits == 8 {
                         output.fill(value);
                     } else {
@@ -345,7 +344,7 @@ impl<'a> WindowsBitmap<'a> {
                             spread(pair, value);
                         }
                     }
-                    x += length;
+                    x += output.len();
                 }
             }
         }
