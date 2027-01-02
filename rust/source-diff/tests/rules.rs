@@ -13,9 +13,15 @@ fn hunks_with_context_and_files_that_come_and_go() {
     let old: [(&str, &[u8]); 2] = [("documents/main.loom", b"a\nb\nc\nd\ne\nf\ng\nh\n"), ("assets/icon.png", &[1, 2])];
     let new: [(&str, &[u8]); 3] =
         [("documents/main.loom", b"a\nb\nc\nD\ne\nf\ng\nh\n"), ("l10n/en.json", b"{}"), ("signature.json", b"x")];
-    let expected = "Binary assets/icon.png removed\n--- a/documents/main.loom\n+++ b/documents/main.loom\n@@ -1,7 +1,7 @@\n a\n b\n c\n-d\n+D\n e\n f\n g\n--- /dev/null\n+++ b/l10n/en.json\n@@ -1,0 +1,1 @@\n+{}";
+    let expected = "Binary assets/icon.png removed\n--- a/documents/main.loom\n+++ b/documents/main.loom\n@@ -1,7 +1,7 @@\n a\n b\n c\n-d\n+D\n e\n f\n g\n--- /dev/null\n+++ b/l10n/en.json\n@@ -0,0 +1,1 @@\n+{}";
     assert_eq!(unified(&old, &new).as_deref(), Some(expected));
     assert_eq!(unified(&old, &old).as_deref(), Some(""));
+}
+
+#[test]
+fn a_side_without_lines_starts_at_line_zero() {
+    assert_eq!(unified(&[], &[("f", b"x\n")]).as_deref(), Some("--- /dev/null\n+++ b/f\n@@ -0,0 +1,1 @@\n+x"));
+    assert_eq!(unified(&[("f", b"x\n")], &[]).as_deref(), Some("--- a/f\n+++ /dev/null\n@@ -1,1 +0,0 @@\n-x"));
 }
 
 #[test]

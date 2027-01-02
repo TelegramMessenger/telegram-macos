@@ -71,7 +71,7 @@ impl Lines {
 fn hunk(edits: &[Edit], line: &Lines, emit: &mut impl FnMut(&[&str]) -> bool) -> bool {
     let old = edits.iter().filter(|edit| edit.0 != Kind::Added).count();
     let new = edits.iter().filter(|edit| edit.0 != Kind::Removed).count();
-    emit(&[&format!("@@ -{},{old} +{},{new} @@", line.old, line.new)])
+    emit(&[&format!("@@ -{},{old} +{},{new} @@", line.old - usize::from(old == 0), line.new - usize::from(new == 0))])
         && edits.iter().all(|&(kind, text)| {
             let mark = match kind {
                 Kind::Same => " ",
