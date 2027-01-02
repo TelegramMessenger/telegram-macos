@@ -194,8 +194,7 @@ pub fn cut_ne_bytes(
     if chunks.len() < window || step == 0 {
         return boundary;
     }
-    let slice: Vec<f32> = chunks.iter().map(|&bytes| f32::from_ne_bytes(bytes)).collect();
-    let count = (slice.len() - window) / step + 1;
+    let count = (chunks.len() - window) / step + 1;
     let mut best_energy = f32::MAX;
     let mut best_middle = boundary;
     let mut check = |position: usize, energy: f32| {
@@ -207,11 +206,48 @@ pub fn cut_ne_bytes(
             best_middle = middle;
         }
     };
+    const OVERLAPPING: usize = 10;
+    let covered = OVERLAPPING * step;
+    if count >= OVERLAPPING && window >= covered {
+        let tail = window - covered;
+        let mut totals = [0.0f32; OVERLAPPING];
+        for (index, group) in chunks[..chunks.len() - tail].chunks_exact(step).enumerate() {
+            let [mut s0, mut s1, mut s2, mut s3, mut s4, mut s5, mut s6, mut s7, mut s8, mut s9] =
+                totals;
+            for &bytes in group {
+                let value = f32::from_ne_bytes(bytes);
+                let square = value * value;
+                s0 += square;
+                s1 += square;
+                s2 += square;
+                s3 += square;
+                s4 += square;
+                s5 += square;
+                s6 += square;
+                s7 += square;
+                s8 += square;
+                s9 += square;
+            }
+            if index + 1 >= OVERLAPPING {
+                let at = (index + 1 - OVERLAPPING) * step;
+                let mut energy = s0;
+                if tail != 0 {
+                    for &bytes in &chunks[at + covered..at + window] {
+                        let value = f32::from_ne_bytes(bytes);
+                        energy += value * value;
+                    }
+                }
+                check(offset + at, energy);
+            }
+            totals = [s1, s2, s3, s4, s5, s6, s7, s8, s9, 0.0];
+        }
+        return best_middle;
+    }
     let parallel = count / 4 * 4;
     for index in (0..parallel).step_by(4) {
         let at = index * step;
-        let windows: [&[f32]; 4] =
-            std::array::from_fn(|lane| &slice[at + lane * step..][..window]);
+        let windows: [&[[u8; 4]]; 4] =
+            std::array::from_fn(|lane| &chunks[at + lane * step..][..window]);
         let mut totals = [0.0f32; 4];
         for (((&a, &b), &c), &d) in windows[0]
             .iter()
@@ -219,6 +255,10 @@ pub fn cut_ne_bytes(
             .zip(windows[2])
             .zip(windows[3])
         {
+            let a = f32::from_ne_bytes(a);
+            let b = f32::from_ne_bytes(b);
+            let c = f32::from_ne_bytes(c);
+            let d = f32::from_ne_bytes(d);
             totals[0] += a * a;
             totals[1] += b * b;
             totals[2] += c * c;
@@ -230,9 +270,12 @@ pub fn cut_ne_bytes(
     }
     for index in parallel..count {
         let at = index * step;
-        let energy = slice[at..at + window]
+        let energy = chunks[at..at + window]
             .iter()
-            .fold(0.0f32, |sum, &value| sum + value * value);
+            .fold(0.0f32, |sum, &bytes| {
+                let value = f32::from_ne_bytes(bytes);
+                sum + value * value
+            });
         check(offset + at, energy);
     }
     best_middle
@@ -284,7 +327,11 @@ pub fn kept<'a, 'text>(
 
 #[cfg(test)]
 mod tests {
-    use super::cut;
+    use super::{cut, cut_ne_bytes};
+
+    fn ne_bytes(samples: &[f32]) -> Vec<u8> {
+        samples.iter().flat_map(|s| s.to_ne_bytes()).collect()
+    }
 
     #[test]
     fn cut_checks_complete_windows_in_order_even_after_nan() {
@@ -293,12 +340,14 @@ mod tests {
             samples[start..start + 100].fill(0.0);
             let expected = (start + 50) as f64 / 1000.0;
             assert_eq!(cut(2.5, &samples, 0.0, 1000.0), expected);
+            assert_eq!(cut_ne_bytes(2.5, &ne_bytes(&samples), 0, 0.0, 1000.0), expected);
         }
 
         let mut tied = [1.0; 4000];
         tied[1450..1550].fill(0.0);
         tied[2450..2550].fill(0.0);
         assert_eq!(cut(2.0, &tied, 0.0, 1000.0), 1.5);
+        assert_eq!(cut_ne_bytes(2.0, &ne_bytes(&tied), 0, 0.0, 1000.0), 1.5);
     }
 
     #[test]
@@ -306,5 +355,55 @@ mod tests {
         let mut samples = [1.0; 1000];
         samples[142..167].fill(0.0);
         assert_eq!(cut(2.0, &samples, 0.0, 250.0), 154.5 / 250.0);
+        assert_eq!(cut_ne_bytes(2.0, &ne_bytes(&samples), 0, 0.0, 250.0), 154.5 / 250.0);
+    }
+
+    #[test]
+    fn cut_ne_bytes_matches_direct_window_sums() {
+        fn reference(boundary: f64, bytes: &[u8], offset: usize, start: f64, rate: f64) -> f64 {
+            let (chunks, []) = bytes.as_chunks::<4>() else { return boundary };
+            let window = (0.1 * rate) as usize;
+            let step = (0.01 * rate) as usize;
+            if chunks.len() < window || step == 0 { return boundary; }
+            let count = (chunks.len() - window) / step + 1;
+            let mut best_energy = f32::MAX;
+            let mut best_middle = boundary;
+            for index in 0..count {
+                let at = index * step;
+                let energy = chunks[at..at + window].iter().fold(0.0f32, |sum, &b| {
+                    let v = f32::from_ne_bytes(b);
+                    sum + v * v
+                });
+                let middle = start + ((offset + at) as f64 + window as f64 / 2.0) / rate;
+                if energy < best_energy
+                    || (energy == best_energy && (middle - boundary).abs() < (best_middle - boundary).abs())
+                {
+                    best_energy = energy;
+                    best_middle = middle;
+                }
+            }
+            best_middle
+        }
+
+        for rate in [100.0, 250.0, 1000.0, 1007.0, 16000.0] {
+            let window = (0.1 * rate) as usize;
+            let step = (0.01 * rate) as usize;
+            for extra in [0, step / 2, step, 8 * step, 9 * step, 10 * step, 14 * step + 3] {
+                let len = window + extra;
+                let mut state = (len as u64).wrapping_mul(0x9e3779b97f4a7c15);
+                let mut samples = Vec::with_capacity(len);
+                for _ in 0..len {
+                    state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                    samples.push(((state >> 40) as f32 / 16777216.0 - 0.5) * 0.5);
+                }
+                if extra == 14 * step + 3 && len > window {
+                    samples[window / 2] = f32::NAN;
+                }
+                let bytes = ne_bytes(&samples);
+                let got = cut_ne_bytes(2.0, &bytes, 7, 1.5, rate);
+                let expected = reference(2.0, &bytes, 7, 1.5, rate);
+                assert_eq!(got.to_bits(), expected.to_bits(), "rate={rate} extra={extra}");
+            }
+        }
     }
 }
