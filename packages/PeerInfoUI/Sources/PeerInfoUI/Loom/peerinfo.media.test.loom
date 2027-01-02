@@ -385,6 +385,28 @@ test "selection panel preserves its count and restricted forward tap" {
     expectCall("ui.publish", args: [["toggleSelection"]])
 }
 
+test "a skin that lists the media of a profile counts the selection in the title of its box" {
+    set(directoryId: 10, model: [
+        "profile": false, "directoryIds": [-1], "directoryCount": 7, "mode": -1, "boxed": true,
+        "hasMessageSelection": true, "selected": 2, "canDelete": true, "canForward": false
+    ])
+    handle("change", args: ["model"])
+    expect(element("selectionPanel").exists != listsMedia())
+    expect(state("bottom") == (listsMedia() ? 0 : 70))
+    expect(!listsMedia() || state("directoryMenu").selection == "2 photos")
+    expect(!listsMedia() || state("bar")[1].hidden && !state("bar")[2].hidden && state("bar")[0].id == "select")
+    handle("barButton", args: ["deleteSelected"])
+    expectCall("ui.publish", args: [["deleteSelected"]], count: listsMedia() ? 1 : 0)
+    handle("barButton", args: ["select"])
+    expectCall("ui.publish", args: [["toggleSelection"]])
+    set(model: [...model, "hasMessageSelection": false, "selected": nil])
+    handle("change", args: ["model"])
+    expect(state("directoryMenu").selection == nil && state("bottom") == 0)
+    set(model: [...model, "hasMessageSelection": true, "selected": 2, "boxed": false])
+    handle("change", args: ["model"])
+    expect(element("selectionPanel").exists && state("bottom") == 70)
+}
+
 test "My Stories synthesizes the only tab before data loads" {
     set(model: ["tabCandidates": [], "mode": -6, "myStoriesOnly": true, "storySelecting": true])
     handle("change", args: ["model"])

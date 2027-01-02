@@ -69,6 +69,9 @@ component MediaTileDuration(text, streamable = false) {
         .padding(h: 6, v: 3).background(.black, opacity: 0.6)
         .cornerRadius(streamable ? 8 : 9.5)
 }
+component MediaTileCheck(selected, small = false) {
+    Checkbox(selected: selected, selectedImage: "icon.chatGroupToggleSelected", unselectedImage: "icon.chatGroupToggleUnselected")
+}
 let mediaShadeStyles = [
     "header": ["colors": ["#00000080", "#00000080", "#00000000"], "stops": [0, 0.3, 1]],
     "caption": ["colors": ["#00000000", "#00000099", "#00000099"], "stops": [0, 0.7, 1]],

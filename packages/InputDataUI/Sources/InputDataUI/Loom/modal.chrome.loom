@@ -298,7 +298,14 @@ func inks(background, list, badge, dim) = [
 func buttonInks(state) = state.accent == nil ? (state.text == nil ? [:] : ["accentText": state.text])
     : ["accent": state.accent, "accentText": state.text ?? ((luma(state.accent) ?? 0) > 0.7 ? "#000000" : "#ffffff")]
 
-func boxHeader(p) {
+func selectionButton(q, i) = q.buttons[i] == nil ? nil : rightButton(mergeRecord(q.buttons[i], ["plain": true]), q.buttons[i].id)
+
+func selectionHeader(q) = ["title": q.state.boxMenu.selection, "subtitle": "", "badge": nil, "box": true, "surface": q.meta.headerSurface, "directory": q.directory,
+    "selection": true, "left": selectionButton(q, 0), "second": selectionButton(q, 1), "right": selectionButton(q, 2)]
+
+func boxHeader(p) = (p.page.state.boxMenu.selection ?? "") != "" ? selectionHeader(p.page) : pageHeader(p)
+
+func pageHeader(p) {
     let q = p.page
     let done = doneButton(q)
     let menu = boxMenu(q)

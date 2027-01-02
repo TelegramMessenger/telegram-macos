@@ -3695,6 +3695,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "artwork: nil, state: .playing"
     },
+    "MediaTileCheck": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "The selection circle over a photo or a video of a media grid. The page places it 5 points from a corner of the tile. With `small` it stands over the picture of a row.",
+      "parameters": ["selected", "small"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "selected: true"
+    },
     "MediaTileDuration": {
       "family": "media", "version": 1, "protected": false,
       "summary": "A video duration badge over a media tile, with separate corners for streaming video.",
@@ -6170,8 +6177,8 @@
     },
     "ProfileLinkRow": {
       "family": "profile", "version": 1, "protected": false,
-      "summary": "A shared link in the profile directory. The caller supplies selection, thumbnail and text and handles clicks and menus.",
-      "parameters": [],
+      "summary": "A shared link in the profile directory. The caller supplies selection, thumbnail and text and handles clicks and menus. `divided` is false for the first link of a day.",
+      "parameters": ["divided"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": ""
     },

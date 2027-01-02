@@ -360,7 +360,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             selectingChanged(selection.isSelecting)
         }
         set([
-            "hasMessageSelection": .bool(selection.ids != nil),
+            "hasMessageSelection": .bool(selection.ids != nil), "boxed": .bool(navigationProvider()?.chromePlacement != nil),
             "selected": selection.ids.map { .int($0.count) } ?? .null,
             "canDelete": .bool(selection.canDelete),
             "canForward": .bool(selection.canForward),

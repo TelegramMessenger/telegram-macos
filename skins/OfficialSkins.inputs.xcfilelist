@@ -251,6 +251,8 @@ $(SRCROOT)/skins/tdesktop/components/MediaMonthHeader.loom
 $(SRCROOT)/skins/tdesktop/components/MediaPlate.loom
 $(SRCROOT)/skins/tdesktop/components/MediaPreviewFile.loom
 $(SRCROOT)/skins/tdesktop/components/MediaStripThumb.loom
+$(SRCROOT)/skins/tdesktop/components/MediaTileCheck.loom
+$(SRCROOT)/skins/tdesktop/components/MediaTileDuration.loom
 $(SRCROOT)/skins/tdesktop/components/MediaVisualPill.loom
 $(SRCROOT)/skins/tdesktop/components/MenuIcon.loom
 $(SRCROOT)/skins/tdesktop/components/MenuReader.loom
@@ -292,6 +294,7 @@ $(SRCROOT)/skins/tdesktop/components/PeerColorsStrip.loom
 $(SRCROOT)/skins/tdesktop/components/PeerGiftsCollectionChip.loom
 $(SRCROOT)/skins/tdesktop/components/PeerGiftsCollectionStrip.loom
 $(SRCROOT)/skins/tdesktop/components/PeerHeaderAction.loom
+$(SRCROOT)/skins/tdesktop/components/PeerMediaInstantViewIcon.loom
 $(SRCROOT)/skins/tdesktop/components/PeerRow.loom
 $(SRCROOT)/skins/tdesktop/components/PeerSearchHeader.loom
 $(SRCROOT)/skins/tdesktop/components/PendingBadge.loom
