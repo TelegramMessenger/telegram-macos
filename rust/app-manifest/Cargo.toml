@@ -10,3 +10,4 @@ loom-asset-values = { path = "../../packages/Loom/rust/asset-values" }
 loom-mini-app-rules = { path = "../mini-app-rules" }
 loom-motion = { path = "../../packages/Loom/rust/motion" }
 loom-strings = { path = "../../packages/Loom/rust/strings" }
+telegram-script-arguments = { path = "../script-arguments" }
