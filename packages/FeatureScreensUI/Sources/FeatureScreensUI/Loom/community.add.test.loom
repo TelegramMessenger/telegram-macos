@@ -18,18 +18,38 @@ test "the number of members is grouped" {
     expect(memberStatus() == "")
 }
 
-test "a chat that gets no answer can be added again after 30 seconds" {
+test "a chat added with no answer after 30 seconds shows the message and is not sent a second time" {
     scenario("silent")
     handle("primary")
     advance(29999)
+    expectCall("ui.info", count: 0)
     expect(phase == "saving")
     advance(1)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expect(phase == "saving")
+    expect(button["loading"])
+    handle("primary")
+    expectCall("peers.linkCommunity", count: 1)
+}
+
+test "a chat that is added after the message is finished as usual" {
+    scenario("silent")
+    handle("primary")
+    advance(45000)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 1)
+    expectCall("peers.linkCommunity", count: 1)
+}
+
+test "a chat that is refused after the message frees the button and can be sent again" {
+    scenario("silentFails")
+    handle("primary")
+    advance(45000)
     expect(phase == "idle")
-    expectCall("ui.info", args: ["Something went wrong."], count: 1)
-    expectCall("ui.done", count: 0)
+    expect(!button["loading"])
+    expectCall("ui.info", count: 2)
     handle("primary")
     expectCall("peers.linkCommunity", count: 2)
-    expectCall("ui.done", count: 1)
 }
 
 test "the button waits while the chat is being added" {
