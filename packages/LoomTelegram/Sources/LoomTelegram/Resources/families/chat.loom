@@ -2891,9 +2891,9 @@ component StickerPanelTab(tab, active, selectionFill, tabIcon, tabLabel) {
         .onTap { emit("selectTab", tab.id) }
         .onMenu { if tab.kind == "pack" { emit("tabMenu", tab.packId) } }
 }
-component EmojiCell(sectionId, packId, isBig, isRecent, item, order, carried, cellW, sel, popupReaction, animatedTint, reactionIsLocked, appearScale, appearDelay, appearAt) {
+component EmojiCell(sectionId, packId, isBig, isRecent, item, order, carried, cellW, sel, popupReaction, animatedTint, reactionIsLocked, appearScale, appearDelay, appearAt, height = 0) {
     let cellId = "a." + sectionId + "." + item.id
-    let cellH = isBig ? 60 : 34
+    let cellH = height > 0 ? height : isBig ? 60 : 34
     let selected = sel.selected != ""
     let selOrder = sel.order
     let mediaW = popupReaction ? (selected ? 25 : 37) : min(isBig ? 62 : 36, cellW - 4)
@@ -3030,12 +3030,12 @@ component EmojiSearchStatus(data, searchShimmerCols, reduceMotion, query) {
                         ZStack {
                             Rect().frame(width: 32, height: 30).cornerRadius(8, curve: "continuous")
                                 .gradient(type: "shimmer", colors: [color(.grayIcon, opacity: 0.08), color(.grayIcon, opacity: 0.2), color(.grayIcon, opacity: 0.08)],
-                                          band: 180, duration: 1.5, within: [max(300, cols * 40), 204], at: [col * 40, row * 34])
-                        }.frame(height: 34).grow()
+                                          band: 180, duration: 1.5, within: [max(300, cols * emojiCellWidth), emojiCellHeight * 6], at: [col * emojiCellWidth, row * emojiCellHeight])
+                        }.frame(height: emojiCellHeight).grow()
                     }
-                }.frame(height: 34).fillWidth()
+                }.frame(height: emojiCellHeight).fillWidth()
             }
-        }.justify(.start).padding(h: 10, top: 8).fillWidth().fillHeight().accessibility(l10n("VoiceOver.Common.Loading"), role: "staticText").id("searchLoading")
+        }.justify(.start).padding(h: emojiGridInset, top: 8).fillWidth().fillHeight().accessibility(l10n("VoiceOver.Common.Loading"), role: "staticText").id("searchLoading")
     } else {
         VStack(spacing: 8) {
             Spacer()

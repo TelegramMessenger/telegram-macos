@@ -11,7 +11,7 @@ component Toast(title, text, button = "", chrome = nil, dark = false, titleWidth
                         .id("title")
                 }
                 Text(text)
-                    .markdown(["weight": "semibold", "color": "toastText", "linkColor": "accent"])
+                    .markdown(["weight": "semibold", "color": "toastText", "linkColor": "toastLink"])
                     .font(size: 13)
                     .color("toastText")
                     .lineLimit(16)
@@ -21,7 +21,7 @@ component Toast(title, text, button = "", chrome = nil, dark = false, titleWidth
             }
             if button != "" {
                 Button {
-                    Text(button).font(size: 13, weight: "semibold").color("accent").lineLimit(1)
+                    Text(button).font(size: 13, weight: "semibold").color("toastLink").lineLimit(1)
                 }
                     .justify(.center)
                     .padding(leading: 19)

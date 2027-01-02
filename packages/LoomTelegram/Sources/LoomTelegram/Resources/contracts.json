@@ -212,6 +212,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "kind: \"sidebar\""
     },
+    "PickerHeadingText": {
+      "family": "picker", "version": 1, "protected": false,
+      "summary": "The words of a section heading in the emoji panel: strong is true for a category of ordinary emoji and false for a pack or a group's pack.",
+      "parameters": ["title", "strong = false"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "title: \"Smileys & People\", strong: true"
+    },
     "PickerSurface": {
       "family": "picker", "version": 1, "protected": false,
       "summary": "The fill behind the picker's bars, section headers and grids: card, clear on glass and menu panels, or blur in a blurred reaction popup. footer is true for the pack bar along the panel's bottom edge, which a skin may fill apart from the rest.",
@@ -251,7 +258,7 @@
     },
     "PickerSearchPill": {
       "family": "picker", "version": 1, "protected": false,
-      "summary": "The 30-point search pill of the sticker, emoji and GIF pickers around the search field and its category strip: surface or picker fills, window (a window backdrop behind a clear pill), tint and tintMenu (a translucent pill on the GIF tab).",
+      "summary": "The search pill, pickerSearchHeight points high, of the sticker, emoji and GIF pickers around the search field and its category strip: surface or picker fills, window (a window backdrop behind a clear pill), tint and tintMenu (a translucent pill on the GIF tab).",
       "parameters": ["fill = \"surface\""],
       "allowedValues": {"fill": ["surface", "picker", "window", "tint", "tintMenu"]},
       "events": {}, "ids": [], "roles": [], "sizes": {},
@@ -2213,8 +2220,8 @@
     },
     "EmojiCell": {
       "family": "chat", "version": 1, "protected": false,
-      "summary": "An animated emoji or reaction cell of the emoji panel with its selection, lock and appearance.",
-      "parameters": ["sectionId", "packId", "isBig", "isRecent", "item", "order", "carried", "cellW", "sel", "popupReaction", "animatedTint", "reactionIsLocked", "appearScale", "appearDelay", "appearAt"],
+      "summary": "An animated emoji or reaction cell of the emoji panel with its selection, lock and appearance. height is the height of its row, 0 for the usual one.",
+      "parameters": ["sectionId", "packId", "isBig", "isRecent", "item", "order", "carried", "cellW", "sel", "popupReaction", "animatedTint", "reactionIsLocked", "appearScale", "appearDelay", "appearAt", "height = 0"],
       "events": {"animatedTap": [3], "animatedLongPress": [2], "animatedMenu": [4], "animatedDrag": [4]}, "ids": [], "roles": [], "sizes": {},
       "sample": "sectionId: nil, packId: nil, isBig: nil, isRecent: nil, item: nil, order: nil, carried: nil, cellW: nil, sel: nil, popupReaction: nil, animatedTint: nil, reactionIsLocked: nil, appearScale: nil, appearDelay: nil, appearAt: nil"
     },

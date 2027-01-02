@@ -386,7 +386,7 @@ PickerPanelScreen(restriction: restrictionText(restriction?.ban), bottomInset: b
                   footerHeight: 45, headerHeight: 47, headerDivider: 46, viewportSearch: true) {
     slot grid(footer) {
         ScrollView(offset: $offset) {
-            PickerGridBody(live: live, top: searching() ? 0 : 46, bottom: footer ? 8 : 46 + bottomInset) {
+            PickerGridBody(live: live, top: searching() ? 0 : searchBandHeight(), bottom: footer ? 8 : 46 + bottomInset) {
                 List(spacing: 1) { for row in gifRows(items()) key row[0].id { GifRow(cells: row) } }
             }
         }.fillWidth().fillHeight().id("grid")
