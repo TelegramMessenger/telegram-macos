@@ -30,3 +30,40 @@ test "a failed disconnect reports the error and restores actions" {
     expect(idle)
     expectCall("ui.ask", args: [["text": "Unable to disconnect these apps. Please try again.", "title": "Telegram", "ok": "OK", "single": true, "palette": "wallet"]], count: 1)
 }
+
+test "a disconnect that gets no answer says so after 30 seconds and can be tried again" {
+    scenario("agreed")
+    set(data: ["ready": true, "items": [["id": "7", "name": "Fragment"], ["id": "8", "name": "Getgems"]]])
+    tap("disconnectAll")
+    expectCall("payments.disconnectWallet", args: [], count: 1)
+    handle("closeButton")
+    expectCall("ui.done", count: 0)
+    advance(29999)
+    expect(!idle)
+    advance(1)
+    expect(idle)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("disconnected", args: [false])
+    expectCall("ui.ask", count: 1)
+    tap("disconnectAll")
+    expectCall("payments.disconnectWallet", count: 2)
+    handle("disconnected", args: [true])
+    expect(idle)
+    expectCall("ui.toast", args: ["All apps disconnected.", ""], count: 1)
+    advance(60000)
+    expectCall("ui.info", count: 1)
+}
+
+test "a late disconnect answer does not close the list under an open app" {
+    scenario("agreed")
+    set(data: ["ready": true, "items": [["id": "7", "name": "Fragment"], ["id": "8", "name": "Getgems"]]])
+    tap("disconnectAll")
+    advance(30000)
+    tap("7")
+    set(data: ["ready": true, "items": []])
+    handle("disconnected", args: [true])
+    expect(!idle)
+    expectCall("ui.done", count: 0)
+    handle("infoClosed", args: [nil])
+    expectCall("ui.done", count: 1)
+}

@@ -16,10 +16,13 @@ import walletTheme
 import ui
 import payments
 import navigate
+import "telegram:refusals"
 
 state app = ["id": "", "name": "", "domain": "", "url": "", "icon": ""]
 state apps = ["ready": false, "items": []] from payments.walletApps()
 state idle = true
+state limit = nil
+state unanswered = false
 state button = ["title": "Wallet.ConnectedAppsController.Disconnect", "enabled": true, "destructive": true]
 
 func buttonFor(busy) = ["title": busy ? "Wallet.ConnectedAppsController.Disconnecting" : "Wallet.ConnectedAppsController.Disconnect", "enabled": !busy, "destructive": true]
@@ -33,10 +36,19 @@ on primary() {
     if idle {
         idle = false
         button = buttonFor(true)
+        unanswered = false
+        limit = after(saveReplyTimeout / 1000) {
+            idle = true
+            unanswered = true
+            button = buttonFor(false)
+            ui.info(refusal("timeout"))
+        }
         payments.disconnectWallet(app.id)
     }
 }
 on disconnected(ok) {
+    limit.cancel()
+    if unanswered { return }
     idle = true
     button = buttonFor(false)
     if ok { ui.done(l10n("Wallet.ConnectedAppsController.AppDisconnected", app.name)) }

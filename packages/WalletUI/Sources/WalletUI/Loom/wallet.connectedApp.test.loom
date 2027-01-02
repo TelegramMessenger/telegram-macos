@@ -31,3 +31,22 @@ test "a failed disconnect keeps the sheet and frees its button" {
     expect(button.enabled && button.title == "Wallet.ConnectedAppsController.Disconnect")
     expectCall("ui.done", count: 0)
 }
+
+test "a disconnect that gets no answer gives the button and the close back after 30 seconds" {
+    set(app: ["id": "7", "name": "Fragment", "domain": "fragment.com", "url": "https://fragment.com", "icon": "walletApp:7"])
+    set(apps: ["ready": true, "items": [["id": "7"]]])
+    handle("primary")
+    advance(29999)
+    expect(!idle && !button.enabled)
+    advance(1)
+    expect(idle && button.enabled && button.title == "Wallet.ConnectedAppsController.Disconnect")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("disconnected", args: [false])
+    expectCall("ui.ask", count: 0)
+    handle("primary")
+    expectCall("payments.disconnectWallet", args: ["7"], count: 2)
+    handle("disconnected", args: [true])
+    expectCall("ui.done", args: ["Fragment disconnected."], count: 1)
+    advance(60000)
+    expectCall("ui.info", count: 1)
+}
