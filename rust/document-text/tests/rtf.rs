@@ -603,3 +603,11 @@ fn an_rtf_unicode_alternative_replaces_the_legacy_spelling() {
         assert_eq!(read.as_deref(), Some(text), "{body}");
     }
 }
+
+#[test]
+fn arabic_and_hebrew_font_variants_name_their_page() {
+    let data = br"{\rtf1\ansi\ansicpg1252{\fonttbl{\f0\fcharset179 A;}{\f1\fcharset180 B;}{\f2\fcharset181 C;}}\f0\'e3 \f1\'e3 \f2\'f9}";
+    for sanitized in [false, true] {
+        assert_eq!(rtf::read(data, sanitized, |_| false).unwrap().text, "م م ש");
+    }
+}

@@ -252,5 +252,7 @@ fn pc_font_overrides_the_ansi_page() {
 #[test]
 fn charsets_name_their_page() {
     let pages: Vec<i64> = (-1..=256).filter_map(CodePage::for_charset).collect();
-    assert_eq!(pages, [1252, 10000, 932, 949, 936, 950, 1253, 1254, 1258, 1255, 1256, 1257, 1251, 874, 1250, 437]);
+    let first = [1252, 10000, 932, 949, 936, 950, 1253, 1254, 1258];
+    let last = [1255, 1256, 1256, 1256, 1255, 1257, 1251, 874, 1250, 437];
+    assert_eq!(pages, [&first[..], &last[..]].concat());
 }
