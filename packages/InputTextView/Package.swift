@@ -25,7 +25,7 @@ let macPackages: [Package.Dependency] = portableOnly ? [] : [.package(name: "Loo
 
 let macEditorTests = [
     "CaptionBlocksInkTests.swift", "EditingSessionTextEffectTests.swift", "LoomInputControlLimitTests.swift", "LoomInputControlLinesTests.swift", "LoomInputControlPlaceholderTests.swift",
-    "LoomInputFieldScrollTests.swift", "LoomSecretInputAgentScreenTests.swift", "RichTextPasteParityTests.swift",
+    "LoomInputFieldScrollTests.swift", "LoomSecretInputAgentScreenTests.swift",
 ]
 
 let package: Package
@@ -96,7 +96,6 @@ package = Package(
             name: "InputTextViewTests",
             dependencies: [
                 "InputTextView",
-                "RichTextPasteCore",
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "UITestSupport", package: "TelegramUtils"), .product(name: "ThemeTestSupport", package: "TelegramTheme"),
                 .product(name: "LoomCompiler", package: "Loom"), .product(name: "LoomTelegram", package: "LoomTelegram"),

@@ -38,8 +38,8 @@ final class RichTextPasteTests: XCTestCase {
 
     func testKeepsStrikethroughAndUnderlineOutsideLinks() {
         let single = 1
-        let paste = RichTextPaste(runs: [.init(text: "gone", strikethrough: single), .init(text: " "), .init(text: "under", underline: single), .init(text: " "), .init(text: "link", link: "https://telegram.org", underline: single)])
-        XCTAssertEqual(paste.state.attributes.sorted { $0.range.lowerBound < $1.range.lowerBound }, [.strikethrough(0 ..< 4), .underline(5 ..< 10), .url(11 ..< 15, "https://telegram.org")])
+        let paste = RichTextPaste(runs: [.init(text: "gone", strikethrough: single), .init(text: " "), .init(text: "under", underline: single), .init(text: " "), .init(text: "link", link: "https://telegram.org", underline: single), .init(text: "i", isItalic: true), .init(text: "code", isMonospaced: true)])
+        XCTAssertEqual(paste.state.attributes.sorted { $0.range.lowerBound < $1.range.lowerBound }, [.strikethrough(0 ..< 4), .underline(5 ..< 10), .url(11 ..< 15, "https://telegram.org"), .italic(15 ..< 16), .code(16 ..< 20)])
     }
 
     func testTrimsNewlinesAndKeepsAttachmentsInOrder() {
