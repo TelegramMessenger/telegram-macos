@@ -41,6 +41,104 @@ fn tail(width: usize) -> u8 {
     u8::MAX << ((8 - (width & 7)) & 7)
 }
 
+fn apply_full<const RULE: usize>(dst: &mut u8, src: u8) {
+    match RULE {
+        0 => *dst |= src,
+        1 => *dst &= src,
+        2 => *dst ^= src,
+        3 => *dst = !(*dst ^ src),
+        _ => *dst = src,
+    }
+}
+
+fn apply_masked<const RULE: usize>(dst: &mut u8, src: u8, mask: u8) {
+    match RULE {
+        0 => *dst |= src & mask,
+        1 => *dst &= src | !mask,
+        2 => *dst ^= src & mask,
+        3 => *dst ^= !src & mask,
+        _ => *dst = (*dst & !mask) | (src & mask),
+    }
+}
+
+struct DrawSpan {
+    x0: usize,
+    count: usize,
+    target: usize,
+    from: usize,
+    to: usize,
+    top: i64,
+    dst_line: usize,
+    src_line: usize,
+}
+
+fn draw_with_rule<const RULE: usize>(dst: &mut [u8], src: &[u8], span: DrawSpan, aligned: bool) {
+    if aligned {
+        let full = span.count / 8;
+        let has_tail = span.count & 7 != 0;
+        let mask = tail(span.count);
+        let src_start = span.x0 / 8;
+        let dst_start = span.target / 8;
+        for y in span.from..span.to {
+            let row = &src[y * span.src_line + src_start..];
+            let out = &mut dst[(y as i64 + span.top) as usize * span.dst_line + dst_start..];
+            if RULE == 4 {
+                out[..full].copy_from_slice(&row[..full]);
+            } else {
+                for (d, &s) in out[..full].iter_mut().zip(&row[..full]) {
+                    apply_full::<RULE>(d, s);
+                }
+            }
+            if has_tail {
+                apply_masked::<RULE>(&mut out[full], row[full], mask);
+            }
+        }
+        return;
+    }
+    let first = span.target / 8;
+    let last = (span.target + span.count - 1) / 8;
+    let skip = span.target & 7;
+    let first_mask = u8::MAX >> skip;
+    let last_mask = u8::MAX << (7 - ((span.target + span.count - 1) & 7));
+    let from_bit = span.x0 as isize - skip as isize;
+    let rshift = 8 - (from_bit & 7) as u32;
+    let src_base = from_bit >> 3;
+    let width = last - first + 1;
+    for y in span.from..span.to {
+        let row = &src[y * span.src_line..(y + 1) * span.src_line];
+        let out = &mut dst[(y as i64 + span.top) as usize * span.dst_line + first..][..width];
+        let (mut prev, mut next) = if src_base < 0 {
+            (0u16, 0usize)
+        } else {
+            let start = src_base as usize;
+            (u16::from(row[start]), start + 1)
+        };
+        if let [only] = out {
+            let curr = u16::from(row.get(next).copied().unwrap_or(0));
+            apply_masked::<RULE>(only, (((prev << 8) | curr) >> rshift) as u8, first_mask & last_mask);
+            continue;
+        }
+        let [head, mid @ .., end] = out else { continue };
+        let curr = u16::from(row.get(next).copied().unwrap_or(0));
+        next += 1;
+        apply_masked::<RULE>(head, (((prev << 8) | curr) >> rshift) as u8, first_mask);
+        prev = curr;
+        let ready = mid.len().min(row.len().saturating_sub(next));
+        for (d, &byte) in mid[..ready].iter_mut().zip(&row[next..next + ready]) {
+            let curr = u16::from(byte);
+            apply_full::<RULE>(d, (((prev << 8) | curr) >> rshift) as u8);
+            prev = curr;
+        }
+        next += ready;
+        for d in &mut mid[ready..] {
+            apply_full::<RULE>(d, ((prev << 8) >> rshift) as u8);
+            prev = 0;
+        }
+        let curr = u16::from(row.get(next).copied().unwrap_or(0));
+        apply_masked::<RULE>(end, (((prev << 8) | curr) >> rshift) as u8, last_mask);
+    }
+}
+
 impl Bitmap {
     pub(super) fn new(size: Size, budget: &mut Budget<'_>, black: bool) -> Result<Self> {
         check(size.fits(1 << 27))?;
@@ -108,55 +206,23 @@ impl Bitmap {
             return;
         }
         let (x0, x1) = ((-left).max(0) as usize, iw.min(w - left) as usize);
-        let from = (-top).max(0) as usize;
-        let to = ih.min(h - top) as usize;
-        let line = self.size.line();
-        let stride = image.size.line();
-        let target = (left + x0 as i64) as usize;
-        let combine = |dst: u8, src: u8| match rule {
-            0 => dst | src,
-            1 => dst & src,
-            2 => dst ^ src,
-            3 => !(dst ^ src),
-            _ => src,
+        let span = DrawSpan {
+            x0,
+            count: x1 - x0,
+            target: (left + x0 as i64) as usize,
+            from: (-top).max(0) as usize,
+            to: ih.min(h - top) as usize,
+            top,
+            dst_line: self.size.line(),
+            src_line: image.size.line(),
         };
-        for y in from..to {
-            let row = &image.bytes[y * stride..(y + 1) * stride];
-            let start = (y as i64 + top) as usize * line;
-            let dest = &mut self.bytes[start..start + line];
-            if left & 7 == 0 {
-                let count = x1 - x0;
-                let src = &row[x0 / 8..];
-                let out = &mut dest[target / 8..];
-                for (dst, &value) in out.iter_mut().zip(src).take(count / 8) {
-                    *dst = combine(*dst, value);
-                }
-                if count & 7 != 0 {
-                    let i = count / 8;
-                    let mask = tail(count);
-                    out[i] = (out[i] & !mask) | (combine(out[i], src[i]) & mask);
-                }
-            } else {
-                let first = target / 8;
-                let last = (target + x1 - x0 - 1) / 8;
-                let skip = (target & 7) as isize;
-                for (index, dst) in dest[first..=last].iter_mut().enumerate() {
-                    let from_bit = x0 as isize - skip + 8 * index as isize;
-                    let byte = |at: isize| {
-                        u16::from(usize::try_from(at).ok().and_then(|at| row.get(at)).copied().unwrap_or(0))
-                    };
-                    let pair = byte(from_bit >> 3) << 8 | byte((from_bit >> 3) + 1);
-                    let value = ((pair << (from_bit & 7)) >> 8) as u8;
-                    let mut mask = u8::MAX;
-                    if index == 0 {
-                        mask >>= skip;
-                    }
-                    if first + index == last {
-                        mask &= u8::MAX << (7 - ((target + x1 - x0 - 1) & 7));
-                    }
-                    *dst = (*dst & !mask) | (combine(*dst, value) & mask);
-                }
-            }
+        let aligned = left & 7 == 0;
+        match rule {
+            0 => draw_with_rule::<0>(&mut self.bytes, &image.bytes, span, aligned),
+            1 => draw_with_rule::<1>(&mut self.bytes, &image.bytes, span, aligned),
+            2 => draw_with_rule::<2>(&mut self.bytes, &image.bytes, span, aligned),
+            3 => draw_with_rule::<3>(&mut self.bytes, &image.bytes, span, aligned),
+            _ => draw_with_rule::<4>(&mut self.bytes, &image.bytes, span, aligned),
         }
     }
 
