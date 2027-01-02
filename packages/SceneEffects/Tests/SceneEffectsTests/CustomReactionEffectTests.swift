@@ -41,7 +41,8 @@ final class CustomReactionEffectTests: XCTestCase {
             let frame = CGRect(x: 0, y: 0, width: 160, height: 160)
             let view = try makeView(frame, reaction: CustomReactionEffect.reaction(.inlinePattern(mirrored: mirrored)))
             let start = PlatformClock.now
-            view.handleTaking("start", [.bool(false), .double(start)])
+            view.handleTaking("start", [.bool(false), .double(start), .string("k")])
+            view.handleTaking("patternFrame", [.string("k"), .string("load")])
             view.updateNow()
 
             let unit = min(frame.width, frame.height) * 0.72 / 512
@@ -93,7 +94,8 @@ final class CustomReactionEffectTests: XCTestCase {
         let view = try makeView(CGRect(x: 0, y: 0, width: 400, height: 300), reaction: CustomReactionEffect.reaction(.inlinePattern(mirrored: false)))
         let box = CGRect(x: 37, y: 51, width: 160, height: 120)
         view.handleTaking("place", [.double(Double(box.minX)), .double(Double(box.minY)), .double(Double(box.width)), .double(Double(box.height))])
-        view.handleTaking("start", [.bool(true), .double(PlatformClock.now)])
+        view.handleTaking("start", [.bool(true), .double(PlatformClock.now), .string("k")])
+        view.handleTaking("patternFrame", [.string("k"), .string("load")])
         view.updateNow()
         let unit = min(box.width, box.height) * 0.72 / 512
         let side = floor(500 * unit * 0.25)

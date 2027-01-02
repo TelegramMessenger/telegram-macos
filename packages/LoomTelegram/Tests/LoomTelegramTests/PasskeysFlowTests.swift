@@ -68,11 +68,6 @@ final class PasskeysFlowTests: XCTestCase {
         runtime.perform(action: try XCTUnwrap(row.style.onMenu), on: row)
     }
 
-    private func primary(_ runtime: LoomRustSession) {
-        XCTAssertTrue(runtime.handle("primary"))
-        _ = runtime.flush()
-    }
-
     private func settle(_ runtime: LoomRustSession, _ deliver: () -> Void) {
         let delivered = XCTestExpectation(description: "Delete settled")
         deliver()
@@ -81,31 +76,29 @@ final class PasskeysFlowTests: XCTestCase {
         _ = runtime.flush()
     }
 
-    private func creation(_ attempt: Int, _ status: String, passkey: Value = .null) -> Value {
-        .record(["attempt": .int(attempt), "status": .string(status), "passkey": passkey])
-    }
-
     func testClosingCancelsBothSourcesAndIgnoresLateResults() throws {
-        let calls = Calls()
         let mac = passkey("mac")
-        let runtime = try screen(calls, items: [mac])
-        primary(runtime)
-        try openDeleteMenu(runtime, id: "mac")
-        XCTAssertTrue(runtime.handle("deletePicked", [.string("mac")]))
-        XCTAssertTrue(runtime.handle("deleteConfirmed"))
-        _ = runtime.flush()
-        XCTAssertEqual(calls.deletions, ["mac"])
+        for creating in [true, false] {
+            let calls = Calls()
+            let runtime = try screen(calls, items: [mac])
+            if creating { XCTAssertTrue(runtime.handle("primary")) }
+            try openDeleteMenu(runtime, id: "mac")
+            XCTAssertTrue(runtime.handle("deletePicked", [.string("mac")]))
+            XCTAssertTrue(runtime.handle("deleteConfirmed"))
+            _ = runtime.flush()
+            XCTAssertEqual(calls.deletions, creating ? [] : ["mac"])
 
-        XCTAssertTrue(runtime.handle("close"))
-        _ = runtime.flush()
-        XCTAssertEqual(calls.results, [.null])
-        XCTAssertEqual(calls.cancelledCreations, [1])
-        XCTAssertEqual(calls.cancelledDeletions, 0)
-        runtime.cancelPendingAwaits()
-        XCTAssertEqual(calls.cancelledDeletions, 1)
-        calls.creations[1]?(creation(1, "created", passkey: passkey("late")))
-        settle(runtime) { calls.deleteReply?(.bool(true)) }
-        XCTAssertEqual(runtime.value(of: "items"), .list([mac]))
-        XCTAssertTrue(calls.alerts.isEmpty)
+            XCTAssertTrue(runtime.handle("close"))
+            _ = runtime.flush()
+            XCTAssertEqual(calls.results, [.null])
+            XCTAssertEqual(calls.cancelledCreations, creating ? [1] : [])
+            XCTAssertEqual(calls.cancelledDeletions, 0)
+            runtime.cancelPendingAwaits()
+            XCTAssertEqual(calls.cancelledDeletions, creating ? 0 : 1)
+            calls.creations[1]?(.record(["attempt": .int(1), "status": .string("created"), "passkey": passkey("late")]))
+            settle(runtime) { calls.deleteReply?(.bool(true)) }
+            XCTAssertEqual(runtime.value(of: "items"), .list([mac]))
+            XCTAssertTrue(calls.alerts.isEmpty)
+        }
     }
 }

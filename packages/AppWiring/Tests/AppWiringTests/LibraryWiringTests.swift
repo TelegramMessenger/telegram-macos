@@ -1,6 +1,6 @@
 import AccountTestSupport
 import AppAnalytics
-import AppWiring
+@testable import AppWiring
 @testable import ChatExportUI
 import ChatModeTypes
 import FeatureNavigation
@@ -298,6 +298,7 @@ final class LibraryWiringTests: WiringTestCase {
 
     func testTheLockdownLetsAPersonBackToAnOpenChatOnly() throws {
         restoreLockdown(.nonContactChats)
+        AppHooks.installPages()
         var chats: [EnginePeer.Id] = []
         AppActions.register(.chatOpen) { chats.append($1.location.peerId) }
         defer { AppActions.unregister(.chatOpen) }

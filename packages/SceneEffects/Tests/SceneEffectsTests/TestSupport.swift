@@ -119,7 +119,7 @@ extension LoomPageView {
         let frames = try XCTUnwrap(stageElement(id).style.keyframes, id)
         let curve: String
         if case let .named(value) = frames.timing { curve = value } else { curve = "bezier" }
-        return StageTrack(values: try XCTUnwrap(frames.values[name], name), times: frames.times, duration: frames.duration, start: try XCTUnwrap(frames.since), curve: curve)
+        return StageTrack(values: try XCTUnwrap(frames.values[name], name), times: frames.times, duration: frames.duration, start: try XCTUnwrap(frames.since ?? frames.restart.asDouble), curve: curve)
     }
 }
 #endif
