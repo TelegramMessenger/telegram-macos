@@ -17,7 +17,7 @@ What a listener or a viewer of a live broadcast gets and when. The app calls it 
 
 ## The player
 
-`Player::step` takes one event and a look at the world (the clock, the kind of network, the estimate of its speed and the time of an answer) and answers one order. The caller carries it out and asks with `Event::Continue` until the answer is `Order::Rest`. An answer may come while an order is carried out: its own orders go first, then the rest of the earlier ones. `Event::Name`, `Event::Channel` and `Event::Speaker` only tell the player something: they answer `Order::Rest` and leave the orders that wait.
+`Player::step` takes one event and a look at the world (the clock, the kind of network, the estimate of its speed and the time of an answer) and answers one order. The caller carries it out and asks with `Event::Continue` until the answer is `Order::Rest`. It need not ask after an order with which `is_done` holds: the answer would be `Order::Rest`. An answer may come while an order is carried out: its own orders go first, then the rest of the earlier ones. `Event::Name`, `Event::Channel` and `Event::Speaker` only tell the player something: they answer `Order::Rest` and leave the orders that wait.
 
 A channel that is named twice is loaded twice, as in the Swift: `Order::Load` comes again with the same id and quality. The quality is the one chosen for the last mention, or, once the speed is known, for the mention with the highest limit. Each answer and each timer of that id counts, and `Order::Cancel` ends the newest of them.
 

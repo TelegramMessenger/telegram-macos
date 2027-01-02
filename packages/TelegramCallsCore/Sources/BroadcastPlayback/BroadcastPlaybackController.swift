@@ -1,22 +1,22 @@
 import TelegramRust
 
+private final class BroadcastTask {
+    var work: BroadcastCancellable?
+    var isCancelled = false
+
+    func cancel() {
+        self.isCancelled = true
+        self.work?.cancel()
+        self.work = nil
+    }
+}
+
 // Carries out what the Rust rules of a broadcast order, for a listener and for the viewer of a stream.
 public final class BroadcastPlaybackController<Environment: BroadcastPlaybackEnvironment> {
-    private final class Task {
-        var work: BroadcastCancellable?
-        var isCancelled = false
-
-        func cancel() {
-            self.isCancelled = true
-            self.work?.cancel()
-            self.work = nil
-        }
-    }
-
     private weak var environment: Environment?
     private let id: UInt64
-    private var requests: [UInt64: Task] = [:]
-    private var timers: [UInt64: Task] = [:]
+    private var requests: [UInt64: BroadcastTask] = [:]
+    private var timers: [UInt64: BroadcastTask] = [:]
     private var endpoints: [String] = []
     private var channels: [BroadcastVideoChannelRequest] = []
     private var held: [BroadcastPartRequest: Environment.Part] = [:]
@@ -83,7 +83,7 @@ public final class BroadcastPlaybackController<Environment: BroadcastPlaybackEnv
         durationMs: Int = 0,
         time: Double = 0,
         qualities: (min: Int, max: Int) = (0, 0),
-        part: (request: BroadcastPartRequest, part: Environment.Part)? = nil
+        keep: () -> Void = {}
     ) {
         guard let environment = self.environment else { return }
         var call = TelegramBroadcastCall(
@@ -105,31 +105,32 @@ public final class BroadcastPlaybackController<Environment: BroadcastPlaybackEnv
             precondition(status == TELEGRAM_RUST_DONE)
             switch order.kind {
             case TelegramBroadcastAskEdge:
-                self.ask(\.requests, order.id, {
-                    environment.requestLiveEdge(completion: $0)
-                }, then: { controller, outcome in
-                    guard case let .edge(reportedMs) = outcome else { return controller.take(TelegramBroadcastEdge, id: order.id) }
-                    controller.take(TelegramBroadcastEdge, id: order.id, value: reportedMs, isOn: true)
-                })
+                self.ask(order.id) { then in
+                    environment.requestLiveEdge { [weak self] outcome in
+                        then {
+                            guard case let .edge(reportedMs) = outcome else { self?.take(TelegramBroadcastEdge, id: order.id); return }
+                            self?.take(TelegramBroadcastEdge, id: order.id, value: reportedMs, isOn: true)
+                        }
+                    }
+                }
             case TelegramBroadcastLoad:
-                self.ask(\.requests, order.id, { answer in
-                    environment.loadPart(order.request, completion: { answer(($0, $1)) })
-                }, then: { controller, answer in
-                    controller.answer(answer.0, part: answer.1, to: order)
-                })
+                let request = order.request
+                self.ask(order.id) { then in
+                    environment.loadPart(request) { [weak self] outcome, part in
+                        then { self?.answer(outcome, part: part, to: request, id: order.id) }
+                    }
+                }
             case TelegramBroadcastWait:
-                self.ask(\.timers, order.id, { fire in
-                    environment.schedule(after: order.time, { fire(()) })
-                }, then: { controller, _ in
-                    controller.take(TelegramBroadcastTimer, id: order.id)
-                })
+                self.ask(order.id, isTimer: true) { then in
+                    environment.schedule(after: order.time) { [weak self] in then { self?.take(TelegramBroadcastTimer, id: order.id) } }
+                }
             case TelegramBroadcastCancel:
                 self.requests.removeValue(forKey: order.id)?.cancel()
                 self.timers.removeValue(forKey: order.id)?.cancel()
             case TelegramBroadcastAddPart:
                 parts.append((Int(order.value), order.request))
             case TelegramBroadcastKeep:
-                if let part { self.held[part.request] = part.part }
+                keep()
             case TelegramBroadcastDeliver:
                 if let audio = self.held[parts[0].request] { environment.addAudio(audio, at: parts[0].request.timestampMs) }
                 for (endpoint, request) in parts.dropFirst() {
@@ -165,50 +166,50 @@ public final class BroadcastPlaybackController<Environment: BroadcastPlaybackEnv
             default:
                 return
             }
+            guard order.is_last == 0 else { return }
             call = TelegramBroadcastCall()
             call.now = environment.now
         }
     }
 
-    private func ask<Answer>(
-        _ tasks: ReferenceWritableKeyPath<BroadcastPlaybackController, [UInt64: Task]>,
-        _ id: UInt64,
-        _ request: (@escaping (Answer) -> Void) -> BroadcastCancellable,
-        then handle: @escaping (BroadcastPlaybackController, Answer) -> Void
-    ) {
+    private func set(_ task: BroadcastTask?, _ id: UInt64, isTimer: Bool) {
+        if isTimer { self.timers[id] = task } else { self.requests[id] = task }
+    }
+
+    private func ask(_ id: UInt64, isTimer: Bool = false, _ request: (@escaping (@escaping () -> Void) -> Void) -> BroadcastCancellable) {
+        let task = BroadcastTask()
         var isAsking = true
-        var early: Answer?
-        let task = Task()
-        task.work = request { [weak self] answer in
+        var early: (() -> Void)?
+        task.work = request { [weak self] work in
             guard let self, !task.isCancelled else { return }
             if isAsking {
-                early = answer
+                early = work
             } else {
-                self[keyPath: tasks][id] = nil
-                handle(self, answer)
+                self.set(nil, id, isTimer: isTimer)
+                work()
             }
         }
         isAsking = false
-        self[keyPath: tasks][id] = early == nil ? task : nil
-        guard let answer = early else { return }
+        self.set(early == nil ? task : nil, id, isTimer: isTimer)
+        guard let work = early else { return }
         early = nil
-        handle(self, answer)
+        work()
     }
 
-    private func answer(_ outcome: BroadcastPartOutcome, part: Environment.Part?, to order: TelegramBroadcastOrder) {
+    private func answer(_ outcome: BroadcastPartOutcome, part: Environment.Part?, to request: BroadcastPartRequest, id: UInt64) {
         switch outcome {
         case let .data(bytes, _, info):
             for (endpointId, channel) in info.videoChannels {
                 self.take(TelegramBroadcastSpeaker, id: self.number(of: endpointId), value: Int64(channel))
             }
             let length = info.audioDurationMs
-            self.take(TelegramBroadcastLoaded, id: order.id, value: bytes, isOn: length != nil, durationMs: length ?? 0, part: part.map { (order.request, $0) })
+            self.take(TelegramBroadcastLoaded, id: id, value: bytes, isOn: length != nil, durationMs: length ?? 0, keep: { if let part { self.held[request] = part } })
         case .notReady:
-            self.take(TelegramBroadcastNotReady, id: order.id)
+            self.take(TelegramBroadcastNotReady, id: id)
         case let .resyncNeeded(responseTimestamp):
-            self.take(TelegramBroadcastResync, id: order.id, time: responseTimestamp)
+            self.take(TelegramBroadcastResync, id: id, time: responseTimestamp)
         case .rejoinNeeded:
-            self.take(TelegramBroadcastMissing, id: order.id)
+            self.take(TelegramBroadcastMissing, id: id)
         }
     }
 }

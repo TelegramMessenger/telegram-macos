@@ -647,6 +647,7 @@ typedef struct {
     uint64_t id, level;
     int64_t channel, timestamp, value;
     double time;
+    uint64_t is_last;
 } TelegramBroadcastOrder;
 
 TELEGRAM_RUST_RAW_ANSWER(telegram_broadcast_open);

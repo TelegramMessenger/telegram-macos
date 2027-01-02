@@ -61,6 +61,15 @@ fn open(kind: u64, _: &[u8]) -> LoomBridgeAnswer {
     keep(|_| 0, || Some(Mutex::new(Live::new(side))))
 }
 
+impl Side {
+    fn is_done(&self) -> bool {
+        match self {
+            Side::Listener(session) => session.is_done(),
+            Side::Stream(viewer) => viewer.is_done(),
+        }
+    }
+}
+
 fn with<R>(id: u64, work: impl FnOnce(&mut Live) -> Option<R>) -> Option<R> {
     let live = find::<Mutex<Live>>(id)?;
     let mut live = live.lock().ok()?;
@@ -190,9 +199,10 @@ fn network(id: u64, input: &[u8], _: &mut [u8]) -> bool {
 fn step(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     let row = with(id, |live| {
         let (event, now) = read(words(input)?)?;
-        Some(row(live.told(event, now)))
+        let row = row(live.told(event, now));
+        Some((row, live.side.is_done()))
     });
-    row.is_some_and(|row| {
+    row.is_some_and(|(row, is_last)| {
         write(
             output,
             [
@@ -203,6 +213,7 @@ fn step(id: u64, input: &[u8], output: &mut [u8]) -> bool {
                 row.timestamp.cast_unsigned(),
                 row.value.cast_unsigned(),
                 row.time.to_bits(),
+                is_last.into(),
             ],
         )
     })
@@ -370,15 +381,18 @@ mod tests {
     fn told(id: u64, now: f64, [event, of, is_on, value]: [u64; 4]) -> Vec<[u64; 7]> {
         let seconds = (value as f64 / 1000.0).to_bits();
         let mut call = [event, of, is_on, 0, 2, value, 1000, seconds, now.to_bits()];
-        let mut orders = Vec::new();
+        let (mut orders, mut is_done) = (Vec::new(), false);
         loop {
-            let mut order = [9; 56];
+            let mut order = [9; 64];
             assert!(step(id, &pack(&call), &mut order), "{call:?}");
-            let order: [u64; 7] = words(&order).expect("seven words");
+            let order: [u64; 8] = words(&order).expect("eight words");
+            let [.., is_last] = order;
+            assert!(!is_done || order[0] == 0, "{order:?} after the last one");
             if order[0] == 0 {
                 return orders;
             }
-            orders.push(order);
+            is_done = is_last == 1;
+            orders.push(*order.first_chunk().expect("seven words"));
             call = [0, 0, 0, 0, 0, 0, 0, 0, now.to_bits()];
         }
     }
@@ -687,9 +701,9 @@ mod tests {
             let has_sound = sound.is_some().into();
             let sound = sound.unwrap_or_default().to_bits();
             let call = [17, of, is_film, has_sound, 0, 0, 0, sound, WHOLE.to_bits()];
-            let mut order = [9; 56];
+            let mut order = [9; 64];
             assert!(step(id, &pack(&call), &mut order));
-            let mut orders = vec![words(&order).expect("seven words")];
+            let mut orders = vec![words(&order[..56]).expect("seven words")];
             orders.extend(told(id, WHOLE, [0, 0, 0, 0]));
             orders
         };
@@ -707,6 +721,9 @@ mod tests {
         let orders = told(id, WHOLE, [7, 0, 0, 99_001]);
         assert_eq!(orders.last(), Some(&[18, 1, 0, 0, 0, 0, 0]));
         assert!(orders.contains(&film(2, 98_000, 98.02)));
+        let freed = told(id, WHOLE, [2, 0, 0, 0]);
+        let freed = freed.iter().filter(|order| order[0] == 18);
+        assert_eq!(freed.map(|order| order[1]).collect::<Vec<_>>(), [3, 2]);
     }
 
     #[test]
@@ -730,7 +747,7 @@ mod tests {
             let id = opened(kind, "bridge last numbers");
             let hears = |mut call: [u64; 9]| {
                 for _ in 0..1000 {
-                    let mut order = [0; 56];
+                    let mut order = [0; 64];
                     if !step(id, &pack(&call), &mut order) || order[..8] == [0; 8] {
                         return;
                     }
@@ -756,7 +773,7 @@ mod tests {
 
     #[test]
     fn a_wrong_call_is_refused() {
-        let (id, mut order) = (opened(STREAM, "bridge wrong"), [0; 56]);
+        let (id, mut order) = (opened(STREAM, "bridge wrong"), [0; 64]);
         let call = |event, min| pack(&[event, 0, 1, min, 0, 0, 0, 0, 0]);
         assert!(!step(id, &call(18, 0), &mut order));
         assert!(!step(id, &call(4, 3), &mut order));

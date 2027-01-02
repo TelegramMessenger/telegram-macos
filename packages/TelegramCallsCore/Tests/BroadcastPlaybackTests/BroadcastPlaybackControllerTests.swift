@@ -232,6 +232,34 @@ final class BroadcastPlaybackControllerTests: XCTestCase {
         XCTAssertNil(held)
     }
 
+    func testAVideoAskedTwiceStillCancelsItsTimer() throws {
+        final class Listener: BroadcastPlaybackEnvironment {
+            final class Task: BroadcastCancellable {
+                var isCancelled = false
+                func cancel() { isCancelled = true }
+            }
+
+            let now = 100.0
+            var loads: [(request: BroadcastPartRequest, answer: (BroadcastPartOutcome, NSObject?) -> Void)] = []
+            var timers: [Task] = []
+            func schedule(after delay: Double, _ action: @escaping () -> Void) -> BroadcastCancellable { timers.append(Task()); return timers[timers.count - 1] }
+            func requestLiveEdge(completion: @escaping (BroadcastEdgeOutcome) -> Void) -> BroadcastCancellable { completion(.edge(reportedMs: 100_000)); return Task() }
+            func loadPart(_ request: BroadcastPartRequest, completion: @escaping (BroadcastPartOutcome, NSObject?) -> Void) -> BroadcastCancellable { loads.append((request, completion)); return Task() }
+            func requestRejoin() {}
+        }
+        let listener = Listener(), session = BroadcastPlaybackController(format: .listener, environment: listener)
+        session.setRequestedVideoChannels(Array(repeating: .init(endpointId: "one", minQuality: .full, maxQuality: .full), count: 2))
+        session.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
+        let ready = BroadcastPartOutcome.data(bytes: 10, responseTimestamp: 100, info: .init(videoChannels: ["one": 1]))
+        listener.loads.removeFirst().answer(ready, NSObject())
+        let videos = listener.loads.filter { $0.request.kind != .audio }
+        XCTAssertEqual(videos.count, 2)
+        videos.first?.answer(.notReady, nil)
+        videos.last?.answer(ready, NSObject())
+        session.stop()
+        XCTAssertEqual(listener.timers.filter { !$0.isCancelled }.count, 0)
+    }
+
     func testEveryOrderReachesTheSystem() throws {
         final class Live: BroadcastPlaybackEnvironment {
             final class Task: BroadcastCancellable {

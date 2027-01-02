@@ -145,6 +145,10 @@ impl Session {
         }
     }
 
+    pub fn is_done(&self) -> bool {
+        self.works.is_empty() && self.answer.is_none() && self.player.is_done()
+    }
+
     fn follow(&mut self, changes: Changes, look: Look) {
         if changes.state.is_some() {
             self.works.push(Work::State);

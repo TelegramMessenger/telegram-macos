@@ -292,6 +292,10 @@ impl Player {
         }
     }
 
+    pub fn is_done(&self) -> bool {
+        self.orders.is_empty() && self.works.is_empty()
+    }
+
     fn take(&mut self, event: Event) {
         match event {
             Event::Continue { quality } => {

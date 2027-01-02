@@ -107,6 +107,14 @@ impl Viewer {
         }
     }
 
+    pub fn is_done(&self) -> bool {
+        self.orders.is_empty()
+            && self.answer.is_none()
+            && self.report.is_none()
+            && !(self.is_stopped && !self.films.is_empty())
+            && self.player.is_done()
+    }
+
     fn hear(&mut self, order: Asked) {
         let given = Order::Player { play: 0, order };
         match order {
