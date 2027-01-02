@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use crate::corrections::{corrected, escaped_lead};
+use crate::corrections::{OWN_COMMENTS, corrected};
 use crate::kind::TokenKind;
 
 const EMBEDDED: u32 = 0;
@@ -65,6 +65,7 @@ pub(crate) struct Grammars {
     languages: Vec<(Range<usize>, usize)>,
     rules: Vec<Rule>,
     names: HashMap<Box<[u8]>, u32>,
+    own_comments: Vec<(usize, u32)>,
 }
 
 struct Reader<'a> {
@@ -146,19 +147,22 @@ impl Grammars {
         let names = [(b"embedded-language".as_slice(), EMBEDDED), (b"embedded-language-name", EMBEDDED_NAME), (b"script", SCRIPT), (b"spread", SPREAD)];
         let names = names.map(|(name, index)| (name.into(), index)).into();
         for place in &mut patterns {
-            if let Some(source) = escaped_lead(&bytes[place.source.clone()]) {
-                place.source = bytes.len()..bytes.len() + source.len();
-                bytes.extend(source);
-                let flags = [&bytes[place.flags.clone()], b"l"].concat();
-                place.flags = bytes.len()..bytes.len() + flags.len();
-                bytes.extend(flags);
-            }
             if let Some(source) = corrected(&bytes[place.source.clone()]) {
                 place.source = bytes.len()..bytes.len() + source.len();
                 bytes.extend(source);
             }
         }
-        Some(Self { bytes, patterns, grammars, languages, rules: Vec::new(), names })
+        let mut own_comments = Vec::new();
+        for (language, comment) in OWN_COMMENTS {
+            if let Some(&(_, grammar)) = languages.iter().find(|(name, _)| bytes[name.clone()] == *language) {
+                let (source, flags) = (bytes.len(), bytes.len() + comment.len());
+                bytes.extend(comment);
+                bytes.push(b'l');
+                own_comments.push((grammar, patterns.len() as u32));
+                patterns.push(Place { source: source..flags, flags: flags..bytes.len(), name: 0..0, inside: None });
+            }
+        }
+        Some(Self { bytes, patterns, grammars, languages, rules: Vec::new(), names, own_comments })
     }
 
     pub(crate) fn count(&self) -> usize {
@@ -202,8 +206,12 @@ impl Grammars {
             let next = self.names.len() as u32;
             let name = *self.names.entry(text.into()).or_insert(next);
             let kind = TokenKind::named(text).or((text == b"asp-comment").then_some(TokenKind::Comment));
+            let own = self.own_comments.iter().find(|&&(owner, _)| owner == grammar && text == b"comment").map(|&(_, pattern)| pattern);
             for number in 0..reader.byte()? as u32 {
                 self.rules.push(Rule { name, number, pattern: reader.word()? as u32, kind });
+                if let Some(pattern) = own {
+                    self.rules.last_mut()?.pattern = pattern;
+                }
             }
         }
         let rules = first..self.rules.len();
