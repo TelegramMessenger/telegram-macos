@@ -219,6 +219,10 @@ component InviteRow(link) {
     )
 }
 
+func linkRowHeight() = profileFieldLayout == 1 ? 52 : 54
+
+func adminRowHeight() = profileFieldLayout == 1 ? 52 : 50
+
 func hasActive() = activeLinks() != nil && count(activeLinks()) > 0
 
 component InviteListError() {
@@ -251,8 +255,8 @@ SettingsPage(ready: data.ready, sections: [
                 Card(trailing: hasLinks ? 0 : 1) {
                     if !data.isAdmin {
                         Row(id: "add_link") {
-                            ZStack(alignment: .leading) { Icon(name: "icon.proxyAddProxy").padding(top: 2) }.frame(width: 43)
-                            ListRowTitle(text: l10n("ManageLinks.CreateNew"), role: .accent).padding(bottom: 0)
+                            ZStack(alignment: .leading) { Icon(name: "icon.proxyAddProxy").padding(top: 2) }.frame(width: profileFieldLayout == 1 ? 38 : 43)
+                            if profileFieldLayout == 1 { TintedLabel(text: l10n("ManageLinks.CreateNew"), font: 13, ink: "accent", weight: "semibold").lineLimit(1) } else { ListRowTitle(text: l10n("ManageLinks.CreateNew"), role: .accent).padding(bottom: 0) }
                             Spacer()
                         }.onTap { ui.modal("invite.edit", ["peerId": peerId], "created", ["source": "add_link"]) }
                         if showLoading || hasLinks { RowSeparator(inset: 43) }
@@ -294,12 +298,13 @@ SettingsPage(ready: data.ready, sections: [
                 List(spacing: 0) {
                     for creator, i in data.creators key creator.id {
                         VStack(spacing: 0) {
-                            PeerRow(id: "creator:\(creator.id)", avatar: creator.avatar, title: invite.peerTitle(creator), status: l10n("ManageLinks.TitleCount_other", creator.count))
+                            PeerRow(id: "creator:\(creator.id)", avatar: creator.avatar, title: invite.peerTitle(creator), status: l10n("ManageLinks.TitleCount_other", creator.count),
+                                height: adminRowHeight(), photo: profileFieldLayout == 1 ? 34 : 36, inset: profileFieldLayout == 1 ? 16 : 14)
                                 .onTap { ui.push("invite.links", ["peerId": peerId, "adminId": creator.id, "isChannel": data.isChannel]) }
                             if i < count(data.creators) - 1 { RowSeparator(inset: 46) } else { Spacer().frame(height: 1) }
                         }.fillWidth()
                     }
-                }.frame(height: count(data.creators) * 50)
+                }.frame(height: count(data.creators) * adminRowHeight())
             }
         }
     }

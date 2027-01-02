@@ -165,7 +165,9 @@ $(SRCROOT)/skins/tdesktop/components/Counter.loom
 $(SRCROOT)/skins/tdesktop/components/CreatePhotoNameFrame.loom
 $(SRCROOT)/skins/tdesktop/components/CustomColorSwatch.loom
 $(SRCROOT)/skins/tdesktop/components/DateBand.loom
+$(SRCROOT)/skins/tdesktop/components/DatePicker.loom
 $(SRCROOT)/skins/tdesktop/components/DatePill.loom
+$(SRCROOT)/skins/tdesktop/components/DesktopFormField.loom
 $(SRCROOT)/skins/tdesktop/components/DesktopSwitch.loom
 $(SRCROOT)/skins/tdesktop/components/DockIconPanel.loom
 $(SRCROOT)/skins/tdesktop/components/DocumentFile.loom
@@ -212,6 +214,7 @@ $(SRCROOT)/skins/tdesktop/components/GiftPriceBadge.loom
 $(SRCROOT)/skins/tdesktop/components/GiftTransferHeader.loom
 $(SRCROOT)/skins/tdesktop/components/GiftingFilterSegments.loom
 $(SRCROOT)/skins/tdesktop/components/GlassChip.loom
+$(SRCROOT)/skins/tdesktop/components/GlassTimeField.loom
 $(SRCROOT)/skins/tdesktop/components/GlassEditBar.loom
 $(SRCROOT)/skins/tdesktop/components/GlassImageAction.loom
 $(SRCROOT)/skins/tdesktop/components/GlassPill.loom

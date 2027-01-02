@@ -42,8 +42,8 @@ component ModalChromeHeader(header, height, titleOpacity) {
                 Rect().frame(width: 24, height: 1).opacity(0).accessibility(role: "none")
             }
             HStack(spacing: 9, alignment: .center) {
-                Text(header.title ?? "").font(size: 16, weight: actions ? "bold" : "semibold").color("boxTitle").lineLimit(1).opacity(titleOpacity).animation(duration: 0.15, curve: "easeOut").accessibility(role: "staticTextValue").id("modal.title")
-                if (header.subtitle ?? "") != "" { Text(header.subtitle).font(size: 13).color("grayIcon").lineLimit(1).offsetY(1).id("modal.subtitle") }
+                Text(header.title ?? "").font(size: 16, weight: "semibold").color("boxTitle").lineLimit(1).opacity(titleOpacity).animation(duration: 0.15, curve: "easeOut").accessibility(role: "staticTextValue").id("modal.title")
+                if (header.subtitle ?? "") != "" { Text(header.subtitle).font(size: 13).color("#808080|#6D7F8F").lineLimit(1).offsetY(1).id("modal.subtitle") }
                 if header.badge != nil { ModalChromeBadge(badge: header.badge) }
             }.justify(.start).pixelCenter("round").fillWidth()
             if giftMenu || header.surface == "wallet" && header.right != nil && !rightClose {

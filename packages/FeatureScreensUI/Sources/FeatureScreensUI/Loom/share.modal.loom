@@ -146,7 +146,7 @@ func listRows() = filtersByTitle() ? names.matching(items.rows, "title", query)
     : additionRows() + filter(items.rows, r => r.isSelf) + assistantRows() + filter(items.rows, r => !r.isSelf)
 func needsPremium(row) = (items.premiumRequired ?? [:])[row.peerId] == true
 func shareCells() = map(listRows(), r => ["id": r.id, "kind": r.kind, "avatar": recipientAvatar(r), "title": r.kind == "separator" ? "" : recipientTitle(r, r.title), "picked": isPicked(r), "list": isForward, "row": r])
-func tokenItems() = map(tokens, t => ["id": t.id, "title": t.title])
+func tokenItems() = map(tokens, t => ["id": t.id, "title": t.title, "avatar": t.isSelf == true ? "peerLook:saved" : "peer:" + t.id])
 func headerHeight() = 50 + (showFolders() ? 30 : 0)
 func destinationScope() = inDestination() ? last(destinations).kind + ":" + last(destinations).peerId : ""
 func answersQuery() = inDestination() || filtersByTitle() || items.query == nil || items.query == usernames.searched(query)

@@ -346,7 +346,7 @@ func pageHeaderLayout(raw) {
 }
 
 func pageHeaderInput(f) = f.model == nil ? f : [...f,
-    "media": [...f.media, ...(f.model.flags.management == true ? ["photoLeft": 24] : [:]), "profile": f.model.flags.profileLayout, "dimension": f.model.flags.photo,
+    "media": [...f.media, ...(f.model.flags.management == true ? ["photoLeft": 22] : [:]), "profile": f.model.flags.profileLayout, "dimension": f.model.flags.photo,
         "scale": f.block.scale, "size": f.model.flags.profileLayout || f.model.flags.management == true ? f.model.flags.photo : 120, "story": f.model.story],
     "identity": [...f.identity, "topic": f.model.flags.topic, "editing": f.model.editing],
     "corners": [...f.corners, "compact": f.block.compact],
