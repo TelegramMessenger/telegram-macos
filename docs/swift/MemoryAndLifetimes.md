@@ -72,11 +72,11 @@ complete. Keep the disposable and dispose it.
 
 ## Static registries and caches
 
-- **No strong views, rows or controllers in static dictionaries.** Use `WeakReference` (LoomNative,
-  `Support/WeakReference.swift`) or remove the entry on every exit path.
+- **No strong views, rows or controllers in static dictionaries.** Keep a `weak var` box as the value (see `Box` in
+  `packages/ChatCore/Sources/ChatCore/SavedChatControllerRegistry.swift`) or remove the entry on every exit path.
   - Bug that taught this: a static map of fading chat activity rows kept them, and through them the chat's
     `ChatInteraction`, alive whenever a chat closed mid-fade.
-- **Every cache needs a bound,** a count or byte budget plus idle eviction (see Loom's `LoomScopedImageCache`, `packages/Loom/Sources/LoomUI/ScopedImageCache.swift`), or a
+- **Every cache needs a bound,** a count or byte budget plus idle eviction (see Loom's `LoomScopedImageCache`, `packages/Loom/Sources/LoomUI/Portable/ScopedImageCache.swift`), or a
   written reason why its size is bounded, such as "one entry per conversation opened this session".
   - A cache of objects that hold live state (streaming turns, drafts, confirmations) must not be evicted while
     something still shows them.
@@ -91,8 +91,8 @@ complete. Keep the disposable and dispose it.
 - **Selector-based observers are zeroing** and are not owners, but remove them anyway when the object can be reused.
 - **`NSEvent.addLocalMonitorForEvents` / `addGlobalMonitorForEvents`:** keep every token. One `removeMonitor()`
   removes all of them, and teardown calls it.
-- **Window handlers** (`Window`, now in `packages/LoomAppKit`): `Window.removeAllHandlers(for:)` in teardown. `Window.remove(object:for:)` with no
-  `modifierFlags` removes only flag-less handlers; pass `modifierFlags:` and `forceCheckFlags: true` for ⌘ shortcuts.
+- **Window handlers** (`Window`, now in `packages/LoomAppKit`): `Window.removeAllHandlers(for:)` in teardown. `Window.remove(_:_:of:)` with no
+  modifiers removes only a key handler set without `modifierFlags`; pass the same modifiers to remove a ⌘ shortcut.
 - **Timers and display links:** use block-based timers with `[weak self]`, and `invalidate()` in teardown.
   `Foundation.Timer(target:selector:)` and `CADisplayLink` retain their target.
 - **Observers that get re-registered** (audio engine configuration, device lists) replace the previous registration
@@ -101,7 +101,7 @@ complete. Keep the disposable and dispose it.
 ## AppKit, WebKit, Foundation specifics
 
 - **`WKUserContentController` retains its `WKScriptMessageHandler`.** Register a weak proxy and remove the handler when
-  the web view is suspended or freed (see `WeakScriptMessageHandler` in LoomNative, `Support/WeakScriptMessageHandler.swift`).
+  the web view is suspended or freed (see `MacWebMessages` in `packages/PlatformMac/Sources/PlatformMac/MacWebView.swift`, which holds its page weakly).
 - **A `URLSession` with a delegate retains the delegate until the session is invalidated.** Call
   `finishTasksAndInvalidate()` or `invalidateAndCancel()`, or use a delegate-free shared session.
 - **`AVAudioEngine`:** install a tap with the format the input hardware uses now (`inputFormat(forBus: 0)` sample
@@ -140,7 +140,7 @@ complete. Keep the disposable and dispose it.
   - Dictator: XCTest in `tools/agent-harness/Tests/HarnessCoreTests`.
   - A Loom screen: a `LoomUITests` or flow test that builds the `LoomView`/runtime with the screen's libraries, closes
     it, and asserts the library's captured objects are freed.
-  - AppKit helpers in `packages/LoomNative` or `packages/LoomAppKit`: a scratch SwiftPM package with absolute-path
+  - AppKit helpers in `packages/LoomAppKit`: a scratch SwiftPM package with absolute-path
     dependencies on the package and `submodules/telegram-ios/submodules/SSignalKit`. Call `NSApplication.shared`
     first, and register a placeholder `NSImage` with `setName(_:)` for every image name the code loads.
 - **For subscriptions,** assert the count after N runs. For example, the pending map is empty after N completed,
