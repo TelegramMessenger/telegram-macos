@@ -14,6 +14,7 @@ test "new shortcut preserves the saved visibility and emoji reference" {
     expectCall("ai.saveShortcut", args: ["saved", "", "", "", nil, "", true])
     scroll(to: 530)
     tap("chat")
+    handle("saved", args: ["Unknown step"])
     handle("primary")
     expectCall("ai.saveShortcut", args: ["saved", "", "", "", nil, "", false])
 }
@@ -32,6 +33,7 @@ test "existing shortcut preserves the saved visibility and emoji reference" {
     expectCall("ai.saveShortcut", args: ["saved", "{\"id\":\"fixture\",\"title\":\"Digest\",\"script\":\"ask: Digest\",\"iconFileId\":77,\"updated\":1797170130,\"icon\":\"👩🏽‍💻\",\"created\":1797170130}", "Digest", "👩🏽‍💻", 77, "ask: Digest", false])
     scroll(to: 530)
     tap("chat")
+    handle("saved", args: ["Unknown step"])
     handle("primary")
     expectCall("ai.saveShortcut", args: ["saved", "{\"id\":\"fixture\",\"title\":\"Digest\",\"script\":\"ask: Digest\",\"iconFileId\":77,\"updated\":1797170130,\"icon\":\"👩🏽‍💻\",\"created\":1797170130}", "Digest", "👩🏽‍💻", 77, "ask: Digest", true])
     handle("input", args: ["icon", "👩🏽‍💻"])
@@ -57,6 +59,7 @@ test "pinned shortcut preserves the saved visibility and emoji reference" {
     expectCall("ai.saveShortcut", args: ["saved", "{\"script\":\"ask: Digest\",\"created\":1797170130,\"id\":\"fixture\",\"iconFileId\":77,\"updated\":1797170130,\"title\":\"Digest\",\"icon\":\"👩🏽‍💻\"}", "Digest", "👩🏽‍💻", 77, "ask: Digest", true])
     scroll(to: 530)
     tap("chat")
+    handle("saved", args: ["Unknown step"])
     handle("primary")
     expectCall("ai.saveShortcut", args: ["saved", "{\"script\":\"ask: Digest\",\"created\":1797170130,\"id\":\"fixture\",\"iconFileId\":77,\"updated\":1797170130,\"title\":\"Digest\",\"icon\":\"👩🏽‍💻\"}", "Digest", "👩🏽‍💻", 77, "ask: Digest", false])
     handle("input", args: ["icon", "👩🏽‍💻"])
@@ -175,4 +178,34 @@ test "a script the server refuses moves the keyboard to the script" {
     expectCall("ui.shake", args: ["script"], count: 1)
     expectCall("ui.focus", args: ["script"], count: 1)
     expectCall("ui.done", count: 0)
+}
+
+test "a second Save, a rewrite and a delete wait for the answer to the first Save" {
+    set(canDelete: true, name: "Digest", original: ["id": "fixture", "json": "{}", "pinned": true, "title": "Digest", "icon": ""], script: "ask: Digest", describe: "Add tomorrow")
+    handle("primary")
+    handle("primary")
+    handle("write")
+    handle("open", args: ["delete"])
+    handle("deleteConfirmed")
+    expectCall("ai.saveShortcut", count: 1)
+    expectCall("ai.writeShortcut", count: 0)
+    expectCall("ui.confirm", count: 0)
+    expectCall("ai.deleteShortcut", count: 0)
+    expectCall("ui.done", count: 0)
+    handle("saved", args: ["Unknown step"])
+    expect(!saving && saveButton.enabled)
+    handle("write")
+    expectCall("ai.writeShortcut", count: 1)
+}
+
+test "an unanswered Save frees the page after 30 seconds and a late answer is still taken" {
+    set(name: "Digest", original: ["id": "fixture", "json": "{}", "pinned": true, "title": "Digest", "icon": ""], script: "ask: Digest")
+    handle("primary")
+    advance(29000)
+    expectCall("ui.info", count: 0)
+    advance(2000)
+    expectCall("ui.info", count: 1)
+    expect(!saving && saveButton.enabled)
+    handle("saved", args: [""])
+    expectCall("ui.done", count: 1)
 }
