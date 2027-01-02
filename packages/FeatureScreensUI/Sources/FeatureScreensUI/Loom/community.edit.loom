@@ -18,7 +18,6 @@ import time
 
 state communityId = ""
 state data = nil from community.edit(communityId)
-state previousData = nil
 state peerNameFallbacks = nil
 state title = ""
 state adminsOnly = false
@@ -44,36 +43,23 @@ func userTitle(user, fallbacks) = featureUserTitle(user, fallbacks.anonymous, fa
 func peerAvatar(peer) = peer.avatar ?? ((peer.id ?? "") != "" ? "peer:" + peer.id : "")
 func chatTitle(chat, fallbacks) = chat.title ? chat.title : chat.user != nil ? userTitle(chat.user, fallbacks) : " "
 
-func editDetails(model) {
-    let community = model.community
-    let cached = model.cached
-    return [community != nil, community.title ?? "", peerAvatar(community), community.photoCount > 0, creator(community), admin(community),
-            addChatsRestricted(community), cached != nil, cached.adminsCount ?? 0, cached.pendingRequests ?? 0, cached.kickedCount ?? 0,
-            model.limit, model.upload != nil, model.upload.progress, model.upload.image ?? ""]
-}
-
-func chatDetails(links, fallbacks) = map(links ?? [], chat => [chat.id, peerAvatar(chat), chatTitle(chat, fallbacks), chat.memberCount ?? 0, chat.visible == false])
-func presentationChanged(before, beforeFallbacks, after, afterFallbacks) {
-    return before == nil ? true : editDetails(before) != editDetails(after) ? true
-        : chatDetails(before.cached.links, beforeFallbacks) != chatDetails(after.cached.links, afterFallbacks)
+func syncCommunity() {
+    let community = data.community
+    if community != nil && !saving {
+        if community.title != savedTitle {
+            if trim(title) == trim(savedTitle) { title = community.title }
+            savedTitle = community.title
+        }
+        let restricted = addChatsRestricted(community)
+        if adminsOnly == savedAdminsOnly { adminsOnly = restricted }
+        savedAdminsOnly = restricted
+    }
 }
 
 on change(name) {
     if name == "data" {
-        let fallbacks = ["anonymous": l10n("ChatList.AuthorHidden"), "deleted": l10n("Peer.DeletedUser")]
-        let community = data.community
-        let restricted = addChatsRestricted(community)
-        if community != nil && !saving && !edited(title, adminsOnly, savedTitle, savedAdminsOnly)
-            && edited(community.title, restricted, savedTitle, savedAdminsOnly) {
-            if presentationChanged(previousData, peerNameFallbacks, data, fallbacks) {
-                title = community.title
-                savedTitle = community.title
-                adminsOnly = restricted
-                savedAdminsOnly = restricted
-            }
-        }
-        previousData = data
-        peerNameFallbacks = fallbacks
+        peerNameFallbacks = ["anonymous": l10n("ChatList.AuthorHidden"), "deleted": l10n("Peer.DeletedUser")]
+        syncCommunity()
     }
 }
 
@@ -100,7 +86,7 @@ func showError() { ui.info(l10n("CommunityEdit.SomethingWentWrong")) }
 
 on communityEditSaved(success) {
     saving = false
-    if success { ui.done() } else { showError() }
+    if success { ui.done() } else { syncCommunity(); showError() }
 }
 
 on open(id) {
