@@ -1,7 +1,7 @@
 use crate::assembly::Assembly;
 use crate::color;
 use crate::crease;
-use crate::cursor::{ByteCursor, key};
+use crate::cursor::{BYTE_ORDER_MARK, ByteCursor, key};
 use crate::error::Error;
 use crate::math::{IDENTITY, Vec3};
 use crate::numbers::{decimal, is_space};
@@ -693,6 +693,7 @@ fn corner(word: Range<usize>, words: &ByteCursor, source: &MeshSource) -> Option
 }
 
 fn definitions(bytes: &[u8], limit: usize, into: &mut HashMap<String, Definition>) {
+    let bytes = bytes.strip_prefix(BYTE_ORDER_MARK).unwrap_or(bytes);
     let mut cursor = ByteCursor::new(bytes, 0);
     let mut joined = Vec::new();
     let mut name: Option<String> = None;
@@ -758,6 +759,7 @@ struct Group {
 }
 
 pub fn read(bytes: &[u8], assembly: &mut Assembly) -> Result<(), Error> {
+    let bytes = bytes.strip_prefix(BYTE_ORDER_MARK).unwrap_or(bytes);
     let limits = *assembly.limits();
     let resources = assembly.resources();
     let mut cursor = ByteCursor::new(bytes, 0);

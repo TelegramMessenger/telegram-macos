@@ -1,5 +1,5 @@
 use crate::assembly::Assembly;
-use crate::cursor::{ByteCursor, key};
+use crate::cursor::{BYTE_ORDER_MARK, ByteCursor, key};
 use crate::error::Error;
 use crate::math::{self, Vec3};
 use crate::numbers::is_space;
@@ -89,6 +89,10 @@ fn is_binary(bytes: &[u8]) -> bool {
 }
 
 pub fn read(bytes: &[u8], assembly: &mut Assembly, threads: usize) -> Result<(), Error> {
+    let bytes = match bytes.strip_prefix(BYTE_ORDER_MARK) {
+        Some(text) if !is_binary(text) => text,
+        _ => bytes,
+    };
     let mut mesh =
         if is_binary(bytes) { read_binary(bytes, assembly, threads)? } else { read_ascii(bytes, assembly, threads)? };
     if mesh.indices.is_empty() && facet_count(bytes).is_some_and(|count| count <= (bytes.len() - HEADER) / FACET) {
