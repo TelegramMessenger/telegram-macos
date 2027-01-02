@@ -618,6 +618,28 @@ test "in a window narrower than the picker it is as wide as the window" {
     expect(state("modalSize")[0] == 360)
 }
 
+test "Select on a found forum restores the search in the recipient field on Back" {
+    set(isForward: true, multipleSelection: false, searchText: "Lab ", query: "Lab", items: [...items, "query": "Lab"])
+    handle("rowMenu", args: ["peer:200"])
+    expect(showCaption() && inDestination() && query == "")
+    handle("dismissTapped")
+    expect(tokenText == "Lab " && searchText == "" && query == "Lab")
+    handle("open", args: ["peer:200"])
+    handle("dismissTapped")
+    expect(tokenText == "Lab " && query == "Lab")
+    handle("key", args: ["escape", [], false])
+    expect(tokenText == "" && query == "")
+    expectCall("share.submit", count: 0)
+}
+
+test "a forum picker without a caption keeps its plain search on Back" {
+    set(multipleSelection: false, blockCaptionView: true, searchText: "Lab", query: "Lab", items: [...items, "query": "Lab"])
+    handle("rowMenu", args: ["peer:200"])
+    expect(inDestination() && !showCaption())
+    handle("dismissTapped")
+    expect(searchText == "Lab" && tokenText == "" && query == "Lab")
+}
+
 test "Back from a forum's topics puts the list and the typed search where they were" {
     set(items: ["ready": true, "scope": "", "communityChildren": [:], "rows": [
         ["id": "peer:1", "kind": "peer", "peerId": "1", "title": "Chat 1", "selectable": true, "separator": true],

@@ -197,6 +197,16 @@ test "the time zone row opens the picker with the loaded zones and takes back on
     expect(hours.timezone == "UTC" && changed)
 }
 
+test "a zone picked from the cached list survives an offset refresh" {
+    set(hours: editable(["timezone": "UTC", "intervals": [[540, 1080]]]), zones: [["id": "UTC", "title": "UTC", "offset": 0], ["id": "Europe/London", "title": "London", "offset": 3600]])
+    tap("timezone")
+    set(zones: [["id": "UTC", "title": "UTC", "offset": 0], ["id": "Europe/London", "title": "London", "offset": 0]])
+    handle("zoneResult", args: [["id": "Europe/London", "title": "London", "offset": 3600, "utc": "UTC+1"]])
+    expect(zone().id == "Europe/London" && zone().offset == 0 && changed)
+    handle("done")
+    expectCall("business.setHours", args: [["timezone": "Europe/London", "intervals": [[540, 1080]]]], count: 1)
+}
+
 test "an unavailable time zone can be replaced from the loaded list" {
     set(zones: [["id": "UTC", "title": "UTC", "offset": 0]])
     set(hours: editable(["timezone": "Asia/Calcutta", "intervals": [[540, 1080]]]))

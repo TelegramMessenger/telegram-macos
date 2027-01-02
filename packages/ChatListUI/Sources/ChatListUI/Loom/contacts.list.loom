@@ -35,6 +35,7 @@ state pending = []
 state query = nil
 state cursor = ""
 state waitingForReturn = false
+state searchMoves = []
 state found = ["query": "", "complete": false, "peers": []] from peers.searchPublic(query ?? "")
 
 func contactName(peer) = people.readyTitle(peer)
@@ -68,6 +69,15 @@ func showDirectory() {
                 data = ["ready": true, "query": query, "items": rows, "now": loaded.now, "timeDifference": loaded.timeDifference]
             }
         }
+        if count(searchMoves) > 0 && (count(data.items) > 0 || found.complete) {
+            let moves = searchMoves
+            searchMoves = []
+            if count(data.items) > 0 {
+                let i = reduce(moves, -1, (index, move) => stepIndex(index, count(data.items), move.direction, move.wraps))
+                cursor = data.items[i].id
+                ui.revealMinimal(cursor, last(moves).direction > 0 ? "top" : "bottom")
+            }
+        }
         if waitingForReturn && (count(data.items) > 0 || found.complete) {
             waitingForReturn = false
             if count(data.items) > 0 { emit("moveSelection", 0, false) }
@@ -78,6 +88,7 @@ func showDirectory() {
 func cancelSelection() {
     time.cancelAwaits()
     pending = []
+    searchMoves = []
     waitingForReturn = false
 }
 
@@ -114,21 +125,19 @@ on open(id) {
     }
 }
 
-func step(ids, direction, wraps) {
-    let i = indexOf(ids, cursor)
-    return i < 0 ? (wraps && direction < 0 ? last(ids) : ids[0]) :
-        ids[wraps ? (i + direction + count(ids)) % count(ids) : clamp(i + direction, 0, count(ids) - 1)]
-}
+func stepIndex(i, n, direction, wraps) = i < 0 ? (wraps && direction < 0 ? n - 1 : 0) :
+    wraps ? (i + direction + n) % n : clamp(i + direction, 0, n - 1)
 
 on moveSelection(direction, wraps) {
     if query != nil {
         if data.query != query || (query != "" && count(data.items) == 0 && !found.complete) {
             if direction == 0 && query != "" { waitingForReturn = true }
+            if direction != 0 && query != "" && !waitingForReturn { searchMoves.append(["direction": direction, "wraps": wraps]) }
             return
         }
         let ids = map(data.items, "id")
         if direction != 0 && count(ids) > 0 {
-            cursor = step(ids, direction, wraps)
+            cursor = ids[stepIndex(indexOf(ids, cursor), count(ids), direction, wraps)]
             ui.revealMinimal(cursor, direction > 0 ? "top" : "bottom")
         }
         let chosen = direction != 0 ? "" : contains(ids, cursor) ? cursor : query != "" && count(ids) > 0 ? ids[0] : ""

@@ -29,6 +29,7 @@ state heading = ""
 state pendingLogoutAccount = nil
 state bioJob = nil
 state savingBio = false
+state bioSaveFailed = false
 state profile = nil from account.profile()
 state features = nil from app.features()
 state appLocale = nil from app.locale()
@@ -117,7 +118,7 @@ on appear() {
 func profileName(typed, old, next) = typed == old ? next : typed
 func bioLength() = utf16(trim(about))
 func bioTooLong() = bioLength() > data.aboutLimit
-func hasBioDraft() = layout == 1 ? aboutEdited && (savingBio || bioTooLong()) : (data.aboutKnown ? trim(about) != data.about : aboutEdited)
+func hasBioDraft() = layout == 1 ? aboutEdited && (savingBio || bioSaveFailed || bioTooLong()) : (data.aboutKnown ? trim(about) != data.about : aboutEdited)
 func hasDraft() = submitted != nil ? !saved
     : data != nil && (typedName.person(firstName, lastName) != typedName.person(data.firstName, data.lastName) || hasBioDraft())
 
@@ -156,6 +157,7 @@ on input(id, text) {
         }
         acceptedAbout = layout == 1 ? about : text
         aboutEdited = savingBio || submitted != nil || !data.aboutKnown || acceptedAbout != data.about
+        if !aboutEdited { bioSaveFailed = false }
     }
 }
 
@@ -172,6 +174,7 @@ on saveBio() {
         } catch err { reply = err }
         let outcome = saveReplyOutcome(reply)
         savingBio = false
+        bioSaveFailed = !outcome.saved
         if outcome.saved {
             if trim(about) == draft { aboutEdited = false }
             if aboutEdited { emit("saveBio") }
