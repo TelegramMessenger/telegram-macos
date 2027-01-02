@@ -864,3 +864,8 @@ test "only a composer with other stories drops out of the compact stack" {
     handle("configure", args: [["mode": "plain", "ownStories": 0]])
     expect(!panels.hasStories && panels.storyComposer && panels.compactCount == 1)
 }
+
+test "a long premium expiry title takes a second line" {
+    handle("bannerLayout", args: [["kind": "grace", "title": "⚠️ Your Premium subscription is about to expire!", "info": "x"], 265])
+    expect(decision.title.height > 20)
+}
