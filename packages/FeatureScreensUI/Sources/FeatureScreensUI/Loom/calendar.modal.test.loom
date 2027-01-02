@@ -260,6 +260,38 @@ test "the left and right keys turn the calendar page" {
     expect(displayYear == 2026 && displayMonth == 2)
 }
 
+test "modified arrows stay with the window while plain arrows still turn the page" {
+    set(showHeader: true)
+    handle("key", args: ["left", ["ctrl"]])
+    handle("key", args: ["left", ["shift"]])
+    handle("key", args: ["right", ["option"]])
+    handle("key", args: ["right", ["cmd"]])
+    expectCall("ui.pass", count: 4)
+    expect(displayYear == 2026 && displayMonth == 2 && transitionDirection == "")
+    handle("key", args: ["left", []])
+    expect(displayYear == 2026 && displayMonth == 1)
+}
+
+test "modified history keys keep the week and range and Escape still cancels" {
+    set(showHeader: false, selecting: true, now: 1712404800)
+    handle("navigateDate", args: [1709208000])
+    set(offsetWeeks: 1)
+    handle("historyRange", args: [1709208000, 1709294400, false])
+    handle("key", args: ["home", ["cmd"]])
+    handle("key", args: ["end", ["ctrl"]])
+    handle("key", args: ["pageUp", ["shift"]])
+    handle("key", args: ["pageDown", ["ctrl", "shift"]])
+    handle("key", args: ["up", ["option"]])
+    handle("key", args: ["down", ["cmd"]])
+    handle("key", args: ["left", ["shift"]])
+    expectCall("ui.pass", count: 7)
+    expect(displayYear == 2024 && displayMonth == 2 && offsetWeeks == 1)
+    expect(rangeAnchor == 1709208000 && start == 1709208000 && end == 1709294400)
+    handle("key", args: ["escape", ["shift"]])
+    expect(!selecting && rangeAnchor == nil && start == nil && end == nil)
+    expectCall("ui.pass", count: 7)
+}
+
 test "a right-to-left interface turns the two keys around only where the arrows on screen point sideways" {
     expect(keyForward("left", true) && !keyForward("right", true))
     set(showHeader: false)
