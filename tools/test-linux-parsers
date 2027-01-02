@@ -190,6 +190,7 @@ SUITES = [
     {"crate": "message-parts", "suite": "telegram-message-parts", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "draft-marks", "suite": "telegram-draft-marks", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "draft-format", "suite": "telegram-draft-format", "submodules": ["packages/Loom", "submodules/tlottie"]},
+    {"crate": "drawn-effects", "suite": "telegram-drawn-effects", "submodules": ["packages/Loom", "submodules/tlottie"]},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
