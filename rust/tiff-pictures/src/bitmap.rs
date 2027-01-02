@@ -1,14 +1,18 @@
+use crate::bgra::Painter;
 use crate::canvas::{Part, Plan, Size};
 use crate::host::Host;
-use crate::limits::is_valid_source;
+use crate::limits::{PROFILE_BYTES, is_valid_source};
 use crate::paint::PackedTones;
 use crate::poll::Poll;
+use crate::profile::Profile;
 use std::ops::Range;
 
 const SIGNATURE: &[u8] = b"BM";
 const DEVICE: usize = 1;
 const SRGB: usize = 0x7352_4742;
 const WINDOWS_COLORS: usize = 0x5769_6e20;
+const EMBEDDED_PROFILE: usize = 0x4d42_4544;
+const LINKED_PROFILE: usize = 0x4c49_4e4b;
 const POLL_ROWS: usize = 32;
 const POLL_STEPS: usize = 1 << 12;
 const MOST_LEVELS: u32 = 1 << 10;
@@ -75,6 +79,7 @@ pub struct WindowsBitmap<'a> {
     alpha: Alpha,
     is_packed: bool,
     pixels: &'a [u8],
+    profile: Option<&'a [u8]>,
 }
 
 fn integer(bytes: &[u8], range: Range<usize>) -> Option<usize> {
@@ -105,13 +110,11 @@ impl<'a> WindowsBitmap<'a> {
             if info <= 16 { (0, 0, 0) } else { (word(30)?, word(34)?, word(46)?) };
         let (is_top_down, height) = (height < 0, height.checked_abs()? as usize);
         let width = usize::try_from(width).ok()?;
-        let is_valid = planes == 1
-            && is_valid_source(width, height)
-            && [1, 2, 4, 8, 16, 24, 32].contains(&bits)
-            && (info < 108 || [0, DEVICE, SRGB, WINDOWS_COLORS].contains(&word(70)?));
+        let is_valid = planes == 1 && is_valid_source(width, height) && [1, 2, 4, 8, 16, 24, 32].contains(&bits);
         if !is_valid {
             return None;
         }
+        let profile = if info < 108 { None } else { profile(bytes, info)? };
         let is_packed = compression == 1 && bits == 8 || compression == 2 && bits == 4;
         let mut palette = header_end;
         let mut alpha = Alpha::None;
@@ -180,11 +183,13 @@ impl<'a> WindowsBitmap<'a> {
             alpha,
             is_packed,
             pixels: &bytes[offset..offset + size],
+            profile,
         })
     }
 
     pub fn buffer_bytes(&self) -> usize {
-        self.width * 8 + if self.is_packed { self.width * self.height } else { 0 } + 256
+        let profile = self.profile.map_or(0, |bytes| bytes.len() + PROFILE_BYTES);
+        self.width * 8 + if self.is_packed { self.width * self.height } else { 0 } + profile + 256
     }
 
     pub fn premultiplied_bgra(&self, target: Size, host: &dyn Host) -> Option<(Vec<u8>, bool)> {
@@ -201,13 +206,16 @@ impl<'a> WindowsBitmap<'a> {
         if self.is_packed {
             plan.threads = 1;
         }
+        let profile = self.profile.and_then(|bytes| Profile::new(bytes, 256));
+        let painter = profile.filter(|profile| profile.channels == 3).and_then(Painter::new);
+        let painter = painter.as_ref();
         let start = || vec![0; if self.is_packed { self.width } else { 0 }];
         let pixels = plan.render(start, |line, part| {
             part.start_band(part.rows());
             if self.is_packed {
-                self.draw_packed(part, line, &poll)?;
+                self.draw_packed(part, line, &poll, painter)?;
             } else {
-                self.draw(part, &poll, uses_alpha)?;
+                self.draw(part, &poll, uses_alpha, painter)?;
             }
             part.finish_band();
             Some(())
@@ -227,7 +235,7 @@ impl<'a> WindowsBitmap<'a> {
         Some(false)
     }
 
-    fn draw(&self, part: &mut Part, poll: &Poll, uses_alpha: bool) -> Option<()> {
+    fn draw(&self, part: &mut Part, poll: &Poll, uses_alpha: bool, painter: Option<&Painter>) -> Option<()> {
         for y in part.rows() {
             if y.is_multiple_of(POLL_ROWS) {
                 poll.go_on()?;
@@ -235,13 +243,23 @@ impl<'a> WindowsBitmap<'a> {
             let row = if self.is_top_down { y } else { self.height - 1 - y };
             let row = &self.pixels[row * self.row_bytes..][..self.row_bytes];
             let mut is_valid = true;
-            part.paint(0..self.width, y, |output| is_valid = self.paint(row, output, uses_alpha));
+            part.paint(0..self.width, y, |output| match painter {
+                None => is_valid = self.paint(row, output, uses_alpha, premultiplied),
+                Some(painter) => {
+                    is_valid = self.paint(row, output, uses_alpha, |pixel| pixel);
+                    let output = output.as_chunks_mut().0;
+                    painter.paint(output);
+                    for pixel in output {
+                        *pixel = premultiplied(*pixel);
+                    }
+                }
+            });
             is_valid.then_some(())?;
         }
         Some(())
     }
 
-    fn paint(&self, row: &[u8], output: &mut [u8], uses_alpha: bool) -> bool {
+    fn paint(&self, row: &[u8], output: &mut [u8], uses_alpha: bool, finish: impl Fn([u8; 4]) -> [u8; 4]) -> bool {
         match &self.format {
             Format::Tones { tones, packed } => {
                 match packed {
@@ -251,9 +269,9 @@ impl<'a> WindowsBitmap<'a> {
                 return is_opaque(output);
             }
             Format::Fields(fields) if self.bits == 16 => {
-                each(row, output, |pixel| fields.color(u32::from(u16::from_le_bytes(pixel))));
+                each(row, output, |pixel| finish(fields.color(u32::from(u16::from_le_bytes(pixel)))));
             }
-            Format::Fields(fields) => each(row, output, |pixel| fields.color(u32::from_le_bytes(pixel))),
+            Format::Fields(fields) => each(row, output, |pixel| finish(fields.color(u32::from_le_bytes(pixel)))),
             Format::Rgb565 => each(row, output, |pixel| {
                 let word = u16::from_le_bytes(pixel);
                 let level = |value: u16, most: u16| ((value * 255 + most / 2) / most) as u8;
@@ -265,13 +283,13 @@ impl<'a> WindowsBitmap<'a> {
                 [level(word), level(word >> 5), level(word >> 10), 255]
             }),
             Format::Rgb => each(row, output, |[blue, green, red]| [blue, green, red, 255]),
-            Format::Rgba if uses_alpha => each(row, output, premultiplied),
+            Format::Rgba if uses_alpha => each(row, output, finish),
             Format::Rgba => each(row, output, |[blue, green, red, _]| [blue, green, red, 255]),
         }
         true
     }
 
-    fn draw_packed(&self, part: &mut Part, line: &mut [u8], poll: &Poll) -> Option<()> {
+    fn draw_packed(&self, part: &mut Part, line: &mut [u8], poll: &Poll, painter: Option<&Painter>) -> Option<()> {
         let Format::Tones { tones, .. } = &self.format else {
             return None;
         };
@@ -286,6 +304,9 @@ impl<'a> WindowsBitmap<'a> {
             part.paint(0..self.width, self.height - 1 - y, |output| {
                 each(line, output, |[index]| tones[usize::from(index)]);
                 is_valid = is_opaque(output);
+                if let Some(painter) = painter {
+                    painter.paint(output.as_chunks_mut().0);
+                }
             });
             line.fill(0);
             is_valid.then_some(())
@@ -362,6 +383,18 @@ fn spread(pair: &mut [u8], value: u8) {
     }
 }
 
+fn profile(bytes: &[u8], info: usize) -> Option<Option<&[u8]>> {
+    match integer(bytes, 70..74)? {
+        0 | DEVICE | SRGB | WINDOWS_COLORS => Some(None),
+        space @ (EMBEDDED_PROFILE | LINKED_PROFILE) if info == 124 => {
+            let (place, size) = (14 + integer(bytes, 126..130)?, integer(bytes, 130..134)?);
+            let profile = bytes.get(place..place + size).filter(|profile| !profile.is_empty())?;
+            Some((space == EMBEDDED_PROFILE).then_some(profile))
+        }
+        _ => None,
+    }
+}
+
 fn fields(masks: [usize; 4], bits: usize) -> Option<Option<Format>> {
     let [red, green, blue, alpha] = masks;
     let is_separate = red & green == 0 && (red | green) & blue == 0 && (red | green | blue) & alpha == 0;
@@ -383,12 +416,12 @@ fn fields(masks: [usize; 4], bits: usize) -> Option<Option<Format>> {
 
 impl Fields {
     fn color(&self, pixel: u32) -> [u8; 4] {
-        premultiplied([
+        [
             self.blue.byte(pixel),
             self.green.byte(pixel),
             self.red.byte(pixel),
             self.alpha.as_ref().map_or(255, |alpha| alpha.byte(pixel)),
-        ])
+        ]
     }
 }
 
