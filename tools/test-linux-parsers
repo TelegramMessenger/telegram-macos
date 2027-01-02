@@ -226,6 +226,7 @@ SUITES = [
     {"crate": "widget-wire", "suite": "telegram-widget-wire", "submodules": []},
     {"crate": "media-checks", "suite": "telegram-media-checks", "submodules": []},
     {"crate": "page-tables", "suite": "telegram-page-tables", "submodules": []},
+    {"crate": "digests", "suite": "telegram-digests", "submodules": []},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]

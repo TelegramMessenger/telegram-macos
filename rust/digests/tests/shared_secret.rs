@@ -59,3 +59,15 @@ fn keys_without_a_secret_are_refused() {
         assert_eq!(secret(&seed, &key), None, "{key:x?}");
     }
 }
+
+#[test]
+fn both_sides_get_one_secret() {
+    for round in 0u8..20 {
+        let first = std::array::from_fn(|index| round.wrapping_mul(17).wrapping_add(index as u8));
+        let second = std::array::from_fn(|index| round.wrapping_mul(29).wrapping_add(index as u8 ^ 0x5a));
+        let shared = secret(&first, &public_key(&second));
+        assert!(shared.is_some(), "round {round}");
+        assert_eq!(shared, secret(&second, &public_key(&first)), "round {round}");
+        assert_ne!(shared, secret(&first, &public_key(&first)), "round {round}");
+    }
+}
