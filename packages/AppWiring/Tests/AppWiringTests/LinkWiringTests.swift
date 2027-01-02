@@ -96,8 +96,8 @@ final class LinkWiringTests: WiringTestCase {
             reply(LoomAsk.answer(button: "ok", checked: false))
         }
         watch("passkeys.setup_email", asModal: true)
-        let refusals: [(InAppSettingsSection, Int32, [String])] = [(.terminateSessions, 406, [question, "RecentSessions.Error.FreshReset"]), (.terminateSessions, 400, [question, unknown]),
-                                                                   (.loginEmail, 400, [unknown]), (.selectivePrivacy("presence"), 400, [unknown]), (.autoDelete, 400, [unknown]), (.askQuestion, 400, [unknown])]
+        let refusals: [(InAppSettingsSection, Int32, [String])] = [(.devices(.terminate_sessions), 406, [question, "RecentSessions.Error.FreshReset"]), (.devices(.terminate_sessions), 400, [question, unknown]),
+                                                                   (.privacy(.email), 400, [unknown]), (.selectivePrivacy("presence"), 400, [unknown]), (.shortcut(.autoDelete), 400, [unknown]), (.shortcut(.askQuestion), 400, [unknown])]
         for (section, code, words) in refusals {
             said = []
             execute(inapp: .route(.settings(link: "", section: section), context))

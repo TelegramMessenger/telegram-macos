@@ -124,6 +124,10 @@ impl Fields {
             }
             General => self.text("general"),
             Wallpapers => self.text("wallpapers"),
+            Devices => self.text("devices"),
+            Privacy => self.text("privacy"),
+            Passcode => self.text("passcode"),
+            TwoStep => self.text("twoStep"),
             TerminateSessions => self.text("terminateSessions"),
             Folders => self.text("folders"),
             NewFolder => self.text("newFolder"),
@@ -131,19 +135,23 @@ impl Fields {
             LoginEmail => self.text("loginEmail"),
             AutoDelete => self.text("autoDelete"),
             EnableLog => self.text("enableLog"),
-            SendGift => self.text("sendGift"),
+            SendGift { stars } => {
+                self.text("sendGift");
+                self.number(*stars);
+            }
             GiftToSelf => self.text("giftToSelf"),
             AskQuestion => self.text("askQuestion"),
             Faq => self.text("faq"),
             PrivacyPolicy => self.text("privacyPolicy"),
             Search => self.text("search"),
-            Stars => self.text("stars"),
-            TopUp => self.text("topUp"),
+            Stars { ton, top_up } => {
+                self.text("stars");
+                self.number(*ton);
+                self.number(*top_up);
+            }
             StarStats => self.text("starStats"),
-            GiftStars => self.text("giftStars"),
             EarnStars => self.text("earnStars"),
             Premium => self.text("premium"),
-            Ton => self.text("ton"),
             Proxy => self.text("proxy"),
             AddProxy => self.text("addProxy"),
             Calls => self.text("calls"),

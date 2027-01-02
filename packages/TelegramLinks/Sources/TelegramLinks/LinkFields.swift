@@ -55,37 +55,20 @@ struct LinkFields {
         case "selectivePrivacy": return .selectivePrivacy(text())
         case "business": return .business(focus: text())
         case "editProfile": return .editProfile(focus: text())
-        case "wallpapers": return .wallpapers
-        case "terminateSessions": return .terminateSessions
-        case "folders": return .folders
-        case "newFolder": return .newFolder
+        case "devices": return .devices(nil)
+        case "privacy": return .privacy(nil)
+        case "terminateSessions": return .devices(.terminate_sessions)
+        case "passcode": return .privacy(.passcode)
+        case "twoStep": return .privacy(.two_step)
+        case "loginEmail": return .privacy(.email)
         case "password": return .password
-        case "loginEmail": return .loginEmail
-        case "autoDelete": return .autoDelete
+        case "changeNumber": return .change_number
         case "enableLog": return .enable_log
-        case "sendGift": return .sendGift
-        case "giftToSelf": return .giftToSelf
-        case "askQuestion": return .askQuestion
-        case "faq": return .faq
-        case "privacyPolicy": return .privacyPolicy
-        case "search": return .search
-        case "stars": return .stars
-        case "topUp": return .topUp
-        case "starStats": return .starStats
-        case "giftStars": return .giftStars
-        case "earnStars": return .earnStars
         case "premium": return .premium
-        case "ton": return .ton
-        case "proxy": return .proxy
-        case "addProxy": return .addProxy
-        case "calls": return .calls
-        case "startCall": return .startCall
-        case "changeNumber": return .changeNumber
-        case "myStories": return .myStories
-        case "myProfile": return .myProfile
-        case "qrCode": return .qrCode
-        case "chat": return .chat
-        default: return .general
+        case "stars": return .stars(ton: flag(), topUp: flag())
+        case "sendGift": return .sendGift(stars: flag())
+        case "general": return .general
+        case let name: return InAppSettingsSection.Shortcut(rawValue: name).map(InAppSettingsSection.shortcut) ?? .general
         }
     }
 

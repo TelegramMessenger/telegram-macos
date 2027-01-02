@@ -4,37 +4,48 @@ public enum InAppSettingsSection: Equatable {
     case selectivePrivacy(String)
     case business(focus: String)
     case editProfile(focus: String)
-    case general
-    case wallpapers
-    case terminateSessions
-    case folders
-    case newFolder
+    case devices(DevicesSubSection?)
+    case privacy(PrivacySubSection?)
     case password
-    case loginEmail
-    case autoDelete
+    case change_number
     case enable_log
-    case sendGift
-    case giftToSelf
-    case askQuestion
-    case faq
-    case privacyPolicy
-    case search
-    case stars
-    case topUp
-    case starStats
-    case giftStars
-    case earnStars
+    case stars(ton: Bool, topUp: Bool)
+    case sendGift(stars: Bool)
     case premium
-    case ton
-    case proxy
-    case addProxy
-    case calls
-    case startCall
-    case changeNumber
-    case myStories
-    case myProfile
-    case qrCode
-    case chat
+    case general
+    case shortcut(Shortcut)
+
+    public enum DevicesSubSection {
+        case terminate_sessions
+    }
+
+    public enum PrivacySubSection {
+        case passcode
+        case two_step
+        case email
+    }
+
+    public enum Shortcut: String {
+        case wallpapers
+        case folders
+        case newFolder
+        case autoDelete
+        case giftToSelf
+        case askQuestion
+        case faq
+        case privacyPolicy
+        case search
+        case starStats
+        case earnStars
+        case proxy
+        case addProxy
+        case calls
+        case startCall
+        case myStories
+        case myProfile
+        case qrCode
+        case chat
+    }
 }
 
 public enum ChatInitialActionBehavior : Equatable {
