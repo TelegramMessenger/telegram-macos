@@ -6,6 +6,7 @@ mod reader;
 mod writer;
 
 use reader::Reader;
+pub use writer::write_header;
 
 pub const MAXIMUM_RELEASED_FRAMES: usize = 16;
 pub const MAXIMUM_SUPPLY_BYTES: usize = 512 * 1024;
@@ -72,11 +73,11 @@ pub enum Format {
 
 /// Byte and text fields borrow the request.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Command<'a> {
+pub enum Command<'a, B = &'a [u8]> {
     WarmUp,
     Open { stream: i64, size: i64, audio: bool, hardware: bool, ignore_edit_list: bool, edit_pixels: i32 },
     Read { stream: i64, released: Vec<i64> },
-    Supply { stream: i64, offset: i64, bytes: Option<&'a [u8]> },
+    Supply { stream: i64, offset: i64, bytes: Option<B> },
     Seek { stream: i64, value: i64, timescale: i32, released: Vec<i64> },
     Release { stream: i64, frames: Vec<i64> },
     Close { stream: i64 },
@@ -85,18 +86,49 @@ pub enum Command<'a> {
     Metadata { file_extension: &'a str },
     Artwork,
     Encode { stream: i64, format: Format },
-    Write { stream: i64, time: i64, bytes: &'a [u8] },
+    Write { stream: i64, time: i64, bytes: B },
     Finish { stream: i64 },
 }
 
 /// `None` where Swift refuses the request.
 pub fn command(kind: Kind, data: &[u8]) -> Option<Command<'_>> {
     let mut reader = Reader(data);
-    let command = read(kind, &mut reader)?;
+    let command = read(kind, &mut reader, Reader::bytes)?;
     reader.0.is_empty().then_some(command)
 }
 
-fn read<'a>(kind: Kind, reader: &mut Reader<'a>) -> Option<Command<'a>> {
+pub fn header(kind: Kind, prefix: &[u8], total: usize) -> Option<Command<'_, usize>> {
+    let mut omitted = total.checked_sub(prefix.len())?;
+    let mut reader = Reader(prefix);
+    let command = read(kind, &mut reader, |reader, limit| {
+        let count = reader.count(limit)?;
+        if count.checked_sub(omitted)? != reader.0.len() {
+            return None;
+        }
+        omitted = 0;
+        reader.0 = &[];
+        Some(count)
+    })?;
+    (omitted == 0 && reader.0.is_empty()).then_some(command)
+}
+
+pub fn probe(kind: Kind, data: &[u8]) -> Option<(i64, i64, bool)> {
+    let mut reader = Reader(data);
+    let id = stream(&mut reader)?;
+    let length = size(&mut reader)?;
+    let fragment = match (kind, reader.0) {
+        (Kind::Timing | Kind::Metadata | Kind::Artwork, []) => false,
+        (Kind::Timing, [1]) => true,
+        _ => return None,
+    };
+    Some((id, length, fragment))
+}
+
+fn read<'a, B>(
+    kind: Kind,
+    reader: &mut Reader<'a>,
+    payload: impl FnOnce(&mut Reader<'a>, usize) -> Option<B>,
+) -> Option<Command<'a, B>> {
     Some(match kind {
         Kind::WarmUp => Command::WarmUp,
         Kind::Open => {
@@ -113,7 +145,7 @@ fn read<'a>(kind: Kind, reader: &mut Reader<'a>) -> Option<Command<'a>> {
         Kind::Supply => Command::Supply {
             stream: stream(reader)?,
             offset: reader.long(0, MAXIMUM_INPUT_BYTES)?,
-            bytes: if reader.bool()? { Some(reader.bytes(MAXIMUM_SUPPLY_BYTES)?) } else { None },
+            bytes: if reader.bool()? { Some(payload(reader, MAXIMUM_SUPPLY_BYTES)?) } else { None },
         },
         Kind::Seek => Command::Seek {
             stream: stream(reader)?,
@@ -138,7 +170,7 @@ fn read<'a>(kind: Kind, reader: &mut Reader<'a>) -> Option<Command<'a>> {
         Kind::Write => Command::Write {
             stream: stream(reader)?,
             time: reader.long(0, i64::MAX)?,
-            bytes: reader.bytes(MAXIMUM_PICTURE_BYTES)?,
+            bytes: payload(reader, MAXIMUM_PICTURE_BYTES)?,
         },
         Kind::Finish => Command::Finish { stream: stream(reader)? },
     })

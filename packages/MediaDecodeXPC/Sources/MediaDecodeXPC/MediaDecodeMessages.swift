@@ -59,85 +59,85 @@ public enum MediaDecodeCommand: Equatable {
     }
 
     public var data: Data {
-        var writer = IsolatedWriter()
+        let tag = Int64(kind.rawValue)
+        let fields: [Int64]
+        var payload: Data?
         switch self {
-        case .warmUp, .artwork: break
+        case .warmUp, .artwork: return Data()
         case let .open(stream, size, audio, hardware, ignoreEditList, editPixels):
-            writer.put(stream)
-            writer.put(size)
-            writer.put(audio)
-            writer.put(hardware)
-            writer.put(UInt8((ignoreEditList ? 1 : 0) | (editPixels == 0 ? 0 : 2)))
-            if editPixels != 0 { writer.put(editPixels) }
+            fields = [tag, stream, size, audio ? 1 : 0, hardware ? 1 : 0, ignoreEditList ? 1 : 0, Int64(editPixels)]
         case let .read(stream, frames), let .release(stream, frames):
-            writer.put(stream)
-            writer.put(frames) { $0.put($1) }
+            fields = frames.isEmpty ? [tag, stream] : [tag, stream] + frames
         case let .supply(stream, offset, bytes):
-            writer = IsolatedWriter(capacity: (bytes?.count ?? 0) + 32)
-            writer.put(stream)
-            writer.put(offset)
-            writer.put(bytes) { $0.put($1) }
-        case let .seek(stream, value, timescale, frames):
-            writer.put(stream)
-            writer.put(value)
-            writer.put(timescale)
-            writer.put(frames) { $0.put($1) }
-        case let .close(stream), let .finish(stream): writer.put(stream)
-        case let .encode(stream, format):
-            writer.put(stream)
-            format.write(to: &writer)
+            fields = [tag, stream, offset, Int64(bytes?.count ?? -1)]
+            payload = bytes
+        case let .seek(stream, value, timescale, frames): fields = [tag, stream, value, Int64(timescale)] + frames
+        case let .close(stream), let .finish(stream): return IsolatedWriter.write { $0.put(stream) }
+        case let .encode(stream, .pictures(f)):
+            fields = [tag, stream, 1, Int64(f.width), Int64(f.height), Int64(f.thousandthsOfFrameRate),
+                      Int64(f.keyFrameInterval), Int64(f.timescale), Int64(f.bitRate), f.isBT601 ? 1 : 0, f.isFullRange ? 1 : 0]
+        case let .encode(stream, .sounds(f)):
+            fields = [tag, stream, 0, Int64(f.inputRate), Int64(f.inputChannels), Int64(f.rate), Int64(f.channels), Int64(f.bitRate)]
         case let .write(stream, time, bytes):
-            writer = IsolatedWriter(capacity: bytes.count + 32)
-            writer.put(stream)
-            writer.put(time)
-            writer.put(bytes)
-        case let .firstFrame(stream, size, width, height):
-            writer.put(stream)
-            writer.put(size)
-            writer.put(width)
-            writer.put(height)
-        case let .timing(fragment): writer.put(fragment)
-        case let .metadata(fileExtension): writer.put(fileExtension)
+            fields = [tag, stream, time, Int64(bytes.count)]
+            payload = bytes
+        case let .firstFrame(stream, size, width, height): fields = [tag, stream, size, Int64(width), Int64(height)]
+        case let .timing(fragment): return IsolatedWriter.write { $0.put(fragment) }
+        case let .metadata(fileExtension): return IsolatedWriter.write { $0.put(fileExtension) }
         }
-        return writer.data
+        let capacity = fields.count * 8
+        var header = [UInt8](repeating: 0, count: capacity + 4)
+        guard telegram_media_valid_planes(11, fields, capacity, &header, capacity + 4) == TELEGRAM_RUST_DONE else { return Data() }
+        let count = header.prefix(4).reduce(0) { $0 << 8 | Int($1) }
+        guard count <= capacity else { return Data() }
+        var data = Data(capacity: count + (payload?.count ?? 0))
+        data.append(contentsOf: header[4 ..< 4 + count])
+        if let payload { data.append(payload) }
+        return data
     }
 
     public init?(_ kind: Kind, _ data: Data) {
-        guard let command = IsolatedReader.read(data, { try Self.read(kind, &$0) }) else { return nil }
+        guard case let .session(command)? = Self.read(kind, data, portable: false) else { return nil }
         self = command
     }
 
-    private static func read(_ kind: Kind, _ reader: inout IsolatedReader) throws -> MediaDecodeCommand {
-        func stream(_ reader: inout IsolatedReader) throws -> Int64 { try reader.integer(in: 1 ... Int64.max) }
-        func size(_ reader: inout IsolatedReader) throws -> Int64 { try reader.integer(in: 1 ... MediaDecodeLimits.maximumInputBytes) }
-        func frames(_ reader: inout IsolatedReader) throws -> [Int64] {
-            try reader.array(maximum: maximumReleasedFrames) { try $0.integer(in: 1 ... Int64.max) }
+    static func read(_ kind: Kind, _ data: Data, portable: Bool) -> MediaDecodePortableCommand? {
+        if kind == .close || kind == .finish {
+            guard let stream = IsolatedReader.read(data, { try $0.integer(in: 1 ... Int64.max) }) else { return nil }
+            return .session(kind == .close ? .close(stream: stream) : .finish(stream: stream))
         }
+        guard let count = UInt32(exactly: data.count) else { return nil }
+        let limit = min(data.count, kind == .supply ? 21 : kind == .write ? 20 : 24 + 8 * maximumReleasedFrames)
+        var input = [UInt8](repeating: 0, count: limit + 8)
+        data.copyBytes(to: &input, count: limit)
+        MediaDecodeWire.writeLittleEndian(Int64(kind.rawValue) | Int64(count) << 32, to: &input, at: limit)
+        var fields = [Int64](repeating: 0, count: 4 + maximumReleasedFrames)
+        let size = fields.count * 8
+        guard telegram_media_valid_planes(portable ? 10 : 9, input, input.count, &fields, size) == TELEGRAM_RUST_DONE else { return nil }
+        let stream = fields[0], value = fields[1]
+        func frames() -> [Int64] { fields[3] == 0 ? [] : Array(fields[4 ..< 4 + Int(fields[3])]) }
+        func int(_ i: Int) -> Int32 { Int32(fields[i]) }
+        let command: Self
         switch kind {
-        case .warmUp: return .warmUp
-        case .open:
-            let id = try stream(&reader), bytes = try size(&reader), audio = try reader.bool(), hardware = try reader.bool()
-            let flags = try reader.integer(UInt8.self, in: 0 ... 3)
-            return .open(stream: id, size: bytes, audio: audio, hardware: hardware, ignoreEditList: flags & 1 != 0,
-                         editPixels: flags & 2 == 0 ? 0 : try reader.integer(in: 1 ... .max))
-        case .read: return try .read(stream: stream(&reader), released: frames(&reader))
-        case .supply:
-            return try .supply(stream: stream(&reader), offset: reader.integer(in: 0 ... MediaDecodeLimits.maximumInputBytes),
-                               bytes: reader.optional { try $0.slice(maximum: MediaDecodeNeed.maximumBytes) })
-        case .seek:
-            return try .seek(stream: stream(&reader), value: reader.integer(in: 0 ... Int64.max), timescale: reader.integer(in: 1 ... Int32.max), released: frames(&reader))
-        case .release: return try .release(stream: stream(&reader), frames: frames(&reader))
-        case .close: return try .close(stream: stream(&reader))
-        case .firstFrame:
-            return try .firstFrame(stream: stream(&reader), size: size(&reader), width: reader.integer(in: 1 ... MediaDecodeLimits.maximumPictureSide),
-                                   height: reader.integer(in: 1 ... MediaDecodeLimits.maximumPictureSide))
-        case .timing: return try .timing(fragment: reader.bool())
-        case .metadata: return try .metadata(fileExtension: reader.string(maximum: 16))
-        case .artwork: return .artwork
-        case .encode: return try .encode(stream: stream(&reader), MediaEncodeFormat(&reader))
-        case .write: return try .write(stream: stream(&reader), time: reader.integer(in: 0 ... Int64.max), bytes: reader.slice(maximum: MediaEncodeFormat.maximumBytes))
-        case .finish: return try .finish(stream: stream(&reader))
+        case .warmUp: command = .warmUp
+        case .open: command = .open(stream: stream, size: value, audio: fields[2] != 0, hardware: fields[3] != 0, ignoreEditList: fields[4] != 0, editPixels: int(5))
+        case .read: command = .read(stream: stream, released: frames())
+        case .supply: command = .supply(stream: stream, offset: value, bytes: fields[2] < 0 ? nil : data.suffix(Int(fields[2])))
+        case .seek: command = .seek(stream: stream, value: value, timescale: int(2), released: frames())
+        case .release: command = .release(stream: stream, frames: frames())
+        case .close, .finish: return nil
+        case .firstFrame: command = .firstFrame(stream: stream, size: value, width: int(2), height: int(3))
+        case .timing: command = .timing(fragment: fields[2] != 0)
+        case .metadata: command = .metadata(fileExtension: String(decoding: data.suffix(Int(fields[2])), as: UTF8.self))
+        case .artwork: command = .artwork
+        case .encode where value == 1:
+            command = .encode(stream: stream, .pictures(.init(width: int(2), height: int(3), thousandthsOfFrameRate: int(4), keyFrameInterval: int(5),
+                timescale: int(6), bitRate: int(7), isBT601: fields[8] != 0, isFullRange: fields[9] != 0)))
+        case .encode:
+            command = .encode(stream: stream, .sounds(.init(inputRate: int(2), inputChannels: int(3), rate: int(4), channels: int(5), bitRate: int(6))))
+        case .write: command = .write(stream: stream, time: value, bytes: data.suffix(Int(fields[2])))
         }
+        return portable && kind.takesFile ? .probe(stream: stream, size: value, command) : .session(command)
     }
 }
 

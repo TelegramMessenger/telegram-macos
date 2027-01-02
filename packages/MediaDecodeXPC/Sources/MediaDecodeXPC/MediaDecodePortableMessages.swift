@@ -24,7 +24,7 @@ public enum MediaDecodePortableCommand {
         switch self {
         case let .session(command): return command.data
         case let .probe(stream, size, command):
-            var writer = IsolatedWriter()
+            var writer = IsolatedWriter(capacity: 17)
             writer.put(stream)
             writer.put(size)
             if command == .timing(fragment: true) { writer.put(true) }
@@ -33,26 +33,7 @@ public enum MediaDecodePortableCommand {
     }
 
     public init?(_ kind: MediaDecodeCommand.Kind, _ data: Data) {
-        if kind.takesFile {
-            guard let result = IsolatedReader.read(data, { reader in
-                let stream = try reader.integer(in: 1 ... Int64.max)
-                let size = try reader.integer(in: 1 ... MediaDecodeLimits.maximumInputBytes)
-                let fragment = kind == .timing && data.count == 2 * MemoryLayout<Int64>.size + 1
-                if fragment { try reader.check(reader.bool()) }
-                return Self.probe(stream: stream, size: size, kind == .timing ? .timing(fragment: fragment) : kind == .metadata ? .metadata(fileExtension: "") : .artwork)
-            }) else { return nil }
-            self = result
-            return
-        }
-        guard let command = MediaDecodeCommand(kind, data) else { return nil }
-        switch command {
-        case .timing, .metadata, .artwork: return nil
-        case let .supply(_, offset, bytes?) where !bytes.isEmpty:
-            guard MediaDecodeNeed(offset: offset, count: bytes.count).fits(MediaDecodeLimits.maximumInputBytes) else { return nil }
-        case let .seek(_, value, timescale, _):
-            guard MediaDecodeLimits.acceptsTime(value: value, timescale: Int64(timescale)) else { return nil }
-        default: break
-        }
-        self = .session(command)
+        guard let command = MediaDecodeCommand.read(kind, data, portable: true) else { return nil }
+        self = command
     }
 }

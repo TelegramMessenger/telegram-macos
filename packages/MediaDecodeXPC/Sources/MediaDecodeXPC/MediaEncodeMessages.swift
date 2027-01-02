@@ -17,33 +17,7 @@ public enum MediaEncodeFormat: Equatable {
     case pictures(Pictures)
     case sounds(Sounds)
 
-    static let soundRates: ClosedRange<Int32> = 8000 ... 192_000
     public static let maximumBytes = PlatformVideoFrame.bytes(width: 3840, height: 2160)
-
-    func write(to writer: inout IsolatedWriter) {
-        switch self {
-        case let .pictures(format):
-            writer.put(true)
-            for value in [format.width, format.height, format.thousandthsOfFrameRate, format.keyFrameInterval, format.timescale, format.bitRate] { writer.put(value) }
-            for value in [format.isBT601, format.isFullRange] { writer.put(value) }
-        case let .sounds(format):
-            writer.put(false)
-            for value in [format.inputRate, format.inputChannels, format.rate, format.channels, format.bitRate] { writer.put(value) }
-        }
-    }
-
-    init(_ reader: inout IsolatedReader) throws {
-        func positive(_ reader: inout IsolatedReader) throws -> Int32 { try reader.integer(in: 1 ... Int32.max) }
-        guard try reader.bool() else {
-            self = try .sounds(Sounds(inputRate: reader.integer(in: Self.soundRates), inputChannels: reader.integer(in: 1 ... 2), rate: reader.integer(in: Self.soundRates),
-                                      channels: reader.integer(in: 1 ... 2), bitRate: positive(&reader)))
-            return
-        }
-        let format = try Pictures(width: positive(&reader), height: positive(&reader), thousandthsOfFrameRate: reader.integer(in: 1000 ... 240_000), keyFrameInterval: positive(&reader),
-                                  timescale: positive(&reader), bitRate: positive(&reader), isBT601: reader.bool(), isFullRange: reader.bool())
-        try reader.check(Self.fits(format.width, format.height))
-        self = .pictures(format)
-    }
 
     static func fits(_ width: Int32, _ height: Int32) -> Bool {
         width > 0 && height > 0 && PlatformH264EncoderConfiguration.size(nearest: Int(width), Int(height)) == (Int(width), Int(height))

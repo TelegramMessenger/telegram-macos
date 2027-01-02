@@ -111,6 +111,34 @@ fn surface_op(id: u64, input: &[u8], output: &mut [u8]) -> bool {
 }
 
 fn check_planes(count: u64, input: &[u8], output: &mut [u8]) -> bool {
+    if count == 11 {
+        let (words, []) = input.as_chunks::<8>() else { return false };
+        let Some((prefix, body)) = output.split_first_chunk_mut::<4>() else { return false };
+        if words.is_empty() || body.len() != input.len() {
+            return false;
+        }
+        let fields: Vec<_> = words.iter().map(|w| i64::from_le_bytes(*w)).collect();
+        let Some(bytes) = telegram_media_checks::write_header(&fields) else { return false };
+        let Ok(len) = u32::try_from(bytes.len()) else { return false };
+        let Some(result) = body.get_mut(..bytes.len()) else { return false };
+        result.copy_from_slice(&bytes);
+        *prefix = len.to_be_bytes();
+        return true;
+    }
+    if matches!(count, 9 | 10) {
+        let Some((rest, length)) = input.split_last_chunk::<4>() else { return false };
+        let Some((bytes, tag)) = rest.split_last_chunk::<4>() else { return false };
+        let Some(fields) = telegram_media_checks::request(
+            count == 10, u32::from_le_bytes(*tag), bytes, u32::from_le_bytes(*length) as usize,
+        ) else { return false };
+        if output.len() != std::mem::size_of_val(&fields) {
+            return false;
+        }
+        for (slot, value) in output.chunks_exact_mut(8).zip(fields) {
+            slot.copy_from_slice(&value.to_le_bytes());
+        }
+        return true;
+    }
     if count == 8 {
         let Some([generation, attempt, flags @ 0..=127, event, seen, capacity, count @ 0..=32,
             buffered @ 0..=1, jitter]) = words::<9>(input)
@@ -295,6 +323,45 @@ mod tests {
             assert_eq!(result, [expected]);
         }
         assert!(loom_bridge::loom_bridge_free(streams));
+    }
+
+    #[test]
+    fn headers_have_an_exact_word_buffer_and_a_big_endian_length() {
+        let packet = pack(&[4, 7, -3, 524288]);
+        let mut out = [0; 36];
+        assert!(check_planes(11, &packet, &mut out));
+        assert_eq!(&out[..4], &21u32.to_be_bytes());
+        assert_eq!(&out[4..12], &7i64.to_be_bytes());
+        assert_eq!(&out[12..20], &(-3i64).to_be_bytes());
+        assert_eq!(out[20], 1);
+        assert_eq!(&out[21..25], &524288u32.to_be_bytes());
+        for input in [&packet[..31], &packet[..24], &pack(&[13, 7, -3, -1])] {
+            let mut result = vec![17; input.len() + 4];
+            assert!(!check_planes(11, input, &mut result));
+            assert!(result.iter().all(|&x| x == 17));
+        }
+        assert!(!check_planes(11, &packet, &mut [0; 35]));
+        assert!(!check_planes(11, &packet, &mut [0; 37]));
+    }
+
+    #[test]
+    fn command_check_uses_a_little_endian_tag_and_length_after_the_header() {
+        let mut record = 257i64.to_be_bytes().to_vec();
+        record.extend(7u32.to_le_bytes());
+        record.extend(8u32.to_le_bytes());
+        for kind in [9, 10] {
+            let mut fields = [0u8; 160];
+            assert!(check_planes(kind, &record, &mut fields));
+            assert_eq!(&fields[..8], &257i64.to_le_bytes());
+            assert_eq!(&fields[8..], &[0; 152]);
+            assert!(!check_planes(kind, &record, &mut fields[..159]));
+            assert!(!check_planes(kind, &record, &mut [0; 161]));
+            assert!(!check_planes(kind, &record[..7], &mut fields));
+            assert!(!check_planes(kind, &record[..15], &mut fields));
+            let mut wrong = record.clone();
+            wrong[12] = 9;
+            assert!(!check_planes(kind, &wrong, &mut fields));
+        }
     }
 
     #[test]

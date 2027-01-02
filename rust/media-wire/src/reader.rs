@@ -24,12 +24,14 @@ impl<'a> Reader<'a> {
         Some(i64::from_be_bytes(self.array()?)).filter(|value| (low..=high).contains(value))
     }
 
+    pub fn count(&mut self, maximum: usize) -> Option<usize> {
+        let count = u32::from_be_bytes(self.array()?) as usize;
+        (count <= maximum).then_some(count)
+    }
+
     /// A length of four bytes and that many bytes.
     pub fn bytes(&mut self, maximum: usize) -> Option<&'a [u8]> {
-        let count = u32::from_be_bytes(self.array()?) as usize;
-        if count > maximum {
-            return None;
-        }
+        let count = self.count(maximum)?;
         let (head, rest) = self.0.split_at_checked(count)?;
         self.0 = rest;
         Some(head)

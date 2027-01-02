@@ -4,6 +4,7 @@ mod frame_plan;
 mod limits;
 mod queue;
 mod reply;
+mod request;
 mod resources;
 mod time;
 
@@ -16,5 +17,7 @@ pub use limits::{
 };
 pub use queue::{ReadAction, ReadBuffer, ReadEvent, ReadQueue};
 pub use reply::valid_reply;
+pub use request::request;
 pub use resources::{StreamBudget, StreamBudgetCore, SurfaceBudget, SurfaceBudgetCore};
+pub use telegram_media_wire::write_header;
 pub use time::PortableMediaTime;

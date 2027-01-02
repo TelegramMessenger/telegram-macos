@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Runs the Swift source of the app beside the crate on the same requests and on the same values to write.
+"""Runs the last standalone Swift reader beside the crate on the same requests and on the same values to write.
 
 compare.py [--cases 200000] [--seeds 1 2 3] [--bench] [--record FILE]
-The Swift sources are cut out of the files of the app at run time; only the two types of the platform
-package that they name are declared here, with their two functions taken from its sources too.
+The Swift sources come from the Git revision before the move to Rust. The two platform types are declared
+here. Their two functions come from that revision too.
 """
 
 import argparse
@@ -21,8 +21,14 @@ XPC = PACKAGES / "MediaDecodeXPC/Sources/MediaDecodeXPC"
 PLATFORM = PACKAGES / "PlatformServices/Sources/PlatformServices"
 
 
+def reference(path):
+    revision = "70fe544eb1802f8406f4c9dba95cddb0ab271e61"
+    name = path.relative_to(CRATE.parents[1]).as_posix()
+    return subprocess.check_output(["git", "show", f"{revision}:{name}"], cwd=CRATE).decode()
+
+
 def part(path, first, end):
-    text = path.read_text()
+    text = reference(path)
     start = text.index(first)
     return text[start:text.index(end, start)]
 
@@ -33,11 +39,11 @@ def swift_source():
 public enum IsolatedFailureCode: Error { case malformedInput }
 """
     video = PLATFORM / "PlatformVideoFrame.swift"
-    edge = next(line for line in video.read_text().splitlines() if "maximumEdge" in line and "static" in line)
+    edge = next(line for line in reference(video).splitlines() if "maximumEdge" in line and "static" in line)
     frame = "public enum PlatformVideoFrame {\n" + edge + "\n" + part(video, "    public static func bytes(width", "    public init?(") + "}\n"
     encoder = "public enum PlatformH264EncoderConfiguration {\n" + part(
         PLATFORM / "PlatformH264Encoder.swift", "    public static func size(nearest", "\n}\n") + "\n}\n"
-    payload = (PLATFORM / "IsolatedPayload.swift").read_text().replace(imports, "")
+    payload = reference(PLATFORM / "IsolatedPayload.swift").replace(imports, "")
     limits = part(PACKAGES / "MediaDecodeXPC/Sources/MediaDecodeValidation/MediaDecodeLimits.swift",
                   "public enum MediaDecodeLimits {", "    public static let maximumStreams") + "}\n"
     command = part(XPC / "MediaDecodeMessages.swift", "public struct MediaDecodeNeed", "public struct MediaDecodeReply")
