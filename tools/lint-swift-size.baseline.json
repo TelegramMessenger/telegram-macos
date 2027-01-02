@@ -158,7 +158,7 @@
   "packages/Strings:sources": 1267,
   "packages/Strings:tests": 764,
   "packages/Svg:sources": 614,
-  "packages/Svg:tests": 690,
+  "packages/Svg:tests": 171,
   "packages/SwiftMath:sources": 182,
   "packages/SwiftMath:tests": 374,
   "packages/TelegramCallsCore:sources": 6232,
