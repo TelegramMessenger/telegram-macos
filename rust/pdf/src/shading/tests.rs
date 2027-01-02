@@ -13,7 +13,8 @@ fn shade(file: &mut File<'static>, header: &'static [u8], data: Option<&'static 
     let mut object = Lexer::new(header, true).next()?;
     if let Some(data) = data {
         let Object::Dictionary(dictionary) = object else { return None };
-        object = Object::Stream(Rc::new(Stream { offset: 0,
+        object = Object::Stream(Rc::new(Stream {
+            offset: 0,
             bytes: Bytes::new(data),
             dictionary,
             reference: Reference { number: 1, generation: 0 },

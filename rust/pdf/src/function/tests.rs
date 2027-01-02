@@ -40,10 +40,10 @@ fn compare(body: &str, planned: bool) {
         });
         let [mut one, mut many] = [0, 1].map(|i| Budget::new(work, &stops[i]));
         function.prepare(&mut row, &inputs);
-        for lane in 0..LANES {
+        for (lane, (&x, &y)) in inputs[0].iter().zip(&inputs[1]).enumerate() {
             let mut outputs = [[0.; OUTPUTS]; 2];
             let [left, right] = &mut outputs;
-            let input = [inputs[0][lane], inputs[1][lane]];
+            let input = [x, y];
             let left = function.evaluate(&input, left, &mut one);
             let right = function.take(&row, lane, right, &mut many);
             let bits = |values: &[f64]| values.iter().map(|value| value.to_bits()).collect::<Vec<_>>();

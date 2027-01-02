@@ -292,3 +292,20 @@ fn blanks_read_again_and_again_use_up_the_budget() {
         assert!((1 << 27) + data.len() * 12 - file.budget.left() > streams * blanks);
     }
 }
+
+#[test]
+fn a_long_name_is_cut_and_the_next_token_follows() {
+    let head = "a".repeat(127);
+    let tail = "a".repeat(1 << 20);
+    let cases = [
+        (format!("{head}#42#43{tail}"), format!("{head}B")),
+        (format!("{head}x#42rest"), format!("{head}x")),
+        (format!("{head}#C3#A9"), format!("{head}\u{fffd}")),
+    ];
+    for (body, expected) in cases {
+        let bytes = format!("/{body} 1");
+        let mut lexer = Lexer::new(bytes.as_bytes(), true);
+        assert_eq!(lexer.next().and_then(|o| o.name().map(str::to_owned)), Some(expected));
+        assert_eq!(lexer.next().and_then(|o| o.integer()), Some(1));
+    }
+}
