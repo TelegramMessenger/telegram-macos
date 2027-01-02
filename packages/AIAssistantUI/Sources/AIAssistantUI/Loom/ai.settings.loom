@@ -6,6 +6,7 @@ requires account
 import ui
 import ai
 import navigate
+import "telegram:refusals"
 import "./ai.error.loom"
 
 state assistant = ["enabled": false, "finishSound": true, "lockWithMac": false, "providers": []] from ai.settings()
@@ -16,6 +17,8 @@ state busy = false
 state checking = false
 state error = ""
 state closing = false
+state checkRun = 0
+state saveRun = 0
 
 func shouldConnect() = !assistant.status.paired && (assistant.connection ?? "notRunning") != "notRunning"
 func deepMemoryEnabled() = assistant.status.deepMemory != nil && (assistant.deepMemoryOverride ?? assistant.status.deepMemory)
@@ -93,6 +96,14 @@ on done() {
         } else {
             checking = true
             keyEdited = false
+            checkRun += 1
+            let own = checkRun
+            after(saveReplyTimeout / 1000) {
+                if checking && checkRun == own {
+                    checking = false
+                    ui.info(refusal("timeout"))
+                }
+            }
             ai.checkKey("keyChecked")
         }
     }
@@ -117,6 +128,15 @@ on saveCredentials(close) {
         busy = true
         error = ""
         closing = close
+        saveRun += 1
+        let own = saveRun
+        after(saveReplyTimeout / 1000) {
+            if busy && saveRun == own {
+                busy = false
+                closing = false
+                ui.info(refusal("timeout"))
+            }
+        }
         ai.saveCredentials("credentialsSaved", provider)
     }
 }
