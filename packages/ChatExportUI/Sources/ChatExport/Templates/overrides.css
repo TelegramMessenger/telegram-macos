@@ -96,6 +96,9 @@ body {
 }
 .text table {
     border-collapse: collapse;
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
     margin: 6px 0;
 }
 .text th, .text td {
@@ -546,6 +549,9 @@ body {
 }
 
 .default .body {
+    overflow-wrap: anywhere;
+}
+.service .body {
     overflow-wrap: anywhere;
 }
 .text table {

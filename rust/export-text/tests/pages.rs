@@ -240,3 +240,10 @@ fn the_code_of_a_block_has_no_look_of_its_own_line() {
     let reset = "\n.text pre code {\n    background: none;\n    padding: 0;\n    color: inherit;\n}";
     assert_has(&text(style(None)), &[reset]);
 }
+
+#[test]
+fn a_long_word_stays_on_the_page_in_service_lines_and_tables() {
+    let service = "\n.service .body {\n    overflow-wrap: anywhere;\n}";
+    let table = "\n    display: block;\n    max-width: 100%;\n    overflow-x: auto;\n";
+    assert_has(&text(style(None)), &[service, table]);
+}
