@@ -268,6 +268,22 @@ fn every_shortcut_is_a_standalone_token() {
 }
 
 #[test]
+fn every_short_name_gives_an_emoji_as_the_panel_writes_it() {
+    let (mut rows, excluded) = bundled();
+    rows.push(excluded);
+    let panel: HashMap<_, _> = rows
+        .into_iter()
+        .flat_map(split)
+        .map(|emoji| (key(emoji), emoji))
+        .collect();
+    for (alias, emoji) in shortcuts() {
+        let shown = panel.get(&key(&emoji)).copied().unwrap_or_default();
+        let is_right = emoji == shown || (!shown.is_empty() && !shown.contains('\u{fe0f}'));
+        assert!(is_right, "{alias} {emoji:?} {shown:?}");
+    }
+}
+
+#[test]
 fn every_flag_of_the_panel_has_a_shortcut() {
     let table: HashMap<_, _> = shortcuts().into_iter().collect();
     let flags: HashSet<_> = split(bundled().0[7])
