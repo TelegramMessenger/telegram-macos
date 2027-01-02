@@ -196,8 +196,10 @@ struct Page {
     columns: Vec<Column>,
     blocks: Vec<Block>,
     cells: Vec<Axis>,
+    cell_numbers: Vec<f32>,
     tiles: Vec<Tile>,
     lights: Vec<f32>,
+    row_lights: Vec<f32>,
     runs: Vec<Run>,
     ink: Vec<u16>,
 }
@@ -208,6 +210,7 @@ impl Page {
         let ends = [heights[0], heights[height - 1]].map(|height| (height * -2.0 * COUNT) as i64);
         let (low, high) = (ends[0].min(ends[1]).min(0), ends[0].max(ends[1]).max(0));
         let cells = (low..=high).map(|cell| Axis::new(cell as f32)).collect::<Vec<_>>();
+        let cell_numbers = cells.iter().map(|cell| cell.number / COUNT).collect();
         let (mut columns, mut blocks, mut runs) = (Vec::with_capacity(width), Vec::<Block>::new(), Vec::<Run>::new());
         let mut numbers = vec![0; height];
         for column in 0..width {
@@ -238,17 +241,30 @@ impl Page {
         let count = blocks.len() * cells.len();
         let (tiles, lights, runs, ink) =
             (vec![UNSEEN; count], vec![0.0; count], by_row(&runs, height), vec![0; width * height]);
-        Self { width, height, heights, columns, blocks, cells, tiles, lights, runs, ink }
+        Self {
+            width,
+            height,
+            heights,
+            columns,
+            blocks,
+            cells,
+            cell_numbers,
+            tiles,
+            lights,
+            row_lights: vec![0.0; width],
+            runs,
+            ink,
+        }
     }
 
-    fn turn(&mut self, noise: &Texture<2>, time: f32) {
+    fn turn(&mut self, noise: &Texture<2>, time: f32) -> bool {
         let drift = time * 0.000_25;
         self.cells.iter_mut().for_each(|cell| cell.move_to(noise, drift));
-        let numbers = self.cells.iter().map(|cell| cell.number / COUNT).collect::<Vec<_>>();
+        let mut changed = false;
         let tiles = self.tiles.chunks_exact_mut(self.cells.len()).zip(self.lights.chunks_exact_mut(self.cells.len()));
         for (block, (tiles, lights)) in self.blocks.iter_mut().zip(tiles) {
             let turned = time * block.speed;
-            for (light, number) in lights.iter_mut().zip(&numbers) {
+            for (light, number) in lights.iter_mut().zip(&self.cell_numbers) {
                 let phase = number + turned + block.offset;
                 *light = 1.0 / ((phase - shade::floor(phase)) * 30.0) - 0.02;
             }
@@ -261,10 +277,12 @@ impl Page {
                     let levels = Texture::sample(columns, x.part, cell.place);
                     let [glyph, line] = levels.map(|level| (u32::from(level) * 256 / 4095) as u16);
                     tile.is_changed = (glyph, line) != (tile.glyph, tile.line);
+                    changed |= tile.is_changed;
                     (tile.glyph, tile.line) = (glyph, line);
                 }
             }
         }
+        changed
     }
 
     fn write(&mut self, symbols: &Texture<1>) {
@@ -289,15 +307,16 @@ impl Page {
         }
     }
 
-    fn light(&self, pixels: &mut [u8]) {
-        let mut lights = vec![0.0; self.width];
+    fn light(&mut self, pixels: &mut [u8]) {
+        self.row_lights.fill(0.0);
+        let lights = &mut self.row_lights;
         let mut runs = self.runs.iter().peekable();
         let lines = pixels.as_chunks_mut::<4>().0.chunks_exact_mut(self.width);
         for (row, (ink, line)) in self.ink.chunks_exact(self.width).zip(lines).enumerate() {
             for run in iter::from_fn(|| runs.next_if(|run| run.first as usize == row)) {
                 lights[run.column as usize] = self.lights[run.tile as usize];
             }
-            for ((pixel, ink), light) in line.iter_mut().zip(ink).zip(&lights) {
+            for ((pixel, ink), light) in line.iter_mut().zip(ink).zip(lights.iter()) {
                 *pixel = lit(*ink, *light).to_le_bytes();
             }
         }
@@ -342,8 +361,9 @@ impl Rain {
         if (self.page.width, self.page.height) != (width, height) {
             self.page = Page::new(width, height);
         }
-        self.page.turn(&self.noise, time);
-        self.page.write(&self.symbols);
+        if self.page.turn(&self.noise, time) {
+            self.page.write(&self.symbols);
+        }
         self.page.light(pixels);
         true
     }
