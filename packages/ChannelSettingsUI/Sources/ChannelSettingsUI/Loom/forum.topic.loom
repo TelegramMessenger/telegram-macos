@@ -74,7 +74,9 @@ func flightPath(from, box) {
 func emojiId() = icon.kind == "emoji" ? icon.fileId : ""
 func fields() = ["name": name, "icon": emojiId(), "hidden": hidden]
 func creating() = saving && purpose == "create"
-func hasDraft() = saving || (titleKey != "" && (purpose == "create" ? trim(name) != trim(originalName) || emojiId() != originalIcon : edited()))
+func hasDraft() = saving || (titleKey != "" && (purpose == "create"
+    ? trim(name) != trim(originalName) || emojiId() != originalIcon || (icon.kind == "letter" && icon.color != originalColor)
+    : edited()))
 func nameEdited() = purpose == "create" || trim(name) != trim(originalName)
 func iconEdited() = !general && emojiId() != originalIcon
 func hiddenEdited() = purpose != "create" && hidden != originalHidden
@@ -174,7 +176,10 @@ on appear() {
         originalHidden = hidden
         titleKey = purpose == "create" ? "ForumTopic.Title.Create" : "ForumTopic.Title.Edit"
         if purpose != "create" { icon = originalIconRecord() }
-        else { icon = [...icon, "color": letterColors[random(floor(app.now() * 1000), count(letterColors))]] }
+        else {
+            originalColor = letterColors[random(floor(app.now() * 1000), count(letterColors))]
+            icon = [...icon, "color": originalColor]
+        }
     }
     if shownIcon == nil && pendingIcon == nil { queueIcon(nil, nil) }
     syncBar()
