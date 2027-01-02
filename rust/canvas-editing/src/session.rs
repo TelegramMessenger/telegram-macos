@@ -2,6 +2,7 @@ use crate::element::{Bubble, Content, Item, Shape, Text, Vector, style};
 use crate::viewport::{Frame, Viewport, line_width, stroke_width};
 use crate::{Color, Editing, Element, HistoryDirection, SettingTarget, Tool, ToolSettings};
 use std::collections::{BTreeSet, HashSet};
+use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::Arc;
 use telegram_canvas_strokes::manipulation::{self, Placement, Resize};
 use telegram_canvas_strokes::{Point, arrow_head, mid_point, normalized_mid};
@@ -409,9 +410,10 @@ impl Session {
     }
 
     fn sweep(&mut self, out: &mut Outcome) {
-        let mut held = HashSet::with_capacity(self.live.len());
-        let mut seen_touches = HashSet::new();
-        let mut seen_items = HashSet::new();
+        let mut held: HashSet<u64, BuildHasherDefault<NumberHasher>> =
+            HashSet::with_capacity_and_hasher(self.live.len(), BuildHasherDefault::default());
+        let mut seen_touches: HashSet<_, BuildHasherDefault<NumberHasher>> = HashSet::default();
+        let mut seen_items: HashSet<_, BuildHasherDefault<NumberHasher>> = HashSet::default();
         let steps = self.editing.undo_steps().chain(self.editing.redo_steps());
         let current = self.editing.snapshot();
         for step in steps.chain([&current]) {
@@ -1231,5 +1233,31 @@ impl Session {
             }
             Command::Close => {}
         }
+    }
+}
+
+/// Cheap multiplicative hasher for the stroke numbers and `Arc` addresses that
+/// `sweep` collects; those keys are never attacker-chosen.
+#[derive(Default)]
+struct NumberHasher(u64);
+
+impl Hasher for NumberHasher {
+    fn finish(&self) -> u64 {
+        // Aligned addresses have zero low bits; move the well mixed high bits down.
+        self.0.rotate_left(26)
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.write_u64(u64::from(byte));
+        }
+    }
+
+    fn write_u64(&mut self, value: u64) {
+        self.0 = (self.0.rotate_left(5) ^ value).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+
+    fn write_usize(&mut self, value: usize) {
+        self.write_u64(value as u64);
     }
 }
