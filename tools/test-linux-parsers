@@ -221,6 +221,8 @@ SUITES = [
     {"crate": "passcode-strength", "suite": "telegram-passcode-strength", "submodules": []},
     {"crate": "app-manifest", "suite": "telegram-app-manifest", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "story-reveal", "suite": "telegram-story-reveal", "submodules": []},
+    {"crate": "widget-engine-messages", "suite": "telegram-widget-engine-messages", "submodules": []},
+    {"crate": "widget-wire", "suite": "telegram-widget-wire", "submodules": []},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
