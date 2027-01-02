@@ -145,16 +145,14 @@ fn offsets(
     position: f64,
     horizontal: bool,
     contents: &[Option<Rect>],
-) -> Vec<f64> {
-    let mut offsets: Vec<f64> = rows
-        .iter()
-        .zip(growth)
-        .map(|(row, growth)| {
-            let rect = row.frame;
-            let fraction = (position - rect.start(horizontal)) / larger(1.0, rect.length(horizontal));
-            growth * (0.5 - smaller(1.5, larger(-0.5, fraction)))
-        })
-        .collect();
+    offsets: &mut Vec<f64>,
+) {
+    offsets.clear();
+    offsets.extend(rows.iter().zip(growth).map(|(row, growth)| {
+        let rect = row.frame;
+        let fraction = (position - rect.start(horizontal)) / larger(1.0, rect.length(horizontal));
+        growth * (0.5 - smaller(1.5, larger(-0.5, fraction)))
+    }));
     let pair = |a: usize, b: usize| contents[a].filter(|r| !r.is_empty()).zip(contents[b].filter(|r| !r.is_empty()));
     for step in order.pivot + 1..order.indices.len() {
         let (index, previous) = (order.indices[step], order.indices[step - 1]);
@@ -172,7 +170,6 @@ fn offsets(
         offsets[index] =
             smaller(offsets[index], offsets[next] + lower - upper - (growth[next] + growth[index]) / 2.0 - gap);
     }
-    offsets
 }
 
 fn shown_frame(parts: &[Rect], scale: f64, offset: f64, horizontal: bool) -> Option<Rect> {
@@ -276,20 +273,25 @@ pub fn landing(
         let content = contents[index].filter(|_| viewport.contains(contents[index]))?;
         Some((index, primary, content))
     });
+    let mut result_offsets = Vec::with_capacity(rows.len());
     if let Some((index, primary, content)) = under {
-        let fits = |strength: f64| {
-            let growth: Vec<f64> = growth.iter().map(|g| g * strength).collect();
-            let offsets = offsets(rows, &order, &growth, position, horizontal, &contents);
+        let mut fits = |strength: f64, trial_growth: &[f64]| {
+            offsets(rows, &order, trial_growth, position, horizontal, &contents, &mut result_offsets);
             let extra =
                 if horizontal { 0.0 } else { larger(0.0, primary.y - content.y) * (scales[index] - 1.0) * strength };
-            content.start(horizontal) + offsets[index] - growth[index] / 2.0 - extra >= viewport.start(horizontal)
-                && content.end(horizontal) + offsets[index] + growth[index] / 2.0 <= viewport.end(horizontal)
+            content.start(horizontal) + result_offsets[index] - trial_growth[index] / 2.0 - extra
+                >= viewport.start(horizontal)
+                && content.end(horizontal) + result_offsets[index] + trial_growth[index] / 2.0
+                    <= viewport.end(horizontal)
         };
-        if !fits(1.0) {
+        if !fits(1.0, &growth) {
+            let mut trial_growth = Vec::with_capacity(growth.len());
             let (mut lower, mut upper) = (0.0, 1.0);
             for _ in 0..10 {
                 let middle = (lower + upper) / 2.0;
-                if fits(middle) {
+                trial_growth.clear();
+                trial_growth.extend(growth.iter().map(|g| g * middle));
+                if fits(middle, &trial_growth) {
                     lower = middle;
                 } else {
                     upper = middle;
@@ -301,12 +303,12 @@ pub fn landing(
             }
         }
     }
-    let offsets = offsets(rows, &order, &growth, position, horizontal, &contents);
+    offsets(rows, &order, &growth, position, horizontal, &contents, &mut result_offsets);
     let shown: Vec<Option<Rect>> = rows
         .iter()
-        .zip(scales.iter().zip(&offsets))
+        .zip(scales.iter().zip(&result_offsets))
         .map(|(row, (&scale, &offset))| shown_frame(&row.parts, scale, offset, horizontal))
         .collect();
     let backdrops = (0..rows.len()).map(|index| backdrop(&shown, index, viewport, horizontal)).collect();
-    Some(Landing { scales, offsets, backdrops })
+    Some(Landing { scales, offsets: result_offsets, backdrops })
 }
