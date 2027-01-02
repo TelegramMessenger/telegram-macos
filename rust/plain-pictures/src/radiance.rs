@@ -5,7 +5,7 @@ use crate::{IsCancelled, Shrink};
 use telegram_tiff_pictures::{Part, Size};
 
 const MAGIC: [&[u8]; 2] = [b"#?RADIANCE", b"#?RGBE"];
-const FORMAT: &[u8] = b"FORMAT=32-bit_rle_rgbe";
+const FORMAT: &[u8] = b"32-bit_rle_rgbe";
 const MOST_HEADER_LINES: usize = 256;
 const MOST_LINE_BYTES: usize = 1024;
 const MOST_SIZE_BYTES: usize = 128;
@@ -54,11 +54,12 @@ impl<'a> RadiancePicture<'a> {
             if line.is_empty() {
                 break;
             }
-            if line.starts_with(b"FORMAT=") {
-                has_format = line == FORMAT;
+            if let Some(format) = line.strip_prefix(b"FORMAT=") {
+                has_format = format.trim_ascii() == FORMAT;
                 has_format.then_some(())?;
             } else if let Some(value) = line.strip_prefix(b"EXPOSURE=") {
-                exposure = Some(exposure * number(str::from_utf8(value).ok()?)?).filter(|value| is_valid(*value))?;
+                let value = number(str::from_utf8(value.trim_ascii()).ok()?)?;
+                exposure = Some(exposure * value).filter(|value| is_valid(*value))?;
             }
         }
         let resolution = str::from_utf8(line(&mut rest, MOST_SIZE_BYTES)?).ok()?;

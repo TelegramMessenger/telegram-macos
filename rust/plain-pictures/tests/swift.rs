@@ -42,6 +42,25 @@ fn radiance_header_values_outside_ascii_do_not_hide_the_image() {
 }
 
 #[test]
+fn radiance_header_values_can_stand_between_spaces() {
+    let draw = |lines: &str| {
+        let bytes = [b"#?RADIANCE\n", lines.as_bytes(), b"\n\n-Y 1 +X 2\n\x80\0\0\x80\0\x80\0\x80"].concat();
+        let picture = RadiancePicture::new(&bytes)?;
+        picture.premultiplied_bgra(Size { width: 2, height: 1 }, &|| false, &previous_swift_resize)
+    };
+    for (lines, level) in [
+        ("FORMAT=32-bit_rle_rgbe\nEXPOSURE=          1.0000000000000", 188),
+        ("EXPOSURE=          2.0000000000000\nFORMAT=32-bit_rle_rgbe", 137),
+        ("EXPOSURE=\t2 \r\nFORMAT= 32-bit_rle_rgbe \r", 137),
+    ] {
+        assert_eq!(draw(lines).as_deref(), Some(&[0, 0, level, 255, 0, level, 0, 255][..]), "{lines:?}");
+    }
+    for value in ["EXPOSURE=          ", "EXPOSURE=1 0", "FORMAT= 32-bit_rle_xyze"] {
+        assert!(draw(&format!("FORMAT=32-bit_rle_rgbe\n{value}")).is_none(), "{value:?}");
+    }
+}
+
+#[test]
 fn radiance_comments_do_not_hide_the_image() {
     let ascii = include_bytes!("radiance-ascii.hdr").as_slice();
     let unicode = include_bytes!("radiance-unicode.hdr").as_slice();
@@ -136,7 +155,7 @@ fn answer(kind: u8, target: Size, bytes: &[u8]) -> Vec<u8> {
 }
 
 #[test]
-fn recorded_answers_of_swift_except_case_164_where_the_old_netpbm_reader_was_wrong() {
+fn recorded_answers_of_swift_except_three_cases_where_the_old_readers_were_wrong() {
     let mut rest = RECORDED;
     let mut different = Vec::new();
     let mut count = 0;
@@ -159,6 +178,13 @@ fn recorded_answers_of_swift_except_case_164_where_the_old_netpbm_reader_was_wro
             assert_eq!((picture.width, picture.height), (width, height));
             let pixels = picture.premultiplied_bgra(Size { width, height }, &|| false, &previous_swift_resize).unwrap();
             assert_eq!(pixels, [48, 48, 48, 255]);
+        } else if count == 254 || count == 255 {
+            assert_eq!((kind, wanted), (b'R', hash(&[1])));
+            let pixels = |bytes: &[u8]| Picture::new(bytes)?.pixels(Size { width, height }, &|| false);
+            let mut plain = bytes.clone();
+            plain.remove(bytes.windows(2).position(|pair| pair == b"= " || pair == b"1 ").unwrap() + 1);
+            assert!(plain.starts_with(b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\nEXPOSURE=1\n"));
+            assert_eq!(pixels(&bytes), Some(pixels(&plain).expect("pixels")));
         } else if hash(&answer(kind, Size { width, height }, &bytes)) != wanted {
             different.push(count);
         }
