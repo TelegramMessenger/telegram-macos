@@ -7,6 +7,7 @@ final class NewsFeedStage {
     let view: LoomView
     private let window: LoomPlatformWindow
     private let trackpad: NewsTrackpadSurface
+    private var clock: TimeInterval = 0
 
     init(document: Document, context: LoomUIContext, size: CGSize) {
         window = LoomPlatformWindow(size: size)
@@ -24,11 +25,11 @@ final class NewsFeedStage {
         window.root.addSubview(view)
     }
 
-    func start(at time: TimeInterval) { trackpad.clock = time }
+    func start(at time: TimeInterval) { clock = time }
 
     func step(_ interval: TimeInterval) {
-        trackpad.clock += interval
-        trackpad.stepGlide()
+        clock += interval
+        trackpad.step()
         view.advanceScrolling()
         if view.hasPendingUpdate { view.updateNow() }
     }
@@ -36,7 +37,7 @@ final class NewsFeedStage {
     func wheel(_ delta: Int32, phase: Int64, momentum: Int64, on scroll: Element, at point: CGPoint?) throws {
         let rect = view.rect(of: scroll)
         let place = view.convert(point ?? CGPoint(x: rect.midX, y: rect.midY), to: nil)
-        let event = try XCTUnwrap(DesktopInputEvent(typeMask: PlatformEventKind.scroll.mask, kind: .scroll, timestamp: trackpad.clock, scrollingDeltaY: CGFloat(delta), hasPreciseScrollingDeltas: true, location: place,
+        let event = try XCTUnwrap(DesktopInputEvent(typeMask: PlatformEventKind.scroll.mask, kind: .scroll, timestamp: clock, scrollingDeltaY: CGFloat(delta), hasPreciseScrollingDeltas: true, location: place,
                                                     scrollPhase: XCTUnwrap(Self.phases[phase]), momentumScrollPhase: XCTUnwrap(Self.momenta[momentum]), deltaY: CGFloat(delta)).loomEvent)
         view.scrollWheel(with: event)
         XCTAssertTrue(trackpad.received === event, "the wheel reached the feed")
