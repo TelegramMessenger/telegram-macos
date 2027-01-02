@@ -14,6 +14,7 @@ let deps: [(String, String)] = [
     ("InputTextView", "../InputTextView"),
     ("LocalAnimations", "../LocalAnimations"),
     ("TelegramMediaImages", "../TelegramMediaImages"),
+    ("TelegramMediaResources", "../TelegramMediaResources"),
 ]
 
 let package = Package(
