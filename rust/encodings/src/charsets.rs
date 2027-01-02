@@ -43,33 +43,33 @@ impl Charset {
             return String::from_utf8(bytes.to_vec()).ok();
         }
         match self {
-            Self::Iso8859_1 => narrow("", bytes),
-            Self::Iso8859_2 => narrow(ISO_8859_2, bytes),
-            Self::Iso8859_3 => narrow(ISO_8859_3, bytes),
-            Self::Iso8859_4 => narrow(ISO_8859_4, bytes),
-            Self::Iso8859_5 => narrow(ISO_8859_5, bytes),
-            Self::Iso8859_6 => narrow(ISO_8859_6, bytes),
-            Self::Iso8859_7 => narrow(ISO_8859_7, bytes),
-            Self::Iso8859_8 => narrow(ISO_8859_8, bytes),
-            Self::Iso8859_9 => narrow(ISO_8859_9, bytes),
-            Self::Iso8859_10 => narrow(ISO_8859_10, bytes),
-            Self::Iso8859_13 => narrow(ISO_8859_13, bytes),
-            Self::Iso8859_14 => narrow(ISO_8859_14, bytes),
-            Self::Iso8859_15 => narrow(ISO_8859_15, bytes),
-            Self::Iso8859_16 => narrow(ISO_8859_16, bytes),
+            Self::Iso8859_1 => narrow(&ISO_8859_1_TABLE, bytes),
+            Self::Iso8859_2 => narrow(&ISO_8859_2_TABLE, bytes),
+            Self::Iso8859_3 => narrow(&ISO_8859_3_TABLE, bytes),
+            Self::Iso8859_4 => narrow(&ISO_8859_4_TABLE, bytes),
+            Self::Iso8859_5 => narrow(&ISO_8859_5_TABLE, bytes),
+            Self::Iso8859_6 => narrow(&ISO_8859_6_TABLE, bytes),
+            Self::Iso8859_7 => narrow(&ISO_8859_7_TABLE, bytes),
+            Self::Iso8859_8 => narrow(&ISO_8859_8_TABLE, bytes),
+            Self::Iso8859_9 => narrow(&ISO_8859_9_TABLE, bytes),
+            Self::Iso8859_10 => narrow(&ISO_8859_10_TABLE, bytes),
+            Self::Iso8859_13 => narrow(&ISO_8859_13_TABLE, bytes),
+            Self::Iso8859_14 => narrow(&ISO_8859_14_TABLE, bytes),
+            Self::Iso8859_15 => narrow(&ISO_8859_15_TABLE, bytes),
+            Self::Iso8859_16 => narrow(&ISO_8859_16_TABLE, bytes),
             Self::Windows1250 => page(1250, bytes),
             Self::Windows1251 => page(1251, bytes),
             Self::Windows1252 if bytes.iter().any(|byte| matches!(byte, 0x81 | 0x8D | 0x8F | 0x90 | 0x9D)) => None,
             Self::Windows1252 => page(1252, bytes),
-            Self::Windows1253 => narrow(WINDOWS_1253, bytes),
+            Self::Windows1253 => narrow(&WINDOWS_1253_TABLE, bytes),
             Self::Windows1254 => page(1254, bytes),
             Self::Windows1255 => page(1255, bytes),
             Self::Windows1256 => page(1256, bytes),
             Self::Windows1257 => page(1257, bytes),
             Self::Windows1258 => page(1258, bytes),
             Self::Windows874 => page(874, bytes),
-            Self::Koi8R => narrow(KOI8_R, bytes),
-            Self::Koi8U => narrow(KOI8_U, bytes),
+            Self::Koi8R => narrow(&KOI8_R_TABLE, bytes),
+            Self::Koi8U => narrow(&KOI8_U_TABLE, bytes),
             Self::MacRoman => page(10000, bytes),
             Self::ShiftJis => wide(bytes, next_in_shift_jis),
             Self::EucJp => wide(&shift_jis(bytes)?, next_in_shift_jis),
@@ -86,15 +86,81 @@ fn page(number: i64, bytes: &[u8]) -> Option<String> {
     String::from_utf8(text).ok().filter(|text| !text.contains(char::REPLACEMENT_CHARACTER))
 }
 
-fn narrow(table: &str, bytes: &[u8]) -> Option<String> {
-    let mut characters: [char; 128] = std::array::from_fn(|index| char::from(index as u8 + 0x80));
-    let start = characters.len() - table.chars().count();
-    characters[start..].iter_mut().zip(table.chars()).for_each(|(character, known)| *character = known);
-    let character = |&byte: &u8| {
-        let character = byte.checked_sub(0x80).map_or(char::from(byte), |index| characters[usize::from(index)]);
-        (character != char::REPLACEMENT_CHARACTER).then_some(character)
-    };
-    bytes.iter().map(character).collect()
+const fn next_scalar(bytes: &[u8], at: usize) -> (u32, usize) {
+    let first = bytes[at];
+    if first < 0x80 {
+        return (first as u32, at + 1);
+    }
+    let second = (bytes[at + 1] & 0x3F) as u32;
+    if first < 0xE0 {
+        return ((((first & 0x1F) as u32) << 6) | second, at + 2);
+    }
+    let third = (bytes[at + 2] & 0x3F) as u32;
+    ((((first & 0x0F) as u32) << 12) | (second << 6) | third, at + 3)
+}
+
+const fn narrow_table(table: &str) -> [char; 128] {
+    let bytes = table.as_bytes();
+    let mut entries = ['\0'; 128];
+    let mut at = 0;
+    let mut count = 0;
+    while at < bytes.len() {
+        let (_, next) = next_scalar(bytes, at);
+        at = next;
+        count += 1;
+    }
+    let start = entries.len() - count;
+    let mut index = 0;
+    while index < start {
+        entries[index] = (0x80 + index as u8) as char;
+        index += 1;
+    }
+    at = 0;
+    while index < entries.len() {
+        let (code, next) = next_scalar(bytes, at);
+        entries[index] = match char::from_u32(code) {
+            Some(ch) => ch,
+            None => char::REPLACEMENT_CHARACTER,
+        };
+        at = next;
+        index += 1;
+    }
+    entries
+}
+
+static ISO_8859_1_TABLE: [char; 128] = narrow_table("");
+static ISO_8859_2_TABLE: [char; 128] = narrow_table(ISO_8859_2);
+static ISO_8859_3_TABLE: [char; 128] = narrow_table(ISO_8859_3);
+static ISO_8859_4_TABLE: [char; 128] = narrow_table(ISO_8859_4);
+static ISO_8859_5_TABLE: [char; 128] = narrow_table(ISO_8859_5);
+static ISO_8859_6_TABLE: [char; 128] = narrow_table(ISO_8859_6);
+static ISO_8859_7_TABLE: [char; 128] = narrow_table(ISO_8859_7);
+static ISO_8859_8_TABLE: [char; 128] = narrow_table(ISO_8859_8);
+static ISO_8859_9_TABLE: [char; 128] = narrow_table(ISO_8859_9);
+static ISO_8859_10_TABLE: [char; 128] = narrow_table(ISO_8859_10);
+static ISO_8859_13_TABLE: [char; 128] = narrow_table(ISO_8859_13);
+static ISO_8859_14_TABLE: [char; 128] = narrow_table(ISO_8859_14);
+static ISO_8859_15_TABLE: [char; 128] = narrow_table(ISO_8859_15);
+static ISO_8859_16_TABLE: [char; 128] = narrow_table(ISO_8859_16);
+static WINDOWS_1253_TABLE: [char; 128] = narrow_table(WINDOWS_1253);
+static KOI8_R_TABLE: [char; 128] = narrow_table(KOI8_R);
+static KOI8_U_TABLE: [char; 128] = narrow_table(KOI8_U);
+
+fn narrow(table: &[char; 128], bytes: &[u8]) -> Option<String> {
+    let mut out = String::with_capacity(bytes.len().saturating_mul(2));
+    for &byte in bytes {
+        let ch = if byte < 0x80 {
+            char::from(byte)
+        } else {
+            let mapped = table[usize::from(byte - 0x80)];
+            if mapped == char::REPLACEMENT_CHARACTER {
+                return None;
+            }
+            mapped
+        };
+        out.push(ch);
+    }
+    Some(out)
 }
 
 fn wide(bytes: &[u8], next: fn(&[u8]) -> Option<(char, usize)>) -> Option<String> {
@@ -337,3 +403,52 @@ const ISO_8859_14: &str =
     "\u{A0}Ḃḃ£ĊċḊ§Ẁ©ẂḋỲ\u{AD}®ŸḞḟĠġṀṁ¶ṖẁṗẃṠỳẄẅṡÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏŴÑÒÓÔÕÖṪØÙÚÛÜÝŶßàáâãäåæçèéêëìíîïŵñòóôõöṫøùúûüýŷÿ";
 const ISO_8859_16: &str =
     "\u{A0}ĄąŁ€„Š§š©Ș«Ź\u{AD}źŻ°±ČłŽ”¶·žčș»ŒœŸżÀÁÂĂÄĆÆÇÈÉÊËÌÍÎÏĐŃÒÓÔŐÖŚŰÙÚÛÜĘȚßàáâăäćæçèéêëìíîïđńòóôőöśűùúûüęțÿ";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reference_narrow(table: &str, bytes: &[u8]) -> Option<String> {
+        let mut characters: [char; 128] = std::array::from_fn(|index| char::from(index as u8 + 0x80));
+        let start = characters.len() - table.chars().count();
+        characters[start..].iter_mut().zip(table.chars()).for_each(|(character, known)| *character = known);
+        let character = |&byte: &u8| {
+            let character = byte.checked_sub(0x80).map_or(char::from(byte), |index| characters[usize::from(index)]);
+            (character != char::REPLACEMENT_CHARACTER).then_some(character)
+        };
+        bytes.iter().map(character).collect()
+    }
+
+    #[test]
+    fn narrow_tables_match_reference_for_all_charsets() {
+        let cases: [(Charset, &str); 17] = [
+            (Charset::Iso8859_1, ""),
+            (Charset::Iso8859_2, ISO_8859_2),
+            (Charset::Iso8859_3, ISO_8859_3),
+            (Charset::Iso8859_4, ISO_8859_4),
+            (Charset::Iso8859_5, ISO_8859_5),
+            (Charset::Iso8859_6, ISO_8859_6),
+            (Charset::Iso8859_7, ISO_8859_7),
+            (Charset::Iso8859_8, ISO_8859_8),
+            (Charset::Iso8859_9, ISO_8859_9),
+            (Charset::Iso8859_10, ISO_8859_10),
+            (Charset::Iso8859_13, ISO_8859_13),
+            (Charset::Iso8859_14, ISO_8859_14),
+            (Charset::Iso8859_15, ISO_8859_15),
+            (Charset::Iso8859_16, ISO_8859_16),
+            (Charset::Windows1253, WINDOWS_1253),
+            (Charset::Koi8R, KOI8_R),
+            (Charset::Koi8U, KOI8_U),
+        ];
+        for (charset, table) in cases {
+            for byte in 0..=u8::MAX {
+                assert_eq!(charset.decode(&[byte]), reference_narrow(table, &[byte]), "{charset:?} 0x{byte:02X}");
+            }
+            let mixed: Vec<u8> = [b'a', 0x80, b'Z', 0xA4, 0xA5, 0xD2, 0xDF, 0xE0, 0xF0, 0xFF, b'0'].repeat(8);
+            assert_eq!(charset.decode(&mixed), reference_narrow(table, &mixed), "{charset:?} mixed");
+        }
+        let sample = narrow_table("Aé€");
+        assert_eq!(&sample[125..], &['A', 'é', '€']);
+        assert_eq!(narrow(&sample, b"x\xfd\xfe\xff").as_deref(), Some("xAé€"));
+    }
+}
