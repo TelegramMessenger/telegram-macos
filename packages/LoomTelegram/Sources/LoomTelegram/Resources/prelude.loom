@@ -223,7 +223,7 @@ component SelectorRow(title, value, id, arrow = true, enabled = true, pending = 
 component ActionRow(title, id, color = "accent", enabled = true, pending = false) {
     Row(id: id, enabled: enabled) { RowTitle(text: title, color: color, enabled: enabled).padding(top: 5, bottom: 6); Spacer(); if pending { RowSpinner() } }.busy(pending)
 }
-type PageRow { kind: string, id: string, title: string?, value: any?, on: bool?, multiple: bool?, option: any?, hidden: bool?, enabled: bool?, color: string?, arrow: bool?, controlled: bool?, placeholder: string?, limit: number?, counter: bool?, multiline: bool?, event: string?, loading: bool?, pending: bool? }
+type PageRow { kind: string, id: string, title: string?, value: any?, on: bool?, multiple: bool?, option: any?, hidden: bool?, enabled: bool?, color: string?, arrow: bool?, controlled: bool?, placeholder: string?, limit: number?, counter: bool?, counterLength: number?, multiline: bool?, event: string?, loading: bool?, pending: bool? }
 type PageSection { id: string?, header: string?, footer: string?, rows: [PageRow]?, hidden: bool?, gap: number?, trailing: number?, tight: bool?, table: bool?, inset: number?, error: string?, bold: bool?, footerId: string?, footerColor: string?, plain: bool? }
 func previousSection(sections, index) = last(filter(slice(sections, 0, index), x => x.hidden != true))
 component SettingsPage(sections: [PageSection], ready = true, gap = sectionGap, table = false) {
@@ -287,7 +287,7 @@ component KitRow(r) {
     } else if r.kind == "check" {
         if r.option != nil { KitBoundCheck(title: r.title, value: r.value, option: r.option, id: r.id) } else if r.event == nil { ChoiceRow(id: r.id, title: r.title, on: r.on ?? false, multiple: r.multiple ?? false) } else { ChoiceRow(id: r.id, title: r.title, on: r.on ?? false, multiple: r.multiple ?? false).onTap { if r.event == "select" { emit("select", r.id) } else if r.event == "toggle" { emit("toggle", r.id) } else { emit("open", r.id) } } }
     } else if r.kind == "input" {
-        InputRow(text: r.value, id: r.id, placeholder: r.placeholder ?? "", limit: r.limit ?? 0, counter: r.counter ?? false, multiline: r.multiline ?? false)
+        InputRow(text: r.value, id: r.id, placeholder: r.placeholder ?? "", limit: r.limit ?? 0, counter: r.counter ?? false, multiline: r.multiline ?? false, counterLength: r.counterLength)
     } else {
         slot row(r) { }
     }
@@ -618,11 +618,13 @@ component CountedRichField(value, id, limit, counter = true, emoji = false, emoj
         }
     }.fillWidth()
 }
-component InputRow(text, id, placeholder = "", limit = 0, secure = false, counter = false, allow = "", prefix = "", suffix = "", multiline = false, label = "", disabled = false) {
-    let near = counter && nearsLimit(utf16(text), limit)
-    FieldFrame(counter: near && utf16(text) != limit ? str(limit - utf16(text)) : "", over: utf16(text) > limit) {
+component InputRow(text, id, placeholder = "", limit = 0, secure = false, counter = false, allow = "", prefix = "", suffix = "", multiline = false, label = "", disabled = false, counterLength = nil) {
+    let rawLength = utf16(text)
+    let length = counterLength ?? rawLength
+    let near = counter && nearsLimit(length, limit)
+    FieldFrame(counter: near && length != limit ? str(limit - length) : "", over: length > limit) {
         HStack(spacing: 0) {
-            TextFieldFrame(focused: focusedField == id, error: counter && utf16(text) > limit, placeholder: placeholder, filled: utf16(text) > 0) {
+            TextFieldFrame(focused: focusedField == id, error: counter && length > limit, placeholder: placeholder, filled: rawLength > 0) {
                 slot input(fill, hint) {
                     TextField(hint, text: text).background(fill).secure(secure).limit(counter ? 0 : limit).lineLimit(multiline ? limit : 0).allow(allow).prefix(prefix).suffix(suffix).id(id).fillWidth().disabled(disabled).accessibility(label != "" ? label : placeholder).onChange { emit("input", id, text) }.onTap { emit("submit", id) }
                 }
