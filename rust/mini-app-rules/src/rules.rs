@@ -4,7 +4,8 @@ use crate::media;
 use crate::number::{Number, exact};
 use crate::reply::StorageFailure;
 use crate::text::{
-    clusters, ends_with, has_control, has_space_or_newline, lowercased, starts_with, trimmed, without_spaces,
+    clusters, ends_with, ends_with_any, has_control, has_space_or_newline, lowercased, starts_with, trimmed,
+    without_spaces,
 };
 use crate::url::{self, parse_or_encoded};
 use telegram_characters::is_same;
@@ -78,10 +79,10 @@ pub enum DownloadKind {
 
 pub fn download_kind(file_name: &str) -> DownloadKind {
     let lower = lowercased(file_name);
-    if PHOTO_EXTENSIONS.iter().any(|ending| ends_with(&lower, ending)) {
+    if ends_with_any(&lower, &PHOTO_EXTENSIONS) {
         return DownloadKind::Photo;
     }
-    if VIDEO_EXTENSIONS.iter().any(|ending| ends_with(&lower, ending)) {
+    if ends_with_any(&lower, &VIDEO_EXTENSIONS) {
         return DownloadKind::Video;
     }
     DownloadKind::File
