@@ -243,6 +243,25 @@ fn search_finds_a_conjunct_written_with_a_zero_width_joiner() {
 }
 
 #[test]
+fn repeated_street_names_rank_the_same_on_the_first_page_in_either_spelling() {
+    let mixed = "Straße ".repeat(40);
+    let upper = "STRASSE ".repeat(40);
+    let once = format!("STRASSE {}", "Berlin ".repeat(39));
+    let text = format!("{mixed}{upper}{once}");
+    let mut messages = vec![Message { text: mixed.len() + upper.len()..text.len(), ..Message::default() }; 100];
+    messages[98].text = 0..mixed.len();
+    messages[99].text = mixed.len()..mixed.len() + upper.len();
+    let batch = Batch::new(&text, &messages).unwrap();
+    for query in ["STRASSE", "Straße", "Straße STRASSE"] {
+        let page = batch.search(&Search { query, count: 2, ..Search::default() });
+        assert_eq!([page.hits[0].index, page.hits[1].index], [98, 99]);
+        assert_eq!(page.hits[0].score, page.hits[1].score);
+        assert_eq!(page.terms.len(), query.split_whitespace().count());
+        assert_eq!(page.next_offset, Some(2));
+    }
+}
+
+#[test]
 fn a_later_exact_spelling_does_not_move_the_snippet_past_the_first_street() {
     for (first, last) in [("Straße", "STRASSE"), ("STRASSE", "Straße")] {
         let text = format!("Erste {first}: {} Letzte {last}", "weiter gehen. ".repeat(150));
