@@ -1100,7 +1100,7 @@ component InputError(text) {
     Text(text).font(.body).color(.red).padding(leading: headerInset, top: 2, bottom: 2, trailing: infoInset).transition(.fade)
 }
 component ErrorLabel(text, shown = true) {
-    HStack(spacing: 0) { if text != "" { Text(text).font(.body).color(authLayout == 1 ? "secondary" : "#ff3b30").lineLimit(1).padding(leading: 2, trailing: 2) } }.justify(authLayout == 1 ? .start : .center).pixelCenter("round").fillWidth().frame(height: 16).opacity(shown ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
+    HStack(spacing: 0) { if text != "" { Text(text).font(.body).color(authLayout == 1 ? "secondary" : "#ff3b30").lineLimit(2).textAlign(authLayout == 1 ? nil : "center").padding(leading: 2, trailing: 2) } }.justify(authLayout == 1 ? .start : .center).pixelCenter("round").fillWidth().frame(minHeight: 16).opacity(shown ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
 }
 let themePreviewHeight = 55
 let similarChannelsLayout = 0
