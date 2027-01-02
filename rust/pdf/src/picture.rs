@@ -750,14 +750,70 @@ impl<'a> Plate<'a> {
         }
         let weight = if plain { 2 } else { 4 + self.components * 4 };
         let cost = self.space.cost();
-        let kept = self.components <= 4;
-        let mut shades = Shades { all: HashMap::with_hasher(Marks::new()), recent: vec![None; 1 << RECENT] };
-        let mut found = 0;
         let columns = self.width.div_ceil(across);
-        let mut sums = vec![[0f32; 4]; columns];
+        if plain {
+            let key = self.key.as_deref().and_then(|key| key.first_chunk::<6>().copied());
+            let is_key = |rgb: [u8; 3]| {
+                key.is_some_and(|[r0, r1, g0, g1, b0, b1]| {
+                    (r0..=r1).contains(&i64::from(rgb[0]))
+                        && (g0..=g1).contains(&i64::from(rgb[1]))
+                        && (b0..=b1).contains(&i64::from(rgb[2]))
+                })
+            };
+            if across == 1 && down == 1 {
+                for (y, dest) in pixels.chunks_exact_mut(columns * 4).enumerate() {
+                    if !budget.charge(self.width, weight) {
+                        return None;
+                    }
+                    let row_rgb = samples.bytes[y * samples.line..][..self.width * 3].as_chunks::<3>().0;
+                    for (out, &rgb) in dest.as_chunks_mut::<4>().0.iter_mut().zip(row_rgb) {
+                        *out = if is_key(rgb) { [0; 4] } else { [rgb[0], rgb[1], rgb[2], 255] };
+                    }
+                }
+                return Some(());
+            }
+            let mut sums = vec![[0f32; 4]; columns];
+            for (row, dest) in pixels.chunks_exact_mut(columns * 4).enumerate() {
+                sums.fill([0.; 4]);
+                let lines = samples.lines(row, down);
+                let tall = lines.len() as f32;
+                for y in lines {
+                    if !budget.charge(self.width, weight) {
+                        return None;
+                    }
+                    let row_rgb = samples.bytes[y * samples.line..][..self.width * 3].as_chunks::<3>().0;
+                    for (sum, part) in sums.iter_mut().zip(row_rgb.chunks(across)) {
+                        for &rgb in part {
+                            if !is_key(rgb) {
+                                sum[0] += f32::from(rgb[0]);
+                                sum[1] += f32::from(rgb[1]);
+                                sum[2] += f32::from(rgb[2]);
+                                sum[3] += 255.;
+                            }
+                        }
+                    }
+                }
+                for (x, (out, &sum)) in dest.as_chunks_mut::<4>().0.iter_mut().zip(&sums).enumerate() {
+                    *out = mean(sum, tall * (self.width - x * across).min(across) as f32);
+                }
+            }
+            return Some(());
+        }
+        let kept = self.components <= 4;
+        let mut shades = if kept {
+            Some(Shades { all: HashMap::with_hasher(Marks::new()), recent: vec![None; 1 << RECENT] })
+        } else {
+            None
+        };
+        let mut found = 0;
+        let one_to_one = across == 1 && down == 1;
+        let mut sums = if one_to_one { Vec::new() } else { vec![[0f32; 4]; columns] };
         let mut values = [0.; 32];
+        let key = self.key.as_deref();
         for (row, dest) in pixels.chunks_exact_mut(columns * 4).enumerate() {
-            sums.fill([0.; 4]);
+            if !one_to_one {
+                sums.fill([0.; 4]);
+            }
             let lines = samples.lines(row, down);
             let tall = lines.len() as f32;
             for y in lines {
@@ -765,37 +821,62 @@ impl<'a> Plate<'a> {
                     return None;
                 }
                 found = 0;
+                let mut bucket = 0;
+                let mut left = across;
+                let out_row = if one_to_one { dest.as_chunks_mut::<4>().0 } else { &mut [] };
+                let row_start = y * samples.line;
                 for x in 0..self.width {
-                    let mark = samples.mark(y, x);
-                    let mut color = if plain {
-                        let [_, _, _, _, _, r, g, b] = mark.to_be_bytes();
-                        [f32::from(r), f32::from(g), f32::from(b), 255.]
-                    } else if kept && let Some(color) = shades.get(mark) {
+                    let mark = if samples.bits == 8 && samples.components == 4 {
+                        let start = row_start + x * 4;
+                        let px = [
+                            samples.bytes[start],
+                            samples.bytes[start + 1],
+                            samples.bytes[start + 2],
+                            samples.bytes[start + 3],
+                        ];
+                        u64::from(u32::from_be_bytes(px))
+                    } else {
+                        samples.mark(y, x)
+                    };
+                    let mut color = if let Some(shades) = shades.as_mut()
+                        && let Some(color) = shades.get(mark)
+                    {
                         color
                     } else {
                         for (i, &(low, step)) in steps.iter().enumerate() {
-                            values[i] = low + step * samples.sample(y, x, i) as f64
+                            values[i] = low + step * samples.sample(y, x, i) as f64;
                         }
                         let color = self.space.color(&values[..self.components], budget).map(|x| x * 255.);
                         found += 1;
-                        if kept {
-                            shades.insert(mark, color)
+                        if let Some(shades) = shades.as_mut() {
+                            shades.insert(mark, color);
                         }
                         color
                     };
-                    if let Some(key) = &self.key
+                    if let Some(key) = key
                         && (0..self.components)
                             .all(|i| (key[2 * i]..=key[2 * i + 1]).contains(&(samples.sample(y, x, i) as i64)))
                     {
-                        color = [0.; 4]
+                        color = [0.; 4];
                     }
-                    for (sum, level) in sums[x / across].iter_mut().zip(color) {
-                        *sum += level
+                    if one_to_one {
+                        out_row[x] = if color[3] == 255. { color.map(byte) } else { mean(color, 1.) };
+                    } else {
+                        if left == 0 {
+                            bucket += 1;
+                            left = across;
+                        }
+                        left -= 1;
+                        for (sum, level) in sums[bucket].iter_mut().zip(color) {
+                            *sum += level;
+                        }
                     }
                 }
             }
-            for (x, (pixel, &sum)) in dest.as_chunks_mut::<4>().0.iter_mut().zip(&sums).enumerate() {
-                *pixel = mean(sum, tall * (self.width - x * across).min(across) as f32)
+            if !one_to_one {
+                for (x, (pixel, &sum)) in dest.as_chunks_mut::<4>().0.iter_mut().zip(&sums).enumerate() {
+                    *pixel = mean(sum, tall * (self.width - x * across).min(across) as f32);
+                }
             }
         }
         Some(())
@@ -852,5 +933,162 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn fast_row_paths_match_reference_across_spaces_keys_and_partial_buckets() {
+        let reference = |plate: &Plate<'_>, across: usize, down: usize| -> Vec<u8> {
+            let mut budget = Budget::new(1 << 30, &|| false);
+            let samples = plate.samples();
+            let highest = ((1 << plate.bits) - 1) as f64;
+            let steps: Vec<_> =
+                plate.decode.as_chunks::<2>().0.iter().take(plate.components).map(|[a, b]| (*a, (b - a) / highest)).collect();
+            let columns = plate.width.div_ceil(across);
+            let rows = plate.height.div_ceil(down);
+            let mut pixels = vec![255u8; columns * rows * 4];
+            let mut sums = vec![[0f32; 4]; columns];
+            let mut values = [0.; 32];
+            for (row, dest) in pixels.chunks_exact_mut(columns * 4).enumerate() {
+                sums.fill([0.; 4]);
+                let lines = samples.lines(row, down);
+                let tall = lines.len() as f32;
+                for y in lines {
+                    for x in 0..plate.width {
+                        for (i, &(low, step)) in steps.iter().enumerate() {
+                            values[i] = low + step * samples.sample(y, x, i) as f64;
+                        }
+                        let mut color = plate.space.color(&values[..plate.components], &mut budget).map(|v| v * 255.);
+                        if let Some(key) = &plate.key
+                            && (0..plate.components)
+                                .all(|i| (key[2 * i]..=key[2 * i + 1]).contains(&(samples.sample(y, x, i) as i64)))
+                        {
+                            color = [0.; 4];
+                        }
+                        for (sum, level) in sums[x / across].iter_mut().zip(color) {
+                            *sum += level;
+                        }
+                    }
+                }
+                for (x, (out, &sum)) in dest.as_chunks_mut::<4>().0.iter_mut().zip(&sums).enumerate() {
+                    *out = mean(sum, tall * (plate.width - x * across).min(across) as f32);
+                }
+            }
+            pixels
+        };
+        let make_doc = || {
+            crate::File::with_options(b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>\n2 0 obj 0", &|| false, &())
+                .expect("fixture")
+        };
+        let check = |plate: Plate<'_>, across: usize, down: usize, label: &str| {
+            let mut budget = Budget::new(1 << 30, &|| false);
+            let actual = plate.picture(across, down, None, None, false, &mut budget).expect("picture");
+            let expected = reference(&plate, across, down);
+            assert_eq!(actual.pixels(), expected.as_slice(), "{label} {across}x{down}");
+        };
+        let rgb_bytes: Vec<u8> = (0..5 * 3 * 3)
+            .map(|i| if (i / 3) % 3 == 0 { 10 } else { ((i * 53 + 17) & 255) as u8 })
+            .collect();
+        let plain_rgb = |key: Option<Vec<i64>>| Plate {
+            width: 5,
+            height: 3,
+            bits: 8,
+            components: 3,
+            line: 15,
+            bytes: Bytes::new(&rgb_bytes),
+            space: ColorSpace::Rgb,
+            stencil: false,
+            decode: vec![0., 1., 0., 1., 0., 1.],
+            key,
+            smooth: false,
+            whole: (5, 3),
+            opacity: None,
+            premultiplied: false,
+        };
+        for (across, down) in [(1, 1), (2, 2), (3, 1), (1, 2)] {
+            check(plain_rgb(Some(vec![10, 10, 10, 10, 10, 10])), across, down, "rgb_key");
+        }
+        let wide_bytes: Vec<u8> = (0..257 * 257 * 3).map(|i| ((i * 37 + 11) & 255) as u8).collect();
+        check(
+            Plate {
+                width: 257,
+                height: 257,
+                bits: 8,
+                components: 3,
+                line: 257 * 3,
+                bytes: Bytes::new(&wide_bytes),
+                space: ColorSpace::Rgb,
+                stencil: false,
+                decode: vec![0., 1., 0., 1., 0., 1.],
+                key: None,
+                smooth: false,
+                whole: (257, 257),
+                opacity: None,
+                premultiplied: false,
+            },
+            256,
+            256,
+            "rgb_large_down",
+        );
+        let cmyk_bytes: Vec<u8> = (0..5 * 3 * 4)
+            .map(|i| if i / 4 == 2 { 0 } else { ((i * 71 + 3) & 255) as u8 })
+            .collect();
+        for key in [None, Some(vec![0, 0, 0, 0, 0, 0, 0, 0])] {
+            for (across, down) in [(1, 1), (2, 2), (3, 2)] {
+                check(
+                    Plate {
+                        width: 5,
+                        height: 3,
+                        bits: 8,
+                        components: 4,
+                        line: 20,
+                        bytes: Bytes::new(&cmyk_bytes),
+                        space: ColorSpace::Cmyk,
+                        stencil: false,
+                        decode: vec![0., 1., 0., 1., 0., 1., 0., 1.],
+                        key: key.clone(),
+                        smooth: false,
+                        whole: (5, 3),
+                        opacity: None,
+                        premultiplied: false,
+                    },
+                    across,
+                    down,
+                    "cmyk",
+                );
+            }
+        }
+        let rgb16_bytes: Vec<u8> =
+            (0..5 * 3 * 3).flat_map(|i| (((i * 997 + 13) & 0xffff) as u16).to_be_bytes()).collect();
+        for (across, down) in [(1, 1), (2, 2)] {
+            check(
+                Plate {
+                    width: 5,
+                    height: 3,
+                    bits: 16,
+                    components: 3,
+                    line: 30,
+                    bytes: Bytes::new(&rgb16_bytes),
+                    space: ColorSpace::Rgb,
+                    stencil: false,
+                    decode: vec![0., 1., 0., 1., 0., 1.],
+                    key: None,
+                    smooth: false,
+                    whole: (5, 3),
+                    opacity: None,
+                    premultiplied: false,
+                },
+                across,
+                down,
+                "rgb16",
+            );
+        }
+        let mut file = make_doc();
+        let devn_header = b"<</W 5/H 3/CS[/DeviceN[/A/B/C/D/E]/DeviceRGB<</FunctionType 2/Domain[0 1 0 1 0 1 0 1 0 1]/C0[0 0 0]/C1[1 1 1]/N 1>>]>>";
+        let Some(crate::Object::Dictionary(dict)) = crate::Lexer::new(devn_header, true).next() else { panic!() };
+        let devn_bytes: Vec<u8> = (0..5 * 3 * 5).map(|i| ((i * 41 + 5) & 255) as u8).collect();
+        let devn = Plate::read(Bytes::new(&devn_bytes), &dict, &Dict::default(), &mut file, false, [1.; 2]).unwrap();
+        check(devn, 1, 1, "devn5");
+        let devn2 = Plate::read(Bytes::new(&devn_bytes), &dict, &Dict::default(), &mut file, false, [1.; 2]).unwrap();
+        check(devn2, 2, 2, "devn5");
     }
 }
