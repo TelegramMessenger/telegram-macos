@@ -93,7 +93,7 @@ public struct LoomSkinStyle: Codable {
 
     public struct Menu: Codable {
         public let radius, padding, itemHeight: Int?
-        public let day, night: [String: String]?
+        public let day, night, stage: [String: String]?
     }
 
     public struct Scrollbar: Codable {
@@ -376,7 +376,7 @@ public struct LoomSkinPackage: Codable {
     public static let scrollbarRanges = ["width": 2...12, "radius": 0...6, "inset": 0...8, "top": 0...16, "bottom": 0...16, "hoverWidth": 2...12, "hold": 300...5000, "fade": 0...1000]
     public static let toastRanges = ["fadeIn": 0...1000, "fadeOut": 0...2000, "duration": 1000...10000]
     public static let motionRanges = ["duration": 0...350, "layer": 0...600, "section": 0...600, "sectionShift": 0...400, "header": 0...600, "menuShow": 0...600, "menuHide": 0...600]
-    public static let menuColors: Set<String> = ["background", "separator", "text", "icon"]
+    public static let menuColors: Set<String> = ["background", "separator", "text", "icon", "hover"]
 
     public static let paletteKeys: Set<String> = [
         "basicAccent", "background", "text", "grayText", "link", "accent", "redUI", "greenUI", "blackTransparent", "grayTransparent", "grayUI", "darkGrayText",
@@ -549,8 +549,8 @@ public struct LoomSkinPackage: Codable {
         if let menu = style?.menu {
             let values = ["radius": menu.radius, "padding": menu.padding, "itemHeight": menu.itemHeight]
             guard values.allSatisfy({ key, value in value.map { Self.menuRanges[key]?.contains($0) == true } ?? true }),
-                  [menu.day, menu.night].allSatisfy({ ($0 ?? [:]).allSatisfy { Self.menuColors.contains($0.key) && Self.isPaletteColor($0.value) } }) else {
-                throw LoomCompilationFailure(message: "Use menu.radius 0–16, menu.padding 0–16, menu.itemHeight 22–44 and day or night background, separator, text and icon as #RRGGBB or #RRGGBBAA.")
+                  menu.day?["hover"] == nil, menu.night?["hover"] == nil, [menu.day, menu.night, menu.stage].allSatisfy({ ($0 ?? [:]).allSatisfy { Self.menuColors.contains($0.key) && Self.isPaletteColor($0.value) } }) else {
+                throw LoomCompilationFailure(message: "Use menu.radius 0–16, menu.padding 0–16, menu.itemHeight 22–44 and day, night or stage background, separator, text and icon as #RRGGBB or #RRGGBBAA; stage also takes hover.")
             }
         }
         if let bar = style?.scrollbar {

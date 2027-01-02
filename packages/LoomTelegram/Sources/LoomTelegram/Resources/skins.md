@@ -341,6 +341,7 @@ These keys sit next to `tokens` in `style`. Each one is optional. Leave a key ou
 | `menu.padding` | 0–16 | Space above the first and below the last item, 5 by default |
 | `menu.itemHeight` | 22–44 | Height of a plain menu item, 26 by default |
 | `menu.day`, `menu.night` | `background`, `separator`, `text`, `icon` | Menu fill, separator, item title and item glyph colours as `#RRGGBB` or `#RRGGBBAA`; titles and glyphs are the text colour at 85 percent by default |
+| `menu.stage` | The same keys and `hover` | Colours of a menu over the media viewer or a story, by day and by night; the night colours without it. `hover` takes the place of the theme colour `menuHover` there |
 | `scrollbar.width` | 2–12 | Width of the scroll indicator in Loom screens, 3 by default |
 | `scrollbar.radius` | 0–6 | Corner radius of the indicator, half the width by default |
 | `scrollbar.inset` | 0–8 | Gap between the indicator and the edge, 2 by default |

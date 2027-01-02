@@ -313,8 +313,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         guard let screen, let event = Platform.current.input.currentEvent else { return }
         menuDisposable.set((menu(for: rowKey) |> deliverOnMainQueue |> take(1)).start(next: { [weak self, weak screen] menu in
             guard let self, let screen, let menu else { return }
-            var options = LoomMenuOptions(event: event, anchor: screen.platformView.popoverAnchor(id: rowKey))
-            options.style = LoomMenuDocument.style(presentation.colors)
+            var options = LoomMenuOptions(event: event, presentation: presentation.colors, anchor: screen.platformView.popoverAnchor(id: rowKey))
             options.onShow = { [weak self] in
                 self?.contextMenuRowId = rowKey
                 _ = self?.screen?.handle("setContextMenuRow", [.string(rowKey)])

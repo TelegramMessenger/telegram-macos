@@ -182,10 +182,10 @@ public enum LoomModals {
     public static func metric(_ key: String, screen: String?) -> CGFloat { CGFloat(document(for: screen)?.meta[key]?.asDouble ?? 0) }
     private static var cachedContext: (theme: ObjectIdentifier, skin: Int, value: LoomUIContext)?
     public static let darkStages = NSHashTable<AnyObject>.weakObjects()
+    static func isStage(_ window: PlatformWindow) -> Bool { darkStages.contains(window) || controllers(in: window).contains { darkStages.contains($0) } }
     static func look(over window: PlatformWindow) -> TelegramPresentationTheme? {
         guard LoomSkinHost.official else { return nil }
-        let boxes = controllers(in: window)
-        return (boxes.last as? LoomScreenModal)?.presentation ?? (darkStages.contains(window) || boxes.contains { darkStages.contains($0) } ? darkAppearance : nil)
+        return (controllers(in: window).last as? LoomScreenModal)?.presentation ?? (isStage(window) ? darkAppearance : nil)
     }
     static func baseContext(_ controller: ModalPresentable, tokens: LoomRecord = [:], container: Value? = nil) -> LoomUIContext {
         var context = baseContext((controller as? LoomScreenModal)?.presentation ?? presentation)
