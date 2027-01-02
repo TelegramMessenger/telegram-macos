@@ -37,51 +37,96 @@ impl SubjectSticker {
             return;
         }
         let mut ring = vec![0_u8; WINDOW * width];
+        let mut dirty = [false; WINDOW];
         let mut buf_a = vec![0_u8; width + PAD * 2];
         let mut buf_b = vec![0_u8; width + PAD * 2];
+        let mut out_slot = 0_usize;
+        let mut y_slot = 0_usize;
         for y in 0..height {
             let row = &pixels[y * bytes_per_row..y * bytes_per_row + width * 4];
             let mut any_nonzero: u8 = 0;
-            for (dst, px) in buf_a[PAD..PAD + width].iter_mut().zip(row.chunks_exact(4)) {
+            for (dst, px) in buf_a[PAD..PAD + width].iter_mut().zip(row.as_chunks::<4>().0) {
                 let a = px[3];
                 *dst = a;
                 any_nonzero |= a;
             }
             if any_nonzero != 0 {
-                scatter(&mut ring, width, height, y, &buf_a[PAD..PAD + width], &[-10, 10]);
+                scatter_pair(&mut ring, &mut dirty, width, height, y, y_slot, &buf_a[PAD..PAD + width], 10);
                 widen1(&buf_a, &mut buf_b, width);
                 widen1(&buf_b, &mut buf_a, width);
                 widen2(&buf_a, &mut buf_b, width);
-                scatter(&mut ring, width, height, y, &buf_b[PAD..PAD + width], &[-9, 9]);
+                scatter_pair(&mut ring, &mut dirty, width, height, y, y_slot, &buf_b[PAD..PAD + width], 9);
                 widen2(&buf_b, &mut buf_a, width);
-                scatter(&mut ring, width, height, y, &buf_a[PAD..PAD + width], &[-8, 8]);
+                scatter_pair(&mut ring, &mut dirty, width, height, y, y_slot, &buf_a[PAD..PAD + width], 8);
                 widen1(&buf_a, &mut buf_b, width);
-                scatter(&mut ring, width, height, y, &buf_b[PAD..PAD + width], &[-7, 7]);
+                scatter_pair(&mut ring, &mut dirty, width, height, y, y_slot, &buf_b[PAD..PAD + width], 7);
                 widen1(&buf_b, &mut buf_a, width);
-                scatter(&mut ring, width, height, y, &buf_a[PAD..PAD + width], &[-6, -5, 5, 6]);
+                scatter_pair(&mut ring, &mut dirty, width, height, y, y_slot, &buf_a[PAD..PAD + width], 6);
+                scatter_pair(&mut ring, &mut dirty, width, height, y, y_slot, &buf_a[PAD..PAD + width], 5);
                 widen1(&buf_a, &mut buf_b, width);
-                scatter(&mut ring, width, height, y, &buf_b[PAD..PAD + width], &[-4, -3, -2, -1, 1, 2, 3, 4]);
+                scatter_pair(&mut ring, &mut dirty, width, height, y, y_slot, &buf_b[PAD..PAD + width], 4);
+                scatter_pair(&mut ring, &mut dirty, width, height, y, y_slot, &buf_b[PAD..PAD + width], 3);
+                scatter_pair(&mut ring, &mut dirty, width, height, y, y_slot, &buf_b[PAD..PAD + width], 2);
+                scatter_pair(&mut ring, &mut dirty, width, height, y, y_slot, &buf_b[PAD..PAD + width], 1);
                 widen1(&buf_b, &mut buf_a, width);
-                scatter(&mut ring, width, height, y, &buf_a[PAD..PAD + width], &[0]);
+                dirty[y_slot] = true;
+                let start = y_slot * width;
+                max_row(&mut ring[start..start + width], &buf_a[PAD..PAD + width]);
             }
             if y >= OUTLINE_RADIUS {
-                let out_y = y - OUTLINE_RADIUS;
-                let slot = (out_y % WINDOW) * width;
-                composite_row(
-                    &mut pixels[out_y * bytes_per_row..out_y * bytes_per_row + width * 4],
-                    &ring[slot..slot + width],
-                );
-                ring[slot..slot + width].fill(0);
+                if dirty[out_slot] {
+                    let out_y = y - OUTLINE_RADIUS;
+                    let start = out_slot * width;
+                    composite_row(
+                        &mut pixels[out_y * bytes_per_row..out_y * bytes_per_row + width * 4],
+                        &ring[start..start + width],
+                    );
+                    ring[start..start + width].fill(0);
+                    dirty[out_slot] = false;
+                }
+                out_slot += 1;
+                if out_slot == WINDOW {
+                    out_slot = 0;
+                }
+            }
+            y_slot += 1;
+            if y_slot == WINDOW {
+                y_slot = 0;
             }
         }
         let flush_start = height.saturating_sub(OUTLINE_RADIUS);
         for out_y in flush_start..height {
-            let slot = (out_y % WINDOW) * width;
-            composite_row(
-                &mut pixels[out_y * bytes_per_row..out_y * bytes_per_row + width * 4],
-                &ring[slot..slot + width],
-            );
+            if dirty[out_slot] {
+                let start = out_slot * width;
+                composite_row(
+                    &mut pixels[out_y * bytes_per_row..out_y * bytes_per_row + width * 4],
+                    &ring[start..start + width],
+                );
+            }
+            out_slot += 1;
+            if out_slot == WINDOW {
+                out_slot = 0;
+            }
         }
+    }
+}
+
+#[inline(always)]
+fn ring_slot(y_slot: usize, dy: isize) -> usize {
+    let slot = y_slot as isize + dy;
+    if slot < 0 {
+        (slot + WINDOW as isize) as usize
+    } else if slot >= WINDOW as isize {
+        (slot - WINDOW as isize) as usize
+    } else {
+        slot as usize
+    }
+}
+
+#[inline(always)]
+fn max_row(dst: &mut [u8], src: &[u8]) {
+    for (d, &a) in dst.iter_mut().zip(src) {
+        *d = (*d).max(a);
     }
 }
 
@@ -91,8 +136,8 @@ fn widen1(src: &[u8], dst: &mut [u8], width: usize) {
     let mid = &src[PAD..PAD + width];
     let right = &src[PAD + 1..PAD + 1 + width];
     let out = &mut dst[PAD..PAD + width];
-    for i in 0..width {
-        out[i] = left[i].max(mid[i]).max(right[i]);
+    for (((o, &a), &b), &c) in out.iter_mut().zip(left).zip(mid).zip(right) {
+        *o = a.max(b).max(c);
     }
 }
 
@@ -102,39 +147,77 @@ fn widen2(src: &[u8], dst: &mut [u8], width: usize) {
     let mid = &src[PAD..PAD + width];
     let right = &src[PAD + 2..PAD + 2 + width];
     let out = &mut dst[PAD..PAD + width];
-    for i in 0..width {
-        out[i] = left[i].max(mid[i]).max(right[i]);
+    for (((o, &a), &b), &c) in out.iter_mut().zip(left).zip(mid).zip(right) {
+        *o = a.max(b).max(c);
     }
 }
 
 #[inline(always)]
-fn scatter(ring: &mut [u8], width: usize, height: usize, y: usize, alpha: &[u8], offsets: &[isize]) {
+fn scatter_pair(
+    ring: &mut [u8],
+    dirty: &mut [bool; WINDOW],
+    width: usize,
+    height: usize,
+    y: usize,
+    y_slot: usize,
+    src: &[u8],
+    distance: isize,
+) {
+    let dist = distance as usize;
+    if y >= dist && y + dist < height {
+        let s0 = ring_slot(y_slot, -distance);
+        let s1 = ring_slot(y_slot, distance);
+        dirty[s0] = true;
+        dirty[s1] = true;
+        let (lo, hi) = if s0 < s1 { (s0, s1) } else { (s1, s0) };
+        let (part_lo, part_hi) = ring.split_at_mut(hi * width);
+        let d0 = &mut part_lo[lo * width..(lo + 1) * width];
+        let d1 = &mut part_hi[..width];
+        for ((a, b), &v) in d0.iter_mut().zip(d1).zip(src) {
+            *a = (*a).max(v);
+            *b = (*b).max(v);
+        }
+        return;
+    }
     let y_i = y as isize;
     let h_i = height as isize;
-    for &dy in offsets {
+    for dy in [-distance, distance] {
         let target = y_i + dy;
         if target >= 0 && target < h_i {
-            let start = ((target as usize) % WINDOW) * width;
-            let dst = &mut ring[start..start + width];
-            for i in 0..width {
-                dst[i] = dst[i].max(alpha[i]);
-            }
+            let slot = ring_slot(y_slot, dy);
+            dirty[slot] = true;
+            let start = slot * width;
+            max_row(&mut ring[start..start + width], src);
         }
     }
 }
 
 #[inline(always)]
 fn composite_row(row: &mut [u8], dilated: &[u8]) {
-    for (px, &d) in row.chunks_exact_mut(4).zip(dilated.iter()) {
-        if d == 0 {
+    let (pixels, _) = row.as_chunks_mut::<4>();
+    let (p_chunks, p_rem) = pixels.as_chunks_mut::<8>();
+    let (d_chunks, d_rem) = dilated.as_chunks::<8>();
+    for (ps, ds) in p_chunks.iter_mut().zip(d_chunks) {
+        if u64::from_ne_bytes(*ds) == 0 {
             continue;
         }
+        if (ps[0][3] & ps[1][3] & ps[2][3] & ps[3][3] & ps[4][3] & ps[5][3] & ps[6][3] & ps[7][3]) == 255 {
+            continue;
+        }
+        for (px, &d) in ps.iter_mut().zip(ds) {
+            let a = px[3];
+            let x = u16::from(d) * (255 - u16::from(a)) + 127;
+            let border = ((x + 1 + (x >> 8)) >> 8) as u8;
+            px[0] = px[0].saturating_add(border);
+            px[1] = px[1].saturating_add(border);
+            px[2] = px[2].saturating_add(border);
+            px[3] = a.saturating_add(border);
+        }
+    }
+    for (px, &d) in p_rem.iter_mut().zip(d_rem) {
         let a = px[3];
-        let x = u32::from(d) * (255 - u32::from(a)) + 127;
+        let x = u16::from(d) * (255 - u16::from(a)) + 127;
         let border = ((x + 1 + (x >> 8)) >> 8) as u8;
-        if border == 0 {
-            continue;
-        }
         px[0] = px[0].saturating_add(border);
         px[1] = px[1].saturating_add(border);
         px[2] = px[2].saturating_add(border);
