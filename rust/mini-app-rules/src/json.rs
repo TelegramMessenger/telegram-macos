@@ -1,10 +1,13 @@
 pub use crate::number::Number;
 use crate::order;
-use crate::text::script_string;
+use crate::text::push_script_string;
+use std::borrow::Cow;
 use std::collections::HashMap;
 use telegram_characters::canonical;
 
 const DEPTH_LIMIT: usize = 512;
+const MOST_COMPARED_KEYS: usize = 8;
+const MOST_LINEAR_KEYS: usize = 8;
 
 #[derive(Debug)]
 pub enum Json {
@@ -88,7 +91,7 @@ impl Json {
             Self::Null => out.push_str("null"),
             Self::Bool(value) => out.push_str(if *value { "true" } else { "false" }),
             Self::Number(value) => value.write(out),
-            Self::String(value) => out.push_str(&script_string(value)),
+            Self::String(value) => push_script_string(out, value),
             Self::Array(items) => {
                 out.push('[');
                 for (at, item) in items.iter().enumerate() {
@@ -100,14 +103,26 @@ impl Json {
                 out.push(']');
             }
             Self::Object(pairs) => {
-                let mut sorted: Vec<_> = pairs.iter().map(|(key, value)| (order::key(key), key, value)).collect();
-                sorted.sort_unstable_by(|left, right| left.0.cmp(&right.0));
+                if let [(key, value)] = pairs.as_slice() {
+                    out.push('{');
+                    push_script_string(out, key);
+                    out.push(':');
+                    value.write(out);
+                    out.push('}');
+                    return;
+                }
+                let mut sorted: Vec<&(String, Json)> = pairs.iter().collect();
+                if pairs.len() <= MOST_COMPARED_KEYS {
+                    sorted.sort_unstable_by(|left, right| order::compare(&left.0, &right.0));
+                } else {
+                    sorted.sort_by_cached_key(|pair| order::key(&pair.0));
+                }
                 out.push('{');
-                for (at, (_, key, value)) in sorted.into_iter().enumerate() {
+                for (at, (key, value)) in sorted.into_iter().map(|pair| (&pair.0, &pair.1)).enumerate() {
                     if at > 0 {
                         out.push(',');
                     }
-                    out.push_str(&script_string(key));
+                    push_script_string(out, key);
                     out.push(':');
                     value.write(out);
                 }
@@ -129,7 +144,7 @@ pub fn parse(bytes: &[u8]) -> Option<Json> {
     (parser.at == text.len() && value.is_finite()).then_some(value)
 }
 
-fn decoded(bytes: &[u8]) -> Option<String> {
+fn decoded(bytes: &[u8]) -> Option<Cow<'_, str>> {
     let (width, big, skip) = match bytes {
         [0, 0, 0xfe, 0xff, ..] => (4, true, 4),
         [0xff, 0xfe, 0, 0, ..] => (4, false, 4),
@@ -144,16 +159,16 @@ fn decoded(bytes: &[u8]) -> Option<String> {
     };
     let body = bytes.get(skip..)?;
     if width == 1 {
-        return std::str::from_utf8(body).ok().map(str::to_owned);
+        return std::str::from_utf8(body).ok().map(Cow::Borrowed);
     }
     let units = body.chunks_exact(width).map(|chunk| {
         let join = |value: u32, byte: &u8| (value << 8) | u32::from(*byte);
         if big { chunk.iter().fold(0, join) } else { chunk.iter().rev().fold(0, join) }
     });
     if width == 4 {
-        return units.map(char::from_u32).collect();
+        return units.map(char::from_u32).collect::<Option<String>>().map(Cow::Owned);
     }
-    char::decode_utf16(units.map(|unit| unit as u16)).collect::<Result<_, _>>().ok()
+    char::decode_utf16(units.map(|unit| unit as u16)).collect::<Result<String, _>>().ok().map(Cow::Owned)
 }
 
 struct Parser<'a> {
@@ -247,7 +262,8 @@ impl Parser<'_> {
     fn object(&mut self, depth: usize) -> Option<Json> {
         self.at += 1;
         let mut pairs: Vec<(String, Json)> = Vec::new();
-        let mut places = HashMap::new();
+        let mut canonical_keys: Vec<Option<String>> = Vec::new();
+        let mut places: Option<HashMap<String, usize>> = None;
         loop {
             self.space();
             if self.take(b'}') {
@@ -262,7 +278,32 @@ impl Parser<'_> {
                 return None;
             }
             let value = self.value(depth)?;
-            let place = *places.entry(canonical(&key).into_owned()).or_insert(pairs.len());
+            let wanted = canonical(&key);
+            let place = if let Some(places) = &mut places {
+                *places.entry(wanted.clone().into_owned()).or_insert(pairs.len())
+            } else {
+                let found = (0..pairs.len()).find(|&at| match &canonical_keys[at] {
+                    Some(own) => *own == *wanted,
+                    None => pairs[at].0 == *wanted,
+                });
+                found.unwrap_or(pairs.len())
+            };
+            if place == pairs.len() && places.is_none() {
+                let owned = match wanted {
+                    Cow::Borrowed(_) => None,
+                    Cow::Owned(text) => Some(text),
+                };
+                if pairs.len() >= MOST_LINEAR_KEYS {
+                    let mut map: HashMap<String, usize> = HashMap::with_capacity(pairs.len() * 4);
+                    for (at, (own, pair)) in canonical_keys.drain(..).zip(&pairs).enumerate() {
+                        map.insert(own.unwrap_or_else(|| pair.0.clone()), at);
+                    }
+                    map.insert(owned.unwrap_or_else(|| key.clone()), pairs.len());
+                    places = Some(map);
+                } else {
+                    canonical_keys.push(owned);
+                }
+            }
             match pairs.get_mut(place) {
                 Some(pair) => pair.1 = value,
                 None => pairs.push((key, value)),

@@ -51,3 +51,48 @@ pub fn key(text: &str) -> Key<'_> {
 thread_local! {
     pub static STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
+
+/// The order of `key(left)` and `key(right)`, found without building either key.
+pub fn compare(left: &str, right: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    let (mut left_units, mut right_units) = (Units(left), Units(right));
+    let mut variants = Ordering::Equal;
+    loop {
+        match (left_units.next(), right_units.next()) {
+            (None, None) => return variants.then_with(|| left.cmp(right)),
+            (None, Some(_)) => return Ordering::Less,
+            (Some(_), None) => return Ordering::Greater,
+            (Some((a, a_variant)), Some((b, b_variant))) => {
+                let order = a.cmp(&b);
+                if order != Ordering::Equal {
+                    return order;
+                }
+                if variants == Ordering::Equal {
+                    variants = a_variant.cmp(&b_variant);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn comparing_keys_agrees_with_building_them() {
+        let parts = ["a", "B", "b", "10", "9", "09", "\u{e9}", "e\u{301}", "z/y", "a b", "A", "_x", "\u{65e5}", "", "\n", "7", "007"];
+        let mut words = Vec::new();
+        for first in parts {
+            for second in parts {
+                words.push(format!("{first}{second}"));
+                words.push(format!("{first}{second}{first}"));
+            }
+        }
+        for left in &words {
+            for right in &words {
+                assert_eq!(compare(left, right), key(left).cmp(&key(right)), "{left:?} against {right:?}");
+            }
+        }
+    }
+}
