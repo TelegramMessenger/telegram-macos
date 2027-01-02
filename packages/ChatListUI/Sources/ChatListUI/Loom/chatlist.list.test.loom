@@ -570,6 +570,16 @@ test "open the only bid for its recipient" {
     expect(!openingAuction)
 }
 
+test "the View button of an auction that does not open says so and works again" {
+    scenario("silentBid")
+    tap("bid-view")
+    advance(30100)
+    expect(!openingAuction)
+    expectCall("ui.info", count: 1)
+    tap("bid-view")
+    expectCall("navigate.giftAuction", count: 2)
+}
+
 test "multiple bids open the active list" {
     scenario("manyBids")
     tap("bid-view")
