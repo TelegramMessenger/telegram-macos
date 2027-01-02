@@ -152,9 +152,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
                 continue;
             }
             let is_link = tag.name.element == Element::A && tag.target == Target::Unchanged;
-            if key.eq_ignore_ascii_case(b"class") && matches!(tag.name.element, Element::Ol | Element::Li) {
-                is_numbered_code |= super::numbered::is_code_number(tag.name.element, &decoded(value));
-            } else if is_link && key.eq_ignore_ascii_case(b"href") {
+            if is_link && key.eq_ignore_ascii_case(b"href") {
                 tag.target = Target::To(self.link(value, links));
             } else if tag.alt.is_none()
                 && key.eq_ignore_ascii_case(b"alt")
@@ -201,7 +199,11 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
             } else if css.is_none() && key.eq_ignore_ascii_case(b"style") {
                 css = Some(value);
             } else if key.eq_ignore_ascii_case(b"class") {
-                for class in decoded(value).split(|&byte| is_space(byte)) {
+                let classes = decoded(value);
+                if matches!(tag.name.element, Element::Ol | Element::Li) {
+                    is_numbered_code |= super::numbered::is_code_number(tag.name.element, &classes);
+                }
+                for class in classes.split(|&byte| is_space(byte)) {
                     is_extra_copy |= is_extra_copy_class(class);
                     task_class |= class == b"task-list-item";
                     if tag.name.element == Element::Li
