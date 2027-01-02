@@ -12,23 +12,16 @@ public typealias RemoteAnimationManifest = LocalAnimationsCore.RemoteAnimationMa
 extension RemoteAnimationManifest {
     static func readCatalog(from data: Data) -> (channelPeerId: EnginePeer.Id?, username: String, entries: [String: Entry])? {
         let input = Array(data)
-        guard let raw = telegram_animation_catalog_read(0, input, input.count).bytes, raw.count >= 17 else { return nil }
-        var offset = 1
-        func u32() -> Int { defer { offset += 4 }; return Int(raw[offset]) | Int(raw[offset + 1]) << 8 | Int(raw[offset + 2]) << 16 | Int(raw[offset + 3]) << 24 }
-        func i64() -> Int64 {
-            var bits: UInt64 = 0
-            for shift in 0 ..< 8 { bits |= UInt64(raw[offset + shift]) << (shift * 8) }
-            offset += 8
-            return Int64(bitPattern: bits)
-        }
-        func str() -> String { let count = u32(); defer { offset += count }; return String(decoding: raw[offset ..< offset + count], as: UTF8.self) }
-        let channelId = i64()
-        let peerId = raw[0] != 0 ? EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: EnginePeer.Id.Id._internalFromInt64Value(channelId)) : nil
-        let username = str(), count = u32()
+        guard let raw = telegram_animation_catalog_read(0, input, input.count).bytes else { return nil }
+        var reader = TelegramRustReader(raw)
+        guard let hasChannel = reader.u8(), let channelId = reader.word(Int64.self),
+              let username = reader.string(), let count = reader.items(of: 28) else { return nil }
+        let peerId = hasChannel != 0 ? EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: EnginePeer.Id.Id._internalFromInt64Value(channelId)) : nil
         var entries = [String: Entry](minimumCapacity: count)
         for _ in 0 ..< count {
-            let key = str(), name = str(), ext = str(), sha256 = str(), size = i64()
-            entries[key] = Entry(name: name, ext: ext, sha256: sha256, size: size, remote: true, messageId: Int32(bitPattern: UInt32(truncatingIfNeeded: u32())))
+            guard let key = reader.string(), let name = reader.string(), let ext = reader.string(),
+                  let sha256 = reader.string(), let size = reader.word(Int64.self), let messageId = reader.word(Int32.self) else { return nil }
+            entries[key] = Entry(name: name, ext: ext, sha256: sha256, size: size, remote: true, messageId: messageId)
         }
         return (peerId, username, entries)
     }
