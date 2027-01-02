@@ -359,6 +359,10 @@ impl<'a> Lexer<'a> {
 
     fn dictionary(&mut self, depth: usize) -> Option<Object<'a>> {
         self.at += 2;
+        self.skip_space();
+        if self.starts(b"<<") && !self.bytes[self.at + 2..].trim_ascii_start().starts_with(b">>") {
+            self.at += 2;
+        }
         let mut pairs = Vec::new();
         while let Some(key) = self.read(depth + 1) {
             let Object::Name(key) = key else {
