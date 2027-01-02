@@ -18,6 +18,7 @@ state stopRevision = 0
 state stopping = false
 state stopAttempt = 0
 state pollArmed = false
+state detailDeadline = nil
 state detail = nil
 state stepCount = 0
 state error = nil
@@ -30,8 +31,28 @@ func resultText() = detail != nil && currentTask().status != "running" ? current
 
 func taskError(failure) = failure == nil ? nil : localAgentErrorText(failure)
 
+func watchDetail() {
+    detailDeadline.cancel()
+    detailDeadline = after(saveReplyTimeout / 1000) {
+        detailDeadline = nil
+        error = refusal("timeout")
+    }
+}
+
+func refreshDetail() {
+    pollArmed = false
+    revision += 1
+    watchDetail()
+}
+
+on appear() {
+    if reply == nil && detail == nil && error == nil { watchDetail() }
+}
+
 on change(name) {
     if name == "reply" && reply.revision == revision {
+        detailDeadline.cancel()
+        detailDeadline = nil
         error = taskError(reply.error)
         if reply.detail != nil {
             detail = reply.detail
@@ -39,13 +60,16 @@ on change(name) {
         }
         pollArmed = currentTask().status == "running" && (reply.detail != nil || reply.error.kind == "transport")
     }
-    if name == "poll" && poll == 1 && pollArmed {
-        pollArmed = false
-        revision += 1
-    }
+    if name == "poll" && poll == 1 && pollArmed { refreshDetail() }
 }
 
+func canReload() = error != nil && !pollArmed && detailDeadline == nil
+
 on open(id) {
+    if id == "retry-detail" && canReload() {
+        error = nil
+        refreshDetail()
+    }
     if id == "task-action" && !stopping {
         if currentTask().status == "running" {
             stopping = true
@@ -53,7 +77,7 @@ on open(id) {
             let asked = stopAttempt
             after(saveReplyTimeout / 1000) { emit("stopOverdue", asked) }
             ai.stopTask("stopResult")
-        } else {
+        } else if detail != nil {
             ui.done(currentTask())
         }
     }
@@ -71,9 +95,8 @@ on stopResult(failure) {
     stopAttempt += 1
     stopping = false
     if failure == nil {
-        pollArmed = false
         stopRevision += 1
-        revision += 1
+        refreshDetail()
     } else {
         ui.info(taskError(failure))
     }
@@ -158,12 +181,15 @@ FillPage(bottom: detail != nil ? 20 : 0, sections: [
         if s.id == "task" {
             Card {
                 TaskHeader(task: currentTask())
-                RowSeparator().margin(top: -1)
-                ActionRow(title: l10n(running() ? "AIAssistant.TaskController.StopTask" : "AIAssistant.TaskController.RetryTask"), id: "task-action", color: running() ? "red" : "accent")
+                if running() || detail != nil {
+                    RowSeparator().margin(top: -1)
+                    ActionRow(title: l10n(running() ? "AIAssistant.TaskController.StopTask" : "AIAssistant.TaskController.RetryTask"), id: "task-action", color: running() ? "red" : "accent")
+                }
             }
         } else if s.id == "status" {
             if error != nil {
                 Label(text: error, role: .caption, tone: .destructive).padding(leading: headerInset, top: 4, bottom: 7, trailing: infoInset).id("task-error")
+                if canReload() { ActionRow(title: l10n("AppDelegate.TryAgain"), id: "retry-detail") }
             } else {
                 LoadingRow(height: 100).id("task-loading")
             }

@@ -13,6 +13,37 @@ test "stop reports agent errors and refreshes after successful retry" {
     expectCall("ai.stopTask", args: ["stopResult"], count: 2)
 }
 
+test "retrying details for a finished placeholder never runs the task again" {
+    scenario("loading")
+    set(initialTask: [...initialTask, "status": "finished"], reply: ["revision": 0, "error": ["kind": "transport", "message": "offline"]])
+    handle("change", args: ["reply"])
+    handle("open", args: ["task-action"])
+    expectCall("ui.done", count: 0)
+    expect(element("retry-detail").exists && !element("task-action").exists)
+    tap("retry-detail")
+    handle("open", args: ["retry-detail"])
+    expectCall("ai.taskDetail", args: [1], count: 1)
+    expect(revision == 1 && element("task-loading").exists)
+    set(reply: ["revision": 0, "error": ["kind": "unavailable"]])
+    handle("change", args: ["reply"])
+    expect(error == nil)
+    set(reply: ["revision": 1, "detail": ["task": initialTask, "transcript": [], "prompt": "Summary"]])
+    handle("change", args: ["reply"])
+    expect(!element("task-error").exists && element("task-action").exists)
+    handle("open", args: ["task-action"])
+    expectCall("ui.done", args: [initialTask], count: 1)
+}
+
+test "a missing task reply can be refreshed without stopping the task" {
+    scenario("loading")
+    handle("appear")
+    advance(30000)
+    expect(element("retry-detail").exists && !element("task-loading").exists)
+    tap("retry-detail")
+    expectCall("ai.stopTask", count: 0)
+    expectCall("ai.taskDetail", args: [1], count: 1)
+}
+
 test "a refresh failure stays visible with the last task transcript" {
     set(reply: ["revision": 0, "detail": nil, "error": ["kind": "transport", "message": "offline"]])
     handle("change", args: ["reply"])
