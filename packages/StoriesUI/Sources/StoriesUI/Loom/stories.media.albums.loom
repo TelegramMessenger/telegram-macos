@@ -7,6 +7,7 @@ meta acceptsFocus = false
 
 state data = ["folders": [], "selected": -1, "access": false, "albumsLimit": 16, "hasAddress": false, "ink": nil] from stories.mediaPanel()
 state pending = nil
+state dragged = nil
 state mutation = nil from stories.mediaPending()
 
 func moved(l, from, to) = from < to ? slice(l, 0, from) + slice(l, from + 1, to + 1) + [l[from]] + slice(l, to + 1, count(l)) : slice(l, 0, to) + [l[from]] + slice(l, to, from) + slice(l, from + 1, count(l))
@@ -20,7 +21,8 @@ func chipPending(id) = mutation != nil && mutation.story == nil && mutation.albu
 func albumChips(folders, selected) = count(folders) == 0 ? [] :
     [["id": -1, "kind": "all", "title": "", "selected": selected == -1]] +
     map(folders, folder => [...folder, "kind": "album", "selected": folder.id == selected])
-func collections() = albumChips(data.folders, data.selected)
+func folderOrder() = dragged != nil && mutation?.action == "reorderAlbums" ? dragged : data.folders
+func collections() = albumChips(folderOrder(), data.selected)
 func canAddAlbum() = data.access && count(filter(collections(), c => c.kind == "album")) < data.albumsLimit
 func chips() = count(collections()) > 0 && canAddAlbum()
     ? collections() + [["id": -2, "kind": "add", "title": "", "selected": false]]
@@ -113,7 +115,7 @@ StoryAlbumBar(ink: data.ink ?? "text", fill: data.ink != nil ? color(data.ink, o
                         let list = chips()
                         let source = list[from]
                         let target = list[to]
-                        data["folders"] = filter(moved(list, from, to), c => c.kind == "album")
+                        dragged = filter(moved(list, from, to), c => c.kind == "album")
                         stories.mediaReorderAlbums(source.id, target.id)
                     }
                 }
