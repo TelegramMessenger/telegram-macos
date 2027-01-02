@@ -1,5 +1,6 @@
 use crate::{Kind, Mark, whitespace};
 use std::borrow::Cow;
+use std::ops::Range;
 use telegram_draft_marks::{Match, scan};
 
 pub(super) fn accepts(found: &Match, groups: &[&[Mark]]) -> bool {
@@ -68,6 +69,37 @@ fn language(found: &mut Match, text: &[u16]) -> String {
     language
 }
 
+fn write_styled(
+    text: &[u16],
+    body: Range<usize>,
+    outer: &[Kind],
+    first: usize,
+    output: &mut Vec<u16>,
+    marks: &mut Vec<Mark>,
+) {
+    let mut copied = body.start;
+    for mut found in scan(&text[body.clone()]) {
+        for range in [&mut found.full, &mut found.body] {
+            *range = body.start + range.start..body.start + range.end;
+        }
+        if outer.contains(&found.kind) || matches!(found.kind, Kind::Code | Kind::Pre) {
+            continue;
+        }
+        output.extend_from_slice(&text[copied..found.full.start]);
+        copied = found.full.end;
+        let start = (output.len() - first) as isize;
+        let outer = [outer, &[found.kind]].concat();
+        write_styled(text, found.body, &outer, first, output, marks);
+        marks.push(Mark {
+            start,
+            end: (output.len() - first) as isize,
+            payload: 0,
+            kind: found.kind,
+        });
+    }
+    output.extend_from_slice(&text[copied..body.end]);
+}
+
 pub(super) fn apply(
     text: &[u16],
     local: &[Mark],
@@ -75,8 +107,8 @@ pub(super) fn apply(
     languages: &mut Vec<Cow<str>>,
     marks: &mut Vec<Mark>,
 ) {
+    let first = output.len();
     let mut copied = 0;
-    let mut removed = 0;
     let mut edits = Vec::new();
     let groups: Vec<_> = local.chunk_by(|a, b| a.kind == b.kind).collect();
     for mut found in scan(text) {
@@ -90,20 +122,24 @@ pub(super) fn apply(
             0
         };
         output.extend_from_slice(&text[copied..found.full.start]);
-        output.extend_from_slice(&text[found.body.clone()]);
         copied = found.full.end;
-        let start = (found.full.start - removed) as isize;
+        let start = output.len() - first;
+        if matches!(found.kind, Kind::Code | Kind::Pre) {
+            output.extend_from_slice(&text[found.body]);
+        } else {
+            write_styled(text, found.body, &[found.kind], first, output, marks);
+        }
+        let end = output.len() - first;
         marks.push(Mark {
-            start,
-            end: start + found.body.len() as isize,
+            start: start as isize,
+            end: end as isize,
             payload,
             kind: found.kind,
         });
-        removed += found.full.len() - found.body.len();
         if !local.is_empty() {
             edits.push((
                 found.full.start as isize..found.full.end as isize,
-                removed as isize,
+                (copied - end) as isize,
             ));
         }
     }
