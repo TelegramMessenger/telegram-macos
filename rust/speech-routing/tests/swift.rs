@@ -1,6 +1,6 @@
 mod support;
 
-use telegram_speech_routing::{Routing, Verdict, language_code, speech_only};
+use telegram_speech_routing::{CaptionSelection, Routing, Verdict, language_code, speech_only};
 
 #[test]
 fn the_answers_of_swift_are_repeated() {
@@ -64,4 +64,20 @@ fn language_choices_keep_spelling_aliases_and_preference_order() {
     assert_eq!(resolve(&["no"], &codes, &[("no", "NN")], |_| String::new()), ["nn"]);
     assert_eq!(language_code("___ENG-US").as_deref(), Some("eng"));
     assert_eq!(language_code("es-ñ"), None);
+}
+
+#[test]
+fn a_change_of_the_caption_language_needs_supported_evidence() {
+    let groups = vec![("a".into(), vec!["no".into()]), ("b".into(), vec!["en".into()])];
+    let routing = Routing::new(groups, vec!["a".into()], vec![]).unwrap();
+    let initial = routing.caption_route("nb-NO").unwrap();
+    assert_eq!(routing.starting_captions(&["en", "nn_NO"]).as_ref(), Some(&initial));
+    let mut selection = CaptionSelection::default();
+    for (code, speech_seconds, language) in
+        [("en", 1.0, None), ("sk", 1.4, None), ("en", 3.0, Some("en")), ("no", 7.0, Some("no"))]
+    {
+        let verdict = Verdict { probabilities: &[(code, 0.95)], speech_seconds };
+        let route = selection.route(verdict, Some("no"), &initial, &routing, true);
+        assert_eq!(route.as_ref().map(|route| &route.languages[0][..]), language, "{code} for {speech_seconds} s");
+    }
 }

@@ -1302,6 +1302,10 @@ version = "0.1.0"
 [[package]]
 name = "telegram-speech-routing"
 version = "0.1.0"
+dependencies = [
+ "telegram-caption-wire",
+ "telegram-characters",
+]
 
 [[package]]
 name = "telegram-sticker-colors"
