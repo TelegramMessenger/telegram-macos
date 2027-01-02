@@ -1,8 +1,53 @@
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 use telegram_characters::{canonical, cluster_end};
 
 const LIMIT: usize = 5000;
 const SLACK: usize = 500;
+
+/// Multiply-rotate hasher over eight-byte words for the identity index of one `restore` call.
+#[derive(Default)]
+struct IdentityHasher(u64);
+
+impl IdentityHasher {
+    #[inline(always)]
+    fn add(&mut self, word: u64) {
+        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+}
+
+impl Hasher for IdentityHasher {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        let (words, tail) = bytes.as_chunks::<8>();
+        for &word in words {
+            self.add(u64::from_le_bytes(word));
+        }
+        if !tail.is_empty() {
+            self.add(if let Some(last) = bytes.last_chunk::<8>() {
+                u64::from_le_bytes(*last)
+            } else if tail.len() >= 4 {
+                let (low, high) = (tail.first_chunk::<4>(), tail.last_chunk::<4>());
+                u64::from(u32::from_le_bytes(*low.unwrap()))
+                    | u64::from(u32::from_le_bytes(*high.unwrap())) << 32
+            } else {
+                u64::from(tail[0])
+                    | u64::from(tail[tail.len() / 2]) << 8
+                    | u64::from(tail[tail.len() - 1]) << 16
+            });
+        }
+    }
+
+    #[inline]
+    fn write_u8(&mut self, value: u8) {
+        self.add(u64::from(value));
+    }
+
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0.rotate_left(26)
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum State {
@@ -66,7 +111,10 @@ pub fn restore<'a>(data: &'a [u8], live: &[Mark<'a>]) -> Option<Vec<Mark<'a>>> {
     if entries.is_empty() {
         return None;
     }
-    let mut positions = HashMap::with_capacity(entries.len() + live.len());
+    let mut positions = HashMap::with_capacity_and_hasher(
+        entries.len() + live.len(),
+        BuildHasherDefault::<IdentityHasher>::default(),
+    );
     let mut result: Vec<Mark<'a>> = Vec::with_capacity(entries.len() + live.len());
     for mark in entries.into_iter().rev().chain(live.iter().copied()) {
         let index = *positions
