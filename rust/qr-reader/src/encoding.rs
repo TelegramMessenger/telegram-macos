@@ -22,6 +22,8 @@ pub enum Encoding {
     Utf8,
     Utf16,
     Utf16Le,
+    Utf32Be,
+    Utf32Le,
     Ascii,
     Named(Charset),
 }
@@ -1093,6 +1095,13 @@ pub fn decode(bytes: &[u8], encoding: Encoding) -> Option<String> {
         Encoding::Utf16Le => {
             let trimmed = bytes.strip_prefix(&[0xFF, 0xFE]).unwrap_or(bytes);
             String::from_utf8(utf16(trimmed, Order::Little)?).ok()
+        }
+        Encoding::Utf32Be | Encoding::Utf32Le => {
+            let (units, []) = bytes.as_chunks::<4>() else { return None };
+            let read = if encoding == Encoding::Utf32Be { u32::from_be_bytes } else { u32::from_le_bytes };
+            let mut scalars = units.iter().copied().map(read).peekable();
+            scalars.next_if_eq(&0xfeff);
+            scalars.map(char::from_u32).collect()
         }
         Encoding::Named(charset) => charset.decode(bytes),
         Encoding::Utf8 => {
