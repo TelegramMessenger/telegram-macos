@@ -1126,10 +1126,10 @@ final class PageWiringTests: WiringTestCase {
         weak var menu: LoomMenuHost? = showReactionMenu(top)
         menu?.options.onClose = { events.append("close") }
         LoomHostMotion.advance(to: LoomHostMotion.now() + 1)
-        XCTAssertTrue(bar.handle("artworkLoaded", [.string("c42")]))
+        XCTAssertTrue(bar.handleTaking("artworkLoaded", [.string("c42")]))
         bar.updateNow()
         let more = try XCTUnwrap(bar.pageRect(id: "showMore"))
-        XCTAssertTrue(bar.click(at: CGPoint(x: more.midX, y: more.midY)))
+        XCTAssertTrue((bar as! LoomView).click(at: CGPoint(x: more.midX, y: more.midY)))
         let source = try XCTUnwrap(expanded)
         let picker = ReactionsWindowController(context, peerId: context.peerId, selectedItems: [], react: { _, _ in })
         let page = try XCTUnwrap(LoomScreenController.live.allObjects.first { $0.screenId == "entertainment.emojies" })

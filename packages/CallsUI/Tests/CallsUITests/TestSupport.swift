@@ -184,8 +184,7 @@ extension LoomPageView {
             type == .leftMouseDown ? mouseDown(with: event) : mouseUp(with: event)
         }
         #else
-        perform(LoomInputEvent(kind: .pointerDown, point: point))
-        perform(LoomInputEvent(kind: .pointerUp, point: point))
+        try XCTUnwrap(self as? LoomView).click(at: point)
         #endif
     }
     func click(_ id: String) throws {

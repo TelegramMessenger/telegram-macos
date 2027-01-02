@@ -253,4 +253,16 @@ final class EditVideoExportTests: XCTestCase {
             XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
         }
     }
+
+    func testAFilmThatEndsEarlyIsFinishedWithTheFramesItHas() throws {
+        let image = try canvasBitmap(64, 64, opaque: true)
+        var shown = 0
+        let url = try XCTUnwrap(editImageCanvasWriteVideo(size: CGSize(width: 64, height: 64), frameCount: 60, isCancelled: { false }, prepare: { range in
+            let frames = Array(range.prefix(max(0, 15 - shown)))
+            shown += frames.count
+            return frames
+        }, render: { _ in image }))
+        defer { try? FileManager.default.removeItem(at: url) }
+        XCTAssertEqual(AVURLAsset(url: url).duration.seconds, 0.5, accuracy: 0.001)
+    }
 }

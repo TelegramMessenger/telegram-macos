@@ -41,7 +41,7 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
         var calls: [String] = []
         var started = 0
         private(set) var runtime: LoomRustSession!
-        private(set) var loomView: (any LoomPageView)!
+        private(set) var loomView: (any LoomPageView & LoomSecretFieldHost)!
         private(set) var input: PasscodeTestInput?
         private var window: FeatureTestWindow?
 
@@ -67,7 +67,7 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
             }
             #endif
             let window = FeatureTestWindow(CGSize(width: 400, height: 400))
-            loomView = LoomPlatformView.openPage(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 400, height: 400), trust: .app)
+            loomView = LoomPlatformView.openPage(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 400, height: 400), trust: .app) as? any LoomPageView & LoomSecretFieldHost
             window.contentView?.addSubview(loomView)
             self.window = window
             runtime = loomView.runtime
@@ -79,12 +79,12 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
                     self.model.perform(action, in: self.loomView)
                 }
             }
-            _ = loomView.handle("appear")
+            _ = loomView.handleTaking("appear")
             loomView.updateNow()
             #if !os(macOS)
             try attachInput()
             #endif
-            _ = loomView.focusField(id: "passcode")
+            _ = loomView.focusField(id: "passcode", selectAll: false)
         }
 
         #if !os(macOS)

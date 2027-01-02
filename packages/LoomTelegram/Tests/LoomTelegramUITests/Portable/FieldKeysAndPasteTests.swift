@@ -52,7 +52,7 @@ final class FieldKeysAndPasteTests: XCTestCase {
         super.tearDown()
     }
 
-    private func makeView(_ source: String = FieldKeysAndPasteTests.source, native: Bool = true) throws -> any LoomPageView {
+    private func makeView(_ source: String = FieldKeysAndPasteTests.source, native: Bool = true) throws -> LoomView {
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementAction("ui.pass") { _, call in (call.origin as? any LoomPageView)?.passEvent() }
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
@@ -65,7 +65,7 @@ final class FieldKeysAndPasteTests: XCTestCase {
         view.runtime.libraries = libraries
         window = makeTestWindow(showing: view)
         view.updateNow()
-        return view
+        return view as! LoomView
     }
 
     private func log(_ view: any LoomPageView) -> [String] {

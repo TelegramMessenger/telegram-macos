@@ -108,7 +108,7 @@ func dissolveImage(_ width: Int, _ height: Int) throws -> LoomPixelImage {
 }
 
 extension LoomPageView {
-    private func stageElement(_ id: String) throws -> Element { try XCTUnwrap(element(id: id), id) }
+    private func stageElement(_ id: String) throws -> Element { try XCTUnwrap(element(withId: id), id) }
 
     func stageFrame(_ id: String) throws -> CGRect { rect(of: try stageElement(id)) }
     func stageOpacity(_ id: String) throws -> Double { try stageElement(id).style.opacity }

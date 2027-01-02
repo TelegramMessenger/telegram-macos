@@ -1,4 +1,3 @@
-import Colors
 #if os(macOS)
 import ImageDecodeServer
 #endif
