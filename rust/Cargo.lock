@@ -1175,7 +1175,6 @@ dependencies = [
  "telegram-pdf",
  "telegram-pdf-writer",
  "telegram-photo-editing",
- "telegram-picture-compression",
  "telegram-picture-filters",
  "telegram-pixel-buffer",
  "telegram-plain-pictures",

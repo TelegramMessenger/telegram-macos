@@ -676,7 +676,7 @@ class SubmoduleTests(unittest.TestCase):
                     self.assertEqual(output.call_args_list, [mock.call("packages/Loom\nsubmodules/tlottie")] if needs else [])
 
     def test_bridge_runs_once_on_host_before_link_and_propagates_failure(self):
-        args = ["test-linux-parsers", "--prefix", "container", "ContentDigestTests", "BoundedInflateTests", "PictureCompressionTests"]
+        args = ["test-linux-parsers", "--prefix", "container", "ContentDigestTests", "BoundedInflateTests", "ZipArchiveTests"]
         with tempfile.TemporaryDirectory(prefix="source tree ") as folder, mock.patch("sys.argv", args), mock.patch("builtins.print"):
             root = Path(folder)
             crate = root / "packages/Loom/rust/bridge/Cargo.toml"
@@ -687,7 +687,7 @@ class SubmoduleTests(unittest.TestCase):
             crate.touch()
             (root / "submodules/tlottie/src").mkdir(parents=True)
             script = root / "rust/app/build.sh"
-            cases = [(args, False, ["bridge", "ContentDigestTests", "BoundedInflateTests", "PictureCompressionTests"]),
+            cases = [(args, False, ["bridge", "ContentDigestTests", "BoundedInflateTests", "ZipArchiveTests"]),
                      ([*args[:3], "DraftSavesTests", "AlbumGeometryTests"], False, ["DraftSavesTests", "bridge", "AlbumGeometryTests"]),
                      (args, True, ["bridge"]),
                      ([*args[:3], "ContentDigestTests", "TextDetectionTests"], False, ["bridge", "ContentDigestTests", "TextDetectionTests"]),
