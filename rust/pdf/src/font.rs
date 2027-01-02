@@ -580,7 +580,12 @@ impl<'a> Font<'a> {
         } else {
             self.metrics.width(character)
         };
-        let key = character | if map.is_unicode || map.is_mixed || self.unicode.is_some() { code << 24 } else { 0 };
+        let key = character
+            | if map.is_unicode || map.is_mixed || map.has_encoding() || self.unicode.is_some() {
+                code << 24
+            } else {
+                0
+            };
         let (advance, origin) = if self.is_vertical {
             let (step, top) = self.metrics.default_vertical;
             self.metrics.vertical.get(&character).copied().unwrap_or((step, [width / 2., top]))
