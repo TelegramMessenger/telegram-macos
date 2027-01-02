@@ -214,6 +214,24 @@ fn gradients_patterns_forms_and_transparency() {
 }
 
 #[test]
+fn a_pattern_inside_a_soft_mask_is_placed_by_the_mask_form() {
+    let gray = [(
+        "<</Subtype/Form/BBox[0 0 400 200]/Group<</S/Transparency/CS/DeviceGray>>/Resources<</Pattern<</P<</PatternType 2/Matrix[10 0 0 10 0 0]/Shading<</ShadingType 2/ColorSpace/DeviceGray/Coords[0 0 40 0]/Function<</FunctionType 2/Domain[0 1]/C0[1]/C1[0]/N 1>>>>>>>>>>>>",
+        Some(b"/Pattern cs /P scn 0 0 400 200 re f".as_slice()),
+    )];
+    let data = file(
+        ".1 0 0 .1 0 0 cm /G gs 1 0 0 rg 0 0 400 200 re f",
+        "/ExtGState<</G<</SMask<</S/Luminosity/G 5 0 R>>>>>>",
+        "",
+        &gray,
+        40,
+        20,
+        "",
+    );
+    check(&data, &[(0, 10, [255, 3, 3, 255]), (20, 10, [255, 131, 131, 255]), (39, 10, [255, 252, 252, 255])], 3);
+}
+
+#[test]
 fn text_is_drawn_and_read() {
     let fonts = "/Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding/FirstChar 65/Widths[1000 1000 1000]>>>>";
     let data = file("1 0 0 rg BT /F 10 Tf 0 10 Td (AB) Tj 0 -10 Td [(A) -1000 (C)] TJ ET", fonts, "", &[], 40, 20, "");
