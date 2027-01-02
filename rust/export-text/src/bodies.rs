@@ -569,7 +569,10 @@ fn has_scheme(url: &str) -> bool {
         s.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
             && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.'))
     });
-    scheme || url.starts_with("mailto:") || url.starts_with("tel:")
+    let starts = |prefix: &str| {
+        url.as_bytes().get(..prefix.len()).is_some_and(|start| start.eq_ignore_ascii_case(prefix.as_bytes()))
+    };
+    scheme || starts("mailto:") || starts("tel:")
 }
 
 fn normalized(url: &str) -> Cow<'_, str> {

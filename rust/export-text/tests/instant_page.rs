@@ -11,6 +11,16 @@ fn recorded_swift_answers() {
 }
 
 #[test]
+fn a_detected_mail_or_phone_link_in_capitals_keeps_its_own_scheme() {
+    use telegram_export_text::{Block, RichText, instant_page_html};
+    for target in ["MAILTO:ada@example.com", "Tel:+15550100"] {
+        let link = RichText::AutoUrl(Box::new(RichText::Plain(target)));
+        let html = instant_page_html(&[Block::Paragraph(link)], true, |_| String::new());
+        assert!(html.contains(&format!("href=\"{target}\"")), "{html}");
+    }
+}
+
+#[test]
 fn raised_and_lowered_digits_stay_raised_and_lowered_in_the_text() {
     use telegram_export_text::{Block, ItemBody, ListItem, RichText, TextStyle, instant_page_text, plain_text};
     let scripted = |style, text| RichText::Styled(style, Box::new(RichText::Plain(text)));
