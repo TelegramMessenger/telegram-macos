@@ -1,4 +1,6 @@
-use std::collections::{BTreeMap, HashSet};
+use std::borrow::{Borrow, Cow};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ops::{Bound, Range};
 use std::sync::Arc;
 
 pub struct File<'a> {
@@ -44,9 +46,104 @@ impl Entry<'_> {
     }
 }
 
+struct SearchEntry<'a> {
+    start: usize,
+    len: usize,
+    mask: u64,
+    count: u16,
+    shape: u8,
+    key: &'a str,
+}
+
+struct WordQuery {
+    range: Range<usize>,
+    mask: u64,
+    in_bare: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Key<'a>(&'a str);
+
+impl Borrow<str> for Key<'_> {
+    fn borrow(&self) -> &str {
+        self.0
+    }
+}
+
 pub struct Index<'a> {
-    keys: BTreeMap<&'a str, Entry<'a>>,
-    lowered: Vec<(String, &'a str)>,
+    keys: BTreeMap<Key<'a>, Entry<'a>>,
+    lower_buf: Vec<u8>,
+    searchable: Vec<SearchEntry<'a>>,
+    literal_buf: Vec<u8>,
+    literals: HashMap<String, Vec<(Range<usize>, &'a str)>>,
+}
+
+const BYTE_BITS: [u64; 256] = {
+    let mut table = [0u64; 256];
+    let mut i = 0usize;
+    while i < 256 {
+        let b = i as u8;
+        let bit = if b >= b'a' && b <= b'z' {
+            b - b'a'
+        } else if b >= b'0' && b <= b'9' {
+            26 + (b - b'0')
+        } else {
+            match b {
+                b'.' => 36,
+                b'_' => 37,
+                b' ' => 38,
+                b'-' => 39,
+                b':' => 40,
+                _ => 41 + (b % 23),
+            }
+        };
+        table[i] = 1u64 << bit;
+        i += 1;
+    }
+    table
+};
+
+fn signature(bytes: &[u8]) -> u64 {
+    let mut mask = 0u64;
+    for &b in bytes {
+        mask |= BYTE_BITS[usize::from(b)];
+    }
+    mask
+}
+
+fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
+    let Some((&first, rest)) = needle.split_first() else {
+        return true;
+    };
+    let Some(limit) = haystack.len().checked_sub(needle.len()) else {
+        return false;
+    };
+    let Some((&last, middle)) = rest.split_last() else {
+        return haystack.contains(&first);
+    };
+    let last_off = needle.len() - 1;
+    let mut pos = 0;
+    while pos <= limit {
+        if haystack[pos] == first
+            && haystack[pos + last_off] == last
+            && haystack[pos + 1..pos + last_off] == *middle
+        {
+            return true;
+        }
+        pos += 1;
+    }
+    false
+}
+
+fn top_insert<K>(top: &mut Vec<(usize, K)>, rank: usize, key: K) {
+    if top.len() == 8 && rank <= top[7].0 {
+        return;
+    }
+    let pos = top.iter().position(|(r, _)| rank > *r).unwrap_or(top.len());
+    if top.len() == 8 {
+        top.pop();
+    }
+    top.insert(pos, (rank, key));
 }
 
 fn is_plain(text: &str) -> bool {
@@ -67,7 +164,7 @@ fn starts_uppercase(text: &str) -> bool {
 
 impl<'a> Index<'a> {
     pub fn new(files: &[File<'a>]) -> Option<Self> {
-        let mut keys: BTreeMap<&str, Entry> = BTreeMap::new();
+        let mut keys: BTreeMap<Key<'a>, Entry<'a>> = BTreeMap::new();
         for (file, content) in files.iter().enumerate() {
             let screen = |index: i64| content.screens.get(usize::try_from(index).ok()?).copied();
             if !content.screens.iter().all(|name| is_plain(name)) {
@@ -77,6 +174,7 @@ impl<'a> Index<'a> {
                 if !is_plain(uses.key) {
                     return None;
                 }
+                let mut local = Entry::default();
                 for item in uses.shown {
                     let &[screen_index, line, line_index, count] = *item else {
                         continue;
@@ -96,25 +194,67 @@ impl<'a> Index<'a> {
                         key: uses.key,
                     };
                     let length = content.line_lengths[line_index];
-                    keys.entry(uses.key)
-                        .or_default()
-                        .examples
-                        .push((length, example));
+                    local.examples.push((length, example));
                 }
                 for name in uses.more.iter().filter_map(|index| screen(*index)) {
-                    keys.entry(uses.key).or_default().others.push(name);
+                    local.others.push(name);
+                }
+                if !local.examples.is_empty() || !local.others.is_empty() {
+                    let slot = keys.entry(Key(uses.key)).or_default();
+                    if slot.examples.is_empty() && slot.others.is_empty() {
+                        *slot = local;
+                    } else {
+                        slot.examples.extend(local.examples);
+                        slot.others.extend(local.others);
+                    }
                 }
             }
         }
-        let lowered = keys
-            .keys()
-            .map(|key| (key.to_ascii_lowercase(), *key))
-            .collect();
-        Some(Self { keys, lowered })
+        let mut lower_buf = Vec::new();
+        let mut searchable = Vec::with_capacity(keys.len());
+        let mut literal_buf = Vec::new();
+        let mut literals: HashMap<String, Vec<(Range<usize>, &'a str)>> = HashMap::new();
+        for (&Key(key), entry) in &keys {
+            if key.as_bytes().contains(&b':') {
+                let base = literal_buf.len();
+                literal_buf.extend(key.bytes().map(|b| b.to_ascii_lowercase()));
+                let end = literal_buf.len();
+                let full = &literal_buf[base..end];
+                for (rel, &b) in full.iter().enumerate() {
+                    if b == b':' {
+                        let prefix = std::str::from_utf8(&full[..rel]).unwrap_or("");
+                        literals
+                            .entry(prefix.to_owned())
+                            .or_default()
+                            .push((base + rel + 1..end, key));
+                    }
+                }
+            } else {
+                let start = lower_buf.len();
+                lower_buf.extend(key.bytes().map(|b| b.to_ascii_lowercase()));
+                let end = lower_buf.len();
+                let mask = signature(&lower_buf[start..end]);
+                searchable.push(SearchEntry {
+                    start,
+                    len: end - start,
+                    mask,
+                    count: entry.count().min(999) as u16,
+                    shape: shape(key),
+                    key,
+                });
+            }
+        }
+        Some(Self {
+            keys,
+            lower_buf,
+            searchable,
+            literal_buf,
+            literals,
+        })
     }
 
     pub fn is_empty(&self) -> bool {
-        self.lowered.is_empty()
+        self.keys.is_empty()
     }
 
     pub fn screens(&self, key: &str) -> Vec<&'a str> {
@@ -129,10 +269,6 @@ impl<'a> Index<'a> {
             .collect()
     }
 
-    fn count(&self, key: &str) -> usize {
-        self.keys.get(key).map_or(0, Entry::count)
-    }
-
     pub fn keys_for(&self, query: &str) -> Option<(Vec<&'a str>, Vec<&'a str>)> {
         if !is_plain(query) {
             return None;
@@ -141,36 +277,57 @@ impl<'a> Index<'a> {
         if symbol.is_empty() {
             return Some(Default::default());
         }
-        let exact = |name: &str| self.keys.get_key_value(name).map(|(key, _)| *key);
+        let exact = |name: &str| self.keys.get_key_value(name).map(|(key, _)| key.0);
         let mut keys: Vec<&str> = exact(&symbol).into_iter().collect();
         if !symbol.starts_with('.') && !symbol.starts_with("on ") {
             if symbol.contains('.') {
-                if self.count(&symbol) == 0 {
-                    let prefix = format!("{symbol}.");
+                if keys.is_empty() {
+                    let mut prefix = String::with_capacity(symbol.len() + 1);
+                    prefix.push_str(&symbol);
+                    prefix.push('.');
                     keys = self
                         .keys
-                        .keys()
-                        .filter(|key| key.starts_with(&prefix))
-                        .copied()
+                        .range::<str, _>((Bound::Included(prefix.as_str()), Bound::Unbounded))
+                        .take_while(|(key, _)| key.0.starts_with(prefix.as_str()))
+                        .map(|(key, _)| key.0)
                         .collect();
                 }
             } else if !starts_uppercase(&symbol) {
-                let (head, tail) = symbol.split_at(1);
-                let capital = head.to_ascii_uppercase() + tail;
-                let names = [format!(".{symbol}"), capital, format!("on {symbol}")];
-                keys = names.iter().filter_map(|name| exact(name)).collect();
+                keys.clear();
+                let mut buf = String::with_capacity(symbol.len() + 3);
+                buf.push('.');
+                buf.push_str(&symbol);
+                if let Some(key) = exact(&buf) {
+                    keys.push(key);
+                }
+                buf.clear();
+                buf.push(symbol.as_bytes()[0].to_ascii_uppercase() as char);
+                buf.push_str(&symbol[1..]);
+                if let Some(key) = exact(&buf) {
+                    keys.push(key);
+                }
+                buf.clear();
+                buf.push_str("on ");
+                buf.push_str(&symbol);
+                if let Some(key) = exact(&buf) {
+                    keys.push(key);
+                }
             }
         }
-        if let Some(needle) = literal.map(|literal| literal.to_ascii_lowercase()) {
+        if let Some(needle) = literal.map(str::to_ascii_lowercase) {
+            let needle = needle.as_bytes();
             let mut matched = Vec::new();
+            let mut lower_key = String::new();
             for key in keys {
-                let prefix = key.to_ascii_lowercase() + ":";
-                let under = self.lowered.iter().filter(|(lower, _)| {
-                    lower
-                        .strip_prefix(&prefix)
-                        .is_some_and(|rest| rest.contains(&needle))
-                });
-                matched.extend(under.map(|(_, key)| *key));
+                lower_key.clear();
+                lower_key.extend(key.bytes().map(|b| b.to_ascii_lowercase() as char));
+                if let Some(list) = self.literals.get(lower_key.as_str()) {
+                    for (range, full_key) in list {
+                        if contains_bytes(&self.literal_buf[range.clone()], needle) {
+                            matched.push(*full_key);
+                        }
+                    }
+                }
             }
             keys = matched;
         }
@@ -183,77 +340,179 @@ impl<'a> Index<'a> {
     }
 
     fn suggestions(&self, symbol: &str) -> Vec<&'a str> {
-        let bare = symbol.trim_matches('.').to_ascii_lowercase();
+        let bare = symbol.trim_matches('.');
         if bare.len() < 3 {
             return Vec::new();
         }
-        let words: Vec<String> = words(symbol)
-            .into_iter()
-            .filter(|word| word.len() >= 3)
-            .collect();
+        let bare_bytes: Vec<u8> = bare.bytes().map(|b| b.to_ascii_lowercase()).collect();
+        let bare_mask = signature(&bare_bytes);
+        let (word_buf, words) = collect_words_ascii(symbol, &bare_bytes);
+        let words_in_bare = words.iter().filter(|w| w.in_bare).count();
         let wanted = shape(symbol);
-        let mut scored = Vec::new();
-        for (lower, key) in self.lowered.iter().filter(|(_, key)| !key.contains(':')) {
-            let found = words
-                .iter()
-                .filter(|word| lower.contains(word.as_str()))
-                .count();
-            let score = found + if lower.contains(&bare) { 4 } else { 0 };
+        let max_with_bare = (words.len() + 5) * 1000;
+        let max_without_bare = (words.len() + 1) * 1000;
+        let mut top: Vec<(usize, &'a str)> = Vec::with_capacity(8);
+        for entry in &self.searchable {
+            let count = usize::from(entry.count);
+            if top.len() == 8 && max_with_bare + count <= top[7].0 {
+                continue;
+            }
+            let lower = &self.lower_buf[entry.start..entry.start + entry.len];
+            let has_bare = (entry.mask & bare_mask) == bare_mask
+                && contains_bytes(lower, &bare_bytes);
+            if !has_bare && top.len() == 8 && max_without_bare + count <= top[7].0 {
+                continue;
+            }
+            let mut found = 0usize;
+            if has_bare {
+                found += words_in_bare;
+                for w in &words {
+                    if !w.in_bare && (entry.mask & w.mask) == w.mask {
+                        let wb = &word_buf[w.range.clone()];
+                        if contains_bytes(lower, wb) {
+                            found += 1;
+                        }
+                    }
+                }
+            } else {
+                for w in &words {
+                    if !(w.in_bare && w.range.len() == bare_bytes.len())
+                        && (entry.mask & w.mask) == w.mask
+                    {
+                        let wb = &word_buf[w.range.clone()];
+                        if contains_bytes(lower, wb) {
+                            found += 1;
+                        }
+                    }
+                }
+            }
+            let score = found + if has_bare { 4 } else { 0 };
             if score > 0 {
-                let score = score + usize::from(shape(key) == wanted);
-                scored.push((score * 1000 + self.count(key).min(999), *key));
+                let score = score + usize::from(entry.shape == wanted);
+                top_insert(&mut top, score * 1000 + count, entry.key);
             }
         }
-        scored.sort_by(|(a, left), (b, right)| b.cmp(a).then(left.cmp(right)));
-        scored.into_iter().take(8).map(|(_, key)| key).collect()
+        top.into_iter().map(|(_, key)| key).collect()
     }
 
     pub fn search(&self, query: &str, limit: usize, others: usize) -> Option<Found<'a>> {
         let (keys, suggestions) = self.keys_for(query)?;
+        if keys.is_empty() {
+            return Some(Found {
+                keys,
+                examples: Vec::new(),
+                other_screens: Vec::new(),
+                screen_count: 0,
+                suggestions,
+            });
+        }
         let mut seen = HashSet::new();
-        let entries = keys.iter().filter_map(|key| self.keys.get(key));
-        let mut unique: Vec<_> = entries
-            .flat_map(|entry| &entry.examples)
-            .filter(|(_, example)| seen.insert(example.screen))
-            .collect();
-        unique.sort_by(|(a, left), (b, right)| a.cmp(b).then(left.screen.cmp(right.screen)));
-        let examples: Vec<Example> = unique
-            .into_iter()
-            .take(limit)
-            .map(|(_, example)| *example)
-            .collect();
-        let shown: HashSet<&str> = examples.iter().map(|example| example.screen).collect();
-        let mut matched = HashSet::new();
-        let other_screens = keys
-            .iter()
-            .flat_map(|key| self.screens(key))
-            .filter(|screen| matched.insert(*screen) && !shown.contains(screen))
-            .collect::<Vec<_>>();
-        let other_screens = other_screens.into_iter().take(others).collect();
+        let mut unique = Vec::new();
+        for key in &keys {
+            if let Some(entry) = self.keys.get(*key) {
+                for item in &entry.examples {
+                    if seen.insert(item.1.screen) {
+                        unique.push(item);
+                    }
+                }
+            }
+        }
+        let cmp = |a: &&(usize, Example<'_>), b: &&(usize, Example<'_>)| {
+            a.0.cmp(&b.0).then(a.1.screen.cmp(b.1.screen))
+        };
+        let examples: Vec<Example> = if limit == 0 || unique.is_empty() {
+            Vec::new()
+        } else {
+            if unique.len() > limit {
+                unique.select_nth_unstable_by(limit - 1, cmp);
+                unique.truncate(limit);
+            }
+            unique.sort_by(cmp);
+            unique.into_iter().map(|(_, example)| *example).collect()
+        };
+        let mut other_screens = Vec::new();
+        let screen_count = if others == 0 {
+            for key in &keys {
+                if let Some(entry) = self.keys.get(*key) {
+                    for &screen in &entry.others {
+                        seen.insert(screen);
+                    }
+                }
+            }
+            seen.len()
+        } else {
+            let shown_set: Option<HashSet<&str>> = (examples.len() > 8)
+                .then(|| examples.iter().map(|example| example.screen).collect());
+            seen.clear();
+            for key in &keys {
+                if let Some(entry) = self.keys.get(*key) {
+                    for screen in entry
+                        .examples
+                        .iter()
+                        .map(|(_, example)| example.screen)
+                        .chain(entry.others.iter().copied())
+                    {
+                        if seen.insert(screen) && other_screens.len() < others {
+                            let is_shown = match &shown_set {
+                                Some(set) => set.contains(screen),
+                                None => examples.iter().any(|e| e.screen == screen),
+                            };
+                            if !is_shown {
+                                other_screens.push(screen);
+                            }
+                        }
+                    }
+                }
+            }
+            seen.len()
+        };
         Some(Found {
             keys,
             examples,
             other_screens,
-            screen_count: matched.len(),
+            screen_count,
             suggestions,
         })
     }
 }
 
-fn words(symbol: &str) -> Vec<String> {
-    let mut spaced = String::with_capacity(symbol.len() * 2);
+fn collect_words_ascii(symbol: &str, bare_bytes: &[u8]) -> (Vec<u8>, Vec<WordQuery>) {
+    let mut buf = Vec::with_capacity(symbol.len());
+    let mut words = Vec::new();
+    let mut start = 0usize;
     let mut previous = None;
-    for c in symbol.chars() {
-        if c.is_ascii_uppercase() && previous.is_some_and(|p: char| !p.is_ascii_uppercase()) {
-            spaced.push(' ');
+    let flush = |buf: &mut Vec<u8>, words: &mut Vec<WordQuery>, start: usize| {
+        if buf.len() - start >= 3 {
+            let slice = &buf[start..];
+            words.push(WordQuery {
+                range: start..buf.len(),
+                mask: signature(slice),
+                in_bare: contains_bytes(bare_bytes, slice),
+            });
+        } else {
+            buf.truncate(start);
         }
-        spaced.push(c);
-        previous = Some(c);
+    };
+    for b in symbol.bytes() {
+        if matches!(b, b' ' | b'.' | b'_') {
+            if buf.len() > start {
+                flush(&mut buf, &mut words, start);
+                start = buf.len();
+            }
+            previous = Some(b);
+            continue;
+        }
+        if b.is_ascii_uppercase() && previous.is_some_and(|p: u8| !p.is_ascii_uppercase()) && buf.len() > start {
+            flush(&mut buf, &mut words, start);
+            start = buf.len();
+        }
+        buf.push(b.to_ascii_lowercase());
+        previous = Some(b);
     }
-    let parts = spaced
-        .split([' ', '.', '_'])
-        .filter(|part| !part.is_empty());
-    parts.map(str::to_ascii_lowercase).collect()
+    if buf.len() > start {
+        flush(&mut buf, &mut words, start);
+    }
+    (buf, words)
 }
 
 fn shape(key: &str) -> u8 {
@@ -265,7 +524,7 @@ fn shape(key: &str) -> u8 {
     }
 }
 
-fn parse(raw: &str) -> (String, Option<&str>) {
+fn parse(raw: &str) -> (Cow<'_, str>, Option<&str>) {
     let mut text = raw.trim_matches(is_space_or_newline).trim_matches('`');
     let mut literal = None;
     if let Some((head, rest)) = text.split_once('(') {
@@ -277,16 +536,22 @@ fn parse(raw: &str) -> (String, Option<&str>) {
     }
     let text = text.trim_matches([' ', '{', '}', '(', ')']);
     if let Some(rest) = text.strip_prefix("on ") {
-        return (format!("on {}", rest.trim_matches(is_space)), literal);
+        let trimmed = rest.trim_matches(is_space);
+        let symbol = if trimmed.len() == rest.len() {
+            Cow::Borrowed(text)
+        } else {
+            Cow::Owned(format!("on {trimmed}"))
+        };
+        return (symbol, literal);
     }
     let is_modifier = literal.is_some()
         && !text.contains('.')
         && text.starts_with(|c: char| c.is_ascii_lowercase());
     (
         if is_modifier {
-            format!(".{text}")
+            Cow::Owned(format!(".{text}"))
         } else {
-            text.to_string()
+            Cow::Borrowed(text)
         },
         literal,
     )
@@ -335,30 +600,67 @@ impl OwnedEntry {
     }
 }
 
+struct OwnedSearchEntry {
+    start: usize,
+    len: usize,
+    mask: u64,
+    count: u16,
+    shape: u8,
+    key: Arc<str>,
+}
+
 pub struct OwnedIndex {
     keys: BTreeMap<Arc<str>, OwnedEntry>,
-    lowered: Vec<(String, Arc<str>)>,
+    lower_buf: Vec<u8>,
+    searchable: Vec<OwnedSearchEntry>,
+    literal_buf: Vec<u8>,
+    literals: HashMap<String, Vec<(Range<usize>, Arc<str>)>>,
 }
 
 fn is_upper(c: char) -> bool {
     c.is_uppercase()
 }
 
-fn words_unicode(symbol: &str) -> Vec<String> {
-    let mut spaced = String::with_capacity(symbol.len() * 2);
+fn collect_words_unicode(symbol: &str, bare_bytes: &[u8]) -> (Vec<u8>, Vec<WordQuery>) {
+    if symbol.is_ascii() {
+        return collect_words_ascii(symbol, bare_bytes);
+    }
+    let mut buf = Vec::with_capacity(symbol.len());
+    let mut words = Vec::new();
+    let mut word_start = 0usize;
     let mut previous = None;
-    for c in symbol.chars() {
-        if is_upper(c) && previous.is_some_and(|p: char| !is_upper(p)) {
-            spaced.push(' ');
+    let flush = |start: usize, end: usize, buf: &mut Vec<u8>, words: &mut Vec<WordQuery>| {
+        let part = &symbol[start..end];
+        if part.is_empty() {
+            return;
         }
-        spaced.push(c);
+        let lowered = part.to_lowercase();
+        if lowered.chars().count() >= 3 {
+            let start = buf.len();
+            let bytes = lowered.as_bytes();
+            buf.extend_from_slice(bytes);
+            words.push(WordQuery {
+                range: start..buf.len(),
+                mask: signature(bytes),
+                in_bare: contains_bytes(bare_bytes, bytes),
+            });
+        }
+    };
+    for (idx, c) in symbol.char_indices() {
+        if matches!(c, ' ' | '.' | '_') {
+            flush(word_start, idx, &mut buf, &mut words);
+            word_start = idx + c.len_utf8();
+            previous = Some(c);
+            continue;
+        }
+        if is_upper(c) && previous.is_some_and(|p: char| !is_upper(p)) {
+            flush(word_start, idx, &mut buf, &mut words);
+            word_start = idx;
+        }
         previous = Some(c);
     }
-    spaced
-        .split([' ', '.', '_'])
-        .filter(|part| !part.is_empty())
-        .map(str::to_lowercase)
-        .collect()
+    flush(word_start, symbol.len(), &mut buf, &mut words);
+    (buf, words)
 }
 
 fn shape_unicode(key: &str) -> u8 {
@@ -373,7 +675,7 @@ fn shape_unicode(key: &str) -> u8 {
     }
 }
 
-fn parse_unicode(raw: &str) -> (String, Option<&str>) {
+fn parse_unicode(raw: &str) -> (Cow<'_, str>, Option<&str>) {
     let mut text = raw.trim_matches(char::is_whitespace).trim_matches('`');
     let mut literal = None;
     if let Some((head, rest)) = text.split_once('(') {
@@ -388,22 +690,22 @@ fn parse_unicode(raw: &str) -> (String, Option<&str>) {
     }
     let text = text.trim_matches([' ', '{', '}', '(', ')']);
     if let Some(rest) = text.strip_prefix("on ") {
-        return (
-            format!(
-                "on {}",
-                rest.trim_matches(|c: char| c.is_whitespace() && c != '\n' && c != '\r')
-            ),
-            literal,
-        );
+        let trimmed = rest.trim_matches(|c: char| c.is_whitespace() && c != '\n' && c != '\r');
+        let symbol = if trimmed.len() == rest.len() {
+            Cow::Borrowed(text)
+        } else {
+            Cow::Owned(format!("on {trimmed}"))
+        };
+        return (symbol, literal);
     }
     let is_modifier = literal.is_some()
         && !text.contains('.')
         && text.chars().next().is_some_and(char::is_lowercase);
     (
         if is_modifier {
-            format!(".{text}")
+            Cow::Owned(format!(".{text}"))
         } else {
-            text.to_string()
+            Cow::Borrowed(text)
         },
         literal,
     )
@@ -420,6 +722,8 @@ impl OwnedIndex {
                     .cloned()
             };
             for uses in content.uses {
+                let mut local = OwnedEntry::default();
+                let key = uses.key;
                 for [screen_index, line, line_index, count] in uses.shown {
                     let line_index = usize::try_from(line_index)
                         .ok()
@@ -434,31 +738,80 @@ impl OwnedIndex {
                         line_index,
                         line,
                         uses: count,
-                        key: Arc::clone(&uses.key),
+                        key: Arc::clone(&key),
                     };
                     let length = content.line_lengths[line_index];
-                    keys.entry(Arc::clone(&uses.key))
-                        .or_default()
-                        .examples
-                        .push((length, example));
+                    local.examples.push((length, example));
                 }
                 for name in uses.more.into_iter().filter_map(&screen) {
-                    keys.entry(Arc::clone(&uses.key))
-                        .or_default()
-                        .others
-                        .push(name);
+                    local.others.push(name);
+                }
+                if !local.examples.is_empty() || !local.others.is_empty() {
+                    let slot = keys.entry(key).or_default();
+                    if slot.examples.is_empty() && slot.others.is_empty() {
+                        *slot = local;
+                    } else {
+                        slot.examples.extend(local.examples);
+                        slot.others.extend(local.others);
+                    }
                 }
             }
         }
-        let lowered = keys
-            .keys()
-            .map(|key| (key.to_lowercase(), Arc::clone(key)))
-            .collect();
-        Self { keys, lowered }
+        let mut lower_buf = Vec::new();
+        let mut searchable = Vec::with_capacity(keys.len());
+        let mut literal_buf = Vec::new();
+        let mut literals: HashMap<String, Vec<(Range<usize>, Arc<str>)>> = HashMap::new();
+        let mut scratch = String::new();
+        for (key, entry) in &keys {
+            let lower_str: &str = if key.is_ascii() {
+                scratch.clear();
+                scratch.reserve(key.len());
+                for b in key.bytes() {
+                    scratch.push(b.to_ascii_lowercase() as char);
+                }
+                scratch.as_str()
+            } else {
+                scratch = key.to_lowercase();
+                scratch.as_str()
+            };
+            let bytes = lower_str.as_bytes();
+            if bytes.contains(&b':') {
+                let base = literal_buf.len();
+                literal_buf.extend_from_slice(bytes);
+                let end = literal_buf.len();
+                for (rel, &b) in bytes.iter().enumerate() {
+                    if b == b':' {
+                        literals
+                            .entry(lower_str[..rel].to_owned())
+                            .or_default()
+                            .push((base + rel + 1..end, Arc::clone(key)));
+                    }
+                }
+            } else {
+                let start = lower_buf.len();
+                lower_buf.extend_from_slice(bytes);
+                let mask = signature(bytes);
+                searchable.push(OwnedSearchEntry {
+                    start,
+                    len: bytes.len(),
+                    mask,
+                    count: entry.count().min(999) as u16,
+                    shape: shape_unicode(key),
+                    key: Arc::clone(key),
+                });
+            }
+        }
+        Self {
+            keys,
+            lower_buf,
+            searchable,
+            literal_buf,
+            literals,
+        }
     }
 
     pub fn is_empty(&self) -> bool {
-        self.lowered.is_empty()
+        self.keys.is_empty()
     }
 
     pub fn screens(&self, key: &str) -> Vec<Arc<str>> {
@@ -471,10 +824,6 @@ impl OwnedIndex {
             .map(|(_, example)| Arc::clone(&example.screen))
             .chain(entry.others.iter().cloned())
             .collect()
-    }
-
-    fn count(&self, key: &str) -> usize {
-        self.keys.get(key).map_or(0, OwnedEntry::count)
     }
 
     pub fn keys_for(&self, query: &str) -> (Vec<Arc<str>>, Vec<Arc<str>>) {
@@ -490,35 +839,69 @@ impl OwnedIndex {
         let mut keys: Vec<Arc<str>> = exact(&symbol).into_iter().collect();
         if !symbol.starts_with('.') && !symbol.starts_with("on ") {
             if symbol.contains('.') {
-                if self.count(&symbol) == 0 {
-                    let prefix = format!("{symbol}.");
+                if keys.is_empty() {
+                    let mut prefix = String::with_capacity(symbol.len() + 1);
+                    prefix.push_str(&symbol);
+                    prefix.push('.');
                     keys = self
                         .keys
-                        .keys()
-                        .filter(|key| key.starts_with(&prefix))
-                        .cloned()
+                        .range::<str, _>((Bound::Included(prefix.as_str()), Bound::Unbounded))
+                        .take_while(|(key, _)| key.starts_with(prefix.as_str()))
+                        .map(|(key, _)| Arc::clone(key))
                         .collect();
                 }
             } else if !symbol.chars().next().is_some_and(is_upper) {
-                let mut chars = symbol.chars();
-                let capital = match chars.next() {
-                    Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-                    None => String::new(),
-                };
-                let names = [format!(".{symbol}"), capital, format!("on {symbol}")];
-                keys = names.iter().filter_map(|name| exact(name)).collect();
+                keys.clear();
+                let mut buf = String::with_capacity(symbol.len() + 3);
+                buf.push('.');
+                buf.push_str(&symbol);
+                if let Some(key) = exact(&buf) {
+                    keys.push(key);
+                }
+                buf.clear();
+                if symbol.is_ascii() {
+                    buf.push(symbol.as_bytes()[0].to_ascii_uppercase() as char);
+                    buf.push_str(&symbol[1..]);
+                } else {
+                    let mut chars = symbol.chars();
+                    if let Some(first) = chars.next() {
+                        for uc in first.to_uppercase() {
+                            buf.push(uc);
+                        }
+                        buf.push_str(chars.as_str());
+                    }
+                }
+                if let Some(key) = exact(&buf) {
+                    keys.push(key);
+                }
+                buf.clear();
+                buf.push_str("on ");
+                buf.push_str(&symbol);
+                if let Some(key) = exact(&buf) {
+                    keys.push(key);
+                }
             }
         }
         if let Some(needle) = literal.map(str::to_lowercase) {
+            let needle = needle.as_bytes();
             let mut matched = Vec::new();
+            let mut lower_key = String::new();
             for key in keys {
-                let prefix = key.to_lowercase() + ":";
-                let under = self.lowered.iter().filter(|(lower, _)| {
-                    lower
-                        .strip_prefix(&prefix)
-                        .is_some_and(|rest| rest.contains(&needle))
-                });
-                matched.extend(under.map(|(_, key)| Arc::clone(key)));
+                let prefix = if key.is_ascii() {
+                    lower_key.clear();
+                    lower_key.extend(key.bytes().map(|b| b.to_ascii_lowercase() as char));
+                    lower_key.as_str()
+                } else {
+                    lower_key = key.to_lowercase();
+                    lower_key.as_str()
+                };
+                if let Some(list) = self.literals.get(prefix) {
+                    for (range, full_key) in list {
+                        if contains_bytes(&self.literal_buf[range.clone()], needle) {
+                            matched.push(Arc::clone(full_key));
+                        }
+                    }
+                }
             }
             keys = matched;
         }
@@ -535,57 +918,137 @@ impl OwnedIndex {
         if bare.chars().count() < 3 {
             return Vec::new();
         }
-        let words: Vec<String> = words_unicode(symbol)
-            .into_iter()
-            .filter(|word| word.chars().count() >= 3)
-            .collect();
+        let bare_bytes = bare.as_bytes();
+        let bare_mask = signature(bare_bytes);
+        let (word_buf, words) = collect_words_unicode(symbol, bare_bytes);
+        let words_in_bare = words.iter().filter(|w| w.in_bare).count();
         let wanted = shape_unicode(symbol);
-        let mut scored = Vec::new();
-        for (lower, key) in self.lowered.iter().filter(|(_, key)| !key.contains(':')) {
-            let found = words
-                .iter()
-                .filter(|word| lower.contains(word.as_str()))
-                .count();
-            let score = found + if lower.contains(&bare) { 4 } else { 0 };
+        let max_with_bare = (words.len() + 5) * 1000;
+        let max_without_bare = (words.len() + 1) * 1000;
+        let mut top: Vec<(usize, &Arc<str>)> = Vec::with_capacity(8);
+        for entry in &self.searchable {
+            let count = usize::from(entry.count);
+            if top.len() == 8 && max_with_bare + count <= top[7].0 {
+                continue;
+            }
+            let lower = &self.lower_buf[entry.start..entry.start + entry.len];
+            let has_bare = (entry.mask & bare_mask) == bare_mask
+                && contains_bytes(lower, bare_bytes);
+            if !has_bare && top.len() == 8 && max_without_bare + count <= top[7].0 {
+                continue;
+            }
+            let mut found = 0usize;
+            if has_bare {
+                found += words_in_bare;
+                for w in &words {
+                    if !w.in_bare && (entry.mask & w.mask) == w.mask {
+                        let wb = &word_buf[w.range.clone()];
+                        if contains_bytes(lower, wb) {
+                            found += 1;
+                        }
+                    }
+                }
+            } else {
+                for w in &words {
+                    if !(w.in_bare && w.range.len() == bare_bytes.len())
+                        && (entry.mask & w.mask) == w.mask
+                    {
+                        let wb = &word_buf[w.range.clone()];
+                        if contains_bytes(lower, wb) {
+                            found += 1;
+                        }
+                    }
+                }
+            }
+            let score = found + if has_bare { 4 } else { 0 };
             if score > 0 {
-                let score = score + usize::from(shape_unicode(key) == wanted);
-                scored.push((score * 1000 + self.count(key).min(999), Arc::clone(key)));
+                let score = score + usize::from(entry.shape == wanted);
+                top_insert(&mut top, score * 1000 + count, &entry.key);
             }
         }
-        scored.sort_by(|(a, left), (b, right)| b.cmp(a).then(left.cmp(right)));
-        scored.into_iter().take(8).map(|(_, key)| key).collect()
+        top.into_iter().map(|(_, key)| Arc::clone(key)).collect()
     }
 
     pub fn search(&self, query: &str, limit: usize, others: usize) -> OwnedFound {
         let (keys, suggestions) = self.keys_for(query);
-        let mut seen = HashSet::new();
-        let entries = keys.iter().filter_map(|key| self.keys.get(key));
-        let mut unique: Vec<_> = entries
-            .flat_map(|entry| &entry.examples)
-            .filter(|(_, example)| seen.insert(Arc::clone(&example.screen)))
-            .collect();
-        unique.sort_by(|(a, left), (b, right)| a.cmp(b).then(left.screen.cmp(&right.screen)));
-        let examples: Vec<OwnedExample> = unique
-            .into_iter()
-            .take(limit)
-            .map(|(_, example)| example.clone())
-            .collect();
-        let shown: HashSet<Arc<str>> = examples
-            .iter()
-            .map(|example| Arc::clone(&example.screen))
-            .collect();
-        let mut matched = HashSet::new();
-        let mut other_screens: Vec<Arc<str>> = keys
-            .iter()
-            .flat_map(|key| self.screens(key))
-            .filter(|screen| matched.insert(Arc::clone(screen)) && !shown.contains(screen))
-            .collect();
-        other_screens.truncate(others);
+        if keys.is_empty() {
+            return OwnedFound {
+                keys,
+                examples: Vec::new(),
+                other_screens: Vec::new(),
+                screen_count: 0,
+                suggestions,
+            };
+        }
+        let mut seen: HashSet<&str> = HashSet::new();
+        let mut unique = Vec::new();
+        for key in &keys {
+            if let Some(entry) = self.keys.get(key.as_ref()) {
+                for item in &entry.examples {
+                    if seen.insert(item.1.screen.as_ref()) {
+                        unique.push(item);
+                    }
+                }
+            }
+        }
+        let cmp = |a: &&(usize, OwnedExample), b: &&(usize, OwnedExample)| {
+            a.0.cmp(&b.0).then(a.1.screen.cmp(&b.1.screen))
+        };
+        let examples: Vec<OwnedExample> = if limit == 0 || unique.is_empty() {
+            Vec::new()
+        } else {
+            if unique.len() > limit {
+                unique.select_nth_unstable_by(limit - 1, cmp);
+                unique.truncate(limit);
+            }
+            unique.sort_by(cmp);
+            unique
+                .into_iter()
+                .map(|(_, example)| example.clone())
+                .collect()
+        };
+        let mut other_screens = Vec::new();
+        let screen_count = if others == 0 {
+            for key in &keys {
+                if let Some(entry) = self.keys.get(key.as_ref()) {
+                    for screen in &entry.others {
+                        seen.insert(screen.as_ref());
+                    }
+                }
+            }
+            seen.len()
+        } else {
+            let shown_set: Option<HashSet<&str>> = (examples.len() > 8)
+                .then(|| examples.iter().map(|example| example.screen.as_ref()).collect());
+            seen.clear();
+            for key in &keys {
+                if let Some(entry) = self.keys.get(key.as_ref()) {
+                    for screen in entry
+                        .examples
+                        .iter()
+                        .map(|(_, example)| &example.screen)
+                        .chain(entry.others.iter())
+                    {
+                        let s = screen.as_ref();
+                        if seen.insert(s) && other_screens.len() < others {
+                            let is_shown = match &shown_set {
+                                Some(set) => set.contains(s),
+                                None => examples.iter().any(|e| e.screen.as_ref() == s),
+                            };
+                            if !is_shown {
+                                other_screens.push(Arc::clone(screen));
+                            }
+                        }
+                    }
+                }
+            }
+            seen.len()
+        };
         OwnedFound {
             keys,
             examples,
             other_screens,
-            screen_count: matched.len(),
+            screen_count,
             suggestions,
         }
     }
