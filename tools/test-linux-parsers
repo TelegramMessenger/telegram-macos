@@ -215,6 +215,7 @@ SUITES = [
     {"crate": "message-preview", "suite": "telegram-message-preview", "submodules": []},
     {"crate": "update-delta", "suite": "update-delta", "submodules": []},
     {"crate": "animation-catalog", "suite": "telegram-animation-catalog", "submodules": ["packages/Loom", "submodules/tlottie"]},
+    {"crate": "animation-upload", "suite": "telegram-animation-upload", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "open-type", "suite": "telegram-open-type", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "installed-fonts", "suite": "telegram-installed-fonts", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "link-parts", "suite": "telegram-link-parts", "submodules": []},
