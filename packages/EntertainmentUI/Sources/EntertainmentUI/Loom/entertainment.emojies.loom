@@ -823,8 +823,8 @@ component SearchBar() {
                     .onTap { emit("closeCategory") }
             } else {
                 ZStack(alignment: .leading) {
-                    Label(l10n("SearchField.Search")).lineLimit(1).padding(leading: 25).opacity(0).accessibility(role: "none")
-                    PickerSearchInput(text: $query).id("searchField").frame(width: 0).fillWidth().fillHeight()
+                    Label(l10n("SearchField.Search")).lineLimit(1).padding(leading: catalog.desktopPicker() ? 36 : 25).opacity(0).accessibility(role: "none")
+                    PickerSearchInput(text: $query, id: "searchField").frame(width: 0).fillWidth().fillHeight()
                 }.padding(leading: showCategories ? 10 : 0).grow(showCategories ? 0 : 1).priority(1).frame(height: searchFieldHeight())
             }
             if showCategories {

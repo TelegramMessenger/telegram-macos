@@ -2827,10 +2827,21 @@ func frameSourceSettled(event) = event == "load" || event == "failed"
 component TintedIcon(name, ink = "", size = nil) {
     Image(name).tint(ink).contentMode("fit").frame(width: size, height: size).accessibility(role: "none")
 }
-component PickerSearchInput(text, tint = nil, radius = 0) {
-    SearchField(l10n("SearchField.Search"), text: text).background("#00000000").tint(tint).cornerRadius(radius)
-        .onChange { emit("queryChanged", newValue) }
-        .onFocus { emit("searchFocus", focused, responder) }
+component PickerSearchInput(text, tint = nil, radius = 0, id = "search") {
+    let name = l10n("SearchField.Search")
+    SearchInputFrame(placeholder: name, filled: text != "") {
+        slot input(hint, insets) {
+            if insets == nil {
+                SearchField(hint, text: text).background("#00000000").tint(tint).cornerRadius(radius).id(id).fillWidth().fillHeight()
+                    .onChange { emit("queryChanged", newValue) }
+                    .onFocus { emit("searchFocus", focused, responder) }
+            } else {
+                SearchField("", text: text, chrome: false).accessibility(name).tint(tint).padding(leading: insets[0], trailing: insets[1]).id(id).frame(height: pickerSearchHeight).fillWidth()
+                    .onChange { emit("queryChanged", newValue) }
+                    .onFocus { emit("searchFocus", focused, responder) }
+            }
+        }
+    }
 }
 component Glyph(name, color) { Image(name).tint(color) }
 component ListIcon(name) { Image(name).mask("thumb") }
