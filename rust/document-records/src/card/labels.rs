@@ -9,6 +9,17 @@ const OTHER: &str = "_$!<Other>!$_";
 const HOME_PAGE: &str = "_$!<HomePage>!$_";
 const HIDDEN_LINK: &str = "x-apple:";
 
+pub(super) fn v21_type(label: &str, postal: bool) -> &str {
+    let Some(custom) = label.strip_prefix("X-").or_else(|| label.strip_prefix("x-")) else { return label };
+    if postal && custom.eq_ignore_ascii_case("OTHER") {
+        return OTHER;
+    }
+    if !custom.is_empty() && custom.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-') {
+        return custom;
+    }
+    label
+}
+
 fn place<'a>(property: &Property<'a>) -> Option<&'a str> {
     let places = [("HOME", HOME), ("WORK", WORK), ("OTHER", OTHER)];
     places.into_iter().find(|(name, _)| property.has_type(name)).map(|(_, label)| label)

@@ -113,6 +113,7 @@ struct Reading<'a> {
     formatted_name: Option<Cow<'a, str>>,
     has_a_name: bool,
     is_a_company: bool,
+    is_v21: bool,
 }
 
 fn group_key(group: &str) -> Cow<'_, str> {
@@ -147,6 +148,7 @@ fn read_lines<'a>(lines: &[&'a str]) -> Option<Contact<'a>> {
         formatted_name: None,
         has_a_name: false,
         is_a_company: false,
+        is_v21: version == "2.1",
     };
     properties.iter().for_each(|property| reading.add(property, version));
     Some(reading.finish())
@@ -230,7 +232,14 @@ impl<'a> Reading<'a> {
 
     fn label(&self, property: &Property<'a>, standard: fn(&Property<'a>) -> &'a str) -> Cow<'a, str> {
         let label = property.group.and_then(|group| self.labels.get(&group_key(group)));
-        label.filter(|label| !label.is_empty()).cloned().unwrap_or_else(|| standard(property).into())
+        if let Some(label) = label.filter(|label| !label.is_empty()) {
+            return label.clone();
+        }
+        let label = standard(property);
+        if self.is_v21 && matches!(&*property.name, "TEL" | "EMAIL" | "ADR") {
+            return labels::v21_type(label, property.name == "ADR").into();
+        }
+        label.into()
     }
 
     fn push(&mut self, kind: FieldKind, rank: u32, label: Cow<'a, str>, value: Cow<'a, str>) {
