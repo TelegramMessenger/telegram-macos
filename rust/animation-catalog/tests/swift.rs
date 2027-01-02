@@ -69,3 +69,62 @@ fn only_one_leading_byte_order_mark_is_allowed() {
         assert_eq!(read(source.replace("news", name).as_bytes()).unwrap().username, expected);
     }
 }
+
+fn manifest(entries: &str, channel_id: i64, username: &str) -> String {
+    format!(r#"{{"version":1,"channelId":{channel_id},"username":"{username}","entries":[{entries}]}}"#)
+}
+
+fn duck() -> String {
+    format!(r#"{{"name":"duck","sha256":"{}","size":10,"remote":true,"messageId":7}}"#, "a1".repeat(32))
+}
+
+#[test]
+fn only_valid_remote_entries_are_downloaded() {
+    let entry = duck();
+    let valid = entry.replace(r#""size":10"#, r#""size":2097152"#);
+    assert_eq!(read(manifest(&valid, 1, "channel").as_bytes()).unwrap().downloads.len(), 1);
+    let invalid = [
+        entry.replace(r#""remote":true"#, r#""remote":false"#),
+        entry.replace(r#""messageId":7"#, r#""messageId":0"#),
+        entry.replace(r#""size":10"#, r#""size":0"#),
+        entry.replace(r#""size":10"#, r#""size":2097153"#),
+        entry.replace(&"a1".repeat(32), &"a".repeat(63)),
+        entry.replace(&"a1".repeat(32), &"A".repeat(64)),
+        entry.replace(r#""name":"duck""#, r#""name":"duck","ext":"""#),
+        entry.replace(r#""name":"duck""#, r#""name":"duck","ext":"../x""#),
+        entry.replace(r#""name":"duck""#, r#""name":"duck","ext":"toolongext""#),
+    ];
+    for entry in invalid {
+        assert!(read(manifest(&entry, 1, "channel").as_bytes()).unwrap().downloads.is_empty(), "{entry}");
+    }
+}
+
+#[test]
+fn last_valid_entry_wins_for_the_same_file() {
+    let first = duck();
+    let second = first.replace(r#""messageId":7"#, r#""messageId":8"#);
+    let invalid =
+        first.replace(r#""messageId":7"#, r#""messageId":9"#).replace(r#""remote":true"#, r#""remote":false"#);
+    let entries = [first, second, invalid].join(",");
+    let catalog = read(manifest(&entries, 1, "channel").as_bytes()).unwrap();
+    assert_eq!(catalog.downloads.len(), 1);
+    assert_eq!(catalog.downloads[0].0, "duck.tgs");
+    assert_eq!(catalog.downloads[0].1.message_id, 8);
+}
+
+#[test]
+fn nothing_is_downloaded_without_a_channel() {
+    let entry = duck();
+    for (id, name) in [(0, "channel"), (1, "")] {
+        let catalog = read(manifest(&entry, id, name).as_bytes()).unwrap();
+        assert_eq!(catalog.channel_id, None);
+        assert!(catalog.downloads.is_empty());
+    }
+}
+
+#[test]
+fn the_shipped_manifest_has_downloads() {
+    let bytes =
+        include_bytes!("../../../packages/LocalAnimations/Sources/LocalAnimations/Resources/remote_animations.json");
+    assert!(!read(bytes).unwrap().downloads.is_empty());
+}
