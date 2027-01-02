@@ -111,6 +111,7 @@
         "noAnswer": {"libraries": {"ui.ask": {"value": {"ok": true}}, "peers.revokeInviteLink": {"value": null, "delayMs": 45000}, "peers.deleteInviteLink": {"value": null, "delayMs": 45000}, "peers.deleteRevokedInviteLinks": {"value": null, "delayMs": 45000}}},
         "noAnswerFails": {"libraries": {"ui.ask": {"value": {"ok": true}}, "peers.revokeInviteLink": {"error": "failed", "delayMs": 45000}}},
         "confirmed": {"libraries": {"ui.ask": {"value": {"ok": true}}}},
+        "slowConfirmed": {"libraries": {"ui.ask": {"value": {"ok": true}, "delayMs": 50}}},
         "cancelled": {"libraries": {"ui.ask": {"value": {"ok": false}}}},
         "channelEmpty": {
             "libraries": {
