@@ -651,7 +651,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                     self.end_paragraph()?;
                 }
             }
-            b"par" | b"cell" | b"nestcell" => self.newline()?,
+            b"par" | b"cell" | b"nestcell" | b"column" => self.newline()?,
             b"sect" => {
                 if self.state.dest == Destination::Text
                     && !self.text.is_empty()

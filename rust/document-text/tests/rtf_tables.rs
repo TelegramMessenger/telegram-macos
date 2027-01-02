@@ -19,6 +19,13 @@ fn cells_of_a_row_are_joined_with_tabs_and_rows_with_lines() {
 }
 
 #[test]
+fn column_breaks_keep_amounts_separate() {
+    assert_eq!(text(r"\sectd\cols2 Apples 12\column 34 pears"), "Apples 12\n34 pears");
+    assert_eq!(text(r"\cols3 A\column\column B"), "A\n\nB");
+    assert_eq!(text(r"A{\v\column}B\line C\page D"), "AB\u{2028}C\u{c}D");
+}
+
+#[test]
 fn word_repeats_table_properties_before_ending_each_row() {
     let properties = r"\trowd\trgaph108\trleft-108\cellx2000\cellx4000";
     for suffix in ["", properties] {
