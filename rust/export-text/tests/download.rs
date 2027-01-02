@@ -358,6 +358,12 @@ fn non_ascii_and_mixed_case_extension_paths_match_lowercase_rules() {
     let plain_trailing_dot = saved_file_verdict(Some("file."), Some("sh"), "d", true, false, SystemKind::Mac);
     assert!(plain_trailing_dot.needs_preview_warning);
 
+    assert_eq!(resolve_download_name("photo..", Some("jpg"), false), Some(("photo".into(), ".jpg".into())));
+    assert_eq!(resolve_download_name("report.pdf..", None, false), Some(("report".into(), ".pdf".into())));
+    let two_dots = saved_file_verdict(Some("run.command.."), None, "d", true, false, SystemKind::Mac);
+    assert_eq!(two_dots.saved_extension, "command");
+    assert!(two_dots.needs_preview_warning);
+
     let folder_dot = saved_file_verdict(Some("folder.command/file.txt"), Some("txt"), "d", true, false, SystemKind::Mac);
     assert!(!folder_dot.needs_preview_warning);
 
