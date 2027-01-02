@@ -44,6 +44,7 @@ struct Frame<'a> {
     start: usize,
     unfinished: Vec<Tag<'a>>,
     ordinal: Option<i32>,
+    quill_counts: Option<Box<[i32; 8]>>,
 }
 
 impl<'a> Frame<'a> {
@@ -57,6 +58,7 @@ impl<'a> Frame<'a> {
             start: 0,
             unfinished: Vec::new(),
             ordinal: if tag.reversed { tag.ordinal } else { Some(tag.ordinal.unwrap_or(1)) },
+            quill_counts: None,
         }
     }
 }
@@ -142,7 +144,7 @@ impl<'a, 'b> Tree<'a, 'b> {
         let is_list = |frame: &Frame<'_>| matches!(frame.tag.name.element, Element::Ol | Element::Ul);
         let lists = self.stack.iter().filter(|frame| is_list(frame));
         let indent = lists.clone().map(|frame| frame.tag.indent).max().unwrap_or(0).max(item.indent);
-        let depth = lists.count() + usize::from(indent);
+        let depth = lists.count() + usize::from(indent.max(item.quill_indent));
         let Some(list) = self
             .stack
             .iter_mut()
@@ -153,15 +155,31 @@ impl<'a, 'b> Tree<'a, 'b> {
         else {
             return;
         };
+        let level = usize::from(item.quill_indent);
         let default = match (list.tag.name.element, depth) {
-            (Element::Ol, _) => Marker::Decimal,
+            (Element::Ol, _) => match level % 3 {
+                1 => Marker::Alpha(false),
+                2 => Marker::Roman(false),
+                _ => Marker::Decimal,
+            },
+            _ if level > 0 => Marker::Disc,
             (_, 1) => Marker::Disc,
             (_, 2) => Marker::Circle,
             _ => Marker::Square,
         };
         let marker = item.marker.or(list.tag.marker).unwrap_or(default);
-        let ordinal = item.ordinal.or(list.ordinal);
-        list.ordinal = ordinal.map(|number| number.saturating_add(if list.tag.reversed { -1 } else { 1 }));
+        if let Some(counts) = &mut list.quill_counts {
+            counts[level..].fill(0);
+        }
+        let ordinal = if level > 0 && list.tag.name.element == Element::Ol {
+            let counts = list.quill_counts.get_or_insert_with(Default::default);
+            counts[level - 1] += 1;
+            Some(counts[level - 1])
+        } else {
+            let ordinal = item.ordinal.or(list.ordinal);
+            list.ordinal = ordinal.map(|number| number.saturating_add(if list.tag.reversed { -1 } else { 1 }));
+            ordinal
+        };
         if !self.style.has(INVISIBLE) {
             self.marker = marker.label(ordinal, depth.saturating_sub(1) * 2);
         }
