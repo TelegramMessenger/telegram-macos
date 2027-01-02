@@ -420,6 +420,38 @@ test "somebody without an exception keeps the ban set elsewhere" {
     expectCall("ui.done", args: [["flags": 33718400, "until": 1800086400, "draft": draft()]], count: 1)
 }
 
+test "a stalled member check keeps the restriction for a fresh attempt" {
+    scenario("slow member check")
+    handle("toggleRight", args: [32768, false])
+    handle("primary")
+    advance(29999)
+    handle("primary")
+    expectCall("ui.request", count: 1)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+    expect(hasDraft() && !allowed(32768))
+    handle("primary")
+    advance(1000)
+    expectCall("ui.request", count: 2)
+    expectCall("ui.done", count: 1)
+    advance(14000)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "deleting a restriction also waits for a fresh member check after timeout" {
+    scenario("slow member check")
+    handle("open", args: ["delete"])
+    advance(30000)
+    expect(!finished)
+    expectCall("ui.done", count: 0)
+    handle("open", args: ["delete"])
+    advance(1000)
+    expectCall("ui.done", args: [["flags": 0, "until": 0]], count: 1)
+}
+
 test "a member who left gets no ban and the window says so" {
     scenario("left elsewhere")
     handle("toggleRight", args: [32768, false])

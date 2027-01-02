@@ -1,3 +1,25 @@
+test "a lower limit keeps the charge editable without sending it" {
+    set(peerId: "42", data: ["directMessages": true, "monoforumId": "43"], monoforum: ["paidMessageStars": 100])
+    handle("priceSelected", args: [700])
+    set(maximum: 600)
+    handle("done")
+    expectCall("chats.setDirectMessages", count: 0)
+    expectCall("ui.shake", args: ["price"])
+    expect(!bar.loading && hasDraft() && stars() == 700)
+    handle("priceSelected", args: [600])
+    handle("done")
+    expectCall("chats.setDirectMessages", args: ["42", true, 600], count: 1)
+}
+
+test "an over-limit draft does not prevent turning direct messages off" {
+    set(peerId: "42", data: ["directMessages": true, "monoforumId": "43"], monoforum: ["paidMessageStars": 100])
+    handle("priceSelected", args: [700])
+    set(maximum: 600)
+    tap("toggle")
+    handle("done")
+    expectCall("chats.setDirectMessages", args: ["42", false, 100], count: 1)
+}
+
 test "a restored direct message price follows the next administrator update" {
     set(peerId: "42", data: ["directMessages": true, "monoforumId": "43"])
     set(monoforum: ["paidMessageStars": 500])

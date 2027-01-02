@@ -11,6 +11,7 @@ meta ready = "chat"
 meta analytics = "peer_info.permissions.exception"
 
 import "telegram:rights"
+import "telegram:refusals"
 import "./peer.moderation.shared.loom"
 import peerInfo from "./peer.presence.loom"
 import ui
@@ -124,8 +125,11 @@ on primary() {
 on apply(result) {
     finished = true
     try {
-        let ban = await ui.request(["ban"])
-        if ban == nil || (hasBit(ban.flags, banReadMessages) && !hasBit(banFlags, banReadMessages)) {
+        let ban = await race(ui.request(["ban"]), time.sleep(saveReplyTimeout))
+        if ban == true {
+            finished = false
+            ui.info(refusal("timeout"))
+        } else if ban == nil || (hasBit(ban.flags, banReadMessages) && !hasBit(banFlags, banReadMessages)) {
             finished = false
             ui.info(l10n("MemberTagActions.NotMember", peerInfo.title(member), group.title))
         } else if result != nil {

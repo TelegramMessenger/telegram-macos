@@ -125,6 +125,10 @@ on tapActionButton(entryId, closes) {
 
 on done() {
     if initData.ready && !openingGroup {
+        if effectiveLimit() > 0 && count(selected) > effectiveLimit() {
+            ui.info(l10n("Compose.CreateGroup.LimitError"))
+            return
+        }
         openingGroup = true
         bar = barFor()
         emit("request", ["proceed", selectedIds()])
