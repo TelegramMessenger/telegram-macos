@@ -14,7 +14,6 @@ pub enum Refusal {
     Capacity,
     InvalidRequestId,
     InvalidDate,
-    AmbiguousOldest,
 }
 
 fn trim(text: &str) -> &str {

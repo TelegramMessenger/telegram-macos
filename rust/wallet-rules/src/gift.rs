@@ -56,7 +56,7 @@ impl Drop for Operation<'_> {
     }
 }
 
-#[derive(Hash, PartialEq, Eq)]
+#[derive(Clone, Hash, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Intent {
     account: i64,
     slug: String,
@@ -92,11 +92,12 @@ impl RequestIds {
             return Err(Refusal::InvalidRequestId);
         }
         if self.entries.len() >= 128 {
-            let oldest = self.entries.values().map(|&(_, time)| time).fold(f64::INFINITY, f64::min);
-            if self.entries.values().filter(|&&(_, time)| time == oldest).count() != 1 {
-                return Err(Refusal::AmbiguousOldest);
+            let order = |(a, x): &(&Intent, &(i64, f64)), (b, y): &(&Intent, &(i64, f64))| {
+                x.1.total_cmp(&y.1).then_with(|| a.cmp(b))
+            };
+            if let Some(oldest) = self.entries.iter().min_by(order).map(|(intent, _)| intent.clone()) {
+                self.entries.remove(&oldest);
             }
-            self.entries.retain(|_, (_, time)| *time != oldest);
         }
         self.entries.insert(intent, (id, date));
         Ok(id)
