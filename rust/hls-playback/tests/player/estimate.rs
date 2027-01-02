@@ -145,6 +145,23 @@ fn a_load_that_joins_another_one_of_the_app_measures_nothing() {
     assert_eq!(stage.estimate(), None);
 }
 
+/// The same file of one part, and only who began its load differs.
+#[test]
+fn a_joined_load_leaves_the_estimate_as_it_was_to_the_last_bit() {
+    for is_joined in [true, false] {
+        let mut stage = Stage::of(&[(480, 4_800)], 0, vec![vec![5.0]], Links::default());
+        stage.measure(10_000_000.0);
+        stage.is_measuring = !is_joined;
+        let before = stage.estimate().unwrap();
+        stage.tell(Event::Loading { level: 0, is_loading: is_joined });
+        stage.open();
+        stage.run(2.0);
+        assert_eq!(stage.made(), [(0, 0)]);
+        let after = stage.estimate().unwrap();
+        assert_eq!(after.to_bits() == before.to_bits(), is_joined, "{before} {after}");
+    }
+}
+
 /// The stage compares the measure with what the network brought.
 #[test]
 fn only_the_bytes_of_the_network_measure_it() {
