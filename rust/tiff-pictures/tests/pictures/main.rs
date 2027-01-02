@@ -1,10 +1,12 @@
 #![forbid(unsafe_code)]
 
+mod bitmaps;
 mod colors;
 mod damage;
 mod directory;
 mod fax;
 mod floats;
+mod photoshop;
 mod profile;
 mod refused;
 mod scaling;

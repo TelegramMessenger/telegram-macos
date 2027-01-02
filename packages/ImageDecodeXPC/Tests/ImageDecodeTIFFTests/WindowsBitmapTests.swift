@@ -117,11 +117,9 @@ final class WindowsBitmapTests: XCTestCase {
             XCTAssertEqual(decode(file)?.pixels, expected, name)
             XCTAssertEqual(decode(file)?.opaque, opaque, name)
         }
-        let shortOS2 = Self.os2v1(width: 4, height: 1, bits: 8, palette: bgr3, rows: [0, 1, 2, 3])
-        XCTAssertEqual(decode(shortOS2)?.pixels, [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], [255, 255, 255, 255]])
     }
 
-    func testAllRGB565ValuesMatchImageIO() throws {
+    func testAllRGB565ValuesMatchImageIO() {
         var rows = [UInt8]()
         rows.reserveCapacity(65536 * 2)
         for value in 0 ..< 65536 {
@@ -130,18 +128,6 @@ final class WindowsBitmapTests: XCTestCase {
         }
         let file = Self.bmp(info: 40, width: 256, height: -256, bits: 16, compression: 3, masks: [0xf800, 0x07e0, 0x001f], rows: rows)
         assertMatchesImageIO(file, "all 65536 RGB565 values", within: 0)
-        let decoded = try XCTUnwrap(decode(file))
-        XCTAssertEqual(decoded.pixels.count, 65536)
-        XCTAssertTrue(decoded.opaque)
-        for value in 0 ..< 65536 {
-            let expected: [UInt8] = [
-                UInt8((((value >> 11) & 31) * 255 + 15) / 31),
-                UInt8((((value >> 5) & 63) * 255 + 31) / 63),
-                UInt8(((value & 31) * 255 + 15) / 31),
-                255,
-            ]
-            XCTAssertEqual(decoded.pixels[value], expected, "RGB565 \(value)")
-        }
     }
 
     func testV4V5AlphaAndColorSpaceMatchImageIO() {
@@ -165,12 +151,9 @@ final class WindowsBitmapTests: XCTestCase {
         XCTAssertEqual(decode(imageIOCases[5].1)?.opaque, false)
         XCTAssertEqual(decode(imageIOCases[6].1)?.opaque, true)
         XCTAssertEqual(decode(imageIOCases[7].1)?.opaque, true)
-
-        let mbed = Self.bmp(info: 124, width: 2, height: 1, bits: 24, compression: 0, csType: 0x4d42_4544, rows: [50, 100, 200, 10, 20, 30, 0, 0])
-        XCTAssertNil(WindowsBitmap(mbed))
     }
 
-    func testTwoBitQuirksRLEAndDownscalingMatchImageIO() {
+    func testTwoBitQuirksAndRLEMatchImageIO() {
         let pal4: [UInt8] = [0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0, 0, 255, 255, 255, 0]
         let rows24: [UInt8] = [50, 100, 200, 10, 20, 30, 0, 0]
         let cases: [(String, [UInt8])] = [
@@ -187,61 +170,16 @@ final class WindowsBitmapTests: XCTestCase {
         for (name, file) in cases {
             assertMatchesImageIO(file, name, within: 0)
         }
-        let shortPal = Self.bmp(info: 40, width: 2, height: 1, bits: 8, palette: Array(pal4.prefix(8)), clrUsed: 0, rows: [0, 1, 0, 0])
-        XCTAssertEqual(decode(shortPal)?.pixels, [[255, 0, 0, 255], [0, 255, 0, 255]])
-
-        let thumb = Self.bmp(info: 40, width: 4, height: 2, bits: 32, compression: 3, masks: [0x00ff_0000, 0x0000_ff00, 0x0000_00ff],
-                             rows: [0, 0, 0, 0, 100, 100, 100, 0, 50, 50, 50, 0, 250, 250, 250, 0,
-                                    200, 200, 200, 0, 100, 100, 100, 0, 50, 50, 50, 0, 50, 50, 50, 0])
-        XCTAssertEqual(decode(thumb, width: 2, height: 1)?.pixels, [[100, 100, 100, 255], [100, 100, 100, 255]])
-        XCTAssertNil(decode(thumb, width: 5, height: 2))
-        XCTAssertNil(WindowsBitmap(thumb)?.premultipliedBGRA(width: 4, height: 2, isCancelled: { true }))
     }
 
-    func testInvalidBitmapsTruncationsAndFuzzAreRefusedOrSafe() {
-        let validOS2 = Self.os2v1(width: 2, height: 1, bits: 24, rows: [10, 20, 30, 40, 50, 60, 0, 0])
-        let validOS2V2 = Self.os2v2(info: 64, width: 2, height: 1, bits: 24, rows: [10, 20, 30, 40, 50, 60, 0, 0])
-        let validV5 = Self.bmp(info: 124, width: 2, height: 1, bits: 24, compression: 0, csType: 0x7352_4742, rows: [10, 20, 30, 40, 50, 60, 0, 0])
-        XCTAssertTrue(WindowsBitmap.matches(Data(validOS2)))
+    func testSizeCancellationAndDamageReachTheReader() {
+        let file = Self.os2v1(width: 2, height: 1, bits: 24, rows: [10, 20, 30, 40, 50, 60, 0, 0])
+        XCTAssertTrue(WindowsBitmap.matches(Data(file)))
         XCTAssertFalse(WindowsBitmap.matches(Data([0x42, 0x4e])))
-        for file in [validOS2, validOS2V2, validV5] {
-            XCTAssertNotNil(WindowsBitmap(file))
-            for length in 0 ..< file.count {
-                XCTAssertNil(WindowsBitmap(Array(file.prefix(length))), "prefix \(length)")
-            }
-        }
-
-        let invalid: [[UInt8]] = [
-            Self.bmp(info: 40, width: 2, height: 1, bits: 16, compression: 3, masks: [0x0001_0000, 0x07e0, 0x001f], rows: [0, 0, 0, 0]),
-            Self.bmp(info: 40, width: 2, height: 1, bits: 32, compression: 3, masks: [0x00f0_00f0, 0x0000_ff00, 0x0000_000f], rows: [UInt8](repeating: 0, count: 8)),
-            Self.bmp(info: 40, width: 2, height: 1, bits: 32, compression: 3, masks: [0x00ff_0000, 0x00ff_0000, 0x0000_00ff], rows: [UInt8](repeating: 0, count: 8)),
-            Self.bmp(info: 40, width: 2, height: 1, bits: 32, compression: 3, masks: [0, 0, 0], rows: [UInt8](repeating: 0, count: 8)),
-            Self.bmp(info: 52, width: 2, height: 1, bits: 32, compression: 6, masks: [0x00ff_0000, 0x0000_ff00, 0x0000_00ff], rows: [UInt8](repeating: 0, count: 8)),
-            Self.bmp(info: 40, width: 2, height: 1, bits: 24, compression: 3, masks: [0x00ff_0000, 0x0000_ff00, 0x0000_00ff], rows: [UInt8](repeating: 0, count: 8)),
-            Self.bmp(info: 64, width: 2, height: 1, bits: 32, compression: 3, rows: [UInt8](repeating: 0, count: 8)),
-            Self.bmp(info: 108, width: 2, height: 1, bits: 24, compression: 0, csType: 0x4d42_4544, rows: [UInt8](repeating: 0, count: 8)),
-            Self.bmp(info: 124, width: 2, height: 1, bits: 24, compression: 0, csType: 0x4c49_4e4b, rows: [UInt8](repeating: 0, count: 8)),
-            Self.bmp(info: 124, width: 2, height: 1, bits: 24, compression: 0, csType: 0x4d42_4544, rows: [UInt8](repeating: 0, count: 8)),
-            Self.bmp(info: 40, width: 2, height: Int32.min, bits: 24, rows: [UInt8](repeating: 0, count: 8)),
-            Self.bmp(info: 40, width: -2, height: 1, bits: 24, rows: [UInt8](repeating: 0, count: 8)),
-            Self.os2v1(width: 2, height: 1, bits: 8, palette: [], rows: [0, 0, 0, 0]),
-            Self.os2v1(width: 0, height: 1, bits: 24, rows: []),
-            Self.bmp(info: 40, width: 2, height: 1, bits: 24, rows: [UInt8](repeating: 0, count: 8), sizeImage: 4),
-            Self.bmp(info: 40, width: 2, height: 1, bits: 24, rows: [UInt8](repeating: 0, count: 8), fileSize: 60),
-        ]
-        for broken in invalid { XCTAssertNil(WindowsBitmap(broken)) }
-
-        let next = makeDamageTestRandom(seed: 109)
-        for seed in [validOS2, validOS2V2, validV5] {
-            for _ in 0 ..< 400 {
-                var damaged = seed
-                for _ in 0 ... next(4) { damaged[next(damaged.count)] = UInt8(next(256)) }
-                if let picture = WindowsBitmap(damaged), picture.width * picture.height <= 4096 {
-                    if let decoded = decode(damaged) {
-                        XCTAssertEqual(decoded.pixels.count, picture.width * picture.height)
-                    }
-                }
-            }
-        }
+        XCTAssertEqual(decode(file, width: 1, height: 1)?.pixels, [[45, 35, 25, 255]])
+        XCTAssertNil(decode(file, width: 3, height: 1))
+        XCTAssertNil(WindowsBitmap(file)?.premultipliedBGRA(width: 2, height: 1, isCancelled: { true }))
+        XCTAssertNil(WindowsBitmap(Array(file.dropLast())))
+        XCTAssertNil(WindowsBitmap(Array(file.prefix(18)) + [0xff, 0xff, 0xff, 0xff] + file.dropFirst(22)))
     }
 }
