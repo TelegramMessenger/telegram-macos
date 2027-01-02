@@ -134,6 +134,28 @@ struct Reader<'a, Ask> {
     choice: Option<selects::Choice>,
 }
 
+const fn bit(byte: u8) -> u32 {
+    1u32 << (byte & 31)
+}
+
+const WORD_MASK: u32 = bit(b'm') | bit(b's') | bit(b'o') | bit(b'-') | bit(b':');
+const APPLE_MASK: u32 = bit(b'a') | bit(b'p') | bit(b'l') | bit(b'e') | bit(b'-');
+const OFFICE_MASK: u32 = bit(b'e') | bit(b'o') | bit(b'p');
+const SLACK_MASK: u32 =
+    bit(b'd') | bit(b's') | bit(b't') | bit(b'r') | bit(b'i') | bit(b'n')
+    | bit(b'g') | bit(b'f') | bit(b'y') | bit(b'p') | bit(b'-') | bit(b'=');
+const BOX_MASK: u32 =
+    bit(b'c') | bit(b'h') | bit(b'e') | bit(b'k') | bit(b'b') | bit(b'o')
+    | bit(b'x') | bit(b'-') | bit(b'=');
+const ARIA_MASK: u32 =
+    bit(b'r') | bit(b'o') | bit(b'l') | bit(b'e') | bit(b'a') | bit(b'i')
+    | bit(b'c') | bit(b'h') | bit(b'k') | bit(b'd') | bit(b'-') | bit(b'=');
+
+#[inline(always)]
+fn raw_mask(bytes: &[u8]) -> u32 {
+    bytes.iter().fold(0u32, |mask, &byte| mask | bit(byte))
+}
+
 impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
     fn read(&mut self) -> Result<(), Refused> {
         let mut index = 0;
@@ -155,8 +177,10 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
 
     fn tag(&mut self, found: Found<'a>, start: usize) -> Result<usize, Refused> {
         let Found { mut tag, is_closing, end } = found;
-        if !is_closing && !tag.has(VOID) {
-            let raw = &self.bytes[start..end];
+        let raw = &self.bytes[start..end];
+        let mask = if !is_closing && raw.len() > tag.name.written.len() + 2 { raw_mask(&raw[tag.name.written.len() + 1..raw.len() - 1]) } else { 0 };
+        let word_mask = if !is_closing && tag.name.written.len() >= 9 { mask | raw_mask(tag.name.written) } else { mask };
+        if !tag.has(VOID) && word_mask & WORD_MASK == WORD_MASK {
             if let Some(level) = word::level(raw) {
                 self.word_level = level;
             }
@@ -219,6 +243,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         }
         if !is_closing
             && !tag.has(VOID)
+            && mask & APPLE_MASK == APPLE_MASK
             && let Some((filler, after)) = apple::filler(self.bytes, tag.name.written, start, end)
         {
             if tag.flags(tree.style.flags) & style::HIDDEN == 0 {
@@ -232,7 +257,8 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         }
         if !is_closing
             && element != Element::Br
-            && slack::is_paragraph_break(&self.bytes[start..end])
+            && mask & SLACK_MASK == SLACK_MASK
+            && slack::is_paragraph_break(raw)
             && tag.flags(tree.style.flags) & style::HIDDEN == 0
         {
             tree.flush_marker()?;
@@ -248,11 +274,12 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
             }
             return Ok(end);
         }
-        if let Some(after) = office::paragraph_mark(self.bytes, tag.name.written, start, end) {
+        if mask & OFFICE_MASK == OFFICE_MASK && let Some(after) = office::paragraph_mark(self.bytes, tag.name.written, start, end) {
             return Ok(after);
         }
         if element == Element::Div
-            && let Some(is_checked) = tasks::box_item(&self.bytes[start..end])
+            && mask & BOX_MASK == BOX_MASK
+            && let Some(is_checked) = tasks::box_item(raw)
         {
             self.checkbox(is_checked, &tag)?;
             return Ok(self.tags.hidden_end(&tag, end, &mut self.tree.output.links));
@@ -273,7 +300,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         if tag.display == css::Display::InlineFlow && !is_part && element != Element::Table {
             tag.traits &= !BREAKING;
         }
-        let aria_box = tasks::aria_box(&self.bytes[start..end]).filter(|_| element != Element::Li);
+        let aria_box = if mask & ARIA_MASK == ARIA_MASK { tasks::aria_box(raw).filter(|_| element != Element::Li) } else { None };
         tag.traits |= tree.display_traits(&tag);
         if tag.has(BREAKING | LINE) && tag.flags(tree.style.flags) & style::HIDDEN == 0 {
             if matches!(element, Element::Ol | Element::Ul) {
@@ -481,5 +508,38 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         self.tree.flush_marker()?;
         let ends_line = self.tree.is_inside(|tag| tag.has(BREAKING));
         self.tree.output.finish(self.tree.style, ends_line)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::read;
+
+    #[test]
+    fn raw_mask_preserves_special_tags_and_plain_elements() {
+        let cases = [
+            ("<p><b>hello</b> <i>world</i> <span>ok</span></p>", "hello world ok\n"),
+            ("<p ><span>   </span><b/>x</p>", "x\n"),
+            (r#"<p title="привет">text</p>"#, "text\n"),
+            (r#"<p style="mso-list:l0 level2 lfo1"><span style="mso-list:Ignore">·</span>item</p>"#, "  • item\n"),
+            (r#"<p style="MSO-LIST:l0 level1 lfo1"><span style="MSO-TAB-COUNT:2">  </span>tab</p>"#, "\t\ttab\n"),
+            (r#"<p>a<span class="Apple-converted-space">&nbsp;&nbsp;</span>b</p>"#, "a  b\n"),
+            (r#"<p>a<span class="Apple-tab-span">&#9;&#9;</span>b</p>"#, "a\t\tb\n"),
+            (r#"<p>end<span class="EOP">&nbsp;</span></p>"#, "end\n"),
+            (r#"<p>a<span data-stringify-type="paragraph-break"></span>b</p>"#, "a\n\nb\n"),
+            (r#"<p>a<span DATA-STRINGIFY-TYPE="paragraph-break"></span>b</p>"#, "a\n\nb\n"),
+            (r#"<div class="checkbox-on"></div>done"#, "☑ done"),
+            (r#"<div class="checkbox-off"></div>todo"#, "☐ todo"),
+            (r#"<div role="checkbox" aria-checked="true"></div>checked"#, "☑\nchecked"),
+            (r#"<div ROLE="switch" ARIA-CHECKED="false"></div>off"#, "☐\noff"),
+            (r#"<mso-list:ignore>·</mso-list:ignore>item"#, "• item"),
+            (r#"<mso-list:level2><span style="mso-list:Ignore">·</span>item</mso-list:level2>"#, "  • item"),
+            (r#"<mso-list: l0 level2><span style="mso-list:Ignore">·</span>item</mso-list:>"#, "  • item"),
+            (r#"<mso-tab-count:2>  </mso-tab-count:2>tab"#, "\t\ttab"),
+        ];
+        for (input, expected) in cases {
+            let parsed = read(input.as_bytes(), true, |_| true).unwrap();
+            assert_eq!(std::str::from_utf8(&parsed.text).unwrap(), expected, "{input}");
+        }
     }
 }
