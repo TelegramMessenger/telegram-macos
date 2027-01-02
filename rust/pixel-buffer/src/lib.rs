@@ -158,16 +158,28 @@ impl Layout {
             self.render_into(rows, output, |[_, _, _, a]| [0, 0, 0, covered[usize::from(a)]]);
         } else {
             let keep = 255 - alpha;
-            if self.format == Format::Rgba16 {
-                let kept: [u8; 256] = std::array::from_fn(|value| product(value as u8, keep));
-                self.render_into(rows, output, |[r, g, b, a]| {
-                    [kept[usize::from(r)], kept[usize::from(g)], kept[usize::from(b)], alpha + kept[usize::from(a)]]
-                });
-            } else {
-                self.render_into(rows, output, |[r, g, b, a]| {
-                    [product(r, keep), product(g, keep), product(b, keep), alpha + product(a, keep)]
-                });
+            match self.format {
+                Format::Rgba8 => self.overlay_8bit::<false>(rows, alpha, keep, output),
+                Format::Bgra8 => self.overlay_8bit::<true>(rows, alpha, keep, output),
+                Format::Rgba16 => {
+                    let kept: [u8; 256] = std::array::from_fn(|value| product(value as u8, keep));
+                    self.render_into(rows, output, |[r, g, b, a]| {
+                        [kept[usize::from(r)], kept[usize::from(g)], kept[usize::from(b)], alpha + kept[usize::from(a)]]
+                    });
+                }
+                Format::Rgba16Float => unreachable!(),
             }
+        }
+    }
+
+    fn overlay_8bit<const SWAP_RB: bool>(self, rows: &[u8], alpha: u8, keep: u8, output: &mut [u8]) {
+        let row_bytes = self.width * 4;
+        if self.bytes_per_row == row_bytes {
+            overlay_slice_8bit::<SWAP_RB>(rows, output, alpha, keep, self.opaque);
+            return;
+        }
+        for (source, target) in rows.chunks_exact(self.bytes_per_row).zip(output.chunks_exact_mut(row_bytes)) {
+            overlay_slice_8bit::<SWAP_RB>(&source[..row_bytes], target, alpha, keep, self.opaque);
         }
     }
 
@@ -239,6 +251,57 @@ pub fn mirror_frame_rows(source: &[u8], output: &mut [u8], width: usize, stride:
     true
 }
 
+fn overlay_slice_8bit<const SWAP_RB: bool>(src: &[u8], dst: &mut [u8], alpha: u8, keep: u8, opaque: bool) {
+    if opaque {
+        overlay_opaque_8bit::<SWAP_RB>(src, dst, keep);
+    } else {
+        overlay_alpha_8bit::<SWAP_RB>(src, dst, alpha, keep);
+    }
+}
+
+fn overlay_alpha_8bit<const SWAP_RB: bool>(src: &[u8], dst: &mut [u8], alpha: u8, keep: u8) {
+    let keep_wide = u16::from(keep);
+    let (blocks, rest) = src.as_chunks::<16>();
+    let (out_blocks, out_rest) = dst.as_chunks_mut::<16>();
+    for (block, out_block) in blocks.iter().zip(out_blocks) {
+        let mut out = [0u8; 16];
+        for i in 0..16 {
+            let t = u16::from(block[i]) * keep_wide + 128;
+            out[i] = ((t + (t >> 8)) >> 8) as u8;
+        }
+        out[3] += alpha;
+        out[7] += alpha;
+        out[11] += alpha;
+        out[15] += alpha;
+        if SWAP_RB {
+            out.swap(0, 2);
+            out.swap(4, 6);
+            out.swap(8, 10);
+            out.swap(12, 14);
+        }
+        *out_block = out;
+    }
+    for (&[c0, c1, c2, a], out) in rest.as_chunks::<4>().0.iter().zip(out_rest.as_chunks_mut::<4>().0) {
+        let (r, b) = if SWAP_RB { (c2, c0) } else { (c0, c2) };
+        *out = [product(r, keep), product(c1, keep), product(b, keep), alpha + product(a, keep)];
+    }
+}
+
+fn overlay_opaque_8bit<const SWAP_RB: bool>(src: &[u8], dst: &mut [u8], keep: u8) {
+    const TILE_BYTES: usize = 4096;
+    for (src_tile, dst_tile) in src.chunks(TILE_BYTES).zip(dst.chunks_mut(TILE_BYTES)) {
+        overlay_alpha_8bit::<SWAP_RB>(src_tile, dst_tile, 0, keep);
+        let (words, tail) = dst_tile.as_chunks_mut::<8>();
+        for word in words {
+            *word = (u64::from_le_bytes(*word) | 0xff00_0000_ff00_0000).to_le_bytes();
+        }
+        if tail.len() == 4 {
+            tail[3] = 255;
+        }
+    }
+}
+
 fn product(x: u8, y: u8) -> u8 {
-    ((u16::from(x) * u16::from(y) + 127) / 255) as u8
+    let total = u32::from(x) * u32::from(y) + 128;
+    ((total + (total >> 8)) >> 8) as u8
 }
