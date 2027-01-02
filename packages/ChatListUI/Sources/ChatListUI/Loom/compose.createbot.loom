@@ -182,6 +182,7 @@ on primary() {
     if !visible || finished { return }
     if !submitting && nameTooLong() {
         ui.shake("bot_name")
+        ui.focus("bot_name")
     } else if canCreate() {
         submittedName = botName
         submittedUsername = botCandidate(botUsername, premium, configuredEndings)
