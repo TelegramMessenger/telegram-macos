@@ -78,7 +78,7 @@ final class EditVideoEditorSession: LoomScreenLibrary {
             data.trimEnd = duration
         }
         self.data = data
-        self.player = Platform.current.mediaEditing?.makeCompositionPlayer() ?? Platform.current.makeMediaPlayer()
+        self.player = Platform.current.makeMediaPlayer()
         self.completion = completion
         self.onCancelled = onCancelled
         player?.setAspectFill(false)

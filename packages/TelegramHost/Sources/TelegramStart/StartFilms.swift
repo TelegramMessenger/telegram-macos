@@ -4,7 +4,7 @@ import LoomUI
 import PlatformServices
 
 public enum StartFilms {
-    public static func make() -> PlatformFilms {
+    public static func make() -> PortableFilms {
         Platform.makeCameraSurface = { FilmLayer() }
         return PortableFilms { FilmLayer() }
     }

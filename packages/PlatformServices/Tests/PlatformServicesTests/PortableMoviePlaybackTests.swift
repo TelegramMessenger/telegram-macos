@@ -144,7 +144,7 @@ private final class Run {
     }
 }
 
-private func until(_ seconds: Double = 5, _ condition: () -> Bool) {
+func until(_ seconds: Double = 5, _ condition: () -> Bool) {
     let end = Date(timeIntervalSinceNow: seconds)
     while !condition(), Date() < end { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.002)) }
 }
@@ -188,7 +188,7 @@ final class PortableMoviePlaybackTests: XCTestCase {
 
     func testALoopOutOfSightDecodesNothing() {
         let movie = FakeMovie(), screen = Screen()
-        let player = PortableLoopingVideoPlayer(url: URL(fileURLWithPath: "/film"), range: PlatformMediaRange(start: 0.1, duration: 0.2), surface: screen, decoder: movie)
+        let player = PortableLoopingVideoPlayer(url: URL(fileURLWithPath: "/film"), range: PlatformMediaRange(start: 0.1, duration: 0.2), player: PortableMediaPlayer(surface: screen, decoder: movie))
         player.play()
         until { screen.shown.value.count > 3 }
         screen.isSeen.change { $0 = false }
@@ -243,7 +243,7 @@ final class PortableMoviePlaybackTests: XCTestCase {
         }
         XCTAssertEqual(reached.wait(timeout: .now() + 5), .success)
         run.playback.play()
-        run.playback.seek(to: 0.5, tolerance: 0) { _ in }
+        run.playback.seek(to: 0.5) { _ in }
         pressed.signal()
         until { run.events.value.count == 2 }
         let shown = run.screen.shown.value, start = try XCTUnwrap(shown.firstIndex(of: 15)), reads = movie.reads.value
@@ -314,7 +314,7 @@ final class PortableMoviePlaybackTests: XCTestCase {
         let run = Run(movie)
         until { run.events.value.count == 1 }
         let done = Locked<Bool?>(nil)
-        run.playback.seek(to: 0.3, tolerance: 0) { success in done.change { $0 = success } }
+        run.playback.seek(to: 0.3) { success in done.change { $0 = success } }
         until { done.value != nil }
         XCTAssertEqual(done.value, true)
         XCTAssertEqual(run.screen.shown.value, [0, 9])
@@ -327,7 +327,7 @@ final class PortableMoviePlaybackTests: XCTestCase {
         let movie = FakeMovie()
         movie.frames = 8
         let screen = Screen()
-        var looper: PortableLoopingVideoPlayer? = PortableLoopingVideoPlayer(url: URL(fileURLWithPath: "/film"), range: nil, surface: screen, decoder: movie)
+        var looper: PortableLoopingVideoPlayer? = PortableLoopingVideoPlayer(url: URL(fileURLWithPath: "/film"), range: nil, player: PortableMediaPlayer(surface: screen, decoder: movie))
         looper?.play()
         until { screen.shown.value.count >= 26 }
         XCTAssertEqual(Array(screen.shown.value.prefix(25)), [0] + Array(1 ..< 8) + Array(0 ..< 8) + Array(0 ..< 8) + [0])
@@ -348,7 +348,7 @@ final class PortableMoviePlaybackTests: XCTestCase {
             let broken = FakeMovie(), run = Run(broken), done = Locked<Bool?>(nil)
             until { !run.events.value.isEmpty }
             broken.failsAfter = 4
-            if seeks { run.playback.seek(to: 0.3, tolerance: 0) { success in done.change { $0 = success } } } else { run.play() }
+            if seeks { run.playback.seek(to: 0.3) { success in done.change { $0 = success } } } else { run.play() }
             until(0.2) { false }
             XCTAssertEqual(run.events.value, [.ready(duration: 0.5), .failed])
             XCTAssertEqual(run.screen.shown.value, Array(0 ..< run.screen.shown.value.count))
@@ -366,7 +366,7 @@ final class PortableMoviePlaybackTests: XCTestCase {
             run.playback.close()
             let shown = run.screen.shown.value.count
             run.playback.play()
-            run.playback.seek(to: 0.5, tolerance: 0) { _ in }
+            run.playback.seek(to: 0.5) { _ in }
             if number % 10 == 0 {
                 until(0.05) { false }
                 XCTAssertLessThanOrEqual(run.screen.shown.value.count, shown + 1)

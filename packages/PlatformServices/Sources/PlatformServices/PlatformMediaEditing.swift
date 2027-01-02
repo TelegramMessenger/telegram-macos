@@ -147,7 +147,6 @@ public struct PlatformMovieFrame {
 }
 
 public protocol PlatformMediaEditing: AnyObject {
-    func makeCompositionPlayer() -> PlatformMediaPlayer?
     func trimmedVideo(url: URL, start: Double, end: Double, includeAudio: Bool) -> PlatformVideoComposition?
     func makeSampleReader(for composition: PlatformVideoComposition, audioChannels: Int) -> PlatformMediaSampleReader?
     func passthrough(_ composition: PlatformVideoComposition, to url: URL, completion: @escaping (URL?) -> Void) -> PlatformCancellable

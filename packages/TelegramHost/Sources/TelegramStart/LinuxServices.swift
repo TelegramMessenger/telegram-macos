@@ -19,10 +19,10 @@ public enum LinuxServices {
         public var textScale: ((Double) -> Void)?
         public var timeZone: LinuxTimeZoneBus?
         public var followsTimeZone: Bool
-        public var films: PlatformFilms?
+        public var films: PortableFilms?
 
         public init(sharing: DesktopShareTransport? = nil, hyprland: ((String) -> String)? = nil, network: PlatformNetwork? = nil, passkeys: PlatformPasskeys? = nil, captureDevices: PlatformCaptureDevices? = nil, input: PlatformInput? = nil, codeSigning: PlatformCodeSigning? = nil, callSound: PlatformCallSound? = nil,
-                    timeZone: LinuxTimeZoneBus? = nil, followsTimeZone: Bool = true, films: PlatformFilms? = nil,
+                    timeZone: LinuxTimeZoneBus? = nil, followsTimeZone: Bool = true, films: PortableFilms? = nil,
                     textScale: ((Double) -> Void)? = nil) {
             (self.sharing, self.hyprland) = (sharing, hyprland)
             self.textScale = textScale

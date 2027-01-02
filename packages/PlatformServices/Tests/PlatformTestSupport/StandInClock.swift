@@ -1,3 +1,4 @@
+import Foundation
 import PlatformServices
 
 public final class StandInClock {
@@ -6,10 +7,15 @@ public final class StandInClock {
     }
 
     public private(set) var timers: [Timer] = [], started = 0
-    public var now: Double
+    public var now: Double {
+        get { lock.withLock { time } }
+        set { lock.withLock { time = newValue } }
+    }
+    private let lock = NSLock()
+    private var time: Double
     public var delays: [Double] { timers.map(\.delay) }
 
-    public init(now: Double = 0) { self.now = now }
+    public init(now: Double = 0) { time = now }
 
     public func schedule(_ delay: Double, _ action: @escaping () -> Void) -> PlatformObservation {
         started += 1

@@ -298,46 +298,42 @@ final class MediaFilmTests: XCTestCase {
     }
 
     func testThePlayerPlaysCompositionsAndShowsTheirLook() throws {
-        let url = movie { $0.sounds = [(48000, 1, 1.2, { _, _ in 0.5 }), (48000, 1, 1.2, { _, _ in 0.25 })] }
-        let screen = StandInScreen(), clock = StandInClock()
-        var playback: PortableMediaPlayerTests.Movie?
-        let player = PortableMediaPlayer(surface: screen, queue: .main, decoder: disk, pictures: HeadlessPictures(), open: { film, url, screen, _, send in
-            playback = PortableMediaPlayerTests.Movie(film, url, screen, clock, send)
-            return playback
-        }, schedule: { _, _ in PlatformBlockObservation {} })
-        func hear() -> Float? {
-            guard case let .next(part)? = playback?.sound?.read() else { return nil }
-            return part.samples.last
+        let url = movie { $0.sounds = [(48000, 1, 30, { _, _ in 0.5 }), (48000, 1, 30, { _, _ in 0.25 })] }
+        let audio = HeadlessAudio(), bench = PortableMediaPlayerTests.Bench(disk, audio: audio), player = bench.player, screen = bench.screen
+        func hear(_ level: Float, gain: Float, line: UInt = #line) {
+            bench.wait(line: line) {
+                bench.clock.now += 0.01
+                guard let output = audio.outputs.last, output.gain == gain else { return false }
+                let bytes = output.render(frames: 480).suffix(2)
+                return bytes.count == 2 && abs(Float(Int16(bitPattern: UInt16(bytes[bytes.startIndex]) | UInt16(bytes[bytes.startIndex + 1]) << 8)) / 32767 - level) < 0.001
+            }
         }
         player.load(.composition(try XCTUnwrap(editing.trimmedVideo(url: url, start: 0.3, end: 0.8, includeAudio: true))))
         XCTAssertTrue(player.isLoaded)
-        XCTAssertEqual(try XCTUnwrap(playback?.film?.contents(of: MediaFilm.composed)).duration.seconds, 0.5, accuracy: 1e-9)
-        playback?.getReady(0.5)
-        player.seek(to: 0.2, tolerance: 0, completion: nil)
+        bench.seek(to: 0.2)
         XCTAssertEqual(screen.frame?.planes[0], level(5))
+        bench.seek(to: 9)
+        XCTAssertEqual(player.currentTime, 0.5, accuracy: 1e-9)
         player.load(.url(url))
-        XCTAssertNil(screen.frame)
-        XCTAssertEqual(playback?.url, url)
-        playback?.getReady(1.2)
+        XCTAssertEqual(screen.clears, 1)
         player.setVideoComposition(brighter(url))
-        player.seek(to: 0.2, tolerance: 0, completion: nil)
+        bench.seek(to: 0.2)
         XCTAssertGreaterThan(try XCTUnwrap(screen.frame).planes[0], level(2) + 20)
         player.setVideoComposition(nil)
-        player.seek(to: 0.2, tolerance: 0, completion: nil)
+        bench.seek(to: 0.2)
         XCTAssertEqual(screen.frame?.planes[0], level(2))
-        XCTAssertEqual(hear(), 0.75)
+        player.play()
+        hear(0.75, gain: 1)
         player.updateAudioVolumes(muted: false, trackVolumes: [2: 0.5, 3: 0])
-        XCTAssertEqual(hear(), 0.25)
-        XCTAssertEqual(playback?.volume, 1)
+        hear(0.25, gain: 1)
         player.updateAudioVolumes(muted: false, trackVolumes: [2: 0, 3: 0])
-        XCTAssertEqual(playback?.volume, 0)
+        hear(0, gain: 0)
         player.updateAudioVolumes(muted: false, trackVolumes: [2: 0])
-        XCTAssertEqual(playback?.volume, 1)
+        hear(0.25, gain: 1)
         player.updateVolume(0.5)
-        XCTAssertEqual(hear(), 0.75)
-        XCTAssertEqual(playback?.volume, 0.5)
+        hear(0.75, gain: 0.5)
         player.updateAudioVolumes(muted: true, trackVolumes: [:])
-        XCTAssertEqual(playback?.volume, 0)
+        hear(0.75, gain: 0)
         player.clear()
         XCTAssertFalse(player.isLoaded)
     }

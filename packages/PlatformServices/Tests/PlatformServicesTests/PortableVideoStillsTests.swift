@@ -8,8 +8,7 @@ final class PortableVideoStillsTests: XCTestCase {
 
     private func session(_ movie: FixtureMovies.Movie) throws -> PortableVideoEditSession {
         decoder.movies["film"] = movie
-        let player = PortableMediaPlayer(surface: StandInScreen(), queue: .main, open: { _, _, _, _ in nil }, schedule: { _, _ in PlatformBlockObservation {} })
-        return try XCTUnwrap(PortableVideoEditSession(url: FixtureMovies.url("film"), decoder: decoder, pictures: HeadlessPictures(), player: player))
+        return try XCTUnwrap(PortableVideoEditSession(url: FixtureMovies.url("film"), decoder: decoder, pictures: HeadlessPictures(), player: PortableMediaPlayerTests.Bench().player))
     }
 
     private func patterned() -> FixtureMovies.Movie {

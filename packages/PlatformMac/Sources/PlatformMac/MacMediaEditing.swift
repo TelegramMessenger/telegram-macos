@@ -176,8 +176,6 @@ private final class MacVideoCompositionBuilder: PlatformVideoCompositionBuilder 
 final class MacMediaEditing: PlatformMediaEditing {
     private let pictures = MacPictures()
 
-    func makeCompositionPlayer() -> PlatformMediaPlayer? { nil }
-
     func inspect(url: URL) -> PlatformMediaInfo? {
         let asset = AVURLAsset(url: url)
         let videoTrack = asset.tracks(withMediaType: .video).first
