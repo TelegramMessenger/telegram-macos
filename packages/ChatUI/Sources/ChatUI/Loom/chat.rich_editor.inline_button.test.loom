@@ -107,6 +107,21 @@ test "an address over its limit keeps the editor open" {
     expectCall("ui.done", count: 1)
 }
 
+test "a pasted address at the limit reaches URL detection without the surrounding spaces" {
+    set(label: "Open", actionText: " " + padEnd("https://example.org/", 1024, "a") + " ")
+    handle("primary")
+    expectCall("app.urlDetect", args: [padEnd("https://example.org/", 1024, "a")])
+    expectCall("ui.done", count: 1)
+    expectCall("ui.shake", count: 0)
+}
+
+test "a space that would be copied still counts against the copy limit" {
+    set(label: "Code", actionKind: "copyText", actionText: padEnd("", 4096, "a") + " ")
+    handle("primary")
+    expectCall("ui.shake", args: ["url"], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
 test "a text to copy over its limit keeps the editor open" {
     set(label: "Code", actionKind: "copyText", actionText: padEnd("", 4097, "a"))
     handle("primary")

@@ -199,6 +199,24 @@ test "an offer with a paid message fee checks the combined Stars balance before 
     expectCall("ui.confirmTable", count: 1)
 }
 
+test "a lower message fee asks again instead of buying Stars for the old fee" {
+    scenario("ready")
+    set(pending: ["currency": "XTR", "amount": 250, "duration": 172800, "fee": ["value": 100]], stars: ["ready": true, "balance": 275], messageFee: ["value": 25])
+    handle("offerConfirmed")
+    expectCall("navigate.buyStars", count: 0)
+    expectCall("ui.confirmTable", count: 1)
+    expectCall("gifts.sendOffer", args: ["42", "DeskCalendar-234", ["currency": "XTR", "amount": 250, "duration": 172800, "fee": ["value": 25]]], count: 1)
+}
+
+test "an offer outside the new resale limit stays editable after confirmation" {
+    scenario("ready")
+    set(pending: ["currency": "XTR", "amount": 250, "duration": 172800, "fee": nil], maxStarsConfig: 200)
+    handle("offerConfirmed")
+    expectCall("gifts.sendOffer", count: 0)
+    expectCall("ui.shake", args: ["amount"], count: 1)
+    expect(amountText == "250" && pending == nil && !sending)
+}
+
 test "an offer in grams keeps the decimal mark of another keyboard and the groups of a copied one" {
     set(currency: "TON", amountText: "", acceptedText: "")
     type("amount", "۲")
