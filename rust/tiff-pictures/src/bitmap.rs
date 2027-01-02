@@ -377,7 +377,7 @@ fn spread(pair: &mut [u8], value: u8) {
 
 fn profile(bytes: &[u8], info: usize) -> Option<Option<&[u8]>> {
     match integer(bytes, 70..74)? {
-        0 | DEVICE | SRGB | WINDOWS_COLORS => Some(None),
+        0 | DEVICE | SRGB | WINDOWS_COLORS | 0x206e_6957 => Some(None),
         space @ (EMBEDDED_PROFILE | LINKED_PROFILE) if info == 124 => {
             let (place, size) = (14 + integer(bytes, 126..130)?, integer(bytes, 130..134)?);
             let profile = bytes.get(place..place + size).filter(|profile| !profile.is_empty())?;
