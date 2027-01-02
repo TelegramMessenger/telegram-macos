@@ -352,11 +352,12 @@ final class LottieRenderProcessTests: XCTestCase {
 
     #if os(Linux)
     func testTheProgramRunsLockedDownWithLimits() throws {
+        let resource = __rlimit_resource_t(RLIMIT_STACK.rawValue)
         var stack = rlimit()
-        XCTAssertEqual(getrlimit(RLIMIT_STACK, &stack), 0)
+        XCTAssertEqual(getrlimit(resource, &stack), 0)
         var large = rlimit(rlim_cur: min(64 << 20, stack.rlim_max), rlim_max: stack.rlim_max)
-        XCTAssertEqual(setrlimit(RLIMIT_STACK, &large), 0)
-        defer { setrlimit(RLIMIT_STACK, &stack) }
+        XCTAssertEqual(setrlimit(resource, &large), 0)
+        defer { setrlimit(resource, &stack) }
         let service = service(), own = try XCTUnwrap(HelperProcesses.status("self")["Seccomp_filters"].flatMap { Int($0) })
         XCTAssertNotNil(make(pool(service), data: try file("menu_bookmark")))
         let process = try XCTUnwrap(running().first), status = try HelperProcesses.status("\(process)")
