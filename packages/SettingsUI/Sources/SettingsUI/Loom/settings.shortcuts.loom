@@ -137,6 +137,7 @@ on open(id) {
         stopRecording()
         picking = !picking
         query = ""
+        if picking { ui.focus("command_search") }
     } else if startsWith(id, "pick:") {
         picking = false
         query = ""
