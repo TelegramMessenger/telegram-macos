@@ -118,6 +118,16 @@ fn day_number(word: &str) -> bool {
     is_digits && digits.parse::<u8>().is_ok_and(|day| (1..=31).contains(&day))
 }
 
+fn abbreviation(word: &str, next: Option<&str>) -> bool {
+    let Some(next) = next else { return false };
+    match word {
+        "vs." | "approx." | "Approx." | "ca." | "bzw." | "vgl." => true,
+        "etc." | "usw." => next.starts_with(char::is_lowercase),
+        "No." | "Nr." => next.starts_with(|character: char| character.is_numeric()),
+        _ => false,
+    }
+}
+
 fn word_mark(words: &[CaptionWord<'_>], index: usize) -> Mark {
     let word = bare(words[index].text);
     if words.get(index + 1).is_some_and(|next| german_date(word, next.text)) || german_abbreviation(words, index) {
@@ -149,6 +159,9 @@ fn word_mark(words: &[CaptionWord<'_>], index: usize) -> Mark {
     }
     let lower_next = words.get(index + 1).is_some_and(|next| bare(next.text).starts_with(char::is_lowercase));
     if day_number(word) && lower_next {
+        return Mark::None;
+    }
+    if abbreviation(word, words.get(index + 1).map(|next| bare(next.text))) {
         return Mark::None;
     }
     let question = words[index]
@@ -546,6 +559,18 @@ mod tests {
         assert_eq!(phrases("Hablamos con la Sra. López esta mañana."), [0..7]);
         assert_eq!(phrases("Nos recibió la Srta. López esta mañana."), [0..7]);
         assert_eq!(phrases("I met John Smith Sr. Then we left."), [0..5, 5..8]);
+    }
+
+    #[test]
+    fn a_common_abbreviation_does_not_end_a_sentence() {
+        assert_eq!(phrases("It takes approx. five minutes to get there."), [0..8]);
+        assert_eq!(phrases("We saw Arsenal vs. Chelsea last night."), [0..7]);
+        assert_eq!(phrases("Wir kommen heute bzw. Montag nach Wien."), [0..7]);
+        assert_eq!(phrases("Das sind ca. 50 Leute im Saal."), [0..7]);
+        assert_eq!(phrases("We bought apples, pears, etc. and left."), [0..7]);
+        assert_eq!(phrases("She is the No. 1 player here."), [0..7]);
+        assert_eq!(phrases("We bought apples, pears, etc. Then we left."), [0..5, 5..8]);
+        assert_eq!(phrases("He just said No. Then he left."), [0..4, 4..7]);
     }
 
     #[test]
