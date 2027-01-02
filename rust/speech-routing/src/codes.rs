@@ -72,8 +72,13 @@ pub fn resolve<'a>(
         .filter_map(|&language| {
             let choices = ordered(language, codes, &script(language));
             let picked = variants.iter().find(|(key, _)| *key == language);
-            let exact = picked.and_then(|(_, picked)| choices.iter().find(|code| code.eq_ignore_ascii_case(picked)));
-            exact.or_else(|| choices.first()).copied()
+            let preferred = picked.and_then(|(_, picked)| {
+                choices.iter().find(|code| code.eq_ignore_ascii_case(picked)).or_else(|| {
+                    let normalize = |byte: u8| if byte == b'_' { b'-' } else { byte.to_ascii_lowercase() };
+                    choices.iter().find(|code| code.bytes().map(normalize).eq(picked.bytes().map(normalize)))
+                })
+            });
+            preferred.or_else(|| choices.first()).copied()
         })
         .collect()
 }

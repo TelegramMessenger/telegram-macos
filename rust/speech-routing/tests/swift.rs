@@ -58,6 +58,16 @@ fn a_route_needs_positive_supported_evidence() {
 }
 
 #[test]
+fn saved_variant_survives_a_change_of_locale_separator() {
+    use telegram_speech_routing::resolve;
+    let selected = |codes: &[&'static str], saved| resolve(&["uz"], codes, &[("uz", saved)], |_| "latn".into());
+    assert_eq!(selected(&["uz-Latn", "uz-Cyrl"], "uz_CYRL"), ["uz-Cyrl"]);
+    assert_eq!(selected(&["uz_Latn", "uz_Cyrl"], "uz-Cyrl"), ["uz_Cyrl"]);
+    assert_eq!(selected(&["uz_Cyrl", "uz-Cyrl"], "uz-Cyrl"), ["uz-Cyrl"]);
+    assert_eq!(selected(&["uz-Latn", "uz-Cyrl"], "uz_Cyrl_UZ"), ["uz-Latn"]);
+}
+
+#[test]
 fn language_choices_keep_spelling_aliases_and_preference_order() {
     use telegram_speech_routing::{ordered, resolve};
     let codes = ["en", "NB-no", "nn", "nb-NO", "NO", "zh_Hant", "zh_hans"];
