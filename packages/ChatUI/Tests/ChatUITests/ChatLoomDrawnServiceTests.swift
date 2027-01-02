@@ -42,7 +42,7 @@ final class ChatLoomDrawnServiceTests: ChatUITestCase {
     }
 
     func testSharedCardArtworkReleasesWithLastLease() throws {
-        let owner = ChatLoomDrawnRows(options: .init(imageLimit: 0, families: .all))
+        let owner = ChatLoomDrawnRows(options: .init(imageLimit: 0))
         let image = try makeChatTestImage(CGSize(width: 12, height: 12), gray: 1)
         var card = ChatLoomDrawnCard(kind: .gift, families: .serviceCards)
         card.add(.picture(image, CGRect(x: 1, y: 1, width: 12, height: 12), flipped: false))

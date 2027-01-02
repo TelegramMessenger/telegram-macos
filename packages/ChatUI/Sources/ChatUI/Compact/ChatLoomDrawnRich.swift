@@ -20,12 +20,6 @@ extension ChatLoomBubbleFamilies {
     static let todo = ChatLoomBubbleFamilies(rawValue: 1 << 46)
     static let richDocument = ChatLoomBubbleFamilies(rawValue: 1 << 47)
     static let captions = ChatLoomBubbleFamilies(rawValue: 1 << 48)
-    static let rich: ChatLoomBubbleFamilies = [.markup, .webpage, .contact, .invoice, .giveaway, .poll, .todo, .richDocument, .captions]
-
-    static let richNames: [(String, ChatLoomBubbleFamilies)] = [
-        ("markup", .markup), ("webpage", .webpage), ("contact", .contact), ("invoice", .invoice), ("giveaway", .giveaway),
-        ("poll", .poll), ("todo", .todo), ("richdoc", .richDocument), ("captions", .captions), ("rich", .rich)
-    ]
 }
 
 struct ChatLoomDrawnElement {

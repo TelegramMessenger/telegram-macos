@@ -68,36 +68,30 @@ final class ChatLoomTextAdmissionTests: ChatUITestCase {
         sticker.marks = [.init(image: try makeChatTestImage(imageSize, gray: 0.5), frame: CGRect(x: 3, y: 3, width: 16, height: 16))]
         let registry = LoomHostText()
         let images = ChatLoomBubbleImages(limit: 0)
-        var observed: [Int] = []
-        guard case .textRejected = sticker.admit(key: 1, prefix: "row", palette: LoomTheme.light.identity, registry: registry, images: images, remainingEntries: 0, remainingCost: .max, observeAdmission: { observed.append($0) }) else {
+        guard case .textRejected = sticker.admit(key: 1, prefix: "row", palette: LoomTheme.light.identity, registry: registry, images: images, remainingEntries: 0, remainingCost: .max) else {
             return XCTFail("expected textRejected")
         }
-        XCTAssertTrue(observed.isEmpty && registry.count == 0)
-        guard case .imagesRejected = sticker.admit(key: 1, prefix: "row", palette: LoomTheme.light.identity, registry: registry, images: images, remainingEntries: 1, remainingCost: .max, observeAdmission: { observed.append($0) }) else {
+        XCTAssertTrue(registry.count == 0)
+        guard case .imagesRejected = sticker.admit(key: 1, prefix: "row", palette: LoomTheme.light.identity, registry: registry, images: images, remainingEntries: 1, remainingCost: .max) else {
             return XCTFail("expected imagesRejected")
         }
-        XCTAssertEqual(observed.count, 1)
-        XCTAssertGreaterThan(observed[0], 0)
         XCTAssertEqual(registry.count, 0)
         XCTAssertEqual(registry.cost, 0)
     }
 
     func testAdmittedTextsSharedRecordShapesAndValidRectEdgeCases() throws {
         let registry = LoomHostText(limit: 16, costLimit: 1 << 20)
-        var observed: [Int] = []
-        guard case let .success(emptyAdmitted) = ChatLoomAdmittedTexts.admit([], in: registry, remainingEntries: 4, remainingCost: 1024, observeAdmission: { observed.append($0) }) else {
+        guard case let .success(emptyAdmitted) = ChatLoomAdmittedTexts.admit([], in: registry, remainingEntries: 4, remainingCost: 1024) else {
             return XCTFail("expected empty batch success")
         }
-        XCTAssertEqual(observed, [0])
         XCTAssertEqual(emptyAdmitted.cost, 0)
         XCTAssertEqual(emptyAdmitted.makeSpans(), [])
 
         let layout = text("Sample line")
         let host = try XCTUnwrap(ChatLoomTextBubble.hostLayout(layout, drawingSize: layout.layoutSize, paletteIdentity: 1))
-        guard case let .success(admitted) = ChatLoomAdmittedTexts.admit([("k.1", host)], in: registry, remainingEntries: 4, remainingCost: 1 << 20, observeAdmission: { observed.append($0) }) else {
+        guard case let .success(admitted) = ChatLoomAdmittedTexts.admit([("k.1", host)], in: registry, remainingEntries: 4, remainingCost: 1 << 20) else {
             return XCTFail("expected single batch success")
         }
-        XCTAssertEqual(admitted.cost, observed[1])
         XCTAssertEqual(admitted.registrations(appending: [.init(id: "extra", gen: 99)]).map(\.id), ["k.1", "extra"])
         XCTAssertEqual(admitted.makeSpans()?.count, 1)
         admitted.unregister(from: registry)
