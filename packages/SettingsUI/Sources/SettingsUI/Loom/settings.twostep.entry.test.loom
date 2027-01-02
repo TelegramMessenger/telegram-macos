@@ -75,3 +75,18 @@ test "an answer that comes in time keeps the timeout quiet" {
     advance(30000)
     expectCall("ui.info", count: 0)
 }
+
+test "a refused entry moves the keyboard back to the field" {
+    set(mode: "setupEmail", stage: "email", value: "   ")
+    handle("input", args: ["value", "   "])
+    handle("done")
+    expectCall("ui.shake", args: ["value"], count: 1)
+    expectCall("ui.focus", args: ["value"], count: 1)
+    handle("saved", args: [["error": "invalidEmail"]])
+    expectCall("ui.focus", args: ["value"], count: 2)
+    handle("codeConfirmed", args: ["invalidCode"])
+    expectCall("ui.focus", args: ["value"], count: 3)
+    handle("matched", args: [false])
+    expectCall("ui.shake", args: ["value"], count: 4)
+    expectCall("ui.focus", args: ["value"], count: 4)
+}

@@ -89,3 +89,12 @@ test "an answer that comes in time stops the wait" {
     expect(error == "Invalid code. Please try again.")
     expectCall("ui.toast", count: 0)
 }
+
+test "a refused recovery code moves the keyboard back to the code" {
+    handle("done")
+    expectCall("ui.shake", args: ["code"], count: 1)
+    expectCall("ui.focus", args: ["code"], count: 1)
+    handle("recovered", args: ["invalidCode"])
+    expectCall("ui.shake", args: ["code"], count: 2)
+    expectCall("ui.focus", args: ["code"], count: 2)
+}
