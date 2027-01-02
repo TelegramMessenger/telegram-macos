@@ -200,6 +200,26 @@ test "a chat removal that gets no answer can be tried again after 30 seconds" {
     expectCall("community.setLink", count: 2)
 }
 
+test "no chat is removed while the community is being saved or deleted" {
+    scenario("silent")
+    handle("chatMenu", args: ["1"])
+    set(saving: true)
+    handle("removeConfirmed")
+    handle("menu", args: ["1"])
+    handle("chatMenu", args: ["1"])
+    expectCall("community.setLink", count: 0)
+    expectCall("ui.menu", count: 0)
+    set(saving: false)
+    handle("chatMenu", args: ["1"])
+    set(deleting: true)
+    handle("removeConfirmed")
+    expectCall("community.setLink", count: 0)
+    set(deleting: false)
+    handle("chatMenu", args: ["1"])
+    handle("removeConfirmed")
+    expectCall("community.setLink", count: 1)
+}
+
 test "a refused community name moves the keyboard to the name" {
     set(title: "abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghx")
     handle("done")
