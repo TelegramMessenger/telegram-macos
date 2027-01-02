@@ -6,6 +6,7 @@ mod listener;
 mod live;
 pub mod player;
 mod quality;
+pub mod session;
 mod stream;
 
 pub use handoff::{Changes, Handoff, Mode, NetworkState};

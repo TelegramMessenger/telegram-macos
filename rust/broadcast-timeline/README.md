@@ -10,6 +10,7 @@ What a listener or a viewer of a live broadcast gets and when. The app calls it 
 | `Stream` | Where the next part of a stream goes in the player |
 | `Handoff` | Which sound plays while a listener becomes a speaker |
 | `player::Player` | Which second is loaded next and in which quality, when it is given to the app, and when a slow load is given up |
+| `session::Session` | When a listener's player starts and stops, which answers it still hears, and what the call shows |
 
 `Listener::queued` is the queue that the clock plays from. The player reads it to load a waiting part again in a better quality. `Listener::advance` answers every event that is due, in order.
 
@@ -37,6 +38,20 @@ Each is held by a test in `tests/player.rs`.
 
 The speed of the link belongs to all players of the app, and the time of an answer goes with it, so both stay outside, in `Line` of [`rust/hls-playback`](../hls-playback/README.md) with their limits. The player gets them with every call. It answers `Order::Answered` and `Order::Sample` with what it saw, and asks with `Order::Slow` whether a load should go on in a lower quality. `rust/app/src/broadcast_timeline.rs` keeps the `Line` next to the player and carries these three orders out itself; Swift gets only the orders that need the app.
 
+## The session of a listener
+
+`session::Session` holds the `Handoff` and the player of one listener. `Session::step` works like `Player::step`: one event goes in, one order comes out, and `Event::Continue` inside `Event::Player` asks for the next one until `Order::Rest`.
+
+- Every play has a new player and a number. The orders of the player carry the number, and its answers bring it back. An answer with the number of an earlier play says nothing, and the speakers told before it go with it. Names, channels and `Event::Continue` belong to every play.
+- The names and the channels are told again to each new player.
+- `Order::Keep` comes first after a part that is heard: the app keeps what the part brought until it is given or thrown away. `Order::Clear` throws away all that is kept. It comes after a play has cancelled its requests.
+- The tick of the handoff is a timer with the id 0. The player counts from 1.
+- `Order::State` comes last, and only when the state is not the one told before.
+- After the player asked to join again, a `none` without keep is not heard. The next mode ends the wait: `broadcast` goes on with the same player, any other mode goes to the handoff.
+- After `Event::Stop` the cancels and `Order::Clear` still come, but no state and no tick.
+
+Each is held by a test in `tests/session.rs`.
+
 ## From listener to speaker
 
 The rule comes from `GroupInstanceCustomImpl` in tgcalls and keeps its habits:
@@ -61,6 +76,6 @@ cargo run --release --manifest-path rust/broadcast-timeline/Cargo.toml --example
 
 The player is held by `tests/player.rs` and by `tests/player.txt`, recordings of the Swift that the app had before (`BroadcastPlaybackController.swift`): what happened (`>`, or `>>` inside an order) and what it ordered (`<`). `examples/replay.rs` gives any such recordings to the crate and prints where the orders differ.
 
-`tests/session.txt` holds recordings of a whole listener in the Swift of the app: `BroadcastListenerSession.swift` with its handoff and its player. No test of the crate reads them yet. Each is named after the rule that it shows and has the same signs: what happened (`>`, or `>>` inside an order) and what the session asked the app for (`<`), in the order it asked. The clock is moved by hand and the network is made up, so these are not recordings of a real call.
+`tests/session.txt` holds recordings of a whole listener in the Swift of the app: `BroadcastListenerSession.swift` with its handoff and its player. `tests/session.rs` gives them to the session and carries its orders out as the app does, and `examples/replay.rs` reads them too. The estimate of the speed may differ in its last digits, everything else is the same. Each is named after the rule that it shows and has the same signs: what happened (`>`, or `>>` inside an order) and what the session asked the app for (`<`), in the order it asked. The clock is moved by hand and the network is made up, so these are not recordings of a real call.
 
 After the kind of an event come the number of the network, the estimate of its speed and the time, then the words of the event itself. A number with a point is written by its bits. Timers, live edges and parts are numbered together, and an answer starts with the number of what it answers. `unread` is a part that came but could not be read. `audio` and `video` end with the number of the part that is given; `5.2` is the second answer to request 5. The videos of one second are sorted by name.
