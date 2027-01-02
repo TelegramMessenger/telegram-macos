@@ -139,6 +139,7 @@ on toggle(id) {
 on shakeField(id) {
     ui.shake(id == "country" ? "countryValue" : id)
     ui.reveal(id, false)
+    if id != "country" { ui.focus(id) }
 }
 
 on shakeLimits(fields, index) {

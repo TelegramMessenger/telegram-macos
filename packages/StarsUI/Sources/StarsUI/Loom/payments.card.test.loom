@@ -152,3 +152,27 @@ test "spaces around the cardholder name are not sent to the provider" {
     handle("primary")
     expectCall("payments.tokenize", args: [["number": "4242424242424242", "month": "05", "year": "30", "cvc": "123", "name": "Ada Lovelace", "country": nil, "zip": nil]], count: 1)
 }
+
+test "a refused card moves the keyboard to the field it refuses" {
+    set(form: ["countries": [], "month": 5, "year": 2026], number: "", expiry: "", cvc: "", hasHolder: true, holder: "", hasZip: true, zip: "")
+    handle("primary")
+    expectCall("ui.shake", args: ["number"], count: 1)
+    expectCall("ui.focus", args: ["number"], count: 1)
+    set(number: "4242 4242 4242 4242")
+    handle("primary")
+    expectCall("ui.shake", args: ["expiry"], count: 1)
+    expectCall("ui.focus", args: ["expiry"], count: 1)
+    set(expiry: "05/30")
+    handle("primary")
+    expectCall("ui.shake", args: ["cvc"], count: 1)
+    expectCall("ui.focus", args: ["cvc"], count: 1)
+    set(cvc: "123")
+    handle("primary")
+    expectCall("ui.shake", args: ["holder"], count: 1)
+    expectCall("ui.focus", args: ["holder"], count: 1)
+    set(holder: "Ada")
+    handle("primary")
+    expectCall("ui.shake", args: ["zip"], count: 1)
+    expectCall("ui.focus", args: ["zip"], count: 1)
+    expectCall("payments.tokenize", count: 0)
+}
