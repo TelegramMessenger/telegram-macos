@@ -374,6 +374,7 @@ fn a_part_starts_with_its_sound_and_ends_with_its_last_track() {
         (None, track(75.0, 0.95), Some((75.0, 75.95))),
         (track(80.0, 0.0), track(75.0, 0.95), Some((75.0, 75.95))),
         (track(10.2, 4.8), track(10.0, 5.0), Some((10.2, 15.0))),
+        (track(10.25, 4.75), track(10.0, 5.0), Some((10.0, 15.0))),
         (track(12.0, 3.0), track(10.0, 5.0), Some((10.0, 15.0))),
         (track(10.0, 5.0), None, Some((10.0, 15.0))),
         (track(0.0, 0.0), None, None),
