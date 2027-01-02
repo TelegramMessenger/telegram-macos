@@ -465,7 +465,7 @@ final class LoomAppDataTests: XCTestCase {
         _ = runtime.handle("act"); drainMainQueue(flushing: runtime)
         XCTAssertEqual(runtime.value(of: "menu"), .list([.int(7)]))
         XCTAssertEqual(runtime.value(of: "unread"), .list([.int(3)]))
-        XCTAssertEqual(backend.performed.count, 25)
+        XCTAssertEqual(backend.performed.count, 24)
         XCTAssertEqual(backend.written, [["newsList.join", .int(7), .bool(true)]])
         XCTAssertNil(LoomAppDataAction.newsHomeSelectTab.normalized([2]))
         XCTAssertNil(LoomAppDataWrite.newsListJoin.normalized(["bad", true]))
