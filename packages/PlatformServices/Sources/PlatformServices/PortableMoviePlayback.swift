@@ -174,7 +174,7 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
         let (playing, length) = lock.withLock { (isPlaying, duration) }
         guard isOpen, !hasFailed, length > 0 else { return }
         let isRunning = playing && !hasEnded, isSeen = pictures == nil || !isRunning || surface.isShown
-        if !isSeen { fallBehind() }
+        if !isSeen { (isBehind, ready, catchUpTime) = (true, [], nil) }
         if isBehind, isSeen {
             guard isRunning || catchUpTime.map({ $0 <= .now() }) == true else {
                 feed()
@@ -197,13 +197,6 @@ public final class PortableMoviePlayback: PlatformMoviePlayback {
         let due = ready.first?.time.seconds ?? (pictures == nil || picturesEnded || !isSeen ? length : now)
         let wait = rate > 0 ? (min(due, length) - now) / rate : Self.heldWait
         timer.schedule(after: min(max(wait, Self.slack), Self.longestWait))
-    }
-
-    private func fallBehind() {
-        catchUpTime = nil
-        guard !isBehind else { return }
-        (isBehind, ready) = (true, [])
-        surface.clear()
     }
 
     private func waitToCatchUp() {
