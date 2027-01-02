@@ -71,6 +71,10 @@ fn initials(word: &str) -> bool {
     })
 }
 
+fn capital_initial(word: &str) -> bool {
+    word.strip_prefix(char::is_uppercase) == Some(".")
+}
+
 fn greek(text: &str) -> bool {
     text.chars().any(|character| {
         matches!(character, '\u{370}'..='\u{3ff}' | '\u{1f00}'..='\u{1fff}')
@@ -90,8 +94,11 @@ fn word_mark(words: &[CaptionWord<'_>], index: usize) -> Mark {
     let continued = initials(word)
         && words.get(index + 1).is_some_and(|next| {
             let next = bare(next.text);
+            let after_initial = index > 0 && capital_initial(bare(words[index - 1].text));
             next.starts_with(char::is_lowercase)
                 || (word.starts_with(char::is_lowercase) && initials(next))
+                || (capital_initial(word) && next.starts_with(char::is_uppercase)
+                    && (after_initial || capital_initial(next)))
         });
     if continued {
         return Mark::None;
@@ -474,6 +481,14 @@ mod tests {
         );
         assert_eq!(phrases("Das gilt z. B. wenn es regnet."), [0..7]);
         assert_eq!(phrases("Это так, т. е. они правы."), [0..6]);
+    }
+
+    #[test]
+    fn consecutive_initials_stay_with_the_surname() {
+        assert_eq!(phrases("I read J. R. R. Tolkien last night."), [0..8]);
+        assert_eq!(phrases("We discussed J. K. Rowling in class."), [0..7]);
+        assert_eq!(phrases("Our choice was A. Then we voted."), [0..4, 4..7]);
+        assert_eq!(phrases("We visited the U.S. Then we left."), [0..4, 4..7]);
     }
 
     #[test]
