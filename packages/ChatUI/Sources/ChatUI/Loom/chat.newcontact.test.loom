@@ -213,3 +213,16 @@ test "spaces around an unchanged name are not an edit of the contact" {
     set(lastName: " Quinn2")
     expect(hasDraft())
 }
+
+test "a refused Add moves the keyboard to the first name or to the note" {
+    scenario("default")
+    set(firstName: " ", lastName: " ")
+    handle("primary")
+    expectCall("ui.shake", args: ["firstName"], count: 1)
+    expectCall("ui.focus", args: ["firstName"], count: 1)
+    set(firstName: "Ivan", note: padStart("", 129, "a"))
+    handle("primary")
+    expectCall("ui.shake", args: ["note"], count: 1)
+    expectCall("ui.focus", args: ["note"], count: 1)
+    expectCall("contacts.add", count: 0)
+}

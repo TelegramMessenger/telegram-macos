@@ -74,8 +74,10 @@ on primary() {
         let name = typedName.person(firstName, lastName)
         if name.first == "" {
             ui.shake("firstName")
+            ui.focus("firstName")
         } else if !typedName.noteFits(note) {
             ui.shake("note")
+            ui.focus("note")
         } else {
             submitted = ["first": firstName, "last": lastName, "note": note]
             saving = true
