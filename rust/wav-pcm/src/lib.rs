@@ -60,13 +60,27 @@ fn format(x: &[u8]) -> Result<Format, Failure> {
         n,
     })
 }
+fn sox_data(x: &[u8], size: usize) -> Option<()> {
+    let placeholder = 0x7fff_0000;
+    let mut pos = 12usize;
+    loop {
+        let head = x.get(pos..)?.first_chunk::<8>()?;
+        let count = u32(&head[4..]) as usize;
+        if &head[..4] == b"data" {
+            let promised = pos.checked_add(count)?.checked_add(count % 2)?;
+            return (count >= placeholder && promised == size).then_some(());
+        }
+        pos = pos.checked_add(8)?.checked_add(count)?.checked_add(count % 2)?;
+    }
+}
 fn chunks(x: &[u8]) -> Result<(Format, &[u8]), Failure> {
     let size = u32(&x[4..]) as usize;
     let lame_data = i32::MAX as usize;
     let lame = size == lame_data + 36
         && x[12..].starts_with(b"fmt \x10\0\0\0\x01\0")
         && x.get(34..40) == Some(b"\x10\0data");
-    let streamed = lame || size == u32::MAX as usize;
+    let sox = size > x.len().saturating_sub(8) && sox_data(x, size).is_some();
+    let streamed = lame || sox || size == u32::MAX as usize;
     if size < 4 || (!streamed && size > x.len() - 8) {
         return Err(Malformed);
     }
@@ -83,10 +97,15 @@ fn chunks(x: &[u8]) -> Result<(Format, &[u8]), Failure> {
         let id = &x[pos..pos + 4];
         let count = if streamed && id == b"data" {
             let unknown = if lame { lame_data } else { u32::MAX as usize };
-            if count != unknown {
+            if !sox && count != unknown {
                 return Err(Malformed);
             }
-            end - start
+            let left = end - start;
+            let padded = sox
+                && left % 2 == 0
+                && x.ends_with(&[0])
+                && fmt.is_some_and(|f: Format| (left - 1) % (f.channels * f.n) == 0);
+            left - usize::from(padded)
         } else {
             count
         };
