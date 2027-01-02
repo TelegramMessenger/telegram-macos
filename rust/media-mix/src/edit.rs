@@ -36,6 +36,42 @@ fn eight_bits([lo, hi]: [u8; 2]) -> u8 {
     hi.saturating_add(lo >> 7)
 }
 
+#[inline(always)]
+fn pack_even_u32(w: u64) -> u32 {
+    let m = w & 0x00ff_00ff_00ff_00ff;
+    let p = (m | (m >> 8)) & 0x0000_ffff_0000_ffff;
+    (p | (p >> 16)) as u32
+}
+
+#[inline(always)]
+fn deinterleave_uv_row(src: &[u8], u: &mut [u8], v: &mut [u8]) {
+    let n = u.len().min(v.len()).min(src.len() / 2);
+    let (src_8, src_rem) = src[..n * 2].as_chunks::<16>();
+    let (u_8, u_rem) = u[..n].as_chunks_mut::<8>();
+    let (v_8, v_rem) = v[..n].as_chunks_mut::<8>();
+    for ((src, u), v) in src_8.iter().zip(u_8).zip(v_8) {
+        let halves = src.as_chunks::<8>().0;
+        let w0 = u64::from_le_bytes(halves[0]);
+        let w1 = u64::from_le_bytes(halves[1]);
+        let u_val = u64::from(pack_even_u32(w0)) | (u64::from(pack_even_u32(w1)) << 32);
+        let v_val = u64::from(pack_even_u32(w0 >> 8)) | (u64::from(pack_even_u32(w1 >> 8)) << 32);
+        *u = u_val.to_le_bytes();
+        *v = v_val.to_le_bytes();
+    }
+    let (src_4, src_tail) = src_rem.as_chunks::<8>();
+    let (u_4, u_tail) = u_rem.as_chunks_mut::<4>();
+    let (v_4, v_tail) = v_rem.as_chunks_mut::<4>();
+    for ((src, u), v) in src_4.iter().zip(u_4).zip(v_4) {
+        let w = u64::from_le_bytes(*src);
+        *u = pack_even_u32(w).to_le_bytes();
+        *v = pack_even_u32(w >> 8).to_le_bytes();
+    }
+    for ((u, v), &[a, b]) in u_tail.iter_mut().zip(v_tail).zip(src_tail.as_chunks::<2>().0) {
+        *u = a;
+        *v = b;
+    }
+}
+
 impl DecodedFrame {
     pub fn edit(&self, source: &[u8], placement: Option<(Size, Transform)>, processors: usize) -> Option<Vec<u8>> {
         let count = self.size.bytes()?;
@@ -68,7 +104,7 @@ impl DecodedFrame {
         } else if step == 2 {
             self.size.standard(&luma, &chroma, &mut planes, eight_bits);
         } else {
-            self.size.standard(&luma, &chroma, &mut planes, |[byte]| byte);
+            self.size.standard_nv12(&luma, &chroma, &mut planes);
         }
         match placement {
             Some((target, transform)) => place(&planes, self.size, target, transform),
@@ -93,8 +129,25 @@ impl Size {
         uv.get(last..)?.get(..uv_width)?;
         let luma = Rows { bytes: y, stride: y_stride, width: self.width };
         let chroma = Rows { bytes: uv, stride: uv_stride, width: uv_width };
-        self.standard(&luma, &chroma, planes, |[byte]| byte);
+        self.standard_nv12(&luma, &chroma, planes);
         Some(())
+    }
+
+    fn standard_nv12(self, luma: &Rows, chroma: &Rows, planes: &mut [u8]) {
+        let Size { width, height } = self;
+        let (y, uv) = planes.split_at_mut(width * height);
+        if luma.stride == width {
+            y.copy_from_slice(&luma.bytes[..width * height]);
+        } else {
+            for (row, dst) in y.chunks_mut(width).enumerate() {
+                dst.copy_from_slice(luma.row(row));
+            }
+        }
+        let (u, v) = uv.split_at_mut(uv.len() / 2);
+        let half = width.div_ceil(2);
+        for (row, (u, v)) in u.chunks_mut(half).zip(v.chunks_mut(half)).enumerate() {
+            deinterleave_uv_row(chroma.row(row), u, v);
+        }
     }
 
     fn standard<const N: usize>(

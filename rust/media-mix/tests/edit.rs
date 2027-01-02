@@ -63,3 +63,67 @@ fn padded_standard_frame() {
     let frame = DecodedFrame { chroma_stride: usize::MAX, ..frame };
     assert!(frame.edit(&alpha, None, 1).is_none());
 }
+
+#[test]
+fn nv12_swar_matches_scalar_reference() {
+    for (w, h, pad) in [(1, 1, 0), (2, 2, 0), (3, 3, 5), (7, 5, 3), (15, 9, 4), (17, 13, 6), (33, 17, 8), (64, 32, 0)] {
+        let size = Size { width: w, height: h };
+        let y_stride = w + pad;
+        let uv_w = w.next_multiple_of(2);
+        let uv_stride = uv_w + pad;
+        let mut nv12 = vec![0u8; y_stride * h + uv_stride * h.div_ceil(2)];
+        for (i, b) in nv12.iter_mut().enumerate() {
+            *b = (i.wrapping_mul(73).wrapping_add(19)) as u8;
+        }
+        let f = DecodedFrame {
+            size,
+            matrix: 1,
+            primaries: 1,
+            transfer: 1,
+            full_range: false,
+            packing: Packing::Nv12,
+            luma_stride: y_stride,
+            chroma_stride: uv_stride,
+        };
+        let got = f.edit(&nv12, None, 1).unwrap();
+        let half = w.div_ceil(2);
+        let mut expected = vec![0u8; size.bytes().unwrap()];
+        for r in 0..h {
+            expected[r * w..(r + 1) * w].copy_from_slice(&nv12[r * y_stride..r * y_stride + w]);
+        }
+        let chroma = &nv12[y_stride * h..];
+        let u_base = w * h;
+        let v_base = u_base + half * h.div_ceil(2);
+        for r in 0..h.div_ceil(2) {
+            for c in 0..half {
+                expected[u_base + r * half + c] = chroma[r * uv_stride + c * 2];
+                expected[v_base + r * half + c] = chroma[r * uv_stride + c * 2 + 1];
+            }
+        }
+        assert_eq!(got, expected);
+        let mut unpacked = vec![0u8; size.bytes().unwrap()];
+        if pad == 0 {
+            size.unpack_nv12(&nv12, None, &mut unpacked).unwrap();
+            assert_eq!(unpacked, expected);
+        }
+        let padded_stride = w.next_multiple_of(2) + 8;
+        let mut strided = vec![0u8; padded_stride * h + padded_stride * h.div_ceil(2)];
+        for (i, b) in strided.iter_mut().enumerate() {
+            *b = (i.wrapping_mul(59).wrapping_add(11)) as u8;
+        }
+        size.unpack_nv12(&strided, Some(padded_stride), &mut unpacked).unwrap();
+        let mut strided_expected = vec![0u8; size.bytes().unwrap()];
+        for r in 0..h {
+            strided_expected[r * w..(r + 1) * w]
+                .copy_from_slice(&strided[r * padded_stride..r * padded_stride + w]);
+        }
+        let s_chroma = &strided[padded_stride * h..];
+        for r in 0..h.div_ceil(2) {
+            for c in 0..half {
+                strided_expected[u_base + r * half + c] = s_chroma[r * padded_stride + c * 2];
+                strided_expected[v_base + r * half + c] = s_chroma[r * padded_stride + c * 2 + 1];
+            }
+        }
+        assert_eq!(unpacked, strided_expected);
+    }
+}
