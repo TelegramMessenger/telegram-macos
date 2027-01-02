@@ -15,9 +15,9 @@ final class LinuxAccessibilityTests: XCTestCase {
     }
 
     func testReadingOrderFollowsTheScreenInBothDirections() {
-        let previous = Platform.current
+        addTeardownBlock { [previous = Platform.current] in Platform.install(previous) }
         let windows = HeadlessWindows()
-        install(Platform.headless(windows: windows))
+        Platform.install(Platform.headless(windows: windows))
         func frame(left: CGFloat, top: CGFloat, width: CGFloat, height: CGFloat) -> CGRect {
             CGRect(x: left, y: 1080 - top - height, width: width, height: height)
         }
