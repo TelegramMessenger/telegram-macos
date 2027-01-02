@@ -1205,10 +1205,10 @@ component ConferenceKeyPill(compact = false) {
         HStack(spacing: 0, alignment: .center) {
             ConferenceKeyEmoji(emojis: emojis, index: 0, size: 16, w: 21, h: 22)
             ConferenceKeyEmoji(emojis: emojis, index: 1, size: 16, w: 21, h: 22)
-            Label(title, role: "text", tone: "onColor").lineLimit(1).padding(h: 2)
+            Label(title, role: "text", tone: "onColor").lineLimit(1).padding(h: 2).id("conference-key-title")
             ConferenceKeyEmoji(emojis: emojis, index: 2, size: 16, w: 21, h: 22)
             ConferenceKeyEmoji(emojis: emojis, index: 3, size: 16, w: 21, h: 22)
-        }.padding(h: 10).frame(height: 30)
+        }.padding(h: compact ? 2 : 10).frame(height: 30)
     }.spacing(0).justify(.center).pixelCenter()
         .frame(width: compact ? 200 : nil, height: 30)
         .pressScale(1.03).pressOpacity(1)

@@ -438,6 +438,15 @@ scenario "conference-sidebar-long-titles" {
     ])
 }
 
+scenario "conference-sidebar-long-key" {
+    width(720)
+    strings(["GroupCall.EndToEnd.TitleShort": "Звонок защищён"])
+    state(data: [
+        "mode": "video", "hasMainVideo": true, "hasActiveVideos": true, "isFullScreen": true,
+        "isConference": true, "encryptionKeyEmoji": ["🚀", "🎯", "🔥", "💎"],
+    ])
+}
+
 scenario "conference-no-sidebar" {
     width(720)
     state(data: [
