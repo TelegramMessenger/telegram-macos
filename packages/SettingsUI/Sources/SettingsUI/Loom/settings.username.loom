@@ -29,6 +29,8 @@ state check = nil from account.checkUsername(checkExpired || query == savedName(
 state pending = [:]
 state nextToggle = 0
 state toggling = nil
+state ordering = 0
+state savedOrder = nil
 state canSave = false
 state saving = false
 state progress = nil
@@ -156,19 +158,23 @@ on toggleConfirmed() {
 on reordered(from, to) {
     let lead = activeCount(usernames.items)
     if from != to && from >= 0 && to >= 0 && from < lead && to < lead {
-        let previous = usernames.items
-        let attempted = moved(previous, from, to)
+        if ordering == 0 { savedOrder = usernames.items }
+        ordering += 1
+        let attempted = moved(usernames.items, from, to)
         usernames["items"] = attempted
         try {
             let late = await race(peers.reorderUsernames(me.id, map(attempted, "username")), time.sleep(saveReplyTimeout))
             if late == true {
-                if usernames.items == attempted { usernames["items"] = previous }
+                if usernames.items == attempted { usernames["items"] = savedOrder }
                 ui.info(refusal("timeout"))
+            } else {
+                savedOrder = attempted
             }
         } catch err {
-            if usernames.items == attempted { usernames["items"] = previous }
+            if usernames.items == attempted { usernames["items"] = savedOrder }
             if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }
+        ordering -= 1
     }
 }
 
