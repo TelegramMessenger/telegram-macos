@@ -184,17 +184,22 @@ on primary() {
         let kind = brand(digits)
         if !completeNumber(digits, kind) || !validNumber(digits, kind) {
             ui.shake("number")
+            ui.focus("number")
         } else if count(expiry) != 5 || form.month == 0 || expiryError(expiry) != "" {
             ui.shake("expiry")
+            ui.focus("expiry")
         } else if !validCVC(cvc, kind) {
             ui.shake("cvc")
+            ui.focus("cvc")
         } else if hasHolder && trim(holder) == "" {
             ui.shake("holder")
+            ui.focus("holder")
         } else if hasCountry && country == "" {
             ui.shake("country")
             ui.reveal("country")
         } else if hasZip && zip == "" {
             ui.shake("zip")
+            ui.focus("zip")
         } else {
             pending = true
             canClose = false

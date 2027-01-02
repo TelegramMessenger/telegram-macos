@@ -104,3 +104,10 @@ test "a form whose check gets no answer gives Done and Close back after 30 secon
     advance(15000)
     expectCall("ui.done", count: 0)
 }
+
+test "a missing or refused field gets the keyboard" {
+    scenario("address")
+    handle("primary")
+    expectCall("ui.shake", args: ["address1"], count: 1)
+    expectCall("ui.focus", args: ["address1"], count: 1)
+}
