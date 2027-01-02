@@ -378,3 +378,18 @@ test "padding an existing address does not create a discard prompt" {
     expectCall("ui.done", args: [["text": "Label", "url": "https://example.com/Path%3FKey"]], count: 1)
     expect(!hasDraft())
 }
+
+test "a refused link moves the keyboard to the label or to the address it refuses" {
+    scenario("malformed-escape")
+    handle("appear")
+    advance(0)
+    set(text: "", url: "not a link")
+    handle("primary")
+    expectCall("ui.shake", args: ["text"], count: 1)
+    expectCall("ui.focus", args: ["text"], count: 1)
+    set(text: "Label")
+    handle("primary")
+    expectCall("ui.shake", args: ["url"], count: 1)
+    expectCall("ui.focus", args: ["url"], count: 1)
+    expectCall("ui.done", count: 0)
+}
