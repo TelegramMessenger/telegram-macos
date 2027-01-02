@@ -7,7 +7,9 @@ fn recorded_swift_answers() {
     assert_eq!(answers.lines().count(), 400);
     for line in answers.lines() {
         let (seed, expected) = line.split_once(' ').unwrap();
-        assert_eq!(common::answer(seed.parse().unwrap()), expected, "seed {seed}");
+        let seed: u32 = seed.parse().unwrap();
+        assert_eq!(common::answer(seed), expected, "borrowed seed {seed}");
+        assert_eq!(common::owned_answer(seed, false), expected, "owned seed {seed}");
     }
 }
 
