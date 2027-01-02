@@ -164,13 +164,13 @@ final class GlassGroupTests: WindowTestCase {
             #".shadow(2)"#, #".shadow(radius: 2)"#, #".keyframes(shadowOpacity: [0, 1])"#, #".hoverColor("accent")"#, #".pressColor("accent")"#,
             #".rasterize()"#, #".particles(birthRate: 1)"#, #".replicate(count: 1)"#, #".pathData("M0 0 L10 10")"#, #".aboveNatives()"#, #".body(type: "static")"#, #".pager()"#,
         ]
-        func page(member: String = "ZStack", _ memberModifier: String = "", wrapper: String = "ZStack", _ wrapperModifier: String = "") throws -> LoomView {
+        func page(member: String = "ZStack", _ memberModifier: String = "", wrapper: String = "ZStack", _ wrapperModifier: String = "") throws -> any LoomPageView {
             try makeView("""
             ZStack { \(wrapper) { \(member) {}.frame(width: 40, height: 40).glass(radius: 16).id("member")\(memberModifier) }.id("wrapper")\(wrapperModifier)
                 ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id("control") }.frame(width: 160, height: 120).glassGroup(spacing: 5).id("group")
             """)
         }
-        func leavesTheGroup(_ view: LoomView, _ change: String) throws {
+        func leavesTheGroup(_ view: any LoomPageView, _ change: String) throws {
             XCTAssertNil(try glass(view, "member").group, change)
             try assertOrder(["control"], in: view)
             windows.removeLast().close(); groups.removeAll()

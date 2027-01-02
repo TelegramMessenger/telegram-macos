@@ -20,7 +20,7 @@ final class SearchControllerEntriesTests: ChatListTestCase {
         view.updateNow()
         func loading(_ id: String) -> Bool? {
             guard view.element(withId: id) != nil else { return nil }
-            let groups = view.elements(in: id, where: { $0.kind == .zstack && ($0.style.opacity == 0 || $0.style.keyframes != nil) })
+            let groups = view.elements(where: { $0.kind == .zstack && ($0.style.opacity == 0 || $0.style.keyframes != nil) && sequence(first: $0, next: \.parent).contains { $0.style.id == id } })
             return groups.count == 2 && groups.first?.style.opacity == 0 && groups.last?.style.keyframes != nil
         }
         XCTAssertEqual([loading("ring-local.10"), loading("ring-local.11")], [false, false])

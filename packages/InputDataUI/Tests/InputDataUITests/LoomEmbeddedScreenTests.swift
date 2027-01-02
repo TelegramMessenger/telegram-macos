@@ -99,22 +99,20 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         let source = try bundled(original)
         let savedLiveDocuments = LoomScreenSource.liveDocuments
         defer { LoomScreenSource.liveDocuments = savedLiveDocuments }
-        for direct in [false, true] {
-            let revisions = LoomLiveRevisions(), environment = makeEnvironment(direct: direct)
-            LoomScreenSource.liveDocuments = (revisions, { _, _ in })
-            let screen = try embed(source, environment: environment)
-            screen.set("selection", .int(42))
-            XCTAssertEqual(try source.bundledDocument(), original)
-            let changed = expectation(description: "checkout revision")
-            let subscription = revisions.subscribe(id: id) { changed.fulfill() }
-            revisions.publish(id: id, document: replacement)
-            wait(for: [changed], timeout: 3)
-            XCTAssertEqual(try source.bundledDocument(), replacement)
-            XCTAssertEqual(screen.platformView.runtime.document, replacement, "direct = \(direct)")
-            XCTAssertEqual(screen.slotValue("selection"), .int(42), "direct = \(direct)")
-            XCTAssertEqual(try embed(source, environment: environment).document, replacement)
-            withExtendedLifetime(subscription) {}
-        }
+        let revisions = LoomLiveRevisions(), environment = makeEnvironment()
+        LoomScreenSource.liveDocuments = (revisions, { _, _ in })
+        let screen = try embed(source, environment: environment)
+        screen.set("selection", .int(42))
+        XCTAssertEqual(try source.bundledDocument(), original)
+        let changed = expectation(description: "checkout revision")
+        let subscription = revisions.subscribe(id: id) { changed.fulfill() }
+        revisions.publish(id: id, document: replacement)
+        wait(for: [changed], timeout: 3)
+        XCTAssertEqual(try source.bundledDocument(), replacement)
+        XCTAssertEqual(screen.platformView.runtime.document, replacement)
+        XCTAssertEqual(screen.slotValue("selection"), .int(42))
+        XCTAssertEqual(try embed(source, environment: environment).document, replacement)
+        withExtendedLifetime(subscription) {}
     }
     #endif
 

@@ -32,7 +32,7 @@ final class StartFailureTests: XCTestCase {
     func testEveryFailureShowsItsReasonAndItsButtonsInsideTheWindow() throws {
         let failures: [DatabaseKey.Failure] = [.damaged, .locked, .lost, .nameless, .older, .unerased, .unreadable], size = CGSize(width: 480, height: 320)
         for error in failures as [Error] + [StartAccounts.AlreadyRunning(), TelegramStart.NewerProfile()] {
-            let failure = StartFailure(error), view = try XCTUnwrap(StartFailureWindow(failure, size: size).screen?.view)
+            let failure = StartFailure(error), view = try XCTUnwrap(StartFailureWindow(failure, size: size).screen?.platformView as? LoomView)
             let parts = ["title", "info", "button.0"] + (failure.canTryAgain ? ["button.1"] : [])
             let places = try parts.map { try view.convert(view.rect(of: XCTUnwrap(view.element(id: $0), "\(error) \($0)")), to: nil) }
             XCTAssertTrue(places.allSatisfy { $0.height >= 14 && CGRect(origin: .zero, size: size).contains($0) }, "\(error) \(places)")
@@ -42,7 +42,7 @@ final class StartFailureTests: XCTestCase {
 
     func testTheWindowClosesWithTheAnswer() throws {
         for (button, tryAgain) in [("button.0", true), ("button.1", false)] {
-            let message = StartFailureWindow(StartFailure(DatabaseKey.Failure.locked), size: CGSize(width: 900, height: 640)), view = try XCTUnwrap(message.screen?.view)
+            let message = StartFailureWindow(StartFailure(DatabaseKey.Failure.locked), size: CGSize(width: 900, height: 640)), view = try XCTUnwrap(message.screen?.platformView as? LoomView)
             XCTAssertTrue(message.window.isVisible)
             view.tap(try XCTUnwrap(view.element(id: button)))
             XCTAssertEqual(message.triesAgain, tryAgain)
