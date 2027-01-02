@@ -228,7 +228,10 @@ fn resolve(query: &Query, options: Options) -> Option<Link> {
             Some(Link::Comments { name: name.to_owned(), thread: topic?, comment: Some(query.number("comment")?) })
         })
         .or_else(|| topic_link(name, topic, post, query))
-        .or_else(|| Some(Link::Story { name: name.to_owned(), story: query.number("story")? }))
+        .or_else(|| {
+            let story = query.number("story").filter(|&id| id > 0)?;
+            Some(Link::Story { name: name.to_owned(), story })
+        })
         .or_else(|| {
             let action = action.or_else(|| media_action(post, query));
             Some(Link::Resolved { name: name.to_owned(), post, opens_profile, action })

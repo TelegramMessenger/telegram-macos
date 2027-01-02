@@ -497,6 +497,15 @@ fn a_web_query_names_a_thread_a_story_or_an_invitation() {
 }
 
 #[test]
+fn a_link_to_a_live_story_opens_its_chat() {
+    for story in ["live", "Live", "", "0"] {
+        assert_eq!(tg(&format!("resolve?domain=alice&story={story}")), peer("alice"), "{story}");
+        assert_eq!(web(&format!("alice?story={story}")), peer("alice"), "{story}");
+    }
+    assert_eq!(web("alice/s/live"), peer("alice"));
+}
+
+#[test]
 fn a_scheme_query_names_a_thread_a_story_or_an_invitation() {
     let private = "_private_123";
     let invite = Some(Link::InviteBot {

@@ -155,7 +155,7 @@ fn name_link(name: &str, query: &Query, options: Options) -> Option<Link> {
     if query.has_flag("boost") {
         return Some(Link::Named(Named::Boost, name.to_owned()));
     }
-    if let Some(story) = query.number("story") {
+    if let Some(story) = query.number("story").filter(|&id| id > 0) {
         return Some(Link::Story { name: name.to_owned(), story });
     }
     if let Some(thread) = query.number("topic") {
