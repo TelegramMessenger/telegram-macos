@@ -125,6 +125,20 @@ fn common_labels_use_the_syntax_of_their_language() {
         (&["zeek"], "bro", "event zeek_init() { print \"a\"; }\n"),
         (&["less-css"], "less", "@a: 1;\nb { c: @a; }\n"),
         (&["cake", "cakescript"], "csharp", "var a = \"b\";\n"),
+        (&["react"], "jsx", "const title = <h1>🌍</h1>;\n"),
+        (&["cfg"], "ini", "[editor]\nfont = Mono\n"),
+        (&["cu"], "cpp", "__global__ void add(int *a) { a[0]++; }\n"),
+        (&["gd"], "gdscript", "func _ready():\n    print(\"🌍\")\n"),
+        (&["fif"], "fift", "1 2 + .\n"),
+        (&["mawk", "nawk"], "awk", "BEGIN { print 42 }\n"),
+        (&["chai"], "chaiscript", "var x = 42;\n"),
+        (&["nsi", "nsh"], "nsis", "Section\n  DetailPrint \"Hello\"\nSectionEnd\n"),
+        (&["objectivec++"], "objectivec", "NSString *s = @\"🌍\";\n"),
+        (&["python-console", "sage"], "python", "print('🌍', 42)\n"),
+        (&["qbs"], "qml", "Project { name: \"Demo\" }\n"),
+        (&["vapi"], "vala", "public class Demo : Object {}\n"),
+        (&["visualbasic"], "vbnet", "Dim answer As Integer = 42\n"),
+        (&["xqy", "xql"], "xquery", "for $x in (1, 2) return $x\n"),
     ] {
         let expected = spans(canonical, code);
         assert!(expected.as_ref().is_some_and(|spans| !spans.is_empty()), "{canonical}");
@@ -133,7 +147,8 @@ fn common_labels_use_the_syntax_of_their_language() {
             assert_eq!(spans(label, code), expected, "{label}");
         }
     }
-    for label in ["objective", "plaintext", "text", "constructor", "diff-unknown"] {
+    assert_eq!(normalized_language("Diff-React").as_deref(), Some("diff-jsx"));
+    for label in ["objective", "plaintext", "text", "constructor", "diff-unknown", "reactive", "diff-diff-react"] {
         assert_eq!(normalized_language(label), None, "{label}");
     }
 }
