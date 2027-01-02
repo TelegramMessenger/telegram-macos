@@ -141,7 +141,7 @@ pub fn parse(bytes: &[u8]) -> Option<Json> {
     let mut parser = Parser { text: &text, at: 0 };
     let value = parser.value(0)?;
     parser.space();
-    (parser.at == text.len() && value.is_finite()).then_some(value)
+    (parser.at == text.len()).then_some(value)
 }
 
 fn decoded(bytes: &[u8]) -> Option<Cow<'_, str>> {
@@ -171,22 +171,37 @@ fn decoded(bytes: &[u8]) -> Option<Cow<'_, str>> {
     char::decode_utf16(units.map(|unit| unit as u16)).collect::<Result<String, _>>().ok().map(Cow::Owned)
 }
 
+fn hex_value(byte: u8) -> Option<u32> {
+    match byte {
+        b'0'..=b'9' => Some(u32::from(byte - b'0')),
+        b'a'..=b'f' => Some(u32::from(byte - b'a' + 10)),
+        b'A'..=b'F' => Some(u32::from(byte - b'A' + 10)),
+        _ => None,
+    }
+}
+
 struct Parser<'a> {
     text: &'a str,
     at: usize,
 }
 
 impl Parser<'_> {
+    #[inline(always)]
     fn peek(&self) -> Option<u8> {
         self.text.as_bytes().get(self.at).copied()
     }
 
+    #[inline]
     fn space(&mut self) {
-        while matches!(self.peek(), Some(b' ' | b'\t' | b'\n' | b'\r')) {
-            self.at += 1;
+        let bytes = self.text.as_bytes();
+        let mut at = self.at;
+        while at < bytes.len() && matches!(bytes[at], b' ' | b'\t' | b'\n' | b'\r') {
+            at += 1;
         }
+        self.at = at;
     }
 
+    #[inline(always)]
     fn take(&mut self, wanted: u8) -> bool {
         let found = self.peek() == Some(wanted);
         self.at += usize::from(found);
@@ -199,26 +214,32 @@ impl Parser<'_> {
             b'{' if depth < DEPTH_LIMIT => self.object(depth + 1),
             b'[' if depth < DEPTH_LIMIT => self.array(depth + 1),
             b'"' => self.string().map(Json::String),
-            b't' => self.word("true", Json::Bool(true)),
-            b'f' => self.word("false", Json::Bool(false)),
-            b'n' => self.word("null", Json::Null),
+            b't' => self.word(b"true", Json::Bool(true)),
+            b'f' => self.word(b"false", Json::Bool(false)),
+            b'n' => self.word(b"null", Json::Null),
             b'-' | b'0'..=b'9' => self.number(),
             _ => None,
         }
     }
 
-    fn word(&mut self, word: &str, value: Json) -> Option<Json> {
-        let found = self.text.get(self.at..)?.starts_with(word);
-        self.at += word.len();
+    #[inline]
+    fn word(&mut self, word: &[u8], value: Json) -> Option<Json> {
+        let end = self.at.checked_add(word.len())?;
+        let found = self.text.as_bytes().get(self.at..end)? == word;
+        self.at = end;
         found.then_some(value)
     }
 
+    #[inline]
     fn digits(&mut self) -> usize {
+        let bytes = self.text.as_bytes();
         let start = self.at;
-        while matches!(self.peek(), Some(b'0'..=b'9')) {
-            self.at += 1;
+        let mut at = start;
+        while at < bytes.len() && bytes[at].is_ascii_digit() {
+            at += 1;
         }
-        self.at - start
+        self.at = at;
+        at - start
     }
 
     fn number(&mut self) -> Option<Json> {
@@ -240,7 +261,8 @@ impl Parser<'_> {
                 return None;
             }
         }
-        Number::parse(&self.text[start..self.at]).map(Json::Number)
+        let number = Number::parse(&self.text[start..self.at])?;
+        number.double().is_finite().then_some(Json::Number(number))
     }
 
     fn array(&mut self, depth: usize) -> Option<Json> {
@@ -262,7 +284,7 @@ impl Parser<'_> {
     fn object(&mut self, depth: usize) -> Option<Json> {
         self.at += 1;
         let mut pairs: Vec<(String, Json)> = Vec::new();
-        let mut canonical_keys: Vec<Option<String>> = Vec::new();
+        let mut canonical_keys: Vec<(usize, String)> = Vec::new();
         let mut places: Option<HashMap<String, usize>> = None;
         loop {
             self.space();
@@ -278,32 +300,46 @@ impl Parser<'_> {
                 return None;
             }
             let value = self.value(depth)?;
-            let wanted = canonical(&key);
+            let wanted = if key.is_ascii() { Cow::Borrowed(key.as_str()) } else { canonical(&key) };
             let place = if let Some(places) = &mut places {
-                *places.entry(wanted.clone().into_owned()).or_insert(pairs.len())
-            } else {
-                let found = (0..pairs.len()).find(|&at| match &canonical_keys[at] {
-                    Some(own) => *own == *wanted,
-                    None => pairs[at].0 == *wanted,
-                });
-                found.unwrap_or(pairs.len())
-            };
-            if place == pairs.len() && places.is_none() {
-                let owned = match wanted {
-                    Cow::Borrowed(_) => None,
-                    Cow::Owned(text) => Some(text),
-                };
-                if pairs.len() >= MOST_LINEAR_KEYS {
-                    let mut map: HashMap<String, usize> = HashMap::with_capacity(pairs.len() * 4);
-                    for (at, (own, pair)) in canonical_keys.drain(..).zip(&pairs).enumerate() {
-                        map.insert(own.unwrap_or_else(|| pair.0.clone()), at);
+                match places.get(wanted.as_ref()).copied() {
+                    Some(existing) => existing,
+                    None => {
+                        let index = pairs.len();
+                        places.insert(wanted.into_owned(), index);
+                        index
                     }
-                    map.insert(owned.unwrap_or_else(|| key.clone()), pairs.len());
-                    places = Some(map);
-                } else {
-                    canonical_keys.push(owned);
                 }
-            }
+            } else {
+                let mut found = pairs.len();
+                for (at, pair) in pairs.iter().enumerate() {
+                    let stored = canonical_keys
+                        .iter()
+                        .find(|(idx, _)| *idx == at)
+                        .map_or(pair.0.as_str(), |(_, own)| own.as_str());
+                    if stored == wanted.as_ref() {
+                        found = at;
+                        break;
+                    }
+                }
+                if found == pairs.len() {
+                    if pairs.len() >= MOST_LINEAR_KEYS {
+                        let mut map: HashMap<String, usize> = HashMap::with_capacity(pairs.len() * 4);
+                        for (at, pair) in pairs.iter().enumerate() {
+                            let name = canonical_keys
+                                .iter()
+                                .find(|(idx, _)| *idx == at)
+                                .map_or_else(|| pair.0.clone(), |(_, own)| own.clone());
+                            map.insert(name, at);
+                        }
+                        map.insert(wanted.into_owned(), pairs.len());
+                        places = Some(map);
+                    } else if let Cow::Owned(text) = wanted {
+                        canonical_keys.push((pairs.len(), text));
+                    }
+                }
+                found
+            };
             match pairs.get_mut(place) {
                 Some(pair) => pair.1 = value,
                 None => pairs.push((key, value)),
@@ -316,31 +352,61 @@ impl Parser<'_> {
     }
 
     fn string(&mut self) -> Option<String> {
-        self.at += 1;
-        let mut out = String::new();
-        let mut start = self.at;
-        loop {
-            match self.peek()? {
-                b'"' => {
-                    out.push_str(self.segment(start));
-                    self.at += 1;
-                    return Some(out);
-                }
-                b'\\' => {
-                    out.push_str(self.segment(start));
-                    self.at += 1;
-                    out.push(self.escape()?);
-                    start = self.at;
-                }
-                0..=0x1f => return None,
-                _ => self.at += 1,
+        let bytes = self.text.as_bytes();
+        let start = self.at + 1;
+        let mut at = start;
+        while at < bytes.len() {
+            let byte = bytes[at];
+            if byte == b'"' {
+                self.at = at + 1;
+                return Some(self.segment_range(start, at).to_owned());
             }
+            if byte == b'\\' {
+                let first = self.segment_range(start, at);
+                let mut out = String::with_capacity(first.len() + 16);
+                out.push_str(first);
+                self.at = at + 1;
+                out.push(self.escape()?);
+                let mut seg_start = self.at;
+                at = seg_start;
+                while at < bytes.len() {
+                    let b = bytes[at];
+                    if b == b'"' {
+                        out.push_str(self.segment_range(seg_start, at));
+                        self.at = at + 1;
+                        return Some(out);
+                    }
+                    if b == b'\\' {
+                        out.push_str(self.segment_range(seg_start, at));
+                        self.at = at + 1;
+                        out.push(self.escape()?);
+                        seg_start = self.at;
+                        at = seg_start;
+                        continue;
+                    }
+                    if b < 0x20 {
+                        return None;
+                    }
+                    at += 1;
+                }
+                return None;
+            }
+            if byte < 0x20 {
+                return None;
+            }
+            at += 1;
         }
+        None
     }
 
-    fn segment(&self, start: usize) -> &str {
-        let raw = &self.text[start..self.at];
-        raw.strip_prefix('\u{feff}').unwrap_or(raw)
+    #[inline(always)]
+    fn segment_range(&self, start: usize, end: usize) -> &str {
+        let raw = &self.text[start..end];
+        if raw.as_bytes().starts_with(&[0xef, 0xbb, 0xbf]) {
+            &raw[3..]
+        } else {
+            raw
+        }
     }
 
     fn escape(&mut self) -> Option<char> {
@@ -370,13 +436,16 @@ impl Parser<'_> {
         })
     }
 
+    #[inline]
     fn hex(&mut self) -> Option<u32> {
-        let digits = self.text.get(self.at..self.at + 4)?;
+        let bytes = self.text.as_bytes().get(self.at..self.at + 4)?;
         self.at += 4;
-        if !digits.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-            return None;
-        }
-        u32::from_str_radix(digits, 16).ok()
+        Some(
+            (hex_value(bytes[0])? << 12)
+                | (hex_value(bytes[1])? << 8)
+                | (hex_value(bytes[2])? << 4)
+                | hex_value(bytes[3])?,
+        )
     }
 }
 

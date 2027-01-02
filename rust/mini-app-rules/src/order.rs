@@ -1,4 +1,14 @@
-const SYMBOLS: &str = "\t\n\u{b}\u{c}\r _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
+const SYMBOLS: &[u8] = b"\t\n\x0b\x0c\r _-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
+
+const SYMBOL_RANK: [i8; 128] = {
+    let mut table = [-1i8; 128];
+    let mut i = 0;
+    while i < SYMBOLS.len() {
+        table[SYMBOLS[i] as usize] = i as i8;
+        i += 1;
+    }
+    table
+};
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 pub enum Unit<'a> {
@@ -14,22 +24,38 @@ impl<'a> Iterator for Units<'a> {
 
     fn next(&mut self) -> Option<Self::Item> {
         loop {
-            let first = self.0.chars().next()?;
+            let bytes = self.0.as_bytes();
+            let &first_byte = bytes.first()?;
             #[cfg(test)]
             STEPS.set(STEPS.get() + 1);
-            if first.is_ascii_digit() {
-                let end = self.0.find(|c: char| !c.is_ascii_digit()).unwrap_or(self.0.len());
-                let (run, rest) = self.0.split_at(end);
-                self.0 = rest;
-                let value = run.trim_start_matches('0');
-                return Some((Unit::Digits(value.len(), value), run.len() - value.len()));
-            }
-            self.0 = &self.0[first.len_utf8()..];
-            if let Some(rank) = SYMBOLS.find(first) {
-                return Some((Unit::Symbol(rank), 0));
-            }
-            if !first.is_ascii_control() {
-                return Some((Unit::Letter(first.to_ascii_lowercase()), usize::from(first.is_ascii_uppercase())));
+            if first_byte < 128 {
+                if first_byte.is_ascii_digit() {
+                    let mut end = 1;
+                    while end < bytes.len() && bytes[end].is_ascii_digit() {
+                        end += 1;
+                    }
+                    let (run, rest) = self.0.split_at(end);
+                    self.0 = rest;
+                    let mut nz = 0;
+                    while nz < run.len() && run.as_bytes()[nz] == b'0' {
+                        nz += 1;
+                    }
+                    let value = &run[nz..];
+                    return Some((Unit::Digits(value.len(), value), nz));
+                }
+                self.0 = &self.0[1..];
+                let rank = SYMBOL_RANK[usize::from(first_byte)];
+                if rank >= 0 {
+                    return Some((Unit::Symbol(rank as usize), 0));
+                }
+                if first_byte >= 0x20 && first_byte != 0x7f {
+                    let lower = first_byte.to_ascii_lowercase();
+                    return Some((Unit::Letter(char::from(lower)), usize::from(first_byte.is_ascii_uppercase())));
+                }
+            } else {
+                let first = self.0.chars().next()?;
+                self.0 = &self.0[first.len_utf8()..];
+                return Some((Unit::Letter(first), 0));
             }
         }
     }
@@ -43,7 +69,12 @@ pub struct Key<'a> {
 }
 
 pub fn key(text: &str) -> Key<'_> {
-    let (units, variants) = Units(text).unzip();
+    let mut units = Vec::with_capacity(text.len());
+    let mut variants = Vec::with_capacity(text.len());
+    for (unit, variant) in Units(text) {
+        units.push(unit);
+        variants.push(variant);
+    }
     Key { units, variants, text }
 }
 
