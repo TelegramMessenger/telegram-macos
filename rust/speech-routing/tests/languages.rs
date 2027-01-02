@@ -145,3 +145,71 @@ fn a_flag_is_of_the_region() {
     }
     assert_eq!([flag("en"), flag("es-419")], [None, None]);
 }
+
+fn is_target(code: &str) -> bool {
+    LANGUAGES.iter().any(|(_, codes)| codes.contains(&code))
+}
+
+fn canonical(code: &str) -> &str {
+    known_language(code).map_or(code, |place| LANGUAGES[place].1[0])
+}
+
+#[test]
+fn regional_and_bokmal_codes_normalize_to_their_targets() {
+    assert!(!is_target("pt-br"));
+    assert_eq!(normalized("pt-br"), "pt");
+    assert_eq!(normalized("zh-hans"), "zh");
+    assert_eq!(normalized("nb"), "no");
+    for code in ["zh-Hant", "zh-hant", "zh-hant-raw", "zh-Hant-TW", "zh-tw", "zh-hk", "zh-mo"] {
+        assert_eq!(normalized(code), "zh-TW", "{code}");
+    }
+    assert!(is_offered("zh-TW"));
+    assert_eq!(known_language("zh-Hans").map(|place| LANGUAGES[place].0), Some("Chinese (Simplified)"));
+}
+
+#[test]
+fn canonical_codes_and_language_matching() {
+    for (detected, selected) in
+        [("zh-Hans", "zh-CN"), ("zh-Hant", "zh-TW"), ("nb", "no"), ("pt", "pt-br"), ("he", "iw")]
+    {
+        assert_eq!(canonical(detected), canonical(selected), "{detected}");
+    }
+    assert_ne!(canonical("zh-Hant"), canonical("zh-CN"));
+    assert_eq!(canonical("xx"), "xx");
+    for (detected, code) in [
+        ("zh-Hans", "zh-hans"),
+        ("zh-Hans", "zh-CN"),
+        ("zh-Hant", "zh-hant"),
+        ("zh-Hant", "zh-TW"),
+        ("nb", "no"),
+        ("pt", "pt-br"),
+        ("en", "en-GB"),
+    ] {
+        assert!(is_language(detected, &["ru", code]), "{detected} {code}");
+    }
+    for (detected, code) in
+        [("zh-Hans", "zh-TW"), ("zh-Hans", "zh-hk"), ("zh-Hant", "zh-CN"), ("nb", "da"), ("en", "xx"), ("en", "")]
+    {
+        assert!(!is_language(detected, &["ru", code]), "{detected} {code}");
+    }
+}
+
+#[test]
+fn supported_and_interface_codes_resolve_to_targets() {
+    for (_, codes) in LANGUAGES {
+        for &code in codes {
+            assert_eq!(normalized(code), code);
+        }
+    }
+    let interface_languages = [
+        "en", "ar", "be", "ca", "hr", "cs", "nl", "fi", "fr", "de", "he", "hu", "id", "it", "kk", "ko", "ms", "nb",
+        "fa", "pl", "pt-br", "ru", "sr", "sk", "es", "sv", "tr", "uk", "uz",
+    ];
+    for language in interface_languages {
+        assert!(is_target(normalized(language)), "{language}");
+    }
+    assert_eq!(known_language("pt-br").map(|place| LANGUAGES[place].1), Some(&["pt"][..]));
+    assert_eq!(known_language("nb").map(|place| LANGUAGES[place].1), Some(&["no"][..]));
+    assert_eq!(known_language("zh-TW").map(|place| LANGUAGES[place].1), Some(&["zh-TW"][..]));
+    assert_eq!(known_language("fil").map(|place| LANGUAGES[place].0), Some("Tagalog (Filipino)"));
+}
