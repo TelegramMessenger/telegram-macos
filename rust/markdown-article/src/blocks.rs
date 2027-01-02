@@ -272,18 +272,7 @@ fn is_within(depth: u32) -> Option<()> {
 fn take_task(blocks: &mut Vec<Block>) -> Option<bool> {
     let count = blocks.len();
     let Some(Block::Paragraph(text)) = blocks.first_mut() else { return None };
-    if let [example] = &text.pieces[..]
-        && example.style & crate::article::style::FIXED != 0
-        && matches!(example.words().as_bytes().get(3), Some(b' ' | b'\t'))
-    {
-        return None;
-    }
-    if let [code, following, ..] = &text.pieces[..]
-        && code.style & crate::article::style::FIXED != 0
-        && code.words().len() == 3
-        && following.style & crate::article::style::FIXED == 0
-        && !following.words().trim_start().is_empty()
-    {
+    if text.pieces.first().is_some_and(|code| code.style & crate::article::style::FIXED != 0) {
         return None;
     }
     let is_done = text.take_task()?;
