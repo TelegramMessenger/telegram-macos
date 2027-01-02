@@ -148,7 +148,8 @@ func avatarTop() = desktopCall() ? bodyTop() + 21 : max(46, floor(data.height / 
 func avatarVisible() = !largeVideo()
 func stackedHeader() = largeVideo() && data.width < 640
 func statusTop() = avatarVisible() ? avatarTop() + avatarSize() + (desktopCall() ? 40 : 32) : stackedHeader() ? 44 : 10
-func actionStep() = desktopCall() ? 68 : min(86, max(50, (data.width - 80) / max(1, count(callActionList(data)) - 1)))
+func actionStepLimit() = reduce(callActionList(data), 86, (limit, a) => max(limit, actionTitleWidth(actionTitle(a.id)) + 4))
+func actionStep() = desktopCall() ? 68 : min(actionStepLimit(), max(50, (data.width - 80) / max(1, count(callActionList(data)) - 1)))
 func actionsWidth() = actionSize() + max(0, count(callActionList(data)) - 1) * actionStep()
 func actionsX() = floor((data.width - actionsWidth()) / 2 * data.backingScale) / data.backingScale
 func actionsY() = data.height - (desktopCall() ? 75 : data.height < 500 ? 86 : 110)
