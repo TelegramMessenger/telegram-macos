@@ -205,116 +205,12 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertTrue(page.contains("href=\"https://maps.google.com/?q=1.0,2.0\""))
     }
 
-    func testEntitiesHtmlAndJsonSegmentationAndEscaping() {
+    func testEntitiesAndInstantPageForwardToRust() {
         XCTAssertEqual(ChatExportHtmlWriter.renderEntities(text: "", entities: []), "")
-        XCTAssertTrue(ChatExportHtmlWriter.textEntitiesJSON(text: "", entities: []).isEmpty)
-
-        let text = "Hi <b>\n@user #tag'\" /cmd\\x example.com\nlet x = 1\n"
-        let entities: [MessageTextEntity] = [
-            MessageTextEntity(range: 0 ..< 6, type: .Bold),
-            MessageTextEntity(range: 3 ..< 6, type: .Italic),
-            MessageTextEntity(range: 7 ..< 12, type: .Mention),
-            MessageTextEntity(range: 13 ..< 19, type: .Hashtag),
-            MessageTextEntity(range: 20 ..< 26, type: .BotCommand),
-            MessageTextEntity(range: 27 ..< 38, type: .Url),
-            MessageTextEntity(range: 39 ..< 48, type: .Pre(language: "swift\"1")),
-        ]
-        let html = ChatExportHtmlWriter.renderEntities(text: text, entities: entities)
-        XCTAssertTrue(html.contains("<strong>Hi </strong><strong><em>&lt;b&gt;</em></strong><br>"))
-        XCTAssertTrue(html.contains("<a href=\"https://t.me/user\">@user</a>"))
-        XCTAssertTrue(html.contains("ShowHashtag('tag\\&#39;\\&quot;')"))
-        XCTAssertTrue(html.contains("ShowBotCommand('cmd\\\\x')"))
-        XCTAssertTrue(html.contains("<a href=\"http://example.com\">example.com</a>"))
-        XCTAssertTrue(html.contains("<pre><code class=\"language-swift&quot;1\">let x = 1</code></pre>"))
-
-        let runs = ChatExportHtmlWriter.textEntitiesJSON(text: text, entities: entities)
-        XCTAssertEqual(runs.count, 13)
-        XCTAssertEqual(runs[0]["type"] as? String, "bold")
-        XCTAssertEqual(runs[1]["type"] as? String, "italic")
-        XCTAssertEqual(runs[3]["type"] as? String, "mention")
-        XCTAssertEqual(runs[11]["type"] as? String, "pre")
-        XCTAssertEqual(runs[11]["language"] as? String, "swift\"1")
-
-        XCTAssertEqual(ExportHTMLAssets.escapePlain("a&b<c>\"d\r\ne", convertNewlines: true), "a&amp;b&lt;c&gt;&quot;d<br>e")
-    }
-
-    func testEmailsPhonesAndFormattingReachTheirLinks() {
-        let html = ChatExportHtmlWriter.renderEntities(text: "me@example.com +1 555 0100", entities: [
-            MessageTextEntity(range: 0 ..< 14, type: .Email),
-            MessageTextEntity(range: 15 ..< 26, type: .PhoneNumber),
-            MessageTextEntity(range: 3 ..< 14, type: .Underline),
-            MessageTextEntity(range: 15 ..< 26, type: .BlockQuote(isCollapsed: false)),
-        ])
-        for part in ["href=\"mailto:me@example.com\"", "href=\"tel:+15550100\"", "<u>", "<blockquote>"] { XCTAssertTrue(html.contains(part), part) }
-    }
-
-    func testInstantPageBlocksAndRichTextHtml() {
-        let page = InstantPage(
-            blocks: [
-                .title(.plain("T & <1>")),
-                .subtitle(.bold(.plain("Sub"))),
-                .subheader(.italic(.plain("Sub2"))),
-                .heading(text: .plain("H"), level: 9),
-                .thinking(.plain("Think")),
-                .footer(.plain("Foot")),
-                .authorDate(author: .plain("Author"), date: 0),
-                .authorDate(author: .empty, date: 0),
-                .preformatted(text: .plain("a < b"), language: nil),
-                .formula(latex: "x > y"),
-                .divider,
-                .paragraph(.concat([
-                    .url(text: .plain("ok"), url: "https://t.me/\"x", webpageId: nil),
-                    .url(text: .plain("bad"), url: "javascript:x", webpageId: nil),
-                    .anchor(text: .plain("A"), name: "n"),
-                    .textBankCard(text: .plain("B")),
-                    .textHashtag(text: .plain("#h")),
-                    .textMentionName(text: .plain("M"), peerId: 7),
-                    .textDate(text: .plain("D"), date: 1, format: nil),
-                    .textAutoUrl(text: .plain("t.me")),
-                ])),
-            ],
-            media: [:], isComplete: true, rtl: false, url: "", views: nil
-        )
-        let html = ChatExportHtmlWriter.renderInstantPage(page) { _ in "" }
-        XCTAssertTrue(html.contains("<h1>T &amp; &lt;1&gt;</h1>\n"))
-        XCTAssertTrue(html.contains("<h3><strong>Sub</strong></h3>\n<h3><em>Sub2</em></h3>\n"))
-        XCTAssertTrue(html.contains("<h6>H</h6>\n"))
-        XCTAssertTrue(html.contains("<p class=\"details\">Think</p>\n<p class=\"details\">Foot</p>\n<p class=\"details\">Author</p>\n"))
-        XCTAssertTrue(html.contains("<pre>a &lt; b</pre>\n<pre>x &gt; y</pre>\n<hr>\n"))
-        XCTAssertTrue(html.contains("<a href=\"https://t.me/&quot;x\">ok</a>badAB#hMD<a href=\"http://t.me\">t.me</a>"))
-    }
-
-    func testInstantPageTextKeepsEveryTextBlock() {
-        func text(_ blocks: [InstantPageBlock]) -> String {
-            return ChatExportHtmlWriter.instantPageText(InstantPage(blocks: blocks, media: [:], isComplete: true, rtl: false, url: "", views: nil))
-        }
-        func cell(_ text: RichText?) -> InstantPageTableCell {
-            return InstantPageTableCell(text: text, header: false, alignment: .left, verticalAlignment: .top, colspan: 1, rowspan: 1)
-        }
-        XCTAssertEqual(text([
-            .paragraph(.concat([.plain("One "), .bold(.plain("two"))])), .paragraph(.empty), .divider,
-            .preformatted(text: .plain("a\n  b"), language: "c"),
-            .blockQuote(blocks: [.paragraph(.plain("Q1")), .paragraph(.plain("Q2"))], caption: .empty, collapsed: nil),
-        ]), "One two\na\n  b\nQ1\nQ2")
-        XCTAssertEqual(text([
-            .cover(.title(.plain("Title"))), .subtitle(.plain("Subtitle")), .header(.plain("Header")), .subheader(.plain("Subheader")),
-            .kicker(.plain("Kicker")), .heading(text: .plain("Heading"), level: 2), .thinking(.plain("Thinking")), .footer(.plain("Footer")),
-            .authorDate(author: .plain("Author"), date: 0), .formula(latex: "x^2"),
-        ]), "Title\nSubtitle\nHeader\nSubheader\nKicker\nHeading\nThinking\nFooter\nAuthor\nx^2")
-        XCTAssertEqual(text([
-            .list(items: [
-                .text(.plain("Milk"), nil, true), .text(.plain("Eggs"), nil, false), .unknown,
-                .blocks([.paragraph(.plain("Plan")), .list(items: [.text(.plain("A"), nil, nil), .text(.plain("B"), "7", nil)], ordered: true)], nil, nil),
-            ], ordered: false),
-        ]), "- ☑ Milk\n- ☐ Eggs\n- Plan\n  1. A\n  7. B")
-        XCTAssertEqual(text([
-            .blockQuote(blocks: [.paragraph(.plain("Quote"))], caption: .plain("Source"), collapsed: nil),
-            .pullQuote(text: .plain("Pull"), caption: .plain("Editor")),
-            .table(title: .plain("Prices"), rows: [
-                InstantPageTableRow(cells: [cell(.plain("Item")), cell(.plain("Cost\nEUR"))]), InstantPageTableRow(cells: [cell(nil), cell(.plain("5"))]),
-            ], bordered: true, striped: false, compact: false),
-            .details(title: .plain("More"), blocks: [.paragraph(.plain("Hidden"))], expanded: false),
-        ]), "Quote\nSource\nPull\nEditor\nPrices\nItem\tCost EUR\n\t5\nMore\nHidden")
+        XCTAssertEqual(ChatExportHtmlWriter.renderEntities(text: "hi", entities: [MessageTextEntity(range: 0 ..< 2, type: .Bold)]), "<strong>hi</strong>")
+        let page = InstantPage(blocks: [.paragraph(.plain("ok"))], media: [:], isComplete: true, rtl: false, url: "", views: nil)
+        XCTAssertEqual(ChatExportHtmlWriter.renderInstantPage(page) { _ in "" }, "<p>ok</p>\n")
+        XCTAssertEqual(ChatExportHtmlWriter.instantPageText(page), "ok")
     }
 
     func testReplyToAnotherChatDoesNotLinkToAMessageOfThisChat() throws {
