@@ -65,11 +65,17 @@ func formatted(value, code) = code == nil || patternFor(value, code) == nil ? su
 func numberPattern() = country == nil || dialing == nil ? nil : patternFor(number, dialing)
 func phoneHint() {
     let hint = numberPattern() == nil ? l10n("Login.phoneFieldPlaceholder") : replace(numberPattern(), "X", "-")
-    return (numberPattern() == nil && number != "") || count(number) >= count(hint) ? "" : padStart(substring(hint, count(number)), count(hint))
+    return (numberPattern() == nil && number != "") || count(number) >= count(hint) ? "" : authLayout == 1 ? replace(substring(hint, count(number)), "-", "−") : padStart(substring(hint, count(number)), count(hint))
 }
-func codeWidth() = text.measure(code, ["size": 14, "weight": "medium", "monospaced": true])[0] + 4
+func inputSize() = authLayout == 1 ? 16 : 14
+func codeWidth() = authLayout == 1 ? 64 : text.measure(code, ["size": inputSize(), "weight": "medium", "monospaced": true])[0] + 4
+func hintLeft() = authLayout == 1 ? text.measure(shownNumber, ["size": inputSize()])[0] : 0
+func codeLeft() = authLayout == 1 ? 0 : 10
+func numberLeft() = authLayout == 1 ? 84 : 20 + codeWidth()
+func numberWidth() = authLayout == 1 ? 213 : 250 - codeWidth()
+func inputTop() = authLayout == 1 ? 27 : 4
 func showsQr() = data.qrEnabled && (!typed || (code == "+" && number == ""))
-func countryTitle() = !resolved ? "-----" : country == nil || country.name == "" ? l10n("Login.InvalidCountryCode") : country.flag == "" ? country.name : "\(country.flag) \(country.name)"
+func countryTitle() = !resolved ? "-----" : country == nil || country.name == "" ? l10n("Login.InvalidCountryCode") : country.flag == "" || authLayout == 1 ? country.name : "\(country.flag) \(country.name)"
 func countryMenuTitle(country) {
     let code = first(country.codes)
     return code == nil ? country.name : "\(country.flag) \(country.name) +\(code.code)"
@@ -259,52 +265,74 @@ component SignInOption(title) {
     }.spacing(0).justify(.center).pixelCenter("round").padding(h: 15).frame(height: 36).pressScale(1.03).pressOpacity(1)
 }
 
+component SignInOptions() {
+    VStack(spacing: 0) {
+        SignInOption(title: l10n("Login.QR.Login")).id("qr")
+            .onTap { auth.useQr() }
+        if data.passkeyAvailable {
+            SignInOption(title: l10n("Auth.LoginWithPasskey")).margin(top: -10).id("passkey")
+                .onTap { auth.passkey() }
+        }
+    }.pixelCenter("round").fillWidth()
+}
+
 ScrollView {
     Spacer().frame(height: 10)
     if data.ready {
         VStack(spacing: 0) {
-            AuthHeader(title: data.appName, animation: "lottie:login_airplane", centered: true)
-            Label(text: l10n("Login.New.PhoneNumber"), role: "authInfo").textAlign(.center).padding(top: 10)
-            PhoneInput(country: countryTitle(), separator: 1) {
-                ZStack(alignment: .topLeading) {
-                    TextInput(text: $code, placeholder: l10n("Login.codePlaceholder"), mono: true, fill: "#00000000", weight: "medium").frame(width: codeWidth(), height: 28)
-                        .margin(leading: 10, top: 4).disabled(data.locked).id("phoneCode")
-                        .accessibility(l10n("VoiceOver.Login.PhoneCountryCode"))
-                        .onChange { if !data.locked { editCode(newValue) } else if lockedFields != nil { code = lockedFields[0] } }
-                        .onTap { ui.focus("phoneNumber", true) }
-                    ZStack(alignment: .topLeading) {
-                        CodeLabel(text: phoneHint(), size: 14, ink: "secondary", weight: "medium").lineLimit(1)
-                            .margin(leading: 2, top: 2).accessibility(role: "none").hitThrough().id("phoneHint")
-                    }.frame(width: 250 - codeWidth(), height: 20).clip().layoutDirection(.leftToRight)
-                        .margin(leading: 20 + codeWidth(), top: 9)
-                    TextInput(text: $number, mono: true, fill: "#00000000", weight: "medium").frame(width: 250 - codeWidth(), height: 28)
-                        .margin(leading: 20 + codeWidth(), top: 4).contentType("username").disabled(data.locked).id("phoneNumber")
-                        .accessibility(l10n("VoiceOver.Login.PhoneNumber"))
-                        .onChange { if !data.locked { editNumber(newValue) } else if lockedFields != nil { number = lockedFields[1] } }
-                        .onRemove { ui.focus("phoneCode") }
-                        .onTap { submit() }
-                }.frame(width: 280, height: 40).layoutDirection(.leftToRight)
-            }.margin(top: 20).disabled(data.locked).id("phone-card")
-            ZStack(alignment: .top) {
-                for error in [lastError] key error {
-                    ErrorLabel(text: errorText(error), shown: data.error != "").id("error").transition(.fade)
+            AuthStep(moreTop: data.passkeyAvailable ? 344 : 368) {
+                slot head {
+                    AuthHeader(title: authLayout == 1 ? l10n("LoginWidget.PhoneNumber") : data.appName, animation: "lottie:login_airplane", centered: true)
+                    Label(text: l10n("Login.New.PhoneNumber"), role: "authInfo").textAlign(authLayout == 1 ? nil : "center").padding(top: 10)
                 }
-            }.padding(top: 10).frame(height: 40).fillWidth()
-            ZStack(alignment: .top) {
-                if showsQr() {
-                    VStack(spacing: 0) {
-                        SignInOption(title: l10n("Login.QR.Login")).id("qr")
-                            .onTap { auth.useQr() }
-                        if data.passkeyAvailable {
-                            SignInOption(title: l10n("Auth.LoginWithPasskey")).margin(top: -10).id("passkey")
-                                .onTap { auth.passkey() }
+                slot field {
+                    PhoneInput(country: countryTitle(), separator: 1, focused: focusedField ?? "") {
+                        ZStack(alignment: .topLeading) {
+                            TextInput(text: $code, placeholder: l10n("Login.codePlaceholder"), size: inputSize(), mono: authLayout == 0, fill: "#00000000", weight: "medium").textAlign(authLayout == 1 ? "center" : nil).frame(width: codeWidth(), height: 28)
+                                .margin(leading: codeLeft(), top: inputTop()).disabled(data.locked).id("phoneCode")
+                                .accessibility(l10n("VoiceOver.Login.PhoneCountryCode"))
+                                .onChange { if !data.locked { editCode(newValue) } else if lockedFields != nil { code = lockedFields[0] } }
+                                .onTap { ui.focus("phoneNumber", true) }
+                            ZStack(alignment: .topLeading) {
+                                if authLayout == 1 {
+                                    TintedLabel(text: phoneHint(), font: inputSize(), ink: "secondary").lineLimit(1)
+                                        .margin(leading: hintLeft() + 3, top: 2).accessibility(role: "none").hitThrough().id("phoneHint")
+                                } else {
+                                    CodeLabel(text: phoneHint(), size: inputSize(), ink: "secondary", weight: "medium").lineLimit(1)
+                                        .margin(leading: 2, top: 2).accessibility(role: "none").hitThrough().id("phoneHint")
+                                }
+                            }.frame(width: numberWidth(), height: authLayout == 1 ? 24 : 20).clip().layoutDirection(.leftToRight)
+                                .margin(leading: numberLeft(), top: inputTop() + (authLayout == 1 ? 2 : 5))
+                            TextInput(text: $number, size: inputSize(), mono: authLayout == 0, fill: "#00000000", weight: "medium").frame(width: numberWidth(), height: 28)
+                                .margin(leading: numberLeft(), top: inputTop()).contentType("username").disabled(data.locked).id("phoneNumber")
+                                .accessibility(l10n("VoiceOver.Login.PhoneNumber"))
+                                .onChange { if !data.locked { editNumber(newValue) } else if lockedFields != nil { number = lockedFields[1] } }
+                                .onRemove { ui.focus("phoneCode") }
+                                .onTap { submit() }
+                        }.frame(width: authLayout == 1 ? 300 : 280, height: authLayout == 1 ? 61 : 40).layoutDirection(.leftToRight)
+                    }.margin(top: 20).disabled(data.locked).id("phone-card")
+                }
+                slot error {
+                    ZStack(alignment: .top) {
+                        for error in [lastError] key error {
+                            ErrorLabel(text: errorText(error), shown: data.error != "").id("error").transition(.fade)
                         }
-                    }
-                } else {
-                    AuthButton(title: l10n("Login.Next"), enabled: canSubmit(), loading: data.locked, variant: .next).id("next")
-                        .onTap { submit() }
+                    }.padding(top: 10).frame(height: 40).fillWidth()
                 }
-            }.frame(height: 82).fillWidth()
+                slot action {
+                    ZStack(alignment: .top) {
+                        if showsQr() && authLayout == 0 {
+                            SignInOptions()
+                        } else {
+                            AuthButton(title: l10n("Login.Next"), enabled: canSubmit(), loading: data.locked, variant: .next).id("next")
+                                .onTap { submit() }
+                        }
+                    }.frame(height: 82).fillWidth()
+                }
+                slot more {
+                    if data.qrEnabled && authLayout == 1 { SignInOptions() }
+                }
+            }
         }.justify(.center).pixelCenter("round").padding(bottom: 10).fillWidth().fillHeight()
     }
 }.fillWidth().fillHeight().elastic("none").id("phone-scroll")

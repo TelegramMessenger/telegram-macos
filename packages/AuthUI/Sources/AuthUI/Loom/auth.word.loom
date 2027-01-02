@@ -44,25 +44,37 @@ on fieldKey(name, id, send) {
 
 VStack(spacing: 0) {
     if data.ready {
-        AuthHeader(title: l10n(phrase() ? "Login.EnterPhraseTitle" : "Login.EnterWordTitle"), animation: "lottie:login_word:once", size: 100)
-        Label(text: info(), role: "authInfo").markdown("medium").textAlign(.center).padding(top: 10).id("info")
-        ZStack(alignment: .topLeading) {
-            PlainInput(placeholder: l10n(phrase() ? "Login.EnterPhrasePlaceholder" : "Login.EnterWordPlaceholder"))
-                .rich(["plainGrowing": true]).secretField("auth.word").fillHeight()
-                .fillWidth().disabled(data.locked).id("word")
-                .onChange { auth.checkWord() }
-            FieldUnderline(error: data.error != "").frame(height: 1).fillWidth().alignSelf(.bottomLeading).aboveNatives().id("underline")
-        }.frame(height: 40).fillWidth().padding(h: infoInset).margin(top: 20).id("wordBox")
-        ZStack(alignment: .top) {
-            ErrorLabel(text: errorText(lastError), shown: data.error != "").id("error")
-        }.padding(top: 10).frame(height: 40).fillWidth()
-        AuthButton(title: l10n("Login.Next"), enabled: !data.locked, loading: data.locked)
-            .id("next")
-            .onTap { auth.submitSecret("word") }
-        Spacer().frame(height: 20)
-        ZStack(alignment: .top) {
-            RichLabel(spans: [["text": l10n("Login.SendSmsIfNotReceivedAppCode"), "link": "resend", "color": "link"]], role: "list").accessibility(role: "").id("resend")
-                .onLink { auth.resendCode() }
-        }.pixelCenter("round").padding(h: infoInset, top: 20).frame(height: 80).margin(bottom: -80).fillWidth()
+        AuthStep {
+            slot head {
+                AuthHeader(title: l10n(phrase() ? "Login.EnterPhraseTitle" : "Login.EnterWordTitle"), animation: "lottie:login_word:once", size: 100)
+                Label(text: info(), role: "authInfo").markdown("medium").textAlign(authLayout == 1 ? nil : "center").padding(top: 10).id("info")
+            }
+            slot field {
+                ZStack(alignment: .topLeading) {
+                    PlainInput(placeholder: l10n(phrase() ? "Login.EnterPhrasePlaceholder" : "Login.EnterWordPlaceholder"))
+                        .rich(["plainGrowing": true]).secretField("auth.word").fillHeight()
+                        .fillWidth().disabled(data.locked).id("word")
+                        .onChange { auth.checkWord() }
+                    FieldUnderline(error: data.error != "").frame(height: 1).fillWidth().alignSelf(.bottomLeading).aboveNatives().id("underline")
+                }.frame(height: 40).fillWidth().padding(h: authLayout == 1 ? 0 : infoInset).margin(top: authLayout == 1 ? 40 : 20).id("wordBox")
+            }
+            slot error {
+                ZStack(alignment: .top) {
+                    ErrorLabel(text: errorText(lastError), shown: data.error != "").id("error")
+                }.padding(top: 10).frame(height: 40).fillWidth()
+            }
+            slot action {
+                AuthButton(title: l10n("Login.Next"), enabled: !data.locked, loading: data.locked)
+                    .id("next")
+                    .onTap { auth.submitSecret("word") }
+            }
+            slot more {
+                Spacer().frame(height: authLayout == 1 ? 0 : 20)
+                ZStack(alignment: authLayout == 1 ? .topLeading : .top) {
+                    RichLabel(spans: [["text": l10n("Login.SendSmsIfNotReceivedAppCode"), "link": "resend", "color": "link"]], role: "list").accessibility(role: "").id("resend")
+                        .onLink { auth.resendCode() }
+                }.pixelCenter("round").padding(h: authLayout == 1 ? 0 : infoInset, top: authLayout == 1 ? 0 : 20).frame(height: 80).margin(bottom: -80).fillWidth()
+            }
+        }
     }
 }.pixelCenter("round").fillWidth().fillHeight()

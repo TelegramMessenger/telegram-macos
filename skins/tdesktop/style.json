@@ -48,6 +48,7 @@
     "newsPreviewLines": 2,
     "newsThumbSize": 0,
     "chatDateCalendar": 1,
+    "authLayout": 1,
     "datePillFullWidth": 1,
     "messageShareAlways": 1,
     "datePillFullDate": 1,

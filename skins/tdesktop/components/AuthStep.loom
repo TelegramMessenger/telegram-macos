@@ -1,0 +1,9 @@
+component AuthStep(fieldTop = 96, moreTop = 170) {
+    ZStack(alignment: .topLeading) {
+        VStack(spacing: 0, alignment: .leading) { slot head {} }.fillWidth()
+        VStack(spacing: 0, alignment: .leading) { slot field {} }.fillWidth().margin(top: fieldTop - 20)
+        VStack(spacing: 0, alignment: .leading) { slot error {} }.fillWidth().margin(top: 225)
+        VStack(spacing: 0, alignment: .leading) { slot action {} }.fillWidth().margin(top: 266)
+        VStack(spacing: 0, alignment: .leading) { slot more {} }.fillWidth().margin(top: moreTop)
+    }.frame(width: 300, height: 406)
+}

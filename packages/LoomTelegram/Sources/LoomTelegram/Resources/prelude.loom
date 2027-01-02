@@ -1096,7 +1096,7 @@ component InputError(text) {
     Text(text).font(.body).color(.red).padding(leading: headerInset, top: 2, bottom: 2, trailing: infoInset).transition(.fade)
 }
 component ErrorLabel(text, shown = true) {
-    HStack(spacing: 0) { if text != "" { Text(text).font(.body).color("#ff3b30").lineLimit(1).padding(leading: 2, trailing: 2) } }.justify(.center).pixelCenter("round").fillWidth().frame(height: 16).opacity(shown ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
+    HStack(spacing: 0) { if text != "" { Text(text).font(.body).color(authLayout == 1 ? "secondary" : "#ff3b30").lineLimit(1).padding(leading: 2, trailing: 2) } }.justify(authLayout == 1 ? .start : .center).pixelCenter("round").fillWidth().frame(height: 16).opacity(shown ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
 }
 let themePreviewHeight = 55
 let similarChannelsLayout = 0
@@ -2529,8 +2529,8 @@ let labelRoleStyles = [
     "noteMedium": ["font": 12, "weight": "medium", "ink": "text"],
     "emojiSmall": ["font": 16, "ink": "text"],
     "emojiLarge": ["font": 30, "ink": "text"],
-    "authInfo": ["font": 13.5, "ink": "secondary"],
-    "authAction": ["font": 13.5, "weight": "medium", "ink": "accent"],
+    "authInfo": ["font": authLayout == 1 ? 13 : 13.5, "ink": "secondary"],
+    "authAction": ["font": authLayout == 1 ? 13 : 13.5, "weight": authLayout == 1 ? "regular" : "medium", "ink": "accent"],
     "authCode": ["font": 25, "weight": "medium", "ink": "text"],
     "displayBold": ["font": 20, "weight": "bold", "ink": "text"],
     "displaySemibold": ["font": 20, "weight": "semibold", "ink": "text"],

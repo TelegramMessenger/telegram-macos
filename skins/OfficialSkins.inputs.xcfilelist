@@ -71,8 +71,12 @@ $(SRCROOT)/skins/tdesktop/components/ArchiveRowPortrait.loom
 $(SRCROOT)/skins/tdesktop/components/ArchiveSummary.loom
 $(SRCROOT)/skins/tdesktop/components/AudioDurationPill.loom
 $(SRCROOT)/skins/tdesktop/components/AudioTrackCover.loom
+$(SRCROOT)/skins/tdesktop/components/AuthBackButton.loom
 $(SRCROOT)/skins/tdesktop/components/AuthButton.loom
+$(SRCROOT)/skins/tdesktop/components/AuthField.loom
 $(SRCROOT)/skins/tdesktop/components/AuthHeader.loom
+$(SRCROOT)/skins/tdesktop/components/AuthPhotoPicker.loom
+$(SRCROOT)/skins/tdesktop/components/AuthStep.loom
 $(SRCROOT)/skins/tdesktop/components/AvailabilityBar.loom
 $(SRCROOT)/skins/tdesktop/components/BarBlur.loom
 $(SRCROOT)/skins/tdesktop/components/BodySpans.loom
@@ -192,6 +196,7 @@ $(SRCROOT)/skins/tdesktop/components/EmojiSuggestionCell.loom
 $(SRCROOT)/skins/tdesktop/components/EmptyChatCaption.loom
 $(SRCROOT)/skins/tdesktop/components/EmptyChatGlass.loom
 $(SRCROOT)/skins/tdesktop/components/FieldFrame.loom
+$(SRCROOT)/skins/tdesktop/components/FieldUnderline.loom
 $(SRCROOT)/skins/tdesktop/components/FlatSettingsLabel.loom
 $(SRCROOT)/skins/tdesktop/components/FolderTabBadge.loom
 $(SRCROOT)/skins/tdesktop/components/FolderTabButton.loom
