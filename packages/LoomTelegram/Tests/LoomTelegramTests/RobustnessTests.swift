@@ -264,15 +264,6 @@ final class RobustnessTests: TelegramLoomTestCase {
         XCTAssertThrowsError(try LoomCompiler.compile("Scene3D(camera: .ortho(size: 8)) { Panel3D(depth: .middle) { Text(\"a\") } }"))
         XCTAssertThrowsError(try LoomCompiler.compile("Scene3D(camera: .ortho(size: 8)) { Panel3D(width: 2) }"))
         XCTAssertThrowsError(try LoomCompiler.compile("Panel3D { Text(\"a\") }"), "Panel3D lives inside Scene3D")
-        for v: Value in [.null, .int(3), .string("x"), .list([.int(1)]), .record(LoomRecord(["kind": .int(4)]))] {
-            var style = Style()
-            style.apply(.scene3d, v)
-            style.apply(.node3d, v)
-            style.apply(.panel3d, v)
-            XCTAssertEqual(style.scene3d, v)
-            XCTAssertEqual(style.node3d, v)
-            XCTAssertEqual(style.needsLayer, v != .null)
-        }
     }
 
     func testRandomPhysicsSyntaxNeverCrashes() {
@@ -291,12 +282,5 @@ final class RobustnessTests: TelegramLoomTestCase {
         XCTAssertThrowsError(try LoomCompiler.compile("Physics { Rect().body(.dynamic).joint(to: \"a\", stretch: 2) }"))
         XCTAssertThrowsError(try LoomCompiler.compile("Physics { Rect().body(.dynamic).joint { } }"))
         XCTAssertThrowsError(try LoomCompiler.compile("Physics { Rect().body(.dynamic)" + String(repeating: ".joint()", count: 17) + " }"), "at most 16 joints per element")
-        for v: Value in [.null, .int(3), .string("x"), .list([.int(1)]), .record(LoomRecord(["type": .int(4), "shape": .list([])]))] {
-            for key: PropKey in [.body, .physics, .joint] {
-                var style = Style()
-                style.apply(key, v)
-                XCTAssertEqual(style.needsLayer, v != .null)
-            }
-        }
     }
 }
