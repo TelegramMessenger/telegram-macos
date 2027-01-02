@@ -427,7 +427,7 @@ impl Player {
             Work::SeekTo { to, play } => self.seek_to(to, play, look),
             Work::SeekSource { at } => {
                 self.source_sought = true;
-                Some(Order::at(Kind::SeekSource, self.seek, at))
+                Some(Order::at(Kind::SeekSource, self.seek, self.source_position(at)))
             }
             Work::Reload { seek, at } => Some(Order::at(Kind::Reload, seek, at)),
             Work::FailReport => {
@@ -438,8 +438,16 @@ impl Player {
         }
     }
 
+    fn source_position(&self, position: f64) -> f64 {
+        if self.pending_frame.is_some() && self.duration == Some(position) && position.is_finite() && position > 0.0 {
+            position.next_down()
+        } else {
+            position
+        }
+    }
+
     fn report(&self, position: f64) -> Order {
-        Order { time: position, since: self.seek_timestamp, ..Order::on(Kind::Report, self.playing) }
+        Order { time: self.source_position(position), since: self.seek_timestamp, ..Order::on(Kind::Report, self.playing) }
     }
 
     fn request(&self, kind: Kind) -> Order {
@@ -602,7 +610,7 @@ impl Player {
             }
             self.source_sought = true;
             self.pending_frame = Some(to);
-            return Some(Order::at(Kind::SeekSource, self.seek, to));
+            return Some(Order::at(Kind::SeekSource, self.seek, self.source_position(to)));
         }
         self.seek += 1;
         self.started_since_seek = false;
@@ -696,6 +704,31 @@ mod tests {
             let starts = find(&orders, Kind::SetRate).is_some_and(|order| order.rate == 1.0);
             assert_eq!(starts, sets_off && !waits, "{sets_off} {now}");
         }
+    }
+
+    #[test]
+    fn a_paused_seek_to_the_end_requests_the_last_segment() {
+        let mut player = Player::new(1.0, true, 1.0, 1.0);
+        let start = look(0.0, 0.0);
+        show(&mut player, &[(1, 0.0, 5.0)], 300.0, start);
+        all(&mut player, Event::FramePresented, start);
+        let end = look(1.0, 300.0);
+        let orders = all(&mut player, Event::Seek { to: 300.0, play: None }, start);
+        assert_eq!(find(&orders, Kind::Halt).unwrap().time, 300.0);
+        for kind in [Kind::SeekSource, Kind::Report] {
+            assert!((295.0..300.0).contains(&find(&orders, kind).unwrap().time));
+        }
+        for event in [Event::Settled { seek: 1 }, Event::Tick] {
+            let orders = all(&mut player, event, end);
+            assert!((295.0..300.0).contains(&find(&orders, Kind::Report).unwrap().time));
+        }
+        let loaded = show(&mut player, &[(2, 295.0, 300.0)], 300.0, end);
+        assert_eq!(find(&loaded, Kind::RequestVideo).unwrap().time, 300.0);
+        let shown = all(&mut player, Event::FramePresented, end);
+        let status = find(&shown, Kind::Status).unwrap();
+        assert_eq!((status.time, status.is_on, status.is_buffering), (300.0, false, false));
+        let back = all(&mut player, Event::Seek { to: 150.0, play: None }, end);
+        assert_eq!(find(&back, Kind::SeekSource).unwrap().time, 150.0);
     }
 
     #[test]
