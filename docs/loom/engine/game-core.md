@@ -14,7 +14,7 @@ Loom games can combine physics, fixed-step updates, cameras, tilemaps, sprites a
 | Game controllers | `.body(.platformer)` | `.body3d(.character)`, `.body3d(.vehicle)` and `.body3d(.wheel)` |
 | Coordinates | Points, positive Y down | World units, positive Y up |
 
-Both containers support rigid and sensor bodies, joints, deformables and force fields. The table lists document-level shape overrides. The Swift solvers also expose geometry used below the document layer, such as 2D tile polygons and 3D heightfields. See [Physics in Loom](physics.md) for body kinds, materials, joints and events.
+Both containers support rigid and sensor bodies, joints, deformables and force fields. The table lists document-level shape overrides. The solvers also expose geometry used below the document layer, such as 2D tile polygons and 3D heightfields. See [Physics in Loom](physics.md) for body kinds, materials, joints and events.
 
 ## Loom modules
 
@@ -23,15 +23,16 @@ Both containers support rigid and sensor bodies, joints, deformables and force f
 
 Source paths below are relative to `packages/Loom`.
 
-| Piece | Swift target | Source |
+| Piece | Where | Source |
 |---|---|---|
-| Fixed clock, camera rig, sprites, platformer, pixel art, tilemaps, Tiled parser, A* and navmesh | `LoomGame` | `Sources/LoomGame` |
-| Asset records and runtime libraries | `LoomCore` | `Sources/LoomCore/GameValues.swift`, `Library.swift` |
-| Asset syntax, physics and scene code generation, file imports | `LoomCompiler` | `Sources/LoomCompiler/GameCodegen.swift`, `Codegen.swift`, `Codegen3D.swift`, `Modules.swift` |
-| 2D game runtime and rigid-body solver | `Loom2D` | `Sources/Loom2D/Game2D.swift`, `GameQueries2D.swift`, `PhysicsPlugin.swift`, `Geometry.swift` |
-| 3D game runtime and rigid-body solver | `Loom3D`, `Loom3DPhysics` | `Sources/Loom3D/Game3D.swift`, `Physics3D.swift`, `ScenePlugin.swift`, `Sources/Loom3DPhysics` |
-| Game core gallery | `LoomTools` | `Sources/LoomTools/Gallery/GalleryGameCore.swift` |
-| Tests | `LoomGameTests`, `Loom2DTests`, `Loom3DTests` | `Tests/LoomGameTests`, `Tests/Loom2DTests/GameCoreTests.swift`, `Tests/Loom3DTests/GameCore3DTests.swift` |
+| Fixed clock, camera rig, sprites, platformer, pixel art, tilemaps, A* and navmesh | Rust page | `rust/game`, `rust/scene-2d`, `rust/scene-3d` |
+| Tiled JSON import (used by the compiler) | Rust compiler | `rust/tiled-import` |
+| Runtime libraries | `LoomCore` | `Sources/LoomCore/Library.swift` |
+| Asset syntax, physics and scene code generation, file imports | Rust compiler | `rust/compiler/src/codegen/game.rs`, `game/`, `pixels.rs`, `scene3d.rs`, `modules.rs` |
+| 2D game runtime and rigid-body solver | Rust page | `rust/runtime/src/display/scene/physics.rs`, `rust/physics-2d`, `rust/scene-2d` |
+| 3D game runtime and rigid-body solver | Rust page | `rust/scene-3d/src/game.rs`, `rust/scene-3d`, `rust/physics` |
+| Game core gallery | Demo documents | [Loom-demo](https://github.com/TelegramMessenger/Loom-demo) |
+| Tests | `loom-render` and the game crates | `rust/render/tests/scene_2d/host.rs`, `rust/render/tests/scene_games.rs`, `rust/game/tests` |
 
 ## Game loop
 
@@ -72,7 +73,7 @@ Physics(layers: ["player", "enemy", "ground", "coin"]) {
 
 2D: `Physics(world: [w, h], camera: .follow("hero", smoothing: 0.12, deadZone: [60, 40], lookAhead: [0.25, 0], bounds: [x, y, w, h], zoom: 2, shake: 12, shakeDecay: 1.6))`.
 
-- The camera moves the container's content with one `sublayerTransform` (pixel-snapped, no per-body work); taps, hover and drags map back through it (`LoomViewPlugin.contentTransform(for:)`), so `on tap(x, y)` and `p2d.pointQuery` get world coordinates.
+- The camera moves the container's content with one `sublayerTransform` (pixel-snapped, no per-body work); taps, hover and drags map back through it, so `on tap(x, y)` and `p2d.pointQuery` get world coordinates.
 - `smoothing:` is the time constant in seconds (0 snaps). `deadZone:` is a box around the centre the target moves in freely. `lookAhead:` leads the camera by velocity × seconds. `bounds:` (default the `world:` size) keeps the view inside the level; a level smaller than the view centres. `.fixed(at: [x, y])` holds a point.
 - `p2d.cameraShake(amount)` adds trauma 0…1 that decays at `shakeDecay` per second; the offset is smooth noise seeded by `Physics(seed:)`, so a replay shakes the same way. `p2d.camera()` returns the visible rectangle.
 - The rig (`LoomCameraRig`) steps on fixed physics steps and is interpolated like bodies; results don't depend on the frame rate.
@@ -138,7 +139,7 @@ Sprite("heroSheet").offset(x: 40, y: 100)
     .id("hero")
 ```
 
-- A kinematic box moved by collide-and-slide casts (`P2World.castBox`), not by forces: no jitter, no sliding on slopes, exact ground snapping.
+- A kinematic box moved by collide-and-slide casts, not by forces (`rust/runtime/src/display/scene/physics/platformer.rs` calls `cast_box` on the world): no jitter, no sliding on slopes, exact ground snapping.
 - Coyote time (`coyote:` seconds after leaving a ledge a jump still works), jump buffer (`buffer:` seconds a press before landing is remembered), variable jump height (releasing jump early applies `lowJumpGravity:` × gravity; falling uses `fallGravity:`; `maxFall:` caps the speed), `jumpHeight:` in points sets the jump speed from gravity, `airJumps:` for double jumps.
 - Walks up and down slopes up to `slope:` degrees at constant speed, slides off steeper ones, snaps down steps up to `snap:` points, stands on one-way platforms and drops through them with down + jump, rides moving kinematic platforms, and stops at walls and ceilings.
 - `keys: true` (default) reads arrows / WASD / space directly; `p2d.input(id, move, jump, down)` drives it from code (touch buttons, AI). `p2d.velocity` and `p2d.push` set or add velocity (springs, knock-back).
@@ -146,7 +147,7 @@ Sprite("heroSheet").offset(x: 40, y: 100)
 
 ## Pathfinding
 
-- `p2d.path(x1, y1, x2, y2, diagonal?)` runs A* over the first `Tilemap`'s blocked grid (solid and slope tiles block) and returns the smoothed path as `[[x, y], …]` tile centres in container points, or nil. Diagonal moves never cut corners. The search budget is 65 536 expanded cells for untrusted documents; `LoomGridPathfinder` reuses its buffers, so repeated queries don't allocate.
+- `p2d.path(x1, y1, x2, y2, diagonal?)` runs A* over the first `Tilemap`'s blocked grid (solid and slope tiles block) and returns the smoothed path as `[[x, y], …]` tile centres in container points, or nil. Diagonal moves never cut corners. The search budget is 65 536 expanded cells for untrusted documents; `GridPathfinder` of `rust/game` reuses its buffers, so repeated queries don't allocate.
 - `.navmesh()` on 3D nodes adds their top faces (boxes and planes exactly, other meshes their bounding box top) to the scene's navmesh; faces that share edges or touch within 5 cm connect, steps up to 0.35 units count as connected. `g3d.navPath(x1, y1, z1, x2, y2, z2)` returns the funnel-smoothed corner list, `g3d.navNearest(x, y, z)` the closest point on the mesh, and `g3d.navigate(id, x, y, z, speed?)` walks a `.body3d(.character)` along the path on physics steps and fires `on arrive3d(id)`; `g3d.walk` cancels it. The mesh rebuilds only when a `.navmesh()` node moves.
 
 ## Write your own physics in Loom
@@ -212,23 +213,13 @@ Mesh(.box).size([0.35, 0.3, 0.7]).body3d(.custom, mass: 0.4, layer: "flyer", col
 - Wind: `wind.field(direction, strength, gust, turbulence)` with `wind.volume(lo, hi, velocity, falloff)` boxes (updrafts, gaps between houses); `wind.at(field, p, t)` is deterministic in position and fixed time.
 - Camera: `chase.step` (lag, look-ahead, bank roll, orbit shot when landed), `chase.pull(cam, raycast)` pulls in when a building is between the target and the camera, `chase.up(cam)` is the rolled up vector.
 
-The Loom Demo page Loom3D → Flight puts these together. Tests: `Tests/Loom3DTests/CustomPhysics3DTests.swift` (primitives, budget), `FlightModuleTests.swift` (glide ratio, stall, flapping climb and bank turn, plane and drone, roof perch, 60 vs 120 Hz determinism, the gallery delivery).
+The Loom Demo page Loom3D → Flight puts these together. Tests: `rust/render/tests/scene_games/bodies.rs` (primitives), `rules.rs` (budget), `flight.rs` (glide ratio, stall, flapping climb and bank turn, plane and drone, roof perch, 60 vs 120 Hz determinism) and `pages.rs` (the gallery delivery).
 
 ## Performance
 
-| Measurement | Result |
-|---|---|
-| Tile colliders for a random 512 × 512 map (debug build) | 15.5 ms whole map, 0.05 ms per chunk rebuild |
-| A* across a 256 × 256 maze (release) | 2.3 ms median |
-| loom2dbench, origin/loom → game core (release, M instructions per step) | pyramid 100 rows 34.37 → 34.38, many bodies 5000 11.30 → 11.30, tumbler 2000 21.21 → 21.21, joint grid 6.91 → 6.91; no new allocations in steps |
-| loom3dphysbench (release, median ms per step) | mixed 1000 0.71 → 0.68, on heightfield 1.21 → 1.19, joint chains 0.35 → 0.36 (noise); no new allocations in steps |
-| Game core gallery pages, 180 frames each (debug build) | worst frame 0.05–1.9 ms |
-| `loom-game-bench` (tools/loom-bench, release, app trust, M main-thread instructions per frame for 1000 entities; Swift in brackets) | vector math 16.1 (0.05), integration 5.0 (0.04), pairwise circle tests 58.4 (0.17), list writes 10.9 (0.11), record field writes 8.6 (0.11), layer updates 13.9 (1.3), host body calls 33.5 (0.18); no frame drops at 120 Hz |
-| `loom-physics-bench --flight` (64 birds, M instructions per tick) | 34.1 → 15.4 |
+Game logic in `.loom` is interpreted, so per-entity math costs 100–400× the Swift equivalent; keep it to what the frame needs (a few hundred entities at 120 Hz). The engine helps where it can: small vector functions are inlined and their list literals folded away, element and field writes (`ents[i].x = …`, `append`, `remove`) edit the list in place in O(1), and `app` documents get 4M expression steps per evaluation. Engine solver costs are measured with `rust/physics-2d/world_bench.py` and the `bench_3d` example of `rust/physics` (see [Loom2D](loom2d.md) and [Loom3D physics](loom3d-physics.md)).
 
-Game logic in `.loom` is interpreted, so per-entity math costs 100–400× the Swift equivalent; keep it to what the frame needs (a few hundred entities at 120 Hz). The engine helps where it can: small vector functions are inlined and their list literals folded away, element and field writes (`ents[i].x = …`, `append`, `remove`) edit the list in place in O(1), and `app` documents get 4M expression steps per evaluation. Measure with `swift run -c release loom-game-bench` in tools/loom-bench (`--only vec`, `--n 10,100,1000`, `--app-only`, `--profile <scenario>` to loop for `sample`).
-
-Hot paths do not allocate: the clock, camera rig, sprite animator and platformer step are value types updated in place; `castBox` uses the world's query scratch; sprite and tile rendering only touch layers whose frame or chunk changed.
+Hot paths do not allocate: the clock, camera rig, sprite animator and platformer step are value types updated in place; `cast_box` uses the world's query scratch; sprite and tile rendering only touch layers whose frame or chunk changed.
 
 ## Security
 
