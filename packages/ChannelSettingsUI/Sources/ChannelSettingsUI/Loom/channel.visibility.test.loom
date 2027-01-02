@@ -305,9 +305,62 @@ test "a refused link says why" {
     expect(validationText(["name": "ada", "status": "purchaseAvailable", "format": ""]) == "This link is already taken.")
 }
 
+test "a new permanent link is not revoked by an old question" {
+    scenario("inviteRevoke")
+    set(peerId: "10", data: [...data, "addressName": nil])
+    handle("linkAction", args: ["revoke", data.link.url])
+    advance(10)
+    expectCall("ui.ask", count: 1)
+    set(data: [...data, "link": ["url": "https://t.me/+new", "joined": 0]])
+    advance(100)
+    expectCall("ui.request", args: [["revokeLink", "10"]], count: 0)
+    expect(busy == "")
+}
+
+test "a menu for a removed invitation does not ask to revoke its replacement" {
+    scenario("inviteRevoke")
+    set(peerId: "10", data: [...data, "addressName": nil])
+    tap("linkMore")
+    set(data: [...data, "link": nil])
+    advance(10)
+    set(data: [...data, "link": ["url": "https://t.me/+new", "joined": 0]])
+    advance(160)
+    expectCall("ui.menu", count: 1)
+    expectCall("ui.ask", count: 0)
+    expectCall("ui.request", args: [["revokeLink", "10"]], count: 0)
+}
+
+test "a stale menu cannot copy a replacement or ask to revoke a missing link" {
+    scenario("inviteCopy")
+    set(peerId: "10", data: [...data, "addressName": nil])
+    tap("linkMore")
+    set(data: [...data, "link": ["url": "https://t.me/+new", "joined": 0]])
+    advance(60)
+    expectCall("ui.copy", count: 0)
+    tap("linkMore")
+    advance(60)
+    expectCall("ui.copy", args: ["https://t.me/+new", "Copied to Clipboard"], count: 1)
+    set(data: [...data, "link": nil])
+    handle("linkAction", args: ["revoke", "https://t.me/+new"])
+    expectCall("ui.ask", count: 0)
+}
+
+test "a change in the number of people who joined keeps the same invitation" {
+    scenario("inviteRevoke")
+    set(peerId: "10", data: [...data, "addressName": nil])
+    tap("linkMore")
+    advance(60)
+    expectCall("ui.ask", count: 1)
+    handle("linkAction", args: ["revoke", data.link.url])
+    set(data: [...data, "link": [...data.link, "joined": 5]])
+    advance(110)
+    expectCall("ui.ask", count: 1)
+    expectCall("ui.request", args: [["revokeLink", "10"]], count: 1)
+}
+
 test "a link of a channel waits for the answer" {
     set(peerId: "10", busy: "")
-    handle("linkAction", args: ["revoke"])
+    handle("linkAction", args: ["revoke", data.link.url])
     expectCall("ui.ask", count: 1)
     expectCall("ui.request", args: [["revokeLink", "10"]], count: 0)
 }
@@ -315,7 +368,7 @@ test "a link of a channel waits for the answer" {
 test "a link of a channel goes after a yes" {
     scenario("confirmed")
     set(peerId: "10", busy: "")
-    handle("linkAction", args: ["revoke"])
+    handle("linkAction", args: ["revoke", data.link.url])
     expectCall("ui.request", args: [["revokeLink", "10"]], count: 1)
 }
 
@@ -397,7 +450,7 @@ test "one username too many says to hide one first" {
 
 test "revoking the invite link of a channel speaks of the channel" {
     set(peerId: "10", busy: "", isChannel: true)
-    handle("linkAction", args: ["revoke"])
+    handle("linkAction", args: ["revoke", data.link.url])
     expectCall("ui.ask", args: [["title": "Revoke Link", "text": "Are you sure you want to revoke this link? Once this is done, nobody will be able to use it to join the channel.", "ok": "Revoke", "cancel": "Cancel", "destructive": true]])
 }
 

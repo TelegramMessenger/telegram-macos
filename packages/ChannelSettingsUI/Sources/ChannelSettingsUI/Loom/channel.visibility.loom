@@ -290,26 +290,29 @@ on increaseLimit() {
     if purchaseBlocked == false { navigate.premium("doubleLimits:channels_public") }
 }
 
-on linkMenu() {
-    if data.link != nil {
-        ui.menu("linkAction", [
+exclusive on linkMenu() {
+    let url = data.link.url
+    if url != nil && url != "" {
+        let action = await ui.menu([
             ["id": "copy", "title": l10n("ChannelVisibiltiy.Context.Copy"), "icon": "menu_copy"],
             ["separator": true],
             ["id": "revoke", "title": l10n("ChannelVisibiltiy.Context.Revoke"), "icon": "menu_delete", "destructive": true]
         ])
+        if action != nil { emit("linkAction", action, url) }
     }
 }
 
-on linkAction(action) {
-    if action == "copy" { emit("copyLink", data.link.url) }
+exclusive on linkAction(action, url) {
+    if url == nil || url == "" || data.link.url != url { return }
+    if action == "copy" { emit("copyLink", url) }
     if action == "revoke" && busy == "" {
         let answer = await ui.ask(removals.inviteLink(false, isChannel))
-        if answer.ok { emit("revokeLink") }
+        if answer.ok { emit("revokeLink", url) }
     }
 }
 
-on revokeLink() {
-    if busy == "" {
+on revokeLink(url) {
+    if busy == "" && data.link.url == url {
         busy = "revokeLink"
         linkRun = linkRun + 1
         let run = linkRun
@@ -322,7 +325,7 @@ on revokeLink() {
         }
         try { await ui.request(["step", "revoke_link"]) } catch _ {}
         try {
-            await ui.request(["revokeLink", peerId])
+            if linkRun == run && data.link.url == url { await ui.request(["revokeLink", peerId]) }
         } catch err {
             if err != "cancelled" && linkRun == run { ui.info(l10n("UnknownError")) }
         }
