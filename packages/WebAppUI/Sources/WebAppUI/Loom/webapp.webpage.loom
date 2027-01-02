@@ -210,6 +210,9 @@ on menuRequested() {
 }
 
 on menuPicked(action) {
+    let picked = find(menu, item => item.id == action)
+    menu = []
+    if picked == nil || !contains(pageMenuItems(), picked) { return }
     if action == "fullscreen" {
         ui.publish(["toggleFullscreen"])
     } else if action == "reload" {

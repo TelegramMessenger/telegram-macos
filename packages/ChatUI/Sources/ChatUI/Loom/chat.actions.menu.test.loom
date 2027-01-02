@@ -66,11 +66,20 @@ test "A member cannot manage a topic and only the active paid direct chat offers
     handle("topicMenu", args: [["topic": true, "item": true, "user": true, "paid": true, "current": true]])
     expect(count(items) == 1 && items[0].id == "mute")
     handle("topicMenu", args: [["item": true, "user": true, "paid": true, "current": true, "unread": true]])
-    expect(count(items) == 6 && items[0].id == "read" && items[1].id == "fee" && items[2].id == "pin" && items[3].id == "mute" && items[5].id == "delete")
+    expect(count(items) == 5 && items[0].id == "read" && items[1].id == "fee" && items[2].id == "mute" && items[4].id == "delete")
     handle("topicMenu", args: [["item": true, "user": true, "paid": true, "current": true, "feeRemoved": true]])
-    expect(count(items) == 4 && items[0].id == "pin" && items[1].id == "mute" && items[3].id == "delete")
+    expect(count(items) == 3 && items[0].id == "mute" && items[2].id == "delete")
     handle("topicMenu", args: [["item": true, "user": true, "paid": true, "current": false]])
-    expect(count(items) == 4 && items[0].id == "pin" && items[1].id == "mute" && items[3].id == "delete")
+    expect(count(items) == 3 && items[0].id == "mute" && items[2].id == "delete")
+}
+
+test "Channel direct chats can be unpinned but only forum topics offer a new pin" {
+    handle("topicMenu", args: [["item": true, "user": true, "canPin": true]])
+    expect(items[0].id == "mute" && count(items) == 3)
+    handle("topicMenu", args: [["item": true, "user": true, "pinned": true]])
+    expect(items[0].id == "pin" && items[0].icon == "menu_unpin")
+    handle("topicMenu", args: [["item": true, "topic": true, "canPin": true]])
+    expect(items[0].id == "pin" && items[0].icon == "menu_pin")
 }
 
 test "a timer of two weeks stands between a week and a month, thirty days are the month" {
