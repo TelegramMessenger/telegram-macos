@@ -2407,6 +2407,21 @@ test "A voice message can't become a photo or a file while it is edited" {
     expect(attachmentEditRows(["file": true])[0].id == "editMedia" && attachmentEditRows(["file": true, "music": true])[1].id == "editFile")
 }
 
+test "A bot chat is also a user but takes bot attachment apps" {
+    handle("attachmentMenu", args: [["history": true, "peer": ["user": true, "bot": true]], [
+        ["index": 0, "title": "People", "inMenu": true, "user": true],
+        ["index": 1, "title": "Other", "inMenu": true, "sameBot": true, "matchesPeer": false],
+        ["index": 2, "title": "Here", "inMenu": true, "sameBot": true, "matchesPeer": true],
+        ["index": 3, "title": "Bots", "inMenu": true, "bot": true]
+    ]])
+    expectEvent("composerResult", args: [["slowMode": false, "rows": [
+        ["id": "bot", "title": "Here", "icon": "menu_folder_bot", "index": 2],
+        ["id": "bot", "title": "Bots", "icon": "menu_folder_bot", "index": 3]
+    ]]])
+    expect(attachmentBotAllowed(["inMenu": true, "user": true], ["user": true, "bot": false]))
+    expect(!attachmentBotAllowed(["inMenu": true, "bot": true], ["user": true, "bot": false]))
+}
+
 test "Bot attach rows enforce per-peer type flags and preserve installed order" {
     expect(attachmentBotAllowed(["inMenu": true, "all": true], ["user": true]))
     expect(attachmentBotAllowed(["inMenu": true, "sameBot": true, "matchesPeer": true], ["bot": true]))
