@@ -69,6 +69,19 @@ fn blend_modes_leave_the_color_on_an_empty_page() {
 }
 
 #[test]
+fn a_picture_with_its_own_soft_mask_replaces_the_mask_of_the_state() {
+    let objects = "5 0 obj<</Subtype/Form/BBox[0 0 4 2]/Group<</S/Transparency/CS/DeviceGray>>/Length 0>>stream\n\nendstream\nendobj\n\
+         6 0 obj<</Subtype/Image/Width 1/Height 1/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/ASCIIHexDecode/SMask 7 0 R/Length 7>>stream\nFF0000>\nendstream\nendobj\n\
+         7 0 obj<</Subtype/Image/Width 1/Height 1/ColorSpace/DeviceGray/BitsPerComponent 8/Filter/ASCIIHexDecode/Length 3>>stream\nFF>\nendstream\nendobj\n\
+         8 0 obj<</Subtype/Image/Width 1/Height 1/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/ASCIIHexDecode/Length 7>>stream\n0000FF>\nendstream\nendobj";
+    let commands = "/G gs q 2 0 0 2 0 0 cm /I Do Q q 1 0 0 2 2 0 cm /J Do Q 3 0 1 2 re f";
+    let resources = "/Resources<</ExtGState<</G<</SMask<</S/Luminosity/G 5 0 R>>>>>>/XObject<</I 6 0 R/J 8 0 R>>>>";
+    let data = page(commands, "", resources, objects);
+    let mut doc = Document::open(&data, &()).unwrap();
+    assert_eq!(doc.pixels(0, 4, 2).unwrap(), [RED, RED, WHITE, WHITE].concat().repeat(2));
+}
+
+#[test]
 fn even_odd_clip_is_scoped_to_save_and_restore() {
     let data = page("q 0 0 4 2 re 1 0 2 2 re W* n 1 0 0 rg 0 0 4 2 re f Q 0 0 1 rg 1 0 1 2 re f", "", "/Group<<>>", "");
     let mut doc = Document::open(&data, &()).unwrap();

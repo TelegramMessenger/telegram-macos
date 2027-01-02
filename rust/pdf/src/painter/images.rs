@@ -272,6 +272,17 @@ impl<'a> Painter<'_, 'a> {
     }
 
     pub(super) fn image(&mut self, stream: &Stream<'a>, reference: Option<Reference>, resources: &Dict<'a>) {
+        let dict = &stream.dictionary;
+        let own = self.file.stream(dict.get("SMask")).is_some()
+            || self.file.integer(dict.get("SMaskInData")).is_some_and(|kind| kind > 0);
+        let outer = if own { self.state.mask.take() } else { None };
+        self.picture(stream, reference, resources);
+        if own {
+            self.state.mask = outer;
+        }
+    }
+
+    fn picture(&mut self, stream: &Stream<'a>, reference: Option<Reference>, resources: &Dict<'a>) {
         if self.state.clip.is_empty() {
             return;
         }
