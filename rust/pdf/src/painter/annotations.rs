@@ -41,7 +41,7 @@ impl<'a> Painter<'_, 'a> {
                 continue;
             }
             let Some(bounds) = self.file.bounds(note.get("Rect")) else { continue };
-            let Some(looks) = self.file.dictionary(note.get("AP")) else {
+            let Some(looks) = self.file.dictionary(note.get("AP")).filter(|looks| looks.get("N").is_some()) else {
                 self.state = start.clone();
                 self.mark(&note, bounds);
                 continue;

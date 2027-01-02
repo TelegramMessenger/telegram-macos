@@ -150,6 +150,17 @@ fn appearance_uses_the_selected_state_and_ignores_hidden_notes() {
 }
 
 #[test]
+fn a_note_without_a_normal_appearance_is_drawn_from_its_own_fields() {
+    let look = "5 0 obj<</BBox[0 0 1 1]/Length 0>>stream\n\nendstream\nendobj";
+    for appearance in ["/AP<<>>", "/AP<</R 5 0 R>>", "/AP<</D 5 0 R>>"] {
+        let note = format!("/Subtype/Highlight/Rect[0 0 2 2]/QuadPoints[0 2 2 2 0 0 2 0]/C[0 0 1]{appearance}");
+        let data = page("", "", &format!("/Annots[<<{note}>>]"), look);
+        let mut doc = Document::open(&data, &()).unwrap();
+        assert_eq!(doc.pixels(0, 4, 2).unwrap(), [BLUE, BLUE, WHITE, WHITE].concat().repeat(2), "{appearance}");
+    }
+}
+
+#[test]
 fn a_dotted_line_keeps_its_first_dot() {
     let data = page("0 0 0 RG 0.6 w 1 J [0 1.2] 0 d 0.5 1 m 3.5 1 l S", "", "", "");
     let mut doc = Document::open(&data, &()).unwrap();
