@@ -68,6 +68,7 @@ final class DraftTests: XCTestCase {
         func type(_ text: String) { change { $0.withUpdatedInputState(.init(inputText: text)) } }
         func send(_ text: String) { type(text); interaction.sendMessage(false, nil, nil) }
 
+        try XCTUnwrap(ChatController<StartContext>.binding(start.app?.main?.pages.controller)).selectTextController.initializeHandlers(for: context.window, chatInteraction: interaction)
         for range in [0 ..< 3, 0 ..< 0, 2 ..< 2, 0 ..< 5] {
             change { $0.withUpdatedInputState(.init(inputText: "draft", selectionRange: range, attributes: [])) }
             XCTAssertTrue(context.window.makeFirstResponder(selectManager.focus))
