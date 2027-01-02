@@ -1,4 +1,4 @@
-use crate::{call_captions, speech_models};
+use crate::{call_captions, dictation, speech_languages, speech_models};
 use loom_bridge::{LoomBridgeAnswer, border, bytes, find, keep};
 use telegram_speech_routing::{Route, Routing, Verdict, labels, language_code, ordered, resolve};
 
@@ -90,6 +90,12 @@ pub(crate) fn push_str(out: &mut Vec<u8>, text: &str) -> Option<()> {
     Some(())
 }
 
+pub(crate) fn counted(text: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    push_str(&mut out, text)?;
+    Some(out)
+}
+
 pub(crate) fn push_strs<S: AsRef<str>>(out: &mut Vec<u8>, items: &[S]) -> Option<()> {
     push_u32(out, items.len())?;
     for item in items {
@@ -142,6 +148,7 @@ pub fn open_routing(kind: u64, mut input: &[u8]) -> LoomBridgeAnswer {
     match kind {
         1 => return call_captions::open(input),
         2 => return speech_models::open(input),
+        3 => return dictation::open(input),
         _ => {}
     }
     keep(|_| 0, || {
@@ -244,6 +251,8 @@ pub fn run_codes(op: u64, mut input: &[u8]) -> LoomBridgeAnswer {
         4 => return call_captions::step(input),
         5 => return speech_models::step(input),
         6 => return speech_models::shown(input),
+        7..=13 => return speech_languages::run(op, input),
+        14..=19 => return dictation::run(op, input),
         _ => {}
     }
     bytes(|| match op {

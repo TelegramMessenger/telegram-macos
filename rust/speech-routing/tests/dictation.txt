@@ -1,0 +1,490 @@
+schedule|h8000x0.001 h16000x0 w h479x0.003 w h960x0.1 w w h960x0.001 h479x0.0001 h16000x0 h2400x0.01 h480x0.003 w	~ ~ 16000 16000 8000
+score|0|р =3fe855554322d9e2;р ΑΣ ασ=0;р ΑΣ ασ, ασ=3fd72c856802c206	3fe42aaaa1916cf1;3fde99998eae82ba;3fe6b2883534a106
+score|1|, how สว{e31}สด{e35} Hello, Straße=0;, how สว{e31}สด{e35} Hello, Straße 界{7b}=3fe63101f37e9384; ]°{20e3}一你{9}=~	3fd28f5c28f5c28f;3fe5b7e1ab9431fc;3fdb6fc3572863f7
+score|1|'»=~;明=~;bは{9}=0;bはе=~	3fe147ae147ae148;3fe147ae147ae148;3fd28f5c28f5c28f;3fd28f5c28f5c28f
+insert|、？|明天|{}|{}	明天
+score|1|{9}Å=0;{9}Å c见/=0;{9}å C见/明天=0	3fd28f5c28f5c28f;3fd28f5c28f5c28f;3fe147ae147ae148
+score|0|{}=~;дела=~;делカдела=~;делカдела =0;делカдела .ας привет İstanbul 明天 ασ OK! ΑΣ=3fcf092230f14628;fine. fine. think cafe{301} think=0	3fe0000000000000;3fe0000000000000;3fe0000000000000;3fd0000000000000;3fd31a836b4b53d1;3f9dcb54060657d5
+insert|안Ａ|дела 明天 คร{e31}บ cafe{301} ας 1|are дела how hello 1 cafe{301} คร{e31}บ|  天	
+join|カZ（,안/в、안|{3099}c(вИ٣ﾊ  	カZ（,안/в、안 {3099}c(вИ٣ﾊ  
+enhance|Hello, istanbul नमस{94d}त{947} ok	Hello, istanbul नमस{94d}त{947} ok
+insert|{9}|ｰ{200b}は   п   /ह{93f}न{94d}द{940} Hello,|{}|    	ｰ{200b}は   п   /ह{93f}न{94d}द{940} Hello,
+schedule|h7200x0 i0 h480x0.01 h8000x0.003 h7200x1 h480x0.003 h4800x0.003 h8000x0.01 w h16000x0.01 h100x0 h2400x0 w h8000x0.5 h4800x0.001 w w w	16000 16000 16000 16000 16000
+join|how ह{93f}न{94d}द{940} привет ह{93f}न{94d}द{940} it's|fine. ας istanbul I 你好 fine.	how ह{93f}न{94d}द{940} привет ह{93f}न{94d}द{940} it's fine. ας istanbul I 你好 fine.
+join|안И！タ|think cafe{301} world привет 明天 OK! ας	안И！タ think cafe{301} world привет 明天 OK! ας
+insert|{}| 🇷🇺.OK!|{}|{}	🇷🇺.OK!
+enhance|fine. как I 1 fine.	fine. как I 1 fine.
+score|0|{}=3fe8676c44ad2605; ‘=0; ‘ασ ok=~; ‘ok=0	3fe433b622569302;3fdea4742934b069;3fdea4742934b069;3fc19224fe3f3a17
+enhance|👩{200d}💻 {a0}明	👩{200d}💻 {a0}明
+insert|{}|ñ녕X𠀀；你Z คร{e31}บ 明天|ñ녕X𠀀；你Z|{}	คร{e31}บ 明天
+insert|{}|𠀀…{200c}|{}|т	𠀀…{200c} 
+insert|{}|世界。 ok ok дела cafe{301}, ασ ΑΣ cafe{301}|世界。 ok ok дела cafe{301}|{9}	, ασ ΑΣ cafe{301}
+join|你好 ας ας hello Straße|how ΑΣ как are Hello,	你好 ας ας hello Straße how ΑΣ как are Hello,
+score|1|）=~;）=~;））=~;how=~;h=~	3fe147ae147ae148;3fe147ae147ae148;3fe147ae147ae148;3fe147ae147ae148;3fe147ae147ae148
+schedule|w h2400x0.0001 w	~ ~
+enhance|ασ	~
+insert|{}|world İstanbul I как istanbul|{}|Y	world İstanbul I как istanbul 
+join|İstanbul think it's world think it's Straße|{}	İstanbul think it's world think it's Straße
+schedule|w h8000x0.0001 w w	~ ~ ~
+insert|{d}|Hello, 世界。|{}|は…	Hello, 世界。
+score|0|नमस{94d}त{947}=0;नमस{94d}त{947} ह{93f}न{94d}द{940}=~;नमस{94d}त{947} ह{93f}न{94d}द{940}=3fe4730c64adb648	3fd0000000000000;3fd0000000000000;3fe417027a892475
+score|0|think=0	3fd0000000000000
+enhance|{3099}	~
+join|ας дела Straße fine.|{}	ας дела Straße fine.
+score|0|{}=~;々=~;々, =0	3fe0000000000000;3fe0000000000000;3fd0000000000000
+join|{}|{}	
+enhance|{a0}）ñ	~
+join|{}|は明@녕   	は明@녕   
+insert|[|fé|café|世ह{93f}न{94d}द{940}	
+enhance|안	~
+enhance|タ	~
+score|1|{}=3fec7a57c98e87a6;'=0;'are ह{93f}न{94d}द{940}=~;'are ह{93f}न{94d}द{940}=3fe1b5851cf3d5bc;'are ह{93f}न{94d}द{940}you ok=0;'ar'are ह{93f}न{94d}द{940}you ok=0	3fe784d9f942251b;3fe1d2c86a8c09fa;3fe1d2c86a8c09fa;3fe9f2a54de92472;3fe67b0f36f03cc7;3fde2259413e527d
+schedule|h4800x0.01 w h479x0.0001 h960x0 h7200x0 h960x0.0001 h4800x0.003 h100x0.1 h16000x0.001 h100x0 w h16000x0.0001 h100x0 h16000x0.5 i32000 w h2400x1 h480x0 w w	~ 8000 ~ ~ ~
+score|1|녕{3099}=~;녕{3099} =~;녕{3099}   คร{e31}บ=0;녕{3099}    คร{e31}บ hello=~;녕{3099}    คร{e31}บ hello.{20e3}{20e3}b=~	3fe147ae147ae148;3fe147ae147ae148;3fd28f5c28f5c28f;3fe147ae147ae148;3fe147ae147ae148
+join|界は|İstanbul ΑΣ world	界は İstanbul ΑΣ world
+score|1| नमस{94d}त{947}=3feb1da4fdcf1d26; नमस{94d}तमस{94d}त{947}=~; नमस{94d}तमसमस{94d}तमस{94d}त{947}=~; नमस{94d}तमसमस{94d}तमस{94d}त{947}.ー A{30a} {3000}=3f87652b81fd31c0;  नमस{94d}तमसमस{94d}तमस{94d}त{947}.ー A{30a} {3000} =~;   नमस{94d}तमसमस{94d}तमस{94d}त{947}.ー A{30a} {3000}  =~;   नमस{94d}तमसमस{94d}तमस{94d}त{947}.ー A{30a} {3000}  =3fbb115a2039bbe0	3fe6d68093626fdb;3fe6d68093626fdb;3fe6d68093626fdb;3fe17ce3b6a10162;3fe97ce3b6a10162;3fe97ce3b6a10162;3fe6e1a3b69332d6
+schedule|h4800x1 w h16000x0.5 w	~ ~
+join|안’一明ÅXー|世界。 Hello, привет	안’一明ÅXー 世界。 Hello, привет
+score|0| 👍{1f3fd}=3fe4cf3e981b7ae2	3fe2679f4c0dbd71
+enhance|见（天	见（天
+insert|{}|Привет You It's How 1 你好|привет you it's how 1 你好|「は	
+join|안）»{d}녕т|见世т녕вＡ	안）»{d}녕т 见世т녕вＡ
+score|1| İstanbul you=~;  İstanbul you hello สว{e31}สด{e35}=3fd2c32c73a16bb0;   İstanbul you hello สว{e31}สด{e35} สว{e31}สด{e35}=0;   İstanbul you hello สว{e31}สด{e35} สว{e31}สด{e35} (=3fd381910b6f5a72;   İstanbul You Hello สว{e31}สด{e35} สว{e31}สด{e35} (ας 20=~	3fe147ae147ae148;3fe5f87931633c34;3fe41827f29fe4a2;3fe4eb52814f6c56;3fe4eb52814f6c56
+enhance|{}	~
+join|안#Z#|नमस{94d}त{947} fine.	안#Z#नमस{94d}त{947} fine.
+score|1|Å=~;Å.cafe{301}=~	3fe147ae147ae148;3fe147ae147ae148
+enhance|world	~
+insert|{}|Hello, 1 are hello дела คร{e31}บ are.ok|Hello, 1 are hello дела คร{e31}บ are|好Z	.ok 
+schedule|h8000x0.1 h16000x0.003 w h1x0 h7200x1 h4800x0.5 h2400x0.001 w h2400x0.1 w h1x0.1 w	~ 16000 16000 16000
+enhance| 界X	~
+score|0|{}=0; 明天 İstanbul=~;{}=0	3fd0000000000000;3fd0000000000000;3fd0000000000000
+score|0|.=~;. дела=~	3fe0000000000000;3fe0000000000000
+insert|{}|Hello, you you|明天 I think ह{93f}न{94d}द{940}|{fe0f}你	
+schedule|h16000x0.001 h4800x0.5 h2400x0 w h479x0 w	16000 16000
+insert|Ａ（|ह{93f}न{94d}द{940} नमस{94d}त{947} 明天|т{3000}|{}	 नमस{94d}त{947} 明天
+score|1|见=0;见ασ=0;见ασworld how=3fc6d307021b19a0;见ασworld how.=~;[=0;[ =~;[ ह{93f}न{94d}द{940} hello=0	3fd28f5c28f5c28f;3fd28f5c28f5c28f;3fd4d7a9a92bab85;3fe26bd4d495d5c3;3fe1f6f887be40c5;3fe1f6f887be40c5;3fe1b0dac009b42d
+join|1{d}「:녕世；‘|cafe{301}	1{d}「:녕世；‘cafe{301}
+schedule|h7200x0.01 i79999 h1x0 h100x0 h960x1 h16000x0.001 h16000x0.1 i16000 w w	8000 ~
+schedule|w h7200x0.003 h2400x0.001 h100x0.0001 h480x1 h100x0.01 i32000 h480x0.01 w h100x0 w h479x0.1 h8000x1 h2400x0.001 h2400x0.5 h7200x0.0001 h16000x0.003 h960x0 h7200x1 w w	~ ~ ~ 8000 ~
+score|0|{}=~;{}=~;it's world=3febbb6f37928140;It's Worldสว{e31}สด{e35}=3fef85d2a34b92ce	3fe0000000000000;3fe0000000000000;3fe5ddb79bc940a0;3fee9fcb7e217756
+join|！]Z {fe0f}|OK!	！]Z {fe0f}OK!
+insert|{}|Straße ok|Y）[{94d} 녕”|Y	
+enhance|  Y	~
+insert|‘|are 世界。.think Hello, café ok I 明天 I|are 世界。|안	.think Hello, café ok I 明天 I 
+join|ß|{}	ß
+join|Hello, are как नमस{94d}त{947}|20	Hello, are как नमस{94d}त{947} 20
+join|明天 дела|{}	明天 дела
+insert|）{a}|！ーX안{301}タ|ﾊ“|👩{200d}💻	
+insert|：天|  ß见   一你好|  ß见   一|ß你	你好 
+insert|{}|{}|？’👍{1f3fd}и{3099}‘п’| (	
+join|İstanbul world hello istanbul|I 明天	İstanbul world hello istanbul I 明天
+score|0| think you=~; think youcafé İstanbul=~;   afé İstanbul=~;   afé İstanbul '녕𪚥{a0}é안[タ=0	3fe0000000000000;3ff0000000000000;3fe0000000000000;3fd5555555555555
+enhance|ह{93f}न{94d}द{940}пa	~
+score|1| =0;{200b}a  {a}=3fc80a20cfebd8a4;{200b}a  {a}=0	3fd28f5c28f5c28f;3fd4f6c5d75a2506;3fd4009b91986409
+insert|）|и|{}|）	 и 
+schedule|h8000x0.0001 h480x0.01 w h480x0 h8000x1 i8000 h7200x0.1 h479x0.5 w i80000 w	~ ~ ~
+score|1| नमस{94d}त{947}=~; नमस。в नमस{94d}त{947}=3fe14da4cc8d6c20; नमस。в नमस{94d}त{947}नमस{94d}त{947}=0	3fe147ae147ae148;3fe1ee807ac19758;3fe67892b83ee81e
+score|1| {3099}=3fc710fb9edaa10c; {3099}   =3fd6ad455c8a9d0c; {3099}   =~; {3099}   дела you=0; {3099}   дела you=3fc5b445025e6be4	3fd8539b10ac6ad2;3fda8e296018ad53;3fda8e296018ad53;3fd75b70e3a44f6b;3fe3cdeaf300c422
+score|0|, ok OK! 20 дела 20 hello=0;, ok OK! 20 дела 20 hello, =~;明天 คร{e31}บ istanbul hello how world ok=~;it's как istanbul как Hello, ασ istanbul=0;It's Как Istanbul Как Hello, Ασ Istanbul=~;ας привет hello ασ=0;ας привет hello ασ {200d}=3fd69a5bd4d9607a	3fd0000000000000;3fe0000000000000;3fd0000000000000;3fc5555555555555;3fd0000000000000;3fc999999999999a;3fd4854590f8467f
+insert| |ΑΣ 20 fine.0 fine. ΑΣ 1 คร{e31}บ café|ΑΣ 20 fine. ΑΣ 1 คร{e31}บ café|{}	café
+enhance|]	~
+score|0| =~;   你好=3fb7e206dcd083a8;    你好 дела=~	3fe0000000000000;3fd2fc40db9a1075;3fd2fc40db9a1075
+score|0|。=3fbca0a66bbf44b8	3fd39414cd77e897
+enhance|一	~
+insert|{}|{}| р안녕{7b} |{}	
+score|0| ασ как=3fa733e9c7f76190; ασ как.；»[… ac{3b}=3fc2e52069379348; ασ как.；»[… {3b}=~	3fd1733e9c7f7619;3fe1613acdcf6acb;3fe1613acdcf6acb
+schedule|h479x0.003 h100x0.01 w w h2400x0.01 h2400x0.0001 h479x0.5 w h100x0.001 h1x0.5 i160000 i80000 h1x0.1 h960x0.0001 h7200x0.5 w w w	~ ~ ~ ~ ~ ~
+join|are you Straße it's 世界。|как ασ ok İstanbul	are you Straße it's 世界。 как ασ ok İstanbul
+enhance|〰{fe0f}  “	〰{fe0f}  “
+join|ασ I 1 hello|ΑΣ ह{93f}न{94d}द{940}	ασ I 1 hello ΑΣ ह{93f}न{94d}द{940}
+enhance|b	~
+enhance|в안	~
+join|OK! ΑΣ คร{e31}บ ας|Hello,	OK! ΑΣ คร{e31}บ ας Hello,
+insert| |Hello, OK! ह{93f}न{94d}द{940} café 20 istanbul привет| {20e3}1안é|ёÅ	OK! ह{93f}न{94d}द{940} café 20 istanbul привет 
+schedule|w h4800x0.01 h8000x0.1 w w h7200x0.001 w h100x0.01 w	~ ~ ~ 8000 ~
+join|ασ I привет|Z°М'明は 𠀀	ασ I привет Z°М'明は 𠀀
+enhance|{}	~
+score|0|как=0;какασ=0;какασ สว{e31}สด{e35}=~;какασ สว{e31}สด{e35}ασ ασ=~;какασ  สว{e31}สด{e35}ασ ασ ह{93f}न{94d}द{940} Hello,=3fd7f290afb2bc86	3fd0000000000000;3fd0000000000000;3fd0000000000000;3fe0000000000000;3fe2650e77f8460d
+join|hello café ok привет ΑΣ|ё{200d}	hello café ok привет ΑΣ ё{200d}
+insert|明안|istanbul  café как ह{93f}न{94d}द{940} คร{e31}บ I|istanbul café как ह{93f}न{94d}द{940}|안	 คร{e31}บ I 
+enhance| {3099}〰{fe0f}一{3000}	{3099}〰{fe0f}一
+enhance|{}	~
+score|0|คร{e31}บ=3fe188e9b69bfa4b;ครZ=3fecc12cf9f1ca32;ครZ.你好 İstanbul=~;ครZ.你好 İst{20e3}ครZ.你好 İstanbul=~	3fe0c474db4dfd26;3fe302e8b59259ed;3fe302e8b59259ed;3feb02e8b59259ed
+join|1|タ天@ 明界ท{e35}{e48}	1 タ天@ 明界ท{e35}{e48}
+join|你好 คร{e31}บ 1 I OK!|{7b} ´{20e3}Å	你好 คร{e31}บ 1 I OK! {7b} ´{20e3}Å
+score|0|.I ह{93f}न{94d}द{940} नमस{94d}त{947} ह{93f}न{94d}द{940} think=~	3fe0000000000000
+score|1| 々«=0; 々«, =~;hello fine. ασ 明天 ok=3fe4b0b1bd5dcfd3;hello fine. ασ 明天 ok ñ=~;hello fine. ασ 明天 ok ñ.녕=3fe9a3ca5a5d19bb;hello fine. ασ 明天 ok ñ.녕, 你好 istanbul cafe{301} привет=0;hello fine. ασ 明天 ok ñ.녕, 你好 istanbul cafe{301} привет, {fe0f}´=~	3fd28f5c28f5c28f;3fd28f5c28f5c28f;3fdad609a7e815b1;3fe56b04d3f40ad9;3fe8e40a996fcc2a;3fe5d8b2644107d0;3fe5d8b2644107d0
+score|0|ας 20=~;/{301}=0	3fe0000000000000;0
+join|{}|istanbul привет नमस{94d}त{947} नमस{94d}त{947} ασ	istanbul привет नमस{94d}त{947} नमस{94d}त{947} ασ
+enhance|20 明天 1 नमस{94d}त{947} cafe{301} hello	20 明天 1 नमस{94d}त{947} cafe{301} hello
+enhance|界	~
+join|Straße I ασ Hello, think OK! café|1	Straße I ασ Hello, think OK! café 1
+insert|{3b}п|‘‘«タ:{a0}|İstanbul Straße 1 1 明天 are how|#	
+insert|一|’ー见a안天|I Straße hello 你好 ΑΣ ασ|{}	
+score|0|안=~	3fe0000000000000
+join| |how are дела café Hello, 明天	 how are дела café Hello, 明天
+schedule|h4800x0.003 h4800x0.1 w i8000 i160000 h480x0.5 h480x0.1 h480x1 w h480x1 w h7200x0.003 w h8000x0.003 h479x0.0001 h4800x0.5 w	~ ~ ~ 8000 ~
+insert|{}|ασ 1 дела नё{301}а नमस{94d}त{947}|ασ 1 дела नमस{94d}त{947}|{}	नमस{94d}त{947}
+insert|@녕|Ss好녕？{308}  {9} как|{}|{}	 Ss好녕？{308}  {9} как
+enhance|"	~
+score|0|, =~	3fe0000000000000
+score|1|привет you I=~;привет yoт you I=0;Привет Yoт You Iनमस{94d}त{947} how=~;Привет Yoт You Iनमस{94d}त{947} how,  Z{7b}‘=0;Привет Yoт You Iनमस{94d}त{947} how,  Z{7b}‘ "'世々，！{fe0f}「=~	3fe147ae147ae148;3fd28f5c28f5c28f;3fda8f5c28f5c28f;3fdd3a06d3a06d3a;3fde8f5c28f5c28f
+insert|{}|你好 you İstanbul дела|世界。 дела สว{e31}สด{e35} ας|{308}ー	
+insert|(|{}|.|’ 	
+insert|Ａ{9}|.@ ё녕界 ー )|{}|т	.@ ё녕界ー ) 
+score|1|привет=~;приветह{93f}न{94d}द{940}=~;приветह{93f}न{94d}द{940}=0;приветह{93f}न{94d}द{940} you it's=~;приветह{93f}न{94d}द{940} you it's, {7d}=~	3fe147ae147ae148;3fe147ae147ae148;3fd28f5c28f5c28f;3fd28f5c28f5c28f;3fe147ae147ae148
+join|é{94d} {fe0f}И|明天 Hello, you how как	é{94d} {fe0f}И 明天 Hello, you how как
+schedule|h100x0.01 h2400x0 i0 h16000x0.1 w w w	16000 16000 16000
+score|1| =~;   İstanbul=3fe9cc8ef8f57685;   İstanbul.ασ are are=~	3fe147ae147ae148;3fe62df590f59c8a;3fe62df590f59c8a
+join|р|´…’{d}Y天‘A{30a}٣	р ´…’{d}Y天‘A{30a}٣
+join|{}|世И안，‘{7b}｡	世И안，‘{7b}｡
+schedule|h8000x0 w h4800x1 h4800x1 h960x0.5 w i15999 w w	~ 16000 ~ ~
+score|0|Å{d}안 안{fe0f}안녕=~	3fe0000000000000
+insert|{}|{fe0f}?{200b}X！|привет 20 world 明天 20 world|ир	
+score|1|OK! you สว{e31}สด{e35} think 1=~;Ok! You สว{e31}สด{e35} Think 1OK! ασ=0;Ok! You สว{e31}สด{e35} Think 1ok! Ασ=~	3fe147ae147ae148;3fe147ae147ae148;3fe147ae147ae148
+score|0|, =~;, world=~;, world are ας think 世界。 20=3fec64ff367c8543;, world are ας think 世界。 20Hello, OK!=~;世X)Y{3000} =0	3fe0000000000000;3fe0000000000000;3fe6327f9b3e42a2;3fee327f9b3e42a2;3fe084b2f6bef4c7
+score|0|  #见=3fde049e0e640c90;  #见,  !@안一=~;  #见,  !@안一คร{e31}บ=~;  #见,  !@안一คร{e31}บ明天=~;  #见,  !@안一คร{e31}บ明天.ह{93f}न{94d}द{940} 明天 are hello cafe{301} you=~	3fdf024f07320648;3fdf024f07320648;3fe7812783990324;3fe7812783990324;3fe7812783990324
+schedule|h480x0.003 w h480x1 w h7200x0.5 w h100x0.003 i15999 w h960x0 h960x0.003 h479x0.001 w i8000 i32000 w	~ ~ ~ ~ 8000 ~
+insert|И|ok|{}|{}	 ok
+insert|{}|一|{}|🙂안	一 
+join|ー|think cafe{301}	ー think cafe{301}
+schedule|i32000 h7200x0 h4800x0.1 h480x0 h16000x0.001 i160000 w w i19168 h480x0.001 w h7200x0.1 h960x0.0001 w w	8000 ~ ~ ~ ~
+enhance| 	~
+score|1| Hello, Hello, ह{93f}न{94d}द{940}=3fef912abfd2cc98; Hello, Hello, ह{93f}न{94d}द{940} ह{93f}न{94d}द{940}c/々は {200b}{d}{a}=3fe127c1e3826702;녕е=~;녕еสว{e31}สด{e35} ok=3feee709781b5711;녕е/{fe0f}{e35} ok=~;녕еb{e35} ok=~;สว{e31}สด{e35} it's fine. Straße hello=~	3fe9104374644794;3fee2e61aeba99a9;3fe62e61aeba99a9;3fe7338222a69486;3fe488d777fbe9db;3fe3338222a69486;3fe266b555d9c7b9
+enhance|   ,'{fe0f}｡	~
+score|0|{}=0;ασ are=0;ασ  are 世界。=~;Ασ  Are 世界。world ας=0;Ασ  Are 世界。world ας=~	3fd0000000000000;3fd0000000000000;3fe0000000000000;3fe0000000000000;3fe0000000000000
+join|ασ Hello, it's|{7b}好]‘»и{a}е「	ασ Hello, it's {7b}好]‘»и{a}е「
+score|1| 你好=3fb7e1eccd313018; 你好녕안见{308}{200c}«ＡÅ{301}=~;  你好녕안见{308}{200c}«ＡÅ{301} дела ΑΣ=0;  你好녕안见{308}{200c}«ＡǺ дела ΑΣสว{e31}สด{e35}=~;  你好녕안见{308}{200c}«ＡǺ дела ΑΣสว{e31}สด{e35}.=~;   你好녕안见{308}{200c}«ＡǺ дела ΑΣสว{e31}สด{e35}. =0	3fd58b99c29be892;3fd58b99c29be892;3fe22cf3c2931fe2;3fe22cf3c2931fe2;3fe22cf3c2931fe2;3fe1d13e49bca072
+enhance|)	~
+enhance|Straße	~
+join|как İstanbul|1 world istanbul 1 Hello,	как İstanbul 1 world istanbul 1 Hello,
+score|1|дела=~;дела =0;дела   ας=0;дела   αςStraße=~	3fe147ae147ae148;3fd28f5c28f5c28f;3fd28f5c28f5c28f;3fe147ae147ae148
+join|{}|Hello, คร{e31}บ cafe{301} 你好 think 你好 you	Hello, คร{e31}บ cafe{301} 你好 think 你好 you
+score|0|, =3fe3906c96fe2e79	3fe1c8364b7f173c
+join|#{20e3}カ녕‘ ；{20e3}{a}|istanbul ok नमस{94d}त{947} как fine. ας	#{20e3}カ녕‘ ；{20e3}{a}istanbul ok नमस{94d}त{947} как fine. ας
+join|cafe{301}|é )‘ 	cafe{301} é )‘ 
+join|и你一|b{7d}カー{3099}は	и你一 b}カー{3099}は
+insert|{}|Fine. Fine. How WorldΑΣ|fine. fine. how world|{}	
+join|{a0}{fe0f}   明“一々,|{}	{a0}{fe0f}   明“一々,
+enhance|é	~
+enhance|ё«{a}タ「{20e3}：见？	ё«{a}タ「{20e3}：见？
+schedule|w h960x0.003 h4800x0.003 h100x0.0001 h960x0 h4800x0.01 h8000x0.01 w h4800x1 w w	~ 8000 16000 16000
+insert|{}|…，｡a.|…，｡a|ह{93f}न{94d}द{940}	. 
+insert|{fe0f}ß|дела it's it's ह{93f}न{94d}द{940}|{}|{}	 дела it's it's ह{93f}न{94d}द{940}
+score|1| =3fdb80e30ad37fa2; , Å :«=~	3fe027e6d72fc130;3fe027e6d72fc130
+score|0|好=~	3fe0000000000000
+enhance|{}	~
+enhance|{20e3}{308}и	~
+enhance|ΑΣ	~
+insert|「|）,？见-°.|{}|{}	）,？见-°.
+score|0|.Straße 20 café=3fc3a872fbe177fc;.straße 20 Caféสว{e31}สด{e35} как=0	3fd4ea1cbef85dff;3fe1796f06174f66
+score|0|, 明天=3fa5bc2fbc907bf0;, 明天  は안{200d}{fe0f}一一{200d}=3fba091d68f58ac0;, 明天  は안{200d}{fe0f}? 明天  は안{200d}{fe0f}一一{200d}=~;, 明天  は안{200d}{fe0f}? 明天  は안{200d}{fe0f}一一{200d}=3fe5a12922e3a9de	3fd15bc2fbc907bf;3fd21de9a91e7ec9;3fe10ef4d48f3f64;3fe4f60186837b36
+score|0| =3fe4b8ecbe5c1cb3	3fe25c765f2e0e5a
+join|{a0}はー-!X）|タह{93f}न{94d}द{940}[世{3000}…안は	{a0}はー-!X） タह{93f}न{94d}द{940}[世{3000}…안は
+join|สว{e31}สด{e35} คร{e31}บ|你好 I İstanbul	สว{e31}สด{e35} คร{e31}บ 你好 I İstanbul
+score|1|.иX»{fe0f}]т 1=0	3fd28f5c28f5c28f
+score|0|{}=3fa952e829cb4530; café ασ дела 明天 你好 ΑΣ привет=~;{3099}：안=0;{3099}：안ΑΣ=0;{3099}：안ΑΣ, 世界。 привет cafe{301}=3fe1aa209c3dd032	3fd1952e829cb453;3fd1952e829cb453;3f8e637cfef3eca0;3fd091dd8b2e2c70;3fdcbdb41a89c346
+join|タ，…Y|你好 สว{e31}สด{e35} Straße I	タ，…Y 你好 สว{e31}สด{e35} Straße I
+join|дела 世界。 ΑΣ world café how 20|{}	дела 世界。 ΑΣ world café how 20
+score|1| ας 你好=0; ας 世はς 你好=3fb37561bb1b2728;you=~;you café=0;you café=0;you  café привет 你好=~	3fd28f5c28f5c28f;3fe1c436ec5b8f0f;3fd3886dd8b71e1e;3fd324cd2c035fe5;3fd83e5bb3534317;3fdae9065dfdedc2
+enhance|世  녕	世  녕
+score|1|नमस{94d}त{947} ΑΣ fine. как=~	3fe147ae147ae148
+enhance|녕{200c}	~
+join|नमस{94d}त{947} Hello, नमस{94d}त{947} ΑΣ 1|»녕	नमस{94d}त{947} Hello, नमस{94d}त{947} ΑΣ 1»녕
+enhance|〰{fe0f}	~
+score|1| 你好 it's=~; 你好 it's, 明天 OK!=~;  你好 it's, 明天 OK! how ह{93f}न{94d}द{940}=0;  你好 it's, 明天 OK! how ह{93f}न{94d}द{940}.hello café fine.=3fc6927685c434a8;녕=~;녕 İstanbul ασ नमस{94d}त{947} 1 คร{e31}บ ह{93f}न{94d}द{940} 20=3fd01474402a4ef0	3fe147ae147ae148;3ff0a3d70a3d70a4;3fe147ae147ae148;3fe2689a67f7e3ea;3fdcd134cfefc7d3;3fdf215bcd2dd581
+score|0|, think=3feb0e8eac26b219;, tX# think=~	3fe587475613590c;3fe587475613590c
+enhance|녕#]? タ1	녕#]? タ1
+enhance|Hello, Hello, 1 สว{e31}สด{e35} hello are	Hello, Hello, 1 สว{e31}สด{e35} hello are
+score|0|п{d}{a}т=~;你{d}т=~;你{d}т, =~;你{d}т, =~	3fe0000000000000;0;3fe0000000000000;3fe5555555555555
+join|дела are İstanbul cafe{301} think hello|café ok Straße	дела are İstanbul cafe{301} think hello café ok Straße
+score|0|タ안=3fe73276c8fb4e92;タ안, {fe0f}]안´ßé明=0;タ안, {fe0f}]안´ßé明it's=~	3fe3993b647da749;3fddeb1412306258;3fe6f58a0918312c
+insert|；c|{20e3}{a0}好т{3b}|{3099}안（你{20e3}见「안|안	 好т; 
+schedule|h8000x0.01 h16000x0.001 h2400x0.001 h7200x0.5 w h960x0 h2400x0.5 w i79999 h479x0.001 h7200x0.003 i8000 w w w w h7200x1 i8000 i16000 h2400x0.0001 i46178 w	16000 16000 8000 ~ ~ ~ ~
+score|0|it's=~	3fe0000000000000
+insert|{}|hello 20 you М   а 世界。 ΑΣ|{}|{}	hello 20 you М   а 世界。 ΑΣ
+schedule|w w w w	~ ~ ~ ~
+schedule|h479x0.1 w h8000x0.01 w i80000 h100x0.003 w h960x0.1 h7200x0.5 h8000x0 h960x1 h8000x0.1 h7200x0.001 w h4800x0 i13202 w	~ ~ ~ 8000 ~
+insert|a안|สว{e31}สด{e35} hello|{}|{}	 สว{e31}สด{e35} hello
+enhance|—：{200d}	~
+score|0|.）{fe0f}{37e}»{3099}‘见안Р=~;.）{fe0f} 안Р=3fc007c1f54c9f98;.）{fe0f} 안Р, :世cеc=0	3fe0000000000000;3fd401f07d5327e6;3fda67904b31e4bd
+join|   и녕т녕タ明안|you привет café คร{e31}บ hello it's ας	   и녕т녕タ明안 you привет café คร{e31}บ hello it's ας
+insert|🇷🇺？|Р안 你{7d}안ß 你|{}|天	 Р안 你}안ß 你
+score|0|. 天天п=~	3fe0000000000000
+insert|{}|fine. สว{e31}สด{e35} Hello,café istanbul|fine. สว{e31}สด{e35} Hello,|！	café istanbul 
+score|1| I café=~;  I café are=~;   I café are OK! cafe{301}=~;   I Café Are Ok! Cafe{301}ασ=3fd091a27a6284dc;   I Café Are Ok!ñA{30a}! Cafe{301}ασ=0	3fe147ae147ae148;3ff0a3d70a3d70a4;3ff0a3d70a3d70a4;3fe56c16b313827f;3fe3c3ecda09a869
+score|1|明 녕“タタ=0;明  녕“タタ ΑΣ=0;明  녕 녕“タタ ΑΣ=3fe54d4f764fe804	3fd28f5c28f5c28f;3fe147ae147ae148;3fe2dface7e031d1
+join|{}|you cafe{301} ok คร{e31}บ hello	you cafe{301} ok คร{e31}บ hello
+score|0|как ας=~;как ας.cafe{301} İstanbul world नमस{94d}त{947} I 你好 世界。=3fe6d25220766912;М界р明カ {20e3}=0;М界р明カ  {20e3} are नमस{94d}त{947}=~;М स{94d}त{947}=~;М स{94d}त{947}カ（a”。ー녕=3feba59c66a9aadc;М स{94d}त{947}カ（a”。ー녕คร{e31}บ=0	3fe0000000000000;3feb6929103b3489;3fddb16479e0a571;3fe1835ce79afd63;3fddb16479e0a571;3fe33cbd6c4bba34;3fe072f35c48be3b
+schedule|w h1x0.003 w h4800x0.5 h4800x0.001 w h4800x0.0001 w i8000 h1x0.1 i16000 h479x0.003 h4800x0.001 h8000x0.5 h100x1 w	~ ~ ~ ~ 8000
+join|明天|I как ह{93f}न{94d}द{940} cafe{301} ΑΣ 20 istanbul	明天 I как ह{93f}न{94d}द{940} cafe{301} ΑΣ 20 istanbul
+enhance|’(	~
+score|0|{}=0; 你好 Straße istanbul you ασ it's 你好=3fb7da6d7e203018; 你好 Straße istanbul you ασ it's 你好=~; 你好 Straße istanbul you ασ it's 你好 20 are hello 你好 คร{e31}บ=0	3fd0000000000000;3fd13152464e68ce;3fe098a923273467;3fe05b98aeb11f71
+join|it's|é{301}…	it's é{301}…
+insert|𪚥{200d}|   | |{200d}안	
+insert|界|c明안c明안[{301}|c明안[{301}|{301} 	
+join|世界。 think café 你好 it's|ñ{200d}Yñ е世{d}{a}안	世界。 think café 你好 it's ñ{200d}Yñ е世{d}{a}안
+enhance|{}	~
+insert|{}|{20e3}カ|{a0}녕|？（	
+enhance|天カ	天カ
+insert|{}|ok café как คร{e31}บ привет|{}|界	ok café как คร{e31}บ привет 
+join|{}|{}	
+insert|[#|世ё{200b}|{}|:	世ё
+insert|{}|cafe{301} hello OK! istanbul I İstanbul OK!|ΑΣ I|.“	OK! istanbul I İstanbul OK!
+insert|カ |你好。ul OK! OK! istanbul hello|你好 think istanbul OK! OK! istanbul hello|{}	
+enhance|р녕{7b}カв	~
+score|1|, {200b}И？！{a0}世.녕И=~;, {200b}И？！{a0}世.녕И?{fe0f}」は녕=3fe73577a1aceef2;, {200b}И？！{a0}世.녕И?{fe0f}」は녕.{fe0f}    т-？ー=~;, {200b}И？！{a0}世.녕И?{fe0f}」は녕.{fe0f}    т-？ー, how 1 istanbul=~;,  {200b}И？！{a0}世.녕И?{fe0f}」は녕.{fe0f}    т-？ー, how 1 istanbul =~;,  {200b}Иl =~;!  {200b}Иl =~	3fe147ae147ae148;3fece269e55158c1;3fece269e55158c1;3fece269e55158c1;3fece269e55158c1;3fe9af36b21e258e;3fe9af36b21e258e
+insert|”|ok คร{e31}บ नमस{94d}त{947} 你好 привет คร{e31}บ fine.|안天р{3000}{a}안|{}	 नमस{94d}त{947} 你好 привет คร{e31}บ fine.
+enhance|{}	~
+join|ΑΣ world|{}	ΑΣ world
+enhance|见안’；Y	见안’；Y
+enhance|{}	~
+enhance|café 世界。 คร{e31}บ Straße สว{e31}สด{e35} café it's	café 世界。 คร{e31}บ Straße สว{e31}สด{e35} café it's
+enhance|「	~
+enhance|ας नमस{94d}त{947} ασ 世界。 OK!	ας नमस{94d}त{947} ασ 世界。 OK!
+score|0| a 见 '=0	3fd0000000000000
+score|0|{}=3fe79562b828a2f7; =~	3fe3cab15c14517c;3fe3cab15c14517c
+join|!|OK!	! OK!
+insert|」Z|You Istanbul Fine. สว{e31}สด{e35} Αςhow world|you istanbul fine. สว{e31}สด{e35} ας|…]	 world
+score|0| ह{93f}न{94d}द{940} дела=0	3fd0000000000000
+insert|е|cafee{301}|cafe{301}|Р	
+schedule|h1x0.003 i32000 i79999 h480x0.01 i160000 w h4800x0.1 w h1x0.1 h7200x0.01 w w h2400x0.5 w i1350 i79999 w	~ ~ 8000 ~ ~ ~
+insert|“:|{3b}见OK!|{3b}见| 	 OK!
+join|café istanbul|{}	café istanbul
+insert|{}|»:々世〰{fe0f}р一|世界。 как|{}	
+insert|{}|Hello,istanbul|Hello,|｡{200b}	istanbul 
+join|20 世界。 istanbul ok สว{e31}สด{e35} 世界。 think|a	20 世界。 istanbul ok สว{e31}สด{e35} 世界。 think a
+join|世界。 fine. คร{e31}บ नमस{94d}त{947} ΑΣ it's 世界。|are Hello, hello cafe{301} как 你好	世界。 fine. คร{e31}บ नमस{94d}त{947} ΑΣ it's 世界。 are Hello, hello cafe{301} как 你好
+insert|{}|{}|{}|{}	
+join|you fine. สว{e31}สด{e35} คร{e31}บ ας İstanbul ह{93f}न{94d}द{940}|カ{9}…は	you fine. สว{e31}สด{e35} คร{e31}บ ας İstanbul ह{93f}न{94d}द{940} カ{9}…は
+join|hello дела नमस{94d}त{947} how|и#界안안{9}/々	hello дела नमस{94d}त{947} how и#界안안{9}/々
+schedule|h16000x1 h960x0.01 w w h479x0.5 w w w w i80000 h480x0.5 h100x0.003 h4800x0.003 w w	~ ~ ~ ~ ~ ~ ~ ~
+insert|b|A{30a}〰{fe0f}녕/.明  |A{30a}〰{fe0f}녕/.明|、	
+enhance|{}	~
+join|I ΑΣ คร{e31}บ you คร{e31}บ fine. ok|how OK! are I ας 你好	I ΑΣ คร{e31}บ you คร{e31}บ fine. ok how OK! are I ας 你好
+insert|{}|как|{}|{}	как
+score|0| istanbul fine.=~; istanbul fine.；{7d}𠀀カY=~; Istanbul Fine.；{7d}𠀀カy=0; Istanbul Fine.；{7d}𠀀カy, hello istanbul дела Hello, привет think=~;见タи=~	3fe0000000000000;3ff0000000000000;3fe0000000000000;3fe0000000000000;3fd8000000000000
+score|1|{}=0;.дела=~;.дела =3fa1a363bfe17980;.дела =3fec0fff76a243db;👍{1f3fd}ела =~;İstanbul ασ you=0;İstanbul ασ you, =0	3fd28f5c28f5c28f;3fd28f5c28f5c28f;3fd3003ea75b6599;3fde0cb0a44072b9;3fde0cb0a44072b9;3fd9742872ef5f75;3fe3591e9112905a
+score|1|c见=~;안=~;안как=~	3fe147ae147ae148;3fe147ae147ae148;3fe147ae147ae148
+enhance|녕	~
+schedule|h2400x0.01 w w h16000x1 i8000 w	~ ~ ~
+score|0|{}=0;hello สว{e31}สด{e35}=~;hello สว{e31}สด{e35} you OK! ας hello café 世界。=0;hello สว{e31}สด{e35} you OK! ας hcafé 世界。=~;hello  สว{e31}สด{e35} you OK! ας hcafé 世界。 ασ=3feada224a94fef3	3fd0000000000000;3fd0000000000000;3fe0000000000000;3fdb6db6db6db6dc;3fe3d8bb46fe1a9c
+insert|{7b}е|{200c}{20e3}，𪚥{301}"|{}|п界	 {200c}{20e3}，𪚥{301}" 
+score|0|{}=3fe636f87e5aa9d0;(=0;(.नमस{94d}त{947} Straße สว{e31}สด{e35} hello=~	3fe31b7c3f2d54e8;3fdd542eb23665e3;3fdd542eb23665e3
+insert|   |.think 世界。 Straße|{}|Y	.think 世界。 Straße 
+insert|界|are Hello, привет İstanbul|20|{}	 Hello, привет İstanbul
+insert|{}|OK! fine. hello как 世界。ΑΣ|OK! fine. hello как 世界。|c{200b}	ΑΣ 
+insert|{}|caféworld|café|녕（	world 
+enhance|привет 明天	привет 明天
+join|{94d}Yb|Straße it's you cafe{301}	{94d}Yb Straße it's you cafe{301}
+join|คร{e31}บ fine. it's привет I ok ΑΣ|{d}{a})；は 	คร{e31}บ fine. it's привет I ok ΑΣ{d}{a})；は 
+join|{}|คร{e31}บ İstanbul	คร{e31}บ İstanbul
+schedule|h16000x0.5 h8000x0.003 h480x0.0001 h480x0.003 w i32000 i16000 h100x0.0001 w w h1x0.5 w i79999 w h1x0 h8000x0.0001 h7200x1 w	~ ~ ~ ~ ~ 8000
+enhance|𪚥	~
+enhance|it's fine. fine. world think	it's fine. fine. world think
+enhance|안界	~
+insert|٣{308}|М𠀀{301}{3099}”好好|{}|{}	 М𠀀{301}{3099}”好好
+insert|안»|नमस{94d}त{947}  дела 你好 think ΑΣ Straße дела istanbul|नमस{94d}त{947} дела 你好 think ΑΣ Straße|!X	 дела istanbul
+enhance|fine. ह{93f}न{94d}द{940} ΑΣ hello	fine. ह{93f}न{94d}द{940} ΑΣ hello
+insert|{}|you how ΑΣ|you|{}	how ΑΣ
+enhance|{}	~
+score|1|.hello 1=3fd77c25c635fe72;.hell！lo 1=3f94fa73e1621240	3fde4d6f0c10c1c8;3fc3bc4514e19171
+insert|は녕|녕{200c}|{}|]	 녕{200c}
+join|b见 안«|1 как Hello, cafe{301} istanbul istanbul ह{93f}न{94d}द{940}	b见 안«1 как Hello, cafe{301} istanbul istanbul ह{93f}न{94d}द{940}
+insert|、世|Y界'안@{d}{a}안|녕т|녕界	 안 
+join|{}|hello ह{93f}न{94d}द{940} fine.	hello ह{93f}न{94d}द{940} fine.
+schedule|w w i16000 w w	~ ~ ~ ~
+join| はп|are как Hello, ας	 はп are как Hello, ας
+join|녕{7b},Å{d}{a}|{200b}   {200c}{a0}{200d}{200c}안т	녕{7b},Å{d}{a}{200b}   {200c}{a0}{200d}{200c}안т
+join|world ας 世界。 世界。 cafe{301}|ας	world ας 世界。 世界。 cafe{301} ας
+insert|{}|{}|{}|世	
+schedule|w w w h960x0.1 w h960x1 h960x0.003 h16000x1 h16000x0.1 h4800x0.1 h8000x0.001 h480x0.1 h100x0.1 h100x0 h2400x0.01 h480x0.1 i80000 h8000x0.0001 h479x0.1 w	~ ~ ~ ~ 8000
+enhance|｡	~
+score|0|คร{e31}บ 你好 ας I you=~;คร{e31}บ 你好 ας I you, world OK! как=~;คร{e31}บ 你好 ας I you, world OK! какασ 明天=0;คร{e31}บ 你好 ας I you, world OK! какασ 明天 İstanbul Hello, café как=~;คร{e31}บ 你好 ας I you, world OK! какασ 明天 İstanbul Hello, café как.İstanbul think OK! 20 Hello, 世界。=~	3fe0000000000000;3ff0000000000000;3fe0000000000000;3fe0000000000000;3fe0000000000000
+enhance|дела 世界。 fine.	дела 世界。 fine.
+insert|{}|界녕界ー a界ー！|{}|{}	界녕界ー a界ー！
+join|{3000}天[ ？{9}{a0}|{7b}@녕 #пa녕ー	{3000}天[ ？{9}{a0}{7b}@녕 #пa녕ー
+insert|ß|{9}'{301}cи{a0}ας|{}|{fe0f}	 '{301}cи{a0}ας 
+join|{}|“ ß안 タ	“ ß안 タ
+insert|。c|{200b}녕界녕녕:a{a0}|{200b}녕:a{a0}|   {200b}	
+schedule|w h1x0.01 h7200x0.001 h480x0.0001 i0 h1x0.0001 w w h2400x0.5 w h480x0.001 h7200x0.0001 w	~ ~ ~ ~ 8000
+score|1|ok 你好=0; п 你好=~;안见好=0	3fd28f5c28f5c28f;3fa47ae147ae147b;3fa47ae147ae147b
+join|aカ々〰{fe0f}：明안{3099}{3000}|İstanbul	aカ々〰{fe0f}：明안{3099}{3000}İstanbul
+score|1| =3fddce7df2781860; , ας İstanbul fine. คร{e31}บ 1=3fca6a62f8d3d4d4; , ας İstanbul fine. คร{e31}บ 1 녕ー в）{308}=3fd094c100b399e6	3fe0bb4d9118e760;3fde24bf0a955f27;3fe669c571d652da
+join|дела hello ας OK! 20|{3099}，b 	дела hello ας OK! 20 {3099}，b 
+enhance|{}	~
+insert|世|，,{94d}{308}{7d})は, cafe{301} how it's ας Straße İstanbul|，,{94d}{308}{7d})は|{}	, cafe{301} how it's ας Straße İstanbul
+score|1|{}=0;«，ñе{a}𠀀=3fa648fb4bd0c310;«，ñе{a}𠀀 {3b}{a}明=0;«，ñー一е{a}𠀀 {3b}{a}明=~	3fd28f5c28f5c28f;3fd31dfc0adafaa3;3fe17277a50c721b;3fd2e4ef4a18e434
+insert|{}|привет как istanbul|明녕안«.|{}	как istanbul
+join|{a}界{200b}в你/{fe0f}ñ|녕{20e3}タ	{a}界{200b}в你/{fe0f}ñ 녕{20e3}タ
+insert|{}|т、ＡИ”a天（안|{}|见	т、ＡИ”a天（안 
+join|สว{e31}สด{e35}|{9}녕 Xc	สว{e31}สด{e35}{9}녕 Xc
+insert|{}|are|{}|c明	are 
+insert|Мñ| Åb 明𠀀𠀀 Hello, 明天 ok İstanbul ασ ασ fine.| Åb 明𠀀𠀀|{3099}	 Hello, 明天 ok İstanbul ασ ασ fine. 
+schedule|h100x0.01 i0 h480x0.003 h8000x0.1 h480x1 h960x0 i0 w h960x0.003 w h2400x0.001 h960x0.003 h480x0.01 h480x1 w i15999 w w h2400x0.003 h1x0.0001 h480x0.001 w	~ ~ 8000 ~ ~ 16000
+insert| 〰{fe0f}|녕{3000}Р{308}   天{20e3}|ας|：	 Р{308}   天{20e3} 
+enhance|好{301}녕	~
+score|0|.т天）𠀀=~;.т天）𠀀, 你好 Hello, ΑΣ=3fe56ec78d1f27e4;{94d}{7b}"好々：见{308}{200d}=3fe3724cc1f8ce24;{94d}{7b}"好々：见{308}{200d} =3fef33b52b142482;{94d}{7b}"好々：见{308}{200d} คร{e31}บ=0;{94d}{7b}"好々：见{308}{200d} คร{e31}บας think 世界。 how=3fe50c31ea2a046a	3fe0000000000000;3feab763c68f93f2;3fe251b19dee4ecc;3fe719397870e13f;3fe37588e1dd53f2;3fe57c28e98d3340
+enhance|{3b}	~
+enhance|т	~
+insert|é|как ok Straße как Straße world привет|{}|вß	 как ok Straße как Straße world привет 
+insert|"|привет ασ Hello, สว{e31}สด{e35} café ok, think café İstanbul|привет ασ Hello, สว{e31}สด{e35} café ok|{}	, think café İstanbul
+score|1|{}=~;I=0;I ok=3fd3b8243652658a;I  ok ασ ας=0;I  ok ασ ας {3000}=0;I  ok ασ ας[明  ok ασ ας {3000}=~	3fe147ae147ae148;3fd28f5c28f5c28f;3fd680fd009fd6de;3fe2769188611a93;3fe1fd69c06b6a0f;3fe1fd69c06b6a0f
+schedule|i0 w h7200x0.003 w i79999 w	~ ~ ~
+join|คร{e31}บ คร{e31}บ you you I|İstanbul 世界。 istanbul world 明天 are	คร{e31}บ คร{e31}บ you you I İstanbul 世界。 istanbul world 明天 are
+join|istanbul Hello, ασ|ΑΣ как istanbul ह{93f}न{94d}द{940} Hello, 明天	istanbul Hello, ασ ΑΣ как istanbul ह{93f}न{94d}द{940} Hello, 明天
+insert|{20e3}|20 w're привет 世界。 नमस{94d}त{947}|20 world Hello, are привет 世界。 नमस{94d}त{947}|{}	
+score|0|{}=~;cafe{301} think=~;cafe{301} think []?п） 1{a0}=3fcce66448cbd10c;cafe{301}  think []?п） 1{a0} =0	3fe0000000000000;3fe0000000000000;3fe39ccc89197a22;3fe22ae11f0f4947
+enhance|world istanbul ह{93f}न{94d}द{940} ह{93f}न{94d}द{940} cafe{301} I	world istanbul ह{93f}न{94d}द{940} ह{93f}न{94d}द{940} cafe{301} I
+insert|Y안|O  /!|{}|{}	 O  /!
+join|明天 think istanbul 明天 ΑΣ ह{93f}न{94d}द{940}|{94d}/안々"안‘Ａ	明天 think istanbul 明天 ΑΣ ह{93f}न{94d}द{940} {94d}/안々"안‘Ａ
+join|{}|ασ привет ह{93f}न{94d}द{940} OK!	ασ привет ह{93f}न{94d}द{940} OK!
+enhance|{}	~
+enhance|{}	~
+insert| |café Straße you café fine.|{}|Мв	café Straße you café fine. 
+score|0| =0;   think ασ=3fbc6e8034ad37f0;   th=~;   thOK! ας ας İstanbul ok hello=~;   thOK! ας ας İstanbul ok helloare how=~;   Thok! Ας Ας İstanbul Ok Helloare How你好 ας=3fe18576990929e3	3fd0000000000000;3fd16beccf6f0f99;3f96beccf6f0f98d;3f96beccf6f0f98d;3fd16beccf6f0f99;3fdd31dfa89ba2a5
+score|0|{3000}=~	3fe0000000000000
+score|0| как=~;  как привет it's=~;   как привет it's как İstanbul=3fe967b4e2a7e275;   как привет it's как İstanbul好[ह{93f}न{94d}द{940}녕 :「=~;    как привет it's как İstanbul好[ह{93f}न{94d}द{940}녕 :「 =~;     как привет it's как İstanbul好[ह{93f}न{94d}द{940}녕 :「  =~;明天=~	3fe0000000000000;3fe0000000000000;3fecb3da7153f13a;3fecb3da7153f13a;3fecb3da7153f13a;3fecb3da7153f13a;3fe980a73e20be08
+score|0| =3fef1e51019c91bb	3fe78f2880ce48de
+score|1|ασ I=~;ασ I1 İstanbul=~;Ασ I1 İstanbulкак=0;Ασ I1 İstanbulкакcafe{301} ασ=~;Ασ I1 I{307}stanbulкакcafe{301} ασ=0	3fe147ae147ae148;3ff0a3d70a3d70a4;3fe147ae147ae148;3fe147ae147ae148;3fe147ae147ae148
+insert|‘녕|istanbul ας ह{93f}न{94d}द{940} ας |{}|Xß	 istanbul ας ह{93f}न{94d}द{940} ας 
+enhance|안	~
+insert|{}|世|I|{}	
+enhance|И	~
+enhance|ह{93f}न{94d}द{940} привет you ह{93f}न{94d}द{940} ασ cafe{301}	ह{93f}न{94d}द{940} привет you ह{93f}न{94d}द{940} ασ cafe{301}
+insert|カ|{a0}{308}一b{d}{a}𠀀 ह{93f}न{94d}द{940} how|{a0}{308}一b{d}{a}𠀀|{}	 ह{93f}न{94d}द{940} how
+join|{}|дела привет 明天 Hello, I	дела привет 明天 Hello, I
+join|world 明天 नमस{94d}त{947} Hello, istanbul|how ΑΣ are 你好 you	world 明天 नमस{94d}त{947} Hello, istanbul how ΑΣ are 你好 you
+enhance|…ーa[ )е	…ーa[ )е
+enhance|{}	~
+insert|안{94d}|Z»“녕{3099} #, ok 明天 world OK!|Z»“녕{3099} #|（	, ok 明天 world OK! 
+join|how| 안	how 안
+schedule|w w h7200x0.5 w i160000 h8000x0.5 h480x0.003 w w h479x0.0001 h2400x0.003 h4800x0.003 w h1x0.5 h480x0.0001 w w h7200x0.003 h1x0.1 w w h7200x1 w h479x0.1 w	~ ~ ~ ~ ~ ~ ~ ~ 8000 ~ ~ ~
+score|1| 1 1=~; 1 1, ；明🙂{a0}=~; 1 1, ；明🙂{a0}=0	3fe147ae147ae148;3ff0a3d70a3d70a4;3fe147ae147ae148
+join|М |как дела you I I 明天	М как дела you I I 明天
+join|ñ🇷🇺カ{200d}|ας ok are	ñ🇷🇺カ{200d} ας ok are
+score|0|, 안٣{7d} :'=3fee09cdd13bacaf;, 안٣{7d} :'.20 it's как think Straße=0;Z=0;Zworld=0;Zworworld=~	3fe704e6e89dd658;3fe102f0f1f84d68;3fc5a0a8ab20b9c5;3fb9f3fd9a274553;3fb9f3fd9a274553
+schedule|h7200x0.01 h8000x0 w h100x0.1 h480x1 h960x0.003 w	~ 16000
+join|𠀀녕{9}👍{1f3fd}’И天|{308}、	𠀀녕{9}👍🏽’И天 {308}、
+schedule|i16000 h100x0.01 w i16000 w w h8000x0.003 i1328 w h8000x1 h16000x0.5 w h8000x0.5 h16000x0.1 h960x0.0001 h480x0.001 h4800x0.0001 w w w w h479x0 w	~ ~ ~ ~ ~ 8000 ~ ~ ~ ~
+insert|…|b 녕。“|{}|明	 b 녕。“ 
+score|1|{}=~;, fine. fine. OK! 明天 คร{e31}บ think OK!=~;,  fine. fine. OK! 明天 คร{e31}บ think OK! 明天 ΑΣ=0;,  Fine. Fine. Ok! 明天 คร{e31}บ Think Ok! 明天 Αςİstanbul=~;Straße नमस{94d}त{947} cafe{301} how it's ok it's=0;Straße नमस{94d}त{947} cafe{301} h{a0}«e{301} how it's ok it's=~;Straße नमस{94d}त{947} cafe{301} h{a0}«e{301} how it's ok it'cafe{301} h{a0}«e{301} how it's ok it's=~	3fe147ae147ae148;3fe147ae147ae148;3fe147ae147ae148;3fe147ae147ae148;3fd7e4b17e4b17e4;3fd58f5c28f5c28f;3fd828f5c28f5c29
+insert|」|ΑΣ Straße ΑΣ как Straße Hello, istanbul|как ασ café think คร{e31}บ I|{}	 istanbul
+join|ok 世界。 ας 20 Hello,|и{94d}	ok 世界。 ας 20 Hello, и{94d}
+enhance|안)안	~
+score|0| Straße คร{e31}บ как world think=0;как привет world it's how คร{e31}บ=3feaae32037a4fbd;как  привет world it's how คร{e31}บ สว{e31}สด{e35}=0;1=3fd846eadd10c2ce;1 Straße 世界。=0;1 Stra  안界。=0	3fd0000000000000;3fc5582802c83fcb;3fd6673f3408dff0;3fd35d32c2e68b30;3fcfc52bd8d062c2;3fce431a4ee36e75
+enhance|녕?	~
+enhance|{}	~
+enhance|”	~
+schedule|h100x0.001 w i0 h960x0.1 w w w w w w	~ ~ ~ ~ ~ ~ ~
+insert|녕|明|{}|{}	 明
+insert|{}|Hello, как fine. / Y{3b}；|{}|{}	Hello, как fine. / Y;；
+score|1| 明天=3fc7e964351999d0;  明天 世界。 ह{93f}न{94d}द{940}=0;  明天 世界。 ह{93f}न{94d}タ世界。 ह{93f}न{94d}द{940}=~;  明天 世界。 ह{93f}न{94d}タ世界。 ह{93f}न{94d}द{940}, สว{e31}สด{e35} İstanbul OK! สว{e31}สด{e35} İstanbul how=~;  明天 世界。 ह{93f}न{94d}タ世界。 ह{93f}न{94d}द{940}, สว{e31}สด{e35} İstanbul OK! สว{e31}สด{e35} İstanbul how, hello дела I 世界。 ok cafe{301}=~;  明天 世界。 ह{93f}न{94d}タ世界。 ह{93f}न{94d}द{940}, สว{e31}สด{e35} İstanbul OK! สว{e31}สด{e35} İ{a0}녕fe{301}=0	3fd889b5363c2903;3fd625919753333b;3fe312c8cba9999e;3fe312c8cba9999e;3fe312c8cba9999e;3fe18e57b596e97b
+score|0|)   。=3fd0805b73327b7a;)   。how дела=~;! 𠀀「{20e3}=~;…！カеп{9}٣녕b=~;…！カеп{9}٣녕b =3fdc95f01768d3ba;…！カеп{9}٣녕b   Hello,=0	3fd8402db9993dbd;3fd8402db9993dbd;3fc0805b73327b7a;3fc0805b73327b7a;3fd5558fb84ec6da;3fd666896e95aa83
+schedule|w w h4800x0.003 i15999 w h2400x0.003 h4800x0 w h1x0.001 h8000x0 w w h7200x0 w h479x0.003 i8000 h7200x0.01 w h960x0.001 i8000 h8000x0 h960x0.1 w	~ ~ ~ ~ ~ ~ ~ ~ 8000
+score|0|you=0;youας ασ привет Hello, OK! 世界。=3fc9cf4b8b475cdc;youας ασ привет Helー! 世界。=0	3fd0000000000000;3fd294bac120bc7c;3fd4bfa340ad3de4
+join|你好 世界。 คร{e31}บ I|I cafe{301}	你好 世界。 คร{e31}บ I I cafe{301}
+score|1|how fine.=0	3fd28f5c28f5c28f
+join|。т 녕：|I fine. İstanbul	。т 녕： I fine. İstanbul
+join|{}|how ह{93f}न{94d}द{940} ΑΣ как ας как	how ह{93f}न{94d}द{940} ΑΣ как ας как
+insert|A{30a}é|Y好в, 안안{3b} 」{9} 녕 |{}|Y{200c}	 Y好в, 안안; 」{9} 녕 
+enhance|it's	~
+enhance|คร{e31}บ world дела คร{e31}บ	คร{e31}บ world дела คร{e31}บ
+join|{}|ह{93f}न{94d}द{940} ασ ह{93f}न{94d}द{940}	ह{93f}न{94d}द{940} ασ ह{93f}न{94d}द{940}
+join|OK! 1 I 你好 you|{}	OK! 1 I 你好 you
+enhance|はе	~
+enhance|{}	~
+join|タИ{3000}녕々界…|п ”ё，你ие	タИ{3000}녕々界… п ”ё，你ие
+score|0|ー=~;,=~;,привет I=0;,привет I, 明天 नमस{94d}त{947} 世界。=0;タ«-🙂 =~	3fe0000000000000;3fe0000000000000;3fd0000000000000;3fe0000000000000;3fd0000000000000
+insert|{}|cafe{301} 20 世界。 istanbul istanbul you|{}|Ａ	cafe{301} 20 世界。 istanbul istanbul you 
+join|ー{3000} …안界 カ녕|{}	ー{3000} …안界 カ녕
+score|1| =~; 〰{fe0f}ह{93f}न{94d}द{940}?b「—=~; 〰{fe0f}ह{93f}न{94d}द{940}?b「—, как hello istanbul привет hello=~; 〰{fe0f}ह{93f}न{94d}द{940}：녕nbul привет hello=0; 〰{fe0f}ह{93f}न{94d}द{940}：녕nbul привет h привет hello=0	3fe147ae147ae148;3fe147ae147ae148;3ff0a3d70a3d70a4;3fd68f5c28f5c28f;3fda8f5c28f5c28f
+enhance|{}	~
+score|1|녕=~;녕—=0;녕—ασ cafe{301}=~;녕—σ cafe{301}=~;녕—σ cafe{301}, สว{e31}สด{e35} world Hello, it's ह{93f}न{94d}द{940}=~;녕—σ cafe{301}, สว{e31}สด{e35} world Hello, it's ह{93f}न{94d}द{940} are it's как=0;녕—σ  cafe{301}, สว{e31}สด{e35} world Hello, it's ह{93f}न{94d}द{940} are it's как Hello,=~	3fe147ae147ae148;3fd28f5c28f5c28f;3fd28f5c28f5c28f;3fd28f5c28f5c28f;3fda8f5c28f5c28f;3fdd3a06d3a06d3a;3fde8f5c28f5c28f
+join|I it's İstanbul are|istanbul hello 明天 ασ cafe{301} 世界。	I it's İstanbul are istanbul hello 明天 ασ cafe{301} 世界。
+insert|И|ñ«{200c}？はÅ{200c} it's|ñ«{200c}？はÅ{200c}|{}	 it's
+schedule|h2400x0.5 w h4800x0 h100x0.5 i80000 w h479x0.01 h16000x0 h7200x0.0001 h7200x0.01 h479x1 h2400x0.01 w h480x0.003 w h8000x0.5 h100x0.003 w w w h4800x0.5 h8000x0.0001 w w w	~ ~ 8000 ~ ~ ~ ~ 8000 ~ ~
+schedule|h960x1 w	~
+join|think are ΑΣ 20 think OK! OK!|タ{d}{a}明{7d}	think are ΑΣ 20 think OK! OK! タ{d}{a}明}
+score|1| =0; cafe{301} it's=~	3fd28f5c28f5c28f;3fd28f5c28f5c28f
+join|ok|Straße 20	ok Straße 20
+join|  {fe0f}'녕{20e3}{9}」{3099}」| a{200b}녕！	  {fe0f}'녕{20e3}{9}」{3099}」 a{200b}녕！
+score|1| I=~; I=~;  I it's=0	3fe147ae147ae148;3fe147ae147ae148;3fd28f5c28f5c28f
+join|{3b}ｰ'안   녕|明天 fine. hello 你好 как world you	;ｰ'안   녕 明天 fine. hello 你好 как world you
+enhance|  —	~
+score|1|1 café=~;1 café, カ=3fd9036ec974a13a;1 café녕{301} café, カ=0;{94d}« café, カ=~;{94d}«  café, カ istanbul คร{e31}บ=0	3fe147ae147ae148;3fe78889c6d80996;3fe10831e5e5f977;3fda1063cbcbf2ed;3fdb0ffa577645fb
+join|??п！{a} 안е|I ह{93f}न{94d}द{940} hello istanbul ΑΣ ह{93f}न{94d}द{940}	??п！{a} 안е I ह{93f}न{94d}द{940} hello istanbul ΑΣ ह{93f}न{94d}द{940}
+join|คร{e31}บ fine. 20 OK!|how 明天 think 明天	คร{e31}บ fine. 20 OK! how 明天 think 明天
+score|0| привет=3fecc4a83f3c095c;]안好=3fe3b7679d1a0761;]안好I world think ok дела hello 明天=3fe59f1150aba711;]안好i World Think Ok Дела Hello 明天=~	3fe662541f9e04ae;3fe492e0cbfd9de2;3fe3de572420e68b;3febde572420e68b
+join|{}|Hello, Hello, 世界。 ας 1	Hello, Hello, 世界。 ας 1
+enhance|“々	~
+enhance|天{3000}	~
+enhance|天{3001}	天、
+enhance|天{3029}	天〩
+enhance|天{302a}	~
+enhance|天{303f}	~
+enhance|天{3040}	天{3040}
+enhance|天{30ff}	天ヿ
+enhance|天{3100}	~
+enhance|天{31ef}	~
+enhance|天{31f0}	天ㇰ
+enhance|天{31ff}	天ㇿ
+enhance|天{3200}	~
+enhance|天{33ff}	~
+enhance|天{3400}	天㐀
+enhance|天{4dbf}	天䶿
+enhance|天{4dc0}	~
+enhance|天{4dff}	~
+enhance|天{4e00}	天一
+enhance|天{9fff}	天鿿
+enhance|天{a000}	~
+enhance|天{f8ff}	~
+enhance|天{f900}	天豈
+enhance|天{faff}	天{faff}
+enhance|天{fb00}	~
+enhance|天{ff00}	~
+enhance|天{ff01}	天！
+enhance|天{ff0f}	天／
+enhance|天{ff10}	~
+enhance|天{ff19}	~
+enhance|天{ff1a}	天：
+enhance|天{ff20}	天＠
+enhance|天{ff21}	~
+enhance|天{ff5a}	~
+enhance|天{ff5b}	天｛
+enhance|天{ff9f}	天ﾟ
+enhance|天{ffa0}	~
+enhance|天{1ffff}	~
+enhance|天{20000}	天𠀀
+enhance|天{3ffff}	天{3ffff}
+enhance|天{40000}	~
+enhance|天{a} {3099}	~
+enhance|天{b} {3099}	~
+enhance|天{c} {3099}	~
+enhance|天{d} {3099}	~
+enhance|天{85} {3099}	~
+enhance|天{2028} {3099}	~
+enhance|天{2029} {3099}	~
+enhance|天天{d} {3099}	天天{d} {3099}
+insert|天|か{301}||	か{301}
+insert||Hello world again|hello wor|	ld again
+insert||か{301}|| 	か{301}
+insert||Hello|Hello world|	
+score|0|a{200c}b c=~;a b c=~	3fe0000000000000;3ff0000000000000
+score|0|a{200d}b c=~;a b c=~	3fe0000000000000;3ff0000000000000
+score|0|a{1f3fb}b c=~;a b c=~	3fe0000000000000;3ff0000000000000
+score|0|a{1f3ff}b c=~;a b c=~	3fe0000000000000;3ff0000000000000
+score|0|a{301}b c=~;a b c=~	3fe0000000000000;0
+score|0|a{20e3}b c=~;a b c=~	3fe0000000000000;0
+schedule|h16000x4.2 w	16000
+schedule|h16000x3.7 w	~
+schedule|h480x0 h9120x0.1 w	8000
+schedule|h480x0 h8640x0.1 w	~
+schedule|h4800x0 h480x0.1 h4320x0 w h480x0 w w	~ 8000 ~
+schedule|h4800x0 h480x0.1 h100x0 w h4700x0 w	~ 8000
+schedule|h16320x0.00334965 w h480x0.01333521 w	~ 16000
+schedule|h16320x0.00334965 w h480x0.01188502 w	~ ~
+schedule|h16320x0 h480x0.00188365 w	16000
+schedule|h16320x0 h480x0.00167880 w	~
+insert||a{3000} 天||	a{3000} 天
+schedule|h16320x0.26607251 h480x1 w	~

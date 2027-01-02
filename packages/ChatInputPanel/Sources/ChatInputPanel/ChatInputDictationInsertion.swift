@@ -17,9 +17,9 @@ struct ChatInputDictationInsertion {
     var start: Int { selection.lowerBound }
 
     private func fragment(_ transcript: String) -> String {
-        let remainder = ChatInputDictationText.remainder(transcript, after: consumedTranscript)
         let units = text.string as NSString
-        return ChatInputDictationText.insertion(prefix: units.substring(to: start), transcript: remainder, suffix: units.substring(from: selection.upperBound))
+        let prefix = units.substring(to: start).suffix(1), suffix = units.substring(from: selection.upperBound).prefix(1)
+        return ChatInputDictationText.insertion(prefix: String(prefix), transcript: transcript, consumed: consumedTranscript, suffix: String(suffix))
     }
 
     func compose(_ transcript: String) -> (text: Updated_ChatTextInputState, selection: Range<Int>) {

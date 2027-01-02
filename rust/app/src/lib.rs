@@ -366,6 +366,8 @@ mod export_text;
 mod update_delta;
 mod script_arguments;
 mod studio_snapshot;
+mod dictation;
+mod speech_languages;
 mod speech_models;
 mod speech_routing;
 mod poll_rules;
