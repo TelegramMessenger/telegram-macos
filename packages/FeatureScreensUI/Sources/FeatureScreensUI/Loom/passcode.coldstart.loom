@@ -15,6 +15,8 @@ import ui
 state lock = ["coldStart": false, "touchId": false, "verifying": false, "recovery": nil, "canRetry": false]
 state look = ["bubbled": false, "sameColors": false]
 
+func flatLock() = authLayout == 1
+
 func usesServiceLinkStyle(look) = look.backgroundMode == "gradient" || look.backgroundMode == "background" || look.sameColors == false
 
 func showsLogout(coldStart, recovery) = !coldStart || recovery == nil
@@ -65,7 +67,7 @@ on link(url) {
 
 component PasscodeEntry(verifying) {
     PasscodeField(verifying: verifying) {
-        FieldInput(placeholder: l10n("Passcode.EnterPasscodePlaceholder"), fill: "#00000000").secure(true).secretField("coldStartLock.passcode").fillWidth().id("passcode")
+        FieldInput(placeholder: l10n(flatLock() ? "Telegram.PasscodeSettingsViewController" : "Passcode.EnterPasscodePlaceholder"), size: flatLock() ? 16 : 14, fill: "#00000000").secure(true).secretField("coldStartLock.passcode").fillWidth().id("passcode")
             .accessibility(l10n("Passcode.EnterPasscodePlaceholder"))
     }
 }
@@ -82,6 +84,11 @@ component LogoutLink(bubbled, serviceLink) {
                 .onLink { emit("link", url) }
         }
     }.margin(h: 10, bottom: 10).id("logout")
+}
+
+component LogoutButton() {
+    TextButton(title: l10n("AccountSettings.Logout"), size: 13, color: "accent", padH: 8, height: 28).id("logout").margin(top: 7)
+        .onTap { emit("command", "reset") }
 }
 
 component TouchIdBlock() {
@@ -112,7 +119,9 @@ component RecoveryPanel(text, retry, actions) {
 }
 
 ZStack {
-    if look.bubbled {
+    if flatLock() {
+        Surface(role: .card).id("background").fillWidth().fillHeight().accessibility(role: "none")
+    } else if look.bubbled {
         Wallpaper(phase: 0).id("wallpaper").fillWidth().fillHeight().accessibility(role: "none")
     } else {
         Surface(role: "chatBackground").id("background").fillWidth().fillHeight().accessibility(role: "none")
@@ -120,15 +129,17 @@ ZStack {
     VStack(spacing: 0, alignment: .center) {
         Spacer()
         if lock.recovery == nil {
-            if lock.touchId { Spacer().frame(height: 86) }
+            if lock.touchId && !flatLock() { Spacer().frame(height: 86) }
             PasscodeEntry(verifying: lock.verifying)
+            if flatLock() && showsLogout(lock.coldStart, lock.recovery) { LogoutButton() }
             if lock.touchId { TouchIdBlock() }
         } else {
             RecoveryPanel(text: recoveryText(lock.recovery, lock.coldStart), retry: retryTitle(lock.coldStart, lock.recovery, lock.canRetry), actions: recoveryActions(lock.coldStart, lock.recovery))
         }
         Spacer()
-        if showsLogout(lock.coldStart, lock.recovery) {
-            LogoutLink(bubbled: look.bubbled, serviceLink: usesServiceLinkStyle(look))
+        if flatLock() && lock.recovery == nil { Spacer() }
+        if showsLogout(lock.coldStart, lock.recovery) && !(flatLock() && lock.recovery == nil) {
+            LogoutLink(bubbled: look.bubbled && !flatLock(), serviceLink: usesServiceLinkStyle(look))
         }
     }.fillWidth().fillHeight()
 }.fillWidth().fillHeight()
