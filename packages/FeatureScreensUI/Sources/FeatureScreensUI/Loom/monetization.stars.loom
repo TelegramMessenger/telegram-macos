@@ -94,9 +94,9 @@ component BalanceAction(label, enabled, seconds = -1, loading = false) {
                 }.pixelCenter("floor").padding(top: 22)
             }.frame(height: 40).fillWidth()
         } else if loading {
-            ButtonLoading(loading: true) { Label(text: label, role: .primary, tone: .onAccent).lineLimit(1).fillWidth().textAlign(.center).frame(height: 40) }
+            ButtonLoading(loading: true) { Label(text: label, role: .primary, tone: .onAccent).lineLimit(2).fillWidth().textAlign(.center).frame(height: 40) }
         } else {
-            Label(text: label, role: .primary, tone: .onAccent).lineLimit(1).fillWidth().textAlign(.center).frame(height: 40)
+            ZStack { Label(text: label, role: .primary, tone: .onAccent).lineLimit(2).fillWidth().textAlign(.center).id("title:" + label) }.fillWidth().frame(height: 40)
         }
     }.frame(height: 40, alignment: .top).grow().pressScale(1.03).pressOpacity(1).disabled(!enabled).busy(loading)
 }
