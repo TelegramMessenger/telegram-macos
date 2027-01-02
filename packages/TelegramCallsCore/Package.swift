@@ -152,8 +152,7 @@ let targets: [Target] = [
         name: "CallRulesTests",
         dependencies: ["CallRules"] + engineModules,
         exclude: withoutEngine ? [
-            "CallRemovalTests.swift", "CallStepTests.swift", "ConferenceInvitationTests.swift", "DredTestDoubles.swift", "GroupCallDredSettingsTests.swift",
-            "GroupCallDredWeightsSettlingTests.swift", "GroupCallEngineSelectionTests.swift", "GroupCallSessionStateMachineTests.swift", "GroupCallSpeakersTests.swift", "GroupCallStateUpdatesTests.swift",
+            "CallRemovalTests.swift", "CallStepTests.swift", "ConferenceInvitationTests.swift", "DredTestDoubles.swift", "GroupCallDredWeightsSettlingTests.swift", "GroupCallSessionStateMachineTests.swift", "GroupCallSpeakersTests.swift", "GroupCallStateUpdatesTests.swift",
             "IncomingRingingTests.swift", "OpusDredWeightsLoaderTests.swift",
         ] : []),
 ]

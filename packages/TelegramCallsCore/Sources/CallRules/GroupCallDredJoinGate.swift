@@ -1,64 +1,34 @@
-
 package struct GroupCallDredJoinGate: Equatable {
-    package struct Request: Equatable {
-        package var wantsJoin: Bool
-        package var usesStreamPlayer: Bool
-        package var hasEngine: Bool
-        package var waitsForWeights: Bool
-
-        package init(wantsJoin: Bool, usesStreamPlayer: Bool, hasEngine: Bool, waitsForWeights: Bool) {
-            self.wantsJoin = wantsJoin
-            self.usesStreamPlayer = usesStreamPlayer
-            self.hasEngine = hasEngine
-            self.waitsForWeights = waitsForWeights
-        }
-    }
-
     package enum Decision: Equatable {
         case none
         case join
         case hold(startSettling: Bool)
     }
 
-    private(set) var isHolding = false
-    private(set) var isSettling = false
-    private(set) var isSettled = false
-    private(set) var isCancelled = false
+    private var state: UInt8 = 0
 
     package init() {}
 
-    package static func usesStreamPlayer(callIsStream: Bool, isConference: Bool) -> Bool {
-        return callIsStream && !isConference
-    }
-
-    package mutating func decide(_ request: Request) -> Decision {
-        if self.isCancelled {
-            return .none
+    package mutating func decide(wantsJoin: Bool, hasStreamPlayer: Bool, isStream: Bool, isConference: Bool, hasEngine: Bool, waitsForWeights: Bool) -> Decision {
+        let asked = [wantsJoin, hasStreamPlayer, isStream, isConference, hasEngine, waitsForWeights]
+        switch self.send(0, asked.reversed().reduce(0) { $0 << 1 | ($1 ? 1 : 0) }) {
+        case 0: return .none
+        case 1: return .join
+        case let answer: return .hold(startSettling: answer == 3)
         }
-        let resumes = self.isHolding && self.isSettled
-        guard request.wantsJoin || resumes else {
-            return .none
-        }
-        if request.usesStreamPlayer || request.hasEngine || !request.waitsForWeights || self.isSettled {
-            self.isHolding = false
-            return .join
-        }
-        self.isHolding = true
-        if self.isSettling {
-            return .hold(startSettling: false)
-        }
-        self.isSettling = true
-        return .hold(startSettling: true)
     }
 
     package mutating func settle() -> Bool {
-        self.isSettling = false
-        self.isSettled = true
-        return self.isHolding && !self.isCancelled
+        return self.send(1) == 1
     }
 
     package mutating func cancel() {
-        self.isCancelled = true
-        self.isHolding = false
+        _ = self.send(2)
+    }
+
+    private mutating func send(_ event: UInt8, _ asked: UInt8 = 0) -> UInt8 {
+        let answer = callRule(82, [self.state, event, asked])
+        self.state = answer[0]
+        return answer[1]
     }
 }

@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod group;
 mod tone;
 pub use tone::{Tone, tone};
 
