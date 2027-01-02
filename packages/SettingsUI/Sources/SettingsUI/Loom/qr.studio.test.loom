@@ -425,6 +425,13 @@ test "the code has room on both sides and the name fits the card" {
     expect(abs(usernameLine.x + (usernameLine.sign + usernameLine.body) * 0.5 - 150) <= 1.5)
 }
 
+test "right to left keeps the at sign before the name on the card" {
+    scenario("codedRtl")
+    set(address: "telegram", sheetOpen: false, revealed: true, contactOnly: false)
+    handle("change", args: ["data"])
+    expect(element("cardSign").frame.x < element("cardName").frame.x)
+}
+
 test "the page draws the code of its link and keeps it when the next link has none" {
     scenario("coded")
     set(address: "other", contact: nil)
