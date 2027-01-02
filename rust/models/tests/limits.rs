@@ -142,3 +142,17 @@ fn parallel_positions_stop_before_a_continued_line_and_obey_the_vertex_limit() {
         assert_eq!(load(threads, 8194), Err(Error::TooComplex));
     }
 }
+
+#[test]
+fn repeated_ply_vertex_elements_obey_the_vertex_limit() {
+    let mut text = String::from(
+        "ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\nelement vertex 2\nproperty float x\nproperty float y\nproperty float z\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n",
+    );
+    text.push_str("0 0 0\n1 0 0\n0 1 0\n0 0 1\n1 1 0\n3 0 1 2\n");
+    let load = |max_vertices| {
+        let limits = Limits { max_vertices, ..Limits::STANDARD };
+        read(text.as_bytes(), "ply", limits, &NoResources)
+    };
+    assert!(load(5).is_ok());
+    assert_eq!(load(4), Err(Error::TooComplex));
+}
