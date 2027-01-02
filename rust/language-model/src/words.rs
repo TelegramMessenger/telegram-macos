@@ -148,13 +148,63 @@ pub(crate) fn lower(c: char) -> char {
     char::from_u32(n).unwrap()
 }
 
+fn collect_ascii_words(bytes: &[u8], lowercase: bool) -> Words {
+    let mut out = Words { text: String::with_capacity(bytes.len()), words: Vec::with_capacity(bytes.len() / 5) };
+    let mut i = 0;
+    let len = bytes.len();
+    let mut prev_digit = false;
+    while i < len {
+        let b = bytes[i];
+        if b.is_ascii_alphabetic() {
+            let start = out.text.len();
+            let mut has_digit = prev_digit;
+            let mut length = 0usize;
+            let mut last = 0u8;
+            let mut repeats = 0u8;
+            while i < len {
+                let raw = bytes[i];
+                if raw.is_ascii_alphabetic() {
+                    let c = if lowercase { raw.to_ascii_lowercase() } else { raw };
+                    repeats = if last == c { repeats.saturating_add(1) } else { 1 };
+                    if repeats < 3 {
+                        out.text.push(c as char);
+                        length += 1;
+                        last = c;
+                    } else if repeats == 3 {
+                        out.text.pop();
+                        length -= 1;
+                    }
+                    i += 1;
+                } else if raw.is_ascii_digit() {
+                    has_digit = true;
+                    i += 1;
+                } else {
+                    break;
+                }
+            }
+            if has_digit {
+                out.text.truncate(start);
+            } else {
+                out.words.push(Word { script: Script::Latin, range: start..out.text.len(), length });
+            }
+            prev_digit = false;
+        } else {
+            prev_digit = b.is_ascii_digit();
+            i += 1;
+        }
+    }
+    out
+}
+
 fn collect_words(chars: impl Iterator<Item = char>, capacity: usize) -> Words {
     let mut out = Words { text: String::with_capacity(capacity), words: Vec::with_capacity(capacity / 5) };
     let (mut current, mut length, mut start, mut digits) = (None, 0, 0, false);
     let mut last = None;
     let mut repeats = 0;
     for c in chars.chain(['\0']) {
-        if matches!(c as u32, 0xad | 0x300..=0x36f | 0x640 | 0x64b..=0x65f | 0x670 | 0x200b | 0x200d | 0xfe00..=0xfe0f)
+        let v = c as u32;
+        if v >= 0xad
+            && matches!(v, 0xad | 0x300..=0x36f | 0x640 | 0x64b..=0x65f | 0x670 | 0x200b | 0x200d | 0xfe00..=0xfe0f)
         {
             continue;
         }
@@ -197,18 +247,24 @@ pub fn prepare(sample: Sample<'_>) -> Words {
     let raw = match sample {
         Sample::Simple(text) | Sample::NormalizedLowercase(text) => text,
     };
-    if !raw.as_bytes().iter().any(|&b| matches!(b, b'@' | b'#' | b'/' | b'$' | b'.' | b':')) {
+    if !addresses::may_contain_address(raw) {
         return match sample {
-            Sample::Simple(text) if text.is_ascii() => {
-                collect_words(text.bytes().map(|b| b.to_ascii_lowercase() as char), text.len())
-            }
+            Sample::Simple(text) if text.is_ascii() => collect_ascii_words(text.as_bytes(), true),
             Sample::Simple(text) => collect_words(text.chars().map(lower), text.len()),
+            Sample::NormalizedLowercase(text) if text.is_ascii() => collect_ascii_words(text.as_bytes(), false),
             Sample::NormalizedLowercase(text) => collect_words(text.chars(), text.len()),
         };
     }
+    if raw.is_ascii() {
+        let mut bytes = raw.as_bytes().to_vec();
+        if matches!(sample, Sample::Simple(_)) {
+            bytes.make_ascii_lowercase();
+        }
+        addresses::remove_bytes(&mut bytes);
+        return collect_ascii_words(&bytes, false);
+    }
     let mut chars = Vec::with_capacity(raw.len());
     match sample {
-        Sample::Simple(text) if text.is_ascii() => chars.extend(text.bytes().map(|b| b.to_ascii_lowercase() as char)),
         Sample::Simple(text) => chars.extend(text.chars().map(lower)),
         Sample::NormalizedLowercase(text) => chars.extend(text.chars()),
     };
