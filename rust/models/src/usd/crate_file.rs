@@ -218,17 +218,17 @@ fn is_quaternion(kind: Kind) -> bool {
     matches!(kind, Kind::Quatd | Kind::Quatf | Kind::Quath)
 }
 
+#[inline]
 pub fn half(bits: u16) -> f32 {
-    let sign: f32 = if bits & 0x8000 != 0 { -1.0 } else { 1.0 };
-    let exponent = i32::from((bits >> 10) & 0x1f);
-    let mantissa = f32::from(bits & 0x3ff);
-    if exponent == 0 {
-        return sign * mantissa / 1024.0 * 2f32.powi(-14);
+    let sign = u32::from(bits & 0x8000) << 16;
+    let mag = u32::from(bits & 0x7fff);
+    if mag < 0x0400 {
+        return mag as f32 * f32::from_bits(sign | 0x3380_0000);
     }
-    if exponent == 31 {
-        return if mantissa == 0.0 { sign * f32::INFINITY } else { f32::NAN };
+    if mag >= 0x7c00 {
+        return if mag == 0x7c00 { f32::from_bits(sign | 0x7f80_0000) } else { f32::NAN };
     }
-    sign * (1.0 + mantissa / 1024.0) * 2f32.powi(exponent - 15)
+    f32::from_bits(sign | ((mag << 13) + 0x3800_0000))
 }
 
 fn quiet(bits: u32) -> f32 {
@@ -1156,5 +1156,30 @@ fn real_first_numbers(values: &mut Numbers) {
         Numbers::F32(values) => real_first(values),
         Numbers::F64(values) => real_first(values),
         Numbers::I32(values) => real_first(values),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::half;
+
+    fn reference_half(bits: u16) -> f32 {
+        let sign: f32 = if bits & 0x8000 != 0 { -1.0 } else { 1.0 };
+        let exponent = i32::from((bits >> 10) & 0x1f);
+        let mantissa = f32::from(bits & 0x3ff);
+        if exponent == 0 {
+            return sign * mantissa / 1024.0 * 2f32.powi(-14);
+        }
+        if exponent == 31 {
+            return if mantissa == 0.0 { sign * f32::INFINITY } else { f32::NAN };
+        }
+        sign * (1.0 + mantissa / 1024.0) * 2f32.powi(exponent - 15)
+    }
+
+    #[test]
+    fn half_matches_reference_for_all_bits() {
+        for bits in 0u16..=u16::MAX {
+            assert_eq!(half(bits).to_bits(), reference_half(bits).to_bits(), "0x{bits:04x}");
+        }
     }
 }
