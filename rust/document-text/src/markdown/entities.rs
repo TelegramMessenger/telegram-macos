@@ -319,3 +319,69 @@ pub(crate) const ENTITIES: &[(&str, &str)] = &[
     ("zcy", "з"), ("zdot", "ż"), ("zeetrf", "ℨ"), ("zfr", "𝔷"), ("zhcy", "ж"), ("zigrarr", "⇝"), ("zopf", "𝕫"),
     ("zscr", "𝓏"),
 ];
+
+pub(crate) const HASH_SEED: u32 = 0x811c_9dc5;
+pub(crate) const HASH_PRIME: u32 = 0x0100_0193;
+const TABLE_SIZE: usize = 8192;
+const TABLE_MASK: usize = TABLE_SIZE - 1;
+const INDEX_MASK: u16 = 0x07ff;
+const LENGTH_SHIFT: u32 = 11;
+
+static ENTITY_TABLE: [u16; TABLE_SIZE] = build_table();
+
+const fn build_table() -> [u16; TABLE_SIZE] {
+    assert!(ENTITIES.len() < INDEX_MASK as usize);
+    let mut table = [0u16; TABLE_SIZE];
+    let mut index = 0;
+    while index < ENTITIES.len() {
+        let key = ENTITIES[index].0.as_bytes();
+        assert!(key.len() <= 31);
+        let mut slot = table_slot(hash_bytes(key));
+        while table[slot] != 0 {
+            slot = (slot + 1) & TABLE_MASK;
+        }
+        table[slot] = ((key.len() as u16) << LENGTH_SHIFT) | ((index + 1) as u16);
+        index += 1;
+    }
+    table
+}
+
+#[inline]
+pub(crate) const fn hash_step(hash: u32, byte: u8) -> u32 {
+    (hash ^ byte as u32).wrapping_mul(HASH_PRIME)
+}
+
+#[inline]
+const fn hash_bytes(bytes: &[u8]) -> u32 {
+    let mut hash = HASH_SEED;
+    let mut index = 0;
+    while index < bytes.len() {
+        hash = hash_step(hash, bytes[index]);
+        index += 1;
+    }
+    hash
+}
+
+#[inline]
+const fn table_slot(hash: u32) -> usize {
+    ((hash ^ (hash >> 16)) as usize) & TABLE_MASK
+}
+
+#[inline]
+pub(crate) fn lookup_with_hash(name: &[u8], hash: u32) -> Option<&'static str> {
+    let len = name.len();
+    let mut slot = table_slot(hash);
+    loop {
+        let entry = ENTITY_TABLE[slot];
+        if entry == 0 {
+            return None;
+        }
+        if (entry >> LENGTH_SHIFT) as usize == len {
+            let (key, value) = ENTITIES[(entry & INDEX_MASK) as usize - 1];
+            if key.as_bytes() == name {
+                return Some(value);
+            }
+        }
+        slot = (slot + 1) & TABLE_MASK;
+    }
+}
