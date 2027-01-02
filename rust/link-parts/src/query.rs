@@ -51,7 +51,7 @@ impl Query {
     }
 
     pub(crate) fn has_flag(&self, key: &str) -> bool {
-        self.flags.iter().any(|flag| flag == key)
+        self.flags.iter().any(|flag| flag == key) || self.get(key) == Some("")
     }
 
     pub(crate) fn has_call_flag(&self) -> bool {
