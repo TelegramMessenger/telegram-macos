@@ -137,7 +137,7 @@ func help(a) = a.selected != nil ? nil
     : a.kind.type == "file" ? l10n("VoiceOver.Chat.OpenHint")
     : nil
 
-func attachmentName(a) = a.file ? a.fileName : l10n("AudioController.voiceMessage")
+func attachmentName(a) = a.file ? (trim(a.fileName ?? "") == "" ? l10n("VoiceOver.Chat.Unknown") : a.fileName) : l10n("AudioController.voiceMessage")
 
 on describeAttachment(a) {
     attachmentLabel = join(filter([a.forwardedFrom != nil ? l10n("VoiceOver.Chat.ForwardedFrom", a.forwardedFrom) : nil, attachmentName(a)], part => part != nil), ". ")
