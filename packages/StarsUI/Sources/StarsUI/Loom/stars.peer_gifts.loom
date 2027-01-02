@@ -42,6 +42,7 @@ state data = [
 ] from gifts.inventory(peerId)
 state width = 0
 state pendingDeleteCollection = nil
+state naming = false
 state menuGiftKey = ""
 state menuGiftState = nil
 state menuCollectionId = -1
@@ -146,16 +147,24 @@ func hasCollectionRoom() = count(data.collections) < data.collectionsLimit
 func tellCollectionLimit() { ui.toast(l10n("PeerMedia.Gifts.Collection.New.Limit", data.collectionsLimit)) }
 
 on newCollection(giftKey) {
-    let answer = await ui.ask(collectionPrompt("New", ""))
-    if answer.ok {
+    if naming { return }
+    naming = true
+    var answer = nil
+    try { answer = await ui.ask(collectionPrompt("New", "")) } catch _ {}
+    naming = false
+    if answer != nil && answer.ok {
         let name = trim(answer.text ?? "")
         if name == "" { emit("newCollection", giftKey) } else { gifts.createCollection(name, giftKey) }
     }
 }
 
 on renameCollection(id, title) {
-    let answer = await ui.ask(collectionPrompt("Update", title))
-    if answer.ok {
+    if naming { return }
+    naming = true
+    var answer = nil
+    try { answer = await ui.ask(collectionPrompt("Update", title)) } catch _ {}
+    naming = false
+    if answer != nil && answer.ok {
         let name = trim(answer.text ?? "")
         if name == "" { emit("renameCollection", id, title) } else { gifts.renameCollection(id, name) }
     }

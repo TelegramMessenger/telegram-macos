@@ -237,3 +237,26 @@ test "the menu of a gift adds nothing to a full collection and still removes fro
     handle("giftMenuPicked", args: ["c:7"])
     expectCall("gifts.toggleMembership", args: [7, "old"], count: 1)
 }
+
+test "a second New collection while the name is asked does not ask or create again" {
+    scenario("slowName")
+    set(data: [...data, "collectionsLimit": 5])
+    handle("newCollection", args: [nil])
+    handle("newCollection", args: [nil])
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("gifts.createCollection", args: ["Rare", nil], count: 1)
+    advance(100)
+    expectCall("gifts.createCollection", count: 1)
+}
+
+test "a second Rename while the name is asked does not ask or rename again" {
+    scenario("slowName")
+    handle("renameCollection", args: [7, "Favourites"])
+    handle("renameCollection", args: [7, "Favourites"])
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("gifts.renameCollection", args: [7, "Rare"], count: 1)
+    advance(100)
+    expectCall("gifts.renameCollection", count: 1)
+}
