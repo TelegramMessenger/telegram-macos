@@ -434,7 +434,7 @@ final class GalleryWiringTests: OfflineWindowTests {
                 XCTAssertTrue(window.host(at: point) === caption)
                 XCTAssertTrue(window.host(at: beside) === bar)
                 window.mouseLocationOutsideOfEventStream = place
-                caption.onEmit?("captionRested", [])
+                try XCTUnwrap(caption as? LoomView).onEmit?("captionRested", [])
                 XCTAssertEqual(caption.value(of: "shown")?.asDouble, shown)
             }
             XCTAssertTrue(window.host(at: point) === bar)
