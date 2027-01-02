@@ -189,3 +189,12 @@ test "the focus ring of a recipient initial has no outer space" {
     set(peers: [["id": "7", "title": "Ann", "avatar": "", "status": "online", "active": false]])
     expect(element("initial.7").frame.x == 34)
 }
+
+test "a refused address moves the keyboard back to the address" {
+    scenario("refused")
+    set(address: "alice.ton", query: "alice.ton", amount: 10, comment: "old")
+    handle("input", args: ["address", " ton://transfer/alice.ton?jetton=token&amount=5000000000 "])
+    handle("primary")
+    expectCall("ui.shake", args: ["address"], count: 1)
+    expectCall("ui.focus", args: ["address"], count: 1)
+}
