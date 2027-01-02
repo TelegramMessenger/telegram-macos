@@ -6,7 +6,7 @@ import re
 import sys
 
 METADATA = "submodules/telegram-ios/submodules/libphonenumber/Sources"
-TABLE = "packages/Strings/Sources/PhoneNumbers/PhoneNumberTable.swift"
+TABLE = "rust/phone-numbers/src/table.rs"
 FIELDS = ("nationalPrefixForParsing", "nationalPrefixTransformRule", "preferredExtnPrefix", "leadingDigits", "sameMobileAndFixedLinePattern")
 KINDS = ("premiumRate", "tollFree", "sharedCost", "voip", "personalNumber", "pager", "uan", "voicemail", "fixedLine", "mobile")
 
@@ -230,13 +230,14 @@ def row(regions):
         re.compile(pattern)
         require(len(branches(pattern)) == 1, f"{name}: a format has alternatives")
         fields += [leading, pattern, template]
-    require(not any(";" in field or '"#' in field for field in fields), f"{name}: a field holds the separator")
+    require(not any(";" in field or '"' in field for field in fields), f"{name}: a field holds the separator")
+    require(not any(re.search(r"\)[*{]", field) for field in fields), f"{name}: a group is repeated")
     return ";".join(fields)
 
 
-def render(codes):
-    rows = "".join(f'    {code}: #"{row(regions)}"#,\n' for code, regions in codes.items())
-    return f"let phoneNumberTable: [Int: String] = [\n{rows}]\n"
+def render(rows):
+    lines = "".join(f'    ({code}, r"{text}"),\n' for code, text in rows.items())
+    return f"#[rustfmt::skip]\npub(crate) static ROWS: &[(u16, &str)] = &[\n{lines}];\n"
 
 
 def main():
@@ -250,17 +251,17 @@ def main():
     if not folder.is_dir():
         sys.exit(f"phone-numbers: {folder} is missing: git submodule update --init -- submodules/telegram-ios, or use --metadata")
     try:
-        codes = read_metadata(folder)
-        text = render(codes).encode()
+        rows = {code: row(regions) for code, regions in read_metadata(folder).items()}
+        text = render(rows).encode()
     except (MetadataError, OSError, UnicodeError, re.error) as error:
         sys.exit(f"phone-numbers: {error}")
     if options.check:
         if not table.is_file() or table.read_bytes() != text:
             sys.exit(f"phone-numbers: {TABLE} is out of date, run the same command without --check")
-        print(f"{TABLE} is up to date: {len(codes)} calling codes")
+        print(f"{TABLE} is up to date: {len(rows)} calling codes")
         return
     table.write_bytes(text)
-    print(f"wrote {TABLE}: {len(codes)} calling codes")
+    print(f"wrote {TABLE}: {len(rows)} calling codes")
 
 
 if __name__ == "__main__":

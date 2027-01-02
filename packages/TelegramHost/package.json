@@ -10,7 +10,7 @@
     "LICENSE-ffmpeg-formats.txt": "../PlatformServices/LICENSE-ffmpeg.txt",
     "LICENSE-libwebp.txt": "../PlatformServices/LICENSE-libwebp.txt",
     "LICENSE-nanosvg.txt": "../Svg/LICENSE-nanosvg.txt",
-    "LICENSE-libphonenumber.txt": "../Strings/Sources/PhoneNumbers/LICENSE",
+    "LICENSE-libphonenumber.txt": "../../rust/phone-numbers/LICENSE",
     "LICENSE-WebRTC.txt": "../../submodules/tg_owt/LICENSE",
     "LICENSE-tgcalls.txt": "../../submodules/tgcalls/LICENSE",
     "LICENSE-tlottie.txt": "../../submodules/tlottie/LICENSE",

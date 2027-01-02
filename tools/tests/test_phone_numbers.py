@@ -15,12 +15,13 @@ spec = importlib.util.spec_from_loader(loader.name, loader)
 tool = importlib.util.module_from_spec(spec)
 loader.exec_module(tool)
 
-EXPECTED = r'''let phoneNumberTable: [Int: String] = [
-    7: #"RU/80\d{8}|9\d{9}/KZ/7\d*;8;;[789]\d{9};;;(\d{3})(\d{3})(\d{4});$1 $2-$3"#,
-    54: #"AR;0(?:11)?(15)?;9;;;1;(\d{2})(\d{4})(\d{4});$1 $2-$3;9;(9)(\d{2})(\d{4})(\d{4});$2 15-$3-$4"#,
-    99: #"AA/1\d{7}|2\d{7}|(?=(?:[0-5]\d{7})$)(?:6\d{7}|7\d{7})/BB/(?:8|9[01])\d*;0|9(?:1)?;;[0-5]\d{7};;;(\d{4})(\d{4});$1-$2"#,
-    800: #"001;;;; ext ;;(\d{4})(\d{4});$1 $2"#,
-]
+EXPECTED = r'''#[rustfmt::skip]
+pub(crate) static ROWS: &[(u16, &str)] = &[
+    (7, r"RU/80\d{8}|9\d{9}/KZ/7\d*;8;;[789]\d{9};;;(\d{3})(\d{3})(\d{4});$1 $2-$3"),
+    (54, r"AR;0(?:11)?(15)?;9;;;1;(\d{2})(\d{4})(\d{4});$1 $2-$3;9;(9)(\d{2})(\d{4})(\d{4});$2 15-$3-$4"),
+    (99, r"AA/1\d{7}|2\d{7}|(?=(?:[0-5]\d{7})$)(?:6\d{7}|7\d{7})/BB/(?:8|9[01])\d*;0|9(?:1)?;;[0-5]\d{7};;;(\d{4})(\d{4});$1-$2"),
+    (800, r"001;;;; ext ;;(\d{4})(\d{4});$1 $2"),
+];
 '''
 
 
@@ -113,6 +114,7 @@ class PhoneNumbersTests(unittest.TestCase):
             "tollFree has numbers of an impossible length": {"RU": REGIONS["RU"].replace(quoted(r"\d{8,11}"), quoted(r"\d{9}"), 1)},
             "the general pattern has numbers of an impossible length": {"RU": region("RU", r"\d{7}", [], mobile=r"9\d{8}")},
             "a format has alternatives": {"800": region("800", r"\d{8}", [([], r"(\d{4})|(\d{5})", "$1")])},
+            "a group is repeated": {"800": region("800", r"\d{8}", [(["(?:1){2}"], r"(\d{8})", "$1")])},
             "unknown prefix rule": {"AR": region("AR", r"\d{8}", [], prefix="0(1)?(2)?", rule="9$1")},
             "a field holds the separator": {"800": region("800", r"\d{8}", [([], r"(\d{8})", "$1;")])},
             "a pattern holds the separator": {"KZ": region("KZ", r"7\d{9}", [], leading="7/8")},

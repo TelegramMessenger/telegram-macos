@@ -4,7 +4,7 @@ Phone number metadata and parsing rules of Google libphonenumber
 Copyright (C) 2009 The Libphonenumber Authors
 Copyright (c) 2015 ohtalk.me. All rights reserved. (Objective-C port, libPhoneNumber-iOS)
 
-PhoneNumberTable.swift is a shortened form of the metadata in NBMetadataCore.m
+src/table.rs is a shortened form of the metadata in NBMetadataCore.m
 and NBMetadataCoreMapper.m, as shipped in the telegram-ios submodule
 (submodules/libphonenumber). It keeps only what is needed to parse a number, to
 write it in the international format and to find its region, and merges the

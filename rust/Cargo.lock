@@ -972,6 +972,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-phone-numbers"
+version = "0.1.0"
+dependencies = [
+ "telegram-characters",
+]
+
+[[package]]
 name = "telegram-photo-editing"
 version = "0.1.0"
 
@@ -1177,6 +1184,7 @@ dependencies = [
  "telegram-password-key",
  "telegram-pdf",
  "telegram-pdf-writer",
+ "telegram-phone-numbers",
  "telegram-photo-editing",
  "telegram-picture-filters",
  "telegram-pixel-buffer",

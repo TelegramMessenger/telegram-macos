@@ -1,8 +1,8 @@
 mod story;
 
 use crate::{
-    call_rules as call, group_call_rules as group_call, model_rules as model, models, preview_ranges as preview, wallet_rules as wallet, widget_priority,
-    widget_recovery,
+    call_rules as call, group_call_rules as group_call, model_rules as model, models, phone_numbers, preview_ranges as preview, wallet_rules as wallet,
+    widget_priority, widget_recovery,
 };
 use code_highlight::{Recovery, check_counted_reply};
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
@@ -55,6 +55,7 @@ pub fn rules(id: u64, input: &[u8]) -> LoomBridgeAnswer {
         [operation @ 75..=78, message @ ..] => bytes(|| call::answer(*operation, message)),
         [operation @ 79..=89, message @ ..] => bytes(|| group_call::answer(*operation, message)),
         [90, edit @ ..] => bytes(|| story::answer(edit)),
+        [91, action, text @ ..] if id == 0 => bytes(|| phone_numbers::answer(*action, text)),
         _ => bytes(|| None),
     }
 }

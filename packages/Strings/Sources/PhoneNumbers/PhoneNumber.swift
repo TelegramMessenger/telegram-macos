@@ -1,36 +1,28 @@
-import Foundation
+import TelegramRust
 
 public struct PhoneNumber {
     public let callingCode: Int
-    private let plan: PhoneNumberPlan
-    private let national: String
-    private let extensionDigits: String?
+    public let international: String
+    public let regionCode: String?
 
     public init?(_ text: String) {
-        guard let dialled = DialledText("+" + text), dialled.digits.count > 2, dialled.digits.first != "0" else { return nil }
-        let codes = (1...3).lazy.compactMap { Int(dialled.digits.prefix($0)) }
-        guard let code = codes.first(where: { phoneNumberTable[$0] != nil }), let plan = PhoneNumberPlan.plan(for: code) else { return nil }
-        let rest = String(dialled.digits.dropFirst(String(code).count))
-        guard rest.count > 1 else { return nil }
-        let national = plan.withoutNationalPrefix(rest)
-        guard (2...16).contains(national.count) else { return nil }
-        self.callingCode = code
-        self.plan = plan
-        self.national = Self.withSingleLeadingZero(national)
-        self.extensionDigits = dialled.extensionDigits
+        var answer = TelegramRustReader(Self.answer(.read, text) ?? [])
+        guard let code = answer.u32(), let international = answer.string(), let region = answer.string() else { return nil }
+        callingCode = Int(code)
+        self.international = international
+        regionCode = region.isEmpty ? nil : region
     }
 
-    public var international: String {
-        return "+\(callingCode) " + plan.formatted(national) + (extensionDigits.map { plan.extensionLabel + $0 } ?? "")
+    public static func withDigitsAsTyped(_ text: String) -> String {
+        return answer(.show, text).map { String(decoding: $0, as: UTF8.self) } ?? text
     }
 
-    public var regionCode: String? {
-        return plan.regionCode(for: national)
+    private enum Action: UInt8 {
+        case read, show
     }
 
-    private static func withSingleLeadingZero(_ national: String) -> String {
-        guard national.hasPrefix("0") else { return national }
-        let significant = national.drop { $0 == "0" }
-        return "0" + (significant.isEmpty ? "0" : significant)
+    private static func answer(_ action: Action, _ text: String) -> [UInt8]? {
+        let input = [91, action.rawValue] + text.utf8
+        return telegram_helper_rules(0, input, input.count).bytes
     }
 }
