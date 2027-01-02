@@ -50,10 +50,10 @@ a<script>1</scripé>hidden</script>b|a b|0
 a<scripture>x</scripture>b|a x b|0
 
 [entities]
-  <p>😀&nbsp;Բարև</p>\n\t<p>&lt;b&gt; &quot;&#39;&copy;</p>|😀 Բարև <b> "'&copy;|0
+  <p>😀&nbsp;Բարև</p>\n\t<p>&lt;b&gt; &quot;&#39;&copy;</p>|😀 Բարև <b> "'©|0
 &amp;lt;b&amp;gt;|&lt;b&gt;|0
  \n<p> </p>||0
-&amp;amp; &amp;nbsp; &amp;quot; &amp;#39; &#039; &GT;|&amp; &nbsp; &quot; &#39; &#039; &GT;|0
+&amp;amp; &amp;nbsp; &amp;quot; &amp;#39; &#039; &GT;|&amp; &nbsp; &quot; &#39; ' >|0
 &amp;́ &lt;️ &amp;🏽 &quot;‍ &nbsp;ः &lt;|&amp;́ &lt;️ &amp;🏽 "‍ <|0
 a&nbsp;́b &lt;̸ &amp;|a&nbsp;́b &lt;̸ &|0
 
