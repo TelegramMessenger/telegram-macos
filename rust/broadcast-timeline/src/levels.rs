@@ -4,7 +4,7 @@ const OBSERVED_PARTS: usize = 10;
 const VIDEO_SEEDS: [f64; 3] = [300_000.0, 1_000_000.0, 3_300_000.0];
 const AUDIO_SEED: f64 = 100_000.0;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Quality {
     Thumbnail,
     Medium,
@@ -19,7 +19,7 @@ pub enum BitrateKey {
 }
 
 impl BitrateKey {
-    fn index(self) -> usize {
+    pub fn index(self) -> usize {
         match self {
             Self::Audio => 0,
             Self::Video(quality) => 1 + quality as usize,
