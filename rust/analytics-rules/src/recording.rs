@@ -4,6 +4,7 @@
 //! The answer is the new state and the effects in the order the caller applies them.
 
 use crate::Reader;
+use crate::journey::{self, DISCARD, Effects, GRANT};
 
 const ATTEMPT: u8 = 1;
 const RECORDING: u8 = 2;
@@ -20,53 +21,8 @@ const REVIEWED: u8 = 4;
 const TRIM_PENDING: u8 = 8;
 const ONE_TIME: u8 = 16;
 
-const SET: u8 = 1;
-const STEP: u8 = 2;
-const FINISH: u8 = 3;
-const DISCARD: u8 = 4;
-const GRANT: u8 = 5;
-
 const SCHEDULE: [&str; 2] = ["open_schedule", "cancel_schedule"];
 const CONFIRMATION: [&str; 2] = ["open_confirmation", "cancel_confirmation"];
-
-#[derive(Default)]
-struct Effects(Vec<u8>);
-
-impl Effects {
-    fn text(&mut self, text: &str) {
-        self.0.push(text.len() as u8);
-        self.0.extend_from_slice(text.as_bytes());
-    }
-
-    fn set_text(&mut self, key: &str, value: &str) {
-        self.0.push(SET);
-        self.text(key);
-        self.0.push(2);
-        self.text(value);
-    }
-
-    fn set_flag(&mut self, key: &str, value: Option<bool>) {
-        self.0.push(SET);
-        self.text(key);
-        self.0.push(value.map_or(0, |_| 1));
-        self.0.extend(value.map(u8::from));
-    }
-
-    fn step(&mut self, step: &str) {
-        self.0.push(STEP);
-        self.text(step);
-    }
-
-    fn finish(&mut self, outcome: &str) {
-        self.0.push(FINISH);
-        self.text(outcome);
-    }
-
-    fn end(&mut self, step: &str, outcome: &str) {
-        self.step(step);
-        self.finish(outcome);
-    }
-}
 
 #[derive(Clone, Copy)]
 struct Journey {
@@ -261,35 +217,27 @@ impl Journey {
     }
 }
 
-pub(crate) fn answer(mut reader: Reader) -> Option<Vec<u8>> {
-    let length = usize::from(reader.byte()?);
-    let state = reader.take(length)?;
-    let event = reader.byte()?;
-    let mut effects = Effects::default();
-    let state = match *state {
-        // A journey that hasn't started, or has ended, only starts.
-        [] if event == 0 => {
-            let (voice, locked) = (reader.byte()? != 0, reader.byte()? != 0);
-            Some(Journey { stage: ATTEMPT, flags: (u8::from(voice) * VOICE) | (u8::from(locked) * LOCKED) })
-        }
-        [] => {
-            reader.0 = &[];
-            None
-        }
-        [stage @ ATTEMPT..=SUBMITTING_TEXT, flags] => {
-            let mut journey = Journey { stage, flags };
-            journey.apply(event, &mut reader, &mut effects)?;
-            Some(journey)
-        }
-        _ => return None,
-    };
-    reader.end()?;
-    let mut answer = match state {
-        Some(journey) => vec![2, journey.stage, journey.flags],
-        None => vec![0],
-    };
-    answer.append(&mut effects.0);
-    Some(answer)
+pub(crate) fn answer(reader: Reader) -> Option<Vec<u8>> {
+    journey::answer(reader, |state, event, reader, effects| {
+        let journey = match *state {
+            // A journey that hasn't started, or has ended, only starts.
+            [] if event == 0 => {
+                let (voice, locked) = (reader.byte()? != 0, reader.byte()? != 0);
+                Journey { stage: ATTEMPT, flags: (u8::from(voice) * VOICE) | (u8::from(locked) * LOCKED) }
+            }
+            [] => {
+                reader.0 = &[];
+                return Some(Vec::new());
+            }
+            [stage @ ATTEMPT..=SUBMITTING_TEXT, flags] => {
+                let mut journey = Journey { stage, flags };
+                journey.apply(event, reader, effects)?;
+                journey
+            }
+            _ => return None,
+        };
+        Some(vec![journey.stage, journey.flags])
+    })
 }
 
 #[cfg(test)]

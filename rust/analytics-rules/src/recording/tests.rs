@@ -1,5 +1,6 @@
 use super::*;
 use crate::answer as ask;
+use crate::journey::tests::{describe, text};
 
 /// The state after the events, and the effects of the last one as readable text.
 fn run(voice: bool, locked: bool, events: &[&[u8]]) -> (Vec<u8>, String) {
@@ -16,45 +17,6 @@ fn run(voice: bool, locked: bool, events: &[&[u8]]) -> (Vec<u8>, String) {
         last = describe(&reply[1 + length..]);
     }
     (state, last)
-}
-
-fn describe(mut bytes: &[u8]) -> String {
-    fn byte(bytes: &mut &[u8]) -> u8 {
-        let (first, rest) = bytes.split_first().unwrap();
-        *bytes = rest;
-        *first
-    }
-    fn name<'a>(bytes: &mut &'a [u8]) -> &'a str {
-        let length = usize::from(byte(bytes));
-        let (name, rest) = bytes.split_at(length);
-        *bytes = rest;
-        std::str::from_utf8(name).unwrap()
-    }
-    let mut out = Vec::new();
-    while !bytes.is_empty() {
-        out.push(match byte(&mut bytes) {
-            SET => {
-                let key = name(&mut bytes);
-                match byte(&mut bytes) {
-                    0 => format!("{key}=nil"),
-                    1 => format!("{key}={}", byte(&mut bytes)),
-                    _ => format!("{key}={}", name(&mut bytes)),
-                }
-            }
-            STEP => name(&mut bytes).to_owned(),
-            FINISH => format!("!{}", name(&mut bytes)),
-            DISCARD => "discard".to_owned(),
-            _ => format!("granted {}", byte(&mut bytes)),
-        });
-    }
-    out.join(" ")
-}
-
-fn text(event: u8, text: &str) -> Vec<u8> {
-    let mut message = vec![event];
-    message.extend_from_slice(&(text.len() as u32).to_le_bytes());
-    message.extend_from_slice(text.as_bytes());
-    message
 }
 
 fn last(voice: bool, events: &[&[u8]]) -> String {
