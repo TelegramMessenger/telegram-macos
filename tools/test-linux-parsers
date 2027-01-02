@@ -201,6 +201,8 @@ SUITES = [
     {"crate": "news-changes", "suite": "telegram-news-changes", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "instant-page-source", "suite": "telegram-instant-page-source", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "export-text", "suite": "telegram-export-text", "submodules": ["packages/Loom", "submodules/tlottie"]},
+    {"crate": "speech-routing", "suite": "telegram-speech-routing", "submodules": ["packages/Loom", "submodules/tlottie"]},
+    {"crate": "speech-features", "suite": "telegram-speech-features", "submodules": ["packages/Loom", "submodules/tlottie"]},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
