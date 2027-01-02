@@ -85,3 +85,20 @@ test "an over-limit link name moves the keyboard back to the name" {
     expectCall("ui.focus", args: ["name"], count: 1)
     expectCall("ui.done", count: 0)
 }
+
+test "the link name counter counts only saved UTF-16 units" {
+    handle("appear")
+    set(name: "  " + padEnd("", 19, "a") + " ")
+    expect(regexFindAll(element("").text, "-?[0-9]+") == [])
+    set(name: " " + padEnd("", 20, "a"))
+    expect(regexFindAll(element("").text, "-?[0-9]+") == ["12"])
+    set(name: " " + padEnd("", 28, "a") + " 🌙 ")
+    expect(regexFindAll(element("").text, "-?[0-9]+") == ["1"])
+    set(name: " " + padEnd("", 29, "a") + " 🌙 ")
+    expect(regexFindAll(element("").text, "-?[0-9]+") == [])
+    set(name: " " + padEnd("", 30, "a") + " 🌙 ")
+    expect(regexFindAll(element("").text, "-?[0-9]+") == ["-1"])
+    handle("primary")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("ui.done", count: 0)
+}

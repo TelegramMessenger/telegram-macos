@@ -222,3 +222,20 @@ test "a refused album title moves the keyboard back to the title" {
     expectCall("ui.focus", args: ["name"], count: 2)
     expectCall("ui.publish", count: 0)
 }
+
+test "the album name counter counts only saved UTF-16 units" {
+    handle("appear")
+    set(name: "  " + padEnd("", 9, "a") + " ")
+    expect(regexFindAll(element("").text, "-?[0-9]+") == [])
+    set(name: " " + padEnd("", 10, "a"))
+    expect(regexFindAll(element("").text, "-?[0-9]+") == ["6"])
+    set(name: " " + padEnd("", 12, "a") + " 🌙 ")
+    expect(regexFindAll(element("").text, "-?[0-9]+") == ["1"])
+    set(name: " " + padEnd("", 13, "a") + " 🌙 ")
+    expect(regexFindAll(element("").text, "-?[0-9]+") == [])
+    set(name: " " + padEnd("", 14, "a") + " 🌙 ")
+    expect(regexFindAll(element("").text, "-?[0-9]+") == ["-1"])
+    tap("primary")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("ui.publish", count: 0)
+}
