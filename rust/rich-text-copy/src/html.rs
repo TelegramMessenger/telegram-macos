@@ -95,35 +95,52 @@ impl Html {
         self.open = marks;
     }
 
-    pub fn push(&mut self, c: char) {
-        if c == '\n' {
-            if !self.broken {
-                if self.held {
-                    self.out.push_str(self.line_break);
-                }
-                self.held = true;
-                self.ends_text = !self.empty || (self.open[0] == Some(FLOW) && self.ends_text);
-            }
-            self.empty = true;
-        } else {
+    #[inline]
+    pub fn push_newline(&mut self) {
+        if !self.broken {
             if self.held {
                 self.out.push_str(self.line_break);
-                self.held = false;
             }
-            self.empty = false;
-            self.block_has_text = true;
-            match c {
-                '&' => self.out.push_str("&amp;"),
-                '<' => self.out.push_str("&lt;"),
-                '>' => self.out.push_str("&gt;"),
-                '"' => self.out.push_str("&quot;"),
-                _ => self.out.push(c),
-            }
+            self.held = true;
+            self.ends_text = !self.empty || (self.open[0] == Some(FLOW) && self.ends_text);
         }
+        self.empty = true;
         self.broken = false;
     }
 
+    #[inline]
+    fn start_text(&mut self) {
+        if self.held {
+            self.out.push_str(self.line_break);
+            self.held = false;
+        }
+        self.empty = false;
+        self.block_has_text = true;
+        self.broken = false;
+    }
+
+    #[inline]
+    pub fn push_escape(&mut self, byte: u8) {
+        self.start_text();
+        let escaped = match byte {
+            b'&' => "&amp;",
+            b'<' => "&lt;",
+            b'>' => "&gt;",
+            b'"' => "&quot;",
+            _ => return,
+        };
+        self.out.push_str(escaped);
+    }
+
+    #[inline]
+    pub fn push_ascii(&mut self, byte: u8) {
+        self.start_text();
+        self.out.push(byte as char);
+    }
+
+    #[inline]
     pub fn plain(&mut self, text: &str) {
+        self.start_text();
         self.out.push_str(text);
     }
 
