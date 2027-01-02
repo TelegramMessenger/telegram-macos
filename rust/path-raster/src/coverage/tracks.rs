@@ -55,16 +55,35 @@ impl Track {
         for edge in &edges[done..] {
             let (first, end) = (line, ((edge.last - start) as usize).min(to));
             let ends = if let Some(column) = column.as_deref_mut() {
-                while line < end {
-                    let mut places = [0.0; STEP];
-                    places.copy_from_slice(&heights[line & 63..][..STEP]);
-                    for place in &mut places {
-                        *place = edge.crossing(*place, width);
+                if edge.slope == 0.0 {
+                    let x = edge.crossing(heights[first], width);
+                    column[first..end].fill(x);
+                    [x, x]
+                } else {
+                    let x0 = edge.crossing(heights[first], width);
+                    let x1 = edge.crossing(heights[end - 1], width);
+                    let inside = x0 > 0.0 && x0 < width && x1 > 0.0 && x1 < width;
+                    if inside {
+                        while line < end {
+                            let h = &heights[line & 63..][..STEP];
+                            let dst = &mut column[line..line + STEP];
+                            for k in 0..STEP {
+                                dst[k] = edge.crossing_unclamped(h[k]);
+                            }
+                            line += STEP;
+                        }
+                    } else {
+                        while line < end {
+                            let h = &heights[line & 63..][..STEP];
+                            let dst = &mut column[line..line + STEP];
+                            for k in 0..STEP {
+                                dst[k] = edge.crossing(h[k], width);
+                            }
+                            line += STEP;
+                        }
                     }
-                    column[line..line + STEP].copy_from_slice(&places);
-                    line += STEP;
+                    [x0, x1]
                 }
-                [column[first], column[end - 1]]
             } else {
                 [edge.crossing(heights[first], width), edge.crossing(heights[end - 1], width)]
             };
