@@ -170,7 +170,7 @@ impl<'a> WindowsBitmap<'a> {
         if bits <= 8 {
             let mut tones: Vec<[u8; 4]> =
                 palette.chunks_exact(entry).take(colors).map(|color| [color[0], color[1], color[2], 255]).collect();
-            tones.resize(1 << bits, [0; 4]);
+            tones.resize(1 << bits, [0, 0, 0, 255]);
             format = Format::Tones { packed: (bits < 8 && !is_packed).then(|| PackedTones::new(&tones, bits)), tones };
         }
         Some(Self {
@@ -243,11 +243,10 @@ impl<'a> WindowsBitmap<'a> {
             }
             let row = if self.is_top_down { y } else { self.height - 1 - y };
             let row = &self.pixels[row * self.row_bytes..][..self.row_bytes];
-            let mut is_valid = true;
             part.paint(0..self.width, y, |output| match painter {
-                None => is_valid = self.paint(row, output, uses_alpha, premultiplied),
+                None => self.paint(row, output, uses_alpha, premultiplied),
                 Some(painter) => {
-                    is_valid = self.paint(row, output, uses_alpha, |pixel| pixel);
+                    self.paint(row, output, uses_alpha, |pixel| pixel);
                     let output = output.as_chunks_mut().0;
                     painter.paint(output);
                     for pixel in output {
@@ -255,20 +254,16 @@ impl<'a> WindowsBitmap<'a> {
                     }
                 }
             });
-            is_valid.then_some(())?;
         }
         Some(())
     }
 
-    fn paint(&self, row: &[u8], output: &mut [u8], uses_alpha: bool, finish: impl Fn([u8; 4]) -> [u8; 4]) -> bool {
+    fn paint(&self, row: &[u8], output: &mut [u8], uses_alpha: bool, finish: impl Fn([u8; 4]) -> [u8; 4]) {
         match &self.format {
-            Format::Tones { tones, packed } => {
-                match packed {
-                    Some(packed) => packed.paint(row, output),
-                    None => each(row, output, |[index]| tones[usize::from(index)]),
-                }
-                return is_opaque(output);
-            }
+            Format::Tones { tones, packed } => match packed {
+                Some(packed) => packed.paint(row, output),
+                None => each(row, output, |[index]| tones[usize::from(index)]),
+            },
             Format::Fields(fields) if self.bits == 16 => {
                 each(row, output, |pixel| finish(fields.color(u32::from(u16::from_le_bytes(pixel)))));
             }
@@ -287,7 +282,6 @@ impl<'a> WindowsBitmap<'a> {
             Format::Rgba if uses_alpha => each(row, output, finish),
             Format::Rgba => each(row, output, |[blue, green, red, _]| [blue, green, red, 255]),
         }
-        true
     }
 
     fn draw_packed(&self, part: &mut Part, line: &mut [u8], poll: &Poll, painter: Option<&Painter>) -> Option<()> {
@@ -301,16 +295,14 @@ impl<'a> WindowsBitmap<'a> {
             if y.is_multiple_of(POLL_ROWS) {
                 poll.go_on()?;
             }
-            let mut is_valid = true;
             part.paint(0..self.width, self.height - 1 - y, |output| {
                 each(line, output, |[index]| tones[usize::from(index)]);
-                is_valid = is_opaque(output);
                 if let Some(painter) = painter {
                     painter.paint(output.as_chunks_mut().0);
                 }
             });
             line.fill(0);
-            is_valid.then_some(())
+            Some(())
         };
         loop {
             steps += 1;
@@ -431,10 +423,6 @@ fn each<const SIZE: usize>(row: &[u8], output: &mut [u8], color: impl Fn([u8; SI
     for (pixel, output) in row.as_chunks().0.iter().zip(output.as_chunks_mut().0) {
         *output = color(*pixel);
     }
-}
-
-fn is_opaque(output: &[u8]) -> bool {
-    output.as_chunks::<4>().0.iter().fold(255, |alpha, pixel| alpha & pixel[3]) == 255
 }
 
 #[inline(always)]
