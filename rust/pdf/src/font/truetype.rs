@@ -130,11 +130,13 @@ impl Shapes<'_> {
             size: embedded.then_some(self.glyf.len()),
         };
         let mut contours = Contours::new();
-        let whole = outlines.outline(glyph, room, &mut contours, |start, size| {
-            let end = start.checked_add(size)?;
-            self.glyf.get(start..if embedded { end.min(self.glyf.len()) } else { end })
-        });
-        if !embedded && !whole {
+        if embedded {
+            outlines.outline_in_any_order(glyph, room, &mut contours, |start, size| {
+                self.glyf.get(start..start.checked_add(size)?.min(self.glyf.len()))
+            });
+        } else if !outlines
+            .outline(glyph, room, &mut contours, |start, size| self.glyf.get(start..start.checked_add(size)?))
+        {
             return Contours::new();
         }
         contours
