@@ -1441,6 +1441,15 @@ test "View channel uses the profile inset for a row without an icon" {
     expect(!call("stackedField", [["profileStyle": true]]) || element("profileMediaLabel:27").frame.x == 23)
 }
 
+test "Leave and Report of a channel stand like the rows of its media" {
+    set(rows: [["id": 42, "media": "peerinfo-row:42", "height": 90, "card": ["key": "c/", "width": 400, "rows": [
+        ["id": "leave", "contactMode": 25, "position": "first", "name": "Leave channel", "index": 0],
+        ["id": "report", "contactMode": 26, "position": "last", "name": "Report", "index": 1]
+    ]]]])
+    expect(call("infoCardHeight", [rows[0].card]) == 90)
+    expect(element("report").frame.y - element("leave").frame.y == 38)
+}
+
 test "Profile media directory rows dispatch distinct grid modes" {
     set(rows: [["id": 42, "media": "peerinfo-row:42", "height": 100,
         "directory": ["rows": [["id": 10, "total": 12], ["id": 11, "total": 6]], "rowHeight": 42, "inset": 8, "bot": false]]])
