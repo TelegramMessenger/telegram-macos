@@ -6171,9 +6171,16 @@
     "ProfileFileTile": {
       "family": "profile", "version": 1, "protected": false,
       "summary": "The picture of a shared file that has no preview: the icon of its kind",
-      "parameters": ["id", "name", "thumb"],
+      "parameters": ["id", "name", "thumb", "state = \"\"", "progress = 0"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "id: \"1\", name: \"Report.pdf\", thumb: \"\""
+    },
+    "ProfileFileText": {
+      "family": "profile", "version": 1, "protected": false,
+      "summary": "The name, the size and the date of a shared file, each on its own line. Used when fileRowDate is 1.",
+      "parameters": ["id", "title", "size", "date"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "id: \"1\", title: \"Report.pdf\", size: \"1.5 MB\", date: \"Jan 1, 2027\""
     },
     "ProfileMediaLoading": {
       "family": "profile", "version": 1, "protected": false,

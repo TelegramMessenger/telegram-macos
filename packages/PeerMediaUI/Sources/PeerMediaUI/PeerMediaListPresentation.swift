@@ -152,9 +152,7 @@ final class PeerMediaListPresentation {
         case .Local?: fields["status"] = .string("local")
         case .Remote?: fields["status"] = .string("remote")
         case .Paused?: fields["status"] = .string("paused")
-        case let .Fetching(_, progress)?:
-            fields["status"] = .string("fetching")
-            fields["progress"] = .double(Double(progress))
+        case let .Fetching(_, progress)?: (fields["status"], fields["progress"]) = (.string("fetching"), .double(Double(progress)))
         case nil: break
         }
 
@@ -176,6 +174,7 @@ final class PeerMediaListPresentation {
             }
         case .music:
             let placeholder = profile == nil ? theme.icons[.playerMusicPlaceholder] : nil
+            fields["covered"] = .bool(!file.previewRepresentations.isEmpty)
             if let resource = peerMediaMusicArtworkResource(file) {
                 let reference = peerMediaMusicArtworkReference(file, message: EngineMessage(message), resource: resource)
                 fields["thumb"] = .string(store(id, .init(media: file, dimensions: CGSize(width: 40, height: 40), placeholder: placeholder, signal: { [account = context.account] scale in

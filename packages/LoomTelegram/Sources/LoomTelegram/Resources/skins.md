@@ -106,6 +106,7 @@ The integer keys in `style.tokens` follow these ranges.
 | fileRowTop | 0–20 | Space above the picture, 12 by default |
 | fileRowBottom | 0–20 | Space below the picture, 12 by default |
 | fileRowTitleTop | 0–12 | Distance of the name from the top of the picture, 2 by default |
+| fileRowDate | 0–1 | Write a shared file with `ProfileFileText`, where the date has a line of its own (1), or with the size and the date in one line under the name (0, the default) |
 | memberRowHeight | 48–80 | Height of a member in the profile of a group, 64 by default |
 | memberPhoto | 32–56 | Picture of that member, 51 by default |
 | memberRowInset | 8–28 | Space at both sides of that row, 20 by default |
