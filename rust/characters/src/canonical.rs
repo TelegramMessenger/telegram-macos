@@ -2,15 +2,13 @@ use crate::clusters::{combining_class, joins_the_last};
 use crate::decompositions::DECOMPOSITIONS;
 use crate::properties::RANGES;
 use std::borrow::Cow;
-use std::collections::HashMap;
-use std::hash::BuildHasherDefault;
-use std::sync::LazyLock;
 
 const SYLLABLES: u32 = 0xAC00;
 const LEADING: u32 = 0x1100;
 const VOWELS: u32 = 0x1161;
 const TRAILING: u32 = 0x11A7;
 
+#[inline]
 fn syllable(value: u32) -> Option<[u32; 3]> {
     let index = value.checked_sub(SYLLABLES).filter(|&index| index < 11_172)?;
     Some([LEADING + index / 588, VOWELS + index % 588 / 28, TRAILING + index % 28])
@@ -21,6 +19,7 @@ const DECOMP_FAST_AFTER: usize = 0x2000;
 static CHANGED: [u64; PLAIN_AFTER / 64] = changed();
 static NEEDS_COMPOSE: [u64; PLAIN_AFTER / 64] = needs_compose_table();
 static DECOMP_INDEX: [u16; DECOMP_FAST_AFTER] = decomp_index();
+static COMPOSITE_TABLE: [u16; 4096] = composite_table();
 
 const fn is_never_composed_code(value: u32) -> bool {
     matches!(
@@ -89,6 +88,7 @@ const fn follows_a_part_code(value: u32) -> bool {
         && matches!(RANGES[lo].2, Property::Extend | Property::Joiner | Property::Spacing)
 }
 
+#[inline]
 const fn hash_bytes(bytes: &[u8]) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     let mut i = 0;
@@ -99,6 +99,7 @@ const fn hash_bytes(bytes: &[u8]) -> u64 {
     hash
 }
 
+#[inline]
 const fn same_bytes(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         return false;
@@ -111,6 +112,29 @@ const fn same_bytes(a: &[u8], b: &[u8]) -> bool {
         i += 1;
     }
     true
+}
+
+const fn composite_table() -> [u16; 4096] {
+    let mut table = [0u16; 4096];
+    let mut index = 0;
+    while index < DECOMPOSITIONS.len() {
+        let (whole, parts) = DECOMPOSITIONS[index];
+        if !is_never_composed_code(whole) {
+            let bytes = parts.as_bytes();
+            let mut slot = (hash_bytes(bytes) as usize) & 4095;
+            while table[slot] != 0 {
+                if same_bytes(DECOMPOSITIONS[table[slot] as usize - 1].1.as_bytes(), bytes) {
+                    break;
+                }
+                slot = (slot + 1) & 4095;
+            }
+            if table[slot] == 0 {
+                table[slot] = (index + 1) as u16;
+            }
+        }
+        index += 1;
+    }
+    table
 }
 
 const fn lookup_composite(table: &[u16; 4096], prefix: &[u8]) -> u32 {
@@ -186,26 +210,13 @@ const fn is_nfc_self_entry(table: &[u16; 4096], whole: u32, bytes: &[u8]) -> boo
 const fn needs_compose_table() -> [u64; PLAIN_AFTER / 64] {
     use crate::clusters::Property;
     let mut needs = [0u64; PLAIN_AFTER / 64];
-    let mut table = [0u16; 4096];
+    let table = composite_table();
     let mut index = 0;
     while index < DECOMPOSITIONS.len() {
-        let (whole, parts) = DECOMPOSITIONS[index];
+        let whole = DECOMPOSITIONS[index].0;
         if (whole as usize) < PLAIN_AFTER {
             let v = whole as usize;
             needs[v / 64] |= 1 << (v % 64);
-        }
-        if !is_never_composed_code(whole) {
-            let bytes = parts.as_bytes();
-            let mut slot = (hash_bytes(bytes) as usize) & 4095;
-            while table[slot] != 0 {
-                if same_bytes(DECOMPOSITIONS[table[slot] as usize - 1].1.as_bytes(), bytes) {
-                    break;
-                }
-                slot = (slot + 1) & 4095;
-            }
-            if table[slot] == 0 {
-                table[slot] = (index + 1) as u16;
-            }
         }
         index += 1;
     }
@@ -263,14 +274,98 @@ fn decomposition(value: u32) -> Option<&'static str> {
     }
 }
 
-#[inline]
-fn needs_compose(character: char) -> bool {
-    let value = character as usize;
-    if value < PLAIN_AFTER {
-        (NEEDS_COMPOSE[value / 64] >> (value % 64)) & 1 != 0
+#[inline(always)]
+fn needs_compose_code(value: u32) -> bool {
+    let index = value as usize;
+    if index < PLAIN_AFTER {
+        (NEEDS_COMPOSE[index / 64] >> (index % 64)) & 1 != 0
     } else {
-        follows_a_part(character)
+        char::from_u32(value).is_some_and(follows_a_part)
     }
+}
+
+#[inline]
+fn skip_ascii(bytes: &[u8], mut i: usize) -> usize {
+    while let Some(chunk) = bytes[i..].first_chunk::<8>() {
+        if u64::from_ne_bytes(*chunk) & 0x8080_8080_8080_8080 != 0 {
+            break;
+        }
+        i += 8;
+    }
+    while i < bytes.len() && bytes[i] < 0x80 {
+        i += 1;
+    }
+    i
+}
+
+#[inline]
+fn first_non_plain(bytes: &[u8]) -> Option<(usize, u32, usize)> {
+    let mut i = 0;
+    while let Some(rest) = bytes.get(i..) {
+        let (code, len) = match *rest {
+            [..0x80, ..] => {
+                i += 1;
+                if bytes.get(i).is_some_and(|&b| b < 0x80) {
+                    i = skip_ascii(bytes, i);
+                }
+                continue;
+            }
+            [b0 @ ..=0xDF, b1, ..] => ((((b0 & 0x1F) as u32) << 6) | (b1 & 0x3F) as u32, 2),
+            [b0 @ ..=0xEF, b1, b2, ..] => {
+                (((b0 & 0x0F) as u32) << 12 | ((b1 & 0x3F) as u32) << 6 | (b2 & 0x3F) as u32, 3)
+            }
+            [b0, b1, b2, b3, ..] => (
+                ((b0 & 0x07) as u32) << 18
+                    | ((b1 & 0x3F) as u32) << 12
+                    | ((b2 & 0x3F) as u32) << 6
+                    | (b3 & 0x3F) as u32,
+                4,
+            ),
+            _ => return None,
+        };
+        if (code as usize) < PLAIN_AFTER && (CHANGED[code as usize / 64] >> (code as usize % 64)) & 1 != 0 {
+            return Some((i, code, len));
+        }
+        i += len;
+    }
+    None
+}
+
+#[inline]
+fn first_needs_compose(bytes: &[u8]) -> Option<(usize, usize)> {
+    let mut i = 0;
+    let mut prev = 0;
+    while let Some(rest) = bytes.get(i..) {
+        let (code, len) = match *rest {
+            [..0x80, ..] => {
+                prev = i;
+                i += 1;
+                if bytes.get(i).is_some_and(|&b| b < 0x80) {
+                    i = skip_ascii(bytes, i);
+                    prev = i - 1;
+                }
+                continue;
+            }
+            [b0 @ ..=0xDF, b1, ..] => ((((b0 & 0x1F) as u32) << 6) | (b1 & 0x3F) as u32, 2),
+            [b0 @ ..=0xEF, b1, b2, ..] => {
+                (((b0 & 0x0F) as u32) << 12 | ((b1 & 0x3F) as u32) << 6 | (b2 & 0x3F) as u32, 3)
+            }
+            [b0, b1, b2, b3, ..] => (
+                ((b0 & 0x07) as u32) << 18
+                    | ((b1 & 0x3F) as u32) << 12
+                    | ((b2 & 0x3F) as u32) << 6
+                    | (b3 & 0x3F) as u32,
+                4,
+            ),
+            _ => return None,
+        };
+        if needs_compose_code(code) {
+            return Some((prev, i));
+        }
+        prev = i;
+        i += len;
+    }
+    None
 }
 
 const fn changed() -> [u64; PLAIN_AFTER / 64] {
@@ -305,96 +400,129 @@ pub(crate) fn is_plain(character: char) -> bool {
     CHANGED.get(value / 64).is_none_or(|changed| changed >> (value % 64) & 1 == 0)
 }
 
-struct Letters {
-    text: String,
-    marks: Vec<(u8, char)>,
+#[inline]
+fn sort_marks(text: &mut String, marks: &mut Vec<(u8, char)>) {
+    if !marks.is_empty() {
+        if marks.len() > 1 {
+            marks.sort_by_key(|mark| mark.0);
+        }
+        text.extend(marks.drain(..).map(|mark| mark.1));
+    }
 }
 
-impl Letters {
-    fn sort_marks(&mut self) {
-        if !self.marks.is_empty() {
-            self.marks.sort_by_key(|mark| mark.0);
-            self.text.extend(self.marks.drain(..).map(|mark| mark.1));
-        }
+#[inline]
+fn push_mark_or_char(text: &mut String, marks: &mut Vec<(u8, char)>, character: char) {
+    let class = combining_class(character);
+    if class == 0 {
+        sort_marks(text, marks);
+        text.push(character);
+    } else {
+        marks.push((class, character));
     }
+}
 
-    fn push(&mut self, character: char) {
-        let class = combining_class(character);
-        if class == 0 {
-            self.sort_marks();
-            self.text.push(character);
-        } else {
-            self.marks.push((class, character));
+#[inline]
+fn push_decomposed(text: &mut String, marks: &mut Vec<(u8, char)>, value: u32) {
+    if let Some(parts) = syllable(value) {
+        sort_marks(text, marks);
+        for part in parts {
+            if part != TRAILING
+                && let Some(ch) = char::from_u32(part)
+            {
+                text.push(ch);
+            }
         }
-    }
-    #[inline]
-    fn push_decomposed(&mut self, character: char) {
-        let value = u32::from(character);
-        if let Some(parts) = syllable(value) {
-            self.sort_marks();
-            let parts = parts.into_iter().filter(|&part| part != TRAILING);
-            self.text.extend(parts.filter_map(char::from_u32));
-        } else if let Some(parts) = decomposition(value) {
-            parts.chars().for_each(|part| self.push(part));
-        } else {
-            self.push(character);
+    } else if let Some(parts) = decomposition(value) {
+        for part in parts.chars() {
+            push_mark_or_char(text, marks, part);
         }
+    } else if let Some(character) = char::from_u32(value) {
+        push_mark_or_char(text, marks, character);
     }
+}
+
+fn canonical_from(
+    text: &str,
+    out: &mut String,
+    marks: &mut Vec<(u8, char)>,
+    first_hit: usize,
+    first_code: u32,
+    first_len: usize,
+) {
+    out.clear();
+    out.push_str(&text[..first_hit]);
+    marks.clear();
+    push_decomposed(out, marks, first_code);
+    let bytes = text.as_bytes();
+    let mut i = first_hit + first_len;
+    let mut copied = i;
+    while let Some(rest) = bytes.get(i..) {
+        let (code, len) = match *rest {
+            [..0x80, ..] => {
+                let mut next = i + 1;
+                if bytes.get(next).is_some_and(|&b| b < 0x80) {
+                    next = skip_ascii(bytes, next);
+                }
+                sort_marks(out, marks);
+                out.push_str(&text[copied..next]);
+                i = next;
+                copied = next;
+                continue;
+            }
+            [b0 @ ..=0xDF, b1, ..] => ((((b0 & 0x1F) as u32) << 6) | (b1 & 0x3F) as u32, 2),
+            [b0 @ ..=0xEF, b1, b2, ..] => {
+                (((b0 & 0x0F) as u32) << 12 | ((b1 & 0x3F) as u32) << 6 | (b2 & 0x3F) as u32, 3)
+            }
+            [b0, b1, b2, b3, ..] => (
+                ((b0 & 0x07) as u32) << 18
+                    | ((b1 & 0x3F) as u32) << 12
+                    | ((b2 & 0x3F) as u32) << 6
+                    | (b3 & 0x3F) as u32,
+                4,
+            ),
+            _ => break,
+        };
+        if (code as usize) < PLAIN_AFTER && (CHANGED[code as usize / 64] >> (code as usize % 64)) & 1 != 0 {
+            if copied < i {
+                sort_marks(out, marks);
+                out.push_str(&text[copied..i]);
+            }
+            push_decomposed(out, marks, code);
+            copied = i + len;
+        }
+        i += len;
+    }
+    sort_marks(out, marks);
+    out.push_str(&text[copied..]);
 }
 
 pub fn canonical(text: &str) -> Cow<'_, str> {
-    if text.is_ascii() || text.chars().all(is_plain) {
+    let Some((hit, code, len)) = first_non_plain(text.as_bytes()) else {
         return text.into();
-    }
-    let mut letters = Letters { text: String::with_capacity(text.len()), marks: Vec::new() };
-    let mut copied = 0;
-    for (start, character) in text.char_indices().filter(|(_, character)| !is_plain(*character)) {
-        if copied < start {
-            letters.sort_marks();
-            letters.text.push_str(&text[copied..start]);
+    };
+    let mut out = String::with_capacity(text.len());
+    let mut marks = Vec::new();
+    canonical_from(text, &mut out, &mut marks, hit, code, len);
+    out.into()
+}
+
+#[inline]
+fn composite_bytes(parts: &[u8]) -> Option<char> {
+    let mut slot = (hash_bytes(parts) as usize) & 4095;
+    loop {
+        let entry_idx = COMPOSITE_TABLE[slot];
+        if entry_idx == 0 {
+            return None;
         }
-        copied = start + character.len_utf8();
-        letters.push_decomposed(character);
-    }
-    letters.sort_marks();
-    letters.text.push_str(&text[copied..]);
-    letters.text.into()
-}
-
-fn is_never_composed(character: char) -> bool {
-    is_never_composed_code(u32::from(character))
-}
-
-#[derive(Default)]
-struct PartsHasher(u64);
-
-impl std::hash::Hasher for PartsHasher {
-    #[inline]
-    fn write(&mut self, bytes: &[u8]) {
-        for &byte in bytes {
-            self.0 = (self.0.rotate_left(5) ^ u64::from(byte)).wrapping_mul(0x51_7c_c1_b7_27_22_0a_95);
+        let entry = DECOMPOSITIONS[entry_idx as usize - 1];
+        if entry.1.as_bytes() == parts {
+            return char::from_u32(entry.0);
         }
-    }
-
-    #[inline]
-    fn finish(&self) -> u64 {
-        self.0 ^ self.0 >> 32
+        slot = (slot + 1) & 4095;
     }
 }
 
-fn composite(parts: &str) -> Option<char> {
-    static BY_PARTS: LazyLock<HashMap<&'static str, char, BuildHasherDefault<PartsHasher>>> = LazyLock::new(|| {
-        let mut wholes = HashMap::with_capacity_and_hasher(DECOMPOSITIONS.len(), BuildHasherDefault::default());
-        for &(whole, parts) in &DECOMPOSITIONS {
-            if let Some(whole) = char::from_u32(whole).filter(|&whole| !is_never_composed(whole)) {
-                wholes.entry(parts).or_insert(whole);
-            }
-        }
-        wholes
-    });
-    BY_PARTS.get(parts).copied()
-}
-
+#[inline]
 fn composed_syllable(first: char, second: char) -> Option<char> {
     let (first, second) = (u32::from(first), u32::from(second));
     if let (Some(leading @ ..19), Some(vowel @ ..21)) = (first.checked_sub(LEADING), second.checked_sub(VOWELS)) {
@@ -410,75 +538,130 @@ pub fn follows_a_part(character: char) -> bool {
 }
 
 pub fn composed(text: &str) -> Cow<'_, str> {
-    if text.is_ascii() {
+    let bytes = text.as_bytes();
+    let Some((first_from, first_hit)) = first_needs_compose(bytes) else {
         return text.into();
-    }
-    let mut rest = text;
-    while let Some(start) = rest.as_bytes().iter().position(|byte| !byte.is_ascii()) {
-        let end = rest.as_bytes()[start..].iter().position(u8::is_ascii).map_or(rest.len(), |n| start + n);
-        if rest[start..end].chars().any(needs_compose) {
-            let mut result = String::with_capacity(text.len());
-            let from = start.saturating_sub(1);
-            let prefix = text.len() - rest.len();
-            result.push_str(&text[..prefix + from]);
-            compose(&rest[from..end], &mut result);
-            compose_rest(&rest[end..], &mut result);
-            return result.into();
+    };
+    let mut result = String::with_capacity(text.len());
+    let mut scratch = String::new();
+    let mut decomp_marks = Vec::new();
+    let mut marks = String::new();
+    let mut parts_heap = String::new();
+    result.push_str(&text[..first_from]);
+    let mut from = first_from;
+    let mut cursor = first_hit;
+    loop {
+        let mut end = cursor;
+        while end < bytes.len() && bytes[end] >= 0x80 {
+            end += 1;
         }
-        rest = &rest[end..];
+        compose_segment(&text[from..end], &mut result, &mut scratch, &mut decomp_marks, &mut marks, &mut parts_heap);
+        let Some((rel_from, rel_hit)) = first_needs_compose(&bytes[end..]) else {
+            result.push_str(&text[end..]);
+            return result.into();
+        };
+        result.push_str(&text[end..end + rel_from]);
+        from = end + rel_from;
+        cursor = end + rel_hit;
     }
-    text.into()
 }
 
-fn compose_rest(mut rest: &str, result: &mut String) {
-    while let Some(start) = rest.as_bytes().iter().position(|byte| !byte.is_ascii()) {
-        let end = rest.as_bytes()[start..].iter().position(u8::is_ascii).map_or(rest.len(), |n| start + n);
-        let from = start.saturating_sub(1);
-        result.push_str(&rest[..from]);
-        compose(&rest[from..end], result);
-        rest = &rest[end..];
-    }
-    result.push_str(rest);
-}
-
-fn compose(text: &str, result: &mut String) {
-    if !text.chars().any(needs_compose) {
-        result.push_str(text);
-        return;
-    }
-    let (mut parts, mut marks) = (String::new(), String::new());
-    let (mut starter, mut last_class) = (None, 0);
-    for character in canonical(text).chars() {
+#[inline]
+fn compose_segment(
+    text: &str,
+    result: &mut String,
+    scratch: &mut String,
+    decomp_marks: &mut Vec<(u8, char)>,
+    marks: &mut String,
+    parts_heap: &mut String,
+) {
+    let source = if let Some((hit, code, len)) = first_non_plain(text.as_bytes()) {
+        canonical_from(text, scratch, decomp_marks, hit, code, len);
+        scratch.as_str()
+    } else {
+        text
+    };
+    marks.clear();
+    let mut parts_buf = [0u8; 16];
+    let mut parts_len = 0usize;
+    let mut using_heap = false;
+    let mut starter = None;
+    let mut last_class = 0u8;
+    for character in source.chars() {
         let class = if character.is_ascii() { 0 } else { combining_class(character) };
         if let Some(first) = starter.filter(|_| marks.is_empty() || last_class < class)
             && follows_a_part(character)
         {
-            if parts.is_empty() {
-                parts.push(first);
+            if let Some(whole) = composed_syllable(first, character) {
+                starter = Some(whole);
+                continue;
             }
-            let count = parts.len();
-            parts.push(character);
-            let whole = composed_syllable(first, character).or_else(|| composite(&parts));
+            let whole = if !using_heap {
+                let mut saved_len = parts_len;
+                let mut ok = true;
+                if saved_len == 0 {
+                    let fl = first.len_utf8();
+                    if fl <= parts_buf.len() {
+                        first.encode_utf8(&mut parts_buf[..fl]);
+                        saved_len = fl;
+                    } else {
+                        ok = false;
+                    }
+                }
+                let cl = character.len_utf8();
+                if ok && saved_len + cl <= parts_buf.len() {
+                    character.encode_utf8(&mut parts_buf[saved_len..saved_len + cl]);
+                    let new_len = saved_len + cl;
+                    let found = composite_bytes(&parts_buf[..new_len]);
+                    if found.is_some() {
+                        parts_len = new_len;
+                    }
+                    found
+                } else {
+                    parts_heap.clear();
+                    if parts_len == 0 {
+                        parts_heap.push(first);
+                    } else if let Ok(existing) = std::str::from_utf8(&parts_buf[..parts_len]) {
+                        parts_heap.push_str(existing);
+                    }
+                    let count = parts_heap.len();
+                    parts_heap.push(character);
+                    using_heap = true;
+                    let found = composite_bytes(parts_heap.as_bytes());
+                    if found.is_none() {
+                        parts_heap.truncate(count);
+                    }
+                    found
+                }
+            } else {
+                let count = parts_heap.len();
+                parts_heap.push(character);
+                let found = composite_bytes(parts_heap.as_bytes());
+                if found.is_none() {
+                    parts_heap.truncate(count);
+                }
+                found
+            };
             if whole.is_some() {
                 starter = whole;
                 continue;
             }
-            parts.truncate(count);
         }
         if class == 0 {
             result.extend(starter.replace(character));
             if !marks.is_empty() {
-                result.push_str(&marks);
+                result.push_str(marks);
                 marks.clear();
             }
-            parts.clear();
+            parts_len = 0;
+            using_heap = false;
         } else {
             marks.push(character);
         }
         last_class = class;
     }
     result.extend(starter);
-    result.push_str(&marks);
+    result.push_str(marks);
 }
 
 fn first_part(character: char) -> Option<char> {
