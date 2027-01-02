@@ -1,11 +1,10 @@
 import Foundation
 import PlatformServices
-#if canImport(PlatformTestSupport)
+#if MEDIA_CONTROLS_ONLY && canImport(PlatformTestSupport)
 import PlatformTestSupport
 #endif
 import XCTest
 #if MEDIA_CONTROLS_ONLY
-import PlatformTestSupport
 @testable import MediaPlaybackControls
 #else
 import AccountTestSupport

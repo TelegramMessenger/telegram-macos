@@ -231,7 +231,7 @@ component AudioRow(b, row = nil, now = nil, x = nil, hovered = false, ins = 0, u
         }
         content
         for m in b.marks key m.n {
-            MessageMark(m: m, motion: transcriptMotion)
+            MessageMark(m: m, motion: transcriptMotion, selected: !b.pill && x && x.ck && x.ck.s == true)
         }
         for m in b.media key m.s {
             Media(m.s).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y)

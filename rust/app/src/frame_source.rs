@@ -2,7 +2,7 @@ use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::sync::{Mutex, PoisonError};
 use telegram_frame_source::{
     Action, ChargeKind, ColorValue, Descriptor, FailureReason, FrameCache, FrameSource,
-    RenderPolicy, Reply, SourceKind, StepOutput, mirror_rows_bgra,
+    RenderPolicy, Reply, SourceKind, StepOutput, error_outcome, mirror_rows_bgra,
 };
 
 struct WireReader<'a>(&'a [u8]);
@@ -423,6 +423,13 @@ fn dispatch(source: &mut FrameSource, input: &[u8]) -> Option<Vec<u8>> {
             let step = source.frames_with_mode(request, &key, first, count, step_by, width, height, true);
             Some(encode_step(source, step))
         }
+        16 => {
+            let [code, open @ (0 | 1), live @ (0 | 1), terminal @ (0 | 1)] = reader.0 else {
+                return None;
+            };
+            let (reason, retryable, drop) = error_outcome(*code, *open == 1, *live == 1, *terminal == 1)?;
+            Some(vec![reason as u8, u8::from(retryable), u8::from(drop)])
+        }
         18 => {
             let key = reader.string()?;
             reader.finish()?;
@@ -840,6 +847,10 @@ mod tests {
         assert!(run(handle, &[99]).is_none());
         assert!(run(handle, &[2, 0, 0, 0, 5, b'a']).is_none());
         assert!(run(0, &[2, 0, 0, 0, 0]).is_none());
+        assert_eq!(run(handle, &[16, 1, 1, 1, 0]), Some(vec![4, 1, 1]));
+        for input in [&[16, 1, 1, 1][..], &[16, 1, 1, 1, 0, 0], &[16, 7, 0, 1, 0], &[16, 1, 2, 1, 0], &[16, 1, 1, 1, 2]] {
+            assert!(run(handle, input).is_none(), "{input:?}");
+        }
     }
 
     #[test]

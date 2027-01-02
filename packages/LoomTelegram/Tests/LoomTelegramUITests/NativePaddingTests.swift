@@ -21,10 +21,10 @@ final class NativePaddingTests: WindowTestCase {
         })
     }
 
-    private func makeView(_ source: String, width: CGFloat = 400, height: CGFloat = 300, made: @escaping (PaddedNative) -> Void) throws -> LoomView {
+    private func makeView(_ source: String, width: CGFloat = 400, height: CGFloat = 300, made: @escaping (PaddedNative) -> Void) throws -> any LoomPageView {
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
         let context = context(made)
-        let view = LoomView(document: try Document(data: doc.encoded()), context: context, frame: CGRect(x: 0, y: 0, width: width, height: height), trust: .app)
+        let view = LoomPlatformView.openPage(document: try Document(data: doc.encoded()), context: context, frame: CGRect(x: 0, y: 0, width: width, height: height), trust: .app)
         view.media = { e, _ in
             let n = PaddedNative(.media)
             made(n)
@@ -34,16 +34,16 @@ final class NativePaddingTests: WindowTestCase {
         return mountTestView(view, windows: &windows)
     }
 
-    private func element(_ view: LoomView, _ kind: NodeKind) throws -> Element {
-        if kind == .scroll { return view.runtime.root.kind == kind ? view.runtime.root : try firstElement(view, kind) }
-        return try XCTUnwrap(view.element(id: kind == .media ? "card" : "tabs"))
+    private func element(_ view: any LoomPageView, _ kind: NodeKind) throws -> Element {
+        if kind == .scroll { return try firstElement(view, kind) }
+        return try XCTUnwrap(view.element(withId: kind == .media ? "card" : "tabs"))
     }
 
-    private func assertInset(_ view: LoomView, _ natives: [PaddedNative], file: StaticString = #filePath, line: UInt = #line) throws {
+    private func assertInset(_ view: any LoomPageView, _ natives: [PaddedNative], file: StaticString = #filePath, line: UInt = #line) throws {
         for kind in [NodeKind.media, .segments] {
             let e = try element(view, kind)
             let native = try XCTUnwrap(natives.last { $0.kind == kind }, file: file, line: line)
-            let rect = try XCTUnwrap(view.rustPage?.frame(of: e.style.id))
+            let rect = try XCTUnwrap(view.pageRect(id: e.style.id, layoutOnly: true))
             let content = CGRect(x: rect.minX + 20, y: rect.minY, width: rect.width - 40, height: rect.height)
             let placed = try XCTUnwrap(native.view.superview, file: file, line: line).convert(native.view.frame, to: view)
             XCTAssertEqual(placed.minX, content.minX, accuracy: 0.5, "\(kind) left", file: file, line: line)
@@ -54,7 +54,7 @@ final class NativePaddingTests: WindowTestCase {
         }
     }
 
-    private func placed(_ native: PaddedNative, in view: LoomView) throws -> CGRect {
+    private func placed(_ native: PaddedNative, in view: any LoomPageView) throws -> CGRect {
         try XCTUnwrap(native.view.superview).convert(native.view.frame, to: view)
     }
 
@@ -74,7 +74,7 @@ final class NativePaddingTests: WindowTestCase {
             VStack(spacing: 0) { Segments(titles: ["A", "B"], selected: 0).fillWidth().id("tabs") }.padding(h: 20)
         }
         """, prelude: LoomPrelude.telegram).encoded())
-        view.trust = .user
+        view.runtime.trust = .user
         view.update(context: context(made), document: reloaded)
         let drained = expectation(description: "drain")
         DispatchQueue.main.async {
@@ -83,7 +83,7 @@ final class NativePaddingTests: WindowTestCase {
         wait(for: [drained], timeout: 5)
         for kind in [NodeKind.media, .segments] {
             let e = try element(view, kind)
-            let rect = try XCTUnwrap(view.rustPage?.frame(of: e.style.id))
+            let rect = try XCTUnwrap(view.pageRect(id: e.style.id, layoutOnly: true))
             XCTAssertEqual(rect.minX, 20, accuracy: 0.5, "\(kind) layout")
             XCTAssertEqual(rect.width, 360, accuracy: 0.5, "\(kind) layout")
             let frame = try placed(try XCTUnwrap(natives.last { $0.kind == kind }), in: view)

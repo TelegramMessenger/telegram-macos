@@ -40,6 +40,17 @@ final class SettingsUpdateTests: XCTestCase {
         return { XCTAssertEqual(stored(key), EnginePreferencesEntry(second(first(initial))), line: line) }
     }
 
+    func testStoredQRLoginTypeDefaultsToDisabled() {
+        let accounts = app()
+        for (value, expected) in [("primary", QRLoginType.primary), ("secondary", .secondary), ("disabled", .disabled), ("unknown", .disabled)] {
+            var configuration = AppConfiguration.defaultValue
+            configuration.data = .dictionary(["qr_login_code": .string(value)])
+            _ = answers(of: accounts.updateSetting(AppKeys.appConfiguration, default: AppConfiguration.defaultValue) { _ in configuration })
+            let observed = answers(of: unauthorizedConfiguration(accountManager: accounts) |> take(1))
+            XCTAssertEqual(observed.first?.qr, expected)
+        }
+    }
+
     func testASettingOfTheAppStartsWithItsDefaultAndKeepsEveryOther() {
         let accounts = app()
         let stored: (EngineRawValueBoxKey) -> EnginePreferencesEntry? = { [self] key in answers(of: accounts.transaction { $0.getSharedData(key) }).first ?? nil }

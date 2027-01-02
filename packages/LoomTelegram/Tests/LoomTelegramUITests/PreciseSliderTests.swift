@@ -5,9 +5,9 @@ import XCTest
 import LoomTelegram
 
 final class PreciseSliderTests: WindowTestCase {
-    private func makeView(_ source: String) throws -> LoomView { try mountTitled(testView(source, 401)) }
+    private func makeView(_ source: String) throws -> any LoomPageView { try mountTitled(testView(source, 401)) }
 
-    private func mouse(_ type: NSEvent.EventType, _ view: LoomView, _ e: Element, at fraction: CGFloat) -> NSEvent {
+    private func mouse(_ type: NSEvent.EventType, _ view: any LoomPageView, _ e: Element, at fraction: CGFloat) -> NSEvent {
         let r = view.rect(of: e)
         let p = view.convert(NSPoint(x: r.minX + r.width * fraction, y: r.midY), to: nil)
         return NSEvent.mouseEvent(with: type, location: p, modifierFlags: [], timestamp: 0, windowNumber: view.window!.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
@@ -18,8 +18,9 @@ final class PreciseSliderTests: WindowTestCase {
     func testLinearSliderLaysOutLikeLinearProgressControl() throws {
         let view = try makeView("VStack { Slider(0.37, lineWidth: 3).id(\"slider\").frame(height: 20).fillWidth() }.padding(h: 20)")
         for scale in [2.0, 1.0] as [CGFloat] {
-            view.setDeveloperRasterScale(scale)
-            let slider = view.rect(of: try XCTUnwrap(view.element(id: "slider")))
+            let page = try XCTUnwrap(view as? LoomMacPageView)
+            if page.prepareScale(.init(percent: 100, backing: scale)) { page.renderAtNewScale() }
+            let slider = view.rect(of: try XCTUnwrap(view.element(withId: "slider")))
             let layer = try sliderPaint(view)
             let ink = try XCTUnwrap(layer.track.sublayers?.last)
             XCTAssertEqual(layer.knob.contentsScale, scale)
@@ -68,7 +69,7 @@ final class PreciseSliderTests: WindowTestCase {
 
     func testClickChangesNothingUntilTheMouseMovesAndReleaseCommits() throws {
         let view = try makeView("state got = []\nVStack { Slider(0.5, lineWidth: 3).frame(height: 20).fillWidth().id(\"target\").onChange { got.append(newValue) } }.padding(h: 20)")
-        let slider = try XCTUnwrap(view.element(id: "target"))
+        let slider = try XCTUnwrap(view.element(withId: "target"))
         func got() -> [Double] { (view.value(of: "got")?.asList ?? []).compactMap { $0.asDouble } }
         view.mouseDown(with: mouse(.leftMouseDown, view, slider, at: 0.1))
         view.updateNow()
@@ -155,7 +156,7 @@ final class PreciseSliderTests: WindowTestCase {
 
     func testKnobBitmapsAreBounded() throws {
         let view = try makeView("state ink = \"#000000\"\nVStack { Slider(0.5, lineWidth: 3).borderColor(ink).foreground(\"#ffffff\").frame(height: 20).fillWidth().id(\"slider\") }")
-        view.setDeveloperRasterScale(2)
+        _ = try XCTUnwrap(view as? LoomMacPageView).prepareScale(.init(percent: 100, backing: 2))
         func image(_ i: Int) throws -> AnyObject {
             view.setAndUpdate("ink", .string(String(format: "#%06x", UInt32(i))))
             return try XCTUnwrap(sliderPaint(view).knob.contents) as AnyObject
@@ -169,9 +170,9 @@ final class PreciseSliderTests: WindowTestCase {
 
     func testPooledLayersTakeTheNewBackingScale() throws {
         let view = try makeView("VStack { Text(\"a\").id(\"caption\"); Slider(0.5, lineWidth: 3).frame(height: 20).fillWidth().id(\"slider\") }")
-        view.setDeveloperRasterScale(2)
+        _ = try XCTUnwrap(view as? LoomMacPageView).prepareScale(.init(percent: 100, backing: 2))
         XCTAssertEqual(try sliderPaint(view).knob.contentsScale, 2)
-        view.setDeveloperRasterScale(1)
+        _ = try XCTUnwrap(view as? LoomMacPageView).prepareScale(.init(percent: 100, backing: 1))
         for id in ["caption", "slider"] {
             let layers = paintLayers(view, id)
             XCTAssertFalse(layers.isEmpty)
@@ -180,7 +181,7 @@ final class PreciseSliderTests: WindowTestCase {
     }
 
     func testRowAndItsAccessibilityActionsAreFreedWithTheView() throws {
-        weak var weakView: LoomView?
+        weak var weakView: (any LoomPageView)?
         var actions: [NSAccessibilityCustomAction] = []
         try autoreleasepool {
             let view = try testView("Screen { Card { PreciseSliderRow(value: 0.25, id: \"p\", markers: [\"1\", \"9\"], showValue: \"25\", editable: true) } }", 400, 200)

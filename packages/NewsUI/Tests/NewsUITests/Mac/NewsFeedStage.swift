@@ -4,16 +4,16 @@ import LoomCore
 import XCTest
 
 final class NewsFeedStage {
-    let view: LoomView
+    let view: any LoomPageView
     private let window: NSWindow
     private var clock: TimeInterval = 0
 
     init(document: Document, context: LoomUIContext, size: CGSize) {
-        LoomView.framesIgnoreOcclusion = true
+        LoomPlatformView.framesIgnoreOcclusion = true
         let frame = NSRect(origin: .zero, size: size)
         window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        view = LoomView(document: document, frame: frame, native: context, trust: .app)
+        view = LoomPlatformView.openPage(document: document, frame: frame, native: context, trust: .app)
         window.contentView?.addSubview(view)
     }
 

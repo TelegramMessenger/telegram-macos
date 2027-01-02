@@ -101,7 +101,7 @@ impl<'a> Files<'a> {
 
     pub fn referenced(&mut self, name: &str, symbols: &mut Symbols) -> Result<Option<(Layer, String)>, Error> {
         let layer = if let Some((package, member)) = name.strip_suffix(']').and_then(|path| path.split_once('['))
-            && package.ends_with(".usdz")
+            && package.as_bytes().last_chunk::<5>().is_some_and(|suffix| suffix.eq_ignore_ascii_case(b".usdz"))
         {
             self.member(package, member, symbols)
         } else {

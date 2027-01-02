@@ -187,7 +187,7 @@ final class CanvasMediaBlockTests: AppKitTestCase {
         XCTAssertNil(surface.view.hitTest(NSMakePoint(120, 120)))
 
         let (vh, _) = seeded()
-        vh.mediaBlockViewProvider = hostedBlocks { _, _, _, w in TestHostView(frame: NSMakeRect(0, 0, w, 80)) }
+        vh.mediaBlockViewProvider = { _, _, _, w in TestHostView(frame: NSMakeRect(0, 0, w, 80)) }
         vh.setCaret(global: vh.boxes[0].textStart + vh.boxes[0].textLength)
         vh.insertMediaBlock(kind: .file, mediaID: "m1"); vh.layoutSubtreeIfNeeded()
         XCTAssertEqual(vh.mediaBlockViews.count, 1)

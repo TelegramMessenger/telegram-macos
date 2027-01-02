@@ -6,6 +6,7 @@ meta pixelSnap = false
 state blocks = []
 state icons = ["quote": ["w": 0, "h": 0], "copy": ["w": 0, "h": 0]]
 state size = [0, 0]
+state radius = 3
 
 func blockFill(block) = block.fill ?? color(block.code ? (block.tertiary ?? block.main) : block.main, opacity: block.code ? 0.25 : 0.1)
 
@@ -30,11 +31,13 @@ func headerTitleY(header) {
 
 func copyIconX(block, icon) = block.width - icon.w - 3 - block.x
 
+func bend() = 1.34314575 * radius / 3
+
 func headerBar(width) =
-    "M0 22L0 3C0 1.34314575 1.34314575 0 3 0L\(width - 3) 0C\(width - 1.34314575) 0 \(width) 1.34314575 \(width) 3L\(width) 22Z"
+    "M0 22L0 \(radius)C0 \(bend()) \(bend()) 0 \(radius) 0L\(width - radius) 0C\(width - bend()) 0 \(width) \(bend()) \(width) \(radius)L\(width) 22Z"
 
 func stripeOutline(height) =
-    "M0 3C0 1.34314575 1.34314575 0 3 0L3 \(height)C1.34314575 \(height) 0 \(height - 1.34314575) 0 \(height - 3)Z"
+    "M0 \(radius)C0 \(bend()) \(bend()) 0 \(radius) 0L\(radius) \(height)C\(bend()) \(height) 0 \(height - bend()) 0 \(height - radius)Z"
 
 component BlockStripe(block) {
     let stripe = blockStripe(block)
@@ -51,7 +54,7 @@ component BlockStripe(block) {
 
 component CaptionBlock(block) {
     ZStack(alignment: .topLeading) {
-        InkRect(ink: blockFill(block), radius: 3).frame(width: block.width, height: block.height).pixelSnap(false)
+        InkRect(ink: blockFill(block), radius: radius).frame(width: block.width, height: block.height).pixelSnap(false)
         if !block.code {
             Glyph(name: "icon.quote", color: block.main).frame(width: icons.quote.w, height: icons.quote.h)
                 .offset(x: block.width - 4 - icons.quote.w, y: 4).pixelSnap(false)

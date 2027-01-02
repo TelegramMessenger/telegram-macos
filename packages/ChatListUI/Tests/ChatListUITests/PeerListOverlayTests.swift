@@ -6,9 +6,9 @@ import LoomUI
 @testable import ChatListUI
 
 final class PeerListOverlayTests: XCTestCase {
-    private func overlay(_ name: String) throws -> LoomView {
+    private func overlay(_ name: String) throws -> any LoomPageView {
         let document = try LoomScreenSource.bundled(id: name, bundle: .module).bundledDocument()
-        let view = LoomView(document: document, frame: CGRect(x: 0, y: 0, width: 320, height: 400), trust: .app, rendersInitially: false)
+        let view = LoomPlatformView.openPage(document: document, frame: CGRect(x: 0, y: 0, width: 320, height: 400), trust: .app, rendersInitially: false)
         view.passesThroughUnpainted = true
         view.backgroundToken = "clear"
         view.userInterfaceLayoutDirection = .leftToRight

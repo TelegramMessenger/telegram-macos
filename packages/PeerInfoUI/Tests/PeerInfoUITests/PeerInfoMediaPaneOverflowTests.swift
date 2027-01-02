@@ -48,7 +48,7 @@ final class PeerInfoMediaPaneOverflowTests: XCTestCase {
         XCTAssertEqual(paneTop, 300, accuracy: 0.5)
         let ancestors = sequence(first: block.paneView, next: { $0.superview }).prefix { $0 !== pageView }
         XCTAssertTrue(ancestors.allSatisfy { !$0.clipsContent || top($0) <= paneTop - 64 })
-        let (bar, _) = try mountedTabs(isProfileIntended: true), pages = LoomView(document: Document())
+        let (bar, _) = try mountedTabs(isProfileIntended: true), pages = LoomPlatformView.openPage(document: Document())
         bar.headerOverflow = block.headerOverflow
         pages.frame = bar.contentFrame(block.paneView.bounds)
         block.paneView.addSubview(pages)

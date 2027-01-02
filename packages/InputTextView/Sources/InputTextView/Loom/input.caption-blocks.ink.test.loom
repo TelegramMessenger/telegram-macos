@@ -30,3 +30,10 @@ test "the header title and copy icon keep their places" {
 test "the header bar rounds only its top corners" {
     expect(headerBar(100) == "M0 22L0 3C0 1.34314575 1.34314575 0 3 0L97 0C98.65685425 0 100 1.34314575 100 3L100 22Z")
 }
+
+test "a skin can round a quote more" {
+    expect(stripeOutline(40) == "M0 3C0 1.34314575 1.34314575 0 3 0L3 40C1.34314575 40 0 38.65685425 0 37Z")
+    set(radius: 5)
+    expect(stripeOutline(40) == "M0 5C0 2.23857625 2.23857625 0 5 0L5 40C2.23857625 40 0 37.76142375 0 35Z")
+    expect(headerBar(100) == "M0 22L0 5C0 2.23857625 2.23857625 0 5 0L95 0C97.76142375 0 100 2.23857625 100 5L100 22Z")
+}

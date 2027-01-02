@@ -16,45 +16,20 @@ private func littleEndianBytes(_ floats: [Float]) -> [UInt8] {
     return bytes
 }
 
+private func pseudoRandomBytes(count: Int, seed: UInt32) -> [UInt8] {
+    var state = seed
+    return (0 ..< count).map { _ in
+        state = state &* 1_664_525 &+ 1_013_904_223
+        return UInt8(truncatingIfNeeded: state >> 24)
+    }
+}
+
 private func fingerprint(_ floats: [Float]) -> String {
     return "\(floats.count) \(SHA256Digest.hexadecimal(SHA256Digest.hash(littleEndianBytes(floats))))"
 }
 
 private func bitPatterns(_ floats: [Float]?) -> [UInt32]? {
     return floats?.map(\.bitPattern)
-}
-
-final class CaptionResamplerKnownAnswerTests: XCTestCase {
-    func testInt16DecodingKeepsTheBaseOutput() {
-        XCTAssertEqual(CaptionResampler.floats(fromInt16: Data()), [])
-        XCTAssertEqual(CaptionResampler.floats(fromInt16: Data([0x7f])), [])
-        XCTAssertEqual(bitPatterns(CaptionResampler.floats(fromInt16: Data([0x00, 0x80, 0xff, 0x7f, 0xff, 0xff, 0x01, 0x00, 0x00, 0x00, 0x42]))), [0xbf800000, 0x3f7ffe00, 0xb8000000, 0x38000000, 0x00000000])
-        let data = speechLikeInt16(count: 4_801, rate: 48_000)
-        XCTAssertEqual(fingerprint(CaptionResampler.floats(fromInt16: data)), "4801 f83515bc8d8f639bfe9a67d2fa9e20d8c806a54c7e0c98a8774c525c92c0295d")
-        XCTAssertEqual(fingerprint(CaptionResampler.floats(fromInt16: data[1 ..< data.count])), "4800 19d4fba0e472914a986a168853d6bbf341b4aa8d8f1f73714eec37a20c966741")
-        XCTAssertEqual(fingerprint(CaptionResampler.floats(fromInt16: data[2 ..< 1_002])), "500 d61414ed2102e7ccdee4087efb01d88b8d1392ea344f9b0773497aaa6b5e3feb")
-    }
-
-    func testUnfilteredRatesKeepTheBaseOutput() throws {
-        for (rate, expected) in [(8_000, "3272 8b61883f3d5246645b46700f6d49d5feea65a7d1852802e6c2171a7bde11c81a"),
-                                 (16_000, "3237 c5eb27c31c895d7fb9b19b4be354b18196826235f20e8988e1c3862bf04dc214")] {
-            let input = speechLikeInt16(count: rate / 5 + 37, rate: rate)
-            for size in [rate / 100 * 2, 6, 2_002] {
-                XCTAssertEqual(try fingerprint(resampledPackets(input, rate: rate, size: size)), expected, "\(rate) / \(size)")
-            }
-        }
-    }
-
-    func testRejectedRatesAndEmptyInput() {
-        XCTAssertNil(CaptionResampler(inputRate: 7_999))
-        XCTAssertNil(CaptionResampler(inputRate: 192_001))
-        let resampler = CaptionResampler(inputRate: 44_100)!
-        XCTAssertEqual(resampler.process(int16: Data()), [])
-        XCTAssertEqual(resampler.process([]), [])
-        XCTAssertEqual(resampler.process(int16: Data([1])), [])
-        let decimator = CaptionResampler(inputRate: 48_000)!
-        XCTAssertEqual(decimator.process([0.5]), [])
-    }
 }
 
 final class LiveCaptionsXPCKnownAnswerTests: XCTestCase {

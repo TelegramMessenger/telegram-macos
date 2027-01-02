@@ -213,12 +213,12 @@ public class DocumentEditor {
     func currentModelBlocks() -> [CanvasModelBlock] { boxes.map { $0.currentModelBlock() } }
 
     func currentBlocks() -> [Block] {
-        currentModelBlocks().compactMap { if case .core(let b) = $0 { return b } else { return nil } }
+        boxes.compactMap { $0 is CaptionedMediaBlock ? nil : $0.currentBlock() }
     }
 
     public func outgoingBlocks() -> [RichTextOutgoingBlock] {
-        currentModelBlocks().compactMap { block in
-            switch block {
+        boxes.compactMap { box in
+            switch box.currentModelBlock() {
             case .core(let core):
                 return RichTextOutgoingBlock(core: core)
             case .media(let m):

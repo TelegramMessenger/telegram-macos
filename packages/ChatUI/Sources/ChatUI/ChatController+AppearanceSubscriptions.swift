@@ -25,7 +25,8 @@ extension ChatController {
                 let now = PlatformClock.now
                 if let lastSound, now - lastSound < 0.5 { return }
                 lastSound = now
-                playSoundEffect(.sent)
+                guard let url = Bundle.main.url(forResource: "sent", withExtension: "mp3") else { return }
+                Platform.current.sounds.playInterfaceEffect(contentsOf: url)
             }))
             subscriptions.add((events |> deliverOnMainQueue).start(next: { [weak self] pending in
                 guard let first = pending.first(where: \.isPendingProcessing) else { return }

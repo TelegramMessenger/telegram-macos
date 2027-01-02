@@ -33,7 +33,7 @@ final class CallCameraWiringTests: XCTestCase {
         AppHooks.install { nil }
         let layers = try XCTUnwrap(LoomScreenConfiguration.layerSources["callCamera"])
         let window = LoomViewWindow(size: CGSize(width: 200, height: 100))
-        var page: LoomView? = LoomView(document: try LoomCompiler.compile("Media(\"camera:front\").frame(width: 200, height: 100)"),
+        var page: (any LoomPageView)? = LoomPlatformView.openPage(document: try LoomCompiler.compile("Media(\"camera:front\").frame(width: 200, height: 100)"),
                                       frame: window.root.bounds, layers: layers, trust: .app)
         page?.updateNow()
         XCTAssertTrue(send == nil && shown.bounds.size == window.root.bounds.size && shown.contentsGravity == .resizeAspectFill)

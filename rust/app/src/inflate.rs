@@ -151,7 +151,7 @@ fn verify_trailer(format: Format, rest: &[u8], output: &[u8], allows_trailing: b
     }
 }
 
-fn decompress_vec(options: u64, input: &[u8]) -> Option<Vec<u8>> {
+pub fn decompress_vec(options: u64, input: &[u8]) -> Option<Vec<u8>> {
     let format_code = options & 3;
     let allows_trailing = options & 4 != 0;
     let keeps_partial = options & 8 != 0;

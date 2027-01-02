@@ -45,6 +45,7 @@ final class SkinDrawer {
     private let package: LoomSkinPackage
     private let avatars = SettingsRootImages(fallback: nil)
     private var avatarNames: [String: String] = [:]
+    private var application: LoomApplicationPage?
     private weak var drawer: LoomDrawer?
     private var picker: SettingsRootAccountPicker?
     private var peer: TelegramUser?
@@ -125,16 +126,21 @@ final class SkinDrawer {
         })
         base.libraries = libraries
         base.maximumElements = 2048
+        base.sandboxHost = .skinDrawer
+        base.measureNativeControl = nil
         base.makeNativeControl = nil
         base.nativeControls = []
         let images = LoomChainedImageSource(.matching { [weak self] in self?.avatarNames[$0] != nil }, fallback: nil) { [weak self] name, size, scale, _, update in
             guard let self, let avatar = self.avatarNames[name], size.width > 0, size.height > 0, size.width <= 120, size.height <= 120 else { return nil }
             return self.avatars.loadImage(avatar, size: size, scale: scale, update: update)
         }
-        return LoomView.openPage(id: "skin.drawer", document: document, context: base, frame: .init(x: 0, y: 0, width: width, height: height), images: images, layers: { [weak self, weak context] element in
+        let page = LoomApplicationPage(id: "skin.drawer", document: document, context: base, initialState: [:], frame: .init(x: 0, y: 0, width: width, height: height), images: images, layers: { [weak self, weak context] element in
             guard element.style.image == "skin.status", let context, let peer = self?.peer else { return nil }
             return DrawerStatus(peer, context: context, size: element.frame.size)
         }, trust: .user)
+        application = page
+        page.startSources()
+        return page.platformView
     }
 
     private func perform(_ action: String, value: String) {

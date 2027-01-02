@@ -1088,19 +1088,21 @@ component InputError(text) {
 component ErrorLabel(text, shown = true) {
     HStack(spacing: 0) { if text != "" { Text(text).font(.body).color("#ff3b30").lineLimit(1).padding(leading: 2, trailing: 2) } }.justify(.center).pixelCenter("round").fillWidth().frame(height: 16).opacity(shown ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
 }
+let themePreviewHeight = 55
+let similarChannelsLayout = 0
 component ThemeCard(id, title, image, selected = false, loading = false, platform = false, isNew = false) {
     VStack(spacing: 0, alignment: .center) {
         ZStack(alignment: .topTrailing) {
             ZStack {
                 if loading { Spinner().color(.grayIcon).padding(leading: 1, top: 1) }
-                slot preview { Image(image).frame(width: 78, height: 53) }
-            }.frame(width: 80, height: 55).background(platform ? "card" : "surface").cornerRadius(10, curve: "continuous").border(selected ? "accentSelect" : "separator", selected ? 2 : 1)
+                slot preview { Image(image).frame(width: 78, height: themePreviewHeight - 2) }
+            }.frame(width: 80, height: themePreviewHeight).background(platform ? "card" : "surface").cornerRadius(10, curve: "continuous").border(selected ? "accentSelect" : "separator", selected ? 2 : 1)
                 .pressOpacity(1).onTap { emit("open", id) }.onMenu { emit("menu", id) }.accessibility(title, role: "radioButton", value: selected).id(id)
             if isNew { Image("icon.newBadge").padding(top: 4, trailing: 4) }
         }
         Spacer()
         Text(title).font(size: 12, weight: selected ? "medium" : "regular").color(selected ? "accent" : "text").lineLimit(1).textAlign(.center).frame(minWidth: 80, maxWidth: 120)
-    }.padding(leading: 10).frame(height: 74).id("theme." + id)
+    }.padding(leading: 10).frame(height: themePreviewHeight + 19).id("theme." + id)
 }
 component ThemeStrip(themes, selected) {
     VStack(spacing: 0) {

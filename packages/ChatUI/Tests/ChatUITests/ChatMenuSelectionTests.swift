@@ -90,7 +90,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     private func withSelectableHistory(_ context: MediaModeTestContext, _ interaction: ChatInteraction, _ frame: CGRect, _ items: [HostedRowItem],
-                                       _ body: (TestWindow, ChatLoomHistoryModel, ChatLoomHistoryListHost, LoomView) throws -> Void) throws {
+                                       _ body: (TestWindow, ChatLoomHistoryModel, ChatLoomHistoryListHost, any LoomPageView) throws -> Void) throws {
         let window = UITestBootstrap.pointerWindow(size: frame.size)
         context.playbackWindow = window
         let presenter = LoomAppMenuHooks.customPresenter

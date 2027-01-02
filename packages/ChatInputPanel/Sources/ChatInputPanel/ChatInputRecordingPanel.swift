@@ -476,7 +476,7 @@ final class ChatInputRecordingPanel {
 
         let duration: Double = 0.3
         if !isVideoRecorder, !recorder.isCancelled, !isTranscribing, let overlay = overlayScreen?.presenter?.view {
-            overlayHandedOff = chatInteraction.voiceSendFlight?.launch(from: overlay) ?? false
+            overlayHandedOff = chatInteraction.voiceSendHistory?.launchVoiceSendFlight(from: overlay) ?? false
         }
 
         let hasBlob = overlayScreen != nil && !overlayHandedOff && !isTranscribing

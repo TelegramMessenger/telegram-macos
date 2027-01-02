@@ -244,6 +244,23 @@ test "the add row asks for members and a member row offers removal" {
     expect(state("peerIds") == ["100", "102"])
 }
 
+test "a smaller group limit keeps the name and members for correction before creating" {
+    set(options: ["ready": true], peerIds: ["100", "101"], name: "Team", limits: ["maxGroupMembers": 1])
+    handle("done")
+    expectCall("peers.createGroup", count: 0)
+    expectCall("ui.info", count: 1)
+    expect(!creating && name == "Team" && peerIds == ["100", "101"])
+    handle("memberMenu", args: ["100"])
+    handle("done")
+    expectCall("peers.createGroup", args: ["Team", ["101"], 86400, "", false, false], count: 1)
+}
+
+test "a supergroup does not use the basic group creation limit" {
+    set(options: ["ready": true], supergroup: true, peerIds: ["100", "101"], name: "Team", limits: ["maxGroupMembers": 1])
+    handle("done")
+    expectCall("peers.createGroup", args: ["Team", ["100", "101"], 86400, "", false, true], count: 1)
+}
+
 test "adding members obeys the group limit in the picker, in the list and on create" {
     set(options: ["ready": true], limits: ["maxGroupMembers": 2, "maxSupergroupMembers": 200000], peerIds: ["100"], name: "Team")
     expect(element("add").exists)

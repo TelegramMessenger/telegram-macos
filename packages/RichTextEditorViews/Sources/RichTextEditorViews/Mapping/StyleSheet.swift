@@ -6,8 +6,6 @@ public struct StyleSheet {
     public init() {}
     public static let `default` = StyleSheet()
 
-    public var bodyParagraphSpacingAfter: CGFloat = 0
-
     static var codeFont: LoomFont { .monospacedSystemFont(ofSize: 14, weight: .regular) }
     static var codeLanguageFont: LoomFont { .boldSystemFont(ofSize: 12) }
     public static let listIndentStep: CGFloat = 24
@@ -27,12 +25,7 @@ public struct StyleSheet {
     }
 
     public func paragraphStyle(for style: ParagraphStyleName, attributes: ParagraphAttributes,
-                               list: ListMembership? = nil) -> PlatformParagraph {
-        paragraphStyle(for: style, attributes: attributes, list: list, truncates: false)
-    }
-
-    func paragraphStyle(for style: ParagraphStyleName, attributes: ParagraphAttributes,
-                        list: ListMembership? = nil, truncates: Bool) -> PlatformParagraph {
+                               list: ListMembership? = nil, truncates: Bool = false) -> PlatformParagraph {
         var ps = PlatformParagraph()
         ps.truncatesTail = truncates
         switch attributes.alignment {
@@ -45,7 +38,7 @@ public struct StyleSheet {
         ps.firstIndent = CGFloat(attributes.firstLineIndent)
         ps.indent = CGFloat(attributes.headIndent)
         ps.spacingBefore = CGFloat(attributes.paragraphSpacingBefore)
-        ps.spacingAfter = CGFloat(attributes.paragraphSpacingAfter) + (style == .body ? bodyParagraphSpacingAfter : 0)
+        ps.spacingAfter = CGFloat(attributes.paragraphSpacingAfter)
         ps.lineHeightMultiple = attributes.lineHeightMultiple == 1
             ? (style.editorHeadingSize == nil ? 1.10 : 1.05)
             : CGFloat(attributes.lineHeightMultiple)

@@ -26,7 +26,7 @@ pub use limits::{
 };
 pub use policy::{
     ChargeKind, FAILURES_BEFORE_POISONED, MAXIMUM_TERMINAL_PAYLOADS, POISON_BASE, POISON_LIMIT,
-    RenderPolicy, SUSPICIONS_PER_STRIKE,
+    RenderPolicy, SUSPICIONS_PER_STRIKE, error_outcome,
 };
 pub use source::{
     Action, BatchSpec, CacheReadPlan, CacheStorePlan, FailureReason, FrameSource, OpenInfo, Reply,

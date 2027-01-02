@@ -575,16 +575,15 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
             id = .chatId(item.id, item.renderedPeer.peerId, -1)
             resultKind = .chat
         case "message":
-            guard let item = messageRow(row.key, payload: payload) else { return }
+            guard let ref = payload.messagesByKey[row.key] else { return }
+            let item = makeSearchMessageRow(ref, context: context, target: target)
             resultKind = analyticsMessageResultKind
             peer = item.peer
-            messageId = item.message?.id
-            message = item.message
+            messageId = ref.message.id
+            message = ref.message
             peerId = item.peerId
             id = item.entryId
-            if let message = item.message {
-                context.engine.messages.ensureMessagesAreLocallyAvailable(messages: [.init(message)])
-            }
+            context.engine.messages.ensureMessagesAreLocallyAvailable(messages: [.init(ref.message)])
         case "peer":
             peer = loomSearch.peerForKey(row.key)
             adPeer = loomSearch.adForKey(row.key)

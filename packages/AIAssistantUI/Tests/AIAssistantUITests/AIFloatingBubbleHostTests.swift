@@ -117,7 +117,7 @@ final class AIFloatingBubbleHostTests: XCTestCase {
         for (theme, scale) in [(LoomTheme.light, CGFloat(1)), (.light, 2), (.dark, 1), (.dark, 2)] {
             let window = ScaledWindow(contentRect: square, styleMask: .borderless, backing: .buffered, defer: true)
             window.scale = scale
-            let view = LoomView(document: document, theme: theme, initialState: ["chatSurface": .bool(true)], frame: square, trust: .app)
+            let view = LoomPlatformView.openPage(document: document, context: .init(theme: theme, localize: { $0 }), initialState: ["chatSurface": .bool(true)], frame: square, trust: .app)
             view.backgroundToken = "clear"
             window.contentView?.wantsLayer = true
             window.contentView?.addSubview(view)

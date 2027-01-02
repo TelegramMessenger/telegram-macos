@@ -228,6 +228,121 @@ fn deleted_current_track_recovers_neighbor_circle_or_completes() {
 }
 
 #[test]
+fn completing_a_voice_download_restores_the_paused_position_once() {
+    let mut queue = make_queue(2, Kind::Voice, 1);
+    let open = queue.reduce(Event::Select(1), None, 0);
+    authorize_latest(&mut queue, &open.effects, true);
+    let session = queue.session();
+    queue.reduce(Event::Pause, None, 0);
+    let paused = status(0., 12., 60., 1., PlaybackStatus::Paused);
+    queue.reduce(Event::Status(paused), session, 0);
+    let progress = queue.reduce(Event::Fetching(0.75), session, 0);
+    assert_eq!(progress.effects, [Effect::Display(DisplayState::Fetching(0.75))]);
+    let prefetch = Effect::Prefetch(vec![0]);
+    assert_eq!(
+        queue.reduce(Event::Fetched, session, 0).effects,
+        [Effect::Display(paused.audio_state()), prefetch.clone()]
+    );
+    assert_eq!(queue.reduce(Event::Fetched, session, 0).effects, [prefetch.clone()]);
+    queue.reduce(Event::Fetching(0.9), session, 0);
+    queue.reduce(Event::Status(paused), session, 0);
+    assert_eq!(queue.reduce(Event::Fetched, session, 0).effects, [prefetch]);
+    queue.reduce(Event::Fetching(0.95), session, 0);
+    queue.reduce(Event::Select(0), None, 0);
+    assert!(!queue.reduce(Event::Fetched, session, 0).accepted);
+    assert_eq!(queue.reduce(Event::Fetched, queue.session(), 0).effects, [Effect::Prefetch(vec![1])]);
+}
+
+#[test]
+fn seeking_a_paused_voice_note_to_the_end_does_not_start_the_next_one() {
+    for paused in [true, false] {
+        let mut queue = make_queue(2, Kind::Voice, 1);
+        let open = queue.reduce(Event::Select(1), None, 0);
+        authorize_latest(&mut queue, &open.effects, true);
+        let session = queue.session();
+        let playing = status(1., 2., 10., 1., PlaybackStatus::Playing);
+        queue.reduce(Event::Status(playing), session, 0);
+        if paused {
+            queue.reduce(Event::Pause, None, 0);
+            let seek = queue.reduce(Event::SeekProgress(1.), None, 0);
+            assert!(seek.effects.contains(&Effect::Seek(10.)));
+        }
+        let end = status(0., 10., 10., 1., PlaybackStatus::Paused);
+        queue.reduce(Event::Status(end), session, 0);
+        let effects = queue.reduce(Event::Ended, session, 0).effects;
+        if paused {
+            assert!(effects.is_empty());
+            assert!(queue.reduce(Event::Ended, session, 0).effects.is_empty());
+            assert_eq!(queue.status(), Status::Paused);
+            assert_eq!(queue.current(), Some(1));
+            let resume = queue.reduce(Event::Play, None, 0);
+            assert!(authorize_latest(&mut queue, &resume.effects, true).contains(&Effect::Resume));
+        } else {
+            assert!(effects.contains(&Effect::Advance(0)));
+        }
+        queue.reduce(Event::Select(0), None, 0);
+        assert!(!queue.reduce(Event::Ended, session, 0).accepted);
+    }
+}
+
+#[test]
+fn an_empty_history_snapshot_does_not_consume_the_requested_message() {
+    for kind in [Kind::Music, Kind::Voice] {
+        let snapshot = |count, preferred| Event::Playlist {
+            tracks: tracks(count),
+            preferred,
+            updated: false,
+            selecting: false,
+        };
+        for stopped in [false, true] {
+            let mut queue = Playback::new(kind, 1.0, 1.0);
+            queue.reduce(Event::Start, None, 0);
+            let sub = queue.subscription();
+            assert_eq!(queue.reduce(snapshot(0, None), sub, 0).effects, [Effect::Ready]);
+            assert!(queue.reduce(snapshot(1, None), sub, 0).effects.is_empty());
+            if stopped {
+                queue.reduce(Event::Stop, None, 0);
+            }
+            let arrived = queue.reduce(snapshot(3, Some(1)), sub, 0);
+            assert_eq!(queue.current(), (!stopped).then_some(1));
+            assert_eq!(arrived.effects.contains(&Effect::Bind), !stopped);
+            assert!(queue.reduce(snapshot(3, Some(1)), sub, 0).effects.is_empty());
+        }
+    }
+}
+
+#[test]
+fn deleting_the_playing_song_respects_shuffle_history() {
+    for circle in [false, true] {
+        let mut queue = make_queue(3, Kind::Music, 0);
+        let sub = queue.subscription();
+        if circle {
+            queue.reduce(Event::CycleRepeat { one_first: false }, None, 0);
+        }
+        let first = queue.reduce(Event::Select(0), None, 0);
+        authorize_latest(&mut queue, &first.effects, true);
+        let end = queue.reduce(Event::Ended, queue.session(), 0);
+        assert!(end.effects.contains(&Effect::Advance(1)));
+        let second = queue.reduce(Event::Select(1), None, 0);
+        authorize_latest(&mut queue, &second.effects, true);
+        let update = |tracks| Event::Playlist { tracks, preferred: Some(0), updated: false, selecting: false };
+        let remaining = vec![tracks(3)[0], tracks(3)[2]];
+        let next = queue.reduce(update(remaining.clone()), sub, 0);
+        assert_eq!(queue.current(), Some(1));
+        authorize_latest(&mut queue, &next.effects, true);
+        assert!(queue.reduce(update(remaining), sub, 0).effects.is_empty());
+        let last = queue.reduce(update(tracks(1)), sub, 0);
+        if circle {
+            assert_eq!(queue.current(), Some(0));
+            assert!(last.effects.contains(&Effect::Bind));
+        } else {
+            assert_eq!(queue.current(), None);
+            assert!(last.effects.contains(&Effect::Notify(Notice::Completed)));
+        }
+    }
+}
+
+#[test]
 fn pending_row_selection_holds_track_end_until_resolved() {
     let mut queue = Playback::new(Kind::Music, 1.0, 1.0);
     let _ = queue.reduce(Event::Start, None, 0);

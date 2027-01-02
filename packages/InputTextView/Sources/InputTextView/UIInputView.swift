@@ -86,7 +86,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     public func makeLoomSurface(nativeControl: (any LoomNativeControl)? = nil, document: Document? = nil) -> (any LoomPageView)? {
         guard let document = document ?? Self.loomSurfaceDocument else { return nil }
         let editor = scrollView, control = nativeControl ?? LoomHostedControl(editor)
-        let surface = LoomView.openPage(id: "input.rich.surface", document: document, initialState: [
+        let surface = LoomPlatformView.openPage(id: "input.rich.surface", document: document, initialState: [
             "editorSize": [.double(Double(editor.frame.width)), .double(Double(editor.frame.height))],
         ], frame: editor.frame, media: { _, _ in control }, trust: .app, rendersInitially: false)
         (surface.backgroundToken, surface.acceptsFocus) = ("clear", false)

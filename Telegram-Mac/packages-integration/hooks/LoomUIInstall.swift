@@ -2,8 +2,6 @@ import AppWiring
 import ColorPalette
 import LoomCore; import LoomTelegram
 import SettingsUI
-import TelegramMedia
-import SwiftSignalKit
 import LoomAppKit; import PlatformLoom; import Colors; import FoundationUtils; import ImageDecodeXPC
 import TelegramTheme
 import LoomCompilerXPC
@@ -14,9 +12,7 @@ import Loom2D
 import Loom3D
 import LoomAudio
 import SceneEffects
-import TelegramCoreBackend
 import InputDataUI
-import TelegramCore
 import InputTextView
 import AIAssistantUI
 import PasscodeCore

@@ -71,7 +71,7 @@ final class WalletPendingTransferAnimation {
             return
         }
         flights[id] = nil
-        overlay.view.releaseNativeControl(id: "diamond")
+        _ = overlay.view.releaseNative(id: "diamond")
         overlay.close()
         _ = home.handleTaking("transferLanded", [.string(id)])
         home.updateNow()

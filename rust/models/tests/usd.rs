@@ -217,6 +217,20 @@ fn a_reference_can_select_a_non_root_layer_in_a_packaged_model() {
     assert_eq!(meshes("0/parts.usdz[missing.usda]"), Err(telegram_models::Error::EmptyModel));
 }
 
+#[test]
+fn a_reference_matches_usdz_package_extension_case_insensitively() {
+    let empty = b"#usda 1.0\n( defaultPrim = \"Root\" )\ndef Xform \"Root\" {}\n";
+    let parts = package(&[("empty.usda", empty), ("triangle.usda", TRIANGLE)]);
+    for package_name in ["0/parts.USDZ", "0/parts.Usdz", "0/\u{044e}.USDZ"] {
+        let root = format!(
+            "#usda 1.0\n( defaultPrim = \"Model\" )\ndef \"Model\" ( prepend references = @{package_name}[triangle.usda]@ ) {{}}\n"
+        );
+        let data = package(&[("root.usda", root.as_bytes()), (package_name, &parts)]);
+        let model = read(&data, "usdz", Limits::STANDARD, &NoResources).unwrap();
+        assert_eq!(model.meshes.len(), 1, "{package_name}");
+    }
+}
+
 fn named_package(member: &[u8]) -> (Vec<u8>, usize) {
     let root = b"#usda 1.0\ndef \"Model\" ( references = @parts.usdz[model.usdz]@ ) {}\n";
     let parts = package(&[("model.usdz", member)]);

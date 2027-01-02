@@ -4,21 +4,6 @@ import MediaDecodeSession
 import MediaDecodeValidation
 import MediaDecodeXPC
 
-protocol MediaDecodeServerFrame {
-    var pts: Int64 { get }
-    var duration: Int64 { get }
-    var timescale: Int32 { get }
-    var audioByteCount: Int32 { get }
-    var sampleCount: Int32 { get }
-    var sampleRate: Int32 { get }
-    var channels: Int32 { get }
-    var colorMatrix: Int32 { get }
-    var colorPrimaries: Int32 { get }
-    var transferFunction: Int32 { get }
-    var fullRange: Bool { get }
-    var hardwareAccelerated: Bool { get }
-}
-
 extension MediaDecodeReply.Status {
     init(decoded status: Int32, fitsLater: Bool = true) {
         switch Int(status) {
@@ -58,7 +43,7 @@ final class MediaDecodeHelperStream: MediaDecodeManagedStream {
     private var lastFrame: Int64 = 0
     private var completeInput: Data?
     private var pendingAudio: MediaDecodeAudioBatch.Packet?
-    private var records: [MediaDecodeAudioBatch.Packet]?
+    private var records: [MediaDecodeAudioBatch.Packet] = []
     private var audioEnd: MediaDecodeReply.Status?
     private var hasStartedAudio = false
 
@@ -117,8 +102,8 @@ final class MediaDecodeHelperStream: MediaDecodeManagedStream {
         guard offset >= 0, offset <= size, count > 0, count <= MediaDecodeNeed.maximumBytes, count <= remainingInput, !lane.isCancelled else { return nil }
         if let completeInput { return completeInput.dropFirst(Int(offset)).prefix(Int(count)) }
         var partial: MediaDecodeAnswer?
-        if let ready = records, !ready.isEmpty {
-            partial = audioAnswer(ready)
+        if !records.isEmpty {
+            partial = audioAnswer(records)
             records = []
         }
         let bytes = lane.input(MediaDecodeNeed(offset: offset, count: Int(count)), partial: partial)
@@ -157,7 +142,7 @@ final class MediaDecodeHelperStream: MediaDecodeManagedStream {
         guard status == .frame, let (surface, release) = decoder.picture else { return MediaDecodeAnswer(MediaDecodeReply(status == .frame ? .rejected : status, values: needsRoom ? [1] : [])) }
         lastFrame += 1
         framesLock.withLock { frames[lastFrame] = release }
-        let frame: MediaDecodeServerFrame = decoder.frame
+        let frame = decoder.frame
         return MediaDecodeAnswer(MediaDecodeReply(.frame, values: [
             frame.pts, frame.duration, Int64(frame.timescale), lastFrame, Int64(frame.colorMatrix), Int64(frame.colorPrimaries), Int64(frame.transferFunction),
             frame.fullRange ? 1 : 0, frame.hardwareAccelerated ? 1 : 0
@@ -166,27 +151,25 @@ final class MediaDecodeHelperStream: MediaDecodeManagedStream {
 
     private func nextAudio() -> MediaDecodeAnswer {
         let info = decoder.info
-        records = hasStartedAudio ? [] : nil
-        var first: [MediaDecodeAudioBatch.Packet] = []
         var status = MediaDecodeReply.Status.frame
+        if !hasStartedAudio {
+            defer { hasStartedAudio = true }
+            guard let first = nextRecord(info, status: &status) else { return MediaDecodeAnswer(status) }
+            return audioAnswer([first])
+        }
+        var bytes = 0
         while let record = nextRecord(info, status: &status) {
-            guard records != nil else {
-                first = [record]
-                break
-            }
-            let ready = records ?? []
-            let bytes = (ready + [record]).reduce(0) { $0 + $1.data.count + MediaDecodeAudioBatch.headerSize }
+            if records.isEmpty { bytes = 0 }
+            bytes += record.data.count + MediaDecodeAudioBatch.headerSize
             guard bytes <= MediaDecodeLimits.audioCapacity else {
                 pendingAudio = record
                 break
             }
-            records?.append(record)
-            if ready.count + 1 == MediaDecodeAudioBatch.maximumCount { break }
+            records.append(record)
+            if records.count == MediaDecodeAudioBatch.maximumCount { break }
         }
-        let ready = records ?? first
-        records = nil
-        hasStartedAudio = true
-        return ready.isEmpty ? MediaDecodeAnswer(status) : audioAnswer(ready)
+        defer { records = [] }
+        return records.isEmpty ? MediaDecodeAnswer(status) : audioAnswer(records)
     }
 
     private func nextRecord(_ info: MDMediaInfo, status: inout MediaDecodeReply.Status) -> MediaDecodeAudioBatch.Packet? {
@@ -204,7 +187,7 @@ final class MediaDecodeHelperStream: MediaDecodeManagedStream {
             if status != .busy { audioEnd = status }
             return nil
         }
-        let frame: MediaDecodeServerFrame = decoder.frame
+        let frame = decoder.frame
         guard frame.timescale > 0, frame.sampleCount > 0, frame.audioByteCount > 0,
               frame.audioByteCount <= MediaDecodeLimits.audioCapacity - MediaDecodeAudioBatch.headerSize,
               Int(frame.audioByteCount) == Int(frame.sampleCount) * Int(info.channels) * 2,

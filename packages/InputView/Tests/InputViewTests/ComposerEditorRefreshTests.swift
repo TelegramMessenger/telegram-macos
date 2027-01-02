@@ -476,7 +476,7 @@ class ComposerEditorRefreshTests: ComposerEditorTestCase {
     }
 
     func testEmojiPlacementUsesTheSuppliedCurve() {
-        let surface = LoomView(document: Document(), frame: .zero)
+        let surface = LoomPlatformView.openPage(document: Document(), frame: .zero)
         let overlay = EditableEmojiOverlay(editorMount: EditableEditorNativeMount(surface))
         let curve = LoomCurve(kind: .timing("easeOut"), duration: 0.2, delay: 0)
         overlay.place(at: CGRect(x: 0, y: 20, width: 300, height: 40), curve: curve)

@@ -1,3 +1,4 @@
+import ChatHistoryModel
 import ChatModeTypes
 import Foundation
 import InAppSettings
@@ -41,7 +42,25 @@ extension ChatController {
             }
         default: break
         }
-        for updates in polls { presentationDisposable.add(updates.start()) }
+        let isSavedChat = mode.isSavedMessagesThread
+        let tracker: AccountViewTracker = context.account.viewTracker
+        let channel = combineLatest(peerView.get(), chatLocationValue) |> map { view, location -> EnginePeer.Id? in
+            guard let threadId = location.threadId else { return (view.cachedData as? CachedChannelData)?.linkedDiscussionPeerId.peerId }
+            return isSavedChat ? EnginePeer.Id(threadId) : nil
+        } |> distinctUntilChanged |> mapToSignal { $0.map { tracker.polledChannel(peerId: $0) } ?? .complete() }
+        presentationDisposable.add(channel.start())
+        guard peerId.namespace == Namespaces.Peer.CloudUser else { return }
+        if peerId != context.peerId {
+            let requirement = context.engine.peers.isPremiumRequiredToContact([peerId]) |> then(.complete() |> suspendAwareDelay(60, queue: .concurrentDefaultQueue()))
+            presentationDisposable.add((requirement |> restart).start())
+        }
+        let personal = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.PersonalChannel(id: peerId))
+        let history = personal |> mapToSignal { value -> ChatHistoryViewSignal in
+            guard case let .known(channel?) = value else { return .complete() }
+            return tracker.aroundMessageHistoryViewForLocation(.peer(peerId: channel.peerId, threadId: nil), index: .upperBound, anchorIndex: .upperBound,
+                                                               count: 10, fixedCombinedReadStates: nil)
+        }
+        presentationDisposable.add(history.start())
     }
 
     private var connection: Signal<ConnectionStatus, NoError> {
@@ -98,24 +117,5 @@ extension ChatController {
                 .init(messages: Int32(messages), mentions: unseen.mentionCount, reactions: unseen.reactionCount, pollVotes: unseen.pollVoteCount)
             }
         }
-    }
-
-    private var polls: [Signal<Void, NoError>] {
-        let context = self.context, peerId = chatInteraction.peerId, isSavedChat = mode.isSavedMessagesThread
-        let tracker: AccountViewTracker = context.account.viewTracker
-        let channel = combineLatest(peerView.get(), chatLocationValue) |> map { view, location -> EnginePeer.Id? in
-            guard let threadId = location.threadId else { return (view.cachedData as? CachedChannelData)?.linkedDiscussionPeerId.peerId }
-            return isSavedChat ? EnginePeer.Id(threadId) : nil
-        } |> distinctUntilChanged |> mapToSignal { $0.map { tracker.polledChannel(peerId: $0) } ?? .complete() }
-        guard peerId.namespace == Namespaces.Peer.CloudUser else { return [channel] }
-        let personal = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.PersonalChannel(id: peerId))
-        let history = personal |> mapToSignal { value -> Signal<Void, NoError> in
-            guard case let .known(channel?) = value else { return .complete() }
-            return tracker.aroundMessageHistoryViewForLocation(.peer(peerId: channel.peerId, threadId: nil), index: .upperBound, anchorIndex: .upperBound,
-                                                               count: 10, fixedCombinedReadStates: nil) |> map { _ in }
-        }
-        guard peerId != context.peerId else { return [channel, history] }
-        let requirement = context.engine.peers.isPremiumRequiredToContact([peerId]) |> then(.complete() |> suspendAwareDelay(60, queue: .concurrentDefaultQueue()))
-        return [channel, requirement |> restart |> map { _ in }, history]
     }
 }

@@ -9,45 +9,38 @@ public struct ChatMessageFullDate {
         case replacesTime
     }
 
-    public let timestamp: Int32
-    public let timeDifference: TimeInterval
-    public let untilOnline: Bool
-    public let untilOnlineTime: Bool
-    public let signature: String?
-    public let editDate: Int32?
-    public let forwardDate: Int32?
-    public let edited: Bool
-    public let cloud: Bool
-    public let imported: Bool
+    private let message: EngineMessage
+    private let timeDifference: TimeInterval
+    private let untilOnline: UntilOnline
+    private let signature: String?
+    private let editDate: Int32?
+    private let includesForward: Bool
+    private let edited: Bool
     public var autoDeleteIn: String?
 
     public init(_ message: EngineMessage, timeDifference: TimeInterval, untilOnline: UntilOnline = .none, signature: String?, editDate: Int32?, includesForward: Bool = true) {
-        let scheduledUntilOnline = message.timestamp == scheduleWhenOnlineTimestamp
-        timestamp = message.timestamp
+        self.message = message
         self.timeDifference = timeDifference
-        self.untilOnline = scheduledUntilOnline && untilOnline == .replacesText
-        untilOnlineTime = scheduledUntilOnline && untilOnline == .replacesTime
+        self.untilOnline = message.timestamp == scheduleWhenOnlineTimestamp ? untilOnline : .none
         self.signature = signature
         self.editDate = editDate
-        forwardDate = includesForward ? message.forwardInfo?.date : nil
+        self.includesForward = includesForward
         edited = message.attributes.contains { ($0 as? EditedMessageAttribute)?.isHidden == false }
-        cloud = message.id.namespace == Namespaces.Message.Cloud
-        imported = message.forwardInfo?.flags.contains(.isImported) == true
     }
 
     public var facts: Value {
         var record: [String: Value] = [
-            "timestamp": .int(Int(timestamp)),
+            "timestamp": .int(Int(message.timestamp)),
             "timeDifference": .double(timeDifference),
-            "untilOnline": .bool(untilOnline),
-            "untilOnlineTime": .bool(untilOnlineTime),
+            "untilOnline": .bool(untilOnline == .replacesText),
+            "untilOnlineTime": .bool(untilOnline == .replacesTime),
             "edited": .bool(edited),
-            "cloud": .bool(cloud),
-            "imported": .bool(imported)
+            "cloud": .bool(message.id.namespace == Namespaces.Message.Cloud),
+            "imported": .bool(message.forwardInfo?.flags.contains(.isImported) == true)
         ]
         record["signature"] = signature.map(Value.string)
         record["editDate"] = editDate.map { .int(Int($0)) }
-        record["forwardDate"] = forwardDate.map { .int(Int($0)) }
+        if includesForward { record["forwardDate"] = message.forwardInfo.map { .int(Int($0.date)) } }
         record["autoDeleteIn"] = autoDeleteIn.map(Value.string)
         return .record(LoomRecord(record))
     }

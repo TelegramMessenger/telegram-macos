@@ -7,13 +7,13 @@ import XCTest
 import LoomTelegram
 
 final class ContextMenuTests: XCTestCase {
-    func makeView() throws -> (LoomView, NSWindow) { try makeWindowedView(uiFixture("context-menu-rows")) }
+    func makeView() throws -> (any LoomPageView, NSWindow) { try makeWindowedView(uiFixture("context-menu-rows")) }
 
-    func row(_ view: LoomView, _ id: String) throws -> Element {
-        try XCTUnwrap(view.element(id: id), id)
+    func row(_ view: any LoomPageView, _ id: String) throws -> Element {
+        try XCTUnwrap(view.element(withId: id), id)
     }
 
-    func event(_ type: NSEvent.EventType, _ view: LoomView, _ e: Element, flags: NSEvent.ModifierFlags = []) -> NSEvent {
+    func event(_ type: NSEvent.EventType, _ view: any LoomPageView, _ e: Element, flags: NSEvent.ModifierFlags = []) -> NSEvent {
         let rect = view.rect(of: e)
         XCTAssertFalse(rect.isEmpty)
         let windowPoint = view.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil)
@@ -65,13 +65,13 @@ final class ContextMenuTests: XCTestCase {
         view.onEmit = { [weak view] name, args in events.append((name, args, view?.menuEvent)) }
         let elements = (view.accessibilityChildren() ?? []).compactMap { $0 as? LoomAccessibilityElement }
         let item = try row(view, "link")
-        let link = try XCTUnwrap(elements.first { $0.element === item })
+        let link = try XCTUnwrap(elements.first { $0.accessibilityFrame() == window.convertToScreen(view.convert(view.rect(of: item), to: nil)) })
         XCTAssertTrue(link.isAccessibilitySelectorAllowed(#selector(NSAccessibilityElement.accessibilityPerformShowMenu)))
         XCTAssertTrue(link.accessibilityPerformShowMenu())
         XCTAssertEqual(events.first?.0, "menu")
         XCTAssertEqual(events.first?.1, [.string("link")])
         XCTAssertEqual(events.first?.2?.type, .rightMouseDown)
-        let footer = try XCTUnwrap(elements.first { $0.element?.style.text == "Footer" })
+        let footer = try XCTUnwrap(elements.first { $0.accessibilityLabel() == "Footer" })
         XCTAssertFalse(footer.isAccessibilitySelectorAllowed(#selector(NSAccessibilityElement.accessibilityPerformShowMenu)))
         _ = window
     }
@@ -97,9 +97,8 @@ final class ContextMenuTests: XCTestCase {
 
     func testFrameInRootMatchesTheLayerFrame() throws {
         let (view, window) = try makeView()
-        let page = try XCTUnwrap(view.rustPage)
         for id in ["link", "switch"] {
-            let item = try XCTUnwrap(page.lendRow([.string(id)]), id)
+            let item = try row(view, id)
             let held = try XCTUnwrap(view.attachmentLayer(for: item), id)
             let layer = try XCTUnwrap(view.attachmentLayer(id: id), id)
             XCTAssertTrue(layer === held)

@@ -120,10 +120,13 @@ func formattedRow(row) {
 func thumbnailRadius(row) = row.kind == "music" ? 8 : row.kind == "voice" ? 20 : row.kind == "link" || row.hasDimensions ? 5 : 0
 func fileCaptionTop() = 38 - (data.captionHeight ?? 15)
 func fileDateAlone() = fileRowDate > 0
+func marksOver() = profileMediaList == 1
+func shadesFile(row) = marksOver() && row.kind == "file" && listSelecting() && listSelected(row)
+func marksPage(row, link) = row.instant == true && (count(row.links) == 1 || matchesPage(link, row.pageURL))
 func trackIsRow(row) = row.kind == "music" && profileMediaList == 1
 
 func trackItem(row) = ["id": row.id, "title": row.title, "artist": trim(row.performer ?? ""), "artwork": row.covered == true ? row.thumb : "",
-    "length": row.duration != nil ? timer.clock(row.duration) : row.size != nil ? sizes.text(row.size) : ""]
+    "length": row.duration != nil ? timer.clock(row.duration) : row.size != nil ? sizes.text(row.size) : "", "selected": listSelecting() && listSelected(row)]
 
 func rowTop(position, plain) = !plain && (position == "first" || position == "single")
 func rowBottom(position, plain) = !plain && (position == "last" || position == "single")
@@ -178,6 +181,7 @@ component MediaThumb(row) {
         } else if row.thumb != "" {
             RoundedPicture(name: row.thumb, radius: thumbnailRadius(row)).frame(width: side, height: side)
         }
+        if shadesFile(row) { MediaTileShade(width: side, height: side, radius: thumbnailRadius(row), small: true).id("shade_" + row.id) }
         if row.kind == "voice" {
             if row.hasVideo && data.onStage { RoundMedia(name: "peerMediaVideo:\(row.id)", size: 40) }
             if row.status != "" && !(row.instantVideo && audio.id == row.id && audio.playing) {
@@ -332,14 +336,16 @@ component LinkPreviewText(row, spans) {
     }
 }
 
+func linkTop(row) = row.directory && row.headline != "" && row.snippet == "" && count(row.links) == 1 ? 5 : 0
+
 component MediaText(row) {
     if row.kind == "file" { FileText(row: row) } else if row.kind == "link" {
         VStack(spacing: 0, alignment: .leading) {
             let spans = row.directory ? [] : row.spans ?? previewSpans(row, linkInk())
             if leadsToMessage(row) && !row.directory { TintedRichLabel(spans: spans, font: 13, ink: textInk()).lineLimit(3) } else if row.directory {
-                if row.headline != "" { TintedLabel(text: row.headline, font: 14, ink: "text", weight: "semibold").lineLimit(1).frame(height: 19) }
+                if row.headline != "" { TintedLabel(text: row.headline, font: 13, ink: "text", weight: "semibold").lineLimit(1).frame(height: 18) }
                 if row.snippet != "" {
-                    TintedLabel(text: row.snippet, font: 14, ink: "text").lineLimit(3).selectable(!listSelecting() && !row.copyProtected).id("snippet_" + row.id)
+                    TintedLabel(text: row.snippet, font: 13, ink: "text").lineLimit(3).selectable(!listSelecting() && !row.copyProtected).id("snippet_" + row.id)
                         .onMenu { menuRow = row.id; menuLink = first(row.links)?.url ?? ""; menuText = shownText(row); ui.menu("rowMenu", textMenuItems(row)) }
                 }
             } else if count(spans) > 0 {
@@ -347,21 +353,26 @@ component MediaText(row) {
                     .onMenu { menuRow = row.id; menuLink = first(row.links)?.url ?? ""; menuText = shownText(row); ui.menu("rowMenu", textMenuItems(row)) }
             }
             ZStack(alignment: .topLeading) {
-                if row.instant { PeerMediaInstantViewIcon(ink: secondaryInk(), tinted: listTinted()).margin(top: 6).id("instant_" + row.id) }
+                if row.instant && !row.directory { PeerMediaInstantViewIcon(ink: secondaryInk(), tinted: listTinted()).margin(top: 6).id("instant_" + row.id) }
                 VStack(spacing: 0, alignment: .leading) {
                     for link in row.links key link.id {
-                        TintedLabel(text: row.directory ? link.label ?? link.url : link.url, font: row.directory ? 14 : 13, ink: row.directory ? "accent" : linkInk()).lineLimit(1).truncation(.middle).id("link_\(row.id)_\(link.id)")
-                            .onTap { openSharedLink(row, link)
-                            }.onMenu {
-                                menuRow = row.id
-                                menuLink = link.url
-                                if row.copyProtected { ui.menu("rowMenu", menuItems(row)) }
-                                else { ui.menu("linkMenu", [["title": l10n("Text.Context.Copy.Link"), "id": "copy", "icon": "menu_copy"]]) }
-                            }
+                        let marked = row.directory && marksPage(row, link)
+                        ZStack(alignment: .topLeading) {
+                            if marked { PeerMediaInstantViewIcon(ink: secondaryInk(), tinted: listTinted()).margin(top: 5).id("instant_" + row.id) }
+                            TintedLabel(text: row.directory ? link.label ?? link.url : link.url, font: 13, ink: row.directory ? "accent" : linkInk()).lineLimit(1).truncation(.middle).id("link_\(row.id)_\(link.id)")
+                                .padding(leading: marked ? 14 : 0)
+                                .onTap { openSharedLink(row, link)
+                                }.onMenu {
+                                    menuRow = row.id
+                                    menuLink = link.url
+                                    if row.copyProtected { ui.menu("rowMenu", menuItems(row)) }
+                                    else { ui.menu("linkMenu", [["title": l10n("Text.Context.Copy.Link"), "id": "copy", "icon": "menu_copy"]]) }
+                                }
+                        }
                     }
-                }.padding(top: 2, leading: row.instant ? 10 : 0)
+                }.padding(top: row.directory ? 0 : 2, leading: row.instant && !row.directory ? 10 : 0)
             }.fillWidth(alignment: .leading)
-        }.minHeight(40).fillWidth()
+        }.padding(top: linkTop(row)).offset(y: linkTop(row) == 0 && row.directory ? -2 : 0).minHeight(row.directory ? 46 : 40).fillWidth()
     } else {
         VStack(spacing: 0, alignment: .leading) {
             HStack(spacing: 5) {
@@ -389,7 +400,7 @@ component MediaSelection(selected) {
 
 component MediaRowBody(row, top = rowTop(row.position, data.plain == true) ? 20 : 0, bottom = rowBottom(row.position, data.plain == true) ? 20 : 0) {
     let file = row.kind == "file"
-    let left = listSelecting() ? 50 : 14
+    let left = listSelecting() && !marksOver() ? 50 : 14
     let textLeft = left + (file ? fileRowPhoto + fileRowGap : 50)
     FillCornerPlate(fill: cardFill(), top: top, bottom: bottom, align: "bottomLeading") {
         if trackIsRow(row) {
@@ -400,7 +411,11 @@ component MediaRowBody(row, top = rowTop(row.position, data.plain == true) ? 20 
                 MediaText(row: row)
             }.padding(leading: left, trailing: 14, top: file ? fileRowTop : 12, bottom: file ? fileRowBottom : 12).fillWidth()
         }
-        if listSelecting() {
+        if listSelecting() && marksOver() {
+            let song = trackIsRow(row)
+            MediaTileCheck(selected: listSelected(row), small: true).alignSelf(.topLeading)
+                .margin(leading: song ? 38 : file ? fileRowPhoto - 11 : 39, top: song ? 28 : file ? fileRowTop + fileRowPhoto - 25 : 37).id("check_" + row.id)
+        } else if listSelecting() {
             HStack {
                 MediaSelection(selected: listSelected(row))
                 Spacer()
@@ -438,11 +453,13 @@ component MediaRow(row, announceAudio = row.kind != "link" && !listSelecting() &
     if row.directory {
         VStack(spacing: 0, alignment: .leading) {
             if row.day != "" {
-                TintedLabel(text: row.day, font: 14, ink: "text", weight: "semibold").lineLimit(1).padding(leading: 15).frame(height: 39).id("day_" + row.id)
+                TintedLabel(text: row.day, font: 13, ink: "text", weight: "semibold").lineLimit(1).padding(leading: 14, top: 2).frame(height: 28).id("day_" + row.id)
             }
-            ProfileLinkRow {
-                if listSelecting() { MediaSelection(selected: listSelected(row)) }
-                ProfileLinkTile(initial: row.letter, thumbnail: row.thumb).id("thumb_" + row.id)
+            ProfileLinkRow(divided: row.day == "") {
+                ZStack(alignment: .topLeading) {
+                    ProfileLinkTile(initial: row.letter, thumbnail: row.thumb).id("thumb_" + row.id)
+                    if listSelecting() { MediaTileCheck(selected: listSelected(row), small: true).offset(x: 31, y: 31).id("check_" + row.id) }
+                }
                 MediaText(row: row)
             }.id(row.id)
                 .onTap { openSharedLink(row, nil) }
@@ -468,6 +485,7 @@ func listPhase() = mediaPhase(data.ready, data.loading, query(), data.rows)
 ScrollView {
     if listPhase() == "content" {
         List(spacing: 0) {
+            if marksOver() { Spacer().frame(height: 6).id("list.top") }
             for row in listRows(data.rows) key row.id {
                 if row.kind == "date" {
                     MediaMonthHeader(text: sectionTitle(row), ink: sectionInk(), fill: listTinted() ? "clear" : "background@0.8", tinted: listTinted(), language: data.locale ?? appLocale.language ?? "").id(row.id).sticky("fixed")

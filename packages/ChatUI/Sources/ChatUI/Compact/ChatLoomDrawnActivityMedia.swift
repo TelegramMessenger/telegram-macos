@@ -6,14 +6,7 @@ import LoomUI
 import TelegramCore
 import SwiftSignalKit
 
-enum ChatLoomDrawnActivityMedia {
-    static func control(token: String, item: @escaping () -> HostedRowItem?, size: CGSize) -> LoomNativeControl? {
-        guard token == "activity.blackHole", item() is ChatCompactActivityItem else { return nil }
-        return ChatLoomDrawnActivityBlackHole(item: item, size: size)
-    }
-}
-
-private final class ChatLoomDrawnActivityBlackHole: LoomSlotView {
+final class ChatLoomDrawnActivityBlackHole: LoomSlotView {
     private static let document = try? LoomScreenSource.bundled(id: "chat.activity.black-hole", bundle: .module).bundledDocument()
 
     private let currentItem: () -> HostedRowItem?

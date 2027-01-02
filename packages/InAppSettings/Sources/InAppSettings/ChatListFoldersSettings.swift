@@ -34,8 +34,7 @@ extension ChatListFoldersSettings {
 }
 
 public func chatListFolderSettings(_ engine: TelegramEngine) -> Signal<ChatListFoldersSettings, NoError> {
-    return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.chatListSettings))
-    |> map { $0?.get(ChatListFoldersSettings.self) ?? ChatListFoldersSettings.defaultValue }
+    return engine.observeSetting(ApplicationSpecificPreferencesKeys.chatListSettings, default: ChatListFoldersSettings.defaultValue)
 }
 
 public func updateChatListFolderSettings(_ engine: TelegramEngine, _ f: @escaping(ChatListFoldersSettings) -> ChatListFoldersSettings) -> Signal<Never, NoError> {

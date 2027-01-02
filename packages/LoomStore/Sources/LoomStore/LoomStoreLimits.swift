@@ -28,13 +28,8 @@ public struct LoomStoreConfiguration: Equatable {
     public var flushDelay: TimeInterval
     public var untrustedFlushDelay: TimeInterval
     public var preloadBytes: Int
-    public var xpcRequestsPerSecond: Double
-    public var xpcRequestsBurst: Double
-    public var xpcMaxRequestBytes: Int
-    public var xpcMaxOps: Int
-    public var xpcMaxProtocolErrors: Int
 
-    public init(limits: [LoomStoreNamespace.Kind: LoomStoreLimits] = [.app: LoomStoreLimits(maxBytes: 4 << 20)], accountMaxBytes: Int = 64 << 20, accountMaxNamespaces: Int = 2000, untrustedMaxBytes: Int = 16 << 20, untrustedMaxNamespaces: Int = 500, untrustedOpsPerSecond: Double = 256, untrustedOpsBurst: Double = 1024, maxPendingBatches: Int = 64, flushDelay: TimeInterval = 0.25, untrustedFlushDelay: TimeInterval = 2, preloadBytes: Int = 256 << 10, xpcRequestsPerSecond: Double = 32, xpcRequestsBurst: Double = 128, xpcMaxRequestBytes: Int = 2 << 20, xpcMaxOps: Int = 256, xpcMaxProtocolErrors: Int = 8) {
+    public init(limits: [LoomStoreNamespace.Kind: LoomStoreLimits] = [.app: LoomStoreLimits(maxBytes: 4 << 20)], accountMaxBytes: Int = 64 << 20, accountMaxNamespaces: Int = 2000, untrustedMaxBytes: Int = 16 << 20, untrustedMaxNamespaces: Int = 500, untrustedOpsPerSecond: Double = 256, untrustedOpsBurst: Double = 1024, maxPendingBatches: Int = 64, flushDelay: TimeInterval = 0.25, untrustedFlushDelay: TimeInterval = 2, preloadBytes: Int = 256 << 10) {
         self.limits = limits
         self.accountMaxBytes = accountMaxBytes
         self.accountMaxNamespaces = accountMaxNamespaces
@@ -46,11 +41,6 @@ public struct LoomStoreConfiguration: Equatable {
         self.flushDelay = flushDelay
         self.untrustedFlushDelay = untrustedFlushDelay
         self.preloadBytes = preloadBytes
-        self.xpcRequestsPerSecond = xpcRequestsPerSecond
-        self.xpcRequestsBurst = xpcRequestsBurst
-        self.xpcMaxRequestBytes = xpcMaxRequestBytes
-        self.xpcMaxOps = xpcMaxOps
-        self.xpcMaxProtocolErrors = xpcMaxProtocolErrors
     }
 
     public static let `default` = LoomStoreConfiguration()

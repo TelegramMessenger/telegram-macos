@@ -293,11 +293,6 @@ public struct LoomPluginPackage {
         documentBinaries[id].flatMap { try? Document(data: $0) }
     }
 
-    package static func localizations(_ files: [String: Data]) -> [String: [String: String]] {
-        files.filter { $0.key.hasPrefix("l10n/") && $0.value.count <= maxSource }
-            .compactMapValues { try? LoomPluginMetadata.decode([String: String].self, from: $0) }
-    }
-
     public static func metadataInputs(_ files: [String: Data], signed: Bool = false) -> [Data] {
         var inputs = files["plugin.json"].map { [$0] } ?? []
         inputs += files.filter { $0.key.hasPrefix("l10n/") && $0.value.count <= maxSource }.sorted { $0.key < $1.key }.map(\.value)

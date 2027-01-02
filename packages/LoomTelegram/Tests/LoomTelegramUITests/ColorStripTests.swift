@@ -13,7 +13,7 @@ extension ColorStripTests {
         "layout changes move over 0.2 s easeInOut: testAddButtonGoesAtFourColours",
     ]
 
-    func frames(_ view: LoomView, width: CGFloat, height: CGFloat) -> [CGRect] {
+    func frames(_ view: any LoomPageView, width: CGFloat, height: CGFloat) -> [CGRect] {
         var out: [CGRect] = []
         func visit(_ l: CALayer) {
             if l.isHidden || l.opacity == 0 { return }
@@ -105,7 +105,7 @@ extension ColorStripTests {
         XCTAssertEqual(fade.timingFunction, CAMediaTimingFunction(name: .easeOut))
     }
 
-    func allLayers(_ view: LoomView) -> [CALayer] {
+    func allLayers(_ view: any LoomPageView) -> [CALayer] {
         var out: [CALayer] = []
         func visit(_ l: CALayer) { out.append(l); (l.sublayers ?? []).forEach(visit) }
         view.layer.map(visit)

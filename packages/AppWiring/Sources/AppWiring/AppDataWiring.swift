@@ -16,7 +16,6 @@ import SettingsUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramEngineBackend
-import TelegramScreenBackend
 import TelegramHelpers
 import TelegramTheme
 import TelegramUtils
@@ -44,7 +43,9 @@ public enum AppData {
         LockdownDialogsLoomScreens.applyImageRestriction()
         return LoomAppDataAppBackend(accountManager: shared.accountManager, hooks: LoomAppDataAppHooks(
             theme: theme, locale: locale, info: info, copy: copy, liteModeChanged: liteModeChanged, update: update, updateAction: updateAction,
-            features: features, sendKeyChanged: sendKeyChanged, autostart: autostart, systemProxy: systemProxy, skins: skins, passlocked: shared.isPasscodeLocked))
+            features: features, sendKeyChanged: sendKeyChanged, autostart: autostart, systemProxy: systemProxy, skins: skins, passlocked: shared.isPasscodeLocked)) {
+            $1.ownerScreen?.hostObject($0)
+        }
     }
 
     public static var theme: Signal<LoomAppTheme, NoError> {

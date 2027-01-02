@@ -300,6 +300,13 @@ test "collectible table fixtures 5 (measured by the old library)" {
     expect(jsonEncode(tableNumbers(collectibleTable([["id": "r0", "label": "a x\ny Pepe", "tapArg": "", "tapKind": "", "value": "Star of the North x\ny عبد a Supercalifragilisticexpialidocious Wwwwwwwwwwwwwww Star of the North Сердце"], ["badgeColor": "accent", "badgeText": "0.5%", "id": "r1", "label": "Star of the North Star of the North", "tapArg": "", "tapKind": "", "value": "x\ny Сердце Wwwwwwwwwwwwwww"], ["actionTitle": "send", "badgeColor": "accent", "badgeText": "<0.1%", "id": "r2", "label": "x\ny", "tapArg": "", "tapKind": "", "value": "Supercalifragilisticexpialidocious"]], 360, 2))) == jsonEncode([160, [176, 118, 0, 0, 0, 0, 0], [133, 86, 37, 17, 2.5, 0, 0], [84, 70, 42, 17, 2.5, 38, 2]]))
 }
 
+test "a theme change filters the same collectible without reloading its artwork" {
+    set(data: ["style": ["inner": 16711680, "outer": 255]], appearance: ["filter": ["saturation": 1]])
+    expect(heroTints(state("data")).headerTint == "#0000ff")
+    set(appearance: ["filter": ["saturation": 0]])
+    expect(heroTints(state("data")).headerTint == "#1d1d1d")
+}
+
 test "titles split the serial, shrink a gift's long serial and tint actions by the backdrop" {
     expect(headerText(["name": "Durov's Cap #1337", "fontFamily": "system"], true, 312).title == [["text": "Durov's Cap ", "size": 20, "weight": "medium", "color": "white"], ["text": "#1337", "size": 15, "weight": "medium", "color": "white@0.6"]])
     expect(headerText(["name": "TON Diamond #1404", "fontFamily": "system"], false, 312).title == [["text": "TON Diamond ", "size": 20, "weight": "medium", "color": "text"], ["text": "#1404", "size": 20, "weight": "medium", "color": "secondary"]])
@@ -392,6 +399,12 @@ test "explorer links take the configured explorer with or without its slash" {
     expect(explorerUrl(["explorerBase": "https://tonscan.org", "address": "has space"]) == "https://tonscan.org/has%20space")
     expect(explorerUrl(["explorerBase": "https://tonscan.org", "address": "0:aa"]) == "https://tonscan.org/0%3Aaa")
     expect(explorerUrl(["explorerBase": "https://tonscan.org", "address": ""]) == "")
+}
+
+test "username backdrop keeps signed RGB, leading zeroes and profile colors" {
+    expect(usernameColors(["usernameBackdrop": [1, -1, 1194684]]) == ["#000001", "#FFFFFF", "#123ABC"])
+    expect(usernameColors(["usernameColors": ["#123abc"]]) == ["#123abc"])
+    expect(usernameColors([:]) == nil)
 }
 
 test "profile usernames show their purchase without an artwork theme" {

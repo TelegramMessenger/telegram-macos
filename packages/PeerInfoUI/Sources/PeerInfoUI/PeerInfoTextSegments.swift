@@ -18,11 +18,11 @@ struct PeerInfoTextSegment {
     var monospace = false
     var sticker: InlineStickerItem?
     var quote: TextViewBlockQuoteData?
-    var codeLanguage: String?
+    var codeBlock: (index: Int, language: String)?
 
     fileprivate func continues(_ other: PeerInfoTextSegment) -> Bool {
         font == other.font && color == other.color && strike == other.strike && underline == other.underline && spoiler == other.spoiler
-            && monospace == other.monospace && sticker === other.sticker && quote === other.quote && codeLanguage == other.codeLanguage
+            && monospace == other.monospace && sticker === other.sticker && quote === other.quote && codeBlock?.index == other.codeBlock?.index
             && link.map { $0 as AnyObject } === other.link.map { $0 as AnyObject }
     }
 }
@@ -131,6 +131,7 @@ struct PeerInfoRowText {
         guard telegram_profile_text_pieces(UInt64(length), layers, layers.count * 16, &pieces, pieces.count * 4) == TELEGRAM_RUST_DONE else { return [] }
         func format(_ key: UInt32) -> LoomCaptionSpans.Format? { key == 0 ? nil : caption.formats[Int(key) - 1].format }
         var result: [PeerInfoTextSegment] = []
+        var blockIndex = -1
         var previous = 0, start = 0, units: [UInt16] = []
         for offset in stride(from: 1, to: 1 + Int(pieces[0]) * 8, by: 8) {
             let (lower, upper, index, flags) = (Int(pieces[offset]), Int(pieces[offset + 1]), Int(pieces[offset + 2]), pieces[offset + 3])
@@ -144,7 +145,10 @@ struct PeerInfoRowText {
             if case let .link(value)? = format(pieces[offset + 4]) { segment.link = value } else if case let .formattedDate(data)? = format(pieces[offset + 4]) { segment.link = data }
             if case let .embedded(item)? = format(pieces[offset + 5]) { segment.sticker = item as? InlineStickerItem }
             if case let .quote(data)? = format(pieces[offset + 6]) { segment.quote = data }
-            if case let .codeLanguage(language)? = format(pieces[offset + 7]) { segment.codeLanguage = language }
+            if case let .codeLanguage(language)? = format(pieces[offset + 7]) {
+                if result.last?.codeBlock?.language != language { blockIndex += 1 }
+                segment.codeBlock = (blockIndex, language)
+            }
             if let last = result.last, last.continues(segment) {
                 result[result.count - 1].text += segment.text
             } else {

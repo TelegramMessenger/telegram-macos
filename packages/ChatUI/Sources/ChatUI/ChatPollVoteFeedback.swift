@@ -14,14 +14,16 @@ public enum ChatPollVoteFeedback {
     public static func give(_ poll: TelegramMediaPoll, for id: EngineMessage.Id, interaction: ChatInteraction) {
         Platform.current.haptics.perform(.alignment, performanceTime: .drawCompleted)
         guard poll.isQuiz, poll.results.voters?.contains(where: \.selected) == true else { return }
-        let correct = ChatPollRules(poll).isAnsweredRight
-        if DeviceSettings.inAppSounds {
-            correct ? playSoundEffect(.confetti) : playSoundEffectBeep()
-        }
-        if correct {
+        if ChatPollRules(poll).isAnsweredRight {
+            if DeviceSettings.inAppSounds, let url = Bundle.main.url(forResource: "confetti", withExtension: "mp3") {
+                Platform.current.sounds.playInterfaceEffect(contentsOf: url)
+            }
             PlayConfetti(for: interaction.interactionContext.window)
-        } else if poll.results.solution != nil {
-            interaction.togglePollSolution(id)
+        } else {
+            if DeviceSettings.inAppSounds { Platform.current.sounds.playInterfaceBeep() }
+            if poll.results.solution != nil {
+                interaction.togglePollSolution(id)
+            }
         }
     }
 }

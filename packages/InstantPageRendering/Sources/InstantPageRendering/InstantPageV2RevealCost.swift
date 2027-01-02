@@ -90,10 +90,6 @@ private func textInkWidth(_ textItem: InstantPageTextItem) -> Int {
     return max(0, Int(total.rounded()))
 }
 
-private func itemWidthCost(_ item: InstantPageV2LaidOutItem) -> Int {
-    return max(0, Int(item.frame.width.rounded()))
-}
-
 extension InstantPageV2Layout {
     public func computeRevealCostMap() -> InstantPageV2RevealCostMap {
         var cursor = 0
@@ -157,41 +153,35 @@ private func computeEntries(items: [InstantPageV2LaidOutItem], cursor: inout Int
             cursor += textInkWidth(details.titleTextItem)
             var body: InstantPageV2RevealCostMap? = nil
             if details.isExpanded, let inner = details.innerLayout {
-                var innerCursor = cursor
-                let innerEntries = computeEntries(items: inner.items, cursor: &innerCursor)
-                let innerTotal = innerCursor - cursor
-                cursor = innerCursor
-                body = InstantPageV2RevealCostMap(total: innerTotal, topLevelEntries: innerEntries)
+                let bodyStart = cursor
+                let innerEntries = computeEntries(items: inner.items, cursor: &cursor)
+                body = InstantPageV2RevealCostMap(total: cursor - bodyStart, topLevelEntries: innerEntries)
             }
             kind = .details(body: body)
         case let .table(table):
             if let titleLayout = table.titleSubLayout {
                 _ = computeEntries(items: titleLayout.items, cursor: &cursor)
             }
-            let groupedByY = Dictionary(grouping: table.cells, by: { $0.frame.minY })
-            let sortedRowYs = groupedByY.keys.sorted()
-
-            var rows: [InstantPageV2RevealCostMap.TableRow] = []
-            for rowY in sortedRowYs {
-                let cellsInRow = (groupedByY[rowY] ?? []).sorted(by: { $0.frame.minX < $1.frame.minX })
-                let rowStart = cursor
-                for cell in cellsInRow {
-                    let cellWidthFloor = max(0, Int(cell.frame.width.rounded()))
-                    if let subLayout = cell.subLayout {
-                        var cellCursor = cursor
-                        _ = computeEntries(items: subLayout.items, cursor: &cellCursor)
-                        cursor += max(cellCursor - cursor, cellWidthFloor)
-                    } else {
-                        cursor += cellWidthFloor
-                    }
+            var rowCosts: [CGFloat: (cost: Int, maxY: CGFloat)] = [:]
+            for cell in table.cells {
+                var cost = 0
+                if let subLayout = cell.subLayout {
+                    _ = computeEntries(items: subLayout.items, cursor: &cost)
                 }
-                rows.append(.init(startCount: rowStart, maxY: cellsInRow.map { $0.frame.maxY }.max() ?? 0.0))
+                let frame = cell.frame
+                let row = rowCosts[frame.minY] ?? (cost: 0, maxY: frame.maxY)
+                rowCosts[frame.minY] = (row.cost + max(cost, Int(frame.width.rounded())), max(row.maxY, frame.maxY))
+            }
+            let rows = rowCosts.sorted { $0.key < $1.key }.map { _, row in
+                let entry = InstantPageV2RevealCostMap.TableRow(startCount: cursor, maxY: row.maxY)
+                cursor += row.cost
+                return entry
             }
             kind = .table(rows: rows)
         case .formula, .mediaImage, .mediaVideo, .mediaMap, .mediaPlaceholder,
              .divider, .listMarker, .blockQuoteDecoration, .shape, .pullQuoteMark, .anchor,
              .buttonRow, .unsupported:
-            cursor += itemWidthCost(item)
+            cursor += max(0, Int(item.frame.width.rounded()))
             kind = .nonText
         }
         entries.append(.init(start: start, end: cursor, kind: kind))

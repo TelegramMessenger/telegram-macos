@@ -1,10 +1,5 @@
-#if canImport(AppKit)
-import AppKit
-#endif
 import Foundation
 import ContentDigest
-import LoomCompiler
-import LoomCompilerXPC
 import LoomStore
 import XCTest
 @_spi(LoomPluginTools) @testable import LoomPlugins
@@ -45,14 +40,18 @@ final class PluginUpdateTests: PluginUpdateTestCase {
         let bytes = Data(repeating: 1, count: 10)
         let entries = try LoomPluginUpdateIndex.entries(index([entry("1.2.0", bytes)]), feed: github)
         XCTAssertEqual(entries[id]?.version.description, "1.2.0")
-        XCTAssertEqual(entries[id]?.size, 10)
+        guard case let .feed(first, url) = entries[id]?.origin else { return XCTFail("Missing feed offer") }
+        XCTAssertEqual(first.size, 10)
+        XCTAssertEqual(url.absoluteString, "\(repository)/releases/download/v1.2.0/updates-1.2.0.loomplugin")
         var big = entry("1.2.0", bytes)
         big["size"] = LoomPluginPackage.maxArchive + 1
         var overOld = entry("1.2.0", bytes)
         overOld["size"] = LoomPluginBudget.initial.packageBytes + 1
         var large = entry("1.2.0", bytes, engine: "1.8.0")
         large["size"] = LoomPluginBudget.doubled.packageBytes
-        XCTAssertEqual(try LoomPluginUpdateIndex.entries(index([large]), feed: github)[id]?.size, 16 << 20)
+        let doubled = try LoomPluginUpdateIndex.entries(index([large]), feed: github)
+        guard case let .feed(largeEntry, _) = doubled[id]?.origin else { return XCTFail("Missing large offer") }
+        XCTAssertEqual(largeEntry.size, 16 << 20)
         var badHash = entry("1.2.0", bytes)
         badHash["sha256"] = String(repeating: "A", count: 64)
         var badID = entry("1.2.0", bytes)

@@ -1,4 +1,3 @@
-import TelegramTheme
 import QuartzCore
 import AppWiring
 import AssistantStudio
@@ -7,6 +6,7 @@ import ImageDecodeXPC
 import InputDataUI
 import LoomApp
 import LoomPlugins
+import LoomStore
 import LoomTelegram
 import LoomTelegramAPI
 import LoomTools
@@ -16,6 +16,7 @@ import SwiftSignalKit
 
 enum LoomEditorTools {
     private static let images = DispatchQueue(label: "loom-editor-images", qos: .userInitiated)
+    private static let demoStore = LoomStore(backend: LoomStoreMemoryBackend())
 
     static func install() {
         TelegramLoomPlugins.installDeveloperHooks()
@@ -24,9 +25,12 @@ enum LoomEditorTools {
         #endif
         LoomDeveloperHooks.screens = { screenHost }
         LoomDeveloperHooks.screenCompletion = { completion }
-        LoomDeveloperHooks.fetchScreens = { done in fetchScreens(done) }
-        LoomDeveloperHooks.previewConfiguration = { target in previewConfiguration(target) }
-        LoomDemoBrowser.install()
+        LoomDeveloperHooks.fetchScreens = fetchScreens
+        LoomDeveloperHooks.previewConfiguration = previewConfiguration
+        LoomDemoCatalog.parsesInServices = true
+        LoomDemoCatalog.decodeImage = { data in
+            ImageDecodeClient.shared.decodeSynchronously(data, options: ImageDecodeOptions(thumbnail: false, transform: false))?.image
+        }
         DeveloperLoomTools.installPermissions(present: LoomEditorPermissions.review)
         #if DEBUG
         bundledSourcesQueue.async {
@@ -82,7 +86,31 @@ enum LoomEditorTools {
     private static func previewConfiguration(_ target: LoomDeveloperPreviewTarget) -> LoomEditorConfiguration? {
         switch target {
         case let .demo(page):
-            return LoomDemoBrowser.previewConfiguration(page)
+            let account = appDelegate?.activeContext(for: nil)
+            #if DEBUG
+            var page = page
+            let sourceID = URL(fileURLWithPath: page.path ?? page.id).deletingPathExtension().lastPathComponent
+            if LoomDebugEditor.installed, let source = LoomLiveRegistry.shared?.checkoutSource(for: sourceID) {
+                page = LoomGalleryPage(id: page.id, section: page.section, title: page.title, summary: page.summary, source: source, modules: page.modules, images: page.images, path: page.path)
+            }
+            #endif
+            var config = LoomGallery.configuration(page, context: telegramLoomUI.refresh(), prelude: telegramLoomUI.resolver.effectivePrelude, completion: completion, themes: themes)
+            config.consentKey = "demo:" + (page.path ?? page.id)
+            let scope = account.map { "demo-\($0.account.id.int64)" } ?? "demo"
+            let namespace = LoomStoreNamespace.document(id: "gallery", publisher: .content(hash: "demo", scope: scope))
+            demoStore.prepare(namespace)
+            let session = demoStore.session(namespace)
+            config.context.libraries = config.context.libraries.merged(with: LoomStoreLibrary.make(session))
+            guard let account else { return config }
+            attachAccountMedia(&config, account: account)
+            if config.trust == .app {
+                config.context.libraries = config.context.libraries.merged(with: account.telegramReadLibraries())
+            }
+            if page.isMessageFinder {
+                config.initialState["liveSearch"] = .bool(true)
+                AppLibrary.installMessageFinder(config.context.libraries, account: account)
+            }
+            return config
         case let .file(name, source):
             #if DEBUG
             return LoomEditorConfiguration.chatFile(name: name, source: source, bundledScreens: [:], resolver: telegramLoomUI.resolver, context: telegramLoomUI.refresh(), completion: completion)
@@ -90,9 +118,19 @@ enum LoomEditorTools {
             return nil
             #endif
         case let .screen(id, source):
-            telegramLoomUI.refresh()
+            var context = telegramLoomUI.refresh()
             let account = appDelegate?.activeContext(for: nil)
-            guard let url = screenSources[id], var config = LoomScreenCatalog.editorConfiguration(id: id, bundledURL: url, environment: telegramLoomUI, completion: completion, themes: themes, account: account) else { return nil }
+            guard let url = screenSources[id] else { return nil }
+            var resolver = telegramLoomUI.resolver
+            if let account {
+                let libraries = account.telegramReadLibraries()
+                context.libraries = context.libraries.merged(with: libraries)
+                resolver.libraries = resolver.libraries.merged(with: libraries)
+            }
+            guard var config = LoomEditorConfiguration.bundledScreen(id: id, bundledURL: url, resolver: resolver, context: context, completion: completion, themes: themes) else { return nil }
+            if config.trust == .app {
+                config.trustedSource = config.source
+            }
             if let account { attachAccountMedia(&config, account: account) }
             config.source = source
             return config
@@ -176,7 +214,7 @@ enum LoomEditorTools {
         }
     }
 
-    static func attachAccountMedia(_ config: inout LoomEditorConfiguration, account: AccountContext) {
+    private static func attachAccountMedia(_ config: inout LoomEditorConfiguration, account: AccountContext) {
         config.media = account.loomMedia
         config.images = account.loomImages
     }
@@ -224,7 +262,7 @@ enum LoomEditorTools {
         #endif
     }
 
-    private static var livePrelude: String {
+    static var livePrelude: String {
         #if DEBUG
         return LoomLiveRegistry.shared?.prelude ?? LoomPrelude.telegram
         #else
@@ -253,23 +291,5 @@ enum LoomEditorTools {
             _ = active.swap(false)
             task.swap(nil)?.cancel()
         }
-    }
-}
-
-extension LoomScreenCatalog {
-    static func editorConfiguration(id: String, bundledURL: URL, environment: LoomUIEnvironment, completion: LoomCompletionData, themes: [(name: String, theme: LoomTheme)] = [], account: AccountContext? = nil) -> LoomEditorConfiguration? {
-        var context = environment.context
-        var resolver = environment.resolver
-        if let account {
-            let libraries = account.telegramReadLibraries()
-            context.libraries = context.libraries.merged(with: libraries)
-            resolver.libraries = resolver.libraries.merged(with: libraries)
-        }
-        guard var config = LoomEditorConfiguration.bundledScreen(id: id, bundledURL: bundledURL, resolver: resolver, context: context, completion: completion, themes: themes) else { return nil }
-        if config.trust == .app {
-            let source = config.source
-            config.trustedSource = source
-        }
-        return config
     }
 }

@@ -104,6 +104,8 @@ The chat list, the forum sidebar and chat search draw their rows through these c
 | `LanguageSuggestionLine(title:subtitle:titleHeight:separatorHeight:heading:selected:)` | A bilingual heading or choice in the language suggestion panel, with an optional selection mark and a divider. |
 | `AudioTrackCover(artwork:state:)` | The circular audio picker cover with optional artwork and distinct play, paused and playing indicators. The caller handles preview taps. |
 | `MediaTileDuration(text:streamable:)` | A video duration badge over a media tile, with separate corners for streaming video. |
+| `MediaTileCheck(selected:small:)` | The selection circle over a photo or a video of a media grid, or the small one over the picture of a row. |
+| `MediaTileShade(width:height:radius:small:)` | The tint over a selected photo or video of a media grid, or over the picture of a row. |
 | `SettingsGiftGlyph(mask:market:sendGiftColor:giftMarketColors:)` | The send gift or marketplace symbol in settings, using the gift palette supplied by the account when available. |
 | `NameColorSample(palette:kind:)` | A name colour palette shown as a picker swatch, its selection ring or a compact preview in the profile strip. |
 | `TranscriptionGlyph(kind:)` | A speech transcription feature, model status or disclosure glyph. The skin supplies the artwork and tint for each kind. |

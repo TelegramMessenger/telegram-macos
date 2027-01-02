@@ -267,6 +267,32 @@ test "account overview groups editable values in order" {
     expect(!element("logout").exists)
 }
 
+test "an unchanged bio with trailing spaces cannot replace a newer bio on a name edit" {
+    set(layout: 0, about: "Mathematician  ")
+    handle("input", args: ["about", about])
+    expect(!hasDraft())
+    set(profile: [...profile, "cachedProfile": ["about": "Writer"]])
+    handle("change", args: ["profile"])
+    set(layout: 0, lastName: "Byron")
+    expect(about == "Writer")
+    handle("done")
+    expectCall("account.updateProfile", args: ["Ada", "Byron", nil], count: 1)
+}
+
+test "a bio that has caught up follows the next profile but a different draft stays" {
+    set(layout: 0, about: "Analyst")
+    handle("input", args: ["about", about])
+    set(profile: [...profile, "cachedProfile": ["about": "Teacher"]])
+    handle("change", args: ["profile"])
+    expect(about == "Analyst" && hasDraft())
+    set(profile: [...profile, "cachedProfile": ["about": "Analyst"]])
+    handle("change", args: ["profile"])
+    expect(!hasDraft())
+    set(profile: [...profile, "cachedProfile": ["about": "Writer"]])
+    handle("change", args: ["profile"])
+    expect(about == "Writer" && !hasDraft())
+}
+
 test "a reverted bio follows the next profile before saving a name" {
     set(layout: 0, about: "Analyst")
     handle("input", args: ["about", "Analyst"])

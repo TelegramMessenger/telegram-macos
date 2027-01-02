@@ -77,7 +77,7 @@ final class ChatLoomDrawnWebpageTests: ChatUITestCase {
         XCTAssertFalse(ChatLoomDrawnWebpageMedia.fetchesFullPhoto(localImg, parent: localMsg, parameters: ChatMediaGalleryParameters(media: localImg, automaticDownload: true), hidden: false))
     }
 
-    func patternView() throws -> LoomView {
+    func patternView() throws -> any LoomPageView {
         let solid = try makeChatTestImage(CGSize(width: 8, height: 8), gray: 1), soft = try makeChatTestImage(CGSize(width: 8, height: 8), gray: 1, alpha: 0.5)
         let view = try ChatDecorationProbe.view("state n = \"solid\"\nstate c = \"#ff0000\"\nZStack(alignment: .topLeading) { NamePattern(image: n, color: c, x: 100) }", images: { ["solid": solid, "soft": soft][$0] })
         view.images = ChatLoomDrawnChromeAvatars()

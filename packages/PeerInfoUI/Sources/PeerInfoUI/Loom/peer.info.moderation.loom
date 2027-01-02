@@ -1,7 +1,19 @@
 state result = nil
 
-func verificationLabels(d) {
+func verificationPrompt(d) {
     let kind = d.bot ? "bot" : d.channel ? "channel" : d.supergroup ? "group" : "user"
+    return d.removing ? removeVerification(kind) : addVerification(kind, d.limit)
+}
+
+func removeVerification(kind) {
+    let body = kind == "bot" ? l10n("BotVerification.Remove.Bot.Text")
+        : kind == "channel" ? l10n("BotVerification.Remove.Channel.Text")
+        : kind == "group" ? l10n("BotVerification.Remove.Group.Text")
+        : l10n("BotVerification.Remove.User.Text")
+    return ["title": l10n("BotVerification.Remove.Title"), "text": body, "ok": l10n("BotVerification.Remove.Remove")]
+}
+
+func addVerification(kind, limit) {
     let addTitle = kind == "bot" ? l10n("BotVerification.Verify.Bot.Title")
         : kind == "channel" ? l10n("BotVerification.Verify.Channel.Title")
         : kind == "group" ? l10n("BotVerification.Verify.Group.Title")
@@ -10,14 +22,8 @@ func verificationLabels(d) {
         : kind == "channel" ? l10n("BotVerification.Verify.Channel.Text")
         : kind == "group" ? l10n("BotVerification.Verify.Group.Text")
         : l10n("BotVerification.Verify.User.Text")
-    let removeBody = kind == "bot" ? l10n("BotVerification.Remove.Bot.Text")
-        : kind == "channel" ? l10n("BotVerification.Remove.Channel.Text")
-        : kind == "group" ? l10n("BotVerification.Remove.Group.Text")
-        : l10n("BotVerification.Remove.User.Text")
-    return ["title": d.removing ? l10n("BotVerification.Remove.Title") : addTitle,
-        "info": d.removing ? removeBody : addBody,
-        "ok": d.removing ? l10n("BotVerification.Remove.Remove") : l10n("BotVerification.Verify.Verify"),
-        "descriptionField": !d.removing]
+    return ["title": addTitle, "text": addBody, "ok": l10n("BotVerification.Verify.Verify"),
+        "field": ["placeholderKey": "BotVerification.Verify.Placeholder", "limit": limit, "emoji": true, "rich": true]]
 }
 
 func verificationNotice(d) = d.removing ? l10n("BotVerification.Removed", d.title) : l10n("BotVerification.Added", d.title)
@@ -32,7 +38,7 @@ func blockConfirmation(d) = d.blocked ? [
     "button": l10n("PeerInfo.Block.OK")
 ] : ["confirm": false]
 
-on verification(data) { result = verificationLabels(data) }
+on verification(data) { result = verificationPrompt(data) }
 on verificationNotice(data) { result = verificationNotice(data) }
 on verificationDraft(data) { result = verificationDraft(data) }
 on block(data) { result = blockConfirmation(data) }

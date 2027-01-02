@@ -24,7 +24,8 @@ import LoomApp
 import LoomUI
 
 private let _richTextEditorLocalizationSetup: Void = {
-    RichTextEditorLocalization.localize = { key, fallback in
+    guard #available(macOS 12, *) else { return }
+    RichTextEditorView.localize = { key, fallback in
         let value = _NSLocalizedString(key)
         return value == key ? fallback : value
     }
@@ -203,12 +204,6 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
         editor.onScrollToVisible = { [weak self] rect in
             self?.revealEditorCaret(rect) ?? false
         }
-        editor.canvas.onCodeCopied = { [weak editor, weak context] in
-            if let window = editor?.view.window as? PlatformWindow ?? context?.window {
-                LoomAppUI.toast(localizedString("Share.Link.Copied"), for: window)
-            }
-        }
-        editor.canvas.onCodeHeaderClicked = toolbarPrompt(context, RichTextEditorCoordinator.presentCodeLanguagePrompt)
         editor.document = RichTextEditorCoreDocument(blocks: [])
 
         applyTheme()
@@ -259,8 +254,6 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
         editor.canvas.onSelectionOrFormatChange = nil
         editor.onContentHeightChange = nil
         editor.canvas.buttonEditRequested = nil
-        editor.canvas.onCodeCopied = nil
-        editor.canvas.onCodeHeaderClicked = nil
         editor.canvas.withPasteContext = nil
     }
 

@@ -131,12 +131,9 @@ final class AuthWordFlowTests: XCTestCase {
         #if !LOOM_PORTABLE
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = try XCTUnwrap(runtime.libraries)
-        let view = LoomView(document: runtime.document, context: context, frame: CGRect(origin: .zero, size: size), trust: .app)
+        let view = LoomPlatformView.openPage(document: runtime.document, context: context, frame: CGRect(origin: .zero, size: size), trust: .app)
         view.updateNow()
-        let element = { (id: String) -> Element? in
-            guard view.rustDeferredLayout, id == "resend" else { return view.element(id: id) }
-            return view.displayedPart(id: id).flatMap { view.rustPage?.text(identity: $0.identity) }
-        }
+        let element = view.element(withId:)
         let rect: (Element) -> CGRect = view.rect(of:)
         #else
         FixedMeasurer().layout(runtime, in: size)
@@ -158,8 +155,8 @@ final class AuthWordFlowTests: XCTestCase {
         XCTAssertEqual(underline.minY - fieldBox.minY, 39)
         #if !LOOM_PORTABLE
         let hit = try XCTUnwrap(view.link(at: CGPoint(x: frame.midX, y: frame.midY)))
-        XCTAssertTrue(hit.0 === resend)
-        view.openLink(hit.0, hit.1)
+        XCTAssertEqual(hit.target, "resend")
+        XCTAssertTrue(view.dispatchLink(hit.target, id: resend.style.id))
         #else
         let target = try XCTUnwrap(span["link"]?.asString)
         runtime.perform(action: try XCTUnwrap(resend.style.onLink), on: resend, arguments: [.string(target)])

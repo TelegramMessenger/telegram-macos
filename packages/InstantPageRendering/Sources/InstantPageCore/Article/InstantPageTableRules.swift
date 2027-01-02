@@ -20,20 +20,6 @@ package struct InstantPageTablePlacement {
     package let columns: Range<Int>
 }
 
-package struct InstantPageTableFrame {
-    package let cell: Int
-    package let frame: CGRect
-}
-
-package struct InstantPageReaderFrame {
-    package let cell: Int
-    package let frame: CGRect
-    package let textWidth: CGFloat
-    package let textY: CGFloat
-    package let lineHeight: CGFloat
-    package let baselineShift: CGFloat
-}
-
 package final class InstantPagePlacedTable {
     private let handle: UInt64
     package let columnCount: Int
@@ -79,91 +65,19 @@ package final class InstantPagePlacedTable {
         _ = loom_bridge_free(handle)
     }
 
-    package func spanWidth(_ widths: [CGFloat], columns: Range<Int>) -> CGFloat {
-        let end = min(columns.upperBound, widths.count)
+    package func spanWidth(_ input: [Double], widthsStart: Int, columns: Range<Int>) -> CGFloat {
+        let end = min(columns.upperBound, columnCount)
         guard columns.lowerBound < end else { return 0.0 }
         var total: CGFloat = 0.0
-        for i in columns.lowerBound ..< end { total += widths[i] }
+        for i in columns.lowerBound ..< end { total += CGFloat(input[widthsStart + i]) }
         return total
     }
 
-    package func readerColumnWidths(
-        cells single: [(Int, CGFloat, CGFloat)],
-        spans: [(Range<Int>, CGFloat, CGFloat)],
-        boundingWidth: CGFloat,
-        borderWidth: CGFloat
-    ) -> (columns: [CGFloat], totalWidth: CGFloat)? {
-        var input: [Double] = [Double(columnCount), Double(boundingWidth), Double(borderWidth), Double(single.count), Double(spans.count)]
-        input.reserveCapacity(5 + single.count * 3 + spans.count * 4)
-        for (col, minimum, preferred) in single {
-            input.append(Double(col)); input.append(Double(minimum)); input.append(Double(preferred))
-        }
-        for (range, minimum, preferred) in spans {
-            input.append(Double(range.lowerBound)); input.append(Double(range.upperBound))
-            input.append(Double(minimum)); input.append(Double(preferred))
-        }
-        var out = [Double](repeating: 0.0, count: 1 + columnCount)
-        guard telegram_page_table_column_widths(0, input, input.count * 8, &out, out.count * 8) == TELEGRAM_RUST_DONE else {
-            return nil
-        }
-        return ((0 ..< columnCount).map { CGFloat(out[1 + $0]) }, CGFloat(out[0]))
-    }
-
-    package func layout(
-        columnWidths: [CGFloat],
-        heights: [Double],
-        borderWidth: CGFloat
-    ) -> (height: CGFloat, frames: [InstantPageTableFrame])? {
-        var input: [Double] = [1.0, Double(borderWidth), Double(columnWidths.count)]
-        input.reserveCapacity(3 + columnWidths.count + heights.count)
-        for w in columnWidths { input.append(Double(w)) }
-        input.append(contentsOf: heights)
-        var out = [Double](repeating: 0.0, count: 1 + cells.count * 5)
+    package func layout(_ input: [Double], fieldsPerCell: Int) -> [Double]? {
+        var out = [Double](repeating: 0.0, count: 1 + cells.count * fieldsPerCell)
         guard telegram_page_table_layout(handle, input, input.count * 8, &out, out.count * 8) == TELEGRAM_RUST_DONE else {
             return nil
         }
-        var frames: [InstantPageTableFrame] = []
-        frames.reserveCapacity(cells.count)
-        for i in 0 ..< cells.count {
-            let b = 1 + i * 5
-            frames.append(InstantPageTableFrame(
-                cell: Int(out[b]),
-                frame: CGRect(x: out[b + 1], y: out[b + 2], width: out[b + 3], height: out[b + 4])
-            ))
-        }
-        return (CGFloat(out[0]), frames)
-    }
-
-    package func layoutReader(
-        columnWidths: [CGFloat],
-        borderWidth: CGFloat,
-        totalWidth: CGFloat,
-        rtl: Bool,
-        specs: [Double],
-        images: [Double]
-    ) -> (height: CGFloat, frames: [InstantPageReaderFrame])? {
-        var input: [Double] = [2.0, Double(borderWidth), Double(columnWidths.count), Double(totalWidth), rtl ? 1.0 : 0.0]
-        input.reserveCapacity(5 + columnWidths.count + specs.count + images.count)
-        for w in columnWidths { input.append(Double(w)) }
-        input.append(contentsOf: specs)
-        input.append(contentsOf: images)
-        var out = [Double](repeating: 0.0, count: 1 + cells.count * 9)
-        guard telegram_page_table_layout(handle, input, input.count * 8, &out, out.count * 8) == TELEGRAM_RUST_DONE else {
-            return nil
-        }
-        var frames: [InstantPageReaderFrame] = []
-        frames.reserveCapacity(cells.count)
-        for i in 0 ..< cells.count {
-            let b = 1 + i * 9
-            frames.append(InstantPageReaderFrame(
-                cell: Int(out[b]),
-                frame: CGRect(x: out[b + 1], y: out[b + 2], width: out[b + 3], height: out[b + 4]),
-                textWidth: CGFloat(out[b + 5]),
-                textY: CGFloat(out[b + 6]),
-                lineHeight: CGFloat(out[b + 7]),
-                baselineShift: CGFloat(out[b + 8])
-            ))
-        }
-        return (CGFloat(out[0]), frames)
+        return out
     }
 }

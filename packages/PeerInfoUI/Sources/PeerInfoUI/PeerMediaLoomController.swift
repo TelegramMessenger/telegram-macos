@@ -35,22 +35,4 @@ final class PeerMediaHost: LoomBoundLibrary {
 
 extension PeerMediaPages: LoomScreenLibrary {
     func bind(_ screen: inout LoomScreenConfiguration) { screen.state["session"] = .string("profile") }
-
-    func attach(_ screen: LoomScreenController) {
-        let directoryId = directory.map { Int($0.id) }
-        _ = screen.hostObject("page") { self }
-        _ = screen.hostObject("peerinfo.media") { self }
-        screen.onPublish = { [weak self] in self?.perform($0) }
-        screen.isBarReal = owner.hasRealBar(isDirectory: directory != nil)
-        screen.sectionControllerProvider = { [weak self, weak screen] id in
-            let child = self?.controller(for: id)
-            if directoryId != nil { screen?.sizingSection = child as? LoomScreenController }
-            return child
-        }
-        screen.sectionsBarFactory = { [self] screen in makeTabsBar(screen, directoryId: directoryId) }
-        subtitleChanged = { [weak screen] in screen?.barStatus = $0 }
-        navigationProvider = { [weak screen] in screen?.navigationController }
-        screenProvider = { [weak screen] in screen }
-        bindChrome(to: screen)
-    }
 }

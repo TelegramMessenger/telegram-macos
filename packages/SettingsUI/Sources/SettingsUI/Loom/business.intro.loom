@@ -75,8 +75,10 @@ on done() {
             ui.shake("message")
         } else {
             if (await send(sent.title, sent.message, sent.sticker)) == nil {
+                saved = sent
+                syncSaveState()
                 ui.toast(l10n("Business.Updated"))
-                ui.done()
+                if !canSave { ui.done() }
             }
             saving = ["loading": false, "enabled": canSave]
         }

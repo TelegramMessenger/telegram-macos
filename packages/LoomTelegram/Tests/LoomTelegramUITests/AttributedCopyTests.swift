@@ -13,14 +13,14 @@ final class AttributedCopyTests: XCTestCase {
         var menus: [LoomTextMenu] = []
     }
 
-    private func makeView(_ source: String, attributed: Bool = true) throws -> (LoomView, NSWindow, Box) {
+    private func makeView(_ source: String, attributed: Bool = true) throws -> (any LoomPageView, NSWindow, Box) {
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
         var context = LoomUIContext(theme: .light, localize: { $0 })
         let box = Box()
         context.copyText = { [weak box] in box?.plain.append($0); return true }
         if attributed { context.copyAttributedText = { [weak box] in box?.copied.append($0); return true } }
         context.textMenu = { [weak box] _, menu in box?.menus.append(menu) }
-        let view = LoomView(document: doc, context: context, frame: NSRect(x: 0, y: 0, width: 400, height: 200))
+        let view = LoomPlatformView.openPage(document: doc, context: context, frame: NSRect(x: 0, y: 0, width: 400, height: 200))
         let (_, window) = makeWindowedView(view)
         return (view, window, box)
     }

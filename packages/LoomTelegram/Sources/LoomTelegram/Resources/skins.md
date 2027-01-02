@@ -154,6 +154,8 @@ The integer keys in `style.tokens` follow these ranges.
 | mediaSendDialog | 0–1 | Use the compact media preview with caption and dialog actions (1). Defaults to 0. |
 | chatThemePanelHeight | 160–320 | Height of the chat's Select Theme panel with its margins; the messages end above it. Defaults to 230. |
 | chatThemePreviewWidth, chatThemePreviewHeight | 60–120, 60–140 | Size of a theme preview in that panel. Defaults to 70 by 80; every tile is 10 points wider and higher. |
+| themePreviewHeight | 55–120 | Height of a theme preview in the settings; it is 80 points wide. Defaults to 55. |
+| similarChannelsLayout | 0–1 | Show the similar channels of a chat with 50-point photos in a card of at most 424 by 128 points (1). Defaults to 0. |
 | menuAtPointer | 0–1 | Open an activated button’s menu at the pointer event. Keyboard activation retains the button anchor. Defaults to 0. |
 | buttonPointer | 0–1 | Use a pointing hand for enabled buttons and tap targets without an explicit cursor. Defaults to 0. |
 | buttonFeedback | 0–1 | Provide hover and ripple defaults for buttons without custom feedback. Defaults to 0. |
@@ -268,6 +270,8 @@ The integer keys in `style.tokens` follow these ranges.
 | reactionGap | 0–12 | Space between chips and between their rows, 5 by default |
 | reactionAvatarStep | 8–20 | From one avatar to the next in a chip that shows who reacted; with it the avatars stand 1 from the emoji and from the end. Without it they step by 12 |
 | reactionOutset | 0–8 | How far to the left of the text the chips inside a bubble begin, 0 by default |
+| linkCardPadding | 0–8 | Added to the 3 points above, 8 before and 5 under the text of a link preview in a message, and half of it to the 6 after it. 0 by default |
+| quoteRadius | 0–10 | Corners of a quote and of a block of code inside a text, 3 by default |
 | servicePhotoSize | 60–240 | Side of the picture under a message that the photo of a chat changed, 200 by default |
 | serviceTopMargin | 0–20 | Empty space above a service message, added to its own margins, 0 by default |
 | inlineButtonHeight | 28–44 | Height of a button under a message of a bot, 34 by default |

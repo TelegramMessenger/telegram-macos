@@ -377,6 +377,32 @@ fn spaces_after_a_code_fence_language_are_not_code() {
 }
 
 #[test]
+fn a_command_across_the_sender_limit_keeps_its_literal_arguments() {
+    let prefix = format!("{} ", "x".repeat(4079));
+    for command in ["echo **draft** && ls", "echo 😀 **test** && ls"] {
+        let draft = format!("{prefix}`{command}` next");
+        let sent = split(&draft, &[], &[], 4096);
+        assert_eq!(sent.parts.len(), 2);
+        assert_eq!(
+            String::from_utf16(&sent.text[sent.parts[1].text.clone()]).unwrap(),
+            format!("{command} next")
+        );
+        assert_eq!(sent.parts[0].source_end, 4080);
+        assert_eq!(
+            sent.marks,
+            [Mark {
+                kind: Kind::Code,
+                start: 0,
+                end: command.encode_utf16().count() as isize,
+                payload: 0,
+            }]
+        );
+    }
+    let open = format!("{prefix}`echo something && ls next");
+    assert_eq!(split(&open, &[], &[], 4096).parts[0].source_end, 4096);
+}
+
+#[test]
 fn a_typed_spoiler_is_not_exposed_across_the_sender_limit() {
     let intro = format!("Spoilers:\n\n{}", "A recap. ".repeat(453));
     for (body, length) in [("Alice wins", 10), ("Alice 😀", 8)] {

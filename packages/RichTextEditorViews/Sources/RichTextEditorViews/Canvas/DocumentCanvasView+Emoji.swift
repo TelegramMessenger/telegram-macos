@@ -34,7 +34,6 @@ extension DocumentCanvasSession {
         nextFrames.reserveCapacity(emojiFrames.count)
 
         root.forEachVisibleTextLayout { layout, _, _, origin in
-            guard layout.hasAttachments else { return }
             for item in layout.emojiAttachments() {
                 let canvasRect = item.rect.offsetBy(dx: origin.x, dy: origin.y)
                     .insetBy(dx: -item.renderBoost / 2, dy: -item.renderBoost / 2)

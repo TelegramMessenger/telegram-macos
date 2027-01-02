@@ -425,6 +425,36 @@ fn later_colors_paint_over_earlier_ones_which_stay() {
 }
 
 #[test]
+fn a_rejected_or_cancelled_render_does_not_apply_its_colors() {
+    let helper = plain();
+    let id = open(&helper, &sticker()).unwrap().id;
+    let at = (16 * 64 + 16) * 4;
+    let pixel = |colors| frames(&helper, id, 0, 1, colors).unwrap()[at..at + 4].to_vec();
+
+    assert_eq!(pixel(vec![]), [0, 0, 255, 255]);
+    assert_eq!(
+        frames(&helper, id, 28, 4, vec![color("a.g.f", 0.0, 1.0)]),
+        Err(code(Failure::UnsupportedInput)),
+    );
+    assert_eq!(pixel(vec![]), [0, 0, 255, 255]);
+
+    assert_eq!(pixel(vec![color("a.g.f", 0.0, 1.0)]), [0, 255, 0, 255]);
+    assert_eq!(
+        frames(&helper, id, 28, 4, vec![color("a.g.f", 1.0, 1.0)]),
+        Err(code(Failure::UnsupportedInput)),
+    );
+    assert_eq!(pixel(vec![]), [0, 255, 0, 255]);
+
+    let first_body = render(id, 0, 2, vec![]).encode().unwrap();
+    let waiting_body = render(id, 0, 1, vec![color("a.g.f", 1.0, 1.0)]).encode().unwrap();
+    let Answer::Again(first, false) = start(&helper, 3, &first_body, false) else { panic!() };
+    let Answer::Again(waiting, true) = start(&helper, 3, &waiting_body, false) else { panic!() };
+    assert!(matches!(resume(&helper, first, false), Answer::Done(_)));
+    assert_eq!(resume(&helper, waiting, true), Answer::Refused(code(Failure::Cancelled)));
+    assert_eq!(pixel(vec![]), [0, 255, 0, 255]);
+}
+
+#[test]
 fn a_recoloured_file_that_does_not_open_is_drawn_in_its_old_colors() {
     let mut input = sticker();
     input.push_str(&" ".repeat(16 * MIB - 16 - input.len()));

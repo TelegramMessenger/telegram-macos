@@ -24,23 +24,16 @@ extension ChatLoomDrawnService {
     }
 
     static func topic(_ item: ChatLoomHistoryTopicItem, width: CGFloat, height: CGFloat, hidden: Bool) -> Self {
-        guard let text = item.text.service else { return Self(kind: .topic) }
-        return topic(item, textSize: text.size, width: width, height: height, hidden: hidden) { .preparedText("t", text, $0) }
-            ?? Self(kind: .topic)
-    }
-
-    private static func topic(_ item: ChatLoomHistoryTopicItem, textSize: CGSize, width: CGFloat, height: CGFloat, hidden: Bool, textLayer: (CGPoint) -> Layer) -> Self? {
-        guard item.context != nil, case let .topicSeparator(_, type, _, _) = item.entry else { return nil }
         var result = Self(kind: .topic)
+        guard let text = item.text.service, item.context != nil else { return result }
         let presentation = item.presentation
-        let isTopic: Bool
-        if case .topic = type { isTopic = true } else { isTopic = false }
+        let isTopic = item.kind == .forumTopic
         let appearance: [String: Value] = ["dark": .bool(presentation.colors.isDark), "allowsBlur": .bool(item.allowsBlur),
             "serviceBlur": .bool(presentation.shouldBlurService), "bubbled": .bool(presentation.bubbled),
             "wallpaper": .bool(presentation.backgroundMode.hasWallpaper)]
-        guard let frames = topicFrames(textSize: textSize, width: width, height: height, isTopic: isTopic,
+        guard let frames = topicFrames(textSize: text.size, width: width, height: height, isTopic: isTopic,
                                        vertical: item.entry.additionalData.monoforumState == .vertical, appearance: appearance),
-              width.isFinite, width > 0, width <= 8192 else { return nil }
+              width.isFinite, width > 0, width <= 8192 else { return result }
         result.layers.append(.separatorLine(frames.line, presentation.chatServiceItemColor))
         guard !hidden else { return result }
         result.regions.append((.topic, CGRect(x: 0, y: 0, width: width, height: height)))
@@ -50,7 +43,7 @@ extension ChatLoomDrawnService {
             "serviceColor": .string(ChatLoomTextBubble.color(presentation.chatServiceItemColor)),
             "style": .string(frames.style), "material": .string(frames.material)
         ])))
-        result.layers.append(textLayer(frames.text))
+        result.layers.append(.preparedText("t", text, frames.text))
         result.layers.append(.component("topicChevron", frames.chevron, .string(ChatLoomTextBubble.color(item.color))))
         result.layers.append(.asset(isTopic ? .topicIcon : .topicAvatar, frames.animation))
         return result
@@ -111,8 +104,15 @@ extension ChatLoomDrawnService {
         case let (.commonGroups, item as ChatLoomHistoryUserInfoItem):
             item.openCommonGroups()
         case let (.topic, item as ChatLoomHistoryTopicItem):
-            guard let interaction = item.interaction, case let .topicSeparator(_, type, _, _) = item.entry else { return false }
-            interaction.updateChatLocationThread(type.threadId)
+            guard let interaction = item.interaction else { return false }
+            switch item.entry {
+            case let .topicSeparator(_, .topic(id, _), _, _):
+                interaction.updateChatLocationThread(id)
+            case let .topicSeparator(_, .peer(peer), _, _):
+                interaction.updateChatLocationThread(peer.id.toInt64())
+            default:
+                return false
+            }
         case let (.similar, item as ChatLoomHistoryServiceItem):
             item.openSimilar("toggle")
         case let (.datePill, item as ChatLoomHistoryDateItem):

@@ -543,6 +543,36 @@ test "a lower task limit counts only rows that would be saved" {
     expect(!button.enabled)
 }
 
+test "a checklist rewrite must still fit the latest task limit" {
+    type("title", "Trip")
+    type("task.1", "Pack")
+    handle("primary")
+    set(maxTaskText: 4)
+    handle("change", args: ["maxTaskText"])
+    handle("rewriteFinished", args: [["title": "Trip", "tasks": ["Pack bags"]]])
+    handle("rewriteFinished", args: [nil])
+    expectCall("ui.publish", count: 1)
+    expectCall("ui.toast", count: 1)
+    expect(pendingRewrite == nil && canSave() && tasks[0].text == "Pack")
+    handle("primary")
+    handle("rewriteFinished", args: [["title": "Trip", "tasks": ["List"]]])
+    expectCall("ui.publish", count: 3)
+}
+
+test "a shorter checklist title limit also applies to the rewrite" {
+    type("title", "Trip")
+    type("task.1", "Pack")
+    handle("primary")
+    set(maxTitle: 5)
+    handle("change", args: ["maxTitle"])
+    handle("rewriteFinished", args: [["title": "Trip🎒", "tasks": ["Pack"]]])
+    expectCall("ui.publish", count: 1)
+    expect(checklistTitle == "Trip" && canSave())
+    handle("primary")
+    handle("rewriteFinished", args: [nil])
+    expectCall("ui.publish", count: 3)
+}
+
 test "a row left empty by Return does not hold back a new checklist" {
     type("title", "Trip")
     type("task.1", "Pack")

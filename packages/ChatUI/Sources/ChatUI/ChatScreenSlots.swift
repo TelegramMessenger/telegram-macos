@@ -133,7 +133,9 @@ final class ChatScreenSlots {
 
     func ensure(in loom: any LoomPageView) {
         rootView = loom
+        #if !os(macOS) || LOOM_PORTABLE
         (loom as? LoomView)?.nativesFollowPaintOrder = true
+        #endif
         if members.values.contains(where: { $0.contains { $0.order <= attachedThrough && $0.control.view.superview == nil } }) {
             prune()
             sync()

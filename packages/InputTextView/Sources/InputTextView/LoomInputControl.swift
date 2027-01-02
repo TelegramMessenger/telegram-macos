@@ -122,7 +122,7 @@ private enum LoomInputSuffix {
 public final class LoomInputControl: LoomSecretInput, LoomMutableTextInput, LoomInputProvider, LoomFocusProvider, PlatformInputFieldHost {
     private let suffixTextHost = LoomHostText(limit: 2, keepsTextForRegistration: true)
     private lazy var container: any LoomPageView = {
-        let surface = LoomView.openPage(id: "input.suffix", document: LoomInputSuffix.document, media: { [weak self] element, _ in
+        let surface = LoomPlatformView.openPage(id: "input.suffix", document: LoomInputSuffix.document, media: { [weak self] element, _ in
             guard let self, secure == (element.image == "secure") else { return nil }
             return (native?.surface as? LoomHost).map { LoomHostedControl($0) }
         }, trust: .app, hostTextRegistry: suffixTextHost, rendersInitially: false)

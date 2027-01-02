@@ -8,18 +8,18 @@ final class ShimmerTests: WindowTestCase {
         super.tearDown()
     }
 
-    private func makeView(_ source: String, size: CGSize = CGSize(width: 400, height: 200)) throws -> LoomView {
+    private func makeView(_ source: String, size: CGSize = CGSize(width: 400, height: 200)) throws -> any LoomPageView {
         var lines = source.components(separatedBy: "\n")
         let body = lines.removeLast()
         let wrapped = (lines + ["VStack(spacing: 0) { \(body) Spacer() }"]).joined(separator: "\n")
         return try mountTestView(testView(wrapped, size.width, size.height, context: plainContext()), windows: &windows)
     }
 
-    private func band(_ view: LoomView, _ id: String) throws -> CALayer {
+    private func band(_ view: any LoomPageView, _ id: String) throws -> CALayer {
         try XCTUnwrap(paintLayers(view, id).first { $0.animation(forKey: "shimmer") != nil })
     }
 
-    private func surface(_ view: LoomView, _ id: String) throws -> CALayer { try XCTUnwrap(band(view, id).superlayer) }
+    private func surface(_ view: any LoomPageView, _ id: String) throws -> CALayer { try XCTUnwrap(band(view, id).superlayer) }
 
     func testBlockSweepsItsOwnWidthPhaseLocked() throws {
         let view = try makeView("ShimmerBlock().frame(width: 200, height: 24).id(\"s\")")
@@ -93,7 +93,7 @@ final class ShimmerTests: WindowTestCase {
         let view = try makeView("ZStack { Text(\"a\") }.frame(width: 200, height: 24).cornerRadius(4).gradient(type: \"shimmer\", colors: [\"#74839133\", \"#748391@0.35\"]).id(\"s\")")
         let container = try surface(view, "s")
         let l = try XCTUnwrap(container.superlayer)
-        XCTAssertEqual(container.frame, view.rect(of: try XCTUnwrap(view.element(id: "s"))))
+        XCTAssertEqual(container.frame, view.rect(of: try XCTUnwrap(view.element(withId: "s"))))
         XCTAssertTrue(view.attachmentLayers(id: "s").first === container)
         XCTAssertGreaterThan(view.attachmentLayers(id: "s").count, 1)
         XCTAssertNotNil(container.mask?.contents.map { $0 as! CGImage })

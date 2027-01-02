@@ -56,6 +56,7 @@ $(SRCROOT)/skins/desktop-base/components/ThemeChatPreview.loom
 $(SRCROOT)/skins/desktop-base/components/ThemeTextBadge.loom
 $(SRCROOT)/skins/desktop-base/manifest.json
 $(SRCROOT)/skins/pack.py
+$(SRCROOT)/skins/tdesktop/components/AboutVersionInfo.loom
 $(SRCROOT)/skins/tdesktop/components/AccentSwatch.loom
 $(SRCROOT)/skins/tdesktop/components/AccountCover.loom
 $(SRCROOT)/skins/tdesktop/components/AccountInfoPhoto.loom
@@ -164,6 +165,7 @@ $(SRCROOT)/skins/tdesktop/components/CreatePhotoNameFrame.loom
 $(SRCROOT)/skins/tdesktop/components/CustomColorSwatch.loom
 $(SRCROOT)/skins/tdesktop/components/DateBand.loom
 $(SRCROOT)/skins/tdesktop/components/DatePill.loom
+$(SRCROOT)/skins/tdesktop/components/DesktopSwitch.loom
 $(SRCROOT)/skins/tdesktop/components/DockIconPanel.loom
 $(SRCROOT)/skins/tdesktop/components/DocumentFile.loom
 $(SRCROOT)/skins/tdesktop/components/DownloadsCapsule.loom
@@ -172,6 +174,7 @@ $(SRCROOT)/skins/tdesktop/components/EmojiPackTab.loom
 $(SRCROOT)/skins/tdesktop/components/EmptyChatCaption.loom
 $(SRCROOT)/skins/tdesktop/components/EmptyChatGlass.loom
 $(SRCROOT)/skins/tdesktop/components/FieldFrame.loom
+$(SRCROOT)/skins/tdesktop/components/FlatSettingsLabel.loom
 $(SRCROOT)/skins/tdesktop/components/FolderTabBadge.loom
 $(SRCROOT)/skins/tdesktop/components/FolderTabButton.loom
 $(SRCROOT)/skins/tdesktop/components/FolderTabIndicator.loom
@@ -251,6 +254,9 @@ $(SRCROOT)/skins/tdesktop/components/MediaMonthHeader.loom
 $(SRCROOT)/skins/tdesktop/components/MediaPlate.loom
 $(SRCROOT)/skins/tdesktop/components/MediaPreviewFile.loom
 $(SRCROOT)/skins/tdesktop/components/MediaStripThumb.loom
+$(SRCROOT)/skins/tdesktop/components/MediaTileCheck.loom
+$(SRCROOT)/skins/tdesktop/components/MediaTileDuration.loom
+$(SRCROOT)/skins/tdesktop/components/MediaTileShade.loom
 $(SRCROOT)/skins/tdesktop/components/MediaVisualPill.loom
 $(SRCROOT)/skins/tdesktop/components/MenuIcon.loom
 $(SRCROOT)/skins/tdesktop/components/MenuReader.loom
@@ -261,6 +267,7 @@ $(SRCROOT)/skins/tdesktop/components/MessageMetaText.loom
 $(SRCROOT)/skins/tdesktop/components/MessageSelectionCheck.loom
 $(SRCROOT)/skins/tdesktop/components/MessageShareButton.loom
 $(SRCROOT)/skins/tdesktop/components/MessageSuggestionRow.loom
+$(SRCROOT)/skins/tdesktop/components/MessageTick.loom
 $(SRCROOT)/skins/tdesktop/components/MessageVisibilityBadge.loom
 $(SRCROOT)/skins/tdesktop/components/MiniAppPill.loom
 $(SRCROOT)/skins/tdesktop/components/ModalChromeBadge.loom
@@ -291,6 +298,7 @@ $(SRCROOT)/skins/tdesktop/components/PeerColorsStrip.loom
 $(SRCROOT)/skins/tdesktop/components/PeerGiftsCollectionChip.loom
 $(SRCROOT)/skins/tdesktop/components/PeerGiftsCollectionStrip.loom
 $(SRCROOT)/skins/tdesktop/components/PeerHeaderAction.loom
+$(SRCROOT)/skins/tdesktop/components/PeerMediaInstantViewIcon.loom
 $(SRCROOT)/skins/tdesktop/components/PeerRow.loom
 $(SRCROOT)/skins/tdesktop/components/PeerSearchHeader.loom
 $(SRCROOT)/skins/tdesktop/components/PendingBadge.loom
@@ -382,6 +390,7 @@ $(SRCROOT)/skins/tdesktop/components/RowSeparator.loom
 $(SRCROOT)/skins/tdesktop/components/RowSurface.loom
 $(SRCROOT)/skins/tdesktop/components/RowTile.loom
 $(SRCROOT)/skins/tdesktop/components/SavedMessagesAvatar.loom
+$(SRCROOT)/skins/tdesktop/components/SavedNotice.loom
 $(SRCROOT)/skins/tdesktop/components/ScreenToastFrame.loom
 $(SRCROOT)/skins/tdesktop/components/ScrollToBottom.loom
 $(SRCROOT)/skins/tdesktop/components/SearchFieldClear.loom

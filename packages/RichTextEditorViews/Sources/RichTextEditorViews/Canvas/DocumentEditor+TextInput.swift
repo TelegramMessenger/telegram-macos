@@ -28,17 +28,18 @@ extension DocumentEditor {
         }
         let storage = region.layout.attributedString
         if storage.length == 0 {
-            if case .pullQuote = region.ref {
-                let quoteMapper = (activeStack(at: region.globalStart)?.box as? PullQuoteBox)?.mapper ?? mapper
-                return applyPendingFormat(to: PullQuoteBox.pullQuoteTypingAttributes(quoteMapper))
-            }
             if case .quoteAuthor(let id) = region.ref, let quote = boxes.first(where: { ($0 as? PullQuoteBox)?.id == id }) as? PullQuoteBox {
                 return applyPendingFormat(to: quote.authorTypingAttributes())
             }
             let caption = if case .caption = region.ref { true } else { false }
-            let owner = caption ? nil : activeStack(at: region.globalStart)?.box as? BlockBox
-            let textMapper = owner?.mapper ?? mapper
-            let style: ParagraphStyleName = caption ? .caption : owner?.style ?? .body
+            let box = caption ? nil : activeStack(at: region.globalStart)?.box
+            let owner = box as? BlockBox
+            let textMapper = box?.mapper ?? mapper
+            let style: ParagraphStyleName = switch region.ref {
+            case .pullQuote: .pullQuote
+            case .caption: .caption
+            default: owner?.style ?? .body
+            }
             var attrs = textMapper.attributes(for: CharacterAttributes(), style: style)
             attrs[.paragraphStyle] = textMapper.styleSheet.paragraphStyle(
                 for: style, attributes: owner?.displayParagraphAttributes ?? .default, list: owner?.listMembership).attribute
@@ -47,8 +48,8 @@ extension DocumentEditor {
         var attrs = storage.attributes(at: min(max(0, location - 1), storage.length - 1), effectiveRange: nil)
         attrs.removeValue(forKey: .attachment)
         attrs.removeValue(forKey: .rtFormula)
-        if attrs[.link] != nil {
-            let left = location >= 1 ? linkString(storage.attribute(.link, at: location - 1, effectiveRange: nil)) : nil
+        if let link = attrs[.link] {
+            let left = location >= 1 ? linkString(link) : nil
             let right = location < storage.length ? linkString(storage.attribute(.link, at: location, effectiveRange: nil)) : nil
             if left == nil || left != right {
                 attrs.removeValue(forKey: .link)

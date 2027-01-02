@@ -233,10 +233,12 @@ impl Machine {
             }
             (Ended(seconds), _) if self.writer == Writer::Ending => {
                 self.writer = Writer::None;
-                self.current = 0.;
                 if seconds.is_finite() && seconds > 0. {
                     self.segments.push(Take { path: self.path.clone(), seconds })
+                } else if self.phase == Stopping && self.current > 0. {
+                    self.cut = true;
                 }
+                self.current = 0.;
                 match self.phase {
                     Stopping if self.completed() < SHORTEST => self.discard(Stopped, &mut out),
                     Stopping | Pausing => self.compose(&mut out),

@@ -88,6 +88,23 @@ test "videoDuration formats minutes and hours including 32-bit signed hour wrap"
     expect(element("duration.s2").text == "1:01:01")
 }
 
+test "a length stands in its corner of a tile, and a selected tile shows its circle" {
+    set(data: [
+        "ready": true, "loading": false, "query": "", "external": false, "selected": nil, "embedded": false,
+        "items": [["id": "s1", "timestamp": 100, "month": 1, "seconds": 65, "streamable": true, "sensitive": false, "forward": false, "delete": false, "copyProtected": false, "processing": false]]
+    ])
+    expect(element("duration.s1").exists)
+    expect((element("duration.s1").frame.y > element("s1").frame.y + 40) == marksBelow())
+    expect(element("check.s1").exists == false)
+    set(data: [
+        "ready": true, "loading": false, "query": "", "external": false, "selected": ["s1": true], "embedded": false,
+        "items": [["id": "s1", "timestamp": 100, "month": 1, "seconds": 65, "streamable": true, "sensitive": false, "forward": false, "delete": false, "copyProtected": false, "processing": false]]
+    ])
+    expect(element("duration.s1").exists == !marksBelow())
+    expect((element("check.s1").frame.y > element("s1").frame.y + 40) == marksBelow())
+    expect(element("shade.s1").exists == marksBelow())
+}
+
 test "missing-bytes HLS variants do not change the saved height" {
     set(data: [
         "ready": true, "loading": false, "query": "", "external": false, "selected": nil,

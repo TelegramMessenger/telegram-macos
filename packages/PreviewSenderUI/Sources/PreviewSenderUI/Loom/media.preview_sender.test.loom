@@ -841,6 +841,33 @@ test "a chat where messages cost Stars isn't offered to send media later, a spoi
     expect(dialogSendItems() == [["id": "silent", "title": "Send Without Sound", "icon": "menu_mute"]])
 }
 
+test "a new message price stops a scheduled attachment before the date picker" {
+    set(session: ["ready": true, "mode": "media", "totalCount": 1, "mediaCount": 1, "hasPeer": true, "historyOrThread": true, "sendMode": "normal", "isNormalState": true, "paidMessageStarsPerItem": 0, "rows": []])
+    handle("sendMenuPicked", args: ["schedule"])
+    expectCall("messages.prepareAttachments", count: 1)
+    set(session: [...session, "paidMessageStarsPerItem": 10])
+    handle("sendResult", args: ["ready", ""])
+    handle("sendResult", args: ["ready", ""])
+    expectCall("messages.sendAttachments", count: 0)
+    expectCall("ui.shake", args: ["sendButton"], count: 1)
+    expect(pendingSend == nil && !sent)
+    handle("sendMenuPicked", args: ["silent"])
+    handle("sendReady")
+    expectCall("messages.sendAttachments", args: ["sendResult", true, "", nil, "sendMenu"], count: 1)
+}
+
+test "Send When Online is not sent now or later if a price arrives" {
+    set(session: ["ready": true, "mode": "media", "totalCount": 1, "mediaCount": 1, "hasPeer": true, "historyOrThread": true, "canScheduleWhenOnline": true, "sendMode": "normal", "isNormalState": true, "rows": []])
+    handle("sendMenuPicked", args: ["online"])
+    set(session: [...session, "paidMessageStarsPerItem": 10])
+    handle("sendReady")
+    expectCall("messages.sendAttachments", count: 0)
+    set(session: [...session, "paidMessageStarsPerItem": 0])
+    handle("sendMenuPicked", args: ["online"])
+    handle("sendReady")
+    expectCall("messages.sendAttachments", args: ["sendResult", false, "online", nil, "sendMenu"], count: 1)
+}
+
 test "the badge of a message effect has a name for a screen reader" {
     set(session: ["ready": true, "rows": [], "effectId": "42", "effectStickerKey": "badge-42", "composerHeight": 40])
     handle("effectBadgeLoaded", args: ["frames:badge-42:once:end=last:tint"])

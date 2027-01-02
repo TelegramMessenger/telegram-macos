@@ -6,7 +6,7 @@ final class DisplayTickerTests: XCTestCase {
         let window = Window(contentRect: CGRect(x: 0, y: 0, width: 80, height: 80), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let url = try XCTUnwrap(Bundle.module.url(forResource: "window.layout", withExtension: "loomb", subdirectory: "Loom"))
-        let view = LoomView(document: try Document(data: Data(contentsOf: url), limits: .bundled), frame: CGRect(x: 0, y: 0, width: 80, height: 80))
+        let view = LoomPlatformView.openPage(document: try Document(data: Data(contentsOf: url), limits: .bundled), frame: CGRect(x: 0, y: 0, width: 80, height: 80))
         window.contentView = view
         window.orderFrontRegardless()
         defer { window.close() }

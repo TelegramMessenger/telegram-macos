@@ -58,7 +58,6 @@ public struct PeerInfoRowTheme: Equatable {
     public var grayTextColor = theme.colors.grayText
     public var unselectedImage: LoomPixelImage = theme.icons[.chatToggleUnselected]
     public var selectedImage: LoomPixelImage = theme.icons[.chatToggleSelected]
-    var cardLayout: PeerInfoCardLayout?
 
     var colors: ProfileColors {
         ProfileColors(backgroundColor: backgroundColor, textColor: textColor, accentColor: accentColor, borderColor: borderColor, grayForeground: grayForeground, grayTextColor: grayTextColor, selectedImage: selectedImage, unselectedImage: unselectedImage)
@@ -90,14 +89,15 @@ class PeerInfoRowItem: HostedRowItem {
     let viewType: PeerInfoViewType
     private(set) var cardLayout: PeerInfoCardLayout?
 
-    init(_ initialSize: CGSize, height: CGFloat = 40.0, stableId: AnyHashable = UInt32.random(in: .min ... .max), viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, inset: PlatformEdgeInsets = PlatformEdgeInsets(left: 20, right: 20), enabled: Bool = true) {
+    init(_ initialSize: CGSize, height: CGFloat = 40.0, stableId: AnyHashable = UInt32.random(in: .min ... .max), viewType: PeerInfoViewType = .legacy,
+         cardLayout: PeerInfoCardLayout? = nil, action: @escaping () -> Void = {}, inset: PlatformEdgeInsets = PlatformEdgeInsets(left: 20, right: 20), enabled: Bool = true) {
         _height = height
         self.outerInset = inset
         self.action = action
         self.enabled = enabled
         self.viewType = viewType
+        self.cardLayout = cardLayout
         super.init(initialSize, stableId: stableId)
-        if self is PeerInfoButtonRowItem { cardLayout = PeerInfoCardAppearance.cardLayout }
         _ = self.makeSize(initialSize.width)
     }
 
@@ -128,8 +128,6 @@ class PeerInfoRowItem: HostedRowItem {
         return PeerInfoRowMetrics.blockWidth(totalWidth: self.width, outerHorizontalInset: self.inset.left + self.inset.right, isLegacy: isLegacy, cardLayout: cardLayout)
     }
 }
-
-class PeerInfoButtonRowItem: PeerInfoRowItem {}
 
 final class PeerInfoActionRowItem: PeerInfoRowItem {
     let role: LoomRecord, avatarPeer: EnginePeer?, balance: [PeerInfoBalancePart]?

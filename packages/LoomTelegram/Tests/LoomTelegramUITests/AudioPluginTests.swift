@@ -17,18 +17,18 @@ on listen(name) {
 
 """
 
-private func send(_ view: LoomView, _ key: String, to handler: String = "key") {
+private func send(_ view: any LoomPageView, _ key: String, to handler: String = "key") {
     XCTAssertTrue(view.runtime.handle(handler, [.string(key)]), "\(handler) \(key)")
     view.updateNow()
 }
 
-private func check(_ view: LoomView, _ count: Int, _ name: String, _ playing: Bool = true, line: UInt = #line) {
+private func check(_ view: any LoomPageView, _ count: Int, _ name: String, _ playing: Bool = true, line: UInt = #line) {
     send(view, name, to: "listen")
     XCTAssertEqual(view.runtime.value(of: "heard"), .int(count), name, line: line)
     XCTAssertEqual(view.runtime.value(of: "playing"), .bool(playing), name, line: line)
 }
 
-private func waitForSound(_ view: LoomView, _ name: String) {
+private func waitForSound(_ view: any LoomPageView, _ name: String) {
     let deadline = Date().addingTimeInterval(10)
     repeat {
         send(view, name, to: "listen")
@@ -48,13 +48,14 @@ private func fixture(_ name: String) throws -> String {
 }
 
 final class AudioPluginTests: XCTestCase {
-    private func page(_ body: String, trust: LoomTrust = .app, sounds: LoomAudioAssetSource? = nil) throws -> LoomView {
+    private func page(_ body: String, trust: LoomTrust = .app, sounds: LoomAudioAssetSource? = nil) throws -> any LoomPageView {
         LoomAudio.install()
         let source = body.replacingOccurrences(of: "import audio\n", with: "", options: .anchored)
         let doc = try LoomCompiler.compile("import audio\n" + probe + source)
-        let view = LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 400, height: 400), trust: trust)
+        let view = LoomPlatformView.openPage(document: doc, frame: CGRect(x: 0, y: 0, width: 400, height: 400), startsSources: false, rendersInitially: false)
+        view.runtime.trust = trust
         view.sounds = sounds
-        view.startSources()
+        view.runtime.activateSources()
         view.updateNow()
         return view
     }
@@ -291,16 +292,16 @@ final class AudioPluginTests: XCTestCase {
     func testPhysicsBodiesAreSoundPositionsAndPauseFollowsTheGame() throws {
         Loom2D.install()
         let view = try page(fixture("audio-body"))
-        XCTAssertNotNil(view.plugin(LoomPhysicsPlugin.self))
-        view.advancePageScene(by: 1.0 / 60)
+        XCTAssertTrue(view.runtime.document.uses(.physics))
+        _ = try XCTUnwrap(view as? LoomMacPageView).display.advance(to: Date().timeIntervalSince1970 + 1.0 / 60)
         check(view, 1, "builtin:hum")
         let ball = try XCTUnwrap(view.element(withId: "ball"))
-        var body = try XCTUnwrap(view.rustPage?.observe([.string("bodyDisplacement"), .string("ball")]))
-        let x = view.absoluteFrame(ball).midX + ball.style.offsetX
+        var body = try XCTUnwrap(view.runtime.handle?.observe([.string("bodyDisplacement"), .string("ball")]))
+        let x = try XCTUnwrap(view.pageRect(id: "ball", layoutOnly: true)).midX + ball.style.offsetX
         XCTAssertEqual(x + CGFloat(try XCTUnwrap(body.double())), 370, accuracy: 2)
         for paused in [true, false] {
             send(view, "p")
-            view.advancePageScene(by: 1.0 / 60)
+            _ = try XCTUnwrap(view as? LoomMacPageView).display.advance(to: Date().timeIntervalSince1970 + 1.0 / 60)
             send(view, "s")
             check(view, 2, "test")
             send(view, "f")
@@ -311,11 +312,11 @@ final class AudioPluginTests: XCTestCase {
     func testScene3DNodesUseTheEnvironmentAndCameraListener() throws {
         Loom3D.install()
         let view = try page(fixture("audio-camera"))
-        view.advancePageScene(by: 1.0 / 60)
+        _ = try XCTUnwrap(view as? LoomMacPageView).display.advance(to: Date().timeIntervalSince1970 + 1.0 / 60)
         check(view, 1, "builtin:hum")
         let scene = try XCTUnwrap(view.element(withId: "scene"))
-        let box = try XCTUnwrap(view.element(withId: "box"))
-        XCTAssertTrue(sequence(first: box, next: \.parent).contains { $0 === scene })
+        let box = try XCTUnwrap(RenderedInspection.elements(in: scene, limit: 1) { $0.style.id == "box" }.first)
+        XCTAssertEqual(box.style.id, "box")
         let camera = try XCTUnwrap(option("camera", of: scene.style.scene3d))
         XCTAssertEqual(option("position", of: camera), .list([.int(0), .int(0), .int(10)]))
         XCTAssertEqual(option("target", of: camera), .list([.int(0), .int(0), .int(0)]))
@@ -348,8 +349,8 @@ final class AudioGalleryTests: XCTestCase {
             var source = try fixture(id)
             source.insert(contentsOf: probe, at: try XCTUnwrap(source.range(of: "state ")).lowerBound)
             let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-            let view = LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 640, height: 720), trust: .app)
-            view.startSources()
+            let view = LoomPlatformView.openPage(document: doc, frame: CGRect(x: 0, y: 0, width: 640, height: 720), trust: .app)
+            view.runtime.activateSources()
             view.updateNow()
             switch id {
             case "audio-effects":
@@ -365,11 +366,11 @@ final class AudioGalleryTests: XCTestCase {
                 XCTAssertEqual(option("listener", of: world.style.audio)?.asString, "ear")
                 XCTAssertNotNil(view.element(withId: "ear"))
             default:
-                view.advancePageScene(by: 1.0 / 60)
+                _ = try XCTUnwrap(view as? LoomMacPageView).display.advance(to: Date().timeIntervalSince1970 + 1.0 / 60)
                 check(view, 1, "builtin:engine")
-                let engine = try XCTUnwrap(view.element(withId: "engine"))
+                let scene = try firstElement(view, .scene3D)
+                let engine = try XCTUnwrap(RenderedInspection.elements(in: scene, limit: 1) { $0.style.id == "engine" }.first)
                 XCTAssertEqual(option("loop", of: engine.style.sound), .bool(true))
-                XCTAssertTrue(sequence(first: engine, next: \.parent).contains { $0.kind == .scene3D })
             }
         }
     }

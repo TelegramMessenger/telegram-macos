@@ -119,6 +119,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
         let mut hidden = None;
         let mut is_extra_copy = false;
         let (mut task_class, mut task, mut task_checked) = (false, false, false);
+        let mut is_open = false;
         let (mut is_checkbox, mut is_checked) = (false, false);
         let mut is_short = true;
         let mut is_numbered_code = false;
@@ -152,9 +153,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
                 continue;
             }
             let is_link = tag.name.element == Element::A && tag.target == Target::Unchanged;
-            if key.eq_ignore_ascii_case(b"class") && matches!(tag.name.element, Element::Ol | Element::Li) {
-                is_numbered_code |= super::numbered::is_code_number(tag.name.element, &decoded(value));
-            } else if is_link && key.eq_ignore_ascii_case(b"href") {
+            if is_link && key.eq_ignore_ascii_case(b"href") {
                 tag.target = Target::To(self.link(value, links));
             } else if tag.alt.is_none()
                 && key.eq_ignore_ascii_case(b"alt")
@@ -201,7 +200,11 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
             } else if css.is_none() && key.eq_ignore_ascii_case(b"style") {
                 css = Some(value);
             } else if key.eq_ignore_ascii_case(b"class") {
-                for class in decoded(value).split(|&byte| is_space(byte)) {
+                let classes = decoded(value);
+                if matches!(tag.name.element, Element::Ol | Element::Li) {
+                    is_numbered_code |= super::numbered::is_code_number(tag.name.element, &classes);
+                }
+                for class in classes.split(|&byte| is_space(byte)) {
                     is_extra_copy |= is_extra_copy_class(class);
                     task_class |= class == b"task-list-item";
                     if tag.name.element == Element::Li
@@ -214,6 +217,8 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
                 task = matches!(value, b"" | b"true");
             } else if tag.name.element == Element::Li && key.eq_ignore_ascii_case(b"data-task-checked") {
                 task_checked = matches!(value, b"" | b"true");
+            } else if key.eq_ignore_ascii_case(b"open") {
+                is_open = true;
             } else if hidden.is_none() && key.eq_ignore_ascii_case(b"hidden") {
                 hidden = Some(!decoded(value).eq_ignore_ascii_case(b"until-found"));
             }
@@ -224,6 +229,9 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
         let (displayed, makes_marker) =
             css.map(|css| self.css.apply(&decoded(css), &mut tag.look, &mut tag.marker)).unwrap_or((None, true));
         tag.is_hidden = displayed.map(|display| display == Display::Hidden).or(hidden).or(is_extra_copy.then_some(true)).unwrap_or(false);
+        if tag.name.written.eq_ignore_ascii_case(b"dialog") && !is_open && displayed.is_none() {
+            tag.is_hidden = true;
+        }
         tag.display = displayed.unwrap_or(Display::Inline);
         tag.makes_marker = makes_marker;
         is_checkbox |= tag.name.written.eq_ignore_ascii_case(b"en-todo");

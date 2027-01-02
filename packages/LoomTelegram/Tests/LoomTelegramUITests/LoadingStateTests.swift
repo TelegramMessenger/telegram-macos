@@ -4,19 +4,17 @@ import XCTest
 import LoomTelegram
 
 final class LoadingStateTests: WindowTestCase {
-    func makeView(_ source: String, size: CGSize = CGSize(width: 400, height: 600)) throws -> LoomView {
+    func makeView(_ source: String, size: CGSize = CGSize(width: 400, height: 600)) throws -> any LoomPageView {
         let view = try drawnTestView(source, size.width, size.height)
-        _ = view.layoutPage(in: view.bounds.size)
+        view.updateNow()
         return view
     }
 
-    func elements(_ view: LoomView, _ kind: NodeKind) -> [Element] {
-        var r: [Element] = []
-        view.runtime.root.forEachDescendant { if $0.kind == kind { r.append($0) } }
-        return r
+    func elements(_ view: any LoomPageView, _ kind: NodeKind) -> [Element] {
+        view.elements(where: { $0.kind == kind }, limit: .max)
     }
 
-    func spinnerLayer(_ view: LoomView) -> CALayer? {
+    func spinnerLayer(_ view: any LoomPageView) -> CALayer? {
         elements(view, .spinner).first.flatMap { view.attachmentLayer(for: $0) }
     }
 
@@ -63,7 +61,7 @@ final class LoadingStateTests: WindowTestCase {
         let view = try makeView("VStack { Spinner() }")
         let before = try XCTUnwrap(spinnerLayer(view)?.animation(forKey: "spin"))
         let contents = spinnerLayer(view)?.contents as CFTypeRef?
-        view.theme = .dark
+        view.replaceTheme(.dark)
         let layer = try XCTUnwrap(spinnerLayer(view))
         let after = try XCTUnwrap(layer.animation(forKey: "spin"))
         XCTAssertEqual(after.beginTime, before.beginTime)
@@ -81,7 +79,7 @@ final class LoadingStateTests: WindowTestCase {
         XCTAssertEqual(layer.speed, 0)
         view.setAndUpdate("on", .bool(false))
         XCTAssertEqual(layer.speed, 1)
-        XCTAssertFalse(view.inactivePausedLayers.contains(layer))
+        XCTAssertFalse(try XCTUnwrap(view as? LoomMacPageView).renderer.pausedLayers.contains(layer))
         XCTAssertNil(layer.superlayer)
         XCTAssertNil(layer.contents)
         XCTAssertNil(layer.animation(forKey: "spin"))
@@ -112,7 +110,7 @@ final class LoadingStateTests: WindowTestCase {
             if empty { EmptyState(text: "Nothing found", header: "No results") } else { Card { for i in range(40) { Row(id: i) { RowTitle(text: "Row \\(i)") } } } }
         }
         """)
-        let scroll = try XCTUnwrap(view.firstScroll())
+        let scroll = try firstElement(view, .scroll)
         let fill = try XCTUnwrap(scroll.layoutChildren.first { $0.style.maxHeight == .infinity })
         let search = try XCTUnwrap(elements(view, .text).first { $0.style.text == "Search" })
         func fillingChild() -> Element? { view.elements(where: { $0.node != scroll.node && $0.style.maxHeight == .infinity }, limit: 1).first }
@@ -120,16 +118,16 @@ final class LoadingStateTests: WindowTestCase {
         XCTAssertEqual(fill.frame.minY, 20 + 41)
         XCTAssertEqual(fill.frame.maxY, 600)
         XCTAssertEqual(scroll.contentSize.height, 620)
-        let texts = elements(view, .text)
+        let texts = RenderedInspection.elements(in: fill, limit: .max) { $0.kind == .text }
         let body = try XCTUnwrap(texts.first { $0.style.text == "Nothing found" })
         let header = try XCTUnwrap(texts.first { $0.style.text == "No results" })
         XCTAssertTrue(body.layoutParent === fill)
-        XCTAssertEqual(body.frame.minY, ((fill.frame.height - body.frame.height) / 2).rounded(.down))
-        XCTAssertEqual((header.layoutParent?.frame.minY ?? 0) + header.frame.maxY, body.frame.minY)
+        XCTAssertEqual(body.frame.minY - fill.frame.minY, ((fill.frame.height - body.frame.height) / 2).rounded(.down))
+        XCTAssertEqual(header.frame.maxY, body.frame.minY)
 
         view.setAndUpdate("empty", .bool(false))
-        XCTAssertTrue(elements(view, .text).first { $0.style.text == "Search" } === search)
-        XCTAssertGreaterThan(scroll.contentSize.height, 1000)
+        XCTAssertEqual(elements(view, .text).first { $0.style.text == "Search" }?.node, search.node)
+        XCTAssertGreaterThan(try XCTUnwrap(view.pageScroll).contentSize.height, 1000)
         XCTAssertNil(fillingChild())
     }
 
@@ -138,9 +136,9 @@ final class LoadingStateTests: WindowTestCase {
         let spinner = try XCTUnwrap(elements(view, .spinner).first)
         let frame = try XCTUnwrap(view.attachmentLayer(for: spinner).map { $0.convert($0.bounds, to: view.layer) })
         XCTAssertEqual(frame, CGRect(x: 183, y: 283, width: 35, height: 35))
-        XCTAssertEqual(view.firstScroll()?.contentSize.height, 620)
+        XCTAssertEqual(view.pageScroll?.contentSize.height, 620)
         let whole = try makeView("FillScreen(bottom: 0) { LoadingState() }")
-        XCTAssertEqual(whole.firstScroll()?.contentSize.height, 600)
+        XCTAssertEqual(whole.pageScroll?.contentSize.height, 600)
     }
 
     func testCheckFlipsToSpinnerInOneCommitWithoutAFade() throws {
@@ -203,11 +201,11 @@ final class LoadingStateTests: WindowTestCase {
         let spinner = try XCTUnwrap(elements(view, .spinner).first)
         let frame = try XCTUnwrap(view.attachmentLayer(for: spinner).map { $0.convert($0.bounds, to: view.layer) })
         XCTAssertEqual(frame, CGRect(x: 190, y: 20 + 11, width: 20, height: 20))
-        XCTAssertEqual(view.firstScroll()?.layoutChildren.first?.layoutChildren[1].frame.height, 42)
+        XCTAssertEqual(try firstElement(view, .scroll).layoutChildren.first?.layoutChildren[1].frame.height, 42)
     }
 
     func testSpinningViewsAreFreed() throws {
-        weak var weakView: LoomView?
+        weak var weakView: (any LoomPageView)?
         try autoreleasepool {
             let view = try makeView("""
             state loading = true
@@ -222,12 +220,12 @@ final class LoadingStateTests: WindowTestCase {
         while weakView != nil && Date() < deadline {
             autoreleasepool { RunLoop.main.run(until: Date().addingTimeInterval(0.005)) }
         }
-        XCTAssertNil(weakView, "LoomView with spinners leaked")
+        XCTAssertNil(weakView, "any LoomPageView with spinners leaked")
     }
 
     func testScrollChildrenWithoutFillKeepTheirHeight() throws {
         let view = try makeView("ScrollView { VStack { Text(\"a\") }; VStack { Text(\"b\") }.fillHeight(); VStack { Text(\"c\") } }", size: CGSize(width: 200, height: 300))
-        let scroll = try XCTUnwrap(view.firstScroll())
+        let scroll = try firstElement(view, .scroll)
         let children = scroll.layoutChildren
         XCTAssertEqual(children.count, 3)
         XCTAssertEqual(children[1].frame.minY, children[0].frame.maxY)

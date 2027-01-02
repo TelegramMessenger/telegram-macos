@@ -417,7 +417,6 @@ public final class ChatPresentationInterfaceState: Equatable {
     public private(set) var limitConfiguration: LimitsConfiguration
     public private(set) var contentSettings: ContentSettings?
     public private(set) var sidebarShown: Bool?
-    public private(set) var layout: LoomSplitState?
     public private(set) var isEmojiSection: Bool
     public private(set) var canInvokeBasicActions: (delete: Bool, forward: Bool)
     public private(set) var hidePinnedMessage: Bool = false
@@ -823,7 +822,6 @@ public final class ChatPresentationInterfaceState: Equatable {
         limitConfiguration = state.limitConfiguration
         contentSettings = state.contentSettings
         sidebarShown = state.sidebarShown
-        layout = state.layout
         isEmojiSection = state.isEmojiSection
         canInvokeBasicActions = state.canInvokeBasicActions
         hidePinnedMessage = state.hidePinnedMessage
@@ -867,7 +865,6 @@ public final class ChatPresentationInterfaceState: Equatable {
             lhs.state == rhs.state,
             lhs.searchMode == rhs.searchMode,
             lhs.sidebarShown == rhs.sidebarShown,
-            lhs.layout == rhs.layout,
             lhs.recording === rhs.recording,
             lhs.inputQueryResult == rhs.inputQueryResult,
             lhs.initialAction == rhs.initialAction,
@@ -971,9 +968,15 @@ public final class ChatPresentationInterfaceState: Equatable {
     }
     
     public func withSelectedMessages(_ ids: [EngineMessage.Id]) -> ChatPresentationInterfaceState {
-        ids.reduce(self) { current, id in
-            current.isSelectedMessageId(id) ? current : current.withToggledSelectedMessage(id)
+        var selected = selectionState?.selectedIds ?? []
+        let previousCount = selected.count
+        var anchor = selectionState?.lastSelectedId
+        for id in ids where !selected.contains(id) {
+            anchor = HistoryPointer.toggleSelection(id, in: &selected, anchor: anchor, event: Platform.current.input.currentEvent)
+            if selected.count == 1 && anchor == nil { anchor = id }
         }
+        guard selected.count != previousCount else { return self }
+        return updating { $0.selectionState = ChatInterfaceSelectionState(selectedIds: selected, lastSelectedId: anchor) }
     }
 
     public func withRemovedSelectedMessage(_ messageId: EngineMessage.Id) -> ChatPresentationInterfaceState {
@@ -988,10 +991,6 @@ public final class ChatPresentationInterfaceState: Equatable {
          return updating { $0.selectionState = ChatInterfaceSelectionState(selectedIds: [], lastSelectedId: nil) }
     }
 
-    public func withoutInitialAction() -> ChatPresentationInterfaceState {
-        return updating { $0.initialAction = nil }
-    }
-    
     public func withUpdatedIsEmojiSection(_ isEmojiSection:Bool) -> ChatPresentationInterfaceState {
         return updating { $0.isEmojiSection = isEmojiSection }
     }

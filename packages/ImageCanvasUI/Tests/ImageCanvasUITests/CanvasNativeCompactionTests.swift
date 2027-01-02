@@ -42,7 +42,7 @@ final class CanvasNativeCompactionTests: XCTestCase {
         var menu: (items: [LoomMenuItem], pick: (Value) -> Void)?
         ui.implementAction("ui.menu") { args, call in
             guard args.count >= 2 else { return XCTFail("Missing menu handler or items") }
-            XCTAssertTrue(call.origin is LoomView)
+            XCTAssertTrue(call.origin is any LoomPageView)
             menu = (LoomMenuItem.parse(args[1]), { call.send(args[0].text, [$0]) })
         }
         func localized(_ key: String) -> String { "localized-" + key }
@@ -286,13 +286,13 @@ final class CanvasNativeCompactionTests: XCTestCase {
         XCTAssertEqual(released["snapY"], .bool(false))
     }
 
-    private func hostedEditor(_ editor: EditImageCanvasSession? = nil, ui: LoomLibraries = LoomLibraries([LoomTelegramLibraries.ui]), localize: @escaping (String) -> String = { $0 }) throws -> (session: EditImageCanvasSession, view: LoomView) {
+    private func hostedEditor(_ editor: EditImageCanvasSession? = nil, ui: LoomLibraries = LoomLibraries([LoomTelegramLibraries.ui]), localize: @escaping (String) -> String = { $0 }) throws -> (session: EditImageCanvasSession, view: any LoomPageView) {
         let screen = try editor ?? canvasFixture(canvasBitmap(80, 60), [])
         let document = try LoomScreenSource.bundled(id: "media.image_canvas", bundle: .module).document()
         var context = LoomUIContext(theme: .light, localize: localize)
         ui.implementAction("ui.publish") { args, _ in args.first.map(screen.perform) }
         context.libraries = ui
-        let view = LoomView(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 720, height: 600), trust: .app, rendersInitially: false)
+        let view = LoomPlatformView.openPage(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 720, height: 600), trust: .app, rendersInitially: false)
         screen.attach(view)
         view.hostedLayers = screen.configuration.layers
         view.updateNow()
@@ -373,8 +373,8 @@ final class CanvasNativeCompactionTests: XCTestCase {
         let (session, view) = try hostedEditor()
         defer { withExtendedLifetime(view) {} }
         let claims = try XCTUnwrap(view.claimsHitBeforeSubviews)
-        let tools = view.rect(of: try XCTUnwrap(view.element(id: "tools-row")))
-        let area = view.rect(of: try XCTUnwrap(view.element(id: "canvas-area")))
+        let tools = view.rect(of: try XCTUnwrap(view.element(withId: "tools-row")))
+        let area = view.rect(of: try XCTUnwrap(view.element(withId: "canvas-area")))
         let middle = CGPoint(x: area.midX, y: area.midY)
         XCTAssertTrue(claims(CGPoint(x: tools.midX, y: tools.midY)))
         XCTAssertFalse(claims(middle))
@@ -392,7 +392,7 @@ final class CanvasNativeCompactionTests: XCTestCase {
             defer { withExtendedLifetime(view) {} }
             session.canvas.secondaryPress(at: session.canvas.toCanvas(entity.position), event: nil)
             view.updateNow()
-            let button = try XCTUnwrap(view.element(id: "text-font"), font.title)
+            let button = try XCTUnwrap(view.element(withId: "text-font"), font.title)
             var label: Element?
             button.forEachDescendant { if $0.kind == .text, label == nil { label = $0 } }
             let width = view.rect(of: try XCTUnwrap(label, font.title)).width

@@ -1,0 +1,16 @@
+component MediaTileCheck(selected, small = false) {
+    let side = small ? 20 : 29
+    ZStack(alignment: .center) {
+        Circle().frame(width: side, height: side).border("#FFFFFF|#E4EAEF", 2).background("#00000040")
+        if selected {
+            ZStack(alignment: .center) {
+                Circle().frame(width: side - 4, height: side - 4).background("#40A7E3|#5288C1")
+                if small {
+                    Path("M0 3.5 L3 6.5 L9 0").border("white", 2).lineCap("round").lineJoin("round").frame(width: 9, height: 7)
+                } else {
+                    Path("M0 5 L4 9 L13 0").border("white", 2).lineCap("round").lineJoin("round").frame(width: 13, height: 9)
+                }
+            }.transition("grow@0.3|shrink@0.3").animation(duration: 0.16, curve: "linear")
+        }
+    }.frame(width: side, height: side).accessibility(role: "checkBox", value: selected)
+}

@@ -60,7 +60,6 @@ public final class TelegramLoomPluginAccount: LoomPluginHostImageProvider {
         interface = LoomPluginInterface(runtime: runtime, parent: context.window, placementFile: root.appendingPathComponent("panels.json"),
                                         theme: themeProvider, trust: trust, repository: repository, localize: _NSLocalizedString,
                                         locale: { Locale(identifier: appCurrentLanguage.primaryLanguage.languageCode) }, placements: placements, dock: host.dock)
-        interface.settingsMedia = context.loomMedia
         let pluginInterface = interface
         runtime.hostImageProvider = self
         interface.showDetails = { [weak self] id in

@@ -102,7 +102,7 @@ struct EditorQuoteTests {
         let quote = try #require(canvas.boxes.first as? PullQuoteBox)
         #expect(quote.layout.attributedString.string == "\n\n" + last)
         canvas.makePullQuote()
-        #expect(canvas.boxes.map { $0.textLayout.attributedString.string } == ["", "", last, "Next"])
+        #expect(canvas.boxes.map { $0.textLayout?.attributedString.string } == ["", "", last, "Next"])
     }
 
     @Test(arguments: [false, true])

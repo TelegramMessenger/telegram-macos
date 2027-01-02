@@ -6,8 +6,8 @@ import LoomCoreAnimation
 import LoomTelegram
 
 final class VoiceBlobTests: XCTestCase {
-    private func voice(_ v: LoomView) throws -> (bands: [(low: Double, high: Double, alpha: Double, circle: Bool, path: Bool, level: Bool, cycle: (start: Double, duration: Double)?)], spring: (start: Double, damping: Double, end: Double)?) {
-        var data = try XCTUnwrap(v.rustPage?.observe([.string("voicePlayback"), .string("blob")]))
+    private func voice(_ v: any LoomPageView) throws -> (bands: [(low: Double, high: Double, alpha: Double, circle: Bool, path: Bool, level: Bool, cycle: (start: Double, duration: Double)?)], spring: (start: Double, damping: Double, end: Double)?) {
+        var data = try XCTUnwrap(v.runtime.handle?.observe([.string("voicePlayback"), .string("blob")]))
         func number() throws -> Double { try XCTUnwrap(data.double()) }
         func flag() throws -> Bool { try XCTUnwrap(data.byte()) == 1 }
         let bands = try (0..<XCTUnwrap(data.count())).map { _ in
@@ -16,7 +16,7 @@ final class VoiceBlobTests: XCTestCase {
         return try (bands, data.isAtEnd ? nil : (number(), number(), number()))
     }
 
-    private func view(_ source: String) throws -> LoomView { try drawnTestView(source, 200, 200) }
+    private func view(_ source: String) throws -> any LoomPageView { try drawnTestView(source, 200, 200) }
     private let source = """
     state level = 0
     state on = false
@@ -41,8 +41,8 @@ final class VoiceBlobTests: XCTestCase {
         let v = try view(source)
         let window = makeTestWindow(showing: v)
         defer { closeTestWindow(window, detach: true) }
-        let page = try XCTUnwrap(v.rustPage), start = Date().timeIntervalSince1970
-        page.clock = { start }
+        let page = try XCTUnwrap(v as? LoomMacPageView)
+        let start = Date().timeIntervalSince1970
         v.runtime.set("level", .double(0.15))
         v.setAndUpdate("on", .bool(true))
         let initial = try voice(v)
@@ -50,8 +50,8 @@ final class VoiceBlobTests: XCTestCase {
         let shape = try XCTUnwrap(paintLayers(v, "blob").compactMap { $0 as? CAShapeLayer }.first)
         XCTAssertNil(shape.animation(forKey: "path"))
         let path = try XCTUnwrap(shape.path)
-        page.clock = { start + 0.1 }
-        page.sync(.motion); page.flushPendingSync()
+        _ = page.display.advance(to: start + 0.1)
+        v.updateNow()
         let running = try voice(v)
         XCTAssertNotEqual(try XCTUnwrap(shape.path), path)
         XCTAssertTrue(running.bands[0].path)
@@ -78,7 +78,7 @@ final class VoiceBlobTests: XCTestCase {
     }
 
     func testVoiceBlobIsFreedWithTheView() throws {
-        weak var weakView: LoomView?
+        weak var weakView: (any LoomPageView)?
         weak var weakLayer: CALayer?
         try autoreleasepool {
             let v = try view("""

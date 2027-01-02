@@ -52,15 +52,15 @@ final class FieldKeysAndPasteTests: XCTestCase {
         super.tearDown()
     }
 
-    private func makeView(_ source: String = FieldKeysAndPasteTests.source, native: Bool = true) throws -> LoomView {
+    private func makeView(_ source: String = FieldKeysAndPasteTests.source, native: Bool = true) throws -> any LoomPageView {
         let libraries = LoomTelegramLibraries.registry()
-        libraries.implementAction("ui.pass") { _, call in (call.origin as? LoomView)?.passEvent() }
+        libraries.implementAction("ui.pass") { _, call in (call.origin as? any LoomPageView)?.passEvent() }
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
-        let view: LoomView
+        let view: any LoomPageView
         if native {
-            view = LoomView(document: doc, context: makeNativeInputContext(), frame: CGRect(x: 0, y: 0, width: 400, height: 300), trust: .app)
+            view = LoomPlatformView.openPage(document: doc, context: makeNativeInputContext(), frame: CGRect(x: 0, y: 0, width: 400, height: 300), trust: .app)
         } else {
-            view = LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 400, height: 300), trust: .app)
+            view = LoomPlatformView.openPage(document: doc, frame: CGRect(x: 0, y: 0, width: 400, height: 300), trust: .app)
         }
         view.runtime.libraries = libraries
         window = makeTestWindow(showing: view)
@@ -68,7 +68,7 @@ final class FieldKeysAndPasteTests: XCTestCase {
         return view
     }
 
-    private func log(_ view: LoomView) -> [String] {
+    private func log(_ view: any LoomPageView) -> [String] {
         (view.runtime.value(of: "log")?.asList ?? []).map { $0.text }
     }
 
@@ -141,7 +141,7 @@ final class FieldKeysAndPasteTests: XCTestCase {
     }
 
     func testViewWithFieldEventsIsReleased() throws {
-        weak var weakView: LoomView?
+        weak var weakView: (any LoomPageView)?
         try autoreleasepool {
             let view = try makeView()
             XCTAssertTrue(view.focusField(id: "task.1"))
@@ -154,6 +154,6 @@ final class FieldKeysAndPasteTests: XCTestCase {
         }
         let deadline = Date().addingTimeInterval(2)
         while weakView != nil && Date() < deadline { RunLoop.current.run(until: Date().addingTimeInterval(0.05)) }
-        XCTAssertNil(weakView, "LoomView leaked")
+        XCTAssertNil(weakView, "Page leaked")
     }
 }

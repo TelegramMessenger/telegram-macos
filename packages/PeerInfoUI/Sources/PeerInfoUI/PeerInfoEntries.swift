@@ -175,7 +175,7 @@ extension PeerInfoEntry.Content {
         Self([view, editing, photo, stories, music, isAgent, mutedByDefault, thread, threadId, threadPeer]) { entry, size in
             PeerInfoProfileHeader(size, stableId: entry.stableId.hashValue, context: arguments.context, arguments: arguments, peerView: view.view, threadData: thread, threadId: threadId, stories: stories,
                                   viewType: entry.viewType, editing: editing, updatingPhotoState: photo, updatePhoto: updatePhoto, giftsContext: arguments.getStarGiftsContext?(), threadPeer: threadPeer,
-                                  savedMusic: music, profileSavedMusic: arguments.getSavedMusicContext?(), isAgent: isAgent, mutedByDefault: mutedByDefault)
+                                  savedMusic: music, profileSavedMusic: arguments.profileSession?.savedMusicProfile, isAgent: isAgent, mutedByDefault: mutedByDefault)
         }
     }
 
@@ -199,17 +199,17 @@ extension PeerInfoEntry.Content {
     }
 
     static func media<Context: AccountContextProtocol>(_ arguments: PeerInfoArguments<Context>, _ tabs: PeerMediaTabsData, visible: Bool, bot: Bool = false) -> Self? {
-        guard let controller = arguments.mediaController().map(PeerMediaControllerHandle.init) else { return nil }
+        guard let controller = arguments.profileSession?.mediaController else { return nil }
         let directory = tabs.counts.map { PeerInfoStructure.record("mediaDirectory", peerMediaDirectoryFacts(tabs.collections, counts: $0, visible: visible, bot: bot)) }
         return Self([visible, directory, tabs.previews]) { [weak arguments] entry, size in
-            let item = PeerMediaBlockRowItem(size, stableId: entry.stableId.hashValue, controller: controller.controller, isVisible: visible, viewType: entry.viewType)
+            let item = PeerMediaBlockRowItem(size, stableId: entry.stableId.hashValue, controller: controller, isVisible: visible, viewType: entry.viewType)
             item.directory = directory
             item.previews = tabs.previews
-            item.openDirectory = { [weak arguments, weak item] id in
-                guard let arguments, let profile = item?.controller as? PeerMediaLoomProfileBlock<Context>,
+            item.openDirectory = { [weak arguments, weak controller] id in
+                guard let arguments, let controller,
                       let raw = Int32(exactly: id) else { return }
-                profile.library.openDirectory(raw) { page in
-                    if arguments.sidebar, let pane = arguments.getController?()?.page?.navigationController {
+                controller.library.openDirectory(raw) { page in
+                    if arguments.sidebar, let pane = arguments.profileSession?.page?.navigationController {
                         page.set("sidePanel", .bool(true))
                         pane.push(page)
                     } else { arguments.pushViewController(page) }

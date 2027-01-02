@@ -266,7 +266,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         return .chat
     }
 
-    var historyState:ChatHistoryState = ChatHistoryState() {
+    var historyState = (isDownOfHistory: true, replyStack: [EngineMessage.Id]()) {
         didSet {
             assert(Thread.isMainThread)
             genericView.updateScroller(atEnd: historyState.isDownOfHistory)
@@ -282,12 +282,12 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     }
 
     public func clearReplyStack() {
-        self.historyState = historyState.withClearReplies()
+        historyState.replyStack.removeAll()
     }
 
     var sentPromptKeepsPlace: Bool {
         let model = genericView.history
-        return model.liftsSentPrompts && historyState.reply() == nil && historyView?.originalView?.laterId == nil
+        return model.liftsSentPrompts && historyState.replyStack.last == nil && historyView?.originalView?.laterId == nil
             && model.positionBridge.keepsSentPromptPlace
     }
 
@@ -299,10 +299,10 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
         self.cancelMessageFocus()
 
-        if let reply = historyState.reply() {
+        if let reply = historyState.replyStack.last {
 
             chatInteraction.focusMessageId(nil, .init(messageId: reply, string: nil), .CenterEmpty)
-            historyState = historyState.withRemovingReplies(max: reply)
+            historyState.replyStack.removeAll { $0 <= reply }
         } else {
             guard historyView?.originalView?.laterId != nil, let loader else {
                 return genericView.history.scroll(to: .down(!force))
@@ -357,7 +357,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
 
     public func pageLoaded() {
         guard let page, chatView == nil else { return }
-        if !chatInteraction.isProfileTab, case .peer = chatLocation, mode == .history, focusTarget == nil, chatInteraction.presentation.initialAction == nil,
+        if !chatInteraction.isProfileTab, case .peer = chatLocation, mode == .history, openingFocusTarget == nil, chatInteraction.presentation.initialAction == nil,
            openingView == nil, canReadOpeningHistory(chatLocation) { _ = startOpeningHistory(chatLocation) }
         if !chatInteraction.isProfileTab { Platform.current.glass.beginRecording() }
         let surface = ChatControllerView(frame: page.bounds, chatInteraction: chatInteraction, page: page)
@@ -399,10 +399,8 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         let chatInteraction = self.chatInteraction
         let mode = self.mode
 
-        let customChatContents = chatInteraction.mode.customChatContents
-        let plainContent = plainLayout || customChatContents?.kind.isAIAssistant == true
         chatInteraction.hidesCustomHeaderActions = plainLayout
-        chatInteraction.assistantLayout = customChatContents?.kind.isAIAssistant == true
+        chatInteraction.assistantLayout = chatInteraction.mode.customChatContents?.kind.isAIAssistant == true
 
         let messages = context.engine.messages
         if case let .thread(message) = self.chatLocation, message.isForumPost {
@@ -491,7 +489,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             }
         }
 
-        followAppearance(plainContent: plainContent)
+        followAppearance(plainContent: plainLayout || chatInteraction.assistantLayout)
         followTranslation()
         followPeerStatus()
 
@@ -510,7 +508,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
             location = .Scroll(index: .message(index), anchorIndex: .message(index), sourceIndex: .message(index), scrollPosition: .up(false), count: count, animated: false)
         } else if case .peer = chatLocation, self.chatInteraction.hiddenChatsFloor != nil {
             location = .Scroll(index: .upperBound, anchorIndex: .upperBound, sourceIndex: .upperBound, scrollPosition: .down(false), count: 200, animated: false)
-        } else if let focusTarget = self.focusTarget {
+        } else if let focusTarget = openingFocusTarget {
             let messageId = focusTarget.messageId
             location = .InitialSearch(location: .id(messageId, focusTarget.string, focusTarget.range), count: count, cachedAnchor: focusTarget.cachedAnchor)
             genericView.history.positionBridge.openingTarget = { item in
@@ -957,8 +955,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     }
 
     let isAdChat: Bool
-    private let focusTarget: ChatFocusTarget?
-    var openingFocusTarget: ChatFocusTarget? { focusTarget }
+    let openingFocusTarget: ChatFocusTarget?
     public let mode: ChatMode
     var switchInlineReturn: ChatSwitchInlineReturn? {
         didSet { page?.set("removeOnExit", .bool(mode == .scheduled || switchInlineReturn != nil)) }
@@ -1019,7 +1016,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
     private init(page: LoomScreenController, context: Context, chatLocation: ChatLocation, mode: ChatMode, focusTarget: ChatFocusTarget?, initialAction: ChatInitialAction?, chatLocationContextHolder: Atomic<ChatLocationContextHolder?>?, additional: Bool = false, profile: ChatInteraction? = nil) {
         self.page = page
         self.context = context
-        self.focusTarget = focusTarget
+        self.openingFocusTarget = focusTarget
         self.chatLocationContextHolder = chatLocationContextHolder ?? Atomic<ChatLocationContextHolder?>(value: nil)
         self.mode = mode; self.isAdditionalChat = additional
         self.chatInteraction = ChatInteraction(chatLocation: chatLocation, context: context, mode: mode, isPeerSavedMessages: profile != nil && mode.isSavedMode, isProfileTab: profile != nil)
@@ -1247,7 +1244,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         if !chatInteraction.isProfileTab {
             updateBackgroundColor(processedView.theme.controllerBackgroundMode)
             if !appliedInitialHistory { openPresentation(initialData) }
-            historyState = historyState.withUpdatedStateOfHistory(processedView.originalView?.laterId == nil)
+            historyState.isDownOfHistory = processedView.originalView?.laterId == nil
         }
         if chatInteraction.isProfileTab, !step.applied.frame.inputs.search.query.isEmpty {
             history.positionWindow = ChatHistoryPositionWindow(containsOldest: true, containsNewest: profileCursor == nil)

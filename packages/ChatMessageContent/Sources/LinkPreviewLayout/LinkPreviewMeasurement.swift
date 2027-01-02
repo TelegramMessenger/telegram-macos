@@ -36,7 +36,7 @@ public struct LinkPreviewMeasurement {
             }
             size.height += fitted.height
             size.width = fitted.width
-            if hasText { size.height += insets.top }
+            if hasText { size.height += pictureInsets.top }
         } else if picture != nil {
             fitted = CGSize(width: 54, height: 54)
             cutout = CGSize(width: fitted.width + 16, height: fitted.height + 10)

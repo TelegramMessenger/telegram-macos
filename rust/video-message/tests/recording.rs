@@ -380,6 +380,30 @@ fn a_trim_replaces_the_recording() {
 }
 
 #[test]
+fn sending_a_missing_movie_after_reported_progress_is_a_write_error() {
+    for pause_first in [false, true] {
+        let mut m = recording_after(&[3.]);
+        if pause_first {
+            m.handle(Pause);
+        }
+        m.handle(Stop);
+        assert_eq!(
+            m.handle(Ended(0.)),
+            [Publish(Phase::Finished), CloseCapture, NotStored { seconds: Some(3.), sent: true }]
+        );
+        assert_eq!(m.result(), Some(&take("0", 3.)));
+        assert!(m.handle(Ended(0.)).is_empty());
+    }
+    let mut m = recording_seconds(2.);
+    m.handle(Stop);
+    assert_eq!(m.handle(Ended(0.)).first(), Some(&Publish(Phase::Stopped)));
+    assert_eq!(m.result(), None);
+    let mut empty = recording_seconds(3.);
+    run(&mut empty, [Pause, Ended(3.), Resume("b"), Prepared, Pause]);
+    assert_eq!(empty.handle(Ended(0.)), [Publish(Phase::Paused)]);
+}
+
+#[test]
 fn a_write_error_after_a_pause_keeps_the_finished_segment() {
     for pause in [false, true] {
         let mut m = recording_after(&[3.]);

@@ -60,18 +60,18 @@ final class LoomViewExternalPressTests: XCTestCase {
     }.frame(width: 400, height: 300).glassGroup(spacing: 5).id("group")
     """
 
-    private func makeView(prefix: String = "") throws -> LoomView {
+    private func makeView(prefix: String = "") throws -> any LoomPageView {
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.makeGlass = { _ in FakeGlass() }
         context.makeGlassGroup = { _ in FakeGroup() }
         let frame = NSRect(x: 0, y: 0, width: 400, height: 300)
         let text = prefix.isEmpty ? source : "ZStack(alignment: .topLeading) {\n" + prefix + "\n" + source + "\n}"
         let document = try LoomCompiler.compile(text, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: document.encoded()), context: context, frame: frame, rendersInitially: false)
+        let view = LoomPlatformView.openPage(document: try Document(data: document.encoded()), context: context, frame: frame, rendersInitially: false)
         return mountTestView(view, windows: &windows, adoptingBacking: true)
     }
 
-    private func slot(_ view: LoomView, _ id: String) throws -> LoomHostedGlassSlot {
+    private func slot(_ view: any LoomPageView, _ id: String) throws -> LoomHostedGlassSlot {
         try XCTUnwrap(XCTUnwrap(view.glassLayer(id: id), id).surface?.hostedGlass, id)
     }
 
@@ -83,7 +83,7 @@ final class LoomViewExternalPressTests: XCTestCase {
         let placed = member.placed
         let placements = group.placements.count
 
-        let down = LoomView.glassPressTransform(size: CGSize(width: 40, height: 40), stretch: .zero)
+        let down = LoomPlatformView.glassPressTransform(size: CGSize(width: 40, height: 40), stretch: .zero)
         XCTAssertEqual(down.m11, 1.1, accuracy: 0.000001)
         XCTAssertTrue(view.pressGlass(id: "glass.voice", transform: down, motion: .liftOn))
         let pressed = try XCTUnwrap(group.presses.last)
@@ -91,7 +91,7 @@ final class LoomViewExternalPressTests: XCTestCase {
         XCTAssertEqual(pressed.spring, .liftOn)
         XCTAssertEqual(pressed.transform.m11, down.m11, accuracy: 0.000001)
 
-        let stretch = LoomView.glassPressTransform(size: CGSize(width: 40, height: 40), stretch: CGPoint(x: 12, y: -4))
+        let stretch = LoomPlatformView.glassPressTransform(size: CGSize(width: 40, height: 40), stretch: CGPoint(x: 12, y: -4))
         XCTAssertTrue(view.pressGlass(id: "glass.voice", transform: stretch, motion: .immediate))
         XCTAssertNil(try XCTUnwrap(group.presses.last).spring)
         XCTAssertNotEqual(stretch.m41, 0)
@@ -116,7 +116,7 @@ final class LoomViewExternalPressTests: XCTestCase {
         let voice = try slot(view, "glass.voice")
         let text = try slot(view, "glass.text")
         let group = try XCTUnwrap(voice.group?.group as? FakeGroup)
-        XCTAssertTrue(view.pressGlass(id: "glass.text", transform: LoomView.glassPressTransform(size: CGSize(width: 40, height: 40), stretch: .zero), motion: .liftOn))
+        XCTAssertTrue(view.pressGlass(id: "glass.text", transform: LoomPlatformView.glassPressTransform(size: CGSize(width: 40, height: 40), stretch: .zero), motion: .liftOn))
         XCTAssertEqual(group.presses.map(\.glass), [ObjectIdentifier(text.glass)])
         XCTAssertNil(voice.pressTransform)
         XCTAssertFalse(view.pressGlass(id: "missing", transform: nil, motion: .immediate))
@@ -129,7 +129,7 @@ final class LoomViewExternalPressTests: XCTestCase {
         """)
         let member = try slot(view, "glass.voice")
         let group = try XCTUnwrap(member.group?.group as? FakeGroup)
-        let press = LoomView.glassPressTransform(size: CGSize(width: 40, height: 40), stretch: CGPoint(x: 12, y: 0))
+        let press = LoomPlatformView.glassPressTransform(size: CGSize(width: 40, height: 40), stretch: CGPoint(x: 12, y: 0))
         XCTAssertTrue(view.pressGlass(id: "glass.voice", transform: press, motion: .liftOn))
         XCTAssertEqual(group.presses.map(\.glass), [ObjectIdentifier(member.glass)])
         XCTAssertNotNil(member.pressTransform)
@@ -144,7 +144,7 @@ final class LoomViewExternalPressTests: XCTestCase {
     func testExternalPressOnPlainContentTransformsItsLayer() throws {
         let view = try makeView()
         let layer = try XCTUnwrap(view.attachmentLayer(id: "content.press"))
-        let press = LoomView.glassPressTransform(size: CGSize(width: 40, height: 40), stretch: .zero)
+        let press = LoomPlatformView.glassPressTransform(size: CGSize(width: 40, height: 40), stretch: .zero)
         XCTAssertTrue(view.pressGlass(id: "content.press", transform: press, motion: .immediate))
         var anchored = press
         anchored.m41 += (layer.anchorPoint.x - 0.5) * 40 * (press.m11 - 1)

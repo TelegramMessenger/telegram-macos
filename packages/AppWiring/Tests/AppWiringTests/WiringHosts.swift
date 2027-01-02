@@ -169,7 +169,7 @@ class WiringTestCase: XCTestCase {
         screen.account = context
         screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 300))
         screens.append(screen)
-        return LoomCall(origin: try XCTUnwrap(screen.loomView), trust: .app, token: token) { [weak self] in self?.sent.append(($0, $1)) }
+        return LoomCall(origin: try XCTUnwrap(screen.platformView), trust: .app, token: token) { [weak self] in self?.sent.append(($0, $1)) }
     }
 
     func watch(_ ids: String..., asModal: Bool = false) {

@@ -5,9 +5,8 @@ import LoomCompiler
 import LoomTelegram
 
 final class DropTests: WindowTestCase {
-    func makeView(_ source: String, size: CGSize = CGSize(width: 300, height: 200), trust: LoomTrust = .app) throws -> LoomView {
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: CGRect(origin: .zero, size: size), trust: trust)
+    func makeView(_ source: String, size: CGSize = CGSize(width: 300, height: 200), trust: LoomTrust = .app) throws -> any LoomPageView {
+        let view = try testView(source, size.width, size.height, trust: trust)
         return mountTestView(view, windows: &windows)
     }
 

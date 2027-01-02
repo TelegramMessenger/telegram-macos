@@ -61,13 +61,13 @@ public extension LoomPlatformView {
 
 public extension LoomPageView {
     func scrollPage(with event: PlatformInputEvent) {
+        #if os(macOS) && !LOOM_PORTABLE
+        (self as? PlatformHost)?.deliver(event)
+        #else
         guard let view = self as? LoomView, let scroll = view.firstScroll() else {
             (self as? PlatformHost)?.deliver(event)
             return
         }
-        #if os(macOS) && !LOOM_PORTABLE
-        event.native().map { view.scrollWheel(with: $0, scrolling: scroll) }
-        #else
         let shown = view.rect(of: scroll).intersection(bounds)
         guard let event = event.loomEvent, shouldScroll?(event) != false, !shown.isEmpty else { return }
         let point = convert(event.locationInWindow, from: nil)

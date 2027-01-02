@@ -3,6 +3,9 @@ pub const INITIAL_SLOTS: usize = 2;
 pub const MAX_AXIS: usize = 16384;
 pub const MAX_PIXELS: usize = 4096 * 16384;
 pub const MAX_BYTES: usize = 256 << 20;
+pub const MAX_RETAINED_BYTES: usize = 512 << 20;
+pub const BGRA_PIXEL_FORMAT: u32 = 0x4247_5241;
+pub const MAX_COLOR_MATRIX_ABS: f64 = 4.0;
 pub const MAX_SNAPSHOT_PIXELS: i64 = 4 << 20;
 pub const MAX_WIDTH: f64 = 4096.0;
 pub const MAX_HEIGHT: f64 = 16384.0;
@@ -87,6 +90,60 @@ pub fn acceptable_surface(width: usize, height: usize, stride: usize, allocation
         return false;
     };
     allocation >= used && allocation <= MAX_BYTES && allocation - used <= 16384
+}
+
+pub fn acceptable_surface_descriptor(
+    pixel_format: u32,
+    bytes_per_element: usize,
+    plane_count: usize,
+    width: usize,
+    height: usize,
+    stride: usize,
+    allocation: usize,
+) -> bool {
+    pixel_format == BGRA_PIXEL_FORMAT
+        && bytes_per_element == 4
+        && plane_count == 0
+        && acceptable_surface(width, height, stride, allocation)
+}
+
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SurfaceBudgetState {
+    retained: usize,
+}
+
+impl SurfaceBudgetState {
+    pub const fn new() -> Self {
+        Self { retained: 0 }
+    }
+
+    pub fn take(&mut self, bytes: usize) -> bool {
+        if bytes == 0 || bytes > MAX_BYTES || bytes > MAX_RETAINED_BYTES - self.retained {
+            return false;
+        }
+        self.retained += bytes;
+        true
+    }
+
+    pub fn give(&mut self, bytes: usize) -> bool {
+        if bytes == 0 || bytes > self.retained {
+            return false;
+        }
+        self.retained -= bytes;
+        true
+    }
+
+    pub fn retained(&self) -> usize {
+        self.retained
+    }
+}
+
+pub fn valid_color_matrix(values: &[f64]) -> bool {
+    values.len() == 9 && values.iter().all(|v| v.is_finite() && v.abs() <= MAX_COLOR_MATRIX_ABS)
+}
+
+pub fn valid_selection_color(values: &[f64]) -> bool {
+    values.len() == 4 && values.iter().all(|v| v.is_finite() && (0.0..=1.0).contains(v))
 }
 
 pub fn pixel_size(width: f64, height: f64, scale: f64) -> Option<(usize, usize)> {

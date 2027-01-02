@@ -15,14 +15,14 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
         TestTheme.scaledOnce
         let peer = EnginePeer(ChatListLoomBench.sampleUsers(1)[0]), list = try KeyboardList(selected: 1, height: 280), view = list.view
         list.show(.uploadingFile(progress: 1), of: peer)
-        let id = "chatlist-activity:chat-1", first = try XCTUnwrap(view.element(id: id))
+        let id = "chatlist-activity:chat-1", first = try XCTUnwrap(view.element(withId: id))
         func pieces(_ layer: CALayer) -> [CALayer] { [layer] + (layer.sublayers ?? []).flatMap(pieces) }
         func layers() -> [CALayer] { view.attachmentLayers(id: id).flatMap(pieces) }
         let barLayer = try XCTUnwrap(layers().first { $0.animation(forKey: "transform.translation.x") is CAKeyframeAnimation })
         for progress: Int32 in [15, 50, 98] { list.show(.uploadingFile(progress: progress), of: peer) }
-        XCTAssertTrue(view.element(id: id) === first && layers().contains { $0 === barLayer } && barLayer.superlayer != nil)
+        XCTAssertTrue(view.element(withId: id) === first && layers().contains { $0 === barLayer } && barLayer.superlayer != nil)
         list.show(.recordingVoice, of: peer)
-        _ = try XCTUnwrap(view.element(id: id))
+        _ = try XCTUnwrap(view.element(withId: id))
         let fades = layers().compactMap { $0.animation(forKey: "opacity") as? CAKeyframeAnimation }
         XCTAssertEqual(fades.count, 3)
         XCTAssertTrue(fades.allSatisfy { abs($0.duration - 0.7) < 0.001 && $0.repeatCount > 1 })
@@ -34,7 +34,7 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
         let swipeList = try KeyboardList(selected: 2, height: 700, swipeable: true), sview = swipeList.view
         var sample = 0.0, translation: CGFloat = 0, content: CALayer?
         sview.revealScrollInverted = { true }; sview.revealSampleClock = { sample += 0.012; return sample }
-        let row = try XCTUnwrap(sview.element(id: "chat-1")), frame = sview.rect(of: row), point = CGPoint(x: frame.midX, y: frame.midY)
+        let row = try XCTUnwrap(sview.element(withId: "chat-1")), frame = sview.rect(of: row), point = CGPoint(x: frame.midX, y: frame.midY)
         func wheel(_ phase: Int64, x: Int32 = 0, y: Int32 = 0, momentum: Int64 = 0) throws -> NSEvent {
             let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: y, wheel2: x, wheel3: 0))
             event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
@@ -58,14 +58,14 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
 
     func testTheFirstListKeepsASwipeRuleGivenBeforeItsPageExists() throws {
         TestTheme.scaledOnce
-        for choice in [nil, "off"] {
+        for choice in [nil, "chatlist.list"] {
             var original = LoomUIContext(theme: .light, localize: { $0 })
             original.platform.directPage = choice
             let context = DownloadsContext(), body = try XCTUnwrap(ChatListLoomBody(context: context, environment: LoomUIEnvironment { [original] in original }))
             var narrow = false
             body.allowsSwipe = { !narrow && $0 < 0 }
             body.screen.loadViewIfNeeded(frame)
-            XCTAssertEqual(body.screen.loomView == nil, choice == nil)
+            XCTAssertNotNil(body.screen.application?.page)
             fill(body, ChatListLoomBench.sampleUsers(4), context)
             let allowed = try XCTUnwrap(body.screen.platformView?.allowsRevealDirection)
             XCTAssertEqual([allowed(-1), allowed(1)], [true, false])
@@ -75,19 +75,17 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
     }
 
     private func fill(_ body: ChatListLoomBody, _ users: [EngineRawPeer], _ context: DownloadsContext) {
-        let actions = ChatListRowActions(context: context, openFilterSettings: { _ in }, createTopic: {}, applySharedFolderUpdates: { _ in }, openStory: { _, _, _ in })
-        body.preparation.prepare(ChatListLoomBench.entries(ChatListLoomBench.sampleItems(users, base: 1_700_000_000), leadingEntry: .space), width: frame.width, animated: false) { [frame] in makeChatListEntryItem($0, arguments: actions, initialSize: frame.size, groupId: .root, listMode: .plain) }
+        body.preparation.prepare(ChatListLoomBench.entries(ChatListLoomBench.sampleItems(users, base: 1_700_000_000), leadingEntry: .space), size: frame.size, animated: false)
         body.flush()
     }
 
-    private func makePane() throws -> (DownloadsContext, PeerListPane, LoomScreenController, LoomView, TestWindow) {
+    private func makePane() throws -> (DownloadsContext, PeerListPane, LoomScreenController, any LoomPageView, TestWindow) {
         TestTheme.scaledOnce
         let context = DownloadsContext(), host = PeerListPane()
         var original = LoomUIContext(theme: .light, localize: { $0 })
-        original.platform.directPage = "off"
         let page = try XCTUnwrap(LoomScreens.controller("chatlist.pane", environment: LoomUIEnvironment { [original] in original }, state: ["contacts": false, "navigation": .null], native: ["pane": host]) as? LoomScreenController)
         page.loadViewIfNeeded(frame)
-        let pane = try XCTUnwrap(page.loomView)
+        let pane = try XCTUnwrap(page.platformView)
         return (context, host, page, pane, TestWindow.hosting(pane))
     }
 
@@ -119,11 +117,13 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
         let id = body.order[1], search = ChatListSearchField(frame: frame), field = host.searchView.searchView
         let bar = try XCTUnwrap(field.layer)
         window.orderFront(nil)
-        pane.rustPage?.clock = { time }
+        let display = try XCTUnwrap((pane as? LoomMacPageView)?.display)
         host.presentSearch(LoomHostedControl(search.searchView, opacity: true), animated: true)
         time += 0.3
+        _ = display.advance(to: time)
         host.closeSearch(animated: true)
         time += 0.3
+        _ = display.advance(to: time)
         pane.updateNow()
         driver.didChange = { [frame] _, _ in withoutLayerActions { host.updateLayout(frame.size) } }
         body.onScrollEvent = { driver.handle(StoryRevealModel.input($0, time: time)) }
@@ -173,16 +173,16 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
         host.listOverlay = LoomHostedControl(list.view, opacity: true)
         root.handle("metrics", [90, 520, 90])
         let results = LoomSections(frame: frame, count: 1, selected: 0)
-        context.loomUI = LoomUIEnvironment { var look = LoomUIContext(theme: .light, localize: { $0 }); look.platform.directPage = "off"; return look }
+        context.loomUI = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
         let tabs = try XCTUnwrap(makePeerSearchTabs(context: context, frame: frame, state: "hostsResults") { LoomHostedControl(results.view, opacity: true, motion: true) })
         var time = Date().timeIntervalSince1970
-        root.rustPage?.clock = { time }
+        let display = try XCTUnwrap((root as? LoomMacPageView)?.display)
         page.onEvent = { event, _ in if event == "leaveSearch" { tabs.handle("leave") } }
         tabs.handle("enter", [.null])
         host.presentSearch(LoomHostedControl(tabs.platformView, opacity: true), animated: true)
         func render() {
-            root.rustPage?.sync(.motion)
-            root.rustPage?.flushPendingSync()
+            _ = display.advance(to: time)
+            root.updateNow()
             tabs.platformView.updateNow()
         }
         render()

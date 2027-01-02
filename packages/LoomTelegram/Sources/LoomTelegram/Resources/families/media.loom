@@ -69,6 +69,12 @@ component MediaTileDuration(text, streamable = false) {
         .padding(h: 6, v: 3).background(.black, opacity: 0.6)
         .cornerRadius(streamable ? 8 : 9.5)
 }
+component MediaTileCheck(selected, small = false) {
+    Checkbox(selected: selected, selectedImage: "icon.chatGroupToggleSelected", unselectedImage: "icon.chatGroupToggleUnselected")
+}
+component MediaTileShade(width, height, radius = 0, small = false) {
+    Rect().background("accent@0.2").cornerRadius(radius).frame(width: width, height: height)
+}
 let mediaShadeStyles = [
     "header": ["colors": ["#00000080", "#00000080", "#00000000"], "stops": [0, 0.3, 1]],
     "caption": ["colors": ["#00000000", "#00000099", "#00000099"], "stops": [0, 0.7, 1]],
@@ -167,6 +173,17 @@ component GalleryControlsBar(author, tools, hover = "") {
 }
 component MediaPlate(kind = "badge", radius = 0, fill = "", continuous = false) {
     ZStack(alignment: .topLeading) { content }.background(fill != "" ? fill : mediaPlateFills[kind]).cornerRadius(radius, curve: continuous ? "continuous" : nil)
+}
+component SavedNotice(spans) {
+    MediaPlate(kind: "strong", radius: 10, continuous: true) {
+        ZStack(alignment: .top) {
+            Media("frames:app.success_saved:once").frame(width: 200, height: 150).id("animation")
+            if count(spans) > 0 {
+                RichLabel(spans: spans, role: "leadBold", tone: "onColor", links: true).textAlign(.center)
+                    .frame(maxWidth: 160).margin(top: 135).id("caption")
+            }
+        }.frame(width: 200, height: 200).pixelCenter("round")
+    }
 }
 component MediaCounter(text) {
     Text(text).font(size: 15).color("#ffffff").lineLimit(1).monospaced("digits").counter()

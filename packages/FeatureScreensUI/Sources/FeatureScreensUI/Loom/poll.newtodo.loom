@@ -300,6 +300,10 @@ on rewriteFinished(replacement) {
 on saveDraft(replacement) {
     let todo = savedTodo(replacement)
     if data.mode == "create" {
+        if replacement != nil && (invalid(todo.title, data.titleLimit) || any(todo.tasks, task => invalid(task.text, data.taskTextLimit))) {
+            ui.toast(taskLimitMessage())
+            return
+        }
         ui.publish([...todo, "send": true])
     } else {
         saving = true

@@ -21,10 +21,10 @@ final class ChatListLoomRowsTests: ChatListTestCase {
     func testPageTurnPublishesOnlyNewRows() throws {
         let rows = ChatListLoomBench.entries(ChatListLoomBench.sampleItems(ChatListLoomBench.sampleUsers(350), base: 1_700_000_000))
         let cache = ChatListLoomRows.Cache(), context = SearchCaptionTestContext(peerId: EnginePeer.Id(1))
-        _ = ChatListLoomRows.prepareOps([], cache: cache, width: 380, groupId: .root, context: context) { _ in fatalError() }
+        _ = ChatListLoomRows.prepareOps([], cache: cache, width: 380, groupId: .root, context: context)
         for (turn, start) in [4, 102, 4].enumerated() {
             let page = Array(rows[start ..< start + 199])
-            let result = ChatListLoomRows.prepareOps(page, cache: cache, width: 380, groupId: .root, context: context) { _ in fatalError() }
+            let result = ChatListLoomRows.prepareOps(page, cache: cache, width: 380, groupId: .root, context: context)
             if let delta = result.delta {
                 XCTAssertEqual(delta.upsertedEntries.count, 98)
                 XCTAssertEqual(delta.removedKeys.count, 98)
@@ -69,19 +69,17 @@ final class ChatListLoomRowsTests: ChatListTestCase {
 
     func testCoalescedRemovalCancelsOnlyEarlierWritesForThatRow() {
         let rows = ChatListLoomBench.entries(ChatListLoomBench.sampleItems(ChatListLoomBench.sampleUsers(3), base: 1_700_000_000))
-        let first = ChatListRow(stableId: rows[0].entry.stableId), other = ChatListRow(stableId: rows[1].entry.stableId)
-        var pending = ChatListLoomRows.Delta(headOps: [], pinnedOps: [], restOps: [], removedKeys: [], upsertedEntries: [("a", rows[0]), ("b", rows[1])], upsertedLegacy: [("a", first), ("b", other)], removedLegacy: [], orderOps: [.insert(0, "a"), .insert(1, "b")], pinnedKeys: ["a"], preload: nil)
-        pending.append(ChatListLoomRows.Delta(headOps: [], pinnedOps: [], restOps: [], removedKeys: ["a"], upsertedEntries: [], upsertedLegacy: [], removedLegacy: ["a"], orderOps: [.remove(0)], pinnedKeys: [], preload: nil))
+        var pending = ChatListLoomRows.Delta(headOps: [], pinnedOps: [], restOps: [], removedKeys: [], upsertedEntries: [("a", rows[0]), ("b", rows[1])], orderOps: [.insert(0, "a"), .insert(1, "b")], pinnedKeys: ["a"], preload: nil)
+        pending.append(ChatListLoomRows.Delta(headOps: [], pinnedOps: [], restOps: [], removedKeys: ["a"], upsertedEntries: [], orderOps: [.remove(0)], pinnedKeys: [], preload: nil))
 
-        var entries: [String: AppearanceWrapperEntry<UIChatListEntry>] = [:], legacy: [String: ChatListRow] = [:], order: [String] = []
-        ChatListLoomRows.apply(pending, entries: &entries, legacy: &legacy, order: &order)
-        XCTAssertEqual(order, ["b"]); XCTAssertEqual(Set(entries.keys), Set(order)); XCTAssertTrue(legacy["b"] === other); XCTAssertEqual(pending.pinnedKeys, [])
+        var entries: [String: AppearanceWrapperEntry<UIChatListEntry>] = [:], order: [String] = []
+        ChatListLoomRows.apply(pending, entries: &entries, order: &order)
+        XCTAssertEqual(order, ["b"]); XCTAssertEqual(Set(entries.keys), Set(order)); XCTAssertTrue(entries["b"] === rows[1]); XCTAssertEqual(pending.pinnedKeys, [])
 
-        let replacement = ChatListRow(stableId: rows[0].entry.stableId)
-        pending.append(ChatListLoomRows.Delta(headOps: [], pinnedOps: [], restOps: [], removedKeys: [], upsertedEntries: [("a", rows[2])], upsertedLegacy: [("a", replacement)], removedLegacy: [], orderOps: [.insert(1, "a")], pinnedKeys: nil, preload: nil))
-        entries.removeAll(); legacy.removeAll(); order.removeAll()
-        ChatListLoomRows.apply(pending, entries: &entries, legacy: &legacy, order: &order)
-        XCTAssertEqual(order, ["b", "a"]); XCTAssertTrue(entries["a"] === rows[2]); XCTAssertTrue(legacy["a"] === replacement)
+        pending.append(ChatListLoomRows.Delta(headOps: [], pinnedOps: [], restOps: [], removedKeys: [], upsertedEntries: [("a", rows[2])], orderOps: [.insert(1, "a")], pinnedKeys: nil, preload: nil))
+        entries.removeAll(); order.removeAll()
+        ChatListLoomRows.apply(pending, entries: &entries, order: &order)
+        XCTAssertEqual(order, ["b", "a"]); XCTAssertTrue(entries["a"] === rows[2]); XCTAssertTrue(entries["b"] === rows[1])
     }
 
     func testTopicPreviewRecordAndPrefixContracts() {
@@ -405,37 +403,65 @@ final class ChatListLoomRowsTests: ChatListTestCase {
         for id: UIChatListEntryId in [.forum(channel), .aiAssistant, .aiChat(1), .empty] { XCTAssertEqual(ChatListLoomRows.selectionKey(id, folderId: 7), ChatListLoomRows.key(id)) }
     }
 
-    func testLinksWidthDeferralAndCacheInvalidation() throws {
-        let entries = ChatListLoomBench.entries(ChatListLoomBench.sampleItems(ChatListLoomBench.sampleUsers(24), base: 1_700_000_000))
-        let shape = ChatListLoomRows.chatRecordShape
-        func row(_ id: String, forum: Bool = false, next: String = "") -> Value {
-            var fields = LoomRecord(shape: shape, values: shape.keys.map(Value.string))
-            fields["id"] = .string(id); fields["next"] = .string(next)
-            if forum { fields["chips"] = .spans(.empty) }
-            return .record(fields)
-        }
+    func testChangedChatsPublishWholeRowsInTheirNewOrder() throws {
+        let items = ChatListLoomBench.sampleItems(ChatListLoomBench.sampleUsers(60), base: 1_700_000_000)
         let cache = ChatListLoomRows.Cache()
-        var head = [row("a", next: "b")], pinned = [row("b", forum: true, next: "missing")], rest = [ChatListLoomRows.pendingRecord(key: "c"), row("d", forum: true, next: "absent")]
-        cache.records = ["a": (entries[0], head[0]), "b": (entries[1], pinned[0]), "d": (entries[3], rest[1])]
-        ChatListLoomRows.link(&head, &pinned, &rest, cache: cache)
-        for (value, next) in zip(head + pinned + rest, ["b", "c", "d", ""]) {
-            guard case let .record(fields) = value else { return XCTFail() }
-            XCTAssertEqual(fields["next"], .string(next))
+        let context = SearchCaptionTestContext(peerId: EnginePeer.Id(1))
+        let original = ChatListLoomBench.entries(items)
+        let first = ChatListLoomRows.prepareOps(original, cache: cache, width: 380, groupId: .root, context: context)
+        let deferred = ChatListLoomRows.prepare(original, cache: ChatListLoomRows.Cache(), width: 380, groupId: .root, context: context, window: 4)
+        XCTAssertTrue(deferred.pending)
+        XCTAssertEqual(deferred.preload, first.preload)
+        XCTAssertFalse(first.preload[4].hasUnread)
+        var order = first.keys
+        var entries = first.entries
+        var changed = original
+        for count in [1, 50, 0] {
+            if count == 0 {
+                changed.insert(changed.removeLast(), at: first.pinned.count)
+            } else {
+                for i in 4..<(4 + count) {
+                    let counters = EnginePeerReadCounters(incomingReadId: 0, outgoingReadId: 2000, count: Int32(count + 20), markedUnread: false)
+                    let item = items[i].withUpdatedCommunitySummary(messages: items[i].messages, readCounters: counters)
+                    changed[i] = ChatListLoomBench.entries([item])[0]
+                }
+            }
+            let result = ChatListLoomRows.prepareOps(changed, cache: cache, width: 380, groupId: .root, context: context)
+            let delta = try XCTUnwrap(result.delta)
+            ChatListLoomRows.apply(delta, entries: &entries, order: &order)
+            XCTAssertEqual(order, changed.map { ChatListLoomRows.key($0.entry.stableId) })
+            XCTAssertEqual(cache.lastKeys, order)
+            XCTAssertEqual(delta.restOps.count, max(1, count))
+            let preload = try XCTUnwrap(delta.preload)
+            XCTAssertEqual(preload.map(\.index), changed.prefix(30).map { $0.entry.index })
+            XCTAssertTrue(preload[4].hasUnread)
+            for op in delta.restOps {
+                if count == 0 {
+                    XCTAssertEqual(op, .move(key: .string(order[first.pinned.count]), to: 0, from: first.rest.count - 1))
+                } else {
+                    guard case let .update(.string(key), row, index?) = op else { return XCTFail() }
+                    XCTAssertEqual(order[first.pinned.count + index], key)
+                    XCTAssertEqual(cache.records[key]?.1, row)
+                    guard case let .record(fields) = row else { return XCTFail() }
+                    XCTAssertEqual(fields["id"], .string(key))
+                    XCTAssertEqual(fields["badge"], .string(String(count + 20)))
+                }
+            }
         }
-        XCTAssertEqual(cache.records["b"]?.1, pinned[0]); XCTAssertEqual(cache.records["d"]?.1, rest[1]); XCTAssertNil(cache.records["c"])
+    }
 
-        var emptyH = [Value](), emptyP = [Value](), pending = ["a", "b", "c"].map { ChatListLoomRows.pendingRecord(key: $0) }
-        ChatListLoomRows.link(&emptyH, &emptyP, &pending, cache: ChatListLoomRows.Cache())
-        XCTAssertEqual(pending[0], .record(["height": .double(Double(ChatListLoomRows.rowHeight)), "id": .string("a"), "kind": .string("pending"), "next": .string("b")]))
+    func testWidthDeferralAndCacheInvalidation() throws {
+        let entries = ChatListLoomBench.entries(ChatListLoomBench.sampleItems(ChatListLoomBench.sampleUsers(24), base: 1_700_000_000))
+        XCTAssertEqual(ChatListLoomRows.pendingRecord(key: "a"), .record(["height": .double(Double(ChatListLoomRows.rowHeight)), "id": .string("a"), "kind": .string("pending")]))
 
         let plain = entries[0].entry, tagged = ChatListLoomBench.entries([ChatListLoomBench.sampleItems(ChatListLoomBench.sampleUsers(1), base: 1_700_000_000)[0]], mix: "tags")[0].entry
         for (entry, fields, depends) in [(plain, ["topic": ""], false), (tagged, ["topic": ""], true), (plain, ["topic": "Updates"], true), (plain, ["chips": .spans(.empty)], true)] as [(UIChatListEntry, LoomRecord, Bool)] { XCTAssertEqual(ChatListLoomRows.dependsOnWidth(entry, record: .record(fields)), depends) }
         XCTAssertFalse(ChatListLoomRows.dependsOnWidth(.space, record: ChatListLoomRows.spaceRecord(key: "space")))
         let preparation = ChatListLoomBody.Preparation(context: SearchCaptionTestContext(peerId: EnginePeer.Id(1)), groupId: .root, savedMessages: false, window: 0)
-        preparation.prepare([], width: 380) { _ in fatalError() }
+        preparation.prepare([], size: CGSize(width: 380, height: 600))
         XCTAssertEqual([(380, ["a"]), (300, ["a"]), (300, ["a"]), (380, [])].map { (width: CGFloat, dependent: Set<String>) -> CGFloat? in
             _ = preparation.viewWidth.swap(width); preparation.cache.tagged = dependent
-            preparation.prepareLatest(resized: true) { _ in fatalError() }
+            preparation.prepareLatest(resized: true)
             return preparation.prepared.swap(nil)?.width
         }, [380, 300, nil, nil])
 
@@ -462,6 +488,22 @@ final class ChatListLoomRowsTests: ChatListTestCase {
         XCTAssertEqual(ChatListLoomRows.presenceOfflineAt(TelegramUserPresence(status: .present(until: Int32(baseNow + 30)), lastActivity: Int32(baseNow)), timeDifference: 0, now: baseNow), baseNow + 31)
         XCTAssertNil(ChatListLoomRows.presenceOfflineAt(TelegramUserPresence(status: .present(until: Int32(baseNow - 5)), lastActivity: Int32(baseNow - 60)), timeDifference: 0, now: baseNow))
         XCTAssertEqual(ChatListLoomRows.presenceOfflineAt(TelegramUserPresence(status: .recently(isHidden: false), lastActivity: Int32(baseNow - 10)), timeDifference: 0, now: baseNow), baseNow + 21)
+    }
+
+    func testArchiveAnimationAndLoadingHeightWithoutRowItems() throws {
+        let context = SearchCaptionTestContext(peerId: EnginePeer.Id(1))
+        let cache = ChatListLoomRows.Cache()
+        let group = EngineChatList.GroupItem(id: .archive, topMessage: nil, items: [], unreadCount: 3)
+        let entries: [UIChatListEntry] = [.group(0, group, true, .normal, .normal, false, nil), .loading(.allChats)]
+        let rows = entries.map { AppearanceWrapperEntry(entry: $0, appearance: appAppearance) }
+        for animate in [true, false] {
+            let batch = ChatListLoomRows.prepare(rows, cache: cache, width: 380, groupId: .root, context: context, height: 540)
+            XCTAssertEqual(batch.keys, ["g1", "loading"])
+            guard case let .record(archive) = batch.head.first, case let .record(loading) = batch.head.last else { return XCTFail() }
+            XCTAssertEqual(archive["animate"], .bool(animate))
+            XCTAssertEqual(archive["unreadCount"], .int(3))
+            XCTAssertEqual(loading["height"], .double(540))
+        }
     }
 
     func testRoutingAndSyntheticRows() throws {

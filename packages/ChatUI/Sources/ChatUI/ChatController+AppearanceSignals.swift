@@ -75,7 +75,7 @@ struct ChatAppearance {
 extension ChatController {
     func followAppearance(plainContent: Bool) {
         let context = self.context, peerId = chatInteraction.peerId
-        let isAssistant = mode.customChatContents?.kind.isAIAssistant == true
+        let isAssistant = chatInteraction.assistantLayout
         let customization = chatInteraction.hiddenChatsFloor != nil ? .single(ChatCustomization())
             : peerView.get() |> map { ChatCustomization($0.cachedData) } |> distinctUntilChanged
         let uploading = .single([:]) |> then(context.account.pendingPeerMediaUploadManager.uploadingPeerMedia) |> map { media -> TelegramWallpaper? in
@@ -83,8 +83,8 @@ extension ChatController {
             return wallpaper
         } |> distinctUntilChanged
         let appearance = combineLatest(queue: queue, customization, uploading, appearanceSignal, accountChatThemes(for: context), chatThemeTempValue.get())
-        |> map { ChatAppearance(customization: $0, uploading: $1, app: $2, themes: $3, preview: $4, isPlain: plainContent, isAssistant: isAssistant) }
-        |> mapToSignal { appearance -> Signal<(ChatAppearance, isCached: Bool), NoError> in
+        |> mapToSignal { customization, uploading, app, themes, preview -> Signal<(ChatAppearance, isCached: Bool), NoError> in
+            let appearance = ChatAppearance(customization: customization, uploading: uploading, app: app, themes: themes, preview: preview, isPlain: plainContent, isAssistant: isAssistant)
             guard let load = context.engine.cacheMissingChatWallpaper(appearance.wallpaper, for: appearance.base) else { return .single((appearance, true)) }
             return .single((appearance, false)) |> then(load |> map { _ in (appearance, true) })
         }

@@ -73,7 +73,7 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
         "walletEnabled": .bool(user != nil && context.appConfiguration.getBoolValue("wallet_available", orElse: false)),
         "cloud": .bool(peerId.namespace == Namespaces.Peer.CloudUser),
         "support": .bool(user?.flags.contains(.isSupport) == true), "public": .bool(address.map { !$0.isEmpty } ?? false),
-        "addMembers": .bool(access?.canAddMembers == true), "changeInfo": .bool(access?.canEditGroupInfo == true),
+        "addMembers": .bool(access?.canAddMembers == true),
         "voiceChat": .bool(access?.canMakeVoiceChat == true), "creator": .bool(access?.isCreator == true),
         "admin": .bool(channel?.adminRights != nil), "trustedAdmin": .bool(peer?.isAdmin == true), "member": .bool(group?.membership == .Member || channel?.participationStatus == .member),
         "left": .bool(channel?.participationStatus == .left), "monoforum": .bool(channel?.linkedMonoforumId != nil),
@@ -82,15 +82,15 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
         "channelGifts": .bool(cachedChannel?.flags.contains(.starGiftsAvailable) == true),
         "discussion": .bool(cachedChannel?.linkedDiscussionPeerId.peerId != nil),
     ]
-    let images = InputDataUIHooks.loomEnvironment(theme)?.context.theme
+    let images = usesProfileLayout ? nil : InputDataUIHooks.loomEnvironment(theme)?.context.theme
     let scale = max(1, images?.imageScale ?? 1)
     guard let runtime = try? PeerInfoStructure.makeRuntime(document: "peer.info.header-policy", environment: LoomStrings.shared),
           case let .record(plan)? = runtime.run("commands", [.record(facts)], reading: "result") else { return .empty }
     runtime.imageSizes = { name in images?.images?(name).map { CGSize(width: CGFloat($0.width) / scale, height: CGFloat($0.height) / scale) } }
     let muted = plan["muted"] == .bool(true)
     let direct: [String: (() -> Void)?] = [
-        "manage": { arguments.getController?()?.update(with: .Edit) },
-        "setAccountPhoto": { _ = arguments.getController?()?.page?.handle("setAccountPhoto") },
+        "manage": { arguments.profileSession?.update(with: .Edit) },
+        "setAccountPhoto": { _ = arguments.profileSession?.page?.handle("setAccountPhoto") },
         "addStory": {
             AppActions.perform(.featureShowStoryCreator, context, (context.window, nil, channel == nil ? nil : peerId))
         },
@@ -103,7 +103,6 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
         "deleteGroup": groupArguments.map { arguments in { arguments.delete(force: true) } },
         "openChannel": channelArguments.map { arguments in { arguments.openChat(peerId) } }, "joinChannel": channelArguments?.join_channel ?? { ChatCore.joinChannel(context: context, peerId: peerId) }, "giftChannel": channelArguments?.giftPremium,
         "shareChannel": channelArguments?.share, "shareTopic": topicArguments?.share,
-        "boostGroup": access.map { access in { arguments.boosts(access) } }, "boostChannel": access.map { access in { arguments.boosts(access) } },
         "boostStats": { arguments.pushLoomScreen("channel.booststats", native: ["peerId": peerId, "isGroup": peer?.isSupergroup == true]) },
         "revenue": cachedChannel.map { c in { arguments.openStats(canSeeTon: c.flags.contains(.canViewRevenue), canSeeStars: c.flags.contains(.canViewStarsRevenue)) } },
         "basicVoiceChat": cachedGroup.map { cached in { arguments.makeVoiceChat(cached.activeCall, callJoinPeerId: cached.callJoinPeerId) } },
@@ -145,6 +144,7 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
                 ])])
             }
         case "shareBot": return address.flatMap { address in userArguments.map { a in { a.showShareLink(context.meUrlPrefix + address) } } }
+        case "boostGroup", "boostChannel": return access.map { access in { arguments.boosts(access) } }
         case "addMembers":
             if let channelArguments { return { channelArguments.visibilitySetupDisposable.set(selectForumMembers(context: context, peerId: peerId)) } }
             return groupArguments.map { a in { a.addMember(access?.canCreateInviteLink == true) } }
@@ -168,7 +168,7 @@ func peerInfoHeaderActions<Context: AccountContextProtocol>(
     for case let .record(action) in plan["actions"]?.asList ?? [] {
         if let id = action["id"]?.asString, let effect = effect(id, action) { effects[id] = effect }
     }
-    let input: LoomRecord = ["plan": .record(plan), "runnable": .list(effects.keys.sorted().map(Value.string)), "profile": .bool(usesProfileLayout)]
+    let input: LoomRecord = ["plan": .record(plan), "runnable": .list(effects.keys.map(Value.string)), "profile": .bool(usesProfileLayout)]
     guard case let .record(result)? = runtime.run("buttons", [.record(input)], reading: "result") else { return .empty }
     var buttons: [LoomRecord] = []
     for case let .record(button) in result["buttons"]?.asList ?? [] { buttons.append(button) }

@@ -155,7 +155,7 @@ public final class LoomAppDataAppBackend: LoomAppDataBackend {
         case .copy(let text, let inputToast):
             hooks.copy(text, (inputToast ?? ""), call)
         case .checkUpdate, .downloadUpdate, .installUpdate, .installUpdateWithNotes: hooks.updateAction(requestAction.operation)
-        case .requestCallAccess, .setCallDevice: callDevices.perform(requestAction, call)
+        case .requestCallAccess, .setCallDevice: callDevices.perform(requestAction)
         case .setCaptureSource(let id):
             if id.hasPrefix("camera:") { DeviceSettings.setDefaultVideoShare(String(id.dropFirst("camera:".count))) } else if id.hasPrefix("desktop:") { DeviceSettings.setDefaultScreenShare(String(id.dropFirst("desktop:".count))) }
         case .setCaptureMicrophone(let inputOn): DeviceSettings.updateVCShareMicro(inputOn)

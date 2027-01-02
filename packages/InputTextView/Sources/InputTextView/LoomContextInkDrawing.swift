@@ -77,7 +77,7 @@ public final class CaptionBlocksInk {
         ink.prepare(state: [
             "blocks": .list(records),
             "icons": .record(["quote": Self.iconSize(Self.quoteIcon), "copy": Self.iconSize(Self.copyIcon)]),
-            "size": .list([.double(Double(size.width)), .double(Double(size.height))]),
+            "size": .list([.double(Double(size.width)), .double(Double(size.height))]), "radius": .int(LoomSkinHost.token("quoteRadius", screen: "chat.history") ?? 3),
         ], size: size, theme: Self.theme, fonts: [Self.headerFont: headerFont ?? Self.fallbackHeaderFont])
     }
 

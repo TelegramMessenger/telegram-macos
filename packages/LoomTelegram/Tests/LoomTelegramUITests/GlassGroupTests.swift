@@ -5,7 +5,7 @@ import XCTest
 @testable import LoomUI
 import LoomTelegram
 
-func glassEvent(_ view: LoomView, _ type: NSEvent.EventType, _ p: CGPoint) -> NSEvent {
+func glassEvent(_ view: any LoomPageView, _ type: NSEvent.EventType, _ p: CGPoint) -> NSEvent {
     NSEvent.mouseEvent(with: type, location: view.convert(p, to: nil), modifierFlags: [], timestamp: 0,
                        windowNumber: view.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
 }
@@ -61,35 +61,35 @@ final class GlassGroupTests: WindowTestCase {
         super.tearDown()
     }
 
-    private func makeView(_ source: String, grouping: Bool = true) throws -> LoomView {
+    private func makeView(_ source: String, grouping: Bool = true) throws -> any LoomPageView {
         try makeView(LoomCompiler.compile(source, prelude: LoomPrelude.telegram), grouping: grouping)
     }
 
-    private func makeView(_ doc: Document, grouping: Bool = true) throws -> LoomView {
+    private func makeView(_ doc: Document, grouping: Bool = true) throws -> any LoomPageView {
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.makeGlass = { _ in FakeGlass() }
         if grouping { context.makeGlassGroup = { [unowned self] spacing in let g = FakeGroup(spacing: spacing); self.groups.append(g); return g } }
-        let view = LoomView(document: try Document(data: doc.encoded()), context: context, frame: NSRect(x: 0, y: 0, width: 400, height: 300), rendersInitially: false)
+        let view = LoomPlatformView.openPage(document: try Document(data: doc.encoded()), context: context, frame: NSRect(x: 0, y: 0, width: 400, height: 300), rendersInitially: false)
         return mountTestView(view, windows: &windows, adoptingBacking: true)
     }
 
-    private func glass(_ view: LoomView, _ id: String) throws -> LoomHostedGlassSlot {
+    private func glass(_ view: any LoomPageView, _ id: String) throws -> LoomHostedGlassSlot {
         try XCTUnwrap(layer(view, id).surface?.hostedGlass, id)
     }
 
-    private func groupSlot(_ view: LoomView, _ id: String = "group") throws -> LoomHostedGlassGroupSlot {
+    private func groupSlot(_ view: any LoomPageView, _ id: String = "group") throws -> LoomHostedGlassGroupSlot {
         try XCTUnwrap(view.attachmentLayers(id: id).lazy.compactMap { $0.rustGlassLayer?.surface?.glassGroup }.first, id)
     }
 
-    private func assertOrder(_ ids: [String], in view: LoomView, group id: String = "group") throws {
+    private func assertOrder(_ ids: [String], in view: any LoomPageView, group id: String = "group") throws {
         let tier = try XCTUnwrap(groupSlot(view, id).tiers.first)
         let expected = try ids.map { ObjectIdentifier(try glass(view, $0).glass.view) }
         XCTAssertEqual(tier.members.map { ObjectIdentifier($0.glass.view) }, expected)
         XCTAssertEqual(tier.group.view.subviews.map(ObjectIdentifier.init), expected)
     }
 
-    private func center(_ view: LoomView, _ id: String) throws -> CGPoint {
-        let r = view.rect(of: try XCTUnwrap(view.element(id: id)))
+    private func center(_ view: any LoomPageView, _ id: String) throws -> CGPoint {
+        let r = view.rect(of: try XCTUnwrap(view.element(withId: id)))
         return CGPoint(x: r.midX, y: r.midY)
     }
 
@@ -149,7 +149,7 @@ final class GlassGroupTests: WindowTestCase {
 
         for (src, sp) in [("VStack { VStack { Text(\"x\") }.glassGroup().id(\"v\") }", 0.0), ("VStack { VStack { Text(\"x\") }.glassGroup(spacing: 6).id(\"v\") }", 6.0), ("VStack { VStack { Text(\"x\") }.glassGroup(3).id(\"v\") }", 3.0)] {
             let v = try makeView(src)
-            XCTAssertEqual(v.element(id: "v")?.style.glassGroup, CGFloat(sp))
+            XCTAssertEqual(v.element(withId: "v")?.style.glassGroup, CGFloat(sp))
         }
     }
 
@@ -271,13 +271,13 @@ final class GlassGroupTests: WindowTestCase {
         let pagerView = try makeView("state page = 0\nPager(selection: $page) { ZStack { ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id(\"member\") }.glassGroup(spacing: 5).id(\"group\"); ZStack { Text(\"Other\") } }.fillWidth().fillHeight().id(\"pager\")")
         let pSlot = try groupSlot(pagerView)
         pagerView.runtime.set("page", .int(1)); pagerView.updateNow()
-        pagerView.pagerSettled(try XCTUnwrap(pagerView.element(id: "pager")))
+        pagerView.pagerSettled(try XCTUnwrap(pagerView.element(withId: "pager")))
         XCTAssertTrue(pSlot.tiers.isEmpty)
         pagerView.runtime.set("page", .int(0)); pagerView.updateNow()
         try assertOrder(["member"], in: pagerView)
 
         let lazyRow = try makeView("ScrollView { List { for i in range(100) key i { ZStack { ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id(\"glass\\(i)\") }.frame(width: 100, height: 60).glassGroup(spacing: 5).id(\"row\\(i)\") } } }.frame(width: 200, height: 150).id(\"scroll\")")
-        let r0Slot = try groupSlot(lazyRow, "row0"), sc = try XCTUnwrap(lazyRow.element(id: "scroll"))
+        let r0Slot = try groupSlot(lazyRow, "row0"), sc = try XCTUnwrap(lazyRow.element(withId: "scroll"))
         lazyRow.scroll(sc, toOffset: 3000, animated: false)
         XCTAssertTrue(r0Slot.tiers.isEmpty)
         lazyRow.scroll(sc, toOffset: 0, animated: false)
@@ -286,7 +286,7 @@ final class GlassGroupTests: WindowTestCase {
 
     func testLazyGlassGridAndBakedGlass() throws {
         let listView = try makeView("ScrollView { List { for i in range(80) key i { HStack(spacing: 10) { for j in range(3) key j { ZStack { Text(\"g\\(i)-\\(j)\").id(\"t\\(i)-\\(j)\") }.frame(width: 100, height: 90).glass(radius: 16).id(\"c\\(i)-\\(j)\") } }.frame(height: 100).glassGroup().id(\"row\\(i)\") } } }.frame(width: 400, height: 300).id(\"scroll\")")
-        let lScroll = try XCTUnwrap(listView.element(id: "scroll"))
+        let lScroll = try XCTUnwrap(listView.element(withId: "scroll"))
         for off: CGFloat in [0, 740, 2220, 1200, 4000, 0] {
             listView.scroll(lScroll, toOffset: off, animated: false)
             for i in 0..<80 where CGFloat(i) * 100 + 100 > off && CGFloat(i) * 100 < off + 300 {
@@ -314,7 +314,7 @@ final class GlassGroupTests: WindowTestCase {
                 for h in stride(from: CGFloat(252), through: 300, by: 12) { v.setFrameSize(NSSize(width: 400, height: h)) }
                 v.viewDidEndLiveResize()
             }
-            let sc = try XCTUnwrap(v.element(id: "scroll"))
+            let sc = try XCTUnwrap(v.element(withId: "scroll"))
             for step in [CGFloat(0), 600, 2400, 1200, 4800, 0] {
                 v.scroll(sc, by: step - sc.scrollOffset.y); v.updateNow()
                 let top = sc.scrollOffset.y
@@ -341,7 +341,7 @@ final class GlassGroupTests: WindowTestCase {
         XCTAssertNotNil(try layer(bakedView, "a").surface?.hostedGlass)
     }
 
-    private func interactiveGlass(spacing: Int = 5, modifiers: String = "") throws -> LoomView {
+    private func interactiveGlass(spacing: Int = 5, modifiers: String = "") throws -> any LoomPageView {
         try makeView("""
         state width = 40
         state faded = false
@@ -397,12 +397,12 @@ final class GlassGroupTests: WindowTestCase {
         """)
         let cG = try glass(ps, "centered"), oG = try glass(ps, "offset"), ph = try XCTUnwrap(cG.group?.group as? FakeGroup), ppt = try center(ps, "card")
         ps.mouseDown(with: glassEvent(ps, .leftMouseDown, ppt))
-        ps.rustPage?.flushPendingSync()
+        ps.updateNow()
         XCTAssertEqual(ph.presses.count, 2)
         let second = ph.presses.first { $0.glass == ObjectIdentifier(oG.glass) }
         let offset = oG.placed.midX - cG.placed.midX
         ps.mouseUp(with: glassEvent(ps, .leftMouseUp, ppt))
-        ps.rustPage?.flushPendingSync()
+        ps.updateNow()
         XCTAssertEqual(try XCTUnwrap(second).transform.m41, 0.1 * offset, accuracy: 0.000001)
         XCTAssertEqual(ph.presses.count, 4)
 
@@ -420,7 +420,7 @@ final class GlassGroupTests: WindowTestCase {
         dis.mouseUp(with: glassEvent(dis, .leftMouseUp, dpt))
     }
 
-    private func resizingGlass(spacing: Int = 5, animation: String = ".animation(duration: 0.6, curve: \"easeOut\")") throws -> LoomView {
+    private func resizingGlass(spacing: Int = 5, animation: String = ".animation(duration: 0.6, curve: \"easeOut\")") throws -> any LoomPageView {
         try makeView("state width = 40\nZStack(alignment: .topLeading) { ZStack {}.frame(width: width, height: 40).glass(radius: 16)\(animation).id(\"member\") }.frame(width: 200, height: 80).glassGroup(spacing: \(spacing)).id(\"group\")")
     }
 
@@ -455,7 +455,7 @@ final class GlassGroupTests: WindowTestCase {
         state panelWidth = 190
         ZStack(alignment: .topLeading) { ZStack {}.frame(width: 40, height: 40).glass(radius: 20).id("bar"); ZStack { Text("Add Contact").lineLimit(1).id("title") }.frame(width: panelWidth, height: 36).glass(radius: 20).margin(top: 50).id("panel") }.frame(width: 200, height: 90).glassGroup(spacing: 5).id("group")
         """)
-        let title = try XCTUnwrap(pv.element(id: "title")), box = try XCTUnwrap(title.textLayout), shapes = pv.metrics.textLayouts
+        let title = try XCTUnwrap(pv.element(withId: "title")), box = try XCTUnwrap(title.textLayout), shapes = pv.metrics.textLayouts
         pv.runtime.set("panelWidth", .int(150)); pv.updateNow()
         XCTAssertTrue(title.textLayout === box)
         XCTAssertEqual(pv.metrics.textLayouts, shapes)

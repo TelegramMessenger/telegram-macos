@@ -11,8 +11,6 @@ import LoomApp; import LoomUI
 
 extension ChatController {
     func applyPresentation(_ value: ChatPresentationInterfaceState, previous oldValue: ChatPresentationInterfaceState, animated: Bool) {
-        guard value !== oldValue else { return }
-
         if alwaysUseAIRequestId != nil {
             let input = value.effectiveInput
             let expected = alwaysUseAIPreviewDraft ?? oldValue.effectiveInput

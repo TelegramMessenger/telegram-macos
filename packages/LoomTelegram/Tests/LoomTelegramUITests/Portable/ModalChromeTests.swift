@@ -6,7 +6,7 @@ import XCTest
 final class ModalChromeTests: WindowTestCase {
     private func absolute(_ e: Element) -> CGRect { e.layoutFrameInRoot }
 
-    private func texts(_ view: LoomView) -> [String: Element] {
+    private func texts(_ view: any LoomPageView) -> [String: Element] {
         Dictionary(view.elements(where: { $0.kind == .text }).map { ($0.style.text, $0) }, uniquingKeysWith: { _, last in last })
     }
 
@@ -83,10 +83,10 @@ final class ModalChromeTests: WindowTestCase {
         "state active = false\nModalPage(height: \(height), title: \"Title\", \(args)) { VStack(spacing: 0) { Rect().frame(height: \(height)).fillWidth().onTap { emit(\"content\") }.id(\"content\") } }.frame(width: 360, height: \(height))"
     }
 
-    private func hitEvent(_ view: LoomView, at p: CGPoint) -> String? {
+    private func hitEvent(_ view: any LoomPageView, at p: CGPoint) -> String? {
         var emitted: [String] = []
         view.onEmit = { name, _ in emitted.append(name) }
-        guard view.interactiveElement(at: p) != nil else { return nil }
+        guard view.interactiveRegion(at: p) != nil else { return nil }
         sendClick(view, p)
         return emitted.last ?? ""
     }
@@ -126,7 +126,7 @@ final class ModalChromeTests: WindowTestCase {
     func testNoFadeDrawsEdgesInsteadOfAMask() throws {
         let view = try makeButtonTestView(page("accept: \"OK\", glass: false, fade: false"), size: CGSize(width: 360, height: 276))
         var masks = 0, gradients = 0
-        view.runtime.root.forEachDescendant { e in
+        for e in view.elements(where: { _ in true }, limit: .max) {
             if e.style.mask != .null { masks += 1 }
             if case .record = e.style.gradient { gradients += 1 }
         }

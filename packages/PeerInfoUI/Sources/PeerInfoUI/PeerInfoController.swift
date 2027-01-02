@@ -38,7 +38,7 @@ protocol PeerInfoPhotoState: PeerInfoState { var updatingPhotoState: PeerInfoUpd
 class PeerInfoArguments<Context: AccountContextProtocol> {
     let peerId: EnginePeer.Id
     let context: Context
-    var getController: (() -> PeerInfoSession<Context>?)? = nil
+    weak var profileSession: PeerInfoSession<Context>?
     var openedFromChat = false, sidebar = false
     var pageNotice: ((String, [Value]) -> Void)?
     var notice: (String, [Value]) -> Void {
@@ -73,11 +73,9 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
     var effectivePeerId: EnginePeer.Id { (peer as? TelegramSecretChat)?.associatedPeerId ?? peer?.id ?? peerId }
 
     let pullNavigation: () -> LoomNavigationHost?
-    let mediaController: () -> (any PeerMediaProfileBlock)?
     let getStarsContext: (() -> StarsRevenueStatsContext?)?
     let getTonContext: (() -> StarsRevenueStatsContext?)?
     let getStarGiftsContext: (() -> ProfileGiftsContext?)?
-    let getSavedMusicContext: (() -> ProfileSavedMusicContext?)?
 
     let toggleNotificationsDisposable = MetaDisposable()
     private let deleteDisposable = MetaDisposable()
@@ -313,18 +311,16 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
         }))
     }
 
-    init(context: Context, peerId: EnginePeer.Id, state: PeerInfoState, pushViewController: @escaping (LoomScreenHost) -> Void, pullNavigation: @escaping () -> LoomNavigationHost?, mediaController: @escaping () -> (any PeerMediaProfileBlock)?, getStarsContext: (() -> StarsRevenueStatsContext?)? = nil, getTonContext: (() -> StarsRevenueStatsContext?)? = nil, getStarGiftsContext: (() -> ProfileGiftsContext?)? = nil, getSavedMusicContext: (() -> ProfileSavedMusicContext?)? = nil) {
+    init(context: Context, peerId: EnginePeer.Id, state: PeerInfoState, pushViewController: @escaping (LoomScreenHost) -> Void, pullNavigation: @escaping () -> LoomNavigationHost?, getStarsContext: (() -> StarsRevenueStatsContext?)? = nil, getTonContext: (() -> StarsRevenueStatsContext?)? = nil, getStarGiftsContext: (() -> ProfileGiftsContext?)? = nil) {
         self.value = Atomic(value: state)
         _statePromise.set(.single(state))
         self.context = context
         self.peerId = peerId
         self.pushViewController = pushViewController
         self.pullNavigation = pullNavigation
-        self.mediaController = mediaController
         self.getStarsContext = getStarsContext
         self.getTonContext = getTonContext
         self.getStarGiftsContext = getStarGiftsContext
-        self.getSavedMusicContext = getSavedMusicContext
     }
 
     deinit { [editRequest, toggleNotificationsDisposable, deleteDisposable, photoWatch].forEach { $0.dispose() } }
@@ -600,10 +596,10 @@ final class PeerInfoView<Context: AccountContextProtocol> {
         layoutProfileIdentity()
     }
 
-    fileprivate func updateScrollState(_ state: PeerInfoSession<Context>.ScrollState, expandedPhotoScroll: CGFloat = 0, animated: Bool) {
+    fileprivate func updateScrollState(pinned: Bool, expandedPhotoScroll: CGFloat = 0, animated: Bool) {
         let alpha: Value = profileIdentityItem == nil ? .null : .double(list.navigationBackdropAlpha)
         guard let pageClient = page?.application, pageClient.handle("scrollBackdrop", [
-            alpha, .bool(state == .pageIn), .double(expandedPhotoScroll), .bool(animated)
+            alpha, .bool(pinned), .double(expandedPhotoScroll), .bool(animated)
         ]), case let .record(shade)? = pageClient.value(of: "shade") else { return }
         if shade["refresh"]?.isTruthy == true { updateNavigationBackdrop() }
         list.setNavigationShade(.record(shade))
@@ -713,7 +709,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
     private var argumentsAction: DisposableSet = DisposableSet()
     var disposable:MetaDisposable = MetaDisposable()
 
-    private var mediaController: PeerMediaLoomProfileBlock<Context>?
+    private(set) var mediaController: PeerMediaLoomProfileBlock<Context>?
     private let mediaPeerId: EnginePeer.Id
     private var didCreateMediaController = false, didStartMediaLoad = false, didScheduleMediaLoad = false
     private var isProfileActive = false
@@ -723,32 +719,27 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
     private let tonRevenueContext: StarsRevenueStatsContext?
     
     private let starGiftsProfile: ProfileGiftsContext?
-    private let savedMuicProfile: ProfileSavedMusicContext?
+    let savedMusicProfile: ProfileSavedMusicContext?
 
     public let threadInfo: ThreadInfo?
     
     let source: Source
     let stories: PeerExpiringStoryListContext?
 
-    fileprivate enum ScrollState : Equatable {
-        case pageUp
-        case pageIn
-    }
-    
-    private var scrollState: ScrollState = .pageUp
-    
+    private var headerPinned = false
+
     func applyBotProfileWidgetScrollState(_ shown: Bool) {
         if shown { surface.updateProfileIdentity(nil) }
-        updateScrollState(shown ? .pageIn : .pageUp, animated: false)
-        surface.updateScrollState(shown || !colorfulProfile ? .pageIn : scrollState, animated: false)
+        updateScrollState(pinned: shown, animated: false)
+        if !shown && !colorfulProfile { surface.updateScrollState(pinned: true, animated: false) }
     }
 
-    private func updateScrollState(_ state: ScrollState, expandedPhotoScroll: CGFloat = 0, animated: Bool) {
-        if state != self.scrollState {
-            self.scrollState = state
+    private func updateScrollState(pinned: Bool, expandedPhotoScroll: CGFloat = 0, animated: Bool) {
+        if pinned != headerPinned {
+            headerPinned = pinned
             requestUpdateBars()
         }
-        surface.updateScrollState(state, expandedPhotoScroll: expandedPhotoScroll, animated: animated)
+        surface.updateScrollState(pinned: pinned, expandedPhotoScroll: expandedPhotoScroll, animated: animated)
     }
 
     private func requestUpdateBars() {
@@ -919,7 +910,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
         let revenue = peerInfoRevenueAccess(peer)
         self.revenueContext = revenue.stars ? StarsRevenueStatsContext(account: context.account, peerId: peerId, ton: false) : nil
         self.tonRevenueContext = revenue.ton ? StarsRevenueStatsContext(account: context.account, peerId: peerId, ton: true) : nil
-        self.savedMuicProfile = (peer.isUser && !peer.isBot) ? .init(account: context.account, peerId: peerId) : nil
+        self.savedMusicProfile = (peer.isUser && !peer.isBot) ? .init(account: context.account, peerId: peerId) : nil
         self.mediaPeerId = linkedBotChannelId ?? peerId
         self.context = context
         surface = PeerInfoView(frame: .zero, environment: (context as? LoomUIContextProviding)?.loomUI)
@@ -933,18 +924,16 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
             if let navigation = self?.navigationController { LoomScreens.open(page, in: navigation) }
         }
         let pullNavigation: () -> LoomNavigationHost? = { [weak self] in self?.navigationController }
-        let getMedia: () -> (any PeerMediaProfileBlock)? = { [weak self] in self?.mediaController }
         let getGifts: () -> ProfileGiftsContext? = { [weak self] in self?.starGiftsProfile }
         _groupArguments = GroupInfoArguments(context: context, peerId: peerId, state: PeerInfoManagedState(),
-                                             pushViewController: pushViewController, pullNavigation: pullNavigation, mediaController: getMedia)
+                                             pushViewController: pushViewController, pullNavigation: pullNavigation)
         _userArguments = UserInfoArguments(context: context, peerId: peerId, state: UserInfoState(),
-                                           pushViewController: pushViewController, pullNavigation: pullNavigation, mediaController: getMedia,
+                                           pushViewController: pushViewController, pullNavigation: pullNavigation,
                                            getStarsContext: { [weak self] in self?.revenueContext },
-                                           getTonContext: { [weak self] in self?.tonRevenueContext }, getStarGiftsContext: getGifts,
-                                           getSavedMusicContext: { [weak self] in self?.savedMuicProfile })
+                                           getTonContext: { [weak self] in self?.tonRevenueContext }, getStarGiftsContext: getGifts)
         _channelArguments = ChannelInfoArguments(context: context, peerId: peerId, state: PeerInfoManagedState(),
                                                  pushViewController: pushViewController, pullNavigation: pullNavigation,
-                                                 mediaController: getMedia, getStarGiftsContext: getGifts)
+                                                 getStarGiftsContext: getGifts)
         let manageStep: (AnalyticsFlows.PeerInfoManage.Step) -> Void = { [weak self] in self?.manageFlow?.step($0) }
         _groupArguments.manageStep = manageStep
         _channelArguments.manageStep = manageStep
@@ -954,7 +943,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
             _ = self.surface.list.screen?.handle("notice", [.string(kind), .list(values)])
         }
         for arguments: PeerInfoArguments<Context> in [_groupArguments, _channelArguments, _userArguments] {
-            arguments.getController = { [weak self] in self }
+            arguments.profileSession = self
             arguments.sidebar = sidebarClose != nil
             arguments.getAnalyticsContext = getAnalyticsContext
             arguments.pageNotice = pageNotice
@@ -962,7 +951,8 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
         }
         if let threadInfo {
             _topicArguments = TopicInfoArguments(context: context, peerId: peerId, state: TopicInfoState(threadId: threadInfo.message.threadId),
-                                                 pushViewController: pushViewController, pullNavigation: pullNavigation, mediaController: getMedia)
+                                                 pushViewController: pushViewController, pullNavigation: pullNavigation)
+            _topicArguments?.profileSession = self
             _topicArguments?.pageNotice = pageNotice
         }
     }
@@ -1044,7 +1034,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
         let header = table.firstRow(of: PeerInfoProfileHeader<Context>.self)
         let pinned = surface.updateProfileIdentity(header)
         let expandedPhotoScroll = header?.usesProfileLayout == true && header?.isAvatarExpanded == true ? max(0, table.liveDocumentOffset.y) : 0
-        updateScrollState(pinned ? .pageIn : .pageUp, expandedPhotoScroll: expandedPhotoScroll, animated: animated)
+        updateScrollState(pinned: pinned, expandedPhotoScroll: expandedPhotoScroll, animated: animated)
     }
 
     private func updateProfileAppearance() {
@@ -1108,16 +1098,14 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
         guard let screen = LoomScreens.controller("peerinfo.media", context: context,
             state: ["peerId": .int(Int(mediaPeerId.toInt64())), "isBot": .bool(peer.isBot), "profile": true],
             native: ["thread": threadInfo as Any, "mode": mediaMode as Any, "analytics": analyticsContext as Any, "gifts": starGiftsProfile as Any]) as? LoomScreenController,
-              let library: PeerMediaPages<Context> = screen.hostObject("peerinfo.media") else { return nil }
-        let block: PeerMediaLoomProfileBlock<Context>? = PeerMediaLoomProfileBlock(screen: screen, library: library)
+              let library: PeerMediaPages<Context> = screen.hostObject("page") else { return nil }
+        let block = PeerMediaLoomProfileBlock(screen: screen, library: library)
         mediaController = block
-        if let block {
-            block.library.accountDirectory = sidebarClose == nil && mediaPeerId == context.peerId && mediaMode == nil && threadInfo == nil && LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") == 1
-            block.navigationController = navigationController
-            block.library.setProfileActive(isProfileActive)
-            block.library.embeddedSubtitleChanged = { [weak self] in self?.surface.layoutProfileIdentity() }
-            if isLoaded() { block.library.setProfileAppearance(surface.bodyCardAppearance) }
-        }
+        library.accountDirectory = sidebarClose == nil && mediaPeerId == context.peerId && mediaMode == nil && threadInfo == nil && LoomSkinHost.token("profileMediaList", screen: "peerinfo.root") == 1
+        block.navigationController = navigationController
+        library.setProfileActive(isProfileActive)
+        library.embeddedSubtitleChanged = { [weak self] in self?.surface.layoutProfileIdentity() }
+        if isLoaded() { library.setProfileAppearance(surface.bodyCardAppearance) }
         return block
     }
 
@@ -1129,10 +1117,10 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
             return
         }
         mediaController.navigationController = navigationController
-        mediaController.profileBlockFrame = NSMakeRect(0, 0, bounds.width, CGFloat(page?.currentState["mediaHeight"]?.asDouble ?? 0))
-        mediaController.headerOverflow = CGFloat(page?.currentState["mediaInset"]?.asDouble ?? 0)
+        mediaController.profileBlockFrame = NSMakeRect(0, 0, bounds.width, CGFloat(page?.application?.value(of: "mediaHeight")?.asDouble ?? 0))
+        mediaController.headerOverflow = CGFloat(page?.application?.value(of: "mediaInset")?.asDouble ?? 0)
         mediaController.loadProfile()
-        mediaTabsPromise.set(peerInfoMediaSignals(mediaMode: mediaMode, tabs: mediaController.library.tabsValue, ready: mediaController.ready.get()).tabs)
+        mediaTabsPromise.set(peerInfoMediaSignals(mediaMode: mediaMode, tabs: mediaController.library.tabsValue, ready: mediaController.library.profileReady.get()).tabs)
     }
 
     private func attach() {
@@ -1154,7 +1142,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
             |> distinctUntilChanged |> mapToSignal { $0 ? clockMinutes() : .complete() } |> deliverOnMainQueue).start(next: { [weak self] minute in
                 self?._userArguments.updateState { $0.businessHoursMinute = minute }
             }))
-        surface.updateScrollState(scrollState, animated: false)
+        surface.updateScrollState(pinned: headerPinned, animated: false)
         if threadInfo == nil, state == .Normal { requestUpdateCenterBar() }
         page?.clipsContent = false
         surface.list.addScroll(listener: TableScrollListener(dispatchWhenVisibleRangeUpdated: false) { [weak self] _ in
@@ -1194,7 +1182,6 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
         })
 
         let mediaTabsData = mediaTabsPromise.get()
-        let mediaReady: Signal<Bool, NoError> = mediaMode == nil ? .single(true) : mediaController.map { $0.ready.get() |> filter { $0 } |> take(1) } ?? .single(true)
         let source = self.source
 
         func optionalState<T>(_ signal: Signal<T, NoError>?) -> Signal<T?, NoError> {
@@ -1203,7 +1190,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
         let storiesSignal = optionalState(stories?.state)
         let revenueState = optionalState(revenueContext?.state)
         let tonRevenueState = optionalState(tonRevenueContext?.state)
-        let savedMuicProfileState = optionalState(savedMuicProfile?.state)
+        let savedMuicProfileState = optionalState(savedMusicProfile?.state)
 
         let personalChannelSignal: Signal<UserInfoPersonalChannel?, NoError> = peerId.namespace == Namespaces.Peer.CloudUser
             ? context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.PersonalChannel(id: peerId)) |> mapToSignal { value in
@@ -1234,8 +1221,8 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
                 threadPeer = .single(nil)
             }
 
-            return combineLatest(queue: prepareQueue, context.account.viewTracker.peerView(peerId, updateData: true), arguments.statePromise, appearanceSignal, mediaTabsData, mediaReady, inviteLinksCount, joinRequestsCount, availableReactions, threadData, threadPeer, storiesSignal, personalChannelSignal, revenueState, tonRevenueState, webAppPermissionsState(engine: context.engine, peerId: peerId) |> map { $0?.location?.isAllowed }, savedMuicProfileState, globalNotificationSettings)
-            |> mapToQueue { view, state, appearance, mediaTabsData, _, inviteLinksCount, joinRequestsCount, availableReactions, threadData, threadPeer, stories, personalChannel, revenueState, tonRevenueState, webAppLocationAllowed, savedMuicProfileState, globalNotificationSettings -> Signal<(EngineRawPeerView, PeerInfoTransition, MessageHistoryThreadData?, EnginePeer?), NoError> in
+            return combineLatest(queue: prepareQueue, context.account.viewTracker.peerView(peerId, updateData: true), arguments.statePromise, appearanceSignal, mediaTabsData, inviteLinksCount, joinRequestsCount, availableReactions, threadData, threadPeer, storiesSignal, personalChannelSignal, revenueState, tonRevenueState, webAppPermissionsState(engine: context.engine, peerId: peerId) |> map { $0?.location?.isAllowed }, savedMuicProfileState, globalNotificationSettings)
+            |> mapToQueue { view, state, appearance, mediaTabsData, inviteLinksCount, joinRequestsCount, availableReactions, threadData, threadPeer, stories, personalChannel, revenueState, tonRevenueState, webAppLocationAllowed, savedMuicProfileState, globalNotificationSettings -> Signal<(EngineRawPeerView, PeerInfoTransition, MessageHistoryThreadData?, EnginePeer?), NoError> in
                 let isEditing = (state as? UserInfoState)?.editingState != nil || (state as? PeerInfoManagedState)?.editingState != nil
                 let entries = peerInfoEntries(view: view, threadData: threadData, threadPeer: threadPeer, arguments: arguments, mediaTabsData: mediaTabsData, inviteLinksCount: inviteLinksCount, joinRequestsCount: joinRequestsCount, availableReactions: availableReactions, source: source, stories: stories, personalChannel: personalChannel, revenueState: revenueState, tonRevenueState: tonRevenueState, webAppLocationAllowed: webAppLocationAllowed, savedMuicProfileState: savedMuicProfileState, globalNotificationSettings: globalNotificationSettings)
                     .map { entry in
@@ -1273,7 +1260,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
             }
             self.updateProfileAppearance()
             self.updateProfileScrollState(animated: false)
-            if self.scrollState == .pageIn { self.requestUpdateCenterBar() }
+            if self.headerPinned { self.requestUpdateCenterBar() }
             self.page?.set("ready", .bool(true))
             if self.mediaMode == nil, !self.didScheduleMediaLoad {
                 self.didScheduleMediaLoad = true
@@ -1415,7 +1402,7 @@ enum PeerInfoBirthdayFlight {
                 digits.forEach { $0.cancel() }
             }
         }
-        _ = overlay.view.handle("fly", [
+        overlay.view.dispatch("fly", [
             .record(["x": .double(origin.x), "y": .double(origin.y)]),
             .record(["w": .double(window.frame.width), "h": .double(window.frame.height)]),
             .double(overlay.view.bounds.height), .list(digits.map { .string($0.key) }), effect.map { .string($0.key) } ?? .null,

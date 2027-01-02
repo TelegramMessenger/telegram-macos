@@ -2,7 +2,6 @@ import Cocoa
 import InputDataUI
 import LoomApp
 import LoomTools
-import SettingsUI
 
 enum LoomEditorPermissions {
     private static var sheets: [ObjectIdentifier: LoomEmbeddedScreen] = [:]

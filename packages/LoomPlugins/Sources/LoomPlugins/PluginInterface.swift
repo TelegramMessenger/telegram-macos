@@ -39,7 +39,6 @@ public final class LoomPluginInterface {
     public var settingsChanged: (([String: Value]) -> Void)?
     public static var settingsBundle: Bundle { .module }
     public lazy var settingsImages: LoomImageSource = LoomPluginSettingsImages(registry: runtime.registry)
-    public var settingsMedia: LoomNativeControlFactory?
     public let panels: LoomPluginPanels
     public let overlays: LoomPluginOverlays
     public typealias PushPage = (LoomPluginPage) -> Bool
@@ -53,8 +52,6 @@ public final class LoomPluginInterface {
     var currentEvent: () -> PlatformInputEvent? = { Platform.current.input.currentEvent }
     private(set) var modal: LoomPluginModal?
     private(set) var pages: [LoomPluginPage] = []
-    private var managerWindow: PlatformAuxiliaryWindow?
-    private var managerPage: LoomApplicationPage?
     private(set) var interaction: LoomPluginModalPresentation?
     private var cancelInteraction: (() -> Void)?
     private var writeProposalId: UUID?
@@ -231,7 +228,6 @@ public final class LoomPluginInterface {
     deinit {
         pendingDownload?()
         cancelInteraction?()
-        managerWindow?.close()
         panels.closeAll()
         overlays.detachAll()
         closeSurfaces()
@@ -240,27 +236,6 @@ public final class LoomPluginInterface {
     public func refreshOverlays() {
         overlays.refresh()
         if let content = parent?.contentHost { overlays.attach(.window, to: content) }
-    }
-
-    public func show() {
-        guard runtime.available, let parent else { return }
-        if let managerWindow {
-            managerWindow.show(makingKey: true)
-            reload()
-            return
-        }
-        guard let window = panels.makeWindow(.window, CGRect(x: 0, y: 0, width: 660, height: 580), localize("Plugins.Title")) else { return }
-        window.minimumContentSize = CGSize(width: 530, height: 360)
-        let page = Self.page("plugin.settings", theme: theme(), state: settingsState().merging(["showHeading": .bool(true)]) { _, value in value },
-                             localize: localize, images: settingsImages, media: settingsMedia)
-        page.platformView.autoresizingMask = [.width, .height]
-        page.onEvent = { [weak self] action, args in self?.handleSettingsAction(action, args: args) }
-        window.content = page.platformView.platformHost
-        window.setFrame(LoomPluginModal.centered(window.frame.size, in: parent.frame))
-        managerWindow = window
-        managerPage = page
-        reload()
-        window.show(makingKey: true)
     }
 
     public func closeDockedPanel(of items: [LoomPluginContribution]) -> Bool {
@@ -518,7 +493,6 @@ public final class LoomPluginInterface {
         discardPendingLoad()
         for session in accessorySessions() { session.cancel() }
         cancelInteraction?()
-        managerWindow?.hide()
         panels.closeAll()
         closeSurfaces()
         reload()
@@ -526,7 +500,6 @@ public final class LoomPluginInterface {
 
     public func updateTheme() {
         let context = LoomUIContext(theme: theme(), localize: localize)
-        managerPage?.update(context: context, themeOnly: true)
         panels.updateTheme()
         overlays.updateTheme()
         modal?.surface.retheme(context)
@@ -856,10 +829,7 @@ public final class LoomPluginInterface {
     }
 
     private func reload() {
-        guard managerPage != nil || settingsChanged != nil else { return }
-        let state = settingsState()
-        managerPage?.set(state)
-        settingsChanged?(state)
+        settingsChanged?(settingsState())
     }
 
     private func report(_ error: Error) {
@@ -942,8 +912,7 @@ public final class LoomPluginInterface {
     }
 
     private func chooseSignedFile(from shown: LoomPluginModalPresentation?) {
-        let window: PlatformWindow? = managerWindow?.isVisible == true ? managerWindow : parent
-        guard let host = window, !host.hasSheet else { return }
+        guard let host = parent, !host.hasSheet else { return }
         let request = PlatformOpenPanelRequest(allowedFileExtensions: ["loomplugin"], message: localize("Plugins.SignedFileHelp"))
         Platform.current.filePanels.open(request, host: .sheet(window: host)) { [weak self] result in
             guard let self, let url = result.value?.first else { return }
@@ -1335,7 +1304,7 @@ public final class LoomPluginInterface {
     static func view(_ id: String, theme: LoomTheme, state: [String: Value],
                      size: CGSize = CGSize(width: 660, height: 580), localize: @escaping (String) -> String = { $0 },
                      images: LoomImageSource? = nil, media: LoomNativeControlFactory? = nil, natives: Bool = false) -> any LoomPageView {
-        LoomView.openPage(id: id, document: document(id), context: context(theme, localize, natives), initialState: state,
+        LoomPlatformView.openPage(id: id, document: document(id), context: context(theme, localize, natives), initialState: state,
                  frame: CGRect(origin: .zero, size: size), images: images, media: media, trust: .app)
     }
 

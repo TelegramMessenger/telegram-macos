@@ -68,7 +68,7 @@ final class AuthStepsHost {
         ]
         for step in steps {
             let screen = LoomEmbeddedScreen(.bundled(id: step.id, bundle: .module), environment: step.environment, account: backend, frame: .zero, images: step.images, layers: AuthLoomMedia.layers, rendersInitially: false)
-            screen?.application.view?.routesShortcutKeys = true
+            screen?.platformView.routesShortcutKeys = true
             screen?.platformView.textFieldInset = 0
             self.steps[step.name] = screen
         }

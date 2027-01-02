@@ -124,7 +124,7 @@ public final class ChatHistoryPositionBridge {
 
     public func existingKey(_ stableId: AnyHashable) -> RowKey? {
         if let key = keyOf[stableId] { return key }
-        guard let resolved = model.resolvedStableId(stableId), let item = model.item(stableId: resolved) else { return nil }
+        guard let item = model.findItem(stableId) else { return nil }
         return key(item)
     }
 
@@ -156,12 +156,6 @@ public final class ChatHistoryPositionBridge {
         if case .DateEntry? = entry { flags.insert(.dateHeader) }
         if (item.stableId.base as? ChatHistoryEntryId) == .unread { flags.insert(.unreadDivider) }
         return flags
-    }
-
-    struct RowChanges {
-        var removed: [AnyHashable]
-        var inserted: [HostedRowItem]
-        var updated: [HostedRowItem]
     }
 
     private func isSpacer(_ item: HostedRowItem) -> Bool {
@@ -198,20 +192,20 @@ public final class ChatHistoryPositionBridge {
         return rows
     }
 
-    private func changedRows(_ changes: RowChanges, scale: PixelScale, locations: [AnyHashable: ChangeLocation], defaultLocation: ChangeLocation) -> PositionRows? {
+    private func changedRows(_ changes: ChatHistoryTransition, removedItems: [HostedRowItem], scale: PixelScale, locations: [AnyHashable: ChangeLocation], defaultLocation: ChangeLocation) -> PositionRows? {
         guard engine.rowCount > 0, engine.lines.scale == scale else { return nil }
         let list = model.list
         let count = list.count - (list.first.map(isSpacer) == true ? 1 : 0)
-        let removed = changes.removed.compactMap { keyOf[$0] }
+        let removed = removedItems.compactMap { keyOf[$0.stableId] }
         var updated: [(RowKey, Px, ChangeLocation)] = []
         updated.reserveCapacity(changes.updated.count)
-        for item in changes.updated where !isSpacer(item) {
+        for (_, item) in changes.updated where !isSpacer(item) {
             guard let key = keyOf[item.stableId] else { return nil }
             updated.append((key, heightPx(item, scale: scale), locations[item.stableId] ?? defaultLocation))
         }
         var positions: [(Int, HostedRowItem)] = []
         positions.reserveCapacity(changes.inserted.count)
-        for item in changes.inserted where !isSpacer(item) {
+        for (_, item) in changes.inserted where !isSpacer(item) {
             guard keyOf[item.stableId] == nil, let index = model.index(of: item), list.indices.contains(index), list[index] === item else { return nil }
             positions.append((list.count - 1 - index, item))
         }
@@ -341,7 +335,7 @@ public final class ChatHistoryPositionBridge {
 
     var hasRows: Bool { engine.rowCount > 0 }
 
-    func transact(intents: [Intent] = [], resolutions extra: [TargetResolution] = [], cause: TransactionCause, animated: Bool, locations: [AnyHashable: ChangeLocation] = [:], defaultLocation: ChangeLocation = .end, allowArrivals: Bool = true, snapshot preparedSnapshot: Snapshot? = nil, changes: RowChanges? = nil) -> Decision {
+    func transact(intents: [Intent] = [], resolutions extra: [TargetResolution] = [], cause: TransactionCause, animated: Bool, locations: [AnyHashable: ChangeLocation] = [:], defaultLocation: ChangeLocation = .end, allowArrivals: Bool = true, snapshot preparedSnapshot: Snapshot? = nil, changes: ChatHistoryTransition? = nil, removed: [HostedRowItem] = []) -> Decision {
         depth += 1
         defer { depth -= 1 }
         let snapshot = preparedSnapshot ?? self.snapshot()
@@ -349,7 +343,7 @@ public final class ChatHistoryPositionBridge {
         func window() -> [RowSpec] {
             self.windowRows(scale: lines.scale, locations: locations, defaultLocation: defaultLocation)
         }
-        let rows = changes.flatMap { changedRows($0, scale: lines.scale, locations: locations, defaultLocation: defaultLocation) } ?? .window(window())
+        let rows = changes.flatMap { changedRows($0, removedItems: removed, scale: lines.scale, locations: locations, defaultLocation: defaultLocation) } ?? .window(window())
         var resolutions = extra
         let windowEdges = model.positionWindow
         var resolvedWindow = false
@@ -424,11 +418,11 @@ public final class ChatHistoryPositionBridge {
         return false
     }
 
-    func promptIntent(inserted: [HostedRowItem], role: (HostedRowItem) -> ChatHistoryPromptRole, liftsSentPrompts: Bool) -> Intent? {
+    func promptIntent(inserted: [(Int, HostedRowItem)], role: (HostedRowItem) -> ChatHistoryPromptRole, liftsSentPrompts: Bool) -> Intent? {
         let summary = engine.summary
         guard summary.kind == .pinned || summary.kind == .empty || summary.hold == .prompt else { return nil }
         var candidate: HostedRowItem?
-        for item in inserted {
+        for (_, item) in inserted {
             switch role(item) {
             case .liveDraft:
                 guard let index = model.index(of: item) else { continue }

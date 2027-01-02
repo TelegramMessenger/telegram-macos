@@ -124,14 +124,8 @@ extension TelegramEngine {
         return pages[0] |> then(pages[1]) |> then(messages.completeChatListPeers(groupIds: groups))
     }
     public func loomReadPeerView(_ peerId: EnginePeer.Id) -> Signal<EngineRawPeerView, NoError> { peers.peerView(id: peerId) }
-    func loomReadIsOrderedMediaSaved(_ id: EngineMedia.Id, listId: Int32) -> Signal<Bool, NoError> {
-        orderedItems(listId) |> map { items in items.contains { RecentMediaItemId($0.id).mediaId == id } }
-    }
     public func loomReadOrderedMedia(listId: Int32, limit: Int = 200) -> Signal<[RecentMediaItem], NoError> {
         orderedItems(listId) |> map { $0.prefix(limit).compactMap { $0.contents.get(RecentMediaItem.self) } }
-    }
-    func loomReadFeaturedStickerPacks() -> Signal<[FeaturedStickerPackItem], NoError> {
-        orderedItems(Namespaces.OrderedItemList.CloudFeaturedStickerPacks) |> map { $0.prefix(200).compactMap { $0.contents.get(FeaturedStickerPackItem.self) } }
     }
     public func loomReadInstalledEmoji(exactly query: String) -> Signal<[StickerPackItem], NoError> {
         stickers.searchInstalledEmojiItems(query: query)
@@ -139,10 +133,7 @@ extension TelegramEngine {
     public func loomReadCanStopTypingDraft(peerId: EnginePeer.Id, threadId: Int64?) -> Signal<Bool, NoError> {
         messages.canStopIncomingTypingDraft(peerId: peerId, threadId: threadId)
     }
-    func loomReadRecentInlineBots() -> Signal<[(peer: EnginePeer, rating: Double)], NoError> {
-        data.loomReadRecentInlineBots(orderedItems(Namespaces.OrderedItemList.CloudRecentInlineBots))
-    }
-    private func orderedItems(_ listId: Int32) -> Signal<[EngineOrderedItemListEntry], NoError> {
+    func orderedItems(_ listId: Int32) -> Signal<[EngineOrderedItemListEntry], NoError> {
         data.subscribe(EngineData.Item.OrderedLists.ListItems(collectionId: listId))
     }
     func loomReadPinnedTopics(_ peerId: EnginePeer.Id) -> Signal<[Int64], NoError> {
@@ -345,7 +336,6 @@ extension TelegramEngine {
             existing.map(Signal.single) ?? (messages.refreshStories(peerId: id.peerId, ids: [id.id]) |> map { _ -> EngineStoryId? in } |> then(stored))
         }
     }
-    package func loomCachePickerPeers(_ peers: [EngineRawPeer]) -> Signal<Void, NoError> { self.peers.cachePeers(peers) }
     public func loomReadNotificationSettings<T>(_ read: @escaping (GlobalNotificationSettingsSet, (EnginePeer.Id) -> TelegramPeerNotificationSettings?, (EnginePeer.Id) -> Bool, (EnginePeer.Id) -> EngineRawPeer?, (EnginePeer.Id, Int64) -> MessageHistoryThreadData?) -> T) -> Signal<T, NoError> {
         withStoredData { data in
             let global = data.preference(PreferencesKeys.globalNotifications)?.get(GlobalNotificationSettings.self)?.effective ?? GlobalNotificationSettingsSet.defaultSettings
@@ -383,7 +373,6 @@ extension TelegramEngine {
             return !top.isEmpty && top.count >= minimum ? top : data.collectionItems(id).compactMap { $0 as? StickerPackItem }
         }
     }
-    public func loomReadInstalledEmoji(matching tokens: [String]) -> Signal<[StickerPackItem], NoError> { stickers.searchInstalledEmojiItems(tokens: tokens) }
     public func loomReadReactionCollections(_ lists: [Int32], count: Int) -> Signal<(items: () -> [EngineItemCollectionId: [StickerPackItem]], packs: [StickerPackCollectionInfo], lists: [(Int32, [EngineCodableEntry])]), NoError> {
         itemCollections.view(orderedItemListCollectionIds: lists, namespaces: [Namespaces.ItemCollection.CloudEmojiPacks], aroundIndex: nil, count: count) |> map { view in
             let items = { view.entries.reduce(into: [EngineItemCollectionId: [StickerPackItem]]()) { result, entry in
@@ -393,7 +382,7 @@ extension TelegramEngine {
         }
     }
     public func loomReadEmojiPacks(listIds: [Int32]) -> Signal<([LoomEmojiPack], [(Int32, [EngineCodableEntry])]), NoError> {
-        let lists = combineLatest(listIds.map { data.subscribe(EngineItem.OrderedLists.ListItems(collectionId: $0)) })
+        let lists = combineLatest(listIds.map(orderedItems))
         return combineLatest(data.subscribe(EngineItem.ItemCollections.InstalledPackInfos(namespace: Namespaces.ItemCollection.CloudEmojiPacks)), lists) |> map { entries, items in
             let packs = entries.compactMap { entry in (entry.info as? StickerPackCollectionInfo).map { ($0, entry.firstItem as? StickerPackItem, Int(entry.count), [StickerPackItem]()) } }
             return (packs, zip(listIds, items).map { ($0, $1.map(\.contents)) })

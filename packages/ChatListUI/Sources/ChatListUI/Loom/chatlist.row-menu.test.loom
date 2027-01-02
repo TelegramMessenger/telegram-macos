@@ -1,3 +1,17 @@
+test "AI chat menu keeps profile first and hide last, with read only for unread chats" {
+    expect(rowMenu(["kind": "aiChat", "pinned": true, "unread": 3]) == [
+        ["title": "Profile", "icon": "menu_open_profile", "id": ["profile"]],
+        ["title": "Unpin", "icon": "menu_unpin", "id": ["pin"]],
+        ["title": "Mark As Read", "icon": "menu_read", "id": ["read"]],
+        ["title": "Hide from Chat List", "icon": "menu_hide", "id": ["hide"]]
+    ])
+    expect(rowMenu(["kind": "aiChat", "pinned": false, "unread": 0]) == [
+        ["title": "Profile", "icon": "menu_open_profile", "id": ["profile"]],
+        ["title": "Pin", "icon": "menu_pin", "id": ["pin"]],
+        ["title": "Hide from Chat List", "icon": "menu_hide", "id": ["hide"]]
+    ])
+}
+
 test "Folder menu applies custom emoji at UTF-16 offsets and keeps the frame source" {
     expect(foldersItem([["title": "😀 x", "id": 24, "entities": [["type": "customEmoji", "offset": 3, "length": 1, "fileId": "123"]]]])[0].items[0].spans[1].emoji == "123")
     expect(foldersItem([["title": "😀 x", "id": 24, "entities": [["type": "customEmoji", "offset": 3, "length": 1, "fileId": "frames:a:still:rate=30:tint"]]]])[0].items[0].spans[1].emoji == "frames:a:still:rate=30:tint")

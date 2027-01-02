@@ -1,7 +1,6 @@
 import LoomApp; import LoomUI
 import Foundation
 import TelegramCore
-import ThemeSettings
 import ChatHistoryModel
 import ChatModeTypes
 import InlineText
@@ -239,46 +238,6 @@ public enum ChatServicePayloads {
             default:
                 return "5️⃣"
             }
-        }
-    }
-    
-    public struct SuggestPhotoData {
-        public let text: String
-        public let image: TelegramMediaImage
-        public let isIncoming: Bool
-        public init(text: String, isIncoming: Bool, image: TelegramMediaImage) {
-            self.text = text
-            self.isIncoming = isIncoming
-            self.image = image
-        }
-    }
-    
-    public struct SetThemeData {
-        public let text: String
-        public let gift: StarGift.UniqueGift
-        public init(text: String, gift: StarGift.UniqueGift) {
-            self.text = text
-            self.gift = gift
-        }
-    }
-    
-    public struct CommunityChangedData {
-        public let text: String
-        public let communityId: EnginePeer.Id
-        public init(text: String, communityId: EnginePeer.Id) {
-            self.text = text
-            self.communityId = communityId
-        }
-    }
-
-    public struct WallpaperData {
-        public let wallpaper: Wallpaper
-        public let isIncoming: Bool
-        public let installed: TelegramWallpaper?
-        public init(wallpaper: Wallpaper, isIncoming: Bool, installed: TelegramWallpaper?) {
-            self.wallpaper = wallpaper
-            self.isIncoming = isIncoming
-            self.installed = installed
         }
     }
     

@@ -2,10 +2,10 @@ component AppearanceThumbnail(image, palette, bubbled, layout = "general", cente
     let widget = layout == "widget"
     let chat = layout == "chat"
     let w = widget ? 132 : chat ? chatThemePreviewWidth : 78
-    let h = widget ? 86 : chat ? chatThemePreviewHeight : 53
+    let h = widget ? 86 : chat ? chatThemePreviewHeight : themePreviewHeight - 2
     ZStack(alignment: .topLeading) {
         if image != "" && imageMode != "" {
-            Image(image).frame(width: w, height: h).contentMode(imageMode)
+            Image(image).frame(width: w, height: h).contentMode(imageMode == "stretch" && !chat ? "fill" : imageMode)
         } else if image != "" {
             Image(image).frame(width: w, height: h)
         }

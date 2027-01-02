@@ -5,7 +5,7 @@ import XCTest
 import LoomTelegram
 
 final class InfiniteProgressReviveTests: WindowTestCase {
-    private func shape(in view: LoomView) throws -> CAShapeLayer {
+    private func shape(in view: any LoomPageView) throws -> CAShapeLayer {
         let arcs = paintLayers(view, "progress").compactMap { $0 as? CAShapeLayer }
         XCTAssertEqual(arcs.count, 1)
         return try XCTUnwrap(arcs.first)

@@ -109,7 +109,7 @@ final class LiveRegistryTests: XCTestCase {
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.liveAppearance = registry.liveAppearance
         let document = try LoomCompiler.compile("Text(\"Theme\")")
-        let view = LoomView(document: document, context: context)
+        let view = LoomPlatformView.openPage(document: document, context: context)
         try Data(##"{"colors":{"accent":"#ff4422"}}"##.utf8).write(to: file, options: .atomic)
         XCTAssertTrue(waitUntil { view.theme.colors["accent"] == LoomTheme.rgb(0xff4422) })
         try FileManager.default.removeItem(at: file)

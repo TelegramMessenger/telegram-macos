@@ -13,7 +13,7 @@ public struct WidgetInputTrust {
     private static let stateSize = 35
     private static let emptyTime = (-Double.infinity).bitPattern
 
-    private var state = WidgetRustRule.words([emptyTime, emptyTime, emptyTime, emptyTime]) + [0, 0xFF, 0]
+    private var state: [UInt8] = WidgetRustRule.words([emptyTime, emptyTime, emptyTime, emptyTime]) + [0, 0xFF, 0]
 
     public init() {}
 
@@ -40,7 +40,7 @@ public struct WidgetInputTrust {
     public mutating func admit(type: String?, eventType: String?, trusted: Bool, now: Double) -> Verdict {
         let kindBytes = type.flatMap { $0.utf8.count <= 16 ? Array($0.utf8) : nil } ?? []
         let eventBytes = eventType.flatMap { $0.utf8.count <= 16 ? Array($0.utf8) : nil } ?? []
-        let input = state + [trusted ? 1 : 0] + WidgetRustRule.words([now.bitPattern]) + [UInt8(kindBytes.count)] + kindBytes + eventBytes
+        let input: [UInt8] = [state, [trusted ? 1 : 0], WidgetRustRule.words([now.bitPattern]), [UInt8(kindBytes.count)], kindBytes, eventBytes].flatMap { $0 }
         guard let out = WidgetRustRule.call(.inputTrustAdmit, input, Self.stateSize + 1) else { return .drop }
         var r = TelegramRustReader(out)
         r.offset = Self.stateSize

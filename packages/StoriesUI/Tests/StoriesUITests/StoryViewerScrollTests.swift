@@ -10,10 +10,10 @@ final class StoryViewerScrollTests: XCTestCase {
     private let bounds = NSRect(x: 0, y: 0, width: 900, height: 700)
     private let data: LoomRecord = ["viewportWidth": .int(900), "viewportHeight": .int(700), "contentWidth": .int(360)]
 
-    private func viewerView(_ extra: [String: Value] = [:]) throws -> LoomView {
+    private func viewerView(_ extra: [String: Value] = [:]) throws -> any LoomPageView {
         let document = try storyDocument("stories.viewer")
         let data = self.data.merging(extra) { _, value in value }
-        let view = LoomView(document: document, initialState: ["data": .record(data)], frame: bounds, trust: .app, startsSources: false)
+        let view = LoomPlatformView.openPage(document: document, initialState: ["data": .record(data)], frame: bounds, trust: .app, startsSources: false)
         view.updateNow()
         return view
     }

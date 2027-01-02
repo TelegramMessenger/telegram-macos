@@ -21,7 +21,7 @@ final class MaterialEdgeTests: XCTestCase {
         super.tearDown()
     }
 
-    private func makeView(_ source: String, theme: LoomTheme = .light) throws -> LoomView {
+    private func makeView(_ source: String, theme: LoomTheme = .light) throws -> any LoomPageView {
         try mountTestView(testView(source, 300, 200, context: plainContext(theme)), windows: &windows)
     }
 
@@ -54,7 +54,7 @@ final class MaterialEdgeTests: XCTestCase {
         XCTAssertFalse(l.masksToBounds)
         XCTAssertTrue(l.sublayers?.first === m.root)
         let shape = try XCTUnwrap(view.attachmentLayer(id: "m")?.mask as? CAShapeLayer)
-        XCTAssertEqual(l.contentsScale, view.themeScale)
+        XCTAssertEqual(l.contentsScale, try XCTUnwrap(view as? LoomMacPageView).text.scale)
         XCTAssertEqual(shape.contentsScale, l.contentsScale, Self.legacyBehaviors[2])
         XCTAssertEqual(shape.path?.boundingBox, CGRect(x: 0, y: 0, width: 120, height: 30))
         view.setAndUpdate("edge", .string(""))

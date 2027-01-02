@@ -9,7 +9,7 @@ import XCTest
 @testable import ChatListUI
 
 struct KeyboardList {
-    let keys: [String], view: LoomView, scroll: Element, topInset: CGFloat
+    let keys: [String], view: any LoomPageView, scroll: Element, topInset: CGFloat
     init(selected: Int, height: CGFloat, topInset: CGFloat = 0, swipeable: Bool = false) throws {
         let keys = (1...30).map { "chat-\($0)" }; self.keys = keys; self.topInset = topInset
         let url = try XCTUnwrap(Bundle.module.url(forResource: "chatlist.list", withExtension: "loomb", subdirectory: "Loom"))
@@ -17,7 +17,7 @@ struct KeyboardList {
         let rows: [Value] = keys.enumerated().map { i, key in .record(["id": .string(key), "kind": .string("chat"), "title": .string(key), "next": .string(i + 1 < keys.count ? keys[i + 1] : ""), "swipe": swipeable ? .record(["topic": true]) : .null]) }
         let sections = Value.record(["head": .list([.record(["id": .string("space"), "kind": .string("space")])]), "pinned": .list(Array(rows.prefix(2))), "rest": .list(Array(rows.dropFirst(2)))])
         var context = LoomUIContext(theme: .telegram(theme.colors, nextIcon: nil), localize: { $0 == "ChatList.Swiping.Mute" ? "Mute" : $0 }); context.libraries = LoomTelegramLibraries.registry()
-        view = LoomView(document: document, context: context, initialState: ["rows": sections, "selected": .string(keys[selected - 1]), "spaceHeight": .double(Double(topInset))], frame: NSRect(x: 0, y: 0, width: 380, height: height), trust: .app)
+        view = LoomPlatformView.openPage(document: document, context: context, initialState: ["rows": sections, "selected": .string(keys[selected - 1]), "spaceHeight": .double(Double(topInset))], frame: NSRect(x: 0, y: 0, width: 380, height: height), trust: .app)
         view.hostedViewsFollowScroll = true; view.updateNow()
         scroll = try XCTUnwrap(view.firstScroll()); XCTAssertEqual(scroll.contentSize.height, 30 * 70 + topInset)
     }

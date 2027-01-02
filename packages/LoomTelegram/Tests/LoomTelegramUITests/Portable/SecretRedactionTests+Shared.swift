@@ -39,13 +39,13 @@ final class SecretRedactionTests: XCTestCase {
         XCTAssertTrue(plain.secretSlots.isEmpty)
         let dynamic = try LoomCompilation.document("state a = \"\"\nstate s = true\nTextField(\"x\", text: $a).secure(s)", prelude: nil, libraries: nil, trust: .user)
         XCTAssertEqual(dynamic.secretSlots, [0])
-        let view = LoomView(document: doc, context: LoomUIContext(theme: .light, localize: { $0 }), frame: CGRect(x: 0, y: 0, width: 300, height: 400))
+        let view = LoomPlatformView.openPage(document: doc, context: LoomUIContext(theme: .light, localize: { $0 }), frame: CGRect(x: 0, y: 0, width: 300, height: 400))
         XCTAssertEqual(view.runtime.secretSlotNames, ["pwd"])
     }
 
     func testReloadDropsSecureState() throws {
         let context = LoomUIContext(theme: .light, localize: { $0 })
-        let view = LoomView(document: try document(), context: context, initialState: ["show": .bool(true), "pwd": .string("hunter22"), "name": .string("Ann")], frame: CGRect(x: 0, y: 0, width: 300, height: 400))
+        let view = LoomPlatformView.openPage(document: try document(), context: context, initialState: ["show": .bool(true), "pwd": .string("hunter22"), "name": .string("Ann")], frame: CGRect(x: 0, y: 0, width: 300, height: 400))
         view.updateNow()
         let leak = try LoomCompilation.document("state pwd = \"\"\nstate name = \"\"\nVStack { Text(pwd).id(\"leak\"); Text(name) }", prelude: nil, libraries: nil, trust: .user)
         view.update(context: context, document: leak)

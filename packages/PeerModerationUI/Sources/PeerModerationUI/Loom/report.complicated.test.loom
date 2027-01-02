@@ -180,6 +180,36 @@ test "a report without an answer can be sent again after 30 seconds" {
     expectCall("ui.request", count: 2)
 }
 
+test "a report answer leaves a newer comment open before the next send" {
+    scenario("silent")
+    type("comment", "Spam everywhere")
+    tap("send")
+    type("comment", " from a fake account")
+    tap("send")
+    expectCall("ui.request", count: 1)
+    advance(30000)
+    type("comment", " selling tickets")
+    advance(15000)
+    expectCall("ui.done", count: 0)
+    expect(!finished && hasDraft() && comment == "Spam everywhere from a fake account selling tickets")
+    tap("send")
+    expectCall("ui.request", count: 2)
+    advance(45000)
+    expectCall("ui.done", count: 1)
+}
+
+test "a late answer still finishes a nested report when the comment was restored" {
+    scenario("silent")
+    set(nested: true)
+    type("comment", "Spam")
+    tap("send")
+    advance(30000)
+    type("comment", " again")
+    set(comment: " Spam ")
+    advance(15000)
+    expectCall("ui.publish", count: 1)
+}
+
 test "a late success of an older request does not close the page over a newer one" {
     scenario("silent")
     type("comment", "Spam everywhere")

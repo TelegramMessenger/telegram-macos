@@ -237,10 +237,23 @@ on auctionContinue(id) {
     if id == activeGift && checking == "" && !closing && auction != nil {
         if selfGift && auction.hasVariants {
             checking = id
+            checkRound += 1
+            let own = checkRound
+            let limit = after(saveReplyTimeout / 1000) {
+                if checkRound == own {
+                    checkRound += 1
+                    checking = ""
+                    ui.info(refusal("timeout"))
+                }
+            }
             try {
                 let prepared = await gifts.prepareUpgrade(auction.giftId)
+                limit.cancel()
+                if checkRound != own { return }
                 if prepared { navigate.giftItem("preparedAuction", id) } else { ui.info(l10n("UnknownError")) }
             } catch err {
+                limit.cancel()
+                if checkRound != own { return }
                 if err != "cancelled" { ui.info(l10n("UnknownError")) }
             }
             checking = ""

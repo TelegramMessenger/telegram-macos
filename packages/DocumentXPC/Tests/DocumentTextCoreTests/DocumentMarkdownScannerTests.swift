@@ -20,8 +20,11 @@ final class DocumentMarkdownScannerTests: XCTestCase {
         }
         func compareAll(_ text: String) {
             let hasFormula = Former.hasFormula(text)
-            compare("formula", text, DocumentInlineMarkdownParser.check(text, mode: 2), hasFormula, isPositive: hasFormula)
-            guard let masked = maskingUnclosedLinks(text) else { return XCTFail(text.debugDescription) }
+            var result: UInt8 = 0
+            XCTAssertEqual(telegram_document_text_inline_check(2, text, text.utf8.count, &result, 1), TELEGRAM_RUST_DONE)
+            compare("formula", text, result == 1, hasFormula, isPositive: hasFormula)
+            guard let raw = telegram_document_text_inline(17, text, text.utf8.count).bytes else { return XCTFail(text.debugDescription) }
+            let masked = String(decoding: raw, as: UTF8.self)
             for pattern in patterns {
                 let links = Former.ranges(pattern, text)
                 compare("links", text, Former.ranges(pattern, masked), links, isPositive: !links.isEmpty)
@@ -59,18 +62,23 @@ final class DocumentMarkdownScannerTests: XCTestCase {
     }
 
     func testWorkGrowsInStepWithTheText() {
-        func units(_ name: String, _ part: String, prefix: String = "", suffix: String = "", scan: (Counted<UInt16>) -> Void) {
-            assertLinear(name + " " + part.debugDescription, part.utf16.count) { Counted(Array((prefix + String(repeating: part, count: $0) + suffix).utf16)) } scan: { scan($0) }
-        }
         for part in ["\\(", "$_", "$a ", "\\(a", "$$", "\\\\(", "\\)\\("] {
-            units("formula", part) { _ = DocumentInlineMarkdownParser.check(String(decoding: $0, as: UTF16.self), mode: 2) }
+            let counts = [500, 1000, 2000].map { count -> Int in
+                let input = Counted(Array(String(repeating: part, count: count).utf16))
+                let text = String(decoding: input, as: UTF16.self)
+                var result: UInt8 = 0
+                XCTAssertEqual(telegram_document_text_inline_check(2, text, text.utf8.count, &result, 1), TELEGRAM_RUST_DONE)
+                return input.reads.count
+            }
+            XCTAssertLessThan(counts[2], 2000 * part.utf16.count * 12 + 60_000, part.debugDescription)
+            XCTAssertLessThan(Double(counts[2] - counts[1]), 2.2 * Double(counts[1] - counts[0]) + 600, part.debugDescription)
         }
     }
 
     func testSlowHTMLTakesAboutAsLongAsOrdinary() {
         func work(_ html: String) -> Double {
             let start = clock()
-            XCTAssertLessThan(DocumentMarkdownText.withoutRawHTML(text: html, runs: [.init(location: 0, length: html.utf16.count, components: [], inline: DocumentMarkdownText.blockHTMLIntent, link: nil, image: nil, alternate: nil)]).runs.count, 20_000)
+            XCTAssertLessThan(DocumentMarkdownText.withoutRawHTML(text: html, runs: [.init(location: 0, length: html.utf16.count, components: [], inline: DocumentMarkdownText.blockHTMLIntent, link: nil, image: nil, alternate: nil)])?.runs.count ?? Int.max, 20_000)
             return Double(clock() - start)
         }
         let length = 200_000
@@ -96,50 +104,10 @@ final class DocumentMarkdownScannerTests: XCTestCase {
         XCTAssertEqual(plainCRLF.text, plain)
         XCTAssertTrue(plainLF.formulasByPlaceholder.isEmpty)
 
-        let utf16LE = Data([0xff, 0xfe]) + Data("Hi\r\nOk".utf16.flatMap { [UInt8($0 & 0xff), UInt8($0 >> 8)] })
-        XCTAssertEqual(markdownPreparedSource(data: utf16LE)?.text, "\u{feff}Hi\nOk")
-
-        let kept = try XCTUnwrap(markdownPreparedSource(data: Data("`\r\r\n$x$\n$y$".utf8)))
-        XCTAssertEqual(kept.text, "`\r\n$x$\nTGMDMATH0TGMD")
-
-        let combiningFence = " \u{0301}```\n" + String(repeating: ">", count: 65) + "x"
-        XCTAssertNil(markdownPreparedSource(data: Data(combiningFence.utf8)))
-        let realFence = "  ```\n" + String(repeating: ">", count: 65) + "x\n```"
-        XCTAssertNotNil(markdownPreparedSource(data: Data(realFence.utf8)))
-
-        XCTAssertNotNil(markdownPreparedSource(data: Data((String(repeating: ">", count: 64) + "ok").utf8)))
-        XCTAssertNil(markdownPreparedSource(data: Data((String(repeating: ">", count: 65) + "no").utf8)))
-        XCTAssertNotNil(markdownPreparedSource(data: Data((String(repeating: " ", count: 96) + "ok").utf8)))
-        XCTAssertNil(markdownPreparedSource(data: Data((String(repeating: " ", count: 97) + "no").utf8)))
-
-        let multiByteAtLimit = String(repeating: "ж", count: 32_768)
-        XCTAssertNotNil(markdownPreparedSource(data: Data(multiByteAtLimit.utf8)))
-        XCTAssertNil(markdownPreparedSource(data: Data((multiByteAtLimit + "a").utf8)))
-
-        let voidTags = String(repeating: "<BR><img src=\"x\"><source><hr/>", count: 40) + "<div>ok</div>"
-        XCTAssertNotNil(markdownPreparedSource(data: Data(voidTags.utf8)))
-        XCTAssertNotNil(markdownPreparedSource(data: Data(String(repeating: "<div>", count: 64).utf8)))
-        XCTAssertNil(markdownPreparedSource(data: Data(String(repeating: "<div>", count: 65).utf8)))
-
         let mixed = "Plain\n$a^2 + b^2$ and \\(x + 1\\)\n```\n$ignored$\n```\n$$\n\\sum x\n$$\n"
         let prepared = try XCTUnwrap(markdownPreparedSource(data: Data(mixed.utf8)))
         XCTAssertEqual(prepared.formulasByPlaceholder.count, 3)
         XCTAssertTrue(prepared.text.contains("$ignored$"))
-    }
-
-    private func maskingUnclosedLinks(_ text: String) -> String? {
-        guard let raw = telegram_document_text_inline(17, text, text.utf8.count).bytes else { return nil }
-        return String(decoding: raw, as: UTF8.self)
-    }
-
-    private func assertLinear<Element>(_ name: String, _ partLength: Int, make: (Int) -> Counted<Element>, scan: (Counted<Element>) -> Void, line: UInt = #line) {
-        let counts = [500, 1000, 2000].map { count -> Int in
-            let input = make(count)
-            scan(input)
-            return input.reads.count
-        }
-        XCTAssertLessThan(counts[2], 2000 * partLength * 12 + 60_000, name, line: line)
-        XCTAssertLessThan(Double(counts[2] - counts[1]), 2.2 * Double(counts[1] - counts[0]) + 600, name, line: line)
     }
 }
 

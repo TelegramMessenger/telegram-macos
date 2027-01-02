@@ -52,7 +52,7 @@ struct WalletCollectibleArtwork {
     var pattern: LoomPixelImage?
     fileprivate(set) var revision = 0
 
-    struct Shades: Encodable { let outer, inner: Int32 }
+    struct Shades: Encodable, Hashable { let outer, inner: Int32 }
     var shades: Shades? { styleSource.map { Shades(outer: $0.outer, inner: $0.inner) } }
 }
 

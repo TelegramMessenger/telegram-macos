@@ -16,8 +16,8 @@ final class LateSkinTests: XCTestCase {
                                      libraries: libraries, modules: LoomScreenBuild.moduleFiles(root: page.deletingLastPathComponent()), sourceID: page.path)
         }
         let context = LoomUIContext(theme: .light, localize: { $0 })
-        let view = LoomView(document: documents[0], context: context, frame: CGRect(x: 0, y: 0, width: 392, height: 600), trust: .app)
-        view.install(libraries: libraries)
+        let view = LoomPlatformView.openPage(document: documents[0], context: context, frame: CGRect(x: 0, y: 0, width: 392, height: 600), trust: .app)
+        view.runtime.libraries = libraries
         XCTAssertEqual(view.runtime.value(of: "headerPresentation"), .bool(false))
         view.update(context: context, document: documents[1])
         view.updateNow()

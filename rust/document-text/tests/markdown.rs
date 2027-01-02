@@ -559,3 +559,103 @@ fn fence_openings_and_line_endings_control_formula_recognition() {
     assert_eq!(prepared.formulas.len(), 1);
     assert_eq!(prepared.formulas[0].latex, b"y");
 }
+
+#[test]
+fn hostile_markdown_work_grows_with_input_length() {
+    let check = |name: &str, documents: [String; 2]| {
+        let [small, large] = documents.map(|document| {
+            markdown::read(document.as_bytes(), |_| panic!("unexpected URL lookup for {name}")).1
+        });
+        assert!(small < 40 * 2_000, "{name}: {small}");
+        assert!(large < 9 * small + 1_000, "{name}: {small} to {large}");
+    };
+    let sizes = [2_000usize, 16_000];
+    for part in [
+        "[", "[a](", "[](a", "![[]()", "[a](<b", "[a](b \"", "[a](b (c ",
+        "^[a](", "^[a][b]", "*a **b ", "*a_ ", "a**b", "***a** ", "~~a ~b ",
+        "a <!-- ", "a<!--a---> ", "a <?", "a <![CDATA[", "a <!A ", "<a b", "<a b=\"", "</a ",
+        "&", "\\", "`a``b", "```\n", "www.a_b ", "http://a", "a@", "mailto:",
+        ">>>>>>>>a\n", "- a\n\n", "1. a\n", "> a\nb\n", "[a]: u 'x\n", "a|b\n", "a|b\n-|\n", "<a>\n", "\t",
+    ] {
+        check(part, sizes.map(|n| part.repeat(n / part.len())));
+    }
+    check("nested links", sizes.map(|n| "[".repeat(n / 2) + &"]".repeat(n / 2)));
+    check("nested emphasis", sizes.map(|n| "*".repeat(n / 2) + "a" + &"*".repeat(n / 2)));
+    check("growing code marks", sizes.map(|n| {
+        (1..=(n * 2).isqrt()).map(|width| format!("e{}", "`".repeat(width))).collect()
+    }));
+    let list: String = (0..20).map(|depth| format!("{}* a\n", "  ".repeat(depth))).collect();
+    check("nested lists", sizes.map(|n| list.repeat(n / 460)));
+    check("definitions in use", sizes.map(|n| {
+        let definitions: String = (0..n / 24).map(|id| format!("[a{id}]: u\n")).collect();
+        definitions + "\n" + &"[a0] ".repeat(n / 12)
+    }));
+    check("underlined paragraph", sizes.map(|n| "a\n".repeat(n / 2) + "="));
+    check("mail after a long name", sizes.map(|n| "a_".repeat(n / 2) + "@"));
+    check("brackets after a site", sizes.map(|n| format!("www.a.b/{}", ")".repeat(n))));
+    check("references after a site", sizes.map(|n| format!("www.a.b/{}", "&a;".repeat(n / 3))));
+    check("raw text", sizes.map(|n| format!("<pre>\n{}", "<-".repeat(n / 2))));
+    check("stars and tildes", sizes.map(|n| format!("*{}", "~".repeat(50)).repeat(n / 51)));
+}
+
+#[test]
+fn markdown_refuses_excessive_nesting_and_run_counts() {
+    let quotes = ">".repeat(127);
+    assert!(markdown::read(format!("{quotes}a").as_bytes(), |_| None).0.is_some());
+    for source in [
+        ">".repeat(129) + "a",
+        "- ".repeat(65) + "a",
+        format!("{quotes}a\n{}", "b\n".repeat(20_000)),
+        "a\n\n".repeat(20_001),
+    ] {
+        assert!(markdown::read(source.as_bytes(), |_| None).0.is_none(), "{} bytes", source.len());
+    }
+}
+
+#[test]
+fn escaped_and_numeric_at_signs_preserve_email_run_lengths() {
+    let plain = markdown::read(b"see name@example.org now", |_| None).0.unwrap();
+    assert_eq!(plain.runs.len(), 3);
+    for address in ["name\\@example.org", "name&#64;example.org"] {
+        let source = format!("see {address} now");
+        let parsed = markdown::read(source.as_bytes(), |_| None).0.unwrap();
+        assert_eq!(parsed.text, plain.text, "{address}");
+        assert!(parsed.runs.iter().map(|r| r.length).eq(plain.runs.iter().map(|r| r.length)), "{address}");
+    }
+}
+
+#[test]
+fn preflight_distinguishes_a_real_fence_from_a_combining_mark() {
+    let quotes = ">".repeat(65);
+    let combining = format!(" \u{0301}```\n{quotes}x");
+    let fenced = format!("  ```\n{quotes}x\n```");
+    assert!(markdown::prepare(combining.as_bytes()).is_none());
+    assert!(markdown::prepare(fenced.as_bytes()).is_some());
+}
+
+#[test]
+fn preflight_checks_quote_indent_byte_and_html_limits() {
+    let multibyte = "ж".repeat(32_768);
+    let void_tags = "<BR><img src=\"x\"><source><hr/>".repeat(40) + "<div>ok</div>";
+    for (source, accepted) in [
+        (">".repeat(64) + "ok", true),
+        (">".repeat(65) + "no", false),
+        (" ".repeat(96) + "ok", true),
+        (" ".repeat(97) + "no", false),
+        (multibyte.clone(), true),
+        (multibyte + "a", false),
+        (void_tags, true),
+        ("<div>".repeat(64), true),
+        ("<div>".repeat(65), false),
+    ] {
+        assert_eq!(markdown::prepare(source.as_bytes()).is_some(), accepted, "{} bytes", source.len());
+    }
+}
+
+#[test]
+fn prepared_line_endings_preserve_a_utf16_mark_and_a_literal_formula() {
+    let utf16: Vec<u8> = "\u{feff}Hi\r\nOk".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    assert_eq!(markdown::prepare(&utf16).unwrap().text, "\u{feff}Hi\nOk".as_bytes());
+    let prepared = markdown::prepare(b"`\r\r\n$x$\n$y$").unwrap();
+    assert_eq!(prepared.text, b"`\r\n$x$\nTGMDMATH0TGMD".as_slice());
+}

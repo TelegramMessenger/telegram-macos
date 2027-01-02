@@ -24,7 +24,7 @@ import XCTest
 final class SendWindowWiringTests: WiringTestCase {
     private var sentMedia = 0
     private func fields(_ value: Value?) -> LoomRecord { if case let .record(fields)? = value { fields } else { [:] } }
-    private func session(_ key: String, _ modal: LoomScreenModal?) -> Value? { fields(modal?.screen.loomView?.runtime.value(of: "session"))[key] }
+    private func session(_ key: String, _ modal: LoomScreenModal?) -> Value? { fields(modal?.screen.platformView?.runtime.value(of: "session"))[key] }
 
     private func file(_ name: String, _ data: Data = Data([1])) throws -> URL {
         let file = try folder().appendingPathComponent(name)
@@ -56,7 +56,7 @@ final class SendWindowWiringTests: WiringTestCase {
     }
 
     private func showsPackedFiles(_ view: LoomPlatformView) -> Bool {
-        let file = fields((view as? LoomView)?.value(of: "media"))
+        let file = fields((view as? any LoomPageView)?.value(of: "media"))
         guard file["name"] == .string("Telegram Archive.zip") else { return view.subviews.contains(where: showsPackedFiles) }
         return file["size"] != .int(0)
     }
@@ -92,7 +92,7 @@ final class SendWindowWiringTests: WiringTestCase {
         let pasted = (4 ... 6).map { URL(fileURLWithPath: NSTemporaryDirectory() + "tg_image_400000000\($0).png") }
         defer { pasted.forEach { try? FileManager.default.removeItem(at: $0) } }
         for picture in pasted { try Data([1]).write(to: picture) }
-        try open(chat, ["urls": [pasted[0]]]).screen.loomView?.handle("send", [false, "", .null, "enter"])
+        try open(chat, ["urls": [pasted[0]]]).screen.handle("send", [false, "", .null, "enter"])
         waitUntil("the first picture is sent as a file") { sentMedia == 1 }
         let loading = try open(chat, ["appFile": makeGif(1)])
         XCTAssertTrue(AttachmentComposer.add([pasted[1]], toWindowOf: chat))
@@ -173,7 +173,7 @@ final class SendWindowWiringTests: WiringTestCase {
             chat.sendMedias = { media, _, _, _, _, _, _, _, _ in sent = media.first as? TelegramMediaFile }
             func draw() throws -> PreviewSenderPaintRequest {
                 let earlier = requests.count
-                modal.screen.loomView?.handle("paint", [fields(session("rows", modal)?.asList?.first)["key"] ?? .null])
+                modal.screen.handle("paint", [fields(session("rows", modal)?.asList?.first)["key"] ?? .null])
                 waitUntil("the photo is asked for") { requests.count > earlier }
                 return try XCTUnwrap(requests.last)
             }
@@ -192,7 +192,7 @@ final class SendWindowWiringTests: WiringTestCase {
             XCTAssertEqual(kept?.paintings.first?.lines.map { [$0.x.rounded(), $0.y.rounded()] }, [[25, 30]])
             XCTAssertEqual(kept?.selectedPixelRect, edited.selectedPixelRect)
             XCTAssertEqual(kept?.makeImage(original, interface: false).size, CGSize(width: 30, height: 60))
-            modal.screen.loomView?.handle("send", [false, "", .null, "enter"])
+            modal.screen.handle("send", [false, "", .null, "enter"])
             waitUntil("the photo is sent") { sent != nil }
             let saved = try Data(contentsOf: URL(fileURLWithPath: XCTUnwrap((sent?.resource as? LocalFileReferenceMediaResource)?.localFilePath)))
             let frame = try XCTUnwrap(film.frame)
@@ -216,11 +216,14 @@ final class SendWindowWiringTests: WiringTestCase {
             XCTAssertEqual(EngineMediaBoxContent.isProtected(path: try XCTUnwrap(box.completedResourcePath(resource))), isProtected)
             let chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
             let modal = try open(chat, ["appFile": gif])
-            let view = try XCTUnwrap(modal.screen.loomView)
-            waitUntil("the window takes more files") { view.handle("dropEntered", [.int(1)]) && view.runtime.value(of: "dropCount") == .int(1) }
-            view.handle("dropped", [.list([.string(note.path), .string(pasted.path)])])
+            let view = try XCTUnwrap(modal.screen.platformView)
+            XCTAssertTrue(AttachmentComposer.add([try file("first.txt")], toWindowOf: chat))
+            XCTAssertTrue(AttachmentComposer.add([try file("second.txt")], toWindowOf: chat))
+            waitUntil("the window takes more files") { view.dispatch("dropEntered", [.int(1)]) && view.runtime.value(of: "dropCount") == .int(1) }
+            view.dispatch("dropped", [.list([.string(note.path), .string(pasted.path)])])
             let copies = { try files.contentsOfDirectory(atPath: NSTemporaryDirectory()).filter { $0.hasPrefix("tg_preview_\(id)_") } }
-            waitUntil("the GIF is copied") { (try? copies().count) == 1 }
+            waitUntil("the GIF is copied and the drop arrives") { (try? copies().count) == 1 && session("mediaCount", modal) == .int(5) }
+            XCTAssertEqual(session("rows", modal)?.asList?.dropFirst().prefix(2).map { fields(fields($0)["attachment"])["fileName"] }, [.string("first.txt"), .string("second.txt")])
             XCTAssertEqual(try copies().map { files.contents(atPath: NSTemporaryDirectory() + $0) }, [film])
             (modal.screen.host() as AttachmentComposer?)?.close()
             waitUntil("the copy and the pasted picture are gone") { (try? copies()) == [] && !files.fileExists(atPath: pasted.path) }
@@ -234,7 +237,7 @@ final class SendWindowWiringTests: WiringTestCase {
         var sent: Int64?
         chat.sendAppFileWithContext = { _, _, _, _, _, _, _, effect, _ in sent = effect?.id }
         chat.update { $0.updatedInterfaceState { $0.withUpdatedMessageEffect(.init(effect: effect, fromRect: nil)) } }
-        try open(chat, ["appFile": gif]).screen.loomView?.handle("send", [false, "", .null, "enter"])
+        try open(chat, ["appFile": gif]).screen.handle("send", [false, "", .null, "enter"])
         waitUntil("the GIF is handed on") { sent == 7 }
     }
 
@@ -249,16 +252,16 @@ final class SendWindowWiringTests: WiringTestCase {
             AppActions.unregister(.featureShowFileLimit)
         }
         let modal = try open(chat, ["urls": [note]])
-        let view = try XCTUnwrap(modal.screen.loomView)
+        let view = try XCTUnwrap(modal.screen.platformView)
         let alert = LoomScreenModal(try LoomScreenController(.source("Rect()"), environment: environment))
-        waitUntil("the window takes more files") { view.handle("dropEntered", [.int(1)]) && view.runtime.value(of: "dropCount") == .int(1) }
+        waitUntil("the window takes more files") { view.dispatch("dropEntered", [.int(1)]) && view.runtime.value(of: "dropCount") == .int(1) }
         XCTAssertTrue(LoomScreens.present(alert, for: window, style: .alert.animated(false)))
-        view.handle("dropped", [.list([.string(large.path)])])
-        view.handle("dropEntered", [.int(1)])
+        view.dispatch("dropped", [.list([.string(large.path)])])
+        view.dispatch("dropEntered", [.int(1)])
         alert.close()
-        view.handle("dropped", [.list([.string(large.path)])])
-        view.handle("dropEntered", [.int(3)])
-        view.handle("dropped", [.list([.string(large.path), .string(note.path + ".gone"), .string(second.path)])])
+        view.dispatch("dropped", [.list([.string(large.path)])])
+        view.dispatch("dropEntered", [.int(3)])
+        view.dispatch("dropped", [.list([.string(large.path), .string(note.path + ".gone"), .string(second.path)])])
         waitUntil("the dropped files arrive") { session("mediaCount", modal) != .int(1) }
         XCTAssertEqual(session("mediaCount", modal), .int(2))
         XCTAssertEqual(refused, [11], "Only the drop that began and ended outside the alert reaches file validation")
@@ -275,7 +278,7 @@ final class SendWindowWiringTests: WiringTestCase {
         for (file, isNew) in [(second, true), (first, false)] {
             let old = try XCTUnwrap(fields(session("rows", modal)?.asList?.first)["key"])
             panels.answer = file
-            modal.screen.loomView?.handle("editPicked", [["key": old, "action": "replace"]])
+            modal.screen.handle("editPicked", [["key": old, "action": "replace"]])
             waitUntil("\(file.lastPathComponent) takes the place, closing loses it: \(isNew)") { fields(session("rows", modal)?.asList?.first)["key"] != old && session("hasChanges", modal) == .bool(isNew) }
         }
         XCTAssertTrue(AttachmentComposer.add([second], toWindowOf: chat))
@@ -283,9 +286,9 @@ final class SendWindowWiringTests: WiringTestCase {
         func keys() -> [Value] { session("rows", modal)?.asList?.compactMap { fields($0)["key"] } ?? [] }
         waitUntil("both files have a row") { keys().count == 2 }
         let kept = try XCTUnwrap(keys().first), removed = try XCTUnwrap(keys().last)
-        modal.screen.loomView?.handle("delete", [removed])
+        modal.screen.handle("delete", [removed])
         XCTAssertTrue(AttachmentComposer.add([second], toWindowOf: chat))
-        modal.screen.loomView?.handle("delete", [removed])
+        modal.screen.handle("delete", [removed])
         waitUntil("the second file, removed, pasted back and removed again, leaves the window") { keys() == [kept] && session("mediaCount", modal) == .int(1) }
     }
 
@@ -295,7 +298,7 @@ final class SendWindowWiringTests: WiringTestCase {
         let modal = try open(chat, ["urls": [note]])
         for (membership, answers) in [(TelegramGroupMembership.Removed, [0, 1]), (.Member, [1, 1])] {
             chat.update { $0.updatingHeader { $0.peer = TelegramGroup(id: id, title: "Group", photo: [], participantCount: 3, role: .member, membership: membership, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0) } }
-            modal.screen.loomView?.handle("send", [false, "", .null, "enter"])
+            modal.screen.handle("send", [false, "", .null, "enter"])
             waitUntil("the window answers a \(membership)") { [self.sentMedia, self.toasts.count] == answers }
         }
     }
@@ -306,11 +309,11 @@ final class SendWindowWiringTests: WiringTestCase {
         var shown = ""
         LoomAsk.presentProvider = { _, spec, _, _, _, _, _, _ in shown = "\(spec)" }
         try FileManager.default.removeItem(at: note)
-        modal.screen.loomView?.handle("send", [false, "", .null, "enter"])
+        modal.screen.handle("send", [false, "", .null, "enter"])
         waitUntil("the window names the file") { shown.contains("note.txt") }
         try Data([1, 2]).write(to: note)
         shown = ""
-        modal.screen.loomView?.handle("send", [false, "", .null, "enter"])
+        modal.screen.handle("send", [false, "", .null, "enter"])
         waitUntil("the window names a file that changed") { shown.contains("note.txt") }
         let look = FileChecks.look, answer = DispatchSemaphore(value: 0)
         defer { FileChecks.look = look }
@@ -319,7 +322,7 @@ final class SendWindowWiringTests: WiringTestCase {
             return look(url)
         }
         try Data([1]).write(to: note)
-        modal.screen.loomView?.handle("send", [false, "", .null, "enter"])
+        modal.screen.handle("send", [false, "", .null, "enter"])
         waitUntil("the window waits for the file") { session("pendingRenderSend", modal) == .bool(true) }
         XCTAssertEqual(sentMedia, 0)
         answer.signal()
@@ -336,7 +339,7 @@ final class SendWindowWiringTests: WiringTestCase {
         var caption: String?
         chat.sendMedias = { _, input, _, _, _, _, _, _, _ in caption = input.inputText }
         try FileManager.default.removeItem(at: video)
-        modal?.screen.loomView?.handle("send", [false, "", .null, "enter"])
+        modal?.screen.handle("send", [false, "", .null, "enter"])
         waitUntil("the video is handed on") { caption != nil }
         XCTAssertEqual(caption, "caption")
         modal = nil
@@ -369,14 +372,14 @@ final class SendWindowWiringTests: WiringTestCase {
             var modal: LoomScreenModal? = try open(chat, ["urls": [video, note]])
             func press(_ event: String, _ choice: Value? = nil) {
                 guard let file = fields(session("rows", modal)?.asList?.first)["key"] else { return XCTFail("no file in the window") }
-                modal?.screen.loomView?.handle(event, [choice ?? file])
+                modal?.screen.handle(event, [choice ?? file])
             }
             waitUntil("the window shows the file") { session("ready", modal) == .bool(true) }
             press("edit")
             if isZip { press("optionPicked", archive) }
             waitUntil("the window is ready") { session("ready", modal) == .bool(true) && session("mode", modal) == (isZip ? archive : .string("file")) }
             waitUntil("the ZIP is packed") { !isZip || window.contentView.map(showsPackedFiles) == true }
-            modal?.screen.loomView?.handle("send", [false, "", .null, "enter"])
+            modal?.screen.handle("send", [false, "", .null, "enter"])
             waitUntil("the film is handed on") { sentMedia == earlier + (isZip ? 1 : 2) }
             if let last { press(last, choice) }
             weak var closed = modal
@@ -412,11 +415,11 @@ final class SendWindowWiringTests: WiringTestCase {
             let chat = ChatInteraction(chatLocation: .peer(context.peerId), context: context)
             chat.update { $0.updatingHeader { $0.peer = wiringUser(context.peerId, "Me") } }
             _ = chat.appendText(caption)
-            let modal = try open(chat, ["urls": [video]]), view = try XCTUnwrap(modal.screen.loomView)
+            let modal = try open(chat, ["urls": [video]]), view = try XCTUnwrap(modal.screen.platformView)
             waitUntil("the window shows the file") { session("ready", modal) == .bool(true) }
-            view.handle("edit", [try XCTUnwrap(fields(session("rows", modal)?.asList?.first)["key"])])
+            view.dispatch("edit", [try XCTUnwrap(fields(session("rows", modal)?.asList?.first)["key"])])
             if let schedule {
-                view.handle("send", [false, .string(schedule), .null, "enter"])
+                view.dispatch("send", [false, .string(schedule), .null, "enter"])
                 waitUntil("Send goes on") { schedule == "pick" ? OpenedScreen.opened.last?.id == "app.date_picker" : isSent ? sentMedia == 2 : isAgentAsked }
             }
             isAsked.signal()

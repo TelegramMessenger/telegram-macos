@@ -4,7 +4,7 @@ import XCTest
 @testable import LoomUI
 
 extension OverlayTests {
-    private func background(_ view: LoomView, _ e: Element) -> CGColor? { displayLayers(view, e).compactMap(\.backgroundColor).first }
+    private func background(_ view: any LoomPageView, _ e: Element) -> CGColor? { displayLayers(view, e).compactMap(\.backgroundColor).first }
 
     func testOnHoverRunsOnceOnEnterAndOnceOnLeave() throws {
         let view = try makeButtonTestView("state on = true\nstate taps = 0\nstate inside = false\nstate changes = 0\nVStack { \(row) }")

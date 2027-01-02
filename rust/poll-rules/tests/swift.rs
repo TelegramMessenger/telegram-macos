@@ -71,6 +71,41 @@ fn a_closed_multiple_choice_poll_allows_viewing_votes_without_a_pick() {
 }
 
 #[test]
+fn selection_only_quiz_updates_keep_the_confirmed_answer() {
+    use telegram_poll_rules::{Mark, Poll, Rules, Tap, Vote, Voter};
+
+    let voters = [Voter { id: &[2], selected: true, count: None, correct: false }];
+    let mut poll = Poll {
+        id: 9,
+        options: &[&[0], &[1], &[2]],
+        voters: &voters,
+        total_voters: None,
+        deadline_timeout: None,
+        is_quiz: true,
+        is_multiple: true,
+        is_closed: false,
+        is_public: false,
+        hides_results_until_close: false,
+        shuffles_answers: false,
+        takes_open_answers: false,
+        is_from_the_cloud: true,
+    };
+    let vote = Vote::default();
+    for hidden in [true, false, false] {
+        poll.hides_results_until_close = hidden;
+        let rules = Rules::new(&poll, &vote);
+        assert!(rules.is_voted);
+        assert_eq!(rules.answers[2].mark(), Some(Mark::Chosen));
+        assert_eq!(rules.answers[0].mark(), None);
+        assert_eq!(rules.answers[2].percent, None);
+        assert_eq!(rules.answers[2].voter, None);
+        assert_eq!(rules.tap(&[0]), if hidden { Tap::Wait } else { Tap::None });
+    }
+    poll.voters = &[];
+    assert_eq!(Rules::new(&poll, &vote).tap(&[0]), Tap::Pick(vec![&[0]]));
+}
+
+#[test]
 fn every_recorded_answer_of_swift() {
     let recorded = include_str!("swift.txt");
     for case in recorded.lines() {

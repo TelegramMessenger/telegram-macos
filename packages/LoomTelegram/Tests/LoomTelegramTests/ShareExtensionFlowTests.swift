@@ -572,11 +572,10 @@ final class ShareExtensionFlowTests: XCTestCase {
                 let label = "\(theme.isDark ? "dark" : "light") \(scale)×"
                 let avatars = Avatars()
                 var media: [String: CGSize] = [:]
-                let view = LoomView(document: document, theme: theme, initialState: ["items": chats],
+                let view = LoomPlatformView.openPage(document: document, context: .init(theme: theme, localize: { $0 }), initialState: ["items": chats],
                                     frame: CGRect(x: 0, y: 0, width: 380, height: 780), images: avatars,
                                     media: { element, _ in media[element.style.image] = element.frame.size; return nil },
                                     trust: .app, startsSources: false, rendersInitially: false)
-                view.setDeveloperRasterScale(scale)
                 view.updateNow()
                 XCTAssertEqual(avatars.requests["theme:Icon_SearchSaved:white"], CGSize(width: 15, height: 15), label)
                 view.runtime.set("items", forum)
@@ -584,19 +583,11 @@ final class ShareExtensionFlowTests: XCTestCase {
                 XCTAssertEqual(avatars.requests["topic:general"], CGSize(width: 24, height: 24), label)
                 XCTAssertEqual(media, ["shareExt:topic:42": CGSize(width: 24, height: 24)], label)
 
+                let root = try XCTUnwrap(view.layer)
                 func pixels(_ id: String) throws -> Data {
-                    var slot: CGRect?
-                    if view.rustDeferredLayout, let page = view.rustPage, page.isLive {
-                        var row: Int?
-                        page.inspect(false) { element, depth, _ in
-                            if row == nil { if element.style.id == id { row = depth }; return true }
-                            guard let row, depth == row + 1 else { return false }
-                            if element.kind.isTransparent { return true }
-                            slot = element.frame
-                            return false
-                        }
-                    } else { slot = view.element(id: id)?.layoutChildren.first.map(view.rect(of:)) }
-                    let image = try XCTUnwrap(view.renderedImage(of: XCTUnwrap(slot, id), scale: scale))
+                    let slot = try XCTUnwrap(view.element(withId: id)?.layoutChildren.first, id)
+                    let frame = view.rect(of: slot)
+                    let image = try XCTUnwrap(LoomRaster.image(in: frame, scale: scale, flipped: view.isFlipped) { root.render(in: $0) })
                     XCTAssertEqual(image.pixelSize, CGSize(width: 24 * scale, height: 24 * scale), label)
                     var data = Data()
                     _ = LoomImageTransform.mappingPixels(image) { bytes, width, height, stride in

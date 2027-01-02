@@ -1,5 +1,7 @@
 import shades from "telegram:colors"
 
+func usernameColors(d) = d.usernameBackdrop == nil ? d.usernameColors : map(d.usernameBackdrop, c => upper(shades.hexColor(shades.rgbComponents(c))))
+
 func collectibleRGBNumber(components) = reduce(slice(components, 0, 3), 0, (number, c) => number * 256 + max(0, min(255, round(c * 255))))
 
 func collectibleTints(style, filter, accent) {

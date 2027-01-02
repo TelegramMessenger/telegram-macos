@@ -27,7 +27,6 @@ public struct PlatformGlassStyle: Equatable {
 
 public protocol PlatformGlassSurface: PlatformRoundedSurface {
     var cornerRadius: CGFloat { get set }
-    func stopAnimations()
 }
 
 public protocol PlatformGlassGroup: AnyObject {

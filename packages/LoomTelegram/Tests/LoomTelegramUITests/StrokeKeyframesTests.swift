@@ -15,16 +15,10 @@ private final class PressGlass: LoomHostedGlass {
 }
 
 final class StrokeKeyframesTests: WindowTestCase {
-    private func makeView(_ source: String, media: [String: PressBox] = [:], window: Bool = false, glass: Bool = false) throws -> LoomView {
-        let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
-        var native: LoomUIContext?
-        if glass {
-            var context = LoomUIContext(theme: .light, localize: { $0 })
-            context.makeGlass = { _ in PressGlass() }
-            native = context
-        }
-        let view = LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 400, height: 300), native: native)
-        view.trust = .app
+    private func makeView(_ source: String, media: [String: PressBox] = [:], window: Bool = false, glass: Bool = false) throws -> any LoomPageView {
+        var context = plainContext()
+        if glass { context.makeGlass = { _ in PressGlass() } }
+        let view = try testView(source, context: context, trust: .app)
         if !media.isEmpty { view.media = { e, _ in media[e.style.image] } }
         if window { return mountTestView(view, windows: &windows) }
         view.updateNow()
@@ -43,7 +37,7 @@ final class StrokeKeyframesTests: WindowTestCase {
         return true
     }
 
-    private func shape(_ view: LoomView, _ id: String) throws -> CAShapeLayer {
+    private func shape(_ view: any LoomPageView, _ id: String) throws -> CAShapeLayer {
         try XCTUnwrap(paintLayers(view, id).compactMap { $0 as? CAShapeLayer }.first { $0.strokeColor != nil })
     }
 
@@ -116,7 +110,7 @@ final class StrokeKeyframesTests: WindowTestCase {
         XCTAssertTrue(same(x.timingFunctions?.first, .named("linear")))
     }
 
-    private func rotatingLayer(_ view: LoomView, _ id: String) throws -> CALayer {
+    private func rotatingLayer(_ view: any LoomPageView, _ id: String) throws -> CALayer {
         try XCTUnwrap(paintLayers(view, id).first { $0.animation(forKey: "transform.rotation.z") != nil })
     }
 
@@ -196,7 +190,7 @@ final class StrokeKeyframesTests: WindowTestCase {
         XCTAssertEqual(layer.transform.m22, 0.9, accuracy: 1e-9)
         XCTAssertFalse(view.pressedGlass.isEmpty)
         XCTAssertTrue(CATransform3DIsIdentity(outside.transform))
-        view.runtime.invalidateAllLayout()
+        view.needsLayout = true
         view.updateNow()
         XCTAssertEqual(box.view.frame, rest, "a pass during the press keeps the unpressed frame")
         XCTAssertEqual(layer.transform.m11, 1.1, accuracy: 1e-9)

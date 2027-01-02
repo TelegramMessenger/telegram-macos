@@ -21,7 +21,8 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     public let walletContext: WalletContext
     let collectables: WalletCollectablesStage
     let gramTip: WalletHomeGramTip
-    private(set) var media: WalletHomeLoomMedia!
+    private let cardSession = WalletCardSession()
+    private var grid: WalletCollectablesGrid!
     let avatars: any LoomPeerAvatarSource
     weak var modal: LoomScreenModal?
     private weak var screen: LoomScreenController?
@@ -56,11 +57,15 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         let images = LoomImagePipeline()
         self.avatars = LoomPeerAvatars.make(account: context.account, fallback: images)
         self.state = WalletHomeState()
-        self.media = WalletHomeLoomMedia(context: context, stage: collectables, host: { [weak self] in self?.modal?.screen.platformView }, transferControl: { [flights] in flights.rowControl($0, $1) }, receive: { [weak self] source in
-            self?.openReceive(source)
-        }, openCollectible: { [weak self] collectible, action in
-            self?.openCollectible(collectible, action: action)
-        })
+        grid = WalletCollectablesGrid(home: self)
+        cardSession.receive = { [weak self, weak cardSession] in
+            self?.openReceive(.region { [weak cardSession] in
+                cardSession?.view.map { .init(view: $0, rect: $0.bounds) }
+            })
+        }
+        cardSession.show(balance: nil, fiatRates: .null, name: "", address: "")
+        collectables.attach(card: cardSession)
+        collectables.attach(grid: grid)
         let loomUI = (context as? LoomUIContextProviding)?.loomUI
         flights.scene = { [weak context] (element: any LoomMediaSlot) -> PremiumScene? in
             guard let context, let loomUI else { return nil }
@@ -71,7 +76,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
             return nil
         }
         WalletCollectibleImages.register(images, context: context, item: { [weak self] address in
-            self?.media.grid.items[address] ?? self?.state.walletState?.transactions.items.lazy.compactMap(\.collectible).first { $0.address == address }.map(walletTransactionDisplayCollectible)
+            self?.grid.items[address] ?? self?.state.walletState?.transactions.items.lazy.compactMap(\.collectible).first { $0.address == address }.map(walletTransactionDisplayCollectible)
         })
         collectables.limitReached = { [weak self] in
             self?.notify("saveCardFailed")
@@ -117,7 +122,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         actionsDisposable.dispose()
         gramTip.invalidate()
         screen?.onScroll = nil
-        media.grid.close()
+        grid.close()
         collectables.invalidate()
         flights.invalidate()
     }
@@ -133,7 +138,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
 
     private func publish() {
         updateAvatars()
-        media.grid.update(state.walletState?.collectibles.items ?? [])
+        grid.update(state.walletState?.collectibles.items ?? [])
         publisher.send(.null)
         collectables.update(state: state.walletState ?? walletContext.stateValue)
         DispatchQueue.main.async { [weak self] in
@@ -142,7 +147,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     }
 
     func subscribe(_ update: @escaping () -> Void) -> () -> Void {
-        media.grid.update(state.walletState?.collectibles.items ?? [])
+        grid.update(state.walletState?.collectibles.items ?? [])
         return publisher.subscribe(initial: .null) { _ in update() }
     }
 
@@ -166,7 +171,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         if let view = call.origin as? any LoomPageView {
             gramTip.attach(view)
             flights.home = view
-            media.cardSession.install(in: view)
+            cardSession.install(in: view)
         }
     }
 
@@ -198,7 +203,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         self.screen = screen
         gramTip.attach(view)
         screen.onScroll = { [weak self] _, _ in
-            self?.media.grid.refreshVisibility()
+            self?.grid.refreshVisibility()
             self?.flights.track()
         }
     }
@@ -222,11 +227,11 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     }
 
     func showCard(_ balance: Int64?) {
-        media.cardSession.show(balance: balance, fiatRates: state.walletState.map(walletFiatRates) ?? .null, name: state.accountName, address: state.walletState?.walletAddress ?? "")
+        cardSession.show(balance: balance, fiatRates: state.walletState.map(walletFiatRates) ?? .null, name: state.accountName, address: state.walletState?.walletAddress ?? "")
     }
 
     func tabChanged() {
-        media.grid.refreshVisibility()
+        grid.refreshVisibility()
         DispatchQueue.main.async { [weak self] in
             self?.flights.track()
         }
@@ -421,11 +426,21 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     public func bind(_ screen: inout LoomScreenConfiguration) {
         let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
         installWalletAuthorizationPrompt(on: libraries)
-        libraries.bind.app.collectibleTiles { [weak self] emit in self?.media.grid.subscribe(emit.update) ?? {} }
-        media.grid.bind(libraries)
+        libraries.bind.app.collectibleTiles { [weak self] emit in self?.grid.subscribe(emit.update) ?? {} }
+        grid.bind(libraries)
         libraries.bind.app.transferPlace { [weak self] id in self?.flights.place(id) ?? "" }
         start()
-        (screen.libraries, screen.media, screen.layers, screen.images) = (libraries, media.media, media.layers, avatars)
+        screen.libraries = libraries
+        screen.images = avatars
+        screen.media = { [flights] element, _ in
+            let prefix = "wallet.transfer:"
+            guard element.kind == .media, element.style.image.hasPrefix(prefix) else { return nil }
+            return flights.rowControl(String(element.style.image.dropFirst(prefix.count)), element)
+        }
+        screen.layers = { [weak self] element in
+            guard let self else { return nil }
+            return WalletCollectibleImages.lottie(element, context: context, synchronous: false, item: { self.grid.items[$0] })
+        }
     }
 }
 

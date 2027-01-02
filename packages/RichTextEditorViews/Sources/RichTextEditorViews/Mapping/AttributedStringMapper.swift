@@ -3,19 +3,6 @@ import RichTextEditorCore
 import Strings
 
 @available(macOS 12, *)
-public extension RichTextButtonMetrics {
-    var inlineFontWeight: LoomFontWeight {
-        get { inlineWeightOverride.map(LoomFontWeight.init(rawValue:)) ?? .medium }
-        set { inlineWeightOverride = newValue == .medium ? nil : newValue.rawValue }
-    }
-
-    var blockFontWeight: LoomFontWeight {
-        get { blockWeightOverride.map(LoomFontWeight.init(rawValue:)) ?? .semibold }
-        set { blockWeightOverride = newValue == .semibold ? nil : newValue.rawValue }
-    }
-}
-
-@available(macOS 12, *)
 extension NSAttributedString.Key {
     static let rtInlineCode = NSAttributedString.Key("RTInlineCode")
 
@@ -30,12 +17,6 @@ public struct AttributedStringMapper {
     public let appearance: EditorAppearance
     public let emojiScale: CGFloat
     public init(styleSheet: StyleSheet = .default, appearance: EditorAppearance = .default, emojiScale: CGFloat = 1.0) { self.styleSheet = styleSheet; self.appearance = appearance; self.emojiScale = emojiScale }
-
-    public func quoteChildrenVariant() -> AttributedStringMapper {
-        var s = styleSheet
-        s.bodyParagraphSpacingAfter = 0
-        return AttributedStringMapper(styleSheet: s, appearance: appearance, emojiScale: emojiScale)
-    }
 
     public func emojiRenderBoost(forFont font: LoomFont) -> CGFloat {
         return 4.0 * font.pointSize / 17.0

@@ -79,9 +79,9 @@ extension AutomaticMediaDownloadSettings {
 }
 
 public func updateMediaDownloadSettingsInteractively(engine: TelegramEngine, _ f: @escaping (AutomaticMediaDownloadSettings) -> AutomaticMediaDownloadSettings) -> Signal<Void, NoError> {
-    return engine.preferences.update(id: ApplicationSpecificPreferencesKeys.automaticMediaDownloadSettings) { EnginePreferencesEntry(f($0?.get(AutomaticMediaDownloadSettings.self) ?? .defaultSettings)) } |> map { _ -> Void in } |> then(.single(()))
+    return engine.updateSetting(ApplicationSpecificPreferencesKeys.automaticMediaDownloadSettings, default: .defaultSettings, f)
 }
 
 public func automaticDownloadSettings(engine: TelegramEngine) -> Signal<AutomaticMediaDownloadSettings, NoError> {
-    return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.automaticMediaDownloadSettings)) |> map { $0?.get(AutomaticMediaDownloadSettings.self) ?? AutomaticMediaDownloadSettings.defaultSettings }
+    return engine.observeSetting(ApplicationSpecificPreferencesKeys.automaticMediaDownloadSettings, default: AutomaticMediaDownloadSettings.defaultSettings)
 }

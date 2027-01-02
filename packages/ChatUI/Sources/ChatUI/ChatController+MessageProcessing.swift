@@ -111,7 +111,7 @@ extension ChatController {
     func handleVisibleMessages() {
         let history = genericView.history, viewport = history.frame.height
         if let row = history.topVisibleRow, let id = (history.item(at: row) as? ChatHistoryMessageRow)?.message?.id {
-            historyState = historyState.withRemovingReplies(max: id)
+            historyState.replyStack.removeAll { $0 <= id }
         }
         guard context.window.isKeyWindow else { return }
 

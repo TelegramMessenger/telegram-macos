@@ -1028,7 +1028,7 @@ extension ChatHistoryMediaModeTests {
 
     func testASearchOpenedDuringTheSlideKeepsTheCaret() throws {
         let chat = try openAnna(45), profile = LoomScreenHost()
-        let beside = LoomView(document: try LoomCompiler.compile("state text = \"\"\nTextField(\"\", text: $text).id(\"field\")"), frame: CGRect(x: 0, y: 0, width: 200, height: 40), trust: .app)
+        let beside = LoomPlatformView.openPage(document: try LoomCompiler.compile("state text = \"\"\nTextField(\"\", text: $text).id(\"field\")"), frame: CGRect(x: 0, y: 0, width: 200, height: 40), trust: .app)
         profile.readyOnce()
         chat.navigation.view.addSubview(beside)
         for (returning, searching, outside) in [(true, false, false), (true, true, false), (true, true, true), (false, false, false), (false, true, false), (false, true, true)] {
@@ -1231,7 +1231,7 @@ extension ChatHistoryMediaModeTests {
     func testAWheelTurnTheListCannotUseIsHandedToItOnce() throws {
         showTheme(dayClassicPalette, bubbled: true)
         for count in [2, 60] as [Int32] {
-            let chat = try makeChat(in: UITestBootstrap.environment(direct: true)), group = channel(33, .group(.init(flags: [])))
+            let chat = try makeChat(in: UITestBootstrap.environment()), group = channel(33, .group(.init(flags: [])))
             chat.seed([group, boris], (1 ... count).map { message($0, in: group, from: boris) })
             chat.open(group)
             let list = chat.list, page = try XCTUnwrap(chat.chat.genericView.loomHistoryList.pins.view), shouldScroll = list.shouldScroll
@@ -1661,7 +1661,7 @@ extension ChatHistoryMediaModeTests {
         chat.setTopic(7, "Places", in: forum)
         chat.open(forum, topic: 7)
         var closed: EngineMessage.Id? { chat.state.interfaceState.messageActionsState.closedButtonKeyboardMessageId }
-        chat.chat.chatInteraction.processBotKeyboard(with: try XCTUnwrap(chat.write { $0.getMessage(id) })).proccess(button, { _ in })
+        chat.chat.chatInteraction.processBotKeyboard(with: try XCTUnwrap(chat.write { $0.getMessage(id) }))(button)
         XCTAssertNil(closed, "The keyboard stays until a place is sent")
         try XCTUnwrap(OpenedGiftPage.opened.last?.native("select", as: ((TelegramMediaMap) -> Void).self))(TelegramMediaMap(latitude: 25.2, longitude: 55.3, heading: nil, accuracyRadius: nil, venue: nil))
         XCTAssertEqual(closed, id)

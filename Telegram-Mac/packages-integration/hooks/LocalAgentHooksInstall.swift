@@ -4,7 +4,6 @@ import Cocoa
 import LoomAppKit; import Colors
 import TelegramCallsCore
 import TelegramCore
-import InputView
 import ChatUI
 import ChatModeTypes
 import ChatHistoryModel
@@ -12,11 +11,9 @@ import LockdownDialogs
 import LocalAgent
 import LockdownMode
 import LoomCore
-import LoomUI
 import LoomTools
 import LoomTelegram
 import AssistantStudio
-import LoomUpdates
 import AIAssistantUI
 import TelegramCoreBackend
 import WebAppUI
@@ -36,8 +33,6 @@ import TelegramLinks
 import ThemeSettings
 import TelegramTheme
 import AVFoundation
-import StarsUI
-import GalleryUI
 import OnDeviceSpeech
 import ChatExportUI
 import NewsUI

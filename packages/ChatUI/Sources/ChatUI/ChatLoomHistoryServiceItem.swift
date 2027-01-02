@@ -12,13 +12,12 @@ import TelegramMediaResources
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
-import HostedRows
 import InlineText
 import InputTextView
 import LocalAnimations
 import Foundation; import FoundationUtils; import Colors
 
-final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, ChatServiceCardRow, ChatReactionsRow, ChatHistoryServiceEntryRow {
+final class ChatLoomHistoryServiceItem: ChatHistoryMessageItem, ChatCompactActionRow, ChatServiceCardRow, ChatReactionsRow, ChatHistoryServiceEntryRow {
     private static let preparationQueue = DispatchQueue(label: "chat.history.service.text", qos: .userInitiated)
 
     private struct PreparedText {
@@ -27,22 +26,12 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
         let singleLineMinWidth: CGFloat?
     }
 
-    let entry: ChatHistoryEntry
-    let chatInteraction: ChatInteraction
-    let presentation: TelegramPresentationTheme
     let firstMessage: EngineRawMessage?
     var cardMessage: EngineMessage? { message.map(EngineMessage.init) }
     let historyChannelCommentButton: Bool?
     let walletTransferData: ChatServicePayloads.WalletTransferData?
     let isSharable: Bool
-    let isIncoming = false
-    let hasBubble = false
-    let canHasFloatingPhoto = false
     let itemType: ChatItemType = .Full(rank: nil, rankType: .none, header: .normal)
-
-    override func resizeAnchor(previous: HostedRowItem) -> HostedRowResizeAnchor? {
-        historyResizeAnchor(previous: previous)
-    }
 
     private let text: ChatTextSpans
     private let constraints: Value
@@ -62,10 +51,8 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
 
     var isBubbled: Bool { renderType == .bubble && presentation.showsServicePill }
 
-    private static let geometry = ChatPresentationDocument("chat.history.separator.layout", bundle: .module)
-
     private static func plan(_ handler: String, _ arguments: [Value]) -> LoomRecord {
-        guard case let .record(result)? = geometry.value(handler, arguments + [ChatHistoryMetrics.current.service], slot: "layout") else {
+        guard case let .record(result)? = ChatLoomDrawnSeparatorLayout.document.value(handler, arguments + [ChatHistoryMetrics.current.service], slot: "layout") else {
             preconditionFailure("Missing service layout")
         }
         return result
@@ -101,18 +88,14 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
         serviceLayout(width: oldWidth, textSize: prepared.layout.size).dimension("height")
     }
 
-    override var backdorColor: PlatformColor { .clear }
     override var accessibilityLabel: String? { text.spoken }
     override var accessibilityRole: PlatformAccessibilityRole? { .staticText }
-    override var accessibilityIsSelected: Bool {
+    var isSelectedMessage: Bool {
         firstMessage.map { chatInteraction.presentation.isSelectedMessageId($0.id) } ?? false
     }
-    override var isSelectable: Bool { chatInteraction.chatLocation.threadMsgId != firstMessage?.id }
 
     override func accessibilityPerformPress() -> Bool {
-        guard chatInteraction.presentation.selectionState != nil, isSelectable else { return false }
-        toggleSelect()
-        return true
+        performSelectionPress()
     }
 
     var similar: RecommendedChannels? { entry.additionalData.recommendedChannels.flatMap { $0.channels.isEmpty ? nil : $0 } }
@@ -147,7 +130,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
         }
         let selected = selectedVersion
         return .record(["contours": selected?.prepared.contours ?? prepared.contours,
-            "wallet": .bool(walletTransferData != nil), "selected": .bool(selected != nil), "selecting": .bool(isSelectedService),
+            "wallet": .bool(walletTransferData != nil), "selected": .bool(selected != nil), "selecting": .bool(isSelectedMessage),
             "base": base.map { .string(ChatLoomTextBubble.color($0)) } ?? .null,
             "lightness": base.map { .double(($0.sRGB).lightness) } ?? .null,
             "accent": .string(ChatLoomTextBubble.color(presentation.colors.accent)),
@@ -322,9 +305,6 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
                  message: EngineRawMessage, sharable: Bool,
                  channelCommentButton: Bool?, walletTransferData: ChatServicePayloads.WalletTransferData?,
                  text: ChatTextSpans, constraints: Value, sizing: LoomRecord, prepared: PreparedText) {
-        self.entry = entry
-        self.chatInteraction = interaction
-        self.presentation = presentation
         self.firstMessage = message
         self.isSharable = sharable
         self.historyChannelCommentButton = channelCommentButton
@@ -333,7 +313,7 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
         self.constraints = constraints
         self.preparedWidth = sizing.dimension("text")
         self.prepared = prepared
-        super.init(size, stableId: entry.stableId)
+        super.init(size, entry: entry, interaction: interaction, presentation: presentation, incoming: false)
         self.oldWidth = size.width
         reactionsLayout?.measure(for: sizing.dimension("reactions"))
         updateMeasurement()
@@ -387,13 +367,8 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
 
     private var selectedPrepared: (width: CGFloat, prepared: PreparedText, text: ChatHostSelectableText)?
 
-    private var isSelectedService: Bool {
-        guard let id = firstMessage?.id, let state = chatInteraction.presentation.selectionState else { return false }
-        return state.selectedIds.contains(id)
-    }
-
     private var selectedVersion: (prepared: PreparedText, text: ChatHostSelectableText)? {
-        guard isSelectedService else { return nil }
+        guard isSelectedMessage else { return nil }
         if let cached = selectedPrepared,
            cached.width == preparedWidth || cached.prepared.singleLineMinWidth.map({ preparedWidth >= $0 }) == true {
             return (cached.prepared, cached.text)
@@ -427,11 +402,6 @@ final class ChatLoomHistoryServiceItem: HostedRowItem, ChatCompactActionRow, Cha
     override var menuSideView: Signal<PlatformWindow?, NoError> {
         guard let message else { return .single(nil) }
         return ChatHistoryRowActions.shortcutsMenu(for: message, interaction: chatInteraction)
-    }
-
-    override func menuItems(in location: CGPoint) -> Signal<[ContextMenuItem], NoError> {
-        guard let message, !context.isFrozen else { return .single([]) }
-        return chatMenuItems(for: message, entry: entry, textLayout: nil, chatInteraction: chatInteraction)
     }
 
     var historyRowActions: ChatHistoryRowActions {

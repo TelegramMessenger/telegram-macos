@@ -134,6 +134,25 @@ fn quoting_a_pasted_line_keeps_its_windows_line_break() {
 }
 
 #[test]
+fn toggling_two_quoted_windows_lines_removes_both_quotes() {
+    for (text, start) in [("one\r\n\r\ntwo", 7), ("one\n\ntwo", 5), ("one\r\ntwo", 5)] {
+        let first = Mark { kind: Kind::Quote, start: 0, end: 3, payload: 0 };
+        let second = Mark { start, end: start + 3, ..first };
+        let added = format(text, &[first], start..second.end, Command::Toggle(Kind::Quote));
+        assert_eq!(added.marks, [first, second]);
+        let units: Vec<_> = text.encode_utf16().collect();
+        let quotes = [Span { range: 0..3, identity: 0 }, Span { range: start as usize..units.len(), identity: 1 }];
+        let refreshed = refresh(&units, &quotes, &[], &[]).unwrap().quotes;
+        let shown = [Mark { end: refreshed[0].range.end as isize, ..first }, second];
+        for marks in [&shown[..], &added.marks] {
+            let removed = format(text, marks, 0..second.end, Command::Toggle(Kind::Quote));
+            assert_eq!(removed.text, text);
+            assert!(removed.marks.is_empty(), "{:?}", removed.marks);
+        }
+    }
+}
+
+#[test]
 fn quoting_either_side_of_a_pasted_separator_keeps_both_lines() {
     for text in ["one\u{2028}two", "one\u{2029}two"] {
         let units: Vec<_> = text.encode_utf16().collect();

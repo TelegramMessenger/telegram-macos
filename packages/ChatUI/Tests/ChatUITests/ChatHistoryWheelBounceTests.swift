@@ -10,10 +10,10 @@ import XCTest
 @testable import ChatUI
 
 final class WheelReplay {
-    private let view: LoomView, scroll: Element
+    private let view: any LoomPageView, scroll: Element
     private var time = CACurrentMediaTime()
 
-    init(_ view: LoomView, _ scroll: Element) {
+    init(_ view: any LoomPageView, _ scroll: Element) {
         (self.view, self.scroll) = (view, scroll)
         view.setGlideReplayClock { [unowned self] in time }
     }
@@ -85,7 +85,7 @@ extension ChatHistoryMediaModeTests {
         let context = try sharedCardAccount(), size = CGSize(width: 460, height: 400)
         let window = UITestBootstrap.window(size: size, deferred: false)
         defer { window.close() }
-        let (model, host) = try UITestBootstrap.historyHost(context, in: window, size: size, direct: true)
+        let (model, host) = try UITestBootstrap.historyHost(context, in: window, size: size)
         let page = host.list.root, view = try XCTUnwrap(page as? NSView), live = host.list.onLiveScroll
         page.updateNow()
         var told: [Bool] = []
@@ -113,7 +113,7 @@ extension ChatHistoryMediaModeTests {
 
     func testAPageArrivingWhileAFlickBouncesAtTheTopKeepsTheMessagesInPlace() throws {
         let chat = try openAnna(in: UITestBootstrap.environment()), oldest = try XCTUnwrap(chat.ids.first)
-        let view = try XCTUnwrap(chat.list as? LoomView), scroll = try XCTUnwrap(view.firstScroll())
+        let view = try XCTUnwrap(chat.list as? any LoomPageView), scroll = try XCTUnwrap(view.firstScroll())
         let replay = WheelReplay(view, scroll)
         defer { replay.end() }
         try replay.wheel(0, phase: 1)

@@ -42,9 +42,9 @@ final class RichTextTests: XCTestCase {
     }
     """
 
-    func makeView() throws -> (LoomView, NSWindow) { try makeWindowedView(source) }
+    func makeView() throws -> (any LoomPageView, NSWindow) { try makeWindowedView(source) }
 
-    func linkPoint(_ view: LoomView, _ e: Element) throws -> CGPoint {
+    func linkPoint(_ view: any LoomPageView, _ e: Element) throws -> CGPoint {
         let box = try XCTUnwrap(view.textBox(e))
         let link = try XCTUnwrap(box.links.first)
         let line = try XCTUnwrap(box.lines.first)
@@ -53,7 +53,7 @@ final class RichTextTests: XCTestCase {
         return CGPoint(x: frame.minX + e.style.padding.leading + box.origins[0].x + x, y: frame.minY + e.style.padding.top + box.origins[0].y - 4)
     }
 
-    func click(_ view: LoomView, _ p: CGPoint, count: Int = 1) {
+    func click(_ view: any LoomPageView, _ p: CGPoint, count: Int = 1) {
         let w = view.convert(p, to: nil)
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             let e = NSEvent.mouseEvent(with: type, location: w, modifierFlags: [], timestamp: 0, windowNumber: view.window!.windowNumber, context: nil, eventNumber: 0, clickCount: count, pressure: 1)!
@@ -125,7 +125,7 @@ final class RichTextTests: XCTestCase {
         }
         """
         let doc = try Document(data: LoomCompiler.compile(source).encoded())
-        let view = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        let view = LoomPlatformView.openPage(document: doc, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
         let (_, window) = makeWindowedView(view)
         func colours(_ prefix: String) throws -> [CGColor?] {
             let box = try XCTUnwrap(view.textBox(text(view, prefix: prefix)))

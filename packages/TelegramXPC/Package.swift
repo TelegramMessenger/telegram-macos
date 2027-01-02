@@ -147,7 +147,7 @@ let package = Package(
         .testTarget(name: "CodeHighlightFailurePolicyTests", dependencies: ["CodeHighlightXPC"]),
         .testTarget(
             name: "CodeHighlightCoreTests",
-            dependencies: ["CodeHighlightCore", "CodeHighlightTokenizerCore", .product(name: "TelegramRust", package: "TelegramRust")],
+            dependencies: ["CodeHighlightCore", "CodeHighlightTokenizerCore"],
             linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows], configuration: .debug))]),
         .testTarget(
             name: "CodeHighlightXPCTests",
@@ -251,6 +251,7 @@ let package = Package(
                 .product(name: "LoomWireBytes", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "TelegramRust", package: "TelegramRust"),
                 .product(name: "WidgetRenderContract", package: "WidgetRenderXPC"),
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),
                 .product(name: "WidgetSandboxProtocol", package: "WidgetSandbox"),

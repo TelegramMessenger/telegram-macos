@@ -16,7 +16,7 @@ public func selectForumMembers<Context: AccountContextProtocol>(context: Context
 }
 
 func performForumAction<Context: AccountContextProtocol>(context: Context, peerId: EnginePeer.Id, call: (activeCall: CachedChannelData.ActiveCall?, callJoinPeerId: EnginePeer.Id?), action: String) -> Disposable {
-    let arguments = GroupInfoArguments(context: context, peerId: peerId, state: PeerInfoManagedState(), pushViewController: { LoomScreens.open($0, in: context.bindings.rootNavigation()) }, pullNavigation: { context.bindings.rootNavigation() }, mediaController: { nil })
+    let arguments = GroupInfoArguments(context: context, peerId: peerId, state: PeerInfoManagedState(), pushViewController: { LoomScreens.open($0, in: context.bindings.rootNavigation()) }, pullNavigation: { context.bindings.rootNavigation() })
     switch action {
     case "manage": PeerInfoSession.push(navigation: context.bindings.rootNavigation(), context: context, peerId: peerId, initialState: .Edit)
     case "invite": arguments.addMember(true)
@@ -258,7 +258,7 @@ func groupInfoEntries<Context: AccountContextProtocol>(
         "usernames": .bool(!peerInfoProfileUsernames(group).isEmpty), "showId": .bool(DeviceSettings.canViewPeerId),
         "verified": .bool(group.isVerified || cachedChannel?.verification != nil),
         "stars": .bool(cachedChannel?.flags.contains(.canViewStarsRevenue) == true && stars != nil),
-        "loaded": .bool(mediaTabsData.loaded && arguments.mediaController() != nil), "collections": .int(mediaTabsData.collections.count)
+        "loaded": .bool(mediaTabsData.loaded && arguments.profileSession?.mediaController != nil), "collections": .int(mediaTabsData.collections.count)
     ], environment: LoomStrings.shared)
     return managedInfoEntries(plan, view: view, peer: group, arguments: arguments, media: mediaTabsData, availableReactions: availableReactions,
                                  stars: stars?.fullyFormatted, mutedByDefault: mutedByDefault)

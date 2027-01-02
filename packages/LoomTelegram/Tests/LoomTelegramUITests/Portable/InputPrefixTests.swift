@@ -7,14 +7,12 @@ import XCTest
 import LoomTelegram
 
 class InputRowTestCase: XCTestCase {
-    func view(_ source: String) throws -> LoomView {
+    func view(_ source: String) throws -> any LoomPageView {
         try drawnTestView(source)
     }
 
-    func fields(_ view: LoomView) -> [Element] {
-        var out: [Element] = []
-        view.runtime.root.forEachDescendant { if $0.kind == .textField { out.append($0) } }
-        return out
+    func fields(_ view: any LoomPageView) -> [Element] {
+        view.elements(where: { $0.kind == .textField })
     }
 }
 
@@ -29,7 +27,7 @@ final class InputPrefixTests: InputRowTestCase {
         XCTAssertEqual(field.style.prefix, "t.me/addtheme/")
         XCTAssertEqual(field.style.text, "mytheme")
         v.setAndUpdate("host", .string("t.me/"))
-        XCTAssertEqual(field.style.prefix, "t.me/")
+        XCTAssertEqual(fields(v).first?.style.prefix, "t.me/")
         XCTAssertEqual(v.runtime.value(of: "slug"), .string("mytheme"))
     }
 

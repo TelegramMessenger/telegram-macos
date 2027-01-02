@@ -79,7 +79,7 @@ final class CanvasNavigationTests: AppKitTestCase {
             ]
             for (command, line, offset, expected) in forward + common {
                 let view = makeCanvas(blocks.enumerated().map { para("\($0.offset)", $0.element) }), manager = UndoManager()
-                func content() -> String { view.boxes.map { $0.textLayout.attributedString.string }.joined(separator: "\n") }
+                func content() throws -> String { try view.boxes.map { try XCTUnwrap($0.textLayout).attributedString.string }.joined(separator: "\n") }
                 let start = blocks.count == 1 ? view.boxes[0].textStart + lines[..<line].reduce(0) { $0 + $1.count + 1 } : view.boxes[line].textStart
                 view.tokenizer.system = system
                 manager.groupsByEvent = false
@@ -92,7 +92,7 @@ final class CanvasNavigationTests: AppKitTestCase {
                 if deletes { manager.undo() }
                 view.undoManagerOverride = nil
                 if deletes {
-                    XCTAssertEqual(content(), text, command)
+                    XCTAssertEqual(try content(), text, command)
                     XCTAssertEqual(view.head, start + offset, command)
                     XCTAssertTrue(view.performCommand(command), command)
                 } else {
@@ -102,7 +102,7 @@ final class CanvasNavigationTests: AppKitTestCase {
                     view.setCaret(global: target)
                 }
                 view.commitText("|")
-                XCTAssertEqual(content(), expected, "\(command) \(line) \(offset) \(blocks.count) \(system)")
+                XCTAssertEqual(try content(), expected, "\(command) \(line) \(offset) \(blocks.count) \(system)")
             }
         }
     }
@@ -172,10 +172,10 @@ final class CanvasNavigationTests: AppKitTestCase {
             view.setCaret(global: start)
             view.commitText(character)
             let manager = withUndo(view, byEvent: false) { view.performDeleteBackward() }
-            XCTAssertEqual(view.boxes[0].textLayout.attributedString.string, "Alpha")
+            XCTAssertEqual(view.boxes[0].textLayout?.attributedString.string, "Alpha")
             XCTAssertEqual(view.head, start)
             manager.undo()
-            XCTAssertEqual(view.boxes[0].textLayout.attributedString.string, "A\(character)lpha")
+            XCTAssertEqual(view.boxes[0].textLayout?.attributedString.string, "A\(character)lpha")
             XCTAssertEqual(view.head, start + character.utf16.count)
         }
     }

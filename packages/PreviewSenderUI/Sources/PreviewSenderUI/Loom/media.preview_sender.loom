@@ -178,7 +178,8 @@ func optionMenuItems() = (session.canMedia ? [["id": "media", "title": l10n("Pre
     ] : [])
 
 func sendsToChat() = !session.isSecretChat && (session.historyOrThread || session.sendMode == "scheduled")
-func canScheduleInMenu() = sendsToChat() && (session.paidMessageStarsPerItem ?? 0) == 0
+func messagesAreFree() = (session.paidMessageStarsPerItem ?? 0) == 0
+func canScheduleInMenu() = sendsToChat() && messagesAreFree()
 func sendMenuItems(effects) = (sessionCanSendSilent() ? [["id": "silent", "title": l10n("Chat.Send.WithoutSound"), "icon": "menu_mute"]] : [])
     + (canScheduleInMenu()
         ? [["id": "schedule", "title": l10n(session.isSelfChat ? "Chat.Send.SetReminder" : "Chat.Send.ScheduledMessage"), "icon": "menu_schedule_message"]]
@@ -416,6 +417,9 @@ on sendReady() {
             }
         } else if session.sendMode == "disabled" {
             pendingSend = nil
+        } else if (session.sendMode == "scheduled" || pendingSend.schedule != "") && !messagesAreFree() {
+            pendingSend = nil
+            ui.shake("sendButton")
         } else if session.sendMode == "scheduled" {
             messages.sendAttachments("sendResult", pendingSend.silent, "pick", pendingSend.spoiler, pendingSend.via)
         } else if !session.isAppFile && session.slowModeLocked {

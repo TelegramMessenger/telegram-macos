@@ -1,10 +1,8 @@
 #if DEBUG
 import Foundation
-import SwiftSignalKit
 import PlatformServices; import TelegramTheme
 import InputDataUI
 import LoomApp
-import LoomTelegram
 import LoomTools
 import SettingsUI
 
@@ -23,10 +21,6 @@ enum Mockups {
 
     static var folder: LoomMockupFolder? {
         LoomLiveRegistry.shared.map { LoomMockupFolder(checkout: $0.root) }
-    }
-
-    private static var prelude: String {
-        LoomLiveRegistry.shared?.prelude ?? LoomPrelude.telegram
     }
 
     static func install() {
@@ -106,7 +100,7 @@ enum Mockups {
 
     private static func compile(_ name: String, folder: LoomMockupFolder) throws -> Document {
         do {
-            return try folder.compile(name, prelude: prelude)
+            return try folder.compile(name, prelude: LoomEditorTools.livePrelude)
         } catch let error as LoomCompilationFailure {
             throw DevInspectorError("compile_failed", "\(name).loom:\(error.line):\(error.column): \(error.message)")
         } catch {

@@ -1,7 +1,5 @@
 import Foundation
-import PlatformServices; import FoundationUtils
-import ColorPalette
-import TelegramTheme
+import PlatformServices
 import SwiftSignalKit
 import TelegramContext
 import InputDataUI
@@ -13,26 +11,24 @@ import LoomUI
 @available(macOS 10.15, *)
 struct WalletCollectibleFacts: LoomEncodableRecord {
     struct Gift: Encodable {
-        let name: String
         let number: Int32?
     }
     let gift: Gift?
     let name, subtitle: String
-    let hasArt, glass, photo, lottie, canStyle: Bool
+    let hasArt, photo, lottie, canStyle: Bool
     let inner, outer: Int32?
-    let contentFilter: ContentFilter
     let stage: Value
     let revision: Int
 
     init(_ collectible: WalletContext.Collectible, stage: Value, canStyle: Bool) {
         let artwork = WalletCollectibleArtworks.shared.current(collectible.address)
-        gift = collectible.kind == .gift ? Gift(name: collectible.name, number: (artwork.gift ?? collectible.nft?.gift)?.number) : nil
+        gift = collectible.kind == .gift ? Gift(number: (artwork.gift ?? collectible.nft?.gift)?.number) : nil
         (name, subtitle) = (collectible.name, collectible.subtitle)
-        (hasArt, glass, self.canStyle) = (artwork.art != nil, System.liquidGlass, canStyle)
+        (hasArt, self.canStyle) = (artwork.art != nil, canStyle)
         photo = walletCollectibleWebFile(collectible.image ?? collectible.thumbnail) != nil
         lottie = walletCollectibleWebFile(collectible.lottie) != nil
         (inner, outer) = (artwork.styleSource?.inner, artwork.styleSource?.outer)
-        (contentFilter, self.stage, revision) = (theme.contentFilter, stage, artwork.revision)
+        (self.stage, revision) = (stage, artwork.revision)
     }
 }
 
@@ -40,8 +36,7 @@ struct WalletCollectibleFacts: LoomEncodableRecord {
 final class WalletCollectablesGrid {
     private let context: any AccountContextProtocol
     private let stage: WalletCollectablesStage
-    private let open: (WalletContext.Collectible, String) -> Void
-    private let host: () -> (any LoomPageView)?
+    private weak var home: WalletHomeLoomSession?
     private(set) var items: [String: WalletContext.Collectible] = [:]
     private var order: [String] = []
     private var observations: [String: Disposable] = [:]
@@ -50,15 +45,14 @@ final class WalletCollectablesGrid {
     private var closed = false
     private let publisher = WalletLoomPublisher()
     private var published: Value?
-    private let appearance = MetaDisposable()
 
-    init(context: any AccountContextProtocol, stage: WalletCollectablesStage, host: @escaping () -> (any LoomPageView)?, open: @escaping (WalletContext.Collectible, String) -> Void) {
-        (self.context, self.stage, self.host, self.open) = (context, stage, host, open)
-        appearance.set((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self] _ in self?.publish() }))
+    init(home: WalletHomeLoomSession) {
+        self.home = home
+        context = home.context
+        stage = home.collectables
     }
 
     deinit {
-        appearance.dispose()
         observations.values.forEach { $0.dispose() }
     }
 
@@ -69,7 +63,7 @@ final class WalletCollectablesGrid {
         stage.detach(grid: self)
     }
 
-    var coordinateView: (any LoomPageView)? { closed ? nil : host() }
+    var coordinateView: (any LoomPageView)? { closed ? nil : home?.modal?.screen.platformView }
 
     static func elementId(_ id: String) -> String { "collectible_" + id }
 
@@ -176,14 +170,14 @@ final class WalletCollectablesGrid {
             self?.scheduleUpdate()
         }
         libraries.bind.walletCollectibleGrid.open { [weak self] id, _ in
-            if let self, !self.closed, let item = self.items[id] { self.open(item, "") }
+            if let self, !self.closed, let item = self.items[id] { home?.openCollectible(item, action: "") }
         }
         libraries.bind.walletCollectibleGrid.menu { [weak self] id, facts, _ in
             if let self, let view = self.coordinateView { self.stage.showMenu(for: id, facts: facts, event: Platform.current.input.currentEvent, anchor: view) }
         }
         libraries.bind.walletCollectibleGrid.perform { [weak self] id, action, _ in
             guard let self, !self.closed else { return }
-            if let item = self.items[id], item.kind == .username { self.open(item, action) } else { self.stage.menuAction(id, color: action == "color") }
+            if let item = self.items[id], item.kind == .username { home?.openCollectible(item, action: action) } else { self.stage.menuAction(id, color: action == "color") }
         }
     }
 }

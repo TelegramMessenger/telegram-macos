@@ -4,20 +4,20 @@ import XCTest
 @testable import LoomCore
 @testable import LoomUI
 
-func pressMotion(_ view: LoomView, _ element: Element) -> [Double]? {
-    guard var data = view.rustPage?.observe([.string("pressScale"), .int(Int(element.node)), .int(0)]) else { return nil }
+func pressMotion(_ view: any LoomPageView, _ element: Element) -> [Double]? {
+    guard var data = view.runtime.handle?.observe([.string("pressScale"), .int(Int(element.node)), .int(0)]) else { return nil }
     return (0..<7).compactMap { _ in data.double() }
 }
 
 final class PressScaleTests: WindowTestCase {
-    private func sample(_ view: LoomView, _ element: Element, at time: Double) throws -> CALayer {
+    private func sample(_ view: any LoomPageView, _ element: Element, at time: Double) throws -> CALayer {
         let page = try XCTUnwrap(view.rustPage)
         page.clock = { time }
         page.sync(.motion)
         return try XCTUnwrap(displayLayers(view, element).first)
     }
 
-    private func makeView(_ source: String) throws -> LoomView { try makeButtonTestView(source, size: NSSize(width: 200, height: 200)) }
+    private func makeView(_ source: String) throws -> any LoomPageView { try makeButtonTestView(source, size: NSSize(width: 200, height: 200)) }
 
     func testPressScaleCompilesAndGivesTheViewItsOwnLayer() throws {
         let doc = try LoomCompiler.compile("ZStack { Circle().fill(.accent).frame(width: 30, height: 30) }.frame(width: 36, height: 36).pressScale(1.03).onTap { emit(\"a\") }")
@@ -61,28 +61,28 @@ final class PressScaleTests: WindowTestCase {
 
     func testReleaseWithoutPressDoesNothing() {
         let layer = CALayer()
-        LoomView.pressScale(layer, 1.03, false)
-        XCTAssertNil(layer.animation(forKey: LoomView.pressScaleKey))
-        LoomView.pressScale(layer, 0.97, true)
-        LoomView.pressScale(layer, 0.97, true)
-        XCTAssertEqual((layer.animation(forKey: LoomView.pressScaleKey) as? CABasicAnimation)?.toValue as? CGFloat, 0.97)
+        LoomPlatformView.pressScale(layer, 1.03, false)
+        XCTAssertNil(layer.animation(forKey: LoomPlatformView.pressScaleKey))
+        LoomPlatformView.pressScale(layer, 0.97, true)
+        LoomPlatformView.pressScale(layer, 0.97, true)
+        XCTAssertEqual((layer.animation(forKey: LoomPlatformView.pressScaleKey) as? CABasicAnimation)?.toValue as? CGFloat, 0.97)
     }
 
     func testHostPressesAnElementWithoutATapThroughItsPressScale() throws {
         let view = try makeView("VStack {\n Text(\"chip\").pressScale(1.03).id(\"chip\")\n Text(\"plain\").id(\"plain\")\n}")
-        let chip = try XCTUnwrap(view.element(id: "chip"))
+        let chip = try XCTUnwrap(view.element(withId: "chip"))
         let layer = try XCTUnwrap(displayLayers(view, chip).first)
         view.mouseDown(with: mouse(.leftMouseDown, at: chip, in: view))
-        XCTAssertNil(layer.animation(forKey: LoomView.pressScaleKey))
+        XCTAssertNil(layer.animation(forKey: LoomPlatformView.pressScaleKey))
         view.mouseUp(with: mouse(.leftMouseUp, at: chip, in: view))
         XCTAssertTrue(view.pressScale(chip, on: true))
-        let down = try XCTUnwrap(layer.animation(forKey: LoomView.pressScaleKey) as? CASpringAnimation)
+        let down = try XCTUnwrap(layer.animation(forKey: LoomPlatformView.pressScaleKey) as? CASpringAnimation)
         XCTAssertEqual((down.toValue as? NSValue)?.caTransform3DValue.m11, 1.03)
         XCTAssertFalse(down.isRemovedOnCompletion)
         XCTAssertTrue(view.pressScale(chip, on: false))
-        let up = try XCTUnwrap(layer.animation(forKey: LoomView.pressScaleKey) as? CASpringAnimation)
+        let up = try XCTUnwrap(layer.animation(forKey: LoomPlatformView.pressScaleKey) as? CASpringAnimation)
         XCTAssertEqual((up.toValue as? NSValue)?.caTransform3DValue.m11, 1)
-        XCTAssertFalse(view.pressScale(try XCTUnwrap(view.element(id: "plain")), on: true))
+        XCTAssertFalse(view.pressScale(try XCTUnwrap(view.element(withId: "plain")), on: true))
     }
 
     func testViewsWithoutPressScaleStillDim() throws {
@@ -91,10 +91,10 @@ final class PressScaleTests: WindowTestCase {
         let start = Date().timeIntervalSince1970
         _ = try sample(view, cell, at: start)
         view.mouseDown(with: mouse(.leftMouseDown, at: cell, in: view))
-        view.rustPage?.flushPendingSync()
+        view.updateNow()
         let layer = try sample(view, cell, at: start + 0.1)
         XCTAssertNil(pressMotion(view, cell))
-        XCTAssertNil(layer.animation(forKey: LoomView.pressScaleKey))
+        XCTAssertNil(layer.animation(forKey: LoomPlatformView.pressScaleKey))
         XCTAssertLessThan(layer.opacity, 1)
         view.mouseUp(with: mouse(.leftMouseUp, at: cell, in: view))
     }

@@ -58,7 +58,6 @@ final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrar
     private var recordAppearance: Appearance?
     var editing = false
     var group: EngineRawPeer?
-    var profileTheme: PeerInfoRowTheme?
     let storyProgress = MetaDisposable()
     var refreshing: [EnginePeer.Id] = []
 
@@ -85,30 +84,53 @@ final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrar
         }
     }
 
-    func observe(_ request: LoomReadRequest, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
-        guard case .memberList = request.fields else { return {} }
-        let engine = context.engine
-        return rows(engine.loomProfileView(peerId: peerId), stories: engine.peerStoryStats, activities: engine.peerInputActivitiesMap(peerId: peerId)).start(next: update).dispose
-    }
-
     func perform(_ request: LoomActionRequest, call: LoomCall) {
         let engine = context.engine
         switch request.fields {
         case .loadMoreMembers:
-            loadMore()
+            guard let control else { return }
+            origin.withPresentation {
+                context.peerChannelMemberCategoriesContextsManager.loadMore(peerId: peerId, control: control)
+            }
         case .refreshMemberStories(_, let inputPeerIds):
-            refresh(inputPeerIds.compactMap { Int64($0.text).map(EnginePeer.Id.init) }, run: engine.refreshStoryStats)
+            let ids = inputPeerIds.compactMap { value -> EnginePeer.Id? in
+                guard let id = Int64(value.text).map(EnginePeer.Id.init), members[id]?.peer is TelegramUser else { return nil }
+                return id
+            }
+            guard ids != refreshing else { return }
+            refreshing = ids
+            origin.withPresentation { engine.refreshStoryStats(peerIds: ids) }
         case .removeMember(_, let inputPeerId, let inputFailed):
             guard let id = Int64(inputPeerId).map(EnginePeer.Id.init) else { return }
+            guard let member = members[id], canRemove(member) || (editing && member.deletable), removing.insert(id).inserted else { return }
+            let origin = origin.restricting(peerId: id)
+            let presentation = origin.beginPresentation()
+            defer { presentation.end() }
+            removal.set(removing)
             let failed = { call.send(inputFailed, []) }
-            let peer = engine.data.get(EngineItem.Peer.Peer(id: id))
             let request = (peerId.namespace == Namespaces.Peer.CloudChannel
                 ? context.peerChannelMemberCategoriesContextsManager.updateMemberBannedRights(peerId: peerId, memberId: id, bannedRights: TelegramChatBannedRights(flags: [.banReadMessages], untilDate: Int32.max))
                 : engine.peers.removePeerMember(peerId: peerId, memberId: id)) |> deliverOnMainQueue |> `catch` { _ -> Signal<Void, NoError> in
                     failed()
                     return .complete()
                 }
-            remove(id, peer: peer, request: request, failed: failed)
+            let excluding = engine.data.get(EngineItem.Peer.Peer(id: id))
+                |> deliverOnMainQueue
+                |> mapToSignal { peer -> Signal<Void, NoError> in
+                    guard let peer else {
+                        failed()
+                        return .complete()
+                    }
+                    if origin.restricting(peerId: peer.id).isExcluded {
+                        origin.scope?.exclude()
+                    }
+                    return request
+                }
+            actions.add((origin.preservingPresentation(excluding) |> deliverOnMainQueue).start(completed: { [weak self] in
+                guard let self else { return }
+                self.removing.remove(id)
+                self.removal.set(self.removing)
+            }))
         default:
             break
         }
@@ -119,31 +141,26 @@ final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrar
         storyProgress.dispose()
     }
 
-    func rows(_ views: Signal<EngineRawPeerView, NoError>, stories: @escaping (Set<EnginePeer.Id>) -> Signal<[EnginePeer.Id: EnginePeerStoryStats], NoError>, activities: Signal<[EnginePeer.Id: PeerInputActivity], NoError>) -> Signal<Value, NoError> {
-        let channelMembers = Signal<ChannelMemberListState, NoError> { [weak self] subscriber in
-            guard let self, self.peerId.namespace == Namespaces.Peer.CloudChannel else {
-                subscriber.putNext(.init(list: [], peerStoryStats: [:], loadingState: .ready(hasMore: false)))
-                subscriber.putCompletion()
-                return EmptyDisposable
-            }
-            let origin = self.origin
-            let presentation = origin.beginPresentation()
-            let (disposable, control) = self.context.peerChannelMemberCategoriesContextsManager.recent(peerId: self.peerId, updated: { state in
-                let update = origin.beginPresentation()
-                defer { update.end() }
-                subscriber.putNext(state)
+    func observe(_ request: LoomReadRequest, call: LoomCall, update: @escaping (Value) -> Void) -> () -> Void {
+        guard case .memberList = request.fields else { return {} }
+        let engine = context.engine
+        let activities = engine.peerInputActivitiesMap(peerId: peerId)
+        let channelMembers: Signal<ChannelMemberListState, NoError>
+        if peerId.namespace == Namespaces.Peer.CloudChannel {
+            channelMembers = origin.preservingPresentation(Signal { [weak self] subscriber in
+                guard let self else { return EmptyDisposable }
+                let (disposable, control) = context.peerChannelMemberCategoriesContextsManager.recent(peerId: peerId, updated: subscriber.putNext)
+                self.control = control
+                return ActionDisposable { [weak self] in
+                    self?.control = nil
+                    disposable.dispose()
+                }
             })
-            self.control = control
-            return ActionDisposable { [weak self] in
-                let cleanup = origin.beginPresentation()
-                defer { cleanup.end() }
-                self?.control = nil
-                disposable.dispose()
-                presentation.end()
-            }
+        } else {
+            channelMembers = .single(.init(list: [], peerStoryStats: [:], loadingState: .ready(hasMore: false)))
         }
 
-        let peerView = origin.preservingPresentation(views)
+        let peerView = origin.preservingPresentation(engine.loomProfileView(peerId: peerId))
             |> mapToSignal { [origin] view -> Signal<(EngineRawPeerView, [EnginePeer.Id: EnginePeerStoryStats]), NoError> in
                 if let peer = peerViewMainPeer(view), origin.restricting(peerId: peer.id).isExcluded {
                     origin.scope?.exclude()
@@ -153,27 +170,27 @@ final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrar
                 guard let cached = view.cachedData as? CachedGroupData, let participants = cached.participants else {
                     return .single((view, [:]))
                 }
-                return stories(Set(participants.participants.map(\.peerId))) |> map { (view, $0) }
+                return engine.peerStoryStats(peerIds: Set(participants.participants.map(\.peerId))) |> map { (view, $0) }
             }
 
-        let inputs = origin.preservingPresentation(combineLatest(queue: .mainQueue(), peerView, channelMembers, activities, editMode, colors))
-        return combineLatest(inputs, removal.get(), appearanceSignal)
-            |> deliverOnMainQueue
-            |> map { [weak self] input, removing, appearance in
-                let ((view, stories), channel, activities, editing, colors) = input
-                return self?.record(view, stories, channel, activities, editing, colors, removing, appearance) ?? .null
+        let participants = combineLatest(queue: .mainQueue(), peerView, channelMembers, activities, appearanceSignal)
+            |> map { [weak self] view, channel, activities, appearance in
+                self?.memberRows(view.0, view.1, channel, activities, appearance)
             }
+        let data: Signal<Value, NoError> = origin.preservingPresentation(combineLatest(participants, editMode, colors, removal.get()))
+            |> deliverOnMainQueue
+            |> map { [weak self] participants, editing, colors, removing in
+                guard let self, let participants else { return .null }
+                self.editing = editing
+                return self.record(participants, colors ?? .init(), removing)
+            }
+        return data.start(next: update).dispose
     }
 
-    private func record(_ view: EngineRawPeerView, _ stories: [EnginePeer.Id: EnginePeerStoryStats], _ channelMembers: ChannelMemberListState,
-                        _ activities: [EnginePeer.Id: PeerInputActivity], _ editing: Bool, _ colors: PeerInfoRowTheme?,
-                        _ removing: Set<EnginePeer.Id>, _ appearance: Appearance) -> Value {
-        let palette = colors ?? .init()
-        let group = peerViewMainPeer(view)
-        self.group = group
-        self.editing = editing
-        let sameAppearance = recordAppearance == appearance && self.profileTheme == colors
-        self.profileTheme = colors
+    private func memberRows(_ view: EngineRawPeerView, _ stories: [EnginePeer.Id: EnginePeerStoryStats], _ channelMembers: ChannelMemberListState,
+                            _ activities: [EnginePeer.Id: PeerInputActivity], _ appearance: Appearance) -> (Value, Int32?, Bool?) {
+        group = peerViewMainPeer(view)
+        let sameAppearance = recordAppearance == appearance
         recordAppearance = appearance
 
         var rows: [Member] = []
@@ -202,9 +219,13 @@ final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrar
             return record
         }
         members = nextMembers
-        let card = palette.cardLayout
+        return (.list(records), memberCount, membersHidden)
+    }
+
+    private func record(_ participants: (Value, Int32?, Bool?), _ palette: PeerInfoRowTheme, _ removing: Set<EnginePeer.Id>) -> Value {
+        let (rows, memberCount, membersHidden) = participants
         return .record([
-            "rows": .list(records),
+            "rows": rows,
             "now": .int(Int(Date().timeIntervalSince1970)),
             "timeDifference": .double(context.timeDifference),
             "editing": .bool(editing),
@@ -222,9 +243,6 @@ final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrar
             "secondary": .string(palette.documentHex(\.grayTextColor)),
             "border": .string(palette.documentHex(\.borderColor)),
             "accent": .string(palette.documentHex(\.accentColor)),
-            "maxWidth": card.map { .double(Double($0.maxWidth)) } ?? .null,
-            "horizontalInset": card.map { .double(Double($0.horizontalInset)) } ?? .null,
-            "radius": card.map { .double(Double($0.cornerRadius)) } ?? .null,
             "plainBackground": .bool(theme.colors.listBackground == theme.colors.background),
         ])
     }
@@ -416,31 +434,6 @@ final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrar
         }
     }
 
-    func remove(_ id: EnginePeer.Id, peer: Signal<EnginePeer?, NoError>, request: Signal<Void, NoError>, failed: @escaping () -> Void) {
-        guard let member = members[id], canRemove(member) || (editing && member.deletable), removing.insert(id).inserted else { return }
-        let origin = origin.restricting(peerId: id)
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        removal.set(removing)
-        let excluding = peer
-            |> deliverOnMainQueue
-            |> mapToSignal { peer -> Signal<Void, NoError> in
-                guard let peer else {
-                    failed()
-                    return .complete()
-                }
-                if origin.restricting(peerId: peer.id).isExcluded {
-                    origin.scope?.exclude()
-                }
-                return request
-            }
-        actions.add((origin.preservingPresentation(excluding) |> deliverOnMainQueue).start(completed: { [weak self] in
-            guard let self else { return }
-            self.removing.remove(id)
-            self.removal.set(self.removing)
-        }))
-    }
-
     private func openStory(_ id: EnginePeer.Id, screen: LoomScreenController?) {
         let view = screen?.platformView
         let key: Value = .string(String(id.toInt64()))
@@ -455,19 +448,4 @@ final class ProfileMemberList<Context: AccountContextProtocol>: LoomScreenLibrar
         context.showStories(index, analyticsContext: origin)
     }
 
-    func loadMore() {
-        guard let control else { return }
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        context.peerChannelMemberCategoriesContextsManager.loadMore(peerId: peerId, control: control)
-    }
-
-    func refresh(_ visible: [EnginePeer.Id], run: ([EnginePeer.Id]) -> Void) {
-        let ids = visible.filter { members[$0]?.peer is TelegramUser }
-        guard ids != refreshing else { return }
-        refreshing = ids
-        let presentation = origin.beginPresentation()
-        defer { presentation.end() }
-        run(ids)
-    }
 }

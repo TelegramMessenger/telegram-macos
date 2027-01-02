@@ -124,6 +124,10 @@ on escapePressed() {
     }
 }
 
+on key(name) {
+    if name == "escape" { emit("escapePressed") } else { ui.pass() }
+}
+
 on togglePeer(peerId, threadId) {
     if contains(selectedPeerIds, peerId) {
         selectedPeerIds = filter(selectedPeerIds, id => id != peerId)

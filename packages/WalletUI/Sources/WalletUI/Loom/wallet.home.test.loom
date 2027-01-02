@@ -713,6 +713,13 @@ test "the page scroll view feeds its geometry to the retry" {
     expect(state("paginationY") == min(400, max(0, state("pageScroll").contentHeight - state("pageScroll").height)))
 }
 
+test "gift ribbons prefer the model number and fall back to the tile title" {
+    expect(tileSerial(["name": "Cap #17", "gift": ["number": 42]]) == "#42")
+    expect(tileSerial(["name": "Cap #17", "gift": [:]]) == "#17")
+    expect(tileSerial(["name": "Cap", "gift": [:]]) == "")
+    expect(tileSerial(["name": "Other #17"]) == "")
+}
+
 test "gift ribbon colours match the shared palette (fixtures from the old library)" {
     expect(ribbonColors(15633307, ["saturation": 1, "tint": nil]) == ["#d4547f", "#f87a87"])
     expect(ribbonColors(2119337, ["saturation": 1, "tint": nil]) == ["#004c96", "#0240b0"])

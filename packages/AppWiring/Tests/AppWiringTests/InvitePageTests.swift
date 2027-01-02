@@ -55,7 +55,7 @@ final class InvitePageTests: WiringTestCase {
         let page = try XCTUnwrap(LoomScreens.modal("calendar.modal", context: context, state: ["peerId": owner])).screen
         var calendar: LoomRecord = [:]
         page.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 380, height: 380))
-        let read = try XCTUnwrap(LoomReadRequest(.chatCalendar, [owner, 1_700_000_000])), call = LoomCall(origin: try XCTUnwrap(page.loomView), trust: .app) { _, _ in }
+        let read = try XCTUnwrap(LoomReadRequest(.chatCalendar, [owner, 1_700_000_000])), call = LoomCall(origin: try XCTUnwrap(page.platformView), trust: .app) { _, _ in }
         XCTAssertEqual(read.operation.route, .native)
         let stop = context.loomAppData.startScoped(read, for: call) { if case let .record(value) = $0.value { calendar = value } }
         waitUntil("The days of the chat can be chosen") { calendar["canSelect"] == true }

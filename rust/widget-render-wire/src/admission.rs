@@ -235,6 +235,67 @@ pub fn admitted_message_cost(
     (cost <= MAX_MAIN_BYTES).then_some(cost)
 }
 
+pub const MAX_HELD_SIZES: usize = 64;
+
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HeldSizesWindow {
+    received: i64,
+    count: usize,
+}
+
+impl HeldSizesWindow {
+    pub fn from_raw(received: i64, count: i64) -> Option<Self> {
+        if received < 0 {
+            return None;
+        }
+        let count = usize::try_from(count).ok()?;
+        if count > MAX_HELD_SIZES || (count as i64) > received {
+            return None;
+        }
+        Some(Self { received, count })
+    }
+
+    pub fn to_raw(&self) -> (i64, i64) {
+        (self.received, self.count as i64)
+    }
+
+    pub fn hold_size(&mut self) -> Option<bool> {
+        let next = self.received.checked_add(1)?;
+        self.received = next;
+        if self.count == MAX_HELD_SIZES {
+            Some(true)
+        } else {
+            self.count += 1;
+            Some(false)
+        }
+    }
+
+    pub fn release_sizes(&mut self, through: i64) -> usize {
+        if self.count == 0 {
+            return 0;
+        }
+        let first = self.received - (self.count as i64) + 1;
+        if through < first {
+            return 0;
+        }
+        let release = if through >= self.received {
+            self.count
+        } else {
+            (through - first + 1) as usize
+        };
+        self.count -= release;
+        release
+    }
+
+    pub fn len(&self) -> usize {
+        self.count
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.count == 0
+    }
+}
+
 pub struct HeldSizes<T> {
     received: i64,
     sizes: VecDeque<(i64, T)>,
@@ -254,7 +315,7 @@ impl<T> HeldSizes<T> {
 
     pub fn hold_size(&mut self, message: T) -> Result<(), T> {
         let Some(next) = self.received.checked_add(1) else { return Err(message) };
-        if self.sizes.len() == 64 {
+        if self.sizes.len() == MAX_HELD_SIZES {
             self.sizes.pop_front();
         } else if self.sizes.try_reserve(1).is_err() {
             return Err(message);

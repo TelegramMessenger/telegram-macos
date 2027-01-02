@@ -5,7 +5,7 @@ import XCTest
 import LoomTelegram
 
 final class GlassTests: WindowTestCase {
-    private func makeView(_ source: String) throws -> LoomView {
+    private func makeView(_ source: String) throws -> any LoomPageView {
         try mountTestView(testView(source, 300, 200), windows: &windows)
     }
 
@@ -30,7 +30,7 @@ final class GlassTests: WindowTestCase {
             XCTAssertEqual(radii, [20])
         }
         view.setAndUpdate("w", .int(200))
-        view.rustPage?.flushPendingSync()
+        view.updateNow()
         XCTAssertEqual(glass.root.bounds.size, CGSize(width: 200, height: 40))
         let metrics = LoomGlassMetrics.metrics(CGSize(width: 200, height: 40))
         XCTAssertEqual(metrics.bleed, 14, accuracy: 0.001)
@@ -78,14 +78,14 @@ final class GlassTests: WindowTestCase {
     }
 
     func testGlassIsPooledAndFreed() throws {
-        weak var weakView: LoomView?
+        weak var weakView: (any LoomPageView)?
         weak var weakGlass: LoomGlass?
         try autoreleasepool {
             let view = try makeView("state on = true\nVStack { if on { ZStack {}.frame(width: 80, height: 32).glass().id(\"g\") } }")
             let e = try XCTUnwrap(element(view, withId: "g"))
             let glass = try XCTUnwrap((view.glassLayer(id: e.style.id))?.surface?.glass)
             view.setAndUpdate("on", .bool(false))
-            view.rustPage?.flushPendingSync()
+            view.updateNow()
             XCTAssertNil(glass.root.superlayer)
             weakView = view
             weakGlass = glass

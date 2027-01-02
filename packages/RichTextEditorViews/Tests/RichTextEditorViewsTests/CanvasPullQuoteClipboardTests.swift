@@ -127,11 +127,11 @@ final class CanvasPullQuoteClipboardTests: AppKitTestCase {
         XCTAssertNil(pb.richFragment)
         let quote = try XCTUnwrap(c.boxes.first as? PullQuoteBox)
         XCTAssertEqual(quote.authorLength, 0)
-        XCTAssertEqual(quote.textLayout.attributedString.string, "Quoted words")
+        XCTAssertEqual(quote.layout.attributedString.string, "Quoted words")
         c.setCaret(global: quote.authorRegionStart)
         c.pasteFromPasteboard()
         XCTAssertEqual(quote.authorLayout.attributedString.string, "Ada Lovelace")
-        XCTAssertEqual(quote.textLayout.attributedString.string, "Quoted words")
+        XCTAssertEqual(quote.layout.attributedString.string, "Quoted words")
     }
 
     func test_emptyPartsAndUTF16AndNestedAndCrossBlock() throws {

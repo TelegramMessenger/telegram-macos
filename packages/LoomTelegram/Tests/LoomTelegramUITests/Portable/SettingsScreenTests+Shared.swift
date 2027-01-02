@@ -21,8 +21,8 @@ final class SettingsScreenTests: WindowTestCase {
         """#, prelude: LoomPrelude.telegram)
     }
 
-    func rect(_ view: LoomView, _ id: String) throws -> CGRect {
-        view.rect(of: try XCTUnwrap(view.element(id: id)))
+    func rect(_ view: any LoomPageView, _ id: String) throws -> CGRect {
+        view.rect(of: try XCTUnwrap(view.element(withId: id)))
     }
 
     func testColumnCanShareAScrollWithFullWidthRows() throws {
@@ -37,7 +37,7 @@ final class SettingsScreenTests: WindowTestCase {
             }.fillWidth()
         }.background(.background).fillHeight()
         """
-        let view = LoomView(document: try LoomCompiler.compile(source, prelude: LoomPrelude.telegram), frame: CGRect(x: 0, y: 0, width: 936, height: 300))
+        let view = LoomPlatformView.openPage(document: try LoomCompiler.compile(source, prelude: LoomPrelude.telegram), frame: CGRect(x: 0, y: 0, width: 936, height: 300))
         view.updateNow()
         let above = try rect(view, "above")
         let below = try rect(view, "below")
@@ -48,13 +48,13 @@ final class SettingsScreenTests: WindowTestCase {
     }
 
     func testPlainScreenKeepsItsFullWidthRows() throws {
-        let view = LoomView(document: try document("Screen"), frame: CGRect(x: 0, y: 0, width: 937, height: 300))
+        let view = LoomPlatformView.openPage(document: try document("Screen"), frame: CGRect(x: 0, y: 0, width: 937, height: 300))
         view.updateNow()
         let row = try rect(view, "power")
         XCTAssertEqual(row.minX, 20)
         XCTAssertEqual(row.width, 897)
         XCTAssertEqual(try rect(view, "heading").minX, 0)
         XCTAssertEqual(try rect(view, "footer").minX, 0)
-        XCTAssertEqual(view.rect(of: try XCTUnwrap(view.firstScroll())), view.bounds)
+        XCTAssertEqual(view.rect(of: try XCTUnwrap(view.elements(where: { $0.kind == .scroll }).first)), view.bounds)
     }
 }

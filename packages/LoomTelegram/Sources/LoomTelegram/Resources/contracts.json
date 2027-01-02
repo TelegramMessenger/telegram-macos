@@ -3059,6 +3059,13 @@
       "events": {"galleryDismiss": [0], "galleryClose": [0], "galleryAuthor": [0], "galleryDate": [0], "galleryHover": [2], "galleryTool": [1]}, "ids": ["background", "close", "photo", "name", "date", "zoomOut", "zoomIn", "rotate", "fastSave", "share", "more"], "roles": ["button"], "sizes": {},
       "sample": "author: [\"heading\": \"2 of 4\", \"headingWidth\": 320, \"name\": \"Ada Lovelace\", \"title\": \"Ada Lovelace\", \"avatar\": \"\", \"date\": \"12 March 2026 at 10:41\", \"dateLink\": true], tools: [\"zoom\": true, \"zoomIn\": true, \"zoomOut\": true, \"rotate\": true, \"save\": true, \"share\": true, \"more\": true]"
     },
+    "SavedNotice": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "The notice that a photo, video or file was saved: text runs whose links emit link(url), under a check.",
+      "parameters": ["spans"],
+      "events": {"link": [1]}, "ids": [], "roles": [], "sizes": {},
+      "sample": "spans: [[\"text\": \"Photo saved\"]]"
+    },
     "MediaPlate": {
       "family": "media", "version": 1, "protected": false,
       "summary": "A plate under chrome over media or a media list card around caller content: a dark overlay kind (none, clear, dim, badge, strong, solid, black, light, or caption for the media viewer's caption box) or a data fill, with a corner radius in points, optionally continuous.",
@@ -3694,6 +3701,20 @@
       "allowedValues": {"state": ["idle", "paused", "playing"]},
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "artwork: nil, state: .playing"
+    },
+    "MediaTileCheck": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "The selection circle over a photo or a video of a media grid. The page places it 5 points from a corner of the tile. With `small` it stands over the picture of a row.",
+      "parameters": ["selected", "small"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "selected: true"
+    },
+    "MediaTileShade": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "The tint over a selected photo or video of a media grid. With `small` it covers the picture of a row, whose corners have `radius`.",
+      "parameters": ["width", "height", "radius", "small"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "width: 120, height: 120"
     },
     "MediaTileDuration": {
       "family": "media", "version": 1, "protected": false,
@@ -5561,8 +5582,8 @@
     },
     "MessageMark": {
       "family": "chat", "version": 1, "protected": false,
-      "summary": "A small mark image in a drawn message (chrome marks of voice and music rows).",
-      "parameters": ["m", "motion"],
+      "summary": "A small mark image in a drawn message (chrome marks of voice and music rows). selected is true while the message is selected in selection mode.",
+      "parameters": ["m", "motion", "selected = false"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "m: nil, motion: nil"
     },
@@ -5579,6 +5600,13 @@
       "parameters": ["spans", "x", "y", "motion", "selected = false", "out = false"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "spans: nil, x: nil, y: nil, motion: nil"
+    },
+    "MessageTick": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "One tick of an outgoing drawn message bubble: sent, or read. selected is true while the message is selected in selection mode, so a skin may change the ink.",
+      "parameters": ["name", "width", "height", "selected = false"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "name: \"\", width: 13, height: 9"
     },
     "RichImage": {
       "family": "chat", "version": 1, "protected": false,
@@ -6163,8 +6191,8 @@
     },
     "ProfileLinkRow": {
       "family": "profile", "version": 1, "protected": false,
-      "summary": "A shared link in the profile directory. The caller supplies selection, thumbnail and text and handles clicks and menus.",
-      "parameters": [],
+      "summary": "A shared link in the profile directory. The caller supplies selection, thumbnail and text and handles clicks and menus. `divided` is false for the first link of a day.",
+      "parameters": ["divided"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": ""
     },

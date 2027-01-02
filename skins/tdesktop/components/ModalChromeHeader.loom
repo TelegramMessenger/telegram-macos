@@ -15,6 +15,22 @@ component ModalChromeHeader(header, height, titleOpacity) {
     let showClose = menuBeside || (!actions && (leftClose || rightClose))
     ZStack(alignment: .topLeading) {
         Rect().frame(height: titleOnly ? height : barHeight).fillWidth().background(header.surface == "wallet" ? "#f1f1f1|#1a334f" : actions || titleOnly ? "card" : "modalContainer").cornerRadius(topLeading: corner, topTrailing: corner, bottomLeading: 0, bottomTrailing: 0).opacity(titleOpacity).onTap {}.accessibility(role: "none")
+        if header.selection == true {
+            HStack(spacing: 0, alignment: .center) {
+                IconAction(variant: .sheet, image: "icon.glassClose", size: 40)
+                    .onTap { emit("headerButton", "left") }.accessibility(header.left.label, role: "button").id("modal.left").margin(leading: 6, trailing: 2)
+                Text(header.title).font(size: 16, weight: "semibold").color("boxTitle").lineLimit(1).contentTransition("textMorph").fillWidth(alignment: .leading).accessibility(role: "staticTextValue").id("modal.title")
+                for side in ["second", "right"] key side {
+                    if header[side] != nil {
+                        Button {
+                            Image(side == "second" ? "td_menu_forward" : "td_menu_delete").tint("#999999|#737E87").hoverTint("#8A8A8A|#DCDCDC").contentMode("fit").frame(width: 24, height: 24).accessibility(role: "none")
+                        }.justify(.center).pixelCenter("round").frame(width: 40, height: 40).cornerRadius(20).ripple("track").pressScale(1).pressOpacity(1)
+                            .onTap { emit("headerButton", side) }.accessibility(header[side].label, role: "button").id("modal." + side).margin(leading: 3, trailing: 2)
+                    }
+                }
+                Spacer().frame(width: 6)
+            }.frame(height: barHeight).fillWidth()
+        } else {
         HStack(spacing: 0, alignment: .center) {
             if back {
                 Button {
@@ -32,7 +48,7 @@ component ModalChromeHeader(header, height, titleOpacity) {
             }.justify(.start).pixelCenter("round").fillWidth()
             if giftMenu || header.surface == "wallet" && header.right != nil && !rightClose {
                 Button {
-                    HeaderGlyph(variant: .action, id: "menu", icon: "", width: 32, height: 32)
+                    HeaderGlyph(variant: .action, id: "boxMenu", icon: "", width: 32, height: 32)
                 }.justify(.center).frame(width: 42, height: 42).cornerRadius(21).ripple("track")
                     .onTap { emit("headerButton", "right") }.accessibility(label: header.right.label).id("modal.right")
             } else if header.right != nil && !rightClose {
@@ -57,6 +73,7 @@ component ModalChromeHeader(header, height, titleOpacity) {
                 Rect().frame(width: 24, height: 1).opacity(0).accessibility(role: "none")
             }
         }.pixelCenter("round").frame(height: barHeight).fillWidth()
+        }
     }.frame(height: height).fillWidth().cornerRadius(topLeading: corner, topTrailing: corner, bottomLeading: 0, bottomTrailing: 0).clip()
         .keyframes(x: positions, duration: 0.24, curve: "linear", restart: header.restart ?? 0)
         .transition(distance == 0 ? "|" : "|slideRight/0.24/easeOut").id("modal.header")

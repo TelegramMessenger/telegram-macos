@@ -61,9 +61,9 @@ final class ChatDrawnRowRightToLeftScene {
     static let rowSize = CGSize(width: 400, height: 200)
 
     final class Mounted {
-        let view: LoomView, window: TestWindow, images: ChatLoomBubbleImages
-        init(view: LoomView, window: TestWindow, images: ChatLoomBubbleImages) { self.view = view; self.window = window; self.images = images }
-        func rect(_ id: String) throws -> CGRect { view.rect(of: try XCTUnwrap(view.element(id: id), id)) }
+        let view: any LoomPageView, window: TestWindow, images: ChatLoomBubbleImages
+        init(view: any LoomPageView, window: TestWindow, images: ChatLoomBubbleImages) { self.view = view; self.window = window; self.images = images }
+        func rect(_ id: String) throws -> CGRect { view.rect(of: try XCTUnwrap(view.element(withId: id), id)) }
         deinit { window.close() }
     }
 
@@ -77,7 +77,7 @@ final class ChatDrawnRowRightToLeftScene {
             }.frame(height: \(Int(rowSize.height))).fillWidth().offset(x: dx)
         }.frame(height: \(Int(rowSize.height))).fillWidth().id("m1")
         """
-        let view = LoomView(document: try LoomCompiler.compile(source), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: state, frame: CGRect(origin: .zero, size: rowSize), trust: .app, startsSources: false)
+        let view = LoomPlatformView.openPage(document: try LoomCompiler.compile(source), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: state, frame: CGRect(origin: .zero, size: rowSize), trust: .app, startsSources: false)
         view.userInterfaceLayoutDirection = rightToLeft ? .rightToLeft : .leftToRight
         view.structuralAnimation = 0; view.updateNow()
         let window = UITestBootstrap.window(size: rowSize, deferred: false)

@@ -136,7 +136,7 @@ final class SidebarUITests: XCTestCase {
         let screen = try LoomScreenController(.bundled(id: "sidebar.folders", bundle: .module), environment: LoomUIEnvironment { context }, hostTextRegistry: LoomHostText())
         let session = screen.hostObject("foldersSidebar") { LeftSidebarSession(environment: navigation) }
         screen._frameRect = CGRect(x: 0, y: 0, width: 80, height: 700); screen.loadViewIfNeeded()
-        let view = try XCTUnwrap(screen.loomView)
+        let view = try XCTUnwrap(screen.platformView)
         func show(_ tabs: [ChatListFilter], selected: Int32) {
             session.state = SidebarState(tabs: tabs, selectedFilterId: selected)
             let rows: [Value] = tabs.map { ["id": .string(String($0.folderId)), "title": "Folder", "icon": "", "all": .bool($0.isAllChats), "iw": 36, "ih": 30, "unread": 0] }

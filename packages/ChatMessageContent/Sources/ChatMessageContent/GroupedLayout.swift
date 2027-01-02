@@ -48,7 +48,7 @@ public class GroupedLayout {
             let sizes = messages.map { ChatLayoutUtils.contentSize(for: $0.media[0], with: 320) }
             let grid = ChatAlbumGrid(sizes: sizes, maxSize: maxSize, spacing: spacing, preview: preview, scale: System.backingScale)
             for (message, cell) in zip(messages, grid.cells) {
-                layouts[message.id] = CellLayout(frame: cell.layoutFrame, position: cell.positionFlags)
+                layouts[message.id] = CellLayout(frame: cell.layoutFrame, position: cell.corners)
             }
             dimensions = grid.size
         case .files:

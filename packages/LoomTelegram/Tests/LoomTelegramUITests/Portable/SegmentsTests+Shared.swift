@@ -3,9 +3,9 @@ import XCTest
 @testable import LoomUI
 
 final class SegmentsTests: XCTestCase {
-    func view(_ source: String, width: CGFloat = 640) throws -> LoomView {
+    func view(_ source: String, width: CGFloat = 640) throws -> any LoomPageView {
         let v = try drawnTestView(source, width)
-        _ = v.layoutPage(in: v.bounds.size)
+        v.updateNow()
         return v
     }
 
@@ -16,7 +16,7 @@ final class SegmentsTests: XCTestCase {
         """
         for (width, stacked) in [(640.0, false), (420.0, true), (434.0, false), (433.0, true)] {
             let v = try view(source, width: CGFloat(width))
-            let row = try XCTUnwrap(v.element(id: "bots"))
+            let row = try XCTUnwrap(v.element(withId: "bots"))
             XCTAssertEqual(row.fitsChoice, stacked ? 1 : 0, "width \(width)")
         }
     }

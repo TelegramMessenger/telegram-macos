@@ -269,6 +269,10 @@ on prepared(height) {
 on restore(mode, language, emoji, reference) {
     data["hasAlwaysUse"] = true
     data["alwaysUse"] = mode != ""
+    if revision > 0 {
+        lastSaved = mode == "" ? nil : [mode, language ?? "", reference == nil ? "" : "restored", emoji]
+        return
+    }
     if mode != "" {
         data["mode"] = mode
         data["emojify"] = emoji

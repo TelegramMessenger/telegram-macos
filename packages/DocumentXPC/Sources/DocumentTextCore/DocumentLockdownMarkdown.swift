@@ -6,14 +6,10 @@ public enum DocumentLockdownMarkdown {
     public static func sanitize(_ markdown: String, labels: DocumentMarkdownLockdown) -> String? {
         guard labels.isValid, markdown.utf16.count <= DocumentTextPolicy.maximumTextUnits else { return nil }
         var input: [UInt8] = []
-        func append(_ value: String) {
-            input.append(littleEndian: UInt32(value.utf8.count))
-            input.append(contentsOf: value.utf8)
-        }
         input.reserveCapacity(markdown.utf8.count + labels.imageWithAlt.utf8.count + labels.image.utf8.count + 12)
-        append(labels.imageWithAlt)
-        append(labels.image)
-        append(markdown)
+        input.append(counted: labels.imageWithAlt.utf8)
+        input.append(counted: labels.image.utf8)
+        input.append(counted: markdown.utf8)
         for _ in 0...2 {
             guard let raw = bytes(telegram_document_text_inline(16, input, input.count)) else { return nil }
             var reader = TelegramRustReader(raw)
@@ -26,7 +22,7 @@ public enum DocumentLockdownMarkdown {
                     input.append(counted: address)
                     if let name = host(String(decoding: address, as: UTF8.self)) {
                         input.append(1)
-                        append(name)
+                        input.append(counted: name.utf8)
                     } else {
                         input.append(0)
                     }

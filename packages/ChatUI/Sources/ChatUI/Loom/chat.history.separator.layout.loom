@@ -24,11 +24,12 @@ func serviceWidth(w, row, m) {
     return ["text": width, "reactions": min(m.serviceReactionWidth, width), "pill": row.bubbled || row.wallet]
 }
 
-let similarGap = 6
-let similarHeight = 146
+func similarCard() = similarChannelsLayout == 1
+let similarGap = similarChannelsLayout == 1 ? 12 : 6
+let similarHeight = similarChannelsLayout == 1 ? 128 : 146
 
 func similarFrame(tiles, column, y, offset) {
-    let width = min(max(200, tiles * 80 + 20), column - 40)
+    let width = similarCard() ? min(max(200, tiles * 66 + 16), 424, column - 40) : min(max(200, tiles * 80 + 20), column - 40)
     return frame(round((column - width) / 2) + offset, y, width, similarHeight)
 }
 

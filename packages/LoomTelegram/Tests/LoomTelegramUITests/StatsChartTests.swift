@@ -5,7 +5,7 @@ import XCTest
 import LoomTelegram
 
 final class StatsChartTests: WindowTestCase {
-    private func makeView(_ charts: [Value]) throws -> LoomView {
+    private func makeView(_ charts: [Value]) throws -> any LoomPageView {
         let source = """
         state charts = []
         Screen {
@@ -19,7 +19,7 @@ final class StatsChartTests: WindowTestCase {
         """
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
         let frame = CGRect(x: 0, y: 0, width: 600, height: 1200)
-        let view = LoomView(document: doc, initialState: ["charts": .list(charts)], frame: frame)
+        let view = LoomPlatformView.openPage(document: doc, initialState: ["charts": .list(charts)], frame: frame)
         view.media = { _, _ in
             XCTFail("A statistics chart requested a native control")
             return nil
@@ -40,8 +40,8 @@ final class StatsChartTests: WindowTestCase {
 
     func testChartUsesLayerRenderingAndLegacyCardInsets() throws {
         let view = try makeView([chart("growth")])
-        let plot = try XCTUnwrap(view.element(id: "growth#1"))
-        let card = try XCTUnwrap(view.element(id: "growth"))
+        let plot = try XCTUnwrap(view.element(withId: "growth#1"))
+        let card = try XCTUnwrap(view.element(withId: "growth"))
         XCTAssertNotNil(chartLayer(view, "growth#1", .chart))
         XCTAssertEqual(view.rect(of: plot).size, CGSize(width: 532, height: 250))
         XCTAssertEqual(view.rect(of: card).height, 362)
@@ -50,14 +50,14 @@ final class StatsChartTests: WindowTestCase {
 
     func testSkeletonHandoffKeepsTheNextChartInPlace() throws {
         let view = try makeView([chart("growth", state: "skeleton"), chart("hours")])
-        let next = try XCTUnwrap(view.element(id: "hours#1"))
+        let next = try XCTUnwrap(view.element(withId: "hours#1"))
         let frame = view.rect(of: next)
-        let skeleton = try XCTUnwrap(view.element(id: "growth#1"))
+        let skeleton = try XCTUnwrap(view.element(withId: "growth#1"))
         XCTAssertEqual(view.rect(of: skeleton).height, 338)
 
         view.setAndUpdate("charts", .list([chart("growth", revision: 2), chart("hours")]))
         XCTAssertNotNil(chartLayer(view, "growth#2", .chart))
-        XCTAssertTrue(view.element(id: "hours#1") === next)
+        XCTAssertTrue(view.element(withId: "hours#1") === next)
         XCTAssertEqual(view.rect(of: next), frame)
     }
 
@@ -71,7 +71,7 @@ final class StatsChartTests: WindowTestCase {
             "series": [["id": "y0", "name": "Revenue", "color": "#3497ED", "values": .list((0..<120).map { .double(Double($0)) })]],
         ]
         let view = try makeView([rawChart])
-        let plot = try XCTUnwrap(view.element(id: "revenue#1"))
+        let plot = try XCTUnwrap(view.element(withId: "revenue#1"))
         guard case let .record(options) = plot.style.chartOptions else { return XCTFail() }
         XCTAssertEqual(plot.style.chartType, "stackedBars")
         XCTAssertEqual(options["currency"]?.asString, "TON")

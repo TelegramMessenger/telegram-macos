@@ -9,7 +9,7 @@ import LoomApp
 import InlineText
 
 extension PeerInfoLoomRowsItem {
-    func makeRecord(scale: CGFloat = System.backingScale) -> Value {
+    func record(scale: CGFloat = System.backingScale) -> Value {
         links = []
         let values = rows.enumerated().map { index, item -> Value in
             var targets: [Any] = []
@@ -116,40 +116,15 @@ extension PeerInfoLoomRowsItem {
         return .record(record)
     }
 
-    static func codeBlocks(_ segments: [PeerInfoTextSegment]) -> [(range: NSRange, language: String)] {
-        var blocks: [(range: NSRange, language: String)] = []
-        var location = 0
-        var previous: String?
-        for segment in segments {
-            let length = segment.text.utf16.count
-            if let language = segment.codeLanguage {
-                if previous == language, let last = blocks.last, NSMaxRange(last.range) == location {
-                    blocks[blocks.count - 1].range.length += length
-                } else {
-                    blocks.append((NSRange(location: location, length: length), language))
-                }
-            }
-            previous = segment.codeLanguage
-            location += length
-        }
-        return blocks
-    }
-
     static func spans(_ segments: [PeerInfoTextSegment], row: Int, links: inout [Any], richText: Bool = false, prefix: String = "") -> [Value] {
         var out: [Value] = []
-        let codeBlocks = richText ? Self.codeBlocks(segments) : []
-        var location = 0
         for segment in segments {
-            defer { location += segment.text.utf16.count }
             var span: [String: Value] = ["text": .string(segment.text)]
             if let color = segment.color {
                 span["color"] = .string(hex(color))
             }
             if richText {
                 span.merge(richTextFields(segment)) { _, value in value }
-                if let block = codeBlocks.firstIndex(where: { NSLocationInRange(location, $0.range) }) {
-                    span["pre"] = .record(["index": .int(block), "language": .string(codeBlocks[block].language)])
-                }
             }
             if let link = segment.link {
                 span["link"] = .string(prefix + "\(row):\(links.count)")
@@ -162,6 +137,9 @@ extension PeerInfoLoomRowsItem {
 
     private static func richTextFields(_ segment: PeerInfoTextSegment) -> [String: Value] {
         var span: [String: Value] = [:]
+        if let block = segment.codeBlock {
+            span["pre"] = .record(["index": .int(block.index), "language": .string(block.language)])
+        }
         if let font = segment.font {
             let size = font.pointSize
             let code = font == .code(size)

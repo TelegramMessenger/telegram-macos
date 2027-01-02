@@ -237,7 +237,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
         }
         timecodeSink.handler = { [weak self] timecode in
             guard let self, !self.cellParameters.isEmpty else { return }
-            self.cellParameters[0].set_timeCodeInitializer(timecode)
+            self.cellParameters[0].pendingTimecode = timecode
             self.openMedia(at: 0)
         }
     }
@@ -506,7 +506,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
         let cell = grid?.cells[index]
         return (message: message, media: Self.visualMedia(message) ?? message.media[0],
                      frame: cell?.layoutFrame.offsetBy(dx: geometry.media.minX, dy: geometry.media.minY) ?? geometry.media,
-                     position: mediaPosition(cell?.positionFlags), parameters: cellParameters[index])
+                     position: mediaPosition(cell?.corners), parameters: cellParameters[index])
     }
 
     var widgetCorners: LoomImageOptions {
@@ -534,7 +534,7 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
         let playbackTime = message.attributes.compactMap {
             ($0 as? DerivedDataMessageAttribute)?.data["mps"]?.get(MediaPlaybackStoredState.self)?.timestamp
         }.last
-        parameters.set_timeCodeInitializer(playbackTime.map { Double(Int32($0)) })
+        parameters.pendingTimecode = playbackTime.map { Double(Int32($0)) }
         return parameters
     }
 

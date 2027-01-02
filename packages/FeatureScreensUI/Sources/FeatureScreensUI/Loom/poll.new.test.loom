@@ -265,6 +265,38 @@ test "a poll limited by country is sent only with a country" {
     expectCall("messages.rewritePoll", count: 1)
 }
 
+test "a lower country limit applies to Send and a pending poll rewrite" {
+    scenario("channelMultiple")
+    set(question: "Which day?", options: [["id": "opt_1", "text": "Monday"], ["id": "opt_2", "text": "Friday"]], countriesLimit: 2)
+    handle("countriesPicked", args: [[["id": "FR", "name": "France"], ["id": "IT", "name": "Italy"]]])
+    handle("primary")
+    expectCall("messages.rewritePoll", count: 1)
+    set(countriesLimit: 1)
+    handle("rewriteFinished", args: [nil])
+    expectCall("messages.sendPoll", count: 0)
+    handle("primary")
+    handle("primary")
+    expectCall("messages.rewritePoll", count: 1)
+    expectCall("messages.sendPoll", count: 0)
+    expectCall("ui.shake", args: ["allowedCountries"], count: 3)
+    expect(pollDraft().countries == ["FR", "IT"])
+    handle("countriesPicked", args: [[["id": "IT", "name": "Italy"]]])
+    handle("primary")
+    handle("rewriteFinished", args: [nil])
+    expectCall("messages.sendPoll", count: 1)
+}
+
+test "a disabled country restriction ignores the lower limit" {
+    scenario("channelMultiple")
+    set(question: "Which day?", options: [["id": "opt_1", "text": "Monday"], ["id": "opt_2", "text": "Friday"]], countriesLimit: 1)
+    handle("countriesPicked", args: [[["id": "FR"], ["id": "IT"]]])
+    handle("toggleLimitByCountry")
+    handle("primary")
+    handle("rewriteFinished", args: [nil])
+    expectCall("messages.sendPoll", count: 1)
+    expect(pollDraft().countries == [])
+}
+
 test "a poll takes as many countries as Telegram allows" {
     scenario("channelMultiple")
     tap("allowedCountries")

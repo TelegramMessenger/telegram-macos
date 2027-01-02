@@ -309,7 +309,7 @@ public extension LoomPageView {
         let owner = LoomScreenController.owner(of: self), own = owner.map { $0.overridden($0.environment.context) } ?? context, dark = own.theme.isDark && !PresentationTheme.current.colors.isDark
         let window = presentation.event.hostWindow ?? presentation.view.hostWindow, glass = Platform.current.glass.enabled && buttonFrame != nil
         let (presenter, measuredWidth) = LoomMenuDocument.presenter(entries, document: document, context: options?.context ?? (dark ? own : context), options: options ?? LoomMenuOptions(), dark: dark, over: window) { [images = self.images ?? owner?.images] document, context, state in
-            LoomView.openPage(id: "ui.menu", document: document, context: context, initialState: state, images: options?.images ?? images, media: media, trust: .app)
+            LoomPlatformView.openPage(id: "ui.menu", document: document, context: context, initialState: state, images: options?.images ?? images, media: media, trust: .app)
         }
         var trigger = presentation.event
         if let frame = buttonFrame ?? position["trailingAnchor"]?.asString.flatMap({ source.pageRect(id: $0) }), let window = source.window as? HandlerWindow {

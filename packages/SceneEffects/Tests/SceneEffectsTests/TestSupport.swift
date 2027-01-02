@@ -40,7 +40,7 @@ func dissolveImage(_ width: Int, _ height: Int, title: Int = 0) throws -> CGImag
     return try XCTUnwrap(context.makeImage())
 }
 
-extension LoomView {
+extension LoomPageView {
     private func stageLayer(_ id: String) throws -> CALayer { try XCTUnwrap(element(id: id)?.renderObject as? CALayer, id) }
 
     func stageFrame(_ id: String) throws -> CGRect {
@@ -107,7 +107,7 @@ func dissolveImage(_ width: Int, _ height: Int) throws -> LoomPixelImage {
     return try XCTUnwrap(drawing.image())
 }
 
-extension LoomView {
+extension LoomPageView {
     private func stageElement(_ id: String) throws -> Element { try XCTUnwrap(element(id: id), id) }
 
     func stageFrame(_ id: String) throws -> CGRect { rect(of: try stageElement(id)) }
