@@ -128,3 +128,32 @@ fn ascii_pairs_next_to_accented_letters() {
     assert!(is_same(text, "ab\r\néx"));
     assert_eq!(telegram_characters::composed(text), "ab\r\néx");
 }
+
+#[test]
+fn precomposed_nfc_text_is_borrowed_without_changing_edge_cases() {
+    use std::borrow::Cow;
+    for text in [
+        "Привет, мир!",
+        "Café naïve résumé über Ångström ёжик йод!",
+        "안녕하세요 반갑습니다",
+        "Tiếng Việt ế ệ ộ ử",
+    ] {
+        assert!(matches!(telegram_characters::composed(text), Cow::Borrowed(_)), "{text:?}");
+        assert_eq!(telegram_characters::composed(text).as_ref(), text);
+    }
+    for (input, expected) in [
+        ("\u{1100}\u{1161}", "가"),
+        ("\u{AC00}\u{11A8}", "각"),
+        ("\u{212B}", "Å"),
+        ("\u{0344}", "\u{0308}\u{0301}"),
+        ("e\u{301}", "é"),
+        ("é\u{308}", "é\u{308}"),
+        ("e\u{301}\u{327}", "ȩ\u{301}"),
+        ("e\u{327}\u{301}", "ȩ\u{301}"),
+        ("e\u{E0100}", "e\u{E0100}"),
+        ("e\u{E0020}", "e\u{E0020}"),
+        ("Привет e\u{301} 끝", "Привет é 끝"),
+    ] {
+        assert_eq!(telegram_characters::composed(input).as_ref(), expected, "{input:?}");
+    }
+}

@@ -192,7 +192,35 @@ pub fn extends_the_last(character: char) -> bool {
     property(character) == Property::Extend
 }
 
+static COMBINING_SMALL: [u8; 0x70] = {
+    let mut classes = [0; 0x70];
+    let mut index = 0;
+    while index < RANGES.len() {
+        let (mut value, last, _, class) = RANGES[index];
+        if value < 0x370 && last >= 0x300 && class != 0 {
+            if value < 0x300 {
+                value = 0x300;
+            }
+            while value <= last && value < 0x370 {
+                classes[(value - 0x300) as usize] = class;
+                value += 1;
+            }
+        }
+        index += 1;
+    }
+    classes
+};
+
 #[inline]
 pub fn combining_class(character: char) -> u8 {
-    if is_plain(character) || matches!(character, '\u{AC00}'..='\u{D7A3}') { 0 } else { find(character).1 }
+    let value = u32::from(character);
+    if value < 0x300 {
+        0
+    } else if value < 0x370 {
+        COMBINING_SMALL[(value - 0x300) as usize]
+    } else if is_plain(character) || matches!(character, '\u{AC00}'..='\u{D7A3}') {
+        0
+    } else {
+        find(character).1
+    }
 }
