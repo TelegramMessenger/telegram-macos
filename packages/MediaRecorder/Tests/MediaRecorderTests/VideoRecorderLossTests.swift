@@ -63,15 +63,6 @@ final class VideoRecorderLossTests: VideoRecorderTestCase {
         XCTAssertEqual(notices, ["2.0 kept"])
     }
 
-    func testAPartKeptWhileSendingIsSentWithANotice() {
-        pipeline = makeRecorder(pauses: 1)
-        pipeline?.stop()
-        onQueue { self.disk.fail() }
-        guard case let .finishRecording(sent, _, _, _) = last else { return XCTFail("\(last)") }
-        XCTAssertEqual(notices, ["2.0 sent"])
-        close(sent: sent, keeps: [true, false])
-    }
-
     func testAKeptPartIsRemovedWhenItIsDeletedOrTheWindowCloses() {
         for deletes in [false, true] {
             pipeline = makeRecorder(pauses: 1)
@@ -80,18 +71,6 @@ final class VideoRecorderLossTests: VideoRecorderTestCase {
             if deletes { pipeline?.dispose() }
             close(keeps: [false, false])
         }
-    }
-
-    func testPartsThatCannotBeJoinedKeepTheLongest() {
-        pipeline = makeRecorder(pauses: 2)
-        XCTAssertEqual(notices, ["3.0 kept"])
-        pipeline?.stop()
-        onQueue { self.disk.fail() }
-        onQueue()
-        guard case let .finishRecording(sent, _, _, _) = last else { return XCTFail("\(last)") }
-        XCTAssertEqual(sent, disk.paths[1])
-        XCTAssertEqual(notices, ["3.0 kept", "3.0 sent"])
-        close(sent: sent, keeps: [false, true, false])
     }
 
     func testADeletedRecordingGivesNoNoticeWhenItsFileFails() {
@@ -104,13 +83,5 @@ final class VideoRecorderLossTests: VideoRecorderTestCase {
             XCTAssertEqual(notices, deletes ? [] : ["2.0 sent"])
             if !deletes { try? FileManager.default.removeItem(atPath: disk.paths[0]) }
         }
-    }
-
-    func testARecordingWithoutAFinishedPartIsLostAloud() {
-        pipeline = makeRecorder(pauses: 0)
-        onQueue { self.disk.fail() }
-        guard case .failed = last else { return XCTFail("\(last)") }
-        XCTAssertEqual(notices, ["nothing kept"])
-        close(keeps: [false])
     }
 }

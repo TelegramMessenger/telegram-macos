@@ -122,7 +122,7 @@
   "packages/MediaPlayerCore:sources": 3498,
   "packages/MediaPlayerCore:tests": 3769,
   "packages/MediaRecorder:sources": 1728,
-  "packages/MediaRecorder:tests": 1746,
+  "packages/MediaRecorder:tests": 1668,
   "packages/NewsUI:sources": 13272,
   "packages/NewsUI:tests": 2918,
   "packages/OnDeviceSpeech:sources": 2779,
