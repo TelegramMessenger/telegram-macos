@@ -18,11 +18,9 @@ package struct StoryCollageFraming: Codable, Equatable {
     }
 
     package func moved(by delta: CGPoint, scale: CGFloat, anchor: CGPoint, imageSize: CGSize, in viewport: CGSize) -> Self {
-        let old = constrained(imageSize: imageSize, in: viewport)
-        let zoom = min(4, max(1, old.zoom * scale))
-        let factor = zoom / old.zoom
-        let x = anchor.x + (old.offset.x - anchor.x) * factor + delta.x, y = anchor.y + (old.offset.y - anchor.y) * factor + delta.y
-        return Self(zoom: zoom, offset: CGPoint(x: x, y: y)).constrained(imageSize: imageSize, in: viewport)
+        let next = StoryEdit.tile([imageSize.width, imageSize.height, viewport.width, viewport.height, zoom, offset.x, offset.y,
+                                   delta.x, delta.y, scale, anchor.x, anchor.y], count: 3)
+        return Self(zoom: next[0], offset: CGPoint(x: next[1], y: next[2]))
     }
 
     package func imageFrame(size: CGSize, in bounds: CGRect, topDown: Bool) -> CGRect {

@@ -1,4 +1,23 @@
 import LoomApp
+import TelegramRust
+
+package enum StoryEdit: UInt8 {
+    case gates, videoRange, reframe, tile, moveNote, overlap, segments, fitAudio, clipAudio, hitInset, cubes, inset
+
+    package func bytes(_ values: [Double]) -> [UInt8] {
+        var input: [UInt8] = [90, rawValue]
+        for value in values { input.append(littleEndian: value.bitPattern) }
+        guard let reply = telegram_helper_rules(0, input, input.count).bytes else { preconditionFailure("Invalid story edit") }
+        return reply
+    }
+
+    package func callAsFunction(_ values: [Double], count: Int? = nil) -> [Double] {
+        var reply = TelegramRustReader(bytes(values))
+        let words = reply.bytes.count / 8
+        precondition(reply.bytes.count == words * 8 && (count == nil || count == words), "Invalid story edit length")
+        return (0..<words).compactMap { _ in reply.f64() }
+    }
+}
 
 package struct StoryEditorFacts {
     package var hasSource = false, busy = false, closing = false, confirming = false, saving = false, sharing = false, choosing = false
@@ -7,11 +26,15 @@ package struct StoryEditorFacts {
 
     package init() {}
 
-    package var canEdit: Bool { !busy && !noteCamera }
-    package var showsInsetSelection: Bool { canEdit && !closing && !sharing && !adjustments && !editingSoundtrack && !hasCanvas && !editingCollage }
-    package var canBeginFraming: Bool { editor && showsInsetSelection && !insetGesture && !enhancing && !framing }
-    package var playsAnimatedPhoto: Bool { !busy && !closing && !sharing && !hasCanvas && !adjustments && !enhancing && !framing && !insetGesture }
-    package var canMention: Bool { editingCaption && editor && !adjustments && !sharing && !closing && !confirming && !hasCanvas }
+    package var permissions: (canEdit: Bool, showsInsetSelection: Bool, canBeginFraming: Bool, playsAnimatedPhoto: Bool, canMention: Bool) {
+        let flags = [busy, noteCamera, closing, sharing, adjustments, editingSoundtrack, hasCanvas, editingCollage,
+                     editor, insetGesture, enhancing, framing, editingCaption, confirming]
+        let input: [UInt8] = [90, StoryEdit.gates.rawValue] + flags.map { $0 ? 1 : 0 }
+        guard let reply = telegram_helper_rules(0, input, input.count).bytes, reply.count == 5, reply.allSatisfy({ $0 <= 1 }) else {
+            return (false, false, false, false, false)
+        }
+        return (reply[0] == 1, reply[1] == 1, reply[2] == 1, reply[3] == 1, reply[4] == 1)
+    }
 
     package var record: LoomRecord {
         ["hasSource": .bool(hasSource), "busy": .bool(busy), "closing": .bool(closing), "confirming": .bool(confirming), "saving": .bool(saving), "sharing": .bool(sharing),

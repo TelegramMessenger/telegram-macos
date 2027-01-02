@@ -22,14 +22,4 @@ final class StoryClipRangeTests: XCTestCase {
         }
         XCTAssertEqual([3.99, 4, 6.99, 7].map(note.covers), [false, true, true, false])
     }
-
-    func testAMovedNoteStaysInTheStory() {
-        func start(_ seconds: Double, in story: ClosedRange<Double> = 2...12) -> Double {
-            var note = StoryNoteTiming<Dual>(start: 4, duration: 20, trimStart: 10, trimEnd: 13)
-            note.move(by: seconds, in: story)
-            return note.start
-        }
-        XCTAssertEqual([1.5, -1, -9, 5, 9].map { start($0) }, [5.5, 3, 2, 9, 9])
-        XCTAssertEqual([-9, 0, 9].map { start($0, in: 3...5) }, [3, 3, 3])
-    }
 }

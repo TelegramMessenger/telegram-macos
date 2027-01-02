@@ -38,20 +38,12 @@ package struct StoryNotePlacement: Codable, Equatable {
     }
 
     package func frame(in canvas: CGSize, constrained: Bool = true) -> CGRect {
-        guard canvas.width > 0, canvas.height > 0 else { return CGRect() }
-        let widthFraction = widthFraction.isFinite ? widthFraction : 0.3
-        let fraction = constrained ? min(0.65, max(0.15, widthFraction)) : max(0, widthFraction)
-        let width = canvas.width * fraction
-        let size = constrained ? min(canvas.height, width) : width
-        let x = (center.x.isFinite ? center.x : Self().center.x) * canvas.width - size / 2
-        let y = (center.y.isFinite ? center.y : Self().center.y) * canvas.height - size / 2
-        guard constrained else { return Self.square(x: x, y: y, size: size) }
-        return Self.square(x: min(canvas.width - size, max(0, x)), y: min(canvas.height - size, max(0, y)), size: size)
+        let frame = StoryEdit.inset([canvas.width, canvas.height, centerX, centerY, widthFraction, constrained ? 1 : 0], count: 3)
+        return Self.square(x: frame[0], y: frame[1], size: frame[2])
     }
 
     package func contains(_ point: CGPoint) -> Bool {
-        let frame = frame(in: CGSize(width: 9, height: 16))
-        return hypot(point.x * 9 - frame.midX, point.y * 16 - frame.midY) <= frame.width / 2
+        StoryEdit.hitInset([centerX, centerY, widthFraction, point.x, point.y], count: 1)[0] == 1
     }
 
     package func selection(in stage: CGSize, constrained: Bool) -> Value {

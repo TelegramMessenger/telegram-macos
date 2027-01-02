@@ -1,3 +1,5 @@
+mod story;
+
 use crate::{
     call_rules as call, group_call_rules as group_call, model_rules as model, models, preview_ranges as preview, wallet_rules as wallet, widget_priority,
     widget_recovery,
@@ -52,6 +54,7 @@ pub fn rules(id: u64, input: &[u8]) -> LoomBridgeAnswer {
         [operation @ 64..=72, message @ ..] => wallet::rules(id, *operation, message),
         [operation @ 75..=78, message @ ..] => bytes(|| call::answer(*operation, message)),
         [operation @ 79..=89, message @ ..] => bytes(|| group_call::answer(*operation, message)),
+        [90, edit @ ..] => bytes(|| story::answer(edit)),
         _ => bytes(|| None),
     }
 }

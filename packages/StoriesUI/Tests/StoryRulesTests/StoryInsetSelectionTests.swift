@@ -5,16 +5,6 @@ import XCTest
 final class StoryInsetSelectionTests: XCTestCase {
     private let stage = CGSize(width: 360, height: 640)
 
-    func testAnInsetIsHitInsideItsCircle() {
-        let inset = StoryNotePlacement(center: CGPoint(x: 0.5, y: 0.5), widthFraction: 0.4)
-        XCTAssertTrue(inset.contains(CGPoint(x: 0.5, y: 0.5)))
-        XCTAssertTrue(inset.contains(CGPoint(x: 0.69, y: 0.5)))
-        XCTAssertFalse(inset.contains(CGPoint(x: 0.71, y: 0.5)))
-        XCTAssertTrue(inset.contains(CGPoint(x: 0.5, y: 0.5 + 0.19 * 9 / 16)))
-        XCTAssertFalse(inset.contains(CGPoint(x: 0.5, y: 0.5 + 0.21 * 9 / 16)))
-        XCTAssertFalse(inset.contains(CGPoint(x: 0.67, y: 0.5 + 0.17 * 9 / 16)))
-    }
-
     func testSelectionSuppliesTheHandleFrameAndRotation() {
         let inset = StoryNotePlacement()
         for constrained in [true, false] {

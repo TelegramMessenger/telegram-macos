@@ -93,20 +93,8 @@ enum StoryCreationSurface {
             ("shutter", { args in
                 if let command = args.first?.asString { session.shutter(command, accessible: args.last == .bool(true)) }
             }),
-            ("setAdjustment", { args in
-                if let tool = args.first?.asString, args.count > 1, let val = args[1].asFiniteDouble { session.setAdjustment(tool: tool, value: val) }
-            }),
-            ("setTint", { args in
-                if args.count > 2, let band = args[0].asInt, let rgb = args[1].asInt, let intensity = args[2].asDouble { session.setTint(band: band, rgb: rgb, intensity: intensity) }
-            }),
-            ("setBlur", { args in
-                if let mode = args.first?.asInt, args.count > 1, let intensity = args[1].asDouble { session.setBlur(mode: mode, intensity: intensity) }
-            }),
-            ("setCurvePoint", { args in
-                if args.count > 2, let channel = args[0].asInt, let index = args[1].asInt, let value = args[2].asDouble {
-                    session.setCurvePoint(channel: channel, index: index, value: value)
-                }
-            }),
+            ("setAdjustment", session.setAdjustment), ("setTint", session.setTint),
+            ("setBlur", session.setBlur), ("setCurvePoint", session.setCurvePoint),
             ("stageInput", { args in
                 if let sample = args.first { session.handleStageInput(sample) }
             }),
@@ -1114,7 +1102,7 @@ final class StoryCreationSession: LoomPageBackend {
     }
 
     private func syncCaptionControl(width: CGFloat) {
-        let canEdit = editorFacts.canEdit
+        let canEdit = editorFacts.permissions.canEdit
         captionView.isEditable = canEdit
         captionView.interactions.inputIsEnabled = canEdit
         let (size, textHeight) = inputTextViewSize(captionView, width: max(1, width))
@@ -1123,16 +1111,6 @@ final class StoryCreationSession: LoomPageBackend {
             captionView.scrollToCursor()
         }
         captionSuggestions?.updateLayout(motion: .null)
-    }
-
-    private func syncTimelineControls() {
-        let facts = editorFacts, canEdit = facts.canEdit
-        timeline.isEnabled = canEdit
-        noteTimeline.isEnabled = canEdit
-        let noteSel = facts.editor && facts.video && !facts.adjustments && note != nil && note?.timing.dualVideo == nil && noteTimelineSelected
-        timeline.isCollapsedTrack = noteSel
-        noteTimeline.isCollapsedTrack = !noteSel
-        audioTimeline.isEnabled = canEdit
     }
 
     private func recalculateCaptionHeight() {
@@ -1191,8 +1169,14 @@ final class StoryCreationSession: LoomPageBackend {
     }
 
     func publishState() {
-        updateAnimatedPhotoPlayback()
-        syncTimelineControls()
+        let facts = editorFacts, permissions = facts.permissions
+        stageLayer.animatedPhoto.isShown = permissions.playsAnimatedPhoto
+        timeline.isEnabled = permissions.canEdit
+        noteTimeline.isEnabled = permissions.canEdit
+        let noteSel = facts.editor && facts.video && !facts.adjustments && note != nil && note?.timing.dualVideo == nil && noteTimelineSelected
+        timeline.isCollapsedTrack = noteSel
+        noteTimeline.isCollapsedTrack = !noteSel
+        audioTimeline.isEnabled = permissions.canEdit
         subscriber?(buildState())
     }
 
@@ -1267,7 +1251,7 @@ final class StoryCreationSession: LoomPageBackend {
     }
 
     private var canSuggestCaptionMentions: Bool {
-        captionView.isEditable && !captionView.hasMarkedText && editorFacts.canMention
+        captionView.isEditable && !captionView.hasMarkedText && editorFacts.permissions.canMention
     }
 
     private func updateCaptionMentions(_ state: Updated_ChatTextInputState) {
@@ -1723,7 +1707,7 @@ final class StoryCreationSession: LoomPageBackend {
         publishState()
     }
 
-    private func updateAnimatedPhotoPlayback() { stageLayer.animatedPhoto.isShown = editorFacts.playsAnimatedPhoto }
+    private func updateAnimatedPhotoPlayback() { stageLayer.animatedPhoto.isShown = editorFacts.permissions.playsAnimatedPhoto }
 
     private func removePlaybackObservers() {
         videoObserver?.cancel()
@@ -1870,7 +1854,7 @@ final class StoryCreationSession: LoomPageBackend {
     }
 
     func beginMediaFraming(at point: CGPoint) -> Bool {
-        guard let source, editorFacts.canBeginFraming else { return false }
+        guard let source, editorFacts.permissions.canBeginFraming else { return false }
         if let note = videoInset(at: point) {
             guard beginVideoInset(note, source: source) else { return false }
             videoInsetSelected = true
@@ -2017,7 +2001,7 @@ final class StoryCreationSession: LoomPageBackend {
 
     private func updateVideoInsetSelection(at time: Double) {
         guard insetGesture == nil else { return }
-        let placement = videoInsetSelected && editorFacts.showsInsetSelection ? visibleVideoInset(at: time).map { $0.timing.placement ?? .init() } : nil
+        let placement = videoInsetSelected && editorFacts.permissions.showsInsetSelection ? visibleVideoInset(at: time).map { $0.timing.placement ?? .init() } : nil
         stageLayer.showInsetSelection(placement)
     }
 
@@ -2341,8 +2325,9 @@ final class StoryCreationSession: LoomPageBackend {
         publishState()
     }
 
-    func setAdjustment(tool raw: String, value: Double) {
-        guard let tool = StoryCreationColorSettings.Tool(rawValue: raw) else { return }
+    func setAdjustment(_ args: [Value]) {
+        guard args.count > 1, let raw = args[0].asString, let tool = StoryCreationColorSettings.Tool(rawValue: raw),
+              let value = args[1].asFiniteDouble else { return }
         if tool == .enhance {
             adjustments.enhance = CGFloat(value)
             updatePreview()
@@ -2352,14 +2337,16 @@ final class StoryCreationSession: LoomPageBackend {
         }
     }
 
-    func setTint(band index: Int, rgb: Int, intensity: Double) {
-        guard let band = StoryCreationColorSettings.TintBand(rawValue: index), intensity.isFinite else { return }
+    func setTint(_ args: [Value]) {
+        guard args.count > 2, let band = args[0].asInt.flatMap(StoryCreationColorSettings.TintBand.init(rawValue:)),
+              let rgb = args[1].asInt, let intensity = args[2].asFiniteDouble else { return }
         let tint = StoryCreationColorSettings.Tint(color: UInt32(exactly: rgb), intensity: min(1, max(0, intensity)))
         updateColors { $0.setTint(tint, for: band) }
     }
 
-    func setBlur(mode raw: Int, intensity: Double) {
-        guard let mode = StoryCreationColorSettings.Blur.Mode(rawValue: raw) else { return }
+    func setBlur(_ args: [Value]) {
+        guard args.count > 1, let mode = args[0].asInt.flatMap(StoryCreationColorSettings.Blur.Mode.init(rawValue:)),
+              let intensity = args[1].asDouble else { return }
         updateColors { colors in
             var blur = colors.blur ?? StoryCreationColorSettings.Blur()
             blur.mode = mode
@@ -2368,9 +2355,10 @@ final class StoryCreationSession: LoomPageBackend {
         }
     }
 
-    func setCurvePoint(channel index: Int, index point: Int, value: Double) {
+    func setCurvePoint(_ args: [Value]) {
         let channels = StoryCreationColorSettings.Channel.allCases
-        guard showAdjustment, channels.indices.contains(index) else { return }
+        guard showAdjustment, args.count > 2, let index = args[0].asInt, channels.indices.contains(index),
+              let point = args[1].asInt, let value = args[2].asDouble else { return }
         let channel = channels[index]
         var points = adjustments.colors?.curves[channel.rawValue] ?? StoryCreationColorSettings.identity
         guard points.indices.contains(point), points[point] != value else { return }

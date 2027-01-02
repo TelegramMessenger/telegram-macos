@@ -47,18 +47,6 @@ package struct StoryCreationColorSettings: Codable {
         package var intensity: Double = 0.5
 
         package init(color: UInt32? = nil, intensity: Double = 0.5) { (self.color, self.intensity) = (color, intensity) }
-
-        package var isActive: Bool { color != nil && intensity > 0 }
-
-        package func apply(to channel: Double, shift: Int, band: TintBand) -> Double {
-            guard isActive, let color else { return channel }
-            let component = Double((color >> shift) & 255) / 255
-            let value = band == .shadows ? channel : 1 - channel
-            let weight = band == .shadows ? component : 1 - component
-            let raised = ((-0.003671 * value + 0.3842) * value + 0.3764) * value + 0.2515
-            let tinted = min(1, max(0, value + (raised - value) * weight * min(1, intensity) * 2))
-            return band == .shadows ? tinted : 1 - tinted
-        }
     }
 
     package struct Blur: Codable {
@@ -125,65 +113,21 @@ package struct StoryCreationColorSettings: Codable {
         }
     }
 
-    static func colorCube(_ tables: [[Float]], dimension: Int) -> Data {
-        var bytes = [UInt8](repeating: 0, count: dimension * dimension * dimension * 16)
-        var offset = 0
-        func put(_ value: Float) {
-            let bits = value.bitPattern
-            bytes[offset] = UInt8(truncatingIfNeeded: bits)
-            bytes[offset + 1] = UInt8(truncatingIfNeeded: bits >> 8)
-            bytes[offset + 2] = UInt8(truncatingIfNeeded: bits >> 16)
-            bytes[offset + 3] = UInt8(truncatingIfNeeded: bits >> 24)
-            offset += 4
-        }
-        for blue in 0 ..< dimension {
-            for green in 0 ..< dimension {
-                for red in 0 ..< dimension {
-                    put(tables[0][red])
-                    put(tables[1][green])
-                    put(tables[2][blue])
-                    put(1)
-                }
-            }
-        }
-        return Data(bytes)
-    }
-
     package func value(_ tool: Tool) -> Double { values[tool.rawValue] ?? 0 }
 
     package func transform(grainStrength: Double = 1) -> (PlatformPicture) -> PlatformPicture {
-        let channels = [Channel.red, .green, .blue].map { curves[$0.rawValue] ?? Self.identity }
-        let cube: Data?
-        let dimension = 16
-        if channels.allSatisfy({ $0 == Self.identity || $0.count != 5 }) {
-            cube = nil
-        } else {
-            let tables = channels.map { points in
-                let points = points.count == 5 ? points : Self.identity
-                return (0 ..< dimension).map { index -> Float in
-                    let coordinate = Double(index) / Double(dimension - 1) * 4
-                    let lower = min(3, Int(coordinate))
-                    let fraction = coordinate - Double(lower)
-                    return Float(points[lower] + (points[lower + 1] - points[lower]) * fraction)
-                }
-            }
-            cube = Self.colorCube(tables, dimension: dimension)
+        let dimension = 16, length = dimension * dimension * dimension * 16
+        var input = [Channel.red, .green, .blue].flatMap { channel -> [Double] in
+            guard let points = curves[channel.rawValue], points.count == 5 else { return Self.identity }
+            return points
         }
-        let shadows = tint(.shadows)
-        let highlights = tint(.highlights)
-        let tintCube: Data?
-        if shadows.isActive || highlights.isActive {
-            let tables = [16, 8, 0].map { shift in
-                (0 ..< dimension).map { index -> Float in
-                    let channel = Double(index) / Double(dimension - 1)
-                    let shaded = shadows.apply(to: channel, shift: shift, band: .shadows)
-                    return Float(highlights.apply(to: shaded, shift: shift, band: .highlights))
-                }
-            }
-            tintCube = Self.colorCube(tables, dimension: dimension)
-        } else {
-            tintCube = nil
+        for tint in [tint(.shadows), tint(.highlights)] {
+            input += [tint.color.map(Double.init) ?? -1, tint.intensity]
         }
+        let reply = StoryEdit.cubes.bytes(input)
+        precondition(reply.count >= 2 && reply[0] <= 1 && reply[1] <= 1 && reply.count == 2 + Int(reply[0] + reply[1]) * length)
+        let cube = reply[0] == 1 ? Data(reply[2 ..< 2 + length]) : nil
+        let tintCube = reply[1] == 1 ? Data(reply.suffix(length)) : nil
         let master = curves[Channel.all.rawValue]
         let fade = min(1, max(0, value(.fade))) * 0.9
         let vignette = min(1, max(-1, value(.vignette)))
@@ -593,10 +537,8 @@ package enum StoryCreationRendering {
     }
 
     package static func videoRange(duration: Double, start: Double?, end: Double?) -> ClosedRange<Double> {
-        let available = max(0, duration.isFinite ? duration : 0)
-        let lower = min(max(0, start ?? 0), max(0, available - 0.01))
-        let upper = max(min(available, lower + 0.01), min(available, lower + maximumVideoDuration, end ?? available))
-        return lower ... upper
+        let range = StoryEdit.videoRange([duration, start ?? 0, end ?? duration], count: 2)
+        return range[0] ... range[1]
     }
 
     package static func videoComposition(source: PlatformMediaSource, adjustments: StoryCreationDrafts.Adjustments, canvas: (any StoryCanvasEdits)? = nil, timeOffset: Double = 0) -> PlatformVideoComposition? {
@@ -782,15 +724,9 @@ package enum StoryCreationRendering {
 
     package static func reframedCrop(in size: CGSize, zoom: CGFloat, offset: CGPoint, translation: CGPoint, scale: CGFloat,
                              anchor: CGPoint, fitsLandscape: Bool = false) -> (zoom: CGFloat, offset: CGPoint) {
-        let oldCrop = cropRect(in: size, zoom: zoom, offset: offset, fitsLandscape: fitsLandscape)
-        let newZoom = min(4, max(1, zoom * scale))
-        let newSize = CGSize(width: oldCrop.width * zoom / newZoom, height: oldCrop.height * zoom / newZoom)
-        let x = oldCrop.minX + anchor.x * (oldCrop.width - newSize.width) - translation.x * newSize.width
-        let y = oldCrop.minY + anchor.y * (oldCrop.height - newSize.height) - translation.y * newSize.height
-        let origin = CGPoint(x: cropOrigin(x, available: size.width - newSize.width),
-                             y: cropOrigin(y, available: size.height - newSize.height))
-        return (newZoom, CGPoint(x: (origin.x - (size.width - newSize.width) / 2) / newSize.width,
-                                 y: (origin.y - (size.height - newSize.height) / 2) / newSize.height))
+        let next = StoryEdit.reframe([size.width, size.height, zoom, offset.x, offset.y, fitsLandscape ? 1 : 0,
+                                      translation.x, translation.y, scale, anchor.x, anchor.y], count: 3)
+        return (next[0], CGPoint(x: next[1], y: next[2]))
     }
 
     static func cropRect(in size: CGSize, zoom: CGFloat, offset: CGPoint, fitsLandscape: Bool = false) -> CGRect {

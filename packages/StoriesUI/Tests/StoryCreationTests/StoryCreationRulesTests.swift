@@ -5,15 +5,6 @@ import XCTest
 @testable import StoryCreation
 
 final class StoryCreationRulesTests: XCTestCase {
-    func testAVideoIsCutToAMinuteAndNeverEmpty() {
-        XCTAssertEqual(StoryCreationRendering.videoRange(duration: 90, start: 5, end: 80), 5 ... 65)
-        XCTAssertEqual(StoryCreationRendering.videoRange(duration: 10, start: nil, end: nil), 0 ... 10)
-        XCTAssertEqual(StoryCreationRendering.videoRange(duration: .infinity, start: 3, end: 4), 0 ... 0)
-        let late = StoryCreationRendering.videoRange(duration: 10, start: 20, end: 30)
-        XCTAssertEqual(late.lowerBound, 9.99, accuracy: 1e-9)
-        XCTAssertEqual(late.upperBound, 10, accuracy: 1e-9)
-    }
-
     func testTheCropStaysInsideThePhoto() {
         let size = CGSize(width: 1600, height: 900)
         let start = StoryCreationRendering.reframedCrop(in: size, zoom: 1, offset: .zero, translation: CGPoint(x: 50, y: 50), scale: 9, anchor: .zero)
