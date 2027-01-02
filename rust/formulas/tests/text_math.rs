@@ -29,6 +29,17 @@ fn dollars_inside_text_set_a_formula() {
 }
 
 #[test]
+fn spaces_after_a_command_name_in_text_are_not_drawn() {
+    for (written, meant) in [
+        (r"\text{a\quad b}", r"\text{a\quad{}b}"),
+        (r"\text{a\S b}", r"\text{a\S{}b}"),
+        (r"\text{\o  b}", r"\text{\o{}b}"),
+    ] {
+        assert_eq!(drawn(written), drawn(meant), "{written}");
+    }
+}
+
+#[test]
 fn a_dollar_without_a_partner_stays_a_dollar() {
     for latex in [r"\text{$5}", r"\text{costs $5} + \text{and $7}", r"\text{\$x\$}", r"\text{$$}", r"\text{{$}$}"] {
         assert!(drawn(latex).contains('$'), "{latex}");

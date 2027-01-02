@@ -664,7 +664,7 @@ impl<'a> Reader<'a> {
                     let name = self.read_command();
                     let name = if name == "dots" && !self.keeps_spaces && self.centres_dots() { "cdots" } else { name };
                     let text_command = self.keeps_spaces.then(|| commands::text_command(name)).flatten();
-                    if text_command.is_some() && name.starts_with(|c: char| c.is_ascii_alphabetic()) {
+                    if self.keeps_spaces && name.starts_with(|c: char| c.is_ascii_alphabetic()) {
                         self.skip_whitespace();
                     }
                     let command = text_command
