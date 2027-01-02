@@ -36,6 +36,17 @@ fn read(whole: &str) {
 }
 
 #[test]
+fn private_topic_links_keep_the_requested_comment() {
+    use telegram_link_parts::Link;
+    let options = Options { has_context: true, has_open_info: true, has_source: false };
+    let web = "https://t.me/c/123?topic=5&comment=7";
+    let scheme = "tg://privatepost?channel=123&topic=5&comment=7";
+    let expected = Some(Link::Comments { name: "_private_123".into(), thread: 5, comment: Some(7) });
+    assert_eq!(web_link(web, "https://t.me/".len(), options), expected);
+    assert_eq!(scheme_link(scheme, options), expected);
+}
+
+#[test]
 fn no_address_stops_the_reader() {
     let mut random = Random(7);
     for _ in 0..8_000 {

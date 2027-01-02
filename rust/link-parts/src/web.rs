@@ -173,11 +173,8 @@ fn name_link(name: &str, query: &Query, options: Options) -> Option<Link> {
     if let Some(story) = query.number("story").filter(|&id| id > 0) {
         return Some(Link::Story { name: name.to_owned(), story });
     }
-    if let Some(thread) = query.number("topic") {
-        if let Some(comment) = query.number("comment").filter(|&id| id > 0) {
-            return Some(Link::Comments { name: name.to_owned(), thread, comment: Some(comment) });
-        }
-        return Some(Link::Topic { name: name.to_owned(), thread, comment: None });
+    if let Some(link) = topic_link(name, query.number("topic"), None, query) {
+        return Some(link);
     }
     paid_token(name).or_else(|| Some(resolved(name, action)))
 }
@@ -194,6 +191,11 @@ pub(crate) fn thread_link(name: &str, post: Option<i32>, query: &Query) -> Optio
 
 pub(crate) fn topic_link(name: &str, thread: Option<i32>, post: Option<i32>, query: &Query) -> Option<Link> {
     let thread = thread?;
+    if post.is_none()
+        && let Some(comment) = query.number("comment").filter(|&id| id > 0)
+    {
+        return Some(Link::Comments { name: name.to_owned(), thread, comment: Some(comment) });
+    }
     media_action(post, query).is_none().then(|| Link::Topic { name: name.to_owned(), thread, comment: post })
 }
 
