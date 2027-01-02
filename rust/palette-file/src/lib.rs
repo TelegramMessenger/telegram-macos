@@ -5,7 +5,7 @@ mod double;
 mod json;
 
 pub use color::{Color, color, patched};
-use json::Json;
+use json::Reader;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Theme {
@@ -73,8 +73,16 @@ pub struct PaletteFile {
 
 /// The error is the text of Swift's `PaletteFile.Error.invalid`.
 pub fn read(data: &[u8]) -> Result<PaletteFile, String> {
-    let Json::Object(members) = json::parse(data)? else { return Err("json".to_owned()) };
+    let mut reader = Reader::new(data);
+    reader.skip_space();
+    if reader.peek() != Some(b'{') {
+        reader.skip_value(0)?;
+        reader.finish()?;
+        return Err("json".to_owned());
+    }
+    reader.advance();
     let mut name = None;
+    let mut first_error = None;
     let mut file = PaletteFile {
         name: String::new(),
         parent: Theme::DayClassic,
@@ -86,32 +94,56 @@ pub fn read(data: &[u8]) -> Result<PaletteFile, String> {
         entries: Vec::new(),
         outgoing: Vec::new(),
     };
-    for (key, value) in members {
-        match (key.as_str(), value) {
-            ("name", Json::String(text)) => name = Some(text),
-            ("parent", Json::String(text)) => file.parent = Theme::named(&text).unwrap_or(Theme::DayClassic),
-            ("isDark", Json::Bool(flag)) => file.is_dark = flag,
-            ("tinted", Json::Bool(flag)) => file.tinted = flag,
-            ("wallpaper", Json::String(text)) => file.wallpaper = Some(required(Wallpaper::read(&text), &key)?),
-            ("copyright", Json::String(text)) => file.copyright = text,
-            ("accentList", Json::Array(list)) => {
-                file.accent_list = list.into_iter().map(accent).collect::<Result<_, _>>()?;
+    let mut first = true;
+    while reader.next(b'}', first)? {
+        first = false;
+        reader.skip_space();
+        let key = reader.string()?;
+        reader.skip_space();
+        reader.expect(b':')?;
+        if first_error.is_some() {
+            reader.skip_value(1)?;
+            continue;
+        }
+        reader.skip_space();
+        match key.as_ref() {
+            "name" if reader.peek() == Some(b'"') => name = Some(reader.string()?.into_owned()),
+            "parent" if reader.peek() == Some(b'"') => {
+                let text = reader.string()?;
+                file.parent = Theme::named(&text).unwrap_or(Theme::DayClassic);
             }
-            ("colors", Json::Object(entries)) => {
-                file.entries.reserve(entries.len());
-                for (key, value) in entries {
-                    match value {
-                        Json::String(text) => {
-                            let color = required(color(&text), &key)?;
-                            file.entries.push((key, color));
-                        }
-                        Json::Array(list) if key == "bubbleBackground_outgoing" => file.outgoing = colors(&list, &key)?,
-                        _ => return Err(key),
-                    }
+            "isDark" if reader.consume(b"true") => file.is_dark = true,
+            "isDark" if reader.consume(b"false") => file.is_dark = false,
+            "tinted" if reader.consume(b"true") => file.tinted = true,
+            "tinted" if reader.consume(b"false") => file.tinted = false,
+            "wallpaper" if reader.peek() == Some(b'"') => {
+                let text = reader.string()?;
+                match Wallpaper::read(&text) {
+                    Some(wallpaper) => file.wallpaper = Some(wallpaper),
+                    None => first_error = Some("wallpaper".to_owned()),
                 }
             }
-            _ => return Err(key),
+            "copyright" if reader.peek() == Some(b'"') => file.copyright = reader.string()?.into_owned(),
+            "accentList" if reader.peek() == Some(b'[') => {
+                file.accent_list.clear();
+                if !read_accents(&mut reader, &mut file.accent_list)? {
+                    first_error = Some("accentList".to_owned());
+                }
+            }
+            "colors" if reader.peek() == Some(b'{') => {
+                if let Some(bad) = read_colors(&mut reader, &mut file.entries, &mut file.outgoing)? {
+                    first_error = Some(bad);
+                }
+            }
+            _ => {
+                first_error = Some(key.into_owned());
+                reader.skip_value(1)?;
+            }
         }
+    }
+    reader.finish()?;
+    if let Some(error) = first_error {
+        return Err(error);
     }
     file.name = required(name, "name")?;
     Ok(file)
@@ -134,27 +166,141 @@ fn required<T>(value: Option<T>, key: &str) -> Result<T, String> {
     value.ok_or_else(|| key.to_owned())
 }
 
-fn colors(list: &[Json], key: &str) -> Result<Vec<Color>, String> {
-    list.iter().map(|value| required(value.string().and_then(color), key)).collect()
+fn read_colors(
+    reader: &mut Reader<'_>,
+    entries: &mut Vec<(String, Color)>,
+    outgoing: &mut Vec<Color>,
+) -> Result<Option<String>, String> {
+    reader.advance();
+    let mut bad = None;
+    let mut first = true;
+    while reader.next(b'}', first)? {
+        first = false;
+        reader.skip_space();
+        let key = reader.string()?;
+        reader.skip_space();
+        reader.expect(b':')?;
+        if bad.is_some() {
+            reader.skip_value(2)?;
+            continue;
+        }
+        reader.skip_space();
+        if reader.peek() == Some(b'"') {
+            let text = reader.string()?;
+            match color(&text) {
+                Some(color) => entries.push((key.into_owned(), color)),
+                None => bad = Some(key.into_owned()),
+            }
+        } else if reader.peek() == Some(b'[') && key == "bubbleBackground_outgoing" {
+            outgoing.clear();
+            if !read_color_list(reader, 2, outgoing)? {
+                bad = Some(key.into_owned());
+            }
+        } else {
+            bad = Some(key.into_owned());
+            reader.skip_value(2)?;
+        }
+    }
+    Ok(bad)
 }
 
-fn accent(value: Json) -> Result<Accent, String> {
-    const KEY: &str = "accentList";
+fn read_color_list(reader: &mut Reader<'_>, depth: usize, out: &mut Vec<Color>) -> Result<bool, String> {
+    reader.advance();
+    let mut ok = true;
+    let mut first = true;
+    while reader.next(b']', first)? {
+        first = false;
+        if !ok {
+            reader.skip_value(depth + 1)?;
+            continue;
+        }
+        reader.skip_space();
+        if reader.peek() == Some(b'"') {
+            let text = reader.string()?;
+            match color(&text) {
+                Some(color) => out.push(color),
+                None => ok = false,
+            }
+        } else {
+            ok = false;
+            reader.skip_value(depth + 1)?;
+        }
+    }
+    Ok(ok)
+}
+
+fn read_accents(reader: &mut Reader<'_>, out: &mut Vec<Accent>) -> Result<bool, String> {
     let opaque = |color: Color| Color { alpha: 1.0, ..color };
-    match value {
-        Json::String(text) => Ok(Accent { accent: opaque(required(color(&text), KEY)?), messages: None }),
-        Json::Object(members) => {
-            let (mut accent, mut messages) = (None, None);
-            for (key, value) in members {
-                match (key.as_str(), value) {
-                    ("accent", Json::String(text)) => accent = Some(required(color(&text), KEY)?),
-                    ("messages", Json::Array(list)) => messages = Some(colors(&list, KEY)?),
-                    _ => return Err(KEY.to_owned()),
+    reader.advance();
+    let mut ok = true;
+    let mut first = true;
+    while reader.next(b']', first)? {
+        first = false;
+        if !ok {
+            reader.skip_value(2)?;
+            continue;
+        }
+        reader.skip_space();
+        match reader.peek() {
+            Some(b'"') => {
+                let text = reader.string()?;
+                match color(&text) {
+                    Some(color) => out.push(Accent { accent: opaque(color), messages: None }),
+                    None => ok = false,
                 }
             }
-            let accent = opaque(required(accent, KEY)?);
-            Ok(Accent { accent, messages: messages.map(|list| list.into_iter().map(opaque).collect()) })
+            Some(b'{') => {
+                reader.advance();
+                let (mut accent, mut messages) = (None, None);
+                let mut inner_first = true;
+                while reader.next(b'}', inner_first)? {
+                    inner_first = false;
+                    reader.skip_space();
+                    let key = reader.string()?;
+                    reader.skip_space();
+                    reader.expect(b':')?;
+                    if !ok {
+                        reader.skip_value(3)?;
+                        continue;
+                    }
+                    reader.skip_space();
+                    match key.as_ref() {
+                        "accent" if reader.peek() == Some(b'"') => {
+                            let text = reader.string()?;
+                            match color(&text) {
+                                Some(color) => accent = Some(color),
+                                None => ok = false,
+                            }
+                        }
+                        "messages" if reader.peek() == Some(b'[') => {
+                            let mut list = Vec::new();
+                            if read_color_list(reader, 3, &mut list)? {
+                                messages = Some(list);
+                            } else {
+                                ok = false;
+                            }
+                        }
+                        _ => {
+                            ok = false;
+                            reader.skip_value(3)?;
+                        }
+                    }
+                }
+                if ok {
+                    match accent {
+                        Some(color) => out.push(Accent {
+                            accent: opaque(color),
+                            messages: messages.map(|list| list.into_iter().map(opaque).collect()),
+                        }),
+                        None => ok = false,
+                    }
+                }
+            }
+            _ => {
+                ok = false;
+                reader.skip_value(2)?;
+            }
         }
-        _ => Err(KEY.to_owned()),
     }
+    Ok(ok)
 }
