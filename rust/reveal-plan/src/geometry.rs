@@ -2,6 +2,10 @@ use super::{Item, Kind, Rect};
 use telegram_text_reveal::{Content, Line, Reveal, reveal};
 
 impl Rect {
+    pub(super) fn valid(self) -> bool {
+        self.width >= 0.0 && self.height >= 0.0 && self.right().is_finite() && self.bottom().is_finite()
+    }
+
     pub(super) fn right(self) -> f64 {
         self.x + self.width
     }
@@ -97,7 +101,7 @@ impl Item<'_> {
     }
 }
 
-fn valid_line(line: &Line<'_>) -> bool {
+pub(super) fn valid_line(line: &Line<'_>) -> bool {
     line.left.is_finite()
         && line.bottom.is_finite()
         && line.visual_right.is_finite()
@@ -115,10 +119,7 @@ pub(super) fn valid(items: &[Item<'_>]) -> bool {
         let f = i.frame;
         i.start <= i.end
             && i.end <= i64::MAX as usize
-            && f.width >= 0.0
-            && f.height >= 0.0
-            && f.right().is_finite()
-            && f.bottom().is_finite()
+            && f.valid()
             && match &i.kind {
                 Kind::Text(lines) => lines.iter().all(valid_line),
                 Kind::Details { title_height, body } => {

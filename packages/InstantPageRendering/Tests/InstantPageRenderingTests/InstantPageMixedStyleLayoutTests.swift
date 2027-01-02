@@ -108,6 +108,30 @@ final class InstantPageMixedStyleLayoutTests: XCTestCase {
         return text
     }
 
+    func testFinishedBlocksAreMeasuredOnceAcrossTwoHundredRevisions() throws {
+        let theme = instantPageThemeForType(.light, settings: .defaultSettings)
+        let cell = InstantPageTableCell(text: .plain("שלום"), header: false, alignment: .center, verticalAlignment: .middle, colspan: 1, rowspan: 1)
+        var blocks: [InstantPageBlock] = [
+            .preformatted(text: .plain("let x = 1"), language: "swift"),
+            .table(title: .plain("Table"), rows: [InstantPageTableRow(cells: [cell])], bordered: true, striped: true, compact: false),
+            .list(items: [.text(.plain("أول"), nil, nil)], ordered: true),
+            .blockQuote(blocks: [.paragraph(.plain("quote"))], caption: .empty, collapsed: true), .paragraph(.empty)]
+        var measured = Array(repeating: 0, count: blocks.count)
+        for revision in 1 ... 200 {
+            blocks[4] = .paragraph(.plain(String(repeating: "a", count: revision)))
+            let layout = instantPageTestLayout(blocks, theme: theme, revealRects: true)
+            for i in layout.reusedBlocks ..< blocks.count { measured[i] += 1 }
+            let costs = try XCTUnwrap(layout.streamCosts)
+            XCTAssertGreaterThan(costs.total, 0)
+            XCTAssertEqual(costs.total, layout.measuredCosts()?.total)
+            XCTAssertNotNil(costs.revealPlan(layout: layout, main: [(0, 1)], segments: [:], pieces: []))
+        }
+        XCTAssertEqual(measured, [1, 1, 1, 1, 200])
+        blocks[2] = .paragraph(.plain("changed"))
+        XCTAssertEqual(instantPageTestLayout(blocks, theme: theme, revealRects: true).reusedBlocks, 2)
+        XCTAssertEqual(instantPageTestLayout(blocks, width: 200, theme: theme, revealRects: true).reusedBlocks, 0)
+    }
+
     func testMixedStyleArticleKeepsLineBreaksAndBaselinesAtTwoTextSizes() throws {
         var counts: [CGFloat: Int] = [:]
         for sample in MixedStyleArticleSize.samples {

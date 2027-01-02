@@ -199,8 +199,61 @@ fn decode_block(code: u8) -> Option<Option<Block>> {
     })
 }
 
+fn message(input: &[u8], output: &mut [u8]) -> Option<()> {
+    use telegram_rich_rows::message::{Fit, MeasuredBlock, Message, Piece};
+    let (words, tail) = input.as_chunks::<8>();
+    if !tail.is_empty() {
+        return None;
+    }
+    let mut values = words.iter().map(|word| f64::from_le_bytes(*word));
+    let column = values.next()?;
+    let inset = values.next()?;
+    let fit = match values.next()? {
+        0. => false,
+        1. => true,
+        _ => return None,
+    };
+    let mut blocks = Vec::new();
+    while let Some(code) = values.next() {
+        let kind = decode_block(code as u8)??;
+        let count = values.next()?;
+        let pill = values.next()?;
+        if f64::from(code as u8) != code || count < 0. || count.fract() != 0. || count as usize > values.len() / 6 {
+            return None;
+        }
+        let mut pieces = Vec::with_capacity(count as usize);
+        for _ in 0..count as usize {
+            pieces.push(Piece {
+                x: values.next()?, y: values.next()?, width: values.next()?, height: values.next()?,
+                ink_right: values.next()?,
+                fit: match values.next()? {
+                    0. => Fit::Fixed,
+                    1. => Fit::Divider,
+                    2. => Fit::Code,
+                    3. => Fit::Formula,
+                    _ => return None,
+                },
+            });
+        }
+        blocks.push(MeasuredBlock { kind, pill, pieces });
+    }
+    let answer = Message::prepare(column, inset, fit, &blocks)?;
+    if output.len() != 24 * (1 + answer.placements.len()) {
+        return None;
+    }
+    let header = [answer.width, answer.height, answer.bottom.map_or(-1., |i| i as f64)];
+    let rows = answer.placements.iter().map(|p| [p.dx, p.dy, p.width]);
+    for (i, value) in std::iter::once(header).chain(rows).flatten().enumerate() {
+        write_f64(output, i, value)?;
+    }
+    Some(())
+}
+
 /// Operation 0 is the gap between blocks of a page, 1 between blocks inside a list item.
 pub fn fill_spacing(operation: u64, input: &[u8], output: &mut [u8]) -> bool {
+    if operation == 3 {
+        return message(input, output).is_some();
+    }
     if operation == 2 {
         let (words, rest) = input.as_chunks::<8>();
         let (result, tail) = output.as_chunks_mut::<8>();
@@ -242,6 +295,27 @@ pub fn fill_spacing(operation: u64, input: &[u8], output: &mut [u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_message_answer_carries_size_bottom_and_both_origins() {
+        let words = [320f64, 0., 1., 3., 1., 0., 0., 0., 320., 18., 78.25, 0.,
+            3., 1., 0., 0., 0., 320., 18., 41., 0.].map(f64::to_le_bytes);
+        let input = words.as_flattened();
+        let mut out = [0; 72];
+        assert!(fill_spacing(3, input, &mut out));
+        assert_eq!(read_f64(&out, 0), Some(79.));
+        assert_eq!(read_f64(&out, 2), Some(1.));
+        assert_eq!(read_f64(&out, 7).unwrap() - read_f64(&out, 4).unwrap(), 19.);
+        for n in 0..input.len() {
+            assert!(!fill_spacing(3, &input[..n], &mut out));
+        }
+        assert!(!fill_spacing(3, input, &mut out[..71]));
+        for (i, bad) in [(2, 2.), (3, 0.), (3, 3.5), (4, f64::INFINITY), (4, -1.), (5, -1.), (11, 4.)] {
+            let mut altered = input.to_vec();
+            write_f64(&mut altered, i, bad).unwrap();
+            assert!(!fill_spacing(3, &altered, &mut out));
+        }
+    }
 
     #[test]
     fn media_spacing_returns_the_frame_and_corner_radius() {
