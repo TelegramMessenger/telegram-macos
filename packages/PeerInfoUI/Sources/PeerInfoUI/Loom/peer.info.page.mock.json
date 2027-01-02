@@ -2834,7 +2834,8 @@
     }
    }
   },
-  "header-bot-error": {
+  "header-bot-late-confirm": {"state": {"rows": [{"id": 1, "media": "peerinfo-row:1", "height": 300}, {"id": 2, "media": "peerinfo-row:2", "height": 57}], "header": {"media": "peerinfo-row:1", "height": 300, "width": 400, "blockWidth": 380, "top": 8, "bodyHeight": 284, "scale": 2, "profile": true, "actionsY": 208, "topicBottom": 16, "actions": {"columnWidth": 74, "inset": 16, "h": 78, "ink": "#000000ff", "accent": "#2481ccff", "tileFill": null, "buttons": [{"action": "messageUser", "animation": "menu_show_message", "label": "Message", "icon": "icon.profile_message", "iconW": 30, "iconH": 30, "textW": 64, "textH": 16, "subItems": []}, {"action": "mute", "animation": "menu_mute", "label": "Mute", "icon": "icon.profile_mute", "iconW": 30, "iconH": 30, "textW": 64, "textH": 16, "subItems": []}, {"action": "blockBot", "animation": "menu_restrict", "label": "Stop Bot", "icon": "icon.profile_block", "iconW": 30, "iconH": 30, "textW": 64, "textH": 16, "subItems": [], "waits": true}]}}}, "libraries": {"ui.request": {"sequence": [{"value": true, "delayMs": 100}, {"value": true}, {"value": true}]}}},
+    "header-bot-error": {
    "state": {
     "rows": [
      {
