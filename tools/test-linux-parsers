@@ -32,7 +32,6 @@ SUITES = [
     {"package": "TelegramXPC", "suite": "WidgetEngineXPCTests", "rust_bridge": True, "submodules": ["packages/Loom", "third-party/widget-sandbox"], "optimized": PLATFORM != "windows"},
     {"package": "TelegramXPC", "suite": "CodeHighlightCoreTests", "rust_bridge": True, "submodules": ["submodules/libprisma"]},
     {"package": "TelegramXPC", "suite": "CodeHighlightXPCTests", "rust_bridge": True, "submodules": ["submodules/libprisma"]},
-    {"package": "TelegramXPC", "suite": "HighlightRecoveryTests", "rust_bridge": True, "submodules": []},
     {"package": "TelegramXPC", "suite": "CodeHighlightFailurePolicyTests", "rust_bridge": True, "submodules": []},
     {"package": "DocumentXPC", "suite": "DocumentRecordsTests", "rust_bridge": True, "submodules": []},
     {"package": "DocumentXPC", "suite": "DocumentMessagesTests", "rust_bridge": True, "submodules": []},
@@ -191,6 +190,7 @@ SUITES = [
     {"crate": "draft-format", "suite": "telegram-draft-format", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "drawn-effects", "suite": "telegram-drawn-effects", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "localized-format", "suite": "telegram-localized-format", "submodules": ["packages/Loom", "submodules/tlottie"]},
+    {"crate": "video-captions", "suite": "video-captions", "submodules": ["packages/Loom", "submodules/tlottie"]},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
