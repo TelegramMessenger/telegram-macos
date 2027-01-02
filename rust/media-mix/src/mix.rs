@@ -29,7 +29,6 @@ fn cached_weights(input: u32, output: u32, step: f64, reach: f64, half: usize) -
 
 pub struct Track {
     input: u32,
-    output: u32,
     source: usize,
     channels: usize,
     step: f64,
@@ -50,11 +49,7 @@ impl Track {
         } else {
             cached_weights(input, output, step, reach, half)
         };
-        Some(Self { input, output, source, channels, step, half, weights })
-    }
-
-    pub fn half(&self) -> usize {
-        self.half
+        Some(Self { input, source, channels, step, half, weights })
     }
 
     pub fn add(&self, samples: &[f32], first: i64, start: usize, offset: f64, volume: f32, mixed: &mut [f32]) -> bool {
@@ -277,8 +272,8 @@ fn mono(taps: &[Taps; TOGETHER]) -> [[f32; 2]; TOGETHER] {
     frames
 }
 
-mod movie;
-pub use movie::{Clip, MovieBlock};
+mod mixer;
+pub use mixer::{Mix, Mixer, Want, frame_at};
 
 #[cfg(test)]
 mod tests {

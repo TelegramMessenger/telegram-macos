@@ -1,18 +1,17 @@
 import Foundation
 
 final class PortableVideoAsset {
-    let track: MediaTimeline
+    let plan: MediaPlan
+    let track: MediaTrack
     let start: Double
     let decoder: PlatformMediaDecoding
     let pictures: PlatformPictures
 
     init?(_ url: URL, _ decoder: PlatformMediaDecoding, _ pictures: PlatformPictures) {
-        guard let source = PortableMediaComposition(url: url, decoder: decoder)?.pictures.first, source.span.duration > .zero,
-              source.size.width > 0, source.size.height > 0 else { return nil }
-        var track = MediaTimeline(id: 1)
-        track.transform = source.transform
-        track.insert(source.span, of: source, at: .zero)
-        (self.track, start, self.decoder, self.pictures) = (track, source.span.start.seconds, decoder, pictures)
+        guard let contents = decoder.contents(of: url), let film = MediaDraft().inserting(MediaDraft(contents, of: url), keepsTransform: true) else { return nil }
+        let plan = MediaPlan(film)
+        guard let track = plan.pictures.first, track.size.width > 0, track.size.height > 0 else { return nil }
+        (self.plan, self.track, start, self.decoder, self.pictures) = (plan, track, film.inserted.span.lowerBound.seconds, decoder, pictures)
     }
 
     func open(_ composition: AnyObject, longestSkip: Double = MediaPictures.longestSkip, isCancelled: @escaping () -> Bool = { false }) -> MediaPictures? {
@@ -51,7 +50,7 @@ public final class PortableVideoEditSession: PlatformVideoEditSession {
 
     deinit { stop() }
 
-    public var duration: Double { asset.track.end.seconds }
+    public var duration: Double { asset.track.span.upperBound.seconds }
     public var naturalSize: CGSize { asset.track.size }
     public var transform: AffineTransform { asset.track.transform }
     public var nativeAsset: AnyObject { asset }
@@ -59,7 +58,7 @@ public final class PortableVideoEditSession: PlatformVideoEditSession {
     public func composition(size: CGSize, transform: AffineTransform) -> AnyObject? {
         guard let width = Int(exactly: size.width.rounded()), let height = Int(exactly: size.height.rounded()), PlatformVideoFrame.bytes(width: width, height: height) > 0,
               [transform.m11, transform.m12, transform.m21, transform.m22, transform.tX, transform.tY].allSatisfy(\.isFinite), transform.inverted() != nil else { return nil }
-        return PortableMediaComposition(pictures: [asset.track], rule: .placed(size: size, step: Self.step, transform: transform))
+        return PortableMediaComposition(asset.plan, rule: .placed(size: size, step: Self.step, transform: transform))
     }
 
     public func configurePlayback(composition: AnyObject) -> Bool {
