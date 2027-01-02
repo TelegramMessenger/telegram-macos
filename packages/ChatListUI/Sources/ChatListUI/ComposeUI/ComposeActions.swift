@@ -13,7 +13,7 @@ import InputDataUI
 
 
 public extension AccountContextProtocol {
-    func composeCreateGroup() { isFrozen ? freezeAlert() : createGroup(with: self) }
+    func composeCreateGroup() { isFrozen ? freezeAlert() : LoomSkinHost.token("accountInfoLayout", screen: "group.create") == 1 ? createGroupDirectly(with: self) : createGroup(with: self) }
     func composeCreateChannel() { isFrozen ? freezeAlert() : createChannel(with: self) }
 
     func composeCreateSecretChat() {
