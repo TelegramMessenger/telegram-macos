@@ -1,0 +1,40 @@
+export func buttonInk(b, palette) = b.plain ? (b.plainInk ?? palette.inlineInk) : b.link ? palette.link : b.style == "primary" ? palette.primaryInk :
+    b.style == "danger" ? palette.danger : b.style == "success" ? palette.success : b.inline ? palette.inlineInk : palette.ink
+
+export func buttonFill(b, palette) = b.plain || b.link || b.emojiOnly ? nil : b.style == "primary" ? palette.primaryFill :
+    b.style == "danger" ? color(palette.danger, 0.15) : b.style == "success" ? color(palette.success, 0.15) : b.inline ? palette.inlineFill : palette.fill
+
+export func articleThinkingMask(attached) = attached ? ["value": "pending", "band": 200, "alpha": 0.3, "period": 1] : ""
+
+func articleFloor(value, scale) = floor(value * scale) / scale
+
+component ArticleBandLabel(text, x, y, scale) {
+    if text != nil {
+        MeasuredText(spans: text.spans, smooth: scale == 1, ink: text.color).offset(x: x, y: y)
+    }
+}
+
+component ArticleBand(p, scale) {
+    let titleHeight = p.title.h ?? 0
+    let captionHeight = p.subtitle.h ?? 0
+    let textX = p.icon.x + p.icon.w + p.labelGap
+    let textY = p.row.y + articleFloor((p.row.h - titleHeight - captionHeight - p.lineGap) / 2, scale)
+    let actionX = p.pill.x + articleFloor((p.pill.w - (p.action.w ?? 0)) / 2, scale)
+    let actionY = p.pill.y + articleFloor((p.pill.h - (p.action.h ?? 0)) / 2, scale)
+    ZStack(alignment: .topLeading) {
+        if p.iconBackground != nil {
+            TemplateIcon(name: "articleUnsupportedBackground", ink: p.iconBackground, width: p.icon.w, height: p.icon.h)
+                .offset(x: p.icon.x, y: p.icon.y)
+        }
+        TemplateIcon(name: "articleUnsupportedForeground", ink: p.iconForeground, width: p.icon.w, height: p.icon.h)
+            .offset(x: p.icon.x, y: p.icon.y)
+        ArticleBandLabel(text: p.title, x: textX, y: textY, scale: scale)
+        ArticleBandLabel(text: p.subtitle, x: textX, y: textY + titleHeight + p.lineGap, scale: scale)
+        if p.background != nil {
+            ColorFill(color: p.background, shape: .capsule)
+                .frame(width: p.pill.w, height: p.pill.h).offset(x: p.pill.x, y: p.pill.y)
+        }
+        ArticleBandLabel(text: p.action, x: actionX, y: actionY, scale: scale)
+        content
+    }.frame(width: p.w, height: p.h).id(p.id)
+}

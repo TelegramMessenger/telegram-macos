@@ -1,5 +1,10 @@
 import LoomApp
 import InstantPageRendering
+import PlatformServices
+
+private extension PlatformColor {
+    var articleColorString: String { String(format: "#%06x", rgb) + "@\(alphaComponent)" }
+}
 
 extension ChatUnsupportedPapercutLayout: InstantPageV2UnsupportedBandLayout {
     public var isFlat: Bool { style.isFlat }

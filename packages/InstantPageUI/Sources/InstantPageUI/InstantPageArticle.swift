@@ -100,7 +100,7 @@ public final class InstantPageArticle: LoomScreenLibrary, LoomPageBackend {
     private var appearance: InstantViewAppearance?
     private var currentTheme: TelegramPresentationTheme = theme
     private var stored: InstantPageStoredState?
-    private var codeHighlightRefreshPending = false
+    private var highlights: InstantPageHighlightUpdates<Never>?
 
     private let coverImages: LoomMediaImages
     private let images: LoomChainedImageSource
@@ -109,15 +109,6 @@ public final class InstantPageArticle: LoomScreenLibrary, LoomPageBackend {
     private var tables: (widths: Value, update: (Value) -> Void)?
     private let audioPlayback: InstantPageAudioPlayback
     private var interactiveGallery: InteractionContentViewProtocol?
-
-    private var codeHighlights: [InstantPageCodeHighlight<Never>] = [] {
-        didSet {
-            let current = Set(codeHighlights.map(ObjectIdentifier.init))
-            for highlight in oldValue where !current.contains(ObjectIdentifier(highlight)) {
-                highlight.removeObserver(owner: self)
-            }
-        }
-    }
 
     private let documentPromise = ValuePromise<Value>(ignoreRepeated: true)
 
@@ -154,9 +145,6 @@ public final class InstantPageArticle: LoomScreenLibrary, LoomPageBackend {
     }
 
     deinit {
-        for highlight in codeHighlights {
-            highlight.removeObserver(owner: self)
-        }
         stopSubscriptions()
     }
 
@@ -197,11 +185,7 @@ public final class InstantPageArticle: LoomScreenLibrary, LoomPageBackend {
         guard subscriptions == nil else { return }
         let account = context.account, subscriptions = DisposableSet()
         self.subscriptions = subscriptions
-        let observer = NotificationCenter.default.addObserver(forName: instantPageCodeHighlightDidUpdate, object: nil, queue: .main) { [weak self] notification in
-            guard let keys = notification.object as? Set<InstantPageCodeHighlightKey> else { return }
-            self?.refreshCodeHighlights(keys: keys)
-        }
-        subscriptions.add(ActionDisposable { NotificationCenter.default.removeObserver(observer) })
+        if let source { observeHighlights(source) }
         subscriptions.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self] app in
             guard let self, self.currentTheme !== app.presentation else { return }
             self.currentTheme = app.presentation
@@ -222,6 +206,7 @@ public final class InstantPageArticle: LoomScreenLibrary, LoomPageBackend {
     }
 
     private func stopSubscriptions() {
+        highlights = nil
         subscriptions?.dispose()
         subscriptions = nil
         loadWebpageDisposable.set(nil)
@@ -243,7 +228,6 @@ public final class InstantPageArticle: LoomScreenLibrary, LoomPageBackend {
     private func updateWebPage(_ next: TelegramMediaWebpage) {
         guard webPage != next else { return }
         webPage = next
-        codeHighlights = []
         screen?.titleText = defaultBarTitle
         rebuildSource()
     }
@@ -264,20 +248,8 @@ public final class InstantPageArticle: LoomScreenLibrary, LoomPageBackend {
         audioPlayback.toggle(id: audioId, media: media)
     }
 
-    private func refreshCodeHighlights(keys: Set<InstantPageCodeHighlightKey>? = nil) {
-        for highlight in codeHighlights where keys?.contains(highlight.key) ?? true {
-            highlight.refresh(owner: self) { [weak self, weak highlight] changed in
-                guard changed, let self, let highlight,
-                      self.codeHighlights.contains(where: { $0 === highlight }),
-                      !self.codeHighlightRefreshPending else { return }
-                self.codeHighlightRefreshPending = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.016) { [weak self] in
-                    guard let self else { return }
-                    self.codeHighlightRefreshPending = false
-                    self.rebuildSource()
-                }
-            }
-        }
+    private func observeHighlights(_ source: InstantPageSource) {
+        highlights = InstantPageHighlightUpdates(source.codeHighlights) { [weak self] in self?.rebuildSource() }
     }
 
     private func rebuildSource() {
@@ -288,8 +260,7 @@ public final class InstantPageArticle: LoomScreenLibrary, LoomPageBackend {
         coverImages.update(source.drawn.mapValues { $0.item(account: context.account) })
         mediaWatcher.update(source.drawn)
         audioPlayback.sync(items: source.audio)
-        codeHighlights = source.codeHighlights
-        refreshCodeHighlights()
+        observeHighlights(source)
         publishDocument()
         if !source.embeds.isEmpty {
             screen?.platformView?.invalidateMedia { $0.hasPrefix(Self.itemPrefix) }

@@ -5,6 +5,29 @@ import SwiftMath
 import MacPixels
 #endif
 
+public final class ArticleFormulaImages: LoomImageSource {
+    private var images: [String: LoomImage] = [:]
+
+    public init() {}
+
+    public func add(_ formula: InstantPageMathAttachment) -> String {
+        let image = formula.rendered.image
+        let source = "articleFormula:\(image.identity)"
+        images[source] = image
+        return source
+    }
+
+    public func removeAll() { images.removeAll() }
+
+    public func handles(_ name: String) -> Bool { name.hasPrefix("articleFormula:") || name.hasPrefix("articleAction.") }
+
+    public func loadImage(_ name: String, size _: CGSize, scale _: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+        let icon = name.hasPrefix("articleAction.") ? InstantPageButtonUIIcon(rawValue: String(name.dropFirst("articleAction.".count))) : nil
+        update(images[name]?.cgImage ?? instantPageButtonActionIcon(icon), false)
+        return nil
+    }
+}
+
 public enum InstantPageMathMode {
     case inline
     case block
@@ -25,7 +48,7 @@ public final class InstantPageMathAttachment {
     }
 }
 
-func instantPageMathAttachment(latex: String, fontSize: CGFloat, textColor: PlatformColor, mode: InstantPageMathMode) -> InstantPageMathAttachment? {
+public func instantPageMathAttachment(latex: String, fontSize: CGFloat, textColor: PlatformColor, mode: InstantPageMathMode) -> InstantPageMathAttachment? {
     return makeInstantPageMathAttachment(latex: latex, fontSize: fontSize, textColor: textColor, mode: mode, authoring: false)
 }
 

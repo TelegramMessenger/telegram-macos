@@ -132,14 +132,8 @@ func tableWidths() {
 func articleSpans(runs, style) = styled(runs, doc.fonts[style], doc.colors, true)
 func runsRTL(runs) = containsRTL(plainOf(runs))
 func lineScale(style) = doc.fonts[style].factor < 0.9 ? 1.2 : 1.35
-func syntaxInk(kind, base) {
-    if contains(["comment", "block-comment", "prolog", "doctype", "cdata"], kind) { return faded(base, "99") }
-    if kind == "punctuation" { return faded(base, "b3") }
-    if contains(["property", "tag", "char", "class-name", "important"], kind) { return doc.colors.marker }
-    if contains(["string", "builtin", "attr-value", "regex", "variable"], kind) { return base }
-    return doc.colors.link
-}
-func codeSpans(b) = b.code == nil ? forced(articleSpans(b.runs, "paragraph"), ["mono": true]) : (textRuns(b.code, map(b.syntax, t => ["offset": t.offset, "length": t.length, "color": syntaxInk(t.kind, doc.fonts.paragraph.color)]), ["mono": true]) ?? [])
+func syntaxInk(kind, base) = syntaxColor(kind, base, doc.colors)
+func codeSpans(b) = b.code == nil ? forced(articleSpans(b.runs, "paragraph"), ["mono": true]) : (syntaxSpans(b, doc.fonts.paragraph.color, doc.colors) ?? [])
 func activeSlideshows() = filter(doc.blocks, b => b.kind == "slideshow" && count(b.slides) > 1 && (b.path == nil || isBlockVisible(b)))
 func dividerLineWidth(w, embedDepth, leadingInset, trailingInset) {
     let bw = max(200, w > 0 ? w : 720)
@@ -193,40 +187,11 @@ func watchUrl(url) {
 func tileId(t) = t.index != nil ? "media_\(t.index)" : "media_\(t.key)"
 func tileRadius(kind) = kind == "map" ? 5 : (kind == "avatar" ? 25 : 0)
 func listBulletOffsetY(fontSize) = max(2, floor((fontSize * 1.32 - 6) / 2))
-func isTableFlat(contentWidth, tableHeight) = contentWidth <= 4000 && tableHeight <= 4000 && contentWidth * tableHeight <= 1500000
-func tableCellCorners(sides) {
-    let top = sides % 2 == 1
-    let left = floor(sides / 2) % 2 == 1
-    let right = floor(sides / 4) % 2 == 1
-    let bottom = floor(sides / 8) % 2 == 1
-    let tl = top && left ? 5 : 0
-    let tr = top && right ? 5 : 0
-    let bl = bottom && left ? 5 : 0
-    let br = bottom && right ? 5 : 0
-    return ["rounded": tl > 0 || tr > 0 || bl > 0 || br > 0, "tl": tl, "tr": tr, "bl": bl, "br": br]
-}
 func audioTitleSpans(performer, title, textColor, grayColor) =
     (performer != "" ? [["text": performer, "weight": "medium", "color": textColor]] : [])
     + (performer != "" && title != "" ? [["text": " - ", "weight": "regular", "color": grayColor]] : [])
     + (title != "" ? [["text": title, "weight": "regular", "color": grayColor]] : [])
 func audioTitlePlain(performer, title) = join(filter([performer, title], part => part != ""), " - ")
-func composeAuthorDateSpans(authorSpans, dateText, template) {
-    let a = indexOf(template, "%1$@")
-    let d = indexOf(template, "%2$@")
-    let hasAuthor = count(authorSpans) > 0
-    let hasDate = dateText != ""
-    let dSpan = [["text": dateText]]
-    let first = a < d ? a : d
-    let second = a < d ? d : a
-    let p0 = first > 0 ? [["text": substring(template, 0, first)]] : []
-    let p1 = second > first + 4 ? [["text": substring(template, first + 4, second)]] : []
-    let p2 = second + 4 < count(template) ? [["text": substring(template, second + 4)]] : []
-    return !hasAuthor
-        ? (hasDate ? dSpan : [])
-        : (!hasDate || a < 0 || d < 0
-            ? authorSpans
-            : (a < d ? p0 + authorSpans + p1 + dSpan + p2 : p0 + dSpan + p1 + authorSpans + p2))
-}
 func postEmbedDate(date) = date != 0 ? (formatDate(date, "long", appLocale.language) ?? "") : ""
 func blockAlign(rtl) = rtl || doc.rtl ? "trailing" : "leading"
 func articleDate(date) = date != 0 ? (formatDate(date, "long", appLocale.language) ?? "") : ""
@@ -571,39 +536,6 @@ component SlideshowView(b, w, h) {
         }
 }
 
-component TableCell(c, id, leading, border, flat) {
-    let corners = tableCellCorners(c.sides)
-    ZStack(alignment: .topLeading) {
-        ArticleTableCellFrame(fill: c.filled ? doc.colors.tableHeader : "clear", width: c.w, height: c.h, border: doc.colors.border, borderWidth: border,
-                              rounded: corners.rounded && !flat, corners: corners)
-        if flat {
-            ArticleTableCorners(width: c.w, height: c.h, corners: corners, page: doc.colors.background, border: doc.colors.border, borderWidth: border)
-        }
-        if hasText(c.runs) {
-            ArticleTableCellText(spans: articleSpans(c.runs, "table"), size: doc.fonts.table.size, lineHeight: c.lh, ink: doc.fonts.table.color, align: c.align, design: fontDesign(doc.fonts.table, false))
-                .frame(width: c.tw)
-                .margin(leading: c.tx, top: c.ty)
-                .onLink { emit("link", url) }
-        }
-    }.frame(width: c.w, height: c.h).margin(leading: leading + c.x, top: c.y).id(id)
-}
-
-component TableBody(b, flat) {
-    let grid = b.grid
-    let contentWidth = b.leadingInset + grid.width + b.trailingInset
-    ZStack(alignment: .topLeading) {
-        for c, i in grid.cells key "\(b.id)_cell_\(i)" {
-            TableCell(c: c, id: "\(b.id)_cell_\(i)", leading: b.leadingInset, border: grid.border, flat: flat)
-        }
-        if doc.rtl {
-            HStack(spacing: 0) {
-                Spacer()
-                HitArea(width: 1, height: 1).id("\(b.id)_end")
-            }.frame(width: contentWidth, height: 1)
-        }
-    }.frame(width: contentWidth, height: grid.height)
-}
-
 component ArticleBlock(b) {
     if b.kind == "text" || b.kind == "authorDate" {
         let style = b.kind == "authorDate" ? "caption" : textStyle(b.style, b.level)
@@ -843,23 +775,11 @@ component ArticleBlock(b) {
             .fillWidth()
             .id(b.id)
     } else if b.kind == "table" {
-        let flat = isTableFlat(b.leadingInset + b.grid.width + b.trailingInset, b.grid.height)
         VStack(spacing: 0, alignment: .leading) {
             if hasText(b.runs) {
                 ArticleText(spans: articleSpans(b.runs, "caption"), style: "caption", align: "center").padding(leading: 17, trailing: 17, bottom: 10)
             }
-            InkRect(ink: "clear").frame(height: 0).fillWidth().id("\(b.id)_body")
-            ScrollView(.horizontal, reveal: doc.rtl ? "\(b.id)_end" : "", wheel: "horizontal") {
-                if flat {
-                    HList(spacing: 0) {
-                        for t in [b] key t.id {
-                            TableBody(b: t, flat: true)
-                        }
-                    }
-                } else {
-                    TableBody(b: b, flat: false)
-                }
-            }.fillWidth().frame(height: b.grid.height).id("\(b.id)_scroll")
+            ArticleGrid(b: b, rtl: doc.rtl, font: doc.fonts.table, colors: doc.colors, inline: false)
         }
             .padding(top: b.topSpacing, bottom: b.bottomSpacing)
             .fillWidth()

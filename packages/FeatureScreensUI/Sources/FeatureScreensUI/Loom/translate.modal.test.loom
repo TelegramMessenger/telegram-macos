@@ -163,6 +163,9 @@ test "the original reveals past two lines or a tall rich page" {
     ])
     expect(fromCanReveal() && translatedRichKey() == "translated_3")
     expect(element("original_rich").exists && element("translated_rich").exists)
+    expect(element("reveal_from").frame.y >= element("original_rich").frame.y + element("original_rich").frame.height)
+    tap("reveal_from")
+    expect(fromRevealed() && !element("reveal_from").exists && element("original_rich").exists)
 }
 
 test "the saved tone, the style author and the prompt style are derived from raw styles" {

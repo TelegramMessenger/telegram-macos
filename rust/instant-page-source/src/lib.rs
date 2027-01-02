@@ -65,6 +65,7 @@ pub enum Paragraph {
     Subheader,
     Heading(i32),
     Body,
+    Thinking,
     Footer,
 }
 
@@ -78,6 +79,7 @@ impl Paragraph {
             Self::Subheader => "subheader",
             Self::Heading(_) => "heading",
             Self::Body => "paragraph",
+            Self::Thinking => "thinking",
             Self::Footer => "footer",
         }
     }
@@ -122,10 +124,19 @@ pub struct Caption<'a> {
 }
 
 #[derive(Debug, PartialEq)]
+pub struct Button<'a> {
+    pub text: Text<'a>,
+    pub fields: Fields<'a>,
+}
+
+#[derive(Debug, PartialEq)]
 pub enum Block<'a> {
     Cover(Box<Block<'a>>),
     Text(Paragraph, Text<'a>),
     Author(Text<'a>, i32),
+    Formula(u32, &'a str),
+    ButtonRow(Vec<Button<'a>>, f64),
+    UnsupportedBand,
     Code {
         text: Text<'a>,
         language: &'a str,
@@ -163,6 +174,7 @@ pub enum Block<'a> {
         url: Option<&'a str>,
         webpage_id: &'a str,
         caption: Caption<'a>,
+        spoiler: bool,
     },
     Video {
         drawing: u32,
@@ -171,9 +183,11 @@ pub enum Block<'a> {
         file: i64,
         autoplay: bool,
         caption: Caption<'a>,
+        spoiler: bool,
     },
     Collage(Vec<Block<'a>>, Caption<'a>),
     Slideshow(Vec<Block<'a>>, Caption<'a>),
+    Banner(bool),
     Audio {
         picture: u32,
         file: &'a str,
@@ -181,6 +195,7 @@ pub enum Block<'a> {
         title: &'a str,
         performer: &'a str,
         caption: Caption<'a>,
+        document: bool,
     },
     Map {
         drawing: u32,
@@ -208,6 +223,8 @@ pub enum Block<'a> {
 
 #[derive(Default)]
 struct Builder<'a> {
+    inline: bool,
+    formulas: u32,
     blocks: Vec<Value<'a>>,
     lists: Vec<Value<'a>>,
     links: Fields<'a>,
@@ -220,6 +237,7 @@ struct Builder<'a> {
     audio: BTreeMap<&'a str, usize>,
     highlights: Vec<Value<'a>>,
     partial: bool,
+    styled_quote: bool,
     block: usize,
     item: usize,
     details: usize,
@@ -234,10 +252,23 @@ struct Builder<'a> {
 }
 
 pub fn document<'a>(blocks: &'a [Block<'a>]) -> Result<Value<'a>, TooDeep> {
-    let mut page = Builder::default();
+    build(blocks, false)
+}
+
+pub fn inline_document<'a>(blocks: &'a [Block<'a>]) -> Result<Value<'a>, TooDeep> {
+    build(blocks, true)
+}
+
+fn build<'a>(blocks: &'a [Block<'a>], inline: bool) -> Result<Value<'a>, TooDeep> {
+    let mut page = Builder { inline, ..Builder::default() };
     page.children(blocks, 0, None, 0)?;
     if page.path_bytes > MAXIMUM_BYTES {
         return Err(TooDeep);
+    }
+    if page.styled_quote && !page.partial {
+        if let Some(Record(first)) = page.blocks.first_mut() {
+            first.insert("inlineComplete", Bool(true));
+        }
     }
     let audio = page.audio.into_iter().map(|(file, index)| List(vec![string(file), Int(index as i64)]));
     Ok(Record(Fields::from([
@@ -251,7 +282,7 @@ pub fn document<'a>(blocks: &'a [Block<'a>]) -> Result<Value<'a>, TooDeep> {
         ("links", Record(page.links)),
         ("lists", List(page.lists)),
         ("misnamed", List(page.misnamed.into_iter().map(string).collect())),
-        ("partial", Bool(page.partial)),
+        ("partial", Bool(page.partial || page.styled_quote)),
         ("tables", List(page.tables)),
     ])))
 }

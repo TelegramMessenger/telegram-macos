@@ -1,5 +1,5 @@
 use telegram_instant_page_source::{
-    Article, Block, Caption, Fields, Item, ItemBody, Link, Paragraph, Style, Text, TooDeep, Value, document, runs,
+    Article, Block, Caption, Fields, Item, ItemBody, Link, Paragraph, Style, Text, TooDeep, Value, document, inline_document, runs,
 };
 
 fn get<'a>(value: &'a Value<'_>, key: &str) -> &'a Value<'a> {
@@ -36,6 +36,122 @@ fn path(row: &Value<'_>) -> Vec<i64> {
 fn text<'a>(runs: &'a Value<'_>) -> &'a str {
     let Value::String(s) = get(&list(runs)[0], "text") else { panic!() };
     s
+}
+
+#[test]
+fn inline_groups_keep_their_own_items_and_disclosures() {
+    let quote = |child| Block::Quote { children: vec![child], caption: Text::Plain("credit"), collapsed: true };
+    let items = vec![
+        Item {
+            number: "7",
+            checked: None,
+            body: ItemBody::Blocks(vec![paragraph("first"), section("next", vec![paragraph("inside")])]),
+        },
+        Item { number: "", checked: Some(false), body: ItemBody::Text(Text::Plain("last")) },
+    ];
+    let blocks = [
+        quote(quote(quote(Block::List { ordered: true, items }))),
+        Block::Text(Paragraph::Thinking, Text::Plain("hm")),
+        section("after", vec![]),
+    ];
+    let doc = inline_document(&blocks).unwrap();
+    assert_eq!(get(&doc, "partial"), &Value::Bool(false));
+    let rows = list(get(&doc, "blocks"));
+    assert_eq!(rows.len(), 3);
+    let mut group = &rows[0];
+    for i in 0..3 {
+        assert_eq!(get(group, "disclosure"), &Value::Int(i));
+        assert_eq!(get(group, "summary"), &Value::String("…".into()));
+        assert_eq!(text(get(group, "caption")), "credit");
+        group = &list(get(group, "children"))[0];
+    }
+    let items = list(get(group, "children"));
+    let body = list(get(&items[0], "children"));
+    assert_eq!(text(get(&body[0], "runs")), "first");
+    assert_eq!(get(&body[1], "disclosure"), &Value::Int(3));
+    assert_eq!(text(get(&items[1], "runs")), "last");
+    assert_eq!(get(&items[1], "checked"), &Value::Bool(false));
+    assert_eq!(get(&rows[1], "style"), &Value::String("thinking".into()));
+    assert_eq!(get(&rows[2], "disclosure"), &Value::Int(4));
+}
+
+#[test]
+fn inline_groups_refuse_excessive_depth_and_never_clear_a_missing_child() {
+    let nested = (0..17).fold(paragraph("tail"), |child, _| section("level", vec![child]));
+    assert_eq!(inline_document(&[nested]), Err(TooDeep));
+    let broken = [section("outer", vec![paragraph("visible"), Block::Unsupported])];
+    assert_eq!(get(&inline_document(&broken).unwrap(), "partial"), &Value::Bool(true));
+}
+
+#[test]
+fn a_partial_reader_quote_keeps_the_original_blocks_for_an_inline_preview() {
+    let input = [paragraph("Before"), Block::Quote {
+        children: vec![Block::Text(Paragraph::Heading(3), Text::Plain("Inside")), paragraph("Body")],
+        caption: Text::Plain("Source"), collapsed: false,
+    }];
+    let doc = document(&input).unwrap();
+    assert_eq!(get(&doc, "partial"), &Value::Bool(true));
+    let rows = list(get(&doc, "blocks"));
+    assert_eq!(get(&rows[0], "inlineComplete"), &Value::Bool(true));
+    let styles = list(get(&rows[1], "partStyles"));
+    assert_eq!(get(&styles[0], "level"), &Value::Int(3));
+    assert_eq!(get(&styles[1], "style"), &Value::String("paragraph".into()));
+    assert_eq!(list(get(&rows[1], "parts")).iter().map(text).collect::<Vec<_>>(), ["Inside", "Body"]);
+    assert_eq!(text(get(&rows[1], "caption")), "Source");
+}
+
+#[test]
+fn only_the_inline_surface_can_request_shaped_runs_for_a_cell_or_paragraph() {
+    let blocks = [
+        Block::Text(Paragraph::Body, Text::Indexed(17, Box::new(Text::Button(Box::new(Text::Plain("Tap")))))),
+        Block::Table { table: 0, title: Text::Empty, cells: vec![Text::Formula("x"), Text::Image(""), Text::Plain("plain"), Text::Empty] },
+    ];
+    assert_eq!(get(&document(&blocks).unwrap(), "partial"), &Value::Bool(true));
+    let doc = inline_document(&blocks).unwrap();
+    assert_eq!(get(&doc, "partial"), &Value::Bool(false));
+    let first = &list(get(&doc, "blocks"))[0];
+    assert_eq!(get(&list(get(first, "runs"))[0], "needsShape"), &Value::Bool(true));
+    assert_eq!(get(&list(get(first, "runs"))[0], "source"), &Value::Int(17));
+    let cells = list(&list(&list(get(&doc, "tables"))[0])[2]);
+    for cell in &cells[..3] {
+        assert_eq!(get(&list(cell)[0], "needsShape"), &Value::Bool(true));
+    }
+    assert!(list(&cells[3]).is_empty());
+    let reader = document(&blocks).unwrap();
+    let cells = list(&list(&list(get(&reader, "tables"))[0])[2]);
+    assert_eq!(text(&cells[2]), "plain");
+    let bad = Text::Link(Link { target: "x", webpage_id: "", misnamed: false, contact: false, partial: true }, Box::new(Text::Image("")));
+    assert_eq!(get(&inline_document(&[Block::Text(Paragraph::Body, Text::Indexed(4, Box::new(bad)))]).unwrap(), "partial"), &Value::Bool(true));
+}
+
+#[test]
+fn preview_emoji_preserve_original_utf16_ranges_in_paragraphs_and_cells() {
+    let blocks = [
+        Block::Text(Paragraph::Body, Text::Indexed(9, Box::new(Text::Emoji(7, "🙂")))),
+        Block::Table { table: 0, title: Text::Empty, cells: vec![Text::Emoji(8, "🙂")] },
+    ];
+    let doc = inline_document(&blocks).unwrap();
+    let first = &list(get(&doc, "blocks"))[0];
+    assert_eq!(get(&list(get(first, "runs"))[0], "source"), &Value::Int(9));
+    let cells = list(&list(&list(get(&doc, "tables"))[0])[2]);
+    assert_eq!(get(&list(&cells[0])[0], "needsShape"), &Value::Bool(true));
+    let reader = document(&blocks).unwrap();
+    let first = &list(get(&reader, "blocks"))[0];
+    assert_eq!(text(get(first, "runs")), "🙂");
+}
+
+#[test]
+fn a_styled_quote_cannot_authorize_omitting_another_block_or_attachment() {
+    for other in [Block::Unsupported, Block::Text(Paragraph::Body, Text::Button(Box::new(Text::Plain("Pay")))),
+        Block::Text(Paragraph::Body, Text::Formula("x")), Block::Text(Paragraph::Body, Text::Image(""))] {
+        let input = [Block::Quote {
+            children: vec![Block::Text(Paragraph::Header, Text::Plain("Title"))], caption: Text::Empty, collapsed: true,
+        }, other];
+        let doc = document(&input).unwrap();
+        assert_eq!(get(&doc, "partial"), &Value::Bool(true));
+        let Value::Record(first) = &list(get(&doc, "blocks"))[0] else { panic!() };
+        assert!(!first.0.iter().any(|(key, _)| *key == "inlineComplete"));
+    }
 }
 
 #[test]
@@ -181,6 +297,7 @@ fn cover_caption_and_visual_groups_keep_their_gallery_order_and_urls() {
         url: Some("https://example.com"),
         webpage_id: "",
         caption: caption(),
+        spoiler: false,
     };
     for (input, cover) in [([Block::Cover(Box::new(photo()))], true), ([photo()], false)] {
         let doc = document(&input).unwrap();
@@ -201,6 +318,35 @@ fn cover_caption_and_visual_groups_keep_their_gallery_order_and_urls() {
     for (index, tile) in [(0, collage), (1, slide)] {
         assert_eq!(get(tile, "index"), &Value::Int(index));
         assert_eq!(get(tile, "url"), &Value::String("https://example.com".into()));
+    }
+}
+
+#[test]
+fn a_spoiler_picture_and_video_keep_the_flag_on_their_tiles() {
+    let caption = || Caption { text: Text::Empty, credit: Text::Empty };
+    let input = [
+        Block::Image {
+            drawing: 0,
+            picture: 1,
+            size: (120, 80),
+            url: None,
+            webpage_id: "",
+            caption: caption(),
+            spoiler: true,
+        },
+        Block::Video {
+            drawing: 0,
+            picture: 2,
+            size: Some((120, 80)),
+            file: 3,
+            autoplay: false,
+            caption: caption(),
+            spoiler: true,
+        },
+    ];
+    let doc = document(&input).unwrap();
+    for row in list(get(&doc, "blocks")) {
+        assert_eq!(get(get(row, "tile"), "spoiler"), &Value::Bool(true));
     }
 }
 
@@ -809,6 +955,7 @@ fn images_open_the_gallery_and_missing_ones_leave_the_page_partial() {
         url: Some("https://example.com/photo"),
         webpage_id: "3:9",
         caption: Caption { text: Text::Plain("caption"), credit: Text::Plain("credit") },
+        spoiler: false,
     };
     let input = [Block::Cover(Box::new(photo)), Block::Unsupported, Block::Unsupported, paragraph("after")];
     let page = document(&input).unwrap();
@@ -841,9 +988,10 @@ fn videos_need_a_file_and_a_size() {
         file: 1,
         autoplay: false,
         caption: Caption::default(),
+        spoiler: false,
     };
     let bare =
-        || Block::Video { drawing: 1, picture: 1, size: None, file: 2, autoplay: false, caption: Caption::default() };
+        || Block::Video { drawing: 1, picture: 1, size: None, file: 2, autoplay: false, caption: Caption::default(), spoiler: false };
     let single_input = [sized(), bare(), Block::Unsupported];
     let single = document(&single_input).unwrap();
     assert_eq!(kinds(&single), ["media"]);
@@ -867,9 +1015,10 @@ fn a_slideshow_shows_only_its_images() {
         url: None,
         webpage_id: "",
         caption: Caption::default(),
+        spoiler: false,
     };
     let clip =
-        Block::Video { drawing: 2, picture: 1, size: None, file: 2, autoplay: true, caption: Caption::default() };
+        Block::Video { drawing: 2, picture: 1, size: None, file: 2, autoplay: true, caption: Caption::default(), spoiler: false };
     let input = [Block::Slideshow(vec![picture(0, 0), clip, picture(1, 2)], Caption::default())];
     let page = document(&input).unwrap();
     assert_eq!(kinds(&page), ["slideshow"]);

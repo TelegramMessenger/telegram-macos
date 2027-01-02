@@ -89,7 +89,7 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOriginPag
         }
         screen.mediaMeasure = { [weak self] slot, width in
             guard let key = richKey(slot.image), let layout = self?.layoutRich(key: key, width: width, clipped: slot.maxHeight != nil) else { return nil }
-            return CGSize(width: width, height: ceil(key == "original" && slot.maxHeight != nil ? layout.collapsed(at: self?.collapsedHeight ?? 0) : layout.bottom))
+            return CGSize(width: width, height: ceil(key == "original" && slot.maxHeight != nil ? layout.collapsed : layout.bottom))
         }
     }
 

@@ -1,11 +1,7 @@
-import Foundation
-import MessageTypes
-import InstantPageCore
-import LockdownMode
-import LoomCore
-import TelegramCore
-import TelegramMediaResources
-import TelegramRust
+import Foundation; import MessageTypes
+import InstantPageCore; import LockdownMode
+import LoomCore; import TelegramCore
+import TelegramMediaResources; import TelegramRust
 
 private protocol Written { func write(to page: inout InstantPageWriter) }
 
@@ -14,21 +10,21 @@ private struct InstantPageWriter {
     let page: InstantPage
     let media: [EngineMedia.Id: EngineMedia]
     let webPage: TelegramMediaWebpage
+    let button: ((InstantPageButton) -> (label: CGFloat, icon: String, size: CGSize, enabled: Bool))?
+    let width: CGFloat
+    var inline: Bool { width > 0 }
     var bytes: [UInt8] = []
     var drawings: [InstantPageDrawnMedia] = []
     var pictures: [InstantPageMedia] = []
     var embeds: [InstantPageHostedEmbed] = []
-    var tables: [(rows: [InstantPageTableRow], bordered: Bool, striped: Bool)] = []
-    var depth = 0
+    var formulas: [String] = [], paragraphs: [InstantPageBlock] = []
+    var tables: [(rows: [InstantPageTableRow], bordered: Bool, striped: Bool, compact: Bool)] = []
+    var depth = 0, remaining = 65_536, gutter: CGFloat = 0
     var isCut = false
 
-    mutating func write<each Part: Written>(_ parts: repeat each Part) {
+    mutating func write<each Part: Written>(kind: UInt8? = nil, _ parts: repeat each Part) {
+        if let kind { bytes.append(kind) }
         repeat (each parts).write(to: &self)
-    }
-
-    mutating func write<each Part: Written>(kind: UInt8, _ parts: repeat each Part) {
-        bytes.append(kind)
-        write(repeat each parts)
     }
 
     mutating func write<each Before: Written, Inner: Written, each After: Written>(
@@ -76,6 +72,7 @@ extension UInt64: Written {}
 
 extension String: Written {
     fileprivate func write(to page: inout InstantPageWriter) {
+        guard !page.inline || (!page.isCut && utf8.count <= (64 << 20) - page.bytes.count) else { page.isCut = true; return }
         page.write(UInt32(utf8.count))
         page.bytes.append(contentsOf: utf8)
     }
@@ -83,8 +80,13 @@ extension String: Written {
 
 extension Array: Written where Element: Written {
     fileprivate func write(to page: inout InstantPageWriter) {
+        if page.inline { page.remaining -= count }
+        guard !page.inline || (!page.isCut && page.remaining >= 0) else { page.isCut = true; return }
         page.write(UInt32(count))
-        for item in self { item.write(to: &page) }
+        for item in self {
+            if page.inline && page.isCut { break }
+            item.write(to: &page)
+        }
     }
 }
 
@@ -104,7 +106,9 @@ extension CodeSyntaxToken: Written {
 }
 
 extension InstantPageCaption: Written {
-    fileprivate func write(to page: inout InstantPageWriter) { page.write(text, credit) }
+    fileprivate func write(to page: inout InstantPageWriter) {
+        page.write(Paragraph(block: .footer(text), text: text), Paragraph(block: .footer(credit), text: credit))
+    }
 }
 
 extension RichText: Written {
@@ -141,11 +145,23 @@ extension RichText: Written {
     }
 }
 
+private extension InstantPageBlock {
+    var isFoldedQuote: Bool { if case .blockQuote(_, _, true) = self { true } else { false } }
+}
+
+private struct Paragraph: Written {
+    let block: InstantPageBlock, text: RichText
+    func write(to page: inout InstantPageWriter) {
+        if page.inline && (text != .empty || block.isFoldedQuote) { page.write(kind: 9, page.number(of: block, in: \.paragraphs)) }
+        text.write(to: &page)
+    }
+}
+
 extension InstantPageListItem: Written {
     fileprivate func write(to page: inout InstantPageWriter) {
         switch self {
         case .unknown: page.write(kind: 0)
-        case let .text(text, number, checked): page.write(kind: 1, number ?? "", checked, text)
+        case let .text(text, number, checked): page.write(kind: 1, number ?? "", checked, Paragraph(block: .paragraph(text), text: text))
         case let .blocks(blocks, number, checked): page.write(kind: 2, number ?? "", checked, deeper: blocks)
         }
     }
@@ -168,44 +184,63 @@ extension InstantPageBlock: Written {
     fileprivate func write(to page: inout InstantPageWriter, picture role: InstantPageDrawnMedia.Role) {
         switch self {
         case let .cover(inner): page.write(kind: 1, deeper: inner)
-        case let .title(text): page.write(kind: 2, text)
-        case let .subtitle(text): page.write(kind: 3, text)
-        case let .kicker(text): page.write(kind: 4, text)
-        case let .header(text): page.write(kind: 5, text)
-        case let .subheader(text): page.write(kind: 6, text)
-        case let .paragraph(text): page.write(kind: 7, text)
-        case let .footer(text): page.write(kind: 8, text)
-        case let .heading(text, level): page.write(kind: 9, level, text)
-        case let .authorDate(author, date): page.write(kind: 10, author, date)
+        case let .title(text): page.write(kind: 2, Paragraph(block: self, text: text))
+        case let .subtitle(text): page.write(kind: 3, Paragraph(block: self, text: text))
+        case let .kicker(text): page.write(kind: 4, Paragraph(block: self, text: text))
+        case let .header(text): page.write(kind: 5, Paragraph(block: self, text: text))
+        case let .subheader(text): page.write(kind: 6, Paragraph(block: self, text: text))
+        case let .paragraph(text): page.write(kind: 7, Paragraph(block: self, text: text))
+        case let .thinking(text) where page.inline: page.write(kind: 28, Paragraph(block: self, text: text))
+        case let .formula(latex) where page.inline: page.write(kind: 29, page.number(of: latex, in: \.formulas), latex)
+        case .unsupported where page.inline: page.write(kind: 31)
+        case let .buttonRow(alignment, buttons) where page.inline:
+            page.remaining -= buttons.count
+            guard let measure = page.button, buttons.count <= 256, page.remaining >= 0 else { page.isCut = true; return }
+            page.write(kind: 33, page.number(of: self, in: \.paragraphs), alignment.rawValue, Double(max(1, page.width - page.gutter)).bitPattern, page.page.rtl, UInt32(buttons.count))
+            for button in buttons {
+                page.write(button.text)
+                guard !page.isCut else { return }
+                let m = measure(button)
+                page.write(button.color?.rawValue ?? -1, button.isLink, m.enabled, m.icon,
+                           Double(m.label).bitPattern, Double(m.size.width).bitPattern, Double(m.size.height).bitPattern)
+            }
+        case let .footer(text): page.write(kind: 8, Paragraph(block: self, text: text))
+        case let .heading(text, level): page.write(kind: 9, level, Paragraph(block: self, text: text))
+        case let .authorDate(author, date): page.write(kind: 10, Paragraph(block: self, text: author), date)
         case let .preformatted(text, language):
+            page.write(kind: 11, text, language ?? "")
+            guard !page.inline || !page.isCut else { return }
             let language = language ?? "", code = language.isEmpty ? "" : text.plainText
-            page.write(kind: 11, text, language, code.isEmpty ? nil : CodeSyntax.cachedTokens(code: code, language: language.lowercased()))
+            page.write(code.isEmpty ? nil : CodeSyntax.cachedTokens(code: code, language: language.lowercased()))
         case .divider: page.write(kind: 12)
         case let .anchor(name): page.write(kind: 13, name)
-        case let .list(items, ordered): page.write(kind: 14, ordered, items)
-        case let .blockQuote(blocks, caption, collapsed): page.write(kind: 15, deeper: blocks, caption, collapsed == true)
-        case let .pullQuote(text, caption): page.write(kind: 16, text, caption)
-        case let .details(title, blocks, expanded): page.write(kind: 17, title, deeper: blocks, expanded)
+        case let .list(items, ordered): page.gutter += 30; page.write(kind: 14, ordered, items); page.gutter -= 30
+        case let .blockQuote(blocks, caption, collapsed):
+            let inset: CGFloat = collapsed == true ? 35 : 25
+            page.gutter += inset; page.write(kind: 15, deeper: blocks, Paragraph(block: self, text: caption), collapsed == true); page.gutter -= inset
+        case let .pullQuote(text, caption): page.write(kind: 16, Paragraph(block: .paragraph(text), text: text), Paragraph(block: .footer(caption), text: caption))
+        case let .details(title, blocks, expanded): page.write(kind: 17, Paragraph(block: .paragraph(title), text: title), deeper: blocks, expanded)
         case let .relatedArticles(title, articles): page.write(kind: 18, title, articles)
         case let .postEmbed(_, _, avatarId, author, date, blocks, caption):
             page.write(kind: 19, page.drawing(.thumbnail, avatarId), author, date, deeper: blocks, caption)
-        case let .image(id, caption, url, webpageId, _):
+        case let .image(id, caption, url, webpageId, spoiler):
             guard case let .image(image)? = page.media[id], let largest = largestImageRepresentation(image.representations) else {
                 return page.write(kind: 0)
             }
             let link = url.map { InstantPageUrlItem(url: $0, webpageId: webpageId) }
             page.write(kind: 20, page.drawing(role, id), page.picture(image, link, caption), largest.dimensions,
-                       url, ArticleIdentifiers.encodeMediaId(link?.webpageId), caption)
-        case let .video(id, caption, autoplay, _, _):
+                       url, ArticleIdentifiers.encodeMediaId(link?.webpageId), caption, spoiler)
+        case let .video(id, caption, autoplay, _, spoiler):
             guard case let .file(file)? = page.media[id] else { return page.write(kind: 0) }
             let drawing = page.number(of: InstantPageDrawnMedia(file: file, autoplay: autoplay, webpage: page.webPage), in: \.drawings)
-            page.write(kind: 21, drawing, page.picture(file, nil, caption), file.dimensions, file.fileId.id, autoplay, caption)
+            page.write(kind: 21, drawing, page.picture(file, nil, caption), file.dimensions, file.fileId.id, autoplay, caption, spoiler)
         case let .collage(items, caption): page.write(kind: 22, deeper: items, caption)
         case let .slideshow(items, caption): page.write(kind: 23, deeper: items.map(Slide.init), caption)
-        case let .audio(id, caption):
+        case let .audio(id, caption), let .document(id, caption) where page.inline:
             guard case let .file(file)? = page.media[id] else { return page.write(kind: 0) }
             let (title, performer) = file.isMusic ? file.musicText : ("", "")
-            page.write(kind: 24, page.picture(file, nil, nil), ArticleIdentifiers.encodeMediaId(file.fileId), file.isMusic, title, performer, caption)
+            page.write(kind: 24, page.picture(file, nil, nil), ArticleIdentifiers.encodeMediaId(file.fileId), file.isMusic, title, performer, caption, self != .audio(id: id, caption: caption))
+        case let .channelBanner(channel) where page.inline: page.write(kind: 32, channel != nil)
         case let .map(latitude, longitude, zoom, dimensions, caption):
             let map = InstantPageDrawnMedia.map(latitude: latitude, longitude: longitude, zoom: zoom,
                                                 dimensions: dimensions.size, webpage: page.webPage)
@@ -214,35 +249,36 @@ extension InstantPageBlock: Written {
             let embed = InstantPageHostedEmbed(url: url, html: html, site: page.page.url, enableScrolling: scrolling)
             let blocked = LockdownMode.blocksWebPages || LockdownMode.effectiveRule(for: .webEmbeds, scope: .extended) == .never
             page.write(kind: 26, page.number(of: embed, in: \.embeds), page.drawing(.cover, coverId), url, dimensions, stretch, blocked, caption)
-        case let .table(title, rows, bordered, striped, _):
-            page.write(kind: 27, page.number(of: (rows, bordered, striped), in: \.tables), title, rows.flatMap(\.cells).map { $0.text ?? .empty })
+        case let .table(title, rows, bordered, striped, compact):
+            guard !page.inline || (rows.count <= 65536 && rows.reduce(0, { $0 + $1.cells.count }) <= 65536) else { page.isCut = true; return }
+            page.write(kind: 27, page.number(of: (rows, bordered, striped, compact), in: \.tables), Paragraph(block: .paragraph(title), text: title), rows.flatMap(\.cells).map { $0.text ?? .empty })
         default: page.write(kind: 0)
         }
     }
 }
 
 package struct InstantPageSource {
-    package let blocks: [Value]
-    package let lists: [Value]
-    package let links: LoomRecord
+    package let blocks, lists: [Value]
+    package let links, anchors: LoomRecord
     package let misnamedLinks: Set<String>
-    package let anchors: LoomRecord
-    package let tables: [String: (rows: [InstantPageTableRow], bordered: Bool, striped: Bool, runs: [Value])]
+    package let tables: [String: (rows: [InstantPageTableRow], bordered: Bool, striped: Bool, compact: Bool, runs: [Value])]
     package let embeds: [String: InstantPageHostedEmbed]
     package let drawn: [String: InstantPageDrawnMedia]
     package let gallery: [InstantPageMedia]
     package let audio: [String: InstantPageMedia]
     package let codeHighlights: [InstantPageCodeHighlight<Never>]
+    package let formulas: [String], paragraphs: [InstantPageBlock]
     package let page: InstantPage
     package let media: [EngineMedia.Id: EngineMedia]
     private let partial: Bool
 
-    package init(page: InstantPage, webPage: TelegramMediaWebpage) {
+    package init(page: InstantPage, webPage: TelegramMediaWebpage, width: CGFloat = 0,
+                 button: ((InstantPageButton) -> (label: CGFloat, icon: String, size: CGSize, enabled: Bool))? = nil) {
         var media = page.media
         if case let .Loaded(content) = webPage.content, let image = content.image, let id = image.id { media[id] = .image(image) }
-        var writer = InstantPageWriter(page: page, media: media, webPage: webPage)
+        var writer = InstantPageWriter(page: page, media: media, webPage: webPage, button: button, width: width)
         writer.write(page.blocks)
-        let answer = telegram_instant_page_source(0, writer.bytes, writer.bytes.count).bytes.flatMap {
+        let answer = writer.inline && writer.isCut ? nil : telegram_instant_page_source(writer.inline ? 1 : 0, writer.bytes, writer.bytes.count).bytes.flatMap {
             LoomJSON.decodeUTF8(Data($0), maxBytes: 64 << 20, maxNodes: 2_000_000, strict: true)
         }
         var parts = (answer?.asList ?? []).makeIterator()
@@ -252,15 +288,14 @@ package struct InstantPageSource {
         func list() -> [Value] { parts.next()?.asList ?? [] }
         func named<Item, Result>(_ entries: [Value], _ items: [Item], _ make: (Item, [Value]) -> Result) -> [String: Result] {
             Dictionary(entries.compactMap { entry in
-                guard let entry = entry.asList, let index = entry[1].asInt else { return nil }
+                guard let entry = entry.asList, entry.count >= 2, let index = entry[1].asInt, items.indices.contains(index) else { return nil }
                 return (entry[0].text, make(items[index], entry))
             }) { $1 }
         }
-        self.page = page
-        self.media = media
+        (self.page, self.media) = (page, media)
+        (formulas, paragraphs) = (writer.formulas, writer.paragraphs)
         anchors = record()
-        let sounds = list()
-        blocks = list()
+        let sounds = list(); blocks = list()
         drawn = named(list(), writer.drawings) { item, _ in item }
         embeds = named(list(), writer.embeds) { item, _ in item }
         gallery = list().compactMap(\.asInt).enumerated().map { writer.pictures[$1].withUpdatedIndex($0) }
@@ -275,7 +310,7 @@ package struct InstantPageSource {
         lists = list()
         misnamedLinks = Set(list().map(\.text))
         partial = parts.next() != false || writer.isCut
-        tables = named(list(), writer.tables) { ($0.rows, $0.bordered, $0.striped, $1[2].asList ?? []) }
+        tables = named(list(), writer.tables) { ($0.rows, $0.bordered, $0.striped, $0.compact, $1[2].asList ?? []) }
     }
 
     package func document(scale: CGFloat, ring: String, colors: Value, fonts: Value) -> [String: Value] {

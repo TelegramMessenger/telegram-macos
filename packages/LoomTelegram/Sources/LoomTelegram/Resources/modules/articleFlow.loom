@@ -22,14 +22,12 @@ export func lineBox(f, m) {
     ]
 }
 
-export func flowBox(f, m, runs) {
-    let box = lineBox(f, m)
-    let script = regexMatches(plainOf(runs), "[ؠ-ۿݐ-ݿࡰ-ࣉﭐ-﷿ﹰ-ﻼ]")
-    let extra = script ? max(0, ceil(f.size * 1.242 * 1.2) - box.height) : 0
-    let up = script ? max(1, floor(extra / 2)) : 0
-    let down = script ? max(1, extra - floor(extra / 2)) : 0
-    return mergeRecord(box, ["height": box.height + extra, "top": box.top + up - extra / 2,
-        "bottom": box.bottom + down - extra / 2, "baseline": box.baseline + up])
+export func flowBox(f, runs, mono) {
+    let box = lineBox(f, fontMetrics(f, mono))
+    let extra = f.arabic
+    let arabic = extra != nil && any(runs ?? [], r => containsScript(r.text, "[؀-ۿݐ-ݿࡰ-࢟ࢠ-ࣿﭐ-﷿ﹰ-﻿]"))
+    return !arabic ? box : mergeRecord(box, ["height": box.height + extra[2], "baseline": box.baseline + extra[0],
+        "top": box.top + extra[0] - extra[2] / 2, "bottom": box.bottom + extra[1] - extra[2] / 2])
 }
 
 component ArticleFlowText(spans, font, ink, align, box = nil, selectable = false, lineHeight = 1.32, design = "default", blockId = nil) {
@@ -42,12 +40,101 @@ component ArticleFlowText(spans, font, ink, align, box = nil, selectable = false
     }
 }
 
+func flowFace(f) = ["size": f.size, "weight": f.weight, "design": fontDesign(f, false), "rendered": true]
+
+export func syntaxColor(kind, base, colors) {
+    if contains(["comment", "block-comment", "prolog", "doctype", "cdata"], kind) { return faded(base, "99") }
+    if kind == "punctuation" { return faded(base, "b3") }
+    if contains(["property", "tag", "char", "class-name", "important"], kind) { return colors.marker }
+    if contains(["string", "builtin", "attr-value", "regex", "variable"], kind) { return base }
+    return colors.link
+}
+
+export func syntaxSpans(b, ink, colors) = textRuns(b.code, map(b.syntax, t => ["offset": t.offset, "length": t.length,
+    "color": syntaxColor(t.kind, ink, colors)]), ["mono": true])
+
+func flowLineCount(spans, face, width) = (text.measure(spans, face, width) ?? [])[2] ?? count(text.lines(spans, face, width) ?? [])
+
+export func measuredFlowHeight(spans, f, width, mono, lineLimit) {
+    let box = flowBox(f, spans, mono)
+    let face = mono ? mergeRecord(flowFace(f), ["design": "monospaced"]) : flowFace(f)
+    let n = flowLineCount(spans, face, width)
+    return n > 0 && box.height > 0 ? box.top + min(n, lineLimit ?? n) * box.height + box.bottom : nil
+}
+
+func prefixProbe(bounds, spans, face, width, n) {
+    let middle = floor((bounds.lo + bounds.hi) / 2)
+    let measured = flowLineCount(slice(spans, 0, middle), face, width)
+    return measured > 0 && measured < n ? ["lo": middle, "hi": bounds.hi] : ["lo": bounds.lo, "hi": middle]
+}
+export func portableFlowTail(window, spans, face, width) {
+    let hard = split(plainOf(window), "\n")
+    return count(hard) > 1 ? last(hard) : portableSoftTail(spans, face, width)
+}
+func portableSoftTail(spans, face, width) {
+    let n = flowLineCount(spans, face, width)
+    let bounds = reduce(range(10), ["lo": 0, "hi": count(spans)], (p, i) => p.hi - p.lo <= 1 ? p : prefixProbe(p, spans, face, width, n))
+    let prefix = slice(spans, 0, bounds.lo)
+    let suffix = slice(spans, bounds.lo, count(spans))
+    return n > 1 && endsWith(plainOf(prefix), " ") && flowLineCount(prefix, face, width) == n - 1
+        && flowLineCount(suffix, face, width) == 1 ? plainOf(suffix) : nil
+}
+func splitFlowWindow(state, f, colors, width) {
+    let runs = state.rest
+    let window = slice(runs, 0, maxSpans)
+    let spans = styled(window, f, colors, false)
+    let face = flowFace(f)
+    let lines = text.lines(spans, face, width)
+    let tail = lines == nil ? portableFlowTail(window, spans, face, width) : last(lines)?.text
+    let whole = plainOf(window)
+    let end = max(0, count(whole) - count(tail))
+    let cut = reduce(window, ["index": 0, "left": end], (p, r) => p.done == true ? p : (p.left < count(r.text)
+        ? mergeRecord(p, ["done": true]) : ["index": p.index + 1, "left": p.left - count(r.text)]))
+    let r = window[min(cut.index, maxSpans - 1)]
+    let before = slice(window, 0, cut.index) + (cut.left == 0 ? [] : [mergeRecord(r, ["text": substring(r.text, 0, cut.left)])])
+    let after = (cut.left == 0 ? [] : [mergeRecord(r, ["text": substring(r.text, cut.left)])]) + slice(runs, cut.index + (cut.left == 0 ? 0 : 1), count(runs))
+    let prefix = plainOf(before)
+    let lastRun = last(before)
+    let hardBreak = endsWith(prefix, "\n") && !endsWith(prefix, "\r\n")
+    let body = hardBreak ? slice(before, 0, count(before) - 1) + (count(lastRun.text) == 1 ? []
+        : [mergeRecord(lastRun, ["text": substring(lastRun.text, 0, count(lastRun.text) - 1)])]) : before
+    return tail != nil && (lines == nil || count(lines) > 1) && end > 0 && (count(tail) > 0 || hardBreak)
+        && count(body) > 0 && !endsWith(plainOf(body), "\n")
+        && prefix + tail == whole && count(after) < count(runs)
+        ? ["parts": state.parts + [body], "rest": after] : ["failed": true, "rest": []]
+}
+
+export func flowParts(runs, f, colors, width) {
+    let initial = ["parts": [], "rest": runs]
+    let result = reduce(range(ceil(count(runs) / 256)), initial, (state, i) => fitsFlow(state.rest) ? state : splitFlowWindow(state, f, colors, width))
+    return result.failed == true || !fitsFlow(result.rest) ? [] : result.parts + [result.rest]
+}
+
+export func flowCut(b, fonts, colors, width, top, limit, previous) {
+    let f = fonts[textStyle(b.style, b.level)]
+    let box = flowBox(f, b.runs, false)
+    let parts = b.flowParts ?? [b.runs]
+    let sizes = map(parts, runs => flowLineCount(styled(runs, f, colors, false), flowFace(f), width))
+    let totalLines = reduce(sizes, 0, (total, size) => total + size)
+    let n = min(totalLines, b.lineLimit ?? totalLines)
+    let first = top + box.baseline
+    let lines = min(n, 1 + floor((limit - first) / max(1, box.height)))
+    return ["top": top + box.top + n * box.height + box.bottom, "valid": box.height > 0 && all(sizes, size => size > 0),
+        "bottom": lines <= 0 ? previous : first + (lines - 1) * box.height]
+}
+
 export func flowAlign(runs, rtl) = rtl || text.rightToLeft(plainOf(runs)) ? "trailing" : "leading"
 
 component ArticleFlowBlock(b, fonts, colors, rtl, selectable = false) {
     let f = fonts[textStyle(b.style, b.level)]
-    ArticleFlowText(spans: styled(b.runs, f, colors, false), font: f, ink: f.color, align: flowAlign(b.runs, rtl),
-        box: flowBox(f, fontMetrics(f, false), b.runs), selectable: selectable, design: fontDesign(f, false), blockId: b.id)
+    let box = flowBox(f, b.runs, false)
+    let parts = b.flowParts ?? [b.runs]
+    let align = flowAlign(b.runs, rtl)
+    for runs, i in parts key "\(b.id)_\(i)" {
+        ArticleFlowText(spans: styled(runs, f, colors, false), font: f, ink: f.color, align: align,
+            box: count(parts) == 1 ? box : mergeRecord(box, ["top": i == 0 ? box.top : 0, "bottom": i == count(parts) - 1 ? box.bottom : 0]),
+            selectable: selectable, design: fontDesign(f, false), blockId: i == 0 ? b.id : "\(b.id)_\(i)")
+    }
 }
 
 export func listRTL(b, rtl) = rtl || b.listRTL == true
@@ -61,7 +148,7 @@ component FlowMarker(item, number, font, colors, m, box) {
 
 component ArticleFlowListItem(item, number, font, colors, rtl, selectable = false) {
     let m = fontMetrics(font, false)
-    let box = flowBox(font, m, item.runs)
+    let box = flowBox(font, item.runs, false)
     let right = listRTL(item, rtl)
     HStack(spacing: 0, alignment: .top) {
         if !right { FlowMarker(item: item, number: number, font: font, colors: colors, m: m, box: box) }
@@ -74,6 +161,103 @@ component ArticleFlowListItem(item, number, font, colors, rtl, selectable = fals
 }
 
 export func fitsFlow(runs) = count(runs ?? []) <= maxSpans
+
+export func isTableFlat(contentWidth, tableHeight) = contentWidth <= 4000 && tableHeight <= 4000 && contentWidth * tableHeight <= 1500000
+export func tableCellCorners(sides) {
+    let top = sides % 2 == 1
+    let left = floor(sides / 2) % 2 == 1
+    let right = floor(sides / 4) % 2 == 1
+    let bottom = floor(sides / 8) % 2 == 1
+    let tl = top && left ? 5 : 0
+    let tr = top && right ? 5 : 0
+    let bl = bottom && left ? 5 : 0
+    let br = bottom && right ? 5 : 0
+    return ["rounded": tl > 0 || tr > 0 || bl > 0 || br > 0, "tl": tl, "tr": tr, "bl": bl, "br": br]
+}
+
+export func articleConfirm(l) = !startsWith(l.url, "#") && !startsWith(l.url, "tg://user?id=") && !startsWith(l.url, "tel:") && l.shown != l.url && "mailto:" + l.shown != l.url
+export func articleTip(url) = url == nil ? "" : count(url) > 70 ? substring(url, 0, 67) + "..." : url
+
+component ArticleShapedText(p, colors, selectable, revision) {
+    ZStack(alignment: .topLeading) {
+        Text(spans: p.spans).frame(width: p.w, height: p.h).selectable(selectable).onLink { emit("link", url) }
+        for l in p.hits ?? [] key l.key {
+            HitArea(width: l.w, height: l.h).margin(leading: l.x, top: l.y).id(l.key).cursor("pointingHand")
+                .accessibility(role: "none").tooltip(l.cover || !articleConfirm(l) ? "" : articleTip(l.tip))
+                .tapOnPress().onTap { if l.cover { emit("uncoverText") } else { emit("visitTarget", l.key, l.url, articleConfirm(l)) } }
+        }
+        for a, i in p.atoms key "\(first(p.spans).host)_\(i)" {
+            if a.kind == "formula" {
+                Picture(name: a.key).contentMode("stretch").frame(width: a.w, height: a.h).offset(x: a.x, y: a.y)
+            } else if a.kind == "image" {
+                Media("articleMedia:inline:\(revision):0:1:\(a.key)").frame(width: a.w, height: a.h).offset(x: a.x, y: a.y)
+            } else if a.kind == "button" {
+                PlainButton {
+                    ZStack(alignment: .center) {
+                        if !a.plain { ColorFill(color: colors.tableHeader, shape: .capsule).frame(width: a.w, height: a.h) }
+                        Text(a.label).font(size: 13, weight: "medium").color(a.plain ? colors.link : colors.panelPrimary).lineLimit(1)
+                    }.frame(width: a.w, height: a.h).clip()
+                }.frame(width: a.w, height: a.h).margin(leading: a.x, top: a.y).id(a.key).disabled(!a.enabled)
+                    .accessibility(a.label, role: "button").tooltip(articleTip(a.tip)).onTap { if a.enabled { emit("atom", a.key) } }
+            }
+        }
+    }.frame(width: p.w, height: p.h)
+}
+
+component ArticleGridCell(c, id, leading, border, flat, font, colors, inline, selectable, revision) {
+    let corners = tableCellCorners(c.sides)
+    ZStack(alignment: .topLeading) {
+        ArticleTableCellFrame(fill: c.filled ? colors.tableHeader : "clear", width: c.w, height: c.h, border: colors.border, borderWidth: border,
+            rounded: corners.rounded && !flat, corners: corners)
+        if flat {
+            ArticleTableCorners(width: c.w, height: c.h, corners: corners, page: colors.background, border: colors.border, borderWidth: border)
+        }
+        if inline && c.shape != nil {
+            let dx = c.align == "center" ? (c.tw - c.shape.w) / 2 : c.align == "trailing" ? c.tw - c.shape.w : 0
+            ArticleShapedText(p: c.shape, colors: colors, selectable: selectable, revision: revision).offset(x: c.tx + max(0, dx), y: c.ty)
+        } else if hasText(c.runs) {
+            let box = inline ? flowBox(font, c.runs, false) : nil
+            ArticleTableCellText(spans: styled(c.runs, font, colors, !inline), size: font.size, lineHeight: inline ? box.height : c.lh,
+                ink: font.color, align: c.align, design: fontDesign(font, false))
+                .frame(width: c.tw)
+                .margin(leading: c.tx, top: c.ty + (inline ? box.top : 0))
+                .onLink { emit("link", url) }
+        }
+    }.frame(width: c.w, height: c.h).margin(leading: leading + c.x, top: c.y).id(id)
+}
+
+component ArticleGridBody(b, flat, rtl, font, colors, inline) {
+    let grid = b.grid
+    let contentWidth = b.leadingInset + grid.width + b.trailingInset
+    ZStack(alignment: .topLeading) {
+        for c, i in grid.cells key "\(b.id)_cell_\(i)" {
+            ArticleGridCell(c: c, id: "\(b.id)_cell_\(i)", leading: b.leadingInset, border: grid.border, flat: flat, font: font, colors: colors, inline: inline,
+                selectable: b.selectable == true, revision: b.revision ?? 0)
+        }
+        if rtl {
+            HStack(spacing: 0) {
+                Spacer()
+                HitArea(width: 1, height: 1).id("\(b.id)_end")
+            }.frame(width: contentWidth, height: 1)
+        }
+    }.frame(width: contentWidth, height: grid.height)
+}
+
+component ArticleGrid(b, rtl, font, colors, inline) {
+    let flat = isTableFlat(b.leadingInset + b.grid.width + b.trailingInset, b.grid.height)
+    InkRect(ink: "clear").frame(height: 0).fillWidth().id("\(b.id)_body")
+    ScrollView(.horizontal, reveal: rtl ? "\(b.id)_end" : "", wheel: "horizontal") {
+        if flat {
+            HList(spacing: 0) {
+                for t in [b] key t.id {
+                    ArticleGridBody(b: t, flat: true, rtl: rtl, font: font, colors: colors, inline: inline)
+                }
+            }
+        } else {
+            ArticleGridBody(b: b, flat: false, rtl: rtl, font: font, colors: colors, inline: inline)
+        }
+    }.fillWidth().frame(height: b.grid.height).id("\(b.id)_scroll")
+}
 
 export func isOpen(expanded, index, initial) = expanded["\(index)"] == nil ? initial : expanded["\(index)"]
 export func isShown(expanded, path) = all(path, p => p.kind != "details" || isOpen(expanded, p.details, p.expanded))
@@ -90,10 +274,11 @@ export func textStyle(style, level) = style == "title" ? "header"
     : level <= 1 ? "header"
     : level == 2 ? "subheader"
     : "h\(min(6, level))"
-export func containsRTL(text) {
+export func containsRTL(text) = containsScript(text, "[֐-ࣿיִ-﷿ﹰ-﻿]")
+func containsScript(text, pattern) {
     let s = text ?? ""
     let n = count(s)
-    return n == 0 ? false : (utf16(s) <= 900 ? (regexMatches(s, "[֐-ࣿיִ-﷿ﹰ-﻿]") ?? false) : any(range(ceil(n / 200)), i => regexMatches(substring(s, i * 200, min((i + 1) * 200, n)), "[֐-ࣿיִ-﷿ﹰ-﻿]") ?? false))
+    return n == 0 ? false : (utf16(s) <= 900 ? (regexMatches(s, pattern) ?? false) : any(range(ceil(n / 200)), i => regexMatches(substring(s, i * 200, min((i + 1) * 200, n)), pattern) ?? false))
 }
 export func listNumbers(numbers) {
     let explicit = any(numbers, n => n != nil)
@@ -122,3 +307,20 @@ func runSpan(r, font, colors, article) {
 export func styled(runs, font, colors, article) = count(runs) <= maxSpans
     ? map(runs, r => runSpan(r, font, colors, article))
     : map(slice(runs, 0, maxSpans - 1), r => runSpan(r, font, colors, article)) + [["text": plainOf(slice(runs, maxSpans - 1, count(runs)))]]
+export func composeAuthorDateSpans(authorSpans, dateText, template) {
+    let a = indexOf(template, "%1$@")
+    let d = indexOf(template, "%2$@")
+    let hasAuthor = count(authorSpans) > 0
+    let hasDate = dateText != ""
+    let dSpan = [["text": dateText]]
+    let first = a < d ? a : d
+    let second = a < d ? d : a
+    let p0 = first > 0 ? [["text": substring(template, 0, first)]] : []
+    let p1 = second > first + 4 ? [["text": substring(template, first + 4, second)]] : []
+    let p2 = second + 4 < count(template) ? [["text": substring(template, second + 4)]] : []
+    return !hasAuthor
+        ? (hasDate ? dSpan : [])
+        : (!hasDate || a < 0 || d < 0
+            ? authorSpans
+            : (a < d ? p0 + authorSpans + p1 + dSpan + p2 : p0 + dSpan + p1 + authorSpans + p2))
+}

@@ -27,11 +27,78 @@ test "selection does not change the measured RTL paragraph or its link and spoil
     expect(element("rtl").frame == expanded.original)
 }
 
-test "an overlong styled block falls back whole instead of losing the last spoiler" {
+test "paragraphs and headings keep the direction of their text across runs" {
+    expect(flowAlign([["text": "שלום"], ["text": " 42 London"]], false) == "trailing")
+    expect(flowAlign([["text": "123 "], ["text": "العربية"], ["text": " ABC"]], false) == "trailing")
+    expect(flowAlign([["text": "English 42 "], ["text": "שלום"]], false) == "leading")
+    expect(flowAlign([["text": "Heading 42"]], true) == "trailing")
+    expect(flowAlign([["text": "42"]], false) == "leading")
+}
+
+test "the translation cuts after a complete line but keeps its full height for Show More" {
+    set(page: mergeRecord(page, ["blocks": [["id": "original", "kind": "text", "block": "paragraph", "style": "paragraph", "path": [], "after": "", "count": 1, "index": 0,
+        "runs": [["text": "First line\nSecond line\nThird line\nFourth line\nFifth line"]]]]]))
+    handle("measureCut", args: [66])
+    expect(cutHeight == 6 + page.fonts.paragraph.ascender + 24 + 2)
+    expect(element("original").frame.height > 100)
+    handle("measureCut", args: [8])
+    expect(cutHeight == 8)
+    set(page: mergeRecord(page, ["partial": true]))
+    handle("measureCut", args: [66])
+    expect(cutHeight == nil)
+}
+
+test "a measured break keeps a spoiler and link after span 512" {
+    set(expanded: ["p": [["text": "abc ", "bold": true], ["text": "ד "]]])
+    set(expanded: ["p": expanded.p + expanded.p + expanded.p + expanded.p])
+    set(expanded: ["p": expanded.p + expanded.p + expanded.p + expanded.p])
+    set(expanded: ["p": expanded.p + expanded.p + expanded.p + expanded.p])
+    set(expanded: ["p": expanded.p + expanded.p + expanded.p + expanded.p])
+    set(page: mergeRecord(page, ["blocks": [["id": "long", "kind": "text", "block": "paragraph", "style": "paragraph", "path": [], "after": "", "count": 1, "index": 0,
+        "runs": expanded.p + [["text": "secret", "spoiler": true, "link": "https://example.org"]]]]]))
+    expect(count(rows()) == 1)
+    set(expanded: ["parts": rows()[0].flowParts])
+    expect(count(expanded.parts) == 2)
+    expect(count(expanded.parts[0]) <= 512 && count(expanded.parts[1]) <= 512)
+    expect(plainOf(expanded.parts[0]) + plainOf(expanded.parts[1]) == plainOf(page.blocks[0].runs))
+    expect(last(expanded.parts[1]).spoiler == true)
+    expect(last(expanded.parts[1]).link == "https://example.org")
+    expect(element("long_1").frame.y > element("long").frame.y)
+}
+
+test "an overlong unmeasured block cannot silently lose the last spoiler" {
     expect(fitsFlow(range(512)))
     expect(!isInline(["kind": "text", "path": [], "runs": range(513)]))
     expect(!isInline(["kind": "quote", "path": [], "parts": [range(513)]]))
     expect(isInline(["kind": "text", "path": [], "runs": []]))
+}
+
+test "a partial reader quote keeps the heading and paragraph but never hides a cut tail" {
+    set(page: mergeRecord(page, ["partial": true, "cut": false, "blocks": [
+        ["id": "by", "kind": "authorDate", "date": 0, "runs": [["text": "Alex"]], "inlineComplete": true, "path": [], "block": "authorDate", "after": ""],
+        ["id": "mixed", "kind": "quote", "block": "blockQuote", "after": "authorDate", "path": [], "collapsed": false,
+            "partStyles": [["style": "heading", "level": 1], ["style": "paragraph"]], "parts": [[["text": "Inside"]], [["text": "Body"]]], "caption": [["text": "Source"]]]
+    ]]))
+    expect(count(rows()) == 2 && rows()[0].style == "caption")
+    expect(quoteFont(rows()[1], 0) == page.fonts.header && quoteFont(rows()[1], 1) == page.fonts.paragraph)
+    expect(element("mixed").frame.height > 50)
+    set(page: mergeRecord(page, ["cut": true]))
+    expect(count(rows()) == 0)
+}
+
+test "a child of two disclosure sections needs both parents open" {
+    set(page: mergeRecord(page, ["blocks": [
+        ["id": "first", "kind": "details", "block": "details", "path": [], "after": "", "details": 0, "expanded": false, "runs": [["text": "Outer"]]],
+        ["id": "inside", "kind": "details", "block": "details", "path": [["kind": "details", "details": 0, "expanded": false]], "after": "", "details": 1, "expanded": false, "runs": [["text": "Inner"]]],
+        ["id": "body", "kind": "text", "block": "paragraph", "style": "paragraph", "path": [["kind": "details", "details": 0, "expanded": false], ["kind": "details", "details": 1, "expanded": false]], "after": "", "runs": [["text": "Deep quote"]]]
+    ]]))
+    expect(count(rows()) == 1)
+    tap("details_toggle_0")
+    expect(count(rows()) == 2)
+    tap("details_toggle_1")
+    expect(count(rows()) == 3 && element("body").exists)
+    tap("details_toggle_0")
+    expect(count(rows()) == 1 && expanded["1"])
 }
 
 test "A page the preview cannot show whole renders nothing" {
@@ -40,7 +107,7 @@ test "A page the preview cannot show whole renders nothing" {
 }
 
 test "A block the preview cannot draw leaves the page to the message renderer" {
-    set(page: mergeRecord(page, ["blocks": [["id": "m", "kind": "media", "block": "media", "after": "", "index": 0, "count": 1, "path": []]]]))
+    set(page: mergeRecord(page, ["blocks": [["id": "m", "kind": "unsupported", "block": "unsupported", "after": "", "index": 0, "count": 1, "path": []]]]))
     expect(count(rows()) == 0)
 }
 
@@ -118,6 +185,9 @@ test "legacy task numbers leave room for both boxes without wrapping the labels"
     expect(listNumbers(page.lists[0]) == ["17.", " ", " ", " "])
     expect(element("c_marker").frame.height == element("d_marker").frame.height)
     expect(element("d").frame.y - element("a").frame.y < 120 && element("d").frame.x == 30)
+    handle("measureCut", args: [66])
+    expect(cutHeight > 40 && cutHeight < 60)
+    expect(element("d").frame.y - element("a").frame.y > cutHeight)
 }
 
 test "blockGap trailing block mirrors the leading case" {
@@ -143,6 +213,299 @@ test "blockGap pair spacing is unchanged" {
     expect(blockGap("divider", "quote") == 16)
 }
 
+test "hosted RTL lines retain the measured button baseline and line cut when selection changes" {
+    set(expanded: ["p": ["w": 170, "h": 58, "spans": [["host": "line", "gen": 1, "text": "שלום   words"]], "ends": [19, 47], "atoms": [
+        ["kind": "button", "key": "answer", "enabled": true, "label": "Open", "x": 67, "y": 4, "w": 68, "h": 20],
+        ["kind": "button", "key": "disabled", "enabled": false, "label": "Off", "x": 15, "y": 32, "w": 45, "h": 20],
+        ["kind": "formula", "key": "math", "x": 68, "y": 27, "w": 82, "h": 25]]]])
+    set(page: mergeRecord(page, ["rtl": true, "blocks": [["id": "rtl", "kind": "text", "block": "paragraph", "style": "paragraph", "index": 2,
+        "count": 3, "path": [], "after": "", "runs": [["needsShape": true, "source": 17]]]], "tables": ["rtl": expanded.p]]))
+    handle("prepareTables", args: [page.blocks, 260])
+    expect(tableRequests[0].paragraph == 17 && tableRequests[0].width == 260)
+    expect(element("answer").frame.width == 68 && element("answer").frame.y == element("rtl").frame.y + 4)
+    expect(element("disabled").disabled)
+    tap("answer")
+    expectEvent("atom", args: ["answer"])
+    set(canCopy: true)
+    expect(element("rtl").frame.height == 58 && element("answer").frame.y == element("rtl").frame.y + 4)
+    handle("measureCut", args: [35])
+    expect(cutHeight == 6 + expanded.p.ends[0] + 2)
+    set(page: mergeRecord(page, ["tables": [:]]))
+    expect(count(rows()) == 0)
+}
+
+test "a final ordered label can outlast the text line without pushing down its siblings" {
+    set(expanded: ["item": ["ordered": true, "item": 2, "items": 3, "localY": 43.5, "shape": ["mid": 7.5, "h": 15.3]]])
+    expect(markerExtent(expanded.item) == 17.5 && markerReservesHeight(expanded.item))
+    expect(!markerReservesHeight(mergeRecord(expanded.item, ["item": 1])))
+    expect(!markerReservesHeight(mergeRecord(expanded.item, ["children": [[:], [:]], "checked": true])))
+}
+
+test "title and collapsed summary requests keep separate source widths and line boxes" {
+    set(horizontalInset: 10)
+    handle("prepareTables", args: [[["kind": "table", "id": "table", "runs": [["needsShape": true, "source": 17]]],
+        ["kind": "quote", "id": "q", "collapsed": true, "quoteSource": 21, "children": []]], 300])
+    expect(tableRequests[1].id == "table_title" && tableRequests[1].width == 320 && tableRequests[1].paragraph == 17)
+    expect(tableRequests[2].id == "q" && tableRequests[2].width == 265 && tableRequests[2].paragraph == 21)
+}
+
+test "only measured image overflow in a list keeps its empty marker line" {
+    set(expanded: ["item": ["id": "i", "kind": "item", "path": [], "runs": [["needsShape": true]], "shape": ["imageOverflow": true, "h": 94]]])
+    expect(isInline(expanded.item))
+    expect(!isInline(mergeRecord(expanded.item, ["kind": "text"])))
+    expect(!isInline(mergeRecord(expanded.item, ["shape": nil])))
+}
+
+test "placeholder heights use the full outer width before applying the inset" {
+    expect(mediaBox(["kind": "post", "outerInset": 10], 300).h == 131)
+    expect(mediaBox(["kind": "post"], 300).h == 140)
+    expect(mediaBox(["kind": "media", "embed": 1, "size": [400, 480], "outerInset": 10], 300).h == 450)
+}
+
+test "a complete shaped row advances by its box but snaps the cut to the final line" {
+    expect(shapeCut(["h": 42, "ends": [16, 38]], 10, 100, 8).top == 52)
+    expect(shapeCut(["h": 42, "ends": [16, 38]], 10, 100, 8).bottom == 48)
+    expect(shapeCut(["h": 42, "ends": [16, 38]], 10, 47, 8).bottom == 26)
+    expect(shapeCut(["h": 42, "ends": [16, 38]], 10, 25, 8).bottom == 8)
+}
+
+test "captions, credits, disclosure titles and author lines with attachments draw shaped text" {
+    set(page: mergeRecord(page, ["blocks": [
+        ["id": "m", "kind": "media", "block": "map", "after": "", "gap": 0, "index": 0, "count": 3, "path": [], "caption": [["needsShape": true, "source": 1]], "credit": [["needsShape": true, "source": 2]], "size": [600, 300], "tile": ["key": "map_0", "kind": "map"]],
+        ["id": "d", "kind": "details", "block": "details", "after": "map", "index": 1, "count": 3, "path": [], "disclosure": 0, "expanded": false, "children": [], "runs": [["needsShape": true, "source": 3]]],
+        ["id": "a", "kind": "authorDate", "block": "authorDate", "after": "details", "index": 2, "count": 3, "path": [], "date": 0, "runs": [["needsShape": true, "source": 4]]]],
+        "tables": ["m_caption": ["w": 100, "h": 20, "ends": [20], "atoms": [], "spans": [["host": "line", "gen": 1, "text": "shaped"]]], "m_credit": ["w": 100, "h": 15, "ends": [15], "atoms": [], "spans": [["host": "line", "gen": 1, "text": "shaped"]]], "d": ["w": 100, "h": 40, "ends": [40], "atoms": [], "spans": [["host": "line", "gen": 1, "text": "shaped"]]], "a": ["w": 100, "h": 18, "ends": [18], "atoms": [], "spans": [["host": "line", "gen": 1, "text": "shaped"]]]]]))
+    handle("prepareTables", args: [page.blocks, 320])
+    expect(count(tableRequests) == 4 && tableRequests[0].id == "m_caption" && tableRequests[0].paragraph == 1 && tableRequests[0].width == 320)
+    expect(tableRequests[1].id == "m_credit" && tableRequests[1].face == "credit" && tableRequests[2].face == "title" && tableRequests[2].width == 288 && tableRequests[3].id == "a")
+    expect(count(rows()) == 3 && rows()[1].shape.h == 40 && rows()[2].kind == "text")
+    expect(captionRows(rows()[0])[0].shape.h == 20 && captionRows(rows()[0])[1].shape.h == 15)
+    expect(element("d").frame.height == 55)
+    set(page: mergeRecord(page, ["tables": ["d": ["w": 100, "h": 40, "ends": [40], "atoms": [], "spans": [["host": "line", "gen": 1, "text": "shaped"]]], "a": ["w": 100, "h": 18, "ends": [18], "atoms": [], "spans": [["host": "line", "gen": 1, "text": "shaped"]]]]]))
+    expect(count(rows()) == 0)
+}
+
+test "a pull quote with attachments requests both texts and takes the width of the shaped one" {
+    set(page: mergeRecord(page, ["blocks": [["id": "q", "kind": "pullQuote", "block": "pullQuote", "index": 0, "count": 1, "after": "", "path": [],
+        "runs": [["needsShape": true, "source": 1]], "caption": [["needsShape": true, "source": 2]]]],
+        "tables": ["q": ["w": 140, "h": 30, "ends": [30], "atoms": [], "spans": [["host": "line", "gen": 1, "text": "shaped"]]], "q_caption": ["w": 90, "h": 20, "ends": [20], "atoms": [], "spans": [["host": "line", "gen": 1, "text": "shaped"]]]]]))
+    handle("prepareTables", args: [page.blocks, 320])
+    expect(tableRequests[0].id == "q" && tableRequests[0].face == "quote" && tableRequests[1].id == "q_caption" && tableRequests[1].face == "quoteCaption")
+    expect(pullWidth(rows()[0], 320) == 140)
+    handle("measureCut", args: [1000])
+    expect(cutHeight > 50)
+    expect(element("q").frame.height > 70)
+}
+
+test "nested text uses the original source index and all enclosing gutters" {
+    handle("prepareTables", args: [[ ["kind": "list", "children": [["kind": "item", "id": "lead", "runs": [["source": 4, "needsShape": true]]],
+        ["kind": "item", "children": [["kind": "quote", "children": [["kind": "text", "id": "nested", "index": 0, "runs": [["source": 5, "needsShape": true]]]]]]]]]], 320])
+    expect(tableRequests[0].paragraph == 4 && tableRequests[0].width == 290)
+    expect(tableRequests[1].paragraph == 5 && tableRequests[1].width == 265)
+    set(horizontalInset: 10)
+    handle("prepareTables", args: [[ ["id": "table", "kind": "table"] ], 320])
+    expect(tableRequests[0].width == 340)
+    expect(gridReserve(["outerInset": 10, "grid": ["width": 360]], 320) == 0)
+}
+
+test "an unregistered cell attachment refuses its grid instead of painting a blank cell" {
+    set(expanded: ["cell": ["w": 165, "h": 80, "tw": 145, "align": "leading", "runs": [["needsShape": true]]]])
+    expect(!validGrid(["width": 165, "height": 80, "cells": [expanded.cell]]))
+    expect(validGrid(["width": 165, "height": 80, "cells": [mergeRecord(expanded.cell, ["shape": ["w": 120, "h": 36, "ends": [29],
+        "spans": [["host": "cell", "gen": 1, "text": " x"]], "atoms": [["kind": "image", "key": "pic", "x": 0, "y": 2, "w": 85, "h": 30]]]])]]))
+}
+
+test "mirrored button rows dispatch the source index and never activate disabled labels" {
+    set(page: mergeRecord(page, ["rtl": true, "actions": true, "blocks": [["id": "buttons", "kind": "buttonRow", "block": "buttonRow", "path": [], "index": 3, "count": 4,
+        "after": "", "height": 70, "buttons": [
+            ["source": 17, "x": 163, "y": 0, "w": 157, "h": 32, "pad": 7, "enabled": true, "style": "default", "link": true, "runs": [["text": "First"]]],
+            ["x": 0, "y": 0, "w": 157, "h": 32, "pad": 7, "enabled": false, "style": "default", "link": false, "runs": [["text": "Second"]]],
+            ["x": 0, "y": 38, "w": 320, "h": 32, "pad": 7, "enabled": true, "style": "default", "link": false, "runs": [["text": "Last"]]]]]]]))
+    expect(element("buttons_0").frame.x == 163 && element("buttons_1").frame.x == 0)
+    expect(element("buttons_2").frame.y - element("buttons_0").frame.y == 38)
+    tap("buttons_0")
+    expectEvent("button", args: [17, 0])
+    expect(element("buttons_1").disabled)
+    tap("buttons_2")
+    expectEvent("button", args: [3, 2])
+    set(page: mergeRecord(page, ["actions": false]))
+    expect(count(rows()) == 0)
+}
+
+test "an explicitly unsupported block shows the host band only when a style exists" {
+    set(page: mergeRecord(page, ["blocks": [["id": "old", "kind": "unsupported", "known": true, "block": "unsupported", "path": [], "index": 0, "count": 2, "after": ""],
+        ["id": "after", "kind": "text", "style": "paragraph", "block": "paragraph", "path": [], "index": 1, "count": 2, "after": "", "runs": [["text": "Below"]]]]]))
+    expect(count(rows()) == 1 && rows()[0].id == "after")
+    set(page: mergeRecord(page, ["band": ["w": 320, "h": 56, "icon": ["x": 6, "y": 12, "w": 32, "h": 32], "iconForeground": "#0088ff", "labelGap": 8,
+        "row": ["y": 4, "h": 48], "lineGap": 2, "pill": ["x": 240, "y": 12, "w": 72, "h": 32], "background": "#888888"]]))
+    expect(count(rows()) == 2 && element("old_update").frame.width == 72)
+    tap("old_update")
+    expectEvent("unsupported", count: 1)
+    handle("measureCut", args: [66])
+    expect(cutHeight == 62)
+}
+
+test "block math centers its image, scrolls at natural size and preserves unreadable latex as text" {
+    set(page: mergeRecord(page, ["blocks": [["id": "math", "kind": "formula", "block": "formula", "path": [], "index": 0, "count": 1,
+        "after": "", "formula": 0, "latex": "E=mc^2"]], "formulas": [["image": "articleFormula:1", "w": 80, "h": 36]]]))
+    expect(element("math_image").frame.x == 120 && element("math_image").frame.height == 36)
+    handle("measureCut", args: [66])
+    expect(cutHeight == 42)
+    set(page: mergeRecord(page, ["formulas": [["image": "articleFormula:2", "w": 640, "h": 50]]]))
+    expect(element("math").frame.width == 320 && element("math_image").frame.width == 640)
+    set(page: mergeRecord(page, ["formulas": [nil]]))
+    expect(projected(rows())[0].runs == [["text": "E=mc^2"]] && element("math").exists && !element("math_image").exists)
+    set(page: mergeRecord(page, ["formulas": []]))
+    expect(count(rows()) == 0)
+}
+
+test "table requests reserve the marker and each quote gutter before measuring cells" {
+    handle("prepareTables", args: [[
+        ["kind": "table", "id": "wide"],
+        ["kind": "item", "children": [["kind": "quote", "collapsed": true, "children": [["kind": "table", "id": "inner"]]]]]
+    ], 320])
+    expect(count(tableRequests) == 2)
+    expect(tableRequests[0].id == "wide" && tableRequests[0].width == 320)
+    expect(tableRequests[1].id == "inner" && tableRequests[1].width == 255)
+    handle("prepareTables", args: [[["kind": "quote", "children": [["kind": "table", "id": "clipped"]]]], 18])
+    expect(count(tableRequests) == 0)
+}
+
+test "a wide grid keeps a spanning header, rich aligned cells and its own horizontal scroll" {
+    set(expanded: ["cell": ["x": 0, "y": 0, "w": 440, "h": 40, "tw": 416, "tx": 12, "ty": 7, "align": "center", "sides": 7, "filled": true,
+        "runs": [["text": "Title", "bold": true]]]])
+    set(page: mergeRecord(page, ["blocks": [["id": "grid", "kind": "table", "block": "table", "after": "", "path": [], "runs": []]],
+        "tables": ["grid": ["width": 440, "height": 120, "border": 1, "cells": [expanded.cell,
+            mergeRecord(expanded.cell, ["y": 40, "w": 220, "h": 80, "tw": 196, "align": "leading", "sides": 10, "runs": [["text": "Open", "link": "https://example.org"]]]),
+            mergeRecord(expanded.cell, ["x": 220, "y": 40, "w": 220, "tw": 196, "align": "trailing", "sides": 4]),
+            mergeRecord(expanded.cell, ["x": 220, "y": 80, "w": 220, "tw": 196, "align": "trailing", "sides": 12])]]]]))
+    expect(count(rows()) == 1 && element("grid_scroll").frame.width == 320)
+    expect(element("grid_scroll").frame.height == 120 && gridReserve(rows()[0], width) == 20)
+    expect(rows()[0].grid.cells[1].h == 80 && rows()[0].grid.cells[0].w == 440)
+    expect(inlineSpans(rows()[0].grid.cells[1].runs, page.fonts.paragraph)[0].link == "https://example.org")
+    scroll(10000, id: "grid_scroll")
+    expect(element("grid_scroll").scrollOffset == 120)
+    scroll(-10000, id: "grid_scroll")
+    expect(element("grid_scroll").scrollOffset == 0)
+    handle("measureCut", args: [144])
+    expect(cutHeight == 146)
+    set(width: 440)
+    expect(gridReserve(rows()[0], width) == 0)
+    set(page: mergeRecord(page, ["tables": [:]]))
+    expect(count(rows()) == 0)
+}
+
+test "portable line counts choose a complete word or a hard break and reject an unbreakable line" {
+    set(expanded: ["p": [["text": "word "], ["text": "next "], ["text": "last"]], "f": ["size": 16, "rendered": true]])
+    expect(portableFlowTail(expanded.p, expanded.p, expanded.f, 52) == "last")
+    expect(portableFlowTail(expanded.p, expanded.p, expanded.f, 520) == nil)
+    expect(portableFlowTail([["text": "word\nnext"]], [], expanded.f, 52) == "next")
+}
+
+test "a hard break before the span ceiling preserves the next link and spoiler" {
+    set(expanded: ["p": [["text": "x", "bold": true], ["text": "x"]]])
+    set(expanded: ["p": expanded.p + expanded.p + expanded.p + expanded.p])
+    set(expanded: ["p": expanded.p + expanded.p + expanded.p + expanded.p])
+    set(expanded: ["p": expanded.p + expanded.p + expanded.p + expanded.p])
+    set(expanded: ["head": slice(expanded.p + expanded.p + expanded.p + expanded.p, 0, 510) + [["text": "x\n", "bold": true]]])
+    set(page: mergeRecord(page, ["blocks": [["id": "hard", "kind": "text", "block": "paragraph", "style": "paragraph", "path": [], "after": "", "index": 0, "count": 1,
+        "runs": expanded.head + [["text": "last", "spoiler": true], ["text": "URL", "link": "https://example.org"]]]]]))
+    expect(count(rows()[0].flowParts) == 2)
+    expect(count(plainOf(rows()[0].flowParts[0])) == 511)
+    expect(plainOf(rows()[0].flowParts[1]) == "lastURL")
+    expect(rows()[0].flowParts[1][0].spoiler && rows()[0].flowParts[1][1].link == "https://example.org")
+    expect(element("hard_1").frame.y > element("hard").frame.y)
+}
+
+test "syntax uses the article palette without exposing concealed runs" {
+    set(expanded: ["code": ["code": "let a", "runs": [["text": "let a"]], "syntax": [["offset": 0, "length": 3, "kind": "keyword"]]]])
+    expect(inlineCodeSpans(expanded.code)[0].color == page.colors.link)
+    expect(inlineCodeSpans(expanded.code)[0].mono)
+    expect(plainOf(inlineCodeSpans(expanded.code)) == "let a")
+    expect(inlineCodeSpans(mergeRecord(expanded.code, ["runs": [["text": "let a", "spoiler": true]]]))[0].spoiler)
+}
+
+test "a code frame, divider and closed details snap as whole items" {
+    set(page: mergeRecord(page, ["blocks": [
+        ["id": "rule", "kind": "divider", "block": "divider", "after": "", "path": []],
+        ["id": "src", "kind": "code", "block": "preformatted", "after": "divider", "language": "swift", "path": [], "runs": [["text": "let a"]]],
+        ["id": "more", "kind": "details", "block": "details", "after": "preformatted", "path": [], "disclosure": 1, "expanded": false, "children": [], "runs": [["text": "Details"]]]
+    ]]))
+    handle("measureCut", args: [20])
+    expect(cutHeight == 6.5)
+    handle("measureCut", args: [80])
+    expect(cutHeight > 60 && cutHeight < 82)
+    handle("measureCut", args: [200])
+    expect(cutHeight > 110 && cutHeight < 150)
+    expect(element("src").exists && element("details_toggle_1").exists)
+}
+
+test "an open section is one translation item even when a child would fit" {
+    set(page: mergeRecord(page, ["blocks": [["id": "section", "kind": "details", "block": "details", "after": "", "path": [], "disclosure": 0,
+        "expanded": true, "runs": [["text": "More"]], "children": [["id": "inner", "kind": "text", "block": "paragraph", "style": "paragraph", "index": 0, "count": 1, "after": "", "path": [], "runs": [["text": "a\nb\nc\nd"]]]]]]]))
+    handle("measureCut", args: [66])
+    expect(cutHeight == 66 && element("inner").exists)
+    tap("details_toggle_0")
+    handle("measureCut", args: [66])
+    expect(cutHeight > 36 && cutHeight < 50 && !element("inner").exists)
+}
+
+test "pull quote captions wrap at the body width and can be cut before the final mark" {
+    set(page: mergeRecord(page, ["fonts": mergeRecord(page.fonts, ["pullQuote": page.fonts.paragraph]), "blocks": [
+        ["id": "pull", "kind": "pullQuote", "block": "pullQuote", "index": 0, "count": 1, "after": "", "path": [],
+            "runs": [["text": "chat"]], "caption": [["text": "a long attribution that needs several lines"]]]]]))
+    expect(pullWidth(rows()[0], width) < 70 && element("pull").frame.height > 100)
+    handle("measureCut", args: [90])
+    expect(cutHeight > 30 && cutHeight <= 92)
+}
+
+test "a quote cuts after the last visible line rather than its clipped frame" {
+    set(page: mergeRecord(page, ["blocks": [["id": "q", "kind": "quote", "block": "blockQuote", "after": "", "path": [], "collapsed": false,
+        "parts": [[["text": "one\ntwo\nthree\nfour"]]], "caption": []]]]))
+    handle("measureCut", args: [66])
+    expect(cutHeight > 45 && cutHeight < 55 && element("q").frame.height > 66)
+}
+
+test "Arabic script in a later run adds ascent and spacing without enlarging Hebrew" {
+    set(expanded: ["f": mergeRecord(page.fonts.paragraph, ["arabic": [2, 3, 5]])])
+    expect(flowBox(expanded.f, [["text": "שלום"]], false) == lineBox(expanded.f, fontMetrics(expanded.f, false)))
+    expect(flowBox(expanded.f, [["text": "Hello"], ["text": "مرحبا"]], false).height == lineBox(expanded.f, fontMetrics(expanded.f, false)).height + 5)
+    expect(flowBox(expanded.f, [["text": "العربية"]], false).baseline == lineBox(expanded.f, fontMetrics(expanded.f, false)).baseline + 2)
+}
+
+test "thinking uses paragraph geometry and the panel secondary ink" {
+    set(page: mergeRecord(page, ["fonts": mergeRecord(page.fonts, ["thinking": mergeRecord(page.fonts.paragraph, ["color": "#654321"]) ]),
+        "blocks": [["id": "thought", "kind": "text", "block": "thinking", "style": "thinking", "after": "", "path": [], "runs": [["text": "working"]]]]]))
+    expect(page.fonts[textStyle(rows()[0].style, nil)].color == "#654321")
+    expect(blockGap("", "thinking") == blockGap("", "paragraph"))
+    expect(element("thought/shimmer").frame.height > 0 && articleThinkingMask(thinkingAttached) == "")
+    set(thinkingAttached: true)
+    expect(articleThinkingMask(thinkingAttached).value == "pending")
+    expect(element("thought").frame.height > 0)
+}
+
+test "a list with multiple blocks stays under three independently folded quotes" {
+    set(expanded: ["leaf": ["id": "one", "kind": "text", "block": "paragraph", "style": "paragraph", "index": 0, "count": 2, "path": [], "after": "", "runs": [["text": "first"]]],
+        "q": ["kind": "quote", "block": "blockQuote", "index": 0, "count": 1, "path": [], "after": "", "collapsed": true, "caption": [], "summary": "…"]])
+    set(expanded: mergeRecord(expanded, ["list": ["id": "list", "kind": "list", "block": "list", "path": [], "after": "", "index": 0, "count": 1, "list": 0, "ordered": true, "children": [
+        ["id": "item", "kind": "item", "item": 0, "ordered": true, "path": [], "runs": [], "children": [expanded.leaf, mergeRecord(expanded.leaf, ["id": "two", "index": 1, "after": "paragraph", "runs": [["text": "second"]]])]],
+        ["id": "next", "kind": "item", "item": 1, "ordered": true, "path": [], "runs": [["text": "last"]]]]]]))
+    set(expanded: mergeRecord(expanded, ["deep": mergeRecord(expanded.q, ["id": "c", "disclosure": 2, "children": [expanded.list]])]))
+    set(expanded: mergeRecord(expanded, ["middle": mergeRecord(expanded.q, ["id": "b", "disclosure": 1, "children": [expanded.deep]])]))
+    set(page: mergeRecord(page, ["lists": [[nil, nil]], "blocks": [mergeRecord(expanded.q, ["id": "a", "disclosure": 0, "children": [expanded.middle]])]]))
+    expect(element("a_toggle").exists && !element("b_toggle").exists)
+    tap("a_toggle")
+    tap("b_toggle")
+    tap("c_toggle")
+    expect(element("one").frame.x == 57 && element("one").frame.width == 185)
+    expect(element("item_marker").exists && element("next_marker").exists)
+    expect(element("two").frame.y > element("one").frame.y && element("next").frame.y > element("two").frame.y)
+    tap("b_toggle")
+    expect(!element("one").exists && expanded["2"])
+    tap("b_toggle")
+    expect(element("one").exists)
+}
+
 test "fontMetrics queries text.font when metrics are omitted" {
     expect(fontMetrics(["size": 17, "serif": false], false).ascender > 0)
     expect(fontMetrics(["size": 17, "serif": false], false).descender < 0)
@@ -152,22 +515,356 @@ test "fontMetrics queries text.font when metrics are omitted" {
     expect(fontMetrics(["size": 17, "serif": false, "ascender": 16, "descender": -3, "capHeight": 12, "xHeight": 9], false).ascender == 16)
 }
 
-test "paragraphs and headings keep the direction of their text across runs" {
-    expect(flowAlign([["text": "שלום"], ["text": " 42 London"]], false) == "trailing")
-    expect(flowAlign([["text": "123 "], ["text": "العربية"], ["text": " ABC"]], false) == "trailing")
-    expect(flowAlign([["text": "English 42 "], ["text": "שלום"]], false) == "leading")
-    expect(flowAlign([["text": "Heading 42"]], true) == "trailing")
-    expect(flowAlign([["text": "42"]], false) == "leading")
+test "a photo keeps the fitted size and a spoiler picture stays covered until it is pressed" {
+    set(page: mergeRecord(page, ["blocks": [["id": "m", "kind": "media", "block": "image", "after": "", "index": 0, "count": 1, "path": [], "caption": [], "credit": [], "size": [640, 480], "tile": ["key": "media_1", "index": 0, "kind": "photo", "spoiler": false]]]]))
+    expect(count(rows()) == 1)
+    expect(element("media_1").frame.width == 320 && element("media_1").frame.height == 240)
+    expect(!element("media_1_spoiler").exists)
+    set(page: mergeRecord(page, ["blocks": [["id": "m", "kind": "media", "block": "image", "after": "", "index": 0, "count": 1, "path": [], "caption": [], "credit": [], "size": [640, 480], "tile": ["key": "media_1", "index": 0, "kind": "photo", "spoiler": true]]]]))
+    expect(element("media_1_spoiler").exists)
+    handle("reveal", args: ["media_1"])
+    expect(!element("media_1_spoiler").exists)
+}
+
+test "a map, a web embed, a post and related articles take the sizes of the chat preview" {
+    set(page: mergeRecord(page, ["blocks": [["id": "m", "kind": "media", "block": "map", "after": "", "index": 0, "count": 1, "path": [], "caption": [], "credit": [], "size": [600, 300], "tile": ["key": "map_0", "kind": "map"]]]]))
+    expect(element("map_0").frame.width == 320 && element("map_0").frame.height == 120)
+    set(page: mergeRecord(page, ["blocks": [["id": "m", "kind": "media", "block": "webEmbed", "after": "", "index": 0, "count": 1, "path": [], "caption": [], "credit": [], "size": [320, 180], "embed": ["key": "e"]]]]))
+    expect(element("m_box").frame.height == 180)
+    set(page: mergeRecord(page, ["blocks": [["id": "m", "kind": "post", "block": "postEmbed", "after": "", "index": 0, "count": 1, "path": [], "caption": [], "credit": []]]]))
+    expect(element("m_box").frame.height == 140)
+    set(page: mergeRecord(page, ["blocks": [["id": "m", "kind": "relatedArticle", "block": "relatedArticles", "after": "", "index": 0, "count": 1, "path": [], "caption": [], "credit": [], "item": 0, "items": 3]]]))
+    expect(element("m_box").frame.height == 240)
+    set(page: mergeRecord(page, ["blocks": [["id": "m", "kind": "relatedArticle", "block": "relatedArticles", "after": "", "index": 0, "count": 1, "path": [], "caption": [], "credit": [], "item": 1, "items": 3]]]))
+    expect(count(rows()) == 0)
+}
+
+test "a collage is a grid, a slideshow waits for its spoilers and the preview stays" {
+    set(page: mergeRecord(page, ["blocks": [["id": "m", "kind": "collage", "block": "collage", "after": "", "index": 0, "count": 1, "path": [], "caption": [], "credit": [], "tiles": [["key": "a", "index": 0, "kind": "photo", "spoiler": false], ["key": "b", "index": 1, "kind": "photo", "spoiler": false], ["key": "c", "index": 2, "kind": "photo", "spoiler": false]], "total": 3]]]))
+    expect(element("m").frame.height >= 320)
+    expect(element("c").frame.width == 159 && element("c").frame.y - element("a").frame.y == 161)
+    set(page: mergeRecord(page, ["blocks": [["id": "m", "kind": "slideshow", "block": "slideshow", "after": "", "index": 0, "count": 1, "path": [], "caption": [], "credit": [], "slides": [["tile": ["key": "a", "index": 0, "kind": "photo", "spoiler": true], "size": [640, 480]], ["tile": ["key": "b", "index": 1, "kind": "photo", "spoiler": false], "size": [320, 320]]]]]]))
+    expect(element("m_slides").frame.height == 320)
+    expect(element("m_spoiler").exists)
+    handle("reveal", args: ["m"])
+    expect(!element("m_spoiler").exists)
+}
+
+test "audio keeps one player row and an author line carries the author and the date" {
+    set(page: mergeRecord(page, ["blocks": [["id": "m", "kind": "audio", "block": "audio", "after": "", "index": 0, "count": 1, "path": [], "caption": [], "credit": [], "audio": "file_1"]]]))
+    expect(element("m").frame.height >= 40 && element("m").frame.width == 320)
+    set(page: mergeRecord(page, ["blocks": [["id": "m", "kind": "authorDate", "block": "authorDate", "after": "", "index": 0, "count": 1, "path": [], "caption": [], "credit": [], "date": 1766000000, "runs": [["text": "Ann"]]]]]))
+    expect(count(rows()) == 1 && rows()[0].kind == "text")
+    expect(contains(plainOf(rows()[0].runs), "Ann • "))
+    expect(contains(plainOf(rows()[0].runs), "2025"))
+}
+
+test "a file row and a channel banner keep their heights" {
+    set(page: mergeRecord(page, ["blocks": [["id": "m", "kind": "audio", "block": "audio", "document": true, "after": "", "index": 0, "count": 1, "path": [], "caption": [], "credit": [], "audio": "file_1"]]]))
+    expect(element("m").frame.height == 48 && element("m").frame.width == 320)
+    set(page: mergeRecord(page, ["blocks": [["id": "b", "kind": "banner", "block": "channelBanner", "gap": 0, "after": "", "index": 0, "count": 1, "path": []]]]))
+    expect(element("b").frame.height == 60 && element("b").frame.width == 320)
+    handle("measureCut", args: [400])
+    expect(cutHeight == 60 + 2)
+}
+
+test "the cut of a page with a photo ends at the last whole picture" {
+    set(page: mergeRecord(page, ["blocks": [["id": "m", "kind": "media", "block": "image", "after": "", "gap": 0, "index": 0, "count": 1, "path": [], "caption": [], "credit": [], "size": [640, 480], "tile": ["key": "media_1", "index": 0, "kind": "photo", "spoiler": false]]]]))
+    handle("measureCut", args: [400])
+    expect(cutHeight == 240 + 2)
+    handle("measureCut", args: [100])
+    expect(cutHeight == 100)
+}
+
+test "a press on plain text goes to the chat and a press on a control stays in the page" {
+    set(page: mergeRecord(page, ["blocks": [["id": "t", "kind": "text", "block": "paragraph", "style": "paragraph", "index": 0, "count": 1, "after": "", "path": [], "runs": [["text": "Plain words"]]]]]))
+    tap("instantPageInline")
+    expectEvent("pass", count: 1)
+    set(page: mergeRecord(page, ["blocks": [["id": "section", "kind": "details", "block": "details", "after": "", "path": [], "disclosure": 0, "expanded": false, "runs": [["text": "More"]]]]]))
+    tap("details_toggle_0")
+    expectEvent("pass", count: 1)
 }
 
 test "Arabic lines get the script line height and other lines keep their pitch" {
-    expect(flowBox(["size": 17, "factor": 1], ["ascender": 16.435546875, "descender": -3.5869140625, "capHeight": 11.98], [["text": "Latin "], ["text": "مرحبا"]]).height == 26)
-    expect(flowBox(["size": 17, "factor": 1], ["ascender": 16.435546875, "descender": -3.5869140625, "capHeight": 11.98], [["text": "Latin שלום"]]).height == 24)
-    expect(flowBox(["size": 15, "factor": 1], ["ascender": 14.501953125, "descender": -3.1640625, "capHeight": 10.57], [["text": "پرسش"]]).height == 23)
-    set(page: mergeRecord(page, ["fonts": mergeRecord(page.fonts, ["paragraph": mergeRecord(page.fonts.paragraph, ["ascender": 16.435546875, "descender": -3.5869140625, "capHeight": 11.98])]), "blocks": [
+    set(expanded: ["f": mergeRecord(page.fonts.paragraph, ["arabic": [1, 1, 2]])])
+    expect(flowBox(expanded.f, [["text": "Latin "], ["text": "مرحبا"]], false).height == flowBox(expanded.f, [["text": "Latin שלום"]], false).height + 2)
+    expect(flowBox(expanded.f, [["text": "پرسش"]], false).height == flowBox(expanded.f, [["text": "مرحبا"]], false).height)
+    set(page: mergeRecord(page, ["fonts": mergeRecord(page.fonts, ["paragraph": mergeRecord(expanded.f, ["ascender": 16.435546875, "descender": -3.5869140625, "capHeight": 11.98])]), "blocks": [
         ["id": "latin", "kind": "text", "block": "paragraph", "style": "paragraph", "after": "", "path": [], "index": 0, "count": 2, "runs": [["text": "Hello"]]],
         ["id": "arabic", "kind": "text", "block": "paragraph", "style": "paragraph", "after": "paragraph", "path": [], "index": 1, "count": 2, "runs": [["text": "مرحبا"]]]
     ]]))
     expect(fontMetrics(["size": 17, "serif": false], false).ascender > 0
         ? element("arabic").frame.height > element("latin").frame.height : true)
+}
+
+test "a cover with a caption is fourteen points taller than the same picture" {
+    set(page: mergeRecord(page, ["blocks": [["id": "m", "kind": "media", "block": "image", "after": "", "index": 0, "count": 1, "path": [], "caption": [["text": "Title"]], "credit": [], "size": [640, 480], "tile": ["key": "media_1", "index": 0, "kind": "photo", "spoiler": false]]]]))
+    set(expanded: ["plain": element("m").frame.height])
+    set(page: mergeRecord(page, ["blocks": [mergeRecord(page.blocks[0], ["cover": true])]]))
+    expect(element("m").frame.height == expanded.plain + 14)
+    set(page: mergeRecord(page, ["blocks": [mergeRecord(page.blocks[0], ["caption": []])]]))
+    expect(coverGap(page.blocks[0]) == 0)
+}
+
+test "code takes the highlight colours only when they belong to its own source" {
+    set(expanded: ["code": ["code": "let ok", "runs": [["text": "let ok"]], "syntax": []]])
+    expect(count(inlineCodeSpans(expanded.code)) == 1)
+    set(expanded: ["code": mergeRecord(expanded.code, ["syntax": [["offset": 0, "length": 3, "kind": "keyword"]]])])
+    expect(count(inlineCodeSpans(expanded.code)) == 2)
+    expect(inlineCodeSpans(expanded.code)[0].text == "let")
+    expect(inlineCodeSpans(expanded.code)[0].color == page.colors.link)
+    expect(inlineCodeSpans(expanded.code)[1].color != page.colors.link)
+    set(expanded: ["code": mergeRecord(expanded.code, ["runs": [["text": "var ok"]]])])
+    expect(count(inlineCodeSpans(expanded.code)) == 1)
+    expect(inlineCodeSpans(expanded.code)[0].color != page.colors.link)
+}
+
+test "fixed, lowered and raised runs keep their face in a paragraph that wraps more at a larger size" {
+    set(page: mergeRecord(page, ["blocks": [["id": "t", "kind": "text", "block": "paragraph", "style": "paragraph", "index": 0, "count": 1, "after": "", "path": [],
+        "runs": [["text": "The mill turns the "], ["text": "coarse", "bold": true], ["text": " grain into "], ["text": "fine", "italic": true], ["text": " flour at "], ["text": "rpm=48", "mono": true],
+            ["text": " while H"], ["text": "2", "script": 1], ["text": "O cools the stones and x"], ["text": "2", "script": 2], ["text": " keeps the count of every turn of the wheel."]]]]]))
+    expect(inlineSpans(rows()[0].runs, page.fonts.paragraph)[5].mono)
+    expect(inlineSpans(rows()[0].runs, page.fonts.paragraph)[7].size < page.fonts.paragraph.size)
+    expect(inlineSpans(rows()[0].runs, page.fonts.paragraph)[9].size < page.fonts.paragraph.size)
+    expect(element("t").frame.height > page.fonts.paragraph.size * 2)
+    set(expanded: ["small": element("t").frame.height])
+    set(page: mergeRecord(page, ["fonts": mergeRecord(page.fonts, ["paragraph": mergeRecord(page.fonts.paragraph, ["size": 24, "ascender": page.fonts.paragraph.ascender * 24 / page.fonts.paragraph.size, "descender": page.fonts.paragraph.descender * 24 / page.fonts.paragraph.size])])]))
+    expect(element("t").frame.height > expanded.small)
+}
+
+test "bulleted items keep their markers left of the text on a left to right page" {
+    set(page: mergeRecord(page, ["rtl": false, "lists": [[]], "blocks": [
+        ["id": "first", "kind": "item", "block": "list", "after": "", "path": [], "list": 0, "item": 0, "ordered": false, "listRTL": false, "runs": [["text": "Short item"]]],
+        ["id": "second", "kind": "item", "block": "list", "after": "", "path": [], "list": 0, "item": 1, "ordered": false, "listRTL": false, "runs": [["text": "短条目"]]]
+    ]]))
+    expect(element("first_marker").frame.x == 0 && element("second_marker").frame.x == 0)
+    expect(element("first").frame.x == 30 && element("second").frame.x == 30)
+}
+
+test "a folded quote of four paragraphs and a caption opens to its whole height" {
+    set(page: mergeRecord(page, ["blocks": [["id": "q", "kind": "quote", "block": "blockQuote", "after": "", "index": 0, "count": 1, "path": [], "collapsed": true, "disclosure": 0,
+        "parts": [[["text": "Quote"]], [["text": "Second paragraph"]], [["text": "Third paragraph"]], [["text": "Hidden fourth paragraph"]]], "caption": [["text": "Attribution"]]]]]))
+    expect(!expanded["0"])
+    set(expanded: ["folded": element("q").frame.height])
+    expect(expanded.folded < page.fonts.paragraph.size * 5)
+    tap("q_toggle")
+    expect(expanded["0"])
+    expect(element("q").frame.height > expanded.folded + page.fonts.paragraph.size * 2)
+}
+
+test "a disclosure with a shaped title keeps its header and toggle" {
+    set(page: mergeRecord(page, ["blocks": [["id": "d", "kind": "details", "block": "details", "index": 0, "count": 1, "after": "", "path": [],
+        "details": 0, "disclosure": 0, "expanded": false, "runs": [["needsShape": true, "source": 1]], "children": []]],
+        "tables": ["d": ["w": 140, "h": 20, "ends": [20], "atoms": [], "spans": [["host": "line", "gen": 1, "text": "shaped"]]]]]))
+    expect(element("d").frame.height >= 35)
+}
+
+test "a code header copies once, and with copying restricted the press goes to the chat" {
+    set(page: mergeRecord(page, ["blocks": [["id": "code", "kind": "code", "block": "preformatted", "after": "", "path": [], "index": 0, "count": 1,
+        "language": "swift", "runs": [["text": "let n = 3"]], "syntax": []]]]))
+    set(canCopy: true)
+    tap("code_copy")
+    expectCall("ui.copy", count: 1)
+    expectEvent("pass", count: 0)
+    set(canCopy: false)
+    tap("code_copy")
+    expectCall("ui.copy", count: 1)
+    expectEvent("pass", count: 1)
+}
+
+test "spoiler runs stay covered in a paragraph, a code block and a table cell" {
+    set(expanded: ["run": [["text": "secret", "spoiler": true]]])
+    expect(inlineSpans(expanded.run, page.fonts.paragraph)[0].spoiler)
+    expect(inlineCodeSpans(["runs": expanded.run, "syntax": [["offset": 0, "length": 3, "kind": "keyword"]]])[0].spoiler)
+}
+
+test "read more leaves the neighbouring press to the host exactly once" {
+    set(page: mergeRecord(page, ["blocks": [["id": "read", "kind": "text", "block": "paragraph", "style": "paragraph", "path": [], "after": "", "runs": [["needsShape": true, "source": 0]]]],
+        "tables": ["read": ["w": 320, "h": 21, "ends": [21], "spans": [["host": "line", "gen": 1, "text": "Read more"]], "atoms": [],
+            "hits": [["x": 0, "y": 0, "w": 82, "h": 21, "key": "readLink", "cover": false, "url": "https://telegram.org", "shown": "Read more"]]]]]))
+    expect(element("readLink").frame.width == 82)
+    tap("instantPageInline")
+    tap("readLink")
+    expectEvent("openTarget", args: ["readLink", true])
+    expectEvent("pass", count: 1)
+    set(page: mergeRecord(page, ["blocks": [["id": "plain", "kind": "text", "block": "paragraph", "style": "paragraph", "path": [], "after": "", "runs": [["text": "Plain"]]], page.blocks[0]]]))
+    tap("instantPageInline")
+    tap("readLink")
+    expectEvent("openTarget", count: 2)
+    expectEvent("pass", count: 2)
+}
+
+test "introduction stays selectable beside two disclosures and their Swift listings" {
+    set(canCopy: true)
+    set(page: mergeRecord(page, ["blocks": [
+        ["id": "intro", "kind": "text", "block": "paragraph", "style": "paragraph", "path": [], "after": "", "runs": [["text": "Introduction"]]],
+        ["id": "more", "kind": "details", "block": "details", "path": [], "after": "paragraph", "disclosure": 0, "expanded": false, "runs": [["text": "Read more"]], "children": [
+            ["id": "inside", "kind": "text", "style": "paragraph", "block": "paragraph", "path": [], "index": 0, "after": "", "runs": [["text": "Expanded"]]]]],
+        ["id": "n", "kind": "code", "block": "preformatted", "after": "details", "path": [], "language": "swift", "runs": [["text": "let n = 3"]], "syntax": []],
+        ["id": "open", "kind": "details", "block": "details", "path": [], "after": "preformatted", "disclosure": 1, "expanded": true, "runs": [["text": "Open"]], "children": [
+            ["id": "k", "kind": "code", "block": "preformatted", "after": "", "path": [], "index": 0, "language": "swift", "runs": [["text": "let k = 4"]], "syntax": []]]]]]))
+    expect(element("intro").exists && !element("inside").exists)
+    tap("n_copy")
+    tap("k_copy")
+    expectCall("ui.copy", count: 2)
+    tap("details_toggle_0")
+    expect(element("inside").exists && element("intro").exists)
+    tap("details_toggle_1")
+    expect(!element("k_copy").exists && element("n_copy").exists)
+    expectEvent("pass", count: 0)
+}
+
+test "the table title asks but its cell shows the actual address" {
+    set(expanded: ["p": ["w": 240, "h": 20, "ends": [20], "atoms": [], "spans": [["host": "title", "gen": 1, "text": "Open Telegram"]],
+        "hits": [["key": "titleLink", "url": "https://telegram.org", "shown": "Open Telegram", "tip": "https://telegram.org", "cover": false, "x": 0, "y": 0, "w": 120, "h": 20]]]])
+    set(page: mergeRecord(page, ["blocks": [["id": "before", "kind": "text", "style": "paragraph", "block": "paragraph", "after": "", "path": [], "runs": [["text": "Before"]]],
+        ["id": "grid", "kind": "table", "block": "table", "after": "paragraph", "path": [], "runs": [["needsShape": true, "source": 0]]]],
+        "tables": ["grid_title": expanded.p, "grid": ["width": 320, "height": 38, "border": 1, "cells": [["x": 0, "y": 0, "w": 320, "h": 38, "tw": 296, "tx": 12, "ty": 7,
+            "align": "leading", "sides": 15, "runs": [["needsShape": true]], "shape": mergeRecord(expanded.p, ["spans": [["host": "cell", "gen": 2, "text": "https://telegram.org"]],
+                "hits": [mergeRecord(expanded.p.hits[0], ["key": "cellLink", "shown": "https://telegram.org"])]] )]]]]]))
+    tap("titleLink")
+    tap("cellLink")
+    expectEvent("openTarget", count: 2)
+    expectEvent("openTarget", args: ["titleLink", true])
+    expectEvent("openTarget", args: ["cellLink", false])
+    expect(!articleConfirm(["url": "mailto:me@example.org", "shown": "me@example.org"]))
+}
+
+test "the open pill and disguised read more disclose the decoded site and disabled never fires" {
+    set(expanded: ["link": ["url": "https://known.example%2F@other.example/a%20b", "shown": "Read more", "tip": "https://other.example/a b"]])
+    expect(articleConfirm(expanded.link) && articleTip(expanded.link.tip) == "https://other.example/a b")
+    set(page: mergeRecord(page, ["actions": true, "buttonTips": ["0_0": expanded.link.tip], "blocks": [["id": "buttons", "kind": "buttonRow", "block": "buttonRow", "path": [], "index": 0, "after": "", "height": 32, "buttons": [
+        ["source": 0, "x": 0, "y": 0, "w": 90, "h": 32, "pad": 7, "enabled": true, "style": "default", "link": true, "runs": [["text": "Open"]]],
+        ["source": 0, "x": 96, "y": 0, "w": 100, "h": 32, "pad": 7, "enabled": false, "style": "default", "link": false, "runs": [["text": "Disabled"]]]]]]]))
+    expect(element("buttons_1").disabled && !element("buttons_0").disabled)
+    tap("buttons_0")
+    expectEvent("button", args: [0, 0])
+    expectEvent("button", count: 1)
+}
+
+test "fifteen Header cells scroll to both extremes and First second reclaims the width" {
+    set(canCopy: true)
+    set(expanded: ["cell": ["x": 0, "y": 0, "w": 80, "h": 40, "tw": 56, "tx": 12, "ty": 7, "align": "leading", "sides": 15, "runs": [["text": "Header"]]]])
+    set(page: mergeRecord(page, ["blocks": [["id": "wide", "kind": "table", "block": "table", "after": "", "path": [], "runs": []]], "tables": ["wide": ["width": 1200, "height": 40, "border": 1,
+        "cells": [expanded.cell, mergeRecord(expanded.cell, ["x": 80]), mergeRecord(expanded.cell, ["x": 160]), mergeRecord(expanded.cell, ["x": 240]),
+            mergeRecord(expanded.cell, ["x": 320]), mergeRecord(expanded.cell, ["x": 400]), mergeRecord(expanded.cell, ["x": 480]), mergeRecord(expanded.cell, ["x": 560]),
+            mergeRecord(expanded.cell, ["x": 640]), mergeRecord(expanded.cell, ["x": 720]), mergeRecord(expanded.cell, ["x": 800]), mergeRecord(expanded.cell, ["x": 880]),
+            mergeRecord(expanded.cell, ["x": 960]), mergeRecord(expanded.cell, ["x": 1040]), mergeRecord(expanded.cell, ["x": 1120])]]]]))
+    expect(element("wide_cell_14").exists && element("wide_scroll").frame.width == 320)
+    scroll(10000, id: "wide_scroll")
+    expect(element("wide_scroll").scrollOffset == 880)
+    scroll(-10000, id: "wide_scroll")
+    expect(element("wide_scroll").scrollOffset == 0)
+    set(page: mergeRecord(page, ["tables": ["wide": ["width": 320, "height": 40, "border": 1, "cells": [mergeRecord(expanded.cell, ["w": 320, "tw": 296, "runs": [["text": "First second"]]])]]]]))
+    expect(element("wide_cell_0").exists && !element("wide_cell_14").exists && gridReserve(rows()[0], width) == 0)
+    expect(plainOf(rows()[0].grid.cells[0].runs) == "First second")
+}
+
+test "a table Secret and a struck Read more share the message spoiler reveal" {
+    set(expanded: ["p": ["w": 120, "h": 20, "ends": [20], "atoms": [], "spans": [["host": "secret", "gen": 1, "text": "Secret"]],
+        "hits": [["x": 0, "y": 0, "w": 54, "h": 20, "key": "dust", "cover": true]]], "secret": [["text": "Secret", "spoiler": true]]])
+    set(page: mergeRecord(page, ["blocks": [["id": "grid", "kind": "table", "block": "table", "path": [], "after": "", "runs": []]],
+        "tables": ["grid": ["width": 320, "height": 40, "border": 1, "cells": [["x": 0, "y": 0, "w": 320, "h": 40, "tw": 296, "tx": 12, "ty": 7,
+            "align": "leading", "sides": 15, "runs": expanded.secret, "shape": expanded.p]]]]]))
+    expect(inlineSpans(expanded.secret, page.fonts.paragraph)[0].spoiler)
+    tap("dust")
+    expectEvent("revealText", count: 1)
+    expect(!inlineSpans(expanded.secret, page.fonts.paragraph)[0].spoiler)
+    expect(!inlineCodeSpans(["runs": expanded.secret, "syntax": []])[0].spoiler)
+    handle("uncoverText")
+    expectEvent("revealText", count: 1)
+    expectEvent("openTarget", count: 0)
+    set(page: mergeRecord(page, ["uncovered": false, "blocks": [["id": "link", "kind": "text", "block": "paragraph", "style": "paragraph", "after": "", "path": [], "runs": [["text": "Read more", "strike": true, "link": "https://telegram.org"]]],
+        ["id": "secret", "kind": "text", "block": "paragraph", "style": "paragraph", "path": [], "after": "paragraph", "runs": [["needsShape": true, "source": 1]]]],
+        "tables": ["secret": mergeRecord(expanded.p, ["spans": [["host": "spoiler", "gen": 2, "text": "Spoiler"]]])]]))
+    expect(element("link").exists && !page.uncovered)
+    tap("dust")
+    expect(page.uncovered)
+    expectEvent("revealText", count: 2)
+}
+
+test "Before Thinking After keeps both neighbouring paragraphs when its shimmer disappears" {
+    set(page: mergeRecord(page, ["blocks": [
+        ["id": "before", "kind": "text", "block": "paragraph", "style": "paragraph", "after": "", "path": [], "runs": [["text": "Before"]]],
+        ["id": "thinking", "kind": "text", "block": "thinking", "style": "thinking", "after": "paragraph", "path": [], "runs": [["text": "Thinking"]]],
+        ["id": "after", "kind": "text", "block": "paragraph", "style": "paragraph", "after": "thinking", "path": [], "runs": [["text": "After"]]]]]))
+    expect(element("thinking/shimmer").exists && element("before").exists && element("after").exists)
+    set(canCopy: true)
+    expect(element("thinking/shimmer").exists && count(rows()) == 3)
+    set(page: mergeRecord(page, ["blocks": [page.blocks[0], page.blocks[2]]]))
+    expect(!element("thinking/shimmer").exists && element("before").exists && element("after").exists)
+}
+
+test "Outer words pass to the parent while Inner words stay in the open section" {
+    set(page: mergeRecord(page, ["blocks": [["id": "outer", "kind": "text", "block": "paragraph", "style": "paragraph", "path": [], "after": "", "runs": [["text": "Outer words"]]],
+        ["id": "section", "kind": "details", "block": "details", "after": "paragraph", "path": [], "disclosure": 0, "expanded": true, "runs": [["text": "Open"]], "children": [
+            ["id": "inner", "kind": "text", "style": "paragraph", "block": "paragraph", "path": [], "index": 0, "after": "", "runs": [["text": "Inner words"]]]]]]]))
+    tap("row_inner")
+    expectEvent("pass", count: 0)
+    tap("row_outer")
+    expectEvent("pass", count: 1)
+}
+
+test "Jump names the Inside text of a closed More section without opening its URL" {
+    set(page: mergeRecord(page, ["anchorText": ["part": "Inside text"], "blocks": [
+        ["id": "jump", "kind": "text", "style": "paragraph", "block": "paragraph", "after": "", "path": [], "runs": [["needsShape": true, "source": 0]]],
+        ["id": "more", "kind": "details", "block": "details", "after": "paragraph", "path": [], "disclosure": 0, "expanded": false, "runs": [["text": "More"]], "children": [
+            ["id": "part", "kind": "text", "block": "paragraph", "style": "paragraph", "path": [], "index": 0, "after": "", "runs": [["text": "Inside text"]]]]]],
+        "tables": ["jump": ["w": 120, "h": 20, "ends": [20], "atoms": [], "spans": [["host": "line", "gen": 1, "text": "Jump"]], "hits": [
+            ["key": "jumpLink", "cover": false, "url": "#part", "shown": "Jump", "x": 0, "y": 0, "w": 45, "h": 20]]]]]))
+    expect(!element("part").exists)
+    tap("jumpLink")
+    expectEvent("anchorHint", args: ["jumpLink", "Inside text"])
+    expectEvent("openTarget", count: 0)
+    set(page: mergeRecord(page, ["anchorText": [:]]))
+    tap("jumpLink")
+    expectEvent("openTarget", args: ["jumpLink", false])
+}
+
+test "Open and unsupported inside More keep their own callbacks when folded and reused" {
+    set(page: mergeRecord(page, ["actions": true, "buttonTips": ["3_0": "https://telegram.org"], "band": ["w": 320, "h": 56, "icon": ["x": 6, "y": 12, "w": 32, "h": 32], "iconForeground": "#0088ff", "labelGap": 8,
+        "row": ["y": 4, "h": 48], "lineGap": 2, "pill": ["x": 240, "y": 12, "w": 72, "h": 32], "background": "#888888"],
+        "blocks": [["id": "section", "kind": "details", "block": "details", "after": "", "path": [], "disclosure": 0, "expanded": true, "runs": [["text": "More"]], "children": [
+            ["id": "open", "kind": "buttonRow", "block": "buttonRow", "path": [], "index": 0, "after": "", "height": 32, "buttons": [["source": 3, "x": 0, "y": 0, "w": 80, "h": 32, "pad": 7, "enabled": true, "style": "default", "link": true, "runs": [["text": "Open"]]]]],
+            ["id": "old", "kind": "unsupported", "known": true, "block": "unsupported", "path": [], "index": 1, "after": "buttonRow"]]]]]))
+    tap("open_0")
+    tap("old_update")
+    expectEvent("button", args: [3, 0])
+    expectEvent("unsupported", count: 1)
+    tap("details_toggle_0")
+    expect(!element("open_0").exists && !element("old_update").exists)
+    tap("details_toggle_0")
+    tap("old_update")
+    expectEvent("unsupported", count: 2)
+    expectEvent("button", count: 1)
+}
+
+test "a Secret in a paragraph opens the code, disclosure, body and table together" {
+    set(expanded: ["s": [["text": "Secret", "spoiler": true]], "p": ["w": 120, "h": 20, "ends": [20], "atoms": [], "spans": [["host": "secret", "gen": 1, "text": "Secret"]],
+        "hits": [["x": 0, "y": 0, "w": 54, "h": 20, "key": "paragraphDust", "cover": true]]]])
+    set(page: mergeRecord(page, ["tables": ["p": expanded.p, "grid": ["width": 320, "height": 40, "border": 1, "cells": [["x": 0, "y": 0, "w": 320, "h": 40, "tw": 296, "tx": 12, "ty": 7, "align": "leading", "sides": 15, "runs": expanded.s]]]],
+        "blocks": [["id": "p", "kind": "text", "style": "paragraph", "block": "paragraph", "after": "", "path": [], "runs": [["needsShape": true, "source": 0]]],
+            ["id": "code", "kind": "code", "block": "preformatted", "after": "paragraph", "path": [], "runs": expanded.s, "syntax": []],
+            ["id": "details", "kind": "details", "block": "details", "after": "preformatted", "path": [], "disclosure": 0, "expanded": true, "runs": expanded.s, "children": [
+                ["id": "body", "kind": "text", "style": "paragraph", "block": "paragraph", "index": 0, "after": "", "path": [], "runs": expanded.s]]],
+            ["id": "grid", "kind": "table", "block": "table", "after": "details", "path": [], "runs": []]]]))
+    expect(element("body").exists && element("grid_cell_0").exists && inlineCodeSpans(rows()[1])[0].spoiler)
+    tap("paragraphDust")
+    expectEvent("revealText", count: 1)
+    expect(!inlineCodeSpans(rows()[1])[0].spoiler)
+    expect(!inlineSpans(rows()[2].runs, page.fonts.paragraph)[0].spoiler)
+    expect(!inlineSpans(rows()[2].children[0].runs, page.fonts.paragraph)[0].spoiler)
+    expect(!inlineSpans(rows()[3].grid.cells[0].runs, page.fonts.paragraph)[0].spoiler)
+}
+
+test "a thinking shimmer leaves with its block" {
+    set(page: mergeRecord(page, ["blocks": [
+        ["id": "one", "kind": "text", "block": "thinking", "style": "thinking", "after": "", "path": [], "runs": [["text": "First"]]],
+        ["id": "before", "kind": "text", "block": "paragraph", "style": "paragraph", "after": "thinking", "path": [], "runs": [["text": "Before"]]],
+        ["id": "two", "kind": "text", "block": "thinking", "style": "thinking", "after": "paragraph", "path": [], "runs": [["text": "Second"]]]]]))
+    expect(element("one/shimmer").exists && element("two/shimmer").exists)
+    set(page: mergeRecord(page, ["blocks": [page.blocks[1], page.blocks[2]]]))
+    expect(!element("one/shimmer").exists && element("two/shimmer").exists)
+    set(page: mergeRecord(page, ["blocks": [page.blocks[0]]]))
+    expect(!element("two/shimmer").exists && element("before").exists)
 }

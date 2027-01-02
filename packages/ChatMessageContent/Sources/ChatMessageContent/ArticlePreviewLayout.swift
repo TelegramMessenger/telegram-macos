@@ -3,37 +3,22 @@ import Foundation
 import InstantPageRendering
 import TelegramCore
 import TelegramTheme
+import TelegramLinks
 
 public final class ArticlePreviewLayout {
     public let width: CGFloat, height: CGFloat
-    public var bottom: CGFloat { inline?.height ?? layout?.items.lazy.map(\.frame.maxY).max() ?? height }
-    public let theme: InstantPageTheme
-    public let layout: InstantPageV2Layout?
+    public var bottom: CGFloat { inline?.height ?? 0 }
+    public var collapsed: CGFloat { cut ?? bottom }
+    private let cut: CGFloat?
     let inline: (any InstantPageInlineSurface)?
 
     public init(_ page: InstantPage, width: CGFloat, presentation: TelegramPresentationTheme, account: AnyObject?, limit: CGFloat? = nil) {
         self.width = width
-        theme = ChatInstantPageTheme.buildInstantPageTheme(for: presentation, isIncoming: true, isBubbled: false)
-        if let account, let surface = InstantPageInlineHooks.makeSurface(account),
-           let measured = surface.update(page: page, theme: theme, width: width), measured <= (limit ?? .infinity) {
-            (inline, layout, height) = (surface, nil, measured)
-        } else {
-            let result = layoutInstantPageV2(webpage: TelegramMediaWebpage(page: page), instantPage: page, boundingWidth: width, horizontalInset: 0, theme: theme)
-            (inline, layout, height) = (nil, result, result.contentSize.height)
-        }
-    }
-
-    public func collapsed(at limit: CGFloat) -> CGFloat {
-        guard let layout, bottom > limit else { return bottom }
-        var snapped: CGFloat = 0
-        for item in layout.items {
-            if case let .text(text) = item {
-                for line in text.textItem.lines {
-                    let y = text.frame.minY + line.frame.maxY
-                    if y <= limit { snapped = max(snapped, y) }
-                }
-            } else if item.frame.maxY <= limit { snapped = max(snapped, item.frame.maxY) }
-        }
-        return min(bottom, snapped > 0 ? snapped + 2 : limit)
+        let theme = ChatInstantPageTheme.buildInstantPageTheme(for: presentation, isIncoming: true, isBubbled: false)
+        let surface = InstantPageInlineHooks.makeSurface(account)
+        surface?.destination = { ExternalLinkTarget($0)?.displayURL }
+        let measured = surface?.update(page: page, theme: theme, width: width, limit: limit)
+        inline = measured == nil ? nil : surface
+        (height, cut) = (measured?.height ?? 0, measured?.cut)
     }
 }

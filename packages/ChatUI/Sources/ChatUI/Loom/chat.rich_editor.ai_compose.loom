@@ -104,7 +104,6 @@ FormPage(sections: [
             VStack(spacing: 0) {
                 ZStack(alignment: .topLeading) {
                     Media("richTextCompose.preview:\(result)").fillWidth().id(r.id)
-                    Media("richTextCompose.inline:\(result)").fillWidth().id("\(r.id).inline")
                 }.fillWidth().accessibility(l10n("RichTextAiCompose.Result"), role: "group")
             }.padding(h: rowInset, v: 12).fillWidth()
         }

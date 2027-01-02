@@ -1,11 +1,25 @@
 import InputDataUI
 import LoomCompiler
 import LoomCore
+import InstantPageRendering
 import LoomUI
 import RichTextEditorCore
 import TelegramCore
 import XCTest
 @testable import ChatUI
+private final class PreviewSurface: InstantPageInlineSurface {
+    let view: any LoomPageView
+    var height: CGFloat = 0
+    var canCopy = false
+    var destination: ((String) -> String?)?
+    var openUrl: ((InstantPageUrlItem, Bool) -> Void)?
+    var buttonTapped: ((InstantPageButton) -> Void)?
+    var unsupportedTapped, pressPassed: (() -> Void)?
+    var host: ((LoomMediaSlot) -> (any LoomNativeControl)?)?
+    init(_ view: any LoomPageView) { self.view = view }
+    func media(_ name: Substring) -> [InstantPageMedia] { [] }
+    func update(page: InstantPage, theme: InstantPageTheme, width: CGFloat, limit: CGFloat?) -> (height: CGFloat, bottom: CGFloat, cut: CGFloat?)? { height = 19200 / width; return (height, height, nil) }
+}
 extension ChatHistoryMediaModeTests {
     @available(macOS 12, *)
     private func previewSlot(_ source: String) throws -> LoomMediaSlot {
@@ -16,6 +30,9 @@ extension ChatHistoryMediaModeTests {
     func testAIComposePreviewKeepsItsMeasuredContentWhenReused() throws {
         let context = try makeLoomContext()
         ChatLoomScreens.register()
+        let hosted = try LoomPlatformView.openPage(document: LoomCompiler.compile("Spacer()"), frame: .zero), makeSurface = InstantPageInlineHooks.makeSurface
+        InstantPageInlineHooks.makeSurface = { _ in PreviewSurface(hosted) }
+        defer { InstantPageInlineHooks.makeSurface = makeSurface }
         let modal = try XCTUnwrap(LoomScreens.modal("chat.rich_editor.ai_compose", context: context, native: ["draft": RichMessageDraft(context, nil)]))
         let media = try XCTUnwrap(modal.screen.media)
         let measure = try XCTUnwrap(modal.screen.mediaMeasure)
@@ -32,7 +49,7 @@ extension ChatHistoryMediaModeTests {
             control.view.frame = frame
             XCTAssertTrue(control.view === rich)
             rich.updateNow()
-            XCTAssertNotNil(rich.pageRect(id: "article-paragraph/0"))
+            XCTAssertNotNil(rich.element(withId: "inlineArticle"))
             XCTAssertEqual(frame.origin, CGPoint(x: 12, y: 30))
             XCTAssertEqual(frame.width, width)
             XCTAssertEqual(ceil(frame.height), measurement.height)
@@ -45,9 +62,6 @@ extension ChatHistoryMediaModeTests {
         XCTAssertNil(measure(next, 320))
         control.update(next, theme: .light, animated: true)
         XCTAssertEqual(control.frame(for: last), last)
-
-        let inline = try previewSlot("richTextCompose.inline:1")
-        XCTAssertEqual(measure(inline, 320), CGSize(width: 320, height: 0))
     }
 
     @available(macOS 12, *)

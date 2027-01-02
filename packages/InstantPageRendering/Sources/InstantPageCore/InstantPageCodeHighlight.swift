@@ -26,6 +26,40 @@ public struct InstantPageCodeHighlightKey: ValueEquatable, Hashable {
 
 public let instantPageCodeHighlightDidUpdate = Notification.Name("TelegramInstantPageCodeHighlightDidUpdate")
 
+public final class InstantPageHighlightUpdates<Line> {
+    private let highlights: [InstantPageCodeHighlight<Line>]
+    private var observer: NSObjectProtocol?
+    private var pending = false
+
+    public init?(_ highlights: [InstantPageCodeHighlight<Line>], repaint: @escaping () -> Void) {
+        guard !highlights.isEmpty else { return nil }
+        self.highlights = highlights
+        observer = NotificationCenter.default.addObserver(forName: instantPageCodeHighlightDidUpdate, object: nil, queue: .main) { [weak self] note in
+            if let keys = note.object as? Set<InstantPageCodeHighlightKey> { self?.refresh(keys, repaint) }
+        }
+        refresh(nil, repaint)
+    }
+
+    private func refresh(_ keys: Set<InstantPageCodeHighlightKey>?, _ repaint: @escaping () -> Void) {
+        for highlight in highlights where keys?.contains(highlight.key) ?? true {
+            highlight.refresh(owner: self) { [weak self] changed in
+                guard changed, let self, !self.pending else { return }
+                self.pending = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.016) { [weak self] in
+                    guard let self else { return }
+                    self.pending = false
+                    repaint()
+                }
+            }
+        }
+    }
+
+    deinit {
+        if let observer { NotificationCenter.default.removeObserver(observer) }
+        for highlight in highlights { highlight.removeObserver(owner: self) }
+    }
+}
+
 private let codeHighlightQueue = DispatchQueue(label: "TelegramCodeHighlightPresentation", qos: .userInitiated)
 
 public final class InstantPageCodeHighlight<Line> {

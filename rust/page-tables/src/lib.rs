@@ -157,6 +157,17 @@ impl Table {
         &self.cells
     }
 
+    pub fn sides(&self, cell: usize, rtl: bool, mode: Mode) -> Option<u8> {
+        let p = self.cells.get(cell)?;
+        let end = if mode == Mode::Reader { p.rows.start + 1 } else { p.rows.end };
+        let left = p.columns.start == 0;
+        let right = p.columns.end == self.columns;
+        Some(u8::from(p.rows.start == 0)
+            | (u8::from(if rtl { right } else { left }) << 1)
+            | (u8::from(if rtl { left } else { right }) << 2)
+            | (u8::from(end == self.rows.len()) << 3))
+    }
+
     pub fn column_count(&self) -> usize {
         self.columns
     }
