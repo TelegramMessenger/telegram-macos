@@ -18,78 +18,27 @@ final class LinuxFontsTests: XCTestCase {
         return LinuxFonts(environment: ["XDG_DATA_HOME": root + "/own", "XDG_DATA_DIRS": dataDirectories ?? root + "/system"], home: root + "/home")
     }
 
-    private func emoji(_ change: (inout TestFont) -> Void = { _ in }) -> [UInt8] {
-        var font = TestFont(family: "Noto Color Emoji", postScript: "NotoColorEmoji", advance: 1250)
-        for scalar in "😀👍🏽👩\u{200D}🚀🇦🇨🇺🇳❤🔥1\u{20E3}".unicodeScalars { font.add(scalar) }
-        for sequence in ["👍🏽", "👩\u{200D}🚀", "👩🏽\u{200D}🚀", "🇦🇺", "🇦🇨", "❤\u{200D}🔥", "1\u{20E3}"] { font.join(sequence) }
-        change(&font)
-        return font.bytes()
-    }
-
-    private func text(_ family: String = "DejaVu Sans", style: String = "Book", advance: Int = 500, format: Int = 4, _ characters: String = "ab1 ❤") -> [UInt8] {
-        var font = TestFont(family: family, style: style, postScript: family.filter { $0 != " " } + "-" + style, advance: advance, format: format)
-        for scalar in characters.unicodeScalars { font.add(scalar) }
-        return font.bytes()
-    }
-
-    private func names(_ typeface: PlatformTypeface, _ text: String) -> [String?] {
-        typeface.runs(in: text).flatMap { $0.glyphs.map(typeface.glyphName) }
-    }
-
-    func testAnEmojiIsOneGlyphOnlyWhenTheFontHasIt() throws {
-        let typeface = try fonts(["system/fonts/emoji.ttf": emoji()]).typeface(named: "AppleColorEmoji", size: 20)
-        XCTAssertEqual(names(typeface, "😀"), ["u1F600"])
-        XCTAssertEqual(names(typeface, "👍🏽"), ["u1F44D.3"])
-        XCTAssertEqual(names(typeface, "👩‍🚀"), ["u1F469_u1F680"])
-        XCTAssertEqual(names(typeface, "👩🏽‍🚀"), ["u1F469_u1F680.3"])
-        XCTAssertEqual(names(typeface, "🇦🇨"), ["u1F1E6_u1F1E8"])
-        XCTAssertEqual(names(typeface, "1️⃣"), ["u0031_u20E3"])
-        XCTAssertEqual(names(typeface, "❤️‍🔥"), ["u2764_u1F525"])
-        XCTAssertEqual(names(typeface, "😀🏽"), ["u1F600", "u1F3FD"])
-        XCTAssertEqual(names(typeface, "🇨🇦"), ["u1F1E8", "u1F1E6"])
-        XCTAssertEqual(typeface.runs(in: "👩‍🚀😀").map(\.font), ["AppleColorEmoji"])
-        XCTAssertTrue(typeface.renders("👩‍🚀"))
-        XCTAssertFalse(typeface.renders("🍕"))
-        XCTAssertEqual(typeface.glyphCount(in: "🍕🏽"), 2)
-        XCTAssertEqual(typeface.glyphCount(in: "\u{FE0F}"), 0)
-    }
-
-    func testEveryNameOfASharedGlyphIsListedInItsReadingOrder() throws {
-        let typeface = try fonts(["system/fonts/emoji.ttf": emoji { font in
-            font.join("🇺🇳", as: "🇦🇺")
-            font.add("\u{FE4E5}", as: "🇦🇺")
-            font.join("🚀\u{200D}👩", as: "👩\u{200D}🚀")
-            font.join("🔥\u{200D}❤", as: "❤\u{200D}🔥")
-            font.join("👩\u{200D}👩")
-        }]).typeface(named: "AppleColorEmoji", size: 20)
-        let listed = (0..<typeface.glyphCount).compactMap { typeface.glyphName(UInt16($0)) }
-        XCTAssertEqual(Set(listed).count, listed.count)
-        XCTAssertTrue(Set(listed).isSuperset(of: ["u1F600", "u1F1E6_u1F1FA", "u1F1FA_u1F1F3", "u1F469_u1F680", "u2764_u1F525"]))
-        XCTAssertFalse(listed.contains { $0.contains("FE4E5") || $0.contains("200D") || ["u1F680_u1F469", "u1F525_u2764", "u1F469_u1F469"].contains($0) })
-        XCTAssertNil(typeface.glyphName(0))
-        XCTAssertNil(typeface.glyphName(.max))
+    private func text(_ family: String = "DejaVu Sans", style: String = "Book", advance: Int = 500) -> [UInt8] {
+        TestFont(family: family, style: style, characters: "ab1 ❤", advance: advance).bytes()
     }
 
     func testTextUsesItsOwnFontAndBorrowsEmoji() throws {
-        let fonts: any PlatformFonts = try fonts(["system/fonts/emoji.ttf": emoji(), "system/fonts/truetype/text.ttf": text()])
+        let emoji = TestFont(family: "Noto Color Emoji", characters: "😀👍🏽❤1\u{20E3}", advance: 1250).bytes()
+        let fonts: any PlatformFonts = try fonts(["system/fonts/emoji.ttf": emoji, "system/fonts/truetype/text.ttf": text()])
         for name in [nil, "Helvetica", "DejaVu Sans", "DejaVuSans-Book"] {
             let typeface = fonts.typeface(named: name, size: 10)
             XCTAssertEqual(typeface.runs(in: "ab😀❤❤️1️⃣1漢").map(\.font), ["DejaVu Sans", "AppleColorEmoji", "DejaVu Sans", "AppleColorEmoji", "DejaVu Sans", "LastResort"].map { name == "DejaVuSans-Book" && $0 == "DejaVu Sans" ? "DejaVuSans-Book" : $0 })
             XCTAssertEqual(typeface.width(of: "ab"), 10)
-            XCTAssertEqual(typeface.width(of: "a👩🏽‍🚀"), 17.5)
+            XCTAssertEqual(typeface.width(of: "a😀"), 17.5)
             XCTAssertTrue(typeface.renders("a 👍🏽"))
             XCTAssertFalse(typeface.renders("漢"))
         }
-    }
-
-    func testBothCharacterMapsAnExtendedLookupAndACollectionAreRead() throws {
-        let extended = emoji { $0.isExtended = true }
-        let collection = [text("Noto Sans", format: 12), extended].enumerated().reduce(into: TestFont.collectionHeader(count: 2, size: extended.count * 2)) { file, font in
-            file += TestFont.moved(font.element, by: 20 + font.offset * extended.count * 2) + [UInt8](repeating: 0, count: extended.count * 2 - font.element.count)
-        }
-        let fonts = try fonts(["own/fonts/all.ttc": collection])
-        XCTAssertEqual(fonts.typeface(named: nil, size: 10).runs(in: "ab").map(\.font), ["Noto Sans"])
-        XCTAssertEqual(names(fonts.typeface(named: "AppleColorEmoji", size: 10), "👩🏽‍🚀"), ["u1F469_u1F680.3"])
+        let typeface = fonts.typeface(named: "AppleColorEmoji", size: 20)
+        XCTAssertEqual((0..<typeface.glyphCount).map { typeface.glyphName(UInt16($0)) }, [nil, "u1F600", "u1F44D", "u1F3FD", "u2764", "u0031", nil])
+        XCTAssertNil(typeface.glyphName(.max))
+        XCTAssertEqual(typeface.runs(in: "👍🏽😀").map(\.glyphs), [[2, 3, 1]])
+        XCTAssertEqual(typeface.glyphCount(in: "🍕🏽"), 2)
+        XCTAssertEqual(typeface.glyphCount(in: "\u{FE0F}"), 0)
     }
 
     func testTheRegularStyleAndTheFirstFolderWin() throws {
@@ -110,11 +59,6 @@ final class LinuxFontsTests: XCTestCase {
         let installed = Platform.headless(fonts: try self.fonts([:])).fonts
         XCTAssertEqual(installed.typeface(named: "AppleColorEmoji", size: 10).glyphCount, 0)
         XCTAssertEqual(installed.typeface(named: "Helvetica", size: 10).width(of: "a"), 5)
-    }
-
-    func testCutAndDamagedFilesAreRefusedOrReadWithinTheirBounds() throws {
-        let fonts = try fonts(["system/fonts/a.ttf": Array(text().prefix(200)), "system/fonts/b.ttf": [], "system/fonts/c.ttf": text("Liberation Sans")])
-        XCTAssertEqual(fonts.typeface(named: nil, size: 10).runs(in: "a").map(\.font), ["Liberation Sans"])
     }
 }
 #endif

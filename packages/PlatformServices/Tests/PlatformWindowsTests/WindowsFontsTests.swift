@@ -18,16 +18,13 @@ final class WindowsFontsTests: XCTestCase {
     }
 
     private func font(_ family: String, style: String = "Regular", advance: Int = 500, _ characters: String) -> [UInt8] {
-        var font = TestFont(family: family, style: style, postScript: family.filter { $0 != " " } + "-" + style, advance: advance)
-        for scalar in characters.unicodeScalars { font.add(scalar) }
-        return font.bytes()
+        TestFont(family: family, style: style, characters: characters, advance: advance).bytes()
     }
 
     func testTheFontsOfTheUserAndOfWindowsAreFound() throws {
-        let collection = [font("First", advance: 200, "a"), font("Second", advance: 300, "a")], header = 12 + 4 * collection.count
-        let faces = TestFont.collectionHeader(count: collection.count, size: collection[0].count) + collection.enumerated().flatMap { TestFont.moved($0.element, by: header + $0.offset * collection[0].count) }
+        let collection = [font("First", advance: 200, "a"), font("Second", advance: 300, "a")]
         let fonts: any PlatformFonts = try fonts(["windows/Fonts/segoeui.ttf": font("Segoe UI", "ab"), "windows/Fonts/segoeuib.ttf": font("Segoe UI", style: "Bold", advance: 900, "a"),
-                               "windows/Fonts/both.TTC": faces, "user/Microsoft/Windows/Fonts/own.otf": font("Own", advance: 700, "a"), "windows/other.ttf": font("Other", advance: 100, "a")])
+                               "windows/Fonts/both.TTC": TestFont.collection(collection), "user/Microsoft/Windows/Fonts/own.otf": font("Own", advance: 700, "a"), "windows/other.ttf": font("Other", advance: 100, "a")])
         XCTAssertEqual(fonts.typeface(named: nil, size: 10).width(of: "ab"), 10)
         XCTAssertEqual(fonts.typeface(named: "Own", size: 10).width(of: "a"), 7)
         XCTAssertEqual(fonts.typeface(named: "Second", size: 10).width(of: "a"), 3)
