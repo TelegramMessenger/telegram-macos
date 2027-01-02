@@ -76,6 +76,7 @@ public protocol PlatformMediaSoundReader: AnyObject {
 }
 
 public protocol PlatformMediaDecoding: AnyObject {
+    var playing: PlatformMediaDecoding { get }
     func contents(of url: URL) -> PlatformMediaContents?
     func openPictures(of url: URL) -> PlatformMediaPictureReader?
     func openSound(of url: URL, index: Int) -> PlatformMediaSoundReader?
@@ -83,5 +84,6 @@ public protocol PlatformMediaDecoding: AnyObject {
 }
 
 public extension PlatformMediaDecoding {
+    var playing: PlatformMediaDecoding { self }
     func exporting(to _: CGSize, isCancelled _: @escaping () -> Bool) -> PlatformMediaDecoding { self }
 }

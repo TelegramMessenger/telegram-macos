@@ -139,7 +139,7 @@
   "packages/PlatformIsolation:tests": 389,
   "packages/PlatformMac:sources": 14112,
   "packages/PlatformMac:tests": 6366,
-  "packages/PlatformServices:sources": 26562,
+  "packages/PlatformServices:sources": 26525,
   "packages/PlatformServices:tests": 29033,
   "packages/PremiumUI:sources": 846,
   "packages/PremiumUI:tests": 165,

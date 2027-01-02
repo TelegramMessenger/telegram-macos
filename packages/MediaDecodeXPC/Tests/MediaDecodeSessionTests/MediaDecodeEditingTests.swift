@@ -204,14 +204,27 @@ final class MediaDecodeEditingTests: MediaDecodeHelperTestCase {
     }
 
     func testOnlyAnExportAsksForItsRoomAndItEndsItsWaitWhenItIsCancelled() throws {
-        let busy = MediaDecodeReply(.busy), helpers = Self.helpers(answering: [busy, busy, busy, MediaDecodeReply(.rejected)]), url = try film(), service = Platform.headless(isolatedHelpers: helpers).isolatedService(.mediaDecode)
-        let source = MediaDecodeEditingSource(client: MediaDecodeClient { service }), asked = {
-            helpers.receivedPayloads(of: IsolatedHelper.mediaDecode.name).compactMap { data -> Int32? in if case let .open(_, _, _, _, _, pixels)? = MediaDecodeCommand(.open, data) { pixels } else { nil } }
+        let busy = MediaDecodeReply(.busy), no = MediaDecodeReply(.rejected), helpers = Self.helpers(answering: [busy, busy, busy, no, no, no, no]), films = try ["large.mp4", "plain-4k.mp4"].map { try file(Self.film($0), "mp4") }
+        var answering = service
+        let source = MediaDecodeEditingSource(client: MediaDecodeClient { answering }), asked = {
+            helpers.receivedPayloads(of: IsolatedHelper.mediaDecode.name).compactMap { data -> String? in if case let .open(_, _, _, hardware, _, pixels)? = MediaDecodeCommand(.open, data) { "\(pixels) \(hardware)" } else { nil } }
         }
-        XCTAssertNil(source.exporting(to: CGSize(width: 3840, height: 2160)) { asked().count == 2 }.openPictures(of: url))
-        XCTAssertNil(source.openPictures(of: url))
-        XCTAssertEqual(asked(), [3840 * 2160, 3840 * 2160, 0, 0])
+        XCTAssertEqual(films.map { source.contents(of: $0)?.picture?.size.height }, [1080, 2160])
+        answering = Platform.headless(isolatedHelpers: helpers).isolatedService(.mediaDecode)
+        XCTAssertNil(source.exporting(to: CGSize(width: 3840, height: 2160)) { asked().count == 2 }.openPictures(of: films[1]))
+        for decoder in [source, source.playing] as [PlatformMediaDecoding] { films.forEach { XCTAssertNil(decoder.openPictures(of: $0)) } }
+        XCTAssertEqual(asked(), ["8294400 false", "8294400 false", "0 false", "0 false", "0 false", "0 false", "0 true"])
         for width in [Double.nan, .infinity, -.infinity] { _ = source.exporting(to: CGSize(width: width, height: 1)) { false } }
+    }
+
+    func testA4KFilmThatPlaysGivesThePicturesOfTheProcessor() throws {
+        let url = try file(Self.film("plain-4k.mp4"), "mp4")
+        XCTAssertNotNil(source.contents(of: url))
+        let runs = try ([source, source.playing] as [PlatformMediaDecoding]).map { decoder -> [PlatformMediaPicture] in
+            let reader = try XCTUnwrap(decoder.openPictures(of: url))
+            return try (0 ..< 12).map { _ in try next(reader.read()) }
+        }
+        XCTAssertTrue(runs[0].elementsEqual(runs[1]) { $0.time == $1.time && $0.frame.planes == $1.frame.planes })
     }
 
     func testTheInstalledPlatformShowsAFilmBeingEdited() throws {

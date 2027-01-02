@@ -110,7 +110,7 @@ public final class PortableMediaPlayer: PlatformMediaPlayer {
 
     convenience init(surface: PlatformVideoSurface, queue: DispatchQueue, decoder: PlatformMediaDecoding, pictures: PlatformPictures, open: @escaping PlatformDecodedPlaybackOpener, schedule: @escaping Schedule) {
         self.init(surface: surface, queue: queue, source: { source, screen, queue, send in
-            guard let film = MediaFilm(source, decoder, pictures) else { return nil }
+            guard let film = MediaFilm(source, decoder.playing, pictures) else { return nil }
             return open(film, film.url, screen, queue, send).map { ($0, film) }
         }, schedule: schedule)
     }
