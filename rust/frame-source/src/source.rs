@@ -1254,8 +1254,8 @@ impl FrameSource {
                 let meta = CachedMeta { info, start, end, kind: saved_kind, webm_estimate: entry.webm_estimate };
                 self.cached_meta.insert(key.to_owned(), meta);
                 if self.cached_meta.len() > 256 {
-                    let cache = &self.cache;
-                    self.cached_meta.retain(|k, _| cache.has_any_for(k));
+                    let cached: HashSet<_> = self.cache.cached_sources().collect();
+                    self.cached_meta.retain(|k, _| cached.contains(k.as_str()));
                 }
             }
         } else {
@@ -2624,6 +2624,30 @@ mod tests {
                 info: OpenInfo { width: 64, height: 64, frames: Some(10), rate: 30, tintable: false },
             }]
         );
+    }
+
+    #[test]
+    fn closing_a_cached_emoji_does_not_probe_every_saved_loop() {
+        let mut source = FrameSource::with_max_in_flight(8);
+        let mut keys: Vec<String> = Vec::new();
+        for index in 0..258 {
+            let key = source.register(lottie(&format!("emoji/{index}"), false)).unwrap();
+            let opened = source.open(&key);
+            let Action::LoadBytes { generation, .. } = opened.actions[0] else { panic!() };
+            source.bytes_loaded(&key, generation, 256, None);
+            source.helper_opened(&key, generation, index + 1, 64, 64, 0, 4, 30);
+            source.cache_put(&key, 0, 1, 1, 2, 2, &[0; 16]).unwrap();
+            if index == 256 {
+                source.cache.evict_key(&keys[0]);
+            }
+            crate::cache::PROBES.set(0);
+            source.close(&key);
+            assert_eq!(crate::cache::PROBES.get(), 1);
+            keys.push(key);
+        }
+        assert_eq!(source.cached_meta.len(), 257);
+        assert!(!source.cached_meta.contains_key(&keys[0]));
+        assert!(keys[1..].iter().all(|key| source.cached_meta.contains_key(key)));
     }
 
     #[test]
