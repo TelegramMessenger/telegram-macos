@@ -495,13 +495,17 @@ impl<'a> Stage<'a> {
     }
 
     pub fn target(&self, node: u32, name: Sym) -> Option<Rc<str>> {
+        self.targets(node, name).into_iter().next()
+    }
+
+    pub fn targets(&self, node: u32, name: Sym) -> Vec<Rc<str>> {
         for opinion in self.opinions(node) {
             let spec = &self.layers[opinion.layer as usize].prims[opinion.spec as usize];
             if let Some(targets) = spec.properties.get(name).and_then(|property| property.targets.as_ref()) {
-                return targets.names().first().map(|&target| self.mapped(opinion, target));
+                return targets.names().iter().map(|&target| self.mapped(opinion, target)).collect();
             }
         }
-        None
+        Vec::new()
     }
 
     pub fn material_binding(&self, node: u32, parent: Option<Binding>) -> Option<Binding> {
