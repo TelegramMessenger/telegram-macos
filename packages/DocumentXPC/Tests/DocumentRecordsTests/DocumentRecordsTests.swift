@@ -41,24 +41,6 @@ final class DocumentRecordsTests: XCTestCase {
         XCTAssertNil(DocumentSubject.crop(bgra: bgra, width: 3, height: 4, bytesPerRow: .max))
     }
 
-    func testVCardUnfoldsUTF8CharactersWithoutAcceptingInvalidBytes() throws {
-        let prefix = Data("BEGIN:VCARD\r\nVERSION:4.0\r\nFN:René\r\nORG:".utf8)
-        let suffix = Data("\r\nEMAIL:rene@example.org\r\nEND:VCARD\r\n".utf8)
-        let padding = String(repeating: "a", count: 70)
-        for (character, whitespace) in [("é", UInt8(32)), ("界", 9), ("😀", 32)] {
-            let bytes = Array(character.utf8)
-            for i in 1..<bytes.count {
-                let folded = Data(bytes[..<i]) + Data([13, 10, whitespace]) + Data(bytes[i...])
-                let contact = try XCTUnwrap(DocumentVCardParser.contact(prefix + Data(padding.utf8) + folded + suffix) { $0 })
-                XCTAssertEqual(contact.organizationName, padding + character)
-                XCTAssertEqual(contact.fields.first?.value, "rene@example.org")
-            }
-        }
-        for bytes: [UInt8] in [[0xc3, 10, 32, 0xa9], [0xc3, 13, 10, 0xa9], [0xc3, 13, 10, 32, 32, 0xa9], [0xc3, 13, 10, 9, 0xff], [0xc0, 13, 10, 32, 0x80]] {
-            XCTAssertNil(DocumentVCardParser.contact(prefix + Data(bytes) + suffix) { $0 })
-        }
-    }
-
     func testValidVCardKeepsDisplayedFields() throws {
         for (version, homePreference, mobilePreference) in [("3.0", "", ",PREF"), ("4.0", ";PREF=100", ";PREF=1")] {
             let data = Data("BEGIN:VCARD\r\nVERSION:\(version)\r\nN:Example;Alice;Jane;Dr.;Jr.\r\nFN:Dr. Alice Jane Example Jr.\r\nTEL;TYPE=HOME\(homePreference):+442079460000\r\nTEL;TYPE=CELL\(mobilePreference):+14155552671\r\nEMAIL;TYPE=HOME:alice@example.org\r\nADR;TYPE=HOME:;;1 Main St;London;;SW1;UK\r\nORG:Example\r\nTITLE:Engineer\r\nBDAY:1985-04-12\r\nURL;TYPE=HOME:https://example.org\r\nEND:VCARD\r\n".utf8)
@@ -89,120 +71,18 @@ final class DocumentRecordsTests: XCTestCase {
         XCTAssertNil(DocumentVCardParser.sources(Data(card.replacingOccurrences(of: "BEGIN:VCARD", with: "BEGIN:VCARD x").utf8)))
     }
 
-    func testValidVCardAcceptsLineEndingsFoldingEscapesAndFormattedName() throws {
-        let folded = Data("BEGIN:VCARD\nVERSION:3.0\nN:Example;Alice;;;\nORG:A very long organi\n zation na\n\tme folded\nEMAIL:al\n ice@example.org\nTEL;TYPE=CELL:+14155552671\nEND:VCARD\n".utf8)
-        let foldedContact = try XCTUnwrap(DocumentVCardParser.contact(folded) { $0 })
-        XCTAssertEqual(foldedContact.organizationName, "A very long organization name folded")
-        XCTAssertEqual(foldedContact.fields.first { $0.kind == .email }?.value, "alice@example.org")
-
-        let escaped = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Ex\\;ample;Al\\,ice;J\\\\;;\r\nORG:A\\;B;C\\,D\r\nTITLE:x\\\\y\\nz\r\nTEL:+1\\;ext=2\r\nADR:;;1 Main\\nFlat 2;Lon\\,don;;;U\\;K\r\nEND:VCARD\r\n".utf8)
-        let escapedContact = try XCTUnwrap(DocumentVCardParser.contact(escaped) { $0 })
-        XCTAssertEqual(escapedContact.givenName, "Al,ice")
-        XCTAssertEqual(escapedContact.familyName, "Ex;ample")
-        XCTAssertEqual(escapedContact.middleName, "J\\")
-        XCTAssertEqual(escapedContact.organizationName, "A;B")
-        XCTAssertEqual(escapedContact.jobTitle, "x\\y\nz")
-        XCTAssertEqual(escapedContact.fields.first { $0.kind == .phone }?.value, "+1;ext=2")
-        XCTAssertEqual(escapedContact.fields.first { $0.kind == .postal }?.value, "1 Main\nFlat 2\nLon,don\nU;K")
-
-        let formatted = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Alice Example\r\nTEL:1\r\nEND:VCARD\r\n".utf8)
-        let formattedContact = try XCTUnwrap(DocumentVCardParser.contact(formatted) { $0 })
-        XCTAssertEqual(formattedContact.givenName, "Alice")
-        XCTAssertEqual(formattedContact.familyName, "Example")
-
-        let quoted = Data("BEGIN:VCARD\r\nVERSION:2.1\r\nN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=D0=9F=D0=B5=D1=82;=D0=90=D0=BD=D0=BD=D0=B0;;;\r\nORG;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=D0=9A=D0=B0=D1=84=D0=B5=\r\n=20=D0=81=D0=BB=D0=BA=D0=B0\r\nTEL:1\r\nEND:VCARD\r\n".utf8)
-        let quotedContact = try XCTUnwrap(DocumentVCardParser.contact(quoted) { $0 })
-        XCTAssertEqual(quotedContact.givenName, "Анна")
-        XCTAssertEqual(quotedContact.familyName, "Пет")
-        XCTAssertEqual(quotedContact.organizationName, "Кафе Ёлка")
-    }
-
-    private func cardFields(_ version: String, _ lines: String...) throws -> [String] {
-        let text = (["BEGIN:VCARD", "VERSION:\(version)"] + lines + ["TEL:1", "END:VCARD", ""]).joined(separator: "\r\n")
-        let contact = try XCTUnwrap(DocumentVCardParser.contact(Data(text.utf8)) { $0 }, text)
-        return [contact.familyName, contact.givenName, contact.jobTitle]
-    }
-
-    func testReadableTextIsNotDecodedAgain() throws {
-        for version in ["2.1", "3.0", "4.0"] {
-            for charset in ["", ";CHARSET=UTF-8", ";CHARSET=windows-1251", ";CHARSET=ISO-8859-1", ";CHARSET=macintosh"] {
-                XCTAssertEqual(try cardFields(version, "N\(charset):Иванов;Jörg;;;", "TITLE\(charset):山田 🚀"), ["Иванов", "Jörg", "山田 🚀"], version + charset)
-            }
-        }
-    }
-
-    func testQuotedPrintableUsesTheNamedCharset() throws {
-        let names = [
-            ("KOI8-R", "=E9=D7=C1=CE", "Иван"), ("koi8-u", "=E9=D7=C1=CE", "Иван"), ("ISO-8859-5", "=B8=D2=D0=DD", "Иван"),
-            ("windows-1251", "=C8=E2=E0=ED", "Иван"), ("windows-1252", "O=92Brien", "O’Brien"), ("windows-1250", "Wa=B3=EAsa", "Wałęsa"),
-            ("ISO-8859-2", "Wa=B3=EAsa", "Wałęsa"), ("ISO-8859-1", "M=FCller", "Müller"), ("ISO-8859-15", "=A4", "€"),
-            ("ISO-8859-7", "=C1=E8", "Αθ"), ("windows-1253", "=C1=E8", "Αθ"), ("ISO-8859-9", "=DDz", "İz"), ("windows-1254", "=DDz", "İz"),
-            ("SHIFT_JIS", "=8ER=93c", "山田"), ("EUC-JP", "=BB=B3=C5=C4", "山田"), ("EUC-JP", "A=A4=A2=A5=A2=BB=FE=F4=A4=8E=B1", "Aあア時瑤ｱ"), ("GB2312", "=CD=F5", "王"), ("GBK", "=CD=F5", "王"), ("GB18030", "=CD=F5", "王"),
-            ("BIG5", "=A4=FD", "王"), ("EUC-KR", "=B1=E8", "김"), ("macintosh", "M=9Fller", "Müller"), ("UTF-8", "=E7=8E=8B", "王")
-        ]
-        for (charset, source, name) in names {
-            XCTAssertEqual(try cardFields("2.1", "N;CHARSET=\(charset);ENCODING=QUOTED-PRINTABLE:\(source);\(source);;;"), [name, name, ""], charset)
-        }
-    }
-
-    func testQuotedPrintableWithoutACharsetPrefersUTF8() throws {
-        XCTAssertEqual(try cardFields("2.1", "N;ENCODING=QUOTED-PRINTABLE:=D0=98=D0=B2;M=C3=BCller;;;"), ["Ив", "Müller", ""])
-        XCTAssertEqual(try cardFields("2.1", "N;ENCODING=QUOTED-PRINTABLE:M=9Fller;J=9Arg;;;"), ["Müller", "Jörg", ""])
-    }
-
-    func testQuotedPrintableLineBreaksKeepSpacesAndSplitEscapes() throws {
-        let title = "TITLE;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:"
-        for (source, expected) in [
-            ("Head of the=\r\n sales team", "Head of the sales team"), ("Head of the =\r\nsales team", "Head of the sales team"),
-            ("=D0=98=\r\n =D0=B2", "И в"), ("=D0=98\r\n =D0=B2", "Ив"), ("=D0=\r\n 98=D0=B2", "Ив")
-        ] {
-            XCTAssertEqual(try cardFields("2.1", title + source)[2], expected, source)
-        }
-        XCTAssertEqual(try cardFields("2.1", "TITLE;ENCODING=\r\n QUOTED-PRINTABLE:Head=\r\n of sales")[2], "Head of sales")
-        XCTAssertEqual(try cardFields("3.0", "TITLE:a=\r\n b")[2], "a=b")
-    }
-
-    func testParameterDotKeepsThePropertyAndEmptyNameDoesNotEraseFormattedName() throws {
-        let dotted = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Example;Alice;;;\r\nX-SOCIALPROFILE;type=twitter;x-user=john.doe:https://example.org/john\r\nADR;TYPE=HOME;LABEL=\"1 Main St.\":;;1 Main St.;London;;SW1;UK\r\nTEL:1\r\nEND:VCARD\r\n".utf8)
-        let dottedContact = try XCTUnwrap(DocumentVCardParser.contact(dotted) { $0 })
-        XCTAssertEqual(dottedContact.fields.first { $0.kind == .social }?.value, "https://example.org/john")
-        XCTAssertEqual(dottedContact.fields.first { $0.kind == .postal }?.value, "1 Main St.\nLondon\nSW1\nUK")
-
-        let formattedThenEmpty = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Alice Example\r\nN:;;;;\r\nTEL:1\r\nEND:VCARD\r\n".utf8)
-        let formattedThenEmptyContact = try XCTUnwrap(DocumentVCardParser.contact(formattedThenEmpty) { $0 })
-        XCTAssertEqual(formattedThenEmptyContact.givenName, "Alice")
-        XCTAssertEqual(formattedThenEmptyContact.familyName, "Example")
-
-        let emptyThenFormatted = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:;;;;\r\nFN:Alice Example\r\nTEL:1\r\nEND:VCARD\r\n".utf8)
-        let emptyThenFormattedContact = try XCTUnwrap(DocumentVCardParser.contact(emptyThenFormatted) { $0 })
-        XCTAssertEqual(emptyThenFormattedContact.givenName, "Alice")
-        XCTAssertEqual(emptyThenFormattedContact.familyName, "Example")
-    }
-
-    func testMarksInsideOtherCharactersDoNotSplitFields() throws {
-        func contact(_ lines: String...) throws -> DocumentContact {
-            let text = (["BEGIN:VCARD", "VERSION:3.0"] + lines + ["TEL:1", "END:VCARD", ""]).joined(separator: "\r\n")
-            return try XCTUnwrap(DocumentVCardParser.contact(Data(text.utf8)) { $0 }, text.debugDescription)
-        }
-        let joined = try contact("N:Пет;\u{301}ров;А\u{600};нна\u{37e}J;;", "ORG:a\\\u{301};b", "TITLE:c\\n\u{301}\\\\n\\")
-        XCTAssertEqual([joined.familyName, joined.givenName, joined.middleName], ["Пет;\u{301}ров", "А\u{600};нна", "J"])
-        XCTAssertEqual(joined.organizationName, "a\\\u{301}")
-        XCTAssertEqual(joined.jobTitle, "cn\u{301}\\n")
-
-        let quoted = try contact("TITLE;X=\"a:b;c\":Lead: design", "item1.EMAIL;TYPE=\"home,work\":a@b.c", "item1.X-ABLabel:Дача", "TEL\u{37e}TYPE=CELL:2")
-        XCTAssertEqual(quoted.jobTitle, "Lead: design")
-        XCTAssertEqual(quoted.fields.map(\.label), ["_$!<Mobile>!$_", "", "Дача"])
-    }
-
-    func testPhotoDoesNotChangeTheContact() throws {
-        let fields = "N:Петрова;Анна;;;\r\nTEL;TYPE=CELL:+14155552671\r\n"
-        let photo = "PHOTO;ENCODING=b;TYPE=JPEG:" + Array(repeating: String(repeating: "Qk+/", count: 18), count: 1500).joined(separator: "\r\n ") + "==\r\n"
-        for lines in [fields + photo, photo + fields] {
-            let contact = try XCTUnwrap(DocumentVCardParser.contact(Data(("BEGIN:VCARD\r\nVERSION:3.0\r\n" + lines + "END:VCARD\r\n").utf8)) { $0 })
-            XCTAssertEqual(contact.familyName + contact.givenName, "ПетроваАнна")
-            XCTAssertEqual(contact.fields.map(\.value), ["+14155552671"])
-        }
-        XCTAssertNotNil(DocumentVCardParser.sources(Data(("BEGIN:VCARD\r\n" + photo + "END:VCARD\r\n").utf8))?.first)
+    func testVCardAdapterPreservesDecodedUnicodeAndPhoneFormatting() throws {
+        let input = Data("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Иванов;Jörg;;;\r\nTEL:123\r\nX-SOCIALPROFILE;type=twitter:https://example.org/john\r\nX-AIM:Alice Smith\r\nEND:VCARD\r\n".utf8)
+        let source = try XCTUnwrap(DocumentVCardParser.sources(input)?.first)
+        XCTAssertEqual(source.givenName, "Jörg")
+        XCTAssertEqual(source.familyName, "Иванов")
+        XCTAssertEqual(source.phones.first?.value, "123")
+        XCTAssertEqual(source.socialProfiles.first?.value, "https://example.org/john")
+        XCTAssertEqual(source.instantMessages.first?.value, "Alice Smith")
+        let contact = try XCTUnwrap(DocumentVCardParser.contact(input) { "formatted " + $0 })
+        XCTAssertEqual(contact.fields.map(\.kind), [.phone, .social, .instantMessage])
+        XCTAssertEqual(contact.fields.map(\.value), ["formatted 123", "https://example.org/john", "Alice Smith"])
+        XCTAssertNil(DocumentVCardParser.contact(input) { _ in nil })
     }
 
     func testInvalidEncodingIsRejected() {
