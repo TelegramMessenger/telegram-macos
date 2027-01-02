@@ -254,6 +254,9 @@ def view_media(d, kind, number):
     until = time.monotonic() + 3
     while True:
         view = d.viewer()
+        if view and not d.native and view.find("navigation") and not view.find("captionScroll"):
+            if bar := view.find("background"):
+                d.press(bar, "hover")
         if view and gallery(view):
             caption = view.find("captionScroll")
             correct = caption and any(e.text == f"Probe {number}" for e in view.children(caption))
