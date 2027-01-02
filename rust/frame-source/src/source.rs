@@ -944,7 +944,7 @@ impl FrameSource {
                     generation,
                     handle: None,
                     batch,
-                    retried: true,
+                    retried: false,
                     waiting_reopen: true,
                     dispatched: false,
                 },
@@ -2831,6 +2831,28 @@ mod tests {
         source.helper_frames_ok(2, 8, 16);
         source.cache_put(&key, 1, 1, 1, 2, 2, &raw1).unwrap();
         assert_eq!(source.park(&key).actions, vec![Action::HelperClose { handle: 70 }]);
+    }
+
+    #[test]
+    fn a_reader_joining_a_reopen_still_has_its_first_render_retry() {
+        let mut source = FrameSource::with_max_in_flight(2);
+        let key = source.register(lottie("shared/recovery", false)).unwrap();
+        source.open(&key);
+        source.bytes_loaded(&key, 1, 128, None);
+        source.helper_opened(&key, 1, 10, 64, 64, 0, 10, 30);
+        source.frames(1, &key, 0, 1, 1, 16, 16);
+        source.helper_frames_failed(1, FailureReason::HelperLost, true, true);
+        assert!(source.frames(2, &key, 0, 1, 1, 32, 32).actions.is_empty());
+        let reopened = source.helper_opened(&key, 1, 20, 64, 64, 0, 10, 30);
+        assert_eq!(reopened.actions.len(), 2);
+        let spent = source.helper_frames_failed(1, FailureReason::HelperLost, true, true);
+        assert_eq!(spent.replies, [Reply::FramesFailed { request: 1, reason: FailureReason::HelperLost }]);
+        let fresh = source.helper_frames_failed(2, FailureReason::HelperLost, true, true);
+        assert_eq!(fresh.actions, [Action::HelperOpen { key: key.clone(), generation: 1 }]);
+        assert!(fresh.replies.is_empty());
+        let ready = source.helper_opened(&key, 1, 30, 64, 64, 0, 10, 30);
+        assert!(matches!(ready.actions[..], [Action::HelperRender { request: 2, handle: 30, .. }]));
+        assert!(matches!(source.helper_frames_ok(2, 128, 4096).replies[..], [Reply::FramesReady { request: 2, .. }]));
     }
 
     #[test]
