@@ -18,6 +18,9 @@ pub fn contains(value: &str, wanted: char) -> bool {
 }
 
 pub fn lowercased(value: &str) -> String {
+    if value.is_ascii() {
+        return value.to_ascii_lowercase();
+    }
     value.chars().flat_map(char::to_lowercase).collect()
 }
 
