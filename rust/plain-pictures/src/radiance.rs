@@ -169,8 +169,65 @@ impl Tones {
     fn new(inverse_exposure: f64, uses: usize) -> Self {
         let mut tones = Self { inverse_exposure, table: None };
         if uses >= TABLE_USES {
-            let table: Vec<u8> = (0..=u16::MAX).map(|index| tones.tone(index)).collect();
-            tones.table = table.try_into().ok();
+            let mut table = Box::new([0u8; TABLE_SIZE]);
+            let mut prev_scale = f64::NAN;
+            for exponent in (1..=u8::MAX).rev() {
+                let scale = power_of_two(i32::from(exponent) - EXPONENT_BIAS) * inverse_exposure;
+                if !is_valid(scale) {
+                    prev_scale = f64::NAN;
+                    continue;
+                }
+                let row_start = usize::from(exponent) * 256;
+                if scale >= 1.0 && scale <= f64::MAX / 256.0 {
+                    table[row_start + 1..row_start + 256].fill(255);
+                    prev_scale = scale;
+                    continue;
+                }
+                if scale > f64::MAX / 256.0 {
+                    for value in 1..256 {
+                        table[row_start + value] = byte(f64::from(value as u8) * scale);
+                    }
+                    prev_scale = f64::NAN;
+                    continue;
+                }
+                if byte(255.0 * scale) == 0 {
+                    break;
+                }
+                if scale * 255.0 <= 0.0031308 {
+                    for value in 1..256 {
+                        let light = f64::from(value as u8) * scale;
+                        table[row_start + value] = ((light * 12.92) * 255.0).round() as u8;
+                    }
+                    prev_scale = scale;
+                    continue;
+                }
+                let exact_half = scale >= f64::MIN_POSITIVE && scale * 2.0 == prev_scale;
+                if exact_half {
+                    let next_start = row_start + 256;
+                    for value in (1..256).step_by(2) {
+                        let light = f64::from(value as u8) * scale;
+                        if light >= 1.0 {
+                            table[row_start + value..row_start + 256].fill(255);
+                            break;
+                        }
+                        table[row_start + value] = byte(light);
+                        if value + 1 < 256 {
+                            table[row_start + value + 1] = table[next_start + (value + 1) / 2];
+                        }
+                    }
+                } else {
+                    for value in 1..256 {
+                        let light = f64::from(value as u8) * scale;
+                        if light >= 1.0 {
+                            table[row_start + value..row_start + 256].fill(255);
+                            break;
+                        }
+                        table[row_start + value] = byte(light);
+                    }
+                }
+                prev_scale = scale;
+            }
+            tones.table = Some(table);
         }
         tones
     }
@@ -316,4 +373,43 @@ fn repeated(source: &mut &[u8], pixels: &mut [[u8; 4]]) -> Option<()> {
         }
     }
     Some(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tone_table_matches_direct_evaluation() {
+        let exposures = [
+            1.0,
+            0.5,
+            2.0,
+            2.5,
+            0.001,
+            1000.0,
+            0.0031308,
+            1.0 / 255.0,
+            1e-35,
+            1e35,
+            1e-300,
+            1e300,
+            f64::MIN_POSITIVE,
+            f64::from_bits(1),
+            f64::MAX / 255.0,
+            f64::MAX / 200.0,
+            f64::MAX / 2.0,
+            f64::INFINITY,
+            0.0,
+            -1.0,
+            f64::NAN,
+        ];
+        for exposure in exposures {
+            let tones = Tones::new(exposure, TABLE_USES);
+            let table = tones.table.as_deref().expect("table");
+            for index in 0..=u16::MAX {
+                assert_eq!(table[usize::from(index)], tones.tone(index), "exp={exposure:e} idx={index:#06x}");
+            }
+        }
+    }
 }
