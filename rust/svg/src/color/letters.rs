@@ -1,7 +1,7 @@
 use super::tree::Span;
 use super::words::Name;
 use crate::number::{Reach, larger, number, pixels, starts_number};
-use crate::scan::{byte, find_in_any_case, is_digit, is_space, prefix, words};
+use crate::scan::{byte, find_in_any_case, is_digit, is_space, prefix, starts_in_any_case, words};
 
 const LONGEST: usize = 256;
 const LONGEST_BASELINE: usize = 20;
@@ -164,7 +164,9 @@ impl LetterLook {
                 self.keeps_spaces = value.starts_with(b"pre") && !is(b"pre-line") || is(b"break-spaces")
             }
             Name::Direction => self.is_right_to_left = is(b"rtl"),
-            Name::WritingMode => self.is_vertical = value.starts_with(b"vertical") || value.starts_with(b"tb"),
+            Name::WritingMode => {
+                self.is_vertical = starts_in_any_case(value, 0, b"vertical") || starts_in_any_case(value, 0, b"tb")
+            }
             _ => {}
         }
     }
