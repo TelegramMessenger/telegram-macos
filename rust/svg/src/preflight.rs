@@ -1,3 +1,4 @@
+use crate::entities::style_entity;
 use crate::scan::is_blank;
 
 const ENCODINGS: [&str; 4] = ["utf-8", "utf8", "us-ascii", "ascii"];
@@ -7,7 +8,10 @@ const ASCII_COMPATIBLE_LEGACY_ENCODINGS: [&str; 2] = ["windows-1252", "iso-8859-
 pub fn is_acceptable(data: &[u8], allows_doctype: bool) -> bool {
     str::from_utf8(data).is_ok_and(|text| {
         !text.contains('\0')
-            && text.split("<!ENTITY").skip(1).all(|entity| allows_doctype && is_a_namespace(entity))
+            && text
+                .split("<!ENTITY")
+                .skip(1)
+                .all(|entity| allows_doctype && (is_a_namespace(entity) || style_entity(entity).is_some()))
             && (allows_doctype || !text.contains("<!DOCTYPE"))
             && has_known_encoding(text).unwrap_or(false)
     })
