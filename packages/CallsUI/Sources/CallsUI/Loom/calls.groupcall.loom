@@ -264,7 +264,7 @@ func blobState(call) = call.scheduleTimestamp != nil ? "disabled"
     : call.mutePermission || call.canManageCall ? "muted" : "disabled"
 
 func waitingForStream(call) = call.scheduleTimestamp == nil && call.isStream && !call.hasMainVideo && call.streamPeer != nil
-func streamTimedOut(call) = waitingForStream(call) && call.clock - call.callStartedAt > 10
+func streamTimedOut(call) = waitingForStream(call) && call.clock - (call.streamWaitStart ?? call.callStartedAt) > 10
 
 func scheduleRemaining(call) = call.scheduleTimestamp - floor(call.clock)
 
@@ -380,6 +380,8 @@ func presentCall(now) {
         "peerTitle": call.peer.title,
         "callPeerId": call.peer.peerId,
         "streamPeer": call.isStream ? call.peer : nil,
+        "streamWaitStart": !call.isStream || call.scheduleTimestamp != nil || count(presenters) > 0 ? nil
+            : waitingForStream(data) ? data.streamWaitStart : data.ready ? now : call.callStartedAt,
         "videoLimitAvatar": call.peer.avatar ?? "",
         "clock": callClock(call, now),
         "mode": callMode(call, own),

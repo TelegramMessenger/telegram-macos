@@ -519,7 +519,7 @@ on stageScroll(dx, dy, phase) {
             let hasNeighbor = swipeNeighbor(swipeX > 0)
             let delta = hasNeighbor ? swipeX : scrollResistance(swipeX)
             if swipeX != 0 && turn != nil && !turnSettled && !closing {
-                if hasNeighbor && abs(abs(previous) - abs(swipeX)) > 60 {
+                if hasNeighbor && abs(swipeX) - abs(previous) > 60 {
                     emit("settleTurn", true, value)
                 } else {
                     turnProgress = min(abs(delta / 300), 1)

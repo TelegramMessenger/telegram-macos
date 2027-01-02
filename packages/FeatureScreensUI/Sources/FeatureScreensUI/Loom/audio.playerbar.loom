@@ -45,6 +45,7 @@ state preview = nil
 state tooltip = nil
 state smooth = false
 state scrubbing = false
+state interruptedScrub = false
 
 func playerControl(id, image, w, h, label, value, enabled) = [
     "id": id, "image": image, "w": w, "h": h, "label": label, "value": value, "enabled": enabled
@@ -238,6 +239,7 @@ on resetExpansion() {
     if expansion != 0 { emit("expand", 0) }
 }
 on playerChanged() {
+    if scrubbing { interruptedScrub = true }
     glyph = [...glyph, "held": true]
     emit("resetExpansion")
     if compact && panel != nil { audioPlayer.dismiss(panel, true) }
@@ -265,6 +267,14 @@ on transportPointer(inside) {
 }
 on playlistHover(inside) {
     debounce("playlist", 0.3) { if inside && playerBar(bar).playlist { emit("control", "playlist") } }
+}
+on scrub(phase, value) {
+    if phase == "start" || phase == "end" {
+        scrubbing = phase == "start"
+        interruptedScrub = false
+    } else if phase == "hover" && !compact {
+        emit("previewAt", expanded ? value : nil)
+    }
 }
 on previewAt(fraction) {
     tooltip = compact ? nil : timeTip(player.timeline.duration ?? 0, fraction)
@@ -299,6 +309,11 @@ on change(name) {
 on playerUpdated() {
     if player != nil {
         let track = [...player.track, "duration": player.timeline.duration]
+        if scrubbing && compact && (track.voice == true || track.roundVideo == true) {
+            emit("scrub", "end", nil)
+        } else if scrubbing && track.trackId != bar.trackId {
+            interruptedScrub = true
+        }
         if rateHeld && (rateKey(track) != rateKey(bar) || !speedAvailable(track)) { emit("cancelRate") }
         if compact && track.rate == 1 && (bar.rate ?? 1) != 1 && rateKey(track) == rateKey(bar) {
             previousRates[rateKey(bar)] = bar.rate
@@ -312,7 +327,7 @@ on playerUpdated() {
         }
         bar = track
         glyph = glyphMotion(glyph, track, player.animated, time.media())
-        if !scrubbing { progress = player.timeline.progress ?? 0 }
+        if !scrubbing || interruptedScrub { progress = player.timeline.progress ?? 0 }
         tooltip = compact ? nil : timeTip(track.duration ?? 0, preview)
         preview = tooltip == nil ? nil : tooltip.fraction
     }
@@ -436,7 +451,7 @@ component PlayerBar(bar, geometry, artistFade) {
     let volumeX = w - 46 - bar.volumeWidth
     let rateX = volumeX - 40
     let positions = ["close": w - 36, "mode": rateX - 10 - bar.modeWidth, "volume": volumeX, "rate": rateX]
-    let locked = compact && player.timeline.fetching == true
+    let locked = interruptedScrub || (compact && player.timeline.fetching == true)
     let view = playlist.transport([...bar, ...player.timeline, "motion": glyph, "lineWidth": geometry.thickness, "preview": preview, "expansion": geometry.expansion, "locked": locked], progress, scrubbing || locked)
     let inset = compact ? 0 : 20
     let trackWidth = max(0, w - 2 * inset)
@@ -485,15 +500,7 @@ component PlayerBar(bar, geometry, artistFade) {
             PlayerTransport(part: "progress", view: view)
                 .animation(duration: scrubbing || player.animated == false || progress == progressAtResize ? 0 : 0.2, curve: "linear")
                 .frame(width: trackWidth, height: geometry.lineHeight)
-                .onScrub {
-                    if phase == "start" {
-                        scrubbing = true
-                    } else if phase == "end" {
-                        scrubbing = false
-                    } else if phase == "hover" && !compact {
-                        emit("previewAt", expanded ? value : nil)
-                    }
-                }
+                .onScrub { emit("scrub", phase, value) }
                 .onChange {
                     progress = newValue
                     audioPlayer.seek(clamp(newValue, 0, 1))

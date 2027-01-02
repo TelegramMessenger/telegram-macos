@@ -11,6 +11,32 @@ test "restores image controls for instant media after an ad" {
     expect(element("fastSave").exists)
 }
 
+test "a menu from a removed album photo cannot save or copy the replacement" {
+    handle("stripChanged", args: [[...strip, "selectedKey": "a", "index": 1]])
+    handle("prepareMoreMenu", args: [["protected": false]])
+    handle("stripChanged", args: [[...strip, "selectedKey": "b", "index": 1]])
+    handle("controlsMenuPick", args: ["save"])
+    handle("controlsMenuPick", args: ["copy"])
+    expectCall("ui.publish", count: 0)
+    handle("prepareMoreMenu", args: [["protected": false]])
+    handle("stripChanged", args: [[...strip, "selectedKey": "b", "index": 2, "revision": 9]])
+    handle("controlsMenuPick", args: ["save"])
+    expectCall("ui.publish", args: [["perform": "save"]], count: 1)
+}
+
+test "Show Message ignores a replaced item without an album strip" {
+    handle("stripChanged", args: [["selectedKey": nil, "index": 0, "items": []]])
+    handle("controlsChanged", args: [["author": ["id": "7", "timestamp": 100]]])
+    handle("prepareContextMenu", args: [["message"]])
+    handle("controlsChanged", args: [["author": ["id": "7", "timestamp": 200]]])
+    handle("controlsMenuPick", args: ["message"])
+    expectCall("ui.publish", count: 0)
+    handle("prepareContextMenu", args: [["message"]])
+    handle("controlsChanged", args: [["zoom": ["value": 2]]])
+    handle("controlsMenuPick", args: ["message"])
+    expectCall("ui.publish", args: [["perform": "message"]], count: 1)
+}
+
 test "More menu matches native direct rows" {
     handle("prepareMoreMenu", args: [["protected": false]])
     expectCall("ui.menu", args: ["controlsMenuPick", [

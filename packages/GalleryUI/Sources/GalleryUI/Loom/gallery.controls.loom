@@ -25,6 +25,7 @@ state phaseTimer = nil
 state idleTimer = nil
 state askingDelete = false
 state moreMenuRevision = 0
+state menuSelection = nil
 state now = 0 from time.now(60000, onScreen())
 
 func isImageOrVideo(media) = media.kind == "image" || media.video == true
@@ -211,7 +212,10 @@ on notice(kind) {
     }
 }
 
+func currentSelection() = strip.selectedKey ?? [strip.index, data.author.id, data.author.timestamp, data.entry]
+
 on controlsMenuPick(id) {
+    if contains(["save", "copy", "message", "gallery"], id) && menuSelection != currentSelection() { return }
     if id == "deleteProfile" {
         if !askingDelete {
             let entry = data.entry
@@ -256,6 +260,7 @@ on galleryTool(id) {
 }
 
 on prepareMoreMenu(data) {
+    menuSelection = currentSelection()
     moreMenuRevision += 1
     let save = saveRows(data)
     let gif = data.savedGif == nil || (data.protected && !data.savedGif) ? [] : (data.savedGif
@@ -277,6 +282,7 @@ on prepareMoreMenu(data) {
 }
 
 on prepareContextMenu(actions) {
+    menuSelection = currentSelection()
     let rows = [
         actionRow("save", l10n("Gallery.Context.SaveAs"), "menu_save_as"),
         actionRow("copyText", l10n("Chat.CopySelectedText"), "menu_copy"),
