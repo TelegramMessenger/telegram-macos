@@ -4,7 +4,7 @@ use super::words::{Kind, Name};
 use crate::markup::{Attribute, Visitor, decoded, read};
 use crate::memory::Error;
 use crate::number::starts_number;
-use crate::scan::{byte, contains, find_byte, starts_in_any_case, trimmed, words};
+use crate::scan::{byte, contains, find_byte, find_in_any_case, starts_in_any_case, trimmed, words};
 use std::borrow::Cow;
 
 const MOST_BYTES: usize = 1 << 23;
@@ -12,6 +12,7 @@ const MOST_ELEMENTS: usize = 1 << 17;
 const COST_OF_A_DECLARATION: usize = 8;
 const COST_OF_A_CLASS: usize = 8;
 const LONGEST_NUMBER: usize = 32;
+const LONGEST_VARIABLE: usize = 1024;
 const MOST_OWN_ATTRIBUTES: usize = 127;
 const MOST_ANCESTORS: usize = 16;
 
@@ -75,18 +76,21 @@ impl Declarations {
             let Some(name) = property(trimmed(&part[..colon]).1) else {
                 continue;
             };
-            if !name.is_of_a_look() && !name.is_of_a_shape() {
+            let is_a_variable = name == Name::Variable;
+            if !is_a_variable && !name.is_of_a_look() && !name.is_of_a_shape() {
                 continue;
             }
             let mark = part[colon + 1..].iter().rposition(|&byte| byte == b'!');
             let end = mark.map_or(part.len(), |mark| colon + 1 + mark);
-            let (skipped, value) = without_variable(&part[colon + 1..end]);
+            let at = if is_a_variable { 0 } else { colon + 1 };
+            let value = &part[at..end];
+            let (skipped, value) = if name.is_of_a_shape() { without_variable(value) } else { trimmed(value) };
             let needs_a_unit = is_of_a_sheet && matches!(name, Name::Width | Name::Height);
             let allows_negative = matches!(name, Name::X | Name::Y | Name::Cx | Name::Cy);
             if name.is_of_a_shape() && !is_a_length(value, needs_a_unit, allows_negative) {
                 continue;
             }
-            let declaration = Declaration::new(name, place.part(from + colon + 1 + skipped, value));
+            let declaration = Declaration::new(name, place.part(from + at + skipped, value));
             if mark.is_some() { urgent.push(declaration) } else { declarations.push(declaration) }
         }
         let middle = declarations.len();
@@ -114,6 +118,7 @@ fn property(word: &[u8]) -> Option<Name> {
         b"translate" => Some(Name::CssTranslate),
         b"rotate" => Some(Name::CssRotate),
         b"scale" => Some(Name::CssScale),
+        _ if word.starts_with(b"--") => Some(Name::Variable),
         _ => Name::of(word),
     }
 }
@@ -224,6 +229,7 @@ impl Element {
 
 pub struct Tree {
     pub has_blends: bool,
+    pub has_variables: bool,
     pub sets_shapes: bool,
     texts: Texts<Vec<u8>>,
     elements: Vec<Element>,
@@ -246,6 +252,7 @@ impl Tree {
             mut ids,
             mut sheet,
             mut has_blends,
+            mut has_variables,
             mut sets_shapes,
             inherited,
             animations,
@@ -260,6 +267,7 @@ impl Tree {
             return Err(Error::Refused);
         }
         has_blends |= holds_blends(&sheet);
+        has_variables |= holds_variables(&sheet);
         remove_comments(&mut sheet);
         let sheet = texts.add(&sheet);
         let rules = Rules::read(&texts, sheet, &mut declarations)?;
@@ -271,7 +279,7 @@ impl Tree {
         elements.shrink_to_fit();
         declarations.shrink_to_fit();
         sets_shapes |= rules.sets_shapes;
-        Ok(Self { has_blends, sets_shapes, texts, elements, declarations, ids, rules })
+        Ok(Self { has_blends, has_variables, sets_shapes, texts, elements, declarations, ids, rules })
     }
 
     pub fn elements(&self) -> &[Element] {
@@ -284,6 +292,24 @@ impl Tree {
 
     pub fn text(&self, span: Span) -> &[u8] {
         self.texts.get(span)
+    }
+
+    pub fn definition(&self, variable: Span) -> (Span, Span) {
+        let text = self.text(variable);
+        let colon = find_byte(text, 0, b':').unwrap_or(text.len());
+        let (skipped, value) = trimmed(text.get(colon + 1..).unwrap_or_default());
+        (variable.part(0, trimmed(&text[..colon]).1), variable.part(colon + 1 + skipped, value))
+    }
+
+    pub fn variable(&self, value: Span) -> Option<(Span, Option<Span>)> {
+        let text = (value.length() <= LONGEST_VARIABLE).then(|| self.text(value))?;
+        let text = text.strip_suffix(b")").filter(|text| starts_in_any_case(text, 0, b"var("))?;
+        let comma = find_byte(text, 0, b',');
+        let part = |from: usize, to: usize| {
+            let (skipped, part) = trimmed(&text[from..to]);
+            value.part(from + skipped, part)
+        };
+        Some((part(4, comma.unwrap_or(text.len())), comma.map(|comma| part(comma + 1, text.len()))))
     }
 
     pub fn text_of(&self, index: usize) -> &[u8] {
@@ -414,6 +440,7 @@ struct Builder<'a> {
     ids: Vec<(Span, u32)>,
     sheet: Vec<u8>,
     has_blends: bool,
+    has_variables: bool,
     inherited: Vec<(u32, Declaration)>,
     animations: Vec<Animation>,
     sets_shapes: bool,
@@ -434,6 +461,7 @@ impl<'a> Builder<'a> {
             ids: Vec::new(),
             sheet: Vec::new(),
             has_blends: false,
+            has_variables: false,
             inherited: Vec::new(),
             animations: Vec::new(),
             sets_shapes: false,
@@ -577,6 +605,7 @@ impl<'a> Builder<'a> {
             };
         }
         self.has_blends |= holds_blends(text);
+        self.has_variables |= holds_variables(text);
         if contains(text, b"/*") {
             let mut text = text.to_vec();
             remove_comments(&mut text);
@@ -640,8 +669,8 @@ impl<'a> Visitor<'a> for Builder<'a> {
                 Name::RequiredExtensions | Name::SystemLanguage => is_conditional = true,
                 _ => {}
             }
-            let (skipped, text) = if name.is_of_a_look() { without_variable(text) } else { (0, text) };
-            self.declarations.push(Declaration::new(name, value.part(skipped, text)));
+            self.has_variables |= starts_in_any_case(text, 0, b"var(");
+            self.declarations.push(Declaration::new(name, value));
         }
         let end = self.declarations.len() as u32;
         let style = match style {
@@ -726,6 +755,10 @@ pub(super) fn cost_of_declarations(text: &[u8]) -> usize {
 
 fn holds_blends(text: &[u8]) -> bool {
     contains(text, b"mix-blend-mode")
+}
+
+fn holds_variables(text: &[u8]) -> bool {
+    find_in_any_case(text, 0, b"var(").is_some()
 }
 
 fn remove_comments(text: &mut Vec<u8>) {

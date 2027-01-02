@@ -14,6 +14,8 @@ const MOST_DASHES: usize = 1024;
 const LONGEST_ORDER: usize = 64;
 const LONGEST_BLEND: usize = 16;
 const LONGEST_ORIGIN: usize = 64;
+const MOST_VARIABLES: usize = 256;
+const MOST_STEPS: usize = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Own {
@@ -83,6 +85,7 @@ pub struct Look {
     pub is_smooth: bool,
     pub letters: LetterLook,
     pub markers: [Option<Reference>; 3],
+    pub variables: Option<Arc<[(Span, Span)]>>,
 }
 
 impl Look {
@@ -108,9 +111,41 @@ impl Look {
         is_smooth: true,
         letters: LetterLook::PLAIN,
         markers: [None; 3],
+        variables: None,
     };
 
     pub fn read(&mut self, tree: &Tree, declarations: &[Declaration], view: [f32; 2]) {
+        if tree.has_variables {
+            let declarations = self.without_variables(tree, declarations);
+            self.read_plain(tree, &declarations, view);
+        } else {
+            self.read_plain(tree, declarations, view);
+        }
+    }
+
+    fn without_variables(&mut self, tree: &Tree, declarations: &[Declaration]) -> Vec<Declaration> {
+        let own = declarations.iter().filter(|it| it.name == Name::Variable).map(|it| tree.definition(it.value()));
+        if own.clone().next().is_some() {
+            let mut all = self.variables.as_deref().unwrap_or_default().to_vec();
+            for (name, value) in own.clone() {
+                match place_of(tree, &all, name) {
+                    Ok(place) => all[place].1 = value,
+                    Err(place) if all.len() < MOST_VARIABLES => all.insert(place, (name, value)),
+                    Err(_) => {}
+                }
+            }
+            for (name, _) in own {
+                if let Ok(place) = place_of(tree, &all, name) {
+                    all[place].1 = resolved(tree, &all, all[place].1);
+                }
+            }
+            self.variables = Some(all.into());
+        }
+        let all = self.variables.as_deref().unwrap_or_default();
+        declarations.iter().map(|it| Declaration::new(it.name, resolved(tree, all, it.value()))).collect()
+    }
+
+    fn read_plain(&mut self, tree: &Tree, declarations: &[Declaration], view: [f32; 2]) {
         self.own = Own::PLAIN;
         (self.letters.alignment, self.letters.shift) = (None, None);
         let mut starts = [0; Name::MarkerEnd as usize + 1];
@@ -225,6 +260,23 @@ impl Look {
             _ => self.letters.read(name, value, place, font_size),
         }
     }
+}
+
+fn place_of(tree: &Tree, variables: &[(Span, Span)], name: Span) -> Result<usize, usize> {
+    variables.binary_search_by_key(&tree.text(name), |&(known, _)| tree.text(known))
+}
+
+fn resolved(tree: &Tree, variables: &[(Span, Span)], mut value: Span) -> Span {
+    for _ in 0..MOST_STEPS {
+        let Some((name, fallback)) = tree.variable(value) else {
+            break;
+        };
+        let Some(next) = place_of(tree, variables, name).ok().map(|place| variables[place].1).or(fallback) else {
+            break;
+        };
+        value = next;
+    }
+    value
 }
 
 fn one_move(name: Name, value: &[u8], font_size: f32, view: [f32; 2]) -> Option<Matrix> {

@@ -12,6 +12,7 @@ struct Rule {
     name: Option<Span>,
     id: Option<Span>,
     classes: Vec<Span>,
+    is_root: bool,
     body: Declarations,
     weight: [usize; 4],
     cost: usize,
@@ -23,6 +24,7 @@ type Key<'a> = (u8, &'a [u8]);
 impl Rule {
     fn key<'a, T: AsRef<[u8]>>(&self, texts: &'a Texts<T>) -> Key<'a> {
         match (self.id, self.classes.last(), self.name) {
+            _ if self.is_root => (b':', b""),
             (Some(id), _, _) => (b'#', texts.get(id)),
             (_, Some(&class), _) => (b'.', texts.get(class)),
             (_, _, Some(name)) => (0, texts.get(name)),
@@ -59,6 +61,7 @@ impl Rule {
                 b'.' => words(classes).any(|class| class == &piece[1..]),
                 b'#' => id == Some(&piece[1..]),
                 b'*' => true,
+                b':' => parent == 0,
                 _ => tree.text_of(parent) == piece,
             });
             if is_named {
@@ -137,7 +140,8 @@ impl Rules {
             }
         }
         rules.sort_by(|first, second| first.key(texts).cmp(&second.key(texts)));
-        let is_a_class = |rule: &Rule| rule.name.is_none() && rule.id.is_none() && rule.classes.len() == 1;
+        let is_a_class =
+            |rule: &Rule| rule.name.is_none() && rule.id.is_none() && rule.classes.len() == 1 && !rule.is_root;
         let only_classes = rules.iter().all(|rule| rule.outer.length() == 0 && is_a_class(rule));
         ends.sort_by(|first, second| texts.get(first.0).cmp(texts.get(second.0)));
         Ok(Self { rules, ends, only_classes, sets_shapes })
@@ -206,7 +210,7 @@ impl Rules {
     ) -> Option<Vec<Declarations>> {
         let (name, id) = (tree.text_of(index), tree.attribute(index, Name::Id));
         let mut found: Vec<&Rule> = Vec::new();
-        let keys = [(b'*', &b""[..]), (0, name)].into_iter();
+        let keys = [(b'*', &b""[..]), (0, name)].into_iter().chain((index == 0).then_some((b':', &b""[..])));
         let keys = keys.chain(classes.iter().map(|&class| (b'.', class))).chain(id.map(|id| (b'#', id)));
         for key in keys {
             let start = self.rules.partition_point(|rule| rule.key(texts) < key);
@@ -261,11 +265,11 @@ fn start_of_the_last_part(selector: &[u8]) -> usize {
 }
 
 fn pieces(part: &[u8]) -> impl Iterator<Item = &[u8]> {
-    part.chunk_by(|_, byte| !matches!(byte, b'.' | b'#'))
+    part.chunk_by(|_, byte| !matches!(byte, b'.' | b'#' | b':'))
 }
 
 fn rule(selector: &[u8], place: Span, body: Declarations, cost: usize, order: usize) -> Option<Rule> {
-    let is_refused = |&byte: &u8| matches!(byte, b'+' | b'~' | b':' | b'[');
+    let is_refused = |&byte: &u8| matches!(byte, b'+' | b'~' | b'[');
     let is_empty = |parts: &[u8]| trimmed(parts).1.is_empty();
     if selector.iter().any(is_refused) || selector.split(|&byte| byte == b'>').any(is_empty) {
         return None;
@@ -274,7 +278,8 @@ fn rule(selector: &[u8], place: Span, body: Declarations, cost: usize, order: us
     for piece in selector.split(|&byte| is_joint(byte)).flat_map(pieces) {
         match piece[0] {
             b'#' => weight[0] += 1,
-            b'.' => weight[1] += 1,
+            b':' if !piece.eq_ignore_ascii_case(b":root") => return None,
+            b'.' | b':' => weight[1] += 1,
             b'*' => {}
             _ => weight[2] += 1,
         }
@@ -282,7 +287,17 @@ fn rule(selector: &[u8], place: Span, body: Declarations, cost: usize, order: us
     let mut start = start_of_the_last_part(selector);
     let (outer, last) = selector.split_at(start);
     let outer = place.part(0, outer);
-    let mut rule = Rule { outer, name: None, id: None, classes: Vec::new(), body, weight, cost, cost_of_a_class: 0 };
+    let mut rule = Rule {
+        outer,
+        name: None,
+        id: None,
+        classes: Vec::new(),
+        is_root: false,
+        body,
+        weight,
+        cost,
+        cost_of_a_class: 0,
+    };
     for piece in pieces(last) {
         let rest = &piece[1..];
         match piece[0] {
@@ -291,6 +306,7 @@ fn rule(selector: &[u8], place: Span, body: Declarations, cost: usize, order: us
                 rule.cost_of_a_class += self::cost(rest.len());
             }
             b'#' => rule.id = Some(place.part(start + 1, rest)),
+            b':' => rule.is_root = true,
             b'*' => {}
             _ => rule.name = Some(place.part(start, piece)),
         }

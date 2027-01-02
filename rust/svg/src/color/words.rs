@@ -86,6 +86,7 @@ words! {
         MarkerStart b"marker-start"
         MarkerMid b"marker-mid"
         MarkerEnd b"marker-end"
+        Variable b"css variable"
         Id b"id"
         Class b"class"
         Style b"style"
