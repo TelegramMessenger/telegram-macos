@@ -39,8 +39,13 @@ fn white_text_is_readable_to_the_pale_end_of_a_gradient() {
 }
 
 #[test]
+fn black_text_is_readable_to_the_dark_end_of_a_gradient() {
+    assert_readable(&[0xf0faff, 0x004080]);
+}
+
+#[test]
 fn readable_colours_stay() {
-    for colors in [&[0x007aff][..], &[0x004080, 0x202060], &[0xffffff], &[0xe1ffc7, 0xf0faff], &[0x000000], &[0xffffff, 0x444444, 0x80807f, 0x8e56a7]] {
+    for colors in [&[0x007aff][..], &[0x004080, 0x202060], &[0xffffff], &[0xe1ffc7, 0xf0faff], &[0x000000], &[0xffffff, 0x777777, 0x80807f, 0x8e56a7]] {
         assert_eq!(bubbles(colors), colors);
     }
 }
