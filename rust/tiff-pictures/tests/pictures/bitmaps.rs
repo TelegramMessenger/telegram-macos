@@ -1,8 +1,11 @@
+use crate::profile::{P3, linear_gray, rgb};
 use crate::{Codecs, random};
 use telegram_tiff_pictures::{Size, WindowsBitmap};
 
 const ROW: [u8; 8] = [10, 20, 30, 40, 50, 60, 0, 0];
 const PRIMARIES: [[u8; 4]; 4] = [[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], [255; 4]];
+const EMBEDDED: u32 = 0x4d42_4544;
+const LINKED: u32 = 0x4c49_4e4b;
 
 fn words(values: &[u32]) -> Vec<u8> {
     values.iter().flat_map(|value| value.to_le_bytes()).collect()
@@ -88,6 +91,44 @@ fn drawn(file: &[u8], size: Option<(usize, usize)>) -> Option<(Vec<[u8; 4]>, boo
     Some((pixels.collect(), is_opaque))
 }
 
+fn with_profile(writer: Writer, color_space: u32, profile: &[i64]) -> Vec<u8> {
+    let mut file = Writer { color_space, ..writer }.file();
+    let place = file.len() as u32 - 14;
+    file[126..134].copy_from_slice(&words(&[place, profile.len() as u32]));
+    file.extend(profile.iter().map(|byte| *byte as u8));
+    file
+}
+
+#[test]
+fn an_embedded_profile_gives_the_colors_it_describes() {
+    let colors = Some((vec![[215, 93, 31, 255], [83, 152, 205, 255]], true));
+    let rows = [50, 100, 200, 200, 150, 100, 0, 0];
+    let palette = [50, 100, 200, 0, 200, 150, 100, 0];
+    let tones =
+        |compression, rows| Writer { palette: &palette, used: 2, ..Writer::new(124, 8, compression, &[], rows) };
+    for writer in [Writer::new(124, 24, 0, &[], &rows), tones(0, &[0, 1, 0, 0]), tones(1, &[1, 0, 1, 1, 0, 1])] {
+        assert_eq!(drawn(&with_profile(writer, EMBEDDED, &rgb(P3)), None), colors);
+    }
+    let masks = [0x00ff_0000, 0x0000_ff00, 0x0000_00ff, 0xff00_0000];
+    for (compression, masks) in [(3, &masks[..]), (0, &[])] {
+        let writer = Writer::new(124, 32, compression, masks, &[50, 100, 200, 128, 200, 150, 100, 255]);
+        let pixels = vec![[108, 47, 16, 128], [83, 152, 205, 255]];
+        assert_eq!(drawn(&with_profile(writer, EMBEDDED, &rgb(P3)), None), Some((pixels, false)));
+    }
+}
+
+#[test]
+fn a_linked_or_unreadable_profile_keeps_the_colors() {
+    let colors = Some((vec![[30, 20, 10, 255], [60, 50, 40, 255]], true));
+    let writer = || Writer::new(124, 24, 0, &[], &ROW);
+    for (color_space, profile) in [(LINKED, &[67, 58, 92][..]), (EMBEDDED, &linear_gray()), (EMBEDDED, &[0; 200])] {
+        assert_eq!(drawn(&with_profile(writer(), color_space, profile), None), colors, "{color_space:x}");
+    }
+    let mut file = with_profile(writer(), EMBEDDED, &rgb(P3));
+    file.pop();
+    assert!(WindowsBitmap::new(&file).is_none());
+}
+
 #[test]
 fn every_rgb565_value_is_rounded_to_the_nearest_level() {
     let rows = halves(&(0..=u16::MAX).collect::<Vec<_>>());
@@ -139,8 +180,6 @@ fn a_bitmap_cut_anywhere_is_refused() {
 fn invalid_masks_sizes_and_color_spaces_are_refused() {
     let rgb = [0x00ff_0000, 0x0000_ff00, 0x0000_00ff];
     let bitmap = |info, bits, compression, masks| Writer::new(info, bits, compression, masks, &[0; 8]);
-    let embedded = 0x4d42_4544;
-    let linked = 0x4c49_4e4b;
     let invalid = [
         Writer::new(40, 16, 3, &[0x0001_0000, 0x07e0, 0x001f], &[0; 4]).file(),
         bitmap(40, 32, 3, &[0x00f0_00f0, 0x0000_ff00, 0x0000_000f]).file(),
@@ -149,10 +188,10 @@ fn invalid_masks_sizes_and_color_spaces_are_refused() {
         bitmap(52, 32, 6, &rgb).file(),
         bitmap(40, 24, 3, &rgb).file(),
         bitmap(64, 32, 3, &[]).file(),
-        Writer { color_space: embedded, ..bitmap(108, 24, 0, &[]) }.file(),
-        Writer { color_space: linked, ..bitmap(124, 24, 0, &[]) }.file(),
-        Writer { color_space: embedded, ..bitmap(124, 24, 0, &[]) }.file(),
-        Writer { color_space: embedded, ..Writer::new(124, 24, 0, &[], &[50, 100, 200, 10, 20, 30, 0, 0]) }.file(),
+        Writer { color_space: EMBEDDED, ..bitmap(108, 24, 0, &[]) }.file(),
+        Writer { color_space: LINKED, ..bitmap(124, 24, 0, &[]) }.file(),
+        Writer { color_space: EMBEDDED, ..bitmap(124, 24, 0, &[]) }.file(),
+        Writer { color_space: EMBEDDED, ..Writer::new(124, 24, 0, &[], &[50, 100, 200, 10, 20, 30, 0, 0]) }.file(),
         Writer { height: i32::MIN, ..bitmap(40, 24, 0, &[]) }.file(),
         Writer { width: -2, ..bitmap(40, 24, 0, &[]) }.file(),
         first_os2(2, 1, 8, &[], &[0; 4]),
