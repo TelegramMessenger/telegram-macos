@@ -485,6 +485,10 @@ impl Formulas {
         let mut is_kept = false;
         let mut last_ticks = None;
         while let Some(&byte) = text.get(index) {
+            if byte == b'`' && self.is_hidden(self.line_start + index) {
+                index += 1;
+                continue;
+            }
             let mut ticks = 0;
             while let Some(end) = after_tick(text, index) {
                 index = end;
@@ -756,10 +760,13 @@ fn hidden_ranges(text: &[u8], lines: &Lines) -> Vec<Range<usize>> {
                 let next = chunk.ticks.partition_point(|&run| run <= (length, index));
                 let close = chunk.ticks.get(next).filter(|run| run.0 == length);
                 let end = close.map(|&(_, start)| start + length);
-                if let Some(end) = end
-                    && text[index..end].contains(&b'\n')
-                {
-                    hidden.push(index..end);
+                if let Some(end) = end {
+                    let body = &text[index + length..end - length];
+                    let nested = body.iter().position(|&byte| byte == b'`')
+                        .is_some_and(|at| is_alone(text, index + length + at));
+                    if body.contains(&b'\n') || nested {
+                        hidden.push(index..end);
+                    }
                 }
                 end.unwrap_or(index + length)
             } else {
