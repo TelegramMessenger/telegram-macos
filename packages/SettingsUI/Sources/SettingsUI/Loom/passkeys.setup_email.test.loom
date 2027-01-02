@@ -115,3 +115,18 @@ test "a code whose check gets no answer can be typed again after 30 seconds" {
     handle("codeInput", args: [["kind": "submit"]])
     expectCall("account.verifyLoginEmail", count: 2)
 }
+
+test "a mistyped address moves the keyboard back to the address" {
+    set(email: "fixture")
+    handle("primary")
+    expectCall("ui.shake", args: ["email"], count: 1)
+    expectCall("ui.focus", args: ["email"], count: 1)
+}
+
+test "a wrong code moves the keyboard back to the code" {
+    scenario("wrongCode")
+    handle("codeInput", args: [["kind": "submit"]])
+    advance(10)
+    expectCall("ui.shake", args: ["code"], count: 1)
+    expectCall("ui.focus", args: ["code"], count: 1)
+}
