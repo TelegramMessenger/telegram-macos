@@ -353,6 +353,23 @@ test "two people whose names don't fit together get no suggested name" {
     expect(suggestedName(["Alexandria Konstantinopolskaya of the Northern Mountains and Sea", "Alexandria Konstantinopolskaya of the Northern Mountains and Sea"]) == "" && suggestedName(["Alexandria Konstantinopolskaya of the Northern Mountains and Sea", "Lin"]) == "Alexandria Konstantinopolskaya of the Northern Mountains and Sea & Lin")
 }
 
+test "the public group link stays the one sent to Create until a refusal" {
+    scenario("silentFails")
+    set(requiresUsername: true, username: "weekendtrip", validation: ["username": "weekendtrip", "availability": "available"])
+    handle("done")
+    expectCall("peers.createGroup", args: ["Weekend trip", ["100", "101", "102"], 86400, "weekendtrip", false, true], count: 1)
+    type("username", "club")
+    expect(username == "weekendtrip")
+    advance(30000)
+    type("username", "news")
+    handle("done")
+    expect(username == "weekendtrip" && creating)
+    expectCall("peers.createGroup", count: 1)
+    advance(15000)
+    type("username", "club")
+    expect(username == "weekendtripclub" && !creating)
+}
+
 test "the name cannot be typed into while the group is created" {
     set(name: "Friends")
     handle("done")
@@ -497,6 +514,33 @@ test "a new group with no answer after 30 seconds shows the message and does not
     handle("done")
     expectCall("peers.createGroup", count: 1)
     expect(creating && bar.loading)
+}
+
+test "a group created after Back does not take over the next page" {
+    scenario("slow")
+    set(photo: "portrait")
+    handle("done")
+    handle("willDisappear")
+    advance(500)
+    expectCall("ui.publish", count: 0)
+    expect(created && !hasDraft())
+    handle("willAppear")
+    handle("reappear")
+    handle("reappear")
+    expectCall("ui.publish", args: [["55", "portrait"]], count: 1)
+    expectCall("peers.createGroup", count: 1)
+}
+
+test "a hidden group form reports neither its timeout nor its refusal on another page" {
+    scenario("silentFails")
+    handle("done")
+    handle("willDisappear")
+    advance(45000)
+    expectCall("ui.info", count: 0)
+    expect(!creating && !bar.loading)
+    handle("willAppear")
+    handle("done")
+    expectCall("peers.createGroup", count: 2)
 }
 
 test "a group that is created after the message is finished as usual" {
