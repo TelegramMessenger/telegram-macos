@@ -420,6 +420,33 @@ test "a failed translation shows an error without enabling copy or send" {
     expectCall("translate.copyTranslation", count: 0)
 }
 
+test "a message translation with no answer offers a retry for the current language" {
+    scenario("standalone")
+    handle("pickTo", args: ["lang:it"])
+    advance(20000)
+    handle("pickTo", args: ["lang:de"])
+    advance(29999)
+    expect(!element("try_again").exists)
+    advance(1)
+    expect(element("try_again").visible && !canFinish())
+    expectCall("translate.request", count: 2)
+    tap("try_again")
+    expectCall("translate.request", args: [3, "translate", "en", "de", "", nil, false])
+    expect(!element("try_again").exists)
+    handle("translated", args: [3, "Hallo", [], false, nil])
+    advance(30000)
+    expect(data.translated == "Hallo" && !element("try_again").exists)
+}
+
+test "a long translation can finish without a retry" {
+    scenario("standalone")
+    handle("pickTo", args: ["lang:de"])
+    advance(45000)
+    handle("translated", args: [1, "Hallo", [], false, nil])
+    expect(data.translated == "Hallo" && !element("try_again").exists)
+    expectCall("translate.request", count: 1)
+}
+
 test "Try Again repeats the refused translation with the same choices" {
     scenario("standalone")
     handle("pickTo", args: ["lang:de"])

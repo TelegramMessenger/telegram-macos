@@ -159,11 +159,9 @@ on searchChanged(text) {
 }
 
 on togglePeer(peerId) {
-    if confirming { return }
+    if confirming || !initData.ready || !searchAnswered() { return }
     highlighted = ""
-    if !initData.ready {
-    } else if isSingle() {
-        if !searchAnswered() { return }
+    if isSingle() {
         let item = find(list.items, x => x.kind == "peer" && x.peerId == peerId)
         if item != nil && item.enabled { emit("submit", [peerId]) }
     } else {
@@ -267,7 +265,7 @@ PickerSurface(fill: "card") { ScrollView {
             RecipientInput(placeholder: l10n("SearchField.Search"), text: $query, tokens: tokenItems())
                 .fillWidth()
         }
-        if initData.ready && isSingle() && !searchAnswered() {
+        if initData.ready && !searchAnswered() && (isSingle() || any(list.items, item => item.kind == "peer")) {
             LoadingState().id("search-loading").accessibility(l10n("VoiceOver.Common.Loading"))
         } else if list.ready && (count(initialPeerIds) == 0 || initialized) {
             PickerEntryList(reduced: env.reduceMotion, items: list.items, clock: list, selectedMap: selectedMap, single: isSingle(), query: list.facts.request ?? list.query, highlighted: highlighted)

@@ -294,6 +294,26 @@ test "a gift attribute is named or given as a percentage, with its color" {
     expect(rarityInk("epic") == "#af52deff")
 }
 
+test "a stalled upgrade preview gives the receipt back and only its retry can close it" {
+    scenario("previewLate")
+    set(tx: [...tx, "buttonAction": "upgrade"])
+    handle("action")
+    advance(29999)
+    handle("action")
+    expectCall("gifts.previewUpgrade", count: 1)
+    advance(1)
+    expect(!upgrading)
+    expectCall("ui.info", count: 1)
+    handle("action")
+    expectCall("gifts.previewUpgrade", count: 2)
+    advance(15000)
+    expect(upgrading)
+    expectCall("ui.done", count: 0)
+    advance(5000)
+    expect(!upgrading)
+    expectCall("ui.done", count: 1)
+}
+
 test "a preview that did not load keeps the receipt open and says so" {
     scenario("previewFailed")
     set(tx: [...tx, "buttonAction": "upgrade"])

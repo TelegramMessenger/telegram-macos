@@ -8,6 +8,7 @@ meta ready = "tx"
 requires account
 
 import starReceipt
+import time
 import refusals from "telegram:refusals"
 import "telegram:giftcard"
 import account
@@ -237,11 +238,18 @@ on action() {
         if tx.buttonAction == "upgrade" || tx.buttonAction == "giftUpgrade" {
             if tx.buttonAction == "upgrade" || tx.prepaidUpgradeHash != "" {
                 upgrading = true
+                let previewLimit = after(refusals.saveReplyTimeout / 1000) {
+                    time.cancelAwaits()
+                    upgrading = false
+                    ui.info(refusals.refusal("timeout"))
+                }
                 try {
                     let shown = await gifts.previewUpgrade(tx.buttonAction == "upgrade" ? "" : tx.prepaidUpgradeHash)
+                    previewLimit.cancel()
                     upgrading = false
                     if shown == false { ui.info(l10n("UnknownError")) } else { ui.done() }
                 } catch err {
+                    previewLimit.cancel()
                     upgrading = false
                     if err != "cancelled" { ui.info(l10n("UnknownError")) }
                 }

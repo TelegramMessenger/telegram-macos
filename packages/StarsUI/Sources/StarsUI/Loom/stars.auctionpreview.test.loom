@@ -182,6 +182,37 @@ test "the round and the gifts left are written like the quantity" {
     expect(contains(roundDetail([["num": 1000, "duration": 60]], 1500, 0).label, formatNumber(1000) + "-" + formatNumber(1500)))
 }
 
+test "a missing list of bought gifts lets the next read open it just once" {
+    scenario("late-reads")
+    handle("link", args: ["acquired"])
+    advance(29999)
+    handle("link", args: ["acquired"])
+    expectCall("gifts.acquired", count: 1)
+    advance(1)
+    expect(!opening)
+    expectCall("ui.toast", count: 1)
+    handle("link", args: ["acquired"])
+    advance(15000)
+    expectCall("gifts.acquired", count: 2)
+    expectCall("ui.modal", count: 1)
+}
+
+test "a missing self gift preview gives Join back without opening the late preview" {
+    scenario("late-reads")
+    set(prepareSelfGift: true)
+    handle("primary")
+    advance(29999)
+    handle("primary")
+    expectCall("gifts.prepareUpgrade", count: 1)
+    advance(1)
+    expect(!joining && button.loading == nil)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    advance(15000)
+    expectCall("gifts.prepareUpgrade", count: 2)
+    expectCall("ui.done", args: ["prepared"], count: 1)
+}
+
 test "a prepared gift closes the window with the answer" {
     scenario("prepared")
     set(prepareSelfGift: true)
