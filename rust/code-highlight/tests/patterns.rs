@@ -300,3 +300,13 @@ fn random_patterns_agree_with_a_plain_matcher() {
         }
     }
 }
+
+#[test]
+fn case_insensitive_character_ranges_preserve_ascii_bounds() {
+    for (pattern, code, expected) in [
+        ("/[@-\\[]+/i,,", "@AaZz[0", "@AaZz["),
+        ("/[^@-\\[]+/i,,", "@AaZz[0!", "0!"),
+    ] {
+        assert_eq!(found(pattern, code), Some(vec![expected.to_owned()]), "{pattern} in {code}");
+    }
+}

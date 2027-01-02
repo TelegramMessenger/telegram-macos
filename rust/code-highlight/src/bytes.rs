@@ -89,7 +89,8 @@ impl ByteSet {
     }
 
     pub(crate) fn ignoring_case(mut self) -> Self {
-        self.0[1] = (self.0[1] & !LOWER) | ((self.0[1] >> 32) & LOWER);
+        let both = (self.0[1] & LOWER) | ((self.0[1] >> 32) & LOWER);
+        self.0[1] |= both | (both << 32);
         self
     }
 }
