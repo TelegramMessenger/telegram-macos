@@ -1049,6 +1049,14 @@ test "A channel hashtag shows the NEW badge after its title" {
     expect(!element("quick:new").exists)
 }
 
+test "A long channel hashtag note runs close to the edge of the list" {
+    scenario("hungarian")
+    set(width: 400)
+    handle("update", args: [[["id": "quick", "kind": "quickHashtag", "height": 50, "hashtag": "news", "username": "daily", "channel": true]], "hashtags", 0, false])
+    expect(element("quick:detail").frame.width > 320)
+    expect(element("quick:detail").frame.x + element("quick:detail").frame.width <= element("quick").frame.x + element("quick").frame.width - 8)
+}
+
 test "Return on a channel hashtag records usage" {
     handle("update", args: [[["id": "quick", "kind": "quickHashtag", "hashtag": "news", "username": "daily", "channel": true]], "hashtags", 0, false])
     handle("navKey", args: ["return"])

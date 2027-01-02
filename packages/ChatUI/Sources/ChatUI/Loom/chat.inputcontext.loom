@@ -548,7 +548,7 @@ component QuickHashtagSuggestion(row, on) {
                 TitleBadge(text: l10n("Badge.New"), selected: on).id(row.id + ":new")
             }
         }.alignSelf(.topLeading).margin(leading: 60, top: 5)
-        InputContextLine(quickHashtagDetail(row), "regular", detailColor(on), width - 80)
+        InputContextLine(quickHashtagDetail(row), "regular", detailColor(on), width - 70).id(row.id + ":detail")
             .alignSelf(.bottomLeading).margin(leading: 60, bottom: 5)
     }
 }
