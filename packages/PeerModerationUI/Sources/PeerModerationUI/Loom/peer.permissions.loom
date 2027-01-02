@@ -27,6 +27,8 @@ state editingException = nil
 state data = ["ready": false]
 state upgrading = false
 state modifiedFlags = nil
+state toggleRound = 0
+state toggleOwners = []
 state mediaRevealed = false
 state price = nil
 state boosters = nil
@@ -182,11 +184,16 @@ on toggleRight(bit) {
     let rights = map(bits, item => ["bit": item, "banned": hasBit(next, item)])
     modifiedFlags = filter(modifiedFlags ?? [], right => !contains(bits, right.bit)) + (deferChanges ? unapplied(rights) : rights)
     if !deferChanges {
+        toggleRound = toggleRound + 1
+        let round = toggleRound
+        toggleOwners = filter(toggleOwners, owner => !contains(bits, owner.bit)) + map(bits, item => ["bit": item, "round": round])
         try {
             await peers.setDefaultRights(peerId, completeRights(next))
         } catch err {
-            modifiedFlags = filter(modifiedFlags ?? [], right => !contains(bits, right.bit))
-            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+            let owned = filter(bits, item => count(filter(toggleOwners, owner => owner.bit == item && owner.round == round)) > 0)
+            modifiedFlags = filter(modifiedFlags ?? [], right => !contains(owned, right.bit))
+            toggleOwners = filter(toggleOwners, owner => !contains(owned, owner.bit))
+            if count(owned) > 0 && err != "cancelled" { ui.info(l10n("UnknownError")) }
         }
     }
 }

@@ -170,3 +170,12 @@ scenario "saveMultiple" {
     library("peers.setBoostsToUnrestrict", ["value": nil, "delayMs": 1])
     library("peers.setPaidMessagePrice", ["value": nil, "delayMs": 1])
 }
+
+scenario "late refusal" {
+    width(480)
+    height(1600)
+    state(peerId: "42")
+    library("peers.setDefaultRights", ["sequence": [["error": "failed", "delayMs": 500], ["value": true], ["value": true]]])
+    library("peers.restricted", ["members": [], "more": false, "loading": false])
+    library("peers.moderation", ["value": ["kind": "channel", "isForum": false, "isPublic": true, "defaultFlags": 0, "maxStars": 10000, "commissionPermille": 850]])
+}
