@@ -595,3 +595,23 @@ test "a switch made while a slow mode of a non-deferred page is saved still work
     handle("toggle", args: ["restrictBoosters"])
     expect(boosters != nil)
 }
+
+test "a late refusal of an earlier tap leaves the newer taps of the same switch alone" {
+    scenario("late refusal")
+    tap("perm.32768")
+    tap("perm.32768")
+    tap("perm.32768")
+    expectCall("peers.setDefaultRights", count: 3)
+    expect(effectiveFlags() == 32768)
+    advance(500)
+    expect(effectiveFlags() == 32768)
+    expectCall("ui.info", count: 0)
+}
+
+test "a late refusal of the only tap still goes back and says so" {
+    scenario("late refusal")
+    tap("perm.33554432")
+    advance(500)
+    expect(effectiveFlags() == 0)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+}
