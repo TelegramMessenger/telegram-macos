@@ -369,14 +369,18 @@ impl<'a> Reader<'a> {
     }
 
     fn read_space(&mut self, name: &str, in_braces: bool) -> Fallible<Atom> {
-        if in_braces {
+        let braced = if in_braces {
             self.takes(b'*');
             self.expects(b'{', "Missing {")?;
-        }
+            true
+        } else {
+            self.skip_spaces();
+            self.takes(b'{')
+        };
         let length = self
             .read_length()
             .ok_or_else(|| error(ErrorCode::InvalidCommand, format!("Invalid length for \\{name}")))?;
-        if in_braces {
+        if braced {
             self.expects(b'}', "Missing }")?;
         }
         Ok(Atom::new(Kind::Space, Content::Space(length)))

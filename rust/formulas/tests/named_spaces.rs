@@ -27,3 +27,16 @@ fn a_named_space_is_as_wide_as_in_katex() {
         assert_eq!(shapes(latex), shapes(same), "{latex:?}");
     }
 }
+
+#[test]
+fn a_length_in_braces_is_read_as_in_katex() {
+    for (latex, same) in [
+        ("a\\kern{1em}b", "a\\kern1em b"),
+        ("a\\mkern{-3mu}b", "a\\mkern-3mu b"),
+        ("a\\mskip {10mu} b", "a\\mskip10mu b"),
+        ("x^{a\\hskip{ .5em }b}", "x^{a\\hskip.5em b}"),
+        ("\\text{a\\kern{1em}b}", "\\text{a\\quad{}b}"),
+    ] {
+        assert_eq!(shapes(latex), shapes(same), "{latex:?}");
+    }
+}
