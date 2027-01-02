@@ -37,6 +37,7 @@
     }
   },
   "scenarios": {
+    "silent": {"libraries": {"navigate.giftAuction": {"value": null, "delayMs": 45000}}},
     "error": {
       "libraries": {
         "navigate.giftAuction": {

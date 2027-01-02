@@ -8,6 +8,7 @@ import gifts
 import navigate
 import time
 import ui
+import "telegram:refusals"
 import "telegram:timer"
 
 state now = 0 from time.now(1000)
@@ -43,9 +44,14 @@ on bid(id) {
     if opening == nil && !closing {
         opening = id
         try {
-            await navigate.giftAuction(id, first(filter(data.items, item => item.id == id)).bidPeerId)
-            closing = true
-            ui.done(nil)
+            let late = await race(navigate.giftAuction(id, first(filter(data.items, item => item.id == id)).bidPeerId), time.sleep(saveReplyTimeout))
+            if late == true {
+                opening = nil
+                ui.info(refusal("timeout"))
+            } else {
+                closing = true
+                ui.done(nil)
+            }
         } catch err {
             opening = nil
             if err == "notExists" { ui.toast(l10n("Auction.Error.NotExists")) }

@@ -138,7 +138,9 @@ on link(target) {
     } else if target == "variants" {
         if !openingVariants {
             openingVariants = true
-            try { await navigate.giftAuction(giftId, nil, "variants") } catch err {
+            try {
+                if await race(navigate.giftAuction(giftId, nil, "variants"), time.sleep(saveReplyTimeout)) == true { ui.info(refusal("timeout")) }
+            } catch err {
                 if err != "cancelled" { ui.toast(l10n(err == "notExists" ? "Auction.Error.NotExists" : "UnknownError")) }
             }
             openingVariants = false

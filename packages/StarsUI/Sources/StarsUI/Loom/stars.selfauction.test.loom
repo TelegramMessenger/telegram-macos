@@ -124,3 +124,16 @@ test "the bid button works again after a late failure" {
     handle("primary")
     expectCall("navigate.giftAuction", count: 2)
 }
+
+test "a bid sheet that never shows says so after 30 seconds and the button works again" {
+    scenario("silent")
+    set(button: ["enabled": true])
+    handle("primary")
+    advance(29999)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expect(!opening)
+    handle("primary")
+    expectCall("navigate.giftAuction", count: 2)
+}

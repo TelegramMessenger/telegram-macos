@@ -361,3 +361,15 @@ test "an auction status with no answer says so after 30 seconds and does not ope
     expectCall("navigate.giftAuction", count: 0)
     expectCall("ui.toast", count: 0)
 }
+
+test "an auction sheet that never shows says so after 30 seconds and the gift can be opened again" {
+    scenario("silentSheet")
+    set(activeGift: "gold", catalog: ["peerId": "7", "gifts": [["key": "gold", "giftId": "25", "auction": true]]])
+    handle("lockChecked", args: ["gold", "available"])
+    expect(checking == "gold")
+    advance(29999)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expect(checking == "")
+}
