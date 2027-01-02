@@ -8,10 +8,10 @@ meta buttonState = "button"
 meta cancelButton = "Modal.Cancel"
 
 import account
-import time
 import ui
+import "telegram:refusals"
 
-state replyTimer = nil
+state stalled = false
 state completed = false
 state closed = false
 state shipping = true
@@ -28,7 +28,7 @@ on toggleOption(index) {
 }
 
 on cancel() {
-    if !closed && !completed && button.loading != true {
+    if !closed && !completed && (button.loading != true || stalled) {
         closed = true
         ui.done()
     }
@@ -39,12 +39,21 @@ exclusive on primary() {
             confirming = true
         } else {
             button = ["enabled": false, "loading": true]
+            let limit = after(saveReplyTimeout / 1000) {
+                stalled = true
+                ui.info(refusal("timeout"))
+            }
             try {
                 await account.clearPaymentInfo(shipping, payment)
+                limit.cancel()
                 completed = true
-                closed = true
-                ui.done()
+                if !closed {
+                    closed = true
+                    ui.done()
+                }
             } catch err {
+                limit.cancel()
+                stalled = false
                 button = ["enabled": true]
                 if err != "cancelled" { ui.info(l10n("UnknownError")) }
             }
@@ -59,14 +68,5 @@ InfoSheet(card: true, blocks: [], bottom: 0) {
     if !confirming {
         AlertOptions(options: [option(l10n("PrivacySettings.Desktop.Shipping")), option(l10n("PrivacySettings.Desktop.Payment"))],
                      selected: [shipping, payment], width: 320, titled: true, afterMessage: true)
-    }
-}.onChange(of: button.loading == true && !completed) {
-    replyTimer.cancel()
-    if button.loading == true && !completed {
-        replyTimer = after(30) {
-            time.cancelAwaits()
-            button = ["enabled": true]
-            ui.info(l10n("UnknownError"))
-        }
     }
 }
