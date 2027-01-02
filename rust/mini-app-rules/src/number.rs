@@ -16,7 +16,33 @@ pub fn exact(value: f64) -> Option<i64> {
     (value == value.trunc() && (-LIMIT..LIMIT).contains(&value)).then_some(value as i64)
 }
 
+/// How many digits after the point the exact decimal expansion of a finite, nonzero `value` has:
+/// its count of fractional binary digits.
+fn fraction_digits(value: f64) -> i32 {
+    let bits = value.to_bits();
+    let mantissa = (bits & ((1 << 52) - 1)) | (1 << 52);
+    let lowest = (bits >> 52 & 0x7ff) as i32 - 1075 + mantissa.trailing_zeros() as i32;
+    (-lowest).max(0)
+}
+
 pub fn description(value: f64) -> String {
+    // Between 1e-4 and 2^53 the scientific spelling would only tell us the exponent is -4 or more.
+    // The longer re-rendering of the fixed form below differs from the shortest one only when the
+    // exact value ends in a 5 just past the shortest digits (a tie), which `fraction_digits` spots.
+    if value == 0.0 || (value.abs() >= 1e-4 && value.abs() <= WIDEST_EXACT) {
+        let mut fixed = value.to_string();
+        let places = fixed.split_once('.').map_or(0, |(_, fraction)| fraction.len());
+        if value != 0.0 && fraction_digits(value) == places as i32 + 1 {
+            let even = format!("{value:.places$}");
+            if even.parse() == Ok(value) {
+                fixed = even;
+            }
+        }
+        if !fixed.contains('.') {
+            fixed.push_str(".0");
+        }
+        return fixed;
+    }
     let scientific = format!("{value:e}");
     let Some((digits, exponent)) = scientific.split_once('e') else {
         return scientific;
