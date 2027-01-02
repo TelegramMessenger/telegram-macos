@@ -21,7 +21,7 @@
   "packages/BoundedInflate:sources": 1810,
   "packages/BoundedInflate:tests": 1723,
   "packages/CallVideoLayer:sources": 1903,
-  "packages/CallVideoLayer:tests": 1152,
+  "packages/CallVideoLayer:tests": 1029,
   "packages/CallsMediaIsolation:sources": 608,
   "packages/CallsUI:sources": 1383,
   "packages/CallsUI:tests": 433,

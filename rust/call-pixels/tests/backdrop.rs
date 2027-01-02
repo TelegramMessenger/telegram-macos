@@ -1,9 +1,34 @@
-use telegram_call_pixels::{Backdrop, Frame, Plane, Size};
+use telegram_call_pixels::{Backdrop, Frame, Order, Plane, Size, Turn};
 
 const BYTES: usize = Backdrop::SIDE * Backdrop::SIDE * 4;
 
 fn hash(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h, &b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3))
+}
+
+#[test]
+fn the_backdrop_of_a_flat_frame_is_flat_and_small() {
+    let size = Size { width: 640, height: 360 };
+    let y = vec![235; 640 * 360];
+    let u = vec![128; 320 * 180];
+    let v = vec![128; 320 * 180];
+    let frame = Frame::new(
+        size,
+        Plane { bytes: &y, stride: 640 },
+        Plane { bytes: &u, stride: 320 },
+        Plane { bytes: &v, stride: 320 },
+    )
+    .expect("a frame");
+    let mut backdrop = Backdrop::default();
+    let mut pixels = vec![0; BYTES];
+    assert!(backdrop.frame(&frame, &mut pixels));
+    assert_eq!(&pixels[..4], &[120, 120, 120, 255]);
+    assert_eq!(&pixels[BYTES - 4..], &[120, 120, 120, 255]);
+    let mut full = vec![0; size.bytes()];
+    assert!(frame.paint(size, Turn::new(0.0, false, false).expect("a turn"), Order::Bgra, &mut full));
+    let mut from_bitmap = vec![0; BYTES];
+    assert!(backdrop.bitmap(size, &full, &mut from_bitmap));
+    assert_eq!(from_bitmap, pixels);
 }
 
 #[test]

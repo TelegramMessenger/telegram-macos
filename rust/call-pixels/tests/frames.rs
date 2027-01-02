@@ -92,6 +92,79 @@ fn large_boxes_of_the_luma_leave_nothing_for_the_small_ones_of_the_chroma() {
 }
 
 #[test]
+fn padded_planes_turn_and_mirror_with_rgba_and_bgra_byte_order() {
+    let luma = [80, 100, 120, 0, 255, 140, 160, 180, 77];
+    let blue = [90, 160, 3];
+    let red = [150, 110, 53, 8];
+    let y = Plane { bytes: &luma, stride: 5 };
+    let u = Plane { bytes: &blue, stride: 3 };
+    let v = Plane { bytes: &red, stride: 4 };
+    let frame = Frame::new(size(3, 2), y, u, v).expect("a frame");
+    let colours: [[u8; 4]; 6] = [
+        [112, 77, 14, 255],
+        [132, 97, 34, 255],
+        [95, 121, 178, 255],
+        [172, 137, 74, 255],
+        [192, 157, 94, 255],
+        [155, 181, 238, 255],
+    ];
+    let cases = [
+        (0, false, false, [0, 1, 2, 3, 4, 5]),
+        (1, false, false, [3, 0, 4, 1, 5, 2]),
+        (1, true, false, [5, 2, 4, 1, 3, 0]),
+        (1, false, true, [0, 3, 1, 4, 2, 5]),
+        (1, true, true, [2, 5, 1, 4, 0, 3]),
+        (2, false, false, [5, 4, 3, 2, 1, 0]),
+        (3, false, false, [2, 5, 1, 4, 0, 3]),
+    ];
+    for (quarter, horizontal, vertical, order) in cases {
+        let turn = Turn::new(PI * quarter as f32 / 2.0, horizontal, vertical).expect("a turn");
+        let dimensions = if quarter % 2 == 0 { size(3, 2) } else { size(2, 3) };
+        assert_eq!(turn.turned(size(3, 2)), dimensions);
+        let expected_rgba: Vec<u8> = order.into_iter().flat_map(|i| colours[i]).collect();
+        let expected_bgra: Vec<u8> =
+            order.into_iter().flat_map(|i| [colours[i][2], colours[i][1], colours[i][0], 255]).collect();
+        let mut rgba = vec![0; 24];
+        let mut bgra = vec![0; 24];
+        assert!(frame.paint(size(3, 2), turn, Order::Rgba, &mut rgba));
+        assert!(frame.paint(size(3, 2), turn, Order::Bgra, &mut bgra));
+        assert_eq!(rgba, expected_rgba);
+        assert_eq!(bgra, expected_bgra);
+        if quarter == 1 && horizontal && vertical {
+            let mut smaller = vec![0; 8];
+            assert_eq!(turn.turned(size(2, 1)), size(1, 2));
+            assert!(frame.paint(size(2, 1), turn, Order::Rgba, &mut smaller));
+            assert_eq!(smaller, [144, 139, 136, 255, 114, 109, 106, 255]);
+        }
+    }
+}
+
+#[test]
+fn a_flat_picture_stays_flat_at_every_size() {
+    let whole = size(641, 359);
+    let y_bytes = vec![200; 641 * 359];
+    let u_bytes = vec![90; 321 * 180];
+    let v_bytes = vec![170; 321 * 180];
+    let frame = Frame::new(
+        whole,
+        Plane { bytes: &y_bytes, stride: 641 },
+        Plane { bytes: &u_bytes, stride: 321 },
+        Plane { bytes: &v_bytes, stride: 321 },
+    )
+    .expect("a frame");
+    let turn = Turn::new(0.0, false, false).expect("a turn");
+    let mut full = vec![0; whole.bytes()];
+    assert!(frame.paint(whole, turn, Order::Bgra, &mut full));
+    let first = full[0..4].to_vec();
+    for (width, height) in [(641, 359), (640, 358), (320, 180), (161, 90), (7, 3), (1, 1), (3, 359), (641, 2)] {
+        let target = size(width, height);
+        let mut picture = vec![0; target.bytes()];
+        assert!(frame.paint(target, turn, Order::Bgra, &mut picture));
+        assert!(picture.chunks_exact(4).all(|pixel| pixel == first.as_slice()));
+    }
+}
+
+#[test]
 fn turns_and_mirrors_move_the_corners() {
     let luma = [10, 20, 30, 40, 50, 60];
     let grey = [127, 128];
