@@ -8,6 +8,6 @@ component CallClip(shape = "tile", rounded = true) {
     } else if shape == "preview" {
         ZStack(alignment: .topLeading) { content }.cornerRadius(bottomLeading: 20, bottomTrailing: 20, curve: "path").clip()
     } else {
-        ZStack(alignment: .topLeading) { content }.cornerRadius(rounded ? (callClipRadii[shape] ?? 0) : 0).clip()
+        ZStack(alignment: .topLeading) { content }.cornerRadius(rounded ? (shape == "list" || shape == "tile" ? 6 : callClipRadii[shape] ?? 0) : 0).clip()
     }
 }

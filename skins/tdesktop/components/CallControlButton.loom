@@ -1,0 +1,4 @@
+component CallControlButton(image, kind = "standard", enabled = true) {
+    Button { slot content() { Icon(image, size: 44).contentMode("stretch") } }.spacing(0).frame(width: 44, height: 44).justify(.center).pixelCenter()
+        .background(kind == "destructive" ? "#F75C5C7F" : "#FFFFFF1F").cornerRadius(22).ripple(kind == "destructive" ? "#F75C5C9E" : "#FFFFFF12").pressScale(1).pressOpacity(1)
+}
