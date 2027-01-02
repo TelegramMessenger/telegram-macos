@@ -1,18 +1,7 @@
+import EditorButtonLayout
 import Colors; import Foundation; import LoomCore; import LoomUI; import PlatformServices
 import RichTextEditorCore
-
-@available(macOS 12, *)
-public extension RichTextButtonMetrics {
-    var inlineFontWeight: LoomFontWeight {
-        get { inlineWeightOverride.map(LoomFontWeight.init(rawValue:)) ?? .medium }
-        set { inlineWeightOverride = newValue == .medium ? nil : newValue.rawValue }
-    }
-
-    var blockFontWeight: LoomFontWeight {
-        get { blockWeightOverride.map(LoomFontWeight.init(rawValue:)) ?? .semibold }
-        set { blockWeightOverride = newValue == .semibold ? nil : newValue.rawValue }
-    }
-}
+import Strings
 
 @available(macOS 12, *)
 extension NSAttributedString.Key {
@@ -29,12 +18,6 @@ public struct AttributedStringMapper {
     public let appearance: EditorAppearance
     public let emojiScale: CGFloat
     public init(styleSheet: StyleSheet = .default, appearance: EditorAppearance = .default, emojiScale: CGFloat = 1.0) { self.styleSheet = styleSheet; self.appearance = appearance; self.emojiScale = emojiScale }
-
-    public func quoteChildrenVariant() -> AttributedStringMapper {
-        var s = styleSheet
-        s.bodyParagraphSpacingAfter = 0
-        return AttributedStringMapper(styleSheet: s, appearance: appearance, emojiScale: emojiScale)
-    }
 
     public func emojiRenderBoost(forFont font: LoomFont) -> CGFloat {
         return 4.0 * font.pointSize / 17.0
@@ -127,17 +110,17 @@ public struct AttributedStringMapper {
         return result
     }
 
+    private static let buttonVerticalPadding = BlockMetrics.shared["buttonVerticalPadding"]
+    private static let buttonFontSize = BlockMetrics.shared["buttonFont"]
+    private static let inlineButtonFontSize = BlockMetrics.shared["inlineButtonFont"]
+
     func buttonAttachment(button: ButtonRef, isBlockPill: Bool, maxWidth: CGFloat?,
                           horizontalPadding: CGFloat? = nil) -> ButtonTextAttachment {
-        let metrics = RichTextButtonMetrics.default
         let isPlainLink = !isBlockPill && button.isLink
-        let defaultPad = isBlockPill ? (button.isLink ? 0.0 : metrics.blockHorizontalPadding)
-                                     : (isPlainLink ? 0.0 : metrics.inlineHorizontalPadding)
-        let hPad = horizontalPadding ?? defaultPad
-        let vPad = isPlainLink ? 0.0 : metrics.verticalPadding
-        let fontSize = isBlockPill ? metrics.blockFontSize : metrics.inlineFontSize
-        let weight = isBlockPill ? metrics.blockFontWeight : metrics.inlineFontWeight
-        let font = LoomFont.systemFont(ofSize: fontSize, weight: weight)
+        let hPad = horizontalPadding ?? (button.isLink ? 0.0 : ButtonRowBox.layout.padding)
+        let vPad = isPlainLink ? 0.0 : Self.buttonVerticalPadding
+        let fontSize = isBlockPill ? Self.buttonFontSize : Self.inlineButtonFontSize
+        let font = LoomFont.systemFont(ofSize: fontSize, weight: isBlockPill ? .semibold : .medium)
 
         let colors = appearance.resolvedButtonColors(color: button.color,
                                                      isDisabled: button.action == .disabled,
@@ -172,7 +155,7 @@ public struct AttributedStringMapper {
             if !isBlockPill && !isPlainLink && !span.hasAttachment {
                 let smaller = runFont.resized(runFont.pointSize * 0.75)
                 var start = run.text.startIndex
-                for index in run.text.indices where richTextStringIsSingleEmoji(String(run.text[index])) {
+                for index in run.text.indices where String(run.text[index]).isSingleEmoji {
                     if start < index { spans.append(span.replacingText(String(run.text[start..<index]))) }
                     spans.append(span.replacingText(String(run.text[index]), font: smaller))
                     start = run.text.index(after: index)

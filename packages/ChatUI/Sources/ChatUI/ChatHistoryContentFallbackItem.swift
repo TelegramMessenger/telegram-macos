@@ -44,8 +44,7 @@ final class ChatHistoryContentFallbackItem: ChatHistoryMessageItem, ChatHistoryM
             guard !ChatMessageEligibility.isUnsupported(engineMessage) else { continue }
             let restricted = message.restrictedText(context.contentSettings)
             let loadingStory = (message.media.first as? TelegramMediaStory).map { story in
-                !story.isMention && message.associatedStories[story.storyId] == nil
-                    && context.account.viewTracker.pendingMessageReferences.hasLoadingReferences(messageId: message.id)
+                !story.isMention && ChatCompactStoryMentionItem.isLoading(message, story: story, context: context)
             } ?? false
             var text = summary(for: message, restrictedText: restricted, album: messages, loadingStory: loadingStory)
             let hasMessageText = restricted == nil && !loadingStory && !message.containsSecretMedia && !message.text.isEmpty && !text.isEmpty
@@ -206,8 +205,8 @@ final class ChatHistoryContentFallbackItem: ChatHistoryMessageItem, ChatHistoryM
         guard let available = Self.presentationDocument.value("measure", [row], slot: "availableWidth")?.asFiniteDouble else { return }
         textLayout.measure(width: CGFloat(available))
         updateLayout?.measure(width: CGFloat(available))
-        let updateSize = updateLayout.map { Self.sizeValue($0.size) } ?? .null
-        guard case let .record(frames)? = Self.presentationDocument.value("place", [row, Self.sizeValue(textLayout.size), updateSize], slot: "frames"),
+        let updateSize = ChatHistoryStatus.size(updateLayout?.size)
+        guard case let .record(frames)? = Self.presentationDocument.value("place", [row, ChatHistoryStatus.size(textLayout.size), updateSize], slot: "frames"),
               let content = ChatScreenLoomLayout.rect(frames["content"]), let update = ChatScreenLoomLayout.rect(frames["update"]),
               let body = ChatScreenLoomLayout.rect(frames["body"]),
               let height = frames["height"]?.asFiniteDouble else { return }
@@ -218,9 +217,5 @@ final class ChatHistoryContentFallbackItem: ChatHistoryMessageItem, ChatHistoryM
         measuredAt = (width, left)
     }
 
-    private static func sizeValue(_ size: CGSize) -> Value {
-        .list([.double(Double(size.width)), .double(Double(size.height))])
-    }
-
-    override func viewClass() -> AnyClass { LoomView.self }
+    override func viewClass() -> AnyClass { LoomPageHostView.self }
 }

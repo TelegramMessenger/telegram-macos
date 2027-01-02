@@ -9,7 +9,7 @@ use telegram_media_checks::{
     AUDIO_RESERVED_STREAMS, Conversion, FrameFormat, FramePlan, MAXIMUM_PIXELS, MAXIMUM_SIDE, MAXIMUM_STREAMS,
     MAXIMUM_SURFACE_BYTES, MAXIMUM_TIME_SECONDS, MediaDecodePlane, PortableMediaTime, Size, StreamBudget,
     SurfaceBudget, SurfaceBudgetCore, accepts_audio_format, accepts_time, admits, valid_dimensions, valid_plane,
-    valid_planes, valid_reply, valid_stream,
+    valid_planes, valid_reply,
 };
 
 const MEBIBYTE: i64 = 1024 * 1024;
@@ -508,6 +508,63 @@ fn surface_and_stream_budgets_never_overflow_past_i64_max() {
 }
 
 #[test]
+fn stream_info_bounds_and_rates() {
+    use telegram_media_checks::stream_frame_rate;
+    let word = |v: f64| v.to_bits() as i64;
+    let rate = |values: &[i64]| {
+        let words = values.iter().copied().map(i64::to_le_bytes).collect::<Vec<_>>();
+        stream_frame_rate(&words)
+    };
+    let limit = i64::from(i32::MAX) * 1000;
+    let video = [1920, 1080, 0, 0];
+    let mut fields = [0; 16];
+    fields[4..8].copy_from_slice(&[1, 1, 0, word(1.0)]);
+    for track in [[16385, 1080, 0, 0], [0, 0, 192001, 2], [0, 0, 48000, 3]] {
+        fields[..4].copy_from_slice(&track);
+        assert_eq!(rate(&fields[..8]), None);
+    }
+    fields[..4].copy_from_slice(&video);
+    for fps in [0.0, 7.5, 24.0, 29.97, 30.0, 1000.0] {
+        fields[15] = word(fps);
+        assert_eq!(rate(&fields), Some(fps));
+    }
+    for fps in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1.0, 1001.0] {
+        fields[15] = word(fps);
+        assert_eq!(rate(&fields), None);
+    }
+    fields[..4].copy_from_slice(&[0, 0, 44100, 2]);
+    for bootstrap in [0, 32768] {
+        fields[15] = bootstrap;
+        assert_eq!(rate(&fields), Some(0.0));
+    }
+    for track in [video, [0, 0, 48000, 2]] {
+        fields[..4].copy_from_slice(&track);
+        fields[4..6].copy_from_slice(&[limit, 1000]);
+        assert_eq!(rate(&fields[..8]), Some(0.0));
+        for duration in [[1, 0], [-1, 1], [i64::MAX, 1], [i64::from(i32::MAX) + 1, 1], [limit + 1, 1000]] {
+            fields[4..6].copy_from_slice(&duration);
+            assert_eq!(rate(&fields[..8]), None);
+        }
+    }
+}
+
+#[test]
+fn stream_display_matrix() {
+    use telegram_media_checks::stream_frame_rate;
+    let mut fields = [1920_i64, 1080, 0, 0, 9009, 30000, 0, 1.0_f64.to_bits() as i64, 0, 0, 0, 0, 0, 0, 1];
+    assert_eq!(stream_frame_rate(&fields.map(i64::to_le_bytes)), None);
+    fields[8..14].copy_from_slice(&[0.0_f64, 1.0, -1.0, 0.0, 1080.0, 0.0].map(|v| v.to_bits() as i64));
+    assert_eq!(stream_frame_rate(&fields.map(i64::to_le_bytes)), Some(0.0));
+    fields[14] = 0;
+    assert_eq!(stream_frame_rate(&fields.map(i64::to_le_bytes)), None);
+    fields[14] = 1;
+    for value in [f64::NAN, f64::INFINITY, 32769.0] {
+        fields[12] = value.to_bits() as i64;
+        assert_eq!(stream_frame_rate(&fields.map(i64::to_le_bytes)), None);
+    }
+}
+
+#[test]
 fn reply_payloads_and_surfaces_match_the_command() {
     let plain = |fields| valid_reply(false, fields);
     assert!(plain([1, 0, 0, 0, 0, 0, 0, -1, -1, 0]));
@@ -564,45 +621,31 @@ fn reply_probes_distinguish_missing_text_and_portable_supply() {
 }
 
 #[test]
-fn reply_stream_versions_and_numeric_limits() {
+fn stream_versions_accept_only_complete_fields_at_the_limits() {
     let bits = |n: f64| n.to_bits() as i64;
     let max = i64::from(i32::MAX);
     let mut fields = [8192, 2048, 0, 0, max * max, max, 0, bits(100.), 0, 0, 0, 0, 0, 0, 0, bits(1000.), 0];
-    for n in 0..=17 {
-        assert_eq!(valid_stream(&fields[..n]), matches!(n, 8 | 15 | 16));
-    }
-    let change = |index: usize, word| {
-        let mut trial = fields;
-        trial[index] = word;
-        valid_stream(&trial[..16])
+    let valid = |values: [i64; 17], n| {
+        telegram_media_checks::stream_frame_rate(&values.map(i64::to_le_bytes)[..n]).is_some()
     };
+    for n in 0..=17 {
+        assert_eq!(valid(fields, n), matches!(n, 8 | 15 | 16));
+    }
     for (index, bad) in [
         (0, 8193),
         (1, 2049),
-        (2, 8000),
-        (4, -1),
         (4, max * max + 1),
-        (5, max + 1),
-        (5, 0),
-        (6, bits(f64::INFINITY)),
-        (7, 0),
         (7, bits(100f64.next_up())),
-        (8, 1),
-        (14, 2),
-        (15, bits(-0.01)),
         (15, bits(1000f64.next_up())),
-        (15, bits(f64::NAN)),
     ] {
-        assert!(!change(index, bad));
+        let mut trial = fields;
+        trial[index] = bad;
+        assert!(!valid(trial, 16));
     }
     fields[8..15].copy_from_slice(&[bits(1.), 0, 0, bits(1e-12), bits(32768.), bits(-32768.), 1]);
-    assert!(!valid_stream(&fields[..15]));
+    assert!(!valid(fields, 15));
     fields[11] = bits(1e-12f64.next_up());
-    assert!(valid_stream(&fields[..15]));
+    assert!(valid(fields, 15));
     fields[12] = bits(32768f64.next_up());
-    assert!(!valid_stream(&fields[..15]));
-    let audio =
-        |rate, channels| valid_stream(&[0, 0, rate, channels, 0, 1, 0, bits(1.), 0, 0, 0, 0, 0, 0, 0, bits(f64::NAN)]);
-    assert!(audio(8000, 1) && audio(192_000, 2));
-    assert!(!audio(7999, 1) && !audio(192_001, 2) && !audio(8000, 0) && !audio(192_000, 3));
+    assert!(!valid(fields, 15));
 }

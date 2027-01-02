@@ -32,11 +32,9 @@ extension StickerSettings {
 }
 
 public func updateStickerSettingsInteractively(engine: TelegramEngine, _ f: @escaping (StickerSettings) -> StickerSettings) -> Signal<Void, NoError> {
-    return engine.preferences.update(id: ApplicationSpecificPreferencesKeys.stickerSettings) { EnginePreferencesEntry(f($0?.get(StickerSettings.self) ?? .defaultSettings)) }
-    |> map { _ -> Void in } |> then(.single(()))
+    return engine.updateSetting(ApplicationSpecificPreferencesKeys.stickerSettings, default: .defaultSettings, f)
 }
 
 public func stickerSettings(engine: TelegramEngine) -> Signal<StickerSettings, NoError> {
-    return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.stickerSettings))
-    |> map { $0?.get(StickerSettings.self) ?? StickerSettings.defaultSettings }
+    return engine.observeSetting(ApplicationSpecificPreferencesKeys.stickerSettings, default: StickerSettings.defaultSettings)
 }

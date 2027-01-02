@@ -29,6 +29,7 @@ state heading = ""
 state pendingLogoutAccount = nil
 state bioJob = nil
 state savingBio = false
+state bioSaveFailed = false
 state profile = nil from account.profile()
 state features = nil from app.features()
 state appLocale = nil from app.locale()
@@ -115,8 +116,9 @@ on appear() {
 }
 
 func profileName(typed, old, next) = typed == old ? next : typed
-func bioTooLong() = utf16(about) > data.aboutLimit
-func hasBioDraft() = layout == 1 ? aboutEdited && (savingBio || bioTooLong()) : (data.aboutKnown ? trim(about) != data.about : aboutEdited)
+func bioLength() = utf16(trim(about))
+func bioTooLong() = bioLength() > data.aboutLimit
+func hasBioDraft() = layout == 1 ? aboutEdited && (savingBio || bioSaveFailed || bioTooLong()) : (data.aboutKnown ? trim(about) != data.about : aboutEdited)
 func hasDraft() = submitted != nil ? !saved
     : data != nil && (typedName.person(firstName, lastName) != typedName.person(data.firstName, data.lastName) || hasBioDraft())
 
@@ -134,6 +136,9 @@ on change(name) {
                 firstName = follows ? data.firstName : profileName(firstName, old.firstName, data.firstName)
                 lastName = follows ? data.lastName : profileName(lastName, old.lastName, data.lastName)
                 initialized = true
+                if aboutEdited && !savingBio && submitted == nil && old.aboutKnown && trim(about) == old.about {
+                    aboutEdited = false
+                }
                 if !aboutEdited && data.aboutKnown {
                     about = data.about
                     acceptedAbout = data.about
@@ -152,6 +157,7 @@ on input(id, text) {
         }
         acceptedAbout = layout == 1 ? about : text
         aboutEdited = savingBio || submitted != nil || !data.aboutKnown || acceptedAbout != data.about
+        if !aboutEdited { bioSaveFailed = false }
     }
 }
 
@@ -168,6 +174,7 @@ on saveBio() {
         } catch err { reply = err }
         let outcome = saveReplyOutcome(reply)
         savingBio = false
+        bioSaveFailed = !outcome.saved
         if outcome.saved {
             if trim(about) == draft { aboutEdited = false }
             if aboutEdited { emit("saveBio") }
@@ -184,9 +191,11 @@ on done() {
         let name = typedName.person(firstName, lastName)
         if bioTooLong() {
             ui.shake("about")
-            if !data.premium { account.profileLimit("about", utf16(about)) }
+            ui.focus("about")
+            if !data.premium { account.profileLimit("about", bioLength()) }
         } else if name.first == "" {
             ui.shake("first_name")
+            ui.focus("first_name")
         } else {
             let namesChanged = name != typedName.person(data.firstName, data.lastName)
             let bio = trim(about)
@@ -371,7 +380,7 @@ if layout == 1 {
         if data != nil {
             Card(trailing: 0) {
                 AccountInfoPhoto(image: avatarLetters(data.avatar, 32), progress: data.uploadProgress, upload: data.uploadImage ?? "", label: l10n("VoiceOver.Common.ProfilePhoto"), name: accountName(), status: l10n("Peer.Status.online"))
-                ProfileBioField(placeholder: l10n("Bio.Placeholder"), text: $about, remaining: data.aboutLimit - utf16(about))
+                ProfileBioField(placeholder: l10n("Bio.Placeholder"), text: $about, remaining: data.aboutLimit - bioLength())
             }
             Footer(text: l10n("Bio.Description"))
             Card {

@@ -98,7 +98,7 @@ extension LoomPageView {
         func nodes(_ children: [Any]?) -> [NSAccessibilityElement] { (children ?? []).compactMap { $0 as? NSAccessibilityElement }.flatMap { [$0] + nodes($0.accessibilityChildren()) } }
         return nodes(accessibilityChildren()).map { node in (node.accessibilityValue() as? String ?? node.accessibilityLabel() ?? "", node.accessibilityPerformPress) }
         #else
-        guard let view = self as? LoomView else { return [] }
+        guard let view = self as? any LoomPageView else { return [] }
         return view.elements(where: { $0.kind == .text && !$0.style.text.isEmpty }).map { part in (part.style.text, { part.style.onTap.map { view.runtime.perform(action: $0, on: part) } != nil }) }
         #endif
     }

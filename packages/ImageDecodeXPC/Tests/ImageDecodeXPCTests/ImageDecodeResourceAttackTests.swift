@@ -5,53 +5,8 @@ import ImageDecodeNative
 @testable import ImageDecodeServer
 
 final class ImageDecodeResourceAttackTests: XCTestCase {
-    private struct Bits {
-        var bytes: [UInt8] = []
-        var count = 0
-
-        mutating func append(_ value: UInt32, count: Int) {
-            for shift in 0 ..< count {
-                if self.count % 8 == 0 { bytes.append(0) }
-                bytes[bytes.count - 1] |= UInt8((value >> shift) & 1) << (self.count % 8)
-                self.count += 1
-            }
-        }
-
-        mutating func constantCode(_ value: UInt32) {
-            append(1, count: 1)
-            append(0, count: 1)
-            append(value > 1 ? 1 : 0, count: 1)
-            append(value, count: value > 1 ? 8 : 1)
-        }
-    }
-
-    private func losslessHuffmanAllocationPayload() -> Data {
-        var bits = Bits()
-        bits.append(31, count: 14)
-        bits.append(31, count: 14)
-        bits.append(0, count: 1)
-        bits.append(0, count: 3)
-        bits.append(0, count: 1)
-        bits.append(0, count: 1)
-        bits.append(1, count: 1)
-        bits.append(0, count: 3)
-        bits.append(0, count: 1)
-        for value: UInt32 in [231, 3, 0, 255, 0] { bits.constantCode(value) }
-        bits.append(0, count: 32)
-        var payload = Data([0x2f])
-        payload.append(contentsOf: bits.bytes)
-        var result = Data("RIFF".utf8)
-        let paddedCount = payload.count + payload.count % 2
-        for shift in stride(from: 0, to: 32, by: 8) { result.append(UInt8((UInt32(12 + paddedCount) >> shift) & 255)) }
-        result.append(Data("WEBPVP8L".utf8))
-        for shift in stride(from: 0, to: 32, by: 8) { result.append(UInt8((UInt32(payload.count) >> shift) & 255)) }
-        result.append(payload)
-        if payload.count % 2 != 0 { result.append(0) }
-        return result
-    }
-
     func testLosslessHuffmanTableExpansionCannotExceedNativeAllocationLimit() throws {
-        let data = losslessHuffmanAllocationPayload()
+        let data = try XCTUnwrap(Data(base64Encoded: "UklGRhwAAABXRUJQVlA4TA8AAAAvH8AHAISedyD6HwAAAAAA"))
         XCTAssertLessThan(data.count, 100)
         let decoder = try XCTUnwrap(ImageDecodeWebP(data: data))
         XCTAssertEqual(decoder.width, 32)

@@ -13,28 +13,24 @@ final class PortableTextFocusTests: XCTestCase {
     private let nowhere = NSRange(location: NSNotFound, length: 0)
 
     private func makeEditor(in window: PortableWindow) -> (LoomTypesetEditor, LoomView) {
-        let view = LoomView(document: Document(nodes: [Node(kind: .spacer)]), frame: CGRect(x: 0, y: 0, width: 200, height: 40), trust: .app), editor = LoomTypesetEditor()
+        let view = LoomView(document: Document(), frame: CGRect(x: 0, y: 0, width: 200, height: 40), trust: .app), editor = LoomTypesetEditor()
         editor.attach(to: view)
         window.root.addSubview(view)
         return (editor, view)
     }
 
-    private final class System: DesktopAccessibility {
-        var caret: TimeInterval?
-        override var caretBlinkInterval: TimeInterval? { caret }
-    }
+    private final class Rules: PlatformTextEditorHost {}
 
     func testTheCaretTakesTheSpeedOfTheSystemAtEachFocusAndEachReturnToTheProgram() {
-        let previous = Platform.current, system = System(source: StandInAccessibility()), input = LoomPortableInput.shared
-        Platform.install(Platform.headless(accessibility: system))
-        defer { Platform.install(previous) }
-        let window = PortableWindow(size: CGSize(width: 200, height: 100)), editor = PortableTextEditor(size: CGSize(width: 200, height: 40), attributes: [:], rules: .none)
+        let system = StandInAccessibility(), input = LoomPortableInput.shared, rules = Rules()
+        install(Platform.headless(accessibility: system))
+        let window = PortableWindow(size: CGSize(width: 200, height: 100)), editor = PortableTextEditor(size: CGSize(width: 200, height: 40), attributes: [:], rules: rules)
         editor.view.frame = CGRect(x: 0, y: 0, width: 200, height: 40)
         window.root.addSubview(editor.view)
         window.isKeyWindow = true
         let focus = { [nil, editor.view].forEach { window.makeFirstResponder($0) } }, comeBack = { [false, true].forEach { input.isActive = $0 } }
         for (arrive, answer, milliseconds) in [(focus, 1.2, 1200), (focus, 0, nil), (comeBack, 0.8, 800), (comeBack, 0, nil), (comeBack, nil, 500)] as [(() -> Void, TimeInterval?, Double?)] {
-            system.caret = answer
+            system.caretBlinkInterval = answer
             arrive()
             XCTAssertEqual(editor.view.subviews.count, 2)
             XCTAssertEqual(editor.view.subviews.last?.blink.map { (($0.upperBound - $0.lowerBound) * 1000).rounded() }, milliseconds)

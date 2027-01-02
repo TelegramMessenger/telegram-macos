@@ -88,7 +88,7 @@ func region(_ v: DocumentCanvasSession, _ ref: TextNodeRef) -> LeafTextRegion? {
 func undoManager(_ canvas: DocumentCanvasSession) -> UndoManager {
     let manager = UndoManager()
     manager.groupsByEvent = false
-    canvas.undoManagerOverride = manager
+    canvas.undoManager = manager
     return manager
 }
 
@@ -145,8 +145,8 @@ func runs(_ v: DocumentCanvasSession, _ id: String) -> [TextRun] {
 }
 
 @available(macOS 12, *)
-func cellInfo(_ v: DocumentCanvasSession, _ row: Int, _ col: Int, table: Int? = nil) -> (blocks: Int, firstText: String, runs: [TextRun])? {
-    let box = table.map { v.boxes[$0] } ?? v.boxes.first { $0 is TableBlockBox }
+func cellInfo(_ v: DocumentCanvasSession, _ row: Int, _ col: Int) -> (blocks: Int, firstText: String, runs: [TextRun])? {
+    let box = v.boxes.first { $0 is TableBlockBox }
     guard let box = box as? TableBlockBox, case .table(let model) = box.currentBlock(),
           model.rows.indices.contains(row), model.rows[row].cells.indices.contains(col) else { return nil }
     let blocks = model.rows[row].cells[col].blocks
@@ -205,23 +205,6 @@ class AppKitTestCase: XCTestCase {
 
     @discardableResult
     func hostInWindow(_ view: TestHostView) -> TestWindow { showInWindow(view) }
-}
-
-@available(macOS 12, *)
-func hostedBlocks(_ provider: @escaping (String, String, Bool, CGFloat) -> TestHostView?) -> (String, String, Bool, CGFloat) -> HostedMediaBlock? {
-    { kind, mediaID, spoiler, width in provider(kind, mediaID, spoiler, width).map { HostedMediaBlock(view: $0) } }
-}
-
-@available(macOS 12, *)
-func hostedTiles(_ provider: @escaping (String, Bool, CGSize) -> TestHostView?) -> (String, Bool, CGSize) -> HostedMediaBlock? {
-    { mediaID, spoiler, size in provider(mediaID, spoiler, size).map { HostedMediaBlock(view: $0) } }
-}
-
-@available(macOS 12, *)
-func hostedSlider(_ provider: @escaping ([String], [Bool], CGFloat, TestHostView?) -> TestHostView?) -> ([String], [Bool], CGFloat, HostedMediaBlock?) -> HostedMediaBlock? {
-    { ids, spoilers, width, current in
-        provider(ids, spoilers, width, current?.view.appKitView).map { view in current.flatMap { $0.view === view ? $0 : nil } ?? HostedMediaBlock(view: view) }
-    }
 }
 
 @available(macOS 12, *)

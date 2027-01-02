@@ -6,8 +6,6 @@ public struct FocusRect: Hashable, Codable {
         self.minPx = minPx
         self.maxPx = maxPx
     }
-
-    public var midPx: Px { floorDivide(minPx + maxPx, 2) }
 }
 
 public enum Placement: Hashable, Codable {

@@ -39,6 +39,33 @@ fn span_width(widths: &[i64], border: i64) -> i64 {
     widths.iter().sum::<i64>() + (widths.len() as i64 - 1).max(0) * border
 }
 
+fn narrow(widths: &mut [i64], floors: &[i64], spanned: &mut [&TableCell], room: i64, border: i64) {
+    spanned.sort_by_key(|c| c.columns.end);
+    let mut cells = spanned.iter().peekable();
+    let mut least = vec![0; widths.len() + 1];
+    for end in 1..=widths.len() {
+        least[end] = least[end - 1] + floors[end - 1];
+        while let Some(cell) = cells.next_if(|c| c.columns.end == end) {
+            let gaps = (cell.columns.end - cell.columns.start) as i64 - 1;
+            least[end] = least[end].max(least[cell.columns.start] + cell.minimum - gaps * border);
+        }
+    }
+    let narrowest = least[widths.len()];
+    let excess = widths.iter().sum::<i64>() - narrowest;
+    if excess <= 0 {
+        return;
+    }
+    let kept = i128::from((room - narrowest).max(0));
+    let mut before = 0;
+    let mut placed = 0;
+    for (width, &low) in widths.iter_mut().zip(&least[1..]) {
+        before += *width;
+        let end = low + (i128::from(before - low) * kept).div_euclid(i128::from(excess)) as i64;
+        *width = end - placed;
+        placed = end;
+    }
+}
+
 /// `None` for a cell outside the columns, more than 2^20 columns or cells, or a number beyond 2^32.
 pub fn column_widths(
     cells: &[TableCell],
@@ -74,6 +101,7 @@ pub fn column_widths(
         }
     }
     spanned.sort_by_key(|c| (span(c), c.row, c.columns.start));
+    let floors = widths.clone();
 
     // Keeps every sum inside i64.
     let too_wide = |widths: &[i64]| widths.iter().any(|&w| !(-LIMIT * 16..=LIMIT * 16).contains(&w));
@@ -86,6 +114,9 @@ pub fn column_widths(
     }
 
     let mut extra = available - (widths.iter().sum::<i64>() + (columns as i64 + 1) * border);
+    if extra < 0 && !spanned.is_empty() {
+        narrow(&mut widths, &floors, &mut spanned, available - (columns as i64 + 1) * border, border);
+    }
     if extra <= 0 {
         return Some(widths);
     }
@@ -130,6 +161,48 @@ pub struct Frame {
     pub y: f64,
     pub width: f64,
     pub height: f64,
+}
+
+fn fitted([width, height]: [f64; 2], available: f64, cap: Option<f64>) -> [f64; 2] {
+    if !(width > 0.0 && height > 0.0) {
+        return [available, height];
+    }
+    let scale = min(min(1.0, available / width), cap.map_or(1.0, |limit| limit / height));
+    [(width * scale).floor(), (height * scale).floor()]
+}
+
+fn media_origin(inset: f64, available: f64, width: f64, bleed: f64, compact: bool) -> f64 {
+    if compact && bleed <= 0.0 {
+        inset
+    } else {
+        inset - bleed + ((available - width) / 2.0).floor()
+    }
+}
+
+pub fn media_frame(
+    natural: [f64; 2],
+    column: f64,
+    inset: f64,
+    mut bleed: f64,
+    cap_height: bool,
+    compact: bool,
+    radius: f64,
+) -> (Frame, f64) {
+    let mut available = column + 2.0 * bleed;
+    let mut size = fitted(natural, available, None);
+    if bleed > 0.0 && size[0] < available - 0.5 {
+        bleed = 0.0;
+        available = column;
+        size = fitted(natural, available, None);
+    }
+    if cap_height && size[1] > min(1000.0, available) {
+        bleed = 0.0;
+        available = column;
+        size = fitted(natural, available, Some(min(1000.0, available)));
+    }
+    let [width, height] = size;
+    let x = media_origin(inset, available, width, bleed, compact);
+    (Frame { x, y: 0.0, width, height }, if bleed > 0.0 { 0.0 } else { radius })
 }
 
 /// The frames in the order of the buttons and the height of all rows.
@@ -291,6 +364,23 @@ fn block_spacing(block: Block) -> Spacing {
     result
 }
 
+/// The gap between two blocks inside one item of a list, as on iOS: what both blocks add, without
+/// the base gap. The first block of an item starts at its top.
+pub fn item_spacing(upper: Option<Block>, lower: Option<Block>) -> f64 {
+    let (Some(upper), Some(lower)) = (upper, lower) else {
+        return 0.0;
+    };
+    if upper == Block::Unsupported || lower == Block::Unsupported {
+        return 4.0;
+    }
+    let above = block_spacing(upper);
+    let below = block_spacing(lower);
+    if above.raw_media && below.raw_media {
+        return 1.0;
+    }
+    above.padding + if above.credit { 2.0 } else { 0.0 } + below.padding
+}
+
 /// The gap between two blocks; `None` is the edge of the page.
 pub fn spacing(upper: Option<Block>, lower: Option<Block>) -> f64 {
     use Block::{ButtonRow, Details, Heading, List, Paragraph, Thinking, Unsupported};
@@ -330,5 +420,51 @@ pub fn spacing(upper: Option<Block>, lower: Option<Block>) -> f64 {
             if flush { 0.0 } else { spacing.padding }
         }
         (None, None) => 0.0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn media_fits_without_stretching_or_upscaling() {
+        for (natural, expected) in [
+            ([1080.0, 2400.0], [144.0, 320.0]),
+            ([1920.0, 1080.0], [320.0, 180.0]),
+            ([800.0, 800.0], [320.0, 320.0]),
+            ([90.0, 120.0], [90.0, 120.0]),
+            ([0.0, 0.0], [320.0, 0.0]),
+        ] {
+            assert_eq!(fitted(natural, 320.0, Some(320.0)), expected);
+        }
+        assert_eq!(fitted([2000.0, 8000.0], 1500.0, Some(1000.0)), [250.0, 1000.0]);
+    }
+
+    #[test]
+    fn media_starts_at_the_chat_inset_or_centers_in_the_reader() {
+        let x = media_origin(0.0, 320.0, 120.0, 0.0, true);
+        assert_eq!(x, 0.0);
+        assert_eq!(x + 120.0, 120.0);
+        assert_eq!(media_origin(0.0, 320.0, 120.0, 0.0, false), 100.0);
+        assert_eq!(media_origin(0.0, 340.0, 340.0, 10.0, true), -10.0);
+        for (compact, x) in [(true, 5.0), (false, 93.0)] {
+            let size = fitted([1080.0, 2400.0], 320.0, Some(320.0));
+            assert_eq!(size, [144.0, 320.0]);
+            assert_eq!(media_origin(5.0, 320.0, size[0], 0.0, compact), x);
+            for bleed in [0.0, 10.0] {
+                let (frame, corner) = media_frame([1080.0, 2400.0], 320.0, 5.0, bleed, true, compact, 8.0);
+                assert_eq!(frame, Frame { x, y: 0.0, width: 144.0, height: 320.0 });
+                assert_eq!(corner, 8.0);
+            }
+        }
+    }
+
+    #[test]
+    fn media_keeps_bleed_only_when_it_fills_the_width() {
+        let frame = |size| media_frame(size, 320.0, 0.0, 10.0, true, false, 8.0);
+        assert_eq!(frame([340.0, 300.0]), (Frame { x: -10.0, y: 0.0, width: 340.0, height: 300.0 }, 0.0));
+        assert_eq!(frame([330.0, 165.0]), (Frame { x: 0.0, y: 0.0, width: 320.0, height: 160.0 }, 8.0));
+        assert_eq!(frame([120.0, 80.0]), (Frame { x: 100.0, y: 0.0, width: 120.0, height: 80.0 }, 8.0));
     }
 }

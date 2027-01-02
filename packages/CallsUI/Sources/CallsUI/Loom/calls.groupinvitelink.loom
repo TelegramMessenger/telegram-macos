@@ -43,13 +43,14 @@ on linkMenuPicked(choice) {
     if choice == "copy" {
         emit("copyLink")
     } else if choice == "revoke" && canRevoke && pending == "" && !askingRevoke {
+        let requestedLink = link
         askingRevoke = true
         var answer = nil
         try {
             answer = await ui.ask(removals.inviteLink(true, false))
         } catch _ {}
         askingRevoke = false
-        if answer?.ok && canRevoke && pending == "" {
+        if answer?.ok && canRevoke && pending == "" && link == requestedLink {
             pending = "revoke"
             attempt += 1
             let mine = attempt

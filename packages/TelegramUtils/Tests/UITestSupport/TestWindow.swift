@@ -48,6 +48,20 @@ public extension TestWindow {
         #endif
     }
 
+    static func hosting(_ view: LoomPlatformView) -> TestWindow {
+        let window = TestWindow.make(view.bounds.size, titled: true)
+        window.show(view)
+        return window
+    }
+
+    func show(_ view: LoomPlatformView) {
+        #if canImport(AppKit) && !LOOM_PORTABLE
+        contentView = view
+        #else
+        root.addSubview(view)
+        #endif
+    }
+
     func mouseEvent(_ kind: PlatformEventKind, at point: CGPoint, clicks: Int = 1, modifiers: PlatformModifierFlags = []) -> PlatformInputEvent {
         #if canImport(AppKit) && !LOOM_PORTABLE
         let type = NSEvent.EventType(rawValue: UInt(kind.mask.trailingZeroBitCount))!
@@ -77,7 +91,7 @@ public extension TestWindow {
             (view as? LoomView)?.click(at: CGPoint(x: to, y: mark.midY))
             #endif
             view.updateNow()
-            return ((view as? LoomView).map { $0.value(of: "query") != "" } ?? view.hasEnteredText) != clears ? nil : name
+            return (view.runtime.value(of: "query") != "") != clears ? nil : name
         }
         return [
             press("across the cross and its 4 points", clears: true) { mark, _ in (mark.minX - 3, mark.maxX + 3) },
@@ -91,12 +105,4 @@ public extension TestWindow {
             press("released beside the spinner", clears: false, loading: true) { mark, _ in (mark.midX, mark.maxX + 1) },
         ].compactMap { $0 }
     }
-}
-
-public extension LoomUIContext {
-    #if os(macOS)
-    var onLoomView: Self { var context = self; context.platform.directPage = "off"; return context }
-    #else
-    var onLoomView: Self { self }
-    #endif
 }

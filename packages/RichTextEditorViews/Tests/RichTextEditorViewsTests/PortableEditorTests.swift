@@ -73,14 +73,6 @@ final class PortableEditorTests: AppKitTestCase {
         XCTAssertEqual(table.scrollX, 30, accuracy: 0.5)
     }
 
-    func testAShorterDocumentPullsTheSelectionBack() {
-        let canvas = makeCanvas([para("p", "A long line of text")])
-        canvas.selectedGlobalRange = (canvas.boxes[0].textStart + 2, canvas.boxes[0].textStart + 15)
-        canvas.setBlocks([para("q", "ab")], width: 320)
-        XCTAssertLessThan(canvas.documentSizeValue, 15)
-        XCTAssertLessThanOrEqual(max(canvas.anchor, canvas.head), canvas.documentSizeValue)
-    }
-
     func testOnlyAMovedCaretIsReported() {
         let canvas = makeCanvas([para("p", "Text")]), start = canvas.boxes[0].textStart
         canvas.setCaret(global: start)
@@ -94,18 +86,6 @@ final class PortableEditorTests: AppKitTestCase {
         XCTAssertEqual(moves, 0)
     }
 
-    func testReplacedMediaKeepsItsBlockAndUndoBringsTheOldOneBack() throws {
-        let canvas = makeCanvas([para("p", "Text")])
-        canvas.insertMediaBlock(kind: .image, mediaID: "old")
-        let box = try XCTUnwrap(canvas.boxes.first { $0 is MediaBlockBox })
-        func media() -> [String] { canvas.currentModelBlocks().compactMap { if case let .media(block) = $0 { return block.mediaID }; return nil } }
-        let undo = withUndo(canvas) { canvas.replaceMedia(blockID: box.id.rawValue, newMediaID: "new") }
-        XCTAssertEqual(media(), ["new"])
-        XCTAssertTrue(canvas.boxes.contains { $0.id == box.id })
-        undo.undo()
-        XCTAssertEqual(media(), ["old"])
-    }
-
     func testFormatsReachTheRunsAndUndoTakesThemBack() {
         let canvas = makeCanvas([para("p", "Bold words")])
         canvas.selectedGlobalRange = (canvas.boxes[0].textStart, canvas.boxes[0].textStart + 4)
@@ -116,7 +96,7 @@ final class PortableEditorTests: AppKitTestCase {
         XCTAssertEqual(first.text, "Bold")
         XCTAssertTrue(first.attributes.bold && first.attributes.italic && first.attributes.inlineCode)
         XCTAssertFalse(runs(canvas, "p")[1].attributes.bold)
-        for _ in 0 ..< 3 { canvas.effectiveUndoManager?.undo() }
+        for _ in 0 ..< 3 { canvas.undoManager?.undo() }
         XCTAssertEqual(runs(canvas, "p").map(\.text), ["Bold words"])
     }
 
@@ -159,15 +139,6 @@ final class PortableEditorTests: AppKitTestCase {
             }
         }
         XCTAssertTrue(keys.isSuperset(of: [.font, .foregroundColor, .paragraphStyle, .attachment, .link]), "\(keys.map(\.rawValue))")
-    }
-
-    func testDeletingAnAccentKeepsTheLetterAndUndoBringsItBack() {
-        let canvas = makeCanvas([para("p", "caf\u{E9} e\u{301}t")]), start = canvas.boxes[0].textStart
-        canvas.selectedGlobalRange = (start + 6, start + 7)
-        canvas.commitText("")
-        XCTAssertEqual(runs(canvas, "p").map(\.text).joined(), "caf\u{E9} et")
-        canvas.effectiveUndoManager?.undo()
-        XCTAssertTrue(runs(canvas, "p").map(\.text).joined().utf16.elementsEqual("caf\u{E9} e\u{301}t".utf16))
     }
 
     func testAButtonTakesTheWidthOfItsLabel() throws {

@@ -15,7 +15,6 @@ import typedName from "telegram:typedName"
 import people from "telegram:people"
 import peers
 import ui
-import time
 import "telegram:refusals"
 
 state peerId = ""
@@ -34,7 +33,7 @@ state submitted = nil
 state unsaved = false from ui.unsaved(hasDraft())
 state button = ["loading": false]
 
-func hasDraft() = initialized && ([firstName, lastName] != opened || trim(note) != "" || (canSharePhone() && sharePhone))
+func hasDraft() = initialized && (typedName.person(firstName, lastName) != typedName.person(opened[0], opened[1]) || trim(note) != "" || (canSharePhone() && sharePhone))
 func phoneNumber() = candidate.phone ?? ""
 func hasPhone() = phoneNumber() != ""
 func canSharePhone() = chat != nil && chat.needPhoneException == true
@@ -75,17 +74,21 @@ on primary() {
         let name = typedName.person(firstName, lastName)
         if name.first == "" {
             ui.shake("firstName")
+            ui.focus("firstName")
         } else if !typedName.noteFits(note) {
             ui.shake("note")
+            ui.focus("note")
         } else {
             submitted = ["first": firstName, "last": lastName, "note": note]
             saving = true
             button = ["loading": true]
             var reply = nil
             let blankNote = trim(note) == ""
+            let limit = after(saveReplyTimeout / 1000) { ui.info(refusal("timeout")) }
             try {
-                reply = await race(contacts.add(peerId, name.first, name.last, phoneNumber(), blankNote ? "" : note, canSharePhone() && sharePhone, blankNote ? [] : noteEntities), time.sleep(saveReplyTimeout))
+                reply = await contacts.add(peerId, name.first, name.last, phoneNumber(), blankNote ? "" : note, canSharePhone() && sharePhone, blankNote ? [] : noteEntities)
             } catch err { reply = err }
+            limit.cancel()
             let outcome = saveReplyOutcome(reply)
             if outcome.saved {
                 ui.success(2)

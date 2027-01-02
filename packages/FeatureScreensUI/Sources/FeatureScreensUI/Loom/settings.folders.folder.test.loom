@@ -89,6 +89,26 @@ test "a colour without Premium asks to upgrade" {
     expectCall("folderEditor.edit", count: 0)
 }
 
+test "a folder save for one invite blocks competing saves until the host releases it" {
+    scenario("shared")
+    set(data: [...data, "changed": true, "creatingLink": false, "categoryPeers": [:], "excludePeerIds": [], "excludePeers": []])
+    handle("openLink", args: [data.inviteLinks[1].url])
+    handle("shareInvite")
+    handle("done")
+    expectCall("folderEditor.openInviteLink", count: 0)
+    expectCall("folderEditor.createInviteLink", count: 0)
+    expectCall("folderEditor.save", count: 0)
+    set(data: [...data, "linkSaving": nil])
+    handle("openLink", args: [data.inviteLinks[0].url])
+    expectCall("folderEditor.openInviteLink", count: 1)
+    set(data: [...data, "creatingLink": true])
+    handle("done")
+    expectCall("folderEditor.save", count: 0)
+    set(data: [...data, "creatingLink": false])
+    handle("done")
+    expectCall("folderEditor.save", count: 1)
+}
+
 test "a shared folder has no excluded chats section" {
     scenario("shared")
     expect(!element("addExclude").exists)
@@ -260,6 +280,22 @@ test "both creating and sharing require a visible folder name within the field l
     expectCall("folderEditor.createInviteLink", count: 1)
 }
 
+test "opening an existing invite cannot save a blank folder name or an empty folder" {
+    scenario("shared")
+    set(data: [...data, "changed": true, "creatingLink": false, "linkSaving": nil, "categoryPeers": [:], "includePeerCount": 1], title: "   ")
+    handle("openLink", args: [data.inviteLinks[0].url])
+    expectCall("folderEditor.openInviteLink", count: 0)
+    expectCall("ui.focus", args: ["name"], count: 1)
+    set(title: "Team", data: [...data, "includePeerCount": 0])
+    handle("openLink", args: [data.inviteLinks[0].url])
+    expectCall("folderEditor.openInviteLink", count: 0)
+    expectCall("ui.shake", args: ["addInclude"], count: 1)
+    set(data: [...data, "includePeerCount": 1])
+    handle("openLink", args: [data.inviteLinks[0].url])
+    expectCall("folderEditor.openInviteLink", args: ["inviteError", "https://t.me/addlist/AbCd"], count: 1)
+    expectCall("folderEditor.createInviteLink", count: 0)
+}
+
 test "a refused name is scrolled back into view" {
     scenario("many")
     set(title: "")
@@ -343,22 +379,166 @@ test "Remove looks the same for included and excluded chats" {
     expectCall("ui.menu", args: ["peerMenuPicked", [["title": "Remove", "id": ["exclude", "201"], "icon": "menu_delete", "destructive": true]]], count: 1)
 }
 
-test "Create of a folder that gets no answer gives the button back after 30 seconds" {
+test "Create waits for the first answer even after the connection warning" {
     scenario("slowReply")
     set(data: [...data, "isNew": true, "changed": true], title: "Weekend")
     handle("done")
     advance(29999)
     expect(saving && doneBar.loading)
     advance(1)
-    expect(!saving && !doneBar.loading && doneBar.enabled && hasDraft() && title == "Weekend")
+    expect(saving && doneBar.loading && hasDraft() && title == "Weekend")
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
-    handle("done")
-    expectCall("folderEditor.save", count: 2)
+    handle("primary")
+    handle("submit", args: ["name"])
+    expectCall("folderEditor.save", count: 1)
     advance(15000)
-    expectCall("ui.done", count: 0)
+    expectCall("ui.done", count: 1)
+    expect(!hasDraft())
+}
+
+test "a refused creation can be tried again and leaves no connection warning" {
+    scenario("refused")
+    set(data: [...data, "isNew": true, "changed": true], title: "Weekend")
+    handle("primary")
+    advance(500)
+    expect(!saving && !doneBar.loading && hasDraft() && title == "Weekend")
+    handle("primary")
+    expectCall("folderEditor.save", count: 2)
+    advance(30000)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 0)
 }
 
 test "the name's emoji button opens the picker at itself" {
     tap("name.emoji")
     expectCall("ui.insertEmoji", args: ["name", "name.emoji", true], count: 1)
+}
+
+test "Remove from Included cannot delete an exclusion added on another device" {
+    set(data: [...data, "ready": true, "isNew": false, "includePeers": [["id": "101", "title": "Jo"]], "includePeerCount": 1, "excludePeers": [], "excludePeerIds": []])
+    handle("peerMenu", args: ["include", "101"])
+    set(data: [...data, "includePeers": [], "includePeerCount": 0, "excludePeers": [["id": "101", "title": "Jo"]], "excludePeerIds": ["101"]])
+    handle("change", args: ["data"])
+    handle("peerMenuPicked", args: [["include", "101"]])
+    expectCall("folderEditor.edit", args: [["removed": "101"]], count: 0)
+}
+
+test "a link deletion that gets no answer unlocks the other links after 30 seconds" {
+    set(data: [...data, "inviteLinks": [["url": "https://t.me/addlist/a", "title": "Team", "chatCount": 2, "revoked": false], ["url": "https://t.me/addlist/b", "title": "Work", "chatCount": 3, "revoked": false], ["url": "https://t.me/addlist/c", "title": "Home", "chatCount": 1, "revoked": false]]])
+    handle("linkMenu", args: [["delete", "https://t.me/addlist/a"]])
+    handle("deleteLinkConfirmed")
+    advance(29999)
+    expect(linkDeletionPending)
+    advance(1)
+    expect(!linkDeletionPending)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("linkMenu", args: [["delete", "https://t.me/addlist/b"]])
+    handle("deleteLinkConfirmed")
+    expectCall("folderEditor.deleteLink", count: 2)
+}
+
+test "a link deletion answered in time shows no connection message" {
+    set(data: [...data, "inviteLinks": [["url": "https://t.me/addlist/a", "title": "Team", "chatCount": 2, "revoked": false], ["url": "https://t.me/addlist/b", "title": "Work", "chatCount": 3, "revoked": false], ["url": "https://t.me/addlist/c", "title": "Home", "chatCount": 1, "revoked": false]]])
+    handle("linkMenu", args: [["delete", "https://t.me/addlist/a"]])
+    handle("deleteLinkConfirmed")
+    advance(29999)
+    handle("deleteLinkResult", args: [true])
+    expect(!linkDeletionPending)
+    advance(30000)
+    expectCall("ui.info", count: 0)
+}
+
+test "the second deletion is done at once when the first never answers" {
+    set(data: [...data, "inviteLinks": [["url": "https://t.me/addlist/a", "title": "Team", "chatCount": 2, "revoked": false], ["url": "https://t.me/addlist/b", "title": "Work", "chatCount": 3, "revoked": false], ["url": "https://t.me/addlist/c", "title": "Home", "chatCount": 1, "revoked": false]]])
+    handle("linkMenu", args: [["delete", "https://t.me/addlist/a"]])
+    handle("deleteLinkConfirmed")
+    advance(30000)
+    handle("linkMenu", args: [["delete", "https://t.me/addlist/b"]])
+    handle("deleteLinkConfirmed")
+    handle("deleteLinkResult", args: [true])
+    expect(!linkDeletionPending)
+    advance(30000)
+    expectCall("ui.info", count: 1)
+    handle("linkMenu", args: [["delete", "https://t.me/addlist/c"]])
+    handle("deleteLinkConfirmed")
+    handle("deleteLinkResult", args: [true])
+    expect(!linkDeletionPending)
+    advance(30000)
+    expectCall("ui.info", count: 1)
+}
+
+test "two answers after the limit, a success then a success, leave no link locked" {
+    set(data: [...data, "inviteLinks": [["url": "https://t.me/addlist/a", "title": "Team", "chatCount": 2, "revoked": false], ["url": "https://t.me/addlist/b", "title": "Work", "chatCount": 3, "revoked": false], ["url": "https://t.me/addlist/c", "title": "Home", "chatCount": 1, "revoked": false]]])
+    handle("linkMenu", args: [["delete", "https://t.me/addlist/a"]])
+    handle("deleteLinkConfirmed")
+    advance(30000)
+    handle("linkMenu", args: [["delete", "https://t.me/addlist/b"]])
+    handle("deleteLinkConfirmed")
+    handle("deleteLinkResult", args: [true])
+    expect(!linkDeletionPending)
+    handle("deleteLinkResult", args: [true])
+    expect(!linkDeletionPending)
+    advance(30000)
+    expectCall("ui.info", count: 1)
+}
+
+test "two answers after the limit, a success then a failure, leave no link locked" {
+    set(data: [...data, "inviteLinks": [["url": "https://t.me/addlist/a", "title": "Team", "chatCount": 2, "revoked": false], ["url": "https://t.me/addlist/b", "title": "Work", "chatCount": 3, "revoked": false], ["url": "https://t.me/addlist/c", "title": "Home", "chatCount": 1, "revoked": false]]])
+    handle("linkMenu", args: [["delete", "https://t.me/addlist/a"]])
+    handle("deleteLinkConfirmed")
+    advance(30000)
+    handle("linkMenu", args: [["delete", "https://t.me/addlist/b"]])
+    handle("deleteLinkConfirmed")
+    handle("deleteLinkResult", args: [true])
+    expect(!linkDeletionPending)
+    handle("deleteLinkResult", args: [false])
+    expect(!linkDeletionPending)
+    advance(30000)
+    expectCall("ui.info", count: 2)
+}
+
+test "two answers after the limit, a failure then a success, leave no link locked" {
+    set(data: [...data, "inviteLinks": [["url": "https://t.me/addlist/a", "title": "Team", "chatCount": 2, "revoked": false], ["url": "https://t.me/addlist/b", "title": "Work", "chatCount": 3, "revoked": false], ["url": "https://t.me/addlist/c", "title": "Home", "chatCount": 1, "revoked": false]]])
+    handle("linkMenu", args: [["delete", "https://t.me/addlist/a"]])
+    handle("deleteLinkConfirmed")
+    advance(30000)
+    handle("linkMenu", args: [["delete", "https://t.me/addlist/b"]])
+    handle("deleteLinkConfirmed")
+    handle("deleteLinkResult", args: [false])
+    expect(!linkDeletionPending)
+    handle("deleteLinkResult", args: [true])
+    expect(!linkDeletionPending)
+    advance(30000)
+    expectCall("ui.info", count: 2)
+}
+
+test "two answers after the limit, a failure then a failure, leave no link locked" {
+    set(data: [...data, "inviteLinks": [["url": "https://t.me/addlist/a", "title": "Team", "chatCount": 2, "revoked": false], ["url": "https://t.me/addlist/b", "title": "Work", "chatCount": 3, "revoked": false], ["url": "https://t.me/addlist/c", "title": "Home", "chatCount": 1, "revoked": false]]])
+    handle("linkMenu", args: [["delete", "https://t.me/addlist/a"]])
+    handle("deleteLinkConfirmed")
+    advance(30000)
+    handle("linkMenu", args: [["delete", "https://t.me/addlist/b"]])
+    handle("deleteLinkConfirmed")
+    handle("deleteLinkResult", args: [false])
+    expect(!linkDeletionPending)
+    handle("deleteLinkResult", args: [false])
+    expect(!linkDeletionPending)
+    advance(30000)
+    expectCall("ui.info", count: 3)
+}
+
+test "a refused Done or Share moves the keyboard to the folder name" {
+    scenario("new")
+    set(title: "  ")
+    handle("done")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("ui.focus", args: ["name"], count: 1)
+    set(data: [...data, "includePeerCount": 1])
+    tap("shareInvite")
+    expectCall("ui.shake", args: ["name"], count: 2)
+    expectCall("ui.focus", args: ["name"], count: 2)
+}
+
+test "settings use the named theme icon or the supplied image" {
+    expect(settingsIcon(["iconName": "Icon_Sidebar_Channel"]) == "theme:Icon_Sidebar_Channel:grayIcon")
+    expect(settingsIcon(["icon": "folders:icon:0:0"]) == "folders:icon:0:0")
 }

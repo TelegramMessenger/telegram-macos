@@ -43,7 +43,7 @@ state unsaved = false from ui.unsaved(hasDraft())
 
 func isTon() = currency == "TON"
 func terms() = [currency, stars, starsNanos, nanotons, date]
-func hasDraft() = !submitted && opened != nil && opened != terms()
+func hasDraft() = !submitted && opened != nil && (fractional || opened != terms())
 func dateLabel(seconds) {
     let parts = dateParts(seconds)
     return l10n("Time.PreciseMediumDate_m\(parts.month)", str(parts.day), shortTime(parts.hour, parts.minute))
@@ -157,14 +157,17 @@ on discarded() { ui.done() }
 on primary() {
     if fractional {
         ui.shake("price")
-    } else if changedPrice && amount() < minimum() && !isFree() {
+        ui.focus("price")
+    } else if changedPrice && !isFree() && (amount() < minimum() || amount() > maximum()) {
+        let corrected = amount() < minimum() ? minimum() : maximum()
         if isTon() {
-            nanotons = minimum()
+            nanotons = corrected
         } else {
-            stars = minimum()
+            stars = corrected
         }
         emit("refresh")
         ui.shake("price")
+        ui.focus("price")
     } else if !submitted && channel != nil && balance() != nil {
         if insufficient() {
             if isTon() {

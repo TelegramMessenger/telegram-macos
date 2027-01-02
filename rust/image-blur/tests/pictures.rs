@@ -39,13 +39,15 @@ fn a_large_picture_split_between_threads_equals_a_direct_convolution() {
 
 #[test]
 fn radii_and_sizes_that_swift_refuses_are_refused() {
-    for radius in [f64::NAN, f64::INFINITY, 4_294_967_296.0] {
+    for radius in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 4_294_967_296.0] {
         assert_eq!(Plan::new(radius, 1), None);
     }
     assert_eq!(Plan::new(0.0, -1), None);
     let plan = |radius| Plan::new(radius, 1).map(|plan| (plan.box_size(), plan.is_identity()));
     assert_eq!(plan(-3.0), Some((1, true)));
     assert_eq!(plan(1.9), Some((1, true)));
+    assert_eq!(plan(7.9), Some((7, false)));
+    assert_eq!(plan(8.9), Some((9, false)));
     assert_eq!(plan(70.9), Some((71, false)));
     let mut pixels = [9; 16];
     let huge = Plan::new(268_435_457.0, 1).expect("a plan");
@@ -76,30 +78,31 @@ fn short_rows_and_partial_blocks_match_a_direct_average() {
     }
 }
 
+fn reference(pixels: &[u8], w: usize, h: usize, row: usize, size: usize) -> Vec<u8> {
+    let half = size / 2;
+    let mut sums = vec![0u64; row * h];
+    for y in 0..h {
+        for x in 0..w * 4 {
+            sums[y * row + x] =
+                (y..y + size).map(|i| u64::from(pixels[i.saturating_sub(half).min(h - 1) * row + x])).sum();
+        }
+    }
+    let mut output = pixels.to_vec();
+    let area = (size * size) as u64;
+    for y in 0..h {
+        for x in 0..w {
+            for channel in 0..4 {
+                let sum: u64 =
+                    (x..x + size).map(|i| sums[y * row + i.saturating_sub(half).min(w - 1) * 4 + channel]).sum();
+                output[y * row + x * 4 + channel] = ((sum + area / 2) / area) as u8;
+            }
+        }
+    }
+    output
+}
+
 #[test]
 fn repeated_passes_preserve_row_padding_and_match_edge_extension() {
-    fn reference(pixels: &[u8], w: usize, h: usize, row: usize, size: usize) -> Vec<u8> {
-        let half = size / 2;
-        let mut sums = vec![0u64; row * h];
-        for y in 0..h {
-            for x in 0..w * 4 {
-                sums[y * row + x] =
-                    (y..y + size).map(|i| u64::from(pixels[i.saturating_sub(half).min(h - 1) * row + x])).sum();
-            }
-        }
-        let mut output = pixels.to_vec();
-        let area = (size * size) as u64;
-        for y in 0..h {
-            for x in 0..w {
-                for channel in 0..4 {
-                    let sum: u64 =
-                        (x..x + size).map(|i| sums[y * row + i.saturating_sub(half).min(w - 1) * 4 + channel]).sum();
-                    output[y * row + x * 4 + channel] = ((sum + area / 2) / area) as u8;
-                }
-            }
-        }
-        output
-    }
     for (w, h) in [(1, 1), (1, 4), (7, 2), (6, 9), (19, 17), (1, 13), (13, 1), (2, 2), (17, 19), (70, 9), (9, 70)] {
         for padding in [0, 3, 4, 8] {
             let row = w * 4 + padding;
@@ -120,4 +123,61 @@ fn repeated_passes_preserve_row_padding_and_match_edge_extension() {
     assert!(Plan::new(1_000_001., 1).unwrap().apply(&mut pixel, 1, 1, 4));
     assert_eq!(pixel, [0, 1, 2, 255]);
     assert!(!Plan::new(3., 1).unwrap().apply(&mut pixel, usize::MAX, 1, 4));
+}
+
+#[test]
+fn multi_pass_plans_match_repeated_reference_passes() {
+    for (w, h, padding, trailing) in [(130, 19, 0, 0), (19, 17, 4, 0), (17, 13, 3, 5), (4, 3, 0, 0)] {
+        let row = w * 4 + padding;
+        let source: Vec<u8> = (0..row * h + trailing).map(|i| (i * 131 + i / 7) as u8).collect();
+        for size in [3, 15, 63, 65, 255, 1025] {
+            let mut expected = source.clone();
+            for iterations in 1..=3 {
+                expected = reference(&expected, w, h, row, size);
+                let mut pixels = source.clone();
+                assert!(Plan::new(size as f64, iterations).unwrap().apply(&mut pixels, w, h, row));
+                assert_eq!(pixels, expected, "{w}x{h}, padding {padding}, box {size}, iterations {iterations}");
+            }
+        }
+    }
+}
+
+#[test]
+fn one_pass_with_box_size_15() {
+    let plan = Plan::new(15.0, 1).unwrap();
+    let mut pixels = [0, 17, 120, 255, 255, 31, 43, 9, 213, 74];
+    assert_eq!(plan.box_size(), 15);
+    assert!(!plan.is_identity());
+    assert!(plan.apply(&mut pixels, 2, 1, 10));
+    assert_eq!(pixels, [119, 24, 84, 140, 136, 24, 79, 124, 213, 74]);
+}
+
+#[test]
+fn three_passes_with_radius_70_round_each_pass() {
+    let plan = Plan::new(70.0, 3).unwrap();
+    let mut pixels = [
+        5, 17, 120, 255, 225, 31, 43, 9, 98, 255, 9, 223, 201, 200, 220, 10, 189, 182, 77, 190, 67, 186, 0, 67, 140, 53,
+    ];
+    assert_eq!(plan.box_size(), 71);
+    assert!(!plan.is_identity());
+    assert!(plan.apply(&mut pixels, 3, 2, 13));
+    assert_eq!(
+        pixels,
+        [
+            123, 122, 53, 200, 123, 122, 53, 200, 123, 122, 52, 199, 201, 123, 122, 53, 200, 123, 122, 52, 199, 123,
+            122, 52, 199, 53,
+        ]
+    );
+}
+
+#[test]
+fn identity_preserves_pixels_and_padding() {
+    let source = [0, 17, 120, 255, 255, 31, 43, 9, 213];
+    for (radius, iterations) in [(-2.0, 3), (0.0, 3), (0.9, 3), (1.0, 3), (70.0, 0)] {
+        let plan = Plan::new(radius, iterations).unwrap();
+        let mut pixels = source;
+        assert!(plan.is_identity());
+        assert!(plan.apply(&mut pixels, 2, 1, 9));
+        assert_eq!(pixels, source);
+    }
 }

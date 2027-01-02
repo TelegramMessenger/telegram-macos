@@ -11,6 +11,22 @@ fn a_link_on_the_next_line_starts_after_the_break() {
 }
 
 #[test]
+fn a_link_inside_styled_text_does_not_take_the_break_above_it() {
+    for (style, tag) in [(Bold, "b"), (Italic, "i"), (Underline, "u"), (Strikethrough, "s")] {
+        for breaks in 0..=3 {
+            let text = format!("📚 Docs{}Open", "\n".repeat(breaks));
+            let end = text.encode_utf16().count() as isize;
+            let result = copy(&text, &[(0..end, style), (end - 4..end, Link("https://example.org"))]);
+            let expected = format!(
+                r#"<{tag}>📚 Docs{}</{tag}><a href="https://example.org"><{tag}>Open</{tag}></a>"#,
+                "<br>".repeat(breaks)
+            );
+            assert!(result.html.contains(&expected), "{}", result.html);
+        }
+    }
+}
+
+#[test]
 fn links_in_a_quote_do_not_take_the_preceding_line_break() {
     for separator in ["\n", "\r\n"] {
         let heading = "📚 מקורות";
@@ -26,6 +42,17 @@ fn links_in_a_quote_do_not_take_the_preceding_line_break() {
             result.html,
             format!(r#"<meta charset="utf-8"><blockquote style="white-space:pre-wrap">{heading}<br><a href="https://example.org/docs">Docs</a><br><a href="https://example.org/news">News</a></blockquote>"#)
         );
+    }
+}
+
+#[test]
+fn a_blank_line_in_a_quote_stays_outside_the_link_below_it() {
+    for breaks in 1..=3 {
+        let text = format!("Agenda{}Docs", "\r\n".repeat(breaks));
+        let end = text.encode_utf16().count() as isize;
+        let result = copy(&text, &[(0..end, Quote), (end - 4..end, Link("https://example.org"))]);
+        let expected = format!(r#"Agenda{}<a href="https://example.org">Docs</a>"#, "<br>".repeat(breaks));
+        assert!(result.html.contains(&expected), "{}", result.html);
     }
 }
 

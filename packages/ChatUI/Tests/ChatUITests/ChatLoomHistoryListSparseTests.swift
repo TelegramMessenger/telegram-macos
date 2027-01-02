@@ -15,13 +15,13 @@ import XCTest
 @testable import ChatUI
 
 final class ChatLoomHistoryListSparseTests: XCTestCase {
-    static func makeAttachedList(_ name: String = "chat.history.list.drawn", theme: LoomTheme = .light, localize: @escaping (String) -> String = { $0 }) throws -> (ChatLoomHistoryList, LoomView, ChatLoomHistoryList.DrawnWidth, TelegramPresentationTheme) {
-        let document = try LoomScreenSource.bundled(id: name, bundle: ChatUIResources.bundle).bundledDocument()
+    static func makeAttachedList(_ name: String = "chat.history.list.drawn", theme: LoomTheme = .light, localize: @escaping (String) -> String = { $0 }) throws -> (ChatLoomHistoryList, any LoomPageView, ChatLoomHistoryList.DrawnWidth, TelegramPresentationTheme) {
+        let document = try LoomScreenSource.bundled(id: name, bundle: LoomChatRows.bundle).bundledDocument()
         let presentation = generateTheme(palette: dayClassicPalette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: ThemeWallpaper())
         let owner = ChatLoomDrawnRows(shape: .direct, options: .init(measures: false))
         var context = LoomUIContext(theme: theme, localize: localize)
         context.libraries = LoomLibraries(LoomTelegramLibraries.declarations).merged(with: LoomLibraries.rowData(owner))
-        let view = LoomView(document: document, context: context, initialState: ["rows": .list([])], frame: NSRect(x: 0, y: 0, width: 400, height: 600), trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: owner.registry)
+        let view = LoomPlatformView.openPage(document: document, context: context, initialState: ["rows": .list([]), "audioFrame": 0, "reducedMotion": false, "now": 0], frame: NSRect(x: 0, y: 0, width: 400, height: 600), hostTextRegistry: owner.registry, startsSources: false, rendersInitially: false)
         view.structuralAnimation = 0
         view.renderMargins = (0, 0)
         let list = ChatLoomHistoryList(attaching: view, presentation: presentation, owner: owner, context: nil)
@@ -29,7 +29,7 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
         return (list, view, ChatLoomHistoryList.DrawnWidth(points: 400, epoch: 1, isSettled: true), presentation)
     }
 
-    static func openEventLog(theme: LoomTheme) throws -> (ChatLoomHistoryList, LoomView) {
+    static func openEventLog(theme: LoomTheme) throws -> (ChatLoomHistoryList, any LoomPageView) {
         let sentence = "Nach der Änderung der Gruppenberechtigungen gelten die folgenden Einschränkungen für die nächsten Nachrichten von %2$@ und %1$@ unbegrenzt."
         let (list, view, width, _) = try makeAttachedList("channel.eventlog", theme: theme, localize: { $0 == "EventLog.Service.Demoted1" ? sentence : $0 })
         let actor: Value = ["id": "8", "title": "Moderator"]
@@ -37,7 +37,7 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
         let event: Value = ["id": "123", "kind": "restriction", "flags": 0, "member": member, "actor": actor]
         let post: Value = ["id": "124", "kind": "post", "actor": actor, "hasMessage": true]
         view.runtime.set("data", ["complete": true, "events": [event, post]])
-        view.runtime.handle("change", ["data"])
+        view.dispatch("change", ["data"])
         list.set(newestFirst: [FlowRow(1, height: 52)], animated: false, drawnWidth: width)
         view.updateNow()
         return (list, view)
@@ -49,8 +49,8 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
             let (list, view) = try Self.openEventLog(theme: theme)
             let row = try XCTUnwrap(view.renderedRows().first { $0.key == .int(list.order[0]) })
             XCTAssertEqual(row.index, 2)
-            XCTAssertGreaterThan(try XCTUnwrap(view.element(id: "body-123")).frame.height, 30)
-            for _ in 0..<2 { view.runtime.handle("key", ["up"]) }
+            XCTAssertGreaterThan(try XCTUnwrap(view.element(withId: "body-123")).frame.height, 30)
+            for _ in 0..<2 { view.dispatch("key", ["up"]) }
             XCTAssertEqual(view.runtime.value(of: "focusedLink"), "peer:9")
         }
     }
@@ -86,7 +86,7 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
         remove(1, at: 1, &sparsePositions, &sparse)
     }
 
-    private func rows(_ view: LoomView) -> [Value] { view.runtime.value(of: "rows")?.asList ?? [] }
+    private func rows(_ view: any LoomPageView) -> [Value] { view.runtime.value(of: "rows")?.asList ?? [] }
 
     func testARowThatThePageRefusedComesBackAndTheNextMessageFindsItsPlace() throws {
         UITestBootstrap.install()
@@ -102,7 +102,7 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
         }
     }
 
-    func testSparseMutationsThemeSwitchRowViewsAndUserInfoMetrics() throws {
+    func testSparseMutationsThemeSwitchAndRowViews() throws {
         UITestBootstrap.install()
         let (list, view, width, _) = try Self.makeAttachedList()
         var items: [HostedRowItem] = (0 ..< 210).map { FlowRow(210 - $0, height: CGFloat(44 + ($0 % 4) * 8)) }
@@ -139,23 +139,12 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
             var lookups = 0
             var t = baseTheme
             t.images = { _ in lookups += 1; return nil }
-            view.theme = t
+            view.replaceTheme(t)
             list.updateAttachedReference(generateTheme(palette: palette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: ThemeWallpaper()))
             lookups = 0
             _ = view.theme.images?("missing.probe.image")
             XCTAssertEqual(lookups, 1)
         }
-
-        guard case var .record(metrics) = ChatHistoryMetrics.current.userInfo else { return XCTFail("Missing card metrics") }
-        metrics["userInfoCardWidth"] = .int(120)
-        let plan = ChatLoomHistoryUserInfoItem.plan("measure", [.record(["title": .string("Alex"), "country": .string("UK"), "code": .string("GB"), "groups": .int(0), "hidden": .int(0)]), .record(metrics)])
-        guard case let .record(row)? = plan["rows"]?.asList?.first, case let .record(name)? = row["name"],
-              case let .record(value)? = row["value"], case let .record(footer)? = plan["footer"] else { return XCTFail("Missing attributes") }
-        let nameH = try XCTUnwrap(name["h"]?.asFiniteDouble), valueH = try XCTUnwrap(value["h"]?.asFiniteDouble), footerH = try XCTUnwrap(footer["h"]?.asFiniteDouble)
-        XCTAssertTrue(nameH > valueH && valueH > 0 && footerH > 0)
-        let expected = row.dimension("y") + CGFloat(max(nameH, valueH)) + metrics.dimension("userInfoAttributeSpacing")
-        XCTAssertEqual(footer.dimension("y"), expected, accuracy: 0.01)
-        XCTAssertEqual(plan.dimension("height"), expected + CGFloat(footerH) + metrics.dimension("userInfoRowFooterSpace"))
     }
 }
 

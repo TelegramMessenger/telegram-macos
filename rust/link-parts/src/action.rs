@@ -32,7 +32,7 @@ const KEYS: [&str; 12] = [
 ];
 
 pub(crate) fn draft(value: &str) -> Action {
-    let text = decoded(value);
+    let text = if value.contains("://") { value.to_owned() } else { decoded(value) };
     Action::Draft(if after(&text, "@").is_some() { format!(" {text}") } else { text })
 }
 

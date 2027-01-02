@@ -158,5 +158,54 @@ test "a file or voice attachment row reads its name after the forward source" {
     handle("describeAttachment", args: [["file": false, "fileName": "x", "forwardedFrom": ""]])
     expect(state("attachmentLabel") == "Forwarded from: . voice message")
     handle("describeAttachment", args: [["file": true, "fileName": "", "forwardedFrom": "Alice"]])
-    expect(state("attachmentLabel") == "Forwarded from: Alice. ")
+    expect(state("attachmentLabel") == "Forwarded from: Alice. " + l10n("VoiceOver.Chat.Unknown"))
+    handle("describeAttachment", args: [["file": true, "fileName": "  ", "forwardedFrom": nil]])
+    expect(state("attachmentLabel") == l10n("VoiceOver.Chat.Unknown"))
+}
+
+test "Dated messages read the author and replace a concealed word" {
+    handle("describe", args: [["kind": ["type": "text", "text": "Hello"], "author": "Bob", "incoming": true,
+        "timestamp": 1791626400 - dateParts(1791626400).tzOffset]])
+    expect(spoken.label == "Bob" && spoken.help == nil)
+    expect(spoken.value == "Hello\nOct 10, 2026 at " + shortTime(10, 0))
+    handle("describe", args: [["kind": ["type": "text", "text": "Winner: ￼"], "author": "Bob", "incoming": true,
+        "timestamp": 1791626400 - dateParts(1791626400).tzOffset]])
+    expect(spoken.value == "Winner: Spoiler\nOct 10, 2026 at " + shortTime(10, 0))
+}
+
+test "Dated messages place delivery after the date and replace it when scheduled until online" {
+    handle("describe", args: [["kind": ["type": "text", "text": "Hi"], "incoming": false, "author": "Bob",
+        "timestamp": 1791626400 - dateParts(1791626400).tzOffset, "status": "sent", "read": true]])
+    expect(spoken.value == "Hi\nOct 10, 2026 at " + shortTime(10, 0) + "\nSeen by recipient")
+    handle("describe", args: [["kind": ["type": "photo"], "incoming": true, "untilOnline": true,
+        "timestamp": 1791626400 - dateParts(1791626400).tzOffset]])
+    expect(spoken.value == "Scheduled until online")
+}
+
+test "Dated messages announce voice duration, play state and hint" {
+    handle("describe", args: [["kind": ["type": "voice", "duration": 65], "incoming": false, "author": "Bob",
+        "timestamp": 1791626400 - dateParts(1791626400).tzOffset, "status": "sent", "read": true, "played": false]])
+    expect(spoken.label == "Your voice message")
+    expect(spoken.value == "Duration: 1 minute, 5 seconds\nOct 10, 2026 at " + shortTime(10, 0)
+        + "\nSeen by recipient, Not played by recipient")
+    expect(spoken.help == "Press to play")
+}
+
+test "Dated messages keep poll results, file size, reply prefixes and selection in order" {
+    handle("describe", args: [["kind": ["type": "poll", "question": "Lunch?", "anonymous": true, "quiz": false,
+        "options": [["text": "Yes", "selected": true, "percent": 75], ["text": "No", "selected": false, "percent": 25]],
+        "votes": 4, "closed": true], "incoming": true, "author": "Bob", "timestamp": 1791626400 - dateParts(1791626400).tzOffset]])
+    expect(spoken.label == "Anonymous poll")
+    expect(spoken.value == "Title: Lunch?. 2 options: Yes, selected, 75%, No, 25%. 4 votes. Final results\nOct 10, 2026 at " + shortTime(10, 0))
+    handle("describe", args: [["kind": ["type": "file", "name": "report.pdf", "size": 2048000],
+        "incoming": true, "author": "Bob", "timestamp": 1791626400 - dateParts(1791626400).tzOffset]])
+    expect(spoken.value == "report.pdf. Size: 2.0 MB\nOct 10, 2026 at " + shortTime(10, 0))
+    handle("describe", args: [["kind": ["type": "text", "text": "Here"], "incoming": true, "author": "Bob",
+        "reply": ["author": "Alice", "incoming": true, "text": "Where?"], "forward": ["name": "News"],
+        "timestamp": 1791626400 - dateParts(1791626400).tzOffset]])
+    expect(spoken.label == "Forwarded from: News. Reply to message from: Alice. Bob")
+    expect(spoken.value == "Here\nOct 10, 2026 at " + shortTime(10, 0) + "\nIn reply to message: Where?")
+    handle("describe", args: [["kind": ["type": "voice", "duration": 5], "selected": true, "incoming": true,
+        "author": "Bob", "timestamp": 1791626400 - dateParts(1791626400).tzOffset]])
+    expect(spoken.value == "Selected\nDuration: 5 seconds\nOct 10, 2026 at " + shortTime(10, 0))
 }

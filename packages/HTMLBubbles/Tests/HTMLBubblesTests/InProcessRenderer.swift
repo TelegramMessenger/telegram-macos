@@ -24,10 +24,6 @@ extension LiteHTMLWidgetRenderer: TwidgetRendering {
         set {}
     }
 
-    public var stats: (frames: Int, update: Double, draw: Double, composited: Int) {
-        return (layoutCount, layoutMilliseconds, drawMilliseconds, compositedCount)
-    }
-
     public func captureSnapshot() -> (snapshot: AnyObject, bytes: Int)? {
         return snapshot().flatMap { HTMLTwidgetSnapshot.capture($0) }
     }

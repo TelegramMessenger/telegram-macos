@@ -21,7 +21,8 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     public let walletContext: WalletContext
     let collectables: WalletCollectablesStage
     let gramTip: WalletHomeGramTip
-    private(set) var media: WalletHomeLoomMedia!
+    private let cardSession = WalletCardSession()
+    private var grid: WalletCollectablesGrid!
     let avatars: any LoomPeerAvatarSource
     weak var modal: LoomScreenModal?
     private weak var screen: LoomScreenController?
@@ -56,13 +57,17 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         let images = LoomImagePipeline()
         self.avatars = LoomPeerAvatars.make(account: context.account, fallback: images)
         self.state = WalletHomeState()
-        self.media = WalletHomeLoomMedia(context: context, stage: collectables, host: { [weak self] in self?.modal?.screen.platformView }, transferControl: { [flights] in flights.rowControl($0, $1) }, receive: { [weak self] source in
-            self?.openReceive(source)
-        }, openCollectible: { [weak self] collectible, action in
-            self?.openCollectible(collectible, action: action)
-        })
+        grid = WalletCollectablesGrid(home: self)
+        cardSession.receive = { [weak self, weak cardSession] in
+            self?.openReceive(.region { [weak cardSession] in
+                cardSession?.view.map { .init(view: $0, rect: $0.bounds) }
+            })
+        }
+        cardSession.show(balance: nil, fiatRates: .null, name: "", address: "")
+        collectables.attach(card: cardSession)
+        collectables.attach(grid: grid)
         let loomUI = (context as? LoomUIContextProviding)?.loomUI
-        flights.scene = { [weak context] (element: any LoomMediaSlot) -> PremiumScene? in
+        flights.scene = { [weak context] (element: LoomMediaSlot) -> PremiumScene? in
             guard let context, let loomUI else { return nil }
             return PremiumScene("diamond", document: "diamond", element: element, environment: loomUI, account: context)
         }
@@ -71,7 +76,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
             return nil
         }
         WalletCollectibleImages.register(images, context: context, item: { [weak self] address in
-            self?.media.grid.items[address] ?? self?.state.walletState?.transactions.items.lazy.compactMap(\.collectible).first { $0.address == address }.map(walletTransactionDisplayCollectible)
+            self?.grid.items[address] ?? self?.state.walletState?.transactions.items.lazy.compactMap(\.collectible).first { $0.address == address }.map(walletTransactionDisplayCollectible)
         })
         collectables.limitReached = { [weak self] in
             self?.notify("saveCardFailed")
@@ -117,7 +122,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         actionsDisposable.dispose()
         gramTip.invalidate()
         screen?.onScroll = nil
-        media.grid.close()
+        grid.close()
         collectables.invalidate()
         flights.invalidate()
     }
@@ -133,7 +138,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
 
     private func publish() {
         updateAvatars()
-        media.grid.update(state.walletState?.collectibles.items ?? [])
+        grid.update(state.walletState?.collectibles.items ?? [])
         publisher.send(.null)
         collectables.update(state: state.walletState ?? walletContext.stateValue)
         DispatchQueue.main.async { [weak self] in
@@ -142,7 +147,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     }
 
     func subscribe(_ update: @escaping () -> Void) -> () -> Void {
-        media.grid.update(state.walletState?.collectibles.items ?? [])
+        grid.update(state.walletState?.collectibles.items ?? [])
         return publisher.subscribe(initial: .null) { _ in update() }
     }
 
@@ -150,7 +155,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         guard let modal = screen.hostModal else { return invalidate() }
         self.modal = modal
         modal.onDeinit = invalidate
-        if let analytics, let lifetime { modal.attachWalletAnalytics(analytics, presentation: lifetime) }
+        if let analytics, let lifetime { modal.adoptAnalyticsPresentation(analytics, presentation: lifetime) }
         screen.onEvent = { [weak self] event, arguments in
             switch event {
             case "homeOpening": self?.willAppear()
@@ -166,7 +171,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         if let view = call.origin as? any LoomPageView {
             gramTip.attach(view)
             flights.home = view
-            media.cardSession.install(in: view)
+            cardSession.install(in: view)
         }
     }
 
@@ -198,7 +203,7 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
         self.screen = screen
         gramTip.attach(view)
         screen.onScroll = { [weak self] _, _ in
-            self?.media.grid.refreshVisibility()
+            self?.grid.refreshVisibility()
             self?.flights.track()
         }
     }
@@ -222,11 +227,11 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     }
 
     func showCard(_ balance: Int64?) {
-        media.cardSession.show(balance: balance, fiatRates: state.walletState.map(walletFiatRates) ?? .null, name: state.accountName, address: state.walletState?.walletAddress ?? "")
+        cardSession.show(balance: balance, fiatRates: state.walletState.map(walletFiatRates) ?? .null, name: state.accountName, address: state.walletState?.walletAddress ?? "")
     }
 
     func tabChanged() {
-        media.grid.refreshVisibility()
+        grid.refreshVisibility()
         DispatchQueue.main.async { [weak self] in
             self?.flights.track()
         }
@@ -421,38 +426,34 @@ public final class WalletHomeLoomSession: LoomBoundLibrary {
     public func bind(_ screen: inout LoomScreenConfiguration) {
         let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
         installWalletAuthorizationPrompt(on: libraries)
-        libraries.bind.app.collectibleTiles { [weak self] emit in self?.media.grid.subscribe(emit.update) ?? {} }
-        media.grid.bind(libraries)
+        libraries.bind.app.collectibleTiles { [weak self] emit in self?.grid.subscribe(emit.update) ?? {} }
+        grid.bind(libraries)
         libraries.bind.app.transferPlace { [weak self] id in self?.flights.place(id) ?? "" }
         start()
-        (screen.libraries, screen.media, screen.layers, screen.images) = (libraries, media.media, media.layers, avatars)
-    }
-}
-
-@available(macOS 10.15, *)
-public func showWallet(context: any AccountContextProtocol, walletContext: WalletContext?, for window: PlatformWindow, morphRegion: (() -> ModalMorphRegion?)? = nil, opensCollectibles: Bool = false, opensStaking: Bool = false) {
-    presentWallet(context: context, walletContext: walletContext, for: window, morphRegion: morphRegion, analyticsContext: nil, opensCollectibles: opensCollectibles, opensStaking: opensStaking)
-}
-
-@available(macOS 10.15, *)
-public func showWallet(context: any AccountContextProtocol, walletContext: WalletContext?, for window: PlatformWindow, analyticsContext: AnalyticsContext, opensCollectibles: Bool = false) {
-    presentWallet(context: context, walletContext: walletContext, for: window, morphRegion: nil, analyticsContext: analyticsContext, opensCollectibles: opensCollectibles, opensStaking: false)
-}
-
-extension ModalPresentable {
-    func attachWalletAnalytics(_ analyticsContext: AnalyticsContext, presentation: AnalyticsPresentation) {
-        self.analyticsContext = analyticsContext
-        (self as? LoomScreenModal)?.screen.analyticsContext = analyticsContext
-        let onDeinit = self.onDeinit
-        self.onDeinit = {
-            onDeinit?()
-            presentation.end()
+        screen.libraries = libraries
+        screen.images = avatars
+        screen.media = { [flights] element, _ in
+            let prefix = "wallet.transfer:"
+            guard element.kind == .media, element.image.hasPrefix(prefix) else { return nil }
+            return flights.rowControl(String(element.image.dropFirst(prefix.count)), element)
+        }
+        screen.layers = { [weak self] element in
+            guard let self else { return nil }
+            return WalletCollectibleImages.lottie(element, context: context, synchronous: false, item: { self.grid.items[$0] })
         }
     }
 }
 
 @available(macOS 10.15, *)
-private func presentWallet(context: any AccountContextProtocol, walletContext: WalletContext?, for window: PlatformWindow, morphRegion: (() -> ModalMorphRegion?)?, analyticsContext: AnalyticsContext?, opensCollectibles: Bool, opensStaking: Bool) {
+public func showWallet(
+    context: any AccountContextProtocol,
+    walletContext: WalletContext?,
+    for window: PlatformWindow,
+    morphRegion: (() -> ModalMorphRegion?)? = nil,
+    analyticsContext: AnalyticsContext? = nil,
+    opensCollectibles: Bool = false,
+    opensStaking: Bool = false
+) {
     guard let walletContext = walletContext else {
         return
     }
@@ -472,7 +473,7 @@ private func presentWallet(context: any AccountContextProtocol, walletContext: W
         case .keychainStatus: code = "storage"
         }
         if let settings = LoomScreens.controller("wallet.settings", context: context, native: ["wallet": walletContext]) as? ModalPresentable {
-            if let analyticsContext, let presentation { settings.attachWalletAnalytics(analyticsContext, presentation: presentation) }
+            if let analyticsContext, let presentation { settings.adoptAnalyticsPresentation(analyticsContext, presentation: presentation) }
             LoomScreens.present(settings, for: window)
         }
         showWalletNotice("openFailed", ["code": .string(code)], context: context, for: window)

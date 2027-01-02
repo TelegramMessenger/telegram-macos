@@ -58,7 +58,7 @@ public protocol PreviewSenderAgentGlowHost: AnyObject {
 }
 
 public protocol PreviewSenderMediaContentViewHost: AnyObject {
-    var view: LoomView { get }
+    var view: any LoomPageView { get }
     func update(with media: EngineMedia, size: NSSize, parameters: ChatMediaLayoutParameters?)
 }
 

@@ -41,7 +41,7 @@ pub const fn accepts_time(value: i64, timescale: i64) -> bool {
 }
 
 pub const fn valid_dimensions(width: i64, height: i64) -> bool {
-    width > 0 && height > 0 && width <= MAXIMUM_SIDE && height <= MAXIMUM_SIDE && width * height <= MAXIMUM_PIXELS
+    width > 0 && height > 0 && width <= MAXIMUM_SIDE && height <= MAXIMUM_SIDE && width <= MAXIMUM_PIXELS / height
 }
 
 pub const fn valid_plane(
@@ -119,10 +119,53 @@ pub fn valid_planes(
 }
 
 pub const fn accepts_audio_format(sample_rate: i32, channels: i32, expected_rate: i32, expected_channels: i32) -> bool {
-    sample_rate >= 8000
-        && sample_rate <= 192_000
-        && channels >= 1
-        && channels <= 2
-        && sample_rate == expected_rate
-        && channels == expected_channels
+    valid_audio_format(sample_rate, channels) && sample_rate == expected_rate && channels == expected_channels
+}
+
+const fn valid_audio_format(sample_rate: i32, channels: i32) -> bool {
+    sample_rate >= 8000 && sample_rate <= 192_000 && channels >= 1 && channels <= 2
+}
+
+pub fn stream_frame_rate(words: &[[u8; 8]]) -> Option<f64> {
+    let [w, h, hz, channels, duration, scale, angle, aspect, rest @ ..] = words else {
+        return None;
+    };
+    let (width, height) = (i64::from_le_bytes(*w), i64::from_le_bytes(*h));
+    let rate = i32::try_from(i64::from_le_bytes(*hz)).ok()?;
+    let channels = i32::try_from(i64::from_le_bytes(*channels)).ok()?;
+    let video = valid_dimensions(width, height) && rate == 0 && channels == 0;
+    let audio = width == 0 && height == 0 && valid_audio_format(rate, channels);
+    let duration = i64::from_le_bytes(*duration);
+    let aspect = f64::from_le_bytes(*aspect);
+    if !(video || audio)
+        || duration < 0
+        || !accepts_time(duration, i64::from_le_bytes(*scale))
+        || !f64::from_le_bytes(*angle).is_finite()
+        || !(aspect > 0.0 && aspect <= 100.0)
+    {
+        return None;
+    }
+    if rest.is_empty() {
+        return Some(0.0);
+    }
+    let (matrix, tail) = rest.split_first_chunk::<6>()?;
+    let (present, extra) = tail.split_first()?;
+    match i64::from_le_bytes(*present) {
+        0 if matrix.iter().all(|v| *v == [0; 8]) => {}
+        1 => {
+            let values = matrix.map(f64::from_le_bytes);
+            let [a, b, c, d, _, _] = values;
+            if !values.iter().all(|v| v.abs() <= 32768.0) || (a * d - b * c).abs() <= 1e-12 {
+                return None;
+            }
+        }
+        _ => return None,
+    }
+    let frame_rate = match extra {
+        [] => 0.0,
+        [_] if audio => 0.0,
+        [fps] => f64::from_le_bytes(*fps),
+        _ => return None,
+    };
+    (0.0..=1000.0).contains(&frame_rate).then_some(frame_rate)
 }

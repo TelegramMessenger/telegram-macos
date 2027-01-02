@@ -24,6 +24,11 @@ private func aiRemoveRoutine(_ r: LocalAgentRoutine, _ c: LocalAgentClient) -> R
     switch r { case let .automation(a): return c.removeAutomation(id: a.id); case let .hook(h): return c.removeHook(id: h.id) }
 }
 private func aiNormalizedEmoji(_ emoji: String) -> String { String(String.UnicodeScalarView(emoji.unicodeScalars.filter { $0.value != 0xFE0F && $0.value != 0xFE0E })) }
+func aiChatTitles(_ ids: Set<Int64>, engine: TelegramEngine) -> Signal<[Int64: String], NoError> {
+    engine.data.get(EngineDataMap(ids.map { TelegramEngine.EngineData.Item.Peer.Peer(id: EnginePeer.Id($0)) }))
+        |> map { peers in Dictionary(uniqueKeysWithValues: peers.compactMap { id, peer in peer.map { (id.toInt64(), $0._asPeer().displayTitle) } }) } |> deliverOnMainQueue
+}
+
 func aiFindSticker(_ emoji: String, in stickers: [String: StickerPackItem]) -> StickerPackItem? {
     if let item = stickers[emoji] { return item }
     let key = aiNormalizedEmoji(emoji)
@@ -172,11 +177,7 @@ final class AIAgentProfileState {
     private func resolveTitles(_ list: [LocalAgentRoutine]) {
         var ids = Set<Int64>(); for case let .hook(h) in list { ids.formUnion(h.chats ?? []) }
         let missing = ids.subtracting(titles.keys); guard !missing.isEmpty else { return }
-        actionsDisposable.add((engine.data.get(EngineDataMap(missing.map { TelegramEngine.EngineData.Item.Peer.Peer(id: EnginePeer.Id($0)) })) |> deliverOnMainQueue).start(next: { [weak self] peers in
-            guard let self else { return }
-            for (pid, peer) in peers { if let peer { self.titles[pid.toInt64()] = peer._asPeer().displayTitle } }
-            self.send()
-        }))
+        actionsDisposable.add(aiChatTitles(missing, engine: engine).start(next: { [weak self] found in self?.titles.merge(found) { $1 }; self?.send() }))
     }
 
     private func load() {

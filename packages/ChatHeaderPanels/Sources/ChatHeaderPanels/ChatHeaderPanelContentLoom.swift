@@ -114,7 +114,7 @@ final class ChatPinnedLoomView: ChatMediaPanel {
         let node = ReplyModel(message: nil, replyMessageId: current.messageId, context: chatInteraction.interactionContext,
             replyMessage: current.message, isPinned: true, presentation: .init(background: .clear, colors: .init(main: ink),
                 enabledText: ink, disabledText: theme.colors.grayText, quoteIcon: theme.icons[.message_quote_accent], pattern: nil, giftEmojiFileId: nil, app: theme),
-            headerAsName: chatInteraction.chatLocation.threadMsgId != nil, customHeader: motion["header"]?.asString, drawLine: false, translate: translation)
+            customHeader: motion["header"]?.asString, drawLine: false, translate: translation)
         if replies.last?.slot != key { replies.append(ReplyLayerBinding(key, node: node, images: images)) }
         replies.last?.bind(node) { [weak self] in
             guard let self else { return }
@@ -166,7 +166,7 @@ final class ChatPinnedLoomView: ChatMediaPanel {
             if let call {
                 chatInteraction.interactionContext.openLink(call.url, openPeer: chatInteraction.openInfo)
             } else if let message = current.message, let button {
-                chatInteraction.processBotKeyboard(with: message).proccess(button, { _ in })
+                chatInteraction.processBotKeyboard(with: message)(button)
             }
         default: break
         }

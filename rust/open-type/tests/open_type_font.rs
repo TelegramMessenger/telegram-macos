@@ -1,4 +1,4 @@
-use open_type::{Face, Font};
+use open_type::{Face, Font, Tables};
 use std::collections::{BTreeMap, BTreeSet};
 
 const JOINER: &str = "\u{200D}";
@@ -631,15 +631,29 @@ fn test_a_short_answer_is_no_font() {
 
 #[test]
 fn test_damaged_rules_are_read_within_their_bounds() {
-    let original = couples_bytes();
-    for index in 0..original.len() {
-        let mut damaged = original.clone();
-        damaged[index] = if damaged[index] == 0xFF { 0 } else { 0xFF };
-        for bytes in [&damaged[..], &original[..index]] {
-            let Some(font) = open_font(bytes) else { continue };
-            assert!(font.glyph_names().len() <= (1 << 16));
-            for character in ["a", "👩‍❤️‍👨", "👨‍❤‍👩"] {
-                assert!(font.shape(character).map_or(0.0, |s| s.width) >= 0.0);
+    let emoji = |is_extended| {
+        let mut font = TestFont { is_extended, ..TestFont::new("Noto Color Emoji", "NotoColorEmoji", 1250) };
+        "😀👍🏽👩\u{200D}🚀🇦🇨🇺🇳❤🔥1\u{20E3}".chars().for_each(|scalar| font.add(scalar));
+        for sequence in ["👍🏽", "👩\u{200D}🚀", "👩🏽\u{200D}🚀", "🇦🇺", "🇦🇨", "❤\u{200D}🔥", "1\u{20E3}"]
+        {
+            font.join(sequence, None);
+        }
+        font.bytes()
+    };
+    let mut text = TestFont { format: 4, ..TestFont::new("DejaVu Sans", "DejaVuSans-Book", 500) };
+    "ab1 ❤".chars().for_each(|scalar| text.add(scalar));
+    for original in [couples_bytes(), emoji(false), emoji(true), text.bytes()] {
+        assert!(open_font(&original).is_some());
+        for index in 0..original.len() {
+            let mut damaged = original.clone();
+            damaged[index] = if damaged[index] == 0xFF { 0 } else { 0xFF };
+            for bytes in [&damaged[..], &original[..index]] {
+                Face::faces(bytes).iter().for_each(|face| drop(face.names()));
+                let Some(font) = open_font(bytes) else { continue };
+                assert!(font.glyph_names().len() <= (1 << 16));
+                for character in ["a", "👩‍❤️‍👨", "👨‍❤‍👩", "👩🏽‍🚀", "🇦🇨"] {
+                    assert!(font.shape(character).map_or(0.0, |s| s.width) >= 0.0);
+                }
             }
         }
     }
@@ -682,6 +696,14 @@ fn face_and_table_limits_are_enforced() {
     assert!(face.part(b"head", 0, 10).is_some());
     assert!(face.bytes(b"head", 0, 10).is_some());
     assert!(face.bytes(b"head", 0, 0).is_none());
+
+    big[24..28].copy_from_slice(&u32::MAX.to_be_bytes());
+    let tables = Tables::all(|start, count| Some(big[start..start + count].to_vec()));
+    let parts = [(0, 1 << 26), (0, (1 << 26) + 1), (5, usize::MAX), (u32::MAX as usize, 1)];
+    let read = parts.map(|(start, count)| {
+        tables[0].part(b"head", start, count, |start, count| Some([start as u8, (count >> 24) as u8]))
+    });
+    assert_eq!(read, [Some([28, 4]), None, None, None]);
 }
 
 #[test]

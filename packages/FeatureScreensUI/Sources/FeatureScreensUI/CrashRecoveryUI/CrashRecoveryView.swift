@@ -17,25 +17,31 @@ private func loadRecoveryDocument() -> Document? {
 }
 
 private func updateKindValue(_ update: CrashRecoveryUpdate) -> Value {
-    let kind: CrashRecoveryUpdateKind = switch update {
-    case .appStore: .appStore
-    case .website: .website
-    case .updater: .updater
+    switch update {
+    case .appStore: "appStore"
+    case .website: "website"
+    case .updater: "updater"
     }
-    return .string(CrashRecoveryStateFormatting.kindKey(kind))
 }
 
 private func statusValue(_ state: CrashRecoveryUpdateState) -> Value {
-    let fields = CrashRecoveryStateFormatting.statusFields(state) {
-        ByteCountFormatter.string(fromByteCount: $0, countStyle: .file)
+    switch state {
+    case .checking: return ["kind": "checking"]
+    case .installing: return ["kind": "installing"]
+    case .upToDate: return ["kind": "upToDate"]
+    case .failed: return ["kind": "failed"]
+    case let .preparing(version): return ["kind": "preparing", "version": .string(version)]
+    case let .readyToInstall(version): return ["kind": "readyToInstall", "version": .string(version)]
+    case let .downloading(version, current, total):
+        func size(_ bytes: Int) -> Value {
+            total > 0 ? .string(ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)) : ""
+        }
+        return [
+            "kind": "downloading", "version": .string(version),
+            "current": .int(current), "total": .int(total),
+            "currentSize": size(current), "totalSize": size(total)
+        ]
     }
-    var record: [String: Value] = ["kind": .string(fields.kind)]
-    if let version = fields.version { record["version"] = .string(version) }
-    if let current = fields.current { record["current"] = .int(current) }
-    if let total = fields.total { record["total"] = .int(total) }
-    if let currentSize = fields.currentSize { record["currentSize"] = .string(currentSize) }
-    if let totalSize = fields.totalSize { record["totalSize"] = .string(totalSize) }
-    return .record(record)
 }
 
 final class CrashRecoveryView {

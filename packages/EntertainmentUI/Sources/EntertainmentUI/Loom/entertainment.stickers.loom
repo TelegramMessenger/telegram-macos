@@ -114,7 +114,7 @@ func resolvedPackIds(raw) {
         "specific": r.specific != nil ? map(r.specific, x => x.id) : nil,
     ]
 }
-func headerHeight(kind) = kind == "saved" || kind == "related" ? 5 : 35
+func headerHeight(kind) = kind == "saved" || kind == "related" ? 5 : pickerHeadingHeight > 0 ? pickerHeadingHeight : 35
 func gridSection(id, kind, packId, title, installed, items, createId) {
     let create = id == createId
     let header = ["id": id, "cellPrefix": "cell." + id + ".", "kind": kind, "packId": packId, "title": title, "installed": installed]
@@ -171,13 +171,19 @@ func searchFiles(result) {
     return map(result.related ?? [], "token") + found + map(result.premium ?? [], "token")
 }
 func searchEmpty() = search.related == nil && count(search.found) == 0 && search.premium == nil
-func gridColumns() = ceil((max(width, 300) - 65) / 70)
-func cellSide() = floor(max(width, 300) / gridColumns()) - 10
+func squareCell() = stickerCellSize
+func gridColumns() = stickerCellSize > 0 ? max(1, floor((max(width, 300) - 18) / stickerCellSize)) : ceil((max(width, 300) - 65) / 70)
+func cellPitch() = stickerCellSize > 0 ? floor((max(width, 300) - 18) / gridColumns()) : max(width, 300) / gridColumns()
+func cellSide() = stickerCellSize > 0 ? cellPitch() - 6 : floor(cellPitch()) - 10
+func cellLeading(column) = stickerCellSize > 0 ? 3 + floor((max(width, 300) - cellPitch() * gridColumns()) / 2) + cellPitch() * column
+    : 5 + floor(max(width, 300) * column / gridColumns())
+func cellTop() = stickerCellSize > 0 ? 3 : 0
+func lineHeight() = cellSide() + (stickerCellSize > 0 ? 6 : 5)
 func sectionRows(group, columns) {
     let header = group.header
     let lines = chunk(group.items, columns)
     let prefix = "l." + header.id + "."
-    return [["id": "h." + header.id, "height": group.height, "section": header]] + map(lines, (cells, index) => ["id": prefix + str(index), "height": cellSide() + 5, "section": header, "cells": cells])
+    return [["id": "h." + header.id, "height": group.height, "section": header]] + map(lines, (cells, index) => ["id": prefix + str(index), "height": lineHeight(), "section": header, "cells": cells])
 }
 func sectionRowRange(groups, columns, start, end) {
     let middle = floor((start + end) / 2)
@@ -595,10 +601,9 @@ on prepare() {
 
 component StickerCell(section, item, column) {
     let media = cellMedia(section, item)
-    TintedMedia(name: app.rowContent(media, packs.epoch ?? 0, cellSide()) ?? media, ink: "text")
-        .frame(width: cellSide(), height: cellSide())
-        .margin(leading: 5 + floor(max(width, 300) * column / gridColumns()) + (item.w >= 1 && item.w >= item.h ? 0 : floor((cellSide() - cellFitted(item).w) / 2)),
-                top: item.h >= 1 && item.h >= item.w ? 0 : floor((cellSide() - cellFitted(item).h) / 2))
+    PickerSticker(name: app.rowContent(media, packs.epoch ?? 0, cellSide()) ?? media, side: cellSide())
+        .margin(leading: cellLeading(column) + (item.w >= 1 && item.w >= item.h ? 0 : floor((cellSide() - cellFitted(item).w) / 2)),
+                top: cellTop() + (item.h >= 1 && item.h >= item.w ? 0 : floor((cellSide() - cellFitted(item).h) / 2)))
         .id(section.cellPrefix + item.id)
         .accessibility(item.label != "" ? item.label : l10n("VoiceOver.Common.Sticker"), role: "button")
         .pressScale(0.95).pressOpacity(1)
@@ -609,11 +614,12 @@ component StickerCell(section, item, column) {
 }
 
 component CreateTile(cell) {
-    Surface(role: "surface", shape: "tile") {
-        Surface(role: "accent", shape: "capsule") {}.frame(width: 16, height: 2)
-        Surface(role: "accent", shape: "capsule") {}.frame(width: 2, height: 16)
+    let plus = desktopCells() ? 22 : 16
+    Surface(role: "surface", shape: desktopCells() ? "capsule" : "tile") {
+        Surface(role: "accent", shape: "capsule") {}.frame(width: plus, height: 2)
+        Surface(role: "accent", shape: "capsule") {}.frame(width: 2, height: plus)
     }.frame(width: cellSide(), height: cellSide())
-        .margin(leading: 5, top: 0)
+        .margin(leading: cellLeading(0), top: cellTop())
         .id(cell.id)
         .accessibility(l10n("Stickers.ViewController.CreateSticker"), role: "button")
         .pressScale(0.95).pressOpacity(1)
@@ -643,10 +649,10 @@ component TabItem(tab, active) {
 
 PickerPanelScreen(restriction: restriction(), bottomInset: bottomInset, searching: searching(), offset: offset,
                   menuPanel: menuPanel, searchFill: "surface", emptySearch: search != nil && searchEmpty(),
-                  footerHeight: 37, headerHeight: 46, headerDivider: 45, cardBacking: !menuPanel, viewportSearch: true, animateSpacer: true) {
+                  footerHeight: 36 + (pickerTabsInset > 0 ? 1 : 0), headerHeight: 46, headerDivider: 45, cardBacking: !menuPanel, viewportSearch: true, animateSpacer: true) {
     slot grid(footer) {
         ScrollView {
-            PickerGridBody(live: live, top: 46, bottom: footer ? 8 : bottomInset) {
+            PickerGridBody(live: live, top: searchBandHeight(), bottom: footer ? 8 : bottomInset) {
                 List(spacing: 0) {
                     for row in gridRows(searching() ? searchSections() : packSections(), gridColumns()) key row.id {
                         GridRow(row: row)
@@ -663,9 +669,9 @@ PickerPanelScreen(restriction: restriction(), bottomInset: bottomInset, searchin
                 for pack in packs.installed key "pack." + pack.packId {
                     let id = "pack." + pack.packId
                     TabItem(tab: tab("pack", id, pack.packId, pack.title, packCover(pack)), active: selectedId == id)
-                }.onMove(hold: true) { emit("movePack", from, to) }.rowHeight(36)
+                }.onMove(hold: true) { emit("movePack", from, to) }.rowHeight(tabWidth())
             }.frame(height: 36)
-        }.frame(height: 36).fillWidth().margin(top: footer ? 1 : 5)
+        }.frame(height: 36).fillWidth().margin(top: !footer ? 5 : pickerTabsInset > 0 ? 1 : 0)
     }
     slot search {
         PickerCategorySearch(text: $query, query: query, category: category, categories: categoryOrder(), searchFocused: searchFocused)

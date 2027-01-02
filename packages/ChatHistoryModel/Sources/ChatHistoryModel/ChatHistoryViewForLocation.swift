@@ -10,11 +10,6 @@ import ChatModeTypes
 import TelegramContext
 import TelegramUtils
 
-public enum ChatHistoryInitialSearchLocation: Equatable {
-    case index(EngineMessage.Index, String?, NSRange?)
-    case id(EngineMessage.Id, String?, NSRange?)
-}
-
 public struct ChatHistoryLocationInput: ValueEquatable {
     public var content: ChatHistoryLocation
     public var id: Int32
@@ -37,20 +32,20 @@ public struct ChatHistoryLocationInput: ValueEquatable {
 
 public enum ChatHistoryLocation: Equatable {
     case Initial(count: Int, scrollPosition: TableScrollState?)
-    case InitialSearch(location: ChatHistoryInitialSearchLocation, count: Int, cachedAnchor: Bool = false)
-    case Navigation(index: EngineMessageHistoryAnchorIndex, anchorIndex: EngineMessageHistoryAnchorIndex, count: Int, side: TableSavingSide)
-    case Scroll(index: EngineMessageHistoryAnchorIndex, anchorIndex: EngineMessageHistoryAnchorIndex, sourceIndex: EngineMessageHistoryAnchorIndex, scrollPosition: TableScrollState, count: Int, animated: Bool)
+    case InitialSearch(messageId: EngineMessage.Id, text: String? = nil, range: NSRange? = nil, count: Int, cachedAnchor: Bool = false)
+    case Navigation(index: EngineMessageHistoryAnchorIndex, count: Int, side: TableSavingSide)
+    case Scroll(index: EngineMessageHistoryAnchorIndex, scrollPosition: TableScrollState, count: Int, animated: Bool)
 
     public var count: Int {
         switch self {
-        case let .Initial(count, _), let .InitialSearch(_, count, _),
-             let .Navigation(_, _, count, _), let .Scroll(_, _, _, _, count, _):
+        case let .Initial(count, _), let .InitialSearch(_, _, _, count, _),
+             let .Navigation(_, count, _), let .Scroll(_, _, count, _):
             return count
         }
     }
 
     public var side: TableSavingSide? {
-        if case let .Navigation(_, _, _, side) = self { return side }
+        if case let .Navigation(_, _, side) = self { return side }
         return nil
     }
 }
@@ -86,13 +81,8 @@ public enum ChatHistoryViewUpdate {
 
 public typealias ChatHistoryViewResult = (EngineRawMessageHistoryView, EngineViewUpdateType, EngineInitialMessageHistoryData?)
 public typealias ChatHistoryViewSignal = Signal<ChatHistoryViewResult, NoError>
-public typealias ChatHistoryReads = (
-    interest: (EngineChatLocationInput) -> ChatHistoryViewSignal,
-    message: (EngineChatLocationInput, EngineMessage.Id, Bool, Bool) -> ChatHistoryViewSignal,
-    window: (EngineChatLocationInput, EngineMessageHistoryAnchorIndex, EngineMessageHistoryAnchorIndex, Bool, EngineMessageHistoryViewReadState?, Set<EngineMessage.Id>) -> ChatHistoryViewSignal
-)
 
-public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context: any AccountContextProtocol, chatLocation _chatLocation: ChatLocation, fixedCombinedReadStates: (() -> EngineMessageHistoryViewReadState?)?, tag: EngineHistoryViewInputTag?, mode: ChatMode = .history, reads: ChatHistoryReads? = nil, includeCombinedLocation: Bool = false, chatLocationContextHolder: Atomic<ChatLocationContextHolder?> = Atomic(value: nil), chatLocationInput: EngineChatLocationInput? = nil, keptMessageIds: Set<EngineMessage.Id> = [], initialThreadView: ChatHistoryViewSignal? = nil) -> Signal<ChatHistoryViewUpdate, NoError> {
+public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context: any AccountContextProtocol, chatLocation _chatLocation: ChatLocation, tag: EngineHistoryViewInputTag?, mode: ChatMode = .history, additionalData: [EngineHistoryAdditionalData] = [], orderStatistics: EngineHistoryOrderStatistics = [], chatLocationContextHolder: Atomic<ChatLocationContextHolder?> = Atomic(value: nil), chatLocationInput: EngineChatLocationInput? = nil, keptMessageIds: Set<EngineMessage.Id> = [], openingView: ChatHistoryViewSignal? = nil) -> Signal<ChatHistoryViewUpdate, NoError> {
     if case let .customChatContents(contents) = mode {
         return contents.historyView |> map { .HistoryView(view: $0.0, type: .Generic(type: $0.1), scrollPosition: nil, initialData: .init()) }
     }
@@ -101,9 +91,6 @@ public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context:
     let chatLocationInput = chatLocationInput ?? context.chatLocationInput(for: _chatLocation, contextHolder: chatLocationContextHolder)
     let ignoreRelatedChats: Bool = { if case .tag(.pinned) = tag { return true }; return false }()
 
-    func window(_ index: EngineMessageHistoryAnchorIndex, _ anchor: EngineMessageHistoryAnchorIndex, states: EngineMessageHistoryViewReadState? = nil, keeping ids: Set<EngineMessage.Id> = []) -> ChatHistoryViewSignal {
-        reads?.window(chatLocationInput, index, anchor, ignoreRelatedChats, states, ids) ?? account.viewTracker.aroundMessageHistoryViewForLocation(chatLocationInput, index: index, anchorIndex: anchor, count: location.count, ignoreRelatedChats: ignoreRelatedChats, fixedCombinedReadStates: states, tag: tag, orderStatistics: includeCombinedLocation ? [.combinedLocation] : [], keepingMessageIdsUnderHoles: ids)
-    }
     func modeSignal(_ history: () -> ChatHistoryViewSignal, customLink: ChatHistoryViewSignal = .complete()) -> ChatHistoryViewSignal {
         if case .scheduled = mode { return account.viewTracker.scheduledMessagesViewForLocation(chatLocationInput) }
         if case .customLink = mode { return customLink }
@@ -117,10 +104,9 @@ public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context:
         let emptyCustomLink: ChatHistoryViewSignal = .single((EngineRawMessageHistoryView(tag: nil, namespaces: .all, entries: [], holeEarlier: false, holeLater: false, isLoading: false), .Generic, nil))
         let signal = modeSignal({
             if let tag {
-                return account.viewTracker.aroundMessageHistoryViewForLocation(chatLocationInput, index: .upperBound, anchorIndex: .upperBound, count: count, ignoreRelatedChats: ignoreRelatedChats, fixedCombinedReadStates: nil, tag: tag, orderStatistics: includeCombinedLocation ? [.combinedLocation] : [])
+                return account.viewTracker.aroundMessageHistoryViewForLocation(chatLocationInput, index: .upperBound, anchorIndex: .upperBound, count: count, ignoreRelatedChats: ignoreRelatedChats, fixedCombinedReadStates: nil, tag: tag, orderStatistics: orderStatistics)
             }
-            if let initialThreadView, case .thread = _chatLocation { return initialThreadView }
-            return reads?.interest(chatLocationInput) ?? account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(chatLocationInput, count: count, tag: tag, orderStatistics: includeCombinedLocation ? [.combinedLocation] : [])
+            return openingView ?? account.viewTracker.aroundMessageOfInterestHistoryViewForLocation(chatLocationInput, count: count, tag: tag, orderStatistics: orderStatistics, additionalData: additionalData)
         }, customLink: emptyCustomLink)
 
         let isPeerHiddenByCollapsedCommunity = _chatLocation.threadId == nil ? context.engine.data.isHiddenByCollapsedCommunity(_chatLocation.peerId) : .single(false)
@@ -177,25 +163,17 @@ public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context:
             return .HistoryView(view: view, type: .Initial(fadeIn: fadeIn), scrollPosition: scrollPosition, initialData: combinedInitialData)
         }
 
-    case let .InitialSearch(searchLocation, count, cachedAnchor):
+    case let .InitialSearch(messageId, text, range, count, cachedAnchor):
         var preloaded = false
         var pinnedCachedAnchor = false
         var fadeIn = false
 
-        let messageId: EngineMessage.Id
-        let searchFocus: (EngineMessage.Index) -> TableScrollFocus
-        let signal: ChatHistoryViewSignal
-        switch searchLocation {
-        case let .index(index, text, range):
-            messageId = index.id
-            searchFocus = { .init(focus: $0 == index, string: text, range: range) }
-            signal = modeSignal { window(.message(index), .message(index)) }
-        case let .id(id, text, range):
-            messageId = id
-            searchFocus = { .init(focus: $0.id == id, string: text, range: range) }
-            signal = modeSignal {
-                reads?.message(chatLocationInput, id, ignoreRelatedChats, cachedAnchor) ?? account.viewTracker.aroundIdMessageHistoryViewForLocation(chatLocationInput, count: count, ignoreRelatedChats: ignoreRelatedChats, messageId: id, tag: tag, orderStatistics: includeCombinedLocation ? [.combinedLocation] : [], includeAnchorWhileLoading: cachedAnchor)
-            }
+        func searchFocus(_ index: EngineMessage.Index) -> TableScrollFocus {
+            .init(focus: index.id == messageId, string: text, range: range)
+        }
+        let signal = modeSignal {
+            account.viewTracker.aroundIdMessageHistoryViewForLocation(chatLocationInput, count: count, ignoreRelatedChats: ignoreRelatedChats, messageId: messageId, tag: tag,
+                orderStatistics: orderStatistics, additionalData: additionalData, includeAnchorWhileLoading: cachedAnchor)
         }
 
         return signal |> map { view, updateType, initialData -> ChatHistoryViewUpdate in
@@ -240,14 +218,15 @@ public func chatHistoryViewForLocation(_ location: ChatHistoryLocation, context:
             return .HistoryView(view: view, type: reportUpdateType, scrollPosition: .index(index: anchorIndex, position: scroll, directionHint: .Down, animated: false), initialData: combinedInitialData)
         }
 
-    case let .Navigation(index, anchorIndex, _, _), let .Scroll(index, anchorIndex, _, _, _, _):
+    case let .Navigation(index, _, _), let .Scroll(index, _, _, _):
         let chatScrollPosition: ChatHistoryViewScrollPosition? = {
-            guard case let .Scroll(_, _, sourceIndex, scrollPosition, _, animated) = location else { return nil }
-            return .index(index: index, position: scrollPosition, directionHint: sourceIndex > index ? .Down : .Up, animated: animated)
+            guard case let .Scroll(_, scrollPosition, _, animated) = location else { return nil }
+            return .index(index: index, position: scrollPosition, directionHint: .Up, animated: animated)
         }()
         var first = true
         let signal = modeSignal {
-            window(index, anchorIndex, states: fixedCombinedReadStates?(), keeping: chatScrollPosition == nil ? keptMessageIds : [])
+            account.viewTracker.aroundMessageHistoryViewForLocation(chatLocationInput, index: index, anchorIndex: index, count: location.count, ignoreRelatedChats: ignoreRelatedChats,
+                fixedCombinedReadStates: nil, tag: tag, orderStatistics: orderStatistics, additionalData: additionalData, keepingMessageIdsUnderHoles: chatScrollPosition == nil ? keptMessageIds : [])
         }
         return signal |> map { view, updateType, initialData -> ChatHistoryViewUpdate in
             let combinedInitialData = extractAdditionalData(view: view, initialData: initialData, chatLocation: _chatLocation)
@@ -281,7 +260,7 @@ private func extractAdditionalData(view: EngineRawMessageHistoryView, initialDat
 }
 
 public func preloadedChatHistoryViewForLocation(_ location: ChatHistoryLocation, context: any AccountContextProtocol, chatLocation: ChatLocation, chatLocationContextHolder: Atomic<ChatLocationContextHolder?>, tag: EngineHistoryViewInputTag?) -> Signal<ChatHistoryViewUpdate, NoError> {
-    (chatHistoryViewForLocation(location, context: context, chatLocation: chatLocation, fixedCombinedReadStates: nil, tag: tag, chatLocationContextHolder: chatLocationContextHolder)
+    (chatHistoryViewForLocation(location, context: context, chatLocation: chatLocation, tag: tag, chatLocationContextHolder: chatLocationContextHolder)
         |> castError(Bool.self)
         |> mapToSignal { update -> Signal<ChatHistoryViewUpdate, Bool> in
             switch update {
@@ -328,7 +307,7 @@ public func fetchAndPreloadReplyThreadInfo(context: any AccountContextProtocol, 
         case .automatic:
             .Initial(count: 40, scrollPosition: nil)
         case let .lowerBoundMessage(index):
-            .Navigation(index: .message(index), anchorIndex: .message(index), count: 40, side: .upper)
+            .Navigation(index: .message(index), count: 40, side: .upper)
         }
         return preloadedChatHistoryViewForLocation(input, context: context, chatLocation: .thread(replyThreadMessage), chatLocationContextHolder: info.contextHolder, tag: nil)
         |> mapToSignal { update -> Signal<ThreadInfo, NoError> in

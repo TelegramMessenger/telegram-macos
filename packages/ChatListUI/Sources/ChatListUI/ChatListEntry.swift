@@ -7,7 +7,6 @@ import InAppSettings
 import TelegramContext
 import TelegramTheme
 import TelegramUtils
-import HTMLBubbles
 
 public enum UIChatListEntryId : Hashable {
     case chatId(EngineChatList.Item.Id, EnginePeer.Id, Int32)
@@ -23,7 +22,6 @@ public enum UIChatListEntryId : Hashable {
     case grace
     case custom
     case auction
-    case htmlDemo(String)
     case aiAssistant
     case aiChat(Int32)
 }
@@ -47,7 +45,6 @@ public enum UIChatListEntry : Comparable {
     case grace(Bool)
     case space
     case loading(ChatListFilter)
-    case htmlDemo(Int, String)
     case aiAssistant(ChatListAIAssistantItem)
     case aiChat(ChatListAIChatItem, appearMode: PeerListState.AppearMode, hideContent: Bool)
     private static let revealFields = LoomShape.of(sorted: [
@@ -114,8 +111,6 @@ public enum UIChatListEntry : Comparable {
             if case .aiAssistant(item) = rhs { return true }
         case let .aiChat(item, appearMode, hideContent):
             if case .aiChat(item, appearMode, hideContent) = rhs { return true }
-        case let .htmlDemo(index, id):
-            if case .htmlDemo(index, id) = rhs { return true }
         }
         return false
     }
@@ -165,12 +160,6 @@ public enum UIChatListEntry : Comparable {
             return EngineChatListIndex(pinningIndex: 0, messageIndex: EngineMessage.Index.absoluteUpperBound().globalPredecessor())
         case let .aiChat(item, _, _):
             return UIChatListEntry.aiChatIndex(item)
-        case let .htmlDemo(index, _):
-            var messageIndex = EngineMessage.Index.absoluteUpperBound().globalPredecessor().globalPredecessor().globalPredecessor()
-            for _ in 0 ..< index {
-                messageIndex = messageIndex.globalPredecessor()
-            }
-            return EngineChatListIndex(pinningIndex: 0, messageIndex: messageIndex)
         }
     }
 
@@ -208,8 +197,6 @@ public enum UIChatListEntry : Comparable {
             return .grace
         case .space:
             return .space
-        case let .htmlDemo(_, id):
-            return .htmlDemo(id)
         case .aiAssistant:
             return .aiAssistant
         case let .aiChat(item, _, _):
@@ -224,24 +211,16 @@ public enum UIChatListEntry : Comparable {
 }
 
 struct ChatListRowActions {
-    let context: any AccountContextProtocol
     let openFilterSettings: (ChatListFilter)->Void
     let createTopic: ()->Void
     let applySharedFolderUpdates:(ChatFolderUpdates)->Void
-    let openStory:(StoryInitialIndex?, Bool, Bool)->Void
 }
 
-func makeChatListEntryItem(_ entry: AppearanceWrapperEntry<UIChatListEntry>, arguments: ChatListRowActions, initialSize: NSSize, groupId: EngineChatList.Group, listMode: PeerListMode) -> ChatListRow {
-    switch entry.entry {
-    case let .chat(item, _, addition, filter, hideStatus, _, appearMode, hideContent, _, _, previewChat, assistantReply):
-        var pinnedType: ChatListPinnedType = .some
-        if let addition = addition {
-            pinnedType = .ad(addition.item)
-        } else if entry.entry.index.pinningIndex == nil {
-            pinnedType = .none
-        }
+func makeChatListEntryItem(_ entry: UIChatListEntry, context: any AccountContextProtocol, groupId: EngineChatList.Group, savedMessages: Bool) -> ChatListRowItem? {
+    switch entry {
+    case let .chat(item, _, addition, filter, hideStatus, _, _, hideContent, _, _, previewChat, _):
         let mode: ChatListRowItem.Mode
-        if listMode.isSavedMessages {
+        if savedMessages {
             mode = .savedMessages(item.renderedPeer.peerId.toInt64())
         } else {
             if let data = item.threadData, case let .forum(id) = item.id {
@@ -251,29 +230,24 @@ func makeChatListEntryItem(_ entry: AppearanceWrapperEntry<UIChatListEntry>, arg
             }
         }
 
-        return ChatListRowItem(initialSize, context: arguments.context, stableId: entry.entry.stableId, mode: mode, messages: item.messages, index: entry.entry.index, readState: item.readCounters, draft: item.draft, pinnedType: pinnedType, renderedPeer: item.renderedPeer, forumTopicData: item.forumTopicData, forumTopicItems: item.topForumTopicItems, associatedGroupId: groupId, isMuted: item.isMuted, hasFailed: item.hasFailed, hasUnreadMentions: item.hasUnseenMentions, hasUnreadReactions: item.hasUnseenReactions, hasUnreadVotes: item.hasUnseenPollVotes, hasAssistantReply: assistantReply, filter: filter, hideStatus: hideStatus, appearMode: appearMode, hideContent: hideContent, openStory: arguments.openStory, displayAsTopics: item.displayAsTopicList, canPreviewChat: previewChat)
+        return ChatListRowItem(context: context, stableId: entry.stableId, mode: mode, messages: item.messages, index: entry.index, readState: item.readCounters, ad: addition?.item, renderedPeer: item.renderedPeer, associatedGroupId: groupId, isMuted: item.isMuted, hasUnreadMentions: item.hasUnseenMentions, filter: filter, hideStatus: hideStatus, hideContent: hideContent, displayAsTopics: item.displayAsTopicList, canPreviewChat: previewChat)
 
-    case let .group(_, item, animated, hideStatus, appearMode, hideContent, storyState):
-        return ChatListRowItem(initialSize, context: arguments.context, stableId: entry.entry.stableId, pinnedType: .none, groupId: item.id, messages: item.topMessage.map { [$0] } ?? [], unreadCount: item.unreadCount, animateGroup: animated, hideStatus: hideStatus, appearMode: appearMode, hideContent: hideContent, openStory: arguments.openStory, storyState: storyState)
-    case .empty, .loading:
-        return ChatListRow(initialSize, stableId: entry.entry.stableId, height: initialSize.height)
-    case .systemDeprecated:
-        return ChatListRow(initialSize, stableId: entry.entry.stableId, height: 70)
-    case .sharedFolderUpdated:
-        return ChatListRow(initialSize, stableId: entry.entry.stableId, height: 40)
-    case .suspicious:
-        return ChatListRow(initialSize, stableId: entry.entry.stableId, height: 64)
-    case .grace:
-        return ChatListRow(initialSize, stableId: entry.entry.stableId, height: 78)
-    case .space, .custom, .birthdays:
-        return ChatListRow(initialSize, stableId: entry.entry.stableId)
-    case .auction:
-        return ChatListRow(initialSize, stableId: entry.entry.stableId, height: 56)
+    case let .group(_, item, _, hideStatus, _, hideContent, _):
+        return ChatListRowItem(context: context, stableId: entry.stableId, mode: .chat, messages: [], renderedPeer: nil, group: item, hideStatus: hideStatus, hideContent: hideContent)
     case let .aiAssistant(item):
-        return AIAssistantChatListRowItem(initialSize, context: arguments.context, stableId: entry.entry.stableId, item: item)
-    case let .aiChat(item, appearMode, hideContent):
-        return AIChatListRowItem(initialSize, context: arguments.context, stableId: entry.entry.stableId, item: item, appearMode: appearMode, hideContent: hideContent)
-    case let .htmlDemo(_, id):
-        return HTMLDemoChatListRowItem(initialSize, context: arguments.context, stableId: entry.entry.stableId, chat: HTMLDemoCatalog.chat(id)!)
+        return ChatListRowItem(
+            context: context, stableId: .aiAssistant, mode: .chat,
+            messages: [], readState: ChatListSyntheticPreview.readState(unread: item.unread),
+            isPinned: true, renderedPeer: EngineRenderedPeer(peer: item.peer)
+        )
+    case let .aiChat(item, _, hideContent):
+        return ChatListRowItem(
+            context: context, stableId: .aiChat(item.id), mode: .chat,
+            messages: [], readState: ChatListSyntheticPreview.readState(unread: item.unread),
+            isPinned: item.pinned != nil, renderedPeer: EngineRenderedPeer(peer: item.peer),
+            hideContent: hideContent
+        )
+    default:
+        return nil
     }
 }

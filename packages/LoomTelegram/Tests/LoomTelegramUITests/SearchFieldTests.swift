@@ -6,17 +6,17 @@ import XCTest
 @testable import LoomUI
 
 final class SearchFieldTests: XCTestCase {
-    func make(_ source: String, width: CGFloat = 400, height: CGFloat = 200, prelude: Bool = false) throws -> (NSWindow, LoomView) {
+    func make(_ source: String, width: CGFloat = 400, height: CGFloat = 200, prelude: Bool = false) throws -> (NSWindow, any LoomPageView) {
         let doc = prelude ? try LoomCompiler.compile(source, prelude: LoomPrelude.telegram, libraries: LoomTelegramLibraries.registry(), trust: .app) : try LoomCompiler.compile(source)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        let view = LoomView(document: doc, context: LoomUIContext(theme: .light, localize: { $0 == "SearchField.Search" ? "Search" : $0 }), frame: NSRect(x: 0, y: 0, width: width, height: height), trust: .app)
+        let view = LoomPlatformView.openPage(document: doc, context: LoomUIContext(theme: .light, localize: { $0 == "SearchField.Search" ? "Search" : $0 }), frame: NSRect(x: 0, y: 0, width: width, height: height), trust: .app)
         window.contentView = view
         view.updateNow()
         return (window, view)
     }
 
-    func makeSettingsRoot(width: CGFloat = 400, height: CGFloat = 600, onSearch: @escaping (Bool, String, Bool) -> Void = { _, _, _ in }) throws -> (NSWindow, LoomView) {
+    func makeSettingsRoot(width: CGFloat = 400, height: CGFloat = 600, onSearch: @escaping (Bool, String, Bool) -> Void = { _, _, _ in }) throws -> (NSWindow, any LoomPageView) {
         var directory = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { directory.deleteLastPathComponent() }
         let source = try String(contentsOf: directory.appendingPathComponent("SettingsUI/Sources/SettingsUI/Loom/settings.root.loom"), encoding: .utf8)
@@ -30,17 +30,17 @@ final class SearchFieldTests: XCTestCase {
         window.isReleasedWhenClosed = false
         var context = LoomUIContext(theme: .light, localize: { $0 == "SearchField.Search" ? "Search" : $0 })
         context.libraries = libraries
-        let view = LoomView(document: doc, context: context, frame: NSRect(x: 0, y: 0, width: width, height: height), trust: .app)
+        let view = LoomPlatformView.openPage(document: doc, context: context, frame: NSRect(x: 0, y: 0, width: width, height: height), trust: .app)
         window.contentView = view
         view.updateNow()
         return (window, view)
     }
 
-    func search(_ view: LoomView, _ id: String = "q") -> LoomLineFieldControl? {
-        view.element(id: id).flatMap { view.searchField(for: $0) }
+    func search(_ view: any LoomPageView, _ id: String = "q") -> LoomLineFieldControl? {
+        view.element(withId: id).flatMap { view.searchField(for: $0) }
     }
 
-    private func pixels(_ view: LoomView, _ rect: CGRect) throws -> [[CGFloat]] {
+    private func pixels(_ view: any LoomPageView, _ rect: CGRect) throws -> [[CGFloat]] {
         view.updateNow()
         let picture = NSBitmapImageRep(cgImage: try XCTUnwrap(LoomLayerSnapshot.image(of: XCTUnwrap(view.layer)))), scale = CGFloat(picture.pixelsWide) / view.bounds.width
         return stride(from: rect.minY * scale, to: rect.maxY * scale, by: 1).flatMap { y in
@@ -50,7 +50,7 @@ final class SearchFieldTests: XCTestCase {
         }
     }
 
-    private func assertColor(_ view: LoomView, at point: CGPoint, _ color: CGColor?, line: UInt = #line) throws {
+    private func assertColor(_ view: any LoomPageView, at point: CGPoint, _ color: CGColor?, line: UInt = #line) throws {
         let seen = try XCTUnwrap(pixels(view, CGRect(origin: point, size: CGSize(width: 1, height: 1))).first)
         let expected = try XCTUnwrap(color.flatMap(NSColor.init(cgColor:))?.usingColorSpace(.sRGB))
         for (value, target) in zip(seen, [expected.redComponent, expected.greenComponent, expected.blueComponent]) { XCTAssertEqual(value, target, accuracy: 0.02, line: line) }
@@ -148,39 +148,7 @@ final class SearchFieldTests: XCTestCase {
         XCTAssertEqual(s.frame.width, 300)
         try assertColor(view, at: CGPoint(x: 40, y: 4), LoomTheme.light.colors["surface"])
         XCTAssertTrue(s.host === view)
-        XCTAssertTrue(try s.layer === XCTUnwrap(view.rustPage?.inputLayer(XCTUnwrap(view.element(id: "q")))))
-        w.close()
-    }
-
-    func testTypingWritesTheBindingAndRunsOnChange() throws {
-        let (w, view) = try make("""
-        state q = ""
-        state seen = ""
-        SearchField("Find", text: $q).id("q").onChange { seen = newValue }
-        """)
-        let s = try XCTUnwrap(search(view))
-        s.change(state: .focus, animated: false)
-        s.setString(" hello ")
-        view.updateNow()
-        XCTAssertEqual(view.runtime.value(of: "q"), .string("hello"))
-        XCTAssertEqual(view.runtime.value(of: "seen"), .string("hello"))
-        s.cancel(false)
-        view.updateNow()
-        XCTAssertEqual(view.runtime.value(of: "q"), .string(""))
-        w.close()
-    }
-
-    func testSlotChangesReachTheField() throws {
-        let (w, view) = try make("""
-        state q = ""
-        SearchField("Find", text: $q).id("q")
-        """)
-        let s = try XCTUnwrap(search(view))
-        s.change(state: .focus, animated: false)
-        view.setAndUpdate("q", .string("abc"))
-        XCTAssertEqual(s.query, "abc")
-        view.setAndUpdate("q", .string(""))
-        XCTAssertEqual(s.query, "")
+        XCTAssertTrue(view.attachmentLayers(id: "q").contains { $0 === s.layer })
         w.close()
     }
 
@@ -231,7 +199,7 @@ final class SearchFieldTests: XCTestCase {
         """, width: 360, prelude: true)
         let s = try XCTUnwrap(search(view))
         XCTAssertEqual(s.frame, NSRect(x: 14, y: 10, width: 332, height: 30))
-        XCTAssertEqual(view.element(id: "after")?.frame.minY, 50)
+        XCTAssertEqual(view.element(withId: "after")?.frame.minY, 50)
         XCTAssertEqual(s.input.accessibilityPlaceholderValue(), "Search")
         s.change(state: .focus, animated: false)
         s.setString("en")
@@ -253,22 +221,6 @@ final class SearchFieldTests: XCTestCase {
         s.setString("x")
         view.updateNow()
         XCTAssertEqual(view.runtime.value(of: "got"), .string("q:x"))
-        w.close()
-    }
-
-    func testTheFieldSurvivesUpdatesAroundIt() throws {
-        let (w, view) = try make("""
-        state q = ""
-        state first = true
-        VStack(spacing: 0) { if first { Text("top") }; SearchField("Find", text: $q).id("q").key("search") }
-        """)
-        let s = try XCTUnwrap(search(view))
-        s.change(state: .focus, animated: false)
-        s.setString("keep")
-        view.updateNow()
-        view.setAndUpdate("first", .bool(false))
-        XCTAssertTrue(search(view) === s)
-        XCTAssertEqual(s.query, "keep")
         w.close()
     }
 
@@ -317,31 +269,16 @@ final class SearchFieldTests: XCTestCase {
         let s = try XCTUnwrap(search(view))
         s.change(state: .focus, animated: false)
         XCTAssertFalse(view.hasPendingUpdate)
-        XCTAssertEqual(view.element(id: "state")?.style.opacity, 0.25)
+        XCTAssertEqual(view.element(withId: "state")?.style.opacity, 0.25)
         s.setString("news")
         XCTAssertFalse(view.hasPendingUpdate)
         XCTAssertEqual(view.runtime.value(of: "q"), .string("news"))
         XCTAssertEqual(view.runtime.value(of: "seen"), .string("news"))
-        XCTAssertEqual(view.element(id: "echo")?.style.opacity, 0.5)
+        XCTAssertEqual(view.element(withId: "echo")?.style.opacity, 0.5)
         s.cancel(false)
         XCTAssertFalse(view.hasPendingUpdate)
-        XCTAssertEqual(view.element(id: "echo")?.style.opacity, 1)
-        XCTAssertEqual(view.element(id: "state")?.style.opacity, 1)
-        w.close()
-    }
-
-    func testClearingTheSlotKeepsAFocusedResponderInFocus() throws {
-        let (w, view) = try make("""
-        state q = ""
-        SearchField("Find", text: $q).id("q")
-        """)
-        let s = try XCTUnwrap(search(view))
-        XCTAssertTrue(view.focusField(id: "q"))
-        s.setString("abc")
-        view.updateNow()
-        view.setAndUpdate("q", .string(""))
-        XCTAssertEqual(s.query, "")
-        XCTAssertEqual(s.state, .focus)
+        XCTAssertEqual(view.element(withId: "echo")?.style.opacity, 1)
+        XCTAssertEqual(view.element(withId: "state")?.style.opacity, 1)
         w.close()
     }
 

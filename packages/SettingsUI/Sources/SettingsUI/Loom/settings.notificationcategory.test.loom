@@ -52,6 +52,19 @@ test "a saved story sound replaces the suggestion and participates in Delete All
     expectCall("notifications.removeExceptions", args: ["stories", ["1"]])
 }
 
+test "A story sound exception checks the same inherited choice as the editor" {
+    set(stories: true, category: "stories", settings: ["ready": true, "loaded": true, "category": "stories", "storyMute": "unmuted", "automatic": [],
+        "exceptions": [["id": "1", "kind": "user", "title": "Ada", "storyMute": "default", "hideSender": "default", "storySound": "modern.1"]]])
+    expect(exceptionMenu(rows()[0])[0].icon == "menu_check_selected" && exceptionMenu(rows()[0])[1].icon == "menu_mute")
+    set(settings: [...settings, "storyMute": "muted"])
+    expect(exceptionMenu(rows()[0])[1].icon == "menu_check_selected" && exceptionMenu(rows()[0])[0].icon == "menu_unmuted")
+    set(settings: [...settings, "storyMute": "default", "automatic": [["id": "1", "title": "Ada"]]])
+    expect(exceptionMenu(rows()[0])[0].icon == "menu_check_selected")
+    set(settings: [...settings, "automatic": []])
+    expect(exceptionMenu(rows()[0])[1].icon == "menu_check_selected")
+    expect(storyItems(["storyMute": "unmuted"])[0].icon == "menu_check_selected")
+}
+
 test "stories suggest the first five recent peers" {
     set(stories: true, category: "stories", settings: ["ready": true, "loaded": true, "category": "stories", "storyMute": "default", "exceptions": [], "automatic": [["id": "1", "title": "A"], ["id": "2", "title": "B"], ["id": "3", "title": "C"], ["id": "4", "title": "D"], ["id": "5", "title": "E"], ["id": "6", "title": "F"]]])
     expect(element("5").exists && !element("6").exists)
@@ -78,6 +91,17 @@ test "the list and menu follow successive mute deadlines without a settings upda
     expect(mutedNow(settings.exceptions[0]))
     advance(1000)
     expect(!mutedNow(settings.exceptions[0]))
+}
+
+test "a preview-only exception inherits the category mute in its menu" {
+    set(settings: [...settings, "category": "privateChats", "enabled": false, "exceptions": [["id": "101", "kind": "user", "title": "Ada", "mute": "default", "muteUntil": nil, "tone": "default", "previews": "hide"]]])
+    handle("menu", args: ["101"])
+    expect(exceptionMenu(rows()[0])[0].id == "unmute")
+    handle("exceptionMenu", args: ["unmute"])
+    expectCall("notifications.muteException", args: ["101", 0], count: 1)
+    expect(messageItems([...rows()[0], "mute": "unmuted"])[0].id != "unmute")
+    set(settings: [...settings, "enabled": true])
+    expect(messageItems(rows()[0])[0].id != "unmute")
 }
 
 test "a mute preset cannot restore an exception removed while the menu was open" {
@@ -201,4 +225,38 @@ test "category sound picks from its own current files before the separate picker
     expect(soundTitle() == "Raindrop")
     set(settings: [...settings, "tone": "default"])
     expect(soundTitle() == "Default (Raindrop)")
+}
+
+test "exceptions are listed by their names without the accents, and Swedish keeps its letters after Z" {
+    set(settings: [...settings, "category": "privateChats", "exceptions": [
+        ["id": "1", "kind": "user", "title": "Zoe", "mute": "muted", "muteUntil": 2147483647],
+        ["id": "2", "kind": "user", "title": "Émile", "mute": "muted", "muteUntil": 2147483647],
+        ["id": "3", "kind": "user", "title": "Ann", "mute": "muted", "muteUntil": 2147483647],
+        ["id": "4", "kind": "user", "title": "Çağlar", "mute": "muted", "muteUntil": 2147483647]]])
+    handle("change", args: ["settings"])
+    expect(exceptionIds() == ["3", "4", "2", "1"])
+    set(appLocale: ["language": "sv"])
+    expect(exceptionIds() == ["3", "1", "4", "2"])
+}
+
+test "Sound restores the last tone when silenced through the tone chooser" {
+    set(category: "groupChats", settings: ["ready": true, "loaded": true, "category": "groupChats", "enabled": true, "tone": "modern.2", "exceptions": []])
+    handle("change", args: ["settings"])
+    handle("open", args: ["sound"])
+    set(settings: ["ready": true, "loaded": true, "category": "groupChats", "enabled": true, "tone": "none", "exceptions": []])
+    handle("change", args: ["settings"])
+    handle("toggle", args: ["audible"])
+    expectCall("notifications.setTone", args: [["kind": "category", "category": "groupChats"], "modern.2"], count: separateSound() ? 1 : 0)
+}
+
+test "Sound restores the tone chosen last, not an earlier one" {
+    set(category: "groupChats", settings: ["ready": true, "loaded": true, "category": "groupChats", "enabled": true, "tone": "modern.2", "exceptions": []])
+    handle("change", args: ["settings"])
+    set(settings: ["ready": true, "loaded": true, "category": "groupChats", "enabled": true, "tone": "modern.3", "exceptions": []])
+    handle("change", args: ["settings"])
+    set(settings: ["ready": true, "loaded": true, "category": "groupChats", "enabled": true, "tone": "none", "exceptions": []])
+    handle("change", args: ["settings"])
+    handle("change", args: ["settings"])
+    handle("toggle", args: ["audible"])
+    expectCall("notifications.setTone", args: [["kind": "category", "category": "groupChats"], "modern.3"], count: separateSound() ? 1 : 0)
 }

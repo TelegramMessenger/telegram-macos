@@ -78,7 +78,7 @@ public final class AppUserPrelude {
     }
 
     private func make(_ served: [String: String], sources: (String, URL) -> String?, catalog: LoomBaselineSources.Catalog?) -> [LoomUserPrelude.Screen] {
-        let paths = listed.map { ($0.id, checkout($0.id)?.path ?? sources($0.id, $0.url)) }
+        let paths = listed.map { ($0.id, checkout($0.id)?.path ?? sources($0.id, $0.url), $0.url) }
         let folders = Dictionary(uniqueKeysWithValues: Set(paths.compactMap { $0.1.map { ($0 as NSString).deletingLastPathComponent } }).map { folder in
             (folder, (path: URL(fileURLWithPath: folder).resolvingSymlinksInPath().path, modules: LoomModules.fileResolver(root: URL(fileURLWithPath: folder)) { url, data in
                 if let catalog, catalog.digest(of: url) != LoomUpdateFormat.sha256(data) {
@@ -86,9 +86,9 @@ public final class AppUserPrelude {
                 }
             }))
         })
-        return paths.map { id, path in
+        return paths.map { id, path, url in
             let resolved = path.flatMap { folders[($0 as NSString).deletingLastPathComponent] }
-            return LoomUserPrelude.Screen(id: id, servedKey: served[id] ?? "", sourceID: resolved.map { $0.path + "/" + id + ".loom" }, modules: resolved?.modules) {
+            return LoomUserPrelude.Screen(id: id, servedKey: served[id] ?? "", sourceID: resolved.map { $0.path + "/" + id + ".loom" }, modules: resolved?.modules, page: { served[id] == nil ? FileManager.default.contents(atPath: url.deletingPathExtension().path + ".loomb") : nil }) {
                 path.flatMap { file in catalog != nil ? catalog?.verifiedData(URL(fileURLWithPath: file)) : FileManager.default.contents(atPath: file) }
             }
         }

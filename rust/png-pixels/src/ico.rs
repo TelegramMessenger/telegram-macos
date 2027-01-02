@@ -68,7 +68,7 @@ impl Layout {
         let max_colors: u32 = if depth <= 8 { 1 << depth } else { 0 };
         let used = u32_le(bytes, 32);
         let colors = if used == 0 { max_colors } else { used };
-        if colors > max_colors {
+        if depth <= 8 && colors > max_colors {
             return None;
         }
         let colors = colors as usize;

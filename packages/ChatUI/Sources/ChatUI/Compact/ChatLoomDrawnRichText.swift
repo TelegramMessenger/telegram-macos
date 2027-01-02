@@ -344,12 +344,9 @@ struct ChatLoomDrawnRichTextContent: RichMessageGeometry {
             return listMarker(marker, at: origin)
         case let .blockQuoteDecoration(quote):
             return blockQuote(quote, at: origin)
-        case let .shape(shape):
+        case let .shape(shape, radius):
             let frame = shape.frame.offsetBy(dx: origin.x, dy: origin.y)
-            switch shape.kind {
-            case let .roundedRect(radius):
-                rect(frame, color: shape.color, radius: radius)
-            }
+            rect(frame, color: shape.color, radius: radius)
             return true
         case let .pullQuoteMark(mark):
             let name = mark.kind == .open ? "Icon_RichText_QuoteOpen" : "Icon_RichText_QuoteClose"

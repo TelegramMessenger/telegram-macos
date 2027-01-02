@@ -19,13 +19,19 @@ out.mkdir(parents=True, exist_ok=True)
 crate = Path(__file__).resolve().parent
 root = crate.parents[1]
 data = root / "packages/TelegramHelpers/Sources/TelegramHelpers/EmojiData"
-reference = f"bc500427186ee09d708fb34158e560b42e4bca9b:{data.relative_to(root).as_posix()}/EmojiPanel.swift"
-panel = subprocess.check_output(["git", "show", reference], cwd=root, encoding="utf-8").split("public final class EmojiPanelStore")[0]
-ordering = (data / "EmojiOrdering.swift").read_text(encoding="utf-8").replace("import ContentDigest\n", "")
+
+
+def reference(name):
+    path = f"bc500427186ee09d708fb34158e560b42e4bca9b:{data.relative_to(root).as_posix()}/{name}"
+    return subprocess.check_output(["git", "show", path], cwd=root, encoding="utf-8")
+
+
+panel = reference("EmojiPanel.swift").split("public final class EmojiPanelStore")[0]
+ordering = reference("EmojiOrdering.swift").replace("import ContentDigest\n", "")
 for name in ("verify", "remote"):
     ordering = re.sub(r"    public static func " + name + r"\(.*?\n    }\n\n", "", ordering, flags=re.S)
 ordering = re.sub(r"    public static let publicKey = .*\n", "", ordering)
-table = (data / "EmojiOrderingTable.swift").read_text(encoding="utf-8")
+table = reference("EmojiOrderingTable.swift")
 driver = out / "main.swift"
 driver.write_text(panel + ordering + table + r"""
 public struct EmojiFontInventory { public let sequences: [String: String] }

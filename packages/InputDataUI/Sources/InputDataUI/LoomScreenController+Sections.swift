@@ -16,7 +16,7 @@ public protocol LoomSectionsBarContent: AnyObject {
     var searchBandStyle: LoomSearchBandStyle? { get }
     func contentFrame(_ frame: NSRect) -> NSRect
     func searchBandFrame(_ strip: NSRect) -> NSRect?
-    func attach(sections: LoomView?)
+    func attach(sections: (any LoomPageView)?)
     func barDidLayout(_ frame: NSRect)
     func barScrollWheel(_ event: PlatformInputEvent) -> Bool
     var drawsOutsideBar: Bool { get }
@@ -31,7 +31,8 @@ public final class LoomSectionsBar {
     private let state = ValuePromise<Value>(ignoreRepeated: true)
     private let position = ValuePromise<Value>(.double(0), ignoreRepeated: true)
     private var screen: LoomEmbeddedScreen?
-    public private(set) lazy var view: any LoomPageView = screen?.platformView ?? LoomView(document: Document(nodes: [Node(kind: .spacer)]), trust: .app)
+    private lazy var blank = LoomApplicationPage(id: "sections.bar", document: Document(), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: .zero, trust: .app)
+    public private(set) lazy var view: any LoomPageView = screen?.platformView ?? blank.platformView
 
     public var titles: [String] { content?.titles ?? ownTitles }
     public var contentHeight: CGFloat? { content?.contentHeight }

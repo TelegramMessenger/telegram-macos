@@ -7,9 +7,8 @@ import LoomTelegram
 final class ContainerTransitionTests: XCTestCase {
     func testABranchSwapInAContainerWithContentTransitionAddsAPushInsteadOfFadingTheOldBranch() throws {
         let view = try drawnTestView("state page = 0\nVStack { ZStack(alignment: .topLeading) { if page == 0 { Rect().background(.accent).frame(width: 40, height: 20) } else { Rect().background(.red).frame(width: 40, height: 20).id(\"b\") } }.frame(width: 40, height: 20).contentTransition(\"pushFromRight\") }", 100, 100)
-        var host: Element?
-        view.runtime.root.forEachDescendant { e in if e.style.contentTransition == "pushFromRight" { host = e } }
-        let layer = try XCTUnwrap(try XCTUnwrap(host).renderObject as? LoomLayer)
+        let host = try XCTUnwrap(view.elements(where: { $0.style.contentTransition == "pushFromRight" }).first)
+        let layer = try XCTUnwrap(view.attachmentLayer(for: host))
         XCTAssertNil(layer.animation(forKey: kCATransition))
         view.setAndUpdate("page", .int(1))
         let t = try XCTUnwrap(layer.animation(forKey: kCATransition) as? CATransition)

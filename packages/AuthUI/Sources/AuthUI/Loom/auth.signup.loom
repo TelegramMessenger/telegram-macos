@@ -73,6 +73,7 @@ on submit() {
             auth.submitSignup(name.first, name.last, photo)
         } else {
             ui.shake("first")
+            ui.focus("first")
         }
     }
 }
@@ -89,28 +90,38 @@ on fieldKey(name, id, send) {
 
 VStack(spacing: 0) {
     if data.ready {
-        AuthPhotoPicker(photo: photoPreview).pressScale(1.03).id("photo")
-            .accessibility(l10n("VoiceOver.Common.ProfilePhoto"))
-            .onTap { emit("photoMenu") }
-            .onMenu { emit("photoMenu") }
-            .onLongPress { emit("photoMenu") }
-        AuthHeader(title: l10n("Login.New.Register.Header"), centered: true)
-        Label(text: l10n("Login.New.Register.Info"), role: "authInfo").textAlign(.center).padding(top: 10)
-        AuthField(lines: 2) {
-            TextInput(text: $first, placeholder: l10n("Contacts.FirstName.Placeholder"))
-                .allow("[^\\n\\r]").frame(width: 260, height: 16).margin(leading: 10, top: 15)
-                .limit(typedName.personLimit()).disabled(data.locked).id("first").accessibility(l10n("Contacts.FirstName.Placeholder"))
-                .onChange { emit("nameEdited") }
-            TextInput(text: $last, placeholder: l10n("Contacts.LastName.Placeholder"))
-                .allow("[^\\n\\r]").frame(width: 260, height: 16).margin(leading: 10, top: 49)
-                .limit(typedName.personLimit()).disabled(data.locked).id("last").accessibility(l10n("Contacts.LastName.Placeholder"))
-                .onChange { emit("nameEdited") }
-        }.margin(top: 20)
-        ZStack(alignment: .top) {
-            ErrorLabel(text: errorText(lastError), shown: data.error != nil).id("error")
-        }.padding(top: 10).frame(height: 40).fillWidth()
-        AuthButton(title: l10n("Login.New.Register.Next"), enabled: !data.locked, loading: data.locked)
-            .id("next")
-            .onTap { emit("submit") }
+        AuthStep(fieldTop: 76) {
+            slot head {
+                AuthPhotoPicker(photo: photoPreview).pressScale(1.03).id("photo")
+                    .accessibility(l10n("VoiceOver.Common.ProfilePhoto"))
+                    .onTap { emit("photoMenu") }
+                    .onMenu { emit("photoMenu") }
+                    .onLongPress { emit("photoMenu") }
+                AuthHeader(title: l10n("Login.New.Register.Header"), centered: true)
+                Label(text: l10n("Login.New.Register.Info"), role: "authInfo").textAlign(authLayout == 1 ? nil : "center").frame(maxWidth: authLayout == 1 ? 214 : nil).padding(top: 10)
+            }
+            slot field {
+                AuthField(lines: 2, focused: focusedField == "first" ? 0 : focusedField == "last" ? 1 : -1) {
+                    TextInput(text: $first, placeholder: l10n("Contacts.FirstName.Placeholder"), size: authLayout == 1 ? 16 : 14, fill: authLayout == 1 ? "#00000000" : "clear")
+                        .allow("[^\\n\\r]").frame(width: 260, height: authLayout == 1 ? 26 : 16).margin(leading: authLayout == 1 ? 0 : 10, top: authLayout == 1 ? 28 : 15)
+                        .limit(typedName.personLimit()).disabled(data.locked).id("first").accessibility(l10n("Contacts.FirstName.Placeholder"))
+                        .onChange { emit("nameEdited") }
+                    TextInput(text: $last, placeholder: l10n("Contacts.LastName.Placeholder"), size: authLayout == 1 ? 16 : 14, fill: authLayout == 1 ? "#00000000" : "clear")
+                        .allow("[^\\n\\r]").frame(width: 260, height: authLayout == 1 ? 26 : 16).margin(leading: authLayout == 1 ? 0 : 10, top: authLayout == 1 ? 95 : 49)
+                        .limit(typedName.personLimit()).disabled(data.locked).id("last").accessibility(l10n("Contacts.LastName.Placeholder"))
+                        .onChange { emit("nameEdited") }
+                }.margin(top: 20)
+            }
+            slot error {
+                ZStack(alignment: .top) {
+                    ErrorLabel(text: errorText(lastError), shown: data.error != nil).id("error")
+                }.padding(top: 10).frame(height: 40).fillWidth()
+            }
+            slot action {
+                AuthButton(title: l10n("Login.New.Register.Next"), enabled: !data.locked, loading: data.locked)
+                    .id("next")
+                    .onTap { emit("submit") }
+            }
+        }
     }
 }.pixelCenter("round").fillWidth().fillHeight()

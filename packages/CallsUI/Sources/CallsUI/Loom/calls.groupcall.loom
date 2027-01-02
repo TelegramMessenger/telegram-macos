@@ -1,0 +1,1956 @@
+title "Call.GroupCall"
+meta analytics = "group_call.active"
+meta ready = "data"
+meta background = "clear"
+meta containerCornerRadius = 0
+meta keepsTimers = true
+meta barHeight = 0
+requires account
+
+import "telegram:refusals"
+import casing from "telegram:casing"
+import counts from "telegram:counts"
+import markdown from "telegram:markdown"
+import calls
+import nameMark from "telegram:peerStatus"
+import app
+import dates from "telegram:dates"
+import entities from "telegram:entities"
+import removals from "telegram:removals"
+import ui
+import text
+import effects
+import scroll
+import time
+import "./calls.groupcall.roster.loom"
+import "./calls.groupcall.tiles.loom"
+import "./calls.groupcall.spotlight.loom"
+import "./calls.groupcall.speak.loom"
+import countdown from "telegram:countdown"
+import timer from "telegram:timer"
+
+state attempt = 0
+state removingPeer = ""
+state menuMember = nil
+state participantsScroll = nil
+state windowGeometry = nil
+func windowWidth() = floor(windowGeometry.width ?? 380)
+func windowHeight() = floor(windowGeometry.height ?? 600)
+func callWidth() = windowGeometry.width * 1.0
+func callHeight() = windowGeometry.height * 1.0
+func validWindowGeometry(g) = g != nil && g.width > 0 && g.height > 0
+state call = nil from calls.room(8)
+state levels = nil from calls.levels()
+state connection = nil from calls.connection()
+state connectedSoundPlayed = false
+state reconnectSound = nil
+state clock = nil from time.now(500, callClockRuns(data))
+state data = [
+    "ready": false,
+    "title": "",
+    "peerTitle": nil,
+    "participantCount": nil,
+    "isRecording": false,
+    "isStream": false,
+    "isConference": false,
+    "scheduleTimestamp": nil,
+    "clock": nil,
+    "subscribedToScheduled": false,
+    "callStartedAt": 0,
+    "streamPeer": nil,
+    "mode": "voice",
+    "networkState": "connecting",
+    "isMuted": true,
+    "mutePermission": nil,
+    "raisedHand": false,
+    "canManageCall": false,
+    "isCreator": false,
+    "hasVideo": false,
+    "hasScreencast": false,
+    "isVideoEnabled": false,
+    "videoLimit": 30,
+    "hasMessagesSetting": false,
+    "commentsEnabled": false,
+    "messageInputOpen": false,
+    "reactionsReady": false,
+    "messageLimit": 128,
+    "hasActiveVideos": false,
+    "hasMainVideo": false,
+    "activeMainVideoCount": 0,
+    "mainVideoMembers": [],
+    "videoLimitAvatar": "",
+    "videoAreaHeight": 200,
+    "isFullScreen": false,
+    "windowIsFullscreen": false,
+    "windowPinned": false,
+    "hideParticipants": false,
+    "controlsTooltip": "",
+    "showConferenceKey": false,
+    "encryptionKeyEmoji": [],
+    "myAudioLevel": 0,
+    "conferenceLimit": 10,
+    "hasVerticalPeers": false,
+    "videoMode": false,
+    "tooltipSpeaker": nil,
+    "videoTiles": [],
+    "members": [],
+    "callMembers": [],
+    "callPeerId": nil,
+    "pinnedEndpoint": nil,
+    "hasListVideos": false,
+    "memberCount": 0,
+    "messages": [],
+    "captionLines": [],
+    "memberLevels": [:],
+]
+state pin = ["permanent": nil, "focused": nil, "exclude": []]
+state dominant = nil
+state peersHidden = false
+state draggedVolume = nil
+state volumeSlide = ["value": 1, "held": false]
+state cameraTip = nil
+state cameraTipDismissed = false
+state appLocale = nil from app.locale()
+state raisedHands = []
+state handClock = nil from time.now(250, count(raisedHands) > 0)
+state shownHands = []
+state startHeld = false
+state askedToSpeak = false
+state reminderPending = false
+state reminderAttempt = 0
+state composerClosedAt = 0
+state speakSeen = nil
+state speakFront = 0
+state speakWave = ""
+state speakRun = 0
+state speakIcons = ["", ""]
+state shareIcons = ["video": "", "screen": ""]
+state hoveredTile = ""
+state messageText = ""
+state messagesBox = nil
+state tooltipBox = nil
+state controlsHidden = false
+state controlsIdleTimer = nil
+state lastValidMessage = ""
+state messageEntities = []
+state reactionFlights = []
+state loadingFlights = []
+state landingReactions = []
+state reactionStrip = nil
+state reactionPicked = false
+state seenMessageIds = []
+
+func timerText(remaining) = remaining == nil ? "" : abs(remaining) > 86400 && abs(remaining) % 86400 != 0 ? countdown.hms(abs(remaining)) : timer.timerText(abs(remaining))
+func captionTranscript(lines) = join(map(lines, line => line.name != nil ? line.name + ": " + line.text : line.text), "\n")
+func captionText() = captionTranscript(data.captionLines)
+
+func memberActive(p) = p.hasState || p.isSelf
+func memberWantsToSpeak(p) = p.raisedHand && !p.hideRaisedHand
+func memberAbout(p, fallback) = p.about != "" ? p.about : fallback
+func memberStatus(p) =
+    p.hasState ? (
+        memberWantsToSpeak(p) && p.muted ? ["text": l10n("VoiceChat.Status.WantsSpeak"), "color": "accent"] :
+        p.mutedByYou ? ["text": l10n("VoiceChat.Status.MutedForYou"), "color": "red"] :
+        p.isSpeaking && !p.muted ? ["text": l10n("VoiceChat.Status.Speaking"), "color": "green"] :
+        ["text": memberAbout(p, l10n("VoiceChat.Status.Listening")), "color": "secondary"]
+    ) :
+    p.isSelf ? ["text": memberAbout(p, lower(l10n("VoiceChat.Status.Connecting"))), "color": "secondary"] :
+    p.invite == "ringing" ? ["text": l10n("VoiceChat.Status.Calling"), "color": "secondary"] :
+    p.invite == "connecting" ? ["text": l10n("VoiceChat.Status.Connecting"), "color": "secondary"] :
+    p.invite != "" ? ["text": l10n("VoiceChat.Status.Invited"), "color": "secondary"] :
+    ["text": l10n("Peer.Status.recently"), "color": "secondary"]
+func float32RoundsDownPercent(volume) = volume % 100 == 0 && contains([53, 59, 105, 106, 117, 118], volume / 100)
+func memberVolumePercent(volume) = volume == nil ? nil : floor(volume / 100) - (float32RoundsDownPercent(volume) ? 1 : 0)
+func memberShowsVolume(p) = p.volume != nil && p.volume != 10000 && !(p.muted && (!p.canUnmute || p.mutedByYou)) && p.isSpeaking
+func memberButtonIcon(p) =
+    !memberActive(p) ? (p.invite != "" ? "theme:Icon_GroupCall_Invited:secondary" : "theme:Icon_GroupCall_Invite:white") :
+    !p.isSpeaking && p.muted && !p.canUnmute && p.raisedHand ? "theme:Icon_GroupCall_RaiseHand_Small" :
+    p.isSpeaking || (!p.muted && p.hasState) ? "theme:Icon_GroupCall_Small_Unmuted" : "theme:Icon_GroupCall_Small_Muted"
+func memberButtonTint(p) =
+    p.isSpeaking ? "green" :
+    p.muted && !p.canUnmute ? (p.raisedHand ? "accent" : "red") : "secondary"
+func memberTone(p) = p.isSpeaking ? "green" : (memberWantsToSpeak(p) ? "accent" : "secondary")
+func memberMediaTone(p) = p.mutedByYou ? "red" : memberTone(p)
+func memberShowsEndpoint(p, endpoint) = endpoint != "" && (p.endpoint == "" || p.endpoint == endpoint)
+func memberStatusIcons(p) =
+    (p.hasVideo || memberShowsVolume(p) || p.videoMode) && p.hasState
+        ? (p.videoMode ? [p.muted ? (p.mutedByYou || !p.canUnmute ? "theme:Icon_GroupCall_VideoBox_Muted:red" : "theme:Icon_GroupCall_VideoBox_Muted:secondary") : "theme:Icon_GroupCall_VideoBox_Unmuted:" + memberTone(p)] : [])
+            + (p.hasVideo
+                ? (memberShowsEndpoint(p, p.videoEndpoint) ? ["theme:Icon_GroupCall_Status_Video:" + memberMediaTone(p)] : [])
+                    + (memberShowsEndpoint(p, p.presentationEndpoint) ? ["theme:Icon_GroupCall_Status_Screencast:" + memberMediaTone(p)] : [])
+                : (p.mutedByYou ? ["theme:Icon_GroupCall_Status_Muted:red"] : (p.videoMode ? [] : ["theme:Icon_GroupCall_Status_Unmuted:" + memberTone(p)])))
+        : []
+func memberVideoBoxIcons(p) =
+    p.invite != "" ? ["theme:Icon_GroupCall_VideoBox_Muted:secondary"] :
+    [p.muted || !p.hasState ? "theme:Icon_GroupCall_VideoBox_Muted:white" : "theme:Icon_GroupCall_VideoBox_Unmuted:white"]
+        + (memberShowsEndpoint(p, p.videoEndpoint) ? ["theme:Icon_GroupCall_Status_Video:white"] : [])
+        + (memberShowsEndpoint(p, p.presentationEndpoint) ? ["theme:Icon_GroupCall_Status_Screencast:white"] : [])
+let memberStatusTones = ["accent": "accent", "red": "destructive", "green": "positive", "secondary": "secondary"]
+func memberActivityColor(p) = p.mutedByYou ? "red" : (p.isSpeaking ? "green" : "accent")
+func memberLevel(p) = p.isSelf ? data.myAudioLevel : data.memberLevels[p.peerId] ?? 0
+func memberSpeakingBlob(p) = p.isSpeaking && !p.mutedByYou
+func presenter(call) = first(call.mainVideoMembers, m => (m.presentationEndpoint ?? "") != "")
+func presentingPeerName(call) = presenter(call).compactTitle ?? ""
+func hasMultipleUnpinnedVideos(call) = count(call.mainVideoMembers) > 1 && call.pinnedEndpoint == nil
+func tileFocused(t) = t.pinMode == "focused" || data.activeMainVideoCount == 1
+func tilePinned(t) = t.pinMode == "permanent"
+func tilePaused(t) = t.videoPaused && !t.selfPresentation
+func memberRowWith(p, active, status, showsVolume) = [
+    "active": active,
+    "statusText": status.text,
+    "statusColor": status.color,
+    "volumeText": showsVolume ? str(memberVolumePercent(p.volume)) + "%" : "",
+    "volumeColor": showsVolume && p.volume == 0 ? "secondary" : status.color,
+    "buttonIcon": memberButtonIcon(p),
+    "statusIcons": memberStatusIcons(p),
+    "speakingBlob": memberSpeakingBlob(p),
+    "activityColor": memberActivityColor(p),
+]
+func memberRow(p) = memberRowWith(p, memberActive(p), memberStatus(p), memberShowsVolume(p))
+func memberDrawLine(p) = p.index != data.memberCount - 1 || (data.isConference && canInvite(data))
+func canInvite(call) = !call.isStream && !call.hasVerticalPeers && !(call.isConference && call.memberCount == call.conferenceLimit)
+func speakerOutsideVideo(m, pinned) = pinned == nil
+    ? (m.videoEndpoint ?? "") == "" && (m.presentationEndpoint ?? "") == ""
+    : m.videoEndpoint != pinned && m.presentationEndpoint != pinned
+func speakingNames(call) = (!call.isFullScreen || call.tooltipSpeaker == nil) && call.hasListVideos && (call.hideParticipants || !call.isFullScreen)
+    ? join(map(filter(call.callMembers, m => m.isSpeaking && m.peerId != call.callPeerId && speakerOutsideVideo(m, call.pinnedEndpoint)), m => m.compactTitle), ", ")
+    : ""
+func callAvatar(name, side) = startsWith(name, "peer:") ? name + ":letters:" + (side > 40 ? "20" : "13") : name
+func videoLimitPlaceholder(call) = call.hasMainVideo && count(call.videoTiles) == 0 && (call.videoLimitAvatar ?? "") != ""
+
+func peerMenuRow(id, title, icon) = ["id": id, "title": title, "icon": icon, "destructive": false]
+func peerMenuDanger(id, title, icon) = ["id": id, "title": title, "icon": icon, "destructive": true]
+func peerMenuProfile(m) = [["custom": "avatar"], peerMenuRow("profile", m.title, "menu_open_profile")]
+    + (m.about != "" ? [["id": "about", "title": m.about, "icon": "menu_bio", "destructive": false, "tail": false, "wrap": 200]] : [])
+func peerMenuPin(pinned, pinId, pinTitle, pinIcon, unpinId, unpinTitle, unpinIcon) = pinned ? [peerMenuRow(unpinId, l10n(unpinTitle), unpinIcon)] : [peerMenuRow(pinId, l10n(pinTitle), pinIcon)]
+func peerMenuPins(m) = m.isStream ? [] :
+    (m.hasVideo ? peerMenuPin(m.videoPinned, "pinVideo", "VoiceChat.PinVideo", "menu_pin", "unpinVideo", "VoiceChat.UnpinVideo", "menu_unpin") : [])
+    + (m.hasScreencast ? peerMenuPin(m.screencastPinned, "pinScreencast", "VoiceChat.PinScreencast", "menu_sharescreen", "unpinScreencast", "VoiceChat.UnpinScreencast", "menu_sharescreen_slash") : [])
+func peerMenuMute(m) =
+    m.isSelf || m.isStream ? [] :
+    !m.canManageCall ? [peerMenuRow(m.mutedByYou ? "unmuteForMe" : "muteForMe", l10n(m.mutedByYou ? "VoiceChat.UnmuteForMe" : "VoiceChat.MuteForMe"), !m.muted ? "menu_mute" : (m.mutedByYou ? "menu_speaker" : "menu_speaker_muted"))] :
+    m.isAdmin ? (m.muted ? [] : [peerMenuRow("mutePeer", l10n("VoiceChat.MutePeer"), "menu_mute")]) :
+    (m.muted && !m.canUnmute ? [peerMenuRow("unmutePeer", l10n("VoiceChat.UnmutePeer"), "menu_voice")] : [peerMenuRow("mutePeer", l10n("VoiceChat.MutePeer"), "menu_mute")])
+func memberVolume(m) = (m.volume ?? 10000) / 10000.0
+func peerMenuControls(m) = !m.hasState ? [] :
+    (!m.isSelf && (!m.muted || m.canUnmute) ? [["id": "volume", "row": "slider", "label": l10n("VoiceOver.Common.Volume"), "lottieOn": "menu_speaker", "lottieOff": "menu_speaker_muted", "slider": ["min": 0, "max": 2, "value": memberVolume(m)]]] : [])
+    + (m.isSelf && m.raisedHand ? [peerMenuRow("lowerHand", l10n("VoiceChat.DownHand"), "menu_unblock")] : [])
+    + peerMenuPins(m)
+    + peerMenuMute(m)
+func peerMenuRemoval(m) =
+    m.hasState ? (m.isSelf || m.isStream || !m.canManageCall ? [] :
+        (m.hasChatPeer ? (m.isAdmin || m.isChannel ? [] : [peerMenuDanger("remove", l10n("VoiceChat.RemovePeer"), "menu_delete")]) :
+        [peerMenuDanger("removeFromCall", l10n("VoiceChat.RemovePeer"), "menu_delete")])) :
+    m.invite == "ringing" || m.invite == "requesting" ? [
+        peerMenuDanger("stopCalling", l10n("VoiceChat.Conference.StopCalling"), "menu_clear_history"),
+        peerMenuDanger("discardInvite", l10n("VoiceChat.Conference.DiscardInvite"), "menu_delete")
+    ] :
+    m.invite == "connecting" ? [peerMenuDanger("removeFromCall", l10n("VoiceChat.RemovePeer"), "menu_delete")] : []
+func peerMenuSection(rows) = count(rows) > 0 ? [["separator": true]] + rows : []
+func peerMenu(m) = peerMenuProfile(m) + peerMenuSection(peerMenuControls(m)) + peerMenuSection(peerMenuRemoval(m))
+
+func isScheduled() = data.scheduleTimestamp != nil
+func ofChannel(call) = call.peer.isChannel == true
+func callTitle(call) = call.scheduleTimestamp != nil ? l10n(ofChannel(call) ? "VoiceChat.Title.Scheduled.Channel" : "VoiceChat.Title.Scheduled")
+    : (call.title ?? "") != "" ? call.title : call.peerTitle ?? l10n("Call.GroupCall")
+func conferenceKeyTitle(call) = (call.isStream || call.isFullScreen) && call.hasMainVideo && !call.hideParticipants ? l10n("GroupCall.EndToEnd.TitleShort") : l10n("GroupCall.EndToEnd.Title")
+func conferenceKeyWidth(call) = call.isConference && call.showConferenceKey ? floor((text.size(conferenceKeyTitle(call), 13)[0] + 104) * 1.2) : floor(104 * 1.2)
+func scheduleDateText(call) = call.scheduleTimestamp == nil || call.clock == nil ? "" : dates.mediumDateIn(call.scheduleTimestamp, floor(call.clock), nil, nil)
+func cantUnmute() = data.mutePermission == false
+
+func blobState(call) = call.scheduleTimestamp != nil ? "disabled"
+    : call.networkState == "connecting" ? "connecting"
+    : !call.isMuted || call.mutePermission == nil ? "unmuted"
+    : call.mutePermission || call.canManageCall ? "muted" : "disabled"
+
+func waitingForStream(call) = call.scheduleTimestamp == nil && call.isStream && !call.hasMainVideo && call.streamPeer != nil
+func streamTimedOut(call) = waitingForStream(call) && call.clock - (call.streamWaitStart ?? call.callStartedAt) > 10
+
+func scheduleRemaining(call) = call.scheduleTimestamp - floor(call.clock)
+
+func callStatus() =
+    isScheduled() ? l10n("VoiceChat.Title.Scheduled.Soon") :
+    data.participantCount == nil ? l10n("VoiceChat.Status.Loading") :
+    data.participantCount == 0 ? l10n("VoiceChat.Status.Stream") :
+    counts.grouped(l10nPlural(data.isStream ? "VoiceChat.Status.Viewers" : "VoiceChat.Status.Members", data.participantCount), data.participantCount)
+func isFullScreenView() = data.isStream || data.isFullScreen || windowWidth() >= 500
+func showHidePeersButton() = data.mode == "video" && data.hasActiveVideos && isFullScreenView() && !data.isStream
+func isControlsFullscreen() = (data.isFullScreen || windowWidth() >= 500) && data.hasMainVideo
+func playerControlsCanAutoHide() = data.hasMainVideo && data.networkState != "connecting" && !data.messageInputOpen
+func playerControlsHidden() = controlsHidden && playerControlsCanAutoHide()
+func controlsAutoHidden() = playerControlsHidden() && isFullScreenView() && data.controlsTooltip == ""
+func hasVideoButtons() = data.mode == "video" && !data.isStream
+func desktopCall() = callWindowLayout == 1
+func participantWidth() = desktopCall() ? min(windowWidth() - 32, 480) : min(windowWidth() - 40, 600)
+func participantBottom() = desktopCall() ? 136 : 126
+func memberRowHeight() = desktopCall() ? 52 : 48
+func inviteRowHeight() = desktopCall() ? 50 : 42
+func callButtonSize() = desktopCall() ? 44 : 48
+func controlsCenter() = isFullScreenView() && data.hasMainVideo ? 85 : desktopCall() ? 79 : 60
+func actionLabel(label) = desktopCall() ? upper(substring(label, 0, 1)) + substring(label, 1, count(label)) : casing.small(label, appLocale.language)
+func controlsWidth() = desktopCall() ? (hasVideoButtons() ? 344 : 266) : hasVideoButtons() ? 340 : 220
+func narrowParticipantBottom(captionsVisible) = captionsVisible ? max(participantBottom(), windowHeight() - captionExclusionTop()) : participantBottom()
+func participantRowsHeight() = (data.hasVerticalPeers ? sum(data.members, p => p.isVertical ? 120 : memberRowHeight()) : count(data.members) * memberRowHeight()) + (canInvite(data) ? (data.isConference ? 2 : 1) * inviteRowHeight() : 0)
+func scrollsNarrowVideo() = hasMultipleUnpinnedVideos(data) && data.videoAreaHeight > 280 && participantRowsHeight() + data.videoAreaHeight >= windowHeight() - (data.isConference ? 220 : 180)
+func fullWidthVideo() = isFullScreenView() && data.hasMainVideo && !isScheduled()
+func captionTop() = fullWidthVideo() && data.tooltipSpeaker != nil ? 114 : 66
+func captionBottom() = min(windowHeight() - (fullWidthVideo() ? 135 : 110), data.controlsTooltip != "" && tooltipBox != nil ? tooltipBox.rootY - 10 : windowHeight())
+func captionMaximumHeight() = 72
+func captionFace() = ["size": 15, "weight": "medium"]
+func captionWrapped(line, w) = filter(text.lines(line, captionFace(), w), l => l.ink != nil)
+func lastLines(list, n) = slice(list, max(0, count(list) - n), count(list))
+func placedCaption(lines, available) {
+    let n = count(lines)
+    let a = n > 0 ? lines[0].ink : [0, 0, 0, 0]
+    let b = n > 0 ? lines[n - 1].ink : [0, 0, 0, 0]
+    let step = n == 2 ? max(20, a[1] + a[3] - b[1] + 2) : 20
+    let shift = (n - 1) * step
+    let top = min(a[1], b[1] + shift)
+    let bottom = max(a[1] + a[3], b[1] + b[3] + shift)
+    let tall = max(bottom - top, n == 2 ? 36 : 16)
+    let w = ceil(max(a[2], b[2])) + 28
+    let h = ceil(tall) + 18
+    let base = (h + bottom - top) / 2 - bottom
+    return n == 0 || tall > available ? nil : [
+        "width": w, "height": h, "text": join(map(lines, l => trim(l.text)), " "),
+        "lines": map(range(n), i => [
+            "index": i, "text": trim(lines[i].text),
+            "x": (w - lines[i].ink[2]) / 2 - lines[i].ink[0], "top": base + i * step - lines[i].baseline,
+        ]),
+    ]
+}
+func captionLayout(transcript, width, height) {
+    let w = min(560, floor(width)) - 28
+    let h = min(captionMaximumHeight(), floor(height)) - 18
+    let speakers = w > 0 && h > 0 ? slice(filter(split(transcript, "\n"), s => s != ""), 0, 2) : []
+    let first = count(speakers) > 0 ? captionWrapped(speakers[0], w) : []
+    let second = count(speakers) > 1 ? captionWrapped(speakers[1], w) : []
+    let newest = lastLines(first, 2)
+    return placedCaption(newest + lastLines(second, 2 - count(newest)), h) ?? placedCaption(lastLines(count(first) > 0 ? first : second, 1), h)
+}
+func captionExclusionTop() = max(captionTop(), captionBottom() - captionMaximumHeight()) - 8
+let desktopSpeakColors = ["unmuted": ["#0dcc39", "#0bb6bd"], "muted": ["#0992ef", "#16ccfb"], "disabled": ["#4f9cff", "#9b52e9"]]
+func speakColors() = desktopCall() ? desktopSpeakColors[blobState(data)] ?? ["#ffffff1f", "#ffffff1f"] : blobState(data) == "unmuted" ? ["#33c659", "#0ba8a5"] : (blobState(data) == "disabled" ? ["#3252ef", "#c64688"] : (blobState(data) == "muted" ? ["#55b3f8", "#55adfe"] : ["surface", "surface"]))
+func blobColor() = desktopCall() ? first(speakColors()) : blobState(data) == "unmuted" ? "#33c758" : (blobState(data) == "disabled" ? "#914bad" : "#397cd8")
+func speakAccessibilityLabel() = isScheduled() ? (data.canManageCall ? l10n("VoiceChat.StartNow") : (data.subscribedToScheduled ? l10n("VoiceChat.RemoveReminder") : l10n("VoiceChat.SetReminder"))) : (data.isStream ? (data.windowIsFullscreen ? l10n("VoiceOver.Common.ExitFullscreen") : l10n("VoiceOver.Common.Fullscreen")) : (cantUnmute() ? l10n("VoiceOver.Common.RaiseHand") : (data.isMuted ? l10n("VoiceOver.Common.Unmute") : l10n("VoiceOver.Common.Mute"))))
+func speakAccessibilityValue() = !isScheduled() && !data.isStream && cantUnmute() && data.raisedHand ? l10n("VoiceOver.Common.On") : ""
+func messageOrSettingsLabel() = data.commentsEnabled ? l10n("VoiceChat.Video.Stream.Message") : l10n("VoiceChat.Settings")
+func messageOrSettingsIcon() = data.commentsEnabled ? "theme:Icon_GroupCall_Message:white" : "theme:Icon_GroupCall_Settings:white"
+
+func callClockRuns(d) = d.scheduleTimestamp != nil || waitingForStream(d)
+func callClock(d, now) = d.isStream ? now : d.scheduleTimestamp == nil ? nil : floor(now)
+
+func captionLines(call, members) = call.captionStatus == "active" ? map(call.captions, l => ["name": captionSpeaker(members, l.speaker), "text": l.text]) : []
+
+func messageStyle() = ["bold": ["weight": "bold"], "code": ["code": true, "color": "accent"], "pre": ["code": true], "link": ["color": "accent"], "quote": [:]]
+func messageRuns(m) = entities.spans(m.text, m.entities, messageStyle())
+func callEmojiSource(fileId, mode) {
+    let key = call.emojiFrames[fileId]
+    return key == nil ? nil : "frames:" + key + ":" + mode + ":rate=30:tint"
+}
+func messageEmojiSpan(span, id, index) =
+    span.emoji == nil ? span : mergeRecord(span, ["emoji": callEmojiSource(span.emoji, "once:end=last:keep:play=" + id + "-" + str(index))])
+func messageReaction(m) = m.entityCount == 1 && count(messageRuns(m)) == 1 ? messageRuns(m)[0].emoji : nil
+func messageFacts(m) = mergeRecord(m, ["reactionFileId": messageReaction(m), "isReaction": messageReaction(m) != nil])
+let reactionFlightSize = 22
+func reactionInFlight(id) = any(loadingFlights, f => f.id == id) || any(landingReactions, f => f.id == id)
+
+func stagedIndex(tiles, videos) = count(tiles) == 0 ? nil : count(videos) == 1 ? 0
+    : any(tiles, t => t.pinMode != nil) ? findIndex(tiles, t => t.pinMode != nil) : nil
+
+func presentCall(now) {
+    let fullscreen = callWidth() >= 500
+    let hidden = peersHidden || call.isStream
+    let staged = dominantVideo(call, pin)
+    let members = callRoster(call, staged, fullscreen, shownHands, draggedVolume)
+    let own = first(call.participants, p => p.peerId == call.account.peerId)
+    let presenters = videoMembers(call, members, "main")
+    let mainVideos = filter(call.activeVideos, v => v.mode == "main")
+    let tiles = callTiles(call, members, staged)
+    let layout = tileLayout(count(tiles), callWidth(), callHeight(),
+        ["fullscreen": fullscreen, "stream": call.isStream, "hideParticipants": hidden, "conference": call.isConference],
+        stagedIndex(tiles, mainVideos))
+    let speaker = count(call.activeVideos) > 0 && fullscreen && peersHidden ? outsideSpeaker(call, members, staged, data.tooltipSpeaker) : nil
+    cameraTip = nextCameraTip(cameraTip, call, members, cameraTipDismissed, now)
+    dominant = staged
+    data = mergeRecord(data, mergeRecord(call, [
+        "ready": true,
+        "hasMessagesSetting": call.messagesEnabled != nil,
+        "commentsEnabled": call.messagesEnabled == true,
+        "peerTitle": call.peer.title,
+        "callPeerId": call.peer.peerId,
+        "streamPeer": call.isStream ? call.peer : nil,
+        "streamWaitStart": !call.isStream || call.scheduleTimestamp != nil || count(presenters) > 0 ? nil
+            : waitingForStream(data) ? data.streamWaitStart : data.ready ? now : call.callStartedAt,
+        "videoLimitAvatar": call.peer.avatar ?? "",
+        "clock": callClock(call, now),
+        "mode": callMode(call, own),
+        "isVideoEnabled": own != nil ? own.joinedVideo : call.videoAllowed,
+        "isFullScreen": fullscreen,
+        "hideParticipants": hidden,
+        "hasActiveVideos": count(call.activeVideos) > 0,
+        "videoMode": count(call.activeVideos) > 0,
+        "hasMainVideo": count(presenters) > 0,
+        "activeMainVideoCount": count(mainVideos),
+        "mainVideoMembers": presenters,
+        "hasListVideos": count(videoMembers(call, members, "list")) > 0,
+        "videoTiles": map(tiles, (t, i) => mergeRecord(t, layout.tiles[i])),
+        "videoAreaHeight": layout.height,
+        "pinnedEndpoint": staged.endpoint,
+        "callMembers": members,
+        "members": call.isStream ? [] : memberRows(members, staged),
+        "memberCount": call.isStream ? 0 : count(members),
+        "hasVerticalPeers": any(members, m => m.isVertical),
+        "controlsTooltip": cameraTip != nil ? "camera" : "",
+        "tooltipSpeaker": speaker == nil ? nil : mergeRecord(speaker, ["audioLevel": levels.peers[speaker.peerId]]),
+        "messages": map(call.messages, m => messageFacts(m)),
+        "captionLines": captionLines(call, members),
+    ]))
+}
+
+func callJustStarted() = startHeld == true || (data.scheduleTimestamp != nil && call.scheduleTimestamp == nil)
+func tracksScheduledStart() = data.ready && !call.canManageCall && startHeld != nil
+func holdsScheduledStart() = tracksScheduledStart() && callJustStarted() && call.networkState == "connecting"
+
+func refreshCall() {
+    if call != nil && validWindowGeometry(windowGeometry) {
+        let held = holdsScheduledStart()
+        if tracksScheduledStart() { startHeld = callJustStarted() ? (held ? true : nil) : false }
+        if !held {
+            let before = data
+            let shown = dominant
+            let now = app.now()
+            presentCall(now)
+            let spotlight = automaticSpotlight(before.callMembers, data.callMembers, data.mainVideoMembers, shown, shownPin(pin, dominant), now)
+            if spotlight != nil {
+                pin = spotlightPin(pin, spotlight, now)
+                presentCall(now)
+            }
+            pin = restoredPin(pin, dominant, now)
+            if !before.ready && levels != nil { applyLevels() }
+            ui.publish(["requestVideo", videoRequests(callWidth(), callHeight(),
+                ["fullscreen": data.isFullScreen, "stream": call.isStream, "hideParticipants": data.hideParticipants, "conference": call.isConference],
+                data.isFullScreen, videoRequesters(call), dominant.endpoint ?? pin.permanent ?? pin.focused.id, call.isStream)])
+            ui.publish(["updateSharing", call.hasScreencast, call.hasVideo,
+                !data.isVideoEnabled && any(call.participants, p => p.camera != nil || p.screen != nil)])
+            showCallIcons()
+            trackRaisedHands()
+            flyNewReactions()
+            if controlsHidden && (!playerControlsCanAutoHide() || ui.pointerState("").menuOpen) { controlsHidden = false }
+            if before.ready {
+                announceCallChanges(before)
+                if (call.hasVideo || call.hasScreencast) && (call.mutePermission == false || before.account.peerId != call.account.peerId) {
+                    ui.publish(["cancelShareVideo"])
+                    ui.publish(["cancelShareScreencast"])
+                }
+            }
+        }
+    }
+}
+
+func announceCallChanges(before) {
+    if call.networkState == "connected" {
+        if !call.sharingFailed {
+            if before.hasScreencast != call.hasScreencast {
+                ui.toast(l10n(call.hasScreencast ? "VoiceChat.Tooltip.ShareScreen" : "VoiceChat.Tooltip.StopScreen"))
+            }
+            if before.hasVideo != call.hasVideo {
+                ui.toast(l10n(call.hasVideo ? "VoiceChat.Tooltip.ShareVideo" : "VoiceChat.Tooltip.StopVideo"))
+            }
+        }
+        if askedToSpeak && before.mutePermission != call.mutePermission && call.mutePermission == true {
+            askedToSpeak = false
+            ui.publish(["playSound", "voip_group_unmuted"])
+            ui.toast(l10n("VoiceChat.Toast.YouCanSpeak"))
+        }
+        if !before.isRecording && call.isRecording {
+            ui.publish(["playSound", "voip_group_recording_started"])
+            ui.toast(l10n("VoiceChat.Alert.Recording"))
+        }
+    }
+}
+
+func handsShownLongEnough(hands, now) = map(filter(hands, h => now - h.since >= 3), h => h.id)
+
+func trackRaisedHands() {
+    let now = app.now()
+    let raised = map(filter(call.participants, p => p.raisedHand), p => p.peerId)
+    let waiting = filter(raised, id => !contains(shownHands, id) && !any(raisedHands, h => h.id == id))
+    let hands = filter(raisedHands, h => contains(raised, h.id)) + map(waiting, id => ["id": id, "since": now])
+    let shown = handsShownLongEnough(hands, now)
+    raisedHands = filter(hands, h => !contains(shown, h.id))
+    if count(shown) > 0 || any(shownHands, id => !contains(raised, id)) {
+        shownHands = filter(shownHands, id => contains(raised, id)) + shown
+        presentCall(now)
+    }
+}
+
+func setSpeakIcon(slot, sticker, mode) {
+    speakRun = speakRun + 1
+    speakIcons[slot] = lottieIcon("speak" + str(slot), sticker, mode, 120, speakRun)
+}
+
+func showCallIcons() {
+    let facts = speakFacts(call)
+    if speakSeen == nil {
+        let step = firstSpeakStep(facts)
+        setSpeakIcon(0, step.sticker, step.kind)
+    } else {
+        let sticker = nextSpeakSticker(speakSeen, facts)
+        if sticker != nil {
+            if speakWave != "" {
+                setSpeakIcon(speakFront, speakWave, "stop")
+                speakFront = 1 - speakFront
+                setSpeakIcon(speakFront, sticker, "fresh")
+            } else {
+                setSpeakIcon(speakFront, sticker, "play")
+            }
+        }
+    }
+    speakSeen = facts
+    shareIcons = [
+        "video": lottieIcon("video", call.hasVideo ? "cameraon" : "cameraoff", "follow", 48, 0),
+        "screen": lottieIcon("screen", call.hasScreencast ? "screenon" : "screenoff", "follow", 48, 0),
+    ]
+}
+
+func playRaisedHand() {
+    let resumes = speakWave != ""
+    let roll = random(floor(app.now() * 1000) + speakRun, 502)
+    if !resumes { speakWave = raiseHandWave(roll) }
+    setSpeakIcon(speakFront, speakWave, resumes ? "resume" : "wave")
+}
+
+on speakIconEnded(slot) {
+    if slot == speakFront { speakWave = "" }
+}
+
+func playConnectionSounds() {
+    if connection.networkState == "connected" {
+        if !connectedSoundPlayed && !connection.disableSounds {
+            ui.publish(["playSound", "call up"])
+            connectedSoundPlayed = true
+        }
+        if connection.canBeRemoved && connectedSoundPlayed && !connection.disableSounds { ui.publish(["playSound", "call down"]) }
+        reconnectSound.cancel()
+        reconnectSound = nil
+    } else {
+        reconnectSound.cancel()
+        reconnectSound = nil
+        if !connection.scheduled { reconnectSound = every(3) { if call.windowShown != false { ui.publish(["playSound", "reconnecting"]) } } }
+    }
+}
+
+func applyLevels() {
+    data = mergeRecord(data, [
+        "myAudioLevel": levels.own,
+        "memberLevels": levels.peers,
+        "tooltipSpeaker": data.tooltipSpeaker == nil ? nil : mergeRecord(data.tooltipSpeaker, ["audioLevel": levels.peers[data.tooltipSpeaker.peerId]]),
+    ])
+}
+
+on change(name) {
+    if name == "connection" { playConnectionSounds() }
+    if name == "call" && call.windowShown == false {
+        controlsIdleTimer.cancel()
+        controlsIdleTimer = nil
+    }
+    if name == "call" { refreshCall() }
+    if name == "levels" && data.ready { applyLevels() }
+    if name == "clock" && data.ready { data.clock = callClock(data, clock) }
+    if name == "handClock" && call != nil && count(handsShownLongEnough(raisedHands, app.now())) > 0 { trackRaisedHands() }
+}
+
+on leaveTap() {
+    if data.canManageCall || data.isCreator {
+        let answer = await ui.ask(["title": l10n(ofChannel(data) ? "VoiceChat.End.Title.Channel" : "VoiceChat.End.Title"),
+            "text": l10n(ofChannel(data) ? "VoiceChat.End.Text.Channel" : "VoiceChat.End.Text"), "ok": l10n("VoiceChat.End.OK"),
+            "option": l10n(ofChannel(data) ? "VoiceChat.End.Third.Channel" : "VoiceChat.End.Third"), "palette": "call"])
+        if answer.ok { calls.leave(answer.checked) }
+    } else {
+        calls.leave(false)
+    }
+}
+
+on speakTap() {
+    if isScheduled() {
+        if data.canManageCall {
+            calls.startVoiceChat()
+        } else if !holdsScheduledStart() && !reminderPending {
+            let subscribe = !data.subscribedToScheduled
+            let schedule = data.scheduleTimestamp
+            reminderPending = true
+            reminderAttempt += 1
+            let mine = reminderAttempt
+            let current = () => schedule == data.scheduleTimestamp && !holdsScheduledStart()
+            let limit = after(saveReplyTimeout / 1000) {
+                reminderAttempt += 1
+                reminderPending = false
+                if current() { ui.info(refusal("timeout")) }
+            }
+            try {
+                await calls.toggleReminder(subscribe)
+                if mine == reminderAttempt && current() && subscribe { ui.toast(l10n("VoiceChat.Tooltip.Subscribe")) }
+            } catch err {
+                if mine == reminderAttempt && current() && err != "cancelled" { ui.info(l10n("UnknownError")) }
+            }
+            limit.cancel()
+            if mine == reminderAttempt { reminderPending = false }
+        }
+    } else if data.isStream {
+        ui.publish(["toggleWindowFullScreen"])
+    } else if data.networkState == "connecting" {
+    } else if cantUnmute() {
+        if !data.raisedHand {
+            askedToSpeak = true
+            calls.raiseHand(true)
+        }
+        playRaisedHand()
+    } else {
+        calls.toggleSpeaker()
+    }
+}
+
+func sharingObstacle() = cantUnmute() ? "muted" : data.networkState == "connecting" ? "connecting" : !data.isVideoEnabled ? "unavailable" : ""
+func explainSharing(camera) {
+    if cantUnmute() {
+        ui.info(l10n(camera ? "VoiceChat.ShareVideo.MutedError" : "VoiceChat.ShareScreen.MutedError"))
+    } else if data.networkState == "connecting" {
+        ui.beep()
+    } else {
+        ui.info(l10n(camera ? "VoiceChat.Tooltip.Error.VideoUnavailable" : "VoiceChat.Tooltip.Error.ScreenUnavailable", data.videoLimit))
+    }
+}
+func shareVideo(first) { if sharingObstacle() == "" { ui.publish(["shareVideo", first]) } else { explainSharing(true) } }
+
+on videoTap() {
+    if data.hasVideo {
+        ui.publish(["cancelShareVideo"])
+    } else {
+        shareVideo(false)
+    }
+}
+
+on screenTap() {
+    if data.hasScreencast {
+        ui.publish(["cancelShareScreencast"])
+    } else if sharingObstacle() != "" {
+        explainSharing(false)
+    } else {
+        if presentingPeerName(data) != "" && !ui.hasScreencastPicker() {
+            let endpoint = presenter(data).presentationEndpoint
+            ui.publish(["hideSharePicker"])
+            let answer = await ui.ask(["title": l10n(ofChannel(data) ? "VoiceChat.Screencast.Confirm.Header.Channel" : "VoiceChat.Screencast.Confirm.Header"), "palette": "call",
+                "text": l10n("VoiceChat.Screencast.Confirm.Text", presentingPeerName(data)), "ok": l10n("VoiceChat.Screencast.Confirm.OK")])
+            let current = presenter(data)
+            if answer.ok && !data.hasScreencast && sharingObstacle() == "" && (current == nil || current.presentationEndpoint == endpoint) {
+                ui.publish(["shareScreencast", false])
+            }
+        } else {
+            ui.publish(["shareScreencast", false])
+        }
+    }
+}
+
+on toggleCamera() {
+    if !data.isStream {
+        if data.hasVideo { ui.publish(["cancelShareVideo"]) }
+        else { shareVideo(true) }
+    }
+}
+
+on toggleScreen() {
+    if data.isStream { ui.pass() } else { emit("screenTap") }
+}
+
+on sharingMenu(id) {
+    if id == "stopVideo" { ui.publish(["cancelShareVideo"]) }
+    if id == "stopScreen" { ui.publish(["cancelShareScreencast"]) }
+    if id == "shareVideo" { shareVideo(true) }
+    if id == "shareScreen" {
+        if sharingObstacle() == "" { ui.publish(["shareScreencast", true]) } else { explainSharing(false) }
+    }
+}
+
+on sourcePicked() {
+    cameraTipDismissed = true
+    refreshCall()
+}
+
+func openComposer() {
+    if composerClosedAt + 2 <= app.now() {
+        reactionPicked = false
+        data.messageInputOpen = true
+        ui.publish(["composerOpened"])
+    }
+}
+
+func closeComposer() {
+    data.messageInputOpen = false
+    reactionStrip = nil
+    ui.publish(["composerClosed"])
+}
+
+on messageTap(id) {
+    if data.messageInputOpen {
+        closeComposer()
+    } else if data.hasMessagesSetting && !data.commentsEnabled {
+        ui.publish(["openSettings", id])
+    } else {
+        openComposer()
+    }
+}
+
+on typingStarted() {
+    if !data.messageInputOpen && !data.showConferenceKey && (data.commentsEnabled || !data.hasMessagesSetting) { openComposer() }
+}
+
+on recordTap() {
+    if data.canManageCall {
+        let answer = await ui.ask(["title": l10n("VoiceChat.Recording.Stop.Title"), "text": l10n("VoiceChat.Recording.Stop.Text"),
+            "ok": l10n("VoiceChat.Recording.Stop.OK"), "palette": "call"])
+        if answer.ok && data.isRecording {
+            calls.stopRecording()
+            ui.toast(l10n("VoiceChat.Toast.Stop"))
+        }
+    } else {
+        ui.toast(l10n("VoiceChat.Alert.Recording"))
+    }
+}
+
+on togglePinWindow() {
+    let next = !data.windowPinned
+    ui.publish(["setWindowPinned", next])
+    ui.toast(l10n(next ? "VoiceChat.Tooltip.PinWindow" : "VoiceChat.Tooltip.UnpinWindow"))
+}
+
+on controlTap(id) {
+    if id == "video-btn" {
+        emit("videoTap")
+    } else if id == "screen-btn" {
+        emit("screenTap")
+    } else if id == "leave-btn" {
+        emit("leaveTap")
+    } else {
+        emit("messageTap", id)
+    }
+}
+
+on openSettings() { ui.publish(["openSettings", "settings-btn"]) }
+on togglePeersHidden() {
+    peersHidden = !peersHidden
+    refreshCall()
+}
+on zoomWindow() { ui.publish(["zoomWindow"]) }
+on inviteMembers() { ui.publish(["inviteMembers"]) }
+on membersInvited(conference, picked, invited, channel) {
+    if picked > 0 {
+        if invited > 0 || channel {
+            if !conference { ui.success(2) }
+        } else {
+            ui.toast(l10n("UnknownError"))
+        }
+    }
+}
+on notice(kind) {
+    if kind == "unknownError" {
+        ui.info(l10n("UnknownError"))
+    } else if kind == "videoFailed" {
+        ui.toast(l10n("VoiceChat.Tooltip.VideoFailed"))
+    } else if kind == "screencastFailed" {
+        ui.toast(l10n("VoiceChat.Tooltip.ScreencastFailed"))
+    } else if kind == "noCamera" {
+        ui.toast(l10n("VoiceChat.Tooltip.NoCameraFound"))
+    }
+}
+on invitationsRestricted(peers, link) {
+    let text = l10n("Call.PrivacyErrorMessage", join(map(peers, p => p.name), ", "))
+    if link == "" {
+        ui.info(text)
+    } else {
+        let answer = await ui.ask(["title": nil, "text": text, "ok": l10n("GroupCall.InviteLinks.ShareLink"), "cancel": l10n("Modal.Cancel"), "palette": "call"])
+        if answer.ok { ui.publish(["shareLink", link, map(peers, p => p.id)]) }
+    }
+}
+on microphoneDenied() {
+    let answer = await ui.ask(["title": nil, "text": l10n("VoiceChat.RequestAccess"), "ok": l10n("Modal.OK"), "third": l10n("RequestAcces.Error.Conirm.Settings"), "palette": "call"])
+    if answer.button == "third" { ui.publish(["openMicrophoneSettings"]) }
+}
+on microphoneMissing() {
+    await ui.ask(["title": nil, "text": l10n("Chat.Input.Dictation.Error.NoInput"), "ok": l10n("Modal.OK"), "single": true, "palette": "call"])
+}
+on shareInviteLinks() { ui.publish(["shareInviteLinks"]) }
+on invitePeer(peerId) { calls.invitePeer(peerId) }
+
+func peerMenuFacts(m) = mergeRecord(m, [
+    "isStream": data.isStream, "canManageCall": data.canManageCall, "hasChatPeer": data.hasChat,
+    "hasVideo": m.videoEndpoint != "", "hasScreencast": m.presentationEndpoint != "",
+    "videoPinned": dominant.permanent == true && dominant.peerId == m.peerId && !dominant.screencast,
+    "screencastPinned": dominant.permanent == true && dominant.peerId == m.peerId && dominant.screencast,
+])
+
+on peerMenu(peerId) {
+    let member = first(data.callMembers, m => m.peerId == peerId)
+    if removingPeer != peerId && member != nil {
+        menuMember = member
+        volumeSlide = ["value": memberVolume(member), "held": false]
+        ui.publish(["showPeerMenu", peerId, peerMenu(peerMenuFacts(member))])
+    }
+}
+
+on peerMenuPicked(id, peerId) {
+    let member = menuMember.peerId == peerId ? menuMember : first(data.callMembers, m => m.peerId == peerId)
+    if id[0] == "volume" {
+        emit("volumeSlid", peerId, id[1], id[2])
+    } else if id == "profile" || id == "about" {
+        ui.publish(["openPeerInfo", peerId])
+    } else if id == "lowerHand" {
+        askedToSpeak = false
+        calls.raiseHand(false)
+    } else if id == "pinVideo" {
+        emit("pinVideo", member.videoEndpoint)
+    } else if id == "pinScreencast" {
+        emit("pinVideo", member.presentationEndpoint)
+    } else if id == "unpinVideo" || id == "unpinScreencast" {
+        if pin.permanent == (id == "unpinVideo" ? member.videoEndpoint : member.presentationEndpoint) { emit("unpinVideo") }
+    } else if id == "muteForMe" || id == "mutePeer" {
+        calls.mutePeer(peerId, true)
+    } else if id == "unmuteForMe" || id == "unmutePeer" {
+        calls.mutePeer(peerId, false)
+    } else if id == "removeFromCall" || id == "stopCalling" {
+        let inCall = () => any(data.callMembers, m => m.peerId == peerId && m.hasState)
+        let asks = inCall()
+        if !asks || (await ui.ask([...removals.question(nil, l10n("AIConversation.ProfileController.RemoveAgent", member.title), l10n("VoiceChat.RemovePeer.Confirm.OK")), "palette": "call"])).ok && inCall() {
+            calls.removeFromCall(peerId)
+        }
+    } else if id == "discardInvite" {
+        calls.discardInvite(peerId)
+    } else if id == "remove" {
+        let title = member.title
+        let answer = await ui.ask(mergeRecord(removals.member(title, data.peer.isChannel), ["palette": "call"]))
+        if answer.ok { emit("removeParticipant", peerId) }
+    }
+}
+
+on volumeSlid(peerId, event, value) {
+    volumeSlide = ["value": value ?? volumeSlide.value, "held": event == "sliderStart" || event == "slider" && volumeSlide.held]
+    if event != "sliderStart" { emit("peerVolume", peerId, volumeSlide.value, !volumeSlide.held) }
+}
+
+on peerVolume(peerId, value, final) {
+    if final && value == 0 {
+        calls.setVolume(peerId, first(call.participants, p => p.peerId == peerId)?.volume ?? 10000, false)
+        calls.mutePeer(peerId, true)
+        draggedVolume = nil
+        refreshCall()
+    } else {
+        let volume = floor(value * 10000)
+        calls.setVolume(peerId, volume, final)
+        draggedVolume = final ? nil : ["peerId": peerId, "volume": volume]
+        refreshCall()
+    }
+}
+
+on removeParticipant(peerId) {
+    if removingPeer == "" {
+        removingPeer = peerId
+        attempt += 1
+        let mine = attempt
+        let limit = after(saveReplyTimeout / 1000) {
+            if mine == attempt {
+                attempt += 1
+                removingPeer = ""
+                ui.info(refusal("timeout"))
+            }
+        }
+        try {
+            await calls.removeParticipant(peerId)
+            limit.cancel()
+            if removingPeer == peerId {
+                attempt += 1
+                removingPeer = ""
+            }
+        } catch err {
+            limit.cancel()
+            if mine == attempt {
+                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+                removingPeer = ""
+            }
+        }
+    }
+}
+
+func changeSpotlight(next) {
+    pin = next
+    refreshCall()
+}
+on focusVideo(endpointId) {
+    changeSpotlight(focusedVideo(pin, endpointId == "" ? nil : endpointId, app.now()))
+    scroll.toOffset("participants-scroll", 0, false)
+}
+on pinVideo(endpointId) {
+    if endpointId != nil && endpointId != "" {
+        changeSpotlight(pinnedVideo(pin, endpointId, app.now()))
+        scroll.toOffset("participants-scroll", 0, false)
+    }
+}
+on unpinVideo() { changeSpotlight(unpinnedVideo(pin)) }
+on cancelShareScreencast() { ui.publish(["cancelShareScreencast"]) }
+on dismissTooltip() {
+    cameraTipDismissed = true
+    cameraTip = nil
+    data.controlsTooltip = ""
+}
+on toggleConferenceKey() { data.showConferenceKey = !data.showConferenceKey }
+on closeConferenceKey() { data.showConferenceKey = false }
+on closeMessageInput() { closeComposer() }
+
+on escape() {
+    if data.messageInputOpen {
+        closeComposer()
+    } else if data.showConferenceKey {
+        data.showConferenceKey = false
+    } else {
+        emit("focusVideo", "")
+        ui.pass()
+    }
+}
+
+func updatePlayerControls(moved) {
+    let pointer = playerControlsCanAutoHide() ? ui.pointerState("video-area") : nil
+    if pointer == nil || pointer.menuOpen {
+        controlsHidden = false
+    } else if pointer.inside != nil {
+        if !pointer.inside { controlsHidden = true }
+        else if moved && pointer.keyWindow { controlsHidden = false }
+    }
+}
+
+on titleBarDoubleClicked(x, y) {
+    if x >= 80 && y >= 0 && y <= 54 {
+        let controls = ["hide-peers-btn", "pin-window-btn", "settings-btn", "recording-dot"]
+        if !any(controls, id => ui.pointerState(id).inside == true) { ui.publish(["zoomWindow"]) }
+    }
+}
+
+on playerControlsLayout() { updatePlayerControls(false) }
+
+on playerControlsPointerMoved() {
+    updatePlayerControls(true)
+    controlsIdleTimer = debounce("player-controls", 2) { emit("playerControlsIdle") }
+}
+
+on playerControlsIdle() {
+    let pointer = ui.pointerState("controls-hit-area")
+    if pointer != nil {
+        controlsHidden = playerControlsCanAutoHide() && !pointer.menuOpen && pointer.inside == false
+    }
+}
+
+func reactionEffectName(f) = f.custom ? "effect:" + f.fileId : callEmojiSource(f.effectFileId, "once:end=first")
+
+func playReactionEffect(landed) {
+    if landed.effect != nil {
+        effects.play(landed.effect, "message-" + landed.id, ["size": landed.size, "anchor": "trailing", "inset": 14, "duration": 10])
+    }
+}
+
+func flyNewReactions() {
+    loadingFlights = filter(loadingFlights, f => any(data.messages, m => m.id == f.id && m.reactionFileId == f.fileId))
+    if count(reactionFlights) > 0 {
+        var flights = reactionFlights
+        for m in data.messages {
+            if m.outgoing && m.reactionFileId != nil && indexOf(seenMessageIds, m.id) < 0 {
+                let i = indexOf(map(flights, f => f.fileId), m.reactionFileId)
+                if i >= 0 {
+                    let f = flights[i]
+                    flights = removeAt(flights, i)
+                    let source = callEmojiSource(f.fileId, "still")
+                    let flight = mergeRecord(f, ["id": m.id, "source": source, "effect": reactionEffectName(f), "size": f.custom ? 160 : 80])
+                    if source != nil && !env.reduceMotion {
+                        loadingFlights = loadingFlights + [flight]
+                    } else {
+                        playReactionEffect(flight)
+                    }
+                }
+            }
+        }
+        reactionFlights = flights
+    }
+    seenMessageIds = map(data.messages, m => m.id)
+}
+
+let reactionStripLimit = 7
+
+func reactionEnabledIndex(row, enabled) = findIndex(enabled, e => e.builtin ? e.emoji == row.emoji : row.emoji == "")
+func reactionStripPick(row, index, enabled, premium) = row.kind == "builtin"
+    ? (reactionEnabledIndex(row, enabled) < 0 ? nil : ["row": index, "enabled": reactionEnabledIndex(row, enabled)])
+    : (row.kind == "custom" && premium ? ["row": index, "enabled": -1] : nil)
+func reactionStripPicks(rows, enabled, premium) = filter(map(range(0, count(rows)), i => reactionStripPick(rows[i], i, enabled, premium)), p => p != nil)
+func reactionStripShown(picks) = slice(picks, 0, min(count(picks), reactionStripLimit))
+let reactionStripReveal = true
+func reactionStripSize(shown, cellWidth) = [(count(shown) + (reactionStripReveal ? 1 : 0)) * cellWidth + 20, 60]
+func reactionStripFor(rows, enabled, premium, cellWidth) = count(reactionStripShown(reactionStripPicks(rows, enabled, premium))) == 0 ? nil : [
+    "picks": reactionStripShown(reactionStripPicks(rows, enabled, premium)),
+    "reveal": reactionStripReveal,
+    "size": reactionStripSize(reactionStripShown(reactionStripPicks(rows, enabled, premium)), cellWidth)
+]
+
+on reactionsOffered(rows, enabled, premium, cellWidth) {
+    reactionStrip = data.messageInputOpen ? reactionStripFor(rows, enabled, premium, cellWidth) : nil
+}
+
+on reactionPickedFromStrip() { reactionPicked = true }
+
+on reactionStripAdd(reaction, from) {
+    reactionPicked = true
+    calls.sendStripReaction(reaction, from)
+}
+
+on reactionStripExpand() { ui.publish(["openReactionPicker"]) }
+
+on reactionPickerClosed() {
+    if !reactionPicked { closeComposer() }
+}
+
+on reactionSent(fileId, from, effectFileId, custom) {
+    if from != nil { queueReaction(fileId, from, effectFileId, custom) }
+    closeComposer()
+}
+
+func queueReaction(fileId, from, effectFileId, custom) {
+    let queued = reactionFlights + [["fileId": fileId, "from": from, "effectFileId": effectFileId, "custom": custom]]
+    reactionFlights = count(queued) > 8 ? removeAt(queued, 0) : queued
+}
+
+on reactionLanded() {
+    if count(landingReactions) > 0 {
+        let landed = landingReactions[0]
+        landingReactions = removeAt(landingReactions, 0)
+        playReactionEffect(landed)
+    }
+}
+
+on reactionFrameReady(id, event) {
+    let i = indexOf(map(loadingFlights, f => f.id), id)
+    if i >= 0 {
+        let flight = loadingFlights[i]
+        loadingFlights = removeAt(loadingFlights, i)
+        if event == "load" && !env.reduceMotion {
+            landingReactions = landingReactions + [flight]
+            effects.fly(flight.source, flight.from, "message-text-" + id, ["size": reactionFlightSize, "then": "reactionLanded"])
+        } else {
+            playReactionEffect(flight)
+        }
+    }
+}
+
+on focusMessageInput() {
+    ui.focus("message-input")
+}
+
+on openMessageEmoji() { ui.publish(["openMessageEmoji"]) }
+
+on input(id, text, list) {
+    if id == "message-input" {
+        if utf16(text) <= data.messageLimit {
+            messageText = text
+            lastValidMessage = text
+            messageEntities = list
+        } else {
+            messageText = lastValidMessage
+            ui.shake("message-input")
+        }
+    }
+}
+
+on submit(id) {
+    if id == "message-input" {
+        emit("sendMessage")
+    }
+}
+
+on sendMessage() {
+    let trimmed = trim(messageText)
+    if trimmed != "" {
+        if data.hasMessagesSetting && !data.commentsEnabled {
+            ui.publish(["openSettings", "send-message-btn"])
+        } else {
+            composerClosedAt = app.now()
+            calls.sendMessage(messageText, messageEntities)
+            messageText = ""
+            lastValidMessage = ""
+            messageEntities = []
+            closeComposer()
+        }
+    }
+}
+
+func reachesMorePeople(now, before, listTop) = now.y > (before.y ?? 0) && now.fromBottom <= now.height && (listTop == nil || now.y > listTop)
+
+component HeaderButton(image) {
+    if desktopCall() {
+        IconAction(image: "theme:" + image + ":grayIcon", size: 36, variant: "sheet")
+    } else {
+        GlassButton(image: "theme:" + image + ":white", size: 36, appearance: "dark").pressScale(1.03)
+    }
+}
+component TitleBar() {
+    let showHide = showHidePeersButton()
+    let buttonCount = showHide ? 3 : 2
+    let titleReserve = 125 + 41 * buttonCount
+    let titleWidth = max(0, windowWidth() - titleReserve - (data.isRecording ? 48 : 0))
+    ZStack(alignment: .center) {
+        VStack(spacing: 0, alignment: .center) {
+            VStack(spacing: 0, alignment: .center) {
+                HStack(spacing: 5, alignment: .center) {
+                    if data.isRecording {
+                        Spacer().frame(width: 8)
+                    }
+                    Label(callTitle(data), role: desktopCall() ? "calloutBold" : "title", tone: "onColor").lineLimit(1).frame(maxWidth: titleWidth).id("call-title")
+                    if data.isRecording {
+                        ButtonFrame {
+                            Surface(role: "live", shape: "capsule") {}.frame(width: 8, height: 8)
+                                .keyframes(opacity: [0.5, 1], duration: 1, repeat: true, autoreverse: true, curve: "easeInOut")
+                        }.spacing(0).frame(width: 8, height: 8).justify(.center).pixelCenter()
+                            .offset(y: 2)
+                            .onTap { emit("recordTap") }.id("recording-dot")
+                            .accessibility(l10n("VoiceOver.Common.Recording"), role: "button")
+                    }
+                }
+            }.frame(height: 27).justify(.end)
+            VStack(spacing: 0, alignment: .center) {
+                let speaking = speakingNames(data)
+                if speaking != "" {
+                    HStack(spacing: 0, alignment: .center) {
+                        ActivityIndicator(kind: 3, color: "green").offset(y: -3).id("title-speaking-icon")
+                        Label(speaking, role: "text", tone: "positive").lineLimit(1).frame(maxWidth: 200).offset(x: -2).id("title-speaking-names")
+                    }
+                } else {
+                    Label(callStatus(), role: "secondary").lineLimit(1).counter(count: isScheduled() ? "0" : counts.grouped(str(data.participantCount ?? 0), data.participantCount ?? 0)).frame(maxWidth: windowWidth() - 140).id("call-status")
+                }
+            }.frame(height: 27).justify(.start)
+        }.frame(height: 54).fillWidth()
+
+        HStack(spacing: 10) {
+            Spacer()
+            if showHide {
+                HidePeersButton(hidden: data.hideParticipants)
+                    .onTap { emit("togglePeersHidden") }
+                    .id("hide-peers-btn")
+                    .accessibility(l10n(data.hideParticipants ? "VoiceOver.Common.Show" : "VoiceOver.Common.Hide"), role: "button")
+            }
+            HeaderButton(image: data.windowPinned ? "Icon_GroupCall_Unpin" : "Icon_GroupCall_Pin")
+                .onTap { emit("togglePinWindow") }
+                .id("pin-window-btn")
+                .accessibility(l10n(data.windowPinned ? "VoiceOver.Common.Unpin" : "VoiceOver.Common.Pin"), role: "button")
+            HeaderButton(image: "Icon_GroupCall_SettingsSmall")
+                .onTap { emit("openSettings") }
+                .id("settings-btn").morphRadius()
+                .accessibility(l10n("VoiceOver.Common.Settings"), role: "button")
+        }.padding(trailing: 10).frame(height: 54).fillWidth()
+    }.frame(height: 54).fillWidth()
+}
+
+component ConferenceKeyEmoji(emojis, index, size, w, h) {
+    if count(emojis) >= 4 {
+        Label(emojis[index], role: size == 30 ? "emojiLarge" : "emojiSmall").frame(width: w, height: h)
+    } else {
+        let reel = [
+            ["😎", "🐶", "🍀", "🚀", "😎", "🐶", "🍀"],
+            ["🔥", "🎈", "🐙", "💎", "🔥", "🎈", "🐙"],
+            ["🌈", "🎸", "🍕", "👻", "🌈", "🎸", "🍕"],
+            ["🔑", "🐼", "⚡️", "🎯", "🔑", "🐼", "⚡️"],
+        ][index]
+        ZStack(alignment: .top) {
+            VStack(spacing: 4, alignment: .center) {
+                for i in range(7) key i {
+                    Label(reel[i], role: size == 30 ? "emojiLarge" : "emojiSmall").frame(width: w, height: h)
+                }
+            }.keyframes(y: [-5 * (h + 4), -(h + 4)], duration: 0.7, repeat: true, curve: "linear")
+        }.frame(width: w, height: h).clip()
+    }
+}
+
+component ConferenceKeyPill(compact = false) {
+    let emojis = data.encryptionKeyEmoji
+    let title = l10n(compact ? "GroupCall.EndToEnd.TitleShort" : "GroupCall.EndToEnd.Title")
+    CallPillButton(kind: "key") {
+        HStack(spacing: 0, alignment: .center) {
+            ConferenceKeyEmoji(emojis: emojis, index: 0, size: 16, w: 21, h: 22)
+            ConferenceKeyEmoji(emojis: emojis, index: 1, size: 16, w: 21, h: 22)
+            Label(title, role: "text", tone: "onColor").lineLimit(1).padding(h: 2)
+            ConferenceKeyEmoji(emojis: emojis, index: 2, size: 16, w: 21, h: 22)
+            ConferenceKeyEmoji(emojis: emojis, index: 3, size: 16, w: 21, h: 22)
+        }.padding(h: 10).frame(height: 30)
+    }.spacing(0).justify(.center).pixelCenter()
+        .frame(width: compact ? 200 : nil, height: 30)
+        .pressScale(1.03).pressOpacity(1)
+        .onTap { emit("toggleConferenceKey") }
+        .id("conference-key-pill")
+        .accessibility(title, role: "button")
+}
+
+component ConferenceKeyOverlay() {
+    let emojis = data.encryptionKeyEmoji
+    ZStack(alignment: .center) {
+        CallBackdrop(kind: "dim").fillWidth().fillHeight()
+            .onTap { emit("closeConferenceKey") }
+            .id("conference-key-backdrop")
+            .accessibility(l10n("VoiceOver.Common.Hide"), role: "button")
+        CallPanel(kind: "keyCard") { VStack(spacing: 0, alignment: .center) {
+            HStack(spacing: 0, alignment: .center) {
+                Spacer()
+                for i in range(4) key i {
+                    ConferenceKeyEmoji(emojis: emojis, index: i, size: 30, w: 34, h: 39)
+                    Spacer()
+                }
+            }.padding(top: 10, bottom: 1).fillWidth()
+            Label(l10n("GroupCall.EncryptionKey.Info"), role: "text", tone: "onColor")
+                .padding(h: 10, bottom: 10).fillWidth()
+            Surface(role: "ruleOnDark") {}.frame(height: 0.5).fillWidth()
+            let close = l10n("Navigation.Close")
+            TextButtonFrame(title: close) {
+                Label(close, role: "list", tone: "onColor")
+            }.spacing(0).justify(.center).pixelCenter().frame(height: 40).fillWidth()
+                .pressOpacity(0.7)
+                .onTap { emit("closeConferenceKey") }
+                .id("conference-key-close")
+                .accessibility(close, role: "button")
+        }.frame(width: conferenceKeyWidth(data)) }
+            .onTap { emit("closeConferenceKey") }
+            .id("conference-key-card")
+    }.fillWidth().fillHeight().aboveNatives()
+}
+
+func speakerFocusEndpoint(s) = s.hasVideo ? (s.videoEndpoint ?? s.presentationEndpoint ?? "") : ""
+func speakerBlobLevel(s) = s.audioLevel ?? 0.15000000596046448
+
+component SpeakingTooltip() {
+    let s = data.tooltipSpeaker
+    let endpoint = speakerFocusEndpoint(s)
+    let title = l10n("VoiceChat.Tooltip.IsSpeaking", speakerName(s.name))
+    CallPillButton(kind: "tooltip") {
+        HStack(spacing: 8, alignment: .center) {
+            ZStack(alignment: .center) {
+                VoiceLevel(level: speakerBlobLevel(s), max: 0.3, animated: true, color: "green").frame(width: 42, height: 42)
+                Avatar(image: callAvatar(s.avatar, 30), size: 30, shape: "circle")
+            }.frame(width: 42, height: 42)
+            Label(title, tone: "onColor").markdown().lineLimit(1).frame(maxWidth: 200)
+        }.padding(leading: 4, trailing: 14).frame(height: 42)
+    }.spacing(0).pressScale(1.03).pressOpacity(1)
+        .onTap { if endpoint != "" { emit("focusVideo", endpoint) } }
+        .id("speaking-tooltip")
+}
+
+component ScheduleView() {
+    let remaining = scheduleRemaining(data)
+    CallSchedule(title: l10n(remaining < 0 ? "VoiceChat.Scheduled.HeaderLate" : "VoiceChat.Scheduled.Header"), timer: timerText(remaining), date: scheduleDateText(data), width: participantWidth())
+        .frame(width: participantWidth(), height: max(0, windowHeight() - 54 - participantBottom()), alignment: .center).id("schedule-view")
+}
+
+func streamErrorText(peer) = peer.isCreator ? markdown.plain(l10n("VoiceChat.RTMP.Error"))
+    : replace(markdown.plain(l10n("VoiceChat.RTMP.ViewerError", "{{name}}")), "{{name}}", peer.title ?? "")
+
+component NoStreamView() {
+    let errorText = streamErrorText(data.streamPeer)
+    ZStack(alignment: .top) {
+        let didTimeOut = streamTimedOut(data) && errorText != ""
+        let centerY = round(windowHeight() / 2)
+        CallProgress(tone: "onColor").frame(width: 30, height: 30)
+            .margin(top: centerY - (didTimeOut ? 34 : 15)).animation(duration: 0.2, curve: "easeOut").id("no-stream-spinner")
+        if errorText != "" {
+            ZStack(alignment: didTimeOut ? .top : .center) {
+                EmptyState(text: errorText, variant: .notice).frame(maxWidth: 300)
+                    .margin(top: didTimeOut ? centerY + 4 : 0)
+                    .opacity(didTimeOut ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
+                    .accessibility(role: didTimeOut ? "staticText" : "none").id("no-stream-error")
+            }.fillWidth().fillHeight()
+        }
+    }.fillWidth().fillHeight().id("no-stream-view")
+}
+
+func videoMirror(endpoint, mode) = any(call.activeVideos, v => v.endpoint == endpoint && v.mode == mode && v.mirrored == true) ? -1 : 1
+func videoNative(endpoint, mode) = any(call.activeVideos, v => v.endpoint == endpoint && v.mode == mode && v.native == true)
+func videoBackdrop(endpoint, mode) = videoNative(endpoint, mode) ? "clear" : "background"
+
+component PausedVideo(isScreencast) {
+    Surface() {
+        VStack(spacing: 8, alignment: .center) {
+            Spacer()
+            Icon("theme:Icon_VoiceChat_PausedVideo:white")
+            Label(l10n(isScreencast ? "VoiceChat.Screencast.Paused" : "VoiceChat.Video.Paused"), role: "textMedium", tone: "onColor")
+            Spacer()
+        }.fillWidth().fillHeight()
+    }.fillWidth().fillHeight()
+}
+
+component VideoTile(t) {
+    let showPinControls = (tileFocused(t) && count(data.videoTiles) != 1) || tilePinned(t)
+    let hovered = hoveredTile == t.endpoint
+    let showControls = !playerControlsHidden()
+    CallClip(shape: "tile") { ZStack(alignment: .topLeading) {
+        if t.selfPresentation {
+            CallVideoMedia(source: "gcVideo:main:" + t.endpoint, fill: videoBackdrop(t.endpoint, "main")).value(1).scaleX(videoMirror(t.endpoint, "main")).accessibility(role: "none").id("video-media-" + t.endpoint)
+            CallPanel(kind: "shareBackdrop") { ZStack(alignment: .center) {
+                VStack(spacing: 0, alignment: .center) {
+                    Spacer()
+                    Label(l10n("VoiceChat.Sharing.Placeholder"), role: "textMedium", tone: "onColor").textAlign(.center).padding(h: infoInset, bottom: 5)
+                }.frame(height: t.h / 2).offset(y: -t.h / 4).fillWidth()
+                VStack(spacing: 0, alignment: .center) {
+                    CallPanel(kind: "glassCapsule") {
+                        TextButton(title: l10n("VoiceChat.Sharing.Stop"), size: 13, weight: "medium", color: "white", padH: 25, padV: 5, scale: 1.03)
+                            .onTap { emit("cancelShareScreencast") }
+                            .id("stop-self-presentation")
+                            .padding(top: 5)
+                    }
+                    Spacer()
+                }.frame(height: t.h / 2).offset(y: t.h / 4).fillWidth()
+            }.fillWidth().fillHeight() }.fillWidth().fillHeight()
+        } else if tilePaused(t) {
+            PausedVideo(isScreencast: t.isScreencast).id("video-paused-" + t.endpoint)
+        } else {
+            CallVideoMedia(source: "gcVideo:main:" + t.endpoint, fill: videoBackdrop(t.endpoint, "main")).scaleX(videoMirror(t.endpoint, "main")).accessibility(role: "none").id("video-media-" + t.endpoint)
+        }
+
+        if !t.selfPresentation && t.endpoint != "unified" {
+            VStack(spacing: 0) {
+                Spacer()
+                ZStack(alignment: .bottomLeading) {
+                    EdgeShadow(color: "#0000004d", edge: "bottom").frame(height: 50).fillWidth()
+                    HStack(spacing: 5, alignment: .center) {
+                        Icon(t.isMuted ? "theme:Icon_GroupCall_VideoBox_Muted:white" : "theme:Icon_GroupCall_VideoBox_Unmuted:white").opacity(0.8)
+                        Label(t.name ?? l10n("VoiceChat.Status.You"), role: "noteMedium", tone: "onColor").lineLimit(1)
+                    }.padding(leading: 5, bottom: 5, trailing: 5)
+                }.frame(height: 50).fillWidth()
+            }.fillWidth().fillHeight().opacity(showControls ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
+        }
+
+        if showPinControls {
+            HStack(spacing: 0) {
+                GlassButton(image: "theme:Icon_ChatNavigationBack:white", size: 36, appearance: "dark").pressScale(1.03).flipsForRightToLeft()
+                    .onTap { emit("focusVideo", "") }
+                    .id("video-back-" + t.endpoint)
+                    .accessibility(l10n("VoiceOver.Common.Back"), role: "button")
+                Spacer()
+                GlassButton(image: tilePinned(t) ? "theme:Icon_VoiceChat_UnpinVideo:white" : "theme:Icon_VoiceChat_PinVideo:white", size: 36, appearance: "dark").pressScale(1.03)
+                    .onTap { if tilePinned(t) { emit("unpinVideo") } else { emit("pinVideo", t.endpoint) } }
+                    .id("video-pin-" + t.endpoint)
+                    .accessibility(l10n(tilePinned(t) ? "VoiceOver.Common.Unpin" : "VoiceOver.Common.Pin"), role: "button")
+            }.padding(leading: 10, top: 10, trailing: 10).fillWidth().focusable(false)
+                .opacity(hovered ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
+        }
+
+        if t.isSpeaking && !t.mutedByYou {
+            CallTileRing(kind: t.mutedByYou ? "mutedByYou" : "speaking").fillWidth().fillHeight().accessibility(role: "none")
+        }
+    }.frame(width: t.w, height: t.h) }
+        .offset(x: t.x, y: t.y)
+        .onHover { hoveredTile = hovering ? t.endpoint : (hoveredTile == t.endpoint ? "" : hoveredTile) }
+        .onTap { if !tilePinned(t) { emit("focusVideo", t.endpoint) } }
+        .onMenu { emit("peerMenu", t.peerId) }
+        .id("video-tile-" + t.endpoint)
+}
+
+component VideoArea() {
+    CallClip(shape: "smoothArea") { ZStack(alignment: .topLeading) {
+        if videoLimitPlaceholder(data) {
+            CallClip(shape: "area") { ZStack(alignment: .center) {
+                if data.videoLimitAvatar != "" {
+                    Picture(name: callAvatar(data.videoLimitAvatar, 1000)).fillWidth().fillHeight().contentMode("fill")
+                }
+                CallPanel(kind: "dimBlur") { VStack(spacing: 10, alignment: .center) {
+                    Spacer()
+                    Icon("theme:Icon_VoiceChat_VideoLimit:white")
+                    Label(l10n("VoiceChat.Tooltip.Error.VideoUnavailable", data.videoLimit), role: "textMedium", tone: "onColor").textAlign(.center).padding(h: infoInset)
+                    Spacer()
+                }.fillWidth().fillHeight() }.fillWidth().fillHeight()
+            }.fillWidth().fillHeight() }.fillWidth().fillHeight().id("video-limit-placeholder")
+        } else {
+            for t in data.videoTiles key t.key {
+                VideoTile(t: t)
+            }
+        }
+    }.fillWidth().fillHeight() }.fillWidth().fillHeight().id("video-area")
+}
+
+func stagedVideoTile() = any(data.videoTiles, t => tilePinned(t) || tileFocused(t))
+func videoGridHeight() = reduce(data.videoTiles, 0, (m, t) => max(m, t.y + t.h))
+func scrollsFullscreenVideo() = !videoLimitPlaceholder(data) && !stagedVideoTile() && videoGridHeight() > data.videoAreaHeight + 1
+
+component FullscreenVideoArea() {
+    if scrollsFullscreenVideo() {
+        CallClip(shape: "smoothArea") { ScrollView {
+            ZStack(alignment: .topLeading) {
+                VideoArea()
+            }.frame(height: videoGridHeight()).fillWidth()
+        }.fillWidth().fillHeight().id("video-scroll") }.fillWidth().fillHeight()
+    } else {
+        VideoArea()
+    }
+}
+
+component HidePeersButton(hidden) {
+    let image = "theme:Icon_VoiceChat_HidePeers:" + (hidden ? "white" : "accent")
+    CallHidePeersButton(image: image)
+}
+
+component InviteRow(id, icon, title, drawLine = true) {
+    ZStack(alignment: .bottomLeading) {
+        PressRow(kind: "onDark") { HStack(spacing: 0, alignment: .center) {
+            Icon(icon, size: 24).contentMode("center")
+            Spacer().frame(width: desktopCall() ? 23 : 16)
+            Label(title, role: desktopCall() ? "textBold" : "row", tone: desktopCall() ? "onColorMuted" : "onColor").lineLimit(1)
+            Spacer()
+        }.padding(leading: 16, trailing: 14).frame(height: inviteRowHeight()).fillWidth() }
+            .onTap { if id == "share-invite-row" { emit("shareInviteLinks") } else { emit("inviteMembers") } }
+            .id(id)
+            .accessibility(title, role: "button")
+        if drawLine && !desktopCall() {
+            Surface(role: "rule") {}.frame(height: 1).margin(leading: 56).fillWidth()
+        }
+    }.frame(height: inviteRowHeight()).fillWidth()
+}
+
+component VerticalParticipantRow(p) {
+    let active = memberActive(p)
+    CallClip(shape: "tile") { ZStack(alignment: .topLeading) {
+        if p.endpoint != "" && (p.endpoint == p.videoEndpoint ? p.cameraPaused : p.screenPaused) == true {
+            PausedVideo(isScreencast: p.endpoint != p.videoEndpoint).id("row-paused-" + p.key)
+        } else if p.endpoint != "" {
+            CallVideoMedia(source: "gcVideo:list:" + p.endpoint, fill: videoBackdrop(p.endpoint, "list")).scaleX(videoMirror(p.endpoint, "list")).accessibility(role: "none")
+        } else {
+            Surface() {}.fillWidth().fillHeight()
+            ZStack(alignment: .center) {
+                VoiceLevel(level: memberLevel(p), max: 0.3, animated: memberSpeakingBlob(p), color: memberActivityColor(p)).frame(width: 68, height: 68)
+                Avatar(image: callAvatar(p.avatar, 48), size: 48, shape: "circle").opacity(active ? 1 : 0.5)
+            }.fillWidth().fillHeight()
+        }
+        VStack(spacing: 0) {
+            Spacer()
+            ZStack(alignment: .bottomLeading) {
+                EdgeShadow(color: "#0000004d", edge: "bottom").frame(height: 30).fillWidth()
+                HStack(spacing: 4, alignment: .center) {
+                    for ic, idx in memberVideoBoxIcons(p) key idx {
+                        Icon(ic).opacity(p.invite != "" ? 1 : 0.8)
+                    }
+                    Label(p.compactTitle, role: "text", tone: "onColorSoft").lineLimit(1)
+                    Spacer()
+                    if removingPeer == p.peerId { RowSpinner() }
+                }.padding(leading: 8, trailing: 8, bottom: 8)
+            }.frame(height: 30).fillWidth()
+        }.fillWidth().fillHeight()
+        if p.isSpeaking && !p.mutedByYou {
+            CallTileRing(kind: p.mutedByYou ? "mutedByYou" : "speaking").fillWidth().fillHeight().accessibility(role: "none")
+        }
+    }.frame(height: 115).fillWidth() }.fillWidth().margin(bottom: 5)
+        .pressScale(1.02)
+        .onTap { emit("focusVideo", p.endpoint) }
+        .onMenu { emit("peerMenu", p.peerId) }
+        .id("peer-" + p.key).busy(removingPeer == p.peerId)
+        .accessibility(p.title, role: "button", value: memberStatus(p).text)
+}
+
+component HorizontalParticipantRow(p) {
+    let r = memberRow(p)
+    let mark = nameMark.rowBadges(p.nameMarks ?? p, false, env.reduceMotion || p.nameMarks.liteEmoji == true, true).right
+    ZStack(alignment: .bottomLeading) {
+        PressRow(kind: "onDark") { HStack(spacing: 0, alignment: .center) {
+            ZStack(alignment: .topLeading) {
+                if r.speakingBlob {
+                    VoiceLevel(level: memberLevel(p), max: 0.3, animated: true, color: r.activityColor).frame(width: desktopCall() ? 60 : 55, height: desktopCall() ? 60 : 55).offset(x: desktopCall() ? -5 : -6, y: desktopCall() ? -8 : -6)
+                }
+                Avatar(image: callAvatar(p.avatar, 35), size: desktopCall() ? 40 : 35, shape: "circle").opacity(r.active ? 1 : 0.5).offset(x: desktopCall() ? 5 : 4, y: desktopCall() ? 2 : 4)
+            }.frame(width: 44, height: 44).margin(leading: 7)
+
+            VStack(spacing: 2, alignment: .leading) {
+                HStack(spacing: 3, alignment: .center) {
+                    Label(p.title, role: desktopCall() ? "textBold" : "textMedium", tone: r.active || desktopCall() ? "onColor" : "secondary").lineLimit(1)
+                    if mark.stockIcon == "icon.peerPremium" {
+                        Icon("theme:Icon_Peer_Premium:accent")
+                    } else if mark.width > 0 {
+                        PeerNameBadge(badge: mark, id: "participant." + p.peerId).accessibility(role: "none")
+                    }
+                }
+                HStack(spacing: 3, alignment: .center) {
+                    for ic, idx in r.statusIcons key idx {
+                        Icon(ic)
+                    }
+                    if r.volumeText != "" {
+                        Label(r.volumeText, role: desktopCall() ? "text" : "note", tone: memberStatusTones[r.volumeColor]).lineLimit(1)
+                    }
+                    Label(r.statusText, role: desktopCall() ? "text" : "note", tone: memberStatusTones[r.statusColor]).lineLimit(1)
+                }
+            }.padding(leading: desktopCall() ? 12 : 8, trailing: 8).grow()
+
+            if removingPeer == p.peerId {
+                RowSpinner().frame(width: 28, height: 28).margin(trailing: desktopCall() ? 14 : 12)
+            } else if !data.videoMode && r.buttonIcon != "" {
+                let disabled = p.isSelf || (r.active ? !data.canManageCall : p.invite != "")
+                IconButtonFrame(image: r.buttonIcon, enabled: !disabled) {
+                    if r.active {
+                        Glyph(name: r.buttonIcon, color: memberButtonTint(p)).frame(width: 24, height: 24).crossfade(0.2)
+                    } else {
+                        Picture(name: r.buttonIcon).crossfade(0.2)
+                    }
+                }.spacing(0).justify(.center).pixelCenter().frame(width: 28, height: 28)
+                    .pressScale(1).pressOpacity(1).clip().disabled(disabled)
+                    .margin(trailing: desktopCall() ? 14 : 12)
+                    .onTap { if !r.active { emit("invitePeer", p.peerId) } else { emit("peerMenu", p.peerId) } }.focusable(!r.active)
+                    .id("peer-action-" + p.key)
+                    .accessibility(l10n(r.active ? "VoiceOver.Common.More" : "VoiceOver.Common.Invite"), role: "button")
+            }
+        }.frame(height: memberRowHeight()).fillWidth() }
+            .onTap { emit("peerMenu", p.peerId) }
+            .onMenu { emit("peerMenu", p.peerId) }
+            .id("peer-" + p.key).busy(removingPeer == p.peerId)
+            .accessibility(nameMark.spokenName(p.title, p), value: r.statusText)
+
+        if memberDrawLine(p) && !desktopCall() {
+            Surface(role: "rule") {}.frame(height: 1).margin(leading: 59).fillWidth()
+        }
+    }.frame(height: memberRowHeight()).fillWidth()
+}
+
+component ParticipantRows() {
+    let showInviteTop = canInvite(data) && !data.isConference
+    let showInviteBottom = canInvite(data) && data.isConference
+    List(spacing: 0) {
+        if showInviteTop {
+            InviteRow(id: "invite-members-row", icon: "theme:Icon_GroupCall_Invite:white", title: l10n("VoiceChat.Invite.InviteMembers"), drawLine: count(data.members) > 0)
+        }
+        for p in data.members key p.key {
+            if p.isVertical {
+                VerticalParticipantRow(p: p)
+            } else {
+                HorizontalParticipantRow(p: p)
+            }
+        }
+        if showInviteBottom {
+            InviteRow(id: "invite-members-row", icon: "theme:Icon_GroupCall_Invite:white", title: l10n("VoiceChat.Invite.AddMember"), drawLine: true)
+            InviteRow(id: "share-invite-row", icon: "theme:Icon_BotAffiliate_Link:white", title: l10n("VoiceChat.ShareInviteLink"), drawLine: false)
+        }
+    }.fillWidth()
+}
+
+component ParticipantsBackground(cardHeight) {
+    if !data.hasVerticalPeers && cardHeight > 0 {
+        CallPanel(kind: "participants") {}.fillWidth().frame(height: cardHeight)
+    }
+}
+
+component ParticipantsList(viewportHeight) {
+    ZStack(alignment: .topLeading) {
+        ParticipantsBackground(cardHeight: min(participantRowsHeight(), viewportHeight))
+        CallClip(shape: "list", rounded: !data.hasVerticalPeers) { ScrollView {
+            ParticipantRows()
+        }.fillWidth().fillHeight().id("participants-scroll")
+            .geometry($participantsScroll).onChange(of: participantsScroll) { if reachesMorePeople(newValue, oldValue, nil) { calls.loadMore() } } }.fillWidth().fillHeight()
+    }.fillWidth().fillHeight().id("participants-list")
+}
+
+component ScrollingVideoParticipants(viewportHeight) {
+    ScrollView {
+        ZStack(alignment: .topLeading) {
+            VideoArea()
+        }.frame(height: data.videoAreaHeight).fillWidth()
+        Spacer().frame(height: 5)
+        CallClip(shape: "list", rounded: !data.hasVerticalPeers) { ZStack(alignment: .topLeading) {
+            ParticipantsBackground(cardHeight: participantRowsHeight())
+            ParticipantRows()
+        }.frame(minHeight: viewportHeight).fillWidth() }.fillWidth().id("participants-list")
+    }.fillWidth().fillHeight().id("participants-scroll")
+        .geometry($participantsScroll).onChange(of: participantsScroll) { if reachesMorePeople(newValue, oldValue, data.videoAreaHeight + 5) { calls.loadMore() } }
+}
+
+component CallActionButton(id, label, showLabel, icon = "", animatedIcon = "", kind = "standard", accessibilityLabel = nil, accessibilityValue = "") {
+    let buttonSize = callButtonSize()
+    let labelWidth = 100
+    let image = animatedIcon != "" ? shareIcons[animatedIcon] : icon
+    let disabled = controlsAutoHidden()
+    VStack(spacing: desktopCall() ? 6 : 5, alignment: .leading) {
+        CallControlButton(image: image, kind: kind, enabled: !disabled) {
+            if animatedIcon != "" {
+                Media(image).frame(width: buttonSize, height: buttonSize)
+                    .accessibility(role: "none")
+            } else {
+                Icon(icon, size: buttonSize).contentMode("stretch")
+            }
+        }.disabled(disabled)
+            .onTap { emit("controlTap", id) }
+            .id(id).morphRadius()
+            .accessibility(accessibilityLabel ?? label, role: "button", value: accessibilityValue)
+        if showLabel {
+            Label(actionLabel(label), role: desktopCall() ? "small" : "note", tone: "onColor").lineLimit(1).textAlign(.center)
+                .frame(width: labelWidth).offset(x: (buttonSize - labelWidth) / 2)
+                .id(id + "-label").accessibility(role: "none")
+        }
+    }.frame(width: buttonSize)
+}
+
+component ControlsTooltip(cameraLeading, bottom) {
+    let camera = data.controlsTooltip == "camera"
+    let text = l10n(camera ? "VoiceChat.Tooltip.EnableCamera" : "VoiceChat.Tooltip.EnableMicro")
+    ZStack(alignment: .leading) {
+        CallPanel(kind: "hint") { VStack(spacing: 0, alignment: .leading) {
+            Label(text, role: "note", tone: "onColor").frame(maxWidth: 340)
+        }.padding(leading: 26, trailing: 14, v: 4) }.margin(v: 5)
+
+        CallHintArrow()
+            .margin(leading: camera ? 13 : 0, bottom: -2)
+            .alignSelf(camera ? .bottomLeading : .bottom)
+            .id("controls-tooltip-arrow").accessibility(role: "none")
+
+        ImageButton(image: "theme:Icon_VoiceChat_Tooltip_Close:white", width: 20, height: 20, background: "card", radius: 10, scale: 1.03)
+            .margin(leading: 1)
+            .onTap { emit("dismissTooltip") }
+            .id("controls-tooltip-close")
+            .accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+    }.pixelCenter("round").margin(leading: camera ? cameraLeading : 0, bottom: bottom)
+        .alignSelf(camera ? .bottomLeading : .bottom)
+        .onTap { emit("dismissTooltip") }
+        .transition(.fade).animation(duration: 0.2, curve: "easeOut")
+        .aboveNatives().geometry($tooltipBox).id("controls-tooltip")
+}
+
+component ControlsBar(viewportWidth) {
+    let fs = isControlsFullscreen()
+    let video = hasVideoButtons()
+    let barWidth = controlsWidth()
+    let speakDisabled = controlsAutoHidden() || (isScheduled() ? holdsScheduledStart() : data.networkState == "connecting")
+    let centerBottom = controlsCenter()
+
+    ZStack(alignment: .bottom) {
+        CallPanel { ZStack(alignment: .center) {
+            ZStack(alignment: .center) {
+                if fs {
+                    CallPanel(kind: "controls") {}.frame(width: barWidth, height: 70).id("controls-hit-area")
+                } else {
+                    CallPanel {}.frame(width: barWidth, height: 70).id("controls-hit-area")
+                }
+                ZStack(alignment: .center) {
+                    let connecting = blobState(data) == "connecting"
+                    if !connecting {
+                        VoiceLevel(level: blobState(data) == "unmuted" ? data.myAudioLevel : 0, max: 1.5 * 5 / 18, animated: true, color: blobColor(), blobs: [[0, 0], [0.9, 1.35], [1, 1.5]])
+                            .frame(width: 60, height: 60)
+                            .id("speak-blob").accessibility(role: "none")
+                    }
+                    ButtonFrame {
+                        ZStack(alignment: .center) {
+                            CallSpeakButton(colors: speakColors(), connecting: connecting)
+                            for slot in [0, 1] key slot {
+                                Media(speakIcons[slot]).frame(width: 60, height: 60)
+                                    .onChange { if newValue.event == "end" { emit("speakIconEnded", slot) } }
+                                    .opacity(speakFront == slot ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
+                                    .accessibility(role: "none").id("speak-icon-\(slot)")
+                            }
+                        }.frame(width: 80, height: 80)
+                    }.spacing(0).justify(.center).pixelCenter().frame(width: 80, height: 80)
+                        .pressScale(0.95).pressOpacity(1).disabled(speakDisabled)
+                        .onTap { emit("speakTap") }
+                        .id("speak-btn")
+                        .accessibility(speakAccessibilityLabel(), role: "button", value: speakAccessibilityValue())
+                }.frame(width: 80, height: 80)
+
+                if desktopCall() && !fs {
+                    Label(speakAccessibilityLabel(), role: "small", tone: "onColor").lineLimit(1).offset(y: 35).accessibility(role: "none").hitThrough().id("speak-label")
+                }
+                HStack(spacing: desktopCall() ? 21 : 16, alignment: .center) {
+                    if video {
+                        CallActionButton(
+                            id: "video-btn",
+                            label: l10n("VoiceChat.Video.Stream.Video"),
+                            showLabel: !fs,
+                            accessibilityValue: l10n(data.hasVideo ? "VoiceOver.Common.On" : "VoiceOver.Common.Off"),
+                            animatedIcon: "video"
+                        )
+                        CallActionButton(
+                            id: "screen-btn",
+                            label: l10n("VoiceChat.Video.Stream.Screencast"),
+                            showLabel: !fs,
+                            accessibilityLabel: l10n("VoiceOver.Common.ShareScreen"),
+                            accessibilityValue: l10n(data.hasScreencast ? "VoiceOver.Common.On" : "VoiceOver.Common.Off"),
+                            animatedIcon: "screen"
+                        )
+                    } else {
+                        CallActionButton(
+                            id: "left-action-btn",
+                            icon: messageOrSettingsIcon(),
+                            label: messageOrSettingsLabel(),
+                            showLabel: !fs
+                        )
+                    }
+
+                    Spacer()
+
+                    if video {
+                        CallActionButton(
+                            id: "message-btn",
+                            icon: messageOrSettingsIcon(),
+                            label: messageOrSettingsLabel(),
+                            showLabel: !fs
+                        )
+                    }
+
+                    CallActionButton(
+                        id: "leave-btn",
+                        icon: "theme:Icon_GroupCall_Decline:white",
+                        label: l10n("VoiceChat.LeaveGrupCall"),
+                        kind: "destructive",
+                        showLabel: !fs
+                    )
+                }.padding(h: 16).frame(width: barWidth).offset(y: fs ? 0 : 10)
+            }.frame(width: barWidth, height: 80)
+                .opacity(controlsAutoHidden() ? 0 : 1)
+                .animation(duration: 0.2, curve: "easeOut")
+                .accessibility(role: controlsAutoHidden() ? "none" : "")
+                .id("controls-bar")
+        }.frame(width: barWidth, height: 80) }.margin(v: centerBottom - 40)
+            .id("controls-placement")
+
+        if data.controlsTooltip != "" {
+            ControlsTooltip(
+                cameraLeading: max(0, floor((viewportWidth - barWidth) / 2)),
+                bottom: centerBottom + (data.mode == "voice" ? 60 : (fs ? 40 : 30))
+            )
+        }
+    }.fillWidth()
+}
+
+component CaptionPanel(caption) {
+    ZStack(alignment: .topLeading) {
+        CallCaptionPlate(width: caption.width, height: caption.height)
+            .accessibility(role: "none")
+        ZStack(alignment: .topLeading) {
+            for line in caption.lines key line.index {
+                CallCaptionLine(text: line.text)
+                    .offset(x: line.x, y: line.top).accessibility(role: "none").id("caption-line-" + line.index)
+            }
+        }.frame(width: caption.width, height: caption.height)
+            .accessibility(role: "staticTextValue", value: caption.text).id("caption-text")
+    }.frame(width: caption.width, height: caption.height).aboveNatives().id("caption-panel")
+}
+
+func dotted(text, length) = count(text) > length ? substring(text, 0, length - 3) + "..." : text
+
+func speakerName(name) = substring(name, 0, 25)
+
+func messageRow(m) {
+    let author = dotted(m.authorName, 30)
+    let inline = author != "" && !m.isReaction
+    let runs = messageRuns(m)
+    return mergeRecord(m, ["authorName": author, "inlineAuthor": inline,
+        "spans": (inline ? [["text": author + " ", "weight": "medium"]] : []) + map(range(count(runs)), i => messageEmojiSpan(runs[i], m.id, i))])
+}
+
+func messageRows(messages) = map(messages, m => messageRow(m))
+
+let messageRowMinimumHeight = 30
+let messageRowSpacing = 10
+func messageViewportHeight(maxHeight, measuredHeight, rows) =
+    min(maxHeight, max(measuredHeight ?? maxHeight, rows * (messageRowMinimumHeight + messageRowSpacing)))
+
+component MessagesList(maxHeight) {
+    if count(data.messages) > 0 {
+        ScrollView(anchor: .bottom) {
+            VStack(spacing: messageRowSpacing, alignment: .center) {
+                for m in messageRows(data.messages) key m.id {
+                    CallPanel(kind: "message") { HStack(spacing: 8, alignment: .center) {
+                        if m.avatar != "" {
+                            Avatar(image: callAvatar(m.avatar, 26), size: 26, shape: "circle")
+                        }
+                        HStack(spacing: 5, alignment: .center) {
+                            if m.authorName != "" && !m.inlineAuthor {
+                                Label(m.authorName, role: "textMedium", tone: "onColor").lineLimit(1)
+                                    .id("message-author-" + m.id)
+                            }
+                            if count(m.spans) > 0 {
+                                RichLabel(spans: m.spans, role: "text", tone: "onColor").accessibility(role: "").frame(maxWidth: 240)
+                                    .opacity(reactionInFlight(m.id) ? 0 : 1)
+                                    .onLink { ui.publish(["openMessageLink", m.id, url]) }
+                                    .onMenu { emit("peerMenu", m.authorId) }
+                                    .id("message-text-" + m.id)
+                            } else {
+                                Label(m.text, tone: "onColor").frame(maxWidth: 240).id("message-text-" + m.id)
+                            }
+                        }
+                    }.padding(leading: 2, trailing: 8, top: 2, bottom: 2).frame(minHeight: messageRowMinimumHeight) }
+                        .transition("scale").animation(duration: 0.2, curve: "easeOut")
+                        .onTap { emit("peerMenu", m.authorId) }
+                        .onMenu { emit("peerMenu", m.authorId) }
+                        .id("message-" + m.id)
+                }
+            }.padding(v: messageRowSpacing / 2).fillWidth().geometry($messagesBox).id("messages-list")
+        }.frame(width: 360, height: messageViewportHeight(maxHeight, messagesBox.height, count(data.messages))).id("message-scroll")
+    }
+}
+
+func messageOverlayBackdropName() = l10n("VoiceOver.Common.Close")
+
+component SendMessageOverlay(sidebar = false) {
+    let leading = round((windowWidth() - 350) / 2) - (sidebar ? 100 : 0)
+    let bottom = isFullScreenView() && data.hasMainVideo ? 129 : 104
+    ZStack(alignment: .bottomLeading) {
+        CallBackdrop(kind: "scrim").fillWidth().fillHeight()
+            .accessibility(messageOverlayBackdropName(), role: "button")
+            .onTap { emit("closeMessageInput") }
+            .id("message-overlay-backdrop")
+        VStack(spacing: 10, alignment: .center) {
+            ZStack(alignment: .topLeading) {
+                if data.reactionsReady && reactionStrip != nil {
+                    Media("chat.reactions.bar", state: ["size": reactionStrip.size, "reveal": reactionStrip.reveal, "bubble": false, "dark": true])
+                        .frame(width: reactionStrip.size[0], height: reactionStrip.size[1])
+                        .transition("springGrow@0.1|fade").animation(duration: 0.2, curve: "easeOut").id("reactions-list")
+                }
+            }.frame(width: 350, height: 50).id("reactions-bar")
+            CallPanel(kind: "composer") { HStack(spacing: 0, alignment: .center) {
+                PlainTextInput(text: $messageText, placeholder: l10n("GroupCall.Input.Placeholder"))
+                    .rich(["entities": messageEntities, "transforms": true, "fullTransforms": true, "selectOnShake": false, "measurementWidth": 270, "appearance": "dark"])
+                    .limit(data.messageLimit)
+                    .id("message-input")
+                    .frame(width: 235, minHeight: 34, maxHeight: 200)
+                    .margin(trailing: 20)
+                    .onChange { emit("input", "message-input", messageText, newValue.entities ?? messageEntities) }
+                    .onTap { emit("submit", "message-input") }
+                ImageButton(image: "theme:Icon_Entertainments:white", width: 30, height: 30, scale: 1.03).opacity(0.8)
+                    .margin(trailing: 10)
+                    .onHover { if hovering { emit("openMessageEmoji") } }
+                    .onTap { emit("openMessageEmoji") }
+                    .id("message-emoji-btn")
+                    .accessibility(l10n("VoiceOver.Common.Emoji"), role: "button")
+                ImageButton(image: "theme:Icon_SendMessage:accent", width: 25, height: 25, scale: 1.03).morphRadius(12.5).flipsForRightToLeft()
+                    .onTap { emit("sendMessage") }
+                    .id("send-message-btn")
+                    .accessibility(l10n("VoiceOver.MessageContextSend"), role: "button")
+            }.pixelCenter("round").padding(h: 10, v: 3)
+                .frame(width: 340, minHeight: 40) }
+                .transition("springGrow@0.1|springShrink@0.1").animation(duration: 0.2, curve: "easeOut")
+                .id("message-composer")
+        }.padding(bottom: bottom).margin(leading: leading)
+    }.fillWidth().fillHeight().transition("fade|fade").animation(duration: 0.2, curve: "easeOut")
+        .aboveNatives().id("send-message-overlay")
+}
+
+ZStack(alignment: .topLeading) {
+    ZStack(alignment: .topLeading) {
+        CallBackdrop(kind: "window").fillWidth().fillHeight()
+            .disabled(true).accessibility(role: "none").id("window-glass")
+        CallBackdrop(kind: "tint").fillWidth().fillHeight().accessibility(role: "none").id("window-tint")
+    }.fillWidth().fillHeight().belowNatives().accessibility(role: "none").id("window-backdrop")
+
+    if data.ready {
+        let fs = isFullScreenView()
+        let fullscreenVideo = fullWidthVideo()
+        let showSidebar = fullscreenVideo && !data.hideParticipants && !data.isStream
+        let controlsViewportWidth = windowWidth() - (showSidebar ? 200 : 0)
+        let captionRight = controlsViewportWidth - (showSidebar ? 17 : 18)
+        let caption = captionText() != "" && !data.messageInputOpen && !data.showConferenceKey
+            ? captionLayout(captionText(), captionRight - 18, captionBottom() - captionTop())
+            : nil
+
+        VStack(spacing: 0, alignment: .center) {
+            TitleBar()
+            if isScheduled() {
+                ScheduleView()
+                Spacer().grow()
+            } else if fullscreenVideo {
+                HStack(spacing: 5, alignment: .top) {
+                    ZStack(alignment: .top) {
+                        FullscreenVideoArea()
+                        if data.isConference && !showSidebar && !data.showConferenceKey {
+                            ConferenceKeyPill(compact: false)
+                                .offset(y: -2)
+                                .opacity(controlsAutoHidden() ? 0 : 1)
+                                .animation(duration: 0.2, curve: "easeOut")
+                        }
+                        if data.tooltipSpeaker != nil {
+                            SpeakingTooltip().padding(top: 6)
+                        }
+                    }.grow().fillHeight()
+
+                    if showSidebar {
+                        VStack(spacing: 0, alignment: .center) {
+                            if data.isConference {
+                                ZStack(alignment: .top) {
+                                    if !data.showConferenceKey {
+                                        ConferenceKeyPill(compact: true)
+                                    }
+                                }.frame(height: 36).fillWidth()
+                            }
+                            ParticipantsList(viewportHeight: windowHeight() - (data.isConference ? 95 : 59)).grow()
+                        }.frame(width: 200).fillHeight()
+                    }
+                }.padding(leading: 5, trailing: 5, bottom: 5).fillWidth().grow()
+            } else if !data.isStream {
+                let listBottom = narrowParticipantBottom(caption != nil)
+                let viewportHeight = max(0, windowHeight() - 54 - listBottom - (data.isConference ? 40 : 0))
+                VStack(spacing: 0, alignment: .center) {
+                    if data.isConference {
+                        Spacer().frame(height: 40)
+                    }
+                    if scrollsNarrowVideo() {
+                        ScrollingVideoParticipants(viewportHeight: viewportHeight).grow()
+                    } else {
+                        if data.hasMainVideo {
+                            VideoArea().frame(height: data.videoAreaHeight).fillWidth()
+                            Spacer().frame(height: 5)
+                        }
+                        ParticipantsList(viewportHeight: max(0, viewportHeight - (data.hasMainVideo ? data.videoAreaHeight + 5 : 0))).grow()
+                    }
+                }.frame(width: participantWidth()).padding(bottom: listBottom).grow()
+            } else {
+                Spacer().grow()
+            }
+        }.fillWidth().fillHeight()
+
+        if waitingForStream(data) {
+            NoStreamView()
+        }
+
+        if data.isConference && !fullscreenVideo && !data.showConferenceKey {
+            HStack(spacing: 0) {
+                Spacer()
+                ConferenceKeyPill(compact: false)
+                Spacer()
+            }.padding(top: 52).fillWidth()
+        }
+
+        let overlayBottom = fs && playerControlsHidden() ? 20 : (fullscreenVideo ? 135 : 110)
+        let messageBottom = caption != nil ? min(windowHeight() - overlayBottom, captionExclusionTop()) : windowHeight() - overlayBottom
+        let messageMaximumHeight = caption != nil ? max(0, min(overlayBottom + 35, messageBottom - 54)) : overlayBottom + 35
+        ZStack(alignment: .bottom) {
+            for flight in loadingFlights key flight.id {
+                TintedMedia(name: flight.source).frame(width: reactionFlightSize, height: reactionFlightSize)
+                    .offsetY(-30).opacity(0.01).hitThrough().accessibility(role: "none")
+                    .onChange { if newValue.event == "load" || newValue.event == "failed" { emit("reactionFrameReady", flight.id, newValue.event) } }
+                    .id("reaction-frame-" + flight.id)
+            }
+            if caption != nil {
+                ZStack(alignment: .topLeading) {
+                    CaptionPanel(caption)
+                        .margin(leading: floor((18 + captionRight - caption.width) / 2), top: floor(captionBottom() - caption.height))
+                }.fillWidth().fillHeight()
+            }
+            VStack(spacing: 0, alignment: .center) {
+                MessagesList(maxHeight: messageMaximumHeight)
+            }.fillWidth().margin(bottom: windowHeight() - messageBottom)
+            ControlsBar(viewportWidth: controlsViewportWidth)
+        }.frame(width: controlsViewportWidth).fillHeight()
+
+        if data.messageInputOpen {
+            SendMessageOverlay(sidebar: showSidebar)
+        }
+
+        if data.isConference && data.showConferenceKey {
+            ConferenceKeyOverlay()
+        }
+    }
+}.fillWidth().fillHeight().geometry($windowGeometry)
+    .onChange { if !data.ready && validWindowGeometry(newValue) { refreshCall() } }
+    .onChange(of: windowGeometry) {
+        if !validWindowGeometry(newValue) {
+            if validWindowGeometry(oldValue) { windowGeometry = oldValue }
+        } else if validWindowGeometry(oldValue) && (newValue.width != oldValue.width || newValue.height != oldValue.height) {
+            refreshCall()
+        }
+    }

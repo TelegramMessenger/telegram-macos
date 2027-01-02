@@ -7,33 +7,50 @@ import PlatformServices
 import FeatureScreensUI
 import LocalAgent
 import InputDataUI
-
-final class SharedNotificationBindings {
-    let navigate: (AccountRecordId, LaunchNavigation) -> Void
-    init(navigate: @escaping (AccountRecordId, LaunchNavigation) -> Void) {
-        self.navigate = navigate
-    }
-}
-
+import ApiCredentials
+import AIAssistantUI
+import ChatUI
+import TelegramMedia
 
 final class SharedNotificationManager {
+    private(set) static var notifications: AppNotifications?
     private let lock: AppLock
     private var passcodeEnabled: Bool?
     private var appliedAgentAccess: LocalAgentAccessLock?
     private var agentLockPolicyObserver: NSObjectProtocol?
     private let notificationListener: NotificationListener
     private let subscriptions = DisposableSet()
-    private(set) var requestUserAttention = false
-    var activeAccounts: (primary: Account?, accounts: [(AccountRecordId, Account)]) { notificationListener.activeAccounts }
-    let bindings: SharedNotificationBindings
+    private var requestUserAttention = false
 
-    init(_ sharedContext: SharedAccountContext, bindings: SharedNotificationBindings, presence: AccountPresence) {
+    init(_ sharedContext: SharedAccountContext, navigate: @escaping (AccountRecordId, LaunchNavigation) -> Void, presence: AccountPresence) {
         let lock = sharedContext.lock, accountManager = sharedContext.accountManager
-        (self.lock, self.bindings) = (lock, bindings)
+        self.lock = lock
+        let isKeyWindow = { (id: AccountRecordId?) in appDelegate?.activeContext(for: id)?.window.isKeyWindow }
         notificationListener = NotificationListener(accountManager: accountManager, screenLocked: lock.states |> map(\.isLocked),
-            isKeyWindow: UNUserNotifications.isKeyWindow, deliver: { UNUserNotifications.current?.deliver($0) })
-
-        UNUserNotifications.initialize(manager: self, lock: lock)
+            isKeyWindow: isKeyWindow, deliver: { request in
+                guard let notifications = Self.notifications else { return }
+                notifications.whenAuthorized { [weak notifications] in
+                    guard ApiEnvironment.legacyContainerURL != nil else { return }
+                    notifications?.post(request)
+                }
+            })
+        var notificationHost = NotificationHost(account: { [notificationListener] id in notificationListener.activeAccounts.accounts.first { $0.0 == id }?.1 },
+            isKeyWindow: isKeyWindow, requestsAttention: { self.requestUserAttention },
+            open: { [weak self] in self?.open($0, navigate: navigate) })
+        notificationHost.isLocked = { lock.refusesChanges }
+        notificationHost.whenUnlocked = { [weak self] in self?.whenUnlocked($0) }
+        notificationHost.sound = { path in
+            guard let container = ApiEnvironment.legacyContainerURL?.path, path.hasPrefix(container) else {
+                return path.nsstring.lastPathComponent.nsstring.deletingPathExtension
+            }
+            if let context = appDelegate?.currentApplicationContext?.context {
+                SoundEffectPlay.play(engine: context.engine, path: path, volume: 0.7)
+            }
+            return nil
+        }
+        notificationHost.rewrite = { peerId, text in ChatAgentHooks.transform?(peerId, .send, text) }
+        notificationHost.sent = { peerId, text in ChatAgentHooks.observe?(peerId, "", .messageSent(text: text)) }
+        Self.notifications = AppNotifications(notificationHost)
         subscriptions.add((appNotificationSettings(accountManager: accountManager) |> deliverOnMainQueue).start(next: { [weak self] in
             self?.notificationListener.showNotificationsOutOfFocus = $0.showNotificationsOutOfFocus
             self?.requestUserAttention = $0.requestUserAttention
@@ -58,6 +75,37 @@ final class SharedNotificationManager {
         }))
         agentLockPolicyObserver = NotificationCenter.default.addObserver(forName: LocalAgentLockPolicy.didChange, object: nil, queue: .main) { [weak self] _ in self?.updateAgentAccess() }
         subscriptions.add((sharedContext.activeAccounts |> deliverOnMainQueue).start(next: { [weak self] in self?.notificationListener.updateAccounts(($0.primary, $0.accounts.map { ($0.0, $0.1) })) }))
+    }
+
+    private func focusWindow(_ accountId: AccountRecordId?) {
+        appDelegate?.activeContext(for: accountId)?.window.makeKeyAndOrderFront(nil)
+        Platform.current.application.activate(ignoringOtherApps: true)
+    }
+
+    private func whenUnlocked(_ action: @escaping () -> Void) {
+        if lock.deferUntilUnlock({ [weak self] in self?.whenUnlocked(action) }) {
+            focusWindow(nil)
+        } else {
+            action()
+        }
+    }
+
+    private func open(_ userInfo: [String: Any], navigate: @escaping (AccountRecordId, LaunchNavigation) -> Void) {
+        switch NotificationOpening(userInfo) {
+        case let .assistant(accountId, conversation):
+            Platform.current.application.activate(ignoringOtherApps: true)
+            _ = AIAssistantChats.activateNotification(account: accountId, conversation: conversation)
+        case .story, .message:
+            guard let (accountId, action) = NotificationOpening.launch(userInfo), notificationListener.activeAccounts.accounts.contains(where: { $0.0 == accountId }) else { return }
+            focusWindow(accountId)
+            LoomModals.closeAll { [weak self] in
+                guard let self else { return }
+                navigate(accountId, action)
+                self.focusWindow(accountId)
+            }
+        case nil:
+            focusWindow(nil)
+        }
     }
 
     private func agentAccess(for state: AppLockState) -> LocalAgentAccessLock {

@@ -5,7 +5,7 @@ import LoomUI
 import TelegramCore
 import TelegramTheme
 
-final class InputContextLoomWidgetCell: LoomSlotView {
+final class InputContextLoomWidgetCell: LoomHostedControl {
     private let preview: HTMLPassivePreview
     private let viewport: () -> CGSize?
     private var reportedHeight: CGFloat?
@@ -30,7 +30,7 @@ final class InputContextLoomWidgetCell: LoomSlotView {
         }
     }
 
-    override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+    override func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         displaySize = slot.frame.size
         preview.update(displaySize: displaySize, viewport: viewport())
     }

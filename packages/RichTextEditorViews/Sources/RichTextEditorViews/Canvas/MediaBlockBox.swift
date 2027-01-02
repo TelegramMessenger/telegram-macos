@@ -8,7 +8,7 @@ final class MediaBlockBox: CaptionedMediaBlock {
     var spoiler: Bool
     var displayWidth: CGFloat?
 
-    static let placeholderHeight: CGFloat = 60
+    static let placeholderHeight = BlockMetrics.shared["mediaPlaceholder"]
 
     init(media block: MediaBlock, mapper: AttributedStringMapper, width: CGFloat) {
         kind = block.kind
@@ -19,7 +19,7 @@ final class MediaBlockBox: CaptionedMediaBlock {
         hostHeight = block.height
     }
 
-    override var mediaAreaHeight: CGFloat { min(hostHeight ?? MediaBlockBox.placeholderHeight, CanvasMetrics.maxMediaHeight) }
+    override var mediaAreaHeight: CGFloat { min(hostHeight ?? MediaBlockBox.placeholderHeight, BlockMetrics.maxMediaHeight) }
 
     var mediaOrigin: CGPoint { CGPoint(x: frame.minX, y: frame.minY + Self.verticalInset) }
 

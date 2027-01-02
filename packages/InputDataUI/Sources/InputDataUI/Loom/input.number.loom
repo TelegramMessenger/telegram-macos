@@ -23,6 +23,12 @@ state unsaved = false from ui.unsaved(hasDraft())
 func displayNumber(n) = n == nil ? "" : (format.number(n) ?? str(n))
 func fieldLimit() = count(displayNumber(99999))
 func hasDraft() = openedValue != nil && value != openedValue
+func ungrouped(raw) = reduce([" ", ",", ".", "'", "’", "٬", " ", " "], raw, (left, mark) => text.replacing(left, mark, ""))
+func isOneNumber(raw) {
+    let digits = text.digits(raw)
+    let rest = ungrouped(raw)
+    return digits != "" && (count(digits) == count(rest) || text.find(rest, digits) != nil)
+}
 
 on appear() {
     value = displayNumber(base)
@@ -30,7 +36,7 @@ on appear() {
 }
 
 on input(id, raw) {
-    let parsed = text.number(raw)
+    let parsed = isOneNumber(raw) ? text.number(raw) : nil
     if parsed == nil && raw != "" {
         value = raw
         return
@@ -41,7 +47,7 @@ on input(id, raw) {
 
 on submit(id) { emit("primary") }
 on primary() {
-    if value != "" && text.number(value) == nil { ui.shake("value") } else { ui.done(base) }
+    if value != "" && !isOneNumber(value) { ui.shake("value"); ui.focus("value") } else { ui.done(base) }
 }
 
 FormPage(sections: [

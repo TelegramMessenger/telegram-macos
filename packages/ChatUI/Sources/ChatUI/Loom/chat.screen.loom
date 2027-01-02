@@ -5,6 +5,7 @@ import media
 import motion
 import navigate
 import peers
+import scroll
 import text
 import time
 import ui
@@ -31,9 +32,9 @@ import "./chat.input.selection.view.loom"
 import "./chat.input.keyboard.view.loom"
 import "./chat.input.chips.view.loom"
 import "./chat.input.staged.view.loom"
+import "./chat.input.accessory.logic.loom"
 import "./chat.input.accessory.view.loom"
 import "./chat.input.fieldbuttons.view.loom"
-import "./chat.input.effect.artwork.loom"
 import "./chat.input.attach.menu.logic.loom"
 import "./chat.input.iconbutton.view.loom"
 import "./chat.input.botmenu.view.loom"
@@ -305,9 +306,12 @@ func minimumInlineSearch() = 480
 func inlinePanel(g) = g.inline == nil || g.pinInline || panelInset(g) == 0 || (g.search && g.inline[2] < (g.minimumSearch ?? minimumInlineSearch())) ? nil : g.inline
 
 state scroller = nil
+state nearEnd = false
+
+func scrollButtonDistance() = headerTokens(stripMetrics).scrollButtonDistance ?? 80
 
 func scrollPlan(previous, distance, atEnd, empty, dragging) {
-    let hidden = (distance < 80 && atEnd) || empty
+    let hidden = (distance < (badges.messages > 0 ? 80 : scrollButtonDistance()) && atEnd) || empty
     let duration = previous == nil || dragging ? 0 : panelDuration()
     return ["hidden": hidden, "duration": duration, "fadesIn": previous.hidden == hidden ? previous.fadesIn == true : duration > 0 && previous.hidden == true]
 }
@@ -319,7 +323,10 @@ on scroll(distance, end, empty, dragging, hasBottom) {
     let moved = end == nil
     atEnd = end ?? atEnd
     if atEnd != nil && (!empty || scroller != nil) {
-        let next = scrollPlan(scroller, distance, atEnd && (hasBottom != false || historyLoading), empty, dragging)
+        let whole = atEnd && (hasBottom != false || historyLoading)
+        let next = scrollPlan(scroller, distance, whole, empty, dragging)
+        let near = whole && !empty && distance >= 80 && distance < scrollButtonDistance()
+        if near != nearEnd { nearEnd = near }
         if !moved || scroller.hidden != next.hidden {
             scroller = next
             repaintChrome(next.duration)
@@ -330,6 +337,7 @@ on scroll(distance, end, empty, dragging, hasBottom) {
 on unread(value) {
     if value != badges {
         badges = value
+        if nearEnd && scroller.hidden == (value.messages > 0) { scroller = scrollPlan(scroller, 80, true, false, false) }
         repaintChrome(panelDuration())
     }
 }
@@ -368,7 +376,7 @@ func composerAreas() = searchBelow() ? [[0, s.h - searchBand(), s.w, searchBand(
 func pointerAreas() = filter([headerArea] + (column ? [topics] : []) + composerAreas(), r => r[2] > 0 && r[3] > 0)
 
 func track() {
-    emit("pointerRegions", pointerAreas() + pinAreas() + emptyAreas() + hoverRegions(nav, stars() + videos()), pressRegions(stars() + videos()))
+    emit("pointerRegions", pointerAreas() + pinAreas() + emptyAreas() + hoverRegions(nav, stars() + videos()))
 }
 
 func paintEdges(next, selecting, duration, curve) {
@@ -564,17 +572,18 @@ func screenFrame(x, y, w, h) = [x, y, max(0, w), max(0, h)]
 func floatingButton(id, x, y, count, fadesIn) = ["id": id, "x": x, "y": y, "count": count, "scrollerFadesIn": fadesIn]
 
 func floatingPlacement(g) {
-    let x = g.w - 64 - (g.assistant ? 44 : 0)
+    let x = g.w - 53 - (g.edgeRight ?? 11) - (g.assistant ? 44 : 0)
     let navigationInset = g.recording ? 12 : 0
     let inputHeight = g.composer == false ? 0 : g.inputHeight
-    let bottom = g.h - inputHeight - 70 - navigationInset
+    let bottom = g.h - inputHeight - 53 - (g.edgeBottom ?? 17) - navigationInset
     let mentions = g.badges.mentions > 0
     let reactions = g.badges.reactions > 0
     let votes = g.badges.pollVotes > 0
     let scrollerBadge = g.badges.messages > 0
-    let mentionsY = bottom - (g.scrollerHidden ? 0 : scrollerBadge ? 56 : 50)
-    let reactionsY = mentionsY - (mentions ? 56 : 0)
-    let votesY = reactionsY - (reactions ? 56 : 0)
+    let step = g.step ?? 56
+    let mentionsY = bottom - (g.scrollerHidden ? 0 : scrollerBadge ? step : g.step ?? 50)
+    let reactionsY = mentionsY - (mentions ? step : 0)
+    let votesY = reactionsY - (reactions ? step : 0)
     let top = votes ? votesY : reactions ? reactionsY : mentions ? mentionsY : g.scrollerHidden ? nil : bottom
     let badge = votes || reactions || mentions || scrollerBadge
     return [
@@ -651,7 +660,8 @@ func screenPlacement(g) {
     let listTop = barBottom + panelsH
     let topExtend = max(100, g.inset)
     let shadowWidth = max(g.w, g.shadowWidth)
-    let floating = floatingPlacement([...g, "inputHeight": g.barSearch != nil ? occupied : inputH])
+    let floating = floatingPlacement([...g, "inputHeight": g.barSearch != nil ? occupied : inputH, "edgeRight": headerTokens(stripMetrics).scrollButtonRight,
+        "edgeBottom": headerTokens(stripMetrics).scrollButtonBottom, "step": headerTokens(stripMetrics).scrollButtonStep])
     let mono = g.vertical ? topicColumnWidth(g) + panelInset(g) : 0
     return [
         "input": screenFrame(0, g.barSearch != nil && !g.themeSelector ? g.h - inputH : inputY, g.w, inputH),
@@ -1010,6 +1020,14 @@ func emptyObstruction() = historyObstruction(s.h, stripFrame() == nil ? nil : (c
 func emptyPage() = [...empty.facts, "w": s.w, "h": s.h, "bottom": emptyObstruction()]
 func emptyAreas() = empty == nil ? [] : [[0, 0, s.w, s.h]]
 
+component MessageEffectArtwork(key, width, height, emoji = nil) {
+    MessageEffectPreview(key: key, width: width, height: height, shown: emoji == nil) {
+        if emoji {
+            TintedLabel(text: emoji, font: 12).lineLimit(1).accessibility(role: "none").id("effect-text")
+        }
+    }
+}
+
 component EmptyHistory() {
     if empty != nil && empty.facts != nil {
         let page = emptyPage()
@@ -1105,7 +1123,6 @@ state dots = 0
 state dotsTimer = nil
 state translateMorphKey = ""
 state translateMorphTimer = nil
-state pressedGlass = ""
 state pressedCall = ""
 state groupCallMotionState = [:]
 state groupCallAudio = [:]
@@ -1174,30 +1191,9 @@ func groupCallSourceChanged(name) {
     }
 }
 
-on groupCallPressed(ns, active) {
-    pressedCall = active ? ns : ""
-    emit("trackHeaderPress", "call", ns, active)
-}
+on groupCallPressed(ns, active) { pressedCall = active ? ns : "" }
 
-on groupCallDrag(ns, target) {
-    pressedCall = target == ns + "open" ? ns : ""
-}
-
-on headerPress(id, kind, active) {
-    if kind != "monoforum" && kind != "search" {
-        if active || pressedGlass == id {
-            pressedGlass = active ? id : ""
-            emit("panelGlass", id, active ? "lift" : "release", 0, 0)
-            emit("trackHeaderPress", kind, id, active)
-        }
-    }
-}
-
-on headerDrag(id, x, y, finished) {
-    if !finished && pressedGlass == id {
-        emit("panelGlass", id, "drag", x, y)
-    }
-}
+func pressedSlots(slots) = map(filter(slots, s => s.kind != "monoforum" && s.kind != "search"), s => "slot." + s.key)
 
 func headerGlyphs(text) = map(range(count(text)), i => substring(text, i, i + 1))
 
@@ -1274,7 +1270,7 @@ on pinnedRows(f) {
 }
 
 on pinnedLayout(f) {
-    emit("headerResult", pinnedButtonLayout(f))
+    emit("headerResult", pinnedButtonLayout([...f, "pill": headerTokens(stripMetrics).pinnedButtonHeight]))
 }
 
 on searchRowPlan(f) {
@@ -1535,11 +1531,10 @@ component ChatHeader() {
                         .onTap { emit("openTitle", "bar|") }
                 }
                 if inline.shown {
-                    ChatHeaderGlass(width: inline.w, height: inline.h, tint: barTint(), appearance: barAppearance(), kind: "panel") {
+                    ChatHeaderGlass(width: inline.w, height: inline.h, tint: barTint(), appearance: barAppearance(), kind: "panel", pressedBy: pressedSlots([inline.slot])) {
                         ZStack(alignment: .topLeading) {
                             HeaderSlot(s: inline.slot, isInline: true)
                         }.frame(width: inline.w, height: inline.h).transition(inlineSlotFade(inline)).id("slot." + inline.slot.key)
-                            .onPress { emit("headerPress", "glass.pinned", inline.slot.kind, pressed) }
                     }
                         .margin(leading: inline.x, top: inline.y)
                         .animation(duration: inline.duration, curve: headerCurve(inline.curve))
@@ -1592,7 +1587,7 @@ component ChatHeader() {
                                 .id("flat.panels")
                         }
                         slot floating {
-                            ChatHeaderGlass(width: max(0, stackWidth - 2), height: stack.h, tint: barTint(), appearance: barAppearance(), kind: "panel") {
+                            ChatHeaderGlass(width: max(0, stackWidth - 2), height: stack.h, tint: barTint(), appearance: barAppearance(), kind: "panel", pressedBy: pressedSlots(stack.slots)) {
                                 for s, i in stack.slots key s.key {
                                     ZStack(alignment: .topLeading) {
                                         HeaderSlot(s: s)
@@ -1601,7 +1596,6 @@ component ChatHeader() {
                                         .animation(duration: stack.duration, curve: headerCurve(stack.curve))
                                         .transition(stackSlotFade(s))
                                         .id("slot." + s.key)
-                                        .onPress { emit("headerPress", "glass.panels", s.kind, pressed) }
                                 }
                                 for s, i in slice(stack.slots, 0, max(0, count(stack.slots) - 1)) key s.key {
                                     GlassPanelSeparator(width: stackWidth, height: stack.border)
@@ -1649,12 +1643,18 @@ component ChatHeader() {
 
 state composerOff = false
 
-state glassPressTargets = ["attach": "glass.attach", "ai": "glass.attach", "send": "glass.voice", "botmenu": "glass.botMenu"]
+func composerGlassOf(p) = p.kind == "sendcluster" ? "glass.voice" : p.kind == "botmenu" ? "glass.botMenu"
+    : p.kind == "iconbutton" && contains(["attach", "ai"], p.st.s.role) ? "glass.attach" : ""
+
+func composerGlassPressed(m, parts) {
+    let keys = map(filter(parts, p => composerGlassOf(p) == m.id), p => p.key)
+    return [...m, "pressedBy": map(keys, key => key + ".box"), "carries": reduce(keys, [], (all, key) => all + [key + ".icon", key + ".botmenu", key + ".send"])]
+}
 state partBindings = [
     "keyboard": ["update": ["kb", "motion"]],
     "state": ["update": ["s"], "press": ["pressed"]],
     "news": ["update": ["s"]],
-    "selection": ["update": ["s"], "hold": ["held"], "glass": ["glass"]],
+    "selection": ["update": ["s", "raw"], "hold": ["held"]],
     "chips": ["update": ["c"]],
     "actionchips": [:],
     "staged": ["update": ["s"]],
@@ -1704,6 +1704,8 @@ state field = ["on": false, "x": 0, "y": 0, "w": 0, "h": 0]
 state disallow = ["on": false, "x": 0, "y": 0, "w": 0, "h": 0, "boosts": nil, "allowed": [], "color": ""]
 state glass = ["on": false, "w": 0, "h": 0, "tint": [1, 1, 1, 0.4], "appearance": "", "members": []]
 state messageEffect = ""
+state effectEmoji = ""
+state effectLoaded = nil
 state effectInFlight = false
 state effectVisible = false
 state effectAnimated = false
@@ -1863,7 +1865,7 @@ on newsBar(enabled, member, muted) {
 func composerPlaceholder(p) = p.stars != nil && !p.edit ? l10n("Message.Placeholder.PaidMessage", amounts.starsLabel(p.stars))
     : p.mode == "comments" ? l10n("Messages.Placeholder.Comment")
     : p.mode == "replies" ? l10n("Messages.Placeholder.Reply")
-    : p.mode == "topic" || p.mode == "html" ? l10n("Messages.Placeholder.SentMessage")
+    : p.mode == "topic" ? l10n("Messages.Placeholder.SentMessage")
     : p.mode == "away" ? l10n("ChatInput.Business.Away")
     : p.mode == "greeting" ? l10n("ChatInput.Business.Greeting")
     : p.mode == "quickReply" ? l10n("ChatInput.Business.QuickReply")
@@ -2546,14 +2548,15 @@ func composerMeasure(m) {
 
 func composerStack(f) {
     let items = filter([
-        ["id": "accessory", "h": 10 + (f.accessoryH ?? 0), "on": f.accessoryShown], ["id": "staged", "h": 80, "on": f.staged], ["id": "plugin", "h": 44, "on": f.plugin]
+        ["id": "accessory", "h": 10 + (f.accessoryH ?? 0), "on": f.accessoryShown == true && accessoryVisible(f.kind ?? "normal")],
+        ["id": "staged", "h": 80, "on": f.staged], ["id": "plugin", "h": 44, "on": f.plugin]
     ], item => item.on == true)
     return map(items, (item, i) => ["id": item.id, "y": reduce(slice(items, 0, i), 0, (sum, above) => sum + above.h), "h": item.h])
 }
 
 func composerExtras(f) {
     let stack = composerStack(f)
-    return ["stack": stack, "total": reduce(stack, 0, (sum, item) => sum + item.h), "chips": f.chips ? 38 : 0]
+    return ["stack": stack, "accessoryShown": stack[0].id == "accessory", "total": reduce(stack, 0, (sum, item) => sum + item.h), "chips": f.chips ? 38 : 0]
 }
 
 func composerStackFrame(stack, id, x, w) {
@@ -2561,8 +2564,7 @@ func composerStackFrame(stack, id, x, w) {
     return item == nil ? nil : [x, item.y, max(0, w), item.h]
 }
 
-func composerBase(f, measured) {
-    let extra = composerExtras(f)
+func composerBase(f, measured, extra) {
     return composerContent([...f, "measured": measured, "accessory": extra.total, "chips": extra.chips])
 }
 
@@ -2594,7 +2596,7 @@ func composerRootFacts(f, height, ai) = [
 
 on measureComposer(facts) {
     let f = composerOwn(facts)
-    emit("composerResult", [...composerMeasured(f), "field": rootPlan(composerRootFacts(f, 0, false)).field[2], "content": composerBase(f, nil).height])
+    emit("composerResult", [...composerMeasured(f), "field": rootPlan(composerRootFacts(f, 0, false)).field[2], "content": composerBase(f, nil, composerExtras(f)).height])
 }
 
 func composerTextHeight(measured, minimum, maximum, previousHold, rewriteFloor, transcribing) {
@@ -2727,7 +2729,7 @@ func composerStaged(c, visible, entrance) = c.root == nil ? [:] : composerPlacem
 func composerFieldFacts(f, fit, content, root, extra) {
     let w = root.field[2]
     return ["w": w, "contentW": w - composerMeasured(f).inside, "contentH": content.height, "textW": composerMeasured(f).text, "textH": fit.height, "naturalTextH": fit.natural,
-        "accessoryH": f.accessoryH, "shown": f.accessoryShown, "stack": extra.stack, "accessory": extra.total,
+        "accessoryH": f.accessoryH, "shown": extra.accessoryShown, "stack": extra.stack, "accessory": extra.total,
         "sendAs": f.sendAs, "draft": f.preview ? f.draft : nil, "slot": content.slot, "expand": content.expand, "expandW": 24, "expandH": 24,
         "entertainmentW": 40, "entertainmentH": 40, "chips": f.chips, "chipsH": 38, "inField": f.inField, "sendW": f.send, "sendH": 40, "inset": 4,
         "textInset": composerTextInset(stripMetrics)]
@@ -2759,19 +2761,20 @@ on compose(facts, move) {
 }
 
 func layoutComposer(f, motion) {
-    if (f.accessoryShown == true) != (accessoryFold == "shown") {
+    let extra = composerExtras(f)
+    if extra.accessoryShown != (accessoryFold == "shown") {
         accessoryJob.cancel()
-        accessoryFold = f.accessoryShown == true ? "shown" : accessoryFold == "shown" ? "folding" : accessoryFold
+        accessoryFold = extra.accessoryShown ? "shown" : accessoryFold == "shown" ? "folding" : accessoryFold
         if accessoryFold == "folding" { accessoryJob = after(0.3) { accessoryFold = "rested" } }
     }
     let fit = composerFit(f, dictationHold)
-    let content = composerBase(f, fit.height)
+    let content = composerBase(f, fit.height, extra)
     let root = rootPlan(composerRootFacts(f, content.height, content.ai))
-    let field = composerField(composerFieldFacts(f, fit, content, root, composerExtras(f)))
+    let field = composerField(composerFieldFacts(f, fit, content, root, extra))
     let animated = motion.duration > 0
     dictationHold = fit.hold
     if f.bot != nil { botFrame = [12, f.h - root.content[1] - f.bot.pill[1] - f.bot.pill[3], f.bot.pill[2], f.bot.pill[3]] }
-    composition = ["h": f.h, "ai": content.ai, "root": root, "field": field, "accessoryShown": f.accessoryShown, "chips": f.chips, "link": f.link, "preview": f.preview]
+    composition = ["h": f.h, "ai": content.ai, "root": root, "field": field, "accessoryShown": extra.accessoryShown, "chips": f.chips, "link": f.link, "preview": f.preview]
     let glass = composerGlass(glassRoot, "layout", ["root": root, "morph": morphTargets(f.h), "chips": f.chips, "inField": f.inField,
         "keyboard": f.bottomHeight > 12, "spring": f.spring && animated && f.merges, "motion": motion])
     glassSeed = glass.seed ?? glassSeed
@@ -2781,7 +2784,8 @@ func layoutComposer(f, motion) {
 }
 
 on initialDraft(f, w) {
-    emit("composerResult", ["frame": draftFrame(12 + composerSendAsInset(sendAs.off != true), composerExtras(f).total, w, composerBase(f, nil).slot, f.draft)])
+    let extra = composerExtras(f)
+    emit("composerResult", ["frame": draftFrame(12 + composerSendAsInset(sendAs.off != true), extra.total, w, composerBase(f, nil, extra).slot, f.draft)])
 }
 
 func composerHeight(h, shown, keyboard, limit, margin, inset) {
@@ -2792,7 +2796,7 @@ func composerHeight(h, shown, keyboard, limit, margin, inset) {
 on planHeight(f, keyboard) {
     let fit = composerFit(f, dictationHold)
     dictationHold = fit.hold
-    emit("composerResult", composerHeight(composerBase(f, fit.height).height, f.keyboardShown, keyboard, replyKeyboardMaxHeight(replyKeyboardMetrics(stripMetrics)), 12, composerVerticalInset(stripMetrics, 12)))
+    emit("composerResult", composerHeight(composerBase(f, fit.height, composerExtras(f)).height, f.keyboardShown, keyboard, replyKeyboardMaxHeight(replyKeyboardMetrics(stripMetrics)), 12, composerVerticalInset(stripMetrics, 12)))
 }
 
 on replyKeyboardAppearance(rows, persistent, message, closed, normal) {
@@ -2923,7 +2927,7 @@ func sendControlUpdate(old, state, o, now) {
     let moves = t.update && (t.animatePaid || t.sendMotion != "settle")
     let seed = [...next.send, "shown": old.shown, "flight": old.flight, "s": next.seed ?? old.s, "c": [...next.send.c, "paid": [...next.send.c.paid, "shown": old.c.paid.shown]]]
     return ["send": next.send, "seed": moves || next.seed != nil ? seed : nil, "animated": moves || next.animated,
-        "releaseDrag": t.update && t.releaseDrag, "hide": t.update ? t.hideDelay : nil]
+        "hide": t.update ? t.hideDelay : nil]
 }
 
 func sendControlFacts(control) = ["active": control.active, "inside": control.inside, "width": control.width, "kind": control.state.kind,
@@ -2943,7 +2947,7 @@ on sendUpdate(facts, o, now) {
         }
     }
     emit("composerResult", [...sendControlFacts(next), ...composerSendMotion(old.inside, next.inside, o.animated, old.applied, o.window, o.normal, old.width != next.width),
-        "seeded": plan.seed != nil, "animated": plan.animated, "releaseDrag": plan.releaseDrag])
+        "seeded": plan.seed != nil, "animated": plan.animated])
 }
 
 on sendFlags(flags, animated) {
@@ -3103,11 +3107,17 @@ on effectBadge(w) {
     emit("composerResult", ["frame": effectRect(w)])
 }
 
-on selectEffect(key, empty, editing, flying, animated) {
+on selectEffect(key, empty, editing, flying, animated, emoji) {
     messageEffect = key
+    effectEmoji = emoji ?? ""
+    effectLoaded = nil
     effectInFlight = flying
     effectAnimated = animated
     effectVisible = !empty && !editing
+}
+
+on effectReady(key, event) {
+    if key == messageEffect && frameSourceSettled(event) && effectLoaded != true { effectLoaded = event == "load" }
 }
 
 on effectInput(empty, editing, animated) {
@@ -3123,7 +3133,7 @@ on effectLanded() {
 component MessageEffectBadge(key, w, h) {
     let r = effectRect(w)
     let visible = effectVisible && !effectInFlight
-    MessageEffectArtwork(key: key, width: r[2], height: r[2])
+    MessageEffectArtwork(key: key, width: r[2], height: r[2], emoji: effectLoaded == false ? effectEmoji : nil)
         .frame(width: r[2], height: r[3])
         .margin(leading: env.rtl ? 10 : r[0], top: h - r[1] - r[3])
         .aboveNatives()
@@ -3424,6 +3434,8 @@ func composerGlassGroup(v, root, placed) {
     ])]
 }
 
+on keyboardToTop(id) { scroll.toOffset(id, 0, false) }
+
 on composerGlassGroup(v) {
     glass = composerGlassGroup(v, glassRoot, [...placements, ...overlays])
 }
@@ -3458,7 +3470,7 @@ component ChatInputDocumentPart(p) {
             ChatInputNewsPart(key: p.key, st: panelState(quietState(p)))
         }
         if p.kind == "selection" {
-            ChatInputSelectionPart(key: p.key, st: panelState([...p.st, "glass": [...p.st.glass, "hidden": isQuiet(p.key)]]))
+            ChatInputSelectionPart(key: p.key, st: panelState([...p.st, "glass": ["on": true, "tint": glass.tint, "appearance": glass.appearance, "hidden": isQuiet(p.key)]]))
         }
         if p.kind == "keyboard" {
             RoundedScroll(width: p.w, height: p.h, radius: p.cr) {
@@ -3565,7 +3577,7 @@ component ChatComposer() {
                     for m in glass.members + stripGlass() key m.id {
                         if m.on {
                             let motion = m.id == "glass.attach" && menuMotion.anchor == m.id ? menuMotion : nil
-                            ChatInputDocumentGlassMember(g: glass, s: m, name: m.id)
+                            ChatInputDocumentGlassMember(g: glass, s: composerGlassPressed(m, composerParts), name: m.id)
                                 .opacity(motion.open == true ? 0 : 1)
                                 .keyframes(scale: motion.scale ?? [], x: motion.x ?? [], y: motion.y ?? [], opacity: motion.alpha ?? [], duration: motion.duration ?? 0, curve: "linear", restart: motion.run)
                         }

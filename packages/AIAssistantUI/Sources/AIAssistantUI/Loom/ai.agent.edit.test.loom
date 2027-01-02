@@ -72,3 +72,35 @@ test "spaces added around the name or the instructions of an agent are not an un
     set(name: "Scout 2")
     expect(hasDraft())
 }
+
+test "Next moves the keyboard to the field that refuses the save" {
+    set(name: " ", instructions: "Read the news")
+    handle("submit", args: ["instructions"])
+    expectCall("ui.focus", args: ["name"], count: 1)
+    set(name: "Scout", instructions: "")
+    handle("submit", args: ["name"])
+    expectCall("ui.focus", args: ["instructions"], count: 1)
+}
+
+test "a save that gets no answer can be tried again after 30 seconds" {
+    set(agentId: 7, name: "Translator", instructions: "Translate")
+    handle("open", args: ["save"])
+    expectCall("ai.saveAgent", count: 1)
+    advance(29999)
+    expect(saving)
+    advance(1)
+    expect(!saving)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("open", args: ["save"])
+    expectCall("ai.saveAgent", count: 2)
+}
+
+test "an answer that comes in time keeps the agent save timeout quiet" {
+    set(agentId: 7, name: "Translator", instructions: "Translate")
+    handle("open", args: ["save"])
+    advance(10000)
+    handle("saved", args: ["", ["id": 7, "name": "Scout"]])
+    advance(30000)
+    expectCall("ui.info", count: 0)
+    expectCall("ui.done", count: 1)
+}

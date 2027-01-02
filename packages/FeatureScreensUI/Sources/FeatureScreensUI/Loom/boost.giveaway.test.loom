@@ -111,9 +111,35 @@ test "a prepaid launch without an answer can be closed after 30 seconds and is n
     expect(!closable)
     advance(1)
     expect(closable && button.loading)
-    handle("launch")
     expectCall("ui.info", args: ["Pending"], count: 1)
+    handle("launch")
     expectCall("giveaway.purchase", count: 1)
+}
+
+test "a prepaid launch answers after the 30 seconds too" {
+    scenario("prepaid")
+    handle("launch")
+    advance(30000)
+    handle("purchaseResult", args: ["failed"])
+    expect(closable && !buying && !button.loading)
+    handle("launch")
+    advance(30000)
+    handle("purchaseResult", args: ["paid"])
+    expectCall("giveaway.purchase", count: 2)
+    expectCall("giveaway.celebrate", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a prepaid giveaway that is opened again while its launch waits says so at once" {
+    scenario("prepaid")
+    handle("launch")
+    handle("purchaseResult", args: ["pending"])
+    expect(closable && button.loading)
+    expectCall("ui.info", args: ["Pending"], count: 1)
+    advance(30000)
+    expectCall("ui.info", args: ["Pending"], count: 1)
+    handle("purchaseResult", args: ["paid"])
+    expectCall("ui.done", count: 1)
 }
 
 test "a prepaid launch that failed and is started again waits its own 30 seconds" {
@@ -129,6 +155,38 @@ test "a prepaid launch that failed and is started again waits its own 30 seconds
     expect(!closable)
     advance(1)
     expect(closable && button.loading)
+}
+
+test "a giveaway cannot start at its closing time and a new date keeps its terms" {
+    scenario("deadline")
+    set(additionalPrizes: true, prize: "A book")
+    handle("primary")
+    expectCall("giveaway.purchase", count: 0)
+    expectCall("ui.pickDate", count: 1)
+    expect(!buying && prize == "A book")
+    handle("datePicked", args: [1768479000])
+    handle("primary")
+    handle("primary")
+    expectCall("giveaway.purchase", count: 1)
+    expect(buying && endDate == 1768479000)
+}
+
+test "a prepaid confirmation cannot launch after the end date" {
+    scenario("deadline")
+    set(mode: "prepaid", endDate: 1768478399)
+    handle("launch")
+    expectCall("giveaway.purchase", count: 0)
+    expectCall("ui.pickDate", count: 1)
+    expect(!buying && closable)
+}
+
+test "direct gifts have no drawing date to expire" {
+    scenario("deadline")
+    set(premium: ["monthly": 1, "options": [["months": 12, "users": 1, "amount": 4000, "currency": "USD", "storeTotals": [:]]]])
+    handle("recipientsPicked", args: [[["id": "2", "title": "Sam"]]])
+    handle("primary")
+    expectCall("giveaway.purchase", count: 1)
+    expectCall("ui.pickDate", count: 0)
 }
 
 test "a paid launch spins in the button while the invoice loads and can still be closed" {
@@ -321,4 +379,52 @@ test "the star stands in the middle of its box, clear of the title" {
     scenario("prepaid")
     expect(element("star.scene").frame.width == 340 && element("star.scene").frame.height == 180)
     expect(element("star.scene").frame.y == -40)
+}
+
+test "a giveaway with an empty additional prize moves the keyboard to the prize" {
+    scenario("deadline")
+    set(additionalPrizes: true, prize: " ")
+    handle("primary")
+    expectCall("ui.shake", args: ["prize"], count: 1)
+    expectCall("ui.focus", args: ["prize"], count: 1)
+    expectCall("giveaway.purchase", count: 0)
+}
+
+test "giveaway picker opens with the selected countries and a ten country limit" {
+    scenario("pickers")
+    handle("change", args: ["setup"])
+    handle("open", args: ["all"])
+    expectCall("ui.modal", args: ["app.country_picker", ["selected": [], "limit": 10], "countriesPicked"], count: 1)
+    handle("countriesPicked", args: [[["id": "US", "name": "US", "title": "US"], ["id": "DE", "name": "DE", "title": "DE"]]])
+    handle("open", args: ["all"])
+    expectCall("ui.modal", args: ["app.country_picker", ["selected": [
+        ["id": "US", "name": "US", "title": "US"], ["id": "DE", "name": "DE", "title": "DE"]
+    ], "limit": 10], "countriesPicked"], count: 1)
+}
+
+test "giveaway picker dismissal keeps the country and submits its code" {
+    scenario("pickers")
+    handle("change", args: ["setup"])
+    handle("countriesPicked", args: [[["id": "US", "name": "US", "title": "US"]]])
+    handle("open", args: ["all"])
+    expect(countries == [["id": "US", "name": "US", "title": "US"]])
+    handle("primary")
+    expectCall("giveaway.purchase", args: ["purchaseResult", [
+        "mode": "random", "quantity": 10, "months": 12, "starId": "",
+        "recipients": [], "channels": ["7"], "countries": ["US"],
+        "newSubscribers": false, "showWinners": false, "prize": nil, "date": 100
+    ]], count: 1)
+}
+
+test "giveaway picker offers random selection only after a recipient is picked" {
+    scenario("pickers")
+    handle("change", args: ["setup"])
+    handle("open", args: ["premium"])
+    expectCall("giveaway.pickRecipients", args: ["recipientsPicked", [], false], count: 1)
+    handle("recipientsPicked", args: [[["id": "5", "title": "Anna"]]])
+    expect(mode == "specific")
+    handle("open", args: ["premium"])
+    expectCall("giveaway.pickRecipients", args: ["recipientsPicked", ["5"], true], count: 1)
+    handle("recipientsPicked", args: [[]])
+    expect(mode == "random" && recipients == [])
 }

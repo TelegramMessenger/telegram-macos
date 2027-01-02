@@ -176,7 +176,7 @@ test "empty recents select the first installed pack before featured packs" {
 }
 
 test "pack metadata determines premium buttons and collapse without changing side effects" {
-    set(width: 350, data: ["mode": "emoji", "userIsPremium": false, "ignorePremium": false, "sections": [
+    set(width: 8 * animatedBaseWidth(false) + gridEdge() * 2 + 10, data: ["mode": "emoji", "userIsPremium": false, "ignorePremium": false, "sections": [
         ["packId": "12", "hasPremium": true, "isInstalled": false, "groupEmojiPack": false, "isStatusCap": false, "isBig": false, "totalCount": 29],
         ["packId": "13", "hasPremium": true, "isInstalled": true, "groupEmojiPack": false],
         ["packId": "14", "hasPremium": true, "isInstalled": true, "groupEmojiPack": true],
@@ -654,8 +654,8 @@ test "category search hides pack tabs until Escape restores the picker" {
     set(data: ["mode": "emoji", "segments": [], "categories": [
         ["id": "love", "title": "Love", "identifiers": ["❤️"]]
     ]])
-    expect(element("recent").frame.width == 36 && element("segments").frame.width == 36)
-    expect(element("cat.love").frame.width == 30 && element("searchField").frame.height == 30)
+    expect(element("recent").frame.width == tabWidth() && element("segments").frame.width == tabWidth())
+    expect(element("cat.love").frame.width == 30 && element("searchField").frame.height == searchFieldHeight())
     tap("cat.love")
     expect(searchActive() && searchRequest() == "" && searchValues() == ["❤️"])
     tap("u.se_0_❤️")
@@ -676,7 +676,7 @@ test "a carried custom emoji retains its preview target through appearance" {
     handle("playAppearance", args: [["a.set_42.cat": true], false])
     expect(carriedReactions["a.set_42.cat"] && element("a.set_42.cat").frame.width == animatedCellWidth(false))
     advance(801)
-    expect(count(carriedReactions) == 0 && element("a.set_42.cat").frame.height == 34)
+    expect(count(carriedReactions) == 0 && element("a.set_42.cat").frame.height == animatedRowHeight(false))
     handle("animatedLongPress", args: [data.packs[0].items[0], "a.set_42.cat"])
     expectCall("emojiPanel.peekEmoji", args: ["cat"])
     tap("headerAction.42")
@@ -695,7 +695,7 @@ test "changing a skin tone updates the visible Unicode row and leaves recent emo
 }
 
 test "the keyboard inserts the highlighted emoji once and clamps short rows" {
-    set(width: 345, data: ["mode": "emoji", "segments": [["id": 1, "glyphs": ["😀", "😃", "😄", "😁", "😆", "🥹", "😅", "😂", "🤣"]]]])
+    set(width: 8 * animatedBaseWidth(false) + gridEdge() * 2 + 5, data: ["mode": "emoji", "segments": [["id": 1, "glyphs": ["😀", "😃", "😄", "😁", "😆", "🥹", "😅", "😂", "🤣"]]]])
     key("down")
     key("right")
     key("return")
@@ -713,17 +713,17 @@ test "the keyboard inserts the highlighted emoji once and clamps short rows" {
 }
 
 test "emoji grid fills panel width across panel sizes and left-aligns partial rows" {
-    set(width: 345, data: ["mode": "emoji", "segments": [["id": 1, "glyphs": ["😀", "😃", "😄", "😁", "😆", "🥹", "😅", "😂", "🤣"]]]])
+    set(width: 8 * animatedBaseWidth(false) + gridEdge() * 2 + 5, data: ["mode": "emoji", "segments": [["id": 1, "glyphs": ["😀", "😃", "😄", "😁", "😆", "🥹", "😅", "😂", "🤣"]]]])
     expect(unicodeColumns() == 8 && animatedColumns(false) == 8)
-    expect(abs(unicodeColumns() * unicodeCellWidth() - 325) < 0.01)
-    expect(element("u.s1_0_😀").frame.x == 10 && element("u.s1_8_🤣").frame.x == 10)
-    set(width: 420)
+    expect(abs(unicodeColumns() * unicodeCellWidth() - 8 * animatedBaseWidth(false) - 5) < 0.01)
+    expect(element("u.s1_0_😀").frame.x == gridEdge() && element("u.s1_8_🤣").frame.x == gridEdge())
+    set(width: 10 * animatedBaseWidth(false) + gridEdge() * 2)
     expect(unicodeColumns() == 10 && animatedColumns(false) == 10)
-    expect(abs(unicodeColumns() * unicodeCellWidth() - 400) < 0.01)
-    expect(element("u.s1_0_😀").frame.x == 10)
-    set(width: 500)
+    expect(abs(unicodeColumns() * unicodeCellWidth() - 10 * animatedBaseWidth(false)) < 0.01)
+    expect(element("u.s1_0_😀").frame.x == gridEdge())
+    set(width: 12 * animatedBaseWidth(false) + gridEdge() * 2)
     expect(unicodeColumns() == 12 && animatedColumns(false) == 12)
-    expect(abs(unicodeColumns() * unicodeCellWidth() - 480) < 0.01)
+    expect(abs(unicodeColumns() * unicodeCellWidth() - 12 * animatedBaseWidth(false)) < 0.01)
 }
 
 test "status, reaction, tag and effect pickers use the transparent background" {
@@ -884,7 +884,7 @@ test "a long pack strip builds only the tabs near the view and reveals the selec
     expectCall("stickers.reorder", count: 1)
     set(activeTab: "pack_131")
     expect(element("pack_131").visible)
-    expect(element("pack_131").frame.width == 36)
+    expect(element("pack_131").frame.width == tabWidth())
 }
 
 test "moving a pack tab sends the packs in their new order" {
@@ -1131,4 +1131,19 @@ test "a search still waiting when the tab comes back runs out of time again" {
     expect(!searchTimedOut)
     advance(1)
     expect(searchTimedOut)
+}
+
+test "typing in the reaction picker search keeps the same field focused" {
+    scenario("reactions")
+    focus("searchField")
+    type("searchField", "s")
+    expect(query == "s" && inSearch())
+    expect(element("searchLoading").frame.y == element("searchBar").frame.height)
+    key("delete")
+    expect(query == "" && !inSearch())
+    type("searchField", "s")
+    type("searchField", "mile")
+    expect(query == "smile" && inSearch())
+    expectCall("ui.focus", count: 0)
+    expectCall("emojiPanel.focusMediaSearch", args: [false], count: 0)
 }

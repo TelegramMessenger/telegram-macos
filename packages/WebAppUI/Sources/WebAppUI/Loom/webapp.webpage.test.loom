@@ -10,6 +10,30 @@ test "an embedded mini app's browser menu has the same items the Swift menu had"
     expectCall("ui.publish", args: [["openSettings"]], count: 1)
 }
 
+test "Fullscreen does not reverse a change made while the mini app menu is open" {
+    set(view: ["canShowMenuActions": true, "isFullscreen": false])
+    handle("menuRequested")
+    set(view: ["canShowMenuActions": true, "isFullscreen": true])
+    handle("menuPicked", args: ["fullscreen"])
+    expectCall("ui.publish", args: [["toggleFullscreen"]], count: 0)
+    handle("menuRequested")
+    handle("menuPicked", args: ["fullscreen"])
+    handle("menuPicked", args: ["fullscreen"])
+    expectCall("ui.publish", args: [["toggleFullscreen"]], count: 1)
+}
+
+test "a mini app can withdraw Settings without invalidating Reload" {
+    set(view: ["canShowMenuActions": true, "hasSettings": true])
+    handle("menuRequested")
+    set(view: ["canShowMenuActions": true, "hasSettings": false])
+    handle("menuPicked", args: ["settings"])
+    expectCall("ui.publish", args: [["openSettings"]], count: 0)
+    handle("menuRequested")
+    set(view: ["canShowMenuActions": true, "hasSettings": true])
+    handle("menuPicked", args: ["reload"])
+    expectCall("ui.publish", args: [["reload"]], count: 1)
+}
+
 test "an installed bot can be removed from the attachment menu" {
     set(view: ["canShowMenuActions": true, "isFullscreen": false, "attachMenuState": "remove"])
     handle("menuRequested")
@@ -61,20 +85,19 @@ test "the header takes the mini app's colours and picks its ink by lightness, as
     expect(headerView(["title": "A", "backgroundColor": [0.9, 0.9, 0.9, 1]], [[0, 0, 0, 1], [0, 0, 0, 1]]).headerTextColor == "#000000")
 }
 
-test "the back button is measured from the host caption and anchored on device pixels" {
-    expect(backButtonFrame(["backCaption": ["width": 36, "height": 17], "backingScale": 2], [10, 16]).width == 52)
-    expect(backButtonFrame(["backCaption": ["width": 36, "height": 17], "backingScale": 2], [10, 16]).height == 17)
-    expect(backButtonFrame(["backCaption": ["width": 36, "height": 17], "backingScale": 2], [10, 16]).anchor.x == 0.5)
-    expect(backButtonFrame(["backCaption": ["width": 36, "height": 17], "backingScale": 2], [10, 16]).anchor.y == 0.5)
-    expect(backButtonFrame(["backCaption": ["width": 35.5, "height": 17], "backingScale": 2], [10, 16]).anchor.x == 25.5 / 51.5)
-    expect(backButtonFrame(["backCaption": ["width": 35.5, "height": 17], "backingScale": 1], [10, 16]).anchor.x == 25 / 51.5)
-    expect(backButtonFrame(["backCaption": ["width": 35.5, "height": 17], "backingScale": 1], [10, 16]).anchor.y == 8 / 17)
-    expect(backButtonFrame(["backCaption": nil, "backingScale": 2], [10, 16]).width == 0)
-    expect(backButtonFrame(["backCaption": nil, "backingScale": 2], [10, 16]).height == 16)
-    expect(backButtonFrame(["backCaption": nil, "backingScale": 2], [10, 16]).anchor == nil)
-    expect(headerView(["title": "A", "isBackButton": true, "backCaption": ["width": 36, "height": 17, "generations": ["black": 3, "white": 4]], "backingScale": 2], [[1, 1, 1, 1], [1, 1, 1, 1]]).backCaptionHost == "back.black")
-    expect(headerView(["title": "A", "isBackButton": true, "backCaption": ["width": 36, "height": 17, "generations": ["black": 3, "white": 4]], "backingScale": 2], [[1, 1, 1, 1], [1, 1, 1, 1]]).backCaptionGeneration == 3)
-    expect(headerView(["title": "A", "isBackButton": true, "headerColor": [0, 0, 0, 1], "backCaption": ["width": 36, "height": 17, "generations": ["black": 3, "white": 4]], "backingScale": 2], [[1, 1, 1, 1], [1, 1, 1, 1]]).backCaptionGeneration == 4)
+test "the back button is measured from its caption and anchored on device pixels" {
+    expect(backButtonFrame(["backingScale": 2], ["width": 36, "height": 17], [10, 16]).width == 52)
+    expect(backButtonFrame(["backingScale": 2], ["width": 36, "height": 17], [10, 16]).height == 17)
+    expect(backButtonFrame(["backingScale": 2], ["width": 36, "height": 17], [10, 16]).anchor.x == 0.5)
+    expect(backButtonFrame(["backingScale": 2], ["width": 36, "height": 17], [10, 16]).anchor.y == 0.5)
+    expect(backButtonFrame(["backingScale": 2], ["width": 35.5, "height": 17], [10, 16]).anchor.x == 25.5 / 51.5)
+    expect(backButtonFrame(["backingScale": 1], ["width": 35.5, "height": 17], [10, 16]).anchor.x == 25 / 51.5)
+    expect(backButtonFrame(["backingScale": 1], ["width": 35.5, "height": 17], [10, 16]).anchor.y == 8 / 17)
+    expect(backButtonFrame(["backingScale": 2], ["width": 0, "height": 0], [10, 16]).width == 0)
+    expect(backButtonFrame(["backingScale": 2], ["width": 0, "height": 0], [10, 16]).height == 16)
+    expect(backButtonFrame(["backingScale": 2], ["width": 0, "height": 0], [10, 16]).anchor == nil)
+    expect(headerView(["title": "A", "isBackButton": true, "backingScale": 2], [[1, 1, 1, 1], [1, 1, 1, 1]]).backLabelWidth > 0)
+    expect(headerView(["title": "A", "isBackButton": false, "backingScale": 2], [[1, 1, 1, 1], [1, 1, 1, 1]]).backLabelWidth == 0)
 }
 
 test "the header uses the bot verification file and preserves the title reservation" {

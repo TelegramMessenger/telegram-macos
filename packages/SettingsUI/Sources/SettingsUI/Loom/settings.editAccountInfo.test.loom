@@ -267,6 +267,32 @@ test "account overview groups editable values in order" {
     expect(!element("logout").exists)
 }
 
+test "an unchanged bio with trailing spaces cannot replace a newer bio on a name edit" {
+    set(layout: 0, about: "Mathematician  ")
+    handle("input", args: ["about", about])
+    expect(!hasDraft())
+    set(profile: [...profile, "cachedProfile": ["about": "Writer"]])
+    handle("change", args: ["profile"])
+    set(layout: 0, lastName: "Byron")
+    expect(about == "Writer")
+    handle("done")
+    expectCall("account.updateProfile", args: ["Ada", "Byron", nil], count: 1)
+}
+
+test "a bio that has caught up follows the next profile but a different draft stays" {
+    set(layout: 0, about: "Analyst")
+    handle("input", args: ["about", about])
+    set(profile: [...profile, "cachedProfile": ["about": "Teacher"]])
+    handle("change", args: ["profile"])
+    expect(about == "Analyst" && hasDraft())
+    set(profile: [...profile, "cachedProfile": ["about": "Analyst"]])
+    handle("change", args: ["profile"])
+    expect(!hasDraft())
+    set(profile: [...profile, "cachedProfile": ["about": "Writer"]])
+    handle("change", args: ["profile"])
+    expect(about == "Writer" && !hasDraft())
+}
+
 test "a reverted bio follows the next profile before saving a name" {
     set(layout: 0, about: "Analyst")
     handle("input", args: ["about", "Analyst"])
@@ -420,6 +446,23 @@ test "a missing save reply gives Edit Profile back after 30 seconds" {
     expectCall("ui.done", count: 1)
 }
 
+test "a refused inline bio still asks before replacing the page until reverted" {
+    scenario("nameFails")
+    set(layout: 1)
+    handle("input", args: ["about", "Translator"])
+    expect(!hasDraft())
+    handle("submit", args: ["about"])
+    handle("submit", args: ["about"])
+    advance(500)
+    expectCall("account.updateProfile", count: 1)
+    expect(!savingBio && hasDraft() && about == "Translator")
+    expectCall("ui.unsaved", args: [true])
+    handle("input", args: ["about", "Mathematician"])
+    expect(!hasDraft())
+    advance(1100)
+    expectCall("account.updateProfile", count: 1)
+}
+
 test "a missing save reply gives the inline bio editor back after 30 seconds" {
     scenario("saveTimeout")
     set(layout: 1, about: "Analyst", aboutEdited: true, visible: true)
@@ -428,11 +471,11 @@ test "a missing save reply gives the inline bio editor back after 30 seconds" {
     expect(savingBio && aboutEdited)
     expectCall("ui.alert", count: 0)
     advance(1)
-    expect(!savingBio && aboutEdited && about == "Analyst")
+    expect(!savingBio && aboutEdited && about == "Analyst" && hasDraft())
     expectCall("ui.alert", args: ["An error occurred, please try again later."], count: 1)
     handle("saveBio")
     expectCall("account.updateProfile", args: [nil, nil, "Analyst"], count: 2)
-    expect(!savingBio && !aboutEdited)
+    expect(!savingBio && !aboutEdited && !hasDraft())
     advance(15000)
     expectCall("account.updateProfile", count: 2)
 }
@@ -489,4 +532,39 @@ test "a birthday with no answer gives the row back after 30 seconds" {
     advance(30000)
     expect(savingBirthday == "")
     expectCall("ui.alert", args: ["Please check your internet connection and try again."], count: 1)
+}
+
+test "spaces after a bio of the full length do not count against the limit" {
+    set(layout: 0)
+    set(about: "12345678901234567890123456789012  ")
+    handle("input", args: ["about", "12345678901234567890123456789012  "])
+    expect(!bioTooLong())
+    handle("done")
+    expectCall("ui.shake", args: ["about"], count: 0)
+    expectCall("account.profileLimit", count: 0)
+    expectCall("account.updateProfile", args: [nil, nil, "12345678901234567890123456789012"], count: 1)
+}
+
+test "a bio that is over the limit without its spaces is still refused" {
+    set(layout: 0)
+    set(about: " 123456789012345678901234567890123 ")
+    handle("input", args: ["about", " 123456789012345678901234567890123 "])
+    expect(bioTooLong())
+    handle("done")
+    expectCall("ui.shake", args: ["about"])
+    expectCall("account.profileLimit", args: ["about", 33])
+    expectCall("account.updateProfile", count: 0)
+}
+
+test "a refused Done moves the keyboard to the first name or to the bio" {
+    set(firstName: "  ", lastName: "")
+    handle("done")
+    expectCall("ui.shake", args: ["first_name"], count: 1)
+    expectCall("ui.focus", args: ["first_name"], count: 1)
+    set(layout: 0, firstName: "Ada", about: "1234567890123456789012345678901🙂")
+    handle("input", args: ["about", "1234567890123456789012345678901🙂"])
+    handle("done")
+    expectCall("ui.shake", args: ["about"], count: 1)
+    expectCall("ui.focus", args: ["about"], count: 1)
+    expectCall("account.updateProfile", count: 0)
 }

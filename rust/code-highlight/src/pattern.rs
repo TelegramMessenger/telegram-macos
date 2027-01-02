@@ -270,8 +270,8 @@ impl Parser {
         if !self.take(b"]") {
             return None;
         }
-        let members = if inverted { set.inverted() } else { set };
-        Some(Node::Bytes(if self.ignores_case { members.ignoring_case() } else { members }))
+        let members = if self.ignores_case { set.ignoring_case() } else { set };
+        Some(Node::Bytes(if inverted { members.inverted() } else { members }))
     }
 
     fn member(&mut self) -> Option<u8> {

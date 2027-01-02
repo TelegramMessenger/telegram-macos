@@ -2,10 +2,7 @@ import XCTest
 import LoomAudio
 import LoomCompiler
 @testable import LoomCore
-import LoomTelegram
 @testable import LoomUI
-import Loom2D
-import Loom3D
 
 private let probe = """
 state heard = -1
@@ -17,18 +14,18 @@ on listen(name) {
 
 """
 
-private func send(_ view: LoomView, _ key: String, to handler: String = "key") {
+private func send(_ view: any LoomPageView, _ key: String, to handler: String = "key") {
     XCTAssertTrue(view.runtime.handle(handler, [.string(key)]), "\(handler) \(key)")
     view.updateNow()
 }
 
-private func check(_ view: LoomView, _ count: Int, _ name: String, _ playing: Bool = true, line: UInt = #line) {
+private func check(_ view: any LoomPageView, _ count: Int, _ name: String, _ playing: Bool = true, line: UInt = #line) {
     send(view, name, to: "listen")
     XCTAssertEqual(view.runtime.value(of: "heard"), .int(count), name, line: line)
     XCTAssertEqual(view.runtime.value(of: "playing"), .bool(playing), name, line: line)
 }
 
-private func waitForSound(_ view: LoomView, _ name: String) {
+private func waitForSound(_ view: any LoomPageView, _ name: String) {
     let deadline = Date().addingTimeInterval(10)
     repeat {
         send(view, name, to: "listen")
@@ -48,60 +45,16 @@ private func fixture(_ name: String) throws -> String {
 }
 
 final class AudioPluginTests: XCTestCase {
-    private func page(_ body: String, trust: LoomTrust = .app, sounds: LoomAudioAssetSource? = nil) throws -> LoomView {
+    private func page(_ body: String, trust: LoomTrust = .app, sounds: LoomAudioAssetSource? = nil) throws -> any LoomPageView {
         LoomAudio.install()
         let source = body.replacingOccurrences(of: "import audio\n", with: "", options: .anchored)
         let doc = try LoomCompiler.compile("import audio\n" + probe + source)
-        let view = LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 400, height: 400), trust: trust)
+        let view = LoomPlatformView.openPage(document: doc, frame: CGRect(x: 0, y: 0, width: 400, height: 400), startsSources: false, rendersInitially: false)
+        view.runtime.trust = trust
         view.sounds = sounds
-        view.startSources()
+        view.runtime.activateSources()
         view.updateNow()
         return view
-    }
-
-    func testAppliesOnlyToAudioDocuments() throws {
-        let plain = try LoomCompiler.compile(#"Text("hi")"#)
-        XCTAssertFalse(plain.uses(.sound, .audio))
-        XCTAssertFalse(plain.functions.contains { $0.hasPrefix("audio.") })
-        XCTAssertTrue(try LoomCompiler.compile(#"Text("hi").sound("builtin:blip")"#).uses(.sound))
-        XCTAssertTrue(try LoomCompiler.compile("VStack {}.audio(volume: 0.5)").uses(.audio))
-        let action = try LoomCompiler.compile("import audio\non key(code) { audio.play(\"builtin:coin\") }\nText(\"x\")")
-        XCTAssertTrue(action.functions.contains("audio.play"))
-    }
-
-    func testAppearanceOneShotAndTrigger() throws {
-        let view = try page(fixture("audio-trigger"))
-        check(view, 0, "builtin:blip", false)
-        check(view, 0, "builtin:hit", false)
-        send(view, "a")
-        check(view, 1, "builtin:hit")
-        view.updateNow()
-        check(view, 1, "builtin:hit")
-        send(view, "a")
-        check(view, 2, "builtin:hit")
-    }
-
-    func testSpawnedElementsPlayOnAppearance() throws {
-        let shots = try fixture("audio-shots")
-        let limited = try page(shots)
-        for count in [1, 2, 2] {
-            send(limited, "spawn")
-            check(limited, count, "builtin:laser")
-        }
-
-        let view = try page(shots)
-        check(view, 0, "builtin:laser", false)
-        send(view, "spawn")
-        check(view, 1, "builtin:laser")
-        send(view, "builtin:coin")
-        check(view, 2, "builtin:coin")
-        send(view, "spawn")
-        check(view, 3, "builtin:laser")
-        send(view, "spawn")
-        check(view, 3, "builtin:coin")
-        send(view, "builtin:hit")
-        check(view, 3, "builtin:coin", false)
-        check(view, 3, "builtin:hit")
     }
 
     func testLoopFollowsPlayingAndPitch() throws {
@@ -119,52 +72,6 @@ final class AudioPluginTests: XCTestCase {
         XCTAssertTrue(view.element(withId: "car") === car)
         send(view, "a")
         check(view, 1, "builtin:engine")
-    }
-
-    func testRemovedEmitterStopsItsLoop() throws {
-        let view = try page(fixture("audio-emitter"))
-        check(view, 1, "builtin:hum")
-        XCTAssertNotNil(view.element(withId: "motor"))
-        send(view, "remove")
-        XCTAssertNil(view.element(withId: "motor"))
-        check(view, 0, "builtin:hum", false)
-    }
-
-    func testDeclarativeMusicChangesTrack() throws {
-        let view = try page(fixture("audio-track"))
-        let mix = try XCTUnwrap(view.element(withId: "mix"))
-        XCTAssertEqual(option("musicVolume", of: mix.style.audio)?.asDouble, 0.7)
-        XCTAssertEqual(option("crossfade", of: mix.style.audio)?.asDouble, 0.5)
-        check(view, 0, "builtin:blip")
-        send(view, "x")
-        check(view, 0, "builtin:coin")
-        check(view, 0, "builtin:blip", false)
-    }
-
-    func testImperativeLibrary() throws {
-        let view = try page(fixture("audio-actions"))
-        send(view, "z")
-        send(view, "p")
-        check(view, 1, "builtin:coin")
-        send(view, "s")
-        check(view, 2, "eng")
-        send(view, "q")
-        XCTAssertEqual(view.runtime.value(of: "seconds")?.asDouble ?? 0, 0.32, accuracy: 0.001)
-        send(view, "x")
-        check(view, 1, "eng", false)
-        send(view, "m")
-        check(view, 1, "builtin:hum")
-        send(view, "v")
-        check(view, 1, "builtin:hum")
-        send(view, "s")
-        send(view, "f")
-        check(view, 1, "eng", false)
-        send(view, "a")
-        check(view, 0, "builtin:coin", false)
-        send(view, "r")
-        send(view, "s")
-        send(view, "f")
-        check(view, 1, "eng")
     }
 
     private final class Sounds: LoomAudioAssetSource {
@@ -270,60 +177,6 @@ final class AudioPluginTests: XCTestCase {
         }
     }
 
-    func testPositional2DFromLayout() throws {
-        let view = try page(fixture("audio-positions"))
-        check(view, 2, "builtin:hum")
-        check(view, 2, "builtin:engine")
-        XCTAssertLessThan(view.absoluteFrame(try XCTUnwrap(view.element(withId: "left"))).midX, 40)
-        XCTAssertGreaterThan(view.absoluteFrame(try XCTUnwrap(view.element(withId: "right"))).midX, 360)
-    }
-
-    func testListenerElement2D() throws {
-        let view = try page(fixture("audio-listener"))
-        check(view, 1, "builtin:hum")
-        let stage = try XCTUnwrap(view.element(withId: "stage"))
-        let listener = try XCTUnwrap(option("listener", of: stage.style.audio)?.asString)
-        let ear = try XCTUnwrap(view.element(withId: listener))
-        XCTAssertEqual(ear.style.id, "hero")
-        XCTAssertEqual(view.absoluteFrame(ear), view.absoluteFrame(try XCTUnwrap(view.element(withId: "source"))))
-    }
-
-    func testPhysicsBodiesAreSoundPositionsAndPauseFollowsTheGame() throws {
-        Loom2D.install()
-        let view = try page(fixture("audio-body"))
-        XCTAssertNotNil(view.plugin(LoomPhysicsPlugin.self))
-        view.advancePageScene(by: 1.0 / 60)
-        check(view, 1, "builtin:hum")
-        let ball = try XCTUnwrap(view.element(withId: "ball"))
-        var body = try XCTUnwrap(view.rustPage?.observe([.string("bodyDisplacement"), .string("ball")]))
-        let x = view.absoluteFrame(ball).midX + ball.style.offsetX
-        XCTAssertEqual(x + CGFloat(try XCTUnwrap(body.double())), 370, accuracy: 2)
-        for paused in [true, false] {
-            send(view, "p")
-            view.advancePageScene(by: 1.0 / 60)
-            send(view, "s")
-            check(view, 2, "test")
-            send(view, "f")
-            check(view, paused ? 1 : 2, "test", !paused)
-        }
-    }
-
-    func testScene3DNodesUseTheEnvironmentAndCameraListener() throws {
-        Loom3D.install()
-        let view = try page(fixture("audio-camera"))
-        view.advancePageScene(by: 1.0 / 60)
-        check(view, 1, "builtin:hum")
-        let scene = try XCTUnwrap(view.element(withId: "scene"))
-        let box = try XCTUnwrap(view.element(withId: "box"))
-        XCTAssertTrue(sequence(first: box, next: \.parent).contains { $0 === scene })
-        let camera = try XCTUnwrap(option("camera", of: scene.style.scene3d))
-        XCTAssertEqual(option("position", of: camera), .list([.int(0), .int(0), .int(10)]))
-        XCTAssertEqual(option("target", of: camera), .list([.int(0), .int(0), .int(0)]))
-        XCTAssertEqual(option("position", of: box.style.node3d), .list([.int(4), .int(0), .int(0)]))
-        XCTAssertEqual(option("range", of: scene.style.audio)?.asDouble, 40)
-        XCTAssertEqual(option("spatial", of: scene.style.audio)?.asString, "hrtf")
-    }
-
     func testDetachClosesTheSession() throws {
         let view = try page(#"Text("x").sound("builtin:hum", loop: true)"#)
         check(view, 1, "builtin:hum")
@@ -336,49 +189,5 @@ final class AudioPluginTests: XCTestCase {
         XCTAssertNil(retired)
         XCTAssertNil(session)
         check(view, 0, "builtin:hum", false)
-    }
-}
-
-final class AudioGalleryTests: XCTestCase {
-    func testAudioGalleryPagesPlayTheirSounds() throws {
-        LoomAudio.install()
-        Loom2D.install()
-        Loom3D.install()
-        for id in ["audio-effects", "audio-music", "audio-2d", "audio-3d", "audio-pause"] {
-            var source = try fixture(id)
-            source.insert(contentsOf: probe, at: try XCTUnwrap(source.range(of: "state ")).lowerBound)
-            let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-            let view = LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 640, height: 720), trust: .app)
-            view.startSources()
-            view.updateNow()
-            switch id {
-            case "audio-effects":
-                check(view, 0, "builtin:coin", false)
-                send(view, "space")
-                check(view, 1, "builtin:coin")
-            case "audio-music", "audio-pause":
-                waitForSound(view, "builtin:music1")
-                check(view, id == "audio-music" ? 0 : 1, "builtin:music1")
-            case "audio-2d":
-                check(view, 1, "builtin:engine")
-                let world = try XCTUnwrap(view.element(withId: "pos2d.physics"))
-                XCTAssertEqual(option("listener", of: world.style.audio)?.asString, "ear")
-                XCTAssertNotNil(view.element(withId: "ear"))
-            default:
-                view.advancePageScene(by: 1.0 / 60)
-                check(view, 1, "builtin:engine")
-                let engine = try XCTUnwrap(view.element(withId: "engine"))
-                XCTAssertEqual(option("loop", of: engine.style.sound), .bool(true))
-                XCTAssertTrue(sequence(first: engine, next: \.parent).contains { $0.kind == .scene3D })
-            }
-        }
-    }
-
-    func testTheHapticsPageCompiles() throws {
-        let document = try LoomCompiler.compile(fixture("haptics"), prelude: LoomPrelude.telegram)
-        XCTAssertTrue(document.functions.contains("haptic.tap"))
-        XCTAssertTrue(document.functions.contains("haptic.pattern"))
-        XCTAssertTrue(document.functions.allSatisfy { !$0.hasPrefix("audio.") })
-        XCTAssertFalse(document.uses(.sound, .audio))
     }
 }

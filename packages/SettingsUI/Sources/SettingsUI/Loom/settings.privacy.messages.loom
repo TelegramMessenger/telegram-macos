@@ -155,6 +155,10 @@ on finishPrivacy(close) {
     if close && selection.mode != "everyone" && !contactsAvailable() { navigate.back(); return }
     if close && selection.mode == "paid" && paidAvailable != true { return }
     if hasDraft() {
+        if selection != initial.selection && selection.mode == "paid" && selection.price > maximumPrice() {
+            ui.shake("price")
+            return
+        }
         saved = close
         account.setMessagePrivacy(selection == initial.selection ? nil : selection)
         if !close {

@@ -77,16 +77,13 @@ public class DocumentEditor {
     }
     var pasteboard: TextPasteboard = PlatformPasteboardAdapter()
     lazy var tokenizer = DocumentTokenizer(canvas: self)
-    var undoManagerOverride: UndoManager?
-    private let ownUndoManager = UndoManager()
-    var effectiveUndoManager: UndoManager? { undoManagerOverride ?? ownUndoManager }
-    public var undoManager: UndoManager? { effectiveUndoManager }
+    public internal(set) var undoManager: UndoManager? = UndoManager()
 
     enum UndoCoalescing { case typing, deleting, none }
     var openUndoRun: (kind: UndoCoalescing, caret: Int)?
     func breakUndoCoalescing() { openUndoRun = nil }
 
-    var contentMargin: CGFloat = CanvasMetrics.pageMargin {
+    var contentMargin: CGFloat = BlockMetrics.pageMargin {
         didSet { guard oldValue != contentMargin else { return }; needsLayout = true }
     }
 
@@ -95,7 +92,7 @@ public class DocumentEditor {
     public var hostPasteFallback: (() -> Void)?
 
     var pendingFormatToggles: Set<PendingFormatToggle> = []
-    var isCollapsedTextCaret: Bool { tableSelection == nil && selFrom == selTo }
+    var isCollapsedTextCaret: Bool { tableSelection == nil && !hasSelection }
     public var onSelectionOrFormatChange: (() -> Void)?
     var onCaretMoved: (() -> Void)?
 
@@ -113,7 +110,7 @@ public class DocumentEditor {
     init(mapper: AttributedStringMapper = AttributedStringMapper()) {
         self.mapper = mapper
         self.editorAppearance = mapper.appearance
-        ownUndoManager.levelsOfUndo = 100
+        undoManager?.levelsOfUndo = 100
     }
 
     var hostWidth: CGFloat { 0 }
@@ -214,12 +211,12 @@ public class DocumentEditor {
     func currentModelBlocks() -> [CanvasModelBlock] { boxes.map { $0.currentModelBlock() } }
 
     func currentBlocks() -> [Block] {
-        currentModelBlocks().compactMap { if case .core(let b) = $0 { return b } else { return nil } }
+        boxes.compactMap { $0 is CaptionedMediaBlock ? nil : $0.currentBlock() }
     }
 
     public func outgoingBlocks() -> [RichTextOutgoingBlock] {
-        currentModelBlocks().compactMap { block in
-            switch block {
+        boxes.compactMap { box in
+            switch box.currentModelBlock() {
             case .core(let core):
                 return RichTextOutgoingBlock(core: core)
             case .media(let m):
@@ -320,7 +317,6 @@ public class DocumentEditor {
         needsDisplay = true; notifySelectionChanged()
     }
 
-    var documentSizeValue: Int { documentSize }
     var documentHeight: CGFloat { root.currentHeight }
 
     func notifySelectionChanged(caretMoved: Bool = true) {

@@ -18,11 +18,6 @@ import WalletContext
 import WalletRules
 
 @available(macOS 10.15, *)
-func walletPreviewTransactionPeer(recipient: String, recipientPeer: EnginePeer?) -> WalletContext.Transaction.Peer {
-    return recipientPeer.map { .user($0, address: recipient, domain: nil) } ?? .address(recipient, domain: nil)
-}
-
-@available(macOS 10.15, *)
 func walletTransactionDisplayCollectible(_ collectible: WalletContext.Transaction.CollectibleTransfer) -> WalletContext.Collectible {
     let kind: WalletContext.Collectible.Kind
     switch collectible.kind {
@@ -90,7 +85,6 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
     let context: any AccountContextProtocol
     public let walletContext: WalletContext
     private let subject: WalletTransactionSubject
-    let origin: WalletTransactionOrigin
     let decryptCommentOnOpen: Bool
     private let transferAnimation: WalletSendTransferAnimation?
     private let onSuccess: (() -> Void)?
@@ -98,7 +92,9 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
     var transaction: WalletContext.Transaction? { state.transaction }
     var displayedFee: Int64? { state.displayedFee }
     var counterparty: WalletContext.Transaction.Peer {
-        transaction?.peer ?? walletPreviewTransactionPeer(recipient: state.preparedTransfer?.recipient ?? subjectAddress, recipientPeer: subjectRecipient)
+        if let transaction { return transaction.peer }
+        let recipient = state.preparedTransfer?.recipient ?? subjectAddress
+        return subjectRecipient.map { .user($0, address: recipient, domain: nil) } ?? .address(recipient, domain: nil)
     }
     let isPreview: Bool
     private let subjectAddress: String
@@ -137,29 +133,30 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         self.walletContext = walletContext
         self.subject = subject
         amountHero = WalletAmountHeroLoom(arguments)
-        origin = arguments.state["fromChat"]?.isTruthy == true ? .chat : .wallet
         decryptCommentOnOpen = arguments.state["decrypt"]?.isTruthy == true
         transferAnimation = arguments.native("animation")
         onSuccess = arguments.native("success")
         self.previewTimestamp = Int32(Date().timeIntervalSince1970)
         self.restoreAuthorization = WalletFlowAuthorization(walletContext: walletContext, reason: walletRestoreFlowReason)
 
-        let initialComment: String?
+        var initialState = WalletAuthorizationState()
+        initialState.walletState = walletContext.stateValue
         switch subject {
         case let .transaction(transaction):
+            initialState.transaction = transaction
             self.isPreview = false
             self.subjectAddress = transaction.peer.address ?? ""
             self.subjectAmount = transaction.amount
             self.subjectSendAll = false
-            initialComment = nil
             self.subjectCollectible = nil
             self.subjectRecipient = nil
-        case let .preview(address, amount, sendAll, comment, _):
+        case let .preview(address, amount, sendAll, comment, initialFee):
+            initialState.comment = comment ?? ""
+            initialState.displayedFee = initialFee
             self.isPreview = true
             self.subjectAddress = address
             self.subjectAmount = amount
             self.subjectSendAll = sendAll
-            initialComment = comment
             self.subjectCollectible = nil
             self.subjectRecipient = nil
         case let .collectiblePreview(address, recipientPeer, collectible):
@@ -167,19 +164,10 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
             self.subjectAddress = address
             self.subjectAmount = 0
             self.subjectSendAll = false
-            initialComment = nil
             self.subjectCollectible = collectible
             self.subjectRecipient = recipientPeer
         }
 
-        var initialState = WalletAuthorizationState()
-        initialState.walletState = walletContext.stateValue
-        initialState.comment = initialComment ?? ""
-        if case let .transaction(transaction) = subject {
-            initialState.transaction = transaction
-        } else if case let .preview(_, _, _, _, initialFee) = subject {
-            initialState.displayedFee = initialFee
-        }
         self.state = initialState
         let artwork = LoomImagePipeline()
         self.images = LoomPeerAvatars.make(account: context.account, fallback: artwork)
@@ -223,7 +211,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         let libraries = LoomLibraries([LoomTelegramLibraries.walletAmount]), collectibleLayers = collectibleHero.layers
         amountHero.implement(libraries)
         (screen.libraries, screen.images, screen.media) = (libraries, images, amountHero.media)
-        screen.layers = { $0.style.image == "walletCommentLock" ? WalletLottieLayer() : collectibleLayers($0) }
+        screen.layers = { $0.image == "walletCommentLock" ? WalletLottieLayer() : collectibleLayers($0) }
         let analytics: AnalyticsScreen = switch subject {
         case .transaction: .walletTransaction
         case .preview: .walletTransferConfirmation
@@ -262,7 +250,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
 
     var transactionHash: String? {
         guard let tx = transaction else { return nil }
-        return [tx.transactionHash, tx.id, tx.externalMessageHash].lazy.compactMap { $0.flatMap(walletNormalizedTransactionHash) }.first
+        return [tx.transactionHash, tx.id, serverTransactionMessageHash(id: tx.id)].lazy.compactMap { $0.flatMap(walletNormalizedTransactionHash) }.first
     }
 
     func subscribe(_ update: @escaping () -> Void) -> () -> Void {
@@ -278,10 +266,6 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         state = updated
         collectibleHero.update(walletTransactionCollectibleHeroContent(updated, subject: subject))
         publish()
-    }
-
-    private func updateState(_ transform: (WalletAuthorizationState) -> WalletAuthorizationState) {
-        updateState { $0 = transform($0) }
     }
 
     func receive(_ walletState: WalletContext.State, transaction: WalletContext.Transaction?, reset: Bool) {
@@ -606,11 +590,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
             self.returnToWalletDisposable.set(nil)
             let presentationId = "pending:\(preparedTransfer.id)"
             guard self.walletContext.stateValue.transactions.items.contains(where: { $0.presentationId == presentationId && $0.status != .failed }) else {
-                self.updateState { current in
-                    var current = current
-                    current.previewOperation = .confirmed
-                    return current
-                }
+                self.updateState { $0.previewOperation = .confirmed }
                 self.closeModal()
                 return
             }
@@ -670,26 +650,19 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
         }
     }
 
-    func updateComment(_ text: String) {
-        guard isPreview else {
-            return
-        }
+    private var canEditComment: Bool {
         let operation = state.previewOperation
-        guard operation == .ready || (operation == .preparing && !preparingForSend) else {
-            return
-        }
-        guard state.comment != text else { return }
+        return isPreview && (operation == .ready || (operation == .preparing && !preparingForSend))
+    }
+
+    func updateComment(_ text: String) {
+        guard canEditComment, state.comment != text else { return }
         updateState { $0.comment = text }
         previewCommentUpdated()
     }
 
     func toggleEncryptComment() {
-        guard isPreview, subjectCollectible == nil else {
-            return
-        }
-        guard state.previewOperation == .ready || (state.previewOperation == .preparing && !preparingForSend) else {
-            return
-        }
+        guard canEditComment, subjectCollectible == nil else { return }
         if state.encryptComment || state.isAuthorizingComment {
             invalidateCommentSession()
             updateState { $0.encryptComment = false }

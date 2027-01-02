@@ -75,7 +75,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
     private static func document(_ id: String) -> Document {
         if let document = try? LoomScreenSource.bundled(id: id, bundle: .module).bundledDocument() { return document }
         assertionFailure("Missing \(id)")
-        return Document(nodes: [Node(kind: .spacer)])
+        return Document()
     }
 
     private static let panelDocument = document("chat.reactions.panel")
@@ -92,27 +92,26 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
                             addLarge: ((MessageReaction.Reaction, NSRect?) -> Void)? = nil, canSendReactions: @escaping () -> Bool = { true },
                             revealReactions: ((StickerFrameSource) -> Void)? = nil, prepareReveal: (() -> Void)? = nil,
                             presentation: TelegramPresentationTheme = theme, hasBubble: Bool = true,
-                            aboveText: LoomAttributedText? = nil, message: EngineMessage? = nil, parentWindow: PlatformWindow? = nil) -> LoomView {
-        let view = LoomView(document: panelDocument, frame: frame, trust: .app, rendersInitially: false)
-        view.backgroundToken = "clear"
-        view.acceptsFocus = false
-        view.usesAppKitAccessibility = true
-        view.pointerTrackingRects = []
+                            aboveText: LoomAttributedText? = nil, message: EngineMessage? = nil, parentWindow: PlatformWindow? = nil) -> LoomApplicationPage {
+        let page = LoomApplicationPage(id: "chat.reactions.panel", document: panelDocument, context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: frame, trust: .app)
+        let view = page.platformView!
+        (view.backgroundToken, view.acceptsFocus, view.usesAppKitAccessibility, view.pointerTrackingRects) = ("clear", false, true, [])
         view.layer?.masksToBounds = false
         let coordinator = ContextAddReactionsListView(view: view, context: context, list: list, add: add, addLarge: addLarge,
                                                       canSendReactions: canSendReactions, revealReactions: revealReactions, prepareReveal: prepareReveal,
                                                       presentation: presentation, hasBubble: hasBubble, aboveText: aboveText,
                                                       message: message, parentWindow: parentWindow)
         LoomMenuOptions.setCursorAppearance(coordinator, for: view) { coordinator.canAppearFromCursor ? coordinator.appearFromCursor : nil }
-        return view
+        view.updateNow()
+        return page
     }
 
     public static func owner(of responder: AnyObject) -> ContextAddReactionsListView? {
-        guard let view = responder as? LoomView else { return nil }
+        guard let view = responder as? any LoomPageView else { return nil }
         return LoomMenuOptions.cursorAppearance(for: view) as? ContextAddReactionsListView
     }
 
-    public static func stickerFrameSource(for view: LoomView) -> StickerFrameSource? {
+    public static func stickerFrameSource(for view: any LoomPageView) -> StickerFrameSource? {
         owner(of: view)?.stickerFrameSource()
     }
 
@@ -123,7 +122,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
                                   revealDidStart: { [weak self] in self?.revealDidStart() })
     }
 
-    private init(view: LoomView, context: any AccountContextProtocol, list: [ContextReaction],
+    private init(view: any LoomPageView, context: any AccountContextProtocol, list: [ContextReaction],
                  add: @escaping (MessageReaction.Reaction, Bool, NSRect?) -> Void,
                  addLarge: ((MessageReaction.Reaction, NSRect?) -> Void)?, canSendReactions: @escaping () -> Bool,
                  revealReactions: ((StickerFrameSource) -> Void)?, prepareReveal: (() -> Void)?, presentation: TelegramPresentationTheme,
@@ -149,7 +148,7 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         ]
         state.merge(shown) { _, new in new }
         let factory: LoomNativeControlFactory = { element, _ in
-            let name = element.style.image
+            let name = element.image
             if name == "reactions:above", let aboveText {
                 return LoomHostedControl(aboveText, opacity: true, motion: true, transforms: true)
             }
@@ -271,14 +270,14 @@ public final class ContextAddReactionsListView: LoomMenuSizingAccessory {
         let hint = premiumHint(title, width: width(for: limit, maxCount: limit), presentation: presentation, openPremium: openPremium)
         let barWidth = max(width(for: effects.count, maxCount: limit), hint.frame.width + 24)
         let frame = CGRect(x: 0, y: 0, width: barWidth + 20, height: 64 + hint.frame.height)
-        let panel = Hosts.current.popupPanel(frame, holding: nil)
         let items: [ContextReaction] = effects.prefix(limit).map { effect in
             let id = effect.effectSticker.fileId.id
             return .custom(value: .custom(id), fileId: id, effect.effectSticker._parse(), isSelected: selected == id)
         }
-        let view = make(frame: frame, context: context, list: items, add: { value, _, rect in
+        let page = make(frame: frame, context: context, list: items, add: { value, _, rect in
             if case let .custom(id) = value { update(id, rect) }
-        }, revealReactions: reveal, aboveText: hint)
+        }, revealReactions: reveal, aboveText: hint), view = page.platformView!
+        let panel = Hosts.current.popupPanel(frame, holding: page)
         panel.contentHost?.attachSlot(view, below: nil)
         view.autoresizingMask = [.width, .height]
         return panel
@@ -314,7 +313,6 @@ final class HostedReactionStrip: LoomBoundLibrary {
     private let cells: ContextAddReactionsListView.Cells
     private let report: (String, [Value]) -> Void
     private let reveal: ((StickerFrameSource) -> Void)?
-    private weak var view: LoomView?
 
     init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let list: [ContextReaction] = arguments.native("reactions") else { return nil }
@@ -328,8 +326,7 @@ final class HostedReactionStrip: LoomBoundLibrary {
         screen.configureView = attach
     }
 
-    private func attach(_ view: LoomView) {
-        self.view = view
+    private func attach(_ view: any LoomPageView) {
         cells.panel = view
         let presentation = view.value(of: "dark")?.isTruthy == true ? darkAppearance : theme
         for (key, value) in ContextAddReactionsListView.palette(presentation) { view.set(key, value) }
@@ -339,15 +336,15 @@ final class HostedReactionStrip: LoomBoundLibrary {
         view.structuralAnimation = 0
         view.shouldScroll = { [weak view] event in
             guard let view else { return true }
-            view.handle("wheel", [.double(Double(event.deltaX)), .double(Double(event.deltaY))])
+            view.dispatch("wheel", [.double(Double(event.deltaX)), .double(Double(event.deltaY))])
             return view.value(of: "wheelConsumed")?.isTruthy != true
         }
         view.onEmit = { [weak self] name, arguments in self?.event(name, arguments) }
-        view.handle("appear")
+        view.dispatch("appear")
     }
 
     private func windowRect(_ key: String) -> Value {
-        guard let view, view.window != nil, let frame = view.pageRect(id: "reaction-" + key) else { return .null }
+        guard let view = cells.panel, view.window != nil, let frame = view.pageRect(id: "reaction-" + key) else { return .null }
         let rect = view.convert(frame, to: nil)
         return .list([rect.minX, rect.minY, rect.width, rect.height].map { .double(Double($0)) })
     }
@@ -368,29 +365,29 @@ final class HostedReactionStrip: LoomBoundLibrary {
         case "quick":
             cells.setQuick(key)
         case "expand":
-            if let view, let source = stickerFrameSource(view) { reveal?(source) }
+            if let view = cells.panel, let source = stickerFrameSource(view) { reveal?(source) }
             report("expand", [])
         default:
             break
         }
     }
 
-    private func stickerFrameSource(_ view: LoomView) -> StickerFrameSource? {
+    private func stickerFrameSource(_ view: any LoomPageView) -> StickerFrameSource? {
         let rowY = view.pageRect(id: "showMore")?.minY
         return StickerFrameSource(view: view, rowY: rowY, collect: { [weak self] in self?.collect() ?? [] },
                                   revealDidStart: { [weak self] in self?.revealDidStart() })
     }
 
     private func revealDidStart() {
-        guard let view else { return }
-        view.handle("retire")
+        guard let view = cells.panel else { return }
+        view.dispatch("retire")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak view] in
             view?.isHidden = true
         }
     }
 
     private func collect() -> [StickerFrame] {
-        guard let view, view.handle("collectFrames") else { return [] }
+        guard let view = cells.panel, view.dispatch("collectFrames") else { return [] }
         return cells.collect(in: view, keys: view.value(of: "carryKeys"))
     }
 }

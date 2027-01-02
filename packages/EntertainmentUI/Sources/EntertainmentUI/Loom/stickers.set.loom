@@ -35,6 +35,8 @@ state loaded = nil from stickers.loadSets(revision)
 state requested = nil
 state presented = nil from stickers.setContents(requested)
 state didResolve = false
+state slowSet = false
+state setWait = nil
 state chat = [:] from chats.composer()
 state isPremium = false from account.isPremium()
 state packs = []
@@ -126,8 +128,23 @@ func stickerMenu(pack, file) = file.premium && !isPremium ? []
         + (!editing ? [reorderItem()] : [])
         + [["title": l10n("Message.Context.Delete"), "destructive": true, "icon": "menu_delete", "items": [deleteEveryone("delete")]]] : [])
 
+func watchSet() {
+    setWait.cancel()
+    slowSet = false
+    if !didResolve { setWait = after(saveReplyTimeout / 1000) { if !didResolve { slowSet = true } } }
+}
+
 on appear() {
     if header == "" { header = defaultTitle() }
+    watchSet()
+}
+
+on retrySet() {
+    if !didResolve && slowSet {
+        requested = nil
+        revision += 1
+        watchSet()
+    }
 }
 
 on change(name) {
@@ -173,9 +190,9 @@ on editBadgeSample(name, sampledRevision, sample) {
     }
 }
 
-on key(name) {
+on key(name, modifiers, repeated) {
     if name == "escape" && editing { setEditing(false) }
-    else if name == "return" { emit("primary") } else { ui.pass() }
+    else if name == "return" { if !repeated { emit("primary") } } else { ui.pass() }
 }
 
 on primary() {
@@ -549,8 +566,11 @@ FillScreen(bottom: 0) {
     if premium != nil {
         PremiumPreview(file: premium)
     } else if !didResolve {
-        ZStack {
+        VStack(spacing: 12) {
             BusyIndicator(variant: .standard).frame(width: 30, height: 30)
+            if slowSet {
+                TextButton(title: l10n("AppDelegate.TryAgain"), padH: 12, padV: 8).id("try_again").onTap { emit("retrySet") }
+            }
         }.frame(height: 300).fillWidth().pixelCenter().accessibility(l10n("VoiceOver.Common.Loading"), role: "staticText")
     } else if count(packs) > 0 {
         VStack(spacing: 0, alignment: .leading) {

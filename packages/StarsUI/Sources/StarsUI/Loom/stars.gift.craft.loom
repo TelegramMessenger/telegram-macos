@@ -1170,7 +1170,7 @@ on crafted(r) {
         } else if r.kind == "firstSlot" {
             await ui.ask(firstSlotAlert())
         } else {
-            ui.toast(l10n("UnknownError"))
+            ui.toast(l10n(r.kind == "pending" ? "Monetization.Transaction.Pending" : "UnknownError"))
         }
     }
 }
@@ -1269,8 +1269,8 @@ func demoGifts() = filter(giftList, g => g != nil)
 func demoGift() {
     let base = demoGifts()[random(demoSeed(7), giftCount())]
     let symbolSource = demoGifts()[random(demoSeed(13), giftCount())]
-    let c = data.candidates[random(demoSeed(19), count(data.candidates))]
-    return [...base, "symbol": symbolSource.symbol, "model": ["name": c.name, "rarity": c.rarity, "sticker": c.sticker, "image": c.image, "crafted": true]]
+    let model = data.candidates[random(demoSeed(19), count(data.candidates))]
+    return [...base, "symbol": symbolSource.symbol, "model": model]
 }
 
 func resolveDemo() {

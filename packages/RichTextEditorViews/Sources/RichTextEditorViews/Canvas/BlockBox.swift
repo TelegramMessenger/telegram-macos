@@ -97,10 +97,10 @@ final class BlockBox {
 
     func setExtraIndent(_ extraIndent: CGFloat) {
         guard extraIndent > 0 || appliedDisplayOverride != nil else { return }
-        applyDisplayOverride(alignment: paragraphAttributes.alignment, extraIndent: Double(extraIndent), forceBold: false, mapper: mapper)
+        applyDisplayOverride(alignment: paragraphAttributes.alignment, extraIndent: Double(extraIndent), forceBold: false)
     }
 
-    func applyDisplayOverride(alignment: TextAlignment, extraIndent: Double = 0, forceBold: Bool, mapper: AttributedStringMapper) {
+    func applyDisplayOverride(alignment: TextAlignment, extraIndent: Double = 0, forceBold: Bool) {
         let key = DisplayOverrideKey(
             version: layout.contentVersion,
             alignment: alignment,
@@ -161,7 +161,7 @@ final class BlockBox {
 extension BlockBox: CanvasBlock {
     var nodeStart: Int { get { globalStart } set { globalStart = newValue } }
     var nodeSize: Int { length + 2 }
-    var textLayout: BlockLayout { layout }
+    var textLayout: BlockLayout? { layout }
     func currentBlock() -> Block { .paragraph(currentParagraph()) }
     func closestPosition(toCanvasPoint point: CGPoint) -> Int {
         textStart + layout.closestOffset(toPoint: CGPoint(x: point.x - textOrigin.x, y: point.y - textOrigin.y))

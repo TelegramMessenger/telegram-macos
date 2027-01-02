@@ -3,10 +3,6 @@ import HostedRows
 import LoomApp
 
 extension PeerInfoLoomPage {
-    func peerInfoScroll(to state: TableScrollState) {
-        peerInfoScroll(to: state, toVisible: false, completion: { _ in })
-    }
-
     func peerInfoReveal(_ target: NSRect) {
         let viewport = bounds
         let delta: CGFloat

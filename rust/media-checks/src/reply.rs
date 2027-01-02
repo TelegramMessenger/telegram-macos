@@ -1,4 +1,4 @@
-use crate::{MAXIMUM_METADATA_STRING_BYTES, accepts_time, valid_dimensions};
+use crate::MAXIMUM_METADATA_STRING_BYTES;
 use telegram_media_wire::Kind;
 
 const DONE: i64 = 0;
@@ -68,40 +68,5 @@ pub fn valid_reply(portable: bool, fields: [i64; 10]) -> bool {
         Kind::Metadata => pending || status == REJECTED || metadata,
         Kind::Artwork => pending || matches!(status, REJECTED | ARTWORK),
         Kind::Encode | Kind::Write | Kind::Finish => matches!(status, ENCODED | REJECTED | BUSY | UNKNOWN_STREAM),
-    }
-}
-
-pub fn valid_stream(fields: &[i64]) -> bool {
-    let &[w, h, hz, channels, duration, scale, rotation, aspect, ref tail @ ..] = fields else { return false };
-    let double = |word: i64| f64::from_bits(word as u64);
-    let video = valid_dimensions(w, h) && hz == 0 && channels == 0;
-    let audio = w == 0 && h == 0 && (8000..=192_000).contains(&hz) && (1..=2).contains(&channels);
-    let ratio = double(aspect);
-    if !(video || audio)
-        || duration < 0
-        || !accepts_time(duration, scale)
-        || !double(rotation).is_finite()
-        || !(ratio > 0.0 && ratio <= 100.0)
-    {
-        return false;
-    }
-    let matrix = match tail {
-        [] => return true,
-        [matrix @ .., fps] if matrix.len() == 7 => {
-            if video && !(0.0..=1000.0).contains(&double(*fps)) {
-                return false;
-            }
-            matrix
-        }
-        _ => tail,
-    };
-    match matrix {
-        [0, 0, 0, 0, 0, 0, 0] => true,
-        &[a, b, c, d, tx, ty, 1] => {
-            let transform = [a, b, c, d, tx, ty].map(double);
-            let [a, b, c, d, _, _] = transform;
-            transform.iter().all(|n| n.abs() <= 32768.0) && (a * d - b * c).abs() > 1e-12
-        }
-        _ => false,
     }
 }

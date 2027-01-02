@@ -85,7 +85,7 @@ final class WalletCollectiblePlayback: LoomPlaybackSlot {
 
     var layers: LoomHostedLayerFactory {
         return { [weak self] element in
-            guard let self, element.style.image == "walletHero.lottie:\(self.revision)", let content = self.content, let lottie = walletCollectibleWebFile(content.lottie) else { return nil }
+            guard let self, element.image == "walletHero.lottie:\(self.revision)", let content = self.content, let lottie = walletCollectibleWebFile(content.lottie) else { return nil }
             let host = WalletCollectibleLottieLayer(context: self.context, file: lottie, address: content.collectible.address, synchronous: true)
             self.lottiePlayer = host
             return host

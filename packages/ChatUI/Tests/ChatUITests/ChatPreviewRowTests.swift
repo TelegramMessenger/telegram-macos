@@ -162,7 +162,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertTrue(focused == 2 && opened == [source.id, source.id] && protSurf.selectedPageText == nil)
         rebind(row, item); XCTAssertTrue(previewReplySurface(in: row) != nil && surface.subviews.isEmpty)
 
-        let doc = try LoomScreenSource.bundled(id: "chat.preview.row", bundle: ChatUIResources.bundle).bundledDocument()
+        let doc = try LoomScreenSource.bundled(id: "chat.preview.row", bundle: LoomChatRows.bundle).bundledDocument()
         func photoReply(id: Int64, msgId: Int32, prot: Bool) -> ReplyModel {
             let rep = TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 40, height: 40), resource: LocalFileMediaResource(fileId: id), progressiveSizes: [], immediateThumbnailData: nil)
             let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: Namespaces.Media.LocalImage, id: id), representations: [rep], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])
@@ -238,7 +238,7 @@ extension ChatHistoryMediaModeTests {
             let dm = try XCTUnwrap(dec.mountPreview(in: CGRect(x: 10, y: 20, width: dec.width, height: dec.height)))
             dm.view.updateNow()
             XCTAssertTrue(previewBody(in: dm.view) == nil && dm.view.pageRect(id: "stamp-date") != nil)
-            XCTAssertTrue(descendants(LoomView.self, in: dm.view).allSatisfy { $0.allowsHitTest?(CGPoint(x: $0.bounds.midX, y: $0.bounds.midY)) == false })
+            XCTAssertTrue(descendants(LoomPageHostView.self, in: dm.view).compactMap({ $0 as? any LoomPageView }).allSatisfy { $0.allowsHitTest?(CGPoint(x: $0.bounds.midX, y: $0.bounds.midY)) == false })
         }
         XCTAssertTrue(mount.bind(ordinary, in: oFrame, animated: false))
         XCTAssertEqual(previewBody(in: root)?.way, "page")

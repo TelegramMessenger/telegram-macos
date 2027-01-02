@@ -44,9 +44,5 @@ public extension IsolatedOperation {
     static let codeHighlight = IsolatedOperation(
         id: .codeHighlight, maximumRequestBytes: CodeHighlightLimits.maximumCodeBytes + 69, maximumReplyBytes: CodeHighlightLimits.maximumReplyBytes,
         timeLimit: CodeHighlightLimits.watchdog, validateRequest: { CodeHighlightRequest($0) != nil },
-        validateReply: { reply, request in
-            let input = Array(request) + reply
-            var empty: UInt8 = 0
-            return telegram_code_highlight_validate(UInt64(request.count), input, input.count, &empty, 0) == TELEGRAM_RUST_DONE
-        })
+        validateReply: { reply, request in CodeHighlightRequest(request).map { CodeHighlightLimits.isValidReply(reply, code: $0.code.utf8) } == true })
 }

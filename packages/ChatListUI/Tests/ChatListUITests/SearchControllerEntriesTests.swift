@@ -12,15 +12,15 @@ final class SearchControllerEntriesTests: ChatListTestCase {
 
     func testStoryLoadingMarksOnlyThePressedRow() throws {
         let doc = try LoomScreenSource.bundled(id: "chatlist.search", bundle: .module).bundledDocument()
-        let view = LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 320, height: 300), trust: .app)
+        let view = LoomPlatformView.openPage(document: doc, frame: CGRect(x: 0, y: 0, width: 320, height: 300), trust: .app)
         let rows: [Value] = ["local.10", "local.11"].map {
             .record(["id": .string($0), "kind": "peer", "height": 50, "title": .string($0), "ring": "chatlist-ring:2:1:0", "token": 1])
         }
         view.runtime.handle("setResults", [.list(rows)])
         view.updateNow()
         func loading(_ id: String) -> Bool? {
-            guard view.element(id: id) != nil else { return nil }
-            let groups = view.elements(in: id, where: { $0.kind == .zstack && ($0.style.opacity == 0 || $0.style.keyframes != nil) })
+            guard view.element(withId: id) != nil else { return nil }
+            let groups = view.elements(where: { $0.kind == .zstack && ($0.style.opacity == 0 || $0.style.keyframes != nil) && sequence(first: $0, next: \.parent).contains { $0.style.id == id } })
             return groups.count == 2 && groups.first?.style.opacity == 0 && groups.last?.style.keyframes != nil
         }
         XCTAssertEqual([loading("ring-local.10"), loading("ring-local.11")], [false, false])

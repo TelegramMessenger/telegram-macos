@@ -74,7 +74,7 @@ extension LoomPageView {
         guard let frame = pageRect(id: id, skipHidden: true) else { return action() }
         let previous = loomMenuAnchor
         defer { loomMenuAnchor = previous }
-        if let event = ((self as? LoomView)?.activationEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.currentEvent,
+        if let event = (activationEvent as LoomInputEvent?)?.platformEvent ?? Platform.current.input.currentEvent,
            event.hostWindow === window, event.kind == .mouseDown || event.kind == .mouseUp, frame.contains(convert(event.locationInWindow, from: nil)) {
             loomMenuAnchor = LoomMenuAnchor(view: self, event: event)
         } else if let center = centeredMenuEvent(in: frame) {

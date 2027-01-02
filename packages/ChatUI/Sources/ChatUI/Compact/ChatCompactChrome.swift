@@ -28,7 +28,7 @@ private extension ChatItemType {
 enum ChatCompactChrome {
     static func admitsLog(_ additional: MessageEntryAdditionalData, interaction: ChatInteraction) -> Bool {
         guard interaction.isLogInteraction else { return additional.eventLog == nil }
-        return additional.highlightFoundText.map { $0.query.isEmpty } ?? true
+        return additional.highlightFoundText?.isEmpty ?? true
     }
 
     enum Chat: Equatable { case user, group, channel }
@@ -880,7 +880,10 @@ extension ChatHistoryStatus {
 }
 
 extension ChatBubbleFonts {
-    var nameFont: LoomFont {
-        nameWeight >= 700 ? .bold(name) : nameWeight >= 600 ? .semibold(name) : nameWeight >= 500 ? .medium(name) : .normal(name)
+    var nameFont: LoomFont { weighted(name) }
+    var headerFont: LoomFont { weighted(forward) }
+
+    private func weighted(_ size: CGFloat) -> LoomFont {
+        nameWeight >= 700 ? .bold(size) : nameWeight >= 600 ? .semibold(size) : nameWeight >= 500 ? .medium(size) : .normal(size)
     }
 }

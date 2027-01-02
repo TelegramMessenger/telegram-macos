@@ -19,12 +19,16 @@ test "the menu of a person in the direct messages of a channel reads that person
         ["title": "Preview", "icon": "menu_eye", "id": ["preview"]], ["separator": true], ["separator": true],
         ["title": "Delete", "icon": "menu_delete", "id": ["delete"], "destructive": true]], "rowMenuHover"])
     handle("rowMenuPick", args: [["read"]])
-    expectEvent("rowMenuPick", args: [["read"]])
+    expectEvent("rowMenuSelection", args: [["read"]], count: 1)
+    expectEvent("rowMenuPick", count: 0)
+    handle("rowMenuHover", args: [["sound", "modern:1"]])
+    expectEvent("rowMenuHighlight", args: [["sound", "modern:1"]], count: 1)
+    expectEvent("rowMenuHover", count: 0)
 }
 
 test "the topic that is open shows its last message and the others their drafts" {
-    handle("update", args: [[["id": "t.5", "title": "Anna", "label": nil, "next": "", "avatar": "", "badge": "", "date": "", "typing": "", "topicIcon": "", "inset": 70, "text": [["text": "Draft: see you"]], "withoutDraft": ["id": "t.5", "title": "Channel", "label": "Channel, 3", "avatar": "", "badge": "", "date": "12:04", "typing": "", "topicIcon": "", "inset": 70, "text": [["text": "Nine o'clock"]]]],
-        ["id": "t.6", "title": "Anna", "label": nil, "next": "", "avatar": "", "badge": "", "date": "", "typing": "", "topicIcon": "", "inset": 70, "text": [["text": "Draft: see you"]], "withoutDraft": ["id": "t.6", "title": "Channel", "label": "Channel, 3", "avatar": "", "badge": "", "date": "12:04", "typing": "", "topicIcon": "", "inset": 70, "text": [["text": "Nine o'clock"]]]]], "t.5", false, false, 320])
+    handle("update", args: [[["id": "t.5", "title": "Anna", "label": nil, "avatar": "", "badge": "", "date": "", "typing": "", "topicIcon": "", "inset": 70, "text": [["text": "Draft: see you"]], "withoutDraft": ["id": "t.5", "title": "Channel", "label": "Channel, 3", "avatar": "", "badge": "", "date": "12:04", "typing": "", "topicIcon": "", "inset": 70, "text": [["text": "Nine o'clock"]]]],
+        ["id": "t.6", "title": "Anna", "label": nil, "avatar": "", "badge": "", "date": "", "typing": "", "topicIcon": "", "inset": 70, "text": [["text": "Draft: see you"]], "withoutDraft": ["id": "t.6", "title": "Channel", "label": "Channel, 3", "avatar": "", "badge": "", "date": "12:04", "typing": "", "topicIcon": "", "inset": 70, "text": [["text": "Nine o'clock"]]]]], "t.5", false, false, 320])
     expect(element("t.5").text == "Anna 12:04 Nine o'clock")
     expect(element("t.6").text == "Anna Draft: see you")
     handle("select", args: ["t.6"])
@@ -34,8 +38,8 @@ test "the topic that is open shows its last message and the others their drafts"
 
 test "a skin gives topics their own height, icon and text edge and leaves chats alone" {
     set(tokens: ["chatRowHeight": 62, "chatRowAvatar": 46, "chatRowTextLeading": 68, "chatTopicRowHeight": 54, "chatTopicIcon": 20, "chatTopicTextLeading": 39], rows: [
-        ["id": "chat", "title": "Chat", "date": "09:30", "avatar": "", "topicIcon": "", "text": [["text": "Hello"]], "typing": "", "badge": "", "timer": "", "next": "", "senderName": "", "topic": "", "label": "Chat", "inset": 70],
-        ["id": "topic", "title": "Topic", "date": "09:30", "avatar": "", "topicIcon": ":0:9367192:0:T", "text": [["text": "Hello"]], "typing": "", "badge": "", "timer": "", "next": "", "senderName": "", "topic": "", "label": "Topic", "inset": 70]
+        ["id": "chat", "title": "Chat", "date": "09:30", "avatar": "", "topicIcon": "", "text": [["text": "Hello"]], "typing": "", "badge": "", "timer": "", "senderName": "", "topic": "", "label": "Chat", "inset": 70],
+        ["id": "topic", "title": "Topic", "date": "09:30", "avatar": "", "topicIcon": ":0:9367192:0:T", "text": [["text": "Hello"]], "typing": "", "badge": "", "timer": "", "senderName": "", "topic": "", "label": "Topic", "inset": 70]
     ])
     expect(element("chat").frame.height == 62 && element("topic").frame.height == 54)
     expect(rowHeight(rows[0]) == 62 && rowHeight(rows[1]) == 54 && topicTop(rows[1]) == 7)

@@ -178,3 +178,20 @@ fn only_a_leading_nan_ratio_invalidates_the_minimum() {
     assert_eq!(resolve(&slot, &[black, bright]).text, bright);
     assert_ne!(resolve(&slot, &[bright, black]).text, bright);
 }
+
+#[test]
+fn unreadable_or_missing_ink_gets_readable_composer_text() {
+    let black = Rgb([0.; 3]);
+    let white = Rgb([1.; 3]);
+    for (text, background, expected) in [
+        (Some(Rgb([5. / 255.; 3])), black, Rgb([0.968; 3])),
+        (Some(Rgb([240. / 255.; 3])), white, Rgb([0.0886; 3])),
+        (None, black, Rgb([0.968; 3])),
+    ] {
+        let ink = resolve(&Slot { text, ..Slot::default() }, &[background]).text;
+        assert_eq!(ink, expected);
+        let a = ink.luminance();
+        let b = background.luminance();
+        assert!((a.max(b) + 0.05) / (a.min(b) + 0.05) >= 4.5);
+    }
+}

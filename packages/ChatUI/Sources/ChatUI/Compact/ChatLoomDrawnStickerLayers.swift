@@ -6,7 +6,7 @@ import TelegramCore
 import TelegramMedia
 import PlatformServices; import FoundationUtils
 
-final class ChatLoomDrawnLocalStickerLayer: LoomSlotArtwork {
+final class ChatLoomDrawnLocalStickerLayer: LoomHostedArtwork {
     let player: LottieLayerPlayer
     private let sticker: LocalAnimatedSticker
     private let data: () -> Data?
@@ -32,7 +32,7 @@ final class ChatLoomDrawnLocalStickerLayer: LoomSlotArtwork {
         states.dispose()
     }
 
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrange(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         resize(size)
     }
 

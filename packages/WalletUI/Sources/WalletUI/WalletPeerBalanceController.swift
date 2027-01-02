@@ -9,123 +9,67 @@ import AppAnalytics
 import InputDataUI
 import LoomCore
 
-private final class WalletPeerBalanceSource {
-    weak var view: PlatformHost?
-    let frame: CGRect
-    private weak var slotHost: (any LoomPageView)?
-
-    init?(view: PlatformHost?) {
-        guard let view, view.hostWindow != nil, !view.bounds.isEmpty else { return nil }
-        self.view = view
-        self.frame = view.rect(view.bounds, toHost: nil)
-    }
-
-    func lift(_ active: Bool) {
-        if active { slotHost = view?.parentHost as? any LoomPageView }
-        _ = slotHost?.handleTaking("balanceSlot", [.bool(active)])
-        if !active { slotHost = nil }
-    }
-}
-
 @available(macOS 10.15, *)
 private final class WalletPeerBalanceFlight {
-    private weak var modal: LoomScreenModal?
-    private let card: WalletCardSession
-    private let transitionSource: WalletPeerBalanceSource?
-    private var animator: LoomFrameLink?
-    private var progress: CGFloat = 0
-    private var isDismissing = false
-    private var sourceVisible = false
-    private var closing = false
-    private var sourceFrame: CGRect = .zero
-    private var transitionStart: CFTimeInterval = 0
-    private var transitionTarget: CGFloat = 0
+    private weak var source: PlatformHost?
+    private weak var slotHost: (any LoomPageView)?
+    private let initialFrame: CGRect?
 
-    init(_ modal: LoomScreenModal, source: WalletPeerBalanceSource?, card: WalletCardSession) {
-        (self.card, self.transitionSource, self.modal) = (card, source, modal)
-        modal.screen.onEvent = { [self] event, arguments in
+    init(_ modal: LoomScreenModal, source: PlatformHost?, card: WalletCardSession) {
+        if let source, source.hostWindow != nil, !source.bounds.isEmpty {
+            self.source = source
+            initialFrame = source.rect(source.bounds, toHost: nil)
+        } else {
+            initialFrame = nil
+        }
+        modal.screen.onEvent = { [self, weak modal] event, arguments in
+            guard let modal else { return }
             switch event {
-            case "prepareFlight": self.modal?.view.superview?.layer?.isOpaque = false
-            case "presentCard": animateIn()
-            case "dismissCard": dismiss()
-            case "hideCard": self.modal?.screen.handle("dim", [.double(PlatformClock.now), .bool(self.modal?.screen.appearanceAnimated == true)])
-            case "restoreCard": finishTransition(restoreSource: true)
-            case "slot": transitionSource?.lift(arguments.first == .bool(true))
-            case "flies": followFlight(duration: arguments.first?.asDouble ?? 0)
-            case "left": finishClose()
+            case "prepareFlight": modal.view.superview?.layer?.isOpaque = false
+            case "presentCard", "dismissCard":
+                let entering = event == "presentCard"
+                if entering {
+                    modal.view.layoutSubtreeIfNeeded()
+                    modal.screen.platformView?.layoutSubtreeIfNeeded()
+                }
+                let geometry = flight(modal, card: card, initial: entering)
+                if !modal.screen.handle(entering ? "enter" : "leave", [geometry]), !entering {
+                    lift(false)
+                    modal.closeDirectly(animationType: .none)
+                }
+            case "hideCard": modal.screen.handle("dim", [.double(PlatformClock.now), .bool(modal.screen.appearanceAnimated)])
+            case "slot": lift(arguments.first == .bool(true))
+            case "left": modal.closeDirectly(animationType: .none)
             default: break
             }
         }
     }
 
-    deinit {
-        animator?.invalidate()
-        transitionSource?.lift(false)
+    deinit { lift(false) }
+
+    private func lift(_ active: Bool) {
+        if active { slotHost = source?.parentHost as? any LoomPageView }
+        _ = slotHost?.handleTaking("balanceSlot", [.bool(active)])
+        if !active { slotHost = nil }
     }
 
-    private func finishClose() { modal?.closeDirectly(animationType: .none) }
-
-    private func dismiss() {
-        guard !closing else { return }
-        closing = true
-        sourceVisible = measureSource(initial: false)
-        isDismissing = progress >= 1
-        let handled = animate(to: 0)
-        if !sourceVisible || !handled { transitionSource?.lift(false) }
-        if !handled { finishClose() }
-    }
-
-    private func measureSource(initial: Bool) -> Bool {
-        guard let view = modal?.view, let source = transitionSource, let sourceView = source.view,
-              let host = card.view, host.window != nil, sourceView.hostWindow === host.window else { return false }
-        sourceFrame = initial ? host.convert(source.frame, from: nil) : host.rect(sourceView.bounds, fromHost: sourceView)
-        let visible = host.convert(view.bounds, from: view)
-        return !sourceFrame.isEmpty && !host.bounds.isEmpty && visible.intersects(sourceFrame)
-    }
-
-    private func animateIn() {
-        modal?.view.layoutSubtreeIfNeeded()
-        modal?.screen.platformView?.layoutSubtreeIfNeeded()
-        sourceVisible = measureSource(initial: true)
-        animate(to: 1)
-    }
-
-    private func finishTransition(restoreSource: Bool) {
-        animator?.invalidate(); animator = nil
-        if restoreSource { transitionSource?.lift(false) }
-    }
-
-    private func flight() -> Value {
+    private func flight(_ modal: LoomScreenModal, card: WalletCardSession, initial: Bool) -> Value {
         func rect(_ rect: CGRect) -> Value {
             .list([.double(Double(rect.minX)), .double(Double(rect.minY)), .double(Double(rect.width)), .double(Double(rect.height))])
         }
-        return .record([
-            "from": .double(Double(progress)), "since": .double(transitionStart),
-            "dismissing": .bool(isDismissing), "source": sourceVisible ? rect(sourceFrame) : .null, "card": rect(card.view?.bounds ?? .zero),
-            "inset": .double(Double(modal?.modal?.window.modalInset ?? 0)),
-        ])
-    }
-
-    @discardableResult
-    private func animate(to target: CGFloat) -> Bool {
-        animator?.invalidate()
-        transitionTarget = target
-        transitionStart = PlatformClock.now
-        return modal?.screen.handle(target == 1 ? "enter" : "leave", [flight()]) == true
-    }
-
-    private func followFlight(duration: Double) {
-        let from = progress, target = transitionTarget, start = transitionStart
-        let animator = LoomScreenFrames.shared.link(maxFps: 120, { [weak self] _ in
-            guard let self else { return }
-            let fraction = min(1, (PlatformClock.now - start) / max(0.001, duration))
-            self.progress = from + (target - from) * CGFloat(fraction)
-            if fraction >= 1 {
-                self.finishTransition(restoreSource: target == 0)
-                if target == 0 { self.finishClose() }
+        var frame: Value = .null
+        if let source, let initialFrame, let host = card.view, host.window != nil, source.hostWindow === host.window, !host.bounds.isEmpty {
+            let bounds = initial ? host.convert(initialFrame, from: nil) : host.rect(source.bounds, fromHost: source)
+            if !bounds.isEmpty, host.convert(modal.view.bounds, from: modal.view).intersects(bounds) {
+                frame = rect(bounds)
             }
-        })
-        self.animator = animator
+        }
+        return .record([
+            "since": .double(PlatformClock.now),
+            "source": frame,
+            "card": rect(card.view?.bounds ?? .zero),
+            "inset": .double(Double(modal.modal?.window.modalInset ?? 0)),
+        ])
     }
 }
 
@@ -141,14 +85,7 @@ public func showWalletPeerBalance(context: any AccountContextProtocol, walletCon
     guard let controller = LoomScreens.make(.bundled(id: id, bundle: .module), environment: walletLoomEnvironment(base), account: context, state: ["cardMotion": .int(flight)],
                                            libraries: libraries, presentation: walletAlertPresentation) as? LoomScreenModal else { return }
     _ = controller.screen.hostObject("walletCard") { media }
-    controller.screen.analyticsContext = origin
-    controller.analyticsContext = origin
-    _ = WalletPeerBalanceFlight(controller, source: WalletPeerBalanceSource(view: morphSource?() as? PlatformHost), card: card)
-    let presentation = origin.beginPresentation()
-    let onDeinit = controller.onDeinit
-    controller.onDeinit = {
-        onDeinit?()
-        presentation.end()
-    }
-    LoomScreens.present(controller, for: context.window, style: .init(.none, animated: false), source: .region { nil })
+    _ = WalletPeerBalanceFlight(controller, source: morphSource?() as? PlatformHost, card: card)
+    controller.adoptAnalyticsPresentation(origin)
+    LoomScreens.present(controller, for: context.window, style: .sheet.animated(false), source: .region { nil })
 }

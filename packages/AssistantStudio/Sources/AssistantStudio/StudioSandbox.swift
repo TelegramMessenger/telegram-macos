@@ -83,7 +83,7 @@ final class StudioSandbox {
     }
 
     struct Rendering {
-        let view: LoomView
+        let view: any LoomPageView
         let session: LoomPluginSession
         let entry: LoomPluginManifest.Entry
         var notes: [String]
@@ -97,7 +97,7 @@ final class StudioSandbox {
             throw StudioError(notice() ?? "the extension is disabled")
         }
         let session = try runtime.open(item, context: context, gesture: runtime.userGesture(plugin: item.pluginID))
-        let made = LoomPlatformView.withSoftwareSnapshot { session.makeView(theme: dark ? .dark : .light, frame: CGRect(origin: .zero, size: size)) }
+        let made = LoomPlatformView.withSoftwareSnapshot { session.makeView(theme: dark ? .dark : .light, frame: CGRect(origin: .zero, size: size), preview: true) }
         guard let view = made else {
             pump(0.02)
             throw StudioError.budget(notice() ?? "the extension stopped while opening")
@@ -109,7 +109,7 @@ final class StudioSandbox {
         return Rendering(view: view, session: session, entry: entry, notes: notes)
     }
 
-    static func applyActions(_ actions: [[String: Any]], to view: LoomView, allowsInput: Bool) -> [String] {
+    static func applyActions(_ actions: [[String: Any]], to view: any LoomPageView, allowsInput: Bool) -> [String] {
         var notes: [String] = []
         for action in actions {
             if let target = action["tap"] as? String {
@@ -129,7 +129,7 @@ final class StudioSandbox {
         return notes
     }
 
-    static func element(_ view: LoomView, _ id: String) -> Element? {
+    static func element(_ view: any LoomPageView, _ id: String) -> Element? {
         view.elements(where: { $0.style.id == id }, limit: 1).first
     }
 
@@ -183,7 +183,7 @@ final class StudioSandbox {
 }
 
 enum StudioCapture {
-    static func describe(_ view: LoomView, directory: URL, name: String, events: [[String: Any]] = []) throws -> [String: Any] {
+    static func describe(_ view: any LoomPageView, directory: URL, name: String, events: [[String: Any]] = []) throws -> [String: Any] {
         let png = LoomPlatformView.withSoftwareSnapshot { view.snapshotPNG(scale: 2) }
         guard let png else { throw StudioError("capture failed") }
         let url = directory.appendingPathComponent(name + "-" + String(UUID().uuidString.prefix(8)) + ".png")
@@ -194,14 +194,14 @@ enum StudioCapture {
         ]
     }
 
-    static func texts(_ view: LoomView) -> [String] {
+    static func texts(_ view: any LoomPageView) -> [String] {
         view.agentTree(limit: 400).compactMap { $0["text"] as? String }
     }
 
-    static func state(_ view: LoomView) -> [String: Any] {
+    static func state(_ view: any LoomPageView) -> [String: Any] {
         let redactor = view.redactor()
         var out: [String: Any] = [:]
-        for slot in view.pageDocument.state.prefix(64) {
+        for slot in view.runtime.document.state.prefix(64) {
             let value = view.value(of: slot.name).map { redactor.slot(slot.name, $0) } ?? .null
             out[slot.name] = StudioJSON.any(trimmed(value, depth: 0))
         }
@@ -217,7 +217,7 @@ enum StudioCapture {
         }
     }
 
-    static func perf(_ view: LoomView) -> [String: Any] {
+    static func perf(_ view: any LoomPageView) -> [String: Any] {
         let metrics = view.metrics
         return ["elements": view.elementCount, "layers": metrics.liveLayers, "flushMs": round(metrics.lastFlush * 100) / 100,
                 "layoutMs": round(metrics.lastLayout * 100) / 100, "renderMs": round(metrics.lastRender * 100) / 100]

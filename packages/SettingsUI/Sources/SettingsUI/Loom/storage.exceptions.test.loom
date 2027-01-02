@@ -1,0 +1,152 @@
+test "remove all keeps new exceptions and timers edited during confirmation" {
+    tap("removeAll")
+    set(data: [...data, "items": [
+        ["id": "7", "kind": "user", "timeout": 86400],
+        ["id": "8", "kind": "user", "timeout": 604800],
+        ["id": "10", "kind": "user", "timeout": 86400],
+        ["id": "20", "kind": "group", "timeout": 2678400]
+    ]])
+    handle("removeAllConfirmed")
+    expectCall("storage.removeExceptions", args: [["7"]], count: 1)
+    handle("removeAllConfirmed")
+    expectCall("storage.removeExceptions", count: 1)
+}
+
+test "a menu for an old timer cannot remove or replace a new one" {
+    handle("menu", args: ["7"])
+    set(data: [...data, "items": [["id": "7", "kind": "user", "timeout": 604800]]])
+    handle("keepPicked", args: [0])
+    expectCall("storage.removeExceptions", count: 0)
+    handle("menu", args: ["7"])
+    set(data: [...data, "items": [["id": "7", "kind": "user", "timeout": 86400]]])
+    handle("keepPicked", args: [2678400])
+    expectCall("storage.setExceptionTimeout", count: 0)
+    handle("menu", args: ["7"])
+    handle("keepPicked", args: [2678400])
+    expectCall("storage.setExceptionTimeout", args: ["7", 2678400], count: 1)
+}
+
+test "exceptions are filtered by the screen's category" {
+    expect(inCategory(["kind": "user"]))
+    expect(!inCategory(["kind": "group"]))
+    set(category: "groups")
+    expect(inCategory(["kind": "group"]))
+    expect(!inCategory(["kind": "channel"]))
+    set(category: "channels")
+    expect(inCategory(["kind": "channel"]))
+    expect(!inCategory(["kind": ""]))
+}
+
+test "removing the last exception in a category lets the next chat open its timer" {
+    scenario("lastPrivateChat")
+    handle("done")
+    expect(editing && bar.title == "Navigation.Done")
+    handle("remove", args: ["7"])
+    expectCall("storage.removeExceptions", args: [["7"]])
+    advance(25)
+    expect(!editing && bar.hidden)
+    handle("done")
+    expect(!editing)
+    advance(50)
+    expect(!bar.hidden && bar.title == "Navigation.Edit")
+    tap("8")
+    expectCall("ui.menu", args: ["keepPicked", keepMenu(86400)], count: 1)
+}
+
+test "names are worded in the document" {
+    expect(peerTitle(["id": "1", "user": ["firstName": "Bob", "lastName": "Stone"]]) == "Bob Stone")
+    expect(peerTitle(["id": "2", "user": ["firstName": nil, "lastName": nil]]) == "Deleted Account")
+    expect(peerTitle(["id": "3", "title": "Book Club"]) == "Book Club")
+}
+
+test "the timer menu and remove write only listed exceptions of the category" {
+    set(data: ["ready": true, "items": [["id": "7", "user": ["firstName": "Bob"], "kind": "user", "timeout": 86400], ["id": "20", "title": "Club", "kind": "group", "timeout": 86400]]])
+    handle("menu", args: ["7"])
+    handle("keepPicked", args: [604800])
+    expectCall("storage.setExceptionTimeout", args: ["7", 604800])
+    handle("remove", args: ["20"])
+    expectCall("storage.removeExceptions", count: 0)
+    handle("remove", args: ["7"])
+    expectCall("storage.removeExceptions", args: [["7"]])
+    tap("add")
+    expectCall("ui.pickChats", args: [["kinds": ["users", "bots"], "exclude": ["7", "20"], "excludeSelf": false, "single": true]], count: 1)
+}
+
+test "the picker excludes every listed exception and offers Saved Messages only for people" {
+    set(category: "groups", data: ["ready": true, "items": [["id": "7", "kind": "user"], ["id": "20", "kind": "group"], ["id": "31", "kind": "channel"]]])
+    tap("add")
+    expectCall("ui.pickChats", args: [["kinds": ["groups"], "exclude": ["7", "20", "31"], "excludeSelf": true, "single": true]], count: 1)
+    set(category: "channels")
+    tap("add")
+    expectCall("ui.pickChats", args: [["kinds": ["channels"], "exclude": ["7", "20", "31"], "excludeSelf": true, "single": true]], count: 1)
+    set(category: "stories")
+    tap("add")
+    expectCall("ui.pickChats", args: [["kinds": ["users", "bots"], "exclude": ["7", "20", "31"], "excludeSelf": false, "single": true]], count: 1)
+    set(category: "unknown")
+    tap("add")
+    expectCall("ui.pickChats", count: 3)
+    expectCall("storage.addExceptions", count: 0)
+}
+
+test "the kept forever choice reads the same in the menu and in the chat row" {
+    expect(where(keepMenu(2147483647), "id", 2147483647)[0].title == keep(2147483647))
+}
+
+test "an exception menu marks that chat's stored duration" {
+    tap("8")
+    expectCall("ui.menu", args: ["keepPicked", keepMenu(2147483647)], count: 1)
+    expect(where(keepMenu(2147483647), "checked", true)[0].id == 2147483647)
+    expect(count(where(keepMenu(2147483647), "checked", true)) == 1)
+    handle("keepPicked", args: [604800])
+    expectCall("storage.setExceptionTimeout", args: ["8", 604800], count: 1)
+    set(data: [...data, "items": [data.items[0], [...data.items[1], "timeout": 604800]]])
+    tap("8")
+    expectCall("ui.menu", args: ["keepPicked", keepMenu(604800)], count: 1)
+    expect(where(keepMenu(604800), "checked", true)[0].id == 604800)
+    expect(count(where(keepMenu(604800), "checked", true)) == 1)
+    expect(count(where(keepMenu(172800), "checked", true)) == 0)
+    expect(count(where(keepMenu(0), "checked", true)) == 0)
+}
+
+test "a group exception received during picking keeps its one-day timer" {
+    scenario("groups")
+    tap("add")
+    expect(picking)
+    set(data: ["ready": true, "items": data.items + [["id": "42", "kind": "group", "title": "Hiking", "timeout": 86400]]])
+    handle("change", args: ["data"])
+    advance(15)
+    expect(!picking)
+    expectCall("storage.addExceptions", count: 0)
+    handle("menu", args: ["42"])
+    expectCall("ui.menu", args: ["keepPicked", keepMenu(86400)], count: 1)
+}
+
+test "adding an exception does not stack pickers while one is open" {
+    scenario("groups")
+    tap("add")
+    tap("add")
+    expectCall("ui.pickChats", count: 1)
+    advance(15)
+    expectCall("storage.addExceptions", args: [["42"]], count: 1)
+    tap("add")
+    expectCall("ui.pickChats", count: 2)
+}
+
+test "Escape ends editing and the next Escape leaves the page" {
+    scenario("lastPrivateChat")
+    handle("done")
+    expect(editing)
+    handle("key", args: ["escape"])
+    expect(!editing && bar.title == "Navigation.Edit")
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["escape"])
+    expectCall("ui.pass", count: 1)
+}
+
+test "Return is left to the page while editing" {
+    scenario("lastPrivateChat")
+    handle("done")
+    handle("key", args: ["return"])
+    expect(editing)
+    expectCall("ui.pass", count: 1)
+}

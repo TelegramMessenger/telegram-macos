@@ -1,0 +1,270 @@
+test "exceptionsTitle fixtures 1" {
+    expect(exceptionsTitle("privateChats") == "StorageExceptions.Title.Private")
+    expect(exceptionsTitle("groups") == "StorageExceptions.Title.Group")
+    expect(exceptionsTitle("channels") == "StorageExceptions.Title.Channel")
+    expect(exceptionsTitle("stories") == "StorageExceptions.Title.Stories")
+}
+
+test "isolating the Other slice keeps excluded categories out of the clear request" {
+    set(data: [...data, "ready": true, "hasStats": true, "total": 1120000000, "categories": [
+        ["id": "photos", "bytes": 500000000], ["id": "videos", "bytes": 300000000],
+        ["id": "files", "bytes": 200000000], ["id": "stickers", "bytes": 50000000],
+        ["id": "avatars", "bytes": 40000000], ["id": "misc", "bytes": 30000000]
+    ]])
+    handle("toggleOther")
+    handle("toggleCategory", args: ["avatars"])
+    handle("toggleOther")
+    expect(otherSlice(others()) == 80000000)
+    handle("pickCategory", args: ["other"])
+    expect(selectedBytes() == 80000000)
+    handle("clearAll")
+    expect(pending.ids == ["stickers", "misc"])
+    expect(pending.all == false)
+    handle("pickCategory", args: ["other"])
+    expect(selectedBytes() == data.total)
+}
+
+test "a cache refresh while confirming keeps new categories and counts only remaining bytes" {
+    set(data: [...data, "ready": true, "hasStats": true, "total": 800000000, "categories": [
+        ["id": "photos", "bytes": 500000000], ["id": "videos", "bytes": 300000000]
+    ]])
+    handle("clearAll")
+    set(data: [...data, "total": 600000000, "categories": [
+        ["id": "photos", "bytes": 400000000], ["id": "files", "bytes": 200000000]
+    ]])
+    handle("change", args: ["data"])
+    handle("clearAllConfirmed")
+    expectCall("storageUsageScreen.clearAll", args: [["photos"], false], count: 1)
+    expectCall("ui.toast", args: [clearedText(400000000)], count: 1)
+}
+
+test "a vanished storage selection cannot report a successful clear" {
+    set(data: [...data, "ready": true, "editing": true, "selecting": true, "selectedBytes": 800000000])
+    handle("clearSelected")
+    set(data: [...data, "selecting": false, "selectedBytes": 0])
+    handle("clearSelectedConfirmed")
+    expectCall("storageUsageScreen.clearSelected", count: 0)
+    expectCall("ui.toast", count: 0)
+    set(data: [...data, "selecting": true, "selectedBytes": 300000000])
+    handle("clearSelected")
+    handle("clearSelectedConfirmed")
+    expectCall("storageUsageScreen.clearSelected", count: 1)
+    expectCall("ui.toast", args: [clearedText(300000000)], count: 1)
+}
+
+test "only the page of the whole storage offers to clear the entire cache" {
+    set(data: [...data, "ready": true, "hasStats": true, "total": 800000000, "categories": [
+        ["id": "photos", "bytes": 500000000], ["id": "videos", "bytes": 300000000]
+    ]])
+    expect(element("clear.title").text == "Clear Entire Cache")
+    expect(element("clear.size").text == sizeText(800000000))
+    expect(contains(element("clear").text, "Clear Entire Cache"))
+    handle("clearAll")
+    expectCall("ui.confirm", args: ["clearAllConfirmed", nil, "Media and documents will stay in the cloud and can be re-downloaded if you need them again.", "Clear Entire Cache"], count: 1)
+    set(data: [...data, "peer": "1", "title": "Weekend Plans", "allTotal": 1600000000])
+    expect(element("clear.title").text == "Clear Selected")
+    expect(element("clear.size").text == sizeText(800000000))
+    expect(contains(element("clear").text, "Clear Selected"))
+    handle("clearAll")
+    expectCall("ui.confirm", args: ["clearAllConfirmed", nil, "Media and documents will stay in the cloud and can be re-downloaded if you need them again.", "Clear Selected"], count: 1)
+    handle("clearAllConfirmed")
+    expectCall("storageUsageScreen.clearAll", args: [["photos", "videos"], true], count: 1)
+}
+
+test "Tab goes from one category to the next and never stops on the check box of the same row" {
+    set(data: [...data, "ready": true, "hasStats": true, "total": 800000000, "categories": [
+        ["id": "photos", "bytes": 500000000], ["id": "videos", "bytes": 300000000]
+    ]])
+    focus("category.photos")
+    key("tab")
+    key("space")
+    expect(unselected == ["videos"])
+}
+
+test "a filled stories cache gets its own row that can be excluded from clearing" {
+    set(data: [...data, "ready": true, "hasStats": true, "total": 300000000, "categories": [
+        ["id": "photos", "bytes": 200000000], ["id": "stories", "bytes": 100000000]
+    ]])
+    expect(element("category.stories").exists)
+    handle("toggleCategory", args: ["stories"])
+    expect(selectedBytes() == 200000000)
+}
+
+test "a cache without chats or media has nothing to edit" {
+    set(data: [...data, "tabs": []])
+    handle("change", args: ["data"])
+    handle("done")
+    handle("key", args: ["return"])
+    expectCall("storageUsageScreen.setEditing", count: 0)
+    expect(bar.hidden)
+}
+
+test "a small selected cache category has a positive share" {
+    expect(badge("photos", 20000, 1000000000)[0].text == "<" + replace("0.01%", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
+}
+
+test "Return edits a chats-only list and Done still works when the last tab disappears" {
+    set(data: [...data, "tabs": ["peers"]])
+    handle("change", args: ["data"])
+    expect(!bar.hidden && bar.title == "Navigation.Edit")
+    handle("key", args: ["return"])
+    expectCall("storageUsageScreen.setEditing", args: [true], count: 1)
+    set(data: [...data, "editing": true, "tabs": []])
+    handle("change", args: ["data"])
+    expect(!bar.hidden && bar.title == "Navigation.Done")
+    handle("done")
+    expectCall("storageUsageScreen.setEditing", args: [false], count: 1)
+}
+
+test "Escape ends selection on a single chat's media tab" {
+    set(data: [...data, "peer": "7", "tabs": ["files"], "editing": true])
+    handle("change", args: ["data"])
+    handle("key", args: ["escape"])
+    expectCall("storageUsageScreen.setEditing", args: [false], count: 1)
+}
+
+test "chats and media tabs show the available tabs with a page for the picked one" {
+    set(width: 600, viewport: 800, data: ["ready": true, "headerAppearance": 0, "peer": "", "avatar": "", "title": "", "cleared": false, "hasStats": false, "total": 0, "allTotal": 0, "device": 0, "categories": [], "limit": 32, "keep": ["privateChats": 86400, "groups": 86400, "channels": 86400, "stories": 86400], "exceptions": [], "tabs": ["peers", "media", "files", "music", "voice"], "editing": false, "selecting": false, "selectedBytes": -1])
+    expect(element("tabs").exists)
+    expect(element("page.peers").exists)
+    expect(!element("page.media").exists)
+    handle("select", args: [2])
+    expect(tab == "files")
+    expect(tabStep == 1)
+    expect(element("page.files").exists)
+    handle("select", args: [1])
+    expect(tabStep == -1)
+    expect(element("page.media").exists)
+    handle("select", args: [9])
+    expect(tab == "media")
+}
+
+test "a chats or media tab brings its page in from the side it is on" {
+    expect(pageMotion(1) == "slideRight/0.35/spring|slideLeft/0.35/spring")
+    expect(pageMotion(-1) == "slideLeft/0.35/spring|slideRight/0.35/spring")
+}
+
+test "right to left a later chats or media tab brings its page in from the left" {
+    scenario("rtl")
+    set(width: 600, viewport: 800, data: ["ready": true, "headerAppearance": 0, "peer": "", "avatar": "", "title": "", "cleared": false, "hasStats": false, "total": 0, "allTotal": 0, "device": 0, "categories": [], "limit": 32, "keep": ["privateChats": 86400, "groups": 86400, "channels": 86400, "stories": 86400], "exceptions": [], "tabs": ["peers", "media", "files"], "editing": false, "selecting": false, "selectedBytes": -1])
+    handle("select", args: [2])
+    expect(element("page.files").exists && tabStep == 1)
+    expect(pageMotion(tabStep) == "slideLeft/0.35/spring|slideRight/0.35/spring")
+    handle("select", args: [1])
+    expect(element("page.media").exists && tabStep == -1)
+    expect(pageMotion(tabStep) == "slideRight/0.35/spring|slideLeft/0.35/spring")
+}
+
+test "a picked tab that disappears falls back to the first one" {
+    set(tab: "voice")
+    expect(shownTab(["media", "files"]) == "media")
+    expect(shownTab(["media", "voice"]) == "voice")
+    expect(shownTab([]) == "")
+    expect(tabTitle("peers") == "Chats")
+    expect(tabTitle("voice") == "Voice")
+}
+
+test "usage headers measure the visible runs without formatting delimiters" {
+    expect(boldRuns("Telegram uses **5.00%** of storage.") == [
+        ["text": "Telegram uses ", "weight": "regular"], ["text": "5.00%", "weight": "medium"], ["text": " of storage.", "weight": "regular"]])
+    expect(captionWidth("Telegram uses **5.00%** of storage.", 120) <= 120)
+}
+
+test "keep media shows the stories default of two days" {
+    expect(keepText(172800) == "2 days")
+    expect(keepText(86400) == "1 days")
+    expect(keepText(604800) == "1 weeks")
+    expect(keepText(2678400) == "1 months")
+    expect(keepText(2147483647) == "Never")
+}
+
+test "chat exceptions do not count towards story retention" {
+    set(data: [...data, "exceptions": [
+        ["user": true, "group": false, "channel": false],
+        ["user": true, "group": false, "channel": false],
+        ["user": false, "group": true, "channel": false],
+        ["user": false, "group": false, "channel": true]
+    ]])
+    expect(exceptionCount("privateChats") == 2)
+    expect(exceptionCount("groups") == 1 && exceptionCount("channels") == 1)
+    expect(count(where(keepMenu("stories", exceptionCount("stories")), "id", -1)) == 0)
+    expect(count(where(keepMenu("privateChats", exceptionCount("privateChats")), "id", -1)) == 1)
+    expect(exceptionCount("stories") == 0)
+}
+
+test "the Stories menu can restore the two day default" {
+    expect(keepMenu("stories", 0)[1].title == "2 days" && keepMenu("stories", 0)[1].id == 172800)
+    expect(count(where(keepMenu("groups", 0), "id", 172800)) == 0)
+    handle("keepSelect", args: ["stories"])
+    handle("keepPicked", args: [172800])
+    expectCall("storageUsageScreen.keepMedia", args: ["stories", 172800], count: 1)
+}
+
+test "a chosen step of the cache size slider is saved in gigabytes" {
+    handle("select", args: ["limit", 1])
+    expectCall("storageUsageScreen.limit", args: [16])
+}
+
+test "the kept forever choice reads the same in the menu and in its row" {
+    expect(where(keepMenu("groups", 0), "id", 2147483647)[0].title == keepText(2147483647))
+}
+
+test "retention menus mark only the current duration for their chat type" {
+    set(data: [...data, "keep": ["privateChats": 2147483647, "groups": 2678400, "channels": 604800, "stories": 172800]])
+    expect(count(where(keepMenu("groups", 1), "checked", true)) == 1)
+    expect(where(keepMenu("groups", 1), "checked", true)[0].id == 2678400)
+    expect(where(keepMenu("privateChats", 0), "checked", true)[0].id == 2147483647)
+    expect(where(keepMenu("stories", 0), "checked", true)[0].id == 172800)
+    set(data: [...data, "keep": [...data.keep, "groups": 86400]])
+    expect(where(keepMenu("groups", 1), "checked", true)[0].id == 86400)
+}
+
+test "the share of a category takes the decimal mark of the region" {
+    expect(percentText(1, 8) == replace("12.5%", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)) && percentText(1, 10000) == replace("<0.1%", ".", substring(formatUnits(15, 1) ?? "1.5", 1, 2)))
+}
+
+test "an empty cache shows zero bytes until a full clear" {
+    set(data: [...data, "ready": true, "hasStats": true, "total": 0])
+    expect(cacheState() == "empty")
+    set(data: [...data, "total": 1024])
+    expect(cacheState() == "used")
+    set(data: [...data, "cleared": true])
+    expect(cacheState() == "cleared")
+}
+
+test "empty category clears, out-of-bounds limits, and stale retention picks are ignored" {
+    set(unselected: ["photos", "videos", "files", "music", "stickers", "avatars", "misc", "other"])
+    handle("clearAll")
+    expectCall("ui.confirm", count: 0)
+    handle("clearAllConfirmed")
+    expectCall("storageUsageScreen.clearAll", count: 0)
+
+    handle("select", args: ["limit", -1])
+    handle("select", args: ["limit", 4])
+    expectCall("storageUsageScreen.limit", count: 0)
+
+    handle("keepPicked", args: [86400])
+    expectCall("storageUsageScreen.keepMedia", count: 0)
+    handle("keepSelect", args: ["groups"])
+    handle("keepPicked", args: [86400])
+    handle("keepPicked", args: [604800])
+    expectCall("storageUsageScreen.keepMedia", args: ["groups", 86400], count: 1)
+    expectCall("storageUsageScreen.keepMedia", count: 1)
+}
+
+test "the check box of a kind of data says its kind and its size" {
+    expect(element("category.videos.check").exists && element("category.other.check").exists)
+    expect(categoryCheckName("videos", 1500000) == "Videos, 1.5 MB")
+    expect(categoryCheckName("other", 0) == "Other, 0 B")
+}
+
+test "a kind of data that is gone is no longer kept as excluded" {
+    set(data: [...data, "ready": true, "hasStats": true, "total": 800000000, "categories": [["id": "photos", "bytes": 500000000], ["id": "videos", "bytes": 300000000]]])
+    handle("pickCategory", args: ["photos"])
+    expect(unselected == ["videos"])
+    set(data: [...data, "total": 500000000, "categories": [["id": "photos", "bytes": 500000000]]])
+    handle("change", args: ["data"])
+    expect(unselected == [])
+    handle("clearAll")
+    expectCall("ui.confirm", args: ["clearAllConfirmed", nil, "Media and documents will stay in the cloud and can be re-downloaded if you need them again.", "Clear Entire Cache"], count: 1)
+}

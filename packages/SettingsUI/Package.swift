@@ -11,12 +11,17 @@ let portableOnly = true
 
 let toolsGallery: [Target.Dependency] = portableOnly ? [.product(name: "LoomToolsGallery", package: "Loom")] : []
 let engine = Context.environment["TELEGRAM_ENGINE"] ?? ""
+let platformServices: Package.Dependency = .package(name: "PlatformServices", path: "../PlatformServices")
+let dataUsageRules: [Target] = [
+    .target(name: "DataUsageRules", dependencies: [.product(name: "PlatformServices", package: "PlatformServices")]),
+    .testTarget(name: "DataUsageRulesTests", dependencies: ["DataUsageRules", .product(name: "PlatformServices", package: "PlatformServices")]),
+]
 let package: Package
 if portableOnly && engine.isEmpty {
 package = Package(
     name: "SettingsUI",
-    dependencies: [.package(path: "../Strings"), .package(name: "TelegramRust", path: "../TelegramRust")],
-    targets: [
+    dependencies: [platformServices, .package(path: "../Strings"), .package(name: "TelegramRust", path: "../TelegramRust")],
+    targets: dataUsageRules + [
         .target(name: "SettingsState", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
         .testTarget(name: "SettingsStateTests", dependencies: ["SettingsState"]),
         .target(name: "SettingsUI", dependencies: ["SettingsState", .product(name: "Strings", package: "Strings")],
@@ -51,11 +56,11 @@ let deps: [(String, String)] = [
     ("LockdownMode", "../LockdownMode"),
     ("TelegramContext", "../TelegramContext"),
     ("TelegramMedia", "../TelegramMedia"),
+    ("TelegramMediaImages", "../TelegramMediaImages"),
     ("TelegramTheme", "../TelegramTheme"),
     ("TelegramUtils", "../TelegramUtils"),
     ("FeatureNavigation", "../FeatureNavigation"),
     ("HiddenChats", "../HiddenChats"),
-    ("InlineStickerLayer", "../InlineStickerLayer"),
 ]
 
 package = Package(
@@ -69,11 +74,12 @@ package = Package(
         .package(name: "LoomStore", path: "../LoomStore"),
         .package(name: "Loom", path: "../Loom"),
         .package(name: "LoomTelegram", path: "../LoomTelegram"),
-        .package(name: "PlatformServices", path: "../PlatformServices"), .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
+        platformServices,
+        .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
         .package(name: "OnDeviceSpeech", path: "../OnDeviceSpeech"), .package(name: "InputView", path: "../InputView"),
         .package(name: "TelegramRust", path: "../TelegramRust"),
     ] + (drawsPictures ? [.package(name: "LoomDesktop", path: "../Loom/Devkit/desktop")] : []) + enginePackage + macOnly.map { .package(name: $0, path: "../" + $0) } + deps.map { .package(name: $0.0, path: $0.1) },
-    targets: [
+    targets: dataUsageRules + [
         .target(name: "SettingsRules", dependencies: rules + ["SettingsState"], exclude: otherPlatforms, swiftSettings: portableOnly ? [.define("ENGINE_PROXY_CHECK")] : []),
         .testTarget(name: "SettingsRulesTests", dependencies: rules + ["SettingsRules"], exclude: otherPlatforms),
         .target(name: "SettingsState", dependencies: [.product(name: "TelegramRust", package: "TelegramRust")]),
@@ -81,6 +87,9 @@ package = Package(
         .target(
             name: "SettingsUI",
             dependencies: [
+                "DataUsageRules",
+                .product(name: "MessageTypes", package: "ChatModeTypes"),
+                .product(name: "OnDeviceSpeech", package: "OnDeviceSpeech"),
                 .product(name: "TelegramScreenBackend", package: "TelegramCoreBackend"), .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
                 .product(name: "LockdownDialogs", package: "LockdownMode"),
                 .product(name: "TranslationLanguages", package: "OnDeviceSpeech"), .product(name: "ChatInputText", package: "InputView"), .product(name: "TelegramRust", package: "TelegramRust"),
@@ -121,6 +130,7 @@ package = Package(
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "TelegramContext", package: "TelegramContext"),
                 .product(name: "AppAnalytics", package: "AppAnalytics"),
+                .product(name: "ChatInputText", package: "InputView"),
                 .product(name: "ChatModeTypes", package: "ChatModeTypes"),
                 .product(name: "InputDataUI", package: "InputDataUI"),
                 .product(name: "TelegramTheme", package: "TelegramTheme"), .product(name: "ThemeTestSupport", package: "TelegramTheme"), .product(name: "UITestSupport", package: "TelegramUtils"),
@@ -134,7 +144,8 @@ package = Package(
             ] + macOnly.map { .product(name: $0, package: $0) } + (drawsPictures ? [.product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "LoomRenderer", package: "Loom")] : []),
             path: "Tests/SettingsUIAccountResetTests",
             exclude: portableOnly ? ["BirthdayFocusTests.swift", "QrStudio/QrStudioExportSceneMacTests.swift"] : [],
-            swiftSettings: portableOnly ? [.define(drawsPictures ? "DRAWS_PICTURES" : "SKIPS_PICTURES")] : []),
+            swiftSettings: portableOnly ? [.define(drawsPictures ? "DRAWS_PICTURES" : "SKIPS_PICTURES")] : [],
+            linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))]),
     ]
 )
 }

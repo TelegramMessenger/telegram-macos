@@ -1,6 +1,6 @@
 use telegram_sound::{
     Decoder, Encoder, FRAME, Gather, LARGEST_PACKET, LARGEST_SOUND, Message, Pages, Rate, Reader, again, checksum,
-    stored_samples, trim,
+    packets, stored_samples, trim, voice_packets,
 };
 
 struct Quiet(usize);
@@ -322,4 +322,123 @@ fn waveform_uses_the_same_uneven_buckets_at_both_display_sizes() {
     assert_eq!(waveform(&peaks, usize::MAX).unwrap().samples, peaks);
     assert_eq!(waveform(&peaks, 0), None);
     assert_eq!(waveform(&[], 400), None);
+}
+
+#[test]
+fn packets_are_split_between_pages_and_empty_or_round_ones_are_kept() {
+    let mut pages = Pages::new(9);
+    let expected: Vec<Vec<u8>> = [0, 1, 254, 255, 256, 510, 70_000, 3]
+        .into_iter()
+        .map(|size| vec![(size % 251) as u8; size])
+        .collect();
+    for (index, packet) in expected.iter().enumerate() {
+        pages.add(packet, index as i64, index == 7);
+    }
+    let (mut flags, mut positions, mut data) = (Vec::new(), Vec::new(), Vec::new());
+    while !pages.is_empty() {
+        let mut page = Vec::new();
+        pages.next(&mut page);
+        flags.push(page[5]);
+        positions.push(pages.position());
+        data.extend_from_slice(&page);
+    }
+    assert_eq!(flags, [2, 5]);
+    assert_eq!(positions, [5, 7]);
+    let (read, end) = packets(&data).unwrap();
+    assert_eq!(read, expected);
+    assert_eq!(end, 7);
+}
+
+#[test]
+fn a_length_below_zero_is_an_empty_recording() {
+    let mut head_file = Vec::new();
+    let _ = Message::new(1, 312, "libopus 1.6.1", &mut head_file);
+    let (headers, _) = packets(&head_file).unwrap();
+    for end in [i64::MIN, -2, 100] {
+        let (mut pages, mut data) = (Pages::new(1), Vec::new());
+        for packet in &headers {
+            pages.add(packet, 0, false);
+        }
+        pages.add(&vec![0; 1920], end, true);
+        while !pages.is_empty() {
+            pages.next(&mut data);
+        }
+        let (skipped, left, audio) = voice_packets(&data).unwrap();
+        assert_eq!((skipped, left, audio.len()), (312, 0, 1));
+    }
+}
+
+#[test]
+fn stepped_message_matches_direct_message_byte_for_byte() {
+    for (lookahead, fail_at, counts) in [
+        (312u16, 0usize, &[0usize, 1, 647, 960, 961, 5000][..]),
+        (0, 0, &[480, 480, 1920, 1]),
+        (960, 0, &[100, 2000, 3000]),
+        (312, 1, &[1500]),
+        (312, 2, &[1500]),
+        (312, 3, &[3000, 1000]),
+    ] {
+        let (mut direct_out, mut stepped_out) = (Vec::new(), Vec::new());
+        let mut direct = Message::new(7, lookahead, "libopus 1.6.1", &mut direct_out);
+        let mut stepped = Message::new(7, lookahead, "libopus 1.6.1", &mut stepped_out);
+        assert_eq!(direct_out, stepped_out);
+        let mut direct_enc = Failing(if fail_at == 0 { usize::MAX } else { fail_at });
+        let mut stepped_enc = Failing(if fail_at == 0 { usize::MAX } else { fail_at });
+        for &count in counts {
+            let pcm: Vec<i16> = (0..count).map(|i| (i as i16).wrapping_mul(17)).collect();
+            let pcm_bytes: Vec<u8> = pcm.iter().flat_map(|s| s.to_le_bytes()).collect();
+            let d_ok = direct.write(&pcm, &mut direct_enc, &mut direct_out);
+            let mut frames = Vec::new();
+            let mut s_ok = stepped.take_frames(&pcm_bytes, &mut frames);
+            if s_ok {
+                for chunk in frames.chunks_exact(FRAME * 2) {
+                    let mut frame = [0i16; FRAME];
+                    for (dst, pair) in frame.iter_mut().zip(chunk.chunks_exact(2)) {
+                        *dst = i16::from_ne_bytes([pair[0], pair[1]]);
+                    }
+                    let mut pkt = [0u8; LARGEST_PACKET];
+                    let encoded = stepped_enc.encode(&frame, &mut pkt);
+                    let pushed = stepped.push_packet(encoded.map(|n| &pkt[..n]), &mut stepped_out);
+                    if !pushed {
+                        s_ok = false;
+                        break;
+                    }
+                }
+            }
+            assert_eq!((d_ok, direct.duration(), &direct_out), (s_ok, stepped.duration(), &stepped_out));
+            direct.flush(&mut direct_out);
+            stepped.flush(&mut stepped_out);
+            assert_eq!(direct_out, stepped_out);
+        }
+        let d_fin = direct.finish(&mut direct_enc, &mut direct_out);
+        let mut finish_frames = Vec::new();
+        let s_fin = match stepped.take_finish_frames(&mut finish_frames) {
+            None => false,
+            Some(true) => true,
+            Some(false) => {
+                let mut ok = true;
+                for chunk in finish_frames.chunks_exact(FRAME * 2) {
+                    let mut frame = [0i16; FRAME];
+                    for (dst, pair) in frame.iter_mut().zip(chunk.chunks_exact(2)) {
+                        *dst = i16::from_ne_bytes([pair[0], pair[1]]);
+                    }
+                    let mut pkt = [0u8; LARGEST_PACKET];
+                    let encoded = stepped_enc.encode(&frame, &mut pkt);
+                    if !stepped.push_packet(encoded.map(|n| &pkt[..n]), &mut stepped_out) {
+                        ok = false;
+                        break;
+                    }
+                }
+                ok && stepped.complete_finish(&mut stepped_out)
+            }
+        };
+        assert_eq!((d_fin, direct.is_finished(), &direct_out), (s_fin, stepped.is_finished(), &stepped_out));
+        if d_fin {
+            let (skipped, left, list) = voice_packets(&stepped_out).unwrap();
+            let reader = Reader::open(&stepped_out[..]).unwrap();
+            assert_eq!(skipped, usize::from(lookahead));
+            assert_eq!(left == 0, reader.is_at_end());
+            assert!(!list.is_empty() || left == 0);
+        }
+    }
 }

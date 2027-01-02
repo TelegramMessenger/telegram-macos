@@ -142,3 +142,58 @@ fn parallel_positions_stop_before_a_continued_line_and_obey_the_vertex_limit() {
         assert_eq!(load(threads, 8194), Err(Error::TooComplex));
     }
 }
+
+#[test]
+fn repeated_ply_vertex_elements_obey_the_vertex_limit() {
+    let mut text = String::from(
+        "ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\nelement vertex 2\nproperty float x\nproperty float y\nproperty float z\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n",
+    );
+    text.push_str("0 0 0\n1 0 0\n0 1 0\n0 0 1\n1 1 0\n3 0 1 2\n");
+    let load = |max_vertices| {
+        let limits = Limits { max_vertices, ..Limits::STANDARD };
+        read(text.as_bytes(), "ply", limits, &NoResources)
+    };
+    assert!(load(5).is_ok());
+    assert_eq!(load(4), Err(Error::TooComplex));
+}
+
+#[test]
+fn invalid_model_text_is_refused() {
+    let ply = "ply\nformat ascii 1.0\n";
+    let position = "property float x\nproperty float y\nproperty float z\n";
+    let mut references = String::from("#usda 1.0\ndef \"P0\" { def Mesh \"M\" {} }\n");
+    for level in 1..=30 {
+        let parent = level - 1;
+        references.push_str(&format!(
+            "def \"P{level}\" {{ def \"a\" (references = </P{parent}>) {{}}\n def \"b\" (references = </P{parent}>) {{}} }}\n"
+        ));
+    }
+    let cases = [
+        ("obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 4000000000\n".to_owned()),
+        ("obj", "v nan 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n".to_owned()),
+        ("obj", "v 0 0 0\nf -9 -9 -9\n".to_owned()),
+        ("ply", format!("{ply}element vertex 4000000000\n{position}end_header\n")),
+        ("ply", format!("{ply}element vertex 3\n{position}element face 4000000000\nproperty list uint int vertex_indices\nend_header\n0 0 0\n1 0 0\n0 1 0\n4000000000 0\n")),
+        ("usda", "#usda 1.0\n".to_owned() + &"def Xform \"a\" {\n".repeat(4000)),
+        ("usda", "#usda 1.0\ndef Mesh \"M\" { point3f[] points = ".to_owned() + &"[".repeat(100_000)),
+        ("usda", "#usda 1.0\ndef \"A\" (references = </B>) {}\ndef \"B\" (references = </A>) {}\n".to_owned()),
+        ("usda", "#usda 1.0\ndef \"A\" { def \"B\" (references = </A>) {} }\n".to_owned()),
+        ("usda", "#usda 1.0\ndef Mesh \"M\" { point3f[] points = [(0, 0, 0)]\n int[] faceVertexCounts = [2000000000]\n int[] faceVertexIndices = [0] }\n".to_owned()),
+        ("usda", references),
+    ];
+    for (format, text) in cases {
+        assert!(read(text.as_bytes(), format, Limits::STANDARD, &NoResources).is_err(), "{text:.120}");
+    }
+}
+
+#[test]
+fn invalid_model_binary_counts_are_refused() {
+    let mut stl = binary_header(u32::MAX);
+    stl.extend_from_slice(&[0; 50]);
+    assert!(read(&stl, "stl", Limits::STANDARD, &NoResources).is_err());
+    for header in [b"PXR-USDC".as_slice(), b"PK\x03\x04"] {
+        let mut bytes = header.to_vec();
+        bytes.extend_from_slice(&[0xff; 200]);
+        assert!(read(&bytes, "usdz", Limits::STANDARD, &NoResources).is_err(), "{header:?}");
+    }
+}

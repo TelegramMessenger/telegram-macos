@@ -60,14 +60,20 @@ on askCode() {
     if asking { return }
     asking = true
     try {
-        info = await account.nextResetCode(phone, info.hash)
-        hash = info.hash
+        let next = await race(account.nextResetCode(phone, info.hash), time.sleep(refusals.saveReplyTimeout))
         asking = false
-        if refused {
-            refused = false
-            error = ""
+        if next == true {
+            refused = true
+            error = refusals.refusal("timeout")
+        } else {
+            info = next
+            hash = info.hash
+            if refused {
+                refused = false
+                error = ""
+            }
+            emit("change", "info")
         }
-        emit("change", "info")
     } catch err {
         asking = false
         if err != "cancelled" {
@@ -97,6 +103,7 @@ on fieldKey(name, id, send) {
 on primary() {
     if codeLength == 0 {
         ui.shake("code")
+        ui.focus("code")
     } else if !checking {
         checking = true
         button = ["loading": true]
@@ -107,6 +114,7 @@ on primary() {
                 button = ["loading": false]
                 error = refusals.refusal("timeout")
                 ui.shake("code")
+                ui.focus("code")
             } else {
                 ui.done()
                 ui.info(l10n("CancelResetAccount.Success", shownPhone()))
@@ -117,6 +125,7 @@ on primary() {
                 button = ["loading": false]
                 error = refusals.refusal(err)
                 ui.shake("code")
+                ui.focus("code")
             }
         }
     }

@@ -40,7 +40,7 @@ test "a click on the letter of a new topic takes the next colour" {
     expect(!element("nextColor").disabled)
     tap("nextColor")
     expect(state("icon").color == 16478047 && state("icon").title == "Chess")
-    expectCall("ui.request", args: [["syncPicker", "letter:16478047:Chess"]], count: 1)
+    expectCall("ui.request", args: [["syncPicker", ["kind": "letter", "color": 16478047, "title": "Chess"]]], count: 1)
     expect(colorName() == "Red")
     tap("nextColor")
     expect(state("icon").color == 7322096)
@@ -146,6 +146,23 @@ test "free topic emoji are allowed without Premium while other premium emoji sta
     expect(iconSpec() == "emoji:99")
 }
 
+test "a new topic keeps its chosen color as a draft even without a name" {
+    handle("appear")
+    expect(!hasDraft())
+    tap("nextColor")
+    expect(hasDraft() && !savable())
+    handle("appear")
+    handle("input", args: ["name", "News"])
+    handle("input", args: ["name", ""])
+    expect(hasDraft())
+    tap("nextColor")
+    tap("nextColor")
+    tap("nextColor")
+    tap("nextColor")
+    tap("nextColor")
+    expect(icon.color == originalColor && !hasDraft())
+}
+
 test "the name of a new topic counts as unsaved until it is saved" {
     set(purpose: "create", peer: "1")
     handle("appear")
@@ -166,8 +183,16 @@ test "a topic page is ready once its icon picker is" {
     expect(!editor.ready)
     set(pickerReady: true)
     expect(editor.ready)
-    expectCall("ui.request", args: [["syncPicker", "emoji:77"]], count: 1)
+    expectCall("ui.request", args: [["syncPicker", ["kind": "emoji", "fileId": "77"]]], count: 1)
 }
+test "renaming a topic does not reselect its unchanged emoji" {
+    set(threadId: "5", name: "Chess", originalName: "Chess", originalIcon: "77")
+    handle("appear")
+    handle("input", args: ["name", "Chess Club"])
+    handle("input", args: ["name", "Chess Board"])
+    expectCall("ui.request", args: [["syncPicker", ["kind": "emoji", "fileId": "77"]]], count: 1)
+}
+
 
 test "a topic page waits for the group, and General needs no icon picker" {
     set(forumInfo: nil, editor: ["ready": false])
@@ -411,7 +436,7 @@ test "changing the topic emoji releases its old frame source after the flight" {
     handle("pick", args: [["kind": "emoji", "fileId": "88", "from": [130, 260], "effectId": "88"]])
     advance(450)
     expect(shownIcon.frame == "topic87" && element("topicArtwork-0").exists && state("flight") == nil)
-    expectCall("ui.request", args: [["syncPicker", "emoji:88", "topic87"]], count: 1)
+    expectCall("ui.request", args: [["syncPicker", ["kind": "emoji", "fileId": "88"], "topic87"]], count: 1)
     expectCall("ui.request", args: [["releaseIcon", "topic87"]], count: 0)
     set(pendingIcon: [...pendingIcon, "frame": "topic88"])
     handle("iconLoaded", args: [1])
@@ -460,17 +485,17 @@ test "the focus ring of the color circle has no outer space" {
     expect(element("nextColor").frame.height == 30)
 }
 
-test "a new topic that gets no answer gives Create back after 30 seconds and keeps the name" {
+test "a new topic with no answer after 30 seconds shows the message and does not send a second time" {
     scenario("silentCreate")
     set(name: "News")
     handle("done")
     advance(29999)
-    expect(saving)
+    expectCall("ui.info", count: 0)
     advance(1)
-    expect(!saving && name == "News")
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
     handle("done")
-    expectCall("peers.createForumTopic", count: 2)
+    expectCall("peers.createForumTopic", count: 1)
+    expect(saving && name == "News")
 }
 
 test "a topic that is created after the message opens it" {
@@ -481,4 +506,38 @@ test "a topic that is created after the message opens it" {
     expect(purpose == "edit" && threadId == "9" && !saving)
     expectCall("navigate.openTopic", count: 1)
     expectCall("ui.info", count: 1)
+}
+
+test "a failure after the message gives Create back and a second press sends again" {
+    scenario("silentCreateFails")
+    set(name: "News")
+    handle("done")
+    advance(45000)
+    expect(purpose == "create" && name == "News" && !saving)
+    expectCall("ui.info", count: 2)
+    handle("done")
+    expectCall("peers.createForumTopic", count: 2)
+}
+
+test "a window closed and opened again still does not send a second time" {
+    scenario("silentCreate")
+    set(name: "News")
+    handle("done")
+    handle("willDisappear")
+    advance(30000)
+    expectCall("ui.info", count: 0)
+    handle("willAppear")
+    handle("done")
+    expectCall("peers.createForumTopic", count: 1)
+    advance(15000)
+    expect(purpose == "edit" && threadId == "9" && !saving)
+    expectCall("navigate.openTopic", count: 1)
+}
+
+test "a refused Done with a blank name moves the keyboard to the name" {
+    set(purpose: "edit", titleKey: "ForumTopic.Title.Edit", originalName: "News", name: "  ")
+    handle("done")
+    expectCall("peers.editForumTopic", count: 0)
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("ui.focus", args: ["name"], count: 1)
 }

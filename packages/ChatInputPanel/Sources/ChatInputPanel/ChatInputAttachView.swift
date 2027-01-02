@@ -19,8 +19,6 @@ import FeatureNavigation
 import InputDataUI
 
 enum ChatInputAttachMenu {
-    static let buttonSize: CGFloat = 40
-
     static func pollFacts(peer: EngineRawPeer, mainPeer: EngineRawPeer?, accountPeerId: EnginePeer.Id, cachedData: EngineCachedPeerData?) -> LoomRecord {
         LoomRecord([
             "saved": .bool(peer.id == accountPeerId), "group": .bool(peer.isGroup),
@@ -215,26 +213,16 @@ extension ChatInteraction {
 
 final class ChatInputAttachModel {
     let chatInteraction: ChatInteraction
-    let icon, ai: ChatInputPartScreen
-    var onMorphHoldChange: ((Bool) -> Void)?
-    private let glassDrag = ChatInputGlassDrag()
+    let icon = ChatInputPartScreen(kind: "iconbutton", state: ["s": ["role": "attach"]], images: nil)
+    let ai = ChatInputPartScreen(kind: "iconbutton", state: ["s": ["role": "ai"]], images: nil)
 
-    init?(chatInteraction: ChatInteraction) {
-        let frame = NSMakeRect(0, 0, ChatInputAttachMenu.buttonSize, ChatInputAttachMenu.buttonSize)
-        guard let environment = (chatInteraction.context as? LoomUIContextProviding)?.loomUI,
-              let icon = ChatInputPartScreen.iconButton(environment: environment, role: "attach", frame: frame),
-              let ai = ChatInputPartScreen.iconButton(environment: environment, role: "ai", frame: frame) else { return nil }
+    init(chatInteraction: ChatInteraction) {
         self.chatInteraction = chatInteraction
-        self.icon = icon
-        self.ai = ai
-        icon.onEvent = { [weak self] name, args in
+        icon.onEvent = { [weak self] name, _ in
             guard let self else { return }
             switch name {
             case "partTap": showMenu(acceptsCurrentClick: self.icon.menuView?.isHandlingDirectInput == true)
             case "partLong", "partMenu": showMenu()
-            case "partDrag":
-                let delta = ChatInputButtonsLoomForward.drag(Array(args.dropFirst()))
-                glassDrag.drag(delta.dx, delta.dy, delta.ended)
             default: break
             }
         }
@@ -244,16 +232,11 @@ final class ChatInputAttachModel {
         }
     }
 
-    func attach(to document: ChatInputDocumentHost) {
-        icon.attach(to: document, role: "attach")
-        ai.attach(to: document, role: "ai")
-    }
-
     var morphRegion: ModalMorphRegion? { icon.buttonMorphRegion(circular: true, onHold: { [weak self] in self?.morphHoldDidChange($0) }) }
 
     private func morphHoldDidChange(_ isHeld: Bool) {
         icon.handle("update", [["role": "attach", "held": .bool(isHeld)]])
-        onMorphHoldChange?(isHeld)
+        icon.documentHost?.rootGlass?.apply("hold", .bool(isHeld))
     }
 
     var contextMenu: () -> LoomMenuHost? {
@@ -270,10 +253,5 @@ final class ChatInputAttachModel {
             menu.options.bottomAnchor = true
         }
         LoomMenuHost.present(menu, event: event, for: anchor)
-    }
-
-    func setGlassPress(_ press: @escaping ChatInputGlassPress) {
-        glassDrag.press = press
-        glassDrag.size = { [weak self] in self?.icon.documentHost?.placement("attach")?.inputFrame("frame").size ?? NSMakeSize(ChatInputAttachMenu.buttonSize, ChatInputAttachMenu.buttonSize) }
     }
 }

@@ -89,11 +89,9 @@ public extension LoomStoreSpace {
 public final class LoomStore {
     typealias Entry = (value: Value, data: Data)
 
-    typealias LoadedEntries = (entries: [String: Entry], bytes: Int)
-
     fileprivate typealias Overlay = [String: Entry?]
 
-    fileprivate struct Space {
+    struct LoadedEntries {
         var entries: [String: Entry] = [:]
         var bytes = 0
 
@@ -102,7 +100,7 @@ public final class LoomStore {
             return entries.keys.filter { $0.hasPrefix(prefix) }.sorted()
         }
 
-        mutating func apply(_ overlay: Overlay, cleared: Bool, bytes: Int) {
+        fileprivate mutating func apply(_ overlay: Overlay, cleared: Bool, bytes: Int) {
             if cleared { entries = [:] }
             for (key, entry) in overlay { entries[key] = entry }
             self.bytes = bytes
@@ -129,7 +127,7 @@ public final class LoomStore {
     private let lock = NSLock()
     private let now: () -> TimeInterval
 
-    private var spaces: [Data: Space] = [:]
+    private var spaces: [Data: LoadedEntries] = [:]
     private var waiters: [Data: [() -> Void]] = [:]
     private var pending: [Data: [Pending]] = [:]
     private var generations: [Data: Int] = [:]
@@ -162,7 +160,7 @@ public final class LoomStore {
     }
 
     public func session(_ namespace: LoomStoreNamespace) -> LoomStoreSession {
-        LoomStoreSession(store: self, namespace: namespace, generation: locked { generations[namespace.id] ?? 0 })
+        LoomStoreSession(store: self, namespace: namespace, generation: generation(namespace))
     }
 
     private func locked<T>(_ body: () -> T) -> T {
@@ -194,14 +192,12 @@ public final class LoomStore {
     }
 
     private func registryDidLoad(_ value: Value?, byteCount: Int?) {
-        var decoded: [Data: LoomStoreRow] = [:]
-        if let value, let rows = LoomStore.decodeRegistry(value, max: configuration.accountMaxNamespaces * 2) {
-            for row in rows { decoded[row.id] = row }
-        } else if let byteCount {
+        let decoded = value.flatMap { LoomStore.decodeRegistry($0, max: configuration.accountMaxNamespaces * 2) }
+        if decoded == nil, let byteCount {
             NSLog("LoomStore: the registry is unreadable (%d bytes); starting from an empty one", byteCount)
         }
         let (waiting, preload): ([() -> Void], [LoomStoreRow]) = locked {
-            for (id, row) in decoded where rows[id] == nil && !removed.contains(id) { rows[id] = row }
+            for row in decoded ?? [] where rows[row.id] == nil && !removed.contains(row.id) { rows[row.id] = row }
             registryLoaded = true
             registryLoading = false
             let w = registryWaiters
@@ -295,10 +291,6 @@ public final class LoomStore {
     }
 
     public func prepare(_ namespace: LoomStoreNamespace, _ done: (() -> Void)? = nil) {
-        load(namespace, done: done)
-    }
-
-    private func load(_ namespace: LoomStoreNamespace, done: (() -> Void)?) {
         let id = namespace.id
         let (ready, start, generation): (Bool, Bool, Int) = locked {
             if spaces[id] != nil { return (true, false, 0) }
@@ -324,7 +316,7 @@ public final class LoomStore {
         let limits = self.configuration.limits(for: namespace.kind)
         guard let blob, let assetClient = self.assetClient else {
             let loaded = blob.flatMap { LoomStoreCodec.decodeBlob($0, limits: limits) }.map { entries in
-                (entries, entries.reduce(0) { $0 + $1.key.utf8.count + $1.value.1.count })
+                LoadedEntries(entries: entries, bytes: entries.reduce(0) { $0 + $1.key.utf8.count + $1.value.1.count })
             }
             self.didLoad(namespace, loaded: loaded, byteCount: blob?.count, generation: generation)
             return
@@ -354,7 +346,7 @@ public final class LoomStore {
             entries[key] = (value, data)
             remaining -= keyBytes + data.count
         }
-        return (entries, limits.maxBytes - remaining)
+        return LoadedEntries(entries: entries, bytes: limits.maxBytes - remaining)
     }
 
     private func didFailLoad(_ namespace: LoomStoreNamespace, generation: Int) {
@@ -370,11 +362,8 @@ public final class LoomStore {
 
     private func didLoad(_ namespace: LoomStoreNamespace, loaded: LoadedEntries?, byteCount: Int?, generation: Int) {
         let id = namespace.id
-        var space = Space()
-        if let loaded {
-            space.entries = loaded.entries
-            space.bytes = loaded.bytes
-        } else if let byteCount {
+        let space = loaded ?? LoadedEntries()
+        if loaded == nil, let byteCount {
             NSLog("LoomStore: namespace %@ is unreadable (%d bytes); it loads empty", namespace.description, byteCount)
         }
         let work: ([() -> Void], [Pending])? = locked {
@@ -406,7 +395,7 @@ public final class LoomStore {
         locked { spaces[namespace.id]?.entries[key]?.value }
     }
 
-    fileprivate func space(_ namespace: LoomStoreNamespace, generation: Int) -> Space? {
+    fileprivate func space(_ namespace: LoomStoreNamespace, generation: Int) -> LoadedEntries? {
         locked {
             guard (generations[namespace.id] ?? 0) == generation else { return nil }
             return spaces[namespace.id]
@@ -430,10 +419,6 @@ public final class LoomStore {
 
     // MARK: Writing
 
-    private func registryReadyForWrites() -> Bool {
-        assetClient == nil || ensureRegistryLoaded()
-    }
-
     @discardableResult
     public func apply(_ namespace: LoomStoreNamespace, _ ops: [LoomStoreOp], generation: Int? = nil, failed: @escaping (LoomStoreError, String?) -> Void = { _, _ in }) -> LoomStoreError? {
         submit(namespace, ops, generation: generation, admitted: false, failed: failed)
@@ -441,7 +426,7 @@ public final class LoomStore {
 
     @discardableResult
     private func submit(_ namespace: LoomStoreNamespace, _ ops: [LoomStoreOp], generation: Int?, admitted: Bool, failed: @escaping (LoomStoreError, String?) -> Void) -> LoomStoreError? {
-        guard registryReadyForWrites() else { return fail(.unavailable, nil, failed) }
+        guard assetClient == nil || ensureRegistryLoaded() else { return fail(.unavailable, nil, failed) }
         let limits = configuration.limits(for: namespace.kind)
         var overlay: Overlay = [:]
         var cleared = false
@@ -557,33 +542,22 @@ public final class LoomStore {
     }
 
     public func remove(namespace: LoomStoreNamespace) {
-        remove(ids: [namespace.id])
-    }
-
-    private func remove(ids: [Data]) {
-        guard !ids.isEmpty else { return }
-        var discarded: [[Pending]] = []
-        var callbacks: [() -> Void] = []
-        let lastToken = locked {
-            for id in ids {
-                spaces[id] = nil
-                rows[id] = nil
-                if let waiting = waiters.removeValue(forKey: id) {
-                    callbacks.append(contentsOf: waiting)
-                }
-                if let batches = pending.removeValue(forKey: id) {
-                    discarded.append(batches)
-                }
-                buckets[id] = nil
-                dirty.remove(id)
-                removed.insert(id)
-                generations[id, default: 0] += 1
-            }
-            return nextToken
+        let id = namespace.id
+        var discarded: [Pending] = []
+        let (callbacks, lastToken) = locked {
+            spaces[id] = nil
+            rows[id] = nil
+            let waiting = waiters.removeValue(forKey: id) ?? []
+            discarded = pending.removeValue(forKey: id) ?? []
+            buckets[id] = nil
+            dirty.remove(id)
+            removed.insert(id)
+            generations[id, default: 0] += 1
+            return (waiting, nextToken)
         }
         discarded.removeAll()
         callbacks.forEach { $0() }
-        for id in ids { notify(id, keys: nil, through: lastToken) }
+        notify(id, keys: nil, through: lastToken)
         scheduleFlush(configuration.flushDelay)
         flushIfAwaited()
     }
@@ -615,11 +589,11 @@ public final class LoomStore {
     }
 
     private func commit() {
-        let work: (writes: [(Data, Space)], deletes: Set<Data>, rows: [LoomStoreRow])? = locked {
+        let work: (writes: [(Data, LoadedEntries)], deletes: Set<Data>, rows: [LoomStoreRow])? = locked {
             flushScheduled = false
             guard !committing, !dirty.isEmpty || !removed.isEmpty else { return nil }
             committing = true
-            var writes: [(Data, Space)] = []
+            var writes: [(Data, LoadedEntries)] = []
             writes.reserveCapacity(dirty.count)
             for id in dirty {
                 guard let space = spaces[id] else { continue }
@@ -734,7 +708,7 @@ public final class LoomStoreSession: LoomStoreSpace {
 
     public var isRevoked: Bool { store.generation(namespace) != generation }
 
-    private var space: LoomStore.Space? { store.space(namespace, generation: generation) }
+    private var space: LoomStore.LoadedEntries? { store.space(namespace, generation: generation) }
 
     public var isReady: Bool { space != nil }
     public func prepare(_ done: @escaping () -> Void) {
@@ -744,14 +718,6 @@ public final class LoomStoreSession: LoomStoreSpace {
     public func get(_ key: String) -> Value? { space?.entries[key]?.value }
     public func keys(prefix: String) -> [String] { space?.keys(prefix: prefix) ?? [] }
     public func usage() -> LoomStoreUsage { store.usage(namespace, generation: generation) }
-
-    func snapshot() -> (usage: LoomStoreUsage, entries: [(String, Value)])? {
-        guard let space else { return nil }
-        let limits = store.configuration.limits(for: namespace.kind)
-        let usage = LoomStoreUsage(bytes: space.bytes, keys: space.entries.count, maxBytes: limits.maxBytes, maxKeys: limits.maxKeys)
-        let entries = space.entries.map { ($0.key, $0.value.value) }.sorted { $0.0 < $1.0 }
-        return (usage, entries)
-    }
 
     public func apply(_ ops: [LoomStoreOp], failed: @escaping (LoomStoreError, String?) -> Void) { store.apply(namespace, ops, generation: generation, failed: failed) }
     public func flush(_ done: @escaping (Bool) -> Void) {

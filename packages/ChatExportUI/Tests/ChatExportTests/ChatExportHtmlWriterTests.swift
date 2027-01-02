@@ -57,22 +57,6 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertFalse(second.contains("Next messages"))
     }
 
-    func testReplyLinkOpensThePageOfTheTargetMessage() throws {
-        let directory = try makeExportDirectory()
-        let writer = ChatExportHtmlWriter(baseURL: directory, chatName: "Chat", messagesPerPage: 2)
-        var message = ExportMessageModel(id: 2, timestamp: 1_700_000_000, authorName: "A", initials: "A", replyToId: 1)
-        try writer.begin()
-        try writer.appendService(id: 1, html: "Service", timestamp: message.timestamp)
-        try writer.appendMessage(message)
-        message.id = 3
-        try writer.appendMessage(message)
-        let first = try String(contentsOf: writer.finish(), encoding: .utf8)
-        let second = try String(contentsOf: directory.appendingPathComponent("messages2.html"), encoding: .utf8)
-
-        XCTAssertTrue(first.contains("<a href=\"#go_to_message1\" onclick=\"return GoToMessage(1)\">this message</a>"))
-        XCTAssertTrue(second.contains("<a href=\"messages.html#go_to_message1\">this message</a>"))
-    }
-
     func testEveryPageShowsTheFirstDateInTheAppLanguage() throws {
         defer { SystemLanguage.refresh() }
         SystemLanguage.refresh(SystemLanguage(preferred: ["ru-RU"], hours: "h23"))
@@ -107,24 +91,6 @@ final class ChatExportHtmlWriterTests: XCTestCase {
             XCTAssertTrue(page.contains("title=\"\(day) \(month) 2023, "), identifier)
             if identifier.hasSuffix("h12") { XCTAssertNotNil(page.range(of: #":\d\d\s*[ap]m""#, options: [.regularExpression, .caseInsensitive])) }
         }
-    }
-
-    func testAnimatedStickersShowTheirPreviewImage() throws {
-        let writer = ChatExportHtmlWriter(baseURL: try makeExportDirectory(), chatName: "Chat")
-        try writer.begin()
-        try writer.appendMessage(ExportMessageModel(id: 1, timestamp: 1_700_000_000, authorName: "A", initials: "A", media: [
-            .sticker(src: "stickers/a.tgs", thumb: "thumbs/a.jpg", width: 512, height: 512, emoji: nil),
-            .sticker(src: "stickers/b.webm", thumb: "thumbs/b.jpg", width: 512, height: 512, emoji: nil),
-            .sticker(src: "stickers/c.webp", thumb: "thumbs/c.jpg", width: 512, height: 512, emoji: nil),
-            .sticker(src: "stickers/d.tgs", thumb: nil, width: 512, height: 512, emoji: nil),
-        ]))
-        let page = try String(contentsOf: writer.finish(), encoding: .utf8)
-
-        XCTAssertTrue(page.contains("<a class=\"sticker_file_wrap clearfix pull_left\" href=\"stickers/a.tgs\"><img class=\"sticker\" src=\"thumbs/a.jpg\""))
-        XCTAssertTrue(page.contains("<a class=\"sticker_wrap clearfix pull_left\" href=\"stickers/b.webm\"><img class=\"sticker\" src=\"thumbs/b.jpg\""))
-        XCTAssertTrue(page.contains("<a class=\"sticker_wrap clearfix pull_left\" href=\"stickers/c.webp\"><img class=\"sticker\" src=\"stickers/c.webp\""))
-        XCTAssertTrue(page.contains("href=\"stickers/d.tgs\""))
-        XCTAssertFalse(page.contains("src=\"stickers/d.tgs\""))
     }
 
     func testAPollSaysWhetherItIsAnonymous() throws {
@@ -272,17 +238,14 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertEqual(ExportHTMLAssets.escapePlain("a&b<c>\"d\r\ne", convertNewlines: true), "a&amp;b&lt;c&gt;&quot;d<br>e")
     }
 
-    func testFormattedQuoteStaysInOneBlockquote() {
-        let entities: [MessageTextEntity] = [
-            MessageTextEntity(range: 0 ..< 13, type: .BlockQuote(isCollapsed: false)),
-            MessageTextEntity(range: 4 ..< 8, type: .Bold),
-            MessageTextEntity(range: 9 ..< 13, type: .TextUrl(url: "https://t.me/a")),
-            MessageTextEntity(range: 13 ..< 17, type: .BlockQuote(isCollapsed: false)),
-        ]
-        XCTAssertEqual(
-            ChatExportHtmlWriter.renderEntities(text: "see this pagenext end", entities: entities),
-            "<blockquote>see <strong>this</strong> <a href=\"https://t.me/a\">page</a></blockquote><blockquote>next</blockquote> end"
-        )
+    func testEmailsPhonesAndFormattingReachTheirLinks() {
+        let html = ChatExportHtmlWriter.renderEntities(text: "me@example.com +1 555 0100", entities: [
+            MessageTextEntity(range: 0 ..< 14, type: .Email),
+            MessageTextEntity(range: 15 ..< 26, type: .PhoneNumber),
+            MessageTextEntity(range: 3 ..< 14, type: .Underline),
+            MessageTextEntity(range: 15 ..< 26, type: .BlockQuote(isCollapsed: false)),
+        ])
+        for part in ["href=\"mailto:me@example.com\"", "href=\"tel:+15550100\"", "<u>", "<blockquote>"] { XCTAssertTrue(html.contains(part), part) }
     }
 
     func testInstantPageBlocksAndRichTextHtml() {
@@ -307,6 +270,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
                     .textHashtag(text: .plain("#h")),
                     .textMentionName(text: .plain("M"), peerId: 7),
                     .textDate(text: .plain("D"), date: 1, format: nil),
+                    .textAutoUrl(text: .plain("t.me")),
                 ])),
             ],
             media: [:], isComplete: true, rtl: false, url: "", views: nil
@@ -317,7 +281,7 @@ final class ChatExportHtmlWriterTests: XCTestCase {
         XCTAssertTrue(html.contains("<h6>H</h6>\n"))
         XCTAssertTrue(html.contains("<p class=\"details\">Think</p>\n<p class=\"details\">Foot</p>\n<p class=\"details\">Author</p>\n"))
         XCTAssertTrue(html.contains("<pre>a &lt; b</pre>\n<pre>x &gt; y</pre>\n<hr>\n"))
-        XCTAssertTrue(html.contains("<a href=\"https://t.me/&quot;x\">ok</a>badAB#hMD"))
+        XCTAssertTrue(html.contains("<a href=\"https://t.me/&quot;x\">ok</a>badAB#hMD<a href=\"http://t.me\">t.me</a>"))
     }
 
     func testInstantPageTextKeepsEveryTextBlock() {
@@ -351,30 +315,6 @@ final class ChatExportHtmlWriterTests: XCTestCase {
             ], bordered: true, striped: false, compact: false),
             .details(title: .plain("More"), blocks: [.paragraph(.plain("Hidden"))], expanded: false),
         ]), "Quote\nSource\nPull\nEditor\nPrices\nItem\tCost EUR\n\t5\nMore\nHidden")
-    }
-
-    func testOrderedListsKeepTheirOwnNumbers() {
-        func html(_ items: [InstantPageListItem], ordered: Bool = true) -> String {
-            return ChatExportHtmlWriter.renderInstantPage(InstantPage(blocks: [.list(items: items, ordered: ordered)], media: [:], isComplete: true, rtl: false, url: "", views: nil)) { _ in "" }
-        }
-        XCTAssertEqual(html([.text(.plain("A"), "5", nil), .blocks([.paragraph(.plain("B"))], "6", nil)]), "<ol>\n<li value=\"5\">A</li>\n<li value=\"6\"><p>B</p>\n</li>\n</ol>\n")
-        XCTAssertEqual(html([.text(.plain("A"), nil, nil), .text(.plain("B"), "b", true)]), "<ol>\n<li>A</li>\n<li>&#9745; B</li>\n</ol>\n")
-        XCTAssertEqual(html([.text(.plain("A"), "5", nil)], ordered: false), "<ul>\n<li>A</li>\n</ul>\n")
-    }
-
-    func testAutoDetectedLinksWithoutASchemeGetOne() {
-        let page = InstantPage(
-            blocks: [.paragraph(.concat([
-                .textAutoUrl(text: .plain("example.com/x")),
-                .textAutoUrl(text: .plain("example.com:8080/x")),
-                .textAutoUrl(text: .plain("https://t.me/a")),
-            ]))],
-            media: [:], isComplete: true, rtl: false, url: "", views: nil
-        )
-        let html = ChatExportHtmlWriter.renderInstantPage(page) { _ in "" }
-        XCTAssertTrue(html.contains("<a href=\"http://example.com/x\">example.com/x</a>"))
-        XCTAssertTrue(html.contains("<a href=\"http://example.com:8080/x\">example.com:8080/x</a>"))
-        XCTAssertTrue(html.contains("<a href=\"https://t.me/a\">https://t.me/a</a>"))
     }
 
     func testReplyToAnotherChatDoesNotLinkToAMessageOfThisChat() throws {

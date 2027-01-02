@@ -35,10 +35,6 @@ final class OpusDredWeightsLoaderTests: XCTestCase {
             return !self.values.isEmpty
         }
 
-        var weights: Data? {
-            return self.values.first ?? nil
-        }
-
         func dispose() {
             self.disposable?.dispose()
         }

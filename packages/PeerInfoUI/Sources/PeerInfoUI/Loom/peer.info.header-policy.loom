@@ -138,7 +138,7 @@ func headerActionFor(d, id, muted, animateUnmute) {
     return [...style, "id": id, "destruct": headerActionDestructive(id), "targetBlocked": !d.blocked]
 }
 
-func chatMenuCommands(d) = visibleCommands([
+func chatMenuCommands(d, tiles) = visibleCommands([
     d.autoDelete ? "autoDelete" : nil,
     d.addMembers ? "addMembers" : nil,
     d.broadcast && d.channelGifts ? "giftChannel" : nil,
@@ -153,7 +153,7 @@ func chatMenuCommands(d) = visibleCommands([
     d.canExport ? "exportHistory" : nil,
     allowHeaderTranslate(d) ? "translate" : nil,
     (d.report || d.admin || d.trustedAdmin) && !d.creator ? "report" : nil,
-    d.channel && d.member ? "leave" : nil
+    d.member && (d.channel || (d.group && !contains(tiles, "leave"))) ? "leave" : nil
 ])
 
 func chatMenuTitle(action, broadcast) = action.id == "addMembers" ? (broadcast ? l10n("PeerInfo.Directory.AddUsers") : l10n("PeerInfo.Directory.AddMembers"))
@@ -181,7 +181,7 @@ func headerCommands(d) {
     let sideOrder = ["messageUser", "joinChannel", "mute", "discussion", "liveStream", "giftUser", "giftChannel", d.member ? "leave" : "report"]
     let sideActions = filter(desktop ? priority : sideOrder, id => contains(commands, id))
     let tiles = slice(sideActions, 0, min(3, count(sideActions)))
-    let menu = desktop && d.sidebar != true ? chatMenuCommands(d) : []
+    let menu = desktop && d.sidebar != true ? chatMenuCommands(d, tiles) : []
     let visible = d.sidebar == true ? tiles : desktop ? tiles + filter(menu, id => !contains(tiles, id)) : search ? commands + ["search"] : commands
     let actions = map(visible, id => headerActionFor(d, id, muted, group || channel))
     let order = account || d.sidebar == true ? ["primary": range(count(actions)), "menu": []]
@@ -204,6 +204,7 @@ func headerCommandButton(action, profile, subItems) {
     let empty = measured == nil || action.title == ""
     return ["action": action.id, "label": action.title, "icon": headerCommandIcons[action.icon] ?? "", "animation": action.animation, "destruct": action.destruct,
         "waits": action.id == "blockUser" || action.id == "blockBot",
+        "restarts": action.id == "blockBot" && action.targetBlocked == false,
         "textW": empty ? 0 : measured[0], "textH": empty ? 0 : measured[1],
         "subItems": subItems]
 }
@@ -226,21 +227,13 @@ func headerCommandList(d) {
 
 func headerCommandButtons(d) {
     let buttons = headerCommandList(d)
-    let heights = map(buttons, b => (imageSize(b.icon) ?? [0, 0])[1] + b.textH + 10)
-    return ["buttons": buttons, "tileH": d.profile || buttons == [] ? nil : reduce(heights, 0, (top, h) => max(top, h))]
-}
-
-func reactionSummary(d) {
-    let available = count(filter(d.available ?? [], enabled => enabled))
-    return d.selection == nil || d.available == nil || d.selection == "all" ? l10n("PeerInfo.Reactions.All")
-        : d.selection == "empty" ? l10n("PeerInfo.Reactions.Disabled")
-        : d.allWhenFull && d.selection == available ? l10n("PeerInfo.Reactions.All")
-        : l10n("PeerInfo.Reactions.Part", str(d.selection), str(available))
+    let tileH = d.profile || buttons == [] ? nil
+        : reduce(buttons, 0, (top, b) => max(top, (imageSize(b.icon) ?? [0, 0])[1] + b.textH + 10))
+    return ["buttons": buttons, "tileH": tileH]
 }
 
 on commands(data) { result = headerCommands(data) }
 on buttons(data) { result = headerCommandButtons(data) }
 on translate(data) { result = allowHeaderTranslate(data) }
-on reactions(data) { result = reactionSummary(data) }
 
 Spacer()

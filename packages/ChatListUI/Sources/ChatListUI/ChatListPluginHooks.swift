@@ -11,7 +11,7 @@ public enum ChatListPluginHooks {
     public static var menu: ((any AccountContextProtocol, EnginePeer.Id) -> [ChatListPluginMenuGroup])?
     public static var headerMenu: ((any AccountContextProtocol) -> [ChatListPluginMenuGroup])?
     public static var hasBadges: ((any AccountContextProtocol) -> Bool)?
-    public static var badge: ((any AccountContextProtocol, EnginePeer.Id) -> LoomView?)?
+    public static var badge: ((any AccountContextProtocol, EnginePeer.Id) -> (any LoomPageView)?)?
 }
 
 struct ChatListRowMenuPlugins {
@@ -65,7 +65,7 @@ extension ChatListSession {
 }
 
 final class ChatListPluginBadges {
-    private var badges: [String: LoomView] = [:]
+    private var badges: [String: any LoomPageView] = [:]
     private var updateScheduled = false
 
     deinit {
@@ -90,7 +90,7 @@ final class ChatListPluginBadges {
         }
     }
 
-    func update(in view: any LoomPageView, badge: (String) -> LoomView?) {
+    func update(in view: any LoomPageView, badge: (String) -> (any LoomPageView)?) {
         var visible = Set<String>()
         for row in view.renderedRows(presentation: true) {
             if visible.count == 22 { break }
@@ -98,7 +98,7 @@ final class ChatListPluginBadges {
             let rect = row.rect
             guard rect.height > 32, rect.width > 185, rect.intersects(view.bounds) else { continue }
             visible.insert(key)
-            let overlay: LoomView
+            let overlay: any LoomPageView
             if let current = badges[key] {
                 overlay = current
             } else {

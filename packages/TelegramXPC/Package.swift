@@ -8,8 +8,6 @@ let root = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent()
 
 let androidMedia = Context.environment["TELEGRAM_ANDROID_MEDIA_NATIVE"].flatMap { $0.isEmpty ? nil : $0 }
-let tlottieLibrary = root.appendingPathComponent("core-xprojects/tlottie/build").path
-let tlottieHeaders = root.appendingPathComponent("submodules/tlottie/include").path
 
 let package = Package(
     name: "TelegramXPC",
@@ -29,7 +27,6 @@ let package = Package(
         .library(name: "LottieRenderServer", targets: ["LottieRenderServer"]),
         .library(name: "ModelPreviewCore", targets: ["ModelPreviewCore"]),
         .library(name: "ModelPreviewServer", targets: ["ModelPreviewServer"]),
-        .library(name: "TLottie", targets: ["TLottie"]),
         .library(name: "WidgetEngineXPC", targets: ["WidgetEngineXPC"]),
         .library(name: "WidgetEngineServer", targets: ["WidgetEngineServer"]),
         .library(name: "WidgetServiceServer", targets: ["WidgetServiceServer"]),
@@ -73,7 +70,6 @@ let package = Package(
                 "AudioDecodeCore",
                 "AudioDecodeHelperCore",
                 .product(name: "IsolatedXPC", package: "PlatformMac", condition: .when(platforms: [.macOS])),
-                .product(name: "PlatformAudioMac", package: "PlatformMac", condition: .when(platforms: [.macOS])),
                 .product(name: "IsolatedProcess", package: "PlatformIsolation", condition: .when(platforms: [.linux, .windows, .android])),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
@@ -86,9 +82,6 @@ let package = Package(
             name: "AudioDecodeHelperCoreTests",
             dependencies: [
                 "AudioDecodeCore",
-                "AudioDecodeHelperCore",
-                .target(name: "AudioDecodeServer", condition: .when(platforms: [.macOS])),
-                .product(name: "LoomWireBytes", package: "Loom"),
             ],
             path: "Tests/AudioDecodeHelperCoreTests"),
         .testTarget(
@@ -105,7 +98,7 @@ let package = Package(
                 .product(name: "TelegramRust", package: "TelegramRust"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
-            path: "Tests/AudioDecodeXPCTests",
+            exclude: ["Fixtures"],
             linkerSettings: [.linkedFramework("AVFoundation", .when(platforms: [.macOS]))]),
 
         .target(
@@ -121,6 +114,7 @@ let package = Package(
                 "CodeHighlightCore",
                 .product(name: "ContentDigest", package: "BoundedInflate"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "TelegramRust", package: "TelegramRust"),
             ],
             path: "Sources/CodeHighlightXPC"),
         .target(
@@ -148,11 +142,10 @@ let package = Package(
             name: "CodeHighlightServiceRunner",
             dependencies: ["CodeHighlightServer"],
             path: "Sources/CodeHighlightServiceRunner"),
-        .testTarget(name: "HighlightRecoveryTests", dependencies: ["CodeHighlightCore"]),
         .testTarget(name: "CodeHighlightFailurePolicyTests", dependencies: ["CodeHighlightXPC"]),
         .testTarget(
             name: "CodeHighlightCoreTests",
-            dependencies: ["CodeHighlightCore", "CodeHighlightTokenizerCore", .product(name: "TelegramRust", package: "TelegramRust")],
+            dependencies: ["CodeHighlightCore", "CodeHighlightTokenizerCore"],
             linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows], configuration: .debug))]),
         .testTarget(
             name: "CodeHighlightXPCTests",
@@ -172,6 +165,7 @@ let package = Package(
             .product(name: "ContentDigest", package: "BoundedInflate"),
             .product(name: "LoomModelPayload", package: "Loom"),
             .product(name: "PlatformServices", package: "PlatformServices"),
+            .product(name: "TelegramRust", package: "TelegramRust"),
         ]),
         .target(name: "ModelPreviewServer", dependencies: [
             "ModelPreviewCore",
@@ -187,8 +181,6 @@ let package = Package(
         .testTarget(name: "ModelPreviewCoreTests", dependencies: [
             "ModelPreviewCore", "ModelPreviewServer",
             .product(name: "BoundedInflate", package: "BoundedInflate"),
-            .product(name: "Loom3D", package: "Loom"),
-            .product(name: "LoomGLTF", package: "Loom"),
             .product(name: "PlatformServices", package: "PlatformServices"),
         ], exclude: ["Fixtures"]),
         .testTarget(name: "ModelPreviewMessagesTests", dependencies: [
@@ -196,38 +188,9 @@ let package = Package(
             .product(name: "LoomGLTF", package: "Loom"),
             .product(name: "PlatformServices", package: "PlatformServices"),
         ]),
-        .testTarget(name: "ModelPreviewReadersTests", dependencies: [
-            "ModelPreviewServer",
-            .product(name: "BoundedInflate", package: "BoundedInflate"),
-            .product(name: "LoomGLTF", package: "Loom"),
-            .product(name: "LoomModelPayload", package: "Loom"),
-        ], exclude: ["Fixtures"]),
 
-        .target(
-            name: "TLottie",
-            dependencies: ["TLottieNative"],
-            path: "Sources/TLottie",
-            publicHeadersPath: "include"),
         .target(name: "LottieRenderCore", dependencies: [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramRust", package: "TelegramRust")]),
-        .target(name: "LottieRenderHelper", dependencies: ["LottieRenderCore", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramRust", package: "TelegramRust")]),
-        .testTarget(name: "LottieRenderCoreTests", dependencies: ["LottieRenderCore", "LottieRenderHelper", "LottieRenderXPC", .product(name: "PlatformServices", package: "PlatformServices")]),
-        .target(
-            name: "TLottieNative",
-            cxxSettings: [.unsafeFlags(["-I\(tlottieHeaders)"])],
-            linkerSettings: [
-                .unsafeFlags(["-L" + (androidMedia ?? tlottieLibrary)]),
-                .linkedLibrary(androidMedia == nil ? "tlottie" : "telegram_rust"),
-            ] + ["ntdll", "userenv", "ws2_32", "dbghelp", "synchronization"].map { .linkedLibrary($0, .when(platforms: [.windows])) }),
-        .target(
-            name: "LottieRenderPortable",
-            dependencies: [
-                "LottieRenderCore",
-                "LottieRenderHelper",
-                "TLottieNative",
-                .product(name: "BoundedInflateNative", package: "BoundedInflate"),
-                .product(name: "PlatformServices", package: "PlatformServices"),
-                .product(name: "TelegramRust", package: "TelegramRust"),
-            ]),
+        .testTarget(name: "LottieRenderCoreTests", dependencies: ["LottieRenderCore", "LottieRenderXPC", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramRust", package: "TelegramRust")]),
         .target(
             name: "LottieRenderXPC",
             dependencies: [
@@ -239,10 +202,7 @@ let package = Package(
             name: "LottieRenderServer",
             dependencies: [
                 "LottieRenderCore",
-                "LottieRenderHelper",
                 "HelperBootstrap",
-                "TLottie",
-                .product(name: "BoundedInflateNative", package: "BoundedInflate"),
                 .product(name: "IsolatedXPC", package: "PlatformMac"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
@@ -251,23 +211,18 @@ let package = Package(
             name: "LottieRenderXPCTests",
             dependencies: [
                 "LottieRenderXPC",
-                "LottieRenderServer",
-                "LottieRenderHelper",
-                "LottieRenderPortable",
                 "LottieRenderCore",
-                "TLottie",
                 .product(name: "PlatformServices", package: "PlatformServices"),
-                .product(name: "BoundedInflateNative", package: "BoundedInflate"),
             ],
-            path: "Tests/LottieRenderXPCTests",
-            linkerSettings: [
-                .unsafeFlags(["-L\(tlottieLibrary)"]),
-                .linkedLibrary("tlottie"),
-            ]),
+            path: "Tests/LottieRenderXPCTests"),
 
         .target(
             name: "WidgetEngineContract",
-            dependencies: [.product(name: "LoomWireBytes", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices")],
+            dependencies: [
+                .product(name: "LoomWireBytes", package: "Loom"),
+                .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "TelegramRust", package: "TelegramRust"),
+            ],
             path: "Sources/WidgetEngineContract"),
         .target(
             name: "WidgetEngineCore",
@@ -286,6 +241,7 @@ let package = Package(
                 .product(name: "LoomWireBytes", package: "Loom"),
                 .product(name: "LoomAssetWire", package: "Loom"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "TelegramRust", package: "TelegramRust"),
                 .product(name: "WidgetRenderContract", package: "WidgetRenderXPC"),
                 .product(name: "WidgetSandbox", package: "WidgetSandbox"),
                 .product(name: "WidgetSandboxProtocol", package: "WidgetSandbox"),
@@ -377,7 +333,7 @@ let hasLottieService = androidMedia != nil
 
 if hasLottieService {
     let service = "LottieRenderService"
-    let parts: [Target.Dependency] = ["LottieRenderCore", "LottieRenderPortable", .product(name: "IsolatedProcess", package: "PlatformIsolation")]
+    let parts: [Target.Dependency] = ["LottieRenderCore", .product(name: "IsolatedProcess", package: "PlatformIsolation")]
     if androidMedia != nil {
         package.products.append(.library(name: service, type: .dynamic, targets: [service]))
         package.targets.append(.target(name: service, dependencies: parts, exclude: ["main.swift"]))
@@ -385,7 +341,7 @@ if hasLottieService {
         package.products.append(.executable(name: service, targets: [service]))
         package.targets.append(.executableTarget(name: service, dependencies: parts))
         package.targets.append(.testTarget(name: "LottieRenderProcessTests", dependencies: parts + [
-            "LottieRenderHelper", "LottieRenderService", "LottieRenderXPC", .product(name: "BoundedInflateNative", package: "BoundedInflate"),
+            "LottieRenderService", "LottieRenderXPC", .product(name: "BoundedInflateNative", package: "BoundedInflate"),
             .product(name: "IsolatedServiceChecks", package: "PlatformIsolation"),
             .product(name: "PlatformServices", package: "PlatformServices"),
         ]))
@@ -393,8 +349,8 @@ if hasLottieService {
 }
 
 if portableOnly {
-    var macOnly = ["HelperBootstrap", "LottieRenderServer", "LottieRenderXPCTests", "ModelPreviewCoreTests", "TLottie",
-                   "WidgetEngineServer", "WidgetServiceServer", "WidgetServiceTests"] + (hasLottieService ? [] : ["LottieRenderPortable", "TLottieNative"])
+    var macOnly = ["HelperBootstrap", "LottieRenderServer", "LottieRenderXPCTests", "ModelPreviewCoreTests",
+                   "WidgetEngineServer", "WidgetServiceServer", "WidgetServiceTests"]
     var macPackages: [String?] = ["PlatformMac", "twidget"]
     if !hasWidgetClient {
         macOnly += ["WidgetEngineXPC", "WidgetEngineXPCTests"]

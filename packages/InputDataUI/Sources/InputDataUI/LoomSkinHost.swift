@@ -32,9 +32,9 @@ public struct LoomChatStyle: Equatable {
 
 public struct LoomSkinMenuStyle: Equatable {
     public var radius, padding, itemHeight: Int?
-    public var day, night: [String: String]
-    public init(radius: Int?, padding: Int?, itemHeight: Int?, day: [String: String], night: [String: String]) {
-        (self.radius, self.padding, self.itemHeight, self.day, self.night) = (radius, padding, itemHeight, day, night)
+    public var day, night, stage: [String: String]
+    public init(radius: Int?, padding: Int?, itemHeight: Int?, day: [String: String], night: [String: String], stage: [String: String] = [:]) {
+        (self.radius, self.padding, self.itemHeight, self.day, self.night, self.stage) = (radius, padding, itemHeight, day, night, stage)
     }
     public static func color(_ hex: String) -> LoomColor? {
         let digits = hex.dropFirst()
@@ -43,10 +43,10 @@ public struct LoomSkinMenuStyle: Equatable {
         func channel(_ shift: UInt64) -> CGFloat { CGFloat((rgba >> shift) & 0xFF) / 255 }
         return .loomSRGB(red: channel(24), green: channel(16), blue: channel(8), alpha: channel(0))
     }
-    public func record(dark: Bool) -> Value {
-        var fields = (dark ? night : day).mapValues(Value.string)
+    func record(dark: Bool, stage: Bool) -> LoomRecord {
+        var fields = (stage ? self.stage : dark ? night : day).mapValues(Value.string)
         if let padding { fields["padding"] = .int(padding) }
-        return .record(LoomRecord(fields))
+        return LoomRecord(fields)
     }
 }
 
@@ -82,7 +82,7 @@ public enum LoomSkinHost {
             LoomPlatformView.buttonPointer = newValue["buttonPointer"] == 1
             LoomPlatformView.buttonFeedback = newValue["buttonFeedback"] == 1
             LoomPlatformView.buttonHoverFallback = newValue["buttonHoverFallback"] != 0
-            LoomView.allowsPressScaling = newValue["buttonPressScale"] != 0
+            LoomPlatformView.allowsPressScaling = newValue["buttonPressScale"] != 0
         }
     }
     public static var windowMaterial: String?
@@ -108,7 +108,7 @@ public enum LoomSkinHost {
         guard let id, styles(screen: id), let box = ownPresentation(for: presentations[id] == nil ? pushPresentationKey : id) else { return nil }
         return dim(box.spec)
     }
-    static func dim(_ placement: LoomRecord) -> PlatformColor? { placement["dim"]?.asString.flatMap(LoomSkinMenuStyle.color).map { PlatformColor($0) } }
+    static func dim(_ placement: LoomRecord) -> PlatformColor? { placement["dim"]?.asString.flatMap { LoomSkinMenuStyle.color(String(presentation.colors.isDark ? $0.suffix(9) : $0.prefix(9))) }.map { PlatformColor($0) } }
     public static func applyMotion(curve: String?, layer: Int?, section: Int?, sectionShift: Int?, header: Int?, menuShow: Int?, menuHide: Int?) {
         LoomDocumentModal.layerDuration = layer.map(Double.init)
         LoomNavigationStage.sectionMotion = section.map { LoomSectionMotion(duration: Double($0) / 1000, timing: LoomDrawerMotion.named(curve).enter, shift: sectionShift.map { CGFloat($0) }) }

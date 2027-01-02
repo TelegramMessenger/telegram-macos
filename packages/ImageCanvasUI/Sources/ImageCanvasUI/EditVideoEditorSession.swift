@@ -412,7 +412,7 @@ final class EditVideoEditorSession: LoomScreenLibrary {
         screen.state["editor"] = state
         screen.libraries = libraries
         screen.media = { [weak self] element, _ in
-            element.style.image == "videoEditor:player" ? self.map { LoomHostedControl($0.makeSurface()) } : nil
+            element.image == "videoEditor:player" ? self.map { LoomHostedControl($0.makeSurface()) } : nil
         }
         screen.images = trimBinding
     }

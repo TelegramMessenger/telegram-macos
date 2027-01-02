@@ -226,7 +226,7 @@ on shareButton(facts) { plan = shareButtonPlan(facts) }
 on authorVisible(facts) { plan = ["visible": authorVisible(facts)] }
 on commentsVisible(facts) { plan = ["visible": commentsVisible(facts)] }
 on commentsBar(facts) { plan = commentsBar(facts) }
-on keyboardText(facts) { plan = ["height": keyboardHeight(count(facts.rows)), "widths": map(facts.rows, n => keyWidth(facts, n) - 8)] }
+on keyboardText(facts) { plan = ["height": keyboardHeight(facts), "widths": map(facts.rows, n => keyTextWidth(facts, n))] }
 on keyboard(facts) { plan = ["rows": keyboardFrames(facts)] }
 on commentsOverlayFrames(facts) { plan = commentsOverlayFrames(facts) }
 on forwardHeader(f) { plan = forwardHeader(f) }

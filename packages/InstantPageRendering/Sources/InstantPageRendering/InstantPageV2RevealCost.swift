@@ -90,10 +90,6 @@ private func textInkWidth(_ textItem: InstantPageTextItem) -> Int {
     return max(0, Int(total.rounded()))
 }
 
-private func itemWidthCost(_ item: InstantPageV2LaidOutItem) -> Int {
-    return max(0, Int(item.frame.width.rounded()))
-}
-
 extension InstantPageV2Layout {
     public func computeRevealCostMap() -> InstantPageV2RevealCostMap {
         var cursor = 0
@@ -157,41 +153,35 @@ private func computeEntries(items: [InstantPageV2LaidOutItem], cursor: inout Int
             cursor += textInkWidth(details.titleTextItem)
             var body: InstantPageV2RevealCostMap? = nil
             if details.isExpanded, let inner = details.innerLayout {
-                var innerCursor = cursor
-                let innerEntries = computeEntries(items: inner.items, cursor: &innerCursor)
-                let innerTotal = innerCursor - cursor
-                cursor = innerCursor
-                body = InstantPageV2RevealCostMap(total: innerTotal, topLevelEntries: innerEntries)
+                let bodyStart = cursor
+                let innerEntries = computeEntries(items: inner.items, cursor: &cursor)
+                body = InstantPageV2RevealCostMap(total: cursor - bodyStart, topLevelEntries: innerEntries)
             }
             kind = .details(body: body)
         case let .table(table):
             if let titleLayout = table.titleSubLayout {
                 _ = computeEntries(items: titleLayout.items, cursor: &cursor)
             }
-            let groupedByY = Dictionary(grouping: table.cells, by: { $0.frame.minY })
-            let sortedRowYs = groupedByY.keys.sorted()
-
-            var rows: [InstantPageV2RevealCostMap.TableRow] = []
-            for rowY in sortedRowYs {
-                let cellsInRow = (groupedByY[rowY] ?? []).sorted(by: { $0.frame.minX < $1.frame.minX })
-                let rowStart = cursor
-                for cell in cellsInRow {
-                    let cellWidthFloor = max(0, Int(cell.frame.width.rounded()))
-                    if let subLayout = cell.subLayout {
-                        var cellCursor = cursor
-                        _ = computeEntries(items: subLayout.items, cursor: &cellCursor)
-                        cursor += max(cellCursor - cursor, cellWidthFloor)
-                    } else {
-                        cursor += cellWidthFloor
-                    }
+            var rowCosts: [CGFloat: (cost: Int, maxY: CGFloat)] = [:]
+            for cell in table.cells {
+                var cost = 0
+                if let subLayout = cell.subLayout {
+                    _ = computeEntries(items: subLayout.items, cursor: &cost)
                 }
-                rows.append(.init(startCount: rowStart, maxY: cellsInRow.map { $0.frame.maxY }.max() ?? 0.0))
+                let frame = cell.frame
+                let row = rowCosts[frame.minY] ?? (cost: 0, maxY: frame.maxY)
+                rowCosts[frame.minY] = (row.cost + max(cost, Int(frame.width.rounded())), max(row.maxY, frame.maxY))
+            }
+            let rows = rowCosts.sorted { $0.key < $1.key }.map { _, row in
+                let entry = InstantPageV2RevealCostMap.TableRow(startCount: cursor, maxY: row.maxY)
+                cursor += row.cost
+                return entry
             }
             kind = .table(rows: rows)
         case .formula, .mediaImage, .mediaVideo, .mediaMap, .mediaPlaceholder,
              .divider, .listMarker, .blockQuoteDecoration, .shape, .pullQuoteMark, .anchor,
              .buttonRow, .unsupported:
-            cursor += itemWidthCost(item)
+            cursor += max(0, Int(item.frame.width.rounded()))
             kind = .nonText
         }
         entries.append(.init(start: start, end: cursor, kind: kind))
@@ -294,33 +284,29 @@ extension InstantPageV2RevealCostMap {
             }
         }
         guard let bytes = telegram_reveal_plan(0, words, words.count * 8).bytes else { return nil }
-        var offset = 0
-        func next() -> UInt64? {
-            guard bytes.count - offset >= 8 else { return nil }
-            defer { offset += 8 }
-            return (0 ..< 8).reduce(UInt64(0)) { $0 | UInt64(bytes[offset + $1]) << (8 * $1) }
-        }
-        guard let first = next(), let width = next(), let height = next(), let bottom = next() else { return nil }
-        let size = CGSize(width: Double(bitPattern: width), height: Double(bitPattern: height))
-        let itemsMaxY = CGFloat(Double(bitPattern: bottom))
+        var reader = TelegramRustReader(bytes)
+        guard let first = reader.u64(), let width = reader.f64(),
+              let height = reader.f64(), let bottom = reader.f64() else { return nil }
+        let size = CGSize(width: width, height: height)
+        let itemsMaxY = CGFloat(bottom)
         let delay = first == 0 ? nil : Double(bitPattern: first)
-        if bytes.count == offset && !pieces.isEmpty { return InstantPageV2RevealPlan(size: size, itemsMaxY: itemsMaxY, delay: delay, kept: nil, animations: [:]) }
+        if bytes.count == reader.offset && !pieces.isEmpty { return InstantPageV2RevealPlan(size: size, itemsMaxY: itemsMaxY, delay: delay, kept: nil, animations: [:]) }
         var kept: [Int] = [], animations: [Int: [(time: Double, count: Int)]] = [:]
         kept.reserveCapacity(pieces.count)
         for index in pieces.indices {
-            guard let count = next() else { return nil }
+            guard let count = reader.u64() else { return nil }
             if count == UInt64.max { continue }
             kept.append(index)
             if count == 0 { continue }
-            guard pieces[index].kind == 1, count <= (bytes.count - offset) / 16 else { return nil }
+            guard pieces[index].kind == 1, count <= (bytes.count - reader.offset) / 16 else { return nil }
             var track: [(time: Double, count: Int)] = []
             track.reserveCapacity(Int(count))
             for _ in 0 ..< count {
-                guard let time = next(), let value = next(), let n = Int(exactly: value) else { return nil }
-                track.append((Double(bitPattern: time), n))
+                guard let time = reader.f64(), let value = reader.u64(), let n = Int(exactly: value) else { return nil }
+                track.append((time, n))
             }
             animations[index] = track
         }
-        return offset == bytes.count ? InstantPageV2RevealPlan(size: size, itemsMaxY: itemsMaxY, delay: delay, kept: kept, animations: animations) : nil
+        return reader.offset == bytes.count ? InstantPageV2RevealPlan(size: size, itemsMaxY: itemsMaxY, delay: delay, kept: kept, animations: animations) : nil
     }
 }

@@ -274,8 +274,9 @@ extension ChatHistoryMediaModeTests {
         chat.updateLayout()
         let field = chat.inputView.textFieldContainer
         chat.setActionChips([.init(id: "sum", title: "Summarize", icon: "", style: .suggested, tap: { _ in })])
-        let chips = try XCTUnwrap(chat.view.element(id: try XCTUnwrap(chat.actionChipsLoom).screen.prefix + "chips.root"))
-        XCTAssertEqual(chat.view.rect(of: chips), NSRect(x: field.frame.minX, y: field.frame.minY - 40, width: field.frame.width, height: 34))
+        chat.view.updateNow()
+        let chips = try XCTUnwrap(chat.view.pageRect(id: try XCTUnwrap(chat.actionChipsLoom).screen.prefix + "chips.root"))
+        XCTAssertEqual(chips, NSRect(x: field.frame.minX, y: field.frame.minY - 40, width: field.frame.width, height: 34))
         chat.setActionChips([])
         XCTAssertNil(chat.actionChipsLoom)
         let glow = try XCTUnwrap(chat.showTranscriptionAura(context: context))

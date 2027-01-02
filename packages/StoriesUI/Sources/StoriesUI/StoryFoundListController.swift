@@ -47,7 +47,7 @@ final class StorySearch: LoomAppDataHost, LoomBoundLibrary {
         screen.environment = InputDataUIHooks.loomEnvironment(presentation) ?? screen.environment
         (screen.title, screen.libraries, screen.images) = (title, libraries, avatars)
         screen.media = { [coordinate, presentation] element, _ in
-            guard element.style.image == "stories-search:map", let coordinate else { return nil }
+            guard element.image == "stories-search:map", let coordinate else { return nil }
             return storySearchMap(coordinate: coordinate, appearance: presentation.colors.appearance)
         }
         screen.state["coordinate"] = coordinate.map { .record(["latitude": .double($0.latitude), "longitude": .double($0.longitude)]) }
@@ -117,7 +117,7 @@ private func storySearchMap(coordinate: PlatformCoordinate, appearance: Platform
     return StorySearchMap(map, host: host, coordinate: coordinate, appearance: appearance)
 }
 
-private final class StorySearchMap: LoomSlotView {
+private final class StorySearchMap: LoomHostedControl {
     private let map: PlatformPreviewMap
 
     init(_ map: PlatformPreviewMap, host: LoomHost, coordinate: PlatformCoordinate, appearance: PlatformAppearance) {
@@ -129,7 +129,7 @@ private final class StorySearchMap: LoomSlotView {
         map.setPin(PlatformMapPin(.icon(PlatformImage(darkAppearance.icons[.locationMapPin]))), at: coordinate)
     }
 
-    override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+    override func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         map.setAccessibilityLabel(slot.accessibilityLabel)
     }
 }

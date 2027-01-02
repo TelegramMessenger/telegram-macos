@@ -39,6 +39,8 @@ state data = [
     "videoRate": 1,
     "preferredQuality": nil,
     "previewFrame": nil,
+    "scrubFrame": nil,
+    "stepFrame": nil,
     "previewFraction": 0,
     "ad": nil,
     "adDeadline": 0,
@@ -170,6 +172,7 @@ state reduceMotion = false from motion.reduced()
 state reportingAd = false
 state disablingAds = false
 state scrubbing = false
+state sliderOver = ""
 state scrubTime = nil
 state panelDragBaseX = 0
 state panelDragBaseY = 0
@@ -411,6 +414,10 @@ func previewSize(frame) {
         ? ["w": round(frame.width), "h": round(frame.height)]
         : (frame.quarterTurn ? ["w": h, "h": w] : ["w": w, "h": h])
 }
+func videoFrame(frame) {
+    let scale = min(viewWidth / max(1, frame.height), viewHeight / max(1, frame.width))
+    return frame.quarterTurn ? ["w": floor(frame.height * scale), "h": floor(frame.width * scale)] : ["w": viewWidth, "h": viewHeight]
+}
 func previewX(trackX, trackWidth, width) = max(10, min(viewWidth - width - 10, panelX() + trackX + trackWidth * data.previewFraction - width / 2))
 func captionBottom(lineHeight) {
     let bottom = min(viewHeight - 14 - (hasAd() ? adHeight() + 8 : 0), viewHeight - (data.captionInset ?? 0) - 2)
@@ -529,6 +536,7 @@ on sliderChange(id, value) {
 }
 
 on sliderScrub(id, phase, value) {
+    if phase == "hover" { sliderOver = value != nil ? id : sliderOver == id ? "" : sliderOver }
     if id == "progress" {
         if phase == "start" {
             scrubbing = true
@@ -561,6 +569,22 @@ on sliderScrub(id, phase, value) {
 }
 
 ZStack(alignment: .topLeading) {
+    for place in ["scrubFrame", "stepFrame"] {
+        let frame = data[place] ?? ["sequence": nil, "width": 0, "height": 0, "quarterTurn": false]
+        let shown = videoFrame(frame)
+        MediaPlate(kind: place == "scrubFrame" ? "strong" : "clear") {
+            Picture(name: frame.sequence == nil ? "" : "galleryVideo:\(place):\(frame.sequence)")
+                .frame(width: shown.w, height: shown.h)
+                .contentMode(data.isFullscreen ? "fit" : "stretch")
+                .hidden(frame.sequence == nil)
+                .id("\(place)Picture")
+        }
+        .frame(width: shown.w, height: shown.h)
+        .clip()
+        .hidden(data[place] == nil)
+        .margin(leading: floor((viewWidth - shown.w) / 2), top: floor((viewHeight - shown.h) / 2))
+        .id(place)
+    }
     if (data.captionFrame != nil || data.captionDownloading) && !data.isPipMode && !data.isPip {
         if data.captionFrame != nil && (data.captionInset ?? 0) <= viewHeight * 0.6 {
             let cue = data.captionFrame
@@ -683,13 +707,13 @@ ZStack(alignment: .topLeading) {
         if data.previewFrame != nil {
             let preview = previewSize(data.previewFrame)
             if preview.w > 0 && preview.h > 0 {
-                SeekPreview(image: "galleryVideo:preview:\(data.previewFrame.sequence)", time: formatTime(data.duration * data.previewFraction), width: preview.w, height: preview.h)
+                SeekPreview(image: "galleryVideo:previewFrame:\(data.previewFrame.sequence)", time: formatTime(data.duration * data.previewFraction), width: preview.w, height: preview.h)
                     .margin(leading: previewX(progressX, progressWidth, preview.w), top: previewY(preview.h))
                     .id("previewCard")
             }
         }
 
-        VideoPlayerBar(width: panelWidth, position: progressFraction(), elapsed: currentTimeText(), remaining: remainingText(), volume: data.volume, ranges: data.bufferingRanges, playback: clock, playing: playActive(), enabled: canPlay(), pip: data.isPip, fullscreen: data.isFullscreen, compact: isCompact(), limited: data.isControlsLimited, speed: speedBadge(data.videoRate), quality: qualityBadge(data.preferredQuality)) {
+        VideoPlayerBar(width: panelWidth, position: progressFraction(), elapsed: currentTimeText(), remaining: remainingText(), volume: data.volume, ranges: data.bufferingRanges, playback: clock, playing: playActive(), enabled: canPlay(), pip: data.isPip, fullscreen: data.isFullscreen, compact: isCompact(), limited: data.isControlsLimited, speed: speedBadge(data.videoRate), quality: qualityBadge(data.preferredQuality), over: scrubbing ? "progress" : sliderOver) {
             if !data.isControlsLimited && !isCompact() {
                 HStack(spacing: 16, alignment: .center) {
                     ImageButton(image: data.volume == 0 ? "icon.videoPlayerVolumeOff" : "icon.videoPlayerVolume", scale: 1.03, animated: false)

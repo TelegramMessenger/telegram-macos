@@ -7,6 +7,10 @@ import PlatformServices
 public struct ImageDecodeRequest {
     public static let maximumEndedSessions = 16
     public static let maximumSlots = 16
+    private static var flags: [WritableKeyPath<ImageDecodeOptions, Bool>] {
+        [\.thumbnail, \.transform, \.incremental, \.probeOnly, \.opaque, \.gifSession, \.webPSession, \.preserveSourceColorSpace, \.preserveSourceBitDepth]
+    }
+    private static var colors: [WritableKeyPath<ImageDecodeOptions, [Double]?>] { [\.backgroundRGBA, \.foregroundRGBA] }
     public var options: ImageDecodeOptions
     public var profile: Data?
     public var restrictsFormats: Bool
@@ -46,16 +50,7 @@ public struct ImageDecodeRequest {
     }
 
     public var hasValidOptions: Bool {
-        let maximum = options.maxPixelSize, format = options.format, scale = options.scale
-        guard maximum > 0, maximum <= ImageDecodeLimits.maximumSide, (0 ..< ImageDecodeLimits.maximumFrames).contains(options.frameIndex) else { return false }
-        let width = Double(options.outputSize.width), height = Double(options.outputSize.height), side = Double(ImageDecodeLimits.maximumSide)
-        guard width.isFinite, height.isFinite, scale.isFinite, width > 0, height > 0, scale > 0, scale <= 4, width * scale <= side, height * scale <= side else { return false }
-        if format != .automatic && format != .webP && format.pluginImageType == nil && !ImageDecodeLimits.validOutput(width: Int(ceil(width * scale)), height: Int(ceil(height * scale))) { return false }
-        guard options.svgSlots.count <= Self.maximumSlots, options.slotBytes <= 16 * 1024 * 1024, (1 ... 65536).contains(options.stickerSide ?? 512),
-              !options.preserveSourceColorSpace || profile == nil else { return false }
-        if format.pluginImageType != nil, !options.hasValidPluginImage(hasProfile: profile != nil) { return false }
-        if options.gifSession && (format != .automatic || options.incremental) { return false }
-        return !options.webPSession || ((format == .automatic || format == .webP) && !options.incremental && !options.gifSession)
+        options.accepts(hasProfile: profile != nil, pluginOnly: false)
     }
 
     public func validatedColorSpace() -> ImageDecodeColorSpace?? {
@@ -69,15 +64,15 @@ public struct ImageDecodeRequest {
         head.put(Int64(options.maxPixelSize))
         head.put(Int64(options.frameIndex))
         head.put(UInt8(options.format.rawValue))
-        for flag in [options.thumbnail, options.transform, options.incremental, options.probeOnly, options.opaque, options.gifSession, options.webPSession,
-                     options.preserveSourceColorSpace, options.preserveSourceBitDepth, restrictsFormats] { head.put(flag) }
+        for flag in Self.flags { head.put(options[keyPath: flag]) }
+        head.put(restrictsFormats)
         head.put(options.size) {
             $0.put(Double($1.width))
             $0.put(Double($1.height))
         }
         head.put(options.stickerSide) { $0.put($1) }
         head.put(options.scale)
-        for color in [options.backgroundRGBA, options.foregroundRGBA] { head.put(color) { $0.put($1) { $0.put($1) } } }
+        for color in Self.colors { head.put(options[keyPath: color]) { $0.put($1) { $0.put($1) } } }
         head.put(profile) { $0.put($1) }
         head.put(session)
         head.put(endedSessions) { $0.put($1) }
@@ -95,21 +90,12 @@ public struct ImageDecodeRequest {
                                          frameIndex: Int(try reader.integer(in: 0 ... Int64(ImageDecodeLimits.maximumFrames - 1))))
         guard let format = ImageDecodeFormat(rawValue: Int(try reader.integer(UInt8.self))) else { throw IsolatedFailureCode.malformedInput }
         options.format = format
-        options.thumbnail = try reader.bool()
-        options.transform = try reader.bool()
-        options.incremental = try reader.bool()
-        options.probeOnly = try reader.bool()
-        options.opaque = try reader.bool()
-        options.gifSession = try reader.bool()
-        options.webPSession = try reader.bool()
-        options.preserveSourceColorSpace = try reader.bool()
-        options.preserveSourceBitDepth = try reader.bool()
+        for flag in Self.flags { options[keyPath: flag] = try reader.bool() }
         restrictsFormats = try reader.bool()
         options.size = try reader.optional { CGSize(width: try $0.double(), height: try $0.double()) }
         options.stickerSide = try reader.optional { try $0.double() }
         options.scale = try reader.double()
-        options.backgroundRGBA = try reader.optional { try $0.array(maximum: 4) { try $0.double() } }
-        options.foregroundRGBA = try reader.optional { try $0.array(maximum: 4) { try $0.double() } }
+        for color in Self.colors { options[keyPath: color] = try reader.optional { try $0.array(maximum: 4) { try $0.double() } } }
         profile = try reader.optional { try $0.bytes(maximum: ImageDecodeLimits.maximumColorSpaceBytes) }
         session = try reader.integer()
         endedSessions = try reader.array(maximum: Self.maximumEndedSessions) { try $0.integer() }

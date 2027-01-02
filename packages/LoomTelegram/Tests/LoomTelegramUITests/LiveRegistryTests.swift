@@ -77,9 +77,9 @@ final class LiveRegistryTests: XCTestCase {
         let pushedPage = NSView(frame: main.view.bounds)
         main.view.addSubview(rootPage)
         main.view.addSubview(pushedPage)
-        split.setProportion(LoomSplitProportion(min: 650, max: 1_250), state: .dual)
-        split.add(pane: sidebar, proportion: LoomSplitProportion(min: 300, max: 300))
-        split.add(pane: main, proportion: LoomSplitProportion(min: 380, max: .greatestFiniteMagnitude))
+        split.setRange(min: 650, max: 1_250, state: .dual)
+        split.insert(pane: sidebar, min: 300, max: 300)
+        split.insert(pane: main, min: 380)
         split.setTrailing(pane: topics, width: 320, minimumLeadingWidth: 380)
         split.layout()
         let oldSidebarX = sidebar.view.frame.minX
@@ -88,10 +88,11 @@ final class LiveRegistryTests: XCTestCase {
         let registry = LoomLiveRegistry(root: root, prelude: "", libraries: .standard)
         registry.register(id: id, bundledSource: bundled)
         let subscription = registry.revisions.subscribe(id: id) {
-            split.applySidebarSide(LoomSplitSidebarSide(document: registry.revisions.snapshot(for: self.id)?.document), animated: true)
+            let side = registry.revisions.snapshot(for: self.id)?.document?.meta["layout"]?.asString
+            split.updateSidebarLayout(animated: true) { split.listTrails = side == "trailing" }
         }
         try write(layout("trailing"))
-        XCTAssertTrue(waitUntil { split.sidebarSide == .trailing })
+        XCTAssertTrue(waitUntil { split.listTrails })
         XCTAssertGreaterThan(sidebar.view.frame.minX, oldSidebarX)
         XCTAssertTrue(main.view.subviews.last === pushedPage)
         XCTAssertTrue(rootPage.superview === main.view)
@@ -108,7 +109,7 @@ final class LiveRegistryTests: XCTestCase {
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.liveAppearance = registry.liveAppearance
         let document = try LoomCompiler.compile("Text(\"Theme\")")
-        let view = LoomView(document: document, context: context)
+        let view = LoomPlatformView.openPage(document: document, context: context)
         try Data(##"{"colors":{"accent":"#ff4422"}}"##.utf8).write(to: file, options: .atomic)
         XCTAssertTrue(waitUntil { view.theme.colors["accent"] == LoomTheme.rgb(0xff4422) })
         try FileManager.default.removeItem(at: file)

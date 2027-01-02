@@ -24,6 +24,7 @@ public struct LoomPluginPackage {
 
     public static var isolatedModelImporter: ImportModel?
     public static var isolatedAudioDecoder: DecodeAudio?
+    public static let undecodedSound = "could not be decoded (AAC and Apple Lossless must be mono or stereo)"
 
     public let manifest: LoomPluginManifest
     public let digest: String
@@ -292,11 +293,6 @@ public struct LoomPluginPackage {
         documentBinaries[id].flatMap { try? Document(data: $0) }
     }
 
-    package static func localizations(_ files: [String: Data]) -> [String: [String: String]] {
-        files.filter { $0.key.hasPrefix("l10n/") && $0.value.count <= maxSource }
-            .compactMapValues { try? LoomPluginMetadata.decode([String: String].self, from: $0) }
-    }
-
     public static func metadataInputs(_ files: [String: Data], signed: Bool = false) -> [Data] {
         var inputs = files["plugin.json"].map { [$0] } ?? []
         inputs += files.filter { $0.key.hasPrefix("l10n/") && $0.value.count <= maxSource }.sorted { $0.key < $1.key }.map(\.value)
@@ -451,8 +447,9 @@ public struct LoomPluginPackage {
         for asset in assets {
             let payload: Data
             do { payload = try decoder(asset.data, asset.ext, asset.hash) }
+            catch let LoomPluginError.invalid(reason) { throw LoomPluginError.invalid("Sound \(asset.path) \(reason)") }
             catch let error as LoomPluginError { throw error }
-            catch { throw LoomPluginError.invalid("Sound \(asset.path) could not be decoded") }
+            catch { throw LoomPluginError.invalid("Sound \(asset.path) \(undecodedSound)") }
             guard payload.count <= maxImportedAudioPayloadBytes else { throw LoomPluginError.budget("Decoded sound \(asset.path) exceeds size limit") }
             totalPayload += payload.count
             guard totalPayload <= budget.decodedAudioBytes else {

@@ -14,7 +14,6 @@ extension ChatHistoryMediaModeTests {
     }
 
     private func withPreviewTheme(_ theme: LoomTheme? = .light, _ body: (AccountContextProtocol) throws -> Void) throws {
-        UITestBootstrap.install()
         let context = try sharedCardAccount()
         let previous = ChatLoomHistoryList.themeContext
         ChatLoomHistoryList.themeContext = { _ in theme.map { .init(theme: $0, localize: { $0 }) } }
@@ -35,7 +34,7 @@ extension ChatHistoryMediaModeTests {
             preview.update(media: photo, size: size, parameters: nil)
             XCTAssertEqual(preview.view.slotName, ChatLoomAttachmentPreview.identifier)
             XCTAssertEqual(row.convert(preview.view.bounds, from: preview.view), NSRect(origin: origin, size: size))
-            XCTAssertTrue(preview.view.runtime.root.kind == .spacer && preview.view.hitTest(NSPoint(x: 30, y: 30)) == nil && !preview.view.acceptsFocus)
+            XCTAssertTrue(preview.view.pageDocument == Document() && preview.view.hitTest(NSPoint(x: 30, y: 30)) == nil && !preview.view.acceptsFocus)
             XCTAssertEqual(preview.media?.id, photo.id)
             XCTAssertTrue(preview.canResizeEditorBlock)
 
@@ -55,7 +54,7 @@ extension ChatHistoryMediaModeTests {
             let size = NSSize(width: 260, height: 160)
             preview.update(media: photo, size: size, parameters: ChatMediaLayoutParameters(presentation: .Empty, media: photo, automaticDownload: false))
             let view = preview.view
-            XCTAssertTrue(view.runtime.root.kind == .spacer && view.element(id: "mediaPreview") == nil)
+            XCTAssertTrue(view.pageDocument == Document() && view.pageRect(id: "mediaPreview") == nil)
 
             ChatLoomHistoryList.themeContext = { _ in .init(theme: .dark, localize: { $0 }) }
             let window = UITestBootstrap.window(size: size, deferred: false)
@@ -63,7 +62,7 @@ extension ChatHistoryMediaModeTests {
             window.mount(view)
             view.layoutSubtreeIfNeeded()
             XCTAssertTrue(preview.view === view && window.contentView?.subviews.first === view && view.frame.size == size)
-            XCTAssertNotNil(view.element(id: "mediaPreview"))
+            XCTAssertNotNil(view.pageRect(id: "mediaPreview"))
             XCTAssertTrue(view.runtime.value(of: "media")?.isTruthy == true)
         }
     }
@@ -83,9 +82,9 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(preview.view.frame.size == size && preview.media?.id == photo.id && !preview.view.acceptsFocus)
             preview.view.addSubview(LoomHostView(frame: preview.view.bounds))
             XCTAssertNil(preview.view.hitTest(NSPoint(x: 40, y: 40)))
-            var protectedSources = 0
-            preview.view.runtime.root.forEachDescendant { if $0.style.image.hasPrefix(ChatLoomVisualStore.prefix), $0.style.preventsCapture { protectedSources += 1 } }
-            XCTAssertEqual(protectedSources, 1)
+            let cells = try LoomRecordFields(try LoomRecordFields(preview.view.runtime.value(of: "media")).value("b")).list("cells", LoomRecordFields.init)
+            XCTAssertEqual(cells.filter { ($0["img"]?.asString ?? "").hasPrefix(ChatLoomVisualStore.prefix) && $0["pc"]?.isTruthy == true }.count, 1)
+            XCTAssertNil(preview.view.snapshot(id: "mediaPreview", scale: 1))
         }
     }
 
@@ -117,26 +116,26 @@ extension ChatHistoryMediaModeTests {
                 legacy.update(with: EngineMedia(media), size: size, context: context, parameters: parameters)
                 if let artwork {
                     let old = try XCTUnwrap(legacy.view.pageRect(id: artwork), kind.rawValue)
-                    let new = try XCTUnwrap(preview.view.element(id: artwork), kind.rawValue)
-                    XCTAssertEqual(preview.view.rect(of: new), old)
-                    XCTAssertNil(preview.view.nativeView(for: new))
+                    let new = try XCTUnwrap(preview.view.pageRect(id: artwork), kind.rawValue)
+                    XCTAssertEqual(new, old)
+                    XCTAssertNil(preview.view.nativeView(id: artwork))
                 } else {
                     XCTAssertEqual(preview.view.runtime.value(of: "media"), .null)
                 }
                 if kind == .music {
                     let (passive, playing) = (theme.icons[.chatMusicPlaceholder], ChatMediaPresentation.make(theme: theme).playThumb)
-                    for (fields, view, icon) in [(preview.view.runtime.value(of: "media"), preview.view as any LoomPageView, passive), (legacy.page.value(of: "media"), legacy.view, playing)] {
+                    for (fields, view, icon) in [(preview.view.runtime.value(of: "media"), preview.view, passive), (legacy.page.value(of: "media"), legacy.view, playing)] {
                         XCTAssertEqual(view.theme.images?(try LoomRecordFields(fields).text("icon")), icon)
                     }
                 }
                 if kind == .voice {
                     preview.view.setFrameSize(CGSize(width: 180, height: size.height))
-                    XCTAssertEqual(preview.view.rect(of: try XCTUnwrap(preview.view.element(id: "mediaPreviewWave"))).width, 120)
+                    XCTAssertEqual(try XCTUnwrap(preview.view.pageRect(id: "mediaPreviewWave")).width, 120)
                 }
             }
             let untagged = file(98_726, "audio/wav", [.Audio(isVoice: false, duration: 5, title: "", performer: "", waveform: nil), .FileName(fileName: "tune.wav")])
             preview.update(media: untagged, size: CGSize(width: 280, height: 40), parameters: ChatMediaLayoutParameters(presentation: .Empty, media: untagged, automaticDownload: false))
-            XCTAssertEqual(preview.view.element(id: "mediaPreviewTitle")?.style.text, "tune.wav")
+            XCTAssertEqual(preview.view.visualStyle(ofElement: "mediaPreviewTitle")?.text, "tune.wav")
         }
     }
 }

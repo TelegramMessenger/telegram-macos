@@ -56,6 +56,8 @@
     "cancelTitle": "Cancel"
   },
   "scenarios": {
+    "reduced": {"state": {"env.reduceTransparency": true, "edgeBlur": true, "footer": null}},
+    "reducedRTL": {"direction": "rtl", "state": {"env.reduceTransparency": true, "w": 300, "footer": null}},
     "cancel": {
       "state": {
         "footer": {

@@ -11,8 +11,8 @@ import WalletContext
 import WalletRules
 @testable import WalletUI
 
+@available(macOS 10.15, *)
 final class WalletLoomScreensTests: WalletUITestCase {
-    @available(macOS 10.15, *)
     func testCardTextureAssetsKeepNativeSizeAndIdentity() throws {
         for (name, side) in [("WalletCardBrush", 256), ("WalletCardGlyph", 176)] {
             let image = try XCTUnwrap(WalletCardAssets.image(name))
@@ -23,7 +23,6 @@ final class WalletLoomScreensTests: WalletUITestCase {
         XCTAssertNil(WalletCardAssets.image("WalletCardMissing"))
     }
 
-    @available(macOS 10.15, *)
     func testImportRecordHoldsNoRecoveryWordNorSuggestion() {
         var input = WalletImportState(words: ["abandon", "ability", "able"] + Array(repeating: "zoo", count: 9))
         input.suggestions = WalletWordSuggestions(index: 1, words: ["ability", "able"])
@@ -40,21 +39,21 @@ final class WalletLoomScreensTests: WalletUITestCase {
         XCTAssertEqual(words, ["mnemonic", "mnemonic", "unknown"] + Array(repeating: "mnemonic", count: 9))
     }
 
-    @available(macOS 10.15, *)
     func testRevealWordsSourceSetsAndClearsTheSecretTextsOfTheHostingView() throws {
         WalletLoomScreens.register()
         let document = try XCTUnwrap(LoomScreenRegistry.entry("wallet.words")).source.bundledDocument()
         let libraries = LoomLibraries.secretTexts(["abandon", "ability"], prefix: "wallet.word.")
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = LoomTelegramLibraries.registry().merged(with: libraries)
-        let view = LoomView(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 360, height: 600), trust: .app)
+        let view = LoomPlatformView.openPage(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 360, height: 600), trust: .app)
         view.updateNow()
         func word(_ index: Int) -> Element? {
             view.elements(where: { $0.style.secretText == "wallet.word.\(index)" }).first
         }
         func shown(_ index: Int) -> String? {
             #if os(macOS) && !LOOM_PORTABLE
-            return word(index).flatMap(view.textBox).map { $0.string as String }
+            guard let page = view as? LoomMacPageView, let element = word(index) else { return nil }
+            return page.text.box(element, maxWidth: element.frame.width).string as String
             #else
             return (word(index)?.textLayout as? TextBox).map { $0.string as String }
             #endif
@@ -69,14 +68,13 @@ final class WalletLoomScreensTests: WalletUITestCase {
         XCTAssertEqual(shown(1), "")
     }
 
-    @available(macOS 10.15, *)
     func testAuthorizeNextButtonIsVerticallyCenteredWithMarginNotPadding() throws {
         WalletLoomScreens.register()
         let document = try XCTUnwrap(LoomScreenRegistry.entry("wallet.authorize")).source.bundledDocument()
         let libraries = LoomLibraries(LoomTelegramLibraries.declarations)
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = libraries
-        let view = LoomView(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 300, height: 168), trust: .app)
+        let view = LoomPlatformView.openPage(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 300, height: 168), trust: .app)
         view.runtime.set("touchId", .bool(true))
         view.updateNow()
         let next = try XCTUnwrap(view.pageRect(id: "next")), touch = try XCTUnwrap(view.pageRect(id: "useTouchId"))
@@ -86,7 +84,6 @@ final class WalletLoomScreensTests: WalletUITestCase {
         XCTAssertEqual(next.height, 26, accuracy: 0.5)
     }
 
-    @available(macOS 10.15, *)
     func testTonConnectAllocatesUniqueImageRevisions() {
         let iconA = WalletApproval.allocateIconVersion()
         let iconB = WalletApproval.allocateIconVersion()

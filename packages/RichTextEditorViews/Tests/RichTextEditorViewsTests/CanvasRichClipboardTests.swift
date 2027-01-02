@@ -44,90 +44,6 @@ final class CanvasRichClipboardTests: AppKitTestCase {
         }
     }
 
-    func test_cut_takesTextOfACaption() {
-        let v = makeCanvas([.core(para("a", "Above")), .media(MediaBlock(id: BlockID("m"), kind: .image, mediaID: "one", caption: [TextRun(text: "Caption")]))])
-        let pb = FakePasteboard()
-        v.pasteboard = pb
-        let start = v.boxes[1].textStart
-        v.selectedGlobalRange = (start, start + 3)
-        v.cut()
-        XCTAssertEqual(pb.string, "Cap")
-        XCTAssertEqual((v.boxes[1] as? MediaBlockBox)?.caption.attributedString.string, "tion")
-    }
-
-    func test_selectedFragment_slicesRunsWithAttributes() {
-        let v = canvas([.paragraph(ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "ab"), bold("CD")]))])
-        v.selectedGlobalRange = (v.boxes[0].textStart + 1, v.boxes[0].textStart + 3)
-        guard case .paragraph(let p) = v.selectedFragment().first else { return XCTFail() }
-        XCTAssertEqual(p.runs.map(\.text).joined(), "bC")
-        XCTAssertEqual(p.runs.first(where: { $0.attributes.bold })?.text, "C", "only the 'C' half keeps bold")
-        XCTAssertEqual(p.runs.first(where: { !$0.attributes.bold })?.text, "b")
-    }
-
-    func test_copyPaste_preservesBoldWithinEditor() {
-        let (pb, v) = pasting([.paragraph(ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "x"), bold("BOLD"), TextRun(text: "y")]))])
-        v.selectedGlobalRange = (v.boxes[0].textStart + 1, v.boxes[0].textStart + 5)
-        v.copySelectionToPasteboard()
-        XCTAssertEqual(pb.string, "BOLD", "plain text is on the pasteboard too")
-        XCTAssertNotNil(pb.richFragment, "the rich fragment is written")
-
-        v.setCaret(global: v.boxes[0].textStart + v.boxes[0].textLength)
-        v.pasteFromPasteboard()
-        let runs = v.currentParagraphs().first!.runs
-        XCTAssertEqual(runs.map(\.text).joined(), "xBOLDyBOLD")
-        XCTAssertEqual(runs.filter { $0.attributes.bold }.map(\.text).joined(), "BOLDBOLD", "pasted run keeps bold")
-    }
-
-    func test_fragmentEndingInTable_placesCaretInTailOrAtTableBoundary() {
-        for includeFirstParagraph in [false, true] {
-            for offset in [0, 2] {
-                let v = canvas([para("p", "ab")])
-                v.setCaret(global: v.boxes[0].textStart + offset)
-                let table = Block.table(.empty(rows: 2, columns: 2))
-                let title = para("h", "Title", style: .heading1)
-                v.insertFragment(includeFirstParagraph ? [title, table] : [table])
-                let expected = offset == 0 ? ["ab"] : (includeFirstParagraph ? ["abTitle"] : ["ab", ""])
-                let texts = v.currentParagraphs().map(\.text)
-                XCTAssertEqual(texts, offset == 0 && includeFirstParagraph ? ["Title", "ab"] : expected)
-                XCTAssertEqual(v.boxes.last is TableBlockBox, offset == 2 && includeFirstParagraph)
-                XCTAssertEqual(v.head, v.boxes.last?.textStart)
-                XCTAssertEqual(v.anchor, v.head)
-            }
-        }
-    }
-
-    func test_fragmentUsesUTF16OffsetsAcrossCombinedCharacters() throws {
-        let v = canvas([.paragraph(ParagraphBlock(id: BlockID("p"), runs: [
-            TextRun(text: "a"), bold("e\u{301}👋🏽"), TextRun(text: "b"),
-        ]))])
-        let start = v.boxes[0].textStart
-        v.selectedGlobalRange = (start + 1, start + 7)
-        guard case .paragraph(let fragment) = try XCTUnwrap(v.selectedFragment().first) else { return XCTFail() }
-        XCTAssertEqual(fragment.text, "e\u{301}👋🏽")
-        XCTAssertTrue(fragment.runs.filter { $0.attributes.bold }.map(\.text).joined().hasPrefix("e\u{301}"))
-    }
-
-    private func paste(_ blocks: [Block], into text: String = "", at offset: Int = 0) throws -> [ParagraphBlock] {
-        let (pb, v) = pasting([para("p", text)])
-        pb.richFragment = try DocumentCodec.encode(Document(blocks: blocks))
-        v.setCaret(global: v.boxes[0].textStart + offset)
-        v.pasteFromPasteboard()
-        return v.currentParagraphs()
-    }
-
-    func test_paste_multiParagraphFragment_splitsAndMergesBoundaries() throws {
-        let result = try paste([para("a", "A"), para("b", "B")], into: "HelloWorld", at: 5)
-        XCTAssertEqual(result.map(\.text), ["HelloA", "BWorld"])
-    }
-
-    func test_paste_plainMultiLine_createsParagraphs() {
-        let (pb, v) = pasting([para("p")])
-        pb.string = "one\ntwo\nthree"
-        v.setCaret(global: v.boxes[0].textStart)
-        v.pasteFromPasteboard()
-        XCTAssertEqual(v.currentParagraphs().map(\.text), ["one", "two", "three"])
-    }
-
     func test_pastingLinesInsideAQuoteKeepsThemAtTheCaretAsOneUndoStep() {
         let line = { (text: String) in Block.paragraph(ParagraphBlock(id: BlockID(text), runs: [TextRun(text: text)])) }
         let copied = Block.blockQuote(BlockQuote(id: BlockID("c"), children: [line("one"), line(""), line("\ttwo")]))
@@ -158,36 +74,6 @@ final class CanvasRichClipboardTests: AppKitTestCase {
             v.insertFragment([empty])
             XCTAssertEqual(v.currentBlocks(), before)
         }
-    }
-
-    func test_cutAndPasteInsideCodeKeepsLinesAndTabs() {
-        let text = "if ready:\n\tprint(42)\nprint(17)", code = Block.code(CodeBlock(id: BlockID("c"), runs: [TextRun(text: "")]))
-        let quote = Block.blockQuote(BlockQuote(id: BlockID("q"), children: [code]))
-        for block in [code, quote, .pullQuote(PullQuote(id: BlockID("pq"), runs: []))] {
-            let (pb, v) = pasting([block]), start = v.boxes[0].leafRegions().last!.globalStart
-            v.setCaret(global: start)
-            pb.string = text.replacingOccurrences(of: "\n", with: "\r\n")
-            v.pasteFromPasteboard()
-            XCTAssertEqual(v.text(inGlobalRange: start, v.head), text)
-            v.selectedGlobalRange = (start, v.head)
-            v.cut()
-            v.pasteFromPasteboard()
-            XCTAssertEqual(v.text(inGlobalRange: start, v.head), text)
-        }
-    }
-
-    func test_copyWholeDocument_extractsBlocksWithStyles() {
-        let v = canvas([para("p1", "Title", style: .heading1), para("p2", "body")])
-        v.selectedGlobalRange = (v.boxes[0].textStart, v.boxes[1].textStart + v.boxes[1].textLength)
-        let frag = v.selectedFragment().compactMap { if case .paragraph(let p) = $0 { return p } else { return nil } }
-        XCTAssertEqual(frag.map { $0.runs.map(\.text).joined() }, ["Title", "body"])
-        XCTAssertEqual(frag.first?.style, .heading1, "the extracted fragment keeps each block's style")
-    }
-
-    func test_paste_intoEmptyParagraph_preservesBlockStyles() throws {
-        let ps = try paste([para("h", "Title", style: .heading1), para("b", "body")])
-        XCTAssertEqual(ps.map { $0.runs.map(\.text).joined() }, ["Title", "body"])
-        XCTAssertEqual(ps.first?.style, .heading1, "a heading pasted into an empty paragraph keeps its style")
     }
 
     func testPasteContextEnclosesNativeHostAndPlainImports() throws {

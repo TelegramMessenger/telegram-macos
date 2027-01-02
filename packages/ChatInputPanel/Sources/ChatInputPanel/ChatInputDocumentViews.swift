@@ -4,11 +4,11 @@ import LoomApp
 import LoomUI
 
 public struct ChatComposerScene {
-    public let view: LoomView
+    public let view: any LoomPageView
     public let sources: ChatComposerSceneSources
     public let viewport: () -> NSRect
 
-    public init(view: LoomView, sources: ChatComposerSceneSources, viewport: @escaping () -> NSRect) {
+    public init(view: any LoomPageView, sources: ChatComposerSceneSources, viewport: @escaping () -> NSRect) {
         self.view = view
         self.sources = sources
         self.viewport = viewport
@@ -24,7 +24,7 @@ public final class ChatComposerSceneSources: LoomRoutedImages {
 
     public init(scene: LoomImageSource) { self.scene = scene }
 
-    public func media(_ element: any LoomMediaSlot) -> LoomNativeControl? { element.image == "composer:field" ? field : nil }
+    public func media(_ element: LoomMediaSlot) -> LoomNativeControl? { element.image == "composer:field" ? field : nil }
     public func perform(_ name: String, _ arguments: [Value]) -> Bool { host?.receive(name, arguments) == true }
 
     override public func route(_ name: String) -> (source: LoomImageSource, name: String)? {
@@ -42,22 +42,16 @@ private final class ChatInputDocumentScrollControl: LoomHostedControl, LoomHostF
 
 final class ChatInputDocumentTextControl: LoomHostedControl, LoomFocusProvider {
     let editor: InputEditingSession
-    let surface: LoomView
+    let surface: any LoomPageView
     var onSubmit: ((String) -> Void)?
     private var restoresFocus = false
 
     init?(editor: InputEditingSession) {
         let scrollControl = ChatInputDocumentScrollControl(editor.scrollView, opacity: true)
         guard let surface = editor.makeLoomSurface(nativeControl: scrollControl) else { return nil }
-        self.editor = editor
-        self.surface = surface
+        (self.editor, self.surface) = (editor, surface)
         super.init(surface)
         surface.passesThroughUnpainted = true
-        surface.keepsLayoutOnResize = true
-        #if os(macOS) && !LOOM_PORTABLE
-        surface.bypassesLoomParentResponder = true
-        #endif
-        surface.layer?.masksToBounds = true
         surface.onWindowWillChange = { [weak self] _ in
             guard let self, self.surface.hostWindow?.hasFocus(in: self.surface) == true else { return }
             self.restoresFocus = true

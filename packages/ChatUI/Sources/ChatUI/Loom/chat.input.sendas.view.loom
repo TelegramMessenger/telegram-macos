@@ -18,7 +18,8 @@ func sendAsPanel(old, update, now) {
     let selection = sendAsControl(peers, current, old.current)
     let change = ["avatar": selection.index < 0 ? "" : "peer:" + current, "side": update.side,
         "animated": update.animated, "animatesIn": update.animated && old.current != nil]
-    let next = selection.changed ? sendAsTransition(old, change, now)
+    let avatarChanged = update.peers != nil && current != nil && last(old.items).avatar != change.avatar
+    let next = selection.changed || avatarChanged ? sendAsTransition(old, change, now)
         : ["items": filter(old.items, item => item.key != update.remove), "key": old.key ?? 0]
     return [...next, "w": old.w, "h": old.h, "d": 0.3, "current": current, "peers": peers,
         "label": current == nil ? l10n("Chat.SendAs.Header") : selection.label, "off": update.off ?? old.off,

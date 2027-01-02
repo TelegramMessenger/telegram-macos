@@ -200,3 +200,91 @@ fn nested_lists_keep_media_order_and_original_numbers() {
         assert_eq!(&page.bytes[caption.as_ref().unwrap().text.clone()], value);
     }
 }
+
+fn concat(parts: &[Vec<u8>]) -> Vec<u8> {
+    let mut body = vec![b'+'];
+    body.extend((parts.len() as u32).to_le_bytes());
+    for part in parts {
+        body.extend(part);
+    }
+    body
+}
+
+fn plain(text: &str) -> Vec<u8> {
+    let mut body = vec![b't'];
+    body.extend(record(text.as_bytes()));
+    body
+}
+
+fn wrapped(tag: u8, inner: Vec<u8>) -> Vec<u8> {
+    let mut body = vec![tag];
+    body.extend(inner);
+    body
+}
+
+fn paragraph(inline: Vec<u8>) -> Vec<u8> {
+    let mut body = vec![1, 1, 0, 0, 0, b'P'];
+    body.extend(inline);
+    body
+}
+
+#[test]
+fn raised_and_lowered_digits_stay_raised_and_lowered_in_rich_text() {
+    let cases = [
+        (concat(&[plain("10"), wrapped(b'p', plain("6"))]), "<p>10<sup>6</sup></p>\n", "10⁶"),
+        (
+            concat(&[plain("H"), wrapped(b'd', plain("2")), plain("O")]),
+            "<p>H<sub>2</sub>O</p>\n",
+            "H₂O",
+        ),
+        (wrapped(b'p', plain("(n+1)")), "<p><sup>(n+1)</sup></p>\n", "⁽ⁿ⁺¹⁾"),
+        (wrapped(b'd', plain("x1")), "<p><sub>x1</sub></p>\n", "x1"),
+        (wrapped(b'p', plain("TM")), "<p><sup>TM</sup></p>\n", "TM"),
+        (wrapped(b'p', wrapped(b'd', plain("2"))), "<p><sup><sub>2</sub></sup></p>\n", "₂"),
+    ];
+    for (inline, expected_html, expected_text) in cases {
+        let body = paragraph(inline);
+        let (html, text) = single_rich_body(&body).unwrap();
+        assert_eq!(html, expected_html);
+        assert_eq!(text, expected_text);
+        let page = rich_bodies(&record(&body)).unwrap();
+        let ranges = page.messages[0].as_ref().unwrap();
+        assert_eq!(&page.bytes[ranges.html.clone()], expected_html.as_bytes());
+        assert_eq!(&page.bytes[ranges.text.clone()], expected_text.as_bytes());
+    }
+}
+
+#[test]
+fn ordered_lists_keep_their_own_numbers() {
+    let list = |is_ordered: bool, items: &[Vec<u8>]| {
+        let mut body = vec![1, 1, 0, 0, 0, b'L', u8::from(is_ordered)];
+        body.extend((items.len() as u32).to_le_bytes());
+        body.extend(items.concat());
+        single_rich_body(&body).unwrap().0
+    };
+    let item = |kind: u8, number: &str, mark: u8, content: Vec<u8>| {
+        [vec![kind], record(number.as_bytes()), vec![mark], content].concat()
+    };
+    let blocks = item(2, "6", 0, paragraph(plain("B"))[1..].to_vec());
+    assert_eq!(
+        list(true, &[item(1, "5", 0, plain("A")), blocks]),
+        "<ol>\n<li value=\"5\">A</li>\n<li value=\"6\"><p>B</p>\n</li>\n</ol>\n"
+    );
+    assert_eq!(
+        list(true, &[item(1, "", 0, plain("A")), item(1, "b", 2, plain("B"))]),
+        "<ol>\n<li>A</li>\n<li>&#9745; B</li>\n</ol>\n"
+    );
+    assert_eq!(list(false, &[item(1, "5", 0, plain("A"))]), "<ul>\n<li>A</li>\n</ul>\n");
+}
+
+#[test]
+fn auto_detected_links_without_a_scheme_get_one() {
+    for (text, target) in [
+        ("example.com/x", "http://example.com/x"),
+        ("example.com:8080/x", "http://example.com:8080/x"),
+        ("https://t.me/a", "https://t.me/a"),
+    ] {
+        let (html, _) = single_rich_body(&paragraph(wrapped(b'L', plain(text)))).unwrap();
+        assert_eq!(html, format!("<p><a href=\"{target}\">{text}</a></p>\n"));
+    }
+}

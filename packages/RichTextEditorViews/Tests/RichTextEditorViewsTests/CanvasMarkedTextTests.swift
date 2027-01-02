@@ -22,7 +22,7 @@ final class CanvasMarkedTextTests: AppKitTestCase {
     }
 
     private func text(_ view: DocumentCanvasSession) -> String {
-        view.text(inGlobalRange: 0, view.documentSizeValue)
+        view.text(inGlobalRange: 0, view.documentSize)
     }
 
     private func mark(_ string: String, in view: DocumentCanvasSession, selection: NSRange? = nil, replacement: NSRange? = nil) {
@@ -86,8 +86,8 @@ final class CanvasMarkedTextTests: AppKitTestCase {
     func testChangedAppearanceRecolorsTheDraftWithoutMovingTheSelection() {
         let (view, start) = selected("ab", from: 2, to: 0)
         view.editorAppearance = EditorAppearance { $0.defaultForeground = .purple }
-        let text = view.boxes[0].textLayout.attributedString
-        XCTAssertEqual(PlatformColor.attribute(text.attribute(.foregroundColor, at: 0, effectiveRange: nil)), .purple)
+        let text = view.boxes[0].textLayout?.attributedString
+        XCTAssertEqual(PlatformColor.attribute(text?.attribute(.foregroundColor, at: 0, effectiveRange: nil)), .purple)
         XCTAssertEqual(view.anchor, start + 2)
         XCTAssertEqual(view.head, start)
     }
@@ -108,7 +108,7 @@ final class CanvasMarkedTextTests: AppKitTestCase {
         XCTAssertEqual(view.view.selectedRange(), NSRange(location: start + 2, length: 0))
         XCTAssertFalse(view.hasMarkedText())
         let paragraph = view.boxes[0] as! BlockBox
-        XCTAssertEqual(PlatformColor.attribute(paragraph.textLayout.attributedString.attribute(.foregroundColor, at: 1, effectiveRange: nil)), .purple)
+        XCTAssertEqual(PlatformColor.attribute(paragraph.layout.attributedString.attribute(.foregroundColor, at: 1, effectiveRange: nil)), .purple)
         XCTAssertEqual(paragraph.currentParagraph().runs.first { $0.text == "你好" }?.attributes.bold, true)
     }
 
@@ -122,7 +122,7 @@ final class CanvasMarkedTextTests: AppKitTestCase {
         XCTAssertEqual(view.anchor, start + 4)
         XCTAssertEqual(view.head, start + 1)
         XCTAssertFalse(view.hasMarkedText())
-        XCTAssertEqual(PlatformColor.attribute(view.boxes[0].textLayout.attributedString.attribute(.foregroundColor, at: 1, effectiveRange: nil)), .purple)
+        XCTAssertEqual(PlatformColor.attribute(view.boxes[0].textLayout?.attributedString.attribute(.foregroundColor, at: 1, effectiveRange: nil)), .purple)
     }
 
     func testDeleteCommandEndsComposition() {

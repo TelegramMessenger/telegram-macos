@@ -145,3 +145,23 @@ fn film_sizes_keep_their_bytes() {
         check(&mut random, 2, (320, 240), shown, (100, 60));
     }
 }
+
+#[test]
+fn alpha_thumbnail_turns_and_preserves_pixels_and_size() {
+    let format = Format::VideoRangeAlpha;
+    let bytes: Vec<_> = (0..format.byte_count(6, 4).unwrap()).map(|i| (i * 37 % 256) as u8).collect();
+    let frame = Frame::new(format, 6, 4, &bytes, Color { matrix: 2, primaries: 1, transfer: 1 }).unwrap();
+    let color = pixels::Color { matrix: 2, primaries: 1, transfer: 1 };
+    let source = pixels::Frame::new(pixels::Format::VideoRangeAlpha, 6, 4, &bytes, color).unwrap();
+    for (turns, &matrix) in STRAIGHT_AND_TURNED[..4].iter().enumerate() {
+        let shown = Shown { width: 3, height: 4, sample_aspect_ratio: 2.0, matrix: Some(matrix) };
+        let picture = thumbnail(&frame, &shown, 6.0, 6.0).unwrap();
+        let mut expected = [0; 6 * 4 * 4];
+        assert!(source.turned_bgra_into(pixels::Turn::from_quarters(turns as i64), true, 1, &mut expected));
+        assert_eq!(picture.bgra, expected, "turns {turns}");
+        let (width, height) = if turns % 2 == 0 { (6, 4) } else { (4, 6) };
+        assert_eq!((picture.source_width, picture.source_height), (width as f64, height as f64));
+        let small = thumbnail(&frame, &shown, 3.0, 3.0).unwrap();
+        assert_eq!((small.width, small.height), (width / 2, height / 2));
+    }
+}

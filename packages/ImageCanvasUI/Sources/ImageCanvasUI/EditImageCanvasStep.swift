@@ -53,7 +53,6 @@ struct EditImageCanvasPage: Equatable {
     var canRedo = false
     var canClear = false
     var selectedEntityId: Int64?
-    var selectedKind: Int?
     var editingEntityId: Int64?
     var zoom: CGFloat = 1
     var frame = CGRect.zero
@@ -62,7 +61,6 @@ struct EditImageCanvasPage: Equatable {
     var size: CGFloat?
     var drawType = 1
     var vectorType = 0
-    var text: [Int]?
     var sizePreview: CGFloat = 0
     var snapX = false
     var snapY = false
@@ -116,7 +114,7 @@ struct EditImageCanvasWords {
     mutating func add(_ entity: EditImageCanvasEntity, payload: UInt64, measured: CGSize) {
         add(id: entity.id)
         words.append(payload)
-        add(entity.content.kind)
+        add(entity.content.kind.index)
         add(entity.position)
         add(entity.scale, entity.rotation)
         add(entity.mirrored)
@@ -164,17 +162,17 @@ extension EditImageCanvasEntity {
 }
 
 extension EditImageCanvasEntity.Content {
-    var kind: Int {
+    var kind: (index: Int, name: String) {
         switch self {
-        case .text: return 0
-        case .sticker: return 1
-        case .location: return 2
-        case .link: return 3
-        case .reaction: return 4
-        case .weather: return 5
-        case .shape: return 6
-        case .bubble: return 7
-        case .vector: return 8
+        case .text: return (0, "text")
+        case .sticker: return (1, "sticker")
+        case .location: return (2, "location")
+        case .link: return (3, "link")
+        case .reaction: return (4, "reaction")
+        case .weather: return (5, "weather")
+        case .shape: return (6, "shape")
+        case .bubble: return (7, "bubble")
+        case .vector: return (8, "vector")
         }
     }
 }
@@ -218,9 +216,10 @@ struct EditImageCanvasAnswer {
         page.tools = (0 ..< 6).map { _ in EditImageCanvasPage.Tool(color: color(), size: number()) }
         let bits = word()
         (page.canUndo, page.canRedo, page.canClear) = (bits & 1 != 0, bits & 2 != 0, bits & 4 != 0)
-        let selected = id(), kind = word(), editing = id()
+        let selected = id()
+        index += 1
+        let editing = id()
         page.selectedEntityId = bits & 16 != 0 ? selected : nil
-        page.selectedKind = bits & 16 != 0 ? Int(truncatingIfNeeded: kind) : nil
         page.editingEntityId = bits & 8 != 0 ? editing : nil
         page.zoom = number()
         page.frame = CGRect(origin: point(), size: size())
@@ -229,8 +228,7 @@ struct EditImageCanvasAnswer {
         let hasSize = flag(), value = number()
         page.size = hasSize ? value : nil
         (page.drawType, page.vectorType) = (int(), int())
-        let text = [int(), int(), int()]
-        page.text = text[0] < 0 ? nil : text
+        index += 3
         page.sizePreview = number()
         let marks = word(), guide = number()
         (page.snapX, page.snapY, page.guide) = (marks & 1 != 0, marks & 2 != 0, marks & 4 != 0 ? guide : nil)

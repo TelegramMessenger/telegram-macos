@@ -1,6 +1,6 @@
 use super::style::{BOLD, ITALIC, PREFORMATTED, PRE_LINE, STRIKETHROUGH, UNDERLINE};
 
-const LONGEST_KNOWN_NAME: usize = 10;
+const LONGEST_KNOWN_NAME: usize = 14;
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(super) enum Element {
@@ -135,8 +135,8 @@ pub(super) fn kind(name: &[u8]) -> Kind {
         b"hr" => (Hr, BLOCK | VOID, plain),
         b"h1" | b"h2" | b"h3" | b"h4" | b"h5" | b"h6" => (Other, BLOCK | HEADING, plain),
         b"article" | b"aside" | b"blockquote" | b"center" | b"details" | b"dialog" | b"dl" | b"fieldset"
-        | b"figcaption" | b"figure" | b"footer" | b"form" | b"header" | b"main" | b"nav" | b"section"
-        | b"summary" => (Other, BLOCK, plain),
+        | b"figcaption" | b"figure" | b"footer" | b"form" | b"header" | b"legend" | b"main" | b"nav"
+        | b"section" | b"summary" => (Other, BLOCK, plain),
         b"dir" | b"menu" => (Other, BLOCK | CONTAINER, plain),
         b"ol" => (Ol, BLOCK | CONTAINER, plain),
         b"ul" => (Ul, BLOCK | CONTAINER, plain),
@@ -161,7 +161,10 @@ pub(super) fn kind(name: &[u8]) -> Kind {
         b"script" | b"style" | b"noscript" | b"template" | b"title" => (Other, HIDDEN | IN_HEAD, plain),
         b"iframe" | b"object" | b"svg" | b"canvas" | b"video" | b"audio" => (Other, HIDDEN, plain),
         b"embed" => (Other, HIDDEN | VOID, plain),
+        b"annotation" | b"annotation-xml" => (Other, HIDDEN, plain),
+        b"rp" | b"datalist" => (Other, HIDDEN, plain),
         b"link" | b"meta" | b"base" => (Other, DROPPED | IN_HEAD, plain),
+        b"en-todo" => (Other, DROPPED, plain),
         b"img" | b"image" | b"source" | b"track" | b"input" | b"frame" | b"frameset" | b"applet" | b"param"
         | b"area" | b"map" | b"picture" | b"portal" => (Other, DROPPED, plain),
         b"basefont" | b"bgsound" => (Other, IN_HEAD, plain),

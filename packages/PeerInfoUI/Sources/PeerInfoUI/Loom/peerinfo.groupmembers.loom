@@ -14,9 +14,9 @@ meta priority = "medium"
 
 state source = ""
 state data = ["rows": [], "editing": false, "radius": 0] from peers.memberList(source)
-state basicMembers = []
-state channelSource = []
-state channelMembers = []
+state sourceRows = []
+state orderedAsGroup = false
+state orderedMembers = []
 state memberStyles = []
 state expanded = false
 state visible = []
@@ -27,11 +27,10 @@ state storyLoadingShown = ""
 let collapsedCount = 50
 
 func collapsed() = !expanded && (data.memberCount ?? 0) > 100
-func members() = data.basicGroup ? basicMembers : channelMembers
-func shown() = collapsed() ? slice(members(), 0, collapsedCount) : members()
+func shown() = collapsed() ? slice(orderedMembers, 0, collapsedCount) : orderedMembers
 func more() = collapsed() && (data.isAdmin || !data.membersHidden)
 func cardRadius() = data.radius ?? (data.plainBackground ? 0 : 20)
-func member(id) = find(members(), row => row.id == id)
+func member(id) = find(orderedMembers, row => row.id == id)
 
 component RankLabel(text, tint, pill) {
     if pill {
@@ -210,22 +209,20 @@ on viewportChanged(offset, height, topInset) {
 on change(name) {
     if name == "data" {
         memberStyles = [["opacity": 1, "titleColor": data.text], ["opacity": 0.8, "titleColor": data.secondary]]
-        if data.basicGroup {
-            basicMembers = orderBasicMembers(data.rows)
-        } else if data.rows != channelSource {
-            channelSource = data.rows
-            channelMembers = sortBy(data.rows, row => channelMemberOrder(row))
+        if data.basicGroup != orderedAsGroup || data.rows != sourceRows {
+            orderedAsGroup = data.basicGroup
+            sourceRows = data.rows
+            orderedMembers = data.basicGroup ? orderBasicMembers(data.rows) : sortBy(data.rows, row => channelMemberOrder(row))
         }
         emit("updateVisible")
     }
 }
 
 on updateVisible() {
-    if visibleStart < visibleEnd {
-        let rows = collapsed() ? slice(members(), visibleStart, min(visibleEnd, collapsedCount)) : slice(members(), visibleStart, visibleEnd)
-        visible = map(rows, "id")
-    } else {
-        visible = []
+    let end = collapsed() ? min(visibleEnd, collapsedCount) : visibleEnd
+    let ids = visibleStart < end ? map(slice(orderedMembers, visibleStart, end), "id") : []
+    if ids != visible {
+        visible = ids
+        peers.refreshMemberStories(source, ids)
     }
-    peers.refreshMemberStories(source, visible)
 }

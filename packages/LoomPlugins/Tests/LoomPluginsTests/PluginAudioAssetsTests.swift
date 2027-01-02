@@ -155,7 +155,7 @@ final class PluginAudioAssetsTests: XCTestCase {
         }
         struct Failure: Error {}
         XCTAssertThrowsError(try LoomPluginPackage(files: files(), compile: compile, decodeAudio: { _, _, _ in throw Failure() })) {
-            XCTAssertEqual($0 as? LoomPluginError, .invalid("Sound assets/jump.wav could not be decoded"))
+            XCTAssertEqual($0 as? LoomPluginError, .invalid("Sound assets/jump.wav could not be decoded (AAC and Apple Lossless must be mono or stereo)"))
         }
     }
 

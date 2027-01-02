@@ -46,7 +46,7 @@ public struct PreparedUILocalization {
     }
 
     public func apply() {
-        languageObservers.publish { _ in TelegramLocalization(primaryLanguage: primaryLanguage, secondaryLanguage: secondaryLanguage, localizedName: settings.primaryComponent.localizedName) }
+        publishLanguage { _ in TelegramLocalization(primaryLanguage: primaryLanguage, secondaryLanguage: secondaryLanguage, localizedName: settings.primaryComponent.localizedName) }
     }
 }
 
@@ -140,18 +140,24 @@ public func translate(
     ) ?? "UndefinedKey"
 
     let capture = LocalizedArguments.active
-    let result = applyArguments(format, args, capture: capture)
+    let result = applyArguments(capture?.template(format) ?? format, args, capture: capture)
     capture?.remember(result)
     return result
 }
 
 public final class LocalizedTextRecorder {
     let value: String
+    let dropsMarks: Bool
     var range: NSRange?
     private var entries: [(text: String, range: NSRange)] = []
 
-    public init(value: String) {
+    public init(value: String, dropsMarks: Bool = false) {
         self.value = value
+        self.dropsMarks = dropsMarks
+    }
+
+    func template(_ format: String) -> String {
+        dropsMarks && format.utf8.contains(UInt8(ascii: "*")) ? format.replacingOccurrences(of: "**", with: "") : format
     }
 
     func remember(_ text: String) {
@@ -186,6 +192,11 @@ public final class LocalizedTextRecorder {
 }
 
 public enum LocalizedArguments {
+    public static func withoutMarks<T>(_ body: () -> T) -> T {
+        let recorder = LocalizedTextRecorder(value: "", dropsMarks: true)
+        return withExtendedLifetime(recorder) { record(recorder, body) }
+    }
+
     #if os(Windows)
     @TaskLocal static var active: LocalizedTextRecorder?
 
@@ -368,26 +379,6 @@ private func resolveFormat(
     return _LocalizedStringFor(key, asciiHash: asciiHash, primary: primary, secondary: secondary)
 }
 
-private let argumentRegex = try! NSRegularExpression(pattern: "(%(((\\d+)\\$)?)([0-9])%(((\\d+)\\$)?)([@df]))|(%(((\\d+)\\$)?)([@df]))", options: [])
-
-internal func scanArgumentRanges(_ value: String) -> [(Int, NSRange, Int)] {
-    var result: [(Int, NSRange, Int)] = []
-    let string = value as NSString
-    let matches = argumentRegex.matches(in: string as String, options: [], range: NSRange(location: 0, length: string.length))
-    result.reserveCapacity(matches.count)
-    var index = 0
-    for match in matches {
-        let range = match.range(at: 0)
-        var valueIndex = index
-        if range.length >= 4, let index = Int(string.substring(with: NSMakeRange(range.location + 1, range.length - 3))) {
-            valueIndex = index
-        }
-        result.append((index, range, valueIndex))
-        index += 1
-    }
-    return result
-}
-
 public final class TelegramLocalization : ValueEquatable {
     
     
@@ -433,62 +424,22 @@ public var appCurrentLanguage: TelegramLocalization {
     return currentLanguage.with { $0 }
 }
 
-private final class LanguageObservers {
-    private let lock = NSLock()
-    private let subscribers = Bag<Subscriber<TelegramLocalization, NoError>>()
-    private var revision = 0
-    private var lastDeliveredOnMain = 0
-
-    init() {
-        _ = NotificationCenter.default.addObserver(forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: nil) { [self] _ in
-            DispatchQueue.main.async { [self] in
-                publish { TelegramLocalization(primaryLanguage: $0.primaryLanguage, secondaryLanguage: $0.secondaryLanguage, localizedName: $0.localizedName) }
-            }
-        }
-    }
-
-    func publish(_ next: (TelegramLocalization) -> TelegramLocalization) {
-        lock.lock()
+private func publishLanguage(_ next: (TelegramLocalization) -> TelegramLocalization) {
+    languageObservers.publish { _ in
         let language = next(appCurrentLanguage)
-        let previous = currentLanguage.swap(language)
-        revision += 1
-        let revision = self.revision
-        let targets = subscribers.copyItems()
-        lock.unlock()
-        withExtendedLifetime(previous) {}
-
-        guard !targets.isEmpty else { return }
-        Queue.mainQueue().async { [self] in
-            guard revision > lastDeliveredOnMain else { return }
-            lastDeliveredOnMain = revision
-            for target in targets {
-                guard lastDeliveredOnMain == revision else { return }
-                target.putNext(language)
-            }
-        }
-    }
-
-    func subscribe(_ subscriber: Subscriber<TelegramLocalization, NoError>) -> Disposable {
-        lock.lock()
-        let current = appCurrentLanguage
-        let revision = self.revision
-        let index = subscribers.add(subscriber)
-        lock.unlock()
-
-        Queue.mainQueue().async { [self] in
-            if revision >= lastDeliveredOnMain {
-                subscriber.putNext(current)
-            }
-        }
-        return ActionDisposable { [self] in
-            lock.lock()
-            subscribers.remove(index)
-            lock.unlock()
-        }
+        _ = currentLanguage.swap(language)
+        return language
     }
 }
 
-private let languageObservers = LanguageObservers()
+private let languageObservers: LatestValue<TelegramLocalization> = {
+    _ = NotificationCenter.default.addObserver(forName: NSLocale.currentLocaleDidChangeNotification, object: nil, queue: nil) { _ in
+        DispatchQueue.main.async {
+            publishLanguage { TelegramLocalization(primaryLanguage: $0.primaryLanguage, secondaryLanguage: $0.secondaryLanguage, localizedName: $0.localizedName) }
+        }
+    }
+    return LatestValue(appCurrentLanguage)
+}()
 private let languageUpdates = Signal<TelegramLocalization, NoError>(languageObservers.subscribe)
 
 public var languageSignal:Signal<TelegramLocalization, NoError> {
@@ -669,7 +620,8 @@ public func _NSLocalizedString(_ key: String) -> String {
            value != key { return value }
         return resolveEnglish(key)
     }
-    return _LocalizedStringFor(key, primary: language.primaryLanguage, secondary: language.secondaryLanguage) ?? key
+    let text = _LocalizedStringFor(key, primary: language.primaryLanguage, secondary: language.secondaryLanguage) ?? key
+    return LocalizedArguments.active?.template(text) ?? text
 }
 
 public func NativeLocalization(_ key: String) -> String {

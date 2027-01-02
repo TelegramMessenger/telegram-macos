@@ -114,7 +114,7 @@ final class ThemeInkBackend: LoomInkBackend {
         private mutating func drawPicture(_ style: ElementStyle, in frame: CGRect) {
             guard let picture = theme.images?(style.image) else { return }
             let size = CGSize(width: picture.width, height: picture.height)
-            let frame = LoomImagePlacement(style.contentMode) == .fit || style.fit ? LoomImagePlacement.fit.rect(of: size, in: frame) : frame
+            let frame = LoomImagePlacement(style.contentMode) == .fit ? LoomImagePlacement.fit.rect(of: size, in: frame) : frame
             let tint = theme.colorOrNil(style.tint).map(premultiplied)
             for index in pixels.indices {
                 let (x, y) = place(index, in: frame)

@@ -166,12 +166,12 @@ enum DevInspector {
         if hiddenChatOnScreen() { throw DevInspectorError.hiddenChat }
     }
 
-    static func recordingView(_ id: String) throws -> LoomView? {
+    static func recordingView(_ id: String) throws -> (any LoomPageView)? {
         try refuseHidden()
         guard DeveloperLoomTools.recordingEnabled, UserDefaults.standard.bool(forKey: enabledKey),
               appDelegate?.lock?.state.isLocked == false,
               context != nil else { return nil }
-        return LoomScreenController.visible.first(where: { $0.screenId == id })?.loomView
+        return LoomScreenController.visible.first(where: { $0.screenId == id })?.platformView
     }
 
     private static func screens() -> [String: Any] {
@@ -208,7 +208,7 @@ enum DevInspector {
         }
         let screens = views.map { DevInspectorTree.loom($0, screen: ids[ObjectIdentifier($0)], depth: depth, limit: limit, element: request.string("element"), question: request.string("question"), tokens: request.int("tokens") ?? 8000) }
         var out: [String: Any] = ["window": describe(window), "loom": screens]
-        if stressEnabled, let view = views.compactMap({ $0 as? LoomView }).last(where: { $0.enclosingChatHistoryModel != nil && $0.firstScroll() != nil }) {
+        if stressEnabled, let view = views.last(where: { $0.enclosingChatHistoryModel != nil && $0.pageScroll != nil }) {
             out["offset"] = view.enclosingChatHistoryModel?.documentOffset.y
             out["dark"] = view.theme.isDark
             if case let .record(flights)? = view.value(of: "flights") {
@@ -593,89 +593,29 @@ private final class DevInspectorFling {
 }
 
 private final class DevInspectorScrollSampler {
-    private let stress: Bool
     private let frames: URL?
     private let frameWriter = DispatchQueue(label: "stress.frames")
     private let frameCapacity = DispatchSemaphore(value: 3)
     private let resize: Bool
     private var typing = 0
     private var originalSize: CGSize?
-    private weak var view: LoomView?
-    private weak var scroll: (any LoomScrollMetrics)?
-    private weak var content: CALayer?
-    private weak var root: CALayer?
-    private let probe: String?
-    private var ids: [ObjectIdentifier: Int] = [:]
-    private var probes: [CALayer] = []
-    private var probedAt: CFTimeInterval = 0
-    private var presented: CALayer?
+    private weak var view: (any LoomPageView)?
     private(set) var samples: [[Any]] = []
-    private(set) var viewport: [Double] = []
+    let viewport: [Double]
 
     init?(window: NSWindow, location: NSPoint, probe: String?) {
         guard let contentView = window.contentView else { return nil }
         let environment = ProcessInfo.processInfo.environment
-        stress = DevInspector.stressEnabled && probe?.hasPrefix("stress-") == true
-        let views = DevInspectorTree.loomViews(in: contentView).compactMap { $0 as? LoomView }.filter { $0.convert($0.bounds, to: nil).contains(location) }
-        let scrolling = views.last { $0.firstScroll() != nil }
-        let history = stress ? views.last { $0.enclosingChatHistoryModel != nil && $0.firstScroll() != nil } : nil
-        guard let view = history ?? scrolling else { return nil }
-        let scroll = view.firstScroll()
-        let content = scroll.flatMap { view.scrollContentLayers(of: $0).first }
-        guard content != nil || stress && LoomHeadless.enabled else { return nil }
+        guard DevInspector.stressEnabled, LoomHeadless.enabled, probe?.hasPrefix("stress-") == true,
+              let view = DevInspectorTree.loomViews(in: contentView).last(where: {
+                  $0.convert($0.bounds, to: nil).contains(location) && $0.enclosingChatHistoryModel != nil && $0.pageScroll != nil
+              }) else { return nil }
         self.view = view
-        self.scroll = scroll
-        self.content = content
-        self.root = contentView.layer
-        self.probe = stress ? nil : probe
-        resize = stress && probe == "stress-resize"
-        if stress && probe == "stress-input" { typing = 5 }
-        frames = stress ? environment["TG_OFFLINE_SEED_STRESS_FRAMES"].map { URL(fileURLWithPath: $0, isDirectory: true) } : nil
-        if let frame = DevInspectorScrollSampler.frame(content?.superlayer) {
-            viewport = [frame.minX, frame.minY, frame.width, frame.height].map { Double($0) }
-        }
-    }
-
-    private static func frame(_ layer: CALayer?) -> CGRect? {
-        guard let p = layer?.presentation() else { return nil }
-        return p.convert(p.bounds, to: nil)
-    }
-
-    private static func rounded(_ value: CGFloat) -> Double { (Double(value) * 10).rounded() / 10 }
-
-    private func id(_ layer: CALayer) -> Int {
-        let key = ObjectIdentifier(layer)
-        if let known = ids[key] { return known }
-        let next = ids.count + 1
-        ids[key] = next
-        return next
-    }
-
-    private func refreshProbes(_ probe: String) {
-        let names = probe.split(separator: ",").map(String.init).filter { !$0.isEmpty }
-        func matches(_ layer: CALayer) -> Bool {
-            let own = NSStringFromClass(type(of: layer))
-            let owner = layer.delegate.map { String(describing: type(of: $0)) } ?? ""
-            return names.contains { own.contains($0) || owner.contains($0) }
-        }
-        var found: [CALayer] = []
-        var queue: [CALayer] = root.map { [$0] } ?? []
-        var visited = 0
-        while let layer = queue.popLast(), visited < 8000 {
-            visited += 1
-            if matches(layer) { found.append(layer) }
-            queue.append(contentsOf: layer.sublayers ?? [])
-        }
-        probes = found
-    }
-
-    private func scrolls(_ layer: CALayer) -> Bool {
-        var node = layer.superlayer
-        while let current = node {
-            if current === content { return true }
-            node = current.superlayer
-        }
-        return false
+        resize = probe == "stress-resize"
+        if probe == "stress-input" { typing = 5 }
+        frames = environment["TG_OFFLINE_SEED_STRESS_FRAMES"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+        let frame = DevInspectorTree.windowRect(view.bounds, in: view)
+        viewport = [frame.minX, frame.minY, frame.width, frame.height].map { Double($0) }
     }
 
     var captureStep: Double? {
@@ -697,7 +637,6 @@ private final class DevInspectorScrollSampler {
         guard let view, let window = view.window, let history = view.enclosingChatHistoryModel else { return [:] }
         let origin = DevInspectorTree.windowRect(view.bounds, in: view)
         let top = origin.minY + window.frame.height - (window.contentView?.bounds.height ?? window.frame.height)
-        let counters = view.renderCounters
         var tiles: [[Any]] = []
         let rows: [[Any]] = history.visibleItems().compactMap { item, y, _ in
             guard let row = item as? any ChatHistoryMessageRow, let message = row.firstMessage else { return nil }
@@ -712,8 +651,7 @@ private final class DevInspectorScrollSampler {
         var result: [String: Any] = [
             "bounds": [origin.minX, top, origin.width, origin.height, window.frame.width, window.frame.height],
             "rows": rows, "headless": LoomHeadless.enabled, "offset": history.documentOffset.y,
-            "loom": ["renders": view.renderPasses, "layout": view.layoutMeasures, "walked": counters.walked, "painted": counters.painted,
-                     "motion": counters.motionPainted, "moved": counters.moved, "flat": counters.flatPainted, "text": counters.textRasterized]
+            "loom": ["renders": view.renderPasses]
         ]
         if let frames, let image = DevInspector.capture(window) {
             let name = "\(Int64(now * 1000000)).jpg"
@@ -745,38 +683,9 @@ private final class DevInspectorScrollSampler {
 
     func sample(at now: CFTimeInterval) {
         let time = ((now - LoomTraceClock.origin) * 10000).rounded() / 10000
-        if stress, LoomHeadless.enabled, let view, let history = view.enclosingChatHistoryModel {
-            let offset = history.documentOffset.y
-            samples.append([time, offset, offset, history.documentHeight, [], [], 0, view.frameClockDivisor, stressFrame(now)])
-            return
-        }
-        guard let content, let scroll, let view = DevInspectorScrollSampler.frame(content.superlayer) else { return }
-        var rows: [[Any]] = []
-        for layer in content.sublayers ?? [] {
-            guard let p = layer.presentation(), !p.isHidden, p.opacity > 0 else { continue }
-            let r = p.convert(p.bounds, to: nil)
-            guard r.maxY > view.minY, r.minY < view.maxY, r.height < view.height * 3 else { continue }
-            let painted = p.contents != nil || !(p.sublayers?.isEmpty ?? true) || (p.backgroundColor?.alpha ?? 0) > 0
-            rows.append([id(layer), DevInspectorScrollSampler.rounded(r.minY), DevInspectorScrollSampler.rounded(r.maxY), painted ? 1 : 0])
-        }
-        var probed: [[Any]] = []
-        if let probe {
-            if now - probedAt > 0.1 {
-                probedAt = now
-                refreshProbes(probe)
-            }
-            for layer in probes {
-                guard layer.superlayer != nil, let r = DevInspectorScrollSampler.frame(layer), r.maxY > view.minY, r.minY < view.maxY else { continue }
-                probed.append([id(layer), DevInspectorScrollSampler.rounded(r.minX), DevInspectorScrollSampler.rounded(r.minY), DevInspectorScrollSampler.rounded(r.maxY), scrolls(layer) ? 1 : 0])
-            }
-        }
-        let presentation = content.presentation()
-        let stale = presentation != nil && presentation === presented
-        presented = presentation
-        let shown = -(presentation?.position.y ?? content.position.y)
-        var sample: [Any] = [time, DevInspectorScrollSampler.rounded(scroll.scrollOffset.y), DevInspectorScrollSampler.rounded(shown), DevInspectorScrollSampler.rounded(scroll.contentSize.height), rows, probed, stale ? 1 : 0, self.view?.frameClockDivisor ?? 0]
-        if stress { sample.append(stressFrame(now)) }
-        samples.append(sample)
+        guard let history = view?.enclosingChatHistoryModel else { return }
+        let offset = history.documentOffset.y
+        samples.append([time, offset, offset, history.documentHeight, [], [], 0, 1, stressFrame(now)])
     }
 }
 #endif

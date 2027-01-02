@@ -3,7 +3,7 @@ import Foundation
 import LoomApp
 
 enum ChatLoomDrawnSeparatorLayout {
-    private static let document = ChatPresentationDocument("chat.history.separator.layout", bundle: ChatCoreBundle.bundle)
+    static let document = ChatPresentationDocument("chat.history.separator.layout", bundle: .module)
 
     static func plan(_ handler: String, row: [String: Value], metrics: [String: Value]) -> LoomRecord? {
         guard case let .record(layout)? = document.value(handler, [.record(LoomRecord(row)), .record(LoomRecord(metrics))], slot: "layout") else { return nil }
@@ -20,15 +20,8 @@ enum ChatLoomDrawnSeparatorLayout {
     }
 
     static func frame(_ value: Value?) -> CGRect? {
-        guard let values = value?.asList, values.count == 4, let x = values[0].asFiniteDouble,
-              let y = values[1].asFiniteDouble, let w = values[2].asFiniteDouble, let h = values[3].asFiniteDouble,
-              w >= 0, h >= 0 else { return nil }
-        return CGRect(x: x, y: y, width: w, height: h)
-    }
-
-    static func point(_ value: Value?) -> CGPoint? {
-        guard let values = value?.asList, values.count == 2, let x = values[0].asFiniteDouble, let y = values[1].asFiniteDouble else { return nil }
-        return CGPoint(x: x, y: y)
+        guard let rect = ChatScreenLoomLayout.rect(value), rect.size.width >= 0, rect.size.height >= 0 else { return nil }
+        return rect
     }
 }
 

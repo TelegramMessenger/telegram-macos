@@ -9,6 +9,17 @@ const OTHER: &str = "_$!<Other>!$_";
 const HOME_PAGE: &str = "_$!<HomePage>!$_";
 const HIDDEN_LINK: &str = "x-apple:";
 
+pub(super) fn v21_type(label: &str, postal: bool) -> &str {
+    let Some(custom) = label.strip_prefix("X-").or_else(|| label.strip_prefix("x-")) else { return label };
+    if postal && custom.eq_ignore_ascii_case("OTHER") {
+        return OTHER;
+    }
+    if !custom.is_empty() && custom.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-') {
+        return custom;
+    }
+    label
+}
+
 fn place<'a>(property: &Property<'a>) -> Option<&'a str> {
     let places = [("HOME", HOME), ("WORK", WORK), ("OTHER", OTHER)];
     places.into_iter().find(|(name, _)| property.has_type(name)).map(|(_, label)| label)
@@ -74,6 +85,13 @@ fn known_service(service: &str) -> Cow<'_, str> {
         "xmpp" | "jabber" => "Jabber".into(),
         "aim" => "AIM".into(),
         "telegram" => "Telegram".into(),
+        "icq" => "ICQ".into(),
+        "msnim" => "MSN".into(),
+        "ymsgr" => "Yahoo".into(),
+        "gtalk" => "GoogleTalk".into(),
+        "qq" => "QQ".into(),
+        "matrix" => "Matrix".into(),
+        "sip" => "SIP".into(),
         _ => service.into(),
     }
 }
@@ -87,11 +105,21 @@ pub(crate) fn messenger<'a>(
         "X-AIM" => "AIM",
         "X-JABBER" => "Jabber",
         "X-ICQ" => "ICQ",
+        "X-GADUGADU" => "GaduGadu",
+        "X-GROUPWISE" => "GroupWise",
         "X-SKYPE" | "X-SKYPE-USERNAME" => "Skype",
         "X-MSN" => "MSN",
         "X-YAHOO" => "Yahoo",
-        "X-GOOGLE-TALK" => "GoogleTalk",
+        "X-GOOGLE-TALK" | "X-GOOGLE TALK" | "X-GTALK" => "GoogleTalk",
+        "X-IRC" => "IRC",
+        "X-SMS" => "SMS",
+        "X-MEANWHILE" => "Meanwhile",
+        "X-NETMEETING" => "NetMeeting",
         "X-QQ" => "QQ",
+        "X-TWITTER" => "Twitter",
+        "X-MATRIX" => "Matrix",
+        "X-MS-IMADDRESS" => "IM",
+        "X-SIP" => "SIP",
         "IMPP" => {
             let value = value();
             let service = match property.parameter("X-SERVICE-TYPE") {

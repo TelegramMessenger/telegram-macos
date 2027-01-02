@@ -1,0 +1,231 @@
+meta analyticsPeer = "peerId"
+requires account, peerId
+meta host = "FeatureScreensUI.StatisticsPage"
+import "./statistics.overview.loom"
+title "GroupStats.Title"
+meta analytics = "peer_info.stats"
+meta ready = "data"
+meta priority = "medium"
+
+import navigate
+import peers
+import stats
+import theme
+import numbers from "telegram:counts"
+import dates from "telegram:dates"
+
+state peerId = ""
+state data = nil from stats.group(statisticsActive ? peerId : "0")
+state inks = nil from theme.components([.text, .green, .red])
+state rankings = nil
+state members = [] from peers.get(rankingPeerIds(rankings))
+state expanded = ["posters": false, "admins": false, "inviters": false]
+
+state statisticsActive = true
+state statisticsFailed = false
+state statisticsDeadline = nil
+state lastStatistics = nil
+
+func displayedStatistics(failed, value, previous) = hasStatistics(value) ? value : previous ?? (failed ? nil : value)
+
+func startStatisticsDeadline() {
+    if statisticsDeadline != nil || statisticsFailed || hasStatistics(data) { return }
+    statisticsDeadline = after(20) {
+        statisticsDeadline = nil
+        statisticsFailed = !hasStatistics(data)
+    }
+}
+
+on appear() { startStatisticsDeadline() }
+
+on retryStatistics() {
+    if !statisticsFailed { return }
+    statisticsFailed = false
+    statisticsActive = false
+    after(0.05) { statisticsActive = true }
+    startStatisticsDeadline()
+}
+
+on change(name) {
+    if name != "data" || !statisticsActive { return }
+    if hasStatistics(data) {
+        lastStatistics = data
+        statisticsFailed = false
+        statisticsDeadline.cancel()
+        statisticsDeadline = nil
+    } else {
+        startStatisticsDeadline()
+    }
+    let current = displayedStatistics(statisticsFailed, data, lastStatistics)
+    rankings = !hasStatistics(current) ? nil : ["posters": current.posters, "admins": current.admins, "inviters": current.inviters]
+}
+
+func hasStatistics(value) = value.dates != nil
+
+func countablePosters(stats) = filter(stats.posters, member => member.messageCount > 0)
+func countableAdmins(stats) = filter(stats.admins, member => member.deletedCount > 0 || member.kickedCount > 0 || member.bannedCount > 0)
+func countableInviters(stats) = filter(stats.inviters, member => member.inviteCount > 0)
+
+func rankedIds(stats) {
+    let ids = unique(map(countablePosters(stats), "id") + map(countableAdmins(stats), "id") + map(countableInviters(stats), "id"))
+    return sortBy(ids, id => parseInt(id))
+}
+
+func rankingPeerIds(stats) = stats == nil || (count(stats.posters) == 0 && count(stats.admins) == 0 && count(stats.inviters) == 0) ? [] : rankedIds(stats)
+func titled(peers, member) = peers[member.id] != nil && peers[member.id][0].hasTitle == true
+func rankedPosters(stats, peers) = filter(countablePosters(stats), member => titled(peers, member))
+func rankedAdmins(stats, peers) = filter(countableAdmins(stats), member => titled(peers, member))
+func rankedInviters(stats, peers) = filter(countableInviters(stats), member => titled(peers, member))
+func metricText(key, value) = value > 0 ? numbers.grouped(l10n(key, value), value) : nil
+
+func status(id, member) {
+    let metrics = id == "posters" ? [
+        metricText("Stats.GroupTopPosterMessages_other", member.messageCount),
+        metricText("Stats.GroupTopPosterChars_other", member.averageChars)
+    ] : id == "admins" ? [
+        metricText("Stats.GroupTopAdminDeletions_other", member.deletedCount),
+        metricText("Stats.GroupTopAdminKicks_other", member.kickedCount),
+        metricText("Stats.GroupTopAdminBans_other", member.bannedCount)
+    ] : [metricText("Stats.GroupTopInviterInvites_other", member.inviteCount)]
+    return join(filter(metrics, text => text != nil), ", ")
+}
+
+func loadedOverviewTiles(values, colors) {
+    let items = [
+        ["title": l10n("Stats.GroupMembers"), "value": values.members, "visible": values.members.current > 0],
+        ["title": l10n("Stats.GroupMessages"), "value": values.messages, "visible": values.messages.current != 0],
+        ["title": l10n("Stats.GroupViewers"), "value": values.viewers, "visible": values.viewers.current > 0],
+        ["title": l10n("Stats.GroupPosters"), "value": values.posters, "visible": values.posters.current > 0]
+    ]
+    return map(filter(items, "visible"), (item, index) => overviewTile(item, index, colors ?? [:]))
+}
+
+func formatPeriodDate(ts, locale) = ts == nil ? "" : dates.numeric(dateParts(ts), dates.style(locale))
+
+func periodRange(period) = period == nil ? ""
+    : (period.start ?? formatPeriodDate(period.minDate, nil)) + " – " + (period.end ?? formatPeriodDate(period.maxDate, nil))
+
+func groupOverview(stats, loading) = overviewModel(loading ? [] : loadedOverviewTiles(stats.overview, overviewInks(inks)), loading, 4)
+
+func groupGraphs(charts, loading) {
+    let graphs = [
+        ["id": "growthGraph", "titleKey": "Stats.GroupGrowthTitle"],
+        ["id": "membersGraph", "titleKey": "Stats.GroupMembersTitle"],
+        ["id": "newMembersBySourceGraph", "titleKey": "Stats.GroupNewMembersBySourceTitle"],
+        ["id": "languagesGraph", "titleKey": "Stats.GroupLanguagesTitle"],
+        ["id": "messagesGraph", "titleKey": "Stats.GroupMessagesTitle"],
+        ["id": "actionsGraph", "titleKey": "Stats.GroupActionsTitle"],
+        ["id": "topHoursGraph", "titleKey": "Stats.GroupTopHoursTitle"],
+        ["id": "topWeekdaysGraph", "titleKey": "Stats.GroupTopWeekdaysTitle"]
+    ]
+    let candidates = loading ? slice(graphs, 0, 2) : graphs
+    if loading && charts == nil { return candidates }
+    return filter(candidates, graph => charts[graph.id] != nil && charts[graph.id].state != "empty")
+}
+
+component DatedHeader(text, dates) {
+    HStack(spacing: 0, alignment: .bottom) {
+        ListSectionCaption(text: text)
+        Spacer()
+        Label(text: dates, role: .callout, tone: .muted).lineLimit(1).offset(y: 2)
+    }.padding(leading: headerInset, top: 4, bottom: 7, trailing: 34)
+}
+
+component ChartSection(graph, chart) {
+    SectionGap()
+    Header(text: l10n(graph.titleKey))
+    if graph.id == "growthGraph" {
+        GrowthChart(chart: chart).id(graph.id)
+    } else {
+        StatsChart(chart: chart).id(graph.id)
+    }
+}
+
+let rankingRowHeight = 56
+
+component RankedPeer(id, member, peer) {
+    PeerRow(id: id + "-" + member.id, avatar: peer.avatar, title: peer.title, status: status(id, member), height: rankingRowHeight, photo: 36)
+        .onTap { navigate.peer(member.id) }
+}
+
+component Ranking(id, title, dates, entries, peers) {
+    let preview = slice(entries, 0, 10)
+    let remaining = count(entries) - count(preview)
+    SectionGap()
+    DatedHeader(text: title, dates: dates)
+    Card(trailing: remaining > 0 && !expanded[id] ? 0 : 1) {
+        for member, i in preview key member.id {
+            if i > 0 { RowSeparator(inset: 46) }
+            RankedPeer(id: id, member: member, peer: peers[member.id][0])
+        }
+        if remaining > 0 && expanded[id] {
+            List(spacing: 0) {
+                for member in slice(entries, count(preview), count(entries)) key member.id {
+                    VStack(spacing: 0) {
+                        RowSeparator(inset: 46)
+                        RankedPeer(id: id, member: member, peer: peers[member.id][0])
+                    }
+                }
+            }.frame(height: remaining * rankingRowHeight)
+        } else if remaining > 0 {
+            RowSeparator(inset: 46)
+            Row(id: "reveal-" + id) {
+                ZStack(alignment: .leading) {
+                    Picture(name: "icon.chatSearchUp").padding(leading: 4)
+                }.frame(width: 52)
+                Label(text: l10n("Stats.ShowMore_other", remaining), role: .row, tone: .accent).offset(y: -1)
+                Spacer()
+            }.pixelCenter("round").onTap { expanded[id] = true }
+        }
+    }
+}
+
+component StatisticsContent(current) {
+    if current != nil {
+        VStack(spacing: 0) {
+            VStack(spacing: 0, alignment: .leading) {
+                let loading = current.dates == nil
+                let dates = loading ? "" : periodRange(current.dates)
+                Spacer().frame(height: sectionGap)
+                if loading {
+                    Header(text: l10n("Stats.GroupOverview"))
+                } else {
+                    DatedHeader(text: l10n("Stats.GroupOverview"), dates: dates)
+                }
+                StatisticsOverview(overview: groupOverview(current, loading)).id("overview")
+                for graph in groupGraphs(current.charts, loading) key graph.id { ChartSection(graph: graph, chart: overviewChart(current.charts, graph.id)) }
+                if !loading && count(members) > 0 {
+                    let peerIndex = groupBy(members, "id")
+                    let posters = rankedPosters(rankings, peerIndex)
+                    let admins = rankedAdmins(rankings, peerIndex)
+                    let inviters = rankedInviters(rankings, peerIndex)
+                    if count(posters) > 0 {
+                        Ranking(id: "posters", title: l10n("Stats.GroupTopPostersTitle"), dates: dates, entries: posters, peers: peerIndex)
+                    }
+                    if count(admins) > 0 {
+                        Ranking(id: "admins", title: l10n("Stats.GroupTopAdminsTitle"), dates: dates, entries: admins, peers: peerIndex)
+                    }
+                    if count(inviters) > 0 {
+                        Ranking(id: "inviters", title: l10n("Stats.GroupTopInvitersTitle"), dates: dates, entries: inviters, peers: peerIndex)
+                    }
+                }
+                if !loading { SectionGap() }
+            }.frame(width: "infinity", maxWidth: 640)
+        }.fillWidth().pixelCenter()
+    }
+}
+
+ZStack {
+    let current = displayedStatistics(statisticsFailed, data, lastStatistics)
+    if current == nil {
+        PageLayer {
+            if statisticsFailed { StatisticsLoadError().fillHeight() }
+            else { LoadingState() }
+        }.fillHeight()
+    } else {
+        FillScreen(bottom: 0) {
+            if statisticsFailed { StatisticsLoadError().frame(height: 120) }
+            StatisticsContent(current: current)
+        }
+    }
+}

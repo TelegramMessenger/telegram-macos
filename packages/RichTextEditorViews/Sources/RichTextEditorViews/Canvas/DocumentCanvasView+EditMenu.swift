@@ -35,10 +35,10 @@ extension DocumentCanvasSession {
         placeCaretForContextClick(at: p)
 
         if let handler = contextMenuRequested {
-            if handler(p, mediaContext(atCanvasPoint: p), selFrom != selTo, event) { return }
+            if handler(p, mediaContext(atCanvasPoint: p), hasSelection, event) { return }
         }
 
-        let facts = EditMenuFacts(selection: selFrom != selTo, canPaste: pasteboard.hasStrings, hasText: documentSize > 0)
+        let facts = EditMenuFacts(selection: hasSelection, canPaste: pasteboard.hasStrings, hasText: documentSize > 0)
         presentMenu(facts, event: event) { [weak self] id in self?.performEditMenuAction(id, at: pointInWindow) }
     }
 
@@ -49,8 +49,8 @@ extension DocumentCanvasSession {
     func performEditMenuAction(_ id: String, at pointInWindow: CGPoint) {
         switch id {
         case "cut": cut()
-        case "copy": copy(nil)
-        case "paste": paste(nil)
+        case "copy": copySelectionToPasteboard()
+        case "paste": pasteFromPasteboard()
         case "selectAll": selectAllText()
         case "bold": toggleBold()
         case "italic": toggleItalic()
@@ -123,27 +123,25 @@ extension DocumentCanvasSession {
 extension DocumentCanvasSession {
     func allowsCommand(named name: String) -> Bool? {
         switch name {
-        case "copy:", "cut:": return selFrom != selTo
+        case "copy:", "cut:": return hasSelection
         case "paste:": return pasteboard.hasStrings || hostPasteFallback != nil
         case "selectAll:": return documentSize > 0
-        case "undo:": return effectiveUndoManager?.canUndo == true
-        case "redo:": return effectiveUndoManager?.canRedo == true
+        case "undo:": return undoManager?.canUndo == true
+        case "redo:": return undoManager?.canRedo == true
         default: return nil
         }
     }
 
     #if os(macOS) && !LOOM_PORTABLE
     public func allowsCommand(_ action: Selector) -> Bool? { allowsCommand(named: NSStringFromSelector(action)) }
-    public func performCommand(_ action: Selector, sender: Any?) -> Bool { performCommand(NSStringFromSelector(action), sender: sender) }
+    public func performCommand(_ action: Selector, sender: Any?) -> Bool { performCommand(NSStringFromSelector(action)) }
     #else
     public var string: String { text(inGlobalRange: 0, documentSize) }
     public func select(_ range: NSRange) { accessibilitySelect(range) }
     public func paste(_ text: String) { insert(text, replacing: NSRange(location: NSNotFound, length: 0)) }
     #endif
 
-    public func performCommand(_ name: String) -> Bool { performCommand(name, sender: nil) }
-
-    func performCommand(_ name: String, sender: Any?) -> Bool {
+    public func performCommand(_ name: String) -> Bool {
         let isVertical = name.contains("Up") || name.contains("Down")
         if isVertical { layoutSubtreeIfNeeded() }
         let goal = isVertical ? verticalGoal ?? caretRect(forGlobal: head).midX : nil
@@ -152,22 +150,22 @@ extension DocumentCanvasSession {
         case "cancelOperation:":
             guard hasMarkedText() else { return false }
             cancelMarkedText()
-        case "undo:": effectiveUndoManager?.undo()
-        case "redo:": effectiveUndoManager?.redo()
-        case "copy:": copy(sender)
+        case "undo:": undoManager?.undo()
+        case "redo:": undoManager?.redo()
+        case "copy:": copySelectionToPasteboard()
         case "cut:": cut()
-        case "paste:": paste(sender)
+        case "paste:": pasteFromPasteboard()
         case "selectAll:": selectAllText()
         case "toggleBoldface:": toggleBold()
         case "toggleItalics:": toggleItalic()
         case "toggleUnderline:": toggleUnderline()
         case "moveUp:": moveVertically(down: false)
         case "moveDown:": moveVertically(down: true)
-        case "insertNewline:": insertNewline(sender)
-        case "deleteBackward:": deleteBackward(sender)
-        case "deleteForward:": deleteForward(sender)
-        case "insertTab:": insertTab(sender)
-        case "insertBacktab:": insertBacktab(sender)
+        case "insertNewline:": insertNewline()
+        case "deleteBackward:": performDeleteBackward()
+        case "deleteForward:": performDeleteForward()
+        case "insertTab:": moveToCell(forward: true)
+        case "insertBacktab:": moveToCell(forward: false)
         default:
             let movement = name.replacingOccurrences(of: "AndModifySelection:", with: ":").replacingOccurrences(of: "delete", with: "move")
             guard let target = self.target(of: movement, extending: name.hasSuffix("AndModifySelection:")) else { return false }
@@ -179,7 +177,7 @@ extension DocumentCanvasSession {
     }
 
     private func target(of movement: String, extending: Bool) -> Int? {
-        let collapses = !extending && selFrom != selTo
+        let collapses = !extending && hasSelection
         switch movement {
         case "moveLeft:": return collapses ? selFrom : prevTextPosition(before: head)
         case "moveRight:": return collapses ? selTo : nextTextPosition(after: head)

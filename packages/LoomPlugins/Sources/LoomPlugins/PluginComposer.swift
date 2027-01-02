@@ -93,8 +93,8 @@ public final class LoomPluginComposer {
     static let readMarkInterval: TimeInterval = 1
     static let pendingFocusLifetime: TimeInterval = 1
 
-    public let view: LoomView
-    public let embeddedView: LoomView
+    public let view: any LoomPageView
+    public let embeddedView: any LoomPageView
     public private(set) var target: LoomPluginPeer?
     public private(set) var peer: LoomPluginComposerPeer?
     public private(set) var slot: LoomPluginComposerSlot?
@@ -165,7 +165,7 @@ public final class LoomPluginComposer {
 
     public var isShown: Bool { target != nil && slot == nil }
     public var isEmbedded: Bool { slot != nil }
-    public var activeView: LoomView { slot == nil ? view : embeddedView }
+    public var activeView: any LoomPageView { slot == nil ? view : embeddedView }
     var showsEmbedded: Bool { (target != nil || commandPrefix != nil) && slot != nil && slotProblem != .hidden }
     public var commandPrefix: String? { slot?.commandPrefix }
 
@@ -201,7 +201,7 @@ public final class LoomPluginComposer {
         return true
     }
 
-    private func showText(_ text: String, in target: LoomView) {
+    private func showText(_ text: String, in target: any LoomPageView) {
         target.publish("text", .string(text))
         target.updateNow()
         if let field = target.firstTextInputResponder() { target.platformWindow?.replaceEditedText(of: field, with: text) }
@@ -483,24 +483,7 @@ enum LoomPluginComposerContrast {
 
     private static func gray(_ white: CGFloat) -> PlatformColor { PlatformColor(red: white, green: white, blue: white) }
 
-    static func luminance(_ color: RGB) -> CGFloat {
-        func channel(_ value: CGFloat) -> CGFloat {
-            value <= 0.03928 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
-        }
-        return 0.2126 * channel(color.red) + 0.7152 * channel(color.green) + 0.0722 * channel(color.blue)
-    }
-
-    static func ratio(_ a: RGB, _ b: RGB) -> CGFloat {
-        let la = luminance(a), lb = luminance(b)
-        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
-    }
-
-    static func worstRatio(_ color: PlatformColor?, against samples: [RGB]) -> CGFloat {
-        guard let color, let ink = rgb(color), !samples.isEmpty else { return 0 }
-        return samples.map { ratio(ink, $0) }.min() ?? 0
-    }
-
-    static func samples(of view: LoomView, in rect: CGRect, columns: Int = 24, rows: Int = 6) -> [RGB] {
+    static func samples(of view: any LoomPageView, in rect: CGRect, columns: Int = 24, rows: Int = 6) -> [RGB] {
         guard rect.width >= 1, rect.height >= 1, rect.width.isFinite, rect.height.isFinite, view.bounds.width >= 1, view.bounds.height >= 1 else { return [] }
         let scale = max(0.1, min(1, CGFloat(columns) / rect.width, CGFloat(rows) / rect.height))
         guard let image = view.snapshotImage(scale: scale) else { return [] }

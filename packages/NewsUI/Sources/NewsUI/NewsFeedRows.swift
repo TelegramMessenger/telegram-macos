@@ -710,27 +710,27 @@ final class NewsFeedRows {
     func showPostMenu(_ key: Int) {
         guard let view, let item = postItem(key) else { return }
         let menu = self.menu(key)
-        var options = LoomMenuOptions(event: Platform.current.input.currentEvent)
+        var options = LoomMenuOptions(event: Platform.current.input.currentEvent), reactionsPage: LoomApplicationPage?
         menuShown = true
-        options.onClose = { [weak self] in
-            self?.menuShown = false
-            self?.menuClosedAt = ProcessInfo.processInfo.systemUptime
-        }
         if case let .record(fields) = menu, fields["linkTarget"] == nil, item.isReader, item.swipes || item.feedback == nil {
             let reactions = reactionAccess.contextReactions(message: item.post.message, peerId: item.post.peer.id)
             if !reactions.isEmpty {
                 let rect = CGRect(x: 0, y: 0, width: ContextAddReactionsListView.width(for: reactions.count, maxCount: 7, allowToAll: false) + 40, height: 60)
-                let panel = ContextAddReactionsListView.make(frame: rect, context: item.context, list: reactions, add: { [weak self, weak item] reaction, _, rect in
+                let page = ContextAddReactionsListView.make(frame: rect, context: item.context, list: reactions, add: { [weak self, weak item] reaction, _, rect in
                     LoomMenuPresenter.closeAll()
                     guard let self, let item else { return }
                     if item.chosenReactions.contains(reaction) { self.pulseReaction(key, NewsPostReactionChip.id(reaction)) }
                     else { self.expectLanding(key, reaction: reaction, from: rect) }
                     item.toggleReaction(reaction)
-                })
+                }), panel = page.platformView!
+                reactionsPage = page
                 let appearance = ContextAddReactionsListView.owner(of: panel).flatMap { $0.canAppearFromCursor ? $0 : nil }
-                options.topPanel = .init(view: panel, size: rect.size, extra: appearance == nil ? 0 : LoomMenuPresenter.topPanelOverlap,
-                                         appear: appearance.map { appearance in { [weak appearance] in appearance?.appearFromCursor($0) } })
+                options.topPanel = .init(view: panel, size: rect.size, extra: appearance == nil ? 0 : LoomMenuPresenter.topPanelOverlap, appear: appearance.map { appearance in { [weak appearance] in appearance?.appearFromCursor($0) } })
             }
+        }
+        options.onClose = { [weak self, reactionsPage] in
+            withExtendedLifetime(reactionsPage) { self?.menuShown = false }
+            self?.menuClosedAt = ProcessInfo.processInfo.systemUptime
         }
         view.withMenu(options) { _ = view.dispatch("postMenuShow", [menu]) }
     }
@@ -1077,7 +1077,7 @@ final class NewsFeedRows {
     var media: LoomNativeControlFactory {
         { [weak self] element, changed in
             guard let self else { return nil }
-            let source = element.style.image
+            let source = element.image
             if source.hasPrefix("peerStatus:") || source.hasPrefix("emoji:") {
                 return self.accountMedia?(element, changed).map(NewsFollowingControl.init)
             }
@@ -1146,7 +1146,7 @@ final class NewsFollowingControl: LoomHostProvider {
 
     init(_ control: LoomNativeControl) { self.control = control }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+    func update(_ element: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         let layer = control.view.layer
         let followed = layer?.opacity
         control.update(element, theme: theme, animated: animated)

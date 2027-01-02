@@ -51,6 +51,14 @@ impl<'a> Event<'a> {
             20 => Self::Died(r.text(PAYLOAD)?),
             _ => return None,
         };
+        let together = match event {
+            Self::Ops(json, canvas) => json.len() + canvas.map_or(0, <[u8]>::len),
+            Self::BinaryOps(words, strings, canvas) => words.len() + strings.len() + canvas.map_or(0, <[u8]>::len),
+            _ => 0,
+        };
+        if together > PAYLOAD {
+            return None;
+        }
         r.end(event)
     }
 

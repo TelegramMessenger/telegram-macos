@@ -92,6 +92,10 @@ fn links(
         let mut pairs = cuts.windows(2).peekable();
         for [(_, _, index), _] in intervals {
             let m = &marks[*index];
+            let shown = m.range.start.max(start)..m.range.end.min(end);
+            if matches(&source[shown], m.payload) {
+                continue;
+            }
             while let Some(pair) = pairs.next_if(|p| p[0] < m.range.end) {
                 if pair[0] < m.range.start {
                     continue;
@@ -105,6 +109,7 @@ fn links(
         return Some(());
     }
 
+    let shown: Vec<_> = marks.iter().map(|_| OnceCell::new()).collect();
     let mut events = events.into_iter().peekable();
     let mut active = BTreeMap::<&str, BTreeSet<usize>>::new();
     let mut latest = BTreeSet::new();
@@ -126,7 +131,11 @@ fn links(
         let range = pair[0]..pair[1];
         for &i in latest.iter().rev() {
             let payload = marks[i].payload;
-            if !matches(&source[range.clone()], payload) {
+            let is_shown = *shown[i].get_or_init(|| {
+                let whole = marks[i].range.start.max(start)..marks[i].range.end.min(end);
+                matches(&source[whole], payload)
+            });
+            if !is_shown && !matches(&source[range.clone()], payload) {
                 out.push(url_span(range, payload));
                 break;
             }

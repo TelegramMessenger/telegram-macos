@@ -199,16 +199,45 @@ test "spaces added around the suggested theme name are not an unsaved change" {
     expect(hasDraft())
 }
 
-test "a new theme that gets no answer can be created again after 30 seconds" {
+test "a new theme with no answer after 30 seconds shows the message and does not send a second time" {
     scenario("silent")
     handle("primary")
     advance(29999)
-    expect(creating && button.loading)
+    expectCall("ui.info", count: 0)
     advance(1)
-    expect(!creating && !button.loading && name == "Frozen Jet")
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
     handle("primary")
+    expectCall("themes.create", count: 1)
+    expect(creating && button.loading)
+}
+
+test "a theme that is created after the message is finished as usual" {
+    scenario("silent")
+    handle("primary")
+    advance(45000)
+    expectCall("app.exportTheme", count: 1)
+    expectCall("themes.create", count: 1)
+    expectCall("ui.info", count: 1)
+}
+
+test "a theme that fails after the message frees the button and can be sent again" {
+    scenario("silentFails")
+    handle("primary")
+    advance(45000)
+    expect(!creating && !button.loading)
+    expectCall("ui.info", count: 2)
+    handle("primary")
     expectCall("themes.create", count: 2)
-    advance(15000)
-    expectCall("app.exportTheme", count: 0)
+}
+
+test "a refused theme name moves the keyboard back to the name" {
+    set(name: " ")
+    handle("primary")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("ui.focus", args: ["name"], count: 1)
+    set(name: padEnd("", 101, "x"))
+    handle("primary")
+    expectCall("ui.shake", args: ["name"], count: 2)
+    expectCall("ui.focus", args: ["name"], count: 2)
+    expectCall("themes.create", count: 0)
 }

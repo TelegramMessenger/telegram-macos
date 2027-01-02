@@ -10,20 +10,25 @@ func makeTestFile(id: Int64 = 1, mimeType: String = "application/octet-stream", 
 final class TestServer {
     private let lock = NSLock()
     private var subscribers: [(id: String, subscriber: Subscriber<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError>)] = []
-    private var stopped = 0
+    private var stopped = 0, end: Int64 = 0
 
     var requests: [String] { lock.withLock { subscribers.map(\.id) } }
     var active: Int { lock.withLock { subscribers.count - stopped } }
+    var askedEnd: Int64 { lock.withLock { end } }
 
-    func fetch(_ resource: EngineRawMediaResource) -> Signal<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError> {
+    func fetch(_ resource: EngineRawMediaResource, _ ranges: Signal<[Range<Int64>], NoError>) -> Signal<EngineMediaResourceDataFetchResult, EngineMediaResourceDataFetchError> {
         Signal { [self] subscriber in
             lock.withLock { subscribers.append((resource.id.stringRepresentation, subscriber)) }
-            return ActionDisposable { self.lock.withLock { self.stopped += 1 } }
+            let asked = ranges.start(next: { ranges in self.lock.withLock { self.end = ranges.map(\.upperBound).max() ?? 0 } })
+            return ActionDisposable {
+                asked.dispose()
+                self.lock.withLock { self.stopped += 1 }
+            }
         }
     }
 
-    func send(_ data: Data, at offset: Int64 = 0, end: Bool = false) {
-        lock.withLock { subscribers.last }?.subscriber.putNext(.dataPart(resourceOffset: offset, data: data, range: 0 ..< Int64(data.count), complete: end))
+    func send(_ data: Data, at offset: Int64 = 0, end: Bool = false, to file: TelegramMediaFile? = nil) {
+        lock.withLock { subscribers.last { file == nil || $0.id == file?.resource.id.stringRepresentation } }?.subscriber.putNext(.dataPart(resourceOffset: offset, data: data, range: 0 ..< Int64(data.count), complete: end))
     }
 
     func fail() { lock.withLock { subscribers.last }?.subscriber.putError(.generic) }
@@ -37,7 +42,7 @@ class MediaBoxTestCase: XCTestCase {
     override func setUpWithError() throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         engine = TelegramEngine(account: try OfflineAccount.open(at: root.path).account)
-        engine.account.postbox.mediaBox.fetchResource = { [server] resource, _, _ in server.fetch(resource) }
+        engine.account.postbox.mediaBox.fetchResource = { [server] resource, ranges, _ in server.fetch(resource, ranges |> map { $0.map(\.0) }) }
     }
 
     override func tearDown() {

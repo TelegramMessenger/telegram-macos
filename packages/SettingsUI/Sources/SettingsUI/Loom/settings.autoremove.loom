@@ -10,10 +10,12 @@ meta committedSwipeBackBypassesBackHandler = true
 import globalAutoremove
 import navigate
 import ui
+import "telegram:refusals"
 import timer from "telegram:timer"
 
 state current = nil from globalAutoremove.current()
 state pendingSelect = nil
+state applying = false
 
 state selectedSeconds = nil
 
@@ -50,16 +52,23 @@ on confirmSelect() {
     if pendingSelect != nil {
         let seconds = pendingSelect
         pendingSelect = nil
-        choose(seconds)
+        if timeout() == 0 { choose(seconds) }
     }
 }
 on link(url) {
     let seconds = timeout()
-    if seconds > 0 {
+    if seconds > 0 && !applying {
+        applying = true
+        let limit = after(saveReplyTimeout / 1000) { ui.info(refusal("timeout")) }
         try {
             let applied = await globalAutoremove.applyToExisting(seconds)
+            limit.cancel()
             if applied { ui.success(1.5) }
-        } catch _ {}
+        } catch err {
+            limit.cancel()
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+        applying = false
     }
 }
 on back() { navigate.back() }

@@ -21,7 +21,6 @@ let inlineStickers: Target = .target(
     name: "InlineStickers",
     dependencies: [
         .product(name: "SharedCore", package: "SharedCore"),
-        .product(name: "TelegramContext", package: "TelegramContext"),
     ])
 let inlineStickersTests: Target = .testTarget(
     name: "InlineStickersTests",
@@ -70,14 +69,13 @@ let package = Package(
                 .product(name: "LottiePlayer", package: "LottiePlayer"),
                 .product(name: "SharedCore", package: "SharedCore"), .product(name: "LoomUI", package: "Loom"), .product(name: "PlatformServices", package: "PlatformServices"),
             ],
-            path: "Tests/InlineStickerLayerTests",
-            exclude: portableOnly ? ["PeerInfoSpawnEmojiPatternMacTests.swift"] : []),
+            path: "Tests/InlineStickerLayerTests"),
     ]
 )
 
 if portableOnly && Context.environment["TELEGRAM_ENGINE"]?.isEmpty != false {
 package.platforms = nil
 package.products = [.library(name: "InlineStickers", targets: ["InlineStickers"])]
-package.dependencies = ["SharedCore", "TelegramContext"].map { .package(name: $0, path: "../" + $0) }
+package.dependencies = ["SharedCore"].map { .package(name: $0, path: "../" + $0) }
 package.targets = [inlineStickers, inlineStickersTests]
 }

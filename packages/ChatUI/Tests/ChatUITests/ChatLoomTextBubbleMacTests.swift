@@ -3,7 +3,7 @@ import AppKit
 @testable import ChatUI
 
 extension ChatLoomTextBubbleTests {
-    func assertInkAndSpokenText(_ el: Element, expectedText: String, in view: LoomView) throws {
+    func assertInkAndSpokenText(_ el: Element, expectedText: String, in view: any LoomPageView) throws {
         let layer = try XCTUnwrap(view.attachmentLayer(for: el)), root = try XCTUnwrap(view.layer)
         let bounds = layer.bounds.insetBy(dx: -2, dy: -3).integral, scale = max(1, layer.contentsScale)
         let w = Int(ceil(bounds.width * scale)), h = Int(ceil(bounds.height * scale))
@@ -22,7 +22,7 @@ extension ChatLoomTextBubbleTests {
     func testTranslationFadesUnmatchedQuoteAtItsOwnFrame() throws {
         let row = try TranslatedRow(self), view = row.view
         row.step(1, row.source, morph: false)
-        let page = try XCTUnwrap(view.rustPage), root = try XCTUnwrap(view.layer)
+        let page = try XCTUnwrap(view as? LoomMacPageView), root = try XCTUnwrap(view.layer)
         func layer(_ text: String) throws -> CALayer { try XCTUnwrap(row.element(text).flatMap(view.attachmentLayer(for:))) }
         func ink(_ l: CALayer) -> CALayer? { l.contents != nil ? l : l.sublayers?.lazy.compactMap(ink).first }
         func alpha(_ l: CALayer) throws -> CGFloat { LoomLayerSnapshot.opacity(of: try XCTUnwrap(ink(l)), relativeTo: root) }

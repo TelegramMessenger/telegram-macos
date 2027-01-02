@@ -39,3 +39,16 @@ test "bold marks of a translation are not shown in a story mention and the name 
 test "a wallpaper on its way says in percent how much of it is sent" {
     expect(l10n("ChatService.UploadingWallpaper", "45") == "Setting new wallpaper...\n**45%**")
 }
+
+test "Recipient story mentions keep direction, expiry and loading wording" {
+    handle("storyMention", args: [["name": "Recipient", "incoming": true, "expired": false, "loading": false]])
+    expect(line == "Recipient mentioned you in a story")
+    handle("storyMention", args: [["name": "Recipient", "incoming": false, "expired": false, "loading": false]])
+    expect(line == "You mentioned Recipient in a story")
+    handle("storyMention", args: [["name": "Recipient", "incoming": true, "expired": true, "loading": false]])
+    expect(line == "The story you were mentioned in\nis no longer available")
+    handle("storyMention", args: [["name": "Recipient", "incoming": false, "expired": true, "loading": false]])
+    expect(line == "The story where you mentioned Recipient\n is no longer available")
+    handle("storyMention", args: [["name": "Recipient", "incoming": true, "expired": true, "loading": true]])
+    expect(line == "Recipient mentioned you in a story")
+}

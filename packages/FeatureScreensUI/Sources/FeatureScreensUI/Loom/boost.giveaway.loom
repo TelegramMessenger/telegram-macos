@@ -178,14 +178,21 @@ on toggle(id) {
 on link(url) {
     if url == "premium" { navigate.premium() }
 }
+func dateExpired() = mode != "specific" && endDate <= (app.now() ?? 0)
+on expiredDate() {
+    ui.shake("date")
+    ui.pickDate("datePicked", nil, l10n("Giveaway.Date.SelectDate"), l10n("Giveaway.Date.SelectDate.OK"))
+}
 on submit(id) { emit("primary") }
 on primary() {
     if buying && closable { ui.info(l10n("Monetization.Transaction.Pending")); return }
     if setup.ready && !buying {
         if additionalPrizes && mode != "specific" && trim(prize) == "" {
             ui.shake("prize")
+            ui.focus("prize")
         } else {
             if mode == "prepaid" {
+                if dateExpired() { emit("expiredDate"); return }
                 ui.confirm("launch", l10n("BoostGift.StartConfirmation.Title"), l10n("BoostGift.StartConfirmation.Text"), l10n("BoostGift.StartConfirmation.Start"))
             } else {
                 if (mode == "stars" && starWinner() != nil) || purchaseOption() != nil {
@@ -205,11 +212,12 @@ on reduceQuantity() { if !buying { quantity = 25 } }
 on launch() {
     if buying && closable { ui.info(l10n("Monetization.Transaction.Pending")); return }
     if !buying {
+        if dateExpired() { emit("expiredDate"); return }
         buying = true
         button = ["loading": true]
         if mode == "prepaid" {
             closable = false
-            limit = after(saveReplyTimeout / 1000) { closable = true }
+            limit = after(saveReplyTimeout / 1000) { emit("purchaseResult", "pending") }
         } else {
             canSubmit = false
         }
@@ -224,7 +232,9 @@ on purchaseResult(status) {
             giveaway.celebrate()
             ui.alert(l10n("Giveaway.Alert.Created"))
             ui.done()
-        } else if status != "pending" {
+        } else if status == "pending" {
+            if mode == "prepaid" { ui.info(l10n("Monetization.Transaction.Pending")) }
+        } else {
             buying = false
             emit("change", "stars")
             button = ["loading": false]

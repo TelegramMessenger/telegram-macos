@@ -28,6 +28,7 @@ state modalTitle = ""
 state button = ["enabled": false]
 state joining = false
 state left = false
+state removal = nil
 state creating = false
 state linkToDelete = nil
 
@@ -48,6 +49,13 @@ func description() =
     folder.mode == "join" ? (folderExists() ? (newChats() == 0 ? l10n("SharedFolder.Status.FullyAdded") : addChatsText()) : l10n("SharedFolder.Status.AddNew")) :
     folder.mode == "updates" ? addChatsText() :
     folder.mode == "remove" ? l10n("SharedFolder.Status.Remove", folderName()) : l10n("SharedFolder.Status.Links")
+
+on change(name) {
+    if name == "folder" && any(selected, id => !any(folder.peers, p => p.id == id)) {
+        selected = filter(selected, id => any(folder.peers, p => p.id == id))
+        emit("refreshButtons")
+    }
+}
 
 on appear() {
     selected = map(filter(folder.peers, p => folder.defaultSelection == nil || contains(folder.defaultSelection, p.id)), "id")
@@ -96,16 +104,13 @@ on primary() {
             } else {
                 joining = true
                 emit("refreshButtons")
+                let limit = after(saveReplyTimeout / 1000) { emit("failed", "timeout") }
                 try {
-                    let result = await race(folders.joinInvite(selected), time.sleep(saveReplyTimeout))
-                    if result == true {
-                        joining = false
-                        emit("refreshButtons")
-                        emit("failed", "timeout")
-                    } else {
-                        emit("joined", result)
-                    }
+                    let result = await folders.joinInvite(selected)
+                    limit.cancel()
+                    emit("joined", result)
                 } catch error {
+                    limit.cancel()
                     if error != "cancelled" {
                         joining = false
                         emit("refreshButtons")
@@ -114,8 +119,12 @@ on primary() {
                 }
             }
         } else if folder.mode == "remove" && !left {
+            removal = [folder.localFilterId, selected]
             if folder.hasSharedLinks {
-                ui.confirm("removeConfirmed", l10n("SharedFolder.Confirm.Delete"), l10n("SharedFolder.Confirm.Delete.Text"), l10n("Confirm.Delete"), true)
+                let chats = filter(folder.peers, p => contains(selected, p.id))
+                let names = count(chats) > 5 ? "" : "\n" + join(map(chats, "title"), "\n")
+                let detail = count(chats) == 0 ? "" : "\n\n" + folderName() + "\n" + l10n("SharedFolder.ListHeader.Quit_other", count(chats)) + names
+                ui.confirm("removeConfirmed", l10n("SharedFolder.Confirm.Delete"), l10n("SharedFolder.Confirm.Delete.Text") + detail, l10n(count(chats) == 0 ? "Confirm.Delete" : buttonTitle()), true)
             } else {
                 emit("removeConfirmed")
             }
@@ -124,7 +133,9 @@ on primary() {
 }
 
 on removeConfirmed() {
-    if !left {
+    let request = removal
+    removal = nil
+    if !left && folder.mode == "remove" && request == [folder.localFilterId, selected] {
         left = true
         folders.leave(selected)
         ui.done()
@@ -161,10 +172,15 @@ on failed(error) {
 on createLink() {
     if !creating {
         creating = true
+        let limit = after(saveReplyTimeout / 1000) { emit("failed", "timeout") }
         try {
-            let id = await race(folders.exportLink(deleting), time.sleep(saveReplyTimeout))
-            emit("created", id == true ? "timeout" : "", id)
-        } catch error { emit("created", error, nil) }
+            let id = await folders.exportLink(deleting)
+            limit.cancel()
+            emit("created", "", id)
+        } catch error {
+            limit.cancel()
+            emit("created", error, nil)
+        }
     }
 }
 

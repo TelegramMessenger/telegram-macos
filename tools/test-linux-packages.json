@@ -7,8 +7,6 @@
     "CurrencyFormat",
     "FoundationUtils",
     "HiddenChats",
-    "HLSPlayback",
-    "LinuxServices",
     "LockdownMode",
     "LoomApps",
     "LoomTelegram",
@@ -21,15 +19,13 @@
     "Svg",
     "SwiftMath",
     "TelegramIconsTheme",
-    "WidgetRenderXPC",
-    "WindowsServices"
+    "WidgetRenderXPC"
   ],
   "engine": [
     "AppAnalytics",
     "AppWiring",
     "AssistantStudio",
     "AuthUI",
-    "BusinessUI",
     "CallsUI",
     "CallVideoLayer",
     "ChannelSettingsUI",
@@ -43,13 +39,11 @@
     "ChatMessageContent",
     "ChatModeTypes",
     "ChatUI",
-    "DataUsageUI",
     "EmojiCatalog",
     "EntertainmentUI",
     "FeatureNavigation",
     "FeatureScreensUI",
     "GalleryUI",
-    "GroupCallScreenUI",
     "HostedRows",
     "HTMLBubbles",
     "ImageCanvasUI",
@@ -70,16 +64,13 @@
     "PeerInfoUI",
     "PeerMediaUI",
     "PeerModerationUI",
-    "PollResultsUI",
     "PremiumUI",
     "PreviewSenderUI",
-    "PrivateCallScreen",
     "RichTextEditorViews",
     "SceneEffects",
     "SettingsUI",
     "SharedCore",
     "StarsUI",
-    "StatisticsUI",
     "StoriesUI",
     "TelegramCallsCore",
     "TelegramContext",
@@ -94,6 +85,7 @@
     "WebAppUI"
   ],
   "requiredProducts": {
+    "CallsUI": "CallsUI",
     "CallVideoLayer": "CallVideoLayer",
     "ChatCore": "ChatCore",
     "ChatExportUI": "ChatExportUI",
@@ -102,11 +94,9 @@
     "ChatInputPanel": "ChatInputPanel",
     "ChatListUI": "ChatListUI",
     "ChatMessageContent": "ChatMessageContent",
-    "DataUsageUI": "DataUsageUI",
     "EntertainmentUI": "EntertainmentUI",
     "FeatureScreensUI": "FeatureScreensUI",
     "GalleryUI": "GalleryUI",
-    "GroupCallScreenUI": "GroupCallScreenUI",
     "HTMLBubbles": "HTMLBubbles",
     "ImageCanvasUI": "ImageCanvasUI",
     "InlineStickerLayer": "InlineStickerLayer",
@@ -128,7 +118,7 @@
     "TelegramUtils": "TelegramUtils",
     "WebAppUI": "WebAppUI"
   },
-  "refreshManifest": ["CallVideoLayer", "GroupCallScreenUI"],
+  "refreshManifest": ["CallVideoLayer", "CallsUI"],
   "partial": {
     "CallsMediaIsolation": {
       "targets": [
@@ -200,13 +190,6 @@
       ],
       "skips": "the moderation screens and their tests need TELEGRAM_ENGINE"
     },
-    "PollResultsUI": {
-      "targets": [
-        "PollResultsUI",
-        "PollResultsUITests"
-      ],
-      "skips": "the poll results screen and its tests need TELEGRAM_ENGINE"
-    },
     "RichTextEditorViews": {
       "targets": [
         "RichTextEditorViews",
@@ -230,10 +213,7 @@
       "skips": "the widget client and its process tests need the packages/Loom and third-party/widget-sandbox submodules"
     }
   },
-  "only": {
-    "LinuxServices": "linux",
-    "WindowsServices": "windows"
-  },
+  "only": {},
   "blocked": {
     "CallsMediaIsolation": "its helpers and tests need FFmpeg and the call library, which the CI image does not have; the rest is C++ for the call library and Objective-C++ for the Mac",
     "DocumentXPC": "needs the Loom submodule for LoomWireBytes",

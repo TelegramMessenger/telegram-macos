@@ -1,3 +1,15 @@
+let emojiCellWidth = 40
+let emojiCellHeight = 34
+let emojiGridInset = 10
+let stickerCellSize = 0
+let pickerHeadingHeight = 0
+let pickerSearchHeight = 30
+let pickerSearchTop = 8
+let pickerSearchBottom = 8
+let pickerTabWidth = 36
+let pickerTabsInset = 4
+let pickerMoreHeight = 0
+let pickerLayout = 0
 let pickerSurfaceFills = ["card": "card", "clear": "clear", "blur": "#ffffff@0.45|card@0.35"]
 component CalendarPickerTitle(title) {
     PlainButton {
@@ -133,10 +145,13 @@ component PickerGlassPanel(kind = "picker", legacy = false) {
         ZStack { content }.fillWidth().fillHeight().cornerRadius(radius, curve: "continuous").clip()
     }.glass(radius: radius, tint: kind == "sidebar" ? "background" : "card", tintAlpha: 0.55, shadow: kind == "sidebar", border: true)
 }
+component PickerHeadingText(title, strong = false) {
+    Label(upper(title), role: strong ? "calloutStrong" : "callout", tone: "secondary").lineLimit(1)
+}
 component PickerSurface(fill = "card", footer = false) {
     ZStack { content }.background(pickerSurfaceFills[fill] ?? "card")
 }
-let pickerFillInks = ["tab": color(light: "#858e99", dark: "#808080", opacity: 0.22), "tabSoft": color(.surface, opacity: 0.65), "tabGlass": color(light: "#858e99", dark: "#808080", opacity: 0.22), "tabGlassSoft": color(light: "#858e99", dark: "#808080", opacity: 0.11), "selection": color(.text, opacity: 0.2)]
+let pickerFillInks = ["tab": color(light: "#858e99", dark: "#808080", opacity: 0.22), "cell": color(light: "#858e99", dark: "#808080", opacity: 0.22), "tabSoft": color(.surface, opacity: 0.65), "tabGlass": color(light: "#858e99", dark: "#808080", opacity: 0.22), "tabGlassSoft": color(light: "#858e99", dark: "#808080", opacity: 0.11), "selection": color(.text, opacity: 0.2)]
 component PickerFill(tone) {
     Rect().fill(pickerFillInks[tone] ?? "clear").cornerRadius(999)
 }
@@ -147,18 +162,22 @@ let pickerSearchFills = ["surface": color(.surface), "picker": color(.pickerSear
 component PickerSearchPill(fill = "surface") {
     ZStack(alignment: .topLeading) {
         if fill == "window" {
-            Rect().backdrop(material: "window", tint: "clear").frame(height: 30).fillWidth().cornerRadius(15)
+            Rect().backdrop(material: "window", tint: "clear").frame(height: pickerSearchHeight).fillWidth().cornerRadius(pickerSearchHeight / 2)
         }
         if fill == "tint" || fill == "tintMenu" {
-            Rect().fill(pickerSearchFills[fill] ?? "clear").frame(height: 30).fillWidth().cornerRadius(15, curve: "continuous")
-            HStack(spacing: 0) { content }.frame(height: 30).fillWidth()
+            Rect().fill(pickerSearchFills[fill] ?? "clear").frame(height: pickerSearchHeight).fillWidth().cornerRadius(pickerSearchHeight / 2, curve: "continuous")
+            HStack(spacing: 0) { content }.frame(height: pickerSearchHeight).fillWidth()
         } else {
-            HStack(spacing: 0) { content }.frame(height: 30).fillWidth().background(pickerSearchFills[fill] ?? "clear").cornerRadius(15).clip()
+            HStack(spacing: 0) { content }.frame(height: pickerSearchHeight).fillWidth().background(pickerSearchFills[fill] ?? "clear").cornerRadius(pickerSearchHeight / 2).clip()
         }
     }
 }
 component PickerBackdrop(material = "window", radius = 0) {
     Rect().backdrop(material: material, tint: material == "window" ? "clear" : nil).cornerRadius(radius, curve: "continuous")
+}
+component PickerSticker(name, side) {
+    TintedMedia(name: name, ink: "text").frame(width: side, height: side)
+        .hoverColor(pickerLayout == 1 ? "highlight" : nil).cornerRadius(pickerLayout == 1 ? 8 : nil)
 }
 component PickerPremiumFill(radius = 20, shimmer = false) {
     ZStack {

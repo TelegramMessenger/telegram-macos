@@ -55,8 +55,8 @@ public final class LoomAppDataChartStore {
             return ["id": .string(id), "state": "empty"]
         }
     }
-    private func fields(_ data: (x: [Double], series: [Value]), kind: Kind, currency: String = "", rate: Double = 1, zoomable: Bool, zoomed: Bool) -> [String: Value] {
-        ["state": "chart", "kind": .string(kind.rawValue), "series": .list(data.series), "x": .list(data.x.map(Value.double)),
+    private func fields(_ data: (x: [Value], series: [Value]), kind: Kind, currency: String = "", rate: Double = 1, zoomable: Bool, zoomed: Bool) -> [String: Value] {
+        ["state": "chart", "kind": .string(kind.rawValue), "series": .list(data.series), "x": .list(data.x),
          "currency": .string(currency), "rate": .double(rate), "zoomable": .bool(zoomable), "zoomed": .bool(zoomed)]
     }
     public func unavailable(_ id: String) -> Value { store(id, ["state": "unavailable"], graph: nil, kind: .lines) }

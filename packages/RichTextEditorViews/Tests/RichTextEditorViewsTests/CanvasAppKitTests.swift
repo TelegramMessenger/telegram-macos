@@ -112,14 +112,14 @@ final class CanvasAppKitTests: AppKitTestCase {
         canvas.setParagraphs([ParagraphBlock(id: BlockID("p"), runs: [TextRun(text: "\u{FFFC}", attributes: attributes)])], width: 320)
         canvas.frame = CGRect(x: 0, y: 0, width: 320, height: 120)
         canvas.layoutSubtreeIfNeeded()
-        XCTAssertNotNil(canvas.view.element(id: "first"))
+        XCTAssertNotNil(canvas.view.visualStyle(ofElement: "first"))
         canvas.view.bounds.origin.y = 500
         canvas.cullEmojiFrames()
         canvas.cullEmojiFrames()
-        XCTAssertNil(canvas.view.element(id: "first"))
+        XCTAssertNil(canvas.view.visualStyle(ofElement: "first"))
         canvas.view.bounds.origin.y = 0
         canvas.cullEmojiFrames()
-        XCTAssertNotNil(canvas.view.element(id: "first"))
+        XCTAssertNotNil(canvas.view.visualStyle(ofElement: "first"))
     }
 
     func testCanvasHasNoParentOutsideAWindow() {

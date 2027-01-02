@@ -9,7 +9,7 @@ extension DocumentEditor {
 
     public var accessibility: LoomEditorAccessibility {
         let map = accessibilityTextMap
-        return LoomEditorAccessibility(label: explicitAccessibilityLabel ?? editorLocalized("RichTextEditor.Accessibility.Label", "Text Editor"),
+        return LoomEditorAccessibility(label: explicitAccessibilityLabel ?? RichTextEditorView.localize("RichTextEditor.Accessibility.Label", "Text Editor"),
                                        placeholder: placeholderDraws(forAccessibility: true).first?.text,
                                        value: map.text, selection: map.flatRange(forGlobal: selFrom, selTo),
                                        selectedText: text(inGlobalRange: selFrom, selTo),

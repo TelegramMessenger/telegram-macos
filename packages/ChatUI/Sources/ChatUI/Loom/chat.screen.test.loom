@@ -96,6 +96,7 @@ test "chat title measures both badges and reads its current emoji status" {
     handle("setHeaderTitle", args: [[...title, "nameMarks": [...title.nameMarks, "emojiStatusId": "18"]], false])
     expect(headerNameBadge(title, false, false).source == "frames:status.18:still:tint")
     expect(peerBadgeFrameSource(headerNameBadge(title, false, false).source, 30, true) == "frames:status.18:still:tint:keep:rate=30")
+    expect(peerBadgeFrameSource(headerNameBadge([...title, "liteEmoji": false], false, false).source, 30, true) == "frames:status.18:once:count=2:end=first:tint:keep:rate=30")
     handle("setHeaderTitle", args: [[...title, "nameMarks": [...title.nameMarks, "isScam": true, "isFake": true, "isPremium": true]], false])
     expect(headerNameBadge(title, false, false).source == "" && headerNameBadge(title, false, false).icon == "icon.peerScam")
     handle("setHeaderTitle", args: [[...title, "nameMarks": [...title.nameMarks, "isScam": false]], false])
@@ -309,6 +310,13 @@ test "a short input measurement cannot displace the bottom of a flat composer" {
     expect(screenPlacement(["w": 600, "h": 700, "inputHeight": 40, "themeSelector": false, "headerHeight": 0, "overflow": 0, "barHeight": 54, "inset": 0, "shadowWidth": 600, "windowHeight": 700, "shadowX": 0, "vertical": false, "hasHistory": true, "stripMetrics": ["composer": "bar", "tokens": ["composerHeight": 46]]]).input == [0, 654, 600, 46])
 }
 
+test "A skin sets how far the round buttons stand from the edges and from each other" {
+    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "edgeRight": 17, "edgeBottom": 15]).nav[0].x == 330)
+    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "edgeRight": 17, "edgeBottom": 15]).nav[0].y == 580)
+    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "badges": ["mentions": 2, "reactions": 1], "step": 66]).nav[1].y == 512)
+    expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "badges": ["mentions": 2, "reactions": 1], "step": 66]).nav[2].y == 446)
+}
+
 test "recording aligns the visible scroll circle with the other controls" {
     expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "recording": false]).nav[0].y == 578)
     expect(floatingPlacement(["h": 700, "w": 400, "inputHeight": 52, "scrollerHidden": false, "recording": true]).nav[0].y == 566)
@@ -456,7 +464,7 @@ test "floating buttons show their badges, take taps and reset when the counters 
     handle("unread", args: [[:]])
     handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], nil])
     expect(!element("nav.scroller").exists && !element("nav.mentions").exists && !element("nav.reactions").exists)
-    expectEvent("pointerRegions", args: [[], []], count: 3)
+    expectEvent("pointerRegions", args: [[]], count: 3)
 }
 
 test "the scroller fades in only when it returns and the other buttons shrink away" {
@@ -582,7 +590,7 @@ test "waking the Mac clears every transient notice" {
 test "the header and the topic column track the pointer" {
     set(stripMetrics: ["panelInset": 12])
     handle("place", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "panels": [["key": "p1", "kind": "pinned"]], "inset": 0, "inputHeight": 50, "themeSelector": false, "hasHistory": true, "composer": true], [:], nil])
-    expectEvent("pointerRegions", args: [[[0, 0, 700, 102]], []])
+    expectEvent("pointerRegions", args: [[[0, 0, 700, 102]]])
     expect(pointerAreas() == [[0, 0, 700, 102]])
     set(stripMetrics: ["panelInset": 12])
     handle("place", args: [["w": 0, "h": 0, "windowHeight": 0, "shadowX": 0, "shadowWidth": 0, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "hasHistory": true, "composer": true], [:], nil])
@@ -592,10 +600,10 @@ test "the header and the topic column track the pointer" {
 test "only visible buttons and notices track the pointer" {
     handle("chrome", args: [["w": 700, "h": 320, "windowHeight": 320, "shadowX": 0, "shadowWidth": 700, "overflow": 0, "barHeight": 62, "inset": 0, "inputHeight": 50, "themeSelector": false, "vertical": false, "hasHistory": true, "composer": false], [:], nil])
     handle("unread", args: [["mentions": 1]])
-    expectEvent("pointerRegions", args: [[[636, 200, 64, 64]], []])
+    expectEvent("pointerRegions", args: [[[636, 200, 64, 64]]])
     handle("toast", args: ["One"])
     handle("video", args: [true, false])
-    expect(count(hoverRegions(nav, videos())) == 2 && pressRegions(videos())[0] == region(videos()[0]) + [1.03])
+    expect(count(hoverRegions(nav, videos())) == 2)
     handle("hideVideo")
     expect(count(hoverRegions(nav, videos())) == 1)
 }
@@ -1162,21 +1170,9 @@ test "custom title and status reveal independently and keep composed glyphs and 
     expect(state("titleMotion") == nil && state("statusMotion") == nil)
 }
 
-test "glass drag is limited to the pressed panel and group call dimming stays independent" {
-    handle("headerPress", args: ["glass.panels", "monoforum", true])
-    expect(state("pressedGlass") == "")
-    handle("headerPress", args: ["glass.pinned", "search", true])
-    expect(state("pressedGlass") == "")
-    handle("headerPress", args: ["glass.panels", "translate", true])
-    expect(state("pressedGlass") == "glass.panels")
-    handle("headerDrag", args: ["glass.panels", 12, 23, false])
-    handle("headerPress", args: ["glass.panels", "translate", false])
-    expect(state("pressedGlass") == "")
+test "a press reaches the glass of its panel, but not from the tabs or the search, and dims only the group call" {
+    expect(pressedSlots([["key": "a", "kind": "monoforum"], ["key": "b", "kind": "search"], ["key": "c", "kind": "translate"]]) == ["slot.c"])
     handle("groupCallPressed", args: ["p4|", true])
-    expect(state("pressedCall") == "p4|" && state("pressedGlass") == "")
-    handle("groupCallDrag", args: ["p4|", "p4|join"])
-    expect(state("pressedCall") == "")
-    handle("groupCallDrag", args: ["p4|", "p4|open"])
     expect(state("pressedCall") == "p4|")
     handle("groupCallPressed", args: ["p4|", false])
     expect(state("pressedCall") == "")
@@ -1460,7 +1456,7 @@ test "a translate toggle before its panel is placed does not morph" {
 }
 
 test "the pinned button layout measures its title and leaves the rest to the preview" {
-    expect(pinnedButtonLayout(["telegramCall": false, "markupTitle": nil, "width": 380]) == ["title": nil, "buttonWidth": 0, "buttonHeight": 0, "previewWidth": 310])
+    expect(pinnedButtonLayout(["telegramCall": false, "markupTitle": nil, "width": 380]) == ["title": nil, "buttonWidth": 0, "buttonHeight": 0, "buttonInset": 2, "previewWidth": 310])
     expect(pinnedButtonLayout(["telegramCall": true, "markupTitle": nil, "width": 380]).title == "JOIN CALL")
     expect(pinnedButtonLayout(["telegramCall": true, "markupTitle": nil, "width": 380]).buttonWidth == 81)
     expect(pinnedButtonLayout(["telegramCall": true, "markupTitle": nil, "width": 380]).buttonHeight == 24)
@@ -1472,7 +1468,7 @@ test "the pinned button layout measures its title and leaves the rest to the pre
     expect(pinnedButtonLayout(["telegramCall": false, "markupTitle": "", "width": 380]).buttonHeight == 8)
     expect(pinnedButtonLayout(["telegramCall": false, "markupTitle": "", "width": 380]).previewWidth == 334)
     handle("pinnedLayout", args: [["telegramCall": false, "markupTitle": nil, "width": 380]])
-    expectEvent("headerResult", args: [["title": nil, "buttonWidth": 0, "buttonHeight": 0, "previewWidth": 310]])
+    expectEvent("headerResult", args: [["title": nil, "buttonWidth": 0, "buttonHeight": 0, "buttonInset": 2, "previewWidth": 310]])
 }
 
 test "a long button of a pinned message leaves room for the message" {
@@ -2148,13 +2144,17 @@ test "Draft expansion leaves room for the embedded send control" {
 
 test "Selected message effect tracks composer resize and waits for flight" {
     set(composerDoc: ["on": true, "w": 560, "h": 120])
-    handle("selectEffect", args: ["effect:1", false, false, true, false])
+    handle("selectEffect", args: ["effect:1", false, false, true, false, "🔥"])
     expect(effectInFlight)
     handle("effectLanded")
     expect(!effectInFlight && effectVisible)
     expect(element("chat.input.effect").frame.x == 534 && element("chat.input.effect").frame.y == 95)
     set(composerDoc: ["on": true, "w": 320, "h": 52])
     expect(element("chat.input.effect").frame.x == 294 && element("chat.input.effect").frame.y == 27)
+    handle("effectReady", args: ["effect:1", "failed"])
+    expect(element("effect-text").text == "🔥" && !element("effect-artwork").visible)
+    handle("effectReady", args: ["effect:1", "load"])
+    expect(!element("effect-text").exists && element("effect-artwork").visible)
     handle("effectInput", args: [false, true, true])
     expect(!effectVisible)
     handle("selectEffect", args: ["", true, false, false, true])
@@ -2407,6 +2407,21 @@ test "A voice message can't become a photo or a file while it is edited" {
     expect(attachmentEditRows(["file": true])[0].id == "editMedia" && attachmentEditRows(["file": true, "music": true])[1].id == "editFile")
 }
 
+test "A bot chat is also a user but takes bot attachment apps" {
+    handle("attachmentMenu", args: [["history": true, "peer": ["user": true, "bot": true]], [
+        ["index": 0, "title": "People", "inMenu": true, "user": true],
+        ["index": 1, "title": "Other", "inMenu": true, "sameBot": true, "matchesPeer": false],
+        ["index": 2, "title": "Here", "inMenu": true, "sameBot": true, "matchesPeer": true],
+        ["index": 3, "title": "Bots", "inMenu": true, "bot": true]
+    ]])
+    expectEvent("composerResult", args: [["slowMode": false, "rows": [
+        ["id": "bot", "title": "Here", "icon": "menu_folder_bot", "index": 2],
+        ["id": "bot", "title": "Bots", "icon": "menu_folder_bot", "index": 3]
+    ]]])
+    expect(attachmentBotAllowed(["inMenu": true, "user": true], ["user": true, "bot": false]))
+    expect(!attachmentBotAllowed(["inMenu": true, "bot": true], ["user": true, "bot": false]))
+}
+
 test "Bot attach rows enforce per-peer type flags and preserve installed order" {
     expect(attachmentBotAllowed(["inMenu": true, "all": true], ["user": true]))
     expect(attachmentBotAllowed(["inMenu": true, "sameBot": true, "matchesPeer": true], ["bot": true]))
@@ -2554,6 +2569,7 @@ test "The composer returns the trailing message effect frame without a native ba
     expectEvent("composerResult", args: [["frame": [534, 5, 16, 20]]])
     handle("effectBadge", args: [320])
     expectEvent("composerResult", args: [["frame": [294, 5, 16, 20]]])
+    expect(effectRect(320)[0] + effectRect(320)[2] < effectRect(560)[0])
 }
 
 test "Four lines of text bring the AI button in and fewer lines send it away" {
@@ -2589,7 +2605,7 @@ test "The composer shows the bot menu, sizes it to its title and folds it while 
 test "The composer plans both sides of a send transition" {
     expect(sendClusterTransition(["kind": "voice", "editing": false, "loading": false], ["kind": "send", "editing": false, "loading": false], "voice", false, true) == [
         "next": "send", "inside": true, "update": true, "animated": true,
-        "morph": false, "releaseDrag": true, "mountSend": true,
+        "morph": false, "mountSend": true,
         "appear": "fieldIn", "disappear": "fieldOut", "hideDelay": 0.08, "sendMotion": "fly", "showSend": true, "animatePaid": false
     ])
     expect(sendActivation(sendClusterTransition(["kind": "voice"], ["kind": "send"], "voice", false, true), true, 8).incoming.fo == [0, 1])
@@ -3021,6 +3037,8 @@ test "The keyboard enters only from a closed viewport, accounting for composer g
 
 test "Dictation bubble responds to sound, resumes and settles in its pinned box" {
     set(composition: bubbleMotion(nil, "start", 100, 0))
+    handle("dictationBubble", args: [nil, "start", 100, 0])
+    expectEvent("composerResult", args: [composition])
     expect(composition.art.d.startsWith("M0 0 L0 0M") && composition.art.d.endsWith("ZM56 48") && count(split(composition.art.d, "C")) == 41 && composition.state.energy == 1)
     expect(composition.art.gx >= 0 && composition.art.gy >= 0 && composition.art.gx + composition.art.gw <= 56 && composition.art.gy + composition.art.gh <= 48)
     set(composition: bubbleMotion(composition.state, "level", 100, 0.5))
@@ -3115,11 +3133,12 @@ test "Editor fades restart only after a new target or an immediate placement" {
 }
 
 test "Glass presses reach the visible control for each composer role" {
-    expect(glassPressTargets.attach == "glass.attach")
-    expect(glassPressTargets.ai == glassPressTargets.attach)
-    expect(glassPressTargets.send == "glass.voice")
-    expect(glassPressTargets.botmenu == "glass.botMenu")
-    expect(glassPressTargets.accessory == nil)
+    set(composerParts: [["key": "k1", "kind": "iconbutton", "st": ["s": ["role": "attach"]]], ["key": "k2", "kind": "iconbutton", "st": ["s": ["role": "ai"]]], ["key": "k3", "kind": "sendcluster"], ["key": "k4", "kind": "botmenu"], ["key": "accessory", "kind": "accessory"]])
+    expect(composerGlassPressed(["id": "glass.attach"], state("composerParts")).pressedBy == ["k1.box", "k2.box"])
+    expect(composerGlassPressed(["id": "glass.voice"], state("composerParts")).pressedBy == ["k3.box"])
+    expect(composerGlassPressed(["id": "glass.voice"], state("composerParts")).carries == ["k3.icon", "k3.botmenu", "k3.send"])
+    expect(composerGlassPressed(["id": "glass.botMenu"], state("composerParts")).pressedBy == ["k4.box"])
+    expect(composerGlassPressed(["id": "glass.text"], state("composerParts")).pressedBy == [])
 }
 
 test "Bar previews span the composer and clear the attach and send columns" {
@@ -3307,6 +3326,9 @@ test "The document orders, seeds and retires the accessory stack while replaceme
 }
 
 test "The accessory stack accumulates reply, files and plugin heights in one order" {
+    expect(composerExtras(["kind": "restricted", "accessoryShown": true, "accessoryH": 36, "staged": true]).total == 80)
+    expect(!composerExtras(["kind": "selecting", "accessoryShown": true, "accessoryH": 36]).accessoryShown)
+    expect(composerExtras(["kind": "recording", "accessoryShown": true, "accessoryH": 36]).total == 46)
     expect(composerStack(["accessoryShown": true, "accessoryH": 36, "staged": true, "plugin": true])
         == [["id": "accessory", "y": 0, "h": 46], ["id": "staged", "y": 46, "h": 80], ["id": "plugin", "y": 126, "h": 44]])
     expect(composerStack(["accessoryH": 36, "plugin": true]) == [["id": "plugin", "y": 0, "h": 44]])
@@ -3459,7 +3481,6 @@ test "Send and paid transitions slide through the field while other parts bounce
     expect(sendClusterTransition(["kind": "voice"], ["kind": "send"], "voice", false, true).disappear == "fieldOut")
     expect(sendClusterTransition(["kind": "voice"], ["kind": "send"], "voice", false, true).hideDelay == 0.08)
     expect(sendClusterTransition(["kind": "voice"], ["kind": "send"], "voice", false, true).mountSend)
-    expect(sendClusterTransition(["kind": "voice"], ["kind": "send"], "voice", false, true).releaseDrag)
     expect(sendClusterTransition(["kind": "voice"], ["kind": "send"], "voice", false, true).sendMotion == "fly")
     expect(sendClusterTransition(["kind": "voice"], ["kind": "send", "editing": true], "voice", false, true).sendMotion == "animate")
     expect(sendClusterTransition(["kind": "voice"], ["kind": "send"], "voice", false, false).sendMotion == "settle")
@@ -4629,6 +4650,26 @@ test "the history and the header agree on the first layout with stacked panels" 
     expect(placing.d == 0 && stack.duration == 0 && !stack.animated)
 }
 
+test "a look names how far from the end the scroll button comes, and unread messages bring it sooner" {
+    set(stripMetrics: ["tokens": ["scrollButtonDistance": 480]])
+    handle("scroll", args: [0, true, false, false])
+    handle("scroll", args: [300, nil, false, false])
+    expect(scroller.hidden)
+    handle("unread", args: [["messages": 2, "mentions": 0, "reactions": 0, "pollVotes": 0]])
+    expect(!scroller.hidden && scroller.fadesIn)
+    handle("unread", args: [["messages": 0, "mentions": 0, "reactions": 0, "pollVotes": 0]])
+    expect(scroller.hidden)
+    handle("scroll", args: [480, nil, false, false])
+    expect(!scroller.hidden)
+    handle("unread", args: [["messages": 2, "mentions": 0, "reactions": 0, "pollVotes": 0]])
+    handle("scroll", args: [300, nil, false, false])
+    expect(!scroller.hidden)
+    handle("scroll", args: [20, nil, false, false])
+    expect(scroller.hidden)
+    handle("unread", args: [["messages": 0, "mentions": 0, "reactions": 0, "pollVotes": 0]])
+    expect(scroller.hidden)
+}
+
 test "the first nonempty history shows the scroll button immediately" {
     handle("scroll", args: [0, true, true, false])
     handle("scroll", args: [300, nil, false, false])
@@ -4717,4 +4758,63 @@ test "saved shows wallpaper only in standalone bubble mode" {
     expect(element("screen.wallpaper").exists)
     set(profileBubbled: false)
     expect(!element("screen.wallpaper").exists)
+}
+
+test "The empty group selection panel centers its count in a narrow composer" {
+    set(composition: selectionPanel(["count": 0, "peerKind": "group"], 380, 52, 12, [18, 20], [20, 18], ["duration": 0]))
+    expect(composition.panel != nil && composition.text[2] > 20 && composition.text[3] == 40)
+    expect(composition.text[0] + composition.text[2] / 2 == 190)
+    handle("selectionLayout", args: [["count": 0, "peerKind": "group"], 380, 52, 12, [18, 20], [20, 18], ["duration": 0]])
+    expectEvent("composerResult", args: [composition])
+}
+
+test "Pinned panels replay the full plan across counter changes, resizing and overflow" {
+    set(field: ["w": 800, "h": 700, "windowHeight": 760, "shadowX": -280, "shadowWidth": 1080,
+        "overflow": 0, "barHeight": 62, "inset": 0, "border": 1, "panels": [["key": "p", "kind": "pinned"]],
+        "animated": false, "inputHeight": 52, "selecting": false, "assistant": false, "recording": false, "blur": true, "serviceBlur": false])
+    handle("unread", args: [["messages": 0, "mentions": 1, "reactions": 0, "pollVotes": 0]])
+    handle("resolve", args: [field, [:]])
+    set(composition: screenPlacement(resolved(panelFacts(field))))
+    expectEvent("screenResult", args: [[...composition, "drawn": false]])
+    expect(composition.content == 102 && composition.stick == 112 && composition.header[1] + composition.header[3] == 102)
+    expect(composition.chrome.area == ["w": 800, "top": 102, "overflow": 0])
+
+    set(placements: [...field, "w": 480, "panels": [["key": "p", "kind": "pinned"], ["key": "b", "kind": "botmanager"]]])
+    handle("unread", args: [["messages": 0, "mentions": 0, "reactions": 2, "pollVotes": 1]])
+    handle("resolve", args: [placements, [:]])
+    set(placements: screenPlacement(resolved(panelFacts(placements))))
+    expectEvent("screenResult", args: [[...placements, "drawn": false]])
+    expect(placements.content == 142 && placements.input[2] == 480 && placements.header[3] == 80)
+    expect(count(placements.chrome.nav) == 2)
+    expect(placements.chrome.nav[0].id == "reactions" && placements.chrome.nav[1].id == "pollVotes")
+
+    handle("unread", args: [["messages": 0, "mentions": 1, "reactions": 0, "pollVotes": 0]])
+    handle("resolve", args: [field, [:]])
+    expectEvent("screenResult", args: [[...composition, "drawn": false]], count: 2)
+    set(placements: [...field, "inputHeight": 112])
+    handle("resolve", args: [placements, [:]])
+    set(placements: screenPlacement(resolved(panelFacts(placements))))
+    expectEvent("screenResult", args: [[...placements, "drawn": false]])
+    expect(placements.chrome.nav[0].y == composition.chrome.nav[0].y - 60)
+    expect(composition.chrome.nav[0].y == 578 && placements.chrome.nav[0].y == 518)
+
+    set(placements: [...field, "overflow": 52])
+    handle("resolve", args: [placements, [:]])
+    set(placements: screenPlacement(resolved(panelFacts(placements))))
+    expectEvent("screenResult", args: [[...placements, "drawn": false]])
+    expect(placements.bar[1] == 52 && placements.header[1] == 114 && placements.content == 154 && placements.stick == 164)
+    expect(placements.input == composition.input && placements.wallpaper == composition.wallpaper && placements.chrome.nav == composition.chrome.nav)
+}
+
+test "Selection fills the composer below its top inset and routes the active buttons" {
+    set(composition: selectionPanel(["count": 2, "canDelete": true, "canForward": true], 380, 52, 12, [18, 20], [20, 18], nil))
+    handle("composerSync", args: [["w": 380, "h": 60, "top": 8, "tint": [0, 0, 0, 0.4], "appearance": "dark",
+        "parts": [["key": "selected", "kind": "selection", "role": "selection", "st": ["s": composition.panel, "held": false]]], "exits": [:]]])
+    expect(composerParts[0].y == 8 && composerParts[0].w == 380 && composerParts[0].h == 52)
+    expect(glass.tint == [0, 0, 0, 0.4] && glass.appearance == "dark")
+    expect(element("selected.delete").frame.width == 40 && element("selected.forward").frame.width == 40)
+    tap("selected.delete")
+    expectEvent("partTap", args: ["selected", "delete"], count: 1)
+    tap("selected.forward")
+    expectEvent("partTap", args: ["selected", "forward"], count: 1)
 }

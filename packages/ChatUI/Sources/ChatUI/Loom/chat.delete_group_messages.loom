@@ -12,6 +12,7 @@ requires account
 import messages
 import peers
 import ui
+import "telegram:refusals"
 import "telegram:rights"
 import counts from "telegram:counts"
 import people from "telegram:people"
@@ -34,6 +35,8 @@ state expanded = ["history": false, "ban": false, "media": false]
 state pending = nil
 state authorizing = false
 state submitting = false
+state stalled = false
+state attempt = 0
 
 func singlePeer() = count(options.peerIds) == 1
 func subOptions() = singlePeer() && options.canDeleteReactions
@@ -107,7 +110,8 @@ on change(name) {
 }
 
 on edited() {
-    button = ["title": buttonKey(), "enabled": options.ready && hasSelection() && !authorizing && !submitting]
+    button = stalled ? ["title": l10n("Navigation.Close"), "enabled": true]
+        : ["title": buttonKey(), "enabled": options.ready && hasSelection() && !authorizing && !submitting]
 }
 
 on pickOption(id) {
@@ -155,7 +159,9 @@ on toggle(id) {
 }
 
 on primary() {
-    if options.ready && hasSelection() && !authorizing && !submitting {
+    if stalled {
+        ui.done()
+    } else if options.ready && hasSelection() && !authorizing && !submitting {
         let members = newlyBanned()
         let shown = flags()
         let changes = edits()
@@ -192,6 +198,15 @@ on commit() {
         let selection = pending
         pending = nil
         submitting = true
+        attempt += 1
+        let own = attempt
+        after(saveReplyTimeout / 1000) {
+            if submitting && attempt == own {
+                stalled = true
+                ui.info(refusal("timeout"))
+                emit("edited")
+            }
+        }
         emit("edited")
         messages.moderate(selection)
     } else {
@@ -201,10 +216,12 @@ on commit() {
 
 on applied(result) {
     if submitting {
+        attempt += 1
         if result == "applied" {
             ui.done()
         } else {
             submitting = false
+            stalled = false
             emit("edited")
             if result == "blocked" { emit("blocked") }
         }

@@ -78,29 +78,9 @@ extension [UInt8] {
 }
 
 extension HEIFPicture: RowPicture {
-    public var bufferBytes: Int { decodingBytes }
-}
-
-extension HEIFPicture {
-    static let decoderBytesPerPixel = 12
-    static let decoderBytes = 8 * 1024 * 1024
-
-    public var colorSpace: HEIFColorSpace {
-        if let profile = colour.color.profile { return .profile(Data(bytes[profile])) }
-        return colour.color.primaries == 12 ? .displayP3 : .sRGB
-    }
-
-    public var decodingBytes: Int {
-        let layers = [colour] + (alpha.map { [$0] } ?? [])
-        let kept = layers.reduce(0) { $0 + $1.columns * $1.cell.width * $1.cell.height * 3 }
-        let frame = layers.map { HEIFTile.largestCoded($0.cell.width) * HEIFTile.largestCoded($0.cell.height) }.max() ?? 0
-        let coded = layers.flatMap(\.pictures).map { $0.data.reduce(0) { $0 + $1.count } }.max() ?? 0
-        return area.width * min(128, colour.cell.height) * 4 + kept * (alpha == nil ? 1 : 2) + frame * Self.decoderBytesPerPixel + coded * 2 + Self.decoderBytes
-    }
-
     public func premultipliedBGRA(width targetWidth: Int, height targetHeight: Int, isTurned: Bool, isCancelled: () -> Bool, decode: (HEIFTile) -> HEIFPlanes?) -> [UInt8]? {
         var setup: [UInt8] = []
-        setup.append(numbers: [area.x, area.y, area.width, area.height] + numbers(colour) + [alpha == nil ? 0 : 1] + (alpha.map(numbers) ?? [0, 0, 0, 0, 0]))
+        setup.append(numbers: [origin.x, origin.y, width, height] + numbers(colour) + [alpha == nil ? 0 : 1] + (alpha.map(numbers) ?? [0, 0, 0, 0, 0]))
         setup.append(numbers: [orientation, targetWidth, targetHeight, isTurned ? 1 : 0])
         switch colorSpace {
         case .sRGB: setup.append(numbers: [0])
@@ -112,8 +92,8 @@ extension HEIFPicture {
         guard let session = telegram_images_heif_canvas_open(0, setup, setup.count).object else { return nil }
         defer { _ = loom_bridge_free(session) }
         var picture = HEIFStrip(colour), mask = alpha.map(HEIFStrip.init)
-        var line = area.y
-        while line < area.y + area.height {
+        var line = origin.y
+        while line < origin.y + height {
             guard !isCancelled(), picture.load(line, bytes, isCancelled: isCancelled, decode: decode),
                   mask?.load(line, bytes, isCancelled: isCancelled, decode: decode) ?? true else { return nil }
             let tiles = mask.map { picture.tiles + $0.tiles } ?? picture.tiles
@@ -124,6 +104,6 @@ extension HEIFPicture {
     }
 
     private func numbers(_ layer: Layer) -> [Int] {
-        [layer.cell.width, layer.cell.height, layer.columns, layer.color.matrix ?? -1, layer.color.isFullRange.map { $0 ? 1 : 0 } ?? 2]
+        [layer.cell.width, layer.cell.height, layer.columns, layer.matrix, layer.range]
     }
 }

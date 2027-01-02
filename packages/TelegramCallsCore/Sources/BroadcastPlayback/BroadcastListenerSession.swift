@@ -1,5 +1,4 @@
 import CallRules
-import HLSPlayback
 
 // What a listener session needs from its host: the network and the engine that decodes and plays the parts. Every call
 // and callback happens on the session's one thread.
@@ -65,7 +64,7 @@ public final class BroadcastListenerSession<Platform: BroadcastListenerPlatform>
             })
         }
 
-        func loadPart(_ request: BroadcastPartRequest, progress: @escaping (Int64) -> Void, completion: @escaping (BroadcastPartOutcome) -> Void) -> BroadcastCancellable {
+        func loadPart(_ request: BroadcastPartRequest, completion: @escaping (BroadcastPartOutcome) -> Void) -> BroadcastCancellable {
             return self.platform.loadPart(request, completion: { [weak self] outcome, part in
                 guard let self, self.isCurrent, let session = self.session else {
                     return
@@ -98,36 +97,31 @@ public final class BroadcastListenerSession<Platform: BroadcastListenerPlatform>
     }
 
     private let platform: Platform
-    private let coordinator: BroadcastHandoffCoordinator
+    private var coordinator: BroadcastHandoffCoordinator?
 
     private var generation = 0
     private var controller: BroadcastPlaybackController?
     private var held: [BroadcastPartRequest: Platform.Part] = [:]
-    // Segments whose audio the engine has: one delivered again (a video part re-fetched) carries the same audio.
-    private var addedAudio = Set<Int64>()
     private var requestedChannels: [BroadcastVideoChannelRequest] = []
-    private var networkClass: HLSNetworkClass?
+    private var networkClass: String?
     private var rejoinPending = false
-    private var isStopped = false
 
     public var networkStateUpdated: ((BroadcastHandoffCoordinator.NetworkState) -> Void)?
 
     public init(platform: Platform) {
         self.platform = platform
-        self.coordinator = BroadcastHandoffCoordinator(schedule: { delay, action in
-            return platform.schedule(after: delay, action)
-        })
-        self.coordinator.networkStateUpdated = { [weak self] state in
+        self.coordinator = BroadcastHandoffCoordinator(schedule: platform.schedule)
+        self.coordinator?.networkStateUpdated = { [weak self] state in
             self?.networkStateUpdated?(state)
         }
-        self.coordinator.broadcastPlayingUpdated = { [weak self] isPlaying in
+        self.coordinator?.broadcastPlayingUpdated = { [weak self] isPlaying in
             self?.broadcastPlayingChanged(isPlaying)
         }
     }
 
     // The mode the call sets on its engine, with its keep flag.
     public func setMode(_ mode: BroadcastHandoffCoordinator.Mode, keepBroadcastIfWasEnabled: Bool) {
-        if self.isStopped {
+        guard let coordinator else {
             return
         }
         if self.rejoinPending {
@@ -140,15 +134,12 @@ public final class BroadcastListenerSession<Platform: BroadcastListenerPlatform>
                 return
             }
         }
-        self.coordinator.setMode(mode, keepBroadcastIfWasEnabled: keepBroadcastIfWasEnabled)
+        coordinator.setMode(mode, keepBroadcastIfWasEnabled: keepBroadcastIfWasEnabled)
     }
 
     // The engine's network state (it connects only in `rtc`).
     public func setRtcConnected(_ isConnected: Bool) {
-        if self.isStopped {
-            return
-        }
-        self.coordinator.setRtcConnected(isConnected)
+        self.coordinator?.setRtcConnected(isConnected)
     }
 
     public func setRequestedVideoChannels(_ channels: [BroadcastVideoChannelRequest]) {
@@ -156,17 +147,15 @@ public final class BroadcastListenerSession<Platform: BroadcastListenerPlatform>
         self.controller?.setRequestedVideoChannels(channels)
     }
 
-    public func setNetworkClass(_ networkClass: HLSNetworkClass) {
+    public func setNetworkClass(_ networkClass: String) {
         self.networkClass = networkClass
         self.controller?.setNetworkClass(networkClass)
     }
 
     public func stop() {
-        if self.isStopped {
-            return
-        }
-        self.isStopped = true
-        self.coordinator.stop()
+        let coordinator = self.coordinator
+        self.coordinator = nil
+        coordinator?.stop()
     }
 
     private func broadcastPlayingChanged(_ isPlaying: Bool) {
@@ -180,7 +169,6 @@ public final class BroadcastListenerSession<Platform: BroadcastListenerPlatform>
             self.controller = nil
             self.generation += 1
             self.held.removeAll()
-            self.addedAudio.removeAll()
             self.rejoinPending = false
         }
     }
@@ -200,7 +188,7 @@ public final class BroadcastListenerSession<Platform: BroadcastListenerPlatform>
     // The segment's held bytes go to the engine and are dropped: what a re-delivery needs is a re-fetched part, held
     // anew.
     private func deliver(_ segment: BroadcastSegment) {
-        if let audio = self.held.removeValue(forKey: segment.primary), self.addedAudio.insert(segment.timestampMs).inserted {
+        if let audio = self.held.removeValue(forKey: segment.primary) {
             self.platform.addAudio(audio, at: segment.timestampMs)
         }
         for (endpointId, request) in segment.video {
@@ -214,9 +202,6 @@ public final class BroadcastListenerSession<Platform: BroadcastListenerPlatform>
     private func discard(_ requests: [BroadcastPartRequest]) {
         for request in requests {
             self.held.removeValue(forKey: request)
-            if case .audio = request.kind {
-                self.addedAudio.remove(request.timestampMs)
-            }
         }
     }
 

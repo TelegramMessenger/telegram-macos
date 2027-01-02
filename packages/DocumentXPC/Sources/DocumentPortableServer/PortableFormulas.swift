@@ -28,18 +28,11 @@ enum PortableFormulas {
 
     static func picture(_ latex: String, isBlock: Bool) -> PortableFormulaPicture? {
         guard isFontLoaded, let formula = formula(latex, isBlock: isBlock), DocumentFormulaRaster.fits(formula.size),
-              hasEveryLetter(formula.drawing) else { return nil }
+              !formula.drawing.marks.contains(where: { if case .foreign = $0 { true } else { false } }) else { return nil }
         return PortableFormulaPicture(formula: formula)
     }
 
     private static func formula(_ latex: String, isBlock: Bool) -> MTMathRenderedFormula? {
         MTMathRenderer.render(latex: latex, fontSize: CGFloat(DocumentFormulaRaster.defaultFontSize), mode: isBlock ? .display : .text, fonts: fonts)
-    }
-
-    private static func hasEveryLetter(_ drawing: PlatformFormulaDrawing) -> Bool {
-        drawing.marks.allSatisfy { mark in
-            guard case let .text(text, _, _, _) = mark else { return true }
-            return text.allSatisfy { $0.isWhitespace || drawing.font.glyph(for: $0) != 0 }
-        }
     }
 }

@@ -96,3 +96,12 @@ test "an answer that comes in time keeps the timeout quiet" {
     expectCall("ui.info", count: 0)
     expectCall("ui.done", count: 1)
 }
+
+test "a refused save moves the keyboard to the field it refuses" {
+    scenario("create")
+    handle("primary")
+    expectCall("ui.focus", args: ["name"], count: 1)
+    type("name", "Agent")
+    handle("primary")
+    expectCall("ui.focus", args: ["instructions"], count: 1)
+}

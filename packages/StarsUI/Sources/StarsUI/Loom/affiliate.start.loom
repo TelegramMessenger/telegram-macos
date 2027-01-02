@@ -9,7 +9,6 @@ requires account
 import account
 import app
 import peers
-import time
 import ui
 import "telegram:refusals"
 import "./affiliate.shared.loom"
@@ -82,15 +81,16 @@ on save(wanted) {
         bar = [...bar, "enabled": false, "loading": true]
         var done = false
         var cancelled = false
-        var silent = false
+        let limit = after(saveReplyTimeout / 1000) { ui.info(refusal("timeout")) }
         try {
-            let reply = await race(peers.setStarRefProgram(peerId, wanted.commission, wanted.months), time.sleep(saveReplyTimeout))
-            if reply == true { silent = true } else { done = accepted(reply.program, wanted) }
+            let reply = await peers.setStarRefProgram(peerId, wanted.commission, wanted.months)
+            done = accepted(reply.program, wanted)
         } catch err { cancelled = err == "cancelled" }
+        limit.cancel()
         saving = false
         bar = [...bar, "enabled": true, "loading": false]
         if !done {
-            if silent { ui.info(refusal("timeout")) } else if !cancelled { ui.info(l10n("UnknownError")) }
+            if !cancelled { ui.info(l10n("UnknownError")) }
         } else if wanted.commission == nil {
             ui.toast(l10n("AffiliateSetup.ToastTerminated.Text"), l10n("AffiliateSetup.ToastTerminated.Title"))
             openedDuration = nil

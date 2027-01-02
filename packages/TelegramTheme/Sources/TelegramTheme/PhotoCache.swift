@@ -20,19 +20,13 @@ private final class WallpaperCachedRecord {
 
     init(mode: TableBackgroundMode) {
         self.mode = mode
-        let image: LoomImage
         switch mode {
-        case let .background(value, _, _, _), let .tiled(value): image = value
+        case let .background(image, _, _, _), let .tiled(image):
+            let bytes = image.cgImage.map { $0.bytesPerRow.multipliedReportingOverflow(by: $0.height) }
+            cost = bytes?.overflow == true ? Int.max : bytes?.partialValue ?? 0
         default:
             cost = 0
-            return
         }
-        guard let bitmap = image.cgImage else {
-            cost = 0
-            return
-        }
-        let bytes = bitmap.bytesPerRow.multipliedReportingOverflow(by: bitmap.height)
-        cost = bytes.overflow ? Int.max : bytes.partialValue
     }
 }
 
@@ -61,31 +55,26 @@ public enum AppearanceThumbSource : Int32 {
 }
 
 public enum PhotoCacheKeyEntry : Hashable, ValueEquatable {
-    case avatar(EnginePeer.Id, TelegramMediaImageRepresentation, PeerNameColor?, NSSize, CGFloat, Bool, Bool)
+    case avatar(EnginePeer.Id, TelegramMediaImageRepresentation, NSSize, CGFloat, Bool, Bool)
     case emptyAvatar(EnginePeer.Id, String, PlatformColor, NSSize, CGFloat, Bool, Bool)
     case media(EngineRawMedia, TransformImageArguments, CGFloat, UInt?)
     case slot(SlotMachineValue, TransformImageArguments, CGFloat)
     case background(Wallpaper, ColorPalette, NSSize)
     case theme(ThemeSource, Bool, AppearanceThumbSource)
     public func hash(into hasher: inout Hasher) {
-        
         switch self {
-        case let .avatar(peerId, rep, nameColor, size, scale, isForum, isMonoforum):
+        case let .avatar(peerId, rep, size, scale, isForum, isMonoforum):
             hasher.combine("avatar")
-            hasher.combine(rep.resource.id.hashValue)
-            hasher.combine(peerId.toInt64())
+            hasher.combine(rep.resource.id)
+            hasher.combine(peerId)
             hasher.combine(size.width)
             hasher.combine(size.height)
             hasher.combine(scale)
             hasher.combine(isForum)
             hasher.combine(isMonoforum)
-            if let nameColor = nameColor {
-                hasher.combine("nameColor")
-                hasher.combine(nameColor.rawValue)
-            }
         case let .emptyAvatar(_, letters, color, size, scale, isForum, isMonoforum):
             hasher.combine("emptyAvatar")
-            hasher.combine(color.hashValue)
+            hasher.combine(color)
             hasher.combine(letters)
             hasher.combine(size.width)
             hasher.combine(size.height)
@@ -94,30 +83,20 @@ public enum PhotoCacheKeyEntry : Hashable, ValueEquatable {
             hasher.combine(isMonoforum)
         case let .media(media, transform, scale, layout):
             hasher.combine("media")
-            
             if let media = media as? TelegramMediaMap {
                 hasher.combine(media.longitude)
                 hasher.combine(media.latitude)
             }
-            
             if let media = media as? TelegramMediaFile {
                 hasher.combine(media.resource.id.stringRepresentation)
-                if let size = media.resource.size {
-                    hasher.combine(size)
-                }
+                hasher.combine(media.resource.size)
                 #if !SHARE
-                if let fitz = media.animatedEmojiFitzModifier {
-                    hasher.combine(fitz)
-                }
+                hasher.combine(media.animatedEmojiFitzModifier)
                 #endif
             }
-            if let media = media.id {
-                hasher.combine(media.id)
-            }
+            hasher.combine(media.id?.id)
             hasher.combine(transform)
-            if let layout = layout {
-                hasher.combine(layout)
-            }
+            hasher.combine(layout)
             hasher.combine(scale)
         case let .slot(slot, transform, scale):
             hasher.combine("slot")
@@ -125,94 +104,41 @@ public enum PhotoCacheKeyEntry : Hashable, ValueEquatable {
             hasher.combine(transform)
             hasher.combine(scale)
         case let .theme(source, bubbled, thumbSource):
+            hasher.combine("theme")
             hasher.combine(bubbled)
-            
+            hasher.combine(thumbSource)
             switch source {
             case let .local(palette, cloud):
-                hasher.combine("theme-local")
+                hasher.combine(palette.name)
                 if let settings = cloud?.effectiveSettings(for: palette) {
                     #if !SHARE
-                    hasher.combine(palette.name)
                     hasher.combine(settings.desc)
-                    hasher.combine(thumbSource.rawValue)
                     #endif
                 } else {
-                    hasher.combine(palette.name)
                     hasher.combine(palette.accent.argb)
-                    hasher.combine(thumbSource.rawValue)
                 }
             case let .cloud(cloud):
-                hasher.combine("theme-local")
                 hasher.combine(cloud.id)
-                if let file = cloud.file {
-                    hasher.combine(file.fileId.id)
-                }
-                hasher.combine(thumbSource.rawValue)
+                hasher.combine(cloud.file?.fileId.id)
             }
         case let .background(wallpaper, palette, size):
             hasher.combine("wallpaper")
-            switch wallpaper {
-            case .none, .builtin, .emoticon:
-                hasher.combine(palette.name)
-                hasher.combine(palette.colorSignature)
-            default:
-                break
+            if case let .file(_, file, _, _, _) = wallpaper {
+                hasher.combine(file.fileId)
             }
             hasher.combine(palette.isDark)
             // Key by the longest side (rounded): it is what the decode cap, and therefore the cached bitmap
             // resolution, is derived from — and it avoids spurious entries from sub-pixel float differences.
             hasher.combine(Int(max(size.width, size.height).rounded()))
-            switch wallpaper {
-            case .none:
-                hasher.combine("none")
-            case .builtin:
-                hasher.combine("builtin")
-            case let .color(color):
-                hasher.combine("color")
-                hasher.combine("\(color)")
-            case let .custom(rep, blurred):
-                hasher.combine("custom")
-                hasher.combine("\(rep.resource.id.hashValue)")
-                hasher.combine("\(blurred)")
-            case let .emoticon(emoticon):
-                hasher.combine("emoticon")
-                hasher.combine("\(emoticon)")
-            case let .file(slug, file, settings, isPattern, gift):
-                hasher.combine("file")
-                hasher.combine("\(slug)")
-                hasher.combine("\(file.fileId.id)")
-                hasher.combine("\(settings.colors)")
-                hasher.combine("\(settings.blur)")
-                hasher.combine("\(settings.motion)")
-                hasher.combine("\(String(describing: settings.rotation))")
-                if let gift {
-                    hasher.combine(gift.slug)
-                }
-                hasher.combine("\(isPattern)")
-            case let .image(reps, settings):
-                hasher.combine("image")
-                for rep in reps {
-                    hasher.combine("\(rep.resource.id.hashValue)")
-                }
-                hasher.combine("\(settings.colors)")
-                hasher.combine("\(settings.blur)")
-                hasher.combine("\(settings.motion)")
-                hasher.combine("\(String(describing: settings.rotation))")
-            case let .gradient(id, colors, rotation):
-                hasher.combine("gradient")
-                hasher.combine("\(String(describing: id))")
-                hasher.combine("\(colors)")
-                hasher.combine("\(String(describing: rotation))")
-            }
         }
     }
     
     public func isValueEqual(to rhs: PhotoCacheKeyEntry) -> Bool {
         switch (self, rhs) {
-        case let (.avatar(lhsPeerId, lhsRepresentation, lhsNameColor, lhsSize, lhsScale, lhsIsForum, lhsIsMonoforum),
-                  .avatar(rhsPeerId, rhsRepresentation, rhsNameColor, rhsSize, rhsScale, rhsIsForum, rhsIsMonoforum)):
-            return lhsPeerId == rhsPeerId && lhsSize == rhsSize && lhsScale == rhsScale && lhsNameColor == rhsNameColor
-                && lhsIsMonoforum == rhsIsMonoforum && lhsRepresentation.resource.id != rhsRepresentation.resource.id
+        case let (.avatar(lhsPeerId, lhsRepresentation, lhsSize, lhsScale, lhsIsForum, lhsIsMonoforum),
+                  .avatar(rhsPeerId, rhsRepresentation, rhsSize, rhsScale, rhsIsForum, rhsIsMonoforum)):
+            return lhsPeerId == rhsPeerId && lhsSize == rhsSize && lhsScale == rhsScale
+                && lhsIsMonoforum == rhsIsMonoforum && lhsRepresentation.resource.id == rhsRepresentation.resource.id
                 && lhsIsForum == rhsIsForum
         case let (.emptyAvatar(_, lhsSymbol, lhsColor, lhsSize, lhsScale, lhsIsForum, lhsIsMonoforum),
                   .emptyAvatar(_, rhsSymbol, rhsColor, rhsSize, rhsScale, rhsIsForum, rhsIsMonoforum)):
@@ -284,9 +210,6 @@ private final class WallpaperCache {
         let cacheKey = key as AnyObject
         self.lock.lock()
         defer { self.lock.unlock() }
-        if case .background(.builtin, _, _) = key {
-            return self.weakValues.object(forKey: cacheKey)?.restoreMode() ?? self.values.object(forKey: cacheKey)?.mode
-        }
         let mode = values.object(forKey: cacheKey)?.mode ?? weakValues.object(forKey: cacheKey)?.restoreMode()
         if mode == nil {
             weakValues.removeObject(forKey: cacheKey)
@@ -355,13 +278,13 @@ public func purgeImageCachesForMemoryPressure() {
     #endif
 }
 
-public func cachedPeerPhotoImage(_ peerId:EnginePeer.Id, representation: TelegramMediaImageRepresentation, peerNameColor: PeerNameColor?, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> LoomPixelImage? {
-    let entry:PhotoCacheKeyEntry = .avatar(peerId, representation, peerNameColor, size, scale, isForum, isMonoforum)
+public func cachedPeerPhotoImage(_ peerId:EnginePeer.Id, representation: TelegramMediaImageRepresentation, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> LoomPixelImage? {
+    let entry:PhotoCacheKeyEntry = .avatar(peerId, representation, size, scale, isForum, isMonoforum)
     return peerPhotoCache.cachedImage(for: entry)
 }
 
-public func cachePeerPhoto(image:LoomPixelImage, peerId:EnginePeer.Id, representation: TelegramMediaImageRepresentation, peerNameColor: PeerNameColor?, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> Signal <Void, NoError> {
-    let entry:PhotoCacheKeyEntry = .avatar(peerId, representation, peerNameColor, size, scale, isForum, isMonoforum)
+public func cachePeerPhoto(image:LoomPixelImage, peerId:EnginePeer.Id, representation: TelegramMediaImageRepresentation, size: NSSize, scale: CGFloat, isForum: Bool, isMonoforum: Bool) -> Signal <Void, NoError> {
+    let entry:PhotoCacheKeyEntry = .avatar(peerId, representation, size, scale, isForum, isMonoforum)
     return .single(peerPhotoCache.cacheImage(image, for: entry))
 }
 
@@ -403,7 +326,7 @@ public func cachedMedia(media: EngineRawMedia, arguments: TransformImageArgument
 }
 
 public func cachedSlot(value: SlotMachineValue, arguments: TransformImageArguments, scale: CGFloat) -> Signal<TransformImageResult?, NoError> {
-    return .single(stickersCache.cachedImage(for: .slot(value, arguments, scale)).map { TransformImageResult($0, true) })
+    return .single(stickersCache.cachedResult(for: .slot(value, arguments, scale)))
 }
 
 public func cacheMedia(_ result: TransformImageResult, media: EngineRawMedia, arguments: TransformImageArguments, scale: CGFloat, positionFlags: UInt? = nil) -> Void {
@@ -440,9 +363,7 @@ public func cachedThemeThumb(source: ThemeSource, bubbled: Bool, thumbSource: Ap
 }
 
 public func cacheThemeThumb(_ result: TransformImageResult, source: ThemeSource, bubbled: Bool, thumbSource: AppearanceThumbSource = .general) -> Void {
-    let entry:PhotoCacheKeyEntry = .theme(source, bubbled, thumbSource)
-    
     if let image = result.image {
-        themeThums.cacheImage(image, for: entry)
+        themeThums.cacheImage(image, for: .theme(source, bubbled, thumbSource))
     }
 }

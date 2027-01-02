@@ -13,7 +13,6 @@ import dates from "telegram:dates"
 import navigate
 import stars
 import text
-import time
 import ui
 import people from "telegram:people"
 import "telegram:refusals"
@@ -23,6 +22,8 @@ state subscription = nil from stars.subscription(subscriptionId)
 state locale = nil from app.locale()
 state button = ["enabled": false]
 state finished = false
+state limit = nil
+state waiting = false
 
 func isBot(s) = s.peer.kind == "bot"
 func peerName(s) = people.readyTitle(s.peer)
@@ -46,6 +47,11 @@ func subscriptionButton(s, ended) {
 on change(name) {
     if name == "subscription" && !finished {
         button = subscription == nil ? ["enabled": false] : subscriptionButton(subscription, hasEnded(subscription))
+        if waiting && subscription != nil {
+            finished = true
+            button = [...button, "enabled": false, "loading": true]
+            ui.info(l10n("Monetization.Transaction.Pending"))
+        }
     }
 }
 
@@ -79,15 +85,12 @@ on primary() {
             let peerId = subscription.peer.id
             if subscription.refulfil {
                 button = [...button, "enabled": false, "loading": true]
+                limit = after(saveReplyTimeout / 1000) { ui.info(l10n("Monetization.Transaction.Pending")) }
                 try {
-                    let late = await race(stars.fulfilSubscription(subscription.id), time.sleep(saveReplyTimeout))
-                    if late == true {
-                        finished = false
-                        emit("change", "subscription")
-                        ui.info(refusal("timeout"))
-                        return
-                    }
+                    await stars.fulfilSubscription(subscription.id)
+                    limit.cancel()
                 } catch err {
+                    limit.cancel()
                     finished = false
                     emit("change", "subscription")
                     if err != "cancelled" { ui.info(l10n("UnknownError")) }

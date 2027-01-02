@@ -388,7 +388,7 @@ The Settings search handler checks the active NSTextView before deciding whether
 
 KeyboardGlobalHandler reads NSEvent to decide when a push-to-talk binding starts and stops. Key repeat and focus loss must never leave the microphone held open.
 
-**Files** [`packages/GroupCallScreenUI/Sources/GroupCallScreenUI/PushToTalk/PushToTalk.swift`](../packages/GroupCallScreenUI/Sources/GroupCallScreenUI/PushToTalk/PushToTalk.swift)
+**Files** [`packages/CallsUI/Sources/CallsUI/PushToTalk.swift`](../packages/CallsUI/Sources/CallsUI/PushToTalk.swift)
 
 **Acceptance criteria**
 
@@ -864,7 +864,7 @@ The live search document can expand a section by name. The worker path still dec
 
 Video playback and both call surfaces each manage a display activity token.
 
-**Files** [`packages/GalleryUI/Sources/GalleryUI/SVideoController.swift`](../packages/GalleryUI/Sources/GalleryUI/SVideoController.swift), [`packages/PrivateCallScreen/Sources/PeerCallScreen.swift`](../packages/PrivateCallScreen/Sources/PeerCallScreen.swift), [`packages/GroupCallScreenUI/Sources/GroupCallScreenUI/GroupCallLoomSession.swift`](../packages/GroupCallScreenUI/Sources/GroupCallScreenUI/GroupCallLoomSession.swift), [`packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift`](../packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift), [`packages/PlatformMac/Sources/PlatformMac/MacApplication.swift`](../packages/PlatformMac/Sources/PlatformMac/MacApplication.swift), [`packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift`](../packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift)
+**Files** [`packages/GalleryUI/Sources/GalleryUI/SVideoController.swift`](../packages/GalleryUI/Sources/GalleryUI/SVideoController.swift), [`packages/CallsUI/Sources/CallsUI/PeerCallScreen.swift`](../packages/CallsUI/Sources/CallsUI/PeerCallScreen.swift), [`packages/CallsUI/Sources/CallsUI/GroupCallLoomSession.swift`](../packages/CallsUI/Sources/CallsUI/GroupCallLoomSession.swift), [`packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift`](../packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift), [`packages/PlatformMac/Sources/PlatformMac/MacApplication.swift`](../packages/PlatformMac/Sources/PlatformMac/MacApplication.swift), [`packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift`](../packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift)
 
 **Acceptance criteria**
 
@@ -908,7 +908,7 @@ Toggling the menu bar preference creates and removes a system item directly.
 
 Call transitions and picture in picture query the top window at a screen point.
 
-**Files** [`packages/CallVideoLayer/Sources/CallWindowTransition.swift`](../packages/CallVideoLayer/Sources/CallWindowTransition.swift), [`packages/PrivateCallScreen/Sources/PeerCallScreen.swift`](../packages/PrivateCallScreen/Sources/PeerCallScreen.swift), [`packages/GalleryUI/Sources/GalleryUI/PIPVideoWindow.swift`](../packages/GalleryUI/Sources/GalleryUI/PIPVideoWindow.swift), [`packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift`](../packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift), [`packages/PlatformMac/Sources/PlatformMac/MacApplication.swift`](../packages/PlatformMac/Sources/PlatformMac/MacApplication.swift), [`packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift`](../packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift)
+**Files** [`packages/CallVideoLayer/Sources/CallWindowTransition.swift`](../packages/CallVideoLayer/Sources/CallWindowTransition.swift), [`packages/CallsUI/Sources/CallsUI/PeerCallScreen.swift`](../packages/CallsUI/Sources/CallsUI/PeerCallScreen.swift), [`packages/GalleryUI/Sources/GalleryUI/PIPVideoWindow.swift`](../packages/GalleryUI/Sources/GalleryUI/PIPVideoWindow.swift), [`packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift`](../packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift), [`packages/PlatformMac/Sources/PlatformMac/MacApplication.swift`](../packages/PlatformMac/Sources/PlatformMac/MacApplication.swift), [`packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift`](../packages/PlatformServices/Sources/PlatformServices/HeadlessPlatform.swift)
 
 **Acceptance criteria**
 
@@ -1928,7 +1928,7 @@ The language picker fixtures cover search but do not combine excluded rows and m
 
 The standard ballot fixture shows a loaded page with six voters.
 
-**Files** [`packages/PollResultsUI/Sources/PollResultsUI/Loom/poll.results.loom`](../packages/PollResultsUI/Sources/PollResultsUI/Loom/poll.results.loom), [`packages/PollResultsUI/Sources/PollResultsUI/Loom/poll.results.mock.json`](../packages/PollResultsUI/Sources/PollResultsUI/Loom/poll.results.mock.json), [`packages/PollResultsUI/Sources/PollResultsUI/Loom/poll.results.test.loom`](../packages/PollResultsUI/Sources/PollResultsUI/Loom/poll.results.test.loom)
+**Files** [`packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom/poll.results.loom`](../packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom/poll.results.loom), [`packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom/poll.results.mock.json`](../packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom/poll.results.mock.json), [`packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom/poll.results.test.loom`](../packages/FeatureScreensUI/Sources/FeatureScreensUI/Loom/poll.results.test.loom)
 
 **Acceptance criteria**
 
@@ -2124,7 +2124,7 @@ MediaDecodeService and MediaDecodeStandbyService should run the same portable de
 
 AudioDecodeService uses AudioToolbox. Task 17 ([#639](https://github.com/TelegramMessenger/telegram-macos/issues/639)) owns client request accounting.
 
-**Files** [`packages/TelegramXPC/Sources/AudioDecodeServer/AudioDecoder.swift`](../packages/TelegramXPC/Sources/AudioDecodeServer/AudioDecoder.swift), [`packages/TelegramXPC/Sources/AudioDecodeCore/AudioDecodeRequest.swift`](../packages/TelegramXPC/Sources/AudioDecodeCore/AudioDecodeRequest.swift), [`packages/TelegramXPC/Sources/AudioDecodeXPC/AudioDecodeClient.swift`](../packages/TelegramXPC/Sources/AudioDecodeXPC/AudioDecodeClient.swift)
+**Files** [`packages/TelegramXPC/Sources/AudioDecodeHelperCore/PortableAudioDecoder.swift`](../packages/TelegramXPC/Sources/AudioDecodeHelperCore/PortableAudioDecoder.swift), [`packages/TelegramXPC/Sources/AudioDecodeCore/AudioDecodeRequest.swift`](../packages/TelegramXPC/Sources/AudioDecodeCore/AudioDecodeRequest.swift), [`packages/TelegramXPC/Sources/AudioDecodeXPC/AudioDecodeClient.swift`](../packages/TelegramXPC/Sources/AudioDecodeXPC/AudioDecodeClient.swift)
 
 **Acceptance criteria**
 
@@ -2905,7 +2905,7 @@ Calls, picture in picture, the assistant and Stories need to know which window o
 
 **Hard · 50 points · 3 days**. The [leaderboard](https://github.com/TelegramMessenger/telegram-macos/blob/loom/LEADERBOARD.md) awards collectible Telegram gifts. Final scores depend on PR quality.
 
-**Files** [`packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift`](../packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift), [`packages/PlatformMac/Sources/PlatformMac/MacApplication.swift`](../packages/PlatformMac/Sources/PlatformMac/MacApplication.swift), [`packages/CallVideoLayer/Sources/CallWindowTransition.swift`](../packages/CallVideoLayer/Sources/CallWindowTransition.swift), [`packages/PrivateCallScreen/Sources/PeerCallScreen.swift`](../packages/PrivateCallScreen/Sources/PeerCallScreen.swift), [`packages/GalleryUI/Sources/GalleryUI/PIPVideoWindow.swift`](../packages/GalleryUI/Sources/GalleryUI/PIPVideoWindow.swift), [`packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift`](../packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift), [`packages/StoriesUI/Sources/StoriesUI/StoryViewerSurface.swift`](../packages/StoriesUI/Sources/StoriesUI/StoryViewerSurface.swift)
+**Files** [`packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift`](../packages/PlatformServices/Sources/PlatformServices/PlatformApplication.swift), [`packages/PlatformMac/Sources/PlatformMac/MacApplication.swift`](../packages/PlatformMac/Sources/PlatformMac/MacApplication.swift), [`packages/CallVideoLayer/Sources/CallWindowTransition.swift`](../packages/CallVideoLayer/Sources/CallWindowTransition.swift), [`packages/CallsUI/Sources/CallsUI/PeerCallScreen.swift`](../packages/CallsUI/Sources/CallsUI/PeerCallScreen.swift), [`packages/GalleryUI/Sources/GalleryUI/PIPVideoWindow.swift`](../packages/GalleryUI/Sources/GalleryUI/PIPVideoWindow.swift), [`packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift`](../packages/AIAssistantUI/Sources/AIAssistantUI/AIAssistantChatContents.swift), [`packages/StoriesUI/Sources/StoriesUI/StoryViewerSurface.swift`](../packages/StoriesUI/Sources/StoriesUI/StoryViewerSurface.swift)
 
 **Read** [AGENTS.md](../AGENTS.md) and [the contributor guide](https://github.com/TelegramMessenger/telegram-macos/blob/loom/CONTRIBUTING.md). See [`docs/ARCHITECTURE.md`](ARCHITECTURE.md). Include the cases and file lists from [#672](https://github.com/TelegramMessenger/telegram-macos/issues/672), [#680](https://github.com/TelegramMessenger/telegram-macos/issues/680), [#682](https://github.com/TelegramMessenger/telegram-macos/issues/682).
 
@@ -3052,7 +3052,7 @@ Allow a host to present a live group call from participant and device facts. Rem
 
 **Expert · 100 points · 4 days**. The [leaderboard](https://github.com/TelegramMessenger/telegram-macos/blob/loom/LEADERBOARD.md) awards collectible Telegram gifts. Final scores depend on PR quality.
 
-**Files** [`packages/GroupCallScreenUI/Sources/GroupCallScreenUI/GroupCallLoomSession.swift`](../packages/GroupCallScreenUI/Sources/GroupCallScreenUI/GroupCallLoomSession.swift), [`packages/GroupCallScreenUI/Sources/GroupCallScreenUI/GroupCallFacts.swift`](../packages/GroupCallScreenUI/Sources/GroupCallScreenUI/GroupCallFacts.swift), [`packages/GroupCallScreenUI/Sources/GroupCallScreenUI/Loom/calls.groupcall.loom`](../packages/GroupCallScreenUI/Sources/GroupCallScreenUI/Loom/calls.groupcall.loom), [`packages/GroupCallScreenUI/Sources/GroupCallScreenUI/Loom/calls.groupcall.roster.loom`](../packages/GroupCallScreenUI/Sources/GroupCallScreenUI/Loom/calls.groupcall.roster.loom), [`packages/GroupCallScreenUI/Sources/GroupCallScreenUI/Loom/calls.groupcall.spotlight.loom`](../packages/GroupCallScreenUI/Sources/GroupCallScreenUI/Loom/calls.groupcall.spotlight.loom), [`packages/GroupCallScreenUI/Sources/GroupCallScreenUI/Loom/calls.groupcall.tiles.loom`](../packages/GroupCallScreenUI/Sources/GroupCallScreenUI/Loom/calls.groupcall.tiles.loom)
+**Files** [`packages/CallsUI/Sources/CallsUI/GroupCallLoomSession.swift`](../packages/CallsUI/Sources/CallsUI/GroupCallLoomSession.swift), [`packages/CallsUI/Sources/CallsUI/GroupCallFacts.swift`](../packages/CallsUI/Sources/CallsUI/GroupCallFacts.swift), [`packages/CallsUI/Sources/CallsUI/Loom/calls.groupcall.loom`](../packages/CallsUI/Sources/CallsUI/Loom/calls.groupcall.loom), [`packages/CallsUI/Sources/CallsUI/Loom/calls.groupcall.roster.loom`](../packages/CallsUI/Sources/CallsUI/Loom/calls.groupcall.roster.loom), [`packages/CallsUI/Sources/CallsUI/Loom/calls.groupcall.spotlight.loom`](../packages/CallsUI/Sources/CallsUI/Loom/calls.groupcall.spotlight.loom), [`packages/CallsUI/Sources/CallsUI/Loom/calls.groupcall.tiles.loom`](../packages/CallsUI/Sources/CallsUI/Loom/calls.groupcall.tiles.loom)
 
 **Read** [AGENTS.md](../AGENTS.md) and [the contributor guide](https://github.com/TelegramMessenger/telegram-macos/blob/loom/CONTRIBUTING.md). See [`docs/loom/design/guidelines.md`](loom/design/guidelines.md), [`docs/loom/design/snippets.md`](loom/design/snippets.md), [`docs/loom/skins/architecture.md`](loom/skins/architecture.md).
 
@@ -4071,7 +4071,6 @@ The scan excludes symlinks, tests, manifests, generated bindings and string acce
 | CurrencyFormat | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | DocumentXPC | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | FoundationUtils | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| HLSPlayback | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | ImageDecodeXPC | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | LiveCaptions | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | Localization | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |

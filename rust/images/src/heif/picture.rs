@@ -64,6 +64,7 @@ pub struct Layer {
     pub cell: (usize, usize),
     pub size: (usize, usize),
     pub pictures: Vec<Coded>,
+    largest_tile_bytes: usize,
     pub color: Color,
 }
 
@@ -94,6 +95,20 @@ pub fn has_header(data: &[u8]) -> bool {
 impl Picture {
     pub fn extents(&self, coded: &Coded) -> &[Range<usize>] {
         &self.ranges[coded.data.clone()]
+    }
+
+    pub fn decoding_bytes(&self) -> u64 {
+        let aligned = |side: usize| side.max(160).next_multiple_of(64) as u64;
+        let mut kept = 0;
+        let mut frame = 0;
+        let mut coded = 0;
+        for layer in std::iter::once(&self.colour).chain(&self.alpha) {
+            kept += (layer.columns * layer.cell.0 * layer.cell.1) as u64 * 3;
+            frame = frame.max(aligned(layer.cell.0) * aligned(layer.cell.1));
+            coded = coded.max(layer.largest_tile_bytes as u64);
+        }
+        let strip = self.area.width as u64 * self.colour.cell.1.min(128) as u64 * 4;
+        strip + kept * if self.alpha.is_some() { 2 } else { 1 } + frame * 12 + coded * 2 + 8 * 1024 * 1024
     }
 
     pub fn parse(bytes: &[u8]) -> Result<Self, Refusal> {
@@ -219,7 +234,7 @@ fn is_alpha(id: u64, bytes: &[u8], items: &Items) -> bool {
     fields.version().is_some() && ALPHA_NAMES.iter().any(|name| bytes[fields.rest()].starts_with(name))
 }
 
-fn coded(id: u64, bytes: &[u8], items: &Items) -> Result<(Codec, (usize, usize), Coded), Refusal> {
+fn coded(id: u64, bytes: &[u8], items: &Items) -> Result<(Codec, (usize, usize), Coded, usize), Refusal> {
     let (codec, configuration) = match items.kind(id) {
         Some(kind) if kind == code(b"hvc1") => (Codec::Hevc, code(b"hvcC")),
         Some(kind) if kind == code(b"av01") => (Codec::Av1, code(b"av1C")),
@@ -240,7 +255,7 @@ fn coded(id: u64, bytes: &[u8], items: &Items) -> Result<(Codec, (usize, usize),
     if !valid_source(width as i64, height as i64) {
         return Err(Refusal::Coded);
     }
-    Ok((codec, (width as usize, height as usize), Coded { configuration: settings, data }))
+    Ok((codec, (width as usize, height as usize), Coded { configuration: settings, data }, total))
 }
 
 fn covers(whole: usize, count: usize, side: usize) -> bool {
@@ -249,12 +264,12 @@ fn covers(whole: usize, count: usize, side: usize) -> bool {
 
 fn layer(id: u64, bytes: &[u8], items: &Items) -> Result<Layer, Refusal> {
     if items.kind(id) != Some(code(b"grid")) {
-        let (codec, size, picture) = coded(id, bytes, items)?;
+        let (codec, size, picture, largest_tile_bytes) = coded(id, bytes, items)?;
         let mut color = Color::default();
         if let Some(properties) = Properties::of(items, id) {
             color.read(bytes, properties.atoms().map(|atom| (atom.kind, atom.body.clone())));
         }
-        return Ok(Layer { codec, columns: 1, rows: 1, cell: size, size, pictures: vec![picture], color });
+        return Ok(Layer { codec, columns: 1, rows: 1, cell: size, size, pictures: vec![picture], largest_tile_bytes, color });
     }
     let own = Properties::of(items, id).ok_or(Refusal::Property)?;
     let extents = items.extents(id).ok_or(Refusal::Grid)?;
@@ -290,16 +305,15 @@ fn layer(id: u64, bytes: &[u8], items: &Items) -> Result<Layer, Refusal> {
     }
     let mut pictures = Vec::with_capacity(tiles.len());
     let mut found: Option<(Codec, (usize, usize))> = None;
-    let mut room = bytes.len() as i64;
+    let mut room = bytes.len();
+    let mut largest_tile_bytes = 0;
     for &tile in tiles {
-        let (codec, size, picture) = coded(tile, bytes, items)?;
+        let (codec, size, picture, length) = coded(tile, bytes, items)?;
         if found.is_some_and(|found| found != (codec, size)) {
             return Err(Refusal::Tiles);
         }
-        room -= items.ranges[picture.data.clone()].iter().map(|range| range.len() as i64).sum::<i64>();
-        if room < 0 {
-            return Err(Refusal::Tiles);
-        }
+        room = room.checked_sub(length).ok_or(Refusal::Tiles)?;
+        largest_tile_bytes = largest_tile_bytes.max(length);
         found = Some((codec, size));
         pictures.push(picture);
     }
@@ -317,7 +331,7 @@ fn layer(id: u64, bytes: &[u8], items: &Items) -> Result<Layer, Refusal> {
     if let Some(properties) = Properties::of(items, tiles[0]) {
         color.read(bytes, properties.atoms().map(|atom| (atom.kind, atom.body.clone())));
     }
-    Ok(Layer { codec, columns, rows, cell, size: (width, height), pictures, color })
+    Ok(Layer { codec, columns, rows, cell, size: (width, height), pictures, largest_tile_bytes, color })
 }
 
 fn then(turn: [i64; 4], next: [i64; 4]) -> [i64; 4] {

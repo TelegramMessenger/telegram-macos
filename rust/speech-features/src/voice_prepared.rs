@@ -5,7 +5,7 @@ const TARGET: usize = 16000;
 
 pub struct Polyphase {
     up: usize, down: usize, reach: usize,
-    phases: Vec<f32>, input: Vec<f32>,
+    phases: Vec<f32>, input: Vec<f32>, planes: Vec<f32>,
     position: usize, received: usize, produced: usize, finished: bool,
 }
 
@@ -40,7 +40,7 @@ impl VoicePrepared {
         if rate==48000 {
             return Some(Self::Fast(VoicePcm48::with_taps(taps.try_into().ok()?)));
         }
-        Some(Self::General(Polyphase {up, down, reach, phases:taps, input:vec![0.0;reach-1], position:0, received:0, produced:0, finished:false}))
+        Some(Self::General(Polyphase {up, down, reach, phases:taps, planes:Vec::new(), input:vec![0.0;reach-1], position:0, received:0, produced:0, finished:false}))
     }
 
     pub fn append(&mut self, pcm: &[u8], channels: usize, output: &mut Vec<f32>) -> bool {
@@ -83,11 +83,66 @@ impl Polyphase {
         self.write(limit,output)
     }
 
+    fn write_blocks(&mut self, limit: usize, output: &mut Vec<f32>) {
+        const LANES: usize = 32;
+        let width = self.reach * 2;
+        let Some(last) = self.input.len().checked_sub(width) else { return };
+        let available = ((last + 1) * self.up).saturating_sub(self.position).div_ceil(self.down);
+        let block = LANES * self.up;
+        let count = available.min(limit - self.produced) / block * block;
+        if count == 0 {
+            return;
+        }
+        let stride = self.input.len().div_ceil(self.down);
+        let planes = if self.down == 1 {
+            &self.input
+        } else {
+            self.planes.resize(stride * self.down, 0.0);
+            for (offset, plane) in self.planes.chunks_exact_mut(stride).enumerate() {
+                for (dst, src) in plane.iter_mut().zip(self.input[offset..].iter().step_by(self.down)) {
+                    *dst = *src;
+                }
+            }
+            &self.planes
+        };
+        let start = output.len();
+        output.resize(start + count, 0.0);
+        for samples in output[start..].chunks_exact_mut(block) {
+            for phase in 0..self.up {
+                let position = self.position + phase * self.down;
+                let first = position / self.up;
+                let taps = position % self.up * width;
+                let mut sums = [0.0; LANES];
+                let mut at = first % self.down * stride + first / self.down;
+                for &tap in &self.phases[taps..taps + width] {
+                    let values = &planes[at..at + LANES];
+                    at += stride;
+                    if at >= planes.len() {
+                        at -= planes.len() - 1;
+                    }
+                    for i in 0..LANES {
+                        sums[i] += tap * values[i];
+                    }
+                }
+                for (dst, value) in samples[phase..].iter_mut().step_by(self.up).zip(sums) {
+                    *dst = value;
+                }
+            }
+            self.position += block * self.down;
+        }
+        self.produced += count;
+    }
+
     fn write(&mut self,limit:usize,output:&mut Vec<f32>)->bool {
         let width=self.reach*2;
+        if self.up <= 2 {
+            self.write_blocks(limit, output);
+        }
         while self.produced<limit && self.position/self.up + width<=self.input.len() {
             let start=self.position/self.up;
             let phase=(self.position%self.up)*width;
+            #[cfg(test)]
+            SCALAR_WINDOWS.set(SCALAR_WINDOWS.get() + 1);
             let mut sum=0.0f32;
             for (&tap,&sample) in self.phases[phase..phase+width].iter().zip(&self.input[start..start+width]) {sum+=tap*sample;}
             output.push(sum);
@@ -103,15 +158,20 @@ impl Polyphase {
 }
 
 #[cfg(test)]
+thread_local! {
+    static SCALAR_WINDOWS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     fn state(rate:usize)->VoicePrepared {
         let n=VoicePrepared::coefficient_count(rate).unwrap();
-        VoicePrepared::new(rate,vec![1.0; n]).unwrap()
+        VoicePrepared::new(rate, (0..n).map(|i| (i % 37) as f32 / 37.0).collect()).unwrap()
     }
     #[test]
     fn splits_and_final_length() {
-        for rate in [8000,16000,22050,44100,48000,96000,192000] {
+        for rate in [8000,16000,22050,24000,32000,44100,48000,96000,192000] {
             let pcm:Vec<u8> = (0..1001).flat_map(|i| (i as i16-500).to_le_bytes()).collect();
             let (mut whole,mut split)=(state(rate),state(rate));
             let (mut a,mut b)=(Vec::new(),Vec::new());
@@ -126,6 +186,21 @@ mod tests {
             assert!(!split.append(&[0,0],1,&mut b));
         }
     }
+    #[test]
+    fn long_frames_only_filter_the_tail_one_sample_at_a_time() {
+        for rate in [8000, 16000, 24000, 32000, 96000, 192000] {
+            let mut stream = state(rate);
+            let mut out = Vec::new();
+            SCALAR_WINDOWS.set(0);
+            for _ in 0..2 {
+                assert!(stream.append(&[1; 8192], 1, &mut out));
+                assert!(SCALAR_WINDOWS.replace(0) < 64, "rate {rate}");
+            }
+            assert!(stream.finish(&mut out));
+            assert_eq!(out.len(), (8192 * TARGET).div_ceil(rate));
+        }
+    }
+
     #[test]
     fn invalid_inputs_do_not_mutate() {
         assert!(VoicePrepared::coefficient_count(7999).is_none());

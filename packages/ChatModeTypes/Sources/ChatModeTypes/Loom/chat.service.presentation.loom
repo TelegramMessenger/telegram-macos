@@ -12,7 +12,7 @@ func said(text, values) = text == nil ? nil : markdown.filled(text, values, ["bo
 
 func named(f, tokens) = f.plain ? f : mergeRecord(f, tokens)
 
-func sentence(f, text, values) = f.plain && text != nil ? replace(text, "**", "") : said(text, values)
+func sentence(f, text, values) = f.plain ? text : said(text, values)
 
 func people(names) = join(map(names, (_, i) => "[{{\(i + 1)}}](\(i))"), ", ")
 
@@ -22,7 +22,9 @@ func durationLabel(seconds) = countdown.setting(seconds)
 
 func timerText(f) {
     let enabled = f.seconds > 0
-    let duration = enabled ? durationLabel(f.seconds) : ""
+    let duration = !enabled ? ""
+        : f.plain && f.seconds >= 360 * 86400 && f.seconds < 365 * 86400 ? l10nPlural("Timer.Months", floor(f.seconds / (28 * 86400)))
+        : durationLabel(f.seconds)
     return !f.hasAuthor ? nil
         : f.byAccount ? !enabled ? l10n("Chat.Service.SecretChat.DisabledTimer.Self1")
             : f.global ? l10n("Chat.AutoremoveTimerSetUserGlobalYou", duration) : l10n("Chat.Service.SecretChat.SetTimer.Self1", duration)
@@ -70,7 +72,7 @@ on pinned(f) {
 
 on migrated() { output = said(l10n("Chat.Service.Group.MigratedToSupergroup"), []) }
 
-on timer(f) { output = said(timerText([...f, "author": author]), [f.author]) }
+on timer(f) { output = sentence(f, timerText(named(f, ["author": author])), [f.author]) }
 
 on screenshot(f) { output = said(l10n("Chat.Service.Group.TookScreenshot", author), [f.author]) }
 
@@ -257,20 +259,23 @@ let secureTypeKeys = [
 
 on secureValues(f) {
     let labels = map(filter(f.types, code => code >= 0 && code < count(secureTypeKeys)), code => l10n(secureTypeKeys[code]))
-    output = said(l10n("Chat.Service.SecureId.AccessGranted", "{{0}}", "{{1}}"), [f.peer, join(labels, ", ")])
+    let documents = join(labels, ", ")
+    output = sentence(f, l10n("Chat.Service.SecureId.AccessGranted", f.plain ? f.peer : "{{0}}", f.plain ? documents : "{{1}}"), [f.peer, documents])
 }
 
 on requestedPeer(f) {
     let available = filter(f.names, name => name != nil)
-    output = said(f.bot == nil ? nil
-        : count(f.names) == 1 ? count(available) == 1 ? l10n("Chat.Service.PeerRequested", people(available), "{{0}}") : ""
-        : l10n("Chat.Service.PeerRequested.Multiple", people(available), "{{0}}"), [f.bot] + available)
+    let names = f.plain ? join(available, ", ") : people(available)
+    let bot = f.plain ? f.bot : "{{0}}"
+    output = sentence(f, f.bot == nil ? nil
+        : count(f.names) == 1 ? count(available) == 1 ? l10n("Chat.Service.PeerRequested", names, bot) : ""
+        : l10n("Chat.Service.PeerRequested.Multiple", names, bot), [f.bot] + available)
 }
 
 on botInvitation(f) {
     let named = f.inviter != nil && f.inviter != ""
-    let inviter = "[{{0}}](0)"
-    output = said(f.forBot ? named ? l10n("Bot.InvitationServiceText.InvitedYou", inviter) : l10n("Bot.InvitationServiceText.YouInvited")
+    let inviter = f.plain ? f.inviter : "[{{0}}](0)"
+    output = sentence(f, f.forBot ? named ? l10n("Bot.InvitationServiceText.InvitedYou", inviter) : l10n("Bot.InvitationServiceText.YouInvited")
         : named ? l10n("Bot.InvitationServiceText.InvitedUser", inviter) : l10n("Bot.InvitationServiceText.UserInvited"), [f.inviter])
 }
 
@@ -552,8 +557,8 @@ on suggestedPostStatus(f) {
 }
 
 on noPaidMessages(f) {
-    let peer = "[{{0}}](0)"
-    output = said(f.byAccount ? l10n("Notification.NoPaidMessagesTokenUsedYou", peer) : l10n("Notification.NoPaidMessagesTokenUsed", peer), [f.peer])
+    let peer = f.plain ? f.peer : "[{{0}}](0)"
+    output = sentence(f, f.byAccount ? l10n("Notification.NoPaidMessagesTokenUsedYou", peer) : l10n("Notification.NoPaidMessagesTokenUsed", peer), [f.peer])
 }
 
 on walletRequest(f) {

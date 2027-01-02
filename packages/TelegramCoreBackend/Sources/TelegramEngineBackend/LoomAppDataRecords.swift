@@ -43,8 +43,7 @@ public struct LoomAppDataRecords {
     public init(accountPeerId: EnginePeer.Id, entityRecords: @escaping ([MessageTextEntity], [EngineMedia.Id: EngineRawMedia]) -> Value = { _, _ in .list([]) }) {
         (self.accountPeerId, self.entityRecords) = (accountPeerId, entityRecords)
     }
-    static func peerId(_ value: Value) -> EnginePeer.Id? { peerId(value.text) }
-    static func peerId(_ value: String) -> EnginePeer.Id? {
+    static func peerId(_ value: some StringProtocol) -> EnginePeer.Id? {
         guard let packed = Int64(value), (0..<(1 << 59)).contains(packed) else { return nil }
         return EnginePeer.Id(packed)
     }
@@ -190,8 +189,7 @@ public struct LoomAppDataRecords {
             "markedUnread": .bool(counters?.markedUnread ?? false), "muted": .bool(muted),
             "date": .int(Int(top?.timestamp ?? 0)), "text": .string(top.map { String($0.text.prefix(512)) } ?? "")]
     }
-    func message(_ engineMessage: EngineMessage) -> Value {
-        let message = engineMessage._asMessage()
+    func message(_ message: EngineRawMessage) -> Value {
         var editDate = 0, replyTo = 0, views: Value = .null
         for attribute in message.attributes {
             if let edited = attribute as? EditedMessageAttribute { editDate = Int(edited.date) }
@@ -280,9 +278,9 @@ enum LoomChatPosition {
     static func index(_ token: String, folder: Int32) -> EngineChatListIndex? {
         let fields = token.split(separator: ":", omittingEmptySubsequences: false)
         guard fields.count == 6, Int32(fields[0]) == folder, let pin = Int(fields[1]), (-1...Int(UInt16.max)).contains(pin),
-              let peer = Int64(fields[2]), (0..<(1 << 59)).contains(peer), let namespace = Int32(fields[3]), (0...127).contains(namespace),
+              let peer = LoomAppDataRecords.peerId(fields[2]), let namespace = Int32(fields[3]), (0...127).contains(namespace),
               let id = Int32(fields[4]), let timestamp = Int32(fields[5]), timestamp >= 0 else { return nil }
-        let message = EngineMessage.Id(peerId: EnginePeer.Id(peer), namespace: namespace, id: id)
+        let message = EngineMessage.Id(peerId: peer, namespace: namespace, id: id)
         return EngineChatListIndex(pinningIndex: UInt16(exactly: pin), messageIndex: EngineMessage.Index(id: message, timestamp: timestamp))
     }
 }

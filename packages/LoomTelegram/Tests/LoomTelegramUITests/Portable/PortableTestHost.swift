@@ -50,16 +50,16 @@ func makeNativeInputContext() -> LoomUIContext {
     LoomUIContext(theme: .light, localize: { $0 }, nativeControls: [.textField])
 }
 
-func mountTestView(_ view: LoomView, windows: inout [TestWindow]) -> LoomView {
+func mountTestView(_ view: any LoomPageView, windows: inout [TestWindow]) -> any LoomPageView {
     windows.append(makeTestWindow(showing: view))
     view.updateNow()
     return view
 }
 
-func sendClick(_ view: LoomView, _ point: CGPoint) { view.click(at: point) }
+func sendClick(_ view: any LoomPageView, _ point: CGPoint) { (view as! LoomView).click(at: point) }
 
 extension WindowTestCase {
-    func mountWindow(_ view: LoomView) { windows.append(makeTestWindow(showing: view)) }
+    func mountWindow(_ view: any LoomPageView) { windows.append(makeTestWindow(showing: view)) }
 }
 
 extension MenuPresenterTests {

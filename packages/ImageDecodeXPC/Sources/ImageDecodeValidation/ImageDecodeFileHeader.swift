@@ -16,7 +16,7 @@ public struct ImageDecodeFileHeader: Equatable {
     public private(set) var hasAlpha = false
     public private(set) var isAnimated = false
     public private(set) var frameDurations: [Double] = []
-    public private(set) var largestFrameBytes = 0
+    public private(set) var animationOverhead = 0
     public private(set) var end = Int.max
     private var exifBlocks: [Int] = [], profileBlocks: [Int] = []
 
@@ -34,32 +34,20 @@ public struct ImageDecodeFileHeader: Equatable {
         width = ImageDecodeBytes.i64(raw, 8)
         height = ImageDecodeBytes.i64(raw, 16)
         orientation = ImageDecodeBytes.i64(raw, 24)
-        largestFrameBytes = ImageDecodeBytes.i64(raw, 32)
-        let rawEnd = ImageDecodeBytes.u64(raw, 40)
-        let durationsCount = Int(ImageDecodeBytes.u64(raw, 48))
-        let exifCount = Int(ImageDecodeBytes.u64(raw, 56))
-        let profileCount = Int(ImageDecodeBytes.u64(raw, 64))
-        guard durationsCount >= 0, exifCount >= 0, profileCount >= 0,
-              raw.count == 72 + (durationsCount + exifCount + profileCount) * 8 else { return nil }
+        animationOverhead = ImageDecodeBytes.i64(raw, 32)
+        let rawEnd = ImageDecodeBytes.i64(raw, 40)
+        let durationsCount = ImageDecodeBytes.i64(raw, 48)
+        let exifCount = ImageDecodeBytes.i64(raw, 56)
+        let profileCount = ImageDecodeBytes.i64(raw, 64)
+        let count = (raw.count - 72) / 8
+        guard rawEnd >= 0, raw.count.isMultiple(of: 8), (0 ... count).contains(durationsCount),
+              (0 ... count - durationsCount).contains(exifCount), profileCount == count - durationsCount - exifCount else { return nil }
         hasAlpha = flags & (1 << 8) != 0
         isAnimated = flags & (1 << 9) != 0
-        end = flags & (1 << 10) != 0 ? Int(rawEnd) : Int.max
-        var offset = 72
-        frameDurations.reserveCapacity(durationsCount)
-        for _ in 0 ..< durationsCount {
-            frameDurations.append(Double(bitPattern: ImageDecodeBytes.u64(raw, offset)))
-            offset += 8
-        }
-        exifBlocks.reserveCapacity(exifCount)
-        for _ in 0 ..< exifCount {
-            exifBlocks.append(Int(ImageDecodeBytes.u64(raw, offset)))
-            offset += 8
-        }
-        profileBlocks.reserveCapacity(profileCount)
-        for _ in 0 ..< profileCount {
-            profileBlocks.append(Int(ImageDecodeBytes.u64(raw, offset)))
-            offset += 8
-        }
+        end = flags & (1 << 10) != 0 ? rawEnd : Int.max
+        frameDurations = (0 ..< durationsCount).map { Double(bitPattern: ImageDecodeBytes.u64(raw, 72 + $0 * 8)) }
+        exifBlocks = (durationsCount ..< durationsCount + exifCount).map { ImageDecodeBytes.i64(raw, 72 + $0 * 8) }
+        profileBlocks = (count - profileCount ..< count).map { ImageDecodeBytes.i64(raw, 72 + $0 * 8) }
     }
 
     public func hideBlocks(in bytes: inout [UInt8], exceptFirstEXIF: Bool) {

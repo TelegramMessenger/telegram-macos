@@ -39,7 +39,23 @@ final class StartApp {
     private let incomingCalls: IncomingCalls
     private let navigation: LoomNavigationHost
     let libraries: StartLibraries
-    let chats = StartChatWindows.make()
+    let chats = ChatWindows<StartShared, StartContext>(open: { parent, size, minimum in
+        guard PortableWindow.presenter != nil else { return nil }
+        let window = PortableWindow(size: size)
+        window.orderOut(nil)
+        window.minSize = TelegramStart.minimumSize(for: size, minimum: minimum)
+        window.backingScaleFactor = System.backingScale
+        return StartContext(parent.account, shared: parent.sharedContext, window: window, environment: parent.loomUI, isExternal: true,
+                            initialData: AccountContextInitialData(isPremium: parent.isPremium, appConfiguration: .init(value: parent.appConfiguration)))
+    }, show: { chat in
+        guard let window = chat.context.hostWindow as? PortableWindow else { return }
+        window.rootController = chat.navigation
+        window.root.addSubview(chat.split.view)
+        chat.subscriptions.add(StartTheme.colorTitleBar(of: window))
+        chat.subscriptions.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak navigation = chat.navigation] in
+            navigation?.applyAppearance($0.presentation)
+        }))
+    }, account: StartContext.current(for:))
     private let settings = UserDefaults.settings
     private let subscriptions = DisposableSet()
     private let stamp = AppStamp()
@@ -175,8 +191,8 @@ final class StartApp {
         subscriptions.add(ActionDisposable { observation.cancel() })
         subscriptions.add(followNightTheme(accountManager: shared.accountManager, appearanceChanges: changes.get(), systemIsDark: systemIsDark))
         subscriptions.add(AppTheme.follow(shared.accountManager, launch: .read(shared.accountManager, systemIsDark: systemIsDark()), scale: scale) { [window] in $0(window) })
-        subscriptions.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self, navigation, window] in
-            window.root.backgroundColor = $0.presentation.colors.background.cgColor
+        subscriptions.add(StartTheme.colorTitleBar(of: window))
+        subscriptions.add((appearanceSignal |> deliverOnMainQueue).start(next: { [weak self, navigation] in
             navigation.applyAppearance($0.presentation)
             self?.main?.appearance.applyTheme()
         }))

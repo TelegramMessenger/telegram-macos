@@ -3,9 +3,9 @@ import DocumentImportCore
 import DocumentMessages
 import DocumentRecords
 import Foundation
-import LoomWireBytes
 import PlatformServices
 import Svg
+import TelegramRust
 
 struct PortableDocumentPicture: DocumentPicture {
     private static let mostPixels = CGFloat(IsolatedMessage.maximumInlineBytes / 4 - 1 << 15)
@@ -13,24 +13,32 @@ struct PortableDocumentPicture: DocumentPicture {
     private enum Content { case drawing(SvgColorPicture), image(SvgImage) }
 
     private let content: Content
-    private(set) var size: CGSize
-    private let density: CGFloat
-    private var usualScale: CGFloat
+    let size: CGSize
+    private let usualScale: CGFloat
     var isBitmap: Bool { false }
     var pageCount: Int? { nil }
 
-    private init(content: Content, size: CGSize, density: CGFloat, usualScale: CGFloat) {
-        (self.content, self.size, self.density, self.usualScale) = (content, size, density, usualScale)
+    private init(content: Content, size: CGSize, usualScale: CGFloat) {
+        (self.content, self.size, self.usualScale) = (content, size, usualScale)
     }
 
-    private init?(_ data: Data, density: CGFloat? = nil) {
+    private init?(_ data: Data, usualScale: CGFloat = 2) {
         guard SvgPreflight.isAcceptable(data, allowsDoctype: true), let picture = SvgColorPicture(data, fonts: PortableFonts.fonts, reader: Self.embedded) else { return nil }
-        self.init(content: .drawing(picture), size: picture.size, density: density ?? 1, usualScale: density == nil ? 2 : 1)
+        self.init(content: .drawing(picture), size: picture.size, usualScale: usualScale)
     }
 
     private static func embedded(_ file: Data, _ allows: (_ pixels: Int) -> Bool) -> SvgImage? {
-        guard file.starts(with: PortableIcon.png), let picture = IconPNG([UInt8](file), pixelLimit: 1 << 24), allows(picture.width * picture.height), let image = picture.preview(nil) else { return nil }
-        return SvgImage(width: image.width, height: image.height, bytesPerRow: image.width * 4, pixels: swapRedBlue([UInt8](image.data)))
+        guard file.starts(with: PortableIcon.png) else { return nil }
+        let bytes = [UInt8](file)
+        var size = [UInt8](repeating: 0, count: 4)
+        guard telegram_png_dimensions(1 << 24, bytes, bytes.count, &size, 4) == TELEGRAM_RUST_DONE else { return nil }
+        var reader = TelegramRustReader(size)
+        guard let frame = reader.word(UInt32.self) else { return nil }
+        let width = Int(frame & 0xffff)
+        let height = Int(frame >> 16)
+        guard allows(width * height), let pixels = telegram_png_pixels(UInt64(frame), bytes, bytes.count).bytes,
+              pixels.count == width * height * 4 else { return nil }
+        return SvgImage(width: width, height: height, bytesPerRow: width * 4, pixels: swapRedBlue(pixels))
     }
 
     static func renderer(failure: @escaping (IsolatedFailureCode) -> Void) -> DocumentPictureRenderer<Self> {
@@ -41,27 +49,17 @@ struct PortableDocumentPicture: DocumentPicture {
         }
     }
 
-    static func renderPreparedSVG(_ input: DocumentFaviconInput, failure: (IsolatedFailureCode) -> Void) -> DocumentImagePreview? {
-        func side(_ offset: Int) -> CGFloat { CGFloat(LoomWireBytes.word(input.data, at: input.data.startIndex + offset, as: UInt32.self)) }
-        let size = input.size == .zero ? CGSize(width: side(0), height: side(4)) : input.size
-        let isTooLarge = (size.width * input.scale).rounded(.up) * (size.height * input.scale).rounded(.up) > mostPixels
-        switch limited(input.data, { isTooLarge ? nil : createPreparedSvgImage(input.data, input.size, nil, input.scale) }) {
-        case let .success(image): return preview(image, size: CGSize(width: image.width, height: image.height))
-        case let .failure(code): failure(isTooLarge ? .resourceLimit : code); return nil
-        }
-    }
-
-    static func icon(_ input: DocumentFaviconInput, fitting target: CGSize?, failure: (IsolatedFailureCode) -> Void) -> DocumentImagePreview? {
+    static func icon(_ input: DocumentFaviconInput, failure: (IsolatedFailureCode) -> Void) -> DocumentImagePreview? {
         if let icon = PortableIcon(input.data) {
             let limit = min(DocumentTextAttachment.maximumBytes, IsolatedMessage.maximumInlineBytes - DocumentImageWire.previewHeaderBytes)
-            return icon.preview(fitting: target, pixelLimit: limit / 4)
+            return icon.preview(pixelLimit: limit / 4)
         }
         guard isSVGMarkup(input.data) else {
             failure(.unsupportedInput)
             return nil
         }
-        let renderer = DocumentPictureRenderer { Self($0, density: input.scale) }
-        switch limited(input.data, { renderer.icon(input, fitting: target, vector: prepared) }) {
+        let renderer = DocumentPictureRenderer { Self($0, usualScale: 1) }
+        switch limited(input.data, { renderer.icon(input, vector: prepared) }) {
         case let .success(rendered): return preview(rendered.image, size: rendered.size)
         case let .failure(code): failure(code); return nil
         }
@@ -69,7 +67,7 @@ struct PortableDocumentPicture: DocumentPicture {
 
     private static func prepared(_ input: DocumentFaviconInput) -> Self? {
         guard SvgPreflight.isAcceptable(input.data), let prepared = prepareSvgImage(input.data) else { return nil }
-        return createPreparedSvgImage(prepared, input.size, nil, input.scale).map { Self(content: .image($0), size: input.size, density: input.scale, usualScale: 1) }
+        return createPreparedSvgImage(prepared, input.size, nil, input.scale).map { Self(content: .image($0), size: input.size, usualScale: 1) }
     }
 
     static func limited<Value>(_ data: Data, _ draw: () -> Value?) -> Result<Value, IsolatedFailureCode> {
@@ -93,16 +91,6 @@ struct PortableDocumentPicture: DocumentPicture {
     static func encoded(_ page: DocumentPictureRenderer<Self>.Page) -> Data? { DocumentNaturalFrame.encode(page.metadata).map { $0 + Data(page.image.pixels) } }
 
     func select(page _: Int) {}
-
-    func fitted(to target: CGSize) -> Self? {
-        var fitted = self
-        fitted.size = target
-        guard case let .drawing(drawing) = content else { return fitted }
-        let bounds = CGSize(width: target.width * density, height: target.height * density)
-        guard let scale = DocumentPictureRenderer<Self>.scale(of: drawing.size, bounds: bounds, scale: .greatestFiniteMagnitude, isVector: true) else { return nil }
-        fitted.usualScale = scale
-        return fitted
-    }
 
     func contents(ofPage _: Int, includeText _: Bool) -> (text: String, pageCount: Int, size: CGSize)? { nil }
 

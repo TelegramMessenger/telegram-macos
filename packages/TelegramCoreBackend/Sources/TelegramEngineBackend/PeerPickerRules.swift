@@ -53,6 +53,10 @@ public enum PeerPickerSection: String {
 }
 
 package enum PeerPickerRow {
+    case requirements(Value)
+    case action(String, () -> Void)
+    case searchEmpty
+    case botRequestEmpty(Value, create: () -> Void)
     case section(PeerPickerSection)
     case peer(EngineRawPeer, presence: EngineRawPeerPresence?, enabled: Bool)
 }

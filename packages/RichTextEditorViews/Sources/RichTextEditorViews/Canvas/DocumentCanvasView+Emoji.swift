@@ -5,10 +5,10 @@ import RichTextEditorCore
 
 @available(macOS 12, *)
 struct HostedEmojiFrame {
-    let id: String
+    let ref: EmojiRef
     let emoji: EditorEmojiFrame
-    var canvasFrame: CGRect
-    var mediaFrame: CGRect
+    let canvasFrame: CGRect
+    let mediaFrame: CGRect
 
     static func fitted(dimensions: CGSize?, in rect: CGRect) -> CGRect {
         let target: CGSize
@@ -34,20 +34,14 @@ extension DocumentCanvasSession {
         nextFrames.reserveCapacity(emojiFrames.count)
 
         root.forEachVisibleTextLayout { layout, _, _, origin in
-            guard layout.hasAttachments else { return }
             for item in layout.emojiAttachments() {
                 let canvasRect = item.rect.offsetBy(dx: origin.x, dy: origin.y)
                     .insetBy(dx: -item.renderBoost / 2, dy: -item.renderBoost / 2)
-                if var existing = emojiFrames[item.instanceID], existing.id == item.id {
-                    existing.canvasFrame = canvasRect
-                    existing.mediaFrame = HostedEmojiFrame.fitted(dimensions: existing.emoji.dimensions, in: canvasRect)
-                    nextFrames[item.instanceID] = existing
-                    nextOrder.append(item.instanceID)
-                } else if let created = emojiFrameProvider?(item.id, canvasRect.size) {
-                    let mediaRect = HostedEmojiFrame.fitted(dimensions: created.dimensions, in: canvasRect)
-                    nextFrames[item.instanceID] = HostedEmojiFrame(id: item.id, emoji: created, canvasFrame: canvasRect, mediaFrame: mediaRect)
-                    nextOrder.append(item.instanceID)
-                }
+                let known = emojiFrames[item.ref.instanceID].flatMap { $0.ref.id == item.ref.id ? $0.emoji : nil }
+                guard let emoji = known ?? emojiFrameProvider?(item.ref.id, canvasRect.size) else { continue }
+                nextFrames[item.ref.instanceID] = HostedEmojiFrame(ref: item.ref, emoji: emoji, canvasFrame: canvasRect,
+                                                                   mediaFrame: HostedEmojiFrame.fitted(dimensions: emoji.dimensions, in: canvasRect))
+                nextOrder.append(item.ref.instanceID)
             }
         }
         let oldFrames = emojiFrames
@@ -66,7 +60,7 @@ extension DocumentCanvasSession {
             for iid in emojiOrder {
                 guard let host = emojiFrames[iid], prefetched.intersects(host.canvasFrame) else { continue }
                 var fields: [String: Value] = [
-                    "id": .string(iid), "k": .string(host.emoji.key), "m": .string(host.emoji.mode),
+                    "id": .string(iid), "k": .string(host.emoji.key), "m": .string(host.emoji.mode), "t": .string(host.ref.altText ?? ""),
                     "x": .double(host.mediaFrame.minX), "y": .double(host.mediaFrame.minY),
                     "w": .double(host.mediaFrame.width), "h": .double(host.mediaFrame.height),
                 ]

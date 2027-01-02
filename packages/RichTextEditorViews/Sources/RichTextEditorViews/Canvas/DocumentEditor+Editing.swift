@@ -34,7 +34,7 @@ extension DocumentEditor {
     }
 
     private func registerUndo(snapshot: EditSnapshot) {
-        effectiveUndoManager?.registerUndo(withTarget: self) { target in
+        undoManager?.registerUndo(withTarget: self) { target in
             let redo = (target.currentModelBlocks(), target.anchor, target.head)
             target.restore(snapshot)
             target.registerUndo(snapshot: redo)
@@ -42,10 +42,13 @@ extension DocumentEditor {
         }
     }
 
-    func applyReplace(globalFrom: Int, globalTo: Int, text: String) {
-        guard !boxes.isEmpty else { return }
+    private func applyReplace(globalFrom: Int, globalTo: Int, text: String, inLeaf: Bool = false) {
         let lo = clampGlobal(min(globalFrom, globalTo))
         let hi = clampGlobal(max(globalFrom, globalTo))
+        if inLeaf {
+            guard let start = leafRegion(containingGlobal: lo) else { return }
+            return applyLeafReplace(from: start, to: hi, text: text)
+        }
         guard let start = activeStack(at: lo), let end = activeStack(at: hi), start.stack === end.stack else { return }
         let size = (text as NSString).length
         let startBox = start.box
@@ -65,15 +68,16 @@ extension DocumentEditor {
             placeCaret(box.textStart + prefix.utf16Count + size)
             return
         }
+        guard let startLayout = startBox.textLayout, let endLayout = endBox.textLayout else { return }
         let attributes = typingAttributesAtGlobal(insertionPosition)
         clearCodeLanguageIfCovered(startBox, lo: lo, hi: hi)
         if start.index == end.index {
-            startBox.textLayout.replace(start: start.local, end: end.local, text: text, attributes: attributes)
+            startLayout.replace(start: start.local, end: end.local, text: text, attributes: attributes)
             recomputeSpans(afterEditing: startBox)
         } else {
             clearCodeLanguageIfCovered(endBox, lo: lo, hi: hi)
-            startBox.textLayout.replace(start: start.local, end: startBox.textLength, text: text, attributes: attributes)
-            endBox.textLayout.replace(start: 0, end: end.local)
+            startLayout.replace(start: start.local, end: startLayout.length, text: text, attributes: attributes)
+            endLayout.replace(start: 0, end: end.local)
             if end.index > start.index + 1 {
                 start.stack.boxes.removeSubrange((start.index + 1)..<end.index)
             }
@@ -115,7 +119,7 @@ extension DocumentEditor {
         }
         if let active = descend(root) { return active }
         guard !isInsideBlockQuote(pos), !isInsideTable(pos), let resolved = resolveBox(at: pos),
-              !(resolved.box is TableBlockBox), !(resolved.box is BlockQuoteBox), !(resolved.box is ButtonRowBox) else { return nil }
+              resolved.box.textLayout != nil else { return nil }
         if let (region, _) = leafRegion(containingGlobal: pos), region.globalStart != resolved.box.textStart,
            resolved.box.leafRegions().contains(where: { $0.globalStart == region.globalStart }) {
             return nil
@@ -132,8 +136,8 @@ extension DocumentEditor {
 
     func selectionEndpointsEditableTopLevel(_ a: Int, _ b: Int) -> Bool {
         if isInsideTable(a) || isInsideBlockQuote(a) || isInsideTable(b) || isInsideBlockQuote(b) { return false }
-        if let ra = resolveBox(at: a), ra.box is TableBlockBox || ra.box is BlockQuoteBox || ra.box is ButtonRowBox { return false }
-        if let rb = resolveBox(at: b), rb.box is TableBlockBox || rb.box is BlockQuoteBox || rb.box is ButtonRowBox { return false }
+        if let ra = resolveBox(at: a), ra.box.textLayout == nil { return false }
+        if let rb = resolveBox(at: b), rb.box.textLayout == nil { return false }
         return true
     }
 
@@ -150,20 +154,19 @@ extension DocumentEditor {
         }
     }
 
-    func isInsideBlockQuote(_ pos: Int) -> Bool { isInsideContainer(BlockQuoteBox.self, at: pos) }
-    func isInsideTable(_ pos: Int) -> Bool { isInsideContainer(TableBlockBox.self, at: pos) }
+    func isInsideTable(_ pos: Int) -> Bool { activeTable(at: pos) != nil }
 
-    private func isInsideContainer<T: CanvasBlock>(_ type: T.Type, at pos: Int) -> Bool {
-        guard let index = root.lastNodeIndex(startingAtOrBefore: pos), let box = boxes[index] as? T else { return false }
+    func isInsideBlockQuote(_ pos: Int) -> Bool {
+        guard let index = root.lastNodeIndex(startingAtOrBefore: pos), let box = boxes[index] as? BlockQuoteBox else { return false }
         return box.textOffset(at: pos, includingSecondary: true) != nil
     }
 
     func applySelectionReplace(globalFrom: Int, globalTo: Int, text: String) {
         let lower = min(globalFrom, globalTo)
-        let covered = Set(mediaBoxesFullyCovered(from: lower, to: max(globalFrom, globalTo)).map(\.id))
+        let covered = coveredBlockIDs(from: lower, to: max(globalFrom, globalTo))
         applyRangeReplace(globalFrom: globalFrom, globalTo: globalTo, text: covered.isEmpty ? text : "")
         guard !covered.isEmpty else { return }
-        boxes = boxes.filter { !covered.contains($0.id) }
+        root.boxes.removeAll { covered.contains($0.id) }
         if boxes.isEmpty { boxes = [makeBodyParagraph()] }
         recomputeSpans()
         let caret = clampGlobal(lower)
@@ -173,16 +176,17 @@ extension DocumentEditor {
     }
 
     private func applyRangeReplace(globalFrom: Int, globalTo: Int, text: String) {
-        if let from = leafRegion(containingGlobal: clampGlobal(min(globalFrom, globalTo)))?.region,
-           let to = leafRegion(containingGlobal: clampGlobal(max(globalFrom, globalTo)))?.region,
-           regionIsOffTheTopLevelEngine(from) || regionIsOffTheTopLevelEngine(to) {
-            if from.globalStart == to.globalStart {
-                return applyLeafReplace(globalFrom: globalFrom, globalTo: globalTo, text: text)
+        let lo = clampGlobal(min(globalFrom, globalTo))
+        let hi = clampGlobal(max(globalFrom, globalTo))
+        if let from = leafRegion(containingGlobal: lo), let to = leafRegion(containingGlobal: hi),
+           regionIsOffTheTopLevelEngine(from.region) || regionIsOffTheTopLevelEngine(to.region) {
+            if from.region.globalStart == to.region.globalStart {
+                return applyLeafReplace(from: from, to: hi, text: text)
             }
         } else if selectionEndpointsEditableTopLevel(globalFrom, globalTo) || sameOwningStack(globalFrom, globalTo) {
             return applyReplace(globalFrom: globalFrom, globalTo: globalTo, text: text)
         }
-        applyMultiRegionClear(globalFrom: globalFrom, globalTo: globalTo, text: text)
+        applyMultiRegionClear(from: lo, to: hi, text: text)
     }
 
     func regionIsOffTheTopLevelEngine(_ region: LeafTextRegion) -> Bool {
@@ -194,15 +198,15 @@ extension DocumentEditor {
         }
     }
 
-    func caretSnappedIntoContainer(_ pos: Int) -> Int {
+    private func caretSnappedIntoContainer(_ pos: Int) -> Int {
         guard let r = resolveBox(at: pos) else { return pos }
-        if !isInsideTable(pos), let table = r.box as? TableBlockBox {
+        if let table = r.box as? TableBlockBox {
             let snap = pos <= table.nodeStart
                 ? table.cellTextStart(row: 0, column: 0)
                 : table.cellTextStart(row: table.rowCount - 1, column: table.columnCount - 1)
             return snap ?? pos
         }
-        if !isInsideBlockQuote(pos), let bq = r.box as? BlockQuoteBox,
+        if let bq = r.box as? BlockQuoteBox,
            let first = bq.children.boxes.first?.leafRegions().first {
             return first.globalStart
         }
@@ -211,7 +215,7 @@ extension DocumentEditor {
 
     func insertParagraphBreak(newParagraphAsBody: Bool = false) {
         guard !boxes.isEmpty else { return }
-        if selFrom == selTo, let row = buttonRow(containing: head), let i = boxIndex(of: row) {
+        if !hasSelection, let row = buttonRow(containing: head), let i = boxIndex(of: row) {
             editing { insertBodyParagraph(at: i + 1) }
             return
         }
@@ -233,7 +237,7 @@ extension DocumentEditor {
         guard stack.boxes.indices.contains(upperIndex), stack.boxes.indices.contains(upperIndex + 1),
               let upper = stack.boxes[upperIndex] as? BlockBox,
               let lower = stack.boxes[upperIndex + 1] as? BlockBox else { return }
-        let joinLocal = upper.currentParagraph().utf16Count
+        let joinLocal = upper.textLength
         let merged = upper.currentParagraph().merging(lower.currentParagraph())
         let mergedBox = BlockBox(paragraph: merged, mapper: upper.mapper, width: effectiveWidth)
         stack.boxes.replaceSubrange(upperIndex...(upperIndex + 1), with: [mergedBox])
@@ -287,7 +291,7 @@ extension DocumentEditor {
         guard !boxes.isEmpty, !caretIsInCodeRegion() else { return }
         editing {
             if let start { (anchor, head) = (start, start + 1) }
-            if selFrom != selTo { applySelectionReplace(globalFrom: selFrom, globalTo: selTo, text: "") }
+            if hasSelection { applySelectionReplace(globalFrom: selFrom, globalTo: selTo, text: "") }
             guard !deleting, let (region, local) = prepareInlineInsertion(), !Self.regionIsCode(region.ref) else { return }
             let typing = typingAttributeDict(region: region, atLocal: local)
             replaceInlineAtom(in: region, from: local, to: local, attributes: attributes(typing))
@@ -319,9 +323,9 @@ extension DocumentEditor {
     }
 
     private func exitQuoteFromBlankLine() -> Bool {
-        guard selFrom == selTo, !isInsideTable(head), let pos = resolveBox(at: head),
-              pos.local == pos.box.textLength, pos.box is CodeBlockBox || pos.box is PullQuoteBox else { return false }
-        let text = pos.box.textLayout.attributedString.string as NSString
+        guard !hasSelection, !isInsideTable(head), let pos = resolveBox(at: head),
+              pos.box is CodeBlockBox || pos.box is PullQuoteBox, let layout = pos.box.textLayout, pos.local == layout.length else { return false }
+        let text = layout.attributedString.string as NSString
         if text.length == 0, pos.box is CodeBlockBox {
             makeCodeBlock()
         } else if text.length == 0, let quote = pos.box as? PullQuoteBox, quote.authorLength == 0 {
@@ -329,7 +333,7 @@ extension DocumentEditor {
         } else {
             guard text.length == 0 || text.hasSuffix("\n") else { return false }
             editing {
-                if text.length > 0 { pos.box.textLayout.replace(start: text.length - 1, end: text.length) }
+                if text.length > 0 { layout.replace(start: text.length - 1, end: text.length) }
                 insertBodyParagraph(at: pos.index + 1)
             }
         }
@@ -345,11 +349,9 @@ extension DocumentEditor {
         return result
     }
 
-    func applyLeafReplace(globalFrom: Int, globalTo: Int, text: String) {
-        guard let (region, _) = leafRegion(containingGlobal: clampGlobal(min(globalFrom, globalTo))) else { return }
-        let lo = clampGlobal(min(globalFrom, globalTo)) - region.globalStart
-        let hi = min(clampGlobal(max(globalFrom, globalTo)) - region.globalStart, region.length)
-        guard lo >= 0, hi >= lo else { return }
+    private func applyLeafReplace(from start: (region: LeafTextRegion, local: Int), to end: Int, text: String) {
+        let (region, lo) = start
+        let hi = min(end - region.globalStart, region.length)
         let text = insertionText(text, for: region)
         let attrs = typingAttributeDict(region: region, atLocal: lo)
         region.layout.replace(start: lo, end: hi, text: text, attributes: attrs)
@@ -357,9 +359,7 @@ extension DocumentEditor {
         placeCaret(region.globalStart + lo + (text as NSString).length)
     }
 
-    func applyMultiRegionClear(globalFrom: Int, globalTo: Int, text: String) {
-        let lo = clampGlobal(min(globalFrom, globalTo))
-        let hi = clampGlobal(max(globalFrom, globalTo))
+    private func applyMultiRegionClear(from lo: Int, to hi: Int, text: String) {
         guard lo < hi else { return }
         var touched: [(region: LeafTextRegion, rLo: Int, rHi: Int)] = []
         forEachTextRange(from: lo, to: hi) { touched.append(($0, $1.lowerBound, $1.upperBound)) }
@@ -384,7 +384,7 @@ extension DocumentEditor {
         selectedCollageTile = nil
         let kind: UndoCoalescing = text == "\n" ? .none : .typing
         let inLeaf: Bool
-        if selFrom != selTo {
+        if hasSelection {
             guard let (region, _) = leafRegion(containingGlobal: selFrom), regionIsOffTheTopLevelEngine(region),
                   selTo <= region.globalStart + region.length else {
                 return editing(coalescing: kind, original: original) {
@@ -402,7 +402,7 @@ extension DocumentEditor {
             inLeaf = leafRegion(containingGlobal: head).map { regionIsOffTheTopLevelEngine($0.region) } == true || isInsideTable(head)
         }
         editing(coalescing: kind, original: original) {
-            replaceText(from: selFrom, to: selTo, inLeaf: inLeaf, with: text)
+            applyReplace(globalFrom: selFrom, globalTo: selTo, text: text, inLeaf: inLeaf)
             pendingFormatToggles.removeAll()
         }
     }
@@ -444,21 +444,16 @@ extension DocumentEditor {
             }
         }
 
-        let inTable = isInsideTable(head)
-        if inTable || isInsideBlockQuote(head) {
+        let table = activeTable()
+        if table != nil || isInsideBlockQuote(head) {
             guard let active = activeStack(at: head) else { return }
             if active.local > 0 {
-                deleteBackwardText(inLeaf: inTable)
+                deleteBackwardText(inLeaf: table != nil)
             } else if active.index > 0 {
                 editing { mergeParagraphs(in: active.stack, upperIndex: active.index - 1) }
-            } else if inTable {
-                if let table = activeTable(), table.row == 0, table.col == 0,
-                   table.box.isTextuallyEmpty {
-                    editing { deleteTableBlock(at: table.index) }
-                } else {
-                    stepBefore(head)
-                }
-            } else if active.stack.boxes.count == 1, active.box is BlockBox {
+            } else if let table, table.row == 0, table.col == 0, table.box.isTextuallyEmpty {
+                editing { deleteTableBlock(at: table.index) }
+            } else if table == nil, active.stack.boxes.count == 1, active.box is BlockBox {
                 unwrapBlockQuoteLevel()
             } else {
                 stepBefore(head)
@@ -517,15 +512,7 @@ extension DocumentEditor {
 
     private func deleteBackwardText(inLeaf: Bool, range: NSRange? = nil) {
         editing(coalescing: .deleting) {
-            replaceText(from: range?.location ?? (head - 1), to: range.map(NSMaxRange) ?? head, inLeaf: inLeaf, with: "")
-        }
-    }
-
-    private func replaceText(from: Int, to: Int, inLeaf: Bool, with text: String) {
-        if inLeaf {
-            applyLeafReplace(globalFrom: from, globalTo: to, text: text)
-        } else {
-            applyReplace(globalFrom: from, globalTo: to, text: text)
+            applyReplace(globalFrom: range?.location ?? (head - 1), globalTo: range.map(NSMaxRange) ?? head, text: "", inLeaf: inLeaf)
         }
     }
 
@@ -535,7 +522,7 @@ extension DocumentEditor {
     }
 
     func moveCaretFromCodeLanguageToBody() -> Bool {
-        guard selFrom == selTo, let (region, _) = leafRegion(containingGlobal: head),
+        guard !hasSelection, let (region, _) = leafRegion(containingGlobal: head),
               case .codeLanguage(let id) = region.ref,
               let owner = stackContainingCodeBox(id: id) else { return false }
         setCaret(global: owner.box.textStart)
@@ -554,11 +541,11 @@ extension DocumentEditor {
 
     private func leaveBlockWithReturn() {
         clearTableSelection()
-        if isInsideTable(head), let table = activeTable() {
+        if let table = activeTable() {
             if let exit = positionAfterTable(at: table.index) { setCaret(global: exit) } else { editing { insertBodyParagraph(at: boxes.count) } }
-        } else if selFrom == selTo, let index = imageBox(atGap: head)?.index {
+        } else if !hasSelection, let index = imageBox(atGap: head)?.index {
             editing { insertBodyParagraph(at: index) }
-        } else if selFrom == selTo, let position = resolveBox(at: head),
+        } else if !hasSelection, let position = resolveBox(at: head),
                   position.box is CaptionedMediaBlock || position.box is CodeBlockBox || position.box is PullQuoteBox || position.box is ButtonRowBox {
             editing { insertBodyParagraph(at: position.index + 1) }
         } else {
@@ -567,24 +554,24 @@ extension DocumentEditor {
     }
 
     private func exitBlockQuoteFromBlankLine() -> Bool {
-        guard selFrom == selTo, isInsideBlockQuote(head), let active = activeStack(at: head), let child = active.box as? BlockBox,
-               active.local == child.textLength, let (quote, parent, index, _) = enclosingBlockQuote(at: head), quote.children.boxes.last === child else { return false }
+        guard !hasSelection, isInsideBlockQuote(head), let active = activeStack(at: head), let child = active.box as? BlockBox,
+               active.local == child.textLength, let (quote, parent, index) = enclosingBlockQuote(at: head), quote.children.boxes.last === child else { return false }
         let isEmpty = child.textLength == 0, dropsQuote = isEmpty && quote.children.boxes.count == 1
-        guard isEmpty || child.textLayout.attributedString.string.hasSuffix("\n") else { return false }
+        guard isEmpty || child.layout.attributedString.string.hasSuffix("\n") else { return false }
         editing {
             if dropsQuote { parent.boxes.remove(at: index) } else if isEmpty { quote.children.boxes.removeLast() } else {
-                child.textLayout.replace(start: child.textLength - 1, end: child.textLength)
+                child.layout.replace(start: child.textLength - 1, end: child.textLength)
             }
             insertBodyParagraph(in: parent, at: dropsQuote ? index : index + 1)
         }
         return true
     }
 
-    func insertNewline(_: Any?) {
+    func insertNewline() {
         if let onReturnKey = onReturnKey, onReturnKey() { return }
         clearTableSelection()
         if moveCaretFromCodeLanguageToBody() { return }
-        if selFrom == selTo, let i = imageBox(atGap: head)?.index {
+        if !hasSelection, let i = imageBox(atGap: head)?.index {
             editing { insertBodyParagraph(at: i) }
             return
         }
@@ -593,24 +580,18 @@ extension DocumentEditor {
             if !exitQuoteFromBlankLine() { commitText("\n") }
             return
         }
-        if selFrom == selTo, let active = activeStack(at: head), let p = active.box as? BlockBox,
+        if !hasSelection, let active = activeStack(at: head), let p = active.box as? BlockBox,
            p.style.editorHeadingSize != nil, p.listMembership == nil,
-           active.local >= p.currentParagraph().utf16Count {
+           active.local >= p.textLength {
             insertParagraphBreak(newParagraphAsBody: true)
             return
         }
         insertParagraphBreak()
     }
 
-    func deleteBackward(_: Any?) { performDeleteBackward() }
-
-    func deleteForward(_: Any?) {
+    func performDeleteForward() {
         if let tableSelection { return deleteTableSelection(columns: tableSelection.kind.isColumn) }
         if let index = selectedMediaIndex, boxes[index] is MediaBlockBox { return editing { deleteMediaBox(at: index) } }
-        performDeleteForward()
-    }
-
-    func performDeleteForward() {
         guard !boxes.isEmpty else { return }
         if hasSelection {
             performDeleteBackward()
@@ -621,9 +602,9 @@ extension DocumentEditor {
         case .paragraph, .code: break
         default: return
         }
-        let text = region.layout.attributedString.string as NSString
-        if local < text.length {
-            return deleteBackwardText(inLeaf: isInsideTable(head), range: NSRange(location: head, length: text.rangeOfComposedCharacterSequence(at: local).length))
+        if local < region.length {
+            let range = NSRange(location: head, length: region.characterRange(at: head).length)
+            return deleteBackwardText(inLeaf: isInsideTable(head), range: range)
         }
         if isInsideTable(head) || isInsideBlockQuote(head) {
             guard let active = activeStack(at: head), active.box is BlockBox,
@@ -639,14 +620,11 @@ extension DocumentEditor {
     }
 
     func delete(to target: Int, forward: Bool) {
-        guard selFrom == selTo, tableSelection == nil, let (region, local) = leafRegion(containingGlobal: head) else {
-            return forward ? deleteForward(nil) : deleteBackward(nil)
+        guard isCollapsedTextCaret, let (region, local) = leafRegion(containingGlobal: head) else {
+            return forward ? performDeleteForward() : performDeleteBackward()
         }
         let line = region.line(at: local), edge = min(max(target, region.globalStart + line.start), region.globalStart + line.end)
-        guard edge != head else { return forward ? deleteForward(nil) : deleteBackward(nil) }
+        guard edge != head else { return forward ? performDeleteForward() : performDeleteBackward() }
         deleteBackwardText(inLeaf: true, range: NSRange(location: min(head, edge), length: abs(edge - head)))
     }
-
-    func insertTab(_: Any?) { moveToCell(forward: true) }
-    func insertBacktab(_: Any?) { moveToCell(forward: false) }
 }

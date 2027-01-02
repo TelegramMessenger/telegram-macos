@@ -14,7 +14,7 @@ public struct ChatHeaderInputs {
     public var peer: EngineRawPeerView?
     public var titlePeer: EngineRawPeerView?
     public var stories: PeerExpiringStoryListContext.State?
-    public var counters = ChatTitleCounters()
+    public var counters: (replies: Int32?, online: Int32?) = (nil, nil)
     public var pinned: ChatPinnedMessage?
     public var groupCall: GroupCallPanelData?
     public var attachItems: [AttachMenuBot] = []
@@ -63,7 +63,7 @@ public struct ChatHeaderInputs {
             header.cachedData = view.cachedData
             header.threadInfo = topic
             header.isGeneralTopicClosed = isGeneralTopicClosed
-            header.translateState = translate.map(ChatPresentationInterfaceState.TranslateState.init)
+            header.translateState = translate?.header
             header.sendAsPeers = sendAsPeers
             header.peer = isDisguised ? (peer as? TelegramChannel).map(hiddenChatsStrangerChannel) ?? peer : peer
             header.mainPeer = isDisguised ? (mainPeer as? TelegramChannel).map(hiddenChatsStrangerChannel) ?? mainPeer : mainPeer
@@ -79,9 +79,6 @@ public struct ChatHeaderInputs {
                 applySettings(to: &header, view: view, peer: peer, showsAsStranger: showsAsStranger, timestamp: timestamp)
                 applyGroup(to: &header, mode: mode, peer: peer, channel: channel, group: view.cachedData as? CachedGroupData)
                 applyPanels(to: &header, view: view, peer: peer, mainPeer: mainPeer, showsPeerPin: mode == .history && !showsAsStranger && current.chatLocation.threadId == nil)
-                if let menu = mode.customChatContents?.menuCommands {
-                    header.botMenu = .init(commands: menu.commands, revealed: header.botMenu?.revealed ?? false, menuButton: .commands)
-                }
             }
         }
     }

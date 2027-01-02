@@ -65,14 +65,14 @@ final class PluginOverlayTests: PluginOverlayTestCase {
         try registry.install(registry.prepare(LoomPluginPackage(files: files("state context = [:]\nText(\"one\").id(\"label\")"))), consent: ["ui.overlay"])
         let overlay = try XCTUnwrap(interface.overlays.attach(.screen("audio.profileplayer"), to: container))
         XCTAssertTrue(container.subviews.last === overlay.host)
-        XCTAssertEqual(overlay.items.first?.view.element(id: "label")?.style.text, "one")
+        XCTAssertEqual(overlay.items.first?.view.element(withId: "label")?.style.text, "one")
         XCTAssertTrue(interface.overlays.attach(.screen("audio.profileplayer"), to: container) === overlay)
         container.setFrameSize(NSSize(width: 320, height: 500))
         XCTAssertEqual(overlay.host.frame.size, NSSize(width: 320, height: 500))
 
         try registry.install(registry.prepare(LoomPluginPackage(files: files("state context = [:]\nText(\"two\").id(\"label\")", version: "1.0.1"))), consent: ["ui.overlay"])
         XCTAssertTrue(container.subviews.last === overlay.host)
-        XCTAssertEqual(overlay.items.first?.view.element(id: "label")?.style.text, "two")
+        XCTAssertEqual(overlay.items.first?.view.element(withId: "label")?.style.text, "two")
         XCTAssertEqual(runtime.sessions(plugin: pluginID).count, 1)
 
         try registry.setEnabled(false, plugin: pluginID)
@@ -151,9 +151,9 @@ final class PluginOverlayTests: PluginOverlayTestCase {
         let (_, container, _) = screen()
         let overlay = try XCTUnwrap(overlays.attach(.screen("audio.profileplayer"), payload: .record(["title": .string("Winter")]), to: container))
         let plugin = try XCTUnwrap(overlay.items.first?.view)
-        XCTAssertEqual(plugin.element(id: "title")?.style.text, "Winter")
+        XCTAssertEqual(plugin.element(withId: "title")?.style.text, "Winter")
         overlays.update(payload: .record(["title": .string("Spring")]), for: container)
-        XCTAssertEqual(plugin.element(id: "title")?.style.text, "Spring")
+        XCTAssertEqual(plugin.element(withId: "title")?.style.text, "Spring")
         XCTAssertTrue(overlay.items.first?.view === plugin)
         XCTAssertNil(overlays.attach(.screen("settings.privacy"), to: container))
         XCTAssertNil(overlay.host.superview)
@@ -192,7 +192,7 @@ final class PluginOverlayTests: PluginOverlayTestCase {
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
         let (_, container, _) = screen()
         let overlay = try XCTUnwrap(overlays.attach(.window, to: container))
-        let label = { overlay.items.first?.view.element(id: "label")?.style.text }
+        let label = { overlay.items.first?.view.element(withId: "label")?.style.text }
         XCTAssertEqual(label(), "0 ")
         try runtime.open(item, context: .newMessage(message)).run {}
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
@@ -210,9 +210,8 @@ final class PluginOverlayTests: PluginOverlayTestCase {
                            windowNumber: view.window?.windowNumber ?? 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
     }
 
-    private func center(_ id: String, _ plugin: LoomView, in container: NSView) throws -> NSPoint {
-        let element = try XCTUnwrap(plugin.element(id: id), id)
-        let frame = plugin.convert(plugin.renderedFrame(element), to: container)
+    private func center(_ id: String, _ plugin: any LoomPageView, in container: NSView) throws -> NSPoint {
+        let frame = plugin.convert(try XCTUnwrap(plugin.pageRect(id: id), id), to: container)
         return NSPoint(x: frame.midX, y: frame.midY)
     }
 
@@ -321,7 +320,7 @@ final class PluginOverlayTests: PluginOverlayTestCase {
             runtime.openChatAction = { openedAt = ($0, $1); return true }
             let (_, container, _) = screen()
             let plugin = try XCTUnwrap(overlays.attach(.screen("audio.profileplayer"), to: container)?.items.first?.view)
-            plugin.handle("overlay", [.string("arrived"), .record(["peerId": .string(peer.id), "messageId": .string(message.id)])])
+            plugin.dispatch("overlay", [.string("arrived"), .record(["peerId": .string(peer.id), "messageId": .string(message.id)])])
             plugin.updateNow()
             XCTAssertNil(openedAt)
             let point = try center("card", plugin, in: plugin)
@@ -339,17 +338,17 @@ final class PluginOverlayTests: PluginOverlayTestCase {
         let (registry, _, overlays) = try harness(source)
         let (_, container, _) = screen()
         let plugin = try XCTUnwrap(overlays.attach(.screen("audio.profileplayer"), to: container)?.items.first?.view)
-        for i in 0..<(LoomPluginLimits.rememberedKeys + 2) { plugin.handle("save", [.string("k\(i)"), .string("v\(i)")]) }
-        plugin.handle("save", [.string("k1"), .string(String(repeating: "x", count: LoomPluginLimits.rememberedValueBytes + 1))])
-        plugin.handle("save", [.string("../escape"), .string("x")])
+        for i in 0..<(LoomPluginLimits.rememberedKeys + 2) { plugin.dispatch("save", [.string("k\(i)"), .string("v\(i)")]) }
+        plugin.dispatch("save", [.string("k1"), .string(String(repeating: "x", count: LoomPluginLimits.rememberedValueBytes + 1))])
+        plugin.dispatch("save", [.string("../escape"), .string("x")])
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2)); plugin.updateNow()
         let space = registry.storeSession(pluginID)
         XCTAssertEqual(space.keys(prefix: LoomPluginSession.rememberedPrefix).count, LoomPluginLimits.rememberedKeys)
         XCTAssertEqual(space.get(LoomPluginSession.rememberedPrefix + "k1"), .string("v1"))
-        XCTAssertEqual(plugin.element(id: "first")?.style.text, "v0")
-        plugin.handle("save", [.string("k0"), .null])
+        XCTAssertEqual(plugin.element(withId: "first")?.style.text, "v0")
+        plugin.dispatch("save", [.string("k0"), .null])
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.2)); plugin.updateNow()
-        XCTAssertEqual(plugin.element(id: "first")?.style.text, "none")
+        XCTAssertEqual(plugin.element(withId: "first")?.style.text, "none")
     }
     #endif
 }

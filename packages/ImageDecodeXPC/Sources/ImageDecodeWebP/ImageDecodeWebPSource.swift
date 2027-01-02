@@ -35,7 +35,7 @@ public final class ImageDecodeWebPSource {
 
     public func premultipliedBGRA(at index: Int, workingSet: ImageDecodeWorkingSet) throws -> [UInt8]? {
         guard ImageDecodeLimits.validFrame(index, count: frameCount) else { return nil }
-        try workingSet.reserve(ImageDecodeWorkingSet.rasterBytes(width: width, height: height, webP: true))
+        try workingSet.reserve(ImageDecodeWorkingSet.raster(width: width, height: height, webP: true).bytes)
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         guard ImageDecodeWebPDecoderCopyFrame(decoder, index, &pixels, pixels.count) else { return nil }
         return pixels

@@ -125,7 +125,7 @@ The five existing contracts are `ModalChromeHeader`, `ModalChromeFooter`, `Alert
 
 ### Wave 1: settings and lists (181 documents, 1,723 raw)
 - **Contracts (59):** the role primitives (4); navigation `Page`, `NavBar`, `NavBackButton`, `NavBarButton`, `TabStrip`, `SegmentedControl` (6); all of lists (12) and controls (14); feedback `Tooltip`, `ProgressBar`, `ProgressRing`, `Spinner`, `EmptyState`, `Skeleton`, `Badge`, `Counter`, `FieldError`, `Banner` (10); containers `ModalPage`, `Scrim`, `QrCard` (3); identity `Avatar`, `PeerTitle`, `PeerBadge`, `PeerStatus`, `EditablePhoto` (5); intro pages (3); `ThemeCard`, `ColorStrip` (2). Most are prelude components today: list them, write samples, replace styling parameters with roles and kinds.
-- **Screens:** `SettingsUI` (not `developer.*`), `DataUsageUI`, `BusinessUI`, `ChannelSettingsUI`, `PeerModerationUI`, `SelectPeersUI`, `ChatExportUI`, `InputDataUI`, and the settings, channel, community, calendar, translate and share screens of `FeatureScreensUI`. The highest counts are `settings.root` (89), `translate.modal` (76), `channel.visibility` (69). 61 documents have no raw uses.
+- **Screens:** `SettingsUI` (not `developer.*`), `ChannelSettingsUI`, `PeerModerationUI`, `SelectPeersUI`, `ChatExportUI`, `InputDataUI`, and the settings, channel, community, calendar, translate and share screens of `FeatureScreensUI`. The highest counts are `settings.root` (89), `translate.modal` (76), `channel.visibility` (69). 61 documents have no raw uses.
 - **Avoid:** `ui.menu`, `ui.copy.menu` and the prelude `Menu*` components (menus work), `app.tooltip` (tooltip work), `settings.skins` and the `Skin*.swift` files of `SettingsUI` (skin layer).
 - **Second pass B (2026-12-17):** appearance, storage and network usage, passcode, sessions, member tags and the list wrappers moved onto contracts (`AccentSwatch`, `SkinThumbnail`, `UsagePie`, `PasswordStrengthMeter`, `RankPill` and others); the wave is at 228 raw in 55 documents. Left: native `TextField`, `TimePicker` and switch tints, the glass backings of the date and time pickers, and the screens another session converts (`channel.visibility`, `storage.medialist`, `settings.root`, `settings.selectcolor`, `settings.appupdate`, `settings.username`).
 
@@ -137,7 +137,7 @@ The five existing contracts are `ModalChromeHeader`, `ModalChromeFooter`, `Alert
 
 ### Wave 3: chat (188 documents, 1,988 raw)
 - **Contracts (25):** the chat family (18: `BubbleFrame`, `BubbleMeta`, `ReplyHeader`, `ServiceMessage`, `DatePill`, `UnreadSeparator`, `ReactionChip`, `InlineButton`, `PollOption`, `ChatHeaderTitle`, `TypingIndicator`, `HeaderPanelStrip`†, `ComposerPanelStrip`†, `ComposerAccessory`, `ComposerButton`, `ScrollToBottom`, `ChatSearchBar`, `EmptyChat`), `DropZone`, `Quote`, `CodeBlock`, `MediaThumbnail`, `MediaBadge`, `VoiceWaveform`, `Wallpaper`.
-- **Screens:** `ChatUI`, `ChatCompactRows`, `PreviewSenderUI`, `PollResultsUI`, the `EntertainmentUI` panel. The highest counts are `entertainment.emojies` (100), `chat.history.drawn.audio` (91), `chat.header.part.panels` (72). 92 documents have no raw uses.
+- **Screens:** `ChatUI`, `ChatCompactRows`, `PreviewSenderUI`, `FeatureScreensUI`, the `EntertainmentUI` panel. The highest counts are `entertainment.emojies` (100), `chat.history.drawn.audio` (91), `chat.header.part.panels` (72). 92 documents have no raw uses.
 - **Avoid:** `chat.header.part.panels`, `chat.header.part.panelcontent`, `chat.input.state*` and `chat.input` chrome (`skin-arch`), `chat.history.*` (chat animations and drawing batches), `chat.input.recording*` (recording panel), `chat.header.title.parts` (typing indicators), `*.menu` (menus). Move these last in the wave, after their owners land.
 - **Status (second pass D, 2026-12-17):** 126 raw uses remain in 13 documents, and all of them belong to other work: the entertainment panel, `stickers.set` and `media.stickerpreview` (93, the entertainment branch), `chat.themeSelector` (13, moved by the verified-contracts session), `chat.header.part.panels` and `chat.header.part.search` (16, changed on beta since this pass), and `DrawnSelection` in `chat.history.drawn.interaction` (4, because a component there reorders the compiled string table of the drawn history). The wave stays `"done": false` until these land. Screens without a mock still need one before the wave is done. `ChatMessageContent` stays in wave 13, where beta moves it.
 
@@ -149,7 +149,7 @@ The five existing contracts are `ModalChromeHeader`, `ModalChromeFooter`, `Alert
 
 ### Wave 5: calls (19 documents, 421 raw)
 - **Contracts (6):** the calls family.
-- **Screens:** `CallsUI`, `GroupCallScreenUI`. The highest counts are `calls.groupcall` (196), `calls.groupsettings` (51), `calls.recent` (36). 3 documents have no raw uses.
+- **Screens:** `CallsUI`. The highest counts are `calls.groupcall` (196), `calls.groupsettings` (51), `calls.recent` (36). 3 documents have no raw uses.
 - **Avoid:** nothing claimed today.
 
 ### Wave 6: stories (26 documents, 544 raw)
@@ -192,7 +192,7 @@ The five existing contracts are `ModalChromeHeader`, `ModalChromeFooter`, `Alert
 
 ### Wave 13: everything else (75 documents, 2,087 raw)
 - **Contracts (1):** `ChartCard` (`StatsChart`, revenue and boost charts).
-- **Screens:** `AIAssistantUI`, `AssistantStudio`, `NewsUI`, `StatisticsUI`, `qr.studio`, `developer.*`. The highest counts are `developer.workspace` (643), `news.post` (201), `studio.bubble` (128). 25 documents have no raw uses.
+- **Screens:** `AIAssistantUI`, `AssistantStudio`, `NewsUI`, `FeatureScreensUI`, `qr.studio`, `developer.*`. The highest counts are `developer.workspace` (643), `news.post` (201), `studio.bubble` (128). 25 documents have no raw uses.
 - **Avoid:** `ai.sidebar*` (sidebar work), `ai.*.menu` (menus).
 - **Third pass B (2026-12-17):** 298 raw down to 170. The editor and input ink layers, the inline sticker shimmer, the floating assistant, Loom Studio's panes and the plain fields of the developer workspace and Studio are on contracts (the editor family, `InkRect`, `InkPath`, `InkClip`, `StatusEmoji`, the assistant and studio families, `PlainTextInput`, `TintedMedia`, `SheetIconButton`). Left: `developer.workspace`, `qr.studio`, `ai.sidebar`, `chat.article.preview`, the News feed and the remaining statistics, chat presentation and HTML bubble pieces.
 

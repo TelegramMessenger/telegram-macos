@@ -14,14 +14,16 @@ import "telegram:refusals"
 state target = ["kind": "app"]
 state sounds = ["ready": false, "tone": "default", "maxSavedCount": 0, "cloud": nil] from notifications.sounds(target)
 state pendingUpload = ""
+state removed = []
 state busy = ""
 state categoryTone = false
 
 func selectedTone() = categoryTone && sounds.defaultCloud != nil && sounds.tone == sounds.defaultCloud ? "default" : tones.selectedId(sounds.tone, sounds.toneLegacy)
-func missingTone(id) = tones.missingCloud(id, sounds.cloud, id == pendingUpload)
-func tonesFull() = sounds.ready && sounds.cloud != nil && sounds.maxSavedCount != nil && count(sounds.cloud) >= sounds.maxSavedCount
+func availableTones() = filter(sounds.cloud ?? [], file => !contains(removed, file.id))
+func missingTone(id) = contains(removed, id) || tones.missingCloud(id, sounds.cloud, id == pendingUpload)
+func tonesFull() = sounds.ready && sounds.cloud != nil && sounds.maxSavedCount != nil && count(availableTones()) >= sounds.maxSavedCount
 func tonesFooter() = tonesFull()
-    ? l10n("Premium.Limit.Reached") + " · \(count(sounds.cloud)) / \(sounds.maxSavedCount)"
+    ? l10n("Premium.Limit.Reached") + " · \(count(availableTones())) / \(sounds.maxSavedCount)"
     : l10n("NotificationSound.Tones.Info")
 
 on open(id) {
@@ -33,6 +35,7 @@ on open(id) {
             try {
                 let tone = await notifications.uploadTone()
                 if tone != "" {
+                    removed = filter(removed, id => id != tone)
                     pendingUpload = any(sounds.cloud, c => c.id == tone) ? "" : tone
                     notifications.setTone(target, tone)
                 }
@@ -41,22 +44,24 @@ on open(id) {
             }
             busy = ""
         }
-    } else if busy != "upload" && busy != id {
+    } else if busy != "upload" && busy != id && !missingTone(id) {
         pendingUpload = ""
         notifications.setTone(target, id)
     }
 }
 on change(name) {
-    if name == "sounds" && pendingUpload != "" && any(sounds.cloud, c => c.id == pendingUpload) {
-        pendingUpload = ""
+    if name == "sounds" && sounds.cloud != nil {
+        if pendingUpload != "" && any(sounds.cloud, c => c.id == pendingUpload) { pendingUpload = "" }
+        removed = filter(removed, id => any(sounds.cloud, c => c.id == id))
     }
 }
-on menu(id) { if busy == "" && any(sounds.cloud, c => c.id == id) { ui.menu("remove", tones.removeMenu(id)) } }
+on menu(id) { if busy == "" && any(availableTones(), c => c.id == id) { ui.menu("remove", tones.removeMenu(id)) } }
 on remove(id) {
-    if busy == "" && (await ui.ask(tones.removal())).ok && busy == "" && any(sounds.cloud, c => c.id == id) {
+    if busy == "" && !contains(removed, id) && (await ui.ask(tones.removal())).ok && busy == "" && any(availableTones(), c => c.id == id) {
         busy = id
         var reply = nil
         try { reply = await race(notifications.removeTone(id), time.sleep(saveReplyTimeout)) } catch err { reply = err }
+        if reply == nil && any(sounds.cloud, c => c.id == id) { removed = removed + [id] }
         if saveReplyMessage(reply) != "" { ui.info(saveReplyMessage(reply)) }
         busy = ""
     }
@@ -69,7 +74,7 @@ SettingsPage(ready: sounds.ready, sections: [
     slot section(s) {
         let selected = selectedTone()
         if s.id == "cloud" {
-            let cloud = tones.cloudRows(sounds.cloud)
+            let cloud = tones.cloudRows(availableTones())
             tones.ToneCard(rows: cloud, selected: selected, busy: busy, showUpload: !tonesFull())
         } else {
             tones.ToneCard(rows: tones.builtinRows(tones.alertTones + tones.classicTones, l10n("PeerInfo.NotificationsDefault")), selected: missingTone(selected) ? "default" : selected)

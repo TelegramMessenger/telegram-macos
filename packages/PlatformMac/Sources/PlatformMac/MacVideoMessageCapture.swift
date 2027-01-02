@@ -120,35 +120,32 @@ final class MacVideoMessageCapture: PlatformVideoMessageCapture {
     }
 }
 
-final class MacVideoMessageCamera: MacVideoMessageSource {
-    private final class Hold {
-        var layer: AVCaptureVideoPreviewLayer?
-        init(_ layer: AVCaptureVideoPreviewLayer) { self.layer = layer }
-    }
-
+final class MacVideoMessageCamera: NSObject, MacVideoMessageSource, AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate {
     private let session = AVCaptureSession()
     private let layer: AVCaptureVideoPreviewLayer
     private let queue: DispatchQueue
     private let video = AVCaptureVideoDataOutput(), audio = AVCaptureAudioDataOutput()
-    private var samples: MacCaptureSamples?
+    private var receive: ((MacVideoMessageSample) -> Void)?
     private var losses: [PlatformObservation] = []
 
     init(queue: DispatchQueue) {
         self.queue = queue
         layer = AVCaptureVideoPreviewLayer(session: session)
+        super.init()
         layer.videoGravity = .resizeAspectFill
     }
 
     var preview: AnyObject { layer }
 
-    func start(_ receive: @escaping (MacVideoMessageSample) -> Void) {
-        samples = MacCaptureSamples { [audio] buffer, connection in
-            if connection.output === audio {
-                receive(.audio(buffer, connection.audioChannels.map { ($0.averagePowerLevel + 60) / 60 }.max() ?? 0))
-            } else {
-                receive(.video(buffer))
-            }
+    func captureOutput(_ output: AVCaptureOutput, didOutput buffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        if connection.output === audio {
+            receive?(.audio(buffer, connection.audioChannels.map { ($0.averagePowerLevel + 60) / 60 }.max() ?? 0))
+        } else {
+            receive?(.video(buffer))
         }
+    }
+
+    func start(_ receive: @escaping (MacVideoMessageSample) -> Void) {
         guard MacCapturePermissions.authorization(.video) != .denied, MacCapturePermissions.authorization(.audio) != .denied else { return receive(.failed(.permissionDenied)) }
         guard let camera = Self.camera() else { return receive(.failed(.noCamera)) }
         let microphone = Self.microphone()
@@ -166,8 +163,9 @@ final class MacVideoMessageCamera: MacVideoMessageSource {
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA, kCVPixelBufferIOSurfacePropertiesKey as String: [:] as [String: Any],
             kCVPixelBufferMetalCompatibilityKey as String: true, kCVPixelBufferWidthKey as String: 500, kCVPixelBufferHeightKey as String: 500,
         ]
-        video.setSampleBufferDelegate(samples, queue: queue)
-        audio.setSampleBufferDelegate(samples, queue: queue)
+        self.receive = receive
+        video.setSampleBufferDelegate(self, queue: queue)
+        audio.setSampleBufferDelegate(self, queue: queue)
         for output in [video, audio] as [AVCaptureOutput] where session.canAddOutput(output) { session.addOutput(output) }
         session.commitConfiguration()
         if let connection = layer.connection, connection.isVideoMirroringSupported {
@@ -184,8 +182,9 @@ final class MacVideoMessageCamera: MacVideoMessageSource {
         losses = []
         video.setSampleBufferDelegate(nil, queue: nil)
         audio.setSampleBufferDelegate(nil, queue: nil)
-        let hold = Hold(layer), session = session
-        queue.async {
+        let hold = MacCameraPreview.LayerHold(layer)
+        queue.async { [self] in
+            receive = nil
             session.stopRunning()
             DispatchQueue.main.async { hold.layer = nil }
         }

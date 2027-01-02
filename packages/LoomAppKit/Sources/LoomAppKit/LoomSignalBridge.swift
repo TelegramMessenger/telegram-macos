@@ -8,12 +8,7 @@ import PlatformMac
 import ColorPalette
 import SwiftSignalKit
 
-extension LoomView: @retroactive MacWidgetSurface {}
-
 public typealias View = LoomHostView
-public extension View {
-    var _window: Window? { super.window as? Window }
-}
 public final class HostedPageStrip: NSPageController, NSPageControllerDelegate, PageStrip {
     private weak var source: PageStripSource?
     private let cache = NSCache<NSString, NSViewController>()

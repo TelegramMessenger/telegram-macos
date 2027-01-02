@@ -15,18 +15,16 @@ extension DocumentEditor {
         if let media = imageBox(atGap: position)?.box {
             return forward ? media.textStart : adjacentSlot(to: position, forward: false) ?? 0
         }
-        if let row = buttonRowBox(atAtom: position) {
-            let first = row.nodeStart + 1
-            let last = row.nodeStart + max(1, row.buttons.count)
-            if forward, position < last { return position + 1 }
-            if !forward, position > first { return position - 1 }
+        if let (row, index) = buttonRowPill(at: position) {
+            if forward, index + 1 < row.buttons.count { return position + 1 }
+            if !forward, index > 0 { return position - 1 }
             return adjacentSlot(to: position, forward: forward) ?? position
         }
         return forward ? min(position + 1, documentSize) : max(position - 1, 0)
     }
 
     func isRenderablePosition(_ pos: Int) -> Bool {
-        leafRegion(containingGlobal: pos) != nil || isGapPosition(pos) || buttonRowBox(atAtom: pos) != nil
+        leafRegion(containingGlobal: pos) != nil || isGapPosition(pos) || buttonRowPill(at: pos) != nil
     }
 
     public func moveCaretToEnd() {
@@ -49,7 +47,7 @@ extension DocumentEditor {
                 after = position == first ? position : min(after ?? last, last)
             }
         }
-        for region in allLeafRegions() { visit(region.globalStart, region.globalStart + region.length) }
+        root.forEachVisibleTextLayout { layout, start, _, _ in visit(start, start + layout.length) }
         for box in boxes where box is MediaBlockBox { visit(box.nodeStart, box.nodeStart) }
         forEachButtonRow { row in
             let start = row.nodeStart + 1, end = row.nodeStart + max(1, row.buttons.count)
@@ -68,10 +66,10 @@ extension DocumentEditor {
     }
 
     func verticalPosition(from pos: Int, down: Bool) -> Int {
-        if let row = buttonRowBox(atAtom: pos) ?? buttonRowBox(atBoundary: pos) {
+        if let row = buttonRow(containing: pos) {
             let target = down ? min(row.nodeStart + row.nodeSize, documentSize) : max(0, row.nodeStart - 1)
             let landed = snapToRenderable(target, forward: down)
-            return buttonRowBox(atAtom: landed) === row ? pos : landed
+            return buttonRowPill(at: landed)?.box === row ? pos : landed
         }
         guard let (region, local) = leafRegion(containingGlobal: pos) else { return pos }
         let caret = region.layout.caretRect(atOffset: local).offsetBy(dx: region.canvasOrigin.x, dy: region.canvasOrigin.y)
@@ -122,8 +120,8 @@ extension DocumentEditor {
         return here.minY <= firstLine.minY + 0.5
     }
 
-    private func caretOnLastLine(of box: CanvasBlock) -> Bool {
-        let textBottom = box.textOrigin.y + box.textLayout.boundingHeight
+    private func caretOnLastLine(of box: BlockBox) -> Bool {
+        let textBottom = box.textOrigin.y + box.layout.boundingHeight
         return caretRect(forGlobal: head).maxY >= textBottom - 1.0
     }
 
@@ -147,7 +145,7 @@ extension DocumentEditor {
     }
 
     func moveVertically(down: Bool) {
-        if selFrom == selTo {
+        if !hasSelection {
             if !down, let position = resolveBox(at: head), position.box is CaptionedMediaBlock,
                captionIsOnFirstLine(of: position.box) {
                 if position.index > 0 {
@@ -161,8 +159,8 @@ extension DocumentEditor {
                 editing { insertBodyParagraph(at: down ? boxes.count : 0) }
                 return
             }
-            if down, let position = resolveBox(at: head), position.box is BlockBox,
-               position.index + 1 < boxes.count, caretOnLastLine(of: position.box),
+            if down, let position = resolveBox(at: head), let paragraph = position.box as? BlockBox,
+               position.index + 1 < boxes.count, caretOnLastLine(of: paragraph),
                let entry = firstEditablePosition(of: boxes[position.index + 1]) {
                 setCaret(global: entry)
                 return

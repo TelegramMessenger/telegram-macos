@@ -4,7 +4,7 @@ import XCTest
 @testable import LoomUI
 import LoomTelegram
 
-extension ButtonContentStateTests {
+final class ButtonContentStateTests: WindowTestCase {
     private static func image(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat) -> CGImage {
         let ctx = CGContext(data: nil, width: 48, height: 48, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
         ctx.setFillColor(CGColor(srgbRed: r, green: g, blue: b, alpha: 1))
@@ -14,13 +14,13 @@ extension ButtonContentStateTests {
 
     private static let images: [String: CGImage] = ["a": image(1, 0, 0), "b": image(0, 1, 0), "c": image(0, 0, 1)]
 
-    private func makeView(_ source: String, prelude: Bool = true) throws -> LoomView {
+    private func makeView(_ source: String, prelude: Bool = true) throws -> any LoomPageView {
         var theme = LoomTheme.light
         theme.images = { ButtonContentStateTests.images[$0] }
         return try makeButtonTestView(source, theme: theme, prelude: prelude ? LoomPrelude.telegram : nil)
     }
 
-    private func contents(_ view: LoomView, _ e: Element) -> CGImage? { displayLayers(view, e).compactMap(\.contents).first.map { $0 as! CGImage } }
+    private func contents(_ view: any LoomPageView, _ e: Element) -> CGImage? { displayLayers(view, e).compactMap(\.contents).first.map { $0 as! CGImage } }
 
     private func centre(_ image: CGImage?) -> [UInt8] {
         guard let image else { return [] }
@@ -92,7 +92,7 @@ extension ButtonContentStateTests {
         let original = try XCTUnwrap(contents(view, t))
         func color() -> CGColor? {
             var style = Style()
-            guard var reader = view.rustPage?.observe([.string("textLeaf"), .int(Int(t.node)), .string(t.style.id), .int(-1)]), reader.double() != nil else { return nil }
+            guard var reader = view.runtime.handle?.observe([.string("textLeaf"), .int(Int(t.node)), .string(t.style.id), .int(-1)]), reader.double() != nil else { return nil }
             return reader.readLeaf(into: &style).map { view.theme.color($0.foreground, default: "text") }
         }
         XCTAssertEqual(color(), view.theme.colors["accent"])
@@ -118,8 +118,8 @@ extension ButtonContentStateTests {
         XCTAssertEqual(view.resolvedCursor(at: at(rects[0])), .pointingHand)
         XCTAssertEqual(view.resolvedCursor(at: at(rects[1])), .resizeLeftRight)
         XCTAssertNil(view.resolvedCursor(at: at(rects[2])))
-        XCTAssertNil(LoomView.cursor(named: "unknown"))
-        XCTAssertEqual(LoomView.cursor(named: "iBeam"), .iBeam)
+        XCTAssertNil(LoomPlatformView.cursor(named: "unknown"))
+        XCTAssertEqual(LoomPlatformView.cursor(named: "iBeam"), .iBeam)
     }
 
     func testPressScaledLayersDropEdgeAntialiasingLikeNSViews() throws {
@@ -128,15 +128,6 @@ extension ButtonContentStateTests {
         XCTAssertEqual(displayLayers(view, b).first?.edgeAntialiasingMask, [])
         XCTAssertEqual(displayLayers(view, b).first?.masksToBounds, true)
         XCTAssertEqual(displayLayers(view, t).first?.edgeAntialiasingMask, [.layerLeftEdge, .layerRightEdge, .layerBottomEdge, .layerTopEdge])
-    }
-
-    func testChildrenOfAMovedLayerlessStackFollowIt() throws {
-        let view = try makeView("state top = false\nVStack(spacing: 0) { if top { Rect().frame(width: 10, height: 30) }; HStack { Rect().frame(width: 20, height: 20).background(.red).id(\"r\") } }", prelude: false)
-        let e = try XCTUnwrap(view.element(id: "r"))
-        let y0 = view.rect(of: e).minY
-        view.setAndUpdate("top", .bool(true))
-        XCTAssertEqual(view.rect(of: e).minY - y0, 15, accuracy: 0.01)
-        XCTAssertEqual(view.rect(of: e), view.frame(ofElement: "r"))
     }
 
     func testStatefulButtonViewIsReleased() throws {

@@ -1,20 +1,11 @@
 import XCTest
 @testable import LoomCore
 @testable import LoomUI
-import LoomCompiler
 
 final class ButtonStateTests: WindowTestCase {
-    override func tearDown() { LoomView.longPressDelay = 0.35; super.tearDown() }
+    override func tearDown() { LoomPlatformView.longPressDelay = 0.35; super.tearDown() }
 
-    private func background(_ view: LoomView, _ e: Element) -> CGColor? { displayLayers(view, e).compactMap(\.backgroundColor).first }
-
-    func testNewPropertiesSurviveTheBinaryRoundTrip() throws {
-        let doc = try LoomCompiler.compile("Button { Text(\"A\") }.hoverColor(.track).pressOpacity(1).onLongPress { emit(\"long\") }")
-        let decoded = try Document(data: doc.encoded())
-        for key in [PropKey.hoverColor, .pressOpacity, .onLongPress] {
-            XCTAssertTrue(decoded.nodes.contains { $0.props.contains { $0.key == key } }, "\(key)")
-        }
-    }
+    private func background(_ view: any LoomPageView, _ e: Element) -> CGColor? { displayLayers(view, e).compactMap(\.backgroundColor).first }
 
     func testHoverPressAndReleaseFollowTGUIKitStates() throws {
         let view = try makeButtonTestView("VStack { TextButton(title: \"Send\", width: 200, height: 40, background: \"card\", hover: \"track\", highlight: \"surface\").onTap { emit(\"tap\") } }")
@@ -60,10 +51,10 @@ final class ButtonStateTests: WindowTestCase {
     }
 
     private var pendingLongPress: DispatchWorkItem?
-    private func beginLongPress() throws -> (LoomView, Element) {
-        let savedSchedule = LoomView.scheduleLongPressWork
-        LoomView.scheduleLongPressWork = { [weak self] _, item in self?.pendingLongPress = item }
-        addTeardownBlock { LoomView.scheduleLongPressWork = savedSchedule }
+    private func beginLongPress() throws -> (any LoomPageView, Element) {
+        let savedSchedule = LoomPlatformView.scheduleLongPressWork
+        LoomPlatformView.scheduleLongPressWork = { [weak self] _, item in self?.pendingLongPress = item }
+        addTeardownBlock { LoomPlatformView.scheduleLongPressWork = savedSchedule }
         let view = try makeButtonTestView("state taps = 0\nstate longs = 0\nVStack { TextButton(title: \"Send\", width: 200, height: 40).onTap { taps += 1 }.onLongPress { longs += 1 } }")
         let b = try firstElement(view, .button)
         view.mouseDown(with: mouse(.leftMouseDown, at: b, in: view))

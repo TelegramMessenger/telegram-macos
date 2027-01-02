@@ -55,11 +55,6 @@ enum L {
         static var delete: String { Localization.translate(key: "Confirm.Delete", hash: 0xd9604f619aeb5782) }
     }
 
-    enum inApp {
-        static var linksOpenLink: String { Localization.translate(key: "InApp.Links.OpenLink", hash: 0x78e2a747e716508c) }
-        static var linksOpenLinkTitle: String { Localization.translate(key: "InApp.Links.OpenLinkTitle", hash: 0xeb10e8cc5797b9c2) }
-    }
-
     enum inAppLinks {
         static var walletUnavailable: String { Localization.translate(key: "InAppLinks.WalletUnavailable", hash: 0xea25d883560e98d5) }
     }
@@ -90,10 +85,6 @@ enum L {
 
     enum lockdown {
         static var blockedAssistantAction: String { Localization.translate(key: "Lockdown.Blocked.AssistantAction", hash: 0xed8b80b4bdf446d3) }
-        static var blockedLinks: String { Localization.translate(key: "Lockdown.Blocked.Links", hash: 0xeb51c22cd5b85241) }
-        static var blockedMiniApps: String { Localization.translate(key: "Lockdown.Blocked.MiniApps", hash: 0x35998c6cea3db81f) }
-        static var confirmOpenGame: String { Localization.translate(key: "Lockdown.Confirm.OpenGame", hash: 0x6ded83f4c12581d6) }
-        static var confirmOpenGameTitle: String { Localization.translate(key: "Lockdown.Confirm.OpenGameTitle", hash: 0xaf490c2d06d6176a) }
     }
 
     enum loomApps {

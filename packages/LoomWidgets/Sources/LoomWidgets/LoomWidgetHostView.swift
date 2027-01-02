@@ -1,25 +1,24 @@
 import LoomUI
-import PlatformServices
+import LoomCore
 
 public final class LoomWidgetHostView {
     public var returnToInput: (() -> Void)?
     public var released: (() -> Void)?
     public var focusMoved: ((Bool) -> Void)?
     public var captureHint: String? { didSet { game?.inputCaptureHint = captureHint } }
-    public private(set) var game: (LoomView & PlatformWidgetSurface)?
-    private var held: [UInt16: PlatformInputEvent] = [:]
-    private var capturedGestures: [PlatformEventKind: Bool] = [:]
-    private var inViewport = true, playable = false
+    public private(set) var game: (any LoomPageView)?
+    private var held: [UInt16: LoomInputEvent] = [:]
+    private var capturedGestures: [LoomEventKind: Bool] = [:]
     private struct Router { weak var host: LoomWidgetHostView? }
     private static var routers: [ObjectIdentifier: Router] = [:]
 
     public init() {}
 
-    public static func router(for view: LoomView) -> LoomWidgetHostView? {
+    public static func router(for view: any LoomPageView) -> LoomWidgetHostView? {
         routers[ObjectIdentifier(view)]?.host
     }
 
-    public func display(_ view: LoomView & PlatformWidgetSurface) {
+    public func display(_ view: any LoomPageView) {
         guard view !== game else { return }
         if let previous = Self.router(for: view) {
             previous.detachGame()
@@ -31,30 +30,28 @@ public final class LoomWidgetHostView {
         Self.routers[ObjectIdentifier(view)] = Router(host: self)
         view.inputCaptureHint = captureHint
         view.onKeyboardFocus = { [weak self] focused in self?.focusChanged(focused) }
-        view.onWidgetWindowChange { [weak self] in self?.game?.resignWidgetFocus() }
+        view.onWindowWillChange = { [weak self] _ in self?.resignFocus() }
         setPlayable(false)
+    }
+
+    private func resignFocus() {
+        if let game, let window = game.window, window.firstResponder === game { window.makeFirstResponder(nil) }
     }
 
     private func detachGame() {
         guard let game else { return }
-        game.resignWidgetFocus()
+        resignFocus()
         game.onKeyboardFocus = nil
-        game.onWidgetWindowChange(nil)
+        game.onWindowWillChange = nil
         game.setPlaybackActive(false)
         Self.routers[ObjectIdentifier(game)] = nil
         self.game = nil
     }
 
-    public func setInViewport(_ visible: Bool) {
-        inViewport = visible
-        setPlayable(playable)
-    }
-
     public func setPlayable(_ playable: Bool) {
-        self.playable = playable
         guard let game else { return }
-        let active = inViewport && playable && game.hostWindow != nil && !game.isConcealed && !game.exposedBounds.isEmpty
-        if !active { game.resignWidgetFocus() }
+        let active = playable && game.window != nil && !game.isHiddenOrHasHiddenAncestor && !game.visibleRect.isEmpty
+        if !active { resignFocus() }
         game.setPlaybackActive(active)
     }
 
@@ -64,45 +61,46 @@ public final class LoomWidgetHostView {
         if focused {
             game?.showInputCaptureHint()
         } else {
-            for event in held.values { game?.routeWidgetKey(event, down: false) }
+            for event in held.values { game?.routeGameKey(event, down: false) }
             held.removeAll()
         }
     }
 
     @discardableResult
-    public func route(_ event: PlatformInputEvent) -> Bool {
-        guard let game, game.acceptsWidgetInput(event), let window = game.hostWindow else { return false }
-        func inside() -> Bool { game.exposedBounds.contains(game.point(event.locationInWindow, fromHost: nil)) }
-        switch event.kind {
-        case .mouseDown, .rightMouseDown:
-            if event.kind == .rightMouseDown { game.releasePointerLock() }
-            if event.hostWindow !== window || !inside() { game.resignWidgetFocus() }
+    public func route(_ event: LoomInputEvent) -> Bool {
+        guard let game, let window = game.window, window.firstResponder === game else { return false }
+        func inside() -> Bool { game.visibleRect.contains(game.convert(event.locationInWindow, from: nil)) }
+        switch event.eventKind {
+        case .primaryDown, .secondaryDown:
+            if event.eventKind == .secondaryDown { game.releasePointerLock() }
+            if event.eventWindow !== window || !inside() { resignFocus() }
             return false
-        case .mouseMoved, .mouseDragged, .rightMouseDragged, .otherMouseDragged:
-            return game.routeWidgetPointer(event)
+        case .moved, .primaryDragged, .secondaryDragged, .otherDragged:
+            return game.routeCapturedPointer(event)
         case .scroll, .magnify, .rotate, .swipe:
-            if game.routeWidgetPointer(event) { return true }
-            if let target = event.hostWindow, target !== window { return false }
-            let wheel = event.scrollPhase == .none && event.momentumScrollPhase == .none
-            if wheel || event.scrollPhase == .began || event.scrollPhase == .mayBegin {
-                capturedGestures[event.kind] = inside() && game.capturesWidgetGesture(event)
+            if game.routeCapturedPointer(event) { return true }
+            if let target = event.eventWindow, target !== window { return false }
+            let wheel = event.eventPhase.isEmpty && event.eventMomentum.isEmpty
+            if wheel || event.eventPhase == .began || event.eventPhase == .mayBegin {
+                capturedGestures[event.eventKind] = inside() && game.capturesGesture(event)
             }
-            guard capturedGestures[event.kind] == true else { return false }
-            game.deliverWidgetGesture(event)
+            guard capturedGestures[event.eventKind] == true else { return false }
+            game.deliverCapturedGesture(event)
         case .keyDown, .keyUp:
-            guard event.hostWindow === window, window.isKeyWindow, let key = event.keyPress else { return false }
-            if event.kind == .keyUp, let pressed = held.removeValue(forKey: key) {
-                game.routeWidgetKey(pressed, down: false)
+            guard event.eventWindow === window, window.isKeyWindow else { return false }
+            let key = event.keyCode
+            if event.eventKind == .keyUp, let pressed = held.removeValue(forKey: key) {
+                game.routeGameKey(pressed, down: false)
                 return true
             }
             let first = event.charactersIgnoringModifiers?.first
-            guard event.modifiers.intersection([.command, .control, .option]).isEmpty,
+            guard event.eventModifiers.intersection([.command, .control, .option]).isEmpty,
                   first?.isLetter == true || first?.isNumber == true || [49, 53, 123, 124, 125, 126].contains(key) else { return false }
-            guard event.kind == .keyDown else { return true }
+            guard event.eventKind == .keyDown else { return true }
             held[key] = event
-            game.routeWidgetKey(event, down: true)
+            game.routeGameKey(event, down: true)
             if key == 53 {
-                game.resignWidgetFocus()
+                resignFocus()
                 returnToInput?()
             }
         default: return false

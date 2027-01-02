@@ -9,7 +9,6 @@ import FeatureNavigation
 import InputDataUI
 import InputView
 import LoomApp
-import LoomCore
 import LoomTelegram
 import LoomUI
 import Strings
@@ -437,7 +436,7 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
             let topItem = packInfo.thumbnailFile(preview: true) ?? section.first?.file._parse() ?? section.items.first.flatMap { fileResolver.file(for: $0) }
             let fileSignal: Signal<TelegramMediaFile?, NoError>
             if let thumbnailId = packInfo.thumbnailFileId {
-                fileSignal = context.inlinePacksContext.load(fileId: thumbnailId)
+                fileSignal = EmojiFrames.file(id: thumbnailId, context: context) |> take(1)
             } else {
                 fileSignal = .single(topItem)
             }
@@ -530,18 +529,15 @@ public final class EmojiesLoomSession: LoomBoundLibrary, LoomAppDataHost {
             }
         case let .item(item):
             return pickerFrames.source(key, mode: mode) {
-                EmojiFrames.register(fileId: item.fileId.id, file: fileResolver.file(for: item), context: context, resolveFile: { [weak self] _ in
-                    Signal { subscriber in
-                        guard let self else {
-                            subscriber.putCompletion()
-                            return EmptyDisposable
-                        }
-                        return self.fileResolver.resolve(item) { file in
-                            subscriber.putNext(file)
-                            subscriber.putCompletion()
-                        } ?? EmptyDisposable
-                    } |> runOn(.mainQueue())
-                })
+                if let file = fileResolver.file(for: item) { return EmojiFrames.register(file: file, context: context) }
+                let packFile = Signal<TelegramMediaFile?, NoError> { [weak self] subscriber in
+                    guard let self else { subscriber.putCompletion(); return EmptyDisposable }
+                    return self.fileResolver.resolve(item) { file in
+                        subscriber.putNext(file)
+                        subscriber.putCompletion()
+                    } ?? EmptyDisposable
+                } |> runOn(.mainQueue())
+                return EmojiFrames.register(fileId: item.fileId.id, context: context, packFile: packFile)
             }
         }
     }

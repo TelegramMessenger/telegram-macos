@@ -7,21 +7,7 @@ import ChatModeTypes
 import ChatHistoryPosition
 import SwiftSignalKit
 
-public struct ChatHistoryPositionWindow: Equatable {
-    public var containsOldest: Bool
-    public var containsNewest: Bool
-
-    public init(containsOldest: Bool, containsNewest: Bool) {
-        self.containsOldest = containsOldest
-        self.containsNewest = containsNewest
-    }
-
-    public static let whole = ChatHistoryPositionWindow(containsOldest: true, containsNewest: true)
-
-    public var edges: WindowEdges {
-        WindowEdges(containsOldest: containsOldest, containsNewest: containsNewest)
-    }
-}
+public typealias ChatHistoryPositionWindow = WindowEdges
 
 public enum ChatHistoryPromptRole {
     case liveDraft
@@ -37,20 +23,6 @@ public final class ChatHistoryPositionBridge {
     public static var highlightStarts = 0
     public static let traces = ChatHistoryTrace.enabled
     #endif
-
-    public struct Focus {
-        public let innerId: AnyHashable?
-        public let text: String?
-        public let range: NSRange?
-        public let action: (() -> Void)?
-
-        public init(innerId: AnyHashable?, text: String?, range: NSRange?, action: (() -> Void)?) {
-            self.innerId = innerId
-            self.text = text
-            self.range = range
-            self.action = action
-        }
-    }
 
     public struct Glide {
         let id: IntentId?
@@ -73,19 +45,18 @@ public final class ChatHistoryPositionBridge {
     private var timers: [TimerKind: PendingTimer] = [:]
     private var timerToken: UInt64 = 0
     private var completions: [IntentId: (Bool) -> Void] = [:]
-    private var focuses: [IntentId: Focus] = [:]
+    private var focuses: [IntentId: TableScrollFocus] = [:]
     private var glideToken = 0
     public private(set) var glide: Glide?
     public private(set) var tracking: UserInputKind?
     public private(set) var depth = 0
     private(set) var slackChanged = false
-    var windowEdges = WindowEdges.whole
     public var onLoadWindow: ((WindowTarget) -> Bool)?
     public var composerInset: Atomic<CGFloat>?
     public var sectionGap: CGFloat = 0
     public var openingTarget: ((HostedRowItem) -> Bool)?
     private var awaitingWindow: (id: IntentId, target: WindowTarget)?
-    private var displayed: (sequence: UInt64, hold: (item: HostedRowItem, rowTop: CGFloat))?
+    private var displayed: (sequence: UInt64, hold: ChatHistoryRowPosition)?
 
     public init(model: ChatLoomHistoryModel) {
         self.model = model
@@ -103,8 +74,6 @@ public final class ChatHistoryPositionBridge {
     }
 
     deinit { timers.values.forEach { $0.work.cancel() } }
-
-    var isApplying: Bool { depth > 0 }
 
     public var summary: ModeSummary { engine.summary }
 
@@ -153,7 +122,7 @@ public final class ChatHistoryPositionBridge {
 
     public func existingKey(_ stableId: AnyHashable) -> RowKey? {
         if let key = keyOf[stableId] { return key }
-        guard let resolved = model.resolvedStableId(stableId), let item = model.item(stableId: resolved) else { return nil }
+        guard let item = model.findItem(stableId) else { return nil }
         return key(item)
     }
 
@@ -185,12 +154,6 @@ public final class ChatHistoryPositionBridge {
         if case .DateEntry? = entry { flags.insert(.dateHeader) }
         if (item.stableId.base as? ChatHistoryEntryId) == .unread { flags.insert(.unreadDivider) }
         return flags
-    }
-
-    struct RowChanges {
-        var removed: [AnyHashable]
-        var inserted: [HostedRowItem]
-        var updated: [HostedRowItem]
     }
 
     private func isSpacer(_ item: HostedRowItem) -> Bool {
@@ -227,20 +190,20 @@ public final class ChatHistoryPositionBridge {
         return rows
     }
 
-    private func changedRows(_ changes: RowChanges, scale: PixelScale, locations: [AnyHashable: ChangeLocation], defaultLocation: ChangeLocation) -> PositionRows? {
+    private func changedRows(_ changes: ChatHistoryTransition, removedItems: [HostedRowItem], scale: PixelScale, locations: [AnyHashable: ChangeLocation], defaultLocation: ChangeLocation) -> PositionRows? {
         guard engine.rowCount > 0, engine.lines.scale == scale else { return nil }
         let list = model.list
         let count = list.count - (list.first.map(isSpacer) == true ? 1 : 0)
-        let removed = changes.removed.compactMap { keyOf[$0] }
+        let removed = removedItems.compactMap { keyOf[$0.stableId] }
         var updated: [(RowKey, Px, ChangeLocation)] = []
         updated.reserveCapacity(changes.updated.count)
-        for item in changes.updated where !isSpacer(item) {
+        for (_, item) in changes.updated where !isSpacer(item) {
             guard let key = keyOf[item.stableId] else { return nil }
             updated.append((key, heightPx(item, scale: scale), locations[item.stableId] ?? defaultLocation))
         }
         var positions: [(Int, HostedRowItem)] = []
         positions.reserveCapacity(changes.inserted.count)
-        for item in changes.inserted where !isSpacer(item) {
+        for (_, item) in changes.inserted where !isSpacer(item) {
             guard keyOf[item.stableId] == nil, let index = model.index(of: item), list.indices.contains(index), list[index] === item else { return nil }
             positions.append((list.count - 1 - index, item))
         }
@@ -288,7 +251,7 @@ public final class ChatHistoryPositionBridge {
                         presentedOffsetPx: presented, top: top, isVisible: model.container.window != nil)
     }
 
-    func makeIntent(_ kind: IntentKind, focus: Focus? = nil, completion: ((Bool) -> Void)? = nil) -> Intent {
+    func makeIntent(_ kind: IntentKind, focus: TableScrollFocus? = nil, completion: ((Bool) -> Void)? = nil) -> Intent {
         let intent = Intent(id: engine.mintIntentId(), kind: kind)
         focuses[intent.id] = focus
         completions[intent.id] = completion
@@ -305,8 +268,10 @@ public final class ChatHistoryPositionBridge {
                             skipsWhenFullyVisible: skipsWhenVisible)
             return makeIntent(.jump(jump), focus: focus(value, innerId: innerId), completion: completion)
         }
-        func focus(_ value: TableScrollFocus, innerId: AnyHashable?) -> Focus? {
-            value.focus ? Focus(innerId: innerId ?? value.innerId, text: value.string, range: value.range, action: value.action) : nil
+        func focus(_ value: TableScrollFocus, innerId: AnyHashable?) -> TableScrollFocus? {
+            guard value.focus else { return nil }
+            guard let innerId else { return value }
+            return TableScrollFocus(focus: true, string: value.string, range: value.range, innerId: innerId, action: value.action)
         }
         func highlight(_ value: TableScrollFocus, innerId: AnyHashable?) -> HighlightRequest? {
             guard value.focus else { return nil }
@@ -329,7 +294,7 @@ public final class ChatHistoryPositionBridge {
         case let .bottom(id, innerId, animated, value, _):
             guard let key = existingKey(id) else { return nil }
             if opening {
-                if windowEdges.containsNewest, !value.focus {
+                if model.positionWindow.containsNewest, !value.focus {
                     return makeIntent(.open(Opening(placement: .newest)), completion: completion)
                 }
                 return open(.anchorOnly(key), value, innerId: innerId)
@@ -363,12 +328,12 @@ public final class ChatHistoryPositionBridge {
     }
 
     func defaultOpening() -> Intent {
-        makeIntent(.open(Opening(placement: windowEdges.containsNewest ? .newest : .oldest)))
+        makeIntent(.open(Opening(placement: model.positionWindow.containsNewest ? .newest : .oldest)))
     }
 
     var hasRows: Bool { engine.rowCount > 0 }
 
-    func transact(intents: [Intent] = [], resolutions extra: [TargetResolution] = [], cause: TransactionCause, animated: Bool, locations: [AnyHashable: ChangeLocation] = [:], defaultLocation: ChangeLocation = .end, allowArrivals: Bool = true, snapshot preparedSnapshot: Snapshot? = nil, changes: RowChanges? = nil) -> Decision {
+    func transact(intents: [Intent] = [], resolutions extra: [TargetResolution] = [], cause: TransactionCause, animated: Bool, locations: [AnyHashable: ChangeLocation] = [:], defaultLocation: ChangeLocation = .end, allowArrivals: Bool = true, snapshot preparedSnapshot: Snapshot? = nil, changes: ChatHistoryTransition? = nil, removed: [HostedRowItem] = []) -> Decision {
         depth += 1
         defer { depth -= 1 }
         let snapshot = preparedSnapshot ?? self.snapshot()
@@ -376,19 +341,15 @@ public final class ChatHistoryPositionBridge {
         func window() -> [RowSpec] {
             self.windowRows(scale: lines.scale, locations: locations, defaultLocation: defaultLocation)
         }
-        let rows = changes.flatMap { changedRows($0, scale: lines.scale, locations: locations, defaultLocation: defaultLocation) } ?? .window(window())
+        let rows = changes.flatMap { changedRows($0, removedItems: removed, scale: lines.scale, locations: locations, defaultLocation: defaultLocation) } ?? .window(window())
         var resolutions = extra
+        let windowEdges = model.positionWindow
         var resolvedWindow = false
         if let awaiting = awaitingWindow {
             switch awaiting.target {
-            case .newest where windowEdges.containsNewest:
-                if let last = edgeKey(newest: true) {
-                    resolutions.append(.found(awaiting.id, last, nil))
-                }
-                resolvedWindow = true
-            case .oldest where windowEdges.containsOldest:
-                if let first = edgeKey(newest: false) {
-                    resolutions.append(.found(awaiting.id, first, nil))
+            case .newest where windowEdges.containsNewest, .oldest where windowEdges.containsOldest:
+                if let key = edgeKey(newest: awaiting.target == .newest) {
+                    resolutions.append(.found(awaiting.id, key, nil))
                 }
                 resolvedWindow = true
             default:
@@ -433,9 +394,9 @@ public final class ChatHistoryPositionBridge {
         guard let awaiting = awaitingWindow else { return false }
         switch (awaiting.target, state) {
         case (.newest, .down):
-            return windowEdges.containsNewest
+            return model.positionWindow.containsNewest
         case (.oldest, .up):
-            return windowEdges.containsOldest
+            return model.positionWindow.containsOldest
         default:
             return false
         }
@@ -455,11 +416,11 @@ public final class ChatHistoryPositionBridge {
         return false
     }
 
-    func promptIntent(inserted: [HostedRowItem], role: (HostedRowItem) -> ChatHistoryPromptRole, liftsSentPrompts: Bool) -> Intent? {
+    func promptIntent(inserted: [(Int, HostedRowItem)], role: (HostedRowItem) -> ChatHistoryPromptRole, liftsSentPrompts: Bool) -> Intent? {
         let summary = engine.summary
         guard summary.kind == .pinned || summary.kind == .empty || summary.hold == .prompt else { return nil }
         var candidate: HostedRowItem?
-        for item in inserted {
+        for (_, item) in inserted {
             switch role(item) {
             case .liveDraft:
                 guard let index = model.index(of: item) else { continue }
@@ -502,8 +463,7 @@ public final class ChatHistoryPositionBridge {
     public func hold(for decision: Decision) -> ChatHistoryRowPosition? {
         if decision.mode.tracking == .trackpad,
            let view = model.surface?.surfaceView,
-           let scroll = view.firstScroll(),
-           view.overscroll(of: scroll) > 0 {
+           view.overscroll(in: "history.rows") > 0 {
             return nil
         }
         if let displayed, displayed.sequence == decision.sequence {
@@ -543,10 +503,12 @@ public final class ChatHistoryPositionBridge {
     }
 
     public func perform(_ decision: Decision) {
+        var navigating = decision.mode.navigating
         switch decision.navigation {
         case .none:
             break
         case let .start(start):
+            navigating = start.id
             startGlide(id: start.id, target: start.targetOffsetPx, duration: start.curve.duration, timing: .spring)
         case let .retarget(retarget):
             let remaining = glide.map { max(0, $0.duration - (PlatformClock.now - $0.startedAt)) } ?? 0
@@ -572,12 +534,6 @@ public final class ChatHistoryPositionBridge {
                 }
             }
         }
-        var navigating: IntentId?
-        if case let .start(start) = decision.navigation {
-            navigating = start.id
-        } else if let id = decision.mode.navigating {
-            navigating = id
-        }
         for id in decision.appliedIntents where id != navigating {
             if let completion = completions.removeValue(forKey: id) {
                 finished.append((completion, true))
@@ -596,8 +552,7 @@ public final class ChatHistoryPositionBridge {
                 ChatHistoryPositionBridge.highlightStarts += 1
                 #endif
                 ChatHistoryTrace.log("engine.highlight start key=\(start.key.raw) id=\(start.id)")
-                let focus = focuses[start.id]
-                model.playEngineFocus(item, innerId: focus?.innerId, text: focus?.text, range: focus?.range, action: focus?.action)
+                model.playEngineFocus(item, focus: focuses[start.id])
             case let .clear(_, id):
                 focuses.removeValue(forKey: id)
             case .moved, .fadeOut:
@@ -667,7 +622,7 @@ public final class ChatHistoryPositionBridge {
     }
 
     public func distance(forEngineOffset offset: Px) -> CGFloat {
-        let distance = model.listHeight + model.contentInsets.bottom - model.frame.height - CGFloat(engine.lines.scale.points(offset))
+        let distance = model.listHeight + model.contentInsets.bottom + sectionGap - model.frame.height - CGFloat(engine.lines.scale.points(offset))
         return max(0, distance)
     }
 
@@ -753,7 +708,7 @@ public final class ChatHistoryPositionBridge {
     }
 
     public func didScroll(leavingGlide: Bool) {
-        guard !isApplying else { return }
+        guard depth == 0 else { return }
         if tracking != nil {
             handle(.frame)
         } else if glide == nil || leavingGlide {

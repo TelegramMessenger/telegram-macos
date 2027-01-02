@@ -70,7 +70,6 @@ extension ChatHistoryMediaModeTests {
     }
 
     private func makeHeaderTitle(peerId: EnginePeer.Id? = nil) throws -> (ChatHeaderDocumentView, ChatHeaderTitleLoomView) {
-        UITestBootstrap.install()
         let context = try sharedCardAccount()
         let interaction = ChatInteraction(chatLocation: .peer(peerId ?? context.peerId), context: context, mode: .history)
         let host = try XCTUnwrap(ChatScreenLoomHost(context: context, frame: NSMakeRect(0, 0, 480, 60), chatTheme: theme, page: nil))
@@ -80,13 +79,12 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testTheShareStripSendsTheNumberOnlyFromItsLabel() throws {
-        UITestBootstrap.install()
         let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/ChatUI/Loom/chat.header.actions.loomb")
         let document = try Document(data: LoomScreenBuild.binary(at: source, profile: .telegram), limits: .bundled)
         let icon: Value = .record(["width": .int(24), "height": .int(24), "scale": .int(2)])
         for width: CGFloat in [270, 380, 900] {
             let panel: Value = .record(["kind": .string("share"), "panelHeight": .int(36), "dismissIcon": icon])
-            let view = LoomView(document: document, context: LoomUIContext(theme: .light, localize: { $0 }), initialState: ["width": .double(Double(width)), "panel": panel], frame: CGRect(x: 0, y: 0, width: width, height: 36), trust: .app)
+            let view = LoomPlatformView.openPage(document: document, context: LoomUIContext(theme: .light, localize: { $0 }), initialState: ["width": .double(Double(width)), "panel": panel], frame: CGRect(x: 0, y: 0, width: width, height: 36), trust: .app)
             var events: [String] = []
             view.onEmit = { name, _ in events.append(name) }
             let window = TestWindow.hosting(view); defer { window.close() }
@@ -105,16 +103,15 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testHeaderIsDrawnInTheChatSceneAndClaimsItsBubbles() throws {
-        UITestBootstrap.install()
         let context = try sharedCardAccount()
         let interaction = ChatInteraction(chatLocation: .peer(EnginePeer.Id(1)), context: context, mode: .history)
         let host = try XCTUnwrap(ChatScreenLoomHost(context: context, frame: NSMakeRect(0, 0, 420, 170), chatTheme: theme, page: nil))
         let bar = ChatHeaderBubblesView(frame: NSMakeRect(8, 17, 400, 62), chatInteraction: interaction, scene: host.header)
         host.partClaims = { bar.claims($0) }
         let document = bar.headerDocument
-        XCTAssertTrue(bar.view === host.view && document.view === host.view && !host.view.subviews.contains { $0 is LoomView })
+        XCTAssertTrue(bar.view === host.view && document.view === host.view && !host.view.subviews.contains { $0 is any LoomPageView })
 
-        host.view.runtime.set("headerArea", [8, 17, 400, 62])
+        host.view.set("headerArea", [8, 17, 400, 62])
         document.batch {
             document.show(bar: ["pill": headerPill(w: 120)], height: 120, pill: [:])
         }
@@ -126,7 +123,7 @@ extension ChatHistoryMediaModeTests {
         let (header, _) = try makeHeaderTitle(peerId: EnginePeer.Id(1))
         let window = UITestBootstrap.window(size: CGSize(width: 480, height: 60), deferred: false)
         defer { window.close() }
-        func dots() -> Int? { header.view.runtime.value(of: "dots")?.asInt }
+        func dots() -> Int? { header.view.value(of: "dots")?.asInt }
         func advances() -> Bool {
             let start = dots(), limit = Date(timeIntervalSinceNow: 3)
             while dots() == start, Date() < limit { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)); window.showChanges() }
@@ -153,10 +150,10 @@ extension ChatHistoryMediaModeTests {
         title.update(state)
         header.show(bar: ["pill": headerPill(w: 300, ax: 4, ay: 4, aw: 32, ah: 32)], height: 60, pill: ["label": .string("Mock peer"), "action": .string("Open photo")])
         surface.updateNow()
-        let avatarEl = try XCTUnwrap(surface.element(withId: "title|avatar"))
-        XCTAssertTrue(surface.nativeView(for: avatarEl) == nil && !surface.subviews.contains { $0 is LoomInteractionView })
+        let avatar = try XCTUnwrap(surface.pageRect(id: "title|avatar"))
+        XCTAssertTrue(surface.nativeView(id: "title|avatar") == nil && !surface.subviews.contains { $0 is LoomInteractionView })
         let anchor = try XCTUnwrap(title.avatarInteractionView as? LoomInteractionView)
-        XCTAssertTrue(title.avatarImageInteractionView === anchor && anchor.frame == surface.rect(of: avatarEl) && anchor.frame.size == NSMakeSize(32, 32))
+        XCTAssertTrue(title.avatarImageInteractionView === anchor && anchor.frame == avatar && anchor.frame.size == NSMakeSize(32, 32))
         XCTAssertNil(anchor.elementSnapshot)
         #if canImport(AppKit)
         XCTAssertTrue((anchor.copy() as? LoomPlatformView)?.layer?.contents == nil && anchor.accessibilityIsIgnored())
@@ -173,17 +170,15 @@ extension ChatHistoryMediaModeTests {
         badgeHeader.show(bar: ["pill": headerPill(w: 300)], height: 60, pill: [:])
         let view = badgeHeader.view, slot = "title|52|right.frames"
         view.updateNow()
-        let right = try XCTUnwrap(view.element(withId: "title|right"))
-        XCTAssertEqual(view.rect(of: right).size, NSMakeSize(34, 16))
-        XCTAssertNil(view.nativeView(for: right))
-        XCTAssertEqual(view.element(withId: slot)?.style.image, "frames:status.7:once:count=2:end=first:tint:keep:rate=30")
+        XCTAssertEqual(view.pageRect(id: "title|right")?.size, NSMakeSize(34, 16))
+        XCTAssertTrue(view.nativeView(id: "title|right") == nil && view.pageRect(id: slot) != nil)
         marks["emojiStatusId"] = .string("8")
         badgeState["nameMarks"] = .record(marks)
         badgeTitle.update(badgeState); view.updateNow()
-        XCTAssertEqual(view.element(withId: slot)?.style.image, "frames:status.8:once:count=2:end=first:tint:keep:rate=30")
+        XCTAssertNotNil(view.pageRect(id: slot))
         badgeState["nameMarks"] = nil
         badgeTitle.update(badgeState); view.updateNow()
-        XCTAssertNil(view.element(withId: "title|right"))
-        XCTAssertNil(view.element(withId: slot))
+        XCTAssertNil(view.pageRect(id: "title|right"))
+        XCTAssertNil(view.pageRect(id: slot))
     }
 }

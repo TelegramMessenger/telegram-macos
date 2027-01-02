@@ -126,14 +126,12 @@ public class ChatMediaVoiceLayoutParameters : ChatMediaLayoutParameters {
     public let waveform:AudioWaveform?
     private var restingDuration: ChatResizableLabel
     public let isWebpage:Bool
-    public let resource: TelegramMediaResource
     public let waveformWidth: CGFloat = 120
     
-    public init(showPlayer:@escaping(APController) -> Void, waveform:AudioWaveform?, duration: Double, isWebpage: Bool, resource: TelegramMediaResource, presentation: ChatMediaPresentation, media: TelegramMediaFile, automaticDownload: Bool) {
+    public init(showPlayer:@escaping(APController) -> Void, waveform:AudioWaveform?, duration: Double, isWebpage: Bool, presentation: ChatMediaPresentation, media: TelegramMediaFile, automaticDownload: Bool) {
         self.showPlayer = showPlayer
         self.waveform = waveform
         self.isWebpage = isWebpage
-        self.resource = resource
         restingDuration = .init(Self.durationText(String.durationTransformed(elapsed: duration), presentation: presentation), lineLimit: 1)
         super.init(presentation: presentation, media: media, automaticDownload: automaticDownload, autoplayMedia: AutoplayMediaPreferences.defaultSettings, isRevealed: nil)
     }

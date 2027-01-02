@@ -23,9 +23,8 @@ struct PeerInfoEditField {
         section == other.section && id == other.id && peerKind == other.peerKind && viewType == other.viewType
     }
 
-    func row(_ size: NSSize, stableId: AnyHashable) -> PeerInfoRowItem {
-        let item = PeerInfoRowItem(size, height: 0, stableId: stableId, viewType: viewType)
-        PeerInfoCardAppearance.applyCardLayout(to: item)
+    func row(_ size: NSSize, stableId: AnyHashable, layout: PeerInfoCardLayout) -> PeerInfoRowItem {
+        let item = PeerInfoRowItem(size, height: 0, stableId: stableId, viewType: viewType, cardLayout: layout)
         let insets = viewType.innerInset
         let height = PeerInfoStructure.resolve("editorFieldHeight", .record([
             "value": .string(text), "width": .double(item.blockWidth),
@@ -217,11 +216,12 @@ final class PeerInfoLoomEditItem: PeerInfoRowItem {
     init(_ size: NSSize, stableId: AnyHashable, context: any AccountContextProtocol, environment: LoomUIEnvironment,
          block: PeerInfoEditBlock, editing: PeerInfoEditEditing?, editSession: PeerInfoEditSession? = nil) {
         var fields: [PeerInfoEditFieldId] = [], entities: [MessageTextEntity] = []
+        let layout = PeerInfoCardAppearance.cardLayout
         let rows: [PeerInfoRowItem] = block.rows.map { entry in
             if let field = entry.editField {
                 fields.append(field.id)
                 if field.id == .note { entities = field.entities }
-                return field.row(size, stableId: entry.stableId.hashValue)
+                return field.row(size, stableId: entry.stableId.hashValue, layout: layout)
             }
             guard let model = entry.row(size) else { return PeerInfoRowItem(size, height: 0, stableId: entry.stableId.hashValue, viewType: .separator) }
             if let height = model.profileRole["height"]?.asFiniteDouble { model.documentHeight = CGFloat(height) }
@@ -234,13 +234,13 @@ final class PeerInfoLoomEditItem: PeerInfoRowItem {
         self.avatarPeers = rows.compactMap { ($0 as? PeerInfoActionRowItem)?.avatarPeer }
         self.footers = Dictionary(uniqueKeysWithValues: rows.enumerated().compactMap { i, r in (r as? PeerInfoEditFooterItem).map { (i, $0) } })
         (self.editing, self.editSession) = (editing, editSession)
-        rows.forEach(PeerInfoCardAppearance.applyCardLayout(to:))
-        super.init(size, height: 0, stableId: stableId, viewType: .singleItem, inset: PlatformEdgeInsets())
-        PeerInfoCardAppearance.applyCardLayout(to: self)
+        super.init(size, height: 0, stableId: stableId, viewType: .singleItem, cardLayout: layout, inset: PlatformEdgeInsets())
     }
 
     override func makeSize(_ width: CGFloat, oldWidth: CGFloat = 0) -> Bool {
-        rows.filter { $0.width != width }.forEach { _ = $0.makeSize(width, oldWidth: oldWidth) }
+        for row in rows where row.width != width {
+            _ = row.makeSize(width, oldWidth: oldWidth)
+        }
         return super.makeSize(width, oldWidth: oldWidth)
     }
 

@@ -1,3 +1,19 @@
+test "Back keeps the picks but Next checks the new group limit" {
+    set(initData: ["ready": true, "selected": [["peerId": "10", "title": "Alice"], ["peerId": "11", "title": "Bob"]], "limit": 100])
+    handle("appear")
+    handle("done")
+    set(limits: ["maxGroupMembers": 1])
+    handle("change", args: ["limits"])
+    handle("reappear")
+    handle("done")
+    expectCall("ui.request", count: 1)
+    expectCall("ui.info", count: 1)
+    expect(!openingGroup && selectedIds() == ["10", "11"])
+    handle("togglePeer", args: ["11"])
+    handle("done")
+    expectCall("ui.request", args: [["proceed", ["10"]]], count: 1)
+}
+
 test "new group header formats member counts and enforces group limit" {
     set(
         limits: ["maxGroupMembers": 2, "maxSupergroupMembers": 200000],

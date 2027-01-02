@@ -8,20 +8,22 @@ public final class MediaDecodeEditingSource: PlatformMediaDecoding {
     private let client: MediaDecodeClient
     private let lock = NSLock()
     private var known: [(key: String, contents: PlatformMediaContents)] = []
-    private let export: (source: MediaDecodeEditingSource, pixels: Int32, isCancelled: () -> Bool)?
+    private let source: MediaDecodeEditingSource?, export: (pixels: Int32, isCancelled: () -> Bool)?
 
-    public init(client: MediaDecodeClient = .shared) { (self.client, export) = (client, nil) }
+    public init(client: MediaDecodeClient = .shared) { (self.client, source, export) = (client, nil, nil) }
 
-    private init(_ source: MediaDecodeEditingSource, _ pixels: Int32, _ isCancelled: @escaping () -> Bool) { (client, export) = (source.client, (source, pixels, isCancelled)) }
+    private init(_ source: MediaDecodeEditingSource, _ export: (Int32, () -> Bool)? = nil) { (client, self.source, self.export) = (source.client, source, export) }
+
+    public var playing: PlatformMediaDecoding { MediaDecodeEditingSource(source ?? self) }
 
     public func exporting(to size: CGSize, isCancelled: @escaping () -> Bool) -> PlatformMediaDecoding {
-        MediaDecodeEditingSource(export?.source ?? self, Int32(min(max(1, size.width * size.height), 1e9)), isCancelled)
+        MediaDecodeEditingSource(source ?? self, (Int32(min(max(1, size.width * size.height), 1e9)), isCancelled))
     }
 
     public func contents(of url: URL) -> PlatformMediaContents? {
-        if let export { return export.source.contents(of: url) }
+        if let source { return source.contents(of: url) }
         guard url.isFileURL, let file = MediaDecodeFile(path: url.path) else { return nil }
-        if let contents = lock.withLock({ known.first { $0.key == file.key }?.contents }) { return contents }
+        if let contents = seen(file) { return contents }
         guard let contents = read(url.path, file) else { return nil }
         lock.withLock {
             known.append((file.key, contents))
@@ -35,6 +37,8 @@ public final class MediaDecodeEditingSource: PlatformMediaDecoding {
     public func openSound(of url: URL, index: Int) -> PlatformMediaSoundReader? {
         index == 0 ? open(url, audio: true).map { MediaDecodeSoundReader($0, export?.isCancelled) } : nil
     }
+
+    private func seen(_ file: MediaDecodeFile) -> PlatformMediaContents? { lock.withLock { known.first { $0.key == file.key }?.contents } }
 
     private func read(_ path: String, _ file: MediaDecodeFile) -> PlatformMediaContents? {
         guard let timing = MediaDecodeWait.value({ self.client.timing(path: path, completion: $0) }) else { return nil }
@@ -63,7 +67,7 @@ public final class MediaDecodeEditingSource: PlatformMediaDecoding {
 
     private func open(_ file: MediaDecodeFile, audio: Bool) -> MediaDecodeStream? {
         MediaDecodeWait.value(unless: export?.isCancelled) {
-            self.client.open(input: MediaDecodeChunkInput(file), size: file.size, identity: file.key, audio: audio, hardware: false, editPixels: audio ? 0 : export?.pixels ?? 0, prefetchVideo: true, completion: $0)
+            self.client.open(input: MediaDecodeChunkInput(file), size: file.size, identity: file.key, audio: audio, hardware: export == nil && source?.seen(file)?.picture.map { $0.size.width * $0.size.height > 1920 * 1088 } == true, editPixels: audio ? 0 : export?.pixels ?? 0, prefetchVideo: true, completion: $0)
         }
     }
 }

@@ -1119,7 +1119,7 @@ component MediaBubble(b, hovered = false, x = null, ins = 0, upd = null) {
             }
         }
         for m, i in b.marks key i {
-            Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y).animation(upd).aboveNatives(b.widget != null)
+            MessageTick(name: m.n, width: m.w, height: m.h, selected: !b.pill && x && x.ck && x.ck.s == true).offset(x: m.x, y: m.y).animation(upd).aboveNatives(b.widget != null)
         }
         if b.chrome {
             BubbleChrome(c: b.chrome, hovered: hovered, ins: ins, upd: upd)
@@ -1328,6 +1328,8 @@ component ReactionChip(chip, row, selecting, tip = "", label = "", value = "", i
     let textWidth = chip.tw ?? max(0, chip.w - contentX)
     let avatarY = chip.avatarY ?? floor((chip.h - (chip.avatarHeight ?? chip.avatarSize ?? 0)) / 2)
     let ink = chip.ov && !chip.selected ? "emptyChatServiceText" : chip.fg
+    let step = chip.avatarStep ?? 12
+    let cut = 10 - step
     ZStack(alignment: .topLeading) {
         if chip.stars || chip.selected && !chip.tag || chip.tag && chip.tagImage {
             if chip.selected && !chip.tag && !chip.stars {
@@ -1369,10 +1371,10 @@ component ReactionChip(chip, row, selecting, tip = "", label = "", value = "", i
                 .frame(maxWidth: textWidth).offset(x: contentX, y: textY).id("reaction-label-" + chip.id)
         } else {
             for avatar in chip.avatars ?? [] key avatar.id {
-                SideCutout(path: "M0 0H20V20H0Z M9 10C9 3.92487 4.07513 -1 -2 -1C-8.07513 -1 -13 3.92487 -13 10C-13 16.07513 -8.07513 21 -2 21C4.07513 21 9 16.07513 9 10Z", width: chip.avatarSize, height: chip.avatarSize, cuts: avatar.overlap) {
+                SideCutout(path: "M0 0H20V20H0Z M\(cut + 11) 10C\(cut + 11) 3.92487 \(cut + 6.07513) -1 \(cut) -1C\(cut - 6.07513) -1 \(cut - 11) 3.92487 \(cut - 11) 10C\(cut - 11) 16.07513 \(cut - 6.07513) 21 \(cut) 21C\(cut + 6.07513) 21 \(cut + 11) 16.07513 \(cut + 11) 10Z", width: chip.avatarSize, height: chip.avatarSize, cuts: avatar.overlap) {
                     Image(avatar.id).frame(width: chip.avatarSize, height: chip.avatarSize)
                         .cornerRadius(chip.avatarSize / 2).clip()
-                }.offset(x: avatar.x ?? (contentX + avatar.index * 12), y: avatarY).id("reaction-avatar-" + chip.id + "-" + avatar.id).transition("grow/0.2|shrink/0.2").animation(upd)
+                }.offset(x: avatar.x ?? (contentX + avatar.index * step), y: avatarY).id("reaction-avatar-" + chip.id + "-" + avatar.id).transition("grow/0.2|shrink/0.2").animation(upd)
             }
         }
     }.frame(width: chip.w, height: chip.h).background(chip.tag ? "clear" : chip.ov ? "#00000040|#00000080" : chip.bg).cornerRadius(chip.h / 2).margin(leading: chip.x, top: chip.y)
@@ -2310,7 +2312,7 @@ component StickerEditBadge(fill) {
 component ChatInputDocumentGlassMember(g, s, name) {
     ZStack {}
         .frame(width: s.w, height: s.h)
-        .glass(radius: s.r, tint: s.defaultTint == true ? null : s.tint ?? g.tint, appearance: g.appearance, shadow: true, border: true, interactive: true, fadesOut: s.fadesOut == true)
+        .glass(radius: s.r, tint: s.defaultTint == true ? null : s.tint ?? g.tint, appearance: g.appearance, shadow: true, border: true, interactive: true, pressedBy: s.pressedBy, carries: s.carries, fadesOut: s.fadesOut == true)
         .margin(leading: s.x, top: s.y)
         .animation(duration: s.d, curve: s.c)
         .transition(s.tr ?? "|")
@@ -2889,9 +2891,9 @@ component StickerPanelTab(tab, active, selectionFill, tabIcon, tabLabel) {
         .onTap { emit("selectTab", tab.id) }
         .onMenu { if tab.kind == "pack" { emit("tabMenu", tab.packId) } }
 }
-component EmojiCell(sectionId, packId, isBig, isRecent, item, order, carried, cellW, sel, popupReaction, animatedTint, reactionIsLocked, appearScale, appearDelay, appearAt) {
+component EmojiCell(sectionId, packId, isBig, isRecent, item, order, carried, cellW, sel, popupReaction, animatedTint, reactionIsLocked, appearScale, appearDelay, appearAt, height = 0) {
     let cellId = "a." + sectionId + "." + item.id
-    let cellH = isBig ? 60 : 34
+    let cellH = height > 0 ? height : isBig ? 60 : 34
     let selected = sel.selected != ""
     let selOrder = sel.order
     let mediaW = popupReaction ? (selected ? 25 : 37) : min(isBig ? 62 : 36, cellW - 4)
@@ -3028,12 +3030,12 @@ component EmojiSearchStatus(data, searchShimmerCols, reduceMotion, query) {
                         ZStack {
                             Rect().frame(width: 32, height: 30).cornerRadius(8, curve: "continuous")
                                 .gradient(type: "shimmer", colors: [color(.grayIcon, opacity: 0.08), color(.grayIcon, opacity: 0.2), color(.grayIcon, opacity: 0.08)],
-                                          band: 180, duration: 1.5, within: [max(300, cols * 40), 204], at: [col * 40, row * 34])
-                        }.frame(height: 34).grow()
+                                          band: 180, duration: 1.5, within: [max(300, cols * emojiCellWidth), emojiCellHeight * 6], at: [col * emojiCellWidth, row * emojiCellHeight])
+                        }.frame(height: emojiCellHeight).grow()
                     }
-                }.frame(height: 34).fillWidth()
+                }.frame(height: emojiCellHeight).fillWidth()
             }
-        }.justify(.start).padding(h: 10, top: 8).fillWidth().fillHeight().accessibility(l10n("VoiceOver.Common.Loading"), role: "staticText").id("searchLoading")
+        }.justify(.start).padding(h: emojiGridInset, top: 8).fillWidth().fillHeight().accessibility(l10n("VoiceOver.Common.Loading"), role: "staticText").id("searchLoading")
     } else {
         VStack(spacing: 8) {
             Spacer()
@@ -3133,7 +3135,7 @@ component StickerCategories(category, categoryOrder, selectionFill) {
                 if item.icon != nil {
                     Icon(item.icon, size: 23).contentMode("center")
                 } else {
-                    Media(item.media ?? ("stickerPanel:g:" + item.id)).frame(width: 23, height: 23).color(.grayIcon, opacity: 0.8)
+                    Media(item.media ?? ("stickerPanel:g:" + item.id)).frame(width: 23, height: 23).color(.grayIcon, opacity: pickerLayout == 1 ? 1 : 0.8)
                 }
             }.frame(width: 30, height: 30).id("category." + item.id)
                 .accessibility(item.title, role: "button")
@@ -3350,7 +3352,7 @@ component ChatInputRecordingThumbs(key, r) {
         .clip()
         .id(idp + "rec.thumbs")
 }
-component MessageEffectPreview(key, width, height, ink = nil, backing = true) {
+component MessageEffectPreview(key, width, height, ink = nil, backing = true, shown = true) {
     ZStack {
         if backing {
             Rect().frame(width: 20, height: 20)
@@ -3358,7 +3360,8 @@ component MessageEffectPreview(key, width, height, ink = nil, backing = true) {
                 .accessibility(role: "none")
         }
         if key != nil {
-            Media(key).color(ink).frame(width: width, height: height).accessibility(role: "none").id("effect-artwork")
+            Media(key).color(ink).opacity(shown ? 1 : 0).frame(width: width, height: height).accessibility(role: "none").id("effect-artwork")
+                .onChange { emit("effectReady", key, newValue.event) }
         }
         content
     }
@@ -4095,6 +4098,34 @@ component VoiceRecordingLockGroup(s, opacity, duration) {
         .animation(duration: duration, curve: "easeOut")
         .glassGroup(spacing: 1)
 }
+component MentionSuggestionRow(row, detail, badge, on, hot, width) {
+    let limit = width - 57
+    RowBackdrop(variant: .suggestion, height: row.height, fill: on ? "listSelection" : (hot ? "track" : "clear")) {
+        Avatar(image: row.avatar, size: 30).margin(leading: 7)
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 4, alignment: .center) {
+                InputContextLine(row.title, "regular", on ? "listSelectionText" : "text", badge == "" ? limit : limit - 4 - imageSize(badge)[0])
+                if badge != "" { Icon(name: badge) }
+            }
+            if detail != "" {
+                InputContextLine(detail, "regular", on ? "listSelectionGray" : "secondary", limit)
+            }
+        }.frame(height: row.height).pixelCenter(detail == "" ? "round" : true).margin(leading: 47)
+    }
+}
+component CommandSuggestionRow(row, on, width) {
+    RowBackdrop(variant: .suggestion, height: row.height, fill: on ? "listSelection" : "clear") {
+        Avatar(image: row.avatar, size: 30).margin(leading: 10)
+        VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .bottomLeading) {
+                InputContextLine("/" + row.command, "medium", on ? "listSelectionText" : "text", width - 60)
+            }.frame(height: 20)
+            ZStack(alignment: .topLeading) {
+                InputContextLine(row.detail, "regular", on ? "listSelectionGray" : "secondary", width - 60)
+            }.frame(height: 20)
+        }.margin(leading: 50)
+    }
+}
 component HashtagSuggestionRow(title, titleColor, limit, height, fill) {
     ZStack(alignment: .leading) {
         HashtagIcon(inset: 7)
@@ -4181,8 +4212,8 @@ component MessageRevealBody(height, dx, opacity, duration, delay, mask, wipe, pe
         .animation(duration: duration, curve: "easeOut", delay: delay)
         .mask(mask).keyframes(path: wipe, duration: pen, delay: penDelay, curve: "easeIn")
 }
-component MessageMark(m, motion) {
-    Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y).animation(motion)
+component MessageMark(m, motion, selected = false) {
+    MessageTick(name: m.n, width: m.w, height: m.h, selected: selected).offset(x: m.x, y: m.y).animation(motion)
 }
 component TranscriptText(p, motion) {
     if p.panel && !p.sh {
@@ -4221,6 +4252,9 @@ component TranscriptText(p, motion) {
 }
 component MessageMetaText(spans, x, y, motion, selected = false, out = false) {
     Text(spans: spans).offset(x: x, y: y).animation(motion).contentTransition("textMorph")
+}
+component MessageTick(name, width, height, selected = false) {
+    Icon(name: name).frame(width: width, height: height)
 }
 component RichImage(e) {
     if e.u {
@@ -4545,13 +4579,13 @@ component AssistantFloatingChat(source) {
 component MonoforumTabSelector() {
     Rect().background(.accent).cornerRadius(2, curve: "drawn").hardEdges()
 }
-component ChatHeaderGlass(width, height, tint, appearance, kind = "control") {
+component ChatHeaderGlass(width, height, tint, appearance, kind = "control", pressedBy = []) {
     if kind == "panel" {
         ZStack(alignment: .topLeading) {
             content
         }
             .frame(width: width, height: height)
-            .glass(radius: 20, tint: tint, appearance: appearance, shadow: true, border: true, fadesOut: true)
+            .glass(radius: 20, tint: tint, appearance: appearance, shadow: true, border: true, fadesOut: true, pressedBy: pressedBy)
     } else {
         ZStack(alignment: .topLeading) {
             content

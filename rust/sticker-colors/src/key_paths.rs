@@ -430,10 +430,6 @@ impl<'p> Painter<'_, 'p> {
     }
 }
 
-/// `json` with the colors written into the fills and strokes their key paths select, a later color
-/// winning. `None` for what is left to Swift: groups or compositions nested deeper than 256, a
-/// broken escaped string, an asset id outside ASCII, a layer type with an `x` or a color component outside
-/// 0...1 (Swift's `LottieColorValue` holds none).
 pub fn paint_key_paths(json: &[u8], colors: &[KeyPathColor<'_>]) -> Option<Vec<u8>> {
     if colors.iter().any(|c| c.rgb.iter().any(|v| !(0.0..=1.0).contains(v))) {
         return None;

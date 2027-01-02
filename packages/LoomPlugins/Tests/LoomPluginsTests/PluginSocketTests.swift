@@ -54,7 +54,7 @@ final class PluginSocketTests: XCTestCase {
         let registry: LoomPluginRegistry
         let runtime: LoomPluginRuntime
         let session: LoomPluginSession
-        let view: LoomView
+        let view: any LoomPageView
         let transport: MockTransport
 
         func room() -> [String: Value] {
@@ -111,13 +111,13 @@ final class PluginSocketTests: XCTestCase {
             XCTAssertTrue(error.localizedDescription.contains("evil.example.org"), error.localizedDescription)
         }
         let h = try harness()
-        h.view.handle("move", [.string("wss://evil.example.org/x")])
+        h.view.dispatch("move", [.string("wss://evil.example.org/x")])
         waitFor { h.reason() == "undeclared" }
         XCTAssertEqual(h.state(), "closed")
-        h.view.handle("move", [.string("ws://chat.example.com/x")])
+        h.view.dispatch("move", [.string("ws://chat.example.com/x")])
         waitFor { h.reason() == "invalidURL" }
         XCTAssertEqual(h.transport.connections.count, 1)
-        h.view.handle("move", [.string("")])
+        h.view.dispatch("move", [.string("")])
         waitFor { h.state() == "idle" }
 
         let denied = try harness(grants: [])
@@ -183,19 +183,19 @@ final class PluginSocketTests: XCTestCase {
 
         let out = try harness()
         let outConn = try XCTUnwrap(out.transport.connections.first)
-        out.view.handle("say", [.string("before open")])
+        out.view.dispatch("say", [.string("before open")])
         waitFor { out.view.runtime.value(of: "sent") != .null }
         XCTAssertEqual(out.view.runtime.value(of: "sent"), .bool(false))
         outConn.events(.opened)
-        out.view.handle("say", [.string("hi")])
+        out.view.dispatch("say", [.string("hi")])
         waitFor { out.view.runtime.value(of: "sent") == .bool(true) }
         XCTAssertEqual(outConn.sent, [.text(#"{"text":"hi"}"#)])
-        out.view.handle("post", [.string("plain")])
+        out.view.dispatch("post", [.string("plain")])
         XCTAssertEqual(outConn.sent.last, .text("plain"))
         XCTAssertNil(LoomPluginSocket.frame(.string(String(repeating: "x", count: LoomPluginSocketLimits.outgoingBytes + 1))))
         XCTAssertNil(LoomPluginSocket.frame(.null))
         XCTAssertNil(LoomPluginSocket.frame(.string("")))
-        for i in 0..<60 { out.view.handle("post", [.string("m\(i)")]) }
+        for i in 0..<60 { out.view.dispatch("post", [.string("m\(i)")]) }
         XCTAssertEqual(outConn.sent.count, LoomPluginSocketLimits.sendsPerSecond)
     }
 
@@ -234,7 +234,7 @@ final class PluginSocketTests: XCTestCase {
         let connection = try XCTUnwrap(h.transport.connections.first)
         connection.events(.opened)
         XCTAssertEqual(h.runtime.sockets.count(plugin: "org.example.chat"), 1)
-        h.view.handle("leave")
+        h.view.dispatch("leave")
         XCTAssertEqual(h.state(), "closed")
         XCTAssertEqual(h.reason(), "plugin")
         XCTAssertEqual(connection.closedWith, 1000)

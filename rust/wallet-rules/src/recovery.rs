@@ -20,7 +20,7 @@ fn strip(mut text: &str) -> &str {
     text.trim_matches(|c| QUOTES.contains(c))
 }
 
-fn numbered(text: &str) -> Result<Option<(i64, &str)>, Refusal> {
+fn numbered(text: &str) -> Option<(i64, &str)> {
     let (head, rest) = first(text);
     let (closing, start) = match head {
         "(" => (Some(")"), rest),
@@ -30,20 +30,20 @@ fn numbered(text: &str) -> Result<Option<(i64, &str)>, Refusal> {
     let mut suffix = start;
     while suffix.as_bytes().first().is_some_and(u8::is_ascii_digit) {
         let (digit, rest) = first(suffix);
-        if digit.len() != 1 {
-            return Err(Refusal::CharacterBoundary);
+        if digit.starts_with('9') && digit != "9" {
+            break;
         }
         suffix = rest;
     }
     if suffix.len() == start.len() {
-        return Ok(None);
+        return None;
     }
     let (mark, tail) = first(suffix);
     let valid = match closing {
         Some(end) => mark == end,
         None => matches!(mark, "" | "." | ")" | ":"),
     };
-    Ok(valid.then(|| (start[..start.len() - suffix.len()].parse().unwrap_or(0), strip(tail))))
+    valid.then(|| (start[..start.len() - suffix.len()].parse().unwrap_or(0), strip(tail)))
 }
 
 pub fn words(text: &str) -> Result<Vec<String>, Refusal> {
@@ -58,14 +58,14 @@ pub fn words(text: &str) -> Result<Vec<String>, Refusal> {
         while pos < text.len() {
             pos = cluster_end(text, end);
             let character = &text[end..pos];
-            if matches!(character, "," | ";") || character.starts_with(char::is_whitespace) {
+            if matches!(character, "," | ";" | "\u{37e}") || character.starts_with(char::is_whitespace) {
                 break;
             }
             end = pos;
         }
         let mut token = strip(&text[start..end]);
         start = pos;
-        if let Some((number, tail)) = numbered(token)? {
+        if let Some((number, tail)) = numbered(token) {
             extra |= pending.replace(number).is_some();
             token = tail;
         }

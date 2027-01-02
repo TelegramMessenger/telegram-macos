@@ -85,13 +85,20 @@ def resolved(path, linked):
     return path
 
 
-def copy(source, target, excluded=(), linked=frozenset(), make_parent=True):
+def copy(source, target, excluded=(), linked=frozenset(), make_parent=True, _parents=frozenset()):
     source = resolved(source, linked)
     if extended(source).is_dir():
+        directory = os.path.realpath(extended(source))
+        if not _parents:
+            destination = os.path.realpath(extended(target))
+            if Path(destination).is_relative_to(directory) or Path(directory).is_relative_to(destination):
+                raise ValueError(f"the source and destination directories overlap: {source}, {target}")
+        if directory in _parents:
+            raise ValueError(f"the directory links form a cycle at {source}")
         extended(target).mkdir(parents=True, exist_ok=True)
         for entry in sorted(os.listdir(extended(source))):
             if entry not in excluded and not any(fnmatchcase(entry, pattern) for pattern in SKIPPED):
-                copy(source / entry, target / entry, linked=linked, make_parent=False)
+                copy(source / entry, target / entry, linked=linked, make_parent=False, _parents=_parents | {directory})
     else:
         if make_parent:
             extended(target).parent.mkdir(parents=True, exist_ok=True)

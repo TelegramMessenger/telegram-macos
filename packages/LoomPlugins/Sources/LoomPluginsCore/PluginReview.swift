@@ -66,18 +66,12 @@ package struct LoomPluginReview {
             used.formUnion(Self.grants(for: call, requested: requested))
         }
         if points.contains(where: { ![.settings, .timer, .link].contains($0) }) {
-            let fixtureFields = manifest.extensions.compactMap { entry -> LoomRecord? in
-                guard case let .record(fields) = Self.fixtureContext(entry).value({ _ in true }) else { return nil }
-                return fields
-            }
-            let fields = Set(documents.flatMap(\.exprs).flatMap(\.code).compactMap { instruction -> String? in
-                guard case let .field(name) = instruction else { return nil }
-                return name
-            })
-            if fields.contains("peerId"), fixtureFields.contains(where: { $0["peerId"] != nil }) {
+            let contexts = manifest.extensions.map(Self.fixtureContext)
+            let fields = Set(documents.flatMap(\.fieldNames))
+            if fields.contains("peerId"), contexts.contains(where: { $0.peer != nil }) {
                 used.formUnion(requested.intersection(["messages.read", "chats.read"]))
             }
-            if fields.contains("messageId"), fixtureFields.contains(where: { $0["messageId"] != nil }) {
+            if fields.contains("messageId"), contexts.contains(where: { $0.message != nil }) {
                 used.insert("messages.read")
             }
         }
@@ -222,51 +216,11 @@ package struct LoomPluginReview {
     }
 
     private static func scopedCalls(_ document: Document) -> [ScopedCall] {
-        var calls: [ScopedCall] = []
-        func record(_ function: Int32, _ arguments: [Int32]) {
-            guard document.functions.indices.contains(Int(function)) else { return }
-            let name = document.functions[Int(function)]
-            guard ["network.get", "plugin.openURL", "plugin.request"].contains(name) else { return }
-            let raw = arguments.first.flatMap { constantString($0, in: document) }
-            let scope = raw.flatMap { name == "plugin.request" ? $0 : destination($0, operation: name) }
-            calls.append(ScopedCall(operation: name, scope: scope, dynamic: raw == nil))
+        let hosts = document.hostCalls.map { (document.functions[$0.function], $0.text) }.filter { ["network.get", "plugin.openURL", "plugin.request"].contains($0.0) }
+        let sockets = document.sourceCalls.map { (document.functions[$0.function], $0.text) }.filter { $0.0 == "socket.connect" && $0.1 != "" }
+        return (hosts + sockets).map { operation, raw in
+            ScopedCall(operation: operation, scope: raw.flatMap { operation == "plugin.request" ? $0 : destination($0, operation: operation) }, dynamic: raw == nil)
         }
-        func visit(_ operations: [ActionOp]) {
-            for action in operations {
-                switch action {
-                case let .awaitHost(function, args, _, _, _, _, _), let .host(function, args):
-                    record(function, args)
-                case let .awaitGroup(_, branches, _, _, _, _, _):
-                    for branch in branches { record(branch.function, branch.args) }
-                case let .animate(_, inner), let .timer(_, _, _, _, inner):
-                    visit(inner)
-                case let .ifElse(_, yes, no):
-                    visit(yes)
-                    visit(no)
-                default:
-                    break
-                }
-            }
-        }
-        for action in document.actions { visit(action.ops) }
-        for source in document.sources where document.functions.indices.contains(Int(source.function)) && document.functions[Int(source.function)] == "socket.connect" {
-            let raw = source.args.count > 1 ? constantString(source.args[1], in: document) : nil
-            guard raw != "" else { continue }
-            calls.append(ScopedCall(operation: "socket.connect", scope: raw.flatMap { destination($0, operation: "socket.connect") }, dynamic: raw == nil))
-        }
-        return calls
-    }
-
-    private static func constantString(_ index: Int32, in document: Document) -> String? {
-        guard document.exprs.indices.contains(Int(index)) else { return nil }
-        let expression = document.exprs[Int(index)]
-        guard expression.code.allSatisfy({ instruction in
-            switch instruction {
-            case .push, .concat, .binary(.add): return true
-            default: return false
-            }
-        }) else { return nil }
-        return VM.eval(expression, slots: [], locals: [], env: nil).asString
     }
 
     private static func unusual(_ package: LoomPluginPackage) -> Bool {

@@ -377,6 +377,225 @@ fn spaces_after_a_code_fence_language_are_not_code() {
 }
 
 #[test]
+fn a_quoted_identifier_in_a_paragraph_without_spaces_stays_copyable() {
+    let prefix = format!("{}（", "请检查配置。".repeat(681));
+    for name in ["user_profile_id", "user_profile_id_2"] {
+        let draft = format!("{prefix}`{name}`）");
+        let sent = split(&draft, &[], &[], 4096);
+        assert_eq!(sent.parts.len(), 2);
+        assert_eq!(sent.parts[0].source_end, prefix.encode_utf16().count());
+        let second = &sent.parts[1];
+        assert_eq!(String::from_utf16(&sent.text[second.text.clone()]).unwrap(), format!("{name}）"));
+        assert_eq!(sent.marks, [Mark { kind: Kind::Code, start: 0, end: name.len() as isize, payload: 0 }]);
+    }
+    let open = format!("{prefix}`user_profile_id");
+    let sent = split(&open, &[], &[], 4096);
+    assert!(sent.marks.is_empty());
+    assert_eq!(String::from_utf16(&sent.text).unwrap(), open);
+}
+
+#[test]
+fn a_command_across_the_sender_limit_keeps_its_literal_arguments() {
+    let prefix = format!("{} ", "x".repeat(4079));
+    for command in ["echo **draft** && ls", "echo 😀 **test** && ls"] {
+        let draft = format!("{prefix}`{command}` next");
+        let sent = split(&draft, &[], &[], 4096);
+        assert_eq!(sent.parts.len(), 2);
+        assert_eq!(
+            String::from_utf16(&sent.text[sent.parts[1].text.clone()]).unwrap(),
+            format!("{command} next")
+        );
+        assert_eq!(sent.parts[0].source_end, 4080);
+        assert_eq!(
+            sent.marks,
+            [Mark {
+                kind: Kind::Code,
+                start: 0,
+                end: command.encode_utf16().count() as isize,
+                payload: 0,
+            }]
+        );
+    }
+    let open = format!("{prefix}`echo something && ls next");
+    assert_eq!(split(&open, &[], &[], 4096).parts[0].source_end, 4096);
+}
+
+#[test]
+fn a_typed_spoiler_is_not_exposed_across_the_sender_limit() {
+    let intro = format!("Spoilers:\n\n{}", "A recap. ".repeat(453));
+    for (body, length) in [("Alice wins", 10), ("Alice 😀", 8)] {
+        let draft = format!("{intro}||{body}|| Next story.");
+        let result = split(&draft, &[], &[], 4096);
+        assert_eq!(result.parts.len(), 2);
+        assert_eq!(result.parts[0].source_end, 4088);
+        assert_eq!(
+            String::from_utf16(&result.text[result.parts[1].text.clone()]).unwrap(),
+            format!("{body} Next story.")
+        );
+        assert_eq!(
+            result.marks[result.parts[1].marks.clone()],
+            [Mark {
+                kind: Kind::Spoiler,
+                start: 0,
+                end: length,
+                payload: 0,
+            }]
+        );
+    }
+}
+
+#[test]
+fn a_spoiler_that_fits_can_finish_the_first_message() {
+    let draft = format!("{} ||Alice wins||!{}", "x".repeat(4081), "y".repeat(50));
+    let result = split(&draft, &[], &[], 4096);
+    assert_eq!(result.parts.len(), 2);
+    assert_eq!(result.parts[0].source_end, 4096);
+    assert_eq!(
+        result.marks,
+        [Mark {
+            kind: Kind::Spoiler,
+            start: 4082,
+            end: 4092,
+            payload: 0,
+        }]
+    );
+    let next = &result.text[result.parts[1].text.clone()];
+    assert_eq!(
+        String::from_utf16(next).unwrap(),
+        format!("!{}", "y".repeat(50))
+    );
+}
+
+#[test]
+fn only_a_spoiler_the_sender_will_format_changes_the_cut() {
+    let prefix = format!("{} ", "x".repeat(4087));
+    let draft = format!("{prefix}||Alice wins||!");
+    let mark = Mark {
+        kind: Kind::Bold,
+        start: 4090,
+        end: 4095,
+        payload: 0,
+    };
+    for kind in [Kind::Bold, Kind::Quote, Kind::Url] {
+        let result = split(&draft, &[Mark { kind, ..mark }], &[], 4096);
+        assert_eq!(result.parts[0].source_end, 4096);
+        assert_eq!(result.marks, [Mark { kind, ..mark }]);
+    }
+    for text in ["||Alice wins", "||Alice wins||x", "||Alice\u{2028}wins||"] {
+        let result = split(&format!("{prefix}{text}"), &[], &[], 4096);
+        assert_eq!(result.parts[0].source_end, 4096);
+        assert!(result.marks.is_empty());
+    }
+    let excluded = Mark {
+        kind: Kind::AnalyticsExcluded,
+        ..mark
+    };
+    let result = split(&draft, &[excluded], &[], 4096);
+    assert_eq!(result.parts[0].source_end, 4088);
+    assert_eq!(result.marks[0].kind, Kind::Spoiler);
+    assert_eq!(result.marks[1].kind, Kind::AnalyticsExcluded);
+}
+
+#[test]
+fn the_next_spoiler_still_starts_a_run_after_punctuation() {
+    let result = split("xxx ||a ||b||!||c||", &[], &[], 13);
+    assert_eq!(result.parts.len(), 3);
+    assert_eq!(String::from_utf16(&result.text).unwrap(), "xxxa ||b!c");
+    assert_eq!(result.marks.len(), 2);
+    for (part, expected) in result.parts.iter().skip(1).zip(["a ||b", "c"]) {
+        let [mark] = &result.marks[part.marks.clone()] else {
+            panic!("expected one spoiler");
+        };
+        assert_eq!(mark.kind, Kind::Spoiler);
+        let range = part.text.start + mark.start as usize..part.text.start + mark.end as usize;
+        assert_eq!(String::from_utf16(&result.text[range]).unwrap(), expected);
+    }
+}
+
+#[test]
+fn a_space_after_a_spoiler_is_not_a_message_of_its_own() {
+    let draft = format!("{} ||Alice wins|| {}", "x".repeat(4081), "y".repeat(4096));
+    let result = split(&draft, &[], &[], 4096);
+    assert_eq!(result.parts.len(), 2);
+    assert_eq!(result.parts[0].text.len(), 4092);
+    assert_eq!(result.parts[1].text.len(), 4096);
+    assert_eq!(result.marks[0].kind, Kind::Spoiler);
+
+    let bold = Mark {
+        kind: Kind::Bold,
+        start: 0,
+        end: 1,
+        payload: 0,
+    };
+    let styled = split(&draft, &[bold], &[], 4096);
+    assert_eq!(styled.text, result.text);
+    assert_eq!(styled.parts.len(), 2);
+    assert_eq!(styled.marks, [bold, result.marks[0]]);
+}
+
+#[test]
+fn closing_punctuation_does_not_expose_a_later_spoiler() {
+    let draft = format!("{} ||a ||b||!**q**!||c||", "x".repeat(4086));
+    let result = split(&draft, &[], &[], 4096);
+    let kinds: Vec<_> = result.marks.iter().map(|m| m.kind).collect();
+    assert_eq!(kinds, [Kind::Bold, Kind::Spoiler, Kind::Spoiler]);
+    assert!(
+        String::from_utf16(&result.text)
+            .unwrap()
+            .ends_with("a ||b!q!c")
+    );
+
+    let draft = format!("||{}||!||c||", "x".repeat(4092));
+    let result = split(&draft, &[], &[], 4096);
+    assert_eq!(result.marks.len(), 2);
+    assert!(result.marks.iter().all(|m| m.kind == Kind::Spoiler));
+    assert_eq!(result.parts[0].text.len(), 4093);
+    assert_eq!(result.parts[1].text.len(), 1);
+}
+
+#[test]
+fn an_indent_after_a_spoiler_goes_with_the_code() {
+    let code = format!("    {}", "y".repeat(4092));
+    let draft = format!("{} ||Alice wins||\n{code}\nend", "x".repeat(4081));
+    let pre = Mark {
+        kind: Kind::Pre,
+        start: 4097,
+        end: 8193,
+        payload: 0,
+    };
+    let result = split(&draft, &[pre], &["python"], 4096);
+    assert_eq!(result.parts.len(), 3);
+    assert_eq!(
+        String::from_utf16(&result.text[result.parts[1].text.clone()]).unwrap(),
+        code
+    );
+    assert_eq!(
+        result.marks[1],
+        Mark {
+            start: 0,
+            end: 4096,
+            ..pre
+        }
+    );
+}
+
+#[test]
+fn a_note_on_the_same_line_keeps_the_shell_block_literal() {
+    let prefix = format!("{} ", "x".repeat(4079));
+    for suffix in [" then check the output", ".", "\nNext step"] {
+        let code = "echo **draft** && ls";
+        let draft = format!("{prefix}```bash\n{code}```{suffix}");
+        let sent = split(&draft, &[], &[], 4096);
+        assert_eq!(sent.parts.len(), 2);
+        let second = &sent.parts[1];
+        assert_eq!(String::from_utf16(&sent.text[second.text.clone()]).unwrap(), format!("{code}{suffix}"));
+        let [mark] = &sent.marks[..] else { panic!("{:?}", sent.marks) };
+        assert_eq!((mark.kind, mark.start, mark.end), (Kind::Pre, 0, code.len() as isize));
+        assert_eq!(sent.languages[mark.payload], "bash");
+    }
+}
+
+#[test]
 fn pasted_shell_code_stays_in_one_message() {
     for (newline, prefix_length, blank_line, fits) in [
         ("\n", 4080, false, false),
@@ -543,4 +762,26 @@ fn a_long_text_is_cut_at_a_break_that_costs_little() {
             draft.chars().take(12).collect::<String>()
         );
     }
+}
+
+#[test]
+fn adjacent_formatted_and_existing_marks_merge_into_one() {
+    let draft = "**a** **c**";
+    let existing = Mark {
+        kind: Kind::Bold,
+        start: 5,
+        end: 6,
+        payload: 0,
+    };
+    let result = split(draft, &[existing], &[], 4096);
+    assert_eq!(String::from_utf16(&result.text).unwrap(), "a c");
+    assert_eq!(
+        result.marks,
+        [Mark {
+            kind: Kind::Bold,
+            start: 0,
+            end: 3,
+            payload: 0,
+        }]
+    );
 }

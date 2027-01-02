@@ -12,9 +12,7 @@ import InputDataUI
 import SwiftSignalKit
 import TelegramCore
 import HiddenChats
-import StoriesUI
-import PrivateCallScreen
-import Strings
+import CallsUI
 import LocalAnimations
 import TelegramHelpers
 import AppKit
@@ -23,11 +21,7 @@ import TelegramContext
 import TelegramUtils
 import ChatUI
 import AuthUI
-import EntertainmentUI
 import GalleryUI
-
-import TelegramCallsCore
-import WebAppUI
 
 func isEmptyChatPane(_ controller: LoomScreenHost) -> Bool {
     return HiddenChatsCoordinator.isEmptyPage(controller) || PluginMount.emptyPane(controller) != nil
@@ -125,7 +119,7 @@ final class AuthorizedApplicationContext: NSObject {
         window.rootViewController = rightController
         let shell = MainShellSession(context)
         leftController = shell
-        panes = MainPanes(context, frame: NSRect(origin: .zero, size: window.contentView!.bounds.size), shell: shell, pages: rightController, cursor: { $0.nativeCursor })
+        panes = MainPanes(context, frame: NSRect(origin: .zero, size: window.contentView!.bounds.size), shell: shell, pages: rightController)
         super.init()
         panes.placesBar = window is AppWindow
         panes.isFullScreen = { [weak window] in window?.isFullScreen == true }
@@ -276,7 +270,7 @@ final class AuthorizedApplicationContext: NSObject {
     @objc private func handleFullScreenWillChange(_ _: Notification) { isInFullScreenTransition = true }
 
     @objc private func handleScaleLayout() {
-        applyWindowChrome(forState: split.state.legacy)
+        applyWindowChrome(forState: split.state)
         panes.updateTrailing()
         split.layoutSubtreeIfNeeded()
     }
@@ -288,7 +282,7 @@ final class AuthorizedApplicationContext: NSObject {
             guard let self else { return }
             self.windowChromeScheduled = false
             let previous = self.appliedChromeMode
-            self.applyWindowChrome(forState: self.split.state.legacy)
+            self.applyWindowChrome(forState: self.split.state)
             guard self.appliedChromeMode != previous, let contentView = self.window.contentView else { return }
             self.split.view.needsLayout = true
             contentView.needsLayout = true
@@ -309,10 +303,10 @@ final class AuthorizedApplicationContext: NSObject {
 
     @objc private func handleFullScreenDidChange(_ _: Notification) {
         isInFullScreenTransition = false
-        panes.updateChrome(for: split.state.legacy)
+        panes.updateChrome(for: split.state)
         if pendingApplyWindowChrome {
             pendingApplyWindowChrome = false
-            applyWindowChrome(forState: self.split.state.legacy)
+            applyWindowChrome(forState: self.split.state)
         }
     }
 

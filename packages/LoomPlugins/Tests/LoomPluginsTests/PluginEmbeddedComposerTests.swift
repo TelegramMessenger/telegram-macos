@@ -1,7 +1,6 @@
 import Foundation
-import LoomCompilerXPC
 import LoomApp
-import LoomTelegramAPI
+import PlatformServices
 import XCTest
 @testable import LoomPlugins
 
@@ -14,6 +13,8 @@ final class PluginEmbeddedComposerTests: XCTestCase {
     import plugin
     state context = [:]
     state shown = true
+    state selected = 1
+    state clipped = false
     state w = 400
     state h = 28
     state alpha = 1
@@ -35,11 +36,19 @@ final class PluginEmbeddedComposerTests: XCTestCase {
         Button("Fake send") { emit("send", "spoofed") }.id("fake-send")
         ZStack(alignment: .topLeading) {
             if band { Rect().background("#FFFFFF").frame(width: 600, height: 80) }
+            Image("composer:glass").frame(width: 210, height: 40).opacity(0)
+            Image("composer:" + style).frame(width: 200, height: 36).opacity(0)
             if inScroll {
                 ScrollView { Composer(style: style, size: size, color: ink, placeholder: faint, accent: accent).frame(width: w, height: h) }.frame(height: 60)
-            } else {
-                Composer(style: style, font: font, size: size, color: ink, placeholder: faint, accent: accent)
-                    .frame(width: w, height: h).offset(x: dx, y: 0).hidden(!shown).id("slot")
+            } else if selected >= 0 {
+                for row in [0, 1] key row {
+                    Group {
+                        ZStack(alignment: .topLeading) {
+                            Composer(style: style, font: font, size: size, color: ink, placeholder: faint, accent: accent)
+                                .frame(width: w, height: h).offset(x: dx, y: 0).hidden(!shown).id("slot")
+                        }.frame(width: w, height: clipped ? 10 : h).clip()
+                    }.hidden(row != selected)
+                }
             }
             if cover { Rect().background("#FF0000").frame(width: 600, height: 80).id("cover") }
         }.padding(20).opacity(alpha)
@@ -77,7 +86,7 @@ final class PluginEmbeddedComposerTests: XCTestCase {
         XCTAssertEqual(h.composer.embeddedView.frame.width, 400, accuracy: 0.5)
         XCTAssertEqual(h.composer.embeddedView.frame.height, 28, accuracy: 0.5)
         h.composer.embeddedView.updateNow()
-        XCTAssertEqual(h.composer.embeddedView.element(id: "composer-title")?.style.text, "Alice ›", "the host draws the chat as a prompt prefix")
+        XCTAssertEqual(h.composer.embeddedView.element(withId: "composer-title")?.style.text, "Alice ›", "the host draws the chat as a prompt prefix")
         XCTAssertEqual(h.runtime.composerFrames(in: h.window).count, 1, "plugin overlays are masked out of the embedded composer")
     }
 
@@ -94,6 +103,9 @@ final class PluginEmbeddedComposerTests: XCTestCase {
     func testHiddenTinyTransparentMovedScrolledAndClippedComposersAreDisabled() throws {
         let cases: [([String: Value], LoomPluginComposerSlotProblem)] = [
             (["shown": .bool(false)], .hidden),
+            (["selected": .int(-1)], .hidden),
+            (["selected": .int(2)], .hidden),
+            (["clipped": .bool(true)], .clipped),
             (["w": .int(60)], .tooSmall),
             (["h": .int(8)], .tooSmall),
             (["style": .string("glass"), "h": .int(28)], .tooSmall),
@@ -124,11 +136,11 @@ final class PluginEmbeddedComposerTests: XCTestCase {
         set(h, ["ink": .string("#050505")])
         XCTAssertNotEqual(h.composer.slotColors?.text, LoomPluginComposerSlot.color("#050505"), "invisible text is replaced")
         let text = try XCTUnwrap(h.composer.slotColors?.text)
-        XCTAssertGreaterThanOrEqual(LoomPluginComposerContrast.worstRatio(text, against: [LoomPluginComposerContrast.RGB(red: 0, green: 0, blue: 0)]), 4.5)
+        XCTAssertEqual(text, PlatformColor(red: 0.968, green: 0.968, blue: 0.968))
         set(h, ["ink": .string("#F0F0F0"), "band": .bool(true)])
         let onBand = try XCTUnwrap(h.composer.slotColors)
         XCTAssertNotEqual(onBand.text, wanted, "the sample is taken behind the composer: light text on a white band is replaced")
-        XCTAssertGreaterThanOrEqual(LoomPluginComposerContrast.worstRatio(onBand.text, against: [LoomPluginComposerContrast.RGB(red: 1, green: 1, blue: 1)]), 4.5)
+        XCTAssertEqual(onBand.text, PlatformColor(red: 0.0886, green: 0.0886, blue: 0.0886))
     }
 
     #if !canImport(AppKit)
@@ -163,7 +175,7 @@ final class PluginEmbeddedComposerTests: XCTestCase {
         set(h, ["size": .int(400), "ink": .string("#FFFFFF00")])
         XCTAssertEqual(h.composer.slot?.size, LoomPluginComposerSlot.sizes.upperBound)
         XCTAssertNotNil(h.composer.slotColors, "a transparent colour falls back to readable defaults")
-        XCTAssertGreaterThanOrEqual(LoomPluginComposerContrast.worstRatio(h.composer.slotColors?.text, against: [LoomPluginComposerContrast.RGB(red: 0, green: 0, blue: 0)]), 4.5)
+        XCTAssertEqual(h.composer.slotColors?.text, PlatformColor(red: 0.968, green: 0.968, blue: 0.968))
     }
 
     func testMovingTheComposerBetweenTypingAndSendingIsRefused() throws {
@@ -187,7 +199,7 @@ final class PluginEmbeddedComposerTests: XCTestCase {
         try tapComposer(h.plugin, "fake-send")
         XCTAssertTrue(backend.sent.isEmpty)
         XCTAssertFalse(h.plugin.runtime.slots.map { "\($0)" }.joined().contains("secret words"))
-        let field = try XCTUnwrap(h.composer.embeddedView.element(id: "composer-field"))
+        let field = try XCTUnwrap(h.composer.embeddedView.element(withId: "composer-field"))
         h.composer.embeddedView.runtime.perform(action: try XCTUnwrap(field.style.onTap), on: field, arguments: [.string("secret words")], directInput: true)
         XCTAssertEqual(backend.sent.map(\.text), ["secret words"])
         XCTAssertTrue(h.composer.embeddedView.handleTaking("fieldKey", [.string("escape"), .string("composer-field"), .bool(false), .list([])]))

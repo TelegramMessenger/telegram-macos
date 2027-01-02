@@ -1,4 +1,4 @@
-use telegram_link_parts::{Options, Query, encode_link, encode_query, scheme_link, web_link};
+use telegram_link_parts::{Options, Query, encode_link, encode_query, outside_address, scheme_link, web_link};
 
 #[rustfmt::skip]
 const PIECES: [&str; 72] = [
@@ -29,6 +29,7 @@ fn read(whole: &str) {
         }
         scheme_link(whole, options).as_ref().map(encode_link);
     }
+    outside_address(whole);
     for is_form in [false, true] {
         encode_query(&Query::read(whole, is_form));
     }

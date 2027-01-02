@@ -43,8 +43,6 @@ open class DesktopApplication: PlatformWindowTracking, PlatformWindowListing {
     }
 
     open func runLoop() {}
-    open func didRun() {}
-    open func badgeDidChange() {}
 
     public func notification(_ event: PlatformApplicationEvent) -> Notification.Name {
         Notification.Name("\(eventPrefix).Application.\(event)")
@@ -63,7 +61,6 @@ open class DesktopApplication: PlatformWindowTracking, PlatformWindowListing {
             isTerminating = true
             post(.willTerminate)
         }
-        didRun()
         isRunning = false
         isActive = false
         appWindows.refresh()
@@ -163,7 +160,6 @@ open class DesktopApplication: PlatformWindowTracking, PlatformWindowListing {
         get { host.badge }
         set {
             if host.badge != newValue { host.badge = newValue }
-            if !isTerminating { badgeDidChange() }
         }
     }
     public var icon: PlatformApplicationIcon? {
@@ -181,35 +177,5 @@ open class DesktopApplication: PlatformWindowTracking, PlatformWindowListing {
     public var deviceModelName: String { host.deviceModelName }
     public func systemColor(_ color: PlatformSystemColor, appearance: PlatformAppearance?) -> PlatformColor {
         host.systemColor(color, appearance: appearance ?? host.effectiveAppearance)
-    }
-}
-
-package final class DesktopBadgeDelivery<Count: FixedWidthInteger> {
-    private final class Attempt {}
-    private let send: (Count, @escaping (Bool) -> Void) -> Void
-    private var active: Attempt?
-    private var delivering = false
-    private var applied: Count?
-    private var desired: Count = 0
-
-    package init(send: @escaping (Count, @escaping (Bool) -> Void) -> Void) { self.send = send }
-    package func set(_ label: String?) { desired = max(0, label.flatMap { Count($0) } ?? 0); flush() }
-    package func invalidate() { (active, applied) = (nil, nil); flush() }
-
-    package func flush() {
-        guard !delivering else { return }
-        delivering = true
-        defer { delivering = false }
-        while active == nil && applied != desired {
-            let attempt = Attempt(), value = desired
-            var isRefused = false
-            active = attempt
-            send(value) { [weak self] accepted in
-                guard let self, self.active === attempt else { return }
-                (self.active, self.applied, isRefused) = (nil, accepted ? value : nil, !accepted)
-                if self.desired != value { self.flush() }
-            }
-            if isRefused, desired == value { break }
-        }
     }
 }

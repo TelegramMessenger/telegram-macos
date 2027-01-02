@@ -1,0 +1,3 @@
+component MediaTileShade(width, height, radius = 0, small = false) {
+    Rect().background(small ? "#358CD44C|#3585D44C" : "#40ACE333|#3FA2E333").cornerRadius(radius).frame(width: width, height: height)
+}

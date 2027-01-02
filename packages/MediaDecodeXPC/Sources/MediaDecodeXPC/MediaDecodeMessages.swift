@@ -203,7 +203,7 @@ public struct MediaDecodeReply {
                       Int64(info.count), Int64(values.count), values.first ?? 0, Int64(bytes.count),
                       Int64(title?.utf8.count ?? -1), Int64(performer?.utf8.count ?? -1), Int64(surfaces))
         var ok: UInt8 = 0
-        return telegram_media_check(portable ? 7 : 6, &fields, 80, &ok, 1) == TELEGRAM_RUST_DONE && ok != 0
+        return telegram_media_valid_planes(portable ? 7 : 6, &fields, 80, &ok, 1) == TELEGRAM_RUST_DONE && ok != 0
     }
 }
 

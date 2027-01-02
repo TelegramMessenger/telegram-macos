@@ -86,8 +86,7 @@ func shareExtensionLoomContext(_ presentation: TelegramPresentationTheme, librar
     return context
 }
 
-extension LoomView {
-    static var shareSmoothText: Bool { (Platform.current.screens.main?.backingScaleFactor ?? 1) == 1 }
+extension LoomPageView {
 
     func trackShareSmoothText() {
         onWindowChange = { [weak self] change in
@@ -101,7 +100,8 @@ extension LoomView {
 }
 
 enum ShareExtensionDocumentLoader {
-    static let empty = Document(state: [], exprs: [], nodes: [])
+    static var shareSmoothText: Bool { (Platform.current.screens.main?.backingScaleFactor ?? 1) == 1 }
+    static let empty = Document()
     private static let lock = NSLock()
     private static var cachedDocument: Document?
 

@@ -108,3 +108,38 @@ test "a code that gets no answer can be sent again after 30 seconds" {
     handle("primary")
     expectCall("account.cancelReset", count: 2)
 }
+
+test "a code request with no answer can be made again and its late answer is dropped" {
+    scenario("codeLate")
+    set(info: ["hash": "h", "length": 5, "type": "sms", "next": 1, "timeout": 0, "receivedAt": 1])
+    handle("change", args: ["info"])
+    advance(30100)
+    expect(state("asking") == false && element("askCode").exists)
+    expect(state("error") == "Please check your internet connection and try again.")
+    tap("askCode")
+    advance(20000)
+    expectCall("account.nextResetCode", count: 2)
+    expect(state("info").hash == "h2" && state("error") == "" && !element("askCode").exists)
+}
+
+test "a code that answers in time is still taken" {
+    scenario("codeSlow")
+    set(info: ["hash": "h", "length": 5, "type": "sms", "next": 1, "timeout": 0, "receivedAt": 1])
+    handle("change", args: ["info"])
+    advance(29500)
+    expect(state("asking") == false && state("info").hash == "slow" && state("error") == "")
+}
+
+test "a refused code moves the keyboard back to the code" {
+    handle("primary")
+    expectCall("ui.shake", args: ["code"], count: 1)
+    expectCall("ui.focus", args: ["code"], count: 1)
+}
+
+test "a wrong code moves the keyboard back to the code" {
+    scenario("wrong")
+    handle("input", args: ["code", 5])
+    advance(10)
+    expectCall("ui.shake", args: ["code"], count: 1)
+    expectCall("ui.focus", args: ["code"], count: 1)
+}

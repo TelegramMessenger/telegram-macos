@@ -56,9 +56,9 @@ public final class AppScreenUpdates {
             }
         }
         store.onStrings = { DispatchQueue.main.async { LoomDownloadedScreens.didChangeStrings() } }
-        LoomDownloadedScreens.provider = { store.binary(id: $0) }
-        LoomDownloadedScreens.report = { store.report(id: $0, problem: $1) }
-        LoomDownloadedScreens.added = { store.isAdded(id: $0) }
+        LoomDownloadedScreens.provider = store.binary
+        LoomDownloadedScreens.report = store.report
+        LoomDownloadedScreens.added = store.isAdded
         connect(store)
         store.activate()
         LoomUpdater.install(LoomUpdater(store: store, channel: channel))

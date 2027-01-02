@@ -15,8 +15,7 @@ struct PortableFont: SvgFont {
     var xHeight: Float { outlines.xHeight }
 
     init?(_ file: Data, isItalic: Bool) {
-        let faces = OpenTypeFace.faces { offset, count in offset <= file.count - count ? [UInt8](file[(file.startIndex + offset) ..< (file.startIndex + offset + count)]) : nil }
-        guard let outlines = faces.first.flatMap(OpenTypeOutlines.init) else { return nil }
+        guard let outlines = OpenTypeOutlines([UInt8](file)) else { return nil }
         (self.outlines, self.isItalic) = (outlines, isItalic)
     }
 
@@ -65,9 +64,17 @@ public enum PortableFonts {
     public static func prepare() { _ = installed }
 
     public static func fonts(for style: SvgFontStyle) -> [SvgFont] {
-        let choices = [style, SvgFontStyle(style.family, isBold: style.isBold), SvgFontStyle(style.family), SvgFontStyle(.sans)]
-        return choices.enumerated().filter { choices.firstIndex(of: $1) == $0 }.flatMap { _, choice in
+        choices(for: style).flatMap { choice in
             (installed[choice] ?? []).compactMap { PortableFont($0, isItalic: choice.isItalic) }
         }
+    }
+
+    public static func fontFiles(for style: SvgFontStyle) -> [Data] {
+        choices(for: style).flatMap { installed[$0] ?? [] }
+    }
+
+    private static func choices(for style: SvgFontStyle) -> [SvgFontStyle] {
+        let choices = [style, SvgFontStyle(style.family, isBold: style.isBold), SvgFontStyle(style.family), SvgFontStyle(.sans)]
+        return choices.enumerated().filter { choices.firstIndex(of: $1) == $0 }.map(\.element)
     }
 }

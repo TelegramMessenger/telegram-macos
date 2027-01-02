@@ -77,6 +77,17 @@ fn predictor_rows_and_expansion_limits() {
 }
 
 #[test]
+fn png_predictor_rounds_pixel_stride_up_to_whole_bytes() {
+    let mut file = reader();
+    let rgb4 = dict(b"<</F/Fl/DP<</Predictor 11/Colors 3/BitsPerComponent 4/Columns 4>>>>");
+    let data = Bytes::new(&[1, 0x10, 0x20, 0x05, 0x03, 0x01, 0x02]);
+    assert_eq!(&*file.decode(data, &rgb4).unwrap().bytes, &[0x10, 0x20, 0x15, 0x23, 0x16, 0x25]);
+    let devn4 = dict(b"<</F/Fl/DP<</Predictor 14/Colors 5/BitsPerComponent 4/Columns 2>>>>");
+    let rows = Bytes::new(&[0, 10, 20, 30, 10, 20, 4, 50, 60, 70, 5, 6]);
+    assert_eq!(&*file.decode(rows, &devn4).unwrap().bytes, &[10, 20, 30, 10, 20, 60, 80, 100, 65, 86]);
+}
+
+#[test]
 fn downsampling_averages_covered_pixels_and_preserves_transparency() {
     let mut file = reader();
     let rgb = plate(&mut file, b"<</W 2/H 2/CS/RGB>>", &[0, 5, 255, 2, 1, 255, 0, 0, 255, 0, 0, 255]).unwrap();
@@ -138,4 +149,26 @@ fn more_colours_than_the_table_holds() {
         assert_eq!(pixel, color.map(|level| (level * 255. + 0.5) as u8));
     }
     assert_eq!(PAGE_WORK - budget.left(), 10_860_800);
+}
+
+#[test]
+fn colours_of_16_bits_differ_in_their_low_bits_too() {
+    let (black, white, dark) = ([0, 0, 0, 255], [255; 4], [7, 7, 7, 255]);
+    let wide = b"<</W 2/H 1/CS/RGB/BPC 16/D[0 257 0 257 0 257]>>".as_slice();
+    let again = b"<</W 3/H 1/CS/RGB/BPC 16/D[0 257 0 257 0 257]>>".as_slice();
+    let inks = b"<</W 2/H 1/CS/CMYK/BPC 16/D[0 257 0 257 0 257 0 257]>>".as_slice();
+    let near = b"<</W 2/H 1/CS/RGB/BPC 16>>".as_slice();
+    let cases = [
+        (wide, [[0; 6], [0, 255, 0, 255, 0, 255]].concat(), vec![black, white]),
+        (near, [[16, 0].repeat(3), [16, 255].repeat(3)].concat(), vec![[16, 16, 16, 255], [17, 17, 17, 255]]),
+        (again, [[0; 6], [0, 255, 0, 255, 0, 255], [0; 6]].concat(), vec![black, white, black]),
+        (inks, [[0; 8], [0, 255, 0, 255, 0, 255, 0, 255]].concat(), vec![white, dark]),
+        (b"<</W 1/H 1/CS/CMYK/BPC 16>>", vec![255; 8], vec![dark]),
+    ];
+    let mut file = reader();
+    for (header, data, colors) in cases {
+        let plate = plate(&mut file, header, data.leak()).unwrap();
+        let picture = plate.picture(1, 1, None, None, false, &mut file.budget).unwrap();
+        assert_eq!(picture.pixels(), colors.concat(), "{}", String::from_utf8_lossy(header));
+    }
 }

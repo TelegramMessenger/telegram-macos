@@ -24,7 +24,8 @@ import LoomApp
 import LoomUI
 
 private let _richTextEditorLocalizationSetup: Void = {
-    RichTextEditorLocalization.localize = { key, fallback in
+    guard #available(macOS 12, *) else { return }
+    RichTextEditorView.localize = { key, fallback in
         let value = _NSLocalizedString(key)
         return value == key ? fallback : value
     }
@@ -203,12 +204,6 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
         editor.onScrollToVisible = { [weak self] rect in
             self?.revealEditorCaret(rect) ?? false
         }
-        editor.canvas.onCodeCopied = { [weak editor, weak context] in
-            if let window = editor?.view.window as? PlatformWindow ?? context?.window {
-                LoomAppUI.toast(localizedString("Share.Link.Copied"), for: window)
-            }
-        }
-        editor.canvas.onCodeHeaderClicked = toolbarPrompt(context, RichTextEditorCoordinator.presentCodeLanguagePrompt)
         editor.document = RichTextEditorCoreDocument(blocks: [])
 
         applyTheme()
@@ -259,8 +254,6 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
         editor.canvas.onSelectionOrFormatChange = nil
         editor.onContentHeightChange = nil
         editor.canvas.buttonEditRequested = nil
-        editor.canvas.onCodeCopied = nil
-        editor.canvas.onCodeHeaderClicked = nil
         editor.canvas.withPasteContext = nil
     }
 
@@ -328,7 +321,7 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.media = { [weak self] element, _ in
-            guard let self, RichTextEditorCanvasControl.clipTop(element.style.image) != nil else { return nil }
+            guard let self, RichTextEditorCanvasControl.clipTop(element.image) != nil else { return nil }
             let slot = RichTextEditorCanvasControl(editor: editor)
             canvasSlot = slot
             return slot
@@ -766,7 +759,7 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
 }
 
 @available(macOS 12, *)
-final class RichTextEditorCanvasControl: LoomSlotView {
+final class RichTextEditorCanvasControl: LoomHostedControl {
     static func clipTop(_ name: String) -> CGFloat? {
         let source = "richTextEditor.canvas:"
         return name.hasPrefix(source) ? Double(name.dropFirst(source.count)).map { CGFloat($0) } : nil
@@ -779,7 +772,7 @@ final class RichTextEditorCanvasControl: LoomSlotView {
         super.init(editor.view)
     }
 
-    override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+    override func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         clipTop = RichTextEditorCanvasControl.clipTop(slot.image)
     }
 

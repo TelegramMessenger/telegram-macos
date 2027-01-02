@@ -6,7 +6,7 @@ import PlatformServices
 import SwiftSignalKit
 import TelegramCore
 import TelegramMedia
-final class InstantPageGifLayer: LoomSlotLayer {
+final class InstantPageGifLayer: LoomLayerProvider {
     let nativeContent: LoomHostLayer = SimpleLayer()
     let playsMedia = true
     private let surface = GIFPlayerSurface()
@@ -42,7 +42,7 @@ final class InstantPageGifLayer: LoomSlotLayer {
         refresh()
     }
 
-    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    func update(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         let bounds = CGRect(origin: .zero, size: size)
         if surface.layer.frame != bounds { surface.layer.frame = bounds }
         observeWindow()

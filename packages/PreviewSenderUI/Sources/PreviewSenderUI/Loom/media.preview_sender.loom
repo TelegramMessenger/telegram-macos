@@ -26,6 +26,7 @@ import "./media.preview_toolbar.loom"
 import sizes from "telegram:sizes"
 
 state limits = nil from account.limits()
+state paidPostLimit = nil from account.config("stars_paid_post_amount_max")
 state largePhotos = false from settings.get("media.send_large_photos")
 state includeDialogChrome = mediaSendDialog == 1
 state measuresControls = true
@@ -178,7 +179,8 @@ func optionMenuItems() = (session.canMedia ? [["id": "media", "title": l10n("Pre
     ] : [])
 
 func sendsToChat() = !session.isSecretChat && (session.historyOrThread || session.sendMode == "scheduled")
-func canScheduleInMenu() = sendsToChat() && (session.paidMessageStarsPerItem ?? 0) == 0
+func messagesAreFree() = (session.paidMessageStarsPerItem ?? 0) == 0
+func canScheduleInMenu() = sendsToChat() && messagesAreFree()
 func sendMenuItems(effects) = (sessionCanSendSilent() ? [["id": "silent", "title": l10n("Chat.Send.WithoutSound"), "icon": "menu_mute"]] : [])
     + (canScheduleInMenu()
         ? [["id": "schedule", "title": l10n(session.isSelfChat ? "Chat.Send.SetReminder" : "Chat.Send.ScheduledMessage"), "icon": "menu_schedule_message"]]
@@ -416,6 +418,12 @@ on sendReady() {
             }
         } else if session.sendMode == "disabled" {
             pendingSend = nil
+        } else if session.payAmount != nil && paidPostLimit != nil && session.payAmount > paidPostLimit {
+            pendingSend = nil
+            ui.info(amounts.groupStars(l10n("MessagesPrivacy.Controller.EnterWholeNumber", paidPostLimit), paidPostLimit))
+        } else if (session.sendMode == "scheduled" || pendingSend.schedule != "") && !messagesAreFree() {
+            pendingSend = nil
+            ui.shake("sendButton")
         } else if session.sendMode == "scheduled" {
             messages.sendAttachments("sendResult", pendingSend.silent, "pick", pendingSend.spoiler, pendingSend.via)
         } else if !session.isAppFile && session.slowModeLocked {
@@ -547,7 +555,7 @@ component AttachmentRow(row, source) {
         ZStack(alignment: .topTrailing) {
             ZStack(alignment: .leading) {
                 if thumb {
-                    MediaPreviewFile(m: ["thumbSource": "previewSender.thumb:" + row.key, "name": facts.fileName, "w": contentWidth],
+                    MediaPreviewFile(m: ["thumbSource": "previewSender.thumb:" + row.key, "name": attachmentFileName(facts), "w": contentWidth],
                         fileSubtitle: sizes.text(facts.documentBytes), musicTitle: "", audioSubtitle: "")
                 } else {
                     Media(source).frame(width: contentWidth, height: height).accessibility(attachmentLabel(facts), role: "image")

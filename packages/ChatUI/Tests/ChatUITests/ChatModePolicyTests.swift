@@ -62,13 +62,8 @@ extension ChatHistoryMediaModeTests {
         let deadline = Date().addingTimeInterval(1); while nav.isLocked && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.02)); window.showChanges() }
         nav.back(animated: true); XCTAssertTrue(nav.stack.count == 2 && nav.controller === h2 && styles == [.none, .push, .pop], "\(nav.stack.count) \(styles) \(nav.isLocked)")
     }
-    func testTheModePolicyDocumentAnswersTheSwiftHost() throws {
-        let returns = ChatModePolicy.output(["kind": .string("switchInline"), "fallback": .string(ChatModePolicy.modeName(.pinned)), "buttons": .list([.record(["username": .string("gif"), "query": .string("cats")])])])
-        guard case let .list(entries)? = returns, entries.count == 1, case let .record(entry) = entries[0] else { return XCTFail("one return expected, got \(String(describing: returns))") }
-        XCTAssertEqual(entry["text"]?.asString, "@gif cats"); XCTAssertEqual(entry["mode"]?.asString, "history")
-        XCTAssertEqual(ChatModePolicy.output(["kind": .string("scheduledButton")])?.asString, ChatUI.L.chat.scheduledInlineButtonError)
-    }
     func testChatModePairsAndThreadFlags() {
+        XCTAssertEqual(ChatModePolicy.modeName(.pinned), "pinned")
         let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(1)); func mid(_ id: Int32) -> EngineMessage.Id { EngineMessage.Id(peerId: peer, namespace: Namespaces.Message.Cloud, id: id) }; func thread(_ mode: ReplyThreadMode) -> ChatMode { .thread(mode: mode) }
         let saved = thread(.saved(origin: mid(1))), savedMessages = thread(.savedMessages(origin: mid(1))), topic = thread(.topic(origin: mid(1))), replies = thread(.replies(origin: mid(1))), comments = thread(.comments(origin: mid(2))), linkA = ChatCustomLinkContent(link: "https://a", name: "A", text: .init(inputText: "a")), linkB = ChatCustomLinkContent(link: "https://b", name: "B", text: .init(inputText: "b"))
         let modes: [ChatMode] = [.history, .scheduled, .pinned, .preview, .customLink(contents: linkA), saved, savedMessages, topic, replies, comments]

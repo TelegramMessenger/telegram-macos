@@ -53,7 +53,12 @@ func mentionLinks(text) {
 
 on change(name) {
     if name == "initial" && initial.ready {
-        if !edited { input = initial.pack != nil ? initial.pack.shortName : "" }
+        if !saving && !hasDraft() {
+            edited = false
+            picked = nil
+            lookup = ""
+            input = initial.pack.shortName ?? ""
+        }
         ready = true
     }
     syncBar()

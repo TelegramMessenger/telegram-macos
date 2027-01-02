@@ -40,12 +40,12 @@ final class LoomCompilerXPCTests: XCTestCase {
     #endif
 
     func testCompilesInTheHelperWithSourceMapsAndTheSameBytes() throws {
-        let source = "import format\nstate n = 1536\nVStack {\n    Text(format.bytes(n))\n    Button(\"a\") { n += 1 }\n}"
+        let source = "import format\nfunc unused(n) = n * 2\nstate n = 1536\nVStack {\n    Text(format.bytes(n))\n    Button(\"a\") { n += 1 }\n}"
         let (doc, map) = try client.compile(source, prelude: nil, trust: .untrusted)
         let local = try LoomCompiler.compileWithSourceMap(source, libraries: LoomTelegramLibraries.registry(), trust: .untrusted)
         XCTAssertEqual(doc.encoded(), local.document.encoded())
         XCTAssertEqual(map, local.sourceMap)
-        XCTAssertEqual(try client.compileEncoded(source, prelude: nil, trust: .untrusted), local.document.encoded(), "the encoded reply is the compiled document, not decoded in the app")
+        XCTAssertEqual(try client.compileEncoded(source, prelude: nil, trust: .untrusted), try LoomCompiler.compile(source, libraries: LoomTelegramLibraries.registry(), trust: .untrusted, prune: true).encoded(), "the encoded reply is the page a build packs, not decoded in the app")
     }
 
     #if !APP_STORE
@@ -265,7 +265,7 @@ final class LoomCompilerXPCTests: XCTestCase {
         XCTAssertEqual(try edit(source, ["op": "set", "element": "title", "parameter": "0", "value": #""new""#]), #"Text("new").id("title")"#)
         XCTAssertThrowsError(try edit(source, ["op": "unwrap", "element": "title"]))
         let doc = try LoomCompilation.document("Text(\"hi\")", prelude: nil, libraries: nil, trust: .untrusted)
-        XCTAssertEqual(doc.nodes.count, 1)
+        XCTAssertEqual(doc.nodeCount, 1)
         XCTAssertEqual(try LoomCompilation.encoded("Text(\"hi\")", prelude: nil, libraries: nil, trust: .untrusted), doc.encoded(), "the user prelude warm-up gets the service's bytes without a decode in the app")
         XCTAssertThrowsError(try LoomCompilation.document("Nope()", prelude: nil, libraries: nil, trust: .untrusted))
     }

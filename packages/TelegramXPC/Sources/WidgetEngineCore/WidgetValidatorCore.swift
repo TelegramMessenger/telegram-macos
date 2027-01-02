@@ -52,7 +52,7 @@ package final class WidgetValidatorCore<Runner: WidgetValidatorRunner> {
     package func record(_ kind: String, _ detail: String) {
         lock.lock()
         if diagnostics.count < Wire.maxDiagnostics {
-            diagnostics.append([String(kind.prefix(64)), detail.cut(toBytes: Wire.maxDiagnosticBytes)])
+            diagnostics.append([kind.cut(toBytes: 64), detail.cut(toBytes: Wire.maxDiagnosticBytes)])
         }
         lock.unlock()
     }

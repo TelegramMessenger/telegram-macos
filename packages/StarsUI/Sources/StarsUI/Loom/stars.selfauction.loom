@@ -62,12 +62,10 @@ state button = ["enabled": false]
 
 func timestamp() { floor(now + (timeDifference ?? 0)) }
 func early() { now > 0 && startDate != nil && timestamp() < startDate }
-func clockNeeded() {
-    (startDate != nil && (now == 0 || timestamp() < startDate))
-        || (auction.endDate != nil && (now == 0 || timestamp() <= auction.endDate))
-}
+func ended() = auction.finished == true || (now > 0 && auction.endDate != nil && timestamp() >= auction.endDate)
+func clockNeeded() = !ended() && (auction.endDate != nil || (startDate != nil && (now == 0 || early())))
 func bidButton() {
-    auction.finished == true ? ["title": "Modal.OK", "enabled": true] : ["title": l10n(early() ? "Star.Auction.PlaceEarlyBid" : "Star.Auction.PlaceBid"), "enabled": preview.limited != nil]
+    ended() ? ["title": "Modal.OK", "enabled": true] : ["title": l10n(early() ? "Star.Auction.PlaceEarlyBid" : "Star.Auction.PlaceBid"), "enabled": preview.limited != nil]
 }
 
 on appear() {
@@ -82,7 +80,7 @@ on change(slot) {
     }
 }
 on primary() {
-    if auction.finished == true { ui.done() } else if button.enabled && !opening {
+    if ended() { ui.done() } else if button.enabled && !opening {
         opening = true
         try { await navigate.giftAuction(giftId, nil) } catch err {
             if err != "cancelled" { ui.toast(l10n(err == "notExists" ? "Auction.Error.NotExists" : "UnknownError")) }
@@ -179,7 +177,7 @@ FillScreen(bottom: 0) {
                 SectionGap()
             }
             //TODOLOOM(E-120) Bind this countdown as the modal primary button subtitle.
-            if !early() && now > 0 && auction.endDate != nil && timestamp() <= auction.endDate {
+            if !early() && now > 0 && auction.endDate != nil && !ended() {
                 TintedLabel(text: l10n("Star.Auction.Preview.Left", timerText(auction.endDate - timestamp())), font: 11, ink: "secondary").textAlign(.center).fillWidth().id("countdown")
             }
         }

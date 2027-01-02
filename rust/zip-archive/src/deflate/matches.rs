@@ -150,10 +150,16 @@ impl Links {
     }
 
     fn search(&self, input: &Input, place: usize, before: usize) -> Option<(usize, usize)> {
-        let found = if before > 3 || self.repeats(input, place) {
-            self.search_long(input, place, before)
+        let found = if before > 3 {
+            self.search_long(input, place, before, None)
         } else {
-            None
+            let here = place - self.start;
+            let first = usize::from(self.quads[here]);
+            if first <= self.farthest(input, here, FARTHEST) && input.bytes.len() - place >= 4 {
+                self.search_long(input, place, before, Some(first))
+            } else {
+                None
+            }
         };
         if found.is_none() && before < 3 {
             self.search_short(input, place)
@@ -162,27 +168,13 @@ impl Links {
         }
     }
 
-    fn repeats(&self, input: &Input, place: usize) -> bool {
-        let here = place - self.start;
-        let farthest = self.farthest(input, here, FARTHEST);
-        let bytes = &input.bytes[self.start..];
-        let Some(ours) = bytes[here..].first_chunk::<4>() else {
-            return false;
-        };
-        let mut distance = 0;
-        for _ in 0..TRIES {
-            distance += usize::from(self.quads[here - distance]);
-            if distance > farthest {
-                return false;
-            }
-            if bytes[here - distance..].first_chunk() == Some(ours) {
-                break;
-            }
-        }
-        true
-    }
-
-    fn search_long(&self, input: &Input, place: usize, before: usize) -> Option<(usize, usize)> {
+    fn search_long(
+        &self,
+        input: &Input,
+        place: usize,
+        before: usize,
+        first_step: Option<usize>,
+    ) -> Option<(usize, usize)> {
         let here = place - self.start;
         let bytes = &input.bytes[self.start..];
         let longest = LONGEST.min(bytes.len() - here);
@@ -198,38 +190,43 @@ impl Links {
         let ours = &bytes[here..here + longest];
         let mut best = before.max(3);
         let mut found = 0;
-        let mut offset = self.rarest(here, best - 2);
-        let mut end = word(ours, best - 3);
-        let mut distance = 0;
-        let mut steps = 0;
-        loop {
-            distance += usize::from(self.quads[here - distance + offset]);
-            if distance > farthest {
-                break;
+        let (mut offset, mut distance) = match first_step {
+            Some(first) => (0, first),
+            None => {
+                let offset = self.rarest(here, best - 2);
+                (offset, usize::from(self.quads[here + offset]))
             }
+        };
+        let mut end = word(ours, best - 3);
+        let mut steps = 0;
+        let rank_here = self.ranks[here];
+        let mut quads = &self.quads[offset..];
+        while distance <= farthest {
             steps += 1;
             if steps > 2 * TRIES {
                 return self.search_slowly(input, place, before, tries);
             }
             let candidate = here - distance;
-            if word(bytes, candidate + best - 3) != end {
-                continue;
+            if word(bytes, candidate + best - 3) == end {
+                let length = same(&bytes[candidate..candidate + longest], ours);
+                if length > best || (distance > usize::from(tries) && length >= 3) {
+                    let tried = rank_here.wrapping_sub(self.ranks[candidate]);
+                    if tried > tries || (distance == FARTHEST && !self.reaches(input, place, tried)) {
+                        break;
+                    }
+                    if length > best {
+                        best = length;
+                        found = distance;
+                        if length >= longest {
+                            break;
+                        }
+                        offset = self.rarest(candidate, length - 3);
+                        end = word(ours, best - 3);
+                        quads = &self.quads[offset..];
+                    }
+                }
             }
-            let length = same(&bytes[candidate..candidate + longest], ours);
-            if length <= best {
-                continue;
-            }
-            let tried = self.ranks[here].wrapping_sub(self.ranks[candidate]);
-            if tried > tries || (distance == FARTHEST && !self.reaches(input, place, tried)) {
-                break;
-            }
-            best = length;
-            found = distance;
-            if length >= longest {
-                break;
-            }
-            offset = self.rarest(candidate, length - 3);
-            end = word(ours, best - 3);
+            distance += usize::from(quads[candidate]);
         }
         (found > 0).then_some((best, found))
     }

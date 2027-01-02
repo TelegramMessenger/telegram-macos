@@ -256,6 +256,24 @@ test "Restored terms close without asking" {
     expectCall("ui.done", count: 1)
 }
 
+test "closing a free suggestion asks before discarding a Stars correction" {
+    set(mode: "edit", channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 200], tonFunds: ["ready": true, "balance": 0])
+    handle("appear")
+    handle("input", args: [""])
+    type("price", "125.5")
+    expect(fractional && amountText == "125.5" && amount() == 0)
+    handle("primary")
+    tap("dismiss")
+    expectCall("ui.done", count: 0)
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.unsaved", args: [true])
+    handle("input", args: ["0"])
+    expect(!hasDraft())
+    tap("dismiss")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
 test "A suggested post without a price stays free until a price is typed" {
     set(mode: "edit", channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 20000, "nanos": 0], tonFunds: ["ready": true, "balance": 0])
     handle("appear")
@@ -312,4 +330,48 @@ test "the balance beside an offer keeps its part of a Star" {
     expect(element("balance-amount").text == "10.50")
     set(starFunds: ["ready": true, "balance": 10, "nanos": 0])
     expect(element("balance-amount").text == "10")
+}
+
+test "a lower Stars ceiling needs confirmation before the offer changes" {
+    set(channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 100], configuredMaxStars: 100)
+    handle("appear")
+    handle("input", args: ["90"])
+    set(configuredMaxStars: 40)
+    expect(stars == 90)
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    expect(stars == 40 && amountText == "40")
+    handle("primary")
+    expectCall("ui.done", args: [["currency": "XTR", "amount": 40, "nanos": 0, "date": nil]], count: 1)
+}
+
+test "a lower TON ceiling is checked before buying funds" {
+    set(channel: ["title": "Channel"], tonFunds: ["ready": true, "balance": 3000000000])
+    handle("appear")
+    handle("select", args: ["currency", 1])
+    handle("input", args: ["9"])
+    set(configuredMaxNanotons: 3000000000)
+    handle("primary")
+    expectCall("ui.open", count: 0)
+    expectCall("ui.done", count: 0)
+    expect(nanotons == 3000000000)
+    handle("primary")
+    expectCall("ui.done", args: [["currency": "TON", "amount": 3000000000, "nanos": 0, "date": nil]], count: 1)
+}
+
+test "A refused offer moves the keyboard to the price" {
+    set(channel: ["title": "Channel"], starFunds: ["ready": true, "balance": 20000, "nanos": 0], tonFunds: ["ready": true, "balance": 0])
+    handle("appear")
+    handle("input", args: [""])
+    type("price", "125")
+    type("price", ".")
+    type("price", "5")
+    handle("primary")
+    expectCall("ui.shake", args: ["price"], count: 1)
+    expectCall("ui.focus", args: ["price"], count: 1)
+    handle("input", args: ["0"])
+    handle("primary")
+    expectCall("ui.shake", args: ["price"], count: 2)
+    expectCall("ui.focus", args: ["price"], count: 2)
+    expectCall("ui.done", count: 0)
 }

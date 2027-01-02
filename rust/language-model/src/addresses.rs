@@ -74,7 +74,11 @@ pub(crate) fn remove(text: &mut [char]) {
                         if at + 4 < run && &bytes[at..at + 4] == b"www." {
                             to = run;
                         } else if at < domain.0 {
-                            to = if matches!(bytes.get(domain.1), Some(b'/' | b'?')) { run } else { domain.1 };
+                            let mut suffix = domain.1;
+                            if bytes.get(suffix) == Some(&b':') && bytes.get(suffix + 1).is_some_and(u8::is_ascii_digit) {
+                                suffix = end(&bytes, suffix + 1, |b| b.is_ascii_digit());
+                            }
+                            to = if matches!(bytes.get(suffix), Some(b'/' | b'?' | b'#')) { run } else { domain.1 };
                         }
                     }
                     if to > at {

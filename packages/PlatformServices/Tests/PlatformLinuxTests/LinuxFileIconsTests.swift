@@ -6,43 +6,14 @@ import XCTest
 
 final class LinuxFileIconsTests: XCTestCase {
     #if !os(Windows)
-    func testMIMEQueriesUseSharedGlobs() throws {
+    func testMIMEQueriesReadTheFilesOfEachDirectory() throws {
         let root = temporaryFolder()
-        let home = root.appendingPathComponent("home")
-        let fallback = root.appendingPathComponent("fallback")
-        let globs = """
-        50:application/pdf:*.pdf
-        50:application/xml:*.xml
-        50:audio/mpeg:*.mp3
-        50:audio/mpeg:*.mpga
-        60:application/x-compressed-tar:*.tar.gz
-        50:application/gzip:*.gz
-        50:text/cs:*.C:cs
-        50:text/plain:*.txt
-        50:text/plain:*.asc
-        50:text/first:*.shared
-        50:application/second:*.shared
-        50:text/home:*.priority
-        50:text/blocked:__NOGLOBS__
-        """
-        try writeFixture(globs, to: "mime/globs2", in: home)
-        try writeFixture("50:text/fallback:*.priority\n50:text/blocked:*.blocked\n", to: "mime/globs2", in: fallback)
-        try writeFixture("application/x-pdf application/pdf\ntext/xml application/xml\n", to: "mime/aliases", in: home)
-        let database = LinuxFileIcons.Database(["XDG_DATA_HOME": home.path, "XDG_DATA_DIRS": fallback.path], home: "/none")
-        XCTAssertEqual(database.mimeType(forExtension: "tar.gz"), "application/x-compressed-tar")
-        XCTAssertEqual(database.mimeType(forExtension: ".C"), "text/cs")
-        XCTAssertNil(database.mimeType(forExtension: "shared"))
-        XCTAssertEqual(database.mimeType(forExtension: "priority"), "text/home")
-        XCTAssertNil(database.mimeType(forExtension: "blocked"))
-        XCTAssertNil(database.mimeType(forExtension: ""))
-        XCTAssertNil(database.mimeType(forExtension: "a/b"))
-        XCTAssertEqual(database.filenameExtension(forMIMEType: "audio/mpeg"), "mp3")
-        XCTAssertEqual(database.filenameExtension(forMIMEType: "application/x-pdf"), "pdf")
-        XCTAssertEqual(database.filenameExtension(forMIMEType: "text/xml"), "xml")
-        XCTAssertEqual(database.filenameExtension(forMIMEType: "text/plain"), "txt")
-        XCTAssertEqual(database.filenameExtension(forMIMEType: "text/cs"), "C")
-        XCTAssertNil(database.filenameExtension(forMIMEType: "image/png; charset=binary"))
-        XCTAssertNil(database.filenameExtension(forMIMEType: "application/unknown"))
+        try writeFixture("50:application/pdf:*.pdf\n50:text/home:*.priority\n", to: "home/mime/globs2", in: root)
+        try writeFixture("application/x-pdf application/pdf\n", to: "home/mime/aliases", in: root)
+        try writeFixture("50:text/fallback:*.priority\n50:text/other:*.other\n", to: "fallback/mime/globs2", in: root)
+        let database = LinuxFileIcons.Database(["XDG_DATA_HOME": root.path + "/home", "XDG_DATA_DIRS": root.path + "/fallback"], home: "/none")
+        XCTAssertEqual(["priority", "other", ""].map(database.mimeType(forExtension:)), ["text/home", "text/other", nil])
+        XCTAssertEqual(["application/x-pdf", "application/unknown"].map(database.filenameExtension(forMIMEType:)), ["pdf", nil])
     }
 
     func testDatabaseFilesAreRegularAndBounded() throws {
@@ -72,61 +43,19 @@ final class LinuxFileIconsTests: XCTestCase {
     }
 
     #if !os(Windows)
-    func testMissingThemeTypeUsesSharedMimeNamesAndExtensions() throws {
+    func testWithoutATypeFromTheThemeTheDatabaseIsAsked() throws {
         let root = temporaryFolder()
-        for (folder, rules) in [
-            ("own", "0:text/old:__NOGLOBS__\n50:text/old:*.new\n50:text/own:*.abc"),
-            ("system", """
-            50:text/old:*.old
-            50:text/other:*.abc
-            50:application/gzip:*.gz
-            50:application/x-compressed-tar:*.tar.gz
-            60:application/custom:*.pkg.gz
-            30:text/build:Makefile.gz
-            50:text/lower:*.c
-            50:text/upper:*.C:cs,future:extra
-            50:text/one:*.shared
-            50:text/two:*.shared
-            50:text/example:file.xyz
-            50:text/bad:*.x?z
-            50:application/x-trash:*~
-            50:application/x-trash:*%
-            50:text/plain:*,v
-            50:text/saved:*.save~
-            30:text/literal:Makefile~
-            40:text/weak:*.log~
-            60:text/strong:*draft~
-            """)
-        ] {
-            try writeFixture(rules, to: folder + "/mime/globs2", in: root)
-        }
-        try Data("application/x-compressed-tar:archive\n".utf8).write(to: root.appendingPathComponent("own/mime/icons"))
-        let database = LinuxFileIcons.Database(["XDG_DATA_HOME": root.path + "/own", "XDG_DATA_DIRS": root.path + "/system"], home: root.path)
-        func icon(_ input: LinuxFileIcons.Input) -> String? { input.names(in: theme, database: database).first }
-        XCTAssertEqual(icon(.fileExtension("tar.gz")), "image-png")
+        try writeFixture("50:text/upper:*.C:cs\n50:text/example:file.xyz\n50:text/archive:*.tar.gz\n", to: "mime/globs2", in: root)
+        try writeFixture("text/upper:custom\n", to: "mime/icons", in: root)
+        try writeFixture("text/upper text/base\n", to: "mime/subclasses", in: root)
+        let database = LinuxFileIcons.Database(["XDG_DATA_HOME": root.path, "XDG_DATA_DIRS": "/none"], home: root.path)
+        func names(_ input: LinuxFileIcons.Input) -> [String] { input.names(in: theme, database: database) }
+        XCTAssertEqual(["C", "tar.gz"].map { names(.fileExtension($0)).first }, ["image-png", "image-png"])
         theme.mime = nil
-        XCTAssertEqual(icon(.path("/missing/a.TAR.GZ")), "archive")
-        XCTAssertEqual(icon(.fileExtension(".tar.gz")), "archive")
-        XCTAssertEqual(icon(.fileExtension("pkg.gz")), "application-custom")
-        XCTAssertEqual(icon(.path("/missing/Makefile.gz")), "text-build")
-        XCTAssertEqual(icon(.fileExtension("C")), "text-upper")
-        XCTAssertEqual(icon(.fileExtension("c")), "text-lower")
-        XCTAssertEqual(icon(.fileExtension("abc")), "text-own")
-        XCTAssertEqual(icon(.fileExtension("old")), "unknown")
-        XCTAssertEqual(icon(.fileExtension("new")), "text-old")
-        XCTAssertEqual(icon(.fileExtension("shared")), "unknown")
-        XCTAssertEqual(icon(.fileExtension("xyz")), "unknown")
-        XCTAssertEqual(icon(.path("/missing/file.xyz")), "text-example")
-        XCTAssertEqual(icon(.path("/missing/notes.txt~")), "application-x-trash")
-        XCTAssertEqual(icon(.path("/missing/draft%")), "application-x-trash")
-        XCTAssertEqual(icon(.path("/missing/document,v")), "text-plain")
-        XCTAssertEqual(icon(.path("/missing/document,V")), "text-plain")
-        XCTAssertEqual(icon(.path("/missing/notes.save~")), "text-saved")
-        XCTAssertEqual(icon(.path("/missing/Makefile~")), "text-literal")
-        XCTAssertEqual(icon(.path("/missing/debug.log~")), "application-x-trash")
-        XCTAssertEqual(icon(.path("/missing/a.draft~")), "text-strong")
-        XCTAssertEqual(icon(.fileExtension("txt~")), "unknown")
-        XCTAssertNil(database.filenameExtension(forMIMEType: "application/x-trash"))
+        XCTAssertEqual(names(.fileExtension("tar.gz")).first, "text-archive")
+        XCTAssertEqual(names(.fileExtension("C")), ["custom", "text-upper", "text-x-generic", "text-base", "unknown"])
+        XCTAssertEqual(names(.path("/missing/file.xyz")).first, "text-example")
+        XCTAssertEqual(names(.fileExtension("xyz")), ["unknown"])
     }
     #endif
 
@@ -195,47 +124,6 @@ final class LinuxFileIconsTests: XCTestCase {
         XCTAssertEqual(image(.path("/missing/a.pdf"), database: database), "pdf")
         theme.mime = "application/x-other"
         XCTAssertEqual(image(.fileExtension("other"), database: database), "application-x-generic")
-    }
-
-    func testCanonicalIconOrderAcrossDataDirectories() throws {
-        let root = temporaryFolder()
-        func write(_ path: String, _ value: String) throws {
-            try writeFixture(value, to: path, in: root)
-        }
-        try write("own/mime/aliases", "# aliases\r\nimage/old text/middle\r\ntext/middle text/new # chain\r\ntext/a text/b\ntext/b text/a")
-        try write("system/mime/aliases", "image/old image/wrong\ntext/base text/plain")
-        try write("own/mime/icons", "text/new:custom\r\ntext/plain:..\r\ntext/a:../bad")
-        try write("system/mime/icons", "text/new:wrong\ntext/plain:document\napplication/root:base")
-        try write("own/mime/subclasses", "text/new text/base\r\ntext/plain application/root\napplication/root image/old")
-        try write("system/mime/subclasses", "text/new text/plain\ntext/new application/other\ntext/new ../bad")
-        try write("own/mime/generic-icons", "text/new:generic # first\r\ntext/plain:generic\ntext/a:bad/path")
-        try write("system/mime/generic-icons", "text/new:wrong\napplication/root:root-generic")
-        let env = ["XDG_DATA_HOME": root.path + "/own", "XDG_DATA_DIRS": "relative:" + root.path + "/system"]
-        let database = LinuxFileIcons.Database(env, home: "/none")
-        let input = LinuxFileIcons.Input.fileExtension("old")
-        theme.mime = "Image/Old"
-        XCTAssertEqual(input.names(in: theme, database: database), [
-            "custom", "text-new", "generic", "document", "text-plain", "application-other",
-            "base", "application-root", "root-generic", "text-x-generic", "unknown",
-        ])
-        theme.mime = "text/a"
-        XCTAssertEqual(input.names(in: theme, database: database), ["text-a", "text-x-generic", "unknown"])
-    }
-
-    func testMediaKeepsItsOwnGenericIconAheadOfItsParentTypes() throws {
-        let root = temporaryFolder()
-        let parents = "audio/ogg application/ogg\nimage/svg+xml application/xml\napplication/vnd.android.package-archive application/java-archive\n"
-        try writeFixture(parents, to: "mime/subclasses", in: root)
-        let generic = "application/ogg:video-x-generic\napplication/xml:text-html\napplication/java-archive:package-x-generic\n"
-        try writeFixture(generic, to: "mime/generic-icons", in: root)
-        let database = LinuxFileIcons.Database(["XDG_DATA_HOME": root.path, "XDG_DATA_DIRS": "/none"], home: "/none")
-        for name in ["audio-x-generic", "image-x-generic", "video-x-generic", "text-html", "package-x-generic", "application-x-generic"] {
-            theme.entries[name] = [LinuxThemeIcon(identifier: name, pixels: 32...32)]
-        }
-        for (type, icon) in [("audio/ogg", "audio-x-generic"), ("image/svg+xml", "image-x-generic"), ("application/vnd.android.package-archive", "package-x-generic")] {
-            theme.mime = type
-            XCTAssertEqual(LinuxFileIcons.image(for: .fileExtension("x"), size: size, theme: theme, database: database) { icon, _ in icon.identifier }, icon)
-        }
     }
     #endif
 

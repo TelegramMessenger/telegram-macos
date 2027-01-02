@@ -98,4 +98,8 @@ FillScreen(bottom: 0) {
             }
         }
     }
+}.onChange(of: gallery) {
+    if gallery.ready && count(removedIds) > 0 {
+        removedIds = filter(removedIds, id => any(gallery.items, item => item.id == id))
+    }
 }

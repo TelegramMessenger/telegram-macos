@@ -3,9 +3,7 @@ import ImageDecodeXPC
 import Cocoa
 import LoomAppKit; import Colors
 import TelegramCallsCore
-import GroupCallScreenUI
 import TelegramCore
-import InputView
 import ChatUI
 import ChatModeTypes
 import ChatHistoryModel
@@ -13,11 +11,9 @@ import LockdownDialogs
 import LocalAgent
 import LockdownMode
 import LoomCore
-import LoomUI
 import LoomTools
 import LoomTelegram
 import AssistantStudio
-import LoomUpdates
 import AIAssistantUI
 import TelegramCoreBackend
 import WebAppUI
@@ -37,8 +33,6 @@ import TelegramLinks
 import ThemeSettings
 import TelegramTheme
 import AVFoundation
-import StarsUI
-import GalleryUI
 import OnDeviceSpeech
 import ChatExportUI
 import NewsUI
@@ -78,8 +72,8 @@ func installLocalAgentHooks() {
             LocalAgentMiniApp(id: $0.id, kind: $0.kind, title: $0.title, url: $0.url, bot: $0.bot, mainButton: $0.mainButton, secondaryButton: $0.secondaryButton, hasBackButton: $0.hasBackButton, hasSettings: $0.hasSettings, isFront: $0.isFront)
         }
     }
-    hooks.runInMiniApp = { MiniAppAgentBridge.evaluate($0, body: $1, arguments: $2, pageWorld: $3, completion: $4) }
-    hooks.readMiniAppText = { MiniAppAgentBridge.read($0, limit: $1) }
+    hooks.runInMiniApp = MiniAppAgentBridge.evaluate
+    hooks.readMiniAppText = MiniAppAgentBridge.read
     hooks.pressInMiniApp = { id, control in MiniAppAgentControl(rawValue: control).map { MiniAppAgentBridge.press(id, control: $0) } ?? false }
     LoomAppDataAIAssistant.installSettings(in: &hooks) { camera in
         AVCaptureDevice.devices(for: camera ? .video : .audio).map { ($0.uniqueID, $0.localizedName) }
@@ -87,15 +81,18 @@ func installLocalAgentHooks() {
     hooks.macLocation = localAgentMacLocation
     hooks.loomTool = LoomAgentScreens.call
     hooks.loomPrepare = loomScreenUpdates.prepareSources
-    hooks.qrCode = localAgentQRCode
+    hooks.qrCode = { link in
+        let image = QRCode.image(link, ink: dayClassicPalette.text, paper: dayClassicPalette.background, emblem: theme.icons[.login_qr_cap], side: 768, scale: 1)
+        return .single(image.flatMap { Platform.current.pngData($0) })
+    }
     hooks.audioPlayer = localAgentAudioPlayer
-    hooks.lockdownFileRule = { lockdownFileRule($0, scope: $1) }
-    hooks.confirmLockdownFileAction = { confirmLockdownFileAction($0, for: $1, scope: $2, title: $3, information: $4, action: $5, completion: $6) }
+    hooks.lockdownFileRule = lockdownFileRule
+    hooks.confirmLockdownFileAction = confirmLockdownFileAction
 
     registerForAccount(.localAgentOpenChat) { $0.openChat(peerId: $1.0, draft: $1.1) }
     AppActions.register(.localAgentConfirm) { localAgentConfirm($0, confirmation: $1.0, completion: $1.1) }
     AppActions.register(.localAgentCall) { context, input in
-        _ = (phoneCall(context: context, peerId: input.0, isVideo: input.1) |> deliverOnMainQueue).startStandalone(next: { applyUIPCallResult($0) })
+        _ = (phoneCall(context: context, peerId: input.0, isVideo: input.1) |> deliverOnMainQueue).startStandalone(next: applyUIPCallResult)
     }
     AppActions.register(.localAgentForumTopics) { context, peerId in
         let viewSignal: Signal<ChatListViewUpdate, NoError> = chatListViewForLocation(chatListLocation: .forum(peerId: peerId), location: .Initial(100, nil), filter: nil, account: context.account)
@@ -121,7 +118,7 @@ func installLocalAgentHooks() {
     AppActions.register(.localAgentSetAppAccent) { context, index in
         (Signal<Void, NoError>.single(()) |> deliverOnMainQueue) |> mapToSignal { _ in SettingsAgentAppearance.applyAccent(context: context, index: index) }
     }
-    AppActions.register(.localAgentAppearanceCommand) { localAgentAppearanceCommand($0, command: $1) }
+    AppActions.register(.localAgentAppearanceCommand, localAgentAppearanceCommand)
     AppActions.register(.localAgentSetNightSchedule) { context, input in
         updateAutoNightSettingsInteractively(accountManager: context.sharedContext.accountManager) { $0.with(\.schedule, .timeSensitive(from: input.0, to: input.1)).with(\.systemBased, false) }
     }
@@ -133,9 +130,9 @@ func installLocalAgentHooks() {
     }
     registerForAccount(.localAgentSwitchAccount) { context, _ in context.sharedContext.switchToAccount(id: context.account.id, action: nil) }
     AppActions.register(.localAgentShortcuts) { context, _ in AIAssistantChats.shortcutLibrary(context: context) }
-    AppActions.register(.localAgentShortcutScreen) { AIAssistantChats.showShortcutScreen(context: $0, screen: $1) }
+    AppActions.register(.localAgentShortcutScreen, AIAssistantChats.showShortcutScreen)
     AppActions.register(.localAgentRunShortcut) { AIAssistantChats.runShortcut(context: $0, id: $1.0, peer: $1.1, completion: $1.2) }
-    registerForAccount(.localAgentScreenshot, whenUnavailable: .single(nil)) { localAgentScreenshot($0, includeAssistant: $1) }
+    registerForAccount(.localAgentScreenshot, whenUnavailable: .single(nil), localAgentScreenshot)
     AppActions.register(.localAgentLoomApplied, localAgentLoomApplied)
     AppActions.register(.localAgentAddonTool) { context, input in
         guard let context = context as? AccountContext else {
@@ -149,7 +146,7 @@ func installLocalAgentHooks() {
     registerForAccount(.localAgentSearchSettings, whenUnavailable: .single([])) { context, query in
         SettingsAgentSearch.search(context: context, query: query) |> map { $0.map { LocalAgentSettingItem(id: $0.id, title: $0.title, path: $0.path) } }
     }
-    registerForAccount(.localAgentOpenSetting, whenUnavailable: .single(false)) { SettingsAgentSearch.open(context: $0, id: $1) }
+    registerForAccount(.localAgentOpenSetting, whenUnavailable: .single(false), SettingsAgentSearch.open)
     registerForAccount(.localAgentReadDraft, whenUnavailable: .single(nil), localAgentReadDraft)
     registerForAccount(.localAgentOpenChatAtMessage) { context, id in
         context.focusChatMessage(id)
@@ -207,11 +204,6 @@ private func localAgentLoomApplied(_ context: any AccountContextProtocol, _ chan
     let shown = history.flatMap { h in h.versions.first { $0.version == h.current } }
     let summary = shown.map { $0.request.isEmpty ? $0.summary : $0.request } ?? ""
     AIAssistantChats.shared(context: context).designChanged(change, title: title, summary: summary)
-}
-
-private func localAgentQRCode(_ link: String) -> Signal<Data?, NoError> {
-    let image = QRCode.image(link, ink: dayClassicPalette.text, paper: dayClassicPalette.background, emblem: theme.icons[.login_qr_cap], side: 768, scale: 1)
-    return .single(image.flatMap { Platform.current.pngData($0) })
 }
 
 private func localAgentSelectMessages(_ context: AccountContext, _ input: (EnginePeer.Id, [EngineMessage.Id])) {
@@ -545,29 +537,19 @@ private func currentAgentScreen(_ context: AccountContext) -> LocalAgentScreenSt
 }
 
 private func agentContextNames(_ controller: LoomScreenHost, navigation: LoomNavigationHost, modal: LoomScreenHost?) -> [String] {
-    let shown = forwardedAgentControllers(controller)
-    var names = shown.flatMap(agentScreenContextNames)
-    if (shown + [modal ?? navigation.controller]).contains(where: { AIAssistantProtectedScreens.contains($0) }) {
-        names.append(AIAssistantProtectedScreens.screenName)
-    }
-    return names
-}
-
-private func forwardedAgentControllers(_ controller: LoomScreenHost) -> [LoomScreenHost] {
+    var names: [String] = []
     var chain: [LoomScreenHost] = []
     var next: LoomScreenHost? = controller
     while let current = next, chain.count < 8, !chain.contains(where: { $0 === current }) {
         chain.append(current)
+        names.append(String(reflecting: type(of: current)))
+        if let id = (current as? LoomScreenController)?.screenId {
+            names.append(id.replacingOccurrences(of: ".", with: "_"))
+        }
         next = MainShellSession.binding(current)?.tabController.current ?? (current as? LoomNavigationHost)?.controller
     }
-    return chain
-}
-
-private func agentScreenContextNames(_ controller: LoomScreenHost) -> [String] {
-    var names = [String(reflecting: type(of: controller))]
-    let screenId = (controller as? LoomScreenController)?.screenId
-    if let screenId {
-        names.append(screenId.replacingOccurrences(of: ".", with: "_"))
+    if chain.contains(where: AIAssistantProtectedScreens.contains) || AIAssistantProtectedScreens.contains(modal ?? navigation.controller) {
+        names.append(AIAssistantProtectedScreens.screenName)
     }
     return names
 }
@@ -1312,7 +1294,7 @@ func observeAIAssistantGroupCall(_ value: GroupCallContext?) {
 }
 
 private func aiAssistantGroupCallTarget(_ context: any AccountContextProtocol, _ window: PlatformWindow, _ _: NSPoint) -> AIFloatingWindowTarget? {
-    guard let value = aiAssistantGroupCall, let key = aiAssistantGroupCallKey, value.window.window === window, value.call.accountContext.peerId == context.peerId, let content = window.contentHost else {
+    guard let value = aiAssistantGroupCall, let key = aiAssistantGroupCallKey, value.window === window, value.call.accountContext.peerId == context.peerId, let content = window.contentHost else {
         return nil
     }
     let title = aiAssistantGroupCallTitle ?? value.call.peer?.displayTitle ?? L.localAgent.hooksInstallGroupCall
@@ -1541,9 +1523,9 @@ func installAIAssistantHooks() {
     }
     AIAssistantChats.open = { openAIAssistantChat($0.concrete, contents: $1, animated: $2, draft: $3) }
     AIAssistantChats.notify = { context, conversation, title, body in
-        guard UNUserNotifications.current != nil, ApiEnvironment.legacyContainerURL?.path != nil else { return }
+        guard let notifications = SharedNotificationManager.notifications, ApiEnvironment.legacyContainerURL != nil else { return }
         let isLocked = appDelegate?.lock?.state.isLocked ?? true
-        UNUserNotifications.current?.add(PlatformNotificationRequest(identifier: "ai-assistant-\(context.account.id.int64)-\(conversation)", title: isLocked ? appName : title,
+        notifications.post(PlatformNotificationRequest(identifier: "ai-assistant-\(context.account.id.int64)-\(conversation)", title: isLocked ? appName : title,
                                                                      body: isLocked ? L.notification.lockedPreview : body, soundName: PlatformNotificationRequest.defaultSoundName,
                                                                      userInfo: ["accountId": context.account.id.int64, "ai.conversation": Int(conversation)]))
     }
@@ -1619,8 +1601,8 @@ enum LoomAgentScreens {
             signer: telegramLoomUI.resolver.signer, requireSignatures: telegramLoomUI.resolver.requireSignatures,
             grantsAppAccess: telegramLoomUI.resolver.grantsAppAccess, userPrelude: telegramLoomUI.resolver.userPrelude
         )
-        host.drafts = (read: { LoomDeveloperWindow.draft(of: $0) }, write: { LoomDeveloperWindow.writeDraft(id: $0, source: $1) })
-        LocalAgentActionDispatcher.draftsScreen = { LoomDeveloperWindow.isEditing(screen: $0) }
+        host.drafts = (read: LoomDeveloperWindow.draft, write: LoomDeveloperWindow.writeDraft)
+        LocalAgentActionDispatcher.draftsScreen = LoomDeveloperWindow.isEditing
         let tools = LoomAgentTools(host: host, contracts: Set(LoomSkinContracts.all.keys))
         tools.previewContracts = LoomSkinContracts.probes
         tools.previewSkins = { TelegramSkins.shared.previewSkins }

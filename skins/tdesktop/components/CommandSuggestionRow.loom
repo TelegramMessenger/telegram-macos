@@ -1,0 +1,7 @@
+component CommandSuggestionRow(row, on, width) {
+    HStack(spacing: 8, alignment: .center) {
+        Avatar(image: row.avatar, size: 33)
+        Text("/" + row.command).font(size: 13, weight: .semibold).color("text").lineLimit(1).priority(1)
+        Text(row.detail).font(size: 13).color("secondary").lineLimit(1)
+    }.justify(.start).padding(h: 8).frame(height: row.height).fillWidth().background(on ? "highlight" : "clear")
+}

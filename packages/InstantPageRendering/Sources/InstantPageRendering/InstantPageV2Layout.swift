@@ -7,17 +7,15 @@ import TelegramRust
 public struct InstantPageV2Layout {
     public let contentSize: CGSize
     public let items: [InstantPageV2LaidOutItem]
-    public let detailsIndices: [Int]
     let draftGroupItems: [(group: TypingDraftBlockGroup, items: Range<Int>)]
 
-    public init(contentSize: CGSize, items: [InstantPageV2LaidOutItem], detailsIndices: [Int]) {
-        self.init(contentSize: contentSize, items: items, detailsIndices: detailsIndices, draftGroupItems: [])
+    public init(contentSize: CGSize, items: [InstantPageV2LaidOutItem]) {
+        self.init(contentSize: contentSize, items: items, draftGroupItems: [])
     }
 
-    fileprivate init(contentSize: CGSize, items: [InstantPageV2LaidOutItem], detailsIndices: [Int], draftGroupItems: [(TypingDraftBlockGroup, Range<Int>)]) {
+    fileprivate init(contentSize: CGSize, items: [InstantPageV2LaidOutItem], draftGroupItems: [(TypingDraftBlockGroup, Range<Int>)]) {
         self.contentSize = contentSize
         self.items = items
-        self.detailsIndices = detailsIndices
         self.draftGroupItems = draftGroupItems
     }
 
@@ -35,9 +33,8 @@ public struct InstantPageV2Layout {
         var result: [InstantPageMedia] = []
         self.visitItems { item in
             switch item {
-            case let .mediaImage(item): result.append(item.media)
-            case let .mediaVideo(item): result.append(item.media)
-            case let .mediaMap(item): result.append(item.media)
+            case let .mediaImage(item), let .mediaVideo(item), let .mediaMap(item):
+                result.append(item.media)
             case let .mediaPlaceholder(item): result.append(contentsOf: item.slideshowMedias)
             default: break
             }
@@ -66,23 +63,23 @@ public struct InstantPageV2Layout {
 public enum InstantPageV2LaidOutItem {
     case text(InstantPageV2TextItem)
     case codeBlock(InstantPageV2CodeBlockItem)
-    case divider(InstantPageV2DividerItem)
+    case divider(InstantPageColoredRect)
     case listMarker(InstantPageV2ListMarkerItem)
     case blockQuoteDecoration(InstantPageV2BlockQuoteDecorationItem)
-    case shape(InstantPageV2ShapeItem)
+    case shape(InstantPageColoredRect, cornerRadius: CGFloat)
     case pullQuoteMark(InstantPageV2PullQuoteMarkItem)
     case mediaPlaceholder(InstantPageV2MediaPlaceholderItem)
     case details(InstantPageV2DetailsItem)
     case table(InstantPageV2TableItem)
     case anchor(InstantPageV2AnchorItem)
-    case mediaImage(InstantPageV2MediaImageItem)
-    case mediaVideo(InstantPageV2MediaVideoItem)
-    case mediaMap(InstantPageV2MediaMapItem)
+    case mediaImage(InstantPageV2MediaItem)
+    case mediaVideo(InstantPageV2MediaItem)
+    case mediaMap(InstantPageV2MediaItem)
     case formula(InstantPageV2FormulaItem)
     case buttonRow(InstantPageV2ButtonRowItem)
     case unsupported(InstantPageV2UnsupportedItem)
 
-    fileprivate var text: InstantPageV2TextItem? {
+    var text: InstantPageV2TextItem? {
         guard case let .text(item) = self else { return nil }
         return item
     }
@@ -94,15 +91,14 @@ public enum InstantPageV2LaidOutItem {
         case let .divider(item):                return item.frame
         case let .listMarker(item):             return item.frame
         case let .blockQuoteDecoration(item):   return item.frame
-        case let .shape(item):                  return item.frame
+        case let .shape(item, _):               return item.frame
         case let .pullQuoteMark(item):          return item.frame
         case let .mediaPlaceholder(item):       return item.frame
         case let .details(item):                return item.frame
         case let .table(item):                  return item.frame
         case let .anchor(item):                 return item.frame
-        case let .mediaImage(item):             return item.frame
-        case let .mediaVideo(item):             return item.frame
-        case let .mediaMap(item):               return item.frame
+        case let .mediaImage(item), let .mediaVideo(item), let .mediaMap(item):
+            return item.frame
         case let .formula(item):                return item.frame
         case let .buttonRow(item):              return item.frame
         case let .unsupported(item):            return item.frame
@@ -116,7 +112,9 @@ public enum InstantPageV2LaidOutItem {
         case var .divider(item):                item.frame = item.frame.offsetBy(dx: delta.x, dy: delta.y); return .divider(item)
         case var .listMarker(item):             item.frame = item.frame.offsetBy(dx: delta.x, dy: delta.y); return .listMarker(item)
         case var .blockQuoteDecoration(item):   item.frame = item.frame.offsetBy(dx: delta.x, dy: delta.y); return .blockQuoteDecoration(item)
-        case var .shape(item):                  item.frame = item.frame.offsetBy(dx: delta.x, dy: delta.y); return .shape(item)
+        case .shape(var item, let radius):
+            item.frame = item.frame.offsetBy(dx: delta.x, dy: delta.y)
+            return .shape(item, cornerRadius: radius)
         case var .pullQuoteMark(item):          item.frame = item.frame.offsetBy(dx: delta.x, dy: delta.y); return .pullQuoteMark(item)
         case var .mediaPlaceholder(item):       item.frame = item.frame.offsetBy(dx: delta.x, dy: delta.y); return .mediaPlaceholder(item)
         case var .details(item):                item.frame = item.frame.offsetBy(dx: delta.x, dy: delta.y); return .details(item)
@@ -144,7 +142,7 @@ public struct InstantPageV2BlockQuoteDecorationItem {
     public let barWidth: CGFloat
     public let drawsIcon: Bool
     public var rtl: Bool = false
-    public var disclosure: InstantPageV2QuoteDisclosure?
+    public let disclosure: InstantPageV2QuoteDisclosure?
 }
 
 public struct InstantPageV2QuoteDisclosure {
@@ -174,11 +172,6 @@ public struct InstantPageV2CodeBlockItem {
     public let headerColor: PlatformColor
 }
 
-public struct InstantPageV2DividerItem {
-    public var frame: CGRect
-    public let color: PlatformColor
-}
-
 public enum InstantPageV2ListMarkerKind {
     case bullet
     case number(String)
@@ -194,16 +187,6 @@ public struct InstantPageV2CheckboxColors {
 public struct InstantPageV2ListMarkerItem {
     public var frame: CGRect
     public let kind: InstantPageV2ListMarkerKind
-    public let color: PlatformColor
-}
-
-public enum InstantPageV2ShapeKind {
-    case roundedRect(cornerRadius: CGFloat)
-}
-
-public struct InstantPageV2ShapeItem {
-    public var frame: CGRect
-    public let kind: InstantPageV2ShapeKind
     public let color: PlatformColor
 }
 
@@ -224,25 +207,12 @@ public struct InstantPageV2MediaPlaceholderItem {
     public var slideshowMedias: [InstantPageMedia] = []
 }
 
-public struct InstantPageV2MediaImageItem {
-    public var frame: CGRect
-    public let cornerRadius: CGFloat
-    public let media: InstantPageMedia
-    public var spoiler: Bool = false
-}
-
-public struct InstantPageV2MediaVideoItem {
+public struct InstantPageV2MediaItem {
     public var frame: CGRect
     public let cornerRadius: CGFloat
     public let media: InstantPageMedia
     public let isFile: Bool
-    public var spoiler: Bool = false
-}
-
-public struct InstantPageV2MediaMapItem {
-    public var frame: CGRect
-    public let cornerRadius: CGFloat
-    public let media: InstantPageMedia
+    public let spoiler: Bool
 }
 
 public struct InstantPageV2DetailsItem {
@@ -325,7 +295,7 @@ public func layoutInstantPageV2(
 ) -> InstantPageV2Layout {
     let tooDeep = (0 ... instantPageV2MaximumDepth).reduce(instantPage.blocks) { blocks, _ in blocks.flatMap(\.children) }
     guard case let .Loaded(loadedContent) = webpage.content, tooDeep.isEmpty else {
-        return InstantPageV2Layout(contentSize: .zero, items: [], detailsIndices: [])
+        return InstantPageV2Layout(contentSize: .zero, items: [])
     }
 
     var media = instantPage.media
@@ -417,12 +387,8 @@ private struct LayoutContextV2 {
 
     func textStyleStack(attributes: InstantPageTextAttributes) -> InstantPageTextStyleStack {
         let stack = InstantPageTextStyleStack(buttonsEnabled: buttonsEnabled, media: media)
-        setupStyleStackV2(stack, theme: theme, attributes: attributes)
+        setupInstantPageTextStyle(stack, theme: theme, attributes: attributes)
         return stack
-    }
-
-    func textStyleStack(category: InstantPageTextCategoryType) -> InstantPageTextStyleStack {
-        return textStyleStack(attributes: theme.textCategories.attributes(type: category, link: false))
     }
 }
 
@@ -455,10 +421,10 @@ private func richRowsBlockCode(_ block: InstantPageBlock?) -> UInt8 {
     }
 }
 
-func instantPageV2Spacing(upper: InstantPageBlock?, lower: InstantPageBlock?) -> CGFloat {
+func instantPageV2Spacing(upper: InstantPageBlock?, lower: InstantPageBlock?, inListItem: Bool = false) -> CGFloat {
     var pair = (richRowsBlockCode(upper), richRowsBlockCode(lower))
     var value: Double = 0
-    guard telegram_rich_rows_spacing(0, &pair, 2, &value, MemoryLayout<Double>.stride) == TELEGRAM_RUST_DONE else {
+    guard telegram_rich_rows_spacing(inListItem ? 1 : 0, &pair, 2, &value, MemoryLayout<Double>.stride) == TELEGRAM_RUST_DONE else {
         return 0
     }
     return CGFloat(value)
@@ -477,10 +443,9 @@ private func layoutBlockSequenceV2(
     draftBlockGroups: [TypingDraftBlockGroup] = []
 ) -> InstantPageV2Layout {
     var items: [InstantPageV2LaidOutItem] = []
-    var detailsIndices: [Int] = []
     var pullQuoteRanges: [(range: Range<Int>, pillWidth: CGFloat)] = []
-    var directCodeBlockIndices: [Int] = []
-    var directDividerIndices: [Int] = []
+    var fittedIndices: [Int] = []
+    var maxX: CGFloat = 0.0
     var contentHeight: CGFloat = 0.0
     var previousBlock: InstantPageBlock?
 
@@ -495,7 +460,7 @@ private func layoutBlockSequenceV2(
             context: &context
         )
         var effectiveBlock = effectiveBlockV2(block, items: localItems)
-        if case let .image(id, _, _, _, _) = effectiveBlock, case let .custom(custom)? = context.media[id], custom is InstantPageStoredFormula {
+        if case let .image(id, _, _, _, _) = effectiveBlock, case let .custom(custom)? = context.media[id], custom is InstantPageFormulaMedia {
             effectiveBlock = .formula(latex: "")
         }
         let blockSpacing = instantPageV2Spacing(upper: previousBlock, lower: effectiveBlock)
@@ -505,38 +470,37 @@ private func layoutBlockSequenceV2(
         let blockStartIndex = items.count
         for var item in localItems {
             item = item.offsetBy(CGPoint(x: 0.0, y: dy))
-            if case let .details(d) = item {
-                detailsIndices.append(d.index)
-            } else if case let .blockQuoteDecoration(quote) = item, let disclosure = quote.disclosure {
-                detailsIndices.append(disclosure.index)
-            }
             let f = item.frame
             if f.maxY > blockMaxY {
                 blockMaxY = f.maxY
+            }
+            if context.fitToWidth {
+                var itemMaxX = f.maxX
+                switch item {
+                case let .text(text):
+                    itemMaxX = text.fittedMaxX
+                case let .codeBlock(code):
+                    if case .preformatted = block {
+                        fittedIndices.append(items.count)
+                        if !code.textItem.lines.isEmpty {
+                            let widest = code.textItem.lines.reduce(CGFloat(0)) { max($0, $1.frame.width) }
+                            itemMaxX = f.minX + code.inset.left + widest + code.inset.right
+                        }
+                    }
+                case .divider:
+                    if case .divider = block { fittedIndices.append(items.count) }
+                default:
+                    break
+                }
+                maxX = max(maxX, ceil(itemMaxX) + horizontalInset)
             }
             items.append(item)
         }
         if !draftBlockGroups.isEmpty {
             blockItemOffsets.append(items.count)
         }
-        if context.fitToWidth, case .preformatted = block {
-            for i in blockStartIndex ..< items.count {
-                if case .codeBlock = items[i] {
-                    directCodeBlockIndices.append(i)
-                }
-            }
-        }
-        if context.fitToWidth, case .divider = block {
-            directDividerIndices.append(contentsOf: blockStartIndex ..< items.count)
-        }
-        if context.fitToWidth, case .pullQuote = block {
-            let pillWidth = localItems.reduce(CGFloat(0)) { acc, item in
-                if case let .shape(s) = item { return max(acc, s.frame.width) }
-                return acc
-            }
-            if pillWidth > 0 {
-                pullQuoteRanges.append((blockStartIndex ..< items.count, pillWidth))
-            }
+        if context.fitToWidth, case .pullQuote = block, case let .shape(pill, _) = localItems.first, pill.frame.width > 0 {
+            pullQuoteRanges.append((blockStartIndex ..< items.count, pill.frame.width))
         }
 
         if blockMaxY > contentHeight {
@@ -549,18 +513,6 @@ private func layoutBlockSequenceV2(
 
     var contentSize = CGSize(width: boundingWidth, height: contentHeight)
     if context.fitToWidth {
-        let directCodeBlockIndexSet = Set(directCodeBlockIndices)
-        var maxX: CGFloat = 0.0
-        for (i, item) in items.enumerated() {
-            var itemMaxX = item.frame.maxX
-            if let text = item.text {
-                itemMaxX = text.fittedMaxX
-            } else if directCodeBlockIndexSet.contains(i), case let .codeBlock(block) = item, !block.textItem.lines.isEmpty {
-                let widest = block.textItem.lines.reduce(CGFloat(0)) { max($0, $1.frame.width) }
-                itemMaxX = block.frame.minX + block.inset.left + widest + block.inset.right
-            }
-            maxX = max(maxX, ceil(itemMaxX) + horizontalInset)
-        }
         contentSize.width = min(boundingWidth, maxX)
         for (range, pillWidth) in pullQuoteRanges {
             let dx = (contentSize.width - pillWidth) / 2.0 - horizontalInset
@@ -570,15 +522,12 @@ private func layoutBlockSequenceV2(
                 }
             }
         }
-        for i in directDividerIndices {
+        for i in fittedIndices {
             if case var .divider(divider) = items[i] {
                 let availableWidth = contentSize.width - horizontalInset * 2.0
                 divider.frame.origin.x = horizontalInset + floor(max(0.0, availableWidth - divider.frame.width) / 2.0)
                 items[i] = .divider(divider)
-            }
-        }
-        for i in directCodeBlockIndices {
-            if case var .codeBlock(block) = items[i] {
+            } else if case var .codeBlock(block) = items[i] {
                 let availableWidth = max(0.0, contentSize.width - horizontalInset - block.frame.minX)
                 block.frame.size.width = availableWidth
                 items[i] = .codeBlock(block)
@@ -595,7 +544,7 @@ private func layoutBlockSequenceV2(
         let items = blockItemOffsets[group.blockRange.lowerBound] ..< blockItemOffsets[group.blockRange.upperBound]
         return items.isEmpty ? nil : (group, items)
     }
-    return InstantPageV2Layout(contentSize: contentSize, items: items, detailsIndices: detailsIndices, draftGroupItems: draftGroupItems)
+    return InstantPageV2Layout(contentSize: contentSize, items: items, draftGroupItems: draftGroupItems)
 }
 
 private func centerBlockFormulas(in items: inout [InstantPageV2LaidOutItem], contentWidth: CGFloat, horizontalInset: CGFloat) {
@@ -617,9 +566,9 @@ private func layoutBlockV2(
     previousItems: [InstantPageV2LaidOutItem],
     context: inout LayoutContextV2
 ) -> [InstantPageV2LaidOutItem] {
-    func textItems(_ text: RichText, _ category: InstantPageTextCategoryType) -> [InstantPageV2LaidOutItem] {
+    func textItems(_ text: RichText, _ attributes: InstantPageTextAttributes) -> [InstantPageV2LaidOutItem] {
         return layoutStyledTextV2(
-            text, styleStack: context.textStyleStack(category: category),
+            text, styleStack: context.textStyleStack(attributes: attributes),
             boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: context
         )
     }
@@ -633,17 +582,15 @@ private func layoutBlockV2(
     case let .cover(inner):
         return layoutBlockV2(inner, boundingWidth: boundingWidth, horizontalInset: horizontalInset,
                              isCover: true, previousItems: previousItems, context: &context)
-    case let .title(text), let .header(text): return textItems(text, .header)
-    case let .subtitle(text), let .subheader(text): return textItems(text, .subheader)
-    case let .kicker(text): return textItems(text, .kicker)
-    case let .footer(text): return textItems(text, .caption)
-    case let .paragraph(text): return textItems(text, .paragraph)
+    case let .title(text), let .header(text): return textItems(text, context.theme.textCategories.header)
+    case let .subtitle(text), let .subheader(text): return textItems(text, context.theme.textCategories.subheader)
+    case let .kicker(text): return textItems(text, context.theme.textCategories.kicker)
+    case let .footer(text): return textItems(text, context.theme.textCategories.caption)
+    case let .paragraph(text): return textItems(text, context.theme.textCategories.paragraph)
     case let .heading(text, level):
-        let attributes = context.theme.headingTextAttributes(level: level, link: false)
-        return layoutStyledTextV2(text, styleStack: context.textStyleStack(attributes: attributes),
-                                  boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: context)
+        return textItems(text, context.theme.headingTextAttributes(level: level))
     case let .thinking(text):
-        return layoutStyledTextV2(text, styleStack: context.textStyleStack(category: .paragraph),
+        return layoutStyledTextV2(text, styleStack: context.textStyleStack(attributes: context.theme.textCategories.paragraph),
                                   boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: context, isThinking: true)
     case let .authorDate(author, date):
         return layoutAuthorDateV2(author: author, date: date, boundingWidth: boundingWidth,
@@ -663,14 +610,25 @@ private func layoutBlockV2(
                                  horizontalInset: horizontalInset, context: &context)
 
     case let .blockQuote(blocks, caption, collapsed):
+        var disclosure: InstantPageV2QuoteDisclosure?
         if collapsed == true {
-            return layoutCollapsibleBlockQuoteV2(blocks: blocks, caption: caption,
-                                                 boundingWidth: boundingWidth, horizontalInset: horizontalInset,
-                                                 context: &context)
+            let index = context.detailsIndexCounter
+            context.detailsIndexCounter += 1
+            let expanded = context.toggledDetails.contains(index)
+            disclosure = InstantPageV2QuoteDisclosure(index: index, isExpanded: expanded)
+            if !expanded {
+                context.detailsIndexCounter += detailsCountV2(in: blocks)
+                let text = instantPageRichTextFromBlocks(blocks)
+                var preview = context
+                preview.buttonsEnabled = false
+                return layoutBlockQuoteV2(.text(text.plainText.isEmpty ? .plain("…") : text, lineLimit: 3),
+                                          caption: .empty, boundingWidth: boundingWidth, horizontalInset: horizontalInset,
+                                          context: &preview, disclosure: disclosure)
+            }
         }
         return layoutBlockQuoteV2(BlockQuoteBody(blocks), caption: caption,
-                                        boundingWidth: boundingWidth, horizontalInset: horizontalInset,
-                                        context: &context)
+                                  boundingWidth: boundingWidth, horizontalInset: horizontalInset,
+                                  context: &context, disclosure: disclosure)
     case let .pullQuote(text, caption):
         return layoutPullQuoteV2(text: text, caption: caption,
                                  boundingWidth: boundingWidth, horizontalInset: horizontalInset,
@@ -692,18 +650,15 @@ private func layoutBlockV2(
 
     case let .buttonRow(alignment, buttons):
         return layoutButtonRowV2(buttons, alignment: alignment, boundingWidth: boundingWidth,
-                                 horizontalInset: horizontalInset, context: &context)
+                                 horizontalInset: horizontalInset, context: context)
 
-    case let .image(id, _, _, _, _):
-        if case let .custom(custom)? = context.media[id], let formula = custom as? InstantPageStoredFormula {
+    case let .image(id, caption, _, _, _), let .video(id, caption, _, _, _):
+        if case .image = block, case let .custom(custom)? = context.media[id], let formula = custom as? InstantPageFormulaMedia {
             return layoutFormulaV2(latex: formula.latex, boundingWidth: boundingWidth, horizontalInset: horizontalInset,
                                    context: context, raster: formula)
         }
-        fallthrough
-    case .video:
         guard let visual = VisualMediaBlock(block, media: context.media), let size = visual.dimensions else {
-            guard let caption = VisualMediaBlock.caption(for: block), context.unsupportedStyle != nil else { return [] }
-            return layoutUnsupportedMediaV2(caption: caption, boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: &context)
+            return layoutUnsupportedV2(caption: caption, boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: context)
         }
         let media = context.appendMedia(visual.value, caption: visual.caption, url: visual.url)
         return layoutTypedMediaWithCaptionV2(
@@ -721,7 +676,7 @@ private func layoutBlockV2(
         )
         let media = context.appendMedia(.geo(map), caption: caption)
         return layoutTypedMediaWithCaptionV2(
-            produceItem: { .mediaMap(InstantPageV2MediaMapItem(frame: $0, cornerRadius: $1, media: media)) },
+            produceItem: { .mediaMap(.init(frame: $0, cornerRadius: $1, media: media, isFile: false, spoiler: false)) },
             naturalSize: naturalSize, caption: caption, isCover: false, cornerRadius: 8.0,
             boundingWidth: boundingWidth, horizontalInset: horizontalInset, bleed: true, context: &context)
 
@@ -731,7 +686,7 @@ private func layoutBlockV2(
             if case .document = block { isFile = true } else { isFile = false }
             let media = context.appendMedia(.file(file), caption: caption)
             return layoutTypedMediaWithCaptionV2(
-                produceItem: { .mediaVideo(InstantPageV2MediaVideoItem(frame: $0, cornerRadius: $1, media: media, isFile: isFile)) },
+                produceItem: { .mediaVideo(.init(frame: $0, cornerRadius: $1, media: media, isFile: isFile, spoiler: false)) },
                 naturalSize: CGSize(width: boundingWidth - horizontalInset * 2.0, height: isFile ? 48.0 : 40.0),
                 caption: caption, isCover: false, cornerRadius: 0.0,
                 boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: &context)
@@ -756,7 +711,7 @@ private func layoutBlockV2(
         let height = min(max(CGFloat(articles.count) * 80.0, 80.0), 320.0)
         return placeholder(height: height, radius: 0.0)
     case .unsupported:
-        return layoutUnsupportedV2(boundingWidth: boundingWidth, context: context)
+        return layoutUnsupportedV2(caption: nil, boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: context)
     }
 }
 
@@ -787,10 +742,13 @@ private let instantPageBlockButtonMinimumHorizontalPaddingV2: CGFloat = 6.0
 
 private func instantPageBlockButtonMeasureV2(
     button: InstantPageButton,
-    labelString: InstantPageText,
     pillWidth: CGFloat,
-    buttonsEnabled: Bool
+    context: LayoutContextV2
 ) -> (attachment: InstantPageInlineButtonAttachment, extraSideInset: CGFloat) {
+    let stack = context.textStyleStack(attributes: context.theme.textCategories.paragraph)
+    stack.push(.fontSize(instantPageBlockButtonFontSize))
+    stack.push(.semibold)
+    let labelString = instantPageText(button.text, styleStack: stack)
     let iconAllowance = instantPageButtonIconAllowance(button, pillHeight: instantPageBlockButtonHeightV2)
     func measure(padding: CGFloat) -> (attachment: InstantPageInlineButtonAttachment, extraSideInset: CGFloat) {
         let extra = max(0.0, iconAllowance - padding)
@@ -800,7 +758,7 @@ private func instantPageBlockButtonMeasureV2(
             labelString: labelString,
             maxWidth: max(0.0, pillWidth - extra * 2.0),
             horizontalPadding: padding,
-            isEnabled: buttonsEnabled
+            isEnabled: context.buttonsEnabled
         )
         return (attachment, extra)
     }
@@ -818,110 +776,53 @@ private func layoutButtonRowV2(
     alignment: InstantPageButtonRowAlignment,
     boundingWidth: CGFloat,
     horizontalInset: CGFloat,
-    context: inout LayoutContextV2
+    context: LayoutContextV2
 ) -> [InstantPageV2LaidOutItem] {
     let availableWidth = boundingWidth - horizontalInset * 2.0
     guard !buttons.isEmpty, availableWidth > 0.0 else {
         return []
     }
 
-    let labelledButtons: [(button: InstantPageButton, labelString: InstantPageText)] = buttons.map { button in
-        let labelStyleStack = context.textStyleStack(category: .paragraph)
-        labelStyleStack.push(.fontSize(instantPageBlockButtonFontSize))
-        labelStyleStack.push(.semibold)
-        return (button, instantPageText(button.text, styleStack: labelStyleStack))
+    var output = [Double](repeating: 0, count: 1 + buttons.count * 4)
+    let outputSize = output.count * MemoryLayout<Double>.stride
+    let measured: [InstantPageInlineButtonAttachment]?
+    if alignment == .justify {
+        var input = (Double(buttons.count), Double(availableWidth), Double(horizontalInset), context.rtl ? 1.0 : 0.0)
+        guard telegram_rich_rows_justified_buttons(
+            0, &input, MemoryLayout.stride(ofValue: input),
+            &output, outputSize
+        ) == TELEGRAM_RUST_DONE else {
+            return []
+        }
+        measured = nil
+    } else {
+        var input = [Double(alignment.rawValue), Double(availableWidth), Double(horizontalInset), context.rtl ? 1.0 : 0.0]
+        input.reserveCapacity(4 + buttons.count)
+        measured = buttons.map { button in
+            let (attachment, extraInset) = instantPageBlockButtonMeasureV2(
+                button: button, pillWidth: availableWidth, context: context)
+            input.append(Double(attachment.size.width + extraInset * 2.0))
+            return attachment
+        }
+        guard telegram_rich_rows_hugging_buttons(
+            0, input, input.count * MemoryLayout<Double>.stride,
+            &output, outputSize
+        ) == TELEGRAM_RUST_DONE else {
+            return []
+        }
     }
 
-    let layout: (entries: [(attachment: InstantPageInlineButtonAttachment, frame: CGRect)], totalHeight: CGFloat)
-    switch alignment {
-    case .justify:
-        layout = layoutJustifiedButtonRowV2(
-            labelledButtons,
-            availableWidth: availableWidth,
-            horizontalInset: horizontalInset,
-            rtl: context.rtl,
-            buttonsEnabled: context.buttonsEnabled
-        )
-    case .left, .center, .right:
-        layout = layoutHuggingButtonRowV2(
-            labelledButtons,
-            alignment: alignment,
-            availableWidth: availableWidth,
-            horizontalInset: horizontalInset,
-            rtl: context.rtl,
-            buttonsEnabled: context.buttonsEnabled
-        )
-    }
-
-    guard !layout.entries.isEmpty else {
-        return []
+    let entries = buttons.indices.map { index -> (attachment: InstantPageInlineButtonAttachment, frame: CGRect) in
+        let base = 1 + index * 4
+        let frame = CGRect(x: output[base], y: output[base + 1], width: output[base + 2], height: output[base + 3])
+        let attachment = measured?[index] ?? instantPageBlockButtonMeasureV2(
+            button: buttons[index], pillWidth: frame.width, context: context).attachment
+        return (attachment, frame)
     }
     return [.buttonRow(InstantPageV2ButtonRowItem(
-        frame: CGRect(x: 0.0, y: 0.0, width: boundingWidth, height: layout.totalHeight),
-        buttons: layout.entries
+        frame: CGRect(x: 0.0, y: 0.0, width: boundingWidth, height: output[0]),
+        buttons: entries
     ))]
-}
-
-private func layoutJustifiedButtonRowV2(
-    _ labelledButtons: [(button: InstantPageButton, labelString: InstantPageText)],
-    availableWidth: CGFloat,
-    horizontalInset: CGFloat,
-    rtl: Bool,
-    buttonsEnabled: Bool
-) -> (entries: [(attachment: InstantPageInlineButtonAttachment, frame: CGRect)], totalHeight: CGFloat) {
-    var input = (Double(labelledButtons.count), Double(availableWidth), Double(horizontalInset), rtl ? 1.0 : 0.0)
-    var output = [Double](repeating: 0, count: 1 + labelledButtons.count * 4)
-    guard telegram_rich_rows_justified_buttons(
-        0, &input, MemoryLayout.stride(ofValue: input),
-        &output, output.count * MemoryLayout<Double>.stride
-    ) == TELEGRAM_RUST_DONE else {
-        return ([], 0)
-    }
-    let entries = labelledButtons.indices.map { index -> (attachment: InstantPageInlineButtonAttachment, frame: CGRect) in
-        let base = 1 + index * 4
-        let width = CGFloat(output[base + 2])
-        let entry = labelledButtons[index]
-        let (attachment, _) = instantPageBlockButtonMeasureV2(button: entry.button, labelString: entry.labelString, pillWidth: width, buttonsEnabled: buttonsEnabled)
-        return (attachment, CGRect(x: output[base], y: output[base + 1], width: width, height: output[base + 3]))
-    }
-    return (entries, CGFloat(output[0]))
-}
-
-private func layoutHuggingButtonRowV2(
-    _ labelledButtons: [(button: InstantPageButton, labelString: InstantPageText)],
-    alignment: InstantPageButtonRowAlignment,
-    availableWidth: CGFloat,
-    horizontalInset: CGFloat,
-    rtl: Bool,
-    buttonsEnabled: Bool
-) -> (entries: [(attachment: InstantPageInlineButtonAttachment, frame: CGRect)], totalHeight: CGFloat) {
-    let alignCode: Double
-    switch alignment {
-    case .justify: alignCode = 0
-    case .left: alignCode = 1
-    case .center: alignCode = 2
-    case .right: alignCode = 3
-    }
-    var input: [Double] = [alignCode, Double(availableWidth), Double(horizontalInset), rtl ? 1.0 : 0.0]
-    input.reserveCapacity(4 + labelledButtons.count)
-    let attachments: [InstantPageInlineButtonAttachment] = labelledButtons.map { entry in
-        let (attachment, extraInset) = instantPageBlockButtonMeasureV2(
-            button: entry.button, labelString: entry.labelString, pillWidth: availableWidth, buttonsEnabled: buttonsEnabled)
-        input.append(Double(attachment.size.width + extraInset * 2.0))
-        return attachment
-    }
-    var output = [Double](repeating: 0, count: 1 + attachments.count * 4)
-    guard telegram_rich_rows_hugging_buttons(
-        0, input, input.count * MemoryLayout<Double>.stride,
-        &output, output.count * MemoryLayout<Double>.stride
-    ) == TELEGRAM_RUST_DONE else {
-        return ([], 0)
-    }
-    let entries = attachments.indices.map { index -> (attachment: InstantPageInlineButtonAttachment, frame: CGRect) in
-        let base = 1 + index * 4
-        return (attachments[index], CGRect(x: output[base], y: output[base + 1], width: output[base + 2], height: output[base + 3]))
-    }
-    return (entries, CGFloat(output[0]))
 }
 
 private func layoutAuthorDateV2(
@@ -932,7 +833,7 @@ private func layoutAuthorDateV2(
     previousItems: [InstantPageV2LaidOutItem],
     context: inout LayoutContextV2
 ) -> [InstantPageV2LaidOutItem] {
-    let styleStack = context.textStyleStack(category: .caption)
+    let styleStack = context.textStyleStack(attributes: context.theme.textCategories.caption)
     let lineMetrics = InstantPageTextLineMetrics(styleStack: styleStack)
 
     let stringForDate: (Int32) -> String = { d in
@@ -971,7 +872,7 @@ private func layoutAuthorDateV2(
     return [.text(InstantPageV2TextItem(frame: textItem.frame, textItem: textItem))]
 }
 
-private func layoutUnsupportedV2(boundingWidth: CGFloat, context: LayoutContextV2) -> [InstantPageV2LaidOutItem] {
+private func layoutUnsupportedV2(caption: InstantPageCaption?, boundingWidth: CGFloat, horizontalInset: CGFloat, context: LayoutContextV2) -> [InstantPageV2LaidOutItem] {
     guard let style = context.unsupportedStyle, boundingWidth > 0 else {
         return []
     }
@@ -982,25 +883,10 @@ private func layoutUnsupportedV2(boundingWidth: CGFloat, context: LayoutContextV
     )
     layout.measure(width: boundingWidth)
     let frame = CGRect(x: 0.0, y: 0.0, width: layout.size.width, height: layout.size.height)
-    return [.unsupported(InstantPageV2UnsupportedItem(frame: frame, layout: layout))]
-}
-
-private func layoutUnsupportedMediaV2(
-    caption: InstantPageCaption,
-    boundingWidth: CGFloat,
-    horizontalInset: CGFloat,
-    context: inout LayoutContextV2
-) -> [InstantPageV2LaidOutItem] {
-    let result = layoutUnsupportedV2(boundingWidth: boundingWidth, context: context)
-    guard let bandHeight = result.first?.frame.maxY else { return [] }
-    let (captionItems, _) = layoutCaptionAndCreditV2(
-        caption,
-        offset: bandHeight,
-        boundingWidth: boundingWidth,
-        horizontalInset: horizontalInset,
-        context: &context
-    )
-    return result + captionItems
+    var items: [InstantPageV2LaidOutItem] = [.unsupported(.init(frame: frame, layout: layout))]
+    appendCaptionAndCreditV2(caption, to: &items, offset: frame.maxY,
+                             boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: context)
+    return items
 }
 
 private func layoutDividerV2(
@@ -1014,7 +900,7 @@ private func layoutDividerV2(
         width: lineWidth,
         height: System.pixel
     )
-    return [.divider(InstantPageV2DividerItem(frame: frame, color: context.theme.separatorColor))]
+    return [.divider(InstantPageColoredRect(frame: frame, color: context.theme.separatorColor))]
 }
 
 private func applyCodeSyntaxV2(to spans: InstantPageText, language: String?, theme: InstantPageTheme, themeKeys: [String: PlatformColor], baseTextColor: PlatformColor? = nil) -> InstantPageText? {
@@ -1022,7 +908,7 @@ private func applyCodeSyntaxV2(to spans: InstantPageText, language: String?, the
     let textValue = spans.string
     guard !textValue.isEmpty else { return nil }
 
-    let attributes = theme.textCategories.attributes(type: .paragraph, link: false)
+    let attributes = theme.textCategories.paragraph
     let baseColor = baseTextColor ?? attributes.color
     let linkColor = theme.linkColor
     let markerColor = theme.markerColor
@@ -1058,7 +944,7 @@ private func layoutCodeBlockV2(
     let lineInset: CGFloat = 9.0
     let cornerRadius: CGFloat = 6.0
 
-    let styleStack = context.textStyleStack(category: .paragraph)
+    let styleStack = context.textStyleStack(attributes: context.theme.textCategories.paragraph)
     styleStack.push(.fontFixed(true))
     let lineMetrics = InstantPageTextLineMetrics(styleStack: styleStack)
 
@@ -1099,12 +985,7 @@ private func layoutCodeBlockV2(
     let overheads = instantPageV2TextBoxOverheads(spans)
     let topPad = max(0.0, verticalInset - overheads.top)
     let bottomPad = max(0.0, verticalInset - overheads.bottom)
-    textItem.frame = CGRect(
-        x: lineInset,
-        y: headerHeight + topPad,
-        width: textItem.frame.width,
-        height: textItem.frame.height
-    )
+    textItem.frame.origin = CGPoint(x: lineInset, y: headerHeight + topPad)
 
     let blockHeight = headerHeight + topPad + contentSize.height + bottomPad
     let blockFrame = CGRect(x: horizontalInset, y: 0.0,
@@ -1149,14 +1030,14 @@ private func layoutPullQuoteV2(
     let availWidth = max(boundingWidth - horizontalInset * 2.0, 1.0)
     let measureWidth = max(availWidth - hPad * 2.0, 1.0)
 
-    let textStack = context.textStyleStack(category: .paragraph)
+    let textStack = context.textStyleStack(attributes: context.theme.textCategories.paragraph)
     textStack.push(.fontSize(15.0))
     textStack.push(.lineSpacingFactor(1.0))
     textStack.push(.italic)
     let textLineMetrics = InstantPageTextLineMetrics(styleStack: textStack)
     let bodySpans = instantPageText(text, styleStack: textStack)
 
-    let captionStack = context.textStyleStack(category: .caption)
+    let captionStack = context.textStyleStack(attributes: context.theme.textCategories.caption)
     captionStack.push(.textColor(context.theme.quoteAccentColor))
     captionStack.push(.linkColor(context.theme.quoteAccentColor))
     captionStack.push(.fontSize(15.0))
@@ -1209,10 +1090,11 @@ private func layoutPullQuoteV2(
     contentHeight += max(0.0, verticalInset - lastBottomOverhead)
 
     let accent = context.theme.quoteAccentColor
-    items.insert(.shape(InstantPageV2ShapeItem(
+    let pill = InstantPageColoredRect(
         frame: CGRect(x: pillX, y: 0.0, width: pillWidth, height: contentHeight),
-        kind: .roundedRect(cornerRadius: 6.0),
-        color: accent.withAlphaComponent(0.10))), at: 0)
+        color: accent.withAlphaComponent(0.10)
+    )
+    items.insert(.shape(pill, cornerRadius: 6.0), at: 0)
     let markSize = CGSize(width: 12.0, height: 10.0)
     let markInset: CGFloat = 6.0
     items.append(.pullQuoteMark(InstantPageV2PullQuoteMarkItem(
@@ -1229,7 +1111,7 @@ private func layoutPullQuoteV2(
 private func layoutBlockQuoteCaptionV2(
     _ caption: RichText, width: CGFloat, origin: CGPoint, rtl: Bool, context: LayoutContextV2
 ) -> (item: InstantPageV2LaidOutItem?, height: CGFloat, bottomOverhead: CGFloat?) {
-    let stack = context.textStyleStack(category: .caption)
+    let stack = context.textStyleStack(attributes: context.theme.textCategories.caption)
     stack.push(.textColor(context.theme.quoteAccentColor))
     stack.push(.linkColor(context.theme.quoteAccentColor))
     stack.push(.bold)
@@ -1262,8 +1144,8 @@ private enum BlockQuoteBody {
 
     var containsRTL: Bool {
         switch self {
-        case let .text(text, _): return instantPageStringContainsRTL(text.plainText)
-        case let .blocks(blocks): return instantPageStringContainsRTL(instantPageRichTextFromBlocks(blocks).plainText)
+        case let .text(text, _): return text.plainText.unicodeScalars.contains(where: instantPageRTLScalar)
+        case let .blocks(blocks): return instantPageRichTextFromBlocks(blocks).plainText.unicodeScalars.contains(where: instantPageRTLScalar)
         }
     }
 }
@@ -1274,11 +1156,11 @@ private func layoutBlockQuoteV2(
     boundingWidth: CGFloat,
     horizontalInset: CGFloat,
     context: inout LayoutContextV2,
-    reservesDisclosureSpace: Bool = false
+    disclosure: InstantPageV2QuoteDisclosure?
 ) -> [InstantPageV2LaidOutItem] {
     let rtl = body.containsRTL
     let leadingInset: CGFloat = 9.0
-    let trailingInset: CGFloat = reservesDisclosureSpace ? 26.0 : 16.0
+    let trailingInset: CGFloat = disclosure == nil ? 16.0 : 26.0
     let verticalInset: CGFloat = 6.0
     let width = max(1.0, boundingWidth - horizontalInset * 2.0 - leadingInset - trailingInset)
     let x = horizontalInset + (rtl ? trailingInset : leadingInset)
@@ -1291,7 +1173,7 @@ private func layoutBlockQuoteV2(
 
     switch body {
     case let .text(text, lineLimit):
-        let stack = context.textStyleStack(category: .paragraph)
+        let stack = context.textStyleStack(attributes: context.theme.textCategories.paragraph)
         let spans = instantPageText(text, styleStack: stack, inlineButtonMaxWidth: width)
         let overheads = instantPageV2TextBoxOverheads(spans)
         let y = max(0.0, verticalInset - overheads.top)
@@ -1334,92 +1216,57 @@ private func layoutBlockQuoteV2(
         height += verticalInset
     }
     if height > 0.0 {
+        if disclosure != nil { height = max(height, 24.0) }
         let frame = CGRect(x: horizontalInset, y: 0, width: boundingWidth - horizontalInset * 2.0, height: height)
         items.insert(.blockQuoteDecoration(.init(frame: frame, color: context.theme.quoteAccentColor,
-                                                 backgroundCornerRadius: 6, barWidth: 3, drawsIcon: true, rtl: rtl)), at: 0)
+                                                 backgroundCornerRadius: 6, barWidth: 3, drawsIcon: true, rtl: rtl, disclosure: disclosure)), at: 0)
     }
     return items
 }
 
-private func layoutCollapsibleBlockQuoteV2(
-    blocks: [InstantPageBlock],
-    caption: RichText,
-    boundingWidth: CGFloat,
-    horizontalInset: CGFloat,
-    context: inout LayoutContextV2
-) -> [InstantPageV2LaidOutItem] {
-    let index = context.detailsIndexCounter
-    context.detailsIndexCounter += 1
-    let isExpanded = context.toggledDetails.contains(index)
-    var items: [InstantPageV2LaidOutItem]
-    let disclosure = InstantPageV2QuoteDisclosure(index: index, isExpanded: isExpanded)
-    if isExpanded {
-        items = layoutBlockQuoteV2(BlockQuoteBody(blocks), caption: caption,
-                                         boundingWidth: boundingWidth, horizontalInset: horizontalInset,
-                                         context: &context, reservesDisclosureSpace: true)
-    } else {
-        context.detailsIndexCounter += detailsCountV2(in: blocks)
-        let text = instantPageRichTextFromBlocks(blocks)
-        var previewContext = context
-        previewContext.buttonsEnabled = false
-        items = layoutBlockQuoteV2(.text(text.plainText.isEmpty ? .plain("…") : text, lineLimit: 3),
-                                   caption: .empty, boundingWidth: boundingWidth, horizontalInset: horizontalInset,
-                                   context: &previewContext, reservesDisclosureSpace: true)
-    }
-    if case var .blockQuoteDecoration(quote) = items.first {
-        quote.disclosure = disclosure
-        quote.frame.size.height = max(quote.frame.height, 24.0)
-        items[0] = .blockQuoteDecoration(quote)
-    }
-    return items
-}
-
-func instantPageStringContainsRTL(_ string: String) -> Bool {
-    return string.unicodeScalars.contains {
-        switch $0.value {
-        case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x1_0800...0x1_0FFF, 0x1_E800...0x1_EFFF: true
-        default: false
-        }
+private func instantPageRTLScalar(_ scalar: Unicode.Scalar) -> Bool {
+    switch scalar.value {
+    case 0x0590...0x08FF, 0xFB1D...0xFDFF, 0xFE70...0xFEFF, 0x1_0800...0x1_0FFF, 0x1_E800...0x1_EFFF: true
+    default: false
     }
 }
 
-private func instantPageFirstStrongDirectionIsRTL(_ string: String) -> Bool? {
-    guard let scalar = string.unicodeScalars.first(where: { $0.properties.isAlphabetic }) else {
-        return nil
-    }
-    return instantPageStringContainsRTL(String(Character(scalar)))
+private func firstStrongRTL(_ text: RichText) -> Bool? {
+    text.plainText.unicodeScalars.first(where: { $0.properties.isAlphabetic }).map(instantPageRTLScalar)
 }
 
 private func instantPageFirstStrongDirectionIsRTL(in blocks: [InstantPageBlock]) -> Bool? {
-    func firstOf(_ texts: [RichText]) -> Bool? {
-        return texts.lazy.compactMap { instantPageFirstStrongDirectionIsRTL($0.plainText) }.first
-    }
     for block in blocks {
         let direction: Bool?
         switch block {
         case let .title(text), let .subtitle(text), let .header(text), let .subheader(text),
              let .paragraph(text), let .footer(text), let .kicker(text), let .thinking(text),
-             let .heading(text, _), let .preformatted(text, _), let .authorDate(text, _):
-            direction = firstOf([text])
+             let .heading(text, _), let .preformatted(text, _), let .authorDate(text, _),
+             let .relatedArticles(text, _):
+            direction = firstStrongRTL(text)
         case let .blockQuote(children, caption, _):
-            direction = instantPageFirstStrongDirectionIsRTL(in: children) ?? firstOf([caption])
+            direction = instantPageFirstStrongDirectionIsRTL(in: children) ?? firstStrongRTL(caption)
         case let .pullQuote(text, caption):
-            direction = firstOf([text, caption])
+            direction = firstStrongRTL(text) ?? firstStrongRTL(caption)
         case let .details(title, children, _):
-            direction = firstOf([title]) ?? instantPageFirstStrongDirectionIsRTL(in: children)
+            direction = firstStrongRTL(title) ?? instantPageFirstStrongDirectionIsRTL(in: children)
         case let .list(items, _):
-            direction = items.reduce(nil) { $0 ?? instantPageFirstStrongDirectionIsRTL(of: $1) }
+            direction = instantPageFirstStrongDirectionIsRTL(in: items)
         case let .cover(child):
             direction = instantPageFirstStrongDirectionIsRTL(in: [child])
         case let .table(title, rows, _, _, _):
-            direction = firstOf([title] + rows.flatMap { $0.cells.compactMap { $0.text } })
-        case let .relatedArticles(title, _):
-            direction = firstOf([title])
+            if let rtl = firstStrongRTL(title) { return rtl }
+            for row in rows {
+                for cell in row.cells {
+                    if let text = cell.text, let rtl = firstStrongRTL(text) { return rtl }
+                }
+            }
+            continue
         case let .image(_, caption, _, _, _), let .video(_, caption, _, _, _), let .audio(_, caption),
              let .document(_, caption), let .map(_, _, _, _, caption), let .webEmbed(_, _, _, caption, _, _, _):
-            direction = firstOf([caption.text, caption.credit])
+            direction = firstStrongRTL(caption.text) ?? firstStrongRTL(caption.credit)
         case let .collage(children, caption), let .slideshow(children, caption), let .postEmbed(_, _, _, _, _, children, caption):
-            direction = instantPageFirstStrongDirectionIsRTL(in: children) ?? firstOf([caption.text, caption.credit])
+            direction = instantPageFirstStrongDirectionIsRTL(in: children) ?? firstStrongRTL(caption.text) ?? firstStrongRTL(caption.credit)
         default:
             direction = nil
         }
@@ -1430,28 +1277,20 @@ private func instantPageFirstStrongDirectionIsRTL(in blocks: [InstantPageBlock])
     return nil
 }
 
-private func instantPageFirstStrongDirectionIsRTL(of item: InstantPageListItem) -> Bool? {
-    let (text, blocks, _) = item.contents
-    return instantPageFirstStrongDirectionIsRTL(text.plainText) ?? instantPageFirstStrongDirectionIsRTL(in: blocks)
-}
-
-private func instantPageV2IsList(_ block: InstantPageBlock?) -> Bool {
-    if case .list = block { true } else { false }
+private func instantPageFirstStrongDirectionIsRTL(in items: [InstantPageListItem]) -> Bool? {
+    for item in items {
+        let content = item.contents
+        if let rtl = firstStrongRTL(content.text) ?? instantPageFirstStrongDirectionIsRTL(in: content.blocks) { return rtl }
+    }
+    return nil
 }
 
 private extension InstantPageListItem {
-    var number: String? {
+    var contents: (text: RichText, blocks: [InstantPageBlock], number: String?, checked: Bool?) {
         switch self {
-        case let .text(_, number, _), let .blocks(_, number, _): return number
-        case .unknown: return nil
-        }
-    }
-
-    var contents: (RichText, [InstantPageBlock], Bool?) {
-        switch self {
-        case let .text(text, _, checked): return (text, [], checked)
-        case let .blocks(blocks, _, checked): return (.plain(""), blocks, checked)
-        case .unknown: return (.plain(""), [], nil)
+        case let .text(text, number, checked): return (text, [], number, checked)
+        case let .blocks(blocks, number, checked): return (.plain(""), blocks, number, checked)
+        case .unknown: return (.plain(""), [], nil, nil)
         }
     }
 }
@@ -1467,27 +1306,27 @@ private func layoutListV2(
     context.mediaBleed = 0.0
     defer { context.mediaBleed = outerMediaBleed }
 
-    let indexStack = context.textStyleStack(category: .paragraph)
+    let indexStack = context.textStyleStack(attributes: context.theme.textCategories.paragraph)
     let indexLineMetrics = InstantPageTextLineMetrics(styleStack: indexStack)
     let markerColumnMinimumWidth: CGFloat = 22.0
     let markerSkip: CGFloat = 8.0
     let bulletSize: CGFloat = 4.0
     let checklistMarkerSize: CGFloat = 18.0
     var markerWidth = markerColumnMinimumWidth
-    var indexLayouts: [InstantPageTextItem?] = []
+    var labels: [(text: String, width: CGFloat)?] = []
     if ordered {
         let explicitNumbers = listItems.map { item -> String? in
-            guard let number = item.number, !number.isEmpty,
+            guard let number = item.contents.number, !number.isEmpty,
                   number != markdownTaskListCheckedNumber, number != markdownTaskListUncheckedNumber else { return nil }
             return number
         }
         let hasExplicitNumbers = explicitNumbers.contains { $0 != nil }
-        indexLayouts.reserveCapacity(explicitNumbers.count)
-        var blankIndexItem: InstantPageTextItem?
+        labels.reserveCapacity(explicitNumbers.count)
+        var blankLabel: (text: String, width: CGFloat)?
         for (index, number) in explicitNumbers.enumerated() {
             let value = hasExplicitNumbers ? (number.map { "\($0)." } ?? " ") : "\(index + 1)."
-            if value == " ", let blankIndexItem {
-                indexLayouts.append(blankIndexItem)
+            if value == " ", let blankLabel {
+                labels.append(blankLabel)
                 continue
             }
             let item = layoutTextItemWithString(
@@ -1495,13 +1334,15 @@ private func layoutListV2(
                 boundingWidth: boundingWidth - horizontalInset * 2.0, offset: .zero,
                 fitToWidth: context.fitToWidth, trueLineBox: true, lineMetrics: indexLineMetrics
             ).0
-            if value == " " { blankIndexItem = item }
-            indexLayouts.append(item)
-            markerWidth = max(markerWidth, item?.lines.first?.frame.width ?? 0.0)
+            let firstWidth = item?.lines.first?.frame.width
+            let label = item.map { (text: $0.text.string, width: firstWidth ?? $0.frame.width) }
+            if value == " " { blankLabel = label }
+            labels.append(label)
+            markerWidth = max(markerWidth, firstWidth ?? 0.0)
         }
     }
 
-    let rtl = context.rtl || (listItems.reduce(nil) { $0 ?? instantPageFirstStrongDirectionIsRTL(of: $1) } ?? false)
+    let rtl = context.rtl || (instantPageFirstStrongDirectionIsRTL(in: listItems) ?? false)
     let outerRTL = context.rtl
     context.rtl = rtl
     defer { context.rtl = outerRTL }
@@ -1523,9 +1364,9 @@ private func layoutListV2(
             contentHeight += context.fitToWidth ? 4.0 : 18.0
         }
 
-        let (textValue, nestedBlocks, itemChecked) = listItem.contents
+        let (textValue, nestedBlocks, number, itemChecked) = listItem.contents
         let taskChecked: Bool?
-        switch (itemChecked, listItem.number) {
+        switch (itemChecked, number) {
         case let (checked?, _): taskChecked = checked
         case (_, markdownTaskListCheckedNumber): taskChecked = true
         case (_, markdownTaskListUncheckedNumber): taskChecked = false
@@ -1554,14 +1395,7 @@ private func layoutListV2(
                 )
                 let effectiveSubBlock = effectiveBlockV2(subBlock, items: subItems)
                 let subLocalMaxY: CGFloat = subItems.map { $0.frame.maxY }.max() ?? 0.0
-                let spacing: CGFloat
-                if previousSubBlock == nil || subLocalMaxY <= 0.0 {
-                    spacing = 0.0
-                } else if context.fitToWidth, instantPageV2IsList(previousSubBlock) || instantPageV2IsList(effectiveSubBlock) {
-                    spacing = 4.0
-                } else {
-                    spacing = spacingBetweenBlocks(upper: previousSubBlock, lower: effectiveSubBlock)
-                }
+                let spacing = subLocalMaxY <= 0.0 ? 0.0 : instantPageV2Spacing(upper: previousSubBlock, lower: effectiveSubBlock, inListItem: true)
                 let offsetY = subContentHeight + spacing
                 subContentHeight = offsetY
                 let start = blockItems.count
@@ -1614,11 +1448,10 @@ private func layoutListV2(
             marker = (.checklist(checked: checked, colors: checkboxColors),
                       rtl ? boundingWidth - horizontalInset - checklistMarkerSize : horizontalInset,
                       checklistMarkerSize, checklistMarkerSize)
-        } else if ordered, let indexItem = indexLayouts[i] {
-            let numberWidth = indexItem.lines.first?.frame.width ?? indexItem.frame.width
-            marker = (.number(indexItem.text.string),
-                      rtl ? boundingWidth - horizontalInset - markerWidth : horizontalInset + (markerWidth - numberWidth),
-                      numberWidth, 20.0)
+        } else if ordered, let label = labels[i] {
+            marker = (.number(label.text),
+                      rtl ? boundingWidth - horizontalInset - markerWidth : horizontalInset + (markerWidth - label.width),
+                      label.width, 20.0)
         } else {
             marker = (.bullet, rtl ? boundingWidth - horizontalInset - bulletInset - bulletSize : horizontalInset + bulletInset,
                       bulletSize, bulletSize)
@@ -1662,7 +1495,7 @@ private func layoutFormulaV2(
     boundingWidth: CGFloat,
     horizontalInset: CGFloat,
     context: LayoutContextV2,
-    raster: InstantPageStoredFormula? = nil
+    raster: InstantPageFormulaMedia? = nil
 ) -> [InstantPageV2LaidOutItem] {
     let textColor = context.theme.textCategories.paragraph.color
     let fontSize = context.theme.textCategories.paragraph.font.size
@@ -1674,7 +1507,7 @@ private func layoutFormulaV2(
         rendered = instantPageMathAttachment(latex: latex, fontSize: fontSize, textColor: textColor, mode: .block)
     }
     guard let attachment = rendered else {
-        return layoutStyledTextV2(.plain(latex), styleStack: context.textStyleStack(category: .paragraph),
+        return layoutStyledTextV2(.plain(latex), styleStack: context.textStyleStack(attributes: context.theme.textCategories.paragraph),
                                   boundingWidth: boundingWidth, horizontalInset: horizontalInset,
                                   context: context)
     }
@@ -1682,30 +1515,23 @@ private func layoutFormulaV2(
     let availableWidth = boundingWidth - horizontalInset * 2.0
     let renderedSize = attachment.rendered.size
 
-    if renderedSize.width > availableWidth {
-        let frame = CGRect(x: 0.0, y: 0.0, width: boundingWidth, height: renderedSize.height)
-        let item = InstantPageV2FormulaItem(
-            frame: frame,
-            attachment: attachment,
-            isScrollable: true,
-            imageFrame: CGRect(x: horizontalInset, y: 0.0,
-                               width: renderedSize.width, height: renderedSize.height),
-            scrollContentSize: CGSize(width: renderedSize.width + horizontalInset * 2.0,
-                                      height: renderedSize.height)
-        )
-        return [.formula(item)]
-    } else {
-        let frame = CGRect(x: horizontalInset, y: 0.0,
-                           width: renderedSize.width, height: renderedSize.height)
-        let item = InstantPageV2FormulaItem(
-            frame: frame,
-            attachment: attachment,
-            isScrollable: false,
-            imageFrame: CGRect(origin: .zero, size: renderedSize),
-            scrollContentSize: renderedSize
-        )
-        return [.formula(item)]
+    let scrolls = renderedSize.width > availableWidth
+    var frame = CGRect(origin: CGPoint(x: horizontalInset, y: 0.0), size: renderedSize)
+    var imageFrame = CGRect(origin: .zero, size: renderedSize)
+    var contentSize = renderedSize
+    if scrolls {
+        frame.origin.x = 0.0
+        frame.size.width = boundingWidth
+        imageFrame.origin.x = horizontalInset
+        contentSize.width += horizontalInset * 2.0
     }
+    return [.formula(InstantPageV2FormulaItem(
+        frame: frame,
+        attachment: attachment,
+        isScrollable: scrolls,
+        imageFrame: imageFrame,
+        scrollContentSize: contentSize
+    ))]
 }
 
 private let instantPageV2MaximumDepth = 16
@@ -1718,7 +1544,7 @@ private extension InstantPageBlock {
         case let .cover(block):
             return [block]
         case let .list(items, _):
-            return items.flatMap { $0.contents.1 }
+            return items.flatMap { $0.contents.blocks }
         default:
             return []
         }
@@ -1752,7 +1578,7 @@ private func layoutDetailsV2(
     let chevronReserve: CGFloat = 32.0
     let titleHorizontalInset: CGFloat = 23.0
 
-    let titleStyleStack = context.textStyleStack(category: .paragraph)
+    let titleStyleStack = context.textStyleStack(attributes: context.theme.textCategories.paragraph)
     titleStyleStack.push(.semibold)
     let titleLineMetrics = InstantPageTextLineMetrics(styleStack: titleStyleStack)
     let (titleTextItem, _, _) = context.layoutText(
@@ -1807,31 +1633,10 @@ private func layoutDetailsV2(
     return [.details(item)]
 }
 
-private let v2TableCellInsets = PlatformEdgeInsets(top: 14.0, left: 12.0, bottom: 14.0, right: 12.0)
-private let v2TableBorderWidth: CGFloat = 1.0
 private let v2TableMinimumTextWidth: Int = 84
 private let v2TableCaptionSkip: CGFloat = 6.0
 public let v2TableScrollerHeight: CGFloat = 20.0
 private let v2TableNaturalMeasureWidth: CGFloat = 65535.0
-
-private func v2TableColumnWidths(_ cellInput: inout [Int64], columnCount: Int, emptyMinimum: Int, availableWidth: Int, border: Int) -> [Int] {
-    if columnCount == 0 {
-        return []
-    }
-    cellInput[0] = Int64(columnCount)
-    cellInput[1] = Int64(emptyMinimum)
-    cellInput[2] = Int64(availableWidth)
-    cellInput[3] = Int64(border)
-    var raw = [Int64](repeating: 0, count: columnCount)
-    let status = telegram_rich_rows_column_widths(
-        0, cellInput, cellInput.count * MemoryLayout<Int64>.stride,
-        &raw, raw.count * MemoryLayout<Int64>.stride
-    )
-    guard status == TELEGRAM_RUST_DONE else {
-        return [Int](repeating: emptyMinimum, count: columnCount)
-    }
-    return raw.map(Int.init)
-}
 
 private func v2TableWidestAttachmentWidth(_ string: InstantPageText) -> CGFloat {
     var result: CGFloat = 0.0
@@ -1858,23 +1663,26 @@ private func layoutTableV2(
 ) -> [InstantPageV2LaidOutItem] {
     guard !unclampedRows.isEmpty, let placed = InstantPagePlacedTable(unclampedRows) else { return [] }
 
+    let insets = instantPageTableCellInsets
     let cellInsets = compact
-        ? PlatformEdgeInsets(top: v2TableCellInsets.top / 2.0, left: v2TableCellInsets.left / 2.0, bottom: v2TableCellInsets.bottom / 2.0, right: v2TableCellInsets.right / 2.0)
-        : v2TableCellInsets
+        ? PlatformEdgeInsets(top: insets.top / 2.0, left: insets.left / 2.0, bottom: insets.bottom / 2.0, right: insets.right / 2.0)
+        : insets
 
-    let styleStack = context.textStyleStack(category: .paragraph)
+    let styleStack = context.textStyleStack(attributes: context.theme.textCategories.paragraph)
     let lineMetrics = InstantPageTextLineMetrics(styleStack: styleStack)
 
-    let borderWidth = bordered ? v2TableBorderWidth : 0.0
+    let borderWidth = bordered ? instantPageTableBorderWidth : 0.0
     let totalCellPadding = cellInsets.left + cellInsets.right
-    let border = Int(borderWidth)
+    let border = Int64(borderWidth)
     let paddingWidth = Int(totalCellPadding)
     let spaceWidth = Int(ceil(
         instantPageText(.plain(" "), styleStack: styleStack).label.size.width
     ))
 
     let flatCells = unclampedRows.flatMap(\.cells)
-    var cellWidths: [Int64] = [0, 0, 0, 0]
+    let columnCount = placed.columnCount
+    let emptyMinimum = Int64(paddingWidth + max(spaceWidth, 1))
+    var cellWidths = [Int64(columnCount), emptyMinimum, Int64(floor(boundingWidth)), border]
     for (index, cell) in flatCells.enumerated() {
         let p = placed.cells[index]
         if let text = cell.text {
@@ -1896,23 +1704,28 @@ private func layoutTableV2(
         }
     }
 
-    let columnCount = placed.columnCount
-    let columnWidths = v2TableColumnWidths(
-        &cellWidths,
-        columnCount: columnCount,
-        emptyMinimum: paddingWidth + max(spaceWidth, 1),
-        availableWidth: Int(floor(boundingWidth)),
-        border: border
-    )
-    let finalColumnWidths = columnWidths.map { CGFloat($0 + border) }
-    let totalWidth: CGFloat = columnCount == 0 ? boundingWidth : CGFloat(columnWidths.reduce(0, +) + (columnCount + 1) * border)
+    var columnWidths = [Int64](repeating: 0, count: columnCount)
+    if columnCount > 0, telegram_rich_rows_column_widths(
+        0, cellWidths, cellWidths.count * MemoryLayout<Int64>.stride,
+        &columnWidths, columnWidths.count * MemoryLayout<Int64>.stride
+    ) != TELEGRAM_RUST_DONE {
+        columnWidths = [Int64](repeating: emptyMinimum, count: columnCount)
+    }
 
     var subLayouts: [InstantPageV2Layout?] = []
     subLayouts.reserveCapacity(flatCells.count)
-    var heights: [Double] = []
-    heights.reserveCapacity(flatCells.count)
+    var input = [1.0, Double(borderWidth), Double(columnCount)]
+    let widthsStart = input.count
+    input.reserveCapacity(input.count + columnCount + flatCells.count)
+    var total = border
+    for width in columnWidths {
+        let extent = width + border
+        total += extent
+        input.append(Double(extent))
+    }
+    let totalWidth = columnCount == 0 ? boundingWidth : CGFloat(total)
     for (index, cell) in flatCells.enumerated() {
-        let width = placed.spanWidth(finalColumnWidths, columns: placed.cells[index].columns) - borderWidth - totalCellPadding
+        let width = placed.spanWidth(input, widthsStart: widthsStart, columns: placed.cells[index].columns) - borderWidth - totalCellPadding
         let subLayout: InstantPageV2Layout?
         if let text = cell.text, width > 0.0 {
             let items = layoutStyledTextV2(text, styleStack: styleStack, boundingWidth: width,
@@ -1920,26 +1733,27 @@ private func layoutTableV2(
             let maxX = items.first?.text?.fittedMaxX ?? 0.0
             let contentWidth = context.fitToWidth ? min(width, max(0.0, ceil(maxX))) : width
             let height = max(0.0, items.first?.frame.maxY ?? 0.0)
-            subLayout = InstantPageV2Layout(contentSize: CGSize(width: contentWidth, height: height), items: items, detailsIndices: [])
+            subLayout = InstantPageV2Layout(contentSize: CGSize(width: contentWidth, height: height), items: items)
         } else {
             subLayout = nil
         }
         subLayouts.append(subLayout)
-        heights.append(subLayout.map { Double(ceil($0.contentSize.height) + cellInsets.top + cellInsets.bottom) } ?? .nan)
+        input.append(subLayout.map { Double(ceil($0.contentSize.height) + cellInsets.top + cellInsets.bottom) } ?? .nan)
     }
 
-    guard let laid = placed.layout(columnWidths: finalColumnWidths, heights: heights, borderWidth: borderWidth) else {
+    let fieldsPerCell = 5
+    guard let layout = placed.layout(input, fieldsPerCell: fieldsPerCell) else {
         return []
     }
-    let totalHeight = laid.height
+    let totalHeight = CGFloat(layout[0])
 
     var finalizedCells: [InstantPageV2TableCell] = []
-    finalizedCells.reserveCapacity(laid.frames.count)
+    finalizedCells.reserveCapacity(flatCells.count)
     let tableHeaderColor = context.theme.tableHeaderColor
-    for entry in laid.frames {
-        let i = entry.cell
+    for base in stride(from: 1, to: layout.count, by: fieldsPerCell) {
+        let i = Int(layout[base])
         let cell = flatCells[i]
-        let finalFrame = entry.frame
+        let finalFrame = CGRect(x: layout[base + 1], y: layout[base + 2], width: layout[base + 3], height: layout[base + 4])
         let height = finalFrame.height
         var subLayout = subLayouts[i]
         if var sl = subLayout {
@@ -1964,7 +1778,7 @@ private func layoutTableV2(
             }
             let delta = CGPoint(x: horizOffset, y: vertOffset)
             let translatedItems = sl.items.map { $0.offsetBy(delta) }
-            sl = InstantPageV2Layout(contentSize: sl.contentSize, items: translatedItems, detailsIndices: sl.detailsIndices)
+            sl = InstantPageV2Layout(contentSize: sl.contentSize, items: translatedItems)
             subLayout = sl
         }
         let filled = cell.header || (striped && placed.cells[i].rows.lowerBound.isMultiple(of: 2))
@@ -1977,8 +1791,8 @@ private func layoutTableV2(
 
     var horizontalLines: [CGRect] = []
     var verticalLines: [CGRect] = []
-    let lineWidth = v2TableBorderWidth
     if bordered {
+        let lineWidth = borderWidth
         for cell in finalizedCells {
             let isFirstRow = cell.frame.minY <= lineWidth / 2.0 + 0.5
             let isFirstCol = cell.frame.minX <= lineWidth / 2.0 + 0.5
@@ -1992,7 +1806,7 @@ private func layoutTableV2(
             }
         }
     }
-    let outerInset = bordered ? lineWidth : 0.0
+    let outerInset = borderWidth
     let gridContentWidth = totalWidth - outerInset
     let gridContentHeight = totalHeight - outerInset
     let outerFrame = CGRect(x: outerInset / 2.0, y: outerInset / 2.0,
@@ -2017,8 +1831,7 @@ private func layoutTableV2(
             let titleHeight = ceil(titleItem.frame.height)
             titleSubLayout = InstantPageV2Layout(
                 contentSize: CGSize(width: tableVisibleWidth, height: titleHeight),
-                items: [.text(InstantPageV2TextItem(frame: titleItem.frame, textItem: titleItem))],
-                detailsIndices: []
+                items: [.text(InstantPageV2TextItem(frame: titleItem.frame, textItem: titleItem))]
             )
             titleFrame = CGRect(x: 0.0, y: 0.0, width: tableVisibleWidth, height: titleHeight + v2TableCaptionSkip)
         }
@@ -2050,23 +1863,25 @@ private func layoutTableV2(
     return [.table(tableItem)]
 }
 
-private func layoutCaptionAndCreditV2(
-    _ caption: InstantPageCaption,
+private func appendCaptionAndCreditV2(
+    _ caption: InstantPageCaption?,
+    to items: inout [InstantPageV2LaidOutItem],
     offset: CGFloat,
     boundingWidth: CGFloat,
     horizontalInset: CGFloat,
-    context: inout LayoutContextV2
-) -> ([InstantPageV2LaidOutItem], CGFloat) {
-    var items: [InstantPageV2LaidOutItem] = []
+    context: LayoutContextV2,
+    isCover: Bool = false
+) {
+    guard let caption else { return }
     var y = offset
     var totalHeight: CGFloat = 0.0
     let width = boundingWidth - horizontalInset * 2.0
 
-    func append(_ text: RichText, category: InstantPageTextCategoryType, alignment: LoomTextAlignment, gap: CGFloat) -> Bool? {
+    func append(_ text: RichText, attributes: InstantPageTextAttributes, alignment: LoomTextAlignment, gap: CGFloat) -> Bool? {
         if case .empty = text { return nil }
         y += gap
         totalHeight += gap
-        let stack = context.textStyleStack(category: category)
+        let stack = context.textStyleStack(attributes: attributes)
         let metrics = InstantPageTextLineMetrics(styleStack: stack)
         let spans = instantPageText(text, styleStack: stack, inlineButtonMaxWidth: width)
         let (item, _, size) = context.layoutText(spans, boundingWidth: width, alignment: alignment,
@@ -2079,86 +1894,41 @@ private func layoutCaptionAndCreditV2(
         return item?.containsRTL
     }
 
-    let rtl = append(caption.text, category: .caption, alignment: .natural, gap: 7.0) ?? context.rtl
-    _ = append(caption.credit, category: .credit, alignment: rtl ? .trailing : .natural, gap: caption.text == .empty ? 7.0 : 10.0)
-    return (items, totalHeight)
-}
-
-func instantPageV2FittedMediaSize(_ naturalSize: CGSize, availableWidth: CGFloat, maxHeight: CGFloat? = nil) -> CGSize {
-    guard naturalSize.width > 0.0, naturalSize.height > 0.0 else {
-        return CGSize(width: availableWidth, height: naturalSize.height)
+    let rtl = append(caption.text, attributes: context.theme.textCategories.caption, alignment: .natural, gap: 7.0) ?? context.rtl
+    _ = append(caption.credit, attributes: context.theme.textCategories.credit, alignment: rtl ? .trailing : .natural, gap: caption.text == .empty ? 7.0 : 10.0)
+    if isCover && totalHeight > 0.0, case var .text(lastText) = items.last {
+        lastText.frame.size.height += 14.0
+        items[items.count - 1] = .text(lastText)
     }
-    let widthScale = availableWidth / naturalSize.width
-    let heightScale = maxHeight.map { $0 / naturalSize.height } ?? 1.0
-    let scale = min(1.0, widthScale, heightScale)
-    return CGSize(width: floor(naturalSize.width * scale), height: floor(naturalSize.height * scale))
-}
-
-func instantPageV2MediaOriginX(
-    horizontalInset: CGFloat,
-    availableWidth: CGFloat,
-    mediaWidth: CGFloat,
-    bleedAmount: CGFloat,
-    shrinkToContent: Bool
-) -> CGFloat {
-    if shrinkToContent && bleedAmount <= 0.0 {
-        return horizontalInset
-    }
-    return horizontalInset - bleedAmount + floor((availableWidth - mediaWidth) / 2.0)
 }
 
 private func layoutTypedMediaWithCaptionV2(
     produceItem: (CGRect, CGFloat) -> InstantPageV2LaidOutItem,
     naturalSize: CGSize,
-    caption: InstantPageCaption,
+    caption: InstantPageCaption?,
     isCover: Bool,
     cornerRadius: CGFloat,
     boundingWidth: CGFloat,
     horizontalInset: CGFloat,
     bleed: Bool = false,
     capHeight: Bool = false,
+    alignToInset: Bool = false,
     context: inout LayoutContextV2
 ) -> [InstantPageV2LaidOutItem] {
-    let columnWidth = boundingWidth - horizontalInset * 2.0
-    var bleedAmount = bleed ? context.mediaBleed : 0.0
-    var availableWidth = columnWidth + bleedAmount * 2.0
-    var scaledSize = instantPageV2FittedMediaSize(naturalSize, availableWidth: availableWidth)
-    if bleedAmount > 0.0, scaledSize.width < availableWidth - 0.5 {
-        bleedAmount = 0.0
-        availableWidth = columnWidth
-        scaledSize = instantPageV2FittedMediaSize(naturalSize, availableWidth: availableWidth)
-    }
-
-    if capHeight, scaledSize.height > min(1000.0, availableWidth) {
-        bleedAmount = 0.0
-        availableWidth = columnWidth
-        scaledSize = instantPageV2FittedMediaSize(naturalSize, availableWidth: availableWidth, maxHeight: min(1000.0, availableWidth))
-    }
-
-    let shouldCompactChatMedia = context.fitToWidth && context.unsupportedStyle != nil
-    let mediaX = instantPageV2MediaOriginX(
-        horizontalInset: horizontalInset,
-        availableWidth: availableWidth,
-        mediaWidth: scaledSize.width,
-        bleedAmount: bleedAmount,
-        shrinkToContent: shouldCompactChatMedia
+    let compact = alignToInset || (context.fitToWidth && context.unsupportedStyle != nil)
+    var input = (
+        Double(naturalSize.width), Double(naturalSize.height),
+        Double(boundingWidth - horizontalInset * 2), Double(horizontalInset),
+        Double(bleed ? context.mediaBleed : 0), capHeight ? 1.0 : 0.0,
+        compact ? 1.0 : 0.0, Double(cornerRadius)
     )
-    let mediaFrame = CGRect(x: mediaX, y: 0.0, width: scaledSize.width, height: scaledSize.height)
-    let effectiveCorner: CGFloat = bleedAmount > 0 ? 0.0 : cornerRadius
-    var result: [InstantPageV2LaidOutItem] = [produceItem(mediaFrame, effectiveCorner)]
-
-    let (captionItems, captionHeight) = layoutCaptionAndCreditV2(
-        caption, offset: scaledSize.height,
-        boundingWidth: boundingWidth, horizontalInset: horizontalInset,
-        context: &context
-    )
-    result.append(contentsOf: captionItems)
-
-    if isCover && captionHeight > 0.0, let lastIndex = result.lastIndex(where: { $0.text != nil }), case var .text(lastText) = result[lastIndex] {
-        lastText.frame.size.height += 14.0
-        result[lastIndex] = .text(lastText)
-    }
-
+    var media = (x: 0.0, width: 0.0, height: 0.0, radius: 0.0)
+    guard telegram_rich_rows_spacing(2, &input, 8 * MemoryLayout<Double>.stride,
+                                     &media, 4 * MemoryLayout<Double>.stride) == TELEGRAM_RUST_DONE else { return [] }
+    let frame = CGRect(x: media.x, y: 0, width: media.width, height: media.height)
+    var result = [produceItem(frame, CGFloat(media.radius))]
+    appendCaptionAndCreditV2(caption, to: &result, offset: CGFloat(media.height),
+                             boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: context, isCover: isCover)
     return result
 }
 
@@ -2171,22 +1941,14 @@ private func layoutMediaPlaceholderV2(
     context: inout LayoutContextV2
 ) -> [InstantPageV2LaidOutItem] {
     if context.unsupportedStyle != nil {
-        if let caption {
-            return layoutUnsupportedMediaV2(caption: caption, boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: &context)
-        }
-        return layoutUnsupportedV2(boundingWidth: boundingWidth, context: context)
+        return layoutUnsupportedV2(caption: caption, boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: context)
     }
-    let availableWidth = boundingWidth - horizontalInset * 2.0
-    let scaledSize = instantPageV2FittedMediaSize(CGSize(width: boundingWidth, height: height), availableWidth: availableWidth)
-
-    let placeholderFrame = CGRect(x: horizontalInset, y: 0.0,
-                                  width: scaledSize.width, height: scaledSize.height)
-    let (captionItems, _) = layoutCaptionAndCreditV2(
-        caption ?? .init(text: .empty, credit: .empty), offset: scaledSize.height,
-        boundingWidth: boundingWidth, horizontalInset: horizontalInset,
-        context: &context
+    return layoutTypedMediaWithCaptionV2(
+        produceItem: { .mediaPlaceholder(.init(frame: $0, cornerRadius: $1)) },
+        naturalSize: CGSize(width: boundingWidth, height: height), caption: caption, isCover: false,
+        cornerRadius: radius, boundingWidth: boundingWidth, horizontalInset: horizontalInset,
+        alignToInset: true, context: &context
     )
-    return [.mediaPlaceholder(.init(frame: placeholderFrame, cornerRadius: radius))] + captionItems
 }
 
 private struct VisualMediaBlock {
@@ -2217,13 +1979,6 @@ private struct VisualMediaBlock {
         }
     }
 
-    static func caption(for block: InstantPageBlock) -> InstantPageCaption? {
-        switch block {
-        case let .image(_, caption, _, _, _), let .video(_, caption, _, _, _): return caption
-        default: return nil
-        }
-    }
-
     var dimensions: CGSize? {
         if case let .image(image) = value {
             return largestImageRepresentation(image.representations)?.dimensions.size
@@ -2233,10 +1988,8 @@ private struct VisualMediaBlock {
     }
 
     func item(frame: CGRect, cornerRadius: CGFloat, media: InstantPageMedia) -> InstantPageV2LaidOutItem {
-        if isVideo {
-            return .mediaVideo(.init(frame: frame, cornerRadius: cornerRadius, media: media, isFile: false, spoiler: spoiler))
-        }
-        return .mediaImage(.init(frame: frame, cornerRadius: cornerRadius, media: media, spoiler: spoiler))
+        let item = InstantPageV2MediaItem(frame: frame, cornerRadius: cornerRadius, media: media, isFile: false, spoiler: spoiler)
+        return isVideo ? .mediaVideo(item) : .mediaImage(item)
     }
 }
 
@@ -2277,14 +2030,14 @@ private func layoutCollageV2(
         }
     }
     var maxY: CGFloat = 0.0
-    let items = zip(mediaBlocks, frames).map { entry, frame in
+    var items = zip(mediaBlocks, frames).map { entry, frame in
         maxY = max(maxY, frame.maxY)
         let media = context.appendMedia(entry.value, caption: entry.caption, url: entry.url)
         return entry.item(frame: frame, cornerRadius: 0.0, media: media)
     }
-    let (captionItems, _) = layoutCaptionAndCreditV2(caption, offset: maxY,
-        boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: &context)
-    return items + captionItems
+    appendCaptionAndCreditV2(caption, to: &items, offset: maxY,
+                             boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: context)
+    return items
 }
 
 private func layoutSlideshowV2(
@@ -2311,12 +2064,13 @@ private func layoutSlideshowV2(
     if height <= 0.0 { height = 240.0 }
     let frame = CGRect(x: horizontalInset - bleed, y: 0.0, width: availableWidth, height: height)
     let slideshowCorner: CGFloat = bleed > 0 ? 0.0 : 8.0
-    let (captionItems, _) = layoutCaptionAndCreditV2(caption, offset: height,
-        boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: &context)
-    return [.mediaPlaceholder(.init(frame: frame, cornerRadius: slideshowCorner, slideshowMedias: medias))] + captionItems
+    var items: [InstantPageV2LaidOutItem] = [.mediaPlaceholder(.init(frame: frame, cornerRadius: slideshowCorner, slideshowMedias: medias))]
+    appendCaptionAndCreditV2(caption, to: &items, offset: height,
+                             boundingWidth: boundingWidth, horizontalInset: horizontalInset, context: context)
+    return items
 }
 
-private func setupStyleStackV2(_ stack: InstantPageTextStyleStack, theme: InstantPageTheme, attributes: InstantPageTextAttributes) {
+public func setupInstantPageTextStyle(_ stack: InstantPageTextStyleStack, theme: InstantPageTheme, attributes: InstantPageTextAttributes) {
     stack.push(.textColor(attributes.color))
     stack.push(.markerColor(theme.markerColor))
     stack.push(.linkColor(theme.linkColor))
@@ -2332,7 +2086,4 @@ private func setupStyleStackV2(_ stack: InstantPageTextStyleStack, theme: Instan
     }
     stack.push(.fontSize(attributes.font.size))
     stack.push(.lineSpacingFactor(attributes.font.lineSpacingFactor))
-    if attributes.underline {
-        stack.push(.underline)
-    }
 }

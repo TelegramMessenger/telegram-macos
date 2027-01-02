@@ -130,18 +130,18 @@ final class LocationMapControl {
         }))
     }
     deinit { layout?.cancel(); windowWatch?.cancel(); requestDisposable.dispose(); handlerWindow?.removeAllHandlers(for: self) }
-    var view: LoomScreenView? { LoomScreenView(map.host) { self.update($0) } }
+    var view: LoomScreenView? { LoomScreenView(map.host, changed: update) }
 
     private func mapFrameChanged() {
         installHandlers(map.host.hostWindow as? HandlerWindow)
         if let pendingFocus { focus(pendingFocus) }
     }
 
-    private func update(_ slot: LoomScreenSlot) {
-        let parts = slot.name.dropFirst(Self.prefix.count).split(separator: ":").map(String.init)
+    private func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+        let parts = slot.image.dropFirst(Self.prefix.count).split(separator: ":").map(String.init)
         guard parts.count == 6, let pinY = Double(parts[4]), let style = PlatformMapStyle(rawValue: parts[2]) else { return }
         (map.style, mode, self.pinY) = (style, parts[0], pinY)
-        map.setAppearance(isDark: slot.isDark)
+        map.setAppearance(isDark: theme.isDark)
         installHandlers(map.host.hostWindow as? HandlerWindow)
     }
     private func installHandlers(_ window: HandlerWindow?) {

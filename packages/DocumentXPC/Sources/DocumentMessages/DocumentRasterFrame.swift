@@ -18,9 +18,6 @@ public struct DocumentRasterFrame {
     public let height: Int
     public let pixelOffset: Int
 
-    public var row: Int { width * pixelBits / 8 }
-    public var pixelCount: Int { row * height }
-
     private init?(_ data: Data, colorSpaces: Int) {
         guard data.count >= Self.headerSize, data.count <= Self.maximumReplyBytes, data.starts(with: Self.magic) else { return nil }
         var reader = DocumentWireReader(data: data)

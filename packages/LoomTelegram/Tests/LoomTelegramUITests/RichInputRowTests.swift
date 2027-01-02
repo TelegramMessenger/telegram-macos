@@ -19,9 +19,9 @@ final class FakeRichInput: LoomNativeTextInput {
         FakeRichInput.created += 1
     }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
-        rich = element.style.rich
-        if field.stringValue != element.style.text { field.stringValue = element.style.text }
+    func update(_ element: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+        rich = element.rich
+        if field.stringValue != element.text { field.stringValue = element.text }
     }
 
     func shake() {}
@@ -60,12 +60,12 @@ final class RichInputRowTests: XCTestCase {
     func testRichFieldCarriesEntitiesAndReportsTheirEdits() throws {
         var inputs: [FakeRichInput] = []
         let doc = try LoomCompiler.compile(Self.source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: doc, context: Self.context { inputs.append($0) }, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        let view = LoomPlatformView.openPage(document: doc, context: Self.context { inputs.append($0) }, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
         let window = makeTestWindow(showing: view)
         defer { window.close() }
         view.updateNow()
 
-        let rich = try XCTUnwrap(view.element(id: "fact"))
+        let rich = try XCTUnwrap(view.element(withId: "fact"))
         XCTAssertEqual(rich.kind, .textField)
         XCTAssertEqual(rich.style.limit, 1024)
         guard case let .record(options) = rich.style.rich else { return XCTFail("no rich options") }
@@ -74,7 +74,7 @@ final class RichInputRowTests: XCTestCase {
         XCTAssertEqual(options["play"], .string("loop"))
         XCTAssertEqual(options["linkHosts"], .list([.string("t.me")]))
         XCTAssertEqual(options["entities"], .list([.record(["type": .string("bold"), "offset": .int(0), "length": .int(5)])]))
-        XCTAssertEqual(view.element(id: "plain")?.style.rich, .null)
+        XCTAssertEqual(view.element(withId: "plain")?.style.rich, .null)
 
         XCTAssertTrue(view.focusField(id: "fact"))
         let input = try XCTUnwrap(inputs.first { $0.rich != .null })
@@ -85,7 +85,7 @@ final class RichInputRowTests: XCTestCase {
         XCTAssertEqual(view.runtime.value(of: "text"), .string("Hello there"))
         XCTAssertEqual(view.runtime.value(of: "entities"), italic)
         XCTAssertEqual(view.runtime.value(of: "log"), .list([.string("fact:Hello there:2")]))
-        guard case let .record(updated) = view.element(id: "fact")?.style.rich else { return XCTFail("no rich options") }
+        guard case let .record(updated) = view.element(withId: "fact")?.style.rich else { return XCTFail("no rich options") }
         XCTAssertEqual(updated["entities"], italic)
         XCTAssertEqual(input.field.stringValue, "Hello there")
 
@@ -98,11 +98,11 @@ final class RichInputRowTests: XCTestCase {
         let doc = try LoomCompiler.compile(Self.source, prelude: LoomPrelude.telegram)
         var context = Self.context { _ in }
         context.measureNativeControl = { _, width in CGSize(width: width, height: 16) }
-        let view = LoomView(document: doc, context: context, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        let view = LoomPlatformView.openPage(document: doc, context: context, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
         let window = makeTestWindow(showing: view)
         defer { window.close() }
         view.updateNow()
-        let rich = try XCTUnwrap(view.element(id: "fact"))
+        let rich = try XCTUnwrap(view.element(withId: "fact"))
         let content = try XCTUnwrap(rich.parent), row = try XCTUnwrap(content.parent)
         XCTAssertEqual(rich.frame, CGRect(origin: .zero, size: content.frame.size))
         XCTAssertEqual(content.frame, CGRect(x: 14, y: 12, width: 400 - 14 - 14, height: 16))
@@ -125,10 +125,10 @@ final class RichInputRowTests: XCTestCase {
         var inputs: [FakeRichInput] = []
         var context = Self.context { inputs.append($0) }
         context.measureNativeControl = { _, width in CGSize(width: width, height: 22) }
-        let view = LoomView(document: doc, context: context, frame: NSRect(x: 0, y: 0, width: 340, height: 300))
+        let view = LoomPlatformView.openPage(document: doc, context: context, frame: NSRect(x: 0, y: 0, width: 340, height: 300))
         window.contentView = view
         view.updateNow()
-        let field = try XCTUnwrap(view.element(id: "emojies"))
+        let field = try XCTUnwrap(view.element(withId: "emojies"))
         XCTAssertEqual(field.frame, CGRect(x: 14, y: 12, width: 340 - 14, height: 22))
         XCTAssertEqual(field.parent?.frame.height, 46)
         guard case let .record(options) = field.style.rich else { return XCTFail("no rich options") }
@@ -143,8 +143,8 @@ final class RichInputRowTests: XCTestCase {
         view.updateNow()
         XCTAssertEqual(view.runtime.value(of: "text"), .string("👍🥳"))
         view.setAndUpdate("level", .int(2))
-        guard case let .record(levelled) = view.element(id: "emojies")?.style.rich else { return XCTFail("no rich options") }
+        guard case let .record(levelled) = view.element(withId: "emojies")?.style.rich else { return XCTFail("no rich options") }
         XCTAssertEqual(levelled["level"], .int(2))
-        XCTAssertEqual(input.rich, view.element(id: "emojies")?.style.rich)
+        XCTAssertEqual(input.rich, view.element(withId: "emojies")?.style.rich)
     }
 }

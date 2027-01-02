@@ -72,13 +72,15 @@ test "the set name is locked while it is being saved" {
     expect(element("title").disabled)
 }
 
-test "a set name that gets no answer gives the button and the field back" {
+test "a new set name that gets no answer stays busy and is not sent again" {
     scenario("silent")
-    set(name: "Loom")
+    set(name: "Loom", renaming: false)
     handle("primary")
     advance(31000)
-    expect(!saving && !button["loading"] && !element("title").disabled && name == "Loom")
+    expect(saving && button["loading"] && element("title").disabled)
     expectCall("ui.info", count: 1)
+    handle("primary")
+    expectCall("ui.request", count: 1)
 }
 
 test "a set name saved after the limit still closes the window" {
@@ -90,14 +92,13 @@ test "a set name saved after the limit still closes the window" {
     expectCall("ui.done", args: ["Loom"], count: 1)
 }
 
-test "a late answer is left alone once the name was sent again" {
-    scenario("silent")
-    set(name: "Loom")
+test "a refused set title moves the keyboard back to the title" {
     handle("primary")
-    advance(31000)
-    set(name: "Looms")
+    expectCall("ui.shake", args: ["title"], count: 1)
+    expectCall("ui.focus", args: ["title"], count: 1)
+    set(name: padEnd("", 65, "a"))
     handle("primary")
-    advance(20000)
-    expectCall("ui.done", count: 0)
-    expect(saving)
+    expectCall("ui.shake", args: ["title"], count: 2)
+    expectCall("ui.focus", args: ["title"], count: 2)
+    expectCall("ui.request", count: 0)
 }

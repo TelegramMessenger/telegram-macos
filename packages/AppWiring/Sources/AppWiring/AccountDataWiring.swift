@@ -38,8 +38,8 @@ public extension LoomAppDataAccountHooks {
             guard let context, let screen = call.ownerScreen else { return }
             ChatListUI.createSupergroup(with: context, defaultText: title) { [weak screen, weak nav = context.bindings.rootNavigation()] id in if let screen, nav?.previousController === screen { created(id) } }
         }
-        textEntities = { text, entities in ChatTextRecords.messageEntities(text, entities) }
-        entityRecords = { entities, media in ChatTextRecords.records(entities, associatedMedia: media) }
+        textEntities = ChatTextRecords.messageEntities
+        entityRecords = ChatTextRecords.records
         linkEntities = { text, entities in
             let length = text.length
             return LoomInputRichText.displayRecords(ChatTextInputState(inputText: text, selectionRange: length ..< length, attributes: chatTextAttributes(from: TextEntitiesMessageAttribute(entities: entities))).messageTextEntities())

@@ -1,0 +1,10 @@
+component ShortcutSuggestionRow(row, on, width) {
+    HStack(spacing: 8, alignment: .center) {
+        if row.avatar { Avatar(image: row.avatar, size: 33) }
+        Text(spans: map(row.spans, (span, i) => i == 0 ? [...span, "weight": "semibold"] : span)).lineLimit(1).priority(1)
+        if row.shortcutBadge != "" {
+            Label(row.shortcutBadge, role: .badge).color("secondary").lineLimit(1)
+                .frame(width: row.shortcutBadgeWidth, height: row.shortcutBadgeHeight).background(row.badgeBackground).cornerRadius(4)
+        }
+    }.justify(.start).padding(h: 8).frame(height: row.height).fillWidth().background(on ? "highlight" : "clear")
+}

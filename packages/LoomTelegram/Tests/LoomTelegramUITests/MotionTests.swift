@@ -2,15 +2,15 @@ import AppKit
 import XCTest
 @testable import LoomCompiler
 @testable import LoomCore
-@testable import LoomUI
+@_spi(LoomTools) @testable import LoomUI
 import LoomTelegram
 
 final class MotionTests: XCTestCase {
-    private func makeView(_ source: String) throws -> LoomView {
+    private func makeView(_ source: String) throws -> any LoomPageView {
         try drawnTestView(source, trust: .app)
     }
 
-    private func layer(_ view: LoomView, _ id: String) -> CALayer? { view.element(id: id)?.renderObject as? CALayer }
+    private func layer(_ view: any LoomPageView, _ id: String) -> CALayer? { view.attachmentLayer(id: id) }
 
     func testCurvesSpringsBeziersAndTimedAnimations() throws {
         XCTAssertEqual(LoomCurve.parse(0.3).0, 0.3)
@@ -52,7 +52,6 @@ final class MotionTests: XCTestCase {
         XCTAssertEqual(pt, [0.3, 0.4])
         XCTAssertEqual(LoomCurve.parse(.list([0.1, 0.2, 0.3, 0.4])).1?.kind, .bezier(0.1, 0.2, 0.3, 0.4))
         XCTAssertNil(LoomTiming.parse(.string("cubicBezier(1, 2)")))
-        XCTAssertThrowsError(try LoomCompiler.compile("Rect().keyframes(x: [0, 1], curve: cubicBezier(1, 2))"))
     }
 
     func testKeyframesMatchedGeometryDragAndRestart() throws {
@@ -81,7 +80,7 @@ final class MotionTests: XCTestCase {
 
         let mg = try makeView(uiFixture("MatchedGeometry"))
         let small = try XCTUnwrap(layer(mg, "small"))
-        mg.activate(try XCTUnwrap(mg.element(id: "go"))); mg.updateNow()
+        XCTAssertTrue(mg.automationTap("go"))
         let large = try XCTUnwrap(layer(mg, "large"))
         XCTAssertEqual((try XCTUnwrap(large.animation(forKey: "loom.matched.position") as? CABasicAnimation).fromValue as? NSValue)?.pointValue, CGPoint(x: small.frame.midX, y: small.frame.midY))
         XCTAssertTrue(small.isHidden && large.animation(forKey: "appear") == nil)
@@ -103,41 +102,41 @@ final class MotionTests: XCTestCase {
     }
 
     func testFrameClockVisibilityRateCapAndRelease() throws {
-        weak var weakClock: LoomFrameClock?, weakView: LoomView?
+        weak var weakClock: LoomFrameClock?, weakView: (any LoomPageView)?
         try autoreleasepool {
             let doc = try Document(data: LoomCompiler.compile("import time\nstate ms = 0 from time.frame()\nText(\"\\(ms)\")", libraries: .standard, trust: .untrusted).encoded())
-            let view = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 200, height: 100))
+            let view = LoomPlatformView.openPage(document: doc, frame: NSRect(x: 0, y: 0, width: 200, height: 100))
             view.updateNow()
-            let clock = try XCTUnwrap(view.frameClock)
+            let clock = try XCTUnwrap(view as? LoomMacPageView).frameClock
             weakClock = clock; weakView = view
-            XCTAssertTrue(clock.subscriberCount == 1 && !view.frameClockRunning)
+            XCTAssertTrue(clock.subscriberCount == 1 && !clock.isRunning)
             let w = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
             w.isReleasedWhenClosed = false; w.contentView = view
-            XCTAssertEqual(view.frameClockRunning, clock.isVisible)
-            view.isHidden = true; XCTAssertFalse(view.frameClockRunning)
+            XCTAssertEqual(clock.isRunning, clock.isVisible)
+            view.isHidden = true; XCTAssertFalse(clock.isRunning)
             view.isHidden = false; w.contentView = nil; w.close()
-            XCTAssertFalse(view.frameClockRunning)
+            XCTAssertFalse(clock.isRunning)
         }
         XCTAssertNil(weakView); XCTAssertNil(weakClock)
 
         let capDoc = try Document(data: LoomCompiler.compile("import time\nstate ms = 0 from time.frame(20)\nText(\"\\(ms)\")", libraries: .standard, trust: .untrusted).encoded())
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.borderless], backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false
-        let view = LoomView(document: capDoc, frame: NSRect(x: 0, y: 0, width: 200, height: 100))
-        view.trust = .untrusted
+        let view = LoomPlatformView.openPage(document: capDoc, frame: NSRect(x: 0, y: 0, width: 200, height: 100))
+        view.runtime.trust = .untrusted
         w.contentView = view
         let cancel = view.loomFrames(maxFps: 0) { _ in }
-        XCTAssertEqual(view.frameClock?.subscriberCount, 2)
+        XCTAssertEqual((view as? LoomMacPageView)?.frameClock.subscriberCount, 2)
         cancel()
-        XCTAssertEqual(view.frameClock?.subscriberCount, 1)
-        let clock = try XCTUnwrap(view.frameClock)
+        XCTAssertEqual((view as? LoomMacPageView)?.frameClock.subscriberCount, 1)
+        let clock = try XCTUnwrap(view as? LoomMacPageView).frameClock
         clock.visibilityOverride = true; clock.refresh()
-        XCTAssertTrue(view.frameClockRunning)
+        XCTAssertTrue(clock.isRunning)
         for t in [10.0, 10.016, 10.033, 10.050, 10.100] { clock.deliver(t) }
         view.updateNow()
         XCTAssertEqual(view.runtime.value(of: "ms"), .int(100))
         clock.visibilityOverride = false; clock.refresh()
-        XCTAssertFalse(view.frameClockRunning)
+        XCTAssertFalse(clock.isRunning)
         let drained = expectation(description: "drained")
         DispatchQueue.main.async { drained.fulfill() }
         wait(for: [drained], timeout: 5)

@@ -74,14 +74,14 @@ extension ChatDrawnReactionLanding.Environment {
             },
             fly: { landing, source, target, completion in
                 guard let selected = reaction(landing), let row = item(landing.stableId), let list = list(),
-                      let view = list.loomView, view.window != nil else { return nil }
-                return ChatDrawnReactionFlight.start(list.drawnReactionIcon(for: row, value: landing.key.value), from: source, to: target, view: view,
+                      list.root.window != nil else { return nil }
+                return ChatDrawnReactionFlight.start(list.drawnReactionIcon(for: row, value: landing.key.value), from: source, to: target, view: list.root,
                                                      conceals: selected.value.count == 1, isLarge: landing.interactive.isLarge, completion: completion)
             },
             land: { landing, flew in
                 guard let selected = reaction(landing), let row = item(landing.stableId), let list = list(),
-                      let window = list.loomView?.hostWindow else { return }
-                if !landing.interactive.isLarge, let parent = list.loomView?.window?.contentView {
+                      let window = list.root.hostWindow else { return }
+                if !landing.interactive.isLarge, let parent = list.root.window?.contentView {
                     let icon = list.drawnReactionIcon(for: row, value: landing.key.value)?.backing
                     effects.playDrawnReactionCenter(selected, in: parent, started: { icon?.hide(for: ChatDrawnReactionFlight.iconSafety) }, finished: { icon?.show() })
                 }
@@ -100,15 +100,15 @@ extension ChatDrawnReactionLanding.Environment {
 
 extension ChatLoomHistoryList {
     func drawnReactionLocation(for item: HostedRowItem, value: MessageReaction.Reaction) -> ChatDrawnReactionLanding.Location {
-        guard let root = loomView, root.window != nil, let key = drawnKey(for: item) else { return .unavailable }
+        guard root.window != nil, let key = drawnKey(for: item) else { return .unavailable }
         if let rect = drawnReactionRect(for: item, value: value) { return .ready(rect) }
         if let row = realizedRowRect(key: key) { return row.intersects(root.visibleRect) ? .waiting : .unavailable }
         return root.hasPendingUpdate ? .waiting : .unavailable
     }
 
     func drawnReactionIcon(for item: HostedRowItem, value: MessageReaction.Reaction) -> (backing: LoomElementBacking, picture: () -> LoomPixelImage?)? {
-        guard let root = loomView as? LoomView, let key = drawnKey(for: item),
-              let element = realizedRowPart(key: key, id: ChatLoomDrawnReactions.iconID(value)), root.isRendered(element) else { return nil }
+        guard let key = drawnKey(for: item),
+              let element = realizedRowPart(key: key, id: ChatLoomDrawnReactions.iconID(value)) else { return nil }
         let backing = LoomElementBacking(element, in: root, withHosted: true)
         return (backing, { withExtendedLifetime(element) { backing.picture() } })
     }

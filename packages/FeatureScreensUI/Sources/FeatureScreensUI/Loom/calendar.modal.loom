@@ -41,10 +41,11 @@ state selecting = false
 state rangeAnchor = nil
 state awaitingEndpoint = false
 state clears = 0
+state clearQuestion = nil
 state start = nil
 state end = nil
 state heading = "MessageCalendar.Title"
-state selectButton = ["image": "icon.generalCheck", "label": "MessageCalendar.Select", "hidden": true]
+state selectButton = ["title": "", "hidden": true]
 state transitionDirection = ""
 state busy = ""
 
@@ -69,10 +70,12 @@ component CalendarCell(day) {
 on prepareRange() {
     if canClear() {
         busy = "preparing"
+        clearQuestion = nil
+        let requested = [peerId, start, end]
         try {
             let plan = await race(messages.prepareCalendarClear(peerId, start, end), time.sleep(saveReplyTimeout))
             if plan == true { ui.info(refusal("timeout")) }
-            emit("clearPrepared", plan == true ? nil : plan)
+            emit("clearPrepared", plan == true || requested != [peerId, start, end] ? nil : plan)
         } catch e {
             emit("clearPrepared", nil)
         }
@@ -229,25 +232,27 @@ on appear() {
         initialDate = nil
     }
     selectButton["hidden"] = !canSelectDays()
-    selectButton["image"] = selecting ? "icon.glassClose" : "icon.generalCheck"
-    selectButton["label"] = selecting ? "Modal.Cancel" : "MessageCalendar.Select"
+    selectButton["title"] = l10n(selecting ? "Modal.Cancel" : "MessageCalendar.Select")
     heading = selecting && start != nil ? l10n("MessageCalendar.DaysSelectedTitle_other", daysSelected()) : "MessageCalendar.Title"
 }
 
 on change(name) {
-    if name == "calendar" { selectButton["hidden"] = !canSelectDays() }
+    if name == "calendar" {
+        selectButton["hidden"] = !canSelectDays()
+        selectButton["title"] = l10n(selecting ? "Modal.Cancel" : "MessageCalendar.Select")
+    }
 }
 
 on rightButton() {
     if (canSelectDays() || (!showHeader && selecting)) && busy == "" {
+        clearQuestion = nil
         selecting.toggle()
         rangeAnchor = nil
         awaitingEndpoint = false
         start = nil
         end = nil
         heading = "MessageCalendar.Title"
-        selectButton["image"] = selecting ? "icon.glassClose" : "icon.generalCheck"
-        selectButton["label"] = selecting ? "Modal.Cancel" : "MessageCalendar.Select"
+        selectButton["title"] = l10n(selecting ? "Modal.Cancel" : "MessageCalendar.Select")
     }
 }
 
@@ -266,8 +271,9 @@ on step(forward) {
     }
 }
 
-on key(name) {
-    if !showHeader && name == "escape" { emit("calendarCancel") }
+on key(name, modifiers) {
+    if (!showHeader || selecting) && name == "escape" { emit("calendarCancel") }
+    else if count(modifiers ?? []) != 0 { ui.pass() }
     else if !showHeader && (name == "home" || name == "end") { emit("edge", name == "end") }
     else if !showHeader && (name == "up" || name == "pageUp") { emit("step", false) }
     else if !showHeader && (name == "down" || name == "pageDown") { emit("step", true) }
@@ -345,6 +351,7 @@ on clearPrepared(plan) {
         let text = l10n(textKey, plan.days)
         let option = plan.peerName != nil ? l10n("Chat.Message.DeleteForMeAndPerson", plan.peerName)
             : plan.canDeleteForAllMembers ? l10n("DeleteChat.DeleteGroupForAll") : ""
+        clearQuestion = ["range": [peerId, start, end], "hasOption": option != ""]
         if option != "" {
             ui.confirmOption("clearConfirmed", text, l10n("Modal.Delete"), option, label, false)
         } else {
@@ -354,11 +361,13 @@ on clearPrepared(plan) {
 }
 
 on clearConfirmed(everyone) {
-    if canClear() {
+    let question = clearQuestion
+    clearQuestion = nil
+    if canClear() && question.range == [peerId, start, end] {
         busy = "clearing"
         clears = clears + 1
         let own = clears
-        let sent = [start, end]
+        let sent = question.range
         let limit = after(saveReplyTimeout / 1000) {
             if own == clears && busy == "clearing" {
                 busy = ""
@@ -366,10 +375,10 @@ on clearConfirmed(everyone) {
             }
         }
         var reply = nil
-        try { reply = await messages.clearCalendarRange(peerId, start, end, everyone ?? false) } catch e {}
+        try { reply = await messages.clearCalendarRange(peerId, start, end, question.hasOption && everyone == true) } catch e {}
         limit.cancel()
         let result = reply ?? ["outcome": "cancelled", "count": 0]
-        if own == clears && (busy == "clearing" || busy == "" && sent == [start, end] && result.outcome != "cancelled") {
+        if own == clears && (busy == "clearing" || busy == "" && sent == [peerId, start, end] && result.outcome != "cancelled") {
             emit("clearFinished", result.outcome, result.count)
         }
     }

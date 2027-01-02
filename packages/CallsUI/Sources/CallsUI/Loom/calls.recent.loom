@@ -19,6 +19,7 @@ import scroll
 import account
 import ui
 import time
+import "telegram:refusals"
 
 state limit = 100
 state data = ["ready": false, "calls": []] from calls.recent(limit)
@@ -26,6 +27,7 @@ state conferenceLimit = nil from account.config("conference_call_size_limit")
 state width = 380
 state pending = ""
 state clearing = false
+state asking = false
 state now = 0 from time.now(60000)
 state boxMenu = ["image": "icon.chatActions", "label": "VoiceOver.Common.More"]
 
@@ -117,10 +119,18 @@ on menu(c) {
     }
 }
 on menuAction(id) { if id == "clear" { emit("clear", id) } else { emit("deleteGroup", id) } }
+async func askDeletion(question) {
+    asking = true
+    var answer = nil
+    try { answer = await ui.ask(question) } catch _ {}
+    asking = false
+    return answer
+}
+
 on deleteGroup(group) {
     let callCount = count(group.messageIds)
-    if callCount > 0 {
-        let answer = await ui.ask([
+    if callCount > 0 && !asking && !clearing {
+        let answer = await askDeletion([
             "title": l10n("RecentCalls.DeleteHeader"),
             "text": callCount == 1 ? l10n("RecentCalls.DeleteCalls") : l10nPlural("RecentCalls.DeleteCallCount", callCount),
             "ok": l10n("RecentCalls.Delete"),
@@ -135,7 +145,7 @@ on deleteGroup(group) {
 }
 on newCall() { if data.ready { calls.newConference() } }
 
-func canClear() = data.ready && !clearing && (count(data.calls) > 0 || hasOlderCalls())
+func canClear() = data.ready && !asking && !clearing && (count(data.calls) > 0 || hasOlderCalls())
 
 func clearItem() = canClear() ? [["title": l10n("RecentCalls.DeleteAll"), "id": "clear", "destructive": true, "icon": "menu_delete"]] : []
 
@@ -143,7 +153,7 @@ on boxMenu() { ui.menu("boxMenuAction", [["title": l10n("CallSettings.Title"), "
 on boxMenuAction(id) { if id == "settings" { ui.open("calls.settings") } else { emit("clear", id) } }
 on clear(id) {
     if canClear() {
-        let answer = await ui.ask([
+        let answer = await askDeletion([
             "title": l10n("RecentCalls.DeleteAll"),
             "text": l10n("RecentCalls.DeleteAll.Confirm"),
             "ok": l10n("RecentCalls.Delete"),
@@ -153,12 +163,14 @@ on clear(id) {
         ])
         if answer.ok && canClear() {
             clearing = true
-            try { await calls.clearRecent(answer.checked) } catch err { ui.toast(l10n("UnknownError")) }
+            try {
+                if await race(calls.clearRecent(answer.checked), time.sleep(saveReplyTimeout)) == true { ui.info(refusal("timeout")) }
+            } catch err { ui.toast(l10n("UnknownError")) }
             clearing = false
         }
     }
 }
-on willDisappear() { pending = ""; clearing = false; time.cancelAwaits() }
+on willDisappear() { pending = ""; asking = false; clearing = false; time.cancelAwaits() }
 on callFailed(code) {
     if code == "flood" {
         ui.toast(l10n("Login.FloodWait"))

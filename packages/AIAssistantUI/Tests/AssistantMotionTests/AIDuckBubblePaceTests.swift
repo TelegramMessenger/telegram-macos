@@ -3,17 +3,9 @@ import XCTest
 @testable import AssistantMotion
 
 final class AIDuckBubblePaceTests: XCTestCase {
-    private let bounds = CGRect(x: 0, y: 0, width: 1512, height: 945)
-    private let middle = CGPoint(x: 700, y: 400)
-
-    private func settled(_ members: [Int64] = [1, 2, 3], seconds: Double = 2) -> AIDuckBubblePhysics {
-        var physics = AIDuckBubblePhysics(duckCenter: middle, duckRadius: 26, members: members, bounds: bounds)
-        advance(&physics, seconds: seconds)
-        return physics
-    }
-
-    private func advance(_ physics: inout AIDuckBubblePhysics, seconds: Double, fps: Double = 120) {
-        for _ in 0 ..< Int(seconds * fps) { physics.advance(1 / fps) }
+    private func bubble() -> AIDuckBubblePhysics {
+        AIDuckBubblePhysics(duckCenter: CGPoint(x: 700, y: 400), duckRadius: 26, members: [-1, 2, 3],
+                            bounds: CGRect(x: 0, y: 0, width: 1512, height: 945))
     }
 
     func testSelectsRateFromCalmAndActivity() {
@@ -66,71 +58,61 @@ final class AIDuckBubblePaceTests: XCTestCase {
         XCTAssertFalse(pacer.wake())
     }
 
-    func testIdleOrbitIsCalm() {
-        XCTAssertTrue(settled().isCalm)
-    }
-
-    func testBusyCoreIsNotCalmUntilItFades() {
-        var physics = settled()
+    // The full simulation cases live in rust/assistant-motion/tests/motion.rs.
+    // Keep the Swift hand-over checks, including independent Rust objects after copying.
+    func testBubbleBridgeDecodesTheSnapshot() throws {
+        var physics = bubble()
+        XCTAssertEqual(physics.members, [-1, 2, 3])
+        XCTAssertEqual(physics.nodes.count, 40)
+        XCTAssertEqual(physics.avatarScreenPositions.count, 3)
+        XCTAssertEqual(physics.projected.x, 653.5, accuracy: 1e-6)
+        XCTAssertEqual(physics.projected.y, 400, accuracy: 1e-6)
+        XCTAssertEqual(physics.nodes[0].position.x, 668, accuracy: 1e-6)
+        XCTAssertEqual(physics.nodes[10].position.y, 414.5, accuracy: 1e-6)
+        let first = try XCTUnwrap(physics.avatars.first)
+        XCTAssertEqual(first.position.x, 6.178406, accuracy: 1e-6)
+        XCTAssertEqual(first.position.y, 4.226875, accuracy: 1e-6)
+        let screen = try XCTUnwrap(physics.avatarScreenPositions.first)
+        XCTAssertEqual(screen.x, 659.678406, accuracy: 1e-6)
+        XCTAssertEqual(screen.y, 404.226875, accuracy: 1e-6)
+        XCTAssertTrue(physics.front)
+        XCTAssertTrue(physics.isCalm)
         physics.busy = true
         XCTAssertFalse(physics.isCalm)
-        advance(&physics, seconds: 2)
-        XCTAssertFalse(physics.isCalm)
         physics.busy = false
-        advance(&physics, seconds: 0.5)
-        XCTAssertFalse(physics.isCalm)
-        advance(&physics, seconds: 3)
         XCTAssertTrue(physics.isCalm)
-    }
-
-    func testJoiningAndLeavingMembersAreNotCalm() throws {
-        var physics = settled()
-        physics.setMembers([1, 2, 3, 4])
+        physics.setMembers([-1, 2, 4])
+        XCTAssertEqual(physics.members, [-1, 2, 4])
         let joining = try XCTUnwrap(physics.avatars.first { $0.id == 4 })
-        XCTAssertEqual(joining.velocity.length, 30, accuracy: 1e-9)
+        XCTAssertEqual(joining.velocity.dx, -12.858594, accuracy: 1e-6)
+        XCTAssertEqual(joining.velocity.dy, -27.104549, accuracy: 1e-6)
+        XCTAssertTrue(try XCTUnwrap(physics.avatars.first { $0.id == 3 }).leaving)
+        XCTAssertEqual(physics.avatarScreenPositions.count, 4)
         XCTAssertFalse(physics.isCalm)
-        advance(&physics, seconds: 3)
-        XCTAssertTrue(physics.isCalm)
-        physics.setMembers([1, 2])
-        XCTAssertFalse(physics.isCalm)
-        advance(&physics, seconds: 3)
-        XCTAssertTrue(physics.isCalm)
     }
 
-    func testMovingDuckIsNotCalm() {
-        var physics = settled()
-        for step in 1 ... 30 {
-            physics.duckCenter = CGPoint(x: middle.x - CGFloat(step) * 3, y: middle.y)
-            physics.advance(1.0 / 120)
-            XCTAssertFalse(physics.isCalm)
-        }
-        physics.advance(1.0 / 120)
-        XCTAssertFalse(physics.isCalm)
-        advance(&physics, seconds: 3)
-        XCTAssertTrue(physics.isCalm)
-    }
-
-    func testReducedRateShowsTheSameSimulation() {
-        var full = settled()
+    func testBubbleBridgeCopiesKeepTheirOwnSimulation() {
+        var full = bubble()
         var slow = full
-        var compared = 0
-        for frame in 1 ... 1200 {
-            full.advance(1.0 / 120)
-            if frame % 3 == 0 {
-                slow.advance(3.0 / 120)
-                guard abs(full.time - slow.time) < 1e-9 else { continue }
-                compared += 1
-                for (a, b) in zip(full.nodes, slow.nodes) {
-                    XCTAssertEqual(a.position.x, b.position.x, accuracy: 1e-6)
-                    XCTAssertEqual(a.position.y, b.position.y, accuracy: 1e-6)
-                }
-                for (a, b) in zip(full.avatarScreenPositions, slow.avatarScreenPositions) {
-                    XCTAssertEqual(a.x, b.x, accuracy: 1e-6)
-                    XCTAssertEqual(a.y, b.y, accuracy: 1e-6)
-                }
-            }
+        for _ in 0 ..< 3 { full.advance(1.0 / 120) }
+        slow.advance(3.0 / 120)
+        XCTAssertEqual(full.time, 3.0 / 120, accuracy: 1e-9)
+        XCTAssertEqual(slow.time, full.time, accuracy: 1e-9)
+        let fullPoints = full.nodes.map(\.position) + full.avatarScreenPositions
+        let slowPoints = slow.nodes.map(\.position) + slow.avatarScreenPositions
+        XCTAssertEqual(fullPoints.count, 43)
+        XCTAssertEqual(fullPoints.count, slowPoints.count)
+        for (a, b) in zip(fullPoints, slowPoints) {
+            XCTAssertEqual(a.x, b.x, accuracy: 1e-6)
+            XCTAssertEqual(a.y, b.y, accuracy: 1e-6)
         }
-        XCTAssertGreaterThan(compared, 300)
+
+        // setMembers must also detach shared storage before changing the Rust object.
+        var edited = full
+        edited.setMembers([-1, 2, 4])
+        full.advance(1.0 / 120)
+        XCTAssertEqual(full.members, [-1, 2, 3])
+        XCTAssertEqual(edited.members, [-1, 2, 4])
     }
 
     func testEqualLengthDuckExitsContinueInTheCurrentDirection() {

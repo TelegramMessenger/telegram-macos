@@ -27,20 +27,20 @@ final class RasterSpaceTests: XCTestCase {
         return ctx.makeImage()!
     }
 
-    private func makeView(_ source: String, space: NSColorSpace? = .displayP3) throws -> LoomView {
+    private func makeView(_ source: String, space: NSColorSpace? = .displayP3) throws -> any LoomPageView {
         var theme = LoomTheme.light
         let orange = RasterSpaceTests.icon(1, 149 / 255, 0)
         let grey = RasterSpaceTests.icon(0.5, 0.5, 0.5)
         theme.images = { $0 == "icon.orange" ? orange : $0 == "icon.grey" ? grey : nil }
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), theme: theme, frame: NSRect(x: 0, y: 0, width: 400, height: 300), rendersInitially: false)
+        let view = LoomPlatformView.openPage(document: try Document(data: doc.encoded()), context: .init(theme: theme, localize: { $0 }), frame: NSRect(x: 0, y: 0, width: 400, height: 300), rendersInitially: false)
         return mountTestView(view, windows: &windows, space: space, adoptingBacking: true)
     }
 
     func testTextIsRasterisedInTheWindowColourSpace() throws {
         let view = try makeView("Screen { Text(\"Grey text\").color(.secondary) }", space: .displayP3)
         let text = try XCTUnwrap(glyphs(view).first)
-        XCTAssertTrue(view.renderSpace == CGColorSpace(name: CGColorSpace.displayP3)!)
+        XCTAssertTrue(LoomRasterSpace.of(view.window) == CGColorSpace(name: CGColorSpace.displayP3)!)
         let image = try XCTUnwrap(text.contents.map { $0 as! CGImage })
         XCTAssertEqual(image.colorSpace?.name, CGColorSpace.displayP3)
         XCTAssertEqual(image.bitsPerComponent, 8)
@@ -61,7 +61,7 @@ final class RasterSpaceTests: XCTestCase {
         let view = try makeView("Screen { Card { Row(id: \"a\") { RowIcon(name: \"icon.orange\"); RowIcon(name: \"icon.grey\"); Image(\"icon.orange\") } }; HStack { Image(\"icon.orange\") }.id(\"outside\") }", space: .displayP3)
         let images = paintLayers(view, "a") + paintLayers(view, "outside")
         let names = ["icon.orange", "icon.grey", "icon.orange", "icon.orange"]
-        XCTAssertEqual(view.renderSpace.name, CGColorSpace.displayP3)
+        XCTAssertEqual(LoomRasterSpace.of(view.window).name, CGColorSpace.displayP3)
         XCTAssertEqual(images.count, names.count)
         for (layer, name) in zip(images, names) {
             let image = try XCTUnwrap(layer.contents.map { $0 as! CGImage })
@@ -146,7 +146,7 @@ final class RasterSpaceTests: XCTestCase {
         var theme = LoomTheme.light
         theme.images = nil
         let doc = try LoomCompiler.compile("Screen { Text(\"Grey text\").color(.secondary).id(\"t\") }", prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), theme: theme, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        let view = LoomPlatformView.openPage(document: try Document(data: doc.encoded()), context: .init(theme: theme, localize: { $0 }), frame: NSRect(x: 0, y: 0, width: 400, height: 300))
         view.updateNow()
         let before = try XCTUnwrap(view.attachmentLayers(id: "t").first)
         _ = mountTestView(view, windows: &windows, sRGB: true)
@@ -202,8 +202,8 @@ final class RasterSpaceTests: XCTestCase {
             Text("Summarize unread messages and include sources, then keep going for a second line").color(.red).padding(h: 14, v: 12).fillWidth().id("text3")
         } }
         """)
-        view.setDeveloperRasterScale(2)
-        view.updateNow()
+        let page = try XCTUnwrap(view as? LoomMacPageView)
+        if page.prepareScale(.init(percent: 100, backing: 2)) { page.renderAtNewScale() }
         let texts = glyphs(view)
         XCTAssertEqual(texts.count, 4)
         let before = snapshot(view)
@@ -214,7 +214,7 @@ final class RasterSpaceTests: XCTestCase {
             XCTAssertEqual(live.contentsScale, 2)
             XCTAssertNotNil(live.contents)
             let box = try XCTUnwrap(live.box)
-            let padded = try XCTUnwrap(view.rustPage?.rect(of: "text\(index)", skipHidden: false))
+            let padded = try XCTUnwrap(view.pageRect(id: "text\(index)", skipHidden: false))
             XCTAssertLessThan(live.bounds.height, padded.height - 16)
             XCTAssertLessThanOrEqual(live.bounds.width, box.size.width + 2 * o.width + 2)
             XCTAssertEqual(live.frame, live.frame.integral)
@@ -224,19 +224,19 @@ final class RasterSpaceTests: XCTestCase {
             full.box = box
             full.color = live.color
             full.contentsScale = live.contentsScale
-            full.frame = t.convert(padded, from: view.rustPage?.snapshotPlanes?.main).insetBy(dx: -o.width, dy: -o.height)
+            full.frame = t.convert(padded, from: view.layer).insetBy(dx: -o.width, dy: -o.height)
             full.offset = CGPoint(x: at.x - full.frame.minX, y: at.y - full.frame.minY)
             t.addSublayer(full)
             references.append(full)
             live.isHidden = true
-            full.prepareContents(space: view.renderSpace)
+            full.prepareContents(space: LoomRasterSpace.of(view.window))
         }
         XCTAssertEqual(before, snapshot(view))
         references.forEach { $0.isHidden = true }
         XCTAssertNotEqual(before, snapshot(view))
     }
 
-    private func snapshot(_ view: LoomView, checking points: [(Int, Int, Int)] = []) -> Data {
+    private func snapshot(_ view: any LoomPageView, checking points: [(Int, Int, Int)] = []) -> Data {
         CATransaction.flush()
         let size = view.bounds.size
         let ctx = CGContext(data: nil, width: Int(size.width) * 2, height: Int(size.height) * 2, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!

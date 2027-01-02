@@ -107,6 +107,13 @@ final class AddonPreludeTests: XCTestCase {
         XCTAssertFalse(LoomAddonPrelude.source.contains("import "))
     }
 
+    func testOnlyThePreludeCanMarkAComposer() throws {
+        XCTAssertTrue(try compileAddon("Composer()").uses(.embedState))
+        XCTAssertFalse(try compileAddon(#"Image("composer:glass")"#).uses(.embedState))
+        XCTAssertThrowsError(try compileAddon(#"Image("composer:", marker: "composer")"#))
+        XCTAssertThrowsError(try compileAddon(#"Image("composer:").embedState("composer")"#))
+    }
+
     func testMultilineConstantsStayIntactBetweenComponents() throws {
         let source = LoomAddonPrelude.build("""
         component Screen() { content }
@@ -125,7 +132,7 @@ final class AddonPreludeTests: XCTestCase {
             let plugin = try compileAddon(source)
             XCTAssertNil(LoomSandboxViews.violation(plugin, profile: .plugin))
             XCTAssertNil(LoomPluginLibraries.declarations().violation(plugin, trust: .user))
-            XCTAssertLessThan(plugin.nodes.count, 1024)
+            XCTAssertLessThan(plugin.nodeCount, 1024)
             let widget = try LoomCompiler.compile(source, prelude: LoomAddonPrelude.source, libraries: LoomWidgetProfile.libraries, trust: .untrusted)
             XCTAssertNoThrow(try LoomWidgetProfile.validate(widget))
         }
@@ -157,7 +164,7 @@ final class AddonPreludeTests: XCTestCase {
                 let document = try LoomCompiler.compile(snippet, prelude: prelude, libraries: libraries, trust: .user, theme: vocabulary, warnings: { warnings.append("\($0)") })
                 XCTAssertNil(LoomSandboxViews.violation(document, profile: .plugin), "add-on design snippet \(index + 1)")
                 XCTAssertNil(libraries.violation(document, trust: .user), "add-on design snippet \(index + 1)")
-                XCTAssertLessThanOrEqual(document.nodes.count, 1024, "add-on design snippet \(index + 1)")
+                XCTAssertLessThanOrEqual(document.nodeCount, 1024, "add-on design snippet \(index + 1)")
             } catch {
                 XCTFail("add-on design snippet \(index + 1) does not compile: \(error)\n\(snippet)")
             }
@@ -181,7 +188,7 @@ final class AddonPreludeTests: XCTestCase {
 
     func testTheSettingsPageFitsTheNodeBudgetWithRoomToSpare() throws {
         let document = try compileAddon(Self.settings)
-        XCTAssertLessThan(document.nodes.count, 400, "\(document.nodes.count) nodes")
+        XCTAssertLessThan(document.nodeCount, 400, "\(document.nodeCount) nodes")
     }
 
     func testAddonsCompiledInTheHelperGetTheComponentsAndStaySandboxed() throws {
@@ -194,7 +201,7 @@ final class AddonPreludeTests: XCTestCase {
         XCTAssertThrowsError(try client.compilePlugin("ModalPage(height: 300) { Text(\"x\") }", sourceID: "documents/main.loom", modules: resolver))
         XCTAssertThrowsError(try client.compilePlugin("ProfileIdentityCard(firstName: \"a\", lastName: \"b\", firstId: \"f\", lastId: \"l\", id: \"p\") { }", sourceID: "documents/main.loom", modules: resolver))
         let shadowed = try client.compilePlugin("component Card { Text(\"mine\").id(\"mine\") }\nCard()", sourceID: "documents/main.loom", modules: resolver)
-        XCTAssertTrue(shadowed.nodes.contains { $0.kind == .text })
+        XCTAssertTrue(shadowed.has(.text))
         let smuggled = try LoomCompiler.compile("Header(text: \"x\")", prelude: LoomPrelude.telegram, libraries: LoomPluginLibraries.declarations(), trust: .user)
         XCTAssertNotNil(LoomSandboxViews.violation(smuggled, profile: .plugin))
     }

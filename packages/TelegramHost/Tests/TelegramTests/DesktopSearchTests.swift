@@ -2,7 +2,6 @@ import Foundation
 import XCTest
 #if os(Linux)
 import LinuxPortal
-import LinuxServices
 import LoomDesktop
 @_spi(LoomTools) import LoomUI
 import PlatformServices

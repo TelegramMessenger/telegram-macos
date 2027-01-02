@@ -26,9 +26,10 @@ state editing = false
 state visible = true
 state busy = []
 state limit = 100
+state limitQuery = ""
 state chat = nil from peers.permissions(peerId)
 state main = nil from peers.peer(peerId)
-state banned = nil from peers.banned(peerId, searching || profileMediaList == 1 ? query : "", limit)
+state banned = nil from peers.banned(peerId, memberQuery(), pageLimit())
 state timeDifference = 0 from account.timeDifference()
 state data = ["ready": false, "channel": false, "loading": true, "canBan": false, "isGroup": false, "isChannel": false, "isCommunity": false, "peers": []]
 state now = 0 from time.now(60000)
@@ -41,7 +42,9 @@ func memberRow(m) = ["id": m.peer.id, "avatar": m.peer.avatar, "title": peerInfo
 func isChannel() = chat == nil ? false : chat.isChannel
 func members() = banned == nil ? [] : banned.members
 func loadingMembers() = banned == nil ? true : banned.loading && count(banned.members) == 0
-func searchingFor() = searching || profileMediaList == 1 ? trim(query) : ""
+func memberQuery() = searching || profileMediaList == 1 ? query : ""
+func pageLimit() = memberQuery() == limitQuery ? limit : 100
+func searchingFor() = trim(memberQuery())
 func foundNobody() = searchingFor() != "" && !data.loading && count(data.peers) == 0
 func assembled() = ["ready": true, "channel": isChannel(), "loading": loadingMembers(), "canBan": isChannel() ? chat.canBan : false, "isGroup": isChannel() ? chat.isGroup : false,
     "isChannel": isChannel() ? !chat.isGroup : false, "isCommunity": main == nil ? false : main.kind == "community", "timeDifference": timeDifference, "peers": map(members(), m => memberRow(m))]
@@ -86,12 +89,16 @@ on closeDirectory() { navigate.back() }
 on key(name, modifiers, repeated) {
     if name == "search" && profileMediaList == 1 {
         ui.focus("directorySearch")
-    } else if name == "escape" && profileMediaList == 1 && query != "" {
+    } else if name == "escape" && (profileMediaList == 1 || searching) && query != "" {
         query = ""
     } else if name == "search" && canSearch() {
-        searching = !searching
-        query = ""
-        bar = barState()
+        if searching {
+            emit("focusSearch")
+        } else {
+            searching = true
+            query = ""
+            bar = barState()
+        }
     } else {
         let found = (measuresDirectory || profileMediaList == 1) && !(banned?.loading == true) ? map(filter(data.peers, p => !waiting(p.id)), "id") : []
         let hit = searchField.pressResult(name, modifiers, repeated, found, mark, query)
@@ -107,7 +114,10 @@ on key(name, modifiers, repeated) {
 }
 
 on loadMore(id) {
-    if banned != nil && banned.more && !banned.loading { limit = limit + 100 }
+    if banned != nil && banned.more && !banned.loading {
+        limit = pageLimit() + 100
+        limitQuery = memberQuery()
+    }
 }
 
 on button(id) {

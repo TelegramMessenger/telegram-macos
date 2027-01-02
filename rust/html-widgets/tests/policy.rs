@@ -1,23 +1,77 @@
 #![forbid(unsafe_code)]
 use telegram_html_widgets::{
-    Fallback, conversation::Conversation, feed::PrepareBudget, files::*, heights::*, links::*, markup, multiplayer::*,
-    policy, recovery::*, stops, values::*, wheel::*,
+    Fallback, feed::PrepareBudget, files::*, heights::*, links::*, markup, policy, recovery::*, stops, values::*,
+    wheel::*,
 };
 
 #[test]
 fn remembered_height_and_caller_order() {
     let mut h = Heights::default();
-    assert_eq!(h.prepare(12., "1|a"), Ok(Change::First));
-    assert_eq!(h.prepare(12., "1|a"), Ok(Change::None));
-    assert_eq!(h.prepare(19., "1|a"), Ok(Change::Changed));
-    h.prepare(15., "1|b").unwrap();
-    assert_eq!(h.height(1.5, None), Err(Fallback::LayoutOrder));
+    assert_eq!(h.prepare(12., "1|a"), Change::First);
+    assert_eq!(h.prepare(12., "1|a"), Change::None);
+    assert_eq!(h.prepare(19., "1|a"), Change::Changed);
+    h.prepare(15., "1|b");
+    assert_eq!(h.height(1.5, None), Ok(Some(19.)));
     assert_eq!(matching(1., None, [("1|b", &15), ("1|a", &19)]), Ok(Some(&15)));
     assert_eq!(matching(1., Some("1|a"), [("1|b", &15), ("1|a", &19)]), Ok(Some(&19)));
     h.forget();
     assert_eq!(h.expected(1., None, 200., true), Ok(12.));
     assert_eq!(key(f64::INFINITY, ""), Err(Fallback::Width));
-    assert_eq!(h.known("e\u{301}"), Err(Fallback::SwiftText));
+}
+
+#[test]
+fn an_unmeasured_bubble_uses_the_hint_or_the_web_page_height() {
+    let h = Heights::default();
+    assert_eq!(h.height(320., None), Ok(None));
+    for (hint, web_kit, height) in
+        [(0., false, 0.), (-5., false, 0.), (140., false, 140.), (140., true, 320.), (500., true, 500.)]
+    {
+        assert_eq!(h.expected(320., None, hint, web_kit), Ok(height));
+    }
+}
+
+#[test]
+fn the_shown_height_follows_the_live_theme() {
+    let sizes = Sizes::default();
+    let ask = |operation: u8, payload: &[u8]| sizes.run(&[&[operation], payload].concat());
+    let number = |x: f64| x.to_bits().to_le_bytes();
+    let prepare = |x: f64, key: &str| ask(5, &[&number(x)[..], key.as_bytes()].concat()).unwrap()[0];
+    assert_eq!(prepare(0., "320|dark"), 0);
+    assert_eq!(prepare(100., "320|dark"), 1);
+    assert_eq!(prepare(110., "320|light"), 1);
+    assert_eq!(ask(3, &number(320.9)).unwrap(), number(100.));
+    ask(2, b"320|light").unwrap();
+    assert_eq!(ask(3, &number(320.)).unwrap(), number(110.));
+    assert_eq!(ask(6, &number(100.5)).unwrap(), [0]);
+    assert_eq!(ask(6, &number(101.25)).unwrap(), [1]);
+    assert_eq!(ask(6, &number(0.)).unwrap(), [0]);
+    assert_eq!(ask(1, b"320|light").unwrap(), [1]);
+    assert_eq!(ask(3, &number(320.)).unwrap(), number(101.25));
+    assert_eq!(ask(3, &number(240.)).unwrap(), b"");
+    assert_eq!(ask(7, b"").unwrap(), b"");
+    assert_eq!(ask(1, b"320|light").unwrap(), [0]);
+    assert_eq!(ask(3, &number(f64::NAN)), None);
+    assert_eq!(ask(5, b"short"), None);
+}
+
+#[test]
+fn forgetting_keeps_the_last_height_as_an_estimate() {
+    let mut h = Heights::default();
+    assert!(h.show(100., None));
+    assert_eq!(h.height(320., None), Ok(None));
+    h.forget();
+    assert!(!h.known("320|dark"));
+    assert_eq!(h.expected(320., None, 400., true), Ok(100.));
+    assert_eq!(h.prepare(130., "320|dark"), Change::First);
+    assert_eq!(h.expected(320., None, 400., true), Ok(130.));
+    assert_eq!(h.expected(500., None, 400., true), Ok(100.));
+    h.forget();
+    assert!(h.show(140., Some("320|dark")));
+    assert_eq!(h.height(320., Some("320|dark")), Ok(Some(140.)));
+    assert!(!h.show(-20., None));
+    assert!(h.show(139., None));
+    assert_eq!(h.prepare(0.25, "240|dark"), Change::First);
+    assert_eq!(h.expected(240., None, 140., false), Ok(0.25));
 }
 
 #[test]
@@ -25,17 +79,16 @@ fn links_and_body() {
     assert_eq!(content(" \0HTTPS://a.com\n"), Ok(Some("HTTPS://a.com")));
     assert_eq!(content("https:x\ny"), Ok(None));
     assert_eq!(chat("chat:a?k=%zz"), Err(Fallback::UrlComponents));
-    let game = Game::parse("https://x/watch/g?key=abcdefghijklmnopqrstuvwx%26x%3D1%20y", "x", false).unwrap().unwrap();
-    assert_eq!(game.path(), "api/games/g/view?key=abcdefghijklmnopqrstuvwx%26x%3D1%20y");
+    assert_eq!(chat("https://example.com"), Ok(None));
+    let link = chat("chat:send?text=hello&empty").unwrap().unwrap();
+    assert_eq!(link.command, "send");
+    assert_eq!(link.params["text"], "hello");
+    assert_eq!(link.params["empty"], "");
     assert_eq!(markup::escape("a<&>\r\n"), "a&lt;&amp;&gt;\r<br>");
+    assert_eq!(markup::escape("<b>a & c</b>\nd"), "&lt;b&gt;a &amp; c&lt;/b&gt;<br>d");
+    assert_eq!(markup::escape("<\u{338}img>&\u{301}\n\u{301}"), "&lt;\u{338}img&gt;&amp;\u{301}<br>\u{301}");
     assert_eq!(markup::wrap("x", true, false, &["b"]).unwrap(), "<!doctype html><body class=\"lc-dark lc-in on-b\">x");
     assert_eq!(stops::needs_script("عربي"), Err(Fallback::SwiftText));
-    let c = Conversation::parse("--- a bare\r\nx\r\ny\r\n@on z\n---\nx\n@on z").unwrap();
-    assert_eq!(c.messages[0].html, "x\n\ny");
-    assert!(c.actions["z"].is_empty());
-    assert_eq!(player_name(" \n "), Ok("Player"));
-    assert_eq!(player_name(" 👩‍👩‍👦 "), Ok("👩‍👩‍👦"));
-    assert_eq!(player_name("aaaaaaaaaaaaaaaaaaaaaaa🏰"), Err(Fallback::SwiftText));
 }
 
 #[test]
@@ -61,16 +114,7 @@ fn flush_and_forget() {
 }
 
 #[test]
-fn pending_actions_and_restarts() {
-    let mut c = Connection::default();
-    let _ = c.receive(Reply::State);
-    assert_eq!(c.send(1, "raid", 1), Some("attack"));
-    assert_eq!(c.send(2, "reset", 2), Some("rematch"));
-    let _ = c.receive(Reply::Error(Some(2)));
-    c.failed(Failure::Load, 0.);
-    assert!(c.connected() && !c.can_retry(3.));
-    c.reset();
-    assert_eq!(c.receive(Reply::State).count(), 0);
+fn restarts() {
     let mut r = Recovery::default();
     for _ in 0..3 {
         assert_eq!(r.step(Some(stops::ENDED), false, false, 0.), Step::Restart)

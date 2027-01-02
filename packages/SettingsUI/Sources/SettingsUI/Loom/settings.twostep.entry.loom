@@ -76,7 +76,7 @@ on done() {
             if mode == "setup" { ui.publish(["settings.twostep.entry", next("email"), false, true, titleOf("email")]) } else { emit("save") }
         }
         if stage == "email" {
-            if emailValue() != "" { emit("save") } else { if mode == "setupEmail" { ui.shake("value") } else { ui.confirm("save", nil, l10n("TwoStepAuth.EmailSkipAlert"), l10n("TwoStep.AuthEmailSkip")) } }
+            if emailValue() != "" { emit("save") } else { if mode == "setupEmail" { ui.shake("value"); ui.focus("value") } else { ui.confirm("save", nil, l10n("TwoStepAuth.EmailSkipAlert"), l10n("TwoStep.AuthEmailSkip")) } }
         }
         if stage == "code" {
             if complete() { emit("save") }
@@ -91,6 +91,7 @@ on matched(same) {
     } else {
         error = l10n("TwoStepAuth.SetupPasswordConfirmFailed")
         ui.shake("value")
+        ui.focus("value")
     }
     bar = doneBar()
 }
@@ -136,6 +137,7 @@ on saved(r) {
         if r.error == "invalidEmail" || mode == "setupEmail" {
             error = refusals.refusal(r.error)
             ui.shake("value")
+            ui.focus("value")
         } else {
             ui.info(refusals.refusal(r.error))
         }
@@ -151,6 +153,7 @@ on codeConfirmed(e) {
     } else {
         error = refusals.refusal(e)
         ui.shake("value")
+        ui.focus("value")
     }
     bar = doneBar()
 }

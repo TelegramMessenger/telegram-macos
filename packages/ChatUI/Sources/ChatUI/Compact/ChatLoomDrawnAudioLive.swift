@@ -19,7 +19,6 @@ import Foundation; import Colors
 final class ChatLoomDrawnAudioLive: APDelegate {
     static let prefix = "chataudio:"
     static let tapEvent = "chatAudio", scrubEvent = "chatAudioScrub"
-    private static let owners = NSMapTable<AnyObject, ChatLoomDrawnAudioLive>.weakToWeakObjects()
 
     enum RoundDownloadProgress: Equatable {
         case absent, visible, completing(TimeInterval)
@@ -136,7 +135,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
     static func install(on list: ChatLoomHistoryList, context: any AccountContextProtocol) {
         let live = ChatLoomDrawnAudioLive(root: list.root, owner: list.drawnRows, context: context)
         list.audio = live
-        owners.setObject(live, forKey: list.drawnRows)
+        list.drawnRows.audio = live
         live.previousEmit = list.onEmit
         list.onEmit = { [weak live] name, arguments in
             guard let live else { return }
@@ -145,7 +144,7 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         live.attachPlayer()
     }
 
-    static func live(for owner: ChatLoomDrawnRows) -> ChatLoomDrawnAudioLive? { owners.object(forKey: owner) }
+    static func live(for owner: ChatLoomDrawnRows) -> ChatLoomDrawnAudioLive? { owner.audio }
 
     func draggableAttachment(key: Int, at point: CGPoint) -> (EngineRawMedia, EngineRawMessage, CGRect)? {
         guard let registration = owner?.registration(for: key), registration.families.contains(.files),
@@ -198,10 +197,8 @@ final class ChatLoomDrawnAudioLive: APDelegate {
         switch kind {
         case .music:
             signal = chatMusicFetchStatus(context: context, message: message, file: file)
-        case .round:
+        case .round, .voice, .file:
             signal = chatMessageFileStatus(context: context, messageId: message.id, file: file)
-        case .voice, .file:
-            signal = messageMediaFileStatus(context: context, messageId: message.id, fileReference: .message(message: .init(message), media: file))
         }
         let transfer = ChatLoomDrawnRichMediaStatus.fileStatus(signal, message: message, context: context,
                                                                archive: file.resource as? LocalFileArchiveMediaResource, voice: kind == .voice)
@@ -807,7 +804,7 @@ final class ChatLoomDrawnAudioImages: ChatLoomFallbackImages {
     }
 }
 
-final class ChatLoomModelPreview: LoomSlotView {
+final class ChatLoomModelPreview: LoomHostedControl {
     let preview: ChatModelPreviewView
     private weak var live: ChatLoomDrawnAudioLive?
     private let loading = MetaDisposable()
@@ -829,7 +826,7 @@ final class ChatLoomModelPreview: LoomSlotView {
 
     deinit { loading.dispose() }
 
-    override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) { show(slot.image) }
+    override func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) { show(slot.image) }
 
     private func show(_ name: String) {
         guard name != source, let row = live?.modelRow(name), let item = row.item else { return }
@@ -870,7 +867,7 @@ final class ChatLoomModelPreview: LoomSlotView {
     }
 }
 
-final class ChatLoomRoundVideoLayer: LoomSlotArtwork {
+final class ChatLoomRoundVideoLayer: LoomHostedArtwork {
     private static let live = NSMapTable<NSString, ChatLoomRoundVideoLayer>.strongToWeakObjects()
 
     static func refreshPlayback(source: String, forceTimebaseReset: Bool) {
@@ -955,7 +952,7 @@ final class ChatLoomRoundVideoLayer: LoomSlotArtwork {
         updatePlayer()
     }
 
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrange(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         let bounds = CGRect(origin: .zero, size: size)
         if thumb.layer.frame != bounds {
             thumb.layer.frame = bounds

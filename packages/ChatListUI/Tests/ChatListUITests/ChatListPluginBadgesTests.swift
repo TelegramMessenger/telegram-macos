@@ -13,12 +13,12 @@ final class ChatListPluginBadgesTests: ChatListTestCase {
 
         let badgeDocument = try LoomCompiler.compile(#"Text("Tag")"#)
         let targets: Set<String> = ["chat-2", "chat-3", "chat-10"]
-        var created: [String: LoomView] = [:]
+        var created: [String: any LoomPageView] = [:]
         var factoryCalls: [String] = []
-        func makeBadge(for key: String) -> LoomView? {
+        func makeBadge(for key: String) -> (any LoomPageView)? {
             guard targets.contains(key) else { return nil }
             factoryCalls.append(key)
-            let badge = LoomView(document: badgeDocument, frame: CGRect(x: 0, y: 0, width: 70, height: 16))
+            let badge = LoomPlatformView.openPage(document: badgeDocument, frame: CGRect(x: 0, y: 0, width: 70, height: 16))
             created[key] = badge
             return badge
         }
@@ -62,15 +62,15 @@ final class ChatListPluginBadgesTests: ChatListTestCase {
             }
         }.fillWidth().fillHeight()
         """
-        let view = LoomView(document: try LoomCompiler.compile(source), frame: CGRect(x: 0, y: 0, width: 300, height: 120))
+        let view = LoomPlatformView.openPage(document: try LoomCompiler.compile(source), frame: CGRect(x: 0, y: 0, width: 300, height: 120))
         view.updateNow()
 
         let badgeDocument = try LoomCompiler.compile(#"Text("Tag")"#)
-        var mounted: LoomView?
+        var mounted: (any LoomPageView)?
         let badges = ChatListPluginBadges()
         badges.update(in: view) { key in
             guard key == "row-2" else { return nil }
-            let badge = LoomView(document: badgeDocument, frame: CGRect(x: 0, y: 0, width: 60, height: 16))
+            let badge = LoomPlatformView.openPage(document: badgeDocument, frame: CGRect(x: 0, y: 0, width: 60, height: 16))
             mounted = badge
             return badge
         }
@@ -79,8 +79,8 @@ final class ChatListPluginBadgesTests: ChatListTestCase {
         try expectBadge(badge, on: "row-2", in: view)
     }
 
-    private func expectBadge(_ badge: LoomView, on key: String, in view: LoomView, file: StaticString = #filePath, line: UInt = #line) throws {
-        let rect = view.renderedFrame(try XCTUnwrap(view.element(id: key), file: file, line: line))
+    private func expectBadge(_ badge: any LoomPageView, on key: String, in view: any LoomPageView, file: StaticString = #filePath, line: UInt = #line) throws {
+        let rect = view.rect(of: try XCTUnwrap(view.element(withId: key), file: file, line: line))
         XCTAssertTrue(badge.superview === view, file: file, line: line)
         XCTAssertEqual(badge.frame.origin.x, rect.maxX - badge.frame.width - 12, accuracy: 0.5, file: file, line: line)
         XCTAssertEqual(badge.frame.origin.y, rect.minY + 5, accuracy: 0.5, file: file, line: line)

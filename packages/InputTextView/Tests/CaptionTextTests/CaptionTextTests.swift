@@ -58,12 +58,11 @@ final class CaptionTextTests: XCTestCase {
         XCTAssertTrue(content.spoilers.isEmpty)
     }
 
-    func testMarksKeepTheirObjectAndLeaveTheSpokenText() {
+    func testMarksKeepTheirObject() {
         let mark = Mark()
         let content = LoomCaptionContent(caption("hello  🤡  there", [("🤡", .embedded(mark)), ("🤡", .customEmoji(Emoji(1)))]))
         XCTAssertTrue(content.marks.first?.value as AnyObject === mark)
         XCTAssertEqual(content.marks.map(\.range), [NSRange(location: 7, length: 2)])
-        XCTAssertEqual(content.spokenText, "hello there")
         XCTAssertTrue(content.runs.contains { $0.embedded && $0.customEmoji })
     }
 
@@ -81,16 +80,6 @@ final class CaptionTextTests: XCTestCase {
         XCTAssertEqual(content.marks.map(\.range), [NSRange(location: 0, length: 4)])
         XCTAssertTrue(content.marks[0].value as AnyObject === first)
         XCTAssertEqual(content.runs.map(\.underline), [false, true, true, false])
-    }
-
-    func testEqualityComparesValues() {
-        func content(_ link: String, _ emoji: Emoji) -> LoomCaptionContent {
-            LoomCaptionContent(caption("link x", [("link", .link(link)), ("x", .embedded(emoji))]))
-        }
-        XCTAssertTrue(content("a", Emoji(1)).isEqual(to: content("a", Emoji(1))))
-        XCTAssertFalse(content("a", Emoji(1)).isEqual(to: content("b", Emoji(1))))
-        XCTAssertFalse(content("a", Emoji(1)).isEqual(to: content("a", Emoji(2))))
-        XCTAssertFalse(LoomCaptionContent(caption("a")).isEqual(to: LoomCaptionContent(caption("b"))))
     }
 
     func testSectionsSplitAtQuotesAndDropOneNewline() {

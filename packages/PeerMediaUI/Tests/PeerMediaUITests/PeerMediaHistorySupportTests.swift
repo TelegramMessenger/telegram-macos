@@ -65,13 +65,13 @@ final class PeerMediaHistorySupportTests: XCTestCase {
 
     func testNewerAtTopSnapsToUpperBoundUnlessHoleOrAlreadyAtTop() {
         let anchor = index(10)
-        let current = ChatHistoryLocation.Navigation(index: .message(anchor), anchorIndex: .message(anchor), count: 100, side: .lower)
+        let current = ChatHistoryLocation.Navigation(index: .message(anchor), count: 100, side: .lower)
 
         let jumped = nextLocation(.newer, from: current, at: .message(anchor), earlier: index(1)) {
             XCTFail("Should not inspect visible anchor when snapping to upperBound")
             return nil
         }
-        XCTAssertEqual(jumped, ChatHistoryLocation.Navigation(index: .upperBound, anchorIndex: .upperBound, count: 100, side: .lower))
+        XCTAssertEqual(jumped, ChatHistoryLocation.Navigation(index: .upperBound, count: 100, side: .lower))
         XCTAssertNil(nextLocation(.newer, from: current, at: .message(anchor), earlier: index(1), hole: true) { anchor })
         XCTAssertNil(nextLocation(.newer, from: current, earlier: index(1)) { anchor })
     }
@@ -79,10 +79,10 @@ final class PeerMediaHistorySupportTests: XCTestCase {
     func testOlderAndNewerAnchorPagingAndDuplicateLocationGuard() {
         let earlier = index(5)
         let anchor = index(20)
-        let initial = ChatHistoryLocation.Navigation(index: .upperBound, anchorIndex: .upperBound, count: 100, side: .upper)
+        let initial = ChatHistoryLocation.Navigation(index: .upperBound, count: 100, side: .upper)
 
         XCTAssertNil(nextLocation(.older, from: initial) { anchor })
-        let expected = ChatHistoryLocation.Navigation(index: .message(anchor), anchorIndex: .message(anchor), count: 100, side: .lower)
+        let expected = ChatHistoryLocation.Navigation(index: .message(anchor), count: 100, side: .lower)
         XCTAssertEqual(nextLocation(.older, from: initial, earlier: earlier) { anchor }, expected)
         XCTAssertNil(nextLocation(.older, from: expected, earlier: earlier) { anchor })
 
@@ -94,7 +94,7 @@ final class PeerMediaHistorySupportTests: XCTestCase {
 
     func testPhotosLibraryNewerAtTopSnapsToUpperBoundLocation() {
         let anchor = index(10)
-        let current = ChatHistoryLocation.Navigation(index: .message(anchor), anchorIndex: .message(anchor), count: 80, side: .lower)
+        let current = ChatHistoryLocation.Navigation(index: .message(anchor), count: 80, side: .lower)
 
         func newer(from location: ChatHistoryLocation) -> ChatHistoryLocation? {
             PeerMediaHistorySupport.nextLocation(
@@ -111,9 +111,9 @@ final class PeerMediaHistorySupportTests: XCTestCase {
         }
 
         let jumped = newer(from: current)
-        XCTAssertEqual(jumped, .Navigation(index: .upperBound, anchorIndex: .upperBound, count: 80, side: .lower))
+        XCTAssertEqual(jumped, .Navigation(index: .upperBound, count: 80, side: .lower))
         if let jumped {
-            XCTAssertTrue(PeerMediaHistorySupport.isLocationAtUpperBound(jumped))
+            XCTAssertTrue(jumped.isAtUpperBound)
             XCTAssertNil(newer(from: jumped))
         }
     }

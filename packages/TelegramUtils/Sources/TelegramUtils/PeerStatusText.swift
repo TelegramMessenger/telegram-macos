@@ -108,7 +108,7 @@ private func peerStatusLine(peer: EngineRawPeer?, presence: TelegramUserPresence
     }
     if let group = peer as? TelegramGroup {
         let now = nowTimestamp()
-        let onlineCount = participantPresences.filter { if case .online = relativeUserPresenceStatus($0, timeDifference: timeDifference(), relativeTo: now) { true } else { false } }.count
+        let onlineCount = participantPresences.filter { readUserPresence($0, timeDifference: timeDifference(), relativeTo: now).isOnline }.count
         let count = group.participantCount
         return memberStatus(L.peer.statusMember(count).replacingOccurrences(of: "\(count)", with: count.formattedWithSeparator), onlineCount: onlineCount)
     }

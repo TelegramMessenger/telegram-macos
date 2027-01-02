@@ -33,7 +33,7 @@ struct LoomPluginUpdateIndex: Codable {
     static let byteLimit = 256 * 1024
     static let entryLimit = 256
 
-    static func entries(_ data: Data, feed: LoomPluginUpdateFeed) throws -> [String: Entry] {
+    static func entries(_ data: Data, feed: LoomPluginUpdateFeed) throws -> [String: LoomPluginUpdateOffer] {
         guard data.count <= byteLimit else { throw LoomPluginError.budget("The update feed is over 256 KiB") }
         let index: LoomPluginUpdateIndex
         do {
@@ -43,15 +43,17 @@ struct LoomPluginUpdateIndex: Codable {
         } catch {
             throw LoomPluginError.invalid("The update feed isn't a valid index.json")
         }
-        guard index.format == 1, index.plugins.count <= entryLimit,
-              Set(index.plugins.map(\.id)).count == index.plugins.count,
-              index.plugins.allSatisfy({ entry in
-                  LoomPluginRepository.validID(entry.id) && LoomPluginManifest.sha256Hex(entry.sha256) &&
-                  (1...LoomPluginBudget.engine(entry.minimumEngineVersion).packageBytes).contains(entry.size) && feed.packageURL(entry.url) != nil
-              }) else {
-            throw LoomPluginError.invalid("The update feed has an invalid entry")
+        let invalid = LoomPluginError.invalid("The update feed has an invalid entry")
+        guard index.format == 1, index.plugins.count <= entryLimit else { throw invalid }
+        var offers: [String: LoomPluginUpdateOffer] = [:]
+        offers.reserveCapacity(index.plugins.count)
+        for entry in index.plugins {
+            guard offers[entry.id] == nil, LoomPluginRepository.validID(entry.id), LoomPluginManifest.sha256Hex(entry.sha256),
+                  (1...LoomPluginBudget.engine(entry.minimumEngineVersion).packageBytes).contains(entry.size),
+                  let url = feed.packageURL(entry.url) else { throw invalid }
+            offers[entry.id] = LoomPluginUpdateOffer(version: entry.version, minimumEngineVersion: entry.minimumEngineVersion, origin: .feed(entry, url))
         }
-        return Dictionary(uniqueKeysWithValues: index.plugins.map { ($0.id, $0) })
+        return offers
     }
 }
 
@@ -107,7 +109,7 @@ enum LoomPluginUpdateChannel: Equatable {
 
 struct LoomPluginUpdateOffer {
     enum Origin {
-        case feed(LoomPluginUpdateIndex.Entry, LoomPluginUpdateFeed)
+        case feed(LoomPluginUpdateIndex.Entry, URL)
         case catalog(LoomPluginRepository.Entry)
     }
 
@@ -415,9 +417,7 @@ public final class LoomPluginUpdater {
         switch channel {
         case let .feed(feed):
             transfer(feed.url, limit: LoomPluginUpdateIndex.byteLimit, timeout: Self.feedTimeout, completion: decodeTransfer(completion) { data in
-                try LoomPluginUpdateIndex.entries(data, feed: feed).mapValues {
-                    LoomPluginUpdateOffer(version: $0.version, minimumEngineVersion: $0.minimumEngineVersion, origin: .feed($0, feed))
-                }
+                try LoomPluginUpdateIndex.entries(data, feed: feed)
             })
         case .catalog:
             guard let catalog else { completion(.failure(LoomPluginError.unavailable("The plugin catalog is unavailable"))); return }
@@ -432,10 +432,7 @@ public final class LoomPluginUpdater {
 
     private func download(_ offer: LoomPluginUpdateOffer, signer: String, completion: @escaping (Result<LoomPluginPackage, Error>) -> Void) {
         switch offer.origin {
-        case let .feed(entry, feed):
-            guard let url = feed.packageURL(entry.url) else {
-                completion(.failure(LoomPluginError.invalid("The update's url isn't a release asset of the plugin's repository"))); return
-            }
+        case let .feed(entry, url):
             transfer(url, limit: entry.size, timeout: Self.packageTimeout, completion: decodeTransfer(completion) { [verifier, compile, importModel] data in
                 try Self.verifiedPackage(data, entry: entry, signer: signer, verifier: verifier, compile: compile, importModel: importModel)
             })

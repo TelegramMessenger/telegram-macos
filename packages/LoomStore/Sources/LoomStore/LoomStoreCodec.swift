@@ -19,13 +19,9 @@ public enum LoomStoreCodec {
     }
 
     public static func encode(_ value: Value, limit: Int = Int.max) -> Data? {
-        try? encodeChecked(value, limit: limit).get()
-    }
-
-    public static func encodeChecked(_ value: Value, limit: Int) -> Result<Data, LoomStoreError> {
         var writer = Writer(limit: limit)
-        guard writer.value(value, depth: 0) else { return .failure(writer.error) }
-        return .success(writer.out)
+        guard writer.value(value, depth: 0) else { return nil }
+        return writer.out
     }
 
     public static func decode(_ data: Data) -> Value? {

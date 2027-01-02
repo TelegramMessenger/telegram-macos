@@ -1,3 +1,16 @@
+test "Send As refreshes the picture when the current channel leaves and returns to the list" {
+    handle("sendAsPanel", args: [["current": "12", "peers": [["id": "11", "title": "Me"], ["id": "12", "title": "Team"]], "side": 34], 1])
+    expect(last(s.items).avatar == "peer:12")
+    handle("sendAsPanel", args: [["current": "12", "peers": [["id": "11", "title": "Me"]], "side": 34], 2])
+    expect(s.label == "Send As" && last(s.items).avatar == "")
+    handle("sendAsPanel", args: [["current": "12", "peers": [["id": "11", "title": "Me"], ["id": "12", "title": "Team"]], "side": 34, "animated": true], 3])
+    expect(s.label == "Send As, Team" && last(s.items).avatar == "peer:12")
+    handle("sendAsPanel", args: [["current": "12", "peers": [["id": "12", "title": "Renamed"]], "side": 34, "animated": true], 4])
+    expect(s.label == "Send As, Renamed" && s.key == 3)
+    advance(400)
+    expect(count(s.items) == 1 && last(s.items).avatar == "peer:12")
+}
+
 test "The standalone Send As button keeps the 28-point avatar centered in its 40-point slot" {
     handle("update", args: [["w": 40, "h": 40, "label": "Send as Sample Channel", "interactiveStandalone": true, "items": [
         ["key": 1, "avatar": "avatar:sample", "side": 28, "scale": 1]

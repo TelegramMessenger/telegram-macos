@@ -76,7 +76,7 @@ extension ChatServiceContent {
                     "author": author, "incoming": .bool(isIncoming),
                     "title": .string(unique.title), "number": .int(Int(unique.number))
                 ]) {
-                    setThemeData = .init(text: caption, gift: unique)
+                    actionText = caption
                 }
             case let .emoticon(emoji):
                 append(ChatServicePresentation.resolve("theme", ["byAccount": byAccount, "author": author, "emoji": .string(emoji)])) { _, range in
@@ -90,17 +90,16 @@ extension ChatServiceContent {
             let text = ChatServicePresentation.resolve("suggestedPhoto", [
                 "author": author, "byAccount": byAccount, "peer": .string(peerName), "hasImage": .bool(image != nil)
             ])
-            if let image {
-                suggestPhotoData = .init(text: ChatServicePresentation.plain(text) ?? "", isIncoming: !byAccount.isTruthy, image: image)
+            if image != nil {
+                actionText = ChatServicePresentation.plain(text) ?? ""
             } else {
                 append(text)
             }
-        case let .setChatWallpaper(wallpaper, forBoth):
+        case let .setChatWallpaper(_, forBoth):
             let peerName = message.peers[message.id.peerId]?.compactDisplayTitle ?? ""
             append(ChatServicePresentation.resolve("wallpaper", [
                 "author": author, "byAccount": byAccount, "same": .bool(false), "forBoth": .bool(forBoth), "peer": .string(peerName)
             ]))
-            wallpaperData = .init(wallpaper: wallpaper.uiWallpaper(nil), isIncoming: !byAccount.isTruthy, installed: entry.additionalData.cachedData?.wallpaper)
         case .setSameChatWallpaper:
             append(ChatServicePresentation.resolve("wallpaper", [
                 "author": author, "byAccount": byAccount, "same": .bool(true), "forBoth": .bool(false)

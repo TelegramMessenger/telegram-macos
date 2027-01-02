@@ -13,5 +13,5 @@ public func showSaveModal(for window: PlatformWindow, context: any AccountContex
             closeNotice?()
         }
     }) as? LoomScreenController else { return }
-    closeNotice = controller.presentNotice("notice", for: window)
+    closeNotice = LoomAlertsBackend.present(controller, element: "notice", for: window)
 }

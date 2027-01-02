@@ -40,7 +40,8 @@ public final class LoomWidgetSession {
 
     private var lastAsk: TimeInterval = -.infinity
     private var requesting = false
-    public private(set) var view: LoomView?
+    private var page: LoomApplicationPage?
+    public var view: (any LoomPageView)? { page?.platformView }
 
     public init(document: Document, state: [String: Value], theme: LoomTheme, locale: String, canRequest: Bool,
                 ask: @escaping (String) -> Void, request: @escaping Request,
@@ -55,22 +56,27 @@ public final class LoomWidgetSession {
         self.now = now
     }
 
-    public func makeView(width: CGFloat) -> LoomView {
+    public func makeView(width: CGFloat) -> any LoomPageView {
         if let view { return view }
         let slots = Set(document.state.map(\.name))
         let initialState = pendingState.filter { slots.contains($0.key) }
-        let view = Self.makeView(document: document, state: initialState, theme: theme, locale: locale,
+        let page = Self.makePage(document: document, state: initialState, theme: theme, locale: locale,
                                  frame: NSRect(x: 0, y: 0, width: width, height: Self.minimumHeight))
-        view.onEmit = { [weak self] name, args in
-            self?.handle(name, args)
-        }
-        self.view = view
+        page.onEvent = { [weak self] in self?.handle($0, $1) }
+        self.page = page
         pendingState = [:]
-        view.updateNow()
-        return view
+        return page.platformView
     }
 
-    public static func makeView(document: Document, state: [String: Value], theme: LoomTheme, locale: String, frame: NSRect) -> LoomView {
+    public static func makePage(document: Document, state: [String: Value], theme: LoomTheme, locale: String, frame: NSRect) -> LoomApplicationPage {
+        let page = LoomApplicationPage(id: "widget", document: document, context: context(theme, locale), initialState: state, frame: frame, trust: .untrusted)
+        page.platformView.routesKeys = true
+        page.platformView.setPlaybackActive(false)
+        page.platformView.updateNow()
+        return page
+    }
+
+    static func context(_ theme: LoomTheme, _ locale: String) -> LoomUIContext {
         #if canImport(AppKit) && !LOOM_PORTABLE
         Loom2D.install()
         Loom3D.install()
@@ -86,10 +92,7 @@ public final class LoomWidgetSession {
         ui.maximumElements = LoomWidgetProfile.maximumElements
         ui.virtualizesLists = false
         LoomSandboxNatives.installed.apply(to: &ui)
-        let view = LoomView(document: document, context: ui, initialState: state, frame: frame, trust: .untrusted, startsSources: false)
-        view.routesKeys = true
-        view.setPlaybackActive(false)
-        return view
+        return ui
     }
 
     func handle(_ name: String, _ args: [Value]) {

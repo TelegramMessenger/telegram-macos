@@ -13,15 +13,17 @@ pub fn mask(pixels: &[u8], width: usize, height: usize, row: usize, radius: f64)
         return Some(vec![0; size]);
     }
     let solid = levels();
-    let alpha: Vec<u8> = pixels
-        .chunks_exact(row)
-        .flat_map(|pixels| pixels[..line].chunks_exact(PIXEL))
-        .map(|pixel| solid[usize::from(pixel[ALPHA])])
-        .collect();
+    let mut alpha = vec![0; width * height];
+    for (dst, src) in alpha.chunks_exact_mut(width).zip(pixels.chunks_exact(row)) {
+        for (out, pixel) in dst.iter_mut().zip(src[..line].as_chunks::<PIXEL>().0) {
+            *out = solid[usize::from(pixel[ALPHA])];
+        }
+    }
+    let eroded = eroded(alpha, width, height, radius);
     let mut result = vec![0; size];
-    for (pixels, alpha) in result.chunks_exact_mut(row).zip(eroded(alpha, width, height, radius).chunks_exact(width)) {
-        for (pixel, alpha) in pixels.chunks_exact_mut(PIXEL).zip(alpha) {
-            pixel[ALPHA] = *alpha;
+    for (pixels, alpha) in result.chunks_exact_mut(row).zip(eroded.chunks_exact(width)) {
+        for (pixel, &alpha) in pixels[..line].as_chunks_mut::<PIXEL>().0.iter_mut().zip(alpha) {
+            *pixel = [0, 0, 0, alpha];
         }
     }
     Some(result)
@@ -40,37 +42,136 @@ pub fn eroded(mut values: Vec<u8>, width: usize, height: usize, radius: f64) -> 
         return lowest;
     }
     let inside = reach * width..(height - reach) * width;
+    let inside_len = inside.len();
     lowest[inside.clone()].fill(u8::MAX);
+    let mut scratch = vec![0; values.len()];
     let mut reached = 0;
-    for down in (0..=reach).rev() {
+    let r2 = radius * radius;
+    let mut down = reach + 1;
+    while down > 0 {
+        down -= 1;
         let down_f = down as f64;
-        let span = (radius * radius - down_f * down_f).max(0.0).sqrt() as usize;
+        let span = (r2 - down_f * down_f).max(0.0).sqrt() as usize;
         while reached < span {
             let step = (span - reached).min(2 * reached + 1);
-            values = narrowed(&values, width, step);
+            narrowed_into(&values, &mut scratch, width, step);
+            std::mem::swap(&mut values, &mut scratch);
             reached += step;
         }
-        let above = &values[inside.start - down * width..];
-        let below = &values[inside.start + down * width..];
-        for (lowest, (above, below)) in lowest[inside.clone()].iter_mut().zip(above.iter().zip(below)) {
-            *lowest = (*lowest).min(*above).min(*below);
+        let mut group_end = down;
+        while group_end > 0 {
+            let next_f = (group_end - 1) as f64;
+            if (r2 - next_f * next_f).max(0.0).sqrt() as usize != span {
+                break;
+            }
+            group_end -= 1;
         }
+        let out = &mut lowest[inside.clone()];
+        let mut remaining = down - group_end + 1;
+        let mut d = down;
+        while remaining >= 2 {
+            let d1 = d - 1;
+            let a0 = &values[inside.start - d * width..][..inside_len];
+            let b0 = &values[inside.start + d * width..][..inside_len];
+            let a1 = &values[inside.start - d1 * width..][..inside_len];
+            let b1 = &values[inside.start + d1 * width..][..inside_len];
+            for i in 0..inside_len {
+                out[i] = out[i].min(a0[i]).min(b0[i]).min(a1[i]).min(b1[i]);
+            }
+            remaining -= 2;
+            d = d.saturating_sub(2);
+        }
+        if remaining == 1 {
+            let a = &values[inside.start - d * width..][..inside_len];
+            let b = &values[inside.start + d * width..][..inside_len];
+            for i in 0..inside_len {
+                out[i] = out[i].min(a[i]).min(b[i]);
+            }
+        }
+        down = group_end;
     }
     lowest
 }
 
-fn narrowed(values: &[u8], width: usize, step: usize) -> Vec<u8> {
-    let mut result = vec![0; values.len()];
-    for (result, values) in result.chunks_exact_mut(width).zip(values.chunks_exact(width)) {
-        let sides = values.iter().zip(&values[step * 2..]);
-        for (result, (middle, (left, right))) in result[step..].iter_mut().zip(values[step..].iter().zip(sides)) {
-            *result = *middle.min(left).min(right);
+fn narrowed_into(values: &[u8], result: &mut [u8], width: usize, step: usize) {
+    let span = width - step * 2;
+    for (out_row, in_row) in result.chunks_exact_mut(width).zip(values.chunks_exact(width)) {
+        out_row[..step].fill(0);
+        out_row[width - step..].fill(0);
+        let left = &in_row[..span];
+        let mid = &in_row[step..step + span];
+        let right = &in_row[step * 2..];
+        for (out, ((&l, &m), &r)) in out_row[step..step + span].iter_mut().zip(left.iter().zip(mid).zip(right)) {
+            *out = m.min(l).min(r);
         }
     }
-    result
 }
 
 fn levels() -> [u8; 256] {
     let scale = 8.0 / (1.0 - THRESHOLD);
     std::array::from_fn(|value| (((value as f64 / 255.0 - THRESHOLD) * scale).clamp(0.0, 1.0) * 255.0).round() as u8)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{eroded, levels, mask};
+
+    #[test]
+    fn scratch_buffer_and_span_grouping_match_disc_minimum() {
+        let mut seed = 17u64;
+        let mut next = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 40) as u8
+        };
+        for &(width, height, radius) in &[
+            (21usize, 19usize, 1.0),
+            (25, 25, 3.0),
+            (37, 33, 5.5),
+            (49, 45, 10.2),
+            (63, 57, 15.0),
+        ] {
+            let values: Vec<u8> = (0..width * height).map(|_| next()).collect();
+            let actual = eroded(values.clone(), width, height, radius);
+            let reach = radius as isize;
+            for y in 0..height {
+                for x in 0..width {
+                    let mut best = u8::MAX;
+                    for dy in -reach..=reach {
+                        for dx in -reach..=reach {
+                            if (dx * dx + dy * dy) as f64 <= radius * radius {
+                                let nx = x.wrapping_add_signed(dx);
+                                let ny = y.wrapping_add_signed(dy);
+                                best = best.min(if nx < width && ny < height { values[ny * width + nx] } else { 0 });
+                            }
+                        }
+                    }
+                    assert_eq!(actual[y * width + x], best, "{width}x{height} r={radius} at ({x},{y})");
+                }
+            }
+        }
+        let lut = levels();
+        let (width, height, row) = (19, 17, 19 * 4 + 8);
+        let mut pixels = vec![99u8; row * height];
+        for y in 0..height {
+            for x in 0..width {
+                pixels[y * row + x * 4 + 3] = next();
+            }
+        }
+        let expected_alpha = eroded(
+            (0..height)
+                .flat_map(|y| (0..width).map(move |x| (x, y)))
+                .map(|(x, y)| lut[usize::from(pixels[y * row + x * 4 + 3])])
+                .collect(),
+            width,
+            height,
+            4.2,
+        );
+        let actual = mask(&pixels, width, height, row, 4.2).unwrap();
+        for y in 0..height {
+            for x in 0..width {
+                assert_eq!(&actual[y * row + x * 4..][..4], &[0, 0, 0, expected_alpha[y * width + x]]);
+            }
+            assert!(actual[y * row + width * 4..(y + 1) * row].iter().all(|&b| b == 0));
+        }
+    }
 }

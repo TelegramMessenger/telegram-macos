@@ -27,7 +27,7 @@ final class CanvasFacadeTests: AppKitTestCase {
         let eOrder = makeEditor([simpleTable("t0"), para("a", "Alpha"), simpleTable("t1"), simpleTable("t2"), para("b", "Beta")])
         XCTAssertEqual(eOrder.document.blocks.count, 5)
         eOrder.canvas.selectedGlobalRange = (eOrder.canvas.boxes[1].textStart + 2, eOrder.canvas.boxes[1].textStart + 2)
-        eOrder.canvas.insertNewline(nil)
+        eOrder.canvas.insertNewline()
         XCTAssertEqual(eOrder.document.blocks.count, 6)
         eOrder.canvas.selectedGlobalRange = (eOrder.canvas.boxes[2].textStart, eOrder.canvas.boxes[2].textStart)
         eOrder.canvas.performDeleteBackward()
@@ -60,8 +60,8 @@ final class CanvasFacadeTests: AppKitTestCase {
         guard case .paragraph(let p2)? = e.document.blocks.first else { return XCTFail() }
         XCTAssertTrue(p2.runs.allSatisfy { !$0.attributes.bold })
 
-        e.canvas.selectedGlobalRange = (e.canvas.documentSizeValue, e.canvas.documentSizeValue)
-        e.canvas.insertNewline(nil); e.view.layoutSubtreeIfNeeded()
+        e.canvas.selectedGlobalRange = (e.canvas.documentSize, e.canvas.documentSize)
+        e.canvas.insertNewline(); e.view.layoutSubtreeIfNeeded()
         XCTAssertGreaterThan(e.canvas.frame.height, h0)
 
         e.insertMediaBlock(kind: "image", mediaID: "img")

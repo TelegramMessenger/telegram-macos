@@ -5,6 +5,20 @@ import XCTest
 @testable import InAppSettings
 
 final class SettingsEqualityTests: XCTestCase {
+    func testUnreadStyleKeepsItsStoredValuesAndFallback() throws {
+        let data = try JSONEncoder().encode(InAppNotificationSettings.defaultSettings)
+        var stored = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        for code in [0, 1, 2] {
+            stored["tds"] = code
+            let bytes = try JSONSerialization.data(withJSONObject: stored)
+            let settings = try JSONDecoder().decode(InAppNotificationSettings.self, from: bytes)
+            XCTAssertEqual(settings.totalUnreadCountDisplayStyle, code == 1 ? .raw : .filtered)
+            let encoded = try JSONEncoder().encode(settings)
+            let updated = try XCTUnwrap(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+            XCTAssertEqual(updated["tds"] as? Int, code == 1 ? 1 : 0)
+        }
+    }
+
     func testCallSettingsKeepTheirStoredForm() throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys

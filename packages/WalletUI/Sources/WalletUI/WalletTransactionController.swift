@@ -2,6 +2,7 @@ import ChatCore
 import TelegramCore
 import TelegramUtils
 import WalletContext
+import WalletRules
 
 @available(macOS 10.15, *)
 public enum WalletTransactionSubject {
@@ -17,13 +18,13 @@ public enum WalletTransactionSubject {
             if let pendingPresentationId, candidate.presentationId == pendingPresentationId {
                 return true
             }
-            if let pendingTransactionId, walletTransactionHashMatches(candidate.transactionHash, pendingTransactionId) {
+            if let pendingTransactionId, walletTransactionHashesMatch(candidate.transactionHash, pendingTransactionId) {
                 return true
             }
             guard !data.transactionId.isEmpty else {
                 return false
             }
-            return candidate.id == data.transactionId || walletTransactionHashMatches(candidate.transactionHash, data.transactionId) || (isLogicalTimeId && candidate.logicalTime == data.transactionId)
+            return candidate.id == data.transactionId || walletTransactionHashesMatch(candidate.transactionHash, data.transactionId) || (isLogicalTimeId && candidate.logicalTime == data.transactionId)
         }) {
             self = .transaction(current)
             return
@@ -51,9 +52,4 @@ public enum WalletTransactionSubject {
             status: pendingId == nil ? .completed : .pending
         ))
     }
-}
-
-public enum WalletTransactionOrigin {
-    case wallet
-    case chat
 }

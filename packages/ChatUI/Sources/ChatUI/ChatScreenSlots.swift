@@ -35,7 +35,7 @@ final class ChatScreenSlots {
     }
 
     private var attachedThrough = 0
-    private weak var rootView: LoomView?
+    private weak var rootView: (any LoomPageView)?
     private var members: [ChatScreenSlot: [Member]] = [:]
     private var mounted = 0
     private var published: Value = .null
@@ -124,16 +124,18 @@ final class ChatScreenSlots {
         published = value
         if let rootView {
             Platform.current.compositor.batch(animated: false) {
-                _ = rootView.handle("slots", [value])
+                rootView.dispatch("slots", [value])
                 rootView.updateNow()
             }
         }
         attachedThrough = mounted
     }
 
-    func ensure(in loom: LoomView) {
+    func ensure(in loom: any LoomPageView) {
         rootView = loom
-        loom.nativesFollowPaintOrder = true
+        #if !os(macOS) || LOOM_PORTABLE
+        (loom as? LoomView)?.nativesFollowPaintOrder = true
+        #endif
         if members.values.contains(where: { $0.contains { $0.order <= attachedThrough && $0.control.view.superview == nil } }) {
             prune()
             sync()

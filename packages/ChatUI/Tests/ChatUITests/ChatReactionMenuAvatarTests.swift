@@ -17,7 +17,7 @@ import XCTest
 @testable import ChatUI
 
 private extension LoomPlatformView {
-    func descendant<T: LoomPlatformView>(of type: T.Type) -> T? {
+    func descendant<T>(of type: T.Type) -> T? {
         self as? T ?? subviews.lazy.compactMap { $0.descendant(of: type) }.first
     }
 }
@@ -26,7 +26,7 @@ extension ChatHistoryMediaModeTests {
     private func measuredWidth(_ menu: LoomMenuHost) throws -> CGFloat {
         let document = try XCTUnwrap(LoomMenuDocument.document)
         let entries = LoomAppMenu(menu: menu).entries(menu).map(\.data)
-        return LoomMenuLayout.measure(LoomView(document: document, initialState: ["items": .list(entries)]), maxHeight: 600, screenHeight: 900).width
+        return LoomMenuLayout.measure(LoomPlatformView.openPage(document: document, initialState: ["items": .list(entries)]), maxHeight: 600, screenHeight: 900).width
     }
 
     private func waitUntil(_ description: String, _ done: @escaping () -> Bool) {
@@ -154,7 +154,7 @@ extension ChatHistoryMediaModeTests {
         LoomAppMenu(menu: menu).show(event: window.mouseEvent(.rightMouseDown, at: NSPoint(x: 100, y: 180)), view: anchor)
         XCTAssertTrue(menu.isShown)
         #if canImport(AppKit)
-        let content = try XCTUnwrap((LoomAppMenu.activeWindow as? NSWindow)?.contentView?.descendant(of: LoomView.self))
+        let content = try XCTUnwrap((LoomAppMenu.activeWindow as? NSWindow)?.contentView?.descendant(of: (any LoomPageView).self))
         XCTAssertTrue(content.accessibilityChildren()?.contains { ($0 as? NSAccessibilityElement)?.accessibilityLabel()?.contains("Forum") == true } == true)
         #else
         let content = try XCTUnwrap(window.root.descendant(of: LoomView.self))
@@ -176,13 +176,12 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testLetterPhotosBesideMessagesTakeTheColorsOfANewTheme() throws {
-        let previous = theme, group = try resizeConversation(id: 774, title: "Photos"), message = group.message(1, incoming: true, text: "Hi"), images = ChatLoomDrawnChromeAvatars()
-        addTeardownBlock { telegramUpdateTheme(previous, animated: false) }
+        let group = try resizeConversation(id: 774, title: "Photos"), message = group.message(1, incoming: true, text: "Hi"), images = ChatLoomDrawnChromeAvatars()
         let name = ChatLoomDrawnChromeAvatars.name(group.friend, message: message)
         images.register([(peer: group.friend, message: message, name: name, frame: .zero)], account: group.interaction.context.account)
         var pictures: [[UInt8]] = [], request: LoomImageRequest?
         for (count, palette) in [dayClassicPalette, nightAccentPalette].enumerated() {
-            telegramUpdateTheme(generateTheme(palette: palette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: previous.wallpaper, liquidGlass: false), animated: false)
+            showTheme(palette, bubbled: true)
             request = request ?? images.loadImage(name, size: CGSize(width: 36, height: 36), scale: 1) { image, _ in image.map { pictures.append(ChatDecorationProbe.pixels($0)) } }
             waitUntil("a photo in the new colors") { pictures.count > count }
         }

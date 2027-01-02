@@ -1,77 +1,150 @@
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::sync::Mutex;
-use telegram_sound::{Captions, Levels, Pages, Rate, packets, stored_samples, waveform};
+use telegram_sound::{Capture, Captions, Message, packets, stored_samples, voice_packets};
 
-type KeptPages = Mutex<Pages>;
-type KeptRate = Mutex<(Rate, Vec<i16>)>;
-type KeptLevels = Mutex<(Levels, Vec<i16>)>;
+type KeptPages = Mutex<(Message, Vec<u8>)>;
+type KeptLevels = Mutex<Capture>;
 type KeptCaptions = Mutex<Captions>;
+
+fn read_u32(rest: &mut &[u8]) -> Option<u32> {
+    let (head, tail) = rest.split_first_chunk::<4>()?;
+    *rest = tail;
+    Some(u32::from_le_bytes(*head))
+}
+
+fn read_f64(rest: &mut &[u8]) -> Option<f64> {
+    let (head, tail) = rest.split_first_chunk::<8>()?;
+    *rest = tail;
+    Some(f64::from_le_bytes(*head))
+}
 
 fn pages_open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
     let make = || match id {
-        0 => Some(Pages::new(u32::from_le_bytes(input.try_into().ok()?))),
+        0 => {
+            let (head, rest) = input.split_first_chunk::<6>()?;
+            let serial = u32::from_le_bytes(head[0..4].try_into().ok()?);
+            let lookahead = u16::from_le_bytes(head[4..6].try_into().ok()?);
+            let version = std::str::from_utf8(rest).ok()?;
+            let mut initial = Vec::new();
+            let message = Message::new(serial, lookahead, version, &mut initial);
+            Some((message, initial))
+        }
         _ => input
             .is_empty()
-            .then(|| find::<KeptPages>(id)?.lock().ok().map(|pages| pages.clone()))
+            .then(|| find::<KeptPages>(id)?.lock().ok().map(|state| (state.0.clone(), Vec::new())))
             .flatten(),
     };
     keep(|_| 0, || make().map(Mutex::new))
 }
 
-fn pages_add(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let Some((head, packet)) = input.split_first_chunk::<9>() else {
-        return false;
-    };
-    let Ok(place) = <&mut [u8; 24]>::try_from(output) else {
-        return false;
-    };
-    let Some(kept) = find::<KeptPages>(id) else {
-        return false;
-    };
-    let Ok(mut pages) = kept.lock() else {
-        return false;
-    };
-    let position = i64::from_le_bytes(head[..8].try_into().unwrap());
-    pages.add(packet, position, head[8] != 0);
-    place[0..8].copy_from_slice(&pages.position().to_le_bytes());
-    place[8..16].copy_from_slice(&i64::from(pages.is_empty()).to_le_bytes());
-    place[16..24].copy_from_slice(&i64::from(pages.is_full()).to_le_bytes());
-    true
-}
-
 fn pages_next(id: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
-        if !input.is_empty() {
-            return None;
-        }
         let kept = find::<KeptPages>(id)?;
-        let mut pages = kept.lock().ok()?;
-        let mut out = Vec::new();
-        if pages.is_empty() {
-            return Some(out);
+        let mut state = kept.lock().ok()?;
+        let (message, initial) = &mut *state;
+        let Some((&op, mut rest)) = input.split_first() else {
+            return Some(std::mem::take(initial));
+        };
+        match op {
+            1 => {
+                let mut out = Vec::with_capacity(8 + rest.len());
+                out.extend_from_slice(&[0; 8]);
+                if !message.take_frames(rest, &mut out) {
+                    return None;
+                }
+                out[0..8].copy_from_slice(&message.duration().to_le_bytes());
+                Some(out)
+            }
+            2 => {
+                let (&flags, tail) = rest.split_first()?;
+                rest = tail;
+                let count = usize::try_from(read_u32(&mut rest)?).ok()?;
+                let mut ogg = Vec::new();
+                let mut ok = true;
+                for _ in 0..count {
+                    let size = usize::try_from(read_u32(&mut rest)?).ok()?;
+                    let (packet, next) = rest.split_at_checked(size)?;
+                    rest = next;
+                    if ok && !message.push_packet(Some(packet), &mut ogg) {
+                        ok = false;
+                    }
+                }
+                if !rest.is_empty() {
+                    return None;
+                }
+                if ok && flags & 1 != 0 {
+                    ok = message.push_packet(None, &mut ogg);
+                }
+                if ok && flags & 2 != 0 {
+                    ok = message.complete_finish(&mut ogg);
+                }
+                let mut out = Vec::with_capacity(9 + ogg.len());
+                out.push(u8::from(ok));
+                out.extend_from_slice(&message.duration().to_le_bytes());
+                out.extend_from_slice(&ogg);
+                Some(out)
+            }
+            3 if rest.is_empty() => {
+                if message.is_failed() {
+                    return None;
+                }
+                let mut out = Vec::new();
+                if message.is_open() {
+                    message.flush(&mut out);
+                }
+                Some(out)
+            }
+            4 if rest.is_empty() => {
+                let mut out = Vec::new();
+                match message.take_finish_frames(&mut out) {
+                    None => Some(vec![0]),
+                    Some(true) => Some(vec![1]),
+                    Some(false) => {
+                        let mut reply = Vec::with_capacity(1 + out.len());
+                        reply.push(2);
+                        reply.extend_from_slice(&out);
+                        Some(reply)
+                    }
+                }
+            }
+            5 if rest.is_empty() => Some(vec![u8::from(message.is_open()), u8::from(message.is_finished())]),
+            _ => None,
         }
-        pages.next(&mut out);
-        out.extend_from_slice(&pages.position().to_le_bytes());
-        let flags = u8::from(pages.is_empty()) | (u8::from(pages.is_full()) << 1);
-        out.push(flags);
-        Some(out)
     })
 }
 
-fn read_packets(_: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let (list, end) = packets(input)?;
-        let total = 16usize
-            .checked_add(list.len().checked_mul(8)?)?
-            .checked_add(list.iter().try_fold(0usize, |sum, packet| sum.checked_add(packet.len()))?)?;
-        let mut out = Vec::with_capacity(total);
-        out.extend_from_slice(&end.to_le_bytes());
-        out.extend_from_slice(&(list.len() as u64).to_le_bytes());
-        for packet in &list {
-            out.extend_from_slice(&(packet.len() as u64).to_le_bytes());
-            out.extend_from_slice(packet);
+fn read_packets(mode: u64, input: &[u8]) -> LoomBridgeAnswer {
+    bytes(|| match mode {
+        0 => {
+            let (list, end) = packets(input)?;
+            let total = 16usize
+                .checked_add(list.len().checked_mul(8)?)?
+                .checked_add(list.iter().try_fold(0usize, |sum, packet| sum.checked_add(packet.len()))?)?;
+            let mut out = Vec::with_capacity(total);
+            out.extend_from_slice(&end.to_le_bytes());
+            out.extend_from_slice(&(list.len() as u64).to_le_bytes());
+            for packet in &list {
+                out.extend_from_slice(&(packet.len() as u64).to_le_bytes());
+                out.extend_from_slice(packet);
+            }
+            Some(out)
         }
-        Some(out)
+        1 => {
+            let (skipped, left, list) = voice_packets(input)?;
+            let total = 16usize
+                .checked_add(list.len().checked_mul(4)?)?
+                .checked_add(list.iter().try_fold(0usize, |sum, packet| sum.checked_add(packet.len()))?)?;
+            let mut out = Vec::with_capacity(total);
+            out.extend_from_slice(&(u32::try_from(skipped).ok()?).to_le_bytes());
+            out.extend_from_slice(&(left as u64).to_le_bytes());
+            out.extend_from_slice(&(u32::try_from(list.len()).ok()?).to_le_bytes());
+            for packet in &list {
+                out.extend_from_slice(&(u32::try_from(packet.len()).ok()?).to_le_bytes());
+                out.extend_from_slice(packet);
+            }
+            Some(out)
+        }
+        _ => None,
     })
 }
 
@@ -83,175 +156,100 @@ fn stored(_: u64, input: &[u8], output: &mut [u8]) -> bool {
     true
 }
 
-fn rate_open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
-    let make = || match id {
-        0 => Rate::new(i64::from_le_bytes(input.try_into().ok()?)),
-        _ => input
-            .is_empty()
-            .then(|| find::<KeptRate>(id)?.lock().ok().map(|state| state.0.clone()))
-            .flatten(),
-    };
-    keep(|_| 0, || make().map(|rate| Mutex::new((rate, Vec::<i16>::new()))))
-}
-
-fn rate_room(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let Ok(place) = <&mut [u8; 8]>::try_from(output) else {
-        return false;
-    };
-    let Some(kept) = find::<KeptRate>(id) else {
-        return false;
-    };
-    let Ok(state) = kept.lock() else {
-        return false;
-    };
-    *place = (state.0.room(input) as u64).to_le_bytes();
-    true
-}
-
-fn rate_convert(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    if output.len() < 8 {
-        return false;
-    }
-    let Some(kept) = find::<KeptRate>(id) else {
-        return false;
-    };
-    let Ok(mut state) = kept.lock() else {
-        return false;
-    };
-    let (rate, scratch) = &mut *state;
-    let needed = rate.room(input);
-    let body_len = output.len() - 8;
-    if body_len / 2 < needed {
-        return false;
-    }
-    if scratch.len() < needed {
-        scratch.resize(needed, 0);
-    }
-    let Some(written) = rate.convert(input, &mut scratch[..needed]) else {
-        return false;
-    };
-    let (body, tail) = output.split_at_mut(body_len);
-    for (dst, &sample) in body.as_chunks_mut::<2>().0.iter_mut().zip(&scratch[..written]) {
-        *dst = sample.to_le_bytes();
-    }
-    tail.copy_from_slice(&(written as u64).to_le_bytes());
-    true
-}
-
-fn rate_finish(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    if !input.is_empty() {
-        return false;
-    }
-    let Ok(place) = <&mut [u8; 8]>::try_from(output) else {
-        return false;
-    };
-    let Some(kept) = find::<KeptRate>(id) else {
-        return false;
-    };
-    let Ok(mut state) = kept.lock() else {
-        return false;
-    };
-    let (samples, count) = state.0.finish();
-    place[0..2].copy_from_slice(&samples[0].to_le_bytes());
-    place[2..4].copy_from_slice(&samples[1].to_le_bytes());
-    place[4..6].copy_from_slice(&samples[2].to_le_bytes());
-    place[6..8].copy_from_slice(&(count as u16).to_le_bytes());
-    true
-}
-
 fn levels_open(id: u64, input: &[u8]) -> LoomBridgeAnswer {
     let make = || match id {
-        0 => input.is_empty().then(Levels::default),
+        0 => input.is_empty().then(Capture::default),
         _ => input
             .is_empty()
-            .then(|| find::<KeptLevels>(id)?.lock().ok().map(|state| state.0.clone()))
+            .then(|| find::<KeptLevels>(id)?.lock().ok().map(|state| state.clone()))
             .flatten(),
     };
-    keep(|_| 0, || make().map(|levels| Mutex::new((levels, Vec::<i16>::new()))))
-}
-
-fn levels_add(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    if output.len() < 16 {
-        return false;
-    }
-    let Some(kept) = find::<KeptLevels>(id) else {
-        return false;
-    };
-    let Ok(mut state) = kept.lock() else {
-        return false;
-    };
-    let (levels, scratch) = &mut *state;
-    let pairs = input.as_chunks::<2>().0;
-    let body_len = output.len() - 16;
-    let (body, tail) = output.split_at_mut(body_len);
-    let slots = body.as_chunks_mut::<4>().0;
-    if slots.len() < pairs.len().div_ceil(1200) {
-        return false;
-    }
-    scratch.clear();
-    scratch.extend(pairs.iter().map(|&bytes| i16::from_le_bytes(bytes)));
-    let mut reported = 0usize;
-    levels.add(scratch, |level| {
-        slots[reported] = level.to_le_bytes();
-        reported += 1;
-    });
-    tail[..8].copy_from_slice(&(levels.peak_count() as u64).to_le_bytes());
-    tail[8..16].copy_from_slice(&(reported as u64).to_le_bytes());
-    true
-}
-
-fn levels_trim(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let Ok(range) = <&[u8; 16]>::try_from(input) else {
-        return false;
-    };
-    let Ok(place) = <&mut [u8; 8]>::try_from(output) else {
-        return false;
-    };
-    let Some(kept) = find::<KeptLevels>(id) else {
-        return false;
-    };
-    let Ok(mut state) = kept.lock() else {
-        return false;
-    };
-    let start = f64::from_le_bytes(range[..8].try_into().unwrap());
-    let end = f64::from_le_bytes(range[8..16].try_into().unwrap());
-    state.0.trim(start, end);
-    *place = (state.0.peak_count() as u64).to_le_bytes();
-    true
+    keep(|_| 0, || make().map(Mutex::new))
 }
 
 fn levels_peaks(id: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
-        if !input.is_empty() {
-            return None;
-        }
         let kept = find::<KeptLevels>(id)?;
-        let state = kept.lock().ok()?;
-        let peaks = state.0.peaks();
-        let mut out = Vec::with_capacity(peaks.len().checked_mul(2)?);
-        for &sample in peaks {
-            out.extend_from_slice(&sample.to_le_bytes());
+        let mut capture = kept.lock().ok()?;
+        let Some((&op, mut rest)) = input.split_first() else {
+            let peaks = capture.peaks();
+            let mut out = Vec::with_capacity(peaks.len().checked_mul(2)?);
+            for &sample in peaks {
+                out.extend_from_slice(&sample.to_le_bytes());
+            }
+            return Some(out);
+        };
+        let mut out = Vec::new();
+        match op {
+            0 => capture.set_rate(i64::from_le_bytes(rest.try_into().ok()?)),
+            1 => capture.receive(rest, &mut out),
+            2 => capture.consume(rest, &mut out),
+            3 if rest.is_empty() => capture.finish_rate(&mut out),
+            4 if rest.is_empty() => out = capture.tap_tail(),
+            5 if rest.is_empty() => out = capture.held().to_vec(),
+            6 if rest.is_empty() => capture.clear_pending(),
+            7 if rest.is_empty() => capture.clear_rate(),
+            8 if rest.is_empty() => capture.reset_levels(),
+            9 => capture.meter(rest, |_| {}),
+            10 => {
+                let (&paused, tail) = rest.split_first()?;
+                rest = tail;
+                let timestamp = read_f64(&mut rest)?;
+                let (levels, report) = capture.meter_and_throttle(rest, timestamp, paused != 0);
+                out.reserve(1 + levels.len() * 4);
+                out.push(u8::from(report));
+                for level in levels {
+                    out.extend_from_slice(&level.to_le_bytes());
+                }
+            }
+            11 => {
+                let (&paused, tail) = rest.split_first()?;
+                rest = tail;
+                let lower = read_f64(&mut rest)?;
+                let upper = read_f64(&mut rest)?;
+                let duration = read_f64(&mut rest)?;
+                if !rest.is_empty() {
+                    return None;
+                }
+                out.push(Capture::plan_trim(paused != 0, lower, upper, duration));
+            }
+            12 => {
+                let lower = read_f64(&mut rest)?;
+                let upper = read_f64(&mut rest)?;
+                let duration = read_f64(&mut rest)?;
+                if !rest.is_empty() {
+                    return None;
+                }
+                capture.trim_range(lower, upper, duration);
+            }
+            13 => {
+                let stored = read_f64(&mut rest)?;
+                let whole = read_f64(&mut rest)?;
+                if !rest.is_empty() {
+                    return None;
+                }
+                out.push(u8::from(capture.keep_stored(stored, whole)));
+            }
+            14 => {
+                let buckets = usize::try_from(u64::from_le_bytes(rest.try_into().ok()?)).ok()?;
+                let built = capture.waveform(buckets)?;
+                out.reserve(4usize.checked_add(built.samples.len().checked_mul(2)?)?);
+                out.extend_from_slice(&built.peak.to_le_bytes());
+                for &sample in &built.samples {
+                    out.extend_from_slice(&sample.to_le_bytes());
+                }
+            }
+            15 if rest.is_empty() => capture.reset_timestamp(),
+            16 => {
+                let encoded = read_f64(&mut rest)?;
+                if !rest.is_empty() {
+                    return None;
+                }
+                out.extend_from_slice(&capture.effective_duration(encoded).to_le_bytes());
+            }
+            _ => return None,
         }
         Some(out)
-    })
-}
-
-fn pack_waveform(peaks: &[i16], buckets: usize) -> Option<Vec<u8>> {
-    let built = waveform(peaks, buckets)?;
-    let mut out = Vec::with_capacity(4usize.checked_add(built.samples.len().checked_mul(2)?)?);
-    out.extend_from_slice(&built.peak.to_le_bytes());
-    for &sample in &built.samples {
-        out.extend_from_slice(&sample.to_le_bytes());
-    }
-    Some(out)
-}
-
-fn levels_waveform(id: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let buckets = usize::try_from(u64::from_le_bytes(input.try_into().ok()?)).ok()?;
-        let kept = find::<KeptLevels>(id)?;
-        let state = kept.lock().ok()?;
-        pack_waveform(state.0.peaks(), buckets)
     })
 }
 
@@ -284,21 +282,13 @@ loom_bridge::border! {
     answer telegram_sound_pages_open = pages_open;
     answer telegram_sound_pages_next = pages_next;
     answer telegram_sound_packets = read_packets;
-    answer telegram_sound_rate_open = rate_open;
     answer telegram_sound_levels_open = levels_open;
     answer telegram_sound_levels_peaks = levels_peaks;
-    answer telegram_sound_levels_waveform = levels_waveform;
     answer telegram_sound_captions_open = captions_open;
 }
 
 loom_bridge::border! {
-    fill telegram_sound_pages_add = pages_add;
     fill telegram_sound_stored_samples = stored;
-    fill telegram_sound_rate_room = rate_room;
-    fill telegram_sound_rate_convert = rate_convert;
-    fill telegram_sound_rate_finish = rate_finish;
-    fill telegram_sound_levels_add = levels_add;
-    fill telegram_sound_levels_trim = levels_trim;
     fill telegram_sound_captions_convert = captions_convert;
     fill telegram_story_waveform_add = telegram_sound::story_waveform_wire;
 }
@@ -316,70 +306,133 @@ mod tests {
     #[test]
     fn pages_round_trip_and_reject_bad_lengths() {
         assert!(id(pages_open(0, &[1, 2, 3])).is_none());
-        let writer = id(pages_open(0, &9u32.to_le_bytes())).unwrap();
-        let mut state = [0u8; 24];
-        assert!(!pages_add(writer, &[0; 8], &mut state));
-        assert!(!pages_add(writer, &[0; 9], &mut [0; 23]));
-        assert!(!pages_add(u64::MAX, &[0; 9], &mut state));
-        let mut packet = 123i64.to_le_bytes().to_vec();
-        packet.push(1);
-        packet.extend_from_slice(&[5, 6, 7]);
-        assert!(pages_add(writer, &packet, &mut state));
-        let cloned = id(pages_open(writer, &[])).unwrap();
+        let mut open_args = 9u32.to_le_bytes().to_vec();
+        open_args.extend_from_slice(&312u16.to_le_bytes());
+        open_args.extend_from_slice(b"libopus 1.6.1");
+        let writer = id(pages_open(0, &open_args)).unwrap();
+        let headers = find::<Vec<u8>>(id(pages_next(writer, &[])).unwrap()).unwrap().to_vec();
+        assert!(headers.starts_with(b"OggS"));
+        assert_eq!(find::<Vec<u8>>(id(pages_next(writer, &[])).unwrap()).unwrap().as_slice(), &[]);
         assert!(id(pages_open(writer, &[0])).is_none());
-        let next = id(pages_next(writer, &[])).unwrap();
-        let page = find::<Vec<u8>>(next).unwrap();
-        let raw = &page[..page.len() - 9];
-        let unpacked = find::<Vec<u8>>(id(read_packets(0, raw)).unwrap()).unwrap();
-        assert_eq!(i64::from_le_bytes(unpacked[0..8].try_into().unwrap()), 123);
-        assert_eq!(u64::from_le_bytes(unpacked[8..16].try_into().unwrap()), 1);
-        assert_eq!(&unpacked[24..], &[5, 6, 7]);
-        let next_cloned = id(pages_next(cloned, &[])).unwrap();
-        assert_eq!(*find::<Vec<u8>>(next_cloned).unwrap(), *page);
+        let cloned = id(pages_open(writer, &[])).unwrap();
+        let mut take_in = vec![1];
+        take_in.extend_from_slice(&vec![0u8; 1920]);
+        let taken = find::<Vec<u8>>(id(pages_next(writer, &take_in)).unwrap()).unwrap().to_vec();
+        assert_eq!(taken.len(), 8 + 1920);
+        let mut push_in = vec![2, 0];
+        push_in.extend_from_slice(&1u32.to_le_bytes());
+        push_in.extend_from_slice(&3u32.to_le_bytes());
+        push_in.extend_from_slice(&[5, 6, 7]);
+        let pushed = find::<Vec<u8>>(id(pages_next(writer, &push_in)).unwrap()).unwrap().to_vec();
+        assert_eq!(pushed[0], 1);
+        let fin_frames = find::<Vec<u8>>(id(pages_next(writer, &[4])).unwrap()).unwrap().to_vec();
+        assert_eq!(fin_frames[0], 2);
+        assert_eq!(fin_frames.len(), 1 + 1920);
+        let mut fin_push = vec![2, 2];
+        fin_push.extend_from_slice(&1u32.to_le_bytes());
+        fin_push.extend_from_slice(&3u32.to_le_bytes());
+        fin_push.extend_from_slice(&[8, 9, 10]);
+        let fin_out = find::<Vec<u8>>(id(pages_next(writer, &fin_push)).unwrap()).unwrap().to_vec();
+        assert_eq!(fin_out[0], 1);
+        let mut file = headers;
+        file.extend_from_slice(&pushed[9..]);
+        file.extend_from_slice(&fin_out[9..]);
+        let unpacked = find::<Vec<u8>>(id(read_packets(1, &file)).unwrap()).unwrap().to_vec();
+        assert_eq!(u32::from_le_bytes(unpacked[0..4].try_into().unwrap()), 312);
+        assert_eq!(u64::from_le_bytes(unpacked[4..12].try_into().unwrap()), 960);
+        assert_eq!(u32::from_le_bytes(unpacked[12..16].try_into().unwrap()), 2);
+        assert!(id(read_packets(2, &file)).is_none());
+        let cloned_fin = find::<Vec<u8>>(id(pages_next(cloned, &[4])).unwrap()).unwrap().to_vec();
+        assert_eq!(cloned_fin[0], 2);
         let mut count = [0u8; 8];
-        assert!(!stored(0, raw, &mut [0; 7]));
-        assert!(stored(0, raw, &mut count));
+        assert!(!stored(0, &file, &mut [0; 7]));
+        assert!(stored(0, &file, &mut count));
+        assert_eq!(i64::from_le_bytes(count), 960);
     }
 
     #[test]
-    fn rate_checks_buffers_and_clones() {
-        assert!(id(rate_open(0, &0i64.to_le_bytes())).is_none());
-        assert!(id(rate_open(0, &[0; 7])).is_none());
-        let rate = id(rate_open(0, &16_000i64.to_le_bytes())).unwrap();
-        let input: Vec<u8> = [1000i16, -2000].iter().flat_map(|s| s.to_le_bytes()).collect();
-        let mut room = [0u8; 8];
-        assert!(rate_room(rate, &input, &mut room));
-        assert_eq!(u64::from_le_bytes(room), 3);
-        assert!(!rate_convert(rate, &input, &mut [0; 7]));
-        assert!(!rate_convert(rate, &input, &mut [0; 12]));
-        let mut out = [0u8; 14];
-        assert!(rate_convert(rate, &input, &mut out));
-        assert_eq!(u64::from_le_bytes(out[6..14].try_into().unwrap()), 3);
-        let cloned = id(rate_open(rate, &[])).unwrap();
-        let mut tail = [0u8; 8];
-        assert!(!rate_finish(cloned, &[1], &mut tail));
-        assert!(!rate_finish(cloned, &[], &mut [0; 7]));
-        assert!(rate_finish(cloned, &[], &mut tail));
-        assert_eq!(u16::from_le_bytes(tail[6..8].try_into().unwrap()), 3);
+    fn capture_wire_steps_and_rejects_bad_inputs() {
+        let capture = id(levels_open(0, &[])).unwrap();
+        let read = |input: &[u8]| -> Option<Vec<u8>> {
+            let key = id(levels_peaks(capture, input))?;
+            Some(find::<Vec<u8>>(key)?.to_vec())
+        };
+        assert!(read(&[0, 1, 2, 3]).is_none());
+        assert!(read(&[3, 0]).is_none());
+        assert!(read(&[4, 0]).is_none());
+        assert!(read(&[5, 0]).is_none());
+        assert!(read(&[6, 0]).is_none());
+        assert!(read(&[7, 0]).is_none());
+        assert!(read(&[8, 0]).is_none());
+        assert!(read(&[17]).is_none());
+        let mut set = vec![0];
+        set.extend_from_slice(&16_000i64.to_le_bytes());
+        assert_eq!(read(&set), Some(Vec::new()));
+        let mut recv = vec![1];
+        for sample in [1000i16, -2000] {
+            recv.extend_from_slice(&sample.to_le_bytes());
+        }
+        assert_eq!(read(&recv), Some(Vec::new()));
+        let tap = read(&[4]).unwrap();
+        assert_eq!(tap.len(), 12);
+        assert_eq!(read(&[5]).unwrap().len(), 6);
+        assert_eq!(read(&[3]), Some(Vec::new()));
+        assert_eq!(read(&[5]).unwrap().len(), 12);
+        assert_eq!(read(&[6]), Some(Vec::new()));
+        assert_eq!(read(&[5]), Some(Vec::new()));
+        assert_eq!(read(&[7]), Some(Vec::new()));
+        let mut silent = vec![9];
+        for sample in [4000i16; 100] {
+            silent.extend_from_slice(&sample.to_le_bytes());
+        }
+        assert_eq!(read(&silent), Some(Vec::new()));
+        assert_eq!(read(&[]).unwrap(), 4000i16.to_le_bytes());
+        assert_eq!(read(&[8]), Some(Vec::new()));
+        assert_eq!(read(&[]), Some(Vec::new()));
     }
 
     #[test]
     fn levels_and_waveform_reject_bad_inputs() {
         assert!(id(levels_open(0, &[1])).is_none());
         let meter = id(levels_open(0, &[])).unwrap();
-        let input: Vec<u8> = [4000i16; 1200].iter().flat_map(|s| s.to_le_bytes()).collect();
-        assert!(!levels_add(meter, &input, &mut [0; 15]));
-        assert!(!levels_add(meter, &input, &mut [0; 16]));
-        let mut out = [0u8; 20];
-        assert!(levels_add(meter, &input, &mut out));
-        assert_eq!(f32::from_le_bytes(out[0..4].try_into().unwrap()), 1.0);
-        assert_eq!(u64::from_le_bytes(out[4..12].try_into().unwrap()), 0);
-        assert_eq!(u64::from_le_bytes(out[12..20].try_into().unwrap()), 1);
-        assert!(id(levels_waveform(meter, &10u64.to_le_bytes())).is_some());
-        assert!(id(levels_waveform(meter, &0u64.to_le_bytes())).is_none());
-        let mut peak_count = [0u8; 8];
-        assert!(!levels_trim(meter, &[0; 15], &mut peak_count));
-        assert!(levels_trim(meter, &[0.0f64.to_le_bytes(), 0.5f64.to_le_bytes()].concat(), &mut peak_count));
+        let read = |input: &[u8]| -> Option<Vec<u8>> {
+            let key = id(levels_peaks(meter, input))?;
+            Some(find::<Vec<u8>>(key)?.to_vec())
+        };
+        let mut add = vec![10, 0];
+        add.extend_from_slice(&1.0f64.to_le_bytes());
+        for _ in 0..1200 {
+            add.extend_from_slice(&4000i16.to_le_bytes());
+        }
+        let added = read(&add).unwrap();
+        assert_eq!(added[0], 1);
+        assert_eq!(f32::from_le_bytes(added[1..5].try_into().unwrap()), 1.0);
+        let mut wf = vec![14];
+        wf.extend_from_slice(&10u64.to_le_bytes());
+        assert!(read(&wf).is_some());
+        let mut bad_wf = vec![14];
+        bad_wf.extend_from_slice(&0u64.to_le_bytes());
+        assert!(read(&bad_wf).is_none());
+        let mut plan = vec![11, 1];
+        for v in [0.0f64, 0.5, 1.0] {
+            plan.extend_from_slice(&v.to_le_bytes());
+        }
+        assert_eq!(read(&plan), Some(vec![2]));
+        let mut trim = vec![12];
+        for v in [0.0f64, 0.5, 1.0] {
+            trim.extend_from_slice(&v.to_le_bytes());
+        }
+        assert_eq!(read(&trim), Some(Vec::new()));
+        let mut kept = vec![13];
+        for v in [0.5f64, 1.0] {
+            kept.extend_from_slice(&v.to_le_bytes());
+        }
+        assert_eq!(read(&kept), Some(vec![1]));
+        let mut dur = vec![16];
+        dur.extend_from_slice(&1.0f64.to_le_bytes());
+        assert_eq!(read(&dur).unwrap(), 0.5f64.to_le_bytes());
+        assert!(read(&[11, 1, 0]).is_none());
+        assert!(read(&[15, 0]).is_none());
     }
 
     #[test]

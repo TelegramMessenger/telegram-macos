@@ -5,6 +5,7 @@ import FoundationUtils
 import InAppSettings
 @testable import InputDataUI
 import InputView
+import LoomCompiler
 import LoomCore
 import LoomNavigation
 import LoomSignalBridge
@@ -394,15 +395,14 @@ final class MessageFieldTests: XCTestCase {
         Platform.install(Platform.headless(pasteboard: board))
         defer { Platform.install(services) }
         func field(_ reactions: Bool) throws -> Element {
-            let options = Prop(.rich, .constant(.record(["reactions": .bool(reactions)])))
-            return try XCTUnwrap(LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: [options])])).root)
+            try XCTUnwrap(LoomRustSession(document: LoomCompiler.compile("TextField().rich([\"reactions\": \(reactions)])")).root)
         }
         let element = try field(true)
-        let control = LoomRichInputControl(element, changed: { _ in })
-        control.update(element, theme: .light, animated: false)
+        let control = LoomRichInputControl(element.slot, changed: { _ in })
+        control.update(element.slot, theme: .light, animated: false)
         let editor = try XCTUnwrap(ChatInputTextView.owner(of: XCTUnwrap(control.focusTarget)))
         board.setString("🙂a", forType: .string)
-        _ = try XCTUnwrap((editor.textView.surface as? LoomView)?.documentTextInput).performCommand("paste:")
+        _ = try XCTUnwrap((editor.textView.surface as? any LoomPageView)?.documentTextInput).performCommand("paste:")
         XCTAssertEqual(control.secretText, "")
         copyToClipboard(ChatTextInputState(inputText: "abc", selectionRange: 3 ..< 3, attributes: []))
         editor.pasteSelection { XCTFail("Rejected Telegram text must not fall through") }
@@ -413,7 +413,7 @@ final class MessageFieldTests: XCTestCase {
         XCTAssertFalse(editor.acceptsPastedImages)
         editor.pasteSelection { XCTFail("Expected the Telegram text") }
         XCTAssertEqual(control.secretText, "👍")
-        control.update(try field(false), theme: .light, animated: false)
+        control.update(try field(false).slot, theme: .light, animated: false)
         var native = false
         editor.pasteSelection { native = true }
         XCTAssertTrue(native)

@@ -5,10 +5,7 @@ import XCTest
 final class RelativeUserPresenceTests: XCTestCase {
     func testLastSeenClampsBeforeTheFirstRepresentableSecond() {
         let presence = TelegramUserPresence(status: .present(until: .min), lastActivity: 0)
-        guard case let .lastSeen(at) = relativeUserPresenceStatus(presence, timeDifference: 1, relativeTo: 0) else {
-            return XCTFail()
-        }
-        XCTAssertEqual(at, .min)
+        XCTAssertEqual(readUserPresence(presence, timeDifference: 1, relativeTo: 0), UserPresenceReading(kind: .lastSeen, at: .min))
     }
 
     func testClockSkewTruncatesTowardZeroAndIncludesExpiry() {
@@ -17,15 +14,10 @@ final class RelativeUserPresenceTests: XCTestCase {
             let present = TelegramUserPresence(status: .present(until: 100), lastActivity: 0)
             let recent = TelegramUserPresence(status: .recently(isHidden: false), lastActivity: 70)
             for presence in [present, recent] {
-                guard case let .online(at) = relativeUserPresenceStatus(presence, timeDifference: difference, relativeTo: expiry) else {
-                    return XCTFail()
-                }
-                XCTAssertEqual(at, expiry)
+                XCTAssertEqual(readUserPresence(presence, timeDifference: difference, relativeTo: expiry), UserPresenceReading(kind: .online, at: expiry))
             }
-            guard case .lastSeen = relativeUserPresenceStatus(present, timeDifference: difference, relativeTo: expiry + 1),
-                  case .recently = relativeUserPresenceStatus(recent, timeDifference: difference, relativeTo: expiry + 1) else {
-                return XCTFail()
-            }
+            XCTAssertEqual(readUserPresence(present, timeDifference: difference, relativeTo: expiry + 1).kind, .lastSeen)
+            XCTAssertEqual(readUserPresence(recent, timeDifference: difference, relativeTo: expiry + 1).kind, .recently)
         }
     }
 
@@ -33,10 +25,7 @@ final class RelativeUserPresenceTests: XCTestCase {
         let present = TelegramUserPresence(status: .present(until: .max), lastActivity: 0)
         let recent = TelegramUserPresence(status: .recently(isHidden: false), lastActivity: .max)
         for presence in [present, recent] {
-            guard case let .online(at) = relativeUserPresenceStatus(presence, timeDifference: -1, relativeTo: .max) else {
-                return XCTFail()
-            }
-            XCTAssertEqual(at, .max)
+            XCTAssertEqual(readUserPresence(presence, timeDifference: -1, relativeTo: .max), UserPresenceReading(kind: .online, at: .max))
         }
     }
 }

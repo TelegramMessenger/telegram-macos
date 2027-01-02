@@ -47,8 +47,6 @@ extension ChatListLoomRows {
         var restOps: [Row]
         var removedKeys: [String]
         var upsertedEntries: [(String, AppearanceWrapperEntry<UIChatListEntry>)]
-        var upsertedLegacy: [(String, ChatListRow)]
-        var removedLegacy: [String]
         var orderOps: [OrderOp]
         var pinnedKeys: [String]?
         var preload: [ChatHistoryPreloadItem]?
@@ -58,28 +56,20 @@ extension ChatListLoomRows {
                 let removed = Set(next.removedKeys)
                 upsertedEntries.removeAll { removed.contains($0.0) }
             }
-            if !upsertedLegacy.isEmpty && !next.removedLegacy.isEmpty {
-                let removed = Set(next.removedLegacy)
-                upsertedLegacy.removeAll { removed.contains($0.0) }
-            }
             headOps.append(contentsOf: next.headOps)
             pinnedOps.append(contentsOf: next.pinnedOps)
             restOps.append(contentsOf: next.restOps)
             removedKeys.append(contentsOf: next.removedKeys)
             upsertedEntries.append(contentsOf: next.upsertedEntries)
-            upsertedLegacy.append(contentsOf: next.upsertedLegacy)
-            removedLegacy.append(contentsOf: next.removedLegacy)
             orderOps.append(contentsOf: next.orderOps)
             if let keys = next.pinnedKeys { pinnedKeys = keys }
             if let items = next.preload { preload = items }
         }
     }
 
-    static func apply(_ delta: Delta, entries: inout [String: AppearanceWrapperEntry<UIChatListEntry>], legacy: inout [String: ChatListRow], order: inout [String]) {
+    static func apply(_ delta: Delta, entries: inout [String: AppearanceWrapperEntry<UIChatListEntry>], order: inout [String]) {
         for k in delta.removedKeys { entries.removeValue(forKey: k) }
         for (k, e) in delta.upsertedEntries { entries[k] = e }
-        for k in delta.removedLegacy { legacy.removeValue(forKey: k) }
-        for (k, item) in delta.upsertedLegacy { legacy[k] = item }
         for op in delta.orderOps {
             switch op {
             case let .remove(idx):
@@ -100,7 +90,6 @@ extension ChatListLoomRows {
         let rest: [Value]
         let pinnedKeys: [String]
         let entries: [String: AppearanceWrapperEntry<UIChatListEntry>]
-        let legacy: [String: ChatListRow]
         var peers: [EngineRawPeer]
         let keys: [String]
         let preload: [ChatHistoryPreloadItem]
@@ -164,7 +153,6 @@ extension ChatListLoomRows {
         let frames = RowFrames()
         var records: [String: (AppearanceWrapperEntry<UIChatListEntry>, Value)] = [:]
         var stale: [String: Value] = [:]
-        var legacy: [String: (AppearanceWrapperEntry<UIChatListEntry>, ChatListRow, CGFloat)] = [:]
         var presenceExpiries: [String: Double] = [:]
         var dayStart: Double = 0
         var savedMessages = false
@@ -199,7 +187,6 @@ extension ChatListLoomRows {
                 let count = records.count
                 self.dayStart = dayStart
                 records.removeAll()
-                legacy.removeAll()
                 previousFolderTagTopicWidths.removeAll()
                 presenceExpiries.removeAll()
                 clearOps()
@@ -220,10 +207,8 @@ extension ChatListLoomRows {
 
     static func presenceOfflineAt(_ presence: TelegramUserPresence?, timeDifference: TimeInterval, now: Double) -> Double? {
         guard let presence else { return nil }
-        if case let .online(at: until) = relativeUserPresenceStatus(presence, timeDifference: timeDifference, relativeTo: Int32(clamping: Int64(now))) {
-            return Double(until) + 1
-        }
-        return nil
+        let reading = readUserPresence(presence, timeDifference: timeDifference, relativeTo: Int32(clamping: Int64(now)))
+        return reading.isOnline ? Double(reading.at) + 1 : nil
     }
 
     private static func presenceExpiry(for entry: UIChatListEntry, context: any AccountContextProtocol, now: Double) -> Double? {
@@ -235,21 +220,26 @@ extension ChatListLoomRows {
 
     static let rowHeight: CGFloat = 70
     static let deferThreshold = 8
-    private static func preloadItems(_ entries: [AppearanceWrapperEntry<UIChatListEntry>], _ context: any AccountContextProtocol) -> [ChatHistoryPreloadItem] {
+    private static func preloadItems(_ entries: [AppearanceWrapperEntry<UIChatListEntry>], keys: [String], cache: Cache, context: any AccountContextProtocol) -> [ChatHistoryPreloadItem] {
         var items: [ChatHistoryPreloadItem] = []
-        for entry in entries {
+        for (index, entry) in entries.enumerated() {
             guard case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = entry.entry else { continue }
-            items.append(ChatHistoryPreloadItem(index: entry.entry.index, threadId: nil, isMuted: item.isMuted, hasUnread: !unreadBadge(item.readCounters, mention: item.hasUnseenMentions, transfer: chatListHasUnreadIncomingGramTransfer(item.messages.map { $0._asMessage() }, readState: item.readCounters, accountPeerId: context.peerId)).isEmpty))
+            let badge: String
+            if case let .record(row)? = cache.records[keys[index]]?.1, let text = row["badge"]?.asString {
+                badge = text
+            } else {
+                badge = unreadBadge(item.readCounters, mention: item.hasUnseenMentions, transfer: chatListHasUnreadIncomingGramTransfer(item.messages.last?._asMessage(), readState: item.readCounters, accountPeerId: context.peerId))
+            }
+            items.append(ChatHistoryPreloadItem(index: entry.entry.index, threadId: nil, isMuted: item.isMuted, hasUnread: !badge.isEmpty))
             if items.count == preloadLimit { break }
         }
         return items
     }
 
     private static let preloadLimit = 30
-    private static let pendingShape = LoomShape.of(sorted: ["height", "id", "kind", "next"])
 
-    static func pendingRecord(key: String, next: String = "") -> Value {
-        .record(LoomRecord(shape: pendingShape, values: [.double(Double(rowHeight)), .string(key), .string("pending"), .string(next)]))
+    static func pendingRecord(key: String) -> Value {
+        .record(LoomRecord(shape: stubRecordShape, values: [.double(Double(rowHeight)), .string(key), .string("pending")]))
     }
 
     private static func sameRow(_ lhs: AppearanceWrapperEntry<UIChatListEntry>, _ rhs: AppearanceWrapperEntry<UIChatListEntry>) -> Bool {
@@ -272,68 +262,13 @@ extension ChatListLoomRows {
         return false
     }
 
-    static func link(_ head: inout [Value], _ pinned: inout [Value], _ rest: inout [Value], cache: Cache) {
-        var next = ""
-        var shapes: [ObjectIdentifier: (shape: LoomShape, at: Int)] = [:]
-        var lastShape: LoomShape?
-        var idAt = -1, nextAt = -1
-        func pass(_ list: inout [Value]) {
-            var i = list.count - 1
-            while i >= 0 {
-                defer { i -= 1 }
-                guard case var .record(fields) = list[i] else { continue }
-                if fields.shape !== lastShape {
-                    lastShape = fields.shape
-                    idAt = fields.shape.index(of: "id") ?? -1
-                    nextAt = fields.shape.index(of: "next") ?? -1
-                }
-                guard idAt >= 0, case let .string(id) = fields.values[idAt] else { continue }
-                defer { next = id }
-                if nextAt >= 0, case let .string(current) = fields.values[nextAt], current == next { continue }
-                let value: Value
-                if nextAt >= 0 {
-                    list[i] = .null
-                    let index = cache.records.index(forKey: id)
-                    if let index { cache.records.values[index].1 = .null }
-                    fields["next"] = .string(next)
-                    value = .record(fields)
-                    if let index { cache.records.values[index].1 = value }
-                } else {
-                    let source = ObjectIdentifier(fields.shape)
-                    let target: (shape: LoomShape, at: Int)
-                    if let known = shapes[source] {
-                        target = known
-                    } else {
-                        var keys = fields.keys
-                        var at = 0
-                        while at < keys.count, keys[at] < "next" { at += 1 }
-                        keys.insert("next", at: at)
-                        target = (LoomShape.of(sorted: keys), at)
-                        shapes[source] = target
-                    }
-                    var values: [Value] = []
-                    values.reserveCapacity(fields.count + 1)
-                    values.append(contentsOf: fields.values[..<target.at])
-                    values.append(.string(next))
-                    values.append(contentsOf: fields.values[target.at...])
-                    value = .record(LoomRecord(shape: target.shape, values: values))
-                    if let cached = cache.records[id] { cache.records[id] = (cached.0, value) }
-                }
-                list[i] = value
-            }
-        }
-        pass(&rest)
-        pass(&pinned)
-        pass(&head)
-    }
-
     static func dependsOnWidth(_ entry: UIChatListEntry, record: Value) -> Bool {
         if case let .chat(_, _, _, _, _, _, _, _, folders, _, _, _) = entry, folders?.showTags == true { return true }
         guard case let .record(fields) = record else { return false }
         return fields["topic"]?.text.isEmpty == false || fields["chips"] != nil
     }
 
-    static func prepare(_ entries: [AppearanceWrapperEntry<UIChatListEntry>], cache: Cache, width: CGFloat, groupId: EngineChatList.Group, context: any AccountContextProtocol, window: Int = .max, makeItem: (AppearanceWrapperEntry<UIChatListEntry>) -> ChatListRow, seedOps: Bool = false, unchangedKeys: [String] = []) -> Prepared {
+    static func prepare(_ entries: [AppearanceWrapperEntry<UIChatListEntry>], cache: Cache, width: CGFloat, groupId: EngineChatList.Group, context: any AccountContextProtocol, window: Int = .max, height: CGFloat = 0, unchangedKeys: [String] = []) -> Prepared {
         var head: [Value] = []
         var pinned: [Value] = []
         var rest: [Value] = []
@@ -350,7 +285,8 @@ extension ChatListLoomRows {
                 if zone == 0 { head.append(record) } else { rest.append(record) }
             }
         }
-        if cache.width != width {
+        let resized = cache.width != width
+        if resized {
             cache.width = width
             for key in cache.tagged {
                 if let previous = cache.records.removeValue(forKey: key),
@@ -368,10 +304,8 @@ extension ChatListLoomRows {
         var tagged: Set<String> = []
         var byKey: [String: AppearanceWrapperEntry<UIChatListEntry>] = [:]
         byKey.reserveCapacity(entries.count)
-        var legacy: [String: ChatListRow] = [:]
         var nextRecords: [String: (AppearanceWrapperEntry<UIChatListEntry>, Value)] = [:]
         nextRecords.reserveCapacity(min(entries.count, window))
-        var nextLegacy: [String: (AppearanceWrapperEntry<UIChatListEntry>, ChatListRow, CGFloat)] = [:]
         var nextPresenceExpiries: [String: Double] = [:]
         var nextStale: [String: Value] = [:]
         var peers: [EngineRawPeer] = []
@@ -381,16 +315,9 @@ extension ChatListLoomRows {
         var autohide: Autohide?
         lazy var topicCache = TopicTitleLayout()
         lazy var activityCache = ActivityCache()
-        let hasPinned = entries.contains { $0.entry.index.pinningIndex != nil && !isAd($0.entry) && route($0.entry) == .chat }
+        let hasPinned = entries.contains { isNative($0.entry) && !isAd($0.entry) && $0.entry.index.pinningIndex != nil }
         var keys = unchangedKeys
-        if keys.isEmpty {
-            keys.reserveCapacity(entries.count)
-            if cache.records.isEmpty || window < entries.count {
-                for entry in entries {
-                    keys.append(key(entry.entry.stableId))
-                }
-            }
-        }
+        if keys.isEmpty { keys.reserveCapacity(entries.count) }
         for (position, entry) in entries.enumerated() {
             let key: String
             if position < keys.count {
@@ -411,7 +338,7 @@ extension ChatListLoomRows {
                     continue
                 }
             }
-            if isNative(entry.entry) {
+            if case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = entry.entry {
                 if let offlineAt = presenceExpiry(for: entry.entry, context: context, now: now) {
                     refreshAt = min(refreshAt, offlineAt)
                     nextPresenceExpiries[key] = offlineAt
@@ -426,23 +353,20 @@ extension ChatListLoomRows {
                         place(shown, key: key, pinnedChat: false)
                         nextStale[key] = shown
                     } else {
-                        place(pendingRecord(key: key, next: position + 1 < keys.count ? keys[position + 1] : ""), key: key, pinnedChat: false)
+                        place(pendingRecord(key: key), key: key, pinnedChat: false)
                     }
                     pending = true
                     continue
                 } else {
                     let previous = cache.previousFolderTagTopicWidths.removeValue(forKey: key)
                     let previousTopicWidth = previous.flatMap { $0.entry == entry ? $0.width : nil } ?? 0
-                    let next = position + 1 < keys.count ? keys[position + 1] : ""
-                    if let record = record(entry.entry, key: key, next: next, groupId: groupId, savedMessages: cache.savedMessages, context: context,
+                    if let record = record(entry.entry, key: key, groupId: groupId, savedMessages: cache.savedMessages, context: context,
                                            width: width, dates: cache.dates, previousFolderTagTopicWidth: previousTopicWidth,
                                            topicCache: topicCache, activityCache: activityCache, frames: cache.frames) {
                         place(record, key: key, pinnedChat: pinnedChat)
                         nextRecords[key] = (entry, record)
                         if dependsOnWidth(entry.entry, record: record) { tagged.insert(key) }
-                        if case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = entry.entry {
-                            appendRowPeers(item, to: &peers)
-                        }
+                        appendRowPeers(item, to: &peers)
                     }
                 }
             } else if case .space = entry.entry {
@@ -450,10 +374,7 @@ extension ChatListLoomRows {
                 place(row, key: key, pinnedChat: false)
                 nextRecords[key] = (entry, row)
             } else {
-                let item = cachedLegacyItem(entry, key: key, width: width, cache: cache, makeItem: makeItem)
-                legacy[key] = item
-                nextLegacy[key] = (entry, item, width)
-                if let row = nonChatRow(entry.entry, key: key, item: item, groupId: groupId, context: context, width: width, dates: cache.dates, frames: cache.frames, peers: &peers) {
+                if let row = nonChatRow(entry, key: key, height: height, cache: cache, resized: resized, groupId: groupId, context: context, peers: &peers) {
                     place(row, key: key, pinnedChat: false)
                     nextRecords[key] = (entry, row)
                     if dependsOnWidth(entry.entry, record: row) { tagged.insert(key) }
@@ -466,114 +387,45 @@ extension ChatListLoomRows {
         cache.stale = nextStale
         cache.presenceExpiries = nextPresenceExpiries
         cache.tagged = tagged
-        cache.legacy = nextLegacy
-        nextRecords.removeAll()
-        link(&head, &pinned, &rest, cache: cache)
-        if seedOps {
-            if !pending && autohide?.archive != false && head.count + pinned.count + rest.count == entries.count {
-                cache.lastEntries = entries
-                cache.lastKeys = keys
-                cache.lastHeadCount = head.count
-                cache.lastPinnedCount = pinned.count
-                cache.lastHideContent = hideContent
-                cache.lastAutohide = autohide
-                cache.lastRefreshAt = refreshAt
-                cache.opsReady = true
-            } else {
-                cache.clearOps()
-            }
+        if !pending && autohide?.archive != false && head.count + pinned.count + rest.count == entries.count {
+            cache.lastEntries = entries
+            cache.lastKeys = keys
+            cache.lastHeadCount = head.count
+            cache.lastPinnedCount = pinned.count
+            cache.lastHideContent = hideContent
+            cache.lastAutohide = autohide
+            cache.lastRefreshAt = refreshAt
+            cache.opsReady = true
+        } else {
+            cache.clearOps()
         }
-        return Prepared(head: head, pinned: pinned, rest: rest, pinnedKeys: pinnedKeys, entries: byKey, legacy: legacy, peers: peers, keys: keys, preload: preloadItems(entries, context), refreshAt: refreshAt, pending: pending, hideContent: hideContent, autohide: autohide)
+        return Prepared(head: head, pinned: pinned, rest: rest, pinnedKeys: pinnedKeys, entries: byKey, peers: peers, keys: keys, preload: preloadItems(entries, keys: keys, cache: cache, context: context), refreshAt: refreshAt, pending: pending, hideContent: hideContent, autohide: autohide)
     }
 
-    private static func withNext(_ value: Value, _ next: String) -> Value {
-        guard case var .record(fields) = value else { return value }
-        if let idx = fields.shape.index(of: "next"), case let .string(cur) = fields.values[idx], cur == next {
-            return value
-        }
-        fields["next"] = .string(next)
-        return .record(fields)
-    }
-
-    private static func nextField(of value: Value) -> String {
-        guard case let .record(fields) = value, let idx = fields.shape.index(of: "next"), case let .string(cur) = fields.values[idx] else {
-            return ""
-        }
-        return cur
-    }
-
-    private static func buildDeltaRow(
-        _ entry: AppearanceWrapperEntry<UIChatListEntry>,
-        key: String,
-        cache: Cache,
-        width: CGFloat,
-        groupId: EngineChatList.Group,
-        context: any AccountContextProtocol,
-        now: Double,
-        activityCache: @autoclosure () -> ActivityCache,
-        makeItem: (AppearanceWrapperEntry<UIChatListEntry>) -> ChatListRow,
-        peers: inout [EngineRawPeer],
-        upsertedLegacy: inout [(String, ChatListRow)],
-        removedLegacy: inout [String]
-    ) -> Value? {
-        if isNative(entry.entry) {
-            cache.presenceExpiries[key] = presenceExpiry(for: entry.entry, context: context, now: now)
-            guard let rec = record(entry.entry, key: key, groupId: groupId, savedMessages: cache.savedMessages, context: context, width: width, dates: cache.dates, activityCache: activityCache(), frames: cache.frames) else { return nil }
-            if cache.legacy.removeValue(forKey: key) != nil {
-                removedLegacy.append(key)
-            }
-            if case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = entry.entry {
-                appendRowPeers(item, to: &peers)
-                if dependsOnWidth(entry.entry, record: rec) { cache.tagged.insert(key) } else { cache.tagged.remove(key) }
-            }
-            return rec
-        }
-        cache.presenceExpiries.removeValue(forKey: key)
-        cache.tagged.remove(key)
-        if case .space = entry.entry {
-            if cache.legacy.removeValue(forKey: key) != nil {
-                removedLegacy.append(key)
-            }
-            return spaceRecord(key: key)
-        }
-        let item = cachedLegacyItem(entry, key: key, width: width, cache: cache, makeItem: makeItem)
-        cache.legacy[key] = (entry, item, width)
-        upsertedLegacy.append((key, item))
-        return nonChatRow(entry.entry, key: key, item: item, groupId: groupId, context: context, width: width, dates: cache.dates, frames: cache.frames, peers: &peers)
-    }
-
-    private static func cachedLegacyItem(_ entry: AppearanceWrapperEntry<UIChatListEntry>, key: String, width: CGFloat, cache: Cache, makeItem: (AppearanceWrapperEntry<UIChatListEntry>) -> ChatListRow) -> ChatListRow {
-        if let cached = cache.legacy[key], cached.0 == entry, cached.2 == width {
-            return cached.1
-        }
-        let item = makeItem(entry)
-        item.makeSize(width)
-        return item
-    }
-
-    private static func nonChatRow(_ entry: UIChatListEntry, key: String, item: ChatListRow, groupId: EngineChatList.Group, context: any AccountContextProtocol, width: CGFloat, dates: DateCache, frames: RowFrames, peers: inout [EngineRawPeer]) -> Value? {
-        switch route(entry) {
-        case .synthetic:
-            guard let synthetic = synthesized(entry, messages: (item as? ChatListRowItem).map { row in row.message.map { [EngineMessage($0)] } ?? [] }),
-                  let rec = record(synthetic.entry, key: key, groupId: groupId, context: context, width: width, dates: dates, frames: frames) else { return nil }
+    private static func nonChatRow(_ wrapped: AppearanceWrapperEntry<UIChatListEntry>, key: String, height: CGFloat, cache: Cache, resized: Bool, groupId: EngineChatList.Group, context: any AccountContextProtocol, peers: inout [EngineRawPeer]) -> Value? {
+        let entry = wrapped.entry
+        switch entry {
+        case .aiAssistant, .aiChat:
+            guard let synthetic = synthesized(entry),
+                  let rec = record(synthetic.entry, key: key, groupId: groupId, context: context, width: cache.width, dates: cache.dates, frames: cache.frames) else { return nil }
             if case let .chat(chat, _, _, _, _, _, _, _, _, _, _, _) = synthetic.entry {
                 appendRowPeers(chat, to: &peers, includeAuthors: false)
             }
             return applySynthetic(rec, synthetic.synthetic)
-        case .archive:
-            return archiveRecord(entry, key: key, item: item, context: context, dates: dates, frames: frames)
-        case .state:
-            return notice(entry, key: key, height: item.height, width: width, peers: &peers)
-        case .chat, .space, .none:
-            return nil
+        case .group:
+            let reused = !resized && cache.records[key]?.0 == wrapped
+            return archiveRecord(entry, key: key, reused: reused, context: context, dates: cache.dates, frames: cache.frames)
+        default:
+            return notice(entry, key: key, height: height, peers: &peers)
         }
     }
 
-    private static func notice(_ entry: UIChatListEntry, key: String, height: CGFloat, width: CGFloat, peers: inout [EngineRawPeer]) -> Value? {
-        var fields: [String: Value] = ["id": .string(key), "height": .double(Double(height)), "compact": .bool(width <= 70)]
+    private static func notice(_ entry: UIChatListEntry, key: String, height: CGFloat, peers: inout [EngineRawPeer]) -> Value? {
+        var fields: [String: Value] = ["id": .string(key)]
         switch entry {
         case let .empty(filter, mode, _, peer, hidden):
             fields["kind"] = mode.groupId == .archive ? "emptyArchive" : "empty"
+            fields["height"] = .double(Double(height))
             fields["isFolder"] = .bool(filter != .allChats)
             fields["isForum"] = .bool(mode.isForum)
             fields["forumId"] = (peer?.peer as? TelegramChannel).flatMap { $0.hasPermission(.manageTopics) || $0.hasPermission(.createTopics) ? .string(String($0.id.toInt64())) : nil } ?? .null
@@ -581,6 +433,7 @@ extension ChatListLoomRows {
             fields["hideContent"] = .bool(hidden)
         case let .loading(filter):
             fields["kind"] = "loading"
+            fields["height"] = .double(Double(height))
             fields["isFolder"] = .bool(filter != .allChats)
         case let .grace(canClose):
             fields["kind"] = "graceBanner"
@@ -599,6 +452,7 @@ extension ChatListLoomRows {
             fields["birthdayName"] = .string(visible.first?.compactDisplayTitle ?? "")
         case let .suspicious(review):
             fields["kind"] = "session"
+            fields["height"] = .double(64)
             fields["reviewId"] = .string(String(review.id))
             fields["device"] = .string(review.device)
             fields["location"] = .string(review.location)
@@ -607,8 +461,10 @@ extension ChatListLoomRows {
             fields["folderUpdate"] = true
             fields["folderId"] = .int(Int(folder.folderId))
             fields["updateCount"] = .int(folder.availableChatsToJoin)
-        case .systemDeprecated: fields["kind"] = "deprecated"
-        case .auction: fields["kind"] = "activeBids"
+        case .systemDeprecated:
+            fields["kind"] = "deprecated"
+        case .auction:
+            fields["kind"] = "activeBids"
         default: return nil
         }
         return .record(fields)
@@ -637,8 +493,9 @@ extension ChatListLoomRows {
                 }
             case .auction, .empty, .loading:
                 return nil
+            case let .group(_, group, _, _, _, _, _) where group.id == .root:
+                return nil
             default:
-                guard route(row.entry) != .none else { return nil }
                 if i < preloadEnd { preloadEnd += 1 }
                 if autohide == nil, let status = hideStatus(row.entry) {
                     autohide = Autohide(key: key(row.entry.stableId), hidden: status == .hidden(true), untilOverscroll: status.isHidden, archive: true)
@@ -672,10 +529,10 @@ extension ChatListLoomRows {
         return LoomListMerge.Result(removed: [], inserted: [], updated: updates)
     }
 
-    static func prepareOps(_ entries: [AppearanceWrapperEntry<UIChatListEntry>], cache: Cache, width: CGFloat, groupId: EngineChatList.Group, context: any AccountContextProtocol, makeItem: (AppearanceWrapperEntry<UIChatListEntry>) -> ChatListRow) -> Prepared {
+    static func prepareOps(_ entries: [AppearanceWrapperEntry<UIChatListEntry>], cache: Cache, width: CGFloat, groupId: EngineChatList.Group, context: any AccountContextProtocol, height: CGFloat = 0) -> Prepared {
         func rebuild(unchangedKeys: [String] = []) -> Prepared {
             cache.clearOps()
-            return prepare(entries, cache: cache, width: width, groupId: groupId, context: context, makeItem: makeItem, seedOps: true, unchangedKeys: unchangedKeys)
+            return prepare(entries, cache: cache, width: width, groupId: groupId, context: context, height: height, unchangedKeys: unchangedKeys)
         }
 
         let nowDate = Date()
@@ -741,216 +598,120 @@ extension ChatListLoomRows {
             return rebuild(unchangedKeys: keys)
         }
 
+        var delta = Delta(headOps: [], pinnedOps: [], restOps: [], removedKeys: [], upsertedEntries: [], orderOps: [], pinnedKeys: nil, preload: nil)
         if totalChanges == 0 && hideContent == cache.lastHideContent {
-            let empty = Delta(headOps: [], pinnedOps: [], restOps: [], removedKeys: [], upsertedEntries: [], upsertedLegacy: [], removedLegacy: [], orderOps: [], pinnedKeys: nil, preload: nil)
-            return Prepared(head: [], pinned: [], rest: [], pinnedKeys: [], entries: [:], legacy: [:], peers: [], keys: [], preload: [], refreshAt: cache.lastRefreshAt, pending: false, hideContent: hideContent, autohide: autohide, delta: empty, unchanged: true)
+            return Prepared(head: [], pinned: [], rest: [], pinnedKeys: [], entries: [:], peers: [], keys: [], preload: [], refreshAt: cache.lastRefreshAt, pending: false, hideContent: hideContent, autohide: autohide, delta: delta, unchanged: true)
         }
 
-        struct SectionPlan {
-            var ops: [Row] = []
-            var pendingInserts: [(opIndex: Int, finalIdx: Int, key: String, entry: AppearanceWrapperEntry<UIChatListEntry>)] = []
-            var pendingUpdates: [(finalIdx: Int, key: String, entry: AppearanceWrapperEntry<UIChatListEntry>)] = []
-            var linkChecks: [(key: String, idx: Int)] = []
-            var firstChanged = false
-        }
-
-        var removedKeys: [String] = []
-        var upsertedEntries: [(String, AppearanceWrapperEntry<UIChatListEntry>)] = []
-        var upsertedLegacy: [(String, ChatListRow)] = []
-        var removedLegacy: [String] = []
-        var orderOps: [OrderOp] = []
         var peers: [EngineRawPeer] = []
-
-        func phaseA(
-            result: LoomListMerge.Result<AppearanceWrapperEntry<UIChatListEntry>>,
-            sectionOffset: Int,
-            sectionCount: inout Int
-        ) -> SectionPlan {
-            var plan = SectionPlan()
-            if result.removed.isEmpty && result.inserted.isEmpty && result.updated.isEmpty { return plan }
-            let oldFirstKey = sectionCount > 0 ? cache.lastKeys[sectionOffset] : nil
-
-            let movedOld = Set(result.inserted.lazy.compactMap(\.oldIndex)).intersection(result.removed)
-            let pureDeletes = result.removed.filter { !movedOld.contains($0) }
-
-            for r in pureDeletes.reversed() {
-                if r > 0 { plan.linkChecks.append((cache.lastKeys[sectionOffset + r - 1], r - 1)) }
-                let k = cache.lastKeys.remove(at: sectionOffset + r)
-                cache.lastEntries.remove(at: sectionOffset + r)
-                sectionCount -= 1
-                removedKeys.append(k)
-                cache.records.removeValue(forKey: k)
-                cache.frames.tokens[k] = nil
-                cache.frames.previews[k] = nil
-                cache.presenceExpiries.removeValue(forKey: k)
-                cache.tagged.remove(k)
-                if cache.legacy.removeValue(forKey: k) != nil { removedLegacy.append(k) }
-                plan.ops.append(.remove(key: .string(k), at: r))
-                orderOps.append(.remove(sectionOffset + r))
-                var li = 0
-                while li < plan.linkChecks.count {
-                    if plan.linkChecks[li].idx == r {
-                        plan.linkChecks.remove(at: li)
-                    } else {
-                        if plan.linkChecks[li].idx > r { plan.linkChecks[li].idx -= 1 }
-                        li += 1
-                    }
-                }
-            }
-
-            var pendingMoves: [(oldIdx: Int, curPos: Int)] = []
-            if !movedOld.isEmpty {
-                pendingMoves.reserveCapacity(movedOld.count)
-                var delCursor = 0
-                for r in result.removed where movedOld.contains(r) {
-                    while delCursor < pureDeletes.count && pureDeletes[delCursor] < r { delCursor += 1 }
-                    pendingMoves.append((oldIdx: r, curPos: r - delCursor))
-                }
-            }
-
-            for (newIdx, item, oldIdxOpt) in result.inserted {
-                if let oldIdx = oldIdxOpt, let pmIdx = pendingMoves.firstIndex(where: { $0.oldIdx == oldIdx }) {
-                    let from = pendingMoves[pmIdx].curPos
-                    pendingMoves.remove(at: pmIdx)
-                    for k in pendingMoves.indices where pendingMoves[k].curPos > from { pendingMoves[k].curPos -= 1 }
-                    var target = newIdx
-                    for m in pendingMoves where m.curPos < target { target += 1 }
-                    if from > 0 { plan.linkChecks.append((cache.lastKeys[sectionOffset + from - 1], from - 1)) }
-                    let movedKey = cache.lastKeys[sectionOffset + from]
-                    let oldEntry = cache.lastEntries[sectionOffset + from]
-                    if from != target {
-                        let rk = cache.lastKeys.remove(at: sectionOffset + from)
-                        let re = cache.lastEntries.remove(at: sectionOffset + from)
-                        cache.lastKeys.insert(rk, at: sectionOffset + target)
-                        cache.lastEntries.insert(re, at: sectionOffset + target)
-                        plan.ops.append(.move(key: .string(rk), to: target, from: from))
-                        orderOps.append(.move(sectionOffset + from, sectionOffset + target))
-                        for li in plan.linkChecks.indices {
-                            let cur = plan.linkChecks[li].idx
-                            if cur == from {
-                                plan.linkChecks[li].idx = target
-                            } else if from < target && cur > from && cur <= target {
-                                plan.linkChecks[li].idx = cur - 1
-                            } else if target < from && cur >= target && cur < from {
-                                plan.linkChecks[li].idx = cur + 1
-                            }
-                        }
-                    }
-                    if target > 0 { plan.linkChecks.append((cache.lastKeys[sectionOffset + target - 1], target - 1)) }
-                    plan.linkChecks.append((movedKey, target))
-                    for k in pendingMoves.indices where pendingMoves[k].curPos >= target { pendingMoves[k].curPos += 1 }
-                    if !sameRow(oldEntry, item) {
-                        cache.lastEntries[sectionOffset + target] = item
-                        plan.pendingUpdates.append((finalIdx: newIdx, key: movedKey, entry: item))
-                    }
-                } else {
-                    var target = newIdx
-                    for m in pendingMoves where m.curPos < target { target += 1 }
-                    let k = self.key(item.entry.stableId)
-                    cache.lastKeys.insert(k, at: sectionOffset + target)
-                    cache.lastEntries.insert(item, at: sectionOffset + target)
-                    sectionCount += 1
-                    for li in plan.linkChecks.indices where plan.linkChecks[li].idx >= target {
-                        plan.linkChecks[li].idx += 1
-                    }
-                    if target > 0 { plan.linkChecks.append((cache.lastKeys[sectionOffset + target - 1], target - 1)) }
-                    let opIdx = plan.ops.count
-                    plan.ops.append(.insert(at: target, record: .null))
-                    orderOps.append(.insert(sectionOffset + target, k))
-                    plan.pendingInserts.append((opIndex: opIdx, finalIdx: newIdx, key: k, entry: item))
-                    for k in pendingMoves.indices where pendingMoves[k].curPos >= target { pendingMoves[k].curPos += 1 }
-                }
-            }
-
-            for (newIdx, item, _) in result.updated {
-                let k = cache.lastKeys[sectionOffset + newIdx]
-                cache.lastEntries[sectionOffset + newIdx] = item
-                plan.pendingUpdates.append((finalIdx: newIdx, key: k, entry: item))
-            }
-
-            let newFirstKey = sectionCount > 0 ? cache.lastKeys[sectionOffset] : nil
-            plan.firstChanged = oldFirstKey != newFirstKey
-            return plan
-        }
-
-        var headCount = cache.lastHeadCount
-        var pinnedCount = cache.lastPinnedCount
-        var restCount = cache.lastEntries.count - headCount - pinnedCount
-        var headPlan = phaseA(result: headRes, sectionOffset: 0, sectionCount: &headCount)
-        var pinnedPlan = phaseA(result: pinnedRes, sectionOffset: headCount, sectionCount: &pinnedCount)
-        var restPlan = phaseA(result: restRes, sectionOffset: headCount + pinnedCount, sectionCount: &restCount)
-        cache.lastHeadCount = headCount
-        cache.lastPinnedCount = pinnedCount
-
-        if headCount > 0 && (pinnedPlan.firstChanged || (pinnedCount == 0 && restPlan.firstChanged)) {
-            let lastIdx = headCount - 1
-            headPlan.linkChecks.append((cache.lastKeys[lastIdx], lastIdx))
-        }
-        if pinnedCount > 0 && restPlan.firstChanged {
-            let lastIdx = pinnedCount - 1
-            pinnedPlan.linkChecks.append((cache.lastKeys[headCount + lastIdx], lastIdx))
-        }
-
         lazy var activityCache = ActivityCache()
-        func phaseB(sectionOffset: Int, sectionCount: Int, plan: inout SectionPlan) -> Bool {
-            func expectedNext(_ index: Int) -> String {
-                let next = sectionOffset + index + 1
-                return next < cache.lastKeys.count ? cache.lastKeys[next] : ""
+
+        typealias Changes = LoomListMerge.Result<AppearanceWrapperEntry<UIChatListEntry>>
+        typealias Move = (old: Int, position: Int)
+
+        func remove(_ changes: Changes, offset: Int, ops: inout [Row]) -> [Move] {
+            guard !changes.removed.isEmpty else { return [] }
+            let moved = Set(changes.inserted.lazy.compactMap(\.oldIndex))
+            var moves: [Move] = []
+            if !moved.isEmpty {
+                for (removed, index) in changes.removed.enumerated() where moved.contains(index) {
+                    moves.append((index, index - (removed - moves.count)))
+                }
             }
-            for ins in plan.pendingInserts {
-                guard let built = buildDeltaRow(ins.entry, key: ins.key, cache: cache, width: width, groupId: groupId, context: context, now: now, activityCache: activityCache, makeItem: makeItem, peers: &peers, upsertedLegacy: &upsertedLegacy, removedLegacy: &removedLegacy) else {
-                    return false
-                }
-                let finalRec = withNext(built, expectedNext(ins.finalIdx))
-                if case let .insert(at, _) = plan.ops[ins.opIndex] {
-                    plan.ops[ins.opIndex] = .insert(at: at, record: finalRec)
-                }
-                cache.records[ins.key] = (ins.entry, finalRec)
-                upsertedEntries.append((ins.key, ins.entry))
+            for index in changes.removed.reversed() where !moved.contains(index) {
+                let key = cache.lastKeys.remove(at: offset + index)
+                delta.removedKeys.append(key)
+                cache.records.removeValue(forKey: key)
+                cache.frames.tokens[key] = nil
+                cache.frames.previews[key] = nil
+                cache.presenceExpiries.removeValue(forKey: key)
+                cache.tagged.remove(key)
+                ops.append(.remove(key: .string(key), at: index))
+                delta.orderOps.append(.remove(offset + index))
             }
-            for upd in plan.pendingUpdates {
-                guard let built = buildDeltaRow(upd.entry, key: upd.key, cache: cache, width: width, groupId: groupId, context: context, now: now, activityCache: activityCache, makeItem: makeItem, peers: &peers, upsertedLegacy: &upsertedLegacy, removedLegacy: &removedLegacy) else {
-                    return false
+            return moves
+        }
+
+        func build(_ entry: AppearanceWrapperEntry<UIChatListEntry>, key: String) -> Value? {
+            let row: Value?
+            if case let .chat(item, _, _, _, _, _, _, _, _, _, _, _) = entry.entry {
+                cache.presenceExpiries[key] = presenceExpiry(for: entry.entry, context: context, now: now)
+                row = record(entry.entry, key: key, groupId: groupId, savedMessages: cache.savedMessages, context: context, width: width, dates: cache.dates, activityCache: activityCache, frames: cache.frames)
+                appendRowPeers(item, to: &peers)
+            } else if case .space = entry.entry {
+                row = spaceRecord(key: key)
+            } else {
+                row = nonChatRow(entry, key: key, height: height, cache: cache, resized: false, groupId: groupId, context: context, peers: &peers)
+            }
+            guard let row else { return nil }
+            if dependsOnWidth(entry.entry, record: row) { cache.tagged.insert(key) } else { cache.tagged.remove(key) }
+            cache.records[key] = (entry, row)
+            delta.upsertedEntries.append((key, entry))
+            return row
+        }
+
+        func publish(_ changes: Changes, old: ArraySlice<AppearanceWrapperEntry<UIChatListEntry>>, offset: Int, moves: inout [Move], ops: inout [Row]) -> Bool {
+            for (index, item, previous) in changes.inserted {
+                var from: Int?
+                if let previous {
+                    guard let i = moves.firstIndex(where: { $0.old == previous }) else { return false }
+                    let position = moves.remove(at: i).position
+                    from = position
+                    for i in moves.indices where moves[i].position > position { moves[i].position -= 1 }
                 }
-                let finalRec = withNext(built, expectedNext(upd.finalIdx))
-                let oldRec = cache.records[upd.key]?.1
-                cache.records[upd.key] = (upd.entry, finalRec)
-                upsertedEntries.append((upd.key, upd.entry))
-                if let oldRec {
-                    if let op = LoomListMerge.diffUpdateOp(key: .string(upd.key), old: oldRec, new: finalRec, at: upd.finalIdx) {
-                        plan.ops.append(op)
+                var target = index
+                for move in moves where move.position < target { target += 1 }
+                for i in moves.indices where moves[i].position >= target { moves[i].position += 1 }
+                if let from, let previous {
+                    let key = cache.lastKeys[offset + from]
+                    if from != target {
+                        cache.lastKeys.remove(at: offset + from)
+                        cache.lastKeys.insert(key, at: offset + target)
+                        ops.append(.move(key: .string(key), to: target, from: from))
+                        delta.orderOps.append(.move(offset + from, offset + target))
+                    }
+                    if !sameRow(old[old.startIndex + previous], item) {
+                        guard let row = build(item, key: key) else { return false }
+                        ops.append(.update(key: .string(key), record: row, at: target))
                     }
                 } else {
-                    plan.ops.append(.update(key: .string(upd.key), record: finalRec, at: upd.finalIdx))
+                    let key = self.key(item.entry.stableId)
+                    guard let row = build(item, key: key) else { return false }
+                    cache.lastKeys.insert(key, at: offset + target)
+                    ops.append(.insert(at: target, record: row))
+                    delta.orderOps.append(.insert(offset + target, key))
                 }
             }
-            if !plan.linkChecks.isEmpty {
-                var seen = Set<Int>(minimumCapacity: plan.linkChecks.count)
-                for item in plan.linkChecks {
-                    guard item.idx >= 0, item.idx < sectionCount, cache.lastKeys[sectionOffset + item.idx] == item.key, seen.insert(item.idx).inserted else { continue }
-                    guard let cached = cache.records[item.key] else { continue }
-                    let want = expectedNext(item.idx)
-                    if nextField(of: cached.1) != want {
-                        let patched = withNext(cached.1, want)
-                        cache.records[item.key] = (cached.0, patched)
-                        plan.ops.append(.patch(key: .string(item.key), fields: ["next": .string(want)], at: item.idx))
-                    }
-                }
+            for (index, item, _) in changes.updated {
+                let key = cache.lastKeys[offset + index]
+                guard let row = build(item, key: key) else { return false }
+                ops.append(.update(key: .string(key), record: row, at: index))
             }
             return true
         }
 
-        if !phaseB(sectionOffset: 0, sectionCount: headCount, plan: &headPlan)
-            || !phaseB(sectionOffset: headCount, sectionCount: pinnedCount, plan: &pinnedPlan)
-            || !phaseB(sectionOffset: headCount + pinnedCount, sectionCount: restCount, plan: &restPlan) {
+        var headOps: [Row] = [], pinnedOps: [Row] = [], restOps: [Row] = []
+        var restMoves = remove(restRes, offset: oldPinnedEnd, ops: &restOps)
+        var pinnedMoves = remove(pinnedRes, offset: oldHeadEnd, ops: &pinnedOps)
+        var headMoves = remove(headRes, offset: 0, ops: &headOps)
+        guard publish(headRes, old: oldHeadSlice, offset: 0, moves: &headMoves, ops: &headOps),
+              publish(pinnedRes, old: oldPinnedSlice, offset: headEnd, moves: &pinnedMoves, ops: &pinnedOps),
+              publish(restRes, old: oldRestSlice, offset: pinnedEnd, moves: &restMoves, ops: &restOps) else {
             return rebuild()
         }
+        delta.headOps = headOps
+        delta.pinnedOps = pinnedOps
+        delta.restOps = restOps
+        cache.lastEntries = entries
+        cache.lastHeadCount = headEnd
+        cache.lastPinnedCount = pinnedEnd - headEnd
+        if pinnedChanges > 0 { delta.pinnedKeys = Array(cache.lastKeys[headEnd..<pinnedEnd]) }
 
         let topBound = preloadEnd - pinnedEnd
         let restTopTouched = restRes.removed.contains(where: { $0 < topBound })
             || restRes.inserted.contains(where: { $0.newIndex < topBound })
             || restRes.updated.contains(where: { $0.newIndex < topBound })
-        let preload = headChanges > 0 || pinnedChanges > 0 || restTopTouched ? preloadItems(entries, context) : nil
+        if headChanges > 0 || pinnedChanges > 0 || restTopTouched { delta.preload = preloadItems(entries, keys: cache.lastKeys, cache: cache, context: context) }
 
         var refreshAt = cache.dates.refreshAt
         if !cache.presenceExpiries.isEmpty {
@@ -959,18 +720,6 @@ extension ChatListLoomRows {
         cache.lastHideContent = hideContent
         cache.lastRefreshAt = refreshAt
 
-        let delta = Delta(
-            headOps: headPlan.ops,
-            pinnedOps: pinnedPlan.ops,
-            restOps: restPlan.ops,
-            removedKeys: removedKeys,
-            upsertedEntries: upsertedEntries,
-            upsertedLegacy: upsertedLegacy,
-            removedLegacy: removedLegacy,
-            orderOps: orderOps,
-            pinnedKeys: pinnedChanges > 0 ? Array(cache.lastKeys[headCount..<(headCount + pinnedCount)]) : nil,
-            preload: preload
-        )
-        return Prepared(head: [], pinned: [], rest: [], pinnedKeys: [], entries: [:], legacy: [:], peers: peers, keys: [], preload: [], refreshAt: refreshAt, pending: false, hideContent: hideContent, autohide: autohide, delta: delta)
+        return Prepared(head: [], pinned: [], rest: [], pinnedKeys: [], entries: [:], peers: peers, keys: [], preload: [], refreshAt: refreshAt, pending: false, hideContent: hideContent, autohide: autohide, delta: delta)
     }
 }

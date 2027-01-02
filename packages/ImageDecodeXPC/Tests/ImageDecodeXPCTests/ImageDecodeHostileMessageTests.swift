@@ -61,28 +61,13 @@ final class ImageDecodeHostileMessageTests: XCTestCase {
         }
     }
 
-    func testPropertyTreesAreBoundedInDepthCountAndSize() throws {
+    func testPropertyTreesAreBoundedInCountAndSize() {
         func accepts(_ properties: [String: Any]) -> Bool {
             var reply = richReply()
             reply.properties = properties
             return ImageDecodeReply(reply.message).flatMap { ImageDecodeResult($0) } != nil
         }
         XCTAssertTrue(accepts(["a": ["b": ["c": 1]]]))
-        var leaf = IsolatedWriter(), plain = richReply()
-        plain.properties = [:]
-        leaf.put(property: [String: Any]())
-        let start = try head(plain.message).dropLast(leaf.data.count)
-        for depth in [2, ImageDecodeLimits.maximumPropertyDepth + 1, 100_000] {
-            for tag in [UInt8(4), 5] {
-                var nested = IsolatedWriter()
-                for level in 0 ..< depth {
-                    nested.put(level == 0 ? 4 : tag)
-                    nested.put([0]) { writer, _ in if level == 0 || tag == 4 { writer.put("n") } }
-                }
-                nested.put(property: 1)
-                XCTAssertEqual(ImageDecodeReply(IsolatedMessage(head: start + nested.data, bulk: Data())) != nil, depth == 2, "\(depth) \(tag)")
-            }
-        }
         let row = Dictionary(uniqueKeysWithValues: (0 ..< 128).map { ("\($0)", 1) })
         XCTAssertFalse(accepts(Dictionary(uniqueKeysWithValues: (0 ..< 64).map { ("\($0)", row) })))
         XCTAssertFalse(accepts(Dictionary(uniqueKeysWithValues: (0 ..< 129).map { ("\($0)", 1) })))

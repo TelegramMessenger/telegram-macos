@@ -217,13 +217,11 @@ func editItem(m) {
 
 func pinAllowed(m) = !m.outsideChat && m.peerAlive && published(m) && m.sameChat && !service(m) && m.customContents == nil && !m.ephemeralNoReply
 
-func pinShown(m) = m.pinRule == "self" ? true
-    : m.pinRule == "channel" ? !m.threadMode && (m.pinned || m.chatMode != "pinned")
-    : m.pinRule == "group" || m.pinRule == "user" ? m.pinned || m.chatMode != "pinned"
-    : false
-
-func pinItem(m) = pinAllowed(m) && pinShown(m)
-    ? toggle(m.pinned, l10n("Message.Context.Unpin"), "menu_unpin", l10n("Message.Context.Pin"), "menu_pin", "pin") : nil
+func pinItem(m) {
+    let kind = m.pin != nil && pinAllowed(m) ? pinKind(m.pin) : ""
+    let shown = kind == "self" || (kind != "" && (!m.pin.channel || !m.threadMode) && (m.pin.pinned || m.chatMode != "pinned"))
+    return shown ? toggle(m.pin.pinned, l10n("Message.Context.Unpin"), "menu_unpin", l10n("Message.Context.Pin"), "menu_pin", "pin") : nil
+}
 
 func peerRow(peer) = ["custom": "peer", "peer": peer.id]
 

@@ -99,11 +99,12 @@ fn headings_keep_their_level_and_get_anchors() {
 
 #[test]
 fn an_anchor_keeps_the_letters_of_its_heading() {
-    let anchors = |headings: &[&str]| -> Vec<String> {
-        let parts: Vec<_> = (1..).take(headings.len()).map(|identity| heading(identity, 1)).collect();
+    let at_level = |level, headings: &[&str]| -> Vec<String> {
+        let parts: Vec<_> = (1..).take(headings.len()).map(|identity| heading(identity, level)).collect();
         let runs: Vec<Run> = headings.iter().zip(&parts).map(|(text, parts)| (*text, 0, &parts[..])).collect();
         blocks(&runs).lines().filter_map(|line| line.strip_prefix('#')).map(str::to_owned).collect()
     };
+    let anchors = |headings: &[&str]| at_level(1, headings);
     let headings = ["Настройка", "Ёлка", "Café", "Über uns", "日本語", "हिन्दी", "ΟΔΟΣ"];
     assert_eq!(anchors(&headings), ["настройка", "ёлка", "café", "über-uns", "日本語", "हिन्दी", "οδοσ"]);
     let headings = ["Build & Run", "my_function()", "What's new?", "v1.2 — beta", "pre-release", "C++", "🚀 Start"];
@@ -113,6 +114,16 @@ fn an_anchor_keeps_the_letters_of_its_heading() {
     assert_eq!(anchors(&["Step", "Step 1", "Step", "Step"]), ["step", "step-1", "step-2", "step-3"]);
     assert_eq!(anchors(&["Step", "Step", "Step 1"]), ["step", "step-1", "step-1-1"]);
     assert_eq!(anchors(&["\u{E9}", "e\u{301}"]), ["\u{E9}", "e\u{301}-1"]);
+
+    let headers = |headings: &[&str]| at_level(2, headings);
+    let headings = ["Настройка", "Ёлка", "Café", "Über uns", "日本語", "हिन्दी"];
+    assert_eq!(headers(&headings), ["настройка", "ёлка", "café", "über-uns", "日本語", "हिन्दी"]);
+    let headings = ["Build & Run", "my_function()", "Q&A", "What's new?", "v1.2 — beta", "pre-release", "C++"];
+    assert_eq!(headers(&headings), ["build--run", "my_function", "qa", "whats-new", "v12--beta", "pre-release", "c"]);
+    assert_eq!(headers(&["🚀 Getting started", "🚀", "..."]), ["-getting-started"]);
+    assert_eq!(headers(&["Usage", "Usage", "Usage"]), ["usage", "usage-1", "usage-2"]);
+    assert_eq!(headers(&["Step", "Step 1", "Step", "Step"]), ["step", "step-1", "step-2", "step-3"]);
+    assert_eq!(headers(&["Step", "Step", "Step 1"]), ["step", "step-1", "step-1-1"]);
 }
 
 #[test]
@@ -225,6 +236,14 @@ fn the_last_newline_of_code_goes_even_when_two_runs_hold_it() {
     assert_eq!(shown(["a", "\n"]), "code None a\ndivider");
     assert_eq!(shown(["a\r", "b\n"]), "code None a\r|{fixed: b}\ndivider");
     assert_eq!(shown(["\r", "\n"]), "divider");
+    let followed_by_paragraph = |first, last| {
+        blocks(&[(first, 0, &code), (last, INLINE_CODE, &code), ("end", 0, &[part(2, PARAGRAPH)])])
+    };
+    assert_eq!(followed_by_paragraph("a\r", "\n"), "code None a\np end");
+    assert_eq!(followed_by_paragraph("a\r\r", "\n"), "code None a\r\np end");
+    assert_eq!(followed_by_paragraph("a", "\n"), "code None a\np end");
+    assert_eq!(followed_by_paragraph("a\r", "b\n"), "code None a\r|{fixed: b}\np end");
+    assert_eq!(followed_by_paragraph("\r", "\n"), "p end");
     let swift = [Part { hint: Some(" Swift "), ..part(1, CODE) }];
     let empty = [Part { hint: Some(" "), ..part(2, CODE) }];
     assert_eq!(blocks(&[("a\r\n", 0, &swift), ("b\n\n", 0, &empty)]), "code Some(\"swift\") a\ncode None b\n");
@@ -301,6 +320,17 @@ fn tables_fill_missing_cells_and_draw_boxes() {
     assert_eq!(marked("[X]-axis"), "table[Left [X]-axis / Center  / Right ]");
     let split: [Run; 2] = [("[]", 0, &cell(3, 0)), ("Node", EMPHASIS, &cell(3, 0))];
     assert_eq!(blocks(&split), "table[Left []|{italic: Node} / Center  / Right ]");
+}
+
+#[test]
+fn a_single_cell_replaces_only_standalone_markers() {
+    let table = Part { columns: &[0], ..part(1, TABLE) };
+    let cell = [part(3, CELL), Part { value: 1, ..part(2, ROW) }, table];
+    let marked = |text| blocks(&[(text, 0, &cell)]);
+    assert_eq!(marked("[]"), "table[Left \u{2610}]");
+    assert_eq!(marked("[x] done"), "table[Left \u{2611} done]");
+    assert_eq!(marked("[]byte"), "table[Left []byte]");
+    assert_eq!(marked("[X]-axis"), "table[Left [X]-axis]");
 }
 
 #[test]
@@ -411,4 +441,121 @@ fn nothing_to_show_is_no_article() {
     assert_eq!(shown(&Draft::default().message()), None);
     assert_eq!(shown(&draft(&[("a", 0, &[])]).message()), None);
     assert_eq!(shown(&draft(&[("\n", 0, &[part(1, CODE)])]).message()), None);
+}
+
+#[test]
+fn level_two_anchors_preserve_letters_spaces_and_unique_suffixes() {
+    let anchors = |headings: &[&str]| {
+        let mut draft = Draft::default();
+        for (i, title) in headings.iter().enumerate() {
+            draft.run(title, Look::default(), &heading(i as u32 + 1, 2));
+        }
+        let bytes = draft.message();
+        let message = Message::read(&bytes).unwrap();
+        article(&message, |_| None).unwrap().blocks.into_iter().filter_map(|block| match block {
+            Block::Anchor(name) => Some(name),
+            _ => None,
+        }).collect::<Vec<_>>()
+    };
+    assert_eq!(anchors(&["Настройка", "Ёлка", "Café", "Über uns", "日本語", "हिन्दी"]),
+               ["настройка", "ёлка", "café", "über-uns", "日本語", "हिन्दी"]);
+    assert_eq!(anchors(&["Build & Run", "my_function()", "Q&A", "What's new?", "v1.2 — beta", "pre-release", "C++"]),
+               ["build--run", "my_function", "qa", "whats-new", "v12--beta", "pre-release", "c"]);
+    assert_eq!(anchors(&["🚀 Getting started", "🚀", "..."]), ["-getting-started"]);
+    assert_eq!(anchors(&["Usage", "Usage", "Usage"]), ["usage", "usage-1", "usage-2"]);
+    assert_eq!(anchors(&["Step", "Step 1", "Step", "Step"]), ["step", "step-1", "step-2", "step-3"]);
+    assert_eq!(anchors(&["Step", "Step", "Step 1"]), ["step", "step-1", "step-1-1"]);
+}
+
+#[test]
+fn code_drops_one_final_newline_before_the_next_paragraph() {
+    let code = [part(1, CODE)];
+    let shown = |a, b| blocks(&[(a, 0, &code), (b, INLINE_CODE, &code), ("end", 0, &[part(2, PARAGRAPH)])]);
+    assert_eq!(shown("a\r", "\n"), "code None a\np end");
+    assert_eq!(shown("a\r\r", "\n"), "code None a\r\np end");
+    assert_eq!(shown("a", "\n"), "code None a\np end");
+    assert_eq!(shown("a\r", "b\n"), "code None a\r|{fixed: b}\np end");
+    assert_eq!(shown("\r", "\n"), "p end");
+}
+
+#[test]
+fn inline_pictures_refuse_the_whole_paragraph() {
+    for image in ["https://example.com/a.png", "data:image/png;base64,aGVsbG8="] {
+        let mut draft = draft(&[("a", 0, TEXT)]);
+        draft.run("\u{fffc}", Look { image: Some(image), ..Look::default() }, TEXT);
+        assert_eq!(shown(&draft.message()), None);
+    }
+}
+
+#[test]
+fn table_cell_limits_keep_every_column_or_refuse_the_article() {
+    for (rows, columns, accepted) in [(62, 32, true), (63, 32, false), (200, 10, true), (201, 10, false)] {
+        let mut draft = Draft::default();
+        let table = Part { columns: &[0; 32][..columns], ..part(1, TABLE) };
+        for row in 0..rows {
+            let kind = if row == 0 { HEADER_ROW } else { ROW };
+            let line = Part { value: row, ..part(2 + row, kind) };
+            for column in 0..columns as u32 {
+                let id = 1000 + row * columns as u32 + column;
+                draft.run("a", Look::default(), &[Part { value: column, ..part(id, CELL) }, line, table]);
+            }
+        }
+        let bytes = draft.message();
+        let message = Message::read(&bytes).unwrap();
+        let page = article(&message, |_| None);
+        assert_eq!(page.is_some(), accepted);
+        if let Some(page) = page {
+            let [Block::Table(lines)] = page.blocks.as_slice() else { panic!() };
+            assert_eq!(lines.len(), rows as usize);
+            assert!(lines.iter().all(|line| line.cells.len() == columns));
+        }
+    }
+}
+
+#[test]
+fn article_limits_reject_the_entire_input() {
+    let counts = |draft: Draft| {
+        let bytes = draft.message();
+        let message = Message::read(&bytes)?;
+        let page = article(&message, |_| None)?;
+        Some((page.blocks.len(), page.formulas.len()))
+    };
+    for depth in [42, 43] {
+        let mut parts = TEXT.to_vec();
+        for i in 0..depth {
+            parts.push(Part { value: 1, ..part(2 * i + 2, ITEM) });
+            parts.push(part(2 * i + 3, BULLETS));
+        }
+        assert_eq!(counts(draft(&[("a", 0, &parts)])).is_some(), depth == 42);
+    }
+    for n in [100, 101] {
+        let mut input = Draft::default();
+        for i in 1..=n {
+            let name = format!("TGMDMATH{i}TGMD");
+            input.run(&name, Look::default(), &[part(i, PARAGRAPH)]);
+            input.formula(&name, &format!("x^{i}"), false, Some((2, i, [1.0, 5.0, 20.0, 3.0, 1.0])));
+        }
+        let mut bytes = input.message();
+        let places: Vec<_> = Message::read(&bytes).unwrap().formulas().iter()
+            .map(|f| f.picture.unwrap().place).collect();
+        for (i, place) in (1..).zip(places) {
+            bytes[place..place + 8 * i].fill(i as u8);
+        }
+        let message = Message::read(&bytes).unwrap();
+        assert_eq!(article(&message, |_| None).map(|a| a.formulas.len()), (n == 100).then_some(100));
+    }
+    for n in [32, 33] {
+        let mut runs = vec![("<u>", HTML, TEXT); n];
+        runs.push(("a", 0, TEXT));
+        assert_eq!(counts(draft(&runs)).is_some(), n == 32);
+    }
+    for n in [5000, 5001] {
+        let mut input = Draft::default();
+        for i in 1..=n {
+            input.run("a", Look::default(), &[part(i, PARAGRAPH)]);
+        }
+        assert_eq!(counts(input), (n == 5000).then_some((5000, 0)));
+    }
+    assert_eq!(counts(Draft::default()), None);
+    assert_eq!(counts(draft(&[("a", 0, &[part(1, 99)])])), None);
 }

@@ -441,3 +441,14 @@ test "a full number pasted in the country code cannot replace a pending number" 
     expect(code == "+49" && number == "123")
     expectCall("auth.clearError", count: 0)
 }
+
+test "the phone step of Telegram Desktop keeps the code and the number in fields of their own" {
+    expect(inputTop() == 4 || element("phoneNumber").frame.x - element("phoneCode").frame.x == 84)
+    expect(inputTop() == 4 || element("phoneCode").frame.y - element("country").frame.y == 94)
+}
+
+test "the phone step of Telegram Desktop shows Next and the QR code together" {
+    set(data: ["ready": true, "locked": false, "error": "", "qrEnabled": true, "passkeyAvailable": false, "countries": []], code: "+", number: "", typed: false)
+    expect(element("qr").exists && (inputTop() == 4 || element("next").exists))
+    expect(inputTop() == 4 || element("qr").frame.y - element("next").frame.y == 102)
+}

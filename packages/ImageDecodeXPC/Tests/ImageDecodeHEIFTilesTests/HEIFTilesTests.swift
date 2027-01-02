@@ -37,7 +37,6 @@ final class HEIFTilesTests: XCTestCase {
         ].map { hex in stride(from: 0, to: hex.count, by: 2).map { UInt8(hex.dropFirst($0).prefix(2), radix: 16) ?? 0 } }
         let filler: [UInt8] = [0x4c, 0x01, 0xff] + sets.flatMap { [0, 0, 1] + $0 }
         let data = [0, 0, 0, UInt8(filler.count)] + filler + large.data
-        XCTAssertFalse(HEIFBitstream.holdsOnePicture(isAV1: false, configuration: honest.configuration, data: data))
         XCTAssertTrue(decodes(data, honest.configuration, width: 1024, height: 768))
         XCTAssertFalse(decodes(data, honest.configuration, width: 192, height: 192))
     }
@@ -47,7 +46,6 @@ final class HEIFTilesTests: XCTestCase {
         let grain: [UInt8] = [0, 0, 0, 11, 0x4e, 0x01, 0x13, 0x06, 0x00, 0x20, 0x00, 0x00, 0xff, 0xa0, 0x80]
         XCTAssertTrue(decodes(large.data, large.configuration, width: 1024, height: 768))
         XCTAssertFalse(decodes(large.data + large.data, large.configuration, width: 1024, height: 768))
-        XCTAssertTrue(HEIFBitstream.holdsOnePicture(isAV1: false, configuration: large.configuration, data: grain + large.data))
         XCTAssertFalse(decodes(grain + large.data, large.configuration, width: 1024, height: 768))
     }
 

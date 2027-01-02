@@ -47,8 +47,8 @@ final class BirthdayFocusTests: XCTestCase {
         libraries.implementAction("ui.focus") { args, call in _ = (call.origin as? any LoomPageView)?.focusField(id: args[0].text, selectAll: false) }
         let environment = LoomUIEnvironment {
             var context = LoomUIContext(theme: .light, localize: { $0 }, nativeControls: [.textField])
-            context.makeNativeControl = { element, changed in element.kind == .textField ? LoomInputControl(element, changed: changed) : nil }
-            context.measureNativeControl = { element, width in element.kind == .textField ? LoomInputControl.measure(element, maxWidth: width) : nil }
+            context.makeNativeControl = { element, changed in element.kind == .textField ? LoomInputControl(element.slot, changed: changed) : nil }
+            context.measureNativeControl = { element, width in element.kind == .textField ? LoomInputControl.measure(element.slot, maxWidth: width) : nil }
             return context
         }
         let screen = try XCTUnwrap(LoomScreens.make(settingsLoomScreen("settings.editAccountInfo"), environment: environment, account: nil, libraries: libraries) as? LoomScreenController)

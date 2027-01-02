@@ -1,23 +1,14 @@
-import Foundation
 import TelegramRust
 
 public enum DocumentTextPolicy {
     public static let maximumInputBytes = 2_097_152
     public static let maximumTextUnits = 400_000
     public static let maximumRuns = 20_000
-    public static let linkSeparators = CharacterSet.whitespacesAndNewlines.union(.controlCharacters)
 
     public static func safeLink(_ value: String?) -> String? {
         guard let value, !value.isEmpty else { return nil }
-        let bytes = Array(value.utf8)
         var none: [UInt8] = []
-        return telegram_document_records_safe_link(0, bytes, bytes.count, &none, 0) == TELEGRAM_RUST_DONE ? value : nil
-    }
-
-    public static func isSimpleASCIIWebLink<Bytes: Collection>(_ bytes: Bytes) -> Bool where Bytes.Element == UInt8 {
-        let raw = Array(bytes)
-        var none: [UInt8] = []
-        return telegram_document_records_plain_link(0, raw, raw.count, &none, 0) == TELEGRAM_RUST_DONE
+        return telegram_document_records_safe_link(0, value, value.utf8.count, &none, 0) == TELEGRAM_RUST_DONE ? value : nil
     }
 }
 

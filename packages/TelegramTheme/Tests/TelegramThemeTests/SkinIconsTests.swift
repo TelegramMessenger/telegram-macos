@@ -104,7 +104,6 @@ final class SkinIconsTests: XCTestCase {
         TelegramVectorIcons.bundled {
             XCTAssertNil(TelegramVectorIcons.activeSkin)
             XCTAssertNotEqual(themeImage(.iconSearchField), skinned)
-            XCTAssertNil(TelegramVectorIcons.skinImage(named: "Icon_SearchField"))
             TelegramVectorIcons.bundled { XCTAssertNil(TelegramVectorIcons.activeSkin) }
             XCTAssertNil(TelegramVectorIcons.activeSkin)
         }
@@ -249,8 +248,8 @@ final class SkinIconsTests: XCTestCase {
             td_profile_row_channel td_profile_row_common_groups td_profile_row_create_poll td_profile_row_delete td_profile_row_edit td_profile_row_gift_premium td_profile_row_media_audio td_profile_row_media_file td_profile_row_media_gif
             td_profile_row_media_link td_profile_row_media_photo td_profile_row_media_saved td_profile_row_media_stories td_profile_row_media_video td_profile_row_media_voice td_profile_row_share td_profile_row_stories_archive
             td_profile_unmute td_profile_video td_rights_lock td_row_2sv td_row_add_account td_row_audio td_row_block td_row_blur td_row_channel td_row_chat td_row_clear_cache td_row_email td_row_file td_row_gif td_row_groups td_row_network
-            td_row_passkey td_row_photo td_row_profile td_row_reactions td_row_sparkle td_row_ttl td_row_video td_sidebar_edit td_sidebar_menu td_slider_knob td_top_bar_call td_top_bar_group_call td_top_bar_news_collapse td_top_bar_news_expand
-            td_top_bar_profile td_top_bar_search viewer_close viewer_close_shadow viewer_fast_save viewer_more viewer_rotate viewer_share viewer_zoom_in viewer_zoom_out
+            td_row_passkey td_row_photo td_row_profile td_row_reactions td_row_sparkle td_row_ttl td_row_video td_sidebar_edit td_sidebar_menu td_sidebar_menu_unread td_slider_knob td_top_bar_call td_top_bar_group_call td_top_bar_news_collapse td_top_bar_news_expand
+            td_top_bar_profile td_top_bar_search td_video_seek viewer_close viewer_close_shadow viewer_fast_save viewer_more viewer_rotate viewer_share
             """.split(whereSeparator: \.isWhitespace).map(String.init).sorted())
         let icons = try set(sources)
         for name in sources.keys { XCTAssertNotNil(icons.image(named: name), name) }

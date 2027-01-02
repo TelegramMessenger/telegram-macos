@@ -60,7 +60,7 @@ test "the number of people who opened a link has its thousands separator" {
     expect(contains(element("participants").text, formatNumber(1234)))
 }
 
-test "a recipient whose link gets no answer frees the page after 30 seconds and keeps the old link" {
+test "a recipient whose link gets no answer says so after 30 seconds, keeps the old link and is not sent again" {
     scenario("noAnswer")
     handle("recipientPicked", args: ["2002"])
     advance(29999)
@@ -69,11 +69,31 @@ test "a recipient whose link gets no answer frees the page after 30 seconds and 
     expectCall("ui.copy", count: 0)
     expectCall("ui.info", count: 0)
     advance(1)
-    expect(!connecting && recipient().id == "1001")
+    expect(connecting && recipient().id == "1001")
     expect(link.url == "https://t.me/weatherbot?start=_tgr_abcdef123456")
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
     handle("recipientPicked", args: ["2002"])
-    expectCall("peers.connectAffiliate", count: 2)
+    expectCall("peers.connectAffiliate", count: 1)
     tap("copy")
     expectCall("ui.copy", count: 0)
+}
+
+test "a link that arrives after the connection message is shown as usual" {
+    scenario("noAnswerLinks")
+    handle("recipientPicked", args: ["2002"])
+    advance(45000)
+    expect(!connecting && recipient().id == "2002")
+    expect(link.url == "https://t.me/weatherbot?start=_tgr_late")
+    expectCall("ui.info", count: 1)
+    expectCall("peers.connectAffiliate", count: 1)
+}
+
+test "a refusal after the connection message frees the recipient choice" {
+    scenario("noAnswerFails")
+    handle("recipientPicked", args: ["2002"])
+    advance(45000)
+    expect(!connecting && recipient().id == "1001")
+    expectCall("ui.info", count: 2)
+    handle("recipientPicked", args: ["2002"])
+    expectCall("peers.connectAffiliate", count: 2)
 }

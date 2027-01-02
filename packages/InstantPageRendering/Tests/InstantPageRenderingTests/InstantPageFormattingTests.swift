@@ -22,6 +22,13 @@ final class InstantPageFormattingTests: XCTestCase {
         XCTAssertEqual(instantPageV2Spacing(upper: credited, lower: .unsupported), 4)
     }
 
+    func testBlocksInsideAListItemKeepTheirOwnSpacing() {
+        let text = InstantPageBlock.paragraph(.plain("text"))
+        let nested = InstantPageBlock.list(items: [.blocks([text], nil, nil)], ordered: false)
+        let lines = instantPageTestLayout([.list(items: [.blocks([text, text, nested, text], nil, nil)], ordered: false)]).items.compactMap { if case let .text(item) = $0 { item.frame } else { nil } }
+        XCTAssertEqual(zip(lines, lines.dropFirst()).map { ($1.minY - $0.maxY).rounded() }, [8, 8, 8])
+    }
+
     func testHighlightAppliesOnlyColorAndRequiresMatchingSource() {
         let font = LoomFont.systemFont(ofSize: 13)
         let text = InstantPageText(InstantPageSpan(face: .init("let ok", font: font)))
@@ -39,9 +46,8 @@ final class InstantPageFormattingTests: XCTestCase {
         let file = TelegramMediaFile(fileId: id, partialReference: nil, resource: LocalFileMediaResource(fileId: 1),
                                      previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil,
                                      mimeType: "image/png", size: 25, attributes: [], alternativeRepresentations: [])
-        let webpage = TelegramMediaWebpage(webpageId: id, content: .Pending(0, nil))
         let text = instantPageText(.image(id: id, dimensions: PixelDimensions(width: 40, height: 90)), styleStack: InstantPageTextStyleStack())
-        let (_, imageHeights, _) = layoutTextItemWithString(text, boundingWidth: 200, offset: .zero, media: [id: .file(file)], webpage: webpage)
+        let (_, imageHeights, _) = layoutTextItemWithString(text, boundingWidth: 200, offset: .zero, media: [id: .file(file)])
         XCTAssertEqual(imageHeights, [90])
     }
 }

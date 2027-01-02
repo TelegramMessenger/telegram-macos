@@ -240,7 +240,7 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
             let task = client.decodeWithRetry(Data([2])) { XCTAssertNil($0) }
             RunLoop.current.run(until: Date().addingTimeInterval(0.3)); XCTAssertEqual(client.admittedRequestCount, 1)
             task.cancel(); waitUntil { client.admittedRequestCount == 0 }; XCTAssertEqual(client.admittedRequestCount, 0)
-            consumer.invalidate()
+            consumer.cancel()
         }
     }
 
@@ -249,7 +249,12 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
         service.onDecode = { _, request, reply in if request.source.first != 1 { reply(FakeImageDecodeService.onePixelReply(request)) } }
         withFakeClient(service) { client, service in
             let stuck = expectation(description: "stuck fails"), others = expectation(description: "others decode"); others.expectedFulfillmentCount = 20
-            client.decodeWithStatusForTest(Data([1])) { if case .terminalFailure = $0 {} else { XCTFail("Expected a terminal failure") }; stuck.fulfill() }
+            DispatchQueue(label: "status").async {
+                defer { stuck.fulfill() }
+                guard case .terminalFailure = client.decodeSynchronouslyWithStatus(Data([1]), timeout: 20) else {
+                    return XCTFail("Expected a terminal failure")
+                }
+            }
             for i in 2 ..< 22 { client.uncached().decode(Data([UInt8(i)])) { _ in } ; client.decode(Data([UInt8(i)])) { XCTAssertNotNil($0?.image); others.fulfill() } }
             wait(for: [stuck, others], timeout: ImageDecodeLimits.timeout + 3)
             XCTAssertTrue(client.isPayloadPoisoned(Data([1]))); XCTAssertFalse(client.isPayloadPoisoned(Data([2])))
@@ -289,11 +294,11 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
             XCTAssertEqual(service.connectionCount, 2); XCTAssertEqual(service.callCount, ImageDecodeLimits.maximumPending * 2)
         }
         fixture(.disconnect(1), limits: { $0.idleTime = 0.1 }) { client, service in
-            let first = client.acquireVisibleConsumer(); var second: ImageDecodeConsumer? = client.acquireVisibleConsumer()
+            let first = client.acquireVisibleConsumer(); var second: ImageDecodeTask? = client.acquireVisibleConsumer()
             waitUntil { service.warmUpCount == 1 }; XCTAssertEqual(service.warmUpCount, 1); XCTAssertEqual(service.callCount, 0)
             XCTAssertNotNil(decodeSync(client, Data([1]), timeout: 2)?.image)
             waitUntil { service.warmUpCount == 2 }; XCTAssertEqual(service.connectionCount, 2)
-            first.invalidate(); first.invalidate()
+            first.cancel(); first.cancel()
             RunLoop.current.run(until: Date().addingTimeInterval(0.4)); XCTAssertNotNil(decodeSync(client, Data([2]))); XCTAssertEqual(service.connectionCount, 2)
             second = nil
             RunLoop.current.run(until: Date().addingTimeInterval(0.4)); XCTAssertNotNil(decodeSync(client, Data([3]))); XCTAssertEqual(service.connectionCount, 3)
@@ -412,12 +417,5 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
         waitUntil(timeout: 1) { weakClient == nil }
         XCTAssertNil(weakClient)
         wait(for: [failed], timeout: 2); XCTAssertTrue(gotUnavailable); withExtendedLifetime(heldTask) {}
-    }
-}
-
-private extension ImageDecodeClient {
-    func decodeWithStatusForTest(_ data: Data, completion: @escaping (ImageDecodeOutcome) -> Void) {
-        let client = self
-        DispatchQueue(label: "status").async { completion(client.decodeSynchronouslyWithStatus(data, timeout: 20)) }
     }
 }

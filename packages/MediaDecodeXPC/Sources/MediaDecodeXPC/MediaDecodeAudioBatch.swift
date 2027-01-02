@@ -41,13 +41,13 @@ public enum MediaDecodeAudioBatch {
         return result
     }
 
-    static func decode<Frame>(_ data: Data, count: Int, sampleRate: Int, channels: Int, makeFrame: (Packet) -> Frame) -> [Frame]? {
+    public static func decode(_ data: Data, count: Int, sampleRate: Int, channels: Int) -> [MediaDecodeAudioFrame]? {
         guard (1 ... maximumCount).contains(count), (8000 ... 192000).contains(sampleRate), (1 ... 2).contains(channels), data.count <= MediaDecodeLimits.audioCapacity else { return nil }
         let maxSamples = MediaDecodeLimits.audioCapacity / (channels * 2)
         let bytesPerSample = Int64(channels * 2)
         let base = data.startIndex
         var offset = 0
-        var frames: [Frame] = []
+        var frames: [MediaDecodeAudioFrame] = []
         frames.reserveCapacity(count)
         for _ in 0 ..< count {
             guard headerSize <= data.count - offset else { return nil }
@@ -63,39 +63,34 @@ public enum MediaDecodeAudioBatch {
             guard byteCount <= data.count - offset else { return nil }
             let bytes = Int(byteCount)
             let payloadStart = base + offset
-            let packet = Packet(data: Data(data[payloadStart ..< payloadStart + bytes]), sampleCount: Int(sampleCount),
-                                ptsValue: ptsValue, ptsTimescale: Int32(ptsTimescale))
-            frames.append(makeFrame(packet))
+            frames.append(MediaDecodeAudioFrame(data: Data(data[payloadStart ..< payloadStart + bytes]), sampleCount: Int(sampleCount),
+                                                sampleRate: sampleRate, channels: channels,
+                                                pts: MediaTime(value: ptsValue, timescale: Int32(ptsTimescale)),
+                                                duration: MediaTime(value: sampleCount, timescale: Int32(sampleRate))))
             offset += bytes
         }
         return offset == data.count ? frames : nil
     }
 }
 
-final class MediaDecodeAudioReadBuffer<Frame, Position> {
+final class MediaDecodeAudioReadBuffer {
     private let lock = NSLock()
-    private var frames: [Frame] = []
+    private var frames: [MediaDecodeAudioFrame] = []
     private var offset = 0
     private var enabled = false
     private var closed = false
     private var ended = false
-    private var position: Position
-    private let endTime: (Frame) -> Position
+    private var position = MediaTime.zero
 
     var isAtEnd: Bool { lock.withLock { enabled && !closed && ended && frames.isEmpty } }
     func markEnded() { lock.withLock { ended = true } }
 
-    init(position: Position, endTime: @escaping (Frame) -> Position) {
-        self.position = position
-        self.endTime = endTime
-    }
-
-    var resumeTime: Position {
+    var resumeTime: MediaTime {
         get { lock.withLock { position } }
         set { lock.withLock { position = newValue } }
     }
 
-    func append(_ frames: [Frame]) {
+    func append(_ frames: [MediaDecodeAudioFrame]) {
         lock.withLock {
             guard !closed, offset == self.frames.count, frames.count <= MediaDecodeAudioBatch.maximumCount else { return }
             self.frames = frames
@@ -106,17 +101,17 @@ final class MediaDecodeAudioReadBuffer<Frame, Position> {
 
     func enableCachedReads() { lock.withLock { enabled = !closed } }
 
-    func takeCached() -> Frame? {
+    func takeCached() -> MediaDecodeAudioFrame? {
         lock.withLock {
             guard enabled, !closed, let frame = takeLocked() else { return nil }
-            position = endTime(frame)
+            position = frame.pts + frame.duration
             return frame
         }
     }
 
-    func take() -> Frame? { lock.withLock { takeLocked() } }
+    func take() -> MediaDecodeAudioFrame? { lock.withLock { takeLocked() } }
 
-    private func takeLocked() -> Frame? {
+    private func takeLocked() -> MediaDecodeAudioFrame? {
         guard offset < frames.count else { return nil }
         let frame = frames[offset]
         offset += 1

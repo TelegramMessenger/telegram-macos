@@ -254,6 +254,8 @@ on change(name) {
             if searchInput.items != nil {
                 results = searchInput.recentIds != nil ? searchInput : matchedSearchInput(searchInput)
                 resultRounds = resultRounds + 1
+            } else if query == "" && results.recentIds == nil {
+                results = nil
             }
         }
     }
@@ -302,6 +304,8 @@ on open(id) {
         if data.ready { settingsRoot.openScreen("settings.folders") }
     } else if id == "passport" {
         ui.info(l10n("Passport.NotSupported"))
+    } else if id == "searchFocus" {
+        ui.focus("search")
     } else if id == "addAccount" && data.accountPicker != nil {
         if !data.support && canAddAccount() { settingsRoot.open(accountAdditionAction()) }
     } else if id == "calls" || id == "power" || id == "shortcuts" {
@@ -393,7 +397,10 @@ on searchOpen(id) {
     if opening == "" {
         opening = id
         var next = nil
-        try { next = await account.openSetting(id, searchTarget(id)) } catch err { showOpenError(err) }
+        try {
+            next = await race(account.openSetting(id, searchTarget(id)), time.sleep(saveReplyTimeout))
+            if next == true { ui.info(refusal("timeout")) }
+        } catch err { showOpenError(err) }
         opening = ""
         if next == "ask" { emit("ask", id, true) }
     }

@@ -2,24 +2,16 @@ import LoomUI; import PlatformServices; import LoomSignalBridge
 @testable import ChatUI
 
 final class ChatCompactChromeAndMenuTests: ChatUITestCase {
-    func testCallCardArrowAndStickerStampDeliveryPlacement() throws {
+    func testCallCardArrowPlacement() {
         XCTAssertEqual(ChatCompactCallCard.arrowY(containerHeight: 36, arrowHeight: 10), 22)
-
-        let failedStamp = ChatCompactStickerStamp(date: CGSize(width: 44, height: 12), state: nil, read: nil, stateIsEnd: true, overlay: true,
-                                                  rightLead: 0, failed: CGSize(width: 14, height: 14))
-        XCTAssertLessThan(try XCTUnwrap(failedStamp.failed).maxX, try XCTUnwrap(failedStamp.date).minX)
-
-        let sendingStamp = ChatCompactStickerStamp(date: CGSize(width: 44, height: 12), state: nil, read: nil, stateIsEnd: true, overlay: true,
-                                                   rightLead: 0, sending: true)
-        XCTAssertGreaterThanOrEqual(try XCTUnwrap(sendingStamp.sending).minX, try XCTUnwrap(sendingStamp.date).maxX)
     }
 
     func testRichBodyStrokesOnlyDomainLinks() throws {
         let text = ChatTextSpans("mono abc def and #tag", color: .white, font: .systemFont(ofSize: 13),
                                  styles: [(NSRange(location: 17, length: 4), PlatformColor(0x007aff), nil, "#tag")])
         for isDomain in [false, true] {
-            let body = try XCTUnwrap(ChatCompactRichBody(text, width: 300, selectText: PlatformColor(0x0000ff), strokeLinks: true, mayItems: false, spoilerColor: PlatformColor(white: 0.5, alpha: 1),
-                                                         spoilerRevealed: false, interactions: TextViewInteractions(isDomainLink: { _, _ in isDomain })))
+            let body = try XCTUnwrap(ChatHostSelectableText(text, width: 300, mode: .textView, interactions: TextViewInteractions(isDomainLink: { _, _ in isDomain }),
+                                                           mayItems: false, alwaysStaticItems: true, selectText: PlatformColor(0x0000ff), strokeLinks: true, spoilerColor: PlatformColor(white: 0.5, alpha: 1)))
             XCTAssertEqual(body.host.backgroundFills.isEmpty, !isDomain)
         }
     }

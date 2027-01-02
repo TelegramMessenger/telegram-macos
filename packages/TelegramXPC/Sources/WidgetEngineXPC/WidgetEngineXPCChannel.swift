@@ -2,6 +2,7 @@ import LoomAssetWire
 import LoomWireBytes
 import Foundation
 import PlatformServices
+import TelegramRust
 import WidgetEngineContract
 import WidgetRenderContract
 import WidgetSandbox
@@ -32,13 +33,14 @@ final class WidgetEngineXPCChannel: SandboxRemoteChannel {
         self.priority = WidgetEnginePriority { channels.holdPriority($0 == .hold, for: channel) }
     }
 
-    private func send(_ message: WidgetEngineMessage<WidgetEngineConfiguration>) {
-        guard message.isAdmitted else {
+    private func send(_ message: WidgetEngineMessage) {
+        let bytes = WidgetEngineWire.encode(message)
+        guard WidgetEngineWire.admits(bytes) else {
             guard case .start = message else { return }
             receiver.disconnected(reason: "invalid widget start options")
             return channel.close()
         }
-        channel.send(WidgetEngineWire.input, WidgetEngineWire.encode(message))
+        channel.send(WidgetEngineWire.input, bytes)
     }
 
     private let closeOnce = Once()
@@ -135,6 +137,11 @@ final class WidgetEngineXPCChannel: SandboxRemoteChannel {
 
     private func request<Answer>(_ call: WidgetEngineCall, decode: @escaping (Data) -> Answer?, completion: @escaping (Answer?) -> Void) {
         let once = Once(), channel = self.channel
+        let bytes = WidgetEngineWire.encode(call)
+        guard WidgetEngineWire.admits(bytes) else {
+            completion(nil)
+            return channel.close()
+        }
         let work = DispatchWorkItem { [weak self] in
             self?.recordTimeoutWakeup()
             guard once.claim() else { return }
@@ -143,7 +150,7 @@ final class WidgetEngineXPCChannel: SandboxRemoteChannel {
         }
         once.attachTimeout(work)
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + requestTimeout, execute: work)
-        channel.call(WidgetEngineWire.input, WidgetEngineWire.encode(call)) { data in
+        channel.call(WidgetEngineWire.input, bytes) { data in
             guard once.claim() else { return }
             let answer = data.flatMap(decode)
             completion(answer)
@@ -337,8 +344,6 @@ final class WidgetEngineXPCChannel: SandboxRemoteChannel {
         }
 
         private func ops(_ json: String, canvas: Data?, to sink: SandboxRemoteSink) {
-            guard json.utf8.count <= 32 << 20, (canvas?.count ?? 0) <= 32 << 20,
-                  json.utf8.count + (canvas?.count ?? 0) <= 32 << 20 else { return disconnected(reason: "the widget callback payload was too large") }
             decode(on: sink, bytes: json.utf8.count + (canvas?.count ?? 0)) { [self] in
                 guard let decoded = self.decodeCanvas(canvas) else { return sink.remoteDiag(kind: "protocol-violation", detail: "malformed canvas payload from the engine") }
                 sink.remoteOps(json, canvas: decoded)
@@ -346,8 +351,6 @@ final class WidgetEngineXPCChannel: SandboxRemoteChannel {
         }
 
         private func binaryOps(words: Data, strings: Data, canvas: Data?, to sink: SandboxRemoteSink) {
-            guard words.count <= 32 << 20, strings.count <= 32 << 20, (canvas?.count ?? 0) <= 32 << 20,
-                  words.count + strings.count + (canvas?.count ?? 0) <= 32 << 20 else { return disconnected(reason: "the widget callback payload was too large") }
             decode(on: sink, bytes: words.count + strings.count + (canvas?.count ?? 0)) { [self] in
                 guard let payload = Self.decodeBinary(words: words, strings: strings), let decoded = self.decodeCanvas(canvas) else {
                     return sink.remoteDiag(kind: "protocol-violation", detail: "malformed binary ops from the engine")
@@ -424,42 +427,24 @@ final class WidgetEnginePriority {
 
     private let lock = NSLock()
     private let send: (Change) -> Void
-    private var running = false
-    private var shown = false
-    private var held = false
-    private var ended = false
+    private let rules = telegram_helper_rules(0, [60], 1).object ?? 0
 
     init(send: @escaping (Change) -> Void) {
         self.send = send
     }
 
-    func started(visible: Bool) {
-        update { running = true; shown = visible }
-    }
+    deinit { _ = loom_bridge_free(rules) }
 
-    func visible(_ visible: Bool) {
-        update { shown = visible }
-    }
+    func started(visible: Bool) { update(0, visible) }
+    func visible(_ visible: Bool) { update(1, visible) }
+    func stopped() { update(2) }
+    func closed() { update(3) }
 
-    func stopped() {
-        update { running = false }
-    }
-
-    func closed() {
-        lock.lock()
-        ended = true
-        held = false
-        lock.unlock()
-    }
-
-    private func update(_ apply: () -> Void) {
+    private func update(_ event: UInt8, _ shown: Bool = false) {
         lock.lock()
         defer { lock.unlock() }
-        apply()
-        let wanted = running && shown && !ended
-        guard wanted != held else { return }
-        held = wanted
-        send(wanted ? .hold : .release)
+        let answer = telegram_helper_rules(rules, [61, event, shown ? 1 : 0], 3).bytes
+        if let change = answer == [1] ? Change.hold : answer == [2] ? .release : nil { send(change) }
     }
 }
 

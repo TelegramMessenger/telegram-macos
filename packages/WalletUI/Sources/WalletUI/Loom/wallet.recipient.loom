@@ -155,6 +155,7 @@ func openRecipient() {
         navigate.walletRecipient(amount, comment)
     } else if query != "" {
         ui.shake("address")
+        ui.focus("address")
     }
 }
 

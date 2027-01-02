@@ -4,6 +4,7 @@ import scroll
 import app
 import account
 import text
+import theme
 import ui
 import fields from "./chatlist.row-fields.loom"
 import marks from "./chatlist.row-marks.loom"
@@ -39,11 +40,13 @@ state viewportWidth = 350
 state viewportHeight = 350
 state selected = ""
 state highlighted = ""
+state keyboardTarget = ""
 state reportingAd = ""
 state hovered = ""
 state countdown = ""
 state storyLoading = ""
 state tokens = [:]
+state pixelScale = 2 from theme.scale()
 state appLocale = nil from app.locale()
 
 func isAllLoading(list) = count(list) > 0 && all(list, r => r.kind == "loading")
@@ -77,16 +80,35 @@ on reappear() { emit("enter") }
 on willDisappear() { emit("leave") }
 on scrollToTop() { emit("top") }
 
-on moveResult(name, ids) {
-    let choices = filter(ids, id => id != "popular" && id != selected)
+func selectableResult(r) = r.kind == "peer" || r.kind == "message" || r.kind == "topic" || r.kind == "popular" || r.kind == "stories"
+
+on chooseResult(direction, wraps, useFirst) {
+    if direction == nil {
+        keyboardTarget = highlighted != "" ? highlighted : useFirst ? (first(results, r => selectableResult(r))?.id ?? "") : ""
+        return
+    }
+    let choices = filter(results, r => selectableResult(r))
     let n = count(choices)
-    let i = indexOf(choices, highlighted)
+    let i = findIndex(choices, r => r.id == selected)
+    if n == 0 {
+        keyboardTarget = ""
+    } else if i < 0 {
+        keyboardTarget = direction > 0 ? choices[0].id : direction < 0 && selected == "" && !wraps ? choices[n - 1].id : ""
+    } else {
+        let next = i + direction
+        keyboardTarget = next >= 0 && next < n ? choices[next].id : wraps && direction > 0 ? choices[0].id : ""
+    }
+}
+
+on moveResult(name) {
+    let choices = filter(results, r => r.id != "popular" && r.id != selected && selectableResult(r))
+    let n = count(choices)
+    let i = findIndex(choices, r => r.id == highlighted)
     let down = name == "down" || name == "pageDown"
     if n == 0 || (i < 0 && !down) { return }
-    let start = i >= 0 ? i : down ? -1 : n
-    let row = first(results, r => r.id == (i >= 0 ? highlighted : choices[down ? 0 : n - 1]))
+    let row = choices[max(i, 0)]
     let step = name == "down" || name == "up" ? 1 : max(1, floor(viewportHeight / max(1, row.height)))
-    highlighted = choices[clamp(start + (down ? step : -step), 0, n - 1)]
+    highlighted = choices[clamp(i + (down ? step : -step), 0, n - 1)].id
     if name == "pageUp" || name == "pageDown" { scroll.reveal(highlighted) }
 }
 
@@ -158,7 +180,7 @@ on excludeAd(adId, all, snapshot) {
 }
 
 on searchMenuPick(id) { emit("searchMenuSelection", id) }
-on searchMenuHover(id) { emit("searchMenuHover", id) }
+on searchMenuHover(id) { emit("searchMenuHighlight", id) }
 on rowMenu(m) {
     let items = rowMenus.rowMenu(m)
     ui.menu("searchMenuPick", items, "searchMenuHover", rowMenus.rowMenuPlacement(items))
@@ -305,7 +327,7 @@ component PeerMark(row, active) {
     }
 }
 
-func searchSender(row) {
+func foundAuthor(row) {
     let avatar = row.authorAvatar == nil ? [] : [["text": "🤡", "emoji": row.authorAvatar], ["text": " "]]
     let author = avatar + [["text": row.authorName]]
     let available = row.forum == nil ? row.chatNameWidth : row.chatNameWidth / 2 - 20
@@ -314,15 +336,54 @@ func searchSender(row) {
         "previewTop": row.previewTop + 2 + min(size[1], 17), "forumWidth": row.chatNameWidth - size[0] - 20]
 }
 
-func searchMessage(row) {
-    let base = row.authorName == nil ? row : searchSender(row)
-    let preview = row.previewModel == nil ? nil : fields.previewSpans(row.previewModel, false)
-    let frames = preview == nil ? [] : text.frames(preview, 13, max(1, row.previewWidth), row.authorName == nil ? 2 : 1)
-    let spoken = join(map(filter(preview ?? [], run => run.emoji == nil), run => run.text), "")
-    let label = join(filter([row.title, row.authorName, row.forum, trim(spoken), row.date], s => s != nil && s != ""), ", ")
-    let active = map(preview ?? [], run => [...run, "color": run.color == "chatListService" || run.color == "draftLabel" ? run.color : "listSelectionGray"])
-    return preview == nil ? [...base, "label": label] :
-        [...base, "label": label, "preview": preview, "previewActive": active, "previewRTL": count(frames) > 0 && count(frames, line => !line.rtl) == 0]
+func foundLabel(row, preview) {
+    let spoken = join(map(filter(preview, run => run.emoji == nil), run => run.text), "")
+    return join(filter([row.title, row.authorName, row.forum, trim(spoken), row.date], s => s != nil && s != ""), ", ")
+}
+
+func foundState(chat) = chat.closedTopic ? "icon.chatListTopicClosed" : fields.delivery(chat)
+
+func searchMessage(found, viewport) {
+    let chat = found.chat
+    let wide = max(200, viewport) - 27
+    let mini = viewport < 120
+    let topic = fields.isTopic(chat)
+    let own = chat.myNotes != nil && !topic
+    let inset = topic && found.listsTopics ? 50 : 70
+    let inForum = topic && found.isForum && !found.listsTopics
+    let title = own ? fields.selfTitle(chat.myNotes) : chat.title
+    let avatar = topic || chat.senderAvatar == "" ? nil : chat.senderAvatar
+    let name = inForum ? found.authorCompact : chat.senderName
+    let forum = inForum ? title : chat.topic
+    let authored = chat.chatType == "group" && (name != "" || avatar != nil)
+    let sent = chat.outgoingRead == nil ? 0 : chat.outgoingRead ? 20 : 12
+    let marked = wide - (chat.gram ? 24 : 0) - (inset - 20)
+    let button = found.webApp && !mini && !chat.gram && trim(chat.badge) == "" ? fields.openButton(false, pixelScale) : nil
+    let secret = chat.secret ? imageSize("icon.chatListSecret") ?? [0, 0] : nil
+    let holder = chat.monoforum ? fields.monoforumTag() : nil
+    let media = count(chat.mediaPreviews)
+    let indent = (chat.storyReply ? 20 : 0) + (media > 0 ? media * 18 + 3 : 0)
+    let titleWidth = wide - text.measure(chat.date, 12)[0] - sent - (inset - 15) - (secret == nil ? 0 : 10)
+        - (holder == nil ? 0 : holder.width + 6) - (chat.closedTopic ? 10 : 0)
+    let titleHeight = text.measure(title, ["size": 14, "weight": "medium"], max(1, titleWidth), 1)[1]
+    let row = [
+        "id": chat.id, "token": found.token, "kind": "message", "title": title, "date": chat.date, "divider": true,
+        "height": tokens.searchMessageHeight ?? (topic && !mini ? 53 + titleHeight : 70), "inset": inset, "titleWidth": titleWidth,
+        "previewTop": titleHeight + 10, "previewWidth": marked - (button == nil ? 0 : button.width + 12) - (authored ? indent : 0),
+        "statusTitle": chat.statusTitle, "miniAppButton": button, "monoforum": holder, "messageState": foundState(chat),
+        "secret": secret == nil ? nil : ["width": secret[0], "height": secret[1], "titleColor": "accent"],
+        "avatar": inset < 70 ? nil : own ? "chatList:saved" : "peer:" + chat.peerId, "topicIcon": inset < 70 ? fields.topicSource(chat, false) : nil,
+        "nameMarks": topic ? nil : chat.peerStatus,
+        "peerKind": own ? "" : found.isForum && !topic && (mini || !chat.forum) ? "group" : chat.peerKind
+    ]
+    let captioned = !authored ? row : foundAuthor([...row, "authorName": name, "authorAvatar": avatar, "forum": forum == "" ? nil : forum, "chatNameWidth": marked - sent])
+    let shown = count(chat.text) > 0
+    let lines = shown ? text.frames(chat.text, 13, max(1, captioned.previewWidth), authored ? 1 : 2) : []
+    return [
+        ...captioned, "label": foundLabel(captioned, chat.text), "preview": shown ? chat.text : nil,
+        "previewActive": shown ? map(chat.text, run => [...run, "color": run.color == "chatListService" || run.color == "draftLabel" ? run.color : "listSelectionGray"]) : nil,
+        "previewRTL": count(lines) > 0 && count(lines, line => !line.rtl) == 0
+    ]
 }
 
 component MessageResultCaptions(row, active) {
@@ -386,6 +447,8 @@ component MessageResultCaptions(row, active) {
 func dialogPreview(row, active) = !active ? row.preview :
     map(row.previewActive ?? row.preview, run => run.color == "chatListService" ? [...run, "color": "listSelectionGray"] : run)
 
+func dialogMark(row) = row.messageState == "icon.chatListTopicClosed" ? "" : row.messageState ?? ""
+
 component DialogMessageResult(row, active) {
     let size = tokens.chatRowAvatar ?? 46
     let leading = tokens.chatRowTextLeading ?? 68
@@ -398,9 +461,8 @@ component DialogMessageResult(row, active) {
                 if row.secret != nil { marks.SecretIcon(active: active).margin(trailing: 2).accessibility(role: "none") }
                 marks.TypeGlyph(kind: row.peerKind ?? "", active: active)
                 ChatListDenseTitle(text: row.title ?? "", nameSize: tokens.chatNameFontSize ?? 0, active: active, ink: row.secret.titleColor ?? "text").lineLimit(1)
-                if hasPeerMark(row) { ZStack { PeerMark(row, active) }.margin(leading: 3) }
                 Spacer()
-                if (row.messageState ?? "") != "" { marks.Delivery(image: row.messageState, active: active).margin(trailing: 2).accessibility(role: "none") }
+                if dialogMark(row) != "" { marks.Delivery(image: dialogMark(row), active: active).margin(trailing: 2).accessibility(role: "none") }
                 ChatListText(text: row.date ?? "", role: .dateDense, active: active).lineLimit(1).priority(1)
             }.pixelCenter("round").frame(height: 17).fillWidth()
             HStack(spacing: 0) {
@@ -422,7 +484,7 @@ component DialogMessageResult(row, active) {
 }
 
 component ResultRow(source, active, lit) {
-    let row = source.messageFacts == true ? searchMessage(source) : source
+    let row = source.messageFacts == true ? searchMessage(source, viewportWidth) : source
     let hasStory = (row.ring ?? "") != ""
     let nudgesBadge = row.verification == "icon.peerVerified" && (row.nameMarks == nil || row.nameMarks.emojiStatusId == nil || row.nameMarks.isScam || row.nameMarks.isFake)
     let controlLabel = (row.miniApp ?? "") == "" ? (row.controlLabel ?? "") : ""
@@ -632,7 +694,7 @@ ScrollView {
     } else {
     List(spacing: 0) {
         for row in results key row.id {
-            let content = (row.deferred ?? false) ? sizedRow(app.rowContent(row.id, row.token, viewportWidth) ?? row) : row
+            let content = (row.deferred ?? false) ? sizedRow(app.rowContent(row.id, row.token, 1) ?? row) : row
             let w = searchWriting ? indexOf(writingIds, row.id) : -1
             if w >= 0 {
                 ZStack(alignment: .topLeading) {

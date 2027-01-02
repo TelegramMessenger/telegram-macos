@@ -1,0 +1,207 @@
+test "the saved start page fills the draft once" {
+    set(ready: false)
+    set(intro: ["enabled": true, "title": "Hello", "text": "Welcome", "sticker": "sticker:1"])
+    handle("change", args: ["intro"])
+    expect(ready && title == "Hello" && message == "Welcome" && sticker == "sticker:1" && !canSave)
+    set(intro: ["enabled": true, "title": "Other", "text": "", "sticker": ""])
+    handle("change", args: ["intro"])
+    expect(title == "Hello")
+}
+
+test "a picked sticker marks the draft changed" {
+    handle("picked", args: ["sticker:2"])
+    expect(sticker == "sticker:2" && canSave)
+}
+
+test "done saves the start page through the API" {
+    set(ready: false)
+    set(intro: ["enabled": false, "title": "", "text": "", "sticker": ""])
+    handle("change", args: ["intro"])
+    set(title: "Hi")
+    handle("input", args: ["title", "Hi"])
+    handle("done")
+    expectCall("business.setIntro", args: ["Hi", "", ""], count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "a sticker returned after Done stays on the start page for the next save" {
+    scenario("slowReset")
+    set(ready: false, intro: ["enabled": true, "title": "Hello", "text": "Welcome", "sticker": "sticker:1"])
+    handle("change", args: ["intro"])
+    set(title: "Shop")
+    handle("input", args: ["title", title])
+    handle("done")
+    handle("picked", args: ["sticker:2"])
+    handle("done")
+    expectCall("business.setIntro", count: 1)
+    advance(400)
+    expectCall("ui.done", count: 0)
+    expect(saved.title == "Shop" && saved.sticker == "sticker:1" && sticker == "sticker:2")
+    expect(canSave && !saving.loading && saving.enabled)
+    handle("done")
+    expectCall("business.setIntro", args: ["Shop", "Welcome", "sticker:2"], count: 1)
+    advance(400)
+    expectCall("ui.done", count: 1)
+}
+
+test "reset removes the start page" {
+    set(title: "Hi", sticker: "sticker:3")
+    handle("reset")
+    expectCall("business.setIntro", args: ["", "", ""], count: 1)
+    expect(title == "" && sticker == "" && !canSave)
+}
+
+test "the page waits for the server and keeps a refused change" {
+    scenario("refused")
+    set(title: "Hi")
+    handle("input", args: ["title", "Hi"])
+    handle("done")
+    handle("done")
+    expect(saving.loading)
+    expectCall("ui.toast", count: 0)
+    advance(400)
+    expect(!saving.loading && canSave && title == "Hi")
+    expectCall("business.setIntro", count: 1)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "a refused reset keeps the edited start page and its saved baseline" {
+    scenario("refused")
+    set(ready: false)
+    set(intro: ["enabled": true, "title": "Welcome", "text": "Original", "sticker": "sticker:1"])
+    handle("change", args: ["intro"])
+    set(title: "Hello", message: "New message")
+    handle("picked", args: ["sticker:2"])
+    handle("open", args: ["sticker_reset"])
+    handle("reset")
+    expectCall("business.setIntro", args: ["", "", ""], count: 1)
+    advance(400)
+    expect(title == "Hello" && message == "New message" && sticker == "sticker:2")
+    expect(!saving.loading && canSave && saving.enabled)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.toast", count: 0)
+    set(title: "Welcome", message: "Original")
+    handle("picked", args: ["sticker:1"])
+    expect(!canSave)
+}
+
+test "text typed and a sticker picked while the reset runs stay after it succeeds" {
+    scenario("slowReset")
+    set(ready: false)
+    set(intro: ["enabled": true, "title": "Welcome", "text": "Original", "sticker": "sticker:1"])
+    handle("change", args: ["intro"])
+    handle("reset")
+    expect(saving.loading && title == "Welcome")
+    set(message: "Typed meanwhile")
+    handle("input", args: ["message", "Typed meanwhile"])
+    handle("picked", args: ["sticker:2"])
+    advance(400)
+    expect(title == "" && message == "Typed meanwhile" && sticker == "sticker:2")
+    expect(!saving.loading && canSave && saving.enabled)
+    expectCall("business.setIntro", args: ["", "", ""], count: 1)
+    expectCall("ui.toast", count: 1)
+}
+
+test "editing or picking a sticker after a reset re-enables Done in doneState" {
+    set(ready: false)
+    set(intro: ["enabled": true, "title": "Welcome", "text": "Original", "sticker": "sticker:1"])
+    handle("change", args: ["intro"])
+    handle("reset")
+    advance(0)
+    expect(!saving.loading && !canSave && !saving.enabled)
+    set(title: "New Welcome")
+    handle("input", args: ["title", "New Welcome"])
+    expect(canSave && saving.enabled)
+    set(title: "")
+    handle("input", args: ["title", ""])
+    expect(!canSave && !saving.enabled)
+    handle("picked", args: ["sticker:2"])
+    expect(canSave && saving.enabled)
+}
+
+test "reverting edits after a refused save disables Done in doneState" {
+    scenario("refused")
+    set(ready: false)
+    set(intro: ["enabled": true, "title": "Welcome", "text": "Original", "sticker": "sticker:1"])
+    handle("change", args: ["intro"])
+    set(title: "Edited")
+    handle("input", args: ["title", "Edited"])
+    handle("done")
+    advance(400)
+    expect(!saving.loading && canSave && saving.enabled)
+    set(title: "Welcome")
+    handle("input", args: ["title", "Welcome"])
+    expect(!canSave && saving.enabled == false)
+}
+
+test "a start page of only spaces is not a change and is not sent" {
+    set(ready: false)
+    set(intro: ["enabled": false, "title": "", "text": "", "sticker": ""])
+    handle("change", args: ["intro"])
+    set(title: "   ", message: " \n ")
+    handle("input", args: ["title", "   "])
+    expect(!canSave)
+    handle("done")
+    expectCall("business.setIntro", count: 0)
+}
+
+test "spaces around the start page texts are not sent" {
+    set(ready: false)
+    set(intro: ["enabled": false, "title": "", "text": "", "sticker": ""])
+    handle("change", args: ["intro"])
+    set(title: " Hi ", message: " Ask us \n")
+    handle("input", args: ["title", " Hi "])
+    handle("done")
+    expectCall("business.setIntro", args: ["Hi", "Ask us", ""], count: 1)
+}
+
+test "reset clears unchanged padded fields after the server replies" {
+    scenario("slowReset")
+    set(title: " Hi ", message: " Ask us \n")
+    handle("reset")
+    expect(saving.loading)
+    advance(400)
+    expect(title == "" && message == "" && !canSave && !saving.enabled)
+    expectCall("business.setIntro", args: ["", "", ""], count: 1)
+}
+
+test "a start page save without a reply gives the page back and keeps the text" {
+    scenario("noReply")
+    set(title: "Hi")
+    handle("input", args: ["title", "Hi"])
+    handle("done")
+    advance(29999)
+    expect(saving.loading)
+    advance(1)
+    expect(!saving.loading && canSave && saving.enabled && title == "Hi")
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "a start page reset without a reply gives the page back and keeps the fields" {
+    scenario("noReply")
+    set(title: "Hi", sticker: "sticker:3")
+    handle("reset")
+    advance(30000)
+    expect(!saving.loading && title == "Hi" && sticker == "sticker:3")
+    expectCall("ui.info", count: 1)
+    expectCall("ui.toast", count: 0)
+}
+
+test "a refused Done moves the keyboard to the title or to the message it refuses" {
+    set(ready: false)
+    set(intro: ["enabled": false, "title": "", "text": "", "sticker": ""])
+    handle("change", args: ["intro"])
+    set(title: padStart("", 33, "a"))
+    handle("input", args: ["title", title])
+    handle("done")
+    expectCall("ui.shake", args: ["title"], count: 1)
+    expectCall("ui.focus", args: ["title"], count: 1)
+    set(title: "Hi", message: padStart("", 71, "b"))
+    handle("input", args: ["message", message])
+    handle("done")
+    expectCall("ui.shake", args: ["message"], count: 1)
+    expectCall("ui.focus", args: ["message"], count: 1)
+    expectCall("business.setIntro", count: 0)
+}

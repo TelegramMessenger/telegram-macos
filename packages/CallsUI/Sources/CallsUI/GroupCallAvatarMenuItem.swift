@@ -11,7 +11,7 @@ import TelegramMediaImages
 import TelegramTheme
 import TelegramUtils
 
-private final class ParticipantPhotoLayer: LoomSlotLayer {
+private final class ParticipantPhotoLayer: LoomLayerProvider {
     private let content = SimpleLayer(), imageLayer = LoomImageLoad()
     var nativeContent: LoomHostLayer { content }
     private let videoSurface: MediaPlayerSurface?
@@ -41,7 +41,7 @@ private final class ParticipantPhotoLayer: LoomSlotLayer {
 
     deinit { fetch.dispose() }
 
-    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    func update(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         imageLayer.layer.frame = size.bounds
         videoSurface?.layer.frame = size.bounds
         videoSurface?.bounds = size.bounds
@@ -81,7 +81,7 @@ private final class ParticipantPhotoGallery {
 
     deinit { request.dispose() }
 
-    func loadPhotos(peer: EngineRawPeer, context: any AccountContextProtocol, size: NSSize, in loom: LoomView) {
+    func loadPhotos(peer: EngineRawPeer, context: any AccountContextProtocol, size: NSSize, in loom: any LoomPageView) {
         let account = context.account
         request.set((peerPhotos(context: context, peerId: peer.id, force: true) |> filter { !$0.isEmpty } |> take(1) |> deliverOnMainQueue).start(next: { [weak loom, weak self] photos in
             guard let loom, let self else { return }
@@ -94,7 +94,7 @@ private final class ParticipantPhotoGallery {
         }))
     }
 
-    func layer(for element: any LoomMediaSlot) -> LoomHostedLayer? {
+    func layer(for element: LoomMediaSlot) -> LoomHostedLayer? {
         let prefix = "participantPhoto:"
         let source = element.image
         guard source.hasPrefix(prefix), let index = Int(source.dropFirst(prefix.count)) else { return nil }
@@ -109,26 +109,25 @@ final class GroupCallAvatarMenuItem: ContextMenuItem {
     init(_ peer: EngineRawPeer, context: any AccountContextProtocol) {
         name = peer.displayTitle
         super.init("")
-        customImage = LoomViewSlot(Self.makeView(peer: peer, context: context))
+        customImage = Self.makeSlot(peer: peer, context: context)
     }
 
-    private static func makeView(peer: EngineRawPeer, context: any AccountContextProtocol) -> LoomView {
+    private static func makeSlot(peer: EngineRawPeer, context: any AccountContextProtocol) -> LoomViewSlot {
         #if DEBUG
         let document = try? source.developmentDocument()
         #else
         let document = try? source.bundledDocument()
         #endif
-        guard let document, let environment = InputDataUIHooks.loomEnvironment(theme) else { return LoomView(document: Document(nodes: []), frame: size.bounds, trust: .app) }
+        guard let document, let environment = InputDataUIHooks.loomEnvironment(theme) else { return LoomViewSlot(LoomHostView(frame: size.bounds)) }
         let initialSize = NSSize(width: size.width + 2, height: size.height + 2)
         let gallery = ParticipantPhotoGallery(fallback: ParticipantPhotoLayer(size: initialSize, peer: peer, photo: nil, account: context.account))
-        let loom = LoomView(document: document, context: environment.context, initialState: ["name": .string(peer.displayTitle)],
-                            frame: size.bounds, layers: gallery.layer(for:), trust: .app, rendersInitially: false)
-        loom.backgroundToken = "clear"
-        loom.acceptsFocus = false
-        loom.autoresizingMask = [.width, .height]
+        let page = LoomApplicationPage(id: "calls.participant.photos", document: document, context: environment.context, initialState: ["name": .string(peer.displayTitle)],
+                                       frame: size.bounds, layers: gallery.layer(for:), trust: .app)
+        guard let loom = page.platformView else { return LoomViewSlot(LoomHostView(frame: size.bounds)) }
+        (loom.backgroundToken, loom.acceptsFocus, loom.autoresizingMask) = ("clear", false, [.width, .height])
         gallery.loadPhotos(peer: peer, context: context, size: initialSize, in: loom)
         loom.updateNow()
-        return loom
+        return LoomViewSlot(loom, owner: page)
     }
 
     public override var rowFields: [String: Any] {

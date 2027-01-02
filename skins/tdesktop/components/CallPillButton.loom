@@ -1,0 +1,7 @@
+component CallPillButton(kind = "key") {
+    if kind == "mic" {
+        Button { content }.background("#000000b3").pressColor("#000000cc").cornerRadius(20)
+    } else {
+        Button { content }.background("#2C333D").hoverColor("#323A45").cornerRadius(kind == "tooltip" ? 21 : 15).pressScale(1).pressOpacity(1)
+    }
+}

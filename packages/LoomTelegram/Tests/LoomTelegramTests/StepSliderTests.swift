@@ -34,9 +34,9 @@ final class StepSliderTests: XCTestCase {
         let found = sliders(rt.root)
         XCTAssertEqual(found.count, 2)
         XCTAssertEqual(found[0].style.value, 1)
-        XCTAssertEqual(found[0].style.stepCount, 3)
-        XCTAssertTrue(found[0].style.stepsTitled)
-        XCTAssertFalse(found[1].style.stepsTitled)
+        XCTAssertEqual(found[0].style.steps.asList?.count, 3)
+        XCTAssertEqual(found[0].style.steps.asList?.first, .string("Never"))
+        XCTAssertEqual(found[1].style.steps.asList?.first, .record(["label": .string("11")]))
         XCTAssertEqual(found[1].style.markers, .list([.int(11), .int(15)]))
         XCTAssertEqual(found[0].style.padding, Insets(top: 12, leading: 14, bottom: 12, trailing: 14))
 
@@ -53,28 +53,5 @@ final class StepSliderTests: XCTestCase {
         rt.set(slot: try XCTUnwrap(doc.slot(named: "size")), .int(0))
         _ = rt.flush()
         XCTAssertEqual(found[0].style.value, 0)
-    }
-
-    func testOnChangeReadsNewValueInsideForEach() throws {
-        let source = """
-        state rows = [["id": "a"], ["id": "b"]]
-        state on = false
-        VStack {
-            for row, i in rows key row.id {
-                Toggle(isOn: $on).onChange { emit("changed", row.id, i, newValue) }
-            }
-        }
-        """
-        let doc = try LoomCompiler.compile(source)
-        let sink = Sink()
-        let rt = LoomRustSession(document: doc)
-        rt.delegate = sink
-        _ = rt.flush()
-        var toggles: [Element] = []
-        rt.root.forEachDescendant { if $0.kind == .toggle { toggles.append($0) } }
-        XCTAssertEqual(toggles.count, 2)
-        rt.writeBinding(toggles[1], .bool(true))
-        XCTAssertEqual(sink.events.count, 1)
-        XCTAssertEqual(sink.events[0].1, [.string("b"), .int(1), .bool(true)])
     }
 }

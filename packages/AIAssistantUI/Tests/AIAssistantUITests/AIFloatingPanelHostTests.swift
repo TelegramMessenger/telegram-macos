@@ -165,7 +165,7 @@ final class AIFloatingPanelHostTests: XCTestCase {
         window.contentView = host
         LoomDocumentModal.parentViewRedirect = { _ in panel.sheets }
         defer { LoomDocumentModal.parentViewRedirect = nil }
-        let pages = try (0 ..< 2).map { _ in LoomScreenModal(try LoomScreenController(.binary(Document(nodes: [Node(kind: .rect)]).encoded()), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }), size: NSSize(width: 200, height: 100)) }
+        let pages = try (0 ..< 2).map { _ in LoomScreenModal(try LoomScreenController(.binary(Document().encoded()), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }), size: NSSize(width: 200, height: 100)) }
         let modals = try pages.map { try XCTUnwrap(LoomModalSheet($0, for: window, style: .sheet.animated(false))) }
         modals.forEach { $0.show() }
         defer { modals.forEach { $0.close() } }

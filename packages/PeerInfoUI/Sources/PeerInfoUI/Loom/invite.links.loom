@@ -138,10 +138,13 @@ on deleteLink(url) {
     let link = selected(url)
     if link != nil && link.revoked && url != data.primary.url && busy == "" {
         busy = link.url
+        let limit = after(saveReplyTimeout / 1000) { ui.info(refusal("timeout")) }
         try {
-            let late = await race(peers.deleteInviteLink(peerId, link.url), time.sleep(saveReplyTimeout))
-            if late == true { ui.info(refusal("timeout")) } else { ui.success(1.5) }
+            await peers.deleteInviteLink(peerId, link.url)
+            limit.cancel()
+            ui.success(1.5)
         } catch e {
+            limit.cancel()
             if e != "cancelled" { ui.info(l10n("UnknownError")) }
         }
         busy = ""
@@ -152,10 +155,13 @@ on revoke(url) {
     let link = selected(url)
     if link != nil && !link.revoked && !adminIsBot() && busy == "" {
         busy = link.url
+        let limit = after(saveReplyTimeout / 1000) { ui.info(refusal("timeout")) }
         try {
-            let late = await race(peers.revokeInviteLink(peerId, link.url), time.sleep(saveReplyTimeout))
-            if late == true { ui.info(refusal("timeout")) } else { ui.success(1.5) }
+            await peers.revokeInviteLink(peerId, link.url)
+            limit.cancel()
+            ui.success(1.5)
         } catch e {
+            limit.cancel()
             if e != "cancelled" { ui.info(l10n("UnknownError")) }
         }
         busy = ""
@@ -180,10 +186,13 @@ on deleteAllConfirmed() {
             return
         }
         busy = "deleteAll"
+        let limit = after(saveReplyTimeout / 1000) { ui.info(refusal("timeout")) }
         try {
-            let late = await race(peers.deleteRevokedInviteLinks(peerId, adminId), time.sleep(saveReplyTimeout))
-            if late == true { ui.info(refusal("timeout")) } else { ui.success(1.5) }
+            await peers.deleteRevokedInviteLinks(peerId, adminId)
+            limit.cancel()
+            ui.success(1.5)
         } catch e {
+            limit.cancel()
             if e != "cancelled" { ui.info(l10n("UnknownError")) }
         }
         busy = ""
@@ -209,6 +218,10 @@ component InviteRow(link) {
         limited: exhausted(link), paid: isPaid(link), pending: busy == link.url || (link.revoked && busy == "deleteAll")
     )
 }
+
+func linkRowHeight() = profileFieldLayout == 1 ? 52 : 54
+
+func adminRowHeight() = profileFieldLayout == 1 ? 52 : 50
 
 func hasActive() = activeLinks() != nil && count(activeLinks()) > 0
 
@@ -242,8 +255,8 @@ SettingsPage(ready: data.ready, sections: [
                 Card(trailing: hasLinks ? 0 : 1) {
                     if !data.isAdmin {
                         Row(id: "add_link") {
-                            ZStack(alignment: .leading) { Icon(name: "icon.proxyAddProxy").padding(top: 2) }.frame(width: 43)
-                            ListRowTitle(text: l10n("ManageLinks.CreateNew"), role: .accent).padding(bottom: 0)
+                            ZStack(alignment: .leading) { Icon(name: "icon.proxyAddProxy").padding(top: 2) }.frame(width: profileFieldLayout == 1 ? 38 : 43)
+                            if profileFieldLayout == 1 { TintedLabel(text: l10n("ManageLinks.CreateNew"), font: 13, ink: "accent", weight: "semibold").lineLimit(1) } else { ListRowTitle(text: l10n("ManageLinks.CreateNew"), role: .accent).padding(bottom: 0) }
                             Spacer()
                         }.onTap { ui.modal("invite.edit", ["peerId": peerId], "created", ["source": "add_link"]) }
                         if showLoading || hasLinks { RowSeparator(inset: 43) }
@@ -285,12 +298,13 @@ SettingsPage(ready: data.ready, sections: [
                 List(spacing: 0) {
                     for creator, i in data.creators key creator.id {
                         VStack(spacing: 0) {
-                            PeerRow(id: "creator:\(creator.id)", avatar: creator.avatar, title: invite.peerTitle(creator), status: l10n("ManageLinks.TitleCount_other", creator.count))
+                            PeerRow(id: "creator:\(creator.id)", avatar: creator.avatar, title: invite.peerTitle(creator), status: l10n("ManageLinks.TitleCount_other", creator.count),
+                                height: adminRowHeight(), photo: profileFieldLayout == 1 ? 34 : 36, inset: profileFieldLayout == 1 ? 16 : 14)
                                 .onTap { ui.push("invite.links", ["peerId": peerId, "adminId": creator.id, "isChannel": data.isChannel]) }
                             if i < count(data.creators) - 1 { RowSeparator(inset: 46) } else { Spacer().frame(height: 1) }
                         }.fillWidth()
                     }
-                }.frame(height: count(data.creators) * 50)
+                }.frame(height: count(data.creators) * adminRowHeight())
             }
         }
     }

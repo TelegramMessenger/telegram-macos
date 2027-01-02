@@ -152,8 +152,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
     private final class QuietSystem: PlatformSystemProxy, PlatformNetwork, @unchecked Sendable {
         private(set) var questions = 0
 
-        func currentSettings() -> SystemProxySettings { SystemProxySettings() }
-        func resolve(for url: URL) -> SystemProxyResolution { questions += 1; return .direct }
+        func resolve(for url: URL, completion: @escaping @Sendable (SystemProxyResolution) -> Void) { questions += 1; completion(.direct) }
         func observeSettings(_ changed: @escaping @Sendable () -> Void) -> PlatformObservation? { questions += 1; return nil }
         func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation {
             questions += 1
@@ -179,7 +178,7 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         XCTAssertEqual(system.questions, 0)
     }
 
-    func testShortcutsFollowSavesAndRegisteredCommands() throws {
+    func testShortcutsFollowSavesAndTheCatalog() throws {
         let backend = backend()
         var values: [Value] = []
         let stop = backend.start(LoomReadRequest(.shortcuts, [])!) { values.append($0.value) }
@@ -188,11 +187,10 @@ final class LoomAppDataAppBackendTests: XCTestCase {
         backend.perform(try XCTUnwrap(LoomActionRequest(.setShortcuts, [[["id": "search", "key": "opt+cmd+J"], ["id": "bold", "key": ""]], [["command": "plugin.demo", "key": "ctrl+cmd+D"]]])), LoomCall { _, _ in })
         try wait { values.count >= 2 }
         XCTAssertEqual(values.last, ["overrides": [["id": "bold", "key": ""], ["id": "search", "key": "opt+cmd+J"]], "custom": [["command": "plugin.demo", "key": "ctrl+cmd+D"]], "commands": []])
-        let command = shortcuts.register(command: ShortcutCommand(id: "plugin.demo", section: "Plugins", title: "Demo", scope: "app"))
+        shortcuts.setCatalog(ShortcutCatalog(commands: [ShortcutCommand(id: "plugin.demo", section: "Plugins", title: "Demo", scope: "app")]))
         try wait { values.count >= 3 }
         guard case let .record(last)? = values.last else { return XCTFail("record") }
         XCTAssertEqual(last["commands"], [["id": "plugin.demo", "title": "Demo", "section": "Plugins", "scope": "app"]])
-        command.dispose()
         stop()
     }
 

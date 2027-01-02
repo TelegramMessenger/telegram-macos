@@ -4,7 +4,6 @@ import PlatformServices
 
 struct ModelPreviewFailurePolicy {
     private let ledger: FailureLedger
-    private var failures: [TimeInterval] = []
 
     static var defaultFile: URL? {
         PlatformRegularFiles.failureLedger("ModelPreview/failures.bin")
@@ -36,14 +35,6 @@ struct ModelPreviewFailurePolicy {
 
     func record(size: Int64, format: String, digest: Data) {
         ledger.record([Self.key(size, format, digest), Self.key(size, format)], together: true)
-    }
-
-    mutating func recordFailure(now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
-        failures = Array((failures.filter { now - $0 < 60 } + [now]).suffix(8))
-    }
-
-    func allowsConnection(now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
-        failures.filter { now - $0 < 60 }.count < 8
     }
 
     static func digest(_ file: FileHandle, size: Int64) -> Data? {

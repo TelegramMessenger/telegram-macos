@@ -21,24 +21,26 @@ state query = ""
 state mark = nil
 state matches = nil from peers.joinRequests(peerId, searchQuery())
 state reviewed = []
+state reviewedAt = [:]
 state bar = ["image": "icon.chatActions", "label": "VoiceOver.Common.More", "hidden": true]
 
 func searchQuery() = searching ? query : ""
 func hasRequests() = data != nil && (data.count > 0 || count(data.requests) > 0)
 func reviewsEveryone() = hasRequests() && searchQuery() == ""
 func currentRequests() = searchQuery() == "" ? (data?.requests ?? []) : (matches?.query == query ? matches.requests : [])
+func wasReviewed(request, ids) = contains(ids, request.id) && (reviewedAt[request.id] == nil || (request.date ?? 0) <= reviewedAt[request.id])
 func pendingRequests() = count(reviewed) == 0 ? currentRequests()
     : count(reviewed) > 512 && count(currentRequests()) >= 256 ? pendingFromHistory(currentRequests())
-    : filter(currentRequests(), request => !contains(reviewed, request.id))
+    : filter(currentRequests(), request => !wasReviewed(request, reviewed))
 func pendingFromHistory(requests) {
     let batches = chunk(reviewed, 512)
     return count(batches) * count(requests) <= 65536
-        ? reduce(batches, requests, (pending, ids) => filter(pending, request => !contains(ids, request.id)))
-        : filter(requests, request => !contains(reviewed, request.id))
+        ? reduce(batches, requests, (pending, ids) => filter(pending, request => !wasReviewed(request, ids)))
+        : filter(requests, request => !wasReviewed(request, reviewed))
 }
-func pendingRequest(id) = contains(reviewed, id) ? nil : first(filterEq(currentRequests(), "id", id))
+func pendingRequest(id) = find(currentRequests(), request => request.id == id && !wasReviewed(request, reviewed))
 func moreMatches() = searchQuery() != "" && matches?.query == query && matches.loaded && matches.more && matches.count > count(matches.requests)
-func allReviewed(requests) = count(reviewed) >= count(requests) && all(requests, request => contains(reviewed, request.id))
+func allReviewed(requests) = count(reviewed) >= count(requests) && all(requests, request => wasReviewed(request, reviewed))
 func needsSearchPage() = moreMatches() && allReviewed(matches.requests)
 func approveTitle() = l10n(data?.broadcast == true ? "RequestJoin.List.Approve.Channel" : "RequestJoin.List.Approve.Group")
 func joinedName(user) = trim((user.firstName ?? "") + " " + (user.lastName ?? ""))
@@ -91,7 +93,9 @@ on search(text) {
 
 on key(name, modifiers, repeated) {
     if name == "search" && (hasRequests() || searching) {
-        emit("toggleSearch")
+        if searching { emit("focusSearch") } else { emit("toggleSearch") }
+    } else if name == "escape" && searching && query != "" {
+        emit("search", "")
     } else {
         let ids = searching && (searchQuery() == "" || matches?.query == query) ? map(pendingRequests(), "id") : []
         let hit = searchField.pressResult(name, modifiers, repeated, ids, mark, query)
@@ -119,7 +123,8 @@ on open(id) {
 on review(id, approve) {
     let request = pendingRequest(id)
     if request != nil {
-        reviewed = reviewed + [id]
+        if !contains(reviewed, id) { reviewed = reviewed + [id] }
+        reviewedAt[id] = request.date ?? 0
         if approve {
             let message = l10n(data.broadcast ? "RequestJoin.List.Tooltip.Approved.Channel" : "RequestJoin.List.Tooltip.Approved.Group", peerTitle(request))
             ui.toast(replace(message, "**", ""))

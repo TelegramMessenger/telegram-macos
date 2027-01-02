@@ -27,7 +27,9 @@ state valid = false
 state edited = false
 state finished = false
 state initialText = nil
-state unsaved = false from ui.unsaved(!finished && initialText != nil && text != initialText)
+state unsaved = false from ui.unsaved(hasDraft())
+
+func hasDraft() = !finished && initialText != nil && trim(text) != trim(initialText)
 
 func taken(value) = any(unavailable, item => lower(trim(item)) == lower(trim(value)))
 func accepts(value) = utf16(value) <= limit && (allowEmpty || trim(value) != "") && !taken(value)
@@ -40,7 +42,7 @@ on input(id, value) { edited = true; valid = accepts(value) }
 on submit(id) { emit("primary") }
 on key(name) {
     if name == "return" { emit("primary") }
-    else if name == "escape" && (initialText == nil || text == initialText) { navigate.back() }
+    else if name == "escape" && !hasDraft() { navigate.back() }
     else { ui.pass() }
 }
 on primary() {

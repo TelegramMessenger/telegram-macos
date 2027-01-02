@@ -17,9 +17,18 @@ package enum ComposerSuggestions {
         guard !members.isEmpty else { return members }; let recent = Set(latestAuthors), titles = members.map { recent.contains($0.id) ? "" : title($0) }
         if titles.allSatisfy({ $0.utf8.allSatisfy { $0 < 128 } }) {
             var input = [UInt8](), result = [Int64](repeating: 0, count: members.count)
-            func put(_ value: Int64) { for shift in stride(from: 0, to: 64, by: 8) { input.append(UInt8(truncatingIfNeeded: value >> shift)) } }
-            put(Int64(members.count)); put(Int64(latestAuthors.count)); put(first == nil ? 0 : 1); put(first?.toInt64() ?? 0); for id in latestAuthors { put(id.toInt64()) }
-            for (index, peer) in members.enumerated() { put(peer.id.toInt64()); put(Int64(titles[index].utf8.count)); input.append(contentsOf: titles[index].lowercased().utf8) }
+            input.append(littleEndian: Int64(members.count))
+            input.append(littleEndian: Int64(latestAuthors.count))
+            input.append(littleEndian: Int64(first == nil ? 0 : 1))
+            input.append(littleEndian: first?.toInt64() ?? 0)
+            for id in latestAuthors {
+                input.append(littleEndian: id.toInt64())
+            }
+            for (index, peer) in members.enumerated() {
+                input.append(littleEndian: peer.id.toInt64())
+                input.append(littleEndian: Int64(titles[index].utf8.count))
+                input.append(contentsOf: titles[index].lowercased().utf8)
+            }
             let status = telegram_mention_prepared_order(0, input, input.count, &result, result.count * 8)
             if status == TELEGRAM_RUST_DONE, result.allSatisfy({ members.indices.contains(Int($0)) }) { return result.map { members[Int($0)] } }
         }

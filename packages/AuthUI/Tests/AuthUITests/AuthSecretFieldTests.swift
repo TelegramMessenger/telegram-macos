@@ -21,13 +21,13 @@ final class AuthSecretFieldTests: XCTestCase {
         return try String(contentsOf: root.appendingPathComponent("Sources/AuthUI/Loom/\(name).loom"), encoding: .utf8)
     }
 
-    private func makeView(_ name: String, libraries: LoomLibraries, context: LoomUIContext) throws -> (NSWindow, LoomView) {
+    private func makeView(_ name: String, libraries: LoomLibraries, context: LoomUIContext) throws -> (NSWindow, any LoomPageView) {
         let document = try Document(data: LoomCompiler.compile(try source(name), prelude: LoomPrelude.telegram, libraries: libraries, trust: .app).encoded())
         var context = context
         context.libraries = libraries
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 600), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        let view = LoomView(document: document, context: context, frame: NSRect(x: 0, y: 0, width: 420, height: 600), trust: .app)
+        let view = LoomPlatformView.openPage(document: document, context: context, frame: NSRect(x: 0, y: 0, width: 420, height: 600), trust: .app)
         window.contentView = view
         view.updateNow()
         return (window, view)
@@ -39,7 +39,7 @@ final class AuthSecretFieldTests: XCTestCase {
         wait(for: [delivered], timeout: 2)
     }
 
-    private func everyStateValue(_ view: LoomView) -> String {
+    private func everyStateValue(_ view: any LoomPageView) -> String {
         view.runtime.document.state.map { "\($0.name)=\(String(describing: view.runtime.value(of: $0.name)))" }.joined(separator: "\n")
     }
 
@@ -61,7 +61,7 @@ final class AuthSecretFieldTests: XCTestCase {
     ) -> LoomLibraries {
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("auth.step") { _, call, update in
-            if let secret = (call.origin as? LoomView)?.secretField("auth.code") {
+            if let secret = (call.origin as? any LoomPageView)?.secretField("auth.code") {
                 secret.onSubmit = onSubmit
                 onBound(secret)
             }
@@ -88,17 +88,17 @@ final class AuthSecretFieldTests: XCTestCase {
         XCTAssertEqual(submitted, ["98765"])
         XCTAssertEqual(edits, 0)
         XCTAssertFalse(everyStateValue(view).contains("98765"))
-        let field = try XCTUnwrap(view.element(id: "code"))
+        let field = try XCTUnwrap(view.element(withId: "code"))
         XCTAssertEqual(field.style.secretField, "auth.code")
         XCTAssertNil(field.style.binding)
         window.close()
     }
 
-    private func passwordView(onEdit: @escaping () -> Void = {}, onSubmit: @escaping (String) -> Void) throws -> (NSWindow, LoomView) {
+    private func passwordView(onEdit: @escaping () -> Void = {}, onSubmit: @escaping (String) -> Void) throws -> (NSWindow, any LoomPageView) {
         var secret: LoomSecretField?
         let libraries = LoomTelegramLibraries.registry()
         libraries.implementSource("auth.step") { _, call, update in
-            secret = (call.origin as? LoomView)?.secretField("auth.password")
+            secret = (call.origin as? any LoomPageView)?.secretField("auth.password")
             secret?.onSubmit = { if !$0.isEmpty { onSubmit($0) } }
             update(.record(["ready": .bool(true), "locked": .bool(false), "error": .string(""), "errorRevision": .int(0), "hint": .string("")]))
             return {}
@@ -124,7 +124,7 @@ final class AuthSecretFieldTests: XCTestCase {
         XCTAssertFalse(everyStateValue(view).contains("hunter2"))
         let selection = NSRange(location: 1, length: 2)
         try XCTUnwrap(secure.currentEditor()).selectedRange = selection
-        let reveal = try XCTUnwrap(view.element(id: "reveal"))
+        let reveal = try XCTUnwrap(view.element(withId: "reveal"))
         view.runtime.perform(action: try XCTUnwrap(reveal.style.onTap), on: reveal)
         view.updateNow()
         let plain = try XCTUnwrap(textFields(in: view).first { !($0.cell is NSSecureTextFieldCell) && !$0.isHidden })
@@ -141,7 +141,7 @@ final class AuthSecretFieldTests: XCTestCase {
         var submitted: [String] = []
         let (window, view) = try passwordView { submitted.append($0) }
         XCTAssertTrue(view.focusField(id: "password"))
-        let next = try XCTUnwrap(view.element(id: "next"))
+        let next = try XCTUnwrap(view.element(withId: "next"))
         view.runtime.perform(action: try XCTUnwrap(next.style.onTap), on: next)
         XCTAssertEqual(submitted, [])
         let secure = try XCTUnwrap(textFields(in: view).first { $0 is NSSecureTextField })

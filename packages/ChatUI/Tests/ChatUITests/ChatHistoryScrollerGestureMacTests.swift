@@ -7,9 +7,8 @@ extension ChatHistoryScrollerGestureTests {
     func testScrollbarKeepsTheGestureWhenThePointerLeavesTheRail() throws {
         let (view, window) = try makeHistory()
         defer { window.close() }
-        let scroll = try XCTUnwrap(view.firstScroll())
         let gesture = ChatHistoryScrollerGesture()
-        let startOffset = scroll.scrollOffset.y
+        let startOffset = try XCTUnwrap(view.pageScroll).scrollOffset.y
         var beginCount = 0
         let down = try event(.mouseDown, point: CGPoint(x: 198, y: 190), in: view)
         XCTAssertTrue(gesture.handle(down, scroller: view) { beginCount += 1 })
@@ -18,7 +17,7 @@ extension ChatHistoryScrollerGestureTests {
         let drag = try event(.mouseDragged, point: CGPoint(x: 130, y: 120), in: view)
         XCTAssertTrue(gesture.handle(drag, scroller: nil) { XCTFail("A drag cannot start another gesture") })
         view.updateNow()
-        XCTAssertLessThan(scroll.scrollOffset.y, startOffset)
+        XCTAssertLessThan(try XCTUnwrap(view.pageScroll).scrollOffset.y, startOffset)
 
         let up = try event(.mouseUp, point: CGPoint(x: 130, y: 120), in: view)
         XCTAssertTrue(gesture.handle(up, scroller: nil) { XCTFail("A release cannot start another gesture") })

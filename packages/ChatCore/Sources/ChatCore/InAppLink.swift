@@ -76,9 +76,9 @@ public func inApp(for url: NSString, context: (any AccountContextProtocol)? = ni
     }
 }
 
-public func linkValues(in string: String, type: [MessageTextEntityType], onlyInApp: Bool = false, context: (any AccountContextProtocol)? = nil, openInfo: LinkPeerOpener? = nil, hashtag: ((String) -> Void)? = nil, command: ((String) -> Void)? = nil, applyProxy: ((ProxyServerSettings) -> Void)? = nil) -> [(range: NSRange, value: Any)] {
+public func linkValues(in string: String, type: [MessageTextEntityType], dotInMention: Bool = false, onlyInApp: Bool = false, context: (any AccountContextProtocol)? = nil, openInfo: LinkPeerOpener? = nil, hashtag: ((String) -> Void)? = nil, command: ((String) -> Void)? = nil, applyProxy: ((ProxyServerSettings) -> Void)? = nil) -> [(range: NSRange, value: Any)] {
     let allowed = ["telegram.org", "telegram.dog", "telegram.me", "telegra.ph", "telesco.pe"]
-    return detectedTextLinks(in: string, mentions: type.contains(.Mention), hashtags: type.contains(.Hashtag), commands: type.contains(.BotCommand)).compactMap { detected in
+    return detectedTextLinks(in: string, mentions: type.contains(.Mention), hashtags: type.contains(.Hashtag), commands: type.contains(.BotCommand), dotInMention: dotInMention).compactMap { detected in
         let external = (range: detected.range, value: inAppLink.external(link: detected.text, false) as Any)
         guard let context else { return onlyInApp ? nil : external }
         let link = inApp(for: detected.text as NSString, context: context, openInfo: openInfo, hashtag: hashtag, command: command, applyProxy: applyProxy)

@@ -77,7 +77,7 @@ extension ChatHistoryMediaModeTests {
     private final class MountedGift {
         let window: TestWindow
         let list: ChatLoomHistoryList
-        let root: LoomView
+        let root: any LoomPageView
         let row: CGRect
         private let item: ChatCompactServiceCardItem
 
@@ -87,7 +87,7 @@ extension ChatHistoryMediaModeTests {
             window = UITestBootstrap.window(size: frame.size, deferred: false)
             var options = ChatLoomDrawnRows.Options()
             options.families = .all
-            list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }, frame: frame, bubbleShape: .direct, drawnOptions: options))
+            list = try XCTUnwrap(ChatLoomHistoryList(context: context, environment: UITestBootstrap.environment(), frame: frame, bubbleShape: .direct, drawnOptions: options))
             window.mount(list.view)
             list.set(newestFirst: [item], animated: false, drawnWidth: .init(points: frame.width, epoch: 1, isSettled: true))
             list.view.layoutSubtreeIfNeeded()

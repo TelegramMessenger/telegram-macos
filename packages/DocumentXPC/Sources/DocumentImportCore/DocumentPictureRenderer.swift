@@ -7,7 +7,6 @@ public protocol DocumentPicture {
     var isBitmap: Bool { get }
     var pageCount: Int? { get }
     func select(page: Int)
-    func fitted(to size: CGSize) -> Self?
     func raster(scale: CGFloat?) -> (image: Raster, width: Int, height: Int)?
     func contents(ofPage page: Int, includeText: Bool) -> (text: String, pageCount: Int, size: CGSize)?
 }
@@ -54,14 +53,10 @@ public struct DocumentPictureRenderer<Picture: DocumentPicture> {
         return Self.page(raster, text: text, pageCount: pageCount, pageSize: pageSize, imageSize: size)
     }
 
-    public func icon(_ input: DocumentFaviconInput, fitting target: CGSize? = nil, bitmapOnly: Bool = false, vector: (DocumentFaviconInput) -> Picture?) -> (image: Picture.Raster, size: CGSize)? {
+    public func icon(_ input: DocumentFaviconInput, bitmapOnly: Bool = false, vector: (DocumentFaviconInput) -> Picture?) -> (image: Picture.Raster, size: CGSize)? {
         guard input.isValid else { return nil }
         let native = open(input.data).flatMap { !bitmapOnly || $0.isBitmap ? $0 : nil }
-        guard var picture = native ?? (input.allowSVG ? vector(input) : nil) else { return nil }
-        if let target {
-            guard Self.isDrawable(target), let fitted = picture.fitted(to: target) else { return nil }
-            picture = fitted
-        }
+        guard let picture = native ?? (input.allowSVG ? vector(input) : nil) else { return nil }
         let size = picture.size
         guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0, size.width <= 8192, size.height <= 8192 else { return nil }
         return picture.raster(scale: nil).map { ($0.image, size) }

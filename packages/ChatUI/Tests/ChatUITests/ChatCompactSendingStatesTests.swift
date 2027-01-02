@@ -29,7 +29,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     private func highlightedEntry(_ message: EngineRawMessage, highlight: String? = nil) -> ChatHistoryEntry {
-        let data = ChatHistoryEntryData(nil, MessageEntryAdditionalData(highlightFoundText: highlight.map { HighlightFoundText(query: $0, isMessage: true) }))
+        let data = ChatHistoryEntryData(nil, MessageEntryAdditionalData(highlightFoundText: highlight))
         return .MessageEntry(message, message.index, false, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, data)
     }
 

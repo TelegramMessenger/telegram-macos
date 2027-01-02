@@ -333,7 +333,7 @@ final class ShareExtensionLoomLibrary {
     private let share: ShareObject
     private let context: AccountContext
     let images: ShareExtensionImages
-    weak var loomView: LoomView? {
+    weak var loomView: (any LoomPageView)? {
         didSet { loomView?.onHostScrollWheel = { [weak self] in self?.scrollComment($0) == true } }
     }
     private var returnMonitor: PlatformObservation?
@@ -357,9 +357,9 @@ final class ShareExtensionLoomLibrary {
         }
     }
 
-    private var commentEditor: NSTextView? {
+    private var commentEditor: (any NSTextInputClient)? {
         guard let loomView, loomView.focusedFieldId == "comment" else { return nil }
-        return loomView.window?.firstResponder as? NSTextView
+        return loomView.window?.firstResponder as? any NSTextInputClient
     }
 
     private func takesReturn(_ event: NSEvent) -> Bool {
@@ -368,7 +368,7 @@ final class ShareExtensionLoomLibrary {
     }
 
     private func scrollComment(_ event: NSEvent) -> Bool {
-        guard let editor = commentEditor, let clip = editor.superview as? NSClipView, clip.documentRect.height > clip.bounds.height,
+        guard let editor = commentEditor as? NSTextView, let clip = editor.superview as? NSClipView, clip.documentRect.height > clip.bounds.height,
               clip.bounds.contains(clip.convert(event.locationInWindow, from: nil)) else { return false }
         let step = event.hasPreciseScrollingDeltas ? 1 : editor.font?.boundingRectForFont.height ?? 1
         clip.scroll(to: clip.constrainBoundsRect(clip.bounds.offsetBy(dx: 0, dy: -event.scrollingDeltaY * step)).origin)
@@ -380,7 +380,7 @@ final class ShareExtensionLoomLibrary {
         let height = field.frame.height
         DispatchQueue.main.async {
             guard field.currentEditor() === editor else { return }
-            loomView.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
+            field.delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: field))
             loomView.updateNow()
             if field.frame.height != height { editor.scrollRangeToVisible(editor.selectedRange()) }
         }
@@ -389,7 +389,7 @@ final class ShareExtensionLoomLibrary {
     func makeMediaFactory() -> LoomNativeControlFactory {
         return { [weak self] element, _ in
             guard let self else { return nil }
-            let source = element.style.image
+            let source = element.image
             let topicPrefix = "shareExt:topic:"
             if source.hasPrefix(topicPrefix) {
                 return Int64(source.dropFirst(topicPrefix.count)).map { ShareExtensionTopicMediaControl(fileId: $0, context: self.context) }
@@ -409,9 +409,7 @@ final class ShareExtensionLoomLibrary {
         }
         libraries.bind.shareExtension.items { [weak self] mode, id, query, emit in
             guard let self else { return {} }
-            if let view = emit.call.origin as? LoomView {
-                self.loomView = view
-            }
+            if let view = emit.call.origin as? any LoomPageView { self.loomView = view }
             return self.subscribeItems(mode: mode, id: id, query: query, emit: emit)
         }
         libraries.bind.shareExtension.trackSearchSelection { [weak self] peerId, _ in
@@ -427,10 +425,10 @@ final class ShareExtensionLoomLibrary {
             self.updateSelection(peerIds, threadIds: threadIds)
             self.share.perform(to: self.selectedPeerIds, view: view, comment: comment)
         }
-        libraries.bindAction("ui.pass") { (call: LoomCall) in (call.origin as? LoomView)?.passEvent() }
+        libraries.bindAction("ui.pass") { (call: LoomCall) in (call.origin as? any LoomPageView)?.passEvent() }
         libraries.bind.shareExtension.insertNewline { call in
-            let editor = (call.origin as? LoomView)?.window?.firstResponder as? NSTextView
-            editor?.insertNewlineIgnoringFieldEditor(nil)
+            let editor = (call.origin as? any LoomPageView)?.window?.firstResponder as? any NSTextInputClient
+            editor?.insertText("\n", replacementRange: NSRange(location: NSNotFound, length: 0))
         }
         libraries.bind.shareExtension.cancel { [weak self] _ in
             self?.share.cancel()
@@ -440,13 +438,12 @@ final class ShareExtensionLoomLibrary {
             self.context.sharedContext.switchToAccount(id: recordId, action: nil)
         }
         libraries.bind.shareExtension.scrollTop { [weak self] call in
-            _ = ((call.origin as? LoomView) ?? self?.loomView)?.scroll(id: "listScroll", toOffset: 0, animated: false)
+            ((call.origin as? any LoomPageView) ?? self?.loomView)?.scrollRows(in: "listScroll", to: 0, animated: false)
         }
-        libraries.bind.shareExtension.clearSearchField { [weak self] animated, call in
-            let view = (call.origin as? LoomView) ?? self?.loomView
-            if let view, let element = view.element(id: "search") {
-                view.searchField(for: element)?.cancel(animated)
-            }
+        libraries.bind.shareExtension.clearSearchField { [weak self] _, call in
+            let view = (call.origin as? any LoomPageView) ?? self?.loomView
+            guard let view, view.focusedFieldId == "search" else { return }
+            view.window?.makeFirstResponder(nil)
         }
         libraries.bind.shareExtension.ready { [weak self] _ in
             guard let self, !self.readyDelivered else { return }

@@ -89,6 +89,27 @@ impl<'a> Input<'a> {
         Ok(value)
     }
 
+    #[inline]
+    fn peek(&self, count: usize) -> (usize, usize) {
+        if self.rest.len() >= 2 {
+            let word = (usize::from(self.rest[0]) << 8) | usize::from(self.rest[1]);
+            return ((word >> (16 - self.bit - count)) & ((1 << count) - 1), count);
+        }
+        if let Some(&byte) = self.rest.first() {
+            let available = (8 - self.bit).min(count);
+            let shifted = (usize::from(byte) >> (8 - self.bit - available)) & ((1 << available) - 1);
+            return (shifted << (count - available), available);
+        }
+        (0, 0)
+    }
+
+    #[inline]
+    fn skip(&mut self, count: usize) {
+        let total = self.bit + count;
+        self.rest = &self.rest[total / 8..];
+        self.bit = total & 7;
+    }
+
     fn align(&mut self) {
         if self.bit > 0 {
             self.rest = &self.rest[1..];

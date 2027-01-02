@@ -310,20 +310,20 @@ final class PluginInstallationTests: PluginArchiveTestCase {
         let runtime = LoomPluginRuntime(registry: registry, backend: { nil }, isPeerVisible: { _ in true })
         let phrase = "I understand the risks and want to install this plugin anyway"
         let interface = try pluginTestInterface(runtime, directoryPrefix: "loom-plugin-install-", compile: compile, trust: trust, localize: { $0 == "Plugins.ConfirmationPhrase" ? phrase : $0 }).interface
-        func sheet(for package: LoomPluginPackage, in reg: LoomPluginRegistry) throws -> (LoomView, LoomPluginInterface.ReviewSheet) {
+        func sheet(for package: LoomPluginPackage, in reg: LoomPluginRegistry) throws -> (any LoomPageView, LoomPluginInterface.ReviewSheet) {
             let presentation = interface.makeReviewSheet(try reg.prepare(package, replaceGrants: true), review: try review(package), attribution: nil)
             let view = LoomPluginInterface.view("plugin.install", theme: .light, state: presentation.state, size: CGSize(width: 440, height: 1200), media: presentation.media)
             presentation.attach(view)
             view.onEmit = { _ = presentation.update($0, $1) }
-            view.handle("appear"); view.updateNow()
+            view.dispatch("appear"); view.updateNow()
             return (view, presentation)
         }
-        func tap(_ view: LoomView, _ id: String) throws { XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: id)))); view.updateNow() }
+        func tap(_ view: any LoomPageView, _ id: String) throws { XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(withId: id)))); view.updateNow() }
 
         let (official, officialPres) = try sheet(for: try LoomPluginPackage(files: signed(fixture, key: key), verifier: trust.verifier, compile: compile), in: registry)
         defer { official.onEmit = nil }
         try tap(official, "grant:network:status.example.com")
-        XCTAssertNil(official.element(id: "phraseHint"))
+        XCTAssertNil(official.element(withId: "phraseHint"))
         XCTAssertEqual(officialPres.acceptedGrants(), ["messages.read", "network:status.example.com"])
 
         var unsignedFiles = fixture; unsignedFiles["signature.json"] = nil
@@ -335,7 +335,7 @@ final class PluginInstallationTests: PluginArchiveTestCase {
         try tap(view, "grant:messages.read")
         try tap(view, "grant:network:status.example.com")
         XCTAssertEqual(view.runtime.value(of: "accepted"), .bool(false))
-        XCTAssertFalse(try XCTUnwrap(view.element(id: "phraseHint")).style.selectable)
+        XCTAssertFalse(try XCTUnwrap(view.element(withId: "phraseHint")).style.selectable)
         try tap(view, "grant:network:status.example.com")
         XCTAssertEqual(presentation.acceptedGrants(), ["messages.read"])
     }
@@ -359,7 +359,7 @@ final class PluginInstallationTests: PluginArchiveTestCase {
             for closing in [false, true] {
                 interface.presentDocument("plugin." + id, state: [:], requiresDirectInput: asks) { action, _ in answers.append(action) }
                 let shown = try XCTUnwrap(page)
-                XCTAssertFalse(shown.platformView is LoomView)
+                XCTAssertTrue(shown.page != nil && shown.platformView != nil)
                 if asks && !closing { shown.onEvent?(answer, []); shown.handle("primary") }
                 XCTAssertEqual(answers, closing ? [answer] : [], id)
                 if closing { close?() } else { shown.handle("primary", directInput: true) }
@@ -400,24 +400,24 @@ final class PluginInstallationTests: PluginArchiveTestCase {
         var answers: [Bool] = []
         interface.openPluginTestModals()
         interface.confirmAction(heading: "Uninstall Fixture?", detail: "", primary: "Uninstall") { answers.append($0) }
-        let view = try XCTUnwrap(interface.interaction?.view as? LoomView)
-        view.handle("appear"); view.updateNow()
-        XCTAssertNil(view.element(id: "accept"), "the confirmation is the modal's pinned button")
+        let view = try XCTUnwrap(interface.interaction?.view as? any LoomPageView)
+        view.dispatch("appear"); view.updateNow()
+        XCTAssertNil(view.element(withId: "accept"), "the confirmation is the modal's pinned button")
         XCTAssertEqual(view.runtime.document.meta["button"]?.asString, "Plugins.Confirm")
         XCTAssertEqual(view.runtime.value(of: "button"), .record(["title": .string("Uninstall"), "destructive": .bool(false)]))
 
         view.onEmit?("accept", [])
-        view.handle("primary")
+        view.dispatch("primary")
         interface.currentEvent = { nil }
-        view.handle("primary", directInput: true)
+        view.dispatch("primary", directInput: true)
         interface.currentEvent = { try? mouseUp(pid: Int64(ProcessInfo.processInfo.processIdentifier)) }
-        view.handle("primary", directInput: true)
+        view.dispatch("primary", directInput: true)
         interface.currentEvent = { try? mouseUp(pid: 0) }
-        view.handle("primary", directInput: false)
+        view.dispatch("primary", directInput: false)
         XCTAssertTrue(answers.isEmpty, "A plugin, a script or UI automation confirmed without a hardware click")
         XCTAssertNotNil(interface.interaction)
 
-        view.handle("primary", directInput: true)
+        view.dispatch("primary", directInput: true)
         XCTAssertEqual(answers, [true])
         XCTAssertNil(interface.interaction)
     }

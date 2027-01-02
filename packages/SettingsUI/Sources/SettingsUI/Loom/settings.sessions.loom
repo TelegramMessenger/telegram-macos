@@ -33,7 +33,7 @@ func otherSessions() = filter(nonCurrentSessions(), s => !s.passwordPending)
 func hasOtherSessions() = any(data.sessions, s => !s.current)
 func showOthers() = !isLoaded() || count(otherSessions()) > 0
 func showTtl() = showOthers() || (!groupedDevices && hasOtherSessions())
-func sessionIcon(s) = "theme:" + shared.deviceIcon(s.platform, s.deviceModel, s.systemVersion, data.monochrome).asset
+func sessionIcon(s) = "theme:" + shared.deviceIcon(s.platform, s.deviceModel, s.systemVersion, data.monochrome, s.current).asset
 
 func ttlMenu() = map([7, 30, 90, 180, 365], days => ["title": ttlText(days), "id": days, "checked": days == data.ttlDays])
 func ttlText(days) =
@@ -157,7 +157,7 @@ component SessionRow(s) {
         PressRow {
             ZStack(alignment: .topTrailing) {
                 HStack(spacing: 15, alignment: .top) {
-                    RowIcon(name: "icon.device." + shared.sessionDevice(s.apiId, s.platform, s.deviceModel, s.systemVersion), tile: "deviceRow")
+                    RowIcon(name: "icon.device." + shared.sessionDevice(s.apiId, s.platform, s.deviceModel, s.systemVersion, s.current), tile: "deviceRow")
                     VStack(spacing: 0, alignment: .leading) {
                         Label(text: shownTitle, role: .title).lineLimit(1).frame(height: 21).id(s.current ? "currentTitle" : "\(s.id).title")
                         Label(text: info, role: .row).lineLimit(1).frame(height: 22).id("\(s.id).app")

@@ -1157,6 +1157,7 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
     var rowItem: ((Int) -> HostedRowItem?)?
     lazy var visual = ChatLoomVisualStore(owner: self)
     lazy var cardState = ChatLoomDrawnCardState()
+    weak var audio: ChatLoomDrawnAudioLive?
     let actionsState = ChatLoomDrawnRowActionsState()
     var serviceRegions: [Int: [(region: ChatLoomDrawnService.Region, frame: CGRect)]] = [:]
     private let measures: Bool
@@ -1258,10 +1259,12 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
         if hostedBase?.view != ObjectIdentifier(view) { hostedBase = (ObjectIdentifier(view), view.hostedLayers) }
         let previousLayers = hostedBase?.layers
         view.hostedLayers = { [weak self] element in
-            if Self.hostsLayer(element.style.image) { return self?.hostedLayer(source: element.style.image, size: element.frame.size) }
+            if Self.hostsLayer(element.image) { return self?.hostedLayer(source: element.image, size: element.frame.size) }
             return previousLayers?(element)
         }
+        #if !os(macOS) || LOOM_PORTABLE
         (view as? LoomView)?.pacesHostedStartsWhileScrolling = true
+        #endif
     }
 
     func mediaControl(source: String, size: NSSize) -> LoomNativeControl? {
@@ -1278,6 +1281,12 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
 
     func token(for key: Int) -> ObjectIdentifier? {
         current[key]
+    }
+
+    var strips: [(key: Int, id: String)] {
+        current.flatMap { key, token in
+            Set(leases[token]?.decision.registration?.texts.flatMap { $0.scrolls.map(\.id) } ?? []).map { (key, $0) }
+        }
     }
 
     func registration(for key: Int) -> ChatLoomTextBubble.Registered? {

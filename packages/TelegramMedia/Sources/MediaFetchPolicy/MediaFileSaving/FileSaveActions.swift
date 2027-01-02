@@ -11,11 +11,6 @@ import TelegramTheme
 import TelegramUtils
 import TelegramContext
 
-private func savedExtension(_ file: TelegramMediaFile) -> String {
-    if let ext = file.fileName?.pathWithSingleSlashes.pathExtension, !ext.isEmpty { return ext }
-    return fileExt(file.mimeType) ?? "file"
-}
-
 public func saveAs(_ file: TelegramMediaFile, account: Account) {
     MediaExport(.standalone(media: file), from: TelegramEngine(account: account), for: InputDataUIHooks.mainWindow()).save()
 }
@@ -59,7 +54,7 @@ public struct MediaExport {
         Platform.current.application.windowState(window).isOrderedIn ? window : InputDataUIHooks.mainWindow()
     }
 
-    private var pathExtension: String { file.map { savedExtension($0) } ?? kMediaImageExt }
+    private var pathExtension: String { file.map { savedFileVerdict($0).panelExt } ?? kMediaImageExt }
     private var isBlocked: Bool { file.map { lockdownFileRule($0, scope: .extended) == .never } ?? false }
 
     public static func asksBeforeLosingSaves(in window: PlatformWindow, then leave: @escaping () -> Void) -> Bool {

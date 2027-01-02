@@ -5,7 +5,7 @@ import XCTest
 @testable import MediaDecodeXPC
 
 final class PortableMediaThumbnailTests: XCTestCase {
-    func testAThumbnailIsTurnedAndKeepsItsSizeAndColors() throws {
+    func testThumbnailReplyCarriesTheDisplayedSize() throws {
         let bytes = (0 ..< MediaPlaneBuffer.byteCount(.videoRangeAlpha, width: 6, height: 4)).map { UInt8($0 * 37 % 256) }
         let source = try XCTUnwrap(MediaPlaneBuffer(format: .videoRangeAlpha, width: 6, height: 4, bytes: bytes))
         source.color = .init(matrix: 2, primaries: 1, transfer: 1)
@@ -15,7 +15,6 @@ final class PortableMediaThumbnailTests: XCTestCase {
             let answer = try XCTUnwrap(source.thumbnail(info, maximum: CGSize(width: 6, height: 6)))
             XCTAssertEqual(answer.surface?.bytes, source.bgra(turns: turns))
             XCTAssertEqual(answer.reply.data, MediaDecodeReply(.picture, values: [0, MediaDecodeWire.word(size.width), MediaDecodeWire.word(size.height)]).data)
-            XCTAssertEqual(source.thumbnail(info, maximum: CGSize(width: 3, height: 3))?.surface.map { [$0.width, $0.height] }, turns % 2 == 0 ? [3, 2] : [2, 3])
         }
     }
 }

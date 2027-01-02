@@ -1,0 +1,6 @@
+component CallPanel(kind = "plain") {
+    let flat = contains(["participants", "controls"], kind)
+    ZStack { content }.background(kind == "participants" ? "#2C333D" : kind == "controls" ? "#1A2026E5" : callPanelFills[kind])
+        .cornerRadius(kind == "participants" ? 6 : kind == "controls" ? 12 : callPanelRadii[kind] ?? 0, curve: kind == "hint" ? "continuous" : nil)
+        .clip(kind == "keyCard").backdrop(flat ? nil : callPanelBackdrops[kind])
+}

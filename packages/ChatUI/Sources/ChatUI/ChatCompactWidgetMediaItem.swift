@@ -35,7 +35,7 @@ final class ChatCompactWidgetContent {
         }
         let size = state.layout(width: width, appearance: appearance)
         let scrollInset = size.width > width + 0.5 ? HTMLBubbleView.scrollIndicatorInset : 0
-        return CGSize(width: width, height: max(1, size.height + scrollInset + state.statsReservedHeight))
+        return CGSize(width: width, height: max(1, size.height + scrollInset))
     }
 
     func setTimestamp(_ size: CGSize, overlays: Bool) {
@@ -172,7 +172,7 @@ final class ChatCompactWidgetMediaItem: ChatCompactMediaItem, HTMLTwidgetRow {
     }
 }
 
-final class ChatDrawnWidgetControl: LoomSlotView {
+final class ChatDrawnWidgetControl: LoomHostedControl {
     private let content: HTMLInteractiveBubble
     private weak var owner: ChatLoomDrawnRows?
     private weak var item: ChatCompactWidgetMediaItem?
@@ -194,7 +194,7 @@ final class ChatDrawnWidgetControl: LoomSlotView {
         apply(item, size: size)
     }
 
-    override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+    override func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         guard let item = owner?.rowItem?(key) as? ChatCompactWidgetMediaItem else { return }
         apply(item, size: slot.frame.size)
     }

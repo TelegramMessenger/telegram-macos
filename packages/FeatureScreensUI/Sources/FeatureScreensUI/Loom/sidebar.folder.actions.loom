@@ -1,3 +1,5 @@
+func settingsIcon(f) = f.iconName == nil ? f.icon : "theme:" + f.iconName + ":grayIcon"
+
 func folderMenu(r, muted) = r.all
     ? [["title": l10n("ChatList.Filter.EditFilters"), "id": "editFolders", "icon": "menu_edit"]]
     : [["title": l10n("ChatList.Filter.Edit"), "id": "edit", "icon": "menu_edit"], ["title": l10n("ChatList.Filter.AddChats"), "id": "addChats", "icon": "menu_plus"]]

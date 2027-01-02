@@ -27,3 +27,15 @@ scenario "longName" {
     height(56)
     state(panel: ["scopeId": "1", "targetId": "2", "amount": 250, "peerTitle": "Maximiliana Alexandra Konstantinopolskaya", "monoforum": false])
 }
+
+scenario "feeNoAnswer" {
+    state(panel: ["scopeId": "1", "targetId": "2", "amount": 1, "peerTitle": "Ada", "monoforum": false])
+    library("peers.prepareFeeException", ["value": ["token": "slow", "title": "Ada", "monoforum": false, "revenue": 0], "delayMs": 45000])
+    library("ui.ask", ["value": ["button": "ok", "checked": false]])
+}
+
+scenario "feeLateAnswer" {
+    state(panel: ["scopeId": "1", "targetId": "2", "amount": 1, "peerTitle": "Ada", "monoforum": false])
+    library("peers.prepareFeeException", ["value": ["token": "late", "title": "Ada", "monoforum": false, "revenue": 0], "delayMs": 20000])
+    library("ui.ask", ["value": ["button": "ok", "checked": false]])
+}

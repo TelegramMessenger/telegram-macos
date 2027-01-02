@@ -13,7 +13,6 @@ public enum LottieRenderLimits {
     public static let batchByteBudget = 1024 * 1024
     public static let maximumRowBytes = Int(maximumSide) * 4 + 4096
     public static let maximumFrameIndex: Int32 = 100_000
-    public static let frameRates: ClosedRange<Int32> = 1 ... 240
     public static let renderWatchdog: TimeInterval = 8.0
 
     public static func isValidDimensions(width: Int32, height: Int32) -> Bool {
@@ -26,10 +25,6 @@ public enum LottieRenderLimits {
             return false
         }
         return byteCount(height: height, bytesPerRow: bytesPerRow) <= maximumFrameBytes
-    }
-
-    public static func isValidTiming(start: Int32, end: Int32, fps: Int32) -> Bool {
-        return start >= 0 && start <= end && end <= maximumFrameIndex && frameRates.contains(fps)
     }
 
     public static func byteCount(height: Int32, bytesPerRow: Int32) -> Int {

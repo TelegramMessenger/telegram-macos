@@ -1,15 +1,13 @@
-import LocalAnimations
-import LoomApp
 import LoomTelegram
 import TelegramCore
-import TelegramTheme
+import TelegramUtils
 
 func sidebarCategory(for peerId: EnginePeer.Id) -> ChatListFilterPeerCategories? {
     guard peerId.namespace._internalGetInt32Value() == ChatListFilterPeerCategories.Namespace else { return nil }
     return ChatListFilterPeerCategories(rawValue: Int32(peerId.id._internalGetInt64Value()))
 }
 
-struct SidebarEmoji: Encodable {
+struct SidebarEmoji: LoomEncodableRecord {
     let offset: Int, length: Int, fileId: String
     init?(_ entity: MessageTextEntity) {
         guard case let .CustomEmoji(_, id) = entity.type, !entity.range.isEmpty else { return nil }
@@ -19,7 +17,3 @@ struct SidebarEmoji: Encodable {
         fileId = String(id)
     }
 }
-
-func sidebarLoomValue<T: Encodable>(_ value: T) -> Value { (try? LoomValueEncoder.encode(value)) ?? .null }
-
-extension FolderIcon { var settingsImage: String { "theme:" + emoticon.iconName + ":grayIcon" } }

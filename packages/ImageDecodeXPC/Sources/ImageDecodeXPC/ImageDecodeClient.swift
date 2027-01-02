@@ -378,13 +378,13 @@ public final class ImageDecodeClient {
         }
     }
 
-    public func acquireVisibleConsumer() -> ImageDecodeConsumer {
+    public func acquireVisibleConsumer() -> ImageDecodeTask {
         let id = UUID()
         queue.async { [weak self] in
             self?.visibleConsumers.insert(id)
             self?.updateVisibility()
         }
-        return ImageDecodeConsumer { [weak self] in
+        return ImageDecodeTask { [weak self] in
             self?.queue.async { [weak self] in
                 self?.visibleConsumers.remove(id)
                 self?.updateVisibility()
@@ -876,7 +876,7 @@ public final class ImageDecodeClient {
               options.backgroundRGBA == nil || options.backgroundRGBA!.count == 4,
               options.foregroundRGBA == nil || options.foregroundRGBA!.count == 4 else { return nil }
         if options.format.pluginImageType != nil {
-            guard options.format.permitsPluginImageData(data), options.hasValidPluginImage(hasProfile: options.displayColorSpace != nil) else { return nil }
+            guard options.format.permitsPluginImageData(data), options.accepts(hasProfile: options.displayColorSpace != nil, pluginOnly: true) else { return nil }
         }
         return options.inputBytes(sourceBytes: data.count)
     }

@@ -1,8 +1,0 @@
-test "the vote timeline requests a missing graph once" {
-    set(stats: ["graphState": "onDemand"])
-    handle("change", args: ["stats"])
-    expectCall("messages.loadPollTimeline", args: ["42", 7], count: 1)
-    set(stats: ["graphState": "available", "chart": ["state": "empty"]])
-    expect(element("voteTimelineTitle").exists)
-    expect(!element("voteTimeline").exists)
-}

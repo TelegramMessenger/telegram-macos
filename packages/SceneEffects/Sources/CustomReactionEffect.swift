@@ -1,6 +1,5 @@
 import ChatModeTypes
 import Foundation
-import InlineStickerLayer
 import LocalAnimations
 import PlatformServices
 import FoundationUtils
@@ -12,6 +11,7 @@ import SwiftSignalKit
 import LottiePlayer
 import TelegramContext
 import TelegramUtils
+import TelegramTheme
 
 public final class CustomReactionEffect {
     public enum Style {
@@ -208,14 +208,14 @@ public final class CustomReactionEffect {
         screen.handle("artwork", [.string(artwork?.frames.key ?? ""), .bool(animation?.playPolicy == .once)])
     }
 
-    private func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
+    private func hostedLayer(_ element: LoomMediaSlot) -> LoomHostedLayer? {
         guard element.image == "layer:reaction.strike", let file else { return nil }
         strike.prepare(context: context, fileId: file.fileId.id, file: file)
         return strike
     }
 
     static func loadFileAndAnimation(context: any AccountContextProtocol, fileId: Int64, size: CGSize) -> Signal<(TelegramMediaFile?, LottieAnimation?), NoError> {
-        context.inlinePacksContext.load(fileId: fileId) |> mapToSignal { file in
+        EmojiFrames.file(id: fileId, context: context) |> mapToSignal { file in
             guard let file, let emoji = file.customEmojiText else { return .single((file, nil)) }
             return context.reactions.stateValue
             |> take(1) |> mapToSignal { value in
@@ -233,11 +233,13 @@ public final class CustomReactionEffect {
         }
     }
 
-    static func inlineStickerContent(context: any AccountContextProtocol, fileId: Int64, file: TelegramMediaFile?) -> LayerContent {
+    static func inlineStickerContent(context: any AccountContextProtocol, fileId: Int64, file: TelegramMediaFile?, keep: @escaping (LoomFrameEmoji) -> Void) -> LayerContent {
         .init { size in
-            let sticker = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: file, emoji: ""), size: size, checkStatus: true)
-            sticker.isPlayable = true
-            return sticker
+            guard let sticker = LoomFrameEmoji(fileId, file: file, size: size, ink: theme.colors.accent, context: context) else { return SimpleLayer() }
+            sticker.nativeContent.frame = CGRect(origin: .zero, size: size)
+            sticker.setPlayable(true)
+            keep(sticker)
+            return sticker.nativeContent
         }
     }
 
@@ -258,7 +260,7 @@ public final class CustomReactionEffect {
 private extension ParticleStage {
     func prepare(context: any AccountContextProtocol, fileId: Int64, file: TelegramMediaFile?) {
         onLayout = { [weak self] size in
-            let sticker = CustomReactionEffect.inlineStickerContent(context: context, fileId: fileId, file: file)
+            let sticker = CustomReactionEffect.inlineStickerContent(context: context, fileId: fileId, file: file) { self?.artwork.append($0) }
             self?.burst(.strike, size: size) { particle, sprite in Self.fill(sprite, with: sticker, size: particle.size) }
         }
     }

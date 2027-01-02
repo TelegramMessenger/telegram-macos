@@ -17,7 +17,7 @@ public enum UnreadSearchBadge: Equatable {
     case unmuted(Int32)
 }
 
-func makeSearchMessageRow(_ ref: ChatListSearchMessageRef, context: any AccountContextProtocol, target: SearchControllerTarget, initialSize: NSSize) -> ChatListMessageRowItem? {
+private func makeSearchMessageRow(_ ref: ChatListSearchMessageRef, context: any AccountContextProtocol, target: SearchControllerTarget) -> ChatListRowItem {
     let message = ref.message
     let (peer, savedSource) = searchMessagePeer(message, target: target, accountPeerId: context.peerId)
     let mode: ChatListRowItem.Mode
@@ -32,8 +32,12 @@ func makeSearchMessageRow(_ ref: ChatListSearchMessageRef, context: any AccountC
         id = .chatList(message.id.peerId)
         mode = .chat
     }
-    let titleMode: ChatListRowItem.TitleMode = target.isForum ? .normal : .forumInfo
-    return ChatListMessageRowItem(initialSize, context: context, message: message, id: id, renderedPeer: peer, readState: ref.readState, mode: mode, titleMode: titleMode)
+    return ChatListRowItem(
+        context: context, stableId: .chatId(id, message.id.peerId, message.id.id),
+        mode: mode, messages: [EngineMessage(message)],
+        readState: ref.readState ?? EnginePeerReadCounters(state: nil, isMuted: false),
+        renderedPeer: peer, showBadge: false
+    )
 }
 
 private func searchSponsoredRowMenu(_ adPeer: AdPeer, context: any AccountContextProtocol, report: @escaping ((@escaping () -> Void) -> Disposable) -> Void, removeAd: @escaping (AdPeer, Bool) -> Void) -> ChatListRowMenu {
@@ -337,9 +341,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
                 self.pendingReturn = true
                 return .invoked
             }
-            if self.marked, self.loomSearch.keyboardSelection(first: false) == nil { return .rejected }
-            self.openKeyboardSelection()
-            return .invoked
+            return self.openKeyboardSelection() || !self.marked ? .invoked : .rejected
         }
     }
 
@@ -347,9 +349,11 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         loomSearch.isInteractive && searchFieldIsFirstResponder && event.modifiers.isDisjoint(with: [.option, .command, .control, .shift])
     }
 
-    func openKeyboardSelection() {
-        guard let placement = loomSearch.keyboardSelection(first: !marked) else { return }
+    @discardableResult
+    func openKeyboardSelection() -> Bool {
+        guard let placement = loomSearch.keyboardSelection(first: !marked) else { return false }
         handleLoomResult("open", key: placement.key, token: placement.token, detail: "", forceClose: true)
+        return true
     }
 
     private var searchFieldIsFirstResponder: Bool {
@@ -366,17 +370,14 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         loomSearch.menuView?.revealWhenReady(id: placement.key, flash: false)
     }
 
-    private func messageRow(_ key: String, payload: ChatListSearchPayload, size: NSSize? = nil) -> ChatListMessageRowItem? {
-        payload.messagesByKey[key].flatMap { makeSearchMessageRow($0, context: context, target: target, initialSize: size ?? screen?.atomicSize.with { $0 } ?? .zero) }
+    private func messageRow(_ key: String, payload: ChatListSearchPayload) -> ChatListRowItem? {
+        payload.messagesByKey[key].map { makeSearchMessageRow($0, context: context, target: target) }
     }
 
     private func searchPeerRowMenu(peer: EngineRawPeer, chatPeerId: EnginePeer.Id? = nil, isRecent: Bool, adPeer: AdPeer? = nil) -> Signal<ChatListRowMenu?, NoError> {
         let context = self.context
-        let remove = isRecent ? SearchPeerMenuRemoval(kind: "recent", perform: {
-            _ = context.engine.peers.removeRecentlySearchedPeer(peerId: peer.id).start()
-        }) : nil
         let openInWindow = target.isForum ? nil : openPeerInWindow(peer, chatPeerId: chatPeerId, adPeer: adPeer)
-        return searchPeerMenu(peer: EnginePeer(peer), context: context, target: target, canPin: true, remove: remove, adPeer: adPeer, openInWindow: openInWindow)
+        return searchPeerMenu(peer: EnginePeer(peer), context: context, target: target, canPin: true, remove: isRecent ? .recent : nil, adPeer: adPeer, openInWindow: openInWindow)
     }
 
     private func openPeerInWindow(_ peer: EngineRawPeer, chatPeerId: EnginePeer.Id?, adPeer: AdPeer?) -> () -> Void {
@@ -401,7 +402,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
 
         switch action {
         case "open":
-            guard row.selectable else { return }
+            guard row.kind == "peer" || row.kind == "message" || row.kind == "topic" || row.kind == "popular" || row.kind == "stories" else { return }
             if row.kind == "stories", payload.storyState != nil {
                 if let query {
                     LoomScreens.present("stories.search_results", context: context, native: ["source": SearchStoryListContext.Source.hashtag(searchTags?.peerTag, query), "presentation": theme, "list": globalStorySearchContext as Any])
@@ -442,9 +443,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
             }
         case "miniApp":
             if row.kind == "message" {
-                if let item = messageRow(key, payload: payload, size: .zero), item.miniAppCaption != nil {
-                    item.openWebApp()
-                }
+                messageRow(key, payload: payload)?.openWebApp()
             } else if let peer = loomSearch.peerForKey(key), peer.botInfo?.flags.contains(.hasWebApp) == true {
                 AppActions.perform(.featureOpenMainMiniApp, context, .init(peer))
                 _ = context.engine.peers.addRecentlySearchedPeer(peerId: peer.id).start()
@@ -457,7 +456,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         case "menu":
             var menu: Signal<ChatListRowMenu?, NoError>?
             if row.kind == "message" {
-                menu = messageRow(key, payload: payload)?.loomMenu()
+                menu = messageRow(key, payload: payload)?.loomMenu(screen: .search)
             } else if let peer = loomSearch.peerForKey(key) {
                 if key == "saved" {
                     menu = searchPeerRowMenu(peer: peer, isRecent: false)
@@ -469,9 +468,9 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
             }
             if let menu { showLoomSearchRowMenu(menu, event: event, valid: valid) }
         case "popular", "popularMenu":
-            guard let top = payload.topPeers, let rawId = Int64(detail),
-                  let peer = ([top.selfPeer] + top.peers).first(where: { $0.id.toInt64() == rawId }) else { return }
-            let saved = peer.id == top.selfPeer.id
+            guard let top = payload.topPeers, let rawId = Int64(detail) else { return }
+            let saved = rawId == top.selfPeer.id.toInt64()
+            guard let peer = saved ? top.selfPeer : top.peers.first(where: { $0.id.toInt64() == rawId }) else { return }
             if action == "popular" {
                 Analytics.shared.send(AnalyticsEvents.searchResultSelect(resultKind: .recent))
                 open(.chatId(.chatList(peer.id), peer.id, -1), nil, false, {})
@@ -479,8 +478,8 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
                     _ = context.engine.peers.addRecentlySearchedPeer(peerId: peer.id).start()
                 }
             } else {
-                let type: PopularItemType = saved ? .savedMessages(EnginePeer(peer)) : .peer(EnginePeer(peer), top.unread[peer.id], top.online[peer.id] == true)
-                showLoomSearchRowMenu(popularPeerMenu(for: type, context: context), event: event, valid: valid)
+                let menu = searchPeerMenu(peer: EnginePeer(peer), context: context, remove: .popular)
+                showLoomSearchRowMenu(menu, event: event, valid: valid)
             }
         case "ad":
             if let ad = loomSearch.adForKey(key) {
@@ -573,16 +572,15 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
             id = .chatId(item.id, item.renderedPeer.peerId, -1)
             resultKind = .chat
         case "message":
-            guard let item = messageRow(row.key, payload: payload) else { return }
+            guard let ref = payload.messagesByKey[row.key] else { return }
+            let item = makeSearchMessageRow(ref, context: context, target: target)
             resultKind = analyticsMessageResultKind
             peer = item.peer
-            messageId = item.message?.id
-            message = item.message
+            messageId = ref.message.id
+            message = ref.message
             peerId = item.peerId
             id = item.entryId
-            if let message = item.message {
-                context.engine.messages.ensureMessagesAreLocallyAvailable(messages: [.init(message)])
-            }
+            context.engine.messages.ensureMessagesAreLocallyAvailable(messages: [.init(ref.message)])
         case "peer":
             peer = loomSearch.peerForKey(row.key)
             adPeer = loomSearch.adForKey(row.key)

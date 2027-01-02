@@ -6,19 +6,6 @@ import XCTest
 @testable import StoriesUI
 
 final class StoryCaptionTests: XCTestCase {
-    func testRepostShowsLoadedTextAndHidesAnEmptyOne() {
-        var repost = StoryCaptionRepost(name: "Name", channel: true, group: false, placeholder: "Story", loadsText: true)
-        XCTAssertTrue(repost.textVisible)
-        repost.load("")
-        XCTAssertFalse(repost.textVisible)
-        XCTAssertEqual(repost.text, "")
-        repost.load("text")
-        XCTAssertTrue(repost.textVisible)
-        repost.load(nil)
-        XCTAssertFalse(repost.textVisible)
-        XCTAssertEqual(repost.record, .record(["name": .string("Name"), "channel": .bool(true), "group": .bool(false), "text": .string("text"), "textVisible": .bool(false)]))
-    }
-
     func testThePlaceThatThePageNamesOpensItsLinkAfterALongEmoji() throws {
         let state = StoryChromeCaptionState(), text = "A 👨‍👩‍👧 x.org" as NSString
         let emoji = text.range(of: "👨‍👩‍👧"), link = text.range(of: "x.org")

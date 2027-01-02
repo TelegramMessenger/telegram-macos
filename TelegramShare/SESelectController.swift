@@ -177,7 +177,7 @@ class ShareObject {
 final class SESelectController {
     private let share: ShareObject
     private var library: ShareExtensionLoomLibrary?
-    private(set) var view: LoomView?
+    private(set) var view: (any LoomPageView)?
     let ready = Promise<Bool>()
     private var readyPending = false
     private var readyDelivered = false
@@ -200,7 +200,7 @@ final class SESelectController {
         let mount = { [weak self] in
             guard let self else { return }
             let document = ShareExtensionDocumentLoader.cached()
-            let loomView = LoomView(
+            let loomView = LoomPlatformView.openPage(id: "share.extension",
                 document: document ?? ShareExtensionDocumentLoader.empty,
                 context: shareExtensionLoomContext(theme, libraries: libraries),
                 initialState: ["commentFontSize": .double(Double(theme.fontSize))],
@@ -232,7 +232,7 @@ final class SESelectController {
     }
 
     func appear(animated: Bool) {
-        _ = view?.handle("appear", [.bool(animated)])
+        _ = view?.dispatch("appear", [.bool(animated)])
     }
 
     private func readyOnce() {

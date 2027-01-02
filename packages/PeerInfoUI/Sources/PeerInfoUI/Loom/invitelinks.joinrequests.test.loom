@@ -147,6 +147,27 @@ test "after dismissing the last loaded request at the top the unfiltered list fe
     expectCall("peers.moreJoinRequests", count: 1)
 }
 
+test "a later request from the same person can be reviewed from search" {
+    scenario("repeatSearch")
+    tap("dismiss-10")
+    handle("toggleSearch")
+    handle("search", args: ["an"])
+    expect(!element("approve-10").exists)
+    set(matches: ["query": "an", "loaded": true, "count": 2, "more": true, "requests": [
+        ["id": "10", "avatar": "peer:10", "user": ["firstName": "Anna"], "date": 1797492500]
+    ]])
+    handle("change", args: ["matches"])
+    expect(element("approve-10").exists && !needsSearchPage())
+    tap("approve-10")
+    handle("review", args: ["10", true])
+    expectCall("peers.reviewJoinRequest", args: ["100", "10", true], count: 1)
+    expect(needsSearchPage())
+    handle("search", args: [""])
+    expect(!element("approve-10").exists && element("approve-11").exists)
+    handle("review", args: ["10", false])
+    expectCall("peers.reviewJoinRequest", args: ["100", "10", false], count: 1)
+}
+
 test "a page that holds only reviewed requests fetches the next page" {
     scenario("pageEnd")
     set(data: ["query": "", "hasChat": true, "broadcast": false, "loaded": true, "count": 3, "more": true, "requests": [["id": "10", "avatar": "peer:10", "user": ["firstName": "Lee"], "date": 1797492472]]])
@@ -249,4 +270,25 @@ test "the photo of a request says whose profile it opens" {
 test "buttons that do not fit one row take two" {
     scenario("longButtons")
     expect(element("dismiss-1").frame.y > element("approve-1").frame.y)
+}
+
+test "Find again keeps the join request search open and asks to focus it" {
+    scenario("repeatSearch")
+    handle("toggleSearch")
+    expect(searching)
+    handle("key", args: ["search", ["cmd"], false])
+    expect(searching)
+    expectEvent("focusSearch", count: 1)
+}
+
+test "escape clears the join request search before it closes the page" {
+    scenario("repeatSearch")
+    handle("toggleSearch")
+    handle("search", args: ["an"])
+    handle("key", args: ["escape", [], false])
+    expect(query == "")
+    expect(searching)
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["escape", [], false])
+    expectCall("ui.pass", count: 1)
 }

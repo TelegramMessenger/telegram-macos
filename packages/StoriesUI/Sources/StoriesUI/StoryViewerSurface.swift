@@ -302,9 +302,9 @@ private func showStoryRepost(_ story: StoryContentItem, context: any AccountCont
 }
 
 func storyReactionsWindow(context: any AccountContextProtocol, peerId: EnginePeer.Id, react: @escaping (StoryReactionAction) -> Void, onClose: @escaping () -> Void, selectedItems: [MessageReaction.Reaction]) -> Signal<PlatformWindow?, NoError> {
-    storyReactions(context: context, peerId: peerId, react: react, onClose: onClose, name: "reactions", selectedItems: selectedItems) |> map { view in
-        guard let view else { return nil }
-        let panel = Hosts.current.popupPanel(view.frame, holding: nil)
+    storyReactions(context: context, peerId: peerId, react: react, onClose: onClose, name: "reactions", selectedItems: selectedItems) |> map { page in
+        guard let page, let view = page.platformView else { return nil }
+        let panel = Hosts.current.popupPanel(view.frame, holding: page)
         panel.contentHost?.attachSlot(view, below: nil)
         view.setFrameOrigin(.zero)
         view.autoresizingMask = [.width, .height]
@@ -312,7 +312,7 @@ func storyReactionsWindow(context: any AccountContextProtocol, peerId: EnginePee
     }
 }
 
-private func storyReactions(context: any AccountContextProtocol, peerId: EnginePeer.Id, react: @escaping (StoryReactionAction) -> Void, onClose: @escaping () -> Void, name: String = "", selectedItems: [MessageReaction.Reaction] = []) -> Signal<LoomView?, NoError> {
+private func storyReactions(context: any AccountContextProtocol, peerId: EnginePeer.Id, react: @escaping (StoryReactionAction) -> Void, onClose: @escaping () -> Void, name: String = "", selectedItems: [MessageReaction.Reaction] = []) -> Signal<LoomApplicationPage?, NoError> {
     let builtin = context.reactions.stateValue
     let reactions: Signal<[RecentReactionItem], NoError> = context.reactions.emojiCollections(count: 100) |> map { view in
         let items = Reactions.recentItems(view.lists.last { $0.0 == Namespaces.OrderedItemList.CloudTopReactions })
@@ -526,8 +526,8 @@ public enum StoryViewerLoomLibrary {
         private var tooltipFrames: [String: EmojiFrameRegistration] = [:]
         private var pendingDelete: EngineStoryId?
         private var deleteRevision = 0
-        private var reactionsControl: StoryViewerReactionsControl?
-        private var likesControl: LoomHostedControl?
+        private var reactionsPanel: (page: LoomApplicationPage, control: StoryViewerReactionsControl)?
+        private var likesPanel: (page: LoomApplicationPage, control: LoomHostedControl)?
         private var previewThumbnailKeys: Set<String> = []
         private var currentAnalyticsScreen: AnalyticsScreen = .storiesViewer
 
@@ -634,7 +634,7 @@ public enum StoryViewerLoomLibrary {
             case "closeReactions": closeReactions()
             case "reactFirst":
                 makeParabollic = false
-                reactionsControl?.invokeFirst()
+                reactionsPanel?.control.invokeFirst()
             case "closeLikePanel": closeLikePanel()
             case "openTooltipChat": if let raw = args.first?.asString.flatMap(Int64.init) { openChat(EnginePeer.Id(raw), nil, nil) }
             case "openTooltipLink":
@@ -670,12 +670,12 @@ public enum StoryViewerLoomLibrary {
 
             screen.media = { [weak self] element, _ in
                 guard let self else { return nil }
-                switch element.style.image {
+                switch element.image {
                 case let name where name.hasPrefix(StoryViewerPageControl.prefix):
                     StoryListView.routeStageHits(in: self.hostScreen?.platformView, pages: { [weak self] in self?.pages.map(\.list) ?? [] }, passes: { [weak self] in self?.shouldPassStageHitThrough(atWindowPoint: $0) ?? false })
                     return self.pages.first { $0.key == name }
-                case "storyViewer:reactions": return self.reactionsControl
-                case "storyViewer:likes": return self.likesControl
+                case "storyViewer:reactions": return self.reactionsPanel?.control
+                case "storyViewer:likes": return self.likesPanel?.control
                 default: return nil
                 }
             }
@@ -958,7 +958,7 @@ public enum StoryViewerLoomLibrary {
 
             let parabollic = makeParabollic
             let play: (LoomHostView, TelegramMediaFile) -> Void = { [weak self] container, icon in
-                let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: icon.fileId.id, file: icon, emoji: ""), size: NSMakeSize(100, 100), playPolicy: .once)
+                let layer = InlineStickerItemLayer(account: context.account, file: icon, size: NSMakeSize(100, 100), playPolicy: .once)
                 layer.isPlayable = true
                 layer.frame = NSMakeRect((container.frame.width - layer.frame.width) / 2, (container.frame.height - layer.frame.height) / 2, layer.frame.width, layer.frame.height)
                 container.layer?.addSublayer(layer)
@@ -1213,29 +1213,29 @@ public enum StoryViewerLoomLibrary {
             })
         }
 
-        private func showReactions(_ view: LoomView) {
-            guard current != nil, !interactions.presentation.hasReactions, reactionsControl == nil else { return }
-            reactionsControl = StoryViewerReactionsControl(view)
+        private func showReactions(_ page: LoomApplicationPage) {
+            guard current != nil, !interactions.presentation.hasReactions, reactionsPanel == nil else { return }
+            reactionsPanel = (page, StoryViewerReactionsControl(page.platformView))
             interactions.update { $0.hasReactions = true }
             publishState()
         }
 
         private func closeReactions() {
-            guard reactionsControl != nil else { return }
-            reactionsControl = nil
+            guard reactionsPanel != nil else { return }
+            reactionsPanel = nil
             interactions.update { $0.hasReactions = false }
             publishState()
         }
 
-        private func showLikePanel(_ view: LoomHost) {
-            guard current != nil, likesControl == nil else { return }
-            likesControl = LoomHostedControl(view)
+        private func showLikePanel(_ page: LoomApplicationPage) {
+            guard current != nil, likesPanel == nil else { return }
+            likesPanel = (page, LoomHostedControl(page.platformView))
             interactions.update { $0.hasLikePanel = true }
             publishState()
         }
 
         private func closeLikePanel() {
-            likesControl = nil
+            likesPanel = nil
             interactions.update { $0.hasLikePanel = false }
             publishState()
         }
@@ -1342,8 +1342,8 @@ public enum StoryViewerLoomLibrary {
             let isOwnStory = current?.story?.peerId == context.peerId
             let hasOverlayModal = hasLoomModalAbove
 
-            let reactionsSize = reactionsControl?.nativeHost.frame.size ?? .zero
-            let likesSize = likesControl?.nativeHost.frame.size ?? .zero
+            let reactionsSize = reactionsPanel?.control.nativeHost.frame.size ?? .zero
+            let likesSize = likesPanel?.control.nativeHost.frame.size ?? .zero
 
             statePublish(.record([
                 "ready": .bool(current != nil),
@@ -1366,10 +1366,10 @@ public enum StoryViewerLoomLibrary {
                 "isNotMainScreen": .bool(isNotMainScreen),
                 "hasModal": .bool(p.hasModal),
                 "hasOverlayModal": .bool(hasOverlayModal),
-                "hasReactions": .bool(reactionsControl != nil),
+                "hasReactions": .bool(reactionsPanel != nil),
                 "reactionsWidth": .double(Double(reactionsSize.width)),
                 "reactionsHeight": .double(Double(reactionsSize.height)),
-                "hasLikePanel": .bool(likesControl != nil),
+                "hasLikePanel": .bool(likesPanel != nil),
                 "likesWidth": .double(Double(likesSize.width)),
                 "likesHeight": .double(Double(likesSize.height)),
                 "isInputFocused": .bool(p.inputInFocus),
@@ -2227,7 +2227,6 @@ public enum StoryViewerLoomLibrary {
 }
 
 private final class StoryViewerReactionsControl: LoomHostedControl, LoomNativeMotionControl {
-    init(_ view: LoomView) { super.init(view) }
     func invokeFirst() { ContextAddReactionsListView.owner(of: view)?.invokeFirst() }
     var appearanceSpringPivot: CGPoint? { CGPoint(x: floorToScreenPixels(view.bounds.width / 2), y: floorToScreenPixels(view.bounds.height / 2)) }
     func move(to frame: CGRect, curve: LoomCurve?) { view.frame = frame }

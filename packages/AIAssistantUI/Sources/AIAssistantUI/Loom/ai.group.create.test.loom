@@ -80,6 +80,25 @@ test "a group name of only spaces is not an unsaved change" {
     expect(hasDraft())
 }
 
+test "agents that never arrive can be asked for again" {
+    handle("appear")
+    expect(agents == nil)
+    expect(!element("retryAgents").exists)
+    advance(29999)
+    expect(!element("retryAgents").exists)
+    advance(1)
+    expect(slowAgents)
+    tap("retryAgents")
+    expect(agentRevision == 1)
+    expect(!slowAgents)
+    expect(!element("retryAgents").exists)
+    advance(30000)
+    expect(slowAgents)
+    set(agentList: ["revision": 1, "items": [["id": 1, "name": "Researcher"]], "error": nil])
+    handle("change", args: ["agentList"])
+    expect(agents != nil && !slowAgents)
+}
+
 test "two quick taps on Try Again ask once" {
     scenario("agents")
     set(agentList: ["revision": 0, "items": nil, "error": ["kind": "unavailable"]])
@@ -106,4 +125,13 @@ test "an agent made before a failed load is selected once after the retries" {
     handle("change", args: ["agentList"])
     expect(members == [2, 1, 4])
     expect(addedAgents == [])
+}
+
+test "a refused primary moves the keyboard to the group name" {
+    scenario("agents")
+    set(name: "  ")
+    handle("primary")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("ui.focus", args: ["name"], count: 1)
+    expectCall("ai.createGroup", count: 0)
 }

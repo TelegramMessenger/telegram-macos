@@ -3,12 +3,6 @@ import LoomTelegramAPI
 import SwiftSignalKit
 import TelegramCore
 
-extension TelegramEngine {
-    func gifSearchPage(query: String, cursor: String?) -> Signal<ChatContextResultCollection?, NoError> {
-        stickers.searchGifs(query: query, nextOffset: cursor ?? "")
-    }
-}
-
 extension LoomAppDataAccountBackend {
     func animatedEmoji(_ requested: [String]) -> AppDataSignal {
         let texts = Set(requested)

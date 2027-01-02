@@ -46,13 +46,6 @@ extension PopoverSurface: PopoverPanel {}
 extension FloatingPreview: FloatingPicture {}
 extension LoomHostedSpritePipeline.Mask: SpriteMask {}
 
-extension ModalOverlayPresentation: ModalOverlay {
-    public var overlay: HandlerWindow { window }
-    public var main: HandlerWindow? { mainWindow }
-    public func covers(_ window: HandlerWindow) -> Bool { (window as? Window).map(contains) ?? false }
-    public func onClose(_ close: @escaping (HandlerWindow) -> Void) { setCloseHandler { close($0) } }
-}
-
 extension LoomHostedMetalLayer: SpriteSurface {
     public func point(_ point: CGPoint, in other: SpriteSurface) -> CGPoint { (other as? LoomHostedMetalLayer).map { convert(point, to: $0) } ?? point }
 }
@@ -72,7 +65,7 @@ extension LoomHostedSpritePipeline: SpriteProgram {
 @objc(TGHostMac) final class MacHosts: NSObject, HostProvider, HostProviding {
     static func makeHosts() -> HostProvider { MacHosts() }
 
-    override init() { Window.installLoomBridge() }
+    override init() { Window.installLoomBridge(); LoomPlatformView.accessibilityTreeEnabled = { Platform.accessibilityTreeEnabled } }
 
     func setAppearance(_ appearance: PlatformAppearance, of window: LoomHostWindow?) { (window as? NSWindow)?.appearance = appearance.nsAppearance }
     func setAppearance(_ appearance: PlatformAppearance, of host: LoomPlatformView) { host.appearance = appearance.nsAppearance }
@@ -101,9 +94,7 @@ extension LoomHostedSpritePipeline: SpriteProgram {
     func useSystemGlass(in context: inout LoomUIContext, palette: @escaping () -> PlatformSurfacePalette) { context.makeGlass = { Platform.current.glass.loomSurface($0, palette: palette) } }
     func removeSystemGlass(from context: inout LoomUIContext) { (context.makeGlass, context.makeGlassGroup) = (nil, nil) }
     func picture(_ image: LoomImage) -> PlatformImage { PlatformImage(image.nsImage) }
-    func widgetSurface(_ view: LoomView) -> LoomView & PlatformWidgetSurface { view }
-    func routeFocusedEvents(_ route: @escaping (LoomView) -> (PlatformInputEvent) -> Bool) { LoomView.focusedEventRoute = { view in { route(view)($0) } } }
-    func passRightClick(_ event: PlatformInputEvent, after view: any LoomPageView) { (event as? NSEvent).map { view.nextResponder?.rightMouseDown(with: $0) } }
+    func routeFocusedEvents(_ route: @escaping (any LoomPageView) -> (LoomInputEvent) -> Bool) { LoomPlatformView.focusedEventRoute = route }
     func type(_ event: PlatformInputEvent, in target: LoomFocusTarget?) {
         if let event = event as? NSEvent, let input = target as? NSTextView, input.accessibilitySubrole() == .searchField { input.keyDown(with: event) }
     }
@@ -139,7 +130,6 @@ extension LoomHostedSpritePipeline: SpriteProgram {
     }
 
     func tooltip(_ rects: [CGRect], in view: any LoomPageView, text: @escaping () -> String) -> AnyObject? { HoverTooltip(rects, in: view, text: text) }
-    func trackHover(_ view: any LoomPageView, moved: ((CGPoint?) -> Void)?, exited: @escaping () -> Void) -> AnyObject { HoverTracker(view, moved: moved, exited: exited) }
 
     func dragFile(_ path: String, from view: any LoomPageView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject? {
         let session = DragSession { _, _ in ended() }
@@ -159,25 +149,8 @@ extension LoomHostedSpritePipeline: SpriteProgram {
         Platform.current.captureProtection.setProtected(enabled, for: .layer(layer, width: Double(view.bounds.width), height: Double(view.bounds.height)))
     }
 
-    func stage(_ view: LoomView, springPivot: @escaping (String, LoomPlatformView) -> CGPoint?) {
-        view.clipsContent(false)
-        if #available(macOS 14.0, *) { view.clipsToBounds = false }
-        view.hostAccessibilityParent = { Platform.accessibilityTreeEnabled ? $0() : nil }
-        view.nativeAppearanceSpringPivot = { springPivot($0.style.image, $1) }
-    }
-
-    func pressRegions(_ regions: [LoomHostedSubviewPressRegion], in view: LoomView) { view.hostedSubviewPressRegions = regions }
-
-    func onAccessibility(_ view: LoomView, press: @escaping () -> Bool, showMenu: @escaping () -> Bool) {
-        view.hostAccessibilityActions = [
-            #selector(NSAccessibilityProtocol.accessibilityPerformPress): press,
-            #selector(NSAccessibilityProtocol.accessibilityPerformShowMenu): showMenu
-        ]
-    }
-
-    func setAccessibility(_ view: any LoomPageView, role: PlatformAccessibilityRole?, actions: [PlatformAccessibilityAction]?) {
+    func setAccessibility(_ view: any LoomPageView, role: PlatformAccessibilityRole?) {
         view.setAccessibilityRole(role.map(NSAccessibility.Role.init))
-        view.setAccessibilityCustomActions(actions?.map(NSAccessibilityCustomAction.init))
     }
 
     func lineFragments(of paragraph: LoomTextKitParagraph) -> [(frame: CGRect, text: String)] { paragraph.container.lineFragments }

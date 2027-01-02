@@ -7,6 +7,7 @@ import InputDataUI
 import Localization
 import LocalAnimations
 import LoomApp
+import LoomCore
 import LoomUI
 import LoomWidgets
 import SwiftSignalKit
@@ -16,8 +17,8 @@ import FoundationUtils
 import PlatformServices
 
 final class ChatCompactLoomWidgetItem: HostedRowItem, ChatSurfaceRow {
-    static func focusedEventRoute(_ view: LoomView) -> (PlatformInputEvent) -> Bool {
-        LoomWidgetHostView.router(for: view)?.route ?? { $0.loomEvent.map(view.routeCapturedPointer) == true }
+    static func focusedEventRoute(_ view: any LoomPageView) -> (LoomInputEvent) -> Bool {
+        LoomWidgetHostView.router(for: view)?.route ?? view.routeCapturedPointer
     }
     static let askPrefix = "ask:"
 
@@ -234,7 +235,7 @@ final class ChatCompactLoomWidgetItem: HostedRowItem, ChatSurfaceRow {
     }
 
     override func viewClass() -> AnyClass {
-        LoomView.self
+        ChatWidgetSurfaceControl.self
     }
 
     override var backdorColor: PlatformColor { .clear }

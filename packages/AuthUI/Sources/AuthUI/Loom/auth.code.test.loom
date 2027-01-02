@@ -43,3 +43,9 @@ test "a refused code says what the server said" {
     handle("change", args: ["data"])
     expect(element("error").text == "Sorry, this email can't be used.")
 }
+
+test "the code step of Telegram Desktop keeps the link between the code and the button" {
+    set(data: ["ready": true, "locked": false, "error": nil, "errorRevision": 0, "kind": "otherSession", "length": 5, "number": "+44 7700 900123", "nextType": "sms"])
+    expect(element("resend").exists && element("next").exists)
+    expect(element("next").frame.width < 300 || element("resend").frame.y + element("resend").frame.height <= element("next").frame.y)
+}

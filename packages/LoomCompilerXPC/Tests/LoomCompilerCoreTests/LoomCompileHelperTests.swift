@@ -47,7 +47,7 @@ final class LoomCompileHelperTests: XCTestCase {
         guard case let .compiled(document, sourceMap, warnings) = try compile(request(source, .widget, modules: nil)) else { return XCTFail("not compiled") }
         XCTAssertEqual(document, local.bytes)
         XCTAssertEqual(warnings, local.warnings)
-        let nodes = try Document(data: document).nodes.count
+        let nodes = try Document(data: document).nodeCount
         XCTAssertEqual(LoomCompilerXPCInterface.decodeSourceMap(sourceMap, nodeCount: nodes, sourceUTF16Count: source.utf16.count),
                        LoomCompilerXPCInterface.decodeSourceMap(try XCTUnwrap(local.map), nodeCount: nodes, sourceUTF16Count: source.utf16.count))
         guard case let .failed(failure) = try compile(request("VStack {\n  Foo()\n}", .widget)) else { return XCTFail("compiled an unknown view") }
@@ -64,7 +64,7 @@ final class LoomCompileHelperTests: XCTestCase {
                          right: .source(LoomModuleSource(id: "documents/right.loom", text: "component Tile { Text(\"Right\") }"))]
         XCTAssertEqual(try compile(input), .imports([detail]))
         input.modules?[detail] = .source(LoomModuleSource(id: "documents/detail.loom", text: "let caption = \"Linked\""))
-        XCTAssertFalse(try document(compile(input)).nodes.isEmpty)
+        XCTAssertGreaterThan(try document(compile(input)).nodeCount, 0)
         input.modules?[detail] = .refused("signature rejected")
         guard case let .failed(failure) = try compile(input) else { return XCTFail("compiled a refused module") }
         XCTAssertTrue(failure.message.contains("signature rejected"))

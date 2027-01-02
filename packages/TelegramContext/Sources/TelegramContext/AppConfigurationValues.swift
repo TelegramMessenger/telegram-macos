@@ -115,10 +115,6 @@ public extension AppConfiguration {
         return Int32(exactly: value) ?? defaultValue
     }
 
-    var groupProfileIconLevel: Int32 {
-        getExactInt32Value("group_profile_bg_icon_level_min", orElse: 7)
-    }
-
     var channelAutotranslationLevel: Int32 {
         getExactInt32Value("channel_autotranslation_level_min", orElse: 3)
     }

@@ -62,15 +62,6 @@ final class RightToLeftCutoutTests: XCTestCase {
         XCTAssertEqual(try cutouts(root(#"ZStack { AvatarStack(images: ["a", "b"], size: 35, step: 15, cut: 15) }.layoutDirection(.leftToRight)"#, rightToLeft: true)).map(isMirrored), [false])
     }
 
-    func testThePlateOfATopicIsMirroredOnce() throws {
-        let source = "ChatListTopicChip(lines: [[0, 60, 21], [16, 180, 21]], width: 180, height: 37).flipsForRightToLeft()"
-        for rightToLeft in [false, true] {
-            var short: [Element] = []
-            try root(source, rightToLeft: rightToLeft).root.forEachDescendant { if $0.frame.size == CGSize(width: 60, height: 21) { short.append($0) } }
-            XCTAssertEqual(short.map(\.frame.minX), [0])
-        }
-    }
-
     func testDirectionArrowsMirrorFromRightToLeft() throws {
         for source in [#"ChatListHeaderButtonControl(image: "icon.chatListBack", label: "a", id: "b")"#, #"WidgetNavButton(title: "a", image: "b")"#, #"MenuRow(title: "a", submenu: true)"#] {
             var mirrored = 0

@@ -37,7 +37,7 @@ final class PluginPaymentTests: XCTestCase {
                                bot: bot ?? (grants.contains("bot.call") ? self.bot : nil))
     }
 
-    private func open(grants: Set<String> = ["bot.call", "payments"]) throws -> (LoomPluginRuntime, LoomPluginSession, LoomView, Backend) {
+    private func open(grants: Set<String> = ["bot.call", "payments"]) throws -> (LoomPluginRuntime, LoomPluginSession, any LoomPageView, Backend) {
         let runtime = try pluginTestRuntime(LoomPluginPackage(files: files()), consent: grants)
         let backend = Backend()
         backend.invoices[slug] = LoomPluginInvoice(botID: farmBot, currency: "XTR", amount: 50, recurring: false)
@@ -49,12 +49,12 @@ final class PluginPaymentTests: XCTestCase {
         return (runtime, session, view, backend)
     }
 
-    private func buy(_ view: LoomView, _ link: String? = nil, directInput: Bool = true) {
+    private func buy(_ view: any LoomPageView, _ link: String? = nil, directInput: Bool = true) {
         view.runtime.set("paid", .string("pending"))
-        view.handle("buy", [.string(link ?? self.link)], directInput: directInput)
+        view.dispatch("buy", [.string(link ?? self.link)], directInput: directInput)
     }
 
-    private func outcome(_ view: LoomView) -> String? {
+    private func outcome(_ view: any LoomPageView) -> String? {
         guard waitFor({ view.runtime.value(of: "paid") != .string("pending") }) else { return "pending" }
         return view.runtime.value(of: "paid")?.asString
     }
@@ -120,7 +120,7 @@ final class PluginPaymentTests: XCTestCase {
         XCTAssertEqual(backend.presented.first?.bot.username, "terminal_farm_game")
         let first = backend.complete
         view.runtime.set("paid", .string("pending"))
-        view.handle("buy", [.string(link)])
+        view.dispatch("buy", [.string(link)])
         XCTAssertEqual(outcome(view), "failed")
         buy(view)
         XCTAssertEqual(outcome(view), "failed")

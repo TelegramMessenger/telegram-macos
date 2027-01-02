@@ -3,6 +3,7 @@ import AppKit
 #else
 import Foundation
 #endif
+import LoomCompiler
 import LoomCore
 import LoomUI
 import PlatformServices
@@ -12,23 +13,21 @@ import XCTest
 @testable import EntertainmentUI
 
 final class StickerPreviewPlacementTests: XCTestCase {
-    private func view(_ frame: NSRect) -> LoomView {
-        LoomView(document: Document(nodes: [Node(kind: .spacer)]), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: frame, trust: .app)
+    private func cellPage(_ id: String, _ cells: [(id: String, image: String)]) throws -> LoomApplicationPage {
+        let media = cells.map { "Media(\"\($0.image)\").id(\"\($0.id)\").frame(width: 60, height: 30)" }.joined(separator: "\n")
+        return LoomApplicationPage(id: id, document: try LoomCompiler.compile("VStack {\n\(media)\n}"), context: LoomUIContext(theme: .light, localize: { $0 }),
+                                   initialState: [:], frame: CGRect(x: 0, y: 0, width: 200, height: 90), trust: .app)
     }
 
     func testThePreviewGrowsOutOfItsStickerWhereverTheWindowCountsFrom() {
-        let content = view(NSRect(x: 0, y: 0, width: 400, height: 300))
-        let sticker = view(content.isFlipped ? NSRect(x: 50, y: 200, width: 40, height: 30) : NSRect(x: 50, y: 70, width: 40, height: 30))
+        let content = LoomPlatformView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        let sticker = LoomPlatformView(frame: content.isFlipped ? NSRect(x: 50, y: 200, width: 40, height: 30) : NSRect(x: 50, y: 70, width: 40, height: 30))
         content.addSubview(sticker)
         XCTAssertEqual(QuickPreviewPlayback.scaleSource(of: QuickPreviewAnchor(view: sticker), in: content), CGRect(x: 50, y: 200, width: 40, height: 30))
     }
 
     func testAHeldStickerIsFoundUnderThePointer() throws {
-        let cells = ["1", "2"].map { name in
-            Node(kind: .media, props: [Prop(.image, .constant(.string("gif" + name))), Prop(.id, .constant(.string("cell.saved." + name))), Prop(.height, .constant(.double(30))), Prop(.width, .constant(.double(60)))])
-        }
-        let app = LoomApplicationPage(id: "grid", document: Document(nodes: [Node(kind: .vstack, children: [1, 2])] + cells), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:],
-                                      frame: CGRect(x: 0, y: 0, width: 200, height: 90), trust: .app)
+        let app = try cellPage("grid", ["1", "2"].map { name in ("cell.saved." + name, "gif" + name) })
         let page = try XCTUnwrap(app.platformView)
         app.startSources()
         page.updateNow()
@@ -38,11 +37,7 @@ final class StickerPreviewPlacementTests: XCTestCase {
     }
 
     func testAHeldEmojiIsFoundByItsPictureOrItsCell() throws {
-        let cells = ["emojiesFile:0_1:0", "a.reactions_popular.0_2"].map { name in
-            Node(kind: .media, props: [Prop(.image, .constant(.string("frames:1:loop"))), Prop(.id, .constant(.string(name))), Prop(.height, .constant(.double(30))), Prop(.width, .constant(.double(60)))])
-        }
-        let app = LoomApplicationPage(id: "emoji", document: Document(nodes: [Node(kind: .vstack, children: [1, 2])] + cells), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:],
-                                      frame: CGRect(x: 0, y: 0, width: 200, height: 90), trust: .app)
+        let app = try cellPage("emoji", ["emojiesFile:0_1:0", "a.reactions_popular.0_2"].map { name in (name, "frames:1:loop") })
         let page = try XCTUnwrap(app.platformView), preview = PickerPressPreview(view: page, picker: .emoji) { _ in nil }
         app.startSources()
         page.updateNow()
@@ -54,11 +49,7 @@ final class StickerPreviewPlacementTests: XCTestCase {
     }
 
     func testAHeldStickerOfASetIsFoundOnADirectPage() throws {
-        let cells = ["1", "2"].map { name in
-            Node(kind: .media, props: [Prop(.image, .constant(.string("still" + name))), Prop(.id, .constant(.string("packFile:7/" + name))), Prop(.height, .constant(.double(30))), Prop(.width, .constant(.double(60)))])
-        }
-        let app = LoomApplicationPage(id: "set", document: Document(nodes: [Node(kind: .vstack, children: [1, 2])] + cells), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:],
-                                      frame: CGRect(x: 0, y: 0, width: 200, height: 90), trust: .app)
+        let app = try cellPage("set", ["1", "2"].map { name in ("packFile:7/" + name, "still" + name) })
         let page = try XCTUnwrap(app.platformView)
         XCTAssertNil(app.view)
         app.startSources()
@@ -69,8 +60,8 @@ final class StickerPreviewPlacementTests: XCTestCase {
     }
 
     func testTheRuleIsTheSameForARectangleInsideTheSticker() {
-        let content = view(NSRect(x: 0, y: 0, width: 400, height: 300))
-        let sticker = view(content.isFlipped ? NSRect(x: 50, y: 200, width: 40, height: 30) : NSRect(x: 50, y: 70, width: 40, height: 30))
+        let content = LoomPlatformView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        let sticker = LoomPlatformView(frame: content.isFlipped ? NSRect(x: 50, y: 200, width: 40, height: 30) : NSRect(x: 50, y: 70, width: 40, height: 30))
         content.addSubview(sticker)
         let anchor = QuickPreviewAnchor(view: sticker, rect: NSRect(x: 10, y: content.isFlipped ? 5 : 15, width: 20, height: 10))
         XCTAssertEqual(QuickPreviewPlayback.scaleSource(of: anchor, in: content), CGRect(x: 60, y: 205, width: 20, height: 10))

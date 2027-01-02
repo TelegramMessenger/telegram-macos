@@ -1,3 +1,0 @@
-component MessageEffectArtwork(key, width, height) {
-    MessageEffectPreview(key: key, width: width, height: height)
-}

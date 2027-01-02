@@ -27,7 +27,7 @@ SUITES = [
     {"package": "BoundedInflate", "suite": "PictureCompressionTests", "rust_bridge": True, "submodules": []},
     {"package": "BoundedInflate", "suite": "ZipArchiveTests", "rust_bridge": True, "submodules": []},
     {"package": "TelegramXPC", "suite": "LottieRenderCoreTests", "rust_bridge": True, "submodules": []},
-    {"package": "TelegramXPC", "suite": "LottieRenderProcessTests", "rust_bridge": True, "submodules": ["submodules/tlottie"], "tlottie": True},
+    {"package": "TelegramXPC", "suite": "LottieRenderProcessTests", "rust_bridge": True, "submodules": []},
     {"package": "TelegramXPC", "suite": "WidgetEngineCoreTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
     {"package": "TelegramXPC", "suite": "WidgetEngineXPCTests", "rust_bridge": True, "submodules": ["packages/Loom", "third-party/widget-sandbox"], "optimized": PLATFORM != "windows"},
     {"package": "TelegramXPC", "suite": "CodeHighlightCoreTests", "rust_bridge": True, "submodules": ["submodules/libprisma"]},
@@ -61,8 +61,6 @@ SUITES = [
     {"package": "TelegramXPC", "suite": "AudioDecodeHelperCoreTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
     {"package": "TelegramXPC", "suite": "AudioDecodeXPCTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
     {"package": "PlatformIsolation", "suite": "IsolatedProcessTests", "rust_bridge": True, "submodules": []},
-    {"package": "LinuxServices", "suite": "LinuxServicesTests", "rust_bridge": True, "submodules": [], "platform": "linux"},
-    {"package": "WindowsServices", "suite": "WindowsServicesTests", "rust_bridge": True, "submodules": [], "platform": "windows"},
     {"package": "LoomPlugins", "suite": "LoomPluginsCoreTests", "rust_bridge": True, "submodules": ["packages/Loom"], "app_data": True, "through": ["LoomCompilerXPC"], "optimized": False},
     {"package": "LoomPlugins", "suite": "LoomPluginsTests", "rust_bridge": True, "submodules": ["packages/Loom"], "app_data": True, "through": ["LoomCompilerXPC"], "optimized": False},
     {"package": "LoomStore", "suite": "LoomDeveloperBridgeTests", "rust_bridge": True, "submodules": []},
@@ -78,11 +76,9 @@ SUITES = [
     {"package": "LockdownMode", "suite": "LockdownModeTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryPositionTests", "rust_bridge": True, "submodules": []},
     {"package": "ColorPalette", "suite": "ColorPaletteTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
-    {"package": "ChatModeTypes", "suite": "PreviewRangesTests", "submodules": [], "optimized": False},
     {"package": "TelegramMediaImages", "suite": "VideoThumbnailTimingTests", "submodules": [], "optimized": False},
     {"package": "LottiePlayer", "suite": "LottieFrameStorageTests", "rust_bridge": True, "submodules": []},
     {"package": "TelegramXPC", "suite": "ModelPreviewClientTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
-    {"package": "TelegramXPC", "suite": "ModelPreviewReadersTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
     {"package": "TelegramXPC", "suite": "ModelPreviewMessagesTests", "rust_bridge": True, "submodules": ["packages/Loom"], "optimized": False},
     {"package": "Strings", "suite": "ColorLiteralsTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
     {"package": "ImageCanvasUI", "suite": "PhotoEditingTests", "rust_bridge": True, "submodules": []},
@@ -90,13 +86,13 @@ SUITES = [
     {"package": "ChatHeaderPanels", "suite": "CaptureExclusionTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
     {"package": "ChatListUI", "suite": "ChatListRulesTests", "rust_bridge": True, "submodules": []},
     {"package": "RichTextEditorViews", "suite": "EditorButtonColorsTests", "submodules": [], "optimized": False},
-    {"package": "RichTextEditorViews", "suite": "EditorButtonLayoutTests", "submodules": [], "optimized": False},
     {"package": "EntertainmentUI", "suite": "PickerHitTestTests", "submodules": []},
     {"package": "EntertainmentUI", "suite": "PickerLifecycleTests", "submodules": ["packages/Loom"], "optimized": False},
     {"package": "SettingsUI", "suite": "SettingsUIAccountResetTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
     {"package": "SettingsUI", "suite": "SettingsStateTests", "rust_bridge": True, "submodules": []},
     {"package": "TelegramCallsCore", "suite": "CallDeviceRoutingTests", "submodules": [], "optimized": False},
     {"package": "CallVideoLayer", "suite": "CallVideoCoreTests", "rust_bridge": True, "submodules": []},
+    {"crate": "call-pixels", "suite": "telegram-call-pixels", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"package": "TelegramCallsCore", "suite": "CallRulesTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatCore", "suite": "HistoryPointerTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatCore", "suite": "DraftSavesTests", "submodules": []},
@@ -121,30 +117,31 @@ SUITES = [
     {"package": "Strings", "suite": "PhoneNumbersTests", "rust_bridge": True, "submodules": []},
     {"package": "InstantPageRendering", "suite": "InstantPageCoreTests", "rust_bridge": True, "submodules": ["packages/Loom"], "optimized": False},
     {"package": "SwiftMath", "suite": "SwiftMathTests", "rust_bridge": True, "submodules": [], "optimized": False},
-    {"package": "HLSPlayback", "suite": "HLSPlaybackTests", "submodules": []},
+    {"crate": "hls-playback", "suite": "telegram-hls-playback", "submodules": []},
     {"package": "TelegramCallsCore", "suite": "BroadcastPlaybackTests", "rust_bridge": True, "submodules": []},
     {"package": "Svg", "suite": "SvgTests", "rust_bridge": True, "submodules": []},
     {"package": "Svg", "suite": "SvgPlaybackTests", "rust_bridge": True, "submodules": []},
     {"package": "AIAssistantUI", "suite": "AIAssistantUITests", "rust_bridge": True, "submodules": ["packages/Loom"], "platform": "linux"},
+    {"crate": "duck-wire", "suite": "telegram-duck-wire", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"package": "AIAssistantUI", "suite": "AssistantMotionTests", "rust_bridge": True, "submodules": []},
+    {"crate": "assistant-motion", "suite": "telegram-assistant-motion", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"package": "AIAssistantUI", "suite": "AssistantRulesTests", "submodules": []},
     {"package": "AssistantStudio", "suite": "AssistantStudioTests", "rust_bridge": True, "submodules": []},
     {"package": "AssistantStudio", "suite": "StudioCoreTests", "rust_bridge": True, "submodules": ["packages/Loom"], "app_data": True, "optimized": False},
     {"package": "ImageCanvasUI", "suite": "ImageCanvasUITests", "rust_bridge": True, "submodules": []},
     {"package": "StoriesUI", "suite": "StoryViewerPolicyTests", "submodules": []},
     {"package": "PeerModerationUI", "suite": "ModerationRulesTests", "submodules": []},
-    {"package": "PollResultsUI", "suite": "PollDraftRulesTests", "submodules": []},
+    {"package": "FeatureScreensUI", "suite": "PollDraftRulesTests", "submodules": []},
     {"package": "StoriesUI", "suite": "StoryRulesTests", "rust_bridge": True, "submodules": ["packages/Loom"], "optimized": False},
-    {"package": "DataUsageUI", "suite": "DataUsageRulesTests", "rust_bridge": True, "submodules": []},
-    {"package": "GroupCallScreenUI", "suite": "GroupCallScreenUITests", "rust_bridge": True, "submodules": []},
+    {"package": "SettingsUI", "suite": "DataUsageRulesTests", "rust_bridge": True, "submodules": []},
     {"package": "HTMLBubbles", "suite": "HTMLBubblePolicyTests", "rust_bridge": True, "submodules": []},
-    {"package": "MediaRecorder", "suite": "VideoMessageRulesTests", "submodules": []},
+    {"crate": "video-message", "suite": "telegram-video-message", "submodules": []},
     {"package": "MediaRecorder", "suite": "VoiceRecordingTests", "rust_bridge": True, "submodules": []},
     {"package": "TelegramMedia", "suite": "GIFTimingTests", "submodules": []},
     {"package": "TelegramMedia", "suite": "VideoTrimCoreTests", "rust_bridge": True, "submodules": []},
     {"package": "TelegramMedia", "suite": "MediaPlaybackControlsTests", "rust_bridge": True, "submodules": []},
     {"package": "TelegramMedia", "suite": "AudioFeatureExtractionTests", "rust_bridge": True, "submodules": []},
-    {"package": "TelegramMedia", "suite": "WallpaperCacheCoreTests", "submodules": []},
+    {"crate": "music-beats", "suite": "telegram-music-beats", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"package": "FoundationUtils", "suite": "FoundationUtilsTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatCore", "suite": "AlbumGeometryTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatMessageContent", "suite": "ChatWalletTransferMotionTests", "submodules": []},
@@ -160,9 +157,12 @@ SUITES = [
     {"package": "InputTextView", "suite": "CaptionTextTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
     {"package": "InputTextView", "suite": "MessageSelectionTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
     {"package": "TelegramMediaImages", "suite": "ImageBoxBlurTests", "rust_bridge": True, "submodules": []},
+    {"crate": "image-blur", "suite": "telegram-image-blur", "submodules": ["packages/Loom", "submodules/tlottie"]},
+    {"crate": "chart-columns", "suite": "telegram-chart-columns", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"package": "WebAppUI", "suite": "BrowserFindTests", "submodules": []},
     {"package": "WebAppUI", "suite": "MiniAppSecurityTests", "rust_bridge": True, "submodules": []},
     {"package": "SceneEffects", "suite": "SceneEffectsCoreTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
+    {"crate": "particles", "suite": "telegram-particles", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"package": "CurrencyFormat", "suite": "CurrencyFormatTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatExportUI", "suite": "ExportArchiveTests", "rust_bridge": True, "submodules": []},
     {"package": "LoomTelegramAPI", "suite": "LoomTelegramAPITests", "rust_bridge": True, "submodules": ["packages/Loom"], "optimized": False},
@@ -183,6 +183,14 @@ SUITES = [
     {"package": "BoundedInflate", "suite": "UpdateDeltaTests", "rust_bridge": True, "submodules": []},
     {"package": "BoundedInflate", "suite": "WalletBackupEnvelopesTests", "rust_bridge": True, "submodules": []},
     {"crate": "gift-background", "suite": "telegram-gift-background", "submodules": ["packages/Loom"]},
+    {"crate": "code-highlight", "suite": "code-highlight", "submodules": ["packages/Loom", "submodules/libprisma", "submodules/tlottie"]},
+    {"crate": "tiff-pictures", "suite": "telegram-tiff-pictures", "submodules": ["packages/Loom", "submodules/tlottie"]},
+    {"crate": "images", "suite": "telegram-images", "submodules": ["packages/Loom", "submodules/tlottie"]},
+    {"crate": "message-parts", "suite": "telegram-message-parts", "submodules": ["packages/Loom", "submodules/tlottie"]},
+    {"crate": "draft-marks", "suite": "telegram-draft-marks", "submodules": ["packages/Loom", "submodules/tlottie"]},
+    {"crate": "draft-format", "suite": "telegram-draft-format", "submodules": ["packages/Loom", "submodules/tlottie"]},
+    {"crate": "drawn-effects", "suite": "telegram-drawn-effects", "submodules": ["packages/Loom", "submodules/tlottie"]},
+    {"crate": "localized-format", "suite": "telegram-localized-format", "submodules": ["packages/Loom", "submodules/tlottie"]},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
@@ -470,8 +478,6 @@ def run(entry, scratch, prefix):
         libraries = build_webp(scratch, prefix) if entry.get("webp") else []
         if "SecurityKeyFixtures" in targets:
             libraries.extend(["-Xswiftc", "-DTEST_SECURITY_KEY_FIXTURES"])
-        if entry.get("tlottie"):
-            build_rust_library("core-xprojects/tlottie")
         report = scratch / (entry["suite"] + ".xml")
         for path in reports(report):
             path.unlink(missing_ok=True)
@@ -544,7 +550,7 @@ def main():
     paths = {path for entry in entries for path in entry["submodules"]}
     needs_bridge = any(entry.get("rust_bridge") for entry in entries)
     if needs_bridge:
-        paths.add("packages/Loom")
+        paths.update(("packages/Loom", "submodules/tlottie"))
     if options.submodules:
         if paths:
             print("\n".join(sorted(paths)))

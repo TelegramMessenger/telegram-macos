@@ -321,7 +321,7 @@ public enum QrCard {
                     let stream = initial |> mapToSignal { cached -> Signal<([Int64: TelegramMediaFile], Bool), NoError> in
                         let missing = files.filter { cached[$0] == nil }
                         guard !missing.isEmpty else { return .single((cached, false)) }
-                        return .single((cached, true)) |> then(engine.stickers.resolveInlineStickers(fileIds: missing) |> take(1) |> map { ($0, false) })
+                        return .single((cached, true)) |> then(EmojiFrames.files(for: engine).load(fileIds: missing) |> map { ($0, false) })
                     }
                     resolve.set((stream |> deliverOnMainQueue).start(next: { [weak self] items, loading in
                         self?.customEmojiFiles.merge(items, uniquingKeysWith: { _, new in new })
@@ -431,25 +431,33 @@ public enum QrCard {
             }
         }
 
+        private final class BackdropLayer: LoomLayerProvider {
+            weak var session: Session?
+            let surface = SimpleLayer()
+            var nativeContent: LoomHostLayer { surface }
+
+            func update(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+                guard let session, size.width > 0, size.height > 0 else { return }
+                qrStudioEnsureTopDown(surface)
+                surface.contentsScale = scale
+                guard session.modalSize != size else { return }
+                session.modalSize = size
+                session.publish(animated: false)
+            }
+        }
+
         func makeLayers() -> LoomHostedLayerFactory {
             { [weak self] element in
                 guard let self else { return nil }
-                let name = element.style.image.split(separator: ":", maxSplits: 3)
+                let name = element.image.split(separator: ":", maxSplits: 3)
                 switch name.first {
                 case "qrStudio.backdrop":
                     guard name.count == 4, let run = Int(name[1]), let content = self.backdropContent(run: run, reveals: name[2] == "1", key: String(name[3])) else { return nil }
-                    let layer = SimpleLayer()
-                    layer.masksToBounds = true
-                    layer.addSublayer(content.layer)
-                    return QrStudioHostedLayer(layer) { [weak self] size, scale in
-                        guard let self, size.width > 0, size.height > 0 else { return }
-                        qrStudioEnsureTopDown(layer)
-                        layer.contentsScale = scale
-                        if self.modalSize != size {
-                            self.modalSize = size
-                            self.publish(animated: false)
-                        }
-                    }
+                    let backdrop = BackdropLayer()
+                    backdrop.session = self
+                    backdrop.surface.masksToBounds = true
+                    backdrop.surface.addSublayer(content.layer)
+                    return backdrop
                 default: return nil
                 }
             }
@@ -491,8 +499,8 @@ public enum QrCard {
         func makeMedia() -> LoomNativeControlFactory {
             { [weak self] element, _ in
                 let prefix = "qrStudio.emojiPicker:"
-                guard let self, element.style.image.hasPrefix(prefix) else { return nil }
-                return self.emojiPickerControl(isDark: element.style.image.dropFirst(prefix.count) == "true")
+                guard let self, element.image.hasPrefix(prefix) else { return nil }
+                return self.emojiPickerControl(isDark: element.image.dropFirst(prefix.count) == "true")
             }
         }
 
@@ -755,17 +763,5 @@ public enum QrCard {
             update(image, false)
             return nil
         }
-    }
-
-    private final class QrStudioHostedLayer: LoomSlotLayer {
-        let nativeContent: LoomHostLayer
-        private let onUpdate: (CGSize, CGFloat) -> Void
-
-        init(_ nativeContent: LoomHostLayer, onUpdate: @escaping (CGSize, CGFloat) -> Void) {
-            self.nativeContent = nativeContent
-            self.onUpdate = onUpdate
-        }
-
-        func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) { self.onUpdate(size, scale) }
     }
 }

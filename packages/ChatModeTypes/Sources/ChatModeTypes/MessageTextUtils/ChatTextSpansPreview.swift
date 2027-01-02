@@ -4,7 +4,6 @@ import ChatInputText
 import LoomCore
 import PlatformServices; import FoundationUtils
 import LoomUI
-import PreviewRanges
 import TelegramCore
 import TelegramMediaImages
 import TelegramTheme
@@ -46,7 +45,9 @@ extension ChatTextSpans {
         var emojis: [Emoji] = []
         var inks: [String: PlatformColor] = [:]
         for mark in preview.marks {
-            let offsets = PreviewEdits.offsets(location: mark.location, length: mark.length).clamped(to: 0..<length)
+            let lower = max(0, min(mark.location, length))
+            let (end, overflow) = mark.location.addingReportingOverflow(max(0, mark.length))
+            let offsets = lower..<(overflow ? length : max(lower, min(end, length)))
             guard !offsets.isEmpty else { continue }
             let range = NSRange(offsets)
             switch mark.style {
@@ -67,9 +68,9 @@ extension ChatTextSpans {
                 emojis.append(Emoji(range: range, fileId: fileId, file: file, text: original))
                 styled.add(offsets, emoji: Int32(index))
             case let .icon(name):
-                let icon = ChatListPreviewText.iconEmoji(name)
+                let file = Self.iconFile(name, color: theme.chatList.grayTextColor)
                 let index = emojis.count
-                emojis.append(Emoji(range: range, fileId: icon.fileId, file: icon.file, text: source.substring(with: range)))
+                emojis.append(Emoji(range: range, fileId: file.fileId.id, file: file, text: source.substring(with: range)))
                 icons.append((offsets, Int32(index)))
             case .service, .peer, .draft, .italic, .mono:
                 continue
@@ -83,12 +84,15 @@ extension ChatTextSpans {
         self.emojis = emojis
     }
 
+    private static func iconFile(_ name: String, color: PlatformColor) -> TelegramMediaFile {
+        TelegramMediaFile(fileId: .init(namespace: 0, id: arc4random64()), partialReference: nil,
+                          resource: LocalBundleResource(name: name, ext: "", color: color, resize: false), previewRepresentations: [],
+                          videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/jpeg", size: nil, attributes: [],
+                          alternativeRepresentations: [])
+    }
+
     public static func icon(_ name: String, color: PlatformColor, font: LoomFont) -> ChatTextSpans {
-        let file = TelegramMediaFile(fileId: .init(namespace: 0, id: arc4random64()), partialReference: nil,
-                                     resource: LocalBundleResource(name: name, ext: "", color: color, resize: false), previewRepresentations: [],
-                                     videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/jpeg", size: nil, attributes: [],
-                                     alternativeRepresentations: [])
-        return embedded(file, color: color, font: font)
+        embedded(iconFile(name, color: color), color: color, font: font)
     }
 
     public func replacingFirst(_ symbol: String, with replacement: ChatTextSpans) -> ChatTextSpans {
@@ -120,12 +124,11 @@ extension ChatTextSpans {
     }
 
     public func deleting(_ removed: [NSRange]) -> ChatTextSpans {
-        func offsets(_ range: NSRange) -> Range<Int> {
-            PreviewEdits.offsets(location: range.location, length: range.length)
-        }
-        var text = string
-        guard let edits = PreviewEdits.remove(removed.map(offsets), from: &text) else { return self }
-        return remapped(to: text) { edits.remap(offsets($0)).map(NSRange.init) }
+        var ranges: [NSRange] = []
+        _ = remapped(to: string) { ranges.append($0); return nil }
+        guard let edited = PreviewEdits.delete(string, removed, ranges: ranges) else { return self }
+        var moved = edited.ranges.makeIterator()
+        return remapped(to: edited.text) { _ in moved.next() ?? nil }
     }
 
     public func overlaying(links detected: [(range: NSRange, value: Any)], color linkColor: PlatformColor) -> ChatTextSpans? {

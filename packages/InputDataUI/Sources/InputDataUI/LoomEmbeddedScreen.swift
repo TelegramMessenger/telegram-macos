@@ -8,8 +8,6 @@ import PlatformServices; import Colors
 public final class LoomEmbeddedScreen {
     public let application: LoomApplicationPage
     public var platformView: any LoomPageView { application.platformView }
-    let legacyView: LoomView!
-    public var view: LoomView { legacyView }
     public var appPage: Page? { application.page }
     public let source: LoomScreenSource
     public private(set) var document: Document
@@ -65,10 +63,8 @@ public final class LoomEmbeddedScreen {
 
         let accountContext = account as? LoomUIContextProviding
         guard let hosted = source.openPage(resolved.document, context: source.viewContext(base, document: resolved.document, origin: resolved.origin, libraries: libraries, resolver: resolver), state: initialState, frame: frame, images: images ?? accountContext?.loomImages, media: LoomScreens.media(media, fallback: accountContext?.loomMedia), mediaMeasure: mediaMeasure, layers: layers, trust: source.trust(for: resolved.origin, resolver: resolver), hostText: hostTextRegistry) else { return nil }
-        let view = hosted.view
-        (application, legacyView, self.account) = (hosted, view, account)
+        (application, self.account) = (hosted, account)
         Self.live.add(self)
-        view?.adoptBacking(of: nil)
         platformView.applyScreenDefaults(from: resolved.document)
         platformView.passScroll { [weak self] in self?.externalScroll?($0) }
 
@@ -98,16 +94,15 @@ public final class LoomEmbeddedScreen {
 
     @discardableResult
     public func handle(_ name: String, _ arguments: [Value] = []) -> Bool { application.handle(name, arguments) }
-    public func set(_ slot: String, _ value: Value) { legacyView?.set(slot, value) ?? application.set([slot: value]) }
+    public func set(_ slot: String, _ value: Value) { application.set([slot: value]) }
     public func slotValue(_ slot: String) -> Value? { application.value(of: slot) }
 
     public func performPresentationUpdate(appearance: Appearance, _ changes: (LoomTheme) -> Void) {
         let refresh = prepareAppearance(appearance)
-        func apply() {
-            changes(refresh?.context.theme ?? legacyView?.theme ?? environment.currentContext.theme)
+        platformView.performPresentationUpdate {
+            changes(refresh?.context.theme ?? platformView.theme)
             if let refresh { application.update(context: refresh.context, themeOnly: !refresh.refreshesContext) }
         }
-        if let legacyView { legacyView.performPresentationUpdate(apply) } else { apply() }
     }
 
     private func prepareAppearance(_ appearance: Appearance) -> (context: LoomUIContext, refreshesContext: Bool)? {
@@ -155,9 +150,14 @@ public final class LoomEmbeddedScreen {
 
     private func applyOverride(_ document: Document, origin: LoomScreenOrigin, id: String) {
         guard LoomScreenSource.acceptsOverride(origin, id: id) else { return }
-        guard legacyView != nil || trust == .app, document != self.document || self.origin != origin || skinGeneration != LoomSkinHost.generation else { return }
+        guard document != self.document || self.origin != origin || skinGeneration != LoomSkinHost.generation else { return }
+        #if os(macOS) && !LOOM_PORTABLE
+        guard source.trust(for: origin, resolver: environment.resolver) == platformView.trust else { return }
+        #endif
         (skinGeneration, self.document, self.origin) = (LoomSkinHost.generation, document, origin)
-        legacyView?.trust = trust
+        #if !os(macOS) || LOOM_PORTABLE
+        application.view.trust = trust
+        #endif
         #if DEBUG
         platformView.applyScreenDefaults(from: document, resetBackground: true)
         #endif

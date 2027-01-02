@@ -22,7 +22,7 @@ public enum OfflineAccountSeed {
         let stress = StressChat.load(fixtures)
         let engine = TelegramEngineUnauthorized(account: account)
         let seed = Signal<Void, NoError>.single(()) |> map {
-            OfflineAccountSeed.storeMedia(engine: engine, fixtures: fixtures, items: items + (stress.map { StressChat.extras + $0.photos } ?? faces))
+            OfflineAccountSeed.storeMedia(engine: engine, fixtures: fixtures, items: items + (stress.map { StressChat.extras + $0.photos } ?? []))
         } |> runOn(Queue.concurrentDefaultQueue())
         let populate: Signal<Void, NoError> = engine.debugSeedOfflineAccount { transaction, firstHoles in
             transaction.setState(AuthorizedAccountState(isTestingEnvironment: account.testingEnvironment, masterDatacenterId: 2, peerId: selfId, state: nil, invalidatedChannels: []))
@@ -65,7 +65,6 @@ public enum OfflineAccountSeed {
     static let voiceItem = Item(id: 9_101, fixture: "voice.ogg")
     static let documentItem = Item(id: 9_102, fixture: "readings.csv")
     static let waveform = Data((0 ..< 63).map { UInt8(truncatingIfNeeded: $0 * 37 + 11) })
-    private static let faces = ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_PHONE"] == "1" ? StressChat.extras.filter { $0.fixture.hasPrefix("face") } : []
     static let items = ["photo.jpg", "photo.png", "video.mp4", "animation.mp4", "document.pdf", "audio.m4a", "sticker.tgs"].enumerated().map {
         Item(id: 9_001 + Int64($0.offset), fixture: $0.element)
     } + [Item(id: 9_104, fixture: "round.mp4")]
@@ -146,20 +145,12 @@ public enum OfflineAccountSeed {
             default: break
             }
         }
-        if ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_MAP"] == "1" {
-            add("", media: [TelegramMediaMap(latitude: 37.7749, longitude: -122.4194, heading: nil, accuracyRadius: nil, venue: nil)], tags: [], incoming: true)
-            add("", media: [TelegramMediaMap(latitude: 48.8584, longitude: 2.2945, heading: nil, accuracyRadius: nil, venue: MapVenue(title: "Eiffel Tower", address: "Champ de Mars, Paris", provider: nil, id: nil, type: nil))], tags: [], incoming: false)
-        }
         add("the album is on example.org/trip with code 4815", media: [], tags: [], incoming: false,
             entities: [MessageTextEntity(range: 0 ..< 9, type: .TextUrl(url: "https://example.org/album")), MessageTextEntity(range: 16 ..< 32, type: .Url), MessageTextEntity(range: 43 ..< 47, type: .Code)])
         let _ = transaction.addMessages(messages, location: .UpperHistoryBlock)
         transaction.closeHistoryRange(peerId: friendId, threadId: nil, namespace: Namespaces.Message.Cloud, space: .everywhere, range: 1 ... Int32.max)
         if ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_SEARCH"] == "1", let entry = EngineCodableEntry(RecentPeerItem(rating: 0.0)) {
             transaction.addOrMoveToFirstPositionOrderedItemListItem(collectionId: Namespaces.OrderedItemList.RecentlySearchedPeerIds, item: EngineOrderedItemListEntry(id: RecentPeerItemId(friendId).rawValue, contents: entry), removeTailIfCountExceeds: 20)
-        }
-        if let unread = ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_UNREAD"].flatMap(Int32.init), unread > 0 {
-            let last = Int32(messages.count)
-            transaction.resetIncomingReadStates([friendId: [Namespaces.Message.Cloud: .idBased(maxIncomingReadId: max(0, last - unread), maxOutgoingReadId: last, maxKnownId: last, count: unread, markedUnread: false)]])
         }
 
         var saved: [EngineTestStoreMessage] = []
@@ -177,23 +168,14 @@ public enum OfflineAccountSeed {
         let environment = ProcessInfo.processInfo.environment
         if environment["TG_OFFLINE_SEED_MESSAGES"] == "1" { populateMessageGroup(transaction: transaction, timestamp: now) }
         if environment["TG_OFFLINE_SEED_STORIES"] == "1" { populateStoryChats(transaction: transaction, timestamp: now) }
-        if let chats = environment["TG_OFFLINE_SEED_CHATS"].flatMap(Int.init) { populateLongList(chats, transaction: transaction, timestamp: faces.isEmpty ? now - 3600 : now, samples: faces.isEmpty ? [] : messages.flatMap(\.media)) }
+        if let chats = environment["TG_OFFLINE_SEED_CHATS"].flatMap(Int.init) { populateLongList(chats, transaction: transaction, timestamp: now - 3600) }
     }
 
-    private static func populateLongList(_ count: Int, transaction: EngineTestTransaction, timestamp: Int32, samples: [EngineRawMedia]) {
+    private static func populateLongList(_ count: Int, transaction: EngineTestTransaction, timestamp: Int32) {
         let words = "The samples are ready and the rig works again, so come over when you have a minute and bring the notes from last week".split(separator: " ")
-        var peers = (0 ..< count).map { user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_780_000 + Int64($0))), String(words[$0 % 23]).capitalized, "Number \($0)") }
-        for i in peers.indices where !faces.isEmpty {
-            var peer = peers[i].withUpdatedPhoto([representation(faces[i % faces.count], size: PixelDimensions(width: 160, height: 160))])
-            if i % 3 == 0 { peer = peer.withUpdatedFlags([.isPremium]) }
-            if i % 6 == 0 { peer = peer.withUpdatedEmojiStatus(PeerEmojiStatus(content: .emoji(fileId: 8_820_001), expirationDate: nil)) }
-            if i % 4 == 1 { transaction.updatePeerPresencesInternal(presences: [peer.id: TelegramUserPresence(status: .present(until: timestamp + 7200), lastActivity: timestamp)], merge: { _, new in new }) }
-            peers[i] = peer
-        }
+        let peers = (0 ..< count).map { user(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(7_780_000 + Int64($0))), String(words[$0 % 23]).capitalized, "Number \($0)") }
         func line(_ index: Int, from author: EnginePeer.Id, in chat: EnginePeer.Id, id: Int, date: Int) -> EngineTestStoreMessage {
-            let spoiler = !faces.isEmpty && id == 1000
-            let media: [EngineRawMedia] = spoiler ? [picture(items[0])] : samples.indices.contains(999 - id) ? [samples[999 - id]] : []
-            return EngineTestStoreMessage(id: EngineMessage.Id(peerId: chat, namespace: Namespaces.Message.Cloud, id: Int32(id)), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: timestamp - Int32(date), flags: author == selfId ? [] : [.Incoming], tags: spoiler ? [.photoOrVideo, .photo] : [], globalTags: [], localTags: [], forwardInfo: nil, authorId: author, text: media.isEmpty ? words.prefix(3 + index * 7 % 21).joined(separator: " ") : "", attributes: spoiler ? [MediaSpoilerMessageAttribute()] : [], media: media)
+            return EngineTestStoreMessage(id: EngineMessage.Id(peerId: chat, namespace: Namespaces.Message.Cloud, id: Int32(id)), customStableId: nil, globallyUniqueId: nil, groupingKey: nil, threadId: nil, timestamp: timestamp - Int32(date), flags: author == selfId ? [] : [.Incoming], tags: [], globalTags: [], localTags: [], forwardInfo: nil, authorId: author, text: words.prefix(3 + index * 7 % 21).joined(separator: " "), attributes: [], media: [])
         }
         transaction.updatePeersInternal(peers, update: { _, updated in updated })
         peers.forEach { transaction.updatePeerChatListInclusion($0.id, inclusion: .ifHasMessagesOrOneOf(groupId: .root, pinningIndex: nil, minTimestamp: nil)) }
@@ -228,7 +210,7 @@ public enum OfflineAccountSeed {
         func sample(_ index: Int) -> Item { samples.indices.contains(index) ? samples[index] : items[6] }
         let files = faces.enumerated().map { stickerFile(8_810_001 + Int64($0.offset), $0.element, pack: stickerPack, premium: $0.offset == faces.count - 1, item: sample($0.offset)) }
         let emojis = faces.prefix(4).enumerated().map { customEmojiFile(8_820_001 + Int64($0.offset), $0.element, pack: emojiPack, item: sample($0.offset)) }
-        if !Self.faces.isEmpty || ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STRESS"] != nil {
+        if ProcessInfo.processInfo.environment["TG_OFFLINE_SEED_STRESS"] != nil {
             for emoji in emojis {
                 transaction.storeMediaIfNotPresent(media: TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: emoji.fileId.id), partialReference: nil,
                     resource: emoji.resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: emoji.mimeType, size: emoji.size,

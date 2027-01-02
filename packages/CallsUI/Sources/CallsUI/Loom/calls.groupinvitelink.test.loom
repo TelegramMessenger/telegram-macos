@@ -77,6 +77,21 @@ test "a link being revoked is not handed out until the new one is there" {
     expectCall("ui.publish", args: ["https://t.me/call/new"], count: 1)
 }
 
+test "a late replacement is not revoked by a confirmation for the previous link" {
+    scenario("slowReplacement")
+    handle("linkMenuPicked", args: ["revoke"])
+    expect(askingRevoke)
+    set(link: "https://t.me/call/replacement")
+    advance(15)
+    expectCall("calls.revokeConferenceLink", count: 0)
+    expect(!askingRevoke && pending == "")
+    handle("primary")
+    expectCall("ui.copy", args: ["https://t.me/call/replacement", ""], count: 1)
+    handle("linkMenuPicked", args: ["revoke"])
+    advance(15)
+    expectCall("calls.revokeConferenceLink", args: ["room", "https://t.me/call/replacement"], count: 1)
+}
+
 test "revoking does not stack confirmations, re-checks permission after confirm, and blocks sharing while pending" {
     scenario("slowReplacement")
     handle("linkMenuPicked", args: ["revoke"])

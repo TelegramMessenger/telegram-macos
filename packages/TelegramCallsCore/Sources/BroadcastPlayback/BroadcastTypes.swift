@@ -1,25 +1,13 @@
 import Foundation
 
 // A video channel's or a stream's quality, as `upload.getFile`'s `videoQuality` numbers them.
-public enum BroadcastQuality: Int, CaseIterable {
+public enum BroadcastQuality: Int, CaseIterable, Comparable {
     case thumbnail = 0
     case medium = 1
     case full = 2
 
-    func isLower(than other: BroadcastQuality) -> Bool {
-        return self.rawValue < other.rawValue
-    }
-
-    func isHigher(than other: BroadcastQuality) -> Bool {
-        return self.rawValue > other.rawValue
-    }
-
-    static func lower(_ lhs: BroadcastQuality, _ rhs: BroadcastQuality) -> BroadcastQuality {
-        return lhs.rawValue <= rhs.rawValue ? lhs : rhs
-    }
-
-    static func higher(_ lhs: BroadcastQuality, _ rhs: BroadcastQuality) -> BroadcastQuality {
-        return lhs.rawValue >= rhs.rawValue ? lhs : rhs
+    public static func <(lhs: BroadcastQuality, rhs: BroadcastQuality) -> Bool {
+        return lhs.rawValue < rhs.rawValue
     }
 }
 
@@ -35,25 +23,12 @@ public enum BroadcastPartKind: Hashable {
     case audio
     case video(channelId: Int32, quality: BroadcastQuality)
     case unified(quality: BroadcastQuality)
-
-    var level: Int {
-        switch self {
-        case .audio: return 0
-        case let .video(_, quality): return 1 + quality.rawValue
-        case let .unified(quality): return 4 + quality.rawValue
-        }
-    }
 }
 
 // One 1-second part: `timestampMs` is the part's start on the server's millisecond grid (a multiple of 1000).
 public struct BroadcastPartRequest: Hashable {
     public var timestampMs: Int64
     public var kind: BroadcastPartKind
-
-    public init(timestampMs: Int64, kind: BroadcastPartKind) {
-        self.timestampMs = timestampMs
-        self.kind = kind
-    }
 }
 
 // What the environment read from a loaded part without decoding it.
@@ -102,18 +77,9 @@ public struct BroadcastVideoChannelRequest: Equatable {
 
 // One second of broadcast, all of its parts loaded.
 public struct BroadcastSegment: Equatable {
-    public var timestampMs: Int64
+    public var timestampMs: Int64 { primary.timestampMs }
     // The audio part (listener format) or the unified part.
     public var primary: BroadcastPartRequest
     // Endpoint → video part (listener format only).
     public var video: [String: BroadcastPartRequest]
-    // The primary part's info.
-    public var info: BroadcastPartInfo
-
-    public init(timestampMs: Int64, primary: BroadcastPartRequest, video: [String: BroadcastPartRequest], info: BroadcastPartInfo) {
-        self.timestampMs = timestampMs
-        self.primary = primary
-        self.video = video
-        self.info = info
-    }
 }

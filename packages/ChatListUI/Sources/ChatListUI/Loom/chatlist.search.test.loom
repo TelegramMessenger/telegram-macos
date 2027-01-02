@@ -6,42 +6,81 @@ test "muted unread counts use the badge foreground in dark themes" {
 
 test "paging the loaded results skips the active chat and stops at each end" {
     set(viewportHeight: 100, selected: "b", highlighted: "a", results: [
-        ["id": "a", "height": 50], ["id": "c", "height": 50], ["id": "d", "height": 50]
+        ["id": "a", "kind": "peer", "height": 50], ["id": "b", "kind": "peer", "height": 50],
+        ["id": "c", "kind": "peer", "height": 50], ["id": "d", "kind": "peer", "height": 50]
     ])
-    handle("moveResult", args: ["pageDown", ["a", "b", "c", "d"]])
+    handle("moveResult", args: ["pageDown"])
     expect(highlighted == "d")
-    handle("moveResult", args: ["pageDown", ["a", "b", "c", "d"]])
+    handle("moveResult", args: ["pageDown"])
     expect(highlighted == "d")
-    handle("moveResult", args: ["pageUp", ["a", "b", "c", "d"]])
+    handle("moveResult", args: ["pageUp"])
     expect(highlighted == "a")
     set(viewportHeight: 85)
-    handle("moveResult", args: ["pageDown", ["a", "b", "c", "d"]])
+    handle("moveResult", args: ["pageDown"])
     expect(highlighted == "c")
 }
 
 test "Page Up with nothing highlighted chooses nothing, as Up does" {
-    set(results: [["id": "a", "height": 50], ["id": "b", "height": 50]])
-    handle("moveResult", args: ["pageUp", ["a", "b"]])
+    set(results: [["id": "a", "kind": "peer", "height": 50], ["id": "b", "kind": "peer", "height": 50]])
+    handle("moveResult", args: ["pageUp"])
     expect(highlighted == "")
 }
 
 test "a page jump scrolls to the row it highlights" {
     set(viewportHeight: 1500, results: [["id": "r0", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r1", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r2", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r3", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r4", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r5", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r6", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r7", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r8", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r9", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r10", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r11", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r12", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r13", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r14", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r15", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r16", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r17", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r18", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r19", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r20", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r21", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r22", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r23", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r24", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r25", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r26", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r27", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r28", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r29", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r30", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r31", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r32", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r33", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r34", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r35", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r36", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r37", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r38", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r39", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r40", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r41", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r42", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r43", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r44", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r45", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r46", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r47", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r48", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r49", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r50", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r51", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r52", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r53", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r54", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r55", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r56", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r57", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r58", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r59", "height": 50, "kind": "peer", "title": "Chat", "token": 1]])
-    handle("moveResult", args: ["down", ["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", "r16", "r17", "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "r26", "r27", "r28", "r29", "r30", "r31", "r32", "r33", "r34", "r35", "r36", "r37", "r38", "r39", "r40", "r41", "r42", "r43", "r44", "r45", "r46", "r47", "r48", "r49", "r50", "r51", "r52", "r53", "r54", "r55", "r56", "r57", "r58", "r59"]])
-    handle("moveResult", args: ["pageDown", ["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", "r16", "r17", "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "r26", "r27", "r28", "r29", "r30", "r31", "r32", "r33", "r34", "r35", "r36", "r37", "r38", "r39", "r40", "r41", "r42", "r43", "r44", "r45", "r46", "r47", "r48", "r49", "r50", "r51", "r52", "r53", "r54", "r55", "r56", "r57", "r58", "r59"]])
+    handle("moveResult", args: ["down"])
+    handle("moveResult", args: ["pageDown"])
     expect(highlighted == "r30")
     advance(1000)
     expect(element("r30").visible)
 }
 
 test "arrows skip popular and the open chat and stop at the ends" {
-    handle("moveResult", args: ["up", ["popular", "a"]])
+    set(results: [["id": "popular", "kind": "popular"], ["id": "a", "kind": "peer"]])
+    handle("moveResult", args: ["up"])
     expect(highlighted == "")
-    set(selected: "b")
-    handle("moveResult", args: ["down", ["popular", "b", "c"]])
+    set(selected: "b", results: [["id": "popular", "kind": "popular"], ["id": "b", "kind": "peer"], ["id": "c", "kind": "peer"]])
+    handle("moveResult", args: ["down"])
     expect(highlighted == "c")
-    handle("moveResult", args: ["up", ["popular", "b", "c"]])
+    handle("moveResult", args: ["up"])
     expect(highlighted == "c")
+}
+
+test "Return respects the highlight and never opens a loading row or section" {
+    set(results: [["id": "loading", "kind": "loading"]])
+    handle("chooseResult", args: [nil, false, true])
+    expect(keyboardTarget == "")
+    set(results: [["id": "s", "kind": "separator"], ["id": "popular", "kind": "popular"], ["id": "m", "kind": "message"]])
+    handle("chooseResult", args: [nil, false, true])
+    expect(keyboardTarget == "popular")
+    handle("chooseResult", args: [nil, false, false])
+    expect(keyboardTarget == "")
+    set(highlighted: "m")
+    handle("chooseResult", args: [nil, false, false])
+    expect(keyboardTarget == "m")
+}
+
+test "switching results wraps only forward and skips nonselectable rows" {
+    set(results: [["id": "a", "kind": "peer"], ["id": "s", "kind": "separator"], ["id": "b", "kind": "topic"], ["id": "c", "kind": "stories"]])
+    handle("chooseResult", args: [-1, true, true])
+    expect(keyboardTarget == "")
+    handle("chooseResult", args: [-1, false, true])
+    expect(keyboardTarget == "c")
+    set(selected: "a")
+    handle("chooseResult", args: [-1, true, true])
+    expect(keyboardTarget == "")
+    handle("chooseResult", args: [1, false, true])
+    expect(keyboardTarget == "b")
+    set(selected: "c")
+    handle("chooseResult", args: [1, false, true])
+    expect(keyboardTarget == "")
+    handle("chooseResult", args: [1, true, true])
+    expect(keyboardTarget == "a")
+    set(selected: "missing")
+    handle("chooseResult", args: [-1, false, true])
+    expect(keyboardTarget == "")
+    handle("chooseResult", args: [1, false, true])
+    expect(keyboardTarget == "a")
 }
 
 test "a keyed result refreshes its caption and action token" {
@@ -304,6 +343,24 @@ test "hidden chats move matching public peers to global and filter private space
     expect(state("results")[1].id == "recent.10")
 }
 
+test "Popular tiles keep Saved Messages separate from badges and online peers" {
+    handle("applyRaw", args: [[
+        "mode": "recent", "target": "common", "query": "", "accountPeerId": "1",
+        "accountPeer": ["id": "1", "title": "Me"],
+        "topPeers": [
+            ["id": "1", "title": "Me"],
+            ["id": "2", "title": "Lin", "online": true, "unread": 2],
+            ["id": "3", "title": "Ana", "muted": true, "unread": 3],
+            ["id": "4", "title": "Bo"]
+        ], "recentPeers": []
+    ]])
+    expect(count(state("results")[0].tiles) == 4)
+    expect(state("results")[0].tiles[0].saved && state("results")[0].tiles[0].id == "1")
+    expect(state("results")[0].tiles[1].online && !state("results")[0].tiles[1].muted && state("results")[0].tiles[1].unread == 2)
+    expect(!state("results")[0].tiles[2].online && state("results")[0].tiles[2].muted && state("results")[0].tiles[2].unread == 3)
+    expect(!state("results")[0].tiles[3].saved && state("results")[0].tiles[3].unread == 0)
+}
+
 test "Recent has no heading when only Saved Messages was opened" {
     handle("applyRaw", args: [["mode": "recent", "target": "common", "query": "", "accountPeerId": "1", "accountPeer": ["id": "1", "title": "Me"], "topPeers": [["id": "12", "title": "Lin"]], "recentPeers": [["id": "1", "title": "Me"]]]])
     expect(count(state("results")) == 1 && state("results")[0].kind == "popular" && !startEmpty())
@@ -356,7 +413,7 @@ test "directory bots and channels match base fixtures" {
         ],
         "recommendedBots": []
     ]])
-    expect(count(state("results")) == 3 && state("results")[0].section == "appsYouUse" && state("results")[0].buttonState == nil && state("results")[1].id == "recent.101")
+    expect(count(state("results")) == 2 && state("results")[0].section == "appsYouUse" && state("results")[0].buttonState == nil && state("results")[1].id == "recent.101")
     handle("applyRaw", args: [["mode": "directoryBots", "target": "common", "query": "", "accountPeerId": "1", "recentBots": [], "recommendedBots": []]])
     expect(count(state("results")) == 1 && state("results")[0].id == "empty.bots" && state("results")[0].emptyType == "bots")
 
@@ -667,20 +724,86 @@ test "The first response releases the page even when the query has no results" {
     expectEvent("leave", count: 1)
 }
 
-test "message facts supply the spoken preview and selected ink" {
-    set(results: [["id": "m1", "kind": "message", "title": "Team", "authorName": "Sana", "authorAvatar": "peer", "forum": "Topic", "chatNameWidth": 220, "previewTop": 25, "previewWidth": 180, "previewModel": ["text": "Hello", "marks": []], "date": "12:30", "height": 70]])
-    expect(searchMessage(results[0]).label == "Team, Sana, Topic, Hello, 12:30")
-    expect(searchMessage(results[0]).author[0].emoji == "peer")
-    expect(searchMessage(results[0]).authorTop == 26)
-    expect(searchMessage(results[0]).previewActive[0].color == "listSelectionGray")
-    expect(searchMessage(results[0]).previewRTL == false)
+test "a found message in a group shows its author, its text and the ink of the chosen row" {
+    set(results: [["id": "m1", "title": "Team", "chatType": "group", "peerKind": "group", "peerId": "20", "topic": "", "senderName": "Sana Ray",
+        "senderAvatar": "avatar.5", "badge": "", "mediaPreviews": [], "date": "12:30", "text": [["text": "Hello"]]]])
+    expect(searchMessage(["chat": [...results[0], "topic": "Releases"]], 350).label == "Team, Sana Ray, Releases, Hello, 12:30")
+    expect(searchMessage(["chat": results[0]], 350).author[0].emoji == "avatar.5" && searchMessage(["chat": results[0]], 350).authorTop == 28 && searchMessage(["chat": [...results[0], "topic": "Releases"]], 350).forum == "Releases")
+    expect(searchMessage(["chat": results[0]], 350).previewActive[0].color == "listSelectionGray" && searchMessage(["chat": results[0]], 350).previewRTL == false)
+    expect(searchMessage(["chat": results[0]], 350).chatNameWidth == 273 && searchMessage(["chat": results[0]], 350).previewWidth == 273 && searchMessage(["chat": results[0]], 350).height == 70 && searchMessage(["chat": results[0]], 350).inset == 70)
+    expect(searchMessage(["chat": results[0]], 350).avatar == "peer:20" && searchMessage(["chat": results[0]], 350).peerKind == "group" && searchMessage(["chat": results[0]], 350).messageState == "")
+    expect(searchMessage(["chat": [...results[0], "chatType": "private", "peerKind": "user"]], 350).author == nil)
+}
+
+test "a found message is drawn from its raw facts" {
+    set(results: [["id": "m1", "token": 1, "kind": "message", "messageFacts": true, "height": 70, "chat": ["id": "m1", "title": "Team", "chatType": "group", "peerKind": "group",
+        "peerId": "20", "topic": "", "senderName": "Sana Ray", "senderAvatar": "", "badge": "", "mediaPreviews": [], "date": "12:30", "text": [["text": "Hello"]]]]])
+    expect(element("m1").frame.height == 70 && contains(element("m1").text, "Team 12:30 Sana Ray") && contains(element("m1").text, "Hello"))
+    tap("m1")
+    expectEvent("open", args: ["m1", 1])
+}
+
+test "the title of a found message is measured again for another width" {
+    set(results: [["id": "m1", "title": "Team", "chatType": "group", "peerKind": "group", "peerId": "20", "topic": "", "senderName": "Sana Ray",
+        "senderAvatar": "avatar.5", "badge": "", "mediaPreviews": [], "date": "12:30", "text": [["text": "Hello"]]]])
+    expect(searchMessage(["chat": results[0]], 480).previewTop == 45 && searchMessage(["chat": results[0]], 320).previewTop == 45)
+    expect(searchMessage(["chat": results[0]], 480).titleWidth - searchMessage(["chat": results[0]], 320).titleWidth == 160)
+}
+
+test "marks beside a found message take their room from the title and the text" {
+    set(results: [["id": "m1", "title": "Team", "chatType": "group", "peerKind": "group", "peerId": "20", "topic": "", "senderName": "Sana Ray",
+        "senderAvatar": "avatar.5", "badge": "", "mediaPreviews": [], "date": "12:30", "text": [["text": "Hello"]]]])
+    expect(searchMessage(["chat": [...results[0], "outgoingRead": true]], 350).titleWidth == searchMessage(["chat": results[0]], 350).titleWidth - 20 && searchMessage(["chat": [...results[0], "outgoingRead": true]], 350).chatNameWidth == 253)
+    expect(searchMessage(["chat": [...results[0], "outgoingRead": false]], 350).titleWidth == searchMessage(["chat": results[0]], 350).titleWidth - 12 && searchMessage(["chat": [...results[0], "outgoingRead": true]], 350).previewWidth == 273)
+    expect(searchMessage(["chat": [...results[0], "secret": true]], 350).titleWidth == searchMessage(["chat": results[0]], 350).titleWidth - 10 && searchMessage(["chat": [...results[0], "secret": true]], 350).secret.titleColor == "accent")
+    expect(searchMessage(["chat": [...results[0], "mediaPreviews": [["image": "a"], ["image": "b"]]]], 350).previewWidth == 234)
+    expect(searchMessage(["chat": [...results[0], "storyReply": true]], 350).previewWidth == 253 && searchMessage(["chat": [...results[0], "gram": true]], 350).chatNameWidth == 249)
+}
+
+test "a found message names its topic in the title inside the group and beside the author elsewhere" {
+    set(results: [["id": "m1", "title": "Releases", "peerKind": "topic", "topicIcon": ":0:7:0:Releases", "senderAvatar": "", "chatType": "group", "peerId": "20",
+        "topic": "", "senderName": "Sana Ray", "badge": "", "mediaPreviews": [], "date": "12:30", "text": [["text": "Hello"]]]])
+    expect(searchMessage(["isForum": true, "authorCompact": "Sana", "listsTopics": true, "chat": results[0]], 350).inset == 50 && searchMessage(["isForum": true, "authorCompact": "Sana", "listsTopics": true, "chat": results[0]], 350).topicIcon == "chatlist-topic:0:0:7:0:Releases")
+    expect(searchMessage(["isForum": true, "authorCompact": "Sana", "listsTopics": true, "chat": results[0]], 350).avatar == nil && searchMessage(["isForum": true, "authorCompact": "Sana", "listsTopics": true, "chat": results[0]], 350).authorName == "Sana Ray" && searchMessage(["isForum": true, "authorCompact": "Sana", "listsTopics": true, "chat": results[0]], 350).forum == nil)
+    expect(searchMessage(["isForum": true, "authorCompact": "Sana", "chat": results[0]], 350).inset == 70 && searchMessage(["isForum": true, "authorCompact": "Sana", "chat": results[0]], 350).avatar == "peer:20" && searchMessage(["isForum": true, "authorCompact": "Sana", "chat": results[0]], 350).topicIcon == nil)
+    expect(searchMessage(["isForum": true, "authorCompact": "Sana", "chat": results[0]], 350).authorName == "Sana" && searchMessage(["isForum": true, "authorCompact": "Sana", "chat": results[0]], 350).forum == "Releases")
+    expect(searchMessage(["isForum": true, "authorCompact": "Sana", "chat": [...results[0], "closedTopic": true, "closed": true, "failed": true]], 350).messageState == "icon.chatListTopicClosed")
+}
+
+test "a found message tells failed, unsent, sent and read apart" {
+    set(results: [["id": "m1", "title": "Team", "chatType": "group", "peerKind": "group", "peerId": "20", "topic": "", "senderName": "Sana Ray",
+        "senderAvatar": "avatar.5", "badge": "", "mediaPreviews": [], "date": "12:30", "text": [["text": "Hello"]]]])
+    expect(searchMessage(["chat": [...results[0], "failed": true, "sending": true]], 350).messageState == "icon.chatListFailed")
+    expect(searchMessage(["chat": [...results[0], "sending": true, "outgoingRead": false]], 350).messageState == "icon.chatListSending")
+    expect(searchMessage(["chat": [...results[0], "outgoingRead": false]], 350).messageState == "icon.chatListSent" && searchMessage(["chat": [...results[0], "outgoingRead": true]], 350).messageState == "icon.chatListRead")
+}
+
+test "a found message of the saved chat has the saved picture and its own name" {
+    set(results: [["id": "m1", "title": "Team", "chatType": "group", "peerKind": "group", "peerId": "20", "topic": "", "senderName": "Sana Ray",
+        "senderAvatar": "avatar.5", "badge": "", "mediaPreviews": [], "date": "12:30", "text": [["text": "Hello"]]]])
+    expect(searchMessage(["chat": [...results[0], "title": nil, "chatType": "private", "peerKind": "user", "myNotes": false]], 350).title == l10n("Peer.SavedMessages"))
+    expect(searchMessage(["chat": [...results[0], "title": nil, "chatType": "private", "peerKind": "user", "myNotes": true]], 350).title == l10n("Peer.MyNotes"))
+    expect(searchMessage(["chat": [...results[0], "title": nil, "chatType": "private", "peerKind": "user", "myNotes": true]], 350).avatar == "chatList:saved" && searchMessage(["chat": [...results[0], "title": nil, "chatType": "private", "peerKind": "user", "myNotes": true]], 350).peerKind == "")
+}
+
+test "a found message of a bot offers its app only while nothing is unread" {
+    set(results: [["id": "m1", "title": "Team", "chatType": "group", "peerKind": "group", "peerId": "20", "topic": "", "senderName": "Sana Ray",
+        "senderAvatar": "avatar.5", "badge": "", "mediaPreviews": [], "date": "12:30", "text": [["text": "Hello"]]]])
+    expect(searchMessage(["webApp": true, "chat": [...results[0], "chatType": "private", "peerKind": "bot"]], 350).miniAppButton.text == l10n("ChatList.OpenMiniApp") && searchMessage(["webApp": true, "chat": [...results[0], "chatType": "private", "peerKind": "bot"]], 350).miniAppButton.trailing == 10)
+    expect(searchMessage(["webApp": true, "chat": [...results[0], "chatType": "private", "peerKind": "bot"]], 350).previewWidth == 261 - searchMessage(["webApp": true, "chat": [...results[0], "chatType": "private", "peerKind": "bot"]], 350).miniAppButton.width)
+    expect(searchMessage(["webApp": true, "chat": [...results[0], "chatType": "private", "peerKind": "bot", "badge": "2"]], 350).miniAppButton == nil && searchMessage(["webApp": true, "chat": [...results[0], "chatType": "private", "peerKind": "bot", "gram": true]], 350).miniAppButton == nil)
 }
 
 test "the name of a medium in a chosen message has the ink of the chosen row" {
-    set(results: [["id": "m1", "kind": "message", "title": "Team", "chatNameWidth": 220, "previewTop": 25, "previewWidth": 180, "previewModel": ["text": "Photo, hello", "marks": [["kind": "service", "offset": 0, "length": 5]]], "height": 70]])
-    expect(searchMessage(results[0]).previewActive[0].color == "chatListService")
-    expect(dialogPreview(searchMessage(results[0]), true)[0].color == "listSelectionGray")
-    expect(dialogPreview(searchMessage(results[0]), false)[0].color == "chatListService")
+    set(results: [["id": "m1", "title": "Team", "chatType": "group", "peerKind": "group", "peerId": "20", "topic": "", "senderName": "Sana Ray",
+        "senderAvatar": "avatar.5", "badge": "", "mediaPreviews": [], "date": "12:30", "text": [["text": "Hello"]]]])
+    expect(searchMessage(["chat": [...results[0], "text": [["text": "Photo", "color": "chatListService"], ["text": ", hello"]]]], 350).previewActive[0].color == "chatListService")
+    expect(dialogPreview(searchMessage(["chat": [...results[0], "text": [["text": "Photo", "color": "chatListService"], ["text": ", hello"]]]], 350), true)[0].color == "listSelectionGray" && dialogPreview(searchMessage(["chat": [...results[0], "text": [["text": "Photo", "color": "chatListService"], ["text": ", hello"]]]], 350), false)[0].color == "chatListService")
+}
+
+test "a found message says how it was sent and leaves out the lock of its topic" {
+    expect(dialogMark(["messageState": "icon.chatListRead"]) == "icon.chatListRead")
+    expect(dialogMark(["messageState": "icon.chatListTopicClosed"]) == "" && dialogMark([:]) == "")
 }
 
 test "five and six global peers expand and collapse by section" {
@@ -833,8 +956,7 @@ test "five and six recent apps expand and collapse by section" {
     handle("applyRaw", args: [mergeRecord(state("raw"), ["recommendedBots": [state("raw").recentBots[5]]])])
     expect(state("results")[6].section == "appsPopular" && state("results")[7].id == "recent.106")
     tap("separator.-1.button")
-    expect(count(state("results")) == 8 && state("results")[6].id == "recent.106")
-    expect(state("results")[7].id == "disclaimer")
+    expect(count(state("results")) == 7 && state("results")[6].id == "recent.106")
     tap("separator.-1.button")
     expect(state("results")[6].section == "appsPopular" && state("results")[7].id == "recent.106")
 }
@@ -1003,4 +1125,13 @@ test "search preserves the same status frame key in the selected peer row" {
     expect(element("search-status-local.5.frames").exists)
     handle("setResults", args: [[["id": "local.5", "kind": "peer", "height": 50, "title": "Ada"]], false])
     expect(!liteEmoji && !hasPeerMark(results[0]) && !element("search-status-local.5.frames").exists)
+}
+
+test "search row menu selection and hover forward to the host under distinct event names" {
+    handle("searchMenuPick", args: [["pin"]])
+    expectEvent("searchMenuSelection", args: [["pin"]], count: 1)
+    expectEvent("searchMenuPick", count: 0)
+    handle("searchMenuHover", args: [["sound", "modern:1"]])
+    expectEvent("searchMenuHighlight", args: [["sound", "modern:1"]], count: 1)
+    expectEvent("searchMenuHover", count: 0)
 }

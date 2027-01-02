@@ -22,7 +22,7 @@ private final class ReaderTextSurface: LoomViewSurface {
     }
 
     private final class Measurer: TextMeasurer {
-        var measuresMedia: LoomNativeControlMeasure?
+        var measuresMedia: ((Element, CGFloat) -> CGSize?)?
 
         func measureText(_ element: Element, maxWidth: CGFloat) -> CGSize {
             let text = element.textRuns.string, count = text.utf16.count
@@ -41,30 +41,14 @@ private final class ReaderTextSurface: LoomViewSurface {
     var inputCaptureHint: String?
     private let measurer = Measurer()
 
-    var measuresMedia: LoomNativeControlMeasure? {
+    var measuresMedia: ((Element, CGFloat) -> CGSize?)? {
         get { measurer.measuresMedia }
         set { measurer.measuresMedia = newValue }
     }
 
     init(_ request: LoomViewSurfaceRequest) {
-        let libraries = LoomLibraries().merged(with: request.context.libraries)
-        libraries.implementAction("scroll.to") { arguments, call in
-            guard let view = call.origin as? LoomView, let request = LoomScrollRequest.parseScrollTo(arguments) else { return }
-            Self.perform(request, in: view)
-        }
         session = LoomLayoutSession(document: request.document, state: request.state, measurer: measurer, environment: request.environment,
-                                    libraries: libraries, trust: request.trust, visibleRowsOnly: request.context.virtualizesLists)
-    }
-
-    private static func perform(_ request: LoomScrollRequest, in view: LoomView) {
-        view.updateNow()
-        for _ in 0 ..< 3 {
-            guard request.resolveTarget(in: view.runtime, find: { view.element(id: $0) }, onRealized: { _ in view.updateNow() }) != nil else { return }
-            view.updateNow()
-            guard let end = request.destination(in: view.runtime) else { return }
-            view.scroll(end.scroll, toOffset: end.offset, animated: false)
-            view.updateNow()
-        }
+                                    libraries: request.context.libraries, trust: request.trust, visibleRowsOnly: request.context.virtualizesLists)
     }
 
     func wear(_ theme: LoomTheme) {}

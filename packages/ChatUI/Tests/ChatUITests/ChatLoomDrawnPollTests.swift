@@ -8,10 +8,10 @@ final class ChatLoomDrawnPollTests: ChatUITestCase {
         var mountHost: LoomHost { view }
         let isRevealed: Bool?
         init(parameters: ChatMediaLayoutParameters) { isRevealed = parameters.isRevealed }
-        func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
+        func update(_ element: LoomMediaSlot, theme: LoomTheme, animated: Bool) {}
     }
 
-    private func makeDrawnView() throws -> (LoomView, ChatLoomDrawnRows) {
+    private func makeDrawnView() throws -> (any LoomPageView, ChatLoomDrawnRows) {
         var packages = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { packages.deleteLastPathComponent() }
         let file = packages.appendingPathComponent("ChatUI/Sources/ChatUI/Loom/chat.history.list.drawn.loomb")
@@ -19,7 +19,7 @@ final class ChatLoomDrawnPollTests: ChatUITestCase {
         let scope = ChatLoomDrawnRows()
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = context.libraries.merged(with: LoomLibraries.rowData(scope))
-        let view = LoomView(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 320, height: 200), trust: .app, rendersInitially: false)
+        let view = LoomPlatformView.openPage(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 320, height: 200), trust: .app, rendersInitially: false)
         view.structuralAnimation = 0
         return (view, scope)
     }
@@ -46,7 +46,7 @@ final class ChatLoomDrawnPollTests: ChatUITestCase {
         var parameters: ChatMediaLayoutParameters?
         var mounted: [MountedPollMedia] = []
         view.media = { element, _ in
-            guard element.style.image == "chatrich:\(key):poll:explnode", let parameters else { return nil }
+            guard element.image == "chatrich:\(key):poll:explnode", let parameters else { return nil }
             let control = MountedPollMedia(parameters: parameters)
             mounted.append(control)
             return control
@@ -66,10 +66,10 @@ final class ChatLoomDrawnPollTests: ChatUITestCase {
 
         view.runtime.set("rows", .list([row(revision: 1, revealed: false)]))
         view.updateNow()
-        let historyRow = try XCTUnwrap(view.element(id: "m\(key)"))
+        let historyRow = try XCTUnwrap(view.element(withId: "m\(key)"))
         let covered = try XCTUnwrap(mounted.first)
         XCTAssertTrue(covered.isRevealed == false && covered.view.superview != nil)
-        let avatar = try XCTUnwrap(view.element(id: "poll.voters.a1"))
+        let avatar = try XCTUnwrap(view.element(withId: "poll.voters.a1"))
         guard case let .record(mask) = avatar.style.mask else { return XCTFail("missing mask") }
         XCTAssertEqual(mask["fillRule"], .string("evenOdd"))
         XCTAssertTrue(mask["path"]?.asString?.hasPrefix("M0 0H18V18H0Z M6 9C") == true)
@@ -77,7 +77,7 @@ final class ChatLoomDrawnPollTests: ChatUITestCase {
         patch(revision: 2, revealed: false)
         XCTAssertEqual(mounted.count, 1)
         patch(revision: 3, revealed: true)
-        XCTAssertTrue(view.element(id: "m\(key)") === historyRow && mounted.count == 2)
+        XCTAssertTrue(view.element(withId: "m\(key)") === historyRow && mounted.count == 2)
         XCTAssertTrue(mounted.last?.isRevealed == true && mounted.last?.view.superview != nil && covered.view.superview == nil)
         patch(revision: 4, revealed: true)
         XCTAssertEqual(mounted.count, 2)

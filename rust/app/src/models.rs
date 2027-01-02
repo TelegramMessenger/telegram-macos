@@ -21,8 +21,6 @@ const FORMAT_USDC: u64 = 6;
 
 const TAG_ERROR: u8 = 0;
 const TAG_DONE: u8 = 1;
-const TAG_NEED_SESSION: u8 = 2;
-const TAG_FILE: u8 = 3;
 const TAG_TEXTURE: u8 = 4;
 
 fn format_name(code: u64) -> Option<&'static str> {
@@ -95,21 +93,6 @@ fn encode_result(result: Result<Payload, Error>) -> Vec<u8> {
     }
 }
 
-fn may_need_resources(format: &str, data: &[u8]) -> bool {
-    format.starts_with("usd")
-        || format == "obj" && (data.windows(6).any(|window| window == b"mtllib") || data.contains(&b'\\'))
-}
-
-pub fn read_sync(format_code: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let (format, limits, data) = parse_input(format_code, input)?;
-        if may_need_resources(format, data) {
-            return Some(vec![TAG_NEED_SESSION]);
-        }
-        Some(encode_result(telegram_models::read(data, format, limits, &NoResources)))
-    })
-}
-
 fn viewer_limits(limits: &Limits) -> ViewerLimits {
     ViewerLimits {
         file_bytes: usize::try_from(limits.max_file_size).unwrap_or(usize::MAX),
@@ -161,13 +144,11 @@ pub fn wireframe(half_width: u64, solid: &[u8]) -> LoomBridgeAnswer {
 }
 
 enum Request {
-    File { path: String, max_bytes: usize },
     Texture { data: Vec<u8>, max_dim: usize },
     Finished(Vec<u8>),
 }
 
 enum Reply {
-    File(Option<Vec<u8>>),
     Texture(Option<Texture>),
     Cancel,
 }
@@ -175,7 +156,6 @@ enum Reply {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Pending {
     Initial,
-    File { max_bytes: usize },
     Texture { max_dim: usize },
     Finished,
 }
@@ -309,14 +289,8 @@ struct BridgeResources {
 }
 
 impl Resources for BridgeResources {
-    fn file(&self, relative_path: &str, maximum_bytes: usize) -> Option<Vec<u8>> {
-        match self.channel.ask(Request::File {
-            path: relative_path.to_owned(),
-            max_bytes: maximum_bytes,
-        }) {
-            Reply::File(Some(bytes)) if bytes.len() <= maximum_bytes => Some(bytes),
-            _ => None,
-        }
+    fn file(&self, _: &str, _: usize) -> Option<Vec<u8>> {
+        None
     }
 
     fn texture(&self, data: &[u8], maximum_dimension: usize) -> Option<Texture> {
@@ -361,11 +335,16 @@ impl Drop for Session {
     }
 }
 
-pub fn start(format_code: u64, input: &[u8]) -> LoomBridgeAnswer {
+pub fn read_sync(format_code: u64, input: &[u8]) -> LoomBridgeAnswer {
+    let Some((format, limits, data)) = parse_input(format_code, input) else {
+        return bytes(|| None);
+    };
+    if !format.starts_with("usd") {
+        return bytes(|| Some(encode_result(telegram_models::read(data, format, limits, &NoResources))));
+    }
     keep(
         |_| 0,
         || {
-            let (format, limits, data) = parse_input(format_code, input)?;
             let channel = Arc::new(Channel::new());
             let is_started = dispatch_job(Job {
                 format,
@@ -388,21 +367,6 @@ pub fn step(id: u64, input: &[u8]) -> LoomBridgeAnswer {
                     return None;
                 }
                 None
-            }
-            Pending::File { max_bytes } => {
-                let flag = *input.first()?;
-                match flag {
-                    0 => Some(Reply::File(None)),
-                    1 => {
-                        let payload = &input[1..];
-                        if payload.len() > max_bytes {
-                            Some(Reply::File(None))
-                        } else {
-                            Some(Reply::File(Some(payload.to_vec())))
-                        }
-                    }
-                    _ => return None,
-                }
             }
             Pending::Texture { max_dim } => {
                 let flag = *input.first()?;
@@ -446,15 +410,6 @@ pub fn step(id: u64, input: &[u8]) -> LoomBridgeAnswer {
             }
         };
         match next {
-            Request::File { path, max_bytes } => {
-                session.pending = Pending::File { max_bytes };
-                let bytes = path.as_bytes();
-                let mut out = Vec::with_capacity(9 + bytes.len());
-                out.push(TAG_FILE);
-                out.extend_from_slice(&(max_bytes as u64).to_le_bytes());
-                out.extend_from_slice(bytes);
-                Some(out)
-            }
             Request::Texture { data, max_dim } => {
                 session.pending = Pending::Texture { max_dim };
                 let mut out = Vec::with_capacity(9 + data.len());
@@ -508,6 +463,27 @@ mod tests {
         let mut input = packed_limits();
         input.extend_from_slice(b"v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n");
         assert!(is_done(read_sync(FORMAT_OBJ, &input)));
+    }
+
+    #[test]
+    fn model_reader_finishes_without_asking_for_external_files() {
+        let mut input = packed_limits();
+        let obj = b"mtllib a.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvn 0 0 1\nusemtl a\nf 1/1/1 2/1/1 3/1/1\n";
+        input.extend(obj);
+        let answer = read_sync(FORMAT_OBJ, &input);
+        let expected = telegram_models::read(obj, "obj", Limits::STANDARD, &NoResources).unwrap();
+        assert_eq!(find::<Vec<u8>>(answer.id).unwrap().as_slice(), encode_result(Ok(expected)));
+        assert!(loom_bridge::loom_bridge_free(answer.id));
+
+        let mut input = packed_limits();
+        input.extend(b"#usda 1.0\n(\n subLayers = [@missing.usda@]\n)\n");
+        input.extend(b"def Mesh \"M\" {\n point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]\n");
+        input.extend(b" int[] faceVertexCounts = [3]\n int[] faceVertexIndices = [0, 1, 2]\n}\n");
+        let session = read_sync(FORMAT_USDA, &input);
+        let answer = step(session.id, &[]);
+        assert_eq!(find::<Vec<u8>>(answer.id).unwrap()[0], TAG_DONE);
+        assert!(loom_bridge::loom_bridge_free(answer.id));
+        assert!(loom_bridge::loom_bridge_free(session.id));
     }
 
     fn session_answer(format_code: u64, data: &[u8]) -> Vec<u8> {

@@ -244,6 +244,23 @@ test "the add row asks for members and a member row offers removal" {
     expect(state("peerIds") == ["100", "102"])
 }
 
+test "a smaller group limit keeps the name and members for correction before creating" {
+    set(options: ["ready": true], peerIds: ["100", "101"], name: "Team", limits: ["maxGroupMembers": 1])
+    handle("done")
+    expectCall("peers.createGroup", count: 0)
+    expectCall("ui.info", count: 1)
+    expect(!creating && name == "Team" && peerIds == ["100", "101"])
+    handle("memberMenu", args: ["100"])
+    handle("done")
+    expectCall("peers.createGroup", args: ["Team", ["101"], 86400, "", false, false], count: 1)
+}
+
+test "a supergroup does not use the basic group creation limit" {
+    set(options: ["ready": true], supergroup: true, peerIds: ["100", "101"], name: "Team", limits: ["maxGroupMembers": 1])
+    handle("done")
+    expectCall("peers.createGroup", args: ["Team", ["100", "101"], 86400, "", false, true], count: 1)
+}
+
 test "adding members obeys the group limit in the picker, in the list and on create" {
     set(options: ["ready": true], limits: ["maxGroupMembers": 2, "maxSupergroupMembers": 200000], peerIds: ["100"], name: "Team")
     expect(element("add").exists)
@@ -334,6 +351,23 @@ test "a suggested name leaves out the people who don't fit, so the group can be 
 
 test "two people whose names don't fit together get no suggested name" {
     expect(suggestedName(["Alexandria Konstantinopolskaya of the Northern Mountains and Sea", "Alexandria Konstantinopolskaya of the Northern Mountains and Sea"]) == "" && suggestedName(["Alexandria Konstantinopolskaya of the Northern Mountains and Sea", "Lin"]) == "Alexandria Konstantinopolskaya of the Northern Mountains and Sea & Lin")
+}
+
+test "the public group link stays the one sent to Create until a refusal" {
+    scenario("silentFails")
+    set(requiresUsername: true, username: "weekendtrip", validation: ["username": "weekendtrip", "availability": "available"])
+    handle("done")
+    expectCall("peers.createGroup", args: ["Weekend trip", ["100", "101", "102"], 86400, "weekendtrip", false, true], count: 1)
+    type("username", "club")
+    expect(username == "weekendtrip")
+    advance(30000)
+    type("username", "news")
+    handle("done")
+    expect(username == "weekendtrip" && creating)
+    expectCall("peers.createGroup", count: 1)
+    advance(15000)
+    type("username", "club")
+    expect(username == "weekendtripclub" && !creating)
 }
 
 test "the name cannot be typed into while the group is created" {
@@ -470,19 +504,62 @@ test "a time outside the list is offered with its mark, and Off marks nothing" {
     expect(count(where(timerMenu(0), "id", 0)) == 0)
 }
 
-test "a new group that gets no answer can be created again after 30 seconds" {
+test "a new group with no answer after 30 seconds shows the message and does not send a second time" {
     scenario("silent")
-    handle("appear")
     handle("done")
     advance(29999)
-    expect(creating && bar.loading)
+    expectCall("ui.info", count: 0)
     advance(1)
-    expect(!creating && !bar.loading && name == "Weekend trip")
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
     handle("done")
-    expectCall("peers.createGroup", count: 2)
-    advance(15000)
+    expectCall("peers.createGroup", count: 1)
+    expect(creating && bar.loading)
+}
+
+test "a group created after Back does not take over the next page" {
+    scenario("slow")
+    set(photo: "portrait")
+    handle("done")
+    handle("willDisappear")
+    advance(500)
     expectCall("ui.publish", count: 0)
+    expect(created && !hasDraft())
+    handle("willAppear")
+    handle("reappear")
+    handle("reappear")
+    expectCall("ui.publish", args: [["55", "portrait"]], count: 1)
+    expectCall("peers.createGroup", count: 1)
+}
+
+test "a hidden group form reports neither its timeout nor its refusal on another page" {
+    scenario("silentFails")
+    handle("done")
+    handle("willDisappear")
+    advance(45000)
+    expectCall("ui.info", count: 0)
+    expect(!creating && !bar.loading)
+    handle("willAppear")
+    handle("done")
+    expectCall("peers.createGroup", count: 2)
+}
+
+test "a group that is created after the message is finished as usual" {
+    scenario("silent")
+    handle("done")
+    advance(45000)
+    expectCall("ui.publish", count: 1)
+    expectCall("peers.createGroup", count: 1)
+    expectCall("ui.info", count: 1)
+}
+
+test "a group that fails after the message frees the button and can be sent again" {
+    scenario("silentFails")
+    handle("done")
+    advance(45000)
+    expect(!creating && !bar.loading)
+    expectCall("ui.info", count: 2)
+    handle("done")
+    expectCall("peers.createGroup", count: 2)
 }
 
 test "a public link check that never finishes stops saying Checking" {
@@ -553,4 +630,19 @@ test "a release that succeeds after the message still frees the slot" {
     expect(revoked && revoking == "")
     expect(element("username").exists)
     expectCall("ui.info", count: 1)
+}
+
+test "Next moves the keyboard to the refused name" {
+    scenario("short")
+    focus("name")
+    set(name: "")
+    handle("done")
+    expectCall("ui.focus", args: ["name"], count: 1)
+}
+
+test "Next moves the keyboard to a refused link" {
+    scenario("usernameEmpty")
+    set(name: "Weekend trip")
+    handle("done")
+    expectCall("ui.focus", args: ["username"], count: 1)
 }

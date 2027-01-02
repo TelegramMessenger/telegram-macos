@@ -249,7 +249,7 @@ pub fn fingerprint(categories: &[Vec<&str>], excluded: &[&str]) -> String {
     format!("{hash:016x}")
 }
 
-fn stable<'a>(value: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
+pub(crate) fn stable<'a>(value: impl Into<Cow<'a, str>>) -> Cow<'a, str> {
     let value = value.into();
     let is_stable = value.chars().all(|scalar| {
         matches!(u32::from(scalar), 0..=0x7f | 0x200d | 0x20e3 | 0x2600..=0x27bf | 0xfe0f | 0x1f000..=0x1faff | 0xe0000..=0xe007f)

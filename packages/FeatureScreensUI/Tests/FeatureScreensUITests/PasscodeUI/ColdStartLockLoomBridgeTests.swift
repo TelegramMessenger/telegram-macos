@@ -21,7 +21,7 @@ private final class PasscodeTestInput: LoomSecretInput {
         self.changed = changed
     }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
+    func update(_ element: LoomMediaSlot, theme: LoomTheme, animated: Bool) {}
 
     func shake() {}
 
@@ -41,7 +41,7 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
         var calls: [String] = []
         var started = 0
         private(set) var runtime: LoomRustSession!
-        private(set) var loomView: LoomView!
+        private(set) var loomView: (any LoomPageView)!
         private(set) var input: PasscodeTestInput?
         private var window: FeatureTestWindow?
 
@@ -67,7 +67,7 @@ final class ColdStartLockLoomBridgeTests: XCTestCase {
             }
             #endif
             let window = FeatureTestWindow(CGSize(width: 400, height: 400))
-            loomView = LoomView(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 400, height: 400), trust: .app)
+            loomView = LoomPlatformView.openPage(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 400, height: 400), trust: .app)
             window.contentView?.addSubview(loomView)
             self.window = window
             runtime = loomView.runtime

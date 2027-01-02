@@ -15,7 +15,7 @@ private final class TestHost: LoomHostedLayer {
     init() { TestHost.live += 1 }
     deinit { TestHost.live -= 1 }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    func update(_ element: LoomMediaSlot, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
         updates.append(size)
         self.space = space
     }
@@ -31,11 +31,11 @@ final class HostedLayerTests: XCTestCase {
         LoomCompilation.useInProcessCompiler()
     }
 
-    private func view(_ source: String, state: [String: Value] = [:], layers: @escaping LoomHostedLayerFactory) throws -> (NSWindow, LoomView) {
+    private func view(_ source: String, state: [String: Value] = [:], layers: @escaping LoomHostedLayerFactory) throws -> (NSWindow, any LoomPageView) {
         let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 300), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        let view = LoomView(document: doc, context: LoomUIContext(theme: .light, localize: { $0 }), initialState: state, frame: NSRect(x: 0, y: 0, width: 300, height: 300), layers: layers)
+        let view = LoomPlatformView.openPage(document: doc, context: LoomUIContext(theme: .light, localize: { $0 }), initialState: state, frame: NSRect(x: 0, y: 0, width: 300, height: 300), layers: layers)
         window.contentView = view
         view.updateNow()
         return (window, view)
@@ -50,7 +50,7 @@ final class HostedLayerTests: XCTestCase {
         }
         """) { element in
             let host = TestHost()
-            made[element.style.image] = host
+            made[element.image] = host
             return host
         }
         defer { window.contentView = nil; window.close() }
@@ -73,7 +73,7 @@ final class HostedLayerTests: XCTestCase {
         state source = "host:a"
         Media(source).frame(width: 40, height: 40).id("m")
         """) { element in
-            guard element.style.image.hasPrefix("host:") else { return nil }
+            guard element.image.hasPrefix("host:") else { return nil }
             let host = TestHost()
             made.append(host)
             return host
@@ -91,7 +91,7 @@ final class HostedLayerTests: XCTestCase {
 
     func testHostedLayersAreFreedWithTheViewAndWhenRemoved() throws {
         TestHost.live = 0
-        weak var weakView: LoomView?
+        weak var weakView: (any LoomPageView)?
         try autoreleasepool {
             let (window, view) = try view("""
             state on = true
@@ -106,7 +106,7 @@ final class HostedLayerTests: XCTestCase {
             window.close()
         }
         drain { weakView == nil && TestHost.live == 0 }
-        XCTAssertNil(weakView, "LoomView leaked")
+        XCTAssertNil(weakView, "any LoomPageView leaked")
         XCTAssertEqual(TestHost.live, 0, "hosted layer leaked")
     }
 

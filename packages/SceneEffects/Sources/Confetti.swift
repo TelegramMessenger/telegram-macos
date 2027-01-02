@@ -25,16 +25,17 @@ public func PlayConfetti(for window: PlatformWindow, playEffect _: Bool = false,
     }
 }
 
-final class ParticleStage: LoomSlotLayer {
+final class ParticleStage: LoomLayerProvider {
     private let surface = SimpleLayer()
     private var sprites: [SimpleLayer] = []
     private var link: LoomFrameLink?
     private var started = false
     var onLayout: ((CGSize) -> Void)?
     var onFinish: () -> Void = {}
+    var artwork: [LoomHostedArtwork] = []
     var nativeContent: LoomHostLayer { surface }
 
-    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    func update(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         guard !started, size.width > 0, size.height > 0, let onLayout else { return }
         started = true
         self.onLayout = nil
@@ -97,5 +98,6 @@ final class ParticleStage: LoomSlotLayer {
         link?.invalidate()
         link = nil
         onLayout = nil
+        artwork = []
     }
 }

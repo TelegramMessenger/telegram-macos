@@ -184,6 +184,23 @@ fn hidden_and_tracked_deleted_text_is_not_imported() {
 }
 
 #[test]
+fn nested_table_rows_do_not_repeat_the_break_for_older_readers() {
+    for fallback in ["", r"{\nonesttables\par}"] {
+        let data = document(&format!(
+            concat!(
+                r"June\par\intbl\itap2 Mon\nestcell Tue\nestcell{{\*\nesttableprops\nestrow}}{0}",
+                r"12\nestcell 13\nestcell{{\*\nesttableprops\nestrow}}{0}\itap1 July\cell\row"
+            ),
+            fallback
+        ));
+        for sanitized in [false, true] {
+            let text = rtf::read(&data, sanitized, |_| false).unwrap();
+            assert_eq!(text.text, "June\nMon\nTue\n12\n13\nJuly\n");
+        }
+    }
+}
+
+#[test]
 fn an_rtf_footnote_continuation_notice_is_not_body_text() {
     for (body, text) in [
         (r"{\ftncn\pard Continued on next page\par}Chapter 1", "Chapter 1"),
@@ -273,6 +290,21 @@ fn rtf_spacing_and_direction_controls_are_imported() {
     ] {
         let read = rtf::read(&document(body), true, |_| false).map(|read| read.text);
         assert_eq!(read.as_deref(), Some(text), "{body}");
+    }
+}
+
+#[test]
+fn word_checklists_preserve_the_state_of_each_wingdings_marker() {
+    let data = document(concat!(
+        r"\ansi\ansicpg1252{\fonttbl{\f0\fnil Arial;}{\f1\fnil\fcharset2 Wingdings;}}",
+        r"{\listtext\f1\'fe\tab}Paid\par{\listtext\f1\'a8\tab}Due\par",
+        r"{\pntext\f1\u-3842?\tab}Sent\par{\pntext\f1\u-3928?\tab}Open\par",
+        r"{\listtext\f1\'fd\tab}Marked\par{\listtext\f1\'fc\tab}Done\par",
+        r"{\listtext\f0\'fe\tab}Letter {\f1\'fe}"
+    ));
+    for sanitized in [false, true] {
+        let value = rtf::read(&data, sanitized, |_| false).unwrap();
+        assert_eq!(value.text, "☑\tPaid\n☐\tDue\n☑\tSent\n☐\tOpen\n☒\tMarked\n✓\tDone\nþ\tLetter þ");
     }
 }
 
@@ -419,6 +451,40 @@ fn only_a_narrow_font_of_one_width_makes_code() {
         (r"\fnil\fcharset0 SF Mono", true),
         (r"\fnil\fcharset0 PTSans-Regular", false),
         (r"\fnil\fcharset0 DejaVuSans", false),
+    ] {
+        let data = document(&format!(r"{{\fonttbl{{\f0\fswiss Arial;}}{{\f1{font};}}}}\f1 text"));
+        for sanitized in [false, true] {
+            assert_eq!(rtf::read(&data, sanitized, |_| false).unwrap().runs[0].monospaced, is_code, "{font}");
+        }
+    }
+}
+
+#[test]
+fn common_editor_and_terminal_fonts_make_code() {
+    for (font, is_code) in [
+        (r"\fnil\fcharset0 SourceCodePro-Regular", true),
+        (r"\fnil\fcharset0 FiraCode-Retina", true),
+        (r"\fnil\fcharset0 FiraMono-Regular", true),
+        (r"\fnil\fcharset0 Inconsolata", true),
+        (r"\fnil\fcharset0 IBMPlexMono-Text", true),
+        (r"\fnil\fcharset0 RobotoMono-Regular", true),
+        (r"\fnil\fcharset0 Ubuntu Mono", true),
+        (r"\fnil\fcharset0 NotoSansMono-Regular", true),
+        (r"\fnil\fcharset0 Droid Sans Mono", true),
+        (r"\fnil\fcharset0 SpaceMono-Regular", true),
+        (r"\fnil\fcharset128 Osaka-Mono", true),
+        (r"\fnil\fcharset0 Lucida Sans Typewriter", true),
+        (r"\fnil\fcharset0 Bitstream Vera Sans Mono", true),
+        (r"\fnil\fcharset0 Nimbus Mono PS", true),
+        (r"\fnil\fcharset0 FreeMono", true),
+        (r"\fnil\fcharset0 Cousine", true),
+        (r"\fnil\fcharset0 Monospace", true),
+        (r"\fnil\fcharset0 SFNSMono-Regular", true),
+        (r"\fnil\fcharset128 Osaka", false),
+        (r"\fnil\fcharset0 FiraSans-Regular", false),
+        (r"\fnil\fcharset0 RobotoSlab-Regular", false),
+        (r"\fnil\fcharset0 NotoSans-Regular", false),
+        (r"\fnil\fcharset0 SourceSansPro-Regular", false),
     ] {
         let data = document(&format!(r"{{\fonttbl{{\f0\fswiss Arial;}}{{\f1{font};}}}}\f1 text"));
         for sanitized in [false, true] {

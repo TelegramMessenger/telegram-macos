@@ -75,11 +75,19 @@ extension ServiceTextContext {
         case .suggestedPostSuccess, .suggestedPostRefund:
             text = ChatServicePresentation.plain(ChatServicePresentation.suggestedPost(action, in: message, accountPeerId: accountPeerId, plain: true)) ?? ""
         case .noPaidMessagesTokenUsed:
+            let placeholder = "\u{fffc}"
+            text = ChatServicePresentation.text("noPaidMessages", [
+                "byAccount": .bool(authorId == accountPeerId),
+                "peer": .string(placeholder),
+                "plain": true
+            ]) ?? ""
+            let range = (text as NSString).range(of: placeholder)
+            guard range.location != NSNotFound else { break }
             let peerName = message.peers[message.id.peerId]?.compactDisplayTitle ?? ""
-            let serviceText = noPaidMessagesTokenUsedText(peerName: peerName, isAuthor: authorId == accountPeerId)
-            text = serviceText.text
-            if serviceText.peerRange.location != NSNotFound, serviceText.peerRange.length > 0 {
-                entities.append(.init(range: serviceText.peerRange.location ..< NSMaxRange(serviceText.peerRange), type: .TextMention(peerId: message.id.peerId)))
+            text = (text as NSString).replacingCharacters(in: range, with: peerName)
+            if !peerName.isEmpty {
+                let mention = range.location ..< range.location + peerName.utf16.count
+                entities.append(.init(range: mention, type: .TextMention(peerId: message.id.peerId)))
             }
         default:
             break

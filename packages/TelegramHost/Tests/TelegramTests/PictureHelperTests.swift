@@ -1,7 +1,7 @@
 import Foundation
-import Glibc
 import ImageDecodeXPC
 import IsolatedProcess
+import IsolatedServiceChecks
 import LoomApp
 import OnDeviceSpeech
 import PlatformServices
@@ -14,27 +14,16 @@ final class PictureHelperTests: XCTestCase {
     private static let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAIAAAAt/+nTAAAAQUlEQVR42u3XwQ0AMAgDsdD9d6ZToFLJtwDyL1Rntho+cPJ5AAAAAAAAAAAAAO+qZHawt38AAAAAAAAAAAAAYGsXIJIFOy+PE98AAAAASUVORK5CYII=")!
     private static let sign = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAQQAAACwAQAAAADBXy1wAAACKklEQVR42u3XPW7bQBAF4CfIgJoAzwcQtBcJJORWKYysARcseSUBLHiNJXiBYTfFgi8FJXudxHIaaV2IFQl+IHbnhxxCnxyGu7iLLyEcXK5ylILGf4n1p2J1FjkuwiVJ/avQUAr9S9inwv9DvCjFvI3GLUenUkjigELM0HOwh2h83IxprRSeDxxLkRHBhGh8XI/HlVJAaLpCTP5zz2ZIMcd1N/aDfN6xb8rdTvP+0HcWc+QwtibPse3avojpNO8Pfe8xR05j6/Ic24GF2IwK6psccwzT2Eru6qdQiNWooKY9iZdF2KFcR0JIm7M4HuSOjZfCEgJeRdosIpYxTdihPwtf/f0MHzWHV6FnuUsW3ot8eBMmd2n4U8S+8ZNwuUsjSzFpG5v+JJaI9V3zTszb2HS2iMblOTbNO+FP3/ebIcXMMI3dIN8Ftt2xFPiFH+khzgzTeFwp7xA4pEI8QRjs2yLSWjngEN6EJK31MuSlRuWUdLy/g+6iggBA0bCc1BOUaBJEqaoASZOJYG1hIr+IMNYWEgUaL+b2+gIASZIXa/36QpJoZrzY+9cXIEDBwCJgFQQBmUG40Nm3EKBAQEaipqBhITrPzXUEJBIiUFbR7YWMAiTQVFOQJGiCCTWFLXdl4geZu40gBIoCoJri3N0UjBUFAMIIsq6gxOVrjI8ydxsBEiYCH670ZsJMpIGqLEgzipcm2OsLiTDZ5dxeX5wmJQNkrCju/5VfSPwGhxnMGiAL0esAAAAASUVORK5CYII=")!
 
-    private var previousPlatform: PlatformServicing?
-    private var earlier: Set<pid_t> = []
+    private var earlier: Set<HelperProcesses.ID> = []
 
     override func setUp() {
         super.setUp()
-        previousPlatform = Platform.current
-        earlier = Set(helpers() + helpers("DocumentRecogni"))
-        use(Self.programs)
+        earlier = Set(helpers() + helpers("DocumentRecognitionService"))
+        install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: Self.programs)))
     }
 
-    override func tearDown() {
-        previousPlatform.map(Platform.install)
-        super.tearDown()
-    }
-
-    private func use(_ directory: URL) { Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: directory))) }
-
-    private func helpers(_ name: String = "ImageDecodeServ") -> [pid_t] {
-        let tasks = (try? FileManager.default.contentsOfDirectory(atPath: "/proc/self/task")) ?? []
-        let children = tasks.flatMap { ((try? String(contentsOfFile: "/proc/self/task/\($0)/children", encoding: .utf8)) ?? "").split(separator: " ").compactMap { pid_t($0) } }
-        return children.filter { !earlier.contains($0) && (try? String(contentsOfFile: "/proc/\($0)/comm", encoding: .utf8)) == name + "\n" }
+    private func helpers(_ name: String = IsolatedHelper.imageDecode.name) -> [HelperProcesses.ID] {
+        HelperProcesses.running(name).filter { !earlier.contains($0) }
     }
 
     private func decode(_ data: Data) -> ImageDecodeResult? {
@@ -72,10 +61,10 @@ final class PictureHelperTests: XCTestCase {
         let photo = try XCTUnwrap(decode(Self.sign)?.raster)
         let result = try XCTUnwrap(read(photo))
         XCTAssertEqual(result.codes, ["https://telegram.org"])
-        let reader = helpers("DocumentRecogni")
+        let reader = helpers("DocumentRecognitionService")
         XCTAssertEqual(reader.count, 1)
         let found = read(photo, failsWhenUnavailable: true)
-        XCTAssertEqual(helpers("DocumentRecogni"), reader)
+        XCTAssertEqual(helpers("DocumentRecognitionService"), reader)
         guard let found else {
             XCTAssertTrue(result.text.isEmpty)
             throw XCTSkip("Tesseract 5 or its language data isn't installed")
@@ -109,17 +98,18 @@ final class PictureHelperTests: XCTestCase {
         XCTAssertEqual(rect.width * Double(width), disc.width, accuracy: 8)
         XCTAssertEqual(rect.height * Double(height), disc.height, accuracy: 8)
         XCTAssertNotNil(subject?.stickerData(outline: true))
-        XCTAssertEqual(helpers("DocumentRecogni").count, 1)
+        XCTAssertEqual(helpers("DocumentRecognitionService").count, 1)
     }
 
     func testWithoutTheHelperNothingIsDecodedInTheProgram() throws {
-        use(try newFolder())
+        let installed = Platform.current
+        Platform.install(Platform.headless(isolatedHelpers: ProcessIsolatedBackend(directory: try newFolder())))
         let started = Date()
         XCTAssertNil(decode(Self.jpeg))
         XCTAssertNil(decode(Self.png))
         XCTAssertLessThan(Date().timeIntervalSince(started), 20)
         XCTAssertEqual(helpers().count, 0)
-        use(Self.programs)
+        Platform.install(installed)
         XCTAssertNotNil(decode(Self.jpeg))
     }
 
@@ -130,7 +120,7 @@ final class PictureHelperTests: XCTestCase {
             XCTAssertNil(decode(damaged))
         }
         XCTAssertEqual(helpers(), [process])
-        XCTAssertEqual(kill(process, SIGKILL), 0)
+        XCTAssertTrue(HelperProcesses.end(process))
         var arrived = false
         for _ in 0 ..< 10 where !arrived { arrived = decode(Self.png) != nil }
         XCTAssertTrue(arrived)

@@ -1,6 +1,5 @@
 import Foundation
 import ChatHistoryModel
-import InlineStickers
 import InputDataUI
 import Localization
 import LoomUI
@@ -22,8 +21,6 @@ private final class ReactionStripContext: MediaModeTestContext, LoomUIContextPro
         loomTheme.images = { $0 == "icon.reactionsShowMore" ? icon : nil }
         return LoomUIContext(theme: loomTheme, localize: { translate(key: $0, []) })
     }
-    lazy var stubInlinePacks = InlineStickersContext(engine: engine)
-    override var inlinePacksContext: InlineStickersContext { stubInlinePacks }
 }
 
 extension ChatHistoryMediaModeTests {
@@ -36,20 +33,20 @@ extension ChatHistoryMediaModeTests {
         context.playbackWindow = parent
         defer { parent.close() }
 
-        func makeStrip(count: Int, hint: Bool = false, add: @escaping (MessageReaction.Reaction, NSRect?) -> Void = { _, _ in }, reveal: @escaping () -> Void = {}) -> (TestWindow, LoomView) {
+        func makeStrip(count: Int, hint: Bool = false, add: @escaping (MessageReaction.Reaction, NSRect?) -> Void = { _, _ in }, reveal: @escaping () -> Void = {}) -> (TestWindow, LoomApplicationPage) {
             let width = ContextAddReactionsListView.width(for: count, maxCount: 7) + 20
             let text = hint ? ContextAddReactionsListView.premiumHint("Add an animation effect", width: width, openPremium: {}) : nil
             let above: CGFloat = text.map { $0.frame.height + 4 } ?? 0; let rect = NSMakeRect(0, 0, width, 60 + above)
             let list: [ContextReaction] = (0 ..< count).map { (index: Int) -> ContextReaction in let id = Int64(8000 + index); return ContextReaction.custom(value: .custom(id), fileId: id, nil, isSelected: index == 1) }
-            let strip = ContextAddReactionsListView.make(frame: rect, context: context, list: list, add: { v, _, r in add(v, r) }, revealReactions: { _ in reveal() }, aboveText: text)
+            let page = ContextAddReactionsListView.make(frame: rect, context: context, list: list, add: { v, _, r in add(v, r) }, revealReactions: { _ in reveal() }, aboveText: text), strip = page.platformView!
             let window = UITestBootstrap.window(size: rect.size, deferred: false)
             window.setFrameOrigin(CGPoint(x: 300, y: 300))
             window.mount(strip)
             strip.layoutSubtreeIfNeeded()
-            return (window, strip)
+            return (window, page)
         }
         typealias Button = (label: String, frame: NSRect, selected: Bool, enabled: Bool, press: () -> Bool)
-        func buttons(_ strip: LoomView, in window: TestWindow) -> [Button] {
+        func buttons(_ strip: any LoomPageView, in window: TestWindow) -> [Button] {
             #if canImport(AppKit)
             func collect(_ el: Any) -> [Button] {
                 guard let node = el as? NSObject & NSAccessibilityProtocol else { return [] }
@@ -60,7 +57,7 @@ extension ChatHistoryMediaModeTests {
             }
             return (strip.accessibilityChildren() ?? []).flatMap(collect)
             #else
-            return strip.subviews.compactMap { $0 as? LoomView }.flatMap { bar in
+            return strip.subviews.compactMap { $0 as? any LoomPageView }.flatMap { bar in
                 bar.elements { $0.style.accessibilityRole == "button" }.map { element in
                     let frame = bar.rect(of: element)
                     return (element.style.accessibilityLabel, bar.convert(frame, to: strip), element.style.accessibilitySelected == true, !element.style.disabled,
@@ -72,7 +69,7 @@ extension ChatHistoryMediaModeTests {
 
         for hint in [false, true] {
             var revealed = 0
-            let (window, strip) = makeStrip(count: 7, hint: hint, reveal: { revealed += 1 }); defer { window.close() }
+            let (window, page) = makeStrip(count: 7, hint: hint, reveal: { revealed += 1 }), strip = page.platformView!; defer { window.close() }
             let top = strip.frame.height - 60 - (hint ? 2 : 0), all = buttons(strip, in: window), cells = all.filter { $0.label != "More" }
             XCTAssertEqual(cells.map(\.frame), (0 ..< 7).map { NSMakeRect(CGFloat($0) * 40 + 11, top + 8, 37, 34) })
             XCTAssertEqual(all.first { $0.label == "More" }?.frame, NSMakeRect(297, top + 12, 26, 26))
@@ -91,7 +88,7 @@ extension ChatHistoryMediaModeTests {
         weak var released: ContextAddReactionsListView?
         try autoreleasepool {
             var added: [(MessageReaction.Reaction, NSRect?)] = []
-            let (window, strip) = makeStrip(count: 3, add: { added.append(($0, $1)) })
+            let (window, page) = makeStrip(count: 3, add: { added.append(($0, $1)) }), strip = page.platformView!
             defer { window.close() }
             let cells = buttons(strip, in: window).filter { $0.label != "More" }
             XCTAssertTrue(cells.count == 3 && cells[1].press())

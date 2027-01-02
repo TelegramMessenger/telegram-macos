@@ -1,6 +1,5 @@
 import Foundation
 import LottieRenderCore
-import LottieRenderHelper
 import LottieRenderXPC
 import PlatformServices
 import XCTest
@@ -102,7 +101,7 @@ final class FrameSourceMediaTests: XCTestCase {
     }
 
     private func makeFixture() -> (MockBackend, LottieFrameSource, Sink) {
-        let helpers = HeadlessIsolatedHelpers(), core = LottieHelperCore(load: { _ in nil }, inflateGzip: { _, _ in nil })
+        let helpers = HeadlessIsolatedHelpers(), core = FakeLottieHelper(load: { _ in nil })
         helpers.handle(IsolatedHelper.lottieRender.name) { request, answer in
             switch core.answer(request) {
             case let .success(data): answer(.reply(data))

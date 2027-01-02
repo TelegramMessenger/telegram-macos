@@ -7,9 +7,10 @@ import LoomApp; import LoomCore
 
 public final class ChatListSearchField {
     private static let documentID = "chatlist.search-field"
-    private static let bundled: Document = (try? LoomScreenSource.bundled(id: documentID, bundle: .module).bundledDocument()) ?? Document(nodes: [Node(kind: .spacer)])
+    private static let bundled: Document = (try? LoomScreenSource.bundled(id: documentID, bundle: .module).bundledDocument()) ?? Document()
 
-    public let searchView: LoomView
+    let page: LoomApplicationPage
+    public var searchView: any LoomPageView { page.platformView }
     private var resolved: Document?
     private var changes: LoomOverrideWatcher.Subscription?
     private let _searchValue = ValuePromise(SearchState(state: .None, request: nil), ignoreRepeated: true)
@@ -19,8 +20,9 @@ public final class ChatListSearchField {
     public var externalScroll: ((PlatformInputEvent) -> Void)?
 
     init(frame: NSRect) {
-        searchView = LoomView(document: Self.bundled, context: LoomUIContext(theme: .light, localize: localizedString),
-                              initialState: ["width": .double(frame.width), "height": .double(frame.height)], frame: frame, trust: .app, rendersInitially: false)
+        page = LoomApplicationPage(id: Self.documentID, document: Self.bundled, context: LoomUIContext(theme: .light, localize: localizedString),
+                                   initialState: ["width": .double(frame.width), "height": .double(frame.height)], frame: frame, trust: .app)
+        page.startSources()
         searchView.backgroundToken = "clear"
         searchView.onHostScrollWheel = { [weak self] event in
             guard let scroll = self?.externalScroll else { return false }
@@ -29,7 +31,7 @@ public final class ChatListSearchField {
         }
         searchView.onWindowWillChange = { [weak self] _ in self?.removeHandlers() }
         searchView.onWindowChange = { [weak self] _ in if let self, state == .Focus, searchView.window != nil { takeKeyboard() } }
-        searchView.onEmit = { [weak self] event, values in self?.report(event, animated: values.first?.isTruthy == true) }
+        page.onEvent = { [weak self] event, values in self?.report(event, animated: values.first?.isTruthy == true) }
     }
 
     private func report(_ event: String, animated: Bool) {
@@ -51,37 +53,37 @@ public final class ChatListSearchField {
     deinit { removeHandlers() }
 
     func place(_ placement: Double, hint: String) {
-        _ = searchView.handle("searchPlacement", [.double(placement), .string(hint)])
+        page.handle("searchPlacement", [.double(placement), .string(hint)])
     }
 
     func attach(_ environment: LoomUIEnvironment) {
         let (document, origin) = environment.resolver.resolve(id: Self.documentID, bundled: Self.bundled)
         let context = LoomSkinHost.style?(Self.documentID, environment.refreshTheme(), origin) ?? environment.context
-        if resolved == document { searchView.update(theme: context) }
-        else { searchView.update(context: context, document: document); resolved = document }
+        if resolved == document { page.update(context: context, themeOnly: true) }
+        else { page.reload(context: context, document: document); resolved = document }
         changes = changes ?? environment.resolver.directory.map(LoomOverrideWatcher.shared)?.observe(id: Self.documentID, prepare: {}) { [weak self] _ in self?.attach(environment) }
     }
 
-    public var state: SearchFieldState { searchView.value(of: "open")?.isTruthy == true ? .Focus : .None }
-    public var query: String { searchView.value(of: "query")?.asString ?? "" }
+    public var state: SearchFieldState { page.value(of: "open")?.isTruthy == true ? .Focus : .None }
+    public var query: String { page.value(of: "query")?.asString ?? "" }
     public var isEmpty: Bool { query.isEmpty }
     public var input: LoomFocusTarget? { searchView.textInputResponder(id: "search") }
     public var searchValue: Signal<SearchState, NoError> { _searchValue.get() }
     public var isLoading: Bool {
-        get { searchView.value(of: "loading")?.isTruthy == true }
-        set { searchView.set("loading", .bool(newValue)) }
+        get { page.value(of: "loading")?.isTruthy == true }
+        set { page.set(["loading": .bool(newValue)]) }
     }
-    private var isResponder: Bool { searchView.value(of: "typing")?.isTruthy == true }
+    private var isResponder: Bool { page.value(of: "typing")?.isTruthy == true }
 
-    private func takeKeyboard() { _ = searchView.focusField(id: "search") }
+    private func takeKeyboard() { _ = searchView.focusField(id: "search", selectAll: false) }
 
     public func change(state: SearchFieldState, _ animated: Bool) {
         guard state != self.state else { return }
-        _ = searchView.handle("searchOpen", [.bool(state == .Focus), .bool(animated)])
+        page.handle("searchOpen", [.bool(state == .Focus), .bool(animated)])
         if state == .Focus { takeKeyboard() }
     }
 
-    public func setString(_ string: String) { _ = searchView.handle("searchQuery", [.string(string)]) }
+    public func setString(_ string: String) { page.handle("searchQuery", [.string(string)]) }
 
     public func cancel(_ animated: Bool) { change(state: .None, animated) }
     public func cancelSearch() { query.isEmpty ? cancel(true) : setString("") }

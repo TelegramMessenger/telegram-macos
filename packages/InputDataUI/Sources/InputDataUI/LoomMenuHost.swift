@@ -75,7 +75,7 @@ public final class LoomMenuHost: ContextMenuSource {
         (options.event, options.anchor, options.topPanel) = (event, anchor, options.topWindow.flatMap(LoomMenuOptions.topPanel))
         if let presentation = options.presentation, presentation != theme.colors {
             guard let context = paletteContext(presentation) else { return false }
-            (options.context, options.style) = (context, LoomMenuDocument.style(presentation))
+            options.context = context
         }
         let view = screen.platformView
         let host = window.contentHost ?? anchor

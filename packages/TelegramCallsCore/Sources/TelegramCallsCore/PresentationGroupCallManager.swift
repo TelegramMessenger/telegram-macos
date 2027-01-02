@@ -11,26 +11,18 @@ import TelegramCore
 
 public final class PresentationCallVideoView {
     public let holder: AnyObject
+    private let retained: AnyObject?
     public let view: LoomHost
     public let setVideoContentMode: (VideoGravity) -> Void
     public let setOnIsMirroredUpdated: (((Bool) -> Void)?) -> Void
     public let setIsPaused: (Bool) -> Void
     public let renderToSize: (CGSize, Bool) -> Void
 
-    public init(
-        holder: AnyObject,
-        view: LoomHost,
-        setVideoContentMode: @escaping (VideoGravity) -> Void,
-        setOnIsMirroredUpdated: @escaping (((Bool) -> Void)?) -> Void,
-        setIsPaused: @escaping(Bool)->Void,
-        renderToSize: @escaping(CGSize, Bool) -> Void
-    ) {
-        self.holder = holder
-        self.view = view
-        self.setOnIsMirroredUpdated = setOnIsMirroredUpdated
-        self.setVideoContentMode = setVideoContentMode
-        self.setIsPaused = setIsPaused
-        self.renderToSize = renderToSize
+    public init(holder: AnyObject, retained: AnyObject? = nil, view: LoomHost, setVideoContentMode: @escaping (VideoGravity) -> Void,
+                setOnIsMirroredUpdated: @escaping (((Bool) -> Void)?) -> Void, setIsPaused: @escaping (Bool) -> Void,
+                renderToSize: @escaping (CGSize, Bool) -> Void) {
+        (self.holder, self.retained, self.view) = (holder, retained, view)
+        (self.setVideoContentMode, self.setOnIsMirroredUpdated, self.setIsPaused, self.renderToSize) = (setVideoContentMode, setOnIsMirroredUpdated, setIsPaused, renderToSize)
     }
 }
 

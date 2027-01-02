@@ -64,7 +64,7 @@ public final class StarReceipt: LoomBoundLibrary, LoomPageBackend {
 
         var items: [String: LoomMediaImages.Item] = [:]
         items["paid"] = starsTransactionMediaItem(account: context.account, transaction: tx, side: 80)
-        items["webPhoto"] = tx.photo.map { starsWebPhotoItem(account: context.account, photo: $0, side: 80) }
+        items["webPhoto"] = tx.photo.map { starsWebPhotoItem(account: context.account, photo: $0, media: $0, dimensions: $0.dimensions?.size ?? NSMakeSize(80, 80)) }
         if !items.isEmpty { mediaImages.update(items) }
         return content.flatMap { backdropImages?.backdrop($0, style: Self.backdropStyle) } ?? ""
     }

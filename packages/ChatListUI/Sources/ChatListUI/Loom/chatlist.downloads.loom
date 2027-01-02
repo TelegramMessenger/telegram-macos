@@ -62,7 +62,7 @@ func menuItems(f) {
     ], x => x != nil)
 }
 
-func fileTitle(f) = f.fileName ?? l10n("VoiceOver.Chat.Unknown")
+func fileTitle(f) = trim(f.fileName ?? "") != "" ? f.fileName : l10n("VoiceOver.Chat.Unknown")
 
 func fileSizeText(size, separator) {
     let unit = size >= 1073741824 ? 1073741824 : (size >= 1048576 ? 1048576 : (size >= 1024 ? 1024 : 1))

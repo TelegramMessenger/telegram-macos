@@ -79,6 +79,7 @@ on codeInput(event) {
                     if err != "empty" && err != "cancelled" {
                         error = refusals.refusal(err)
                         ui.shake("code")
+                        ui.focus("code")
                     }
                 }
             }
@@ -127,6 +128,7 @@ on primary() {
                 } else {
                     error = refusals.refusal("invalidEmail")
                     ui.shake("email")
+                    ui.focus("email")
                 }
             }
         } else {

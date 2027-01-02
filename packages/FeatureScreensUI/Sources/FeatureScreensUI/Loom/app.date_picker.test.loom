@@ -29,9 +29,9 @@ test "scheduling in Saved Messages is setting a reminder" {
 
 test "a long date gets the room it needs" {
     set(day: ["start": 0, "title": "31 dic 2026"])
-    expect(element("day").frame.width == 120)
+    expect(element("day").frame.width == (boxed() ? 136 : 120))
     set(day: ["start": 0, "title": "28 de febrer del 2026"])
-    expect(element("day").frame.width > 120)
+    expect(element("day").frame.width > (boxed() ? 136 : 120))
 }
 
 test "the repeat menu marks the current period" {
@@ -53,6 +53,38 @@ test "out-of-range period, nil day, and repeat dismissals are ignored" {
     handle("key", args: ["escape"])
     handle("primary")
     expectCall("ui.done", count: 1)
+}
+
+test "a publication time does not become valid again after midnight" {
+    scenario("afterMidnight")
+    set(mode: "dateAction", day: ["start": 86400, "title": "Yesterday"], moment: 172740)
+    handle("primary")
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    expectCall("ui.shakeWhole", args: ["time"], count: 2)
+    expect(!closed)
+    set(day: ["start": 172800, "title": "Today"], moment: 176460)
+    handle("primary")
+    expectCall("ui.done", count: 1)
+}
+
+test "Publish Now remains available after a publication time expires" {
+    scenario("afterMidnight")
+    set(mode: "dateAction", action: "Publish Now", day: ["start": 86400, "title": "Yesterday"], moment: 172740)
+    tap("action")
+    expectCall("ui.done", args: ["action"], count: 1)
+}
+
+test "Send When Online is in the menu of a box with buttons below" {
+    set(peer: ["isSelf": false, "presence": ["status": "present"]], started: false)
+    handle("change", args: ["peer"])
+    expect(element("online").exists != boxed() && element("send").exists != boxed() && !more.hidden)
+    handle("rightButton")
+    expectCall("ui.menu", count: 1)
+    handle("morePicked", args: [nil])
+    expectCall("ui.done", count: 0)
+    handle("morePicked", args: ["online"])
+    expectCall("ui.done", args: [["online": true, "period": nil]], count: 1)
 }
 
 test "the time field has a name beside the date" {

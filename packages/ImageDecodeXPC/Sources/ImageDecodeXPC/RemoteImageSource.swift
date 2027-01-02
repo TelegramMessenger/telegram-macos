@@ -61,7 +61,7 @@ public final class RemoteImageSource {
         lock.unlock()
     }
 
-    fileprivate func probeMetadata(index: Int, options: [String: Any]?) -> ProbeMetadata? {
+    fileprivate func probeMetadata(index: Int) -> ProbeMetadata? {
         guard index >= 0, !hasTerminalFailure else { return nil }
         lock.lock()
         if let frameCount = frameCount, index >= frameCount { lock.unlock(); return nil }
@@ -70,7 +70,7 @@ public final class RemoteImageSource {
             return cached
         }
         lock.unlock()
-        guard let decoded = result(index: index, options: options, thumbnail: false, probe: true) else { return nil }
+        guard let decoded = result(index: index, options: nil, thumbnail: false, probe: true) else { return nil }
         return ProbeMetadata(properties: decoded.properties, frameCount: decoded.frameCount, typeIdentifier: decoded.typeIdentifier)
     }
 
@@ -84,17 +84,12 @@ public final class RemoteImageSource {
         let generation = self.generation
         var payloadKey = self.payloadKey
         lock.unlock()
-        let dictionary = options ?? [:]
-        var request = ImageDecodeOptions()
-        if let value = dictionary[RemoteImageOption.maxPixelSize] as? NSNumber {
+        let transform = thumbnail && (options?[RemoteImageOption.transform] as? NSNumber)?.boolValue == true
+        var request = ImageDecodeOptions(frameIndex: index, thumbnail: thumbnail, transform: transform, incremental: incremental, probeOnly: probe)
+        if let value = options?[RemoteImageOption.maxPixelSize] as? NSNumber {
             guard value.doubleValue.isFinite, value.doubleValue >= 1, value.doubleValue <= Double(ImageDecodeLimits.maximumSide) else { return nil }
             request.maxPixelSize = value.intValue
         }
-        request.frameIndex = index
-        request.thumbnail = thumbnail
-        request.transform = thumbnail && (dictionary[RemoteImageOption.transform] as? NSNumber)?.boolValue == true
-        request.incremental = incremental
-        request.probeOnly = probe
         request.sourceIdentity = sourceIdentity
         let outcome = client.decodeSynchronouslyWithStatus(data, options: request, payloadKey: &payloadKey)
         lock.lock()
@@ -140,21 +135,20 @@ public extension RemoteImageSource {
 }
 
 public func remoteImageSourceCopyPropertiesAtIndex(_ source: RemoteImageSource, _ index: Int) -> [String: Any]? {
-    return source.probeMetadata(index: index, options: nil)?.properties
+    return source.probeMetadata(index: index)?.properties
 }
 
 public func remoteImageSourceGetCount(_ source: RemoteImageSource) -> Int {
-    return source.probeMetadata(index: 0, options: nil)?.frameCount ?? 0
+    return source.probeMetadata(index: 0)?.frameCount ?? 0
 }
 
 public func remoteImageSourceGetType(_ source: RemoteImageSource) -> String? {
-    return source.probeMetadata(index: 0, options: nil)?.typeIdentifier
+    return source.probeMetadata(index: 0)?.typeIdentifier
 }
 
 public func isolatedRaster(data: Data, maxPixelSize: Int = 4096, client: ImageDecodeClient = .shared, displayColorSpace: ImageDecodeColorSpace? = nil, preservingSourceColorSpace: Bool = false, preservingSourceBitDepth: Bool = false, sourceIdentity: String? = nil) -> PlatformImage? {
-    var options = ImageDecodeOptions()
+    var options = ImageDecodeOptions(maxPixelSize: maxPixelSize)
     options.sourceIdentity = sourceIdentity
-    options.maxPixelSize = maxPixelSize
     options.displayColorSpace = displayColorSpace
     options.preserveSourceColorSpace = preservingSourceColorSpace
     options.preserveSourceBitDepth = preservingSourceColorSpace && preservingSourceBitDepth
@@ -166,7 +160,7 @@ public func isolatedPlatformImage(data: Data, preservingSourceColorSpace: Bool) 
 }
 
 public func isolatedImageChannelDepth(data: Data) -> Int? {
-    remoteImageSourceCreateWithData(data)?.probeMetadata(index: 0, options: nil)?.properties["Depth"] as? Int
+    remoteImageSourceCreateWithData(data)?.probeMetadata(index: 0)?.properties["Depth"] as? Int
 }
 
 public func isolatedRaster(contentsOf url: URL, displayColorSpace: ImageDecodeColorSpace? = nil) -> PlatformImage? {
@@ -188,13 +182,6 @@ public struct RemoteWebPImageFrame {
 }
 
 public final class RemoteWebPImageDecoder {
-    public enum Initialization {
-        case ready(RemoteWebPImageDecoder)
-        case busy
-        case unavailable
-        case terminalFailure
-    }
-
     private let data: Data
     private let payloadKey: UInt64
     private let client: ImageDecodeClient
@@ -208,52 +195,25 @@ public final class RemoteWebPImageDecoder {
     }
     public let frameCount: UInt
 
-    public static func prepare(data: Data, client: ImageDecodeClient = .shared, timeout: TimeInterval = 2, completion: @escaping (Initialization) -> Void) -> ImageDecodeTask {
+    public init?(data: Data, client: ImageDecodeClient = .shared) {
         let client = client.uncached()
-        return client.decodeWithStatus(data, options: probeOptions, timeout: timeout) { outcome in
-            switch outcome {
-            case let .success(result):
-                guard result.frameCount > 0 else { completion(.terminalFailure); return }
-                completion(.ready(RemoteWebPImageDecoder(data: data, client: client, result: result)))
-            case .busy:
-                completion(.busy)
-            case .unavailable:
-                completion(.unavailable)
-            case .terminalFailure:
-                completion(.terminalFailure)
-            }
-        }
-    }
-
-    private static var probeOptions: ImageDecodeOptions {
-        var options = ImageDecodeOptions()
-        options.format = .webP
-        options.probeOnly = true
+        var options = ImageDecodeOptions(probeOnly: true, format: .webP)
         options.webPSession = true
-        return options
-    }
-
-    public convenience init?(data: Data, client: ImageDecodeClient = .shared, isCancelled: (() -> Bool)? = nil) {
-        let client = client.uncached()
-        guard let result = client.decodeSynchronouslyWithStatus(data, options: Self.probeOptions, isCancelled: isCancelled, timeout: 2, retryWhenBusy: false).result, result.frameCount > 0 else { return nil }
-        self.init(data: data, client: client, result: result)
-    }
-
-    private init(data: Data, client: ImageDecodeClient, result: ImageDecodeResult) {
+        var key: UInt64?
+        let outcome = client.decodeSynchronouslyWithStatus(data, options: options, payloadKey: &key, timeout: 2, retryWhenBusy: false)
+        guard let result = outcome.result, result.frameCount > 0, let key else { return nil }
         self.client = client
         self.data = data
-        self.payloadKey = ImageDecodeSessionState.key(data)
+        self.payloadKey = key
         self.frameCount = UInt(result.frameCount)
     }
 
-    public func frame(at index: UInt, decodeForDisplay _: Bool, isCancelled: (() -> Bool)? = nil) -> RemoteWebPImageFrame? {
+    public func frame(at index: UInt, decodeForDisplay _: Bool) -> RemoteWebPImageFrame? {
         guard index < frameCount, !hasTerminalFailure else { return nil }
-        var options = ImageDecodeOptions()
-        options.format = .webP
-        options.frameIndex = Int(index)
+        var options = ImageDecodeOptions(frameIndex: Int(index), format: .webP)
         options.webPSession = true
         var key: UInt64? = self.payloadKey
-        let outcome = client.decodeSynchronouslyWithStatus(data, options: options, payloadKey: &key, isCancelled: isCancelled, timeout: 2, retryWhenBusy: false)
+        let outcome = client.decodeSynchronouslyWithStatus(data, options: options, payloadKey: &key, timeout: 2, retryWhenBusy: false)
         if case .terminalFailure = outcome {
             lock.lock()
             terminalFailure = true

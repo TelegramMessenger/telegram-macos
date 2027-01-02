@@ -9,7 +9,6 @@ import TelegramTheme
 import TelegramUtils
 import HiddenChats
 import FeatureNavigation
-import HTMLBubbles
 import InputDataUI
 import ChatHistoryModel
 import ChatModeTypes
@@ -107,7 +106,6 @@ public class PeerListSession<Context: AccountContextProtocol> {
 
     func readyOnce() { page?.set("ready", .bool(true)) }
     let commands = ChatListShell()
-    private lazy var htmlDemoContents = HTMLDemoChatCache()
 
     public let stateValue: Atomic<PeerListState>
     private let stateSignal: ValuePromise<PeerListState>
@@ -356,7 +354,7 @@ public class PeerListSession<Context: AccountContextProtocol> {
     private func bindStateSignals(context: any AccountContextProtocol, mode: PeerListMode, isContacts: Bool, updateState: @escaping ((PeerListState) -> PeerListState) -> Void) {
         let proxy = combineLatest(context.sharedContext.accountManager.sharedData(keys: [SharedDataKeys.proxySettings]), context.sharedContext.accountManager.accessChallengeData())
             |> mapToSignal { shared, access in context.account.network.connectionStatus |> map { (shared.entries[SharedDataKeys.proxySettings]?.get(ProxySettings.self) ?? ProxySettings.defaultSettings, $0, access.data != .none) } }
-        let peer = context.engine.chatListAccountPeer(context.peerId)
+        let peer = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: context.peerId))
         let inputActivities: Signal<PeerListState.InputActivities, NoError> = isContacts ? .single(.init(activities: [:])) : context.engine.chatListActivities()
         let storyState: Signal<EngineStorySubscriptions?, NoError> = self.storyList.map { $0 |> map(Optional.init) } ?? .single(nil)
         let hasDownloads = Self.hasDownloadsSignal(context: context)
@@ -465,8 +463,6 @@ public class PeerListSession<Context: AccountContextProtocol> {
             self?.navigationController?.back()
             self?.selectFilter(filter)
             if reselected { self?.scrollup(force: true) }
-        }, tabsMenuItems: { filter, unreadCount, allMuted in
-            ChatListAgentsFolder.isAgents(filter) ? [] : (AppActions.perform(.chatListFilterContextMenuItems, context, (filter, unreadCount, allMuted)) ?? [])
         }, getController: { [weak self] in self?.page }, navigationBarLeftPosition: { [weak self] in
             guard let state = self?.state else { return 0 }
             return peersListNavigationBarLeftPosition(sidebar: state.filterData.sidebar, isFilterEmpty: state.filterData.isEmpty, mode: state.mode, splitState: state.splitState)
@@ -809,21 +805,6 @@ public class PeerListSession<Context: AccountContextProtocol> {
             AppActions.perform(.chatListOpenAIAssistant, context, !instantSelection)
         case let .aiChat(id):
             AppActions.perform(.chatListOpenAIChat, context, (id, !instantSelection))
-        case let .htmlDemo(id):
-            if let chat = HTMLDemoCatalog.chat(id) {
-                let contents = htmlDemoContents.contents(chat: chat, accountPeerId: context.peerId, accountName: (context.myPeer as? TelegramUser)?.firstName ?? "You")
-                contents.openDemoRival = { [context] in
-                    _ = (context.sharedContext.activeAccountsWithInfo |> take(1) |> deliverOnMainQueue).start(next: { accounts in
-                        if let account = accounts.accounts.first(where: { $0.account.id != context.account.id }) {
-                            context.sharedContext.openAccount(id: account.account.id)
-                        }
-                    })
-                }
-                contents.openExternalLink = { LinkHooks.openExternalLink($0, true) }
-                if let controller = LoomScreens.controller("chat.screen", context: context, state: ["peerId": .int(Int(context.peerId.toInt64())), "additional": .bool(true)], native: ["contents": contents]) as? LoomScreenController {
-                    navigation.replacing { navigation.push(controller, !instantSelection, clearStack: true) }
-                }
-            }
         case .systemDeprecated, .sharedFolderUpdated, .empty, .loading, .space, .suspicious, .custom, .auction, .birthdays, .grace:
             break
         }

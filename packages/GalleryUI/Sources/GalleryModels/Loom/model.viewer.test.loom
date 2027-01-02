@@ -9,6 +9,11 @@ test "the model and its card start below the title" {
     expect(element("info").frame.y == 68 && element("info").frame.x == 16)
 }
 
+test "the tools stay in a window that gets lower" {
+    set(box: ["width": 860, "height": 700])
+    expect(element("tool.reset").frame.y == 592 && element("scene").frame.height == 524)
+}
+
 test "the tools change the scene only when the model is loaded" {
     tap("tool.wireframe")
     expect(!wireframe)

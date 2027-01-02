@@ -5,7 +5,6 @@ import WidgetRenderXPC
 
 final class WidgetRenderStage {
     static let origin = CGPoint(x: -30000, y: -30000)
-    static let step: CGFloat = CGFloat(WidgetRenderStageLayout.step)
     static var margin: CGFloat = CGFloat(WidgetRenderStageLayout.defaultMargin)
 
     let native: PlatformWidgetStage
@@ -35,10 +34,6 @@ final class WidgetRenderStage {
         return CGFloat(layout.top)
     }
 
-    static func canvasHeight(for height: CGFloat) -> CGFloat {
-        return CGFloat(WidgetRenderStageLayout.canvasHeight(for: Double(height)))
-    }
-
     init?(content: AnyObject, size: CGSize, scale: CGFloat) {
         let layout = WidgetRenderStageLayout(width: Double(size.width), height: Double(size.height), scale: Double(scale), windowThreshold: WidgetRenderXPCInterface.windowThreshold, margin: Double(WidgetRenderStage.margin))
         guard let native = Platform.current.makeWidgetStage(content: content, origin: WidgetRenderStage.origin, canvasSize: CGSize(width: layout.canvasWidth, height: layout.canvasHeight), scale: CGFloat(layout.scale)) else {
@@ -51,10 +46,6 @@ final class WidgetRenderStage {
 
     var pixelSize: (width: Int, height: Int) {
         return layout.pixelSize
-    }
-
-    var windowed: Bool {
-        return layout.isWindowed(threshold: WidgetRenderXPCInterface.windowThreshold)
     }
 
     func resize(_ size: CGSize, scale: CGFloat) -> Bool {

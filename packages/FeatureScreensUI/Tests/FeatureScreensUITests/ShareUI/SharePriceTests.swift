@@ -242,7 +242,7 @@ final class SharePriceTests: OfflinePageTestCase {
         }
 
         let session = OpenChat(ChatInteraction(chatLocation: .peer(chats.open.id.peerId), context: context)), chat = session.chatInteraction
-        let page = try LoomScreenController(.binary(Document(nodes: [Node(kind: .group)]).encoded()), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
+        let page = try LoomScreenController(.binary(Document().encoded()), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
         page.pageSession = session
         context.navigation = LoomNavigationHost(page, context.window)
         for (typed, changed, comment) in [("", "changed", "comment"), ("typed", nil, " \n"), ("typed", "changed", "comment"), ("typed", nil, "comment")] as [(String, String?, String)] {

@@ -8,7 +8,7 @@ let textLayout: [Target.Dependency] = [.product(name: "LoomCore", package: "Loom
 let rules: [Target] = [
     .target(name: "RichMessageLayout", dependencies: [.product(name: "LoomApp", package: "Loom"), platformServices, .product(name: "TelegramRust", package: "TelegramRust")]),
     .testTarget(name: "RichMessageLayoutTests", dependencies: ["RichMessageLayout"] + textLayout),
-    .target(name: "BubbleText", dependencies: textLayout),
+    .target(name: "BubbleText", dependencies: ["ChatCompactRules"] + textLayout),
     .testTarget(name: "BubbleTextTests", dependencies: ["BubbleText"] + textLayout),
     .target(name: "ChatDrawnRules", dependencies: [platformServices]),
     .testTarget(name: "ChatDrawnRulesTests", dependencies: ["ChatDrawnRules", platformServices]),

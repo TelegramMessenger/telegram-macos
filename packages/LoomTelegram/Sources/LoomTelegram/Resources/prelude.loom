@@ -10,6 +10,9 @@ let pickerRowHeight = 42
 let pickerRowPhoto = 32
 let pickerRowInset = 10
 let menuIconGap = 6
+let menuReaderPhoto = 18
+let menuReadersPhoto = 18
+let menuReadersStep = 16
 let tooltipPadH = 12
 let tooltipPadV = 6
 let tooltipGap = 4
@@ -30,6 +33,7 @@ let fileRowGap = 10
 let fileRowTop = 12
 let fileRowBottom = 12
 let fileRowTitleTop = 2
+let fileRowDate = 0
 let memberRowHeight = 64
 let memberPhoto = 51
 let memberRowInset = 20
@@ -61,6 +65,7 @@ let languagePackLayout = 0
 let accountInfoLayout = 0
 let dataStorageLayout = 0
 let notificationSettingsLayout = 0
+let authLayout = 0
 let mediaSendDialog = 0
 component Screen() {
     ScrollView { VStack(spacing: 0, alignment: .leading) { content; Spacer().frame(height: 20) } }.background(.background).fillHeight()
@@ -910,9 +915,14 @@ component StickerHeaderContent(source, size = 120, bottom = 8) {
     }.padding(leading: 20, top: 10, bottom: bottom, trailing: 20).fillWidth()
 }
 component MoreActionsButton(size = 20, ink = "grayIcon.darker", scale = 1, press = 1) {
+    let desktop = profileFieldLayout == 1
     Button {
-        Path("M0 15C0 6.7157 6.7157 0 15 0C23.2843 0 30 6.7157 30 15C30 23.2843 23.2843 30 15 30C6.7157 30 0 23.2843 0 15ZM6 15C6 13.8954 6.8954 13 8 13C9.1046 13 10 13.8954 10 15C10 16.1046 9.1046 17 8 17C6.8954 17 6 16.1046 6 15ZM13 15C13 13.8954 13.8954 13 15 13C16.1046 13 17 13.8954 17 15C17 16.1046 16.1046 17 15 17C13.8954 17 13 16.1046 13 15ZM20 15C20 13.8954 20.8954 13 22 13C23.1046 13 24 13.8954 24 15C24 16.1046 23.1046 17 22 17C20.8954 17 20 16.1046 20 15Z").fillRule("evenOdd").fill(ink).frame(width: size, height: size)
-    }.spacing(0).justify(.center).pixelCenter().frame(width: size, height: size).pressScale(scale).pressOpacity(press)
+        if desktop {
+            VStack(spacing: 2, alignment: .center) {
+                for dot in range(3) key dot { Circle().frame(width: 3, height: 3).background("grayIcon") }
+            }.frame(width: 3, height: 13).accessibility(role: "none")
+        } else { Path("M0 15C0 6.7157 6.7157 0 15 0C23.2843 0 30 6.7157 30 15C30 23.2843 23.2843 30 15 30C6.7157 30 0 23.2843 0 15ZM6 15C6 13.8954 6.8954 13 8 13C9.1046 13 10 13.8954 10 15C10 16.1046 9.1046 17 8 17C6.8954 17 6 16.1046 6 15ZM13 15C13 13.8954 13.8954 13 15 13C16.1046 13 17 13.8954 17 15C17 16.1046 16.1046 17 15 17C13.8954 17 13 16.1046 13 15ZM20 15C20 13.8954 20.8954 13 22 13C23.1046 13 24 13.8954 24 15C24 16.1046 23.1046 17 22 17C20.8954 17 20 16.1046 20 15Z").fillRule("evenOdd").fill(ink).frame(width: size, height: size) }
+    }.spacing(0).justify(.center).pixelCenter().frame(width: desktop ? 36 : size, height: desktop ? 42 : size).pressScale(scale).pressOpacity(press)
 }
 component ImageButton(image, width = 0, height = 0, background = "", hover = "", highlight = "", radius = 0, scale = 1, enabled = true, selected = false, hardImage = false, hoverImage = "", highlightImage = "", tint = "", hoverTint = "", cursor = "", animated = true) {
     IconButtonFrame(image: image, enabled: enabled, selected: selected) {
@@ -945,16 +955,20 @@ component TextButton(title, size = 13, weight = "regular", color = "accent", bac
         .background(selected && enabled && highlight != "" ? highlight : background).hoverColor(selected ? "" : hover).pressColor(highlight)
         .pressScale(scale).pressOpacity(1).cornerRadius(radius, curve: "continuous").clip().disabled(!enabled || loading).cursor(cursor)
 }
-component InviteLinkButton(title, id, enabled = true) {
-    ActionButton(title: title, enabled: enabled, variant: "solid").disabled(!enabled).id(id)
+component InviteLinkButton(title, id, enabled = true, image = "") {
+    ActionButton(title: title, enabled: enabled, image: image, variant: "solid").disabled(!enabled).id(id)
 }
 component InviteLinkBox(id, text, url = nil, copy = nil, menu = nil, textColor = "text", state = "active", short = false, usage = "", usageColor = "secondary", avatars = [], usageShift = 0, pending = false) {
+    let desktop = profileFieldLayout == 1
     let target = menu ?? url
-    let room = state == "active" ? 52 : state == "loading" ? 40 : 0
-    let height = short ? 64 : 64 + room + (usage != "" ? 42 : 0) + (state == "public" || state == "loading" ? 12 : 0)
-    let stack = count(avatars) > 0 ? (count(avatars) - 1) * 24 + 38 : 0
+    let room = state == "active" ? (desktop ? 43 : 52) : state == "loading" ? 40 : 0
+    let height = short ? (desktop ? 63 : 64) : 64 + room + (usage != "" ? (desktop ? 46 : 42) : 0) + (state == "public" || state == "loading" ? 12 : 0)
+    let photo = desktop ? 28 : 30
+    let step = desktop ? 22 : 24
+    let space = desktop ? 8 : 5
+    let stack = count(avatars) > 0 ? (count(avatars) - 1) * step + photo + 8 : 0
     VStack(spacing: 0) {
-        HStack(spacing: 0) {
+        InputCard(variant: .link) {
             Text(text).font(.body).color(textColor).lineLimit(1).lineBreak(.head).textAlign(.center)
             Spacer()
             if pending {
@@ -963,50 +977,51 @@ component InviteLinkBox(id, text, url = nil, copy = nil, menu = nil, textColor =
                 MoreActionsButton(press: 0.8).accessibility(l10n("VoiceOver.Common.More"))
                     .id(id + "More").tapOnPress().onTap { emit("linkMenu", target) }
             }
-        }.padding(h: rowInset).frame(height: listRowHeight).fillWidth().pixelCenter()
-            .background(.surface).cornerRadius(10, curve: "continuous").pressScale(1.03).pressOpacity(1)
-            .id(id).accessibility(l10n("VoiceOver.Common.Link"), value: text)
+        }.id(id).accessibility(l10n("VoiceOver.Common.Link"), value: text)
             .onTap { if url != nil { emit("linkCopy", url) } }.onMenu { emit("linkMenu", target) }
         HStack(spacing: 10) {
-            InviteLinkButton(title: l10n("ManageLinks.Context.Copy"), id: id + "Copy", enabled: copy != nil)
+            InviteLinkButton(title: l10n("ManageLinks.Context.Copy"), id: id + "Copy", enabled: copy != nil, image: "copy")
                 .onTap { if copy != nil { emit("linkCopy", copy) } }
-            InviteLinkButton(title: l10n("ManageLinks.Context.Share"), id: id + "Share", enabled: copy != nil)
+            InviteLinkButton(title: l10n("ManageLinks.Context.Share"), id: id + "Share", enabled: copy != nil, image: "share")
                 .onTap { if copy != nil { emit("linkShare", copy) } }
-        }.padding(top: 12).fillWidth()
+        }.padding(top: desktop ? 14 : 12).fillWidth()
         if usage != "" {
             HStack(spacing: 0) {
-                HStack(spacing: 5) {
+                HStack(spacing: space) {
                     if stack > 0 {
                         ZStack(alignment: .topLeading) {
                             for a, i in avatars key a.key {
-                                let image = a.image ?? (a.key == nil ? "" : "peer:\(a.key):letters:\((38 / 3 + 3) * 30 / 38)")
-                                StackedAvatar(image: image, size: 30, cut: 6 * 30 / 38, clipped: i > 0).margin(leading: i * 24 + 4).zIndex(count(avatars) - i)
+                                let image = a.image ?? (a.key == nil ? "" : "peer:\(a.key):letters:\((38 / 3 + 3) * photo / 38)")
+                                StackedAvatar(image: image, size: photo, cut: 6 * photo / 38, clipped: i > 0).margin(leading: i * step + 4).zIndex(count(avatars) - i)
                                     .transition("springGrow|springShrink").animation(duration: 0.4, curve: "easeOut").accessibility(role: "none")
                             }
-                        }.frame(width: stack, height: 30)
+                        }.frame(width: stack, height: photo)
                     }
-                    Text(usage).font(.body).color(usageColor).lineLimit(1)
-                }.offset(x: stack > 0 ? usageShift - stack - 5 : 0)
-            }.justify(.center).pixelCenter("round").frame(height: 30).fillWidth().margin(top: 12)
+                    Text(usage).font(size: desktop ? 14 : 13).color(usageColor).lineLimit(1)
+                }.offset(x: stack > 0 ? usageShift - stack - space : 0)
+            }.justify(.center).pixelCenter("round").frame(height: photo).fillWidth().margin(top: desktop ? 18 : 12)
                 .id(id + "Usage").accessibility(usage).onTap { if url != nil { emit("linkUsage", url) } }
         }
-    }.justify(.start).padding(leading: 14, top: 12, trailing: 14).frame(height: height).fillWidth().clip()
+    }.justify(.start).padding(leading: desktop ? 22 : 14, top: desktop ? 7 : 12, trailing: desktop ? 22 : 14).frame(height: height).fillWidth().clip()
         .onMenu { emit("linkMenu", target) }.busy(pending)
 }
 component InviteLinkRow(id, url, title, status, expires = nil, start = 0, expired = false, revoked = false, limited = false, paid = false, pending = false) {
+    let desktop = profileFieldLayout == 1
+    let tall = desktop ? 52 : 54
+    let side = desktop ? 44 : 50
     let live = expires != nil && !expired && !revoked
     let colors = revoked ? ["grayIcon.darker"] : expires == nil ? ["accent.lighter"] : expired || limited ? ["red.darker"] : ["green.darker", "avatarOrange", "red.darker"]
     ZStack(alignment: .topLeading) {
         ZStack {
-            FireTimer(deadline: live ? expires : 0, timeout: live ? expires - start : 0, colors: colors, disc: 36).frame(width: 50, height: 50)
+            FireTimer(deadline: live ? expires : 0, timeout: live ? expires - start : 0, colors: colors, disc: desktop ? 34 : 36).frame(width: side, height: side)
             Image(!revoked && expires == nil ? "icon.inviteLinkAccentGlyph" : "theme:Icon_ExportedInvitation_Link:white")
             if paid { Image("theme:Icon_InviteLink_Subscription") }
-        }.frame(width: 50, height: 50).offset(x: 7, y: 2)
+        }.frame(width: side, height: side).offset(x: desktop ? 9 : 7, y: desktop ? 4 : 2)
         VStack(spacing: 0, alignment: .leading) {
-            Text(title).font(.body).fontWeight("medium").lineLimit(1)
+            Text(title).font(.body).fontWeight(desktop ? "semibold" : "medium").lineLimit(1)
             Spacer()
-            Text(status).font(size: 12).lineLimit(2)
-        }.padding(leading: 65, top: 9, bottom: 9, trailing: 45).frame(minHeight: 54).fillWidth()
+            Text(status).font(size: desktop ? 13 : 12).color(desktop ? "secondary" : "text").lineLimit(2)
+        }.padding(leading: desktop ? 60 : 65, top: desktop ? 7 : 9, bottom: desktop ? 7 : 9, trailing: 45).frame(minHeight: tall).fillWidth()
         HStack(spacing: 0) {
             Spacer()
             if pending {
@@ -1015,8 +1030,8 @@ component InviteLinkRow(id, url, title, status, expires = nil, start = 0, expire
                 MoreActionsButton(size: 25, ink: "grayIcon").accessibility(l10n("VoiceOver.Common.More"))
                     .id("more:" + id).onTap { emit("linkMenu", url) }
             }
-        }.padding(trailing: 15).frame(height: 25).fillWidth().offset(y: 15)
-    }.frame(minHeight: 54).fillWidth().pressScale(1.03).pressOpacity(1).cornerRadius(10, curve: "continuous").id(id)
+        }.padding(trailing: desktop ? 2 : 15).frame(height: desktop ? 42 : 25).fillWidth().offset(y: desktop ? 5 : 15)
+    }.frame(minHeight: tall).fillWidth().pressScale(desktop ? 1 : 1.03).pressOpacity(1).cornerRadius(10, curve: "continuous").id(id)
         .onTap { emit("linkOpen", url, id) }.onMenu { emit("linkMenu", url) }.accessibility(title, value: status).busy(pending)
 }
 component Overlay(hover = "", highlight = "", animated = false, enabled = true) {
@@ -1082,21 +1097,23 @@ component InputError(text) {
     Text(text).font(.body).color(.red).padding(leading: headerInset, top: 2, bottom: 2, trailing: infoInset).transition(.fade)
 }
 component ErrorLabel(text, shown = true) {
-    HStack(spacing: 0) { if text != "" { Text(text).font(.body).color("#ff3b30").lineLimit(1).padding(leading: 2, trailing: 2) } }.justify(.center).pixelCenter("round").fillWidth().frame(height: 16).opacity(shown ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
+    HStack(spacing: 0) { if text != "" { Text(text).font(.body).color(authLayout == 1 ? "secondary" : "#ff3b30").lineLimit(1).padding(leading: 2, trailing: 2) } }.justify(authLayout == 1 ? .start : .center).pixelCenter("round").fillWidth().frame(height: 16).opacity(shown ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
 }
+let themePreviewHeight = 55
+let similarChannelsLayout = 0
 component ThemeCard(id, title, image, selected = false, loading = false, platform = false, isNew = false) {
     VStack(spacing: 0, alignment: .center) {
         ZStack(alignment: .topTrailing) {
             ZStack {
                 if loading { Spinner().color(.grayIcon).padding(leading: 1, top: 1) }
-                slot preview { Image(image).frame(width: 78, height: 53) }
-            }.frame(width: 80, height: 55).background(platform ? "card" : "surface").cornerRadius(10, curve: "continuous").border(selected ? "accentSelect" : "separator", selected ? 2 : 1)
+                slot preview { Image(image).frame(width: 78, height: themePreviewHeight - 2) }
+            }.frame(width: 80, height: themePreviewHeight).background(platform ? "card" : "surface").cornerRadius(10, curve: "continuous").border(selected ? "accentSelect" : "separator", selected ? 2 : 1)
                 .pressOpacity(1).onTap { emit("open", id) }.onMenu { emit("menu", id) }.accessibility(title, role: "radioButton", value: selected).id(id)
             if isNew { Image("icon.newBadge").padding(top: 4, trailing: 4) }
         }
         Spacer()
         Text(title).font(size: 12, weight: selected ? "medium" : "regular").color(selected ? "accent" : "text").lineLimit(1).textAlign(.center).frame(minWidth: 80, maxWidth: 120)
-    }.padding(leading: 10).frame(height: 74).id("theme." + id)
+    }.padding(leading: 10).frame(height: themePreviewHeight + 19).id("theme." + id)
 }
 component ThemeStrip(themes, selected) {
     VStack(spacing: 0) {
@@ -1257,11 +1274,38 @@ component MenuRowGlyph(name, ink, playback = nil, hot = false, size = 18, enable
         .onChange(of: hot) { if newValue && menuIconPlays(name, playback) { emit("enterMenuRow", playback.row) } }
         .onDisappear { if (playback.play ?? 0) > 0 { emit("leaveMenuRow", playback.row, playback.play) } }
 }
+component MenuNameMark(mark, pick, enabled) {
+    if mark != nil {
+        Spacer().frame(width: 2)
+        if mark.frameId != nil {
+            PeerNameBadge(badge: mark, id: "menu-status-" + pick).opacity(enabled ? 1 : 0.6).accessibility(role: "none").disabled(true)
+        } else {
+            Media(mark.source).frame(width: mark.width, height: mark.height).opacity(enabled ? 1 : 0.6)
+                .accessibility(role: "none").disabled(true)
+        }
+    }
+}
+component MenuReader(photo, title, date = "", reacted = false, enabled = true, size = 30) {
+    Image(photo).frame(width: size, height: size).accessibility(role: "none")
+    Spacer().frame(width: menuIconGap)
+    VStack(spacing: 1, alignment: .leading) {
+        HStack(spacing: 0) {
+            Text(title).font(.body).color(enabled ? "text" : "secondary@0.75").lineLimit(1)
+            content
+        }
+        if date != "" { Text(date).font(size: 12).color("secondary").lineLimit(1) }
+    }
+}
 component MenuRow(title, icon = "", key = "", checked = false, submenu = false, destructive = false, enabled = true, iconSpace = false, selected = false, pick = -1, lottie = "", hot = false, spans = nil, wrap = 0, badge = "", badgeSpace = false, nameMark = nil, lock = "", lockWidth = 9, checkImage = "icon.menuSelected", drawable = nil, custom = nil, height = 26, accessory = nil, extra = 0, loading = "", afterName = nil, reserve = nil, arrowSpace = false, hoverText = "", hoverLottie = "", textTop = 2, spansTop = 2, ink = "text@0.85", iconInk = "text@0.85", detail = "", detailInk = "secondary", sliderPreset = nil, folderMark = nil, inert = false, iconPlay = nil) {
     let simple = drawable == nil && custom == nil && detail == "" && (spans == nil || !contains(title, "\n")) && wrap == 0 && (!checked || checkImage == "icon.menuSelected") && badge == "" && !badgeSpace && nameMark == nil && lock == "" && accessory == nil && extra == 0 && loading == "" && afterName == nil && reserve == nil && hoverText == "" && hoverLottie == ""
     let plain = simple ? ["folderMark": folderMark, "sliderPreset": sliderPreset, "animation": lottie, "template": contains(iconPlay.templates ?? [], lottie), "image": icon, "column": iconSpace, "submenu": submenu, "arrowSpace": arrowSpace, "shortcut": keyLabel(key), "destructive": destructive, "ink": ink, "iconInk": iconInk, "checked": checked, "spans": spans] : nil
     MenuRowFrame(title: title, pick: pick, plain: plain, enabled: enabled && !inert, selected: selected, height: height, wrap: detail != "" ? max(wrap, 1) : wrap, value: hoverLottie == "" && hoverText != "" ? hoverText : checked || lottie == "menu_check_selected" ? l10n("VoiceOver.Common.Checked") : (nameMark.label ?? "")) {
-        if drawable != nil {
+        let reader = drawable.size != nil
+        if reader {
+            MenuReader(photo: drawable.avatar, title: title, date: hoverText, reacted: hoverLottie == "menu_reactions", enabled: enabled, size: drawable.size) {
+                MenuNameMark(mark: nameMark, pick: pick, enabled: enabled)
+            }
+        } else if drawable != nil {
             if drawable.avatar != nil {
                 MenuAvatars(images: [drawable.avatar])
             } else if drawable.gradient != nil {
@@ -1277,20 +1321,12 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
             }
             Spacer().frame(width: menuIconGap)
         } else if lottie != "" { MenuRowGlyph(name: lottie, ink: enabled ? (destructive ? "red" : iconInk) : "secondary@0.75", playback: iconPlay, hot: hot, enabled: enabled) Spacer().frame(width: menuIconGap) } else if icon != "" { Image(icon).frame(width: 18, height: 18).contentMode("stretch").opacity(enabled ? 1 : 0.4) Spacer().frame(width: menuIconGap) } else if iconSpace { Spacer().frame(width: 18 + menuIconGap) }
-        if loading == "" && (reserve != nil || hoverText != "") {
+        if !reader && loading == "" && (reserve != nil || hoverText != "") {
             ZStack(alignment: .leading) {
                 if reserve != nil { MenuReserve(reserve: reserve) }
                 HStack(spacing: 0) {
                     Text(title).font(.body).color(enabled ? (destructive ? "red" : ink) : "secondary@0.75").lineLimit(1).smoothFonts().padding(top: 2)
-                    if nameMark != nil {
-                        Spacer().frame(width: 2)
-                        if nameMark.frameId != nil {
-                            PeerNameBadge(badge: nameMark, id: "menu-status-" + pick).opacity(enabled ? 1 : 0.6).accessibility(role: "none").disabled(true)
-                        } else {
-                            Media(nameMark.source).frame(width: nameMark.width, height: nameMark.height).opacity(enabled ? 1 : 0.6)
-                                .accessibility(role: "none").disabled(true)
-                        }
-                    }
+                    MenuNameMark(mark: nameMark, pick: pick, enabled: enabled)
                     if afterName != nil {
                         Spacer().frame(width: 2)
                         Image(afterName.image).frame(width: afterName.width, height: afterName.height).accessibility(role: "none")
@@ -1310,17 +1346,9 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
                     }.frame(height: height).cornerRadius(7).clip()
                 }
             }
-        } else {
+        } else if !reader {
             if custom != nil { Media(custom.source).frame(width: custom.width, height: custom.height) } else if detail != "" { Text(spans: [["text": title + "\n"], ["text": detail, "color": enabled ? detailInk : "secondary@0.75"]]).font(.body).color(enabled ? (destructive ? "red" : ink) : "secondary@0.75").lineLimit(2).padding(top: spansTop) } else if spans != nil && (wrap == 0 || contains(title, "\n")) { Text(spans: spans).font(.body).color(enabled ? (destructive ? "red" : ink) : "secondary@0.75").lineLimit(contains(title, "\n") ? 2 : 1).padding(top: spansTop) } else if wrap > 0 { Text(spans: spans ?? [["text": title]]).font(.body).color(enabled ? (destructive ? "red" : ink) : "secondary@0.75").smoothFonts().frame(maxWidth: wrap - 28).padding(top: 4, bottom: 2) } else { Text(title).font(.body).color(enabled ? (destructive ? "red" : ink) : "secondary@0.75").lineLimit(1).smoothFonts().padding(top: textTop) }
-            if nameMark != nil {
-                Spacer().frame(width: 2)
-                if nameMark.frameId != nil {
-                    PeerNameBadge(badge: nameMark, id: "menu-status-" + pick).opacity(enabled ? 1 : 0.6).accessibility(role: "none").disabled(true)
-                } else {
-                    Media(nameMark.source).frame(width: nameMark.width, height: nameMark.height).opacity(enabled ? 1 : 0.6)
-                        .accessibility(role: "none").disabled(true)
-                }
-            }
+            MenuNameMark(mark: nameMark, pick: pick, enabled: enabled)
             if afterName != nil {
                 Spacer().frame(width: 2)
                 Image(afterName.image).frame(width: afterName.width, height: afterName.height).accessibility(role: "none")
@@ -1343,11 +1371,11 @@ component MenuRow(title, icon = "", key = "", checked = false, submenu = false, 
                     MenuAvatars(images: accessory.avatars, color: accessory.color ?? "grayIcon@0.14").transition(.fade).animation(duration: 0.2, curve: "easeOut")
                 }
             } else if accessory.image != nil {
-                Image(accessory.image).frame(width: accessory.width, height: accessory.height).opacity(hoverText != "" && hot ? 0 : 1).animation(.spring)
+                Image(accessory.image).frame(width: accessory.width, height: accessory.height).opacity(hoverText != "" && hot && !reader ? 0 : 1).animation(.spring)
             } else if accessory.spinner != nil {
                 Spinner().color(accessory.color).frame(width: accessory.width, height: accessory.height)
             } else {
-                Media(accessory.source).frame(width: accessory.width, height: accessory.height).opacity(hoverText != "" && hot ? 0 : 1).animation(.spring)
+                Media(accessory.source).frame(width: accessory.width, height: accessory.height).opacity(hoverText != "" && hot && !reader ? 0 : 1).animation(.spring)
             }
             if (accessory.gap ?? 0) > 0 { Spacer().frame(width: accessory.gap) }
         }
@@ -1500,17 +1528,22 @@ component MenuReserve(reserve) {
         }
     }.opacity(0).accessibility(role: "none")
 }
+func menuReadersWidth(n) = n > 0 ? n * (menuReadersStep + 1) + menuReadersPhoto - menuReadersStep - 1 : 0
 component MenuAvatars(images, color = "grayIcon@0.14") {
     let total = count(images)
+    let size = menuReadersPhoto
+    let y = size / 2
+    let r = y + max(1, (size - menuReadersStep) / 4)
+    let x = y - menuReadersStep - r
     ZStack(alignment: .topLeading) {
         for name, i in images key i {
-            SideCutout(path: "M0 0H18V18H0Z M3 9C3 3.47715 -1.47715 -1 -7 -1C-12.52285 -1 -17 3.47715 -17 9C-17 14.52285 -12.52285 19 -7 19C-1.47715 19 3 14.52285 3 9Z", width: 18, height: 18, cuts: i < total - 1) {
-                Circle().background(color).frame(width: 18, height: 18)
-                if name != "" { Image(name).contentMode("stretch").frame(width: 18, height: 18) }
+            SideCutout(path: "M0 0H\(size)V\(size)H0Z M\(x) \(y)A\(r) \(r) 0 1 0 \(x + 2 * r) \(y)A\(r) \(r) 0 1 0 \(x) \(y)Z", width: size, height: size, cuts: i < total - 1) {
+                Circle().background(color).frame(width: size, height: size)
+                if name != "" { Image(name).contentMode("stretch").frame(width: size, height: size) }
             }
-                .offset(x: (total - 1 - i) * 16, y: 0)
+                .offset(x: (total - 1 - i) * menuReadersStep, y: 0)
         }
-    }.frame(width: total > 0 ? total * 17 + 1 : 0, height: 18).accessibility(role: "none")
+    }.frame(width: menuReadersWidth(total), height: size).accessibility(role: "none")
 }
 component MenuPeerRow(title, avatar, status = "", ring = false, lock = false, enabled = true, selected = false, pick = -1, lockImage = "") {
     Button {
@@ -2497,8 +2530,8 @@ let labelRoleStyles = [
     "noteMedium": ["font": 12, "weight": "medium", "ink": "text"],
     "emojiSmall": ["font": 16, "ink": "text"],
     "emojiLarge": ["font": 30, "ink": "text"],
-    "authInfo": ["font": 13.5, "ink": "secondary"],
-    "authAction": ["font": 13.5, "weight": "medium", "ink": "accent"],
+    "authInfo": ["font": authLayout == 1 ? 13 : 13.5, "ink": "secondary"],
+    "authAction": ["font": authLayout == 1 ? 13 : 13.5, "weight": authLayout == 1 ? "regular" : "medium", "ink": "accent"],
     "authCode": ["font": 25, "weight": "medium", "ink": "text"],
     "displayBold": ["font": 20, "weight": "bold", "ink": "text"],
     "displaySemibold": ["font": 20, "weight": "semibold", "ink": "text"],
@@ -2707,6 +2740,7 @@ component RoundCheckbox(selected) {
     }.frame(width: 17, height: 17).animation(duration: 0.2, curve: "easeOut").accessibility(role: "none")
 }
 component Picture(name) { Image(name) }
+let suggestionsLayout = 0
 let avatarLooks = [
     "chatList:saved": ["icon": "Icon_SearchSaved:white", "inset": 20], "chatList:replies": ["icon": "Icon_RepliesChat", "inset": 22],
     "chatList:myNotes": ["icon": "Icon_MyNotes:white", "inset": 5, "half": true], "chatList:hiddenAuthor": ["icon": "Icon_AuthorHidden:white", "inset": 5, "half": true],

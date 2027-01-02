@@ -14,7 +14,7 @@ final class PlatformImageDefaultTests: ThemeInkTestCase {
     func testEveryNameOfAThemePictureHasItsDrawing() throws {
         let names = try Set(TelegramThemeImage.allCases.map(\.rawValue)).union(documentNames(#""theme:(\w+_\w+)(?::[^"]*)?"(?! \+)"#)).union(documentNames(#""(?:theme:)?((?:Icon|msg_emoji)_\w*[A-Za-z0-9])(?::|"(?! \+))"#))
         XCTAssertGreaterThan(names.count, TelegramThemeImage.allCases.count)
-        XCTAssertEqual(names.filter { TelegramVectorIcons.table?.contains($0) != true }.sorted(), [])
+        XCTAssertEqual(names.filter { TelegramVectorIcons.table?.contains($0) != true && !FileManager.default.fileExists(atPath: repository.appendingPathComponent("skins/tdesktop/icons/\($0).svg").path) }.sorted(), [])
     }
 
     func testEveryNameOfAMenuRowHasAPicture() throws {

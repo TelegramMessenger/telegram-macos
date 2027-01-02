@@ -37,6 +37,7 @@ extension PlatformFormulaDrawing {
                 context.setLineWidth(thickness)
                 context.setLineCap(round ? .round : .butt)
                 context.strokePath()
+            case .foreign: break
             }
             context.restoreGState()
         }

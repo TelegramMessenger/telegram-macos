@@ -3,7 +3,8 @@ import RichTextEditorCore
 
 @available(macOS 12, *)
 public final class DocumentCanvasSession: DocumentEditor {
-    let view: LoomView
+    private let page: LoomApplicationPage
+    var view: LoomChromePage { page.platformView as! LoomChromePage }
     private var projectedViewport = CGRect.null
 
     var bounds: NSRect { view.bounds }
@@ -53,19 +54,19 @@ public final class DocumentCanvasSession: DocumentEditor {
     private var _spoilerOverlay: LoomPresentationHost?
     var spoilerOverlay: LoomPresentationHost {
         if let _spoilerOverlay { return _spoilerOverlay }
-        let overlay = makeOverlay()
+        let overlay = LoomPresentationHost(frame: bounds)
         view.addSubview(overlay, positioned: _mediaBlockHost == nil ? .above : .below, relativeTo: _mediaBlockHost)
         _spoilerOverlay = overlay
         return overlay
     }
 
     var mediaBlockViews: [String: HostedMediaBlock] = [:]
-    var mediaBlockViewProvider: (_ kind: String, _ mediaID: String, _ spoiler: Bool, _ width: CGFloat) -> HostedMediaBlock? = { _, _, _, _ in nil }
-    var mediaBlockViewResize: ((HostedMediaBlock, CGFloat, CGFloat) -> Bool)?
-    var mediaBlockViewWillRemove: ((HostedMediaBlock) -> Void)?
-    var mediaGroupTileProvider: (_ mediaID: String, _ spoiler: Bool, _ size: CGSize) -> HostedMediaBlock? = { _, _, _ in nil }
+    var mediaBlockViewProvider: (_ kind: String, _ mediaID: String, _ spoiler: Bool, _ width: CGFloat) -> LoomHost? = { _, _, _, _ in nil }
+    var mediaBlockViewResize: ((LoomHost, CGFloat, CGFloat) -> Bool)?
+    var mediaBlockViewWillRemove: ((LoomHost) -> Void)?
+    var mediaGroupTileProvider: (_ mediaID: String, _ spoiler: Bool, _ size: CGSize) -> LoomHost? = { _, _, _ in nil }
     var mediaGroupSliderIndex: ((LoomHost) -> Int?)?
-    var mediaGroupSliderUpdateProvider: ((_ mediaIDs: [String], _ spoilers: [Bool], _ width: CGFloat, _ current: HostedMediaBlock?) -> HostedMediaBlock?)?
+    var mediaGroupSliderUpdateProvider: ((_ mediaIDs: [String], _ spoilers: [Bool], _ width: CGFloat, _ current: LoomHost?) -> LoomHost?)?
     var mediaControlsProvider: ((MediaControlsContext) -> HostedMediaControls?)? { didSet { needsLayout = true } }
     public var contextMenuRequested: ((_ location: NSPoint, _ media: EditorMediaContext?, _ hasSelection: Bool, _ event: PlatformInputEvent) -> Bool)?
     public var menuPresenter: ((RichTextEditorMenuRequest) -> Void)?
@@ -74,8 +75,8 @@ public final class DocumentCanvasSession: DocumentEditor {
     var mediaControlsViews: [String: HostedMediaControls] = [:]
     var mediaBlockCullMargin: CGFloat = 50
     private(set) var mediaSelectionSurface: CanvasMediaSelectionSurface?
-    private var _mediaBlockHost: LoomView? { mediaSelectionSurface?.view }
-    var mediaBlockHost: LoomView { ensureMediaSelectionSurface().view }
+    private var _mediaBlockHost: (any LoomPageView)? { mediaSelectionSurface?.view }
+    var mediaBlockHost: any LoomPageView { ensureMediaSelectionSurface().view }
 
     func ensureMediaSelectionSurface() -> CanvasMediaSelectionSurface {
         if let mediaSelectionSurface { return mediaSelectionSurface }
@@ -95,10 +96,6 @@ public final class DocumentCanvasSession: DocumentEditor {
         return surface
     }
 
-    private func makeOverlay() -> LoomPresentationHost {
-        LoomPresentationHost(frame: bounds)
-    }
-
     private var lastReportedContentHeight: CGFloat = -1
 
     let tableControls = DocumentInk<DocumentTableControls>()
@@ -110,7 +107,7 @@ public final class DocumentCanvasSession: DocumentEditor {
     }
 
     func horizontallyScrollableTable(at point: CGPoint) -> TableBlockBox? {
-        return boxes.compactMap { $0 as? TableBlockBox }.first { $0.frame.contains(point) && $0.maxScrollX > 0 }
+        return boxes.lazy.compactMap { $0 as? TableBlockBox }.first { $0.frame.contains(point) && $0.maxScrollX > 0 }
     }
 
     public func handleKey(_ event: LoomPlatformEvent) -> Bool {
@@ -147,9 +144,6 @@ public final class DocumentCanvasSession: DocumentEditor {
                        marks: DocumentInk<DocumentDecorations>(), hints: DocumentInk<DocumentDecorations>())
     var decoratedBoxes: [CanvasBlock] = []
 
-    public var onCodeCopied: (() -> Void)?
-    public var onCodeHeaderClicked: (() -> Void)?
-
     private(set) var scrolledRect: CGRect? {
         didSet {
             guard scrolledRect != oldValue else { return }
@@ -162,10 +156,9 @@ public final class DocumentCanvasSession: DocumentEditor {
     var visibleRect: CGRect { scrolledRect ?? (view.visibleRect.isEmpty ? bounds : view.visibleRect) }
 
     override init(mapper: AttributedStringMapper = AttributedStringMapper()) {
-        view = LoomView(document: Self.canvasDocument, trust: .app, usesContextInk: true)
+        page = LoomApplicationPage(id: "rich.editor.canvas", document: Self.canvasDocument, context: .init(theme: .light, localize: { $0 }), initialState: [:], frame: .zero, trust: .app, usesContextInk: true)
         super.init(mapper: mapper)
-        view.backgroundToken = "clear"
-        view.usesAppKitAccessibility = true
+        (view.backgroundToken, view.usesAppKitAccessibility) = ("clear", true)
         view.documentTextInput = self
         view.onKeyboardFocus = { [weak self] focused in self?.focusChanged(focused) }
         view.onHostLayout = { [weak self] in self?.layout() }
@@ -187,8 +180,8 @@ public final class DocumentCanvasSession: DocumentEditor {
     }
 
     deinit {
-        for hosted in mediaBlockViews.values { mediaBlockViewWillRemove?(hosted) }
-        for hosted in mediaGroupTileViews.values { mediaBlockViewWillRemove?(hosted) }
+        for hosted in mediaBlockViews.values { mediaBlockViewWillRemove?(hosted.view) }
+        for hosted in mediaGroupTileViews.values { mediaBlockViewWillRemove?(hosted.view) }
         for hosted in mediaControlsViews.values { hosted.view.removeFromSuperview() }
         caretTimer?.invalidate()
     }
@@ -261,7 +254,7 @@ public final class DocumentCanvasSession: DocumentEditor {
             refreshDocumentTheme()
             prepareDecorations(in: viewport)
             var paint = [decorations.quotes.paint, decorations.code.paint]
-            if selFrom != selTo {
+            if hasSelection {
                 let focused = window?.focusTarget === view
                 let color = focused ? editorAppearance.selectionFocused : editorAppearance.selectionUnfocused
                 let rectangles = selectionRects(globalFrom: selFrom, globalTo: selTo).filter { $0.intersects(viewport) }

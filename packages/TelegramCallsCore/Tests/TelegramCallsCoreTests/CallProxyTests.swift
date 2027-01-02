@@ -10,10 +10,9 @@ final class CallProxyTests: XCTestCase {
         private let answer: SystemProxyResolution?
         init(_ answer: SystemProxyResolution?) { self.answer = answer }
 
-        func currentSettings() -> SystemProxySettings { SystemProxySettings() }
-        func resolve(for url: URL) -> SystemProxyResolution {
+        func resolve(for url: URL, completion: @escaping @Sendable (SystemProxyResolution) -> Void) {
             XCTAssertNotNil(answer, "the system was asked for nothing")
-            return answer ?? .unavailable
+            completion(answer ?? .unavailable)
         }
         func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation {
             queue.async { handler(PlatformNetworkPath(isConnected: true, isMetered: false)) }

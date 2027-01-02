@@ -19,26 +19,25 @@ public struct EditorEmojiFrame {
 
 @available(macOS 12, *)
 public final class RichTextEditorView {
+    public static var localize: (_ key: String, _ fallback: String) -> String = { _, fallback in fallback }
     private static let viewportDocument = RichEditorLoom.requiredDocument("rich.editor.viewport")
 
     private let page: LoomApplicationPage
-    public let view: LoomView
+    public var view: any LoomPageView { page.platformView }
     public let canvas = DocumentCanvasSession()
     private var hostedTopClip: CGFloat = 0
     private var previousMaskBounds: Bool?
     private var viewport: Value = .null
 
     public init(frame: NSRect = .zero) {
-        page = LoomApplicationPage(id: nil, document: Self.viewportDocument, context: .init(theme: .light, localize: { $0 }),
-                                   initialState: [:], frame: frame, trust: .app, mountsPlatformView: false)
-        view = page.view
+        page = LoomApplicationPage(id: "rich.editor.viewport", document: Self.viewportDocument, context: .init(theme: .light, localize: { $0 }),
+                                   initialState: [:], frame: frame, trust: .app)
         page.startSources()
         view.backgroundToken = Self.viewportDocument.meta["background"]?.asString ?? "clear"
         view.acceptsFocus = false
         view.usesAppKitAccessibility = true
-        view.hostedViewsFollowScroll = true
         view.media = { [weak self] element, _ in
-            element.style.image == "rich.editor.canvas" ? self.map { ViewportControl($0.canvas.view) } : nil
+            element.image == "rich.editor.canvas" ? self.map { ViewportControl($0.canvas.view) } : nil
         }
         view.onHostLayout = { [weak self] in self?.layoutViewport() }
         view.onFrameSizeChange = { [weak self] _, _ in self?.view.needsLayout = true }
@@ -141,29 +140,23 @@ public final class RichTextEditorView {
         canvas.insertMediaBlock(kind: k, mediaID: mediaID)
     }
     public func registerMediaBlockViewProvider(_ provider: @escaping (_ kind: String, _ mediaID: String, _ spoiler: Bool, _ width: CGFloat) -> LoomHost?) {
-        canvas.mediaBlockViewProvider = { kind, mediaID, spoiler, width in
-            provider(kind, mediaID, spoiler, width).map { HostedMediaBlock(view: $0) }
-        }
+        canvas.mediaBlockViewProvider = provider
     }
     public func registerMediaBlockViewResize(_ resize: @escaping (_ view: LoomHost, _ width: CGFloat, _ maxHeight: CGFloat) -> Bool) {
-        canvas.mediaBlockViewResize = { hosted, width, maxHeight in resize(hosted.view, width, maxHeight) }
+        canvas.mediaBlockViewResize = resize
     }
-    public func registerMediaBlockViewTeardown(_ teardown: @escaping (LoomHost) -> Void) { canvas.mediaBlockViewWillRemove = { teardown($0.view) } }
+    public func registerMediaBlockViewTeardown(_ teardown: @escaping (LoomHost) -> Void) { canvas.mediaBlockViewWillRemove = teardown }
 
     public func insertMediaGroup(kind: String, mediaIDs: [String]) {
         guard let k = MediaGroupKind(rawValue: kind) else { return }
         canvas.insertMediaGroup(kind: k, mediaIDs: mediaIDs)
     }
     public func registerMediaGroupTileProvider(_ provider: @escaping (_ mediaID: String, _ spoiler: Bool, _ size: CGSize) -> LoomHost?) {
-        canvas.mediaGroupTileProvider = { mediaID, spoiler, size in
-            provider(mediaID, spoiler, size).map { HostedMediaBlock(view: $0) }
-        }
+        canvas.mediaGroupTileProvider = provider
     }
     public func registerMediaGroupSliderIndex(_ index: @escaping (LoomHost) -> Int?) { canvas.mediaGroupSliderIndex = index }
     public func registerMediaGroupSliderProvider(_ provider: @escaping (_ mediaIDs: [String], _ spoilers: [Bool], _ width: CGFloat, _ view: LoomHost?) -> LoomHost?) {
-        canvas.mediaGroupSliderUpdateProvider = { ids, spoilers, width, current in
-            provider(ids, spoilers, width, current?.view).map { view in current.flatMap { $0.view === view ? $0 : nil } ?? HostedMediaBlock(view: view) }
-        }
+        canvas.mediaGroupSliderUpdateProvider = provider
     }
     public func registerMediaControlsProvider(_ provider: @escaping (MediaControlsContext) -> (view: LoomHost, owner: AnyObject)?) {
         canvas.mediaControlsProvider = { context in provider(context).map { HostedMediaControls(view: $0.view, context: context, owner: $0.owner) } }
@@ -187,7 +180,7 @@ public final class RichTextEditorView {
     public func isMediaSpoiler(blockID: String, tileIndex: Int?) -> Bool { canvas.isMediaSpoiler(blockID: BlockID(blockID), tileIndex: tileIndex) }
     public func setMediaSpoiler(blockID: String, tileIndex: Int?, spoiler: Bool) { canvas.setMediaSpoiler(blockID: BlockID(blockID), tileIndex: tileIndex, spoiler: spoiler) }
 
-    public func selectAll() { canvas.selectedGlobalRange = (0, canvas.documentSizeValue) }
+    public func selectAll() { canvas.selectedGlobalRange = (0, canvas.documentSize) }
 
     public func makeEditorFirstResponder() { _ = view.window?.makeFirstResponder(canvas.view) }
 

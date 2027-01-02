@@ -8,7 +8,7 @@ func headerAction(pack, mode, premium, ignorePremium) = pack.packId == "" || mod
 
 func panelWidth(measured) = max(300, measured ?? 350)
 func panelHeight(measured) = max(200, measured ?? 300)
-func gridInset(popup) = popup ? 0 : 20
+func gridInset(popup) = popup ? 0 : emojiGridInset * 2
 func packGap() = 10
 func gridColumns(width, inset, cellWidth) = max(1, floor(max(300, width - inset) / cellWidth))
 func gridCellWidth(width, inset, cellWidth) = max(cellWidth, max(0, width - inset) / gridColumns(width, inset, cellWidth))

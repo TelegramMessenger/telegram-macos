@@ -1,9 +1,15 @@
 use crate::{Bytes, File, Lexer, Object, Stream, budget::Budget, names::GLYPHS};
-use std::{collections::HashMap, rc::Rc};
+use std::{
+    cmp::Reverse,
+    collections::{BinaryHeap, HashMap},
+    rc::Rc,
+};
 
 const MOST_ENTRIES: usize = 1 << 18;
 const MOST_TOKENS: usize = 1 << 20;
 const SHIFT_JIS: u32 = 8;
+const JAPANESE_EUC: u32 = 3;
+const JIS: u32 = 0x208;
 pub(super) const LONG_TEXT: usize = 1024;
 
 struct Part {
@@ -28,13 +34,80 @@ struct TextPart {
     units: Box<[u16]>,
 }
 
+#[derive(Clone, Copy)]
+struct Span {
+    low: i64,
+    high: i64,
+    index: usize,
+}
+
+fn index_ranges(ranges: impl Iterator<Item = (usize, i64, i64)>) -> Vec<Span> {
+    let mut items: Vec<(usize, Span)> = ranges
+        .filter_map(|(index, low, high)| (low <= high).then_some(Span { low, high, index }))
+        .enumerate()
+        .collect();
+    if items.len() <= 1 {
+        return items.into_iter().map(|(_, span)| span).collect();
+    }
+    items.sort_unstable_by_key(|(_, span)| (span.low, span.high));
+    if items.windows(2).all(|pair| pair[0].1.high < pair[1].1.low) {
+        return items.into_iter().map(|(_, span)| span).collect();
+    }
+    let mut events = Vec::with_capacity(items.len() * 2);
+    for &(rank, span) in &items {
+        events.push((i128::from(span.low), rank, span.index, true));
+        events.push((i128::from(span.high) + 1, rank, span.index, false));
+    }
+    events.sort_unstable_by_key(|&(pos, ..)| pos);
+    let mut active = vec![false; items.len()];
+    let mut heap = BinaryHeap::new();
+    let mut merged: Vec<Span> = Vec::new();
+    let mut at = 0;
+    while at < events.len() {
+        let pos = events[at].0;
+        while at < events.len() && events[at].0 == pos {
+            let (_, rank, index, is_open) = events[at];
+            active[rank] = is_open;
+            if is_open {
+                heap.push(Reverse((rank, index)));
+            }
+            at += 1;
+        }
+        while let Some(&Reverse((rank, _))) = heap.peek() {
+            if active[rank] {
+                break;
+            }
+            heap.pop();
+        }
+        if let (Some(&Reverse((_, index))), Some(&(next, ..))) = (heap.peek(), events.get(at)) {
+            let (low, high) = (pos as i64, (next - 1) as i64);
+            if let Some(last) = merged.last_mut()
+                && last.index == index
+                && i128::from(last.high) + 1 == pos
+            {
+                last.high = high;
+            } else {
+                merged.push(Span { low, high, index });
+            }
+        }
+    }
+    merged
+}
+
+fn find_span(spans: &[Span], code: i64) -> Option<usize> {
+    let i = spans.partition_point(|span| span.high < code);
+    spans.get(i).filter(|span| span.low <= code).map(|span| span.index)
+}
+
 #[derive(Default)]
 pub struct CharacterMap {
     spaces: Vec<Part>,
     parts: Vec<Part>,
+    part_index: [Vec<Span>; 4],
     codes: HashMap<i64, i64>,
     texts: HashMap<i64, Rc<str>>,
     text_parts: Vec<TextPart>,
+    text_index: Vec<Span>,
     encoding: Option<u32>,
     pub is_vertical: bool,
     pub is_identity: bool,
@@ -51,7 +124,7 @@ fn number(value: &Object<'_>) -> Option<i64> {
 
 fn units(value: &Object<'_>) -> Option<Box<[u16]>> {
     if let Some(name) = value.name() {
-        return Some(GLYPHS.scalar(name)?.encode_utf16(&mut [0; 2]).to_vec().into_boxed_slice());
+        return Some(GLYPHS.text(name)?.encode_utf16().collect());
     }
     match value.string()? {
         [byte] => Some(Box::new([u16::from(*byte)])),
@@ -63,20 +136,34 @@ impl CharacterMap {
     pub fn named(name: &str) -> Self {
         let is_identity = name.starts_with("Identity");
         let is_unicode = name.contains("UCS2") || name.contains("UTF16");
-        let choices = [("RKSJ", SHIFT_JIS), ("GB", 0x8000_0632), ("B5", 0x8000_0a03), ("KSC", 0x8000_0422), ("EUC", 3)];
+        let choices = [
+            ("RKSJ", SHIFT_JIS),
+            ("CNS-EUC", 0x8000_0931),
+            ("GB", 0x8000_0632),
+            ("B5", 0x8000_0a03),
+            ("KSC", 0x8000_0422),
+            ("EUC", JAPANESE_EUC),
+        ];
+        let plain = name.trim_end_matches(['H', 'V']).trim_end_matches('-');
+        let is_jis = matches!(plain, "" | "78" | "Add" | "Ext" | "NWP") && name.ends_with(['H', 'V']);
+        let encoding = choices.into_iter().find(|(part, _)| name.contains(part)).map(|(_, raw)| raw);
         Self {
             is_vertical: name.ends_with('V'),
             is_identity,
             is_unicode,
-            is_mixed: !is_identity && !is_unicode,
-            encoding: choices.into_iter().find(|(part, _)| name.contains(part)).map(|(_, raw)| raw),
+            is_mixed: !is_identity && !is_unicode && !is_jis,
+            encoding: encoding.or(is_jis.then_some(JIS)),
             ..Self::default()
         }
     }
 
     pub fn unicode(name: &str) -> Option<Self> {
         let every = TextPart { low: 1, high: 0xffff, units: Box::new([1]) };
-        name.starts_with("Identity").then(|| Self { text_parts: vec![every], ..Self::default() })
+        name.starts_with("Identity").then(|| Self {
+            text_parts: vec![every],
+            text_index: vec![Span { low: 1, high: 0xffff, index: 0 }],
+            ..Self::default()
+        })
     }
 
     pub fn read<'a>(stream: &Stream<'a>, file: &mut File<'a>) -> Option<Self> {
@@ -100,6 +187,7 @@ impl CharacterMap {
     }
 
     fn parse(&mut self, bytes: Bytes<'_>, budget: &mut Budget<'_>) {
+        let (parts_len, text_parts_len) = (self.parts.len(), self.text_parts.len());
         let mut values = Vec::new();
         let mut room = MOST_TOKENS;
         for object in Lexer::from_bytes(bytes, false) {
@@ -161,6 +249,18 @@ impl CharacterMap {
             }
             values.clear();
         }
+        if self.parts.len() != parts_len {
+            let mut by_size: [Vec<(usize, i64, i64)>; 4] = Default::default();
+            for (index, part) in self.parts.iter().enumerate().rev() {
+                if let Some(list) = part.size.checked_sub(1).and_then(|s| by_size.get_mut(s)) {
+                    list.push((index, part.low, part.high));
+                }
+            }
+            self.part_index = by_size.map(|list| index_ranges(list.into_iter()));
+        }
+        if self.text_parts.len() != text_parts_len {
+            self.text_index = index_ranges(self.text_parts.iter().enumerate().map(|(i, p)| (i, p.low, p.high)));
+        }
     }
 
     fn set_text(&mut self, code: i64, value: &Object<'_>) {
@@ -187,6 +287,10 @@ impl CharacterMap {
         self.spaces.len()
     }
 
+    pub fn has_encoding(&self) -> bool {
+        self.encoding.is_some()
+    }
+
     pub fn cost(&self) -> usize {
         self.parts.len() + self.text_parts.len() + 256
     }
@@ -203,8 +307,9 @@ impl CharacterMap {
         let first = *bytes.first()?;
         let mut size = 2;
         if self.spaces.is_empty() {
-            let kana = self.encoding == Some(SHIFT_JIS) && (0xa1..=0xdf).contains(&first);
-            if self.is_mixed && (first < 0x81 || kana) {
+            let single = self.encoding == Some(SHIFT_JIS) && (0xa0..=0xdf).contains(&first)
+                || first >= 0xfd && self.encoding == Some(SHIFT_JIS);
+            if self.is_mixed && (first < 0x81 || single) {
                 size = 1;
             }
         } else {
@@ -219,6 +324,15 @@ impl CharacterMap {
             size = self.spaces.iter().map(|s| s.size).min().unwrap_or(2);
         }
         size = size.min(bytes.len());
+        if self.is_unicode
+            && self.spaces.is_empty()
+            && let [high @ 0xd8..=0xdb, h, low @ 0xdc..=0xdf, l, ..] = *bytes
+        {
+            let scalar =
+                0x10000 + ((u32::from(high) & 3) << 18 | u32::from(h) << 10 | (u32::from(low) & 3) << 8 | u32::from(l));
+            *at += 4;
+            return Some((i64::from(scalar), 4));
+        }
         *at += size;
         Some((bytes[..size].iter().fold(0, |code, &b| code << 8 | i64::from(b)), size))
     }
@@ -227,7 +341,12 @@ impl CharacterMap {
         if let Some(&start) = self.codes.get(&code) {
             return start;
         }
-        if let Some(part) = self.parts.iter().rfind(|p| p.size == size && p.low <= code && code <= p.high) {
+        if let Some(index) = size
+            .checked_sub(1)
+            .and_then(|s| self.part_index.get(s))
+            .and_then(|spans| find_span(spans, code))
+        {
+            let part = &self.parts[index];
             return part.start + code - part.low;
         }
         if self.is_identity || self.is_unicode { code } else { 0 }
@@ -241,15 +360,20 @@ impl CharacterMap {
         if code < 0 {
             return None;
         }
-        let bytes = (code as u16).to_be_bytes();
-        decode(self.encoding?, &bytes[usize::from(code <= 255)..]).map(Rc::from)
+        let mut bytes = (code as u16).to_be_bytes();
+        let encoding = self.encoding?;
+        if encoding == JIS {
+            bytes = [bytes[0] | 0x80, bytes[1] | 0x80];
+            return decode(JAPANESE_EUC, &bytes).map(Rc::from);
+        }
+        decode(encoding, &bytes[usize::from(code <= 255)..]).map(Rc::from)
     }
 
     pub fn text(&self, code: i64, budget: &mut Budget<'_>) -> Option<Rc<str>> {
         if let Some(text) = self.texts.get(&code) {
             return Some(text.clone());
         }
-        let part = self.text_parts.iter().find(|p| p.low <= code && code <= p.high)?;
+        let part = &self.text_parts[find_span(&self.text_index, code)?];
         if part.units.len() * 3 > LONG_TEXT && !budget.spend(self.text_parts.len() + part.units.len()) {
             return None;
         }
@@ -384,5 +508,65 @@ mod tests {
         map.parse(Bytes::new(&data), &mut budget);
         assert!(!map.is_vertical);
         assert_eq!(budget.left(), PAGE_WORK - (MOST_TOKENS - 2) * 16);
+    }
+
+    #[test]
+    fn indexed_ranges_match_linear_scan_with_overlaps_and_bounds() {
+        let mut ranges = vec![
+            (0, 10, 20),
+            (1, 5, 12),
+            (2, 18, 25),
+            (3, 12, 18),
+            (4, 30, 30),
+            (5, 40, 35),
+            (6, 50, 60),
+            (7, 50, 60),
+            (8, 61, 65),
+            (9, i64::MIN, i64::MIN + 2),
+            (10, i64::MAX - 2, i64::MAX),
+        ];
+        let mut seed = 0x1234_5678_9abc_def0_u64;
+        for i in 11..40 {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let low = ((seed >> 32) % 80) as i64;
+            let span = ((seed >> 16) % 15) as i64;
+            ranges.push((i, low, low + span));
+        }
+        let forward = index_ranges(ranges.iter().copied());
+        let reverse = index_ranges(ranges.iter().rev().copied());
+        for probe in (0..96).chain([i64::MIN, i64::MIN + 2, i64::MIN + 3, i64::MAX - 3, i64::MAX - 2, i64::MAX]) {
+            let expected_first = ranges.iter().find(|&&(_, low, high)| low <= probe && probe <= high).map(|r| r.0);
+            let expected_last = ranges.iter().rfind(|&&(_, low, high)| low <= probe && probe <= high).map(|r| r.0);
+            assert_eq!(find_span(&forward, probe), expected_first, "first {probe}");
+            assert_eq!(find_span(&reverse, probe), expected_last, "last {probe}");
+        }
+        let map = parse(b"<01> <05> 10 <03> <07> 20 <04> <04> 99 endcidrange");
+        assert_eq!(map.character(1, 1), 10);
+        assert_eq!(map.character(3, 1), 20);
+        assert_eq!(map.character(4, 1), 99);
+        assert_eq!(map.character(7, 1), 24);
+        assert_eq!(map.character(8, 1), 0);
+        assert_eq!(map.character(4, 5), 0);
+        let text_map = parse(b"<0001> <0005> <0041> <0003> <0007> <0061> <0006> <0006> <007a> endbfrange");
+        assert_eq!(text(&text_map, 1).as_deref(), Some("A"));
+        assert_eq!(text(&text_map, 3).as_deref(), Some("C"));
+        assert_eq!(text(&text_map, 5).as_deref(), Some("E"));
+        assert_eq!(text(&text_map, 6).as_deref(), Some("d"));
+        assert_eq!(text(&text_map, 8), None);
+    }
+
+    #[test]
+    fn use_cmap_keeps_child_cidrange_and_parent_bfrange_priority() {
+        let mut map = parse(b"<0001> <0005> 100 endcidrange <0001> <0005> <0041> endbfrange");
+        map.parse(
+            Bytes::new(b"<0002> <0004> 200 endcidrange <0002> <0004> <0061> endbfrange"),
+            &mut Budget::new(PAGE_WORK, &|| false),
+        );
+        assert_eq!(map.character(1, 2), 100);
+        assert_eq!(map.character(2, 2), 200);
+        assert_eq!(map.character(5, 2), 104);
+        assert_eq!(text(&map, 1).as_deref(), Some("A"));
+        assert_eq!(text(&map, 2).as_deref(), Some("B"));
+        assert_eq!(text(&map, 5).as_deref(), Some("E"));
     }
 }

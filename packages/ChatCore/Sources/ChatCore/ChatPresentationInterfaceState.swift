@@ -251,46 +251,6 @@ public final class ChatPresentationInterfaceState: Equatable {
             }
         }
     }
-    public struct TranslateState : Equatable {
-        public var canTranslate: Bool
-        public var translate: Bool
-        public var from: String?
-        public var to: String
-        public var paywall: Bool
-        public var tone: TranslationTone = .neutral
-        public var result:[ChatLiveTranslateContext.State.Key : ChatLiveTranslateContext.State.Result]
-        public var translationEligibility: [ChatLiveTranslateContext.State.Key: ChatTranslationSource]
-        public init(canTranslate: Bool, translate: Bool, from: String? = nil, to: String, paywall: Bool, tone: TranslationTone = .neutral, result: [ChatLiveTranslateContext.State.Key : ChatLiveTranslateContext.State.Result], translationEligibility: [ChatLiveTranslateContext.State.Key: ChatTranslationSource] = [:]) {
-            self.canTranslate = canTranslate
-            self.translate = translate
-            self.from = from
-            self.to = to
-            self.paywall = paywall
-            self.tone = tone
-            self.result = result
-            self.translationEligibility = translationEligibility
-        }
-
-        public init(_ state: ChatLiveTranslateContext.State) {
-            self.init(canTranslate: state.canTranslate, translate: state.translate, from: state.from, to: state.to, paywall: state.paywall, tone: state.tone, result: state.result, translationEligibility: state.translationEligibility)
-        }
-
-        public func pinnedTranslationResult(for message: EngineRawMessage, accountPeerId: EnginePeer.Id) -> ChatLiveTranslateContext.State.Result? {
-            guard canTranslate, translate else {
-                return nil
-            }
-            let key = ChatLiveTranslateContext.State.Key(id: message.id, toLang: to)
-            if message.author?.id == accountPeerId || !message.effectivelyIncoming(accountPeerId) {
-                guard translationEligibility[key] == ChatTranslationSource(message) else {
-                    return nil
-                }
-            }
-            if message.attributes.hasTranslationAttribute(toLang: to, poll: message.media.first as? TelegramMediaPoll) {
-                return .complete(toLang: to)
-            }
-            return result[key]
-        }
-    }
     
     public struct RemovePaidMessageFeeData: Equatable {
         public let peer: EnginePeer
@@ -313,7 +273,7 @@ public final class ChatPresentationInterfaceState: Equatable {
         public var mutedByDefault = false
         public var threadInfo: MessageHistoryThreadData?
         public var isGeneralTopicClosed = false
-        public var translateState: TranslateState?
+        public var translateState: ChatLiveTranslateContext.State?
         public var pinnedMessageId: ChatPinnedMessage?
         public var canPinMessage = false
         public var isBlocked: Bool?
@@ -372,7 +332,7 @@ public final class ChatPresentationInterfaceState: Equatable {
     public var notificationSettings: TelegramPeerNotificationSettings? { header.notificationSettings }
     public var mutedByDefault: Bool { header.mutedByDefault }
     public var threadInfo: MessageHistoryThreadData? { header.threadInfo }
-    public var translateState: TranslateState? { header.translateState }
+    public var translateState: ChatLiveTranslateContext.State? { header.translateState }
     public var pinnedMessageId: ChatPinnedMessage? { header.pinnedMessageId }
     public var canPinMessage: Bool { header.canPinMessage }
     public var isBlocked: Bool? { header.isBlocked }
@@ -417,7 +377,6 @@ public final class ChatPresentationInterfaceState: Equatable {
     public private(set) var limitConfiguration: LimitsConfiguration
     public private(set) var contentSettings: ContentSettings?
     public private(set) var sidebarShown: Bool?
-    public private(set) var layout: LoomSplitState?
     public private(set) var isEmojiSection: Bool
     public private(set) var canInvokeBasicActions: (delete: Bool, forward: Bool)
     public private(set) var hidePinnedMessage: Bool = false
@@ -485,12 +444,6 @@ public final class ChatPresentationInterfaceState: Equatable {
 
     public var restrictedByBoosts: Bool {
         return channelBoosts != nil
-    }
-    
-    public var effectiveInputContext: ChatPresentationInputQuery {
-        let current = inputContext
-        guard case .contextRequest = current else { return current }
-        return inputContextQueryForChatPresentationIntefaceState(self, includeContext: false)
     }
     
     public var canPinMessageInPeer: Bool {
@@ -667,7 +620,7 @@ public final class ChatPresentationInterfaceState: Equatable {
 
         #if APP_STORE
         if peer is TelegramChannel, restrictionInfo?.rules.contains(where: { $0.appliesTo(platform: "ios", contentSettings: contentSettings ?? .default) }) == true {
-            return .action(L.chat.inputClose, { $0.back() }, right: nil, left: nil)
+            return .action(L.chat.inputClose, { _ in }, right: nil, left: nil)
         }
         #endif
 
@@ -823,7 +776,6 @@ public final class ChatPresentationInterfaceState: Equatable {
         limitConfiguration = state.limitConfiguration
         contentSettings = state.contentSettings
         sidebarShown = state.sidebarShown
-        layout = state.layout
         isEmojiSection = state.isEmojiSection
         canInvokeBasicActions = state.canInvokeBasicActions
         hidePinnedMessage = state.hidePinnedMessage
@@ -867,7 +819,6 @@ public final class ChatPresentationInterfaceState: Equatable {
             lhs.state == rhs.state,
             lhs.searchMode == rhs.searchMode,
             lhs.sidebarShown == rhs.sidebarShown,
-            lhs.layout == rhs.layout,
             lhs.recording === rhs.recording,
             lhs.inputQueryResult == rhs.inputQueryResult,
             lhs.initialAction == rhs.initialAction,
@@ -971,9 +922,15 @@ public final class ChatPresentationInterfaceState: Equatable {
     }
     
     public func withSelectedMessages(_ ids: [EngineMessage.Id]) -> ChatPresentationInterfaceState {
-        ids.reduce(self) { current, id in
-            current.isSelectedMessageId(id) ? current : current.withToggledSelectedMessage(id)
+        var selected = selectionState?.selectedIds ?? []
+        let previousCount = selected.count
+        var anchor = selectionState?.lastSelectedId
+        for id in ids where !selected.contains(id) {
+            anchor = HistoryPointer.toggleSelection(id, in: &selected, anchor: anchor, event: Platform.current.input.currentEvent)
+            if selected.count == 1 && anchor == nil { anchor = id }
         }
+        guard selected.count != previousCount else { return self }
+        return updating { $0.selectionState = ChatInterfaceSelectionState(selectedIds: selected, lastSelectedId: anchor) }
     }
 
     public func withRemovedSelectedMessage(_ messageId: EngineMessage.Id) -> ChatPresentationInterfaceState {
@@ -988,10 +945,6 @@ public final class ChatPresentationInterfaceState: Equatable {
          return updating { $0.selectionState = ChatInterfaceSelectionState(selectedIds: [], lastSelectedId: nil) }
     }
 
-    public func withoutInitialAction() -> ChatPresentationInterfaceState {
-        return updating { $0.initialAction = nil }
-    }
-    
     public func withUpdatedIsEmojiSection(_ isEmojiSection:Bool) -> ChatPresentationInterfaceState {
         return updating { $0.isEmojiSection = isEmojiSection }
     }
@@ -1052,5 +1005,20 @@ public extension ChatPresentationInterfaceState {
         guard let peer, peer.isCopyProtected(cachedData: cachedData) else { return "secret" }
         if peer is TelegramGroup || peer is TelegramChannel { return peer.isChannel ? "channel" : "group" }
         return peer.isBot ? "bot" : "secret"
+    }
+}
+
+extension ChatLiveTranslateContext.State {
+    public func pinnedTranslationResult(for message: EngineRawMessage, accountPeerId: EnginePeer.Id) -> ChatLiveTranslateContext.State.Result? {
+        guard canTranslate, translate else {
+            return nil
+        }
+        let key = ChatLiveTranslateContext.State.Key(id: message.id, toLang: to)
+        if message.author?.id == accountPeerId || !message.effectivelyIncoming(accountPeerId) {
+            guard translationEligibility[key] == ChatTranslationSource(message) else {
+                return nil
+            }
+        }
+        return replyTranslationResult(for: message)
     }
 }

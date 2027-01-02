@@ -11,6 +11,7 @@ meta returnKey = "primary"
 meta focusState = "focused"
 
 import app
+import "telegram:refusals"
 import typedName from "telegram:typedName"
 import peers
 import ui
@@ -29,6 +30,8 @@ state last = ""
 state note = ""
 state entities = []
 state saving = false
+state slow = false
+state attempt = 0
 state unsaved = false from ui.unsaved(hasDraft())
 state invalid = false
 state focused = ""
@@ -44,10 +47,14 @@ on appear() {
     if draft == nil { draft = ["firstName": first, "lastName": last, "note": note, "entities": entities] }
 }
 on appeared() { ui.focus(first == "" && last == "" ? "firstName" : "lastName") }
-on saved() { ui.done() }
+on saved() {
+    attempt += 1
+    ui.done()
+}
 on deleted() { ui.done() }
 on failed() {
     saving = false
+    slow = false
     ui.alert(l10n("UnknownError"))
 }
 on primary() {
@@ -59,11 +66,19 @@ on primary() {
     let current = noteValue(note, entities)
     let changed = current != savedNote()
     if !rename && !changed { ui.done(); return }
-    if changed && !typedName.noteFits(current.text) { ui.shake("note"); return }
+    if changed && !typedName.noteFits(current.text) { ui.shake("note"); ui.focus("note"); return }
     saving = true
+    attempt += 1
+    let own = attempt
+    after(saveReplyTimeout / 1000) {
+        if attempt == own && saving {
+            slow = true
+            ui.info(refusal("timeout"))
+        }
+    }
     app.contactSave(rename ? name.first : nil, rename ? name.last : nil, changed ? current.text : nil, current.entities)
 }
-on cancel() { if !saving { ui.done() } }
+on cancel() { if !saving || slow { ui.done() } }
 on perform(action) {
     if saving { return }
     if action == "delete" { app.contactDelete() }

@@ -119,7 +119,7 @@ final class LoomPluginSnapshotStore {
 }
 
 enum LoomPluginSnapshotCapture {
-    static func region(of view: LoomView, elementID: String?) -> CGRect? {
+    static func region(of view: any LoomPageView, elementID: String?) -> CGRect? {
         let bounds = view.bounds
         var region = bounds
         if let elementID, !elementID.isEmpty {
@@ -144,7 +144,7 @@ enum LoomPluginSnapshotCapture {
         return CGFloat(scale)
     }
 
-    static func image(of view: LoomView, elementID: String?, scale requested: Double?) -> LoomPixelImage? {
+    static func image(of view: any LoomPageView, elementID: String?, scale requested: Double?) -> LoomPixelImage? {
         let bounds = view.bounds
         let screen = Double(view.window?.backingScaleFactor ?? Platform.current.screens.main?.backingScaleFactor ?? 2)
         guard let region = region(of: view, elementID: elementID),

@@ -404,7 +404,7 @@ test "return in the comment sends to the picked chats and adds none of the found
 test "a pasted link searches for the person in it" {
     handle("searchChanged", args: ["https://t.me/ada"])
     expect(query == "https://t.me/ada")
-    expectCall("share.items", args: ["@ada", false, 0, "", "", false, true, 50], count: 1)
+    expectCall("share.items", args: ["@ada", false, 0, "folder", "0", false, true, 50], count: 1)
 }
 
 test "the smiley puts an emoji into the comment at the caret" {
@@ -539,7 +539,7 @@ test "Saved Messages alone offers a reminder and no sending without sound" {
 }
 
 test "Saved Messages chosen from the start offers a reminder too" {
-    set(tokens: [], pickedIds: [:], defaultsApplied: false, defaultsData: ["ready": true, "selected": [["id": "10", "isSelf": true, "title": "Me", "countsTowardLimit": false]]])
+    set(tokens: [], pickedIds: [:], defaultsApplied: false, defaultsData: ["ready": true, "selected": [["peerId": "10", "isSelf": true, "tokenTitle": "Me", "countsTowardLimit": false]]])
     handle("change", args: ["defaultsData"])
     expect(count(tokens) == 1 && tokens[0].id == "10")
     handle("shareSendOptions")
@@ -618,6 +618,28 @@ test "in a window narrower than the picker it is as wide as the window" {
     expect(state("modalSize")[0] == 360)
 }
 
+test "Select on a found forum restores the search in the recipient field on Back" {
+    set(isForward: true, multipleSelection: false, searchText: "Lab ", query: "Lab", items: [...items, "query": "Lab"])
+    handle("rowMenu", args: ["peer:200"])
+    expect(showCaption() && inDestination() && query == "")
+    handle("dismissTapped")
+    expect(tokenText == "Lab " && searchText == "" && query == "Lab")
+    handle("open", args: ["peer:200"])
+    handle("dismissTapped")
+    expect(tokenText == "Lab " && query == "Lab")
+    handle("key", args: ["escape", [], false])
+    expect(tokenText == "" && query == "")
+    expectCall("share.submit", count: 0)
+}
+
+test "a forum picker without a caption keeps its plain search on Back" {
+    set(multipleSelection: false, blockCaptionView: true, searchText: "Lab", query: "Lab", items: [...items, "query": "Lab"])
+    handle("rowMenu", args: ["peer:200"])
+    expect(inDestination() && !showCaption())
+    handle("dismissTapped")
+    expect(searchText == "Lab" && tokenText == "" && query == "Lab")
+}
+
 test "Back from a forum's topics puts the list and the typed search where they were" {
     set(items: ["ready": true, "scope": "", "communityChildren": [:], "rows": [
         ["id": "peer:1", "kind": "peer", "peerId": "1", "title": "Chat 1", "selectable": true, "separator": true],
@@ -677,7 +699,7 @@ test "copying a link shows the notice only after the host reports that the link 
 }
 
 test "closing asks only while the choice of chats differs from the one it opened with" {
-    set(alwaysEnableDone: true, defaultsData: ["ready": true, "selected": [["id": "100", "title": "Design", "isSelf": false, "countsTowardLimit": true]]])
+    set(alwaysEnableDone: true, defaultsData: ["ready": true, "selected": [["peerId": "100", "tokenTitle": "Design", "isSelf": false, "countsTowardLimit": true]]])
     handle("change", args: ["defaultsData"])
     handle("close")
     expectCall("ui.confirm", count: 0)
@@ -822,6 +844,54 @@ test "A price in reais keeps its thousands and its centavos in the note of a col
     expect(contains(element("share_collectible").text, "(~R$ 1.234,56)."))
 }
 
+test "the assistants' tab stands last, once, and brings All Chats with it" {
+    set(hasFolders: true, foldersData: ["ready": true, "assistants": false, "folders": [["id": 1000000002, "title": "Old"]]])
+    expect(folders() == [])
+    set(foldersData: ["ready": true, "assistants": true, "folders": []])
+    expect(count(folders()) == 2 && folders()[0].id == 0 && folders()[1].id == 1000000002)
+    expect(folderTabs()[1] == l10n("ShareAITargets.AIAgents"))
+    set(foldersData: ["ready": true, "assistants": true, "folders": [["id": 0], ["id": 1000000002, "title": "Old"], ["id": 1, "title": "Work"]]])
+    expect(count(folders()) == 3 && folders()[0].id == 0 && folders()[1].id == 1 && folders()[2].id == 1000000002)
+}
+
+test "assistants are ordered by their last use, then by number, between Saved Messages and the found chats" {
+    set(items: ["ready": true, "scope": "", "communityChildren": [:], "assistants": [
+        ["id": "ai:2", "kind": "ai", "aiId": 2, "title": "Alpha Bot", "date": 100], ["id": "ai:1", "kind": "ai", "aiId": 1, "title": "Beta Helper", "date": 100], ["id": "ai:3", "kind": "ai", "aiId": 3, "title": "alpha recent", "date": 200]
+    ], "rows": [["id": "peer:1", "kind": "peer", "peerId": "1", "title": "Saved", "isSelf": true], ["id": "peer:2", "kind": "peer", "peerId": "2", "title": "Ada", "isSelf": false]]])
+    expect(count(listRows()) == 5 && listRows()[0].id == "peer:1" && listRows()[1].id == "ai:3" && listRows()[2].id == "ai:1" && listRows()[3].id == "ai:2" && listRows()[4].id == "peer:2")
+}
+
+test "chosen categories stand above the chats between their two titles, and an empty title has no line" {
+    set(items: ["ready": true, "scope": "", "communityChildren": [:], "rows": [["id": "peer:2", "kind": "peer", "peerId": "2", "title": "Ada", "isSelf": false], ["id": "peer:1", "kind": "peer", "peerId": "1", "title": "Saved", "isSelf": true]], "additions": [["id": "peer:9", "kind": "peer", "peerId": "9", "title": "Groups", "isSelf": false, "selectable": true]], "topSeparator": "Types", "bottomSeparator": "Chats"])
+    expect(count(listRows()) == 5 && listRows()[0].id == "sep:top" && listRows()[1].id == "peer:9" && listRows()[2].id == "sep:bottom" && listRows()[3].id == "peer:2" && listRows()[4].id == "peer:1")
+    expect(listRows()[0].title == "Types" && listRows()[2].title == "Chats" && listRows()[2].kind == "separator")
+    set(items: [...state("items"), "topSeparator": "", "bottomSeparator": ""])
+    expect(count(listRows()) == 3 && listRows()[0].id == "peer:9" && listRows()[1].id == "peer:2" && listRows()[2].id == "peer:1")
+}
+
+test "a chat that only Premium may write to can neither be picked nor sent to, and the offer opens" {
+    set(tokens: [], pickedIds: [:], multipleSelection: true, mutableSelection: true, submitting: false, items: ["ready": true, "scope": "", "communityChildren": [:], "premiumRequired": ["5": true], "rows": [
+        ["id": "peer:5", "kind": "peer", "peerId": "5", "title": "Ada", "tokenTitle": "Ada", "isSelf": false, "selectable": true], ["id": "peer:6", "kind": "peer", "peerId": "6", "title": "Ben", "tokenTitle": "Ben", "isSelf": false, "selectable": true]
+    ]])
+    handle("pick", args: ["peer:5"])
+    expectCall("share.premiumRequired", count: 1)
+    handle("rowMenu", args: ["peer:5"])
+    expectCall("share.premiumRequired", count: 2)
+    set(multipleSelection: false)
+    handle("open", args: ["peer:5"])
+    expectCall("share.premiumRequired", count: 3)
+    handle("rowMenu", args: ["peer:5"])
+    expectCall("share.premiumRequired", count: 4)
+    expectCall("share.selectRecipient", count: 0)
+    expect(count(tokens) == 0 && !submitting && !multipleSelection)
+    handle("open", args: ["peer:6"])
+    expectCall("share.selectRecipient", count: 1)
+    set(submitting: false, multipleSelection: true)
+    handle("pick", args: ["peer:6"])
+    expect(count(tokens) == 1 && tokens[0].id == "6")
+    expectCall("share.premiumRequired", count: 4)
+}
+
 test "right to left a later folder and an opened forum slide in from the left" {
     scenario("rtl")
     set(hasFolders: true, foldersData: ["ready": true, "folders": [["id": 0, "title": "All Chats"], ["id": 4, "title": "Work"]]], folderId: 0)
@@ -842,4 +912,49 @@ test "left to right a later folder slides in from the right" {
     expect(paneTransition() == "slideRightFade/0.3/spring|slideLeftFade/0.3/spring")
     tap("tab.folders.0")
     expect(paneTransition() == "slideLeftFade/0.3/spring|slideRightFade/0.3/spring")
+}
+
+test "a click cannot forward to a row from the previous folder" {
+    set(isForward: true, multipleSelection: false, hasFolders: true, selectTopics: false, foldersData: ["ready": true, "folders": [["id": 0], ["id": 1, "title": "Work", "entities": []]]])
+    set(items: mergeRecord(items, ["scope": "folder:0"]))
+    tap("tab.folders.1")
+    expect(folderId == 1 && shownFolder == 0 && count(keyboardRows()) == 0)
+    tap("peer:300")
+    handle("rowMenu", args: ["peer:300"])
+    key("down")
+    handle("returnPressed")
+    expect(highlighted == "")
+    expectCall("ui.menu", count: 0)
+    expectCall("share.selectRecipient", count: 0)
+}
+
+test "a folder with the same chats takes clicks and keys after it loads" {
+    set(isForward: true, multipleSelection: false, hasFolders: true, selectTopics: false, foldersData: ["ready": true, "folders": [["id": 0], ["id": 1, "title": "Work", "entities": []]]])
+    set(items: mergeRecord(items, ["scope": "folder:0"]))
+    tap("tab.folders.1")
+    expectCall("share.items", args: ["", false, 1, "folder", "1", false, false, 50], count: 1)
+    set(items: mergeRecord(items, ["scope": "folder:1"]))
+    handle("change", args: ["items"])
+    expect(shownFolder == 1 && paneScope() == "")
+    key("down")
+    expect(highlighted != "")
+    tap("peer:300")
+    expectCall("share.selectRecipient", count: 1)
+}
+
+test "a quick switch back to the shown folder keeps its rows active" {
+    set(isForward: true, multipleSelection: false, hasFolders: true, selectTopics: false, foldersData: ["ready": true, "folders": [["id": 0], ["id": 1, "title": "Work", "entities": []]]])
+    set(items: mergeRecord(items, ["scope": "folder:0"]))
+    tap("tab.folders.1")
+    tap("tab.folders.0")
+    tap("peer:300")
+    expectCall("share.selectRecipient", count: 1)
+}
+
+test "an empty folder loads with no rows" {
+    set(isForward: true, multipleSelection: false, hasFolders: true, selectTopics: false, foldersData: ["ready": true, "folders": [["id": 0], ["id": 1, "title": "Work", "entities": []]]])
+    tap("tab.folders.1")
+    set(items: ["ready": true, "scope": "folder:1", "communityChildren": [:], "rows": []])
+    handle("change", args: ["items"])
+    expect(shownFolder == 1 && count(keyboardRows()) == 0)
 }

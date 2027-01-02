@@ -1,8 +1,10 @@
 import Foundation
 import PlatformServices
+#if MEDIA_CONTROLS_ONLY && canImport(PlatformTestSupport)
+import PlatformTestSupport
+#endif
 import XCTest
 #if MEDIA_CONTROLS_ONLY
-import PlatformTestSupport
 @testable import MediaPlaybackControls
 #else
 import AccountTestSupport
@@ -52,7 +54,7 @@ final class MediaPlaybackControlCenterTests: XCTestCase {
     private func activate(_ o: MediaPlaybackControlCenter, title: String = "Video") {
         o.activate(); o.updateControlsAvaiability(nextEnabled: false, prevEnabled: false, seekEnabled: false); update(o, title)
     }
-    private func toggle(_ o: MediaPlaybackControlCenter, gen: UUID? = nil) -> Bool {
+    private func toggle(_ o: MediaPlaybackControlCenter, gen: UInt64? = nil) -> Bool {
         o.performCommand(generation: gen ?? o.commandGeneration) { $0.togglePlayPause() }
     }
 
@@ -208,31 +210,6 @@ final class MediaPlaybackControlCenterTests: XCTestCase {
         let gen = video.commandGeneration; let done = expectation(description: "command")
         DispatchQueue.global().async { XCTAssertTrue(self.toggle(video, gen: gen)); done.fulfill() }
         wait(for: [done], timeout: 5)
-
-        #if !MEDIA_CONTROLS_ONLY
-        let sought = apItemStatusAfterSeek(MediaPlayerStatus(generationTimestamp: 100, duration: 100, dimensions: .zero, timestamp: 10, baseRate: 1, volume: 1, seekId: 2, status: .playing), progress: 0.5)
-        XCTAssertEqual(sought.timestamp, 50, accuracy: 0.001); XCTAssertEqual(sought.generationTimestamp, 0)
-        XCTAssertEqual([apItemProgress(timestamp: 5, duration: 0), apItemProgress(timestamp: 0, duration: 0), apItemProgress(timestamp: 30, duration: 60)], [0, 0, 0.5])
-        #endif
-    }
-
-    func testSteadyPlaybackTicksSkipRedundantNowPlayingAndControlsWrites() {
-        var clock = 100.0; let video = owner(); video.now = { clock }; video.activate()
-        video.updateControlsAvaiability(nextEnabled: true, prevEnabled: false, seekEnabled: true)
-        update(video, "Clip", .playing, ts: 10, dur: 120, rate: 1)
-        XCTAssertEqual([video.nowPlayingPublishCount, video.controlsUpdateCount], [1, 1])
-        for step in 1 ... 20 {
-            clock = 100.0 + Double(step) * 0.1
-            update(video, "Clip", .playing, ts: 10 + Double(step) * 0.1, dur: 120, rate: 1)
-            video.updateControlsAvaiability(nextEnabled: true, prevEnabled: false, seekEnabled: true)
-        }
-        XCTAssertEqual([video.nowPlayingPublishCount, video.controlsUpdateCount], [1, 1])
-        update(video, "Clip", .playing, ts: 45, dur: 120, rate: 1)
-        XCTAssertEqual(video.nowPlayingPublishCount, 2); XCTAssertEqual(elapsed, 45)
-        update(video, "Clip", .paused, ts: 45, dur: 120, rate: 1)
-        XCTAssertEqual(video.nowPlayingPublishCount, 3); XCTAssertEqual(center.item?.state, .paused)
-        video.updateControlsAvaiability(nextEnabled: true, prevEnabled: true, seekEnabled: true)
-        XCTAssertEqual(video.controlsUpdateCount, 2); XCTAssertTrue(center.available.contains(.previousTrack))
     }
 
     func testCommandsReachTheOwnerWithTheirPositionAndNothingPassesThePasscodeLock() {

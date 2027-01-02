@@ -16,7 +16,7 @@ import LocalAnimations
 import TelegramMediaResources
 import MediaDecodeXPC
 import GalleryUI
-import GroupCallScreenUI
+import CallsUI
 import HTMLBubbles
 import WidgetEngineXPC
 import AssistantStudio
@@ -98,51 +98,39 @@ IsolatedLoomAssets.install()
 LoomDebugEditor.installLiveReload()
 #endif
 
-let hookInstallers: [() -> Void] = [
-    installModalChrome,
-    { TelegramThemeHooks.platformImage = PlatformImage.init },
-    { InputDataUIHooks.install(mainWindow: { mainWindow }, loomEnvironment: telegramLoomEnvironment, globalLinkExecutor: { globalLinkExecutor }) },
-    LoomTooltip.install,
-    installLoomScreens,
-    installLoomUpdates,
-    installAppActions,
-    installLocalAgentHooks,
-    installPasscodeUIHooks,
-    installAppLinks,
-    installLottieRenderHooks,
-    {
-        DispatchQueue.global(qos: .userInitiated).async {
-            ImageDecodeClient.shared.prewarm()
-        }
-    },
-    installCallUIHooks,
-    installStarsUIHooks,
-    AppHooks.installMediaRecorder,
-    installSettingsUIHooks,
-    installKeyboardShortcuts,
-    {
-        WidgetEngineXPC.install()
-        HTMLWidgetSnapshot.previewHostFactory = { WidgetEngineXPC.makePreviewHost(html: $0, theme: $1, width: $2, options: $3, renderer: $4) }
-    },
-    installChatUIHooks,
-    installEntertainment,
-    {
-        GroupCallScreenUIHooks.updateCurrentGroupCallValue = { [update = GroupCallScreenUIHooks.updateCurrentGroupCallValue] sharedContext, value in
-            update(sharedContext, value)
-            observeAIAssistantGroupCall(value)
-        }
-    },
-    installChatListActions,
-    AppHooks.installProfile,
-    installAIAssistantHooks,
-    installLoomEngines,
-    installInterfaceDirection,
-    installLoomAgentScreens,
-    installLoomStoreHooks,
-    LoomEditorTools.install
-]
 setenv("TG_RUST_UI", "1", 0)
-hookInstallers.forEach { $0() }
+installModalChrome()
+TelegramThemeHooks.platformImage = PlatformImage.init
+InputDataUIHooks.install(mainWindow: { mainWindow }, loomEnvironment: telegramLoomEnvironment, globalLinkExecutor: { globalLinkExecutor })
+LoomTooltip.install()
+installLoomScreens()
+installLoomUpdates()
+installAppActions()
+installLocalAgentHooks()
+installPasscodeUIHooks()
+installAppLinks()
+installLottieRenderHooks()
+DispatchQueue.global(qos: .userInitiated).async {
+    ImageDecodeClient.shared.prewarm()
+}
+installCallUIHooks()
+installStarsUIHooks()
+AppHooks.installMediaRecorder()
+installSettingsUIHooks()
+installKeyboardShortcuts()
+WidgetEngineXPC.install()
+HTMLWidgetSnapshot.previewHostFactory = { WidgetEngineXPC.makePreviewHost(html: $0, theme: $1, width: $2, options: $3, renderer: $4) }
+installChatUIHooks()
+installEntertainment()
+CallsUIHooks.onGroupCallChanged = observeAIAssistantGroupCall
+installChatListActions()
+AppHooks.installProfile()
+installAIAssistantHooks()
+installLoomEngines()
+installInterfaceDirection()
+installLoomAgentScreens()
+installLoomStoreHooks()
+LoomEditorTools.install()
 #if DEBUG
 LaunchTimeline.mark("main.hooksInstalled")
 GalleryHooks.openLoomSource = LoomDebugEditor.open(source:fileName:)

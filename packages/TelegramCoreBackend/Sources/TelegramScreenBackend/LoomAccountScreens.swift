@@ -8,12 +8,6 @@ import TelegramEngineBackend
 
 extension PeerInvitationImportersContext: @retroactive LoomScreenLibrary {}
 
-public extension LoomAppDataAppBackend {
-    convenience init(accountManager: AccountManager<TelegramAccountManagerTypes>, hooks: LoomAppDataAppHooks) {
-        self.init(accountManager: accountManager, hooks: hooks) { $1.ownerScreen?.hostObject($0) }
-    }
-}
-
 extension LoomPeerAvatars {
     public static func source(_ call: LoomCall, account: Account) -> (any LoomPeerAvatarSource)? {
         guard let screen = call.ownerScreen else { return nil }
@@ -40,7 +34,7 @@ extension AccountContextProtocol {
         let ids = restricted.map { Value.int(Int($0.id.toInt64())) }, forbidden = restricted.compactMap(\.peer)
         if !ids.isEmpty { LoomScreens.open("invite.privacyLimited", context: self, state: ["peerId": .int(Int(peerId.toInt64())), "ids": .list(ids)], native: ["forbidden": forbidden], presentation: .modal) }
         guard let refusal = limited.first(where: { if case .restricted = $0.1 { false } else { true } })?.1 else { return nil }
-        _ = (engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId)) |> deliverOnMainQueue).startStandalone(next: { [hostWindow] peer in
+        _ = (engine.data.storedPeer(peerId) |> deliverOnMainQueue).startStandalone(next: { [hostWindow] peer in
             let isChannel = if case let .channel(channel)? = peer, case .broadcast = channel.info { true } else { false }
             let key = switch refusal {
             case .notMutualContact: isChannel ? "ChannelInfo.AddUserLeftError" : "GroupInfo.AddUserLeftError"

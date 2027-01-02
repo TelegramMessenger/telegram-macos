@@ -54,11 +54,11 @@ final class LoomScreenScrollEndTests: XCTestCase {
             screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 200))
             return screen
         }
-        XCTAssertNil(try fields(".rich([\"entities\": []])").loomView)
-        XCTAssertNotNil(try fields("", id: "scene.reaction.effect").loomView)
-        let window = UITestBootstrap.window(300, 200, key: true), screen = try fields(""), page = try XCTUnwrap(screen.platformView)
+        XCTAssertNotNil(try fields(".rich([\"entities\": []])").application?.page)
+        XCTAssertNotNil(try fields("", id: "entertainment.stickers").application?.page)
+        let window = UITestBootstrap.window(300, 200, key: true), screen = try fields("", id: "entertainment.emojies"), page = try XCTUnwrap(screen.platformView)
         defer { window.close() }
-        XCTAssertNil(screen.loomView)
+        XCTAssertTrue(screen.application?.page != nil && screen.platformView != nil)
         window.contentView?.addSubview(screen.view); page.updateNow()
         func type(_ text: String, afterClickAt x: CGFloat, _ y: CGFloat) throws -> [String] {
             let point = page.convert(CGPoint(x: x, y: y), to: nil), hit = try XCTUnwrap(window.contentView?.hitTest(point))
@@ -107,6 +107,6 @@ final class LoomScreenScrollEndTests: XCTestCase {
         XCTAssertTrue(page.focusField(id: "search", selectAll: false))
         UITestBootstrap.press(.DownArrow, "", in: window); XCTAssertEqual(screen.application?.value(of: "last"), .string("searchdown"))
         XCTAssertTrue(page.paste("words")); XCTAssertEqual(screen.application?.value(of: "last"), .string("searchwords"))
-        XCTAssertNil(screen.loomView)
+        XCTAssertTrue(screen.application?.page != nil && screen.platformView != nil)
     }
 }

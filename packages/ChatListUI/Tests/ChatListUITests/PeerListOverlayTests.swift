@@ -1,18 +1,26 @@
 import Foundation
 import InputDataUI
 import XCTest
-import LoomCore
+@testable import LoomCore
 import LoomUI
 @testable import ChatListUI
 
 final class PeerListOverlayTests: XCTestCase {
-    private func overlay(_ name: String) throws -> LoomView {
+    private func overlay(_ name: String) throws -> any LoomPageView {
         let document = try LoomScreenSource.bundled(id: name, bundle: .module).bundledDocument()
-        let view = LoomView(document: document, frame: CGRect(x: 0, y: 0, width: 320, height: 400), trust: .app, rendersInitially: false)
+        let view = LoomPlatformView.openPage(document: document, initialState: ["reduced": false, "shortcuts": .null], frame: CGRect(x: 0, y: 0, width: 320, height: 400), trust: .app, rendersInitially: false)
         view.passesThroughUnpainted = true
         view.backgroundToken = "clear"
-        view.userInterfaceLayoutDirection = .leftToRight
         return view
+    }
+
+    private func expectClicks(_ view: any LoomPageView, taken: [(Double, Double)] = [], passed: [(Double, Double)] = [], line: UInt = #line) {
+        view.updateNow()
+        for (points, takes) in [(taken, true), (passed, false)] {
+            for (x, y) in points {
+                XCTAssertEqual(view.pageTakesClick(at: CGPoint(x: x, y: y)), takes, "hit at \(x), \(y)", line: line)
+            }
+        }
     }
 
     func testHeaderPassesThroughWindowDragSearchSeparatorAndChatRows() throws {
@@ -22,25 +30,16 @@ final class PeerListOverlayTests: XCTestCase {
             "width": 320, "height": 400, "buttons": 72, "sidebar": 0, "header": 72, "left": 72, "scale": 2
         ]))
         view.runtime.set("bottom", .record(["button": [246, 262, 64, 64]]))
-        view.updateNow()
-        for (x, y) in [(20, 25), (149, 24), (80, 65), (100, 89), (120, 220)] {
-            XCTAssertFalse(view.takesClick(at: CGPoint(x: x, y: y)), "unexpected hit at \(x), \(y)")
-        }
-        for (x, y) in [(15, 60), (250, 20), (290, 20), (290, 60), (250, 268), (278, 294)] {
-            XCTAssertTrue(view.takesClick(at: CGPoint(x: x, y: y)), "missing hit at \(x), \(y)")
-        }
+        expectClicks(view, taken: [(15, 60), (250, 20), (290, 20), (290, 60), (250, 268), (278, 294)], passed: [(20, 25), (149, 24), (80, 65), (100, 89), (120, 220)])
         let top = try XCTUnwrap(view.hitID(at: CGPoint(x: 278, y: 294)) { _ in true })
-        XCTAssertTrue(top == "scroll-up" && view.visualStyle(ofElement: top)?.swallowsScroll == false)
-        view.userInterfaceLayoutDirection = .rightToLeft
-        view.updateNow()
-        XCTAssertTrue(view.takesClick(at: CGPoint(x: 20, y: 25)))
-        XCTAssertTrue(view.takesClick(at: CGPoint(x: 35, y: 298)))
-        XCTAssertFalse(view.takesClick(at: CGPoint(x: 70, y: 65)))
-        XCTAssertFalse(view.takesClick(at: CGPoint(x: 278, y: 294)))
+        XCTAssertTrue(top == "scroll-up" && view.runtime.request(["wheelBlocked", 278, 294, false, .null, 0], observing: true)?.firstFlag == false)
+        LoomPlatformView.setInterfaceRightToLeft(true)
+        defer { LoomPlatformView.setInterfaceRightToLeft(false) }
+        expectClicks(view, taken: [(20, 25), (35, 298)], passed: [(70, 65), (278, 294)])
         view.runtime.handle("configure", [.record(["mode": "plain", "search": true])])
         view.updateNow()
         let searchingTop = try XCTUnwrap(view.hitID(at: CGPoint(x: 35, y: 298)) { _ in true })
-        XCTAssertTrue(searchingTop == "scroll-up" && view.visualStyle(ofElement: searchingTop)?.swallowsScroll == true)
+        XCTAssertTrue(searchingTop == "scroll-up" && view.runtime.request(["wheelBlocked", 35, 298, false, .null, 0], observing: true)?.firstFlag == true)
     }
 
     func testForumSeparatorDoesNotInterceptRows() throws {
@@ -49,8 +48,7 @@ final class PeerListOverlayTests: XCTestCase {
         view.runtime.set("metrics", .record([
             "width": 320, "height": 400, "buttons": 0, "sidebar": 0, "header": 0, "left": 0, "scale": 2
         ]))
-        view.updateNow()
-        XCTAssertFalse(view.takesClick(at: CGPoint(x: 0.5, y: 200)))
+        expectClicks(view, passed: [(0.5, 200)])
     }
 
     func testSearchFadeSurvivesFoldingTheListIntoPagesAndBack() throws {
@@ -84,18 +82,13 @@ final class PeerListOverlayTests: XCTestCase {
     func testDockReleasesHitsDuringDismissal() throws {
         let view = try overlay("chatlist.dock")
         view.updateNow()
-        view.handle("place", [.record([
+        view.runtime.handle("place", [.record([
             "showDownloads": true, "showUndo": true, "downloads": [20, 208, 280, 30], "downloadsExit": [20, 300, 280, 30],
             "undo": [12, 152, 296, 44], "undoExit": [12, 300, 296, 44]
         ]), 0.2])
         RunLoop.main.run(until: Date().addingTimeInterval(0.5)); view.updateNow()
-        XCTAssertTrue(view.takesClick(at: CGPoint(x: 125, y: 220)))
-        XCTAssertTrue(view.takesClick(at: CGPoint(x: 270, y: 180)))
-        XCTAssertFalse(view.takesClick(at: CGPoint(x: 30, y: 115)))
-        XCTAssertFalse(view.takesClick(at: CGPoint(x: 40, y: 240)))
-        XCTAssertFalse(view.takesClick(at: CGPoint(x: 120, y: 300)))
-        view.handle("place", [.record(["showDownloads": false, "showUndo": false]), 0.2])
-        XCTAssertFalse(view.takesClick(at: CGPoint(x: 270, y: 180)))
-        XCTAssertFalse(view.takesClick(at: CGPoint(x: 125, y: 220)))
+        expectClicks(view, taken: [(125, 220), (270, 180)], passed: [(30, 115), (40, 240), (120, 300)])
+        view.runtime.handle("place", [.record(["showDownloads": false, "showUndo": false]), 0.2])
+        expectClicks(view, passed: [(270, 180), (125, 220)])
     }
 }

@@ -12,7 +12,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
     private let keyWindow = MetaDisposable()
     public private(set) lazy var controller: LoomScreenHost = {
         let media: LoomNativeControlFactory = { [weak self] element, _ in
-            guard element.style.image == "news:home", let home = self?.home else { return nil }
+            guard element.image == "news:home", let home = self?.home else { return nil }
             return LoomHostedControl(home.view)
         }
         guard let screen = LoomScreens.controller("news.pane", context: context, native: ["media": media]) as? LoomScreenController else { return LoomScreenHost() }
@@ -29,8 +29,8 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
             case "insets":
                 self.model.setBottomInset(self.controller.containerContentInsets.bottom)
                 self.home?.handle("insets", args)
-            case "focusSearch": self.home?.handle("focusSearch", args)
-            case "scrollToTop":
+            case "focus": self.home?.handle("focusSearch", args)
+            case "scroll":
                 if !self.reading.scrollChannelsToTop() { self.model.scrollActiveListToTop() }
             default: break
             }
@@ -355,7 +355,7 @@ public final class NewsPaneSession<Context: AccountContextProtocol> {
         if model.standalone { home.popFromStack = { [weak self] in self?.pane?.leave() } }
         let reading = self.reading
         home.onEvent = { [weak feeds, weak home] name, args in
-            if name == "liveScroll" { feeds?.liveScroll(args[0].text, started: args[1].isTruthy) }
+            if name == "scrolling" { feeds?.liveScroll(args[0].text, started: args[1].isTruthy) }
             if name == "resized" { feeds?.viewResized() }
             if name == "releaseSearch" {
                 home?.handle("searchClosed")

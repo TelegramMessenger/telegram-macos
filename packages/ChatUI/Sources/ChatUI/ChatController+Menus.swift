@@ -22,7 +22,6 @@ extension ChatController {
             return nil
         }
 
-        let chatInteraction = self.chatInteraction
         var facts: [String: Value] = [:]
         var actions: [String: () -> Void] = [:]
         var customRows: [String: [ContextMenuItem]] = [:]
@@ -57,17 +56,16 @@ extension ChatController {
     private func buildChatActionsFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], customRows: inout [String: [ContextMenuItem]], peerView: EngineRawPeerView) {
         let context = self.context
         let chatLocation = self.chatLocation
-        let chatInteraction = self.chatInteraction
-        let mode = self.mode
         let peerId = chatLocation.peerId
+        let sidebar = chatSidebarKind(chatInteraction.presentation)
 
+        facts["mode"] = .string(ChatModePolicy.modeName(mode))
         actions["edit"] = { [weak self] in
             self?.toggleSelection()
         }
 
         switch mode {
         case .scheduled:
-            facts["mode"] = .string("scheduled")
             actions["clearScheduled"] = {
                 LoomAppUI.ask(L.chat.contextClearScheduledConfirmInfo, title: L.chat.contextClearScheduledConfirmHeader, ok: L.chat.contextClearScheduledConfirmOK, for: context.window) { answer in
                     guard answer.ok else { return }
@@ -78,8 +76,7 @@ extension ChatController {
                 }
             }
         case .history:
-            facts["mode"] = .string("history")
-            if let peer = peerViewMainPeer(peerView), peerIsChannelForum(peer) && peer.displayForumAsTabs(splitState: context.layout) && chatSidebarKind(chatInteraction.presentation) != .forum {
+            if let peer = peerViewMainPeer(peerView), peerIsChannelForum(peer) && peer.displayForumAsTabs(splitState: context.layout) && sidebar != .forum {
                 facts["forumTab"] = .record(["createTopics": .bool((peer as? TelegramChannel)?.hasPermission(.createTopics) == true)])
                 actions["newTopic"] = {
                     context.openCreateForumTopic(peer.id)
@@ -93,7 +90,7 @@ extension ChatController {
                     self?.chatInteraction.openInfo(peerId, false, nil, nil)
                 }
                 if let notificationSettings = peerView.notificationSettings as? TelegramPeerNotificationSettings, !self.isAdChat,
-                   chatInteraction.peerId != context.peerId, chatSidebarKind(chatInteraction.presentation) == nil {
+                   chatInteraction.peerId != context.peerId, sidebar == nil {
                     let isMuted = PeerMuteRules.isMuted(notificationSettings, byDefault: chatInteraction.presentation.mutedByDefault, serverNow: context.timestamp)
                     facts["muted"] = .bool(isMuted)
                     actions["notifications"] = { [weak self] in
@@ -104,10 +101,7 @@ extension ChatController {
                     buildChatActionsPeerFacts(&facts, actions: &actions, peerView: peerView, peer: peer, mainPeer: mainPeer)
                 }
             }
-        case .pinned:
-            facts["mode"] = .string("pinned")
         case .thread:
-            facts["mode"] = .string("thread")
             if let threadId = chatLocation.threadId, let threadData = chatInteraction.presentation.threadInfo, let peer = chatInteraction.peer {
                 facts["thread"] = .record([
                     "owned": .bool(threadData.isOwnedByMe), "manageTopics": .bool((peer as? TelegramChannel)?.hasPermission(.manageTopics) == true), "deleteMessages": .bool((peer as? TelegramChannel)?.hasPermission(.deleteAllMessages) == true),
@@ -124,22 +118,20 @@ extension ChatController {
             }
         case let .customChatContents(contents):
             let header = contents.headerMenuItems
-            facts["mode"] = .string("custom")
             facts["headerItems"] = .bool(!header.isEmpty)
             if case .aiAssistant = contents.kind {
                 facts["assistant"] = .bool(true)
             }
             customRows["header"] = header
         case let .customLink(contents):
-            facts["mode"] = .string("customLink")
             actions["editLinkName"] = {
                 contents.editName?()
             }
-        case .preview:
-            facts["mode"] = .string("preview")
+        case .pinned, .preview:
+            break
         }
 
-        buildSidebarFacts(&facts, actions: &actions, peerView: peerView)
+        if let sidebar { buildSidebarFacts(&facts, actions: &actions, peerView: peerView, kind: sidebar) }
         if let translation = chatTranslationMenuItem(chatInteraction: chatInteraction) {
             facts["translation"] = .bool(true)
             customRows["translation"] = [translation]
@@ -150,9 +142,9 @@ extension ChatController {
         }
     }
 
-    private func buildSidebarFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], peerView: EngineRawPeerView) {
+    private func buildSidebarFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], peerView: EngineRawPeerView, kind: ChatSidebarKind) {
         let context = self.context, state = chatInteraction.presentation
-        guard let kind = chatSidebarKind(state), let channel = peerViewMainPeer(peerView) as? TelegramChannel else { return }
+        guard let channel = peerViewMainPeer(peerView) as? TelegramChannel else { return }
         let peerId = channel.id, isForum = kind == .forum
         let isMuted = PeerMuteRules.isMuted(peerView.notificationSettings as? TelegramPeerNotificationSettings, byDefault: state.mutedByDefault, serverNow: context.timestamp)
         facts["sidebar"] = .record(["messages": .bool(!isForum), "muted": .bool(isMuted), "createTopics": .bool(isForum && channel.hasPermission(.createTopics)),
@@ -201,13 +193,15 @@ extension ChatController {
         }
         facts["peer"] = .record(LoomRecord(record))
         actions["voiceChat"] = { [weak self] in
-            self?.makeVoiceChat(activeCall, callJoinPeerId: nil)
+            guard let self else { return }
+            ChatNavigationHooks.openVoiceChat(context, self.chatLocation.peerId, activeCall, nil)
         }
         actions["videoCall"] = { [weak self] in
             self?.chatInteraction.call(isVideo: true)
         }
         actions["createGroup"] = { [weak self] in
-            self?.createGroup()
+            guard let self else { return }
+            ChatUIHooks.createGroupDirectly(context, [self.chatLocation.peerId])
         }
         actions["background"] = { [weak self] in
             self?.showChatThemeSelector()
@@ -309,20 +303,4 @@ extension ChatController {
             context.bindings.rootNavigation().close()
         }))
     }
-
-    func createGroup() {
-        ChatUIHooks.createGroupDirectly(context, [self.chatLocation.peerId])
-    }
-
-    func groupCallJoiner(_ activeCall: CachedChannelData.ActiveCall, peerId: EnginePeer.Id, info: GroupCallInfo?, joinHash: String?) -> (EnginePeer.Id, Date?, Bool) -> Void {
-        let context = self.context
-        return { joinAs, _, _ in
-            _ = ChatUIHooks.requestOrJoinGroupCall(context, peerId, joinAs, activeCall, info, joinHash, nil).start()
-        }
-    }
-
-    func makeVoiceChat(_ current: CachedChannelData.ActiveCall?, callJoinPeerId: EnginePeer.Id?) {
-        ChatNavigationHooks.openVoiceChat(context, chatLocation.peerId, current, callJoinPeerId)
-    }
-
 }

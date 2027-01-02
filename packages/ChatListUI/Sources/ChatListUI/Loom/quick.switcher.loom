@@ -12,6 +12,7 @@ meta host = "ChatListUI.DialogAvatars"
 meta ready = "list"
 
 import ui
+import app
 import account
 import peers
 import chats
@@ -21,6 +22,7 @@ import names from "telegram:names"
 import usernames from "telegram:usernames"
 
 state mode = "quick"
+state appLocale = nil from app.locale()
 state query = ""
 state connection = nil from account.connection()
 state list = ["ready": false, "query": "", "complete": false, "recent": [], "peers": [], "me": nil, "accountsLimit": 0, "premiumBlocked": false] from peers.discovery(usernames.searched(query), mode == "accounts")
@@ -34,6 +36,7 @@ state slide = "parked"
 state highlighted = ""
 state highlightedQuery = nil
 state returned = nil
+state pendingMoves = 0
 state topicHighlighted = ""
 
 func rowKind(item) = item.kind ?? "peer"
@@ -46,6 +49,7 @@ func accountPeers() = sortBy(names.matching(list.peers, "title", query), p => p.
 func searchPeers() = names.savedMessages(query) && list.me != nil ? [list.me] + list.peers : list.peers
 func listed() = list.ready && list.query == usernames.searched(query)
 func answered() = list.complete && listed()
+func waitingForRows() = forum == "" && (!listed() || (query != "" && !list.complete && highlighted == ""))
 func listedPeers() = mode == "accounts" ? accountPeers() : searchPeers()
 func accountsRoom() = list.premiumBlocked ? list.accountsLimit : list.accountsLimit + 1
 func peerItem(p) {
@@ -84,6 +88,13 @@ on change(name) {
             if highlightedQuery != nil && highlighted != "" && !inForum() { ui.scrollTop(false) }
         }
         highlightedQuery = list.query
+        if answered() && highlighted == "" { pendingMoves = 0 }
+        if pendingMoves != 0 && listed() && highlighted != "" && !inForum() {
+            let n = count(items)
+            highlighted = items[((findIndex(items, item => item.id == highlighted) + pendingMoves) % n + n) % n].id
+            pendingMoves = 0
+            ui.revealMinimal(rowId(highlighted), "top")
+        }
         if returned == query && listed() && (highlighted != "" || list.complete) { emit("activate", highlighted) }
     }
     if name == "topicReply" && forum != "" && topicReply.peer == forum && topicReply.generation == forumGeneration {
@@ -96,6 +107,7 @@ on change(name) {
 
 on queryChanged(text) {
     returned = nil
+    pendingMoves = 0
     query = text
     if inForum() {
         topicItems = visibleTopics()
@@ -110,7 +122,7 @@ on queryChanged(text) {
 on key(name, modifiers, repeated) {
     if name == "return" && repeated { return }
     let digit = findIndex(digits(), d => d == name)
-    returned = name == "return" && forum == "" && (!listed() || (query != "" && !list.complete && highlighted == "")) ? query : nil
+    returned = name == "return" && waitingForRows() ? query : nil
     if name == "return" {
         if returned == nil && (forum == "" || inForum()) { emit("activate", current()) }
     } else if name == "down" || name == "tab" {
@@ -139,6 +151,7 @@ func nextId(delta) {
 }
 
 on move(delta) {
+    if waitingForRows() { pendingMoves += delta }
     let id = nextId(delta)
     if id != nil { emit("highlight", id, delta > 0 ? "top" : "bottom") }
 }
@@ -259,7 +272,7 @@ component AddAccountItem(item, selected) {
 
 component HeaderItem(item) {
     Surface(role: .surface) { HStack(spacing: 0) {
-        Label(text: upper(l10n(item.id == "recently" ? "QuickSwitcher.Recently" : "QuickSwitcher.Popular")), role: .caption).lineLimit(1).padding(leading: 10, trailing: 10)
+        Label(text: capitals(l10n(item.id == "recently" ? "QuickSwitcher.Recently" : "QuickSwitcher.Popular"), appLocale.language), role: .caption).lineLimit(1).padding(leading: 10, trailing: 10)
         Spacer()
     }.pixelCenter("round").frame(height: 20).fillWidth() }.frame(height: 20).fillWidth().id("row_\(item.id)")
 }

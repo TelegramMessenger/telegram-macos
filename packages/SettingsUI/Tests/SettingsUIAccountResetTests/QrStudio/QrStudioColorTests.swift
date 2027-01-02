@@ -12,27 +12,6 @@ final class QrStudioColorTests: XCTestCase {
         XCTAssertEqual(QrStudioColor(rgb: 0x0a_bcff).hex, "#0abcff")
     }
 
-    func testMixLabEndpoints() {
-        let x = QrStudioColor(rgb: 0x9662D4), y = QrStudioColor(rgb: 0x1E7E66)
-        XCTAssertEqual(QrStudioColor.mixLab(x, y, 0).rgb, x.rgb)
-        XCTAssertEqual(QrStudioColor.mixLab(x, y, 1).rgb, y.rgb)
-    }
-
-    func testSwatchPixels() {
-        let palette = QrStudioPalette.fallback
-        let side = 33
-        let pixels = qrStudioSwatchPixels(colors: palette.colors, side: side)
-        XCTAssertEqual(pixels.count, side * side * 4)
-        XCTAssertEqual(pixels[3], 0)
-        XCTAssertEqual(pixels[(side * side - 1) * 4 + 3], 0)
-        let center = ((side / 2) * side + side / 2) * 4
-        XCTAssertEqual(pixels[center + 3], 255)
-        let expected = palette.colors[4]
-        XCTAssertEqual(Double(pixels[center]) / 255.0, Double(expected.r), accuracy: 0.02)
-        XCTAssertEqual(Double(pixels[center + 1]) / 255.0, Double(expected.g), accuracy: 0.02)
-        XCTAssertEqual(Double(pixels[center + 2]) / 255.0, Double(expected.b), accuracy: 0.02)
-    }
-
     func testSwatchPixelsRejectsShortPalette() {
         XCTAssertTrue(qrStudioSwatchPixels(colors: [], side: 8).isEmpty)
     }

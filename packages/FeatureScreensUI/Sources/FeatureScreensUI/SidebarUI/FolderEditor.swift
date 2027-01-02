@@ -57,7 +57,7 @@ final class FolderEditor {
             "isShared": .bool(data?.isShared == true), "isAllChats": .bool(draft.filter.isAllChats),
             "defaultLimit": .int(limits.value(.folderChats, premium: false)), "premiumLimit": .int(limits.value(.folderChats, premium: true)),
             "title": .optionalString(title?.text), "titleEntities": ChatTextRecords.records(title?.entities ?? []), "animated": .bool(title?.enableAnimations == true),
-            "icon": .string(FolderIcon(draft.filter).settingsImage), "color": .optionalInt(data?.color?.rawValue),
+            "iconName": .string(FolderIcon(draft.filter).emoticon.iconName), "color": .optionalInt(data?.color?.rawValue),
             "colors": .list((0 ..< 7).map { ["index": .int($0), "hex": .string(theme.colors.peerColors($0).bottom.hexString)] }),
             "categoryPeers": .record(LoomRecord(Dictionary(uniqueKeysWithValues: categories.map { ($0, ["id": .peerKey($1.id), "categoryName": .string($0)]) }))),
             "includePeers": rows(included), "includePeerCount": .int(data?.includePeers.peers.count ?? 0),

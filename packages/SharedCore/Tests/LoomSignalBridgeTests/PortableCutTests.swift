@@ -36,7 +36,7 @@ final class PortableCutTests: XCTestCase {
     }
 
     private func perform(_ command: String) {
-        _ = (editor.surface as? LoomView)?.documentTextInput?.performCommand(command)
+        _ = (editor.surface as? any LoomPageView)?.documentTextInput?.performCommand(command)
     }
 
     func testACutIsCopiedByTheField() {

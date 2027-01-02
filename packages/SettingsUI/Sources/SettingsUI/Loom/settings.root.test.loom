@@ -1107,6 +1107,25 @@ test "help that gets no answer from Telegram says so and can be asked for again"
     expect(opening == "")
 }
 
+test "a stalled Settings result lets another result in the same search open" {
+    scenario("search-delayed")
+    set(searching: true, query: "privacy", results: ["query": "privacy", "items": [["id": "7", "at": 3], ["id": "8", "at": 5]], "faq": []])
+    handle("searchOpen", args: ["7"])
+    advance(29999)
+    handle("searchOpen", args: ["7"])
+    expectCall("account.openSetting", args: ["7", 3], count: 1)
+    advance(1)
+    expect(opening == "" && query == "privacy")
+    expectCall("ui.info", count: 1)
+    handle("searchOpen", args: ["8"])
+    expectCall("account.openSetting", args: ["8", 5], count: 1)
+    advance(15000)
+    expect(opening == "8")
+    advance(5000)
+    expect(opening == "")
+    expectCall("ui.info", count: 1)
+}
+
 test "a found setting that gets no answer from Telegram says so" {
     scenario("help-unanswered")
     handle("searchOpen", args: ["7"])
@@ -1134,4 +1153,34 @@ test "help whose request stays open frees the row after 30 seconds" {
     advance(30000)
     expect(opening == "")
     expectCall("settingsRoot.openHelp", count: 2)
+}
+
+test "clearing Settings search hides old matches while recent settings load" {
+    set(data: ["ready": true, "modal": true], searching: true, query: "size", results: ["query": "size", "recentIds": nil, "faq": [], "items": [["id": "7", "at": 0, "title": ["key": "AppearanceSettings.TextSize.Header"], "icon": "appearance", "breadcrumbs": []]]])
+    expect(element("7").exists)
+    set(query: "", searchInput: ["items": nil, "faq": [], "recentIds": []])
+    handle("change", args: ["searchInput"])
+    expect(!element("7").exists)
+}
+
+test "recent settings stay while the list of them loads again" {
+    set(data: ["ready": true, "modal": true], searching: true, query: "", results: ["recentIds": ["7"], "faq": [], "items": [["id": "7", "at": 0, "title": ["key": "AppearanceSettings.TextSize.Header"], "icon": "appearance", "breadcrumbs": []]]])
+    set(searchInput: ["items": nil, "faq": [], "recentIds": ["7"]])
+    handle("change", args: ["searchInput"])
+    expect(element("7").exists)
+}
+
+test "the search icon of the Desktop header puts the keyboard into the search field" {
+    handle("open", args: ["searchFocus"])
+    expectCall("ui.focus", args: ["search"], count: 1)
+    expectCall("settingsRoot.open", count: 0)
+}
+
+test "a second press of the search icon focuses the field again and opens nothing" {
+    handle("open", args: ["searchFocus"])
+    handle("searchFocusChanged", args: [true, true, false])
+    handle("searchEscape", args: [true, false, false])
+    handle("searchFocusChanged", args: [false, false, false])
+    handle("open", args: ["searchFocus"])
+    expectCall("ui.focus", args: ["search"], count: 2)
 }

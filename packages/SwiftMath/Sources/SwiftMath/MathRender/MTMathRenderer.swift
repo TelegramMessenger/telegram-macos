@@ -13,20 +13,11 @@ public struct MTMathRenderedFormula {
 
 public enum MTMathRenderer {
     private static let fontURL = fontBundle.url(forResource: "latinmodern-math", withExtension: "otf")
-    private static let outlineFont = Font(0), controlPointFont = Font(1)
-
-    private final class Font {
-        let id: UInt64
-
-        init?(_ options: UInt64) {
-            guard let fontURL, let size = try? fontURL.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 1 << 20,
-                  let file = try? Data(contentsOf: fontURL), file.count <= 1 << 20,
-                  let handle = telegram_formula_font(options, [UInt8](file), file.count).object else { return nil }
-            id = handle
-        }
-
-        deinit { _ = loom_bridge_free(id) }
-    }
+    private static let controlPointFont: UInt64? = {
+        guard let fontURL, let size = try? fontURL.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 1 << 20,
+              let file = try? Data(contentsOf: fontURL), file.count <= 1 << 20 else { return nil }
+        return telegram_formula_font(1, [UInt8](file), file.count).object
+    }()
 
     private static var fontBundle: Bundle {
         if let resources = Bundle.main.resourceURL,
@@ -39,9 +30,9 @@ public enum MTMathRenderer {
     public static func render(latex: String, fontSize: CGFloat, mode: MTMathUILabelMode = .display, fonts: PlatformFormulaFonts = Platform.current.formulaFonts, isAuthoring: Bool = false) -> MTMathRenderedFormula? {
         guard fontSize > 0, fontSize <= 8192, latex.utf8.count <= 1 << 24,
               let fontURL, let typeface = fonts.font(contentsOf: fontURL),
-              let font = typeface.measuresControlPoints ? controlPointFont : outlineFont else { return nil }
+              let font = typeface.layout ?? controlPointFont else { return nil }
         func answer(_ sizes: [PlatformGlyphMetrics]) -> FormulaAnswer? {
-            var input = [(mode == .text ? 1 : 0) | (isAuthoring ? 2 : 0) as UInt8]
+            var input = [(mode == .text ? 1 : 0) | (isAuthoring ? 2 : 0) | (Platform.formulaText == nil ? 0 : 4) as UInt8]
             input.reserveCapacity(13 + sizes.count * 40 + latex.utf8.count)
             input.append(littleEndian: UInt32(sizes.count))
             input.append(littleEndian: Double(fontSize).bitPattern)
@@ -49,7 +40,7 @@ public enum MTMathRenderer {
                 for value in [size.advance, size.bounds.origin.x, size.bounds.origin.y, size.bounds.size.width, size.bounds.size.height] { input.append(littleEndian: Double(value).bitPattern) }
             }
             input.append(contentsOf: latex.utf8)
-            return telegram_formula_draw(font.id, input, input.count).bytes.map(FormulaAnswer.init)
+            return telegram_formula_draw(font, input, input.count).bytes.map(FormulaAnswer.init)
         }
         guard var found = answer([]) else { return nil }
         if found.needsMeasurements {
@@ -72,9 +63,10 @@ struct FormulaAnswer {
         guard bytes.popFirst() == 1, !bytes.isEmpty else { return nil }
         var sizes: [PlatformGlyphMetrics] = []
         while !bytes.isEmpty {
-            guard sizes.count < Self.maximumMarks, bytes.popFirst() == 0,
+            guard sizes.count < Self.maximumMarks, let kind = bytes.popFirst(), kind < 2,
                   let size = fontSize(), let text = text() else { return nil }
-            sizes.append(font.metrics(of: text, size: size))
+            let isMeasured = kind == 0 || Platform.formulaText?.readsRightToLeft(text) == true
+            sizes.append(isMeasured ? font.metrics(of: text, size: size) : PlatformGlyphMetrics(advance: -1, bounds: CGRect()))
         }
         return sizes
     }
@@ -127,9 +119,9 @@ struct FormulaAnswer {
     private mutating func mark() -> PlatformFormulaMark? {
         guard let kind = bytes.popFirst() else { return nil }
         switch kind {
-        case 0:
+        case 0, 4:
             guard let size = fontSize(), let origin = point(), let at = point(), let text = text() else { return nil }
-            return .text(text, size: size, at: at, origin: origin)
+            return kind == 0 ? .text(text, size: size, at: at, origin: origin) : .foreign(text, size: size, at: at)
         case 1:
             guard let size = fontSize(), let stretch = number(), stretch > 0, let at = point(),
                   let count = word().map(Int.init), count > 0, count <= bytes.count / 6 else { return nil }

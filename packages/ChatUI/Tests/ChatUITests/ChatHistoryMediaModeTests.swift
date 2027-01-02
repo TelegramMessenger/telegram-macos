@@ -11,7 +11,6 @@ import ChatMessageContent
 import TelegramMedia
 import HostedRows
 import InAppSettings
-@testable import InlineStickers
 import InputDataUI
 import InputTextView
 import InstantPageRendering
@@ -315,6 +314,7 @@ final class ChatHistoryMediaModeTests: ChatHistoryHooksTestCase {
                 let rows = prepareRows([photoEntry(1, peer: peer, author: author, namespace: ns, timestamp: ts, flags: flags, renderType: render, attributes: attrs), .groupedPhotos([2, 3].map { photoEntry($0, peer: peer, author: author, namespace: ns, timestamp: ts, flags: flags, renderType: render, group: g, attributes: attrs) }, groupInfo: g)], interaction: interaction).compactMap { $0 as? ChatCompactMediaItem }
                 XCTAssertEqual(rows.map { $0.visualCells.count }.sorted(), [1, 2])
                 for row in rows {
+                    XCTAssertEqual(row.allowsMarginSelection, mode == .history && render == .bubble)
                     XCTAssertTrue(row.visualCells.allSatisfy { $0.parameters.automaticDownloadFunc($0.message) })
                     if !attrs.isEmpty, render == .bubble || row.visualCells.count == 1 {
                         XCTAssertEqual(row.reactionsLayout?.reactions.map(\.value.value), [reaction])
@@ -386,7 +386,7 @@ private final class ReadTopic: ChatLocationContextHolder {
     init(_ location: ChatLocation) { self.location = location }
 }
 
-class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol, ChatThemesContextProviding, CaptureExclusionContextProviding, FetchManagerContextProviding, ReactionsContextProviding, DiceCacheContextProviding, InlineStickersContextProviding {
+class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol, ChatThemesContextProviding, CaptureExclusionContextProviding, FetchManagerContextProviding, ReactionsContextProviding, DiceCacheContextProviding {
     let account: Account
     let accountManager: AccountManager<TelegramAccountManagerTypes>
     lazy var engine = TelegramEngine(account: account)
@@ -419,7 +419,7 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     weak var navigation: LoomNavigationHost?
     lazy var bindings = AccountContextBindings(rootNavigation: { [unowned self] in navigation! })
     var isFrozen: Bool { false }; var cloudThemeList: Signal<[TelegramTheme], NoError> { .single([]) }
-    lazy var peerChannelMemberCategoriesContextsManager = PeerChannelMemberCategoriesContextsManager(engine, account: account)
+    lazy var peerChannelMemberCategoriesContextsManager = PeerChannelMemberCategoriesContextsManager(engine)
     var premiumLimits: PremiumLimitConfig { PremiumLimitConfig(appConfiguration: appConfiguration) }
     var premiumOrder: PremiumPromoOrder { fatalError() }
     lazy var diceCache = DiceCache(engine: engine)
@@ -431,8 +431,6 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     var stickerSettings: StickerSettings { .defaultSettings }
     var emojiGameInfo: EmojiGameInfo { fatalError() }
     var audioTranscriptionTrial: AudioTranscription.TrialState { .defaultValue }
-    private let emptyInlinePacksContext = InlineStickersContext(unusedLimit: 0) { _ in .single([:]) }
-    var inlinePacksContext: InlineStickersContext { emptyInlinePacksContext }
     var giftAuctionsManager: GiftAuctionsManager { fatalError() }
     var debug: Bool { false }
     var premiumProductsAndPrice: ([PremiumGiftProduct], (Int64, NSDecimalNumber)) { fatalError() }
@@ -479,7 +477,6 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     func isLite(_ key: LiteModeKey) -> Bool { false }
     func beginNewAuth(testingEnvironment: Bool) {}
     func switchToAccount(id: AccountRecordId, action: LaunchNavigation?) {}
-    func dropCrossCall() {}
     func endCurrentCall() -> Signal<Bool, NoError> { .single(false) }
     func endGroupCall(terminate: Bool) -> Signal<Bool, NoError> { .single(false) }
     func updateStatusBarImage(_ image: LoomPixelImage?, isTemplate: Bool) {}

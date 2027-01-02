@@ -36,3 +36,9 @@ test "saving submits once and repeat appear keeps the original baseline" {
     expectCall("ui.done", count: 1)
     expect(!hasDraft())
 }
+
+test "a long name moves the keyboard back to the field" {
+    scenario("long")
+    handle("primary")
+    expectCall("ui.focus", args: ["name"], count: 1)
+}

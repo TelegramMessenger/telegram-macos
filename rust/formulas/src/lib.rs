@@ -1,12 +1,14 @@
 #![forbid(unsafe_code)]
 
 mod article;
+mod builtin;
 mod clusters;
 mod commands;
 mod font;
 mod formula;
 mod layout;
 mod letters;
+mod macros;
 mod numbers;
 mod reader;
 

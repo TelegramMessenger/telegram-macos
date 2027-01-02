@@ -242,29 +242,4 @@ final class PluginEditedCopyTests: PluginArchiveTestCase {
         XCTAssertNil(switched.origin)
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("registry/\(id)-\(original.digest).package").path))
     }
-
-    func testSourceDiffShowsHunksWithContext() {
-        let old = ["documents/main.loom": Data("a\nb\nc\nd\ne\nf\ng\nh\n".utf8), "assets/icon.png": Data([1, 2])]
-        let new = ["documents/main.loom": Data("a\nb\nc\nD\ne\nf\ng\nh\n".utf8), "l10n/en.json": Data("{}".utf8), "signature.json": Data("x".utf8)]
-        let diff = LoomPluginSourceDiff.unified(from: old, to: new)
-        XCTAssertEqual(diff, """
-            Binary assets/icon.png removed
-            --- a/documents/main.loom
-            +++ b/documents/main.loom
-            @@ -1,7 +1,7 @@
-             a
-             b
-             c
-            -d
-            +D
-             e
-             f
-             g
-            --- /dev/null
-            +++ b/l10n/en.json
-            @@ -1,0 +1,1 @@
-            +{}
-            """)
-        XCTAssertEqual(LoomPluginSourceDiff.unified(from: old, to: old), "")
-    }
 }

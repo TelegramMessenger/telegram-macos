@@ -63,11 +63,11 @@ on select(id) { selected = id }
 on setSmoothText(v) { smoothText = v }
 on setContextMenuRow(id) { contextMenuRow = id }
 on rowMenu(m) { ui.menu("rowMenuPick", rowMenus.rowMenu(m), "rowMenuHover") }
-on rowMenuPick(id) { emit("rowMenuPick", id) }
-on rowMenuHover(id) { emit("rowMenuHover", id) }
+on rowMenuPick(id) { emit("rowMenuSelection", id) }
+on rowMenuHover(id) { emit("rowMenuHighlight", id) }
 
 func openedTopic(row) = row.withoutDraft == nil ? row
-    : [...row.withoutDraft, "title": row.title, "label": row.label, "myNotes": row.myNotes, "peerless": row.peerless, "next": row.next]
+    : [...row.withoutDraft, "title": row.title, "label": row.label, "myNotes": row.myNotes, "peerless": row.peerless]
 
 func forumTitleGap(chat, badge, state) = max(0, 3 + rowFields.titleReserve(chat, badge, state))
 
@@ -283,14 +283,16 @@ component ForumSidebarRow(chat, active, edge = false) {
 }
 
 ScrollView {
+    let shown = sidebarRows()
     List(spacing: 0) {
-        for row in sidebarRows() key row.id {
+        for row, i in shown key row.id {
             if directory && row.directoryHeight != nil && row.id != "saved-media" {
                 ForumSidebarRow(chat: row.chat, active: false)
             } else if row.directoryHeight != nil {
                 SavedMediaDirectory(height: row.directoryHeight)
             } else {
-                ForumSidebarRow(chat: row.id == selected ? openedTopic(row) : row, active: row.id == selected, edge: row.next != "" && (row.next == selected || row.next == contextMenuRow))
+                let next = shown[i + 1].id ?? ""
+                ForumSidebarRow(chat: row.id == selected ? openedTopic(row) : row, active: row.id == selected, edge: next != "" && (next == selected || next == contextMenuRow))
             }
         }.rowHeight(row.directoryHeight ?? rowHeight(row))
     }

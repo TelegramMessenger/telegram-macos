@@ -144,7 +144,7 @@ public final class PremiumGiftOrder: LoomScreenLibrary, LoomPageBackend {
         #endif
     }
 
-    func media(_ element: any LoomMediaSlot, _ changed: @escaping (Value) -> Void) -> LoomNativeControl? {
+    func media(_ element: LoomMediaSlot, _ changed: @escaping (Value) -> Void) -> LoomNativeControl? {
         let prefix = "premium:perk:"
         guard let promo, element.image.hasPrefix(prefix),
               let perk = PremiumValue(rawValue: String(element.image.dropFirst(prefix.count))),

@@ -9,8 +9,8 @@ final class MacFormulaTests: XCTestCase {
     private let canvas = CGSize(width: 60, height: 40)
     private let color = NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 0.5)
 
-    private func font() throws -> PlatformFormulaFont {
-        try XCTUnwrap(MacFormulaFonts.shared.font(contentsOf: Self.file))
+    private func font() throws -> MacFormulaFont {
+        try XCTUnwrap(MacFormulaFonts.shared.font(contentsOf: Self.file) as? MacFormulaFont)
     }
 
     private func bitmap(_ draw: (CGContext) -> Void) throws -> [UInt8] {

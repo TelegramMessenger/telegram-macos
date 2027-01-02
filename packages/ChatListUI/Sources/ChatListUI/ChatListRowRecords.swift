@@ -8,7 +8,6 @@ import Localization
 import TelegramTheme
 import TelegramUtils
 import ChatModeTypes
-import HTMLBubbles
 import InputDataUI
 import TelegramMediaResources
 import LoomApp; import LoomCore
@@ -48,7 +47,6 @@ enum ChatListLoomRows {
         case .grace: return "grace"
         case .custom: return "custom"
         case .auction: return "auction"
-        case let .htmlDemo(id): return "html.\(id)"
         case .aiAssistant: return "aiAssistant"
         case let .aiChat(id): return "aiChat.\(id)"
         }
@@ -66,51 +64,30 @@ enum ChatListLoomRows {
         return false
     }
 
-    enum Route: Equatable {
-        case chat
-        case synthetic
-        case archive
-        case space
-        case state
-        case none
-    }
-
-    static func route(_ entry: UIChatListEntry) -> Route {
-        switch entry {
-        case .chat:
-            return .chat
-        case let .group(_, group, _, _, _, _, _):
-            return group.id == .root ? .none : .archive
-        case .space:
-            return .space
-        case .aiAssistant, .aiChat, .htmlDemo:
-            return .synthetic
-        case .empty, .loading, .grace, .custom, .birthdays, .suspicious, .systemDeprecated, .sharedFolderUpdated, .auction:
-            return .state
-        }
-    }
-
     struct Synthetic: Equatable {
         let title: String?
         let pinned: Bool
         let card: Bool
     }
 
-    static func synthesized(_ entry: UIChatListEntry, messages: [EngineMessage]? = nil) -> (entry: UIChatListEntry, synthetic: Synthetic)? {
-        func chat(_ peer: EnginePeer, _ preview: @autoclosure () -> [EngineMessage], readState: EnginePeerReadCounters?, appearMode: PeerListState.AppearMode = .normal, hideContent: Bool = false) -> UIChatListEntry {
-            let shown = messages ?? preview()
-            let index = EngineChatListIndex(pinningIndex: nil, messageIndex: shown.first?.index ?? EngineMessage.Index.absoluteLowerBound())
-            let item = EngineChatList.Item(id: .chatList(peer.id), index: .chatList(index), messages: shown, readCounters: readState, isMuted: false, draft: nil, threadData: nil, renderedPeer: EngineRenderedPeer(peer: peer), presence: nil, hasUnseenMentions: false, hasUnseenReactions: false, hasUnseenPollVotes: false, forumTopicData: nil, topForumTopicItems: [], hasFailed: false, isContact: true, autoremoveTimeout: nil, storyStats: nil, displayAsTopicList: false, isPremiumRequiredToMessage: false, mediaDraftContentType: nil)
-            return .chat(item, [], nil, filter: .allChats, generalStatus: nil, selectedForum: nil, appearMode: appearMode, hideContent: hideContent, folders: nil, communityCategories: [:], canPreviewChat: false, assistantReply: false)
+    static func plainItem(_ id: EngineChatList.Item.Id, messages: [EngineMessage], readState: EnginePeerReadCounters? = nil, thread: MessageHistoryThreadData? = nil, renderedPeer: EngineRenderedPeer) -> EngineChatList.Item {
+        let index = EngineChatListIndex(pinningIndex: nil, messageIndex: messages.first?.index ?? EngineMessage.Index.absoluteLowerBound())
+        return EngineChatList.Item(id: id, index: .chatList(index), messages: messages, readCounters: readState, isMuted: false, draft: nil, threadData: thread, renderedPeer: renderedPeer, presence: nil, hasUnseenMentions: false, hasUnseenReactions: false, hasUnseenPollVotes: false, forumTopicData: nil, topForumTopicItems: [], hasFailed: false, isContact: true, autoremoveTimeout: nil, storyStats: nil, displayAsTopicList: false, isPremiumRequiredToMessage: false, mediaDraftContentType: nil)
+    }
+
+    static func plainEntry(_ item: EngineChatList.Item, activities: [PeerListState.InputActivities.Activity] = [], appearMode: PeerListState.AppearMode = .normal, hideContent: Bool = false) -> UIChatListEntry {
+        .chat(item, activities, nil, filter: .allChats, generalStatus: nil, selectedForum: nil, appearMode: appearMode, hideContent: hideContent, folders: nil, communityCategories: [:], canPreviewChat: false, assistantReply: false)
+    }
+
+    static func synthesized(_ entry: UIChatListEntry) -> (entry: UIChatListEntry, synthetic: Synthetic)? {
+        func chat(_ peer: EnginePeer, _ messages: [EngineMessage], readState: EnginePeerReadCounters?, appearMode: PeerListState.AppearMode = .normal, hideContent: Bool = false) -> UIChatListEntry {
+            plainEntry(plainItem(.chatList(peer.id), messages: messages, readState: readState, renderedPeer: EngineRenderedPeer(peer: peer)), appearMode: appearMode, hideContent: hideContent)
         }
         switch entry {
         case let .aiAssistant(item):
-            return (chat(item.peer, AIAssistantChatListRowItem.previewMessages(item), readState: AIAssistantChatListRowItem.readState(item)), Synthetic(title: nil, pinned: true, card: true))
+            return (chat(item.peer, item.previewMessages, readState: ChatListSyntheticPreview.readState(unread: item.unread)), Synthetic(title: nil, pinned: true, card: true))
         case let .aiChat(item, appearMode, hideContent):
-            return (chat(item.peer, AIChatListRowItem.previewMessages(item), readState: AIChatListRowItem.readState(item), appearMode: appearMode, hideContent: hideContent), Synthetic(title: item.title, pinned: item.pinned != nil, card: false))
-        case let .htmlDemo(_, id):
-            guard let demo = HTMLDemoCatalog.chat(id) else { return nil }
-            return (chat(EnginePeer(demo.peer), HTMLDemoChatListRowItem.previewMessages(demo), readState: nil), Synthetic(title: nil, pinned: false, card: false))
+            return (chat(item.peer, item.previewMessages, readState: ChatListSyntheticPreview.readState(unread: item.unread), appearMode: appearMode, hideContent: hideContent), Synthetic(title: item.title, pinned: item.pinned != nil, card: false))
         default:
             return nil
         }
@@ -138,8 +115,6 @@ enum ChatListLoomRows {
         _ = communityDropdownCache.swap((key, image))
         return image
     }
-
-    private static let hexDigits: [UInt8] = Array("0123456789abcdef".utf8)
 
     static func rgba(_ color: PlatformColor) -> UInt32 {
         let c = color.sRGB
@@ -412,10 +387,10 @@ enum ChatListLoomRows {
     private static func matchingFolderTags(_ entry: UIChatListEntry, peer: EngineRawPeer) -> [ChatListFilter] {
         guard case let .chat(item, _, _, filter, _, _, _, _, folders, communityCategories, _, _) = entry,
               let folders, folders.showTags else { return [] }
+        let state = SearchPeerFolderState(groupId: .root, isMuted: item.isMuted, isUnread: item.readCounters?.count != 0,
+                                          isContact: item.isContact, hasUnreadMention: nil, communityCategories: communityCategories)
         return folders.tabs.filter { tab in
-            tab != filter && tab.data?.color != nil
-                && tab.contains(peer, groupId: .root, isRemovedFromTotalUnreadCount: item.isMuted,
-                                isUnread: item.readCounters?.count != 0, isContact: item.isContact, communityCategories: communityCategories)
+            tab != filter && tab.data?.color != nil && state.contains(peer, in: tab)
         }
     }
 
@@ -503,7 +478,7 @@ enum ChatListLoomRows {
         "activity", "archived", "assistant", "avatar", "avatarVideo", "badge", "badgeMuted", "call", "canDrop", "canMove",
         "canPreview", "chatType", "closed", "closedTopic", "community", "date", "dateContext", "failed", "forum", "forumOpen", "forumSelected", "forwarded", "gram",
         "hidden", "id", "inset", "kind", "mediaPreviews", "mention", "miniApp",
-        "miniAppButton", "miniAppTextWidth", "monoforum", "muted", "myNotes", "next", "online", "outgoingRead", "peerId", "peerKind", "peerStatus", "pinned", "poll",
+        "monoforum", "muted", "myNotes", "online", "outgoingRead", "peerId", "peerKind", "peerStatus", "pinned", "poll",
         "reaction", "secret", "senderAvatar", "senderName", "senderPost", "sending", "short", "spoken", "stack", "star", "statusTitle",
         "story", "storyReply", "swipe", "tagLayout", "tags", "text", "timer", "title", "titleColor",
         "topic", "topicIcon", "topicSender", "topicYMD", "topics", "typing",
@@ -511,7 +486,7 @@ enum ChatListLoomRows {
 
     private static let archiveRecordShape = LoomShape.of(sorted: [
         "animate", "archiveHidden", "badgeMuted", "call", "collapsed", "community", "date",
-        "hidden", "id", "kind", "live", "liveTop", "next", "online", "peerId", "peers", "stack", "star", "stories", "storyCount",
+        "hidden", "id", "kind", "live", "liveTop", "online", "peerId", "peers", "stack", "star", "stories", "storyCount",
         "swipe", "text", "timer", "topicIcon", "unreadCount",
     ])
 
@@ -634,7 +609,7 @@ enum ChatListLoomRows {
         return CGFloat(count * 24)
     }
 
-    static func record(_ entry: UIChatListEntry, key: String, next: String = "", groupId: EngineChatList.Group, savedMessages: Bool = false, context: any AccountContextProtocol, width: CGFloat = 0, dates: DateCache, topicsOverride: Bool? = nil,
+    static func record(_ entry: UIChatListEntry, key: String, groupId: EngineChatList.Group, savedMessages: Bool = false, context: any AccountContextProtocol, width: CGFloat = 0, dates: DateCache, topicsOverride: Bool? = nil,
                        previousFolderTagTopicWidth: CGFloat = 0, topicCache: @autoclosure () -> TopicTitleLayout? = nil,
                        activityCache: @autoclosure () -> ActivityCache? = nil, ignoresDraft: Bool = false, frames: RowFrames? = nil) -> Value? {
         guard case let .chat(item, activities, addition, _, _, selectedForum, appearMode, hideContent, _, _, canPreview, assistantReply) = entry else { return nil }
@@ -705,14 +680,12 @@ enum ChatListLoomRows {
         let failed = message != nil && ChatListRowItem.isFailed(messages, inFailedChat: item.hasFailed)
         let sending = message?.flags.contains(.Unsent) == true
 
-        let hasGram = chatListHasUnreadIncomingGramTransfer(messages, readState: item.readCounters, accountPeerId: context.peerId)
+        let hasGram = chatListHasUnreadIncomingGramTransfer(messages.last, readState: item.readCounters, accountPeerId: context.peerId)
         let mention = item.hasUnseenMentions && !hasGram
         let reaction = item.hasUnseenReactions && !hasGram
         let poll = item.hasUnseenPollVotes && !hasGram
         let badge = unreadBadge(item.readCounters, mention: item.hasUnseenMentions, transfer: hasGram)
         let miniApp = !isTopic && peer.botInfo?.flags.contains(.hasWebApp) == true && (item.readCounters?.count ?? 0) == 0 && !hasGram
-        let miniAppCaption = miniApp ? ChatListMiniAppCaption() : nil
-        let miniAppWidth = miniAppCaption?.size.width ?? 0
         let pinned = addition == nil && entry.index.pinningIndex != nil
         let inset: CGFloat = isTopic ? (appearMode == .short ? 35 : 50) : 70
         let folderTags = isTopic ? [] : matchingFolderTags(entry, peer: peer)
@@ -790,7 +763,7 @@ enum ChatListLoomRows {
         var online = false
         if let presence = item.presence?._asPresence(), context.peerId != renderedPeer.peerId, renderedPeer.peerId != servicePeerId {
             let timestamp = Date.timeIntervalSinceReferenceDate + NSTimeIntervalSince1970
-            if case .online = relativeUserPresenceStatus(presence, timeDifference: context.timeDifference, relativeTo: Int32(clamping: Int64(timestamp))) {
+            if readUserPresence(presence, timeDifference: context.timeDifference, relativeTo: Int32(clamping: Int64(timestamp))).isOnline {
                 online = true
             }
         }
@@ -798,7 +771,6 @@ enum ChatListLoomRows {
         let peerStatus = peerStatusRecord(peer, accountPeerId: context.peerId, isTopic: isTopic, liteEmoji: context.isLite(.emoji))
 
         let muted = item.isMuted
-        let monoforumCaption = peer.isMonoForum ? ChatListMonoForumCaption() : nil
         let titlePeer = renderedPeer.chatOrMonoforumMainPeer?._asPeer() ?? peer
         let stateIsRead = message.map { message in
             thread.map { $0.data.maxOutgoingReadId >= message.id.id } ?? isRead(peer: peer, message: message, readState: item.readCounters, context: context)
@@ -866,12 +838,9 @@ enum ChatListLoomRows {
             .list(mediaPreviews),
             .bool(mention),
             .bool(miniApp),
-            miniAppCaption?.button(rowHeight: 70, margin: 9, pinned: pinned) ?? .null,
-            .double(Double(miniAppWidth)),
-            monoforumCaption?.record ?? .null,
+            .bool(peer.isMonoForum),
             .bool(muted),
             myNotes,
-            .string(next),
             .bool(online),
             outgoingRead,
             .string(String(peer.id.toInt64())),
@@ -907,7 +876,7 @@ enum ChatListLoomRows {
         if topics, let message, let first = item.topForumTopicItems.first {
             var reserved = badge.isEmpty ? (pinned ? 20 : 0) : legacyBadgeWidth(badge) + 5
             reserved += previewMarkWidth(mentionOrGram: mention || hasGram, reaction: reaction, poll: poll, assistantReply: assistantReply)
-            if miniApp { reserved += miniAppWidth + 28 }
+            if miniApp { reserved += LoomTextMetrics.hostSize(L.chatList.openMiniApp, font: .init(size: 13, weight: "medium")).width + 28 }
             let previewWidth = max(200, width) - 27 - reserved - (inset - 20)
             let preview = topicPreview(message: message, first: first, remaining: item.topForumTopicItems.dropFirst(), draft: draft, width: previewWidth, context: context, cache: topicCache(), emoji: emoji)
             fields = preview.applying(to: fields)
@@ -936,10 +905,10 @@ enum ChatListLoomRows {
         }
         let caption = item.draft.flatMap { draftCaption($0, emoji: emoji) }
         let preview = caption ?? previewSpans(previewText(ChatListLockdownPreview.text(chatListPreviewText(context: context, for: message, album: messages, renderedPeer: item.renderedPeer, draft: item.draft), message: message, draft: item.draft)), emoji: emoji)
-        let badge = unreadBadge(item.readCounters, mention: item.hasUnseenMentions, transfer: chatListHasUnreadIncomingGramTransfer(messages, readState: item.readCounters, accountPeerId: context.peerId))
+        let badge = unreadBadge(item.readCounters, mention: item.hasUnseenMentions, transfer: chatListHasUnreadIncomingGramTransfer(messages.last, readState: item.readCounters, accountPeerId: context.peerId))
         let swipes = entry.revealData(groupId, context: context)
         return .record([
-            "id": .string(key), "kind": .string("chat"), "next": .string(""), "peerId": .string(String(item.renderedPeer.peerId.toInt64())), "avatar": .string(""),
+            "id": .string(key), "kind": .string("chat"), "peerId": .string(String(item.renderedPeer.peerId.toInt64())), "avatar": .string(""),
             "title": .string(""), "titleColor": .string("text"), "secret": .bool(false),
             "muted": .bool(item.isMuted), "pinned": .bool(entry.index.pinningIndex != nil), "date": .string(date),
             "dateContext": item.draft == nil ? .null : .record(["hasDraft": .bool(true)]), "failed": .bool(message != nil && ChatListRowItem.isFailed(messages, inFailedChat: item.hasFailed)),
@@ -970,10 +939,9 @@ enum ChatListLoomRows {
         }
     }
 
-    static func archiveRecord(_ entry: UIChatListEntry, key: String, item legacyItem: ChatListRow, context: any AccountContextProtocol, dates: DateCache, frames: RowFrames? = nil) -> Value? {
-        guard case let .group(_, group, _, hideStatus, _, hideContent, storyState) = entry, group.id != .root else { return nil }
-        guard let row = legacyItem as? ChatListRowItem else { return nil }
-        if row.isAutohidden { return autohiddenRecord(key: key) }
+    static func archiveRecord(_ entry: UIChatListEntry, key: String, reused: Bool, context: any AccountContextProtocol, dates: DateCache, frames: RowFrames? = nil) -> Value? {
+        guard case let .group(_, group, animate, hideStatus, _, hideContent, storyState) = entry, group.id != .root else { return nil }
+        if hideStatus == .hidden(true) { return autohiddenRecord(key: key) }
         let stories: [Value] = storyState?.items.map {
             .record(["unseenCount": .int(Int($0.unseenCount)), "closeFriends": .bool($0.hasUnseenCloseFriends), "hasLiveItems": .bool($0.hasLiveItems)])
         } ?? []
@@ -993,10 +961,10 @@ enum ChatListLoomRows {
                 return .record(["title": .string(title), "unread": .bool(item.isUnread)])
             }
         }
-        let swipes: Value = hideStatus != .collapsed && !row.isAd && !context.isFrozen
-            ? ["group": true, "hideable": .bool(row.hideStatus != nil), "hidden": .bool(row.hideStatus?.isHidden == true)] : .null
+        let swipes: Value = hideStatus != .collapsed && !context.isFrozen
+            ? ["group": true, "hideable": true, "hidden": .bool(hideStatus.isHidden)] : .null
         return .record(LoomRecord(shape: archiveRecordShape, values: [
-            .bool(row.animateArchive),
+            .bool(animate && !reused),
             .bool(hideStatus.isHidden),
             .bool(true),
             .bool(false),
@@ -1008,7 +976,6 @@ enum ChatListLoomRows {
             .string("archive"),
             .bool(false),
             .double(0),
-            .string(""),
             .bool(false),
             .string(""),
             .list(peers),
@@ -1073,15 +1040,4 @@ enum ChatListLoomRows {
         if let channel = peer as? TelegramChannel, case .broadcast = channel.info { return true }
         return readState?.isOutgoingMessageIndexRead(EngineMessage.Index(message)) ?? false
     }
-
-    static func hex(_ color: PlatformColor) -> String {
-        let v = rgba(color)
-        let d = hexDigits
-        let r = Int((v >> 24) & 0xff), g = Int((v >> 16) & 0xff), b = Int((v >> 8) & 0xff), a = Int(v & 0xff)
-        if a == 255 {
-            return String(decoding: [0x23, d[r >> 4], d[r & 15], d[g >> 4], d[g & 15], d[b >> 4], d[b & 15]], as: UTF8.self)
-        }
-        return String(decoding: [0x23, d[r >> 4], d[r & 15], d[g >> 4], d[g & 15], d[b >> 4], d[b & 15], d[a >> 4], d[a & 15]], as: UTF8.self)
-    }
-
 }

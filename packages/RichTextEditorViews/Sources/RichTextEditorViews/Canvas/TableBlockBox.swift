@@ -213,9 +213,9 @@ final class TableBlockBox: CanvasBlock {
     private func applyRenderOverrides() {
         for (r, row) in cells.enumerated() {
             for (c, stack) in row.enumerated() {
-                let alignment = (cellHAlign.indices.contains(r) && cellHAlign[r].indices.contains(c)) ? cellHAlign[r][c] : .natural
+                let alignment = cellHAlign[r][c]
                 for box in stack.boxes {
-                    (box as? BlockBox)?.applyDisplayOverride(alignment: alignment, forceBold: r == 0, mapper: mapper)
+                    (box as? BlockBox)?.applyDisplayOverride(alignment: alignment, forceBold: r == 0)
                 }
             }
         }
@@ -296,7 +296,7 @@ final class TableBlockBox: CanvasBlock {
 
     func cellTextStart(row: Int, column: Int) -> Int? {
         guard cells.indices.contains(row), cells[row].indices.contains(column) else { return nil }
-        return cells[row][column].leafRegions().first?.globalStart
+        return cells[row][column].boxes.lazy.flatMap { $0.leafRegions() }.first?.globalStart
     }
 
     func cellRect(row: Int, column: Int) -> CGRect? {
@@ -352,6 +352,4 @@ final class TableBlockBox: CanvasBlock {
         }
         return nil
     }
-
-    let textLayout = BlockLayout(width: 1)
 }

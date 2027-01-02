@@ -7,28 +7,6 @@ import XCTest
 @testable import ChatListUI
 
 final class MainSplitLoomLayoutTests: XCTestCase {
-    func testBundledFolderDefaults() {
-        let layout = MainSplitLoomLayout.current
-        XCTAssertEqual(layout.sidebarSide, .leading)
-        XCTAssertEqual(layout.foldersSide, .leading)
-        XCTAssertEqual(layout.foldersWidth, 90)
-        XCTAssertEqual(layout.foldersCollapsedWidth, 90)
-        XCTAssertTrue(layout.foldersUnderWindowButtons)
-    }
-
-    func testInvalidMetadataFallsBackToLeadingAndRegularWidth() {
-        let document = Document(meta: LoomRecord([
-            "layout": "unknown", "foldersSide": "unknown", "foldersWidth": 104,
-            "foldersCollapsedWidth": -4, "foldersUnderWindowButtons": "false"
-        ]))
-        let layout = MainSplitLoomLayout(document: document)
-        XCTAssertEqual(layout.sidebarSide, .leading)
-        XCTAssertEqual(layout.foldersSide, .leading)
-        XCTAssertEqual(layout.foldersWidth, 104)
-        XCTAssertEqual(layout.foldersCollapsedWidth, 104)
-        XCTAssertTrue(layout.foldersUnderWindowButtons)
-    }
-
     func testUserOverrideProvidesMetadataWithoutRunningItsHandler() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -55,7 +33,7 @@ final class MainSplitLoomLayoutTests: XCTestCase {
         MainSplitLoomLayout.overrides = { LoomScreenResolver(directory: directory, prelude: nil) }
 
         let layout = MainSplitLoomLayout.current
-        XCTAssertEqual(layout.sidebarSide, .trailing)
+        XCTAssertTrue(layout.listTrails)
         XCTAssertEqual(layout.foldersWidth, 105)
         XCTAssertEqual(layout.foldersCollapsedWidth, 105)
     }
@@ -65,7 +43,8 @@ final class MainSplitLoomLayoutTests: XCTestCase {
         let debugger = LoomActionDebugger()
         debugger.step()
         diagnostics.actionDebugger = debugger
-        let document = Document(meta: LoomRecord(["foldersWidth": 104]))
+        var document = Document()
+        document.meta = ["foldersWidth": 104]
 
         let layout = diagnostics.withRecording { MainSplitLoomLayout(document: document) }
         XCTAssertEqual(layout.foldersWidth, 104)
@@ -84,24 +63,23 @@ final class MainSplitLoomLayoutTests: XCTestCase {
             LoomScreenSource.developmentResolver = previousResolver
         }
 
-        XCTAssertEqual(MainSplitLoomLayout.current.foldersSide, .leading)
+        XCTAssertFalse(MainSplitLoomLayout.current.foldersTrail)
         let changed = expectation(description: "folder layout updates")
         let observation = MainSplitLoomLayout.observe { layout in
-            XCTAssertEqual(layout.sidebarSide, .leading)
-            XCTAssertEqual(layout.foldersSide, .trailing)
+            XCTAssertFalse(layout.listTrails)
+            XCTAssertTrue(layout.foldersTrail)
             XCTAssertEqual(layout.foldersWidth, 104)
             XCTAssertEqual(layout.foldersCollapsedWidth, 56)
             XCTAssertFalse(layout.foldersUnderWindowButtons)
             changed.fulfill()
         }
-        revisions.publish(id: "main.split", document: Document(meta: LoomRecord([
-            "layout": "leading", "foldersSide": "trailing", "foldersWidth": 104,
-            "foldersCollapsedWidth": 56, "foldersUnderWindowButtons": false
-        ])))
+        var document = Document()
+        document.meta = ["layout": "leading", "foldersSide": "trailing", "foldersWidth": 104, "foldersCollapsedWidth": 56, "foldersUnderWindowButtons": false]
+        revisions.publish(id: "main.split", document: document)
         withExtendedLifetime(observation) {
             wait(for: [changed], timeout: 3)
         }
-        XCTAssertEqual(MainSplitLoomLayout.current.foldersSide, .trailing)
+        XCTAssertTrue(MainSplitLoomLayout.current.foldersTrail)
     }
     #endif
 }

@@ -29,7 +29,10 @@ fn is_a_namespace(entity: &str) -> bool {
 
 fn has_known_encoding(text: &str) -> Option<bool> {
     let start = text.trim_start_matches(|scalar: char| scalar == '\u{FEFF}' || scalar.is_whitespace());
-    if !start.starts_with("<?xml") {
+    let Some(rest) = start.strip_prefix("<?xml") else {
+        return Some(true);
+    };
+    if rest.starts_with(|scalar: char| scalar.is_ascii_alphanumeric() || matches!(scalar, '-' | '_' | '.' | ':')) {
         return Some(true);
     }
     let (declaration, _) = start.split_once("?>")?;

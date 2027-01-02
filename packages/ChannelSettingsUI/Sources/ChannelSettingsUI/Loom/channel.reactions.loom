@@ -38,8 +38,8 @@ state supportsPaid = false
 state maximum = nil
 state limit = 11
 state opened = nil
-state canSave = true
-state button = ["loading": false]
+state canSave = false
+state button = ["enabled": false, "loading": false]
 state unsaved = false from ui.unsaved(hasDraft())
 
 func boundedLimit(value) = max(1, min(value == nil || value == 0 ? limit : value, limit))
@@ -126,6 +126,7 @@ func toggleDraft(text, runs, id, emoji, prepend) {
 }
 
 func selected() = count(entities) == 0 ? [] : unique(map(filterEq(entities, "type", "customEmoji"), "fileId"))
+func pickerIds() = map(selected(), id => id == paidId && paidPickerId != "" ? paidPickerId : id)
 func customCount() = count(selected(), id => id != paidId && !contains(builtinIds, id))
 func paidSetting(ids) = enabled ? (supportsPaid ? contains(ids, paidId) : nil) : false
 
@@ -185,6 +186,7 @@ on change(name) {
         entities = runs
         opened = choices()
     }
+    if name == "available" && !button.loading { setSaving(false) }
 }
 
 on toggle(id) {
@@ -201,14 +203,14 @@ on toggle(id) {
 
 on open(id) {
     if id == "add" && enabled && canSave {
-        try { await ui.request(["pick", "picked", "add-title", selected()]) } catch _ {}
+        try { await ui.request(["pick", "picked", "add-title", pickerIds()]) } catch _ {}
     }
 }
 
 on picked(fileId, emoji) {
     let id = fileId == paidPickerId ? paidId : fileId
     if enabled && canSave && (id != paidId || supportsPaid) {
-        try { await ui.request(["toggle", "emojies", id, id == paidId ? "⭐" : emoji, id == paidId]) } catch _ {}
+        try { await ui.request(["toggle", "emojies", id, id == paidId ? "⭐" : find(available ?? [], entry => entry.fileId == id)?.reaction?.builtin ?? emoji, id == paidId]) } catch _ {}
     }
 }
 
@@ -223,7 +225,7 @@ on input(id, value, runs) {
     if id == "emojies" {
         text = value
         entities = runs
-        try { await ui.request(["syncPicker", selected()]) } catch _ {}
+        try { await ui.request(["syncPicker", pickerIds()]) } catch _ {}
     }
 }
 
@@ -249,7 +251,10 @@ on submit(id) {
     if id == "emojies" { emit("primary") }
 }
 
-func setSaving(active) { canSave = !active; button = ["loading": active] }
+func setSaving(active) {
+    canSave = !active && available != nil
+    button = ["enabled": canSave, "loading": active]
+}
 
 on primary() {
     if canSave {
@@ -257,7 +262,8 @@ on primary() {
         try { await ui.request(["closePicker"]) } catch _ {}
         let originalLimit = boundedLimit(opened.maximum)
         let saveLimit = enabled ? reactionLimit() : originalLimit
-        let own = ["allowed": chosen(), "maxReactionCount": saveLimit, "starsAllowed": paidSetting(enabled ? selected() : [])]
+        let submitted = choices()
+        let own = ["allowed": submitted.allowed, "maxReactionCount": saveLimit, "starsAllowed": submitted.paid]
         let amount = customCount()
         var reply = nil
         try {
@@ -265,7 +271,10 @@ on primary() {
             reply = await race(peers.setReactions(peerId, own), time.sleep(saveReplyTimeout))
         } catch err { reply = err }
         let outcome = saveReplyOutcome(reply)
-        if outcome.saved {
+        if outcome.saved && choices() != submitted {
+            opened = submitted
+            setSaving(false)
+        } else if outcome.saved {
             canSave = true
             ui.toast(l10n("ChannelReactions.Success"))
             ui.done()

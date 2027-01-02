@@ -2,27 +2,25 @@ import Foundation
 import TelegramRust
 
 public final class MediaDecodeStreamBudget {
-    private let lock = NSLock()
-    private let maximum: Int
-    private let reservedForAudio: Int
-    private var count = 0
-    private var audioCount = 0
+    private let id: UInt64
 
     public init(maximum: Int, reservedForAudio: Int = 0) {
-        (self.maximum, self.reservedForAudio) = (maximum, reservedForAudio)
+        var limits = SIMD2<Int64>(Int64(maximum), Int64(reservedForAudio))
+        id = telegram_media_surface_budget_open(1, &limits, 16).object ?? 0
     }
 
+    deinit { _ = loom_bridge_free(id) }
+
     public func reserve(audio: Bool = false) -> Bool {
-        lock.withLock {
-            guard MediaDecodeLimits.admits(audio: audio, streams: count, audioStreams: audioCount, maximum: maximum, reservedForAudio: reservedForAudio) else { return false }
-            count += 1
-            if audio { audioCount += 1 }
-            return true
-        }
+        var request = SIMD2<UInt8>(0, audio ? 1 : 0)
+        var admitted: UInt8 = 0
+        return telegram_media_surface_budget_op(id, &request, 2, &admitted, 1) == TELEGRAM_RUST_DONE && admitted != 0
     }
 
     public func release(audio: Bool = false) {
-        lock.withLock { count -= 1; if audio { audioCount -= 1 } }
+        var request = SIMD2<UInt8>(1, audio ? 1 : 0)
+        var result: UInt8 = 0
+        _ = telegram_media_surface_budget_op(id, &request, 2, &result, 1)
     }
 }
 

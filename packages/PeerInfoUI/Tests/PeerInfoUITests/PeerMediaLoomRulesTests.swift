@@ -45,17 +45,17 @@ final class PeerMediaLoomRulesTests: PeerInfoInstalledTestCase {
         XCTAssertEqual(totals, [0, 5, 1, 0])
 
         let account = NSObject()
-        let marker = PeerMediaMyStories.Marker()
-        var markerReads = 0
-        func readMarker() -> PeerMediaMyStories.Marker { markerReads += 1; return marker }
+        var myStoriesOnly = false
+        var pageReads = 0
+        func readPage() -> Bool { pageReads += 1; return myStoriesOnly }
         for (id, acct): (String?, AnyObject?) in [("peerinfo.other", account), (nil, account), ("peerinfo.media", NSObject()), ("peerinfo.media", nil)] {
-            XCTAssertFalse(PeerMediaMyStories.isCurrentPage(screenId: id, screenAccount: acct, account: account, marker: readMarker()))
+            XCTAssertFalse(PeerMediaMyStories.isCurrentPage(screenId: id, screenAccount: acct, account: account, myStoriesOnly: readPage()))
         }
-        XCTAssertEqual(markerReads, 0)
-        XCTAssertFalse(PeerMediaMyStories.isCurrentPage(screenId: "peerinfo.media", screenAccount: account, account: account, marker: readMarker()))
-        marker.isMyStories = true
-        XCTAssertTrue(PeerMediaMyStories.isCurrentPage(screenId: "peerinfo.media", screenAccount: account, account: account, marker: readMarker()))
-        XCTAssertEqual(markerReads, 2)
+        XCTAssertEqual(pageReads, 0)
+        XCTAssertFalse(PeerMediaMyStories.isCurrentPage(screenId: "peerinfo.media", screenAccount: account, account: account, myStoriesOnly: readPage()))
+        myStoriesOnly = true
+        XCTAssertTrue(PeerMediaMyStories.isCurrentPage(screenId: "peerinfo.media", screenAccount: account, account: account, myStoriesOnly: readPage()))
+        XCTAssertEqual(pageReads, 2)
 
         let (_, host) = try mountedTabs(isProfileIntended: false)
         host.set(titles: [L.peerMedia.stories], selected: 0)
@@ -147,6 +147,6 @@ private final class MyStoriesPage: LoomScreenHost, PeerMediaMyStoriesPage {
 
 func mountedTabs(isProfileIntended: Bool) throws -> (PeerMediaLoomTabsBar, LoomSectionsBar) {
     let controller = try LoomScreenController(PeerInfoLoomPage.source, environment: testLightEnvironment())
-    let bar = PeerMediaLoomTabsBar(inContent: true, isProfileIntended: isProfileIntended)
+    let bar = PeerMediaLoomTabsBar(isProfileIntended: isProfileIntended)
     return (bar, bar.mount(in: controller))
 }

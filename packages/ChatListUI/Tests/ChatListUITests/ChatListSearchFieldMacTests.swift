@@ -41,7 +41,7 @@ final class ChatListSearchFieldMacTests: XCTestCase {
         let placeholder = try XCTUnwrap(view.attachmentLayers(id: "search-placeholder").first)
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
         let start = text.convert(text.bounds, to: root).minX
-        view.onEmit?("searchFocus", [])
+        field.page.onEvent?("searchFocus", [])
         XCTAssertTrue(window.firstResponder === field.input)
         for _ in 0..<18 {
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 1.0 / 60))

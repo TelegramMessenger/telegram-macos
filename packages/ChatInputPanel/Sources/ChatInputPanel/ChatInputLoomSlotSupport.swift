@@ -1,7 +1,6 @@
 import Foundation; import PlatformServices
 import LoomApp
 import InputDataUI
-import TelegramTheme
 
 final class ChatInputLoomImageMap: LoomImageSource {
     private static var counter = 0
@@ -13,15 +12,15 @@ final class ChatInputLoomImageMap: LoomImageSource {
             ChatInputLoomImageMap.counter += 1
             self.prefix = "\(prefix).\(ChatInputLoomImageMap.counter):"
         } else {
-            self.prefix = prefix.hasSuffix(":") ? prefix : prefix + ":"
+            self.prefix = prefix + ":"
         }
     }
 
-    func replaceSlot(_ slot: String, _ image: LoomPixelImage?) -> Value {
-        guard let image else { return .string("") }
+    func replaceSlot(_ slot: String, _ image: LoomPixelImage) -> Value {
         let slotPrefix = "\(prefix)\(slot):"
         let key = "\(slotPrefix)\(UInt(bitPattern: ObjectIdentifier(image).hashValue))"
-        images = images.filter { !$0.key.hasPrefix(slotPrefix) || $0.key == key }
+        if images[key] === image { return .string(key) }
+        if let old = images.keys.first(where: { $0.hasPrefix(slotPrefix) }) { images.removeValue(forKey: old) }
         images[key] = image
         return .string(key)
     }
@@ -34,15 +33,8 @@ final class ChatInputLoomImageMap: LoomImageSource {
     }
 }
 
-public func chatInputResolvedTheme(_ chatTheme: TelegramPresentationTheme?) -> TelegramPresentationTheme { chatTheme ?? theme }
-
 func inCATransaction(animated: Bool = false, _ body: () -> Void) {
     Platform.current.compositor.batch(animated: animated, body)
-}
-
-func inRunLoopTransaction(_ body: () -> Void) {
-    Platform.current.compositor.openImplicit()
-    body()
 }
 
 func loomD(_ value: CGFloat) -> Value { .double(Double(value)) }

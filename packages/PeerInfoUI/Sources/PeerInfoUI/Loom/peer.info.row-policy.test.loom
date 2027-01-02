@@ -15,6 +15,10 @@ test "Username links distinguish the main Fragment name from aliases and generic
     expect(result.fragment && !result.main && result.username == "alias")
     handle("usernameAction", args: [["usernames": ["owner", "alias"], "link": "@ALIAS"]])
     expect(!result.fragment && !result.main)
+    handle("usernameAction", args: [["usernames": ["owner", "alias"], "link": "t.me/owner", "share": true, "prefix": "https://t.me/"]])
+    expect(!result.fragment && result.link == "https://t.me/owner")
+    handle("usernameAction", args: [["usernames": ["owner"], "link": "t.me/other", "share": true, "prefix": "https://t.me/"]])
+    expect(result.link == "t.me/other")
 }
 
 test "Birthday captions preserve age and cake rules while gifting follows the three local days" {
@@ -66,4 +70,9 @@ test "Context menus preserve copy first and exclusion of protected or already tr
 test "Sidebar shows a compact public link and keeps the QR action" {
     handle("username", args: [["usernames": ["channel"], "share": true, "sidebar": true, "prefix": "https://t.me/"]])
     expect(result.link == "https://t.me/channel" && result.text == "t.me/channel" && result.label == "Link" && !result.copyButton)
+    handle("username", args: [["usernames": ["channel"], "share": true, "sidebar": false, "fieldLayout": 1, "prefix": "https://t.me/"]])
+    expect(result.link == "https://t.me/channel" && result.text == "t.me/channel" && result.label == "Link" && !result.copyButton)
+    expect(result.shareTitle == "Share Link")
+    handle("username", args: [["usernames": ["person"], "share": false, "sidebar": false, "fieldLayout": 1, "prefix": "https://t.me/"]])
+    expect(result.text == "@person" && !result.copyButton && result.shareTitle == nil)
 }

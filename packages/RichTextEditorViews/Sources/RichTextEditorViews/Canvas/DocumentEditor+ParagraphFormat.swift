@@ -11,24 +11,16 @@ public enum ParagraphListSelection: Equatable {
 @available(macOS 12, *)
 public struct ParagraphFormatState: Equatable {
     public var style: ParagraphStyleName?
-    public var list: ParagraphListSelection
+    public var list: ParagraphListSelection = .none
     public var alignment: TextAlignment?
-    public var blockQuoteDepth: Int
-    public var isPullQuote: Bool
-    public init(style: ParagraphStyleName? = nil, list: ParagraphListSelection = .none, alignment: TextAlignment? = nil, blockQuoteDepth: Int = 0, isPullQuote: Bool = false) {
-        self.style = style
-        self.list = list
-        self.alignment = alignment
-        self.blockQuoteDepth = blockQuoteDepth
-        self.isPullQuote = isPullQuote
-    }
+    public var isPullQuote = false
 }
 
 @available(macOS 12, *)
 extension DocumentEditor {
     func selectionTouchesRange(lo: Int, hi: Int) -> Bool {
         guard selFrom <= hi else { return false }
-        return selFrom == selTo ? selFrom >= lo : selTo > lo
+        return !hasSelection ? selFrom >= lo : selTo > lo
     }
 
     private func forEachSelectedParagraph(_ visit: (BlockBox) -> Void) {
@@ -44,14 +36,15 @@ extension DocumentEditor {
 
     public func currentParagraphFormatState() -> ParagraphFormatState {
         var state = ParagraphFormatState()
-        var paragraphs: [BlockBox] = []
-        forEachSelectedParagraph { paragraphs.append($0) }
-        func shared<T: Equatable>(_ values: [T]) -> T? { values.allSatisfy { $0 == values[0] } ? values.first : nil }
-        let lists = paragraphs.map { paragraph in paragraph.listMembership.map { ParagraphListSelection.marker($0.marker) } ?? ParagraphListSelection.none }
-        state.style = shared(paragraphs.map { $0.style })
-        state.list = lists.isEmpty ? ParagraphListSelection.none : shared(lists) ?? .mixed
-        state.alignment = shared(paragraphs.map { $0.paragraphAttributes.alignment }) ?? nil
-        state.blockQuoteDepth = enclosingBlockQuote(at: head)?.depth ?? 0
+        var first = true
+        forEachSelectedParagraph { paragraph in
+            let list = paragraph.listMembership.map { ParagraphListSelection.marker($0.marker) } ?? .none
+            let alignment = paragraph.paragraphAttributes.alignment
+            state.style = first || state.style == paragraph.style ? paragraph.style : nil
+            state.list = first || state.list == list ? list : .mixed
+            state.alignment = first || state.alignment == alignment ? alignment : nil
+            first = false
+        }
         state.isPullQuote = resolveBox(at: selFrom)?.box is PullQuoteBox
         return state
     }
@@ -62,10 +55,9 @@ extension DocumentEditor {
             forEachSelectedParagraph { p in
                 p.style = name
                 var para = p.currentParagraph()
-                para.runs = para.runs.map { run in
-                    var a = run.attributes
-                    a.fontSize = nil; a.fontFamily = nil
-                    return TextRun(text: run.text, attributes: a)
+                for index in para.runs.indices {
+                    para.runs[index].attributes.fontSize = nil
+                    para.runs[index].attributes.fontFamily = nil
                 }
                 p.layout.attributedString = mapper.attributedString(for: para)
             }
@@ -158,25 +150,25 @@ extension DocumentEditor {
         editing { replaceBoxes(range, in: stack, with: [quote]) }
     }
 
-    func enclosingBlockQuote(at position: Int) -> (box: BlockQuoteBox, parentStack: BlockStack, index: Int, depth: Int)? {
-        var result: (BlockQuoteBox, BlockStack, Int, Int)?
-        func walk(_ stack: BlockStack, depth: Int) {
+    func enclosingBlockQuote(at position: Int) -> (box: BlockQuoteBox, parentStack: BlockStack, index: Int)? {
+        var result: (BlockQuoteBox, BlockStack, Int)?
+        func walk(_ stack: BlockStack) {
             guard let index = stack.lastNodeIndex(startingAtOrBefore: position) else { return }
             let box = stack.boxes[index]
             guard position > box.nodeStart, position < box.nodeStart + box.nodeSize else { return }
             if let quote = box as? BlockQuoteBox {
-                result = (quote, stack, index, depth + 1)
-                walk(quote.children, depth: depth + 1)
+                result = (quote, stack, index)
+                walk(quote.children)
             } else if let table = box as? TableBlockBox {
-                for cell in table.cells.joined() { walk(cell, depth: depth) }
+                for cell in table.cells.joined() { walk(cell) }
             }
         }
-        walk(root, depth: 0)
+        walk(root)
         return result
     }
 
     func unwrapBlockQuoteLevel() {
-        guard let (bqBox, parentStack, index, _) = enclosingBlockQuote(at: selFrom), case .blockQuote(let model) = bqBox.currentBlock() else { return }
+        guard let (bqBox, parentStack, index) = enclosingBlockQuote(at: selFrom), case .blockQuote(let model) = bqBox.currentBlock() else { return }
         let childBoxes = model.children.compactMap { makeBox(for: $0, mapper: mapper, width: effectiveWidth) }
         editing { replaceBoxes(index...index, in: parentStack, with: childBoxes) }
     }
@@ -190,8 +182,7 @@ extension DocumentEditor {
         editing {
             if range.count == 1, let quote = boxes[range.lowerBound] as? PullQuoteBox,
                case .pullQuote(let model) = quote.currentBlock() {
-                let lines = splitRunsOnNewlines(runsWithAuthor(model))
-                let paragraphs = lines.isEmpty ? [makeBodyParagraph()] : lines.map { runs in
+                let paragraphs = splitRunsOnNewlines(runsWithAuthor(model)).map { runs in
                     BlockBox(paragraph: ParagraphBlock(id: BlockID.generate(), runs: runs), mapper: mapper, width: effectiveWidth)
                 }
                 return replaceBoxes(range, in: root, with: paragraphs)
@@ -219,6 +210,6 @@ extension DocumentEditor {
                 if !part.isEmpty { paras[paras.count - 1].append(TextRun(text: part, attributes: run.attributes)) }
             }
         }
-        return paras.filter { !( $0.isEmpty && paras.count == 1 ) }
+        return paras
     }
 }

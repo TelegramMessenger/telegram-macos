@@ -134,24 +134,47 @@ fn repeats_label(label: &str, url: &str, decoded: &mut Vec<u8>) -> bool {
     if min_decoded_len > label.len() + "https://".len() + 1 {
         return false;
     }
-    let mut in_query = target[..first].contains('?');
-    let mut in_path = !in_query && !target[..first].contains('#');
+    let before_hash = !target[..first].contains('#');
+    let mut in_query = before_hash && target[..first].contains('?');
+    let mut in_path = before_hash && !in_query;
+    let http_path = in_path
+        && url.split_once("://").is_some_and(|(scheme, rest)| {
+            (scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http"))
+                && rest.split_once('/').is_some_and(|(host, _)| !host.is_empty() && !host.contains('%'))
+        });
     decoded.clear();
     decoded.extend_from_slice(&target.as_bytes()[..first]);
     let mut bytes = target.bytes().skip(first);
     while let Some(byte) = bytes.next() {
-        if byte == b'%' {
+        let value = if byte == b'%' {
             let mut digit = || (bytes.next()? as char).to_digit(16);
             let (Some(high), Some(low)) = (digit(), digit()) else { return false };
             let value = (high * 16 + low) as u8;
-            if value == b'#' || in_path && value == b'?' || in_query && matches!(value, b'&' | b'+') {
+            if value == b'#'
+                || in_path && (value == b'?' || http_path && value == b'/')
+                || in_query && matches!(value, b'&' | b'+')
+            {
                 return false;
             }
-            decoded.push(value);
+            value
         } else {
-            in_query |= byte == b'?';
-            in_path &= !in_query && byte != b'#';
-            decoded.push(byte);
+            if byte == b'#' {
+                in_query = false;
+                in_path = false;
+            } else if byte == b'?' && in_path {
+                in_query = true;
+                in_path = false;
+            }
+            byte
+        };
+        decoded.push(value);
+        if in_path
+            && http_path
+            && let [.., b'%', high, low] = decoded.as_slice()
+            && high.is_ascii_hexdigit()
+            && low.is_ascii_hexdigit()
+        {
+            return false;
         }
     }
     matches(decoded) && !label.contains(char::is_whitespace)

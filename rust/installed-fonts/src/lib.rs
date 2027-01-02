@@ -1,8 +1,11 @@
 #![forbid(unsafe_code)]
 
+mod files;
+
+pub use files::{InstalledFonts, OpenFont, Preferences, Text};
 use std::borrow::Cow;
 use std::collections::HashMap;
-use telegram_characters::{canonical, joins_the_last, joins_the_next};
+use telegram_characters::{canonical, composed, joins_the_last, joins_the_next};
 
 pub struct Face<'a> {
     pub families: &'a [&'a str],
@@ -32,11 +35,6 @@ struct Printable {
     plain: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Refusal {
-    EmojiNameOrder,
-}
-
 #[derive(Default)]
 pub struct Catalog<'a> {
     names: HashMap<Cow<'a, str>, Family>,
@@ -45,9 +43,9 @@ pub struct Catalog<'a> {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct Typeface {
+pub struct Typeface<'a> {
     pub primary: usize,
-    pub text: Option<usize>,
+    pub text: Option<(&'a str, usize)>,
     pub emoji: Option<usize>,
 }
 
@@ -83,11 +81,7 @@ fn emoji_name(name: &str) -> bool {
 }
 
 impl<'a> Catalog<'a> {
-    pub fn new(faces: &[Face<'a>]) -> Result<Self, Refusal> {
-        Self::with_emoji_order(faces, None)
-    }
-
-    pub fn with_emoji_order(faces: &[Face<'a>], order: Option<&[&str]>) -> Result<Self, Refusal> {
+    pub fn new(faces: &[Face<'a>]) -> Self {
         let mut catalog = Self {
             names: HashMap::with_capacity(faces.len()),
             printable: Vec::with_capacity(faces.len()),
@@ -119,22 +113,15 @@ impl<'a> Catalog<'a> {
                 }
             }
         }
-        if let Some(order) = order {
-            catalog.emoji = order.iter().filter_map(|name| catalog.named(name)).collect();
-            return Ok(catalog);
-        }
         let mut emoji: Vec<_> = catalog
             .names
             .iter()
             .filter(|(name, _)| emoji_name(name))
-            .filter_map(|(name, family)| Some((name.as_ref(), family.regular.or(family.styled)?)))
+            .filter_map(|(name, family)| Some((composed(name), family.regular.or(family.styled)?)))
             .collect();
-        if emoji.len() > 1 && emoji.iter().any(|(key, _)| !key.is_ascii()) {
-            return Err(Refusal::EmojiNameOrder);
-        }
-        emoji.sort_unstable_by_key(|&(key, _)| key);
+        emoji.sort_unstable();
         catalog.emoji = emoji.into_iter().map(|(_, index)| index).collect();
-        Ok(catalog)
+        catalog
     }
 
     pub fn into_owned(self) -> Catalog<'static> {
@@ -145,35 +132,31 @@ impl<'a> Catalog<'a> {
         }
     }
 
-    pub fn emoji_indices(&self) -> &[usize] {
-        &self.emoji
-    }
-
     pub fn named(&self, name: &str) -> Option<usize> {
         let family = self.names.get(&*canonical(name))?;
         family.regular.or(family.styled)
     }
 
-    pub fn typeface(
+    pub fn typeface<'n>(
         &self,
-        name: Option<&str>,
-        text_families: &[&str],
+        name: Option<&'n str>,
+        text_families: &[&'n str],
         emoji_families: &[&str],
         mut available: impl FnMut(usize) -> bool,
-    ) -> Option<Typeface> {
+    ) -> Option<Typeface<'n>> {
         let is_emoji = name == Some("AppleColorEmoji");
         let text = name
             .filter(|_| !is_emoji)
             .into_iter()
             .chain(text_families.iter().copied())
-            .filter_map(|name| self.named(name))
-            .find(|&index| available(index));
+            .filter_map(|name| Some((name, self.named(name)?)))
+            .find(|&(_, index)| available(index));
         let emoji = emoji_families
             .iter()
             .filter_map(|name| self.named(name))
             .chain(self.emoji.iter().copied())
             .find(|&index| available(index));
-        let primary = if is_emoji { emoji } else { text.or(emoji) }?;
+        let primary = if is_emoji { emoji } else { text.map(|(_, index)| index).or(emoji) }?;
         Some(Typeface { primary, text, emoji })
     }
 

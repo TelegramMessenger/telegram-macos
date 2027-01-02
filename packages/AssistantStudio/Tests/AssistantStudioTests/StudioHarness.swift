@@ -25,10 +25,10 @@ enum StudioLabEnvironment {
 enum StudioCaptureSupport {
     static let hasSoftwareSnapshot: Bool = {
         guard let document = try? LoomCompiler.compile("Text(\"x\")", libraries: LoomWidgetProfile.libraries, trust: .untrusted) else { return false }
-        let view = LoomPlatformView.withSoftwareSnapshot {
-            LoomWidgetSession.makeView(document: document, state: [:], theme: .light, locale: "en", frame: CGRect(x: 0, y: 0, width: 100, height: 100))
+        let page = LoomPlatformView.withSoftwareSnapshot {
+            LoomWidgetSession.makePage(document: document, state: [:], theme: .light, locale: "en", frame: CGRect(x: 0, y: 0, width: 100, height: 100))
         }
-        return LoomPlatformView.withSoftwareSnapshot { view.snapshotPNG(scale: 1) } != nil
+        return LoomPlatformView.withSoftwareSnapshot { page.platformView.snapshotPNG(scale: 1) } != nil
     }()
 }
 
@@ -71,7 +71,7 @@ final class TestPresenter: AssistantStudioPresenter {
         let item: LoomPluginContribution
         let context: LoomPluginContext
         var session: LoomPluginSession
-        var view: LoomView
+        var view: any LoomPageView
     }
 
     let runtime: LoomPluginRuntime
@@ -120,7 +120,7 @@ final class TestPresenter: AssistantStudioPresenter {
     func studioDidChange() {}
 
     @discardableResult
-    func present(_ item: LoomPluginContribution, context: LoomPluginContext, locale: Locale = .current) -> LoomView? {
+    func present(_ item: LoomPluginContribution, context: LoomPluginContext, locale: Locale = .current) -> (any LoomPageView)? {
         guard let session = try? runtime.open(item, context: context),
               let view = LoomPlatformView.withSoftwareSnapshot({ session.makeView(theme: .light, locale: locale, frame: CGRect(x: 0, y: 0, width: 360, height: 480)) }) else { return nil }
         view.updateNow()
@@ -129,7 +129,7 @@ final class TestPresenter: AssistantStudioPresenter {
     }
 
     @discardableResult
-    func open(_ pluginID: String, entry entryID: String? = nil, locale: Locale = .current) -> LoomView? {
+    func open(_ pluginID: String, entry entryID: String? = nil, locale: Locale = .current) -> (any LoomPageView)? {
         guard let record = runtime.registry.record(pluginID),
               let entry = record.manifest.extensions.first(where: { entryID == nil ? !$0.point.background : $0.id == entryID }) else { return nil }
         let context = StudioSandbox.context(for: entry)
@@ -237,7 +237,6 @@ class StudioTestCase: XCTestCase {
     var registry: LoomPluginRegistry!
     var runtime: LoomPluginRuntime!
     var fixtureBackend: StudioFixtureBackend!
-    var writeEngine: TelegramMockEngine!
     var user: ScriptedUser!
     var presenter: TestPresenter!
     var studio: AssistantStudio!
@@ -252,9 +251,7 @@ class StudioTestCase: XCTestCase {
         let store = self.store!
         registry = try LoomPluginRegistry(root: root.appendingPathComponent("plugins"), store: { store }, requireTrustedInstall: requiresTrustedInstall)
         fixtureBackend = StudioFixtureBackend()
-        writeEngine = TelegramMockEngine(preset: .standard)
-        writeEngine.peerTitles = [StudioFixtureBackend.workChat: "Design Team", "peer:2:43": "Backend", StudioFixtureBackend.friendChat: "Anna", StudioFixtureBackend.familyChat: "Mom", "peer:2:50": "Rust News"]
-        runtime = LoomPluginRuntime(registry: registry, backend: { [weak self] in self?.fixtureBackend }, writeBackend: { [weak self] in self?.writeEngine }, isPeerVisible: { _ in true })
+        runtime = LoomPluginRuntime(registry: registry, backend: { [weak self] in self?.fixtureBackend }, isPeerVisible: { _ in true })
         user = ScriptedUser()
         presenter = TestPresenter(runtime: runtime, user: user)
         studio = AssistantStudio(environment: AssistantStudioEnvironment(
@@ -266,7 +263,7 @@ class StudioTestCase: XCTestCase {
 
     override func tearDownWithError() throws {
         for panel in presenter?.panels ?? [] { panel.session.cancel() }
-        studio = nil; agent = nil; writeEngine = nil
+        studio = nil; agent = nil
         if let root { try? FileManager.default.removeItem(at: root) }
     }
 

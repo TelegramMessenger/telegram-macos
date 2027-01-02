@@ -1,0 +1,148 @@
+title "Business.Intro.Title"
+meta done = "Navigation.Done"
+meta doneEnabled = "canSave"
+meta doneState = "saving"
+meta analytics = "settings.business.intro"
+meta ready = "ready"
+meta priority = "medium"
+meta host = "SettingsUI.BusinessPage"
+
+import account
+import ui
+import business
+import stickers
+import time
+import "./business.shared.loom"
+
+state intro = nil from business.intro()
+state greeting = nil from stickers.greeting()
+state configTitleLimit = nil from account.config("intro_title_length_limit")
+state configMessageLimit = nil from account.config("intro_description_length_limit")
+state ready = false
+state title = ""
+state message = ""
+state sticker = ""
+state saved = nil
+state canSave = false
+state saving = nil
+state unsaved = false from ui.unsaved(canSave)
+
+func titleLimit() = configTitleLimit ?? 32
+func messageLimit() = configMessageLimit ?? 70
+
+func draft() = ["title": trim(title), "message": trim(message), "sticker": sticker]
+func customized() = title != "" || message != "" || sticker != ""
+func syncSaveState() {
+    canSave = draft() != saved
+    if saving != nil { saving = ["loading": saving.loading == true, "enabled": canSave] }
+}
+
+func send(t, m, s) {
+    saving = ["loading": true]
+    var failure = nil
+    try {
+        if (await race(business.setIntro(t, m, s), time.sleep(businessSaveTimeout))) == true { failure = "timeout" }
+    } catch e {
+        failure = e
+    }
+    if failure != nil && failure != "cancelled" {
+        ui.info(l10n(failure == "timeout" ? "Login.ConnectionError.Info" : "UnknownError"))
+    }
+    return failure
+}
+
+on change(name) {
+    if name == "intro" && intro != nil && !ready {
+        title = intro.title
+        message = intro.text
+        sticker = intro.sticker
+        saved = draft()
+        ready = true
+    }
+}
+on input(id, text) { syncSaveState() }
+on submit(id) { emit("done") }
+on picked(key) {
+    sticker = key
+    syncSaveState()
+}
+on done() {
+    if canSave && saving?.loading != true {
+        let sent = draft()
+        if utf16(sent.title) > titleLimit() {
+            ui.shake("title")
+            ui.focus("title")
+        } else if utf16(sent.message) > messageLimit() {
+            ui.shake("message")
+            ui.focus("message")
+        } else {
+            if (await send(sent.title, sent.message, sent.sticker)) == nil {
+                saved = sent
+                syncSaveState()
+                ui.toast(l10n("Business.Updated"))
+                if !canSave { ui.done() }
+            }
+            saving = ["loading": false, "enabled": canSave]
+        }
+    }
+}
+on reset() {
+    if customized() && saving?.loading != true {
+        let beforeReset = ["title": title, "message": message, "sticker": sticker]
+        if (await send("", "", "")) == nil {
+            if title == beforeReset.title { title = "" }
+            if message == beforeReset.message { message = "" }
+            if sticker == beforeReset.sticker { sticker = "" }
+            saved = ["title": "", "message": "", "sticker": ""]
+            canSave = draft() != saved
+            ui.toast(l10n("Business.Updated"))
+        }
+        saving = ["loading": false, "enabled": canSave]
+    }
+}
+
+on open(id) {
+    if id == "sticker_reset" { emit("reset") }
+}
+
+SettingsPage(ready: ready, sections: [
+    ["header": l10n("Business.Intro.Info"), "footer": l10n("Business.Intro.Sticker.Info"), "rows": [
+        ["kind": "preview", "id": "preview"],
+        ["kind": "input", "id": "message", "value": $message, "placeholder": l10n("Business.Intro.Placeholder.Text"), "limit": messageLimit(), "counter": messageLimit() > 30, "multiline": true],
+        ["kind": "sticker", "id": "sticker"]]],
+    ["hidden": !customized(), "rows": [["kind": "action", "id": "sticker_reset", "title": l10n("Business.Intro.Reset"), "color": "red"]]]
+]) {
+    slot row(r) {
+        if r.kind == "preview" {
+            let previewSticker = sticker != "" ? sticker : (greeting ?? "")
+            ZStack {
+                Wallpaper(canvas: "screen")
+                Surface(role: .card, shape: .button) {
+                VStack(spacing: 5) {
+                    Label(text: title == "" ? l10n("Business.Intro.Empty.Title") : title, role: .headline).textAlign(.center).frame(maxWidth: 230)
+                    Label(text: message == "" ? l10n("Business.Intro.Empty.Text") : message, role: message == "" ? .primary : .small).textAlign(.center).frame(maxWidth: 230)
+                    if previewSticker != "" {
+                        Media(previewSticker).frame(width: 100, height: 100)
+                    } else {
+                        Spacer().frame(width: 100, height: 100)
+                    }
+                }.pixelCenter("round").padding(v: 10).frame(width: 250)
+                }.margin(v: 12)
+            }.fillWidth().id("preview")
+            InputRow(text: $title, id: "title", placeholder: l10n("Business.Intro.Placeholder.Title"), limit: titleLimit(), counter: titleLimit() > 30)
+        } else {
+            Row(id: "sticker") {
+                RowTitle(text: l10n("Business.Intro.Sticker.Text"))
+                Spacer()
+                if sticker != "" {
+                    Spacer().frame(width: 6)
+                    Media(sticker).frame(width: 25, height: 25).offset(y: -0.5).id("stickerAnchor")
+                } else {
+                    Spacer().frame(width: 16)
+                    Label(text: l10n("Business.Intro.Sticker.Random"), role: .rowValue).lineLimit(1).offset(y: 1).id("stickerAnchor")
+                }
+            }.onTap { ui.popover("stickerAnchor", "sticker", "picked") }
+        }
+    }
+    Spacer().frame(height: sectionGap)
+}.busy(saving?.loading == true)

@@ -54,7 +54,7 @@ extension TestWindow {
 
     #if !canImport(AppKit)
     private func advanceScrolling(in host: LoomHostView) {
-        (host as? LoomView)?.advanceScrolling()
+        (host as? any LoomPageView)?.advanceScrolling()
         host.subviews.forEach(advanceScrolling)
     }
     #endif
@@ -117,16 +117,16 @@ extension ChatHistoryMediaModeTests {
 }
 
 enum ChatDecorationProbe {
-    static func view(_ source: String, tokens: [String: Int] = [:], images: @escaping (String) -> LoomPixelImage? = { _ in nil }) throws -> LoomView {
+    static func view(_ source: String, tokens: [String: Int] = [:], images: @escaping (String) -> LoomPixelImage? = { _ in nil }) throws -> any LoomPageView {
         var theme = LoomTheme.light
         theme.images = images
         theme.colors["background"] = .clear
-        let view = LoomView(document: try LoomCompiler.compile("meta background = \"clear\"\n" + source, prelude: LoomPrelude.styled(tokens: tokens)), theme: theme, frame: CGRect(x: 0, y: 0, width: 100, height: 60), trust: .app)
+        let view = LoomPlatformView.openPage(document: try LoomCompiler.compile("meta background = \"clear\"\n" + source, prelude: LoomPrelude.styled(tokens: tokens)), context: .init(theme: theme, localize: { $0 }), frame: CGRect(x: 0, y: 0, width: 100, height: 60), trust: .app)
         view.updateNow()
         return view
     }
 
-    static func pixels(_ view: LoomView, scale: CGFloat) throws -> (bytes: [UInt8], width: Int) {
+    static func pixels(_ view: any LoomPageView, scale: CGFloat) throws -> (bytes: [UInt8], width: Int) {
         let image = try XCTUnwrap(view.snapshotImage(scale: scale))
         return (pixels(image), image.width)
     }

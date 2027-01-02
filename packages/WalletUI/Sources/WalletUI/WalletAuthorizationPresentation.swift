@@ -59,7 +59,7 @@ final class WalletPendingControl {
 
 @available(macOS 10.15, *)
 @discardableResult
-func presentWalletAuthorization(_ prompt: WalletUIAuthorizationPrompt, window: PlatformWindow, completion: @escaping (Bool) -> Void) -> () -> Void {
+func presentWalletAuthorization(_ prompt: LoomLibraries, biometrics: Bool, window: PlatformWindow, completion: @escaping (Bool) -> Void) -> () -> Void {
     let completion = WalletUICompletion(completion)
     guard WalletAuthorizationPresentation.active == nil, let environment = InputDataUIHooks.loomEnvironment(theme) else {
         completion.finish(false)
@@ -75,6 +75,7 @@ func presentWalletAuthorization(_ prompt: WalletUIAuthorizationPrompt, window: P
     guard let controller = LoomScreens.modal(
         "wallet.authorize",
         environment: environment,
+        state: ["touchId": .bool(biometrics)],
         native: ["prompt": prompt],
         onResult: { finish($0 == .bool(true)) },
         onClose: { finish(false) }
@@ -114,27 +115,6 @@ extension LoomLibraries {
             }
         }
         return bindings
-    }
-}
-
-@available(macOS 10.15, *)
-extension WalletUIAuthorizationPrompt {
-    var bindings: LoomLibraries {
-        LoomLibraries.secretPrompt(field: "walletAuthorize.passcode", empty: ["empty", 0], biometrics: authenticateBiometrics.map { authenticate in
-            { reply in authenticate { reply($0.status) } }
-        }) { code, reply in verify(code) { reply($0.status) } }
-    }
-}
-
-private extension WalletUIPasscodeVerification {
-    var status: [Value] {
-        switch self {
-        case .authorized: return ["authorized", 0]
-        case .invalidCode: return ["invalidCode", 0]
-        case let .cooldown(seconds): return ["cooldown", .int(seconds)]
-        case .unavailable: return ["unavailable", 0]
-        case .cancelled: return ["cancelled", 0]
-        }
     }
 }
 

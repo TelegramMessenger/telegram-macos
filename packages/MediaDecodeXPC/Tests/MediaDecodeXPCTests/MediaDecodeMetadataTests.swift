@@ -43,33 +43,33 @@ final class MediaDecodeMetadataTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let cache = MediaDecodeMetadataCache(maximumCount: 2)
+        let cache = MemoryCache<String, MediaDecodeMetadata>(maximumCount: 2)
         let paths = (0 ..< 3).map { folder.appendingPathComponent("\($0).mp4").path }
         let metadata = try XCTUnwrap(MediaDecodeMetadata(values: words))
         for path in paths {
             try Data([1]).write(to: URL(fileURLWithPath: path))
-            cache.store(metadata, key: try XCTUnwrap(cache.key(path)))
-            XCTAssertEqual(cache.lookup(path).value, metadata)
+            cache.insert(metadata, forKey: try XCTUnwrap(MediaDecodeMetadata.cacheKey(path)))
+            XCTAssertEqual(cache.value(forKey: try XCTUnwrap(MediaDecodeMetadata.cacheKey(path))), metadata)
         }
-        XCTAssertNil(cache.lookup(paths[0]).value)
+        XCTAssertNil(cache.value(forKey: try XCTUnwrap(MediaDecodeMetadata.cacheKey(paths[0]))))
         #if os(macOS)
         XCTAssertEqual(chmod(paths[1], 0o600), 0)
         #else
         try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 100)], ofItemAtPath: paths[1])
         #endif
-        XCTAssertNil(cache.lookup(paths[1]).value)
+        XCTAssertNil(cache.value(forKey: try XCTUnwrap(MediaDecodeMetadata.cacheKey(paths[1]))))
         try Data([2]).write(to: URL(fileURLWithPath: paths[2]), options: .atomic)
-        XCTAssertNil(cache.lookup(paths[2]).value)
+        XCTAssertNil(cache.value(forKey: try XCTUnwrap(MediaDecodeMetadata.cacheKey(paths[2]))))
         #if !os(Windows)
         let link = folder.appendingPathComponent("link").path
         try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: paths[2])
-        XCTAssertNil(cache.key(link))
+        XCTAssertNil(MediaDecodeMetadata.cacheKey(link))
         #endif
         let empty = folder.appendingPathComponent("empty.mp4").path
         try Data().write(to: URL(fileURLWithPath: empty))
-        XCTAssertNil(cache.key(empty))
-        XCTAssertNil(cache.key(folder.path))
-        XCTAssertNil(cache.key(paths[2] + "\0"))
+        XCTAssertNil(MediaDecodeMetadata.cacheKey(empty))
+        XCTAssertNil(MediaDecodeMetadata.cacheKey(folder.path))
+        XCTAssertNil(MediaDecodeMetadata.cacheKey(paths[2] + "\0"))
     }
 
     func testChunkInputAndFileReadChunkEnforceBounds() throws {
@@ -97,18 +97,5 @@ final class MediaDecodeMetadataTests: XCTestCase {
 
         let oversized = MediaDecodeChunkInput(size: 4, label: "test.oversized") { _, length in Data(count: length + 1) }
         XCTAssertNil(read(oversized, offset: 0, count: 2))
-    }
-
-    func testVideoEncoderUsesPlatformProviderWhenInstalled() throws {
-        final class StubEncoder: PlatformVideoEncoder {
-            func start(on _: DispatchQueue, cancelled _: @escaping () -> Bool, next _: @escaping () -> PlatformVideoEncodingFrame, completed: @escaping (Bool) -> Void) { completed(true) }
-            func cancel() {}
-        }
-        let installed = Platform.current
-        let stub = StubEncoder()
-        Platform.install(Platform.headless(videoEncoder: { _ in stub }))
-        defer { Platform.install(installed) }
-        let config = try XCTUnwrap(PlatformVideoEncoderConfiguration(output: FileManager.default.temporaryDirectory.appendingPathComponent("stub.mp4"), width: 64, height: 64, codec: .h264, bitRate: 100_000, keyFrameInterval: 30))
-        XCTAssertTrue((MediaEncoders.video(config) as AnyObject?) === stub)
     }
 }

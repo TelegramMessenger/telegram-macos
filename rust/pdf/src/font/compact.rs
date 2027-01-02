@@ -7,8 +7,10 @@ use crate::{
 use path_raster::{Contours, Point, cff, uint};
 use std::{
     borrow::Cow,
+    cell::OnceCell,
     collections::{BTreeMap, HashMap, hash_map::Entry},
     ops::Range,
+    rc::Rc,
 };
 
 pub(super) const MOST_STEPS: i32 = 1 << 16;
@@ -171,6 +173,7 @@ pub(super) struct Compact<'a> {
     codes: HashMap<usize, usize>,
     glyphs: HashMap<usize, usize>,
     names: HashMap<Cow<'static, str>, usize>,
+    reverse: OnceCell<HashMap<usize, String>>,
     _hold: Hold,
 }
 
@@ -252,6 +255,7 @@ impl<'a> Compact<'a> {
             codes: HashMap::new(),
             glyphs,
             names,
+            reverse: OnceCell::new(),
             _hold: hold,
         };
         if !is_keyed {
@@ -300,6 +304,17 @@ impl<'a> Compact<'a> {
 
     pub fn count(&self) -> usize {
         self.strings.len()
+    }
+
+    /// The text of the glyph with this number, read from its name in the charset (fonts without names give none).
+    pub fn text_of(&self, glyph: usize, budget: &mut Budget<'_>) -> Option<Rc<str>> {
+        if !budget.charge(self.names.len(), 1) {
+            return None;
+        }
+        let reverse = self
+            .reverse
+            .get_or_init(|| self.names.iter().filter_map(|(name, &glyph)| Some((glyph, GLYPHS.text(name)?))).collect());
+        reverse.get(&glyph).map(|text| Rc::from(text.as_str()))
     }
 
     pub fn named(&self, name: &str) -> Option<usize> {

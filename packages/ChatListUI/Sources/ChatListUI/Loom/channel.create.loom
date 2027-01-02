@@ -71,31 +71,31 @@ on done() {
         if title == "" {
             ui.shake("name")
             scroll.to("name")
+            ui.focus("name")
         } else if descriptionRemaining() < 0 {
             ui.shake("about")
             scroll.to("about")
+            ui.focus("about")
         } else if needsSlot() {
             ui.alert(l10n("CreateChannel.Username.Error"))
         } else if options.requiresUsername && (!hasValidation() || validation.availability != "available") {
             ui.shake("username")
             scroll.to("username")
+            ui.focus("username")
         } else {
             submitted = ["name": name, "about": about, "username": username]
             creating = true
             bar = ["loading": true]
+            let limit = after(saveReplyTimeout / 1000) { if visible { ui.alert(refusal("timeout")) } }
             try {
-                let peerId = await race(peers.createChannel(title, trim(submitted.about), options.requiresUsername ? submitted.username : ""), time.sleep(saveReplyTimeout))
-                if peerId == true {
-                    creating = false
-                    bar = ["loading": false]
-                    if visible { ui.alert(refusal("timeout")) }
-                } else {
-                    created = true
-                    if !visible { return }
-                    if photo != "" { ui.publish([peerId, photo]) }
-                    ui.done(peerId)
-                }
+                let peerId = await peers.createChannel(title, trim(submitted.about), options.requiresUsername ? submitted.username : "")
+                limit.cancel()
+                created = true
+                if !visible { return }
+                if photo != "" { ui.publish([peerId, photo]) }
+                ui.done(peerId)
             } catch err {
+                limit.cancel()
                 creating = false
                 bar = ["loading": false]
                 if !visible { return }
@@ -170,10 +170,11 @@ on link(url) {
 }
 
 SettingsPage(ready: options.ready, sections: [
-    ["gap": sectionGap, "header": labeledFields() ? nil : l10n("Channel.NameHeader"), "trailing": 0, "rows": [["kind": "photoName", "id": "name"]]],
+    ["gap": sectionGap, "header": labeledFields() ? nil : l10n("Channel.NameHeader"), "trailing": 0, "rows": [["kind": "photoName", "id": "name"],
+        ["kind": "input", "id": "about", "value": $about, "placeholder": l10n("Channel.DescriptionHolder"), "limit": utf16(about) + descriptionRemaining(), "counter": true, "multiline": true, "hidden": !labeledFields()]]],
     ["id": "revoke", "hidden": !needsSlot()],
     ["id": "username", "hidden": !canEditUsername(), "header": l10n("CreateGroup.Requires.Username.Header"), "footer": hasValidation() ? nil : l10n("CreateGroup.Requires.Username.Info")],
-    ["header": labeledFields() ? nil : l10n("Channel.DescHeader"), "footer": l10n("Channel.DescriptionHolderDescrpiton"), "rows": [
+    ["hidden": labeledFields(), "header": l10n("Channel.DescHeader"), "footer": l10n("Channel.DescriptionHolderDescrpiton"), "rows": [
         ["kind": "input", "id": "about", "value": $about, "placeholder": l10n("Channel.DescriptionHolder"), "limit": utf16(about) + descriptionRemaining(), "counter": true, "multiline": true]]]
 ]) {
     slot row(r) {

@@ -1,0 +1,102 @@
+test "storage media grid conceals spoiler and sensitive thumbnails" {
+    set(tab: "media", width: 600, data: ["ready": true, "editing": false, "items": [
+        ["id": "normal", "kind": "photo", "art": "media:normal", "bytes": 1_000_000],
+        ["id": "spoiler", "kind": "photo", "art": "media:spoiler:spoiler", "bytes": 2_000_000, "spoiler": true],
+        ["id": "sensitive", "kind": "video", "art": "media:sensitive:spoiler", "bytes": 3_000_000, "spoiler": true, "sensitive": true],
+        ["id": "unsupported", "kind": "photo", "art": "", "bytes": 4_000_000, "spoiler": true]
+    ]])
+    expect(element("art.normal").exists)
+    expect(element("art.spoiler").exists)
+    expect(element("art.sensitive").exists)
+    expect(!element("dust.normal").exists)
+    expect(element("dust.spoiler").exists)
+    expect(!element("sensitive.spoiler").exists)
+    expect(element("sensitive.sensitive").exists)
+    expect(element("unsupported.unsupported").exists)
+    expect(!element("dust.unsupported").exists)
+}
+
+test "Tab goes from one selected song to the next and never stops on its play button" {
+    set(tab: "music", width: 600, data: ["ready": true, "editing": true, "items": [
+        ["id": "first", "kind": "music", "audio": true, "art": "", "name": "First", "bytes": 1_000_000, "timestamp": 1_766_000_000, "picked": false],
+        ["id": "second", "kind": "music", "audio": true, "art": "", "name": "Second", "bytes": 2_000_000, "timestamp": 1_766_000_000, "picked": false]
+    ]])
+    focus("first")
+    key("tab")
+    key("space")
+    expectCall("storageMedia.select", args: ["first", "toggle"], count: 0)
+    expectCall("storageMedia.select", args: ["second", "toggle"], count: 1)
+}
+
+test "storage grid preserves adjacent tiles and the one point row gutter" {
+    expect(dragIndex(["x": 96.99, "y": 96.99], 3, 97) == 0)
+    expect(dragIndex(["x": 97, "y": 0], 3, 97) == 1)
+    expect(dragIndex(["x": 1, "y": 97], 3, 97) == nil)
+    expect(dragIndex(["x": 1, "y": 98], 3, 97) == 3)
+    expect(dragIndex(["x": 291, "y": 2], 3, 97) == nil)
+    expect(dragIndex(["x": -0.5, "y": 2], 3, 97) == nil)
+    expect(dragIndex(nil, 3, 97) == nil)
+}
+
+test "Untagged cached music has a spoken and visible name" {
+    expect(rowTitle(["kind": "music", "name": ""]) == "Untitled")
+    expect(rowTitle(["kind": "music", "name": "Theme"]) == "Theme")
+}
+
+test "a cached document with a blank name has the same title as one without a filename" {
+    set(tab: "files", width: 600, data: ["ready": true, "editing": false, "items": [
+        ["id": "blank", "kind": "file", "art": "", "name": "   ", "bytes": 1_000_000, "timestamp": 1_766_000_000]
+    ]])
+    expect(contains(element("blank").text, "File"))
+    expect(rowTitle(["kind": "file", "name": ""]) == rowTitle(["kind": "file"]))
+    expect(rowTitle(["kind": "file", "name": " Plan.pdf"]) == " Plan.pdf")
+}
+
+test "storage rows write their date in the tab's style" {
+    set(tab: "files")
+    expect(dateLabel(["timestamp": 1_766_000_000]) == formatDate(1_766_000_000, "shortDateTime"))
+    set(tab: "media")
+    expect(dateLabel(["timestamp": 1_766_000_000]) == "Dec " + str(dateParts(1_766_000_000).day) + ", 2025 at " + shortTime(dateParts(1_766_000_000).hour, dateParts(1_766_000_000).minute))
+    expect(dateLabel(["timestamp": 1_766_000_000]) != formatDate(1_766_000_000, "shortDateTime"))
+}
+
+test "the menu of a selected file offers to deselect it" {
+    set(tab: "files", width: 600, data: ["ready": true, "editing": true, "items": [
+        ["id": "picked", "kind": "file", "art": "media:picked", "name": "Report.pdf", "bytes": 2_000_000, "timestamp": 1_766_000_000, "picked": true],
+        ["id": "other", "kind": "file", "art": "media:other", "name": "Plan.pdf", "bytes": 1_000_000, "timestamp": 1_766_000_000, "picked": false]
+    ]])
+    menu("picked")
+    expectCall("ui.menu", args: ["menuPicked", [
+        ["id": ["action": "preview", "message": "picked"], "title": "Preview", "icon": "menu_open_with", "destructive": false],
+        ["id": ["action": "show", "message": "picked"], "title": "Show Message", "icon": "menu_show_message", "destructive": false],
+        ["id": ["action": "deselect", "message": "picked"], "title": "Deselect", "icon": "menu_select_messages", "destructive": false],
+        ["separator": true],
+        ["id": ["action": "clear", "message": "picked"], "title": "Delete", "icon": "menu_delete", "destructive": true]
+    ]], count: 1)
+    handle("menuPicked", args: [["action": "deselect", "message": "picked"]])
+    expectCall("storageMedia.select", args: ["picked", "toggle"], count: 1)
+    handle("menuPicked", args: [["action": "select", "message": "other"]])
+    expectCall("storageMedia.select", args: ["other", "select"], count: 1)
+}
+
+test "Deselect cannot put a file back after the chat selection changes" {
+    set(tab: "files", data: ["ready": true, "editing": true, "items": [["id": "file", "picked": true]]])
+    handle("menu", args: [["id": "file", "picked": true]])
+    set(data: ["ready": true, "editing": true, "items": [["id": "file", "picked": false]]])
+    handle("menuPicked", args: [["action": "deselect", "message": "file"]])
+    expectCall("storageMedia.select", count: 0)
+}
+
+test "context menu actions ignore items that left the list" {
+    set(tab: "files", width: 600, data: ["ready": true, "editing": false, "items": [
+        ["id": "present", "kind": "file", "art": "media:present", "name": "Report.pdf", "bytes": 2_000_000, "timestamp": 1_766_000_000, "picked": false]
+    ]])
+    handle("menuPicked", args: [["action": "preview", "message": "gone"]])
+    handle("menuPicked", args: [["action": "show", "message": "gone"]])
+    handle("menuPicked", args: [["action": "select", "message": "gone"]])
+    handle("menuPicked", args: [["action": "clear", "message": "gone"]])
+    expectCall("storageMedia.preview", count: 0)
+    expectCall("storageMedia.showInChat", count: 0)
+    expectCall("storageMedia.select", count: 0)
+    expectCall("ui.confirm", count: 0)
+}

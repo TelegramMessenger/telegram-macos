@@ -36,7 +36,7 @@ class NativePreflightTests(unittest.TestCase):
             folder = Path(scratch)
             summary = folder / "summary.md"
             environment = dict(os.environ, PATH=scratch, GITHUB_STEP_SUMMARY=str(summary))
-            command = [sys.executable, "-B", str(TOOLS / "test-linux-parsers"), "PreviewRangesTests",
+            command = [sys.executable, "-B", str(TOOLS / "test-linux-parsers"), "VideoThumbnailTimingTests",
                        "--shard", "2", "--shards", "2"]
             result = subprocess.run(command, env=environment, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -380,7 +380,7 @@ exit {code}
             report = root / "DemoTests.xml"
             for path in tool.reports(report):
                 path.write_bytes(b"active report")
-            entry = {"package": "Demo", "suite": "DemoTests", "webp": True, "loom_media": True, "tlottie": True}
+            entry = {"package": "Demo", "suite": "DemoTests", "webp": True, "loom_media": True}
             with mock.patch.object(tool, "ROOT", root), mock.patch.object(tool.subprocess, "run", side_effect=AssertionError("started a build")):
                 with self.assertRaises(SystemExit) as stopped:
                     tool.run(entry, root, [])
@@ -508,7 +508,7 @@ elif "dump-package" in args:
         marker.touch()
         sys.exit(1)
     targets = [{"name": name, "type": "test", "dependencies": []}
-               for name in ("EditorButtonColorsTests", "EditorButtonLayoutTests")]
+               for name in ("EditorButtonColorsTests", "EditorTextGeometryTests")]
     if os.environ["REPORT_KIND"] == "missing":
         targets.pop(0)
     elif os.environ["REPORT_KIND"] == "regular":
@@ -532,7 +532,7 @@ else:
             prefix = [sys.executable, str(fixture)]
             command = [sys.executable, "-B", str(runner), "--prefix",
                        subprocess.list2cmdline(prefix) if os.name == "nt" else shlex.join(prefix),
-                       "EditorButtonColorsTests", "EditorButtonLayoutTests"]
+                       "EditorButtonColorsTests", "EditorTextGeometryTests"]
             env = os.environ.copy()
             summary = root / "summary.md"
             for kind, code in (("xctest", "1"), ("xctest", "0"), ("swift", "0"),
@@ -553,8 +553,8 @@ else:
                     self.assertNotIn("Traceback", result.stderr)
                     verdict = "failed" if kind in ("xctest", "swift") else "failed: manifest"
                     self.assertRegex(result.stdout, rf"\| EditorButtonColorsTests \| .* \| 0 \| \d+ \| {verdict} \|")
-                    self.assertRegex(result.stdout, r"\| EditorButtonLayoutTests \| .* \| 1 \| \d+ \| passed \|")
-                    self.assertIn("| EditorButtonLayoutTests |", summary.read_text(encoding="utf-8"))
+                    self.assertRegex(result.stdout, r"\| EditorTextGeometryTests \| .* \| 1 \| \d+ \| passed \|")
+                    self.assertIn("| EditorTextGeometryTests |", summary.read_text(encoding="utf-8"))
 
 
 class OverlapTests(unittest.TestCase):
@@ -582,7 +582,7 @@ if command == ["--version"]:
     print("fixture tools")
 elif "dump-package" in command:
     print(json.dumps({"targets": [{"name": name, "type": "test", "dependencies": []}
-                                 for name in ("EditorButtonColorsTests", "EditorButtonLayoutTests")]}))
+                                 for name in ("EditorButtonColorsTests", "EditorTextGeometryTests")]}))
 elif command[0] == "test":
     report = Path(command[command.index("--xunit-output") + 1])
     report.write_text('<testsuite><testcase name="one"/></testsuite>')
@@ -626,10 +626,10 @@ else:
             self.assertEqual(first.returncode, 0, stderr)
             self.assertRegex(stdout, r"\| EditorButtonColorsTests \| .* \| 1 \| \d+ \| passed \|")
             self.assertFalse(package.with_name(f"RichTextEditorViews.{tool.PLATFORM}").exists())
-            next_suite = subprocess.run([*command, "EditorButtonLayoutTests"], env=env, capture_output=True, text=True, timeout=15)
+            next_suite = subprocess.run([*command, "EditorTextGeometryTests"], env=env, capture_output=True, text=True, timeout=15)
             self.assertEqual(next_suite.returncode, 0, next_suite.stderr)
             self.assertEqual(report.read_bytes(), old)
-            self.assertTrue(report.with_name("EditorButtonLayoutTests.xml").is_file())
+            self.assertTrue(report.with_name("EditorTextGeometryTests.xml").is_file())
 
 
 class SubmoduleTests(unittest.TestCase):
@@ -673,7 +673,7 @@ class SubmoduleTests(unittest.TestCase):
             for args, needs in cases:
                 with self.subTest(args=args), mock.patch("sys.argv", ["test-linux-parsers", "--submodules", *args]), mock.patch("builtins.print") as output:
                     self.assertEqual(tool.main(), 0)
-                    self.assertEqual(output.call_args_list, [mock.call("packages/Loom")] if needs else [])
+                    self.assertEqual(output.call_args_list, [mock.call("packages/Loom\nsubmodules/tlottie")] if needs else [])
 
     def test_bridge_runs_once_on_host_before_link_and_propagates_failure(self):
         args = ["test-linux-parsers", "--prefix", "container", "ContentDigestTests", "BoundedInflateTests", "PictureCompressionTests"]
@@ -685,6 +685,7 @@ class SubmoduleTests(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "git submodule update --init -- packages/Loom"):
                     tool.main()
             crate.touch()
+            (root / "submodules/tlottie/src").mkdir(parents=True)
             script = root / "rust/app/build.sh"
             cases = [(args, False, ["bridge", "ContentDigestTests", "BoundedInflateTests", "PictureCompressionTests"]),
                      ([*args[:3], "DraftSavesTests", "AlbumGeometryTests"], False, ["DraftSavesTests", "bridge", "AlbumGeometryTests"]),

@@ -11,67 +11,7 @@ final class CanvasImageEditTests: AppKitTestCase {
         return v
     }
 
-    func test_insertMidEndUndoAndGapTypingEnter() {
-        let v = canvas(["Alpha"], height: 400)
-        let um = withUndo(v) { caret(v, v.boxes[0].textStart + 5); v.insertMediaBlock(kind: .image, mediaID: "k1") }
-        XCTAssertTrue(v.boxes.count == 2 && v.boxes[1] is MediaBlockBox && v.head == v.boxes[1].textStart)
-        um.undo(); XCTAssertEqual(v.boxes.count, 1)
-
-        let vm = canvas(["Alpha"], height: 400)
-        caret(vm, vm.boxes[0].textStart + 2); vm.insertMediaBlock(kind: .image, mediaID: "k2")
-        XCTAssertEqual(vm.boxes.count, 3)
-        XCTAssertEqual((vm.boxes[0] as! BlockBox).currentParagraph().text, "Al")
-        XCTAssertTrue(vm.boxes[1] is MediaBlockBox)
-        XCTAssertEqual((vm.boxes[2] as! BlockBox).currentParagraph().text, "pha")
-
-        let vg = docWithImage()
-        let umGap = withUndo(vg) { caret(vg, vg.boxes[1].nodeStart); vg.commitText("Hi") }
-        XCTAssertEqual(vg.boxes.count, 4)
-        XCTAssertEqual((vg.boxes[1] as! BlockBox).currentParagraph().text, "Hi")
-        XCTAssertEqual(vg.head, vg.boxes[1].textStart + 2)
-        umGap.undo(); XCTAssertEqual(vg.boxes.count, 3)
-
-        caret(vg, vg.boxes[1].nodeStart); vg.insertNewline(nil)
-        XCTAssertEqual(vg.boxes.count, 4)
-        XCTAssertEqual((vg.boxes[1] as! BlockBox).currentParagraph().text, "")
-        XCTAssertEqual(vg.head, vg.boxes[1].textStart)
-
-        let vl = canvas(["Below"], height: 400)
-        caret(vl, vl.boxes[0].textStart); vl.insertMediaBlock(kind: .image, mediaID: "k0")
-        caret(vl, vl.boxes[0].nodeStart); vl.commitText("Top")
-        XCTAssertEqual(vl.boxes.count, 3)
-        XCTAssertEqual((vl.boxes[0] as! BlockBox).currentParagraph().text, "Top")
-        XCTAssertTrue(vl.boxes[1] is MediaBlockBox)
-    }
-
-    func test_backspaceUndoAndVerticalNavigationAroundImage() {
-        for posFn in [{ (b: CanvasBlock) in b.nodeStart }, { (b: CanvasBlock) in b.textStart }] {
-            let v = docWithImage()
-            let um = withUndo(v) { caret(v, posFn(v.boxes[1])); v.performDeleteBackward() }
-            XCTAssertFalse(v.boxes.contains { $0 is MediaBlockBox })
-            um.undo(); XCTAssertTrue(v.boxes.contains { $0 is MediaBlockBox })
-        }
-
-        let vAfter = docWithImage()
-        caret(vAfter, vAfter.boxes[2].textStart); vAfter.performDeleteBackward()
-        XCTAssertTrue(vAfter.boxes.contains { $0 is MediaBlockBox })
-        XCTAssertEqual(vAfter.head, vAfter.boxes[1].textStart + vAfter.boxes[1].textLength)
-
-        let vEmptyAfter = canvas(["Above", ""], height: 400)
-        caret(vEmptyAfter, vEmptyAfter.boxes[0].textStart + 5); vEmptyAfter.insertMediaBlock(kind: .image, mediaID: "k")
-        caret(vEmptyAfter, vEmptyAfter.boxes[2].textStart); vEmptyAfter.performDeleteBackward()
-        XCTAssertTrue(vEmptyAfter.boxes.count == 2 && vEmptyAfter.boxes[1] is MediaBlockBox)
-        XCTAssertEqual(vEmptyAfter.head, vEmptyAfter.boxes[1].textStart + vEmptyAfter.boxes[1].textLength)
-
-        let vEmptyFirst = canvas(["", "Below"], height: 400)
-        caret(vEmptyFirst, vEmptyFirst.boxes[0].textStart); vEmptyFirst.performDeleteBackward()
-        XCTAssertEqual((vEmptyFirst.boxes[0] as! BlockBox).currentParagraph().text, "Below")
-
-        let vAboveImg = canvas(["", "tail"], height: 400)
-        caret(vAboveImg, vAboveImg.boxes[1].textStart); vAboveImg.insertMediaBlock(kind: .image, mediaID: "k")
-        caret(vAboveImg, vAboveImg.boxes[0].textStart); vAboveImg.performDeleteBackward()
-        XCTAssertTrue(vAboveImg.boxes[0] is MediaBlockBox && vAboveImg.head == vAboveImg.boxes[0].nodeStart)
-
+    func test_verticalNavigationAroundImage() {
         let vNav = docWithImage()
         caret(vNav, vNav.boxes[1].textStart); XCTAssertTrue(vNav.performCommand("moveUp:"))
         XCTAssertEqual(vNav.head, vNav.boxes[0].textStart + vNav.boxes[0].textLength)

@@ -1,6 +1,5 @@
 import contextlib
 import io
-import json
 import runpy
 import subprocess
 import sys
@@ -49,14 +48,6 @@ class NonPositiveCountTests(unittest.TestCase):
             code, text = run([folder, "--count", str(count)], {}, stub)
         return code, text, run.replies
 
-    def map_camera(self, count):
-        run = Run("map-camera")
-        def stub(args, **kwargs):
-            return subprocess.CompletedProcess(args, 0, json.dumps({"target_directory": "/nowhere"}), "")
-        changes = {"swift_program": lambda folder: Path(folder) / "swift", "answers": lambda program, cases: ["a"] * len(cases)}
-        code, text = run([str(count)], changes, stub)
-        return code, text, 0
-
     def png_pixels(self, count):
         run = Run("png-pixels")
         with TemporaryDirectory() as folder:
@@ -71,14 +62,14 @@ class NonPositiveCountTests(unittest.TestCase):
         return code, text, run.replies
 
     def test_positive_counts_still_compare(self):
-        for name, count in (("voice_pcm", 3), ("map_camera", 3), ("png_pixels", 3)):
+        for name, count in (("voice_pcm", 3), ("png_pixels", 3)):
             with self.subTest(name=name):
                 code, text, _ = getattr(self, name)(count)
                 self.assertEqual(code, 0, text)
                 self.assertRegex(text, r"3 (cases|files)")
 
     def test_nonpositive_counts_are_not_a_success(self):
-        for name in ("voice_pcm", "map_camera", "png_pixels"):
+        for name in ("voice_pcm", "png_pixels"):
             for count in (0, -2):
                 with self.subTest(name=name, count=count):
                     code, text, replies = getattr(self, name)(count)

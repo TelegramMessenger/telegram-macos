@@ -47,9 +47,11 @@ final class PluginNativeComponentsTests: PluginArchiveTestCase {
         #if canImport(AppKit)
         XCTAssertNil(context.makeNativeControl)
         #endif
-        let view = LoomView(document: document, context: context, frame: CGRect(x: 0, y: 0, width: 360, height: 400), trust: .user)
+        context.sandboxHost = .addon
+        let page = LoomApplicationPage(id: "addon", document: document, context: context, initialState: [:], frame: CGRect(x: 0, y: 0, width: 360, height: 400), trust: .user)
+        let view = try XCTUnwrap(page.platformView)
         view.updateNow()
-        for id in ["switch", "glass", "material", "slider", "search"] { XCTAssertNotNil(view.element(id: id), id) }
+        for id in ["switch", "glass", "material", "slider", "search"] { XCTAssertNotNil(view.element(withId: id), id) }
     }
 
     func testBlockedComponentsAreRejectedWithAClearReason() {

@@ -61,6 +61,7 @@ public struct MessageBubbleStyle: Hashable {
     public let metaFontSize: CGFloat?
     let underlinesLinks: Bool
     let servicePill: Bool
+    let colorsCode: Bool
 
     public init(tokens: [String: Int], tail: String?) {
         shape = MessageBubbleShape(tokens: tokens, tail: tail)
@@ -68,6 +69,7 @@ public struct MessageBubbleStyle: Hashable {
         metaFontSize = tokens["metaFontSize"].map { CGFloat($0) }
         underlinesLinks = tokens["bubbleLinkUnderline"] != 0
         servicePill = tokens["servicePill"] == 1
+        colorsCode = tokens["bubbleCodeColor"] == 1
     }
 
     private static let lock = NSLock()
@@ -109,7 +111,7 @@ private struct MessageBubbleImageKey: Hashable {
 private struct MessageBubbleArtwork {
     let mask: LoomPixelImage
     let caps: PlatformEdgeInsets
-    let body: LoomContextInk.Geometry
+    let body: LoomInkGeometry
     let drawTail: Bool
 }
 

@@ -85,6 +85,9 @@ on change(slot) {
         expired = false
         if timedMute() { expiry = after(settings.muteUntil - settings.now) { expired = true } }
         if awaitingUpload && any(settings.cloud, file => file.id == sound) { awaitingUpload = false }
+        if !awaitingUpload && sound != "" && sound == savedTone() { sound = "" }
+        if mute != "" && peerMute() != "default" && mute == savedMute() { mute = "" }
+        if previews != "" && peerPreviews() == (previews == "on" ? "show" : "hide") { previews = "" }
         if settings.cloud != nil { removed = filter(removed, id => any(settings.cloud, file => file.id == id)) }
         let label = tones.exceptionDefaultTitle(settings)
         toneRows = [

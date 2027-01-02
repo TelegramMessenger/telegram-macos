@@ -11,8 +11,6 @@ import LoomApp; import LoomUI
 
 extension ChatController {
     func applyPresentation(_ value: ChatPresentationInterfaceState, previous oldValue: ChatPresentationInterfaceState, animated: Bool) {
-        guard value !== oldValue else { return }
-
         if alwaysUseAIRequestId != nil {
             let input = value.effectiveInput
             let expected = alwaysUseAIPreviewDraft ?? oldValue.effectiveInput
@@ -60,7 +58,7 @@ extension ChatController {
 
         if value.inputQueryResult != oldValue.inputQueryResult || value.state != oldValue.state {
             genericView.inputContextHelper.context(with: value.inputQueryResult, for: genericView.view, relativeView: genericView.inputView.textFieldContainer, animated: true,
-                                                   anchor: { [weak input = genericView.inputView] in input?.popupAnchor ?? .zero }, mount: { [weak self] in self?.genericView.screenHost.slots.mount($0, slot: .input) })
+                                                   anchor: { [weak input = genericView.inputView] in input?.popupAnchor ?? .zero }, mount: { [weak self] in if $1 { self?.genericView.screenHost.slots.mount($0, slot: .input) } else { self?.genericView.screenHost.slots.unmount($0, animated: false) } })
         }
 
         if value.interfaceState.inputState != oldValue.interfaceState.inputState, appliedInitialHistory {
@@ -68,7 +66,7 @@ extension ChatController {
         }
 
         if let filter = selection?["historyFilter"]?.asString {
-            let content: ChatHistoryLocation = .Scroll(index: .upperBound, anchorIndex: .upperBound, sourceIndex: .upperBound, scrollPosition: .down(true), count: requestCount, animated: true)
+            let content: ChatHistoryLocation = .Scroll(index: .upperBound, scrollPosition: .down(true), count: requestCount, animated: true)
             showHistory(content, tag: filter == "tag" ? value.searchMode.tag : nil)
         }
 

@@ -9,7 +9,7 @@ import XCTest
 import LoomCompiler
 import LoomCompilerServer
 import LoomCompilerXPC
-import LoomCore
+@testable import LoomCore
 import PlatformServices
 @testable import LoomWidgets
 
@@ -54,7 +54,13 @@ final class LoomWidgetsTests: XCTestCase {
     """
 
     #if os(macOS)
-    private func click(_ view: LoomView, _ id: String) throws {
+    private func directView(_ document: Document, theme: LoomTheme = .light, frame: CGRect) throws -> LoomMacPageView {
+        let page = LoomWidgetSession.makePage(document: document, state: [:], theme: theme, locale: "en", frame: frame)
+        addTeardownBlock { withExtendedLifetime(page) {} }
+        return try XCTUnwrap(page.platformView as? LoomMacPageView)
+    }
+
+    private func click(_ view: any LoomPageView, _ id: String) throws {
         let element = try XCTUnwrap(view.findTappable(id))
         let window = view.window ?? {
             let window = NSWindow(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: true)
@@ -82,8 +88,8 @@ final class LoomWidgetsTests: XCTestCase {
 
     func testAWidgetThatBreaksItsRulesDoesNotOpen() throws {
         let document = try LoomCompiler.compile("Media(\"avatar:1\")")
-        let view = LoomWidgetSession.makeView(document: document, state: [:], theme: .light, locale: "en", frame: .zero)
-        XCTAssertNotNil(view.limitExceeded)
+        let page = LoomWidgetSession.makePage(document: document, state: [:], theme: .light, locale: "en", frame: .zero)
+        XCTAssertNotNil(page.platformView.limitExceeded)
     }
 
     func testWidgetCannotCallAppOrAccountLibraries() throws {
@@ -128,11 +134,11 @@ final class LoomWidgetsTests: XCTestCase {
         let view = session.makeView(width: 320)
         view.frame = NSRect(x: 0, y: 0, width: 320, height: height)
         view.updateNow()
-        XCTAssertEqual(view.element(id: "city")?.style.text, "Berlin")
+        XCTAssertEqual(view.element(withId: "city")?.style.text, "Berlin")
 
         try click(view, "refresh")
         XCTAssertEqual(requests, ["refresh"])
-        XCTAssertEqual(view.element(id: "response")?.style.text, "Sunny")
+        XCTAssertEqual(view.element(withId: "response")?.style.text, "Sunny")
 
         try click(view, "ask")
         try click(view, "ask")
@@ -151,12 +157,12 @@ final class LoomWidgetsTests: XCTestCase {
         try XCTSkipUnless(FileManager.default.fileExists(atPath: folder.path), "tools/agent-harness is the Dictator submodule: run git submodule update --init --recursive -- tools/agent-harness")
         for name in ["platformer", "arcade", "beacon"] {
             let source = try String(contentsOf: folder.appendingPathComponent(name + ".loom"))
-            guard case let .ready(document) = compile(source) else { return XCTFail(name) }
+            let position = name == "platformer" ? "\non placeScout() { p2d.place(\"scout\", 115, 128) }" : ""
+            guard case let .ready(document) = compile(source + position) else { return XCTFail(name) }
             let session = LoomWidgetSession(document: document, state: [:], theme: .light, locale: "en", canRequest: false, ask: { _ in }, request: { _, _ in })
-            let view = session.makeView(width: 360)
-            view.frame.size.height = session.height(for: 360, fixed: 0)
+            let view = try directView(document, frame: CGRect(x: 0, y: 0, width: 360, height: session.height(for: 360, fixed: 0)))
             view.updateNow()
-            XCTAssertEqual(view.trust, .untrusted)
+            XCTAssertEqual(view.runtime.trust, .untrusted)
             if name == "beacon" {
                 let clock = view.frameClock ?? LoomFrameClock(view: view)
                 view.frameClock = clock
@@ -167,29 +173,29 @@ final class LoomWidgetsTests: XCTestCase {
                 try click(view, "lock")
                 XCTAssertEqual(view.runtime.value(of: "locks"), .int(1))
             } else {
-                let physics = try XCTUnwrap(view.plugin(LoomPhysicsPlugin.self))
+                let start = Date().timeIntervalSince1970
                 if name == "platformer" {
-                    let scout = try XCTUnwrap(view.element(id: "scout"))
+                    let scout = try XCTUnwrap(view.element(withId: "scout")).style.id
                     let right = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "d", charactersIgnoringModifiers: "d", isARepeat: false, keyCode: 2))
                     let jump = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49))
-                    for _ in 0..<15 { physics.tick(1.0 / 30) }
-                    let standing = try XCTUnwrap(physics.transform(for: scout))
+                    for i in 1...15 { _ = view.display.advance(to: start + Double(i) / 30) }
+                    var standing = try XCTUnwrap(view.runtime.request([.string("bodyDisplacement"), .string(scout)], observing: true))
                     view.routeGameKey(right, down: true)
                     view.routeGameKey(jump, down: true)
-                    for _ in 0..<5 { physics.tick(1.0 / 30) }
-                    let jumping = try XCTUnwrap(physics.transform(for: scout))
-                    XCTAssertGreaterThan(jumping.m41, standing.m41 + 4)
-                    XCTAssertLessThan(jumping.m42, standing.m42 - 4)
+                    for i in 16...20 { _ = view.display.advance(to: start + Double(i) / 30) }
+                    var jumping = try XCTUnwrap(view.runtime.request([.string("bodyDisplacement"), .string(scout)], observing: true))
+                    XCTAssertGreaterThan(try XCTUnwrap(jumping.double()), try XCTUnwrap(standing.double()) + 4)
+                    XCTAssertLessThan(try XCTUnwrap(jumping.double()), try XCTUnwrap(standing.double()) - 4)
                     view.routeGameKey(right, down: false)
                     view.routeGameKey(jump, down: false)
-                    physics.perform("p2d.place", [.string("scout"), .int(115), .int(128)])
-                    for _ in 0..<6 { physics.tick(1.0 / 30); view.updateNow() }
+                    view.dispatch("placeScout")
+                    for i in 21...26 { _ = view.display.advance(to: start + Double(i) / 30); view.updateNow() }
                     XCTAssertEqual(view.runtime.value(of: "score"), .int(1))
                 } else {
                     try click(view, "drop")
                     XCTAssertEqual(view.runtime.value(of: "pearls"), .int(4))
-                    for _ in 0..<240 where view.runtime.value(of: "falling") == .bool(true) {
-                        physics.tick(1.0 / 30)
+                    for i in 1...240 where view.runtime.value(of: "falling") == .bool(true) {
+                        _ = view.display.advance(to: start + Double(i) / 30)
                         view.updateNow()
                     }
                     XCTAssertGreaterThan(view.runtime.value(of: "score")?.asInt ?? 0, 0)
@@ -222,7 +228,8 @@ final class LoomWidgetsTests: XCTestCase {
     func testNestedGameObjectsRespectTheLiveElementCap() {
         let source = #"ScrollView { List { for i in range(100) key i { HStack { for j in range(100) key j { Circle() } } } } }"#
         guard case let .ready(document) = compile(source) else { return XCTFail("nested rows") }
-        let runtime = LoomWidgetSession.makeView(document: document, state: [:], theme: .light, locale: "en", frame: NSRect(x: 0, y: 0, width: 320, height: 180)).runtime
+        let page = LoomWidgetSession.makePage(document: document, state: [:], theme: .light, locale: "en", frame: NSRect(x: 0, y: 0, width: 320, height: 180))
+        let runtime = page.platformView.runtime
         XCTAssertNotNil(runtime.exceeded)
         XCTAssertLessThanOrEqual(runtime.liveElements, LoomWidgetProfile.maximumElements)
     }
@@ -236,8 +243,8 @@ final class LoomWidgetsTests: XCTestCase {
         ZStack { Scene3D(background: "#203040") { Mesh(.box).position([2, 0, 0]).id("box") }; Physics { Circle().body(.dynamic) }; Text(count) }
         """
         guard case let .ready(document) = compile(source) else { return XCTFail("mixed game") }
-        let view = LoomWidgetSession.makeView(document: document, state: [:], theme: .light, locale: "en", frame: NSRect(x: 0, y: 0, width: 320, height: 180))
-        XCTAssertNotNil(view.plugin(LoomPhysicsPlugin.self))
+        let view = try directView(document, frame: NSRect(x: 0, y: 0, width: 320, height: 180))
+        XCTAssertNotNil(view.runtime.request([.string("physicsStats")], observing: true))
         view.handle("inspect")
         XCTAssertEqual(view.runtime.value(of: "count")?.asDouble, 2)
         XCTAssertEqual(view.runtime.activeSubscriptions, 0)
@@ -343,9 +350,9 @@ final class LoomWidgetsTests: XCTestCase {
         let view = session.makeView(width: 360)
         view.frame.size.height = session.height(for: 360, fixed: 0)
         view.updateNow()
-        XCTAssertEqual(view.trust, .untrusted)
-        XCTAssertEqual(view.element(id: "score")?.style.text, "0 pts")
-        XCTAssertEqual(view.element(id: "left")?.style.text, "5 pearls left")
+        XCTAssertEqual(view.runtime.trust, .untrusted)
+        XCTAssertEqual(view.element(withId: "score")?.style.text, "0 pts")
+        XCTAssertEqual(view.element(withId: "left")?.style.text, "5 pearls left")
         XCTAssertEqual(Set(try XCTUnwrap(view.runtime.libraries).libraries.keys).intersection(["telegram", "store", "network", "plugin", "audio"]), [])
         session.handle("request", [.string("refresh")])
         XCTAssertEqual(view.runtime.value(of: LoomWidgetSession.responseErrorSlot), nil)
@@ -396,7 +403,7 @@ final class LoomWidgetsTests: XCTestCase {
         wait(for: [done], timeout: 5)
         #if os(macOS)
         let view = LoomWidgetSession(document: document, state: ["city": .string("Paris")], theme: .dark, locale: "en", canRequest: true, ask: { _ in }, request: { _, _ in }).makeView(width: 320)
-        XCTAssertEqual(view.element(id: "city")?.style.text, "Paris")
+        XCTAssertEqual(view.element(withId: "city")?.style.text, "Paris")
         #endif
     }
 
@@ -418,13 +425,12 @@ final class LoomWidgetsTests: XCTestCase {
                 let session = LoomWidgetSession(document: document, state: [:], theme: theme, locale: "en", canRequest: false, ask: { _ in }, request: { _, _ in })
                 let height = session.height(for: 360, fixed: 0)
                 let png = try XCTUnwrap(LoomPlatformView.withSoftwareSnapshot { () -> Data? in
-                    let view = LoomWidgetSession.makeView(document: document, state: [:], theme: theme, locale: "en", frame: NSRect(x: 0, y: 0, width: 360, height: height))
+                    let view = try self.directView(document, theme: theme, frame: NSRect(x: 0, y: 0, width: 360, height: height))
                     view.setPlaybackActive(true)
-                    if let physics = view.plugin(LoomPhysicsPlugin.self) { for _ in 0..<20 { physics.tick(1.0 / 30) } }
-                    if document.uses(.scene3d) { for _ in 0..<20 { view.advancePageScene(by: 1.0 / 30) } }
+                    let start = Date().timeIntervalSince1970
+                    if document.uses(.physics, .game, .scene3d) { for i in 1...20 { _ = view.display.advance(to: start + Double(i) / 30) } }
                     view.updateNow()
                     defer { view.setPlaybackActive(false) }
-                    if let scene = view.plugin(LoomScenePlugin.self), scene.stats.metal { return scene.withSnapshot { view.snapshotPNG(scale: 2) } ?? nil }
                     return view.snapshotPNG(scale: 2)
                 }, name)
                 try png.write(to: URL(fileURLWithPath: directory).appendingPathComponent("\(name)-\(dark ? "night" : "day").png"))

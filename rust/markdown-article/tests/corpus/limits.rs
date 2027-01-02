@@ -10,7 +10,7 @@ fn limit(name: &'static str, most: usize, make: impl Fn(usize) -> Draft) -> Limi
     Limit { name, within: make(most).message(), beyond: make(most + 1).message() }
 }
 
-fn paragraphs(count: usize) -> Draft {
+pub(crate) fn paragraphs(count: usize) -> Draft {
     let mut draft = Draft::default();
     (1..=count as u32).for_each(|identity| draft.run("a", Look::default(), &[part(identity, PARAGRAPH)]));
     draft
@@ -30,13 +30,13 @@ fn nested(kinds: &[u32], depth: usize) -> Draft {
     draft
 }
 
-fn table(rows: usize, columns: usize) -> Draft {
+pub(crate) fn table(rows: usize, columns: usize, first_cell: u32) -> Draft {
     const SIDES: [u32; 33] = [0; 33];
     let mut draft = Draft::default();
     let table = Part { columns: &SIDES[..columns], ..part(1, TABLE) };
     for at in 0..rows * columns {
         let (row, column) = ((at / columns) as u32, (at % columns) as u32);
-        let cell = Part { value: column, ..part(10_000 + at as u32, CELL) };
+        let cell = Part { value: column, ..part(first_cell + at as u32, CELL) };
         let kind = if row == 0 { HEADER_ROW } else { ROW };
         draft.run("a", Look::default(), &[cell, Part { value: row, ..part(row + 2, kind) }, table]);
     }
@@ -103,9 +103,9 @@ pub fn limits() -> Vec<Limit> {
                 .for_each(|identity| draft.run("a", Look::default(), &[part(identity, PARAGRAPH), item, list]));
             draft
         }),
-        limit("wide tables", 62, |rows| table(rows, 32)),
-        limit("cells", 200, |rows| table(rows, 10)),
-        limit("columns", 32, |columns| table(1, columns)),
+        limit("wide tables", 62, |rows| table(rows, 32, 10_000)),
+        limit("cells", 200, |rows| table(rows, 10, 10_000)),
+        limit("columns", 32, |columns| table(1, columns, 10_000)),
         limit("open tags", 32, |count| {
             let mut draft = Draft::default();
             let look = Look { style: HTML, ..Look::default() };

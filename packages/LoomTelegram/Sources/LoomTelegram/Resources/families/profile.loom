@@ -527,7 +527,7 @@ component ProfileMediaListRow(label, mode, height, previews = []) {
         Text(label).font(.row).color(mode == 23 ? "redUI" : "text").lineLimit(1)
     }.padding(h: rowInset).frame(height: height).fillWidth().hoverColor("highlight")
 }
-component ProfileLinkRow() {
+component ProfileLinkRow(divided = false) {
     HStack(spacing: 13, alignment: .top) { content }
         .padding(leading: 15, trailing: 15, top: 7, bottom: 6).fillWidth()
 }
@@ -543,10 +543,17 @@ component ProfileLinkTile(initial, thumbnail) {
         }
     }
 }
-component ProfileFileTile(id, name, thumb) {
+component ProfileFileTile(id, name, thumb, state = "", progress = 0) {
     ZStack {
         if thumb != "" { RoundedPicture(name: thumb, radius: 0).frame(width: fileRowPhoto, height: fileRowPhoto) }
     }
+}
+component ProfileFileText(id, title, size, date) {
+    VStack(spacing: 2, alignment: .leading) {
+        Label(title, role: "strong").lineLimit(1).truncation(.middle).id("name_" + id)
+        Label(size, role: "callout", tone: "secondary").lineLimit(1)
+        Label(date, role: "callout", tone: "secondary").lineLimit(1)
+    }.padding(top: fileRowTitleTop).fillWidth()
 }
 component ContactEditor(title, avatar, name, phone, labels, focused, filled, invalid, actions, info, saving) {
     Screen {

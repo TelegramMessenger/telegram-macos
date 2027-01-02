@@ -86,20 +86,15 @@ open class ChatMediaLayoutParameters : Equatable {
     
     public var mirror: Bool = false
     
-    private var _timeCodeInitializer: Double? = nil
+    public var pendingTimecode: Double?
 
-    public var timeCodeInitializer:Double? {
-        let current = self._timeCodeInitializer
-        self._timeCodeInitializer = nil
-        return current
+    public var timeCodeInitializer: Double? {
+        defer { pendingTimecode = nil }
+        return pendingTimecode
     }
     
     public func remove_timeCodeInitializer() {
-        self._timeCodeInitializer = nil
-    }
-    
-    public func set_timeCodeInitializer(_ timecode: Double?) {
-        self._timeCodeInitializer = timecode
+        pendingTimecode = nil
     }
     
     public let automaticDownload: Bool
@@ -158,7 +153,7 @@ open class ChatMediaLayoutParameters : Equatable {
                 duration = Double(audioDuration)
             }
             
-            return ChatMediaVoiceLayoutParameters(showPlayer:showPlayer, waveform:waveform, duration: duration, isWebpage: isWebpage || isLogInteraction, resource: media.resource, presentation: presentation, media: media, automaticDownload: automaticDownload)
+            return ChatMediaVoiceLayoutParameters(showPlayer:showPlayer, waveform:waveform, duration: duration, isWebpage: isWebpage || isLogInteraction, presentation: presentation, media: media, automaticDownload: automaticDownload)
         } else if media.isMusic && !isFile {
             let (title, performer) = media.musicText
             let name = [title, performer].filter { !$0.isEmpty }.joined(separator: " - ")

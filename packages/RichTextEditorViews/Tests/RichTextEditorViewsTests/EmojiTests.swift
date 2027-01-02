@@ -22,8 +22,12 @@ final class EmojiTests: AppKitTestCase {
         view.layoutSubtreeIfNeeded()
         let initial = try XCTUnwrap(view.emojiFrames["first"])
         XCTAssertGreaterThan(initial.mediaFrame.width, initial.mediaFrame.height)
-        XCTAssertEqual(view.view.element(id: "first")?.style.image, "frames:k123:loop")
-        XCTAssertNotNil(view.view.element(id: "first-p"))
+        XCTAssertEqual(view.view.element(withId: "first")?.style.image, "frames:k123:loop")
+        XCTAssertNotNil(view.view.element(withId: "first-p"))
+        let media = try XCTUnwrap(view.view.element(withId: "first"))
+        view.view.runtime.perform(action: try XCTUnwrap(media.style.onChange), on: media, arguments: [.record(["event": .string("failed")])])
+        view.view.updateNow()
+        XCTAssertEqual(view.view.element(withId: "first-text")?.style.text, "👋")
         let snapshot = view.lastEmojiValues
         view.syncEmojiViews()
         view.cullEmojiFrames()
@@ -42,7 +46,7 @@ final class EmojiTests: AppKitTestCase {
         session.view.onHostLayout = nil
         let frame = CGRect(x: 0.1, y: 1.3, width: 17.3, height: 17.3)
         let emoji = EditorEmojiFrame(key: "k123", mode: "loop")
-        session.emojiFrames["first"] = HostedEmojiFrame(id: "123", emoji: emoji, canvasFrame: frame, mediaFrame: frame)
+        session.emojiFrames["first"] = HostedEmojiFrame(ref: EmojiRef(id: "123", instanceID: "first", altText: "👋"), emoji: emoji, canvasFrame: frame, mediaFrame: frame)
         session.emojiOrder = ["first"]
         session.cullEmojiFrames()
         let placed = try XCTUnwrap(session.view.runtime.value(of: "emojis"))
@@ -53,7 +57,7 @@ final class EmojiTests: AppKitTestCase {
         XCTAssertEqual(session.view.runtime.value(of: "emojis"), .list([]))
 
         let moved = frame.offsetBy(dx: 4, dy: 0)
-        session.emojiFrames["first"] = HostedEmojiFrame(id: "123", emoji: emoji, canvasFrame: moved, mediaFrame: moved)
+        session.emojiFrames["first"] = HostedEmojiFrame(ref: EmojiRef(id: "123", instanceID: "first", altText: "👋"), emoji: emoji, canvasFrame: moved, mediaFrame: moved)
         session.cullEmojiFrames()
         let repositioned = try XCTUnwrap(session.view.runtime.value(of: "emojis"))
         XCTAssertNotEqual(repositioned, .list([]))
@@ -78,17 +82,17 @@ final class EmojiTests: AppKitTestCase {
         }
 
         XCTAssertNotNil(direct.canvas.emojiFrames["emoji"])
-        let emoji = try XCTUnwrap(direct.canvas.view.element(id: "emoji"))
-        XCTAssertEqual(emoji.style.image, "frames:k123:loop")
-        XCTAssertTrue(emoji.style.hitThrough)
-        XCTAssertEqual(emoji.style.accessibilityRole, "none")
+        let emoji = try XCTUnwrap(direct.canvas.view.visualStyle(ofElement: "emoji"))
+        XCTAssertEqual(emoji.image, "frames:k123:loop")
+        XCTAssertTrue(emoji.hitThrough)
+        XCTAssertEqual(emoji.accessibilityRole, "none")
         XCTAssertTrue(direct.canvas.view.subviews.isEmpty)
         XCTAssertEqual(direct.canvas.view.accessibilitySelectedText(), plain.canvas.view.accessibilitySelectedText())
         XCTAssertEqual(direct.canvas.view.accessibilitySelectedTextRange(), plain.canvas.view.accessibilitySelectedTextRange())
         direct.canvas.commitText("Hello")
         direct.view.layoutSubtreeIfNeeded()
         XCTAssertTrue(direct.canvas.emojiFrames.isEmpty)
-        XCTAssertNil(direct.canvas.view.element(id: "emoji"))
+        XCTAssertNil(direct.canvas.view.visualStyle(ofElement: "emoji"))
     }
 
     func testForwardMapProducesAttachment() {
@@ -134,12 +138,12 @@ final class EmojiTests: AppKitTestCase {
         editor.view.layoutSubtreeIfNeeded()
 
         XCTAssertGreaterThan(try XCTUnwrap(editor.canvas.scrolledRect).height, 50)
-        XCTAssertNil(editor.canvas.view.element(id: "bottom-emoji"))
+        XCTAssertNil(editor.canvas.view.visualStyle(ofElement: "bottom-emoji"))
         let emojiFrame = try XCTUnwrap(editor.canvas.emojiFrames["bottom-emoji"]?.canvasFrame)
-        editor.view.scroll(try XCTUnwrap(editor.view.element(withId: "editor-scroll")), toOffset: max(0, emojiFrame.minY - 20), animated: false)
+        XCTAssertNotNil(editor.view.pageRect(id: "editor-scroll")); editor.view.scrollPage(to: max(0, emojiFrame.minY - 20), animated: false)
         editor.view.layoutSubtreeIfNeeded()
         XCTAssertTrue(try XCTUnwrap(editor.canvas.scrolledRect).intersects(emojiFrame))
-        withExtendedLifetime(window) { XCTAssertNotNil(editor.canvas.view.element(id: "bottom-emoji")) }
+        withExtendedLifetime(window) { XCTAssertNotNil(editor.canvas.view.visualStyle(ofElement: "bottom-emoji")) }
     }
 
     func testCopyAndPasteCustomEmojiRendersBothEmojiViewsIndependently() throws {

@@ -18,7 +18,7 @@ public extension PlatformGlassFactory {
         let style = PlatformGlassStyle(palette, cornerRadius, hasShadow, hasBorder, tintAlpha, forceAppearance, customTint?.cgColor, forceBlur)
         guard let surface = makeSurface(style) as? MacGlassSurface else { preconditionFailure("Missing macOS surface provider") }
         surface.frame = frame
-        surface.updateLayout(size: frame.size, transition: .immediate)
+        surface.updateLayout(size: frame.size)
         return surface
     }
 
@@ -84,15 +84,15 @@ private final class LoomLiquidGlass: LoomHostedGlass {
         appliedSpec = spec
         sync()
         guard layout != .deferred else { return }
-        if layout == .grouped { glass.updateLayout(size: size, transition: .immediate); return }
+        if layout == .grouped { glass.updateLayout(size: size); return }
         let frame = CGRect(origin: .zero, size: size)
-        guard let transition, glass.frame != frame else { glass.frame = frame; glass.updateLayout(size: size, transition: .immediate); return }
+        guard let transition, glass.frame != frame else { glass.frame = frame; glass.updateLayout(size: size); return }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = transition.duration
             context.timingFunction = transition.timingFunction
             context.allowsImplicitAnimation = true
             glass.frame = frame
-            glass.updateLayout(size: size, transition: .immediate)
+            glass.updateLayout(size: size)
         }
     }
 }

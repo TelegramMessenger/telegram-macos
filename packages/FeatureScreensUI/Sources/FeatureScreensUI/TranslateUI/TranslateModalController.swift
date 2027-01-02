@@ -80,13 +80,13 @@ final class TranslateHost: LoomBoundLibrary, LoomPageBackend, AnalyticsOriginPag
             surface.view.layer?.masksToBounds = true
             (surface.context, surface.canCopy) = (context, false)
             weak var applied: TranslateRichLayout?
-            return LoomScreenView(surface.view) { slot in
-                guard let preview = self.richPreview(slot.name, width: slot.width, limited: slot.isLimited) else { return }
+            return LoomScreenView(surface.view) { slot, _, _ in
+                guard let preview = self.richPreview(slot.image, width: slot.frame.width, limited: slot.maxHeight != nil) else { return }
                 surface.canCopy = preview.canCopy && slot.isSelectable
                 if applied !== preview.layout { applied = preview.layout; surface.update(layout: preview.layout.layout, theme: preview.layout.theme) }
             }
         }
-        screen.mediaMeasure = { [weak self] element, width in self?.richPreview(element.image, width: width, limited: element.hasHeightLimit).map { CGSize(width: width, height: ceil($0.height)) } }
+        screen.mediaMeasure = { [weak self] element, width in self?.richPreview(element.image, width: width, limited: element.maxHeight != nil).map { CGSize(width: width, height: ceil($0.height)) } }
     }
 
     func perform(_ action: LoomActionRequest, _ call: LoomCall, _ backend: LoomAppDataAccountBackend) -> Bool {

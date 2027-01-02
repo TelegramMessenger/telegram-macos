@@ -54,15 +54,13 @@ pub fn rtf(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
     use telegram_document_text::rtf;
     bytes(|| {
         let safe = |address: &[u8]| std::str::from_utf8(address).is_ok_and(telegram_document_records::is_safe_link);
-        let mut work = 0;
         let result = match flags {
-            0 | 1 => rtf::read_with_work(input, flags == 1, safe, &mut work),
+            0 | 1 => rtf::read(input, flags == 1, safe),
             2 => rtf::read_rtfd(input, safe),
             _ => return None,
         };
+        let value = result?;
         let mut out = Vec::new();
-        put_u64(&mut out, work as u64);
-        let Some(value) = result else { return Some(out) };
         out.reserve(value.text.len() + value.runs.len() * 30 + 16);
         put_slice(&mut out, value.text.as_bytes())?;
         for strings in [&value.font_names, &value.links] {
@@ -176,7 +174,7 @@ pub fn markdown(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
         }
         let mut missing: Vec<Vec<u8>> = Vec::new();
         let mut seen: HashSet<Vec<u8>> = HashSet::new();
-        let (parsed, steps) = markdown::read(rest, |address| {
+        let parsed = markdown::read(rest, |address| {
             if let Some(found) = known.get(address) {
                 return found.map(|(text, is_safe)| Address { text: text.to_vec(), is_safe });
             }
@@ -184,11 +182,11 @@ pub fn markdown(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
                 missing.push(address.to_vec());
             }
             None
-        });
+        })
+        .0;
         let mut out = Vec::new();
         if !missing.is_empty() {
             out.push(1);
-            put_u64(&mut out, steps as u64);
             put_u32(&mut out, missing.len())?;
             for address in &missing {
                 put_slice(&mut out, address)?;
@@ -197,11 +195,9 @@ pub fn markdown(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
         }
         let Some(parsed) = parsed else {
             out.push(2);
-            put_u64(&mut out, steps as u64);
             return Some(out);
         };
         out.push(0);
-        put_u64(&mut out, steps as u64);
         put_slice(&mut out, &parsed.text)?;
         put_slice(&mut out, &parsed.strings)?;
         put_slice(&mut out, &parsed.columns)?;
@@ -270,9 +266,6 @@ pub fn inline_markdown(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
         if flags == 16 && input.len() <= 16_777_216 {
             return lockdown(input);
         }
-        if flags == 17 && input.len() <= 2_097_152 {
-            return Some(inline::mask_unclosed_links(std::str::from_utf8(input).ok()?).as_bytes().to_vec());
-        }
         if flags > 7 || input.len() > 2_097_152 {
             return None;
         }
@@ -306,19 +299,6 @@ pub fn inline_markdown(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
         }
         Some(out)
     })
-}
-
-pub fn inline_check(mode: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let (Ok(text), [result]) = (std::str::from_utf8(input), output) else {
-        return false;
-    };
-    *result = u8::from(match mode {
-        0 => inline::wants_page(text),
-        1 => inline::inline_formula(text),
-        2 => inline::has_formula(text),
-        _ => return false,
-    });
-    true
 }
 
 pub fn prepare(_: u64, input: &[u8]) -> LoomBridgeAnswer {
@@ -394,7 +374,6 @@ mod tests {
         input.pop();
         assert!(answer_bytes(inline_markdown(16, &input)).is_none());
         assert!(answer_bytes(inline_markdown(16, &[255; 12])).is_none());
-        assert!(answer_bytes(inline_markdown(17, &[255])).is_none());
     }
 
     #[test]
@@ -415,12 +394,6 @@ mod tests {
         assert!(answer_bytes(inline_markdown(8, b"")).is_none());
         assert!(answer_bytes(inline_markdown(0, &[0xff])).is_none());
         assert!(answer_bytes(inline_markdown(0, &vec![0; 2_097_153])).is_none());
-        let mut out = [0];
-        assert!(inline_check(1, b"$x^2$", &mut out));
-        assert_eq!(out, [1]);
-        assert!(!inline_check(3, b"", &mut out));
-        assert!(!inline_check(0, b"", &mut []));
-        assert!(!inline_check(0, &[0xff], &mut out));
     }
 
     #[test]

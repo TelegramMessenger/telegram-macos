@@ -1,0 +1,18 @@
+component CallVerificationKey(emoji, keySize, width, height, curve) {
+    let small = height < 40
+    let innerWidth = width - (small ? 18 : 0)
+    let innerHeight = height - (small ? 9 : 0)
+    Button {
+        ZStack(alignment: .topLeading) {
+            let textWidth = max(1, keySize.width)
+            let textHeight = max(1, keySize.height)
+            let keyScale = min(innerWidth / textWidth, innerHeight / textHeight)
+            Text(emoji).font(size: 50).color("white").textAlign(.center).lineLimit(1)
+                .frame(width: textWidth, height: textHeight)
+                .anchor(.topLeading).scale(keyScale)
+                .margin(leading: (width - textWidth * keyScale) / 2, top: (height - textHeight * keyScale) / 2)
+                .animation(curve).accessibility(role: "none").id("secretKeyArtwork")
+        }.frame(width: width, height: height).animation(curve)
+    }
+        .frame(width: width, height: height).background(small ? "#1B1F237F" : "#00000000").cornerRadius(6).pressScale(1).pressOpacity(1)
+}

@@ -5,6 +5,13 @@ test "Chip widths distinguish empty, text, tag and avatar layouts" {
     expect(plan.w == 372 && plan.h == 26 && plan.oneLine)
 }
 
+test "A look with its own sizes measures a counter and overlapping avatars by them" {
+    handle("measure", args: [[["text": 14], ["avatars": 1], ["avatars": 3], ["text": 20, "avatars": 2]],
+        ["width": 500, "edge": 5, "trailing": 7, "counter": 3, "avatar": 13, "icon": 18, "height": 22, "gap": 4]])
+    expect([plan.frames[0].w, plan.frames[1].w, plan.frames[2].w, plan.frames[3].w] == [47, 45, 71, 53])
+    expect(plan.frames[1].x == 51 && plan.h == 22)
+}
+
 test "A wrapped row caps following rows at its chip count and accepts an exact fit" {
     handle("measure", args: [[["text": 40], ["text": 30], ["empty": true], ["empty": true], ["empty": true]],
         ["width": 157, "edge": 10, "icon": 16, "height": 26, "gap": 5]])

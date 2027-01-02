@@ -30,23 +30,8 @@ public struct MediaDecodeMetadata: Equatable {
               (0 ... 1).contains(values[7]), (0 ... 1).contains(values[8]) else { return nil }
         self.init(duration: numbers[0], audioDuration: numbers[1], hasVideo: values[7] == 1, title: title, performer: performer, hasAudio: values[8] == 1, size: (numbers[3], numbers[4]))
     }
-}
 
-final class MediaDecodeMetadataCache {
-    private let values: MemoryCache<String, MediaDecodeMetadata>
-
-    init(maximumCount: Int = 32) { values = MemoryCache(maximumCount: maximumCount) }
-
-    func key(_ path: String) -> String? {
+    static func cacheKey(_ path: String) -> String? {
         Platform.current.regularFiles.openReadOnlyWithIdentity(path, maximumBytes: MediaDecodeLimits.maximumInputBytes)?.identity
-    }
-
-    func lookup(_ path: String) -> (key: String?, value: MediaDecodeMetadata?) {
-        let key = key(path)
-        return (key, key.flatMap { values.value(forKey: $0) })
-    }
-
-    func store(_ value: MediaDecodeMetadata, key: String) {
-        values.insert(value, forKey: key)
     }
 }

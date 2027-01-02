@@ -11,13 +11,6 @@ package enum LottieOperation: UInt32, CaseIterable {
     #if DEBUG
     case bootstrapStatus = 8
     #endif
-
-    func validatesOpen(_ request: Data) -> Bool {
-        guard request.count >= 8, request.count <= 8 + LottieRenderLimits.maximumOptionsSize + LottieRenderLimits.maximumJSONSize else { return false }
-        let count = request.prefix(4).reduce(0) { $0 << 8 | Int($1) }, header = Array(request.dropFirst(4 + count).prefix(4))
-        var unused: UInt8 = 0
-        return telegram_lottie_open_validate(UInt64(request.count) << 32 | UInt64(count), header, header.count, &unused, 0) == TELEGRAM_RUST_DONE
-    }
 }
 
 public struct LottieColorValue: Hashable {
@@ -46,8 +39,6 @@ package enum LottiePayload: Equatable {
     case bootstrapStatus
     #endif
 
-    private typealias Limits = LottieRenderLimits
-
     package var operation: LottieOperation {
         switch self {
         case .open: return .open
@@ -61,22 +52,7 @@ package enum LottiePayload: Equatable {
         }
     }
 
-    private var isValid: Bool {
-        switch self {
-        case let .open(input, options):
-            return !input.isEmpty && input.count <= Limits.maximumJSONSize && options.count <= Limits.maximumOptionsSize
-        case let .render(id, batch, colors):
-            return id > 0 && colors.count <= Limits.maximumColors && batch.byteCount <= LottieRenderReply.maximumFrameBytes
-        case let .close(id):
-            return id > 0
-        case let .identify(prefix): return (1 ... 16).contains(prefix.count)
-        default:
-            return true
-        }
-    }
-
-    package func encode() -> Data? {
-        guard isValid else { return nil }
+    package func encode() -> Data {
         var body = IsolatedWriter()
         switch self {
         case let .open(input, options):
@@ -97,111 +73,73 @@ package enum LottiePayload: Equatable {
         }
         return body.data
     }
-
-    package init?(_ operation: LottieOperation, body: Data) {
-        guard let payload = IsolatedReader.read(body, { try Self.read(operation, &$0) }), payload.isValid else { return nil }
-        self = payload
-    }
-
-    private static func read(_ operation: LottieOperation, _ body: inout IsolatedReader) throws -> LottiePayload {
-        switch operation {
-        case .open:
-            let options = try body.bytes(maximum: Limits.maximumOptionsSize)
-            return .open(input: try body.bytes(maximum: Limits.maximumJSONSize), options: options)
-        case .render:
-            let id: Int64 = try body.integer()
-            let frame: Int32 = try body.integer()
-            let count: Int32 = try body.integer()
-            let step: Int32 = try body.integer()
-            let width: Int32 = try body.integer()
-            let height: Int32 = try body.integer()
-            let bytesPerRow: Int32 = try body.integer()
-            guard let batch = LottieFrameBatch(frame: frame, count: count, step: step, width: width, height: height, bytesPerRow: bytesPerRow) else {
-                throw IsolatedFailureCode.malformedInput
-            }
-            let colors = try body.array(maximum: Limits.maximumColors) { body -> LottieColorValue in
-                let keyPath = try body.string(maximum: Limits.maximumKeyPathLength)
-                guard let color = LottieColorValue(keyPath: keyPath, red: try body.double(), green: try body.double(), blue: try body.double()) else {
-                    throw IsolatedFailureCode.malformedInput
-                }
-                return color
-            }
-            return .render(id: id, batch: batch, colors: colors)
-        case .close:
-            return .close(id: try body.integer())
-        case .warmUp: return .warmUp
-        case .identify: return .identify(try body.bytes(maximum: 16))
-        #if DEBUG
-        case .bootstrapStatus:
-            return .bootstrapStatus
-        #endif
-        }
-    }
-    package func acceptsReply(_ body: Data) -> Bool {
-        switch self {
-        case .open: return LottieOpenReply(body) != nil
-        case let .render(_, batch, _): return LottieRenderReply.duration(body, frameBytes: batch.byteCount) != nil
-        case .close, .warmUp: return body.isEmpty
-        case .identify: return body.count == 1 && body.first.map { $0 < FrameSourceKind.auto.rawValue } == true
-        #if DEBUG
-        case .bootstrapStatus: return true
-        #endif
-        }
-    }
 }
 
-package struct LottieOpenReply: Equatable {
+public struct LottieIsolatedAnimation: Hashable {
     package static let byteCount = 28
-    package let id: Int64
-    package let start: Int32
-    package let end: Int32
-    package let fps: Int32
-    package let width: Int32
-    package let height: Int32
+    public let id: Int64
+    public let start: Int32
+    public let end: Int32
+    public let fps: Int32
+    public let width: Int32
+    public let height: Int32
+    package let key: Int
 
-    package init?(id: Int64, start: Int32, end: Int32, fps: Int32, width: Int32, height: Int32) {
-        guard id > 0, LottieRenderLimits.isValidTiming(start: start, end: end, fps: fps),
-              LottieRenderLimits.isValidDimensions(width: width, height: height) else { return nil }
-        self.id = id
-        self.start = start
-        self.end = end
-        self.fps = fps
-        self.width = width
-        self.height = height
-    }
-
-    package init?(_ body: Data) {
-        guard body.count == Self.byteCount, let reply = IsolatedReader.read(body, { body in
-            LottieOpenReply(id: try body.integer(), start: try body.integer(), end: try body.integer(), fps: try body.integer(),
-                            width: try body.integer(), height: try body.integer())
-        }) ?? nil else { return nil }
-        self = reply
-    }
-
-    package func encode() -> Data {
-        var body = IsolatedWriter()
-        body.put(id)
-        for value in [start, end, fps, width, height] { body.put(value) }
-        return body.data
+    package init?(_ body: Data, key: Int = 0) {
+        guard var row = LottieRow.reply(.open, body), let id = row.u64(), let start = row.u32(), let end = row.u32(),
+              let fps = row.u32(), let width = row.u32(), let height = row.u32() else { return nil }
+        self.id = Int64(bitPattern: id)
+        self.start = Int32(bitPattern: start)
+        self.end = Int32(bitPattern: end)
+        self.fps = Int32(bitPattern: fps)
+        self.width = Int32(bitPattern: width)
+        self.height = Int32(bitPattern: height)
+        self.key = key
     }
 }
 
 package enum LottieRenderReply {
     package static let timingBytes = 8
     package static let maximumFrameBytes = IsolatedFrame.maximumPayloadBytes - timingBytes
-    static let longestRender = LottieRenderLimits.renderWatchdog * 2
 
     package static func duration(_ body: Data, frameBytes: Int) -> TimeInterval? {
-        guard body.count == frameBytes + timingBytes else { return nil }
-        return IsolatedReader.read(body.suffix(timingBytes)) { Double(try $0.integer(in: 0 ... UInt64(longestRender * 1e9))) / 1e9 }
+        var row = LottieRow.reply(.render, body, frameBytes: frameBytes)
+        return row?.f64()
     }
 
     package static func frames(_ body: Data, batch: LottieFrameBatch) -> [Data] {
         let start = body.startIndex, size = batch.frameByteCount
         return (0 ..< Int(batch.count)).map { Data(body[start + $0 * size ..< start + ($0 + 1) * size]) }
     }
+}
 
-    package static func encode(_ frames: Data, duration: TimeInterval) -> Data {
-        frames + IsolatedWriter.write { $0.put(UInt64(min(max(duration, 0), longestRender) * 1e9)) }
+package enum LottieRow {
+    private static func answer(_ rule: UInt8, _ operation: LottieOperation, _ numbers: [Int], _ part: Data) -> TelegramRustReader? {
+        var input: [UInt8] = [rule, UInt8(operation.rawValue)]
+        for number in numbers { input += stride(from: 56, through: 0, by: -8).map { UInt8(truncatingIfNeeded: number >> $0) } }
+        input += stride(from: 24, through: 0, by: -8).map { UInt8(truncatingIfNeeded: part.count >> $0) }
+        input += part
+        return telegram_helper_rules(0, input, input.count).bytes.map { TelegramRustReader($0) }
+    }
+
+    package static func request(_ operation: LottieOperation, _ body: Data) -> TelegramRustReader? {
+        guard operation == .open else { return answer(32, operation, [body.count], body) }
+        let options = body.prefix(4).reduce(0) { $0 << 8 | Int($1) }
+        return answer(32, operation, [body.count], body.prefix(4) + body.dropFirst(4 + options).prefix(4))
+    }
+
+    static func reply(_ operation: LottieOperation, _ body: Data, frameBytes: Int = 0) -> TelegramRustReader? {
+        answer(33, operation, [body.count, frameBytes], body.suffix(LottieIsolatedAnimation.byteCount))
+    }
+
+    package static func accepts(_ operation: LottieOperation, reply body: Data, request: Data) -> Bool {
+        guard var row = Self.request(operation, request) else { return false }
+        var frameBytes = 0
+        if operation == .render {
+            guard row.u64() != nil, row.u32() != nil, let count = row.u32(), row.u32() != nil, row.u32() != nil,
+                  let height = row.u32(), let bytesPerRow = row.u32() else { return false }
+            frameBytes = Int(count) * Int(height) * Int(bytesPerRow)
+        }
+        return reply(operation, body, frameBytes: frameBytes) != nil
     }
 }

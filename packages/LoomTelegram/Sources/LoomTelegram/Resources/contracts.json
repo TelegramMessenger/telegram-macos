@@ -212,6 +212,13 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "kind: \"sidebar\""
     },
+    "PickerHeadingText": {
+      "family": "picker", "version": 1, "protected": false,
+      "summary": "The words of a section heading in the emoji panel: strong is true for a category of ordinary emoji and false for a pack or a group's pack.",
+      "parameters": ["title", "strong = false"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "title: \"Smileys & People\", strong: true"
+    },
     "PickerSurface": {
       "family": "picker", "version": 1, "protected": false,
       "summary": "The fill behind the picker's bars, section headers and grids: card, clear on glass and menu panels, or blur in a blurred reaction popup. footer is true for the pack bar along the panel's bottom edge, which a skin may fill apart from the rest.",
@@ -251,7 +258,7 @@
     },
     "PickerSearchPill": {
       "family": "picker", "version": 1, "protected": false,
-      "summary": "The 30-point search pill of the sticker, emoji and GIF pickers around the search field and its category strip: surface or picker fills, window (a window backdrop behind a clear pill), tint and tintMenu (a translucent pill on the GIF tab).",
+      "summary": "The search pill, pickerSearchHeight points high, of the sticker, emoji and GIF pickers around the search field and its category strip: surface or picker fills, window (a window backdrop behind a clear pill), tint and tintMenu (a translucent pill on the GIF tab).",
       "parameters": ["fill = \"surface\""],
       "allowedValues": {"fill": ["surface", "picker", "window", "tint", "tintMenu"]},
       "events": {}, "ids": [], "roles": [], "sizes": {},
@@ -264,6 +271,13 @@
       "allowedValues": {"material": ["window", "light", "dark"]},
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "material: \"dark\", radius: 18"
+    },
+    "PickerSticker": {
+      "family": "picker", "version": 1, "protected": false,
+      "summary": "A sticker of the sticker panel. With the token pickerLayout at 1 a plate stands under the one that the pointer is on.",
+      "parameters": ["name", "side"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "name: \"\", side: 72"
     },
     "PickerPremiumFill": {
       "family": "picker", "version": 1, "protected": false,
@@ -458,6 +472,13 @@
       "parameters": ["title", "pick = -1", "enabled = true", "selected = false", "height = 26", "wrap = 0", "value = \"\"", "plain = nil"],
       "events": {"menuPick": [1]}, "ids": [], "roles": ["menuItem"], "sizes": {},
       "sample": "title: \"Copy\", pick: 0, enabled: true, selected: true, height: 37, plain: [\"animation\": \"menu_share\", \"column\": true]"
+    },
+    "MenuReader": {
+      "family": "menu", "version": 1, "protected": false,
+      "summary": "A person who read or reacted to a message, in a menu with menuReaderPhoto above 18: the photo of size points, the name with the caller's badge after it and the date under them. reacted tells a date of a reaction from a date of reading.",
+      "parameters": ["photo", "title", "date = \"\"", "reacted = false", "enabled = true", "size = 30"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "photo: \"\", title: \"Alice\", date: \"today at 08:05\""
     },
     "MenuAvatars": {
       "family": "menu", "version": 1, "protected": false,
@@ -2213,8 +2234,8 @@
     },
     "EmojiCell": {
       "family": "chat", "version": 1, "protected": false,
-      "summary": "An animated emoji or reaction cell of the emoji panel with its selection, lock and appearance.",
-      "parameters": ["sectionId", "packId", "isBig", "isRecent", "item", "order", "carried", "cellW", "sel", "popupReaction", "animatedTint", "reactionIsLocked", "appearScale", "appearDelay", "appearAt"],
+      "summary": "An animated emoji or reaction cell of the emoji panel with its selection, lock and appearance. height is the height of its row, 0 for the usual one.",
+      "parameters": ["sectionId", "packId", "isBig", "isRecent", "item", "order", "carried", "cellW", "sel", "popupReaction", "animatedTint", "reactionIsLocked", "appearScale", "appearDelay", "appearAt", "height = 0"],
       "events": {"animatedTap": [3], "animatedLongPress": [2], "animatedMenu": [4], "animatedDrag": [4]}, "ids": [], "roles": [], "sizes": {},
       "sample": "sectionId: nil, packId: nil, isBig: nil, isRecent: nil, item: nil, order: nil, carried: nil, cellW: nil, sel: nil, popupReaction: nil, animatedTint: nil, reactionIsLocked: nil, appearScale: nil, appearDelay: nil, appearAt: nil"
     },
@@ -2428,9 +2449,9 @@
     "MessageEffectPreview": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "The artwork of a message effect in the composer.",
-      "parameters": ["key", "width", "height", "ink", "backing"],
-      "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "key: nil, width: nil, height: nil, ink: nil, backing: true"
+      "parameters": ["key", "width", "height", "ink", "backing", "shown = true"],
+      "events": {"effectReady": [2]}, "ids": [], "roles": [], "sizes": {},
+      "sample": "key: \"frames:sample:still\", width: 16, height: 16, ink: nil, backing: true"
     },
     "InkPreviewText": {
       "family": "chat", "version": 1, "protected": false,
@@ -3031,12 +3052,26 @@
       "events": {}, "ids": [], "roles": ["button"], "sizes": {},
       "sample": ""
     },
+    "GalleryArrow": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "The arrow to the previous or the next item of the media viewer: near is true while the pointer is within viewerArrowReach of that edge, animated whether that change fades; bar and fade are the opacity of the control bar and the seconds it takes to get there. The caller centers it at the edge, names it for screen readers and handles the tap.",
+      "parameters": ["forward", "near = false", "animated = false", "bar = 0", "fade = 0"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "forward: true, near: true"
+    },
     "GalleryControlsBar": {
       "family": "media", "version": 1, "protected": false,
       "summary": "The media viewer's control bar around caller content (the album strip): author is the sender (name already shortened, full title, avatar image, optional heading and headingWidth, date text or \"\", dateLink false for a plain date), tools gives the bar width and stripWidth when available and says which tools apply (zoom with zoomIn and zoomOut enabled, rotate, save, share, more), hover is the part under the pointer (photo, name, date or \"\"). It emits galleryTool(id) for a tool, galleryAuthor and galleryDate for the sender and the date, galleryHover(part, hovering), galleryDismiss for the empty bar and galleryClose; the core performs them. The caller sizes the bar.",
       "parameters": ["author", "tools", "hover = \"\""],
       "events": {"galleryDismiss": [0], "galleryClose": [0], "galleryAuthor": [0], "galleryDate": [0], "galleryHover": [2], "galleryTool": [1]}, "ids": ["background", "close", "photo", "name", "date", "zoomOut", "zoomIn", "rotate", "fastSave", "share", "more"], "roles": ["button"], "sizes": {},
       "sample": "author: [\"heading\": \"2 of 4\", \"headingWidth\": 320, \"name\": \"Ada Lovelace\", \"title\": \"Ada Lovelace\", \"avatar\": \"\", \"date\": \"12 March 2026 at 10:41\", \"dateLink\": true], tools: [\"zoom\": true, \"zoomIn\": true, \"zoomOut\": true, \"rotate\": true, \"save\": true, \"share\": true, \"more\": true]"
+    },
+    "SavedNotice": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "The notice that a photo, video or file was saved: text runs whose links emit link(url), under a check.",
+      "parameters": ["spans"],
+      "events": {"link": [1]}, "ids": [], "roles": [], "sizes": {},
+      "sample": "spans: [[\"text\": \"Photo saved\"]]"
     },
     "MediaPlate": {
       "family": "media", "version": 1, "protected": false,
@@ -3212,8 +3247,8 @@
     },
     "VideoPlayerBar": {
       "family": "media", "version": 1, "protected": false,
-      "summary": "The playback bar of a video in the media viewer around caller content (the built-in controls). A skin may draw its own controls from the parameters: width of the caller's frame, position 0..1, the elapsed and remaining time labels, volume, buffered ranges, playback clock, playing, enabled, pip, fullscreen, compact, limited, speed and quality badge texts. Its buttons emit videoControl(action) with mute, options, playOrPause, togglePip, closePip or toggleFullscreen; its sliders give the slider events sliderScrub(id, phase, value) and sliderChange(id, value). The caller sizes and places it.",
-      "parameters": ["width", "position", "elapsed", "remaining", "volume", "ranges = []", "playback = nil", "playing = false", "enabled = true", "pip = false", "fullscreen = false", "compact = false", "limited = false", "speed = \"\"", "quality = \"\""],
+      "summary": "The playback bar of a video in the media viewer around caller content (the built-in controls). A skin may draw its own controls from the parameters: width of the caller's frame, position 0..1, the elapsed and remaining time labels, volume, buffered ranges, playback clock, playing, enabled, pip, fullscreen, compact, limited, speed and quality badge texts, and over, the id of the slider under the pointer. Its buttons emit videoControl(action) with mute, options, playOrPause, togglePip, closePip or toggleFullscreen; its sliders give the slider events sliderScrub(id, phase, value) and sliderChange(id, value). The caller sizes and places it.",
+      "parameters": ["width", "position", "elapsed", "remaining", "volume", "ranges = []", "playback = nil", "playing = false", "enabled = true", "pip = false", "fullscreen = false", "compact = false", "limited = false", "speed = \"\"", "quality = \"\"", "over = \"\""],
       "events": {"sliderScrub": [3], "sliderChange": [2], "videoControl": [1]}, "ids": [], "roles": [], "sizes": {},
       "sample": "width: 510, position: 0.4, elapsed: \"00:01\", remaining: \"00:02\", volume: 0.8"
     },
@@ -3249,7 +3284,7 @@
     },
     "MediaStripThumb": {
       "family": "media", "version": 1, "protected": false,
-      "summary": "A thumbnail in the gallery strip around caller content (the picture): 80 points wide when selected, otherwise a 40 point slice dimmed with black, clipped to its rounded corners.",
+      "summary": "A thumbnail in the gallery strip around caller content (the picture): 80 points wide when selected, otherwise a slice of viewerThumbWidth points dimmed with black, clipped to its rounded corners.",
       "parameters": ["selected"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "selected: true"
@@ -3510,6 +3545,20 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "progress: 0.35, running: true"
     },
+    "AuthStep": {
+      "family": "auth", "version": 1, "protected": true,
+      "summary": "The column of a sign-in step. Its parts arrive in slots: head (the title and the explanation), field, error, action (the button) and more (links under it). The built-in puts them one under another, a design may give each its own place. fieldTop and moreTop are the places of the field and of the links in such a design.",
+      "parameters": ["fieldTop = 96", "moreTop = 170"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "fieldTop: 96, moreTop: 170"
+    },
+    "AuthBackButton": {
+      "family": "auth", "version": 1, "protected": true,
+      "summary": "The button that leaves a sign-in step or closes the sign-in of one more account. The caller places it and adds the id, the label and the tap.",
+      "parameters": ["enabled = true"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "enabled: true"
+    },
     "AuthHeader": {
       "family": "auth", "version": 1, "protected": true,
       "summary": "The top of a sign-in step: an optional animation (a lottie name) above the step title. Centered keeps the title centered when it wraps.",
@@ -3527,15 +3576,15 @@
     },
     "AuthField": {
       "family": "auth", "version": 1, "protected": true,
-      "summary": "The box around the native text fields of a sign-in step, one or two lines tall with a rule between the lines. The fields arrive as content; a skin never contains a text input.",
-      "parameters": ["lines = 1"],
+      "summary": "The box around the native text fields of a sign-in step, one or two lines tall with a rule between the lines. focused is the line that takes the keys, -1 for none. The fields arrive as content; a skin never contains a text input.",
+      "parameters": ["lines = 1", "focused = -1"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
-      "sample": "lines: 2"
+      "sample": "lines: 2, focused: 0"
     },
     "PhoneInput": {
       "family": "auth", "version": 1, "protected": true,
-      "summary": "The phone number card: the country row (the chosen country, or a placeholder) that emits country on tap, menu or long press, a separator of the host's hairline height, and the host's code and number fields as content.",
-      "parameters": ["country", "separator = 0.5"],
+      "summary": "The phone number card: the country row (the chosen country, or a placeholder) that emits country on tap, menu or long press, a separator of the host's hairline height, and the host's code and number fields as content. focused is phoneCode or phoneNumber while that field takes the keys.",
+      "parameters": ["country", "separator = 0.5", "focused = \"\""],
       "events": {"country": [0]}, "ids": ["country"], "roles": ["button"], "sizes": {},
       "sample": "country: \"🇦🇪 United Arab Emirates\", separator: 0.5"
     },
@@ -3594,7 +3643,7 @@
       "summary": "The header of a standalone mini app: its title with the verification and emoji status marks derived from the bot record, the mini app subtitle, a back button with its caption or a close button (both emit leftAction) and a more button (openMenu), in the colours the mini app asked for. The web content below stays a native slot.",
       "parameters": ["view"],
       "events": {"leftAction": [0], "openMenu": [0]}, "ids": ["header", "header-title", "header-subtitle", "header-close", "header-more"], "roles": [], "sizes": {},
-      "sample": "view: [\"title\": \"Example App\", \"headerBackground\": \"card\", \"headerTextColor\": \"#000000\", \"headerSubtitleColor\": \"#999999\", \"isBackButton\": false, \"backButtonWidth\": 50, \"backButtonHeight\": 18, \"backLabelWidth\": 0, \"backLabelHeight\": 0, \"backCaptionGeneration\": 0, \"backButtonAnchor\": nil, \"nameMarks\": nil, \"closeIcon\": \"webpage:close:dark\", \"closeIconWidth\": 14, \"closeIconHeight\": 14, \"backIcon\": \"webpage:back:dark\", \"backIconWidth\": 10, \"backIconHeight\": 16, \"moreIcon\": \"webpage:more:dark\", \"moreIconWidth\": 20, \"moreIconHeight\": 20]"
+      "sample": "view: [\"title\": \"Example App\", \"headerBackground\": \"card\", \"headerTextColor\": \"#000000\", \"headerSubtitleColor\": \"#999999\", \"isBackButton\": false, \"backButtonWidth\": 50, \"backButtonHeight\": 18, \"backLabelWidth\": 0, \"backLabelHeight\": 0, \"backButtonAnchor\": nil, \"nameMarks\": nil, \"closeIcon\": \"webpage:close:dark\", \"closeIconWidth\": 14, \"closeIconHeight\": 14, \"backIcon\": \"webpage:back:dark\", \"backIconWidth\": 10, \"backIconHeight\": 16, \"moreIcon\": \"webpage:more:dark\", \"moreIconWidth\": 20, \"moreIconHeight\": 20]"
     },
     "CalendarPickerTitle": {
       "family": "picker", "version": 1, "protected": false,
@@ -3673,6 +3722,20 @@
       "allowedValues": {"state": ["idle", "paused", "playing"]},
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "artwork: nil, state: .playing"
+    },
+    "MediaTileCheck": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "The selection circle over a photo or a video of a media grid. The page places it 5 points from a corner of the tile. With `small` it stands over the picture of a row.",
+      "parameters": ["selected", "small"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "selected: true"
+    },
+    "MediaTileShade": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "The tint over a selected photo or video of a media grid. With `small` it covers the picture of a row, whose corners have `radius`.",
+      "parameters": ["width", "height", "radius", "small"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "width: 120, height: 120"
     },
     "MediaTileDuration": {
       "family": "media", "version": 1, "protected": false,
@@ -5446,6 +5509,20 @@
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "s: nil, opacity: nil, duration: nil"
     },
+    "MentionSuggestionRow": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "A person in the list over the input field while a name is typed.",
+      "parameters": ["row", "detail", "badge", "on", "hot", "width"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "row: [\"title\": \"Ann\", \"avatar\": \"\", \"height\": 42], detail: \"\", badge: \"\", on: false, hot: false, width: 300"
+    },
+    "CommandSuggestionRow": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "A command of a bot in the list over the input field.",
+      "parameters": ["row", "on", "width"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "row: [\"command\": \"start\", \"detail\": \"\", \"avatar\": \"\", \"height\": 40], on: false, width: 300"
+    },
     "HashtagSuggestionRow": {
       "family": "chat", "version": 1, "protected": false,
       "summary": "A hashtag row of the composer suggestions popup.",
@@ -5540,8 +5617,8 @@
     },
     "MessageMark": {
       "family": "chat", "version": 1, "protected": false,
-      "summary": "A small mark image in a drawn message (chrome marks of voice and music rows).",
-      "parameters": ["m", "motion"],
+      "summary": "A small mark image in a drawn message (chrome marks of voice and music rows). selected is true while the message is selected in selection mode.",
+      "parameters": ["m", "motion", "selected = false"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "m: nil, motion: nil"
     },
@@ -5558,6 +5635,13 @@
       "parameters": ["spans", "x", "y", "motion", "selected = false", "out = false"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "spans: nil, x: nil, y: nil, motion: nil"
+    },
+    "MessageTick": {
+      "family": "chat", "version": 1, "protected": false,
+      "summary": "One tick of an outgoing drawn message bubble: sent, or read. selected is true while the message is selected in selection mode, so a skin may change the ink.",
+      "parameters": ["name", "width", "height", "selected = false"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "name: \"\", width: 13, height: 9"
     },
     "RichImage": {
       "family": "chat", "version": 1, "protected": false,
@@ -6142,8 +6226,8 @@
     },
     "ProfileLinkRow": {
       "family": "profile", "version": 1, "protected": false,
-      "summary": "A shared link in the profile directory. The caller supplies selection, thumbnail and text and handles clicks and menus.",
-      "parameters": [],
+      "summary": "A shared link in the profile directory. The caller supplies selection, thumbnail and text and handles clicks and menus. `divided` is false for the first link of a day.",
+      "parameters": ["divided"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": ""
     },
@@ -6157,9 +6241,16 @@
     "ProfileFileTile": {
       "family": "profile", "version": 1, "protected": false,
       "summary": "The picture of a shared file that has no preview: the icon of its kind",
-      "parameters": ["id", "name", "thumb"],
+      "parameters": ["id", "name", "thumb", "state = \"\"", "progress = 0"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "id: \"1\", name: \"Report.pdf\", thumb: \"\""
+    },
+    "ProfileFileText": {
+      "family": "profile", "version": 1, "protected": false,
+      "summary": "The name, the size and the date of a shared file, each on its own line. Used when fileRowDate is 1.",
+      "parameters": ["id", "title", "size", "date"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "id: \"1\", title: \"Report.pdf\", size: \"1.5 MB\", date: \"Jan 1, 2027\""
     },
     "ProfileMediaLoading": {
       "family": "profile", "version": 1, "protected": false,
@@ -7843,8 +7934,8 @@
     },
     "ChatHeaderGlass": {
       "family": "chat", "version": 1, "protected": false,
-      "summary": "A glass bubble of the floating chat header's blending group, at the given size, tint and appearance: control for the back button, title pill and button cluster (springs on press), panel for the panel stack, the inline pinned bubble and host regions (fades out on removal). The caller draws the content.",
-      "parameters": ["width", "height", "tint", "appearance", "kind = \"control\""],
+      "summary": "A glass bubble of the floating chat header's blending group, at the given size, tint and appearance: control for the back button, title pill and button cluster (springs on press), panel for the panel stack, the inline pinned bubble and host regions (fades out on removal; springs on a press of an element named in pressedBy). The caller draws the content.",
+      "parameters": ["width", "height", "tint", "appearance", "kind = \"control\"", "pressedBy = []"],
       "allowedValues": {"kind": ["control", "panel"]},
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "width: 396, height: 40, tint: [1, 1, 1, 0.4], appearance: \"\", kind: \"control\""

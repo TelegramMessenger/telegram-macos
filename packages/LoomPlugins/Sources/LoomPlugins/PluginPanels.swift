@@ -255,7 +255,7 @@ private final class LoomPluginPanel {
     private var minimized = false
 
     init(key: String, contribution: LoomPluginContribution, session: LoomPluginSession, window: PlatformAuxiliaryWindow,
-         placement: LoomPluginPanelPlacement, view: LoomView, parent: PlatformWindow, theme: LoomTheme,
+         placement: LoomPluginPanelPlacement, view: any LoomPageView, parent: PlatformWindow, theme: LoomTheme,
          localize: @escaping (String) -> String, configuration: LoomPluginManifest.Entry.WindowConfiguration?) {
         self.key = key; self.contribution = contribution; self.session = session; self.window = window; self.placement = placement; self.parent = parent
         self.configuration = configuration
@@ -449,14 +449,14 @@ private final class PluginPanelBody {
     private let page: LoomApplicationPage
     var root: any LoomPageView { page.platformView }
     var onDrag: ((PlatformInputEvent) -> Void)?
-    private let view: LoomView
+    private let view: any LoomPageView
     private weak var session: LoomPluginSession?
     private let floating: LoomPluginFloatingChrome?
     private let localize: (String) -> String
     private var isLayingOut = false
     var onAction: ((String) -> Void)?
 
-    init(view: LoomView, session: LoomPluginSession, title: String, author: String, theme: LoomTheme, ownsHeader: Bool,
+    init(view: any LoomPageView, session: LoomPluginSession, title: String, author: String, theme: LoomTheme, ownsHeader: Bool,
          localize: @escaping (String) -> String) {
         self.view = view
         self.session = session

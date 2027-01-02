@@ -115,7 +115,7 @@ component HeaderActionButtons(buttons, busy = "", pending = -1, menuMotion = nil
             } else if b.subItems == [] {
                 PeerHeaderAction(b: b, busy: busy == b.id || pending == b.index).margin(leading: b.x)
                     .pressOpacity(b.tile == true ? 0.8 : 1).busy(pending == b.index)
-                    .onTap { if b.waits == true { emit("headerRun", b.source ?? b.index, b.id) } else { emit("headerTap", b.index) } }.id("peerHeader:action:" + b.id)
+                    .onTap { if b.waits == true { emit("headerRun", b.source ?? b.index, b.id, b.restarts) } else { emit("headerTap", b.index) } }.id("peerHeader:action:" + b.id)
             } else {
                 let motion = menuMotion.anchor == headerActionShape(b.id) ? menuMotion : nil
                 PeerHeaderAction(b: [...b, "menuMotion": motion], busy: pending == b.index).margin(leading: b.x)
@@ -146,8 +146,8 @@ func headerPillText(id, spans, size, weight, measured) = ["id": id, "spans": spa
 func headerPillIcon(id, name, ink, size) = ["id": id, "name": name, "ink": ink, "x": 0, "y": 0, "w": size == nil ? 0 : size[0], "h": size == nil ? 0 : size[1]]
 
 func headerMusicSpans(m, d) = [
-    ["text": m.title ?? l10n("Audio.UntitledSong"), "color": d.primary, "weight": "semibold"],
-    ["text": " - ", "color": d.secondary], ["text": m.performer ?? l10n("Audio.UnknownArtist"), "color": d.secondary]
+    ["text": trim(m.title ?? "") == "" ? l10n("Audio.UntitledSong") : m.title, "color": d.primary, "weight": "semibold"],
+    ["text": " - ", "color": d.secondary], ["text": trim(m.performer ?? "") == "" ? l10n("Audio.UnknownArtist") : m.performer, "color": d.secondary]
 ]
 
 func headerMusicFont(d) = ["size": d.compactPills == true ? 11 : d.colorful ? 12 : 13]
@@ -741,7 +741,7 @@ component HeaderAvatar(d, release = nil, morph = nil, light = nil) {
             }.frame(width: d.w, height: d.h).scale(light.scale ?? 1)
                 .keyframes(scale: light.beats.values ?? [], duration: light.beats.duration ?? 1, curve: "linear", since: light.beats.since ?? 0).transition("none").id("peerHeader:avatar:beat")
         }
-            .onTap { if tap != "" { emit("headerAvatarTap", tap) } }
+            .cursor(tap == "" ? "arrow" : "").onTap { if tap != "" { emit("headerAvatarTap", tap) } }
             .onMenu { if d.stories == true && d.editing != true { emit("headerAvatarMenu") } }
             .accessibility(headerAvatarLabel(d), role: "button")
             .id("peerHeader:avatar")

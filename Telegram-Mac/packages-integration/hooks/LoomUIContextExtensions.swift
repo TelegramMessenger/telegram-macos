@@ -1,7 +1,6 @@
 import ApiCredentials
 import TelegramUtils
 import TelegramTheme
-import TelegramContext
 import MapKit
 import PlatformServices; import PlatformMac
 import AppAnalytics
@@ -9,23 +8,18 @@ import FeatureScreensUI
 import LocalAgent
 import AIAssistantUI
 import InputDataUI
-import LoomCore
 import LoomTelegramAPI
 import TelegramCoreBackend
-import LoomUI
 import LoomApp
 import SettingsUI
 import SwiftSignalKit
-import TelegramCore
 import WalletUI
 
 extension AccountContext {
     func telegramReadLibraries() -> LoomLibraries {
         TelegramReadLibrary.make(backend: LoomTelegramEngineReadBackend(engine: engine, accountManager: sharedContext.accountManager, visibility: LoomAppDataAccountHooks.visibility(account)))
     }
-}
 
-extension AccountContext: LoomUIContextProviding {
     var loomUI: LoomUIEnvironment { telegramLoomUI }
     var loomImages: LoomImageSource? { pageImages([.plain("map:", loomMapSnapshot)]) }
 }

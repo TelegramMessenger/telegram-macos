@@ -8,12 +8,12 @@ extension ColorStripTests {
         "a 38 pt band, grayBackground with border lines at top and bottom, none when transparent: testBandAndTransparent",
         "30 pt swatches 5 pt apart from x 10, y 4; the selected one ringed by a 26 pt circle with a 2 pt border: testLayoutMatchesTheLegacyColourBand",
         "the hex field starts 10 pt after the swatches, is 30 pt tall and takes the width up to 10 pt from the right, or up to the add button with fewer than 4 colours: testLayoutMatchesTheLegacyColourBand, testAddButtonGoesAtFourColours",
-        "a click on a swatch selects it, the close button removes the selected colour, the add button adds one, typing reports the text: testClicksEmitTheLegacyActions",
+        "a click on a swatch selects it, the close button removes the selected colour, the add button adds one, typing reports the text: page_layout::color_strip_actions_and_hex_field",
         "swatches and the ring appear and leave with animateScaleSpring(bounce: false) from and to 0.1 and a 0.2 s easeOut fade; the ring keeps its spring (removeOnCompletion: false): testSoftGrowIsTheNonBounceSpring, testSoftGrowHoldKeepsTheEndValue, testSoftShrinkLeavesToATenth",
         "layout changes move over 0.2 s easeInOut: testAddButtonGoesAtFourColours",
     ]
 
-    func frames(_ view: LoomView, width: CGFloat, height: CGFloat) -> [CGRect] {
+    func frames(_ view: any LoomPageView, width: CGFloat, height: CGFloat) -> [CGRect] {
         var out: [CGRect] = []
         func visit(_ l: CALayer) {
             if l.isHidden || l.opacity == 0 { return }
@@ -105,7 +105,7 @@ extension ColorStripTests {
         XCTAssertEqual(fade.timingFunction, CAMediaTimingFunction(name: .easeOut))
     }
 
-    func allLayers(_ view: LoomView) -> [CALayer] {
+    func allLayers(_ view: any LoomPageView) -> [CALayer] {
         var out: [CALayer] = []
         func visit(_ l: CALayer) { out.append(l); (l.sublayers ?? []).forEach(visit) }
         view.layer.map(visit)

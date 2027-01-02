@@ -8,7 +8,7 @@ final class VideoRecorderSession: LoomAppDataHost, LoomBoundLibrary {
     private let state: ChatRecordingVideoState, submit: VideoRecorderModal.Submit
     private var status: VideoCameraRecordingStatus = .idle, isCapturing = false
     static func mediaFactory(preview: VideoRecorderLoomPreview) -> LoomNativeControlFactory {
-        { [preview] element, _ in element.style.image == "videoRecorder:preview" ? preview : nil }
+        { [preview] element, _ in element.image == "videoRecorder:preview" ? preview : nil }
     }
     init?(_ arguments: LoomScreenArguments) {
         guard let state: ChatRecordingVideoState = arguments.native("recording"), let submit: VideoRecorderModal.Submit = arguments.native("submit") else { return nil }

@@ -7,9 +7,15 @@ fn spans(tokenizer: &mut Tokenizer, code: &str) -> Option<Vec<Span>> {
     decode(&tokenizer.tokenize("javascript", code)?, code)
 }
 
+fn bilingual(pattern: &str) -> Vec<u8> {
+    grammar(&[pattern.into()], &[vec![Rules { name: "keyword", patterns: vec![0] }]], &[("javascript", 0), ("swift", 0)])
+}
+
 fn found(pattern: &str, code: &str) -> Option<Vec<String>> {
     let units: Vec<_> = code.encode_utf16().collect();
-    spans(&mut Tokenizer::new(single(pattern))?, code)?.into_iter().map(|span| String::from_utf16(&units[span.range]).ok()).collect()
+    let [one, two] = [single(pattern), bilingual(pattern)].map(|data| spans(&mut Tokenizer::new(data)?, code));
+    assert_eq!(one, two, "{pattern}");
+    one?.into_iter().map(|span| String::from_utf16(&units[span.range]).ok()).collect()
 }
 
 #[test]
@@ -96,6 +102,8 @@ fn large_choices_and_capture_numbers() {
 
 #[test]
 fn broken_patterns_and_grammars() {
+    let rules = |patterns| [vec![Rules { name: "keyword", patterns }]];
+    let names = [("javascript", 0), ("swift", 0)];
     for pattern in [
         "/[/,,",
         "/a(/,,",
@@ -113,13 +121,14 @@ fn broken_patterns_and_grammars() {
         "/a/,,0",
     ] {
         assert_eq!(found(pattern, "ab"), None, "{pattern}");
+        assert_eq!(Tokenizer::new(bilingual(pattern)).and_then(|mut t| t.tokenize("javascript", "ab")), None, "{pattern}");
     }
-    assert_eq!(found(&format!("/{}a{}/,,", "(".repeat(300), ")".repeat(300)), "a"), None);
+    let deep = format!("/{}a{}/,,", "(".repeat(300), ")".repeat(300));
+    assert_eq!(found(&deep, "a"), None);
+    assert_eq!(Tokenizer::new(bilingual(&deep)).and_then(|mut t| t.tokenize("javascript", "a")), None);
     for pattern in ["/.+/,,0", "/[/,,"] {
         assert!(Tokenizer::new(single(pattern)).unwrap().tokenize("javascript", "value").is_none());
     }
-    let rules = |patterns| [vec![Rules { name: "keyword", patterns }]];
-    let names = [("javascript", 0), ("swift", 0)];
     let whole = grammar(&["/a/,,".into(), "/b/,x,0".into()], &rules(vec![0, 1]), &names);
     for cut in 0..whole.len() {
         assert!(Tokenizer::new(whole[..cut].to_vec()).is_none(), "{cut}");
@@ -127,7 +136,28 @@ fn broken_patterns_and_grammars() {
     assert!(Tokenizer::new(whole).is_some());
     assert!(Tokenizer::new(grammar(&["/a/,,".into()], &rules(vec![1]), &names)).is_none());
     assert!(Tokenizer::new(single("/a/,,7")).is_none());
+    assert!(Tokenizer::new(bilingual("/a/,,7")).is_none());
+    assert_eq!(Tokenizer::new(bilingual("/a/,,")).unwrap().tokenize("python", "a"), Some(vec![]));
     assert_eq!(Tokenizer::new(single("/a/,,")).unwrap().tokenize("python", "a"), Some(vec![]));
+}
+
+#[test]
+fn javascript_grammar_rejects_broken_rules_and_excessive_backtracking() {
+    let rules = [vec![Rules { name: "keyword", patterns: vec![0] }]];
+    let code = "a".repeat(65535) + "!";
+    for (pattern, text) in [
+        ("/.+/,,0", "value"),
+        ("/[/,,", "value"),
+        ("/^(a+)+$/,,", &code),
+        ("/^(a|aa)+$/,,", &code),
+        ("/^(a+a+)+$/,,", &code),
+        ("/^([a-zA-Z]+)*$/,,", &code),
+    ] {
+        let mut data = grammar(&[pattern.into()], &rules, &[("javascript", 0)]);
+        let title = data.len() - 12;
+        data[title..title + 10].copy_from_slice(b"JavaScript");
+        assert_eq!(Tokenizer::new(data).unwrap().tokenize("javascript", text), None, "{pattern}");
+    }
 }
 
 #[test]
@@ -260,11 +290,12 @@ fn random_patterns_agree_with_a_plain_matcher() {
     for _ in 0..3000 {
         let expression = node(&mut random, 3);
         let pattern = format!("/{}/y,,", expression.source());
-        let mut tokenizer = Tokenizer::new(single(&pattern)).unwrap();
+        let mut tokenizers = [single(&pattern), bilingual(&pattern)].map(|data| Tokenizer::new(data).unwrap());
         for _ in 0..4 {
             let code: String = (0..=random.below(12)).map(|_| char::from(b"abc ab"[random.below(6)])).collect();
             let first = (0..code.len()).find_map(|start| expression.ends(&code, start).first().map(|&end| start..end));
-            let actual = spans(&mut tokenizer, &code).unwrap();
+            let [actual, other] = tokenizers.each_mut().map(|tokenizer| spans(tokenizer, &code).unwrap());
+            assert_eq!(actual, other, "{pattern} in {code}");
             match first {
                 Some(range) if !range.is_empty() => {
                     assert_eq!(actual.first().map(|s| s.range.start), Some(range.start), "{pattern} in {code}")
@@ -273,5 +304,15 @@ fn random_patterns_agree_with_a_plain_matcher() {
                 _ => {}
             }
         }
+    }
+}
+
+#[test]
+fn case_insensitive_character_ranges_preserve_ascii_bounds() {
+    for (pattern, code, expected) in [
+        ("/[@-\\[]+/i,,", "@AaZz[0", "@AaZz["),
+        ("/[^@-\\[]+/i,,", "@AaZz[0!", "0!"),
+    ] {
+        assert_eq!(found(pattern, code), Some(vec![expected.to_owned()]), "{pattern} in {code}");
     }
 }

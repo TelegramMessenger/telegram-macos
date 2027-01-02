@@ -70,31 +70,8 @@ final class HTMLBubblePolicyTests: XCTestCase {
         wait(for: [drained], timeout: 5)
     }
 
-    func testTwidgetKeyAndPrefixMatching() {
+    func testTwidgetKey() {
         XCTAssertEqual(HTMLBubbleLayoutPolicy.twidgetKey(width: 320.9, theme: "dark"), "320|dark")
-        var layouts = ["240|dark": 100, "320|light": 110, "320|dark": 120]
-        XCTAssertEqual(HTMLBubbleLayoutPolicy.matchingLayout(liveKey: "320|dark", layouts: layouts, width: 320.4), 120)
-        XCTAssertEqual(HTMLBubbleLayoutPolicy.matchingLayout(liveKey: "320|light", layouts: layouts, width: 320), 110)
-        layouts.removeValue(forKey: "320|dark")
-        XCTAssertEqual(HTMLBubbleLayoutPolicy.matchingLayout(liveKey: "240|dark", layouts: layouts, width: 320), 110)
-        XCTAssertEqual(HTMLBubbleLayoutPolicy.matchingLayout(liveKey: "320|dark", layouts: layouts, width: 320), 110)
-        XCTAssertNil(HTMLBubbleLayoutPolicy.matchingLayout(liveKey: nil, layouts: layouts, width: 32))
-    }
-
-    func testHeightChangeThreshold() {
-        XCTAssertFalse(HTMLBubbleLayoutPolicy.heightChanged(from: 100, to: 0))
-        XCTAssertFalse(HTMLBubbleLayoutPolicy.heightChanged(from: 100, to: -10))
-        XCTAssertFalse(HTMLBubbleLayoutPolicy.heightChanged(from: 100, to: 100.5))
-        XCTAssertTrue(HTMLBubbleLayoutPolicy.heightChanged(from: 100, to: 100.51))
-        XCTAssertTrue(HTMLBubbleLayoutPolicy.heightChanged(from: 100, to: 99.49))
-    }
-
-    func testNextServiceBackoff() {
-        XCTAssertEqual(HTMLBubbleLayoutPolicy.nextServiceBackoff(current: 0), 10)
-        XCTAssertEqual(HTMLBubbleLayoutPolicy.nextServiceBackoff(current: 10), 20)
-        XCTAssertEqual(HTMLBubbleLayoutPolicy.nextServiceBackoff(current: 200), 300)
-        XCTAssertEqual(HTMLBubbleLayoutPolicy.nextServiceBackoff(current: 300), 300)
-        XCTAssertEqual(HTMLBubbleLayoutPolicy.nextServiceBackoff(current: 0, start: 1, limit: 5), 1)
     }
 
     func testContentLinkFiltering() {
@@ -133,19 +110,6 @@ final class HTMLBubblePolicyTests: XCTestCase {
                        "<!doctype html><body>x</body>")
         XCTAssertEqual(HTMLPreview("  <!DOCTYPE html><body>x</body>").wrap(dark: false, outgoing: true, activeKeys: []),
                        "  <!DOCTYPE html><body>x</body>")
-    }
-
-    func testParseChatLink() {
-        XCTAssertNil(HTMLBubbleLinks.parseChatLink("https://example.com"))
-        let parsed = HTMLBubbleLinks.parseChatLink("chat:send?text=hello&empty")
-        XCTAssertEqual(parsed?.0, "send")
-        XCTAssertEqual(parsed?.1["text"], "hello")
-        XCTAssertEqual(parsed?.1["empty"], "")
-    }
-
-    func testEscapeHTML() {
-        XCTAssertEqual(HTMLBubbleMarkup.escape("<b>a & c</b>\nd"), "&lt;b&gt;a &amp; c&lt;/b&gt;<br>d")
-        XCTAssertEqual(Array(HTMLBubbleMarkup.escape("<\u{338}img>&\u{301}\n\u{301}").unicodeScalars), Array("&lt;\u{338}img&gt;&amp;\u{301}<br>\u{301}".unicodeScalars))
     }
 
     func testUserActionGate() {

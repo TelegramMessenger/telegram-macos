@@ -11,7 +11,7 @@ final class LoomPlainInputField: PlatformInputField, PlatformTextEditorHost {
 
     weak var host: PlatformInputFieldHost?
     let editor: PlatformTextEditor
-    private let scroller: LoomView?
+    private let scroller: (any LoomPageView)?
     private var observation: PlatformObservation?
     private var attributes: [NSAttributedString.Key: Any] = [:]
     private var writing = false, selected = NSRange(), head = 0
@@ -22,8 +22,11 @@ final class LoomPlainInputField: PlatformInputField, PlatformTextEditorHost {
         editor = editors.makeEditor(size: CGSize(width: size.width, height: Self.contentHeight), attributes: [:], rules: .none)
         self.maximumHeight = maximumHeight ?? 10000
         let content = editor.surface as? LoomHost
-        scroller = maximumHeight == nil ? nil : Self.scrollDocument.map { LoomView(document: $0, media: { _, _ in content.map { LoomHostedControl($0) } }, trust: .app, rendersInitially: false) }
-        if let scroller { (scroller.hostedViewsFollowScroll, scroller.backgroundToken, scroller.acceptsFocus, scroller.usesAppKitAccessibility) = (true, "clear", false, true) }
+        scroller = maximumHeight == nil ? nil : Self.scrollDocument.map { LoomPlatformView.openPage(id: "input.field.scroll", document: $0, media: { _, _ in content.map { LoomHostedControl($0) } }, trust: .app, rendersInitially: false) }
+        if let scroller {
+            (scroller.backgroundToken, scroller.acceptsFocus, scroller.usesAppKitAccessibility) = ("clear", false, true)
+            scroller.clipsContent(true)
+        }
         editor.backgroundColor = .clear
         editor.host = self
         outer.frame = CGRect(origin: .zero, size: size)
@@ -31,7 +34,7 @@ final class LoomPlainInputField: PlatformInputField, PlatformTextEditorHost {
         layout()
     }
 
-    private var editorView: LoomView? { editor.surface as? LoomView }
+    private var editorView: (any LoomPageView)? { editor.surface as? any LoomPageView }
     private var isFocused: Bool { editorView.map { $0.window?.firstResponder === $0 } ?? false }
     private var outer: PlatformHost { scroller.map { $0 as PlatformHost } ?? editor.surface }
     var surface: AnyObject { outer }

@@ -1,0 +1,3 @@
+component CallTileRing(kind = "speaking") {
+    Rect().border(kind == "mutedByYou" ? "#ED7372" : "#8DEB90", 2).cornerRadius(6)
+}

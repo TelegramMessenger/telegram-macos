@@ -2,21 +2,16 @@ import Colors; import Foundation; import LoomCore; import PlatformServices
 import RichTextEditorCore
 
 @available(macOS 12, *)
-protocol RichTextMediaBlockResizing: AnyObject {
-    func resizeMediaBlock(toWidth width: CGFloat, maxHeight: CGFloat) -> Bool
-}
-
-@available(macOS 12, *)
 final class HostedMediaBlock {
     let view: LoomHost
-    var canvasFrame: CGRect
+    var canvasFrame: CGRect = .zero
     var mediaID: String?
     var spoiler: Bool?
     var kind: MediaKind?
     var availableWidth: CGFloat?
     var mediaIDs: [String]?
     var spoilers: [Bool]?
-    init(view: LoomHost, canvasFrame: CGRect = .zero) { self.view = view; self.canvasFrame = canvasFrame }
+    init(view: LoomHost) { self.view = view }
 
     func place(in frame: CGRect) {
         if view.frame != frame { view.frame = frame }
@@ -39,16 +34,15 @@ extension DocumentCanvasSession {
             if let h = mediaBlockViews[key], h.mediaID == box.mediaID, h.spoiler == box.spoiler, h.kind == box.kind,
                let availableWidth = h.availableWidth,
                abs(availableWidth - contentWidth) < 0.5 ||
-                (mediaBlockViewResize?(h, contentWidth, CanvasMetrics.maxMediaHeight)
-                 ?? (h.view as? RichTextMediaBlockResizing)?.resizeMediaBlock(toWidth: contentWidth, maxHeight: CanvasMetrics.maxMediaHeight)
-                 ?? false) {
+                mediaBlockViewResize?(h.view, contentWidth, BlockMetrics.maxMediaHeight) == true {
                 if abs(availableWidth - contentWidth) >= 0.5 {
                     h.availableWidth = contentWidth
                 }
                 hosted = h
             } else {
                 detachHostedMedia(mediaBlockViews.removeValue(forKey: key))
-                guard let h = mediaBlockViewProvider(box.kind.rawValue, box.mediaID, box.spoiler, contentWidth) else { continue }
+                guard let preview = mediaBlockViewProvider(box.kind.rawValue, box.mediaID, box.spoiler, contentWidth) else { continue }
+                let h = HostedMediaBlock(view: preview)
                 h.mediaID = box.mediaID
                 h.spoiler = box.spoiler
                 h.kind = box.kind
@@ -69,7 +63,7 @@ extension DocumentCanvasSession {
 
     func detachHostedMedia(_ hosted: HostedMediaBlock?) {
         guard let hosted else { return }
-        mediaBlockViewWillRemove?(hosted)
+        mediaBlockViewWillRemove?(hosted.view)
         hosted.view.removeFromSuperview()
     }
 

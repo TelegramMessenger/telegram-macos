@@ -1,4 +1,3 @@
-import InlineStickerLayer
 import InputDataUI
 import LoomCore
 import LoomUI
@@ -8,10 +7,10 @@ import XCTest
 final class PeerInfoPatternMountTests: XCTestCase {
     func testPatternMovesBetweenItsMountsAndFollowsTheirSize() throws {
         let own = PeerInfoPatternMount(source: "own"), cover = PeerInfoPatternMount(source: "cover")
-        let host = LoomLayerHost(document: try XCTUnwrap(try? Document(nodes: [Node(kind: .spacer)])), trust: .app, startsSources: false)
+        let host = LoomLayerHost(document: try XCTUnwrap(try? Document()), trust: .app, startsSources: false)
         let element = try XCTUnwrap(host.runtime.root), space = try XCTUnwrap(LoomColorSpace(name: LoomColorSpace.sRGB))
-        own.update(element, size: CGSize(width: 180, height: 180), scale: 2, space: space, theme: .light)
-        cover.update(element, size: CGSize(width: 400, height: 600), scale: 2, space: space, theme: .light)
+        own.update(element.slot, size: CGSize(width: 180, height: 180), scale: 2, space: space, theme: .light)
+        cover.update(element.slot, size: CGSize(width: 400, height: 600), scale: 2, space: space, theme: .light)
         let pattern = PeerInfoSpawnEmojiPattern(size: CGSize(width: 180, height: 180))
         XCTAssertTrue(own.show(pattern))
         XCTAssertFalse(own.show(pattern))
@@ -21,7 +20,7 @@ final class PeerInfoPatternMountTests: XCTestCase {
         cover.show(pattern)
         XCTAssertTrue(pattern.patternLayer.superlayer === cover.nativeContent)
         XCTAssertEqual(pattern.size, CGSize(width: 400, height: 600))
-        cover.update(element, size: CGSize(width: 500, height: 640), scale: 2, space: space, theme: .light)
+        cover.update(element.slot, size: CGSize(width: 500, height: 640), scale: 2, space: space, theme: .light)
         XCTAssertEqual(pattern.size, CGSize(width: 500, height: 640))
         let next = PeerInfoSpawnEmojiPattern(size: CGSize(width: 180, height: 180))
         cover.show(next)

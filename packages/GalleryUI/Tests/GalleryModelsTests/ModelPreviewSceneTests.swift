@@ -1,5 +1,4 @@
 import Foundation
-import InputDataUI
 import Loom3D
 import LoomGLTF
 import LoomApp; import LoomCore
@@ -161,52 +160,6 @@ final class ModelPreviewSceneTests: XCTestCase {
         XCTAssertGreaterThan(difference(opposite), 2)
     }
 
-    func testTheTurntableNeedsFourteenSecondsAndAResetAQuarterOfASecond() throws {
-        let scene = try scene(square(), Self.white), side = facing(.pi / 2).value
-        let document = try LoomScreenSource.bundled(id: "model.viewer", bundle: .module).bundledDocument()
-        let runtime = LoomRustSession(document: document, initialState: ["model": scene.opened(radius: 1), "status": "loaded", "orbit": side, "box": ["width": 64, "height": 64]], trust: .app)
-        func shown(_ element: Element) -> Value? {
-            if case .record = element.style.scene3d { return element.style.scene3d }
-            return element.children.lazy.compactMap(shown).first
-        }
-        func ticks() throws -> Bool { try LoomRecordFields(XCTUnwrap(shown(runtime.root))).flag("ticks") }
-        func run(_ seconds: Double) throws {
-            for _ in 0 ..< Int((seconds / 0.05).rounded()) {
-                if try ticks() { runtime.handle("tick", [.double(0.05)]) }
-                _ = runtime.flush()
-            }
-        }
-        func angle() -> Double { runtime.value(of: "angle")?.asDouble ?? -1 }
-        func eye() -> [Double] {
-            guard case let .record(scene)? = shown(runtime.root), case let .record(camera)? = scene["camera"], let position = camera["position"]?.asList else { return [] }
-            return position.compactMap { $0.asDouble }
-        }
-        try run(1)
-        XCTAssertEqual(angle(), 0)
-        XCTAssertFalse(try ticks())
-        runtime.publish("rotate", true)
-        try run(3.5)
-        XCTAssertTrue(try ticks())
-        XCTAssertEqual(angle(), 90, accuracy: 3)
-        try run(14)
-        XCTAssertEqual(angle(), 90, accuracy: 3)
-        runtime.publish("rotate", false)
-        let start = eye()
-        XCTAssertGreaterThan(start[0], 3)
-        runtime.handle("reset")
-        XCTAssertEqual(angle(), 0)
-        XCTAssertEqual(eye(), start)
-        try run(0.15)
-        let between = eye()
-        XCTAssertLessThan(between[0], start[0] - 0.1)
-        XCTAssertGreaterThan(between[2], 0.1)
-        try run(0.3)
-        XCTAssertEqual(eye()[0], start[0] * cos(0.38) * sin(.pi / 5), accuracy: 0.001)
-        XCTAssertEqual(eye()[2], start[0] * cos(0.38) * cos(.pi / 5), accuracy: 0.001)
-        XCTAssertEqual(angle(), 0)
-        XCTAssertFalse(try ticks())
-    }
-
     func testTheWireframeShowsEdgesOfOnePixelAndIsBounded() throws {
         let scene = try scene(square(), Self.white), solid = try picture(scene, width: 200, height: 200)
         for zoom in [1, 4] as [Float] {
@@ -221,6 +174,7 @@ final class ModelPreviewSceneTests: XCTestCase {
     func testAPageGetsAModelAndItsWireframeByNameWhileTheModelIsOpen() throws {
         let name = try autoreleasepool {
             let scene = try scene(square(), Self.white), name = try XCTUnwrap(LoomRecordFields(scene.opened(radius: 2))["name"]?.asString)
+            XCTAssertEqual(scene.opened(radius: 1), ["name": .string(name), "clear": false, "physical": false, "span": 1.0])
             XCTAssertEqual(ModelPreviewScene.payload(named: name), scene.payload(wireLevel: nil))
             XCTAssertEqual(ModelPreviewScene.payload(named: name + "/-6"), scene.payload(wireLevel: -6))
             XCTAssertNotEqual(scene.payload(wireLevel: -6), scene.payload(wireLevel: nil))

@@ -51,8 +51,10 @@ fn names_are_valid_on_windows() {
     let long = "a".repeat(243);
     assert_eq!(folder(&format!("{long}. tail"), "ChatExport_", Windows), format!("ChatExport_{long}"));
     for character in ["a", "ж", "😀", FAMILY] {
-        let fitted = named(&(character.repeat(300) + ".pdf"), "7_").encode_utf16().count();
-        assert!(fitted <= 255 && fitted > 255 - character.encode_utf16().count());
+        let fitted = named(&(character.repeat(300) + ".pdf"), "7_");
+        let length = fitted.encode_utf16().count();
+        assert!(length <= 255 && length > 255 - character.encode_utf16().count());
+        assert!(fitted.ends_with(&format!("{character}.pdf")), "{fitted}");
     }
 }
 

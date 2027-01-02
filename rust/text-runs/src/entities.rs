@@ -52,6 +52,9 @@ pub fn timecodes(text: &[u16], existing: &[Range<usize>], duration: f64, punctua
     let mut active: Option<Range<usize>> = None;
     for (i, &unit) in text.iter().chain([&32]).enumerate() {
         if matches!(unit, 48..=58) {
+            if keycap_digit(&text[i..]) {
+                continue;
+            }
             if let Some(range) = &mut active {
                 range.end = i + 1;
             } else if i == 0 || next_chapter == Some(i) || valid_before_timecode(text[i - 1]) {
@@ -98,6 +101,7 @@ pub fn mentions(text: &[u16], punctuation: Punctuation) -> Vec<Range<usize>> {
             }
             64 if command => continue,
             64 => {}
+            48..=57 if keycap_digit(&text[i..]) => continue,
             48..=57 | 65..=90 | 95 | 97..=122 => {
                 if let Some(range) = &mut active {
                     range.end = i + 1;
@@ -145,6 +149,10 @@ fn valid_before_timecode(unit: u16) -> bool {
 
 fn quote(unit: u16) -> bool {
     matches!(unit, 34 | 39 | 0xab | 0xbb | 0x2018..=0x201f | 0x2039 | 0x203a)
+}
+
+fn keycap_digit(text: &[u16]) -> bool {
+    matches!(text, [48..=57, 0x20e3, ..] | [48..=57, 0xfe0f, 0x20e3, ..])
 }
 
 fn symbol(unit: u16) -> bool {

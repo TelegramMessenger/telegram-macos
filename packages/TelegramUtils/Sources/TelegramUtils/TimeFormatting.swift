@@ -28,10 +28,10 @@ public func timeIntervalString(_ value: Int) -> String {
     return L.timer.years(max(1, value / (365 * 86400)))
 }
 
-public func timerText(_ durationValue: Int, addminus: Bool = true) -> String {
+public func timerText(_ durationValue: Int) -> String {
     let duration = Int(clamping: durationValue.magnitude)
     let formatted = duration >= 86400 ? timeIntervalString(duration) : timerClock(duration)
-    return addminus && durationValue < 0 ? "-" + formatted : formatted
+    return durationValue < 0 ? "-" + formatted : formatted
 }
 
 func timerClock(_ duration: Int, alwaysShowHours: Bool = false) -> String {

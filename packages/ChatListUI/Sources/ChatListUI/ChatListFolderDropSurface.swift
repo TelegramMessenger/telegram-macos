@@ -36,7 +36,7 @@ final class ChatListFolderDropSurface {
     private var releaseTimer: Foundation.Timer?
     private var landing = false
     private var presentationOverlay: ChatListFolderDropOverlay?
-    private var presentationHost: LoomView? { presentationOverlay?.view }
+    private var presentationHost: (any LoomPageView)? { presentationOverlay?.view }
     private var highlight: ChatListFolderDropHighlight?
     private let selectionFrame: () -> (Int32, NSRect)?
     private var generation: UInt64 = 0

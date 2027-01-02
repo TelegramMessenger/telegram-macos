@@ -59,24 +59,28 @@ public extension LoomPlatformView {
     static func keyModifiers(_ flags: PlatformModifierFlags) -> Value { keyModifiers(LoomModifierFlags(rawValue: flags.rawValue)) }
 }
 
-public extension LoomView {
-    func scroll(_ event: PlatformInputEvent, in scroll: Element) {
+public extension LoomPageView {
+    func scrollPage(with event: PlatformInputEvent) {
         #if os(macOS) && !LOOM_PORTABLE
-        event.native().map { scrollWheel(with: $0, scrolling: scroll) }
+        (self as? PlatformHost)?.deliver(event)
         #else
-        let shown = rect(of: scroll).intersection(bounds)
+        guard let view = self as? LoomView, let scroll = view.firstScroll() else {
+            (self as? PlatformHost)?.deliver(event)
+            return
+        }
+        let shown = view.rect(of: scroll).intersection(bounds)
         guard let event = event.loomEvent, shouldScroll?(event) != false, !shown.isEmpty else { return }
         let point = convert(event.locationInWindow, from: nil)
-        if surface.scroll(event, at: shown.contains(point) ? point : CGPoint(x: shown.midX, y: shown.midY)) { updateIfPending() }
+        if view.surface.scroll(event, at: shown.contains(point) ? point : CGPoint(x: shown.midX, y: shown.midY)) { view.updateIfPending() }
         #endif
     }
-    @_disfavoredOverload func autoscroll(_ scroll: Element, with event: PlatformInputEvent) { event.loomEvent.map { autoscroll(scroll, with: $0) } }
+
     func handlesReveal(_ event: PlatformInputEvent, at point: CGPoint?) -> Bool {
         #if os(macOS) && !LOOM_PORTABLE
-        event.native().map { handleRevealScrollWheel($0, at: point) } == true
+        return false
         #else
         guard let point, let event = event.loomEvent, surface.scroll(event, at: point) else { return false }
-        updateIfPending()
+        if hasPendingUpdate { updateNow() }
         return true
         #endif
     }
@@ -121,7 +125,7 @@ public extension PlatformImage {
 }
 
 public extension LoomPageView {
-    @_disfavoredOverload func pagerWheel(_ event: PlatformInputEvent) -> Bool { event.loomEvent.map { pagerWheel($0) } == true }
+    @_disfavoredOverload func autoscroll(in scope: String, with event: PlatformInputEvent) { event.loomEvent.map { autoscroll(in: scope, with: $0) } }
 }
 
 #if os(macOS) && !LOOM_PORTABLE

@@ -96,22 +96,21 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         return pages
     }
 
-    public init(_ context: Context, frame: CGRect, shell: AppShell<Context>, pages: LoomNavigationHost, cursor: @escaping (PlatformCursorShape) -> LoomSplitCursor?) {
+    public init(_ context: Context, frame: CGRect, shell: AppShell<Context>, pages: LoomNavigationHost) {
         columns = WindowColumns(frame: frame, list: { shell.root }, content: pages,
-                                settings: .init(width: { DeviceSettings.leftColumnWidth ?? MainSplitLoomLayout.current.sidebarWidth ?? 300 }, setWidth: DeviceSettings.updateLeftColumnWidth, isNarrow: { DeviceSettings.isMinimisize }, setNarrow: { DeviceSettings.isMinimisize = $0 }),
-                                cursor: cursor)
+                                settings: .init(width: { DeviceSettings.leftColumnWidth ?? MainSplitLoomLayout.current.sidebarWidth ?? 300 }, setWidth: DeviceSettings.updateLeftColumnWidth, isNarrow: { DeviceSettings.isMinimisize }, setNarrow: { DeviceSettings.isMinimisize = $0 }))
         (self.context, self.shell, self.pages) = (context, shell, pages)
         split.layoutTokens = LoomSkinHost.tokens
-        split.sidebarSide = layout.sidebarSide
-        columns.canFold = { shell.isCanMinimisize() }
+        split.listTrails = layout.listTrails
+        split.canFold = { shell.isCanMinimisize() }
         columns.holdsKeyboard = { [weak self] in self?.window?.hasFocus(in: $0) == true }
         columns.willChange = { [weak self] in
-            self?.layoutWillChange?($0.legacy)
+            self?.layoutWillChange?($0)
             if $0 == .minimisize { self?.shell.showChatList() }
-            if self?.split.isFolding == false || $0 != .minimisize { self?.updateChrome(for: $0.legacy) }
+            if self?.split.isFolding == false || $0 != .minimisize { self?.updateChrome(for: $0) }
         }
         columns.didChange = { [weak self, weak context] in
-            context?.layout = $0.legacy
+            context?.layout = $0
             self?.changed?()
         }
     }
@@ -122,7 +121,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
             shell?.showChatList()
             shell?.globalSearch(query, peerId: peerId, cached: cached)
         }, entertainment: emoji, switchSplitLayout: { [weak split] state in
-            split?.state = state.loom
+            split?.state = state
             split?.needsLayout = true
         }, needFullsize: { [weak split] in split?.needFullsize() })
         context.bindings.doGlobalBackgroundAction = turnWallpaper
@@ -192,7 +191,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         self.window = window
         let context = context
         func on(_ command: String, _ action: @escaping () -> Void) {
-            window.set(shortcut: command, with: self, handler: LoomModals.pageKey(in: window) { _ in action(); return .invoked })
+            window.set(shortcut: command, with: self, priority: command == "switch_account" ? .supreme : .low, handler: LoomModals.pageKey(in: window) { _ in action(); return .invoked })
         }
         func on(_ key: KeyboardKey, _ modifiers: PlatformModifierFlags, _ action: @escaping (PlatformInputEvent) -> Void) {
             window.set(key, modifiers, with: self, LoomModals.pageKey(in: window) { action($0); return .invoked })
@@ -203,7 +202,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         on("show_chats") { [weak shell] in shell?.showChatList() }
         on("show_calls") { [weak shell] in shell?.showCalls() }
         on("show_settings") { [weak shell] in shell?.showPreferences() }
-        window.set(shortcut: "switch_account", with: self, priority: .supreme) { _ in LoomScreens.open("quick.switcher", context: context, state: ["mode": .string("accounts")]); return .invoked }
+        on("switch_account") { LoomScreens.open("quick.switcher", context: context, state: ["mode": .string("accounts")]) }
         Self.installQuickSearch(in: window, context: context, for: self)
         Self.installSearch("global_search", in: window, context: context, for: self) { [weak shell] _, event in
             if event?.kind == .keyDown { Analytics.shared.send(AnalyticsEvents.shortcutUse(shortcut: .globalSearch)) }
@@ -217,7 +216,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         window.set(.Tab, .control, with: self, priority: .supreme) { [weak window] _ in
             if let switcher, switcher.isLoaded() { switcher.selectNext(); return .invoked }
             guard let window, !LoomModals.blocksContent(in: window), let data = recent, !data.isEmpty else { return .rejected }
-            let modal = LoomScreens.open("chat.switcher", context: context, state: ["ids": .list(data.peers.map { .string(String($0.id.toInt64())) })], native: ["avatarPeers": data.peers.map { $0._asPeer() }]) as? LoomScreenModal
+            let modal = LoomScreens.open("chat.switcher", context: context, state: ["ids": .list(data.peers.map { .string(String($0.id.toInt64())) }), "chatOpen": .bool(context.openChatLocation != nil)], native: ["avatarPeers": data.peers.map { $0._asPeer() }]) as? LoomScreenModal
             switcher = modal?.screen.host()
             return .invoked
         }
@@ -250,28 +249,28 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
 
     public var hasFolders: Bool { folders.map { !$0.isEmpty && $0.sidebar } ?? false }
     public var foldersWidth: CGFloat { hasFolders ? foldersWidth(for: .single) : 0 }
-    private var foldersOnRight: Bool { (layout.foldersSide == .trailing) != (split.userInterfaceLayoutDirection == .rightToLeft) }
-    private func isListOnRight(in state: LoomSplitState) -> Bool { state != .single && layout.sidebarSide == .trailing }
+    private var foldersOnRight: Bool { layout.foldersTrail != (split.userInterfaceLayoutDirection == .rightToLeft) }
+    private func isListOnRight(in state: LoomSplitState) -> Bool { state != .single && layout.listTrails }
     private func foldersWidth(for state: LoomSplitState) -> CGFloat { state == .minimisize ? layout.foldersCollapsedWidth : layout.foldersWidth }
 
     private func apply(_ layout: MainSplitLoomLayout) {
         split.layoutTokens = LoomSkinHost.tokens
         if infoRequested || infoPane != nil { updateTrailing() }
-        guard layout != self.layout else { return updateChrome(for: split.state.legacy, animated: true) }
+        guard layout != self.layout else { return updateChrome(for: split.state, animated: true) }
         let previous = foldersWidth(for: .single)
         split.updateSidebarLayout(animated: true) {
             self.layout = layout
-            split.sidebarSide = layout.sidebarSide
+            split.listTrails = layout.listTrails
             columns.resizeList()
             placeFolders()
-            updateChrome(for: split.state.legacy, animated: true)
+            updateChrome(for: split.state, animated: true)
         }
         if hasFolders, previous != foldersWidth(for: .single) { foldersMoved?(0, false) }
     }
 
     private func placeFolders() {
         guard let column = folderColumn?.controller, split.contains(pane: column) else { return }
-        split.setSidebarAccessory(pane: column, side: layout.foldersSide, width: layout.foldersWidth, collapsedWidth: layout.foldersCollapsedWidth)
+        split.setSidebarAccessory(pane: column, trails: layout.foldersTrail, width: layout.foldersWidth, collapsedWidth: layout.foldersCollapsedWidth)
     }
 
     public func updateChrome(for state: LoomSplitState, animated: Bool = false) {
@@ -315,10 +314,10 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         }
         foldersReady.set((folderColumn?.ready ?? .single(true)).start(next: { [weak self] _ in
             guard let self else { return }
-            let state = split.state.legacy, width = foldersWidth(for: state)
+            let state = split.state, width = foldersWidth(for: state)
             updateChrome(for: state)
             if let column = folderColumn?.controller, !split.contains(pane: column) {
-                split.insert(pane: column, proportion: LoomSplitProportion(min: width, max: width), at: 0)
+                split.insert(pane: column, min: width, max: width, at: 0)
                 placeFolders()
             }
             foldersMoved?(previous == nil ? 0 : shown ? width : -width, state == .single ? foldersOnRight : isListOnRight(in: state))
@@ -348,7 +347,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
 
     private var chat: ChatController<Context>? { ChatController<Context>.binding(pages.controller) }
     private var fitsEmoji: Bool {
-        split.state.legacy != .single && split.state.legacy != .minimisize && split.canShowTrailing(width: EntertainmentSidebarPane.paneWidth, minimumLeadingWidth: 380)
+        split.state != .single && split.state != .minimisize && split.canShowTrailing(width: EntertainmentSidebarPane.paneWidth, minimumLeadingWidth: 380)
     }
     public var offersEmoji: Bool { chat?.canShowEntertainmentSidebar == true && fitsEmoji }
     public var showsEmoji: Bool { !hasDock() && infoPane == nil && selected is EntertainmentSidebarPane }
@@ -364,7 +363,7 @@ public final class MainPanes<Context: AppAccountContext>: WindowPanes {
         let sideWidth = LoomSkinHost.token("peerSidebarWidth", screen: "chat.screen")
         if let sideWidth, sideWidth > 0, let chat, chat.mode == .history, chat.isLoaded() {
             let header = chat.genericView.bubblesView, width = CGFloat(sideWidth)
-            let available = (chat.chatInteraction.peerId != context.peerId || !header.showsForumSidebarButton) && split.canShowTrailing(width: width, minimumLeadingWidth: 380) && split.state.legacy != .single && !hasDock()
+            let available = (chat.chatInteraction.peerId != context.peerId || !header.showsForumSidebarButton) && split.canShowTrailing(width: width, minimumLeadingWidth: 380) && split.state != .single && !hasDock()
             header.infoHandler = available ? { [weak self] in self?.toggleInfo() } : nil
             header.infoVisible = available && infoRequested
             if available && infoRequested, let peer = chat.chatInteraction.presentation.peer, peer.restrictionText(context.contentSettings) == nil {

@@ -7,7 +7,7 @@ import TelegramContext
 import TelegramCore
 
 @available(macOS 10.15, *)
-final class WalletCollectibleLottieLayer: LoomSlotLayer {
+final class WalletCollectibleLottieLayer: LoomLayerProvider {
     private struct Shown: Equatable {
         let size: CGSize
         let scale: Int
@@ -35,7 +35,7 @@ final class WalletCollectibleLottieLayer: LoomSlotLayer {
 
     deinit { request?.dispose() }
 
-    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    func update(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         wanted = size.width > 0 && size.height > 0 ? Shown(size: size, scale: scale.animationScale, still: slot.image.contains(":still:")) : nil
         play()
     }

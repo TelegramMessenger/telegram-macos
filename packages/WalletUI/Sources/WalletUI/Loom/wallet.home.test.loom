@@ -713,6 +713,13 @@ test "the page scroll view feeds its geometry to the retry" {
     expect(state("paginationY") == min(400, max(0, state("pageScroll").contentHeight - state("pageScroll").height)))
 }
 
+test "gift ribbons prefer the model number and fall back to the tile title" {
+    expect(tileSerial(["name": "Cap #17", "gift": ["number": 42]]) == "#42")
+    expect(tileSerial(["name": "Cap #17", "gift": [:]]) == "#17")
+    expect(tileSerial(["name": "Cap", "gift": [:]]) == "")
+    expect(tileSerial(["name": "Other #17"]) == "")
+}
+
 test "gift ribbon colours match the shared palette (fixtures from the old library)" {
     expect(ribbonColors(15633307, ["saturation": 1, "tint": nil]) == ["#d4547f", "#f87a87"])
     expect(ribbonColors(2119337, ["saturation": 1, "tint": nil]) == ["#004c96", "#0240b0"])
@@ -918,6 +925,48 @@ test "only Macs that draw the diamond show it, and gifts only after a flight" {
 test "a gift tile mixes its glass tint from the gift's own colours" {
     expect(abs(tileGlassTint(16711680, 255, nil)[0] - 0.65) < 0.0001 && tileGlassTint(16711680, 255, nil)[1] == 0 && abs(tileGlassTint(16711680, 255, nil)[2] - 0.35) < 0.0001 && tileGlassTint(16711680, 255, nil)[3] == 0.85)
     expect(abs(tileGlassTint(16777215, 16777215, ["saturation": 1, "tint": 8421504])[1] - 128 / 255) < 0.0001)
+}
+
+test "history skips contract deployment and hidden transfers while keeping failures in order" {
+    set(home: ["transactions": [
+        ["tx": "deploy", "history": true, "kind": "deployContract"],
+        ["tx": "small", "history": false, "kind": "transfer"],
+        ["tx": "out", "history": true, "kind": "transfer"],
+        ["tx": "failed", "history": true, "kind": "transfer", "status": "failed"],
+        ["tx": "unknown", "history": false, "kind": "transfer"],
+        ["tx": "in", "history": true, "kind": "transfer"]
+    ]])
+    expect(count(history()) == 3)
+    expect(history()[0].raw.tx == "out" && history()[1].raw.tx == "failed" && history()[2].raw.tx == "in")
+}
+
+test "history names purchases sales listings and delistings separately" {
+    set(home: ["transactions": [
+        ["tx": "a", "history": true, "peer": ["kind": "unsupported"], "operation": ["kind": "purchased"], "direction": "outgoing", "rawAmount": -1500000001],
+        ["tx": "b", "history": true, "peer": ["kind": "unsupported"], "operation": ["kind": "sold"], "direction": "incoming", "rawAmount": 1425000000],
+        ["tx": "c", "history": true, "peer": ["kind": "unsupported"], "operation": ["kind": "listed"], "direction": "outgoing", "rawAmount": -30000000],
+        ["tx": "d", "history": true, "peer": ["kind": "unsupported"], "operation": ["kind": "delisted"], "direction": "incoming", "rawAmount": 1000000]
+    ]])
+    expect(historyRow(history()[0]).title == "Purchased")
+    expect(historyRow(history()[1]).title == "Sold")
+    expect(historyRow(history()[2]).title == "Put on sale")
+    expect(historyRow(history()[3]).title == "Removed from sale")
+}
+
+test "history names every month at the local short time" {
+    set(home: ["transactions": [["peer": ["kind": "user", "name": "", "avatar": "peer:1"], "direction": "incoming", "rawAmount": 1, "decimal": ".", "grouping": ","]]])
+    expect(homeTransaction([...home.transactions[0], "timestamp": 1767258300 - dateParts(1767258300).tzOffset]).date == "Jan 1 at " + shortTime(9, 5))
+    expect(homeTransaction([...home.transactions[0], "timestamp": 1770109500 - dateParts(1770109500).tzOffset]).date == "Feb 3 at " + shortTime(9, 5))
+    expect(homeTransaction([...home.transactions[0], "timestamp": 1772701500 - dateParts(1772701500).tzOffset]).date == "Mar 5 at " + shortTime(9, 5))
+    expect(homeTransaction([...home.transactions[0], "timestamp": 1775552700 - dateParts(1775552700).tzOffset]).date == "Apr 7 at " + shortTime(9, 5))
+    expect(homeTransaction([...home.transactions[0], "timestamp": 1778317500 - dateParts(1778317500).tzOffset]).date == "May 9 at " + shortTime(9, 5))
+    expect(homeTransaction([...home.transactions[0], "timestamp": 1781168700 - dateParts(1781168700).tzOffset]).date == "Jun 11 at " + shortTime(9, 5))
+    expect(homeTransaction([...home.transactions[0], "timestamp": 1783933500 - dateParts(1783933500).tzOffset]).date == "Jul 13 at " + shortTime(9, 5))
+    expect(homeTransaction([...home.transactions[0], "timestamp": 1786784700 - dateParts(1786784700).tzOffset]).date == "Aug 15 at " + shortTime(9, 5))
+    expect(homeTransaction([...home.transactions[0], "timestamp": 1789635900 - dateParts(1789635900).tzOffset]).date == "Sep 17 at " + shortTime(9, 5))
+    expect(homeTransaction([...home.transactions[0], "timestamp": 1792400700 - dateParts(1792400700).tzOffset]).date == "Oct 19 at " + shortTime(9, 5))
+    expect(homeTransaction([...home.transactions[0], "timestamp": 1795251900 - dateParts(1795251900).tzOffset]).date == "Nov 21 at " + shortTime(9, 5))
+    expect(homeTransaction([...home.transactions[0], "timestamp": 1798016700 - dateParts(1798016700).tzOffset]).date == "Dec 23 at " + shortTime(9, 5))
 }
 
 test "incoming transfers format nanograms and keep tiny deposits visible" {

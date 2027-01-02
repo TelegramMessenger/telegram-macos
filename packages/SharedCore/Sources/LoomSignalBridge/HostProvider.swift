@@ -17,16 +17,13 @@ public protocol HostProvider: AnyObject {
     var controlsInset: CGFloat { get }
     var flipsScreenY: Bool { get }
     func controlClickHandled()
-    func routeFocusedEvents(_ route: @escaping (LoomView) -> (PlatformInputEvent) -> Bool)
-    func passRightClick(_ event: PlatformInputEvent, after view: any LoomPageView)
+    func routeFocusedEvents(_ route: @escaping (any LoomPageView) -> (LoomInputEvent) -> Bool)
     func type(_ event: PlatformInputEvent, in target: LoomFocusTarget?)
     func clip(_ host: LoomHost)
     func layOut(_ host: LoomPlatformView)
     func transitionEnd(of host: LoomPlatformView, from now: CFTimeInterval) -> CFTimeInterval
     func beforeCommit(order: Int, idle: Bool, _ action: @escaping () -> Void) -> () -> Void
     func protectFromCapture(_ host: LoomHost, _ enabled: Bool)
-    func stage(_ view: LoomView, springPivot: @escaping (String, LoomPlatformView) -> CGPoint?)
-    func pressRegions(_ regions: [LoomHostedSubviewPressRegion], in view: LoomView)
     func morphLayer(of host: PlatformHost) -> LoomHostLayer?
     func morphImage(of host: PlatformHost) -> LoomPixelImage?
     func windowImage(of window: PlatformWindow) -> LoomPixelImage?
@@ -38,16 +35,13 @@ public protocol HostProvider: AnyObject {
     func useSystemGlass(in context: inout LoomUIContext, palette: @escaping () -> PlatformSurfacePalette)
     func removeSystemGlass(from context: inout LoomUIContext)
     func symbol(_ name: String, color: PlatformColor, size: CGFloat, weight: LoomFontWeight) -> LoomPixelImage?
-    func onAccessibility(_ view: LoomView, press: @escaping () -> Bool, showMenu: @escaping () -> Bool)
-    func setAccessibility(_ view: any LoomPageView, role: PlatformAccessibilityRole?, actions: [PlatformAccessibilityAction]?)
+    func setAccessibility(_ view: any LoomPageView, role: PlatformAccessibilityRole?)
     func overlay(_ layer: LoomHostLayer, on host: PlatformHost) -> Bool
     func spriteProgram(_ name: String) -> SpriteProgram?
     func spriteSurface(_ program: SpriteProgram?, framebufferOnly: Bool, hasBackdrop: Bool, onResize: @escaping (CGSize) -> Void) -> SpriteSurface
-    func widgetSurface(_ view: LoomView) -> LoomView & PlatformWidgetSurface
     func tooltip(_ rects: [CGRect], in view: any LoomPageView, text: @escaping () -> String) -> AnyObject?
     func dragFile(_ path: String, from view: any LoomPageView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, ended: @escaping () -> Void) -> AnyObject?
     func floatingPicture(_ image: LoomPixelImage, frame: CGRect) -> FloatingPicture?
-    func trackHover(_ view: any LoomPageView, moved: ((CGPoint?) -> Void)?, exited: @escaping () -> Void) -> AnyObject
     func dragToken(_ token: String, from view: LoomPlatformView, event: PlatformInputEvent, frame: CGRect, image: LoomPixelImage, size: CGSize,
                    moved: @escaping (CGPoint) -> Void, ended: @escaping (CGPoint, CGRect?) -> Void) -> AnyObject?
     func texturePainter(vertex: String, fragment: String, images: [String]) -> TexturePainter?
@@ -67,12 +61,9 @@ public protocol HostProvider: AnyObject {
 
 public extension HostProvider {
     func beforeCommit(_ action: @escaping () -> Void) -> () -> Void { beforeCommit(order: 1_999_999, idle: false, action) }
-    func sizedLayer(_ layer: LoomHostLayer, resize: @escaping (CGSize) -> Void) -> LoomHostedLayer { LoomSizedLayer(layer, resize: resize) }
     func sizedLayer(_ content: LayerContent) -> LoomHostedLayer { LoomSizedLayer(content) }
-    func pointerPlugin(_ handler: PointerHandler) -> LoomViewPlugin { HandlerPlugin(handler) }
-    func pointerHandler(of view: LoomView) -> PointerHandler? { view.plugin(HandlerPlugin.self)?.handler }
-    func attach(_ accessory: AnyObject, to view: LoomView) { view.companions[ObjectIdentifier(HostProvider.self)] = accessory }
-    func accessory(of view: LoomView) -> AnyObject? { view.companions[ObjectIdentifier(HostProvider.self)] }
+    func attach(_ accessory: AnyObject, to view: any LoomPageView) { view.companions[ObjectIdentifier(HostProvider.self)] = accessory }
+    func accessory(of view: any LoomPageView) -> AnyObject? { view.companions[ObjectIdentifier(HostProvider.self)] }
     func clipsContent(_ host: LoomPlatformView) -> Bool { host.layer?.masksToBounds == true }
 
     func clip(_ host: LoomPlatformView, below edge: (top: CGFloat, cornerRadius: CGFloat)?) {
@@ -128,18 +119,6 @@ extension LoomHostLayer {
     var drawn: LoomPlatformLayer? { self as? LoomPlatformLayer }
 }
 
-private final class HandlerPlugin: LoomPagePressPlugin {
-    let handler: PointerHandler
-    let blocksScrollFastPath = false
-    init(_ handler: PointerHandler) { self.handler = handler }
-    func didRender(_ view: LoomView) { handler.didRender(view) }
-    func mouseDown(_ view: LoomView, at point: CGPoint, event: LoomInputEvent) -> Bool { event.platformEvent.map { handler.pressed(view, at: point, event: $0) } == true }
-    func mouseDragged(_ view: LoomView, at point: CGPoint) -> Bool { handler.mouseDragged(view, at: point) }
-    func mouseUp(_ view: LoomView, at point: CGPoint) -> Bool { handler.mouseUp(view, at: point) }
-    func windowChanged(_ view: LoomView) { handler.windowChanged(view) }
-    func detach(_ view: LoomView) { handler.detach(view) }
-}
-
 public protocol HostProviding: AnyObject {
     static func makeHosts() -> HostProvider
 }
@@ -162,9 +141,9 @@ public enum Hosts {
 #if os(macOS) && !LOOM_PORTABLE
 public func makeFloatingOverlay(frame: CGRect, title: String) -> FloatingOverlayWindow { Hosts.current.floatingOverlay(frame: frame, title: title) }
 
-public extension AssistantContextResolver {
-    static func resolve(in window: PlatformWindow, atWindowPoint point: CGPoint) -> AssistantDropTarget? {
-        (window as? LoomPlatformWindow).flatMap { resolve(in: $0, atWindowPoint: point) }
+public extension PlatformWindow {
+    func assistantTarget(at point: CGPoint) -> AssistantDropTarget? {
+        (self as? LoomPlatformWindow).flatMap { AssistantContextResolver.resolve(in: $0, atWindowPoint: point) }
     }
 }
 #endif

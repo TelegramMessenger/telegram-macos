@@ -449,7 +449,7 @@ final class SettingsRootLoom<Context: AccountContextProtocol>: InteractionConten
         }))
     }
 
-    private func videoLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
+    private func videoLayer(_ element: LoomMediaSlot) -> LoomHostedLayer? {
         let key = element.image.split(separator: ":", maxSplits: 2)
         guard key.count == 3, key[0] == "settingsRootVideo", let video = headerVideo,
               key[2] == video.resource.id.stringRepresentation else { return nil }
@@ -537,7 +537,7 @@ final class SettingsRootImages {
     }
 }
 
-private final class SettingsRootAvatarVideoLayer: LoomHostedLayer, LoomSlotLayer {
+private final class SettingsRootAvatarVideoLayer: LoomLayerProvider {
     private let player: MediaPlayer
     private let surface = MediaPlayerSurface(hidesUntilReady: true)
     private weak var host: PlatformHost?
@@ -556,7 +556,7 @@ private final class SettingsRootAvatarVideoLayer: LoomHostedLayer, LoomSlotLayer
 
     func attached(to host: LoomHost?) { self.host = host as? PlatformHost }
 
-    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) { surface.bounds = CGRect(origin: .zero, size: size) }
+    func update(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) { surface.bounds = CGRect(origin: .zero, size: size) }
 
     func seekToStart() { player.seek(timestamp: 0) }
 

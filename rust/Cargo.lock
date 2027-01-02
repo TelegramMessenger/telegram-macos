@@ -422,12 +422,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-audio-playback"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-avatar-video"
 version = "0.1.0"
 
 [[package]]
 name = "telegram-broadcast-timeline"
 version = "0.1.0"
+dependencies = [
+ "telegram-hls-playback",
+]
 
 [[package]]
 name = "telegram-call-parts"
@@ -668,6 +675,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "telegram-hls-playback"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-host-names"
 version = "0.1.0"
 dependencies = [
@@ -714,6 +725,7 @@ dependencies = [
 name = "telegram-installed-fonts"
 version = "0.1.0"
 dependencies = [
+ "open-type",
  "telegram-characters",
 ]
 
@@ -786,6 +798,9 @@ version = "0.1.0"
 [[package]]
 name = "telegram-lottie-request"
 version = "0.1.0"
+dependencies = [
+ "telegram-isolated-payload",
+]
 
 [[package]]
 name = "telegram-map-camera"
@@ -868,6 +883,7 @@ dependencies = [
  "loom-gltf",
  "loom-model-payload",
  "telegram-model-wireframe",
+ "telegram-zip-archive",
 ]
 
 [[package]]
@@ -1014,10 +1030,6 @@ name = "telegram-preview-ranges"
 version = "0.1.0"
 
 [[package]]
-name = "telegram-proxy-rules"
-version = "0.1.0"
-
-[[package]]
 name = "telegram-qr-placement"
 version = "0.1.0"
 dependencies = [
@@ -1069,27 +1081,34 @@ dependencies = [
  "loom-mini-app-rules",
  "loom-model-payload",
  "loom-motion",
+ "loom-render",
  "loom-runtime",
+ "loom-tools",
  "loom-wire-bytes",
  "movie-file",
  "open-type",
+ "path-raster",
  "portable-sound-queue",
  "telegram-agent-markup",
  "telegram-album-grid",
  "telegram-animation-catalog",
  "telegram-app-manifest",
  "telegram-assistant-motion",
+ "telegram-audio-playback",
  "telegram-avatar-video",
  "telegram-broadcast-timeline",
  "telegram-call-parts",
  "telegram-call-pixels",
+ "telegram-call-state",
  "telegram-canvas-editing",
  "telegram-canvas-strokes",
  "telegram-caption-offsets",
  "telegram-caption-wire",
+ "telegram-characters",
  "telegram-chart-columns",
  "telegram-chat-changes",
  "telegram-chat-position",
+ "telegram-chunk-playback",
  "telegram-compact-rows",
  "telegram-currency-format",
  "telegram-design-review",
@@ -1115,6 +1134,7 @@ dependencies = [
  "telegram-gift-background",
  "telegram-h264-units",
  "telegram-headless-pictures",
+ "telegram-hls-playback",
  "telegram-host-names",
  "telegram-html-preview",
  "telegram-html-widgets",
@@ -1133,6 +1153,7 @@ dependencies = [
  "telegram-localized-format",
  "telegram-lottie-chroma",
  "telegram-lottie-request",
+ "telegram-map-camera",
  "telegram-markdown-article",
  "telegram-media-checks",
  "telegram-media-mix",
@@ -1165,7 +1186,7 @@ dependencies = [
  "telegram-png-pixels",
  "telegram-png-writer",
  "telegram-poll-rules",
- "telegram-proxy-rules",
+ "telegram-preview-ranges",
  "telegram-qr-placement",
  "telegram-qr-reader",
  "telegram-qr-writer",
@@ -1183,7 +1204,7 @@ dependencies = [
  "telegram-source-diff",
  "telegram-speech-features",
  "telegram-speech-routing",
- "telegram-sticker-colors",
+ "telegram-sticker-helper",
  "telegram-sticker-outline",
  "telegram-storage-usage",
  "telegram-story-reveal",
@@ -1198,17 +1219,20 @@ dependencies = [
  "telegram-theme-filter",
  "telegram-tiff-pictures",
  "telegram-update-feed",
+ "telegram-video-message",
  "telegram-video-thumbnail",
  "telegram-video-trim",
  "telegram-voice-pcm",
+ "telegram-wallet-rules",
  "telegram-wav-pcm",
  "telegram-webp-writer",
+ "telegram-widget-engine-messages",
  "telegram-widget-render-wire",
+ "telegram-widget-wire",
  "telegram-windows-sound",
  "telegram-zip-archive",
  "update-delta",
  "video-captions",
- "xkb-rules",
 ]
 
 [[package]]
@@ -1289,6 +1313,17 @@ version = "0.1.0"
 [[package]]
 name = "telegram-sticker-frames"
 version = "0.1.0"
+
+[[package]]
+name = "telegram-sticker-helper"
+version = "0.1.0"
+dependencies = [
+ "telegram-document-records",
+ "telegram-frame-source",
+ "telegram-lottie-request",
+ "telegram-sticker-colors",
+ "tlottie",
+]
 
 [[package]]
 name = "telegram-sticker-outline"
@@ -1445,18 +1480,15 @@ name = "telegram-zip-archive"
 version = "0.1.0"
 
 [[package]]
+name = "tlottie"
+version = "1.0.6"
+
+[[package]]
 name = "update-delta"
 version = "0.1.0"
 
 [[package]]
 name = "video-captions"
-version = "0.1.0"
-dependencies = [
- "telegram-characters",
-]
-
-[[package]]
-name = "xkb-rules"
 version = "0.1.0"
 dependencies = [
  "telegram-characters",

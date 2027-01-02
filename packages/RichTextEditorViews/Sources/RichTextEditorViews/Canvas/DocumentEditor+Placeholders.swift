@@ -28,7 +28,7 @@ extension DocumentEditor {
                   let key = fields["key"]?.asString, let fallback = fields["fallback"]?.asString,
                   let x = fields["x"]?.asFiniteDouble, let y = fields["y"]?.asFiniteDouble else { return nil }
             self.style = style
-            text = editorLocalized(key, fallback)
+            text = RichTextEditorView.localize(key, fallback)
             origin = CGPoint(x: x, y: y)
         }
     }

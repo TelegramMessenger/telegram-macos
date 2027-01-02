@@ -321,17 +321,31 @@ test "the button follows a program that was ended elsewhere" {
     expect(bar.title == "Affiliate.Start")
 }
 
-test "a program whose save gets no answer gives the button back after 30 seconds" {
+test "a program save with no answer says so after 30 seconds and is not sent a second time" {
     scenario("noAnswer")
     handle("done")
     handle("applyConfirmed")
     expectCall("peers.setStarRefProgram", count: 1)
     advance(29999)
-    expect(saving && bar.loading == true)
+    expectCall("ui.info", count: 0)
     advance(1)
-    expect(!saving && bar.loading == false && bar.enabled == true)
+    expect(saving && bar.loading == true)
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
-    expectCall("ui.done", count: 0)
+    handle("done")
+    handle("applyConfirmed")
+    expectCall("peers.setStarRefProgram", count: 1)
+    advance(15000)
+    expect(!saving)
+    expectCall("peers.setStarRefProgram", count: 1)
+}
+
+test "a refusal after the connection message gives the save button back" {
+    scenario("noAnswerFails")
+    handle("done")
+    handle("applyConfirmed")
+    advance(45000)
+    expect(!saving && bar.loading == false && bar.enabled == true)
+    expectCall("ui.info", count: 2)
     handle("done")
     handle("applyConfirmed")
     expectCall("peers.setStarRefProgram", count: 2)

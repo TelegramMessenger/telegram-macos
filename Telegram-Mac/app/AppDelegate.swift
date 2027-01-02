@@ -1,3 +1,4 @@
+import AIAssistantUI
 import AppWiring
 import ImageDecodeXPC
 import FFMpegBinding
@@ -24,9 +25,7 @@ import ChatUI
 import ChatListUI
 import WalletContext
 import InputDataUI
-import HTMLBubbles
 import LocalAgent
-import LockdownDialogs
 import ChatHistoryModel
 
 import TelegramCallsCore
@@ -137,6 +136,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private(set) weak var currentContext: AccountContext?
+    private static let assistantMediaRegistration: Void = engineDeclareEncodable(AIAssistantMediaResource.self, f: AIAssistantMediaResource.init(decoder:))
 
     func applicationDidFinishLaunching(_ aNotification: Notification) {
         #if DEBUG
@@ -163,7 +163,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         ApiEnvironment.migrate()
         self.containerUrl = containerUrl.path
         setupLogger(containerPath: containerUrl.path)
-        language = AppLanguage(in: containerUrl) { UNUserNotifications.current?.registerCategories() }
+        language = AppLanguage(in: containerUrl) { SharedNotificationManager.notifications?.registerCategories() }
         if case let .newerFormat(recorded) = profileDataAccess(rootPath: containerUrl.path) {
             Logger.shared.log("ProfileFormat", "data format \(recorded) is newer than \(ProfileDataFormat.current); not opening it")
             refuseNewerProfile()
@@ -171,7 +171,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         }
         recoverFromCrashOnLaunchIfNeeded(containerPath: containerUrl.path)
         LaunchTimeline.mark("app.crashRecoveryChecked")
-        initializeSelectManager()
         startLottieCacheCleaner()
         updateDisplayColorSpace()
         services.observeScreens { [weak self] in LoomWindowScale.shared.refresh(); self?.updateDisplayColorSpace() }
@@ -202,7 +201,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         }
         AppHooks.installTexts()
         FFMpegGlobals.initializeGlobals()
-        telegramUIDeclareEncodables()
+        _ = Self.assistantMediaRegistration
         Platform.current.workspace.becomeDefaultApplication(toOpenURLsWithScheme: "tg")
         LaunchTimeline.mark("app.launchInterface")
         scheduleLaunchWindowReveal()
@@ -667,9 +666,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         services.observeAppearance(accountManager: accountManager, launchTheme: launchTheme, localization: localization, window: window)
         LaunchTimeline.mark("launchApp.themeApplied")
         let sharedContext = makeSharedContext(accountManager, encryptionParameters, appEncryption, rootPath)
-        let notificationsBindings = notificationBindings(sharedContext, window: window)
+        let navigate = notificationNavigation(sharedContext, window: window)
         let presence = AccountPresence(sharedContext.openAccounts, isLocked: { [unowned sharedContext] in sharedContext.lock.state.isLocked }, isSupport: { appDelegate?.supportAccountContextValue?.find($0) != nil })
-        let sharedNotificationManager = SharedNotificationManager(sharedContext, bindings: notificationsBindings, presence: presence)
+        let sharedNotificationManager = SharedNotificationManager(sharedContext, navigate: navigate, presence: presence)
         let sharedApplicationContext = SharedApplicationContext(sharedContext: sharedContext, notificationManager: sharedNotificationManager, presence: presence)
         self.sharedApplicationContextValue = sharedApplicationContext
         self.supportAccountContextValue = .init(applicationContext: sharedApplicationContext) { [weak self] in self?.updateActiveContexts() }
@@ -708,8 +707,8 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         return sharedContext
     }
 
-    private func notificationBindings(_ sharedContext: SharedAccountContext, window: Window) -> SharedNotificationBindings {
-        SharedNotificationBindings(navigate: { [weak self] id, action in
+    private func notificationNavigation(_ sharedContext: SharedAccountContext, window: Window) -> (AccountRecordId, LaunchNavigation) -> Void {
+        { [weak self] id, action in
             guard let self else { return }
             guard let context = self.accountContext(for: id) else {
                 sharedContext.switchToAccount(id: id, action: action)
@@ -720,7 +719,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             guard NotificationNavigation.perform(action, in: context) else { return }
             Platform.current.application.activate(ignoringOtherApps: true)
             context.window.deminiaturize(nil)
-        })
+        }
     }
 
     private func observePresence(_ application: SharedApplicationContext, window: Window) {
@@ -878,16 +877,10 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    func playSound(_ path: String) {
-        if let context = self.currentApplicationContext?.context {
-            SoundEffectPlay.play(engine: context.engine, path: path, volume: 0.7)
-        }
-    }
-
     @IBAction func checkForUpdates(_ sender: Any) {
         #if !APP_STORE
-            checkUpdates()
-            services.resetUpdater()
+        LoomScreens.present("settings.appupdate", environment: telegramLoomUI, for: window, native: ["modal": true])
+        services.resetUpdater()
         #endif
     }
 
@@ -927,12 +920,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         menu.insertItem(servicesItem, at: index)
         menu.insertItem(.separator(), at: index + 1)
         Platform.current.application.nativeServicesMenu = servicesMenu
-    }
-
-    @objc func checkUpdates() {
-        #if !APP_STORE
-        LoomScreens.present("settings.appupdate", environment: telegramLoomUI, for: window, native: ["modal": true])
-        #endif
     }
 
     private func setupLogger(containerPath: String) {
@@ -1011,25 +998,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             if let context = self.currentApplicationContext?.context {
                 pendingURL = nil
                 if TelegramLoomPlugins.existing(context)?.interface.openLink(url) == true { return }
-                if context.appConfiguration.getGeneralValue("dev", orElse: 0) == 1,
-                   let components = URLComponents(string: url), components.scheme == "tg", components.host == "voxelclash",
-                   let gameLink = components.queryItems?.first(where: { $0.name == "url" })?.value,
-                   let gameURL = URL(string: gameLink), gameURL.scheme == "https", gameURL.host == "voxel-clash-production.up.railway.app",
-                   let chat = HTMLDemoCatalog.chat("html-voxel-clash") {
-                    confirmLockdownCategory(for: context.window, category: .miniApps, scope: .extended, title: L.lockdown.confirmOpenGameTitle, information: gameLink, action: L.lockdown.confirmOpenGame, blockedInformation: L.lockdown.blockedMiniApps) { confirmed in
-                        guard confirmed else { return }
-                        let contents = HTMLDemoChatContents.reusing(chat: chat, accountPeerId: context.peerId, accountName: (context.myPeer as? TelegramUser)?.firstName ?? "You")
-                        contents.openGameLink(gameLink)
-                        contents.openExternalLink = { link in
-                            guard let url = URL(string: link), url.scheme == "https" else { return }
-                            confirmLockdownCategory(for: context.window, category: .links, scope: .extended, title: L.inApp.linksOpenLinkTitle, information: link, action: L.inApp.linksOpenLink, blockedInformation: L.lockdown.blockedLinks) { confirmed in
-                                if confirmed { Platform.current.workspace.open(url) }
-                            }
-                        }
-                        LoomScreens.open("chat.screen", context: context, state: ["peerId": .int(Int(context.peerId.toInt64()))], native: ["contents": contents], presentation: .push)
-                    }
-                    return
-                }
                 AppLinks.open(url, startsInteractively: receivedWhileLocked, in: context)
             } else if let authContext = self.authContextValue, AppLinks.openSignedOut(url, accountManager: authContext.sharedContext.accountManager) {
                 pendingURL = nil
@@ -1047,10 +1015,6 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         Analytics.shared.startSession()
         analyticsForegroundStart = Analytics.shared.now
         Analytics.shared.send(AnalyticsEvents.appForeground())
-    }
-
-    func applicationDidChangeScreenParameters(_ notification: Notification) {
-        updateDisplayColorSpace()
     }
 
     private func updateDisplayColorSpace() {

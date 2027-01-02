@@ -467,7 +467,7 @@ public final class EntertainmentPanel: LoomScreenLibrary, ChatEntertainmentPanel
         }
         screen.state["page"] = .int(selectedIndex)
         screen.media = { [weak self] element, _ in
-            let name = element.style.image
+            let name = element.image
             guard name.hasPrefix(Self.pagePrefix) else { return nil }
             return self?.page(named: String(name.dropFirst(Self.pagePrefix.count)))
         }

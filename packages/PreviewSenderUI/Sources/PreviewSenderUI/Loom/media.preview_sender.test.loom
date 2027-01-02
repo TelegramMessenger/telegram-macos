@@ -511,6 +511,14 @@ test "the preview caps tall photos and keeps sticker previews square" {
     expect(attachmentHeight(["maxHeight": 200, "sticker": true], 300, 260) == 300)
 }
 
+test "A blank attachment name never leaves the send preview unlabelled" {
+    expect(attachmentLabel(["fileName": "   "]) == "File")
+    expect(attachmentLabel(["music": true, "fileName": ""]) == "Music")
+    expect(attachmentLabel(["fileName": " Notes.txt "]) == " Notes.txt ")
+    expect(attachmentLabel(["voice": true, "fileName": "   "]) == "Voice Message")
+    expect(attachmentLabel(["fileName": ""]) == "File")
+}
+
 test "attachment labels distinguish playable media and fall back to file names" {
     expect(attachmentLabel(["image": true]) == "Photo")
     expect(attachmentLabel(["videoFile": true]) == "Video")
@@ -831,6 +839,48 @@ test "a chat where messages cost Stars isn't offered to send media later, a spoi
         "paidMessageStarsPerItem": 10, "spoilerAttachments": [["id": "photo", "spoiler": false]]])
     expect(sendMenuItems(true) == [["id": "silent", "title": "Send Without Sound", "icon": "menu_mute"], ["id": "spoiler", "title": "Send With Spoiler", "icon": "menu_send_spoiler"]])
     expect(dialogSendItems() == [["id": "silent", "title": "Send Without Sound", "icon": "menu_mute"]])
+}
+
+test "a lower unlock limit stops a paid album without changing its price" {
+    set(paidPostLimit: 500, session: [...session, "ready": true, "isPreparing": false, "mode": "media", "isChannel": true, "paidMediaAllowed": true, "hasPeer": true, "totalCount": 2, "mediaCount": 2, "isCollage": true, "payAmount": 500, "sendMode": "normal"])
+    handle("send", args: [false, "", nil, "button"])
+    set(paidPostLimit: 300)
+    handle("sendResult", args: ["ready", ""])
+    handle("sendResult", args: ["ready", ""])
+    expectCall("messages.sendAttachments", count: 0)
+    expectCall("ui.info", count: 1)
+    expect(session.payAmount == 500 && pendingSend == nil && !sent)
+    set(session: [...session, "payAmount": 300])
+    handle("send", args: [false, "", nil, "button"])
+    handle("sendReady")
+    expectCall("messages.sendAttachments", args: ["sendResult", false, "", nil, "button"], count: 1)
+}
+
+test "a new message price stops a scheduled attachment before the date picker" {
+    set(session: ["ready": true, "mode": "media", "totalCount": 1, "mediaCount": 1, "hasPeer": true, "historyOrThread": true, "sendMode": "normal", "isNormalState": true, "paidMessageStarsPerItem": 0, "rows": []])
+    handle("sendMenuPicked", args: ["schedule"])
+    expectCall("messages.prepareAttachments", count: 1)
+    set(session: [...session, "paidMessageStarsPerItem": 10])
+    handle("sendResult", args: ["ready", ""])
+    handle("sendResult", args: ["ready", ""])
+    expectCall("messages.sendAttachments", count: 0)
+    expectCall("ui.shake", args: ["sendButton"], count: 1)
+    expect(pendingSend == nil && !sent)
+    handle("sendMenuPicked", args: ["silent"])
+    handle("sendReady")
+    expectCall("messages.sendAttachments", args: ["sendResult", true, "", nil, "sendMenu"], count: 1)
+}
+
+test "Send When Online is not sent now or later if a price arrives" {
+    set(session: ["ready": true, "mode": "media", "totalCount": 1, "mediaCount": 1, "hasPeer": true, "historyOrThread": true, "canScheduleWhenOnline": true, "sendMode": "normal", "isNormalState": true, "rows": []])
+    handle("sendMenuPicked", args: ["online"])
+    set(session: [...session, "paidMessageStarsPerItem": 10])
+    handle("sendReady")
+    expectCall("messages.sendAttachments", count: 0)
+    set(session: [...session, "paidMessageStarsPerItem": 0])
+    handle("sendMenuPicked", args: ["online"])
+    handle("sendReady")
+    expectCall("messages.sendAttachments", args: ["sendResult", false, "online", nil, "sendMenu"], count: 1)
 }
 
 test "the badge of a message effect has a name for a screen reader" {

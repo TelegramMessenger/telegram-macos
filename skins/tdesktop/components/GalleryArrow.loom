@@ -1,0 +1,9 @@
+component GalleryArrow(forward, near = false, animated = false, bar = 0, fade = 0) {
+    ZStack {
+        ZStack {
+            Path("M1 1l7 7-7 7").border("#00000033", 4).lineCap("round").lineJoin("round").frame(width: 9, height: 16)
+            Path("M1 1l7 7-7 7").border("#ffffff", 2).lineCap("round").lineJoin("round").frame(width: 9, height: 16).opacity(near ? 1 : 0.9)
+        }.scale(x: forward ? 1 : -1, y: 1).frame(width: 36, height: 36).background(near ? "#0000003C" : "#00000000").cornerRadius(18)
+            .animation(duration: 0.15, curve: "linear")
+    }.frame(width: 90).fillHeight().opacity(bar).animation(duration: fade, curve: "easeInOut")
+}

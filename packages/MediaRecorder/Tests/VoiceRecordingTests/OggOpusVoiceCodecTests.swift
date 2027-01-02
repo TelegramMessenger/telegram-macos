@@ -16,7 +16,7 @@ final class OggOpusVoiceCodecTests: VoiceRecordingTestCase {
 
     private func contents(_ name: String) -> Data? { FileManager.default.contents(atPath: path(name)) }
 
-    private func recording(_ count: Int, _ name: String = "voice") throws -> (VoiceFile, VoiceEncoder) {
+    private func recording(_ count: Int, _ name: String = "voice") throws -> (VoiceFile, OggOpusVoiceEncoder) {
         let file = VoiceFile(path: path(name)), encoder = try XCTUnwrap(ogg.encoder(into: file))
         XCTAssertTrue(encoder.write(bytes(ramp(count))))
         return (file, encoder)
@@ -42,24 +42,6 @@ final class OggOpusVoiceCodecTests: VoiceRecordingTestCase {
         }
     }
 
-    func testPacketsAreSplitBetweenPagesAndEmptyOrRoundOnesAreKept() throws {
-        var pages = OggPageWriter(serial: 9), data: [UInt8] = []
-        let packets = [0, 1, 254, 255, 256, 510, 70000, 3].map { [UInt8](repeating: UInt8($0 % 251), count: $0) }
-        for (index, packet) in packets.enumerated() { pages.add(packet, position: Int64(index), isLast: index == 7) }
-        var flags: [UInt8] = [], positions: [Int64] = []
-        while !pages.isEmpty {
-            let page = pages.nextPage()
-            flags.append(page[5])
-            positions.append(pages.position)
-            data += page
-        }
-        XCTAssertEqual(flags, [2, 5])
-        XCTAssertEqual(positions, [5, 7])
-        let read = try XCTUnwrap(OggPackets(data))
-        XCTAssertEqual(read.packets, packets)
-        XCTAssertEqual(read.end, 7)
-    }
-
     func testADamagedFileIsRefused() throws {
         let (file, encoder) = try recording(3000)
         XCTAssertTrue(encoder.finish())
@@ -67,21 +49,10 @@ final class OggOpusVoiceCodecTests: VoiceRecordingTestCase {
         for index in stride(from: 0, to: whole.count, by: 97) {
             var damaged = whole
             damaged[index] ^= 0x10
-            XCTAssertNil(OggPackets(damaged), "\(index)")
+            XCTAssertNil(samples(Data(damaged)), "\(index)")
         }
         for count in [1, 26, 30, 46, 48, 700, whole.count - 1] { XCTAssertNil(samples(Data(whole.prefix(count))), "\(count)") }
         XCTAssertNil(samples(Data(whole + whole)))
-    }
-
-    func testALengthBelowZeroIsAnEmptyRecording() throws {
-        let packets = try XCTUnwrap(OggPackets([UInt8](try recording(0).0.data))).packets
-        for end in [Int64.min, -2, 100] {
-            var pages = OggPageWriter(serial: 1), data = Data()
-            for packet in packets { pages.add(packet, position: 0) }
-            pages.add([UInt8](repeating: 0, count: 1920), position: end, isLast: true)
-            while !pages.isEmpty { data += pages.nextPage() }
-            XCTAssertEqual(samples(data), [])
-        }
     }
 
     func testAPausedRecordingCanBePlayedAndContinued() throws {

@@ -34,8 +34,8 @@ final class DocumentReplayTests: DrawnEditorTestCase {
     }
 
     private func scroll(_ canvas: DocumentCanvasSession, to offset: CGFloat) throws {
-        let view = try XCTUnwrap(shownView(in: testWindow(of: canvas.view)) as? LoomView)
-        view.scroll(try XCTUnwrap(view.element(withId: "editor-scroll")), toOffset: offset, animated: false)
+        let view = try XCTUnwrap(shownView(in: testWindow(of: canvas.view)) as? any LoomPageView)
+        XCTAssertNotNil(view.pageRect(id: "editor-scroll")); view.scrollPage(to: offset, animated: false)
     }
 
     private func systemBlue(_ dark: Bool) -> PlatformColor { Platform.current.application.systemColor(.blue, appearance: dark ? .dark : .light) }
@@ -185,7 +185,7 @@ final class DocumentReplayTests: DrawnEditorTestCase {
 
     func testTheTextIsPaintedWhereASurroundingScreenScrollsTo() throws {
         let (canvas, editor) = try editor((0 ..< 60).map { .core(para("p\($0)", "Line \($0)")) }, dark: false, height: 200), height = Double(editor.contentHeight)
-        let outer = LoomView(document: RichEditorLoom.requiredDocument("rich.editor.viewport"), frame: editor.view.frame, media: { _, _ in ViewportControl(editor.view) }, trust: .app)
+        let outer = LoomPlatformView.openPage(document: RichEditorLoom.requiredDocument("rich.editor.viewport"), frame: editor.view.frame, media: { _, _ in ViewportControl(editor.view) }, trust: .app)
         editor.isScrollEnabled = false
         show(outer, in: testWindow(of: editor.view))
         outer.runtime.handle("layoutViewport", [.double(420), .double(200), .double(height), .bool(true), .bool(false), .double(0)])
@@ -259,7 +259,7 @@ final class DocumentReplayTests: DrawnEditorTestCase {
         try bothThemes { dark in
             let canvas = try editor([.core(para("a", "Above"))], dark: dark).0
             canvas.mediaGroupMosaic = { ids, width in ids.indices.map { CGRect(x: CGFloat($0) * width / 2, y: 0, width: width / 2, height: 80) } }
-            canvas.mediaGroupTileProvider = hostedTiles { _, _, size in TestHostView(frame: CGRect(origin: .zero, size: size)) }
+            canvas.mediaGroupTileProvider = { _, _, size in TestHostView(frame: CGRect(origin: .zero, size: size)) }
             canvas.mediaControlsProvider = hostedControls { _ in LeadingControls() }
             canvas.setModelBlocks([.core(para("a", "Above")), .mediaGroup(MediaGroupBlock(id: BlockID("g"), kind: .collage, mediaIDs: ["a", "b"]))], width: 420)
             layout(canvas)

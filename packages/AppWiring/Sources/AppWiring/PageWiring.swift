@@ -1,6 +1,5 @@
 import CallsUI
 import ChannelSettingsUI
-import ChatCore
 import ChatExportUI
 import ChatHistoryModel
 import ChatUI
@@ -10,7 +9,7 @@ import FeatureScreensUI
 import Foundation
 import FoundationUtils
 import GalleryUI
-import GroupCallScreenUI
+import ImageCanvasUI
 import InAppSettings
 import InputDataUI
 import InstantPageUI
@@ -21,7 +20,6 @@ import LoomTelegramAPI
 import LottiePlayer
 import PeerModerationUI
 import PlatformServices
-import PollResultsUI
 import PremiumUI
 import PreviewSenderUI
 import SettingsUI
@@ -73,21 +71,19 @@ public extension AppHooks {
         AppActions.register(.featureAnimatedEmojies) { context, codes in (context as? any AppAccountContext)?.diceCache.animatedEmojies(for: codes) ?? .single([:]) }
         CallsLoomScreens.register()
         installStars()
-        installSelectColors()
         InactiveChannelsAppActions.install()
         ReportAppActions.install()
         CommunityLoomScreens.register()
         PreviewSenderChatHooks.install(previewSenderChatHooks())
         PreviewSenderImageEditorHooks.install(previewSenderEditorHooks())
         installPreviewSenderAppActions()
-        PollResultsHooks.agentRewrite = { ChatAgentHooks.transformInAccount?($0, $1, .poll, $2) }
-        PollResultsHooks.agentGlow = { host, rect, radius in
+        PollScreen.agentGlow = { host, rect, radius in
             let glow = InputDataUIHooks.loomEnvironment(theme).flatMap { ChatAgentGlow(host: host, rect: rect, cornerRadius: radius, environment: $0) }
             return { glow?.finish() }
         }
         connectStories()
         StoriesLoomScreens.register()
-        installImageCanvasActions()
+        AppActions.register(.imageCanvasMakeStickerPicker) { context, _ in ImageCanvasStickerPickerImpl(context: context) }
         register(.qrStudioMakeEmojiPicker, or: nil) { context, input in
             guard let picker = AppEmojiPicker(context, mode: .emoji, presentation: input.0, glass: true, staticEmojiFilter: input.1, sendEmoji: { emoji, _ in input.2(nil, emoji) }, sendAnimatedEmoji: { sticker, _, _, _, _ in input.2(sticker.file._parse(), nil) }) else {
                 return nil

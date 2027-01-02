@@ -2,13 +2,15 @@ import "./gallery.geometry.loom"
 
 state decision = nil
 
+func edge() = viewerArrowReach
+
 func contentClick(x, width, prev, next, selectedText) =
-    x > width - 80 && next ? "next" :
-    x < 80 && prev ? "prev" :
+    x > width - edge() && next ? "next" :
+    x < edge() && prev ? "prev" :
     selectedText ? "ignore" : "dismiss"
 
 func pageClick(x, width, selectedText, control, recognition, pip) =
-    !(x > 80 && x < width - 80) ? "edge" :
+    !(x > edge() && x < width - edge()) ? "edge" :
     selectedText ? "clearSelection" :
     (control && !recognition) || pip ? "ignore" : "dismiss"
 

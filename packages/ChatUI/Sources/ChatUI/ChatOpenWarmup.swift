@@ -14,7 +14,7 @@ public enum ChatOpenWarmup {
     private static var started = false
     private static var retained: AnyObject?
 
-    private static let inputParts = [ChatInputDocumentKinds.recordingPanelID, "chat.input.iconbutton", "chat.input.accessory"]
+    private static let inputParts = [ChatInputDocumentKinds.recordingPanelID]
     private static let icons: [[TelegramIconsTheme.Key]] = [
         [.chat_header_back, .chat_header_search], [.chat_header_actions, .chat_header_done], [.chat_header_call, .chat_header_voice_call],
         [.chat_header_translate, .chat_header_translate_actions], [.chat_header_bot_settings, .chat_header_dismiss],

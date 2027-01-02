@@ -1,6 +1,6 @@
 use crate::parts::{share, threads_for};
 use crate::stream::{Writer, codes, frame, header, ordered, quantization, segment};
-use crate::tables::{AC_C, AC_Y, DC_C, DC_Y, ZIGZAG, ZIGZAG_INDEX};
+use crate::tables::{AC_C, AC_Y, DC_C, DC_Y, ZIGZAG};
 use std::array;
 use std::ops::Range;
 use std::sync::LazyLock;
@@ -83,6 +83,66 @@ pub fn encode_on(
     Some(file)
 }
 
+const ROUND_MAGIC: f32 = 12_582_912.0;
+const ROUND_MAGIC_BITS: i32 = 0x4b40_0000;
+
+#[inline(always)]
+fn ycbcr(pixel: [u8; 4]) -> [f32; 3] {
+    let (r, g, b) = if pixel[3] == 255 {
+        (f32::from(pixel[0]), f32::from(pixel[1]), f32::from(pixel[2]))
+    } else {
+        let word = u32::from_le_bytes(pixel);
+        let a = word >> 24;
+        let get = |shift: u32| (255 - a.saturating_sub((word >> shift) & 255)) as f32;
+        (get(0), get(8), get(16))
+    };
+    let luma = 0.299 * r + 0.587 * g + 0.114 * b;
+    [luma - 128., (b - luma) / 1.772, (r - luma) / 1.402]
+}
+
+#[inline(always)]
+fn load_block(pixels: &[[u8; 4]], w: usize, h: usize, top: usize, left: usize) -> [[[f32; 8]; 8]; 3] {
+    let mut planes = [[[0f32; 8]; 8]; 3];
+    for y in 0..8 {
+        let start = (top + y).min(h - 1) * w;
+        let [mut r, mut g, mut b] = [[0f32; 8]; 3];
+        if left + 8 <= w {
+            let row = &pixels[start + left..start + left + 8];
+            let alpha = row.iter().fold(255u8, |acc, p| acc & p[3]);
+            if alpha == 255 {
+                for x in 0..8 {
+                    r[x] = f32::from(row[x][0]);
+                    g[x] = f32::from(row[x][1]);
+                    b[x] = f32::from(row[x][2]);
+                }
+            } else {
+                for x in 0..8 {
+                    let word = u32::from_le_bytes(row[x]);
+                    let a = word >> 24;
+                    r[x] = (255 - a.saturating_sub(word & 255)) as f32;
+                    g[x] = (255 - a.saturating_sub((word >> 8) & 255)) as f32;
+                    b[x] = (255 - a.saturating_sub((word >> 16) & 255)) as f32;
+                }
+            }
+        } else {
+            for x in 0..8 {
+                let word = u32::from_le_bytes(pixels[start + (x + left).min(w - 1)]);
+                let a = word >> 24;
+                r[x] = (255 - a.saturating_sub(word & 255)) as f32;
+                g[x] = (255 - a.saturating_sub((word >> 8) & 255)) as f32;
+                b[x] = (255 - a.saturating_sub((word >> 16) & 255)) as f32;
+            }
+        }
+        for x in 0..8 {
+            let luma = 0.299 * r[x] + 0.587 * g[x] + 0.114 * b[x];
+            planes[0][y][x] = luma - 128.;
+            planes[1][y][x] = (b[x] - luma) / 1.772;
+            planes[2][y][x] = (r[x] - luma) / 1.402;
+        }
+    }
+    planes
+}
+
 fn strips(
     pixels: &[[u8; 4]],
     w: usize,
@@ -93,66 +153,49 @@ fn strips(
     file: &mut Vec<u8>,
 ) {
     let mut previous = [0; 3];
-    let mut strip = array::from_fn::<_, 3, _>(|_| vec![0f32; w * 8]);
     for top in (lines.start.saturating_sub(8)..lines.end).step_by(8) {
         let above = top < lines.start;
-        for y in 0..8 {
-            let start = (top + y).min(h - 1) * w;
-            let [yr, cb, cr] = strip.each_mut().map(|row| &mut row[y * w..(y + 1) * w]);
-            for (i, &pixel) in pixels[start..start + w].iter().enumerate() {
-                let word = u32::from_le_bytes(pixel);
-                let a = word >> 24;
-                let get = |shift: u32| (255 - a.saturating_sub((word >> shift) & 255)) as f32;
-                let (r, g, b) = (get(0), get(8), get(16));
-                let luma = 0.299 * r + 0.587 * g + 0.114 * b;
-                yr[i] = luma - 128.;
-                cb[i] = (b - luma) / 1.772;
-                cr[i] = (r - luma) / 1.402;
-            }
-        }
         let first = if above { (w - 1) / 8 * 8 } else { 0 };
         for left in (first..w).step_by(8) {
+            let sample = pixels[top * w + left];
             let flat = left + 8 <= w
                 && (0..8).all(|y| {
                     let pos = (top + y).min(h - 1) * w + left;
-                    pixels[pos..pos + 8].iter().all(|p| *p == pixels[top * w + left])
+                    pixels[pos..pos + 8].iter().all(|&p| p == sample)
                 });
+            let (flat_values, planes) = if flat {
+                (ycbcr(sample), [[[0f32; 8]; 8]; 3])
+            } else {
+                ([0f32; 3], load_block(pixels, w, h, top, left))
+            };
             for channel in 0..3 {
                 let kind = channel.min(1);
                 let mut levels = [0i32; 64];
                 let mut mask = 0u64;
                 if flat {
-                    let pair = strip[channel][left] * 2.;
+                    let pair = flat_values[channel] * 2.;
                     let row = pair + pair + pair + pair;
                     let twice = row + row;
                     levels[0] = ((twice + twice + twice + twice) * scales[kind][0]).round() as i32;
                 } else {
-                    let plane = &strip[channel];
-                    let input = if left + 8 <= w {
-                        array::from_fn(|y| {
-                            let start = y * w + left;
-                            let mut row = [0.; 8];
-                            row.copy_from_slice(&plane[start..start + 8]);
-                            row
-                        })
-                    } else {
-                        array::from_fn(|y| array::from_fn(|x| plane[y * w + (x + left).min(w - 1)]))
-                    };
-                    let values = transform(transform(input));
-                    let mut found = [0u16; 8];
-                    for (y, row) in values.iter().enumerate() {
-                        for (x, &value) in row.iter().enumerate() {
-                            let index = y * 8 + x;
-                            let level = round_coefficient(value * scales[kind][index]);
-                            levels[index] = level;
-                            found[x] |= u16::from(level != 0) << y;
-                        }
+                    let values = transform(transpose(transform(transpose(planes[channel]))));
+                    for (out, (&val, &s)) in levels.iter_mut().zip(values.as_flattened().iter().zip(&scales[kind])) {
+                        *out = round_coefficient(val * s);
                     }
-                    let mut pending = u64::from_le_bytes(found.map(|v| v as u8)) & !1;
-                    while pending != 0 {
-                        mask |= 1u64 << ZIGZAG_INDEX[pending.trailing_zeros() as usize];
-                        pending &= pending - 1;
+                    let mut i = 0;
+                    while i < 64 {
+                        let bits = u64::from(levels[ZIGZAG[i]] != 0)
+                            | (u64::from(levels[ZIGZAG[i + 1]] != 0) << 1)
+                            | (u64::from(levels[ZIGZAG[i + 2]] != 0) << 2)
+                            | (u64::from(levels[ZIGZAG[i + 3]] != 0) << 3)
+                            | (u64::from(levels[ZIGZAG[i + 4]] != 0) << 4)
+                            | (u64::from(levels[ZIGZAG[i + 5]] != 0) << 5)
+                            | (u64::from(levels[ZIGZAG[i + 6]] != 0) << 6)
+                            | (u64::from(levels[ZIGZAG[i + 7]] != 0) << 7);
+                        mask |= bits << i;
+                        i += 8;
                     }
+                    mask &= !1;
                 }
                 let difference = levels[0] - previous[channel];
                 previous[channel] = levels[0];
@@ -183,7 +226,13 @@ fn strips(
 
 #[inline(always)]
 fn round_coefficient(value: f32) -> i32 {
-    (value + 0.5f32.next_down().copysign(value)) as i32
+    let magnitude = value.abs();
+    let rounded = magnitude + ROUND_MAGIC;
+    let integer = rounded - ROUND_MAGIC;
+    let whole = (rounded.to_bits() as i32).wrapping_sub(ROUND_MAGIC_BITS);
+    let adjusted = whole + i32::from(magnitude - integer >= 0.5);
+    let sign = (value.to_bits() as i32) >> 31;
+    (adjusted ^ sign).wrapping_sub(sign)
 }
 
 fn scales(table: [u8; 64]) -> [f32; 64] {
@@ -192,9 +241,22 @@ fn scales(table: [u8; 64]) -> [f32; 64] {
 }
 
 #[inline(always)]
-fn transform(input: [[f32; 8]; 8]) -> [[f32; 8]; 8] {
+fn transpose(input: [[f32; 8]; 8]) -> [[f32; 8]; 8] {
     let mut output = [[0.; 8]; 8];
-    for (i, [a, b, c, d, e, f, g, h]) in input.into_iter().enumerate() {
+    for y in 0..8 {
+        for x in 0..8 {
+            output[x][y] = input[y][x];
+        }
+    }
+    output
+}
+
+#[inline(always)]
+fn transform(input: [[f32; 8]; 8]) -> [[f32; 8]; 8] {
+    let [r0, r1, r2, r3, r4, r5, r6, r7] = input;
+    let mut output = [[0.; 8]; 8];
+    for i in 0..8 {
+        let (a, b, c, d, e, f, g, h) = (r0[i], r1[i], r2[i], r3[i], r4[i], r5[i], r6[i], r7[i]);
         let (p0, p1, p2, p3) = (a + h, b + g, c + f, d + e);
         let (m0, m1, m2, m3) = (a - h, b - g, c - f, d - e);
         let even = (p0 - p3 + p1 - p2) * std::f32::consts::FRAC_1_SQRT_2;
@@ -225,7 +287,7 @@ fn put(writer: &mut Writer, file: &mut Vec<u8>, codes: &[u32; 256], zeros: usize
 
 #[cfg(test)]
 mod tests {
-    use super::round_coefficient;
+    use super::{encode_on, load_block, round_coefficient, transform, transpose, ycbcr};
 
     #[test]
     fn jpeg_rounding_at_half_steps() {
@@ -235,5 +297,90 @@ mod tests {
                 assert_eq!(round_coefficient(value), value.round() as i32);
             }
         }
+    }
+
+    #[test]
+    fn fast_paths_match_scalar_reference() {
+        for i in -32768..=32768 {
+            let half = i as f32 + 0.5;
+            for value in [i as f32, half.next_down(), half, half.next_up()] {
+                let reference = (value + 0.5f32.next_down().copysign(value)) as i32;
+                assert_eq!(round_coefficient(value), reference);
+            }
+        }
+        assert_eq!(round_coefficient(-0.0), 0);
+        assert_eq!(round_coefficient(0.0), 0);
+
+        let mut seed = 1u64;
+        let mut next = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 33) as u32
+        };
+        for _ in 0..10_000 {
+            let value = (next() as f32 / u32::MAX as f32 * 60_000.0) - 30_000.0;
+            let reference = (value + 0.5f32.next_down().copysign(value)) as i32;
+            assert_eq!(round_coefficient(value), reference);
+        }
+
+        let (w, h) = (11, 10);
+        let pixels: Vec<[u8; 4]> = (0..w * h)
+            .map(|idx| {
+                let a = if idx < w * 4 { 255 } else { (next() % 256) as u8 };
+                let r = (next() % (u32::from(a) + 1)) as u8;
+                let g = (next() % (u32::from(a) + 1)) as u8;
+                let b = (next() % (u32::from(a) + 1)) as u8;
+                [r, g, b, a]
+            })
+            .collect();
+        for (top, left) in [(0, 0), (0, 8), (8, 0), (8, 8)] {
+            let planes = load_block(&pixels, w, h, top, left);
+            for y in 0..8 {
+                let sy = (top + y).min(h - 1);
+                for x in 0..8 {
+                    let sx = (left + x).min(w - 1);
+                    let expected = ycbcr(pixels[sy * w + sx]);
+                    for ch in 0..3 {
+                        assert_eq!(planes[ch][y][x].to_bits(), expected[ch].to_bits());
+                    }
+                }
+            }
+        }
+
+        let scalar_pass = |input: [[f32; 8]; 8]| {
+            let mut output = [[0.; 8]; 8];
+            for (i, [a, b, c, d, e, f, g, h]) in input.into_iter().enumerate() {
+                let (p0, p1, p2, p3) = (a + h, b + g, c + f, d + e);
+                let (m0, m1, m2, m3) = (a - h, b - g, c - f, d - e);
+                let even = (p0 - p3 + p1 - p2) * std::f32::consts::FRAC_1_SQRT_2;
+                let p = m3 + c - f;
+                let q = (m2 + b - g) * std::f32::consts::FRAC_1_SQRT_2;
+                let r = m1 + a - h;
+                let shared = (p - r) * 0.38268343;
+                let low = r * 1.306_562_9 + shared;
+                let high = p * 0.541_196_1 + shared;
+                output[0][i] = p0 + p3 + p1 + p2;
+                output[4][i] = p0 + p3 - p1 - p2;
+                output[2][i] = p0 - p3 + even;
+                output[6][i] = p0 - p3 - even;
+                output[1][i] = m0 + q + low;
+                output[7][i] = m0 + q - low;
+                output[3][i] = m0 - q - high;
+                output[5][i] = m0 - q + high;
+            }
+            output
+        };
+        let input = load_block(&pixels, w, h, 0, 0)[0];
+        let actual = transform(transpose(transform(transpose(input))));
+        let expected = scalar_pass(scalar_pass(input));
+        for y in 0..8 {
+            for x in 0..8 {
+                assert_eq!(actual[y][x].to_bits(), expected[y][x].to_bits());
+            }
+        }
+
+        let solid_alpha = [40u8, 80, 120, 160].repeat(16 * 16);
+        let solid_opaque = [180u8, 200, 220, 255].repeat(16 * 16);
+        assert!(encode_on(16, 16, &solid_alpha, 0.9, None, 1).is_some());
+        assert!(encode_on(16, 16, &solid_opaque, 0.9, None, 1).is_some());
     }
 }

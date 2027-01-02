@@ -1,6 +1,5 @@
 import XCTest
 import Foundation
-import HLSPlayback
 import MediaDecodeXPC
 import MediaDecodeServer
 
@@ -32,7 +31,7 @@ final class ChatHLSFragmentTimingTests: XCTestCase {
         for name in ["fragment", "fragment720", "fragment-videoedit", "fragment-edit"] {
             let url = fixture(name)
             let data = try Data(contentsOf: url)
-            XCTAssertNotNil(HLSFragmentTiming.parse(data), name)
+            XCTAssertNotNil(MediaDecodeTimingProbe.values(ofFragment: data, size: Int64(data.count)), name)
             let expected = try timing(url, fragment: false)
             let actual = try timing(url)
             assertTrack(actual.audio, expected.audio, name + " audio")
@@ -44,7 +43,7 @@ final class ChatHLSFragmentTimingTests: XCTestCase {
     func testNativePartTimingFallsBackForAnOrdinaryMP4() throws {
         let url = repositoryRoot.appendingPathComponent("tools/tests/video-playback/fixtures/h264.mp4")
         let data = try Data(contentsOf: url)
-        XCTAssertNil(HLSFragmentTiming.parse(data))
+        XCTAssertNil(MediaDecodeTimingProbe.values(ofFragment: data, size: Int64(data.count)))
         let expected = try timing(url, fragment: false)
         XCTAssertNotNil(expected.audio)
         XCTAssertNotNil(expected.video)

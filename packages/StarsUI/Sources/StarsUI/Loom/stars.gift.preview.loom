@@ -492,6 +492,7 @@ on primary() {
     if !live.loading && starFunds.available && !sending && !buyingPremium {
         if canComment(live) && utf16(messageText) > messageLimit(live) {
             ui.shake("message")
+            ui.focus("message")
         } else if live.kind == "starGift" {
             let wish = outgoingWish()
             if live.isAuction {
@@ -565,6 +566,11 @@ on auctionBidOpened(opened) {
 on confirmPremStars() {
     if sending && canClose { ui.info(l10n("Monetization.Transaction.Pending")); return }
     if !sending && !buyingPremium {
+        if utf16(messageText) > messageLimit(live) {
+            ui.shake("message")
+            ui.focus("message")
+            return
+        }
         pendingWish = messageText
         sending = true
         canClose = false

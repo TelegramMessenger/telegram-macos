@@ -153,7 +153,7 @@ test "placeholder thumbnails play music or select the message" {
             ["id": "song", "kind": "music", "thumb": "", "fileName": "Song"]
         ]
     ])
-    tap("thumb_song")
+    tap(trackIsRow(data.rows[0]) ? "song" : "thumb_song")
     expectCall("media.playOrPause", args: ["song"], count: 1)
     set(data: [
         "thumbFill": "background", "selecting": true, "rows": [
@@ -164,16 +164,26 @@ test "placeholder thumbnails play music or select the message" {
     expectCall("ui.publish", args: [["action": "messageAction", "id": "site", "choice": "select"]], count: 1)
 }
 
+test "Shared files keep a title when the file name is blank" {
+    set(data: ["mode": "history", "kind": "file", "ready": true, "loading": false, "rows": [
+        ["id": "blank", "kind": "file", "title": "   ", "postedAt": 1704067200, "bytes": 1536, "thumb": "", "status": ""],
+        ["id": "named", "kind": "file", "title": "Plan B.pdf", "postedAt": 1704067200, "bytes": 1536, "thumb": "", "status": ""]
+    ]])
+    expect(element("name_blank").text == "Unknown")
+    expect(element("name_named").text == "Plan B.pdf")
+    expect(formattedRow(["kind": "file", "title": "", "postedAt": 1704067200]) == formattedRow(["kind": "file", "postedAt": 1704067200]))
+}
+
 test "the file caption uses the local day after subtracting the clock offset" {
     set(data: ["timeDifference": 1.5, "decimalSeparator": ",", "rows": [
         ["id": "doc", "kind": "file", "title": "Plan", "postedAt": 1704067201 - dateParts(1704067200).tzOffset, "bytes": 1536, "thumb": "", "status": ""]
     ]])
     expect(formattedRow(data.rows[0]).subtitle == "1,5 KB • " + formatDate(1704067199, "medium", nil, "UTC"))
-    expect(element("doc").text == "Plan " + formattedRow(data.rows[0]).subtitle)
+    expect(endsWith(element("doc").text, fileDateAlone() ? "Plan 1,5 KB " + formatDate(1704067199, "medium", nil, "UTC") : "Plan " + formattedRow(data.rows[0]).subtitle))
     set(data: [...data, "timeDifference": 0, "decimalSeparator": "."])
-    expect(element("doc").text == "Plan 1.5 KB • " + formatDate(1704067200, "medium", nil, "UTC"))
+    expect(endsWith(element("doc").text, "Plan 1.5 KB " + (fileDateAlone() ? "" : "• ") + formatDate(1704067200, "medium", nil, "UTC")))
     set(data: [...data, "rows": [[...data.rows[0], "status": "local", "complete": true, "fileProtected": false]]])
-    expect(element("finder_doc").exists)
+    expect(element("finder_doc").exists != fileDateAlone())
     expect(formattedRow(data.rows[0]).subtitle == "1.5 KB • " + formatDate(1704067200, "medium", nil, "UTC"))
     expect(formattedRow(["kind": "file", "postedAt": 1704067200]).subtitle == "0 B • " + formatDate(1704067200, "medium"))
 }
@@ -183,8 +193,8 @@ test "music uses a padded duration with the performer or a rounded size without 
         ["id": "song", "kind": "music", "title": "Track", "performer": "Artist", "duration": 65.9, "size": 1536, "thumb": ""],
         ["id": "recording", "kind": "music", "fileName": "live.mp3", "performer": "", "duration": 90, "size": 1536, "thumb": ""]
     ]])
-    expect(element("song").text == "Track 01:05 • Artist")
-    expect(element("recording").text == "live.mp3 1.5 KB")
+    expect(element("song").text == (trackIsRow(data.rows[0]) ? "Artist – Track 01:05" : "Track 01:05 • Artist"))
+    expect(element("recording").text == (trackIsRow(data.rows[1]) ? "live.mp3 01:30" : "live.mp3 1.5 KB"))
     expect(formattedRow(["kind": "music", "title": "Track", "performer": "Artist", "size": 1536]).subtitle == "Artist")
     expect(formattedRow(["kind": "music", "title": "Track", "performer": "Artist", "duration": 3602]).subtitle == "1:00:02 • Artist")
     expect(formattedRow(["kind": "music", "title": "Track", "performer": "Artist", "duration": 0]).subtitle == "00:00 • Artist")
@@ -199,7 +209,7 @@ test "music keeps the title and performer independently" {
         ["id": "artist", "kind": "music", "performer": "June Park", "fileName": "session_03.m4a", "duration": 65, "size": 3145728, "thumb": ""]
     ]])
     expect(element("named").text == "White Nights 4 MB")
-    expect(element("artist").text == "session_03.m4a 01:05 • June Park")
+    expect(element("artist").text == (trackIsRow(data.rows[1]) ? "June Park – session_03.m4a 01:05" : "session_03.m4a 01:05 • June Park"))
     tap("artist")
     expectCall("media.playOrPause", args: ["artist"])
 }
@@ -225,7 +235,7 @@ test "a song with no performer or size keeps its file name and has no caption" {
         ["id": "untitled", "kind": "music", "fileName": "Untitled.wav", "duration": 90, "thumb": ""]
     ]])
     expect(formattedRow(data.rows[0]).subtitle == nil)
-    expect(element("untitled").text == "Untitled.wav")
+    expect(element("untitled").text == (trackIsRow(data.rows[0]) ? "Untitled.wav 01:30" : "Untitled.wav"))
     tap("untitled")
     expectCall("media.playOrPause", args: ["untitled"], count: 1)
 }
@@ -314,6 +324,18 @@ test "a row whose links are all hidden leads to its message" {
     tap("site")
     tap("thumb_site")
     expectCall("ui.publish", args: [["action": "messageAction", "id": "site", "choice": "select"]], count: 2)
+}
+
+test "a selected row shows its circle over the picture when a skin lists the media of a profile" {
+    set(data: ["kind": "file", "ready": true, "loading": false, "selecting": false, "rows": [
+        ["id": "doc", "kind": "file", "thumb": "", "title": "Report.pdf", "status": "local", "complete": true, "fileProtected": false, "bytes": 2048, "postedAt": 1704067200],
+        ["id": "site", "kind": "link", "thumb": "", "title": "Site", "postedAt": 1704067200, "links": [["id": 1, "url": "https://example.org"]]]
+    ]])
+    expect(element("check_doc").exists == false && element("check_site").exists == false)
+    set(data: [...data, "selecting": true])
+    expect(element("check_doc").exists == marksOver() && element("check_site").exists == marksOver())
+    expect(!marksOver() || element("check_doc").frame.x + element("check_doc").frame.width == element("thumb_doc").frame.x + element("thumb_doc").frame.width - 5)
+    expect(!marksOver() || element("check_doc").frame.y + element("check_doc").frame.height == element("thumb_doc").frame.y + element("thumb_doc").frame.height - 5)
 }
 
 test "a link opens its URL or selects its message" {
@@ -443,7 +465,7 @@ test "file action icons switch on download state without changing row hit target
     set(data: ["selecting": false, "tinted": false, "accent": "accent", "text": "text", "secondary": "secondary", "rows": [
         ["id": "doc", "kind": "file", "thumb": "", "title": "Report.pdf", "status": "remote", "complete": false, "size": 2048]
     ]])
-    expect(element("fileAction_doc").exists && element("fileAction_doc").frame.width == 11)
+    expect(element("fileAction_doc").exists != fileDateAlone() && (fileDateAlone() || element("fileAction_doc").frame.width == 11))
     expect(element("thumb_doc").frame.width == (element("tile_doc").exists ? 70 : 40))
     expect(element("doc").frame.height == (element("tile_doc").exists ? 77 : 64))
     tap("thumb_doc")
@@ -451,7 +473,7 @@ test "file action icons switch on download state without changing row hit target
     set(data: ["selecting": false, "tinted": true, "accent": "#3390ecff", "text": "#111111ff", "secondary": "#666666ff", "rows": [
         ["id": "doc", "kind": "file", "thumb": "", "title": "Report.pdf", "status": "fetching", "complete": false, "size": 2048, "progress": 0.5]
     ]])
-    expect(element("fileAction_doc").exists && element("fileAction_doc").frame.width == 11)
+    expect(element("fileAction_doc").exists != fileDateAlone() && (fileDateAlone() || element("fileAction_doc").frame.width == 11))
     tap("thumb_doc")
     expectCall("media.cancel", count: 1)
 }
@@ -496,9 +518,9 @@ test "a downloaded file that may not be saved has no download icon" {
     ]])
     expect(!element("finder_doc").exists && !element("fileAction_doc").exists)
     set(data: [...data, "rows": [[...data.rows[0], "status": "remote", "complete": false]]])
-    expect(element("fileAction_doc").exists)
+    expect(element("fileAction_doc").exists != fileDateAlone())
     set(data: [...data, "rows": [[...data.rows[0], "status": "paused"]]])
-    expect(element("fileAction_doc").exists)
+    expect(element("fileAction_doc").exists != fileDateAlone())
 }
 
 test "voice pause and instant view icons render from skin components in normal and tinted lists" {
@@ -508,9 +530,9 @@ test "voice pause and instant view icons render from skin components in normal a
     ]])
     set(audio: ["id": "clip", "playing": true])
     expect(element("playing_clip").exists && element("thumb_clip").frame.width == 40)
-    expect(element("instant_article").exists && element("instant_article").frame.width == 8 && element("instant_article").frame.height == 10)
+    expect(element("instant_article").exists && element("instant_article").frame.width == (marksOver() ? 12 : 8) && element("instant_article").frame.height == (marksOver() ? 12 : 10))
     set(data: [...data, "tinted": true, "voiceInk": "#1c1c1eff", "secondary": "#8e8e93ff"])
-    expect(element("instant_article").exists && element("instant_article").frame.width == 8)
+    expect(element("instant_article").exists && element("instant_article").frame.width == (marksOver() ? 12 : 8))
     tap("thumb_clip")
     expectCall("media.playOrPause", args: ["clip"], count: 1)
 }
@@ -730,6 +752,19 @@ test "an Instant View article does not take over other links in the message" {
     set(data: [...data, "selecting": true])
     tap("link_article_0")
     expectCall("ui.publish", args: [["action": "messageAction", "id": "article", "choice": "select"]], count: 1)
+}
+
+test "only the link of the article has the Instant View mark in the links of a profile" {
+    set(data: ["selecting": false, "rows": [["id": "article", "kind": "link", "directory": true, "headline": "Guide", "thumb": "", "instant": true, "pageURL": "https://example.org/article", "links": [
+        ["id": 0, "url": "https://example.net/other", "webURL": "https://example.net/other"],
+        ["id": 1, "url": "https://example.org/article", "webURL": "https://example.org/article"]
+    ]]]])
+    expect(element("instant_article").frame.y > element("link_article_1").frame.y && element("instant_article").frame.y < element("link_article_1").frame.y + 18)
+}
+
+test "a selected file is tinted where the marks stand over the pictures" {
+    set(data: ["selecting": true, "rows": [["id": "f1", "kind": "file", "title": "a.pdf", "thumb": "", "status": "local", "selected": true], ["id": "f2", "kind": "file", "title": "b.pdf", "thumb": "", "status": "local"]]])
+    expect(element("shade_f1").exists == marksOver() && !element("shade_f2").exists)
 }
 
 test "an Instant View article opens from other ways to write its own link" {

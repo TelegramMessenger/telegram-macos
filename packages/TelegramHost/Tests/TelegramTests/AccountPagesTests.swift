@@ -55,6 +55,8 @@ extension XCTestCase {
     func settles(_ isReady: () -> Bool) -> Bool { Self.settles(isReady) }
 }
 
+extension LoomScreenController { var loomView: LoomView? { platformView as? LoomView } }
+
 func openOfflineAccount(in folder: URL, window: PortableWindow, prepare: (LoomUIEnvironment) -> Void = { _ in }) throws -> (context: StartContext?, libraries: StartLibraries, account: Disposable) {
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     let opened = try StartFolder(folder.appendingPathComponent("root"), warn: { _ in })
@@ -411,6 +413,19 @@ final class AccountPagesTests: AccountPageTestCase {
         LoomSkinHost.split = LoomRecord(["navigationTabHeight": .int(0)])
         NotificationCenter.default.post(name: LoomSkinHost.changed, object: nil)
         XCTAssertTrue(shell.tabController.tabBarHidden && shell.tabController.current === shell.navigation)
+    }
+
+    func testTheTitleBarTakesTheColourOfTheSkin() throws {
+        let window = Self.start.window, bar = LoomSkinHost.titlebar, day = LoomColor(red: 1, green: 0, blue: 0, alpha: 1), night = LoomColor(red: 0, green: 0, blue: 1, alpha: 1)
+        func wear(_ look: (text: String, day: LoomColor?, night: LoomColor?, unread: Bool)?) {
+            LoomSkinHost.titlebar = look
+            NotificationCenter.default.post(name: LoomSkinHost.changed, object: nil)
+        }
+        defer { wear(bar) }
+        wear(("Telegram", day, night, true))
+        XCTAssertTrue(Self.wait { window.root.backgroundColor == (theme.colors.isDark ? night : day) })
+        wear(nil)
+        XCTAssertTrue(Self.wait { window.root.backgroundColor == theme.colors.background.cgColor })
     }
 
     func testTheListKeepsTheWidthAPersonGaveItInALookWithAWidthOfItsOwn() throws {

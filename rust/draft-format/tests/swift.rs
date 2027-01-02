@@ -71,6 +71,7 @@ fn a_quote_taken_off_a_part_of_a_line_goes_and_the_rest_stays_quoted() {
         ("one two three", 4..7, "one \ntwo\n three", 5..8, vec![(0, 4), (9, 15)]),
         ("one\ntwo three\nfour", 4..7, "one\ntwo\n three\nfour", 4..7, vec![(0, 3), (8, 19)]),
         ("one\ntwo\nthree", 4..7, "one\ntwo\nthree", 4..7, vec![(0, 3), (8, 13)]),
+        ("one\u{2028}two\u{2029}three", 4..7, "one\u{2028}two\u{2029}three", 4..7, vec![(0, 3), (8, 13)]),
         ("hello world", 0..11, "hello world", 0..11, vec![]),
     ] {
         let marks = [Mark { kind: Kind::Quote, start: 0, end: len(text) as isize, payload: 1 }];
@@ -129,6 +130,46 @@ fn quoting_a_pasted_line_keeps_its_windows_line_break() {
         assert_eq!(removed.text, text);
         assert_eq!(removed.selection, 0..3);
         assert_eq!(removed.marks, [Mark { start: 5, ..both }]);
+    }
+}
+
+#[test]
+fn toggling_two_quoted_windows_lines_removes_both_quotes() {
+    for (text, start) in [("one\r\n\r\ntwo", 7), ("one\n\ntwo", 5), ("one\r\ntwo", 5)] {
+        let first = Mark { kind: Kind::Quote, start: 0, end: 3, payload: 0 };
+        let second = Mark { start, end: start + 3, ..first };
+        let added = format(text, &[first], start..second.end, Command::Toggle(Kind::Quote));
+        assert_eq!(added.marks, [first, second]);
+        let units: Vec<_> = text.encode_utf16().collect();
+        let quotes = [Span { range: 0..3, identity: 0 }, Span { range: start as usize..units.len(), identity: 1 }];
+        let refreshed = refresh(&units, &quotes, &[], &[]).unwrap().quotes;
+        let shown = [Mark { end: refreshed[0].range.end as isize, ..first }, second];
+        for marks in [&shown[..], &added.marks] {
+            let removed = format(text, marks, 0..second.end, Command::Toggle(Kind::Quote));
+            assert_eq!(removed.text, text);
+            assert!(removed.marks.is_empty(), "{:?}", removed.marks);
+        }
+    }
+}
+
+#[test]
+fn quoting_either_side_of_a_pasted_separator_keeps_both_lines() {
+    for text in ["one\u{2028}two", "one\u{2029}two"] {
+        let units: Vec<_> = text.encode_utf16().collect();
+        let first = Mark { kind: Kind::Quote, start: 0, end: 3, payload: 0 };
+        let second = Mark { start: 4, end: 7, ..first };
+        for quote in [first, second] {
+            let selection = quote.start..quote.end;
+            let added = format(text, &[], selection.clone(), Command::Toggle(Kind::Quote));
+            assert_eq!(added.text, text);
+            assert_eq!(added.selection, selection);
+            assert_eq!(added.marks, [quote]);
+            let span = Span { range: quote.start as usize..quote.end as usize, identity: 0 };
+            assert_eq!(refresh(&units, std::slice::from_ref(&span), &[], &[]).unwrap().quotes, [span]);
+        }
+        let removed = format(text, &[first, second], 0..7, Command::Toggle(Kind::Quote));
+        assert_eq!(removed.text, text);
+        assert!(removed.marks.is_empty());
     }
 }
 

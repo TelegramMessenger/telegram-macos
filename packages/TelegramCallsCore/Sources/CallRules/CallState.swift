@@ -1,5 +1,6 @@
 import Foundation
 import TelegramCore
+import TelegramRust
 
 package enum CallTone {
     case undefined
@@ -23,46 +24,51 @@ package enum CallTone {
     }
 }
 
+func callRule(_ operation: UInt8, _ input: [UInt8]) -> [UInt8] {
+    let message = [operation] + input
+    guard let answer = telegram_helper_rules(0, message, message.count).bytes else { preconditionFailure() }
+    return answer
+}
+
+private func callReasonByte(_ reason: CallSessionTerminationReason?) -> UInt8 {
+    switch reason {
+    case .ended(.busy): 0
+    case .ended(.hungUp): 1
+    case .ended(.missed): 2
+    case .ended(.switchedToConference): 3
+    case .error(.disconnected): 4
+    case .error: 5
+    case nil: 6
+    }
+}
+
+func callSessionBytes(_ state: CallSessionState?) -> [UInt8] {
+    switch state {
+    case nil: [0, 0, 0]
+    case .ringing: [1, 0, 0]
+    case .accepting: [2, 0, 0]
+    case let .requesting(ringing): [ringing ? 4 : 3, 0, 0]
+    case .active: [5, 0, 0]
+    case let .dropping(reason): [6, callReasonByte(reason), 0]
+    case let .terminated(_, reason, options): [7, callReasonByte(reason), options.contains(.reportRating) ? 1 : 0]
+    case .switchedToConference: [8, 0, 0]
+    }
+}
+
 package func callTone(for state: CallState.State, isReconnecting: Bool, previous: CallSessionState?, hasCallContext: Bool, isOutgoing: Bool, isAcceptingIncomingConference: Bool = false) -> CallTone? {
-    if isAcceptingIncomingConference {
-        return nil
+    let shown: [UInt8] = switch state {
+    case .waiting: [1, 6]
+    case .ringing: [2, 6]
+    case let .requesting(ringing): [ringing ? 4 : 3, 6]
+    case let .connecting(key): [key == nil ? 5 : 6, 6]
+    case .active: [7, 6]
+    case .reconnecting: [8, 6]
+    case let .terminating(reason): [9, callReasonByte(reason)]
+    case let .terminated(_, reason, _): [10, callReasonByte(reason)]
     }
-    if isReconnecting {
-        return .connecting
-    }
-    guard let previous = previous else {
-        if hasCallContext {
-            return nil
-        }
-        return isOutgoing ? .ringback : .ringing
-    }
-    switch previous {
-    case .accepting, .active, .dropping, .requesting:
-        switch state {
-        case .connecting:
-            if case .requesting = previous {
-                return .ringback
-            } else {
-                return .connecting
-            }
-        case .requesting(true): return .ringback
-        case let .terminated(_, reason, _):
-            switch reason {
-            case .ended(.busy): return .busy
-            case .ended(.hungUp), .ended(.missed): return .ended
-            case .error: return .failed
-            default: return nil
-            }
-        case .ringing: return .ringing
-        default: return nil
-        }
-    case .ringing:
-        if case .ringing = state {
-            return .ringing
-        }
-        return nil
-    default: return nil
-    }
+    let answer = callRule(76, shown + [isReconnecting ? 1 : 0] + callSessionBytes(previous) + [hasCallContext, isOutgoing, isAcceptingIncomingConference].map { $0 ? 1 : 0 })
+    let tones: [CallTone?] = [nil, .ringback, .busy, .connecting, .failed, .ended, .ringing]
+    return tones[Int(answer[0])]
 }
 
 public struct OngoingCallContextState: Equatable {
@@ -174,39 +180,29 @@ package struct CallStep {
     package let becomesRemovable: Bool
 
     package init(from previous: CallSessionState?, to next: CallSessionState, engine context: OngoingCallContextState.State?, reception: Int32?, startedAt: Double, hangUpRequested: Bool) {
-        var wasActive = false, wasTerminated = false
-        switch previous {
-        case .active: wasActive = true
-        case .terminated: wasTerminated = true
-        default: break
+        let connection: UInt8 = switch context {
+        case nil: 0
+        case .initializing: 1
+        case .connected: 2
+        case .reconnecting: 3
+        case .failed: 4
         }
-        var losesConnection = false, isOver = false, becomesRemovable = false
-        var engine: Engine = wasActive ? .stop : .keep
-        switch next {
-        case .ringing: state = .ringing
-        case .accepting: state = .connecting(nil)
-        case let .requesting(ringing):
-            state = .requesting(ringing)
-            engine = .keep
-        case .switchedToConference: state = nil
-        case let .dropping(reason):
-            state = .terminating(reason)
-            isOver = true
-        case let .terminated(id, reason, options):
-            state = .terminated(id, reason, options.contains(.reportRating))
-            isOver = true
-            becomesRemovable = !wasTerminated && !terminationKeepsCallForRecall(reason, hangUpRequested: hangUpRequested)
-        case let .active(_, _, key, _, _, _, _, _, _):
-            engine = wasActive ? .keep : .start
-            switch context {
-            case .initializing, nil: state = .connecting(key)
-            case .connected: state = .active(startedAt, reception, key)
-            case .reconnecting: state = .reconnecting(startedAt, reception, key)
-            case .failed:
-                state = nil
-                losesConnection = true
-            }
+        let answer = callRule(75, callSessionBytes(previous) + callSessionBytes(next) + [connection, hangUpRequested ? 1 : 0])
+        let engines: [Engine] = [.keep, .start, .stop]
+        (engine, losesConnection) = (engines[Int(answer[1])], answer[2] & 1 != 0)
+        (isOver, becomesRemovable) = (answer[2] & 2 != 0, answer[2] & 4 != 0)
+        state = switch (answer[0], next) {
+        case (0, _): nil
+        case (2, _): .ringing
+        case (3, _): .requesting(false)
+        case (4, _): .requesting(true)
+        case (5, _): .connecting(nil)
+        case let (6, .active(_, _, key, _, _, _, _, _, _)): .connecting(key)
+        case let (7, .active(_, _, key, _, _, _, _, _, _)): .active(startedAt, reception, key)
+        case let (8, .active(_, _, key, _, _, _, _, _, _)): .reconnecting(startedAt, reception, key)
+        case let (9, .dropping(reason)): .terminating(reason)
+        case let (10, .terminated(id, reason, options)): .terminated(id, reason, options.contains(.reportRating))
+        default: preconditionFailure()
         }
-        (self.engine, self.losesConnection, self.isOver, self.becomesRemovable) = (engine, losesConnection, isOver, becomesRemovable)
     }
 }

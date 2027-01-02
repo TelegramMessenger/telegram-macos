@@ -2,16 +2,6 @@ import Foundation
 import PlatformServices
 import TelegramRust
 
-public struct LottieIsolatedAnimation: Hashable {
-    public let id: Int64
-    public let start: Int32
-    public let end: Int32
-    public let fps: Int32
-    public let width: Int32
-    public let height: Int32
-    package let key: Int
-}
-
 public final class LottieIsolatedClient {
     public typealias Completion<Value> = (Result<Value, IsolatedServiceError>) -> Void
 
@@ -113,16 +103,7 @@ public final class LottieIsolatedClient {
         }
         return submit(.open(input: input, options: encoded), key: key, while: "opening it") { [self] result in
             completion(result.flatMap { body in
-                guard let reply = LottieOpenReply(body) else { return .failure(.invalidReply) }
-                let animation = LottieIsolatedAnimation(
-                    id: reply.id,
-                    start: reply.start,
-                    end: reply.end,
-                    fps: reply.fps,
-                    width: reply.width,
-                    height: reply.height,
-                    key: key
-                )
+                guard let animation = LottieIsolatedAnimation(body, key: key) else { return .failure(.invalidReply) }
                 guard lock.withLock({ live.insert(animation).inserted }) else { return .failure(.invalidReply) }
                 guard hasTerminalFailure(key) else { return .success(animation) }
                 close(animation)
@@ -202,16 +183,12 @@ public final class LottieIsolatedClient {
     @discardableResult
     private func submit(_ payload: LottiePayload, key: Int? = nil, while activity: String = "",
                         timeout: TimeInterval = LottieIsolatedClient.timeout, completion: @escaping Completion<Data>) -> IsolatedRequestHandle? {
-        guard let body = payload.encode() else {
-            completion(.failure(.invalidRequest))
-            return nil
-        }
         let service = self.service()
         lock.withLock {
             pending += 1
             if lease == nil { lease = makeLease(service) }
         }
-        return service.submit(payload.operation.id, message: IsolatedMessage(body), timeout: timeout, priority: .current) { [self] result in
+        return service.submit(payload.operation.id, message: IsolatedMessage(payload.encode()), timeout: timeout, priority: .current) { [self] result in
             if case let .failure(error) = result { failed(error, key, activity) }
             completion(result.map(\.data))
             let unused = lock.withLock { () -> IsolatedLease? in

@@ -390,3 +390,77 @@ test "reopening a loading forum accepts only its new topics and filters them" {
     handle("key", args: ["return"])
     expectCall("navigate.openTopic", args: ["40", "1"], count: 1)
 }
+
+test "in Turkish the headers of Quick Search keep the dotted capital" {
+    scenario("turkish")
+    set(list: [...list, "ready": true, "query": "", "complete": true, "recent": [["id": "1", "peerId": "1", "title": "Ann"]], "peers": [["id": "3", "peerId": "3", "title": "Cat"]]])
+    handle("change", args: ["list"])
+    expect(element("row_recently").text == "SON KİŞİLER")
+    expect(element("row_popular").text == "SIK KİŞİLER")
+}
+
+test "Down before the answer for a new query moves in that answer" {
+    set(query: "", list: ["ready": true, "query": "", "complete": true, "recent": [["id": "a", "peerId": "a", "title": "Alice Cooper"], ["id": "s", "peerId": "s", "title": "Saved Messages"]], "peers": []])
+    handle("change", args: ["list"])
+    handle("queryChanged", args: ["Lab"])
+    handle("key", args: ["down"])
+    handle("key", args: ["return"])
+    set(list: ["ready": true, "query": "Lab", "complete": false, "recent": [], "peers": [["id": "c", "peerId": "c", "title": "Lab Channel"], ["id": "g", "peerId": "g", "title": "Lab Group"]]])
+    handle("change", args: ["list"])
+    expectCall("navigate.pushChat", args: ["g", "Lab"], count: 1)
+}
+
+test "Down and Up before the answer cancel, and an edit drops the queued move" {
+    set(query: "", list: ["ready": true, "query": "", "complete": true, "recent": [], "peers": []])
+    handle("change", args: ["list"])
+    handle("queryChanged", args: ["La"])
+    handle("key", args: ["down"])
+    handle("queryChanged", args: ["Lab"])
+    set(list: ["ready": true, "query": "Lab", "complete": false, "recent": [], "peers": [["id": "c", "peerId": "c", "title": "Lab Channel"], ["id": "g", "peerId": "g", "title": "Lab Group"]]])
+    handle("change", args: ["list"])
+    expect(highlighted == "c")
+    handle("queryChanged", args: ["Labs"])
+    handle("key", args: ["down"])
+    handle("key", args: ["up"])
+    set(list: [...list, "query": "Labs"])
+    handle("change", args: ["list"])
+    expect(highlighted == "c")
+}
+
+test "Down during an empty local answer moves before Return opens a remote chat" {
+    set(query: "Lab", list: ["ready": true, "query": "Lab", "complete": false, "recent": [], "peers": []])
+    handle("change", args: ["list"])
+    handle("key", args: ["down"])
+    handle("key", args: ["return"])
+    handle("change", args: ["list"])
+    expectCall("navigate.pushChat", count: 0)
+    set(list: [...list, "complete": true, "peers": [["id": "c", "peerId": "c", "title": "Lab Channel"], ["id": "g", "peerId": "g", "title": "Lab Group"]]])
+    handle("change", args: ["list"])
+    handle("change", args: ["list"])
+    expectCall("navigate.pushChat", args: ["g", "Lab"], count: 1)
+}
+
+test "an empty final answer retires arrows even if the same search later finds chats" {
+    handle("queryChanged", args: ["Lab"])
+    handle("key", args: ["up"])
+    set(list: ["ready": true, "query": "Lab", "complete": true, "recent": [], "peers": []])
+    handle("change", args: ["list"])
+    handle("key", args: ["down"])
+    set(list: [...list, "peers": [["id": "c", "peerId": "c", "title": "Lab Channel"], ["id": "g", "peerId": "g", "title": "Lab Group"]]])
+    handle("change", args: ["list"])
+    expect(highlighted == "c")
+}
+
+test "a queued move waits through an empty local answer" {
+    set(query: "", list: ["ready": true, "query": "", "complete": true, "recent": [], "peers": []])
+    handle("change", args: ["list"])
+    handle("queryChanged", args: ["Lab"])
+    handle("key", args: ["up"])
+    set(list: ["ready": true, "query": "Lab", "complete": false, "recent": [], "peers": []])
+    handle("change", args: ["list"])
+    set(list: [...list, "complete": true, "peers": [["id": "c", "peerId": "c", "title": "Lab Channel"], ["id": "g", "peerId": "g", "title": "Lab Group"]]])
+    handle("change", args: ["list"])
+    expect(highlighted == "g")
+    tap("row_c")
+    expectCall("navigate.pushChat", args: ["c", "Lab"], count: 1)
+}

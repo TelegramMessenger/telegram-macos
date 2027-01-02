@@ -2,11 +2,6 @@ import Foundation
 import Localization
 
 enum L {
-    enum aiChatList {
-        static var rowItemHideFromChatList: String { Localization.translate(key: "AIChatList.RowItem.HideFromChatList", hash: 0xa4b6891589389dea) }
-        static var rowItemProfile: String { Localization.translate(key: "AIChatList.RowItem.Profile", hash: 0x2489ec4566f4e7c7) }
-    }
-
     enum alert {
         static var hideNewChatsCancel: String { Localization.translate(key: "Alert.HideNewChats.Cancel", hash: 0x2c4c548187d893f4) }
         static var hideNewChatsHeader: String { Localization.translate(key: "Alert.HideNewChats.Header", hash: 0x84a4723af06dbcff) }
@@ -29,17 +24,13 @@ enum L {
     }
 
     enum chatList {
-        static var contextMaskAsRead: String { Localization.translate(key: "ChatList.Context.MaskAsRead", hash: 0xfdfeeb2037aa0391) }
-        static var contextPin: String { Localization.translate(key: "ChatList.Context.Pin", hash: 0xa6c9afe024ff50e6) }
         static var contextPinErrorNewSetupFolders: String { Localization.translate(key: "ChatList.Context.PinErrorNew.SetupFolders", hash: 0xc36919a633109301) }
         static func contextPinErrorTopics(_ p1: Int) -> String { Localization.translate(key: "ChatList.Context.PinError.Topics_other", pluralHashes: .init(zeroHolder: 0x9ce3e3c9624fe9e7, zero: 0x3b6b6c697ecbf578, one: 0x056e8437cc46edb3, two: 0x645e9acd58453eb2, few: 0x8339854eac376077, many: 0x5c44b848fb87a799, other: 0xd90dec4b3448d6cc), [p1]) }
-        static var contextUnpin: String { Localization.translate(key: "ChatList.Context.Unpin", hash: 0xc341becbcf34818c) }
         static var filterConfirmRemoveHeader: String { Localization.translate(key: "ChatList.Filter.Confirm.Remove.Header", hash: 0xfb833e698058c013) }
         static var filterConfirmRemoveOK: String { Localization.translate(key: "ChatList.Filter.Confirm.Remove.OK", hash: 0x7ffecbcc320bcf06) }
         static var filterConfirmRemoveText: String { Localization.translate(key: "ChatList.Filter.Confirm.Remove.Text", hash: 0x55760f8e6e7bdf21) }
         static var filterErrorEmpty: String { Localization.translate(key: "ChatList.Filter.Error.Empty", hash: 0x83d689ff68a857cf) }
         static func filterExcludeLimitReachedNew(_ p1: Int) -> String { Localization.translate(key: "ChatList.Filter.Exclude.LimitReached.New", hash: 0x95297bcfa8735a05, [p1]) }
-        static var monoforumHolder: String { Localization.translate(key: "ChatList.Monoforum.Holder", hash: 0x0793a1f6db56f93b) }
         static var mute1Day: String { Localization.translate(key: "ChatList.Mute.1Day", hash: 0x4d8640640478cfff) }
         static var mute1Hour: String { Localization.translate(key: "ChatList.Mute.1Hour", hash: 0x556a830e14bf4377) }
         static var mute3Days: String { Localization.translate(key: "ChatList.Mute.3Days", hash: 0x95a8812a9f43d8a8) }
@@ -74,11 +65,6 @@ enum L {
 
     enum login {
         static var floodWait: String { Localization.translate(key: "Login.FloodWait", hash: 0xc8e5542949e8898c) }
-    }
-
-    enum peer {
-        static var myNotes: String { Localization.translate(key: "Peer.MyNotes", hash: 0xb2ad71012cc17782) }
-        static var savedMessages: String { Localization.translate(key: "Peer.SavedMessages", hash: 0xeb9eb149f3bc1707) }
     }
 
     enum peerInfo {

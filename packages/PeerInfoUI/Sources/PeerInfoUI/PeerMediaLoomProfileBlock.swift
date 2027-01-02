@@ -1,20 +1,25 @@
 import Foundation
 import InputDataUI
-import SwiftSignalKit
 import TelegramContext
-import PlatformServices
 
 final class PeerMediaLoomProfileBlock<Context: AccountContextProtocol>: PeerMediaProfileBlock {
     private let screen: LoomScreenController
     let library: PeerMediaPages<Context>
     private(set) var isLoaded = false
-    private weak var accessibilityHost: AnyObject?
     var profileBlockFrame: NSRect = .zero
     var paneOwner: ObjectIdentifier?
 
     init(screen: LoomScreenController, library: PeerMediaPages<Context>) {
         self.screen = screen
         self.library = library
+    }
+
+    deinit {
+        if !Thread.isMainThread {
+            DispatchQueue.main.async { [screen, library] in
+                withExtendedLifetime((screen, library)) {}
+            }
+        }
     }
 
     weak var navigationController: LoomNavigationHost? {
@@ -35,19 +40,12 @@ final class PeerMediaLoomProfileBlock<Context: AccountContextProtocol>: PeerMedi
         screen.barHeight = 0
         screen.loadViewIfNeeded(NSRect(origin: .zero, size: profileBlockFrame.size))
         screen.view.frame = profileBlockFrame
-        screen.loomView?.hostAccessibilityIsElement = { [weak self] in
-            Platform.accessibilityTreeEnabled && self?.accessibilityHost != nil
-        }
-        screen.loomView?.hostAccessibilityParent = { [weak self] fallback in
-            self?.accessibilityHost ?? fallback()
-        }
         library.attachProfileScreen(screen)
         return screen
     }
 
-    var ready: Promise<Bool> { library.profileReady }
     func setAccessibilityHost(_ host: AnyObject?) {
-        accessibilityHost = host
+        screen.platformView?.setAccessibilityElement(host != nil)
         screen.platformView?.setAccessibilityRole(host == nil ? nil : .group)
     }
 

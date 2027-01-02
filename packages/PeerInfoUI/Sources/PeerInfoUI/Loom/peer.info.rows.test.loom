@@ -752,6 +752,15 @@ test "agent initials use the first character and handle missing names" {
     expect(agentInitial("") == "")
 }
 
+test "Balance icons distinguish bot TON, empty Stars and managed TON" {
+    expect(actionFacts(["role": ["icon": "ton", "amount": "1.50"]], cardLook([:])).balance == [
+        ["image": "theme:Icon_Ton_Currency", "text": "1.50", "width": 18, "height": 18, "spacing": 1]])
+    expect(actionFacts(["role": ["icon": "stars", "amount": ""]], cardLook([:])).balance == [
+        ["image": "theme:Icon_Star_Currency", "text": "", "width": 18, "height": 18, "spacing": 1]])
+    expect(actionFacts(["role": ["icon": "balance", "parts": [["currency": "filledTon", "text": "1.50"]]]], cardLook([:])).balance == [
+        ["image": "theme:Icon_Ton_Balance_Filled", "text": "1.50", "width": 18, "height": 18, "spacing": 2]])
+}
+
 test "managed balances keep the amount pair two points apart and six points before disclosure" {
     set(data: ["fill": "#ffffffff", "icon": "", "resizeDuration": 0, "separator": "#eaeaeaff", "width": 384, "rows": [[
         "id": "r9", "index": 0, "kind": "action", "leadingInset": 14, "pressColor": "highlight", "rightEdge": 370,
@@ -793,6 +802,15 @@ test "Info rows measure their text in the document, fold it after three lines an
     expect(element("value:r2").frame.height > 50)
     expect(!element("more:r2").exists)
     expect(infoCardHeight(data) == element("r0").frame.height + element("r1").frame.height + element("r2").frame.height)
+}
+
+test "The link of a group is copied by a click on its text in the stacked layout, the whole row shares it elsewhere" {
+    set(data: ["fill": "background", "icon": "", "width": 380, "resizeDuration": 0, "rows": [
+        ["id": "u", "index": 0, "info": true, "profileStyle": true, "field": "username", "label": "Link", "spans": [["text": "t.me/sample"]], "plain": "t.me/sample", "acts": true, "qr": true, "desc": ""]
+    ]])
+    expect(answersPress(data.rows[0]) == !call("stackedField", [data.rows[0]]))
+    tap(call("stackedField", [data.rows[0]]) ? "value:u" : "u")
+    expectCall("ui.request", args: [["rowPress", 0, call("stackedField", [data.rows[0]]) ? "copy" : "row", nil]], count: 1)
 }
 
 test "An info row answers a press only when it has something to do" {

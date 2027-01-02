@@ -16,7 +16,7 @@ final class BoostOverviewScreenTests: FeaturePageTestCase {
             var navigationChat: (location: ChatLocation, updates: Signal<ChatLocation, NoError>)?
             func pageLoaded() {}
         }
-        let page = try LoomScreenController(.binary(Document(nodes: [Node(kind: .group)]).encoded()), environment: environment), session = Page()
+        let page = try LoomScreenController(.binary(Document().encoded()), environment: environment), session = Page()
         session.navigationChat = location.map { ($0, .single($0)) }
         page.account = context; page.pageSession = session
         context.navigation.empty = page

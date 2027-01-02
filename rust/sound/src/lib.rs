@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod capture;
 mod captions;
 mod checksum;
 mod gather;
@@ -11,12 +12,13 @@ mod rate;
 mod recode;
 mod story;
 
+pub use capture::{Capture, PACKET_BYTES};
 pub use captions::Captions;
 pub use checksum::checksum;
 pub use gather::Gather;
 pub use levels::{Levels, Waveform, waveform};
 pub use message::Message;
-pub use pages::{Pages, Reader, packets, stored_samples};
+pub use pages::{Pages, Reader, packets, stored_samples, voice_packets};
 pub use rate::Rate;
 pub use recode::{again, trim};
 pub use story::{StoryWaveform, story_waveform_wire};

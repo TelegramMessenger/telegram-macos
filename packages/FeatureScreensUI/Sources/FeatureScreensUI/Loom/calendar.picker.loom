@@ -8,8 +8,8 @@ meta host = "FeatureScreensUI.CalendarPage"
 meta presentation = height == 300 ? "popover" : "modal"
 title ""
 meta analytics = "app.calendar"
-meta width = 300
-meta height = height
+meta width = chatDateCalendar == 1 ? 364 : 300
+meta height = pageHeight()
 meta header = false
 meta size = "fixed"
 
@@ -48,7 +48,9 @@ on appear() {
     }
 }
 
-func gridHeight() = suggested ? 310 : height
+func large() = chatDateCalendar == 1
+func gridHeight() = large() ? 338 : suggested ? 310 : height
+func pageHeight() = large() ? (suggested ? 422 : 338) : height
 func canAdd() = suggested && !finished && selectedDay != nil && selectedDay <= now && dates.dayParts(selectedDay).monthStart == month
 func options() = ["lowYear": lowYear, "canBeNoYear": canBeNoYear, "onlyFuture": onlyFuture, "limit": limit]
 func monthPrevious(year, monthNumber, today, opts) = dates.previous(year, monthNumber, today, opts)
@@ -71,7 +73,7 @@ component DayCell(day, side) {
 }
 
 VStack(spacing: 0) {
-    dates.MonthView(year: displayYear, monthNumber: displayMonth, monthStart: month, now: now, language: appLocale.language, firstWeekday: dates.firstWeekday(appLocale), options: options(), limit: limit, gridWidth: 276, backingScale: backingScale, transitionDirection: transitionDirection) {
+    dates.MonthView(year: displayYear, monthNumber: displayMonth, monthStart: month, now: now, language: appLocale.language, firstWeekday: dates.firstWeekday(appLocale), options: options(), limit: limit, gridWidth: large() ? 336 : 276, large: large(), backingScale: backingScale, transitionDirection: transitionDirection) {
         slot header(grid, title) {
             if grid != nil && !onlyFuture {
                 CalendarPickerTitle(title: title).id("year")
@@ -81,8 +83,8 @@ VStack(spacing: 0) {
             }
         }
         slot week(week, index, width) {
-            let row = dates.pixel((gridHeight() - 84) / 6, backingScale)
-            dates.WeekDays(week: week, width: width, height: row) { slot day(day) { DayCell(day: day, side: min(width, row) - 4) } }.id("week." + str(index))
+            let row = large() ? 40 : dates.pixel((gridHeight() - 84) / 6, backingScale)
+            dates.WeekDays(week: week, width: width, height: row) { slot day(day) { DayCell(day: day, side: large() ? 34 : min(width, row) - 4) } }.id("week." + str(index))
         }
     }.frame(height: gridHeight()).fillWidth().clip()
     if suggested {
@@ -93,9 +95,9 @@ VStack(spacing: 0) {
                 TextButton(title: l10n("Chat.Service.BirthdayHideYear"), height: 24)
                     .id("hideYear").onTap { emit("hideYear") }
             }
-        }.padding(h: 20).frame(height: height - gridHeight()).fillWidth()
+        }.padding(h: 20).frame(height: pageHeight() - gridHeight()).fillWidth()
     }
-}.frame(height: height).fillWidth()
+}.frame(height: pageHeight()).fillWidth()
 
 on showYears() {
     let grid = monthGrid(displayYear, displayMonth)
@@ -114,8 +116,8 @@ on step(forward) {
 }
 
 //TODOLOOM(S-259)
-on key(name) {
-    if name == "left" || name == "right" { emit("step", keyForward(name, env.rtl)) }
+on key(name, modifiers) {
+    if (name == "left" || name == "right") && count(modifiers ?? []) == 0 { emit("step", keyForward(name, env.rtl)) }
     else { ui.pass() }
 }
 

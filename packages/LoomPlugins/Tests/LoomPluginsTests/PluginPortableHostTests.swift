@@ -103,7 +103,6 @@ final class PluginPortableHostTests: XCTestCase {
         XCTAssertTrue(h.runtime.sessions(plugin: pluginID).isEmpty)
         let panel = try item(h, .floatingPanel)
         XCTAssertThrowsError(try h.interface.panels.open(panel, session: h.runtime.open(panel, context: .floatingPanel(nil))))
-        h.interface.show()
         XCTAssertTrue(h.windows.all.isEmpty)
     }
 
@@ -194,20 +193,20 @@ final class PluginPortableHostTests: XCTestCase {
         for kind in [PlatformEventKind.mouseUp, .keyDown] {
             var answers: [Bool] = []
             h.interface.confirmAction(heading: "Remove?", detail: "", primary: "Remove") { answers.append($0) }
-            let view = try XCTUnwrap(h.interface.interaction?.view as? LoomView)
+            let view = try XCTUnwrap(h.interface.interaction?.view as? any LoomPageView)
             h.interface.currentEvent = { nil }
-            view.handle("primary", directInput: true)
+            view.dispatch("primary", directInput: true)
             for refused in [PlatformEventKind.mouseDown, .mouseDragged, .rightMouseUp, .keyUp, .scroll, .other] {
                 h.interface.currentEvent = { PluginTestEvent(refused, isFromHardware: true) }
-                view.handle("primary", directInput: true)
+                view.dispatch("primary", directInput: true)
             }
             h.interface.currentEvent = { PluginTestEvent(kind) }
-            view.handle("primary", directInput: true)
+            view.dispatch("primary", directInput: true)
             h.interface.currentEvent = { PluginTestEvent(kind, isFromHardware: true) }
-            view.handle("primary", directInput: false)
+            view.dispatch("primary", directInput: false)
             XCTAssertTrue(answers.isEmpty)
             XCTAssertNotNil(h.interface.interaction)
-            view.handle("primary", directInput: true)
+            view.dispatch("primary", directInput: true)
             XCTAssertEqual(answers, [true])
             XCTAssertNil(h.interface.interaction)
         }
@@ -237,7 +236,7 @@ final class PluginPortableHostTests: XCTestCase {
     }
 
     #if canImport(AppKit)
-    private func overlay(_ h: Harness, _ compositor: PluginTestCompositor) throws -> (LoomView, LoomPluginOverlayView) {
+    private func overlay(_ h: Harness, _ compositor: PluginTestCompositor) throws -> (any LoomPageView, LoomPluginOverlayView) {
         let container = LoomPluginInterface.view("plugin.overlay", theme: .light, state: [:])
         container.frame = CGRect(x: 0, y: 0, width: 400, height: 300)
         h.interface.overlays.configure = {

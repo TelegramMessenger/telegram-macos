@@ -26,7 +26,7 @@ struct PlatformPasteboardAdapter: TextPasteboard {
 @available(macOS 12, *)
 extension DocumentEditor {
     func placeCaretForContextClick(at point: NSPoint) {
-        guard selFrom == selTo else { return }
+        guard !hasSelection else { return }
         let pos = closestGlobalPosition(to: point)
         if formulaLatex(atGlobal: pos) != nil { setCaret(global: pos + 1); return }
         if pos > 0, formulaLatex(atGlobal: pos - 1) != nil { setCaret(global: pos); return }
@@ -41,15 +41,11 @@ extension DocumentEditor {
         }
     }
 
-    func copy(_: Any?) { copySelectionToPasteboard() }
-
     public func cut() {
         copySelectionToPasteboard()
         guard selFrom < selTo, !boxes.contains(where: { $0 is CaptionedMediaBlock && selFrom <= $0.nodeStart && selTo > $0.nodeStart }) else { return }
         replace(globalRange: (selFrom, selTo), withText: "")
     }
-
-    func paste(_: Any?) { pasteFromPasteboard() }
 
     private func selectedCellPlainText(_ stack: BlockStack, from lo: Int, to hi: Int) -> String? {
         let parts = stack.leafRegions().compactMap { region -> String? in

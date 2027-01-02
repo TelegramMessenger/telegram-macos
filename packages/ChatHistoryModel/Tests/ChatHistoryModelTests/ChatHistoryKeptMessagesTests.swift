@@ -22,7 +22,7 @@ final class ChatHistoryKeptMessagesTests: XCTestCase {
     }
 
     private func navigation(_ anchor: EngineMessage.Index, count: Int = 50) -> ChatHistoryLocation {
-        return .Navigation(index: .message(anchor), anchorIndex: .message(anchor), count: count, side: .upper)
+        return .Navigation(index: .message(anchor), count: count, side: .upper)
     }
 
     func testHoleChangeNavigatesAroundTheVisibleMessageAndKeepsWhatTheChatShows() {
@@ -36,7 +36,7 @@ final class ChatHistoryKeptMessagesTests: XCTestCase {
     }
 
     func testHoleChangeAfterAnOpenAtAPostKeepsWhatTheChatShows() {
-        let current = self.input(.InitialSearch(location: .id(self.index(5).id, nil, nil), count: 50))
+        let current = self.input(.InitialSearch(messageId: self.index(5).id, count: 50))
         let next = current.afterHoleChange(visibleAnchor: self.index(5), shownMessages: self.shown, count: 50, id: 6)
         XCTAssertEqual(next.content, self.navigation(self.index(5)))
         XCTAssertEqual(next.keptMessageIds, self.shownIds)

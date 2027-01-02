@@ -4,7 +4,7 @@ import XCTest
 @testable import LoomPlugins
 
 final class PluginBotSessionTests: PluginBotTestCase {
-    private func session(grants: Set<String>, transport: LoomPluginBotTransport?) throws -> (LoomPluginRegistry, LoomView) {
+    private func session(grants: Set<String>, transport: LoomPluginBotTransport?) throws -> (LoomPluginRegistry, any LoomPageView) {
         let runtime = try pluginTestRuntime(LoomPluginPackage(files: files(bot: bot)), consent: grants)
         runtime.botTransport = transport
         let session = try runtime.open(.settings)
@@ -13,7 +13,7 @@ final class PluginBotSessionTests: PluginBotTestCase {
         return (runtime.registry, view)
     }
 
-    private func failureType(_ view: LoomView) -> String? {
+    private func failureType(_ view: any LoomPageView) -> String? {
         guard case let .record(fields)? = view.runtime.value(of: "failure") else { return nil }
         return fields["type"]?.asString
     }
@@ -22,14 +22,14 @@ final class PluginBotSessionTests: PluginBotTestCase {
         XCTAssertNoThrow(try LoomPluginPackage(files: files(bot: bot)))
         XCTAssertThrowsError(try LoomPluginPackage(files: files(bot: nil, grants: [])), "bot.call without a bot is refused")
         let (registry, view) = try session(grants: [], transport: nil)
-        XCTAssertTrue(view.handle("hello"))
+        XCTAssertTrue(view.dispatch("hello"))
         waitFor { view.runtime.value(of: "failure") != .null }
         XCTAssertEqual(failureType(view), "DENIED")
         XCTAssertEqual(view.runtime.value(of: "answer"), .null)
         XCTAssertTrue(registry.journal("org.example.farm").contains { !$0.allowed && $0.operation == "bot.call" })
 
         let (_, grantedView) = try session(grants: ["bot.call"], transport: nil)
-        XCTAssertTrue(grantedView.handle("hello"))
+        XCTAssertTrue(grantedView.dispatch("hello"))
         waitFor { grantedView.runtime.value(of: "failure") != .null }
         XCTAssertEqual(failureType(grantedView), "NETWORK")
     }

@@ -105,3 +105,30 @@ test "a clown in the name stays in the name and the star stands before the fee" 
     expect(startsWith(headerFeeData(["amount": 250, "peerTitle": "Ann 🤡", "monoforum": false]).text, "Ann 🤡 must pay "))
     expect(headerFeeData(["amount": 250, "peerTitle": "Ann", "monoforum": false]).spans[0] == ["text": "Ann must pay "])
 }
+
+test "a fee lookup with no answer in 30 seconds can be started again" {
+    scenario("feeNoAnswer")
+    tap("removeFee")
+    advance(29999)
+    expect(removeFeePhase == "waiting")
+    advance(1)
+    expect(removeFeePhase == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    tap("removeFee")
+    expectCall("peers.prepareFeeException", count: 2)
+    advance(15000)
+    expect(removeFeePhase == "waiting")
+    expectCall("ui.ask", count: 0)
+    expectCall("peers.finishFeeException", count: 0)
+}
+
+test "a fee lookup that answers in time asks for confirmation" {
+    scenario("feeLateAnswer")
+    tap("removeFee")
+    advance(20000)
+    expect(removeFeePhase == "")
+    advance(10000)
+    expectCall("ui.ask", count: 1)
+    expectCall("peers.finishFeeException", args: ["late", true, false], count: 1)
+    expectCall("ui.info", count: 0)
+}

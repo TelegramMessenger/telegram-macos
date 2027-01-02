@@ -22,7 +22,10 @@ func barStart() = env.rtl ? w - barX - barW : barX
 
 ZStack(alignment: .topLeading) {
     if surface {
-        NavigationBarSurface(width: max(0, w), height: max(0, h), inset: clamp(inset, 0, max(0, h)), blur: blur && blurEnabled)
+        if blur && env.reduceTransparency {
+            ColorFill(color: "background").frame(width: max(0, w), height: max(0, h)).hitThrough().accessibility(role: "none").id("navigation.backing")
+        }
+        NavigationBarSurface(width: max(0, w), height: max(0, h), inset: clamp(inset, 0, max(0, h)), blur: blur && blurEnabled && !env.reduceTransparency)
     }
     if bar != nil {
         NavigationBarContent(bar: [...bar, "menuMotion": menuMotion], width: max(0, barW), height: max(0, barH), leading: max(0, barLeading)).margin(leading: barStart(), top: barY)

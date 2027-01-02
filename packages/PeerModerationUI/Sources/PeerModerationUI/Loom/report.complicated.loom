@@ -78,6 +78,7 @@ on choose(option) {
         } catch _ {}
         limit.cancel()
         if mine == attempt { choice = nil }
+        if page.kind == "comment" && hasDraft() && trim(comment) != option.text { return }
         if !finished && started == mine && response != nil && response.received {
             let nextPage = response.page
             if nextPage == nil {
@@ -96,6 +97,7 @@ on primary() {
         let text = trim(comment)
         if utf16(text) > 128 || (!page.optional && isEmpty(text)) {
             ui.shake("comment")
+            ui.focus("comment")
         } else {
             emit("choose", ["id": page.id, "text": text])
         }

@@ -1,5 +1,5 @@
-use crate::{Refusal, trim};
-use telegram_characters::is_same;
+use crate::trim;
+use telegram_characters::{cluster_end, is_number, is_same};
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Draft<'a> {
@@ -132,13 +132,24 @@ pub fn transaction_comment(value: Option<&str>) -> Option<&str> {
     value.map(trim).filter(|text| !text.is_empty())
 }
 
-pub fn collectible_slug(name: &str) -> Result<Option<String>, Refusal> {
-    if !name.is_ascii() {
-        return Err(Refusal::CharacterBoundary);
-    }
-    let Some((title, number)) = name.rsplit_once('#') else { return Ok(None) };
-    let title: String = title.chars().filter(char::is_ascii_alphanumeric).collect();
-    let number = trim(number);
-    Ok((!title.is_empty() && !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
-        .then(|| format!("{title}-{number}")))
+fn characters(text: &str) -> impl Iterator<Item = (usize, &str)> {
+    let mut start = 0;
+    std::iter::from_fn(move || {
+        (start < text.len()).then(|| {
+            let (from, end) = (start, cluster_end(text, start));
+            start = end;
+            (from, &text[from..end])
+        })
+    })
+}
+
+pub fn collectible_slug(name: &str) -> Option<String> {
+    let (hash, _) = characters(name).filter(|&(_, character)| character == "#").last()?;
+    let title: String = characters(&name[..hash])
+        .map(|(_, character)| character)
+        .filter(|character| character.starts_with(|c: char| c.is_alphabetic() || is_number(c)))
+        .collect();
+    let number = trim(&name[hash + 1..]);
+    (!title.is_empty() && !number.is_empty() && characters(number).all(|(_, c)| c.starts_with(is_number)))
+        .then(|| format!("{title}-{number}"))
 }

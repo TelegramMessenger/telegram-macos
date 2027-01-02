@@ -43,10 +43,6 @@ extension ChatLoomVisualBubble {
     private static let accessoryLayout = ChatPresentationDocument("chat.history.video-accessory", bundle: ChatCoreBundle.bundle)
     static let accessoryFont: CGFloat = 10
     private static let downloadDigitShape = LoomShape.of(sorted: ["k", "t", "x", "y"])
-    private static func downloadDigitMetrics(_ font: LoomFont) -> (advance: CGFloat, baseline: CGFloat) {
-        let digit = ChatTextSpans("0", color: .white, font: font).singleLine
-        return (digit?.lineGeometry.first?.width ?? 0, LoomTextBaseline.first(font))
-    }
 
     static let sensitiveIcon: LoomPixelImage = themeImage(.iconMediaSensitiveContent).precomposed(.white)
 
@@ -103,7 +99,7 @@ extension ChatLoomVisualBubble {
         let label = TelegramTextLayout(LoomCoreTextBackend.Label(string, font: font, color: .white), width: width, lineLimit: multiline ? 2 : 1).selectable(alwaysStaticItems: true)
         let size = ChatHistoryStatus.size
         guard case let .record(plan)? = accessoryLayout.value("place", [.record(m), size(label.layoutSize), size(image?.backingSize), .double(System.backingScale)], slot: "layout"),
-              let point = ChatLoomDrawnSeparatorLayout.point(plan["text"]) else { return nil }
+              let point = ChatScreenLoomLayout.point(plan["text"]) else { return nil }
         let frame = ChatLoomDrawnSeparatorLayout.frame
         let caption = m["counter"]?.isTruthy == true
             ? downloadCounter(layout: label, string: string, font: font, width: width, origin: point, multiline: multiline)
@@ -119,12 +115,11 @@ extension ChatLoomVisualBubble {
                                         multiline: Bool) -> (layout: TelegramTextLayout, digits: [Value]) {
         let start = string.range(of: multiline ? "\n" : ", ")?.upperBound ?? string.startIndex
         let amount = string[start...].prefix { $0.isASCII && ($0.isNumber || $0 == "." || $0 == ",") }
-        guard !amount.isEmpty else { return (layout, []) }
+        guard !amount.isEmpty, let digit = ChatTextSpans("0", color: .white, font: .digits(accessoryFont)).singleLine?.lineGeometry.first else { return (layout, []) }
         let wholeDigits = amount.prefix { $0.isNumber }.count
         let lines = Array(zip(layout.lines, layout.drawnOrigins))
         var masked: [NSRange] = []
         let number = ChatLoomDrawnRecord.number
-        let metrics = downloadDigitMetrics(.digits(accessoryFont))
         var digits: [Value] = []
         for (index, character) in zip(amount.indices, amount) where character.isNumber {
             let range = NSRange(index ..< string.index(after: index), in: string)
@@ -133,8 +128,8 @@ extension ChatLoomVisualBubble {
             let right = line.line.offset(at: NSMaxRange(range))
             guard right > left, point.x + right <= layout.layoutSize.width else { continue }
             let position = amount.distance(from: amount.startIndex, to: index) - wholeDigits
-            let x = origin.x + point.x + (left + right - metrics.advance) / 2
-            let y = origin.y + point.y - metrics.baseline
+            let x = origin.x + point.x + (left + right - digit.width) / 2
+            let y = origin.y + point.y - digit.origin.y
             digits.append(.record(LoomRecord(shape: downloadDigitShape, values: [
                 .int(position), .string(String(character)), number(x), number(y)
             ])))
@@ -206,11 +201,11 @@ final class ChatLoomVisualPlayerConfig {
     }
 }
 
-final class ChatLoomVisualPlayerLayer: LoomSlotArtwork {
+final class ChatLoomVisualPlayerLayer: LoomHostedArtwork {
     private weak var store: ChatLoomVisualStore?
     private var config: ChatLoomVisualPlayerConfig
     private var surface: MediaPlayerSurface?
-    private var player: (any ChatDrawnVideoAutoplayPlayer)?
+    private var player: MediaPlayer?
     private var surfaceBounds: CGRect = .zero
     private var playerScheduled = false
     private static let playerDelay: TimeInterval = 0.15
@@ -259,31 +254,28 @@ final class ChatLoomVisualPlayerLayer: LoomSlotArtwork {
         attach(made.surface, made.player)
     }
 
-    private static func make(_ config: ChatLoomVisualPlayerConfig) -> (surface: MediaPlayerSurface, player: any ChatDrawnVideoAutoplayPlayer) {
+    private static func make(_ config: ChatLoomVisualPlayerConfig) -> (surface: MediaPlayerSurface, player: MediaPlayer) {
         let surface = MediaPlayerSurface()
         surface.preventsCapture = config.protected
         surface.corners = config.corners
-        let player: any ChatDrawnVideoAutoplayPlayer
-        if config.mode == .autoplay, shouldUseChunkedVideoPlayer(file: config.reference.media) {
-            player = ChatVideoChunkedAutoplayPlayer(account: config.account, fileReference: config.reference, volume: 0.0, surface: surface)
-        } else {
-            player = MediaPlayer(engine: TelegramEngine(account: config.account), userLocation: config.reference.userLocation, userContentType: config.reference.userContentType,
-                                 reference: config.reference.resourceReference(config.reference.media.resource), streamable: config.file.isStreamable,
-                                 video: true, preferSoftwareDecoding: false, enableSound: false, volume: 0.0, fetchAutomatically: false)
-        }
+        let chunked = config.mode == .autoplay && shouldUseChunkedVideoPlayer(file: config.reference.media)
+        let player = MediaPlayer(engine: TelegramEngine(account: config.account), userLocation: config.reference.userLocation, userContentType: config.reference.userContentType,
+                                 reference: config.reference.resourceReference(config.reference.media.resource), streamable: chunked || config.file.isStreamable,
+                                 video: true, preferSoftwareDecoding: false, enableSound: false, volume: 0.0, fetchAutomatically: false,
+                                 resourceSize: chunked ? config.reference.media.size : nil)
         switch config.mode {
         case .autoplay:
-            player.setActionAtEnd(.loop(nil))
+            player.actionAtEnd = .loop(nil)
             surface.setVideoLayerGravity(config.fill ? .resizeAspectFill : .resize)
         case .live:
-            player.setActionAtEnd(.stop)
+            player.actionAtEnd = .stop
             surface.setVideoLayerGravity(.resizeAspectFill)
             surface.layer.opacity = 0
         }
         return (surface, player)
     }
 
-    private func attach(_ surface: MediaPlayerSurface, _ player: any ChatDrawnVideoAutoplayPlayer) {
+    private func attach(_ surface: MediaPlayerSurface, _ player: MediaPlayer) {
         layer.addSublayer(surface.layer)
         player.attachPlayerSurface(surface)
         let source = config.source
@@ -335,7 +327,7 @@ final class ChatLoomVisualPlayerLayer: LoomSlotArtwork {
         }
     }
 
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrange(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         if let next = store?.playerConfig(config.source), next !== config {
             if next.file.fileId != config.file.fileId || next.fill != config.fill || next.mode != config.mode {
                 let existed = player != nil

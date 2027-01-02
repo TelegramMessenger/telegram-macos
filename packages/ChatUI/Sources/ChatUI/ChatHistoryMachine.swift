@@ -330,7 +330,7 @@ struct ChatHistoryMachine {
         } else {
             return []
         }
-        let content = ChatHistoryLocation.Navigation(index: anchor, anchorIndex: anchor, count: rules.pageCount, side: side)
+        let content = ChatHistoryLocation.Navigation(index: anchor, count: rules.pageCount, side: side)
         return content == request.content ? [] : show(content, request.chatLocation, request.tag)
     }
 
@@ -370,10 +370,10 @@ struct ChatHistoryMachine {
         let content: ChatHistoryLocation
         switch jump.target {
         case let .message(id):
-            content = .InitialSearch(location: .id(id, nil, nil), count: rules.windowCount)
+            content = .InitialSearch(messageId: id, count: rules.windowCount)
         case .newest, .oldest:
             let bound: EngineMessageHistoryAnchorIndex = jump.target == .newest ? .upperBound : .lowerBound
-            content = .Scroll(index: bound, anchorIndex: bound, sourceIndex: bound, scrollPosition: jump.scroll, count: rules.windowCount, animated: true)
+            content = .Scroll(index: bound, scrollPosition: jump.scroll, count: rules.windowCount, animated: true)
         }
         let input = ChatHistoryLocationInput(content: content, chatLocation: request.chatLocation, tag: request.tag, id: nextId())
         preload = (input, jump)
@@ -395,7 +395,7 @@ struct ChatHistoryMachine {
         if case .message = jump.target {
             guard let target = next.target else { return cancelJump() + [.finishJump(landed: false)] }
             next.change = ChatHistoryChange(type: .Generic(type: .UpdateVisible), scroll: scroll(to: target, jump))
-            input.content = .Scroll(index: .message(target), anchorIndex: .message(target), sourceIndex: .message(target), scrollPosition: jump.scroll,
+            input.content = .Scroll(index: .message(target), scrollPosition: jump.scroll,
                                     count: rules.windowCount, animated: jump.scroll.animated)
         }
         (preload, landing) = (nil, nil)

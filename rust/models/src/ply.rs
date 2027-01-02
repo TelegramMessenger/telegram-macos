@@ -301,6 +301,9 @@ pub fn read(bytes: &[u8], assembly: &mut Assembly) -> Result<(), Error> {
             }
         }
     }
+    if source.normals.len() != source.positions.len() {
+        source.normals.clear();
+    }
     if source.normals.is_empty() {
         source.normals = crease::generate(&source.positions, &mut corners, false, assembly.threads());
         source.normals_unique = true;
@@ -320,7 +323,7 @@ fn vertices(
     threads: usize,
     source: &mut MeshSource,
 ) -> Result<(), Error> {
-    if element.count > max_vertices {
+    if element.count > max_vertices.saturating_sub(source.vertex_count()) {
         return Err(Error::TooComplex);
     }
     let mut present = [false; 6];

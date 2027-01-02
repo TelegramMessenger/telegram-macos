@@ -47,7 +47,7 @@ extension ChatController {
         let landing = withLoomSpinner(loader.jump(to: .message(target.messageId), scroll: scroll), progress: LoomSpinnerBinding.current, window: context.window)
         chatInteraction.loadingMessage.set(.single(true) |> delay(0.2, queue: .mainQueue()))
         run(.jump, landing.start(next: { [weak self] in
-            if let self, let fromId { self.historyState = self.historyState.withAddingReply(fromId) }
+            if let self, let fromId { self.historyState.replyStack.append(fromId) }
         }, completed: { [weak self] in
             self?.chatInteraction.loadingMessage.set(.single(false))
         }))

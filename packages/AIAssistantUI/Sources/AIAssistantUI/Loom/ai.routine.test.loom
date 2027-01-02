@@ -159,3 +159,45 @@ test "spaces added around the name or the instructions of a routine are not an u
     set(instructions: instructions + "x")
     expect(hasDraft())
 }
+
+test "spaces around a name or instructions of exactly the limit are not counted" {
+    set(name: "  " + padEnd("", 80, "a") + " ", instructions: " " + padEnd("", 8000, "b") + "\n")
+    handle("save")
+    expectCall("ui.shake", count: 0)
+    expectCall("ai.saveRoutine", count: 1)
+}
+
+test "a refused Save moves the keyboard to the title or to the instructions" {
+    set(name: "")
+    handle("save")
+    expectCall("ui.shake", args: ["title"], count: 1)
+    expectCall("ui.focus", args: ["title"], count: 1)
+    set(name: "Report", instructions: " ")
+    handle("save")
+    expectCall("ui.shake", args: ["instructions"], count: 1)
+    expectCall("ui.focus", args: ["instructions"], count: 1)
+    expectCall("ai.saveRoutine", count: 0)
+}
+
+test "a routine save that gets no answer can be tried again after 30 seconds" {
+    set(name: "Daily", instructions: "Summarise")
+    handle("save")
+    expectCall("ai.saveRoutine", count: 1)
+    advance(29999)
+    expect(saving)
+    advance(1)
+    expect(!saving)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("save")
+    expectCall("ai.saveRoutine", count: 2)
+}
+
+test "an answer that comes in time keeps the routine save timeout quiet" {
+    set(name: "Daily", instructions: "Summarise")
+    handle("save")
+    advance(10000)
+    handle("saved", args: ["", ["kind": "schedule", "id": 1, "title": "Daily"]])
+    advance(30000)
+    expectCall("ui.info", count: 0)
+    expectCall("ui.done", count: 1)
+}

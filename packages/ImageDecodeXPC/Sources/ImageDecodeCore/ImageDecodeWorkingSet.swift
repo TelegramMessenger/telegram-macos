@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 public final class ImageDecodeWorkingSet {
     public enum Failure: Error {
@@ -29,10 +30,6 @@ public final class ImageDecodeWorkingSet {
         bytes += additionalBytes
     }
 
-    public static func rasterBytes(width: Int, height: Int, webP: Bool, bitsPerComponent: Int = 8) -> Int {
-        return width * height * (webP ? 40 : max(8, ((bitsPerComponent + 7) / 8) * 8))
-    }
-
     public static func hasRasterHeader(_ data: Data) -> Bool {
         return data.starts(with: [0x49, 0x49, 0x2a, 0x00]) || data.starts(with: [0x4d, 0x4d, 0x00, 0x2a]) || data.starts(with: [0x42, 0x4d])
     }
@@ -45,19 +42,12 @@ public final class ImageDecodeWorkingSet {
         return type == "public.jpeg" || type == "public.heic" || type == "public.heif"
     }
 
-    public static func imageIOBytes(width: Int, height: Int, maximum: Int, thumbnail: Bool, bitsPerComponent: Int, type: String? = nil) -> Int {
-        guard thumbnail, maximum < max(width, height), supportsImageIOSubsampling(type: type) else {
-            return rasterBytes(width: width, height: height, webP: false, bitsPerComponent: bitsPerComponent)
-        }
-        let factor = subsampleFactor(width: width, height: height, maximum: maximum)
-        if factor > 1 {
-            return rasterBytes(width: (width + factor - 1) / factor, height: (height + factor - 1) / factor, webP: false, bitsPerComponent: bitsPerComponent)
-        }
-        return rasterBytes(width: width, height: height, webP: false, bitsPerComponent: bitsPerComponent)
-    }
-
-    public static func subsampleFactor(width: Int, height: Int, maximum: Int) -> Int {
-        return [8, 4, 2].first { max(width, height) / $0 >= maximum } ?? 1
+    public static func raster(width: Int, height: Int, maximum: Int = 0, thumbnail: Bool = false, webP: Bool = false, bitsPerComponent: Int = 8, type: String? = nil) -> (bytes: Int, factor: Int) {
+        let subsample = thumbnail && supportsImageIOSubsampling(type: type)
+        var fields = SIMD8<Int64>(Int64(width), Int64(height), Int64(maximum), Int64(bitsPerComponent), subsample ? 1 : 0, webP ? 1 : 0, 0, 0)
+        var result = SIMD2<Int64>()
+        guard telegram_image_wire_decode_reply(3, &fields, 48, &result, 16) == TELEGRAM_RUST_DONE else { return (maximumBytes + 1, 1) }
+        return (Int(result.x), Int(result.y))
     }
 
     public static func svgParserBytes(inputBytes: Int) -> Int {

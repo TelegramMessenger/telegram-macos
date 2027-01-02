@@ -4,15 +4,16 @@ import LoomTelegram
 import LoomUI
 import XCTest
 
-func testView(_ source: String, _ width: CGFloat = 400, _ height: CGFloat = 300, context: LoomUIContext? = nil, trust: LoomTrust? = nil) throws -> LoomView {
+func testView(_ source: String, _ width: CGFloat = 400, _ height: CGFloat = 300, context: LoomUIContext? = nil, trust: LoomTrust? = nil) throws -> any LoomPageView {
     let document = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
     let frame = CGRect(x: 0, y: 0, width: width, height: height)
-    let view = context.map { LoomView(document: document, context: $0, frame: frame) } ?? LoomView(document: document, frame: frame)
-    if let trust { view.trust = trust }
+    let view = LoomPlatformView.openPage(document: document, context: context ?? plainContext(), frame: frame, startsSources: false, rendersInitially: false)
+    if let trust { view.runtime.trust = trust }
+    view.runtime.activateSources()
     return view
 }
 
-func drawnTestView(_ source: String, _ width: CGFloat = 400, _ height: CGFloat = 300, context: LoomUIContext? = nil, trust: LoomTrust? = nil) throws -> LoomView {
+func drawnTestView(_ source: String, _ width: CGFloat = 400, _ height: CGFloat = 300, context: LoomUIContext? = nil, trust: LoomTrust? = nil) throws -> any LoomPageView {
     let view = try testView(source, width, height, context: context, trust: trust)
     view.updateNow()
     return view
@@ -20,7 +21,7 @@ func drawnTestView(_ source: String, _ width: CGFloat = 400, _ height: CGFloat =
 
 func plainContext(_ theme: LoomTheme = .light) -> LoomUIContext { LoomUIContext(theme: theme, localize: { $0 }) }
 
-extension LoomView {
+extension LoomPageView {
     func setAndUpdate(_ name: String, _ value: Value) {
         runtime.set(name, value)
         updateNow()
@@ -31,9 +32,9 @@ class WindowTestCase: XCTestCase {
     var windows: [TestWindow] = []
 
     func makeButtonTestView(_ source: String, size: CGSize = CGSize(width: 240, height: 120),
-                            theme: LoomTheme = .light, prelude: String? = LoomPrelude.telegram) throws -> LoomView {
+                            theme: LoomTheme = .light, prelude: String? = LoomPrelude.telegram) throws -> any LoomPageView {
         let document = try Document(data: LoomCompiler.compile(source, prelude: prelude).encoded())
-        let view = LoomView(document: document, theme: theme, frame: CGRect(origin: .zero, size: size))
+        let view = LoomPlatformView.openPage(document: document, context: plainContext(theme), frame: CGRect(origin: .zero, size: size))
         return mountTestView(view, windows: &windows)
     }
 
@@ -51,13 +52,13 @@ class WindowTestCase: XCTestCase {
 }
 
 extension XCTestCase {
-    func element(_ view: LoomView, withId id: String) -> Element? { element(view) { $0.style.id == id } }
+    func element(_ view: any LoomPageView, withId id: String) -> Element? { element(view) { $0.style.id == id } }
 
-    func firstElement(_ view: LoomView, _ kind: NodeKind, file: StaticString = #filePath, line: UInt = #line) throws -> Element {
+    func firstElement(_ view: any LoomPageView, _ kind: NodeKind, file: StaticString = #filePath, line: UInt = #line) throws -> Element {
         try XCTUnwrap(element(view) { $0.kind == kind }, file: file, line: line)
     }
 
-    func element(_ view: LoomView, _ match: (Element) -> Bool) -> Element? {
+    func element(_ view: any LoomPageView, _ match: (Element) -> Bool) -> Element? {
         var found: Element?
         view.runtime.root.forEachDescendant { if found == nil, match($0) { found = $0 } }
         return found

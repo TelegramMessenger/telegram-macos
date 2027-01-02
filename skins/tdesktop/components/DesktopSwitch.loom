@@ -1,0 +1,6 @@
+component DesktopSwitch(on, enabled = true) {
+    ZStack(alignment: .topLeading) {
+        Rect().frame(width: 28, height: 14).background(on ? "accentFill" : "toggleOff").hoverColor(on ? "accentFill" : enabled ? "#8A8A8A|#DCDCDC" : "toggleOff").cornerRadius(7).margin(leading: 3, top: 3).animation(duration: 0.12, curve: "linear")
+        Circle().frame(width: 18, height: 18).background(.card).border(on ? "accentFill" : "toggleOff", 2).margin(leading: on ? 15 : 1, top: 1).animation(duration: 0.12, curve: "linear")
+    }.frame(width: 34, height: 20).opacity(enabled ? 1 : 0.5).accessibility(role: "checkBox", value: on)
+}

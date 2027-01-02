@@ -30,7 +30,7 @@ extension ChatHistoryMediaModeTests {
         storyModel.measureSize(260, sizeToFit: false)
 
         let scale = System.backingScale
-        let document = try LoomScreenSource.bundled(id: "chat.preview.row", bundle: ChatUIResources.bundle).bundledDocument()
+        let document = try LoomScreenSource.bundled(id: "chat.preview.row", bundle: LoomChatRows.bundle).bundledDocument()
         let bounds = CGRect(origin: .zero, size: replyModel.size)
         let surface = ChatLoomReplySurface(context: context, document: document, bounds: bounds, theme: .light)
         let view = surface.view

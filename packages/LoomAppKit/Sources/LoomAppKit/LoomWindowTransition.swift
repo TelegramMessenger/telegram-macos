@@ -91,7 +91,7 @@ public enum LoomWindowTransitionHost {
             "snapshot": .bool(snapshot != nil)
         ]
         let overlay = LoomOverlayWindow(document: document, screenFrame: screenFrame, level: window.level, initialState: state, images: images)
-        overlay.window.appearance = window.appearance
+        overlay?.window.appearance = window.appearance
         return overlay
     }
 

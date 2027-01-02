@@ -3,9 +3,9 @@ import LoomApp
 import TelegramCore
 import TelegramUtils
 
-protocol PeerInfoPolicy { static var document: String { get } }
+enum PeerInfoRowPolicy {
+    private static let document = "peer.info.row-policy"
 
-extension PeerInfoPolicy {
     static func resolve(_ action: String, _ input: LoomRecord) -> Value {
         PeerInfoStructure.resolve(action, .record(input), document: document, environment: LoomStrings.shared)
     }
@@ -13,10 +13,6 @@ extension PeerInfoPolicy {
     static func record(_ action: String, _ input: LoomRecord) -> LoomRecord {
         PeerInfoStructure.record(action, input, document: document, environment: LoomStrings.shared)
     }
-}
-
-enum PeerInfoRowPolicy: PeerInfoPolicy {
-    static let document = "peer.info.row-policy"
 
     static func birthday(_ birthday: TelegramBirthday) -> (text: String, gift: Bool) {
         let plan = record("birthday", [

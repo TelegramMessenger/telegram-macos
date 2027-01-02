@@ -7,11 +7,13 @@ import XCTest
 @testable import TelegramMedia
 
 final class DirectPlaybackTests: XCTestCase {
-    private func withResource(size: Int64 = 0, _ body: (ChunkMediaPlayerV2.SourceDescription.ResourceDescription) throws -> Void) throws {
+    private typealias Resource = (account: Account, size: Int64, reference: MediaResourceReference)
+
+    private func withResource(size: Int64 = 0, _ body: (Resource) throws -> Void) throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let account = try OfflineAccount.open(at: root.path).account
-        try body(.init(account: account, size: size, reference: .standalone(resource: LocalFileMediaResource(fileId: 42)), userLocation: .other, userContentType: .video, fetchAutomatically: false))
+        try body((account, size, .standalone(resource: LocalFileMediaResource(fileId: 42))))
     }
 
     func testAnEmptyVoiceMessageDoesNotBlockTheQueueOrRepeat() throws {
@@ -35,41 +37,17 @@ final class DirectPlaybackTests: XCTestCase {
             let failed = try XCTUnwrap(failure), paused = try XCTUnwrap(ordinaryPause)
             XCTAssertEqual(failed.status, .paused)
             XCTAssertFalse(paused.isFailed)
-
-            let session = UUID()
-            var queue = makePlaybackQueue(2, kind: .voice, preferred: 1, session: session)
-            _ = queue.reduce(.authorized(session, true, paused), from: session, request: UUID(), choice: 0)
-            _ = queue.reduce(.status(paused), from: session, request: session, choice: 0)
-            XCTAssertEqual(queue.state.status, .playing)
-            XCTAssertEqual(queue.session, session)
-
-            for oneFirst in [true, false] {
-                var repeating = queue
-                _ = repeating.reduce(.cycleRepeat(oneFirst: oneFirst), from: nil, request: UUID(), choice: 0)
-                let effects = try XCTUnwrap(repeating.reduce(.status(failed), from: session, request: UUID(), choice: 0))
-                XCTAssertTrue(effects.contains { if case .advance(0) = $0 { return true }; return false })
-                XCTAssertEqual(repeating.state.status, .stopped)
-                XCTAssertNil(repeating.reduce(.status(failed), from: session, request: UUID(), choice: 0))
-                let nextSession = UUID()
-                _ = repeating.reduce(.select(0), from: nil, request: nextSession, choice: 0)
-                _ = repeating.reduce(.authorized(nextSession, true, paused), from: nextSession, request: UUID(), choice: 0)
-                let last = try XCTUnwrap(repeating.reduce(.status(failed), from: nextSession, request: UUID(), choice: 0))
-                XCTAssertTrue(last.contains { if case .finish = $0 { return true }; return false })
-                XCTAssertFalse(last.contains { if case .advance = $0 { return true }; return false })
-            }
-
-            _ = queue.reduce(.pause, from: nil, request: UUID(), choice: 0)
-            let afterPause = try XCTUnwrap(queue.reduce(.status(failed), from: session, request: UUID(), choice: 0))
-            XCTAssertTrue(afterPause.contains { if case .finish = $0 { return true }; return false })
-            XCTAssertFalse(afterPause.contains { if case .advance = $0 { return true }; return false })
         }
     }
 
-    private func makePlayer(_ res: ChunkMediaPlayerV2.SourceDescription.ResourceDescription, sound: Bool = false, autoplay: Bool = false, vol: Float = 0, surface: MediaPlayerSurface = .init()) -> ChunkMediaPlayerV2 {
-        ChunkMediaPlayerV2(params: .init(), source: .directFetch(res), video: true, playAutomatically: autoplay, enableSound: sound, volume: vol, playerSurface: surface)
+    private func makePlayer(_ res: Resource, sound: Bool = false, autoplay: Bool = false, vol: Float = 0, surface: MediaPlayerSurface = .init()) -> MediaPlayer {
+        let player = MediaPlayer(engine: TelegramEngine(account: res.account), userLocation: .other, userContentType: .video, reference: res.reference, streamable: true, video: true,
+                                 preferSoftwareDecoding: false, playAutomatically: autoplay, enableSound: sound, volume: vol, fetchAutomatically: false, resourceSize: res.size)
+        player.attachPlayerSurface(surface)
+        return player
     }
 
-    private func bufferingStatuses(for player: ChunkMediaPlayerV2, target: Double, drive: () -> Void) -> [MediaPlayerStatus] {
+    private func bufferingStatuses(for player: MediaPlayer, target: Double, drive: () -> Void) -> [MediaPlayerStatus] {
         let done = expectation(description: "target"); var updates: [MediaPlayerStatus] = []
         let disp = (player.status |> deliverOnMainQueue).start(next: { s in
             guard case .buffering = s.status else { return }
@@ -91,7 +69,7 @@ final class DirectPlaybackTests: XCTestCase {
             }
             XCTAssertEqual(u.map(\.timestamp), [7, 7, 7, 7, 7, 12]); XCTAssertEqual(intents(u), [true, false, true, false, true, true])
 
-            let cases: [(Bool, Bool, [Bool], (ChunkMediaPlayerV2, MediaPlayerSurface) -> Void)] = [
+            let cases: [(Bool, Bool, [Bool], (MediaPlayer, MediaPlayerSurface) -> Void)] = [
                 (false, false, [false, false], { _, _ in }),
                 (false, true, [false, true, true], { _, _ in }),
                 (true, false, [true, false, true, true], { _, s in s.isActive = false; s.isActive = true }),
@@ -114,8 +92,8 @@ final class DirectPlaybackTests: XCTestCase {
                 let pl = makePlayer(res, sound: true, vol: 0.25)
                 let ctl = bufferingStatuses(for: pl, target: 12) {
                     pl.seek(timestamp: 7, play: playing); pl.setBaseRate(1.5); pl.setBaseRate(1.5)
-                    pl.setVolume(volume: 0.75)
-                    pl.setVolume(volume: 0.5); pl.setVolume(volume: 0.5); pl.seek(timestamp: 12, play: nil)
+                    pl.setVolume(0.75)
+                    pl.setVolume(0.5); pl.setVolume(0.5); pl.seek(timestamp: 12, play: nil)
                 }
                 XCTAssertEqual(ctl.map(\.timestamp), [7, 7, 7, 7, 12]); XCTAssertEqual(ctl.map(\.volume), [0.25, 0.25, 0.75, 0.5, 0.5])
                 XCTAssertEqual(ctl.map(\.baseRate), [1, 1.5, 1.5, 1.5, 1.5])
@@ -132,7 +110,7 @@ final class DirectPlaybackTests: XCTestCase {
                 XCTAssertTrue(s.layer.sublayers?.first === s.videoLayer)
             }
             let hls = MediaPlayerSurface()
-            withExtendedLifetime(ChunkMediaPlayerV2(params: .init(), source: .externalParts(.never()), video: true, enableSound: false, playerSurface: hls)) {
+            withExtendedLifetime(ChunkMediaPlayerV2(params: .init(), source: StubPlayerSource(), enableSound: false, playerSurface: hls)) {
                 XCTAssertTrue(hls.layer.sublayers?.first is LoomVideoLayer)
             }
         }

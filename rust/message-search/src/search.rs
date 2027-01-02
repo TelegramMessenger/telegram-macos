@@ -2,7 +2,7 @@ use crate::letters::Needle;
 use crate::text::{Body, lower, normalized, ranking_key, ranking_words, snippet};
 use crate::{Batch, Message};
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ops::{Range, RangeInclusive};
 
 pub struct Search<'a> {
@@ -59,7 +59,7 @@ impl<'a> Batch<'a> {
         let mut page = Page::default();
         let lower_query = lower(search.query.trim_matches(|c: char| c.is_whitespace() || c == '\u{200b}'));
         let query = ranking_key(&lower_query);
-        let has_sigma = query.contains('σ');
+        let fold_greek = query.contains(['σ', 'μ']);
         let mut terms: Vec<_> = ranking_words(&lower_query).map(|word| (ranking_key(word), word)).collect();
         terms.sort_by(|a, b| a.0.cmp(&b.0));
         terms.dedup_by(|a, b| a.0 == b.0);
@@ -76,6 +76,11 @@ impl<'a> Batch<'a> {
         let mut buffer = String::new();
         let needles: Vec<_> = terms.iter().map(|(term, _)| Needle::new(term)).collect();
         let phrase = Needle::new(&query);
+        let mut alternatives: HashMap<_, usize> = needles
+            .iter()
+            .filter(|n| n.has_double_s())
+            .map(|n| (whole_word(Cow::Borrowed(n.text())), 0))
+            .collect();
         for (index, message) in self.messages.iter().enumerate() {
             let text = self.body(message);
             if !search.dates.contains(&message.timestamp)
@@ -91,7 +96,7 @@ impl<'a> Batch<'a> {
             page.scanned += 1;
             newest = newest.max(message.timestamp);
 
-            let body = Body::new(text, &mut buffer, has_sigma);
+            let body = Body::new(text, &mut buffer, fold_greek).for_terms(needles.len());
             let mut hits = needles
                 .iter()
                 .enumerate()
@@ -100,22 +105,29 @@ impl<'a> Batch<'a> {
             let Some(&(_, position)) = hits.peek() else { continue };
             let mut length = 0;
             frequencies.fill(0);
-            if let [(key, _)] = terms.as_slice() {
-                for word in body.word_keys() {
-                    length += 1;
+            alternatives.values_mut().for_each(|n| *n = 0);
+            for word in body.word_keys() {
+                length += 1;
+                if let [(key, _)] = terms.as_slice() {
                     frequencies[0] += usize::from(word == *key);
+                } else if let Ok(i) = terms.binary_search_by(|(key, _)| key.cmp(&word)) {
+                    frequencies[i] += 1;
                 }
-            } else {
-                for word in body.word_keys() {
-                    length += 1;
-                    if let Ok(i) = terms.binary_search_by(|(key, _)| key.cmp(&word)) {
-                        frequencies[i] += 1;
-                    }
+                if !alternatives.is_empty()
+                    && (word.contains('ß') || word.contains("ss"))
+                    && let Some(n) = alternatives.get_mut(whole_word(word).as_ref())
+                {
+                    *n += 1;
                 }
             }
             let start = matches.len();
             for (i, _) in hits {
-                matches.push((i, frequencies[i].max(1)));
+                let mut frequency = frequencies[i];
+                if frequency == 0 && needles[i].has_double_s() {
+                    let key = whole_word(Cow::Borrowed(needles[i].text()));
+                    frequency = alternatives.get(key.as_ref()).copied().unwrap_or(0);
+                }
+                matches.push((i, frequency.max(1)));
                 counts[i] += 1;
             }
             let phrase = terms.len() == 1 && terms[0].0 == query || body.position(&phrase).is_some();
@@ -145,7 +157,7 @@ impl<'a> Batch<'a> {
                 score += 1.5;
             }
             if last_title != Some(message.title) {
-                title_match = Body::new(message.title, &mut buffer, has_sigma).position(&phrase).is_some();
+                title_match = Body::new(message.title, &mut buffer, fold_greek).position(&phrase).is_some();
                 last_title = Some(message.title);
             }
             if title_match {
@@ -190,6 +202,10 @@ impl<'a> Batch<'a> {
             .collect();
         page
     }
+}
+
+fn whole_word(word: Cow<'_, str>) -> Cow<'_, str> {
+    if word.contains('ß') { Cow::Owned(word.replace('ß', "ss")) } else { word }
 }
 
 fn matches_filter(message: &Message, text: &str, filter: &str) -> bool {

@@ -48,7 +48,7 @@ final class PeerInfoMediaPaneOverflowTests: XCTestCase {
         XCTAssertEqual(paneTop, 300, accuracy: 0.5)
         let ancestors = sequence(first: block.paneView, next: { $0.superview }).prefix { $0 !== pageView }
         XCTAssertTrue(ancestors.allSatisfy { !$0.clipsContent || top($0) <= paneTop - 64 })
-        let (bar, _) = try mountedTabs(isProfileIntended: true), pages = LoomView(document: Document(nodes: [Node(kind: .vstack)]))
+        let (bar, _) = try mountedTabs(isProfileIntended: true), pages = LoomPlatformView.openPage(document: Document())
         bar.headerOverflow = block.headerOverflow
         pages.frame = bar.contentFrame(block.paneView.bounds)
         block.paneView.addSubview(pages)
@@ -57,6 +57,7 @@ final class PeerInfoMediaPaneOverflowTests: XCTestCase {
         XCTAssertEqual([230, 240, 298, 302].map(takesClick), [false, false, false, true])
         page.peerInfoScroll(toY: 236)
         bar.isHeaderPinned = true
+        page.screen?.platformView?.updateNow()
         XCTAssertEqual([10, 62, 66].map(takesClick), [true, true, true])
     }
 
@@ -92,18 +93,18 @@ final class PeerInfoMediaPaneOverflowTests: XCTestCase {
 
     func testPageScrollsToItsTopAndToARow() throws {
         let (page, _) = try mountedPage([300, 400, 1200])
-        func top(_ id: Int, inset: CGFloat = 0) -> TableScrollState {
-            .top(id: AnyHashable(id), innerId: nil, animated: false, focus: .init(focus: false), inset: inset)
-        }
-        page.peerInfoScroll(to: top(2)); XCTAssertEqual(page.liveDocumentOffset.y, 300, accuracy: 0.5)
-        page.peerInfoScroll(to: top(2, inset: -64)); XCTAssertEqual(page.liveDocumentOffset.y, 236, accuracy: 0.5)
+        page.peerInfoScroll(to: 2)
+        XCTAssertEqual(page.liveDocumentOffset.y, 300, accuracy: 0.5)
+        page.peerInfoScroll(to: 2, inset: -64)
+        XCTAssertEqual(page.liveDocumentOffset.y, 236, accuracy: 0.5)
         var completed: Bool?
-        page.peerInfoScroll(to: top(2), toVisible: true) { completed = $0 }
+        page.peerInfoScroll(to: 2, toVisible: true) { completed = $0 }
         XCTAssertEqual(completed, true); XCTAssertEqual(page.liveDocumentOffset.y, 236, accuracy: 0.5)
-        page.peerInfoScroll(to: top(3), toVisible: true) { _ in }
+        page.peerInfoScroll(to: 3, toVisible: true)
         XCTAssertEqual(page.liveDocumentOffset.y, 700, accuracy: 0.5)
-        page.peerInfoScroll(to: top(9), toVisible: false) { completed = $0 }
+        page.peerInfoScroll(to: 9) { completed = $0 }
         XCTAssertEqual(completed, false); XCTAssertEqual(page.liveDocumentOffset.y, 700, accuracy: 0.5)
-        page.peerInfoScroll(to: .up(false)); XCTAssertEqual(page.liveDocumentOffset.y, 0, accuracy: 0.5)
+        page.peerInfoScroll()
+        XCTAssertEqual(page.liveDocumentOffset.y, 0, accuracy: 0.5)
     }
 }

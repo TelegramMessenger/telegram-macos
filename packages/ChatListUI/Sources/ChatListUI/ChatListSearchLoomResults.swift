@@ -32,7 +32,7 @@ struct ChatListSearchPayload {
     var messagesByKey: [String: ChatListSearchMessageRef] = [:]
     var adsById: [String: AdPeer] = [:]
     var topicsByKey: [String: EngineChatList.Item] = [:]
-    var topPeers: (selfPeer: EngineRawPeer, peers: [EngineRawPeer], unread: [EnginePeer.Id: UnreadSearchBadge], online: [EnginePeer.Id: Bool])? = nil
+    var topPeers: (selfPeer: EngineRawPeer, peers: [EngineRawPeer])?
     var storyState: StoryListContext.State? = nil
     var cachedHashtag: CachedSearchMessages? = nil
     var postState: TelegramGlobalPostSearchState? = nil
@@ -47,7 +47,6 @@ struct ChatListSearchEvaluated {
     let showingPrevious: Bool
     let placements: [String: ChatListSearchLoomResults.Placement]
     let adPlacements: [String: Data]
-    let selectable: [String]
 }
 
 enum ChatListSearchRaw {
@@ -219,7 +218,6 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         let key: String
         let token: Int
         let kind: String
-        let selectable: Bool
         let peerId: Int64?
         let adId: String?
     }
@@ -259,7 +257,6 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     private var currentPayload: ChatListSearchPayload?
     private var placements: [String: Placement] = [:]
     private var adPlacements: [String: Data] = [:]
-    private var selectable: [String] = []
     private(set) var lastSelected = ""
     private var highlighted: String { screen?.slotValue("highlighted")?.asString ?? "" }
     private var impressions: [String: Data] = [:]
@@ -340,9 +337,9 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         guard let context else { return }
         let smoothText = (context.window as PlatformWindow).backingScaleFactor == 1
         let libraries = LoomLibraries([LoomTelegramLibraries.app])
-        LoomListCommand.content(libraries) { [weak self] key, token, width in
+        LoomListCommand.content(libraries) { [weak self] key, token, _ in
             guard let self, self.placements[key]?.token == token else { return .null }
-            return self.messageContent(key: key, token: token, size: CGSize(width: width, height: 0))
+            return self.messageContent(key: key, token: token)
         }
         let avatars = self.avatars
         (screen.environment, screen.libraries, screen.images) = (environment, libraries, avatars)
@@ -369,7 +366,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
                 stage(action)
             case "searchMenuSelection":
                 if let id = args.first { self.menus.pick(id) }
-            case "searchMenuHover":
+            case "searchMenuHighlight":
                 if let id = args.first { self.menus.hover(id) }
             default:
                 guard let key = args.first?.asString, let token = args.dropFirst().first?.asInt else { return }
@@ -447,7 +444,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
 
     func evaluateOnPrepareQueue(_ payload: ChatListSearchPayload) -> ChatListSearchEvaluated {
         guard let state = worker.with({ $0 }) else {
-            return ChatListSearchEvaluated(payload: payload, records: [], showingPrevious: false, placements: [:], adPlacements: [:], selectable: [])
+            return ChatListSearchEvaluated(payload: payload, records: [], showingPrevious: false, placements: [:], adPlacements: [:])
         }
         state.lastShowingPrevious = false
         state.lastBuilt = []
@@ -468,7 +465,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     private static func extractEvaluated(from state: WorkerState, payload: ChatListSearchPayload) -> ChatListSearchEvaluated {
         if state.lastShowingPrevious {
             state.lastBuilt = []
-            return ChatListSearchEvaluated(payload: payload, records: [], showingPrevious: true, placements: [:], adPlacements: [:], selectable: [])
+            return ChatListSearchEvaluated(payload: payload, records: [], showingPrevious: true, placements: [:], adPlacements: [:])
         }
         var built: [Value] = []
         swap(&built, &state.lastBuilt)
@@ -480,8 +477,6 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         var nextPrev = [String: (record: LoomRecord, stamped: Value, token: Int)](minimumCapacity: count)
         var next = [String: Placement](minimumCapacity: count)
         var nextAds: [String: Data] = [:]
-        var nextSelectable: [String] = []
-        nextSelectable.reserveCapacity(count)
         let hasAds = !payload.adsById.isEmpty
         var cachedShape: LoomShape?
         var idIdx: Int?
@@ -530,15 +525,13 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
             }
             stamped.append(outValue)
             nextPrev[key] = (record: outRecord, stamped: outValue, token: token)
-            let isSelectable = kind == "peer" || kind == "message" || kind == "topic" || kind == "popular" || kind == "stories"
-            next[key] = Placement(key: key, token: token, kind: kind, selectable: isSelectable, peerId: peerId, adId: adId)
+            next[key] = Placement(key: key, token: token, kind: kind, peerId: peerId, adId: adId)
             if let adId, !adId.isEmpty, let ad = payload.adsById[adId] {
                 nextAds[key] = ad.opaqueId
             }
-            if isSelectable { nextSelectable.append(key) }
         }
         state.prevRows = nextPrev
-        return ChatListSearchEvaluated(payload: payload, records: stamped, showingPrevious: false, placements: next, adPlacements: nextAds, selectable: nextSelectable)
+        return ChatListSearchEvaluated(payload: payload, records: stamped, showingPrevious: false, placements: next, adPlacements: nextAds)
     }
 
     func showRowMenu(_ menu: ChatListRowMenu, event: PlatformInputEvent) {
@@ -583,7 +576,6 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
             currentPayload = nil
             placements.removeAll()
             avatars.replacePeers([EngineRawPeer]())
-            selectable.removeAll()
             clearSelection()
             screen?.platformView?.publish("results", .list([]))
         }
@@ -625,6 +617,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     }
 
     private let frames = ChatListLoomRows.RowFrames()
+    private let dates = ChatListLoomRows.DateCache()
 
     private func withFrames(_ value: Value) -> Value {
         guard case var .record(row) = value, let key = row["id"]?.asString, let context else { return value }
@@ -647,7 +640,6 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         let adsChanged = evaluated.adPlacements != adPlacements || !evaluated.adPlacements.isEmpty
         placements = evaluated.placements
         adPlacements = evaluated.adPlacements
-        selectable = evaluated.selectable
         impressions = impressions.filter { adPlacements[$0.key] == $0.value }
         if placements[highlighted] == nil { clearHighlight() }
         if placements[lastSelected] == nil || (!keepSelection && location == nil) { clearSelection() }
@@ -659,7 +651,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
                 clearSelection()
             }
         }
-        _ = shownPage.swap(placements.contains { $0.value.kind != "loading" } ? evaluated.payload.page : nil)
+        _ = shownPage.swap(placements.isEmpty || isAllLoading ? nil : evaluated.payload.page)
         frames.retain { placements[$0] != nil }
         _ = screen?.handle("setResults", [.list(evaluated.records.map(withFrames)), .bool(context?.isLite(.emoji) == true)])
         if resetScroll { self.scrollToTop() }
@@ -674,11 +666,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     }
 
     var isAllLoading: Bool {
-        let records = screen?.slotValue("results")?.asList ?? []
-        return !records.isEmpty && records.allSatisfy { item in
-            if case let .record(fields) = item { return fields["id"]?.asString == "loading" }
-            return false
-        }
+        placements.count == 1 && placements["loading"] != nil
     }
 
     private func updateApprovalCountdown() {
@@ -784,96 +772,39 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
 
     func moveHighlight(_ name: String) {
         guard !showingPreviousResults, let screen else { return }
-        _ = screen.handle("moveResult", [.string(name), .list(selectable.map(Value.string))])
+        _ = screen.handle("moveResult", [.string(name)])
         if !highlighted.isEmpty { screen.platformView?.revealWhenReady(id: highlighted, flash: false) }
     }
 
     func keyboardSelection(direction: Int? = nil, wraps: Bool = false, first: Bool = true) -> Placement? {
-        guard !showingPreviousResults else { return nil }
-        if let direction {
-            if direction < 0 && lastSelected.isEmpty {
-                return wraps ? nil : selectable.last.flatMap { placements[$0] }
-            }
-            guard let index = selectable.firstIndex(of: lastSelected) else {
-                return direction > 0 ? selectable.first.flatMap { placements[$0] } : nil
-            }
-            let next = index + direction
-            if selectable.indices.contains(next) { return placements[selectable[next]] }
-            return wraps && direction > 0 ? selectable.first.flatMap { placements[$0] } : nil
-        }
-        if let placement = placements[highlighted] { return placement }
-        return first ? selectable.first.flatMap { placements[$0] } : nil
+        guard !showingPreviousResults, let screen,
+              screen.handle("chooseResult", [direction.map(Value.int) ?? .null, .bool(wraps), .bool(first)]),
+              let key = screen.slotValue("keyboardTarget")?.asString, !key.isEmpty else { return nil }
+        return placements[key]
     }
 
-    private func messageContent(key: String, token: Int, size: CGSize) -> Value {
+    private func messageContent(key: String, token: Int) -> Value {
         autoreleasepool {
-            guard let context, let ref = currentPayload?.messagesByKey[key],
-                  let item = makeSearchMessageRow(ref, context: context, target: target, initialSize: size) else { return .null }
-            return withFrames(Self.messageRecord(item, key: key, token: token, accountPeerId: context.peerId, emoji: frames.preview(row: key, context: context)))
+            guard let context, let ref = currentPayload?.messagesByKey[key] else { return .null }
+            let now = Date()
+            dates.prepare(now: now, dayStart: Calendar.current.startOfDay(for: now).timeIntervalSince1970)
+            return Self.messageRecord(ref, key: key, token: token, context: context, target: target, dates: dates, frames: frames)
         }
     }
 
-    static func messageRecord(_ item: ChatListMessageRowItem, key: String, token: Int, accountPeerId: EnginePeer.Id, emoji: (Int64, TelegramMediaFile?) -> String) -> Value {
-        guard let captions = item.searchCaptions else { return .null }
-        let title = captions.title ?? ""
-        let date = captions.date ?? ""
-        let previewTop: CGFloat = captions.titleHeight + item.margin + 1
-        var fields: [String: Value] = [
-            "id": .string(key), "token": .int(token), "kind": .string("message"),
-            "height": .double(item.height), "title": .string(title), "date": .string(date), "messageFacts": .bool(true),
-            "titleWidth": .double(item.titleWidth), "inset": .double(item.leftInset),
-            "previewTop": .double(previewTop),
-            "previewWidth": .double(item.messageWidth), "divider": .bool(true)
-        ]
-        if let titlePeer = item.renderedPeer?.chatOrMonoforumMainPeer?._asPeer() ?? item.peer, titlePeer.id != accountPeerId {
-            fields["statusTitle"] = .record(LoomPeerRecord.marks(titlePeer))
-        }
-        if let miniApp = item.miniAppCaption {
-            fields["miniAppButton"] = miniApp.button(rowHeight: item.height, margin: item.margin, pinned: item.isPinned)
-        }
-        if let monoforumCaption = item.monoforumCaption {
-            fields["monoforum"] = monoforumCaption.record
-        }
-        if item.isSecret {
-            let size = theme.icons[.secretImage].backingSize
-            fields["secret"] = .record([
-                "width": .double(size.width), "height": .double(size.height),
-                "titleColor": .string("accent")
-            ])
-        }
-        if let forum = captions.forum {
-            fields["forum"] = .string(forum)
-        }
-        if let author = captions.author {
-            fields["authorName"] = .string(author)
-            fields["authorAvatar"] = captions.authorAvatar.map(Value.string) ?? .null
-            fields["chatNameWidth"] = .double(item.chatNameWidth)
-        }
-        if let preview = captions.preview {
-            fields["previewModel"] = preview.loomModel(emoji: emoji)
-        }
-        if let peer = item.peer {
-            fields["peerKind"] = .string(peer.id == accountPeerId ? "" : ChatListLoomRows.peerKind(peer, topic: item.isTopic, forum: item.isForum))
-            if item.leftInset >= 70 {
-                fields["avatar"] = .string(peer.id == accountPeerId ? ChatListLoomRows.savedAvatar : LoomPeerAvatars.name(peer.id))
-            } else if case let .topic(id, data) = item.mode {
-                if let file = data.info.icon { fields["topicFile"] = .string(String(file)) }
-                let icon = "0:\(data.info.iconColor):\(id == 1 ? 1 : 0):\(data.info.title)"
-                fields["topicIcon"] = .string("chatlist-topic:0:" + icon)
-            }
-            if peer.id != accountPeerId, !item.isTopic, peer.isVerified || peer.isScam || peer.isFake || peer.isPremium || peer.emojiStatus != nil {
-                fields["nameMarks"] = .record(LoomPeerRecord.marks(peer))
-            }
-        }
-        if item.isClosedTopic {
-            fields["messageState"] = .string("icon.chatListTopicClosed")
-        } else if item.isFailed {
-            fields["messageState"] = .string("icon.chatListFailed")
-        } else if item.isSending {
-            fields["messageState"] = .string("icon.chatListSending")
-        } else if item.isOutMessage {
-            fields["messageState"] = .string(item.isRead ? "icon.chatListRead" : "icon.chatListSent")
-        }
-        return .record(fields)
+    static func messageRecord(_ ref: ChatListSearchMessageRef, key: String, token: Int, context: any AccountContextProtocol, target: SearchControllerTarget, dates: ChatListLoomRows.DateCache, frames: ChatListLoomRows.RowFrames? = nil) -> Value {
+        let message = ref.message
+        let (peer, source) = searchMessagePeer(message, target: target, accountPeerId: context.peerId)
+        var thread = source == nil && message.threadId != nil ? ref.threadInfo : nil
+        if let info = thread?.info, !target.isForum { thread?.info = .init(title: info.title, icon: nil, iconColor: info.iconColor) }
+        let id: EngineChatList.Item.Id = if thread != nil, let threadId = message.threadId { .forum(threadId) } else { .chatList(source ?? message.id.peerId) }
+        let item = ChatListLoomRows.plainItem(id, messages: [EngineMessage(message)], readState: ref.readState, thread: thread, renderedPeer: peer)
+        guard let chat = ChatListLoomRows.record(ChatListLoomRows.plainEntry(item), key: key, groupId: .root, savedMessages: source != nil, context: context, dates: dates, frames: frames) else { return .null }
+        let shown = peer.chatMainPeer?._asPeer()
+        return .record([
+            "kind": .string("message"), "chat": chat, "token": .int(token), "messageFacts": .bool(true), "listsTopics": .bool(target.isForum),
+            "isForum": .bool(shown.map(peerIsChannelForum) == true), "webApp": .bool(shown?.botInfo?.flags.contains(.hasWebApp) == true),
+            "authorCompact": .string(ChatListMessageSender.author(of: message)?.peer.compactDisplayTitle ?? ""),
+        ])
     }
 }

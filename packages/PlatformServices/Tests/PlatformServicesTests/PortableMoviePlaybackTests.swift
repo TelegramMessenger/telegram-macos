@@ -90,9 +90,12 @@ private final class Screen: PlatformVideoSurface {
     let shown = Locked<[Int]>([])
     let times = Locked<[TimeInterval]>([])
     let turn = Locked(PlatformVideoFrame.Turn.none)
-    let isSeen = Locked(true), clears = Locked(0)
+    let isSeen = Locked(true), hidden = Locked(0)
     var now = { PlatformClock.now }
-    var isShown: Bool { isSeen.value }
+    var isShown: Bool {
+        if !isSeen.value { hidden.change { $0 += 1 } }
+        return isSeen.value
+    }
 
     func show(_ frame: PlatformVideoFrame) {
         times.change { $0.append(now()) }
@@ -100,7 +103,7 @@ private final class Screen: PlatformVideoSurface {
         turn.change { $0 = frame.look.turn }
     }
 
-    func clear() { clears.change { $0 += 1 } }
+    func clear() { shown.change { $0.append(-1) } }
 }
 
 private final class Speaker {
@@ -155,17 +158,17 @@ final class PortableMoviePlaybackTests: XCTestCase {
         run.playback.play()
         until { run.playback.time > 0.1 }
         run.screen.isSeen.change { $0 = false }
-        until { run.screen.clears.value == 1 }
+        until { run.screen.hidden.value > 0 }
         let (reads, shown) = (movie.reads.value, run.screen.shown.value.count)
         until(0.5) { false }
-        XCTAssertEqual([movie.reads.value, run.screen.shown.value.count, run.screen.clears.value], [reads, shown, 1])
+        XCTAssertEqual([movie.reads.value, run.screen.shown.value.count], [reads, shown])
         let time = run.playback.time
         XCTAssertGreaterThan(time, 0.5)
         run.screen.isSeen.change { $0 = true }
         until { run.screen.shown.value.count > shown }
         XCTAssertGreaterThanOrEqual(try XCTUnwrap(run.screen.shown.value.dropFirst(shown).first), Int(time * 30))
         until { run.events.value.count > 1 }
-        XCTAssertEqual(run.screen.shown.value.last, 59)
+        XCTAssertEqual([run.screen.shown.value.min(), run.screen.shown.value.last], [0, 59])
         XCTAssertEqual(run.events.value.last, .ended)
     }
 
@@ -189,7 +192,7 @@ final class PortableMoviePlaybackTests: XCTestCase {
         player.play()
         until { screen.shown.value.count > 3 }
         screen.isSeen.change { $0 = false }
-        until { screen.clears.value > 0 }
+        until { screen.hidden.value > 0 }
         until(0.15) { false }
         let reads = movie.reads.value
         until(1) { false }
@@ -291,6 +294,20 @@ final class PortableMoviePlaybackTests: XCTestCase {
         XCTAssertEqual(run.screen.shown.value, Array(0 ..< 15))
     }
 
+    func testTheFilmGoesOnWhenItsSoundOutputIsTakenAway() {
+        let movie = FakeMovie()
+        (movie.frames, movie.soundSeconds) = (60, 2)
+        let run = Run(movie)
+        until { !run.events.value.isEmpty }
+        run.playback.play()
+        until { run.playback.time > 0.3 }
+        run.speaker.audio.outputs.last?.close()
+        until { run.events.value.count > 1 }
+        XCTAssertEqual(run.events.value.last, .ended)
+        XCTAssertEqual(run.screen.shown.value, Array(0 ..< 60))
+        XCTAssertGreaterThan(run.speaker.heard.value, 30000)
+    }
+
     func testSeeksToThePictureAtThatTimeAndGoesOn() {
         let movie = FakeMovie()
         movie.soundSeconds = 0.5
@@ -327,13 +344,16 @@ final class PortableMoviePlaybackTests: XCTestCase {
         until { !unopened.events.value.isEmpty }
         XCTAssertEqual(unopened.events.value, [.failed])
 
-        let broken = FakeMovie()
-        broken.failsAfter = 4
-        let run = Run(broken)
-        run.play()
-        until(0.2) { false }
-        XCTAssertEqual(run.events.value, [.ready(duration: 0.5), .failed])
-        XCTAssertEqual(run.screen.shown.value, Array(0 ..< run.screen.shown.value.count))
+        for seeks in [false, true] {
+            let broken = FakeMovie(), run = Run(broken), done = Locked<Bool?>(nil)
+            until { !run.events.value.isEmpty }
+            broken.failsAfter = 4
+            if seeks { run.playback.seek(to: 0.3, tolerance: 0) { success in done.change { $0 = success } } } else { run.play() }
+            until(0.2) { false }
+            XCTAssertEqual(run.events.value, [.ready(duration: 0.5), .failed])
+            XCTAssertEqual(run.screen.shown.value, Array(0 ..< run.screen.shown.value.count))
+            XCTAssertEqual(done.value, seeks ? false : nil)
+        }
     }
 
     func testClosedAtAnyMomentItShowsNothingMoreAndFreesItsReaders() {

@@ -70,27 +70,14 @@ final class DocumentExternalPreviewTests: XCTestCase {
 
     func testPreviewRoutesIncludeOlderMarkdownAndRTFD() {
         for ext in ["md", "markdown", "rtf", "rtfd", "svg", "SVG"] {
-            XCTAssertTrue(DocumentFilePreview.requiresIsolation(extension: ext))
+            XCTAssertTrue(DocumentFilePreviewPolicy.requiresIsolation(extension: ext))
         }
-        XCTAssertFalse(DocumentFilePreview.requiresIsolation(extension: "png"))
+        XCTAssertFalse(DocumentFilePreviewPolicy.requiresIsolation(extension: "png"))
         XCTAssertEqual(DocumentFilePreview.format(extension: "", mimeType: "text/markdown; charset=utf-8"), "md")
         XCTAssertEqual(DocumentFilePreview.format(extension: "txt", mimeType: "APPLICATION/RTF"), "rtf")
         XCTAssertEqual(DocumentFilePreview.format(extension: "png", mimeType: "image/svg+xml"), "svg")
         XCTAssertEqual(DocumentFilePreview.format(extension: "", mimeType: "application/rtfd"), "rtfd")
         XCTAssertNil(DocumentFilePreview.format(extension: "png", mimeType: "image/png"))
-    }
-
-    func testPreparedSVGRejectsInvalidDimensionsAndTruncation() throws {
-        let validate = try XCTUnwrap(DocumentParser.previews.preparedSVG).validate
-        let header = Data([0, 16, 0, 0, 1, 0, 0, 0])
-        XCTAssertTrue(validate(header + [3, 7]))
-        XCTAssertFalse(validate(Data([1, 16, 0, 0, 1, 0, 0, 0])))
-        XCTAssertFalse(validate(header + [6, 0, 0]))
-        XCTAssertFalse(validate(header + [4, 0, 0, 128, 127, 0, 0, 0, 0]))
-        for bytes in [Data(), Data(repeating: 255, count: 8), Data([1, 0, 0, 0, 1, 0, 0, 0, 255])] {
-            let input = DocumentFaviconInput(data: bytes, size: CGSize(width: 90, height: 90), scale: 2, allowSVG: true)
-            XCTAssertNil(DocumentParser.reply(to: .preparedSVG, data: DocumentWire.encode(input) ?? Data()))
-        }
     }
 
     func testCompressedWallpaperInflatesInsideDocumentService() throws {

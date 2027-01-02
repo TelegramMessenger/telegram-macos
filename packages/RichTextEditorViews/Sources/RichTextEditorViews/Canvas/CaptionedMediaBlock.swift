@@ -3,8 +3,8 @@ import RichTextEditorCore
 
 @available(macOS 12, *)
 class CaptionedMediaBlock: CanvasBlock {
-    static let verticalInset: CGFloat = 8
-    static let captionGap: CGFloat = 4
+    static let verticalInset = BlockMetrics.shared["mediaInset"]
+    static let captionGap = BlockMetrics.shared["captionGap"]
     private static var measuredCaptionLineHeight: CGFloat?
 
     let id: BlockID
@@ -14,7 +14,7 @@ class CaptionedMediaBlock: CanvasBlock {
     var nodeStart: Int = 0
     var layoutWidth: CGFloat
     var hostHeight: CGFloat?
-    var contentMargin: CGFloat = CanvasMetrics.pageMargin
+    var contentMargin: CGFloat = BlockMetrics.pageMargin
 
     init(id: BlockID, caption runs: [TextRun], mapper: AttributedStringMapper, width: CGFloat) {
         let paragraph = ParagraphBlock(id: id, style: .caption, paragraph: ParagraphAttributes(alignment: .left), runs: runs)
@@ -40,7 +40,7 @@ class CaptionedMediaBlock: CanvasBlock {
         return height
     }
 
-    var textLayout: BlockLayout { caption }
+    var textLayout: BlockLayout? { caption }
     var nodeSize: Int { caption.length + 5 }
     var textStart: Int { nodeStart + 2 }
 

@@ -12,7 +12,7 @@ test "memory and credentials failures preserve separate feedback" {
     expect(state("error") == "Could not reach the local agent: Disconnected")
     expectCall("navigate.back", count: 0)
     handle("saveCredentials", args: [true])
-    handle("credentialsSaved", args: [nil])
+    handle("credentialsSaved", args: [""])
     expect(!state("providerEdited"))
     expect(state("error") == "")
     expectCall("navigate.back")
@@ -29,4 +29,43 @@ test "the refused key takes its error away when another one is typed" {
     handle("input", args: ["key", 12])
     expect(state("error") == "")
     expect(!state("keyEdited"))
+}
+
+test "a key check that gets no answer gives Done back after 30 seconds" {
+    scenario("paired")
+    handle("done")
+    expectCall("ai.checkKey", count: 1)
+    expect(checking)
+    advance(29999)
+    expect(checking)
+    advance(1)
+    expect(!checking)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("done")
+    expectCall("ai.checkKey", count: 2)
+}
+
+test "saving credentials that gets no answer can be tried again after 30 seconds" {
+    scenario("paired")
+    handle("saveCredentials", args: [true])
+    expectCall("ai.saveCredentials", count: 1)
+    advance(29999)
+    expect(busy)
+    advance(1)
+    expect(!busy && !closing)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("saveCredentials", args: [true])
+    expectCall("ai.saveCredentials", count: 2)
+}
+
+test "answers that come in time keep the credential timeouts quiet" {
+    scenario("paired")
+    handle("saveCredentials", args: [false])
+    advance(10000)
+    handle("credentialsSaved", args: [""])
+    handle("done")
+    advance(10000)
+    handle("keyChecked", args: [true])
+    advance(30000)
+    expectCall("ui.info", count: 0)
 }

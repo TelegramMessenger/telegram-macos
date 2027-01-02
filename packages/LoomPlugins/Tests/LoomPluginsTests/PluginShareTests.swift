@@ -39,7 +39,7 @@ final class PluginShareTests: XCTestCase {
     }
 
     private func open(size: CGSize = CGSize(width: 600, height: 400), source: String? = nil, grants: [String] = ["share"],
-                      visible: @escaping (LoomPluginPeer) -> Bool = { _ in true }) throws -> (LoomPluginRuntime, LoomPluginSession, LoomView) {
+                      visible: @escaping (LoomPluginPeer) -> Bool = { _ in true }) throws -> (LoomPluginRuntime, LoomPluginSession, any LoomPageView) {
         let package = try LoomPluginPackage(files: files(grants: grants, source: source))
         let runtime = try pluginTestRuntime(package, consent: Set(grants), isPeerVisible: visible)
         let session = try runtime.open(.settings)
@@ -48,21 +48,21 @@ final class PluginShareTests: XCTestCase {
         return (runtime, session, view)
     }
 
-    private func snap(_ view: LoomView, _ target: Value = .null, scale: Value = .int(2)) -> String? {
+    private func snap(_ view: any LoomPageView, _ target: Value = .null, scale: Value = .int(2)) -> String? {
         view.runtime.set("shot", .string("pending"))
-        view.handle("snap", [target, scale])
+        view.dispatch("snap", [target, scale])
         guard waitFor(seconds: 30, { view.runtime.value(of: "shot") != .string("pending") }) else { return nil }
         guard case let .string(handle)? = view.runtime.value(of: "shot"), handle != "nil" else { return nil }
         return handle
     }
 
-    private func share(_ view: LoomView, image: String?, text: String = "Join my farm", url: String = "https://t.me/farm_bot?start=ref_1",
+    private func share(_ view: any LoomPageView, image: String?, text: String = "Join my farm", url: String = "https://t.me/farm_bot?start=ref_1",
                        directInput: Bool = true) {
         view.runtime.set("sent", .string("pending"))
-        view.handle("share", [image.map(Value.string) ?? .null, .string(text), .string(url)], directInput: directInput)
+        view.dispatch("share", [image.map(Value.string) ?? .null, .string(text), .string(url)], directInput: directInput)
     }
 
-    private func outcome(_ view: LoomView) -> String? {
+    private func outcome(_ view: any LoomPageView) -> String? {
         guard waitFor(seconds: 30, { view.runtime.value(of: "sent") != .string("pending") }) else { return "pending" }
         return view.runtime.value(of: "sent")?.asString
     }
@@ -209,9 +209,9 @@ final class PluginShareTests: XCTestCase {
         XCTAssertTrue(runtime.registry.journal(session.id).contains { $0.operation == "plugin.share" && $0.allowed })
     }
 
-    private func invite(_ view: LoomView, peer: Value) {
+    private func invite(_ view: any LoomPageView, peer: Value) {
         view.runtime.set("sent", .string("pending"))
-        view.handle("invite", [.string("Join my farm"), peer], directInput: true)
+        view.dispatch("invite", [.string("Join my farm"), peer], directInput: true)
     }
 
     func testShareNeedsUserActionCooldownAndReadGrantForPeer() throws {
@@ -229,7 +229,7 @@ final class PluginShareTests: XCTestCase {
         share(view, image: nil)
         XCTAssertEqual(requests.count, 1)
         view.runtime.set("sent", .string("pending"))
-        view.handle("share", [.null, .string("Again"), .string("")])
+        view.dispatch("share", [.null, .string("Again"), .string("")])
         XCTAssertEqual(outcome(view), "no")
         complete?(false)
 

@@ -63,11 +63,13 @@ extension WebpagePreviewResult {
 }
 
 public func contextQueryResultStateForChatInterfacePresentationState(_ chatPresentationInterfaceState: ChatPresentationInterfaceState, context: any AccountContextProtocol, currentQuery: ChatPresentationInputQuery?) -> ChatContextQueryResult? {
-    let inputQuery = chatPresentationInterfaceState.inputContext
     switch chatPresentationInterfaceState.state {
     case .normal, .editing:
+        let inputQuery = chatPresentationInterfaceState.inputContext
         guard inputQuery != .none, chatPresentationInterfaceState.chatMode.customChatLink == nil else { return emptyQueryResult }
-        if inputQuery == currentQuery, inputQuery == chatPresentationInterfaceState.effectiveInputContext { return nil }
+        if inputQuery == currentQuery {
+            guard case .contextRequest = inputQuery else { return nil }
+        }
         return makeInlineResult(inputQuery, chatPresentationInterfaceState: chatPresentationInterfaceState, currentQuery: currentQuery, context: context)
     default: return emptyQueryResult
     }
@@ -136,7 +138,7 @@ private func recentMentionParticipants(context: any AccountContextProtocol, peer
     }
 }
 
-private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPresentationInterfaceState: ChatPresentationInterfaceState, currentQuery: ChatPresentationInputQuery?,  context: any AccountContextProtocol)  -> ChatContextQueryResult?  {
+private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPresentationInterfaceState: ChatPresentationInterfaceState, currentQuery: ChatPresentationInputQuery?, context: any AccountContextProtocol) -> ChatContextQueryResult {
     switch inputQuery {
     case .none:
         return emptyQueryResult
@@ -192,14 +194,6 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
             return emptyQueryResult
         }
     case let .command(query):
-        let normalizedQuery = query.lowercased()
-
-        if let menu = chatPresentationInterfaceState.chatMode.customChatContents?.menuCommands {
-            let bot = EnginePeer(menu.bot)
-            let commands = ComposerSuggestions.commands(menu.commands, query: query, text: { $0.text }).map { ChatInputCommand(peer: bot, command: $0) }
-            return (inputQuery, .single({ _ in return .commands(commands) }))
-        }
-
         if let contents = chatPresentationInterfaceState.chatMode.customChatContents, let inputCommands = contents.inputCommands, let bot = contents.avatarPeer {
             let peer = EnginePeer(bot)
             return (inputQuery, inputCommands |> map { list in
@@ -214,6 +208,7 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
                 guard case .history = chatPresentationInterfaceState.chatMode, chatPresentationInterfaceState.accountPeer?.isPremium == true else {
                     return emptyQueryResult
                 }
+                let normalizedQuery = query.lowercased()
                 let shortcuts = context.engine.accountData.shortcutMessageList(onlyRemote: true) |> map { list -> ChatContextQueryUpdate in
                     let found = ComposerSuggestions.commands(list.items, query: query, text: { $0.shortcut.lowercased() })
                     return { _ in return .shortcut(found, "/\(normalizedQuery)") }
@@ -265,7 +260,7 @@ private func makeInlineResult(_ inputQuery: ChatPresentationInputQuery, chatPres
                 } else {
                     let inputQuery = inputContextQueryForChatPresentationIntefaceState(chatPresentationInterfaceState, includeContext: false)
                     
-                    return makeInlineResult(inputQuery, chatPresentationInterfaceState: chatPresentationInterfaceState, currentQuery: nil, context: context)?.1 ?? .single({ _ in nil })
+                    return makeInlineResult(inputQuery, chatPresentationInterfaceState: chatPresentationInterfaceState, currentQuery: nil, context: context).1
                 }
         }
         
@@ -284,10 +279,10 @@ public func chatContextQueryForSearchMention(chatLocations: [ChatLocation], _ in
 
         let peers = combineLatest(chatLocations.map { context.engine.loadedChatPeer($0.peerId) })
         
-        let selfPeer: Signal<[EngineRawPeer], NoError> = includeSelf ? context.engine.loadedChatPeer(context.peerId) |> map { [$0] } : .single([])
+        let selfPeer: Signal<EngineRawPeer?, NoError> = includeSelf ? context.engine.loadedChatPeer(context.peerId) |> map(Optional.some) : .single(nil)
 
         let result = combineLatest(participants, peers, selfPeer) |> map { participants, peers, selfPeer -> ChatContextQueryUpdate in
-            let filteredParticipants = ComposerSuggestions.searchedMentions(members: participants, chats: peers.filter { $0.isSupergroup }, account: selfPeer.first, query: query,
+            let filteredParticipants = ComposerSuggestions.searchedMentions(members: participants, chats: peers.filter { $0.isSupergroup }, account: selfPeer, query: query,
                                                                             includesNameless: true, includesInlineBots: false, excluded: excludeSelf ? context.peerId : nil,
                                                                             isDeleted: { $0.displayTitle == L.peer.deletedUser })
             return { _ in return .mentions(filteredParticipants) }

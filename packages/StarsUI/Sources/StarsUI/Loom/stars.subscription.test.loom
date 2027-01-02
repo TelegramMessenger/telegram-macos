@@ -134,19 +134,48 @@ test "The end of a subscription is named in the words the language already has" 
     expect(dateLabel(["status": "expired", "renewDate": 1765800000]) == "Abgelaufen")
 }
 
-test "a paid chat whose join gets no answer gives the button back after 30 seconds and does not open the chat later" {
+test "a paid chat join that gets no answer is not sent a second time" {
     scenario("noAnswer")
     set(subscription: [...subscription, "refulfil": true])
     handle("primary")
     advance(29999)
-    expect(!button.enabled && button.loading && finished)
     expectCall("ui.info", count: 0)
     advance(1)
-    expect(button.enabled && !button.loading && !finished)
-    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
-    advance(15000)
+    expect(!button.enabled && button.loading && finished)
+    expectCall("ui.info", args: ["Pending"], count: 1)
+    handle("primary")
+    expectCall("stars.fulfilSubscription", count: 1)
     expectCall("navigate.chat", count: 0)
-    expectCall("ui.closeModals", count: 0)
+}
+
+test "a late success of a paid chat join opens the chat" {
+    scenario("noAnswer")
+    set(subscription: [...subscription, "refulfil": true])
+    handle("primary")
+    advance(45000)
+    expectCall("navigate.chat", count: 1)
+    expectCall("ui.closeModals", count: 1)
+    expectCall("stars.fulfilSubscription", count: 1)
+}
+
+test "a late error of a paid chat join gives the button back" {
+    scenario("lateError")
+    set(subscription: [...subscription, "refulfil": true])
+    handle("primary")
+    advance(30000)
+    expect(!button.enabled && finished)
+    advance(15000)
+    expect(button.enabled && !button.loading && !finished)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("navigate.chat", count: 0)
     handle("primary")
     expectCall("stars.fulfilSubscription", count: 2)
+}
+
+test "a window opened again says that the paid chat join still waits and sends nothing" {
+    scenario("waiting")
+    expect(!button.enabled && button.loading && finished)
+    expectCall("ui.info", args: ["Pending"], count: 1)
+    handle("primary")
+    expectCall("stars.fulfilSubscription", count: 0)
 }

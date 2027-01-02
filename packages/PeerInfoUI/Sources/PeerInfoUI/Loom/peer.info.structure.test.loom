@@ -232,8 +232,19 @@ test "Basic owners keep the invite block, history, and the permission count" {
     expect(result.topics == nil && result.forumFooter && result.permissions == "")
 }
 
+test "Basic group administrators need the invite right to manage links" {
+    handle("groupProfile", args: [["editing": true, "basic": true, "admin": true, "invite": false]])
+    expect(result.actions == ["permissions", "administrators"])
+    handle("groupProfile", args: [["editing": true, "basic": true, "admin": true, "invite": true]])
+    expect(result.actions == ["inviteLinks", "permissions", "administrators"])
+    handle("groupProfile", args: [["editing": true, "basic": true, "admin": true, "invite": false, "fieldLayout": 1]])
+    expect(result.actions == ["permissions", "administrators"])
+    handle("groupProfile", args: [["editing": true, "basic": true, "admin": true, "invite": false, "fieldLayout": 1]])
+    expect(result.actions == ["permissions", "administrators"])
+}
+
 test "Basic group management and title editing use distinct permissions" {
-    handle("groupProfile", args: [["editing": true, "basic": true, "admin": true, "changeInfo": true, "welcome": true,
+    handle("groupProfile", args: [["editing": true, "basic": true, "admin": true, "invite": true, "changeInfo": true, "welcome": true,
         "bannedRights": 524288]])
     expect(result.fields == [] && !result.aboutFooter)
     expect(result.actions == ["inviteLinks", "welcomeMessages", "permissions", "administrators"] && result.permissions == "14/15")
@@ -266,7 +277,7 @@ test "An unresolved linked discussion limits topics while preserving private his
 test "Read-only profiles keep warning priority, verification, and media" {
     handle("groupProfile", args: [["fake": true, "basicAbout": "Basic", "channelAbout": "Channel",
         "usernames": true, "showId": true, "verified": true, "community": true, "admin": true,
-        "stars": true, "loaded": true, "collections": 1]])
+        "starsAllowed": true, "starsBalance": "0 Stars", "loaded": true, "collections": 1]])
     expect(result.infoRows == ["fake", "about", "usernames", "peerId"] && result.about == "Basic")
     expect(result.community == ["community", "removeFromCommunity"] && result.verifiedInfo && result.balance && result.media)
     handle("groupProfile", args: [["scam": true, "fake": true, "basicAbout": "Basic", "community": true]])
@@ -277,7 +288,7 @@ test "Read-only profiles keep warning priority, verification, and media" {
 
 test "Broadcast owners retain edit order and eligible revenue after statistics" {
     handle("channelProfile", args: [["editing": true, "creator": true, "changeInfo": true, "invite": true,
-        "requests": 4, "welcome": true, "stats": true, "tonAllowed": true, "hasRevenue": true,
+        "requests": 4, "welcome": true, "stats": true, "tonAllowed": true, "tonBalance": "0 TON",
         "loaded": true, "collections": 1]])
     expect(result.fields == ["title", "description"] && result.aboutFooter)
     expect(result.actions == ["link", "inviteLinks", "requests", "color", "postSuggestion", "autotranslate", "reactions", "welcomeMessages", "discussion"])
@@ -287,7 +298,7 @@ test "Broadcast owners retain edit order and eligible revenue after statistics" 
 
 test "Broadcast administrators keep independent footer, link, and revenue rules" {
     handle("channelProfile", args: [["editing": true, "admin": true, "changeInfo": true, "adminCanChangeInfo": true,
-        "scam": true, "stats": true, "hasRevenue": true]])
+        "scam": true, "stats": true, "starsBalance": "300 Stars"]])
     expect(result.fields == ["title"] && result.discussionFooter && !result.leave)
     expect(result.actions == ["color", "postSuggestion", "autotranslate", "reactions", "discussion"])
     expect(result.admin == ["administrators", "members", "stats", "blocked", "recentActions"])
@@ -2605,7 +2616,7 @@ test "The media directory lists available modes in profile order and splits the 
     expect(result.rows[0].id == -6 && result.rows[1].id == -5 && result.rows[2].id == 0)
     expect(result.rows[5].id == 1 && result.rows[6].id == 3 && result.rows[7].id == 2 && result.rows[8].id == 9)
     expect(result.rows[9].id == 4 && result.rows[10].id == 5 && result.rows[11].id == 6)
-    expect(result.rows[3].total == 1156 && result.rows[4].total == 121 && result.height == 520)
+    expect(result.rows[3].total == 1156 && result.rows[4].total == 121 && result.rowHeight == 38 && result.height == 470)
     handle("mediaDirectory", args: [["ids": [-1, 9], "visible": true, "counts": ["10": 0, "11": 1, "9": 0]]])
     expect(result.rows == [["id": 11, "total": 1]])
     handle("mediaDirectory", args: [["ids": [-5], "visible": true, "counts": ["-5": 6, "10": 2, "11": 4]]])
@@ -2660,6 +2671,14 @@ test "Channel sidebar orders public links above descriptions and respects availa
     expect(count(last(result.blocks).rows) == 1 && last(result.blocks).rows[0].key == "leaveChannel")
     handle("channelProfile", args: [["about": "Details", "usernames": true, "member": true, "canReport": true]])
     expect(result.infoRows == ["about", "usernames"] && last(result.blocks).id == -1)
+}
+
+test "A desktop group shows its link, then its description, then a strip above the shared media" {
+    handle("groupProfile", args: [["fieldLayout": 1, "channelAbout": "Details", "usernames": true, "member": true, "loaded": true, "collections": 2]])
+    expect(result.infoRows == ["usernames", "about"] && result.roles.about.title == "Description" && result.roles.about.field == "description")
+    expect([result.blocks[2].rows[0].key, result.blocks[2].rows[1].key, result.blocks[3].rows[0].key, result.blocks[4].rows[0].key] == ["usernames", "about", "gap", "media"])
+    handle("groupProfile", args: [["channelAbout": "Details", "usernames": true, "member": true, "loaded": true, "collections": 2]])
+    expect([result.blocks[2].rows[0].key, result.blocks[2].rows[1].key, result.blocks[3].rows[0].key] == ["about", "usernames", "media"] && result.roles.about.field == "bio")
 }
 
 test "Linked communities precede desktop channel and group details" {
@@ -2746,6 +2765,34 @@ test "Blocking names a person and a bot differently" {
     expect(blockTitle(["bot": true]) == "Block Bot" && blockTitle(["bot": true, "blocked": true]) == "Restart Bot")
 }
 
+test "Managed balances need access and a loaded amount, including zero" {
+    handle("groupProfile", args: [["starsAllowed": true]])
+    expect(!result.balance)
+    handle("groupProfile", args: [["starsAllowed": false, "starsBalance": "0 Stars"]])
+    expect(!result.balance)
+    handle("groupProfile", args: [["starsAllowed": true, "starsBalance": "0 Stars"]])
+    expect(result.balance)
+    handle("groupProfile", args: [["editing": true, "starsAllowed": true, "starsBalance": "0 Stars"]])
+    expect(!result.balance)
+    handle("channelProfile", args: [["creator": true, "stats": true, "tonAllowed": true]])
+    expect(!contains(result.admin, "balance"))
+    handle("channelProfile", args: [["creator": true, "stats": false, "tonAllowed": true, "tonBalance": "0 TON"]])
+    expect(!contains(result.admin, "balance"))
+    handle("channelProfile", args: [["creator": true, "stats": true, "tonAllowed": true, "tonBalance": "0 TON"]])
+    expect(contains(result.admin, "balance"))
+}
+
+test "Managed balances omit missing currencies and show filled TON before Stars" {
+    expect(managedBalance(nil, "300") == [["currency": "stars", "text": "300"]])
+    expect(managedBalance("1.50", nil) == [["currency": "filledTon", "text": "1.50"]])
+    expect(managedBalance("1.50", "300") == [["currency": "filledTon", "text": "1.50"], ["currency": "stars", "text": "300"]])
+    expect(managedBalance(nil, nil) == [])
+    handle("channelProfile", args: [["creator": true, "stats": true, "tonAllowed": true, "starsAllowed": true, "tonBalance": "1.50", "starsBalance": "300"]])
+    expect(result.roles.balance.parts == managedBalance("1.50", "300"))
+    handle("groupProfile", args: [["creator": true, "starsAllowed": true, "starsBalance": "300"]])
+    expect(result.roles.balance.parts == managedBalance(nil, "300"))
+}
+
 test "A bot's balances, affiliate program, permissions and links" {
     expect(userRowText("stars", ["starsBalance": 12345]).amount == (formatNumber(12345) ?? "12,345") + " Stars" && userRowText("stars", ["starsBalance": 0]).amount == "")
     expect(userRowText("ton", ["tonBalance": "1.5"]).amount == "1.5" && userRowText("emoji", [:]).on && !userRowText("geo", ["geo": false]).on)
@@ -2777,7 +2824,7 @@ test "Groups and channels word their warnings, counters and community rows" {
     expect(result.roles.administrators.count == 3 && result.roles.administrators.detail == nil)
     handle("channelProfile", args: [["creator": true, "editing": true, "fieldLayout": 1, "adminCount": 3]])
     expect(result.roles.administrators.count == nil && result.roles.administrators.detail == "3")
-    handle("groupProfile", args: [["channelAbout": "Team", "tonAllowed": true, "stars": true, "creator": true, "community": true]])
+    handle("groupProfile", args: [["channelAbout": "Team", "tonAllowed": true, "starsAllowed": true, "starsBalance": "0 Stars", "creator": true, "community": true]])
     expect(result.roles.about.text == "Team" && !result.roles.balance.ton && result.roles.balance.stars)
     expect(result.roles.removeFromCommunity.title == "Remove Group From Community" && result.roles.removeFromCommunity.tone == "destructive")
     handle("groupProfile", args: [["fake": true]])
@@ -2786,8 +2833,19 @@ test "Groups and channels word their warnings, counters and community rows" {
     expect(result.roles.shareLink.title == "share link")
 }
 
+test "Reaction summaries separate missing catalogs, disabled reactions, and a complete selection" {
+    handle("groupProfile", args: [["editing": true, "reactions": ["selection": "empty"]]])
+    expect(result.roles.reactions.detail == "All")
+    handle("groupProfile", args: [["editing": true, "reactions": ["selection": "empty", "available": []]]])
+    expect(result.roles.reactions.detail == "Disabled")
+    handle("channelProfile", args: [["editing": true, "reactions": ["selection": 2, "available": [true, false, true]]]])
+    expect(result.roles.reactions.detail == "All")
+    handle("groupProfile", args: [["editing": true, "reactions": ["selection": 2, "available": [true, false, true]]]])
+    expect(result.roles.reactions.detail == "2/2")
+}
+
 test "Locked editor rows say why they are locked" {
-    handle("groupProfile", args: [["editing": true, "creator": true, "cached": true, "memberCount": 5, "reactions": "All"]])
+    handle("groupProfile", args: [["editing": true, "creator": true, "cached": true, "memberCount": 5, "reactions": ["selection": "all"]]])
     expect(!result.roles.topics.enabled && result.roles.topics.limit == 200 && result.roles.reactions.detail == "All")
     handle("groupProfile", args: [["editing": true, "creator": true, "cached": true, "discussion": true]])
     expect(!result.roles.topics.enabled && result.roles.topics.limit == nil)

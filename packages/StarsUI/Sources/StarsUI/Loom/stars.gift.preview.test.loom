@@ -212,6 +212,26 @@ test "a gift message over its limit shakes and nothing is paid" {
     expectCall("gifts.send", count: 1)
 }
 
+test "a shorter gift message limit while confirming Premium stops the Stars payment" {
+    scenario("silent")
+    set(live: ["loading": false, "kind": "premium", "premiumMonths": 3, "premiumStarAmount": 100, "peerTitle": "Alex"], payWithStars: true)
+    set(starFunds: ["available": true, "balance": 500, "nanos": 0], commentLimit: 5)
+    handle("input", args: ["message", "Hi 🎁", [["type": "bold", "offset": 0, "length": 2]]])
+    handle("primary")
+    expectCall("ui.confirm", count: 1)
+    set(commentLimit: 4)
+    handle("change", args: ["commentLimit"])
+    handle("confirmPremStars")
+    expectCall("gifts.buyPremiumWithStars", count: 0)
+    expectCall("ui.shake", args: ["message"], count: 1)
+    expect(!sending && hasDraft() && messageText == "Hi 🎁")
+    set(commentLimit: 5)
+    handle("primary")
+    handle("confirmPremStars")
+    handle("confirmPremStars")
+    expectCall("gifts.buyPremiumWithStars", args: ["Hi 🎁", [["type": "bold", "offset": 0, "length": 2]]], count: 1)
+}
+
 test "a Premium message over its limit shakes before the payment" {
     set(live: ["kind": "premium", "premiumMonths": 3, "premiumCurrency": "USD", "premiumAmount": 1000, "premiumStarAmount": 100, "peerTitle": "Alex"], commentLimit: 3)
     set(starFunds: ["available": true, "balance": 500, "nanos": 0])
@@ -393,4 +413,28 @@ test "the last gift has no quantity menu" {
     expect(!makeCountButton(["kind": "starGift", "perUserRemains": 5, "availability": ["remains": 420, "total": 1000]], 1).hidden)
     expect(makeCountButton(["kind": "starGift", "perUserRemains": 1, "availability": ["remains": 420, "total": 1000]], 1).hidden)
     expect(makeCountButton(["kind": "starGift", "perUserRemains": 5, "availability": ["remains": 1, "total": 1000]], 1).hidden)
+}
+
+test "a gift message over its limit moves the keyboard back to the message" {
+    set(live: ["kind": "starGift", "stars": 100, "giftStars": 100, "peerTitle": "Alex", "myName": "Mia"], commentLimit: 6)
+    set(starFunds: ["available": true, "balance": 500, "nanos": 0])
+    handle("input", args: ["message", "Hi 🎁🎁", []])
+    handle("primary")
+    expectCall("ui.shake", args: ["message"], count: 1)
+    expectCall("ui.focus", args: ["message"], count: 1)
+    expectCall("gifts.send", count: 0)
+}
+
+test "a Premium gift message that no longer fits moves the keyboard back to the message" {
+    scenario("silent")
+    set(live: ["loading": false, "kind": "premium", "premiumMonths": 3, "premiumStarAmount": 100, "peerTitle": "Alex"], payWithStars: true)
+    set(starFunds: ["available": true, "balance": 500, "nanos": 0], commentLimit: 5)
+    handle("input", args: ["message", "Hi 🎁", [["type": "bold", "offset": 0, "length": 2]]])
+    handle("primary")
+    set(commentLimit: 4)
+    handle("change", args: ["commentLimit"])
+    handle("confirmPremStars")
+    expectCall("ui.shake", args: ["message"], count: 1)
+    expectCall("ui.focus", args: ["message"], count: 1)
+    expectCall("gifts.buyPremiumWithStars", count: 0)
 }

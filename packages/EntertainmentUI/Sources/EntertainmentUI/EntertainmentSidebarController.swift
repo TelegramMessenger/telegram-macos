@@ -13,7 +13,7 @@ private final class EntertainmentSidebarPicker: LoomScreenLibrary {
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         if #available(macOS 26.0, *) { screen.state["macOS26"] = true } else { screen.state["macOS26"] = false }
-        screen.media = { [weak self] element, _ in element.style.image == "entertainment:picker" ? self?.slot : nil }
+        screen.media = { [weak self] element, _ in element.image == "entertainment:picker" ? self?.slot : nil }
     }
 
     func attach(_ screen: LoomScreenController) {
@@ -46,6 +46,7 @@ public final class EntertainmentSidebarPane: LoomSplitPane {
         guard let entertainment = context.bindings.entertainment() as? LoomScreenHost,
               let screen = LoomScreens.controller("entertainment.sidebar", context: context, native: ["picker": EntertainmentSidebarPicker(entertainment: entertainment)]) as? LoomScreenController else { return nil }
         self.screen = screen
+        screen.loadViewIfNeeded()
         screen.observe("canSendMessages", availabilityChanged)
     }
 
@@ -60,8 +61,7 @@ public final class EntertainmentSidebarPane: LoomSplitPane {
     public func splitPanePrepare(frame: CGRect) { screen._frameRect = frame }
 
     public func canShow(inChat chatEligible: Bool) -> Bool {
-        screen.loadViewIfNeeded()
-        return screen.handle("checkAvailability", [.bool(chatEligible)]) && screen.slotValue("canShow")?.isTruthy == true
+        screen.handle("checkAvailability", [.bool(chatEligible)]) && screen.slotValue("canShow")?.isTruthy == true
     }
 
     public func splitPaneWillAppear(_ animated: Bool) {

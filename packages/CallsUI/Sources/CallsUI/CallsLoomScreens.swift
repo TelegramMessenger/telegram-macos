@@ -16,14 +16,14 @@ public enum CallsLoomScreens {
         AppActions.register(.featureMakeGroupCallAvatarMenuItem) { GroupCallAvatarMenuItem($1._asPeer(), context: $0) }
         LoomNativeSlots.register("call.video") { (source: AnyObject) in
             if let pictures = source as? CallVideoPictures {
-                let (video, slot) = PictureCallVideo.make(pictures)
-                let player = PresentationCallVideoView(holder: slot, view: MetalVideoMakeView(slot), setVideoContentMode: { video.setGravity(fills: $0 == .resizeAspectFill) },
+                let (video, slot) = PictureCallVideo.make(pictures), page = MetalVideoMakeView(slot)
+                let player = PresentationCallVideoView(holder: slot, retained: page, view: page.platformView, setVideoContentMode: { video.setGravity(fills: $0 == .resizeAspectFill) },
                     setOnIsMirroredUpdated: { _ in }, setIsPaused: { video.isPaused = $0 }, renderToSize: { size, _ in slot.resize(to: size, curve: nil) })
                 return LoomViewSlot(player.view, owner: player)
             }
             guard let source = source as? VideoSource else { return nil }
-            let video = MetalVideoMakeVideo(videoSource: source)
-            let player = PresentationCallVideoView(holder: video, view: MetalVideoMakeView(video),
+            let video = MetalVideoMakeVideo(videoSource: source), page = MetalVideoMakeView(video)
+            let player = PresentationCallVideoView(holder: video, retained: page, view: page.platformView,
                 setVideoContentMode: { video.setGravity(fills: $0 == .resizeAspectFill) }, setOnIsMirroredUpdated: { _ in },
                 setIsPaused: { video.isPaused = $0 }, renderToSize: { size, animated in
                     video.resize(to: size, curve: animated ? LoomCurve(kind: .timing("easeOut"), duration: 0.3, delay: 0) : nil)
@@ -31,7 +31,7 @@ public enum CallsLoomScreens {
             return LoomViewSlot(player.view, owner: player)
         }
         LoomScreenConfiguration.layerSources["callCamera"] = { element in
-            let source = element.style.image
+            let source = element.image
             guard source.hasPrefix("camera:") else { return nil }
             return DesktopCaptureCameraLayer(cameraID: String(source.dropFirst("camera:".count)), mirrored: true, startDelay: 0.2)
         }

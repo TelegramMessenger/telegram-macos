@@ -17,6 +17,7 @@ pub(super) fn accepts(found: &Match, groups: &[&[Mark]]) -> bool {
             (Kind::Quote, _) => past == first + 1 && left <= start && right >= end,
             (Kind::Pre, Kind::Pre) => left >= found.body.start as isize && right <= end,
             (Kind::Pre, _) => false,
+            (Kind::AnalyticsExcluded, Kind::Spoiler) => true,
             (_, Kind::Pre | Kind::Code) => {
                 left >= found.body.start as isize && right <= found.body.end as isize
             }

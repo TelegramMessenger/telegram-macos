@@ -31,9 +31,8 @@ public final class TextViewInteractions: LinkExecutor {
     public var translate:((String, PlatformWindow)->ContextMenuItem?)? = nil
     public var translation:((String, PlatformWindow)->(()->Void)?)? = nil
     public var longHoverOnLink: ((Any, PlatformHost)->Disposable?)?
-    public init(processURL: @escaping (Any) -> Void = { _ in }, menuItems: ((LinkType?) -> Signal<[ContextMenuItem], NoError>)? = nil, isDomainLink: @escaping (Any, String?) -> Bool = { _, _ in true }, makeLinkType: @escaping ((Any, String)) -> LinkType = { _ in .plain }, longHoverOnLink: ((Any, PlatformHost) -> Disposable?)? = nil) {
+    public init(processURL: @escaping (Any) -> Void = { _ in }, isDomainLink: @escaping (Any, String?) -> Bool = { _, _ in true }, makeLinkType: @escaping ((Any, String)) -> LinkType = { _ in .plain }, longHoverOnLink: ((Any, PlatformHost) -> Disposable?)? = nil) {
         self.processURL = processURL
-        self.menuItems = menuItems
         self.isDomainLink = isDomainLink
         self.makeLinkType = makeLinkType
         self.longHoverOnLink = longHoverOnLink

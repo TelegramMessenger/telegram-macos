@@ -1,4 +1,4 @@
-import Colors; import EditorTextGeometry; import Foundation; import PlatformServices
+import Colors; import EditorTextGeometry; import Foundation; import PlatformServices; import RichTextEditorCore
 
 @available(macOS 12, *)
 final class BlockLayout {
@@ -8,8 +8,7 @@ final class BlockLayout {
     }
 
     struct CachedEmojiAttachment {
-        let instanceID: String
-        let id: String
+        let ref: EmojiRef
         let renderBoost: CGFloat
         let rect: CGRect
     }
@@ -70,7 +69,7 @@ final class BlockLayout {
     var attributedString: NSAttributedString {
         get { flow.text }
         set {
-            clearSpoilerRendering()
+            setSpoilerHidden([])
             flow.text.setAttributedString(newValue)
             invalidateContent()
         }
@@ -96,8 +95,6 @@ final class BlockLayout {
     }
 
     private var hiddenRanges: [NSRange] = []
-
-    private func clearSpoilerRendering() { setSpoilerHidden([]) }
 
     @discardableResult
     func setSpoilerHidden(_ ranges: [NSRange]) -> Bool {
@@ -133,7 +130,7 @@ final class BlockLayout {
         attr.enumerateAttribute(.attachment, in: NSRange(location: 0, length: attr.length), options: []) { value, range, _ in
             guard let att = EmojiTextAttachment.attribute(value),
                   let box = selectionRects(start: range.location, end: range.location + range.length).first else { return }
-            items.append(CachedEmojiAttachment(instanceID: att.ref.instanceID, id: att.ref.id, renderBoost: att.renderBoost, rect: box))
+            items.append(CachedEmojiAttachment(ref: att.ref, renderBoost: att.renderBoost, rect: box))
         }
         cachedEmojiAttachments = items
         return items
@@ -204,7 +201,7 @@ final class BlockLayout {
     }
 
     func replace(start: Int, end: Int, with string: NSAttributedString) {
-        clearSpoilerRendering()
+        setSpoilerHidden([])
         flow.text.replaceExactly(in: NSRange(location: start, length: end - start), with: string)
         flow.didReplaceText()
     }

@@ -88,7 +88,7 @@ pub fn answer(seed: u64, size: Option<usize>) -> [i64; 6] {
             has_outlines: row.flags & 32 != 0,
         })
         .collect();
-    let fonts = Catalog::new(&faces).unwrap();
+    let fonts = Catalog::new(&faces);
     let name = r.name();
     let flags = r.next(16);
     let request = (flags & 1 != 0).then_some(name);
@@ -98,7 +98,7 @@ pub fn answer(seed: u64, size: Option<usize>) -> [i64; 6] {
     [
         fonts.named(name),
         selection.as_ref().map(|c| c.primary),
-        selection.as_ref().and_then(|c| c.text),
+        selection.as_ref().and_then(|c| c.text).map(|(_, index)| index),
         selection.as_ref().and_then(|c| c.emoji),
         fonts.file(request, families, style),
         fonts.covering('漢', families, style, |id, _| rows[id].flags & 128 != 0),

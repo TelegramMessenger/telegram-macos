@@ -1,3 +1,4 @@
+import ChatCompactRules
 import Foundation
 import PlatformServices
 
@@ -10,7 +11,7 @@ public struct ChatLoomDrawnTextFold {
     public let fadeOrigin: CGFloat?
     public let layered: Bool
     public var blockID: String?
-    public var reveal: ChatLoomDrawnTextReveal?
+    public var reveal: ChatCompactStreamReveal.Reveal?
     public var thinking = false
     public var ink: PlatformColor?
 
@@ -35,23 +36,4 @@ public struct ChatLoomDrawnTextFold {
     }
 
     public var isClipped: Bool { wrapped || canReveal }
-}
-
-public struct ChatLoomDrawnTextReveal: Equatable {
-    public let from: Int
-    public let to: Int
-    public let duration: Double
-    public let restart: Int
-
-    public init(
-        from: Int,
-        to: Int,
-        duration: Double,
-        restart: Int
-    ) {
-        self.from = from
-        self.to = to
-        self.duration = duration
-        self.restart = restart
-    }
 }

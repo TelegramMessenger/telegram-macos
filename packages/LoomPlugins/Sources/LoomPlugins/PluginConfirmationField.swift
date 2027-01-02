@@ -3,7 +3,7 @@ import LoomApp
 import LoomUI
 import PlatformServices
 
-final class LoomPluginConfirmationControl: LoomSlotControl {
+final class LoomPluginConfirmationControl: LoomHostProvider {
     let field: PlatformTypedField
     let nativeHost: LoomHost
 
@@ -12,7 +12,7 @@ final class LoomPluginConfirmationControl: LoomSlotControl {
         (self.field, nativeHost) = (field, host)
     }
 
-    func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+    func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         field.setColors(text: PlatformColor(theme.color(nil, default: "text")), background: PlatformColor(theme.color(nil, default: "surface")))
     }
 }

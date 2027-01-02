@@ -41,7 +41,6 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public let verifiedSecrets: PlatformVerifiedSecrets = MacVerifiedSecrets()
     public let processUsage: PlatformProcessUsage = MacProcessUsage()
     public let codeSigning: PlatformCodeSigning = MacCodeSigning()
-    public let blockCipher: PlatformBlockCipher? = MacBlockCipher()
     public var application: PlatformApplication { macApplication }
     public let input: PlatformInput
     public let glass: PlatformGlassFactory = MacGlassFactory()
@@ -76,8 +75,6 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
     public func makeAACEncoder(_ configuration: PlatformAACEncoderConfiguration) -> PlatformAACEncoder? { MacAACEncoder(configuration: configuration) }
     public func makeH264Encoder(_ configuration: PlatformH264EncoderConfiguration) -> PlatformH264Encoder? { MacH264Encoder(configuration: configuration) }
     public let videoMedia: PlatformVideoMedia? = MacVideoMedia()
-    public func makeVideoEncoder(_ configuration: PlatformVideoEncoderConfiguration) -> PlatformVideoEncoder? { MacVideoEncoder(configuration) }
-    public func makeVideoFileExport(_ request: PlatformVideoFileExportRequest) -> PlatformVideoFileExport? { MacVideoFileExport(request) }
     public func makeVideoEditSession(url: URL) -> PlatformVideoEditSession? { MacVideoEditSession(url: url) }
 
     public func paymentPage(_ setup: PlatformPaymentPageSetup) -> PlatformPaymentPage? { PaymentWebControl(setup) }
@@ -119,11 +116,7 @@ public final class MacPlatform: NSObject, PlatformServicing, PlatformServicesPro
 
 func nativeHost<T: PlatformHost>(_ host: PlatformHost?) -> T? { host as? T }
 
-public protocol MacSnapshotWindow: PlatformWindow {
-    var frame: CGRect { get }
-}
-
-extension NSWindow: @retroactive PlatformWindow, MacSnapshotWindow {
+extension NSWindow: @retroactive PlatformWindow {
     public var visibleScreenFrame: CGRect? { screen?.visibleFrame }
     public var contentHost: PlatformHost? { contentView }
     public var isExposed: Bool { isVisible && occlusionState.contains(.visible) }

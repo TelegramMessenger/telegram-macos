@@ -10,7 +10,7 @@ import TelegramTheme
 import LoomCore
 import LoomUI
 
-final class StoryInputReactionLayer: LoomSlotArtwork {
+final class StoryInputReactionLayer: LoomHostedArtwork {
     let reaction: MessageReaction.Reaction
     let serial: Int
     let appear: Bool
@@ -34,7 +34,7 @@ final class StoryInputReactionLayer: LoomSlotArtwork {
         .record(["key": .string("\(serial)"), "media": .string(media), "appear": .bool(appear)])
     }
 
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrange(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         let side = sticker.frame.size
         sticker.frame = CGRect(x: round((size.width - side.width) / 2), y: round((size.height - side.height) / 2), width: side.width, height: side.height)
     }
@@ -43,7 +43,7 @@ final class StoryInputReactionLayer: LoomSlotArtwork {
         let size = NSMakeSize(25, 25)
         switch reaction {
         case let .custom(fileId):
-            return InlineStickerItemLayer(account: context.account, inlinePacksContext: context.inlinePacksContext, emoji: .init(fileId: fileId, file: nil, emoji: ""), size: size, playPolicy: .onceEnd)
+            return InlineStickerItemLayer(account: context.account, inlinePacksContext: .shared(for: context.engine), emoji: .init(fileId: fileId, file: nil, emoji: ""), size: size, playPolicy: .onceEnd)
         case .builtin:
             if reaction == .defaultStoryLike {
                 let file = TelegramMediaFile(fileId: .init(namespace: 0, id: 0), partialReference: nil, resource: LocalBundleResource(name: "Icon_StoryLike_Holder", ext: "", color: darkAppearance.colors.redUI), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "bundle/jpeg", size: nil, attributes: [], alternativeRepresentations: [])

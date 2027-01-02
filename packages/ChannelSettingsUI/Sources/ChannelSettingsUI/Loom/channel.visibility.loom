@@ -8,6 +8,7 @@ meta analytics = isNew ? "create.channel.visibility" : "peer_info.visibility"
 meta ready = "data"
 
 import shared from "./channel.shared.loom"
+import account
 import navigate
 import peers
 import ui
@@ -22,11 +23,15 @@ state isNew = false
 state canOpenLink = false
 state titleKey = ""
 state data = ["ready": false, "kind": "none"] from peers.visibility(peerId)
+state limits = nil from account.limits()
+state purchaseBlocked = nil from account.config("premium_purchase_blocked")
 state selected = nil
 state username = ""
 state edited = false
 state validation = nil
-state rawCheck = nil from peers.checkPublicName(edited && username != "" && username != ownName() ? username : "", peerId)
+state expiredName = ""
+state checkTimer = nil
+state rawCheck = nil from peers.checkPublicName(checkName(), peerId)
 state forwarding = nil
 state joinToSend = nil
 state approve = nil
@@ -55,11 +60,11 @@ func ownName() = find(data.usernames ?? [], u => u.editable)?.username ?? (count
 func savedAddress() = effective() == "public" ? ownName() : data.addressName
 func effective() = selected ?? (data.addressName != nil && data.addressName != "" ? "public" : "private")
 func hasCollectible() = any(data.usernames ?? [], u => !u.editable)
-func atPublicLimit() = data.admined != nil && !hasCollectible() && data.adminedCount >= data.freeLimit && (!data.isPremium || data.adminedCount >= data.premiumLimit)
-func revokeList() = revoked ? [] : (data.admined == nil ? nil : (atPublicLimit() ? sortBy(data.admined, p => -p.created) : []))
-func showLimitCard() = !data.isPremium && !data.premiumIsBlocked
-func limitFree() = revokeList() != nil ? count(revokeList()) : data.freeLimit
-func limitRatio() = shared.premiumLimitRatio(limitFree(), data.premiumLimit)
+func atPublicLimit() = data.admined != nil && !hasCollectible() && data.adminedCount >= limits.free.publicLinks && (!limits.premium || data.adminedCount >= limits.max.publicLinks)
+func revokeList() = revoked ? [] : (data.admined == nil || limits == nil ? nil : (atPublicLimit() ? sortBy(data.admined, p => -p.created) : []))
+func showLimitCard() = !limits.premium && purchaseBlocked == false
+func limitFree() = revokeList() != nil ? count(revokeList()) : limits.free.publicLinks
+func limitRatio() = shared.premiumLimitRatio(limitFree(), limits.max.publicLinks)
 func showAvailability() = data.addressName == nil && (revokeList() == nil || count(revokeList()) > 0)
 
 func checkRecord() = validation != nil ? validation
@@ -69,9 +74,21 @@ func checkRecord() = validation != nil ? validation
         "format": rawCheck.format ?? ""
     ] : nil)
 
+func checkName() = edited && username != expiredName && username != ownName() ? username : ""
+func checkingName() = checkName() != "" && (!currentCheck() || checkRecord().status == "checking") ? username : ""
+func watchCheck() {
+    checkTimer.cancel()
+    let name = checkingName()
+    if name != "" {
+        checkTimer = after(30) {
+            if checkingName() == name { expiredName = name }
+        }
+    }
+}
+
 func currentCheck() {
     let check = checkRecord()
-    return check != nil && (!edited || check.name == username)
+    return check != nil && (!edited || (check.name == username && username != expiredName))
 }
 
 func doneEnabled() {
@@ -90,7 +107,7 @@ func updatedAddressName() {
 }
 func address() = effective() == "public" ? (edited ? username : ownName() ?? "") : ""
 func hasDraft() = !saved && data.kind != "none" && (address() != (savedAddress() ?? "")
-    || allowed() == data.copyProtected || (mode() == "members") != data.joinToSend || approved() != data.requestToJoin)
+    || allowed() == data.copyProtected || (mode() == "members") != data.joinToSend || (joinToSend != "everyone" && approved() != data.requestToJoin) || (joinToSend == "everyone" && data.requestToJoin))
 func mode() = joinToSend ?? (data.joinToSend ? "members" : "everyone")
 func approved() = approve ?? data.requestToJoin
 func allowed() = forwarding ?? !data.copyProtected
@@ -103,6 +120,7 @@ func validationTone(check) = check.status == "available" ? "accent" : (check.sta
 func validationText(check) = check.status == "available" ? l10n("UsernameSettings.available", check.name) :
     check.status == "purchaseAvailable" ? l10n("Channel.Username.UsernamePurchaseAvailable") : usernames.refusal(check.status == "taken" ? "taken" : check.format)
 func activeCount(list) = findIndex(list, u => !u.active) == -1 ? count(list) : findIndex(list, u => !u.active)
+func orderedActiveFirst(list) = filter(list, u => u.active) + filter(list, u => !u.active)
 func moved(list, from, to) = from < to ? slice(list, 0, from) + slice(list, from + 1, to + 1) + [list[from]] + slice(list, to + 1, count(list)) : slice(list, 0, to) + [list[from]] + slice(list, to, from) + slice(list, from + 1, count(list))
 func usernameStatus(u) = l10n(u.active ? "Username.Active" : "Username.NotActive")
 func barState() = ["title": typeOptions() ? "Modal.Save" : "Navigation.Done", "enabled": doneEnabled(), "loading": busy == "save"]
@@ -137,6 +155,7 @@ on typed(value) {
     if busy == "save" { return }
     edited = true
     username = usernames.typed(value)
+    expiredName = ""
     validation = nil
     bar = barState()
     if username != "" && username != ownName() {
@@ -268,7 +287,7 @@ on openLinkUsage() {
 }
 
 on increaseLimit() {
-    if !data.premiumIsBlocked { navigate.premium("doubleLimits:channels_public") }
+    if purchaseBlocked == false { navigate.premium("doubleLimits:channels_public") }
 }
 
 on linkMenu() {
@@ -376,7 +395,7 @@ on toggleUsernameConfirmed() {
     pendingName = nil
     let item = find(items, u => u.username == change.name)
     if item != nil && !item.editable && item.active != change.active {
-        let attempted = map(items, u => u.username == change.name ? ["username": u.username, "active": change.active, "editable": u.editable] : u)
+        let attempted = orderedActiveFirst(map(items, u => u.username == change.name ? ["username": u.username, "active": change.active, "editable": u.editable] : u))
         items = attempted
         try { await ui.request(["step", "toggle_extra_username"]) } catch _ {}
         try {
@@ -416,7 +435,7 @@ component TypeOptions() {
                 VStack(spacing: 0, alignment: .leading) {
                     HStack(spacing: 13, alignment: .center) {
                         DesktopRadio(selected: effective() == key)
-                        Label(text: title, role: .primary)
+                        Label(text: title, role: profileFieldLayout == 1 ? "row" : "primary")
                     }.padding(leading: 7, v: 8).fillWidth().justify(.start)
                     Label(text: detail, role: .secondary).textAlign(.leading).padding(leading: 42, trailing: 34, bottom: 16).fillWidth().id(key + "-about")
                 }.fillWidth().onTap { emit("open", key) }.accessibility(title, role: "radioButton", value: effective() == key).id(key)
@@ -463,7 +482,7 @@ component RevokeList(list) {
     Card {
         for peer, i in list key peer.id {
             if i > 0 { RowSeparator(inset: 50) }
-            PeerRow(id: peer.id, avatar: "peer:" + peer.id, title: peer.title, status: (data.displayPrefix ?? "") + (peer.username ?? "unknown"), enabled: peer.id != revoking, deleting: true)
+            PeerRow(id: peer.id, avatar: "peer:" + peer.id, title: peer.title, status: replace(data.prefix ?? "", "https://", "") + (peer.username ?? "unknown"), enabled: peer.id != revoking, deleting: true)
         }
     }
 }
@@ -473,7 +492,7 @@ component PublicLinkSection(groupBranch) {
         let revokes = revokeList()
         if revokes != nil {
             if showLimitCard() {
-                PublicLinkLimit(free: limitFree(), premium: data.premiumLimit, ratio: limitRatio())
+                PublicLinkLimit(free: limitFree(), premium: limits.max.publicLinks, ratio: limitRatio())
             } else {
                 Note(text: l10n("Channel.PublicNamesLimitError"), role: .destructive)
             }
@@ -484,7 +503,9 @@ component PublicLinkSection(groupBranch) {
     } else {
         let check = checkRecord()
         UsernameInput()
-        if showStatus() {
+        if expiredName != "" && expiredName == username {
+            ActionRow(title: l10n("AppDelegate.TryAgain"), id: "retryUsername").onTap { expiredName = "" }
+        } else if showStatus() {
             Label(text: validationText(check), role: .caption, tone: validationTone(check)).accessibility(role: "").markdown().onLink { emit("link", url) }
                 .padding(leading: headerInset, top: 9, bottom: 2, trailing: infoInset).id("status")
         }
@@ -496,7 +517,8 @@ component PermanentLink(link, short, pending) {
     let url = link.url
     let display = link != nil ? replace(url, "https://", "") : l10n("ChannelVisibility.Loading")
     let people = link.joined ?? 0
-    let height = short ? 64 : 158
+    let desktop = profileFieldLayout == 1
+    let height = desktop ? (short ? 63 : 153) : short ? 64 : 158
     VStack(spacing: 0) {
         InputCard(variant: .link) {
             Label(text: display, role: link == nil ? "secondary" : "primary").lineLimit(1).lineBreak(.head).textAlign(.center)
@@ -511,22 +533,22 @@ component PermanentLink(link, short, pending) {
             .onTap { if link != nil { emit("copyLink", url) } }.onMenu { emit("linkMenu") }
         if !short {
             HStack(spacing: 10) {
-                InviteLinkButton(title: l10n("ManageLinks.Context.Copy"), id: "linkCopy", enabled: link != nil)
+                InviteLinkButton(title: l10n("ManageLinks.Context.Copy"), id: "linkCopy", enabled: link != nil, image: "copy")
                     .onTap { emit("copyLink", url) }
-                InviteLinkButton(title: l10n("ManageLinks.Context.Share"), id: "linkShare", enabled: link != nil)
+                InviteLinkButton(title: l10n("ManageLinks.Context.Share"), id: "linkShare", enabled: link != nil, image: "share")
                     .onTap { if link != nil { emit("shareLink", url) } }
-            }.padding(top: 12).fillWidth()
-            HStack(spacing: 5) {
+            }.padding(top: desktop ? 14 : 12).fillWidth()
+            HStack(spacing: desktop ? 8 : 5) {
                 if count(data.joined) > 0 {
                     HStack(spacing: -6) {
-                        for id in data.joined key id { Avatar(image: "peer:" + id, size: 30) }
+                        for id in data.joined key id { Avatar(image: "peer:" + id, size: desktop ? 28 : 30) }
                     }
                 }
                 if link != nil { LinkJoinedCount(text: counts.grouped(l10n("InviteLink.JoinedNew_other", people), people), active: people > 0).id("linkJoined") }
-            }.justify(.center).pixelCenter().padding(top: 12).frame(height: 42).fillWidth()
+            }.justify(.center).pixelCenter().padding(top: desktop ? 18 : 12).frame(height: desktop ? 46 : 42).fillWidth()
                 .id("linkUsage").onTap { emit("openLinkUsage") }
         }
-    }.padding(leading: 14, top: 12, trailing: 14).frame(height: height).fillWidth().clip()
+    }.padding(leading: desktop ? 22 : 14, top: desktop ? 7 : 12, trailing: desktop ? 22 : 14).frame(height: height).fillWidth().clip()
         .onMenu { emit("linkMenu") }.busy(pending).id("linkBox")
 }
 
@@ -598,4 +620,4 @@ SettingsPage(sections: [
             Spacer()
         }
     }
-}
+}.onChange(of: checkingName()) { watchCheck() }

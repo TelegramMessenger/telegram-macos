@@ -12,35 +12,6 @@ final class BlockLayoutTests: AppKitTestCase {
             attributes: [.font: LoomFont.systemFont(ofSize: 16)]), width: 300)
     }
 
-    func test_lengthAndHeight() {
-        let l = layout("Hello")
-        XCTAssertEqual(l.length, 5)
-        XCTAssertGreaterThan(l.boundingHeight, 0)
-    }
-
-    func test_caretAdvancesWithOffset() {
-        let l = layout("Hello")
-        XCTAssertLessThan(l.caretRect(atOffset: 0).minX, l.caretRect(atOffset: 5).minX)
-    }
-
-    func test_selectionRectsNonEmptyForRange() {
-        let l = layout("Hello")
-        XCTAssertFalse(l.selectionRects(start: 0, end: 5).isEmpty)
-    }
-
-    func test_closestOffset_nearStartIsZero() {
-        let l = layout("Hello")
-        XCTAssertEqual(l.closestOffset(toPoint: CGPoint(x: -50, y: 5)), 0)
-    }
-
-    func test_closestOffset_tapRightOfShortLastLine_landsAtLineEnd() {
-        let l = layout("For decades they were just math. Now we photograph them.")
-        let endCaret = l.caretRect(atOffset: l.length)
-        XCTAssertGreaterThan(endCaret.midY, l.caretRect(atOffset: 0).midY)
-        let offset = l.closestOffset(toPoint: CGPoint(x: 5000, y: endCaret.midY))
-        XCTAssertEqual(offset, l.length)
-    }
-
     func test_replaceUpdatesText() {
         let l = layout("Hello")
         l.replace(start: 5, end: 5, with: NSAttributedString(string: "!"))

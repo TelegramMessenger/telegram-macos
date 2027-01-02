@@ -38,7 +38,7 @@ public final class WebappBrowserController {
         let frame = CGRect(origin: CGPoint(x: parent.origin.x + (parent.width - size.width) / 2, y: parent.origin.y + (parent.height - size.height) / 2), size: size)
         guard let browserWindow = (context.hostWindow as? PageWindow)?.makeBrowser(frame) as? BrowserWindow & HandlerWindow else { return nil }
         let session = WebappBrowserSession(context: context, account: account, window: browserWindow)
-        guard let screen = LoomScreens.controller("webapp.browser", context: context, state: ["session": .string(session.sessionKey)], native: ["media": { [weak session] element, _ in session?.makeMedia(element) } as LoomNativeControlFactory, "layers": { [weak session] in session?.hostedLayer($0) } as LoomHostedLayerFactory, "images": session.images as Any]) as? LoomScreenController else { return nil }
+        guard let screen = LoomScreens.controller("webapp.browser", context: context, state: ["session": .string(session.sessionKey)], native: ["media": { [weak session] element, _ in session?.makeMedia(element) } as LoomNativeControlFactory, "images": session.images as Any]) as? LoomScreenController else { return nil }
         screen.onPublish = { [weak session] in session?.perform($0) }
         screen.barHeight = 0
         screen.analyticsContext = initialOrigin?.context ?? analyticsContext ?? Analytics.shared.unresolvedContext()
@@ -124,7 +124,6 @@ final class WebappBrowserSession: LoomPageBackend {
         }
         return account.avatars(sites)
     }()
-    private let toolbarLottie = BrowserToolbarLottie()
     private var menuApps: [String: EnginePeer] = [:]
     private weak var window: PageWindow?
     private weak var owner: WebappBrowserController?
@@ -456,12 +455,10 @@ final class WebappBrowserSession: LoomPageBackend {
 
     func pageEntry(for id: String) -> WebappBrowserPageEntry? { uniqueById[id].flatMap { pages[$0] } }
 
-    func makeMedia(_ element: any LoomMediaSlot) -> LoomNativeControl? {
+    func makeMedia(_ element: LoomMediaSlot) -> LoomNativeControl? {
         let prefix = "webBrowser:content:"
         return element.image.hasPrefix(prefix) ? WebappBrowserPageControl(entry: pageEntry(for: String(element.image.dropFirst(prefix.count)))) : nil
     }
-
-    func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? { toolbarLottie.hostedLayer(element) }
 
     private func makeRecord(_ snapshot: Snapshot) -> Value {
         let peers = snapshot.tabs.compactMap { $0.peer }
@@ -655,7 +652,7 @@ private func analyticsMiniAppEntry(_ data: BrowserTabData.Data) -> AnalyticsEven
     }
 }
 
-private final class WebappBrowserPageControl: LoomSlotControl {
+private final class WebappBrowserPageControl: LoomHostProvider {
     private let controller: LoomScreenController
     private let instantView: InstantViewPage?
     private var appeared = false
@@ -669,7 +666,7 @@ private final class WebappBrowserPageControl: LoomSlotControl {
         instantView = entry?.page as? InstantViewPage
     }
 
-    func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+    func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         guard !appeared else { return }
         appeared = true
         controller.viewWillAppear(animated)

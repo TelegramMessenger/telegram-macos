@@ -8,6 +8,7 @@
     "connecting": {"state": {"phase": "connecting", "button": {"loading": true}}},
     "pairFailed": {"libraries": {"ai.acceptPairing": {"error": {"kind": "stopped"}}}, "actions": [{"handle": "primary"}, {"advance": 10}]},
     "pairCancelled": {"libraries": {"ai.acceptPairing": {"error": "cancelled"}}, "actions": [{"handle": "primary"}, {"advance": 10}]},
+    "noAnswerFails": {"libraries": {"ai.acceptPairing": {"error": {"kind": "stopped"}, "delayMs": 45000}}, "actions": [{"handle": "primary"}]},
     "noAnswer": {"libraries": {"ai.acceptPairing": {"value": "paired", "delayMs": 45000}}, "actions": [{"handle": "primary"}]},
     "paired": {"libraries": {"ai.acceptPairing": {"value": "paired"}}, "actions": [{"handle": "primary"}, {"advance": 10}]}
   }

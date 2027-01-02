@@ -4,6 +4,7 @@ use telegram_characters::{joins_the_last, joins_the_next};
 
 use super::{
     blocks::Blocks,
+    links,
     text::{Budget, is_blank},
 };
 use crate::{
@@ -483,8 +484,16 @@ impl Formulas {
         let mut is_closed = true;
         let mut address: Option<usize> = None;
         let mut is_kept = false;
+        let mut explicit_link = false;
+        let reference = links::label(text, quote_prefix(text, usize::MAX).1)
+            .filter(|label| !label.is_empty() && text.get(label.end + 1) == Some(&b':'))
+            .map(|label| links::after_spaces(text, label.end + 2));
         let mut last_ticks = None;
         while let Some(&byte) = text.get(index) {
+            if byte == b'`' && self.is_hidden(self.line_start + index) {
+                index += 1;
+                continue;
+            }
             let mut ticks = 0;
             while let Some(end) = after_tick(text, index) {
                 index = end;
@@ -502,10 +511,14 @@ impl Formulas {
                     address = Some(0);
                     let scheme = text[..index].iter().rev().take_while(|byte| byte.is_ascii_alphabetic()).count();
                     let before = &text[..index - scheme];
-                    is_kept = before.ends_with(b"<") || before.trim_ascii_end().ends_with(b"](");
+                    explicit_link = before.ends_with(b"<")
+                        || before.trim_ascii_end().ends_with(b"](")
+                        || reference == Some(before.len());
+                    is_kept = explicit_link;
                 }
                 b'(' | b'[' => address = address.map(|depth| depth + 1),
                 b')' | b']' => address = address.and_then(|depth| depth.checked_sub(1)),
+                0x80.. if explicit_link => {}
                 b' ' | b'\t' | b'\r' | b'\n' | b'<' | b'>' | b'"' | b'|' | 0x80.. => address = None,
                 _ => {}
             }
@@ -756,10 +769,13 @@ fn hidden_ranges(text: &[u8], lines: &Lines) -> Vec<Range<usize>> {
                 let next = chunk.ticks.partition_point(|&run| run <= (length, index));
                 let close = chunk.ticks.get(next).filter(|run| run.0 == length);
                 let end = close.map(|&(_, start)| start + length);
-                if let Some(end) = end
-                    && text[index..end].contains(&b'\n')
-                {
-                    hidden.push(index..end);
+                if let Some(end) = end {
+                    let body = &text[index + length..end - length];
+                    let nested = body.iter().position(|&byte| byte == b'`')
+                        .is_some_and(|at| is_alone(text, index + length + at));
+                    if body.contains(&b'\n') || nested {
+                        hidden.push(index..end);
+                    }
                 }
                 end.unwrap_or(index + length)
             } else {

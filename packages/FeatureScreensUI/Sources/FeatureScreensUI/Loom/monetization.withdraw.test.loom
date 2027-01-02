@@ -1,0 +1,113 @@
+test "withdraw closes the sheet with the amount for the monetization screen" {
+    scenario("filled")
+    tap("withdraw")
+    expectCall("ui.done", args: [25000], count: 1)
+}
+
+test "the amount typed into the field is the one to withdraw" {
+    type("amount", "1230")
+    expect(state("amountText") == "1230")
+    tap("withdraw")
+    expectCall("ui.done", args: [1230], count: 1)
+}
+
+test "an amount above the balance shakes and stays open" {
+    handle("input", args: ["90000"])
+    expect(state("amountText") == "50000")
+    expectCall("ui.shake", args: ["amount"], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "below the minimum the limit line replaces the button" {
+    handle("input", args: ["500"])
+    expect(element("limit").exists)
+    expect(!element("withdraw").exists)
+    handle("primary")
+    expectCall("ui.done", count: 0)
+}
+
+
+test "withdraw button hides when amount exceeds available balance" {
+    set(amountText: "50000", data: ["ready": true, "openingBalance": 50000, "availableBalance": 50000, "configuredMinimum": 1000, "configuredMaximum": 10000000])
+    expect(element("withdraw").exists)
+    set(data: ["ready": true, "openingBalance": 50000, "availableBalance": 20000, "configuredMinimum": 1000, "configuredMaximum": 10000000])
+    expect(!element("withdraw").exists)
+    expect(element("limit").exists)
+}
+
+test "the star stands to the left of the balance" {
+    expect(element("balance-star").frame.x + element("balance-star").frame.width <= element("balance-amount").frame.x)
+}
+
+test "from right to left the star stands to the right of the balance" {
+    scenario("rtl")
+    expect(element("balance-amount").frame.x + element("balance-amount").frame.width <= element("balance-star").frame.x)
+}
+
+test "a limit too long for one line takes a second line" {
+    set(amountText: "1", data: ["ready": true, "openingBalance": 50000, "availableBalance": 50000, "configuredMinimum": 100000000000000, "configuredMaximum": 10000000])
+    expect(element("limit-text").frame.height > 24)
+}
+
+test "the balance, the button and the limits have a thousands separator" {
+    scenario("filled")
+    expect(element("balance-amount").text == formatNumber(50000))
+    expect(contains(element("withdraw").text, formatNumber(25000)))
+    handle("input", args: ["500"])
+    expect(element("limit-text").text == "You cannot withdraw less than 1,000 Stars.")
+    set(amountText: "20000000", data: ["ready": true, "openingBalance": 50000000, "availableBalance": 50000000, "configuredMinimum": 1000, "configuredMaximum": 10000000])
+    expect(element("limit-text").text == "You cannot withdraw more than 10,000,000 Stars at once.")
+}
+
+test "a withdrawal with a fraction asks for a whole number and pays nothing out" {
+    handle("input", args: ["1250,5"])
+    expect(state("amountText") == "1250,5" && element("limit-text").text == "Enter a whole number from 1 to 50,000.")
+    expect(!element("withdraw").exists)
+    handle("primary")
+    expectCall("ui.done", count: 0)
+    handle("input", args: ["12 505"])
+    handle("primary")
+    expectCall("ui.done", args: [12505], count: 1)
+}
+
+test "the first filled amount stays the baseline across balance updates" {
+    handle("change", args: ["data"])
+    expect(amountText == "50000")
+    expectCall("ui.unsaved", args: [true], count: 0)
+    handle("input", args: ["25000"])
+    expectCall("ui.unsaved", args: [true])
+    set(data: mergeRecord(data, ["availableBalance": 25000]))
+    handle("change", args: ["data"])
+    tap("dismiss")
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.done", count: 0)
+    expect(amountText == "25000")
+    handle("primary")
+    expectCall("ui.done", args: [25000])
+    expect(!hasDraft())
+}
+
+test "restoring the prefilled withdrawal closes without asking" {
+    handle("change", args: ["data"])
+    handle("input", args: [""])
+    expect(hasDraft())
+    handle("input", args: ["50000"])
+    tap("dismiss")
+    expectCall("ui.confirm", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "when the balance drops below the entered amount, the limit names the available balance" {
+    set(amountText: "50000", data: ["ready": true, "openingBalance": 50000, "availableBalance": 20000, "configuredMinimum": 1000, "configuredMaximum": 10000000])
+    expect(!element("withdraw").exists)
+    expect(element("limit").exists)
+    expect(element("limit-text").text == "You cannot withdraw more than 20,000 Stars at once.")
+    set(amountText: "20000000", data: ["ready": true, "openingBalance": 50000000, "availableBalance": 50000000, "configuredMinimum": 1000, "configuredMaximum": 10000000])
+    expect(element("limit-text").text == "You cannot withdraw more than 10,000,000 Stars at once.")
+}
+
+test "a refused amount moves the keyboard back to the field" {
+    set(amountText: "")
+    handle("primary")
+    expectCall("ui.focus", args: ["amount"], count: 1)
+}

@@ -14,7 +14,8 @@ public final class LoomAppHost {
     private var grants: Set<String> = []
     private var dark = false
     private var greeted = false
-    private var view: LoomView?
+    private var page: LoomApplicationPage?
+    private var view: (any LoomPageView)? { page?.platformView }
     private var notice: LoomApplicationPage?
     private var noticeText = ""
     private var libraries: LoomLibraries?
@@ -111,17 +112,21 @@ public final class LoomAppHost {
         }
         var context = LoomUIContext(theme: dark ? .dark : .light, localize: { $0 })
         context.libraries = libraries
+        context.sandboxHost = .miniApp
         documents += 1
         #if DEBUG
-        if let view {
-            view.reload(context: context, document: document)
+        if let page {
+            page.reload(context: context, document: document)
             hideNotice()
             return
         }
         #endif
-        let view = LoomView(document: document, context: context, frame: CGRect(origin: .zero, size: surface.contentBoundsSize ?? size), trust: .user)
+        let page = LoomApplicationPage(id: "miniapp", document: document, context: context, initialState: [:],
+                                       frame: CGRect(origin: .zero, size: surface.contentBoundsSize ?? size), trust: .user)
+        guard let view = page.platformView, view.limitExceeded == nil else { return show("The app could not be loaded.") }
+        self.page = page
+        page.startSources()
         view.autoresizingMask = [.width, .height]
-        self.view = view
         surface.show(view)
         hideNotice()
     }
@@ -137,29 +142,16 @@ public final class LoomAppHost {
         let text = String(message.prefix(512))
         noticeText = text
         notice?.platformView.removeFromSuperview()
-        let document = Document(
-            nodes: [
-                Node(kind: .text, props: [
-                    Prop(.text, .constant(.string(text))),
-                    Prop(.fontSize, .constant(.double(12))),
-                    Prop(.foreground, .constant(.string("#ff3b30"))),
-                ])
-            ],
-            root: 0
-        )
-        let context = LoomUIContext(theme: dark ? .dark : .light, localize: { $0 })
-        let notice = LoomApplicationPage(
-            id: "app.notice",
-            document: document,
-            context: context,
-            initialState: [:],
-            frame: CGRect(x: 12, y: 12, width: size.width - 24, height: 64),
-            trust: .app
-        )
+        let notice = Self.notice(text, dark: dark, width: size.width - 24)
         notice.startSources()
         notice.platformView.autoresizingMask = [.width]
         self.notice = notice
         surface.showNotice(notice.platformView)
+    }
+
+    static func notice(_ text: String, dark: Bool, width: CGFloat) -> LoomApplicationPage {
+        LoomApplicationPage(id: "app.notice", document: LoomPlans.notice, context: LoomUIContext(theme: dark ? .dark : .light, localize: { $0 }),
+                            initialState: ["message": .string(text)], frame: CGRect(x: 12, y: 12, width: width, height: 64), trust: .app)
     }
 
     private func hideNotice() {
@@ -178,7 +170,7 @@ public final class LoomAppHost {
 
     private func probe(_ request: LoomAppFrame) {
         settle()
-        let rows = view?.agentProbe(element: request.string("element"), question: request.string("question"), tokens: request.int("tokens") ?? 8000) ?? []
+        let rows = view.map { inspectionValues($0.agentTree(limit: 400, details: true, element: request.string("element"), question: request.string("question"), tokens: request.int("tokens") ?? 8000)) } ?? []
         channel.send(LoomAppFrame(.probeResult, [
             "elements": .list(rows),
             "documents": .int(documents),
@@ -192,7 +184,7 @@ public final class LoomAppHost {
 
     private func tap(_ id: String) {
         settle()
-        guard !id.isEmpty, let view, let element = view.elements(where: { $0.style.id == id }, limit: 1).first else { return }
+        guard !id.isEmpty, let view, let element = view.element(withId: id) else { return }
         _ = view.automationTap(element)
     }
 }

@@ -239,34 +239,11 @@ private struct MessageSearchReader {
 
 public enum TelegramMessageAnalyticsEngine {
     public static let hardMessageCap = 5_000
-    private static let computeQueue = DispatchQueue(
-        label: "org.telegram.loom.analytics.compute",
-        qos: .userInitiated,
-        attributes: .concurrent
-    )
     private static let dayShape = LoomShape.builder(["count", "date"])
     private static let hourShape = LoomShape.builder(["count", "hour"])
     private static let senderShape = LoomShape.builder(["count", "peerId", "share", "title"])
     private static let wordShape = LoomShape.builder(["count", "word"])
     private static let mediaKeys = ["textOnly", "photo", "video", "file", "voice", "music", "link", "gif", "poll", "sticker", "other"]
-
-    public static func computeAsync(
-        peerId: String, samples: [TelegramAnalyticsSample], from: Int? = nil, to: Int? = nil, maxMessages: Int = 2_000,
-        topWordsLimit: Int = 20,
-        completion: @escaping (Value) -> Void
-    ) {
-        computeQueue.async {
-            let result = computeSync(
-                peerId: peerId,
-                samples: samples,
-                from: from,
-                to: to,
-                maxMessages: maxMessages,
-                topWordsLimit: topWordsLimit
-            )
-            completion(result)
-        }
-    }
 
     public static func computeSync(
         peerId: String, samples: [TelegramAnalyticsSample], from: Int? = nil, to: Int? = nil, maxMessages: Int = 2_000,
@@ -408,32 +385,6 @@ public struct TelegramSearchDocument {
 
 public enum TelegramRankedSearchEngine {
     public static let maxQueryBytes = 1_024
-    private static let searchQueue = DispatchQueue(
-        label: "org.telegram.loom.search.ranked",
-        qos: .userInitiated,
-        attributes: .concurrent
-    )
-
-    public static func searchAsync(
-        query: String, documents: [TelegramSearchDocument], peerIds: Set<String>? = nil, filter: String = "all",
-        minDate: Int? = nil, maxDate: Int? = nil, count: Int = 30, offset: Int = 0, referenceTimestamp: Int? = nil,
-        completion: @escaping (Value) -> Void
-    ) {
-        searchQueue.async {
-            let result = searchSync(
-                query: query,
-                documents: documents,
-                peerIds: peerIds,
-                filter: filter,
-                minDate: minDate,
-                maxDate: maxDate,
-                count: count,
-                offset: offset,
-                referenceTimestamp: referenceTimestamp
-            )
-            completion(result)
-        }
-    }
 
     public static func searchSync(
         query: String, documents: [TelegramSearchDocument], peerIds: Set<String>? = nil, filter: String = "all",

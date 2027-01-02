@@ -29,25 +29,23 @@ public struct LoomScreenArguments {
     public func peer(_ slot: String = "peerId") -> EnginePeer.Id? { native(slot) ?? state[slot].flatMap(EnginePeer.Id.init(loomArgument:)) }
 }
 
-public struct LoomScreenSlot { public let name, label: String, width, radius: CGFloat, isDark, isSelectable, isLimited, isAnimated: Bool }
+public final class LoomScreenView: LoomHostedControl {
+    private let changed: ((LoomMediaSlot, LoomTheme, Bool) -> Void)?
 
-public final class LoomScreenView: LoomSlotView {
-    private let changed: ((LoomScreenSlot) -> Void)?
-
-    public init?(_ view: PlatformHost, changed: ((LoomScreenSlot) -> Void)? = nil) {
+    public init?(_ view: PlatformHost, changed: ((LoomMediaSlot, LoomTheme, Bool) -> Void)? = nil) {
         guard let host = view as? LoomHost else { return nil }
         self.changed = changed
         super.init(host)
     }
 
-    public override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
-        changed?(LoomScreenSlot(name: slot.image, label: slot.accessibilityLabel, width: slot.frame.width, radius: slot.cornerRadius, isDark: theme.isDark, isSelectable: slot.isSelectable, isLimited: slot.hasHeightLimit, isAnimated: animated))
+    public override func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+        changed?(slot, theme, animated)
     }
 }
 
 public struct LoomScreenConfiguration {
     public var views: ((_ name: String, _ label: String, _ changed: @escaping (Value) -> Void) -> LoomScreenView?)? {
-        didSet { media = views.map { views in { views($0.style.image, $0.style.accessibilityLabel, $1) } } }
+        didSet { media = views.map { views in { views($0.image, $0.accessibilityLabel, $1) } } }
     }
     public var environment: LoomUIEnvironment?, account: AnyObject?
     public var title: String?, buttonTitle: String?
@@ -64,7 +62,7 @@ public struct LoomScreenConfiguration {
     public var onResult: ((Value) -> Void)?
     public var onClose: (() -> Void)?
     public var configure: ((LoomPresentable) -> Void)?
-    public var configureView: ((LoomView) -> Void)?
+    public var configureView: ((any LoomPageView) -> Void)?
     public internal(set) var hosts: [LoomScreenLibrary] = []
 
     public init(environment: LoomUIEnvironment? = nil, title: String? = nil, state: [String: Value] = [:], stickers: [TelegramMediaFile] = [], libraries: LoomLibraries? = nil, media: LoomNativeControlFactory? = nil, mediaMeasure: LoomNativeControlMeasure? = nil, layers: LoomHostedLayerFactory? = nil, images: LoomImageSource? = nil, hostTextRegistry: LoomHostText? = nil, meta: [String: Value] = [:], onClose: (() -> Void)? = nil, configure: ((LoomPresentable) -> Void)? = nil) {

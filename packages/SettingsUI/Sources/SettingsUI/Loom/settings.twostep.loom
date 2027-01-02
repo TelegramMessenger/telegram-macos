@@ -87,10 +87,10 @@ on done() {
         ui.beep()
     } else {
         if codeEntry() {
-            if code == "" { ui.shake("code") } else { checking = true; error = ""; wait(true); account.twoStepConfirmEmail("emailConfirmed", code) }
+            if code == "" { ui.shake("code"); ui.focus("code") } else { checking = true; error = ""; wait(true); account.twoStepConfirmEmail("emailConfirmed", code) }
         }
         if passwordEntry() {
-            if pwdLength == 0 { ui.shake("password") } else { checking = true; error = ""; wait(true); account.twoStepCheck("checked") }
+            if pwdLength == 0 { ui.shake("password"); ui.focus("password") } else { checking = true; error = ""; wait(true); account.twoStepCheck("checked") }
         }
         if mode == "access" && config.set == false && config.pendingEmail == nil { emit("setup") }
     }
@@ -120,6 +120,7 @@ on checked(r) {
     } else {
         error = refusals.refusal(r.error)
         ui.shake("password")
+        ui.focus("password")
     }
     bar = doneBar()
 }
@@ -132,6 +133,7 @@ on emailConfirmed(e) {
     } else {
         error = refusals.refusal(e)
         ui.shake("code")
+        ui.focus("code")
     }
     bar = doneBar()
 }

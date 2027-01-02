@@ -420,8 +420,9 @@ final class MediaDecodeProcessTests: MediaDecodeHelperTestCase {
         let tfdt = box("tfdt", words(0, 96000))
         let moof = box("moof", box("traf", tfhd + tfdt + box("trun", words(0, 3))))
         let client = appClient()
-        for tracks in [audio, audio + video] {
-            let path = try file(box("moov", tracks) + moof, "m4s").path
+        let samples = box("mdat", Data(count: 200 * 1024))
+        for (tracks, samples) in [(audio, Data()), (audio + video, Data()), (audio, samples), (audio, samples + box("mfra", Data(count: 102)))] {
+            let path = try file(box("moov", tracks) + moof + samples, "m4s").path
             let timing = try value { client.timing(path: path, fragment: true, completion: $0) }.get()
             XCTAssertEqual(timing.audio?.start, 2)
             XCTAssertEqual(timing.audio?.duration, 0.064)

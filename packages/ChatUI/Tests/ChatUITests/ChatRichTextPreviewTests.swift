@@ -8,13 +8,12 @@ import XCTest
 @testable import ChatUI
 extension ChatHistoryMediaModeTests {
     @available(macOS 12, *)
-    private func previewElement(_ source: String) throws -> Element {
+    private func previewSlot(_ source: String) throws -> LoomMediaSlot {
         let doc = try LoomCompiler.compile("Media(\(String(reflecting: source))).id(\"preview\")")
-        return try XCTUnwrap(LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 320, height: 300)).element(id: "preview"))
+        return try XCTUnwrap(LoomPlatformView.openPage(document: doc, frame: CGRect(x: 0, y: 0, width: 320, height: 300)).element(withId: "preview")).slot
     }
     @available(macOS 12, *)
     func testAIComposePreviewKeepsItsMeasuredContentWhenReused() throws {
-        UITestBootstrap.install()
         let context = try makeLoomContext()
         ChatLoomScreens.register()
         let modal = try XCTUnwrap(LoomScreens.modal("chat.rich_editor.ai_compose", context: context, native: ["draft": RichMessageDraft(context, nil)]))
@@ -22,7 +21,7 @@ extension ChatHistoryMediaModeTests {
         let measure = try XCTUnwrap(modal.screen.mediaMeasure)
         let draft: RichMessageDraft = try XCTUnwrap(modal.screen.host())
         _ = draft.page.swap((1, InstantPage(blocks: [.paragraph(.plain("This is a draft preview with enough words to wrap at a narrow width."))], media: [:], isComplete: true, rtl: false, url: "", views: nil)))
-        let first = try previewElement("richTextCompose.preview:1")
+        let first = try previewSlot("richTextCompose.preview:1")
         let control = try XCTUnwrap(media(first, { _ in }))
         let rich = try XCTUnwrap(control.view as? any LoomPageView)
         var measuredHeights: [CGFloat] = []
@@ -42,42 +41,41 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(measuredHeights[0], measuredHeights[2])
         XCTAssertGreaterThan(measuredHeights[1], measuredHeights[0])
         let last = rich.frame
-        let next = try previewElement("richTextCompose.preview:2")
+        let next = try previewSlot("richTextCompose.preview:2")
         XCTAssertNil(measure(next, 320))
         control.update(next, theme: .light, animated: true)
         XCTAssertEqual(control.frame(for: last), last)
 
-        let inline = try previewElement("richTextCompose.inline:1")
+        let inline = try previewSlot("richTextCompose.inline:1")
         XCTAssertEqual(measure(inline, 320), CGSize(width: 320, height: 0))
     }
 
     @available(macOS 12, *)
     func testLegacyInlineButtonPreviewMountsTheLoomPill() throws {
-        UITestBootstrap.install()
         let label = "Button title: enough text to truncate"
-        let first = try previewElement("richTextButton.preview:url:primary:\(label)")
+        let first = try previewSlot("richTextButton.preview:url:primary:\(label)")
         let control = try XCTUnwrap(RichTextButtonPreview.control(first, button: .init(label: [], action: .url(""))))
-        let loom = try XCTUnwrap(control.view as? LoomView)
+        let loom = try XCTUnwrap(control.view as? any LoomPageView)
         for width: CGFloat in [320, 94, 320] {
             let size = CGSize(width: width, height: 32)
             control.update(first, theme: .light, animated: false)
             loom.setFrameSize(size)
             loom.updateNow()
-            let pill = try XCTUnwrap(loom.element(id: "button-preview-pill"))
-            let ink = try XCTUnwrap(loom.element(id: "button-preview-ink"))
-            XCTAssertEqual(loom.rect(of: pill).height, 32)
-            XCTAssertEqual(loom.rect(of: pill).midX, width / 2, accuracy: 0.6)
+            let pill = try XCTUnwrap(loom.pageRect(id: "button-preview-pill"))
+            let ink = try XCTUnwrap(loom.visualStyle(ofElement: "button-preview-ink"))
+            XCTAssertEqual(pill.height, 32)
+            XCTAssertEqual(pill.midX, width / 2, accuracy: 0.6)
             XCTAssertEqual(loom.runtime.value(of: "label")?.text, label)
-            XCTAssertFalse(ink.style.text.isEmpty)
-            XCTAssertEqual(ink.style.text == label, width == 320)
-            XCTAssertNotNil(loom.element(id: "button-preview-icon"))
+            XCTAssertFalse(ink.text.isEmpty)
+            XCTAssertEqual(ink.text == label, width == 320)
+            XCTAssertNotNil(loom.pageRect(id: "button-preview-icon"))
         }
-        let second = try previewElement("richTextButton.preview:disabled:link:Unavailable")
+        let second = try previewSlot("richTextButton.preview:disabled:link:Unavailable")
         control.update(second, theme: .dark, animated: false)
         loom.updateNow()
         XCTAssertEqual(loom.runtime.value(of: "label")?.text, "Unavailable")
-        XCTAssertNil(loom.element(id: "button-preview-fill"))
-        XCTAssertNil(loom.element(id: "button-preview-icon"))
+        XCTAssertNil(loom.pageRect(id: "button-preview-fill"))
+        XCTAssertNil(loom.pageRect(id: "button-preview-icon"))
         XCTAssertTrue(loom.subviews.isEmpty)
     }
 }

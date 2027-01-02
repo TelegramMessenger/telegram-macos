@@ -1,5 +1,5 @@
+import AppKit
 import CoreSpotlight
-import Foundation
 import PlatformServices
 
 final class MacSearchIndex: PlatformSearchIndex {
@@ -54,7 +54,10 @@ final class MacSearchIndex: PlatformSearchIndex {
             let attributes = CSSearchableItemAttributeSet(itemContentType: "public.data")
             attributes.title = entry.title
             attributes.contentDescription = entry.detail
-            attributes.thumbnailData = thumbnails.thumbnail(for: entry.thumbnail) { MacBitmapRepresentation($0)?.png }
+            attributes.thumbnailData = thumbnails.thumbnail(for: entry.thumbnail) { image in
+                guard let native = image.cgImage else { return nil }
+                return NSBitmapImageRep(cgImage: native).representation(using: .png, properties: [:])
+            }
             attributes.creator = "Telegram"
             attributes.kind = entry.kind
             return CSSearchableItem(uniqueIdentifier: entry.id, domainIdentifier: Bundle.main.bundleIdentifier, attributeSet: attributes)

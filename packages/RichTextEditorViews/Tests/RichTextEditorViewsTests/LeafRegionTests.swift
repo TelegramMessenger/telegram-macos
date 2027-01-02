@@ -29,7 +29,7 @@ final class LeafRegionTests: AppKitTestCase {
             let quote = try XCTUnwrap(boxes[3] as? BlockQuoteBox)
             let rows = (boxes + quote.children.boxes).compactMap { $0 as? ButtonRowBox }
             XCTAssertEqual(rows.count, 3)
-            for pos in -1 ... view.documentSizeValue + 1 {
+            for pos in -1 ... view.documentSize + 1 {
                 let i = boxes.firstIndex { pos <= $0.textStart + $0.textLength } ?? boxes.count - 1
                 let hit = try XCTUnwrap(view.resolveBox(at: pos))
                 XCTAssertEqual(hit.index, i)
@@ -43,8 +43,8 @@ final class LeafRegionTests: AppKitTestCase {
                 XCTAssertEqual(view.isInsideTable(pos), boxes[5].leafRegions().contains(where: contains))
                 let pill = rows.first { pos > $0.nodeStart && pos < $0.nodeStart + $0.nodeSize - 1 }
                 let edge = rows.first { pos == $0.nodeStart || pos == $0.nodeStart + $0.nodeSize - 1 }
-                XCTAssertTrue(view.buttonRowBox(atBoundary: pos) === edge)
-                XCTAssertTrue(view.buttonRowBox(atAtom: pos) === pill)
+                XCTAssertTrue(view.buttonRow(containing: pos) === (edge ?? pill))
+                XCTAssertTrue(view.buttonRowPill(at: pos)?.box === pill)
                 XCTAssertEqual(view.buttonRowPill(at: pos)?.index, pill.map { pos - $0.nodeStart - 1 })
             }
         }
@@ -65,7 +65,7 @@ final class LeafRegionTests: AppKitTestCase {
         ], width: 400)
         func checkPositions() {
             let regions = view.allLeafRegions()
-            for position in -1 ... view.documentSizeValue + 1 {
+            for position in -1 ... view.documentSize + 1 {
                 let expected = regions.first { position >= $0.globalStart && position <= $0.globalStart + $0.length }
                 let hit = view.leafRegion(containingGlobal: position)
                 XCTAssertEqual(hit?.region.ref, expected?.ref)

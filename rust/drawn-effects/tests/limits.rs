@@ -83,6 +83,30 @@ fn a_later_frame_is_the_one_that_a_new_rain_draws() {
 }
 
 #[test]
+fn a_reused_buffer_has_the_pixels_of_a_fresh_rain() {
+    let mut used = rain();
+    let mut pixels = Vec::new();
+    for (width, height, time) in [
+        (61, 47, 0.0),
+        (61, 47, 0.0),
+        (61, 47, 1.0 / 30.0),
+        (61, 47, 2.0 / 30.0),
+        (61, 47, 5.0),
+        (61, 47, -3.0),
+        (61, 47, -3.0),
+        (61, 47, 5.0),
+        (60, 48, 5.0),
+        (1, 48, 5.0),
+        (61, 47, 5.0),
+    ] {
+        pixels.resize(width * height * 4, 0);
+        pixels.fill(127);
+        assert!(used.draw_into(width, height, time, &mut pixels));
+        assert_eq!(pixels, rain().draw(width, height, time).unwrap().pixels, "{width} x {height}, {time}");
+    }
+}
+
+#[test]
 fn the_middle_column_of_an_odd_width_stays_empty() {
     let image = rain().draw(41, 30, 5.0).expect("a frame");
     let pixels = image.pixels.as_chunks::<4>().0;

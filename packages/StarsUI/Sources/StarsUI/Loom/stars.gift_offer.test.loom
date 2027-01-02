@@ -199,6 +199,24 @@ test "an offer with a paid message fee checks the combined Stars balance before 
     expectCall("ui.confirmTable", count: 1)
 }
 
+test "a lower message fee asks again instead of buying Stars for the old fee" {
+    scenario("ready")
+    set(pending: ["currency": "XTR", "amount": 250, "duration": 172800, "fee": ["value": 100]], stars: ["ready": true, "balance": 275], messageFee: ["value": 25])
+    handle("offerConfirmed")
+    expectCall("navigate.buyStars", count: 0)
+    expectCall("ui.confirmTable", count: 1)
+    expectCall("gifts.sendOffer", args: ["42", "DeskCalendar-234", ["currency": "XTR", "amount": 250, "duration": 172800, "fee": ["value": 25]]], count: 1)
+}
+
+test "an offer outside the new resale limit stays editable after confirmation" {
+    scenario("ready")
+    set(pending: ["currency": "XTR", "amount": 250, "duration": 172800, "fee": nil], maxStarsConfig: 200)
+    handle("offerConfirmed")
+    expectCall("gifts.sendOffer", count: 0)
+    expectCall("ui.shake", args: ["amount"], count: 1)
+    expect(amountText == "250" && pending == nil && !sending)
+}
+
 test "an offer in grams keeps the decimal mark of another keyboard and the groups of a copied one" {
     set(currency: "TON", amountText: "", acceptedText: "")
     type("amount", "۲")
@@ -212,15 +230,70 @@ test "an offer in grams keeps the decimal mark of another keyboard and the group
     expect(state("amountText") == "6")
 }
 
-test "an offer that gets no answer gives the button back after 30 seconds" {
+test "an offer that gets no answer can be closed but is not sent a second time" {
     scenario("noAnswer")
     expectCall("gifts.sendOffer", count: 1)
     advance(29999)
     expect(sending && !canClose)
+    handle("close")
+    expectCall("ui.done", count: 0)
     advance(1)
+    expect(sending && canClose && button.loading)
+    expectCall("ui.info", args: ["Pending"], count: 1)
+    expectCall("ui.done", count: 0)
+    handle("primary")
+    expectCall("ui.info", args: ["Pending"], count: 2)
+    expectCall("gifts.sendOffer", count: 1)
+    expectCall("ui.confirmTable", count: 1)
+    handle("close")
+    expectCall("ui.done", count: 1)
+}
+
+test "a late success of an offer closes the window" {
+    scenario("noAnswer")
+    advance(30000)
+    expectCall("ui.done", count: 0)
+    advance(15000)
+    expectCall("ui.done", count: 1)
+    expectCall("gifts.sendOffer", count: 1)
+}
+
+test "a late error of an offer gives the button back" {
+    scenario("lateError")
+    advance(30000)
+    expect(sending && button.loading)
+    advance(15000)
     expect(!sending && canClose && button.loading == false)
-    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
     expectCall("ui.done", count: 0)
     handle("primary")
     expectCall("gifts.sendOffer", count: 2)
+}
+
+test "a window opened again says that the offer is still waiting and sends nothing" {
+    scenario("waiting")
+    expect(sending && canClose && button.loading)
+    expectCall("ui.info", args: ["Pending"], count: 1)
+    handle("primary")
+    expectCall("ui.confirmTable", count: 0)
+    expectCall("gifts.sendOffer", count: 0)
+    handle("close")
+    expectCall("ui.done", count: 1)
+}
+
+test "a second offer for a gift whose offer waits is not reported as sent" {
+    scenario("heldElsewhere")
+    advance(20)
+    expect(!sending && canClose && button.loading == false)
+    expectCall("ui.info", args: ["Pending"], count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "an offer without a valid amount moves the keyboard to the amount" {
+    scenario("ready")
+    set(currency: "XTR", amountText: "")
+    handle("primary")
+    expectCall("ui.shake", args: ["amount"], count: 1)
+    expectCall("ui.focus", args: ["amount"], count: 1)
+    expectCall("ui.confirmTable", count: 0)
 }

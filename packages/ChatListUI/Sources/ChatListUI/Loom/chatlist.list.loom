@@ -1,5 +1,4 @@
 meta analytics = "chat_list"
-meta chatListFolderDrag = true
 meta background = "clear"
 meta accessibilityLinkFrames = true
 
@@ -20,6 +19,7 @@ import "telegram:refusals"
 import motion
 import ui
 import text
+import theme
 import markdown from "telegram:markdown"
 import marks from "./chatlist.row-marks.loom"
 import rowFields from "./chatlist.row-fields.loom"
@@ -30,6 +30,7 @@ state paging = nil
 state rows = ["head": [], "pinned": [], "rest": []]
 state smoothText = false
 state tokens = [:]
+state pixelScale = 2 from theme.scale()
 state reduceMotion = false from motion.reduced()
 state savedMessages = false
 state liteAnimations = false
@@ -254,7 +255,7 @@ component ChatTitleLine(chat, active, date, dense = false) {
             else { Icon(name: active ? "icon.chatListMutedActive" : "icon.chatListMuted").margin(leading: 4) }
         }
         if chat.monoforum {
-            let holder = chat.monoforum
+            let holder = rowFields.monoforumTag()
             ZStack(alignment: .topLeading) {
                 MonoforumTag(text: holder.text, active: active, width: holder.width, height: holder.height, smooth: smoothText)
                     .id("mono-forum-" + chat.id).accessibility(role: "none").margin(top: 2)
@@ -453,14 +454,15 @@ func chatSpoken(chat) {
 func hasUnreadIcons(chat) = chat.mention || chat.gram || chat.reaction || chat.poll || chat.assistant
 func avatarMark(chat) = chat.gram ? "gram" : chat.mention ? "mention" : chat.reaction ? "reaction" : chat.poll ? "poll" : chat.assistant ? "assistant" : ""
 func isUnread(chat) = chat.badge != "" || hasUnreadIcons(chat)
+func miniAppButton(pinned) = rowFields.openButton(pinned, pixelScale)
 func previewReserve(chat) =
     (chat.badge != "" ? rowFields.badgeWidth(chat.badge) + 5 : (chat.pinned ? 20 : 0)) +
     (chat.mention || chat.gram ? 24 : 0) + (chat.reaction ? 24 : 0) +
     (chat.poll ? 24 : 0) + (chat.assistant ? 24 : 0) +
-    (chat.miniApp ? (chat.miniAppTextWidth ?? 0) + 28 : 0)
+    (chat.miniApp ? miniAppButton(false).width + 12 : 0)
 
 component ChatMiniAppButton(chat, active) {
-    let button = chat.miniAppButton
+    let button = miniAppButton(chat.pinned)
     MiniAppPill(text: button.text, active: active, width: button.width, height: button.height, smooth: smoothText)
         .pressScale(1.03).pressOpacity(1).onTap { emit("miniApp", chat.id) }.onLongPress {}.windowPointerPress()
         .onMenu { emit("miniAppMenu", chat.id, button.text) }
@@ -499,12 +501,12 @@ component ChatBadges(chat, active, unread, dense = false) {
                     .id("preview-" + chat.id).accessibility(l10n("ChatList.Context.Preview"), role: "button")
             } else { UnreadCount(variant: .row, text: chat.badge, state: rowFields.badgeState(chat, active), smooth: smoothText) }
         }
-        if chat.miniAppButton != nil && dense { ChatMiniAppButton(chat: chat, active: active).offset(y: -2) }
-        else if chat.miniAppButton != nil {
-            Spacer().frame(width: chat.miniAppButton.width, height: 20)
+        if chat.miniApp && dense { ChatMiniAppButton(chat: chat, active: active).offset(y: -2) }
+        else if chat.miniApp {
+            Spacer().frame(width: miniAppButton(false).width, height: 20)
                 .margin(leading: chat.pinned ? 7 : 12, trailing: chat.pinned ? 1 : 0)
         }
-        if chat.pinned && !unread && !(dense && chat.miniAppButton != nil) {
+        if chat.pinned && !unread && !(dense && chat.miniApp) {
             if dense { ChatPinnedGlyph(active: active) }
             else { Icon(name: active ? "icon.chatListPinnedActive" : "icon.chatListPinned") }
         }
@@ -653,7 +655,7 @@ func foldedPlate() = 4 + 169 * fold
 func foldingWidth() = fold > 0 ? foldedSpan(viewportWidth, fold) : nil
 func rowNarrow(row) = narrowForm || row.hidden == true
 func railRow(row) = tokens.forumRailWidth != nil && row.hidden
-func minimisedRow(row) = [...row, "topics": false, "tags": [], "miniApp": false, "miniAppButton": nil, "muteName": muteAction(row.swipe), "swipe": nil, "forum": false, "collapsed": false]
+func minimisedRow(row) = [...row, "topics": false, "tags": [], "miniApp": false, "muteName": muteAction(row.swipe), "swipe": nil, "forum": false, "collapsed": false]
 func chatRowHeight(chat) = railRow(chat) ? (tokens.chatRowHeight ?? 70) : tokens.chatRowHeight == nil ? 70 : rowNarrow(chat) ? (chat.hidden ? 70 : tokens.chatRowHeight)
     : chat.topics ? (tokens.chatRowForumHeight ?? tokens.chatRowHeight)
     : denseTopicRow(chat) ? tokens.chatTopicRowHeight
@@ -669,7 +671,7 @@ component ChatRow(hideProgress, chat, selectedRow, highlighted = false, edge = f
     let selecting = marked != nil
     let checked = selecting && marked[chat.id] != nil
     let swipes = selecting || tokens.forumRailWidth != nil && (chat.hidden || chat.swipe.topic) ? [[], []] : rowSwipes(chat.swipe)
-    let active = tokens.forumRailWidth != nil && chat.hidden ? chat.forumOpen : selectedRow && !chat.forum
+    let active = selectedRow && !chat.forum
     let lit = highlighted || dropping == chat.id
     let peek = chat.hidden && hideProgress >= 0
     let unhiding = hideFlip && !chat.hidden && hideProgress >= 0
@@ -692,7 +694,7 @@ component ChatRow(hideProgress, chat, selectedRow, highlighted = false, edge = f
         : filter([topicAction, communityAction, muteName], name => name != "")
     let rowHeight = chatRowHeight(chat)
     let slides = fold > 0 && !chat.hidden
-    let miniApp = full ? chat.miniAppButton : nil
+    let miniApp = full && chat.miniApp ? miniAppButton(chat.pinned) : nil
     ZStack(alignment: .topLeading) {
         ZStack(alignment: .topLeading) {
             ChatListRowContent(compact: chat.hidden || folded && tokens.chatRowHeight == nil, height: rowHeight) {
@@ -814,7 +816,7 @@ component ChatRow(hideProgress, chat, selectedRow, highlighted = false, edge = f
                     if !shown { ChatCompactDense(chat: chat, active: active, lit: lit, selectedRow: selectedRow, press: press, marking: selecting) }
                     else if !full { if active || lit || menuHighlighted(chat) { ListHighlight(variant: .tile, fill: rowPlateFill(active, lit)).margin(leading: 3, top: 3) } }
                     else if active || lit || menuHighlighted(chat) { ListHighlight(variant: .row, fill: rowPlateFill(active, lit)).margin(trailing: foldedPlate()) }
-                    if chat.forumOpen && tokens.forumRailWidth == nil { ChatListForumOpenMark().offset(x: -rowShift(chat)).margin(leading: -5, top: tokens.chatRowHeight == nil ? 10 : (rowHeight - denseAvatar(rowHeight)) / 2).accessibility(role: "none") }
+                    if chat.forumOpen { ChatListForumOpenMark().offset(x: -rowShift(chat)).margin(leading: -5, top: tokens.chatRowHeight == nil ? 10 : (rowHeight - denseAvatar(rowHeight)) / 2).id("forum-open-" + chat.id).accessibility(role: "none") }
                     if chat.topicIcon != "" {
                         if shown { TopicIcon(chat: chat, active: active, size: rowNarrow(chat) || chat.short != true ? 30 : 16).margin(leading: rowNarrow(chat) ? 20 : 12, top: rowNarrow(chat) ? 20 : chat.short == true ? 12 : 15) }
                     } else if shown {
@@ -924,7 +926,7 @@ func isEmptyRow(row) = row.kind == "empty" || row.kind == "emptyArchive"
 func leavesWithFold(row) = contains(["birthday", "graceBanner", "session"], row.kind) || row.kind == "banner" && !contains(["hidden", "frozen"], row.data.kind ?? "")
 
 func precedingHeight(r) {
-    let fallback = r.height ?? 70
+    let fallback = r.height ?? (r.kind == "graceBanner" ? 78 : r.folderUpdate ? 40 : 70)
     return r.kind == "chat" && (!r.hidden || railRow(r)) ? (tokens.chatRowHeight == nil ? fallback : chatRowHeight(r))
         : r.kind == "banner" && r.data != nil ? bannerLayout(r.data, bannerViewport()).height
         : r.kind == "birthday" && r.birthdayCount != nil ? birthdayLayout(r, bannerViewport()).height
@@ -1100,7 +1102,7 @@ component ChatListGraceBanner(row) {
         }.clip().hardEdges().pressOpacity(1)
             .onLongPress {}.onTap { emit("openGrace") }.windowPointerPress().id(row.id + "-card")
             .margin(leading: 10, top: 5, trailing: 10).fillWidth().fillHeight()
-    }.frame(height: graceBanner != nil ? graceBanner.height : row.height).fillWidth().id(row.id)
+    }.frame(height: graceBanner != nil ? graceBanner.height : row.height ?? 78).fillWidth().id(row.id)
         .accessibility(row.label ?? title, role: "button", value: row.value ?? info).onAccessibilityPress { emit("openGrace") }
         .accessibilityAction(row.close ? l10n("VoiceOver.Common.Close") : "") { emit("closeGrace") }
         .onMenu {}
@@ -1166,7 +1168,7 @@ component ChatListDeprecatedNotice(row) {
             Icon(name: "icon.chatListNoticeNext").flipsForRightToLeft()
         }.pixelCenter("round").padding(trailing: 10).fillWidth().fillHeight()
         VStack(spacing: 0) { Spacer(); Separator() }.fillWidth().fillHeight()
-    }.frame(height: deprecatedNotice.height ?? row.height).fillWidth().pressOpacity(1)
+    }.frame(height: deprecatedNotice.height ?? row.height ?? 70).fillWidth().pressOpacity(1)
         .onLongPress {}.onTap { emit("openDeprecated") }.windowPointerPress().id(row.id)
         .accessibility(row.label ?? l10n("Deprecated.Title"), role: "button", value: row.value ?? l10n("Deprecated.Text")).onAccessibilityPress { emit("openDeprecated") }
 }
@@ -1216,7 +1218,7 @@ component ChatListNotice(row) {
         }
         if row.auctionStatusY == nil { ChatListNoticeTrailing(row) }
         VStack(spacing: 0) { Spacer(); Separator() }.fillWidth().fillHeight()
-    }.frame(height: row.folderUpdate && folderUpdateTitle != nil ? folderUpdateTitle.height + 20 : row.height)
+    }.frame(height: row.folderUpdate && folderUpdateTitle != nil ? folderUpdateTitle.height + 20 : row.height ?? 40)
         .fillWidth().pressOpacity(1)
         .busy(row.auctionStatusY != nil && openingAuction)
         .onTap { if row.auctionStatusY != nil { emit("open", row.id) } else if row.tapRow { emit("bannerOpen", row.id) } }.id(row.id)
@@ -1328,7 +1330,7 @@ component ChatListSessionFallback(row) {
 }
 
 component ChatListLoading(row, height) {
-    let compact = minimised || (viewportWidth > 0 ? viewportWidth <= 70 : row.compact)
+    let compact = minimised || (viewportWidth > 0 ? viewportWidth <= 70 : row.compact ?? (rows.width != nil && rows.width <= 70))
     let label = row.isFolder ? l10n("ChatList.Filter.Loading") : l10n("VoiceOver.Common.Loading")
     ZStack {
         if row.isFolder {
@@ -1583,19 +1585,19 @@ ZStack(alignment: .topLeading) {
     let hideProgress = rowHideProgress(hide)
     ScrollView {
         List(spacing: 0) {
-            for row in rows.head key row.id {
-                AnyRow(hideProgress: hideProgress, row: row, selected: selected, highlighted: highlighted, next: row.next, fill: indexOf(ink, row.id))
+            for row, i in rows.head key row.id {
+                AnyRow(hideProgress: hideProgress, row: row, selected: selected, highlighted: highlighted, next: rows.head[i + 1].id ?? first(rows.pinned).id ?? first(rows.rest).id ?? "", fill: indexOf(ink, row.id))
             }.rowHeight(headRowHeight(row))
-            for row in rows.pinned key row.id {
+            for row, i in rows.pinned key row.id {
                 if row.kind == "pending" { HitArea(width: nil, height: row.height).fillWidth().id(row.id).moveDisabled(true).accessibility(role: "none") }
                 else {
                     let chosen = row.id == selected
                     let displayed = openedRow(row, chosen)
-                    ChatRow(hideProgress: hideProgress, chat: displayed, selectedRow: chosen, highlighted: row.id == highlighted, edge: lit(row.next, selected, highlighted), press: !row.canMove, fill: indexOf(ink, row.id)).moveDisabled(marked != nil || !row.canMove)
+                    ChatRow(hideProgress: hideProgress, chat: displayed, selectedRow: chosen, highlighted: row.id == highlighted, edge: lit(rows.pinned[i + 1].id ?? first(rows.rest).id ?? "", selected, highlighted), press: !row.canMove, fill: indexOf(ink, row.id)).moveDisabled(marked != nil || !row.canMove)
                 }
             }.rowHeight(row.height).onMove { emit("reorder", from, to) }
-            for row in rows.rest key row.id {
-                AnyRow(hideProgress: hideProgress, row: row, selected: selected, highlighted: highlighted, next: row.next, fill: indexOf(ink, row.id))
+            for row, i in rows.rest key row.id {
+                AnyRow(hideProgress: hideProgress, row: row, selected: selected, highlighted: highlighted, next: rows.rest[i + 1].id ?? "", fill: indexOf(ink, row.id))
             }.rowHeight(row.height)
         }
     }.loadMore(id: "bottom", startId: paging.later == true ? "top" : nil, threshold: 1200, hasMore: paging.earlier == true, loading: paging == nil || paging.loading, token: [paging, count(rows.rest), first(rows.rest).id, last(rows.rest).id])

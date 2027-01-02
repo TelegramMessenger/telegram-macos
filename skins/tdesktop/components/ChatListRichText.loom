@@ -2,6 +2,8 @@ component ChatListRichText(spans, role = "preview", active = false, smooth = fal
     let style = chatListTextRoles[role] ?? chatListTextRoles.preview
     let desktop = ["topicSender": 13, "topicPreview": 13, "preview": 13, "dateDense": 13, "date": 13, "sender": 13, "activity": 13]
     let inks = ["topicSender": "#168ACD|#73B9F5", "topicPreview": "#999999|#7F91A4", "sender": "chatListService", "activity": "chatListService", "preview": "chatListPreview", "previewFixed": "chatListPreview"]
+    let resolvedInk = ink != "" ? ink : (inks[role] ?? style.ink)
     Text(spans: spans).font(desktop[role] ?? style.font).fontWeight(style.weight).smoothFonts(smooth)
-        .color(active ? style.active : (ink != "" ? ink : (inks[role] ?? style.ink)))
+        .color(active ? style.active : resolvedInk)
+        .hoverTint(!active && (resolvedInk == "chatListPreview" || resolvedInk == "#999999|#7F91A4") ? "#919191|#91A3B5" : nil)
 }

@@ -15,7 +15,6 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
 
     let screen: LoomEmbeddedScreen
     private let snapshot = HTMLSnapshotLayer()
-    private let stats = HTMLBubbleStatsOverlay()
     private var appearance: HTMLBubbleAppearance?
     private var maxWidth: CGFloat = 0
     private var observer: Int?
@@ -31,12 +30,12 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
     public init?() {
         weak var owner: HTMLInteractiveBubble?
         guard let screen = HTMLBubbleView.makeScreen(frame: .zero, placeholder: false, directRenderer: true, media: { element, _ in
-            owner?.rendererLeaf(for: element.style.image)
+            owner?.rendererLeaf(for: element.image)
         }) else { return nil }
         self.screen = screen
         owner = self
 
-        view.hostedLayers = { [snapshot] in $0.style.image == "layer:html.snapshot" ? snapshot : nil }
+        view.hostedLayers = { [snapshot] in $0.image == "layer:html.snapshot" ? snapshot : nil }
         view.acceptsFocus = true
         view.pointerTrackingRects = []
         view.claimsHitBeforeSubviews = { [weak self] point in
@@ -64,9 +63,6 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
         screen.onEvent = { [weak self] name, args in
             guard let self else { return }
             if name == "route" { self.wheelRoute = args.first?.asString }
-            if name == "measure", let state = self.state, self.isHTMLBubbleVisible {
-                self.screen.handle("sample", [self.stats.sample(state)])
-            }
         }
     }
 
@@ -81,10 +77,8 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
             self.state = state
             observeRelease()
             observer = state.addObserver { [weak self] in self?.reportSize() }
-            stats.reset()
             screen.handle("reset")
             screen.set("webKit", .bool(state.engine == .webKit))
-            observeStats()
         }
         self.appearance = appearance
         self.maxWidth = maxWidth
@@ -214,13 +208,6 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
         if size != surface.size { onContentChanged?(size, false) }
     }
 
-    private func observeStats() {
-        screen.handle("observe", [
-            .bool(state != nil && HTMLBubbleStatsOverlay.isEnabled(for: state)),
-            .bool(view.window != nil)
-        ])
-    }
-
     private func observeRelease() {
         releaseObserver?.cancel()
         releaseObserver = nil
@@ -237,21 +224,11 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
         if let state, state.twidgetHostChangedOwner === self, !isWidgetHostDisplayed {
             NotificationCenter.default.post(name: HTMLBubbleView.twidgetReleased, object: state)
         }
-        observeStats()
         observeRelease()
         if let window {
             windowWatch.watch(window)
             let notifications = NotificationCenter.default
             windowObservers = [
-                notifications.addObserver(forName: HTMLBubbleStatsOverlay.didChangeNotification, object: nil, queue: nil) { [weak self] _ in
-                    guard let self else { return }
-                    self.observeStats()
-                    if let state = self.state {
-                        let size = state.twidgetSize(width: self.maxWidth)
-                        if size.height > 0 { self.onContentChanged?(size, false) }
-                    }
-                    self.view.needsLayout = true
-                },
                 notifications.addObserver(forName: TwidgetRemoteRendering.serviceStateChanged, object: nil, queue: nil) { [weak self] _ in
                     self?.updateServiceState()
                 }

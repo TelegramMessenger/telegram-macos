@@ -24,7 +24,7 @@ public final class LoomPluginOverlayView {
     struct Item {
         let key: String
         let session: LoomPluginSession
-        let view: LoomView
+        let view: any LoomPageView
     }
 
     private let page: LoomApplicationPage
@@ -88,7 +88,7 @@ public final class LoomPluginOverlayView {
         updateActivity()
     }
 
-    private func target(at point: CGPoint) -> (LoomView, CGPoint)? {
+    private func target(at point: CGPoint) -> (any LoomPageView, CGPoint)? {
         guard !host.isHidden, !paused, let superview = host.superview else { return nil }
         let local = host.convert(point, from: superview)
         if exclusions.contains(where: { $0.contains(local) }) { return nil }
@@ -108,7 +108,7 @@ public final class LoomPluginOverlayView {
             style.onDrag != nil || style.onHover != nil || style.onPress != nil
     }
 
-    static func admits(_ element: Element, in view: LoomView, area: CGFloat) -> Bool {
+    static func admits(_ element: Element, in view: any LoomPageView, area: CGFloat) -> Bool {
         let frame = view.rect(of: element)
         let side = LoomPluginLimits.overlayInteractiveSide
         guard frame.width <= side, frame.height <= side, frame.width * frame.height > 0 else { return false }

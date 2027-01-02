@@ -52,11 +52,12 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
         return values.start(next: emit, error: { _ in complete() }, completed: complete).dispose
     }
     public func lastMessages(_ peer: EnginePeer.Id, count: Int) -> Signal<[EngineRawMessageHistoryEntry], NoError> {
-        engine.loomReadHistoryView(.peer(peerId: peer, threadId: nil), anchor: .upperBound, count: count) |> map { view, _, _ in latestReadEntries(view, count: count) }
+        engine.loomReadHistoryView(.peer(peerId: peer, threadId: nil), anchor: .upperBound, count: count) |> map { latestReadEntries($0.view, count: count) }
     }
     func recentTextMessages(count: Int, visibility: LoomTelegramReadVisibility) -> AppValueSignal {
         let predicate = visibleChatPredicate(chatListPredicate(for: "all", includeArchive: true), visibility: visibility)
-        guard let list = engine.loomReadInitialChatList(filterPredicate: predicate, count: 40) else { return .single(.list([])) }
+        guard engine.account.viewTracker != nil else { return .single(.list([])) }
+        let list = engine.loomReadTailChatList(groupId: .root, filterPredicate: predicate, count: 40)
         let peers = list |> map { view, _ -> [EnginePeer.Id] in
             let recent = view.entries.compactMap { entry -> EngineMessage.Index? in
                 guard case let .MessageEntry(data) = entry else { return nil }
@@ -84,7 +85,7 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
         } |> distinctUntilChanged
     }
     private func historyHoleFill(peerId: EnginePeer.Id, count: Int) -> Signal<Int, NoError> {
-        engine.loomReadHistoryView(.peer(peerId: peerId, threadId: nil), anchor: .upperBound, count: min(200, count)) |> map { view, _, _ in view.entries.count }
+        engine.loomReadHistoryView(.peer(peerId: peerId, threadId: nil), anchor: .upperBound, count: min(200, count)) |> map { $0.view.entries.count }
         |> distinctUntilChanged
     }
     private func unreadChats(folder: EngineChatList.Group?, folderId: Int32?, includeMuted: Bool,
@@ -125,9 +126,13 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
         |> map { list -> Value in projectContactPage(list, offset: offset, count: count, withPresence: withPresence) } |> distinctUntilChanged
     }
     func liveCurrentGroupCall(_ peer: EnginePeer.Id) -> Signal<EngineGroupCallDescription?, NoError> { engine.data.subscribe(EngineItem.Peer.GroupCallDescription(id: peer)) }
-    func isOrderedMediaSaved(_ id: EngineMedia.Id, listId: Int32) -> Signal<Bool, NoError> { engine.loomReadIsOrderedMediaSaved(id, listId: listId) |> distinctUntilChanged }
+    func isOrderedMediaSaved(_ id: EngineMedia.Id, listId: Int32) -> Signal<Bool, NoError> {
+        engine.orderedItems(listId) |> map { items in
+            items.contains { RecentMediaItemId($0.id).mediaId == id }
+        } |> distinctUntilChanged
+    }
     func liveRecentInlineBots() -> AppValueSignal {
-        engine.loomReadRecentInlineBots() |> map { entries in
+        engine.data.loomReadRecentInlineBots(engine.orderedItems(Namespaces.OrderedItemList.CloudRecentInlineBots)) |> map { entries in
             .list(entries.compactMap { entry in
                 let peer = project(entry.peer)
                 guard peer != .null else { return nil }
@@ -137,7 +142,9 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
     }
     func liveSearchInstalledPacks(query: String, namespace: Int32) -> AppValueSignal {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return engine.loomReadInstalledPacks(namespace: namespace) |> map { packs in installedPacksPage(packs, matching: needle) }
+        return engine.data.subscribe(EngineItem.ItemCollections.InstalledPackInfos(namespace: namespace)) |> map { entries in
+            installedPacksPage(entries.lazy.compactMap { $0.info as? StickerPackCollectionInfo }, matching: needle)
+        }
     }
     func liveUnreadPeerIds(group: EngineChatList.Group) -> Signal<[EnginePeer.Id], NoError> {
         let predicate = chatListPredicate(for: "unread", includeArchive: false)
@@ -163,11 +170,8 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
     func liveChatList(group: EngineChatList.Group, filterPredicate: EngineChatListFilterPredicate?, count: Int,
                       cursor: TelegramReadChatCursor?, visibility: LoomTelegramReadVisibility) -> AppValueSignal {
         let groupId = group._asGroup(), visiblePredicate = visibleChatPredicate(filterPredicate, visibility: visibility)
-        let signal: Signal<(EngineRawChatListView, EngineViewUpdateType), NoError>
         let anchor = cursor.map(chatListIndex)
-        if let anchor {
-            signal = engine.loomReadAroundChatList(groupId: groupId, filterPredicate: visiblePredicate, index: anchor, count: count + 1)
-        } else { signal = engine.loomReadTailChatList(groupId: groupId, filterPredicate: visiblePredicate, count: count) }
+        let signal = engine.loomReadTailChatList(groupId: groupId, filterPredicate: visiblePredicate, before: anchor, count: anchor == nil ? count : count + 1)
         return signal |> map { view, _ in
             liveChatListPage(view.entries, count: count, anchor: anchor, hasEarlier: view.earlierIndex != nil, hasLater: view.laterIndex != nil, visibility: visibility)
         }
@@ -212,20 +216,24 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
         let upperCutoff = cursor.map(messageIndex)
         let anchorIndex: EngineMessageHistoryAnchorIndex = .message(upperCutoff ?? EngineMessage.Index(id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: Int32.max), timestamp: to))
         return engine.loomReadHistoryView(.peer(peerId: peerId, threadId: nil), anchor: anchorIndex, count: min(200, max(count * 2, 40)))
-        |> map { view, _, _ in projectHistoryRange(view, from: from, to: to, count: count, upperCutoff: upperCutoff) }
+        |> map { projectHistoryRange($0.view, from: from, to: to, count: count, upperCutoff: upperCutoff) }
     }
     func messagesForDay(peerId: EnginePeer.Id, date: TelegramReadDayDate, tzOffset: Int32, count: Int, cursor: TelegramReadMessageCursor?) -> AppValueSignal {
         guard let range = date.timestampRange(tzOffset: tzOffset) else { return .single(.null) }
         return messagesInRange(peerId: peerId, from: range.from, to: range.to, count: count, cursor: cursor) |> map { addingField("date", .string(date.string), to: $0) }
     }
+    private func historyAround(peerId: EnginePeer.Id, messageId: EngineMessage.Id, count: Int) -> Signal<EngineMessageHistory, NoError> {
+        engine.data.get(EngineItem.Messages.Message(id: messageId)) |> mapToSignal { [engine] message in
+            let index = message?.index ?? EngineMessage.Index(id: messageId, timestamp: 0)
+            return engine.loomReadHistoryView(.peer(peerId: peerId, threadId: nil), anchor: .message(index), count: count)
+        }
+    }
     public func messagesAround(peerId: EnginePeer.Id, messageId: EngineMessage.Id, count: Int) -> AppValueSignal {
-        engine.loomReadStoredMessageIndex(messageId) |> map { $0 ?? EngineMessage.Index(id: messageId, timestamp: 0) } |> mapToSignal { [engine] index in
-            engine.loomReadHistoryView(.peer(peerId: peerId, threadId: nil), anchor: .message(index), count: count) |> map { view, _, _ in
-                let window = projectHistoryWindow(view, count: count)
-                return [ "anchorId": project(messageId), "items": .list(window.items), "hasEarlier": .bool(view.earlierId != nil),
-                    "hasLater": .bool(view.laterId != nil), "earlierCursor": window.earlierCursor.map(Value.string) ?? .null,
-                    "laterCursor": window.laterCursor.map(Value.string) ?? .null]
-            }
+        historyAround(peerId: peerId, messageId: messageId, count: count) |> map { history in
+            let window = projectHistoryWindow(history.view, count: count)
+            return [ "anchorId": project(messageId), "items": .list(window.items), "hasEarlier": .bool(history.hasEarlier),
+                "hasLater": .bool(history.hasLater), "earlierCursor": window.earlierCursor.map(Value.string) ?? .null,
+                "laterCursor": window.laterCursor.map(Value.string) ?? .null]
         }
     }
     func taggedMessages(peerId: EnginePeer.Id, tag: EngineMessage.Tags, count: Int, cursor: TelegramReadMessageCursor?) -> AppValueSignal {
@@ -273,22 +281,21 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
         let cutoff = cursor.map(messageIndex)
         let anchorIndex: EngineMessageHistoryAnchorIndex = cutoff.map(EngineMessageHistoryAnchorIndex.message) ?? .upperBound
         return engine.loomReadHistoryView(location, anchor: anchorIndex, count: cursor == nil ? count : min(200, count + 2), tag: tag)
-        |> map { view, _, _ in projectHistoryPage(view, count: count, cutoff: cutoff, isVisible: isVisible) }
+        |> map { projectHistoryPage($0.view, count: count, cutoff: cutoff, isVisible: isVisible) }
     }
     func mediaCounts(_ peerId: EnginePeer.Id) -> AppValueSignal {
-        return engine.loomReadHistoryTagCounts(peerId: peerId, tags: mediaCountTags.map { $0.1 }) |> map { counts in
+        let items = mediaCountTags.map { EngineItem.Messages.MessageCount(peerId: peerId, threadId: nil, tag: $0.1) }
+        return engine.data.subscribe(EngineDataList(items)) |> map { counts in
             var dict: [String: Value] = [:]
-            for ((name, _), count) in zip(mediaCountTags, counts) { dict[name] = count.map { .int(Int($0)) } ?? .null }
+            for ((name, _), count) in zip(mediaCountTags, counts) {
+                dict[name] = count.map { .integer(Int32(clamping: $0)) } ?? .null
+            }
             return .record(dict)
         }
     }
     func unseenCounters(_ peerId: EnginePeer.Id) -> AppValueSignal {
-        let mentionKey = EngineMessageCounterKey(peerId: peerId, threadId: nil, kind: .mention)
-        let reactionKey = EngineMessageCounterKey(peerId: peerId, threadId: nil, kind: .reaction)
-        let pollKey = EngineMessageCounterKey(peerId: peerId, threadId: nil, kind: .pollVote)
-        return engine.loomReadMessageCounterStats([mentionKey, reactionKey, pollKey]) |> map { stats in
-            let mention = stats[mentionKey], reaction = stats[reactionKey], poll = stats[pollKey]
-            return TelegramReadRecords.unseenCounters(
+        engine.loomReadPeerMessageCounters(peerId) { mention, reaction, poll in
+            TelegramReadRecords.unseenCounters(
                 unreadMentions: Int(mention?.count ?? 0), unreadReactions: Int(reaction?.count ?? 0), unreadPollVotes: Int(poll?.count ?? 0),
                 firstMentionId: mention?.lowest.map { project(EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: $0)) } ?? .null,
                 firstReactionId: reaction?.lowest.map { project(EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: $0)) } ?? .null,
@@ -296,10 +303,9 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
         }
     }
     func unseenCounterMessages(peerId: EnginePeer.Id, kind: EngineMessageCounterKind, count: Int, cursor: TelegramReadMessageCursor?) -> AppValueSignal {
-        let counterKey = EngineMessageCounterKey(peerId: peerId, threadId: nil, kind: kind)
-        return engine.loomReadMessageCounterPage(counterKey, cursorId: cursor?.messageId.id, count: count) |> map { messages, hasMore in
-            let nextCursor = hasMore ? messages.last.flatMap(makeMessageCursor)?.string : nil
-            return TelegramReadRecords.page(items: .list(messages.compactMap { project(EngineMessage($0)) }), hasEarlier: hasMore, hasLater: false, nextCursor: nextCursor)
+        engine.messages.unseenMessages(peerId: peerId, kind: kind, after: cursor?.messageId.id, count: count) |> map { messages, hasMore in
+            let nextCursor = hasMore ? messages.last.flatMap { makeMessageCursor($0._asMessage()) }?.string : nil
+            return TelegramReadRecords.page(items: .list(messages.map(project)), hasEarlier: hasMore, hasLater: false, nextCursor: nextCursor)
         }
     }
     func messageByLink(_ link: TelegramReadMessageLink, visibility: LoomTelegramReadVisibility) -> AppValueSignal {
@@ -390,7 +396,7 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
         engine.contacts.searchLocalPeers(query: query, scope: searchMessagesScope(scope), predicate: nil)
     }
     func searchGifsPaginated(query: String, cursor: String?) -> AppValueSignal {
-        engine.gifSearchPage(query: query, cursor: cursor) |> map { collection in
+        engine.stickers.searchGifs(query: query, nextOffset: cursor ?? "") |> map { collection in
             guard let collection else { return .record(["items": .list([]), "nextCursor": .null]) }
             return projectGifSearchResults(collection)
         }
@@ -449,9 +455,11 @@ public final class LoomTelegramEngineReadBackend: TelegramReadBackend {
         engine.loomReadOrderedMedia(listId: listId) |> map { projectList($0) { project($0.media) } }
     }
     func featuredStickerPacks() -> AppValueSignal {
-        engine.loomReadFeaturedStickerPacks() |> map { packs in
-            let items: [Value] = packs.map { item in ["pack": project(item.info), "items": projectList(item.topItems, project), "unread": .bool(item.unread)] }
-            return .list(items)
+        engine.orderedItems(Namespaces.OrderedItemList.CloudFeaturedStickerPacks) |> map { entries in
+            projectList(entries) { entry in
+                guard let item = entry.contents.get(FeaturedStickerPackItem.self) else { return .null }
+                return ["pack": project(item.info), "items": projectList(item.topItems, project), "unread": .bool(item.unread)]
+            }
         }
     }
     func peerActiveStories(_ peerId: EnginePeer.Id) -> AppValueSignal {
@@ -1193,31 +1201,26 @@ extension LoomTelegramEngineReadBackend {
     }
     func messageContextWindow(peerId: EnginePeer.Id, messageId: EngineMessage.Id, before: Int, after: Int) -> AppValueSignal {
         let total = max(1, min(120, before + after + 5))
-        return messagesAround(peerId: peerId, messageId: messageId, count: total) |> map { page in
-            guard case let .record(fields) = page, case let .list(items)? = fields["items"] else {
-                return TelegramPowerQueryRecords.messageContextWindow(
-                    peerId: telegramReadPeerKey(peerId), anchorId: project(messageId).text, anchor: .null, before: [], after: [], hasEarlier: false, hasLater: false)
-            }
-            let targetId = project(messageId).text
-            let idx = items.firstIndex { item in
-                if case let .record(rec) = item { return rec["id"]?.asString == targetId }
-                return false
-            }
+        return historyAround(peerId: peerId, messageId: messageId, count: total) |> map { history in
+            let window = projectHistoryWindow(history.view, count: total)
+            let items = window.items
+            let targetId = project(messageId)
+            let idx = targetId.isNull ? nil : historyWindowEntries(history.view, count: total).enumerated().first { $0.element.message.id == messageId }?.offset
             let anchor = idx.map { items[$0] } ?? .null
             let afterItems: [Value], beforeItems: [Value]
             if let idx { (afterItems, beforeItems) = (Array(items[max(0, idx - after)..<idx]), Array(items[(idx + 1)..<min(items.count, idx + 1 + before)])) } else {
                 (afterItems, beforeItems) = ([], Array(items.prefix(before)))
             }
             return TelegramPowerQueryRecords.messageContextWindow(
-                peerId: telegramReadPeerKey(peerId), anchorId: targetId, anchor: anchor, before: beforeItems, after: afterItems,
-                hasEarlier: fields["hasEarlier"] == true, hasLater: fields["hasLater"] == true,
-                earlierCursor: fields["earlierCursor"]?.asString, laterCursor: fields["laterCursor"]?.asString)
+                peerId: telegramReadPeerKey(peerId), anchorId: targetId.text, anchor: anchor, before: beforeItems, after: afterItems,
+                hasEarlier: history.hasEarlier, hasLater: history.hasLater,
+                earlierCursor: window.earlierCursor, laterCursor: window.laterCursor)
         }
     }
     public func messageThreadTree(peerId: EnginePeer.Id, rootMessageId: EngineMessage.Id, maxDepth: Int, maxNodes: Int) -> AppValueSignal {
         let limit = max(1, min(200, maxNodes))
-        return engine.loomReadHistoryView(.peer(peerId: peerId, threadId: Int64(rootMessageId.id)), anchor: .upperBound, count: limit) |> map { view, _, _ in
-            let inputs: [TelegramThreadTreeBuilder.NodeInput] = view.entries.map { entry in
+        return engine.loomReadHistoryView(.peer(peerId: peerId, threadId: Int64(rootMessageId.id)), anchor: .upperBound, count: limit) |> map { history in
+            let inputs: [TelegramThreadTreeBuilder.NodeInput] = history.view.entries.map { entry in
                 let replyId = replyAttribute(of: entry.message).flatMap { project($0.messageId).asString }
                 return TelegramThreadTreeBuilder.NodeInput(
                     messageId: project(entry.message.id).text, replyToMessageId: replyId, timestamp: Int(entry.message.timestamp), value: project(entry))
@@ -1269,11 +1272,11 @@ extension LoomTelegramEngineReadBackend {
             }
         }
         let anchorIndex: EngineMessageHistoryAnchorIndex = cursor.map { .message(messageIndex($0)) } ?? .upperBound
-        return engine.loomReadHistoryView(.peer(peerId: peerId, threadId: nil), anchor: anchorIndex, count: count, tag: .tag(.webPage)) |> map { view, _, _ in
-            let entries = historyWindowEntries(view, count: count), items = entries.flatMap { Self.extractLinkPreviews(from: $0.message) }
-            let nextCursor = view.earlierId != nil ? entries.last.flatMap(makeMessageCursor)?.string : nil
+        return engine.loomReadHistoryView(.peer(peerId: peerId, threadId: nil), anchor: anchorIndex, count: count, tag: .tag(.webPage)) |> map { history in
+            let entries = historyWindowEntries(history.view, count: count), items = entries.flatMap { Self.extractLinkPreviews(from: $0.message) }
+            let nextCursor = history.hasEarlier ? entries.last.flatMap(makeMessageCursor)?.string : nil
             return TelegramPowerQueryRecords.linkPreviewPage(
-                peerId: telegramReadPeerKey(peerId), items: Array(items.prefix(count)), hasEarlier: view.earlierId != nil, nextCursor: nextCursor)
+                peerId: telegramReadPeerKey(peerId), items: Array(items.prefix(count)), hasEarlier: history.hasEarlier, nextCursor: nextCursor)
         }
     }
     func peerSimilarity(peerId: EnginePeer.Id, count: Int, visibility: LoomTelegramReadVisibility) -> AppValueSignal {
@@ -1361,12 +1364,12 @@ extension LoomTelegramEngineReadBackend {
         if let cursor { anchorIndex = .message(messageIndex(cursor)) } else if let anchorId {
             anchorIndex = .message(EngineMessage.Index(id: anchorId, timestamp: 0))
         } else { anchorIndex = .upperBound }
-        return engine.loomReadHistoryView(.peer(peerId: peerId, threadId: nil), anchor: anchorIndex, count: count) |> map { view, _, _ in
-            let window = projectHistoryWindow(view, count: count)
+        return engine.loomReadHistoryView(.peer(peerId: peerId, threadId: nil), anchor: anchorIndex, count: count) |> map { history in
+            let window = projectHistoryWindow(history.view, count: count)
             return TelegramPowerQueryRecords.paginationWindowPage(
                 peerId: telegramReadPeerKey(peerId), anchorId: anchorId.map { project($0).text }, items: window.items, windowStart: 0,
-                windowEnd: window.items.count, totalKnown: window.items.count + (view.earlierId != nil ? 1 : 0),
-                hasEarlier: view.earlierId != nil, hasLater: view.laterId != nil, earlierCursor: window.earlierCursor, laterCursor: window.laterCursor)
+                windowEnd: window.items.count, totalKnown: window.items.count + (history.hasEarlier ? 1 : 0),
+                hasEarlier: history.hasEarlier, hasLater: history.hasLater, earlierCursor: window.earlierCursor, laterCursor: window.laterCursor)
         }
     }
     private static func extractLinkPreviews(from message: EngineRawMessage) -> [Value] {

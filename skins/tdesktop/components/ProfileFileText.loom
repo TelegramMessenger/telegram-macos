@@ -1,0 +1,8 @@
+component ProfileFileText(id, title, size, date) {
+    let ink = "#A0ACB6|#6D7F8F"
+    VStack(spacing: 0, alignment: .leading) {
+        Text(title).font(size: 13, weight: "semibold").color("text").lineLimit(1).truncation(.middle).frame(height: 17).id("name_" + id)
+        Text(size).font(size: 13).color(ink).lineLimit(1).frame(height: 18)
+        Text(date).font(size: 13).color(ink).lineLimit(1).frame(height: 18).margin(top: 7)
+    }.padding(top: fileRowTitleTop).fillWidth()
+}

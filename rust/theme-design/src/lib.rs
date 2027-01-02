@@ -123,15 +123,68 @@ fn bubbles(accent: u32, dark: bool) -> Vec<u32> {
 }
 
 fn readable_bubbles(colors: &[u32]) -> Vec<u32> {
-    let readable = |&color: &u32| {
+    let darkened = |color: u32| {
         let mut value = Oklch::from_rgb(color);
-        if !(0.64..=0.82).contains(&value.l) {
-            return color;
-        }
         value.l = 0.6;
         value.rgb()
     };
-    colors.iter().map(readable).collect()
+    let readable = |&color: &u32| {
+        if (0.64..=0.82).contains(&Oklch::from_rgb(color).l) { darkened(color) } else { color }
+    };
+    let mut bubbles: Vec<u32> = colors.iter().map(readable).collect();
+    let Some(&first) = bubbles.first() else {
+        return bubbles;
+    };
+    let text = if weighted(first, |channel| channel) > 0.75 { 0.0 } else { 1.0 };
+    for color in &mut bubbles {
+        let light = weighted(*color, linear);
+        if (light.max(text) + 0.05) / (light.min(text) + 0.05) < 3.0 {
+            *color = darkened(*color);
+        }
+    }
+    if text == 0.0 {
+        lift_dips(&mut bubbles);
+    }
+    bubbles
+}
+
+/// Between two colours the mix of the channels can be darker than both, so black text is lost in the middle of a gradient.
+fn lift_dips(bubbles: &mut [u32]) {
+    let dips = |from: u32, to: u32| {
+        (0..=20).any(|step| {
+            let mix = |shift: u32, weight: f64| {
+                let (a, b) = (f64::from(from >> shift & 0xff), f64::from(to >> shift & 0xff));
+                weight * linear((a + (b - a) * f64::from(step) / 20.0) / 255.0)
+            };
+            (mix(16, 0.2126) + mix(8, 0.7152) + mix(0, 0.0722) + 0.05) / 0.05 < 3.0
+        })
+    };
+    for _ in 0..8 {
+        let mut lifted = false;
+        for at in 1..bubbles.len() {
+            let mut tries = 0;
+            while dips(bubbles[at - 1], bubbles[at]) && tries < 50 {
+                let lower = if weighted(bubbles[at - 1], linear) <= weighted(bubbles[at], linear) { at - 1 } else { at };
+                let mut value = Oklch::from_rgb(bubbles[lower]);
+                value.l += 0.02;
+                bubbles[lower] = value.rgb();
+                lifted = true;
+                tries += 1;
+            }
+        }
+        if !lifted {
+            break;
+        }
+    }
+}
+
+fn weighted(color: u32, channel: impl Fn(f64) -> f64) -> f64 {
+    let part = |shift: u32| channel(f64::from(color >> shift & 0xff) / 255.0);
+    0.2126 * part(16) + 0.7152 * part(8) + 0.0722 * part(0)
+}
+
+fn linear(channel: f64) -> f64 {
+    if channel <= 0.04045 { channel / 12.92 } else { ((channel + 0.055) / 1.055).powf(2.4) }
 }
 
 fn tinted(color: u32, hue: f64, level: f64) -> Option<u32> {

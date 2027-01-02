@@ -94,7 +94,7 @@ public final class DetachedWindowControls {
             glass.autoresizingMask = [.maxXMargin, .minYMargin]
         }
         glass.layout(size: glass.bounds.size)
-        glass.setGhostFrame(capsule, frame: glass.bounds, transition: .immediate)
+        glass.setGhostFrame(capsule, frame: glass.bounds)
         bringToFront()
         notifyReservedWidth()
     }

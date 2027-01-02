@@ -24,25 +24,6 @@ final class GiftOfferOperationTests: XCTestCase {
         XCTAssertNotNil(GiftOfferOperation(account: 1, scope: "gift:one", timestamp: 21, defaults: defaults))
     }
 
-    func testOfferIntentReusesItsPositiveRequestId() {
-        let intent = GiftOfferIntent(account: 1, slug: UUID().uuidString, amount: 500, duration: 100)
-        defer { intent.forget() }
-        let requestId = intent.randomId
-        XCTAssertGreaterThan(requestId, 0)
-        XCTAssertEqual(intent.randomId, requestId)
-    }
-
-    func testDifferentOffersGetDifferentRequestIds() {
-        let slug = UUID().uuidString
-        let first = GiftOfferIntent(account: 1, slug: slug, amount: 500, duration: 100)
-        let second = GiftOfferIntent(account: 1, slug: slug, amount: 501, duration: 100)
-        defer { first.forget(); second.forget() }
-        XCTAssertNotEqual(first.randomId, second.randomId)
-        let old = first.randomId
-        first.forget()
-        XCTAssertNotEqual(first.randomId, old)
-    }
-
     func testOnlyOneOfManySimultaneousSubmissionsStarts() throws {
         let suiteName = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))

@@ -468,14 +468,14 @@ func stepStory(back, group) {
 
 on advanceStory(back) { stepStory(back, false) }
 
-on key(name) {
+on key(name, modifiers, repeated) {
     if data.isNotMainScreen {
         ui.pass()
     } else if data.isRecording && (name == "left" || name == "right" || name == "up" || name == "down") {
         return
     } else if name == "left" || name == "right" {
         if data.hasReactions || (data.ready && !data.isInputFocused && !data.inTransition) {
-            stepStory((name == "left") != env.rtl, false)
+            if !repeated { stepStory((name == "left") != env.rtl, false) }
         } else {
             ui.pass()
         }
@@ -484,7 +484,7 @@ on key(name) {
     } else if name == "zoomOut" {
         ui.publish(["zoom", "out"])
     } else {
-        emit("keyControl", name)
+        emit("keyControl", name, repeated)
     }
 }
 
@@ -519,7 +519,7 @@ on stageScroll(dx, dy, phase) {
             let hasNeighbor = swipeNeighbor(swipeX > 0)
             let delta = hasNeighbor ? swipeX : scrollResistance(swipeX)
             if swipeX != 0 && turn != nil && !turnSettled && !closing {
-                if hasNeighbor && abs(abs(previous) - abs(swipeX)) > 60 {
+                if hasNeighbor && abs(swipeX) - abs(previous) > 60 {
                     emit("settleTurn", true, value)
                 } else {
                     turnProgress = min(abs(delta / 300), 1)
@@ -594,28 +594,28 @@ on finishTurn(completes, value) {
     if !completes && !swipeNeighbor(back) && value > 0.5 { emit("requestClose") }
 }
 
-on keyControl(name) {
+on keyControl(name, repeated) {
     if name == "up" {
         if data.isOwnStory {
             if !data.hasOverlayModal {
-                ui.publish(["showViewers"])
+                if !repeated { ui.publish(["showViewers"]) }
             } else {
                 ui.pass()
             }
         } else {
-            if !data.isInputFocused || data.isTextEmpty {
+            if !repeated && (!data.isInputFocused || data.isTextEmpty) {
                 stepStory(false, true)
             }
             ui.pass()
         }
     } else if name == "down" {
-        if !data.isInputFocused || data.isTextEmpty {
+        if !repeated && (!data.isInputFocused || data.isTextEmpty) {
             stepStory(true, true)
         }
         ui.pass()
     } else if name == "delete" {
         if !data.isInputFocused && data.isOwnStory {
-            ui.publish(["requestDelete"])
+            if !repeated { ui.publish(["requestDelete"]) }
         } else {
             ui.pass()
         }

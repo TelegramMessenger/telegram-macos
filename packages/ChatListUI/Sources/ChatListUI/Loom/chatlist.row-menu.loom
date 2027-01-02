@@ -20,7 +20,8 @@ func classicSoundKey(index) = ["NotificationsSound.Tritone", "NotificationsSound
 
 func withoutExtension(name) {
     let parts = split(name, ".")
-    return count(parts) > 1 && first(parts) != "" && last(parts) != "" ? join(slice(parts, 0, count(parts) - 1), ".") : name
+    let stem = count(parts) > 1 && first(parts) != "" && last(parts) != "" ? join(slice(parts, 0, count(parts) - 1), ".") : name
+    return trim(stem) == "" ? name : stem
 }
 
 func cloudSoundTitle(sound) = (sound.name ?? "") == "" && sound.voice
@@ -163,7 +164,7 @@ func searchMuteItem(m) = m.muted ? muteToggle(true) : [...muteToggle(false), "it
 
 func searchPeerMenu(m) {
     let items = groups([
-        filter([m.profile ? profileItem(m) : nil, readItem(m), m.manage ? searchMuteItem(m) : nil], item => item != nil),
+        filter([!m.own ? profileItem(m) : nil, readItem(m), !m.own && m.hasChatIndex ? searchMuteItem(m) : nil], item => item != nil),
         filter([m.canPin ? pinItem(m.pinned) : nil, first(foldersItem(m.folders))], item => item != nil),
         removeItems(m)
     ])
@@ -178,7 +179,11 @@ func adMenu(m) = groups([
     !(m.premiumIsBlocked ?? false) ? [entry(l10n("Search.Ad.RemoveAd"), "menu_clear_history", ["adRemove"])] : []
 ])
 
-func kindMenu(m) = m.kind == "community" ? [danger(l10n("ChatList.RemoveFromCommunity"), "menu_delete", ["removeFromCommunity"])]
+func kindMenu(m) = m.kind == "aiChat" ? [
+        entry(l10n("AIChatList.RowItem.Profile"), "menu_open_profile", ["profile"]),
+        pinItem(m.pinned)
+    ] + (m.unread > 0 ? [entry(l10n("ChatList.Context.MaskAsRead"), "menu_read", ["read"])] : [])
+      + [entry(l10n("AIChatList.RowItem.HideFromChatList"), "menu_hide", ["hide"])]
     : m.kind == "topic" ? topicMenu(m)
     : m.kind == "searchPeer" ? searchPeerMenu(m)
     : m.kind == "savedPeer" ? savedPeerMenu(m)

@@ -197,8 +197,7 @@ public struct LoomPluginRepository {
               let index = try? LoomPluginMetadata.decode(Index.self, from: signed.payload), index.format == 1,
               index.entries.count <= 2048, Set(index.entries.map(\.id)).count == index.entries.count,
               index.entries.allSatisfy({ Self.validID($0.id) && LoomPluginManifest.display($0.name, limit: 100) &&
-                  LoomPluginManifest.display($0.author, limit: 100) && $0.digest.utf8.count == 64 &&
-                  $0.digest.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) } }) else {
+                  LoomPluginManifest.display($0.author, limit: 100) && LoomPluginManifest.sha256Hex($0.digest) }) else {
             throw LoomPluginInstallFailure.repositorySignature
         }
         return index.entries.sorted { SystemLanguage.compare($0.name, $1.name) == .orderedAscending }

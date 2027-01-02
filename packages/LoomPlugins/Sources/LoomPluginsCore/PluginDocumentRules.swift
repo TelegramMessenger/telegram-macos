@@ -19,11 +19,11 @@ package enum LoomPluginDocumentRules {
             throw found.overBudget ? LoomPluginError.budget(found.reason) : LoomPluginError.denied(found.reason)
         }
         let budget = LoomPluginBudget.engine(manifest.minimumEngineVersion)
-        if let overrun = budget.overrun(doc), LoomPluginBudget.doubled.overrun(doc) == nil {
+        if let overrun = budget.overrun(doc) {
+            guard budget != .doubled, LoomPluginBudget.doubled.overrun(doc) == nil else {
+                throw LoomPluginError.budget("Document uses unsupported views, timers or exceeds its complexity budget")
+            }
             throw budget.refusal("The document exceeds its complexity budget with \(overrun)", fitsDoubled: true)
-        }
-        guard budget.overrun(doc) == nil else {
-            throw LoomPluginError.budget("Document uses unsupported views, timers or exceeds its complexity budget")
         }
         if trust == .app {
             guard LoomPluginPackage.allowsAppTrust else { throw LoomPluginError.denied("App access is available only in Debug builds") }

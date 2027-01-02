@@ -39,7 +39,7 @@ func rgbComponent(value) = padStart(upper(hex(round(value * 255))), 2, "0")
 func swatchColor(rgb) = "#" + rgbComponent(rgb[0]) + rgbComponent(rgb[1]) + rgbComponent(rgb[2])
 func selectedColor() = count(colors) == 0 ? "#ffffff" : swatchColor(colors[index])
 func look() = [swatchColor(data.accent), map(data.outgoing, color => swatchColor(color))]
-func hasDraft() = revision > 0 && look() != opened
+func hasDraft() = opened != nil && (parseAccentIncomplete() || (revision > 0 && look() != opened))
 func previewSample() {
     let chat = chatPreview.sample()
     let last = count(chat.messages) - 1
@@ -101,10 +101,11 @@ on windowSize(width, height) { modalSize = [350, min(380, height - 50)] }
 on dataChanged() {
     tokens = paletteTokens(data.palette)
     if data.ready && revision == 0 {
+        let first = opened == nil
         opened = look()
         colors = selected == 1 ? data.outgoing : [data.accent]
         index = min(index, count(colors) - 1)
-        hexText = selectedColor()
+        if first || !parseAccentIncomplete() { hexText = selectedColor() }
     }
 }
 on pick(color) {

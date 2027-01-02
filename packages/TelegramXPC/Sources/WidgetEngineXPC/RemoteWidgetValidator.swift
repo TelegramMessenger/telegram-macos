@@ -22,7 +22,6 @@ final class RemoteWidgetValidator: WidgetValidator {
     private var strict = false
 
     private(set) var roundTrips = 0
-    private(set) var roundTripSeconds: Double = 0
 
     init(channels: IsolatedChannels, theme: String, shared: Bool, timeout: TimeInterval = WidgetValidatorXPCInterface.callTimeout, onDiag: @escaping (String, String) -> Void) {
         self.onDiag = onDiag
@@ -37,7 +36,7 @@ final class RemoteWidgetValidator: WidgetValidator {
         channel.call(WidgetValidatorCall.open.rawValue, WidgetValidatorCall.encodeOpen(theme: theme, shared: shared, icons: false)) { [weak self] answer in
             guard let answer else { return }
             guard let error = WidgetEngineWire.text(answer) ?? "the widget validator did not open" else { return }
-            self?.die(String(error.prefix(WidgetValidatorXPCInterface.maxDiagnosticBytes)))
+            self?.die(error.cut(toBytes: WidgetValidatorXPCInterface.maxDiagnosticBytes))
         }
     }
 
@@ -94,17 +93,16 @@ final class RemoteWidgetValidator: WidgetValidator {
         let elapsedMs = (ProcessInfo.processInfo.systemUptime - started) * 1000
         lock.lock()
         roundTrips += 1
-        roundTripSeconds += elapsedMs / 1000
         lock.unlock()
         guard let reply = WidgetValidatorXPCInterface.decode(WidgetValidatorReply.self, from: answer, max: WidgetValidatorXPCInterface.maxReplyBytes) else {
             die("the widget validator sent an unreadable answer")
             return nil
         }
         for diagnostic in reply.diagnostics.prefix(WidgetValidatorXPCInterface.maxDiagnostics) where diagnostic.count == 2 {
-            onDiag(String(diagnostic[0].prefix(64)), String(diagnostic[1].prefix(WidgetValidatorXPCInterface.maxDiagnosticBytes)))
+            onDiag(diagnostic[0].cut(toBytes: 64), diagnostic[1].cut(toBytes: WidgetValidatorXPCInterface.maxDiagnosticBytes))
         }
         lastNodes = WidgetValidatorXPCInterface.clampedNodes(reply.nodes)
-        lastStopped = reply.stopped.map { String($0.prefix(WidgetValidatorXPCInterface.maxDiagnosticBytes)) }
+        lastStopped = reply.stopped.map { $0.cut(toBytes: WidgetValidatorXPCInterface.maxDiagnosticBytes) }
         if let ms = WidgetValidatorXPCInterface.clampedCpuMs(reply.cpuMs, elapsedMs: elapsedMs) {
             cpuSink?(ms)
         }

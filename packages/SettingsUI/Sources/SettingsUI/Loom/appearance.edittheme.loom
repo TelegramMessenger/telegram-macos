@@ -82,6 +82,7 @@ on primary() {
         let invalidTitle = trim(title) == "" || utf16(title) > 128
         if invalidTitle { ui.shake("input_title") }
         if invalidSlug { ui.shake("input_slug") }
+        if invalidTitle { ui.focus("input_title") } else if invalidSlug { ui.focus("input_slug") }
         if !invalidTitle && !invalidSlug {
             let submitted = fields()
             query = nil
@@ -124,6 +125,7 @@ on primary() {
                     if slug == submitted.slug {
                         saveError = failure == "taken" ? "occupied" : "invalid"
                         ui.shake("input_slug")
+                        ui.focus("input_slug")
                     }
                 } else if failure != "cancelled" {
                     ui.info(l10n("UnknownError"))

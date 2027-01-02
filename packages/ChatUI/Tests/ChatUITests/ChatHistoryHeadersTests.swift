@@ -4,7 +4,7 @@ import FoundationUtils
 import HostedRows
 import InputDataUI
 import LoomCore
-import LoomUI
+@testable import LoomUI
 import TelegramCore
 import TelegramTheme
 import TelegramUtils
@@ -18,17 +18,16 @@ extension ChatHistoryMediaModeTests {
     private struct Headers {
         let window: TestWindow
         let host: ChatLoomHistoryListHost
-        let overlay: LoomView
+        let overlay: any LoomPageView
         let dates: [ChatLoomHistoryDateItem]
         let topic: ChatLoomHistoryTopicItem
         let message: (Int32) throws -> HostedRowItem
-        var view: LoomView { host.list.view }
+        var view: any LoomPageView { host.list.view }
 
         func key(_ item: HostedRowItem) -> String { String(host.list.key(for: item)) }
 
         func scroll(to offset: CGFloat) throws {
-            let scroll = try XCTUnwrap(host.list.scrollElement)
-            view.scroll(scroll, by: offset - scroll.scrollOffset.y)
+            view.scrollRows(in: host.list.scope, to: offset, animated: false)
             view.updateNow()
             overlay.updateNow()
             window.showChanges()
@@ -69,14 +68,14 @@ extension ChatHistoryMediaModeTests {
 
     func testHeadersFloatAboveTheHistoryAndHideOnlyTheirOwnRows() throws {
         let headers = try headers()
-        let list = headers.host.list, scroll = try XCTUnwrap(list.scrollElement)
+        let list = headers.host.list, scroll = try XCTUnwrap(headers.view.scrollView(list.scope))
         XCTAssertGreaterThan(scroll.maxScrollOffset, 600)
 
-        let overlay = headers.overlay; headers.view.scrollByUser(scroll, by: 2); overlay.updateNow()
+        let overlay = headers.overlay; headers.view.scrollRows(in: list.scope, to: scroll.scrollOffset.y + 2, animated: false); overlay.updateNow()
         XCTAssertEqual(list.floatingSeparators, [list.key(for: headers.dates[0]), list.key(for: headers.topic)])
-        XCTAssertNotNil(overlay.element(id: "near:" + headers.key(headers.dates[0])))
-        XCTAssertNotNil(overlay.element(id: "topic-press"))
-        XCTAssertNil(overlay.element(id: "topic-line"))
+        XCTAssertNotNil(overlay.element(withId: "near:" + headers.key(headers.dates[0])))
+        XCTAssertNotNil(overlay.element(withId: "topic-press"))
+        XCTAssertNil(overlay.element(withId: "topic-line"))
         XCTAssertNil(overlay.hitTest(NSPoint(x: 10, y: 10)))
 
         try headers.scroll(to: scroll.maxScrollOffset)
@@ -94,7 +93,7 @@ extension ChatHistoryMediaModeTests {
         func frame() throws -> CGRect {
             headers.view.updateNow()
             overlay.updateNow()
-            return overlay.rect(of: try XCTUnwrap(overlay.element(id: id)))
+            return overlay.rect(of: try XCTUnwrap(overlay.element(withId: id)))
         }
         let before = try frame()
         overlay.runtime.set("headerLine", 40)
@@ -115,10 +114,10 @@ extension ChatHistoryMediaModeTests {
 
     func testAPressOnAFloatingDateOrPhotoCountsAsAPressOnTheHistory() throws {
         let headers = try headers(photos: true), overlay = headers.overlay, pins = headers.host.pins
-        headers.view.scrollByUser(try XCTUnwrap(headers.host.list.scrollElement), by: 2)
+        try headers.scroll(to: XCTUnwrap(headers.view.pageScroll).scrollOffset.y + 2)
         overlay.updateNow()
         for prefix in ["topic-press", "photo:"] {
-            let shown = overlay.elements(in: "screen.pins", where: { $0.style.id.hasPrefix(prefix) }).compactMap { overlay.pageRect(id: $0.style.id) }
+            let shown = overlay.elements(where: { $0.style.id.hasPrefix(prefix) && sequence(first: $0, next: \.parent).contains { $0.style.id == "screen.pins" } }).compactMap { overlay.pageRect(id: $0.style.id) }
             let frame = try XCTUnwrap(shown.first { overlay.bounds.contains(CGPoint(x: $0.midX, y: $0.midY)) }, prefix)
             XCTAssertTrue(pins.owns(overlay, at: overlay.convert(CGPoint(x: frame.midX, y: frame.midY), to: nil)), prefix)
         }
@@ -133,7 +132,7 @@ extension ChatHistoryMediaModeTests {
             overlay.updateNow()
             var result: [Int: Element] = [:]
             for case let .record(photo) in overlay.runtime.value(of: "senderPhotos")?.asList ?? [] {
-                result[try XCTUnwrap(photo["last"]?.asInt)] = try XCTUnwrap(overlay.element(id: "photo:" + (photo["id"]?.asString ?? "")))
+                result[try XCTUnwrap(photo["last"]?.asInt)] = try XCTUnwrap(overlay.element(withId: "photo:" + (photo["id"]?.asString ?? "")))
             }
             return result
         }
@@ -150,17 +149,23 @@ extension ChatHistoryMediaModeTests {
         try assertNothingFades()
 
         let model = headers.host.model, count = model.list.count, height = model.listHeight
-        let scroll = try XCTUnwrap(headers.host.list.scrollElement)
         let older = try (0 ..< 30).map { (count + $0, try headers.message(Int32(1000 + $0))) }
         model.merge(with: ChatHistoryTransition(deleted: [], inserted: older, updated: [], state: .none(liveUpdate: false)))
         XCTAssertEqual(model.list.count, count + 30)
-        XCTAssertEqual(scroll.scrollOffset.y, 200 + model.listHeight - height, accuracy: 0.51)
+        XCTAssertEqual(try XCTUnwrap(headers.view.pageScroll).scrollOffset.y, 200 + model.listHeight - height, accuracy: 0.51)
         let after = try shown()
         try assertNothingFades()
-        for (key, element) in before { XCTAssertTrue(after[key] === element, "the photo of row \(key) was built again") }
+        for (key, element) in before {
+            let current = try XCTUnwrap(after[key])
+            if let photo = element.renderObject as? LoomRowReference {
+                XCTAssertEqual((current.renderObject as? LoomRowReference)?.handle.last, photo.handle.last, "the photo of row \(key) was built again")
+            } else {
+                XCTAssertTrue(current === element, "the photo of row \(key) was built again")
+            }
+        }
 
         for _ in 0 ..< 12 {
-            try headers.scroll(to: max(0, scroll.scrollOffset.y - 60))
+            try headers.scroll(to: max(0, try XCTUnwrap(headers.view.pageScroll).scrollOffset.y - 60))
             try assertNothingFades()
         }
         applyChatTokens(["historyWideWidth": 700])
@@ -185,11 +190,11 @@ extension ChatHistoryMediaModeTests {
         }
         func shown() throws -> [Int: Photo] {
             overlay.updateNow()
-            let model = headers.host.model, bottom = model.listHeight - (try XCTUnwrap(list.scrollElement)).scrollOffset.y
+            let model = headers.host.model, bottom = model.listHeight - (try XCTUnwrap(headers.view.scrollView(list.scope))).scrollOffset.y
             var result: [Int: Photo] = [:]
             for case let .record(photo) in overlay.runtime.value(of: "senderPhotos")?.asList ?? [] {
                 let first = try XCTUnwrap(photo["first"]?.asInt), last = try XCTUnwrap(photo["last"]?.asInt)
-                let element = try XCTUnwrap(overlay.element(id: "photo:" + (photo["id"]?.asString ?? "")))
+                let element = try XCTUnwrap(overlay.element(withId: "photo:" + (photo["id"]?.asString ?? "")))
                 func index(_ key: Int) throws -> Int { try XCTUnwrap(list.lastList.firstIndex { list.key(for: $0) == key }) }
                 let start = try index(first), end = try index(last), row = try XCTUnwrap(list.lastList[end] as? any ChatFloatingAvatarRow)
                 XCTAssertEqual(start, end + 1)
@@ -212,7 +217,11 @@ extension ChatHistoryMediaModeTests {
         try headers.scroll(to: 260)
         let after = try shown(), moved = try XCTUnwrap(after[resting.key])
         check(after, line: 300)
-        XCTAssertTrue(moved.element === resting.value.element)
+        if let photo = resting.value.element.renderObject as? LoomRowReference {
+            XCTAssertEqual((moved.element.renderObject as? LoomRowReference)?.handle.last, photo.handle.last)
+        } else {
+            XCTAssertTrue(moved.element === resting.value.element)
+        }
         XCTAssertEqual(moved.frame.minY, resting.value.frame.minY - 60, accuracy: 0.51)
 
         headers.host.pins.move(animated: false) {

@@ -112,6 +112,26 @@ test "picks of stories that left the list are dropped unless more pages may brin
     expectCall("stories.loadAlbumItems", count: 1)
 }
 
+test "a stalled story page waits for a retry before looking for a missing pick again" {
+    set(selection: [["id": "gone", "on": true]])
+    set(data: [...data, "list": [...data.list, "hasMore": true]])
+    handle("change", args: ["data"])
+    set(data: [...data, "list": [...data.list, "isLoading": true]])
+    handle("change", args: ["data"])
+    set(data: [...data, "list": [...data.list, "isLoading": false]])
+    handle("change", args: ["data"])
+    expectCall("stories.loadAlbumItems", count: 1)
+    expect(hasDraft())
+    handle("scrollEnd")
+    expectCall("stories.loadAlbumItems", count: 2)
+    set(data: [...data, "items": data.items + [["id": "next", "selectable": true]]])
+    handle("change", args: ["data"])
+    expectCall("stories.loadAlbumItems", count: 3)
+    set(data: [...data, "list": [...data.list, "hasMore": false]])
+    handle("change", args: ["data"])
+    expect(!hasDraft())
+}
+
 test "a story is spoken with its length and its views, and with whichever of the two it has" {
     expect(spokenValue(["seenCount": nil], nil) == "")
     expect(spokenValue(["seenCount": nil], "1 minute") == "1 minute")

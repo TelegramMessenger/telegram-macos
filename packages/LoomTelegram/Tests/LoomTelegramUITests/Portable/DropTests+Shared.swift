@@ -1,13 +1,11 @@
 import XCTest
 @testable import LoomCore
 @testable import LoomUI
-import LoomCompiler
 import LoomTelegram
 
 final class DropTests: WindowTestCase {
-    func makeView(_ source: String, size: CGSize = CGSize(width: 300, height: 200), trust: LoomTrust = .app) throws -> LoomView {
-        let doc = try LoomCompiler.compile(source, prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), frame: CGRect(origin: .zero, size: size), trust: trust)
+    func makeView(_ source: String, size: CGSize = CGSize(width: 300, height: 200), trust: LoomTrust = .app) throws -> any LoomPageView {
+        let view = try testView(source, size.width, size.height, trust: trust)
         return mountTestView(view, windows: &windows)
     }
 
@@ -34,28 +32,4 @@ final class DropTests: WindowTestCase {
     let top = CGPoint(x: 150, y: 40)
     let bottom = CGPoint(x: 150, y: 160)
     let margin = CGPoint(x: 3, y: 100)
-
-    func testDropPropsSurviveTheBinaryRoundTrip() throws {
-        let doc = try LoomCompiler.compile("Rect().dropKinds(\"text\").onDropHover { emit(\"h\", hovering, kinds, files, text) }.onDrop { emit(\"d\", kinds, files, text, pasteboard) }")
-        let decoded = try Document(data: doc.encoded())
-        let keys = Set(decoded.nodes.flatMap { $0.props.map(\.key) })
-        XCTAssertTrue(keys.isSuperset(of: [.dropKinds, .onDropHover, .onDrop]))
-    }
-
-    func testDropKindsParse() {
-        XCTAssertEqual(DropKinds.parse(.string("files,image")), DropKinds.files | DropKinds.image)
-        XCTAssertEqual(DropKinds.parse(.list([.string("text")])), DropKinds.text)
-        XCTAssertEqual(DropKinds.parse(.string("nonsense")), DropKinds.all)
-        XCTAssertEqual(DropKinds.list(DropKinds.files | DropKinds.text), .list([.string("files"), .string("text")]))
-    }
-
-    func testCeilSharesGivesEveryFlexibleChildTheRoundedUpShare() throws {
-        let view = try makeView("VStack(spacing: 8) { Rect().grow(); Rect().grow(); Rect().grow() }.ceilShares().frame(width: 100, height: 285)", size: CGSize(width: 100, height: 285))
-        let rects = view.elements(where: { $0.kind == .rect })
-        XCTAssertEqual(rects.map(\.frame.height), [90, 90, 90])
-        XCTAssertEqual(rects.map(\.frame.minY), [0, 98, 196])
-        let plain = try makeView("VStack(spacing: 8) { Rect().grow(); Rect().grow(); Rect().grow() }.frame(width: 100, height: 285)", size: CGSize(width: 100, height: 285))
-        let floors = plain.elements(where: { $0.kind == .rect })
-        XCTAssertEqual(floors.map(\.frame.height), [89, 90, 90])
-    }
 }

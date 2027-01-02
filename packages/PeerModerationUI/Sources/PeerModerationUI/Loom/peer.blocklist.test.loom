@@ -135,6 +135,19 @@ test "Directory unban checks moderation rights and editability" {
     expectCall("peers.setBanned", count: 1)
 }
 
+test "a removed users search starts on the first page even while the old list is loading" {
+    set(peerId: "42", searching: true, limit: 500, banned: ["loading": true, "more": true, "members": []])
+    handle("search", args: ["ann"])
+    expectCall("peers.banned", args: ["42", "ann", 100], count: 1)
+    expectCall("peers.banned", args: ["42", "ann", 500], count: 0)
+    handle("loadMore", args: ["list"])
+    set(banned: ["loading": false, "more": true, "members": []])
+    handle("loadMore", args: ["list"])
+    expectCall("peers.banned", args: ["42", "ann", 200], count: 1)
+    handle("search", args: ["anna"])
+    expectCall("peers.banned", args: ["42", "anna", 100], count: 1)
+}
+
 test "a short blocklist can request another page without a new search" {
     set(banned: ["loading": false, "more": true, "members": [["peer": ["id": "7", "title": "Bob"]]]])
     handle("change", args: ["banned"])
@@ -206,4 +219,29 @@ test "a ban that gets no answer can be tried again after 30 seconds" {
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
     handle("picked_member", args: ["9"])
     expectCall("peers.setBanned", count: 2)
+}
+
+test "Find again keeps the removed users search open and asks to focus it" {
+    set(data: ["ready": true, "channel": true, "loading": false, "canBan": true, "isGroup": true, "isChannel": false, "isCommunity": false, "peers": [
+        ["id": "10", "title": "Alice", "status": nil]
+    ]])
+    handle("key", args: ["search", ["cmd"], false])
+    expect(searching)
+    handle("search", args: ["al"])
+    handle("key", args: ["search", ["cmd"], false])
+    expect(searching && query == "al")
+    expectEvent("focusSearch", count: 1)
+}
+
+test "escape clears the removed users search before it closes the page" {
+    set(data: ["ready": true, "channel": true, "loading": false, "canBan": true, "isGroup": true, "isChannel": false, "isCommunity": false, "peers": [
+        ["id": "10", "title": "Alice", "status": nil]
+    ]])
+    handle("key", args: ["search", ["cmd"], false])
+    handle("search", args: ["al"])
+    handle("key", args: ["escape", [], false])
+    expect(query == "" && searching)
+    expectCall("ui.pass", count: 0)
+    handle("key", args: ["escape", [], false])
+    expectCall("ui.pass", count: 1)
 }

@@ -12,7 +12,7 @@ import LoomUI
 
 final class PaymentWebSession: LoomScreenLibrary {
     let url: String, analytics: AnalyticsContext, verification: Bool, meUrlHost: String?
-    var token: BotCheckoutPaymentWebToken?
+    var token: (title: String, data: String)?
     var verified = false
     private var page: PaymentWebPage?
 
@@ -21,7 +21,7 @@ final class PaymentWebSession: LoomScreenLibrary {
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["blocked"] = .bool(LockdownMode.blocksWebPages || LockdownMode.effectiveRule(for: .webPayments) == .never)
         screen.media = { [weak self] element, changed in
-            guard let self, element.style.image == "paymentWeb:page" else { return nil }
+            guard let self, element.image == "paymentWeb:page" else { return nil }
             page?.finish()
             page = PaymentWebPage(session: self, verification: verification, changed: changed)
             guard let host = page?.web?.host as? LoomHost else { changed("failed"); return nil }
@@ -117,7 +117,7 @@ final class PaymentWebPage {
               let credentialsString = String(data: credentialsData, encoding: .utf8) else { return }
         let done = changed
         finish()
-        session.token = BotCheckoutPaymentWebToken(title: title, data: credentialsString, saveOnServer: false)
+        session.token = (title, credentialsString)
         done?("done")
     }
 

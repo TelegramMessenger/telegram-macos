@@ -20,10 +20,12 @@ const GESTURE_WINDOW_SECONDS: f64 = 10.0;
 
 const BLOCKED_OPEN_LINK_SCHEMES: [&str; 6] = ["javascript", "data", "file", "vbscript", "blob", "about"];
 const ALLOWED_INLINE_CHAT_TYPES: [&str; 4] = ["users", "bots", "groups", "channels"];
-const PHOTO_EXTENSIONS: [&str; 13] = [
+const PHOTO_EXTENSIONS: [&str; 19] = [
     ".jpg", ".jpeg", ".jpe", ".jfif", ".png", ".gif", ".tiff", ".tif", ".webp", ".heic", ".heif", ".avif", ".bmp",
+    ".jxl", ".apng", ".jif", ".jfi", ".pjpeg", ".pjp",
 ];
-const VIDEO_EXTENSIONS: [&str; 5] = [".mp4", ".mov", ".m4v", ".webm", ".mkv"];
+const VIDEO_EXTENSIONS: [&str; 11] =
+    [".mp4", ".mov", ".m4v", ".webm", ".mkv", ".3gp", ".3g2", ".qt", ".mpg", ".mpeg", ".avi"];
 
 fn longer_than(value: &str, limit: usize) -> bool {
     clusters(value).nth(limit).is_some()

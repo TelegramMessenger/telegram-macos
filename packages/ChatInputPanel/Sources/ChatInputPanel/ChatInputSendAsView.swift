@@ -18,8 +18,6 @@ public final class ChatInputSendAsModel {
     private let avatars: any LoomPeerAvatarSource
     private weak var chatInteraction: ChatInteraction?
     private var peers: [SendAsPeer] = []
-    private var records: [Peer] = []
-    private var current: String?
     public private(set) var isVisible = false
 
     public init?(chatInteraction: ChatInteraction, standaloneSize: NSSize? = nil) {
@@ -28,14 +26,13 @@ public final class ChatInputSendAsModel {
         if let size = standaloneSize {
             let initial: Value = ["w": loomD(size.width), "h": loomD(size.height), "off": true, "items": [], "interactiveStandalone": true]
             guard let environment = (context as? LoomUIContextProviding)?.loomUI,
-                  let screen = ChatInputPartScreen(.bundled(id: "chat.input.sendas", bundle: ChatInputPanelBundle.bundle), environment: environment, frame: NSRect(origin: .zero, size: size), state: ["s": initial], images: avatars) else { return nil }
+                  let screen = ChatInputPartScreen(.bundled(id: "chat.input.sendas", bundle: ChatCoreBundle.bundle), environment: environment, frame: NSRect(origin: .zero, size: size), state: ["s": initial], images: avatars) else { return nil }
             self.screen = screen
         } else {
             screen = ChatInputPartScreen(kind: "sendas", state: [:], images: avatars)
         }
         self.avatars = avatars
         self.chatInteraction = chatInteraction
-        screen.role = "sendas"
         screen.onEvent = { [weak self] name, _ in
             if name == "partTap" { self?.showMenu() }
         }
@@ -43,13 +40,14 @@ public final class ChatInputSendAsModel {
 
     private func showMenu() {
         guard isVisible, let chatInteraction, let view = screen.menuView,
+              case let .record(panel)? = screen.documentHost?.planningRuntime.value(of: "sendAs") ?? screen.value(of: "s"),
               let event = screen.pressEvent(rect: screen.elementRegion("button")?.rect ?? view.bounds) else { return }
         let context = chatInteraction.interactionContext
         let avatars = LoomPeerAvatars.make(account: context.account, fallback: (context as? LoomUIContextProviding)?.loomImages, roundsForumAvatars: true, placeholderFont: { _ in .avatar(14) })
         avatars.update(peers.map { $0.peer._asPeer() })
         var options = LoomMenuHost.Options(presentation: (menuPresentation ?? theme).colors, betterInside: true)
         options.images = avatars
-        LoomMenuHost.show("chat.input.sendas.menu", bundle: ChatInputPanelBundle.bundle, data: ["peers": records.loomValue, "current": current.loomValue, "premium": .bool(context.isPremium)], event: event, for: view, account: context, options: options) { [weak chatInteraction, peers] id in
+        LoomMenuHost.show("chat.input.sendas.menu", bundle: ChatCoreBundle.bundle, data: ["peers": panel["peers"] ?? [], "current": panel["current"] ?? .null, "premium": .bool(context.isPremium)], event: event, for: view, account: context, options: options) { [weak chatInteraction, peers] id in
             guard let chatInteraction, let peer = peers.first(where: { String($0.peer.id.toInt64()) == id }) else { return }
             let context = chatInteraction.interactionContext
             let plan = ChatInputRootPlanner.shared.resolve("sendAsPicked", [.bool(peer.isPremiumRequired), .bool(context.isPremium)], document: nil)
@@ -73,12 +71,12 @@ public final class ChatInputSendAsModel {
         self.peers = peers
         self.chatInteraction = chatInteraction
         if let selected = peers.first(where: { $0.peer.id == currentPeerId }) { avatars.update([selected.peer._asPeer()]) }
-        records = peers.map { peer in
+        let records = peers.map { peer in
             let raw = peer.peer._asPeer()
             return Peer(id: String(raw.id.toInt64()), title: raw.displayTitle, isUser: raw.isUser, isGroup: raw.isGroup, isSupergroup: raw.isSupergroup,
                         subscribers: peer.subscribers, premiumRequired: peer.isPremiumRequired)
         }
-        current = String(currentPeerId.toInt64())
+        let current = String(currentPeerId.toInt64())
         push(["peers": records.loomValue, "current": current.loomValue, "side": loomD(photoSize), "animated": .bool(animated)])
     }
 

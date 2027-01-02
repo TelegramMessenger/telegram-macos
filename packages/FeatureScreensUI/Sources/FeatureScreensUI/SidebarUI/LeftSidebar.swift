@@ -4,9 +4,9 @@ import Foundation
 import HiddenChats
 import InAppSettings
 import InputDataUI
-import InlineStickerLayer
 import LocalAnimations
 import LoomApp
+import LoomTelegram
 import LoomTelegramAPI
 import LoomUI
 import SwiftSignalKit
@@ -63,7 +63,7 @@ final class LeftSidebarSession: LoomAppDataHost {
 private func sidebarFolderRow(_ folder: ChatListFilter, badge: ChatListFilterBadge?) -> Value {
     let icon = FolderIcon(folder).emoticon.iconName, iconSize = TelegramVectorIcons.named(icon)!.size
     return ["id": .string(String(folder.folderId)), "icon": .string(icon), "iw": .double(Double(iconSize.width)), "ih": .double(Double(iconSize.height)), "title": .string(folder.title),
-            "entities": .list(folder.entities.compactMap(SidebarEmoji.init).map(sidebarLoomValue)), "animated": .bool(folder.enableAnimations), "all": .bool(folder.isAllChats),
+            "entities": folder.entities.compactMap(SidebarEmoji.init).loomValue, "animated": .bool(folder.enableAnimations), "all": .bool(folder.isAllChats),
             "shared": .bool(folder.data?.isShared == true), "plain": .bool(folder.hasExplicitChatsOnly), "unread": .int(badge?.count ?? 0), "hasUnmutedUnread": .bool(badge?.hasUnmutedUnread == true)]
 }
 
@@ -88,7 +88,8 @@ private func readAllInFilter(_ filter: ChatListFilter?, context: any AccountCont
 
 public func filterContextMenuItems(_ filter: ChatListFilter, unreadCount: Int?, includeAllMuted: Bool? = nil, context: any AccountContextProtocol, environment: SidebarUIEnvironment) -> [ContextMenuItem] {
     let data: Value = ["all": .bool(filter.isAllChats), "shared": .bool(filter.data?.isShared == true), "unread": .int(unreadCount ?? 0),
-                       "plain": .bool(filter.hasExplicitChatsOnly && includeAllMuted != nil), "muted": .bool(includeAllMuted == true), "compact": .bool(LoomSkinHost.token("folderSettingsLayout", screen: "sidebar.folder.menu") == 1)]
+                       "plain": .bool(filter.hasExplicitChatsOnly && includeAllMuted != nil), "muted": .bool(includeAllMuted == true),
+                       "layout": LoomSkinHost.token("folderSettingsLayout", screen: "sidebar.folder.menu").loomValue]
     return LoomMenuHost.items("sidebar.folder.menu", bundle: .module, data: data) { id in
         guard let action = SidebarMenuAction(rawValue: id.text) else { return }
         performFilterMenuAction(action, filter: filter, context: context, environment: environment)
@@ -135,7 +136,7 @@ public final class LeftSidebar {
         images.inlineEmoji = { [weak context] id, size, tint in
             guard let context else { return nil }
             let still = id.hasSuffix(":still")
-            return LoomAnimatedEmoji.make(still ? String(id.dropLast(":still".count)) : id, size: size, tint: tint, context: context, animated: !still)
+            return Int64(still ? String(id.dropLast(":still".count)) : id).flatMap { LoomFrameEmoji($0, size: size, ink: PlatformColor(tint), context: context, still: still) }
         }
         return images
     }

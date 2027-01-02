@@ -13,7 +13,7 @@ public enum LoomSkinThemeKeys {
         "accentFill": "accent", "panelBackground": "card", "boxTitle": "text", "rowText": "text",
         "controlOff": "grayIcon", "toggleOff": "track", "buttonHover": "highlight", "buttonRipple": "highlight", "dangerHover": "highlight",
         "divider": "background", "shadowLine": "separator",
-        "tooltip": "background", "tooltipText": "text", "tooltipBorder": "separator", "toast": "background", "toastText": "text",
+        "tooltip": "background", "tooltipText": "text", "tooltipBorder": "separator", "toast": "background", "toastText": "text", "toastLink": "accent",
         "filledButton": "accent", "filledButtonHover": "accentHighlight", "filledButtonText": "accentText",
     ]
 

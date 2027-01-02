@@ -13,15 +13,16 @@ import TelegramCore
 import TelegramMedia
 import TelegramTheme
 import TelegramUtils
+import ThemeSettings
 import PlatformServices; import Colors; import FoundationUtils
 import ChatModeTypes
 
 final class ChatCompactActionCardItem: ChatCompactPillCardItem {
     enum Content {
-        case suggestPhoto(ChatServicePayloads.SuggestPhotoData)
-        case wallpaper(ChatServicePayloads.WallpaperData, telegram: TelegramWallpaper, forBoth: Bool)
-        case setTheme(ChatServicePayloads.SetThemeData)
-        case community(ChatServicePayloads.CommunityChangedData, peer: EngineRawPeer)
+        case suggestPhoto(text: String, image: TelegramMediaImage, incoming: Bool)
+        case wallpaper(Wallpaper, forBoth: Bool, incoming: Bool, installed: Bool)
+        case setTheme(text: String, gift: StarGift.UniqueGift)
+        case community(text: String, id: EnginePeer.Id, peer: EngineRawPeer)
         case offer(StarGift.UniqueGift, facts: (Int32) -> [String: Value])
         case sharing
         case suggestedPost(Value)
@@ -80,14 +81,15 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem {
         guard let service = ChatServiceContent.make(message: message, media: media, interaction: interaction, context: interaction.interactionContext,
                                                     entry: entry, theme: presentation, text: text) else { return nil }
         let content: Content
-        if let data = service.suggestPhotoData {
-            content = .suggestPhoto(data)
-        } else if let data = service.wallpaperData, case let .setChatWallpaper(telegram, forBoth) = media.action {
-            content = .wallpaper(data, telegram: telegram, forBoth: forBoth)
-        } else if let data = service.setThemeData {
-            content = .setTheme(data)
-        } else if let data = service.communityChangedData, let peer = message.peers[data.communityId] {
-            content = .community(data, peer: peer)
+        if case let .suggestedProfilePhoto(image?) = media.action, let caption = service.actionText {
+            content = .suggestPhoto(text: caption, image: image, incoming: message.author?.id != interaction.context.peerId)
+        } else if case let .setChatWallpaper(telegram, forBoth) = media.action {
+            content = .wallpaper(telegram.uiWallpaper(nil), forBoth: forBoth, incoming: message.author?.id != interaction.context.peerId,
+                                 installed: entry.additionalData.cachedData?.wallpaper?.isBasicallyEqual(to: telegram) == true)
+        } else if case let .setChatTheme(.gift(gift, _)) = media.action, let unique = gift.unique, let caption = service.actionText {
+            content = .setTheme(text: caption, gift: unique)
+        } else if case let .communityChanged(id?) = media.action, let caption = service.actionText, let peer = message.peers[id] {
+            content = .community(text: caption, id: id, peer: peer)
         } else if service.sharingRequest != nil {
             content = .sharing
         } else {
@@ -119,20 +121,20 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem {
         let kind: ChatLoomDrawnCard.Kind
         var facts: [String: Value] = [:]
         switch content {
-        case let .suggestPhoto(data):
+        case let .suggestPhoto(text, _, _):
             kind = .suggestPhoto
-            facts["text"] = .string(data.text)
-        case let .setTheme(data):
+            facts["text"] = .string(text)
+        case let .setTheme(text, _):
             kind = .setTheme
-            facts["text"] = .string(data.text)
-        case let .community(data, _):
+            facts["text"] = .string(text)
+        case let .community(text, _, _):
             kind = .community
-            facts["text"] = .string(data.text)
-        case let .wallpaper(data, telegram, forBoth):
+            facts["text"] = .string(text)
+        case let .wallpaper(_, forBoth, incoming, installed):
             kind = .wallpaper
-            facts["incoming"] = .bool(data.isIncoming)
+            facts["incoming"] = .bool(incoming)
             facts["forBoth"] = .bool(forBoth)
-            facts["installed"] = .bool(data.installed?.isBasicallyEqual(to: telegram) == true)
+            facts["installed"] = .bool(installed)
         case let .offer(_, offer):
             kind = .offer
             facts = offer(context.timestamp)
@@ -269,14 +271,14 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem {
 
     private var gift: StarGift.UniqueGift? {
         switch content {
-        case let .setTheme(data): return data.gift
+        case let .setTheme(_, gift): return gift
         case let .offer(gift, _): return gift
         default: return nil
         }
     }
 
     var hasVideoPicture: Bool {
-        if case let .suggestPhoto(data) = content { return data.image.videoRepresentations.last != nil }
+        if case let .suggestPhoto(_, image, _) = content { return image.videoRepresentations.last != nil }
         return false
     }
 
@@ -299,9 +301,9 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem {
         let context = self.context
         let interaction = chatInteraction
         switch content {
-        case let .suggestPhoto(data):
-            if data.isIncoming {
-                ChatNavigationHooks.openPhotoEditor(context, data.image)
+        case let .suggestPhoto(_, image, incoming):
+            if incoming {
+                ChatNavigationHooks.openPhotoEditor(context, image)
             } else {
                 interaction.openGallery(message)
             }
@@ -312,20 +314,20 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem {
             } else {
                 showCollectibleGift(gift, context: context)
             }
-        case let .wallpaper(data, telegram, forBoth):
-            if data.isIncoming {
-                if forBoth, data.installed?.isBasicallyEqual(to: telegram) == true {
+        case let .wallpaper(wallpaper, forBoth, incoming, installed):
+            if incoming {
+                if forBoth, installed {
                     _ = (context.engine.themes.revertChatWallpaper(peerId: message.id.peerId) |> deliverOnMainQueue).start(error: { _ in LoomAppUI.toast(L.unscoped.unknownError, for: context.window) })
                 } else {
-                    LoomScreens.present("wallpaper.preview", context: context, native: ["wallpaper": data.wallpaper, "source": WallpaperSource.message(message.id), "complete": { [weak interaction] (_: TelegramWallpaper?) in
+                    LoomScreens.present("wallpaper.preview", context: context, native: ["wallpaper": wallpaper, "source": WallpaperSource.message(message.id), "complete": { [weak interaction] (_: TelegramWallpaper?) in
                         interaction?.closeChatThemes()
                     }], window: context.window)
                 }
             } else {
                 interaction.setupChatThemes()
             }
-        case let .community(data, _):
-            AppActions.perform(.featureShowCommunityView, context, data.communityId)
+        case let .community(_, id, _):
+            AppActions.perform(.featureShowCommunityView, context, id)
         case .suggestedPost:
             guard let post = message.replyAttribute?.messageId else { return false }
             interaction.focusMessageId(nil, .init(messageId: post, string: nil), .CenterEmpty)
@@ -358,8 +360,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem {
         let size = CGSize(width: Self.pictureSize, height: Self.pictureSize)
         let corners = LoomImageOptions(radius: Self.pictureSize / 2)
         switch content {
-        case let .suggestPhoto(data):
-            let image = data.image
+        case let .suggestPhoto(_, image, _):
             guard let representation = image.representationForDisplayAtSize(PixelDimensions(640, 640)) else {
                 card.add(.shimmer(picture, background: presentation.colors.grayForeground, radius: Self.pictureSize / 2))
                 break
@@ -383,14 +384,13 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem {
                 let sticker = CGRect(x: picture.midX - 25, y: picture.midY - 25, width: 50, height: 50)
                 card.add(.media("gift.sticker.\(ChatCompactRowHelpers.mediaRevision(file.fileId))", sticker, file: file))
             }
-        case let .community(data, peer):
-            let name = ChatLoomDrawnRichImages.avatar(peer, token: "community_\(data.communityId.toInt64())", font: .avatar(.huge))
+        case let .community(_, id, peer):
+            let name = ChatLoomDrawnRichImages.avatar(peer, token: "community_\(id.toInt64())", font: .avatar(.huge))
             card.add(.imageSource(name, picture))
-        case let .wallpaper(data, _, _):
+        case let .wallpaper(wallpaper, _, _, _):
             let arguments = TransformImageArguments(corners: corners, imageSize: size, boundingSize: size)
             let context = self.context
             let palette = presentation.colors
-            let wallpaper = data.wallpaper
             let name = ChatLoomDrawnWebpage.store("\(ChatLoomDrawnWebpage.imagePrefix)actionwallpaper:\(message.id.peerId.toInt64())_\(message.id.id):\(ChatLoomDrawnWebpage.argumentsToken(arguments)):\(palette.isDark)",
                                                  .transform(signal: { scale in
                                                      wallpaperPreview(accountContext: context, palette: palette, wallpaper: wallpaper, scale: scale)
@@ -428,7 +428,7 @@ final class ChatCompactActionCardItem: ChatCompactPillCardItem {
     }
 }
 
-final class ChatLoomDrawnActionVideoLayer: LoomSlotArtwork {
+final class ChatLoomDrawnActionVideoLayer: LoomHostedArtwork {
     private let item: () -> HostedRowItem?
     private var surface: MediaPlayerSurface?
     private var player: MediaPlayer?
@@ -442,8 +442,8 @@ final class ChatLoomDrawnActionVideoLayer: LoomSlotArtwork {
 
     deinit { player?.pause() }
 
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
-        guard let item = item() as? ChatCompactActionCardItem, case let .suggestPhoto(data) = item.content, let video = data.image.videoRepresentations.last,
+    override func arrange(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+        guard let item = item() as? ChatCompactActionCardItem, case let .suggestPhoto(_, image, _) = item.content, let video = image.videoRepresentations.last,
               !LockdownContentPolicy.restrictsAutomaticMedia, let message = item.message else {
             removePlayer()
             return

@@ -1,5 +1,7 @@
 use crate::marks::{ALONE, STEADY, WORD, is_word};
 
+use telegram_characters::joins_the_last;
+
 include!(concat!(env!("OUT_DIR"), "/letters.rs"));
 
 const LANES: usize = 32;
@@ -48,7 +50,7 @@ pub(crate) struct Lowered<'a> {
     pub stand_alone: bool,
 }
 
-pub(crate) fn lowered<'a, const FOLD_SIGMA: bool>(text: &'a str, buffer: &'a mut String) -> Option<Lowered<'a>> {
+pub(crate) fn lowered<'a, const FOLD_GREEK: bool>(text: &'a str, buffer: &'a mut String) -> Option<Lowered<'a>> {
     buffer.clear();
     if text.is_ascii() {
         buffer.push_str(text);
@@ -58,8 +60,10 @@ pub(crate) fn lowered<'a, const FOLD_SIGMA: bool>(text: &'a str, buffer: &'a mut
     let (mut copied, mut place, mut marks) = (0, 0, STEADY | ALONE);
     while place < text.len() {
         let mut letter = letter_at(text, place);
-        if FOLD_SIGMA && text.as_bytes()[place..].starts_with("ς".as_bytes()) {
+        if FOLD_GREEK && text.as_bytes()[place..].starts_with("ς".as_bytes()) {
             letter.change = 'ς' as u16 ^ 'σ' as u16;
+        } else if FOLD_GREEK && text.as_bytes()[place..].starts_with("µ".as_bytes()) {
+            letter.change = 'µ' as u16 ^ 'μ' as u16;
         }
         marks &= letter.marks;
         if letter.change != 0 {
@@ -82,6 +86,15 @@ pub(crate) fn lowered<'a, const FOLD_SIGMA: bool>(text: &'a str, buffer: &'a mut
     Some(Lowered { text, stand_alone: marks & ALONE != 0 })
 }
 
+fn holds_a_conjunct(text: &str, place: usize) -> bool {
+    let Some(after) = text[place..].strip_prefix('\u{200d}') else { return false };
+    let (Some(virama), Some(next)) = (text[..place].chars().next_back(), after.chars().next()) else { return false };
+    matches!(virama, '\u{94d}' | '\u{9cd}' | '\u{acd}' | '\u{b4d}' | '\u{c4d}' | '\u{d4d}')
+        && next as u32 >> 7 == virama as u32 >> 7
+        && next.is_alphabetic()
+        && !joins_the_last(next)
+}
+
 pub fn words(text: &str) -> impl Iterator<Item = &str> {
     let mut place = 0;
     let mut next_boundary = move |has_mark: bool| {
@@ -89,7 +102,7 @@ pub fn words(text: &str) -> impl Iterator<Item = &str> {
             let at = place;
             let letter = letter_at(text, at);
             place += usize::from(letter.size);
-            if (letter.marks & WORD != 0) != has_mark {
+            if (letter.marks & WORD != 0 || holds_a_conjunct(text, at)) != has_mark {
                 return at;
             }
         }
@@ -105,16 +118,22 @@ pub fn words(text: &str) -> impl Iterator<Item = &str> {
 pub(crate) struct Needle<'a> {
     text: &'a str,
     places: [usize; 2],
+    double_s: bool,
 }
 
 impl<'a> Needle<'a> {
     pub fn new(text: &'a str) -> Self {
         let first = text.chars().next().map_or(1, char::len_utf8);
-        Self { text, places: [first, text.len()].map(|end| end.saturating_sub(1)) }
+        let places = [first, text.len()].map(|end| end.saturating_sub(1));
+        Self { text, places, double_s: text.contains("ss") || text.contains('ß') }
     }
 
     pub fn text(&self) -> &'a str {
         self.text
+    }
+
+    pub fn has_double_s(&self) -> bool {
+        self.double_s
     }
 
     pub fn find(&self, text: &str) -> Option<usize> {

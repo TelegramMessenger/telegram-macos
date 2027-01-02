@@ -1,14 +1,40 @@
 test "restores image controls for instant media after an ad" {
     set(data: ["entry": ["kind": "message", "ad": true]])
     handle("controlsChanged", args: [data])
-    expect(!element("zoomIn").exists)
+    expect(!tools().zoom && !element("zoomIn").exists)
     expect(!element("rotate").exists)
     expect(!element("fastSave").exists)
     set(data: ["entry": ["kind": "instantMedia", "media": ["kind": "image"]]])
     handle("controlsChanged", args: [data])
-    expect(element("zoomIn").exists)
+    expect(tools().zoom)
     expect(element("rotate").exists)
     expect(element("fastSave").exists)
+}
+
+test "a menu from a removed album photo cannot save or copy the replacement" {
+    handle("stripChanged", args: [[...strip, "selectedKey": "a", "index": 1]])
+    handle("prepareMoreMenu", args: [["protected": false]])
+    handle("stripChanged", args: [[...strip, "selectedKey": "b", "index": 1]])
+    handle("controlsMenuPick", args: ["save"])
+    handle("controlsMenuPick", args: ["copy"])
+    expectCall("ui.publish", count: 0)
+    handle("prepareMoreMenu", args: [["protected": false]])
+    handle("stripChanged", args: [[...strip, "selectedKey": "b", "index": 2, "revision": 9]])
+    handle("controlsMenuPick", args: ["save"])
+    expectCall("ui.publish", args: [["perform": "save"]], count: 1)
+}
+
+test "Show Message ignores a replaced item without an album strip" {
+    handle("stripChanged", args: [["selectedKey": nil, "index": 0, "items": []]])
+    handle("controlsChanged", args: [["author": ["id": "7", "timestamp": 100]]])
+    handle("prepareContextMenu", args: [["message"]])
+    handle("controlsChanged", args: [["author": ["id": "7", "timestamp": 200]]])
+    handle("controlsMenuPick", args: ["message"])
+    expectCall("ui.publish", count: 0)
+    handle("prepareContextMenu", args: [["message"]])
+    handle("controlsChanged", args: [["zoom": ["value": 2]]])
+    handle("controlsMenuPick", args: ["message"])
+    expectCall("ui.publish", args: [["perform": "message"]], count: 1)
 }
 
 test "More menu matches native direct rows" {
@@ -283,6 +309,18 @@ test "the thumbnails of an album are named by the same count as the heading" {
     expect(thumbPlace() == ["index": 0, "total": 3])
 }
 
+test "a blank video name leaves the viewer heading to the media kind or position" {
+    set(data: [...data, "entry": ["kind": "message", "media": ["kind": "file", "video": true, "fileName": "  "]]])
+    set(strip: ["items": [], "index": 0, "total": 1])
+    expect(author().heading == "Video")
+    set(strip: ["items": [], "index": 1, "total": 3])
+    expect(author().heading == "2 of 3")
+    handle("controlsChanged", args: [["entry": ["kind": "message", "media": ["kind": "file", "video": true, "fileName": "  Trip.mp4"]]]])
+    expect(author().heading == "  Trip.mp4 · 2 of 3")
+    handle("controlsChanged", args: [["entry": ["kind": "message", "media": ["kind": "file", "video": true, "fileName": "  "]]]])
+    expect(author().heading == "2 of 3")
+}
+
 test "the viewer heading counts the entire gallery and preserves file names" {
     expect(mediaTitle(["kind": "message", "media": ["kind": "image"]], 1, 4) == "2 of 4")
     expect(mediaTitle(["kind": "media", "media": ["kind": "file", "fileName": "map.pdf"]], 2, 6) == "map.pdf · 3 of 6")
@@ -349,6 +387,17 @@ test "a thumbnail of the strip is named by its place" {
     expect(thumbName(2, 3) == "3 of 3")
 }
 
+test "the current picture of an album keeps its own room in the strip" {
+    set(strip: ["items": [["id": "a"], ["id": "b"], ["id": "c"], ["id": "d"]], "selectedKey": "b", "index": 1, "total": 4])
+    expect([thumbGap(0), thumbGap(1), thumbGap(2), thumbGap(3)] == [thumbRoom(true), thumbRoom(true), thumbRoom(false), thumbRoom(false)])
+    expect(element("thumbs").frame.width == stripWidth())
+    expect(element("b").frame.width == 80 && element("a").frame.width == thumbWidth(strip.items[0]))
+    expect(element("b").frame.x - element("a").frame.x == element("a").frame.width + thumbGap(0))
+    expect(element("d").frame.x - element("c").frame.x == element("c").frame.width + thumbGap(2))
+    set(strip: [...strip, "selectedKey": nil])
+    expect([thumbGap(0), thumbGap(1), thumbGap(2), thumbGap(3)] == [thumbRoom(false), thumbRoom(false), thumbRoom(false), thumbRoom(false)])
+}
+
 test "More offers attached stickers even when saving is restricted" {
     handle("prepareMoreMenu", args: [["protected": true, "attachedStickers": true]])
     expectCall("ui.menu", args: ["controlsMenuPick", [
@@ -372,7 +421,7 @@ test "More and the context menu offer to report a profile photo" {
 
 test "the album strip clears the controls in a narrow viewer" {
     scenario("narrow")
-    expect(element("thumbs").frame.y + element("thumbs").frame.height <= element("zoomOut").frame.y)
+    expect(element("thumbs").frame.y + element("thumbs").frame.height <= element("more").frame.y)
     expect(element("thumbs").frame.y + element("thumbs").frame.height <= element("name").frame.y)
 }
 

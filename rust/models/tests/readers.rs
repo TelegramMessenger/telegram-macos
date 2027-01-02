@@ -746,3 +746,394 @@ fn usd_subsets_of_other_families_keep_the_material_faces() {
         assert_eq!(painted.map(|mesh| mesh.indices.len()), Some(3), "{other}");
     }
 }
+
+const TEXTURED_QUAD: &str = r#"#usda 1.0
+def Mesh "Quad" {
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (interpolation = "vertex")
+}"#;
+
+fn summary(bytes: &[u8]) -> loom_model_payload::Summary {
+    loom_model_payload::decode(bytes, ViewerLimits::STANDARD).unwrap().summary()
+}
+
+#[test]
+fn import_quad_in_four_text_formats() {
+    for (format, text) in [
+        ("usda", TEXTURED_QUAD),
+        ("obj", "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\n"),
+        (
+            "ply",
+            "ply\nformat ascii 1.0\nelement vertex 4\nproperty float x\nproperty float y\nproperty float z\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n0 0 0\n1 0 0\n1 1 0\n0 1 0\n4 0 1 2 3\n",
+        ),
+        (
+            "stl",
+            "solid q\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 1 1 0\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 1 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid q\n",
+        ),
+    ] {
+        let stats = summary(&model(text, format).encode());
+        assert_eq!(stats.triangles, 2, "{format}");
+        assert_eq!(stats.lower, [0.; 3], "{format}");
+        assert_eq!(stats.upper, [1., 1., 0.], "{format}");
+    }
+}
+
+#[test]
+fn import_obj_line_endings_comments_and_relative_indices() {
+    let plain = model(&format!("{SQUARE}vn 0 0 1\nf 1//1 2//1 3//1 4//1\n"), "obj").encode();
+    assert_eq!(summary(&plain).vertices, 4);
+    for text in [
+        "v 0 0 0\r\nv 1 0 0\r\nv 1 1 0\r\nv 0 1 0\r\nvn 0 0 1\r\nf 1//1 2//1 3//1 4//1",
+        "# a\n  v 0 0 0 # b\nv\t1 0 0#c\rv 1 1 0\n\n\0v 5 5 5\nv 0 1 0\nvn 0 0 1\nf 1//1 2//1 \\\n3//1 4//1 # d\n",
+        "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvn 0 0 1\nf -4//-1 -3//-1 -2//-1 -1//-1\n",
+    ] {
+        assert_eq!(model(text, "obj").encode(), plain, "{text}");
+    }
+}
+
+#[test]
+fn import_small_glb_without_a_display() {
+    let binary = [0f32, 0., 0., 1., 0., 0., 0., 1., 0.].map(f32::to_le_bytes).as_flattened().to_vec();
+    let mut json = br#"{"asset":{"version":"2.0"},"buffers":[{"byteLength":36}],"bufferViews":[{"buffer":0,"byteLength":36}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}],"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"nodes":[{"mesh":0}],"scenes":[{"nodes":[0]}],"scene":0}"#.to_vec();
+    json.resize(json.len().next_multiple_of(4), b' ');
+    let length = (28 + json.len() + binary.len()) as u32;
+    let mut glb: Vec<u8> =
+        [0x4654_6c67, 2, length, json.len() as u32, 0x4e4f_534a].into_iter().flat_map(u32::to_le_bytes).collect();
+    glb.extend(json);
+    glb.extend((binary.len() as u32).to_le_bytes());
+    glb.extend(0x004e_4942u32.to_le_bytes());
+    glb.extend(&binary);
+    let limits = ViewerLimits::UNTRUSTED;
+    let bytes = loom_gltf::encoded_payload(&glb, limits.into(), None).unwrap();
+    let stats = loom_model_payload::decode(&bytes, limits).unwrap().summary();
+    assert_eq!([stats.meshes, stats.vertices, stats.triangles], [1, 3, 1]);
+    assert!(bytes.windows(binary.len()).any(|part| part == binary));
+}
+
+#[test]
+fn import_limits_and_empty_or_unsupported_inputs() {
+    let quad = TEXTURED_QUAD.as_bytes();
+    let one = Limits { max_triangles: 1, ..Limits::STANDARD };
+    let small = Limits { max_file_size: 8, ..Limits::STANDARD };
+    assert_eq!(read(quad, "usda", one, &NoResources), Err(Error::TooComplex));
+    assert_eq!(read(quad, "usda", small, &NoResources), Err(Error::TooLarge));
+    assert_eq!(read(b"", "obj", Limits::STANDARD, &NoResources), Err(Error::EmptyModel));
+    assert_eq!(read(b"x", "fbx", Limits::STANDARD, &NoResources), Err(Error::UnsupportedFormat));
+}
+
+#[test]
+fn import_rejects_bad_indices_counts_and_recursive_references() {
+    let ply = "ply\nformat ascii 1.0\n";
+    let position = "property float x\nproperty float y\nproperty float z\n";
+    let mut tree = String::from("#usda 1.0\ndef \"P0\" { def Mesh \"M\" {} }\n");
+    for level in 1..=30 {
+        let parent = level - 1;
+        tree.push_str(&format!("def \"P{level}\" {{ def \"a\" (references = </P{parent}>) {{}}\n def \"b\" (references = </P{parent}>) {{}} }}\n"));
+    }
+    for (format, text) in [
+        ("obj", "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 4000000000\n".to_owned()),
+        ("obj", "v nan 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n".to_owned()),
+        ("obj", "v 0 0 0\nf -9 -9 -9\n".to_owned()),
+        ("ply", format!("{ply}element vertex 4000000000\n{position}end_header\n")),
+        ("ply", format!("{ply}element vertex 3\n{position}element face 4000000000\nproperty list uint int vertex_indices\nend_header\n0 0 0\n1 0 0\n0 1 0\n4000000000 0\n")),
+        ("usda", format!("#usda 1.0\n{}", "def Xform \"a\" {\n".repeat(4000))),
+        ("usda", format!("#usda 1.0\ndef Mesh \"M\" {{ point3f[] points = {}", "[".repeat(100_000))),
+        ("usda", "#usda 1.0\ndef \"A\" (references = </B>) {}\ndef \"B\" (references = </A>) {}\n".to_owned()),
+        ("usda", "#usda 1.0\ndef \"A\" { def \"B\" (references = </A>) {} }\n".to_owned()),
+        ("usda", "#usda 1.0\ndef Mesh \"M\" { point3f[] points = [(0, 0, 0)]\n int[] faceVertexCounts = [2000000000]\n int[] faceVertexIndices = [0] }\n".to_owned()),
+        ("usda", tree),
+    ] {
+        assert!(read(text.as_bytes(), format, Limits::STANDARD, &NoResources).is_err(), "{text:.120}");
+    }
+}
+
+#[test]
+fn import_bounds_shared_points_and_growing_targets() {
+    let copies: String = (0..4000).map(|i| format!("def \"B{i}\" (references = </A>) {{}}\n")).collect();
+    let points = "(0, 0, 0),".repeat(60_000);
+    let targets = "add rel x = </B>\n".repeat(20_000);
+    for text in [
+        format!("#usda 1.0\nclass Mesh \"A\" {{ point3f[] points = [{points}] }}\n{copies}"),
+        format!("#usda 1.0\ndef \"A\" {{\n{targets}}}\n"),
+    ] {
+        assert_eq!(read(text.as_bytes(), "usda", Limits::STANDARD, &NoResources), Err(Error::TooComplex));
+    }
+}
+
+#[test]
+fn import_refuses_huge_binary_counts() {
+    let mut stl = vec![0; 80];
+    stl.extend(u32::MAX.to_le_bytes());
+    stl.extend([0; 50]);
+    assert!(read(&stl, "stl", Limits::STANDARD, &NoResources).is_err());
+    for header in [&b"PXR-USDC"[..], b"PK\x03\x04"] {
+        let bytes = [header, &[255; 200]].concat();
+        assert!(read(&bytes, "usdz", Limits::STANDARD, &NoResources).is_err());
+    }
+}
+
+fn archive(files: &[(&str, &[u8])]) -> Vec<u8> {
+    telegram_zip_archive::store(files, u32::MAX as usize).unwrap()
+}
+
+#[test]
+fn import_mutually_including_sublayers_once() {
+    let layer = |name| format!("#usda 1.0\n(\n subLayers = [@b.usda@, @a.usda@]\n)\n{}", triangle(name, 1, ""));
+    let data = archive(&[
+        ("root.usda", b"#usda 1.0\n(\n subLayers = [@a.usda@]\n)\n"),
+        ("a.usda", layer("A").as_bytes()),
+        ("b.usda", layer("B").as_bytes()),
+    ]);
+    let payload = read(&data, "usdz", Limits::STANDARD, &NoResources).unwrap();
+    assert_eq!(summary(&payload.encode()).meshes, 2);
+}
+
+#[test]
+fn import_two_materials_decodes_the_packaged_texture_once() {
+    let part = |name| {
+        format!(
+            r#"def Material "{name}" {{ token outputs:surface.connect = </{name}/S.outputs:surface>
+ def Shader "S" {{ uniform token info:id = "UsdPreviewSurface"
+ color3f inputs:diffuseColor.connect = </{name}/T.outputs:rgb>
+ token outputs:surface }}
+ def Shader "T" {{ uniform token info:id = "UsdUVTexture"
+ asset inputs:file = @./a.png@
+ float3 outputs:rgb }} }}
+def Mesh "Mesh{name}" {{ point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
+ int[] faceVertexCounts = [3]
+ int[] faceVertexIndices = [0, 1, 2]
+ rel material:binding = </{name}> }}
+"#
+        )
+    };
+    let source = format!("#usda 1.0\n{}{}", part("A"), part("B"));
+    let data = archive(&[("root.usda", source.as_bytes()), ("a.png", &[1])]);
+    let calls = Cell::new(0);
+    let resources = Given(
+        |_: &str| None,
+        |bytes: &[u8]| {
+            assert_eq!(bytes, [1]);
+            calls.set(calls.get() + 1);
+            Some(Texture { width: 1, height: 1, pixels: vec![1, 2, 3, 255] })
+        },
+    );
+    let payload = read(&data, "usdz", Limits::STANDARD, &resources).unwrap().encode();
+    assert_eq!(&payload[8..16], &[2, 0, 0, 0, 1, 0, 0, 0]);
+    assert_eq!(&payload[92..104], &[1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 3, 255]);
+    assert_eq!(calls.get(), 1);
+}
+
+#[test]
+fn import_nested_package_alongside_a_broken_one() {
+    let part = format!("#usda 1.0\n{}", triangle("Part", 2, ""));
+    let inner = archive(&[
+        ("root.usda", b"#usda 1.0\ndef \"Inner\" (references = @./parts/part.usda@) {}\n"),
+        ("parts/part.usda", part.as_bytes()),
+    ]);
+    let outer = archive(&[
+        (
+            "a.usda",
+            b"#usda 1.0\ndef \"A\" (references = @0/inner.usdz@) {}\ndef \"B\" (references = @0/broken.usdz@) {}\n",
+        ),
+        ("0/inner.usdz", &inner),
+        ("0/broken.usdz", &inner[..60]),
+    ]);
+    let bytes = read(&outer, "usdz", Limits::STANDARD, &NoResources).unwrap().encode();
+    assert_eq!(summary(&bytes).meshes, 1);
+    let points = [0f32, 0., 0., 1., 0., 0., 0., 2., 0.].map(f32::to_le_bytes);
+    assert!(bytes.windows(36).any(|part| part == points.as_flattened()));
+}
+
+#[test]
+fn import_rejects_truncated_mismatched_and_duplicate_archives() {
+    let scene = format!("#usda 1.0\n{}", triangle("M", 1, ""));
+    let entry = ("root.usda", scene.as_bytes());
+    let mut inner = archive(&[entry]);
+    let outer = archive(&[("a.usda", scene.as_bytes()), ("0/inner.usdz", &inner)]);
+    inner[30] ^= 1;
+    for bytes in [&outer[..outer.len() - 30], &inner, &archive(&[entry, entry])] {
+        assert_eq!(read(bytes, "usdz", Limits::STANDARD, &NoResources), Err(Error::Malformed));
+    }
+}
+
+#[test]
+fn import_refuses_compressed_usdz_entries() {
+    let mut data = std::fs::read(format!("{}/{FIXTURES}two_bone.usdz", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let central = data.windows(4).position(|part| part == b"PK\x01\x02").unwrap();
+    data[central + 10] = 8;
+    assert_eq!(read(&data, "usdz", Limits::STANDARD, &NoResources), Err(Error::UnsupportedFormat));
+}
+
+fn reader_fixtures() -> Vec<(String, Vec<u8>)> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/TelegramXPC/Tests");
+    let mut seeds = Vec::new();
+    for folder in ["ModelPreviewReadersTests/Fixtures", "ModelPreviewCoreTests/Fixtures"] {
+        let mut paths: Vec<_> = root.join(folder).read_dir().unwrap().map(|file| file.unwrap().path()).collect();
+        paths.sort();
+        for path in paths {
+            seeds.push((path.file_name().unwrap().to_str().unwrap().to_owned(), std::fs::read(path).unwrap()));
+        }
+    }
+    seeds.push(("quad.usda".into(), TEXTURED_QUAD.as_bytes().to_vec()));
+    seeds.push((
+        "tri.obj".into(),
+        b"mtllib a.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvn 0 0 1\nusemtl a\nf 1/1/1 2/1/1 3/1/1\n".to_vec(),
+    ));
+    let mut ply = b"ply\nformat binary_little_endian 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n".to_vec();
+    ply.extend([0; 36]);
+    ply.extend([3, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0]);
+    seeds.push(("tri.ply".into(), ply));
+    let mut stl = vec![0; 80];
+    stl.extend(1u32.to_le_bytes());
+    stl.extend([0; 50]);
+    seeds.push(("tri.stl".into(), stl));
+    seeds
+}
+
+#[test]
+fn import_all_reader_fixtures() {
+    for (name, data) in reader_fixtures() {
+        let (_, format) = name.rsplit_once('.').unwrap();
+        let model = read(&data, format, Limits::STANDARD, &NoResources).expect(&name);
+        summary(&model.encode());
+    }
+}
+
+fn check_untrusted(name: &str, data: &[u8]) {
+    let (_, format) = name.rsplit_once('.').unwrap();
+    let limits = Limits { max_file_size: 1 << 24, ..Limits::UNTRUSTED };
+    if let Ok(payload) = read(data, format, limits, &NoResources) {
+        let viewer = ViewerLimits { file_bytes: 1 << 24, ..ViewerLimits::UNTRUSTED };
+        loom_model_payload::decode(&payload.encode(), viewer).expect(name).summary();
+    }
+}
+
+#[test]
+fn import_truncated_fixtures_only_returns_valid_payloads() {
+    for (name, data) in reader_fixtures() {
+        for end in (0..data.len()).step_by((data.len() / 3000).max(1)) {
+            check_untrusted(&name, &data[..end]);
+        }
+    }
+}
+
+#[test]
+fn import_mutated_fixtures_only_returns_valid_payloads() {
+    use std::hash::{BuildHasher, RandomState};
+    use std::time::{Duration, Instant};
+
+    let seeds = reader_fixtures();
+    let extremes = [0u32, 1, 2, 3, 0x7fff_ffff, 0x8000_0000, 0xffff_ffff, 0xffff_fffe, 0x7f80_0000, 0x7fc0_0000];
+    let tokens = [
+        "-1",
+        "nan",
+        "1e39",
+        "4000000000",
+        "[",
+        "]",
+        "(",
+        ")",
+        "{",
+        "}",
+        "<",
+        ">",
+        "@",
+        "\"",
+        "/",
+        "..",
+        "def ",
+        "references",
+        "\n",
+    ];
+    let random = RandomState::new();
+    let mut index = 0u64;
+    let mut pick = |bound: usize| {
+        index += 1;
+        random.hash_one(index) as usize % bound
+    };
+    let seconds = std::env::var("MODEL_FUZZ_SECONDS").ok().and_then(|s| s.parse().ok()).unwrap_or(0.);
+    let start = Instant::now();
+    let mut round = 0;
+    let mut slowest = (Duration::ZERO, "");
+    while round < 4000 || start.elapsed().as_secs_f64() < seconds {
+        let (name, seed) = &seeds[round % seeds.len()];
+        round += 1;
+        let mut data = seed.clone();
+        for _ in 0..=pick(4) {
+            if data.len() <= 8 {
+                break;
+            }
+            let at = pick(data.len() - 4);
+            match pick(5) {
+                0 => data[at] ^= 1 << pick(8),
+                1 => data[at..at + 4].copy_from_slice(&extremes[pick(extremes.len())].to_le_bytes()),
+                2 => data[at] = pick(256) as u8,
+                3 => {
+                    data.splice(at..at, tokens[pick(tokens.len())].bytes());
+                }
+                _ => {
+                    data.drain(at..(at + 1 + pick(64)).min(data.len()));
+                }
+            }
+        }
+        let began = Instant::now();
+        check_untrusted(name, &data);
+        slowest = slowest.max((began.elapsed(), name));
+    }
+    eprintln!("fuzz: {round} inputs, slowest {slowest:?}");
+    assert!(slowest.0 < Duration::from_secs(20));
+}
+
+#[test]
+fn text_formats_read_the_same_quad() {
+    let quad = r#"#usda 1.0
+def Mesh "Quad" {
+    point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]
+    int[] faceVertexCounts = [4]
+    int[] faceVertexIndices = [0, 1, 2, 3]
+    texCoord2f[] primvars:st = [(0, 0), (1, 0), (1, 1), (0, 1)] (interpolation = "vertex")
+}"#;
+    for (format, source) in [
+        ("usda", quad),
+        ("obj", "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\n"),
+        ("ply", "ply\nformat ascii 1.0\nelement vertex 4\nproperty float x\nproperty float y\nproperty float z\nelement face 1\nproperty list uchar int vertex_indices\nend_header\n0 0 0\n1 0 0\n1 1 0\n0 1 0\n4 0 1 2 3\n"),
+        ("stl", "solid q\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 1 1 0\nendloop\nendfacet\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 1 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid q\n"),
+    ] {
+        let bytes = model(source, format).encode();
+        let summary = loom_model_payload::decode(&bytes, ViewerLimits::STANDARD).unwrap().summary();
+        assert_eq!(summary.triangles, 2, "{format}");
+        assert_eq!(summary.upper.into_iter().reduce(f32::max), Some(1.0), "{format}");
+        assert_eq!(summary.lower.into_iter().reduce(f32::min), Some(0.0), "{format}");
+    }
+}
+
+#[test]
+fn obj_line_variants_write_identical_payloads() {
+    let plain = model("v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvn 0 0 1\nf 1//1 2//1 3//1 4//1\n", "obj").encode();
+    for text in [
+        "v 0 0 0\r\nv 1 0 0\r\nv 1 1 0\r\nv 0 1 0\r\nvn 0 0 1\r\nf 1//1 2//1 3//1 4//1",
+        "# a\n  v 0 0 0 # b\nv\t1 0 0#c\rv 1 1 0\n\n\0v 5 5 5\nv 0 1 0\nvn 0 0 1\nf 1//1 2//1 \\\n3//1 4//1 # d\n",
+        "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvn 0 0 1\nf -4//-1 -3//-1 -2//-1 -1//-1\n",
+    ] {
+        assert_eq!(model(text, "obj").encode(), plain, "{text}");
+    }
+    assert_eq!(loom_model_payload::decode(&plain, ViewerLimits::STANDARD).unwrap().summary().vertices, 4);
+}
+
+#[test]
+fn excessive_usda_lists_stop_at_the_work_limit() {
+    let copies: String = (0..4000).map(|i| format!("def \"B{i}\" (references = </A>) {{}}\n")).collect();
+    let files: String = (0..20_000).map(|i| format!("@m{i}.usda@,")).collect();
+    let points = "(0, 0, 0),".repeat(60_000);
+    let targets = "add rel x = </B>\n".repeat(20_000);
+    for source in [
+        format!("def \"A\" (references = [{files}]) {{}}\n{copies}"),
+        format!("class Mesh \"A\" {{ point3f[] points = [{points}] }}\n{copies}"),
+        format!("def \"A\" {{\n{targets}}}\n"),
+    ] {
+        let file = format!("#usda 1.0\n{source}");
+        assert_eq!(read(file.as_bytes(), "usda", Limits::STANDARD, &NoResources).err(), Some(Error::TooComplex));
+    }
+}

@@ -11,7 +11,6 @@ requires account
 
 import format
 import peers
-import time
 import "telegram:refusals"
 import ui
 
@@ -32,13 +31,11 @@ on primary() {
     if phase == "preview" {
         phase = "submitted"
         button = ["loading": true]
+        let limit = after(saveReplyTimeout / 1000) { if phase == "submitted" { ui.info(refusal("timeout")) } }
         try {
-            let result = await race(peers.joinInvite(hash), time.sleep(saveReplyTimeout))
-            if phase == "submitted" && result == true {
-                phase = "preview"
-                button = ["loading": false]
-                ui.info(refusal("timeout"))
-            } else if phase == "submitted" {
+            let result = await peers.joinInvite(hash)
+            limit.cancel()
+            if phase == "submitted" {
                 let status = result.status
                 phase = "finished"
                 if status == "requestSent" { ui.toast(l10n("RequestJoin.Sent")) }
@@ -48,6 +45,7 @@ on primary() {
                 ui.done(result)
             }
         } catch err {
+            limit.cancel()
             if phase == "submitted" {
                 phase = "finished"
                 ui.info(l10n("UnknownError"))

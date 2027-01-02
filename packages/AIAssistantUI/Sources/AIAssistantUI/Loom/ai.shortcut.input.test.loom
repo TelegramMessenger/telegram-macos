@@ -17,3 +17,17 @@ test "a typed value counts as unsaved, spaces do not" {
     type("value", "Lisbon")
     expectCall("ui.unsaved", args: [true], count: 1)
 }
+
+test "spaces around a value of exactly the limit are not counted or sent" {
+    type("value", "  " + padEnd("", 1000, "a") + " \n")
+    handle("primary")
+    expectCall("ui.shake", count: 0)
+    expectCall("ui.done", args: [padEnd("", 1000, "a")], count: 1)
+}
+
+test "a refused value moves the keyboard back to the value" {
+    handle("primary")
+    expectCall("ui.shake", args: ["value"], count: 1)
+    expectCall("ui.focus", args: ["value"], count: 1)
+    expectCall("ui.done", count: 0)
+}

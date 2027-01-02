@@ -4,48 +4,47 @@ import XCTest
 @testable import LoomTools
 import LoomTelegram
 
-extension SelectorRowTests {
+final class SelectorRowTests: WindowTestCase {
     func testSelectorRowFiresOnMouseDownOnce() throws {
-        let view = try makeView("""
+        let view = try mountTestView(testView("""
         Screen { Card { SelectorRow(title: "From", value: "Everyone", id: "from") } }
-        """)
+        """), windows: &windows)
         var events: [String] = []
         view.onEmit = { name, args in events.append(name + ":" + (args.first?.text ?? "")) }
         let row = try XCTUnwrap(element(view) { $0.style.tapOnPress })
         view.mouseDown(with: mouse(.leftMouseDown, at: row, in: view))
         XCTAssertEqual(events, ["select:from"])
-        XCTAssertTrue(view.activeElement === row)
+        XCTAssertTrue(view.activeElementRect == view.rect(of: row))
         view.mouseUp(with: mouse(.leftMouseUp, at: row, in: view))
         XCTAssertEqual(events, ["select:from"])
     }
 
     func testPressClearsOnMouseMoveWhenTheMenuSwallowedMouseUp() throws {
-        let view = try makeView("""
+        let view = try mountTestView(testView("""
         Screen { Card { SelectorRow(title: "From", value: "Everyone", id: "from") } }
-        """)
+        """), windows: &windows)
         let row = try XCTUnwrap(element(view) { $0.style.tapOnPress })
         func fill() -> CGColor? { displayLayers(view, row).compactMap(\.backgroundColor).first }
         let idle = fill()
         view.mouseDown(with: mouse(.leftMouseDown, at: row, in: view))
         XCTAssertNotEqual(fill(), idle)
-        let button = LoomView.primaryButtonDown
-        defer { LoomView.primaryButtonDown = button }
-        LoomView.primaryButtonDown = { true }
+        let button = LoomMacPageView.primaryButtonDown
+        defer { LoomMacPageView.primaryButtonDown = button }
+        LoomMacPageView.primaryButtonDown = { true }
         view.mouseMoved(with: mouse(.mouseMoved, at: row, in: view))
         XCTAssertNotEqual(fill(), idle)
-        LoomView.primaryButtonDown = { false }
+        LoomMacPageView.primaryButtonDown = { false }
         view.mouseMoved(with: mouse(.mouseMoved, at: row, in: view))
         XCTAssertEqual(fill(), idle)
     }
 
     func testRightClickOpensTheSameMenu() throws {
-        let view = try makeView("""
+        let view = try mountTestView(testView("""
         Screen { Card { SelectorRow(title: "From", value: "Everyone", id: "from"); RowSeparator(); SelectorRow(title: "Off", value: "V", id: "off", enabled: false) } }
-        """)
+        """), windows: &windows)
         var events: [String] = []
         view.onEmit = { name, args in events.append(name + ":" + (args.first?.text ?? "")) }
-        var rows: [Element] = []
-        view.runtime.root.forEachDescendant { if $0.style.tapOnPress { rows.append($0) } }
+        let rows = view.elements(where: { $0.style.tapOnPress })
         XCTAssertEqual(rows.count, 2)
         view.rightMouseDown(with: mouse(.rightMouseDown, at: rows[0], in: view))
         view.rightMouseDown(with: mouse(.rightMouseDown, at: rows[1], in: view))
@@ -53,9 +52,9 @@ extension SelectorRowTests {
     }
 
     func testDisabledSelectorEmitsDisabled() throws {
-        let view = try makeView("""
+        let view = try mountTestView(testView("""
         Screen { Card { SelectorRow(title: "From", value: "Everyone", id: "from", enabled: false) } }
-        """)
+        """), windows: &windows)
         var events: [String] = []
         view.onEmit = { name, args in events.append(name + ":" + (args.first?.text ?? "")) }
         let row = try XCTUnwrap(element(view) { $0.style.tapOnPress })
@@ -65,9 +64,9 @@ extension SelectorRowTests {
     }
 
     func testOrdinaryRowStillFiresOnMouseUp() throws {
-        let view = try makeView("""
+        let view = try mountTestView(testView("""
         Screen { Card { LinkRow(title: "Sound", id: "sound", value: "Note") } }
-        """)
+        """), windows: &windows)
         var events: [String] = []
         view.onEmit = { name, args in events.append(name + ":" + (args.first?.text ?? "")) }
         let row = try XCTUnwrap(element(view) { $0.style.onTap != nil })
@@ -79,11 +78,11 @@ extension SelectorRowTests {
     }
 
     func testTableRowPointerActivationUsesLiveLayoutAtRelease() throws {
-        let view = try makeView("""
+        let view = try mountTestView(testView("""
         meta tableRowPointerActivation = true
         state opensOnPress = false
         Screen { Card { LinkRow(title: "Contact", id: "contact").tapOnPress(opensOnPress) } }
-        """)
+        """), windows: &windows)
         let row = try XCTUnwrap(view.element(withId: "contact"))
         var opens = 0
         view.onEmit = { name, _ in if name == "open" { opens += 1 } }
@@ -102,10 +101,10 @@ extension SelectorRowTests {
 
     func testTableRowPointerActivationIgnoresLaterClicksInTheSequence() throws {
         for press in [false, true] {
-            let view = try makeView("""
+            let view = try mountTestView(testView("""
             meta tableRowPointerActivation = true
             Screen { Card { LinkRow(title: "Contact", id: "contact").tapOnPress(\(press)) } }
-            """)
+            """), windows: &windows)
             let row = try XCTUnwrap(view.element(withId: "contact"))
             var opens = 0
             view.onEmit = { name, _ in if name == "open" { opens += 1 } }

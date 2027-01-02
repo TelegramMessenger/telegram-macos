@@ -6,7 +6,7 @@ test "Hashtags and bot web apps keep their distinct activation paths" {
     ], "hashtags", -1, false])
     expect(element("tag").frame.height == 40)
     expect(element("app").frame.height == 40)
-    expect(element("separator-tag").exists && !element("separator-app").exists)
+    expect(element("separator-tag").exists != desktopPopup() && !element("separator-app").exists)
     tap("tag")
     tap("app")
     expectCall("ui.chooseSuggestion", args: ["tag", false, "#news "], count: 1)
@@ -108,7 +108,7 @@ test "Raw usernames, commands and hashtags produce their displayed and spoken fo
     expect(mentionLabel(["title": "Paul", "verified": true]) == "Paul, Verified")
     expect(mentionLabel(["title": "Paul", "verificationIcon": true]) == "Paul, Verified")
     expect(mentionMark(["scam": true, "fake": true], false) == "icon.peerScam")
-    expect(mentionMark(["fake": true], true) == "icon.peerFakeActive")
+    expect(mentionMark(["fake": true], true) == (desktopPopup() ? "icon.peerFake" : "icon.peerFakeActive"))
     expect(mentionMark(["title": "Paul"], true) == "")
     expect(suggestionAccessibilityValue(["kind": "message", "detail": "  News ", "timestamp": 1805087000, "timeDifference": 0, "now": 1805092200, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == "News, " + messageDate(["timestamp": 1805087000, "timeDifference": 0, "now": 1805092200, "dates": ["h12": false, "monthFirst": false, "separator": "."]]))
     expect(suggestionAccessibilityValue(["kind": "message", "detail": "  ", "timestamp": 1805087000, "timeDifference": 0, "now": 1805092200, "dates": ["h12": false, "monthFirst": false, "separator": "."]]) == messageDate(["timestamp": 1805087000, "timeDifference": 0, "now": 1805092200, "dates": ["h12": false, "monthFirst": false, "separator": "."]]))
@@ -188,9 +188,9 @@ test "inline thumbnail viewport anchors match the artwork and preserve row actio
         ["id": "audio", "kind": "inlineResult", "height": 60, "title": "Voice", "media": "inputContextMedia:audio@0", "audio": true]
     ], "inline", -1, false])
     expect(element("thumb.thumbnail").frame == element("thumb.artwork").frame)
-    expect(element("thumb.artwork").frame.x == 10 && element("thumb.artwork").frame.width == 50 && element("thumb.artwork").frame.height == 50)
+    expect(element("thumb.artwork").frame.x == (desktopPopup() ? 11 : 10) && element("thumb.artwork").frame.width == (desktopPopup() ? 64 : 50) && element("thumb.artwork").frame.height == element("thumb.artwork").frame.width)
     expect(element("audio.thumbnail").frame == element("audio.audio").frame)
-    expect(element("audio.audio").frame.x == 10 && element("audio.audio").frame.width == 40 && element("audio.audio").frame.height == 40)
+    expect(element("audio.audio").frame.x == (desktopPopup() ? 11 : 10) && element("audio.audio").frame.width == (desktopPopup() ? 44 : 40) && element("audio.audio").frame.height == element("audio.audio").frame.width)
     tap("thumb")
     expectCall("ui.chooseSuggestion", args: ["thumb", false, ""], count: 1)
 }
@@ -198,13 +198,14 @@ test "inline thumbnail viewport anchors match the artwork and preserve row actio
 test "Composer suggestions fit above the field and emoji stops at 120 points" {
     set(width: 300)
     handle("place", args: [[0, 0, 400, 225], [50, 175, 300, 80], nil, nil, true, nil])
-    expect(stage == [50, 0, 300, 175] && !element("suggestions-surface").exists)
+    expect(stage == (desktopPopup() ? [0, 0, 400, 175] : [50, 0, 300, 175]) && !element("suggestions-surface").exists)
     handle("update", args: [[["id": "p0", "kind": "peer", "title": "Friend", "hashtag": "tag"], ["id": "p1", "kind": "peer", "title": "Friend", "hashtag": "tag"], ["id": "p2", "kind": "peer", "title": "Friend", "hashtag": "tag"]], "mentions", -1, false])
-    expect(element("suggestions-surface").frame.height == 95 && element("suggestions-surface").frame.y == 70 && element("suggestions-surface").frame.width == 300)
+    expect(element("suggestions-surface").frame.height == 95 && element("suggestions-surface").frame.y == (desktopPopup() ? 77 : 70) && element("suggestions-surface").frame.width == 300)
     expect(popupClips() && element("suggestions-surface").frame.x == 0 && popupSide() == popupBleed)
     handle("place", args: [[0, 0, 400, 600], [50, 460, 300, 40], nil, nil, true, "popup"])
     handle("update", args: [[["id": "h0", "kind": "hashtag", "title": "Friend", "hashtag": "tag"], ["id": "h1", "kind": "hashtag", "title": "Friend", "hashtag": "tag"], ["id": "h2", "kind": "hashtag", "title": "Friend", "hashtag": "tag"], ["id": "h3", "kind": "hashtag", "title": "Friend", "hashtag": "tag"]], "emoji", -1, false])
-    expect(element("suggestions-surface").frame.height == 120 && element("suggestions-surface").frame.y == 330)
+    expect(element("suggestions-surface").frame.height == (desktopPopup() ? 56 : 120) && element("suggestions-surface").frame.y == (desktopPopup() ? 401 : 330))
+    expect(element("suggestions-surface").frame.x == (desktopPopup() ? 50 : 0) && element("suggestions-surface").frame.width == (desktopPopup() ? 256 : 300))
 }
 
 test "Search suggestions fit below the search bar and use the same viewport" {
@@ -262,6 +263,30 @@ test "Refreshing mentions keeps the person chosen with Down" {
     expect(selected == "paul")
     handle("navKey", args: ["return"])
     expectCall("ui.chooseSuggestion", args: ["paul", false, ""], count: 1)
+}
+
+test "Return mentions the chosen member after more names arrive and the order changes" {
+    handle("update", args: [[["id": "anna", "kind": "peer", "title": "Anna"], ["id": "paul", "kind": "peer", "title": "Paul"]], "mentions", -1, false, "@"])
+    handle("navKey", args: ["down"])
+    handle("update", args: [[["id": "bob", "kind": "peer", "title": "Bob"], rows[0], rows[1]], "mentions", -1, false, "@"])
+    handle("update", args: [[rows[1], rows[2], rows[0]], "mentions", -1, false, "@"])
+    handle("navKey", args: ["return"])
+    expectCall("ui.chooseSuggestion", args: ["paul", false, ""], count: 1)
+    handle("update", args: [[rows[0], rows[2]], "mentions", -1, false, "@"])
+    expect(selected == "anna")
+}
+
+test "Tab keeps a marked sender through a reorder but a new query starts at the top" {
+    set(highlightOnly: true)
+    handle("update", args: [[["id": "anna", "kind": "peer", "title": "Anna"], ["id": "amy", "kind": "peer", "title": "Amy"]], "mentions", -1, false, "@"])
+    handle("navKey", args: ["down"])
+    handle("update", args: [[rows[1], rows[0]], "mentions", -1, false, "@"])
+    handle("update", args: [[rows[1], rows[0]], "mentions", -1, false, "@"])
+    handle("navKey", args: ["tab"])
+    expectCall("ui.chooseSuggestion", args: ["amy", true, ""], count: 1)
+    handle("typed")
+    handle("update", args: [[["id": "ada", "kind": "peer", "title": "Ada"], rows[1]], "mentions", -1, false, "@a"])
+    expect(highlighted == "ada")
 }
 
 test "Refreshing mentions keeps the highlighted sender until a new list opens" {
@@ -350,7 +375,7 @@ test "A dismissed popup reports once it has left, unless new suggestions arrive 
     handle("update", args: [[["id": "t", "kind": "hashtag", "hashtag": "tag"]], "hashtags", -1, false])
     handle("leave")
     expect(!element("suggestions-surface").exists)
-    advance(200)
+    advance(100)
     handle("update", args: [[["id": "t", "kind": "hashtag", "hashtag": "tag"]], "hashtags", -1, false])
     advance(1000)
     expect(element("suggestions-surface").exists)
@@ -368,7 +393,7 @@ test "Inline audio stays distinct from sending the suggestion" {
     ]], "inline", -1, false])
     set(transferSession: "slot")
     set(inlineAudioStatus: ["inputContextMedia:track@0": ["kind": "local", "progress": 1]])
-    expect(element("track.audio").frame.width == 40 && element("track.audio").frame.height == 40)
+    expect(element("track.audio").frame.width == (desktopPopup() ? 44 : 40) && element("track.audio").frame.height == element("track.audio").frame.width)
     expect(!element("track.artwork").exists)
     expect(inlineAudioCanActivate(inlineAudioStatus["inputContextMedia:track@0"]))
     expect(inlineAudioLabel(false, false) == "Play")
@@ -454,12 +479,12 @@ test "Widget height reports keep the logical guest size separate from the visibl
     ], "inline", -1, false])
     expect(rows[0].widgetContentWidth == 168 && rows[0].widgetContentHeight == 160)
     expect(rows[0].widgetTop == 9 && rows[0].height == 178)
-    expect(paginationHeights == [178, 60])
+    expect(paginationHeights == [178, rowHeight(["kind": "inlineResult"])])
     expect(widgetLabel(rows[0]) == "Hourly")
     handle("widgetHeight", args: ["dynamic", 800])
     expect(rows[0].widgetContentHeight == 600 && rows[0].widgetHeight == 240)
     expect(abs(rows[0].widgetWidth - 67.2) < 0.001)
-    expect(rows[0].height == 258 && paginationHeights == [178, 60])
+    expect(rows[0].height == 258 && paginationHeights == [178, rowHeight(["kind": "inlineResult"])])
     handle("widgetHeight", args: ["dynamic", 8])
     expect(rows[0].widgetContentHeight == 50 && rows[0].height == 68)
     expect(element("following").frame.y == 68)
@@ -506,6 +531,28 @@ test "The first thirty eligible animated emoji precede every plain emoji" {
     expect(initialEmojiCell(displayRows(rows, "emoji")[0]) == -1)
 }
 
+test "late custom emoji keep the plain suggestion reached with Right" {
+    handle("update", args: [[["id": "faces", "kind": "emoji", "firstWord": false, "customEmoji": [], "plainEmoji": [["text": "😄"], ["text": "😁"]]]], "emoji", -1, true, ":smile"])
+    handle("navKey", args: ["right"])
+    expect(cell == 1)
+    handle("update", args: [[["id": "faces", "kind": "emoji", "firstWord": false, "customEmoji": [["media": "frames:face:loop"]], "plainEmoji": [["text": "😄"], ["text": "😁"]]]], "emoji", -1, false, ":smile"])
+    handle("navKey", args: ["return"])
+    expectCall("ui.chooseSuggestion", args: ["faces:2", false, ""], count: 1)
+    handle("typed")
+    handle("update", args: [rows, "emoji", -1, false, ":smiles"])
+    expect(cell == 0)
+}
+
+test "a moving custom emoji keeps its new completion action until it disappears" {
+    handle("update", args: [[["id": "faces", "kind": "emoji", "firstWord": false, "customEmoji": [["media": "frames:a:loop"], ["media": "frames:b:loop"]], "plainEmoji": []]], "emoji", -1, true, ":smile"])
+    handle("navKey", args: ["right"])
+    handle("update", args: [[["id": "faces", "kind": "emoji", "firstWord": false, "customEmoji": [["media": "frames:c:loop"], ["media": "frames:a:loop"], ["media": "frames:b:loop"]], "plainEmoji": []]], "emoji", -1, false, ":smile"])
+    handle("navKey", args: ["tab"])
+    expectCall("ui.chooseSuggestion", args: ["faces:2", true, ""], count: 1)
+    handle("update", args: [[["id": "faces", "kind": "emoji", "firstWord": false, "customEmoji": [["media": "frames:c:loop"]], "plainEmoji": []]], "emoji", -1, false, ":smile"])
+    expect(cell == 0)
+}
+
 test "A live Premium change preserves the selected emoji by action" {
     set(premium: false)
     handle("update", args: [[[
@@ -548,7 +595,7 @@ test "Duplicate animated emoji use the first match and keep distinct action IDs"
         "plainEmoji": [["action": "emoji:3", "text": "🙂"]]
     ]], "emoji", -1, false])
     expect(selected == "emoji" && cell == 0)
-    expect(element("emoji:0").frame.width == 40 && element("emoji:1").frame.x == 40)
+    expect(element("emoji:0").frame.width == 40 && element("emoji:1").frame.x == element("emoji:0").frame.x + 40 && element("emoji:0").frame.x == (desktopPopup() ? 8 : 0))
     expect(rows[0].cells[0].media == "frames:0_7:loop" && rows[0].cells[1].media == "frames:0_7:loop")
     handle("navKey", args: ["return"])
     expectCall("ui.chooseSuggestion", args: ["emoji:1", false, ""], count: 1)
@@ -1016,9 +1063,9 @@ test "Row heights come from the row kind and the sticker and media cells" {
         ["id": "st", "kind": "stickerRow", "cells": [["id": "st:0", "width": 80, "height": 79.5], ["id": "st:1", "width": 80, "height": 60]]],
         ["id": "md", "kind": "mediaRow", "cells": [["id": "md:0", "width": 90, "height": 140], ["id": "md:1", "width": 90, "height": 99.2]]]
     ], "mentions", -1, false])
-    expect(rows[0].height == 42 && rows[1].height == 40 && rows[2].height == 44 && rows[3].height == 44)
-    expect(rows[4].height == 42 && rows[5].height == 60 && rows[6].height == 80 && rows[7].height == 100)
-    expect(paginationHeights == [42, 40, 44, 44, 42, 60, 80, 100])
+    expect(rows[0].height == (desktopPopup() ? 40 : 42) && rows[1].height == 40 && rows[2].height == 44 && rows[3].height == 44)
+    expect(rows[4].height == (desktopPopup() ? 40 : 42) && rows[5].height == (desktopPopup() ? 76 : 60) && rows[6].height == 80 && rows[7].height == 100)
+    expect(paginationHeights == (desktopPopup() ? [40, 40, 44, 44, 40, 76, 80, 100] : [42, 40, 44, 44, 42, 60, 80, 100]))
     expect(rowHeight(["kind": "mediaRow", "cells": [["height": 200]]]) == 120)
     expect(rowHeight(["kind": "restricted"]) == 40 && rowHeight(["kind": "webView"]) == 40)
     expect(rowHeight(["kind": "mediaRow", "cells": []]) == 120)
@@ -1216,4 +1263,14 @@ test "Up on the first quick reply goes round to the last one, as Down on the las
     expect(selected == "bye")
     handle("navKey", args: ["up"])
     expect(selected == "hello")
+}
+
+test "sender suggestions do not take the selected message index" {
+    set(width: 400, highlightOnly: true)
+    handle("update", args: [[["id": "a", "kind": "message", "detail": "First"], ["id": "b", "kind": "message", "detail": "Second"]], "searchMessages", 0, true, "anna"])
+    expect(selected == "a")
+    handle("update", args: [[["id": "anna", "kind": "peer", "title": "Anna"], rows[0], rows[1]], "searchMessages", 0, false, "anna"])
+    handle("navKey", args: ["return"])
+    expectCall("ui.chooseSuggestion", args: ["anna", false, ""], count: 0)
+    expectCall("ui.chooseSuggestion", args: ["a", false, ""], count: 1)
 }

@@ -6,11 +6,7 @@ import WalletUI
 
 func installAppLinks() {
     var links = AppLinks(window: { mainWindow }, handlesPluginLinks: true)
-    links.accounts = {
-        var accounts: [AccountContext] = []
-        appDelegate?.enumerateAccountContexts { accounts.append($0) }
-        return accounts
-    }
+    links.accounts = { appDelegate?.sharedApplicationContextValue?.sharedContext.openWindows ?? [] }
     if #available(macOS 10.15, *) { links.wallet = AppWalletLinks() }
     links.loginCode = { appDelegate?.applyExternalLoginCode($0) }
     links.isClosed = { $0.isExternal && appDelegate?.supportAccountContextValue?.chats.isOpen($0) != true }

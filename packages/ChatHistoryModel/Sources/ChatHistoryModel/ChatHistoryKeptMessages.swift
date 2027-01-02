@@ -7,7 +7,7 @@ extension ChatHistoryLocationInput {
             next.id = id
             return next
         }
-        let content: ChatHistoryLocation = .Navigation(index: .message(anchor), anchorIndex: .message(anchor), count: count, side: .upper)
+        let content: ChatHistoryLocation = .Navigation(index: .message(anchor), count: count, side: .upper)
         return ChatHistoryLocationInput(content: content, chatLocation: chatLocation, tag: tag, id: id, keptMessageIds: Set(shownMessages.map(\.id)))
     }
 }

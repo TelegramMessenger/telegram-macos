@@ -1,3 +1,15 @@
+test "the group emoji picker takes the set from Telegram links without tracking parameters" {
+    set(meUrlPrefix: "https://t.me/")
+    type("packLink", "tg://addemoji?ref=chat&set=Faces_1")
+    expect(shortName == "Faces_1" && input == "Faces_1")
+    handle("input", args: ["packLink", "https://telegram.me/addemoji/Animals/"])
+    expect(shortName == "Animals")
+    handle("input", args: ["packLink", "https://t.me/addemoji/Animals?ref=chat"])
+    expect(shortName == "Animals")
+    handle("input", args: ["packLink", "tg://addstickers?set=Cats"])
+    expect(shortName != "Cats")
+}
+
 test "a pasted emoji pack link becomes the pack short name" {
     set(meUrlPrefix: "https://t.me/")
     type("packLink", "https://t.me/addemoji/Animals")
@@ -75,4 +87,13 @@ test "keys that the emoji pack search does not use go to the page" {
     handle("key", args: ["left", [], false])
     expect(query == "cat")
     expectCall("ui.pass", count: 1)
+}
+
+test "Find again keeps the emoji pack search open and asks to focus it" {
+    handle("rightButton")
+    expect(searching)
+    handle("key", args: ["search", ["cmd"], false])
+    expect(searching)
+    expectEvent("focusSearch", count: 1)
+    expectCall("ui.pass", count: 0)
 }

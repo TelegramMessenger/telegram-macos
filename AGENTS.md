@@ -74,7 +74,7 @@ Read [docs/START_HERE.md](docs/START_HERE.md) before your first task. Loom work 
 | UI state with SwiftSignalKit | [swift/StateWithSignals.md](docs/swift/StateWithSignals.md) |
 | A lifecycle: start/stop, request/response, retry, timers, calls, recording, playback, payments | [STATE_MACHINES.md](docs/STATE_MACHINES.md) |
 | Untrusted parsing and the XPC services | [START_HERE §10](docs/START_HERE.md#10-untrusted-data-and-xpc-services) |
-| HLS (adaptive) video playback | [packages/HLSPlayback/README.md](packages/HLSPlayback/README.md) |
+| HLS (adaptive) video playback | [rust/hls-playback/README.md](rust/hls-playback/README.md) |
 | Everything about Loom (engine, tools, plugins) | [docs/loom/README.md](docs/loom/README.md) |
 | Ship a beta | [SHIPPING_BETA.md](docs/SHIPPING_BETA.md) |
 | Translate the `macos` language pack (reuse iOS, Claude farm, platform API) | [tools/translations/README.md](tools/translations/README.md) |

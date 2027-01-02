@@ -183,6 +183,15 @@ impl Encoding {
         self.names.get(code)?.as_deref()
     }
 
+    fn text(&self, code: usize) -> Option<Rc<str>> {
+        if let Some(name) = self.name(code)
+            && let Some(text) = GLYPHS.text(name)
+        {
+            return Some(Rc::from(text));
+        }
+        self.scalar(code).map(|c| Rc::from(c.encode_utf8(&mut [0; 4]) as &str))
+    }
+
     fn scalar(&self, code: usize) -> Option<char> {
         if let Some(name) = self.name(code) {
             return GLYPHS.scalar(name).or_else(|| dingbat(name).filter(|_| self.dingbats));
@@ -310,6 +319,7 @@ pub struct Font<'a> {
     encoding: CharacterMap,
     unicode: Option<CharacterMap>,
     keyed: bool,
+    ordering: &'static str,
     metrics: Metrics,
     glyphs: Option<Vec<u16>>,
     order: &'static str,
@@ -350,9 +360,14 @@ impl<'a> Font<'a> {
             .stream(dict.get("ToUnicode"))
             .and_then(|stream| CharacterMap::read(&stream, file))
             .or_else(|| CharacterMap::unicode(file.name(dict.get("ToUnicode")).filter(|_| keyed)?.text()));
+        let ordering = Self::ordering(&inner, file);
         let coding = file.resolve(dict.get("Encoding"));
         let simple = (!keyed).then(|| Metrics::simple(dict, &desc, painted, file));
+        let needs_glyphs = keyed
+            && unicode.is_none()
+            && file.resolve(dict.get("Encoding")).name().is_some_and(|name| name.starts_with("Identity"));
         let unread = fonts.text_only
+            && !needs_glyphs
             && simple
                 .as_ref()
                 .is_none_or(|simple| !simple.widths.is_empty() && Self::names_without_program(&coding, &name, file));
@@ -432,6 +447,7 @@ impl<'a> Font<'a> {
             encoding,
             unicode,
             keyed,
+            ordering,
             metrics,
             glyphs,
             order,
@@ -445,6 +461,14 @@ impl<'a> Font<'a> {
             outline_count: 0,
             _hold: file.budget.hold(memory)?,
         })
+    }
+
+    /// The Adobe character collection of a CID font whose CIDs 1 to 95 are the printable ASCII letters.
+    fn ordering(inner: &Dict<'a>, file: &mut File<'a>) -> &'static str {
+        let info = file.dictionary(inner.get("CIDSystemInfo"));
+        let name = file.resolve(info.as_ref().and_then(|info| info.get("Ordering")));
+        let name = name.string().or_else(|| name.name().map(str::as_bytes));
+        ["Japan1", "GB1", "CNS1", "Korea1"].into_iter().find(|&known| name == Some(known.as_bytes())).unwrap_or("")
     }
 
     fn names_without_program(coding: &Object<'a>, name: &Option<Bytes<'a>>, file: &mut File<'a>) -> bool {
@@ -467,7 +491,40 @@ impl<'a> Font<'a> {
     }
 
     fn text(&self, code: i64, budget: &mut Budget<'_>) -> Option<Rc<str>> {
-        self.translated(code, budget).or_else(|| self.encoding.letter(code, |id, bytes| self.source.decode(id, bytes)))
+        self.translated(code, budget)
+            .or_else(|| self.encoding.letter(code, |id, bytes| self.source.decode(id, bytes)))
+            .or_else(|| self.embedded_text(code, budget))
+    }
+
+    /// The text of a glyph number (`Identity` encodings with no `ToUnicode`) read from the embedded font itself.
+    fn embedded_text(&self, code: i64, budget: &mut Budget<'_>) -> Option<Rc<str>> {
+        if !self.encoding.is_identity || self.unicode.is_some() {
+            return None;
+        }
+        let id = usize::try_from(code).ok()?;
+        let glyph = match &self.glyphs {
+            Some(ids) => usize::from(*ids.get(id)?),
+            None => id,
+        };
+        let known = match &self.program {
+            Program::TrueType(font) => font.text_of(glyph, budget),
+            Program::Compact(font) => {
+                font.text_of(font.keyed(id).filter(|_| self.glyphs.is_none()).unwrap_or(glyph), budget)
+            }
+            _ => None,
+        };
+        known.or_else(|| self.latin(id))
+    }
+
+    /// CIDs 1 to 94 of the Adobe Japan1, GB1, CNS1 and Korea1 collections are the proportional Latin letters.
+    fn latin(&self, cid: usize) -> Option<Rc<str>> {
+        let keyed_by_cid = !matches!(self.program, Program::TrueType(_));
+        let last = if self.ordering == "Japan1" { 94 } else { 95 };
+        if self.ordering.is_empty() || !keyed_by_cid || !(1..=last).contains(&cid) {
+            return None;
+        }
+        let ch = if self.ordering == "Japan1" && cid == 61 { '\u{a5}' } else { char::from(0x1f + cid as u8) };
+        Some(Rc::from(ch.encode_utf8(&mut [0; 4]) as &str))
     }
 
     fn cost(&self) -> usize {
@@ -497,9 +554,7 @@ impl<'a> Font<'a> {
         } else {
             let advance =
                 self.metrics.widths.get(&code).copied().unwrap_or_else(|| self.advance(code as usize, budget));
-            let text = self
-                .translated(code, budget)
-                .or_else(|| self.names.scalar(code as usize).map(|c| Rc::from(c.encode_utf8(&mut [0; 4]) as &str)));
+            let text = self.translated(code, budget).or_else(|| self.names.text(code as usize));
             Letter { code, is_space: code == 32, advance, origin: [0.; 2], text }
         };
         if self.letter_count > CACHE_SIZE {
@@ -525,7 +580,12 @@ impl<'a> Font<'a> {
         } else {
             self.metrics.width(character)
         };
-        let key = character | if map.is_unicode || map.is_mixed || self.unicode.is_some() { code << 24 } else { 0 };
+        let key = character
+            | if map.is_unicode || map.is_mixed || map.has_encoding() || self.unicode.is_some() {
+                code << 24
+            } else {
+                0
+            };
         let (advance, origin) = if self.is_vertical {
             let (step, top) = self.metrics.default_vertical;
             self.metrics.vertical.get(&character).copied().unwrap_or((step, [width / 2., top]))

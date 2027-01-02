@@ -28,15 +28,31 @@ test "a paired connection closes the prompt, opens the chat and keeps the spinne
     expect(state("button").loading == true)
 }
 
-test "a pairing that gets no answer gives the button back after 30 seconds" {
+test "a pairing with no answer says so after 30 seconds and is not sent a second time" {
     scenario("noAnswer")
     expectCall("ai.acceptPairing", count: 1)
     advance(29999)
-    expect(state("phase") == "connecting" && state("button").loading == true)
+    expect(!element("pairingError").exists)
     advance(1)
-    expect(state("phase") == "waiting")
-    expect(state("button").loading == false)
-    expect(element("pairingError").exists)
+    expect(state("phase") == "connecting" && state("button").loading == true)
+    expect(element("pairingError").text == "Please check your internet connection and try again.")
+    handle("primary")
+    expectCall("ai.acceptPairing", count: 1)
+}
+
+test "a pairing that is answered after the message connects as usual" {
+    scenario("noAnswer")
+    advance(45000)
+    expectCall("ui.done", count: 1)
+    expectCall("navigate.aiChat", count: 1)
+    expectCall("ai.acceptPairing", count: 1)
+}
+
+test "a pairing that fails after the message gives the button back and shows the error" {
+    scenario("noAnswerFails")
+    advance(45000)
+    expect(state("phase") == "waiting" && state("button").loading == false)
+    expect(element("pairingError").text == "Stopped.")
     handle("primary")
     expectCall("ai.acceptPairing", count: 2)
 }

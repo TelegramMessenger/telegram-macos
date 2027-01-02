@@ -1,4 +1,5 @@
 import Foundation
+import TelegramRust
 
 @_spi(WidgetRenderXPC)
 public final class WidgetHostedSurfaces<Surface> {
@@ -16,16 +17,14 @@ public final class WidgetHostedSurfaces<Surface> {
             placed[token] = nil
             layout(token, CGSize(), false)
         }
-        var shown: [WidgetRemoteSurface] = []
-        for surface in surfaces {
+        return surfaces.compactMap { surface in
             let token = surface.token
             if placed[token] == nil, let target = make(token) { placed[token] = target }
-            guard let target = placed[token] else { continue }
+            guard let target = placed[token] else { return nil }
             position(target, surface.rect)
             layout(token, surface.rect.size, surface.active && visible())
-            shown.append(surface)
+            return surface
         }
-        return shown
     }
 }
 
@@ -39,21 +38,22 @@ public struct WidgetSnapshotLayout {
     public var byteCount: Int { bytesPerRow * rows }
 
     public init?(_ allocation: WidgetSurfaceAllocation, geometry: WidgetFrameGeometry) {
+        let w = WidgetRustRule.words([
+            WidgetRustRule.u(allocation.width), WidgetRustRule.u(allocation.height), WidgetRustRule.u(allocation.bytesPerRow),
+            Double(geometry.shownSize.width).bitPattern, Double(geometry.shownSize.height).bitPattern,
+            Double(geometry.top).bitPattern, Double(geometry.height).bitPattern, Double(geometry.scale).bitPattern,
+        ])
+        guard let rows = WidgetRustRule.i64(.snapshotRows, w) else { return nil }
         size = geometry.shownSize
-        guard size.width > 0, size.height > 0, geometry.top == 0, size.height + 1 >= geometry.height,
-              let requested = Int(exactly: (size.height * geometry.scale).rounded(.up)) else { return nil }
-        rows = min(allocation.height, max(1, requested))
         width = allocation.width
+        self.rows = rows
         bytesPerRow = allocation.bytesPerRow
-        guard width <= Self.maxPixels / rows, bytesPerRow <= Self.maxPixels * 4 / rows else { return nil }
     }
 }
 
 @_spi(WidgetRenderXPC)
 public extension WidgetRemoteMenu {
     func presentation(within size: CGSize, flipped: Bool) -> (menu: WidgetRemoteMenu, anchor: CGRect)? {
-        guard size.width.isFinite, size.height.isFinite, let menu = bounded(within: size) else { return nil }
-        let y = flipped ? menu.top : Double(size.height) - menu.top - menu.height
-        return (menu, NSMakeRect(menu.x, y, menu.width, menu.height))
+        boundPresentation(within: size, flipped: flipped)
     }
 }

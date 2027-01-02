@@ -37,11 +37,11 @@ state forumInfo = nil from peers.forum(peer)
 state me = nil from account.me()
 state freeTopicEmoji = [] from stickers.topicEmoji()
 state pickerReady = false
+state pickerSelection = nil
 state editor = ["ready": false]
 state bar = ["title": "ForumTopic.Done.New", "enabled": false]
 state canSave = false
 state saving = false
-state createRun = 0
 state submitted = nil
 state visible = true
 state unsaved = false from ui.unsaved(hasDraft())
@@ -74,7 +74,9 @@ func flightPath(from, box) {
 func emojiId() = icon.kind == "emoji" ? icon.fileId : ""
 func fields() = ["name": name, "icon": emojiId(), "hidden": hidden]
 func creating() = saving && purpose == "create"
-func hasDraft() = saving || (titleKey != "" && (purpose == "create" ? trim(name) != trim(originalName) || emojiId() != originalIcon : edited()))
+func hasDraft() = saving || (titleKey != "" && (purpose == "create"
+    ? trim(name) != trim(originalName) || emojiId() != originalIcon || (icon.kind == "letter" && icon.color != originalColor)
+    : edited()))
 func nameEdited() = purpose == "create" || trim(name) != trim(originalName)
 func iconEdited() = !general && emojiId() != originalIcon
 func hiddenEdited() = purpose != "create" && hidden != originalHidden
@@ -91,19 +93,24 @@ func iconSpec() = icon.kind == "emoji" ? "emoji:" + icon.fileId : icon.kind == "
 func originalIconRecord() = general ? ["kind": "general", "fileId": "", "color": 0, "title": ""]
     : originalIcon != "" ? ["kind": "emoji", "fileId": originalIcon, "color": 0, "title": ""]
     : ["kind": "letter", "fileId": "", "color": originalColor, "title": name]
-func pickerSpec() = icon.kind == "letter" ? "letter:" + str(icon.color) + ":" + name : "emoji:" + icon.fileId
+func pickerSpec() = icon.kind == "letter"
+    ? ["kind": "letter", "color": icon.color, "title": name]
+    : ["kind": "emoji", "fileId": icon.fileId]
 
 on syncPicker() {
     if !general {
         let spec = pickerSpec()
-        let run = iconAppearRun
-        let retained = shownIcon.frame ?? previousIcon.frame
-        try {
-            let key = await ui.request(retained == nil ? ["syncPicker", spec] : ["syncPicker", spec, retained])
-            if run == iconAppearRun && pendingIcon?.run == run && key != nil && key != "" {
-                pendingIcon = [...pendingIcon, "frame": key]
-            }
-        } catch _ {}
+        if spec != pickerSelection {
+            pickerSelection = spec
+            let run = iconAppearRun
+            let retained = shownIcon.frame ?? previousIcon.frame
+            try {
+                let key = await ui.request(retained == nil ? ["syncPicker", spec] : ["syncPicker", spec, retained])
+                if run == iconAppearRun && pendingIcon?.run == run && key != nil && key != "" {
+                    pendingIcon = [...pendingIcon, "frame": key]
+                }
+            } catch _ {}
+        }
     }
 }
 
@@ -169,7 +176,10 @@ on appear() {
         originalHidden = hidden
         titleKey = purpose == "create" ? "ForumTopic.Title.Create" : "ForumTopic.Title.Edit"
         if purpose != "create" { icon = originalIconRecord() }
-        else { icon = [...icon, "color": letterColors[random(floor(app.now() * 1000), count(letterColors))]] }
+        else {
+            originalColor = letterColors[random(floor(app.now() * 1000), count(letterColors))]
+            icon = [...icon, "color": originalColor]
+        }
     }
     if shownIcon == nil && pendingIcon == nil { queueIcon(nil, nil) }
     syncBar()
@@ -237,23 +247,13 @@ on done() {
                 let sent = submitted
                 let title = typedName.title(sent.name)
                 if isNew {
-                    createRun = createRun + 1
-                    let run = createRun
                     let color = icon.color
-                    let limit = after(saveReplyTimeout / 1000) {
-                        if createRun == run && saving {
-                            createRun = createRun + 1
-                            setSaving(false)
-                            if visible { ui.info(refusal("timeout")) }
-                        }
-                    }
+                    let limit = after(saveReplyTimeout / 1000) { if visible { ui.info(refusal("timeout")) } }
                     var made = nil
                     var failure = nil
                     try { made = await peers.createForumTopic(peer, title, sent.icon, icon.kind == "letter" ? color : nil) } catch err { failure = err }
                     limit.cancel()
-                    if createRun != run {
-                        if failure != nil || saving || purpose != "create" { return }
-                    } else if failure != nil {
+                    if failure != nil {
                         setSaving(false)
                         if visible && failure != "cancelled" { ui.info(l10n("UnknownError")) }
                         return
@@ -285,6 +285,7 @@ on done() {
             }
         } else if edited() {
             ui.shake("name")
+            ui.focus("name")
         }
     }
 }

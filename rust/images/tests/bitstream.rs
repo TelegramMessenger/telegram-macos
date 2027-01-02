@@ -52,3 +52,95 @@ fn av1_units_and_refusals() {
     let many: Vec<u8> = (0..1025).flat_map(|_| [2 << 3 | 2, 0]).collect();
     assert!(!holds_one_picture(true, &[], &many));
 }
+
+fn tile_settings(sets: u16) -> Vec<u8> {
+    let mut settings = configuration(3);
+    settings[22] = 1;
+    settings.push(33);
+    settings.extend(sets.to_be_bytes());
+    settings.extend([0, 4, 66, 1, 128, 0].repeat(sets.into()));
+    settings
+}
+
+const SLICE: &[u8] = &[0, 0, 0, 4, 38, 1, 128, 0];
+const FILLER: &[u8] = &[0, 0, 0, 4, 76, 1, 128, 0];
+
+#[test]
+fn tile_hevc_has_one_picture_and_external_parameter_sets() {
+    let mut settings = tile_settings(1);
+    let data = [&[0, 0, 0, 4, 78, 1, 128, 0][..], SLICE, &[0, 0, 0, 4, 38, 1, 0, 0]].concat();
+    assert!(holds_one_picture(false, &settings, &data));
+    assert!(!holds_one_picture(false, &settings, &SLICE.repeat(2)));
+    assert!(!holds_one_picture(false, &settings, &[&[0, 0, 0, 4, 66, 1, 128, 0][..], SLICE].concat()));
+    assert!(!holds_one_picture(false, &tile_settings(2), SLICE));
+    assert!(!holds_one_picture(false, &settings, &[]));
+    assert!(!holds_one_picture(false, &settings, &[0, 0, 0, 9, 38, 1, 128]));
+    settings[0] = 0;
+    assert!(!holds_one_picture(false, &settings, SLICE));
+}
+
+#[test]
+fn tile_hevc_start_codes_in_data_and_settings() {
+    let settings = tile_settings(1);
+    for last in 0..=2 {
+        let data = [&[0, 0, 0, 7, 76, 1, 128, 0, 0, last, 9][..], SLICE].concat();
+        assert!(!holds_one_picture(false, &settings, &data));
+        let mut extra = settings.clone();
+        extra[22] = 2;
+        extra.extend([32, 0, 1, 0, 6, 64, 1, 0, 0, last, 9]);
+        assert!(!holds_one_picture(false, &extra, SLICE));
+    }
+    let escaped = [&[0, 0, 0, 7, 76, 1, 128, 0, 0, 3, 1][..], SLICE].concat();
+    assert!(holds_one_picture(false, &settings, &escaped));
+}
+
+#[test]
+fn tile_and_configuration_unit_boundaries() {
+    for (count, accepted) in [(1024, true), (1025, false)] {
+        let hevc = [FILLER.repeat(count - 1), SLICE.to_vec()].concat();
+        assert_eq!(holds_one_picture(false, &tile_settings(1), &hevc), accepted);
+        let av1 = [vec![0x0a, 1, 0], [0x2a, 1, 0].repeat(count - 2), vec![0x32, 1, 0]].concat();
+        assert_eq!(holds_one_picture(true, &[], &av1), accepted);
+    }
+    for (arrays, units, accepted) in [(3, 1020u16, true), (3, 1021, false), (4, 1020, false)] {
+        let mut settings = tile_settings(1);
+        settings[22] = arrays;
+        settings.push(32);
+        settings.extend(units.to_be_bytes());
+        settings.extend([0, 4, 64, 1, 128, 0].repeat(units.into()));
+        settings.extend([34, 0, 0].repeat(usize::from(arrays - 2)));
+        assert_eq!(holds_one_picture(false, &settings, SLICE), accepted);
+    }
+}
+
+#[test]
+fn tile_side_data_limit_excludes_slices() {
+    let settings = tile_settings(1);
+    for (length, accepted) in [(65536u32, true), (65537, false)] {
+        let mut data = length.to_be_bytes().to_vec();
+        data.extend([78, 1]);
+        data.resize(4 + length as usize, 1);
+        data.extend(SLICE);
+        assert_eq!(holds_one_picture(false, &settings, &data), accepted);
+    }
+    let mut picture = 100004u32.to_be_bytes().to_vec();
+    picture.extend(&SLICE[4..]);
+    picture.extend([1; 100000]);
+    assert!(holds_one_picture(false, &settings, &picture));
+}
+
+#[test]
+fn tile_av1_still_units_and_one_complete_frame() {
+    let picture = [0x0a, 1, 0, 0x32, 1, 0];
+    let still = [0x12, 0, 0x0a, 1, 0, 0x2a, 1, 0, 0x32, 1, 0, 0x7a, 1, 0];
+    assert!(holds_one_picture(true, &[], &still));
+    assert!(holds_one_picture(true, &[], &picture));
+    for kind in [0, 7, 8, 9, 14] {
+        let extra = [picture.as_slice(), &[kind << 3 | 2, 1, 0]].concat();
+        assert!(!holds_one_picture(true, &[], &extra), "{kind}");
+    }
+    assert!(!holds_one_picture(true, &[], &[0x0a, 1, 0, 0x32, 1, 0, 0x32, 1, 0]));
+    assert!(!holds_one_picture(true, &[], &picture[..3]));
+    assert!(!holds_one_picture(true, &[], &[0x32, 9, 0]));
+    assert!(!holds_one_picture(true, &[], &[0x32, 0x80]));
+}

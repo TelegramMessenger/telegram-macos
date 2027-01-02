@@ -107,9 +107,9 @@ final class StoryCreationActionsTests: XCTestCase {
             let bundle = StoryCreationSurface.make(context: nil)
             var hosted: [String: LoomHostedLayer] = [:]
             let source = "ZStack { Media(\"storyCreation:stage\").frame(width: 270, height: 480); Media(\"storyCreation:overlay\").frame(width: 270, height: 480) }"
-            let view = LoomView(document: try Document(data: LoomCompiler.compile(source).encoded()), frame: bounds, layers: { element in
-                hosted[element.style.image] = bundle.layers(element)
-                return hosted[element.style.image]
+            let view = LoomPlatformView.openPage(document: try Document(data: LoomCompiler.compile(source).encoded()), frame: bounds, layers: { element in
+                hosted[element.image] = bundle.layers(element)
+                return hosted[element.image]
             })
             view.updateNow()
             bundle.publish(.list([.string("selectCollage"), .string(rows)]), nil)
@@ -154,7 +154,7 @@ final class StoryCreationActionsTests: XCTestCase {
         let document = try Document(data: LoomCompiler.compile("Media(\"storyCreation:caption\").frame(width: 300, height: 60)").encoded())
         for palette in [dayClassicPalette, whitePalette, nightAccentPalette, systemPalette, darkPalette, monochromePalette, monochromeDarkPalette] {
             TestTheme.install(palette)
-            let view = LoomView(document: document, frame: CGRect(x: 0, y: 0, width: 300, height: 60), media: StoryCreationSurface.make(context: nil).media)
+            let view = LoomPlatformView.openPage(document: document, frame: CGRect(x: 0, y: 0, width: 300, height: 60), media: StoryCreationSurface.make(context: nil).media)
             view.updateNow()
             let field = try XCTUnwrap(fields(in: view).first)
             XCTAssertLessThan(field.inputView.selectionColor.lightness, 0.7, palette.name)
@@ -175,7 +175,7 @@ final class StoryCreationActionsTests: XCTestCase {
         Platform.install(Platform.headless(filePanels: panels))
         defer { Platform.install(usual) }
         let page = "state heard = []\non photosChosen(limit, count) { heard = [limit, count] }\nText(\"\")"
-        let view = LoomView(document: try Document(data: LoomCompiler.compile(page).encoded()), frame: CGRect(x: 0, y: 0, width: 420, height: 700))
+        let view = LoomPlatformView.openPage(document: try Document(data: LoomCompiler.compile(page).encoded()), frame: CGRect(x: 0, y: 0, width: 420, height: 700))
         let window = Hosts.current.dialogWindow(view, title: "", background: .black, isDark: true)
         let bundle = StoryCreationSurface.make(context: nil), end = Date(timeIntervalSinceNow: 10)
         withExtendedLifetime((bundle, window)) {

@@ -1,0 +1,9 @@
+component MessageTick(name, width, height, selected = false) {
+    ZStack {
+        if selected {
+            TemplateIcon(name: name, ink: "#45A3AA|#FFFFFF", width: width, height: height)
+        } else {
+            BuiltIn()
+        }
+    }.frame(width: width, height: height)
+}

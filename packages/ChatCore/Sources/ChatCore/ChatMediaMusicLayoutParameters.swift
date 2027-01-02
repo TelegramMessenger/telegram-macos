@@ -9,7 +9,6 @@ import InputTextView
 import LoomUI
 
 public class ChatMediaMusicLayoutParameters : ChatMediaLayoutParameters {
-    public let file: TelegramMediaFile
     public let title:String?
     public let performer:String?
     public let isWebpage: Bool
@@ -32,7 +31,6 @@ public class ChatMediaMusicLayoutParameters : ChatMediaLayoutParameters {
         self.isWebpage = isWebpage
         self.title = title
         self.performer = performer
-        self.file = media
         super.init(presentation: presentation, media: media, automaticDownload: automaticDownload, autoplayMedia: AutoplayMediaPreferences.defaultSettings, isRevealed: nil)
     }
     

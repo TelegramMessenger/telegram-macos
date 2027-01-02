@@ -1,5 +1,5 @@
 import Foundation
-import PreviewRanges
+import Localization
 import TelegramContext
 import TelegramCore
 import LoomApp
@@ -99,7 +99,9 @@ public struct ChatListPreviewText: Equatable {
     private mutating func cutFonts(in range: Range<Int>) {
         marks = marks.flatMap { mark -> [Mark] in
             guard mark.style.isFont, mark.location < range.upperBound, mark.end > range.lowerBound else { return [mark] }
-            return PreviewEdits.pieces(of: mark.location..<mark.end, outside: [range]).map { Mark(location: $0.lowerBound, length: $0.count, style: mark.style) }
+            return [(mark.location, range.lowerBound), (range.upperBound, mark.end)].compactMap { lower, upper in
+                lower < upper ? Mark(location: lower, length: upper - lower, style: mark.style) : nil
+            }
         }
     }
 
@@ -113,47 +115,33 @@ public struct ChatListPreviewText: Equatable {
 
     @discardableResult
     private mutating func edit(_ backToFront: [(range: NSRange, text: String)], inherits: Bool = true, keeping keep: (Mark) -> Bool = { _ in true },
-                               adding style: ((Int, String) -> Style)? = nil) -> PreviewEdits? {
+                               remapping ranges: [Range<Int>] = [], adding style: ((Int, String) -> Style)? = nil) -> [Range<Int>?]? {
         guard backToFront.contains(where: { $0.range.length > 0 }) else { return nil }
-        let deletes = !inherits && backToFront.allSatisfy(\.text.isEmpty)
-        var units = Array(text.utf16)
-        guard let edits = PreviewEdits(backToFront: backToFront.map { (PreviewEdits.offsets(location: $0.range.location, length: $0.range.length), $0.text) },
-                                       in: &units) else { return nil }
+        let units = Array(text.utf16)
+        let sent = marks.map { mark in
+            let whole: Bool
+            if case .emoji = mark.style { whole = true } else { whole = false }
+            return (range: mark.location..<mark.end, keep: inherits && keep(mark), whole: whole)
+        }
+        guard let edited = PreviewEdits.edit(units, backToFront, inherits: inherits, marks: sent, ranges: ranges) else { return nil }
         var moved: [Mark] = []
-        moved.reserveCapacity(marks.count + edits.ranges.count)
-        for mark in marks {
-            let range = mark.location..<mark.end
-            let stretches = inherits && keep(mark)
-            let parts = stretches || deletes ? edits.remap(range).map { [$0] } ?? [] : edits.remaining(range)
-            if !stretches, case .emoji = mark.style, parts.map(\.count) != [mark.length] { continue }
+        moved.reserveCapacity(marks.count + edited.added.count)
+        for (mark, parts) in zip(marks, edited.marks) {
             moved += parts.map { Mark(location: $0.lowerBound, length: $0.count, style: mark.style) }
         }
-        for (range, index) in zip(edits.ranges, edits.indices).reversed() {
-            guard let style, let part = edits.remap(range) else { continue }
-            moved.append(Mark(location: part.lowerBound, length: part.count, style: style(index, edits.original(range))))
+        for (index, original, part) in edited.added {
+            guard let style, let part else { continue }
+            moved.append(Mark(location: part.lowerBound, length: part.count, style: style(index, String(decoding: units[original], as: UTF16.self))))
         }
         marks = moved
-        text = NSString(characters: units, length: units.count) as String
-        return edits
+        text = NSString(characters: edited.units, length: edited.units.count) as String
+        return edited.ranges
     }
 
     public mutating func singleLine() {
         if text.utf8.contains(0x0A) {
             text = text.replacingOccurrences(of: "\n", with: " ")
         }
-    }
-
-    mutating func removeBoldMarkers() {
-        let source = text as NSString
-        var markers: [(range: NSRange, text: String)] = []
-        var cursor = 0
-        while cursor < source.length {
-            let marker = source.range(of: "**", options: [], range: NSRange(cursor..<source.length))
-            guard marker.location != NSNotFound else { break }
-            markers.append((marker, ""))
-            cursor = marker.upperBound
-        }
-        replace(markers.reversed(), inherits: false)
     }
 
     mutating func insertIcon(_ name: String, for symbol: String) {
@@ -173,13 +161,14 @@ public struct ChatListPreviewText: Equatable {
         var spoilers = IndexSet()
         for entity in entities where ignoreSpoiler && entity.type == .Spoiler { spoilers.insert(integersIn: positive(entity.range)) }
         let shown = emojis.filter { !spoilers.intersects(integersIn: positive($0.range)) }.sorted { $0.range.lowerBound > $1.range.lowerBound }
-        let edits = edit(shown.map { (NSRange(location: $0.range.lowerBound + offset, length: $0.range.count), Self.clown) }, adding: { index, original in
+        let remapped = edit(shown.map { (NSRange(location: $0.range.lowerBound + offset, length: $0.range.count), Self.clown) },
+                            remapping: entities.map { $0.range.lowerBound + offset..<$0.range.upperBound + offset }, adding: { index, original in
             let fileId = shown[index].fileId
             return .emoji(fileId: fileId, text: original, file: associatedMedia[EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile)
         })
-        guard let edits else { return entities }
-        return entities.compactMap { entity in
-            edits.remap(entity.range.lowerBound + offset..<entity.range.upperBound + offset).map { .init(range: $0.lowerBound - offset..<$0.upperBound - offset, type: entity.type) }
+        guard let remapped else { return entities }
+        return zip(entities, remapped).compactMap { entity, range in
+            range.map { .init(range: $0.lowerBound - offset..<$0.upperBound - offset, type: entity.type) }
         }
     }
 
@@ -305,7 +294,8 @@ public func chatListPreviewText(accountPeerId: EnginePeer.Id, context: (any Acco
         return (file.isVideo && !file.isInstantVideo) || file.isGraphicFile
     }
 
-    var (messageText, justSpoiled) = pullTextComponents(from: message, mediaViewType: hasThumbnail ? .text : .emoji, album: album, notifications: notifications, innerSubject: innerSubject)
+    var (messageText, justSpoiled, entities) = pullTextComponents(from: message, mediaViewType: hasThumbnail ? .text : .emoji, album: album,
+                                                                notifications: notifications, innerSubject: innerSubject)
     if !applyUserName, !messageText.isEmpty {
         let sameText = justSpoiled == messageText
         messageText = messageText.replacingOccurrences(of: "\n", with: " ")
@@ -342,9 +332,8 @@ public func chatListPreviewText(accountPeerId: EnginePeer.Id, context: (any Acco
         }
     } else if let action = actionMedia {
         let service = serviceMessageText(message, accountPeerId: accountPeerId, context: context, isReplied: isReplied)
-        let gramTransferText = isReplied || folder ? nil : incomingGramTransferPreviewText(message, accountPeerId: accountPeerId, includeDiamond: notifications)
+        let gramTransferText = isReplied || folder ? nil : LocalizedArguments.withoutMarks { incomingGramTransferPreviewText(message, accountPeerId: accountPeerId, includeDiamond: notifications) }
         result = ChatListPreviewText(gramTransferText ?? service.0)
-        result.removeBoldMarkers()
         if !notifications, !folder, !applyUserName, result.length > 0 {
             result.mark(NSRange(location: 0, length: result.length), .service)
         }
@@ -371,7 +360,7 @@ public func chatListPreviewText(accountPeerId: EnginePeer.Id, context: (any Acco
             }
         }
     }
-    var entities = effective.shownText.entities
+    if effective !== message { entities = effective.shownText.entities }
     var hasCustomEmoji = false
     var hasStyle = false
     for entity in entities {

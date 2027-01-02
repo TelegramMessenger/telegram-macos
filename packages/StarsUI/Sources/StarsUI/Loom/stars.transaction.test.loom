@@ -294,6 +294,26 @@ test "a gift attribute is named or given as a percentage, with its color" {
     expect(rarityInk("epic") == "#af52deff")
 }
 
+test "a stalled upgrade preview gives the receipt back and only its retry can close it" {
+    scenario("previewLate")
+    set(tx: [...tx, "buttonAction": "upgrade"])
+    handle("action")
+    advance(29999)
+    handle("action")
+    expectCall("gifts.previewUpgrade", count: 1)
+    advance(1)
+    expect(!upgrading)
+    expectCall("ui.info", count: 1)
+    handle("action")
+    expectCall("gifts.previewUpgrade", count: 2)
+    advance(15000)
+    expect(upgrading)
+    expectCall("ui.done", count: 0)
+    advance(5000)
+    expect(!upgrading)
+    expectCall("ui.done", count: 1)
+}
+
 test "a preview that did not load keeps the receipt open and says so" {
     scenario("previewFailed")
     set(tx: [...tx, "buttonAction": "upgrade"])
@@ -334,4 +354,78 @@ test "a commission in a receipt has the decimal mark of the region" {
 test "the gift of a receipt plays once and rests on its last frame" {
     expect(presentation(["purpose": "starGift", "hasStarGift": true, "txId": "", "giftModel": "gift"]).giftSticker == "frames:gift:once:end=last")
     expect(presentation(["purpose": "starGift", "hasStarGift": true, "txId": ""]).giftSticker == "")
+}
+
+test "a gift whose deletion got no answer is not reported deleted and is not sent a second time" {
+    handle("deleteConfirmed")
+    advance(29999)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.done", count: 0)
+    advance(1)
+    expectCall("ui.info", args: ["Pending"], count: 1)
+    handle("deleteConfirmed")
+    expectCall("gifts.deleteReceived", count: 1)
+    expectCall("ui.info", args: ["Pending"], count: 2)
+    handle("deleteResult", args: [true])
+    expectCall("ui.done", count: 1)
+    expectCall("ui.toast", count: 1)
+}
+
+test "a conversion that got no answer is not sent a second time and reports success when it ends" {
+    handle("convertConfirmed")
+    handle("convertConfirmed")
+    expectCall("gifts.convert", count: 1)
+    expectCall("ui.done", count: 0)
+    expectCall("ui.toast", count: 0)
+    handle("convertResult", args: [true])
+    advance(30000)
+    expectCall("ui.info", args: ["Pending"], count: 1)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.toast", count: 1)
+}
+
+test "a receipt opened again while its gift is still being converted or deleted sends nothing" {
+    set(model: ["purpose": "starGift", "txId": "", "hasReference": true, "waiting": true, "date": 1, "now": 2, "gift": ["convertStars": 25]])
+    handle("change", args: ["model"])
+    handle("convertConfirmed")
+    handle("deleteConfirmed")
+    expectCall("gifts.convert", count: 0)
+    expectCall("gifts.deleteReceived", count: 0)
+    expectCall("ui.info", args: ["Pending"], count: 2)
+}
+
+test "a deletion refused while the conversion of the gift is open in another window is not reported deleted" {
+    handle("deleteConfirmed")
+    handle("deleteResult", args: [false])
+    expectCall("ui.done", count: 0)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.info", args: ["Pending"], count: 1)
+    handle("deleteConfirmed")
+    expectCall("gifts.deleteReceived", count: 2)
+    advance(30000)
+    expectCall("ui.info", args: ["Pending"], count: 2)
+}
+
+test "a conversion refused while the deletion of the gift is open in another window is not reported converted" {
+    handle("convertConfirmed")
+    handle("convertResult", args: [false])
+    expectCall("ui.done", count: 0)
+    expectCall("ui.toast", count: 0)
+    expectCall("ui.info", args: ["Pending"], count: 1)
+    handle("convertConfirmed")
+    expectCall("gifts.convert", count: 2)
+}
+
+test "a conversion that is never answered says it is pending after thirty seconds and stays unreported" {
+    handle("convertConfirmed")
+    advance(29999)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expectCall("ui.info", args: ["Pending"], count: 1)
+    advance(3600000)
+    handle("action")
+    expectCall("ui.info", args: ["Pending"], count: 2)
+    expectCall("ui.done", count: 0)
+    expectCall("ui.toast", count: 0)
+    expectCall("gifts.convert", count: 1)
 }

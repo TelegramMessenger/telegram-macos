@@ -85,7 +85,7 @@ final class CodeBlockBox {
 @available(macOS 12, *)
 extension CodeBlockBox: CanvasBlock {
     var nodeSize: Int { textLength + languageLength + 6 }
-    var textLayout: BlockLayout { layout }
+    var textLayout: BlockLayout? { layout }
     var textStart: Int { nodeStart + languageLength + 3 }
     var height: CGFloat {
         languageLineExtent + max(layout.boundingHeight, emptyLineHeight) + BlockBox.defaultVerticalInset * 2

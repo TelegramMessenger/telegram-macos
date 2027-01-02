@@ -47,7 +47,10 @@ func defaultTitle(id) {
     return l10n("PeerInfo.NotificationsDefaultSound", label == "" ? l10n("NotificationsSound.Note") : label)
 }
 
-func fileStem(name) = regexMatches(name, "[^./][^/]*\\.[^./ ]+$") ? substring(name, 0, count(name) - count(last(split(name, "."))) - 1) : name
+func fileStem(name) {
+    let stem = regexMatches(name, "[^./][^/]*\\.[^./ ]+$") ? substring(name, 0, count(name) - count(last(split(name, "."))) - 1) : name
+    return trim(stem) == "" ? name : stem
+}
 func cloudTitle(file) = (file.fileName ?? "") != "" ? fileStem(file.fileName) : file.voice ? l10n("NotificationSound.Tone.Voice") : file.fileName ?? "#"
 func title(id, file) = id == "default" ? l10n("PeerInfo.NotificationsDefault") : substring(id, 0, 6) == "cloud." ? (file == nil ? l10n("PeerInfo.NotificationsDefault") : cloudTitle(file)) : name(id)
 func toneFile(id, files) = find(files ?? [], f => f.id == id)

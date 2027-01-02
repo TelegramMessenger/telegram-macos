@@ -7,6 +7,7 @@ meta confirmLayout = "fullHeader"
 requires account
 
 import account
+import app
 import exceptions from "./notification.exceptions.loom"
 import tones from "./notification.tones.loom"
 import dates from "telegram:dates"
@@ -15,6 +16,7 @@ import ui
 import "./settings.peer-title.shared.loom"
 
 state stories = false
+state appLocale = nil from app.locale()
 state category = "privateChats"
 state focus = ""
 state settings = ["ready": false, "loaded": false, "enabled": true, "storyMute": "default", "displayPreviews": true, "hideSender": "default", "exceptions": [], "automatic": []] from notifications.category(category)
@@ -38,7 +40,7 @@ func categoryTitle(category) = ["privateChats": "NotificationSettings.PrivateCha
 
 func notifying() = stories ? settings.storyMute != "muted" : settings.enabled
 func unmatched(peers, ids) = filter(peers, p => !contains(ids, p.id))
-func explicitExceptions() = exceptions.orderedExceptions(settings.exceptions, settings.category ?? (stories ? "stories" : "privateChats"))
+func explicitExceptions() = exceptions.orderedExceptions(settings.exceptions, settings.category ?? (stories ? "stories" : "privateChats"), appLocale.language)
 func exceptionIds() = map(explicitExceptions(), "id")
 func unavailable() = exceptionIds() + (me == nil ? [] : [me.id])
 func suggestedPeers() = slice(settings.automatic ?? [], 0, 5)
@@ -78,17 +80,21 @@ func muteItems() = [
     ["title": l10n("ChatList.Mute.Until"), "id": "muteUntil", "icon": "menu_schedule_message"],
     ["title": l10n("ChatList.Mute.Forever"), "id": "muteForever", "icon": "menu_mute"]
 ]
+func storyAlertsOn(e) = e.automatic || e.storyMute == "unmuted" || (e.storyMute == "default" &&
+    (settings.storyMute == "unmuted" || (settings.storyMute == "default" && suggested(e.id))))
 func storyItems(e) = [
-    ["title": l10n("NotificationSettings.Exceptions.AlwaysOn"), "id": "storyOn", "icon": e.storyMute == "unmuted" || e.automatic || (e.storyMute == "default" && settings.storyMute == "default" && suggested(e.id)) ? "menu_check_selected" : "menu_unmuted"],
-    ["title": l10n("NotificationSettings.Exceptions.AlwaysOff"), "id": "storyOff", "icon": e.storyMute == "muted" ? "menu_check_selected" : "menu_mute"],
+    ["title": l10n("NotificationSettings.Exceptions.AlwaysOn"), "id": "storyOn", "icon": storyAlertsOn(e) ? "menu_check_selected" : "menu_unmuted"],
+    ["title": l10n("NotificationSettings.Exceptions.AlwaysOff"), "id": "storyOff", "icon": storyAlertsOn(e) ? "menu_mute" : "menu_check_selected"],
     ["title": menuHidesContent ? l10n("NotificationSettings.Exceptions.HideName") : l10n("NotificationSettings.Exceptions.ShowName"), "id": "sender", "icon": "menu_eye"]
 ]
-func messageItems(e) = [mutedNow(e) ? ["title": l10n("ChatList.Context.Unmute"), "id": "unmute", "icon": "menu_unmuted"] : ["title": l10n("ChatList.Context.Mute"), "icon": "menu_mute", "items": muteItems()], ["title": menuHidesContent ? l10n("NotificationSettings.Exceptions.HidePreview") : l10n("NotificationSettings.Exceptions.ShowPreview"), "id": "previews", "icon": "menu_eye"]]
+func messageAlertsOn(e) = e.mute == "default" ? settings.enabled : !mutedNow(e)
+func messageItems(e) = [!messageAlertsOn(e) ? ["title": l10n("ChatList.Context.Unmute"), "id": "unmute", "icon": "menu_unmuted"] : ["title": l10n("ChatList.Context.Mute"), "icon": "menu_mute", "items": muteItems()], ["title": menuHidesContent ? l10n("NotificationSettings.Exceptions.HidePreview") : l10n("NotificationSettings.Exceptions.ShowPreview"), "id": "previews", "icon": "menu_eye"]]
 func exceptionMenu(e) = (stories ? storyItems(e) : messageItems(e)) + [["title": l10n("NotificationSettings.Category.Sound"), "id": "sound", "icon": "menu_music"]] + (e.automatic ? [] : [["separator": true], ["title": l10n("NotificationSettings.Exceptions.Remove"), "id": "remove", "destructive": true, "icon": "menu_delete"]])
 
 on change(name) {
     if name == "settings" {
         if settings.category != nil { barTitle = categoryTitle(settings.category) }
+        if (settings.tone ?? "none") != "none" { previousTone = settings.tone }
         lastExpiry = 0
         emit("scheduleExpiry")
     }

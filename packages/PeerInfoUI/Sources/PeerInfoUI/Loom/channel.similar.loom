@@ -1,6 +1,6 @@
 title "PeerMedia.SimilarChannels"
 requires account, peerId
-meta host = "PeerInfoUI.RecommendationPage"
+meta host = "PeerInfoUI.RelatedPeersPage"
 meta analyticsPeer = "peerId"
 meta analytics = "peer_info.media.similar_channels"
 meta background = "clear"

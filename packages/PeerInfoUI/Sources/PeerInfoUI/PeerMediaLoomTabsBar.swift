@@ -1,6 +1,7 @@
 import Foundation
 import PlatformServices
 import TelegramCore
+import TelegramLinks
 import TelegramTheme
 import InputDataUI
 import LoomCore
@@ -11,7 +12,6 @@ import PeerInfoRules
 
 final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
     static let source = LoomScreenSource.bundled(id: "peerinfo.media.tabs", bundle: .module)
-    private static let horizontalInset: CGFloat = 30
     static let contentTabsInset: CGFloat = 12
     static let tabsHeight: CGFloat = 40
     static var contentCornerRadius: CGFloat { CGFloat(LoomSkinHost.tokens["profileCardRadius"] ?? 20) }
@@ -34,9 +34,8 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
     var titles: [String] { facts.titles }
     var directoryHeader: CGFloat?
     var searching = false
-    private let isProfileIntended: Bool
-    var drawsOutsideBar: Bool { isProfileIntended }
-    private weak var sectionsContainer: LoomView?
+    let drawsOutsideBar: Bool
+    private weak var sectionsContainer: (any LoomPageView)?
     private var appliedPosition: CGFloat?
 
     var attachedPageViews: [LoomHost] { sectionsContainer?.childHosts.filter { !$0.isHidden } ?? [] }
@@ -54,22 +53,20 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
 
     func setAccountCounts(_ counts: Value) { facts.accountCounts = counts; publish() }
     var contentHeight: CGFloat? {
-        guard facts.inContent else { return nil }
         if let directoryHeader { return directoryHeader + (searching ? Self.tabsHeight + 2 * Self.contentTabsInset : 0) }
         if facts.accountCounts != .null { return 100 }
         return showsTabs ? Self.contentTabsInset * 2 + Self.tabsHeight : 0
     }
 
     var searchBandStyle: LoomSearchBandStyle? {
-        guard facts.inContent, showsTabs else { return nil }
+        guard showsTabs else { return nil }
         let ink = profileAppearance?.mediaInk
         return LoomSearchBandStyle(background: profileAppearance?.fill, text: ink?.text, ink: ink?.accent)
     }
 
-    init(account: Account? = nil, inContent: Bool = false, isProfileIntended: Bool = false) {
+    init(account: Account? = nil, isProfileIntended: Bool) {
         showsTabs = account != nil
-        self.isProfileIntended = isProfileIntended
-        facts.inContent = inContent
+        drawsOutsideBar = isProfileIntended
         tabs = ValuePromise(facts.value, ignoreRepeated: true)
         images = PeerMediaTabsImages(account: account)
     }
@@ -99,15 +96,15 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
         set(selected: selected, animated: false)
     }
 
-    func set(gifts: [PeerMediaTabsGift], at index: Int?) {
+    func set(gifts: [PeerMediaTabsGift]) {
         images.files = Dictionary(gifts.map { ($0.file.fileId.id, $0.file) }, uniquingKeysWith: { first, _ in first })
         facts.gifts = gifts.map { .init(id: $0.id, file: $0.file.fileId.id) }
-        facts.giftTab = index
         publish()
     }
 
-    func set(mainIds: [Int32?], own: Bool, canEdit: Bool) {
-        facts.mainIds = mainIds
+    func set(tabs: [PeerMediaCollectionMode], own: Bool, canEdit: Bool) {
+        facts.mainIds = tabs.map { $0.profileTab == nil ? nil : $0.rawValue }
+        facts.giftTab = drawsOutsideBar ? tabs.firstIndex(of: .gifts) : nil
         facts.own = own
         facts.canEdit = canEdit
         publish()
@@ -137,10 +134,10 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
 
     func barScrollWheel(_ event: PlatformInputEvent) -> Bool { scrollPage?(event) == true }
 
-    private func blockWidth(_ width: CGFloat) -> CGFloat { directoryHeader != nil ? width : isProfileIntended ? PeerInfoCardAppearance.cardWidth(for: width) : max(0, min(600, width - 40)) }
+    private func blockWidth(_ width: CGFloat) -> CGFloat { directoryHeader != nil ? width : drawsOutsideBar ? PeerInfoCardAppearance.cardWidth(for: width) : max(0, min(600, width - 40)) }
 
     func searchBandFrame(_ strip: NSRect) -> NSRect? {
-        guard facts.inContent, showsTabs else { return nil }
+        guard showsTabs else { return nil }
         let block = contentFrame(strip)
         return NSRect(x: block.minX, y: strip.minY + (directoryHeader ?? 0) + Self.contentTabsInset, width: block.width, height: Self.tabsHeight)
     }
@@ -151,7 +148,7 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
         return NSRect(x: frame.minX + floorToScreenPixels(host?.view.backingScaleFactor ?? System.backingScale, (frame.width - width) / 2), y: top, width: width, height: max(0, frame.maxY - top))
     }
 
-    func attach(sections container: LoomView?) {
+    func attach(sections container: (any LoomPageView)?) {
         sectionsContainer = container
         guard let container else { return updateHeaderEdge() }
         container.hostHitTest = { [weak self] point, resolve in self?.isHeaderPinned == false && point.y < 0 ? nil : resolve() }
@@ -166,7 +163,7 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
     private func updateHeaderEdge() {
         let frame = host?.view.frame ?? .zero
         var shown = Value.null
-        if isProfileIntended, sectionsContainer != nil, let headerOverflow {
+        if drawsOutsideBar, sectionsContainer != nil, let headerOverflow {
             let page = contentFrame(frame)
             shown = .record(["x": .double(page.minX - frame.minX), "width": .double(page.width), "tabsY": .double(frame.minY),
                              "overflow": .double(headerOverflow), "pinned": .bool(isHeaderPinned), "blur": .bool(Platform.current.glass.blurEnabled)])
@@ -179,7 +176,7 @@ final class PeerMediaLoomTabsBar: LoomSectionsBarContent {
     func barDidLayout(_ frame: NSRect) {
         updateHeaderEdge()
         guard showsTabs else { return }
-        let maxWidth = facts.inContent ? blockWidth(frame.width) : max(0, frame.width - Self.horizontalInset * 2)
+        let maxWidth = blockWidth(frame.width)
         if facts.maxWidth != maxWidth {
             facts.maxWidth = maxWidth
             publish()

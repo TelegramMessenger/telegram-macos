@@ -53,35 +53,20 @@ extension NSAttributedString {
         #endif
     }
 
-    static func initialize(string:String?, color:PlatformColor? = nil, font:LoomFont? = .normal(.text)) -> NSAttributedString {
-        guard let string, !string.isEmpty else {
-            return NSAttributedString(string: "")
-        }
-        if color == nil, font == nil {
-            return NSAttributedString(string: string)
-        }
-        let attr = NSMutableAttributedString(string: string)
-        let range = NSRange(location: 0, length: attr.length)
-        if let color {
-            attr.addAttribute(.foregroundColor, value: color.textValue, range: range)
-        }
-        if let font {
-            attr.addAttribute(.font, value: font, range: range)
-        }
-        return attr.copy() as! NSAttributedString
+    static func initialize(string: String, color: PlatformColor, font: LoomFont) -> NSAttributedString {
+        NSAttributedString(string: string, attributes: [.foregroundColor: color.textValue, .font: font])
     }
 }
 
 extension ChatLoomFoldedText {
     init(string: NSAttributedString, revealed: Set<Int>, interactions: TextViewInteractions, strokeLinks: Bool,
-         spoilerColor: PlatformColor?, mayItems: Bool, selectText: PlatformColor, width: CGFloat,
-         identifiesBlocks: Bool = true, thinking: Bool = false) {
+         spoilerColor: PlatformColor?, mayItems: Bool, selectText: PlatformColor, width: CGFloat) {
         let ranges = string.quoteSplitRanges
         let paragraphs = ranges.enumerated().map { index, range in
             Paragraph(reference: string.attributedSubstring(from: range), index: index, width: width, revealed: revealed.contains(index))
         }
         self.init(paragraphs: paragraphs, ranges: ranges, interactions: interactions, strokeLinks: strokeLinks, spoilerColor: spoilerColor,
-                  mayItems: mayItems, selectText: selectText, identifiesBlocks: identifiesBlocks, thinking: thinking)
+                  mayItems: mayItems, selectText: selectText, identifiesBlocks: true, thinking: false)
     }
 }
 
@@ -95,7 +80,7 @@ extension ChatLoomFoldedText.Paragraph {
                 measurementWidth = max(measurementWidth, quote.space * 2 + 21)
             }
         }
-        let layout = TelegramTextLayout(string, width: measurementWidth, value: ChatAttributedTextValue(string))
+        let layout = TelegramTextLayout(string, width: measurementWidth)
         self.init(layout, marks: .init(reference: string), index: index, lastQuote: lastQuote.map { ($0.collapsable, $0.space * 2 + 20) }, revealed: revealed)
     }
 }
@@ -124,10 +109,6 @@ extension ChatLoomDrawnHostText.BlockMarks {
         }
         self.init(hasSpoiler: hasSpoiler, emojis: emojis, quotes: quotes)
     }
-}
-
-extension ChatCompactCaption.Text {
-    var attributed: NSAttributedString { spans.selectionText ?? NSAttributedString(string: "") }
 }
 
 extension ChatCompactTextItem {
@@ -165,8 +146,7 @@ extension TelegramTextLayout {
     }
 
     convenience init(_ string: NSAttributedString, width: CGFloat = .greatestFiniteMagnitude, lineLimit: Int = 0, alignment: LoomTextAlignment = .leading,
-                     cutouts: Cutouts = .init(), lineSpacing: CGFloat? = nil,
-                     truncationColor: PlatformColor? = nil, isBigEmoji: Bool = false, centersOnlyFirstLine: Bool = false, value: ChatTextValue? = nil) {
+                     cutouts: Cutouts = .init(), isBigEmoji: Bool = false) {
         let label = LoomCoreTextBackend.Label(input: string)
         let marks = ReferenceMarks(string)
         let blocks: [TextSystem.AttributedParagraphBlock] = marks.quotes.map { range, quote in
@@ -176,8 +156,7 @@ extension TelegramTextLayout {
         let paragraph = TextSystem.AttributedParagraph(label, blocks: blocks, embeddedRanges: marks.embedded.map(\.range),
                                                        underlineRanges: marks.underline, undecoratedRanges: marks.undecorated)
         self.init(label, paragraph: paragraph, embedded: marks.embedded.map(\.value), width: width, lineLimit: lineLimit, alignment: alignment,
-                  cutouts: cutouts, lineSpacing: lineSpacing, truncationColor: truncationColor,
-                  isBigEmoji: isBigEmoji, centersOnlyFirstLine: centersOnlyFirstLine, value: value ?? ChatAttributedTextValue(string)) { block in
+                  cutouts: cutouts, isBigEmoji: isBigEmoji, value: ChatAttributedTextValue(string)) { block in
             let data = marks.quotes[block.index].data
             return Quote(frame: block.frame, range: block.firstLine, colors: data.colors, isCode: data.isCode, header: data.header)
         }

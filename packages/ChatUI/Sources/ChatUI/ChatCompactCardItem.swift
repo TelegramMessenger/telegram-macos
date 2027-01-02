@@ -133,7 +133,7 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
               
               message.timestamp != scheduleWhenOnlineTimestamp || scheduled, message.media.count == 1,
               message.groupingKey == nil, message.activeEphemeralReplacementMessage == nil, message.scheduleRepeatPeriod == nil || scheduled,
-              message.pendingProcessingAttribute == nil, message.htmlBubbleState == nil else { return false }
+              message.pendingProcessingAttribute == nil else { return false }
         let additional = data.additionData
         guard additional.highlightFoundText == nil || isContact || interaction.isLogInteraction,
               additional.eventLog == nil || interaction.isLogInteraction,
@@ -642,11 +642,17 @@ final class ChatCompactCardItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         case let .todo(todo):
             let width = min(blockWidth, ChatCompactTodoCard.maxWidth)
             guard let measured = width == todo.width ? todo : ChatCompactTodoCard.make(todo.source, blockWidth: blockWidth) else { return nil }
-            return ChatCompactCardGeometry.todo(measured, rowWidth: rowWidth, isIncoming: isIncoming, chrome: insets, right: right, reply: compactReply, reactions: reactionsLayout).map { (.todo(measured), $0, author) }
+            let geometry = ChatCompactCardGeometry(rowWidth: rowWidth, isIncoming: isIncoming, chrome: insets, content: measured.contentSize,
+                                                   right: right, captionHeight: 0, reply: compactReply, reactions: reactionsLayout,
+                                                   forceRightLine: measured.forceRightLine)
+            return (.todo(measured), geometry, author)
         case let .poll(poll):
             let width = min(blockWidth, ChatCompactPollCard.maxWidth)
             guard let measured = width == poll.width ? poll : ChatCompactPollCard.make(poll.source, blockWidth: blockWidth) else { return nil }
-            return ChatCompactCardGeometry.poll(measured, rowWidth: rowWidth, isIncoming: isIncoming, chrome: insets, right: right, reply: compactReply, reactions: reactionsLayout).map { (.poll(measured), $0, author) }
+            let geometry = ChatCompactCardGeometry(rowWidth: rowWidth, isIncoming: isIncoming, chrome: insets, content: measured.contentSize,
+                                                   right: right, captionHeight: 0, reply: compactReply, reactions: reactionsLayout,
+                                                   forceRightLine: measured.forceRightLine)
+            return (.poll(measured), geometry, author)
         case let .invoice(invoice):
             guard let measured = blockWidth == invoice.width ? invoice : ChatCompactInvoiceCard.make(invoice.source, blockWidth: blockWidth, corners: invoice.corners) else {
                 return nil

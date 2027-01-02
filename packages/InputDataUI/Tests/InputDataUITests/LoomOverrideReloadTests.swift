@@ -64,7 +64,7 @@ final class LoomOverrideReloadTests: XCTestCase {
         first.set(slot, .string("kept"))
         try writeOverride("second")
         wait { first.document.title == "second" && second.document.title == "second" }
-        XCTAssertTrue(first.loomView == nil && first.platformView === opened && opened.superview === first.view, "an open direct page takes the changed document")
+        XCTAssertTrue(first.application?.page != nil && first.platformView === opened && opened.superview === first.view, "an open direct page takes the changed document")
         XCTAssertEqual(opened.pageDocument?.title, "second")
         XCTAssertEqual(first.slotValue(slot), .string("kept"))
         XCTAssertEqual([first, second].map(\.document.title), ["second", "second"], "a loaded screen outside any navigation and one whose view never loaded both reload")

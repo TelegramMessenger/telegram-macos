@@ -88,9 +88,8 @@ public final class LoomPopoverHandle {
         observations = [region.view.observeHostWindow { [weak self] current in
             if current !== self?.window { self?.close(animated: false) }
         }, NotificationCenter.default.observe([PlatformApplicationEvent.windowDidResize, .windowWillClose].map(Platform.current.application.notification), object: window) { [weak self] in self?.close(animated: false) }]
-        if let view = region.view as? LoomView {
-            let token = view.addScrollObserver(strips: true) { [weak self] _ in if self?.isShown == true { self?.place() } }
-            observations.append(PlatformBlockObservation { [weak view] in view?.removeScrollObserver(token) })
+        if let view = region.view as? any LoomPageView {
+            observations.append(PlatformBlockObservation(view.followScrolls { [weak self] in if self?.isShown == true { self?.place() } }))
         } else if let stop = LoomScreenController.owner(of: region.view)?.observePageScroll({ [weak self] in if self?.isShown == true { self?.place() } }) {
             observations.append(PlatformBlockObservation(stop))
         }
@@ -141,7 +140,7 @@ public final class LoomPopoverHandle {
                 if !self.holdsPointer() {
                     defer { self.close() }
 #if !os(macOS) || LOOM_PORTABLE
-                    if event == .mouseDown { self.swallowRestOfPress(input) }
+                    if event == .mouseDown, let press = input.loomEvent { LoomMenuPresenter.consumeOutsidePress(press) }
                     if event != .scroll { return .invoked }
 #endif
                     return .invokeNext
@@ -151,25 +150,6 @@ public final class LoomPopoverHandle {
         }
         if !isStatic { window.set(.mouseMoved, with: self, priority: .high) { [weak self] _ in self?.followPointer(); return .invokeNext } }
     }
-
-#if !os(macOS) || LOOM_PORTABLE
-    private static var swallowPress: LoomEventMonitor? { didSet { oldValue?.cancel() } }
-
-    private func swallowRestOfPress(_ event: PlatformInputEvent) {
-        Self.swallowPress = nil
-        guard let began = event.loomEvent else { return }
-        let kinds: [LoomEventKind: [LoomEventKind]] = [.primaryDown: [.primaryDown, .primaryDragged, .primaryUp], .secondaryDown: [.secondaryDown, .secondaryDragged, .secondaryUp],
-                                                      .otherDown: [.otherDown, .otherDragged, .otherUp]]
-        guard let own = kinds[began.eventKind] else { return }
-        let monitor = LoomPortableInput.shared.monitor(Set(kinds.values.joined())) { next in
-            let same = own.contains(next.eventKind)
-            let drag = [.primaryDragged, .secondaryDragged, .otherDragged].contains(next.eventKind)
-            if same && !drag { Self.swallowPress = nil }
-            return same && (drag || [.primaryUp, .secondaryUp, .otherUp].contains(next.eventKind))
-        }
-        Self.swallowPress = monitor
-    }
-#endif
 
     private func followPointer() {
         let busy = Platform.current.input.pressedMouseButtons & 1 != 0 || LoomMenuPresenter.isShown

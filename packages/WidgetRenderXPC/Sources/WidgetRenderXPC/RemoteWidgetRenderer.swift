@@ -661,16 +661,18 @@ struct RendererInbound {
     }
 
     static func cost(of json: String) -> Int {
+        json.utf8.count * 4 + structuralNodes(of: json) * 64
+    }
+
+    static func structuralNodes(of json: String) -> Int {
         var nodes = 0
         for byte in json.utf8 where byte == UInt8(ascii: "[") || byte == UInt8(ascii: "{") || byte == UInt8(ascii: ",") {
             nodes += 1
         }
-        return json.utf8.count * 4 + nodes * 64
+        return nodes
     }
 
-    var isHostQueryAnswer: Bool {
-        return type == "result" && (qid ?? 0) < 0
-    }
+    var isHostQueryAnswer: Bool { type == "result" && (qid ?? 0) < 0 }
 
     var untrusted: RendererInbound? {
         var object = self.object
@@ -684,22 +686,20 @@ final class Receiver: WidgetRenderClientXPC {
     weak var channel: IsolatedChannel?
 
     private var orphaned: Bool {
-        guard owner == nil else {
-            return false
-        }
+        guard owner == nil else { return false }
         channel?.close()
         return true
     }
+
     let budget = WidgetMainBudget()
     private let lock = NSLock()
     private var reportedOverload = false
     private var pendingFrame: (number: Int, slot: Int, width: Double, height: Double, top: Double, sizes: Int, generation: Int)?
     private var surfaceGeneration: [Int: Int] = [:]
     private var pendingSurfaces: Data?
-    private var pendingDiags = 0
     static let maxPendingDiags = 32
     static let maxDiagsPerSecond = 50
-    private var diagRate = WidgetInboundRate(maxMessages: Receiver.maxDiagsPerSecond)
+    private var diagGate = WidgetDiagGate()
     static let smallBlock = 256
 
     private func onMain(_ size: Int = Receiver.smallBlock, after delay: TimeInterval = 0, _ body: @escaping (RemoteWidgetRenderer) -> Void) {
@@ -710,13 +710,11 @@ final class Receiver: WidgetRenderClientXPC {
         let block: () -> Void = { [weak self] in
             let started = MainTimeMeter.threadCPUTime()
             let owner = self?.owner
-            if let owner = owner {
+            if let owner {
                 body(owner)
             }
             self?.budget.give(size)
-            if let meter = owner?.mainMeter {
-                meter.record(MainTimeMeter.threadCPUTime() - started, now: ProcessInfo.processInfo.systemUptime)
-            }
+            owner?.mainMeter?.record(MainTimeMeter.threadCPUTime() - started, now: ProcessInfo.processInfo.systemUptime)
         }
         if delay > 0 {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: block)
@@ -732,9 +730,7 @@ final class Receiver: WidgetRenderClientXPC {
     private var lastVisual: CFTimeInterval = 0
 
     private func claimVisual() -> Bool {
-        guard !visualScheduled else {
-            return false
-        }
+        guard !visualScheduled else { return false }
         visualScheduled = true
         return true
     }
@@ -745,9 +741,7 @@ final class Receiver: WidgetRenderClientXPC {
         lock.unlock()
         let delay = max(0, last + 1 / Receiver.maxFrameRate - ProcessInfo.processInfo.systemUptime)
         onMain(after: delay) { [weak self] owner in
-            guard let self = self else {
-                return
-            }
+            guard let self else { return }
             self.lock.lock()
             let reset = self.pendingReset
             let surfaces = self.pendingSurfacesBySlot
@@ -766,7 +760,7 @@ final class Receiver: WidgetRenderClientXPC {
             for (slot, pending) in surfaces.sorted(by: { $0.key < $1.key }) {
                 owner.received(allocation: pending.allocation, slot: slot)
             }
-            if let frame = frame, (surfaces[frame.slot]?.generation ?? frame.generation) <= frame.generation {
+            if let frame, (surfaces[frame.slot]?.generation ?? frame.generation) <= frame.generation {
                 owner.received(frame: frame.number, slot: frame.slot, width: frame.width, height: frame.height, top: frame.top, sizes: frame.sizes)
             }
         }
@@ -776,10 +770,7 @@ final class Receiver: WidgetRenderClientXPC {
 
     final class Payload {
         var message: RendererInbound?
-
-        init(_ message: RendererInbound) {
-            self.message = message
-        }
+        init(_ message: RendererInbound) { self.message = message }
     }
 
     private func overload() {
@@ -787,9 +778,7 @@ final class Receiver: WidgetRenderClientXPC {
         let first = !reportedOverload
         reportedOverload = true
         lock.unlock()
-        guard first else {
-            return
-        }
+        guard first else { return }
         DispatchQueue.main.async { [weak self] in
             self?.owner?.overloaded("the widget render service sent more than the app takes at once")
         }
@@ -797,7 +786,6 @@ final class Receiver: WidgetRenderClientXPC {
 
     private var rate = WidgetInboundRate()
     private let rateLock = NSLock()
-    static let maxEventBytes = 64 << 10
 
     private func admitRate(_ size: Int) -> Bool {
         rateLock.lock()
@@ -823,8 +811,7 @@ final class Receiver: WidgetRenderClientXPC {
               let value = try? LoomAssetValuePayload.decode(payload, limits: limits) else { return }
         var nodes = 0
         let minimumSourceBytes = Receiver.minimumSourceBytes(value, nodes: &nodes)
-        let cost = max(sourceBytes, payload.count) * 4 + nodes * 64
-        guard sourceBytes >= minimumSourceBytes, cost <= WidgetMainBudget.maxBytes,
+        guard let cost = WidgetInboundAdmission.messageCost(sourceBytes: sourceBytes, payloadBytes: payload.count, nodes: nodes, minimumSourceBytes: minimumSourceBytes),
               let object = value.foundationObject as? [String: Any] else { return }
         enqueue(RendererInbound(json: nil, object: object), size: sourceBytes, cost: cost)
     }
@@ -844,37 +831,15 @@ final class Receiver: WidgetRenderClientXPC {
     }
 
     func message(_ json: String) {
-        guard !orphaned else {
-            return
-        }
         let size = json.utf8.count
-        guard size <= WidgetRenderXPCInterface.maxMessageBytes, !budget.isTripped, admitRate(size) else {
-            return
-        }
-        let cost = RendererInbound.cost(of: json)
-        guard cost <= WidgetMainBudget.maxBytes, let message = RendererInbound(json: json) else {
-            return
-        }
+        guard !orphaned, size <= WidgetRenderXPCInterface.maxMessageBytes, !budget.isTripped, admitRate(size),
+              let cost = WidgetInboundAdmission.messageCost(sourceBytes: size, payloadBytes: 0, nodes: RendererInbound.structuralNodes(of: json), minimumSourceBytes: 1),
+              let message = RendererInbound(json: json) else { return }
         enqueue(message, size: size, cost: cost)
     }
 
     private func enqueue(_ message: RendererInbound, size: Int, cost: Int) {
-        switch message.type {
-        case "event" where message.eventType == "input":
-            guard size <= RemoteWidgetRenderer.maxPlainMessageBytes else {
-                return
-            }
-        case "event", "resize", "gesture", "size":
-            guard size <= Receiver.maxEventBytes else {
-                return
-            }
-        case "result":
-            break
-        default:
-            guard size <= RemoteWidgetRenderer.maxPlainMessageBytes else {
-                return
-            }
-        }
+        guard WidgetInboundAdmission.allowsMessage(type: message.type, eventType: message.eventType, size: size) else { return }
         let payload = Payload(message)
         onMain(cost) { owner in
             if let message = payload.message {
@@ -887,22 +852,16 @@ final class Receiver: WidgetRenderClientXPC {
     }
 
     func diag(_ kind: String, detail: String) {
-        guard !orphaned else {
-            return
-        }
+        guard !orphaned else { return }
         lock.lock()
-        let allowed = diagRate.allows(0, now: ProcessInfo.processInfo.systemUptime)
-        guard allowed, pendingDiags < Receiver.maxPendingDiags else {
-            lock.unlock()
-            return
-        }
-        pendingDiags += 1
+        let allowed = diagGate.admit(now: ProcessInfo.processInfo.systemUptime)
         lock.unlock()
+        guard allowed else { return }
         let kind = WidgetRenderLimits.boundedText(kind, bytes: 128)
         let detail = WidgetRenderLimits.boundedText(detail, bytes: 4096)
         onMain(Receiver.smallBlock + kind.utf8.count + detail.utf8.count) { [weak self] owner in
             self?.lock.lock()
-            self?.pendingDiags -= 1
+            self?.diagGate.finish()
             self?.lock.unlock()
             owner.received(diag: kind, detail: detail)
         }
@@ -920,9 +879,7 @@ final class Receiver: WidgetRenderClientXPC {
     }
 
     private func enqueueVisual(_ body: () -> Void) {
-        guard !orphaned else {
-            return
-        }
+        guard !orphaned else { return }
         lock.lock()
         guard owner != nil else {
             lock.unlock()
@@ -945,9 +902,7 @@ final class Receiver: WidgetRenderClientXPC {
     }
 
     func surface(_ slot: Int, surface: PlatformFrameSurface) {
-        guard WidgetRenderLimits.accepts(slot: slot), !orphaned else {
-            return
-        }
+        guard WidgetRenderLimits.accepts(slot: slot), !orphaned else { return }
         guard let allocation = WidgetSurfaceAllocation(surface, received: true) else {
             overload()
             return
@@ -969,9 +924,7 @@ final class Receiver: WidgetRenderClientXPC {
     private var pendingState: Data?
 
     private func enqueueLatest<T>(_ data: Data, maxBytes: Int, into slot: ReferenceWritableKeyPath<Receiver, Data?>, decode: @escaping (Data) -> T?, apply: @escaping (RemoteWidgetRenderer, T) -> Void) {
-        guard !orphaned, !budget.isTripped, admitRate(data.count), data.count <= maxBytes else {
-            return
-        }
+        guard !orphaned, !budget.isTripped, admitRate(data.count), data.count <= maxBytes else { return }
         lock.lock()
         guard owner != nil else {
             lock.unlock()
@@ -980,20 +933,14 @@ final class Receiver: WidgetRenderClientXPC {
         let idle = self[keyPath: slot] == nil
         self[keyPath: slot] = data
         lock.unlock()
-        guard idle else {
-            return
-        }
+        guard idle else { return }
         decodeQueue.async { [weak self] in
-            guard let self = self else {
-                return
-            }
+            guard let self else { return }
             self.lock.lock()
             let latest = self[keyPath: slot]
             self[keyPath: slot] = nil
             self.lock.unlock()
-            guard let latest = latest, let decoded = decode(latest) else {
-                return
-            }
+            guard let latest, let decoded = decode(latest) else { return }
             self.onMain { apply($0, decoded) }
         }
     }
@@ -1011,19 +958,15 @@ final class Receiver: WidgetRenderClientXPC {
     }
 
     func died(_ reason: String) {
-        guard !orphaned else {
-            return
-        }
+        guard !orphaned else { return }
         onMain { $0.received(death: reason) }
     }
 
     static let maxMenuBytes = 256 << 10
 
     func menu(_ data: Data, reply: @escaping (Int) -> Void) {
-        guard !orphaned else {
-            return reply(-1)
-        }
-        guard data.count <= Receiver.maxMenuBytes, !budget.isTripped, admitRate(data.count), let menu = WidgetRenderXPCInterface.decodeReply(WidgetRemoteMenu.self, from: data) else {
+        guard !orphaned, data.count <= Receiver.maxMenuBytes, !budget.isTripped, admitRate(data.count),
+              let menu = WidgetRenderXPCInterface.decodeReply(WidgetRemoteMenu.self, from: data) else {
             return reply(-1)
         }
         let cost = Receiver.smallBlock + data.count
@@ -1033,9 +976,7 @@ final class Receiver: WidgetRenderClientXPC {
         }
         DispatchQueue.main.async { [weak self] in
             defer { self?.budget.give(cost) }
-            guard let owner = self?.owner else {
-                return reply(-1)
-            }
+            guard let owner = self?.owner else { return reply(-1) }
             if let meter = owner.mainMeter {
                 meter.measure { owner.received(menu: menu, reply: reply) }
             } else {

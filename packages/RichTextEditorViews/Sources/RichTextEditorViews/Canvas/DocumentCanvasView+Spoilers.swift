@@ -76,13 +76,15 @@ extension DocumentCanvasSession {
 
     func syncSpoilers() {
         guard documentHasSpoilers || hasHiddenSpoilers else { return }
-        var concealed: [(layout: BlockLayout, ref: TextNodeRef, origin: CGPoint, runs: [(range: NSRange, rects: [CGRect])])] = []
+        var concealed: [(layout: BlockLayout, ref: TextNodeRef, origin: CGPoint, runs: [BlockLayout.CachedSpoilerRun])] = []
         var ranges: [SpoilerRange] = []
         root.forEachVisibleTextLayout { layout, start, ref, origin in
             guard layout.hasSpoilers || layout.hasSpoilerHidden else { return }
-            let runs = layout.spoilerRuns().map { ($0.range, $0.rects) }
+            let runs = layout.spoilerRuns()
             concealed.append((layout, ref, origin, runs))
-            ranges += runs.map { SpoilerRange(start: start + $0.0.location, end: start + NSMaxRange($0.0)) }
+            for run in runs {
+                ranges.append(SpoilerRange(start: start + run.range.location, end: start + NSMaxRange(run.range)))
+            }
         }
         let coverage: SpoilerCoverage? = RichEditorLoom.evaluate("rich.editor.spoiler-coverage", "cover",
                                                                  [ranges, anchor, head, documentSize], output: "coverage")

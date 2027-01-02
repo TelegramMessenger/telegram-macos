@@ -193,6 +193,29 @@ test "birthday gifts keep catalog order within groups and resale ignores gift re
     expect(tabs() == ["all"] && count(catalogGifts("all")) == 1 && catalogGifts("all")[0].key == "b")
 }
 
+test "a changed transfer price needs a new confirmation for the same collectible" {
+    set(catalog: ["peerId": "42", "peerName": "Alice", "collectibles": [["key": "mine", "cost": 0, "title": "Cap", "number": 7, "unique": ["sticker": "sticker:1"]]]], starFunds: ["available": true, "balance": 100])
+    handle("gift", args: ["mine"])
+    set(catalog: [...catalog, "collectibles": [[...catalog.collectibles[0], "cost": 45]]])
+    handle("transferConfirmed", args: [true])
+    handle("transferConfirmed", args: [true])
+    expectCall("gifts.transfer", count: 0)
+    expectCall("ui.done", count: 0)
+    handle("gift", args: ["mine"])
+    expectCall("ui.modal", count: 2)
+    handle("transferConfirmed", args: [true])
+    expectCall("gifts.transfer", args: ["mine"], count: 1)
+}
+
+test "a collectible that left the inventory does not close the gift picker" {
+    set(catalog: ["peerId": "42", "peerName": "Alice", "collectibles": [["key": "mine", "cost": 0, "title": "Cap", "number": 7, "unique": ["sticker": "sticker:1"]]]])
+    handle("gift", args: ["mine"])
+    set(catalog: [...catalog, "collectibles": []])
+    handle("transferConfirmed", args: [true])
+    expectCall("gifts.transfer", count: 0)
+    expect(!closing && pendingTransfer == "")
+}
+
 test "a transfer requires a positive response for the selected collectible" {
     set(catalog: ["peerId": "42", "peerName": "Alice", "collectibles": [["key": "mine", "cost": 0, "title": "Cap", "number": 7, "unique": ["sticker": "sticker:1"]]]])
     handle("gift", args: ["mine"])
@@ -258,6 +281,23 @@ test "the text under Send a Gift wraps before the edges of the window" {
     expect(element("stars-heading").frame.height > 60)
 }
 
+test "a late upgrade preview cannot open or end the next auction check" {
+    scenario("slowAttributes")
+    set(activeGift: "gold", pendingAuction: "gold", auction: ["giftId": 25, "hasVariants": true], selfGift: true)
+    handle("auctionConfirmed", args: [true])
+    advance(29999)
+    expect(checking == "gold")
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(checking == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("auctionContinue", args: ["gold"])
+    expectCall("gifts.prepareUpgrade", count: 2)
+    advance(15000)
+    expect(checking == "gold")
+    expectCall("navigate.giftItem", count: 0)
+}
+
 test "an auction gift that couldn't be prepared says so and can be pressed again" {
     scenario("refused")
     set(activeGift: "gold", pendingAuction: "gold", auction: ["giftId": 25, "hasVariants": true], selfGift: true)
@@ -272,4 +312,52 @@ test "a card shows its gift still and an animated Premium gift on its last frame
     expect(displayGift(["asset": "a", "model": "gift", "title": "Heart", "palette": ["dark": false, "accent": "#3390ecff", "background": "#ffffffff", "text": "#000000ff"], "scale": 2], false, false).sticker == "frames:gift:still")
     expect(displayGift(["asset": "a", "model": "gift", "title": "Heart", "palette": ["dark": false, "accent": "#3390ecff", "background": "#ffffffff", "text": "#000000ff"], "scale": 2, "payment": true, "animated": true], false, false).sticker == "frames:gift:still:end=last")
     expect(displayGift(["asset": "a", "title": "Heart", "palette": ["dark": false, "accent": "#3390ecff", "background": "#ffffffff", "text": "#000000ff"], "scale": 2], false, false).sticker == "")
+}
+
+test "a gift lock check with no answer says so after 30 seconds and the next gift can be opened" {
+    scenario("silentLock")
+    set(catalog: ["gifts": [["key": "stars.42"], ["key": "stars.43"]], "collectibles": [], "products": []])
+    handle("gift", args: ["stars.42"])
+    advance(29999)
+    expectCall("ui.info", count: 0)
+    expect(checking == "stars.42")
+    advance(1)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expect(checking == "")
+    handle("gift", args: ["stars.43"])
+    expectCall("gifts.checkLock", args: ["stars.43"], count: 1)
+}
+
+test "a lock check answered after the message does not open the gift" {
+    scenario("silentLock")
+    set(catalog: ["gifts": [["key": "stars.42"]], "collectibles": [], "products": []])
+    handle("gift", args: ["stars.42"])
+    advance(30000)
+    advance(15000)
+    expectCall("navigate.giftItem", count: 0)
+    expectCall("ui.info", count: 1)
+    expect(checking == "")
+}
+
+test "a lock check answered in time opens the gift and shows no connection message" {
+    set(catalog: ["gifts": [["key": "stars.42"]], "collectibles": [], "products": []])
+    handle("gift", args: ["stars.42"])
+    advance(30000)
+    expectCall("navigate.giftItem", args: ["locked", "stars.42"], count: 1)
+    expectCall("ui.info", count: 0)
+}
+
+test "an auction status with no answer says so after 30 seconds and does not open the auction later" {
+    scenario("silentBid")
+    set(activeGift: "gold", catalog: ["peerId": "7", "gifts": [["key": "gold", "giftId": "25", "auction": true]]])
+    handle("lockChecked", args: ["gold", "available"])
+    expect(checking == "gold")
+    advance(29999)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expect(checking == "")
+    advance(15000)
+    expectCall("navigate.giftAuction", count: 0)
+    expectCall("ui.toast", count: 0)
 }

@@ -240,7 +240,10 @@ fn one_move(name: Name, value: &[u8], font_size: f32, view: [f32; 2]) -> Option<
         }
         Name::CssRotate if second.is_none() => {
             let units: [(&[u8], f32); 4] = [(b"grad", 0.9), (b"turn", 360.0), (b"rad", 180.0 / PI), (b"deg", 1.0)];
-            let (number, size) = units.iter().find_map(|&(unit, size)| Some((first.strip_suffix(unit)?, size)))?;
+            let (number, size) = units.iter().find_map(|&(unit, size)| {
+                let start = first.len().checked_sub(unit.len())?;
+                first[start..].eq_ignore_ascii_case(unit).then_some((&first[..start], size))
+            })?;
             Some(Matrix::rotation(plain(number)? * size))
         }
         Name::CssScale if more.is_none() => {

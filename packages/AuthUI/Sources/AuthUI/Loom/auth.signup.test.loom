@@ -106,3 +106,11 @@ test "sign-up keeps the submitted photo until an error allows corrections" {
     tap("next")
     expectCall("auth.submitSignup", args: ["Ann", "Lee", ""], count: 1)
 }
+
+test "a name of spaces gives the keyboard back to the first name" {
+    set(first: "   ", last: " ")
+    handle("submit")
+    expectCall("ui.shake", args: ["first"], count: 1)
+    expectCall("ui.focus", args: ["first"], count: 1)
+    expectCall("auth.submitSignup", count: 0)
+}

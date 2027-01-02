@@ -212,10 +212,10 @@ The account's studio (`assistant-studio/` beside `loom-plugins/`) owns the assis
 
 | ID | Impact | Status | Summary | Regression test |
 |---|---|---|---|---|
-| CALL-B1 | High | Fixed | Accepting an incoming conference invite republishes `.ringing`, so the ringtone loops for the whole conference | `CallToneTests.testAcceptingConferenceInviteStopsRingtone` |
+| CALL-B1 | High | Fixed | Accepting an incoming conference invite republishes `.ringing`, so the ringtone loops for the whole conference | `accepting_conference_invite_stops_ringtone` |
 | CALL-B2 | High | Fixed | Push-to-talk on Space: releasing Space in another window or app is never seen, so the mic keeps transmitting | `PushToTalkReleaseTests` |
 | CALL-B3 | Medium-High | Fixed | A push-to-talk release during a network reconnect is dropped, so the mic stays open after reconnect | `PushToTalkTransitionTests.testReleaseWhileReconnectingClosesMic` |
-| CALL-B4 | Medium | Fixed | A call that ended "disconnected" cannot be hung up from code; `endCurrentCall()` never completes | `CallRemovalTests.testHangingUpADisconnectedCallMakesItRemovable` |
+| CALL-B4 | Medium | Fixed | A call that ended "disconnected" cannot be hung up from code; `endCurrentCall()` never completes | `hanging_up_a_disconnected_call_makes_it_removable` |
 | CALL-B5 | Medium | Fixed | A private call becoming removable clears the group-call slot too, orphaning a live voice chat | `CallRemovalTests.testRemovingACallClearsOnlyItsOwnSlot` |
 | CALL-B6 | Medium | Fixed | A failed start of a scheduled voice chat leaves it on "Connecting…" and blind to a remote start | `ScheduledCallUpdateTests` (decision only) |
 | CALL-B7 | Low | Fixed | The mic level preview freezes after the input device is unplugged and plugged back | [micro-listener-lifecycle](https://github.com/TelegramMessenger/telegram-macos/tree/9a404110bc87975a38ad11dca176aff56005938f/tools/tests/micro-listener-lifecycle): `testMeterKeepsItsRenderHolderWhenTheMicComesBack` |
@@ -303,7 +303,7 @@ Build, test, and baseline evidence is in the T-00273 task logs.
 
 ## Calls
 
-Scope: `packages/TelegramCallsCore`, `packages/CallsUI`, `packages/PrivateCallScreen`, `packages/GroupCallScreenUI` (with `PushToTalk/`), `packages/CallVideoLayer` (nothing stateful worth a machine there), the ring rule and the hooks in `packages/AppWiring` (`IncomingCalls.swift`, `CallWiring.swift`), and call code in `Telegram-Mac/` (`account/SharedAccountContext.swift`, `packages-integration/hooks/CallsCoreHooksInstall.swift`, `app/ApplicationContext.swift`).
+Scope: `packages/TelegramCallsCore`, `packages/CallsUI`, `packages/CallVideoLayer` (nothing stateful worth a machine there), the ring rule and the hooks in `packages/AppWiring` (`IncomingCalls.swift`, `CallWiring.swift`), and call code in `Telegram-Mac/` (`account/SharedAccountContext.swift`, `packages-integration/hooks/CallsCoreHooksInstall.swift`, `app/ApplicationContext.swift`).
 TelegramCore `CallSessionManager.swift` and SwiftSignalKit `Queue.swift` / `Signal_Dispatch.swift` were read only for semantics. Two of those semantics matter below:
 - `deliverOnMainQueue` runs **synchronously** when the caller is already on main (`Queue.async` checks `isCurrent()`).
 - `CallSessionState.switchedToConference` is terminal. Calling `drop` on a `.dropping`, `.terminated` or `.switchedToConference` context does nothing (`CallSessionManager.swift:864-866`).
@@ -314,7 +314,7 @@ TelegramCore `CallSessionManager.swift` and SwiftSignalKit `Queue.swift` / `Sign
 #### CALL-M1. `PCallSession`: one private (1:1) call
 File: `packages/TelegramCallsCore/Sources/TelegramCallsCore/PCallSession.swift`
 
-The decisions below that depend only on the session and the engine (what is shown, when the engine starts and stops, when a failed engine drops the call, when the window may close) are `CallStep` in [CallState.swift](../packages/TelegramCallsCore/Sources/CallRules/CallState.swift). It needs only TelegramCore, so the rules are the same on every system. Tests: [CallStepTests](../packages/TelegramCallsCore/Tests/CallRulesTests/CallStepTests.swift).
+The decisions below that depend only on the session and the engine (what is shown, when the engine starts and stops, when a failed engine drops the call, when the window may close) are `CallStep` in [CallState.swift](../packages/TelegramCallsCore/Sources/CallRules/CallState.swift). The rules are in [rust/call-state](../rust/call-state/src/lib.rs), so they are the same on every system. Tests: [rules.rs](../rust/call-state/tests/rules.rs).
 
 **States.** The session mirrors TelegramCore's `CallSessionState` (`ringing`, `accepting`, `requesting`, `active`, `switchedToConference`, `dropping`, `terminated`) into a presentation `CallState.State`: `waiting`, `ringing`, `requesting`, `connecting`, `active`, `reconnecting`, `terminating`, `terminated`.
 Several side flags and objects also encode lifecycle:
@@ -359,18 +359,18 @@ Several side flags and objects also encode lifecycle:
 ##### CALL-M1a. Call tone (sub-machine of CALL-M1)
 - `callTone(for:isReconnecting:previous:hasCallContext:isOutgoing:)` in `CallState.swift` is a pure function. It is driven by `updateTone` (`:1154-1165`) after every published presentation state (`:1146-1150`).
 - `playTone` is a no-op when the same file is already playing (`:1384-1389`). Ring, ringback and connecting tones loop forever (`loops = -1`, `:1365-1381`).
-- Tests: `packages/TelegramCallsCore/Tests/CallRulesTests/CallToneTests.swift`.
+- The rules are in `rust/call-state`. Tests: `rust/call-state/tests/rules.rs`.
 - Key rule, added in commit `e28f427d6` ("Pressing Mute while an incoming call rang stopped the ringtone"): `previous == .ringing && state == .ringing → .ringing` (`:78-82`). Before that commit this case returned `nil` and stopped the tone.
 
 #### CALL-M2. App call registry and screen ownership
 Files:
 - `Telegram-Mac/account/SharedAccountContext.swift:618-628, 722-772`
 - `packages/AppWiring/Sources/AppWiring/IncomingCalls.swift`
-- `packages/CallsUI/Sources/CallsUI/CallScreenController.swift:170-344`
+- `packages/CallsUI/Sources/CallsUI/PeerCallScreen.swift`
 - `packages/AppWiring/Sources/AppWiring/CallWiring.swift`
-- `packages/GroupCallScreenUI/Sources/GroupCallScreenUI/GroupCallWindow.swift:70-221`
+- `packages/CallsUI/Sources/CallsUI/GroupCallLaunch.swift`
 
-**States.** `Idle` (both nil), `P2P(session)` (`crossCallSession` set), `Group(ctx)` (`crossGroupCall` set). Associated UI: `sharedContext.peerCall` (a `PeerCallScreen` whose `onCompletion != nil` means it is live and reusable), the call header in each main window, and the `GroupCallContext` window.
+**States.** `Idle` (both nil), `P2P(session)` (`crossCallSession` set), `Group(ctx)` (`crossGroupCall` set). Associated UI: `sharedContext.peerCall` (the reusable `PeerCallScreen`), the call header in each main window, and the `GroupCallContext` window.
 
 **Invariants:**
 1. At most one of `crossCallSession` and `crossGroupCall` is set.
@@ -384,14 +384,14 @@ Files:
 |---|---|---|
 | `PCallSession.init` | Register `crossCallSession` on main before updating call headers. | [PCallSession](../packages/TelegramCallsCore/Sources/TelegramCallsCore/PCallSession.swift), [SharedAccountContext](../Telegram-Mac/account/SharedAccountContext.swift) |
 | incoming ringing state | if `hasActiveCall` is false, create a `PCallSession` and `showCallWindow`; otherwise drop the incoming call as `.missed` unless `p2pCall.internalId == state.id` | `IncomingCalls.swift` |
-| `callScreen(result)` | reuse `sharedContext.peerCall` if `onCompletion != nil`; set `contextObject = session` and `onCompletion = { peerCall = nil }` | `CallScreenController.swift:309-332` |
+| `callScreen(result)` | reuse `sharedContext.peerCall` if present and bind the session | `PeerCallScreen.swift` |
 | `PCallSession.didSetCanBeRemoved = true` | `dropCrossCall()`, which nils **both** slots | `PCallSession.swift:372-378`; `SharedAccountContext.swift:730-733` |
 | `endCurrentCall()` | group: `leaveSignal()`; p2p: `swap(nil)`, then `hangUpCurrentCall() \|> filter{$0} \|> take(1)` | `SharedAccountContext.swift:735-742` |
 | `showGroupCall(ctx)` | `crossGroupCall = ctx` | `:755-761` |
-| `GroupCallContext.readyPresent` | `updateCurrentGroupCallValue(self)` (unconditional set) | `GroupCallWindow.swift:196-198`; `SharedAccountContext.swift:763-765` |
-| `GroupCallContext.invikeClose(last: true)` | `updateCurrentGroupCallValue(nil)` (unconditional clear) | `GroupCallWindow.swift:158-161` |
-| `GroupCallContext` canBeRemoved | `readyClose(last: true)`, deferred until fullscreen exit if the window is fullscreen | `GroupCallWindow.swift:105-113, 147-157` |
-| conference ready | `dropCrossCall()`, `peerCall.contextObject = nil`, `peerCall.onCompletion?()`, `applyGroupCallResult` | `CallsCoreHooksInstall.swift:11-19` |
+| `GroupCallContext.present` | `updateCurrentGroupCallValue(self)` (unconditional set) | `GroupCallLaunch.swift`; `SharedAccountContext.swift:763-765` |
+| `GroupCallContext.close(last: true)` | clear only if the slot still belongs to this call or is empty | `GroupCallLaunch.swift` |
+| `GroupCallContext` canBeRemoved | `close(last: true)`, deferred until fullscreen exit if the window is fullscreen | `GroupCallLaunch.swift` |
+| conference ready | `dropCrossCall()`, `peerCall?.detach()`, `applyGroupCallResult` | `CallsCoreHooksInstall.swift:11-19` |
 | call header hang-up | `session.hangUpCurrentCall()` | `CallNavigationHeaderView.swift:381-383` |
 | call header hide | on `session.canBeRemoved == true` | `CallNavigationHeaderView.swift:417-421` |
 
@@ -431,7 +431,7 @@ File: `packages/TelegramCallsCore/Sources/CallSessions/PresentationGroupCall.swi
 
 #### CALL-M4. Push-to-talk
 Files:
-- `packages/GroupCallScreenUI/Sources/GroupCallScreenUI/PushToTalk/PushToTalk.swift`
+- `packages/CallsUI/Sources/CallsUI/PushToTalk.swift`
 - [GroupCallController.swift:973, 2136-2190, 2298](https://github.com/TelegramMessenger/telegram-macos/blob/9a404110bc87975a38ad11dca176aff56005938f/packages/GroupCallScreenUI/Sources/GroupCallScreenUI/GroupCallController.swift)
 
 **States.**
@@ -479,37 +479,23 @@ The `calls.inputLevel` source in [CallSettingsLoomLibrary.swift](https://github.
 Tests: `MicroListenerTests` in `CallsUITests`.
 
 #### CALL-M6. `PeerCallScreen` presentation (no confirmed bug of its own)
-Files: `packages/PrivateCallScreen/Sources/PeerCallScreen.swift`, `packages/PrivateCallScreen/Sources/PeerCallLogic.swift`
+Files: `packages/CallsUI/Sources/CallsUI/PeerCallScreen.swift`
 
-**States.**
-- `Live`: `onCompletion != nil`, window shown
-- `Presenting`: `presentTransition != nil`
-- `Closed`: `onCompletion == nil`, window ordered out or dismissed
+The shared context holds the live screen in `peerCall`. On success or redial, `callScreen` reuses that window and `bindSession` replaces the subscriptions. The screen holds the display awake while it is shown. During the opening animation, `presentTransition` guards against presenting twice.
 
-The screen-sleep assertion is held while `success != nil`.
-
-**Transitions:**
-- `show`: `PeerCallScreen.swift:435-490`
-- `setState` (actions are rebuilt from `peerCallActionSpecs`, `PeerCallLogic.swift:12-55`): `:101-127`
-- close on `externalState.canBeRemoved`: `:405-429`
-- reuse by `callScreen`: `CallScreenController.swift:309-332`
-
-**Invariant:** `sharedContext.peerCall === screen` ⇔ `screen.onCompletion != nil`. The conference hand-off breaks it harmlessly: `CallsCoreHooksInstall.swift:17-18` calls `onCompletion?()` without nil-ing it.
-
-The recall UI (Redial + End, End enabled while `!canBeRemoved`) comes from `PeerCallLogic.swift:31-53`. Bugs CALL-B4 and CALL-B5 depend on it.
-
+`call.peer.loom` derives the actions, including Redial and End, from the call facts. When the current session becomes removable, the screen dismisses its modals, closes the window, releases the display assertion and detaches. A conference upgrade detaches the private session and hands the same window to the group call.
 
 ### Bugs
 
 #### CALL-B1. Accepting an incoming conference invite leaves the ringtone looping for the whole conference
 **Impact: High.** An audible loop plays throughout the conference call. **Status: FIXED** (regression from `e28f427d6`).
 
-**Fix.** `callTone` takes `isAcceptingIncomingConference` and returns `nil` while it is set, so the accept republish of `.ringing`, and any later `setIsMuted` republish, stop the tone instead of keeping it. Regression test: `CallToneTests.testAcceptingConferenceInviteStopsRingtone`. The strong `upgradedConferenceCall` reference is unchanged.
+**Fix.** `callTone` takes `isAcceptingIncomingConference` and returns `nil` while it is set, so the accept republish of `.ringing`, and any later `setIsMuted` republish, stop the tone instead of keeping it. Regression test: `accepting_conference_invite_stops_ringtone`. The strong `upgradedConferenceCall` reference is unchanged.
 
 Evidence:
 1. **Before accept, the ringtone starts.** The invite PCallSession publishes `.ringing` from the message subscription (`PCallSession.swift:585-629`). The first `updateTone` has `previous == nil`, `hasCallContext == false` and incoming, so `callTone` returns `.ringing` (`:39-44`). `playTone` loads `opening.m4a` with `loops = -1` (`:1353-1354, 1377-1378`).
 2. **Accept republishes `.ringing`.** `acceptCallSession` → `acceptAfterAccess` (`:691-695`). For a conference invite (`:671-684`) it disposes the message subscription (`:674`) and calls `updateSessionState` with `state: .ringing` again (`:676-684`).
-3. **The tone is kept.** `updateSessionState` sets presentation `.ringing` (`:853-854`) and calls `updateTone(previous: .ringing session)` (`:1149`). `callTone(.ringing, previous: .ringing)` returns `.ringing` (`:78-82`; locked in by `CallToneTests.testRepublishingRingingKeepsRingtone`). `playTone` sees the same path and does nothing (`:1385`), so the loop keeps playing.
+3. **The tone is kept.** `updateSessionState` sets presentation `.ringing` (`:853-854`) and calls `updateTone(previous: .ringing session)` (`:1149`). `callTone(.ringing, previous: .ringing)` returns `.ringing` (`:78-82`; locked in by `republishing_ringing_keeps_ringtone`). `playTone` sees the same path and does nothing (`:1385`), so the loop keeps playing.
 4. **No later transition stops it.** The conference join (`:924-1031`) never touches `updateSessionState` on success. `sessionStateDisposable` is gone (step 2), there is no engine, and the only remaining caller is `setIsMuted` (`:734-735`), which republishes `.ringing` again.
 5. **The session outlives the hand-off.** `conferenceCall.upgradedConferenceCall = self` is a strong reference (`:984`; `PresentationGroupCall.swift:949`). `presentUpgradedConferenceCall` drops every other reference (`CallsCoreHooksInstall.swift:16-17`). The PCallSession, and its `player`, therefore live exactly as long as the conference; the tone stops only when its `PlatformSound` is released.
 6. **Before `e28f427d6`, accept stopped the tone.** The old `updateTone` returned `nil` for `previous == .ringing` (removed lines `-} else if let previous … default: break`).
@@ -521,7 +507,7 @@ Evidence:
 
 Also clear `upgradedConferenceCall` once the conference is `.ready`.
 
-**Testability:** Yes, for the tone decision. `callTone` is internal and already covered by `CallRulesTests/CallToneTests.swift`. Add an `accepted`/`isAcceptingConference` parameter and a test that `callTone(.ringing, previous: .ringing, accepted: true) == nil`. `PCallSession` itself cannot be built in XCTest (it needs `Account`, `SharedAccountContextProtocol` and installed `CallsCoreHooks`).
+**Testability:** Yes, for the tone decision. `callTone` is internal and already covered by `rust/call-state/tests/rules.rs`. Add an `accepted`/`isAcceptingConference` parameter and a test that `callTone(.ringing, previous: .ringing, accepted: true) == nil`. `PCallSession` itself cannot be built in XCTest (it needs `Account`, `SharedAccountContextProtocol` and installed `CallsCoreHooks`).
 
 
 #### CALL-B2. Push-to-talk on Space keeps the mic open if Space is released outside the call window
@@ -580,7 +566,7 @@ Alternatively, when `networkState` returns to `.connected` with `pushToTalkIsAct
 - "End call and start new one?" → Yes silently does nothing;
 - `endCurrentCall()` never completes.
 
-**Status: FIXED.** `hangUpCurrentCall` now makes the session removable at once when the call is already terminated (`hangUpMakesCallRemovable`, `CallRules/CallRemoval.swift`), and records `hangUpRequested`, so a hang-up that races a busy or disconnected termination no longer leaves the recall screen up (`terminationKeepsCallForRecall`). A recall state the user did not hang up still keeps Redial. Regression tests: `CallRemovalTests.testHangingUpADisconnectedCallMakesItRemovable`, `testRecallScreenStaysOnlyWhenTheUserDidNotHangUp`.
+**Status: FIXED.** `hangUpCurrentCall` now makes the session removable at once when the call is already terminated (`hangUpMakesCallRemovable`, `CallRules/CallRemoval.swift`), and records `hangUpRequested`, so a hang-up that races a busy or disconnected termination no longer leaves the recall screen up (`terminationKeepsCallForRecall`). A recall state the user did not hang up still keeps Redial. Regression tests: `hanging_up_a_disconnected_call_makes_it_removable`, `testRecallScreenStaysOnlyWhenTheUserDidNotHangUp`.
 
 Evidence:
 1. **Reaching the recall state.** An established call fails: engine `.failed` → `drop(.disconnect)` (`PCallSession.swift:881-883`). TelegramCore maps `.disconnect` on `.active` to `.error(.disconnected)` (`CallSessionManager.swift:849-859` maps `.disconnect` on `.active` to `.disconnect(duration)`, then `:901-902` maps it to `.error(.disconnected)`). The remote side's network failing produces the same reason.
@@ -594,7 +580,7 @@ Evidence:
    - `makeNewCallConfirmation` sees `hasActiveCall` and asks (`PCallLaunch.swift:125-192`). On Yes → `endCurrentCall()` (`PCallLaunch.swift:84`, `GroupCallLaunch.swift:88/120`).
    - `endCurrentCall()` → `crossCallSession.swap(nil)` → `hangUpCurrentCall() |> filter { $0 } |> take(1)` (`SharedAccountContext.swift:738-739`) never emits. The new call or join never happens.
    - The registry slot was already cleared, so a second click proceeds without confirmation while the old screen lingers.
-6. The only exit is the End button on the call window (`CallScreenController.swift:251-255` → `setToRemovableState`).
+6. The only exit is the End button on the call window (`PeerCallScreen.swift` → `setToRemovableState`).
 
 **Suggested minimal fix.** At the top of `hangUpCurrentCall`, if `sessionState?.state` is `.terminated` (or `presentationState` is `.terminated`), call `setToRemovableState()` and return `.single(true)`. More generally: become removable whenever the drop cannot cause a further state change.
 
@@ -609,8 +595,8 @@ Evidence:
 2. Concrete path:
    - Call A ends `.error(.disconnected)`. The recall screen stays open, A stays in `crossCallSession` (CALL-B4 steps 1-2).
    - The user clicks "Join voice chat": confirmation → Yes → `endCurrentCall` swaps A out and hangs (CALL-B4 step 5).
-   - The user clicks "Join" again: `hasActiveCall == false` → `endCurrentCall` returns `.single(true)` → `applyGroupCallResult` → `showGroupCall(G)` → `crossGroupCall = G` (`GroupCallLaunch.swift:86-97`, `GroupCallWindow.swift:217-221`, `SharedAccountContext.swift:755-761`).
-   - The user closes A's lingering window with End → `setToRemovableState()` (`CallScreenController.swift:252-255`; `PCallSession.swift:1308-1311`) → `didSetCanBeRemoved = true` → `dropCrossCall()` → `crossGroupCall = nil` while G is live.
+   - The user clicks "Join" again: `hasActiveCall == false` → `endCurrentCall` returns `.single(true)` → `applyGroupCallResult` → `showGroupCall(G)` → `crossGroupCall = G` (`GroupCallLaunch.swift:86-97`, `GroupCallLaunch.swift`, `SharedAccountContext.swift:755-761`).
+   - The user closes A's lingering window with End → `setToRemovableState()` (`PeerCallScreen.swift`; `PCallSession.swift:1308-1311`) → `didSetCanBeRemoved = true` → `dropCrossCall()` → `crossGroupCall = nil` while G is live.
 
 The same over-clear also runs from `CallsCoreHooksInstall.swift:16`. That one is correct by design, because it clears before `applyGroupCallResult`.
 
@@ -661,7 +647,7 @@ Original event sequence:
 1. `PCallSession.init` registers itself via `DispatchQueue.main.async { showCall(self) }` (`PCallSession.swift:647-649`). Until that block runs, `hasActiveCall` is false.
 2. **Incoming path.** `SharedWakeupManager` guards only on `hasActiveCall` and does not dedupe by `state.id` (`SharedWakeupManager.swift:145-163`). Its signal re-emits on every `isUpdating` change and every `ringingStatesUpdated` (`CallSessionManager.swift:594-614, 719-724`). Suppose two deliveries are queued on main before the first handler's async `showCall` runs. The second handler then creates a second `PCallSession` with the same `internalId`.
 3. **Outgoing path.** An incoming call can arrive between `callSessionManager.request` (which returns immediately, `CallSessionManager.swift:1525-1538`) and `showCall(A)`, so the incoming B is created because `hasActiveCall` is still false.
-4. **Effect in both cases.** `callScreen` reuses the live screen (`CallScreenController.swift:309-323`) and swaps `contextObject` to the second session. Then `showCall(first)` and `showCall(second)` run in order, `crossCallSession` ends up holding the second session, and the first session loses its last strong reference. Its `deinit` calls `drop(.disconnect)` (`PCallSession.swift:1169-1172`):
+4. **Effect in both cases.** `callScreen` reuses the live screen (`PeerCallScreen.swift`) and binds the second session. Then `showCall(first)` and `showCall(second)` run in order, `crossCallSession` ends up holding the second session, and the first session loses its last strong reference. Its `deinit` calls `drop(.disconnect)` (`PCallSession.swift:1169-1172`):
    - in the incoming duplicate case, that drops the very call being shown (same `internalId`);
    - in the outgoing race, it silently cancels the user's outgoing call.
 
@@ -672,15 +658,15 @@ Original event sequence:
 
 Evidence:
 1. Call G1 is fullscreen. The user joins G2 from the main window (`requestOrJoinGroupCall` → confirm → `endCurrentCall` → `leaveSignal` → `endGroupCall` → `G1.leave`, `GroupCallLaunch.swift:86-97`; `SharedAccountContext.swift:736-737, 767-769`).
-2. `G1.leave` → `markAsCanBeRemoved` runs synchronously (`PresentationGroupCall.swift:2797-2799, 2812`). G1's `removeDisposable` fires synchronously (deliverOnMainQueue on main) → `readyClose(last: true)` → the window is fullscreen, so the close is deferred to `_windowDidExitFullScreen` (`GroupCallWindow.swift:105-113, 147-152`).
-3. G2 is shown at once (`applyGroupCallResult` → `showGroupCall`, `GroupCallWindow.swift:217-221`). Once its controller is ready, `readyPresent` → `updateCurrentGroupCallValue(G2)` (`:196-198`).
+2. `G1.leave` → `markAsCanBeRemoved` runs synchronously (`PresentationGroupCall.swift:2797-2799, 2812`). G1's `removeDisposable` fires synchronously (deliverOnMainQueue on main) → `close(last: true)` → the window is fullscreen, so the close is deferred to `_windowDidExitFullScreen` (`GroupCallLaunch.swift`).
+3. G2 is shown at once (`applyGroupCallResult` → `showGroupCall`, `GroupCallLaunch.swift`). Once its controller is ready, `readyPresent` → `updateCurrentGroupCallValue(G2)` (`:196-198`).
 4. When G1's fullscreen exit finishes after that, `invikeClose(last: true)` → `updateCurrentGroupCallValue(nil)` (`:158-161`). This is an unconditional `crossGroupCall.modify { _ in nil }` (`SharedAccountContext.swift:763-765`), so G2 becomes untracked.
 
 **Suggested minimal fix.** Clear the slot only if it still points at this context: `crossGroupCall.modify { $0 === self ? nil : $0 }`, via an `updateCurrentGroupCallValue(ifCurrent:)` variant.
 
 **Testability:** Only through the same `CallRegistry` extraction as CALL-B5.
 
-**Status: FIXED.** `GroupCallContext.invikeClose(last:)` clears the group-call slot only when `callSlot(_:removing:)` (`CallRules/CallRemoval.swift`, from CALL-B5) says the slot is empty or holds this context. A close deferred to the end of fullscreen now leaves the next group call registered. Each context has its own window (`makeGroupWindow`), so the deferred teardown touches only the leaving call's window. Regression test: `CallRemovalTests.testGroupCallClosingLateKeepsTheNextGroupCallsSlot`; the window wiring needs a live group call and has no unit test.
+**Status: FIXED.** `GroupCallContext.close(last:)` clears the group-call slot only when `callSlot(_:removing:)` (`CallRules/CallRemoval.swift`, from CALL-B5) says the slot is empty or holds this context. A close deferred to the end of fullscreen now leaves the next group call registered. Each context has its own window (`makeGroupWindow`), so the deferred teardown touches only the leaving call's window. Regression test: `CallRemovalTests.testGroupCallClosingLateKeepsTheNextGroupCallsSlot`; the window wiring needs a live group call and has no unit test.
 
 
 #### CALL-B10. An accepted incoming conference invite stays in `ringingStates`, and the wakeup manager later declines it as "missed" while the user is in the conference
@@ -795,15 +781,16 @@ Tests: `CallPartsTests` (contract, damaged parts, a dying helper) and the broadc
 
 ## Media playback and recording
 
-Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `MediaRecorderUI`, `HLSPlayback`, `BroadcastPlayback` (a target of `packages/TelegramCallsCore`), `TelegramMedia`, `PlatformMac` (video messages), and video playback in `GalleryUI` and `StoriesUI`.
+Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `MediaRecorderUI`, `HLSStreaming`, `BroadcastPlayback` (a target of `packages/TelegramCallsCore`), `TelegramMedia`, `PlatformMac` (video messages), and video playback in `GalleryUI` and `StoriesUI`.
 
 **Confidence labels:**
 - **CONFIRMED**: every step was followed in the code.
 - **PLAUSIBLE**: the code path exists, but triggering it depends on timing or the environment, and the effect was not traced to the end.
 
 **Test infrastructure available:**
-- `packages/HLSPlayback/Tests`: a pure-Foundation simulated environment.
-- `packages/TelegramMedia/Tests/TelegramMediaTests/AudioPlayerCore`: XCTest that drives a real `ChunkMediaPlayerV2` with `.externalParts` and a generated mp4.
+- `rust/hls-playback/tests/player`: whole playbacks over a simulated disk and network.
+- `packages/TelegramMedia/Tests/HLSStreamingTests`: `HLSSession` over a real MediaBox and a fake server.
+- `packages/TelegramMedia/Tests/TelegramMediaTests/AudioPlayerCore`: XCTest that drives a real `ChunkMediaPlayerV2` with the parts given by the test and a generated mp4.
 - `packages/GalleryUI/Tests`: keyboard tests only.
 - `tools/tests/<name>/run.py`: harnesses that cut method bodies out of the sources into a temporary SwiftPM package with fakes. Examples:
   - `audio-playback-session` covers `APController`.
@@ -813,71 +800,56 @@ Scope: `packages/TelegramMedia/Sources/AudioPlayerCore`, `AudioPlayerUI`, `Media
 
 ### Machines
 
-#### MEDIA-M1. `HLSPlaybackController` (implicit; flags plus a load pipeline)
-**File:** `packages/HLSPlayback/Sources/HLSPlayback/HLSPlaybackController.swift`. This is a copy of the iOS code: the README says not to edit it here and to fix it upstream.
+#### MEDIA-M1. The player of adaptive video
+**Files:** `rust/hls-playback/src/player`. `Player::step(event, now)` is the only way in: it takes one `Event` and answers with `Order`s. It reads no clock and calls nothing back.
 
 **States**
-- **Start gate:**
-  - `isStartRequested` / `isStarted` / `isStopped` (170-174).
-  - `preloadPlaylistTimer` / `isPreloadPlaylistWaitOver` (172-173).
-- **Per-segment lifecycle:** issued (`loads`, `readySequence == nil`, `!isDataDone`) → data done → ready (`readySequence` set) → appending (`appendingRequest`) → buffered (`buffer`).
-- **Init loads:** `initLoads[level]`, and `loadedInits` (181, 159).
-- **Failure:**
-  - `retryTimer` (192).
-  - Per-level `levelErrors` / `levelFailures` / `levelErrorTrips` / `levelCooldownTimers` (161, 188-191).
-- **ABR:**
-  - Manual mode or Auto: `manualLevel` (163).
-  - `forcedLevel` after an abandon (196).
-  - `abandonTimer` / `abandonWatchedLoad` (193-194).
-  - `flushAfterAppend` (198).
-- **Re-entrancy guard:** `isScheduling` / `needsSchedule` (200-201).
+- **Start gate:** nothing loads until `report.is_start_requested` (the disk of every level is known) and `report.times.started` (every playlist is read or known to be missing). `playlist_wait` ends the wait for the playlist of the first level after 5 s.
+- **Playlist of a level** (`Segments`): waiting → missing → known or rejected. A failed fetch waits in `playlist_retry`.
+- **Segment:** in `loads` and not `is_loaded` → loaded → `ready` (the header of its level is there too) → `making` → in `buffer`.
+- **Header of a level:** `init_fetch`, then `has_init`.
+- **Failure:** `retry` after a failed segment. Six failures in a row set `errors[level]` and start `cooldown`.
+- **Choice of the level:** `manual` or Auto. `forced` is the next level after a load was given up. `watched` and `abandon_check` belong to the load that is being judged.
 
-**Invariants (all held under the traces examined)**
-- **I1.** At most `maxSegmentLoadsInFlight` loads have `readySequence == nil` (`canStartAnotherLoad`, 734-749).
-- **I2.** `appendingRequest != nil` means exactly one `environment.append` is outstanding. Parts are made one at a time (838, 1020).
-- **I3.** `retryTimer != nil` means the scheduler issues nothing (765).
-- **I4.** `isStopped` is terminal. Every public input returns early, and `stop` cancels every timer and load and clears the callbacks (411-435). Completions check `isStopped` (643, 931, 956, 1089, 1100, 1151, 1216).
-- **I5.** A segment key sits in at most one of `buffer`, `loads`, or `appendingRequest`. The exception is the old part during `flushAfterAppend` (`pendingRequests`, 720-726; `nextSegment`, 549).
-- **I6.** `levelErrors[l] > 0` holds exactly when `levelCooldownTimers[l] != nil` or `l` is rejected (275, 1073-1080, 1098-1104).
-- **I7.** `abandonTimer != nil` implies all of: `manualLevel == nil`, `lastLoadedLevel != nil`, and the head load's level is above 0 (1129).
+**Invariants**
+- **I1.** At most `MAX_LOADS` loads are not `ready` (`can_load_more`).
+- **I2.** Parts are made one at a time: `making` is set from `Order::Make` to `Event::Made` with the same key.
+- **I3.** While `retry` is set, nothing new starts (`schedule_one`).
+- **I4.** `is_closed` is final: `step` answers nothing after it.
+- **I5.** `errors[level] > 0` holds exactly while `cooldown` runs or the playlist is rejected.
+- **I6.** `abandon_check` is set only in Auto, after the first part, for the oldest running load, and not for the lowest level.
 
 **Transitions**
 
-| Event | From | To | Code |
-|---|---|---|---|
-| `start()` | not started | requested; started once every playlist is in or known missing | 404-408, 633-659 |
-| Preload playlist wait elapses | waiting | started without it | 641-652 |
-| `scheduleOnce` | idle slot | load issued, init-only load, or disk append | 764-850 |
-| Load completes | issued | data done → ready → appending | 955-991, 1004-1028 |
-| Load fails | issued | removed; retry timer, or level errored with a cool-down | 992-999, 1068-1095 |
-| Append done | appending | buffered (flush forward if `flushAfterAppend`) | 1215-1249 |
-| Append fails | appending | retry, and `loadedInits.remove` | 1250-1257 |
-| `setManualLevel(l)` | any | cancel loads and retry, flush forward | 290-328 |
-| `seek(to:)` | any | cancel loads that are not contiguous and not nearly done | 380-401 |
-| Abandon check | Auto load in flight | cancel all, set `forcedLevel` | 1149-1201 |
-| `stop()` | any | stopped (terminal) | 411-435 |
+| Event | From | To |
+|---|---|---|
+| `OnDisk`, `Playlist` | not started | started, once every level has told both |
+| `Timer` of `playlist_wait` | waiting | started without that playlist |
+| `OnDisk` with the last missing bytes | loading | loaded → ready → making |
+| `FetchFailed`, or the bytes still missing 1 s after `Fetched` | loading | removed; `retry`, or the level is avoided |
+| `Made` with times | making | in the buffer; what is ahead is dropped if the user picked another level meanwhile |
+| `Made` without times | making | `retry`; the header and the disk of the level are looked at again |
+| `Pick` of a level | any | loads and `retry` end, what is ahead is dropped |
+| `Seek` | any | `retry` ends; loads that are not joined to the playhead and not nearly done end |
+| `Timer` of `abandon_check` | loading in Auto | all loads end, `forced` is set |
+| `Online(false)` | any | `retry`, `cooldown` and `playlist_wait` stop until `Online(true)` |
+| `Close` | any | closed |
 
-**Findings**
-- No reachable invariant violation was found.
-- Benign: `handleFailure` overwrites `retryTimer` at 1088 without cancelling the old one when two in-flight loads both fail. `ConnectedTimer.deinit` cancels the replaced timer (107-109), so no stray timer fires.
-- Documented deviation from hls.js: a seek does not cut a pending retry short. hls.js leaves `FRAG_LOADING_WAITING_RETRY` when seeking. telegram-ios `docs/native-hls-player.md:98` records this as intended, so it is not reported as a bug.
+**Findings:** none. A timer that the player no longer waits for is not cancelled: its number means nothing to `timer`.
 
-#### MEDIA-M2. HLS native glue: waiters, part store, player source
-**Files:** `packages/TelegramMedia/HLSStreaming/HLSNativeEnvironment.swift` and `HLSNativePlaylistLoader.swift`, `packages/GalleryUI/Sources/GalleryPlayer/HLSNative/HLSNativePartStore.swift` and `HLSNativePlayerSource.swift`, and `packages/GalleryUI/Sources/GalleryPlayer/HLSVideoNativeContentView.swift`.
+#### MEDIA-M2. The app side of adaptive video
+**Files:** `packages/TelegramMedia/HLSStreaming/HLSSession.swift`, `packages/GalleryUI/Sources/GalleryPlayer/HLSNative/HLSNativePartStore.swift` and `HLSNativePlayerSource.swift`, and `packages/GalleryUI/Sources/GalleryPlayer/HLSVideoNativeContentView.swift`.
 
 **States**
-- **Waiter** (`LevelState.waiters[id]`) goes from created (161) to exactly one of:
-  - completed: by `rangesUpdated` (234), or the zero-missing async path (163-166);
-  - failed: by a fetch error (178-179), or the bytes still missing 1 s after the fetch completed (180-188);
-  - cancelled (192-197).
-- **Part make** (`makeDisposables[key]`) goes from in flight (103) to appended or failed (110-119), or is disposed by `remove(keys:)` (147).
-- **Playlist level** goes from unknown to `reportedUnavailable` → fetching → `retryTimers` → `delivered` or `rejected` (loader 27-34, 87-173).
+- **Session:** `isStepping` while the orders of an event are followed. An event that comes from inside an order waits in `events`, so orders of two events never mix.
+- **Fetch** (`fetches[id]`): from `Order::Fetch` or `FetchPlaylist` to `Order::Cancel`. The player sends `Cancel` for each fetch, also for one that ended.
+- **Part** (`makeDisposables[key]`): from `make` to its completion, or disposed by `remove(keys:)`.
 
 **Invariants**
-- A waiter's completion runs at most once: `removeValue` guards it at 193 and 214.
-- A make's completion never runs once its key is removed. This is safe only because the controller never removes the key it is appending (I2/I5 above).
+- A completion of `make` never runs once its key is removed. This is safe because the player never removes the key that it is making (I2).
+- `deinit` of the session sends `Close` before it ends the fetches, so the log has the whole playback.
 
-**Findings:** none. The ordering in `HLSNativePlayerSource` was checked: `ChunkMediaPlayerV2.seek` reports `updatePlaybackState(new)` before `seek(new)` (1019 vs 1022), and the controller handles that order correctly.
+**Findings:** none. `ChunkMediaPlayerV2.seek` reports `updatePlaybackState(new)` before `seek(new)` (`seek_to`), and the player handles that order.
 
 #### Decoder range reads shared by Gallery and Stories
 
@@ -896,31 +868,33 @@ The [Gallery pager](../packages/GalleryUI/Sources/GalleryUI/GalleryPageControlle
 
 #### MEDIA-M3. `ChunkMediaPlayerV2` play/seek/end machine, plus the gallery's mirror of it
 
-Media-p3 routes fragment video and audio through `IsolatedChunkMediaDataReader`, including asynchronous open, seek, bounded decoded-frame prefetch and service recovery. A pending open or read reports waiting and rearms on data availability. A missing audio track ends only that track; a terminal decode error stops both renderers, clears the displayed frame, invalidates the generation and discards every loaded part. The failed payload remains quarantined in MediaDecodeClient. Direct fetch delegates to MediaPlayer with `isolateDecoder: true`, so the app never starts the FFmpeg lookahead on that route. Other MediaPlayer callers retain their existing frame source through LocalMediaFrameSource. HLS part preparation awaits sandboxed fragment timing and suppresses publication after cancellation. Gallery scrubbing uses IsolatedMediaFramePreviewSource with the same service boundary.
+Media-p3 routes fragment video and audio through `IsolatedChunkMediaDataReader`, including asynchronous open, seek, bounded decoded-frame prefetch and service recovery. A pending open or read reports waiting and rearms on data availability. A missing audio track ends only that track; a terminal decode error stops both renderers, clears the displayed frame, invalidates the generation and discards every loaded part. The failed payload remains quarantined in MediaDecodeClient. A video that is one file plays in `MediaPlayer` itself, without this player. Other MediaPlayer callers retain their existing frame source through LocalMediaFrameSource. HLS part preparation awaits sandboxed fragment timing and suppresses publication after cancellation. Gallery scrubbing uses IsolatedMediaFramePreviewSource with the same service boundary.
 
 Regression coverage: `media-production/test_media_p3.py`, `media-chunk-reader/run.py`, `media-production/run-chunk-failure.py`, `run-direct-controls.py`, `run-frame-source.py`, `run-preview.py` and `run-timing-parity.py`. WebM display retains one host prefetch layer plus helper read-ahead; removing the redundant four-frame transport buffer keeps thirty 512-pixel streams within shared admission (`media-lab/test_webm_grid_memory.py`). Signed grid timing remains the performance gate.
 
 The media-p3 signed runner requires paired production scenarios and full-module macOS 10.13 x86_64 typechecking. Production scenarios use a current prebuilt Debug app supplied by `MEDIA_LAB_APP_DERIVED_DATA` and `MEDIA_LAB_APP_BUILD_LOG`, never an app build inside this runner. HLS uses the production native source/controller/player and a pinned beta player with 60 seconds of displayed frames, forward/backward seeks, quality switching and a frame barcode measured against the audio clock. Thumbnail scenarios display twenty previews and scroll eighty preview views. Missing or stale app artifacts, absent scenarios, missing previews, additional stalls or failed budgets fail the release run. These fixture-driven view scenarios do not exercise an authenticated chat account or live network variability.
 
 **Files:**
-- `packages/TelegramMedia/Sources/ChunkMediaPlayer/ChunkMediaPlayerV2.swift`.
+- `rust/chunk-playback/src/player.rs`: the rules and the state. One `step` answers with the next order; an order that calls out is finished, with every call that comes back from inside it, before the next one is asked for.
+- `packages/TelegramMedia/Sources/ChunkMediaPlayer/ChunkMediaPlayerV2.swift`: carries the orders out on the queues, the timer and the source.
 - Gallery wrappers: `packages/GalleryUI/Sources/GalleryPlayer/HLSVideoNativeContentView.swift` and [ChunkedNativeMediaPlayer.swift](https://github.com/TelegramMessenger/telegram-macos/blob/b0db9c1f3487f7d3575b3f3b20e8ab9f6ba44c85/packages/GalleryUI/Sources/GalleryPlayer/ChunkedNativeMediaPlayer.swift).
 - UI mirror: `packages/GalleryUI/Sources/GalleryUI/SVideoController.swift`.
 
 **States**
-- `isPlaying` (236).
-- `pendingSeekTimestamp` (246): a seek is in flight.
-- `pendingVideoFrameTimestamp` / `pendingVideoFramePresentation` (247-248): waiting for the seek frame.
-- `stoppedAtEnd` (252).
-- `seekId` / `renderGeneration` (244, 249).
-- `renderSynchronizerRate` (255).
-- `didSeekOnce` (235).
-- The emitted status is derived: `.buffering` / `.playing` / `.paused` (807-814).
+- `playing`.
+- `pending_seek`: a seek is in flight.
+- `pending_frame` / `presenting`: waiting for the seek frame.
+- `stopped_at_end`.
+- `seek`, and `renderGeneration` in Swift, which the data queue reads.
+- `clock_rate`: the rate the clock was last given.
+- `sought`: the first seek was made.
+- `failed`: nothing moves any more.
+- The emitted status is derived: buffering, playing or paused (`state`).
 - Gallery mirror: `SVideoController.isPaused` (74) and the PIP flag `forcePaused` (`PIPVideoWindow.swift:86`).
 
 **Invariants (intended)**
-- **J1.** `renderSynchronizerRate != 0` holds exactly when `isPlaying`, not buffering, no pending frame, and not too short (767-791).
-- **J2.** `stoppedAtEnd` implies the clock is at the end with `isPlaying == false`. It is reset only by a seek completing (1039).
+- **J1.** `clock_rate != 0` holds exactly when `playing`, not buffering, no pending frame, and not too short (`buffer`).
+- **J2.** `stopped_at_end` implies the clock is at the end with `playing == false`. Only a seek resets it (`seek_to`).
 - **J3.** `SVideoController.isPaused == (player not playing)`.
 - **J4.** Replay at the end restarts from 0. The FFmpeg `MediaPlayer` does this in `play()` (`MediaPlayer.swift:478-481`).
 
@@ -928,13 +902,14 @@ The media-p3 signed runner requires paired production scenarios and full-module 
 
 | Event | From | To | Code |
 |---|---|---|---|
-| `play()` | any | `isPlaying = true` (no `stoppedAtEnd` handling) | 869-873 |
-| `pause()` | any | `isPlaying = false` | 941-944 |
-| `togglePlayPause` | any | flip `isPlaying` | 946-954 |
-| `seek(t, play)` | any | pending seek, new `seekId`, renderers flushed | 960-1044 |
-| Seek settles (main async) | pending | `pendingSeekTimestamp = nil`, `stoppedAtEnd = false` | 1032-1041 |
-| End reached with `.stop` / `.action` | playing | `stoppedAtEnd = true`, `pause()`, then `f()` | 833-856 |
-| End reached with `.loop` | playing | `seek(0, play: true)` | 836-846 |
+| `Play` | any | `playing`, or a seek to 0 when `stopped_at_end` | `play` |
+| `Pause` | any | not `playing` | `pause` |
+| `Toggle` | any | `Play` or a pause | `take` |
+| `Seek` | any | pending seek, new `seek`, queues flushed | `seek_to` |
+| `Settled` | pending | no pending seek | `take` |
+| End reached with stop or an action | playing | `stopped_at_end`, a pause, then the action | `EndBranch` |
+| End reached with a loop | playing | a seek to 0 that plays, then the action | `EndBranch` |
+| `Fail` | any | `failed`, a paused status at the place of the failure | `fail` |
 | Gallery `playOrPause` | `isPaused` x | `!x`, then `togglePlayPause` | `SVideoController.swift:188-196` |
 | Gallery completion listener (videos ≥ 30 s) | any | `isPaused` is not touched | `SVideoController.swift:638-646` |
 
@@ -1104,17 +1079,35 @@ Tests: `VideoMessageMachineTests`, `VideoMessageLossTests`, `VideoRecorderPipeli
 
 **Findings:** none here; [recording-send](https://github.com/TelegramMessenger/telegram-macos/tree/9a404110bc87975a38ad11dca176aff56005938f/tools/tests/recording-send) and [recording-resume](https://github.com/TelegramMessenger/telegram-macos/tree/a6ab30fdccb9dd88a64a322d0909c1e82b7c95bc/tools/tests/recording-resume) cover this machine. It forwards `stop()` to MEDIA-M6/M7, which is where MEDIA-B5 and MEDIA-B6 surface.
 
-#### MEDIA-M9. `BroadcastPlaybackController` (skimmed only; calls code uses it)
-**File:** `packages/TelegramCallsCore/Sources/BroadcastPlayback/BroadcastPlaybackController.swift`. When a part plays and when the sound stalls is decided in [`rust/broadcast-timeline`](../rust/broadcast-timeline/README.md).
+#### MEDIA-M9. The player of live broadcasts
+**Files:**
+- `rust/broadcast-timeline/src/player.rs`: the rules and the state, described in [its README](../rust/broadcast-timeline/README.md). One `step` answers with the next order; an order that calls out is finished, with every call that comes back from inside it, before the next one is asked for.
+- `rust/app/src/broadcast_timeline.rs`: keeps the player and its `Line`, the shared speed of the network, and carries out the orders that need no app.
+- `packages/TelegramCallsCore/Sources/BroadcastPlayback/BroadcastPlaybackController.swift`: carries the other orders out and holds the running requests and timers by the id of their order. It has no state of a playback.
 
-**States:** `State = .idle | .starting | .playing | .stalled | .stopped` (41-47). Sub-flags: `isRejoining` (190), `isAwaitingResyncEdge` (200), `pendingUnified` (198), `isHoldingAfterStall` (199), `hasStartedPlaying` (192).
+**States:** `State = Idle | Starting | Playing | Stalled | Stopped`. Beside it:
+- `is_asking_edge`, `is_waiting_edge`: a request for the live edge runs, or waits to be tried again.
+- `is_rejoining`: the call joins again, nothing is asked for.
+- `is_resyncing`: a stream waits for a new live edge, nothing is asked for.
+- `anchor`: the place where a stream starts or jumps to, until enough is loaded.
+- `is_holding`: a stream stalled, and its parts wait until enough is loaded.
 
 **Transitions**
-- `start` (278-284): idle → starting.
-- `updatePlayback` (unified, 233-245) and `updateTimeline` (listener, 1079-1095): → playing / stalled.
-- `stop` (286-316): terminal. Every async entry checks `.stopped` (445, 501, 688, 705, 881, 904, 925, 944, 1033, 1071).
 
-**Findings:** none confirmed. `.stopped` is terminal in every path read.
+| Event | From | To | Code |
+|---|---|---|---|
+| `Start` | idle | starting, the live edge is asked for | `take` |
+| `Playback` that plays (stream) | any but idle and stopped | playing, `is_holding` off | `playback` |
+| `Playback` that waits (stream) | playing | stalled, `is_holding` on | `playback` |
+| The clock plays a part (listener) | any but stopped | playing | `play` |
+| The clock has nothing to play (listener) | any but stopped | stalled | `play` |
+| `Resync` | any but stopped | the loads are dropped; a listener moves its edge, a stream asks for it | `resync` |
+| `Rejoin`, `Rejoined` | any but stopped | `is_rejoining` on, off | `take`, `rejoined` |
+| `Stop` | any | stopped, every request and timer is cancelled, what has not played is discarded | `stop` |
+
+`Stopped` is terminal: the id of a late answer is unknown to the player. `BroadcastListenerSession` opens a new player for every play.
+
+**Findings:** none confirmed.
 
 #### Not machines in practice
 - `ManagedAudioSession` is vestigial on macOS.
@@ -1157,7 +1150,7 @@ Tests: `VideoMessageMachineTests`, `VideoMessageLossTests`, `VideoRecorderPipeli
 5. Neither `play()` nor `togglePlayPause()` handles `stoppedAtEnd`. Only a completed seek resets it (1039). Contrast the FFmpeg player, which restarts from 0 (`MediaPlayer.swift:478-481`). This violates J4.
 6. `updateInternalState` then runs:
    - **Directly after the toggle:** the last part matches, `previousValidPartEndTime >= duration - 0.5`, so `isBuffering = false` (668-669). `effectiveRate = baseRate` (767-771), the synchronizer runs, and the status is `.playing` (810-811). The end check is skipped because `stoppedAtEnd` is true (833-834).
-   - **HLS (`.parts`), about 0.5 s later:** the clock passes `lastPart.end + 0.5`, so `validParts` is empty (497-499) and `previousValidPartEndTime` is nil. That gives `isBuffering = playableDuration(0) < 1.0`, rate 0, and status `.buffering(whilePlaying: true)` forever. `HLSPlaybackController` cannot load anything past the end (`nextSegment` returns nil, 823-826). `HLSVideoNativeContentView.noteStatus` (305-308) also marks `isPlayRequested`, which can push priority downloads.
+   - **HLS (`.parts`), about 0.5 s later:** the clock passes `lastPart.end + 0.5`, so `validParts` is empty (497-499) and `previousValidPartEndTime` is nil. That gives `isBuffering = playableDuration(0) < 1.0`, rate 0, and status `.buffering(whilePlaying: true)` forever. The player of `rust/hls-playback` cannot load anything past the end (`next_segment` finds nothing). `Event::Status` also marks `is_play_requested`, which can push priority downloads.
    - **Chunked (`.directReader`):** `bufferedUntilEnd` gives `isBuffering = false` (680-681), so the status stays `.playing` with an unclamped timestamp that keeps growing past the duration.
 7. `SVideoController.isPaused` is now `true` while the player plays, so every later toggle stays inverted. `isPlaying()` (221-223) also misreports to PIP (`PIPVideoWindow.swift:368`).
 8. Swipe variant: `MGalleryVideoItem.appear` → `controller.play(0)` → `mediaPlayer.play()` (`SVideoController.swift:170-177`), which reaches the same state.
@@ -1271,8 +1264,6 @@ Tests: `VideoMessageMachineTests`, `VideoMessageLossTests`, `VideoRecorderPipeli
 
 
 ### Checked and not reported
-- **HLS seek during a retry wait:** the retry is not cut short. This is deliberate (telegram-ios `docs/native-hls-player.md:98`).
-- **`HLSPlaybackController.handleFailure` overwriting `retryTimer`:** benign, because the replaced `ConnectedTimer` is cancelled in its `deinit`.
 - **`VideoRecorderPipeline` resume before `didFinishRecording`:** this would append the wrong `currentURL`, but the UI only enables resume after `.paused(info)` (`ChatInputRecordingView.swift:1075-1098`), so it is not reachable.
 - **`MediaPlayer` `audioPaused`:** this callback (self-pause on session loss) is never invoked on macOS, so it cannot desynchronise `APController`.
 
@@ -3430,7 +3421,7 @@ Each client admits at most 128 requests and 128 MiB of encoded data plus SVG slo
 
 Direct display requests may capture an immutable `ImageDecodeColorSpace` once on main from the destination window/screen and set `ImageDecodeOptions.displayColorSpace`; intermediate requests retain the sRGB default. The descriptor holds the trusted original CGColorSpace and an RGB ICC profile capped at 1 MiB. Profile bytes participate in request/cache identity and byte accounting. The service validates profiles and caches at most eight/4 MiB for 120 seconds, then performs its final bitmap draw into the requested color space. The host validates the echoed profile bytes against the request and tags pixels using the trusted original object, without parsing a returned profile. Surface and byte-buffer outputs share premultiplied BGRA 8/32-bit little-endian format and row alignment of at least 64 bytes plus the platform IOSurface requirement. A display change requires a new descriptor; its distinct cache key cannot return pixels converted for the old display. Wallpaper and editor paths instead request source-profile preservation. The service converts source RGB pixels into an enumerated named space: sRGB, Display-P3, Adobe RGB, Rec.2020, or extended-linear sRGB when the source does not exactly match a named space. The host constructs that space with CGColorSpace(name:) and rejects returned ICC data. Wide spaces use 16-bit RGBA; the extended-linear fallback uses half-float RGBA to retain negative and above-one components. These high-precision outputs use bounded aligned byte buffers, with working-set, output and cache costs based on their eight bytes per pixel. This mode has its own cache identity and cannot be combined with an explicit display profile. Wallpaper preprocessing requests this mode, keeps float originals intact during eight-bit migration, and uses the image space/depth for dark composition. Float dark variants use TIFF because PNG/JPEG encoding clamps extended values; ordinary variants retain PNG/JPEG encoding.
 
-`ImageDecodeConsumer` is an idempotent lifetime lease. Chat appearance plus actual window visibility acquires a lease; disappearance, occlusion, minimization, closing, hiding the app and controller teardown release it. Multiple chats share the same connection, and reconnect restores the aggregate visibility state. App launch initializes and prewarms the shared client on a background queue.
+`acquireVisibleConsumer()` returns an `ImageDecodeTask`. Cancelling or releasing the task ends the lease once. Chat appearance plus actual window visibility acquires a lease; disappearance, occlusion, minimization, closing, hiding the app and controller teardown release it. Multiple chats share the same connection, and reconnect restores the aggregate visibility state. App launch initializes and prewarms the shared client on a background queue.
 
 | Service state/event | Transition and invariant |
 |---|---|

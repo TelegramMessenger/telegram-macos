@@ -15,8 +15,6 @@ state name = ""
 state openedName = nil
 state renaming = nil
 state saving = false
-state saveRun = 0
-state saveStarted = 0
 state button = ["loading": false]
 state unsaved = false from ui.unsaved(hasDraft())
 
@@ -34,36 +32,25 @@ on primary() {
         if value == "" {
             emit("titleBlocked")
             ui.shake("title")
+            ui.focus("title")
         } else if renaming == true && openedName != nil && value == trim(openedName) {
             ui.done()
         } else if utf16(value) > titleLimit {
             ui.shake("title")
+            ui.focus("title")
         } else {
             saving = true
             button = ["loading": true]
-            saveRun = saveRun + 1
-            let run = saveRun
-            saveStarted = saveStarted + 1
-            let started = saveStarted
-            let limit = after(saveReplyTimeout / 1000) {
-                if saveRun == run && saving {
-                    saveRun = saveRun + 1
-                    saving = false
-                    button = ["loading": false]
-                    ui.info(refusal("timeout"))
-                }
-            }
+            let limit = after(saveReplyTimeout / 1000) { ui.info(refusal("timeout")) }
             try {
                 await ui.request(["submit", value])
                 limit.cancel()
-                if saveStarted == started { ui.done(value) }
+                ui.done(value)
             } catch err {
-                if saveRun == run {
-                    limit.cancel()
-                    saving = false
-                    button = ["loading": false]
-                    if err != "cancelled" { ui.alert(l10n("UnknownError")) }
-                }
+                limit.cancel()
+                saving = false
+                button = ["loading": false]
+                if err != "cancelled" { ui.alert(l10n("UnknownError")) }
             }
         }
     }

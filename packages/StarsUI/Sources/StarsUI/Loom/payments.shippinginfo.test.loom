@@ -25,6 +25,14 @@ test "done sends the form once it is complete" {
     expect(state("request").saveInfo == true)
 }
 
+test "a one-letter city reaches shipping validation without padding" {
+    scenario("full")
+    set(country: "FR", city: " Y ", postcode: "80190", region: "Somme")
+    handle("primary")
+    expectCall("payments.validate", count: 1)
+    expect(request.info.city == "Y" && request.info.postcode == "80190")
+}
+
 test "a missing field shakes it" {
     scenario("address")
     handle("primary")
@@ -103,4 +111,11 @@ test "a form whose check gets no answer gives Done and Close back after 30 secon
     expectCall("payments.validate", count: 2)
     advance(15000)
     expectCall("ui.done", count: 0)
+}
+
+test "a missing or refused field gets the keyboard" {
+    scenario("address")
+    handle("primary")
+    expectCall("ui.shake", args: ["address1"], count: 1)
+    expectCall("ui.focus", args: ["address1"], count: 1)
 }

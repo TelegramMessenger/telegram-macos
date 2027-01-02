@@ -139,9 +139,9 @@ enum StoryCreationSurface {
                 actions[name]?(Array(values.dropFirst()))
             },
             libraries: libraries,
-            media: { element, _ in session.makeNativeControl(for: element.style.image) },
+            media: { element, _ in session.makeNativeControl(for: element.image) },
             layers: { element in
-                switch element.style.image {
+                switch element.image {
                 case "storyCreation:dualInset": return session.stageLayer.dualInset
                 case "storyCreation:overlay": return session.stageLayer.overlay
                 case let name where name.hasPrefix("storyCreation:stage"): return session.stageLayer
@@ -167,7 +167,7 @@ private final class StoryCollageLayerNode: SimpleLayer {
     var framing = StoryCollageFraming()
 }
 
-final class StoryDualInsetLayer: LoomSlotArtwork {
+final class StoryDualInsetLayer: LoomHostedArtwork {
     fileprivate var feed: LoomHostLayer? {
         didSet {
             if oldValue !== feed, oldValue?.appKitLayer?.superlayer === layer { oldValue?.removeFromSuperlayer() }
@@ -178,17 +178,13 @@ final class StoryDualInsetLayer: LoomSlotArtwork {
         }
     }
 
-    init() {
-        super.init(playsMedia: false)
-    }
-
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrange(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         withoutLayerActions { feed?.frame = CGRect(origin: .zero, size: size) }
     }
 }
 
-private final class StoryCreationStageLayer: LoomSlotArtwork {
-    let dualInset = StoryDualInsetLayer()
+private final class StoryCreationStageLayer: LoomHostedArtwork {
+    let dualInset = StoryDualInsetLayer(playsMedia: false)
     let overlay = LoomHostedArtwork(playsMedia: false)
     private let previewLayer = SimpleLayer()
     let videoPlayer: PlatformMediaPlayer? = Platform.current.mediaEditing?.makeCompositionPlayer() ?? Platform.current.makeMediaPlayer()
@@ -273,7 +269,7 @@ private final class StoryCreationStageLayer: LoomSlotArtwork {
 
     override func playbackChanged() { animatedPhoto.isPlayable = isPlayable }
 
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrange(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         if stageSize != size || stageScale != scale {
             (stageSize, stageScale) = (size, scale)
             layoutSublayers()

@@ -10,7 +10,7 @@ import InputDataUI
 import TelegramUtils
 import LottiePlayer
 
-public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, LoomFocusProvider {
+public final class LoomRichInputControl: LoomSecretInput, LoomHostProvider, LoomFocusProvider {
     private static let presentationDocument = try? LoomScreenSource.bundled(id: "input.rich.presentation", bundle: .module).bundledDocument()
     private static let evaluator = LoomDocumentEvaluator(id: "input.rich.presentation", document: presentationDocument, trust: .app, memoizePureResults: 4)
 
@@ -19,7 +19,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
         return fields
     }
 
-    private static func field(_ style: any LoomInputAttributes, options: LoomRecord) -> LoomRecord? {
+    private static func field(_ style: LoomMediaSlot, options: LoomRecord) -> LoomRecord? {
         let width = options["measurementWidth"]
         let measurement: Value = width?.asString == "available" ? .string("available") : width?.asFiniteDouble.map(Value.double) ?? .null
         let keys = ["plainGrowing", "reactions", "fullTransforms", "appearance", "play", "digits",
@@ -32,18 +32,10 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
     }
 
     private let textView: InputEditingSession
-    private lazy var loomPage: LoomApplicationPage = {
-        guard let document = InputEditingSession.loomSurfaceDocument else {
+    private lazy var loomSurface: any LoomPageView = {
+        guard let surface = textView.makeLoomSurface() else {
             preconditionFailure("Rich input Loom surface is missing")
         }
-        let editor = textView.scrollView, control = LoomHostedControl(editor)
-        let page = LoomApplicationPage(id: "input.rich.surface", document: document, context: .init(theme: .light, localize: { $0 }), initialState: [
-            "editorSize": [.double(Double(editor.frame.width)), .double(Double(editor.frame.height))],
-        ], frame: editor.frame, media: { _, _ in control }, trust: .app)
-        let surface: any LoomPageView = page.platformView
-        page.startSources()
-        surface.backgroundToken = "clear"
-        surface.acceptsFocus = false
         surface.clipsContent(false)
         surface.onFrameSizeChange = { [weak self] _, _ in self?.layoutSubviews() }
         surface.onWindowChange = { [weak self] _ in self?.attachContext() }
@@ -52,10 +44,8 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
             let frame = textView.scrollView.frame
             return point.y >= frame.maxY && textView.focus()
         }
-        surface.updateNow()
-        return page
+        return surface
     }()
-    private var loomSurface: any LoomPageView { loomPage.platformView }
     private let changed: (Value) -> Void
     private var applied: (text: String, entities: Value)?
     private var reported: (text: String, entities: Value)?
@@ -108,8 +98,8 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
         return true
     }
 
-    public static func isRich(_ element: any LoomInputSlot) -> Bool {
-        if case .record = element.input.rich { return true }
+    public static func isRich(_ element: LoomMediaSlot) -> Bool {
+        if case .record = element.rich { return true }
         return false
     }
 
@@ -146,7 +136,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
         return .fixed(CGFloat(width))
     }
 
-    public init(_ _: any LoomInputSlot, changed: @escaping (Value) -> Void) {
+    public init(_ _: LoomMediaSlot, changed: @escaping (Value) -> Void) {
         self.changed = changed
         textView = InputEditingSession(size: NSMakeSize(100, 20))
         textView.richInputControl = self
@@ -175,9 +165,8 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
         }
     }
 
-    public static func measure(_ element: any LoomInputSlot, maxWidth: CGFloat) -> CGSize? {
+    public static func measure(_ style: LoomMediaSlot, maxWidth: CGFloat) -> CGSize? {
         guard maxWidth.isFinite else { return nil }
-        let style = element.input
         if case let .record(options) = style.rich, let field = field(style, options: options) {
             if let heightHint = field["heightHint"]?.asDouble {
                 return CGSize(width: maxWidth, height: CGFloat(heightHint))
@@ -324,8 +313,7 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
         }
     }
 
-    public func updateInput(_ element: any LoomInputSlot, theme loomTheme: LoomTheme, animated: Bool) {
-        let style = element.input
+    public func update(_ style: LoomMediaSlot, theme loomTheme: LoomTheme, animated: Bool) {
         var options = LoomRecord()
         if case let .record(fields) = style.rich { options = fields }
         guard let field = Self.field(style, options: options) else { return }
@@ -340,8 +328,9 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
             self.isDark = isDark
             textView.inputView.appearance = isDark ? darkAppearance.colors.appearance : nil
         }
+        textView.interactions.inputIsEnabled = !style.disabled
         if plainGrowing {
-            textView.allowsContentMutation = { [weak element] in element?.input.disabled == false }
+            textView.allowsContentMutation = { [weak textView] in textView?.interactions.inputIsEnabled == true }
         } else if plainGrowingChanged {
             textView.allowsContentMutation = nil
         }
@@ -379,7 +368,6 @@ public final class LoomRichInputControl: LoomSecretInput, LoomInputProvider, Loo
         case "digits": textView.interactions.filterCharacters = digitsOnlyFilterAllows
         default: textView.interactions.filterCharacters = { _ in true }
         }
-        textView.interactions.inputIsEnabled = !style.disabled
         if view.alphaValue != style.opacity {
             view.alphaValue = style.opacity
         }

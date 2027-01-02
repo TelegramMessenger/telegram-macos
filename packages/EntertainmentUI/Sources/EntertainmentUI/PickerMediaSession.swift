@@ -92,9 +92,11 @@ public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
 
     public func bind(_ screen: inout LoomScreenConfiguration) {
         if let releaseDelay { screen.state["releaseDelay"] = .double(releaseDelay) }
-        screen.media = { [weak self] element, _ in
-            guard let self else { return nil }
-            return gifFiles.media(element.style.image).map { AnimationPlayback(context: self.context, file: $0) }
+        screen.layers = { [weak self] element in
+            guard let self, let file = gifFiles.media(element.image) else { return nil }
+            let gif = GifPreviewPlaybackLayer(account: context.account, reference: .savedGif(media: file), needsKeyWindow: false)
+            gif.offerSnapshot(for: gif.content)
+            return gif
         }
     }
 
@@ -118,15 +120,19 @@ public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
             case "scrollToTop": screen.pageScrollToTop(animated: true, completion: { _ in })
             case "sendMedia":
                 guard args.count == 3, let file = gifFiles.file(id) else { screen.handle("sent", [false]); return }
-                let cell = view.nativeView(id: id)
+                // Both page hosts place the actual film inside the cell attachment layer.
+                let film = view.attachmentLayer(id: id)?.sublayers?.first
+                let cell: LoomPlatformView? = film.flatMap { _ in
+                    view.pageRect(id: id, skipHidden: true).map { view.popoverAnchor(frame: $0) }
+                }
                 if let slowMode = chat.chatInteraction?.presentationSlowMode, slowMode.hasLocked {
                     showSlowModeTimeoutTooltip(slowMode, at: .init(view: cell ?? view, rect: (cell ?? view).bounds))
                     screen.handle("sent", [false])
                     return
                 }
                 let scheduled = args[2].isTruthy
-                if !scheduled, let interaction = chat.chatInteraction, let cell {
-                    interaction.sendFlight?.launch(from: cell, cell.layer, mediaId: file.fileId)
+                if !scheduled, let interaction = chat.chatInteraction, let cell, let film {
+                    interaction.sendFlight?.launch(from: cell, film, mediaId: file.fileId)
                 }
                 chat.interactions?.sendGIF(file, args[1].isTruthy, scheduled)
                 screen.handle("sent", [true])
@@ -150,49 +156,6 @@ public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
             }
         }
     }
-}
-
-private final class AnimationPlayback: EntertainmentHostedPageControl, LoomNativePlaybackControl {
-    private let surface = LoomLayerSlot()
-    private let gif: GifPreviewPlaybackLayer
-    private var size: NSSize = .zero
-    private var playableSince: TimeInterval?
-
-    override var followsAncestorMotion: Bool { false }
-
-    init(context: any AccountContextProtocol, file: TelegramMediaFile) {
-        gif = GifPreviewPlaybackLayer(account: context.account, reference: .savedGif(media: file), needsKeyWindow: false)
-        super.init(hosting: surface.view)
-        if let layer = surface.view.layer {
-            layer.addSublayer(gif.content)
-            gif.offerSnapshot(for: layer)
-        }
-        surface.onMove = { [weak self] changed in if changed { self?.attach() } }
-        surface.onResize = { [weak self] _ in self?.layout() }
-    }
-
-    func setPlayable(_ playable: Bool) {
-        if playable != (playableSince != nil) { playableSince = playable ? ProcessInfo.processInfo.systemUptime : nil }
-        gif.startDelay = 0.05
-        gif.setPlayable(playable)
-    }
-
-    override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
-        let size = slot.frame.size
-        guard size.width > 0, size.height > 0, size != self.size else { return }
-        self.size = size
-        gif.updateSlot(slot, size: size, scale: surface.view.backingScaleFactor, space: deviceColorSpace, theme: theme)
-        (gif.content.cornerRadius, gif.content.masksToBounds) = (0, false)
-        layout()
-    }
-
-    private func attach() {
-        gif.attached(to: surface.view.window == nil ? nil : surface.view)
-        gif.startDelay = playableSince.map { max(0, $0 + 0.05 - ProcessInfo.processInfo.systemUptime) } ?? 0.05
-        gif.setPlayable(playableSince != nil)
-    }
-
-    private func layout() { gif.fit(surface.view.bounds) }
 }
 
 private struct AnimationPage {

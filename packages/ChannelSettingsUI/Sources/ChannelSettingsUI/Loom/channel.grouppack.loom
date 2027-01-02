@@ -3,15 +3,23 @@ func displayPrefix(prefix) {
     return i >= 0 ? substring(prefix, i + 3) : prefix
 }
 
+func schemePack(text) {
+    let query = split(substring(text, indexOf(text, "?") + 1), "#")[0]
+    let parameter = last(filter(split(query, "&"), part => startsWith(lower(part), "set=")))
+    return parameter == nil ? text : regexExtract(substring(parameter, 4), "^[A-Za-z0-9_]+$") ?? text
+}
+
 func shortName(text, prefix) {
     let input = lower(text)
     let expected = lower(displayPrefix(prefix))
+    let scheme = regexExtract(lower(trim(text)), "^tg://(addstickers|addemoji)\\?", 1)
     let link = regexExtract(input, "(https?://[a-z0-9.-]+|(www\\.)?(t\\.me|telegram\\.(me|dog)))/add(stickers|emoji)/") ?? ""
     let route = regexExtract(displayPrefix(link), "^(www\\.)?(t\\.me|telegram\\.(me|dog))(/add(stickers|emoji)/)$", 4)
     let own = link == "" || displayPrefix(link) == expected ? expected : (route != nil && endsWith(expected, route) ? link : "")
     let start = own == "" ? -1 : indexOf(input, own)
     let name = start >= 0 ? substring(text, start + count(own)) : text
-    return regexExtract(name, "[\\p{L}\\p{M}\\p{N}_/]((.|\\n|\\r)*[\\p{L}\\p{M}\\p{N}_/])?") ?? ""
+    let web = start >= 0 ? regexExtract(trim(name), "^([A-Za-z0-9_]+)/?([?#].*)?$", 1) : nil
+    return scheme != nil && endsWith(expected, "/" + scheme + "/") ? schemePack(trim(text)) : web ?? regexExtract(name, "[\\p{L}\\p{M}\\p{N}_/]((.|\\n|\\r)*[\\p{L}\\p{M}\\p{N}_/])?") ?? ""
 }
 
 component PackSection() {

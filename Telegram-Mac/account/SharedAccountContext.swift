@@ -9,19 +9,21 @@ import ApiCredentials
 #if SHARE
 import TelegramContextShare
 import TelegramThemeShare
+
+typealias SharedAccountContextBase = SharedAccountCore
 #else
 import AppWiring
 import ChatListUI
 import TelegramContext
 import TelegramMedia
-import FeatureScreensUI
 import TelegramCallsCore
 import TelegramUtils
 import WebAppUI
 import InputDataUI
 import TelegramTheme
-#endif
 
+typealias SharedAccountContextBase = AppShared
+#endif
 
 final class SharedAccountContext: SharedAccountContextBase {
     #if !SHARE
@@ -106,7 +108,6 @@ final class SharedAccountContext: SharedAccountContextBase {
 
         #if !SHARE
         connectSpeech()
-        #endif
 
         let signal = activeAccountsWithInfo |> mapToSignal { (primary, accounts) -> Signal<(primary: AccountRecordId?, accounts: [AccountWithInfo], [EnginePeer.Id : CGImage]), NoError> in
             let photos:[Signal<(EnginePeer.Id, CGImage?), NoError>] = accounts.map { info in
@@ -124,7 +125,6 @@ final class SharedAccountContext: SharedAccountContextBase {
             
         } |> deliverOnMainQueue
         
-        #if !SHARE
         let spotlights = SpotlightAccounts()
         
         _ = signal.start(next: { (primary, accounts, photos) in
@@ -139,7 +139,10 @@ final class SharedAccountContext: SharedAccountContextBase {
     
     #if !SHARE
     override func switchToAccount(id: AccountRecordId, action: LaunchNavigation?) {
-        if let value = appDelegate?.supportAccountContextValue?.find(id) { return value.focus() }
+        if let account = appDelegate?.supportAccountContextValue?.find(id) {
+            account.window.makeKeyAndOrderFront(nil)
+            return
+        }
         super.switchToAccount(id: id, action: action)
     }
 

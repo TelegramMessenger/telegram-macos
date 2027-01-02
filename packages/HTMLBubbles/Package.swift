@@ -53,6 +53,7 @@ let macPackages: [Package.Dependency] = [
 
 let appDependencies: [Target.Dependency] = [
     "HTMLBubblePolicy",
+    .product(name: "TelegramRust", package: "TelegramRust"),
     .product(name: "PlatformServices", package: "PlatformServices"),
     .product(name: "WidgetSandbox", package: "WidgetSandbox", condition: nil),
     .product(name: "WidgetRenderXPC", package: "WidgetRenderXPC", condition: nil),

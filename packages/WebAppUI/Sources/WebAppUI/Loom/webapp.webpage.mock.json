@@ -15,14 +15,6 @@
         "view": {
           "title": "Example App",
           "isBackButton": true,
-          "backCaption": {
-            "width": 40,
-            "height": 18,
-            "generations": {
-              "black": 1,
-              "white": 1
-            }
-          },
           "headerColor": "#202830",
           "inProgress": false,
           "main": {

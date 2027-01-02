@@ -13,9 +13,9 @@ final class HistoryHeightTests: XCTestCase {
     }
 
     private final class Surface: ChatLoomHistorySurface {
-        let surfaceView = LoomView(document: Document(nodes: [Node(kind: .rect)]), frame: CGRect(x: 0, y: 0, width: 400, height: 800))
-        let surfaceDocumentCoordinates: ChatHistoryDocumentCoordinates? = nil, surfaceHasLoomScroll = true
-        var surfaceDistance: CGFloat? = 0, height: CGFloat = 800
+        private let page = LoomApplicationPage(id: "test.history.height", document: Document(), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: CGRect(x: 0, y: 0, width: 400, height: 800), trust: .app)
+        var surfaceView: any LoomPageView { page.platformView }
+        let surfaceHasLoomScroll = true; var surfaceDistance: CGFloat? = 0, height: CGFloat = 800
         func surfaceLoomOffsets(scale: PixelScale, rowCount: Int) -> (model: Px, presented: Px)? {
             let offset = scale.px(Double(2000 - height - surfaceDistance!))
             return (offset, offset)
@@ -28,7 +28,6 @@ final class HistoryHeightTests: XCTestCase {
         func surfaceBeginMotion(_ items: [HostedRowItem], range: NSRange, removing: Set<AnyHashable>, reshaping: Set<AnyHashable>) {}
         func surfaceEndMotion(_ motion: ChatLoomHistoryMotion, items: [HostedRowItem], range: NSRange) {}
         func surfaceReload(_ item: HostedRowItem) {}
-        func surfaceDidChange() {}
         func surfaceDidMeasure(width: CGFloat) {}
         func surfaceIsRealized(_ item: HostedRowItem) -> Bool { true }
         func surfacePlayFocus(_ item: HostedRowItem, innerId: AnyHashable?, text: String?, range: NSRange?) -> Bool { false }

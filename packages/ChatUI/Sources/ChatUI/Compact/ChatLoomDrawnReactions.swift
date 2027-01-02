@@ -88,7 +88,7 @@ enum ChatLoomDrawnReactions {
             var fields: [String: Value] = [
                 "id": .string(id(reaction.value.value)),
                 "x": .double(frame.minX + rect.minX), "y": .double(frame.minY + rect.minY), "w": .double(rect.width), "h": .double(rect.height),
-                "ix": .double(theme.insetOuter), "iw": .double(iconSize), "inner": .double(theme.insetInner),
+                "ix": .double(theme.metrics.leading), "iw": .double(iconSize), "inner": .double(theme.metrics.contentGap(avatars: reaction.text == nil && !avatars.isEmpty)),
                 "bg": overlay ? .null : .string(ChatLoomTextBubble.color(theme.bgColor)), "fg": overlay && !selected ? .null : .string(ChatLoomTextBubble.color(fg)),
                 "peerNames": .list(peers.map { .string($0.displayTitle) }), "total": .int(Int(reaction.value.count)),
                 "alt": .string(reaction.accessibilityEmoji ?? "")
@@ -113,6 +113,7 @@ enum ChatLoomDrawnReactions {
                 fields["avatars"] = .list(avatars)
                 fields["avatarSize"] = .double(theme.avatarSize.width)
                 fields["avatarHeight"] = .double(theme.avatarSize.height)
+                if let step = theme.metrics.avatarStep { fields["avatarStep"] = .double(step) }
             }
             if reaction.value.value == .stars { fields["stars"] = .bool(true) }
             return .record(LoomRecord(fields))

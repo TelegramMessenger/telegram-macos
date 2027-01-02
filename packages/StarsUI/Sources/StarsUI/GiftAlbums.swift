@@ -34,7 +34,12 @@ final class GiftAlbums {
             states[-1] = gifts
             self.peer = peer
             items = list.collections
-            let ids = Set(items.map(\.id))
+            var ids = Set<Int32>()
+            page.collectionIcons.removeAll(keepingCapacity: true)
+            for item in items {
+                ids.insert(item.id)
+                if let icon = item.icon { page.collectionIcons[item.id] = icon }
+            }
             for id in Array(folders.keys) where !ids.contains(id) {
                 subscriptions.set(nil, forKey: id)
                 folders[id] = nil
@@ -80,7 +85,7 @@ final class GiftAlbums {
         let options: LoomRecord = ["own": .bool(mine), "notify": root.notificationsEnabled.map(Value.bool) ?? .null,
             "selectedCollection": .integer(selected), "sorting": .string(state.sorting == .value ? "value" : "date"),
             "filter": peer == nil ? .null : .record(LoomRecord(filter))]
-        let fields = page.artwork(peer, items, Set(shown.keys), options)
+        let fields = page.artwork(peer, Set(shown.keys), options)
         let collections: [Value] = items.map { item in
             ["id": .integer(item.id), "title": .string(item.title), "hasIcon": .bool(item.icon != nil),
              "giftCount": .optionalInt(states[item.id]?.gifts.count)]

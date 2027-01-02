@@ -11,7 +11,7 @@ public struct PortableVideoStills {
         (self.asset, self.composition) = (asset, composition)
     }
 
-    public var length: PlatformVideoTime? { asset.track.end.time }
+    public var length: PlatformVideoTime? { asset.track.span.upperBound.time }
 
     public func read(ticks: [Int64], timescale: Int32, maximumSize: CGSize, reply: @escaping (_ tick: Int64, _ image: PlatformImage?) -> Void) -> PlatformCancellable {
         let cancellation = MediaCancellation()

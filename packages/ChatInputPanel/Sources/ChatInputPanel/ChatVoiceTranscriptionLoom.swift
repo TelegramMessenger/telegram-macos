@@ -14,12 +14,9 @@ public final class ChatVoiceTranscriptionLoom {
     private var animator: LoomFrameLink?
 
     public init?(context: any AccountContextProtocol) {
-        guard let environment = (context as? LoomUIContextProviding)?.loomUI,
-              let screen = ChatInputPartScreen(.bundled(id: "chat.input.transcription.aura", bundle: ChatInputPanelBundle.bundle),
-                  environment: environment, frame: .zero), screen.canAttach else { return nil }
+        guard context is LoomUIContextProviding else { return nil }
         self.context = context
-        self.screen = screen
-        screen.role = "transcription"
+        screen = ChatInputPartScreen(kind: "transcription.aura", state: ["a": ["on": false]], images: nil)
     }
 
     deinit { animator?.invalidate() }

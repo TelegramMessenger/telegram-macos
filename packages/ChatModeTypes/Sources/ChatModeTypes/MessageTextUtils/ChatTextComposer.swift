@@ -17,7 +17,7 @@ public final class ChatTextComposer {
         }
     }
 
-    private let storage = NSMutableString(string: "")
+    private var units: [UInt16] = []
     private var cells: [Cell] = []
     private var linkValues: [Any] = []
     private var stickers: [InlineStickerItem] = []
@@ -43,16 +43,16 @@ public final class ChatTextComposer {
         return result
     }
 
-    public var string: String { storage as String }
-    public var length: Int { storage.length }
-    public var range: NSRange { NSRange(location: 0, length: storage.length) }
+    public var string: String { String(decoding: units, as: UTF16.self) }
+    public var length: Int { units.count }
+    public var range: NSRange { NSRange(location: 0, length: length) }
 
     @discardableResult
     public func append(string: String?, color: PlatformColor? = nil, font: LoomFont = .normal(.text)) -> NSRange {
         guard let string else { return NSRange(location: 0, length: 0) }
-        let location = storage.length
-        storage.append(string)
-        let count = storage.length - location
+        let location = length
+        units.append(contentsOf: string.utf16)
+        let count = length - location
         cells.append(contentsOf: repeatElement(Cell(font: font, color: color), count: count))
         return NSRange(location: location, length: count)
     }
@@ -77,7 +77,7 @@ public final class ChatTextComposer {
             shifted.sticker = cell.sticker.map { $0 + stickerOffset }
             return shifted
         }
-        storage.replaceExactly(in: range, with: other.string)
+        units.replaceSubrange(range.location ..< NSMaxRange(range), with: other.units)
         cells.replaceSubrange(range.location ..< NSMaxRange(range), with: inserted)
     }
 
@@ -96,13 +96,15 @@ public final class ChatTextComposer {
         for index in range.location ..< NSMaxRange(range) { cells[index].font = font }
     }
 
+    private func part(_ range: NSRange) -> String { String(decoding: units[range.location ..< NSMaxRange(range)], as: UTF16.self) }
+
     private func clamped(_ range: NSRange) -> NSRange? {
         guard range.location != NSNotFound, range.location >= 0, range.length > 0, NSMaxRange(range) <= length else { return nil }
         return range
     }
 
     public func insertEmbedded(_ item: InlineStickerItem, for symbol: String) {
-        let range = storage.range(of: symbol)
+        let range = (string as NSString).range(of: symbol)
         guard range.location != NSNotFound else { return }
         replaceCharacters(in: range, with: .sticker(item))
     }
@@ -114,7 +116,7 @@ public final class ChatTextComposer {
                   range.length > 0 else { continue }
             let cell = cells[range.location]
             let file = associatedMedia[EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: fileId)] as? TelegramMediaFile
-            let item = InlineStickerItem(source: .attribute(.init(fileId: fileId, file: file, emoji: storage.substring(with: range))))
+            let item = InlineStickerItem(source: .attribute(.init(fileId: fileId, file: file, emoji: part(range))))
             let replacement = ChatTextComposer.sticker(item, color: cell.color, font: cell.font)
             if let link = cell.link { replacement.add(link: linkValues[link], for: replacement.range, color: nil) }
             replaceCharacters(in: range, with: replacement)
@@ -155,7 +157,7 @@ public final class ChatTextComposer {
             let cell = cells[index]
             var end = index + 1
             while end < cells.count, cells[end].sameRun(cell), cells[end].link == cell.link { end += 1 }
-            var span = LoomCoreTextBackend.Label.Span(storage.substring(with: NSRange(location: index, length: end - index)), font: cell.font, color: cell.color?.cgColor)
+            var span = LoomCoreTextBackend.Label.Span(part(NSRange(location: index, length: end - index)), font: cell.font, color: cell.color?.cgColor)
             span.linkValue = cell.link.map { linkValues[$0] }
             spans.append(span)
             index = end
@@ -179,7 +181,7 @@ public final class ChatTextComposer {
             run.color = ChatTextSpans.reference(cell.color ?? color, base: color, prefix: "c", in: &inks).map { .token($0) }
             if let sticker = cell.sticker {
                 run.emoji = "\(emojis.count)"
-                emojis.append(ChatTextSpans.Emoji(range: run.range, sticker: stickers[sticker], text: storage.substring(with: run.range)))
+                emojis.append(ChatTextSpans.Emoji(range: run.range, sticker: stickers[sticker], text: part(run.range)))
             }
             if run.fontName != nil || run.color != nil || run.emoji != nil { runs.append(run) }
             index = end

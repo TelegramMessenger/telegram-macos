@@ -1013,12 +1013,13 @@ test "expire offer keeps the transaction detail rows" {
 }
 
 test "user outgoing ton transaction derives amount fields menu and chat finish button" {
+    set(fromChat: true)
     set(data: [
         "ready": true, "isPreview": false, "previewOperation": "ready", "canSign": false, "isAuthorizingComment": false,
         "isKeyChange": false,
         "direction": "outgoing", "isSelfTransfer": false,
         "amount": 1500000000, "currency": "ton", "status": "completed", "fiatRate": 2.0,
-        "hasCollectible": false, "explorerBase": "https://tonscan.org", "transactionHash": "abc", "openWalletOnFinish": true,
+        "hasCollectible": false, "explorerBase": "https://tonscan.org", "transactionHash": "abc",
         "fee": 10000000, "fiatRate": 2.0, "details": [
             "address": "UQADDR", "timestamp": 1700000000, "gift": nil,
             "name": "Alice", "offer": nil, "peerId": "42", "peerKind": "user"
@@ -1041,6 +1042,10 @@ test "user outgoing ton transaction derives amount fields menu and chat finish b
         ["icon": "menu_open_with", "id": "explorer", "title": "View in Explorer"],
         ["icon": "menu_show_info", "id": "whats_gram", "title": "What is Gram?"]
     ], "", ["glassAnchor": "modal.right"]])
+    handle("primary")
+    expectCall("ui.done", args: [true], count: 1)
+    expectCall("app.openWallet", count: 1)
+    expectCall("payments.confirmTransfer", count: 0)
 }
 
 test "the comment bubble shows the displayed comment, the encrypted placeholder and hides for Telegram gifts and unfinished previews" {
@@ -1059,7 +1064,7 @@ test "usdt pending encrypted transaction omits whats gram menu and marks amount 
         "isKeyChange": false,
         "direction": "incoming", "isSelfTransfer": false,
         "amount": 5000000, "currency": "usdt", "status": "pending", "fiatRate": 1.0, "fiatUsdRate": 1.0,
-        "hasCollectible": false, "explorerBase": "https://tonscan.org", "transactionHash": "abc", "openWalletOnFinish": false,
+        "hasCollectible": false, "explorerBase": "https://tonscan.org", "transactionHash": "abc",
         "commentText": "c2VjcmV0", "commentEncrypted": true, "isDecryptingComment": false,
         "fee": 0, "details": [
             "address": "UQADDR", "timestamp": 1700000000, "gift": nil,
@@ -1080,6 +1085,10 @@ test "usdt pending encrypted transaction omits whats gram menu and marks amount 
     expectCall("ui.menu", args: ["headerMenu", [
         ["icon": "menu_open_with", "id": "explorer", "title": "View in Explorer"]
     ], "", ["glassAnchor": "modal.right"]])
+    handle("primary")
+    expectCall("ui.done", args: [true], count: 1)
+    expectCall("app.openWallet", count: 0)
+    expectCall("payments.confirmTransfer", count: 0)
 }
 
 test "wide collectible derives 400pt width hides amount and opens collection url" {
@@ -1088,7 +1097,7 @@ test "wide collectible derives 400pt width hides amount and opens collection url
         "isKeyChange": false,
         "direction": "incoming", "isSelfTransfer": false,
         "amount": 0, "currency": "ton", "status": "completed",
-        "hasCollectible": true, "explorerBase": "", "transactionHash": nil, "openWalletOnFinish": false,
+        "hasCollectible": true, "explorerBase": "", "transactionHash": nil,
         "heroCollectible": [
             "other": true, "collectionName": "TON Diamonds", "collectionUrl": "https://example.com/col",
             "description": "", "gift": false, "name": "Cool Art #5", "ownTelegramGift": false
@@ -1114,7 +1123,7 @@ test "gift buy shows amount without diamond hero while zero amount gift buy hide
         "isKeyChange": false,
         "direction": "outgoing", "isSelfTransfer": false,
         "amount": 2000000000, "currency": "ton", "status": "completed", "fiatRate": 2.0,
-        "hasCollectible": true, "explorerBase": "", "transactionHash": nil, "openWalletOnFinish": false,
+        "hasCollectible": true, "explorerBase": "", "transactionHash": nil,
         "heroCollectible": [
             "collectionName": "", "collectionUrl": "https://ignored.example",
             "description": "", "gift": true, "name": "Plush Pepe #42", "ownTelegramGift": false
@@ -1141,7 +1150,7 @@ test "gift buy shows amount without diamond hero while zero amount gift buy hide
         "isKeyChange": false,
         "direction": "outgoing", "isSelfTransfer": false,
         "amount": 0, "currency": "ton", "status": "completed", "fiatRate": 2.0,
-        "hasCollectible": true, "explorerBase": "", "transactionHash": nil, "openWalletOnFinish": false,
+        "hasCollectible": true, "explorerBase": "", "transactionHash": nil,
         "heroCollectible": [
             "collectionName": "", "collectionUrl": "",
             "description": "", "gift": true, "name": "Plush Pepe #42", "ownTelegramGift": false
@@ -1160,7 +1169,7 @@ test "offer derives amount direction from the signed amount and suppresses diamo
         "isKeyChange": false,
         "direction": "incoming", "isSelfTransfer": false,
         "amount": -1200000000, "currency": "ton", "status": "completed", "fiatRate": 2.0,
-        "hasCollectible": true, "explorerBase": "", "transactionHash": nil, "openWalletOnFinish": false,
+        "hasCollectible": true, "explorerBase": "", "transactionHash": nil,
         "heroCollectible": [
             "collectionName": "", "collectionUrl": "",
             "description": "", "gift": true, "name": "Plush Pepe #42", "ownTelegramGift": false
@@ -1188,7 +1197,7 @@ test "own telegram gift incoming derives fromProfile subtitle and owner avatar" 
         "isKeyChange": false,
         "direction": "incoming", "isSelfTransfer": false,
         "amount": 0, "currency": "ton", "status": "completed",
-        "hasCollectible": true, "explorerBase": "", "transactionHash": nil, "openWalletOnFinish": false,
+        "hasCollectible": true, "explorerBase": "", "transactionHash": nil,
         "heroCollectible": [
             "collectionName": "", "collectionUrl": "",
             "description": "", "gift": true, "name": "Plush Pepe #42", "ownTelegramGift": true
@@ -1224,7 +1233,7 @@ test "preview derives primaryButton lock and comment input visibility across pre
         "direction": "outgoing", "isSelfTransfer": false,
         "amount": 5000000000, "currency": "ton", "status": "completed", "fiatRate": 2.0,
         "hasCollectible": false, "comment": "Dinner", "encryptComment": false,
-        "explorerBase": "", "transactionHash": nil, "openWalletOnFinish": false,
+        "explorerBase": "", "transactionHash": nil,
         "fee": 10000000, "fiatRate": 2.0, "details": [
             "address": "UQADDR", "timestamp": 1700000000, "gift": nil,
             "name": nil, "offer": nil, "peerId": nil, "peerKind": "address"
@@ -1243,7 +1252,7 @@ test "preview derives primaryButton lock and comment input visibility across pre
         "direction": "outgoing", "isSelfTransfer": false,
         "amount": 5000000000, "currency": "ton", "status": "completed", "fiatRate": 2.0,
         "hasCollectible": false, "comment": "Dinner", "encryptComment": false,
-        "explorerBase": "", "transactionHash": nil, "openWalletOnFinish": false,
+        "explorerBase": "", "transactionHash": nil,
         "fee": 10000000, "fiatRate": 2.0, "details": [
             "address": "UQADDR", "timestamp": 1700000000, "gift": nil,
             "name": nil, "offer": nil, "peerId": nil, "peerKind": "address"

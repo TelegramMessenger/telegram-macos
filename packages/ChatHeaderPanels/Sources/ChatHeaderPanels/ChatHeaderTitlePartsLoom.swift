@@ -45,7 +45,7 @@ final class ChatHeaderTitleLoomView: ChatHeaderLoomPanelView {
         push(.record(fields))
     }
 
-    override func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
+    override func hostedLayer(_ element: LoomMediaSlot) -> LoomHostedLayer? {
         switch element.image {
         case let name where name.hasPrefix("title:video:"): return videoPeer.map { LoomMediaPlayerLayer(context: chatInteraction.interactionContext, peer: $0._asPeer()) }
         default: return nil
@@ -62,7 +62,7 @@ final class ChatHeaderTitleLoomView: ChatHeaderLoomPanelView {
 
 enum ChatHeaderTitleParts {
     static var empty: LoomRecord {
-        ["title": .string(""), "status": .string(""), "activityVisible": .bool(false), "companions": .list([]),
+        ["title": .string(""), "status": .string(""), "companions": .list([]),
          "act": emptyActivity, "av": emptyAvatar, "topicIcon": emptyTopic]
     }
 
@@ -235,7 +235,6 @@ extension ChatHeaderTitleLoomView {
 
     func installParts() {
         guard let view = document?.view else { return }
-        view.inactivePauseRootId = documentKey.isEmpty ? "activities" : documentKey + "|activities"
         view.pausesWhenInactive = true
     }
 
@@ -301,7 +300,7 @@ extension ChatHeaderTitleLoomView {
     }
 
     var avatarInteractionView: LoomHost? {
-        document?.view.interactionView(id: ChatHeaderTitleLoomView.avatarElementId(documentKey: documentKey), capturesSnapshot: drawsAvatar)
+        document?.view.interactionView(id: ChatHeaderTitleLoomView.avatarElementId(documentKey: documentKey))
     }
 
     var avatarImageInteractionView: LoomHost? {

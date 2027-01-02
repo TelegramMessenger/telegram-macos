@@ -29,6 +29,6 @@ component ComposerAccessoryPreview(acc, idp) {
         }
     }
     if acc.canDismiss && acc.bar {
-        TintedIcon(name: "td_composer_box_button_close", ink: "grayIcon", size: 32).margin(leading: acc.width - 41, top: 8)
+        Image("td_composer_box_button_close").tint("#999999|#737E87").hoverTint("#8A8A8A|#DCDCDC").frame(width: 32, height: 32).margin(leading: acc.width - 41, top: 8).accessibility(role: "none")
     }
 }

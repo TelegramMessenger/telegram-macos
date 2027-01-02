@@ -2,11 +2,12 @@ import CodeHighlightCore
 import ContentDigest
 import Foundation
 import PlatformServices
+import TelegramRust
 
-struct CodeHighlightFailurePolicy {
-    static let maximumFailures = HighlightRecovery.maximumFailures
+final class CodeHighlightFailurePolicy {
+    static let maximumFailures = 4096
     private let ledger: FailureLedger
-    private var recovery = HighlightRecovery()
+    private let recovery = telegram_helper_rules(0, [1], 1).object ?? 0
 
     static var defaultPoisonFile: URL? {
         PlatformRegularFiles.failureLedger("CodeHighlight/failures.bin")
@@ -16,27 +17,42 @@ struct CodeHighlightFailurePolicy {
         ledger = FailureLedger(at: poisonFile, build: build, maximumCount: Self.maximumFailures, replacing: ["poison-v2.bin", "poison-v2.bin.build"])
     }
 
+    deinit { _ = loom_bridge_free(recovery) }
+
+    private enum Event: UInt8 { case contains, crashed, transient, lost, succeeded }
+
+    @discardableResult
+    private func send(_ event: Event, _ key: String, language: String = "", now: TimeInterval = 0) -> [UInt8]? {
+        var input: [UInt8] = [2, event.rawValue]
+        input.append(littleEndian: now.bitPattern)
+        for field in [language, key] {
+            input.append(UInt8(truncatingIfNeeded: field.utf8.count))
+            input.append(contentsOf: field.utf8)
+        }
+        return telegram_helper_rules(recovery, input, input.count).bytes
+    }
+
     private static func digest(_ key: String) -> Data { Data(SHA256Digest.hash(Data(key.utf8))) }
 
     func contains(key: String, language: String, now: TimeInterval) -> Bool {
-        recovery.contains(key: key, language: language, now: now) || ledger.contains(Self.digest(key))
+        send(.contains, key, language: language, now: now) != [0] || ledger.contains(Self.digest(key))
     }
 
-    mutating func record(key: String, language: String, now: TimeInterval) {
+    func record(key: String, language: String, now: TimeInterval) {
         guard !ledger.contains(Self.digest(key)) else { return }
         ledger.record(Self.digest(key))
-        recovery.crashed(key: key, language: language, now: now)
+        send(.crashed, key, language: language, now: now)
     }
 
-    mutating func recordTransient(key: String, now: TimeInterval) {
-        recovery.recordTransient(key: key, now: now)
+    func recordTransient(key: String, now: TimeInterval) {
+        send(.transient, key, now: now)
     }
 
-    mutating func recordLoss(key: String, language: String, now: TimeInterval) {
-        if recovery.recordLoss(key: key, now: now) { record(key: key, language: language, now: now) }
+    func recordLoss(key: String, language: String, now: TimeInterval) {
+        if send(.lost, key, now: now) == [1] { record(key: key, language: language, now: now) }
     }
 
-    mutating func succeeded(key: String) {
-        recovery.succeeded(key: key)
+    func succeeded(key: String) {
+        send(.succeeded, key)
     }
 }

@@ -6,7 +6,7 @@ import LoomUI
 
 final class LoomKeyRecordingTests: XCTestCase {
     private let environment = LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) }
-    private let source = LoomScreenSource.binary(Document(nodes: [Node(kind: .text)]).encoded())
+    private let source = LoomScreenSource.binary(Document().encoded())
     override class func setUp() { UITestBootstrap.install() }
 
     func testKeysStayWithTheirWindowTheFieldWithTheCaretAndACoveringModal() throws {
@@ -29,7 +29,7 @@ final class LoomKeyRecordingTests: XCTestCase {
         XCTAssertTrue(LoomScreens.present(notice, for: window, style: .overlay.animated(false))); XCTAssertEqual(tab(), 3)
         XCTAssertTrue(LoomScreens.present(LoomScreenModal(screen), for: window, style: .overlay.animated(false)))
         XCTAssertEqual(tab(), 3)
-        XCTAssertTrue(LoomModals.recordsKey(key(window), for: try XCTUnwrap(screen.loomView)))
+        XCTAssertTrue(LoomModals.recordsKey(key(window), for: try XCTUnwrap(screen.platformView)))
         let under = try LoomScreenController(.binary(LoomCompiler.compile("on key(name) {}\nText(\"Page\")").encoded()), environment: environment); var passed = 0
         window.contentView?.addSubview(under.view); under.installKeyHandlers(); window.set(.LeftArrow, nil, with: under, priority: .low) { _ in passed += 1; return .rejected }
         UITestBootstrap.press(.LeftArrow, "", in: window); XCTAssertEqual(passed, 1, "a page under a dialog leaves the arrows alone")

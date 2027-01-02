@@ -12,32 +12,18 @@ import LoomApp
 import LoomUI
 import LoomTelegram
 
-enum ChatInputActionsShared {
-    static func needsUpdate(_ value: ChatPresentationInterfaceState, _ oldValue: ChatPresentationInterfaceState, animated: Bool, document: ChatInputDocumentHost?) -> Bool {
-        if value.interfaceState != oldValue.interfaceState || !animated || value.inputQueryResult != oldValue.inputQueryResult || value.inputContext != oldValue.inputContext || value.sidebarShown != oldValue.sidebarShown || value.layout != oldValue.layout || value.slowMode != oldValue.slowMode || value.hasScheduled != oldValue.hasScheduled || value.messageSecretTimeout != oldValue.messageSecretTimeout || value.boostNeed != oldValue.boostNeed || value.restrictedByBoosts != oldValue.restrictedByBoosts || value.interfaceState.messageEffect != oldValue.interfaceState.messageEffect || value.sendPaidMessageStars != oldValue.sendPaidMessageStars || value.hasGift != oldValue.hasGift || value.allowPostSuggestion != oldValue.allowPostSuggestion || value.interfaceState.suggestPost != oldValue.interfaceState.suggestPost {
-            return true
-        }
-        let keyboard = ChatInputReplyKeyboardAppearance(value, document: document)
-        let oldKeyboard = ChatInputReplyKeyboardAppearance(oldValue, document: document)
-        return keyboard.toggle != oldKeyboard.toggle || keyboard.shown != oldKeyboard.shown
-    }
-
-    static func toggleMute(_ chatInteraction: ChatInteraction) { AccountPreferences(chatInteraction.context.account.id.int64).toggleChannelMessagesMuted(chatInteraction.peerId) }
-
-    static func keyboardClosed(_ value: ChatPresentationInterfaceState) -> Bool {
-        guard let keyboardMessage = value.keyboardButtonsMessage else { return false }
-        return value.interfaceState.messageActionsState.closedButtonKeyboardMessageId == keyboardMessage.id
-    }
-
-    static func setKeyboardClosed(_ closed: Bool, _ chatInteraction: ChatInteraction) {
-        let keyboardId = chatInteraction.presentation.keyboardButtonsMessage?.id
-        chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedMessageActionsState {
-            $0.withUpdatedClosedButtonKeyboardMessageId(closed ? keyboardId : nil)
-        } } }
-    }
-}
-
 final class ChatInputActionsModel {
+    private func needsUpdate(_ value: ChatPresentationInterfaceState, _ oldValue: ChatPresentationInterfaceState, animated: Bool) -> Bool {
+        !animated || value.interfaceState != oldValue.interfaceState
+            || value.inputQueryResult != oldValue.inputQueryResult || value.inputContext != oldValue.inputContext
+            || value.sidebarShown != oldValue.sidebarShown || value.slowMode != oldValue.slowMode
+            || value.hasScheduled != oldValue.hasScheduled || value.messageSecretTimeout != oldValue.messageSecretTimeout
+            || value.boostNeed != oldValue.boostNeed || value.restrictedByBoosts != oldValue.restrictedByBoosts
+            || value.interfaceState.messageEffect != oldValue.interfaceState.messageEffect
+            || value.sendPaidMessageStars != oldValue.sendPaidMessageStars || value.hasGift != oldValue.hasGift
+            || value.allowPostSuggestion != oldValue.allowPostSuggestion || value.interfaceState.suggestPost != oldValue.interfaceState.suggestPost
+    }
+
     private struct Visibility: LoomEncodableRecord {
         let empty, editing, keyboard, gift, custom, allowSuggestion, suggestion, scheduled, hasPeer, channel, canSend, timer, effect: Bool
         let secret: Bool?, assistant, sidebar: Bool
@@ -113,9 +99,13 @@ final class ChatInputActionsModel {
             if let open = pressedPopover, open.isActive { return open.close() }
             self.showEntertainment()
             pressedPopover = entertainmentPopover
-        case "setKeyboardClosed": ChatInputActionsShared.setKeyboardClosed(payload["closed"] == .bool(true), self.chatInteraction)
+        case "setKeyboardClosed":
+            let keyboardId = payload["closed"] == .bool(true) ? chatInteraction.presentation.keyboardButtonsMessage?.id : nil
+            chatInteraction.update { $0.updatedInterfaceState { $0.withUpdatedMessageActionsState {
+                $0.withUpdatedClosedButtonKeyboardMessageId(keyboardId)
+            } } }
         case "toggleMute":
-            ChatInputActionsShared.toggleMute(self.chatInteraction)
+            AccountPreferences(chatInteraction.context.account.id.int64).toggleChannelMessagesMuted(chatInteraction.peerId)
             self.refreshMute()
         case "sendGift":
             self.chatInteraction.sendGift({ [weak self] in
@@ -145,12 +135,12 @@ final class ChatInputActionsModel {
         closeEntertainment()
     }
 
-    func applyPresentation(_ value: ChatPresentationInterfaceState, oldValue: ChatPresentationInterfaceState, animated: Bool) {
-        if ChatInputActionsShared.needsUpdate(value, oldValue, animated: animated, document: document) {
+    func applyPresentation(_ value: ChatPresentationInterfaceState, oldValue: ChatPresentationInterfaceState, animated: Bool, toggle: Bool, keyboardChanged: Bool = false) {
+        if keyboardChanged || needsUpdate(value, oldValue, animated: animated) {
             let peer = value.peer
             document?.planningRuntime.handle("fieldButtonsVisibility", [Visibility(
                 empty: value.effectiveInput.inputText.isEmpty, editing: value.interfaceState.editState != nil,
-                keyboard: ChatInputReplyKeyboardAppearance(value, document: document).toggle, gift: value.hasGift, custom: chatInteraction.mode.customChatContents != nil,
+                keyboard: toggle, gift: value.hasGift, custom: chatInteraction.mode.customChatContents != nil,
                 allowSuggestion: value.allowPostSuggestion, suggestion: value.interfaceState.suggestPost != nil, scheduled: value.hasScheduled,
                 hasPeer: peer != nil, channel: peer?.isChannel == true, canSend: peer?.canSendMessage(value.chatMode.isThreadMode) == true,
                 timer: chatInteraction.hasSetDestructiveTimer, effect: value.interfaceState.messageEffect != nil, secret: chatInteraction.peer?.isSecretChat,
@@ -171,7 +161,8 @@ final class ChatInputActionsModel {
             theme: screen.theme?.identity, custom: chatInteraction.mode.customChatContents != nil, hasSidebar: chatInteraction.context.bindings.panes?.offersEmoji == true,
             canSetTimer: chatInteraction.hasSetDestructiveTimer,
             hasTimer: presentation.messageSecretTimeout != nil, secretChat: chatInteraction.peerId.namespace == Namespaces.Peer.SecretChat,
-            emoji: presentation.isEmojiSection || presentation.state == .editing, keyboardClosed: ChatInputActionsShared.keyboardClosed(presentation),
+            emoji: presentation.isEmojiSection || presentation.state == .editing,
+            keyboardClosed: presentation.keyboardButtonsMessage.map { $0.id == presentation.interfaceState.messageActionsState.closedButtonKeyboardMessageId } ?? false,
             muted: AccountPreferences(chatInteraction.context.account.id.int64).isChannelMessagesMuted(chatInteraction.peerId), timerDuration: presentation.messageSecretTimeout?.timeout?.effectiveValue
         ).loomValue
     }
@@ -204,7 +195,7 @@ final class ChatInputActionsModel {
     }
 
     func showEntertainment(hovering: Bool = false) {
-        guard shown("entertainments") != nil, let region = buttonRegion("entertainments"), let anchorView = screen.menuView else { return }
+        guard let region = buttonRegion("entertainments"), let anchorView = screen.menuView else { return }
         let content = window?.contentHost, anchor = region.view.rect(region.rect, toHost: content)
         let plan = ChatInputRootPlanner.shared.resolve("fieldButtonPopover", [Popover(
             above: content.map { $0.isFlipped ? anchor.minY : $0.bounds.height - anchor.maxY },

@@ -177,12 +177,12 @@ public enum EmojiFrames {
     public static func register(fileId: Int64? = nil, file: TelegramMediaFile? = nil, engine: TelegramEngine?,
                                 textColor: PlatformColor? = nil, explicitColor: PlatformColor? = nil,
                                 defaultStatusColor: PlatformColor? = nil, source: FrameSourceProviding? = nil,
-                                resolveFile: ((Int64) -> Signal<TelegramMediaFile?, NoError>)? = nil) -> EmojiFrameRegistration? {
+                                packFile: Signal<TelegramMediaFile?, NoError>? = nil) -> EmojiFrameRegistration? {
         guard let id = fileId ?? file?.fileId.id, let provider = source ?? FrameSource.shared else { return nil }
         let forcedTint = explicitColor != nil
         let tintable = forcedTint || (file.map(isTintable) ?? false)
         let descriptor = descriptor(fileId: id, file: file, tintable: tintable)
-        let frames = resolved(descriptor, fileId: id, file: file, forcedTint: forcedTint, engine: { engine }, resolveFile: resolveFile)
+        let frames = resolved(descriptor, fileId: id, file: file, forcedTint: forcedTint, engine: { engine }, packFile: packFile)
         guard let token = provider.register(frames), !token.key.isEmpty, token.key.utf8.count <= 4096, !token.key.contains(":") else { return nil }
         let tint = tintColor(for: file, textColor: textColor, explicit: explicitColor, defaultStatusColor: defaultStatusColor)
         return EmojiFrameRegistration(registration: token, kind: descriptor.kind, tintable: tintable, placeholder: file == nil, tint: tint)
@@ -191,9 +191,9 @@ public enum EmojiFrames {
     public static func register(fileId: Int64? = nil, file: TelegramMediaFile? = nil, context: any AccountContextProtocol,
                                 textColor: PlatformColor? = nil, explicitColor: PlatformColor? = nil,
                                 defaultStatusColor: PlatformColor? = nil, source: FrameSourceProviding? = nil,
-                                resolveFile: ((Int64) -> Signal<TelegramMediaFile?, NoError>)? = nil) -> EmojiFrameRegistration? {
+                                packFile: Signal<TelegramMediaFile?, NoError>? = nil) -> EmojiFrameRegistration? {
         register(fileId: fileId, file: file, engine: context.engine, textColor: textColor, explicitColor: explicitColor,
-                 defaultStatusColor: defaultStatusColor, source: source, resolveFile: resolveFile)
+                 defaultStatusColor: defaultStatusColor, source: source, packFile: packFile)
     }
 
     public static func registerEffect(of file: TelegramMediaFile, engine: TelegramEngine?, source: FrameSourceProviding? = nil) -> FrameSourceRegistration? {
@@ -207,17 +207,15 @@ public enum EmojiFrames {
     public static func extractFrames(from layout: LoomHostTextLayout, context: (any AccountContextProtocol)?,
                                      registrations: inout [FrameSourceRegistration], seen: inout [FrameSourceDescriptor: FrameSourceRegistration],
                                      still override: Bool? = nil, source: FrameSourceProviding? = nil,
-                                     resolveFile: ((Int64) -> Signal<TelegramMediaFile?, NoError>)? = nil,
                                      lookup: (String) -> EmojiFrameEntry?) -> (layout: LoomHostTextLayout, emojis: [Value]) {
         let still = override ?? ((context?.isLite(.emoji) ?? false) || Platform.current.accessibility.reduceMotion)
         return extractFrames(from: layout, engine: context?.engine, registrations: &registrations, seen: &seen,
-                             still: still, source: source, resolveFile: resolveFile, lookup: lookup)
+                             still: still, source: source, lookup: lookup)
     }
 
     public static func extractFrames(from layout: LoomHostTextLayout, engine: TelegramEngine?,
                                      registrations: inout [FrameSourceRegistration], seen: inout [FrameSourceDescriptor: FrameSourceRegistration],
                                      still: Bool = false, source: FrameSourceProviding? = nil,
-                                     resolveFile: ((Int64) -> Signal<TelegramMediaFile?, NoError>)? = nil,
                                      lookup: (String) -> EmojiFrameEntry?) -> (layout: LoomHostTextLayout, emojis: [Value]) {
         guard !layout.emojis.isEmpty, let provider = source ?? FrameSource.shared else { return (layout, []) }
         var remaining: [(range: NSRange, id: String, rect: CGRect)] = []
@@ -237,7 +235,7 @@ public enum EmojiFrames {
             if let existing = seen[descriptor] {
                 token = existing
             } else if let created = provider.register(resolved(descriptor, fileId: entry.fileId, file: entry.file, forcedTint: forcedTint,
-                                                               engine: { engine }, resolveFile: resolveFile)),
+                                                               engine: { engine })),
                       !created.key.isEmpty, created.key.utf8.count <= 4096, !created.key.contains(":") {
                 seen[descriptor] = created
                 registrations.append(created)
@@ -260,25 +258,226 @@ public enum EmojiFrames {
         return (remaining.count == layout.emojis.count ? layout : layout.withEmojis(remaining), placed)
     }
 
+    public final class Files {
+        private final class Batch {
+            let request = MetaDisposable()
+            var ids: [Int64] = []
+            var waiting = 0
+
+            deinit { request.dispose() }
+        }
+
+        private final class Entry {
+            enum State { case queued, loading(Batch), loaded(TelegramMediaFile), missing(retryAt: TimeInterval) }
+            var state: State = .queued
+            let subscribers = Bag<(TelegramMediaFile?) -> Void>()
+        }
+
+        private let lock = NSLock()
+        fileprivate weak var account: Account?
+        private let resolveBatch: ([Int64]) -> Signal<[Int64: TelegramMediaFile], NoError>
+        private let now: () -> TimeInterval
+        private let scheduleFlush: (@escaping () -> Void) -> Void
+        private let unusedLimit: Int
+        private var entries: [Int64: Entry] = [:], pending: [Int64] = []
+        private var unused: [Int64: Int] = [:], unusedQueue: [(key: Int64, order: Int)] = []
+        private var unusedHead = 0, unusedOrder = 0
+
+        public init(unusedLimit: Int = 2048,
+                    now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+                    scheduleFlush: @escaping (@escaping () -> Void) -> Void = { Queue.mainQueue().justDispatch($0) },
+                    resolveBatch: @escaping ([Int64]) -> Signal<[Int64: TelegramMediaFile], NoError>) {
+            (self.unusedLimit, self.now, self.scheduleFlush, self.resolveBatch) = (unusedLimit, now, scheduleFlush, resolveBatch)
+        }
+
+        public func cached(fileId: Int64) -> TelegramMediaFile? {
+            lock.withLock {
+                guard case let .loaded(file)? = entries[fileId]?.state else { return nil }
+                return file
+            }
+        }
+
+        public func remember(_ file: TelegramMediaFile) {
+            guard file.isCustomEmoji, file.fileId.namespace == Namespaces.Media.CloudFile else { return }
+            let id = file.fileId.id
+            lock.lock()
+            let entry = entries[id] ?? Entry()
+            if case .loaded = entry.state { lock.unlock(); return }
+            let cancel = entry.subscribers.isEmpty ? nil : leaveBatchLocked(entry)
+            entry.state = .loaded(file)
+            entries[id] = entry
+            if entry.subscribers.isEmpty { markUnusedLocked(id) }
+            let notify = entry.subscribers.copyItems()
+            lock.unlock()
+            cancel?.request.dispose()
+            notify.forEach { $0(file) }
+        }
+
+        public func load(fileIds: [Int64]) -> Signal<[Int64: TelegramMediaFile], NoError> {
+            combineLatest(fileIds.map { load(fileId: $0) |> take(1) }) |> map { files in
+                files.reduce(into: [:]) { result, file in if let file { result[file.fileId.id] = file } }
+            }
+        }
+
+        public func load(fileId: Int64) -> Signal<TelegramMediaFile?, NoError> {
+            Signal { [weak self] subscriber in
+                guard let self else { subscriber.putCompletion(); return EmptyDisposable }
+                self.lock.lock()
+                let entry = self.entries[fileId] ?? Entry()
+                self.unused.removeValue(forKey: fileId)
+                let first = entry.subscribers.isEmpty
+                let token = entry.subscribers.add { subscriber.putNext($0) }
+                switch entry.state {
+                case let .loaded(file):
+                    self.lock.unlock()
+                    subscriber.putNext(file)
+                case let .missing(retryAt) where self.now() < retryAt:
+                    self.lock.unlock()
+                    subscriber.putNext(nil)
+                case let .loading(batch):
+                    if first { batch.waiting += 1 }
+                    self.lock.unlock()
+                case .queued where !first:
+                    self.lock.unlock()
+                case .queued, .missing:
+                    entry.state = .queued
+                    self.entries[fileId] = entry
+                    self.pending.append(fileId)
+                    let schedule = self.pending.count == 1
+                    self.lock.unlock()
+                    if schedule { self.scheduleFlush { [weak self] in self?.flush() } }
+                }
+                return ActionDisposable { [weak self] in
+                    guard let self else { return }
+                    let cancel = self.lock.withLock { () -> Batch? in
+                        entry.subscribers.remove(token)
+                        guard entry.subscribers.isEmpty else { return nil }
+                        switch entry.state {
+                        case .loaded, .missing: self.markUnusedLocked(fileId)
+                        case .queued: self.entries.removeValue(forKey: fileId)
+                        case .loading: return self.leaveBatchLocked(entry)
+                        }
+                        return nil
+                    }
+                    cancel?.request.dispose()
+                }
+            }
+        }
+
+        private func leaveBatchLocked(_ entry: Entry) -> Batch? {
+            guard case let .loading(batch) = entry.state else { return nil }
+            batch.waiting -= 1
+            guard batch.waiting == 0 else { return nil }
+            for id in batch.ids {
+                if case let .loading(current)? = entries[id]?.state, current === batch { entries[id] = nil }
+            }
+            return batch
+        }
+
+        private func markUnusedLocked(_ key: Int64) {
+            guard unusedLimit > 0 else {
+                if entries[key]?.subscribers.isEmpty == true { entries.removeValue(forKey: key) }
+                return
+            }
+            unusedOrder += 1; unused[key] = unusedOrder; unusedQueue.append((key, unusedOrder))
+            while unused.count > unusedLimit, unusedHead < unusedQueue.count {
+                let oldest = unusedQueue[unusedHead]; unusedHead += 1
+                guard unused[oldest.key] == oldest.order else { continue }
+                unused.removeValue(forKey: oldest.key)
+                if entries[oldest.key]?.subscribers.isEmpty == true { entries.removeValue(forKey: oldest.key) }
+            }
+            if unusedQueue.count - unusedHead > unused.count * 2 + 1024 {
+                unusedQueue = unusedQueue[unusedHead...].filter { unused[$0.key] == $0.order }; unusedHead = 0
+            } else if unusedHead > 1024, unusedHead * 2 > unusedQueue.count {
+                unusedQueue.removeFirst(unusedHead); unusedHead = 0
+            }
+        }
+
+        private func flush() {
+            let batch = Batch()
+            lock.withLock {
+                for id in pending {
+                    guard let entry = entries[id], case .queued = entry.state else { continue }
+                    entry.state = .loading(batch)
+                    batch.ids.append(id)
+                }
+                pending.removeAll(keepingCapacity: true)
+                batch.waiting = batch.ids.count
+            }
+            guard !batch.ids.isEmpty else { return }
+            let result = resolveBatch(batch.ids)
+            batch.request.set((result |> then(.single([:])) |> take(1)).start(next: { [weak self, weak batch] files in
+                guard let self, let batch else { return }
+                let retryAt = self.now() + 30
+                self.lock.lock()
+                let deliveries = batch.ids.compactMap { id -> ([(TelegramMediaFile?) -> Void], TelegramMediaFile?)? in
+                    guard let entry = self.entries[id], case let .loading(current) = entry.state, current === batch else { return nil }
+                    let file = files[id]
+                    entry.state = file.map(Entry.State.loaded) ?? .missing(retryAt: retryAt)
+                    if entry.subscribers.isEmpty { self.markUnusedLocked(id); return nil }
+                    return (entry.subscribers.copyItems(), file)
+                }
+                self.lock.unlock()
+                for (targets, file) in deliveries { targets.forEach { $0(file) } }
+            }))
+        }
+
+        public static func shared(for engine: TelegramEngine) -> Files { EmojiFrames.files(for: engine) }
+    }
+
+    public static var resolveFiles: (Account, [Int64]) -> Signal<[Int64: TelegramMediaFile], NoError> = { _, _ in .single([:]) }
+    private static let filesLock = NSLock()
+    private static var accountFiles: [ObjectIdentifier: Files] = [:]
+
+    public static func files(for engine: TelegramEngine) -> Files {
+        let account = engine.account, key = ObjectIdentifier(account)
+        return filesLock.withLock {
+            if let existing = accountFiles[key], existing.account === account { return existing }
+            accountFiles = accountFiles.filter { $0.value.account != nil }
+            let created = Files { [weak account] ids in
+                account.map { resolveFiles($0, ids) } ?? .single([:])
+            }
+            created.account = account
+            accountFiles[key] = created
+            return created
+        }
+    }
+
+    public static func file(id: Int64, engine: TelegramEngine) -> Signal<TelegramMediaFile?, NoError> { files(for: engine).load(fileId: id) }
+    public static func file(id: Int64, context: any AccountContextProtocol) -> Signal<TelegramMediaFile?, NoError> { files(for: context.engine).load(fileId: id) }
+    public static func clearFiles(for account: Account) { filesLock.withLock { _ = accountFiles.removeValue(forKey: ObjectIdentifier(account)) } }
+    public static func setFiles(_ files: Files, for account: Account) { filesLock.withLock { files.account = account; accountFiles[ObjectIdentifier(account)] = files } }
+
     public static func resolved(_ descriptor: FrameSourceDescriptor, fileId: Int64, file: TelegramMediaFile? = nil,
                                 resource: TelegramMediaResource? = nil,
                                 forcedTint: Bool = false, engine: @escaping () -> TelegramEngine?,
-                                resolveFile: ((Int64) -> Signal<TelegramMediaFile?, NoError>)? = nil) -> FrameSourceResolved {
+                                packFile: Signal<TelegramMediaFile?, NoError>? = nil) -> FrameSourceResolved {
+        if let file, let active = engine() { files(for: active).remember(file) }
         let known = file.map { ($0.immediateThumbnailData, $0.dimensions?.size ?? .zero) }
         let pending = file == nil ? Promise<(Data?, CGSize)>() : nil
         return FrameSourceResolved(descriptor: descriptor, outline: { reply in
             guard resource == nil else { return nil }
             if let known { reply(known.0, known.1); return nil }
+            if let active = engine(), let cached = files(for: active).cached(fileId: fileId) {
+                reply(cached.immediateThumbnailData, cached.dimensions?.size ?? .zero)
+                return nil
+            }
             guard let pending else { return nil }
             return (pending.get() |> take(1) |> deliverOnMainQueue).start(next: { reply($0.0, $0.1) }).dispose
         }) { deliver in
             guard let engine = engine() else { deliver(nil); return nil }
-            return loadResolved(file: file, pending: pending, resolve: {
-                resolveFile?(fileId) ?? (engine.stickers.resolveInlineStickers(fileIds: [fileId]) |> map { $0[fileId] })
+            let store = files(for: engine)
+            let cached = file ?? store.cached(fileId: fileId)
+            return loadResolved(file: cached, pending: pending, resolve: {
+                guard let packFile else { return store.load(fileId: fileId) }
+                return packFile |> map { file in
+                    if let file { store.remember(file) }
+                    return file
+                }
             }, fetch: { file, group -> Signal<EngineMediaResource.ResourceData, NoError> in
                 let resource = resource ?? file.resource
                 if let bundle = resource as? LocalBundleResource {
-                    return LocalBundleResources.data(name: bundle.name, ext: bundle.ext) |> map { EngineMediaResource.ResourceData($0) } |> runOn(resourcesQueue) |> filter(\.isComplete)
+                    return LocalBundleResources.data(name: bundle.name, ext: bundle.ext) |> map { EngineMediaResource.ResourceData($0) } |> runOn(.concurrentDefaultQueue()) |> filter(\.isComplete)
                 }
                 let reference = file.packFileReference
                 group.add(engine.resources.fetch(reference: reference.stickerResourceReference(resource),
@@ -309,22 +508,15 @@ public enum EmojiFrames {
         let group = DisposableSet()
         func startFetch(_ resolved: TelegramMediaFile) {
             pending?.set(.single((resolved.immediateThumbnailData, resolved.dimensions?.size ?? .zero)))
-            group.add((fetch(resolved, group) |> take(1) |> deliverOn(resourcesQueue)).start(next: {
-                reply(decode(resolved, $0))
-            }, completed: {
-                reply(nil)
-            }))
+            group.add((fetch(resolved, group) |> take(1) |> mapToSignal { data -> Signal<FrameSourceLoaded?, NoError> in
+                deferred { .single(decode(resolved, data)) } |> runOn(.concurrentDefaultQueue())
+            }).start(next: reply, completed: { reply(nil) }))
         }
         if let file {
             startFetch(file)
         } else {
-            let isFetching = Atomic(value: false)
-            group.add((resolve() |> take(1) |> deliverOn(resourcesQueue)).start(next: {
-                guard let resolved = $0 else { return }
-                _ = isFetching.swap(true)
-                startFetch(resolved)
-            }, completed: {
-                if !isFetching.with({ $0 }) { reply(nil) }
+            group.add((resolve() |> then(.single(nil)) |> take(1)).start(next: { resolved in
+                if let resolved { startFetch(resolved) } else { reply(nil) }
             }))
         }
         return {

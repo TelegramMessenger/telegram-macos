@@ -60,7 +60,7 @@ public final class LoomCompilerClient {
     }
 
     public func compileEncoded(_ source: String, prelude: String?, trust: LoomTrust, modules: LoomModuleResolver? = nil, sourceID: String? = nil, includeTelegramReads: Bool = false) throws -> Data {
-        try compiled(compileRequest(source, prelude: prelude, trust: trust, sourceID: sourceID, includeTelegramReads: includeTelegramReads, profile: .screen), modules: modules).document
+        try compiled(compileRequest(source, prelude: prelude, trust: trust, sourceID: sourceID, includeTelegramReads: includeTelegramReads, profile: .page), modules: modules).document
     }
 
     public func editSkin(_ data: Data, fields: [String: String]) throws -> Data { try edit(data, fields: fields, screen: false) }
@@ -129,8 +129,8 @@ public final class LoomCompilerClient {
         let request = try compileRequest(source, prelude: prelude, trust: trust, sourceID: sourceID, includeTelegramReads: includeTelegramReads, profile: profile)
         let output = try compiled(request, modules: modules)
         var document = try Document(data: output.document, limits: trust == .app ? .bundled : DecodeLimits())
-        guard let locations = LoomDebugSymbols.split(output.sourceMap, nodes: document.nodes.count),
-              let sourceMap = LoomCompilerXPCInterface.decodeSourceMap(locations.map, nodeCount: document.nodes.count, sourceUTF16Count: source.utf16.count) else { throw Self.invalidReply }
+        guard let locations = LoomDebugSymbols.split(output.sourceMap, nodes: document.nodeCount),
+              let sourceMap = LoomCompilerXPCInterface.decodeSourceMap(locations.map, nodeCount: document.nodeCount, sourceUTF16Count: source.utf16.count) else { throw Self.invalidReply }
         let file = request.sourceID ?? ""
         let warnings = LoomCompileDiagnostic.located(output.warnings, in: source, file: file).map { Self.failure($0, in: file) }
         if profile == .screen || request.checks { LoomCompilation.lastWarnings = warnings }

@@ -7,23 +7,24 @@ import OnDeviceSpeech
 import Localization
 import TelegramTheme
 import InputDataUI
+import LoomApp
 
 public func chatTranslationMenuItem(chatInteraction: ChatInteraction) -> ContextMenuItem? {
     guard let translate = chatInteraction.presentation.translateState else { return nil }
     return translationItems(chatInteraction, translate, header: true).first
 }
 
-func chatTranslationSettingsMenu(chatInteraction: ChatInteraction, translate: ChatPresentationInterfaceState.TranslateState) -> LoomMenuHost {
+func chatTranslationSettingsMenu(chatInteraction: ChatInteraction, translate: ChatLiveTranslateContext.State) -> LoomMenuHost {
     LoomMenuHost.menu(translationItems(chatInteraction, translate, header: false), betterInside: true)
 }
 
-private func translationItems(_ interaction: ChatInteraction, _ translate: ChatPresentationInterfaceState.TranslateState, header: Bool) -> [ContextMenuItem] {
+private func translationItems(_ interaction: ChatInteraction, _ translate: ChatLiveTranslateContext.State, header: Bool) -> [ContextMenuItem] {
     let languages: [Value] = Translate.codes.map { .record(["localizationKey": .string($0.localizationKey), "codes": .list($0.code.map(Value.string))]) }
     let data: Value = .record([
         "header": .bool(header), "allowed": .bool(translate.canTranslate),
         "restricted": .bool(interaction.presentation.peer?.restrictionText(interaction.presentation.contentSettings) != nil),
         "active": .bool(translate.translate), "paywall": .bool(translate.paywall),
-        "source": translate.from.flatMap { Translate.find($0) }.map { .string(_NSLocalizedString($0.localizationKey)) } ?? .null,
+        "source": Translate.find(translate.from).map { .string(_NSLocalizedString($0.localizationKey)) } ?? .null,
         "target": Translate.find(translate.to).map { .string(_NSLocalizedString($0.localizationKey)) } ?? .null,
         "to": .string(translate.to), "tone": .string(translate.tone.rawValue),
         "local": .string(Translate.normalizeLanguageCode(appAppearance.languageCode)), "languages": .list(languages)
@@ -38,7 +39,7 @@ private func translationItems(_ interaction: ChatInteraction, _ translate: ChatP
         switch id.text {
         case "toggle": interaction.toggleTranslate()
         case "hide": interaction.hideTranslation()
-        case "ignore": if let from { interaction.doNotTranslate(from) }
+        case "ignore": interaction.doNotTranslate(from)
         case "about": interaction.interactionContext.openFeaturePage("cocoon")
         default: break
         }

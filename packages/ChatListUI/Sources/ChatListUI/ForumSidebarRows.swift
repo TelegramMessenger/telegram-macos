@@ -208,8 +208,8 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         dateCache.prepare(now: now, dayStart: Calendar.current.startOfDay(for: now).timeIntervalSince1970)
         let rowWidth = max(screen?.platformView.bounds.width ?? 0, 320)
 
-        var built: [(id: String, record: Value)] = []
-        built.reserveCapacity(items.count + 1)
+        var rows: [Value] = []
+        rows.reserveCapacity(items.count + 1)
         var nextRowsById: [String: RowEntry] = [:]
         nextRowsById.reserveCapacity(items.count)
         var peers: [EngineRawPeer] = []
@@ -217,20 +217,11 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
 
         let latest = Array(items.flatMap(\.messages).sorted { $0.index > $1.index }.prefix(1))
         rootMessages = latest
-        let rootMessageIndex = latest.first.map { EngineMessage.Index($0._asMessage()) } ?? EngineMessage.Index.absoluteLowerBound()
-        let rootItem = EngineChatList.Item(
-            id: .chatList(parentPeer.peerId),
-            index: .chatList(.init(pinningIndex: nil, messageIndex: rootMessageIndex)),
-            messages: latest,
-            readCounters: nil, isMuted: false, draft: nil, threadData: nil, renderedPeer: parentPeer, presence: nil,
-            hasUnseenMentions: false, hasUnseenReactions: false, hasUnseenPollVotes: false, forumTopicData: nil,
-            topForumTopicItems: [], hasFailed: false, isContact: true, autoremoveTimeout: nil, storyStats: nil,
-            displayAsTopicList: false, isPremiumRequiredToMessage: false, mediaDraftContentType: nil
-        )
-        let rootEntry: UIChatListEntry = .chat(rootItem, [], nil, filter: .allChats, generalStatus: nil, selectedForum: nil, appearMode: .normal, hideContent: false, folders: nil, communityCategories: [:], canPreviewChat: false, assistantReply: false)
+        let rootItem = ChatListLoomRows.plainItem(.chatList(parentPeer.peerId), messages: latest, renderedPeer: parentPeer)
+        let rootEntry = ChatListLoomRows.plainEntry(rootItem)
         if let record = ChatListLoomRows.record(rootEntry, key: Self.rootKey, groupId: .root, savedMessages: false, context: context, width: rowWidth, dates: dateCache, topicsOverride: false, frames: rowFrames) {
             let titleOverride = kind != .channelMessages ? localizedString("Chat.Sidebar.AllMessages") : nil
-            built.append((Self.rootKey, Self.patchRow(record, titleOverride: titleOverride)))
+            rows.append(Self.patchRow(record, titleOverride: titleOverride))
             ChatListLoomRows.appendRowPeers(rootItem, to: &peers)
         }
 
@@ -247,12 +238,12 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
             }
             let rowKey = "t.\(threadId)"
             let space = PeerActivitySpace(peerId: parentPeer.peerId, category: .thread(threadId))
-            let entry: UIChatListEntry = .chat(item, activities[space] ?? [], nil, filter: .allChats, generalStatus: nil, selectedForum: nil, appearMode: .normal, hideContent: false, folders: nil, communityCategories: [:], canPreviewChat: false, assistantReply: false)
+            let entry = ChatListLoomRows.plainEntry(item, activities: activities[space] ?? [])
             guard let record = ChatListLoomRows.record(entry, key: rowKey, groupId: .root, savedMessages: kind == .savedMessages, context: context, width: rowWidth, dates: dateCache, topicsOverride: false, frames: rowFrames) else {
                 continue
             }
             let titleOverride = kind == .channelMessages ? item.renderedPeer.peer?._asPeer().displayTitle : nil
-            built.append((rowKey, Self.patchRow(record, titleOverride: titleOverride)))
+            rows.append(Self.patchRow(record, titleOverride: titleOverride))
             nextRowsById[rowKey] = RowEntry(threadId: threadId, item: item, mode: mode)
             ChatListLoomRows.appendRowPeers(item, to: &peers)
             if threadId == selectedThreadId { selectedId = rowKey }
@@ -261,13 +252,6 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         rowFrames.retain { $0 == Self.rootKey || nextRowsById[$0] != nil }
         rowsById = nextRowsById
         if !peers.isEmpty { avatars.update(peers) }
-
-        var rows: [Value] = []
-        rows.reserveCapacity(built.count)
-        for index in built.indices {
-            let next = index + 1 < built.count ? built[index + 1].id : ""
-            rows.append(Self.withNext(built[index].record, next))
-        }
 
         guard let screen else { return }
         screen.set("tokens", LoomSkinHost.chat?.tokens ?? .record([:]))
@@ -289,9 +273,9 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         case "menu":
             guard let rowKey = args.first?.asString else { return }
             presentMenu(for: rowKey)
-        case "rowMenuPick":
+        case "rowMenuSelection":
             if let id = args.first { rowMenu.pick(id) }
-        case "rowMenuHover":
+        case "rowMenuHighlight":
             if let id = args.first { rowMenu.hover(id) }
         default:
             break
@@ -302,23 +286,15 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         guard let entry = rowsById[rowKey], let content else { return .single(nil) }
         let item = entry.item
         return ChatListRowItem(
-            NSMakeSize(max(screen?.platformView.bounds.width ?? 0, 320), CGFloat(LoomSkinHost.chat?.chatRowHeight ?? 70)),
             context: context,
             stableId: .chatId(item.id, item.renderedPeer.peerId, -1),
             mode: entry.mode,
             messages: item.messages,
             index: item.chatListIndex,
             readState: item.readCounters,
-            draft: item.draft,
-            pinnedType: item.chatListIndex.pinningIndex == nil ? .none : .some,
             renderedPeer: item.renderedPeer,
-            forumTopicData: item.forumTopicData,
-            forumTopicItems: item.topForumTopicItems,
             isMuted: item.isMuted,
-            hasFailed: item.hasFailed,
             hasUnreadMentions: item.hasUnseenMentions,
-            hasUnreadReactions: item.hasUnseenReactions,
-            hasUnreadVotes: item.hasUnseenPollVotes,
             savedMessagesParentPeerId: content.kind.usesSourceChats ? content.parentPeer.peerId : nil
         ).loomMenu()
     }
@@ -327,8 +303,7 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         guard let screen, let event = Platform.current.input.currentEvent else { return }
         menuDisposable.set((menu(for: rowKey) |> deliverOnMainQueue |> take(1)).start(next: { [weak self, weak screen] menu in
             guard let self, let screen, let menu else { return }
-            var options = LoomMenuOptions(event: event, anchor: screen.platformView.popoverAnchor(id: rowKey))
-            options.style = LoomMenuDocument.style(presentation.colors)
+            var options = LoomMenuOptions(event: event, presentation: presentation.colors, anchor: screen.platformView.popoverAnchor(id: rowKey))
             options.onShow = { [weak self] in
                 self?.contextMenuRowId = rowKey
                 _ = self?.screen?.handle("setContextMenuRow", [.string(rowKey)])
@@ -359,12 +334,6 @@ public final class ForumSidebarRows<Context: AccountContextProtocol>: ForumSideb
         fields["label"] = nil
         fields["myNotes"] = nil
         fields["peerless"] = nil
-        return .record(fields)
-    }
-
-    private static func withNext(_ record: Value, _ next: String) -> Value {
-        guard case var .record(fields) = record else { return record }
-        fields["next"] = .string(next)
         return .record(fields)
     }
 }

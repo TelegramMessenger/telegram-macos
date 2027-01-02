@@ -2,12 +2,12 @@ import text
 
 func botMenuTitle(value) {
     let size = text.measure(value, ["size": 13, "weight": "medium"])
-    return ["text": value, "w": size[0], "h": size[1]]
+    return ["text": value, "w": size[0], "h": value == "" ? nil : size[1]]
 }
 
 func botMenuPresentation(v) {
     let compact = v.transcribing || v.hasInput
-    let title = v.webTitle
+    let title = v.webTitle != nil && trim(v.webTitle) == "" ? "" : v.webTitle
     let sticker = title != nil ? "bot_menu_web_app" : v.revealed ? "bot_menu_close" : "bot_close_menu"
     return [
         "title": !compact && title != nil ? botMenuTitle(title) : nil, "label": title != nil && title != "" ? title : l10n("VoiceOver.Common.BotMenu"),
@@ -22,7 +22,7 @@ func botMenuIconSize(b) = b.height - 4
 func botMenuTitleIcon(b) = b.padding >= botMenuIconSize(b) + 14
 func botMenuGeometry(g) {
     let b = g.style ?? botMenuStyle([:], false)
-    let hasTitle = g.titleWidth != nil && !g.compact
+    let hasTitle = (g.titleWidth ?? 0) > 0 && !g.compact
     let compactWidth = b.inset + b.height + b.gap
     let pillWidth = hasTitle ? b.inset + b.padding + b.gap + g.titleWidth : compactWidth
     let width = g.compact ? compactWidth : pillWidth + (hasTitle ? 17 : 20)
@@ -54,7 +54,6 @@ component ChatInputBotMenuPart(key, st) {
                 ChatInputBotMenuPartBody(key: key, st: botMenuInks(st))
                     .accessibility(st.s.title != "" ? st.s.title : st.s.label ?? l10n("VoiceOver.Common.BotMenu"), role: "button")
                     .onTap { emit("partTap", key) }
-                    .onDrag { emit("partDrag", key, dx, dy, ended) }
                     .transition("grow@1|shrink@0.01")
                     .animation(duration: st.s.anim == true ? 0.2 : 0, curve: "easeOut")
             }

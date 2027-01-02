@@ -127,8 +127,7 @@ Screen {
         Spacer().frame(height: 10)
         Card(trailing: 0) {
             VStack(spacing: 0) {
-                Surface(role: .surface, shape: .button) {
-                HStack(spacing: 0) {
+                InputCard(variant: .link) {
                     Label(text: invite.label(details.invite.url)).lineLimit(1).lineBreak(.head).textAlign(.center).padding(top: 1, bottom: 1)
                         .accessibility(role: "none")
                     Spacer()
@@ -139,14 +138,13 @@ Screen {
                             .tapOnPress()
                             .onTap { emit("linkMenu") }
                     }
-                }.padding(h: rowInset).frame(height: listRowHeight).fillWidth().pixelCenter("round")
-                }.pressScale(1.03)
+                }
                     .accessibility(l10n("VoiceOver.Common.Link"), value: invite.label(details.invite.url))
                     .id("link")
                     .onTap { emit("copy") }
                     .onMenu { emit("linkMenu") }
                     .busy(revoking)
-            }.padding(h: rowInset, v: 12)
+            }.padding(h: rowInset, top: profileFieldLayout == 1 ? 7 : 12, bottom: profileFieldLayout == 1 ? 14 : 12)
         }.onMenu { emit("linkMenu") }.id("linkMenu")
         if linkStatus() != nil { Footer(text: linkStatus()).id("linkStatus") }
 

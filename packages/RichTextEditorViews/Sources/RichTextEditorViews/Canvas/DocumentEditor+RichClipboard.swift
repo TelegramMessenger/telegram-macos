@@ -31,20 +31,17 @@ extension DocumentEditor {
                 return overlaps ? table.currentBlock() : nil
             }
             if let code = box as? CodeBlockBox, lower < upper {
-                let text = code.textLayout.attributedString.string as NSString
+                let text = code.layout.attributedString.string as NSString
                 let selected = text.substring(with: NSRange(location: lower - start, length: upper - lower))
                 return .code(CodeBlock(id: BlockID.generate(), language: code.currentCode().language,
                                        runs: [TextRun(text: selected)]))
             }
             if let quote = box as? PullQuoteBox, case .pullQuote(let model) = quote.currentBlock() {
-                let regions = quote.leafRegions()
-                guard let body = regions.first(where: { $0.ref == .pullQuote(quote.id) }) else { return nil }
-                func sliced(_ runs: [TextRun], in region: LeafTextRegion) -> [TextRun] {
-                    sliceRuns(runs, fromUTF16: lo - region.globalStart, toUTF16: min(hi - region.globalStart, region.length))
-                }
-                let author = regions.first(where: { $0.ref == .quoteAuthor(quote.id) }).map { sliced(model.author, in: $0) } ?? []
+                let authorStart = quote.authorRegionStart
+                let author = sliceRuns(model.author, fromUTF16: lo - authorStart, toUTF16: hi - authorStart)
                 if lower < upper || coversEmptyText {
-                    return .pullQuote(PullQuote(id: BlockID.generate(), runs: sliced(model.runs, in: body), author: author))
+                    let body = sliceRuns(model.runs, fromUTF16: lower - start, toUTF16: upper - start)
+                    return .pullQuote(PullQuote(id: BlockID.generate(), runs: body, author: author))
                 }
                 return author.isEmpty ? nil : .paragraph(ParagraphBlock(id: BlockID.generate(), runs: author))
             }
@@ -227,14 +224,14 @@ extension DocumentEditor {
     static func plainText(of blocks: [Block]) -> String {
         blocks.map { block -> String in
             switch block {
-            case let .paragraph(p): return p.runs.map(\.text).joined()
+            case let .paragraph(p): return p.text
             case let .code(c): return c.text
             case let .pullQuote(pq): return pq.text
             case let .blockQuote(bq): return plainText(of: bq.children)
             case let .table(t):
                 return t.rows.map { row in
                     row.cells.map { cell in
-                        cell.blocks.compactMap { if case let .paragraph(p) = $0 { return p.runs.map(\.text).joined() } else { return nil } }
+                        cell.blocks.compactMap { if case let .paragraph(p) = $0 { return p.text } else { return nil } }
                             .joined(separator: " ")
                     }.joined(separator: "\t")
                 }.joined(separator: "\n")

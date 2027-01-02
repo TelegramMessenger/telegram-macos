@@ -207,7 +207,7 @@ final class EditImageCanvasTextEditor: PlatformTextEditorHost {
 
     func showEditorMenu(_ commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool {
         let edits = commands.filter { $0.kind != .paste || Platform.current.pasteboard.hasString }
-        guard !edits.isEmpty, let view = input.surface as? LoomView else { return false }
+        guard !edits.isEmpty, let view = input.surface as? any LoomPageView else { return false }
         view.showMenu(LoomMenuHost.editingItems(edits), event: event)
         return true
     }
@@ -494,9 +494,9 @@ final class EditImageCanvasAnimatedPhoto: LoomHostedArtwork {
     override func playbackChanged() { media.animator.isActive = isPlayable }
 }
 
-private final class EditImageCanvasStage: LoomSlotArtwork {
+private final class EditImageCanvasStage: LoomHostedArtwork {
     var resized: ((CGSize) -> Void)?, played: ((Bool) -> Void)?
 
     override func playbackChanged() { played?(isPlayable) }
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) { resized?(size) }
+    override func arrange(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) { resized?(size) }
 }

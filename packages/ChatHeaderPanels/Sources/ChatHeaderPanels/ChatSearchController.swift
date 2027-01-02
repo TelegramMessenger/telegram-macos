@@ -71,7 +71,7 @@ final class ChatSearchController {
 
         if let initialString {
             searchView.setString(initialString)
-            query.set(SearchStateQuery(initialString, nil))
+            query.set(SearchStateQuery(query: initialString, state: nil))
         }
 
         self.chatInteraction.movePeerToInput = { [weak self] in self?.selectSender(EnginePeer($0)) }
@@ -86,12 +86,8 @@ final class ChatSearchController {
         initialize(state, document: document)
 
         parentInteractions.loadingMessage.set(.single(false))
-        var previousInput = inputInteraction.state
-        subscriptions.add((inputInteraction.updates |> deliverOnMainQueue).start(next: { [weak self] value, animated in
-            let oldValue = previousInput
-            previousInput = value
-            guard value != oldValue else { return }
-            self?.applySearchInput(value, previous: oldValue, animated: animated)
+        subscriptions.add((inputInteraction.updates.signal() |> deliverOnMainQueue).start(next: { [weak self] value, oldResult, animated in
+            self?.applySearchInput(value, previous: oldResult, animated: animated)
         }))
         subscriptions.add((parentInteractions.loadingMessage.get() |> deliverOnMainQueue).start(next: { [weak self] in self?.searchView.isLoading = $0 }))
         if let initialPeer { selectSender(initialPeer) }
@@ -104,14 +100,13 @@ final class ChatSearchController {
             self.parentInteractions.updateSearchRequest(SearchMessagesResultState(request, []))
             self.inputInteraction.update { $0.clearResults() }
             self.parentInteractions.loadingMessage.set(.single(true))
-            self.query.set(SearchStateQuery(request, nil))
+            self.query.set(SearchStateQuery(query: request, state: nil))
             self.parentInteractions.setLocationTag(nil)
         }))
     }
 
     deinit {
         subscriptions.dispose()
-        inputInteraction.update(animated: false) { $0.inputQueryResult = nil }
         if !isRemoved { parentInteractions.updateSearchRequest(SearchMessagesResultState("", [])) }
         disposable.dispose()
         contextQueryState?.1.dispose()
@@ -321,7 +316,7 @@ final class ChatSearchController {
         let updated = inputInteraction.state
         if let page = updated.messages.1, searchView.searchPolicy("wantsOlder", [.bool(previous), .int(updated.selectedIndex), .int(updated.messages.0.count)])?.isTruthy == true {
             parentInteractions.loadingMessage.set(.single(true))
-            query.set(SearchStateQuery(searchView.query, page))
+            query.set(SearchStateQuery(query: searchView.query, state: page))
         }
         _ = searchView.presentationView.window?.makeFirstResponder(nil)
         if let currentMessage = inputInteraction.currentMessage { interactions.jump(currentMessage, nil) }
@@ -375,11 +370,11 @@ final class ChatSearchController {
         inputInteraction.update(animated: animated) { [query] state in
             let messages = state.searchState.responder ? state.messages : ([], nil)
             let request = state.searchState.request
-            state.inputQueryResult = .searchMessages((messages.0, messages.1, { query.set(SearchStateQuery(request, $0)) }), suggestions(state), request)
+            state.inputQueryResult = .searchMessages((messages.0, messages.1, { query.set(SearchStateQuery(query: request, state: $0)) }), suggestions(state), request)
         }
     }
 
-    private func applySearchInput(_ value: CSearchContextState, previous oldValue: CSearchContextState, animated: Bool) {
+    private func applySearchInput(_ value: CSearchContextState, previous oldResult: ChatPresentationInputQueryResult?, animated: Bool) {
         guard !isRemoved else { return }
         let controls = searchControls(value, token: value.tokenState)
         if let current = controls?["current"]?.asInt, let total = controls?["total"]?.asInt, countState != (current, total) {
@@ -388,7 +383,7 @@ final class ChatSearchController {
         }
         updateSearchState(controls: controls)
         guard let peer = chatInteraction.presentation.peer else { return }
-        if value.inputQueryResult != oldValue.inputQueryResult, let document {
+        if value.inputQueryResult != oldResult, let document {
             inputContextHelper?.present(result: value.inputQueryResult, in: document, anchor: "glass.panels",
                                         selectIndex: controls?["suggestionIndex"]?.asInt, animated: animated)
         }
@@ -461,7 +456,7 @@ final class ChatSearchController {
         if let words = plan["words"]?.asString { return searchView.initToken(words: words) }
         parentInteractions.updateSearchRequest(SearchMessagesResultState(request, []))
         parentInteractions.loadingMessage.set(.single(plan["loading"]?.isTruthy == true))
-        query.set(SearchStateQuery(plan["query"]?.asString, nil))
+        query.set(SearchStateQuery(query: plan["query"]?.asString, state: nil))
         if plan["clearTag"]?.isTruthy == true { parentInteractions.setLocationTag(nil) }
     }
 }

@@ -9,12 +9,10 @@ public protocol LinuxApplicationHost: DesktopApplicationHost {
 
 public final class LinuxApplication: DesktopApplication, PlatformApplication {
     private let host: LinuxApplicationHost
-    private let launcher: LinuxLauncherBadge?
     private let displayAwake: PortalDisplayAwake?
 
-    public init(host: LinuxApplicationHost, center: NotificationCenter = .default, launcher: LinuxLauncherBadge? = nil, displayAwake: PortalDisplayAwake? = nil) {
+    public init(host: LinuxApplicationHost, center: NotificationCenter = .default, displayAwake: PortalDisplayAwake? = nil) {
         self.host = host
-        self.launcher = launcher
         self.displayAwake = displayAwake
         super.init(host: host, center: center, eventPrefix: "PlatformLinux")
     }
@@ -23,12 +21,8 @@ public final class LinuxApplication: DesktopApplication, PlatformApplication {
         #if os(Linux)
         LinuxEndSignals.follow { [weak self] in self?.terminate() }
         #endif
-        badgeDidChange()
         host.run(self)
     }
-
-    public override func didRun() { launcher?.update(nil) }
-    public override func badgeDidChange() { launcher?.update(host.badge) }
 
     public func activate(ignoringOtherApps: Bool) { host.activate(force: ignoringOtherApps) }
     public func activateCooperatively() { host.activate(force: false) }

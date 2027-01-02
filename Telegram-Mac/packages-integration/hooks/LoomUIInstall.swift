@@ -2,8 +2,6 @@ import AppWiring
 import ColorPalette
 import LoomCore; import LoomTelegram
 import SettingsUI
-import TelegramMedia
-import SwiftSignalKit
 import LoomAppKit; import PlatformLoom; import Colors; import FoundationUtils; import ImageDecodeXPC
 import TelegramTheme
 import LoomCompilerXPC
@@ -14,9 +12,7 @@ import Loom2D
 import Loom3D
 import LoomAudio
 import SceneEffects
-import TelegramCoreBackend
 import InputDataUI
-import TelegramCore
 import InputTextView
 import AIAssistantUI
 import PasscodeCore
@@ -126,7 +122,7 @@ let telegramLoomLibraries: LoomLibraries = {
     return libraries
 }()
 
-let telegramLoomUI: LoomUIEnvironment = LoomUIEnvironment(overrides: loomScreenOverrides, signer: loomOverrideSigner, requireSignatures: loomRequiresSignedOverrides, overrideTrust: loomOverrideTrust, themeKey: { ObjectIdentifier(theme) }, retheme: { telegramLoomRetheme(&$0, theme) }) {
+let telegramLoomUI: LoomUIEnvironment = LoomUIEnvironment(overrides: loomScreenOverrides, signer: loomOverrideSigner, requireSignatures: loomRequiresSignedOverrides, overrideTrust: loomOverrideTrust, themeKey: { ObjectIdentifier(theme) }, retheme: { telegramLoomRetheme(&$0, telegramLoomTheme(theme)) }) {
     telegramLoomContext(theme)
 }
 
@@ -134,8 +130,7 @@ func telegramLoomEnvironment(_ presentation: TelegramPresentationTheme) -> LoomU
     presentation === theme ? telegramLoomUI : telegramLoomUI.derived { telegramLoomContext(presentation, tracksTheme: false) }
 }
 
-func telegramLoomRetheme(_ context: inout LoomUIContext, _ presentation: TelegramPresentationTheme) {
-    let loomTheme = telegramLoomTheme(presentation)
+private func telegramLoomRetheme(_ context: inout LoomUIContext, _ loomTheme: LoomTheme) {
     context.theme = loomTheme
     context.previewNativeControl = { element, size, scale in
         element.kind == .textField && !LoomRichInputControl.isRich(element) ? LoomInputControl.preview(element, size: size, scale: scale, theme: loomTheme) : nil
@@ -198,7 +193,8 @@ private func bundledIconsContext(_ context: LoomUIContext) -> LoomUIContext {
 func telegramLoomTheme(_ presentation: TelegramPresentationTheme, bundledIcons: Bool = false) -> LoomTheme { AppTheme.loomTheme(presentation, images: loomImageHost, bundledIcons: bundledIcons) }
 
 func telegramLoomContext(_ selected: TelegramPresentationTheme, tracksTheme: Bool = true) -> LoomUIContext {
-    var context = AppTheme.context(telegramLoomTheme(selected), libraries: telegramLoomLibraries)
+    let loomTheme = telegramLoomTheme(selected)
+    var context = AppTheme.context(loomTheme, libraries: telegramLoomLibraries)
     #if DEBUG
     context.liveAppearance = LoomLiveRegistry.shared?.liveAppearance
     context.localize = { LoomDebugEditor.checkoutLocalization($0) ?? AppScreenUpdates.localized($0) }
@@ -210,15 +206,14 @@ func telegramLoomContext(_ selected: TelegramPresentationTheme, tracksTheme: Boo
     #endif
     context.makeGlass = { Platform.current.glass.loomSurface($0, palette: tracksTheme ? { presentation.colors } : { selected.colors }) }
     context.makeGlassGroup = { Platform.current.glass.loomGroup(spacing: $0) }
-    LoomSegmentsLens.enabled = { System.liquidGlass && !Platform.current.accessibility.reduceTransparency }
-    LoomControlLens.enabled = LoomSegmentsLens.enabled
-    telegramLoomRetheme(&context, selected)
+    LoomControlLens.enabled = { System.liquidGlass && !Platform.current.accessibility.reduceTransparency }
+    telegramLoomRetheme(&context, loomTheme)
     return context
 }
 func installModalChrome() {
     LoomModalMorph.reduceMotion = { Platform.current.accessibility.reduceMotion }; LoomModalMorph.primaryScreenHeight = { Platform.current.screens.primary?.frame.height }; LoomImagePipeline.deliverOnMain = ImageDecodeMainDelivery.shared.deliver; LoomImagePipeline.redrawScope = { ImageDecodeRedraw.perform($0) }
     LoomModalMorph.roundedCornerRadius = { ($0 as? PlatformRoundedSurface)?.cornerRadius }; LoomModalMorph.beep = { Platform.current.sounds.beep() }
-    LoomPlatformView.accessibilityTreeEnabled = { Platform.accessibilityTreeEnabled }; LoomPlatformView.readingOrder = { Platform.current.accessibility.readingOrder($0, header: $1) }
+    LoomPlatformView.readingOrder = { Platform.current.accessibility.readingOrder($0, header: $1) }
     Window.installLoomBridge()
     LoomModals.makeContext = { telegramLoomContext(theme) }; NavigationBarStyle.makeContext = LoomModals.makeContext
 }

@@ -49,10 +49,10 @@ public final class InputViewTheme: ValueEquatable {
             && textColor == rhs.textColor && fontSize == rhs.fontSize && grayTextColor == rhs.grayTextColor && accentColor == rhs.accentColor
     }
 
-    private func copy(quote: PeerNameColors.Colors? = nil, textColor: PlatformColor? = nil, grayTextColor: PlatformColor? = nil, fontSize: CGFloat? = nil) -> InputViewTheme {
+    private func copy(quote: PeerNameColors.Colors? = nil, grayTextColor: PlatformColor? = nil, fontSize: CGFloat? = nil) -> InputViewTheme {
         return InputViewTheme(
             quote: Quote(foreground: quote ?? self.quote.foreground, icon: self.quote.icon, collapse: self.quote.collapse, expand: self.quote.expand),
-            indicatorColor: indicatorColor, backgroundColor: backgroundColor, selectingColor: selectingColor, textColor: textColor ?? self.textColor,
+            indicatorColor: indicatorColor, backgroundColor: backgroundColor, selectingColor: selectingColor, textColor: textColor,
             accentColor: accentColor, grayTextColor: grayTextColor ?? self.grayTextColor, fontSize: fontSize ?? self.fontSize
         )
     }

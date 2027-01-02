@@ -11,7 +11,7 @@ final class GroupCallStateUpdatesTests: XCTestCase {
     private let chat = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(3))
 
     private func value(isMuted: Bool = true) -> PresentationGroupCallState {
-        .initialValue(myPeerId: me, title: "Old", scheduledTimestamp: 50, subscribedToScheduled: true, isStream: false, isChannel: true, isConference: false, isMuted: isMuted, messagesEnabled: nil)
+        .init(myPeerId: me, muteState: isMuted ? .init(canUnmute: true, mutedByYou: false) : nil, messagesEnabled: nil, title: "Old", scheduleTimestamp: 50, subscribedToScheduled: true, isStream: false, isChannel: true, isConference: false)
     }
 
     private func state(adminIds: Set<EnginePeer.Id> = [], isCreator: Bool = false, isMuted: Bool = true, canChange: Bool = true) -> State {
@@ -115,11 +115,11 @@ final class GroupCallStateUpdatesTests: XCTestCase {
     }
 
     func testTheAdminsOfAGroupAreItsCreatorAndAdmins() {
-        let members = CachedGroupParticipants(participants: [
+        let members: [EngineLegacyGroupParticipant] = [
             .creator(id: me, rank: nil), .member(id: chat, invitedBy: me, invitedAt: 1, rank: nil), .admin(id: admin, invitedBy: me, invitedAt: 1, rank: nil),
-        ], version: 1)
-        XCTAssertEqual(groupAdminIds(CachedGroupData().withUpdatedParticipants(members)), [me, admin])
-        XCTAssertEqual(groupAdminIds(CachedGroupData()), [])
-        XCTAssertEqual(groupAdminIds(nil), [])
+        ]
+        XCTAssertEqual(groupAdminIds(.known(members)), [me, admin])
+        XCTAssertEqual(groupAdminIds(.known([])), [])
+        XCTAssertEqual(groupAdminIds(.unknown), [])
     }
 }

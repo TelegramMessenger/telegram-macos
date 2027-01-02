@@ -26,8 +26,6 @@ final class ChatReactionsLayout {
         let metrics: ReactionMetrics
         var reactionSize: NSSize { metrics.reactionSize }
         var avatarSize: NSSize { metrics.avatarSize }
-        var insetOuter: CGFloat { metrics.insetOuter }
-        var insetInner: CGFloat { metrics.insetInner }
 
         let overlay: Bool
 
@@ -35,7 +33,7 @@ final class ChatReactionsLayout {
             template.precomposed(selectedColor.cgColor, flipVertical: true)
         }
 
-        static func Current(theme: TelegramPresentationTheme, renderType: ChatItemRenderType, isIncoming: Bool, isOutOfBounds: Bool, hasWallpaper: Bool, isStars: Bool) -> Theme {
+        static func Current(theme: TelegramPresentationTheme, renderType: ChatItemRenderType, isIncoming: Bool, isOutOfBounds: Bool, hasWallpaper: Bool, isStars: Bool, metrics: ReactionMetrics = .standard) -> Theme {
             let colors = theme.colors
             let goldBackground = GOLD.withAlphaComponent(0.2)
             let inactiveText = isStars ? GOLD : (colors.isDark ? colors.text : colors.accent)
@@ -72,7 +70,7 @@ final class ChatReactionsLayout {
                 selectedText = isStars ? PlatformColor(0xffffff) : colors.underSelectedColor
             }
             return .init(bgColor: background, textColor: text, selectedColor: selection,
-                         textSelectedColor: selectedText, metrics: .standard, overlay: renderType == .bubble && isOutOfBounds && hasWallpaper)
+                         textSelectedColor: selectedText, metrics: metrics, overlay: renderType == .bubble && isOutOfBounds && hasWallpaper)
         }
     }
     
@@ -264,8 +262,10 @@ final class ChatReactionsLayout {
         let inherited = message.containsSecretMedia ? Analytics.shared.unresolvedContext() : (analyticsContext ?? Analytics.shared.unresolvedContext())
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: message.id.peerId, inherited: inherited)
         let mode: Mode = message.id.peerId == context.peerId ? .tag : .full
+        let look = ChatHistoryMetrics.current.reactionLayout
+        let metrics = mode == .tag ? ReactionMetrics.standard : ReactionMetrics { look[$0]?.asFiniteDouble.map { CGFloat($0) } }
         func palette(stars: Bool) -> Theme {
-            .Current(theme: theme, renderType: renderType, isIncoming: isIncoming, isOutOfBounds: isOutOfBounds, hasWallpaper: hasWallpaper, isStars: stars)
+            .Current(theme: theme, renderType: renderType, isIncoming: isIncoming, isOutOfBounds: isOutOfBounds, hasWallpaper: hasWallpaper, isStars: stars, metrics: metrics)
         }
         let standard = palette(stars: false)
         self.presentation = standard

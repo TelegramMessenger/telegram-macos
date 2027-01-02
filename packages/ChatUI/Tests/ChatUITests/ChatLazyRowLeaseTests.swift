@@ -1,17 +1,11 @@
 import Foundation
 import XCTest
 import ChatHistoryModel
-import ColorPalette
 import LoomCore
-import LoomUI
+@testable import LoomUI
 import TelegramCore
 import TelegramTheme
 import HostedRows
-import Colors; import FoundationUtils
-#if canImport(AppKit)
-import LoomAppKit
-#endif
-import InputView
 @testable import ChatUI
 
 extension ChatLoomTextBubbleTests {
@@ -22,15 +16,17 @@ extension ChatLoomTextBubbleTests {
         let key = 35
         var lifetimes: [LoomLazyRowLifetime] = []
         let observe: (LoomLazyRowLifetime) -> Void = { if $0.key == .int(key) { lifetimes.append($0) } }
-        let view = try boundView(document, scope: scope, theme: palette, frame: CGRect(x: 0, y: 0, width: 240, height: 180), began: observe) { _ in .bubble(candidate) }
-        view.lazyMargin = 0; view.lazyKeep = 1
-        #if canImport(AppKit)
-        view.lazyRefill = 0
-        #endif
+        var ctx = LoomUIContext(theme: palette, localize: { $0 })
+        ctx.libraries = ctx.libraries.merged(with: LoomLibraries.rowData(scope))
+        let page = LoomApplicationPage(id: "chat.history.list.drawn", document: document, context: ctx, initialState: ["rows": .list([])], frame: CGRect(x: 0, y: 0, width: 240, height: 180), trust: .app, hostTextRegistry: scope.registry)
+        let view = try XCTUnwrap(page.platformView)
+        try bind(view, scope: scope, palette: palette.identity, began: observe) { _ in .bubble(candidate) }
+        page.startSources()
+        view.configureTable(from: document, margin: 0, keep: 1)
         publish((1 ... 120).map { ($0, 1) }, in: view)
         XCTAssertNil(scope.token(for: key))
         XCTAssertTrue(view.reveal(id: "m\(key)", animated: false, flash: false))
-        XCTAssertNotNil(view.element(id: "m\(key)"))
+        XCTAssertNotNil(view.element(withId: "m\(key)"))
         let old = try XCTUnwrap(scope.registration(for: key)), oldToken = try XCTUnwrap(scope.token(for: key))
         XCTAssertTrue(view.reveal(id: "m1", animated: false, flash: false)); view.updateNow()
         let deadline = Date().addingTimeInterval(2)
@@ -40,30 +36,35 @@ extension ChatLoomTextBubbleTests {
         XCTAssertTrue(view.reveal(id: "m\(key)", animated: false, flash: false))
         let next = try XCTUnwrap(scope.registration(for: key)), newToken = try XCTUnwrap(scope.token(for: key))
         XCTAssertTrue(newToken != oldToken && scope.starts[key] == 2 && Set(old.registrations.map(\.id)).isDisjoint(with: next.registrations.map(\.id)))
-        let viewRow = try XCTUnwrap(view.element(id: "m\(key)"))
+        let viewRow = try XCTUnwrap(view.element(withId: "m\(key)"))
+        #if canImport(AppKit)
+        let host = try XCTUnwrap(view as? LoomMacPageView)
+        let ref = try XCTUnwrap(viewRow.renderObject as? LoomRowReference)
+        XCTAssertFalse(try XCTUnwrap(host.namedLayers(target: .list(ref.handle))).isEmpty)
+        #endif
         let prevIDs = scope.registered.values.flatMap { $0.registrations.map(\.id) }, retired = scope.retiredIDs
         var replacement = document; replacement.title = "Replacement"
-        var ctx = LoomUIContext(theme: palette, localize: { $0 }); ctx.libraries = ctx.libraries.merged(with: LoomLibraries.rowData(scope))
         var rebound = false
-        let bindAgain: (LoomView) -> Void = { newView in
-            XCTAssertTrue(newView === view && scope.registry.count == 0 && scope.retiredIDs == retired + prevIDs.count && viewRow.renderObject == nil)
+        let bindAgain: (any LoomPageView) -> Void = { newView in
+            XCTAssertTrue(newView === view && scope.registry.count == 0 && scope.retiredIDs == retired + prevIDs.count)
+            #if canImport(AppKit)
+            XCTAssertNil(host.namedLayers(target: .list(ref.handle)))
+            #else
+            XCTAssertNil(viewRow.renderObject)
+            #endif
             XCTAssertTrue(prevIDs.allSatisfy { scope.registry.entry($0) == nil })
             do { try self.bind(newView, scope: scope, palette: palette.identity, began: observe) { _ in .bubble(candidate) }; rebound = true }
             catch { XCTFail("Rebind failed: \(error)") }
         }
-        #if canImport(AppKit)
-        view.update(context: ctx, document: replacement, bindLazyRowResources: bindAgain)
-        #else
-        view.reload(context: ctx, document: replacement, bindLazyRowResources: bindAgain)
-        #endif
+        page.reload(context: ctx, document: replacement, bindLazyRowResources: bindAgain)
         XCTAssertTrue(rebound && view.reveal(id: "m\(key)", animated: false, flash: false))
         XCTAssertTrue(scope.token(for: key) != newToken && Set(lifetimes).count == lifetimes.count && lifetimes.count >= 3)
 
         let owner = ChatLoomDrawnRows(shape: .direct, options: .init(measures: true))
         var listCtx = LoomUIContext(theme: .light, localize: { $0 }); listCtx.libraries = listCtx.libraries.merged(with: LoomLibraries.rowData(owner))
-        let listView = LoomView(document: document, context: listCtx, initialState: ["rows": .list([])], frame: CGRect(x: 0, y: 0, width: 320, height: 120), trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: owner.registry)
+        let listView = LoomPlatformView.openPage(document: document, context: listCtx, initialState: ["rows": .list([])], frame: CGRect(x: 0, y: 0, width: 320, height: 120), hostTextRegistry: owner.registry, startsSources: false, rendersInitially: false)
         let list = ChatLoomHistoryList(attaching: listView, presentation: theme, owner: owner, context: nil)
-        XCTAssertTrue(list.bindAttached()); listView.startSources()
+        XCTAssertTrue(list.bindAttached()); listView.runtime.activateSources()
         let base = owner.rowItem
         var leased: [(key: Int, item: HostedRowItem?)] = []
         owner.rowItem = { let item = base?($0); leased.append(($0, item)); return item }

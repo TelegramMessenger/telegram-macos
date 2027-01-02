@@ -12,6 +12,7 @@ import payments
 import text
 import time
 import ui
+import "telegram:refusals"
 import "./payments.shared.loom"
 import "./stars.shared.loom"
 
@@ -184,27 +185,35 @@ on primary() {
         let kind = brand(digits)
         if !completeNumber(digits, kind) || !validNumber(digits, kind) {
             ui.shake("number")
+            ui.focus("number")
         } else if count(expiry) != 5 || form.month == 0 || expiryError(expiry) != "" {
             ui.shake("expiry")
+            ui.focus("expiry")
         } else if !validCVC(cvc, kind) {
             ui.shake("cvc")
+            ui.focus("cvc")
         } else if hasHolder && trim(holder) == "" {
             ui.shake("holder")
+            ui.focus("holder")
         } else if hasCountry && country == "" {
             ui.shake("country")
             ui.reveal("country")
         } else if hasZip && zip == "" {
             ui.shake("zip")
+            ui.focus("zip")
         } else {
             pending = true
             canClose = false
             button = ["loading": true]
             try {
-                let token = await payments.tokenize([
+                let token = await race(payments.tokenize([
                     "number": digits, "month": substring(expiry, 0, 2), "year": substring(expiry, 3, 5), "cvc": cvc,
                     "name": hasHolder ? trim(holder) : nil, "country": hasCountry ? country : nil, "zip": hasZip ? zip : nil
-                ])
-                if token != nil {
+                ]), time.sleep(saveReplyTimeout))
+                if token == true {
+                    settle()
+                    ui.info(refusal("timeout"))
+                } else if token != nil {
                     pending = false
                     finished = true
                     canClose = true

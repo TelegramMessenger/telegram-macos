@@ -98,6 +98,7 @@ struct Font {
     bold: bool,
     italic: bool,
     symbol: bool,
+    wingdings: bool,
 }
 
 struct Piece {
@@ -118,6 +119,7 @@ struct Reader<'a, F> {
     high: Option<u16>,
     pieces: Vec<Piece>,
     paragraph: usize,
+    cell_end: Option<usize>,
     starts_run: bool,
     fonts: HashMap<i32, Font>,
     font: Option<(i32, Font)>,
@@ -167,6 +169,7 @@ pub fn read_with_work(data: &[u8], sanitized: bool, ask: impl FnMut(&[u8]) -> bo
         high: None,
         pieces: Vec::new(),
         paragraph: 0,
+        cell_end: None,
         starts_run: true,
         fonts: HashMap::new(),
         font: None,
@@ -433,11 +436,17 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                 if u == 0 || self.sanitized && u == 0xfffc || self.state.unseen() {
                     return Ok(());
                 }
-                let u = if matches!(u, 0x00b7 | 0xf0b7)
-                    && self.state.dest == Destination::ListMarker
-                    && self.selected_font(self.state.style.font).is_some_and(|font| font.symbol)
+                let u = if self.state.dest == Destination::ListMarker
+                    && let Some(font) = self.selected_font(self.state.style.font).filter(|font| font.symbol)
                 {
-                    0x2022
+                    match u {
+                        0x00a8 | 0xf0a8 if font.wingdings => 0x2610,
+                        0x00fc | 0xf0fc if font.wingdings => 0x2713,
+                        0x00fd | 0xf0fd if font.wingdings => 0x2612,
+                        0x00fe | 0xf0fe if font.wingdings => 0x2611,
+                        0x00b7 | 0xf0b7 => 0x2022,
+                        _ => u,
+                    }
                 } else {
                     u
                 };
@@ -635,7 +644,21 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                 self.state.fallback = value.unwrap_or(1).clamp(0, 255) as u8;
                 return Ok(());
             }
-            b"par" | b"cell" | b"nestcell" => self.newline()?,
+            b"cell" if !ends_row(self.rest) => {
+                self.append(0x09)?;
+                if self.state.dest == Destination::Text && !self.state.unseen() {
+                    self.cell_end = Some(self.units);
+                }
+                return Ok(());
+            }
+            b"row" if self.state.dest == Destination::Text && !self.state.unseen() => {
+                if self.cell_end.take() == Some(self.units) {
+                    self.text.pop();
+                    self.text.push('\n');
+                    self.end_paragraph()?;
+                }
+            }
+            b"par" | b"cell" | b"nestcell" | b"column" => self.newline()?,
             b"sect" => {
                 if self.state.dest == Destination::Text
                     && !self.text.is_empty()
@@ -652,7 +675,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
             b"stylesheet" | b"info" | b"pict" | b"header" | b"headerl" | b"headerr" | b"headerf" | b"footer"
             | b"footerl" | b"footerr" | b"footerf" | b"footnote" | b"listtext" | b"pntext" | b"object" | b"comment"
             | b"nonshppict" | b"sp" | b"falt" | b"panose" | b"xe" | b"tc" | b"ftnsep" | b"ftnsepc" | b"ftncn"
-            | b"aftnsep" | b"aftnsepc" | b"aftncn" => self.enter(Destination::Skip),
+            | b"aftnsep" | b"aftnsepc" | b"aftncn" | b"nonesttables" => self.enter(Destination::Skip),
             b"NeXTGraphic" => {
                 self.enter(Destination::Skip);
                 self.state.picture = true
@@ -804,6 +827,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
         }
         let name = raw.trim_matches(|c: char| c.is_whitespace() || c == '\u{200b}');
         let family = name.to_lowercase();
+        font.wingdings = family == "wingdings";
         font.fixed &= !font.variable && !font.page.is_some_and(CodePage::is_wide);
         let joined = family.replace(' ', "");
         font.fixed |= [
@@ -819,6 +843,24 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
             "monaco",
             "ptmono",
             "sfmono",
+            "sfnsmono",
+            "sourcecodepro",
+            "firacode",
+            "firamono",
+            "inconsolata",
+            "ibmplexmono",
+            "robotomono",
+            "ubuntumono",
+            "notosansmono",
+            "droidsansmono",
+            "spacemono",
+            "osaka-mono",
+            "lucidasanstypewriter",
+            "bitstreamverasansmono",
+            "nimbusmono",
+            "freemono",
+            "cousine",
+            "monospace",
         ]
         .iter()
         .any(|prefix| joined.starts_with(prefix));
@@ -902,4 +944,12 @@ fn field_part(rest: &mut &[u16]) -> Option<(String, bool)> {
     let n = tail.iter().position(|&u| if quoted { u == 34 } else { u <= 32 }).unwrap_or(tail.len());
     *rest = &tail[(n + usize::from(quoted)).min(tail.len())..];
     Some((String::from_utf16_lossy(&tail[..n]), first == 92))
+}
+
+/// True when the control word `\row` follows at once: the cell that ends here is the last one of its row and closes
+/// the line, every other cell is followed by a tab.
+fn ends_row(rest: &[u8]) -> bool {
+    let rest = rest.trim_ascii_start();
+    let rest = rest.strip_prefix(b"}").map_or(rest, <[u8]>::trim_ascii_start);
+    rest.strip_prefix(br"\row").is_some_and(|after| !after.first().is_some_and(u8::is_ascii_alphabetic))
 }

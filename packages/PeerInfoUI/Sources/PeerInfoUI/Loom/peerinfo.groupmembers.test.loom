@@ -29,6 +29,9 @@ test "Single basic group owner keeps its badge and menu" {
     handle("change", args: ["data"])
     handle("viewportChanged", args: [0, 700, 0])
     expect(state("visible") == ["7"])
+    set(data: [...data, "text": "secondary"])
+    handle("change", args: ["data"])
+    expectCall("peers.refreshMemberStories", count: 1)
     expect(!element("showMore").exists)
     expect(element("7").text == "Owner last seen recently owner")
     expect(!element("remove:7").exists)
@@ -442,12 +445,12 @@ test "an online member reads online in accent, a bot keeps its access status, an
 }
 
 test "member marks distinguish verification from status and follow updated facts" {
-    set(basicMembers: [[...basicMembers[0], "nameMarks": ["verificationIconId": "700", "emojiStatusId": "800"]]], expanded: true)
+    set(orderedMembers: [[...orderedMembers[0], "nameMarks": ["verificationIconId": "700", "emojiStatusId": "800"]]], expanded: true)
     expect(memberNameMarks(member("7"), false).left.source == "frames:status.700:once:count=2:end=first:tint")
     expect(memberNameMarks(member("7"), false).right.source == "frames:status.800:once:count=2:end=first:tint")
     expect(memberNameMarks(member("7"), true).right.source == "frames:status.800:still:tint")
 
-    set(basicMembers: [[...basicMembers[0], "nameMarks": ["isPremium": true]]])
+    set(orderedMembers: [[...orderedMembers[0], "nameMarks": ["isPremium": true]]])
     expect(memberNameMarks(member("7"), false).left.width == 0 && memberNameMarks(member("7"), false).right.source == "")
     expect(memberNameMarks(member("7"), false).right.icon == "icon.statusPremium")
 }

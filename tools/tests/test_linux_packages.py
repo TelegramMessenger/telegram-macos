@@ -584,7 +584,6 @@ class ScriptTests(unittest.TestCase):
             "ChatModeTypes": (["PreviewRanges"], ["MessageTypes", "ChatPermissions"]),
             "InstantPageUI": (["InstantPageState"], ["InstantPageDocument"]),
             "PeerModerationUI": (["ModerationRules"], []),
-            "PollResultsUI": (["PollDraftRules"], []),
             "RichTextEditorViews": (["EditorButtonLayout", "EditorButtonColors", "EditorTextGeometry"], []),
         }
         for name in packages:
@@ -598,13 +597,13 @@ class ScriptTests(unittest.TestCase):
                 self.write_manifest(name, {"targets": targets})
             code, output = self.run_tool(*packages)
             self.assertEqual(code, 0)
-            self.assertIn(f"{5 if whole else 0} of 5 packages build whole.", output)
+            self.assertIn(f"{len(packages) if whole else 0} of {len(packages)} packages build whole.", output)
             for name in packages:
                 self.assertEqual(f"SKIPPED in {name}:" in output, not whole)
 
     def test_reduced_engine_products_are_checked_in_the_prefix(self):
         shutil.copyfile(TOOLS.parent / tool.LIST, self.root / tool.LIST)
-        names = ["ChatListUI", "HTMLBubbles", "ImageCanvasUI", "LottiePlayer", "GroupCallScreenUI", "CallVideoLayer"]
+        names = ["ChatListUI", "FeatureScreensUI", "HTMLBubbles", "ImageCanvasUI", "LottiePlayer", "CallsUI", "CallVideoLayer"]
         summary = self.root / "summary.md"
         tool.os.environ["GITHUB_STEP_SUMMARY"] = str(summary)
         for full in (False, True):
@@ -623,7 +622,7 @@ class ScriptTests(unittest.TestCase):
                     result = "built" if full else "built in part, the rest SKIPPED"
                     self.assertRegex(report, rf"\| {name} \| \d+ \| {result} \|")
             self.assertEqual(["--disable-build-manifest-caching" in line for line in self.calls()],
-                             [False, False, False, False, True, True])
+                             [False, False, False, False, False, True, True])
             (self.root / "calls").unlink()
 
     def test_required_products_after_the_bridge_is_ready(self):

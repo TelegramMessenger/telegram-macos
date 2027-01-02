@@ -4,14 +4,13 @@ import ChatHistoryModel
 import ChatListUI
 import FeatureScreensUI
 import Foundation
-import GroupCallScreenUI
 import InputDataUI
 import PeerInfoUI
 import PeerMediaUI
 import PlatformServices
+import SettingsUI
 import StarsUI
 import StoriesUI
-import StatisticsUI
 import SwiftSignalKit
 import TelegramContext
 import TelegramCore
@@ -20,6 +19,7 @@ import TelegramLinks
 
 extension GiftAlbumAssets: @retroactive PeerInfoGiftAlbums {}
 extension PeerInfoSession: @retroactive ChatListPeerInfoController {}
+extension PeerInfoSession: @retroactive SettingsPeerInfoController {}
 
 extension StoryMediaSession: @retroactive PeerMediaMyStoriesPage, @retroactive PeerInfoStoryMediaController {}
 
@@ -35,20 +35,15 @@ public extension AppHooks {
             let store = InviteLinkStore.shared(context, peerId)
             return (store, store.state |> map { LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") == 1 ? $0.totalCount : $0.effectiveCount })
         }
-        installFragments()
-    }
-
-    private static func installFragments() {
         var loading = Set<EnginePeer.Id>()
         register(.peerInfoOpenFragment, or: ()) { context, input in
             let peerId = input.0
             guard loading.insert(peerId).inserted else { return }
-            let subject: FragmentItemInfoScreenSubject
-            switch input.1 {
-            case let .username(value, _): subject = .username(value)
-            case let .phoneNumber(value): subject = .phoneNumber(value)
+            let (subject, isPhone) = switch input.1 {
+            case let .username(value, _): (value, false)
+            case let .phoneNumber(value): (value, true)
             }
-            let item = FragmentItemInitialData(context: context, peerId: peerId, subject: subject) |> deliverOnMainQueue |> afterDisposed { loading.remove(peerId) }
+            let item = FragmentItemInitialData(context: context, peerId: peerId, subject: subject, isPhone: isPhone) |> deliverOnMainQueue |> afterDisposed { loading.remove(peerId) }
             _ = (peerInfoActionWait()?(item) ?? pendingToast(item, for: context.window)).startStandalone(next: { data in
                 switch input.1 {
                 case let .username(value, isMain):

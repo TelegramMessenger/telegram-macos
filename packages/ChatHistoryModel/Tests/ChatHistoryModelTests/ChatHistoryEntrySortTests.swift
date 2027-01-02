@@ -12,7 +12,7 @@ final class ChatHistoryEntrySortTests: XCTestCase {
         switch kind {
         case 0: return .topThreadInset(CGFloat(value), index, .list)
         case 1: return .commentsHeader(true, index, .list)
-        default: return .repliesHeader(false, index, .bubble)
+        default: return .repliesHeader(index, .bubble)
         }
     }
 

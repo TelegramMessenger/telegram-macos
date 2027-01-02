@@ -3,6 +3,7 @@ import TelegramMediaImages
 import Foundation
 import FoundationUtils
 import TelegramCore
+import TelegramRust
 import SwiftSignalKit
 import InAppSettings
 import LockdownMode
@@ -27,13 +28,20 @@ final class SavedCopy {
 }
 
 private func downloadedPathTimestamp(_ value: TimeInterval) -> Int32 {
-    value.isFinite ? Int32(min(max(value, Double(Int32.min)), Double(Int32.max))) : 0
+    var input: [UInt8] = [2]
+    input.append(littleEndian: value.bitPattern)
+    guard let bytes = telegram_export_text_name(11, input, input.count).bytes else { return 0 }
+    var reader = TelegramRustReader(bytes)
+    return reader.word(Int32.self) ?? 0
 }
 
-func validDownloadedPath(_ paths: DownloadedFilesPaths, _ id: EngineMedia.Id) -> String? {
-    guard let path = paths.path(for: id) else { return nil }
-    let lastModified = downloadedPathTimestamp(FileManager.default.modificationDateForFileAtPath(path: path.downloadedPath)?.timeIntervalSince1970 ?? 0)
-    return engineFileSize(path.downloadedPath) == path.size && lastModified == path.lastModified ? path.downloadedPath : nil
+func validDownloadedPath(_ paths: DownloadedFilesPaths?, _ id: EngineMedia.Id, latest: DownloadedPath? = nil) -> String? {
+    guard let path = latest ?? paths?.paths.first(where: { $0.id == id }), path.id == id,
+          let attributes = try? FileManager.default.attributesOfItem(atPath: path.downloadedPath) else { return nil }
+    let size = attributes[.type] as? FileAttributeType == .typeSymbolicLink ? 0 : (attributes[.size] as? NSNumber)?.int64Value
+    guard size == path.size else { return nil }
+    let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+    return downloadedPathTimestamp(modified) == path.lastModified ? path.downloadedPath : nil
 }
 
 private struct StagedDownload {
@@ -72,26 +80,22 @@ private struct StagedDownload {
     }
 }
 
-private func pathNames(_ url: URL) -> [String] {
-    #if os(Windows)
-    return url.pathComponents.map { $0.lowercased() }
-    #else
-    return url.pathComponents
-    #endif
-}
-
 func restoreDownloadFolder(_ folder: String, standard: String = AutomaticMediaDownloadSettings.defaultSettings.downloadFolder, home: String) {
     let manager = FileManager.default
-    guard !folder.isEmpty, !home.isEmpty, !manager.fileExists(atPath: folder) else { return }
-    let names = pathNames(URL(fileURLWithPath: folder))
-    guard !names.contains("..") else { return }
-    let isStandard = names == pathNames(URL(fileURLWithPath: standard))
-    let parents = sequence(first: folder.nsstring.deletingLastPathComponent) { path in
-        let parent = path.nsstring.deletingLastPathComponent
-        return isStandard && parent != path ? parent : nil
-    }
-    func components(_ path: String) -> [String] { pathNames(URL(fileURLWithPath: path).followingLinks) }
-    guard let parent = parents.first(where: { manager.fileExists(atPath: $0) }), components(parent).starts(with: components(home)) else { return }
+    guard !manager.fileExists(atPath: folder) else { return }
+    var input: [UInt8] = [0]
+    input.append(counted: folder.utf8)
+    input.append(counted: standard.utf8)
+    input.append(counted: home.utf8)
+    guard let out = telegram_export_text_name(11, input, input.count).bytes else { return }
+    var reader = TelegramRustReader(out)
+    guard reader.u8() == 1, let isStandard = reader.u8().map({ $0 == 1 }), let count = reader.count() else { return }
+    let parents = (0 ..< count).compactMap { _ in reader.string() }
+    guard let parent = parents.first(where: { manager.fileExists(atPath: $0) }) else { return }
+    var check: [UInt8] = [1]
+    check.append(counted: URL(fileURLWithPath: parent).followingLinks.path.utf8)
+    check.append(counted: URL(fileURLWithPath: home).followingLinks.path.utf8)
+    guard telegram_export_text_name(11, check, check.count).bytes?.first == 1 else { return }
     try? manager.createDirectory(atPath: folder, withIntermediateDirectories: isStandard)
 }
 
@@ -99,14 +103,21 @@ public func copyToDownloads(_ file: TelegramMediaFile, engine: TelegramEngine, s
     guard lockdownFileRule(file, scope: .extended) != .never else { return .single(nil) }
     let queue = automatic ? automaticDownloadsCopyQueue : downloadsCopyQueue
     let copy = SavedCopy.of(file.fileId, engine.account.peerId)
-    return combineLatest(queue: queue, downloadFilePath(file, engine), downloadedFilePaths(engine)) |> map { (expanded, paths) in
-        guard lockdownFileRule(file, scope: .extended) != .never, case (let boxPath, let folder, let name)? = expanded else { return nil }
+    let download = combineLatest(engine.resources.data(resource: EngineMediaResource(file.resource)), automaticDownloadSettings(engine: engine)) |> take(1)
+    let saved = engine.data.get(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.downloadedPaths))
+    return combineLatest(queue: queue, download, saved) |> map { download, entry in
+        let (data, settings) = download
+        guard data.isComplete, lockdownFileRule(file, scope: .extended) != .never, let name = downloadName(file) else { return nil }
+        let boxPath = data.storagePath
+        let folder = settings.downloadFolder
         let lockdown = LockdownMode.effectiveRule(for: .riskyFiles) != .allow
         let risky = lockdown && needsPreviewWarning(file)
         copy.lock.lock()
         defer { copy.lock.unlock() }
-        let saved = copy.path.map(paths.withAddedPath) ?? paths
-        if !saveAnyway, automatic || !risky, let path = validDownloadedPath(saved, file.fileId) { return path }
+        if !saveAnyway, automatic || !risky {
+            let paths = copy.path == nil ? entry?.get(DownloadedFilesPaths.self) : nil
+            if let path = validDownloadedPath(paths, file.fileId, latest: copy.path) { return path }
+        }
         func copied(_ name: PlatformDownloadName) -> String? { StagedDownload(boxPath, name: name.fileName, for: nil, automatic: automatic)?.path }
         func temporary() -> String? { copied(name) ?? copied(name.neutral) }
         if risky || lockdown && !saveAnyway { return temporary() }
@@ -121,14 +132,7 @@ public func copyToDownloads(_ file: TelegramMediaFile, engine: TelegramEngine, s
         let lastModified = FileManager.default.modificationDateForFileAtPath(path: adopted)?.timeIntervalSince1970 ?? FileManager.default.creationDateForFileAtPath(path: adopted)?.timeIntervalSince1970 ?? Date().timeIntervalSince1970
         let path = DownloadedPath(id: file.fileId, downloadedPath: adopted, size: Int64(EngineMediaBoxContent.contentSize(path: boxPath) ?? file.size ?? 0), lastModified: downloadedPathTimestamp(lastModified))
         copy.path = path
-        _ = updateDownloadedFilePaths(engine, { $0.withAddedPath(path) }).start(completed: { withExtendedLifetime(copy) {} })
+        _ = updateDownloadedFilePaths(engine, path).start(completed: { withExtendedLifetime(copy) {} })
         return adopted
-    }
-}
-
-private func downloadFilePath(_ file: TelegramMediaFile, _ engine: TelegramEngine) -> Signal<(String, String, PlatformDownloadName)?, NoError> {
-    return combineLatest(engine.resources.data(resource: EngineMediaResource(file.resource)), automaticDownloadSettings(engine: engine)) |> take(1) |> map { data, settings in
-        guard data.isComplete, let name = downloadName(file) else { return nil }
-        return (data.storagePath, settings.downloadFolder, name)
     }
 }

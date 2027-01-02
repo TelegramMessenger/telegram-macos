@@ -1,49 +1,5 @@
 import Foundation
 
-package func walletRecoveryWords(_ value: String) -> [String] {
-    let quotes = CharacterSet(charactersIn: "\"'“”‘’«»")
-    let leadingFormatting = "•-–—*\"'“”‘’«»"
-    let closingBrackets: [Character: Character] = ["(": ")", "[": "]"]
-    func stripFormatting(_ token: String) -> String {
-        return String(token.drop(while: { leadingFormatting.contains($0) })).trimmingCharacters(in: quotes)
-    }
-
-    var words: [(number: Int?, word: String)] = []
-    var pendingNumber: Int?
-    var hasExtraNumbers = false
-    for sourceToken in value.split(whereSeparator: { $0.isWhitespace || $0 == "," || $0 == ";" }) {
-        var token = stripFormatting(String(sourceToken))
-        let closingBracket = token.first.flatMap { closingBrackets[$0] }
-        let numberToken = token.dropFirst(closingBracket == nil ? 0 : 1)
-        let digits = numberToken.prefix(while: { ("0" ... "9").contains($0) })
-        if !digits.isEmpty {
-            let suffix = numberToken.dropFirst(digits.count)
-            let validSuffix: Bool
-            if let closingBracket {
-                validSuffix = suffix.first == closingBracket
-            } else {
-                validSuffix = suffix.first.map { ".):".contains($0) } ?? true
-            }
-            if validSuffix {
-                hasExtraNumbers = hasExtraNumbers || pendingNumber != nil
-                pendingNumber = Int(digits) ?? 0
-                token = stripFormatting(String(suffix.dropFirst()))
-            }
-        }
-
-        if !token.isEmpty {
-            words.append((number: pendingNumber, word: token.lowercased()))
-            pendingNumber = nil
-        }
-    }
-
-    if (words.count == 12 || words.count == 24), !hasExtraNumbers, pendingNumber == nil,
-       Set(words.compactMap(\.number)) == Set(1 ... words.count) {
-        words.sort { ($0.number ?? 0) < ($1.number ?? 0) }
-    }
-    return words.map { $0.word }
-}
-
 package enum WalletRecoveryPasteResult: Equatable {
     case unchanged
     case invalidCount
@@ -141,13 +97,4 @@ package func walletWordSuggestions(for word: String, at index: Int, matches: (St
         return isMnemonicWord(prefix) ? nil : WalletWordSuggestions(index: index, words: [])
     }
     return matches == [prefix] ? nil : WalletWordSuggestions(index: index, words: matches)
-}
-
-package func walletMismatchedWords(_ words: [String], phrase: [String], asked: [Int]) -> Set<Int> {
-    return Set(words.indices.filter { field in
-        guard asked.indices.contains(field), phrase.indices.contains(asked[field]) else {
-            return true
-        }
-        return walletNormalizeWord(words[field]) != walletNormalizeWord(phrase[asked[field]])
-    })
 }

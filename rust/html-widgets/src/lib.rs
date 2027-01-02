@@ -1,16 +1,16 @@
 #![forbid(unsafe_code)]
 
 pub mod cache;
-pub mod conversation;
 pub mod feed;
 pub mod files;
+pub mod guard;
 pub mod heights;
 pub mod links;
 pub mod markup;
-pub mod multiplayer;
 pub mod policy;
 pub mod recovery;
 pub mod stops;
+pub mod store;
 pub mod values;
 pub mod wheel;
 
@@ -19,8 +19,6 @@ pub enum Fallback {
     SwiftText,
     UrlComponents,
     Width,
-    Delay,
-    LayoutOrder,
 }
 
 fn ascii(text: &str) -> Result<&str, Fallback> {

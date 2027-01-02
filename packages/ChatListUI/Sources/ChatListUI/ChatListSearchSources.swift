@@ -419,7 +419,7 @@ struct ChatListSearchSources {
         |> deliverOnPrepareQueue
         let accountPeerId = Value.peerKey(context.peerId)
         return combineLatest(queue: prepareQueue, engine.searchLoadedPeer(context.peerId), top, recently) |> map { selfPeer, top, recent in
-            var b = ChatListSearchPayload(raw: .null, topPeers: (selfPeer: selfPeer, peers: top.0, unread: top.1, online: top.2))
+            var b = ChatListSearchPayload(raw: .null, topPeers: (selfPeer, top.0))
             b.record(selfPeer)
             b.allPeers.append(contentsOf: top.0.prefix(15))
             let topPeers: [Value] = top.0.map { peer in
@@ -434,7 +434,7 @@ struct ChatListSearchSources {
                 let result = stringStatus(for: view, context: context)
                 let status = result.status
                 let color = status.isEmpty ? nil : result.statusColor
-                return ChatListSearchRaw.peer(peer, peerId: rendered.peerId, titlePeer: rendered.chatOrMonoforumMainPeer?._asPeer(), isSecret: view.peers[view.peerId] is TelegramSecretChat, unread: recent.1[view.peerId] ?? .none, storyStats: recent.2[view.peerId] ?? nil, status: status, statusColor: color.map(ChatListLoomRows.hex))
+                return ChatListSearchRaw.peer(peer, peerId: rendered.peerId, titlePeer: rendered.chatOrMonoforumMainPeer?._asPeer(), isSecret: view.peers[view.peerId] is TelegramSecretChat, unread: recent.1[view.peerId] ?? .none, storyStats: recent.2[view.peerId] ?? nil, status: status, statusColor: color?.loomSRGBHex)
             }
             let fields: [String: Value] = ["target": .string("common"), "query": .string(""), "accountPeerId": accountPeerId, "accountPeer": ChatListSearchRaw.peer(selfPeer), "topPeers": .list(topPeers), "recentPeers": .list(recentPeers)]
             return b.output(fields, clearsLocation: true)

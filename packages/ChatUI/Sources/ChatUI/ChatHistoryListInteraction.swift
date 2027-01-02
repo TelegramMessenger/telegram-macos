@@ -74,12 +74,12 @@ extension ChatLoomHistoryList: LoomListHost {
         #if os(macOS) && !LOOM_PORTABLE
         root.setPointerCursor(cursor)
         #else
-        (root as? LoomView)?.setPointerCursor(cursor)
+        root.setPointerCursor(cursor)
         #endif
         bindNative(interaction)
     }
 
-    var rowScope: String? { "history.rows" }
+    var rowScope: String? { scope }
     func rowLocation(key: Int) -> (index: Int, count: Int, id: String)? {
         positions[key].map { (order.count - 1 - $0, order.count, "m\(key)") }
     }
@@ -123,7 +123,7 @@ extension ChatLoomHistoryList: LoomListHost {
             }
             let hover = text.hover(selecting: selecting, rightToLeft: root.pageRightToLeft) { id in
                 if let offset = stripOffsets[id] { return offset }
-                let offset = realizedRowPart(key: key, id: id).map { ((root as? LoomView)?.visualScrollOffset(of: $0) ?? $0.scrollOffset).x } ?? 0
+                let offset = root.scrollView(id)?.scrollOffset.x ?? 0
                 stripOffsets[id] = offset
                 return offset
             }
@@ -148,6 +148,7 @@ extension ChatLoomHistoryList {
         let previous = onEmit
         onEmit = { [weak self] name, arguments in
             if let self, self.pins.photos.perform(name, arguments, in: self.root) { return }
+            if name == "scrolling" { self?.onLiveScroll?(arguments.first == .bool(true)); return }
             if name == "widgetNetworkNotice" {
                 guard let key = arguments.first?.asInt, let row = self?.drawnRowItem(for: key) as? ChatCompactWidgetMediaItem,
                       row.chatInteraction.presentation.selectionState == nil else { return }
@@ -262,8 +263,10 @@ extension ChatLoomHistoryList {
     }
 
     func drawnTarget(atRoot point: CGPoint) -> ChatLoomDrawnRowTarget? {
-        guard let hit = realizedRow(at: point), let element = realizedRowElement(key: hit.key, forMotion: true),
-              (root as? LoomView)?.isLifted(element) != true else { return nil }
+        guard let hit = realizedRow(at: point) else { return nil }
+        #if !os(macOS) || LOOM_PORTABLE
+        guard let element = realizedRowElement(key: hit.key, forMotion: true), (root as? LoomView)?.isLifted(element) != true else { return nil }
+        #endif
         return drawnTarget(key: hit.key, rect: hit.rect)
     }
 
@@ -304,12 +307,8 @@ extension ChatLoomHistoryList {
         if let widget = item as? ChatCompactWidgetMediaItem, widget.geometry.media.contains(target.local(root.convert(location, from: nil))) {
             return false
         }
-        if let photo = item as? ChatCompactMediaItem, photo.isBubbled, photo.chatInteraction.mode == .history,
-           photo.parent.id.namespace == Namespaces.Message.Cloud, photo.messages.count == 1,
-           photo.captionMessage == nil, photo.media is TelegramMediaImage,
-           let cell = drawnRows.visual.regions[target.key]?.first(where: { $0.kind == .media }) {
-            let point = target.local(root.convert(location, from: nil))
-            return !cell.frame.contains(point)
+        if let row = item as? ChatCompactMediaItem, row.allowsMarginSelection {
+            return row.message(at: target.local(root.convert(location, from: nil))) == nil
         }
         return target.body != nil && !root.hitsDrag(at: root.convert(location, from: nil))
     }

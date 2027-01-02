@@ -22,9 +22,11 @@ final class GiftOfferRequest: LoomScreenLibrary, LoomPageBackend {
             return true
         }
         let offer = CurrencyAmount(amount: StarsAmount(value: Int64(inputAmount), nanos: 0), currency: currency)
-        call.waiveTimeout()
-        _ = (backend.engine.payments.sendStarGiftOffer(peerId: id, slug: inputSlug, amount: offer, duration: duration, allowPaidStars: inputFee.map(Int64.init))
-        |> deliverOnMainQueue).startStandalone(error: { _ in call.fail("failed") }, completed: { call.reply(.null) })
+        let key = PendingPurchases.Key(backend.engine.account, .slug("offer/\(inputSlug)"))
+        if PendingPurchases.shared.run(key, receive: { (_: Never?) in }) { call.fail("pending"); return true }
+        call.complete(PendingPurchases.shared.payment(key, blocked: .fail("failed")) {
+            backend.engine.payments.sendStarGiftOffer(peerId: id, slug: inputSlug, amount: offer, duration: duration, allowPaidStars: inputFee.map(Int64.init)) |> mapError { _ in "failed" }
+        })
         return true
     }
 }
@@ -59,7 +61,7 @@ extension GiftPresentation {
         let restrictsResale = StarGift.UniqueGift.resaleOnlyForStars
         var data: LoomRecord = ["ready": true, "mode": .string(mode), "converted": .bool(state.converted),
             "analytics": .string(analytics.rawValue), "acceptsOnchainGift": .bool(state.acceptsOnchainGift), "isConfirmingOnchainSale": .bool(state.isConfirmingOnchainSale),
-            "transactionTitle": .optionalString(state.transaction?.title), "canManageOwner": .bool(state.canManageOwner),
+            "transactionTitle": .optionalString(state.transactionTitle), "canManageOwner": .bool(state.canManageOwner),
             "hasNextUpgrade": .bool(state.takeNextUpgradeGift != nil), "hasUpgradeForm": .bool(state.upgradeForm != nil), "profileSaved": (state.profileVisibility?.saved).map(Value.bool) ?? .null]
         var header = headerAssets
         header["linkPrefix"] = .string(context.meUrlPrefix)
@@ -399,16 +401,22 @@ extension GiftPresentation {
             guard let self, active, balance != nil else { return call.reply("unavailable") }
             switch state.source {
             case let .upgrade(_, _, ref):
-                let signal = giftsContext.upgradeStarGift(formId: prepaid ? nil : state.upgradeForm?.id, reference: ref, keepOriginalInfo: keepOriginalInfo)
+                let key = PendingPurchases.Key(context.account, .slug("upgrade/\(ref)")), formId = prepaid ? nil : state.upgradeForm?.id
+                if PendingPurchases.shared.waits(key) { return call.fail("pending") }
+                let signal = PendingPurchases.shared.payment(key, blocked: .fail(.generic)) { [giftsContext] in giftsContext.upgradeStarGift(formId: formId, reference: ref, keepOriginalInfo: keepOriginalInfo) }
                 _ = (signal |> deliverOnMainQueue).startStandalone(next: { [weak self] converted in
                     self?.applyUpgrade(converted, reference: ref)
                     call.reply("upgraded")
                 }, error: { _ in call.fail("failed") }, completed: { call.reply(.null) })
             case let .giftUpgrade(peer, _, hash):
                 let source = BotPaymentInvoiceSource.starGiftPrepaidUpgrade(peerId: peer.id, hash: hash), engine = context.engine
-                let signal = engine.payments.fetchBotPaymentForm(source: source, themeParams: nil)
-                |> mapToSignal { form in
-                    engine.payments.sendStarsPaymentForm(formId: form.id, source: source) |> mapError { _ in BotPaymentFormRequestError.generic }
+                let key = PendingPurchases.Key(context.account, .slug("upgrade/\(hash)"))
+                if PendingPurchases.shared.waits(key) { return call.fail("pending") }
+                let signal = PendingPurchases.shared.payment(key, blocked: .fail(.generic)) {
+                    engine.payments.fetchBotPaymentForm(source: source, themeParams: nil)
+                    |> mapToSignal { form in
+                        engine.payments.sendStarsPaymentForm(formId: form.id, source: source) |> mapError { _ in BotPaymentFormRequestError.generic }
+                    }
                 }
                 _ = (signal |> deliverOnMainQueue).startStandalone(next: { [weak self] _ in
                     if let self, case let .giftUpgrade(peer, _, _) = state.source { context.pushChat(peer.id) }

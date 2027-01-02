@@ -6,6 +6,7 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
 import WalletContext
+import WalletRules
 
 @available(macOS 10.15, *)
 extension LoomAppDataAccountBackend {
@@ -13,7 +14,7 @@ extension LoomAppDataAccountBackend {
         if let match = items.first(where: { $0.id == tx.id }) ?? items.first(where: { $0.presentationId == tx.presentationId })
             ?? items.first(where: { $0.matchesHistoryTransaction(tx) }) { return match }
         return items.first {
-            guard $0.direction == tx.direction, $0.currency == tx.currency, $0.amount == tx.amount, walletTransactionHashMatches($0.externalMessageHash, tx.externalMessageHash) else { return false }
+            guard $0.direction == tx.direction, $0.currency == tx.currency, $0.amount == tx.amount, walletTransactionHashesMatch(serverTransactionMessageHash(id: $0.id), serverTransactionMessageHash(id: tx.id)) else { return false }
             guard let lhs = $0.peer.address, let rhs = tx.peer.address else { return true }
             guard let address = WalletContext.transferAddress(from: lhs) else { return false }
             return address == WalletContext.transferAddress(from: rhs)
@@ -49,7 +50,7 @@ extension LoomAppDataAccountBackend {
             let review = slot.state, prepared = review.preparedTransfer
             var fields: LoomRecord = [
                 "previewOperation": .string(review.previewOperation.rawValue), "scale": .double(Double(System.backingScale)),
-                "openWalletOnFinish": .bool(slot.origin == .chat), "decryptOnOpen": .bool(slot.decryptCommentOnOpen),
+                "decryptOnOpen": .bool(slot.decryptCommentOnOpen),
                 "explorerBase": .string(config.explorerUrl), "transactionHash": .optionalString(slot.transactionHash),
                 "comment": .string(review.comment), "encryptComment": .bool(review.encryptComment), "isAuthorizingComment": .bool(review.isAuthorizingComment),
                 "decryptedComment": .optionalString(review.decryptedComment), "isDecryptingComment": .bool(review.isDecryptingComment)

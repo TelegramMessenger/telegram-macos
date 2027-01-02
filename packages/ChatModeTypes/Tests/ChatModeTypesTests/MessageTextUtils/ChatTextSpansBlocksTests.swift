@@ -33,6 +33,13 @@ final class ChatTextSpansBlocksTests: XCTestCase {
         ])
     }
 
+    func testLinksAreCutInTheOrderOfTheText() {
+        let links: [(range: NSRange, value: Any)] = [(NSRange(location: 17, length: 11), "site"), (NSRange(location: 4, length: 7), "peer")]
+        let segments = ChatTextSpans.linking([.init("ask @helper, "), .init("see example.org")], links: links, color: .white)
+        XCTAssertEqual(segments.map(\.text), ["ask ", "@helper", ", ", "see ", "example.org"])
+        XCTAssertEqual(segments.map { $0.link as? String }, [nil, "peer", nil, nil, "site"])
+    }
+
     func testParagraphPlacementKeepsMappedQuoteAndBold() throws {
         let text = "a\nx\nb"
         let blocks = ChatTextSpans.Blocks(quote: .init(main: PlatformColor(0x00ff00)), code: PlatformColor(0x996633), pre: PlatformColor(0x996633), isDark: false)

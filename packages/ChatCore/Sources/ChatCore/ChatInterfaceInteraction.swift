@@ -4,7 +4,6 @@ import Foundation
 import PlatformServices
 import SwiftSignalKit
 import TelegramScreenBackend
-import TelegramEngineBackend
 import TelegramContext
 import TelegramUtils
 import InAppSettings
@@ -48,19 +47,7 @@ public struct ChatMediaReplacementRequest {
     fileprivate let token: Int?
 }
 
-public final class ReplyMarkupInteractions {
-    public let proccess:(ReplyMarkupButton, @escaping(Bool)->Void) -> Void
-    
-    public init(proccess:@escaping (ReplyMarkupButton, @escaping(Bool)->Void)->Void) {
-        self.proccess = proccess
-    }
-    
-}
-
-public struct ChatPresentationUpdate: Equatable {
-    public let value: ChatPresentationInterfaceState
-    public let animated: Bool
-}
+public typealias ChatPresentationUpdate = ChatPresentationSliceUpdate<ChatPresentationInterfaceState>
 
 public final class ChatFilePicks {
     private final class Pick {
@@ -800,7 +787,7 @@ public final class ChatInteraction {
     public var markAdAction:(Data, Bool)->Void = { _, _ in }
     public var contextHolder:()->Atomic<ChatLocationContextHolder?> = { Atomic(value: nil) }
 
-    public var voiceSendFlight: ChatVoiceSendFlight?
+    public weak var voiceSendHistory: ChatHistoryViewport?
     public var voiceTranscriptionStorage: (any ChatVoiceDictation)?
     public var sendFlight: (any ChatSendFlight)?
     public var walletTransferAnimationStorage: AnyObject?
@@ -808,8 +795,6 @@ public final class ChatInteraction {
     public var freezeAccountAlert:()->Void = { }
     
     public var openFocusedMedia:(Int32?)->Void = { _ in return }
-    
-    public var back:()->Void = { }
     
     public var openPinnedMessages: (EngineMessage.Id)->Void = { _ in }
     public var unpinAllMessages: ()->Void = {}
@@ -1257,7 +1242,7 @@ public final class ChatInteraction {
         guard let action = action ?? presentation.initialAction else { return }
 
         func clearInitialAction(animated: Bool = true) {
-            update(animated: animated) { $0.withoutInitialAction() }
+            update(animated: animated) { $0.updatedInitialAction(nil) }
         }
 
         switch action {
@@ -1277,11 +1262,11 @@ public final class ChatInteraction {
             clearInitialAction()
         case let .forward(messageIds, options, comment, _):
             update(animated: animated) {
-                $0.updatedInterfaceState { $0.withUpdatedForwardMessageIds(messageIds, options: options).withUpdatedDraft(comment) }.withoutInitialAction()
+                $0.updatedInterfaceState { $0.withUpdatedForwardMessageIds(messageIds, options: options).withUpdatedDraft(comment) }.updatedInitialAction(nil)
             }
         case let .reply(subject, _):
             update(animated: animated) {
-                $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(subject) }.withoutInitialAction()
+                $0.updatedInterfaceState { $0.withUpdatedReplyMessageId(subject) }.updatedInitialAction(nil)
             }
         case let .openMedia(timemark):
             openFocusedMedia(timemark)
@@ -1304,7 +1289,7 @@ public final class ChatInteraction {
             clearInitialAction(animated: animated)
         case let .joinVoiceChat(joinHash):
             update(animated: animated, {
-                $0.updatingHeader { $0.groupCall?.joinHash = joinHash }.withoutInitialAction()
+                $0.updatingHeader { $0.groupCall?.joinHash = joinHash }.updatedInitialAction(nil)
             })
 
             let peerId = self.peerId
@@ -1381,21 +1366,21 @@ public final class ChatInteraction {
         return !message.flags.contains(.Incoming) || presentation.peer?.isUser != true || !isSuspicious
     }
 
-    public func processBotKeyboard(with keyboardMessage:EngineRawMessage) ->ReplyMarkupInteractions {
+    public func processBotKeyboard(with keyboardMessage: EngineRawMessage) -> (ReplyMarkupButton) -> Void {
         return messageButtonInteractions(with: keyboardMessage, flags: keyboardMessage.replyMarkup?.flags)
     }
 
     public func processRichTextButton(_ button: ReplyMarkupButton, in message: EngineRawMessage) {
         guard !isLogInteraction else { return }
-        messageButtonInteractions(with: message, flags: [.inline]).proccess(button, { _ in })
+        messageButtonInteractions(with: message, flags: [.inline])(button)
     }
 
-    private func messageButtonInteractions(with keyboardMessage: EngineRawMessage, flags: ReplyMarkupMessageFlags?) -> ReplyMarkupInteractions {
+    private func messageButtonInteractions(with keyboardMessage: EngineRawMessage, flags: ReplyMarkupMessageFlags?) -> (ReplyMarkupButton) -> Void {
         if let flags, !isLogInteraction {
             let context = self.context
             let threadId = self.chatLocation.threadId
             let callbackTargetMessageId = keyboardMessage.callbackTargetMessageId
-            return ReplyMarkupInteractions(proccess: { [weak self] (button, progress) in
+            return { [weak self] button in
                 guard let strongSelf = self, !flags.contains(.inline) || strongSelf.allowMessageButtonAction(keyboardMessage) else { return }
                 let closeOneTimeKeyboard = { [weak strongSelf] in
                     guard flags.contains(.once) else { return }
@@ -1475,10 +1460,10 @@ public final class ChatInteraction {
                     break
                 }
                 closeOneTimeKeyboard()
-            })
+            }
         } else if keyboardMessage.suggestPostAttribute != nil, !isLogInteraction {
             let answer = SuggestedPostAnswer(context: context, id: keyboardMessage.id, analyticsContext: captureAnalyticsContext().restricting(peerId: keyboardMessage.id.peerId))
-            return ReplyMarkupInteractions(proccess: { [weak self] button, _ in
+            return { [weak self] button in
                 guard case let .url(url) = button.action else { return }
                 switch url {
                 case SuggestedPostMessageAttribute.commandApprove: answer.approve()
@@ -1487,10 +1472,10 @@ public final class ChatInteraction {
                 case SuggestedPostMessageAttribute.commandChanges: self?.beginEditingMessage(keyboardMessage)
                 default: break
                 }
-            })
+            }
         }
 
-        return ReplyMarkupInteractions(proccess: { _, _ in })
+        return { _ in }
     }
     
     public var editPlace: SubmittedEdit.Place { .init(account: context.peerId, location: chatLocation, mode: mode) }
@@ -1718,10 +1703,6 @@ extension TelegramEngine {
         return data.get(EngineData.Item.Messages.Messages(ids: Set(ids))) |> map { messages in
             ids.compactMap { messages[$0]?._asMessage() }
         }
-    }
-
-    public func chatLiveEdge(peerId: EnginePeer.Id, above newest: EngineMessage.Index) -> Signal<[EngineRawMessageHistoryEntry], NoError> {
-        loomReadLiveEdge(peerId: peerId, above: newest)
     }
 
     public func loadedChatPeer(_ id: EnginePeer.Id) -> Signal<EngineRawPeer, NoError> {

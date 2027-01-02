@@ -10,10 +10,9 @@ import Colors
 import FeatureNavigation
 @testable import FeatureScreensUI
 import Foundation
-import GroupCallScreenUI
+import CallsUI
+import InputTextView
 import HiddenChats
-import InlineStickerLayer
-@testable import InlineStickers
 @testable import InputDataUI
 import InstantPageRendering
 import InstantPageUI
@@ -23,12 +22,11 @@ import Localization
 import LoomCompiler
 import LoomApp; import LoomCore
 import LoomNavigation
-import LoomTelegramAPI
+@testable import LoomTelegramAPI
 import LoomUI
 import LottiePlayer
 import NetworkPrimitives
 import PlatformServices
-@testable import PollResultsUI
 @testable import SceneEffects
 import SettingsUI
 import SwiftSignalKit
@@ -57,6 +55,18 @@ final class PageWiringTests: WiringTestCase {
         page.libraries = page.libraries.map(libraries.merged) ?? libraries
         page.loadViewIfNeeded(CGRect(origin: .zero, size: size))
         return page
+    }
+
+    func testATextIsSplitAroundItsLinks() {
+        let cases: [(String, [String], [Int])] = [
+            ("Site: https://example.com/a, mail john@example.com!", ["Site: ", "https://example.com/a", ", mail ", "john@example.com", "!"], [1, 3]),
+            ("tc://?domain=Alice or https://example.com", ["tc://?domain=Alice", " or ", "https://example.com"], [0, 2]),
+            ("No links", ["No links"], []), ("", [], []),
+        ]
+        for (text, parts, links) in cases {
+            let runs: [Value] = parts.indices.map { .record(["text": .string(parts[$0]), "link": links.contains($0) ? .string(parts[$0]) : .null]) }
+            XCTAssertEqual(libraries.callPure("app.linkRuns", [.string(text)]), .list(runs), text)
+        }
     }
 
     func testThePickerNumbersItsEmojiInTheirOrder() {
@@ -388,7 +398,7 @@ final class PageWiringTests: WiringTestCase {
         stops.forEach { $0() }
     }
 
-    private let sam = TelegramUser(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(77)), accessHash: .genericPublic(1), firstName: "Sam", lastName: "", username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+    private let sam = wiringUser(EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(77)), "Sam", "", accessHash: .genericPublic(1))
 
     func testThePagesThatCreateAChatSayWhyTheServerRefused() throws {
         let server = PendingPageServer("create"), context = try channelAccount(EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), server: server)
@@ -510,12 +520,12 @@ final class PageWiringTests: WiringTestCase {
             Api.premium.BoostsStatus.boostsStatus(.init(flags: 0, level: 1, currentLevelBoosts: 0, boosts: 1, giftBoosts: nil, nextLevelBoosts: nil, premiumAudience: nil, boostUrl: "", prepaidGiveaways: nil, myBoostSlots: nil)).serialize($0, true)
         }
         waitUntil("The reaction field receives the channel's boost level") {
-            guard case let .record(fields)? = page.loomView?.element(id: "emojies")?.style.rich else { return false }
+            guard case let .record(fields)? = page.platformView?.element(withId: "emojies")?.style.rich else { return false }
             return fields["level"] == .int(1)
         }
         page.set("entities", [["type": "customEmoji", "fileId": "101"], ["type": "customEmoji", "fileId": "102"]])
         waitUntil("Two custom reactions require boost level two") {
-            page.loomView?.elements(where: { $0.style.text == "ChannelReactions.LevelRequired" || $0.style.text == "2 Boost Level Required" }).isEmpty == false
+            page.platformView?.elements(where: { $0.style.text == "ChannelReactions.LevelRequired" || $0.style.text == "2 Boost Level Required" }).isEmpty == false
         }
     }
 
@@ -558,7 +568,7 @@ final class PageWiringTests: WiringTestCase {
         let quiz = try XCTUnwrap(LoomScreens.modal("poll.new", context: context, native: ["interaction": chat, "source": ChatPollSource.setup(isQuiz: true), "isChannel": true]))
         XCTAssertEqual(quiz.screen.slotValue("preset"), ["isChannel": true, "isQuiz": true])
         quiz.screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 340, height: 720))
-        let call = LoomCall(origin: try XCTUnwrap(quiz.screen.loomView), trust: .app) { _, _ in }
+        let call = LoomCall(origin: try XCTUnwrap(quiz.screen.platformView), trust: .app) { _, _ in }
         var attachments: Value?
         let stop = context.loomAppData.startScoped(try XCTUnwrap(LoomReadRequest(.pollAttachments, [])), for: call) { attachments = $0.value }
         XCTAssertEqual(attachments, [:])
@@ -619,7 +629,7 @@ final class PageWiringTests: WiringTestCase {
             var page: LoomScreenController? = try openPoll(in: peer, chat: chat)
             weak let closed = page
             fill(page)
-            page?.loomView?.updateNow()
+            page?.platformView?.updateNow()
             var empty: LoomScreenController? = try openPoll(in: peer)
             if endsFirst {
                 endTheApp()
@@ -652,7 +662,7 @@ final class PageWiringTests: WiringTestCase {
             fill(page, bold)
             page.handle("toggleQuiz")
             page.handle("selectQuiz", ["opt_2"])
-            page.loomView?.updateNow()
+            page.platformView?.updateNow()
             endTheApp(agreed: agreed)
         }
         try write(hidden: true)
@@ -667,7 +677,7 @@ final class PageWiringTests: WiringTestCase {
             let windows = try questions.map { _ in try openPoll(in: group) }
             XCTAssertEqual(windows.map { $0.slotValue("question") }, questions, "each window has its own poll")
             windows[1].handle("fieldInput", ["question", "When?", []])
-            windows.forEach { $0.loomView?.updateNow() }
+            windows.forEach { $0.platformView?.updateNow() }
             endTheApp()
         }
         var page: LoomScreenController? = try openPoll(in: group)
@@ -688,30 +698,27 @@ final class PageWiringTests: WiringTestCase {
     func testTheAttachmentsOfAnUnfinishedPollComeBack() throws {
         let context = try account(), peer = context.peerId
         let map = TelegramMediaMap(latitude: 41.9, longitude: 12.5, heading: nil, accuracyRadius: nil, venue: nil)
-        let sticker = makeMediaFile(id: 1, resource: LocalFileMediaResource(fileId: 1), attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil)])
+        let sticker = makeMediaFile(id: 1, attributes: [.Sticker(displayText: "", packReference: nil, maskData: nil)])
         let photo = TelegramMediaImage(
             imageId: EngineMedia.Id(namespace: Namespaces.Media.CloudImage, id: 3), representations: [], immediateThumbnailData: nil,
             reference: nil, partialReference: nil, flags: []
         )
-        let media: [String: EngineRawMedia] = ["description": photo, "opt_1": sticker, "opt_2": map, "solution": makeMediaFile(id: 2, resource: LocalFileMediaResource(fileId: 2))]
+        let media: [String: EngineRawMedia] = ["description": photo, "opt_1": sticker, "opt_2": map, "solution": makeMediaFile(id: 2)]
         let gone = KeptPoll.PickedFile(path: try folder().path + "/gone.png", isFile: false)
         let fields: LoomRecord = ["question": "Where?", "beforeQuiz": ["mode": "multiple", "adding": true], "limitByCountry": true, "countries": ["IT", "NO"], "limitDuration": true, "deadlineDate": 4_000_000_000]
         let poll = KeptPoll(fields: fields, media: media, files: ["description": gone])
         context.engine.resources.storeResourceData(id: try keptPolls(in: peer).ids[0], data: try XCTUnwrap(poll.encoded), synchronous: true)
         for launch in 1 ... 2 {
             let page = try openPoll(in: peer)
-            func of(_ slot: String, _ name: String) -> Value? {
-                guard case let .record(slots)? = page.slotValue("attachments"), case let .record(entry)? = slots[slot] else { return nil }
-                return entry[name]
-            }
+            let attachments = page.slotValue("attachments")
             let slots = ["description", "opt_1", "opt_2", "solution"]
-            XCTAssertEqual(slots.map { of($0, "isFile") }, [false, true, false, true], "launch \(launch)")
-            XCTAssertEqual(slots.map { of($0, "isLocation") }, [false, false, true, false])
-            XCTAssertEqual(slots.map { of($0, "uploading") }, [false, false, false, false])
+            XCTAssertEqual(slots.map { attachments?.recordField($0)?.recordField("isFile") }, [false, true, false, true], "launch \(launch)")
+            XCTAssertEqual(slots.map { attachments?.recordField($0)?.recordField("isLocation") }, [false, false, true, false])
+            XCTAssertEqual(slots.map { attachments?.recordField($0)?.recordField("uploading") }, [false, false, false, false])
             for (name, value) in fields {
                 XCTAssertEqual(page.slotValue(name), value, name)
             }
-            page.loomView?.updateNow()
+            page.platformView?.updateNow()
             endTheApp()
         }
     }
@@ -784,7 +791,7 @@ final class PageWiringTests: WiringTestCase {
     func testAGroupIsGivenOnlyAPackOfTheKindItsPageIsFor() throws {
         let kinds = [(Namespaces.ItemCollection.CloudStickerPacks, "stickers"), (Namespaces.ItemCollection.CloudMaskPacks, "masks"), (Namespaces.ItemCollection.CloudEmojiPacks, "emoji")]
         let id = EnginePeer.Id(namespace: Namespaces.Peer.CloudChannel, id: ._internalFromInt64Value(2)), server = PendingPageServer("channels.setStickers"), context = try channelAccount(id, server: server)
-        _ = context.engine.messages.debugApplySampleUpdates { [file = makeMediaFile(id: 7, resource: LocalFileMediaResource(fileId: 7))] transaction in
+        _ = context.engine.messages.debugApplySampleUpdates { [file = makeMediaFile(id: 7)] transaction in
             for (namespace, name) in kinds {
                 let pack = EngineItemCollectionId(namespace: namespace, id: Int64(namespace) + 10)
                 transaction.replaceItemCollectionInfos(namespace: namespace, itemCollectionInfos: [(pack, StickerPackCollectionInfo(id: pack, flags: [], accessHash: 1, title: name, shortName: name, thumbnail: nil, thumbnailFileId: nil, immediateThumbnailData: nil, hash: 0, count: 1))])
@@ -899,8 +906,8 @@ final class PageWiringTests: WiringTestCase {
 
     func testGroupCallsAndFeaturesAreConnectedForEveryApp() {
         XCTAssertTrue(AppActions.isRegistered(.featureShowSavedToDownloads))
-        XCTAssertTrue(GroupCallRoom.self is any LoomPageBackend.Type && GroupCallSettingsInput.self is any LoomPageBackend.Type)
-        XCTAssertNil(GroupCallScreenUIHooks.findRichInput(LoomHostView(frame: .zero), "missing"))
+        XCTAssertTrue(GroupCallLoomSession.self is any LoomPageBackend.Type && GroupCallSettingsInput.self is any LoomPageBackend.Type)
+        XCTAssertNil(LoomRichInputControl.find(in: LoomHostView(frame: .zero), id: "missing"))
         XCTAssertFalse(FeatureNavigationHooks.hasFeatureModal(.previewSender, nil))
     }
 
@@ -991,16 +998,16 @@ final class PageWiringTests: WiringTestCase {
     }
 
     private func icon(_ source: String) throws -> (LoomMediaControl, (String) -> Void) {
-        var shown: Element?
-        let view = LoomView(document: try LoomCompiler.compile("state source = \"\(source)\"\nMedia(source).frame(width: 40, height: 40)"), context: LoomUIContext(theme: .light, localize: { $0 }),
-                            frame: CGRect(x: 0, y: 0, width: 40, height: 40), layers: { shown = $0; return nil }, trust: .app)
+        var shown: LoomMediaSlot?
+        let view = LoomPlatformView.openPage(document: try LoomCompiler.compile("state source = \"\(source)\"\nMedia(source).frame(width: 40, height: 40)"), context: LoomUIContext(theme: .light, localize: { $0 }),
+                            frame: CGRect(x: 0, y: 0, width: 40, height: 40), media: { element, _ in shown = element; return nil }, trust: .app)
         view.updateNow()
         let element = try XCTUnwrap(shown), control = try XCTUnwrap(LoomMediaControl.make(element, context: try account()) as? LoomMediaControl)
         window.root.addSubview(control.view)
         return (control, { source in
             view.runtime.set("source", .string(source))
             view.updateNow()
-            control.update(element, theme: .light, animated: false)
+            control.update(shown ?? element, theme: .light, animated: false)
         })
     }
 
@@ -1008,14 +1015,17 @@ final class PageWiringTests: WiringTestCase {
         let previous = ChatAgentHooks.transformInAccount
         defer { ChatAgentHooks.transformInAccount = previous }
         let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(5))
+        let chat = ChatInteraction(chatLocation: .peer(peerId), context: try account())
+        let payload = PollAgentPayload(kind: "poll", question: "Where?", options: ["Rome", "Oslo"], questionLimit: 255, optionLimit: 100)
+        var requested: String?
         ChatAgentHooks.transformInAccount = { account, peer, event, text in
-            guard case .poll = event else { return nil }
-            return .single("\(account ?? 0) \(peer == peerId) \(text)")
+            guard case .poll = event, account == chat.interactionContext.peerId.toInt64(), peer == peerId else { return nil }
+            requested = text
+            return .single(text)
         }
-        var rewritten: String?
-        _ = try XCTUnwrap(PollResultsHooks.agentRewrite?(1, peerId, "poll")).start(next: { rewritten = $0 })
-        XCTAssertEqual(rewritten, "1 true poll")
-        PollResultsHooks.agentGlow?(LoomView(frame: .zero), .zero, 10)()
+        PollRewrite().start(payload, interaction: chat, screen: nil, checklist: false)
+        XCTAssertEqual(requested, try XCTUnwrap(payload.encoded))
+        try XCTUnwrap(PollScreen.agentGlow)(LoomPlatformView.openPage(document: Document()), .zero, 10)()
     }
 
     func testLockdownDialogsHooksAndAnimationSlotAreInstalled() {
@@ -1066,7 +1076,7 @@ final class PageWiringTests: WiringTestCase {
             if route == "row" || route == "fade" {
                 LoomHostMotion.advance(to: LoomHostMotion.now() + 1)
                 let panel = try XCTUnwrap(window.root.subviews.last?.subviews.last?.subviews.first as? LoomMenuPanel)
-                let view = try XCTUnwrap(panel.content as? LoomView), row = try XCTUnwrap(view.pageRect(id: "menu.0"))
+                let view = try XCTUnwrap(panel.content as? any LoomPageView), row = try XCTUnwrap(view.pageRect(id: "menu.0"))
                 point = view.convert(CGPoint(x: row.midX, y: row.midY), to: nil)
             }
             let page = try load(LoomScreenController(.source("meta ready = \"loaded\"\nmeta readyWithoutTimeout = true\nstate loaded = false\nRect()"), environment: environment))
@@ -1111,7 +1121,7 @@ final class PageWiringTests: WiringTestCase {
         guard case var .record(item)? = child.initialState["items"]?.asList?.first else { return XCTFail("Missing reaction") }
         item["frameKey"] = .string("test")
         child.initialState["items"] = .list([.record(item)])
-        let bar = LoomView(document: child.document, context: try XCTUnwrap(child.context), initialState: child.initialState, frame: top.root.bounds, trust: child.trust)
+        let bar = LoomPlatformView.openPage(document: child.document, context: try XCTUnwrap(child.context), initialState: child.initialState, frame: top.root.bounds, trust: child.trust)
         child.configure?(bar)
         top.root.addSubview(bar)
         window.makeKeyAndOrderFront(nil)
@@ -1169,7 +1179,7 @@ final class PageWiringTests: WiringTestCase {
         FeatureSceneEffectsHooks.playReaction(777, size: CGSize(width: 160, height: 120), over: icon, in: window, context: context)
 
         XCTAssertEqual(window.root.subviews.count, count + 1)
-        let effect = try XCTUnwrap(window.root.subviews.last as? LoomView)
+        let effect = try XCTUnwrap(window.root.subviews.last as? any LoomPageView)
         XCTAssertEqual(effect.frame, CGRect(x: 50, y: 32, width: 160, height: 120))
         XCTAssertTrue(window.host(at: center) === hit)
         effect.onEmit?("finished", [])
@@ -1188,18 +1198,20 @@ final class PageWiringTests: WiringTestCase {
             (.iconStatusEmoji, true), (.id(id: 42, accessHash: 0), false), (nil, false),
         ]
         for (index, (pack, expected)) in packs.enumerated() {
-            XCTAssertEqual(isDefaultStatusesPackId(makeCustomEmojiFile(id: Int64(index + 1), alt: "⭐", pack: pack).emojiReference), expected)
+            let file = makeMediaFile(id: Int64(index + 1), attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: "⭐", packReference: pack)])
+            XCTAssertEqual(isDefaultStatusesPackId(file.emojiReference), expected)
         }
 
-        let emojiFile = makeCustomEmojiFile(id: 777, alt: "👍", pack: nil)
+        let emojiFile = makeMediaFile(id: 777, attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: "👍", packReference: nil)])
         let offline = try OfflineAccount.open(at: folder().path)
         let reactionContext = ReactionTestContext(offline, window: window, files: [777: emojiFile])
         addTeardownBlock { reactionContext.cleanup() }
 
-        let content = CustomReactionEffect.inlineStickerContent(context: reactionContext, fileId: 777, file: emojiFile)
-        let layer = content.make?(CGSize(width: 32, height: 32)) as? InlineStickerItemLayer
-        XCTAssertNotNil(layer)
-        XCTAssertEqual(layer?.isPlayable, true)
+        var artwork: LoomFrameEmoji?
+        let content = CustomReactionEffect.inlineStickerContent(context: reactionContext, fileId: 777, file: emojiFile) { artwork = $0 }
+        let layer = try XCTUnwrap(content.make?(CGSize(width: 32, height: 32)))
+        XCTAssertTrue(layer === artwork?.nativeContent)
+        XCTAssertEqual(artwork?.isPlayable, true)
 
         func loadReaction(_ id: Int64) -> (TelegramMediaFile?, LottieAnimation?)? {
             var loaded: (TelegramMediaFile?, LottieAnimation?)?
@@ -1222,10 +1234,9 @@ final class PageWiringTests: WiringTestCase {
         XCTAssertEqual(withoutAround?.0?.fileId.id, 777)
         XCTAssertNil(withoutAround?.1)
 
-        let aroundResource = LocalFileMediaResource(fileId: 778)
+        let aroundFile = makeMediaFile(id: 778)
         let aroundBytes = Data([0x1f, 0x8b, 0x08, 0x03])
-        reactionContext.engine.resources.storeResourceData(id: EngineMediaResource.Id(aroundResource.id.stringRepresentation), data: aroundBytes, synchronous: true)
-        let aroundFile = makeMediaFile(id: 778, resource: aroundResource)
+        reactionContext.engine.resources.storeResourceData(id: EngineMediaResource.Id(aroundFile.resource.id.stringRepresentation), data: aroundBytes, synchronous: true)
         let reaction = AvailableReactions.Reaction(
             isEnabled: true, isPremium: false, value: .builtin("👍"), title: "👍",
             staticIcon: aroundFile, appearAnimation: aroundFile, selectAnimation: aroundFile,
@@ -1252,8 +1263,8 @@ final class PageWiringTests: WiringTestCase {
             screens.append(host)
             context.bindings = AccountContextBindings(rootNavigation: { [navigation] in navigation }, mainController: { host })
         }
-        let singer = EnginePeer(TelegramUser(id: playing.peerId, accessHash: nil, firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil))
-        let song = makeCustomEmojiFile(id: 9, alt: "", pack: nil)
+        let singer = EnginePeer(wiringUser(playing.peerId, "Ada"))
+        let song = makeMediaFile(id: 9, attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: "", packReference: nil)])
         let player = APProfileSavedController(context: playing, peer: singer, profileMusicContext: ProfileSavedMusicContext(account: playing.account, peerId: singer.id), selectedFile: song)
         let page = try XCTUnwrap(AudioPlaylistPage(LoomScreenArguments(account: own, native: ["player": player, "profile": (singer, song)]))), call = try call(from: own)
         func search(_ artist: String) throws { page.perform(try XCTUnwrap(LoomActionRequest(.audioPlaylistSearchArtist, [.string(artist)])), call: call) }
@@ -1267,12 +1278,8 @@ final class PageWiringTests: WiringTestCase {
         XCTAssertTrue(shells.allSatisfy { $0.searches.allSatisfy(\.animated) })
     }
 
-    private func makeCustomEmojiFile(id: Int64, alt: String, pack: StickerPackReference?) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: 1, attributes: [.CustomEmoji(isPremium: false, isSingleColor: false, alt: alt, packReference: pack)], alternativeRepresentations: [])
-    }
-
-    private func makeMediaFile(id: Int64, resource: TelegramMediaResource, attributes: [TelegramMediaFileAttribute] = []) -> TelegramMediaFile {
-        TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: resource, previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: 1, attributes: attributes, alternativeRepresentations: [])
+    private func makeMediaFile(id: Int64, attributes: [TelegramMediaFileAttribute] = []) -> TelegramMediaFile {
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: Namespaces.Media.CloudFile, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: id), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "application/x-tgsticker", size: 1, attributes: attributes, alternativeRepresentations: [])
     }
 }
 
@@ -1297,18 +1304,19 @@ final class PendingPageServer: OfflineServer {
     }
 }
 
-private final class ReactionTestContext: AccountContextCore<WiredShared>, AccountContextProtocol, InlineStickersContextProviding, ReactionsContextProviding {
+private final class ReactionTestContext: AccountContextCore<WiredShared>, AccountContextProtocol, ReactionsContextProviding {
     let debug = false
-    let inlinePacksContext: InlineStickersContext
     let reactions: Reactions
     lazy var inAppPurchaseManager: any InAppPurchaseManagerProtocol = InAppPurchaseManager(engine: engine)
 
     init(_ offline: OfflineAccount, window: PlatformWindow, files: [Int64: TelegramMediaFile]) {
         let engine = TelegramEngine(account: offline.account)
-        inlinePacksContext = InlineStickersContext(unusedLimit: 8) { id in .single(files[id].map { [id: $0] } ?? [:]) }
+        EmojiFrames.setFiles(EmojiFrames.Files(unusedLimit: 8) { ids in .single(ids.reduce(into: [:]) { $0[$1] = files[$1] }) }, for: offline.account)
         reactions = Reactions(engine)
         super.init(engine: engine, sharedContext: WiredShared(accountManager: offline.manager), window: window)
     }
+
+    deinit { EmojiFrames.clearFiles(for: account) }
 }
 
 private final class StubFrameSource: FrameSourceProviding {
@@ -1332,7 +1340,6 @@ private final class StubBundleResources: LocalBundleRemoteSource {
 
 private final class RecordingLottieBridge: LottieRendererBridge {
     var hasTerminalFailure: Bool { false }
-    var terminalFailureCheck: () -> Bool { { false } }
     private(set) var renderedFrames: [Int32] = []
     private(set) var coloredKeyPaths: [String] = []
     private(set) var colors: [PlatformColor] = []

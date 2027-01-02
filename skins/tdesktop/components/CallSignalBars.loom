@@ -1,0 +1,8 @@
+component CallSignalBars(reception) {
+    HStack(spacing: 2, alignment: .bottom) {
+        for bar in [0, 1, 2, 3] key bar {
+            Rect().frame(width: 2, height: 4 + 2 * bar).cornerRadius(1)
+                .background("#FFFFFF").opacity(bar < reception ? 1 : 0.5).id("signalBar_\(bar)")
+        }
+    }.padding(leading: 8, top: 10, bottom: 9, trailing: 11).frame(height: 29).background("#1B1F237F").cornerRadius(6).id("signalBars")
+}

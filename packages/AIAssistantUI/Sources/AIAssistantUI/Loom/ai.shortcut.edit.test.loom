@@ -153,3 +153,26 @@ test "the focus ring of the emoji button has no outer space and the press area s
     tap("emojiPickerArea")
     expectCall("ai.pickEmoji", args: ["emoji", "emojiPickerArea"], count: 1)
 }
+
+test "a description of only spaces is not written" {
+    type("describe", "  \n ")
+    tap("generate")
+    expectCall("ai.writeShortcut", count: 0)
+    expect(!generating)
+}
+
+test "spaces typed in the name or the description are not an unsaved change" {
+    set(name: "", describe: "")
+    handle("appear")
+    set(name: "   ", describe: " \n")
+    expect(!hasDraft())
+    set(name: " Digest ")
+    expect(hasDraft())
+}
+
+test "a script the server refuses moves the keyboard to the script" {
+    handle("saved", args: ["Unknown step"])
+    expectCall("ui.shake", args: ["script"], count: 1)
+    expectCall("ui.focus", args: ["script"], count: 1)
+    expectCall("ui.done", count: 0)
+}

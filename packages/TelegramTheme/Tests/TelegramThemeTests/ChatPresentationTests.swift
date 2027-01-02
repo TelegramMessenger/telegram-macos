@@ -39,6 +39,18 @@ final class ChatPresentationTests: ThemeInkTestCase {
         XCTAssertFalse(chat.bubble(true, true).strokeLinks)
         XCTAssertTrue(chat.bubble(false, true).strokeLinks)
     }
+
+    func testASkinGivesCodeInABubbleItsOwnColour() {
+        defer { MessageBubbleStyle.apply(.standard) }
+        let palette = PaletteFile.patched(dayClassicPalette, hexColors: ["textBubble_incoming": "#000000", "monospacedCodeBubble_incoming": "#4E7391", "monospacedPreBubble_outgoing": "#459866"])
+        let chat = TelegramChatColors(palette, true)
+        XCTAssertEqual(chat.bubble(true, true).monospacedCode, chat.bubble(true, true).text)
+        MessageBubbleStyle.apply(MessageBubbleStyle(tokens: ["bubbleCodeColor": 1], tail: nil))
+        XCTAssertEqual(chat.bubble(true, true).monospacedCode, palette.monospacedCodeBubble_incoming)
+        XCTAssertEqual(chat.bubble(false, true).monospacedPre, palette.monospacedPreBubble_outgoing)
+        XCTAssertEqual(chat.bubble(true, false).monospacedCode, palette.monospacedCode)
+    }
+
     private func bytes(_ image: LoomPixelImage) -> Data? {
         #if canImport(AppKit)
         return image.dataProvider?.data as Data?

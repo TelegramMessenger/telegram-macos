@@ -57,11 +57,42 @@ test "the button waits while the community is being created" {
     expect(button["loading"])
 }
 
-test "a community that gets no answer gives the button and the name back" {
+test "a new community with no answer after 30 seconds shows the message and does not send a second time" {
     scenario("silent")
     set(title: "Makers", peerId: "5")
     handle("primary")
-    advance(31000)
-    expect(phase == "idle" && !button["loading"] && !element("title").disabled && title == "Makers")
+    advance(29999)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("primary")
+    expectCall("peers.createCommunity", count: 1)
+    expect(phase == "creating" && button["loading"])
+}
+
+test "a community that is created after the message is finished as usual" {
+    scenario("silent")
+    set(title: "Makers", peerId: "5")
+    handle("primary")
+    advance(45000)
+    expectCall("ui.done", count: 1)
+    expectCall("peers.createCommunity", count: 1)
     expectCall("ui.info", count: 1)
+}
+
+test "a community that fails after the message frees the button and can be sent again" {
+    scenario("silentFails")
+    set(title: "Makers", peerId: "5")
+    handle("primary")
+    advance(45000)
+    expect(phase == "idle" && !button["loading"])
+    expectCall("ui.info", count: 2)
+    handle("primary")
+    expectCall("peers.createCommunity", count: 2)
+}
+
+test "an empty title moves the keyboard to the title" {
+    handle("primary")
+    expectCall("ui.shake", args: ["title"], count: 1)
+    expectCall("ui.focus", args: ["title"], count: 1)
 }

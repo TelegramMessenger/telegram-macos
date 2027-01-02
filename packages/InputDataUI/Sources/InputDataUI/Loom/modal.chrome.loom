@@ -298,12 +298,19 @@ func inks(background, list, badge, dim) = [
 func buttonInks(state) = state.accent == nil ? (state.text == nil ? [:] : ["accentText": state.text])
     : ["accent": state.accent, "accentText": state.text ?? ((luma(state.accent) ?? 0) > 0.7 ? "#000000" : "#ffffff")]
 
-func boxHeader(p) {
+func selectionButton(q, i) = q.buttons[i] == nil ? nil : rightButton(mergeRecord(q.buttons[i], ["plain": true]), q.buttons[i].id)
+
+func selectionHeader(q) = ["title": q.state.boxMenu.selection, "subtitle": "", "badge": nil, "box": true, "surface": q.meta.headerSurface, "directory": q.directory,
+    "selection": true, "left": selectionButton(q, 0), "second": selectionButton(q, 1), "right": selectionButton(q, 2)]
+
+func boxHeader(p) = (p.page.state.boxMenu.selection ?? "") != "" ? selectionHeader(p.page) : pageHeader(p)
+
+func pageHeader(p) {
     let q = p.page
     let done = doneButton(q)
     let menu = boxMenu(q)
     let bar = boxFooter(p) != nil
-    let left = p.depth > 1 ? backButton("back") : menu != nil && !bar && done == nil ? closeButton() : nil
+    let left = p.depth > 1 ? backButton("back") : menu != nil && !bar && done == nil && q.meta.closeButton != false ? closeButton() : nil
     let title = pageTitle(q)
     return p.depth < 2 && (p.layer || (q.bare && (title ?? "") == "")) ? nil : ["title": title, "subtitle": q.state.subtitleState ?? "", "badge": nil, "box": true, "surface": q.meta.headerSurface, "directory": q.directory,
         "left": left, "right": left == nil && bar && done != nil ? nil : done ?? menu ?? closeButton()]
@@ -404,8 +411,14 @@ component ModalBox(w, h) {
                         .opacity(edgeHidden ? 0 : 1).animation(duration: edgeDuration, curve: motionStyle.resizeCurve).aboveNatives().id("modal.headerEdge")
                 }
                 if header != nil && masked {
-                    EdgeFade(width: w, height: headerH, alpha: 0, fade: max(1, headerH * 0.6), blur: edgeBlur ? 1 : 0)
-                        .opacity(edgeHidden ? 0.02 : 1).animation(duration: edgeDuration, curve: motionStyle.resizeCurve).aboveNatives().id("modal.headerBlur")
+                    if filled && env.reduceTransparency {
+                        if !edgeHidden {
+                            ColorFill(color: "modalContainer").frame(width: w, height: headerH).hitThrough().accessibility(role: "none").aboveNatives().id("modal.headerBacking")
+                        }
+                    } else {
+                        EdgeFade(width: w, height: headerH, alpha: 0, fade: max(1, headerH * 0.6), blur: edgeBlur ? 1 : 0)
+                            .opacity(edgeHidden ? 0.02 : 1).animation(duration: edgeDuration, curve: motionStyle.resizeCurve).aboveNatives().id("modal.headerBlur")
+                    }
                 }
                 if footer != nil && !masked && footer.showsShadow {
                     ZStack(alignment: .bottomLeading) {

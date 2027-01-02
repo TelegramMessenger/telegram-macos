@@ -39,7 +39,7 @@ struct EditorMenuEventTests {
         guard #available(macOS 12, *) else { return }
         let (canvas, start) = canvasWith("Link")
         canvas.selectedGlobalRange = (start, start + 4)
-        canvas.makeSelectionInlineButton(with: button)
+        canvas.insertInlineButton(with: button)
         let region = try #require(canvas.allLeafRegions().first)
         let rect = try #require(region.layout.selectionRects(start: 0, end: 1).first)
         let point = CGPoint(x: region.canvasOrigin.x + rect.midX, y: region.canvasOrigin.y + rect.midY)

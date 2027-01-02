@@ -262,6 +262,33 @@ fn answered(session: &mut Session, code: u64, values: &[f64]) -> (u64, u64) {
 }
 
 #[test]
+fn undo_during_a_sticker_drag_retires_the_old_pointer() {
+    let mut s = open(vec![], vec![]);
+    s.step(Command::AddSticker { id: 1, payload: 1, image: [512.0, 512.0], point: None });
+    let down = words(&[0, 250_f64.to_bits(), 250_f64.to_bits(), 1, 2]);
+    let mut output = vec![0; 8 * (wire::STEP_WORDS + 4)];
+    assert!(wire::step(&mut s, &down, &mut output));
+    answered(&mut s, 1, &[350.0, 250.0]);
+    let moved = s.editing.entities[0].position;
+    assert_ne!(moved, [500.0, 500.0]);
+    answered(&mut s, 15, &[]);
+    assert_eq!(s.editing.entities[0].position, [500.0, 500.0]);
+    for x in [360.0, 370.0] {
+        answered(&mut s, 1, &[x, 250.0]);
+        assert_eq!(s.editing.entities[0].position, [500.0, 500.0]);
+    }
+    answered(&mut s, 2, &[]);
+    answered(&mut s, 16, &[]);
+    assert_eq!(s.editing.entities[0].position, moved);
+    answered(&mut s, 15, &[]);
+    assert!(wire::step(&mut s, &down, &mut output));
+    answered(&mut s, 1, &[350.0, 250.0]);
+    answered(&mut s, 2, &[]);
+    assert_eq!(s.editing.entities[0].position, moved);
+    assert!(!s.editing.can_redo());
+}
+
+#[test]
 fn a_step_that_changes_nothing_answers_with_the_flag_alone() {
     let mut s = open(vec![], vec![]);
     let (words, flags) = answered(&mut s, 8, &[500.0, 500.0]);

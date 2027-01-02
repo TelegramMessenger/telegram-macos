@@ -52,15 +52,14 @@ final class InstantPageMixedStyleLayoutTests: XCTestCase {
         }
         stack.push(.fontSize(attributes.font.size))
         stack.push(.lineSpacingFactor(attributes.font.lineSpacingFactor))
-        if attributes.underline { stack.push(.underline) }
         return stack
     }
 
     private func attributes(theme: InstantPageTheme, block: InstantPageBlock) -> (RichText, InstantPageTextAttributes)? {
         switch block {
-        case let .header(text): return (text, theme.textCategories.attributes(type: .header, link: false))
-        case let .paragraph(text): return (text, theme.textCategories.attributes(type: .paragraph, link: false))
-        case let .heading(text, level): return (text, theme.headingTextAttributes(level: level, link: false))
+        case let .header(text): return (text, theme.textCategories.header)
+        case let .paragraph(text): return (text, theme.textCategories.paragraph)
+        case let .heading(text, level): return (text, theme.headingTextAttributes(level: level))
         default: return nil
         }
     }
@@ -115,10 +114,7 @@ final class InstantPageMixedStyleLayoutTests: XCTestCase {
             let size = sample.paragraph
             let theme = theme(size: size)
             let page = instantPageTestLayout(article, width: 280, theme: theme)
-            let pageItems = page.items.compactMap { item -> InstantPageTextItem? in
-                if case let .text(text) = item { return text.textItem }
-                return nil
-            }
+            let pageItems = page.items.compactMap { $0.text?.textItem }
             XCTAssertEqual(pageItems.count, 3, "size \(size)")
             var wrapped = 0
             for (block, pageItem) in zip(article, pageItems) {

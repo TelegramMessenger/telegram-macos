@@ -53,6 +53,27 @@ test "a failed save gives Done back with the error" {
     expectCall("ui.done", count: 0)
 }
 
+test "a timer already applied in another window follows later changes before Done" {
+    handle("select", args: ["timeout", 2])
+    set(chat: [...chat, "autoremoveTimeout": 604800])
+    handle("change", args: ["chat"])
+    set(chat: [...chat, "autoremoveTimeout": 2592000])
+    handle("change", args: ["chat"])
+    expect(selectedTimeout() == 2592000)
+    handle("primary")
+    expectCall("chats.setAutoremove", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "a different timer from another window does not erase the local choice" {
+    handle("select", args: ["timeout", 2])
+    set(chat: [...chat, "autoremoveTimeout": 2592000])
+    handle("change", args: ["chat"])
+    expect(selectedTimeout() == 604800)
+    handle("primary")
+    expectCall("chats.setAutoremove", args: ["1001", 604800], count: 1)
+}
+
 test "Done with the same timer closes without saving" {
     handle("primary")
     expectCall("chats.setAutoremove", count: 0)
@@ -153,16 +174,28 @@ test "the auto-delete timer recovers at the save deadline" {
     expectCall("ui.done", count: 1)
 }
 
-test "a history clearing that gets no answer can be asked again after 30 seconds" {
+test "a history clearing with no answer says so after 30 seconds and is not sent a second time" {
     scenario("clearNoAnswer")
     tap("clear")
     expectCall("chats.clearHistory", count: 1)
     advance(29999)
-    expect(clearing)
+    expectCall("ui.info", count: 0)
     advance(1)
-    expect(!clearing)
+    expect(clearing)
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
-    expectCall("ui.done", count: 0)
+    tap("clear")
+    expectCall("chats.clearHistory", count: 1)
+    advance(15000)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.info", count: 1)
+}
+
+test "a refusal after the connection message lets the clearing be asked again" {
+    scenario("clearNoAnswerFails")
+    tap("clear")
+    advance(45000)
+    expect(!clearing)
+    expectCall("ui.info", count: 2)
     tap("clear")
     expectCall("chats.clearHistory", count: 2)
 }

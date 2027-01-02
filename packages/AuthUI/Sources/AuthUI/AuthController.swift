@@ -42,8 +42,8 @@ final class AuthStepsHost {
 
     private var media: LoomNativeControlFactory {
         { [weak self] element, _ in
-            guard let self, element.style.image.hasPrefix("authStep:"),
-                  let step = self.steps[String(element.style.image.dropFirst("authStep:".count))] else { return nil }
+            guard let self, element.image.hasPrefix("authStep:"),
+                  let step = self.steps[String(element.image.dropFirst("authStep:".count))] else { return nil }
             var shown = false
             return LoomHostedControl(step.platformView) { [weak self] _ in
                 guard !shown else { return }
@@ -68,7 +68,7 @@ final class AuthStepsHost {
         ]
         for step in steps {
             let screen = LoomEmbeddedScreen(.bundled(id: step.id, bundle: .module), environment: step.environment, account: backend, frame: .zero, images: step.images, layers: AuthLoomMedia.layers, rendersInitially: false)
-            screen?.application.view?.routesShortcutKeys = true
+            screen?.platformView.routesShortcutKeys = true
             screen?.platformView.textFieldInset = 0
             self.steps[step.name] = screen
         }

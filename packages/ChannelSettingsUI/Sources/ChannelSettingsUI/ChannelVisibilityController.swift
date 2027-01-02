@@ -52,20 +52,18 @@ final class ChannelVisibilitySession: LoomBoundLibrary, LoomPageBackend {
             let importers = engine.peers.peerInvitationImporters(peerId: id, subject: .invite(invite: invitation, requested: false))
             return importers.state |> map { state in withExtendedLifetime(importers) { state } }
         }
-        let account = engine.data.subscribe(EngineItem.Peer.Peer(id: engine.account.peerId), EngineItem.Configuration.UserLimits(isPremium: false), EngineItem.Configuration.UserLimits(isPremium: true), EngineItem.Configuration.App())
-        let updates = combineLatest(main, links, channels, joined, account) |> map { main, links, channels, state, account -> LoomAppDataUpdate in
+        let updates = combineLatest(main, links, channels, joined) |> map { main, links, channels, state -> LoomAppDataUpdate in
             let (shown, count) = channels, joined = state.importers.prefix(3).compactMap(\.peer.peer), native = (shown ?? []) + joined
             let channel: TelegramChannel? = if case let .channel(value)? = main { value } else { nil }
             guard let peer = main, channel != nil || peer.id.namespace == Namespaces.Peer.CloudGroup else { return LoomAppDataUpdate(["ready": .bool(main != nil), "kind": "none", "usernames": [], "joined": []], native: native) }
             let link: Value = if case let .link(url, _, _, _, _, _, _, _, _, _, used, _, _)? = links.0 { ["url": .string(url), "joined": .integer(used ?? 0)] } else { .null }
             return LoomAppDataUpdate([
                 "ready": true, "kind": channel == nil ? "group" : channel?.isChannel == true ? "broadcast" : "supergroup", "addressName": .optionalString(peer.addressName),
-                "prefix": .string(prefix), "displayPrefix": .string(prefix.hasPrefix("https://") ? String(prefix.dropFirst(8)) : prefix),
+                "prefix": .string(prefix),
                 "link": link, "joined": .list(joined.map { .peerKey($0.id) }),
                 "admined": shown.map { .list($0.map { ["id": .peerKey($0.id), "title": .string($0.displayTitle), "username": .optionalString($0.addressName),
                                                        "created": .integer(($0 as? TelegramChannel)?.creationDate ?? ($0 as? TelegramGroup)?.creationDate ?? 0)] }) } ?? .null,
-                "adminedCount": .optionalInt(count), "isPremium": .bool(account.0?.isPremium == true), "premiumIsBlocked": .bool(PremiumLimitConfig.isPurchaseBlocked(in: account.3)),
-                "freeLimit": .integer(account.1.maxPublicLinksCount), "premiumLimit": .integer(account.2.maxPublicLinksCount),
+                "adminedCount": .optionalInt(count),
                 "usernames": .list(peer.usernames.map { ["username": .string($0.username), "active": .bool($0.flags.contains(.isActive)), "editable": .bool($0.flags.contains(.isEditable))] }),
                 "discussion": .bool((links.1.knownValue ?? nil) != nil), "joinToSend": .bool(channel?.flags.contains(.joinToSend) == true),
                 "requestToJoin": .bool(channel?.flags.contains(.requestToJoin) == true), "copyProtected": .bool(peer.isCopyProtectionEnabled),

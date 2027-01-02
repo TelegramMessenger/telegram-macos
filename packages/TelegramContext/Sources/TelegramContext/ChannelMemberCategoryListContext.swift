@@ -2,10 +2,9 @@ import Foundation
 import TelegramCore
 import SwiftSignalKit
 
-private let initialBatchSize: Int32 = 64
+private let memberBatchSize: Int32 = 64
 private let defaultEmptyTimeout: Double = 2.0 * 60.0
 private let headUpdateTimeout: Double = 30.0
-private let requestBatchSize: Int32 = 64
 
 public enum ChannelMemberListLoadingState: Equatable {
     case loading(initial: Bool)
@@ -136,16 +135,7 @@ public struct ChannelMemberListState {
     }
 }
 
-enum ChannelMemberListCategory {
-    case recent
-    case recentSearch(String)
-    case mentions(EngineMessage.Id?, String?)
-    case admins
-    case contacts(String?)
-    case bots(String?)
-    case restricted(String?)
-    case banned(String?)
-
+extension ChannelMembersCategory {
     private func includes(_ participant: ChannelParticipant, isMember: Bool?) -> Bool {
         switch self {
         case .admins:
@@ -154,9 +144,9 @@ enum ChannelMemberListCategory {
             return participant.banInfo?.rights.flags.contains(.banReadMessages) == false
         case .banned:
             return participant.banInfo?.rights.flags.contains(.banReadMessages) == true
-        case .recent, .recentSearch, .contacts, .bots:
+        case .recent, .contacts:
             return isParticipantMember(participant, infoIsMember: isMember)
-        case .mentions:
+        case .mentions, .bots:
             return false
         }
     }
@@ -174,7 +164,7 @@ enum ChannelMemberListCategory {
                 return .remove
             }
             return .upsert
-        case let .recentSearch(query):
+        case let .recent(.search(query)):
             return isParticipantMember(updated.participant, infoIsMember: isMember) && updated.peer.indexName.matchesByTokens(query) ? .upsert : .checkPrevious
         default:
             return includes(updated.participant, isMember: isMember) ? .upsert : .checkPrevious
@@ -184,9 +174,9 @@ enum ChannelMemberListCategory {
     func replaying(_ updates: [(ChannelParticipant?, RenderedChannelParticipant?, Bool?)], on original: [RenderedChannelParticipant]) -> [RenderedChannelParticipant]? {
         let mayInsert: Bool
         switch self {
-        case .mentions, .contacts(.some), .bots(.some):
+        case .mentions, .bots:
             return nil
-        case .contacts(nil), .bots(nil):
+        case .contacts:
             mayInsert = false
         default:
             mayInsert = true
@@ -226,10 +216,6 @@ enum ChannelMemberListCategory {
                 list.remove(at: removal)
                 changed = true
             }
-            if case .admins = self, let updated, case .creator = updated.participant {
-                list.insert(updated, at: 0)
-                changed = true
-            }
         }
         return changed ? list : nil
     }
@@ -258,7 +244,7 @@ protocol ChannelMemberListPaging: AnyObject {
     var listStateValue: ChannelMemberListState { get set }
     var loadingDisposable: Disposable? { get set }
     var pageRevision: Int { get set }
-    func loadMoreSignal(count: Int32) -> Signal<[RenderedChannelParticipant], NoError>
+    func loadMoreSignal() -> Signal<[RenderedChannelParticipant], NoError>
     func checkUpdateHead()
 }
 
@@ -282,8 +268,8 @@ extension ChannelMemberListPaging {
         if case .loading = state.loadingState, state.list.isEmpty {
             return
         }
-        if !force && state.list.count > Int(initialBatchSize) {
-            state.list = Array(state.list.prefix(Int(initialBatchSize)))
+        if !force && state.list.count > Int(memberBatchSize) {
+            state.list = Array(state.list.prefix(Int(memberBatchSize)))
         }
         state.loadingState = .ready(hasMore: true)
         publishPageState(state)
@@ -298,8 +284,7 @@ extension ChannelMemberListPaging {
         guard revision == pageRevision else { return }
         listStateValue = state
         guard case .loading = state.loadingState, revision == pageRevision else { return }
-        let loadCount = state.list.isEmpty ? initialBatchSize : requestBatchSize
-        let request = loadMoreSignal(count: loadCount).start(next: { [weak self] members in
+        let request = loadMoreSignal().start(next: { [weak self] members in
             Queue.mainQueue().async { [weak self] in
                 guard let self, self.pageRevision == revision else { return }
                 self.appendMembersAndFinishLoading(members)
@@ -342,7 +327,7 @@ extension ChannelMemberListPaging {
         let list = mergedMembers(listStateValue.list, followedBy: members)
         var listStateValue = self.listStateValue
         listStateValue.list = list
-        listStateValue.loadingState = .ready(hasMore: members.count >= requestBatchSize)
+        listStateValue.loadingState = .ready(hasMore: members.count >= memberBatchSize)
         self.listStateValue = listStateValue
         if firstLoad {
             self.checkUpdateHead()
@@ -353,7 +338,7 @@ extension ChannelMemberListPaging {
 private final class ChannelMemberSingleCategoryListContext: ChannelMemberCategoryListContext, ChannelMemberListPaging {
     private let engine: TelegramEngine
     private let peerId: EnginePeer.Id
-    private let category: ChannelMemberListCategory
+    private let category: ChannelMembersCategory
     
     var listStateValue: ChannelMemberListState {
         didSet {
@@ -371,8 +356,9 @@ private final class ChannelMemberSingleCategoryListContext: ChannelMemberCategor
         let engine = self.engine
         return self.listStatePromise.get()
         |> mapToSignal { state -> Signal<ChannelMemberListState, NoError> in
-            guard !state.memberIds.isEmpty else { return .single(state) }
-            return engine.data.subscribe(EngineDataMap(state.memberIds.map(TelegramEngine.EngineData.Item.Peer.StoryStats.init(id:))))
+            let ids = state.memberIds
+            guard !ids.isEmpty else { return .single(state) }
+            return engine.data.subscribe(EngineDataMap(ids.map(TelegramEngine.EngineData.Item.Peer.StoryStats.init(id:))))
             |> map { stats -> ChannelMemberListState in
                 var state = state
                 state.peerStoryStats = stats.compactMapValues { $0 }
@@ -388,7 +374,7 @@ private final class ChannelMemberSingleCategoryListContext: ChannelMemberCategor
     
     private var headUpdateTimer: SwiftSignalKit.Timer?
     
-    init(engine: TelegramEngine, peerId: EnginePeer.Id, category: ChannelMemberListCategory) {
+    init(engine: TelegramEngine, peerId: EnginePeer.Id, category: ChannelMembersCategory) {
         self.engine = engine
         self.peerId = peerId
         self.category = category
@@ -403,35 +389,12 @@ private final class ChannelMemberSingleCategoryListContext: ChannelMemberCategor
         self.headUpdateTimer?.invalidate()
     }
     
-    private func loadSignal(offset: Int32, count: Int32, hash: Int64) -> Signal<[RenderedChannelParticipant]?, NoError> {
-        let requestCategory: ChannelMembersCategory
-        switch self.category {
-        case .recent:
-            requestCategory = .recent(.all)
-        case let .recentSearch(query):
-            requestCategory = .recent(.search(query))
-        case let .mentions(threadId, query):
-            if let query = query, !query.isEmpty {
-                requestCategory = .mentions(threadId: threadId, filter: .search(query))
-            } else {
-                requestCategory = .mentions(threadId: threadId, filter: .all)
-            }
-        case .admins:
-            requestCategory = .admins
-        case let .contacts(query):
-            requestCategory = .contacts(query.flatMap(ChannelMembersCategoryFilter.search) ?? .all)
-        case let .bots(query):
-            requestCategory = .bots(query.flatMap(ChannelMembersCategoryFilter.search) ?? .all)
-        case let .restricted(query):
-            requestCategory = .restricted(query.flatMap(ChannelMembersCategoryFilter.search) ?? .all)
-        case let .banned(query):
-            requestCategory = .banned(query.flatMap(ChannelMembersCategoryFilter.search) ?? .all)
-        }
-        return engine.peers.channelMembers(peerId: self.peerId, category: requestCategory, offset: offset, limit: count, hash: hash)
+    private func loadSignal(offset: Int32, hash: Int64) -> Signal<[RenderedChannelParticipant]?, NoError> {
+        return engine.peers.channelMembers(peerId: self.peerId, category: category, offset: offset, limit: memberBatchSize, hash: hash)
     }
     
-    func loadMoreSignal(count: Int32) -> Signal<[RenderedChannelParticipant], NoError> {
-        return self.loadSignal(offset: Int32(self.listStateValue.list.count), count: count, hash: 0)
+    func loadMoreSignal() -> Signal<[RenderedChannelParticipant], NoError> {
+        return self.loadSignal(offset: Int32(self.listStateValue.list.count), hash: 0)
             |> map { value -> [RenderedChannelParticipant] in
                 return value ?? []
         }
@@ -455,13 +418,13 @@ private final class ChannelMemberSingleCategoryListContext: ChannelMemberCategor
                 
                 var acc: UInt64 = 0
                                 
-                for i in 0 ..< min(strongSelf.listStateValue.list.count, Int(initialBatchSize)) {
+                for i in 0 ..< min(strongSelf.listStateValue.list.count, Int(memberBatchSize)) {
                     let peerId = strongSelf.listStateValue.list[i].peer.id
                     combineInt64Hash(&acc, with: peerId)
                 }
                 let hashResult = finalizeInt64Hash(acc)
 
-                strongSelf.headUpdateDisposable.set((strongSelf.loadSignal(offset: 0, count: initialBatchSize, hash: hashResult)
+                strongSelf.headUpdateDisposable.set((strongSelf.loadSignal(offset: 0, hash: hashResult)
                     |> deliverOnMainQueue).start(next: { members in
                         self?.updateHeadMembers(members)
                     }))
@@ -493,7 +456,7 @@ private final class ChannelMemberMultiCategoryListContext: ChannelMemberCategory
         }
     }
 
-    init(engine: TelegramEngine, peerId: EnginePeer.Id, categories: [ChannelMemberListCategory]) {
+    init(engine: TelegramEngine, peerId: EnginePeer.Id, categories: [ChannelMembersCategory]) {
         self.contexts = categories.map { category in
             return ChannelMemberSingleCategoryListContext(engine: engine, peerId: peerId, category: category)
         }
@@ -656,7 +619,7 @@ final class PeerChannelMemberCategoriesContext {
         }
         let emptyTimeout: Double
         switch key {
-        case .admins, .banned(nil), .restricted(nil), .restrictedAndBanned(nil), .recent:
+        case .admins, .banned, .restricted, .recent:
             emptyTimeout = defaultEmptyTimeout
         default:
             emptyTimeout = 0.0
@@ -674,20 +637,18 @@ final class PeerChannelMemberCategoriesContext {
     }
 
     static func makeContext(engine: TelegramEngine, peerId: EnginePeer.Id, key: PeerChannelMemberContextKey) -> ChannelMemberCategoryListContext {
-        if case let .restrictedAndBanned(query) = key {
-            return ChannelMemberMultiCategoryListContext(engine: engine, peerId: peerId, categories: [.restricted(query), .banned(query)])
-        }
-        let category: ChannelMemberListCategory
+        let category: ChannelMembersCategory
         switch key {
-        case .recent: category = .recent
-        case let .recentSearch(query): category = .recentSearch(query)
+        case .recent: category = .recent(.all)
+        case let .recentSearch(query): category = .recent(.search(query))
         case .admins: category = .admins
-        case let .contacts(query): category = .contacts(query)
-        case let .bots(query): category = .bots(query)
-        case let .mentions(threadId, query): category = .mentions(threadId, query)
-        case let .restricted(query): category = .restricted(query)
-        case let .banned(query): category = .banned(query)
-        case .restrictedAndBanned: category = .recent
+        case .contacts: category = .contacts(.all)
+        case let .mentions(threadId, query):
+            category = .mentions(threadId: threadId, filter: query.flatMap { $0.isEmpty ? nil : .search($0) } ?? .all)
+        case .restricted: category = .restricted(.all)
+        case .banned: category = .banned(.all)
+        case let .restrictedAndBanned(query):
+            return ChannelMemberMultiCategoryListContext(engine: engine, peerId: peerId, categories: [.restricted(.search(query)), .banned(.search(query))])
         }
         return ChannelMemberSingleCategoryListContext(engine: engine, peerId: peerId, category: category)
     }

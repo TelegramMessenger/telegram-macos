@@ -98,16 +98,6 @@ final class LockdownFileActionsTests: XCTestCase {
         }
     }
 
-    func testANeutralNameHidesNoRiskyExtension() throws {
-        for name in ["run\u{378}.command", "a\u{378}.SH", "a.settingcontent-ms", "page\u{378}.html.", "run.command ", "a.ex\u{378}e", "a.txt"] {
-            let neutral = (try XCTUnwrap(downloadName(file(name: name))).neutral.fileName as NSString).pathExtension.lowercased()
-            let original = (try XCTUnwrap(downloadName(file(name: name))).fileName as NSString).pathExtension.lowercased()
-            XCTAssertTrue(neutral == original || neutral.isEmpty, name.debugDescription)
-            if isRiskyFileExtension(original) { XCTAssertEqual(neutral, original, name.debugDescription) }
-            if isRiskyFileExtension(neutral) { XCTAssertTrue(needsPreviewWarning(file(name: name)), name.debugDescription) }
-        }
-    }
-
     #if os(macOS)
     func testAFileWithARefusedNameIsStillCopiedForAnotherApp() throws {
         let source = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

@@ -33,7 +33,7 @@ final class ChatPreviewChromeSurface {
         self.app = app
         libraries.linkValue = { [weak self] in (self?.authorText.links[$0] ?? self?.body.links[$0])?.value }
         page = LoomApplicationPage(id: "chat.preview.row", document: document, context: context(), initialState: [:], frame: .zero, media: { [weak self] element, _ in
-            self?.parts[element.style.image].map { LoomViewSlot($0) }
+            self?.parts[element.image].map { LoomViewSlot($0) }
         }, trust: .app, hostTextRegistry: registry)
         page.startSources()
         view.layer?.masksToBounds = true

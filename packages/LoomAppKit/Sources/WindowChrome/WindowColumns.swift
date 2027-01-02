@@ -1,8 +1,7 @@
 import Foundation
 import LoomApp; import LoomUI
-import PlatformServices
 
-public final class WindowColumns: LoomSplitDelegate {
+public final class WindowColumns {
     public struct Settings {
         let width: () -> CGFloat, setWidth: (CGFloat) -> Void
         let isNarrow: () -> Bool, setNarrow: (Bool) -> Void
@@ -18,30 +17,33 @@ public final class WindowColumns: LoomSplitDelegate {
     public let split: LoomSplit
     public var willChange: ((LoomSplitState) -> Void)?
     public var didChange: ((LoomSplitState) -> Void)?
-    public var canFold: () -> Bool = { true }
     public var emptyPage: (() -> LoomScreenHost)?
     public var holdsKeyboard: (LoomPlatformView) -> Bool = { _ in false }
     private var displaced: (field: LoomFocusTarget, host: LoomPlatformView, holder: LoomFocusTarget?)?
     private let settings: Settings
     private let list: () -> LoomScreenHost
     private let content: LoomNavigationHost
-    private let cursor: (PlatformCursorShape) -> LoomSplitCursor?
 
-    public init(frame: CGRect, list: @escaping () -> LoomScreenHost, content: LoomNavigationHost, settings: Settings, cursor: @escaping (PlatformCursorShape) -> LoomSplitCursor?) {
+    public init(frame: CGRect, list: @escaping () -> LoomScreenHost, content: LoomNavigationHost, settings: Settings) {
         split = LoomSplit(frame: frame)
-        (self.list, self.content, self.settings, self.cursor) = (list, content, settings, cursor)
+        (self.list, self.content, self.settings) = (list, content, settings)
+        split.canFold = { true }
         split.collapseToSingle = true
         split.columnMinimums = (Self.listMinimum, Self.minimumSize.width)
-        split.setProportion(LoomSplitProportion(min: 650, max: 1250), state: .dual)
+        split.setRange(min: 650, max: 1250, state: .dual)
     }
 
     public func start() {
         split.mustMinimisize = settings.isNarrow()
-        split.delegate = self
+        split.changed = { [weak self] in self?.show($0) }
+        split.resized = { [weak self] in
+            self?.settings.setWidth($0)
+            self?.resizeList()
+        }
         split.needsLayout = true
     }
 
-    public func splitViewDidNeedSwapToLayout(state: LoomSplitState) {
+    private func show(_ state: LoomSplitState) {
         let narrow = state == .minimisize && !split.isAutoMinimisize
         if settings.isNarrow() != narrow { settings.setNarrow(narrow) }
         split.mustMinimisize = narrow
@@ -55,15 +57,15 @@ public final class WindowColumns: LoomSplitDelegate {
             let width = state == .dual ? settings.width() : Self.narrowWidth
             if let empty = emptyPage?(), content.empty !== empty { content.empty = empty }
             if split.contains(pane: list) {
-                split.updateStartSize(size: CGSize(width: width, height: width), pane: list)
+                split.setWidth(width, of: list)
             } else {
-                split.insert(pane: list, proportion: LoomSplitProportion(min: width, max: width), at: split.fixedPaneCount)
+                split.insert(pane: list, min: width, max: width, at: split.fixedPaneCount)
             }
         case .none, .triple:
             return
         }
         if !split.contains(pane: content) {
-            split.insert(pane: content, proportion: LoomSplitProportion(min: Self.minimumSize.width, max: .greatestFiniteMagnitude), at: split.fixedPaneCount + (state == .single ? 0 : 1))
+            split.insert(pane: content, min: Self.minimumSize.width, at: split.fixedPaneCount + (state == .single ? 0 : 1))
         }
         if state == .single, content.empty !== list { content.empty = list }
         if state != .minimisize || !split.isFolding { didChange?(state) }
@@ -86,24 +88,6 @@ public final class WindowColumns: LoomSplitDelegate {
     }
 
     public func resizeList() {
-        let width = settings.width()
-        if split.state == .dual { split.updateStartSize(size: CGSize(width: width, height: width), pane: list()) }
+        if split.state == .dual { split.setWidth(settings.width(), of: list()) }
     }
-
-    public func splitViewIsCanMinimisize() -> Bool { canFold() }
-
-    public func splitViewShouldResize(at point: CGPoint) {
-        settings.setWidth(point.x)
-        resizeList()
-    }
-
-    public func splitResizeCursor(at point: CGPoint) -> LoomSplitCursor? { cursor(.resizeLeftRight) }
-}
-
-extension LoomSplitState {
-    public var loom: LoomSplitState { LoomSplitState(rawValue: rawValue) ?? .none }
-}
-
-extension LoomSplitState {
-    public var legacy: LoomSplitState { LoomSplitState(rawValue: rawValue) ?? .none }
 }

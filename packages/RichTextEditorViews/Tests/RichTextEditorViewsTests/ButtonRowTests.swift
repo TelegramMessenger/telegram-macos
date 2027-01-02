@@ -7,23 +7,6 @@ import RichTextEditorCore
 @available(macOS 12, *)
 final class ButtonRowTests: AppKitTestCase {
     private let mapper = AttributedStringMapper()
-    private let metrics = RichTextButtonMetrics.default
-
-    func testButtonWeightOverridesRoundTrip() {
-        var copy = RichTextButtonMetrics.default
-        XCTAssertEqual(copy.inlineFontWeight, .medium)
-        XCTAssertEqual(copy.blockFontWeight, .semibold)
-        copy.inlineFontWeight = .init(rawValue: 0.125)
-        XCTAssertEqual(copy.inlineFontWeight.rawValue, 0.125)
-        XCTAssertEqual(copy.blockFontWeight, .semibold)
-        XCTAssertNotEqual(copy, RichTextButtonMetrics.default)
-        copy.inlineFontWeight = .medium
-        copy.blockFontWeight = .bold
-        XCTAssertEqual(copy.blockFontWeight, .bold)
-        XCTAssertNotEqual(copy, RichTextButtonMetrics.default)
-        copy.blockFontWeight = .semibold
-        XCTAssertEqual(copy, RichTextButtonMetrics.default)
-    }
 
     private func button(_ label: String, action: ButtonAction = .url("https://example.com")) -> ButtonRef {
         ButtonRef(label: [TextRun(text: label)], action: action)
@@ -32,9 +15,7 @@ final class ButtonRowTests: AppKitTestCase {
     private func pack(_ buttons: [ButtonRef], alignment: ButtonRowAlignment, width: CGFloat, isRTL: Bool = false)
         -> (attachments: [ButtonTextAttachment], frames: [CGRect], totalHeight: CGFloat) {
         richTextPackButtonRow(buttons: buttons, alignment: alignment, availableWidth: width,
-                              metrics: metrics, isRTL: isRTL) { [mapper] b, maxWidth, padding in
-            mapper.buttonAttachment(button: b, isBlockPill: true, maxWidth: maxWidth, horizontalPadding: padding)
-        }
+                              isRTL: isRTL, mapper: mapper)
     }
 
     private func rowCanvas(_ blocks: [Block]) -> DocumentCanvasSession {
@@ -52,24 +33,24 @@ final class ButtonRowTests: AppKitTestCase {
         XCTAssertTrue(pack([button("A")], alignment: .justify, width: 0).frames.isEmpty)
 
         let just = pack([button("A"), button("B"), button("C")], alignment: .justify, width: 306)
-        let expW = (306 - metrics.blockSpacing * 2) / 3
+        let expW: CGFloat = (306 - 6 * 2) / 3
         XCTAssertEqual(just.frames.count, 3)
-        XCTAssertEqual(just.frames[1].minX, expW + metrics.blockSpacing, accuracy: 0.5)
-        XCTAssertEqual(just.totalHeight, metrics.blockRowHeight)
-        for f in just.frames { XCTAssertEqual(f.width, expW, accuracy: 0.5); XCTAssertEqual(f.height, metrics.blockRowHeight) }
+        XCTAssertEqual(just.frames[1].minX, expW + 6, accuracy: 0.5)
+        XCTAssertEqual(just.totalHeight, 32)
+        for f in just.frames { XCTAssertEqual(f.width, expW, accuracy: 0.5); XCTAssertEqual(f.height, 32) }
 
         let wrap = pack((0..<9).map { button("B\($0)") }, alignment: .justify, width: 400)
-        XCTAssertEqual(wrap.frames[8].minY, metrics.blockRowHeight + metrics.blockSpacing)
+        XCTAssertEqual(wrap.frames[8].minY, 32 + 6)
         XCTAssertEqual(wrap.frames[8].width, 400, accuracy: 0.5)
-        XCTAssertEqual(wrap.totalHeight, metrics.blockRowHeight * 2 + metrics.blockSpacing)
+        XCTAssertEqual(wrap.totalHeight, 32 * 2 + 6)
 
         let degen = pack((0..<8).map { button("B\($0)") }, alignment: .justify, width: 24)
         XCTAssertTrue(degen.frames.allSatisfy { $0.maxX <= 24.5 })
 
         let center = pack([button("A"), button("B")], alignment: .center, width: 400)
-        let rowW = center.frames[0].width + metrics.blockSpacing + center.frames[1].width
+        let rowW = center.frames[0].width + 6 + center.frames[1].width
         XCTAssertEqual(center.frames[0].minX, (400 - rowW) / 2, accuracy: 0.5)
-        XCTAssertEqual(center.frames[0].width, center.attachments[0].size.width + max(0, metrics.blockIconReserve - center.attachments[0].horizontalPadding) * 2, accuracy: 0.5)
+        XCTAssertEqual(center.frames[0].width, center.attachments[0].size.width + max(0, 28.0 - center.attachments[0].horizontalPadding) * 2, accuracy: 0.5)
 
         let ltr = pack([button("First"), button("Second")], alignment: .left, width: 400)
         let rtl = pack([button("First"), button("Second")], alignment: .left, width: 400, isRTL: true)
@@ -79,24 +60,28 @@ final class ButtonRowTests: AppKitTestCase {
 
         let trunc = pack([button(String(repeating: "M", count: 40), action: .disabled)], alignment: .justify, width: 120)
         XCTAssertTrue(trunc.attachments[0].isTruncated)
-        XCTAssertEqual(trunc.attachments[0].horizontalPadding, metrics.blockMinimumHorizontalPadding)
+        XCTAssertEqual(trunc.attachments[0].horizontalPadding, 6)
 
-        for (label, action, expected) in [
+        let badgeCases: [(String, ButtonAction, CGFloat)] = [
             ("A", ButtonAction.url("https://x.y"), 28.0),
             ("G", .url("🎁"), 0.0),
+            ("G", .url("👩‍💻"), 0.0),
+            ("G", .url("🎁🎁"), 28.0),
+            ("G", .url("1"), 28.0),
             ("C", .copyText("s"), 28.0),
             ("Later", .disabled, 0.0),
             ("Open", .disabled, 28.0),
             ("Profile", .disabled, 30.0),
-            ("X", .unsupported(kind: "replyMarkupButtonAction", payload: ""), metrics.blockIconReserve),
-        ] {
-            XCTAssertEqual(richTextButtonBadgeReserve(button(label, action: action), metrics: metrics), expected)
+            ("X", .unsupported(kind: "replyMarkupButtonAction", payload: ""), 28.0),
+        ]
+        for (label, action, expected) in badgeCases {
+            XCTAssertEqual(richTextButtonBadgeReserve(button(label, action: action)), expected)
         }
     }
 
     func test_boxGeometryRoundTripFragmentsAndInlineMapperStyles() throws {
         let empty = ButtonRowBox(row: ButtonRowBlock(id: BlockID.generate()), mapper: mapper, width: 300)
-        XCTAssertEqual(empty.nodeSize, 3); XCTAssertEqual(empty.height, metrics.blockRowHeight)
+        XCTAssertEqual(empty.nodeSize, 3); XCTAssertEqual(empty.height, 32)
         let two = ButtonRowBox(row: ButtonRowBlock(id: BlockID.generate(), buttons: [button("A"), button("B")]), mapper: mapper, width: 300)
         two.nodeStart = 10; two.frame = CGRect(x: 0, y: 0, width: 300, height: two.height)
         XCTAssertTrue((two.nodeSize, two.textLength) == (4, 0)); XCTAssertTrue(two.leafRegions().isEmpty)
@@ -125,9 +110,9 @@ final class ButtonRowTests: AppKitTestCase {
         let attrs = mapper.attributes(for: ca, style: .body)
         let inline = try XCTUnwrap(ButtonTextAttachment.attribute(attrs[.attachment]))
         XCTAssertEqual(mapper.characterAttributes(from: attrs).button, ca.button)
-        XCTAssertEqual(inline.label.firstFont, LoomFont.systemFont(ofSize: metrics.inlineFontSize, weight: .medium))
+        XCTAssertEqual(inline.label.firstFont, LoomFont.systemFont(ofSize: 13, weight: .medium))
         XCTAssertEqual(mapper.buttonAttachment(button: ca.button!, isBlockPill: true, maxWidth: nil).label.firstFont,
-                       LoomFont.systemFont(ofSize: metrics.blockFontSize, weight: .semibold))
+                       LoomFont.systemFont(ofSize: 14, weight: .semibold))
 
         var linkCa = CharacterAttributes(); linkCa.button = ButtonRef(label: [TextRun(text: "Tap")], action: .url("https://t.me"), isLink: true)
         let linkAtt = try XCTUnwrap(ButtonTextAttachment.attribute(mapper.attributes(for: linkCa, style: .body)[.attachment]))
@@ -136,13 +121,13 @@ final class ButtonRowTests: AppKitTestCase {
         XCTAssertEqual(linkAtt.label.firstFont?.pointSize, mapper.styleSheet.font(for: .body, attributes: CharacterAttributes()).pointSize)
 
         let emojiBtn = ButtonRef(label: [TextRun(text: "🎁")], action: .url("https://t.me"))
-        XCTAssertEqual(mapper.buttonAttachment(button: emojiBtn, isBlockPill: false, maxWidth: nil).label.firstFont!.pointSize, metrics.inlineFontSize * 0.75, accuracy: 0.01)
-        XCTAssertEqual(mapper.buttonAttachment(button: emojiBtn, isBlockPill: true, maxWidth: nil).label.firstFont!.pointSize, metrics.blockFontSize)
+        XCTAssertEqual(mapper.buttonAttachment(button: emojiBtn, isBlockPill: false, maxWidth: nil).label.firstFont!.pointSize, 13 * 0.75, accuracy: 0.01)
+        XCTAssertEqual(mapper.buttonAttachment(button: emojiBtn, isBlockPill: true, maxWidth: nil).label.firstFont!.pointSize, 14)
 
         var eAttrs = CharacterAttributes(); eAttrs.emoji = EmojiRef(id: "42", instanceID: "i1")
         let withCE = mapper.buttonAttachment(button: ButtonRef(label: [TextRun(text: "Go "), TextRun(text: "\u{FFFC}", attributes: eAttrs)], action: .url("https://t.me")), isBlockPill: true, maxWidth: nil)
         let plainCE = mapper.buttonAttachment(button: ButtonRef(label: [TextRun(text: "Go ")], action: .url("https://t.me")), isBlockPill: true, maxWidth: nil)
-        let pillFont = LoomFont.systemFont(ofSize: metrics.blockFontSize, weight: .semibold)
+        let pillFont = LoomFont.systemFont(ofSize: 14, weight: .semibold)
         XCTAssertEqual(withCE.size.width - plainCE.size.width, pillFont.ascender - pillFont.descender, accuracy: 0.5)
         XCTAssertEqual(withCE.label.size.width, withCE.size.width - withCE.horizontalPadding * 2, accuracy: 1.0)
     }
@@ -163,31 +148,11 @@ final class ButtonRowTests: AppKitTestCase {
     }
 
     func test_deletionNavigationCaretAndStacking() {
-        let v1 = rowCanvas([para("p", "Hi"), .buttonRow(ButtonRowBlock(id: BlockID("r"), buttons: [button("A"), button("B")]))])
-        let b1 = v1.boxes[1] as! ButtonRowBox
-        v1.setCaret(global: b1.nodeStart); v1.performDeleteBackward()
-        XCTAssertEqual(v1.boxes.count, 2); XCTAssertEqual(v1.head, v1.boxes[0].textStart + 2)
-        v1.setCaret(global: b1.nodeStart + 2); v1.performDeleteBackward()
-        XCTAssertEqual((v1.boxes[1] as! ButtonRowBox).buttons.map(\.labelText), ["A"])
-        v1.performDeleteBackward()
-        XCTAssertEqual(v1.boxes.count, 1); XCTAssertEqual(v1.head, v1.boxes[0].textStart + 2)
-
         let vOnly = rowCanvas([.buttonRow(ButtonRowBlock(id: BlockID("r"), buttons: [button("A")]))])
         vOnly.setCaret(global: vOnly.boxes[0].nodeStart + 1); vOnly.performDeleteBackward()
         XCTAssertEqual(vOnly.boxes.count, 1); XCTAssertTrue(vOnly.boxes[0] is BlockBox)
         vOnly.view.insertText("x", replacementRange: NSRange(location: NSNotFound, length: 0))
         XCTAssertEqual((vOnly.boxes[0] as! BlockBox).textLength, 1)
-
-        let vAdj = rowCanvas([para("p", "Hi"), .buttonRow(ButtonRowBlock(id: BlockID("r1"), buttons: [button("A")])), .buttonRow(ButtonRowBlock(id: BlockID("r2"), buttons: [button("B")]))])
-        vAdj.setCaret(global: vAdj.boxes[1].nodeStart + 1); vAdj.performDeleteBackward()
-        XCTAssertEqual(vAdj.boxes.count, 2); XCTAssertEqual(vAdj.head, vAdj.boxes[0].textStart + 2)
-        vAdj.performDeleteBackward()
-        XCTAssertEqual((vAdj.boxes[0] as! BlockBox).textLength, 1)
-        XCTAssertEqual((vAdj.boxes.last as? ButtonRowBox)?.buttons.map(\.labelText), ["B"])
-
-        let vAll = rowCanvas([para("p", "Hi"), .buttonRow(ButtonRowBlock(id: BlockID("r"), buttons: [button("A")]))])
-        vAll.selectAllText(); vAll.performDeleteBackward()
-        XCTAssertFalse(vAll.boxes.contains { $0 is ButtonRowBox })
 
         let vNav = rowCanvas([para("p1", "Hi"), .buttonRow(ButtonRowBlock(id: BlockID("r1"), buttons: [button("A1"), button("A2")])),
                               .buttonRow(ButtonRowBlock(id: BlockID("r2"), buttons: [button("B1"), button("B2")])), para("p2", "Yo")])
@@ -228,26 +193,12 @@ final class ButtonRowTests: AppKitTestCase {
             if let button { XCTAssertEqual(row.buttons, [button]) }
         }
 
-        let vMid = rowCanvas([para("p", "HelloWorld")])
-        vMid.setCaret(global: vMid.boxes[0].textStart + 5); vMid.insertButtonRow()
-        XCTAssertEqual(vMid.boxes.count, 3)
-        XCTAssertEqual((vMid.boxes[0] as? BlockBox)?.currentParagraph().text, "Hello")
-        XCTAssertEqual((vMid.boxes[2] as? BlockBox)?.currentParagraph().text, "World")
-
-        for (offset, index) in [(2, 1), (0, 0)] {
-            let view = rowCanvas([para("p", "Hi")])
-            let undo = withUndo(view) { view.setCaret(global: view.boxes[0].textStart + offset); view.insertButtonRow() }
-            XCTAssertTrue(view.boxes.count == 2 && view.boxes[index] is ButtonRowBox)
-            undo.undo()
-            XCTAssertEqual(view.boxes.count, 1)
-        }
-
         let vCode = rowCanvas([codeBlock("c", language: nil, "let x = 1")])
         vCode.setCaret(global: vCode.boxes[0].textStart + 3)
         XCTAssertFalse(vCode.canInsertButtonRow); XCTAssertFalse(vCode.canInsertInlineButton)
         vCode.insertInlineButton(with: filled)
         vCode.selectedGlobalRange = (vCode.boxes[0].textStart + 4, vCode.boxes[0].textStart + 5)
-        XCTAssertFalse(vCode.canMakeSelectionInlineButton); vCode.makeSelectionInlineButton(with: filled)
+        XCTAssertFalse(vCode.canInsertInlineButton); vCode.insertInlineButton(with: filled)
         guard case .code(let code)? = vCode.currentBlocks().first else { return XCTFail() }
         XCTAssertEqual(code.runs.first?.text, "let x = 1")
 
@@ -258,7 +209,7 @@ final class ButtonRowTests: AppKitTestCase {
         let vInl = rowCanvas([para("p", "Click here please")])
         let start = vInl.boxes[0].textStart
         vInl.selectedGlobalRange = (start + 6, start + 10)
-        vInl.makeSelectionInlineButton(with: ButtonRef(label: [TextRun(text: "here")], action: .url("")))
+        vInl.insertInlineButton(with: ButtonRef(label: [TextRun(text: "here")], action: .url("")))
         XCTAssertEqual((vInl.boxes[0] as! BlockBox).currentParagraph().text, "Click \u{FFFC} please")
         let atomPos = vInl.head - 1
         var updated = ButtonRef(label: [TextRun(text: "there")], action: .url("https://t.me")); updated.color = .danger

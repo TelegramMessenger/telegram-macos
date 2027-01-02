@@ -45,7 +45,9 @@ state revoked = false
 state revokeRun = 0
 state creating = false
 state created = false
-state submitted = ""
+state visible = true
+state pendingGroup = nil
+state submitted = nil
 state bar = ["loading": false]
 state opened = nil
 state unsaved = false from ui.unsaved(hasDraft())
@@ -77,6 +79,16 @@ func memberLimit() = (limits?.maxGroupMembers ?? 0) > 0 ? limits.maxGroupMembers
 func remainingMembers() = max(0, memberLimit() - count(peerIds))
 func shownMembers() = filter(members, m => contains(peerIds, m.id))
 
+on willAppear() { visible = true }
+on willDisappear() { visible = false }
+on reappear() {
+    if pendingGroup != nil {
+        let result = pendingGroup
+        pendingGroup = nil
+        ui.publish(result)
+    }
+}
+
 on appear() {
     if opened == nil { opened = name }
     ui.focus("name")
@@ -91,33 +103,35 @@ on change(slot) {
 }
 
 on done() {
-    if options.ready && !creating {
+    if visible && options.ready && !creating {
         let title = typedName.title(name)
         if title == "" {
             ui.shake("name")
             scroll.to("name")
+            ui.focus("name")
+        } else if !supergroup && !requiresUsername && !requiresForum && (limits?.maxGroupMembers ?? 0) > 0 && count(peerIds) > limits.maxGroupMembers {
+            ui.info(l10n("Compose.CreateGroup.LimitError"))
         } else if needsSlot() {
             ui.alert(l10n("CreateGroup.Username.Error"))
         } else if requiresUsername && (!hasValidation() || validation.availability != "available") {
             ui.shake("username")
             scroll.to("username")
+            ui.focus("username")
         } else {
             creating = true
-            submitted = name
+            submitted = ["name": name, "username": username]
             bar = ["loading": true]
+            let limit = after(saveReplyTimeout / 1000) { if visible { ui.info(refusal("timeout")) } }
             try {
-                let id = await race(peers.createGroup(title, peerIds, timeout(), requiresUsername ? username : "", requiresForum, supergroup || requiresUsername || requiresForum), time.sleep(saveReplyTimeout))
-                if id == true {
-                    creating = false
-                    bar = ["loading": false]
-                    ui.info(refusal("timeout"))
-                } else {
-                    created = true
-                    ui.publish([id, photo])
-                }
+                let id = await peers.createGroup(title, peerIds, timeout(), requiresUsername ? submitted.username : "", requiresForum, supergroup || requiresUsername || requiresForum)
+                limit.cancel()
+                created = true
+                if visible { ui.publish([id, photo]) } else { pendingGroup = [id, photo] }
             } catch err {
+                limit.cancel()
                 creating = false
                 bar = ["loading": false]
+                if !visible { return }
                 if err == "limit" { ui.publish("inactiveChannels") }
                 else if err != "cancelled" {
                     ui.info(err == "privacy" ? l10n("Privacy.GroupsAndChannels.InviteToChannelMultipleError") : err.message ?? l10n("UnknownError"))
@@ -255,7 +269,7 @@ SettingsPage(ready: options.ready, sections: [
             Row(id: "forum", enabled: false) { RowIcon(name: "theme:Icon_Profile_Topics"); RowTitle(text: l10n("PeerInfo.Forum")); Spacer(); RowSwitch(on: true, enabled: false).accessibility(l10n("PeerInfo.Forum"), role: "switch", value: true).id("forum.switch") }
         } else {
             CreatePhotoNameRow(photo: photo, name: name, placeholder: l10n("CreateGroup.NameHolder"), limit: typedName.titleLimit()) {
-                slot field(fill, hint) { PlainTextInput(text: $name, placeholder: hint, fill: fill).id("name").fillWidth().accessibility(l10n("CreateGroup.NameHolder")).onChange { if creating { name = submitted } else { ui.publish("change_title") } } }
+                slot field(fill, hint) { PlainTextInput(text: $name, placeholder: hint, fill: fill).id("name").fillWidth().accessibility(l10n("CreateGroup.NameHolder")).onChange { if creating { name = submitted.name } else { ui.publish("change_title") } } }
             }
         }
     }
@@ -263,7 +277,7 @@ SettingsPage(ready: options.ready, sections: [
         if s.id == "revoke" {
             RevokeChannelsSection(channels: sortRevocableChannels(options.channels, linkPrefix), revoking: revoking)
         } else if s.id == "username" {
-            PublicUsernameSection(linkPrefix: linkPrefix, username: $username, validation: validation, hasValidation: hasValidation(), expiredName: $expiredName, placeholder: l10n("CreateGroup.Requires.Username.Placeholder"))
+            PublicUsernameSection(linkPrefix: linkPrefix, username: $username, validation: validation, hasValidation: hasValidation(), expiredName: $expiredName, placeholder: l10n("CreateGroup.Requires.Username.Placeholder"), submitted: creating ? submitted.username : nil)
         } else {
             Card {
                 if remainingMembers() > 0 {

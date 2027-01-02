@@ -45,7 +45,9 @@ state unsaved = false from ui.unsaved(hasDraft())
 state floorPrice = nil from gifts.resaleFloor(sale.title)
 state button = ["title": "Star.Nft.Sell.Button.Sell", "enabled": true, "destructive": false]
 
-func hasDraft() = !submitted && opened != nil && opened != [amountText, currency]
+func priceKey(text, code) = code == "ton" ? amounts.typedNanotons(text) : amounts.wholeStars(text)
+func samePrice(text, code, earlier) = priceKey(text, code) != nil && priceKey(earlier, code) != nil ? priceKey(text, code) == priceKey(earlier, code) : text == earlier
+func hasDraft() = !submitted && opened != nil && (currency != opened[1] || !samePrice(amountText, currency, opened[0]))
 func listedAmount() = first(sale.prices ?? [], price => price.currency == currency).amount
 func needsTon(item, restricted) = !restricted && item.addressOwner == true
 func defaultCurrency(item, restricted) = !restricted && (needsTon(item, restricted) || item.tonOnly == true) ? "ton" : "stars"
@@ -144,6 +146,7 @@ on primary() {
         let quote = quoteFor(amountText, currency)
         if quote.amount == nil {
             ui.shake("amount")
+            ui.focus("amount")
         } else if currency == opened[1] && quote.amount == listedAmount() {
             ui.done()
         } else if confirmsListing {
@@ -156,6 +159,11 @@ on primary() {
 
 on save(amount, saleCurrency) {
     if !submitted {
+        if saleCurrency != currency || quoteFor(amountText, currency).amount != amount {
+            ui.shake("amount")
+            ui.focus("amount")
+            return
+        }
         acceptedText = amountText
         submitted = true
         canClose = false

@@ -18,49 +18,6 @@ import HiddenChats
 import LoomApp
 import LoomUI
 
-
-public enum ChatListPinnedType {
-    case some
-    case none
-    case ad(EngineChatList.AdditionalItem)
-}
-
-struct ChatListMiniAppCaption {
-    let text: String
-    let size: CGSize
-
-    init() {
-        text = L.chatList.openMiniApp
-        size = LoomTextMetrics.hostSize(text, font: .init(size: 13, weight: "medium"))
-    }
-
-    func button(rowHeight: CGFloat, margin: CGFloat, pinned: Bool) -> Value {
-        let width = size.width + 16
-        let height = size.height + 8
-        let pin = theme.icons[.pinnedImage]
-        let trailing = margin + 1 + (pinned ? pin.systemSize.width + 5 : 0)
-        let top = floorToScreenPixels(rowHeight - margin - 1 - pin.backingSize.height / 2 - height / 2)
-        return .record([
-            "text": .string(text), "width": .double(width), "height": .double(height),
-            "top": .double(top), "trailing": .double(trailing)
-        ])
-    }
-}
-
-struct ChatListMonoForumCaption {
-    let text: String
-    let size: CGSize
-
-    init() {
-        text = L.chatList.monoforumHolder
-        size = LoomTextMetrics.hostSize(text, font: .init(size: 11))
-    }
-
-    var record: Value {
-        .record(["text": .string(text), "width": .double(size.width + 4), "height": .double(size.height + 4)])
-    }
-}
-
 final class ChatListMiniAppMenu {
     private var selection: (button: String, caption: String, word: String)?
     private let copy: (String) -> Void
@@ -95,33 +52,23 @@ final class ChatListMiniAppMenu {
         let position = min(index, layout.string.length - 1)
         let string = layout.string
         func isWordCharacter(at position: Int) -> Bool {
+            guard position >= 0, position < string.length else { return false }
             let unit = string.substring(with: NSRange(location: position, length: 1))
             let rest = unit.trimmingCharacters(in: .alphanumerics)
             return rest.isEmpty || rest == "_" || rest == "\u{FFFD}"
         }
         guard isWordCharacter(at: position) else { return string.substring(with: NSRange(location: position, length: 1)) }
-        let last = string.length - 1
-        var leading = position
-        var trailing = position
-        var range = NSRange(location: position, length: 1)
-        while true {
-            let atLeadingWord = isWordCharacter(at: leading)
-            let atTrailingWord = isWordCharacter(at: trailing)
-            if atLeadingWord && leading > 0 { leading -= 1 }
-            if atTrailingWord && trailing < last { trailing += 1 }
-            range.location = atLeadingWord ? leading : leading + 1
-            range.length = trailing - range.location
-            if trailing == last && isWordCharacter(at: trailing) { range.length += 1 }
-            if (!atLeadingWord || leading == 0) && (!atTrailingWord || trailing == last) { break }
-        }
-        return string.substring(with: range)
+        var leading = position, trailing = position
+        while isWordCharacter(at: leading - 1) { leading -= 1 }
+        while isWordCharacter(at: trailing + 1) { trailing += 1 }
+        return string.substring(with: NSRange(location: leading, length: trailing - leading + 1))
     }
 }
 
 
 
-func chatListHasUnreadIncomingGramTransfer(_ messages: [EngineRawMessage], readState: EnginePeerReadCounters?, accountPeerId: EnginePeer.Id) -> Bool {
-    return messages.last.map { message in
+func chatListHasUnreadIncomingGramTransfer(_ message: EngineRawMessage?, readState: EnginePeerReadCounters?, accountPeerId: EnginePeer.Id) -> Bool {
+    return message.map { message in
         guard let readState, readState.count > 0, !readState.isIncomingMessageIndexRead(EngineMessage.Index(message)) else {
             return false
         }
@@ -134,28 +81,12 @@ func chatListHasUnreadIncomingGramTransfer(_ messages: [EngineRawMessage], readS
     } ?? false
 }
 
-func chatListGramBadgeHidesUnreadCounter(hasGramBadge: Bool, unreadCount: Int32?) -> Bool {
-    return hasGramBadge && unreadCount == 1
-}
-
-protocol ChatListCustomMenuRow {}
-public class ChatListRowItem: ChatListRow {
-    
-
-    private var messages:[EngineRawMessage]
-    public var message: EngineRawMessage? {
-        return messages.first(where: { !$0.text.isEmpty }) ?? messages.first
-    }
-    
+public final class ChatListRowItem {
+    public let entryId: UIChatListEntryId
     public let context: any AccountContextProtocol
     public let peer:EngineRawPeer?
     public let renderedPeer:EngineRenderedPeer?
-    /// When set (by the community chat list), the row's context menu is replaced
-    /// with a "Remove from Community" action instead of the standard chat-list menu.
-    public var communityRemoveAction: (() -> Void)? = nil
     public let groupId: EngineChatList.Group
-    public let forumTopicData: EngineChatList.ForumTopicData?
-    public let forumTopicItems:[EngineChatList.ForumTopicData]
     
     public let chatListIndex:EngineChatListIndex?
     public var peerId:EnginePeer.Id? {
@@ -168,21 +99,6 @@ public class ChatListRowItem: ChatListRow {
     }
     
     
-    public var isGroup: Bool {
-        return groupId != .root
-    }
-    
-    
-    public override var stableId: AnyHashable {
-        switch entryId {
-        case let .chatId(id, peerId, _):
-            return UIChatListEntryId.chatId(id, peerId, -1)
-        default:
-            return entryId
-        }
-    }
-    
-    public let entryId: UIChatListEntryId
     private var savedMessagesParentPeerId: EnginePeer.Id?
     
     public var isForum: Bool {
@@ -195,49 +111,9 @@ public class ChatListRowItem: ChatListRow {
         chatListIndex.map { .peer($0.messageIndex.id.peerId) }
     }
 
-    public let mentionsCount: Int32?
-    public let reactionsCount: Int32?
-    public let pollVotesCount: Int32?
-    public let hasGramBadge: Bool
-    public let hasAssistantReply: Bool
-
-    public var showsMentionSlot: Bool {
-        return mentionsCount != nil || hasGramBadge
-    }
-
-    struct SearchCaptions {
-        var title: String?
-        var date: String?
-        var author: String?
-        var authorAvatar: String?
-        var forum: String?
-        var preview: ChatListPreviewText?
-        var dateWidth: CGFloat = 0
-        var titleHeight: CGFloat = 0
-    }
-
-    private(set) var searchCaptions: SearchCaptions?
-
-    public private(set) var readState:EnginePeerReadCounters?
-    
-    
-    
-    private var badgeWidth: CGFloat? = nil
-
-    private let _animateArchive:Atomic<Bool> = Atomic(value: false)
-    
-    public var animateArchive:Bool {
-        return _animateArchive.swap(false)
-    }
-    
+    private let isUnread: Bool
     public let filter: ChatListFilter
-    public let splitState: LoomSplitState
     
-    public var isCollapsed: Bool { hideStatus == .collapsed && !usesCompactLayout }
-    
-    
-    var usesCompactLayout: Bool { context.layout == .minimisize }
-
     public var canCloseTopic: Bool {
         guard case let .topic(threadId, data) = mode, let peer = peer as? TelegramChannel else { return false }
         return ForumTopicActionPermissions(threadId: threadId, ownedByMe: data.isOwnedByMe,
@@ -250,97 +126,26 @@ public class ChatListRowItem: ChatListRow {
     }
     
     public var canArchive: Bool {
-        groupId == .root && !mode.savedMessages && !isAd && context.peerId != peerId
+        groupId == .root && !mode.savedMessages && ad == nil && context.peerId != peerId
             && peer?.id != servicePeerId && peer?.id != verifyCodePeerId
     }
 
     public let associatedGroupId: EngineChatList.Group
     
     public let isMuted:Bool
-    
-    public var isOutMessage: Bool { message.map { !$0.flags.contains(.Incoming) && $0.id.peerId != context.peerId } ?? false }
-    public var isRead: Bool {
-        if case let .topic(_, data) = mode {
-            guard let message else { return false }
-            return data.maxOutgoingReadId >= message.id.id
-        }
-        if let user = peer as? TelegramUser {
-            if user.botInfo != nil { return !user.flags.contains(.isSupport) }
-            if user.id == context.peerId { return true }
-        }
-        if let channel = peer as? TelegramChannel, case .broadcast = channel.info { return true }
-        if isForum, let message, let topic = forumTopicItems.first, topic.maxOutgoingReadMessageId <= message.id { return true }
-        guard let readState, let message else { return false }
-        return readState.isOutgoingMessageIndexRead(EngineMessage.Index(message))
-    }
 
-    public var isUnreadMarked: Bool { readState?.markedUnread == true }
-    
     public var isSecret: Bool {
         guard let renderedPeer else { return false }
         return renderedPeer.peers[renderedPeer.peerId]?._asPeer() is TelegramSecretChat
     }
     
-    public var isSending: Bool { message?.flags.contains(.Unsent) == true }
-    
-    public let isFailed: Bool
     static func isFailed(_ messages: [EngineRawMessage], inFailedChat: Bool) -> Bool { inFailedChat || messages.contains { $0.flags.contains(.Failed) } }
     public let hideContent: Bool
-    public let pinnedType:ChatListPinnedType
-    
-    
+    public let isPinned: Bool
+    let ad: EngineChatList.AdditionalItem?
 
     public let hideStatus: ItemHideStatus?
     
-    
-    private var textLeftCutout: CGFloat = 0.0
-
-    public init(_ initialSize:NSSize, context: any AccountContextProtocol, stableId: UIChatListEntryId, pinnedType: ChatListPinnedType, groupId: EngineChatList.Group, messages: [EngineMessage], unreadCount: Int, animateGroup: Bool = false, hideStatus: ItemHideStatus = .normal, hasFailed: Bool = false, filter: ChatListFilter = .allChats, appearMode: PeerListState.AppearMode = .normal, hideContent: Bool = false, openStory: @escaping(StoryInitialIndex?, Bool, Bool)->Void = { _, _, _ in }, storyState: EngineStorySubscriptions? = nil) {
-        self.groupId = groupId
-        self.peer = nil
-        self.mode = .chat
-        self.messages = messages.map { $0._asMessage() }
-        self.chatListIndex = nil
-        self.context = context
-        self.mentionsCount = nil
-        self.reactionsCount = nil
-        self.pollVotesCount = nil
-        self.hasGramBadge = false
-        self.hasAssistantReply = false
-        self.displayAsTopics = false
-        self.openStory = openStory
-        self.storyState = storyState
-        self.entryId = stableId
-        self.pinnedType = pinnedType
-        self.splitState = context.layout
-        self.renderedPeer = nil
-        self.forumTopicData = nil
-        self.forumTopicItems = []
-        self.associatedGroupId = .root
-        self.appearMode = appearMode
-        self.isMuted = false
-        self.hideStatus = hideStatus
-        self.hideContent = hideContent
-        self.miniAppCaption = nil
-        self.monoforumCaption = nil
-        self.filter = filter
-        self.isFailed = hasFailed
-        self.canPreviewChat = false
-        self.titleMode = .normal
-        super.init(initialSize)
-
-        if case .hidden(true) = hideStatus {
-            isAutohidden = true
-        }
-
-
-        _ = _animateArchive.swap(animateGroup)
-        if unreadCount > 0 {
-            badgeWidth = ChatListRowItem.measuredBadgeWidth("\(unreadCount)")
-        }
-
-        makeSize(initialSize.width)
-    }
 
     public enum Mode {
         case chat
@@ -365,20 +170,7 @@ public class ChatListRowItem: ChatListRow {
         }
     }
 
-    public enum TitleMode {
-        case normal
-        case forumInfo
-    }
-
     public let mode: Mode
-    public let titleMode: TitleMode
-    public let appearMode: PeerListState.AppearMode
-
-
-    public let storyState: EngineStorySubscriptions?
-
-    public let openStory:(StoryInitialIndex?, Bool, Bool)->Void
-
 
 
     public let displayAsTopics: Bool
@@ -387,239 +179,35 @@ public class ChatListRowItem: ChatListRow {
 
     public let canPreviewChat: Bool
 
-    let miniAppCaption: ChatListMiniAppCaption?
-
-    let monoforumCaption: ChatListMonoForumCaption?
-
-
-    public init(_ initialSize:NSSize, context: any AccountContextProtocol, stableId: UIChatListEntryId, mode: Mode, messages: [EngineMessage], index: EngineChatListIndex? = nil, readState:EnginePeerReadCounters? = nil, draft:EngineChatList.Draft? = nil, pinnedType:ChatListPinnedType = .none, renderedPeer:EngineRenderedPeer, forumTopicData: EngineChatList.ForumTopicData? = nil, forumTopicItems:[EngineChatList.ForumTopicData] = [], projectsSearchCaptions: Bool = false, associatedGroupId: EngineChatList.Group = .root, isMuted:Bool = false, hasFailed: Bool = false, hasUnreadMentions: Bool = false, hasUnreadReactions: Bool = false, hasUnreadVotes: Bool = false, hasAssistantReply: Bool = false, showBadge: Bool = true, filter: ChatListFilter = .allChats, hideStatus: ItemHideStatus? = nil, titleMode: TitleMode = .normal, appearMode: PeerListState.AppearMode = .normal, hideContent: Bool = false, openStory: @escaping(StoryInitialIndex?, Bool, Bool)->Void = { _, _, _ in }, storyState: EngineStorySubscriptions? = nil, displayAsTopics: Bool = false, canPreviewChat: Bool = false, savedMessagesParentPeerId: EnginePeer.Id? = nil) {
+    public init(context: any AccountContextProtocol, stableId: UIChatListEntryId, mode: Mode, messages: [EngineMessage], index: EngineChatListIndex? = nil, readState:EnginePeerReadCounters? = nil, isPinned: Bool = false, ad: EngineChatList.AdditionalItem? = nil, renderedPeer: EngineRenderedPeer?, group: EngineChatList.GroupItem? = nil, associatedGroupId: EngineChatList.Group = .root, isMuted:Bool = false, hasUnreadMentions: Bool = false, showBadge: Bool = true, filter: ChatListFilter = .allChats, hideStatus: ItemHideStatus? = nil, hideContent: Bool = false, displayAsTopics: Bool = false, canPreviewChat: Bool = false, savedMessagesParentPeerId: EnginePeer.Id? = nil) {
         self.savedMessagesParentPeerId = savedMessagesParentPeerId
-        var draft = draft
-        let messages = messages.map { $0._asMessage() }
-
-        if let peer = renderedPeer.chatMainPeer?._asPeer() as? TelegramChannel {
-            if !peer.hasPermission(.sendSomething) {
-                draft = nil
-            }
-        }
-
-        if let value = draft {
-            if value.text.isEmpty {
-                draft = nil
-            }
-        }
 
         self.mode = mode
-        self.titleMode = titleMode
         self.chatListIndex = index
         self.renderedPeer = renderedPeer
         self.context = context
-        self.openStory = openStory
-        self.messages = messages
-        self.pinnedType = pinnedType
-        self.splitState = context.layout
+        self.ad = ad
+        self.isPinned = ad == nil && (isPinned || index?.pinningIndex != nil)
         self.hideStatus = hideStatus
-        self.forumTopicData = forumTopicData
-        self.forumTopicItems = forumTopicItems
-        self.storyState = storyState
-        self.peer = renderedPeer.chatMainPeer?._asPeer()
-        self.groupId = .root
-        self.isFailed = Self.isFailed(messages, inFailedChat: hasFailed)
+        self.peer = renderedPeer?.chatMainPeer?._asPeer()
+        self.groupId = group?.id ?? .root
         self.filter = filter
         self.displayAsTopics = displayAsTopics
         self.hideContent = hideContent
-        self.appearMode = appearMode
         self.associatedGroupId = associatedGroupId
-        self.searchCaptions = projectsSearchCaptions ? SearchCaptions() : nil
-        self.entryId = stableId
         self.canPreviewChat = canPreviewChat
 
-        self.hasAssistantReply = hasAssistantReply
-        self.hasGramBadge = chatListHasUnreadIncomingGramTransfer(messages, readState: readState, accountPeerId: context.peerId)
-
-        if let peer, let botInfo = peer.botInfo, botInfo.flags.contains(.hasWebApp), readState == nil || readState?.count == 0, !hasGramBadge, splitState != .minimisize {
-            self.miniAppCaption = ChatListMiniAppCaption()
-        } else {
-            self.miniAppCaption = nil
-        }
-
-        self.monoforumCaption = peer?.isMonoForum == true ? ChatListMonoForumCaption() : nil
+        let hasBadge = group.map { $0.unreadCount > 0 } ?? (showBadge && (readState?.count ?? 0) > 0)
+        self.isUnread = hasBadge || hasUnreadMentions || readState?.markedUnread == true
+            || chatListHasUnreadIncomingGramTransfer(messages.last?._asMessage(), readState: readState, accountPeerId: context.peerId)
 
         self.isMuted = isMuted
-        self.readState = readState
 
-        if hasUnreadMentions && !hasGramBadge {
-            self.mentionsCount = 1
-        } else {
-            self.mentionsCount = nil
-        }
-
-        if hasUnreadReactions && !hasGramBadge {
-            self.reactionsCount = 1
-        } else {
-            self.reactionsCount = nil
-        }
-        if hasUnreadVotes && !hasGramBadge {
-            self.pollVotesCount = 1
-        } else {
-            self.pollVotesCount = nil
-        }
-
-        super.init(initialSize)
-
-        if case .hidden(true) = hideStatus {
-            isAutohidden = true
-        }
-
-        if showBadge, !chatListGramBadgeHidesUnreadCounter(hasGramBadge: hasGramBadge, unreadCount: readState?.count) {
-
-            if let unreadCount = readState?.count, unreadCount > 0, mentionsCount == nil || (unreadCount > 1 || mentionsCount! != unreadCount)  {
-
-                badgeWidth = ChatListRowItem.measuredBadgeWidth("\(unreadCount)")
-
-            } else if isUnreadMarked && mentionsCount == nil {
-                badgeWidth = ChatListRowItem.measuredBadgeWidth(" ")
-
-            }
-        }
-
-        if projectsSearchCaptions {
-            prepareSearchCaptions(renderedPeer: renderedPeer, draft: draft)
-        }
-        makeSize(initialSize.width)
-    }
-
-    private func prepareSearchCaptions(renderedPeer: EngineRenderedPeer, draft: EngineChatList.Draft?) {
-        switch mode {
-        case .chat, .savedMessages:
-            if case .savedMessages = mode, peer?.id == context.peerId {
-                searchCaptions?.title = L.peer.myNotes
-            } else if peer?.id == context.peerId {
-                searchCaptions?.title = L.peer.savedMessages
-            } else if peer?.isMonoForum == true {
-                searchCaptions?.title = renderedPeer.chatOrMonoforumMainPeer?._asPeer().displayTitle
-            } else {
-                searchCaptions?.title = peer?.displayTitle
-            }
-        case let .topic(_, data):
-            searchCaptions?.title = data.info.title
-        }
-        if let message = messages.first {
-            let time = TimeInterval(message.timestamp) - context.timeDifference
-            let date = DateUtils.string(forMessageListDate: Int32(clamping: Int64(time)))
-            searchCaptions?.date = date
-            searchCaptions?.dateWidth = LoomTextMetrics.hostSize(date ?? "", font: .init(size: 12), lineLimit: 1).width
-
-            if forumTopicItems.isEmpty {
-                let sender = ChatListMessageSender.resolve(message)
-                let author = sender?.peer
-                if let author = author, let peer = peer, peer as? TelegramUser == nil, !peer.isChannel, draft == nil {
-                    if !(message.extendedMedia is TelegramMediaAction) {
-                        var peerText: String = (author.id == context.account.peerId ? "\(L.chatList.you)" : author.displayTitle)
-
-                        let topicName: String?
-
-                        if let forumTopicData = forumTopicData, peerIsChannelForum(peer) {
-                            topicName = forumTopicData.title
-                        } else if peerIsChannelForum(peer), titleMode == .forumInfo, case let .topic(_, data) = mode {
-                            peerText = author.compactDisplayTitle
-                            topicName = data.info.title
-                        } else if peer.isCommunity, let childPeer = message.peers[message.id.peerId], childPeer.id != peer.id {
-                            peerText = author.compactDisplayTitle
-                            topicName = childPeer.displayTitle
-                        } else {
-                            topicName = nil
-                        }
-
-                        if let topicName, !topicName.isEmpty { searchCaptions?.forum = topicName }
-                        if author.id != context.account.peerId, !isTopic {
-                            let signature = sender?.importedSignature
-                            let id = signature.map { ChatListLoomRows.signatureAvatarPrefix + $0 } ?? "4.\(author.id.toInt64())"
-                            searchCaptions?.authorAvatar = ChatListLoomRows.avatarEmojiPrefix + id
-                        }
-                        if !peerText.isEmpty || searchCaptions?.authorAvatar != nil { searchCaptions?.author = peerText }
-                    }
-                }
-
-                if draft == nil, !isSecret {
-                    let size = ChatListLoomRows.previewMediaSize
-                    let count = chatListPreviewMedia(messages, context: context, size: size, limit: ChatListLoomRows.previewMediaLimit).count
-                    if count > 0 { textLeftCutout = CGFloat(count) * (size.width + 2) + 3 }
-                }
-            }
-        }
-
-        if messages.contains(where: { $0.storyAttribute != nil }) { textLeftCutout += 20 }
-
-        if forumTopicItems.isEmpty {
-            let messageText = ChatListLockdownPreview.text(chatListPreviewText(context: context, for: message, album: messages, renderedPeer: renderedPeer, draft: draft, folder: false, applyUserName: false), message: message, draft: draft)
-            let preview = messageText.previewPrefix(lines: 2).trimmed()
-            if !preview.isEmpty {
-                searchCaptions?.preview = preview
-            }
-        }
-    }
-
-    public let margin: CGFloat = 9
-
-    public var isPinned: Bool {
-        switch pinnedType {
-        case .some: return true
-        default: return false
-        }
+        self.entryId = stableId
     }
 
     public var isClosedTopic: Bool { mode.threadData?.isClosed ?? false }
 
-    public var isAd: Bool {
-        if case .ad = pinnedType { return true }
-        return false
-    }
-
-    public var titleWidth: CGFloat {
-        var offset: CGFloat = 0
-        if isMuted { offset += theme.icons[.dialogMuteImage].backingSize.width + 4 }
-        if isSecret { offset += 10 }
-        if let monoforumCaption { offset += monoforumCaption.size.width + 10 }
-        offset += leftInset - 20
-        if appearMode == .short { offset += 20 }
-        if isClosedTopic { offset += 10 }
-        return max(200, width) - margin * 3 - (searchCaptions?.dateWidth ?? 0) - (isOutMessage ? isRead ? 20 : 12 : 0) - (offset + 5)
-    }
-
-    private static func measuredBadgeWidth(_ text: String) -> CGFloat {
-        let size = LoomCoreTextBackend.LabelLayout(.init(text, font: .medium(.small)), truncation: .middle).size
-        return max(size.width + 8, size.height + 7)
-    }
-
-    private var trailingSlotsWidth: CGFloat {
-        (badgeWidth.map { $0 + 5 } ?? 0) + CGFloat([showsMentionSlot, reactionsCount != nil, hasAssistantReply].filter { $0 }.count) * 24 + leftInset - 20
-    }
-
-    public var chatNameWidth: CGFloat {
-        max(200, width) - margin * 3 - trailingSlotsWidth - (pollVotesCount == nil ? 0 : 24) - (isOutMessage ? isRead ? 20 : 12 : 0)
-    }
-
-    public var messageWidth: CGFloat {
-        let captions = (isPinned && badgeWidth == nil ? 20 : 0) + (miniAppCaption.map { $0.size.width + 28 } ?? 0) + (searchCaptions?.author != nil ? textLeftCutout : 0)
-        return max(200, width) - margin * 3 - trailingSlotsWidth - captions
-    }
-
-    public var leftInset: CGFloat {
-        guard case .topic = mode, titleMode != .forumInfo else { return 70 }
-        return appearMode == .short ? 35 : 50
-    }
-
-    public var shouldHideContent: Bool { hideContent || usesCompactLayout }
-
-    public override func makeSize(_ width: CGFloat) {
-        super.makeSize(width)
-        if let title = searchCaptions?.title {
-            let titleHeight = LoomTextMetrics.hostSize(title, font: .init(size: 14, weight: "medium"), maxWidth: max(1, titleWidth), lineLimit: 1).height
-            searchCaptions?.titleHeight = titleHeight
-        }
-    }
-    
     public func openWebApp() {
         if let peer = peer {
             AppActions.perform(.featureOpenMainMiniApp, context, .init(peer))
@@ -639,7 +227,7 @@ public class ChatListRowItem: ChatListRow {
 
     
     public var markAsUnread: Bool {
-        return !isSecret && !isUnreadMarked && badgeWidth == nil && !showsMentionSlot && !self.mode.savedMessages && peer?.isForumOrMonoForum != true
+        return !isSecret && !isUnread && !self.mode.savedMessages && peer?.isForumOrMonoForum != true
     }
     
     public static func collapseOrExpandArchive(context: any AccountContextProtocol) {
@@ -748,9 +336,6 @@ public class ChatListRowItem: ChatListRow {
     }
     
     private var analyticsMenuScreen: AnalyticsScreen {
-        if self is ChatListMessageRowItem {
-            return .search
-        }
         switch self.mode {
         case .topic:
             return .chatForumTopics
@@ -765,9 +350,9 @@ public class ChatListRowItem: ChatListRow {
         }
     }
     
-    func loomMenu() -> Signal<ChatListRowMenu?, NoError> {
+    func loomMenu(screen: AnalyticsScreen? = nil) -> Signal<ChatListRowMenu?, NoError> {
         let context = self.context
-        let screen = self.analyticsMenuScreen
+        let screen = screen ?? self.analyticsMenuScreen
         let hiddenChats = HiddenChatsContext.context(for: context.account)
         let hiddenPeerId: EnginePeer.Id? = self.peerId.flatMap { hiddenChats.current.privatePeerIds?.contains($0) == true ? $0 : nil }
         let plugins = ChatListRowMenuPlugins(self.peerId.flatMap { ChatListPluginHooks.menu?(context, $0) } ?? [], handler: "row")
@@ -793,25 +378,17 @@ public class ChatListRowItem: ChatListRow {
             }
             return true
         }
-        if let communityRemoveAction = self.communityRemoveAction {
-            var record = common
-            record["kind"] = .string("community")
-            return .single(ChatListRowMenu(record: .record(LoomRecord(record)), opened: opened, perform: { id in
-                if !shared(id), ChatListRowMenu.action(id) == "removeFromCommunity" { communityRemoveAction() }
-            }))
-        }
-
         let peerId = self.peerId
         let effectivePeerId = self.renderedPeer?.chatMainPeer?.id ?? self.peerId
         let peer = self.peer
         let filter = self.filter
         let isMuted = self.isMuted
         let associatedGroupId = self.associatedGroupId
-        let isAd = self.isAd
+        let isAd = ad != nil
         let renderedPeer = self.renderedPeer
         let groupId = self.groupId
         let isPinned = self.isPinned
-        let isUnread = badgeWidth != nil || showsMentionSlot || isUnreadMarked
+        let isUnread = self.isUnread
         let threadId = self.mode.threadId
         let mode = self.mode
         let isClosedTopic = self.isClosedTopic
@@ -878,7 +455,7 @@ public class ChatListRowItem: ChatListRow {
         let isArchivedSignal: Signal<Bool, NoError> = peerId.map { peerId in
             context.engine.withStoredData { $0.chatListIndex(peerId)?.0 == EngineChatList.Group.archive._asGroup() }
         } ?? .single(false)
-        let folderStateSignal: Signal<(EnginePeer, SearchPeerFolderState)?, NoError> = (peerId != nil && peerId!.namespace != Namespaces.Peer.SecretChat && !mode.savedMessages)
+        let folderStateSignal: Signal<SearchPeerContextMenuSnapshot?, NoError> = (peerId != nil && peerId!.namespace != Namespaces.Peer.SecretChat && !mode.savedMessages)
             ? searchPeerFolderStateSignal(peerId: peerId!, fallbackPeer: peer.map(EnginePeer.init), context: context)
             : .single(nil)
 
@@ -893,7 +470,7 @@ public class ChatListRowItem: ChatListRow {
             let savedSounds = soundsData.1?.sounds
             let selectedSound = resolveBundledNotificationSound(soundsData.2?.messageSound ?? .default, savedSounds: savedSounds)
             var artwork: [EmojiFrameRegistration] = []
-            let folders = folderState.map { ChatListRowMenu.folderRecords(filters.list, peer: $0.0, state: $0.1, showTags: filters.showTags, files: filters.files, context: context, artwork: &artwork) } ?? []
+            let folders = folderState.map { ChatListRowMenu.folderRecords(filters.list, peer: $0.peer, state: $0.folders, showTags: filters.showTags, files: filters.files, context: context, artwork: &artwork) } ?? []
             let channel = resolvedPeer as? TelegramChannel
 
             var record = common
@@ -973,11 +550,11 @@ public class ChatListRowItem: ChatListRow {
                 case "folder":
                     guard let folderState, let filterId = ChatListRowMenu.argument(id)?.asInt,
                           let folder = filters.list.first(where: { $0.folderId == filterId }) else { return }
-                    let isIncluded = searchPeerFolderContains(folder, peer: folderState.0, state: folderState.1)
+                    let isIncluded = folderState.folders.contains(folderState.peer._asPeer(), in: folder)
                     if !isIncluded { select(.addToFolder) }
                     applySearchPeerFolderClickUpdate(context: context, filterId: Int32(clamping: filterId), isIncluded: isIncluded, stateSignal: folderStateSignal)
                 case "removeFromFolder":
-                    if let removeFilterId { applySearchPeerFolderClickUpdate(context: context, filterId: removeFilterId, isIncluded: true, stateSignal: folderStateSignal |> map { $0.map { ($0.0, $0.1.listed) } }) }
+                    if let removeFilterId { applySearchPeerFolderClickUpdate(context: context, filterId: removeFilterId, isIncluded: true, listed: true, stateSignal: folderStateSignal) }
                 case "clearHistory":
                     select(.clearHistory)
                     if let mainPeer = peer, let resolvedPeer { clearHistory(context: context, peer: EnginePeer(resolvedPeer), mainPeer: EnginePeer(mainPeer), canDeleteForAll: canDeleteForAll, useLoomCaption: true) }
@@ -991,24 +568,6 @@ public class ChatListRowItem: ChatListRow {
         }
     }
 
-    public private(set) var isAutohidden: Bool = false
-
-    public override var height: CGFloat {
-        if isCollapsed {
-            return 35
-        }
-        if shouldHideContent {
-            return 70
-        }
-        
-        switch mode {
-        case .chat, .savedMessages:
-            return 70
-        case .topic:
-            return 53 + (searchCaptions?.titleHeight ?? 17)
-        }
-    }
-    
     public func previewChat() {
         guard let peerId, let peer, !peer.hasSensitiveContent(platform: "ios", contentSettings: context.contentSettings) else { return }
         switch mode {

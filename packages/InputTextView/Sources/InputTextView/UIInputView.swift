@@ -83,17 +83,14 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     weak var richInputControl: LoomRichInputControl?
     static let loomSurfaceDocument = try? LoomScreenSource.bundled(id: "input.rich.surface", bundle: .module).bundledDocument()
 
-    public func makeLoomSurface(nativeControl: (any LoomNativeControl)? = nil, document: Document? = nil) -> LoomView? {
+    public func makeLoomSurface(nativeControl: (any LoomNativeControl)? = nil, document: Document? = nil) -> (any LoomPageView)? {
         guard let document = document ?? Self.loomSurfaceDocument else { return nil }
-        let editor = scrollView
-        let control = nativeControl ?? LoomHostedControl(editor)
-        let surface = LoomView(document: document, theme: .light, initialState: [
+        let editor = scrollView, control = nativeControl ?? LoomHostedControl(editor)
+        let surface = LoomPlatformView.openPage(id: "input.rich.surface", document: document, initialState: [
             "editorSize": [.double(Double(editor.frame.width)), .double(Double(editor.frame.height))],
         ], frame: editor.frame, media: { _, _ in control }, trust: .app, rendersInitially: false)
-        surface.backgroundToken = "clear"
-        surface.acceptsFocus = false
-        surface.usesAppKitAccessibility = true
-        surface.structuralAnimation = 0
+        (surface.backgroundToken, surface.acceptsFocus) = ("clear", false)
+        (surface.usesAppKitAccessibility, surface.structuralAnimation) = (true, 0)
         surface.layer?.masksToBounds = true
         if #available(macOS 14.0, *) { surface.clipsToBounds = false }
         surface.updateNow()
@@ -228,7 +225,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
     }
 
     public func inputTextShowMenu(_ items: [PlatformTextMenuItem], commands: [PlatformTextCommand], event: PlatformInputEvent) -> Bool {
-        guard let editor = view.editorMount.view as? LoomView else { return false }
+        guard let editor = view.editorMount.view as? any LoomPageView else { return false }
         func row(_ item: PlatformTextMenuItem) -> ContextMenuItem {
             guard !item.isSeparator else { return ContextMenuItem.separator() }
             let row = ContextMenuItem(item.title, handler: item.action.map { action in { [weak self] in self?.view.performEditorAction(action) } }, state: item.isChecked == true ? .on : nil)
@@ -426,8 +423,7 @@ public final class InputEditingSession: ChatInputTextViewDelegate {
             let resolved = self.withKnownFile(attachment)
             let still = isLite(.emoji) || Platform.current.accessibility.reduceMotion
             guard let reg = EmojiFrames.register(fileId: resolved.fileId, file: resolved.file, context: context,
-                                                 textColor: theme.textColor, explicitColor: resolved.color,
-                                                 resolveFile: { [weak context] id in context?.inlinePacksContext.load(fileId: id) ?? .single(nil) }) else { return nil }
+                                                 textColor: theme.textColor, explicitColor: resolved.color) else { return nil }
             let mode = self.interactions.emojiPlayPolicy.frameMode(still: still || reg.kind == .stillImage)
             return InputEmojiFrame(key: reg.key, mode: mode, tint: reg.tint?.loomSRGBHex(uppercase: false),
                                    dimensions: resolved.file?.dimensions?.size, registration: reg.registration)

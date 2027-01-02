@@ -158,7 +158,12 @@ pub fn day_date(text: &str) -> Option<DayDate> {
     (text.len() == 10).then_some(())?;
     let mut parts = text.split('-');
     let (year, month, day) = (parts.next()?, parts.next()?, parts.next()?);
-    if parts.next().is_some() || year.len() != 4 || month.len() != 2 || day.len() != 2 {
+    if parts.next().is_some()
+        || year.len() != 4
+        || month.len() != 2
+        || day.len() != 2
+        || ![year, month, day].into_iter().all(|part| part.bytes().all(|byte| byte.is_ascii_digit()))
+    {
         return None;
     }
     let year = year.parse::<i64>().ok().filter(|year| (1970..=2099).contains(year))?;
@@ -227,8 +232,8 @@ pub fn message_link(text: &str) -> Option<MessageLink<'_>> {
         return None;
     }
     let body = without_prefix(text, &["https://", "http://"]).unwrap_or(text);
-    let path = without_prefix(body, &["t.me/", "telegram.me/", "www.t.me/"])?;
-    let path = path.split_once('#').map_or(path, |(path, _)| path);
+    let path = without_prefix(body, &["t.me/", "telegram.me/", "telegram.dog/", "www.t.me/"])?;
+    let path = split_once_separator(path, b'#').0;
     let path = split_once_separator(path, b'?').0;
     let mut segments = split_separator(path, b'/').filter(|segment| !segment.is_empty());
     let first = segments.next()?;

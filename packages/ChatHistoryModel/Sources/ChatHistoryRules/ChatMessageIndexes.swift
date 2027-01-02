@@ -8,11 +8,7 @@ public struct QuoteMessageIndex: Hashable {
     public init(messageId: EngineMessage.Id, index: Int) { self.messageId = messageId; self.index = index }
 }
 
-public struct DetailsMessageIndex: Hashable {
-    public let messageId: EngineMessage.Id
-    public let index: Int
-    public init(messageId: EngineMessage.Id, index: Int) { self.messageId = messageId; self.index = index }
-}
+public typealias DetailsMessageIndex = QuoteMessageIndex
 
 public struct CodeSyntaxKey: Hashable {
     public let messageId: EngineMessage.Id
@@ -52,8 +48,7 @@ public struct CodeSyntaxResult: ValueEquatable {
 public struct CodeSyntaxCache: ValueEquatable {
     public private(set) var values: [CodeSyntaxKey: CodeSyntaxResult] = [:]
     public private(set) var byteCount = 0
-    private var costs: [CodeSyntaxKey: Int] = [:]
-    private var access: [CodeSyntaxKey: UInt64] = [:]
+    private var access: [CodeSyntaxKey: (sequence: UInt64, cost: Int)] = [:]
     private var sequence: UInt64 = 0
     private let maximumCount: Int
     private let maximumBytes: Int
@@ -64,16 +59,15 @@ public struct CodeSyntaxCache: ValueEquatable {
     }
 
     public mutating func touch(_ key: CodeSyntaxKey) -> Bool {
-        guard values[key] != nil else { return false }
+        guard let index = access.index(forKey: key) else { return false }
         sequence &+= 1
-        access[key] = sequence
+        access.values[index].sequence = sequence
         return true
     }
 
     public mutating func remove(_ key: CodeSyntaxKey) {
         values.removeValue(forKey: key)
-        access.removeValue(forKey: key)
-        byteCount -= costs.removeValue(forKey: key) ?? 0
+        byteCount -= access.removeValue(forKey: key)?.cost ?? 0
     }
 
     public mutating func insert(_ result: CodeSyntaxResult, for key: CodeSyntaxKey) {
@@ -82,13 +76,13 @@ public struct CodeSyntaxCache: ValueEquatable {
         let cost = result.estimatedBytes + key.code.utf8.count + key.language.utf8.count + 256
         guard cost <= maximumBytes else { return }
         while values.count >= maximumCount || byteCount > maximumBytes - cost {
-            guard let oldest = access.min(by: { $0.value < $1.value })?.key else { break }
+            guard let oldest = access.min(by: { $0.value.sequence < $1.value.sequence })?.key else { break }
             remove(oldest)
         }
         values[key] = result
-        costs[key] = cost
+        sequence &+= 1
+        access[key] = (sequence, cost)
         byteCount += cost
-        _ = touch(key)
     }
 
     public func isValueEqual(to other: CodeSyntaxCache) -> Bool { values == other.values }

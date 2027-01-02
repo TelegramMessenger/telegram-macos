@@ -30,11 +30,8 @@ public struct ChatServiceContent {
     public internal(set) var imageArguments: TransformImageArguments?
     public internal(set) var giftData: ChatServicePayloads.GiftData?
     public internal(set) var walletTransferData: ChatServicePayloads.WalletTransferData?
-    public internal(set) var suggestPhotoData: ChatServicePayloads.SuggestPhotoData?
-    public internal(set) var wallpaperData: ChatServicePayloads.WallpaperData?
+    public internal(set) var actionText: String?
     public internal(set) var suggestPostHeader: ChatServicePayloads.GiftData.UniqueAttributes?
-    public internal(set) var setThemeData: ChatServicePayloads.SetThemeData?
-    public internal(set) var communityChangedData: ChatServicePayloads.CommunityChangedData?
     public internal(set) var sharingRequest: Bool?
 
     public static func make(message: EngineRawMessage, media: TelegramMediaAction, interaction: ChatInteraction, context: any AccountContextProtocol, entry: ChatHistoryEntry, theme: TelegramPresentationTheme, text: ChatTextComposer) -> Self? {

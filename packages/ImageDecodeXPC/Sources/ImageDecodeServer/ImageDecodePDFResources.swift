@@ -10,19 +10,16 @@ final class ImageDecodePDFResources {
     private let reader = ImageDecodePDFPageReader()
     private let budget: ImageDecodePDFBudget<ImageDecodePDFPageReader>
     private let workingSet: ImageDecodeWorkingSet
-    private let scan: ImageDecodePDFStreamScan
-    private let inputBytes: Int
+    private let data: Data
     private var charge: (CGPDFStreamRef) throws -> Void = { _ in }
     private var failure: Error?
 
     init(data: Data, workingSet: ImageDecodeWorkingSet) throws {
-        inputBytes = data.count
+        self.data = data as CFData as Data
         self.workingSet = workingSet
         budget = ImageDecodePDFBudget(reader: reader, workingSet: workingSet, inputBytes: data.count)
         try workingSet.reserve(data.count * 3)
-        guard let scan = ImageDecodePDFStreamScan(data) else { throw ImageDecodeWorkingSet.Failure.limit }
-        self.scan = scan
-        try budget.reserve(structuresOf: scan, in: data as CFData as Data)
+        try budget.reserve(structuresOf: self.data)
     }
 
     func reserve(page: CGPDFPage) throws {
@@ -72,7 +69,7 @@ final class ImageDecodePDFResources {
         guard parts.count > 1, !images.isEmpty else { return }
         var expected = parts.flatMap { images[$0] ?? [] }[...]
         let pageSet = ImageDecodeWorkingSet(budget: ImageDecodeOutputBudget(maximumBytes: ImageDecodeWorkingSet.maximumBytes))
-        let pageBudget = ImageDecodePDFBudget(reader: reader, workingSet: pageSet, inputBytes: inputBytes)
+        let pageBudget = ImageDecodePDFBudget(reader: reader, workingSet: pageSet, inputBytes: data.count)
         try scan(pageContent) { image in
             guard let part = expected.popFirst(), try self.cost(image, contentBytes: part.contentBytes, pageBudget, pageSet) == part.cost, try self.header(image) == part.header else { throw ImageDecodeWorkingSet.Failure.limit }
         }
@@ -114,12 +111,12 @@ final class ImageDecodePDFResources {
     }
 
     private func encodedStreams(_ page: CGPDFPage) -> [UInt: Data]? {
-        guard let provider = CGDataProvider(data: scan.hidden as CFData),
+        guard let hidden = budget.hidden(data), let provider = CGDataProvider(data: hidden as CFData),
               let document = CGPDFDocument(provider), !document.isEncrypted, page.document?.isEncrypted == false,
               let other = document.page(at: page.pageNumber),
               let dictionary = page.dictionary, let otherDictionary = other.dictionary else { return nil }
         return withExtendedLifetime((document, other)) {
-            ImageDecodePDFPageMatch(reader: reader, inputBytes: inputBytes).streams(page: dictionary, other: otherDictionary)
+            ImageDecodePDFPageMatch(reader: reader, inputBytes: data.count).streams(page: dictionary, other: otherDictionary)
         }
     }
 }

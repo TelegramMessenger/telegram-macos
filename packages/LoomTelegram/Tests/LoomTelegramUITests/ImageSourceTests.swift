@@ -61,7 +61,7 @@ final class ImageSourceTests: XCTestCase {
     VStack { if show { Image(name).frame(width: 32, height: 32).id("photo") } }
     """
 
-    func imageLayers(_ view: LoomView) -> [CALayer] {
+    func imageLayers(_ view: any LoomPageView) -> [CALayer] {
         let images = view.elements(where: { $0.kind == .image })
         let layers: [CALayer]
         if images.contains(where: { $0.style.id == "photo" }) {
@@ -73,8 +73,8 @@ final class ImageSourceTests: XCTestCase {
         return layers.filter { $0.superlayer != nil }
     }
 
-    func make(_ source: String, _ images: LoomImageSource?, height: CGFloat = 300) throws -> LoomView {
-        let view = LoomView(document: try LoomCompiler.compile(source), frame: NSRect(x: 0, y: 0, width: 300, height: height), images: images)
+    func make(_ source: String, _ images: LoomImageSource?, height: CGFloat = 300) throws -> any LoomPageView {
+        let view = LoomPlatformView.openPage(document: try LoomCompiler.compile(source), frame: NSRect(x: 0, y: 0, width: 300, height: height), images: images)
         view.updateNow()
         return view
     }
@@ -109,8 +109,8 @@ final class ImageSourceTests: XCTestCase {
             return { publish = nil }
         }
         context.libraries = libraries
-        let view = LoomView(document: document, context: context, frame: NSRect(x: 0, y: 0, width: 420, height: 600), images: images, trust: .app, startsSources: false, rendersInitially: false)
-        view.startSources()
+        let view = LoomPlatformView.openPage(document: document, context: context, frame: NSRect(x: 0, y: 0, width: 420, height: 600), images: images, trust: .app, startsSources: false, rendersInitially: false)
+        view.runtime.activateSources()
         view.structuralAnimation = 0.2
 
         let profileSurface = Value.record([
@@ -211,7 +211,8 @@ final class ImageSourceTests: XCTestCase {
         let view = try make(single, source)
         let layer = try XCTUnwrap(imageLayers(view).first)
         view.runtime.set("show", .bool(false))
-        view.updateForReorder(animation: 0.1, curve: nil)
+        view.animateNextUpdate(0.1, curve: nil)
+        view.updateNow()
         XCTAssertEqual(try XCTUnwrap(layer.animation(forKey: "retire")).duration, 0.1, accuracy: 0.0001)
         XCTAssertEqual(source.live, 1, "the image stays while it fades out")
         let deadline = Date().addingTimeInterval(2)
@@ -225,7 +226,7 @@ final class ImageSourceTests: XCTestCase {
         let source = FakeImageSource()
         let view = try make(single, source)
         source.synchronous = false
-        view.theme = .dark
+        view.replaceTheme(.dark)
         let layer = try XCTUnwrap(imageLayers(view).first)
         XCTAssertTrue(try XCTUnwrap(layer.contents) as AnyObject === FakeImageSource.image("peer:1"), "no blank frame while the source reloads")
         source.loads.last!.update(FakeImageSource.image("peer:dark"), false)
@@ -237,7 +238,7 @@ final class ImageSourceTests: XCTestCase {
         var theme = LoomTheme.light
         let icon = FakeImageSource.image("icon")
         theme.images = { $0 == "icon.x" ? icon : nil }
-        let view = LoomView(document: try LoomCompiler.compile("VStack { Image(\"icon.x\").id(\"photo\") }"), theme: theme, frame: NSRect(x: 0, y: 0, width: 200, height: 200), images: source)
+        let view = LoomPlatformView.openPage(document: try LoomCompiler.compile("VStack { Image(\"icon.x\").id(\"photo\") }"), context: .init(theme: theme, localize: { $0 }), frame: NSRect(x: 0, y: 0, width: 200, height: 200), images: source)
         view.updateNow()
         XCTAssertTrue(source.loads.isEmpty)
         XCTAssertTrue(try XCTUnwrap(imageLayers(view).first?.contents) as AnyObject === icon)
@@ -250,12 +251,12 @@ final class ImageSourceTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(imageLayers(view).first?.contents) as AnyObject === FakeImageSource.image("peer:1"))
     }
 
-    func pumpIdle(_ view: LoomView) {
+    func pumpIdle(_ view: any LoomPageView) {
         for _ in 0..<20 { RunLoop.main.run(mode: .default, before: Date().addingTimeInterval(0.002)) }
     }
 
     private typealias PaintedRow = (row: Element, layers: [CALayer], images: [CALayer])
-    private func paintedRows(_ view: LoomView) -> [PaintedRow] {
+    private func paintedRows(_ view: any LoomPageView) -> [PaintedRow] {
         view.elements(where: { $0.style.id.hasPrefix("row") }).compactMap { row in
             let layers = view.attachmentLayers(id: row.style.id)
             guard !layers.isEmpty else { return nil }
@@ -323,7 +324,7 @@ final class ImageSourceTests: XCTestCase {
         }
     }
 
-    func census(_ view: LoomView) -> (rows: Int, flats: Int, images: Int, attachedImages: Int) {
+    func census(_ view: any LoomPageView) -> (rows: Int, flats: Int, images: Int, attachedImages: Int) {
         let rows = paintedRows(view)
         let images = rows.flatMap(\.images)
         let complete = rows.filter { group in
@@ -337,10 +338,10 @@ final class ImageSourceTests: XCTestCase {
         let source = FakeImageSource()
         let view = try make(uiFixture("image-list"), source, height: 600)
         pumpIdle(view)
-        let scroll = view.firstScroll()!
         for step in [900.0, -900] {
             for _ in 0..<40 {
-                view.scroll(scroll, by: CGFloat(step))
+                view.scrollPage(to: try XCTUnwrap(view.pageScroll).scrollOffset.y + CGFloat(step), animated: false)
+                view.updateNow()
                 pumpIdle(view)
                 let c = census(view)
                 XCTAssertEqual(source.live, c.rows, "a request lives exactly as long as its row")
@@ -366,7 +367,7 @@ final class TrustedFirstRenderTests: XCTestCase {
         var context = LoomUIContext(theme: .light, localize: { $0 })
         context.libraries = libraries
         let images = FakeImageSource()
-        let view = LoomView(document: document, context: context, frame: NSRect(x: 0, y: 0, width: 300, height: 300), images: images, trust: .app)
+        let view = LoomPlatformView.openPage(document: document, context: context, frame: NSRect(x: 0, y: 0, width: 300, height: 300), images: images, trust: .app)
         var names: [String] = []
         func visit(_ e: Element) { if e.kind == .image { names.append(e.style.image) }; e.children.forEach(visit) }
         visit(view.runtime.root)
@@ -401,15 +402,14 @@ final class ScrollMarksTests: XCTestCase {
                     "text": n == 28 || n == 30 ? short : n == 29 && (args[1].asInt ?? 1) == 1 ? long : .list([.record(["text": .string(text), "size": .int(13), "color": .string("text")])])])
             }
             var rows = (0..<24).map { Value.record(["k": .int($0), "h": .int(70), "r": .int(1)]) }
-            let view = LoomView(document: document, context: context, initialState: ["rows": .list(rows)], frame: CGRect(x: 0, y: 0, width: 480, height: 420), trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: registry)
+            let view = LoomPlatformView.openPage(document: document, context: context, initialState: ["rows": .list(rows)], frame: CGRect(x: 0, y: 0, width: 480, height: 420), trust: .app, hostTextRegistry: registry, startsSources: false, rendersInitially: false)
             view.configureTable(from: document)
             let window = makeTestWindow(showing: view)
             defer { closeTestWindow(window, detach: true) }
             window.orderFrontRegardless()
             view.updateNow()
-            let page = try XCTUnwrap(view.rustPage), scroll = try XCTUnwrap(view.firstScroll()), motion = LoomRowMotion(policy: policy)
+            let page = try XCTUnwrap(view as? LoomMacPageView), motion = LoomRowMotion(policy: policy)
             var now = Date().timeIntervalSince1970
-            page.clock = { now }
             for n in 24...31 {
                 let id = "body\(n)"
                 func body() -> CALayer? {
@@ -431,9 +431,9 @@ final class ScrollMarksTests: XCTestCase {
                 motion.begin(view: view, rows: { [:] })
                 rows.append(.record(["k": .int(n), "h": .int(70), "r": .int(1), "ins": .int(n < 30 ? 1 : 0)]))
                 view.setAndUpdate("rows", .list(rows))
-                page.flushPendingSync()
-                view.scroll(scroll, toOffset: CGFloat(rows.count * 70 - 420), animated: false)
-                page.flushPendingSync()
+                view.updateNow()
+                view.scrollPage(to: CGFloat(rows.count * 70 - 420), animated: false)
+                view.updateNow()
                 let row = try XCTUnwrap(view.rowTarget([.string("motionRow"), .string("m\(n)"), .null]))
                 motion.end(LoomRowMotionPlan(slides: true, enterOffset: [n: 70]), view: view, rows: { [n: row] })
                 let moving = try XCTUnwrap(body())
@@ -447,20 +447,20 @@ final class ScrollMarksTests: XCTestCase {
                 for frame in 0...15 {
                     RunLoop.main.run(until: Date(timeIntervalSinceNow: max(0, start + Double(frame) / 60 - CACurrentMediaTime())))
                     now += 1.0 / 60
-                    page.sync(.motion)
-                    page.flushPendingSync()
+                    _ = page.display.advance(to: now)
+                    view.updateNow()
                     if frame == 6 && (n == 26 || n == 27 || n == 29) {
                         rows[n] = .record(["k": .int(n), "h": .int(70), "r": .int(2)])
                         view.setAndUpdate("rows", .list(rows))
-                        page.flushPendingSync()
+                        view.updateNow()
                         XCTAssertLessThan(try XCTUnwrap(view.attachmentLayer(id: id)).bounds.width, width)
                     }
                     try assertInk(frame, fadingTo: Double(frame + 1) / 60 < slide.duration ? fadeTarget : nil)
                 }
-                view.scroll(scroll, toOffset: 0, animated: false)
-                page.flushPendingSync()
-                view.scroll(scroll, toOffset: CGFloat(rows.count * 70 - 420), animated: false)
-                page.flushPendingSync()
+                view.scrollPage(to: 0, animated: false)
+                view.updateNow()
+                view.scrollPage(to: CGFloat(rows.count * 70 - 420), animated: false)
+                view.updateNow()
                 try assertInk(16)
             }
         }
@@ -470,9 +470,6 @@ final class ScrollMarksTests: XCTestCase {
     func testStableChatHistoryRows() throws { try check("ChatUI", "chat.history.list.drawn", prefix: "m") }
 
     private func check(_ package: String, _ screen: String, prefix: String) throws {
-        let saved = LoomRustPage.isOn
-        LoomRustPage.isOn = true
-        defer { LoomRustPage.isOn = saved }
         let file = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("../../../\(package)/Sources/\(package)/Loom/\(screen).loomb").standardizedFileURL
         let document = try Document(data: LoomScreenBuild.binary(at: file, profile: .telegram), limits: .bundled)
@@ -503,24 +500,25 @@ final class ScrollMarksTests: XCTestCase {
                             "parts": .list([.record(["s": .list([.record(["text": .string("Message \(args.first?.asInt ?? -1)"), "size": .int(13), "color": .string("accent")])]), "x": .int(30), "y": .int(16)])])])
                     }
                 }
-                let view = LoomView(document: document, context: context, initialState: ["rows": history ? .list(rows) : list],
+                let view = LoomPlatformView.openPage(document: document, context: context, initialState: ["rows": history ? .list(rows) : list],
                                     frame: CGRect(x: 0, y: 0, width: 380, height: 540), images: FakeImageSource(), trust: .app, startsSources: false, rendersInitially: false)
                 let window = makeTestWindow(showing: view)
                 defer { closeTestWindow(window, detach: true) }
                 window.orderFrontRegardless()
-                view.setDeveloperRasterScale(scale)
+                _ = try XCTUnwrap(view as? LoomMacPageView).prepareScale(.init(percent: 100, backing: scale))
                 view.updateNow()
-                XCTAssertEqual(view.themeScale, scale)
+                XCTAssertEqual(try XCTUnwrap(view as? LoomMacPageView).text.scale, scale)
                 try scroll(view, ids: rows.indices.map { prefix + String($0) }, history: history)
             }
         }
     }
 
-    private func scroll(_ view: LoomView, ids: [String], history: Bool) throws {
-        let page = try XCTUnwrap(view.rustPage), scroll = try XCTUnwrap(view.firstScroll()), motion = view.layerScrollMotion
-        if history { view.scroll(scroll, toOffset: 0, animated: false) }
+    private func scroll(_ view: any LoomPageView, ids: [String], history: Bool) throws {
+        let page = try XCTUnwrap(view as? LoomMacPageView)
+        var offset: CGFloat { view.pageScroll?.scrollOffset.y ?? .nan }
+        if history { view.scrollPage(to: 0, animated: false) }
         func commit() {
-            page.flushPendingSync()
+            view.updateNow()
             view.layer?.sublayers?.forEach { $0.layoutIfNeeded() }
             LoomShaders.refresh()
             CATransaction.flush()
@@ -528,7 +526,7 @@ final class ScrollMarksTests: XCTestCase {
         commit()
         if !history {
             for mark in ["folder-drag-mark-timer-c0", "community-c1", "folder-drag-mark-online-c2", "avatar-c3", "avatar-c4", "badges-c5"] {
-                XCTAssertFalse(page.layers(id: mark).isEmpty, mark)
+                XCTAssertFalse(view.attachmentLayers(id: mark).isEmpty, mark)
             }
         }
         LoomRedrawMarks.show(true)
@@ -537,10 +535,10 @@ final class ScrollMarksTests: XCTestCase {
         var previous = [String: [Sample]]()
         func sample() {
             commit()
-            XCTAssertTrue(page.isLive)
+            XCTAssertNotNil(view.runtime.handle)
             var next = [String: [Sample]]()
             for (i, id) in ids.enumerated() {
-                let top = CGFloat(70 * i) - scroll.scrollPosition
+                let top = CGFloat(70 * i) - offset
                 guard top < view.bounds.height, top + 70 > 0 else { continue }
                 let samples: [Sample] = paintLayers(view, id, includingMasks: true).map { ($0, LayerLook($0), $0.shadowPath) }
                 XCTAssertFalse(samples.isEmpty, id)
@@ -548,7 +546,7 @@ final class ScrollMarksTests: XCTestCase {
                 guard let old = previous[id] else { continue }
                 XCTAssertEqual(samples.count, old.count, id)
                 for (a, b) in zip(old, samples) {
-                    func label() -> String { "\(id) \(b.layer) at \(scroll.scrollPosition)" }
+                    func label() -> String { "\(id) \(b.layer) at \(offset)" }
                     XCTAssertIdentical(a.layer, b.layer, label())
                     XCTAssertIdentical(a.shadow, b.shadow, label())
                     XCTAssertIdentical(a.look.path, b.look.path, label())
@@ -563,39 +561,32 @@ final class ScrollMarksTests: XCTestCase {
         }
         sample()
         for y: CGFloat in [1, 1.5, 8.8, 48.8, -24.5, 0] {
-            if y <= 0 {
-                scroll.elasticOffsets = true
-                scroll.settleScroll(at: y)
-                view.applyScroll(scroll)
-            } else {
-                view.scroll(scroll, toOffset: y, animated: false)
-            }
-            XCTAssertEqual(scroll.scrollPosition, y, accuracy: 0.001)
+            view.scrollPage(to: y, animated: false)
+            view.updateNow()
+            XCTAssertEqual(offset, y, accuracy: 0.001)
             sample()
         }
-        var now = CACurrentMediaTime()
-        motion.now = { now }
-        defer { view.releaseHeldPositionForNavigation(scroll) }
+        var now = Date().timeIntervalSince1970
+        defer { view.stopScroll(in: "") }
         for phase in [128, 1] + Array(repeating: 2, count: 9) + [4] as [Int64] {
             let dy: Int32 = phase == 1 || phase == 2 ? -26 : 0
             let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: dy, wheel2: 0, wheel3: 0))
             event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
-            event.timestamp = CGEventTimestamp(now * 1e9)
-            if phase == 4 {
-                scroll.settleScroll(at: 0)
-                view.applyScroll(scroll)
-            }
-            _ = motion.wheel(try XCTUnwrap(NSEvent(cgEvent: event)), at: CGPoint(x: 100, y: 100), scrolling: scroll)
-            motion.tick(0.01)
+            event.timestamp = CGEventTimestamp((ProcessInfo.processInfo.systemUptime + now - Date().timeIntervalSince1970) * 1e9)
+            if phase == 4 { view.scrollPage(to: 0, animated: false) }
+            let wheel = try XCTUnwrap(NSEvent(cgEvent: event))
+            let p = CGPoint(x: 100, y: 100)
+            _ = page.pointer(3, at: p, window: view.convert(p, to: nil), flags: 0, [.double(0), .double(wheel.scrollingDeltaY), .int(Int(phase)), .int(0), .bool(true), .int(0), .bool(false), .double(0), .double(Double(dy)), .int(1), .double(wheel.timestamp)])
+            _ = page.display.advance(to: now)
             now += 0.01
         }
-        XCTAssertTrue(view.isGliding(scroll))
+        XCTAssertEqual(view.shownScroll(in: "")?.glides, true)
         for _ in 1...30 {
             now += 1.0 / 120
-            motion.tick(0)
-            XCTAssertTrue(view.isGliding(scroll))
+            _ = page.display.advance(to: now)
+            XCTAssertEqual(view.shownScroll(in: "")?.glides, true)
             sample()
         }
-        XCTAssertGreaterThan(scroll.scrollPosition, 300)
+        XCTAssertGreaterThan(offset, 300)
     }
 }

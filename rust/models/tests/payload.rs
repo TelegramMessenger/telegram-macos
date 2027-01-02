@@ -206,3 +206,41 @@ fn twenty_thousand_damaged_payloads_are_refused_or_shown() {
     }
     assert!(accepted > 0);
 }
+
+#[test]
+fn preview_refuses_empty_mesh_lists_and_partial_vertices() {
+    let header = [0x334d_4754u32, 1, 0, 0, 0].map(u32::to_le_bytes);
+    assert_eq!(decode(header.as_flattened(), Limits::STANDARD).err(), Some(Error::Empty));
+    for positions in [&[1f32, 2., 3., -4., 5., -6., 100., 200.][..], &[1., 2.]] {
+        let mut data = header.as_flattened().to_vec();
+        data[16] = 1;
+        data.extend([(positions.len() / 3) as u32, 1, 0, u32::MAX].map(u32::to_le_bytes).as_flattened());
+        data.extend(positions.iter().flat_map(|value| value.to_le_bytes()));
+        data.extend([0; 12]);
+        assert!(decode(&data, Limits::STANDARD).is_err(), "{positions:?}");
+    }
+}
+
+#[test]
+fn preview_plugin_imports_both_robot_containers_with_six_clips() {
+    let import = |binary| loom_gltf::encoded_payload(&loom_gltf::robot(binary), Limits::PLUGIN.into(), None).unwrap();
+    let bytes = import(true);
+    assert_eq!(bytes, import(false));
+    assert_eq!(&bytes[20..24], &[19, 0, 0, 0]);
+    assert_eq!(decode(&bytes, Limits::PLUGIN).unwrap().summary().clips, 6);
+}
+
+#[test]
+fn preview_gltf_refusals_distinguish_damage_from_limits() {
+    use loom_gltf::{Error, encoded_payload, robot};
+
+    let plugin = Limits::PLUGIN.into();
+    assert_eq!(encoded_payload(b"nope", plugin, None), Err(Error::NotGltf));
+    let tight = Limits { joints: 4, ..Limits::PLUGIN };
+    let mut glb = robot(true);
+    assert!(matches!(encoded_payload(&glb, tight.into(), None), Err(Error::LimitExceeded(_))));
+    glb[8] = glb[8].wrapping_add(1);
+    assert!(matches!(encoded_payload(&glb, plugin, None), Err(Error::Malformed(_))));
+    let excess = vec![0x20; Limits::UNTRUSTED.file_bytes + 1];
+    assert!(matches!(encoded_payload(&excess, Limits::UNTRUSTED.into(), None), Err(Error::LimitExceeded(_))));
+}

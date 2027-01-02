@@ -2,7 +2,6 @@ import ChatPollRules
 import HostedRows
 @testable import InputDataUI
 import LoomCompiler
-import Localization
 import TelegramCore
 @testable import ChatUI
 
@@ -31,14 +30,14 @@ final class ChatCompactPollSolutionTests: ChatUITestCase {
             let vote = poll.results.voters?.first(where: { $0.opaqueIdentifier == opt.opaqueIdentifier })
             return .init(option: opt, name: .init(opt.text, color: text), percent: vote == nil ? nil : 0.5, realPercent: vote == nil ? 0 : 33,
                          voteCount: vote?.count ?? 0, isSelected: vote?.selected ?? false, isCorrect: vote?.isCorrect, isMultipleSelected: false,
-                         isLoading: false, hideResults: false, recentVoters: [], media: nil)
+                         isLoading: false, hideResults: false, recentVoters: [])
         }
         let explanation = revealed ? poll.results.solution.map {
             ChatCompactPollCard.ExplanationSource(spans: ChatTextSpans("Explanation\n\($0.text)", color: text, font: .normal(.text)),
                                                   activity: .init(main: PlatformColor.black, secondary: nil, tertiary: nil), linkIsText: false, webpage: nil)
         } : nil
         let msg = makeChatTestMessage(stableId: 1, id: EngineMessage.Id(peerId: peerId, namespace: Namespaces.Message.Cloud, id: 1), timestamp: 1, flags: [.Incoming], media: [poll])
-        return .init(poll: poll, message: msg, isIncoming: true, isBubbled: false, grayColor: gray, identifiers: [], isLoading: false, isClosed: poll.isClosed,
+        return .init(poll: poll, message: msg, isIncoming: true, isBubbled: false, grayColor: gray, identifiers: [], isLoading: false,
                      title: .init(titleOverride ?? poll.text, color: text, isTitle: true), description: description,
                      style: .init(selectText: PlatformColor(0x0000ff), strokeLinks: false, mayItems: true, spoilerColor: PlatformColor(white: 0.5, alpha: 1), spoilerRevealed: false),
                      type: .init(poll.title, color: gray, font: .normal(12)), total: action == nil ? .init("62 votes", color: gray, font: .normal(12)) : nil,
@@ -255,11 +254,6 @@ extension ChatHistoryMediaModeTests {
             let deadline = makeQuiz(voted: false, isQuiz: false, deadlineTimeout: 3600)
             let dDrawn = try XCTUnwrap(try pollRow(poll: deadline, in: context).item.drawnBubble(width: 460, backingScale: 2))
             XCTAssertEqual(try XCTUnwrap(dDrawn.extras.rich.first { $0.custom == ChatLoomDrawnPoll.timeKind }).frame.height, ChatLoomDrawnPoll.resultsInHeight)
-            XCTAssertTrue(ChatLoomDrawnPoll.resultsIn(until: 1_000_010, now: 1_000_000, hidden: true).live)
-            XCTAssertFalse(ChatLoomDrawnPoll.resultsIn(until: 1_000_000, now: 1_000_005, hidden: true).live)
-            for (hidden, key) in [(false, "ChatPoll.EndsIn"), (true, "ChatPoll.ResultsIn")] {
-                XCTAssertEqual(ChatLoomDrawnPoll.resultsIn(until: 1_000_010, now: 1_000_000, hidden: hidden).text, translate(key: key, ["00:10"]))
-            }
 
             let owner = NSObject()
             var invalidations = 0

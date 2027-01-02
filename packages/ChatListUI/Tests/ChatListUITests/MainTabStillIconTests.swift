@@ -34,8 +34,8 @@ private final class AnyAnimation: LocalBundleRemoteSource {
 }
 
 final class MainTabStillIconTests: ChatListTestCase {
-    private var view: LoomView?
-    private var element: Element?
+    private var view: (any LoomPageView)?
+    private var element: LoomMediaSlot?
 
     override func setUp() {
         super.setUp()
@@ -48,8 +48,9 @@ final class MainTabStillIconTests: ChatListTestCase {
         super.tearDown()
     }
 
-    private func host(_ icon: MainTabLottieLayer) throws {
-        let view = LoomView(
+    private func host(_ sticker: LocalAnimatedSticker = .tab_chats) throws -> MainTabLottieLayer {
+        let icon = MainTabLottieLayer(sticker: sticker)
+        let view = LoomPlatformView.openPage(
             document: try LoomCompiler.compile("""
             state selected = false
             Media("tab").color(selected ? "accent" : "text").frame(width: 48, height: 48)
@@ -63,6 +64,7 @@ final class MainTabStillIconTests: ChatListTestCase {
             trust: .app)
         view.updateNow()
         self.view = view
+        return icon
     }
 
     private func picture(_ icon: MainTabLottieLayer) -> LoomPixelImage? { icon.layer.contents as! LoomPixelImage? }
@@ -77,8 +79,7 @@ final class MainTabStillIconTests: ChatListTestCase {
 
     func testEveryTabKeepsAnIconWhileItsAnimationCannotBeDrawn() throws {
         for sticker in [LocalAnimatedSticker.tab_contacts, .tab_calls, .tab_chats, .tab_news, .tab_settings] {
-            let icon = MainTabLottieLayer(sticker: sticker)
-            try host(icon)
+            let icon = try host(sticker)
             XCTAssertNil(picture(icon))
             run(5) { icon.isStill }
             XCTAssertNotNil(picture(icon), sticker.rawValue)
@@ -86,8 +87,7 @@ final class MainTabStillIconTests: ChatListTestCase {
     }
 
     func testTheStillIconTakesTheColorOfTheSelectedTabAtOnce() throws {
-        let icon = MainTabLottieLayer(sticker: .tab_chats)
-        try host(icon)
+        let icon = try host()
         run(5) { icon.isStill }
         let before = try XCTUnwrap(picture(icon))
         view?.runtime.set("selected", .bool(true))
@@ -98,8 +98,7 @@ final class MainTabStillIconTests: ChatListTestCase {
     func testTheIconIsDrawnAgainForAnotherScale() throws {
         makeLottieRenderer = { _, _, _ in OneFrame() }
         LocalBundleResources.install(AnyAnimation())
-        let icon = MainTabLottieLayer(sticker: .tab_chats)
-        try host(icon)
+        let icon = try host()
         view = nil
         for scale in [1, 2, 1] {
             icon.arrange(try XCTUnwrap(element), size: CGSize(width: 48, height: 48), scale: CGFloat(scale), theme: .light)
@@ -111,8 +110,7 @@ final class MainTabStillIconTests: ChatListTestCase {
     func testTheAnimationIsShownWithoutTheStillIcon() throws {
         makeLottieRenderer = { _, _, _ in OneFrame() }
         LocalBundleResources.install(AnyAnimation())
-        let icon = MainTabLottieLayer(sticker: .tab_chats)
-        try host(icon)
+        let icon = try host()
         run(5) { self.picture(icon) != nil }
         XCTAssertFalse(icon.isStill)
         let drawn = try XCTUnwrap(picture(icon))

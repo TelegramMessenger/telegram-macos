@@ -2,9 +2,7 @@
 import AppKit
 import PlatformMac
 #endif
-import LoomCompiler
-import LoomCompilerXPC
-import LoomApp
+import LoomCore
 @testable import LoomPlugins
 @_spi(LoomTools) import LoomUI
 import XCTest
@@ -220,6 +218,9 @@ final class SettingsListTests: StudioTestCase {
     override var requiresTrustedInstall: Bool { true }
 
     func testApplyListAndMadeByAssistantSettingsWithUndo() throws {
+        let profile = LoomHostProfile.current
+        LoomHostProfile.current = LoomAgentDocs.hostProfile()
+        defer { LoomHostProfile.current = profile }
         let id = "assistant.notes"
         ok(agent.perform("addon_new", ["kind": "side_panel", "name": "Notes", "id": id]))
         let manifest = Sources.manifest(id, "Notes", permissions: [("messages.read", "Show messages.")], extensions: [
@@ -240,21 +241,20 @@ final class SettingsListTests: StudioTestCase {
         let interface = LoomPluginInterface(runtime: runtime, parent: parent, placementFile: root.appendingPathComponent("panels.json"), theme: { .light },
                                             compile: LoomPluginPackage.compileInProcess, localize: { ["Plugins.Title": "Plugins", "Plugins.ExtensionPoints": "Appears in %@", "Plugins.Point.sidePanel": "the chat sidebar", "Plugins.Point.messageMenu": "the message menu"][$0] ?? $0 }, dock: { _, _ in false })
         defer { interface.dismiss() }
-        let studio = self.studio!
-        interface.origin = { studio.origin(of: $0) }
-        interface.undo = { studio.undo($0) }
-        interface.show()
-        let view = try XCTUnwrap(NSApp.windows.first { $0.title == "Plugins" }?.contentView as? LoomView)
-        let plugins = view.runtime.value(of: "plugins")?.asList ?? []
+        interface.origin = studio.origin(of:)
+        interface.undo = { [studio] in studio?.undo($0) }
+        let settings = LoomPluginInterface.view("plugin.settings", theme: .light, state: interface.settingsState())
+        let plugins = settings.runtime.value(of: "plugins")?.asList ?? []
         let row = try XCTUnwrap(plugins.compactMap { if case let .record(r) = $0 { return r }; return nil }.first { $0["id"]?.asString == id })
         XCTAssertEqual(row["origin"]?.asString, "Made by Dictator · Take notes")
         XCTAssertEqual(row["undoable"], .bool(true))
-        view.onEmit?("details", [.string(id)])
-        view.updateNow()
+        interface.handleSettingsAction("details", args: [.string(id)])
+        let view = LoomPluginInterface.view("plugin.details", theme: .light, state: interface.settingsState())
+        view.onEmit = { interface.handleSettingsAction($0, args: $1) }
         let detailsTree = view.agentTree(limit: 400)
         XCTAssertTrue(detailsTree.contains { $0["text"] as? String == "Made by Dictator · Take notes" })
         XCTAssertTrue(detailsTree.contains { $0["id"] as? String == "undo:\(id)" })
-        view.onEmit?("undo", [.string(id)])
+        XCTAssertTrue(view.automationTap("undo:\(id)"))
         XCTAssertNil(registry.record(id))
         XCTAssertEqual(user.confirmations.last, "Remove Notes?")
         XCTAssertTrue(studio.ledger.items.allSatisfy(\.removed))

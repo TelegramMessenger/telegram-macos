@@ -1,0 +1,108 @@
+{
+  "height": 800,
+  "libraries": {
+    "business.links": {
+      "value": []
+    },
+    "account.me": {
+      "value": {
+        "id": "1",
+        "kind": "user",
+        "title": "Loom Shop",
+        "avatar": "peer:1",
+        "phone": "15551234567",
+        "username": "loomshop"
+      }
+    },
+    "account.config": {
+      "value": null
+    }
+  },
+  "scenarios": {
+    "lateRefusal": {"libraries": {"business.createLink": {"error": "failed", "delayMs": 31000}}},
+    "silent": {"libraries": {"business.createLink": {"value": null, "delayMs": 3600000}}},
+    "late": {"libraries": {"business.createLink": {"value": "https://t.me/m/late", "delayMs": 31000}}},
+    "answered": {"libraries": {"business.createLink": {"value": "https://t.me/m/ready", "delayMs": 100}}},
+    "refused": {"libraries": {"business.createLink": {"sequence": [{"error": "failed", "delayMs": 100}, {"value": null, "delayMs": 3600000}]}}},
+    "phoneOnly": {
+      "libraries": {
+        "business.links": {
+          "value": []
+        },
+        "account.me": {
+          "value": {
+            "id": "1",
+            "kind": "user",
+            "title": "Loom Shop",
+            "avatar": "peer:1",
+            "phone": "15551234567",
+            "username": ""
+          }
+        },
+        "account.config": {
+          "value": null
+        }
+      }
+    },
+    "creating": {
+      "state": {
+        "creating": true
+      }
+    },
+    "noPhone": {
+      "libraries": {
+        "business.links": {
+          "value": []
+        },
+        "account.me": {
+          "value": {
+            "id": "1",
+            "kind": "user",
+            "title": "Loom Shop",
+            "avatar": "peer:1",
+            "phone": "",
+            "username": ""
+          }
+        },
+        "account.config": {
+          "value": null
+        }
+      }
+    },
+    "links": {
+      "libraries": {
+        "business.links": {
+          "value": [
+            {
+              "link": "https://t.me/m/abc",
+              "name": "Orders",
+              "clicks": 12,
+              "text": "I want to order",
+              "entities": []
+            },
+            {
+              "link": "https://t.me/m/def",
+              "name": "",
+              "clicks": 0,
+              "text": "",
+              "entities": []
+            }
+          ]
+        },
+        "account.me": {
+          "value": {
+            "id": "1",
+            "kind": "user",
+            "title": "Loom Shop",
+            "avatar": "peer:1",
+            "phone": "15551234567",
+            "username": "loomshop"
+          }
+        },
+        "account.config": {
+          "value": null
+        }
+      }
+    }
+  }
+}

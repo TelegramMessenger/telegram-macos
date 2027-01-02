@@ -7,7 +7,7 @@ import LoomUI
 import InputDataUI
 
 extension LoomScreenArguments {
-    var diamondScene: (any LoomMediaSlot) -> PremiumScene? {
+    var diamondScene: (LoomMediaSlot) -> PremiumScene? {
         let environment = environment
         weak var account = account
         return { element in
@@ -27,7 +27,7 @@ let walletDrawsDiamond: Bool = {
 
 @available(macOS 10.15, *)
 final class WalletAmountHeroLoom {
-    private let scene: (any LoomMediaSlot) -> PremiumScene?
+    private let scene: (LoomMediaSlot) -> PremiumScene?
     private weak var diamond: PremiumScene?
     private weak var recorded: WalletAmountDiamondControl?
     private var diamondId: String?
@@ -54,19 +54,19 @@ final class WalletAmountHeroLoom {
 
     func layers(_ libraries: LoomLibraries) -> LoomHostedLayerFactory {
         libraries.bind.app.diamondTap { [self] _, _ in replay() }
-        return { element in element.style.image.hasPrefix("walletStakingOk:") ? WalletLottieLayer() : nil }
+        return { element in element.image.hasPrefix("walletStakingOk:") ? WalletLottieLayer() : nil }
     }
 
     var media: LoomNativeControlFactory {
         return { [self] element, _ in
             guard walletDrawsDiamond else {
-                guard element.style.image == "walletAmount.diamond" || element.style.image.hasPrefix("walletDiamond:") else { return nil }
+                guard element.image == "walletAmount.diamond" || element.image.hasPrefix("walletDiamond:") else { return nil }
                 let control = WalletAmountDiamondControl()
                 recorded = control
                 return control
             }
-            guard element.style.image == "walletAmount.diamond", let control = scene(element) else { return nil }
-            diamondId = element.style.id
+            guard element.image == "walletAmount.diamond", let control = scene(element) else { return nil }
+            diamondId = element.id
             control.onEvent = { [weak self] in if $0 == "held" { self?.onHold() } }
             diamond = control
             return control

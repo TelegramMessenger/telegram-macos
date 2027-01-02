@@ -288,10 +288,8 @@ final class NewsRowImages: LoomLayeredImageSource {
             if file.videoCover == nil, file.isVideo, !file.previewRepresentations.isEmpty {
                 route = "poster"
                 signal = photo(.message(message: spec.reference, media: Self.poster(file)))
-            } else if sharp {
-                signal = chatMessageVideo(account: spec.account, fileReference: reference, scale: scale, autoFetchFullSize: true)
             } else {
-                signal = mediaGridMessageVideo(account: spec.account, fileReference: reference, scale: scale)
+                signal = chatMessageVideo(account: spec.account, fileReference: reference, scale: scale, autoFetchFullSize: true)
             }
             if file.videoCover == nil, file.previewRepresentations.isEmpty, let size = file.size, size > 0 {
                 route = "frame+fetch"
@@ -489,7 +487,7 @@ final class NewsRowImages: LoomLayeredImageSource {
         if case let .image(image) = spec.media {
             signal = mediaGridMessagePhoto(account: spec.account, imageReference: .message(message: spec.reference, media: image), scale: 1, autoFetchFullSize: false, drawsPlaceholder: false)
         } else if case let .file(file) = spec.media {
-            signal = mediaGridMessageVideo(account: spec.account, fileReference: .message(message: spec.reference, media: file), scale: 1, autoFetchFullSize: false)
+            signal = chatMessageVideo(account: spec.account, fileReference: .message(message: spec.reference, media: file), scale: 1, autoFetchFullSize: false)
                 |> filter { $0.data.fullSizeData != nil || $0.data.thumbnailData != nil }
         } else {
             return LoomImageRequest(cancel: forget)

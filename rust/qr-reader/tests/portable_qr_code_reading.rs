@@ -519,11 +519,51 @@ fn reads_codes_that_name_their_character_set() {
     }
 }
 
+#[test]
+fn reads_codes_that_name_little_endian_utf16() {
+    let bytes: &[u8] = &[0x1F, 0x04, 0x40, 0x04, 0x38, 0x04, 0x32, 0x04, 0x35, 0x04, 0x42, 0x04, 0x3D, 0xD8, 0x00, 0xDE];
+    assert_eq!(drawn(&[Part::Bits(0x721, 12), Part::Bytes(bytes)]), ["Привет😀"]);
+    let marked = [&[0xFF, 0xFE][..], &bytes[..2]].concat();
+    assert_eq!(drawn(&[Part::Bits(0x721, 12), Part::Bytes(&marked)]), ["П"]);
+    for broken in [&[0x1F, 0x04, 0x40][..], &[0x3D, 0xD8][..]] {
+        assert!(drawn(&[Part::Bits(0x721, 12), Part::Bytes(broken)]).is_empty());
+    }
+}
+
+#[test]
+fn reads_utf32_in_both_byte_orders_and_refuses_broken_scalars() {
+    for (eci, little) in [(0x722, false), (0x723, true)] {
+        let bytes = |n: u32| if little { n.to_le_bytes() } else { n.to_be_bytes() };
+        let read = |data: &[u8]| drawn(&[Part::Bits(eci, 12), Part::Bytes(data)]);
+        let text = "東京😀".chars().flat_map(|c| bytes(c as u32)).collect::<Vec<_>>();
+        assert_eq!(read(&text), ["東京😀"]);
+        assert_eq!(read(&[bytes(0xfeff), bytes(0x10ffff)].concat()), ["\u{10ffff}"]);
+        assert_eq!(read(&[bytes(0xd7ff), bytes(0xe000)].concat()), ["\u{d7ff}\u{e000}"]);
+        for invalid in [0xd800, 0xdfff, 0x110000] {
+            assert!(read(&[bytes(65), bytes(invalid)].concat()).is_empty());
+        }
+        for missing in 1..=3 {
+            assert!(read(&text[..text.len() - missing]).is_empty());
+        }
+    }
+}
+
 fn drawn(parts: &[Part<'_>]) -> Vec<String> {
     let drawing = Drawing::new(parts, &QrVersion::new(3).unwrap(), 0, 3);
     let mut painting = Painting::new(300, 300, 255.0);
     painting.add(&drawing, &Pose::new([150.0, 150.0], 6.0, 0.0, 0.0, 1000.0, false), 0.0, 255.0, 0.0, 0.0);
     texts(&painting, 0)
+}
+
+#[test]
+fn reads_codes_that_name_gbk_or_gb18030() {
+    let hello: &[u8] = &[0xC4, 0xE3, 0xBA, 0xC3, 0xCA, 0xC0, 0xBD, 0xE7];
+    let rare: &[u8] = &[0x81, 0x30, 0x81, 0x30, 0xC4, 0xE3];
+    for designator in [31, 32] {
+        assert_eq!(drawn(&[Part::Bits(0x700 | designator, 12), Part::Bytes(hello)]), ["你好世界"], "{designator}");
+    }
+    assert_eq!(drawn(&[Part::Bits(0x720, 12), Part::Bytes(rare)]), ["\u{80}你"]);
+    assert!(drawn(&[Part::Bits(0x71F, 12), Part::Bytes(&[0xC4])]).is_empty());
 }
 
 #[test]
@@ -565,11 +605,8 @@ fn reads_links_in_codes_that_name_a_rare_character_set() {
         let name = Part::Bits(0x700 | designator, 12);
         assert_eq!(drawn(&[name, Part::Bytes(link.as_bytes())]), [link], "{designator}");
     }
-    for designator in [0, 2, 5, 6, 12, 15, 16, 18] {
-        assert!(drawn(&[Part::Bits(0x700 | designator, 12), Part::Bytes(&[0xE1])]).is_empty(), "{designator}");
-    }
     assert_eq!(drawn(&[Part::Bits(0x780AA, 20), Part::Bytes(link.as_bytes())]), [link]);
-    for (name, length) in [(0x70E, 12), (0x71F, 12), (0x78383, 20)] {
+    for (name, length) in [(0x70E, 12), (0x722, 12), (0x78383, 20)] {
         assert!(drawn(&[Part::Bits(name, length), Part::Bytes(link.as_bytes())]).is_empty(), "{name}");
     }
 }
@@ -953,4 +990,24 @@ fn limits_and_malformed_inputs_never_panic() {
     assert!(QrPicture::thresholds(&[0; 10], 0, None).is_empty());
     assert_eq!(QrPicture::spread(&[1, 2, 3], 0, 1), vec![1, 2, 3]);
     assert_eq!(QrPicture::spread(&[1, 2, 3], 2, 1), vec![1, 2, 3]);
+}
+
+#[test]
+fn reads_more_latin_parts_of_iso_8859_and_code_page_437() {
+    // Designators 5, 6, 12, 15, 16, 18 and 0 or 2 were read as plain ASCII, so one accented letter made the code unreadable.
+    let cases: [(u32, &[u8], &str); 8] = [
+        (5, &[0xA1, 0xC6, 0xDE, 0xFE], "\u{126}\u{108}\u{15c}\u{15d}"),
+        (6, &[0xA1, 0xAA, 0xB1, 0xDE], "\u{104}\u{112}\u{105}\u{16a}"),
+        (12, &[0xA1, 0xA9, 0xD0, 0xF1], "\u{104}\u{110}\u{d0}\u{146}"),
+        (15, &[0xC0, 0xC8, 0xD9, 0xFE], "\u{104}\u{10c}\u{141}\u{17e}"),
+        (16, &[0xA1, 0xA6, 0xB4, 0xFE], "\u{1e02}\u{1e0a}\u{1e40}\u{177}"),
+        (18, &[0xA1, 0xA2, 0xC3, 0xDE], "\u{104}\u{105}\u{102}\u{21a}"),
+        (0, &[0x82, 0xA5, 0xE1], "\u{e9}\u{d1}\u{df}"),
+        (2, &[0x84, 0x94, 0x81], "\u{e4}\u{f6}\u{fc}"),
+    ];
+    for (designator, bytes, expected) in cases {
+        assert_eq!(drawn(&[Part::Bits(0x700 | designator, 12), Part::Bytes(bytes)]), [expected], "{designator}");
+    }
+    assert!(drawn(&[Part::Bits(0x705, 12), Part::Bytes(&[0xA5])]).is_empty());
+    assert_eq!(drawn(&[Part::Bits(0x706, 12), Part::Bytes(b"Riga 12")]), ["Riga 12"]);
 }

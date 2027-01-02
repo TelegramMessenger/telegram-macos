@@ -1,3 +1,15 @@
+test "listing, changing and relisting show their own title and action" {
+    set(changing: false)
+    handle("appear")
+    expect(titleKey == "StarGift.Nft.Controller.ListOnBlockchain" && button.title == "Star.Nft.Sell.Button.Sell")
+    set(changing: true)
+    handle("appear")
+    expect(titleKey == "StarGift.Nft.Controller.ChangePrice" && button.title == "FragmentGift.Price.SavePrice")
+    set(changing: nil)
+    handle("appear")
+    expect(titleKey == "FragmentGift.Price.ListOnFragment" && button.title == "Star.Nft.Sell.Button.Sell")
+}
+
 test "configured limits apply only when they are whole positive nanotons" {
     set(configMin: 2000000000, configMax: 50000000000)
     expect(priceLimits() == ["min": 2000000000, "max": 50000000000])
@@ -75,4 +87,10 @@ test "a refused price can be corrected and is then answered once" {
     handle("primary")
     handle("primary")
     expectCall("ui.done", args: [12500000000], count: 1)
+}
+
+test "a refused price moves the keyboard back to the field" {
+    set(amountText: "0")
+    handle("primary")
+    expectCall("ui.focus", args: ["price"], count: 1)
 }

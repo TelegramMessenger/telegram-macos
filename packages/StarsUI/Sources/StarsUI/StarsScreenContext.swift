@@ -1,4 +1,5 @@
 import ChatModeTypes
+import CurrencyFormat
 import Foundation; import PlatformServices
 import AppAnalytics
 import FeatureNavigation
@@ -118,7 +119,7 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomPageBackend {
         }()
     }
     func subscription(_ id: String, _ row: String, _ call: LoomCall) {
-        action { [self] in present(LoomScreens.modal("stars.subscription", context: context, state: ["subscriptionId": .string(id)]), call, row: row) }()
+        action { [self] in present(LoomScreens.modal("stars.subscription", context: context, state: ["subscriptionId": .string(id), "waiting": .bool(PendingPurchases.shared.run(.init(context.account, .slug("renew/\(id)")), receive: { (_: Never?) in }))]), call, row: row) }()
     }
     func openRecommendedApps(call: LoomCall) {
         action { [self] in present(LoomScreens.modal("stars.app_examples", context: context), call) }()
@@ -215,12 +216,18 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomPageBackend {
     func wallet(_ amount: Int64, _ call: LoomCall) {
         guard chooser != nil else { return }
         let window = call.window(in: context)
-        presentPassword(title: L.star.listScreenWithdrawToGramWallet, desc: L.star.listScreenWithdrawalPasswordDescription(fragmentGiftDisplayPrice(amount)), window: window) { [weak self, weak window] password in
-            (self?.withdraw(amount, password) ?? .fail(.generic)) |> afterNext { _ in
+        let price = formatTonAmountText(amount, maxDecimalPositions: nil) + " TON"
+        presentPassword(title: L.star.listScreenWithdrawToGramWallet, desc: L.star.listScreenWithdrawalPasswordDescription(price), window: window) { [weak self, weak window] password in
+            guard let self, active, let ledger, ledger.wallet, amount > 0,
+                  let balance = ledger.available, balance >= amount else { return .fail(tonWalletWithdrawalPasswordError(.generic)) }
+            let request = context.engine.payments.withdrawTonRevenueToWallet(password: password, amount: amount)
+            return PendingPurchases.shared.withdrawal(context.account.id.int64, amount: amount, request: request) |> afterNext { _ in
                 if let window { LoomAppUI.toast(L.star.listScreenWithdrawalConfirmationInfo, title: L.star.listScreenWithdrawalSubmitted, forceDark: true, for: window) }
             } |> ignoreValues |> `catch` { error -> Signal<Never, String> in
                 switch error {
-                case .unavailable: if let window { LoomAppUI.toast(L.star.listScreenFragmentWithdrawalAvailable, title: L.star.listScreenDirectWithdrawalUnavailable, forceDark: true, for: window) }
+                case .unavailable:
+                    ledger.wallet = false
+                    if let window { LoomAppUI.toast(L.star.listScreenFragmentWithdrawalAvailable, title: L.star.listScreenDirectWithdrawalUnavailable, forceDark: true, for: window) }
                 case .outcomeUnknown: if let window { LoomAppUI.toast(L.star.listScreenCheckTransactionHistory, title: L.star.listScreenWithdrawalStatusUnknown, forceDark: true, for: window) }
                 default: return .fail(tonWalletWithdrawalPasswordError(error))
                 }

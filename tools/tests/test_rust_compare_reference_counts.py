@@ -33,6 +33,12 @@ class ReferenceCountComparisonTests(unittest.TestCase):
                     reference_outputs[f"{revision}:{reference_path}"] = subprocess.check_output(
                         ["git", "show", f"{revision}:{reference_path}"], cwd=ROOT, text=True
                     )
+            elif crate == "video-message":
+                revision = "a2f3d936899250dec11c95b74662848cf4fd59e2"
+                reference_path = "packages/MediaRecorder/Sources/VideoMessageRules/VideoMessageMachine.swift"
+                reference_outputs[f"{revision}:{reference_path}"] = subprocess.check_output(
+                    ["git", "show", f"{revision}:{reference_path}"], cwd=ROOT, text=True
+                )
             calls = 0
 
             def source_text(file, *args, **kwargs):

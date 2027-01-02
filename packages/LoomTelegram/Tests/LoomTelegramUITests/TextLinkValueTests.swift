@@ -16,7 +16,7 @@ final class TextLinkValueTests: XCTestCase {
         let url: String
     }
 
-    private func makeView(_ source: String, linkValue: ((String) -> Any?)? = nil) throws -> (LoomView, NSWindow, Box) {
+    private func makeView(_ source: String, linkValue: ((String) -> Any?)? = nil) throws -> (any LoomPageView, NSWindow, Box) {
         let doc = try Document(data: LoomCompiler.compile(source, prelude: LoomPrelude.telegram).encoded())
         var context = LoomUIContext(theme: .light, localize: { $0 })
         let screen = LoomLibraries()
@@ -25,12 +25,12 @@ final class TextLinkValueTests: XCTestCase {
         let box = Box()
         context.copyAttributedText = { [weak box] in box?.copied.append($0); return true }
         context.textMenu = { [weak box] _, menu in box?.menus.append(menu) }
-        let view = LoomView(document: doc, context: context, frame: NSRect(x: 0, y: 0, width: 400, height: 200))
+        let view = LoomPlatformView.openPage(document: doc, context: context, frame: NSRect(x: 0, y: 0, width: 400, height: 200))
         let (_, window) = makeWindowedView(view)
         return (view, window, box)
     }
 
-    private func rightClick(_ view: LoomView, _ window: NSWindow, on needle: String) throws {
+    private func rightClick(_ view: any LoomPageView, _ window: NSWindow, on needle: String) throws {
         let e = try text(view, prefix: "")
         let box = try XCTUnwrap(view.textBox(e))
         let index = box.string.range(of: needle).location + 1
@@ -42,7 +42,7 @@ final class TextLinkValueTests: XCTestCase {
         view.rightMouseDown(with: event)
     }
 
-    private func copyAll(_ view: LoomView) throws {
+    private func copyAll(_ view: any LoomPageView) throws {
         let e = try text(view, prefix: "")
         view.setTextSelection(e, NSRange(location: 0, length: try XCTUnwrap(view.textBox(e)).string.length))
         view.copy(nil)

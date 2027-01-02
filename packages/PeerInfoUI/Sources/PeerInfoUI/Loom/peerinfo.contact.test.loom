@@ -248,3 +248,106 @@ test "the note's emoji button asks the page, which opens the picker at it" {
     handle("richEmoji", args: ["note", "note.emoji"])
     expectCall("ui.insertEmoji", args: ["note", "note.emoji", true], count: 1)
 }
+
+test "a save with no answer says so after 30 seconds and keeps Done off" {
+    set(first: "Noor", last: "Ali", note: "Example", entities: [], draft: nil)
+    handle("appear")
+    set(note: "Updated")
+    handle("primary")
+    advance(29999)
+    expectCall("ui.info", count: 0)
+    handle("cancel")
+    expectCall("ui.done", count: 0)
+    advance(1)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expect(saving)
+    handle("primary")
+    expectCall("app.contactSave", count: 1)
+}
+
+test "Cancel closes the window when a save has no answer" {
+    set(first: "Noor", last: "Ali", note: "Example", entities: [], draft: nil)
+    handle("appear")
+    set(note: "Updated")
+    handle("primary")
+    advance(30000)
+    handle("cancel")
+    expectCall("ui.done", count: 1)
+}
+
+test "a success after the limit closes the window and no second save was sent" {
+    set(first: "Noor", last: "Ali", note: "Example", entities: [], draft: nil)
+    handle("appear")
+    set(note: "Updated")
+    handle("primary")
+    advance(30000)
+    handle("primary")
+    handle("saved")
+    expectCall("ui.done", count: 1)
+    expectCall("app.contactSave", count: 1)
+}
+
+test "a failure after the limit gives Done back and the second save has its own limit" {
+    set(first: "Noor", last: "Ali", note: "Example", entities: [], draft: nil)
+    handle("appear")
+    set(note: "Updated")
+    handle("primary")
+    advance(30000)
+    handle("failed")
+    expectCall("ui.alert", count: 1)
+    expect(!saving && !slow)
+    handle("primary")
+    expectCall("app.contactSave", count: 2)
+    handle("cancel")
+    expectCall("ui.done", count: 0)
+    advance(30000)
+    expectCall("ui.info", count: 2)
+    handle("saved")
+    expectCall("ui.done", count: 1)
+}
+
+test "a failed second save after a late first failure is said" {
+    set(first: "Noor", last: "Ali", note: "Example", entities: [], draft: nil)
+    handle("appear")
+    set(note: "Updated")
+    handle("primary")
+    advance(30000)
+    handle("failed")
+    handle("primary")
+    handle("failed")
+    expect(!saving)
+    expectCall("ui.alert", count: 2)
+}
+
+test "a save answered in time shows no connection message" {
+    set(first: "Noor", last: "Ali", note: "Example", entities: [], draft: nil)
+    handle("appear")
+    set(note: "Updated")
+    handle("primary")
+    advance(29999)
+    handle("saved")
+    advance(30000)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.info", count: 0)
+}
+
+test "a save that failed in time leaves no limit behind" {
+    set(first: "Noor", last: "Ali", note: "Example", entities: [], draft: nil)
+    handle("appear")
+    set(note: "Updated")
+    handle("primary")
+    handle("failed")
+    advance(30000)
+    expect(!saving && !slow)
+    expectCall("ui.info", count: 0)
+}
+
+test "a refused note moves the keyboard back to the note" {
+    set(first: "Noor", last: "Ali", note: "", entities: [], draft: nil)
+    handle("appear")
+    set(note: padStart("", 129, "a"))
+    handle("primary")
+    expectCall("ui.shake", args: ["note"], count: 1)
+    expectCall("ui.focus", args: ["note"], count: 1)
+    expectCall("app.contactSave", count: 0)
+}

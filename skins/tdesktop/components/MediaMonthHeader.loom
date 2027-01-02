@@ -6,5 +6,5 @@ component MediaMonthHeader(text, ink, fill, tinted = false, grid = false, langua
             DateBand(text: text, ink: ink, fill: fill, tinted: tinted).lineLimit(1)
         }
         Spacer()
-    }.padding(leading: grid ? 14 : 12).frame(height: 28).fillWidth()
+    }.padding(leading: grid ? 14 : 12, top: grid ? 2 : 0).frame(height: 28).fillWidth()
 }

@@ -401,6 +401,34 @@ final class PortableMovieWriterTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: url), Data([1, 2, 3]))
     }
 
+    #if !os(Windows)
+    func testAFilmThatDoesNotFitOnTheDiskFails() throws {
+        XCTAssertTrue(try isWritten(upTo: .max))
+        let full = try Data(contentsOf: url).count, previous = signal(SIGXFSZ, SIG_IGN)
+        defer { signal(SIGXFSZ, previous) }
+        for limit in [0, 40, 66_000, full - 1, full] {
+            XCTAssertEqual(try isWritten(upTo: limit), limit == full, "\(limit) of \(full)")
+            XCTAssertEqual(FileManager.default.fileExists(atPath: url.path), limit == full)
+        }
+    }
+
+    private func isWritten(upTo limit: Int) throws -> Bool {
+        var original = rlimit()
+        #if canImport(Glibc)
+        let resource = __rlimit_resource_t(RLIMIT_FSIZE.rawValue)
+        #else
+        let resource = RLIMIT_FSIZE
+        #endif
+        XCTAssertEqual(getrlimit(resource, &original), 0)
+        var limited = original
+        limited.rlim_cur = min(rlim_t(limit), original.rlim_max)
+        XCTAssertEqual(setrlimit(resource, &limited), 0)
+        defer { XCTAssertEqual(setrlimit(resource, &original), 0) }
+        let writer = try XCTUnwrap(self.writer(Self.clipFormat))
+        return try writer.append(from: clip(60)) && finish(writer, at: time(1200))
+    }
+    #endif
+
     func testAFilmOfAnySizeGetsOneThatCanBeEncoded() throws {
         for (shown, turn, film) in [((33, 21), .none, (34, 22)), ((33, 21), .quarter, (22, 34)), ((6, 3), .none, (32, 16)), ((3850, 20), .none, (3840, 20)), ((64, 48), .none, (64, 48))] as [((Int, Int), PlatformVideoFrame.Turn, (Int, Int))] {
             let first = try frame(shown.0, shown.1, turn: turn), writer = try XCTUnwrap(self.writer(PlatformMovieFormat(first)))
@@ -441,5 +469,64 @@ final class PortableMovieWriterTests: XCTestCase {
         let tracks = try movie().tracks
         XCTAssertEqual(tracks.count, 2)
         for track in tracks { XCTAssertEqual(length(track), 500, accuracy: 1) }
+    }
+}
+
+struct Boxes {
+    private static let containers: Set<String> = ["trak", "mdia", "minf", "stbl", "edts"]
+    let bytes: [UInt8]
+    private(set) var entries: [(name: String, range: Range<Int>)] = []
+
+    init(_ bytes: [UInt8], in range: Range<Int>? = nil) {
+        self.bytes = bytes
+        read(range ?? 0 ..< bytes.count, deep: range != nil)
+    }
+
+    private mutating func read(_ range: Range<Int>, deep: Bool) {
+        var start = range.lowerBound
+        while start + 8 <= range.upperBound {
+            let size = number(start)
+            guard size >= 8, start + size <= range.upperBound else { return }
+            let name = String(decoding: bytes[start + 4 ..< start + 8], as: UTF8.self)
+            entries.append((name, start + 8 ..< start + size))
+            if deep, Self.containers.contains(name) { read(start + 8 ..< start + size, deep: true) }
+            start += size
+        }
+    }
+
+    var names: [String] { entries.map(\.name) }
+    var tracks: [Boxes] {
+        guard let movie = range("moov") else { return [] }
+        return Boxes(bytes, in: movie).entries.filter { $0.name == "trak" }.map { Boxes(bytes, in: $0.range) }
+    }
+
+    func number(_ start: Int) -> Int { bytes[start ..< start + 4].reduce(0) { $0 << 8 | Int($1) } }
+    func range(_ name: String) -> Range<Int>? { entries.first { $0.name == name }?.range }
+    func size(_ name: String) -> Int { range(name).map { $0.count + 8 } ?? 0 }
+    func body(_ name: String) -> [UInt8] { range(name).map { Array(bytes[$0]) } ?? [] }
+    func table(_ name: String, width: Int, headerSize: Int = 8) -> [[Int]] {
+        guard let range = range(name) else { return [] }
+        return stride(from: range.lowerBound + headerSize, to: range.upperBound, by: width * 4).map { row in (0 ..< width).map { number(row + $0 * 4) } }
+    }
+
+    func samples() throws -> [(position: Int, size: Int, decoded: Int64, delay: Int64)] {
+        let sizes = table("stsz", width: 1, headerSize: 12).map { $0[0] }
+        let durations = table("stts", width: 2).flatMap { Array(repeating: Int64($0[1]), count: $0[0]) }
+        let delays = table("ctts", width: 2).flatMap { Array(repeating: Int64($0[1]), count: $0[0]) }
+        let offsets = table("stco", width: 1).map { $0[0] }
+        let groups = table("stsc", width: 3)
+        var samples: [(position: Int, size: Int, decoded: Int64, delay: Int64)] = []
+        var decoded: Int64 = 0
+        for (chunk, offset) in offsets.enumerated() {
+            var position = offset
+            for _ in 0 ..< (try XCTUnwrap(groups.last { $0[0] <= chunk + 1 }))[1] {
+                let index = samples.count
+                samples.append((position, sizes[index], decoded, delays.isEmpty ? 0 : delays[index]))
+                position += sizes[index]
+                decoded += durations[index]
+            }
+        }
+        XCTAssertEqual(samples.count, sizes.count)
+        return samples
     }
 }

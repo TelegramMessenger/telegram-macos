@@ -14,8 +14,8 @@ meta analytics = "chat.auto_delete"
 import peers
 import chats
 import ui
-import time
 import "telegram:refusals"
+import time
 import timer from "telegram:timer"
 import people from "telegram:people"
 
@@ -61,6 +61,12 @@ on key(name, modifiers) {
     } else { ui.pass() }
 }
 
+on change(name) {
+    if name == "chat" && chat != nil && pendingTimeout == nil && pickedTimeout == currentTimeout() {
+        pickedTimeout = nil
+    }
+}
+
 on select(id, index) {
     let value = durations()[index]
     if id == "timeout" && canSetTimer() && pendingTimeout == nil && value != nil {
@@ -92,15 +98,13 @@ on primary() {
 on confirmed(forEveryone) {
     if canClear() && pendingTimeout == nil && !clearing {
         clearing = true
+        let limit = after(saveReplyTimeout / 1000) { ui.info(refusal("timeout")) }
         try {
-            let reply = await race(chats.clearHistory(peerId, forEveryone ?? false), time.sleep(saveReplyTimeout))
-            if reply == true {
-                clearing = false
-                ui.info(refusal("timeout"))
-            } else {
-                ui.done()
-            }
+            await chats.clearHistory(peerId, forEveryone ?? false)
+            limit.cancel()
+            ui.done()
         } catch err {
+            limit.cancel()
             clearing = false
             if err != "cancelled" && err != "denied" { ui.info(l10n("UnknownError")) }
         }

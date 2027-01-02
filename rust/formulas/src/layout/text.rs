@@ -39,7 +39,7 @@ impl Typesetter<'_> {
         let (mut advance, mut bounds) = (advance * text_unit, bounds.scaled(text_unit));
         let is_shaped = font.has_control_boxes && self.formula.text[span.range()].starts_with(is_mark);
         if is_foreign || is_shaped || (has_joined && self.has_long_cluster(span)) {
-            if let Some(outside) = self.sizes.get(self.foreign.len()) {
+            if let Some(outside) = (self.measure)(&self.formula.text[span.range()], size) {
                 (advance, bounds) = (outside.advance, outside.bounds);
             }
             self.foreign.push(ForeignText { text: span.start..span.end, size });

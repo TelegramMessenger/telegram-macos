@@ -2,35 +2,34 @@ import Foundation
 import XCTest
 @testable import InputDataUI
 import LoomTools
-@_spi(LoomDiagnostics) import LoomUI
+import LoomUI
 
 final class LoomScreenResizeTests: XCTestCase {
     private func screen(_ source: String) throws -> LoomScreenController {
         UITestBootstrap.install()
         LoomCompilation.useInProcessCompiler()
-        return try LoomScreenController(.source(source), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
+        return try LoomScreenController(.screen(id: "test.resize", bundled: source), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
     }
 
     func testViewDidResizedUpdatesBothSlotsInOnePass() throws {
         let screen = try screen("meta widthState = \"viewportWidth\"\nmeta heightState = \"viewportHeight\"\nstate viewportWidth = -1\nstate viewportHeight = -1\nText(\"\\(viewportWidth)\")")
         screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 400))
-        let view = try XCTUnwrap(screen.loomView), slots = { ["viewportWidth", "viewportHeight"].map { view.runtime.value(of: $0) } }
+        let view = try XCTUnwrap(screen.platformView), slots = { ["viewportWidth", "viewportHeight"].map { view.runtime.value(of: $0) } }
         XCTAssertEqual(slots(), [.int(300), .int(400)])
-        var completed: Int { view.hostedPageRevision ?? view.runtime.stats.flushes }
-        let passes = completed, size = CGSize(width: 420.75, height: 520.75)
+        let passes = view.renderPasses, size = CGSize(width: 420.75, height: 520.75)
         screen.viewDidResized(size)
         XCTAssertEqual(view.frame.size, size)
         XCTAssertEqual(slots(), [.int(420), .int(520)])
         XCTAssertEqual(view.elements(where: { $0.kind == .text }).map(\.style.text), ["420"])
-        XCTAssertEqual(completed, passes + 1)
+        XCTAssertEqual(view.renderPasses, passes + 1)
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        XCTAssertEqual(completed, passes + 1)
+        XCTAssertEqual(view.renderPasses, passes + 1)
     }
 
     func testAMenuGrowsOutOfItsButtonAndGoesBackIntoIt() throws {
         let screen = try screen("Button { Text(\"More\") }.frame(width: 40, height: 30)")
         screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 400))
-        let view = try XCTUnwrap(screen.loomView), button = CGRect(x: 10, y: 220, width: 40, height: 30)
+        let view = try XCTUnwrap(screen.platformView), button = CGRect(x: 10, y: 220, width: 40, height: 30)
         func growth(_ seconds: Double?) throws -> (button: LoomKeyframes, panel: LoomKeyframes, content: LoomKeyframes, start: Double, blur: Double) {
             try XCTUnwrap(LoomMenuPresenter.growth(from: button, to: CGSize(width: 180, height: 200), radius: 12, still: false, closingAfter: seconds, asking: view))
         }
@@ -101,7 +100,7 @@ final class LoomScreenResizeTests: XCTestCase {
         XCTAssertEqual(content.layouts, opened)
         sheet.resize(to: CGSize(width: 400, height: 260))
         XCTAssertEqual(content.layouts, opened + 1)
-        let inner = LoomView(document: try XCTUnwrap(content.screen.loomView).pageDocument, frame: container.bounds), asked = CGSize(width: 440, height: 300)
+        let inner = LoomPlatformView.openPage(document: content.screen.document, frame: container.bounds), asked = CGSize(width: 440, height: 300)
         var busy: [Bool] = []
         (inner.autoresizingMask, container.autoresizesSubviews) = ([.width, .height], true)
         container.addSubview(inner)

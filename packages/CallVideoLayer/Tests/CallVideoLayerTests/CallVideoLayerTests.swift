@@ -162,9 +162,8 @@ final class CallVideoLayerTests: XCTestCase {
     }
 
     func testTheDocumentShowsTheVideoLayerItsCallerSizes() {
-        let video = MetalCallVideo()
-        let view = MetalVideoMakeView(video)
-        XCTAssertTrue(view.passesThroughNonInteractive)
+        let page = MetalVideoMakeView(MetalCallVideo())
+        XCTAssertTrue(page.platformView.passesThroughNonInteractive)
     }
 
     func testPicturesOfACallAreTurnedAndMirroredInTheirSlot() throws {
@@ -373,7 +372,7 @@ final class CallVideoLayerTests: XCTestCase {
     func testACallGrowsOverItsOwnMonitorAndBack() {
         let usual = Platform.current, place = CGRect(x: 2000, y: 50, width: 720, height: 560), second = CGRect(x: 1920, y: 360, width: 1280, height: 720)
         let screens = [CGRect(x: 0, y: 0, width: 1920, height: 1080), second].map { PlatformScreen(displayID: nil, frame: $0, visibleFrame: $0, backingScaleFactor: 1) }
-        Platform.install(Platform.headless(screens: PlatformScreensStore(initial: screens, readLayout: { screens }, readScreens: { $0 }, observeChanges: { _ in PlatformBlockObservation {} })))
+        Platform.install(Platform.headless(screens: HeadlessScreens(screens)))
         defer { Platform.install(usual) }
         let window = peerCallWindow(place.size)
         window.setFrame(place, display: false, animate: false)

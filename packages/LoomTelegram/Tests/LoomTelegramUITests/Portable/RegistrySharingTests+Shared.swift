@@ -83,21 +83,29 @@ final class RegistrySharingTests: XCTestCase {
         }
     }
 
+    private func page(_ libraries: String...) throws -> Document {
+        let calls = libraries.map { "import \($0)\nstate \($0)Feed = \"\" from \($0).feed()\non \($0)Tap() { \($0).tap() }\n" }.joined()
+        let texts = libraries.map { "Text(\($0).value())" }.joined(separator: " ")
+        return try LoomCompiler.compile(calls + "VStack { \(texts) }", libraries: LoomLibraries(libraries.map { probeLibrary($0) }))
+    }
+
+    private func index(_ name: String, in document: Document) -> Int { document.functions.firstIndex(of: name)! }
+
     private func assertImplementations(_ expected: Value?, in registry: LoomLibraries, library: String = "probe", file: StaticString = #filePath, line: UInt = #line) {
         let name = "\(library).value"
-        let document = Document(functions: [name, "\(library).tap", "\(library).feed"])
+        guard let document = try? page(library) else { return XCTFail("no page", file: file, line: line) }
         let resolved = registry.resolve(document, trust: .app)
         var tapped: Value?
         let tap = LoomCall { _, values in tapped = values.first }
         var fed: Value?
-        resolved.actions[1]?([], tap)
-        if let source = resolved.sources[2] {
+        resolved.actions[index("\(library).tap", in: document)]?([], tap)
+        if let source = resolved.sources[index("\(library).feed", in: document)] {
             let cancel = source([], tap) { fed = $0 }
             cancel()
         }
         XCTAssertEqual(tapped, expected, file: file, line: line)
         XCTAssertEqual(fed, expected, file: file, line: line)
-        XCTAssertEqual(resolved.pure[0]?([]), expected, file: file, line: line)
+        XCTAssertEqual(resolved.pure[index(name, in: document)]?([]), expected, file: file, line: line)
         XCTAssertEqual(registry.callPure(name, []), expected ?? .null, file: file, line: line)
         for function in document.functions {
             XCTAssertEqual(registry.unimplemented.contains(function), expected == nil, file: file, line: line)
@@ -348,7 +356,7 @@ final class RegistrySharingTests: XCTestCase {
         XCTAssertEqual(baseProbe.taps, 2)
     }
 
-    func testMergedRegistryResolutionTrustRestrictions() {
+    func testMergedRegistryResolutionTrustRestrictions() throws {
         let inherited = probeLibrary("inherited")
         let overridden = probeLibrary("overridden", access: .app)
         let screenOnly = probeLibrary("screenOnly")
@@ -359,20 +367,21 @@ final class RegistrySharingTests: XCTestCase {
         install(Probe("screen"), in: screen, library: "overridden")
         install(Probe("screen only"), in: screen, library: "screenOnly")
         let merged = base.merged(with: screen)
-        let document = Document(functions: [inherited, overridden, screenOnly].flatMap { $0.functions.map(\.name) })
+        let document = try page("inherited", "overridden", "screenOnly")
+        let at = { self.index($0, in: document) }
         let allowed = merged.resolve(document, trust: .app)
-        XCTAssertEqual(allowed.pure[0]?([]), .string("inherited"))
-        XCTAssertEqual(allowed.pure[3]?([]), .string("screen"))
-        XCTAssertEqual(allowed.pure[6]?([]), .string("screen only"))
-        XCTAssertNotNil(allowed.actions[4])
-        XCTAssertNotNil(allowed.sources[5])
+        XCTAssertEqual(allowed.pure[at("inherited.value")]?([]), .string("inherited"))
+        XCTAssertEqual(allowed.pure[at("overridden.value")]?([]), .string("screen"))
+        XCTAssertEqual(allowed.pure[at("screenOnly.value")]?([]), .string("screen only"))
+        XCTAssertNotNil(allowed.actions[at("overridden.tap")])
+        XCTAssertNotNil(allowed.sources[at("overridden.feed")])
         XCTAssertNil(merged.violation(document, trust: .app))
         let restricted = merged.resolve(document, trust: .untrusted)
-        XCTAssertNil(restricted.pure[3])
-        XCTAssertNil(restricted.actions[4])
-        XCTAssertNil(restricted.sources[5])
-        XCTAssertNotNil(restricted.actions[1])
-        XCTAssertNotNil(restricted.sources[8])
+        XCTAssertNil(restricted.pure[at("overridden.value")])
+        XCTAssertNil(restricted.actions[at("overridden.tap")])
+        XCTAssertNil(restricted.sources[at("overridden.feed")])
+        XCTAssertNotNil(restricted.actions[at("inherited.tap")])
+        XCTAssertNotNil(restricted.sources[at("screenOnly.feed")])
         XCTAssertNotNil(merged.violation(document, trust: .untrusted))
     }
 }

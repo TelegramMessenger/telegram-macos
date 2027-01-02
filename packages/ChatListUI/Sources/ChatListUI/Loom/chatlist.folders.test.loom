@@ -205,7 +205,7 @@ test "unread updates keep the folders the user scrolled to in view" {
     handle("folders", args: [[tabs[0], tabs[1], tabs[2], [...tabs[3], "unreadCount": 1]], false, true, nil])
     expect(element("folder.0").frame.x == 0)
     expect(element("folder.49").text == "Weekend plans 1")
-    handle("folders", args: [[tabs[0], tabs[1], tabs[2], [...tabs[3], "hasUnmutedUnread": true, "badgeFilterRevision": 1]], false, true, nil])
+    handle("folders", args: [[tabs[0], tabs[1], tabs[2], [...tabs[3], "hasUnmutedUnread": true]], false, true, nil])
     expect(element("folder.0").frame.x == 0)
     tap("folder.0")
     expectEvent("openFolder", args: [0])

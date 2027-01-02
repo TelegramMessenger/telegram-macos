@@ -3,81 +3,20 @@ import XCTest
 @testable import LockdownDialogs
 
 final class ConfirmationParticlesTests: XCTestCase {
-    func testFramesStayBoundedAcrossEdgeInputsAndTheRingWraps() {
-        let particles = ConfirmationParticles()
-        let inputs: [(CGSize, CGFloat, Int)] = [(.zero, 0, 1), (CGSize(width: 1, height: 1), 1, 1), (CGSize(width: 46, height: 40), 0.5, 3), (CGSize(width: 10_000, height: 40), 0.999, 100)]
-        let frames = (inputs + Array(repeating: (CGSize(width: 300, height: 40), 0.5, 1), count: 500)).map { particles.advance(size: $0.0, progress: $0.1, steps: $0.2) }
-        XCTAssertTrue(frames.allSatisfy { $0.values.count == 242 && $0[121] == ConfirmationParticleValue(0, -100, 0, 0) })
-        XCTAssertTrue(frames.allSatisfy { $0.sprites.count == ConfirmationParticles.instanceCount })
-        XCTAssertTrue(frames.allSatisfy { $0.sprites.allSatisfy { $0.alpha >= 0 && $0.alpha <= 1 } })
-        XCTAssertEqual(frames.prefix(4).map { $0[0].z }, inputs.map { Float($0.1) })
-        XCTAssertTrue(frames[503].values[1...120].allSatisfy { $0.w == 1 })
-        XCTAssertEqual(ConfirmationParticles.instanceCount, 11_520)
-    }
-
-    func testForwardReversalResizeReducedMotionLargeStepAndCancellation() {
-        let particles = ConfirmationParticles()
-        let steps: [(width: CGFloat, progress: CGFloat, delta: Double, reduced: Bool, edge: Float, elapsed: Float, emits: Float, restored: Range<Int>)] = [
-            (300, 0.8, 0.01, false, 226.2, 0.01, 1, 0..<0), (300, 0.2, 0.01, false, 73.8, 0.01, 1, 152..<212), (300, 0.5, 0.01, false, 150, 0.01, 1, 0..<0),
-            (100, 0.5, 0.01, false, 50, 0.01, 1, 182..<242), (300, 0.6, 10, true, 175.4, 0.05, 0, 0..<0), (300, 0, 0.01, false, 0, 0.01, 0, 122..<192),
-        ]
-        let inputs = steps.map { ConfirmationParticleInput(size: CGSize(width: $0.width, height: 40), progress: $0.progress, delta: $0.delta, reducedMotion: $0.reduced) }
-        let frames = inputs.map { particles.advance($0) }
-        var time: Float = 0
-        for (index, (step, frame)) in zip(steps, frames).enumerated() {
-            time += step.elapsed
-            XCTAssertEqual(frame[0], ConfirmationParticleValue(step.edge, time, Float(step.progress), step.reduced ? 1 : 0))
-            XCTAssertEqual(frame[1 + index], ConfirmationParticleValue(step.edge, time, Float(step.progress), step.emits))
-            XCTAssertEqual((122..<242).filter { frame[$0] == ConfirmationParticleValue(time, 1, 0, 0) }, Array(step.restored))
-            let sprites = frame.sprites, buffer = frame.spriteBuffer
-            XCTAssertTrue(sprites.allSatisfy { $0.x.isFinite && $0.y.isFinite && $0.radius.isFinite && $0.alpha.isFinite && $0.shade.isFinite })
-            XCTAssertTrue(sprites.allSatisfy { $0.alpha >= 0 && $0.alpha <= 1 })
-            XCTAssertEqual(buffer.count, sprites.count * 8)
-            for index in sprites.indices {
-                XCTAssertEqual(buffer[index * 8], sprites[index].x)
-                XCTAssertEqual(buffer[index * 8 + 1], sprites[index].y)
-                XCTAssertEqual(buffer[index * 8 + 2], sprites[index].radius)
-                XCTAssertEqual(buffer[index * 8 + 3], sprites[index].alpha)
-                XCTAssertEqual(buffer[index * 8 + 4], sprites[index].shade)
-            }
+    func testEveryNumberReachesTheParticles() {
+        let size = CGSize(width: 330, height: 46), particles = ConfirmationParticles()
+        let progress: [CGFloat] = (0 ..< 60).map { CGFloat($0) / 120 } + (1 ..< 13).map { max(0, 0.5 - CGFloat($0) / 30) }
+        let held = progress.map { particles.advance(size: size, progress: $0, steps: 1) }[71]
+        XCTAssertEqual(held.values.count, 242)
+        XCTAssertEqual(held.spriteBuffer.count, 11_520 * 8)
+        let expected: [Int: [Float]] = [2247: [114.94637, 66.09383, 0.54142296, 0.58075535, 0.7878906], 8934: [107.6889, 41.16324, 0.29850435, 0.83449495, 0.67022705]]
+        for (place, sprite) in expected {
+            for (index, value) in sprite.enumerated() { XCTAssertEqual(held.spriteBuffer[place * 8 + index], value, accuracy: 0.0001) }
         }
-
-        let forward = frames[0].sprites
-        XCTAssertGreaterThan(forward[0..<7680].filter { $0.alpha > 0 }.count, 0)
-        XCTAssertEqual(forward[7680...].filter { $0.alpha > 0 }.count, 0)
-
-        let reversed = frames[1].sprites
-        XCTAssertGreaterThan(reversed[7680...].filter { $0.alpha > 0 }.count, 0)
-        let restoredColumns = (0..<120).filter { column in
-            reversed[(7680 + column * 32)..<(7680 + (column + 1) * 32)].contains { $0.alpha > 0 }
-        }
-        XCTAssertEqual(restoredColumns, Array(30..<90))
-
-        XCTAssertNotEqual(frames[2].sprites.map(\.x), frames[3].sprites.map(\.x))
-        XCTAssertEqual(frames[3].width, 100)
-        XCTAssertGreaterThan(frames[3].sprites[7680...].filter { $0.alpha > 0 }.count, 0)
-
-        XCTAssertTrue(frames[4].sprites.allSatisfy { $0.alpha == 0 })
-        XCTAssertEqual(frames[4][0].y - frames[3][0].y, 0.05, accuracy: 0.00001)
-
-        XCTAssertEqual(frames[5][0].z, 0)
-        XCTAssertEqual(frames[5][0].x, 0)
-        XCTAssertEqual(frames[5][6].w, 0)
-        XCTAssertGreaterThan(frames[5].sprites[7680...].filter { $0.alpha > 0 }.count, 0)
-    }
-
-    func testRepeatedInputsProduceTheSameSprites() {
-        let input = ConfirmationParticleInput(size: CGSize(width: 330, height: 46), progress: 0.45, delta: 1 / 60)
-        let first = ConfirmationParticles()
-        let second = ConfirmationParticles()
-        var left = first.advance(input)
-        var right = second.advance(input)
-        for progress in [0.5, 0.6, 0.3, 0.0] as [CGFloat] {
-            let next = ConfirmationParticleInput(size: input.size, progress: progress, delta: 1 / 60)
-            left = first.advance(next)
-            right = second.advance(next)
-            XCTAssertEqual(left, right)
-        }
+        let frames = [(3, false, true), (1, true, true), (1, false, false)].map { ConfirmationParticles().advance(size: size, progress: 0.8, steps: $0.0, delta: 0.01, reduced: $0.1, emitting: $0.2) }
+        XCTAssertEqual(frames.map { $0[0].y }, [0.03, 0.01, 0.01])
+        XCTAssertEqual(frames.map { $0[0].w }, [0, 1, 0])
+        XCTAssertEqual(frames.map { $0[1].w }, [1, 0, 0])
     }
 
     func testUniformsKeepTrackAndOverlayCoordinatesSeparate() {

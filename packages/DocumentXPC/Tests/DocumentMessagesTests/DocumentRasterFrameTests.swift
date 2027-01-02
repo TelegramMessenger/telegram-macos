@@ -19,10 +19,10 @@ final class DocumentRasterFrameTests: XCTestCase {
     func testRasterHeaderKeepsItsBytesAndRoundTrips() throws {
         let expected = Data([68, 79, 67, 82, 65, 83, 84, 1, 72, 0, 0, 0, 8, 0, 0, 0, 32, 0, 0, 0, 2, 32, 0, 0, 5, 0, 0, 0])
         XCTAssertEqual(try header(color: 5), expected + (try XCTUnwrap(DocumentPDFWire.encode(metadata))))
-        for (half, color, row) in [(false, 0, 16), (true, 6, 32), (true, DocumentRasterFrame.displayColor, 32)] {
+        for (half, color, bits) in [(false, 0, 32), (true, 6, 64), (true, DocumentRasterFrame.displayColor, 64)] {
             let header = try header(half: half, color: color)
             let frame = try XCTUnwrap(DocumentRasterFrame.header((Data([1, 2]) + header).dropFirst(2), colorSpaces: colors))
-            XCTAssertEqual([frame.width, frame.height, frame.row, frame.color], [4, 3, row, color])
+            XCTAssertEqual([frame.width, frame.height, frame.pixelBits, frame.color], [4, 3, bits, color])
             XCTAssertEqual(frame.profile, Data(repeating: 9, count: color == DocumentRasterFrame.displayColor ? 32 : 0))
             XCTAssertEqual(frame.metadata.text, metadata.text)
         }

@@ -117,6 +117,9 @@ pub fn read_patched(_: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
         let (head, mut rest) = input.split_at_checked(4)?;
         let count = usize::try_from(u32::from_le_bytes(head.try_into().ok()?)).ok()?;
+        if count > rest.len() / 8 {
+            return None;
+        }
         let mut pairs = Vec::with_capacity(count);
         for _ in 0..count {
             let (klen, after_klen) = rest.split_at_checked(4)?;
@@ -169,5 +172,11 @@ mod tests {
         let err_id = answer_id(read_palette(0, b"{}")).unwrap();
         let err = find::<Vec<u8>>(err_id).unwrap();
         assert_eq!(err[0], 1);
+    }
+
+    #[test]
+    fn refuses_patched_count_exceeding_remaining_input_without_reserving() {
+        let input = u32::MAX.to_le_bytes();
+        assert_ne!(read_patched(0, &input).state, 0);
     }
 }

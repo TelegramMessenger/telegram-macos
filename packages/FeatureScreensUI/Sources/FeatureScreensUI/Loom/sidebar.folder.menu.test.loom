@@ -34,3 +34,10 @@ test "the compact menu of a folder tab offers only edit, an unread action when n
     handle("menu", args: [["compact": true, "all": true]])
     expect(count(items) == 1 && items[0].id == "editFolders")
 }
+
+test "the layout from the sidebar selects the folder menu" {
+    handle("menu", args: [["all": false, "layout": 1, "unread": 0]])
+    expect(count(items) == 2 && items[0].id == "edit" && items[1].id == "delete")
+    handle("menu", args: [["all": false, "layout": 0, "unread": 0]])
+    expect(items[1].id == "addChats")
+}

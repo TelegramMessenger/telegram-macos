@@ -1,13 +1,24 @@
-test "a conversion that gets no answer can be asked for again after 30 seconds" {
+test "a conversion with no answer says so after 30 seconds and is not sent a second time" {
     scenario("silent")
     handle("confirmed")
     advance(29999)
-    expect(phase == "converting" && button.loading)
+    expectCall("ui.info", count: 0)
     advance(1)
-    expect(phase == "idle" && !button.loading)
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expect(phase == "converting" && button.loading)
+    handle("confirmed")
+    expectCall("chats.convertToBroadcastGroup", count: 1)
+    advance(15000)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.info", count: 1)
+}
+
+test "a refusal after the connection message gives the button back" {
+    scenario("silentRefused")
+    handle("confirmed")
+    advance(45000)
+    expect(phase == "idle" && !button.loading)
+    expectCall("ui.info", count: 2)
     handle("confirmed")
     expectCall("chats.convertToBroadcastGroup", count: 2)
-    advance(15000)
-    expectCall("ui.done", count: 0)
 }

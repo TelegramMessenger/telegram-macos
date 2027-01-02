@@ -230,7 +230,9 @@ extension ChatController {
         let files = counts |> mapToSignal { counts -> Signal<([MessageReaction.Reaction: Int], [Int64: TelegramMediaFile]), NoError> in
             let ids = counts.keys.compactMap { reaction -> Int64? in if case let .custom(id) = reaction { return id } else { return nil } }
             return engine.stickers.resolveInlineStickersLocal(fileIds: ids) |> mapToSignal { stored in
-                .single(stored) |> then(stored.count == ids.count ? .complete() : engine.stickers.resolveInlineStickers(fileIds: ids))
+                let files = EmojiFrames.files(for: engine)
+                stored.values.forEach(files.remember)
+                return .single(stored) |> then(stored.count == ids.count ? .complete() : files.load(fileIds: ids))
             } |> map { (counts, $0) }
         }
         return combineLatest(files, engine.stickers.savedMessageTagData()) |> map { found, saved in

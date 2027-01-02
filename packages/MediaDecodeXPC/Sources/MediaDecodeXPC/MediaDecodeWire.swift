@@ -1,5 +1,5 @@
 import Foundation
-import TelegramRust
+import MediaDecodeValidation
 
 public enum MediaDecodeWire {
     public static func word(_ value: Double) -> Int64 { Int64(bitPattern: value.bitPattern) }
@@ -52,17 +52,16 @@ public struct MediaDecodeInfo {
     }
 
     public init?(values: [Int64]) {
-        var ok: UInt8 = 0
-        guard !values.isEmpty, telegram_media_check(8, values, values.count * 8, &ok, 1) == TELEGRAM_RUST_DONE, ok != 0 else { return nil }
+        guard let rate = MediaDecodeLimits.streamFrameRate(values) else { return nil }
+        frameRate = rate
         width = Int(values[0]); height = Int(values[1]); sampleRate = Int(values[2]); channels = Int(values[3])
         durationValue = values[4]
         durationTimescale = Int32(values[5])
         rotationRadians = MediaDecodeWire.double(values[6])
         sampleAspectRatio = MediaDecodeWire.double(values[7])
-        frameRate = width > 0 && values.count == 16 ? MediaDecodeWire.double(values[15]) : 0
         if values.count >= 15 && values[14] == 1 {
-            displayMatrix = (MediaDecodeWire.double(values[8]), MediaDecodeWire.double(values[9]), MediaDecodeWire.double(values[10]),
-                             MediaDecodeWire.double(values[11]), MediaDecodeWire.double(values[12]), MediaDecodeWire.double(values[13]))
+            let transform = values[8 ..< 14].map(MediaDecodeWire.double)
+            displayMatrix = (transform[0], transform[1], transform[2], transform[3], transform[4], transform[5])
         } else {
             displayMatrix = nil
         }

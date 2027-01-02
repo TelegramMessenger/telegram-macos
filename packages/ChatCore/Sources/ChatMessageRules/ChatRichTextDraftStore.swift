@@ -20,75 +20,50 @@ package struct ChatRichTextDraftKey: Hashable {
     }
 }
 
-package final class ChatRichTextDraftRevision {
-    private let lock = NSLock()
-    private var valid = true
-
-    package var isValid: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        return valid
-    }
-
-    fileprivate func invalidate() {
-        lock.lock()
-        valid = false
-        lock.unlock()
-    }
-}
-
-private final class WeakChatRichTextDraftRevision {
-    weak var value: ChatRichTextDraftRevision?
-
-    init(_ value: ChatRichTextDraftRevision) {
-        self.value = value
-    }
+package struct ChatRichTextDraftRevision {
+    fileprivate let isCurrent: () -> Bool
+    package var isValid: Bool { isCurrent() }
 }
 
 package final class ChatRichTextDraftStore<Value: Equatable, Origin: AnyObject> {
     private let lock = NSLock()
-    private var values: [ChatRichTextDraftKey: Value] = [:]
-    private var origins: [ChatRichTextDraftKey: Origin] = [:]
-    private var revisions: [ChatRichTextDraftKey: [WeakChatRichTextDraftRevision]] = [:]
+    private var entries: [ChatRichTextDraftKey: (value: Value, origin: Origin?)] = [:]
+    private var revisions: [ChatRichTextDraftKey: Int] = [:]
 
     package init() {}
 
     package func value(for key: ChatRichTextDraftKey) -> Value? {
         lock.lock()
         defer { lock.unlock() }
-        return values[key]
+        return entries[key]?.value
     }
 
     package func entry(for key: ChatRichTextDraftKey) -> (value: Value, origin: Origin?)? {
         lock.lock()
         defer { lock.unlock() }
-        guard let value = values[key] else { return nil }
-        return (value, origins[key])
+        return entries[key]
     }
 
     @discardableResult
     package func set(_ value: Value?, for key: ChatRichTextDraftKey, origin: Origin? = nil) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        let origin = value == nil ? nil : origin
-        guard values[key] != value || origins[key] !== origin else { return false }
-        values[key] = value
-        origins[key] = origin
-        for revision in revisions.removeValue(forKey: key) ?? [] {
-            revision.value?.invalidate()
-        }
+        let current = entries[key]
+        let next = value.map { (value: $0, origin: origin) }
+        guard current?.value != next?.value || current?.origin !== next?.origin else { return false }
+        entries[key] = next
+        revisions[key, default: 0] += 1
         return true
     }
 
     package func captureRevision(for key: ChatRichTextDraftKey) -> ChatRichTextDraftRevision {
+        let captured = revision(for: key)
+        return ChatRichTextDraftRevision { self.revision(for: key) == captured }
+    }
+
+    private func revision(for key: ChatRichTextDraftKey) -> Int {
         lock.lock()
         defer { lock.unlock() }
-        revisions = revisions.compactMapValues { values in
-            let live = values.filter { $0.value != nil }
-            return live.isEmpty ? nil : live
-        }
-        let revision = ChatRichTextDraftRevision()
-        revisions[key, default: []].append(WeakChatRichTextDraftRevision(revision))
-        return revision
+        return revisions[key, default: 0]
     }
 }

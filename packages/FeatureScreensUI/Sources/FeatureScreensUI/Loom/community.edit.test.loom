@@ -78,6 +78,41 @@ test "community edit renders avatars and titles from raw peer ids" {
     expect(!element("delete").exists)
 }
 
+test "a live switch update survives a rename and can be changed back explicitly" {
+    set(communityId: "9", title: "Makers", savedTitle: "Makers")
+    set(title: "Makers club", data: ["community": ["id": "9", "title": "Makers", "banManageLinkedPeers": true]])
+    handle("change", args: ["data"])
+    handle("change", args: ["data"])
+    expect(adminsOnly && savedAdminsOnly && title == "Makers club")
+    handle("open", args: ["mode_all"])
+    handle("done")
+    expectCall("community.save", args: ["9", "Makers club", false], count: 1)
+}
+
+test "a changed mode keeps a new community name even after reverting the mode" {
+    set(communityId: "9", title: " Makers ", savedTitle: "Makers")
+    handle("open", args: ["mode_admins"])
+    set(data: ["community": ["id": "9", "title": "Creators", "banManageLinkedPeers": false]])
+    handle("change", args: ["data"])
+    expect(title == "Creators" && adminsOnly && hasDraft())
+    handle("open", args: ["mode_all"])
+    expect(!hasDraft())
+    handle("done")
+    expectCall("community.save", count: 0)
+}
+
+test "a refused save picks up a community update without dropping the pending rename" {
+    scenario("silent")
+    set(communityId: "9", title: "New name", savedTitle: "Makers")
+    handle("done")
+    set(data: ["community": ["id": "9", "title": "Creators", "banManageLinkedPeers": true]])
+    handle("change", args: ["data"])
+    advance(30000)
+    expect(!saving && adminsOnly && title == "New name" && savedTitle == "Creators")
+    handle("done")
+    expectCall("community.save", args: ["9", "New name", nil], count: 2)
+}
+
 test "a new name or permission counts as unsaved, also while it is being saved" {
     set(title: "Makers", savedTitle: "Makers")
     expect(!hasDraft())
@@ -111,13 +146,31 @@ test "a new name of a community that gets no answer can be saved again after 30 
     expectCall("ui.done", count: 1)
 }
 
-test "deleting a community that gets no answer can be tried again after 30 seconds" {
+test "deleting a community with no answer says so after 30 seconds and is not sent a second time" {
     scenario("silent")
     handle("deleteConfirmed")
-    advance(30000)
+    advance(29999)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(deleting)
+    expectCall("ui.info", args: ["Something went wrong."], count: 1)
+    handle("deleteConfirmed")
+    expectCall("community.delete", count: 1)
+    advance(15000)
     expect(!deleting)
+    expectCall("ui.done", count: 1)
     expectCall("ui.info", count: 1)
+}
+
+test "a refusal after the message of a community deletion frees the delete again" {
+    scenario("silentDeleteFails")
+    handle("deleteConfirmed")
+    advance(45000)
+    expect(!deleting)
+    expectCall("ui.info", count: 2)
     expectCall("ui.done", count: 0)
+    handle("deleteConfirmed")
+    expectCall("community.delete", count: 2)
 }
 
 test "spaces added around the name of a community are not an unsaved change" {
@@ -145,4 +198,12 @@ test "a chat removal that gets no answer can be tried again after 30 seconds" {
     handle("chatMenu", args: ["1"])
     handle("removeConfirmed")
     expectCall("community.setLink", count: 2)
+}
+
+test "a refused community name moves the keyboard to the name" {
+    set(title: "abcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghabcdefghx")
+    handle("done")
+    expectCall("ui.shake", args: ["title"], count: 1)
+    expectCall("ui.focus", args: ["title"], count: 1)
+    expectCall("community.save", count: 0)
 }

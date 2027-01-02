@@ -11,6 +11,7 @@ import motion
 import haptic
 import text
 import "./peer.info.header.loom"
+import "telegram:refusals"
 import "./peer.info.identity.loom"
 import "./peer.info.card.loom"
 import "./peer.info.edit.card.loom"
@@ -93,6 +94,7 @@ state giftOrbit = false
 state avatarLight = nil
 state cardRadius = 0
 state headerBusy = ""
+state headerRuns = 0
 state headerAsking = false
 state headerPending = -1
 state headerWork = nil
@@ -344,7 +346,7 @@ func pageHeaderLayout(raw) {
 }
 
 func pageHeaderInput(f) = f.model == nil ? f : [...f,
-    "media": [...f.media, ...(f.model.flags.management == true ? ["photoLeft": 24] : [:]), "profile": f.model.flags.profileLayout, "dimension": f.model.flags.photo,
+    "media": [...f.media, ...(f.model.flags.management == true ? ["photoLeft": 22] : [:]), "profile": f.model.flags.profileLayout, "dimension": f.model.flags.photo,
         "scale": f.block.scale, "size": f.model.flags.profileLayout || f.model.flags.management == true ? f.model.flags.photo : 120, "story": f.model.story],
     "identity": [...f.identity, "topic": f.model.flags.topic, "editing": f.model.editing],
     "corners": [...f.corners, "compact": f.block.compact],
@@ -872,20 +874,37 @@ async func pagePressRow(index, kind, card) {
     }
 }
 
-on headerRun(index, id) {
+func headerActionStill(index, id) {
+    let actions = headerPresentedActions(header, headerPresentation)
+    return actions != nil && any(headerActionButtons(actions), b => b.id == id && (b.source ?? b.index) == index)
+}
+
+on headerRun(index, id, restarts) {
     if headerBusy == "" && headerPending == -1 && !headerAsking {
         headerAsking = true
         try {
             let confirmed = await ui.request(["confirmAction", index])
             headerAsking = false
-            if confirmed {
+            if confirmed && headerActionStill(index, id) {
                 headerBusy = id
-                await ui.request(["runAction", index])
-                headerBusy = ""
+                headerRuns = headerRuns + 1
+                let own = headerRuns
+                let limit = after(saveReplyTimeout / 1000) {
+                    if restarts != true && own == headerRuns && headerBusy == id {
+                        headerBusy = ""
+                        ui.info(refusal("timeout"))
+                    }
+                }
+                var failure = nil
+                try { await ui.request(["runAction", index]) } catch err { failure = err }
+                limit.cancel()
+                if own == headerRuns && headerBusy == id {
+                    headerBusy = ""
+                    if failure != nil && failure != "cancelled" { ui.info(l10n("UnknownError")) }
+                }
             }
         } catch err {
             headerAsking = false
-            headerBusy = ""
             if err != "cancelled" { ui.info(l10n("UnknownError")) }
         }
     }

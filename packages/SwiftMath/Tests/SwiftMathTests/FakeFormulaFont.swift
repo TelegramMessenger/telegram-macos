@@ -14,11 +14,6 @@ private final class FakeFormulaFont: PlatformFormulaFont {
 
     init(letterWidth: CGFloat) { self.letterWidth = letterWidth }
 
-    let unitsPerEm = 1000
-    func glyph(named _: String) -> UInt16 { 0 }
-    func name(of _: UInt16) -> String { "" }
-    func glyph(for _: Character) -> UInt16 { 0 }
-    func metrics(of _: UInt16, size: CGFloat) -> PlatformGlyphMetrics { metrics(of: " ", size: size) }
     func raster(_: PlatformFormulaDrawing, width _: Int, height _: Int, scale _: CGFloat, color _: PlatformColor) -> PlatformImage? { nil }
 
     func metrics(of text: String, size: CGFloat) -> PlatformGlyphMetrics {

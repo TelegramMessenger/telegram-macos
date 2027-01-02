@@ -21,8 +21,8 @@ extension ChatServiceContent {
                 "author": .string(authorName), "byAccount": .bool(byAccount), "bot": .bool((added as? TelegramUser)?.botInfo != nil), "channel": .bool(channel)
             ])
             guard let text = plan?["text"] else { return }
-            if plan?["asset"]?.isTruthy == true, let communityId {
-                communityChangedData = .init(text: ChatServicePresentation.plain(text) ?? "", communityId: communityId)
+            if plan?["asset"]?.isTruthy == true, communityId != nil {
+                actionText = ChatServicePresentation.plain(text) ?? ""
             } else {
                 append(text)
             }

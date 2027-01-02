@@ -152,6 +152,18 @@ fn check_sentences(rows: &[&[&str]]) {
 }
 
 #[test]
+fn lowercase_after_a_script_change_does_not_hide_the_other_language() {
+    assert!(!hides_a_language("See you tomorrow at the station. давайте встретимся там утром", "ru"));
+    check_sentences(&[
+        &["See you tomorrow at the station. ", "давайте встретимся там утром"],
+        &["Встретимся завтра… ", "see you tomorrow"],
+        &["See you tomorrow. then we can talk"],
+        &["A. и друзья"],
+        &["example.com"],
+    ]);
+}
+
+#[test]
 fn halfwidth_ideographic_stops_end_japanese_sentences() {
     assert!(!hides_a_language("明日は駅で会いましょう｡ Давайте встретимся там утром.", "ru"));
     check_sentences(&[
@@ -161,6 +173,52 @@ fn halfwidth_ideographic_stops_end_japanese_sentences() {
         &["ｶﾀｶﾅ｡", "ﾋﾗｶﾞﾅ｡"],
         &["Hi!да｡host"],
         &["example｡com"],
+    ]);
+}
+
+#[test]
+fn sentence_stops_of_more_scripts_end_sentences() {
+    check_sentences(&[
+        &["ᑕᐃᓐᓇᖅᑐᖅ᙮ ", "This is the next sentence."],
+        &["ᠰᠠᠢᠨ ᠪᠠᠢᠨ᠎ᠠ ᠤᠤ᠃ ", "This is the next sentence."],
+        &["ܫܠܡܐ ܥܠܝܟܘܢ܀ ", "This is the next sentence."],
+        &["ߊߟߎ߹ ", "This is the next sentence."],
+        &["ᱡᱚᠢᠢ᱾ ", "Давайте встретимся там утром."],
+        &["ꦱꦸꦒꦼꦁ꧉ ", "This is the next sentence."],
+        &["ᬓᬫᬶ᭞ ", "This is the next sentence."],
+        &["ꯅꯥꯡꯉꯤ꯫ ", "Давайте встретимся там утром."],
+        &["Really‽ ", "This is the next sentence."],
+        &["你好﹗", "This is the next sentence."],
+        &["𑅁 ", "This is the next sentence."],
+    ]);
+}
+
+#[test]
+fn emoji_outside_the_symbol_blocks_stay_with_the_sentence_before_them() {
+    check_sentences(&[
+        &["Добрый день.⭐ ", "Hello again."],
+        &["Сейчас 8 утра.⏰ ", "Hello again."],
+        &["Уже поздно.⌚ ", "Hello again."],
+        &["Готово!⭕ ", "Hello again."],
+        &["Всё ок.⬛⬜ ", "Hello again."],
+        &["Хорошо.🆗 ", "Hello again."],
+        &["Играем.🀄 ", "Hello again."],
+        &["Скоро.⏳ ", "Hello again."],
+    ]);
+}
+
+#[test]
+fn more_closing_quotes_and_brackets_stay_with_their_sentence() {
+    check_sentences(&[
+        &["他說〝明天見。〞 ", "This is the next sentence."],
+        &["他說〝明天見！〟", "This is the next sentence."],
+        &["〖明天見。〗", "This is the next sentence."],
+        &["〚明天見。〛 ", "This is the next sentence."],
+        &["﹙明天見。﹚ ", "This is the next sentence."],
+        &["｟明天見。｠ ", "This is the next sentence."],
+        &["﴿الحمد لله رب العالمين۔﴾ ", "This is the next sentence."],
+        &["⟨yes.⟩ ", "This is the next sentence."],
+        &["བཀྲ་ཤིས་བདེ་ལེགས།༽ ", "This is the next sentence."],
     ]);
 }
 
@@ -268,6 +326,18 @@ fn long_text_without_spaces_is_read_in_one_pass() {
 }
 
 #[test]
+fn a_link_fragment_is_not_a_foreign_sentence() {
+    for link in [
+        "example.org#see-you-tomorrow-at-the-station",
+        "example.org:8080/see-you-tomorrow-at-the-station",
+        "https://example.org#see-you-tomorrow-at-the-station",
+    ] {
+        assert!(hides_a_language(link, "ru"), "{link}");
+        assert!(prepare(Sample::Simple(link)).words.is_empty());
+    }
+}
+
+#[test]
 fn only_whole_addresses_are_left_out() {
     for (text, expected) in [
         ("one http://two three", "one three"),
@@ -296,6 +366,9 @@ fn only_whole_addresses_are_left_out() {
         ("one two+three.four five", "one two five"),
         ("one two.three_four five", "one two three four five"),
         ("one two.three?four five", "one five"),
+        ("one two.three#four five", "one five"),
+        ("one two.three:8080/four five", "one five"),
+        ("one two.three:four five", "one four five"),
     ] {
         let prepared = prepare(Sample::Simple(text));
         let joined = prepared.words.iter().map(|w| &prepared.text[w.range.clone()]).collect::<Vec<_>>().join(" ");
@@ -358,4 +431,25 @@ fn hypotheses_match_recorded_values_and_mixed_scripts() {
     assert_eq!(hypotheses_into(Sample::Simple("駅前広場"), &mut han), 1);
     assert_eq!(LANGUAGES[han[0].0], "ja");
     assert!(han[0].1 >= 0.9);
+}
+
+#[test]
+fn every_closing_bracket_and_rare_full_stop_keeps_the_sentence_boundary() {
+    assert!(!hides_a_language("他说（明天见。︶ Давайте встретимся там утром.", "ru"));
+    check_sentences(&[
+        &["He said (floor \u{230a}x\u{2309}.) ", "Давайте встретимся."],
+        &["Vertical ︵text。︶ ", "Давайте встретимся."],
+        &["Tibetan ༺text།༻ ", "Давайте встретимся."],
+        &["Ogham ᚛text.᚜ ", "Давайте встретимся."],
+        &["Quine ⸢text.⸣ ", "Давайте встретимся."],
+        &["Angle 〈text.\u{232a} ", "Давайте встретимся."],
+        &["Tiny dot﹒ ", "Давайте встретимся."],
+        &["እንደምን አደርክ፨ ", "Давайте встретимся."],
+        &["Steno⸼ ", "Давайте встретимся."],
+        &["ꛘꛚ꛳ ", "Давайте встретимся."],
+        &["ꡀꡁ꡶ ", "Давайте встретимся."],
+        &["ꣂꣃ꣎ ", "Давайте встретимся."],
+        &["ꤊꤋ꤯ ", "Давайте встретимся."],
+        &["ꫛꫜ꫰ ", "Давайте встретимся."],
+    ]);
 }

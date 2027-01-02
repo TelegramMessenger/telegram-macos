@@ -44,6 +44,22 @@ test "a large reaction consumes release but the next click still works" {
     expectEvent("large", count: 1)
 }
 
+test "a long press opens nothing for a different reaction after the strip changes" {
+    set(items: [["alt": "A", "selected": false, "stars": false], ["alt": "B", "selected": false, "stars": false]])
+    set(allowLarge: true)
+    handle("hold", args: [0, true])
+    advance(400)
+    set(items: [["alt": "C", "selected": false, "stars": false], ["alt": "A", "selected": false, "stars": false], ["alt": "B", "selected": false, "stars": false]])
+    advance(400)
+    expectEvent("large", count: 0)
+    expectEvent("quick", count: 0)
+    expect(held == -1)
+    handle("hold", args: [0, false])
+    handle("hold", args: [1, true])
+    advance(800)
+    expectEvent("large", args: [1])
+}
+
 test "a hold outside the cell cancels and selected reactions and stars use separate menus" {
     set(items: [["alt": "A", "selected": true, "stars": false], ["alt": "B", "stars": true]])
     set(allowLarge: true)

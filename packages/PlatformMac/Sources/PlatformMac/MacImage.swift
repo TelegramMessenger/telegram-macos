@@ -23,18 +23,6 @@ extension MacPlatform: PlatformBoxBlurring {
     }
 }
 
-struct MacBitmapRepresentation {
-    private let bitmap: NSBitmapImageRep
-
-    init?(_ image: PlatformImage) {
-        guard let native = image.cgImage else { return nil }
-        bitmap = NSBitmapImageRep(cgImage: native)
-    }
-
-    var png: Data? { bitmap.representation(using: .png, properties: [:]) }
-    var tiff: Data? { bitmap.tiffRepresentation }
-}
-
 public extension MacPlatform {
     func tiffData(_ nativeImage: AnyObject) -> Data? { imageData(nativeImage, typeIdentifier: "public.tiff") }
     func pngData(_ nativeImage: AnyObject) -> Data? { imageData(nativeImage, typeIdentifier: "public.png") }
@@ -44,21 +32,13 @@ public extension MacPlatform {
         return PlatformImage(nativeImage as! CGImage)
     }
 
-    func imageData(_ nativeImage: AnyObject, typeIdentifier: String) -> Data? { imageData(nativeImage, typeIdentifier: typeIdentifier, options: nil) }
-
-    private func imageData(_ nativeImage: AnyObject, typeIdentifier: String, options: CFDictionary?) -> Data? {
+    func imageData(_ nativeImage: AnyObject, typeIdentifier: String) -> Data? {
         guard CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
-        let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data as CFMutableData, typeIdentifier as CFString, 1, nil) else { return nil }
-        CGImageDestinationAddImage(destination, nativeImage as! CGImage, options)
-        guard CGImageDestinationFinalize(destination), data.length > 0 else { return nil }
-        return data as Data
+        return (nativeImage as! CGImage).encodedData(typeIdentifier: typeIdentifier)
     }
 
     func jpegData(_ nativeImage: AnyObject, quality: Float) -> Data? {
-        guard CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
-        if let result = photoJPEG(nativeImage as! CGImage, quality: quality) { return result }
-        return imageData(nativeImage, typeIdentifier: "public.jpeg", options: [kCGImageDestinationLossyCompressionQuality: quality as NSNumber] as CFDictionary)
+        jpegData(nativeImage, quality: quality, preservingColorProfile: false)
     }
 
     private func photoJPEG(_ image: CGImage, quality: Float) -> Data? {
@@ -75,17 +55,19 @@ public extension MacPlatform {
     }
 
     func jpegData(_ nativeImage: AnyObject, quality: Float, preservingColorProfile: Bool) -> Data? {
-        guard preservingColorProfile else { return jpegData(nativeImage, quality: quality) }
-        return imageData(nativeImage, typeIdentifier: "public.jpeg", options: [kCGImageDestinationLossyCompressionQuality: quality as NSNumber] as CFDictionary)
+        guard CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
+        let image = nativeImage as! CGImage
+        if !preservingColorProfile, let result = photoJPEG(image, quality: quality) { return result }
+        return image.encodedData(typeIdentifier: "public.jpeg", options: [kCGImageDestinationLossyCompressionQuality: quality as NSNumber] as CFDictionary)
     }
 
     func nativeImage(_ image: PlatformImage) -> AnyObject? { image.cgImage }
 
     func jpegData(_ nativeImage: AnyObject, quality: Double, maximumPixelSize: Int?) -> Data? {
-        guard (maximumPixelSize ?? 1) > 0, quality.isFinite, (0...1).contains(quality) else { return nil }
+        guard (maximumPixelSize ?? 1) > 0, (0...1).contains(quality), CFGetTypeID(nativeImage) == CGImage.typeID else { return nil }
         var options: [CFString: NSNumber] = [kCGImageDestinationLossyCompressionQuality: quality as NSNumber]
         if let maximumPixelSize { options[kCGImageDestinationImageMaxPixelSize] = maximumPixelSize as NSNumber }
-        return imageData(nativeImage, typeIdentifier: "public.jpeg", options: options as CFDictionary)
+        return (nativeImage as! CGImage).encodedData(typeIdentifier: "public.jpeg", options: options as CFDictionary)
     }
 }
 
@@ -96,11 +78,6 @@ public extension PlatformImage {
     }
 
     internal var nsImageAtPixelSize: NSImage? { cgImage.map { NSImage(cgImage: $0, size: CGSize(width: $0.width, height: $0.height)) } }
-
-    init?(bitmapData data: Data) {
-        guard let bitmap = NSBitmapImageRep(data: data), let native = bitmap.cgImage, bitmap.size.width > 0 else { return nil }
-        self.init(native, scale: CGFloat(native.width) / bitmap.size.width)
-    }
 
     var nsImage: NSImage { cgImage.map { NSImage(cgImage: $0, size: size) } ?? NSImage(size: size) }
 }

@@ -447,6 +447,34 @@ test "a horizontal swipe opens the next peer's page and selects it once" {
     expectCall("ui.publish", args: [["transition", false]], count: 1)
 }
 
+test "a fast return toward the current story is not a flick to the next peer" {
+    set(data: ["ready": true, "hasNextSlice": true, "hasPrevSlice": true])
+    handle("stageScroll", args: [-40, 0, "began"])
+    handle("stageScroll", args: [-50, 0, "changed"])
+    handle("stageScroll", args: [80, 0, "changed"])
+    handle("stageScroll", args: [0, 0, "ended"])
+    handle("stageScroll", args: [0, 0, "ended"])
+    advance(300)
+    expectCall("ui.publish", args: [["nextPeer"]], count: 0)
+    expect(stagePages() == [1] && !closing)
+    handle("stageScroll", args: [100, 0, "began"])
+    handle("stageScroll", args: [-140, 0, "changed"])
+    handle("stageScroll", args: [0, 0, "ended"])
+    advance(300)
+    expectCall("ui.publish", args: [["previousPeer"]], count: 0)
+    expect(stagePages() == [1] && !closing)
+}
+
+test "a quick outward flick still selects a neighbor before half way" {
+    set(data: ["ready": true, "hasNextSlice": true])
+    handle("stageScroll", args: [-10, 0, "began"])
+    handle("stageScroll", args: [-80, 0, "changed"])
+    handle("stageScroll", args: [0, 0, "ended"])
+    advance(300)
+    expectCall("ui.publish", args: [["nextPeer"]], count: 1)
+    expect(stagePages() == [2])
+}
+
 test "a swipe released half way selects the page only when a peer is behind it" {
     set(data: ["ready": true, "hasPrevSlice": true])
     handle("stageScroll", args: [100, 0, "began"])
@@ -1352,4 +1380,46 @@ test "recording keeps the current story until escape" {
 test "a long tooltip button keeps its width and the text wraps" {
     scenario("tooltipLongButton")
     expect(element("tooltipText").frame.height > 20)
+}
+
+test "holding Right moves to the next story once" {
+    set(data: ["ready": true, "hasStory": true, "itemAfter": true])
+    handle("key", args: ["right", [], false])
+    handle("key", args: ["right", [], true])
+    handle("key", args: ["right", [], true])
+    expectCall("ui.publish", args: [["next"]], count: 1)
+}
+
+test "holding Right keeps moving the caret of a written reply" {
+    set(data: ["ready": true, "hasStory": true, "itemAfter": true, "isInputFocused": true])
+    handle("key", args: ["right", [], false])
+    handle("key", args: ["right", [], true])
+    handle("key", args: ["right", [], true])
+    expectCall("ui.publish", args: [["next"]], count: 0)
+    expectCall("ui.pass", count: 3)
+}
+
+test "holding Up opens the viewers of an own story once" {
+    set(data: ["ready": true, "hasStory": true, "isOwnStory": true])
+    handle("key", args: ["up", [], false])
+    handle("key", args: ["up", [], true])
+    handle("key", args: ["up", [], true])
+    expectCall("ui.publish", args: [["showViewers"]], count: 1)
+}
+
+test "holding Down leaves an empty reply once and keeps passing the key" {
+    set(data: ["ready": true, "hasStory": true, "isInputFocused": true, "isTextEmpty": true])
+    handle("key", args: ["down", [], false])
+    handle("key", args: ["down", [], true])
+    handle("key", args: ["down", [], true])
+    expectCall("ui.publish", args: [["resetInput"]], count: 1)
+    expectCall("ui.pass", count: 3)
+}
+
+test "holding Delete asks to delete an own story once" {
+    set(data: ["ready": true, "hasStory": true, "isOwnStory": true])
+    handle("key", args: ["delete", [], false])
+    handle("key", args: ["delete", [], true])
+    handle("key", args: ["delete", [], true])
+    expectCall("ui.publish", args: [["requestDelete"]], count: 1)
 }

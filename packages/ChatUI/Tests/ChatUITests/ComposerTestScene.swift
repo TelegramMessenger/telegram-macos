@@ -11,12 +11,19 @@ import XCTest
 extension ChatInputDocumentHost {
     static func inScene(_ environment: LoomUIEnvironment, size: NSSize, frame: NSRect, textView: InputEditingSession = InputEditingSession(size: .zero)) throws -> ChatInputDocumentHost {
         let sources = ChatComposerSceneSources(scene: LoomMediaImages())
-        let view = LoomView(document: try XCTUnwrap(ChatInputDocumentKinds.document("chat.screen")), context: environment.context,
-                            initialState: ["s": ["w": loomD(size.width), "h": loomD(size.height)]], frame: size.bounds,
-                            images: sources, media: { element, _ in sources.media(element) }, trust: .app)
-        view.onEmit = { _ = sources.perform($0, $1) }
+        let app = LoomApplicationPage(id: "chat.screen", document: try XCTUnwrap(ChatInputDocumentKinds.document("chat.screen")), context: environment.context,
+                                      initialState: ["emptyStars": .null, "adStatus": .record([:]), "groupCallHalfSecond": 0, "groupCallFrame": 0,
+                                                     "reducedMotion": false, "revealClock": 0, "recordingElapsed": 0,
+                                                     "s": ["w": loomD(size.width), "h": loomD(size.height)]], frame: size.bounds,
+                                      images: sources, media: { element, _ in sources.media(element) }, trust: .app)
+        app.onEvent = { _ = sources.perform($0, $1) }
+        let view = try XCTUnwrap(app.platformView)
+        app.startSources()
+        view.onHostLayout = { withExtendedLifetime(app) {} }
         view.autoresizingMask = [.width, .height]
-        view.nativesFollowPaintOrder = true
+        #if !os(macOS) || LOOM_PORTABLE
+        app.view.nativesFollowPaintOrder = true
+        #endif
         let scene = ChatComposerScene(view: view, sources: sources, viewport: { [weak view] in view?.bounds ?? .zero })
         let host = try XCTUnwrap(ChatInputDocumentHost(scene: scene, frame: frame, textView: textView))
         view.claimsHitBeforeSubviews = { [weak host] in host?.claims($0) == true && host?.fieldContains($0) == false }

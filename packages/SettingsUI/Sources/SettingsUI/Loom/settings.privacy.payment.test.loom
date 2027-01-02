@@ -9,16 +9,61 @@ test "clearing requires separate confirmation and respects unchecked shipping" {
     expectCall("account.clearPaymentInfo", args: [false, true], count: 1)
 }
 
-test "a stalled confirmation preserves the selected categories" {
+test "a clearing with no answer says so after 30 seconds and is not sent a second time" {
+    scenario("silent")
     tap("option.0")
     handle("primary")
-    set(button: ["enabled": false, "loading": true])
-    advance(30000)
-    expect(button.enabled && confirming && !shipping && payment)
-    expectCall("ui.info", count: 1)
-    expectCall("ui.done", count: 0)
+    handle("primary")
+    advance(29999)
+    expectCall("ui.info", count: 0)
+    expect(button.loading == true)
+    advance(1)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expect(button.loading == true && confirming && !shipping && payment)
     handle("primary")
     expectCall("account.clearPaymentInfo", args: [false, true], count: 1)
+}
+
+test "Cancel closes the sheet after a clearing has no answer, and a late answer does not close it twice" {
+    scenario("silent")
+    handle("primary")
+    handle("primary")
+    handle("cancel")
+    expectCall("ui.done", count: 0)
+    advance(30000)
+    handle("cancel")
+    expectCall("ui.done", count: 1)
+    advance(15000)
+    expectCall("ui.done", count: 1)
+}
+
+test "a clearing that is answered after the message finishes as usual" {
+    scenario("silent")
+    handle("primary")
+    handle("primary")
+    advance(45000)
+    expectCall("ui.info", count: 1)
+    expectCall("ui.done", count: 1)
+    expectCall("account.clearPaymentInfo", count: 1)
+}
+
+test "a clearing that fails after the message gives the button back and can be sent again" {
+    scenario("silentFails")
+    handle("primary")
+    handle("primary")
+    advance(45000)
+    expect(button.enabled && button.loading != true)
+    expectCall("ui.info", count: 2)
+    handle("primary")
+    expectCall("account.clearPaymentInfo", count: 2)
+}
+
+test "a clearing answered in time shows no connection message" {
+    handle("primary")
+    handle("primary")
+    advance(30000)
+    expectCall("ui.info", count: 0)
+    expectCall("ui.done", count: 1)
 }
 
 test "empty selection and cancelling do not clear information" {

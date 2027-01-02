@@ -115,15 +115,30 @@ test "a note of only spaces and empty lines is not a draft and is not saved with
     expectCall("contacts.import", args: [["firstName": "Anna", "lastName": "Kovalenko", "phone": "+380501234567", "note": "", "noteEntities": []]], count: 1)
 }
 
-test "a new contact with no answer gives the button back after 30 seconds" {
+test "a new contact with no answer says so after 30 seconds and is not added a second time" {
     scenario("silent")
     handle("primary")
     advance(29999)
-    expect(saving)
+    expectCall("ui.info", count: 0)
     advance(1)
-    expect(!saving && button.loading == false && firstName == "Ada")
+    expect(saving && button.loading == true && firstName == "Ada")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("primary")
+    expectCall("contacts.import", count: 1)
+    advance(15000)
+    expectCall("ui.done", count: 1)
+    expectCall("navigate.chat", args: ["42"], count: 1)
     expectCall("ui.info", count: 1)
-    expectCall("ui.done", count: 0)
+}
+
+test "a refusal after the connection message gives the Add button back" {
+    scenario("silentFails")
+    handle("primary")
+    advance(45000)
+    expect(!saving && button.loading == false && firstName == "Ada")
+    expectCall("ui.info", count: 2)
+    handle("primary")
+    expectCall("contacts.import", count: 2)
 }
 
 test "a long note shows how many characters are left" {
@@ -136,4 +151,13 @@ test "a long note shows how many characters are left" {
 test "the note's emoji button opens the picker at itself" {
     tap("note.emoji")
     expectCall("ui.insertEmoji", args: ["note", "note.emoji", true], count: 1)
+}
+
+test "names and a phone field that hold only spaces are not a draft" {
+    set(firstName: " ", lastName: "  ", phone: " ", note: "")
+    expect(!hasDraft())
+    set(firstName: "Ann ")
+    expect(hasDraft())
+    set(firstName: " ", phone: "+1 555")
+    expect(hasDraft())
 }

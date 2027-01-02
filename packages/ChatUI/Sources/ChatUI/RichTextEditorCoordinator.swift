@@ -163,9 +163,7 @@ final class RichTextEditorCoordinator {
             guard let context, let fileId = Int64(id) else { return nil }
             let known = emoji(id)
             let still = context.isLite(.emoji) || Platform.current.accessibility.reduceMotion
-            guard let reg = EmojiFrames.register(fileId: fileId, file: known, context: context,
-                                                 textColor: theme().colors.text,
-                                                 resolveFile: { [weak context] fid in context?.inlinePacksContext.load(fileId: fid) ?? .single(nil) }) else { return nil }
+            guard let reg = EmojiFrames.register(fileId: fileId, file: known, context: context, textColor: theme().colors.text) else { return nil }
             let mode = EmojiFramePlayback.loop.mode(still: still || reg.kind == .stillImage)
             return EditorEmojiFrame(key: reg.key, mode: mode, tint: reg.tint?.loomSRGBHex(uppercase: false),
                                     placeholder: reg.placeholder, dimensions: known?.dimensions?.size, registration: reg.registration)
@@ -186,7 +184,7 @@ final class RichTextEditorCoordinator {
         }
 
         func mount(_ media: EngineRawMedia, size: CGSize, spoiler: Bool, context: any AccountContextProtocol,
-                   parameters: ChatMediaLayoutParameters? = nil) -> LoomView? {
+                   parameters: ChatMediaLayoutParameters? = nil) -> LoomHost? {
             guard let preview = ChatLoomAttachmentPreview(context: context, allowsBlank: !inField) else { return nil }
             mountedMedia[ObjectIdentifier(preview.view)] = preview
             preview.update(media: media, size: size, parameters: parameters, spoiler: spoiler)
@@ -523,7 +521,7 @@ final class RichTextEditorCoordinator {
         let fields = ChatRichTextButtonDraft.fields(button, block: isBlockPill, delete: showsDelete)
         LoomScreens.open("chat.rich_editor.inline_button", context: context, state: fields, native: [
             "media": { element, _ in RichTextButtonPreview.control(element, button: button) } as LoomNativeControlFactory,
-            "mediaMeasure": { element, width in RichTextButtonPreview.parse(element.style.image) == nil ? nil : CGSize(width: width, height: 32) } as LoomNativeControlMeasure
+            "mediaMeasure": { element, width in RichTextButtonPreview.parse(element.image) == nil ? nil : CGSize(width: width, height: 32) } as LoomNativeControlMeasure
         ]) { [weak editor] result in
             let updated = ChatRichTextButtonDraft.applying(result, to: button)
             completion(updated)

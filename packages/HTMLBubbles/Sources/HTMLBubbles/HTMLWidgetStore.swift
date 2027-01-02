@@ -3,6 +3,7 @@ import Foundation
 import HTMLBubblePolicy
 import SwiftSignalKit
 import TelegramCore
+import WidgetRenderXPC
 import WidgetSandbox
 
 public final class HTMLWidgetStore {
@@ -95,7 +96,6 @@ public final class HTMLWidgetStore {
         let media = TelegramMediaWidget(width: 0, height: 0, payload: widget.payload, canQuery: widget.canQuery, backgroundQuery: widget.backgroundQuery, chatData: widget.chatData, publicData: widget.publicData, publicDataHash: widget.publicDataHash)
         let state = makeState(widget: media, outgoing: false)
         state.isProfilePage = true
-        state.maximumWidgetHeight = CGFloat(WidgetSurface.pageMaximumHeight)
         state.attachWidget(context)
         state.configureProfilePage(viewportHeight: viewportHeight, safeArea: safeArea, contentSafeArea: contentSafeArea)
         return state
@@ -111,7 +111,6 @@ public final class HTMLWidgetStore {
 
     private static func makeDocumentState(_ file: TelegramMediaFile, engine: TelegramEngine, message: EngineRawMessage) -> HTMLBubbleState {
         let state = HTMLBubbleState(html: "", outgoing: false, engine: .twidget, selfContained: true)
-        state.showsStats = false
         state.loadPage { complete in
             let reference = FileMediaReference.message(message: MessageReference(message), media: file).resourceReference(file.resource)
             let fetch = engine.resources.fetch(reference: reference, userLocation: .peer(message.id.peerId), userContentType: .file).start()
@@ -126,21 +125,18 @@ public final class HTMLWidgetStore {
 
     static func makeState(widget: TelegramMediaWidget, outgoing: Bool) -> HTMLBubbleState {
         let state: HTMLBubbleState
-        if widget.width >= 0, widget.height >= 0, !widget.payload.isEmpty, widget.payload.count <= HTMLWidgetPayload.maximumHTMLSize {
+        if widget.width >= 0, widget.height >= 0, !widget.payload.isEmpty, widget.payload.count <= WidgetPayloadDecoder.maximumBytes {
             state = HTMLBubbleState(html: "", outgoing: outgoing, engine: .twidget, selfContained: true)
             if widget.height > 0 {
-                state.requestedHeight = CGFloat(widget.height)
-                state.heightHint = HTMLWidgetSize.clampedHeight(CGFloat(widget.height))
-                state.fixedHeight = state.heightHint
+                state.fixedHeight = HTMLWidgetSize.clampedHeight(CGFloat(widget.height))
             }
             state.isWidgetMessage = true
-            state.loadPage { HTMLWidgetPayload.decode(widget.payload, completion: $0) }
+            state.loadPage { WidgetPayloadDecoder.shared.decode(widget.payload, completion: $0) }
         } else {
             state = HTMLBubbleState(html: "<p>\(L.htmlWidget.storeWidgetUnavailable)</p>", outgoing: outgoing, engine: .twidget, selfContained: true)
             state.isWidgetMessage = true
         }
         state.updateWidgetData(data(widget))
-        state.showsStats = false
         return state
     }
 }

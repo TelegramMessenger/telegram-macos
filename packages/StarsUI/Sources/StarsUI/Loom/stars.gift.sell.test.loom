@@ -33,6 +33,34 @@ test "an untouched listing closes without writing or claiming a price update" {
     expectCall("ui.toast", count: 0)
 }
 
+test "a lower Stars maximum while confirming keeps the gift off sale" {
+    scenario("listing")
+    set(confirmsListing: true, starsMax: 500)
+    handle("primary")
+    expectCall("ui.confirmGiftSale", args: ["save", 500, "stars"], count: 1)
+    set(starsMax: 499)
+    handle("save", args: [500, "stars"])
+    expectCall("gifts.listForSale", count: 0)
+    expectCall("ui.shake", args: ["amount"], count: 1)
+    expect(!submitted && canClose && amountText == "500")
+    set(starsMax: 500)
+    handle("primary")
+    handle("save", args: [500, "stars"])
+    handle("save", args: [500, "stars"])
+    expectCall("gifts.listForSale", args: [500, "stars"], count: 1)
+}
+
+test "a higher TON minimum also applies when the confirmation returns" {
+    scenario("listing")
+    set(confirmsListing: true, currency: "ton", amountText: "2.50", tonMin: 2500000000)
+    handle("primary")
+    expectCall("ui.confirmGiftSale", args: ["save", 2500000000, "ton"], count: 1)
+    set(tonMin: 2510000000)
+    handle("save", args: [2500000000, "ton"])
+    expectCall("gifts.listForSale", count: 0)
+    expect(!submitted && amountText == "2.50")
+}
+
 test "a price update needs no confirmation" {
     set(sale: ["title": "Rose", "prices": [["currency": "stars", "amount": 400]]], notice: "priceUpdated")
     handle("appear")
@@ -258,4 +286,34 @@ test "a pasted TON price with two thousands marks keeps its value" {
     handle("appear")
     handle("input", args: ["amount", "1,234,567"])
     expect(amountText == "1234567")
+}
+
+test "a price written another way but equal to the opening one is not a change" {
+    set(sale: ["tonOnly": true, "prices": [["currency": "ton", "amount": 2500000000]]])
+    handle("appear")
+    expect(amountText == "2.5")
+    handle("input", args: ["amount", "2.50"])
+    expect(!hasDraft())
+    handle("input", args: ["amount", "02.5"])
+    expect(!hasDraft())
+    handle("input", args: ["amount", "2.6"])
+    expect(hasDraft())
+}
+
+test "a refused sale price moves the keyboard back to the price" {
+    handle("input", args: ["amount", "125,5"])
+    handle("submit", args: ["amount"])
+    expectCall("ui.shake", args: ["amount"], count: 1)
+    expectCall("ui.focus", args: ["amount"], count: 1)
+}
+
+test "a listing price that changed while confirming moves the keyboard back to the price" {
+    scenario("listing")
+    set(confirmsListing: true, starsMax: 500)
+    handle("primary")
+    set(starsMax: 499)
+    handle("save", args: [500, "stars"])
+    expectCall("ui.shake", args: ["amount"], count: 1)
+    expectCall("ui.focus", args: ["amount"], count: 1)
+    expectCall("gifts.listForSale", count: 0)
 }

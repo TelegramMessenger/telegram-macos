@@ -1,0 +1,41 @@
+title "Business.Links.Name.Title"
+meta presentation = "modal"
+meta button = "Modal.Done"
+meta closeButton = true
+meta width = 340
+meta height = 300
+meta returnKey = "primary"
+meta analytics = "settings.business.links.name"
+
+import ui
+
+state name = ""
+state openedName = nil
+state submitted = false
+state unsaved = false from ui.unsaved(hasDraft())
+
+func hasDraft() = !submitted && openedName != nil && trim(name) != trim(openedName)
+
+on appear() { if openedName == nil { openedName = name } }
+
+on submit(id) {
+    if id == "name" { emit("primary") }
+}
+
+on primary() {
+    if !submitted {
+        if utf16(trim(name)) > 32 {
+            ui.shake("name")
+            ui.focus("name")
+        } else {
+            let changed = hasDraft()
+            submitted = true
+            ui.done(changed ? trim(name) : nil)
+        }
+    }
+}
+
+FormPage(sections: [
+    ["footer": l10n("Business.Links.Name.Info"), "rows": [
+        ["kind": "input", "id": "name", "value": $name, "placeholder": l10n("Business.Links.Name.Placeholder"), "limit": 32, "counter": true]]]
+])

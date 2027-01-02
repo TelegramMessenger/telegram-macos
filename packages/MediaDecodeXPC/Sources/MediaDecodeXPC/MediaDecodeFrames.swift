@@ -55,11 +55,11 @@ extension MediaDecodeInfo {
 
 extension MediaDecodeLimits {
     public static func validSurface(_ surface: PlatformFrameSurface) -> Bool {
-        guard validDimensions(width: surface.width, height: surface.height), surface.allocationSize > 0, surface.allocationSize <= maximumSurfaceBytes else { return false }
+        guard surface.allocationSize > 0, surface.allocationSize <= maximumSurfaceBytes else { return false }
         switch surface.pixelFormat {
         case MacVideoPixels.packedFormat:
             guard surface.planeCount == 0, surface.bytesPerElement == 4, let plane = surface.planes(MediaDecodePlane.init)?.first,
-                  validPlane(width: plane.width, height: plane.height, bytesPerRow: plane.bytesPerRow, bytesPerElement: 4, offset: plane.offset, allocationSize: surface.allocationSize) else { return false }
+                  validPlane(plane, width: surface.width, height: surface.height, allocationSize: surface.allocationSize) else { return false }
         case let format where MacVideoPixels.planarFormats.contains(format):
             let alpha = format == MacVideoPixels.alphaPlanarFormat
             let elementBytes = surface.pixelFormat == 0x78343230 || surface.pixelFormat == 0x78663230 ? 2 : 1

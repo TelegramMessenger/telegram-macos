@@ -49,7 +49,6 @@ let uiTests: Target = portableOnly
             .product(name: "LoomCoreAnimation", package: "Loom"),
             .product(name: "LoomGeometry", package: "Loom"),
             .product(name: "Loom2D", package: "Loom"),
-            .product(name: "Loom3D", package: "Loom"),
         ],
         exclude: ["Portable/PortableTestHost.swift"])
 

@@ -70,6 +70,8 @@ final class DocumentHostileMessageTests: XCTestCase {
             (.warmUp, head { $0.put(Int32(16)) }, Data(), nil), (.warmUpSubject, head { $0.put(Int32(1)) }, Data(), nil), (.warmUp, head { $0.put(Int32(-1)) }, Data(), nil),
             (.naturalPDF, head { $0.put(Int32(-1)); $0.put(true) }, Data([1]), nil), (.text, head { $0.put(Int32(99)); $0.put(false) }, Data([1]), nil),
             (.text, head { $0.put(DocumentTextFormat.inlineMarkdown.rawValue); $0.put(true); $0.put(String(repeating: "x", count: 4097)); $0.put("") }, Data([1]), nil),
+            (.native, head { $0.put(Int32(6)) }, Data([1]), nil),
+            (.native, head { $0.put(Int32(8)) }, Data([1]), nil),
             (.native, head { $0.put(Int32(7)) }, Data([1]), nil), (.native, head { $0.put(Int32(3)) }, Data([1]), nil), (.native, head { $0.put(Int32(0)) }, Data([1]), nil), (.recognize, head { $0.put(Int32(4)); $0.put(false) }, Data(), try surface()),
             (.liftSubject, head { $0.put(true); $0.put(Double.nan); $0.put(0.5) }, color, try surface()), (.liftSubject, head { $0.put(true); $0.put(Double.infinity); $0.put(0.5) }, color, try surface()),
         ]

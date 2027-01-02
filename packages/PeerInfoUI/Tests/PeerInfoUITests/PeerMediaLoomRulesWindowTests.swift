@@ -13,7 +13,7 @@ import XCTest
 
 final class PeerMediaLoomRulesWindowTests: PeerInfoInstalledTestCase {
     func testProfilePageFrameHeaderEdgeAndAttachedViews() throws {
-        let bar = PeerMediaLoomTabsBar(inContent: true, isProfileIntended: true)
+        let bar = PeerMediaLoomTabsBar(isProfileIntended: true)
         XCTAssertEqual(bar.contentFrame(NSRect(x: 0, y: 64, width: 420, height: 692)), NSRect(x: 20, y: 64, width: 380, height: 692))
         bar.headerOverflow = 64
         XCTAssertEqual(bar.contentFrame(NSRect(x: 0, y: 64, width: 420, height: 692)), NSRect(x: 20, y: -64, width: 380, height: 820))
@@ -21,7 +21,7 @@ final class PeerMediaLoomRulesWindowTests: PeerInfoInstalledTestCase {
 
         let (edgeBar, tabs) = try mountedTabs(isProfileIntended: true)
         let host = View(frame: NSRect(x: 0, y: 0, width: 420, height: 756))
-        let pages = LoomView(document: Document(nodes: [Node(kind: .vstack)]))
+        let pages = LoomPlatformView.openPage(document: Document())
         let shown = NSView()
         let neighbor = NSView()
         shown.addSubview(NSView())

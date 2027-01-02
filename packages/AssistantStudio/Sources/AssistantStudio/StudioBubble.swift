@@ -43,20 +43,17 @@ enum StudioBubbleRenderer {
         try compile(package.source, package.entry) { try package.module($0, importer: $1) }
     }
 
-    static func render(_ document: Document, dark: Bool, width: CGFloat, actions: [[String: Any]] = []) -> (view: LoomView, notes: [String]) {
+    static func render(_ document: Document, dark: Bool, width: CGFloat, actions: [[String: Any]] = []) -> (page: LoomApplicationPage, notes: [String]) {
         let theme: LoomTheme = dark ? .dark : .light
         let probe = LoomWidgetSession(document: document, state: [:], theme: theme, locale: "en", canRequest: false, ask: { _ in }, request: { _, done in done(.failure(.notAllowed)) })
         let height = probe.height(for: width, fixed: 0)
-        let view = LoomPlatformView.withSoftwareSnapshot {
-            LoomWidgetSession.makeView(document: document, state: [:], theme: theme, locale: "en", frame: CGRect(x: 0, y: 0, width: width, height: height))
+        let page = LoomPlatformView.withSoftwareSnapshot {
+            LoomWidgetSession.makePage(document: document, state: [:], theme: theme, locale: "en", frame: CGRect(x: 0, y: 0, width: width, height: height))
         }
+        let view = page.platformView!
         view.setPlaybackActive(true)
         view.updateNow()
-        return (view, StudioSandbox.applyActions(actions, to: view, allowsInput: false))
-    }
-
-    static func capture(_ view: LoomView, directory: URL, name: String) throws -> [String: Any] {
-        try StudioCapture.describe(view, directory: directory, name: name)
+        return (page, StudioSandbox.applyActions(actions, to: view, allowsInput: false))
     }
 
     static func smoke(_ document: Document, entry: LoomPluginManifest.Entry) -> [String: Any] {
@@ -65,7 +62,8 @@ enum StudioBubbleRenderer {
             let diagnostics = LoomDiagnostics()
             var errors: [String] = []
             diagnostics.onEntry = { if $0.kind == "error" { errors.append($0.name) } }
-            let view = diagnostics.withRecording { render(document, dark: dark, width: 360).view }
+            let page = diagnostics.withRecording { render(document, dark: dark, width: 360).page }
+            let view = page.platformView!
             view.setPlaybackActive(false)
             if let exceeded = view.limitExceeded {
                 result["ok"] = false

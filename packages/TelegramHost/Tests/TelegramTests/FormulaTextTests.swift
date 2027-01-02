@@ -1,13 +1,17 @@
 import AppWiring
-import Foundation
 import InstantPageRendering
 import LoomApp; import LoomCore
-import LoomDesktop
+@testable import LoomRenderer
 import LoomUI
-import PlatformServices
 import XCTest
 
 final class FormulaTextTests: XCTestCase {
+    override class func setUp() {
+        LoomPictureBackends.current = PicturePixels()
+        DesktopStage.shapeAgain()
+        AppHooks.installTexts()
+    }
+
     private func ink(_ image: LoomPixelImage) -> [[Int]] {
         let rows = (0..<image.height).map { y in (0..<image.width).map { Int(image.pixels[y * image.bytesPerRow + $0 * 4 + 3]) } }
         let high = rows.indices.filter { rows[$0].contains { $0 > 64 } }, wide = (0..<image.width).filter { x in rows.contains { $0[x] > 64 } }
@@ -29,9 +33,6 @@ final class FormulaTextTests: XCTestCase {
     }
 
     func testWordsInAFormulaLookLikeTheSameWordsInAMessage() throws {
-        let pictures = try LoomHostPictures(size: CGSize(width: 100, height: 100), title: "Formulas")
-        defer { withExtendedLifetime(pictures) {} }
-        AppHooks.installTexts()
         func formula(_ words: String) throws -> [[Int]] {
             ink(try XCTUnwrap(instantPageMathImageForAuthoring(latex: "\\text{\(words)}", fontSize: 40 / 1.12, color: .black, mode: .inline), words))
         }
@@ -49,9 +50,6 @@ final class FormulaTextTests: XCTestCase {
     }
 
     func testEmojiAndTextKeepTheirColorsInBothThemes() throws {
-        let pictures = try LoomHostPictures(size: CGSize(width: 100, height: 100), title: "Formulas")
-        defer { withExtendedLifetime(pictures) {} }
-        AppHooks.installTexts()
         let font = LoomFont.systemFont(ofSize: 40)
         let colored = LoomTextShapers.current.clusters(of: "😀", style: LoomClusterStyle(font: font)).contains(where: \.hasColor)
         let done = expectation(description: "Article layout")

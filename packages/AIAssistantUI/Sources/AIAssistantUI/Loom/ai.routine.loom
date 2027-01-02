@@ -8,6 +8,7 @@ requires account, routine
 import ui
 import ai
 import time
+import "telegram:refusals"
 import dates from "telegram:dates"
 import "./ai.error.loom"
 import "./ai.agent.routines.loom"
@@ -27,6 +28,7 @@ state now = 0 from time.now(60000)
 state allChats = nil
 state chats = []
 state saving = false
+state attempt = 0
 state submitted = nil
 state opened = nil
 state unsaved = false from ui.unsaved(hasDraft())
@@ -48,12 +50,20 @@ on appear() {
 }
 on submit(id) { emit("save") }
 on save() {
-    if trim(name) == "" || utf16(name) > 80 { ui.shake("title") } else if trim(instructions) == "" || utf16(instructions) > 8000 { ui.shake("instructions") } else if !saving {
+    if trim(name) == "" || utf16(trim(name)) > 80 { ui.shake("title"); ui.focus("title") } else if trim(instructions) == "" || utf16(trim(instructions)) > 8000 { ui.shake("instructions"); ui.focus("instructions") } else if !saving {
         if routine.kind == "hook" && !includesEveryChat() && count(chats) == 0 {
             ui.info(l10n("AIRoutine.EditorController.ChooseChats"))
         } else {
             submitted = fields()
             saving = true
+            attempt += 1
+            let own = attempt
+            after(saveReplyTimeout / 1000) {
+                if saving && attempt == own {
+                    saving = false
+                    ui.info(refusal("timeout"))
+                }
+            }
             ai.saveRoutine("saved", routine, trim(name), trim(instructions), everyMinutes, nextRun, includesEveryChat() ? nil : chats)
         }
     }

@@ -11,7 +11,6 @@ import SwiftSignalKit
 import TelegramApi
 import TelegramContext
 @_spi(Testing) import TelegramCore
-import TelegramHelpers
 import TelegramMediaImages
 import TelegramTheme
 import XCTest
@@ -38,7 +37,7 @@ final class StoriesWiringTests: WiringTestCase {
     func testThePageOfStoriesShowsItsSelectionAndAlbumsAndLoadsMore() throws {
         let context = try account(), stories = OwnStories(context.peerId), call = LoomCall(trust: .app) { _, _ in }
         AppHooks.install { nil }
-        let owner = TelegramUser(id: context.peerId, accessHash: nil, firstName: "Ada", lastName: nil, username: nil, phone: nil, photo: [], botInfo: nil, restrictionInfo: nil, flags: [], emojiStatus: nil, usernames: [], storiesHidden: nil, nameColor: nil, backgroundEmojiId: nil, profileColor: nil, profileBackgroundEmojiId: nil, subscriberCount: nil, verificationIconFileId: nil)
+        let owner = wiringUser(context.peerId, "Ada")
         _ = context.engine.messages.debugApplySampleUpdates { $0.updatePeersInternal([owner], update: { $1 }) }.start()
         let page = try XCTUnwrap(LoomScreens.controller("stories.media.grid", context: context, native: ["peerId": context.peerId, "list": stories]) as? LoomScreenController)
         page.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 600, height: 600))
@@ -269,10 +268,6 @@ final class StoriesWiringTests: WiringTestCase {
         var missing = 0
         ChatUIHooks.showSingleStory(context, EngineStoryId(peerId: EnginePeer.Id(7), id: 9), nil, { missing += 1 }, Analytics.shared.unresolvedContext())
         waitUntil("the missing story is reported") { missing == 1 }
-    }
-
-    func testTheEmojiRuleOfTheMacRunsInTheViewer() {
-        XCTAssertEqual(fixingUndefinedEmojies("\u{2665}", entities: []).text, "\u{2764}\u{fe0f}")
     }
 
     func testTheReplyFieldOfAStoryReportsItsText() throws {

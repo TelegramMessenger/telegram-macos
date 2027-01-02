@@ -12,7 +12,7 @@ meta analytics = "settings.folders.folder"
 meta ready = "data"
 
 import "./feature.shared.loom"
-import actions from "./sidebar.folder.actions.loom"
+import "./sidebar.folder.actions.loom"
 import ui
 import scroll
 import folderEditor
@@ -61,6 +61,7 @@ state showAllExclude = false
 state hoveredAvatar = ""
 state deletingLink = ""
 state linkDeletionPending = false
+state linkDeletionAttempt = 0
 
 func selectedCategories(peers) = filter(peers, "id")
 
@@ -105,6 +106,7 @@ func linkSlug(url) {
 
 func hasDraft() = !saved && data.changed
 func validTitle() = trim(title) != "" && utf16(title) <= folderTitleLimit
+func folderSavePending() = saving || data.creatingLink || data.linkSaving != nil
 func folderBar() = ["title": data.isNew ? "ChatList.Filter.Done" : leadingFolderIcon() ? "Modal.Save" : "Navigation.Done", "enabled": true, "loading": saving]
 
 on syncData() {
@@ -161,24 +163,33 @@ on submit(id) {
 }
 on richEmoji(field, anchor) { ui.insertEmoji(field, anchor, true) }
 
-on done() {
-    if !saving {
+on done() { emit("saveFolder", nil) }
+
+on saveFolder(link) {
+    if !folderSavePending() {
         if !validTitle() {
             ui.shake("name")
             scroll.to("name")
+            ui.focus("name")
         } else if matchesAllChats(data.categoryPeers) {
             ui.toast(l10n("ChatList.Filter.Error.LikeChats"))
         } else if isEmptyFolder() {
             ui.toast(l10n("ChatList.Filter.Error.Empty"))
             ui.shake("addInclude")
+        } else if link != nil {
+            folderEditor.openInviteLink("inviteError", link)
         } else {
             submitted = ["title": title, "entities": titleEntities]
             saving = true
             doneBar = folderBar()
             var reply = nil
-            try {
-                reply = await race(folderEditor.save(), time.sleep(saveReplyTimeout))
-            } catch err { reply = err }
+            if data.isNew {
+                let limit = after(saveReplyTimeout / 1000) { ui.info(refusal("timeout")) }
+                try { reply = await folderEditor.save() } catch err { reply = err }
+                limit.cancel()
+            } else {
+                try { reply = await race(folderEditor.save(), time.sleep(saveReplyTimeout)) } catch err { reply = err }
+            }
             if reply == nil {
                 saved = true
                 ui.done()
@@ -213,7 +224,8 @@ on peerMenu(kind, id) {
 }
 
 on peerMenuPicked(pick) {
-    emit("removePeer", pick[0], pick[1])
+    let rows = pick[0] == "include" ? includedRows(data.categoryPeers) : excludedRows(data.categoryPeers)
+    if any(rows, r => r.id == pick[1]) { emit("removePeer", pick[0], pick[1]) }
 }
 
 on pickColor(index) {
@@ -233,12 +245,13 @@ on shakeRows(prefix, ids) {
 }
 
 on shareInvite() {
-    if !data.creatingLink {
+    if !folderSavePending() {
         let included = includeCategoryIds(data.categoryPeers)
         let excluded = excludedIds(data.categoryPeers)
         if !validTitle() {
             ui.shake("name")
             scroll.to("name")
+            ui.focus("name")
         } else if count(included) > 0 {
             emit("shakeRows", "inc.", included)
             ui.toast(l10n("ChatList.Filter.InviteLink.IncludeExcludeError"))
@@ -255,8 +268,8 @@ on shareInvite() {
 }
 
 on openLink(url) {
-    if !data.creatingLink {
-        folderEditor.openInviteLink("inviteError", url)
+    if !folderSavePending() {
+        if data.changed { emit("saveFolder", url) } else { folderEditor.openInviteLink("inviteError", url) }
     }
 }
 
@@ -287,6 +300,14 @@ on deleteLinkConfirmed() {
     deletingLink = ""
     if !linkDeletionPending && target != "" && hasInviteLink(target) {
         linkDeletionPending = true
+        linkDeletionAttempt += 1
+        let own = linkDeletionAttempt
+        after(saveReplyTimeout / 1000) {
+            if linkDeletionAttempt == own && linkDeletionPending {
+                linkDeletionPending = false
+                ui.info(refusal("timeout"))
+            }
+        }
         folderEditor.deleteLink("deleteLinkResult", target)
     }
 }
@@ -363,8 +384,9 @@ component FolderAnimationToggle() {
 }
 
 component FolderIconButton(size) {
-    IconButtonFrame(image: data.icon) {
-        Picture(name: data.icon).frame(width: 24, height: 24).contentMode("fill")
+    let image = settingsIcon(data)
+    IconButtonFrame(image: image) {
+        Picture(name: image).frame(width: 24, height: 24).contentMode("fill")
     }.spacing(0).justify(.center).frame(width: size, height: size).pressOpacity(1)
         .onTap { folderEditor.pickIcon("folderIcon") }
         .accessibility(l10n("VoiceOver.Common.ChooseIcon"), role: "button")
@@ -404,7 +426,7 @@ component FilterPeerListCard(kind, peers, expanded, canAdd, addId, addTitle, row
     }
 }
 
-func previewRuns() = actions.titleRuns(data.title, data.titleEntities, nameAnimation)
+func previewRuns() = titleRuns(data.title, data.titleEntities, nameAnimation)
 func folderColor() = data.color == nil || count(data.colors) == 0 ? nil : data.colors[abs(data.color) % count(data.colors)]
 
 SettingsPage(ready: data.ready, sections: [

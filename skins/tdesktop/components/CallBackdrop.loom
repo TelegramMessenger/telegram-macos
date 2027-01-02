@@ -1,0 +1,3 @@
+component CallBackdrop(kind = "dim") {
+    Rect().background(kind == "window" ? "#1A2026" : kind == "tint" ? "#00000000" : kind == "scrim" ? "#00000099" : "#000000CC")
+}

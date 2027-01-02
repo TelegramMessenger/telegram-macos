@@ -91,23 +91,22 @@ func peerInfoEntryHeaderMatches(_ lhs: EngineRawPeerView, _ rhs: EngineRawPeerVi
 }
 
 
-func peerInfoEntries<Context: AccountContextProtocol>(view: EngineRawPeerView, threadData: MessageHistoryThreadData?, threadPeer: EnginePeer?, arguments: PeerInfoArguments<Context>, mediaTabsData: PeerMediaTabsData, inviteLinksCount: Int32, joinRequestsCount: Int32, availableReactions: AvailableReactions?, source: PeerInfoSession<Context>.Source, stories: PeerExpiringStoryListContext.State?, personalChannel: UserInfoPersonalChannel?, revenueState: StarsRevenueStatsContextState?, tonRevenueState: StarsRevenueStatsContextState?, webAppLocationAllowed: Bool?, savedMuicProfileState: ProfileSavedMusicContext.State?, globalNotificationSettings: GlobalNotificationSettings) -> [PeerInfoEntry] {
+func peerInfoEntries<Context: AccountContextProtocol>(view: EngineRawPeerView, threadData: MessageHistoryThreadData?, threadPeer: EnginePeer?, arguments: PeerInfoArguments<Context>, mediaTabsData: PeerMediaTabsData, inviteLinksCount: Int32, joinRequestsCount: Int32, availableReactions: AvailableReactions?, source: PeerInfoSession<Context>.Source, stories: PeerExpiringStoryListContext.State?, personalChannel: UserInfoPersonalChannel?, revenueState: StarsRevenueStatsContextState?, tonRevenueState: StarsRevenueStatsContextState?, webAppLocationAllowed: Bool?, savedMuicProfileState: ProfileSavedMusicContext.State?, globalNotificationSettings: EngineGlobalNotificationSettings) -> [PeerInfoEntry] {
     if let threadData {
         return topicInfoEntries(view: view, threadData: threadData, threadPeer: threadPeer, arguments: arguments, mediaTabsData: mediaTabsData)
     }
     guard !(arguments is TopicInfoArguments<Context>), let peer = peerViewMainPeer(view) else { return [] }
-    let mutedByDefault = !globalNotificationSettings.postboxAccessor.defaultIncludePeer(peer)
     let entries: [PeerInfoEntry]
     if peer is TelegramUser {
-        entries = userInfoEntries(view: view, arguments: arguments, mediaTabsData: mediaTabsData, source: source, stories: stories, personalChannel: personalChannel, revenueState: revenueState, tonRevenueState: tonRevenueState, webAppLocationAllowed: webAppLocationAllowed, savedMuicProfileState: savedMuicProfileState, mutedByDefault: mutedByDefault, accountPeerId: arguments.context.account.peerId)
+        entries = userInfoEntries(view: view, arguments: arguments, mediaTabsData: mediaTabsData, source: source, stories: stories, personalChannel: personalChannel, revenueState: revenueState, tonRevenueState: tonRevenueState, webAppLocationAllowed: webAppLocationAllowed, savedMuicProfileState: savedMuicProfileState, mutedByDefault: !globalNotificationSettings.privateChats.enabled, accountPeerId: arguments.context.account.peerId)
     } else if let channel = peer as? TelegramChannel, case .broadcast = channel.info {
-        entries = channelInfoEntries(view: view, arguments: arguments, mediaTabsData: mediaTabsData, inviteLinksCount: inviteLinksCount, joinRequestsCount: joinRequestsCount, availableReactions: availableReactions, stories: stories, revenueState: revenueState, tonRevenueState: tonRevenueState, mutedByDefault: mutedByDefault)
+        entries = channelInfoEntries(view: view, arguments: arguments, mediaTabsData: mediaTabsData, inviteLinksCount: inviteLinksCount, joinRequestsCount: joinRequestsCount, availableReactions: availableReactions, stories: stories, revenueState: revenueState, tonRevenueState: tonRevenueState, mutedByDefault: !globalNotificationSettings.channels.enabled)
     } else if peer is TelegramGroup || peer is TelegramChannel {
-        entries = groupInfoEntries(view: view, arguments: arguments, mediaTabsData: mediaTabsData, inviteLinksCount: inviteLinksCount, joinRequestsCount: joinRequestsCount, availableReactions: availableReactions, revenueState: revenueState, mutedByDefault: mutedByDefault)
+        entries = groupInfoEntries(view: view, arguments: arguments, mediaTabsData: mediaTabsData, inviteLinksCount: inviteLinksCount, joinRequestsCount: joinRequestsCount, availableReactions: availableReactions, revenueState: revenueState, mutedByDefault: !globalNotificationSettings.groupChats.enabled)
     } else {
         return []
     }
-    return PeerInfoEditBlock.replace(entries, arguments: arguments, mainPeer: peerViewMainPeer(view).map(EnginePeer.init), peerIsContact: view.peerIsContact)
+    return PeerInfoEditBlock.replace(entries, arguments: arguments, mainPeer: EnginePeer(peer), peerIsContact: view.peerIsContact)
 }
 
 func profileMayEdit(_ peer: EngineRawPeer?, isContact: Bool = false, peerId: EnginePeer.Id, accountId: EnginePeer.Id,
@@ -155,11 +154,10 @@ struct PeerInfoPlacement: Equatable {
 
 extension PeerInfoEntry.Content {
     static func action<Context: AccountContextProtocol>(_ arguments: PeerInfoArguments<Context>, _ facts: [any Equatable] = [], role update: @escaping (LoomRecord) -> LoomRecord = { $0 }, avatarPeer: EngineRawPeer? = nil,
-                                                        balance: [PeerInfoBalancePart]? = nil, menuItems: (() -> [ContextMenuItem])? = nil, inviteMember: (() -> Void)? = nil, identicon: SecretChatKeyFingerprint? = nil, run: (() -> Void)? = nil) -> Self {
+                                                        menuItems: (() -> [ContextMenuItem])? = nil, inviteMember: (() -> Void)? = nil, identicon: SecretChatKeyFingerprint? = nil, run: (() -> Void)? = nil) -> Self {
         Self(facts) { entry, size in
             let role = update(entry.placement.role), key = entry.placement.key
-            let amount = role["amount"]?.asString.map { [PeerInfoBalancePart(currency: key == "ton" ? .ton : .stars, text: $0)] }
-            return PeerInfoActionRowItem(size, stableId: entry.stableId.hashValue, role: role, avatarPeer: avatarPeer.map(EnginePeer.init), balance: balance ?? amount, viewType: entry.viewType,
+            return PeerInfoActionRowItem(size, stableId: entry.stableId.hashValue, role: role, avatarPeer: avatarPeer.map(EnginePeer.init), viewType: entry.viewType,
                                          action: run ?? { arguments.perform(key, role) }, menuItems: menuItems, inviteMember: inviteMember, identicon: identicon)
         }
     }
@@ -175,7 +173,7 @@ extension PeerInfoEntry.Content {
         Self([view, editing, photo, stories, music, isAgent, mutedByDefault, thread, threadId, threadPeer]) { entry, size in
             PeerInfoProfileHeader(size, stableId: entry.stableId.hashValue, context: arguments.context, arguments: arguments, peerView: view.view, threadData: thread, threadId: threadId, stories: stories,
                                   viewType: entry.viewType, editing: editing, updatingPhotoState: photo, updatePhoto: updatePhoto, giftsContext: arguments.getStarGiftsContext?(), threadPeer: threadPeer,
-                                  savedMusic: music, profileSavedMusic: arguments.getSavedMusicContext?(), isAgent: isAgent, mutedByDefault: mutedByDefault)
+                                  savedMusic: music, profileSavedMusic: arguments.profileSession?.savedMusicProfile, isAgent: isAgent, mutedByDefault: mutedByDefault)
         }
     }
 
@@ -199,17 +197,17 @@ extension PeerInfoEntry.Content {
     }
 
     static func media<Context: AccountContextProtocol>(_ arguments: PeerInfoArguments<Context>, _ tabs: PeerMediaTabsData, visible: Bool, bot: Bool = false) -> Self? {
-        guard let controller = arguments.mediaController().map(PeerMediaControllerHandle.init) else { return nil }
+        guard let controller = arguments.profileSession?.mediaController else { return nil }
         let directory = tabs.counts.map { PeerInfoStructure.record("mediaDirectory", peerMediaDirectoryFacts(tabs.collections, counts: $0, visible: visible, bot: bot)) }
         return Self([visible, directory, tabs.previews]) { [weak arguments] entry, size in
-            let item = PeerMediaBlockRowItem(size, stableId: entry.stableId.hashValue, controller: controller.controller, isVisible: visible, viewType: entry.viewType)
+            let item = PeerMediaBlockRowItem(size, stableId: entry.stableId.hashValue, controller: controller, isVisible: visible, viewType: entry.viewType)
             item.directory = directory
             item.previews = tabs.previews
-            item.openDirectory = { [weak arguments, weak item] id in
-                guard let arguments, let profile = item?.controller as? PeerMediaLoomProfileBlock<Context>,
+            item.openDirectory = { [weak arguments, weak controller] id in
+                guard let arguments, let controller,
                       let raw = Int32(exactly: id) else { return }
-                profile.library.openDirectory(raw) { page in
-                    if arguments.sidebar, let pane = arguments.getController?()?.page?.navigationController {
+                controller.library.openDirectory(raw) { page in
+                    if arguments.sidebar, let pane = arguments.profileSession?.page?.navigationController {
                         page.set("sidePanel", .bool(true))
                         pane.push(page)
                     } else { arguments.pushViewController(page) }
@@ -284,8 +282,7 @@ func peerInfoProfileUsernames(_ peer: EngineRawPeer) -> [String] {
     return [address]
 }
 
-func peerInfoReactionTitle(_ allowed: PeerAllowedReactions?, availableReactions: AvailableReactions?,
-                           showsAllWhenEverythingEnabled: Bool = false) -> String {
+func peerInfoReactionFacts(_ allowed: PeerAllowedReactions?, availableReactions: AvailableReactions?) -> Value {
     let selection: Value
     switch allowed {
     case .all?: selection = .string("all")
@@ -294,8 +291,5 @@ func peerInfoReactionTitle(_ allowed: PeerAllowedReactions?, availableReactions:
     case nil: selection = .null
     }
     let available: Value = availableReactions.map { .list($0.reactions.map { .bool($0.isEnabled) }) } ?? .null
-    return PeerInfoStructure.resolve("reactions", .record([
-        "selection": selection, "available": available,
-        "allWhenFull": .bool(showsAllWhenEverythingEnabled),
-    ]), document: "peer.info.header-policy", environment: LoomStrings.shared).asString ?? ""
+    return .record(["selection": selection, "available": available])
 }

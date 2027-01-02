@@ -26,7 +26,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     }
 
     public static let fieldMotionDuration = 0.22
-    public let view: LoomView
+    public let view: any LoomPageView
     public private(set) var frame: NSRect
 
     private var visibleBar: NSRect {
@@ -48,7 +48,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     }
 
     public var updateHeaderLayout: ((_ animated: Bool) -> Void)?
-    private var appliedPlan: ChatHeaderInlineLayout?
+    private var spokenActivity: String?
     private var lastBarLayoutScale: CGFloat?
     private var lastBarLayoutLeftInset: CGFloat?
 
@@ -143,7 +143,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         case "call":
             callHandler?()
         case "toggleForum":
-            _ = view.handle("sidebar", [.null])
+            view.dispatch("sidebar", [.null])
         case "search":
             searchHandler?()
         case "done":
@@ -152,7 +152,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
             let current = Platform.current.input.currentEvent
             guard let menu = menuContextMenu?() else { return }
             let id = route["anchorX"] == nil ? "glass.cluster" : "cluster|menu"
-            let rect = view.pageRect(id: id) ?? view.activeElement.map { view.rect(of: $0) }
+            let rect = (view.pageRect(id: id) ?? view.openingID.flatMap { view.pageRect(id: $0) })
             let button = rect.map { view.popoverAnchor(frame: $0, slot: "menu") }
             guard let event = current?.kind == .mouseUp || current?.kind == .mouseDown ? current : button?.centeredMenuEvent() else { return }
             if let x = route["anchorX"]?.asInt, let y = route["anchorY"]?.asInt {
@@ -208,7 +208,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
 
     private var peerView: EngineRawPeerView?
     private var story: PeerExpiringStoryListContext.State?
-    private var counters: ChatTitleCounters = .init()
+    private var counters: (replies: Int32?, online: Int32?) = (nil, nil)
 
     public var connectionStatus: ConnectionStatus = .online(proxyAddress: nil) {
         didSet {
@@ -350,7 +350,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
         syncCluster()
     }
 
-    public func update(_ peerView: EngineRawPeerView?, story: PeerExpiringStoryListContext.State?, counters: ChatTitleCounters, animated: Bool) {
+    public func update(_ peerView: EngineRawPeerView?, story: PeerExpiringStoryListContext.State?, counters: (replies: Int32?, online: Int32?), animated: Bool) {
         self.counters = counters
         self.peerView = peerView
         self.story = story
@@ -522,7 +522,7 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     }
 
     private var pillStatus: String {
-        appliedPlan?.spokenActivity ?? loomState["status"]?.asString ?? ""
+        spokenActivity ?? loomState["status"]?.asString ?? ""
     }
 
     private func updateStatusText(presentation: ChatPresentationInterfaceState, connectionChanged: Bool = false) {
@@ -588,23 +588,25 @@ public final class ChatHeaderBubblesView: InteractionContentViewProtocol {
     private func applyLayout(_ record: LoomRecord) {
         lastBarLayoutScale = backingScaleFactor
         lastBarLayoutLeftInset = leftSideInset
-        guard let plan = ChatHeaderInlineLayout(record) else { return }
-        appliedPlan = plan
+        guard record["status"]?.asFiniteDouble != nil else { return }
+        spokenActivity = record["spokenActivity"]?.asString
         headerDocument.placed(pill: [
             "label": .string(measuredTitle ?? ""), "value": .string(pillStatus),
             "action": .string(avatarHandler != nil ? (avatarAccessibilityActionName?() ?? "") : ""),
         ])
 
+        let avatarShown = record["avatarShown"]?.isTruthy != false
+        let avatarSize = CGFloat(record["avatarSize"]?.asFiniteDouble ?? 0)
         let lock = titleLockImage?.backingSize ?? .zero
         let parts = titleLoom.images as? ChatHeaderTitlePartsImages
         var state = loomState.merging([
-            "avatar": .double(plan.avatarShown ? plan.avatarSize : 0), "topic": .bool(avatarHidden),
+            "avatar": .double(avatarShown ? avatarSize : 0), "topic": .bool(avatarHidden),
             "lock": .string(titleLockImage.flatMap { parts?.register("lock", $0) } ?? ""), "lockW": .double(lock.width), "lockH": .double(lock.height),
-            "layoutScale": .double(backingScaleFactor), "activityVisible": .bool(plan.activityVisible), "act": plan.activity,
-            "companions": .list(plan.avatarShown ? loomCompanions.map { .string(String($0.toInt64())) } : [])
+            "layoutScale": .double(backingScaleFactor), "act": record["act"] ?? ChatHeaderTitleParts.emptyActivity,
+            "companions": .list(avatarShown ? loomCompanions.map { .string(String($0.toInt64())) } : [])
         ])
         let avatarSource = ChatHeaderTitleLoomView.avatarSource(chatInteraction, peer: peerView.flatMap(peerViewMainPeer).map(EnginePeer.init), monoforumPeer: peerView.flatMap(peerViewMonoforumMainPeer).map(EnginePeer.init))
-        titleLoom.fillParts(&state, ChatHeaderTitlePartsInput(avatar: avatarSource, avatarHidden: avatarHidden || !plan.avatarShown, avatarSize: plan.avatarSize, hasCompanions: !loomCompanions.isEmpty, story: story, live: liveBadge, topicFile: avatarHidden ? ChatHeaderTitleLoomView.topicFile(chatInteraction.presentation) : nil))
+        titleLoom.fillParts(&state, ChatHeaderTitlePartsInput(avatar: avatarSource, avatarHidden: avatarHidden || !avatarShown, avatarSize: avatarSize, hasCompanions: !loomCompanions.isEmpty, story: story, live: liveBadge, topicFile: avatarHidden ? ChatHeaderTitleLoomView.topicFile(chatInteraction.presentation) : nil))
         loomState = state
         titleLoom.update(state)
     }

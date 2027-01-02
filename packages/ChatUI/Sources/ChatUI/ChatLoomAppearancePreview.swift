@@ -82,7 +82,7 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
         return measuredRows
     }
 
-    private final class Control: LoomSlotView {
+    private final class Control: LoomHostedControl {
         private let preview: ChatLoomAppearancePreview
         private let owner: ChatLoomDrawnRows
         private let page: LoomApplicationPage
@@ -94,7 +94,9 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
         private var renderedSize: CGSize?
         private var editorHeight: CGFloat?
         private var editorY: CGFloat?
+        #if !os(macOS) || LOOM_PORTABLE
         private var wallpaperTextSelectionColors: [String: LoomColor] = [:]
+        #endif
         private let sampleMenu = MetaDisposable()
         private weak var shownSampleMenu: LoomMenuHost?
 
@@ -107,15 +109,17 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
             page = LoomApplicationPage(id: "chat.settings.preview", document: document, context: context, initialState: state, frame: .zero,
                                        images: owner.imageChain(context: preview.interaction.context, base: nil),
                                        media: { [weak owner] element, _ in
-                                           owner?.mediaControl(source: element.style.image, size: element.frame.size)
+                                           owner?.mediaControl(source: element.image, size: element.frame.size)
                                        }, layers: { [weak owner] element in
-                                           owner?.hostedLayer(source: element.style.image, size: element.frame.size)
-                                       }, trust: .app, hostTextRegistry: owner.registry, mountsPlatformView: preview.layout != .wallpaper)
+                                           owner?.hostedLayer(source: element.image, size: element.frame.size)
+                                       }, trust: .app, hostTextRegistry: owner.registry)
             let loom = page.platformView!
             super.init(loom)
             loom.backgroundToken = "clear"
             loom.acceptsFocus = preview.layout == .wallpaper
-            (loom as? LoomView)?.textSelectionColor = { [weak self] element in self?.wallpaperTextSelectionColors[element.style.id] }
+            #if !os(macOS) || LOOM_PORTABLE
+            page.view.textSelectionColor = { [weak self] element in self?.wallpaperTextSelectionColors[element.style.id] }
+            #endif
             loom.passesThroughUnpainted = !preview.scrollsPreview
             page.onEvent = { [weak self] action, args in
                 guard let self, let index = args.first?.asInt, self.rows.indices.contains(index) else { return }
@@ -143,7 +147,7 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
             sampleMenu.dispose()
         }
 
-        override func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+        override func update(_ element: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
             let size = element.frame.size
             guard size.width > 0, size.height > 0, let presentation = preview.presentation else { return }
             let editor = preview.layout == .editor && presentation.bubbled ? element.scrollViewport : nil
@@ -164,7 +168,9 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
             renderedSize = size
             leases.forEach(owner.end)
             leases.removeAll(keepingCapacity: true)
+            #if !os(macOS) || LOOM_PORTABLE
             wallpaperTextSelectionColors.removeAll(keepingCapacity: true)
+            #endif
             let viewport = CGRect(x: 0, y: preview.layout == .wallpaper ? size.height : 0,
                                   width: size.width, height: editor?.height ?? size.height)
             preview.interaction.getGradientOffsetRect = { viewport }
@@ -248,7 +254,9 @@ public final class ChatLoomAppearancePreview: ChatPagePreview {
                 if selectsBody {
                     let bodyID = Self.wallpaperBodyID(index)
                     values["selectableBody"] = .string(bodyID)
+                    #if !os(macOS) || LOOM_PORTABLE
                     wallpaperTextSelectionColors[bodyID] = presentation.chat.bubble(item.isIncoming, item.isBubbled).selectText.cgColor
+                    #endif
                 }
                 if preview.offersSampleMenus {
                     values["menu"] = .bool(true)

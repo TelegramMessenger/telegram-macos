@@ -10,7 +10,7 @@ import TelegramMedia
 import InputDataUI
 extension ChatController {
     func showLatestProfileHistory() {
-        showHistory(.Navigation(index: .upperBound, anchorIndex: .upperBound, count: 100, side: .upper), tag: chatInteraction.isPeerSavedMessages ? nil : .tag(.polls))
+        showHistory(.Navigation(index: .upperBound, count: 100, side: .upper), tag: chatInteraction.isPeerSavedMessages ? nil : .tag(.polls))
     }
 
     func searchProfile(_ query: String) {

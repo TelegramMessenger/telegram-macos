@@ -1,25 +1,27 @@
 import XCTest
 import AppKit
 import LoomAppKit; import Colors
+import LoomCompiler
 import LoomCore
 import LoomUI
 @testable import InputTextView
 
 final class LoomInputControlLimitTests: XCTestCase {
     private var changes: [Value] = []
-    private func makeControl(_ props: [Prop], permission: (() -> Bool)? = nil) throws -> (LoomInputControl, LoomPlainInputField) {
+    private func makeControl(_ field: String, text: String = "", prefix: String = "", permission: (() -> Bool)? = nil) throws -> (LoomInputControl, LoomPlainInputField) {
         UITestBootstrap.install()
         changes.removeAll()
-        let element = try XCTUnwrap(LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: props)])).root)
-        let control = LoomInputControl(element) { [weak self] in self?.changes.append($0) }
+        let document = try LoomCompiler.compile("state text = \"\"\nstate prefix = \"\"\n" + field)
+        let element = try XCTUnwrap(LoomRustSession(document: document, initialState: ["text": .string(text), "prefix": .string(prefix)]).root)
+        let control = LoomInputControl(element.slot) { [weak self] in self?.changes.append($0) }
         control.allowsTextMutation = permission
-        control.update(element, theme: .light, animated: false)
+        control.update(element.slot, theme: .light, animated: false)
         return (control, try XCTUnwrap(control.native as? LoomPlainInputField))
     }
 
     func testTheNativeLimitCountsThePrefixInUTF16() throws {
         for (limit, prefix, expected) in [(0, "", 10000), (255, "", 255), (32, "t.me/", 37), (32, "👩🏽‍💻e\u{301}/", 42)] {
-            let (control, _) = try makeControl([Prop(.limit, .constant(.int(limit))), Prop(.prefix, .constant(.string(prefix)))])
+            let (control, _) = try makeControl("TextField().prefix(prefix).limit(\(limit))", prefix: prefix)
             XCTAssertEqual(control.fieldCharacterLimit, Int32(expected))
             XCTAssertTrue(control.allowsFieldReplacement(String(repeating: "a", count: 300)))
         }
@@ -44,7 +46,7 @@ final class LoomInputControlLimitTests: XCTestCase {
         ]
         for edit in cases {
             beeps = 0
-            let (control, growing) = try makeControl([Prop(.limit, .constant(10)), Prop(.prefix, .constant("t.me/")), Prop(.text, .constant(.string(edit.text)))])
+            let (control, growing) = try makeControl("TextField(text: $text).prefix(prefix).limit(10)", text: edit.text, prefix: "t.me/")
             growing.selection = edit.range ?? growing.selection
             withExtendedLifetime(control) { growing.editor.insertText(edit.insertion, replacementRange: growing.selection) }
             XCTAssertEqual(growing.text, edit.shown)
@@ -55,7 +57,7 @@ final class LoomInputControlLimitTests: XCTestCase {
     }
 
     func testTheLimitKeepsCompleteCharactersInTheFieldFont() throws {
-        let (control, growing) = try makeControl([Prop(.limit, .constant(3))])
+        let (control, growing) = try makeControl("TextField().limit(3)")
         withExtendedLifetime(control) { growing.editor.insertText("a👍🏽", replacementRange: growing.selection) }
         XCTAssertEqual(growing.text, "a")
         XCTAssertEqual(growing.selection, NSRange(location: 1, length: 0))
@@ -63,7 +65,7 @@ final class LoomInputControlLimitTests: XCTestCase {
     }
 
     func testMarkedTextInsideThePrefixKeepsItsCaretUntilItIsCommitted() throws {
-        let (control, growing) = try makeControl([Prop(.prefix, .constant("t.me/")), Prop(.text, .constant("name"))])
+        let (control, growing) = try makeControl("TextField(text: $text).prefix(prefix)", text: "name", prefix: "t.me/")
         growing.editor.setMarkedText("か", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: 2, length: 0))
         control.fieldSelectionChanged(growing.selection)
         XCTAssertEqual(growing.text, "t.かme/name")
@@ -77,10 +79,10 @@ final class LoomInputControlLimitTests: XCTestCase {
     func testSecureFieldKeepsCaretCommandsNativeAndIgnoresThePrefix() throws {
         UITestBootstrap.install()
         changes.removeAll()
-        let element = try XCTUnwrap(LoomRustSession(document: Document(nodes: [Node(kind: .textField, props: [Prop(.secure, .constant(true)), Prop(.prefix, .constant("t.me/"))])])).root)
-        let control = LoomInputControl(element) { [weak self] in self?.changes.append($0) }
+        let element = try XCTUnwrap(LoomRustSession(document: LoomCompiler.compile("TextField().secure(true).prefix(\"t.me/\")")).root)
+        let control = LoomInputControl(element.slot) { [weak self] in self?.changes.append($0) }
         control.view.frame = control.frame(for: CGRect(x: 0, y: 0, width: 300, height: 40))
-        control.update(element, theme: .light, animated: false)
+        control.update(element.slot, theme: .light, animated: false)
         let field = try XCTUnwrap(control.view.subviews.compactMap { $0 as? NSSecureTextField }.first)
         var submissions: [String] = []
         control.onSubmit = { submissions.append($0) }
@@ -98,7 +100,7 @@ final class LoomInputControlLimitTests: XCTestCase {
         let prefix = "👩🏽‍💻e\u{301}/"
         let equivalentPrefix = "👩🏽‍💻é/"
         let suffix = "🇺🇳e\u{301}"
-        let (control, growing) = try makeControl([Prop(.prefix, .constant(.string(prefix))), Prop(.placeholder, .constant("Mock address"))])
+        let (control, growing) = try makeControl("TextField(\"Mock address\").prefix(prefix)", prefix: prefix)
         XCTAssertNil(control.placeholderLabel)
         control.fieldTextChanged(equivalentPrefix + suffix)
         XCTAssertEqual(changes, [.string(suffix)])
@@ -117,7 +119,7 @@ final class LoomInputControlLimitTests: XCTestCase {
     }
 
     func testSessionPermissionCannotUnlockADisabledProfileField() throws {
-        let (control, field) = try makeControl([Prop(.disabled, .constant(true))], permission: { true })
+        let (control, field) = try makeControl("TextField().disabled(true)", permission: { true })
         XCTAssertFalse(field.isEditable)
         XCTAssertFalse(control.allowsFieldEditing)
         control.fieldTextChanged("blocked")
@@ -126,7 +128,7 @@ final class LoomInputControlLimitTests: XCTestCase {
 
     func testOnlyADisabledSecretFieldRefusesText() throws {
         for (secret, disabled, accepted) in [("test.secret", false, true), ("test.secret", true, false), ("", true, true)] {
-            let (control, field) = try makeControl([Prop(.secretField, .constant(.string(secret))), Prop(.disabled, .constant(.bool(disabled)))])
+            let (control, field) = try makeControl("TextField().secretField(\"\(secret)\").disabled(\(disabled))")
             XCTAssertEqual(control.allowsFieldEditing, accepted, "\(secret) \(disabled)")
             XCTAssertEqual(field.isEditable, accepted, "\(secret) \(disabled)")
             control.fieldTextChanged("canary")

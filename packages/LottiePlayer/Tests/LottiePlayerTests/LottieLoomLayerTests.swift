@@ -64,7 +64,7 @@ private final class IndexedFrames: LottieRendererBridge {
 
 final class LottieLoomLayerTests: XCTestCase {
     private var window: LoomViewWindow?
-    private var view: LoomView?
+    private var view: (any LoomPageView)?
     private var log = RendererLog(frames: 12)
     private let screenScale = SimpleLayer.screenScale
 
@@ -91,11 +91,11 @@ final class LottieLoomLayerTests: XCTestCase {
         let window = LoomViewWindow(size: CGSize(width: 200, height: 100 * CGFloat(stickers.count)))
         window.backingScaleFactor = scale
         let items = stickers.indices.map { "Media(\"sticker\($0)\").frame(width: 100, height: 100)" }.joined(separator: " ")
-        let view = LoomView(
+        let view = LoomPlatformView.openPage(
             document: try LoomCompiler.compile("VStack(alignment: .leading, spacing: 0) { \(items) }"),
             context: LoomUIContext(theme: .light, localize: { $0 }),
             frame: window.root.bounds,
-            layers: { element in Int(element.style.image.dropFirst(7)).flatMap { stickers.indices.contains($0) ? stickers[$0] : nil } },
+            layers: { element in Int(element.image.dropFirst(7)).flatMap { stickers.indices.contains($0) ? stickers[$0] : nil } },
             trust: .app)
         window.root.addSubview(view)
         view.updateNow()

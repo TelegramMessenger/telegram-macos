@@ -10,6 +10,7 @@ import TelegramCore
 import TelegramMedia
 import TelegramMediaImages
 import TelegramMediaResources
+import TelegramUtils
 
 final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
     private let context: any AccountContextProtocol, player: APController
@@ -74,8 +75,8 @@ final class AudioPlaylistPage: LoomAppDataHost, LoomBoundLibrary {
             }),
             .baking("music-pattern:", LoomMessageImages.loader { [context] name, scale in
                 guard let fileId = Int64(name.dropFirst("music-pattern:".count)) else { return .single(nil) }
-                return context.engine.stickers.resolveInlineStickers(fileIds: [fileId]) |> map { files in
-                    files[fileId].map { LoomMessageImages.emoji(engine: context.engine, file: $0, scale: scale) }
+                return EmojiFrames.file(id: fileId, context: context) |> take(1) |> map { file in
+                    file.map { LoomMessageImages.emoji(engine: context.engine, file: $0, scale: scale) }
                 }
             })
         ])

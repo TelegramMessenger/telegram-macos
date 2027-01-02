@@ -42,7 +42,7 @@ func topicInfoEntries<Context: AccountContextProtocol>(
           let state = arguments.state as? TopicInfoState else { return [] }
     arguments.threadData = threadData
     let link = topicShareLink(prefix: arguments.context.meUrlPrefix, publicAddress: group.addressName, groupId: group.id.id._internalGetInt64Value(), threadId: state.threadId)
-    let plan = PeerInfoStructure.record("topicProfile", ["loaded": .bool(mediaTabsData.loaded && arguments.mediaController() != nil), "collections": .int(mediaTabsData.collections.count)], environment: LoomStrings.shared)
+    let plan = PeerInfoStructure.record("topicProfile", ["loaded": .bool(mediaTabsData.loaded && arguments.profileSession?.mediaController != nil), "collections": .int(mediaTabsData.collections.count)], environment: LoomStrings.shared)
     return PeerInfoEntry.Content.entries(plan, arguments) { key, role in
         switch key {
         case "header": return .header(arguments, .init(view: view, matchesSingleMissingPeer: true), thread: threadData, threadId: state.threadId, threadPeer: threadPeer)

@@ -13,6 +13,9 @@ struct BlockMetrics: LoomArgument {
         return metrics
     }()
 
+    static let pageMargin = shared["pageMargin"]
+    static let maxMediaHeight = shared["maxMediaHeight"]
+
     private let root: [[Double]]
     private let nested: [[Double]]
     private let sizes: LoomRecord

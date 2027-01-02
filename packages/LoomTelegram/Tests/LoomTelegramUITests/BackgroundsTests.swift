@@ -10,7 +10,7 @@ final class BackgroundsTests: WindowTestCase {
         super.tearDown()
     }
 
-    private func makeView(_ source: String, theme: LoomTheme = .light) throws -> LoomView {
+    private func makeView(_ source: String, theme: LoomTheme = .light) throws -> any LoomPageView {
         try mountTestView(testView(source, 300, 200, context: plainContext(theme)), windows: &windows)
     }
 
@@ -167,16 +167,16 @@ final class BackgroundsTests: WindowTestCase {
         XCTAssertEqual(l.backgroundFilters?.count, 2)
     }
 
-    private func wallpaper(_ view: LoomView, _ id: String) throws -> LoomWallpaperLayer {
+    private func wallpaper(_ view: any LoomPageView, _ id: String) throws -> LoomWallpaperLayer {
         try XCTUnwrap(try layer(view, id).sublayers?.first(where: { $0 is LoomWallpaperLayer }) as? LoomWallpaperLayer)
     }
 
-    private func apply(_ theme: LoomTheme, to view: LoomView) {
-        view.theme = theme
+    private func apply(_ theme: LoomTheme, to view: any LoomPageView) {
+        view.replaceTheme(theme)
         view.updateNow()
     }
 
-    private func paperTiles(_ view: LoomView) throws -> [CALayer] {
+    private func paperTiles(_ view: any LoomPageView) throws -> [CALayer] {
         let layers = paintLayers(view, "w")
         XCTAssertFalse(layers.isEmpty)
         return layers.filter { $0.name == "tile" }
@@ -213,7 +213,7 @@ final class BackgroundsTests: WindowTestCase {
         let source = "state colors = [\"#7FA381\", \"#FFF5C5\", \"#336F55\"]\nVStack { Wallpaper(colors: colors, pattern: \"pattern\", intensity: -40).frame(width: 300, height: 600).id(\"w\") }"
         let view = try mountTestView(testView(source, 300, 600, context: plainContext(patternTheme(.light))), windows: &windows)
         var tiles = try paperTiles(view)
-        let scale = max(1, view.themeScale)
+        let scale = max(1, try XCTUnwrap(view as? LoomMacPageView).text.scale)
         let tile = CGSize(width: floor(100 / scale * min(300 / (100 / scale), 600 / (200 / scale))), height: 0)
         XCTAssertEqual(tiles.count, Int(ceil(300 / tile.width)))
         XCTAssertEqual(tiles.first?.compositingFilter as? String, "softLightBlendMode")
@@ -283,7 +283,7 @@ final class BackgroundsTests: WindowTestCase {
         apply(themed(.light, .gradient(four, rotation: 0), phase: 3), to: view)
         XCTAssertFalse(paper().contains { $0 is CAGradientLayer })
         XCTAssertEqual(try phase(view, "w"), 3)
-        func picture(_ view: LoomView) throws -> Data { try XCTUnwrap((XCTUnwrap(paintLayers(view, "w").compactMap(\.contents).first) as! CGImage).dataProvider?.data) as Data }
+        func picture(_ view: any LoomPageView) throws -> Data { try XCTUnwrap((XCTUnwrap(paintLayers(view, "w").compactMap(\.contents).first) as! CGImage).dataProvider?.data) as Data }
         let explicit = try makeView("VStack { Wallpaper(colors: [\"#7FA381\", \"#FFF5C5\", \"#336F55\", \"#FBE37D\"], phase: 3).frame(width: 200, height: 100).id(\"w\") }")
         XCTAssertEqual(try picture(view), try picture(explicit))
     }
@@ -320,9 +320,9 @@ final class BackgroundsTests: WindowTestCase {
         XCTAssertEqual(try phase(view, "c"), 5)
     }
 
-    private func sourcedView(_ source: FakeImageSource) throws -> LoomView {
+    private func sourcedView(_ source: FakeImageSource) throws -> any LoomPageView {
         let doc = try LoomCompiler.compile("state pattern = \"peer:pattern\"\nstate shown = true\nVStack { if shown { Wallpaper(colors: [\"#7FA381\", \"#FFF5C5\", \"#336F55\"], pattern: pattern, intensity: -40).frame(width: 100, height: 140).id(\"w\") } }", prelude: LoomPrelude.telegram)
-        let view = LoomView(document: try Document(data: doc.encoded()), context: LoomUIContext(theme: .light, localize: { $0 }), frame: CGRect(x: 0, y: 0, width: 300, height: 200), images: source)
+        let view = LoomPlatformView.openPage(document: try Document(data: doc.encoded()), context: LoomUIContext(theme: .light, localize: { $0 }), frame: CGRect(x: 0, y: 0, width: 300, height: 200), images: source)
         return mountTestView(view, windows: &windows)
     }
 
@@ -371,9 +371,9 @@ final class BackgroundsTests: WindowTestCase {
         XCTAssertEqual(source.live, 0)
     }
 
-    private func phase(_ view: LoomView, _ id: String) throws -> Int {
+    private func phase(_ view: any LoomPageView, _ id: String) throws -> Int {
         XCTAssertTrue(paintLayers(view, id).contains { $0.contents != nil })
-        var paper = try XCTUnwrap(view.rustPage?.observe([.string("wallpaperPhase"), .string(id)]))
+        var paper = try XCTUnwrap(view.runtime.handle?.observe([.string("wallpaperPhase"), .string(id)]))
         return Int(truncatingIfNeeded: try XCTUnwrap(paper.integer(8)))
     }
 
@@ -396,22 +396,22 @@ final class BackgroundsTests: WindowTestCase {
 
     func testScreenCanvasIsLaidOutForTheViewAndClippedToTheElement() throws {
         let view = try makeView("VStack { ZStack { Wallpaper(canvas: \"screen\").id(\"w\") }.frame(width: 120, height: 60).cornerRadius(10).id(\"card\") }.padding(20)", theme: themed(.light, .gradient(hex(["#7FA381", "#FFF5C5"]), rotation: 0)))
-        let l = try layer(view, "w")
-        var w = try wallpaper(view, "w")
-        XCTAssertEqual(w.frame, CGRect(x: 0, y: 0, width: 300, height: 200))
-        XCTAssertEqual(w.cornerRadius, 0)
-        XCTAssertTrue(l.masksToBounds)
-        XCTAssertEqual(w.linear?.frame, CGRect(x: 0, y: 0, width: 300, height: 200))
-        view.setFrameSize(CGSize(width: 300, height: 400))
-        view.updateNow()
-        w = try wallpaper(view, "w")
-        XCTAssertEqual(w.frame, CGRect(x: 0, y: 0, width: 300, height: 400))
-        XCTAssertEqual(w.linear?.frame, CGRect(x: 0, y: 0, width: 300, height: 400))
+        for height: CGFloat in [200, 400] {
+            view.setFrameSize(CGSize(width: 300, height: height))
+            view.updateNow()
+            XCTAssertEqual(view.bounds.size, CGSize(width: 300, height: height))
+            let gradient = try renderedGradient(view, "w")
+            XCTAssertEqual(gradient.bounds, CGRect(x: 0, y: 0, width: 120, height: 60))
+            XCTAssertEqual(gradient.cornerRadius, 0)
+            XCTAssertEqual(gradient.startPoint.y * gradient.bounds.height, height, accuracy: 0.001)
+            XCTAssertEqual(gradient.endPoint.y, 0, accuracy: 0.001)
+        }
         let fixed = try makeView("VStack { Wallpaper(canvas: [400, 700]).frame(width: 100, height: 50).id(\"w\") }", theme: themed(.light, nil))
-        XCTAssertEqual(try wallpaper(fixed, "w").frame, CGRect(x: 0, y: 0, width: 400, height: 700))
+        XCTAssertEqual(try XCTUnwrap(paintLayers(fixed, "w").first { $0.backgroundColor != nil }).bounds, CGRect(x: 0, y: 0, width: 100, height: 50))
         let plain = try makeView("VStack { Wallpaper().frame(width: 100, height: 50).cornerRadius(8).id(\"w\") }", theme: themed(.light, nil))
-        XCTAssertEqual(try wallpaper(plain, "w").frame, CGRect(x: 0, y: 0, width: 100, height: 50))
-        XCTAssertEqual(try wallpaper(plain, "w").cornerRadius, 8)
+        let fill = try XCTUnwrap(paintLayers(plain, "w").first { $0.backgroundColor != nil })
+        XCTAssertEqual(fill.bounds, CGRect(x: 0, y: 0, width: 100, height: 50))
+        XCTAssertEqual(fill.cornerRadius, 8)
     }
 
     func testQueuedFlushAfterUpdateNowDoesNothing() throws {
@@ -429,7 +429,7 @@ final class BackgroundsTests: WindowTestCase {
     }
 
     func testMaterialsArePooledAndFreed() throws {
-        weak var weakView: LoomView?
+        weak var weakView: (any LoomPageView)?
         weak var weakMaterial: LoomMaterial?
         try autoreleasepool {
             let view = try makeView("state on = true\nVStack { if on { ZStack {}.frame(width: 80, height: 32).backdrop(material: \"window\").id(\"m\") } }")

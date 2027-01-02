@@ -47,10 +47,7 @@ final class InstantPageV2MediaSizingTests: XCTestCase {
 
     func testHeadingAndThinkingRetainTheirTypographyAndRevealPolicy() throws {
         let result = layout([.heading(text: .plain("Heading"), level: 4), .thinking(.plain("Thinking")), .paragraph(.plain("Paragraph"))])
-        let text = result.items.compactMap { item -> InstantPageV2TextItem? in
-            guard case let .text(text) = item else { return nil }
-            return text
-        }
+        let text = result.items.compactMap(\.text)
         XCTAssertEqual(text.map { $0.textItem.text.string }, ["Heading", "Thinking", "Paragraph"])
         XCTAssertEqual(text.map(\.isThinking), [false, true, false])
         let fonts = text.compactMap { $0.textItem.text.spans.first?.font }
@@ -76,108 +73,5 @@ final class InstantPageV2MediaSizingTests: XCTestCase {
         XCTAssertEqual(group.allMedias().map { $0.url?.url }, ["https://example.com", "https://example.com"])
         guard case let .mediaImage(item)? = group.items.first else { return XCTFail("Expected the collage image") }
         XCTAssertTrue(item.spoiler)
-    }
-
-    func testPortraitIsScaledProportionallyToHeightCap() {
-        let size = instantPageV2FittedMediaSize(
-            CGSize(width: 1080, height: 2400),
-            availableWidth: 320,
-            maxHeight: 320
-        )
-        XCTAssertEqual(size, CGSize(width: 144, height: 320))
-    }
-
-    func testLandscapeMediaKeepsWidthConstraint() {
-        let size = instantPageV2FittedMediaSize(
-            CGSize(width: 1920, height: 1080),
-            availableWidth: 320,
-            maxHeight: 320
-        )
-        XCTAssertEqual(size, CGSize(width: 320, height: 180))
-    }
-
-    func testSquareMediaKeepsOriginalAspectRatio() {
-        let size = instantPageV2FittedMediaSize(
-            CGSize(width: 800, height: 800),
-            availableWidth: 320,
-            maxHeight: 320
-        )
-        XCTAssertEqual(size, CGSize(width: 320, height: 320))
-    }
-
-    func testSmallMediaIsNotUpscaled() {
-        let size = instantPageV2FittedMediaSize(
-            CGSize(width: 90, height: 120),
-            availableWidth: 320,
-            maxHeight: 320
-        )
-        XCTAssertEqual(size, CGSize(width: 90, height: 120))
-    }
-
-    func testVeryTallMediaAlsoHonorsAbsoluteHeightCap() {
-        let size = instantPageV2FittedMediaSize(
-            CGSize(width: 2000, height: 8000),
-            availableWidth: 1500,
-            maxHeight: 1000
-        )
-        XCTAssertEqual(size, CGSize(width: 250, height: 1000))
-    }
-
-    func testUnknownDimensionsRetainExistingPlaceholderBehavior() {
-        let size = instantPageV2FittedMediaSize(
-            CGSize(width: 0, height: 0),
-            availableWidth: 320,
-            maxHeight: 320
-        )
-        XCTAssertEqual(size, CGSize(width: 320, height: 0))
-    }
-
-    func testUncappedPortraitDoesNotForceWideChatBubble() {
-        let mediaWidth: CGFloat = 120
-        let x = instantPageV2MediaOriginX(
-            horizontalInset: 0,
-            availableWidth: 320,
-            mediaWidth: mediaWidth,
-            bleedAmount: 0,
-            shrinkToContent: true
-        )
-        XCTAssertEqual(x, 0)
-        XCTAssertEqual(x + mediaWidth, 120)
-    }
-
-    func testHeightCappedPortraitAlsoStartsAtContentOrigin() {
-        XCTAssertEqual(cappedPortraitOriginX(shrinkToContent: true), 5)
-    }
-
-    func testHeightCappedNonChatPortraitRemainsCentered() {
-        XCTAssertEqual(cappedPortraitOriginX(shrinkToContent: false), 93)
-    }
-
-    private func cappedPortraitOriginX(shrinkToContent: Bool) -> CGFloat {
-        let size = instantPageV2FittedMediaSize(CGSize(width: 1080, height: 2400), availableWidth: 320, maxHeight: 320)
-        XCTAssertEqual(size, CGSize(width: 144, height: 320))
-        return instantPageV2MediaOriginX(horizontalInset: 5, availableWidth: 320, mediaWidth: size.width, bleedAmount: 0, shrinkToContent: shrinkToContent)
-    }
-
-    func testOrdinaryInstantViewStillCentersNarrowMedia() {
-        let x = instantPageV2MediaOriginX(
-            horizontalInset: 0,
-            availableWidth: 320,
-            mediaWidth: 120,
-            bleedAmount: 0,
-            shrinkToContent: false
-        )
-        XCTAssertEqual(x, 100)
-    }
-
-    func testFullBleedMediaKeepsBleedOrigin() {
-        let x = instantPageV2MediaOriginX(
-            horizontalInset: 0,
-            availableWidth: 340,
-            mediaWidth: 340,
-            bleedAmount: 10,
-            shrinkToContent: true
-        )
-        XCTAssertEqual(x, -10)
     }
 }

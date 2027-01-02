@@ -152,9 +152,7 @@ final class PeerMediaListPresentation {
         case .Local?: fields["status"] = .string("local")
         case .Remote?: fields["status"] = .string("remote")
         case .Paused?: fields["status"] = .string("paused")
-        case let .Fetching(_, progress)?:
-            fields["status"] = .string("fetching")
-            fields["progress"] = .double(Double(progress))
+        case let .Fetching(_, progress)?: (fields["status"], fields["progress"]) = (.string("fetching"), .double(Double(progress)))
         case nil: break
         }
 
@@ -176,6 +174,7 @@ final class PeerMediaListPresentation {
             }
         case .music:
             let placeholder = profile == nil ? theme.icons[.playerMusicPlaceholder] : nil
+            fields["covered"] = .bool(!file.previewRepresentations.isEmpty)
             if let resource = peerMediaMusicArtworkResource(file) {
                 let reference = peerMediaMusicArtworkReference(file, message: EngineMessage(message), resource: resource)
                 fields["thumb"] = .string(store(id, .init(media: file, dimensions: CGSize(width: 40, height: 40), placeholder: placeholder, signal: { [account = context.account] scale in
@@ -226,10 +225,10 @@ final class PeerMediaListPresentation {
     }
 
     private func previewLinks(in text: String, interface: ChatInteraction) -> [(entity: MessageTextEntity, url: String, link: inAppLink)] {
-        detectedTextLinks(in: text).map { match in
-            let link = inApp(for: match.text as NSString, context: context, openInfo: interface.openInfo)
-            let entity = MessageTextEntity(range: match.range.location ..< NSMaxRange(match.range), type: .TextUrl(url: link.link))
-            return (entity, link.link, link)
+        linkValues(in: text, type: [], context: context, openInfo: interface.openInfo).compactMap { range, value in
+            (value as? inAppLink).map { link in
+                (MessageTextEntity(range: range.lowerBound ..< range.upperBound, type: .TextUrl(url: link.link)), link.link, link)
+            }
         }
     }
 

@@ -10,14 +10,9 @@ package struct HTMLPreview {
 
     package init(_ html: String) {
         source = html
-        let result: [UInt8]? = html.isEmpty ? [0] : telegram_html_preview_plain_text(0, html, html.utf8.count).bytes
+        let result: [UInt8]? = html.isEmpty ? [0] : telegram_html_rules(0, html, html.utf8.count).bytes
         flags = result?.last
         plainText = String(decoding: (result ?? []).dropLast(), as: UTF8.self)
-    }
-
-    package static func hasMarkup(_ text: String) -> Bool {
-        var none: [UInt8] = []
-        return telegram_html_preview_has_markup(0, text, min(text.utf8.count, 4 << 20), &none, 0) == TELEGRAM_RUST_DONE
     }
 
     package func wrap(dark: Bool, outgoing: Bool, activeKeys: [String]) -> String {

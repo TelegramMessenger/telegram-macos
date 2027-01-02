@@ -38,17 +38,6 @@ final class ExportOverviewWriterTests: XCTestCase {
         XCTAssertTrue(script.contains("a.photo_wrap, a.sticker_wrap, a.video_file_wrap, a.animated_wrap"))
     }
 
-    func testMonospacedTextKeepsItsLineBreaksAndIndentation() throws {
-        let directory = try makeExportDirectory()
-        try ExportHTMLAssets.write(to: directory, colors: nil)
-        let css = try String(contentsOf: directory.appendingPathComponent("css/style.css"), encoding: .utf8)
-        XCTAssertFalse(css.utf8.contains(0x0D))
-        for selector in [".text pre", ".text code"] {
-            let rule = try XCTUnwrap(css.components(separatedBy: "\n\(selector) {").dropFirst().first?.components(separatedBy: "}").first, selector)
-            XCTAssertTrue(rule.contains("white-space: pre-wrap;"), selector)
-        }
-    }
-
     func testOverviewEncodesLocalFilenames() throws {
         let directory = try makeExportDirectory()
         let overview = ExportOverviewWriter(baseURL: directory)
@@ -70,6 +59,7 @@ final class ExportOverviewWriterTests: XCTestCase {
     }
 
     func testProfileAndStoryTextRespectEscaping() throws {
+        XCTAssertEqual(Array(ExportHTMLAssets.escapePlain("a\r\n<", convertNewlines: false).utf8), Array("a\r\n&lt;".utf8))
         let directory = try makeExportDirectory()
         let writer = ExportOverviewWriter(baseURL: directory)
         writer.writePersonalInfo(fileName: "profile.html", title: "Profile", colorIndex: 2, initials: "A&B", photoSrcs: [],

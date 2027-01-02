@@ -10,17 +10,9 @@ import XCTest
 final class MediaDecodeClientTests: XCTestCase {
     private let half = MediaTime(value: 1, timescale: 2)
 
-    private func opened(_ reply: MediaDecodeReply, _ surface: IOSurface? = nil) -> FakeMediaHelper {
+    private func answering(_ kind: MediaDecodeCommand.Kind, _ reply: MediaDecodeReply, _ surface: IOSurface? = nil) -> FakeMediaHelper {
         FakeMediaHelper { command, _, answer in
-            guard case .open = command else { return false }
-            answer(FakeMediaHelper.message(reply, surface))
-            return true
-        }
-    }
-
-    private func reading(_ reply: MediaDecodeReply, _ surface: IOSurface? = nil) -> FakeMediaHelper {
-        FakeMediaHelper { command, _, answer in
-            guard case .read = command else { return false }
+            guard command.kind == kind else { return false }
             answer(FakeMediaHelper.message(reply, surface))
             return true
         }
@@ -37,7 +29,7 @@ final class MediaDecodeClientTests: XCTestCase {
     }
 
     func testTimestampSeekPreservesWireValues() throws {
-        let helper = opened(MediaDecodeReply(.opened, info: infoWords(frameRate: 30)))
+        let helper = answering(.open, MediaDecodeReply(.opened, info: infoWords(frameRate: 30)))
         let stream = try openStream(helper.client(), hardware: false)
         defer { stream.close() }
         let timestamp = try XCTUnwrap(MediaDecodeTimestamp(value: 9_007_199_254_740_993, timescale: 1_000_000_000))
@@ -78,8 +70,8 @@ final class MediaDecodeClientTests: XCTestCase {
 
     func testFirstVideoAndAudioArriveWithOpenAndSeekDiscardsThem() throws {
         let record = packet(7, samples: 10)
-        let video = opened(MediaDecodeReply(.opened, info: infoWords(frameRate: 30), values: frameWords()), try surface())
-        let audio = opened(try audioReply([record], info: infoWords(audio: true)))
+        let video = answering(.open, MediaDecodeReply(.opened, info: infoWords(frameRate: 30), values: frameWords()), try surface())
+        let audio = answering(.open, try audioReply([record], info: infoWords(audio: true)))
         for seekFirst in [false, true] {
             let picture = try openStream(video.client(), hardware: false, ignoreEditList: true)
             XCTAssertEqual(picture.info.frameRate, 30)
@@ -104,7 +96,7 @@ final class MediaDecodeClientTests: XCTestCase {
                              ("IOSurfaceYCbCrMatrix" as CFString, kCVImageBufferYCbCrMatrix_ITU_R_601_4), ("IOSurfaceColorPrimaries" as CFString, kCVImageBufferColorPrimaries_P3_D65), ("IOSurfaceGammaLevel" as CFString, 4.0 as CFNumber)] {
             IOSurfaceSetValue(surface, key, value)
         }
-        let stream = try openStream(opened(MediaDecodeReply(.opened, info: infoWords(frameRate: 30), values: [0, 1, 30, 1, 2, 1, 1, 0, 1]), surface).client())
+        let stream = try openStream(answering(.open, MediaDecodeReply(.opened, info: infoWords(frameRate: 30), values: [0, 1, 30, 1, 2, 1, 1, 0, 1]), surface).client())
         defer { stream.close() }
         let frame = try XCTUnwrap(readVideo(stream))
         XCTAssertNil(IOSurfaceCopyValue(surface, kIOSurfaceICCProfile))
@@ -139,13 +131,13 @@ final class MediaDecodeClientTests: XCTestCase {
         hostile += [(MediaDecodeReply(.frame, values: frameWords(frame: 0)), picture), (MediaDecodeReply(.frame, values: frameWords(duration: -1)), picture), (MediaDecodeReply(.frame, values: frameWords()), padded),
                     (MediaDecodeReply(.frame, values: frameWords()), nil), (MediaDecodeReply(.ended), picture), (sound, nil), (MediaDecodeReply(.sought), nil), (MediaDecodeReply(.done), nil)]
         for (reply, surface) in hostile {
-            let helper = reading(reply, surface), stream = try openStream(helper.client())
+            let helper = answering(.read, reply, surface), stream = try openStream(helper.client())
             try expectReadFailure(stream, .invalidReply)
             try expectReadFailure(stream, .invalidReply)
             stream.close()
         }
         for values: [Int64] in [[2, 0], [0, 0], [65, 0], [1, 2], [-1, 0]] {
-            let helper = reading(MediaDecodeReply(.audio, values: values, bytes: sound.bytes)), stream = try openStream(helper.client(), size: 1 << 20, audio: true)
+            let helper = answering(.read, MediaDecodeReply(.audio, values: values, bytes: sound.bytes)), stream = try openStream(helper.client(), size: 1 << 20, audio: true)
             try expectReadFailure(stream, .invalidReply)
             awaitTrue("the decoder is closed") { helper.closed == helper.opened }
             stream.close()
@@ -161,7 +153,7 @@ final class MediaDecodeClientTests: XCTestCase {
             (MediaDecodeReply(.opened, info: infoWords(), values: frameWords(timescale: 0)), picture, .invalidReply), (MediaDecodeReply(.opened, info: infoWords(), values: frameWords()), nil, .invalidReply),
             (MediaDecodeReply(.frame, values: frameWords()), picture, .invalidReply), (MediaDecodeReply(.unknownStream), nil, .invalidReply),
         ]
-        for (reply, surface, expected) in cases { try expectOpenFailure(opened(reply, surface).client(), expected) }
+        for (reply, surface, expected) in cases { try expectOpenFailure(answering(.open, reply, surface).client(), expected) }
         let garbage = FakeMediaHelper { command, _, answer in
             if case .open = command { answer(.unchecked(Data([1, 2, 3]))); return true } else { return false }
         }
@@ -169,7 +161,7 @@ final class MediaDecodeClientTests: XCTestCase {
     }
 
     func testAStaleStreamHandleInterruptsTheStream() throws {
-        let stream = try openStream(reading(MediaDecodeReply(.unknownStream)).client())
+        let stream = try openStream(answering(.read, MediaDecodeReply(.unknownStream)).client())
         try expectReadFailure(stream, .interrupted)
         stream.close()
     }

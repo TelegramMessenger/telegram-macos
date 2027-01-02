@@ -1,0 +1,70 @@
+test "storage chats order by bytes, title, namespace and peer id" {
+    set(chats: ["ready": true, "editing": false, "peers": [
+        ["id": "smaller", "title": "Álvaro", "bytes": 8999999999999998, "namespace": 2, "peerId": 10],
+        ["id": "older", "title": "Álvaro", "bytes": 8999999999999999, "namespace": 2, "peerId": 9],
+        ["id": "other", "title": "Álvaro", "bytes": 8999999999999999, "namespace": 1, "peerId": 10],
+        ["id": "newer", "title": "Álvaro", "bytes": 8999999999999999, "namespace": 2, "peerId": 10],
+        ["id": "english", "title": "Zora", "bytes": 8999999999999999, "namespace": 3, "peerId": 10]
+    ]])
+    expect(orderedPeers(chats.peers)[0].id == "newer")
+    expect(orderedPeers(chats.peers)[1].id == "older")
+    expect(orderedPeers(chats.peers)[2].id == "other")
+    expect(orderedPeers(chats.peers)[3].id == "english")
+    expect(orderedPeers(chats.peers)[4].id == "smaller")
+    expect(orderedPeers([]) == [])
+}
+
+test "storage chat labels use decimal units and localize saved messages" {
+    expect(sizeLabel(0) == "0 B")
+    expect(sizeLabel(999) == "999 B")
+    expect(sizeLabel(1000) == "1 KB")
+    expect(sizeLabel(1050) == "1.1 KB")
+    expect(sizeLabel(999949) == "999.9 KB")
+    expect(sizeLabel(999950) == "1.0 MB")
+    expect(sizeLabel(999960000) == "1.0 GB")
+    expect(sizeLabel(1000000) == "1 MB")
+    expect(peerTitle(["title": "Account Name", "isSelf": true]) == "Saved Messages")
+    expect(peerTitle(["title": "Account Name", "isSelf": false]) == "Account Name")
+}
+
+test "the menu of a selected chat offers to deselect it" {
+    set(chats: ["ready": true, "editing": true, "peers": [
+        ["id": "picked", "title": "Weekend Plans", "bytes": 420000000, "namespace": 0, "peerId": 1, "selected": true],
+        ["id": "other", "title": "Design Team", "bytes": 9000000, "namespace": 0, "peerId": 2, "selected": false]
+    ]])
+    menu("picked")
+    expectCall("ui.menu", args: ["rowMenu", [
+        ["id": ["action": "deselect", "peer": "picked"], "title": "Deselect", "icon": "menu_select_messages"],
+        ["separator": true],
+        ["id": ["action": "clear", "peer": "picked"], "title": "Clear", "icon": "menu_delete", "destructive": true]
+    ]], count: 1)
+    menu("other")
+    expectCall("ui.menu", args: ["rowMenu", [
+        ["id": ["action": "select", "peer": "other"], "title": "Select", "icon": "menu_select_messages"],
+        ["separator": true],
+        ["id": ["action": "clear", "peer": "other"], "title": "Clear", "icon": "menu_delete", "destructive": true]
+    ]], count: 1)
+    handle("rowMenu", args: [["action": "deselect", "peer": "picked"]])
+    expectCall("storageUsage.toggle", args: ["picked"], count: 1)
+    handle("rowMenu", args: [["action": "select", "peer": "other"]])
+    expectCall("storageUsage.toggle", args: ["other"], count: 1)
+}
+
+test "a chat menu cannot reverse a selection that already changed" {
+    set(chats: ["ready": true, "editing": true, "peers": [["id": "one", "selected": false]]])
+    menu("one")
+    set(chats: ["ready": true, "editing": true, "peers": [["id": "one", "selected": true]]])
+    handle("rowMenu", args: [["action": "select", "peer": "one"]])
+    menu("one")
+    set(chats: ["ready": true, "editing": false, "peers": [["id": "one", "selected": false]]])
+    handle("rowMenu", args: [["action": "deselect", "peer": "one"]])
+    expectCall("storageUsage.toggle", count: 0)
+}
+
+test "clearing one chat from its menu does not speak of the entire cache" {
+    set(chats: ["ready": true, "editing": false, "peers": [["id": "one", "title": "Weekend Plans", "bytes": 420000000, "namespace": 0, "peerId": 1]]])
+    handle("rowMenu", args: [["action": "clear", "peer": "one"]])
+    expectCall("ui.confirm", args: ["clearConfirmed", nil, "Media and documents will stay in the cloud and can be re-downloaded if you need them again.", "Clear Selected"], count: 1)
+    handle("clearConfirmed")
+    expectCall("storageUsage.clear", args: ["one"], count: 1)
+}

@@ -12,7 +12,7 @@ import TelegramTheme
 import Colors
 
 @available(macOS 12, *)
-final class RichTextButtonPreview: LoomSlotView {
+final class RichTextButtonPreview: LoomHostedControl {
     static let colors: [String: ButtonColor] = ["primary": .primary, "danger": .danger, "success": .success]
     struct Spec: Equatable {
         let actionKind: String
@@ -26,12 +26,13 @@ final class RichTextButtonPreview: LoomSlotView {
         return Spec(actionKind: String(parts[1]), style: String(parts[2]), label: String(parts[3]))
     }
 
-    static func control(_ element: any LoomMediaSlot, button: ButtonRef) -> RichTextButtonPreview? {
+    static func control(_ element: LoomMediaSlot, button: ButtonRef) -> RichTextButtonPreview? {
         parse(element.image).flatMap { RichTextButtonPreview(spec: $0, button: button) }
     }
 
     private static let source = LoomScreenSource.bundled(id: "chat.rich_editor.inline_button.preview", bundle: .module)
-    private let loom: LoomView
+    private let page: LoomApplicationPage
+    private var loom: any LoomPageView { page.platformView }
     private let libraries: LoomLibraries
     private var spec: RichTextButtonPreview.Spec
     private var appearance = appAppearance
@@ -46,29 +47,28 @@ final class RichTextButtonPreview: LoomSlotView {
         self.libraries = libraries
         self.spec = spec
         let context = Self.context(theme: .light, libraries: libraries)
-        self.loom = LoomView(document: document, context: context, initialState: [
+        page = LoomApplicationPage(id: "chat.rich_editor.inline_button.preview", document: document, context: context, initialState: [
             "actionKind": .string(spec.actionKind), "style": .string(spec.style), "label": .string(spec.label)
-        ], trust: .app, rendersInitially: false, hostTextRegistry: measure.previewText)
-        super.init(loom)
+        ], frame: .zero, trust: .app, hostTextRegistry: measure.previewText)
+        super.init(page.platformView)
+        page.startSources()
         loom.backgroundToken = "clear"
         loom.acceptsFocus = false
     }
 
-    override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+    override func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         if let next = Self.parse(slot.image), next != spec {
             spec = next
-            loom.set("actionKind", .string(next.actionKind))
-            loom.set("style", .string(next.style))
-            loom.set("label", .string(next.label))
+            page.set(["actionKind": .string(next.actionKind), "style": .string(next.style), "label": .string(next.label)])
         }
         let current = appAppearance
         if !appearance.isValueEqual(to: current) {
             appearance = current
             let generation = loom.value(of: "appearance")?.asInt ?? 0
             loom.set("appearance", .int(generation + 1))
-            loom.update(context: Self.context(theme: theme, libraries: libraries))
+            page.update(context: Self.context(theme: theme, libraries: libraries))
         } else if loom.theme.identity != theme.identity {
-            loom.theme = Self.context(theme: theme, libraries: libraries).theme
+            page.update(context: Self.context(theme: theme, libraries: libraries), themeOnly: true)
         }
         loom.updateNow()
     }

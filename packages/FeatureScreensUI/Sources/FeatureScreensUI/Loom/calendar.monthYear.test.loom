@@ -40,3 +40,21 @@ test "the arrow keys choose a month, Page Up and Page Down a year, both within t
     handle("key", args: ["tab"])
     expectCall("ui.pass", count: 1)
 }
+
+test "Home and End choose the first and the last month" {
+    set(year: 2020, month: 6, first: ["year": 2013, "month": 8], last: ["year": 2026, "month": 4])
+    key("home")
+    expect(year == 2013 && month == 8)
+    key("end")
+    expect(year == 2026 && month == 4)
+    expectCall("ui.pass", count: 0)
+}
+
+test "a key with Command or Option is left to the window" {
+    set(year: 2020, month: 6, first: ["year": 2013, "month": 8], last: ["year": 2026, "month": 4])
+    handle("key", args: ["down", ["cmd"]])
+    handle("key", args: ["pageUp", ["alt"]])
+    handle("key", args: ["end", ["cmd"]])
+    expect(year == 2020 && month == 6)
+    expectCall("ui.pass", count: 3)
+}

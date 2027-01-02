@@ -93,8 +93,7 @@ let package = Package(
             .product(name: "LoomAssetCore", package: "Loom"),
             .product(name: "LoomGLTF", package: "Loom"),
             .product(name: "LoomModelPayload", package: "Loom"),
-            .product(name: "AudioDecodeHelperCore", package: "TelegramXPC", condition: .when(platforms: [.linux, .windows, .android])),
-            .product(name: "AudioDecodeServer", package: "TelegramXPC", condition: .when(platforms: [.macOS]))
+            .product(name: "AudioDecodeHelperCore", package: "TelegramXPC")
         ]),
         .executableTarget(name: "LoomPluginPublish", dependencies: ["LoomPluginPublishing"], linkerSettings: [windowsStack]),
         .testTarget(name: "LoomPluginsTests", dependencies: [

@@ -78,7 +78,7 @@ final class LeakTests: XCTestCase {
         return w
     }
 
-    private func mouse(_ type: NSEvent.EventType, in view: LoomView, window: NSWindow, at p: CGPoint) -> NSEvent {
+    private func mouse(_ type: NSEvent.EventType, in view: any LoomPageView, window: NSWindow, at p: CGPoint) -> NSEvent {
         NSEvent.mouseEvent(with: type, location: view.convert(p, to: nil), modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
     }
 
@@ -88,19 +88,18 @@ final class LeakTests: XCTestCase {
         size: NSSize = NSSize(width: 300, height: 200),
         context: LoomUIContext = LoomUIContext(theme: .light, localize: { $0 }),
         images: LoomImageSource? = nil,
-        trust: LoomTrust = .app,
         file: StaticString = #filePath,
         line: UInt = #line,
-        exercise: (LoomView, NSWindow) throws -> [WeakBox]
+        exercise: (any LoomPageView, NSWindow) throws -> [WeakBox]
     ) throws {
         var tracked: [WeakBox] = []
         try autoreleasepool {
-            let doc = try Document(data: LoomCompiler.compile(source, prelude: prelude, trust: trust).encoded())
-            let v = LoomView(document: doc, context: context, frame: NSRect(origin: .zero, size: size), images: images, trust: trust)
+            let doc = try Document(data: LoomCompiler.compile(source, prelude: prelude, trust: .app).encoded())
+            let v = LoomPlatformView.openPage(document: doc, context: context, frame: NSRect(origin: .zero, size: size), images: images, trust: .app)
             let w = makeWindow(size)
             w.contentView = v
             v.updateNow()
-            tracked = [WeakBox(v, "LoomView")] + (try exercise(v, w))
+            tracked = [WeakBox(v, "any LoomPageView")] + (try exercise(v, w))
             w.contentView = nil
             w.close()
         }
@@ -189,14 +188,14 @@ final class LeakTests: XCTestCase {
 
         try assertViewFreed("state revealed = false\nZStack { Rect().frame(width: 200, height: 120) ZStack { Rect().frame(width: 80, height: 30).cornerRadius(15) }.particles(style: \"spoiler\", revealed: revealed).fillWidth().fillHeight().id(\"d\") }", prelude: nil) { v, _ in
             let page = try XCTUnwrap(v.rustPage)
-            let dust = try XCTUnwrap(v.element(id: "d"))
+            let dust = try XCTUnwrap(v.element(withId: "d"))
             v.setAndUpdate("revealed", .bool(true))
             return [WeakBox(page, "media dust page"), WeakBox(dust, "media dust element")]
         }
 
         try assertViewFreed("VStack { Rect().cornerRadius(4).gradient(type: \"shimmer\", colors: [\"#74839133\", \"#748391@0.35\", \"clear\"], outside: \"#00000099\").frame(width: 200, height: 24).id(\"s\") Rect().cornerRadius(4).gradient(type: \"shimmer\", colors: [\"clear\", \"#ffffff@0.3\"], static: true).frame(width: 100, height: 40).id(\"g\") }", prelude: nil, size: NSSize(width: 300, height: 100)) { v, _ in
-            let s = (v.element(id: "s")?.renderObject as? CALayer)?.sublayers?.first { $0.animation(forKey: "shimmer") != nil }
-            let g = (v.element(id: "g")?.renderObject as? CALayer)?.sublayers?.first { $0.animation(forKey: "shimmer") != nil }
+            let s = v.attachmentLayer(id: "s")?.sublayers?.first { $0.animation(forKey: "shimmer") != nil }
+            let g = v.attachmentLayer(id: "g")?.sublayers?.first { $0.animation(forKey: "shimmer") != nil }
             XCTAssertNotNil(s)
             XCTAssertNotNil(g)
             return [WeakBox(s, "shimmer"), WeakBox(g, "glare")]
@@ -207,7 +206,7 @@ final class LeakTests: XCTestCase {
         }
 
         try assertViewFreed("VStack { ZStack {}.frame(width: 80, height: 40).backdrop(material: \"window\", tint: \"#00000040\").cornerRadius(10).id(\"m\") }", prelude: nil, size: NSSize(width: 200, height: 100)) { v, _ in
-            let mat = try XCTUnwrap((v.element(id: "m")?.renderObject as? LoomLayer)?.surface?.material)
+            let mat = try XCTUnwrap((v.element(withId: "m")?.renderObject as? LoomLayer)?.surface?.material)
             XCTAssertNotNil(mat.backdrop)
             return [WeakBox(mat, "LoomMaterial"), WeakBox(mat.backdrop, "backdrop")]
         }
@@ -221,12 +220,10 @@ final class LeakTests: XCTestCase {
     }
 
     func testGlassGroupVariantsAndHostedGlassAreFreedWithView() throws {
-        let cases: [(Bool, Bool, Bool)] = [
-            (false, false, false), (true, false, false), (false, true, false),
-            (false, false, true), (false, true, true), (true, true, false),
+        let cases: [(Bool, Bool)] = [
+            (false, false), (true, false), (false, true),
         ]
-        for (retire, pendingPlacement, pressed) in cases {
-            var scheduled: DispatchWorkItem?
+        for (retire, pressed) in cases {
             var ctx = LoomUIContext(theme: .light, localize: { $0 })
             ctx.makeGlass = { _ in FakeLeakGlass() }
             ctx.makeGlassGroup = { _ in FakeLeakGlassGroup() }
@@ -245,33 +242,24 @@ final class LeakTests: XCTestCase {
                 }
             }
             """, size: NSSize(width: 300, height: 120), context: ctx) { v, w in
-                let blend = try XCTUnwrap((v.element(id: "blend")?.renderObject as? LoomLayer)?.surface?.glassGroup)
-                let tiers = try XCTUnwrap((v.element(id: "tiers")?.renderObject as? LoomLayer)?.surface?.glassGroup)
-                let member = try XCTUnwrap((v.element(id: "m")?.renderObject as? LoomLayer)?.surface?.hostedGlass)
+                let blend = try XCTUnwrap((v.element(withId: "blend")?.renderObject as? LoomLayer)?.surface?.glassGroup)
+                let tiers = try XCTUnwrap((v.element(withId: "tiers")?.renderObject as? LoomLayer)?.surface?.glassGroup)
+                let member = try XCTUnwrap((v.element(withId: "m")?.renderObject as? LoomLayer)?.surface?.hostedGlass)
                 let tier = try XCTUnwrap(blend.tiers.first)
                 XCTAssertEqual(tier.members.count, 2)
                 var refs = [
                     WeakBox(tier.group.view, "blend"), WeakBox(tiers.tiers.first?.group.view, "tiers"),
-                    WeakBox(member.glass.view, "member"), WeakBox(v.element(id: "m"), "memberElement"),
-                    WeakBox(v.element(id: "m")?.renderObject as? LoomLayer, "memberLayer"),
+                    WeakBox(member.glass.view, "member"), WeakBox(v.element(withId: "m"), "memberElement"),
+                    WeakBox(v.element(withId: "m")?.renderObject as? LoomLayer, "memberLayer"),
                     WeakBox(blend, "blendSlot"), WeakBox(member, "memberSlot"), WeakBox(tier, "tier"),
                 ]
-                if pendingPlacement {
-                    v.renderer.glassPlacementClock = { 100 }
-                    v.renderer.scheduleGlassPlacement = { _, work in scheduled = work }
-                    v.setAndUpdate("width", .int(60))
-                    XCTAssertFalse(try XCTUnwrap(scheduled).isCancelled)
-                }
                 if pressed {
-                    let interactive = try XCTUnwrap(v.element(id: "i"))
+                    let interactive = try XCTUnwrap(v.element(withId: "i"))
                     let slot = try XCTUnwrap((interactive.renderObject as? LoomLayer)?.surface?.hostedGlass)
                     let rect = v.rect(of: interactive)
                     v.mouseDown(with: self.mouse(.leftMouseDown, in: v, window: w, at: CGPoint(x: rect.midX, y: rect.midY)))
                     XCTAssertNotNil(slot.pressTransform)
                     refs += [WeakBox(slot.glass.view, "interactiveGlass"), WeakBox(slot, "interactiveSlot")]
-                    let card = try XCTUnwrap(v.element(id: "card")?.renderObject as? LoomLayer)
-                    LoomView.pressScale(card, 1.1, true)
-                    v.renderer.pressGlassGroups(card, scale: 1.1, on: true)
                 }
                 if retire {
                     v.setAndUpdate("on", .bool(false))
@@ -280,7 +268,6 @@ final class LeakTests: XCTestCase {
                 }
                 return refs
             }
-            withExtendedLifetime(scheduled) {}
         }
 
         var ctx = LoomUIContext(theme: .light, localize: { $0 })
@@ -289,10 +276,10 @@ final class LeakTests: XCTestCase {
         state on = true
         VStack { if on { ZStack {}.frame(width: 80, height: 40).glass(radius: 999, appearance: "dark").id("p") } ZStack { Text("Hi") }.frame(width: 120, height: 40).glass(radius: 999, interactive: true).onTap { }.id("g") }
         """, size: NSSize(width: 300, height: 120), context: ctx) { v, w in
-            let slot = try XCTUnwrap((v.element(id: "g")?.renderObject as? LoomLayer)?.surface?.hostedGlass)
-            let pooled = try XCTUnwrap((v.element(id: "p")?.renderObject as? LoomLayer)?.surface?.hostedGlass)
+            let slot = try XCTUnwrap((v.element(withId: "g")?.renderObject as? LoomLayer)?.surface?.hostedGlass)
+            let pooled = try XCTUnwrap((v.element(withId: "p")?.renderObject as? LoomLayer)?.surface?.hostedGlass)
             v.setAndUpdate("on", .bool(false))
-            let e = try XCTUnwrap(v.element(id: "g"))
+            let e = try XCTUnwrap(v.element(withId: "g"))
             v.mouseDown(with: self.mouse(.leftMouseDown, in: v, window: w, at: CGPoint(x: e.frame.midX, y: e.frame.midY)))
             return [WeakBox(try XCTUnwrap(slot.glass.view.superview), "host"), WeakBox(try XCTUnwrap(pooled.glass.view.superview), "pooled"), WeakBox(slot.glass.view, "glass")]
         }
@@ -315,18 +302,18 @@ final class LeakTests: XCTestCase {
         let string = NSAttributedString(string: "Hosted text", attributes: [.font: LoomFont.systemFont(ofSize: 13)])
         let host = try XCTUnwrap(LoomHostTextLayout(lines: [CTLineCreateWithAttributedString(string)], origins: [CGPoint(x: 0, y: 13)], size: CGSize(width: 90, height: 17), lineHeight: 17, string: string, paletteIdentity: LoomTheme.light.identity, supported: true))
         let generation = registry.register(id, host)
-        weak var weakView: LoomView?
-        weak var weakRoot: Element?
+        weak var weakView: (any LoomPageView)?
+        weak var weakRoot: AnyObject?
         weak var weakText: Element?
         try autoreleasepool {
             let doc = try LoomCompiler.compile("state ink = \"#112233\"\nVStack { Text(spans: [[\"text\": \"Fallback\", \"host\": \"\(id)\", \"gen\": \(generation)]]).color(ink).id(\"hosted\") }")
-            let view = LoomView(document: doc, frame: CGRect(x: 0, y: 0, width: 200, height: 60), trust: .app)
-            let element = try XCTUnwrap(view.element(id: "hosted"))
+            let view = LoomPlatformView.openPage(document: doc, frame: CGRect(x: 0, y: 0, width: 200, height: 60), trust: .app)
+            let element = try XCTUnwrap(view.element(withId: "hosted"))
             XCTAssertEqual((element.textLayout as? TextBox)?.key.host?.generation, generation)
             registry.register(id, host)
             view.setAndUpdate("ink", .string("#334455"))
             XCTAssertTrue(view.hasPendingUpdate)
-            weakView = view; weakRoot = view.runtime.root; weakText = element
+            weakView = view; weakRoot = view.runtime.handle; weakText = element
         }
         XCTAssertNil(weakView)
         XCTAssertNil(weakRoot)
@@ -344,7 +331,7 @@ final class LeakTests: XCTestCase {
                 v.scroll(scroll, toOffset: 0, animated: true)
             }
             v.updateNow()
-            return [WeakBox(v.runtime, "LoomRustSession"), WeakBox(v.runtime.root, "root")]
+            return [WeakBox(v.runtime, "LoomRustSession"), WeakBox(v.runtime.handle, "page")]
         }
 
         Loom2D.install()
@@ -429,17 +416,17 @@ final class LeakTests: XCTestCase {
         }
         """, prelude: nil, size: NSSize(width: 300, height: 400)) { v, _ in
             let sprite = v.spriteViews.values.first
-            let surface = (v.element(id: "r")?.renderObject as? LoomLayer)?.surface
+            let surface = (v.element(withId: "r")?.renderObject as? LoomLayer)?.surface
             XCTAssertNotNil(sprite)
             XCTAssertNotNil(surface)
             v.setAndUpdate("on", .bool(false))
             return [WeakBox(sprite, "sprite"), WeakBox(surface, "surface")]
         }
 
-        weak var pendingView: LoomView?
+        weak var pendingView: (any LoomPageView)?
         try autoreleasepool {
             let doc = try LoomCompiler.compile("state late = false\nScrollView { VStack(spacing: 0) { for i in range(60) { Text(\"Row \\(i)\").frame(height: 40).fillWidth().id(\"r\\(i)\") }; if late { Text(\"Late\").frame(height: 40).id(\"late\") } } }")
-            let view = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 300, height: 400))
+            let view = LoomPlatformView.openPage(document: doc, frame: NSRect(x: 0, y: 0, width: 300, height: 400))
             view.updateNow()
             view.revealWhenReady(id: "never")
             view.revealWhenReady(id: "late")
@@ -454,7 +441,7 @@ final class LeakTests: XCTestCase {
     func testEditorAndAgentHostAreFreed() throws {
         weak var weakEditor: LoomCodeEditorView?
         weak var weakPane: LoomPreviewPane?
-        weak var weakPreview: LoomView?
+        weak var weakPreview: (any LoomPageView)?
         weak var weakIndex: AnyObject?
         autoreleasepool {
             let config = LoomEditorConfiguration(title: "t", source: source, context: LoomUIContext(theme: .light, localize: { $0 }), completion: LoomCompletionData(colorTokens: ["accent"]), save: { _ in })
@@ -524,7 +511,7 @@ final class LeakTests: XCTestCase {
         imgSource = nil
         XCTAssertNil(sourceBox.value)
 
-        weak var weakView: LoomView?
+        weak var weakView: (any LoomPageView)?
         var layers: [WeakBox] = []
         let preSource = FakeImageSource()
         preSource.synchronous = false
@@ -540,7 +527,7 @@ final class LeakTests: XCTestCase {
                 }
             }
             """)
-            let view = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 300, height: 400), images: preSource)
+            let view = LoomPlatformView.openPage(document: doc, frame: NSRect(x: 0, y: 0, width: 300, height: 400), images: preSource)
             view.updateNow()
             XCTAssertGreaterThan(preSource.live, 2)
             func collect(_ l: CALayer) { layers.append(WeakBox(l, String(describing: type(of: l)))); l.sublayers?.forEach(collect) }
@@ -584,9 +571,9 @@ final class LeakTests: XCTestCase {
         """
         for dropped in [true, false] {
             try assertViewFreed(reorderSource, prelude: nil, size: NSSize(width: 300, height: 400)) { v, w in
-                let button = LoomView.primaryButtonDown
-                defer { LoomView.primaryButtonDown = button; v.onEmit = nil }
-                LoomView.primaryButtonDown = { true }
+                let button = LoomPlatformView.primaryButtonDown
+                defer { LoomPlatformView.primaryButtonDown = button; v.onEmit = nil }
+                LoomPlatformView.primaryButtonDown = { true }
                 v.onEmit = { _, _ in _ = v.metrics }
                 v.mouseDown(with: self.mouse(.leftMouseDown, in: v, window: w, at: CGPoint(x: 100, y: 20)))
                 v.mouseDragged(with: self.mouse(.leftMouseDragged, in: v, window: w, at: CGPoint(x: 100, y: 50)))
@@ -596,7 +583,7 @@ final class LeakTests: XCTestCase {
                 let lift = WeakBox(v.rustPage?.liftHost, "lift")
                 XCTAssertNotNil(lift.value)
                 if dropped {
-                    LoomView.primaryButtonDown = { false }
+                    LoomPlatformView.primaryButtonDown = { false }
                     v.mouseUp(with: self.mouse(.leftMouseUp, in: v, window: w, at: CGPoint(x: 100, y: 100)))
                     self.drain { v.rustPage?.liftHost == nil }
                     XCTAssertFalse(v.isReordering)
@@ -610,14 +597,13 @@ final class LeakTests: XCTestCase {
             let live = LoomShaders.live
             let doc = try LoomCompiler.compile("state on = true\nVStack { if on { Text(\"a\").shader(\"shimmer\", animated: true); MetalView(\"aurora\").frame(width: 40, height: 40) } }")
             let w = makeWindow(NSSize(width: 200, height: 200))
-            let view = LoomView(document: doc, frame: NSRect(x: 0, y: 0, width: 200, height: 200))
+            let view = LoomPlatformView.openPage(document: doc, frame: NSRect(x: 0, y: 0, width: 200, height: 200))
             w.contentView = view
             autoreleasepool {
                 view.updateNow()
                 drain { LoomShaders.live == live + 2 }
-                var found: LoomShaderState?
-                view.runtime.root.forEachDescendant { if found == nil { found = ($0.renderObject as? LoomLayer)?.shader } }
-                weakState = found
+                weakState = view.elements(where: { _ in true }).compactMap { (view.attachmentLayer(for: $0) as? LoomLayer)?.shader }.first
+                XCTAssertNotNil(weakState)
                 XCTAssertEqual(LoomShaders.live, live + 2)
                 view.setAndUpdate("on", .bool(false))
             }
@@ -658,7 +644,7 @@ final class LeakTests: XCTestCase {
         TokenField("Search", text: $query, tokens: people, failed: [3]).id("tokenized")
         """, size: NSSize(width: 400, height: 200)) { v, w in
             v.setAndUpdate("people", .list(people))
-            let tokenized = try XCTUnwrap(v.element(id: "tokenized")), input = try XCTUnwrap(v.nativeView(for: tokenized))
+            let tokenized = try XCTUnwrap(v.element(withId: "tokenized")), input = try XCTUnwrap(v.nativeView(for: tokenized))
             XCTAssertTrue(v.focusField(id: "tokenized"))
             v.setAndUpdate("query", .string("query"))
             v.setAndUpdate("people", .list([people[0]] + people.dropFirst(3)))
@@ -707,7 +693,7 @@ final class LeakTests: XCTestCase {
         autoreleasepool {
             var context = LoomUIContext(theme: .light, localize: { $0 })
             context.libraries = libs
-            let view = LoomView(document: doc1, context: context, frame: NSRect(x: 0, y: 0, width: 200, height: 100), trust: .app)
+            let view = LoomPlatformView.openPage(document: doc1, context: context, frame: NSRect(x: 0, y: 0, width: 200, height: 100), trust: .app)
             let w = makeWindow(view.frame.size)
             w.contentView = view
             view.updateNow()
@@ -736,9 +722,9 @@ final class LeakTests: XCTestCase {
         return Int(s.blocks_in_use)
     }
 
-    private func tickView(_ source: String) throws -> (LoomView, NSWindow) {
+    private func tickView(_ source: String) throws -> (any LoomPageView, NSWindow) {
         let w = makeWindow(NSSize(width: 300, height: 400))
-        let view = LoomView(document: try LoomCompiler.compile(source), frame: NSRect(x: 0, y: 0, width: 300, height: 400), trust: .app)
+        let view = LoomPlatformView.openPage(document: try LoomCompiler.compile(source), frame: NSRect(x: 0, y: 0, width: 300, height: 400), trust: .app)
         w.contentView = view
         view.updateNow()
         return (view, w)

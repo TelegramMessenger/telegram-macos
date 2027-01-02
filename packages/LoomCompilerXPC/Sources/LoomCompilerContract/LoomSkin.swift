@@ -93,7 +93,7 @@ public struct LoomSkinStyle: Codable {
 
     public struct Menu: Codable {
         public let radius, padding, itemHeight: Int?
-        public let day, night: [String: String]?
+        public let day, night, stage: [String: String]?
     }
 
     public struct Scrollbar: Codable {
@@ -191,7 +191,7 @@ public struct LoomSkinStyle: Codable {
             return Self.kinds.contains(kind) && (240...720).contains(width ?? 392) && (240...1200).contains(height ?? 700)
                 && (0...120).contains(margin ?? 48) && (0...120).contains(verticalMargin ?? 28) && topValid
                 && ["top", "bottom"].contains(anchor ?? "top") && ["slide", "fade"].contains(animation ?? "slide")
-                && (dim.map { $0.utf8.count == 9 && LoomSkinPackage.isPaletteColor($0) } ?? true)
+                && (dim.map { [9, 19].contains($0.utf8.count) && $0.split(separator: "|").allSatisfy { $0.utf8.count == 9 && LoomSkinPackage.isPaletteColor(String($0)) } } ?? true)
         }
     }
 
@@ -307,10 +307,10 @@ public struct LoomSkinPackage: Codable {
         "splitSlide": 1...600, "splitReplace": 1...600, "splitDim": 0...80,
         "pageInset": 0...48, "infoInset": 0...48, "rowInset": 0...40, "headerInset": 0...88,
         "sectionGap": 0...60, "listRowHeight": 32...72, "cardCornerRadius": 0...36, "newsInterestLeading": 0...24, "newsInterestSemibold": 0...1, "newsInterestGap": 0...24, "newsRowInset": 0...32, "newsRowRuleEnd": 0...32, "newsRowPadding": 0...32, "newsRowMargin": 0...24, "newsRowSpacing": 0...16, "newsAuthorGap": 0...24, "newsThumbGap": 0...32, "newsPreviewLines": 1...3, "newsThumbSize": 0...120,
-        "pickerRowHeight": 32...72, "pickerRowPhoto": 24...56, "pickerRowInset": 0...24, "menuIconGap": 4...24, "tooltipPadH": 2...24, "tooltipPadV": 0...16, "tooltipGap": 0...24, "tooltipEdge": 0...40, "profileCardWidth": 320...1600, "profileCardRadius": 0...36, "profileColoredBody": 0...1,
-        "profileValueLeading": 0...100, "alertShowsAppName": 0...1, "profileValueSize": 10...24, "profileCompactHeader": 0...1, "profileAvatarSize": 60...120, "profileMediaList": 0...1, "fileRowPhoto": 32...80, "fileRowGap": 4...24, "fileRowTop": 0...20, "fileRowBottom": 0...20, "fileRowTitleTop": 0...12, "memberRowHeight": 48...80, "memberPhoto": 32...56, "memberRowInset": 8...28, "memberRowGap": 8...24, "memberHeaderHeight": 48...72, "memberHeaderIcon": 20...40, "profileFieldLayout": 0...1, "profileContactDialog": 0...1, "profileGiftGlass": 0...1, "walletCardFlight": 0...1, "walletCardInset": 0...80, "walletCardFold": 0...1, "walletActionInset": 0...80, "walletRowInset": 8...30, "walletRowAvatar": 32...48, "walletRowText": 12...15, "walletRowGap": 0...6, "giftDetailWidth": 0...480, "modalCloseTrailing": 0...1, "toastMeasureInWindow": 0...1, "chatStackBack": 0...1, "messageMenuLayout": 0...1, "compactPlayer": 0...1, "chatDateCalendar": 0...1, "datePillFullWidth": 0...1, "messageShareAlways": 0...1, "datePillFullDate": 0...1, "folderSettingsLayout": 0...1, "proxySettingsLayout": 0...1, "languagePackLayout": 0...1, "accountInfoLayout": 0...1, "dataStorageLayout": 0...1, "notificationSettingsLayout": 0...1, "mediaSendDialog": 0...1,
+        "pickerRowHeight": 32...72, "pickerRowPhoto": 24...56, "pickerRowInset": 0...24, "pickerHeadingHeight": 0...48, "pickerSearchHeight": 24...40, "pickerSearchTop": 0...24, "pickerSearchBottom": 0...24, "pickerTabWidth": 28...48, "pickerTabsInset": 0...12, "pickerMoreHeight": 0...40, "menuIconGap": 4...24, "menuReaderPhoto": 18...40, "menuReadersPhoto": 18...28, "menuReadersStep": 10...28, "tooltipPadH": 2...24, "tooltipPadV": 0...16, "tooltipGap": 0...24, "tooltipEdge": 0...40, "profileCardWidth": 320...1600, "profileCardRadius": 0...36, "profileColoredBody": 0...1,
+        "profileValueLeading": 0...100, "alertShowsAppName": 0...1, "profileValueSize": 10...24, "profileCompactHeader": 0...1, "profileAvatarSize": 60...120, "profileMediaList": 0...1, "fileRowPhoto": 32...80, "fileRowGap": 4...24, "fileRowTop": 0...20, "fileRowBottom": 0...20, "fileRowTitleTop": 0...12, "fileRowDate": 0...1, "memberRowHeight": 48...80, "memberPhoto": 32...56, "memberRowInset": 8...28, "memberRowGap": 8...24, "memberHeaderHeight": 48...72, "memberHeaderIcon": 20...40, "profileFieldLayout": 0...1, "profileContactDialog": 0...1, "profileGiftGlass": 0...1, "walletCardFlight": 0...1, "walletCardInset": 0...80, "walletCardFold": 0...1, "walletActionInset": 0...80, "walletRowInset": 8...30, "walletRowAvatar": 32...48, "walletRowText": 12...15, "walletRowGap": 0...6, "giftDetailWidth": 0...480, "modalCloseTrailing": 0...1, "toastMeasureInWindow": 0...1, "chatStackBack": 0...1, "messageMenuLayout": 0...1, "compactPlayer": 0...1, "chatDateCalendar": 0...1, "datePillFullWidth": 0...1, "messageShareAlways": 0...1, "datePillFullDate": 0...1, "folderSettingsLayout": 0...1, "proxySettingsLayout": 0...1, "languagePackLayout": 0...1, "accountInfoLayout": 0...1, "dataStorageLayout": 0...1, "notificationSettingsLayout": 0...1, "mediaSendDialog": 0...1,
         "fontSize": 11...20, "rowFontSize": 12...22, "density": 80...125,
-        "viewerControlsHeight": 120...200, "viewerContentInset": 54...200, "viewerFade": 0...500, "viewerDirect": 0...1,
+        "viewerControlsHeight": 120...200, "viewerContentInset": 54...200, "viewerFade": 0...500, "viewerDirect": 0...1, "viewerArrowReach": 60...120, "viewerThumbWidth": 24...80, "viewerThumbGap": 0...12, "viewerThumbRoom": 0...24,
         "viewerIdleDelay": 0...10000, "viewerHideDuration": 0...1000, "viewerShowDuration": 0...1000,
         "viewerBackdropWhite": 0...255, "viewerBackdropAlpha": 128...255,
         "menuStartWidth": 0...100, "menuStartHeight": 0...100, "menuStartOpacity": 0...100, "menuFadeBand": 0...100, "menuRim": 0...1, "menuConsumeOutsideClick": 0...1, "menuAtPointer": 0...1, "menuKeyboardSubmenus": 0...1, "menuFolderMaxHeight": 100...600, "buttonPointer": 0...1, "buttonFeedback": 0...1, "buttonHoverFallback": 0...1, "buttonPressScale": 0...1,
@@ -322,20 +322,21 @@ public struct LoomSkinPackage: Codable {
         "searchTabsHeight": 28...44, "chatRowHeight": 48...84, "chatRowForumHeight": 48...120, "chatRowTaggedHeight": 48...100, "forumRailWidth": 64...96, "forumBarHeight": 40...80, "chatTopicRowHeight": 40...84, "chatTopicIcon": 16...48, "chatTopicTextLeading": 28...100, "chatArchiveBarHeight": 24...60, "searchOverlay": 0...1, "searchSectionHeight": 16...40, "searchRowHeight": 40...72, "searchPhoto": 28...56, "searchTopPeersHeight": 60...100, "searchTopPeerPhoto": 32...56, "bubbleRadius": 0...24, "bubbleRadiusSmall": 0...24, "bubbleLinkUnderline": 0...1, "bubblePadding": 4...24,
         "chatHeaderHeight": 40...80, "composerHeight": 40...80, "historyInset": 0...32,
         "modalCornerRadius": 0...24, "modalHeaderHeight": 40...72, "modalFooterHeight": 44...72, "alertWidth": 280...480, "alertOptionsWidth": 280...560, "chatNameFontSize": 11...18, "metaFontSize": 9...16, "nameFontWeight": 400...700, "channelPostName": 0...1,
-        "headerTitleLeading": 0...1, "archiveSearch": 0...1, "dockedBars": 0...1, "topicColumnWidth": 56...120,
+        "headerTitleLeading": 0...1, "archiveSearch": 0...1, "dockedBars": 0...1, "topicColumnWidth": 56...120, "scrollButtonDistance": 80...1000, "scrollButtonRight": 0...40, "scrollButtonBottom": 0...40, "scrollButtonStep": 44...80, "bubbleCodeColor": 0...1,
         "allChatsUnread": 0...1, "chatListBarHeight": 0...80, "chatListSearchHeight": 24...48, "chatListSearchInset": 0...24, "chatListSearchLead": 30...80, "chatHeaderSearchFirst": 0...1,
         "headerIconOpacity": 0...100, "headerTitleX": 0...40, "headerTitleTop": 0...40, "headerStatusTop": 0...40, "headerMenuOverlap": 0...10, "peerSidebarWidth": 292...392, "pinnedContentInset": 8...40,
         "storiesCollapsedSize": 16...40, "storiesCollapsedShift": 8...24, "storiesCollapsedMax": 1...5, "storiesBelowSearch": 0...1,
         "chatRowAvatar": 28...64, "chatRowTextLeading": 40...100, "chatRowTitleTop": 0...30, "chatRowTextTop": 16...50, "drawerWidth": 200...360,
         "chatRowDraftDetails": 0...1, "chatRowSenderAvatar": 0...1, "chatRowPostAuthor": 0...1, "chatRowMarkGap": 0...12, "chatRowMentionShift": 0...12, "chatRowTopicPitch": 16...30, "chatRowTopicIconSpaces": 1...4, "chatRowTopicIconShift": 0...8, "chatRowTypingLift": 0...6, "searchMessageHeight": 40...90,
-        "pinnedPanelHeight": 32...64, "callPanelHeight": 32...64, "requestsPanelHeight": 28...64, "translatePanelHeight": 28...64,
+        "pinnedPanelHeight": 32...64, "pinnedButtonHeight": 0...36, "callPanelHeight": 32...64, "requestsPanelHeight": 28...64, "translatePanelHeight": 28...64,
         "callBarHeight": 32...48, "callBarInset": 0...16,
         "composerEdge": 0...24, "composerGap": 0...20, "composerTextInset": 0...24, "composerSendAsGap": 0...16, "composerRule": 0...2, "composerIconOpacity": 0...100,
         "composerBotMenuHeight": 24...40, "composerBotMenuInset": 0...16, "composerBotMenuGap": 0...16, "composerBotMenuPadding": 16...64, "replyKeyHeight": 28...48, "replyKeyGap": 0...12, "replyKeyFont": 11...17, "replyKeyPadding": 0...16, "paidStarSize": 8...24,
         "emojiPanelWidth": 280...480, "emojiPanelMinHeight": 200...640, "emojiPanelMaxHeight": 300...900, "emojiPanelHeightRatio": 30...100,
-        "emojiPanelOverhang": -40...80, "emojiPanelGap": -40...40, "emojiPanelReveal": 0...1, "emojiSidebarInset": 0...16,
-        "bubbleMaxWidth": 320...600, "avatarColumn": 28...56, "historyWideWidth": 0...1600, "historyColumn": 0...1200, "servicePill": 0...1, "servicePillHorizontalInset": 4...20, "forwardHeaderAccent": 0...1, "reactionFileTint": 0...1, "dateRowHeight": 24...48, "datePillTop": 0...20, "datePillBottomInset": 0...20, "unreadRowHeight": 24...64, "historyBottomInset": 0...40,
-        "statusGap": 0...12, "statusIconGap": 0...12, "statusViewsGap": 0...16, "statusIconRise": 0...6, "selectionInHeader": 0...1, "searchInHeader": 0...1, "chatThemePanelHeight": 160...320, "chatThemePreviewWidth": 60...120, "chatThemePreviewHeight": 60...140, "groupNamePalette": 0...1,
+        "emojiPanelOverhang": -40...80, "emojiPanelGap": -40...40, "emojiPanelReveal": 0...1, "emojiSidebarInset": 0...16, "emojiCellWidth": 30...64, "emojiCellHeight": 30...64, "emojiGridInset": 0...24, "stickerCellSize": 0...120,
+        "bubbleMaxWidth": 320...600, "avatarColumn": 28...56, "historyWideWidth": 0...1600, "historyColumn": 0...1200, "servicePill": 0...1, "servicePillHorizontalInset": 4...20, "forwardHeaderAccent": 0...1, "reactionFileTint": 0...1, "reactionIcon": 14...24, "reactionLeading": 2...16, "reactionTrailing": 2...16, "reactionPadding": 1...8, "reactionCounterGap": 0...10,
+        "reactionGap": 0...12, "reactionAvatarStep": 8...20, "reactionOutset": 0...8, "servicePhotoSize": 60...240, "linkCardPadding": 0...8, "quoteRadius": 0...10, "serviceTopMargin": 0...20, "inlineButtonHeight": 28...44, "inlineButtonInset": 2...16, "dateRowHeight": 24...48, "datePillTop": 0...20, "datePillBottomInset": 0...20, "unreadRowHeight": 24...64, "historyBottomInset": 0...40, "suggestionsLayout": 0...1, "pickerLayout": 0...1,
+        "statusGap": 0...12, "statusIconGap": 0...12, "statusViewsGap": 0...16, "statusIconRise": 0...6, "selectionInHeader": 0...1, "searchInHeader": 0...1, "chatThemePanelHeight": 160...320, "chatThemePreviewWidth": 60...120, "chatThemePreviewHeight": 60...140, "groupNamePalette": 0...1, "themePreviewHeight": 55...120, "similarChannelsLayout": 0...1, "callWindowLayout": 0...1, "authLayout": 0...1,
         "bubbleGap": 2...16, "bubbleGroupGap": 2...32, "avatarSize": 24...48, "avatarLeft": 0...32, "avatarLift": 0...8,
         "fileButton": 32...56, "fileButtonGap": 4...20, "wideAvatars": 0...2,
         "visibilityIcon": 12...22, "visibilityInset": 0...12, "visibilityGap": 0...10, "visibilityHeight": 16...32,
@@ -345,7 +346,7 @@ public struct LoomSkinPackage: Codable {
         "pollMediaPadding": 8...24, "pollMediaMinimum": 44...60, "pollMediaHeight": 100...240,
         "pollBarHeight": 3...8, "pollVoterSize": 14...20, "pollVoterStep": 10...18,
         "photoBubbleMinimum": 100...240, "photoMinimumHeight": 40...160, "videoMaxWidth": 240...480, "mediaAdaptiveWidth": 0...1,
-        "mediaCornerInset": 0...3, "mediaDateGap": 4...24, "mediaCaptionGap": 4...16, "mediaReactionGap": 0...16,
+        "mediaCornerInset": 0...3, "mediaDateGap": 4...24, "mediaCaptionGap": 4...16, "mediaReactionGap": 0...16, "stickerReactionGap": 0...16, "bareMediaReactionGap": 0...16,
         "mediaOverlayInset": 0...16, "albumMaxWidth": 240...480, "albumMaxHeight": 240...480, "albumGap": 0...8, "albumBareGap": 0...8,
         "mediaMaxSize": 240...480, "stickerSize": 128...320, "roundVideoSize": 160...360,
         "commentsTextWidthInset": 0...80, "commentsRowHeight": 24...64, "servicePillVerticalInset": 0...10,
@@ -375,7 +376,7 @@ public struct LoomSkinPackage: Codable {
     public static let scrollbarRanges = ["width": 2...12, "radius": 0...6, "inset": 0...8, "top": 0...16, "bottom": 0...16, "hoverWidth": 2...12, "hold": 300...5000, "fade": 0...1000]
     public static let toastRanges = ["fadeIn": 0...1000, "fadeOut": 0...2000, "duration": 1000...10000]
     public static let motionRanges = ["duration": 0...350, "layer": 0...600, "section": 0...600, "sectionShift": 0...400, "header": 0...600, "menuShow": 0...600, "menuHide": 0...600]
-    public static let menuColors: Set<String> = ["background", "separator", "text", "icon"]
+    public static let menuColors: Set<String> = ["background", "separator", "text", "icon", "hover"]
 
     public static let paletteKeys: Set<String> = [
         "basicAccent", "background", "text", "grayText", "link", "accent", "redUI", "greenUI", "blackTransparent", "grayTransparent", "grayUI", "darkGrayText",
@@ -548,8 +549,8 @@ public struct LoomSkinPackage: Codable {
         if let menu = style?.menu {
             let values = ["radius": menu.radius, "padding": menu.padding, "itemHeight": menu.itemHeight]
             guard values.allSatisfy({ key, value in value.map { Self.menuRanges[key]?.contains($0) == true } ?? true }),
-                  [menu.day, menu.night].allSatisfy({ ($0 ?? [:]).allSatisfy { Self.menuColors.contains($0.key) && Self.isPaletteColor($0.value) } }) else {
-                throw LoomCompilationFailure(message: "Use menu.radius 0–16, menu.padding 0–16, menu.itemHeight 22–44 and day or night background, separator, text and icon as #RRGGBB or #RRGGBBAA.")
+                  menu.day?["hover"] == nil, menu.night?["hover"] == nil, [menu.day, menu.night, menu.stage].allSatisfy({ ($0 ?? [:]).allSatisfy { Self.menuColors.contains($0.key) && Self.isPaletteColor($0.value) } }) else {
+                throw LoomCompilationFailure(message: "Use menu.radius 0–16, menu.padding 0–16, menu.itemHeight 22–44 and day, night or stage background, separator, text and icon as #RRGGBB or #RRGGBBAA; stage also takes hover.")
             }
         }
         if let bar = style?.scrollbar {

@@ -7,13 +7,8 @@ import ChatInputText
 import ChatModeTypes; import MessageTypes
 import LoomCore; import LoomUI
 
-public struct InstantPageTextMarkedItem {
-    public let frame: CGRect
-    public let color: PlatformColor
-}
-
-public struct InstantPageTextStrikethroughItem {
-    public let frame: CGRect
+public struct InstantPageColoredRect {
+    public var frame: CGRect
     public let color: PlatformColor
 }
 
@@ -23,18 +18,10 @@ public struct InstantPageTextSpoilerItem {
 }
 
 public struct InstantPageTextEmojiItem {
-    public let frame: CGRect
+    public fileprivate(set) var frame: CGRect
     public let range: NSRange
     public let emoji: TextInputTextCustomEmojiAttribute
     public let textColor: PlatformColor?
-}
-
-private struct PendingInstantPageTextEmojiItem {
-    let xOffset: CGFloat
-    let range: NSRange
-    let emoji: TextInputTextCustomEmojiAttribute
-    let size: CGFloat
-    let textColor: PlatformColor?
 }
 
 public struct InstantPageTextImageItem {
@@ -59,12 +46,11 @@ public final class InstantPageTextLine {
     public let line: LoomShapedLine
     public let range: NSRange
     public let frame: CGRect
-    public let strikethroughItems: [InstantPageTextStrikethroughItem]
-    public let markedItems: [InstantPageTextMarkedItem]
+    public let strikethroughItems: [InstantPageColoredRect]
+    public let markedItems: [InstantPageColoredRect]
     public let imageItems: [InstantPageTextImageItem]
     public let formulaItems: [InstantPageTextFormulaItem]
     public let buttonItems: [InstantPageTextButtonItem]
-    public let anchorItems: [InstantPageTextAnchorItem]
     public let spoilerItems: [InstantPageTextSpoilerItem]
     public let emojiItems: [InstantPageTextEmojiItem]
     public let isRTL: Bool
@@ -73,7 +59,7 @@ public final class InstantPageTextLine {
 
     public var selectRect: CGRect = .zero
 
-    public init(line: LoomShapedLine, range: NSRange, frame: CGRect, strikethroughItems: [InstantPageTextStrikethroughItem], markedItems: [InstantPageTextMarkedItem], imageItems: [InstantPageTextImageItem], formulaItems: [InstantPageTextFormulaItem] = [], buttonItems: [InstantPageTextButtonItem] = [], anchorItems: [InstantPageTextAnchorItem], spoilerItems: [InstantPageTextSpoilerItem] = [], emojiItems: [InstantPageTextEmojiItem] = [], isRTL: Bool, characterRects: [CGRect]? = nil) {
+    public init(line: LoomShapedLine, range: NSRange, frame: CGRect, strikethroughItems: [InstantPageColoredRect], markedItems: [InstantPageColoredRect], imageItems: [InstantPageTextImageItem], formulaItems: [InstantPageTextFormulaItem] = [], buttonItems: [InstantPageTextButtonItem] = [], spoilerItems: [InstantPageTextSpoilerItem] = [], emojiItems: [InstantPageTextEmojiItem] = [], isRTL: Bool, characterRects: [CGRect]? = nil) {
         self.line = line
         self.range = range
         self.frame = frame
@@ -82,7 +68,6 @@ public final class InstantPageTextLine {
         self.imageItems = imageItems
         self.formulaItems = formulaItems
         self.buttonItems = buttonItems
-        self.anchorItems = anchorItems
         self.spoilerItems = spoilerItems
         self.emojiItems = emojiItems
         self.isRTL = isRTL
@@ -101,19 +86,13 @@ public final class InstantPageTextItem {
     public let anchors: [String: (Int, Bool)]
     public var isSpoilerRevealed: Bool = false
 
-    init(frame: CGRect, text: InstantPageText, label: LoomCoreTextBackend.Label, alignment: LoomTextAlignment, lines: [InstantPageTextLine]) {
+    init(frame: CGRect, text: InstantPageText, label: LoomCoreTextBackend.Label, alignment: LoomTextAlignment, lines: [InstantPageTextLine], anchors: [String: (Int, Bool)], containsRTL: Bool) {
         self.text = text
         self.label = label
         self.alignment = alignment
         self.frame = frame
         self.lines = lines
-        var anchors: [String: (Int, Bool)] = [:]
-        for (index, line) in lines.enumerated() {
-            for anchor in line.anchorItems {
-                anchors[anchor.name] = (index, anchor.empty)
-            }
-        }
-        self.containsRTL = lines.contains(where: \.isRTL)
+        self.containsRTL = containsRTL
         self.anchors = anchors
     }
 
@@ -211,7 +190,7 @@ public func instantPageText(_ text: RichText, styleStack: InstantPageTextStyleSt
     case let .anchored(name, inner, isEmpty):
         return styled(isEmpty ? .plain("\u{200b}") : inner, .anchor(name, isEmpty))
     case let .atom(.image(id, dimensions)):
-        if case let .custom(custom)? = styleStack.media[id], let formula = custom as? InstantPageStoredFormula {
+        if case let .custom(custom)? = styleStack.media[id], let formula = custom as? InstantPageFormulaMedia {
             let span = styleStack.span(formula.latex)
             let color = span.color ?? .black
             let size = span.font?.pointSize ?? 16
@@ -372,7 +351,7 @@ func instantPageFirstFont(_ string: InstantPageText) -> LoomFont? {
     string.spans.lazy.compactMap(\.font).first
 }
 
-func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat, alignment: LoomTextAlignment = .natural, offset: CGPoint, media: [EngineMedia.Id: EngineMedia] = [:], webpage: TelegramMediaWebpage? = nil, minimizeWidth: Bool = false, fitToWidth: Bool = false, maxNumberOfLines: Int = 0, computeRevealCharacterRects: Bool = false, trueLineBox: Bool = false, lineMetrics: InstantPageTextLineMetrics? = nil) -> (InstantPageTextItem?, [CGFloat], CGSize) {
+func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat, alignment: LoomTextAlignment = .natural, offset: CGPoint, media: [EngineMedia.Id: EngineMedia] = [:], minimizeWidth: Bool = false, fitToWidth: Bool = false, maxNumberOfLines: Int = 0, computeRevealCharacterRects: Bool = false, trueLineBox: Bool = false, lineMetrics: InstantPageTextLineMetrics? = nil) -> (InstantPageTextItem?, [CGFloat], CGSize) {
     if string.length == 0 {
         return (nil, [], CGSize())
     }
@@ -399,14 +378,15 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
     let standardLineAdvance = fontLineHeight + fontLineSpacing
 
     let fontDescentBelowBaseline = trueLineBox ? max(0.0, -fontDescent) : 0.0
-    let scriptMetrics = trueLineBox ? instantPageArabicScriptLineMetrics(string.string, font: metricFont, lineAdvance: fontLineHeight + fontLineSpacing, ascent: fontAscent, descent: fontDescentBelowBaseline) : .none
+    let scriptMetrics = trueLineBox ? instantPageArabicScriptLineMetrics(string.string, font: metricFont, lineAdvance: standardLineAdvance, ascent: fontAscent, descent: fontDescentBelowBaseline) : .none
     let lineBoxTopInset = trueLineBox ? max(0.0, fontAscent - fontLineHeight) + scriptMetrics.extraAscent : 0.0
     let baselineToNextTopSlack = trueLineBox ? max(0.0, fontLineSpacing - 4.0) : 0.0
 
     var lastIndex: Int = 0
     var currentLineOrigin = CGPoint(x: 0.0, y: lineBoxTopInset)
     
-    var hasAnchors = false
+    var anchors: [String: (Int, Bool)] = [:]
+    var containsRTL = false
     var maxLineWidth: CGFloat = 0.0
     var maxImageHeight: CGFloat = 0.0
     var extraDescent: CGFloat = 0.0
@@ -470,7 +450,7 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
             var lineImageItems: [InstantPageTextImageItem] = []
             var lineFormulaItems: [InstantPageTextFormulaItem] = []
             var lineButtonItems: [InstantPageTextButtonItem] = []
-            var pendingEmojiItems: [PendingInstantPageTextEmojiItem] = []
+            var emojiItems: [InstantPageTextEmojiItem] = []
             let glyphRuns = line.runs
             let isRTL = glyphRuns.first?.isRightToLeft ?? false
             var appliedLineOffset: CGFloat = 0.0
@@ -531,11 +511,15 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
                         let upperX = line.offset(at: NSMaxRange(range))
                         let runFont = span.font ?? metricFont ?? LoomFont.systemFont(ofSize: 17.0)
                         let itemSize = runFont.ascender - runFont.descender + 4.0 * runFont.pointSize / 17.0
-                        pendingEmojiItems.append(PendingInstantPageTextEmojiItem(
-                            xOffset: min(lowerX, upperX),
+                        emojiItems.append(InstantPageTextEmojiItem(
+                            frame: CGRect(
+                                x: workingLineOrigin.x + min(lowerX, upperX),
+                                y: 0.0,
+                                width: itemSize,
+                                height: itemSize
+                            ),
                             range: range,
                             emoji: emoji,
-                            size: itemSize,
                             textColor: span.color
                         ))
                     }
@@ -544,17 +528,10 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
 
             let lineBaselineOffset = trueLineBox ? max(0.0, lineAscent - fontLineHeight) : 0.0
             let baselineY = workingLineOrigin.y + fontLineHeight + lineBaselineOffset
-            let lineEmojiItems = pendingEmojiItems.map { item in
-                InstantPageTextEmojiItem(
-                    frame: CGRect(
-                        x: workingLineOrigin.x + item.xOffset,
-                        y: floorToScreenPixels(System.backingScale, baselineY - fontLineHeight / 2.0 - item.size / 2.0),
-                        width: item.size,
-                        height: item.size
-                    ),
-                    range: item.range,
-                    emoji: item.emoji,
-                    textColor: item.textColor
+            for index in emojiItems.indices {
+                let size = emojiItems[index].frame.size.height
+                emojiItems[index].frame.origin.y = floorToScreenPixels(
+                    System.backingScale, baselineY - fontLineHeight / 2.0 - size / 2.0
                 )
             }
             if trueLineBox {
@@ -611,11 +588,9 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
                 }
             }
             
-            var strikethroughItems: [InstantPageTextStrikethroughItem] = []
-            var markedItems: [InstantPageTextMarkedItem] = []
-            var anchorItems: [InstantPageTextAnchorItem] = []
+            var strikethroughItems: [InstantPageColoredRect] = []
+            var markedItems: [InstantPageColoredRect] = []
             var spoilerItems: [InstantPageTextSpoilerItem] = []
-            let emojiItems = lineEmojiItems
 
             var spoilerFrameHeight = fontLineHeight
             if trueLineBox {
@@ -642,11 +617,9 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
                     let height = span.face.baseline == nil ? fontLineHeight : floorToScreenPixels(System.backingScale, fontLineHeight * 0.85)
                     markedItems += frames(of: range, height: height, delta: CGFloat(span.face.baseline ?? 0) * 0.6).map { .init(frame: $0, color: color) }
                 }
-                if let anchor = span.anchor { anchorItems.append(anchor) }
-            }
-            
-            if !anchorItems.isEmpty {
-                hasAnchors = true
+                if let anchor = span.anchor {
+                    anchors[anchor.name] = (lines.count, anchor.empty)
+                }
             }
             
             if hadExtraDescent && extraDescent > 0 {
@@ -678,9 +651,10 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
             }
 
             let height = trueLineBox ? lineAscent : (!fontLineHeight.isZero ? fontLineHeight : maxImageHeight)
-            let textLine = InstantPageTextLine(line: line, range: lineRange, frame: CGRect(x: workingLineOrigin.x, y: workingLineOrigin.y, width: lineWidth, height: height), strikethroughItems: strikethroughItems, markedItems: markedItems, imageItems: lineImageItems, formulaItems: lineFormulaItems, buttonItems: lineButtonItems, anchorItems: anchorItems, spoilerItems: spoilerItems, emojiItems: emojiItems, isRTL: isRTL, characterRects: lineCharacterRects)
+            let textLine = InstantPageTextLine(line: line, range: lineRange, frame: CGRect(x: workingLineOrigin.x, y: workingLineOrigin.y, width: lineWidth, height: height), strikethroughItems: strikethroughItems, markedItems: markedItems, imageItems: lineImageItems, formulaItems: lineFormulaItems, buttonItems: lineButtonItems, spoilerItems: spoilerItems, emojiItems: emojiItems, isRTL: isRTL, characterRects: lineCharacterRects)
             
             lines.append(textLine)
+            containsRTL = containsRTL || isRTL
             hasImages = hasImages || !lineImageItems.isEmpty
             
             if lineWidth > maxLineWidth {
@@ -702,7 +676,7 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
     }
     
     var height: CGFloat = 0.0
-    if !lines.isEmpty && !(string.string == "\u{200b}" && hasAnchors) {
+    if !lines.isEmpty && !(string.string == "\u{200b}" && !anchors.isEmpty) {
         height = lines.last!.frame.maxY + extraDescent + fontDescentBelowBaseline + scriptMetrics.extraDescent
     }
     
@@ -710,7 +684,7 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
     let textWidth = requiresScroll || (fitToWidth && alignment == .natural) ? maxLineWidth : boundingWidth
     let size = CGSize(width: textWidth, height: height)
     var inlineImageHeights: [CGFloat] = []
-    if webpage != nil && hasImages {
+    if hasImages && !media.isEmpty {
         for line in lines {
             for image in line.imageItems {
                 if case .file? = media[image.id] { inlineImageHeights.append(image.frame.height) }
@@ -719,7 +693,7 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
     }
 
     guard !requiresScroll else { return (nil, inlineImageHeights, size) }
-    let textItem = InstantPageTextItem(frame: CGRect(origin: offset, size: size), text: string, label: label, alignment: alignment, lines: lines)
+    let textItem = InstantPageTextItem(frame: CGRect(origin: offset, size: size), text: string, label: label, alignment: alignment, lines: lines, anchors: anchors, containsRTL: containsRTL)
     return (textItem, inlineImageHeights, size)
 }
 

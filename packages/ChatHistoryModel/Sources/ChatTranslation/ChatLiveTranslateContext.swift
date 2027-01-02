@@ -31,16 +31,9 @@ public struct ChatTranslationState: Codable {
     public var isEnabled: Bool?
     public var paywall: Bool
     public var tone: TranslationTone?
+}
 
-    public init(baseLang: String, fromLang: String, toLang: String?, isEnabled: Bool?, paywall: Bool, tone: TranslationTone? = nil) {
-        self.baseLang = baseLang
-        self.fromLang = fromLang
-        self.toLang = toLang
-        self.isEnabled = isEnabled
-        self.paywall = paywall
-        self.tone = tone
-    }
-
+extension ChatTranslationState {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         baseLang = try container.decode(String.self, forKey: .baseLang)
@@ -211,18 +204,9 @@ struct ChatTranslationMessages {
         let eligible = messages.filter { canTranslateChatMessage($0, accountPeerId: accountPeerId, toLang: toLang) }
         var ids = Set<EngineMessage.Id>()
         self.messages = (eligible + replies).filter { ids.insert($0.id).inserted }.sorted { $0.id < $1.id }
-        var sources: [ChatLiveTranslateContext.State.Key: ChatTranslationSource] = [:]
-        for message in messages + replies {
-            let key = ChatLiveTranslateContext.State.Key(id: message.id, toLang: toLang)
-            if sources[key] == nil { sources[key] = ChatTranslationSource(message) }
-        }
-        self.sources = sources
-        var eligibility: [ChatLiveTranslateContext.State.Key: ChatTranslationSource] = [:]
-        for message in eligible {
-            let key = ChatLiveTranslateContext.State.Key(id: message.id, toLang: toLang)
-            eligibility[key] = sources[key]
-        }
-        self.eligibility = eligibility
+        sources = Dictionary((messages + replies).map { (.init(id: $0.id, toLang: toLang), ChatTranslationSource($0)) }, uniquingKeysWith: { first, _ in first })
+        let eligibleIds = Set(eligible.map(\.id))
+        eligibility = sources.filter { eligibleIds.contains($0.key.id) }
     }
 }
 
@@ -253,59 +237,32 @@ public final class ChatLiveTranslateContext {
         public struct Key: Hashable {
             public let id: EngineMessage.Id
             public let toLang: String
-            public static func Key(id: EngineMessage.Id, toLang: String) -> Key { .init(id: id, toLang: toLang) }
             public init(id: EngineMessage.Id, toLang: String) { self.id = id; self.toLang = toLang }
         }
 
-        public struct TranscriptionKey: Hashable {
-            public let id: EngineMessage.Id
-            public let toLang: String
-            public static func Key(id: EngineMessage.Id, toLang: String) -> TranscriptionKey { .init(id: id, toLang: toLang) }
-            public init(id: EngineMessage.Id, toLang: String) { self.id = id; self.toLang = toLang }
+        struct Transcription: Equatable {
+            let messageId: EngineMessage.Id, string: String
         }
 
-        public struct SummarizeKey: Hashable {
-            public let id: EngineMessage.Id
-            public static func Key(id: EngineMessage.Id) -> SummarizeKey { .init(id: id) }
-            public init(id: EngineMessage.Id) { self.id = id }
-        }
-
-        public struct Transcription: Equatable {
-            public var messageId: EngineMessage.Id
-            public var string: String
-            public init(messageId: EngineMessage.Id, string: String) { self.messageId = messageId; self.string = string }
-        }
-
-        public var canTranslate: Bool
-        public var translate: Bool
-        public var autotranslate: Bool
-        public var from: String
-        public var to: String
-        public var paywall: Bool
+        public var canTranslate = false
+        public var translate = false
+        public var autotranslate = false
+        public var from = ""
+        public var to = ""
+        public var paywall = false
         public var tone: TranslationTone = .neutral
-        public var result: [Key: Result]
+        public var result: [Key: Result] = [:]
         public var translationEligibility: [Key: ChatTranslationSource] = [:]
-        public var transcriptionResult: [TranscriptionKey: TranscriptionResult]
-        public var summarizeResult: [SummarizeKey: SummarizeResult]
+        public var transcriptionResult: [Key: TranscriptionResult] = [:]
+        public var summarizeResult: [EngineMessage.Id: SummarizeResult] = [:]
         fileprivate var queued: [QueuedMessage] = []
         fileprivate var queuedTranscriptions: [Transcription] = []
         fileprivate var queuedSummarizes: [EngineMessage.Id] = []
         fileprivate var published: State { var state = self; (state.queued, state.queuedTranscriptions, state.queuedSummarizes) = ([], [], []); return state }
 
-        public static let `default` = State(canTranslate: false, translate: false, autotranslate: false, from: "", to: "", paywall: false, result: [:], transcriptionResult: [:], summarizeResult: [:])
+        public var header: State { var state = published; (state.autotranslate, state.transcriptionResult, state.summarizeResult) = (false, [:], [:]); return state }
 
-        public init(canTranslate: Bool, translate: Bool, autotranslate: Bool, from: String, to: String, paywall: Bool, tone: TranslationTone = .neutral, result: [Key: Result], transcriptionResult: [TranscriptionKey: TranscriptionResult], summarizeResult: [SummarizeKey: SummarizeResult]) {
-            self.canTranslate = canTranslate
-            self.translate = translate
-            self.autotranslate = autotranslate
-            self.from = from
-            self.to = to
-            self.paywall = paywall
-            self.tone = tone
-            self.result = result
-            self.transcriptionResult = transcriptionResult
-            self.summarizeResult = summarizeResult
-        }
+        public static let `default` = State()
 
         public func translationResult(for message: EngineRawMessage, accountPeerId: EnginePeer.Id?) -> Result? {
             guard canTranslate, translate else { return nil }
@@ -317,7 +274,7 @@ public final class ChatLiveTranslateContext {
             if canTranslate, translate, message.attributes.hasTranslationAttribute(toLang: to, poll: message.media.first as? TelegramMediaPoll) {
                 return .complete(toLang: to)
             }
-            return result[.Key(id: message.id, toLang: to)]
+            return result[.init(id: message.id, toLang: to)]
         }
 
         mutating func updateTranslation(_ batch: ChatTranslationMessages, toLang: String) {
@@ -340,7 +297,7 @@ public final class ChatLiveTranslateContext {
 
         public func transcriptionTranslationResult(for message: EngineRawMessage, accountPeerId: EnginePeer.Id?) -> TranscriptionResult? {
             guard canTranslate, translate, !transcriptionResult.isEmpty,
-                  let stored = transcriptionResult[.Key(id: message.id, toLang: to)],
+                  let stored = transcriptionResult[.init(id: message.id, toLang: to)],
                   canTranslateChatMessage(message, accountPeerId: accountPeerId, toLang: to, transcription: true) else {
                 return nil
             }
@@ -461,10 +418,10 @@ public final class ChatLiveTranslateContext {
                     let messageIds = selectTranslationBatch(queued: state.queued, existing: state.result, toLang: state.to)
                     if !messageIds.isEmpty { self?.activateTranslation(for: messageIds, state: state) }
                 }
-                for transcription in state.queuedTranscriptions where state.transcriptionResult[.Key(id: transcription.messageId, toLang: state.to)] == nil {
+                for transcription in state.queuedTranscriptions where state.transcriptionResult[.init(id: transcription.messageId, toLang: state.to)] == nil {
                     self?.activateTranscriptionTranslation(for: transcription.messageId, text: transcription.string, state: state)
                 }
-                for id in state.queuedSummarizes where state.summarizeResult[.Key(id: id)] == nil {
+                for id in state.queuedSummarizes where state.summarizeResult[id] == nil {
                     self?.activateSummarization(for: id, state: state)
                 }
             }
@@ -491,14 +448,14 @@ public final class ChatLiveTranslateContext {
         let sentIds = Set(msgIds)
         updateState { current in
             current.queued.removeAll { sentIds.contains($0.id) }
-            for id in msgIds { current.result[.Key(id: id, toLang: targetLang)] = .loading(toLang: targetLang) }
+            for id in msgIds { current.result[.init(id: id, toLang: targetLang)] = .loading(toLang: targetLang) }
         }
         runRequest(
             environment.engine.messages.translateMessages(messageIds: msgIds, fromLang: nil, toLang: targetLang, enableLocalIfPossible: false, tone: state.tone),
             error: { [weak self] error in
                 var nothingTranslated = false
                 self?.updateState { current in
-                    for id in msgIds { current.result.removeValue(forKey: .Key(id: id, toLang: targetLang)) }
+                    for id in msgIds { current.result.removeValue(forKey: .init(id: id, toLang: targetLang)) }
                     nothingTranslated = current.result.isEmpty && !current.autotranslate
                 }
                 self?.sayRefused(error)
@@ -517,7 +474,7 @@ public final class ChatLiveTranslateContext {
 
     private func activateTranscriptionTranslation(for messageId: EngineMessage.Id, text: String, state: State) {
         let targetLang = state.to
-        let key: State.TranscriptionKey = .Key(id: messageId, toLang: targetLang)
+        let key = State.Key(id: messageId, toLang: targetLang)
         runRequest(
             environment.engine.messages.translate(text: text, toLang: targetLang, entities: [], tone: state.tone) |> deliverOn(prepareQueue),
             next: { [weak self] result in
@@ -539,16 +496,15 @@ public final class ChatLiveTranslateContext {
     private func activateSummarization(for messageId: EngineMessage.Id, state: State) {
         let toLang: String? = state.to
         let environment = self.environment
-        let key: State.SummarizeKey = .Key(id: messageId)
         runRequest(
             environment.engine.messages.summarizeMessage(messageId: messageId, translateToLang: toLang) |> deliverOn(prepareQueue),
             error: { [weak self] error in
-                self?.updateState { $0.summarizeResult.removeValue(forKey: key) }
+                self?.updateState { $0.summarizeResult.removeValue(forKey: messageId) }
                 if self?.pendingSummarizeScrollMessageId == messageId { self?.pendingSummarizeScrollMessageId = nil }
                 DispatchQueue.main.async { environment.requestFailed(error == .limitExceeded) }
             },
             completed: { [weak self] in
-                self?.updateState { $0.summarizeResult[key] = .complete(toLang: toLang) }
+                self?.updateState { $0.summarizeResult[messageId] = .complete(toLang: toLang) }
                 if self?.pendingSummarizeScrollMessageId == messageId {
                     self?.pendingSummarizeScrollMessageId = nil
                     self?.summarizeCompletedPipe.putNext(messageId)
@@ -557,17 +513,17 @@ public final class ChatLiveTranslateContext {
         )
         updateState { current in
             current.queuedSummarizes.removeAll { $0 == messageId }
-            current.summarizeResult[key] = .loading(toLang: toLang)
+            current.summarizeResult[messageId] = .loading(toLang: toLang)
         }
     }
 
     public func summarize(_ message: EngineRawMessage) {
         prepareQueue.justDispatch { [weak self] in
             guard let self else { return }
-            let (existing, toLang) = self.stateValue.with { ($0.summarizeResult[.Key(id: message.id)], $0.to as String?) }
+            let (existing, toLang) = self.stateValue.with { ($0.summarizeResult[message.id], $0.to as String?) }
             guard existing == nil else { return }
             if let summarizeAttribute = message.attributes.summarizeAttribute, summarizeAttribute.summaryForLang(toLang) != nil {
-                self.updateState { $0.summarizeResult[.Key(id: message.id)] = .complete(toLang: toLang) }
+                self.updateState { $0.summarizeResult[message.id] = .complete(toLang: toLang) }
                 self.summarizeCompletedPipe.putNext(message.id)
                 return
             }
@@ -583,7 +539,7 @@ public final class ChatLiveTranslateContext {
     public func clearSummarize(_ messageId: EngineMessage.Id) {
         prepareQueue.justDispatch { [weak self] in
             self?.updateState { current in
-                current.summarizeResult.removeValue(forKey: .Key(id: messageId))
+                current.summarizeResult.removeValue(forKey: messageId)
                 current.queuedSummarizes.removeAll { $0 == messageId }
             }
             self?.summarizeCompletedPipe.putNext(messageId)
@@ -625,7 +581,7 @@ public final class ChatLiveTranslateContext {
             self.holderDisposable.set(signal.start(completed: { [weak self] in
                 self?.updateState { current in
                     guard current.canTranslate, current.translate, current.to == toLang else { return }
-                    for msg in msgs where current.result[.Key(id: msg.id, toLang: current.to)] == nil {
+                    for msg in msgs where current.result[.init(id: msg.id, toLang: current.to)] == nil {
                         current.queued.append(QueuedMessage(msg))
                     }
                 }
@@ -652,7 +608,7 @@ public final class ChatLiveTranslateContext {
             let messagesToQueue = messages.compactMap { message -> State.Transcription? in
                 guard canTranslateChatMessage(message, accountPeerId: self.environment.engine.account.peerId, toLang: toLang, transcription: true),
                       let transcription = message.audioTranscription, !transcription.text.isEmpty,
-                      existing[.Key(id: message.id, toLang: toLang)] == nil else {
+                      existing[.init(id: message.id, toLang: toLang)] == nil else {
                     return nil
                 }
                 return State.Transcription(messageId: message.id, string: transcription.text)
@@ -762,7 +718,7 @@ func selectTranslationBatch(queued: [QueuedMessage], existing: [ChatLiveTranslat
     var seen = Set<EngineMessage.Id>()
     var batch: [EngineMessage.Id] = []
     for msg in queued.reversed() {
-        guard existing[.Key(id: msg.id, toLang: toLang)] == nil, seen.insert(msg.id).inserted else { continue }
+        guard existing[.init(id: msg.id, toLang: toLang)] == nil, seen.insert(msg.id).inserted else { continue }
         let nextCount = textCount + msg.length
         if !batch.isEmpty, nextCount >= 25000 || batch.count >= 20 { break }
         textCount = nextCount
@@ -772,26 +728,11 @@ func selectTranslationBatch(queued: [QueuedMessage], existing: [ChatLiveTranslat
 }
 
 func stripCodeEntitiesForLanguageDetection(_ source: String, entities: [MessageTextEntity]?) -> String {
-    guard let entities, !entities.isEmpty else { return source }
-    let utf16 = Array(source.utf16)
-    let limit = utf16.count
-    var ranges: [(lower: Int, upper: Int)] = entities.compactMap { entity in
-        guard entity.type.isCode else { return nil }
-        let lower = max(0, min(entity.range.lowerBound, limit))
-        let upper = max(lower, min(entity.range.upperBound, limit))
-        return upper > lower ? (lower, upper) : nil
-    }
-    guard !ranges.isEmpty else { return source }
-    if ranges.count > 1 { ranges.sort { $0.lower < $1.lower } }
-    var units: [UInt16] = []
-    units.reserveCapacity(limit)
-    var cursor = 0
-    for range in ranges {
-        if range.lower > cursor { units.append(contentsOf: utf16[cursor ..< range.lower]) }
-        if range.upper > cursor { cursor = range.upper }
-    }
-    if cursor < limit { units.append(contentsOf: utf16[cursor ..< limit]) }
-    return String(decoding: units, as: UTF16.self)
+    guard let entities, entities.contains(where: \.type.isCode) else { return source }
+    let units = Array(source.utf16)
+    var kept = IndexSet(integersIn: units.indices)
+    for entity in entities where entity.type.isCode { kept.remove(integersIn: entity.range.clamped(to: units.indices)) }
+    return String(decoding: kept.rangeView.flatMap { units[$0] }, as: UTF16.self)
 }
 
 private func mostFrequentLanguage(in messages: [EngineRawMessage], minimumCount: Int) -> String? {

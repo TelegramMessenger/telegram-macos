@@ -1,4 +1,5 @@
 import ContentDigest
+import DocumentMessages
 import DocumentRecords
 import Foundation
 import PlatformServices
@@ -38,7 +39,7 @@ final class DocumentPoison {
 }
 
 extension DocumentRequest.Kind {
-    private static let sharedSourceKinds: Set<DocumentNativeKind> = [.sizedImage, .favicon, .wallpaper, .preparedSVG, .boundedImage]
+    private static let sharedSourceKinds: Set<DocumentNativeKind> = [.favicon, .wallpaper, .boundedImage]
 
     func identity(_ data: Data, image: PlatformImage?) -> DocumentIdentity? {
         switch self {
@@ -62,12 +63,10 @@ extension DocumentRequest.Kind {
 extension DocumentNativeKind {
     func content(of data: Data) -> Data {
         switch self {
-        case .favicon, .sizedImage, .preparedSVG, .boundedImage:
-            guard let input = DocumentWire.decode(DocumentFaviconInput.self, data: data), input.isValid else { return data }
-            return input.data
+        case .favicon, .boundedImage:
+            return DocumentImageWire.decodeInput(data)?.data ?? data
         case .wallpaper:
-            guard let input = DocumentWire.decode(DocumentWallpaperInput.self, data: data), input.isValid else { return data }
-            return input.data
+            return DocumentWallpaperWire.decodeInput(data)?.data ?? data
         case .contact: return data
         }
     }

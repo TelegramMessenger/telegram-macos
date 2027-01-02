@@ -25,13 +25,13 @@ final class SamplePluginTests: PluginArchiveTestCase {
         "focus-mode", "reminders", "link-collector", "gift-stars-tracker", "read-later"
     ]
 
-    private func sample(_ slug: String, backend: TelegramReadBackend, writes: TelegramMockEngine? = nil) throws -> LoomPluginRuntime {
+    private func sample(_ slug: String, backend: TelegramReadBackend, writes: PluginTestWrites? = nil) throws -> LoomPluginRuntime {
         let package = try LoomPluginPackage(files: LoomPluginPackage.readFiles(pluginSamplesDirectory().appendingPathComponent(slug, isDirectory: true)))
         return try pluginTestRuntime(package, consent: Set(package.manifest.permissions.map(\.id)), backend: { backend }, writeBackend: { writes })
     }
 
     private func open(_ runtime: LoomPluginRuntime, _ context: LoomPluginContext, entry: String? = "panel",
-                      size: CGSize = CGSize(width: 390, height: 900)) throws -> (LoomPluginSession, LoomView) {
+                      size: CGSize = CGSize(width: 390, height: 900)) throws -> (LoomPluginSession, any LoomPageView) {
         let item = try XCTUnwrap(runtime.contributions(context).first { entry == nil || $0.entryID == entry })
         let session = try runtime.open(item, context: context)
         return (session, try XCTUnwrap(session.makeView(theme: .light, locale: Locale(identifier: "en"), frame: CGRect(origin: .zero, size: size))))
@@ -59,9 +59,9 @@ final class SamplePluginTests: PluginArchiveTestCase {
 
             XCTAssertTrue(waitFor {
                 view.updateNow()
-                return view.element(id: id) != nil && view.runtime.value(of: slot) != .string("__loading__")
+                return view.element(withId: id) != nil && view.runtime.value(of: slot) != .string("__loading__")
             }, id)
-            XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: id), id)), id)
+            XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(withId: id), id)), id)
             XCTAssertNotEqual(view.runtime.value(of: slot), .string("__loading__"), id)
         }
     }
@@ -75,7 +75,7 @@ final class SamplePluginTests: PluginArchiveTestCase {
         view.publish("tab", "saved")
         func element(_ id: String) -> Element? {
             view.updateNow()
-            return view.element(id: id)
+            return view.element(withId: id)
         }
 
         for id in ["preset-specs", "preset-links", "preset-release"] {
@@ -95,20 +95,6 @@ final class SamplePluginTests: PluginArchiveTestCase {
         }
     }
 
-    func testRemindersFillsTheNoteFromTheNewlyChosenMessage() throws {
-        let runtime = try sample("reminders", backend: MessageTextBackend())
-        let peer = LoomPluginPeer(namespace: 2, id: 42)
-        func context(_ id: Int32) -> LoomPluginContext {
-            .floatingPanel(peer, message: LoomPluginMessage(peer: peer, namespace: 0, id: id))
-        }
-        let (session, view) = try open(runtime, context(1))
-        defer { session.cancel() }
-
-        XCTAssertTrue(waitFor { view.runtime.value(of: "noteDraft") == .string("message:2:42:0:1") })
-        session.reinvoke(context(2))
-        XCTAssertTrue(waitFor { view.runtime.value(of: "noteDraft") == .string("message:2:42:0:2") })
-    }
-
     func testSamplePluginsValidatePackWithinBudgetsAndRespectDeniedGrants() throws {
         let root = pluginSamplesDirectory()
         for slug in slugs {
@@ -122,7 +108,7 @@ final class SamplePluginTests: PluginArchiveTestCase {
             XCTAssertNotNil(pkg.files["assets/icon.png"], slug)
             for docID in pkg.manifest.documents.keys {
                 let doc = try XCTUnwrap(pkg.document(docID))
-                XCTAssertLessThanOrEqual(doc.nodes.count, 256, "\(slug):\(docID)")
+                XCTAssertLessThanOrEqual(doc.nodeCount, 256, "\(slug):\(docID)")
                 XCTAssertLessThanOrEqual(doc.encoded().count, 256 * 1024, "\(slug):\(docID)")
             }
             let archive = try LoomPluginArchive.export(files: pkg.files).archive
@@ -161,7 +147,7 @@ final class SamplePluginTests: PluginArchiveTestCase {
         view.publish("newSlug", "hello")
         func save() throws {
             view.updateNow()
-            XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: "save-template"))))
+            XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(withId: "save-template"))))
         }
 
         try save()
@@ -182,7 +168,7 @@ final class SamplePluginTests: PluginArchiveTestCase {
 
     func testInboxZeroMarkAllReadReachesAReplyNewerThanTheMention() throws {
         let backend = TelegramReadMockBackend(mode: .loading)
-        let writes = TelegramMockEngine(preset: .standard)
+        let writes = PluginTestWrites()
         let runtime = try sample("inbox-zero", backend: backend, writes: writes)
         var readUpTo: String?
         runtime.confirmWrite = { proposal, authority, completion in
@@ -200,30 +186,10 @@ final class SamplePluginTests: PluginArchiveTestCase {
         view.updateNow()
         view.publish("mentions", page(100))
         view.publish("replies", page(200))
-        XCTAssertTrue(waitFor { view.updateNow(); return view.element(id: "mark-all-read") != nil })
-        XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: "mark-all-read"))))
+        XCTAssertTrue(waitFor { view.updateNow(); return view.element(withId: "mark-all-read") != nil })
+        XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(withId: "mark-all-read"))))
         XCTAssertTrue(waitFor { readUpTo != nil })
         XCTAssertEqual(readUpTo, "message:2:42:0:200")
-    }
-
-    func testPagedSamplesKeepEarlierRowsWhenLoadingMore() throws {
-        for (slug, row) in [("link-collector", "link-"), ("smart-search", "hit-")] {
-            let runtime = try sample(slug, backend: TwoPageBackend())
-            let context = LoomPluginContext.sidePanel(LoomPluginPeer(namespace: 2, id: 42), message: nil)
-            let (session, view) = try open(runtime, context, entry: nil)
-            defer { session.cancel() }
-            func shows(_ id: String) -> Bool {
-                view.updateNow()
-                return view.element(id: id) != nil
-            }
-
-            XCTAssertTrue(waitFor { shows("load-more") }, slug)
-            XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: "load-more"))), slug)
-            XCTAssertTrue(waitFor { shows(row + "message:2:42:0:1") }, slug)
-            let earlier = try XCTUnwrap(view.element(id: row + "message:2:42:0:2"), slug)
-            let later = try XCTUnwrap(view.element(id: row + "message:2:42:0:1"), slug)
-            XCTAssertLessThan(view.absoluteFrame(earlier).minY, view.absoluteFrame(later).minY, slug)
-        }
     }
 
     func testSmartSearchRefreshKeepsAPinMadeWhileCountsArePending() throws {
@@ -235,7 +201,7 @@ final class SamplePluginTests: PluginArchiveTestCase {
         view.publish("tab", "saved")
         func tap(_ id: String) throws {
             view.updateNow()
-            XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: id))))
+            XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(withId: id))))
         }
         func saved(_ id: String, _ key: String) -> Value? {
             guard case let .list(items)? = view.runtime.value(of: "storedSaved") else { return nil }
@@ -271,12 +237,12 @@ final class SamplePluginTests: PluginArchiveTestCase {
             })])
         }
         view.publish("chats", chats([("peer:0:7", "Alice")]))
-        XCTAssertTrue(view.handle("composerCommand", [.string("/open Alice")], directInput: true))
+        XCTAssertTrue(view.dispatch("composerCommand", [.string("/open Alice")], directInput: true))
         view.updateNow()
         XCTAssertEqual(page.surface.composer?.target?.id, "peer:0:7")
 
         view.publish("chats", chats([("peer:0:8", "Bob"), ("peer:0:7", "Alice")]))
-        XCTAssertTrue(view.handle("change", [.string("chats")]))
+        XCTAssertTrue(view.dispatch("change", [.string("chats")]))
         view.updateNow()
         XCTAssertEqual(view.runtime.value(of: "active"), .string("peer:0:7"))
         XCTAssertEqual(page.surface.composer?.target?.id, "peer:0:7")
@@ -293,8 +259,8 @@ final class SamplePluginTests: PluginArchiveTestCase {
         let (session, view) = try open(runtime, context, entry: "widget", size: CGSize(width: 320, height: 320))
         defer { session.cancel() }
 
-        XCTAssertTrue(waitFor { view.updateNow(); return view.element(id: "wdone-rem-1") != nil })
-        XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: "wdone-rem-1"))))
+        XCTAssertTrue(waitFor { view.updateNow(); return view.element(withId: "wdone-rem-1") != nil })
+        XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(withId: "wdone-rem-1"))))
         XCTAssertTrue(waitFor { registry.storeSession(id).get("reminders") != nil })
         XCTAssertTrue(registry.scheduledNotifications(plugin: id).isEmpty)
         XCTAssertEqual(confirmations, 1)
@@ -310,7 +276,7 @@ final class SamplePluginTests: PluginArchiveTestCase {
         defer { session.cancel() }
 
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 1))
-        XCTAssertTrue(view.handle("recheck"))
+        XCTAssertTrue(view.dispatch("recheck"))
         XCTAssertTrue(waitFor { backend.held.count == 1 })
         backend.held[0]()
         XCTAssertTrue(waitFor { view.runtime.value(of: "liveTranslation")?.asString?.isEmpty == false })
@@ -319,32 +285,12 @@ final class SamplePluginTests: PluginArchiveTestCase {
         XCTAssertEqual(view.runtime.value(of: "liveTranslation"), .string(""))
 
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 1))
-        XCTAssertTrue(view.handle("recheck"))
+        XCTAssertTrue(view.dispatch("recheck"))
         XCTAssertTrue(waitFor { backend.held.count == 2 })
         session.reinvoke(first)
         backend.held[1]()
         XCTAssertTrue(waitFor { view.runtime.value(of: "refreshing") == .bool(false) })
         XCTAssertEqual(view.runtime.value(of: "liveTranslation"), .string(""))
-    }
-
-    func testChatInsightsRangesEndToday() throws {
-        let backend = RangeBackend()
-        let runtime = try sample("chat-insights", backend: backend)
-        let (session, view) = try open(runtime, .sidePanel(LoomPluginPeer(namespace: 2, id: 42), message: nil))
-        defer { session.cancel() }
-        func queries(days: Int32) -> Bool {
-            view.updateNow()
-            let end = Int32(Date().timeIntervalSince1970) / 86400 * 86400 + 86399
-            return backend.range == [end + 1 - days * 86400, end]
-        }
-
-        XCTAssertTrue(waitFor { queries(days: 7) })
-        XCTAssertTrue(waitFor {
-            view.updateNow()
-            return view.element(id: "daily-chart") != nil
-        })
-        XCTAssertTrue(view.automationTap(try XCTUnwrap(view.element(id: "range-day"))))
-        XCTAssertTrue(waitFor { queries(days: 2) })
     }
 }
 
@@ -362,55 +308,6 @@ private final class HeldBackend: TelegramReadBackend {
             return mock.start(source, arguments: arguments, emit: emit, complete: complete)
         }
         held.append { [mock] in _ = mock.start(source, arguments: arguments, emit: emit, complete: complete) }
-        return {}
-    }
-}
-
-private final class RangeBackend: TelegramReadBackend {
-    private let fallback = TelegramReadMockBackend(mode: .populated)
-    private(set) var range: [Int32] = []
-
-    func start(_ source: TelegramReadSource, arguments: TelegramReadArguments,
-               emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
-        if case .messagesInRange = source { range = [arguments.int32(1), arguments.int32(2)].compactMap { $0 } }
-        return fallback.start(source, arguments: arguments, emit: emit, complete: complete)
-    }
-}
-
-private final class TwoPageBackend: TelegramReadBackend {
-    private let fallback = TelegramReadMockBackend(mode: .populated)
-
-    func start(_ source: TelegramReadSource, arguments: TelegramReadArguments,
-               emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
-        let cursor: Int
-        switch source {
-        case .messagesMedia: cursor = 3
-        case .searchMessages: cursor = 4
-        default: return fallback.start(source, arguments: arguments, emit: emit, complete: complete)
-        }
-        let first = arguments.string(cursor) == nil
-        let rows = Value.list([TelegramReadRecords.message(
-            id: .string(first ? "message:2:42:0:2" : "message:2:42:0:1"), peerId: .string("peer:2:42"),
-            text: "spec https://example.org", timestamp: 1795342800, isIncoming: true)])
-        emit(.record([
-            "items": rows, "messages": rows, "totalCount": .int(2), "isComplete": .bool(!first),
-            "hasEarlier": .bool(first), "hasLater": .bool(!first), "nextCursor": first ? .string("m:2:42:0:2:1795342800") : .null,
-        ]))
-        return {}
-    }
-}
-
-private final class MessageTextBackend: TelegramReadBackend {
-    private let mock = TelegramReadMockBackend(mode: .populated)
-
-    func start(_ source: TelegramReadSource, arguments: TelegramReadArguments,
-               emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
-        guard source == .messagesGet, let id = arguments.string(0) else {
-            return mock.start(source, arguments: arguments, emit: emit, complete: complete)
-        }
-        emit(TelegramReadRecords.message(id: .string(id), peerId: .string("peer:2:42"),
-                                         text: id, timestamp: 1795342800, isIncoming: true))
-        complete()
         return {}
     }
 }

@@ -96,3 +96,23 @@ fn a_language_that_a_fence_cannot_carry_stays_on_the_block() {
         assert_roundtrip(text, &marks, &[language]);
     }
 }
+
+#[test]
+fn literal_markdown_around_a_code_block_survives_edit_and_resend() {
+    for delimiter in ["**", "__", "~~", "||"] {
+        let text = format!("{delimiter}run echo here{delimiter}");
+        let marks = [Mark { kind: Kind::Pre, start: 6, end: 10, payload: 0 }];
+        assert_roundtrip(&text, &marks, &[""]);
+        assert_roundtrip(&text, &marks, &["sh"]);
+        let unmatched = format!("{delimiter}run echo here");
+        assert_eq!(fence_blocks(&unmatched, &marks, &[""]).text, format!("{delimiter}run ```echo``` here"));
+    }
+}
+
+#[test]
+fn code_after_an_unmatched_backtick_survives_edit_and_resend() {
+    for (text, language) in [("Type ` then echo", ""), ("```x then echo", "sh"), ("` then echo", "sh")] {
+        let end = text.encode_utf16().count() as isize;
+        assert_roundtrip(text, &[Mark { kind: Kind::Pre, start: end - 4, end, payload: 0 }], &[language]);
+    }
+}

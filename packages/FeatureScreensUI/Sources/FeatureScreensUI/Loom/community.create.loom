@@ -41,20 +41,18 @@ on primary() {
         let name = typedName.title(title)
         if name == "" {
             ui.shake("title")
+            ui.focus("title")
         } else {
             phase = "creating"
             button = ["loading": true]
+            let limit = after(saveReplyTimeout / 1000) { ui.info(refusal("timeout")) }
             try {
-                let late = await race(peers.createCommunity(peerId, name, visible), time.sleep(saveReplyTimeout))
-                if late == true {
-                    phase = "idle"
-                    button = ["loading": false]
-                    ui.info(refusal("timeout"))
-                } else {
-                    phase = "finished"
-                    ui.done()
-                }
+                await peers.createCommunity(peerId, name, visible)
+                limit.cancel()
+                phase = "finished"
+                ui.done()
             } catch error {
+                limit.cancel()
                 phase = "idle"
                 button = ["loading": false]
                 ui.info(l10n(error == "adminRequired" ? "Communities.AdminRequired" : "Communities.SomethingWentWrong"))

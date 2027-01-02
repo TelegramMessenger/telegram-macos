@@ -113,6 +113,7 @@ struct Reading<'a> {
     formatted_name: Option<Cow<'a, str>>,
     has_a_name: bool,
     is_a_company: bool,
+    is_v21: bool,
 }
 
 fn group_key(group: &str) -> Cow<'_, str> {
@@ -147,6 +148,7 @@ fn read_lines<'a>(lines: &[&'a str]) -> Option<Contact<'a>> {
         formatted_name: None,
         has_a_name: false,
         is_a_company: false,
+        is_v21: version == "2.1",
     };
     properties.iter().for_each(|property| reading.add(property, version));
     Some(reading.finish())
@@ -173,7 +175,7 @@ impl<'a> Reading<'a> {
         let trimmed_value = || each(value(), |value| trimmed(value).into());
         match &*property.name {
             "N" => {
-                let names = property.encoded_parts(version).unwrap_or_else(|| split_up(decoded()));
+                let names = property.encoded_parts(version, false).unwrap_or_else(|| split_up(decoded()));
                 if names.iter().any(|name| !name.is_empty()) {
                     let [family, given, middle, prefix, suffix] = names;
                     self.contact.set_names([prefix, given, middle, family, suffix]);
@@ -181,9 +183,19 @@ impl<'a> Reading<'a> {
                 }
             }
             "FN" => self.formatted_name = Some(value()),
-            "ORG" => [self.contact.organization] = split_up(decoded()),
-            "TITLE" => self.contact.job_title = trimmed_value(),
-            "BDAY" => self.contact.birthday = birthday(&value(), property),
+            "ORG" => {
+                let [organization, ..] = property.encoded_parts::<4>(version, true).unwrap_or_else(|| split_up(decoded()));
+                self.contact.organization = organization;
+            }
+            "TITLE" => {
+                self.contact.job_title = property.encoded_parts(version, false).map_or_else(trimmed_value, |[title]| title);
+            }
+            "BDAY" => {
+                let date = birthday(&value(), property);
+                if date.is_some() || property.parameter("ALTID").is_none() {
+                    self.contact.birthday = date;
+                }
+            }
             "X-ABSHOWAS" => self.is_a_company = upper(&value()) == "COMPANY",
             "TEL" => {
                 let mut number = trimmed_value();
@@ -193,15 +205,20 @@ impl<'a> Reading<'a> {
                 self.push_filled(FieldKind::Phone, property, number, labels::of_a_phone);
             }
             "EMAIL" => self.push_filled(FieldKind::Email, property, trimmed_value(), labels::of_an_address),
-            "URL" => {
+            "URL" | "CALURI" | "CALADRURI" | "FBURL" | "X-EVOLUTION-BLOG-URL" | "X-EVOLUTION-VIDEO-URL" => {
                 let link = trimmed_value();
-                if split(&link, b';', Skip::Nothing).next() != Some("") {
+                let show = if property.name == "URL" {
+                    split(&link, b';', Skip::Nothing).next() != Some("")
+                } else {
+                    link.starts_with(['h', 'H']) && crate::is_safe_link(&link)
+                };
+                if show {
                     self.push_filled(FieldKind::Link, property, link, labels::of_an_address);
                 }
             }
             "ADR" => {
                 let [box_number, extension, street, city, region, postcode, country] =
-                    property.encoded_parts(version).unwrap_or_else(|| split_up(decoded()));
+                    property.encoded_parts(version, false).unwrap_or_else(|| split_up(decoded()));
                 let lines: Vec<_> = [box_number, street, extension, city, region, postcode, country]
                     .into_iter()
                     .filter(|line| !line.is_empty())
@@ -222,7 +239,14 @@ impl<'a> Reading<'a> {
 
     fn label(&self, property: &Property<'a>, standard: fn(&Property<'a>) -> &'a str) -> Cow<'a, str> {
         let label = property.group.and_then(|group| self.labels.get(&group_key(group)));
-        label.filter(|label| !label.is_empty()).cloned().unwrap_or_else(|| standard(property).into())
+        if let Some(label) = label.filter(|label| !label.is_empty()) {
+            return label.clone();
+        }
+        let label = standard(property);
+        if self.is_v21 && matches!(&*property.name, "TEL" | "EMAIL" | "ADR") {
+            return labels::v21_type(label, property.name == "ADR").into();
+        }
+        label.into()
     }
 
     fn push(&mut self, kind: FieldKind, rank: u32, label: Cow<'a, str>, value: Cow<'a, str>) {

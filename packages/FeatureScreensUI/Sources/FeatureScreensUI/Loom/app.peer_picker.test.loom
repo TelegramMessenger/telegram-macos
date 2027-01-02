@@ -132,6 +132,33 @@ test "clearing the member search waits for the full list before picking again" {
     expectCall("peers.cache", count: 0)
 }
 
+test "a second click on a search result cannot undo the new call recipient while contacts reload" {
+    set(initialized: true, initData: ["ready": true, "limit": 10], purpose: "newCall", query: "ali", list: ["ready": true, "query": "ali", "items": [
+        ["id": "peer:1", "kind": "peer", "peerId": "1", "title": "Alice", "shortTitle": "Alice", "avatar": "peer:1", "enabled": true]
+    ]])
+    tap("1")
+    expect(selectedIds() == ["1"] && query == "")
+    handle("pick", args: ["1"])
+    expect(selectedIds() == ["1"] && !element("1").exists)
+    set(list: [...list, "query": ""])
+    tap("1")
+    expect(selectedIds() == [])
+}
+
+test "a previous contact cannot replace the next multi-select search" {
+    set(initialized: true, initData: ["ready": true, "limit": 3], query: "ali", list: ["ready": true, "query": "ali", "items": [
+        ["id": "peer:1", "kind": "peer", "peerId": "1", "title": "Alice", "shortTitle": "Alice", "avatar": "peer:1", "enabled": true]
+    ]])
+    handle("searchChanged", args: ["bob"])
+    handle("open", args: ["1"])
+    expect(query == "bob" && selectedIds() == [])
+    set(list: ["ready": true, "query": "bob", "items": [
+        ["id": "peer:2", "kind": "peer", "peerId": "2", "title": "Bob", "shortTitle": "Bob", "avatar": "peer:2", "enabled": true]
+    ]])
+    tap("2")
+    expect(selectedIds() == ["2"] && query == "")
+}
+
 test "a new search cannot confirm old tokens or pick a stale result" {
     set(initialized: true, initData: ["ready": true, "limit": 3], list: ["ready": true, "query": "Al", "items": [
         ["kind": "peer", "id": "a", "peerId": "1", "enabled": true]
@@ -354,7 +381,7 @@ test "multi-select toggles, resets search, enforces limit and removes tokens" {
     set(
         query: "al",
         initData: ["ready": true, "selected": [], "limit": 2],
-        list: ["ready": true, "items": [
+        list: ["ready": true, "query": "al", "items": [
             ["id": "peer:1", "kind": "peer", "peerId": "1", "shortTitle": "", "title": "Deleted", "avatar": "peer:1", "enabled": true],
             ["id": "peer:2", "kind": "peer", "peerId": "2", "shortTitle": "Bob", "title": "Bob", "avatar": "peer:2", "enabled": true],
             ["id": "peer:3", "kind": "peer", "peerId": "3", "shortTitle": "Cat", "title": "Cat", "avatar": "peer:3", "enabled": true]
@@ -362,6 +389,7 @@ test "multi-select toggles, resets search, enforces limit and removes tokens" {
     )
     tap("1")
     expect(query == "" && selectedIds() == ["1"] && tokenItems()[0].title == "Deleted Account")
+    set(list: [...list, "query": ""])
     tap("2")
     tap("3")
     expect(selectedIds() == ["1", "2"])

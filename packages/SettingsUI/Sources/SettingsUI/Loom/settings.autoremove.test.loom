@@ -35,6 +35,18 @@ test "enabling from nil asks for confirmation and picking off skips confirmation
     expect(timeout() == 604800)
 }
 
+test "confirming activation does not replace a timer enabled on another device" {
+    set(current: ["seconds": 0, "saving": false])
+    handle("open", args: ["86400"])
+    expectCall("ui.confirm", count: 1)
+    set(current: ["seconds": 604800, "saving": false])
+    handle("confirmSelect")
+    expectCall("globalAutoremove.commit", count: 0)
+    expect(timeout() == 604800 && pendingSelect == nil)
+    handle("open", args: ["86400"])
+    expectCall("globalAutoremove.commit", args: [86400], count: 1)
+}
+
 test "a choice is sent once, and a time set on another device is shown" {
     set(current: ["seconds": 86400])
     handle("open", args: ["604800"])
@@ -88,4 +100,54 @@ test "reverting to the current timer is sent, too, and apply link ignores off ti
     set(current: ["seconds": 0])
     handle("link", args: ["apply"])
     expectCall("globalAutoremove.applyToExisting", count: 0)
+}
+
+test "Apply to existing chats pressed twice while the first request waits is sent once" {
+    scenario("silent")
+    set(current: ["seconds": 604800])
+    handle("link", args: ["apply"])
+    handle("link", args: ["apply"])
+    expectCall("globalAutoremove.applyToExisting", args: [604800], count: 1)
+}
+
+test "Apply to existing chats with no answer says so after 30 seconds and is not sent a second time" {
+    scenario("silent")
+    set(current: ["seconds": 604800])
+    handle("link", args: ["apply"])
+    advance(29999)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("link", args: ["apply"])
+    expectCall("globalAutoremove.applyToExisting", count: 1)
+}
+
+test "Apply to existing chats answered after the message shows success and can be sent again" {
+    scenario("silent")
+    set(current: ["seconds": 604800])
+    handle("link", args: ["apply"])
+    advance(45000)
+    expectCall("ui.success", count: 1)
+    expectCall("ui.info", count: 1)
+    handle("link", args: ["apply"])
+    expectCall("globalAutoremove.applyToExisting", count: 2)
+}
+
+test "Apply to existing chats that fails after the message frees the link" {
+    scenario("silentFails")
+    set(current: ["seconds": 604800])
+    handle("link", args: ["apply"])
+    advance(45000)
+    expectCall("ui.info", count: 2)
+    handle("link", args: ["apply"])
+    expectCall("globalAutoremove.applyToExisting", count: 2)
+}
+
+test "Apply to existing chats answered in time shows no connection message" {
+    scenario("applied")
+    set(current: ["seconds": 604800])
+    handle("link", args: ["apply"])
+    advance(30000)
+    expectCall("ui.success", count: 1)
+    expectCall("ui.info", count: 0)
 }

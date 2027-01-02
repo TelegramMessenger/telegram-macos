@@ -5,12 +5,12 @@ import XCTest
 
 final class LoomPopoverLifetimeTests: XCTestCase {
     private var windows: [Window] = []
-    private var anchor: LoomView!
+    private var anchor: (any LoomPageView)!
 
     override func setUp() {
         UITestBootstrap.install()
         windows = [0, 500].map { UITestBootstrap.window(400, 300, x: $0, titled: true) }
-        anchor = LoomView(document: Document(nodes: [Node(kind: .spacer)]), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:],
+        anchor = LoomPlatformView.openPage(document: Document(), context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:],
                           frame: NSRect(x: 100, y: 140, width: 40, height: 20), trust: .app)
         windows[0].contentView?.addSubview(anchor)
     }
@@ -107,7 +107,7 @@ final class LoomPopoverLifetimeTests: XCTestCase {
         let before = place(panel).minY
         XCTAssertTrue(screen.handle("go")); RunLoop.main.run(until: Date().addingTimeInterval(0.1))
         XCTAssertEqual(abs(place(panel).minY - before), 40)
-        XCTAssertNil(screen.loomView)
+        XCTAssertTrue(screen.application?.page != nil && screen.platformView != nil)
     }
 
     func testClosedPopoverIsReleased() throws {

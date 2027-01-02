@@ -125,6 +125,18 @@ scenario "left elsewhere" {
     )
 }
 
+scenario "slow member check" {
+    library("time.now", 1800000000)
+    library("ui.request", ["sequence": [["delayMs": 45000, "value": ["flags": 1, "until": 2147483647]], ["delayMs": 1000, "value": ["flags": 131072, "until": 1800604800]]]])
+    state(
+        peerId: "10", memberId: "2", participant: "member", reference: 1800000000,
+        banFlags: 131072, banUntil: 1800604800,
+        chat: ["defaults": 0, "isForum": false, "isGroup": true, "isChannel": true],
+        member: ["id": "2", "kind": "user", "title": "Gwen"],
+        group: ["id": "10", "kind": "channel", "title": "Lab Group"]
+    )
+}
+
 scenario "no answer" {
     width(350)
     height(1200)

@@ -185,7 +185,7 @@ final class PeerInfoEntryTests: XCTestCase {
             buttons.filter { $0["animation"]?.asString == "menu_translate" }.forEach { actions.effect($0)?.run() }
             XCTAssertEqual(translated, 1)
 
-            let topicArgs = TopicInfoArguments(context: context, peerId: broadcast.id, state: TopicInfoState(threadId: 42), pushViewController: { _ in }, pullNavigation: { nil }, mediaController: { nil })
+            let topicArgs = TopicInfoArguments(context: context, peerId: broadcast.id, state: TopicInfoState(threadId: 42), pushViewController: { _ in }, pullNavigation: { nil })
             let thread = threadData(author: broadcast.id)
             XCTAssertEqual(rowsWithoutAPageSlot(topicInfoEntries(view: broadcastView, threadData: thread, threadPeer: nil, arguments: topicArgs, mediaTabsData: media)), [])
             XCTAssertEqual(topicArgs.threadData, thread)
@@ -260,7 +260,7 @@ final class PeerInfoEntryTests: XCTestCase {
                 let view = try peerView(postbox, broadcast.id)
                 let actions: PeerInfoHeaderActionSet
                 if let topic {
-                    let args = TopicInfoArguments(context: context, peerId: broadcast.id, state: TopicInfoState(threadId: 42), pushViewController: { _ in }, pullNavigation: { nil }, mediaController: { nil })
+                    let args = TopicInfoArguments(context: context, peerId: broadcast.id, state: TopicInfoState(threadId: 42), pushViewController: { _ in }, pullNavigation: { nil })
                     var thread = threadData(author: broadcast.id)
                     thread.notificationSettings = settings(topic)
                     _ = topicInfoEntries(view: view, threadData: thread, threadPeer: nil, arguments: args, mediaTabsData: PeerMediaTabsData(collections: [], loaded: true))

@@ -11,19 +11,27 @@ component TokenFieldTokens(tokens, failed = []) {
                 Button {
                     HStack(spacing: 0) {
                         if t.avatar != nil {
-                            Image(t.avatar).hoverImage("icon.searchClear").hoverTint("accentText").frame(width: 32, height: 32).cornerRadius(16)
+                            Button {
+                                ZStack(alignment: .center) {
+                                    if t.avatar == "peerLook:saved" { SavedMessagesAvatar(size: 32) }
+                                    else { Image(t.avatar).frame(width: 32, height: 32).cornerRadius(16) }
+                                    Rect().frame(width: 32, height: 32).cornerRadius(16).background("#00000000").hoverColor("filledButton")
+                                    Svg("""<svg viewBox="0 0 10 10" width="10" height="10"><path d="M1 1 L9 9 M9 1 L1 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>""")
+                                        .color("#00000000").hoverTint("#FFFFFF").frame(width: 10, height: 10)
+                                }.frame(width: 32, height: 32)
+                            }.pressScale(1).pressOpacity(1).accessibility(l10n("VoiceOver.Common.Remove"), role: "button").onTap { emit("removeToken", t.id) }
                         }
-                        Text(t.title).font(size: 13).color(contains(failed, t.id) ? "red" : "text").hoverTint("accentText")
-                            .lineLimit(1).frame(maxWidth: 128).padding(leading: t.avatar != nil ? 6 : 12, trailing: 12)
+                        Text(t.title).font(size: 13).color(contains(failed, t.id) ? "red" : "text")
+                            .lineLimit(1).frame(maxWidth: t.avatar != nil ? 78 : 104).padding(leading: t.avatar != nil ? 6 : 12, trailing: 12)
                     }.frame(height: 32)
-                }.background("highlight").hoverColor("accent").cornerRadius(16)
+                }.background("#F1F1F1|#1F2C39").cornerRadius(16).clip().pressScale(1).pressOpacity(1)
                     .accessibility(t.title, role: "button")
-                    .onTap { emit("removeToken", t.id) }
-                    .transition(.fade)
+                    .onTap { if t.avatar == nil { emit("removeToken", t.id) } }
+                    .transition("springGrow@0.1|shrink@0.1")
             }
             ZStack(alignment: .topLeading) {
                 slot input([]) {}
-            }.padding(top: 1).frame(minWidth: 80).fillWidth()
-        }.padding(leading: empty ? 39 : 9, trailing: 9, v: 9).fillWidth().animation(duration: 0.15, curve: "easeOut")
+            }.padding(top: 1).frame(minWidth: 42).fillWidth()
+        }.padding(leading: empty ? 39 : 8, trailing: 8, v: empty ? 9 : 6).fillWidth().animation(duration: 0.15, curve: "easeOut")
     }.fillWidth()
 }

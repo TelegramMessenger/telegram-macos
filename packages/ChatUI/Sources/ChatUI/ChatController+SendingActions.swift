@@ -13,7 +13,6 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 import InputView
-import HTMLBubbles
 import AppAnalytics
 import LoomApp
 
@@ -225,11 +224,6 @@ extension ChatController {
                 if customChatContents != nil { submission?.discard() }
                 if let reason = self.mode.customChatContents?.inputLockedReason {
                     LoomAppUI.toast(reason, for: self.context.window)
-                    return
-                }
-                if let contents = self.mode.customChatContents as? HTMLDemoChatContents,
-                   contents.handleGameCommand(self.chatInteraction.presentation.effectiveInput.inputText) {
-                    self.chatInteraction.updateInput(with: "")
                     return
                 }
                 #if DEBUG
@@ -655,9 +649,10 @@ extension ChatController {
                 }
             }
 
-            let reactions = context.engine.stickers.availableMessageEffects() |> map { $0?.messageEffects ?? [] } |> deliverOnMainQueue |> take(1)
-                        
-            return origin.preservingPresentation(reactions) |> map { [weak self] reactions in
+            let effects = context.engine.stickers.availableMessageEffects() |> deliverOnMainQueue |> take(1)
+            return origin.preservingPresentation(effects) |> map { [weak self] available in
+                guard peer.isUser, peer.id != context.peerId else { return ChatSendMenuFacts(facts: facts, actions: actions) }
+                let reactions = available?.messageEffects ?? []
                 let openPremium = {
                     withChatPresentation(context, chatInteraction.peerId, inherited: origin) { context.showPremium(.message_effects, features: true, analyticsContext: $0) }
                 }
@@ -680,7 +675,7 @@ extension ChatController {
                 
                 let panel = ContextAddReactionsListView.messageEffectsPanel(context: context, effects: reactions, selected: selected,
                     title: L.chat.contextMessageEffectAdd, openPremium: openPremium, reveal: reveal, update: update)
-                return ChatSendMenuFacts(facts: facts, actions: actions, topWindow: peer.isUser && peer.id != context.peerId ? panel : nil)
+                return ChatSendMenuFacts(facts: facts, actions: actions, topWindow: panel)
             }
         }
 
@@ -748,7 +743,7 @@ extension ChatController {
             if media.isEmpty {
                 recordingRequest?.fail(.preparation)
                 journey?.fail(.emptySelection)
-                self?.chatInteraction.voiceSendFlight?.cancel()
+                self?.chatInteraction.voiceSendHistory?.cancelVoiceSendFlight()
                 return
             }
             guard let target = target ?? self?.chatInteraction.sendTarget else { return endAnalytics() }
@@ -960,10 +955,6 @@ extension ChatController {
         chatInteraction.sendCommand = { [weak self] command in
             guard let strongSelf = self else { return }
             let text = "/" + command.command.text
-            if let contents = strongSelf.mode.customChatContents as? HTMLDemoChatContents, contents.handleGameCommand(text) {
-                strongSelf.chatInteraction.updateInput(with: "")
-                return
-            }
             if strongSelf.mode.customChatContents?.inputCommands != nil {
                 strongSelf.chatInteraction.updateInput(with: text)
                 strongSelf.chatInteraction.sendMessage(false, nil, nil)
@@ -1036,16 +1027,8 @@ extension ChatController {
 }
 
 func chatSendMenuItems(facts: [String: Value], actions: [String: () -> Void]) -> [ContextMenuItem] {
-    var data: [String: Value] = [
-        "effect": .bool(false),
-        "send": .bool(false),
-        "live": .bool(false),
-        "transcriber": .bool(false),
-        "recording": .bool(false),
-    ]
-    data.merge(facts) { $1 }
-    return LoomMenuHost.items("chat.input.send.menu", bundle: ChatInputPanelBundle.bundle, data: .record(LoomRecord(data)), handler: "rows", pick: { value in
-        guard let id = value.asString, !ChatDictationShortcut.pick(id) else { return }
+    return LoomMenuHost.items("chat.input.send.menu", bundle: ChatCoreBundle.bundle, data: .record(LoomRecord(facts)), handler: "rows", pick: { value in
+        guard let id = value.asString else { return }
         actions[id]?()
     })
 }

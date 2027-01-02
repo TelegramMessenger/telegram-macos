@@ -1,0 +1,529 @@
+scenario "default" {
+    theme("dark")
+    width(380)
+    height(600)
+    state(data: [
+        "ready": true,
+        "title": "Design Sync",
+        "participantCount": 2,
+        "mode": "voice",
+        "networkState": "connected",
+        "isMuted": true,
+        "mutePermission": true,
+        "isVideoEnabled": true,
+        "videoLimit": 30,
+        "mutePermission": true,
+        "hasMessagesSetting": true,
+        "messageLimit": 128,
+        "videoAreaHeight": 200,
+        "controlsTooltip": "",
+        "myAudioLevel": 0,
+        "members": [
+            [
+                "key": "ada", "peerId": "101", "title": "Ada", "compactTitle": "Ada", "avatar": "peer:101", "index": 0,
+                "isSelf": false, "hasState": true, "muted": false, "canUnmute": true, "mutedByYou": false,
+                "raisedHand": false, "hideRaisedHand": false, "about": "", "invite": "", "volume": 12000,
+                "isVertical": false, "endpoint": "", "videoEndpoint": "", "presentationEndpoint": "", "videoMode": false, "hasVideo": false,
+                "isSpeaking": true, "verified": false, "scam": false, "fake": false, "premium": false,
+                "hasEmojiStatus": false,
+            ],
+            [
+                "key": "dina", "peerId": "102", "title": "Dina", "compactTitle": "Dina", "avatar": "peer:102", "index": 1,
+                "isSelf": false, "hasState": false, "muted": false, "canUnmute": true, "mutedByYou": false,
+                "raisedHand": false, "hideRaisedHand": false, "about": "", "invite": "", "volume": nil,
+                "isVertical": false, "endpoint": "", "videoEndpoint": "", "presentationEndpoint": "", "videoMode": false, "hasVideo": false,
+                "isSpeaking": false, "verified": false, "scam": false, "fake": false, "premium": false,
+                "hasEmojiStatus": false,
+            ],
+        ],
+        "memberCount": 2,
+        "callMembers": [
+            ["peerId": "101", "title": "Ada", "compactTitle": "Ada", "about": "", "isSelf": false, "hasState": true, "isSpeaking": false, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "isAdmin": false, "isChannel": false, "volume": nil, "invite": "", "videoEndpoint": "", "presentationEndpoint": ""],
+            ["peerId": "102", "title": "Dina", "compactTitle": "Dina", "about": "", "isSelf": false, "hasState": false, "isSpeaking": false, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "isAdmin": false, "isChannel": false, "volume": nil, "invite": "", "videoEndpoint": "", "presentationEndpoint": ""],
+        ],
+        "memberLevels": ["101": 0.2],
+        "videoTiles": [],
+        "messages": [],
+        "captionLines": [],
+    ])
+    library("app.now", 1765800000)
+}
+
+scenario "loading" {
+    state(data: ["ready": false])
+}
+
+scenario "connecting" {
+    state(data: ["mode": "video", "networkState": "connecting"])
+}
+
+scenario "connection-publication" {
+    strings(["VoiceChat.Status.Loading": "Connecting"])
+    state(data: ["ready": false])
+    library("calls.room", [
+        "publish": [
+            ["delayMs": 10, "value": [
+        "title": "Design Sync", "participantCount": 2, "isCreator": false, "videoAllowed": true, "isRecording": false, "isStream": false, "isConference": false,
+        "scheduleTimestamp": nil, "subscribedToScheduled": false, "callStartedAt": 1765800000, "networkState": "connecting", "windowIsFullscreen": false, "windowPinned": false, "encryptionKeyEmoji": [],
+        "isMuted": true, "mutePermission": true, "raisedHand": false, "canManageCall": true, "hasVideo": false, "hasScreencast": false, "screencastDevice": nil, "sharingFailed": false, "presentationEndpoint": nil,
+        "messagesEnabled": true, "hasChat": true, "reactionsReady": false, "videoLimit": 30, "messageLimit": 128, "conferenceLimit": 10,
+        "peer": ["peerId": "900", "title": "Design", "avatar": "peer:900", "isCreator": false, "isChannel": true],
+        "account": ["peerId": "100", "title": "Me", "compactTitle": "Me", "avatar": "peer:100", "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "isChannel": false, "about": ""],
+        "participants": [
+            ["peerId": "101", "title": "Ada", "compactTitle": "Ada", "avatar": "peer:101", "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "isChannel": false, "about": "", "joined": 10, "joinedVideo": true, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "speaking": false, "isAdmin": false, "volume": nil, "audioSource": 1101, "presentationAudioSource": nil, "camera": nil, "cameraPaused": false, "screen": nil, "screenPaused": false],
+            ["peerId": "100", "title": "Me", "compactTitle": "Me", "avatar": "peer:100", "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "isChannel": false, "about": "", "joined": 10, "joinedVideo": true, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "speaking": false, "isAdmin": false, "volume": nil, "audioSource": 1100, "presentationAudioSource": nil, "camera": nil, "cameraPaused": false, "screen": nil, "screenPaused": false],
+        ],
+        "invited": [], "activeVideos": [], "messages": [], "captions": [],
+    ]],
+            ["delayMs": 25, "value": [
+        "title": "Design Sync", "participantCount": 2, "isCreator": false, "videoAllowed": true, "isRecording": false, "isStream": false, "isConference": false,
+        "scheduleTimestamp": nil, "subscribedToScheduled": false, "callStartedAt": 1765800000, "networkState": "connected", "windowIsFullscreen": false, "windowPinned": false, "encryptionKeyEmoji": [],
+        "isMuted": true, "mutePermission": true, "raisedHand": false, "canManageCall": true, "hasVideo": false, "hasScreencast": false, "screencastDevice": nil, "sharingFailed": false, "presentationEndpoint": nil,
+        "messagesEnabled": true, "hasChat": true, "reactionsReady": false, "videoLimit": 30, "messageLimit": 128, "conferenceLimit": 10,
+        "peer": ["peerId": "900", "title": "Design", "avatar": "peer:900", "isCreator": false, "isChannel": true],
+        "account": ["peerId": "100", "title": "Me", "compactTitle": "Me", "avatar": "peer:100", "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "isChannel": false, "about": ""],
+        "participants": [
+            ["peerId": "101", "title": "Ada", "compactTitle": "Ada", "avatar": "peer:101", "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "isChannel": false, "about": "", "joined": 10, "joinedVideo": true, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "speaking": false, "isAdmin": false, "volume": nil, "audioSource": 1101, "presentationAudioSource": nil, "camera": nil, "cameraPaused": false, "screen": nil, "screenPaused": false],
+            ["peerId": "100", "title": "Me", "compactTitle": "Me", "avatar": "peer:100", "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "isChannel": false, "about": "", "joined": 10, "joinedVideo": true, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "speaking": false, "isAdmin": false, "volume": nil, "audioSource": 1100, "presentationAudioSource": nil, "camera": nil, "cameraPaused": false, "screen": nil, "screenPaused": false],
+        ],
+        "invited": [], "activeVideos": [], "messages": [], "captions": [],
+    ]],
+        ],
+    ])
+}
+
+scenario "live-facts" {
+    state(data: ["ready": false])
+    library("calls.room", ["value": [
+        "title": "Design Sync", "participantCount": 2, "isCreator": false, "videoAllowed": true, "isRecording": false, "isStream": false, "isConference": false,
+        "scheduleTimestamp": nil, "subscribedToScheduled": false, "callStartedAt": 1765800000, "networkState": "connected", "windowIsFullscreen": false, "windowPinned": false, "encryptionKeyEmoji": [],
+        "isMuted": true, "mutePermission": true, "raisedHand": false, "canManageCall": true, "hasVideo": false, "hasScreencast": false, "screencastDevice": nil, "sharingFailed": false, "presentationEndpoint": nil,
+        "messagesEnabled": true, "hasChat": true, "reactionsReady": false, "videoLimit": 30, "messageLimit": 128, "conferenceLimit": 10,
+        "peer": ["peerId": "900", "title": "Design", "avatar": "peer:900", "isCreator": false, "isChannel": true],
+        "account": ["peerId": "100", "title": "Me", "compactTitle": "Me", "avatar": "peer:100", "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "isChannel": false, "about": ""],
+        "participants": [
+            ["peerId": "101", "title": "Ada", "compactTitle": "Ada", "avatar": "peer:101", "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "isChannel": false, "about": "", "joined": 10, "joinedVideo": true, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "speaking": false, "isAdmin": false, "volume": nil, "audioSource": 1101, "presentationAudioSource": nil, "camera": nil, "cameraPaused": false, "screen": nil, "screenPaused": false],
+            ["peerId": "100", "title": "Me", "compactTitle": "Me", "avatar": "peer:100", "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "isChannel": false, "about": "", "joined": 10, "joinedVideo": true, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "speaking": false, "isAdmin": false, "volume": nil, "audioSource": 1100, "presentationAudioSource": nil, "camera": nil, "cameraPaused": false, "screen": nil, "screenPaused": false],
+        ],
+        "invited": [], "activeVideos": [], "messages": [], "captions": [],
+    ]])
+    library("calls.levels", ["value": ["own": 0.4, "peers": ["100": 0.4, "101": 0.2]]])
+    library("ui.ask", ["value": ["button": "ok", "ok": true, "checked": false]])
+    library("effects.fly", ["value": nil])
+}
+
+scenario "live-facts-wide" {
+    width(720)
+    state(data: ["ready": false])
+    library("calls.room", ["value": [
+        "title": "Design Sync", "participantCount": 2, "isCreator": false, "videoAllowed": true, "isRecording": false, "isStream": false, "isConference": false,
+        "scheduleTimestamp": nil, "subscribedToScheduled": false, "callStartedAt": 1765800000, "networkState": "connected", "windowIsFullscreen": false, "windowPinned": false, "encryptionKeyEmoji": [],
+        "isMuted": true, "mutePermission": true, "raisedHand": false, "canManageCall": true, "hasVideo": false, "hasScreencast": false, "screencastDevice": nil, "sharingFailed": false, "presentationEndpoint": nil,
+        "messagesEnabled": true, "hasChat": true, "reactionsReady": false, "videoLimit": 30, "messageLimit": 128, "conferenceLimit": 10,
+        "peer": ["peerId": "900", "title": "Design", "avatar": "peer:900", "isCreator": false, "isChannel": true],
+        "account": ["peerId": "100", "title": "Me", "compactTitle": "Me", "avatar": "peer:100", "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "isChannel": false, "about": ""],
+        "participants": [
+            ["peerId": "101", "title": "Ada", "compactTitle": "Ada", "avatar": "peer:101", "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "isChannel": false, "about": "", "joined": 10, "joinedVideo": true, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "speaking": false, "isAdmin": false, "volume": nil, "audioSource": 1101, "presentationAudioSource": nil, "camera": nil, "cameraPaused": false, "screen": nil, "screenPaused": false],
+            ["peerId": "100", "title": "Me", "compactTitle": "Me", "avatar": "peer:100", "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false, "isChannel": false, "about": "", "joined": 10, "joinedVideo": true, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "speaking": false, "isAdmin": false, "volume": nil, "audioSource": 1100, "presentationAudioSource": nil, "camera": nil, "cameraPaused": false, "screen": nil, "screenPaused": false],
+        ],
+        "invited": [], "activeVideos": [], "messages": [], "captions": [],
+    ]])
+    library("calls.levels", ["value": ["own": 0.4, "peers": ["100": 0.4, "101": 0.2]]])
+    library("ui.ask", ["value": ["button": "ok", "ok": true, "checked": false]])
+}
+
+scenario "muted-by-admin" {
+    state(data: ["mode": "video", "mutePermission": false])
+}
+
+scenario "raised-hand" {
+    state(data: ["mutePermission": false, "raisedHand": true])
+}
+
+scenario "live-voice" {
+    state(data: ["isMuted": false, "myAudioLevel": 0.8, "hasListVideos": true, "callMembers": [["peerId": "101", "compactTitle": "Ada", "isSpeaking": true, "videoEndpoint": nil, "presentationEndpoint": nil], ["peerId": "103", "compactTitle": "Ben", "isSpeaking": true, "videoEndpoint": nil, "presentationEndpoint": nil]], "controlsTooltip": "micro"])
+}
+
+scenario "narrow-video" {
+    state(data: [
+        "mode": "video",
+        "hasActiveVideos": true,
+        "hasMainVideo": true,
+        "videoAreaHeight": 250,
+        "isRecording": true,
+        "videoTiles": [
+            [
+                "key": "ada-camera", "endpoint": "ada-camera", "peerId": "101", "name": "Ada",
+                "w": 168, "h": 250, "x": 0, "y": 0, "videoPaused": true, "pinMode": "focused", "isMuted": true,
+            ],
+            [
+                "key": "ben-screen", "endpoint": "ben-screen", "peerId": "103", "name": "Ben",
+                "w": 168, "h": 250, "x": 172, "y": 0, "videoPaused": true, "isScreencast": true, "isSpeaking": true,
+            ],
+        ],
+    ])
+}
+
+scenario "narrow-video-message" {
+    strings([
+        "VoiceChat.Video.Stream.Video": "video",
+        "VoiceChat.Video.Stream.Screencast": "screen",
+        "VoiceChat.Video.Stream.Message": "message",
+        "VoiceChat.LeaveGrupCall": "leave",
+    ])
+    state(data: [
+        "mode": "video",
+        "hasActiveVideos": true,
+        "hasMainVideo": true,
+        "videoAreaHeight": 250,
+        "commentsEnabled": true,
+        "videoTiles": [
+            [
+                "key": "ada-camera", "endpoint": "ada-camera", "peerId": "101", "name": "Ada",
+                "w": 340, "h": 250, "x": 0, "y": 0, "videoPaused": true, "pinMode": "focused",
+            ],
+        ],
+    ])
+}
+
+scenario "localized-video" {
+    strings([
+        "VoiceChat.Video.Stream.Video": "Kamera",
+        "VoiceChat.Video.Stream.Screencast": "Bildschirm",
+        "VoiceChat.Video.Stream.Message": "Nachricht",
+        "VoiceChat.LeaveGrupCall": "Verlassen",
+    ])
+    state(data: ["mode": "video", "commentsEnabled": true])
+}
+
+scenario "localized-voice" {
+    strings(["VoiceChat.Settings": "Einstellungen", "VoiceChat.LeaveGrupCall": "Verlassen"])
+}
+
+scenario "wide-video" {
+    width(720)
+    state(data: [
+        "mode": "video",
+        "isFullScreen": true,
+        "hasActiveVideos": true,
+        "hasMainVideo": true,
+        "hasVideo": true,
+        "hasScreencast": true,
+        "isMuted": false,
+        "myAudioLevel": 0.8,
+        "windowPinned": true,
+        "hasVerticalPeers": true,
+        "videoMode": true,
+        "tooltipSpeaker": ["name": "Ben", "hasVideo": true, "videoEndpoint": "ben-camera", "presentationEndpoint": nil, "avatar": "peer:103", "audioLevel": 0.2],
+        "videoTiles": [[
+            "key": "ada-screen", "endpoint": "ada-screen", "peerId": "101", "name": "Ada",
+            "w": 505, "h": 541, "x": 0, "y": 0, "selfPresentation": true, "pinMode": "permanent",
+        ]],
+        "members": [
+            [
+                "key": "ada", "peerId": "101", "title": "Ada", "compactTitle": "Ada", "index": 0, "isVertical": true,
+                "isSelf": false, "hasState": true, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "hideRaisedHand": false,
+                "about": "", "invite": "", "volume": nil, "endpoint": "ada-camera", "videoEndpoint": "ada-camera",
+                "presentationEndpoint": "", "videoMode": true, "hasVideo": true, "isSpeaking": true,
+                "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false,
+            ],
+            [
+                "key": "ben", "peerId": "103", "title": "Ben", "compactTitle": "Ben", "index": 1, "isVertical": true, "avatar": "peer:103",
+                "isSelf": false, "hasState": true, "muted": true, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "hideRaisedHand": false,
+                "about": "", "invite": "", "volume": nil, "endpoint": "", "videoEndpoint": "",
+                "presentationEndpoint": "", "videoMode": true, "hasVideo": false, "isSpeaking": false,
+                "verified": false, "scam": false, "fake": false, "premium": false, "hasEmojiStatus": false,
+            ],
+        ],
+        "memberCount": 2,
+    ], hoveredTile: "ada-screen")
+}
+
+scenario "video-hidden-controls" {
+    width(720)
+    state(controlsHidden: true, data: [
+        "mode": "video", "isFullScreen": true, "hasMainVideo": true, "hasActiveVideos": true,
+        "hideParticipants": true,
+    ])
+}
+
+scenario "title-bar-controls" {
+    library("ui.pointerState", ["sequence": [
+        ["inside": false], ["inside": false], ["inside": false], ["inside": false],
+        ["inside": false], ["inside": false], ["inside": true], ["inside": false],
+    ]])
+}
+
+scenario "video-controls-idle" {
+    width(720)
+    state(data: ["mode": "video", "isFullScreen": true, "hasMainVideo": true, "hideParticipants": true])
+    library("ui.pointerState", ["sequence": [
+        ["inside": true, "keyWindow": true, "menuOpen": false],
+        ["inside": true, "keyWindow": true, "menuOpen": false],
+        ["inside": false, "keyWindow": true, "menuOpen": false],
+        ["inside": true, "keyWindow": true, "menuOpen": false],
+        ["inside": true, "keyWindow": false, "menuOpen": false],
+        ["inside": true, "keyWindow": true, "menuOpen": false],
+    ]])
+}
+
+scenario "video-controls-hover" {
+    width(720)
+    state(data: ["mode": "video", "isFullScreen": true, "hasMainVideo": true, "hideParticipants": true])
+    library("ui.pointerState", ["sequence": [
+        ["inside": true, "keyWindow": true, "menuOpen": false],
+        ["inside": true, "keyWindow": true, "menuOpen": false],
+        ["inside": false, "keyWindow": true, "menuOpen": false],
+        ["inside": nil, "keyWindow": true, "menuOpen": false],
+        ["inside": false, "keyWindow": true, "menuOpen": true],
+    ]])
+}
+
+scenario "video-reconnecting" {
+    strings(["VoiceChat.Status.Loading": "Connecting"])
+    width(720)
+    state(controlsHidden: true, data: [
+        "mode": "video", "isFullScreen": true, "hasMainVideo": true, "hasActiveVideos": true,
+        "hideParticipants": true, "networkState": "connecting",
+        "participantCount": nil,
+        "videoTiles": [[
+            "key": "ada-camera", "endpoint": "ada-camera", "peerId": "101", "name": "Ada",
+            "w": 710, "h": 541, "x": 0, "y": 0, "videoPaused": true,
+        ]],
+    ])
+}
+
+scenario "video-tooltip" {
+    width(720)
+    state(controlsHidden: true, data: [
+        "mode": "video", "isFullScreen": true, "hasMainVideo": true, "hasActiveVideos": true,
+        "hideParticipants": true, "controlsTooltip": "camera",
+    ])
+}
+
+scenario "video-limit" {
+    state(data: ["mode": "video", "hasMainVideo": true, "videoLimitAvatar": "peer:101", "isVideoEnabled": false])
+}
+
+scenario "video-confirm-share" {
+    state(data: ["mode": "video", "mainVideoMembers": [["peerId": "101", "compactTitle": "Ada", "presentationEndpoint": "ada-screen"]]])
+    library("ui.ask", ["value": ["button": "ok", "ok": true, "checked": false]])
+}
+
+scenario "video-decline-share" {
+    state(data: ["mode": "video", "mainVideoMembers": [["peerId": "101", "compactTitle": "Ada", "presentationEndpoint": "ada-screen"]]])
+    library("ui.ask", ["value": ["button": "cancel", "ok": false, "checked": false]])
+}
+
+scenario "stream-loading" {
+    strings(["VoiceChat.RTMP.Error": "The stream has not started yet."])
+    width(720)
+    state(data: ["mode": "video", "isStream": true, "streamPeer": ["title": "Design Sync", "isCreator": true], "callStartedAt": 10, "clock": 20, "networkState": "connecting"])
+}
+
+scenario "stream-timeout" {
+    strings(["VoiceChat.RTMP.Error": "The stream has not started yet."])
+    width(720)
+    state(data: ["mode": "video", "isStream": true, "streamPeer": ["title": "Design Sync", "isCreator": true], "callStartedAt": 10, "clock": 21])
+}
+
+scenario "stream-playing" {
+    width(720)
+    state(data: [
+        "mode": "video",
+        "isStream": true,
+        "hasMainVideo": true,
+        "hasActiveVideos": true,
+        "windowIsFullscreen": true,
+        "commentsEnabled": true,
+        "videoTiles": [["key": "stream", "endpoint": "unified", "peerId": "101", "w": 710, "h": 541, "x": 0, "y": 0]],
+    ])
+}
+
+scenario "scheduled-organizer" {
+    state(data: [
+        "scheduleTimestamp": 1765800083, "clock": 1765800000, "canManageCall": true, "networkState": "connecting",
+    ])
+}
+
+scenario "scheduled-viewer" {
+    state(data: [
+        "scheduleTimestamp": 1765800083, "clock": 1765800000, "networkState": "connecting",
+    ])
+}
+
+scenario "scheduled-refused" {
+    library("calls.toggleReminder", ["error": "failed"])
+    state(data: [
+        "scheduleTimestamp": 1765800083, "clock": 1765800000, "networkState": "connecting",
+    ])
+}
+
+scenario "scheduled-slow" {
+    library("calls.toggleReminder", ["sequence": [["delayMs": 100, "error": "failed"], ["delayMs": 100, "value": nil]]])
+    state(data: [
+        "scheduleTimestamp": 1765800083, "clock": 1765800000, "networkState": "connecting",
+    ])
+}
+
+scenario "scheduled-silent" {
+    library("calls.toggleReminder", ["delayMs": 45000, "value": nil])
+    state(data: ["scheduleTimestamp": 1765800083, "clock": 1765800000])
+}
+
+scenario "scheduled-late" {
+    state(data: [
+        "scheduleTimestamp": 1765799999, "clock": 1765800000, "subscribedToScheduled": true,
+        "networkState": "connecting",
+    ])
+}
+
+scenario "recording-organizer" {
+    state(data: ["isRecording": true, "canManageCall": true])
+    library("ui.ask", ["sequence": [
+        ["value": ["button": "cancel", "ok": false, "checked": false]],
+        ["value": ["button": "ok", "ok": true, "checked": false]],
+        ["value": ["button": "ok", "ok": true, "checked": false]],
+        ["value": ["button": "ok", "ok": true, "checked": true]],
+    ]])
+}
+
+scenario "recording-late-yes" {
+    state(data: ["isRecording": true, "canManageCall": true])
+    library("ui.ask", ["delayMs": 100, "value": ["button": "ok", "ok": true, "checked": false]])
+}
+
+scenario "remove-from-call" {
+    state(data: ["callMembers": [["peerId": "101", "title": "Ada", "hasState": true]]])
+    library("ui.ask", ["sequence": [
+        ["delayMs": 100, "value": ["button": "cancel", "ok": false, "checked": false]],
+        ["delayMs": 100, "value": ["button": "ok", "ok": true, "checked": false]],
+    ]])
+}
+
+scenario "conference" {
+    state(data: ["isConference": true, "encryptionKeyEmoji": ["🚀", "🎯", "🔥", "💎"]])
+}
+
+scenario "conference-key" {
+    state(data: ["isConference": true, "showConferenceKey": true, "encryptionKeyEmoji": ["🚀", "🎯", "🔥", "💎"]])
+}
+
+scenario "conference-pending" {
+    state(data: ["isConference": true])
+}
+
+scenario "conference-sidebar-pending" {
+    width(720)
+    state(data: [
+        "mode": "video", "hasMainVideo": true, "hasActiveVideos": true, "isFullScreen": true,
+        "isConference": true,
+    ])
+}
+
+scenario "conference-sidebar" {
+    width(720)
+    state(data: [
+        "mode": "video", "hasMainVideo": true, "hasActiveVideos": true, "isFullScreen": true,
+        "isConference": true, "encryptionKeyEmoji": ["🚀", "🎯", "🔥", "💎"],
+    ])
+}
+
+scenario "conference-no-sidebar" {
+    width(720)
+    state(data: [
+        "mode": "video", "hasMainVideo": true, "hasActiveVideos": true, "isFullScreen": true, "hideParticipants": true,
+        "isConference": true, "encryptionKeyEmoji": ["🚀", "🎯", "🔥", "💎"],
+    ])
+}
+
+scenario "captions-preparing" {}
+
+scenario "captions-and-comments" {
+    width(720)
+    state(data: [
+        "mode": "video",
+        "hasMainVideo": true,
+        "hasActiveVideos": true,
+        "isFullScreen": true,
+        "commentsEnabled": true,
+        "captionLines": [["name": "Ada", "text": "Welcome to the call"], ["name": nil, "text": "Let’s start"]],
+        "callMembers": [["peerId": "103", "title": "Ben", "compactTitle": "Ben", "about": "", "isSelf": false, "hasState": true, "isSpeaking": false, "muted": false, "canUnmute": true, "mutedByYou": false, "raisedHand": false, "isAdmin": false, "isChannel": false, "volume": nil, "invite": "", "videoEndpoint": "", "presentationEndpoint": ""]],
+        "messages": [
+            ["id": "hi", "authorName": "Ada", "authorId": "101", "avatar": "peer:101", "text": "Hello everyone", "isReaction": false, "entities": []],
+            [
+                "id": "link", "authorName": "Ben", "authorId": "103", "avatar": "", "isReaction": false,
+                "text": "Agenda", "entities": [["type": "url", "offset": 0, "length": 6]],
+            ],
+        ],
+    ])
+}
+
+scenario "captions-three-speakers" {
+    width(720)
+    state(data: ["mode": "video", "hasMainVideo": true, "hasActiveVideos": true, "isFullScreen": true, "captionLines": [["name": "You", "text": "hello"], ["name": "Dora", "text": "good morning"], ["name": nil, "text": "Third line"]]])
+}
+
+scenario "captions-one-line" {
+    width(720)
+    state(data: ["mode": "video", "hasMainVideo": true, "hasActiveVideos": true, "isFullScreen": true, "captionLines": [["name": "Dora", "text": "good morning"]]])
+}
+
+scenario "captions-with-composer" {
+    state(data: [
+        "commentsEnabled": true, "messageInputOpen": true,
+        "captionLines": [["name": "Ada", "text": "Welcome to the call"]],
+        "messages": [["id": "hi", "authorName": "Ada", "authorId": "101", "avatar": "peer:101", "text": "Hello everyone", "isReaction": false, "entities": []]],
+    ])
+}
+
+scenario "captions-with-conference-key" {
+    state(data: [
+        "isConference": true, "showConferenceKey": true, "encryptionKeyEmoji": ["🚀", "🎯", "🔥", "💎"],
+        "captionLines": [["name": "Ada", "text": "Welcome to the call"]],
+    ])
+}
+
+scenario "message-composer" {
+    state(data: ["commentsEnabled": true, "messageInputOpen": true, "messageLimit": 10])
+}
+
+scenario "message-composer-reactions" {
+    state(data: ["commentsEnabled": true, "messageInputOpen": true, "messageLimit": 10, "reactionsReady": true])
+}
+
+scenario "message-composer-strip" {
+    state(data: ["commentsEnabled": true, "messageInputOpen": true, "messageLimit": 10, "reactionsReady": true],
+          reactionStrip: ["picks": [], "reveal": true, "size": [340, 60]])
+}
+
+scenario "composer-geometry-wide" {
+    width(720)
+    height(700)
+    strings(["GroupCall.Input.Placeholder": "Message..."])
+    state(data: ["mode": "video", "commentsEnabled": true, "messageInputOpen": true, "messageLimit": 128, "hasMainVideo": true, "hasActiveVideos": true])
+}
+
+scenario "composer-geometry-tight-sidebar" {
+    width(500)
+    height(700)
+    strings(["GroupCall.Input.Placeholder": "Message..."])
+    state(data: ["mode": "video", "commentsEnabled": true, "messageInputOpen": true, "messageLimit": 128, "hasMainVideo": true, "hasActiveVideos": true])
+}
+
+scenario "pending" {
+    state(removingPeer: "101")
+}
+
+scenario "error" {
+    library("calls.removeParticipant", ["error": "failed"])
+}
+
+scenario "silent" {
+    library("calls.removeParticipant", ["value": nil, "delayMs": 45000])
+}
+
+scenario "replace-presenter" {
+    state(data: ["mode": "video", "mainVideoMembers": [["peerId": "101", "compactTitle": "Ada", "presentationEndpoint": "ada-screen"]]])
+    library("ui.ask", ["delayMs": 100, "value": ["button": "ok", "ok": true]])
+}

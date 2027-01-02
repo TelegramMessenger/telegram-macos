@@ -10,6 +10,7 @@ meta analytics = "chat.rich_editor.ai_compose"
 requires account
 
 import messages
+import "telegram:refusals"
 import ui
 
 state draft = ""
@@ -17,6 +18,7 @@ state prompt = ""
 state edited = false
 state request = nil
 state sequence = 0
+state overdue = false
 state response = nil from messages.composeRich(request, edited)
 state result = nil
 state finished = false
@@ -24,7 +26,7 @@ state button = ["title": "RichTextAiCompose.Generate", "enabled": true, "loading
 state unsaved = false from ui.unsaved(hasDraft())
 
 func hasDraft() = !finished && trim(prompt) != ""
-func primaryButton() = ["title": result == nil ? "RichTextAiCompose.Generate" : "RichTextAiCompose.AddToPage", "enabled": !finished, "loading": request != nil]
+func primaryButton() = ["title": result == nil ? "RichTextAiCompose.Generate" : "RichTextAiCompose.AddToPage", "enabled": !finished, "loading": request != nil && !overdue]
 func errorKey(error) {
     let keys = [
         "limitExceeded": "Login.FloodWait",
@@ -38,6 +40,7 @@ on input(id, text) {
     if !finished && id == "prompt" && text != prompt {
         edited = true
         prompt = text
+        overdue = false
         request = nil
         result = nil
         button = primaryButton()
@@ -49,7 +52,7 @@ on submit(id) {
 }
 
 on primary() {
-    if !finished && request == nil {
+    if !finished && (request == nil || overdue) {
         if result != nil {
             finished = true
             button = primaryButton()
@@ -58,10 +61,20 @@ on primary() {
             let text = trim(prompt)
             if utf16(text) > 1024 {
                 ui.shake("prompt")
+                ui.focus("prompt")
             } else if text != "" {
                 sequence += 1
-                request = ["id": sequence, "prompt": text]
+                let own = sequence
+                overdue = false
+                request = ["id": own, "prompt": text]
                 button = primaryButton()
+                after(saveReplyTimeout / 1000) {
+                    if request != nil && request.id == own {
+                        overdue = true
+                        button = primaryButton()
+                        ui.info(refusal("timeout"))
+                    }
+                }
             }
         }
     }
@@ -70,6 +83,7 @@ on primary() {
 on change(name) {
     if name == "response" && !finished && request != nil && response.id == request.id {
         request = nil
+        overdue = false
         if response.hasPage == true {
             result = response.id
         } else {

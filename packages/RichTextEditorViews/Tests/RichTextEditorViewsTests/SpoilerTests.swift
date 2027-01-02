@@ -64,7 +64,7 @@ final class SpoilerTests: AppKitTestCase {
 
         canvas.commitText("X")
 
-        XCTAssertEqual(canvas.text(inGlobalRange: 0, canvas.documentSizeValue), "Xsecret text",
+        XCTAssertEqual(canvas.text(inGlobalRange: 0, canvas.documentSize), "Xsecret text",
                        "edit before a hidden spoiler run must not drop/corrupt characters")
         guard case let .paragraph(p) = view.document.blocks[0] else { return XCTFail("expected paragraph") }
         XCTAssertTrue(p.runs.contains { $0.attributes.spoiler && $0.text == "text" },
@@ -75,9 +75,9 @@ final class SpoilerTests: AppKitTestCase {
 @available(macOS 12, *)
 final class SpoilerOverlayTests: AppKitTestCase {
     private final class Effect: SpoilerEffect {
-        let surface = LoomView(document: LoomCore.Document(nodes: [.init(kind: .spacer)]), trust: .app)
-        var isRevealed = false
-        var updates = 0
+        private let page = LoomApplicationPage(id: "test.spoiler", document: LoomCore.Document(), context: .init(theme: .light, localize: { $0 }), initialState: [:], frame: .zero, trust: .app)
+        var surface: any LoomPageView { page.platformView }
+        var isRevealed = false, updates = 0
         var lines: [CGRect] = []
         var color: LoomColor?
 
@@ -258,7 +258,7 @@ final class SpoilerOverlayTests: AppKitTestCase {
         let updatesBefore = effect.updates
 
         view.setCaret(global: view.boxes[0].textStart)
-        view.insertNewline(nil)
+        view.insertNewline()
         view.layoutSubtreeIfNeeded()
 
         XCTAssertTrue(view.spoilerDustViews.values.first?.effect === effect)

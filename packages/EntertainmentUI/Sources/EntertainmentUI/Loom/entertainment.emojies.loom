@@ -33,7 +33,6 @@ import catalog from "./entertainment.emoji.catalog.loom"
 import search from "./entertainment.emoji.search.loom"
 
 state width = 350
-let unicodeRowHeight = 34
 state height = 450
 state cursor = nil
 state hoveredCell = ""
@@ -150,14 +149,20 @@ func selectionFill() = pickerFillInks[selectionTone()]
 func segmentsSelectionTone() = usesPickerStyle() || data.isGlass ? "tabGlassSoft" : "tabSoft"
 func tabBorderColor() = data.mode == "reactions" || data.isGlass ? color(.grayIcon, opacity: 0.1) : color(.separator)
 func searchPillFill() = data.mode != "emoji" && (isClearBg() || usesPickerStyle()) ? "picker" : "surface"
-func unicodeColumns() = packs.gridColumns(width, 20, 40)
-func unicodeCellWidth() = packs.gridCellWidth(width, 20, 40)
+func unicodeColumns() = packs.gridColumns(width, packs.gridInset(false), emojiCellWidth)
+func unicodeCellWidth() = packs.gridCellWidth(width, packs.gridInset(false), emojiCellWidth)
 func isPopup() = popupMaterial != ""
-func animatedBaseWidth(isBig) = isBig ? (isPopup() ? 64 : 66) : 40
+func animatedBaseWidth(isBig) = isBig ? (isPopup() ? 64 : 66) : isPopup() ? 40 : emojiCellWidth
+func animatedRowHeight(isBig) = isBig ? 60 : isPopup() ? 34 : emojiCellHeight
+func headingHeight(action) = pickerHeadingHeight > 0 && !isPopup() ? pickerHeadingHeight : action == "" ? 34 : 47
 func animatedColumns(isBig) = packs.gridColumns(width, packs.gridInset(isPopup()), animatedBaseWidth(isBig))
 func animatedCellWidth(isBig) = packs.gridCellWidth(width, packs.gridInset(isPopup()), animatedBaseWidth(isBig))
-func sectionHeaderLeading() = isPopup() ? 4 : round(10 + max(0, (unicodeCellWidth() - 30) / 2))
-func tabHighlightSize() = isPopup() ? 28 : 36
+func sectionHeaderLeading() = isPopup() ? 4 : pickerHeadingHeight > 0 ? emojiGridInset + 8 : round(emojiGridInset + max(0, (unicodeCellWidth() - 30) / 2))
+func gridEdge() = isPopup() ? 0 : emojiGridInset
+func searchFieldHeight() = pickerSearchHeight
+func tabHighlightSize() = isPopup() || catalog.desktopPicker() ? 28 : pickerTabWidth
+func hoverPlate() = catalog.desktopPicker() ? [34, 32] : [30, 30]
+func showsHoverPlate() = !catalog.desktopPicker() || !isPopup()
 func messageEffectSection(id, items, isBig) = [
     "id": "set_" + id, "kind": "animatedBlock", "packId": id, "title": "", "isBig": isBig,
     "isInstalled": true, "hasPremium": any(items, i => i.isPremium), "groupEmojiPack": false,
@@ -188,13 +193,14 @@ func isCollapsed(section) {
 func shownCount(section) = isCollapsed(section) ? max(0, collapseThreshold(section) - 1) : packs.itemCount(section)
 func moreCount(section) = isCollapsed(section) ? max(0, section.totalCount - shownCount(section)) : 0
 func animatedHeight(section) {
-    let cell = section.isBig ? 60 : 34
+    let cell = animatedRowHeight(section.isBig)
     let cells = collapseRows(section) == 0 ? packs.itemCount(section) : min(packs.itemCount(section), shownCount(section)) + (moreCount(section) > 0 ? 1 : 0)
     let titled = animatedTitle(section) != ""
-    return (titled ? (packAction(section) == "" ? 34 : 47) : 0) + ceil(cells / animatedColumns(section.isBig)) * cell
+    return (titled ? headingHeight(packAction(section)) : 0) + ceil(cells / animatedColumns(section.isBig)) * cell
 }
-func sectionHeight(section) = section.kind == "stickyHeader" ? 30 : section.kind == "statusBanner" ? 36 : section.kind == "spacer" ? section.height
-    : section.kind == "unicodeBlock" ? ceil(count(section.items) / unicodeColumns()) * unicodeRowHeight : animatedHeight(section)
+func stickyHeight() = pickerHeadingHeight > 0 && !isPopup() ? pickerHeadingHeight : 30
+func sectionHeight(section) = section.kind == "stickyHeader" ? stickyHeight() : section.kind == "statusBanner" ? 36 : section.kind == "spacer" ? section.height
+    : section.kind == "unicodeBlock" ? ceil(count(section.items) / unicodeColumns()) * emojiCellHeight : animatedHeight(section)
 func sectionTab(section) = startsWith(section.id, "set_") ? "pack_" + substring(section.id, 4) : (section.segmentId ?? 0) > 0 ? "segments" : "recent"
 func sectionEdges(sections) {
     let tops = reduce(sections, [0], (acc, section) => acc + [acc[count(acc) - 1] + sectionHeight(section)])
@@ -384,7 +390,7 @@ on visibleChanged(visible) {
 
 on searchFocus(focused, responder) {
     if focused && !searchFieldFocused { cursor = nil }
-    searchFieldFocused = focused && !inSearch()
+    searchFieldFocused = focused
     if focused || !inSearch() {
         setSearchWindowFocused(focused)
     }
@@ -399,9 +405,7 @@ on queryChanged(text) {
     let active = text != ""
     if searchFocused != active {
         searchFocused = active
-        searchFieldFocused = false
         if active { setSearchWindowFocused(true) }
-        ui.focus("searchField")
     }
 }
 
@@ -639,6 +643,7 @@ on toggleSearch() {
     }
 }
 
+func searchBarHeight() = pickerSearchTop + pickerSearchHeight + pickerSearchBottom
 func keyStep(name, rightToLeft) = name == "left" || name == "right" ? ((name == "right") != rightToLeft ? 1 : -1) : 0
 
 on moveCursor(name) {
@@ -649,8 +654,8 @@ on moveCursor(name) {
         ui.pass()
         return
     }
-    let available = height - (hideTabs() ? 0 : 46) - (inSearch() ? 46 : 0) - (data.bottomInset ?? 0)
-    let page = max(1, floor(available / unicodeRowHeight))
+    let available = height - (hideTabs() ? 0 : 46) - (inSearch() ? searchBarHeight() : 0) - (data.bottomInset ?? 0)
+    let page = max(1, floor(available / emojiCellHeight))
     let delta = name == "pageUp" ? -page : name == "pageDown" ? page : name == "up" ? -1 : name == "down" ? 1 : 0
     let lastRow = count(rows) - 1
     let i = name == "home" ? 0 : name == "end" ? lastRow : clamp((cursor.row ?? (delta < 0 ? lastRow + 1 : -1)) + delta, 0, lastRow)
@@ -700,6 +705,8 @@ on key(name, modifiers, repeated) {
     }
 }
 
+func tabWidth() = isPopup() ? 36 : pickerTabWidth
+
 component PackTabButton(tab, removable) {
     let selected = activeTab == "pack_" + tab.id
     let badge = packTabBadge(tab)
@@ -724,7 +731,7 @@ component TabsBar(footer, entries) {
                         PickerFill(tone: selectionTone()).frame(width: tabHighlightSize(), height: tabHighlightSize()).matchedGeometry("packsel").animation(duration: 0.2, curve: "easeOut")
                     }
                     TintedIcon(name: catalog.recentTabIcon(), ink: selected ? tabTints().recentActive : tabTints().recent, size: 26)
-                }.frame(width: 36, height: 36).pixelCenter().id("recent")
+                }.frame(width: tabWidth(), height: 36).pixelCenter().id("recent")
                     .keyframes(scale: appearScale(), duration: 0.35, delay: 0.1, curve: cubicBezier(0.5, 1.4, 0.6, 1), since: appearAt)
                     .pressScale(1.03).pressOpacity(1)
                     .accessibility(l10n("Emoji.Recent"), role: "radioButton", value: selected ? "1" : "0")
@@ -740,22 +747,22 @@ component TabsBar(footer, entries) {
                                 let segSelected = activeSegment == seg.id
                                 ZStack {
                                     if segSelected {
-                                        PickerFill(tone: selectionTone()).frame(width: 30, height: 30).matchedGeometry("segsel").animation(duration: 0.2, curve: "easeOut")
+                                        PickerFill(tone: selectionTone()).frame(width: min(30, tabHighlightSize()), height: min(30, tabHighlightSize())).matchedGeometry("segsel").animation(duration: 0.2, curve: "easeOut")
                                     }
                                     TintedIcon(name: segSelected ? seg.activeIcon : seg.icon, ink: segSelected ? tabTints().activeIcon : tabTints().icon, size: 24)
-                                }.frame(width: 36, height: 36).pixelCenter().id("segTab." + str(seg.id))
+                                }.frame(width: tabWidth(), height: 36).pixelCenter().id("segTab." + str(seg.id))
                                     .pressOpacity(1)
                                     .accessibility(segmentTitle(seg.id), role: "radioButton", value: segSelected ? "1" : "0")
                                     .onTap { emit("selectSegment", seg.id) }
                             }
-                        }.frame(width: min(count(segments), 4) * 36, height: 36) }.frame(width: min(count(segments), 4) * 36, height: 36)
-                    }.frame(width: min(count(segments), 4) * 36, height: 36).id("segments")
+                        }.frame(width: min(count(segments), 4) * tabWidth(), height: 36) }.frame(width: min(count(segments), 4) * tabWidth(), height: 36)
+                    }.frame(width: min(count(segments), 4) * tabWidth(), height: 36).id("segments")
                 } else {
                     ZStack {
                         if count(segments) > 0 {
                             TintedIcon(name: segments[0].icon, ink: tabTints().icon, size: 24)
                         }
-                    }.frame(width: 36, height: 36).pixelCenter().id("segments")
+                    }.frame(width: tabWidth(), height: 36).pixelCenter().id("segments")
                         .pressScale(1.03).pressOpacity(1)
                         .accessibility(l10n("VoiceOver.Common.Emoji"), role: "radioButton", value: "0")
                         .onTap { emit("selectSegmentsTab") }
@@ -764,16 +771,16 @@ component TabsBar(footer, entries) {
             List(.horizontal, spacing: 0) {
                 for tab in filterEq(tabs, "isGroup", true) key tab.id {
                     PackTabButton(tab: tab, removable: contains(installed, tab.id))
-                }.rowHeight(36)
+                }.rowHeight(tabWidth())
                 for tab in filter(tabs, tab => tab.isInstalled && !tab.isGroup) key tab.id {
                     PackTabButton(tab: tab, removable: true)
-                }.onMove(hold: true) { emit("movePack", from, to) }.rowHeight(36)
+                }.onMove(hold: true) { emit("movePack", from, to) }.rowHeight(tabWidth())
                 for tab in filterEq(tabs, "isInstalled", false) key tab.id {
                     PackTabButton(tab: tab, removable: false)
-                }.rowHeight(36)
+                }.rowHeight(tabWidth())
             }.frame(height: 36)
             Spacer().frame(width: 6, height: 36)
-        }.frame(height: 36).fillWidth().margin(v: footer ? 4 : 5).accessibility(role: "tabGroup")
+        }.frame(height: 36).fillWidth().margin(v: footer ? pickerTabsInset : 5).accessibility(role: "tabGroup")
         if !footer && !usesPickerStyle() {
             ColorFill(color: tabBorderColor()) {}.frame(height: 1).fillWidth()
         }
@@ -788,15 +795,15 @@ component SearchBar() {
             if selectedCategory != "" {
                 let backIcon = "frames:app.emoji_category_search_to_arrow:once:tint"
                 IconButtonFrame(image: backIcon) {
-                    TintedMedia(name: backIcon, ink: "grayIcon@0.8").frame(width: 18, height: 18)
-                }.frame(width: 30, height: 30).margin(trailing: 5).pixelCenter().pressScale(1.03).pressOpacity(1)
+                    TintedMedia(name: backIcon, ink: catalog.quietIcon()).frame(width: 18, height: 18)
+                }.frame(width: pickerSearchHeight, height: pickerSearchHeight).margin(trailing: 5).pixelCenter().pressScale(1.03).pressOpacity(1)
                     .id("closeCategory").accessibility(l10n("VoiceOver.Common.Back"), role: "button")
                     .onTap { emit("closeCategory") }
             } else {
                 ZStack(alignment: .leading) {
                     Label(l10n("SearchField.Search")).lineLimit(1).padding(leading: 25).opacity(0).accessibility(role: "none")
                     PickerSearchInput(text: $query).id("searchField").frame(width: 0).fillWidth().fillHeight()
-                }.padding(leading: showCategories ? 10 : 0).grow(showCategories ? 0 : 1).priority(1).frame(height: 30)
+                }.padding(leading: showCategories ? 10 : 0).grow(showCategories ? 0 : 1).priority(1).frame(height: searchFieldHeight())
             }
             if showCategories {
                 Spacer()
@@ -805,7 +812,7 @@ component SearchBar() {
                         let isSel = selectedCategory == cat.id
                         ZStack {
                             if isSel {
-                                PickerFill(tone: selectionTone()).frame(width: 25, height: 25)
+                                PickerFill(tone: catalog.desktopPicker() ? "selection" : selectionTone()).frame(width: 25, height: 25)
                             }
                             if cat.icon != "" {
                                 TintedIcon(name: cat.icon, ink: tints().icon, size: 22)
@@ -817,10 +824,10 @@ component SearchBar() {
                             .accessibility(cat.title, role: "button", value: isSel ? "1" : "0")
                             .onTap { emit("selectCategory", cat.id) }
                     }
-                }.frame(height: 30)
+                }.frame(height: pickerSearchHeight)
             }
-        }.frame(height: 30).fillWidth()
-    }.padding(h: 8, v: 8).frame(height: 46).fillWidth().id("searchBar")
+        }.frame(height: pickerSearchHeight).fillWidth()
+    }.padding(h: 8, top: pickerSearchTop, bottom: pickerSearchBottom).frame(height: searchBarHeight()).fillWidth().id("searchBar")
 }
 
 func hoverCell(id, over) {
@@ -830,17 +837,16 @@ func hoverCell(id, over) {
 component UnicodeCell(item, isRecent, cellW) {
     let cellId = "u." + item.id
     let order = unicodeOrder(item.emoji, selection)
+    let selected = order != nil || cursor.item.id == item.id
     ZStack {
-        if order != nil || cursor.item.id == item.id {
-            PickerFill(tone: "selection").frame(width: 30, height: 30)
-        } else if hoveredCell == cellId {
-            PickerFill(tone: "tab").frame(width: 30, height: 30)
+        if selected || hoveredCell == cellId {
+            PickerFill(tone: selected ? "selection" : "cell").frame(width: hoverPlate()[0], height: hoverPlate()[1])
         }
         TintedLabel(text: item.emoji, font: 26).scale(order != nil ? 0.8 : 1)
         if order != nil {
             OrderBadge(order: order)
         }
-    }.frame(width: cellW, height: unicodeRowHeight).pixelCenter().id(cellId)
+    }.frame(width: cellW, height: emojiCellHeight).pixelCenter().id(cellId)
         .pressScale(0.85).pressOpacity(1)
         .accessibility(item.emoji, role: "button")
         .onHover { hoverCell(cellId, hovering) }
@@ -865,14 +871,17 @@ func animatedCell(section, item) {
 func animatedCells(section, start, end) = map(packs.cells(section, start, end), item => animatedCell(section, item))
 
 component AnimatedSectionHeader(section, title) {
+    let fixed = pickerHeadingHeight > 0 && !isPopup()
     let action = packAction(section)
     let packId = visiblePackId(section)
+    let locked = packHeaderLocked(section) && action != ""
+    let edges = catalog.desktopPicker() && !isPopup()
     HStack(spacing: 4) {
-        HStack(spacing: 4) {
-            if packHeaderLocked(section) && action != "" {
+        HStack(spacing: edges && locked ? 7 : 4) {
+            if locked {
                 Icon("theme:Icon_EmojiLock:grayIcon", size: 12)
             }
-            Label(upper(title), role: "callout", tone: "secondary").lineLimit(1)
+            PickerHeadingText(title: title)
             if section.groupEmojiPack {
                 Label(l10n("EmojiSection.GroupEmoji"), role: "callout", tone: "secondary").lineLimit(1)
             }
@@ -888,12 +897,12 @@ component AnimatedSectionHeader(section, title) {
         } else if action == "add" {
             let actionTitle = l10n("Stickers.SearchAdd")
             ButtonSurface(variant: .picker, title: actionTitle) {
-                Label(actionTitle, role: "calloutStrong", tone: "onAccent")
-            }.padding(h: 10, v: 5)
+                Label(actionTitle, role: edges ? "textMedium" : "calloutStrong", tone: "onAccent")
+            }.padding(h: edges ? 12 : 10, v: edges ? 3 : 5)
                 .pressScale(1.03).pressOpacity(1).id("headerAction." + section.packId)
                 .onTap { emit("headerAction", section) }
         }
-    }.padding(leading: sectionHeaderLeading(), trailing: isPopup() ? 10 : 15, top: 5, bottom: action != "" ? 10 : 7).fillWidth()
+    }.padding(leading: edges && locked ? 7 : sectionHeaderLeading(), trailing: isPopup() ? 10 : edges ? 7 : 15, top: fixed ? 0 : 5, bottom: fixed ? 0 : action != "" ? 10 : 7).frame(height: headingHeight(action) - (fixed ? 0 : 7)).fillWidth()
 }
 
 component AnimatedSectionBlock(section, order) {
@@ -903,7 +912,7 @@ component AnimatedSectionBlock(section, order) {
     let more = moreCount(section)
     let rowCount = ceil((visibleCount + (more > 0 ? 1 : 0)) / cols)
     let cellW = animatedCellWidth(section.isBig)
-    let cellH = section.isBig ? 60 : 34
+    let cellH = animatedRowHeight(section.isBig)
     let popupReaction = popupMaterial != "" && section.id == "reactions_popular"
     VStack(spacing: 0, alignment: .leading) {
         if title != "" {
@@ -918,24 +927,25 @@ component AnimatedSectionBlock(section, order) {
                     for item, index in items key item.id {
                         let cellId = "a." + section.id + "." + item.id
                         ZStack {
-                            if hoveredCell == cellId && selections[index].selected == "" {
-                                PickerFill(tone: "tab").frame(width: 30, height: 30)
+                            if hoveredCell == cellId && selections[index].selected == "" && showsHoverPlate() {
+                                PickerFill(tone: "cell").frame(width: hoverPlate()[0], height: hoverPlate()[1])
                             }
                             EmojiCell(
                                 sectionId: section.id, packId: visiblePackId(section), isBig: section.isBig, isRecent: section.isRecent,
                                 item: item, order: order, carried: carried[index], cellW: cellW, sel: selections[index],
                                 popupReaction: popupReaction, animatedTint: animatedTint(item, section.isCollectibles),
-                                reactionIsLocked: reactionIsLocked(section.id, item), appearScale: appearScale(), appearDelay: appearDelay(order), appearAt: appearAt
+                                reactionIsLocked: reactionIsLocked(section.id, item), appearScale: appearScale(), appearDelay: appearDelay(order), appearAt: appearAt, height: cellH
                             )
                         }.onHover { if !item.placeholder { hoverCell(cellId, hovering) } }
                     }
                     if more > 0 && row == rowCount - 1 {
                         let moreTitle = "+" + str(more)
+                        let slim = pickerMoreHeight > 0 && !isPopup()
                         let moreW = min(section.isBig ? 62 : 36, cellW - 4)
                         ZStack {
-                            ButtonSurface(variant: .picker, title: moreTitle, fill: "surface") {
-                                TintedLabel(text: moreTitle, font: 12, ink: "text", weight: "bold").lineLimit(1)
-                            }.frame(width: moreW, height: cellH - 6)
+                            ButtonSurface(variant: .picker, title: moreTitle, fill: slim ? "accent" : "surface") {
+                                TintedLabel(text: moreTitle, font: 12, ink: slim ? "filledButtonText" : "text", weight: "bold").lineLimit(1)
+                            }.padding(h: slim ? 4 : 0).frame(width: slim ? nil : moreW, height: slim ? pickerMoreHeight : cellH - 6)
                                 .pressScale(1.03).pressOpacity(1)
                                 .id("more." + revealKey(section))
                                 .accessibility(moreTitle, role: "button")
@@ -944,22 +954,30 @@ component AnimatedSectionBlock(section, order) {
                     }
                 }.justify(.start).frame(height: cellH).fillWidth()
             }.rowHeight(cellH)
-        }.padding(h: isPopup() ? 0 : 10, bottom: title != "" ? 7 : 0).fillWidth()
+        }.padding(h: gridEdge(), bottom: title != "" && (isPopup() || pickerHeadingHeight == 0) ? 7 : 0).fillWidth()
     }.fillWidth().id(section.id)
 }
 
 component UnicodeSectionBlock(section) {
     let cols = unicodeColumns()
     let cellW = unicodeCellWidth()
-    LazyGrid(columns: 1, spacing: 0, cellHeight: unicodeRowHeight) {
-        for row in range(ceil(count(section.items) / cols)) key row {
-            HStack(spacing: 0) {
-                for item in catalog.unicodeCells(section, row * cols, (row + 1) * cols) key item.id {
-                    UnicodeCell(item: item, isRecent: section.isRecent, cellW: cellW)
-                }
-            }.justify(.start).frame(height: unicodeRowHeight).fillWidth()
-        }.rowHeight(unicodeRowHeight)
-    }.padding(h: 10).fillWidth().id(section.id)
+    if section.segmentId == nil {
+        LazyGrid(columns: cols, spacing: 0, cellHeight: emojiCellHeight) {
+            for item in section.items key item.id {
+                UnicodeCell(item: item, isRecent: section.isRecent, cellW: cellW)
+            }.rowHeight(emojiCellHeight)
+        }.padding(h: emojiGridInset).fillWidth().id(section.id)
+    } else {
+        VStack(spacing: 0) {
+            for row in range(ceil(count(section.items) / cols)) key row {
+                HStack(spacing: 0) {
+                    for item in catalog.unicodeCells(section, row * cols, (row + 1) * cols) key item.id {
+                        UnicodeCell(item: item, isRecent: section.isRecent, cellW: cellW)
+                    }
+                }.justify(.start).frame(height: emojiCellHeight).fillWidth()
+            }
+        }.padding(h: emojiGridInset).fillWidth().id(section.id)
+    }
 }
 
 component SearchStatusOverlay() {
@@ -976,19 +994,15 @@ component PickerBody(footer) {
         if !footer && !hideTabs() {
             TabsBar(footer: false, entries: entries)
         }
-        if inSearch() {
-            SearchBar()
-        }
         let sections = entrySections(entries)
         let edges = sectionEdges(sections)
-        ZStack {
+        ZStack(alignment: .topLeading) {
             ScrollView(offset: $offset) {
-                if !inSearch() {
-                    SearchBar()
-                }
                 List(spacing: 0) {
-                    for section, order in sections key section.id {
-                        if section.kind == "statusBanner" {
+                    for section, order in [["id": "searchBar", "pinned": inSearch()]] + sections key section.id {
+                        if section.id == "searchBar" {
+                            SearchBar().sticky(section.pinned)
+                        } else if section.kind == "statusBanner" {
                             let remaining = statusRemaining(section.expirationDate, section.timestamp)
                             HStack {
                                 Spacer()
@@ -997,7 +1011,7 @@ component PickerBody(footer) {
                             }.padding(h: 16, v: 10).fillWidth().id(section.id)
                         } else if section.kind == "stickyHeader" {
                             PickerSurface(fill: barFill()) { HStack(spacing: 8) {
-                                Label(upper(stickyTitle(section)), role: "calloutStrong", tone: "secondary").lineLimit(1)
+                                PickerHeadingText(title: stickyTitle(section), strong: true)
                                 Spacer()
                                 if section.clearable {
                                     let clearIcon = "icon.stickerPanelClear"
@@ -1008,23 +1022,23 @@ component PickerBody(footer) {
                                         .accessibility(l10n("VoiceOver.Common.Clear"), role: "button")
                                         .onTap { if (await ui.ask(removals.recentReactions())).ok { stickers.clearReactions() } }
                                 }
-                            }.padding(leading: sectionHeaderLeading(), trailing: isPopup() ? 8 : 16).frame(height: 30).fillWidth() }
+                            }.padding(leading: sectionHeaderLeading(), trailing: isPopup() ? 8 : 16).frame(height: stickyHeight()).fillWidth() }
                                 .id(section.id)
                         } else if section.kind == "unicodeBlock" {
                             UnicodeSectionBlock(section: section)
                         } else if section.kind == "animatedBlock" {
-                            AnimatedSectionBlock(section: section, order: order)
+                            AnimatedSectionBlock(section: section, order: order - 1)
                         } else if section.kind == "spacer" {
                             ColorFill(color: "clear") {}.frame(height: section.height).fillWidth().id(section.id)
                         }
-                    }.rowHeight(sectionHeight(section))
+                    }.rowHeight(section.id == "searchBar" ? searchBarHeight() : sectionHeight(section))
                 }.loadMore(threshold: 200, hasMore: freshResults()?.more == true, loading: searchLoading(), token: count(freshResults()?.items ?? []))
                 ColorFill(color: "clear") {}.frame(height: footer ? 8 : 56 + data.bottomInset).fillWidth()
             }.id("pickerScroll").fillWidth().fillHeight().bendsBottom(popupMaterial != "")
                 .onChange(of: searchRequest()) { restartSearchDeadline() }
                 .onChange(of: visibleTab(edges, offset)) { emit("visibleChanged", newValue) }
             if searchActive() && !hasResults(sections) {
-                SearchStatusOverlay()
+                ZStack { SearchStatusOverlay() }.fillWidth().fillHeight().margin(top: searchBarHeight())
             }
         }.fillWidth().fillHeight()
         if footer && !hideTabs() {

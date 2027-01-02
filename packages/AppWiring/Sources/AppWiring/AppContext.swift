@@ -3,7 +3,7 @@ import CaptureExclusion
 import ChatHistoryModel
 import ChatMessageContent
 import ChatModeTypes
-import DataUsageUI
+import SettingsUI
 import FeatureNavigation
 import FeatureScreensUI
 import Foundation
@@ -12,7 +12,6 @@ import FoundationUtils
 import GalleryUI
 import HiddenChats
 import HTMLBubbles
-import InlineStickers
 import InputDataUI
 import LoomStore
 import PlatformServices
@@ -37,12 +36,11 @@ private final class ServerNotice {
     deinit { end() }
 }
 
-open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: AccountContextCore<Shared>, CaptureExclusionContextProviding, ChatThemesContextProviding, DiceCacheContextProviding, FetchManagerContextProviding, InlineStickersContextProviding, ReactionsContextProviding {
+open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: AccountContextCore<Shared>, CaptureExclusionContextProviding, ChatThemesContextProviding, DiceCacheContextProviding, FetchManagerContextProviding, ReactionsContextProviding {
     public let captureExclusionManager = CaptureExclusionManager()
     public let diceCache: DiceCache
     public let dockControl: DockControl
     public let fetchManager: FetchManager
-    public let inlinePacksContext: InlineStickersContext
     public let reactions: Reactions
     public private(set) lazy var loomStore = LoomStorePostbox.makeStore(itemCache: engine.itemCache)
     public private(set) lazy var inAppPurchaseManager: any InAppPurchaseManagerProtocol = InAppPurchaseManager(engine: engine)
@@ -62,7 +60,6 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
         DesktopSettingsBackend.open(engine)
         diceCache = DiceCache(engine: engine)
         dockControl = DockControl(engine, accountManager: sharedContext.accountManager)
-        inlinePacksContext = InlineStickersContext(engine: engine)
         fetchManager = FetchManagerImpl(engine: engine, storeManager: DownloadedMediaStoreManagerImpl(engine: engine))
         reactions = Reactions(engine)
         repliesPeerId = engine.account.testingEnvironment ? test_repliesPeerId : prod_repliesPeerId
@@ -164,5 +161,6 @@ open class AppContext<Shared: AppShared & SharedAccountContextProtocol>: Account
         captureExclusionManager.cleanup()
         diceCache.cleanup()
         dockControl.clear()
+        EmojiFrames.clearFiles(for: account)
     }
 }

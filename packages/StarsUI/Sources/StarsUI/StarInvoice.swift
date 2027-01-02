@@ -9,6 +9,8 @@ import SwiftSignalKit
 import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
+import TelegramMediaImages
+import TelegramUtils
 
 public final class StarInvoice: LoomBoundLibrary, LoomPageBackend {
     private let images: any LoomPeerAvatarSource
@@ -31,18 +33,15 @@ public final class StarInvoice: LoomBoundLibrary, LoomPageBackend {
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let context = arguments.context, let source: BotPaymentInvoiceSource = arguments.native("source") else { return nil }
-        let invoice: TelegramMediaInvoice? = arguments.native("invoice"), type: StarPurchaseType
-        if let image: TelegramMediaImage = arguments.native("image") {
-            type = .paidMedia(image, .init(photoCount: arguments.state["photoCount"]?.asInt ?? 0, videoCount: arguments.state["videoCount"]?.asInt ?? 0))
-        } else {
-            type = arguments.native("type") ?? .bot
-        }
+        let invoice: TelegramMediaInvoice? = arguments.native("invoice")
+        let image: TelegramMediaImage? = arguments.native("image")
+        let type: StarPurchaseType = image == nil ? arguments.native("type") ?? .bot : .bot
         let origin = Analytics.shared.captureContext(engine: context.engine, peerId: context.peerId, inherited: arguments.native("analyticsContext") ?? Analytics.shared.unresolvedContext())
         self.context = context
         self.source = source
         completion = arguments.native("completion")
         onPayment = arguments.native("onPayment")
-        images = invoiceImages(context: context, type: type, invoice: invoice)
+        let media = LoomMediaImages()
         if case let .message(id) = source {
             self.origin = origin.restricting(peerId: id.peerId)
         } else {
@@ -62,16 +61,24 @@ public final class StarInvoice: LoomBoundLibrary, LoomPageBackend {
             subscription = nil
             count = invoice.totalAmount
             data["item"] = .string(invoice.title)
-            if case let .paidMedia(_, media) = type {
+            if let image {
                 data["kind"] = "paidMedia"
-                data["photos"] = .int(media.photoCount)
-                data["videos"] = .int(media.videoCount)
+                data["photos"] = .int(arguments.state["photoCount"]?.asInt ?? 0)
+                data["videos"] = .int(arguments.state["videoCount"]?.asInt ?? 0)
+                let dimensions = image.representationForDisplayAtSize(PixelDimensions(100, 100))?.dimensions.size
+                media.update(["starsPurchase": .init(media: image, dimensions: dimensions, usesSharedCache: false) { [account = context.account] scale in
+                    chatMessagePhoto(account: account, imageReference: .standalone(media: image), scale: scale)
+                }])
             } else if case .botSubscription = type {
                 data["kind"] = "botSubscription"
             } else {
                 data["kind"] = "bot"
             }
         }
+        if image == nil, let invoice, let photo = invoice.photo {
+            media.update(["starsPurchase": starsWebPhotoItem(account: context.account, photo: photo, media: invoice, dimensions: photo.dimensions?.size)])
+        }
+        images = LoomPeerAvatars.make(account: context.account, fallback: media)
         data["count"] = .int(Int(count))
         fields = data
     }

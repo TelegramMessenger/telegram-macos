@@ -1,7 +1,12 @@
 use loom_bridge::{LoomBridgeAnswer, bytes};
-use telegram_png_pixels::{decode, dimensions};
+use telegram_png_pixels::{decode, dimensions, header_channel_depth};
 
 fn size(limit: u64, input: &[u8], output: &mut [u8]) -> bool {
+    if limit == 0 && output.len() == 1 {
+        let Some(depth) = header_channel_depth(input) else { return false };
+        output[0] = depth;
+        return true;
+    }
     let Ok(limit) = usize::try_from(limit) else { return false };
     let [a, b, c, d] = output else { return false };
     let Some((width, height)) = dimensions(input, limit) else { return false };
@@ -43,6 +48,10 @@ mod tests {
         assert!(!size(1, &file[..length - 1], &mut output));
         assert!(size(1, file, &mut output));
         assert_eq!(output, [1, 0, 1, 0]);
+        let mut depth = [0u8; 1];
+        assert!(size(0, file, &mut depth));
+        assert_eq!(depth, [1]);
+        assert!(!size(0, &file[..20], &mut depth));
         let refused = bytes(|| None);
         assert_eq!(pixels(2 | (1 << 16), file), refused);
         assert_eq!(pixels(u64::MAX, file), refused);

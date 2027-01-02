@@ -1,101 +1,12 @@
 import Foundation
 import PlatformServices
-import PlatformWindows
 import PlatformTestSupport
 import XCTest
 
 final class WindowsAccessibilityTests: XCTestCase {
-    private typealias Node = StandInAccessibilitySource.Node
+    private typealias Node = StandInAccessibility.Node
 
-    private final class AssistiveSource: StandInAccessibilitySource, WindowsAssistiveSource {
-        func currentAssistiveState() -> WindowsAssistiveState { read() }
-    }
-
-    private let labels = StandInAccessibilitySource.labels
-
-    func testReadsChangesMadeWhileInstallingSourceObservers() {
-        let settings = SettingsSource()
-        settings.beforeObserving = { [weak settings] in settings?.state.clientAreaAnimation = false }
-        let assistive = AssistiveSource()
-        assistive.beforeObserving = { [weak assistive] in assistive?.state.screenReaderEnabled = true }
-        let appearance = WindowsAppearanceCenter(source: settings)
-        let accessibility = WindowsAccessibility(appearance: appearance, assistive: assistive)
-        XCTAssertTrue(accessibility.reduceMotion)
-        XCTAssertTrue(accessibility.voiceOverEnabled)
-        accessibility.announce("Ready")
-        XCTAssertEqual(assistive.announcements, ["Ready"])
-    }
-
-    func testForwardsDisplayOptionsFromAppearanceCenter() {
-        let settings = SettingsSource(WindowsSystemSettingsSnapshot(clientAreaAnimation: false, enableTransparency: 0))
-        let appearance = WindowsAppearanceCenter(source: settings, deliver: { $0() })
-        let accessibility = WindowsAccessibility(appearance: appearance, assistive: AssistiveSource(), deliver: { $0() })
-
-        XCTAssertTrue(accessibility.reduceMotion)
-        XCTAssertTrue(accessibility.reduceTransparency)
-
-        var changes = 0
-        let obs = accessibility.observeDisplayOptions { changes += 1 }
-
-        settings.state.enableTransparency = 1
-        settings.emitChange()
-        XCTAssertEqual(changes, 1)
-        XCTAssertTrue(accessibility.reduceMotion)
-        XCTAssertFalse(accessibility.reduceTransparency)
-
-        settings.emitChange()
-        XCTAssertEqual(changes, 1)
-
-        obs.cancel()
-        settings.state.clientAreaAnimation = true
-        settings.emitChange()
-        XCTAssertEqual(changes, 1)
-        XCTAssertFalse(accessibility.reduceMotion)
-    }
-
-    func testTheCaretBlinksAsWindowsAnswersOrStandsStill() {
-        var answer: UInt32 = 530
-        let accessibility = WindowsAccessibility(appearance: WindowsAppearanceCenter(source: SettingsSource()), assistive: AssistiveSource(), caretBlinkTime: { answer })
-        XCTAssertEqual(accessibility.caretBlinkInterval, 0.53)
-        answer = .max
-        XCTAssertEqual(accessibility.caretBlinkInterval, 0)
-        answer = 0
-        XCTAssertNil(accessibility.caretBlinkInterval)
-    }
-
-    func testDeduplicatesAssistiveTechnologyChangesAndCancelsCleanly() {
-        let settings = SettingsSource()
-        let appearance = WindowsAppearanceCenter(source: settings, deliver: { $0() })
-        let assistive = AssistiveSource()
-        var calls = 0
-
-        do {
-            let accessibility = WindowsAccessibility(appearance: appearance, assistive: assistive, deliver: { $0() })
-            XCTAssertFalse(accessibility.voiceOverEnabled)
-            XCTAssertFalse(accessibility.switchControlEnabled)
-
-            let obs = accessibility.observeAssistiveTechnology { calls += 1 }
-            assistive.emitChange()
-            XCTAssertEqual(calls, 0)
-
-            assistive.state.screenReaderEnabled = true
-            assistive.emitChange()
-            XCTAssertEqual(calls, 1)
-            XCTAssertTrue(accessibility.voiceOverEnabled)
-
-            assistive.emitChange()
-            XCTAssertEqual(calls, 1)
-
-            obs.cancel()
-            assistive.state.switchControlEnabled = true
-            assistive.emitChange()
-            XCTAssertEqual(calls, 1)
-            XCTAssertTrue(accessibility.switchControlEnabled)
-            XCTAssertEqual(assistive.cancelled, 0)
-        }
-
-        XCTAssertEqual(assistive.cancelled, 1)
-    }
+    private let labels = StandInAccessibility.labels
 
     func testReadingOrderFollowsTheWindowInBothDirections() {
         let previous = Platform.current
@@ -111,7 +22,7 @@ final class WindowsAccessibilityTests: XCTestCase {
         let menu = Node("menu", screenFrame: frame(left: 469, top: 13, right: 529, bottom: 55))
         let list = Node("list", screenFrame: frame(left: 0, top: 67, right: 541, bottom: 818))
         let header = (items: [menu, back] as [Any], frame: frame(left: 0, top: 0, right: 541, bottom: 67))
-        let accessibility = WindowsAccessibility(appearance: WindowsAppearanceCenter(source: SettingsSource()), assistive: AssistiveSource())
+        let accessibility = StandInAccessibility()
         for (isRightToLeft, expected) in [(false, ["back", "title", "badge", "menu", "list"]), (true, ["menu", "title", "badge", "back", "list"])] {
             application.applicationIsRightToLeft = isRightToLeft
             XCTAssertEqual(labels(accessibility.readingOrder([list, menu, badge, title, back], header: nil)), expected)

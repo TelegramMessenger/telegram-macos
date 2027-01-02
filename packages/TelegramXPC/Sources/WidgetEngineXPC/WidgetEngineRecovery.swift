@@ -1,108 +1,42 @@
 import ContentDigest
 import Foundation
+import TelegramRust
 
 final class WidgetEngineRecovery {
-    enum Work { case engine, native }
-
     static let shared = WidgetEngineRecovery()
-    private let lock = NSLock()
-    private var poisoned: [(scope: String, bytes: Int, digest: Data, generations: [String])] = []
-    private var failures: [(key: String, time: TimeInterval, suspect: UUID?)] = []
-    private var work: [String: [UUID: Work]] = [:]
-    private var live: [String: Set<UUID>] = [:]
-    var recordedFailures: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return failures.count
+    private let rules = telegram_helper_rules(0, [58], 1).object ?? 0
+
+    deinit { _ = loom_bridge_free(rules) }
+
+    enum Event: UInt8 { case failures, allows, contains, work, present, record, quarantine }
+
+    @discardableResult
+    func send(_ event: Event, flag: Bool = false, scope: String = "", generation: UInt64 = 0, attempt: UUID? = nil, html: String = "", digest: Bool = false) -> [UInt8]? {
+        var input: [UInt8] = [59, event.rawValue, flag ? 1 : 0]
+        input.append(littleEndian: ProcessInfo.processInfo.systemUptime.bitPattern)
+        input.append(littleEndian: generation)
+        input.append(littleEndian: UInt64(html.utf8.count))
+        input.append(counted: scope.utf8)
+        input.append(counted: (attempt?.uuidString ?? "").utf8)
+        input.append(counted: digest ? SHA256Digest.hash(Array(html.utf8)) : [])
+        return telegram_helper_rules(rules, input, input.count).bytes
     }
 
-    var allowsConnection: Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        let now = ProcessInfo.processInfo.systemUptime
-        return failures.filter { now - $0.time < 60 }.count < 8
-    }
+    var recordedFailures: Int { Int(send(.failures)?.first ?? .max) }
+
+    var allowsConnection: Bool { send(.allows) == [1] }
 
     func contains(_ html: String, scope: String) -> Bool {
-        let bytes = html.utf8.count
-        lock.lock()
-        let candidates = poisoned.filter { $0.scope == scope && $0.bytes == bytes && $0.generations.count >= 2 }
-        lock.unlock()
-        guard !candidates.isEmpty else { return false }
-        let digest = Self.digest(html)
-        return candidates.contains { $0.digest == digest }
-    }
-
-    private func key(scope: String, generation: UInt64, attempt: UUID) -> String {
-        return scope + "|" + (generation > 0 ? String(generation) : attempt.uuidString)
-    }
-
-    func setWork(_ phase: Work?, scope: String, generation: UInt64, attempt: UUID) {
-        guard generation > 0 else { return }
-        let key = key(scope: scope, generation: generation, attempt: attempt)
-        lock.lock()
-        defer { lock.unlock() }
-        if let phase {
-            work[key, default: [:]][attempt] = phase
-        } else {
-            work[key]?.removeValue(forKey: attempt)
-            if work[key]?.isEmpty == true { work.removeValue(forKey: key) }
-        }
-    }
-
-    func setPresent(_ present: Bool, scope: String, generation: UInt64, attempt: UUID) {
-        guard generation > 0 else { return }
-        let key = key(scope: scope, generation: generation, attempt: attempt)
-        lock.lock()
-        defer { lock.unlock() }
-        if present {
-            live[key, default: []].insert(attempt)
-        } else {
-            live[key]?.remove(attempt)
-            if live[key]?.isEmpty == true { live.removeValue(forKey: key) }
-        }
+        let answer = send(.contains, scope: scope, html: html)
+        return (answer == [2] ? send(.contains, scope: scope, html: html, digest: true) : answer) != [0]
     }
 
     func record(_ html: String?, scope: String, generation: UInt64, attempt: UUID, onlyIfSoleOwner: Bool = false) {
-        let digest = html.map(Self.digest)
-        let now = ProcessInfo.processInfo.systemUptime
-        let key = key(scope: scope, generation: generation, attempt: attempt)
-        lock.lock()
-        defer { lock.unlock() }
-        failures = failures.filter { now - $0.time < 60 }
-        let previous = failures.first { $0.key == key }
-        let suspect: UUID?
-        if let previous {
-            suspect = previous.suspect
-        } else {
-            suspect = work[key]?.count == 1 && live[key]?.count == 1 ? work[key]?.keys.first : nil
-        }
-        work.removeValue(forKey: key)
-        live.removeValue(forKey: key)
-        if let html, let digest, !onlyIfSoleOwner || suspect == attempt {
-            poison(html, digest: digest, scope: scope, generation: key)
-        }
-        if previous == nil { failures.append((key, now, suspect)) }
-        failures = Array(failures.suffix(8))
+        send(.record, flag: onlyIfSoleOwner, scope: scope, generation: generation, attempt: attempt, html: html ?? "", digest: html != nil)
     }
 
     func quarantine(_ html: String, scope: String, attempt: UUID) {
-        let digest = Self.digest(html)
-        lock.lock()
-        defer { lock.unlock() }
-        poison(html, digest: digest, scope: scope, generation: key(scope: scope, generation: 0, attempt: attempt))
-    }
-
-    private func poison(_ html: String, digest: Data, scope: String, generation: String) {
-        var generations = poisoned.first { $0.scope == scope && $0.digest == digest }?.generations ?? []
-        if !generations.contains(generation) { generations.append(generation) }
-        poisoned.removeAll { $0.scope == scope && $0.digest == digest }
-        poisoned.append((scope, html.utf8.count, digest, Array(generations.suffix(2))))
-        poisoned = Array(poisoned.suffix(256))
-    }
-
-    private static func digest(_ html: String) -> Data {
-        Data(SHA256Digest.hash(Array(html.utf8)))
+        send(.quarantine, scope: scope, attempt: attempt, html: html, digest: true)
     }
 }
 
@@ -112,14 +46,14 @@ final class WidgetEngineRecoverySession {
     private let scope: String
     private let attempt = UUID()
     private var generation: UInt64 = 0
-    private var work: WidgetEngineRecovery.Work?
+    private var working = false
     private let recovery: WidgetEngineRecovery
 
     func opened(generation: UInt64) {
         lock.lock()
         self.generation = generation
-        if html != nil { recovery.setPresent(true, scope: scope, generation: generation, attempt: attempt) }
-        recovery.setWork(work, scope: scope, generation: generation, attempt: attempt)
+        if html != nil { recovery.send(.present, flag: true, scope: scope, generation: generation, attempt: attempt) }
+        recovery.send(.work, flag: working, scope: scope, generation: generation, attempt: attempt)
         lock.unlock()
     }
 
@@ -132,7 +66,7 @@ final class WidgetEngineRecoverySession {
         guard recovery.allowsConnection, !recovery.contains(html, scope: scope) else { return false }
         lock.lock()
         self.html = html
-        recovery.setPresent(true, scope: scope, generation: generation, attempt: attempt)
+        recovery.send(.present, flag: true, scope: scope, generation: generation, attempt: attempt)
         lock.unlock()
         return true
     }
@@ -140,15 +74,14 @@ final class WidgetEngineRecoverySession {
     func taskStarted() {
         lock.lock()
         guard html != nil else { lock.unlock(); return }
-        work = .engine
-        recovery.setWork(work, scope: scope, generation: generation, attempt: attempt)
+        working = true
+        recovery.send(.work, flag: working, scope: scope, generation: generation, attempt: attempt)
         lock.unlock()
     }
 
     func taskCompleted() {
         lock.lock()
-        if work != nil { work = .native }
-        recovery.setWork(work, scope: scope, generation: generation, attempt: attempt)
+        recovery.send(.work, flag: working, scope: scope, generation: generation, attempt: attempt)
         lock.unlock()
     }
 
@@ -158,11 +91,11 @@ final class WidgetEngineRecoverySession {
         let html = self.html
         let generation = self.generation
         self.html = nil
-        work = nil
+        working = false
         lock.unlock()
         if attributed {
-            recovery.setWork(nil, scope: scope, generation: generation, attempt: attempt)
-            recovery.setPresent(false, scope: scope, generation: generation, attempt: attempt)
+            recovery.send(.work, scope: scope, generation: generation, attempt: attempt)
+            recovery.send(.present, scope: scope, generation: generation, attempt: attempt)
             if let html { recovery.quarantine(html, scope: scope, attempt: attempt) }
             return
         }
@@ -180,9 +113,9 @@ final class WidgetEngineRecoverySession {
     func closed() {
         lock.lock()
         html = nil
-        work = nil
-        recovery.setWork(nil, scope: scope, generation: generation, attempt: attempt)
-        recovery.setPresent(false, scope: scope, generation: generation, attempt: attempt)
+        working = false
+        recovery.send(.work, scope: scope, generation: generation, attempt: attempt)
+        recovery.send(.present, scope: scope, generation: generation, attempt: attempt)
         lock.unlock()
     }
 

@@ -309,35 +309,6 @@ final class ChatLoomDrawnReveal {
     }
 }
 
-final class ChatLoomDrawnTextSelection {
-    let layout: ChatDrawnSelectableText
-    private weak var root: (any LoomPageView)?
-    private let frameInRoot: CGRect
-    let changed: () -> Void
-
-    init(layout: ChatDrawnSelectableText, frameInRoot: CGRect, root: any LoomPageView, changed: @escaping () -> Void) {
-        self.layout = layout
-        self.frameInRoot = frameInRoot
-        self.root = root
-        self.changed = changed
-    }
-
-    var textLayout: ChatDrawnSelectableText? {
-        layout.mayItems && root?.window != nil ? layout : nil
-    }
-
-    func selectionFrame(in document: PlatformHost?) -> NSRect {
-        guard let root, let document else { return .zero }
-        return document.rect(root.convert(frameInRoot, to: nil), fromHost: nil)
-    }
-
-    func convert(_ point: NSPoint, from document: PlatformHost?) -> NSPoint {
-        guard let root, let document else { return point }
-        let local = root.convert(document.point(point, toHost: nil), from: nil)
-        return NSPoint(x: local.x - frameInRoot.minX, y: local.y - frameInRoot.minY)
-    }
-}
-
 final class ChatLoomDrawnRowNative {
     struct ForceRow {
         let key: Int
@@ -554,10 +525,10 @@ final class ChatLoomDrawnRowNative {
     }
 
     private func scalePress(_ element: Element, key: Int, root: any LoomPageView) {
-        if let root = root as? LoomView, root.pressScale(element, on: true) {
+        if root.pressRow(element, on: true) {
             scaledPresses.append((key, element))
             #if os(macOS) && !LOOM_PORTABLE
-            if element.style.id.hasPrefix("mk"), let layer = root.attachmentLayer(for: element) {
+            if element.style.id.hasPrefix("mk"), let layer = root.attachmentLayer(id: element.style.id) {
                 let highlight = SimpleLayer()
                 highlight.frame = layer.bounds
                 highlight.backgroundColor = PlatformColor.white.withAlphaComponent(0.08).cgColor
@@ -587,7 +558,7 @@ final class ChatLoomDrawnRowNative {
         richButtonRelease?()
         richButtonRelease = nil
         for press in scaledPresses {
-            (host?.drawnRoot as? LoomView)?.pressScale(shown(press.element, key: press.key) ?? press.element, on: false)
+            host?.drawnRoot?.pressRow(shown(press.element, key: press.key) ?? press.element, on: false)
         }
         scaledPresses.removeAll(keepingCapacity: true)
         for highlight in pressHighlights {
@@ -602,7 +573,7 @@ final class ChatLoomDrawnRowNative {
     }
 
     private func shown(_ element: Element, key: Int) -> Element? {
-        element.style.id.isEmpty ? ((host?.drawnRoot as? LoomView)?.isRendered(element) == true ? element : nil) : host?.realizedRowPart(key: key, id: element.style.id)
+        element.style.id.isEmpty ? element : host?.realizedRowPart(key: key, id: element.style.id)
     }
 
     private func cancelHeldPress() {
@@ -647,18 +618,18 @@ final class ChatLoomDrawnRowNative {
     private func dragMedia(_ event: PlatformInputEvent) -> Bool {
         guard var press, press.canDragMedia, !event.modifiers.contains(.control),
               abs(press.window.x - event.locationInWindow.x) > 10 || abs(press.window.y - event.locationInWindow.y) > 10,
-              let host, let root = host.drawnRoot, let owner = host.drawnOwner,
+              let host,
               let target = host.drawnTarget(key: press.key), press.row.matches(target.forceRow),
               target.item.chatInteraction.presentation.selectionState == nil else { return false }
         let candidate: (EngineRawMedia, EngineRawMessage, CGRect)
         if let visual = press.visual, let current = host.drawnVisualRegion(key: press.key, local: press.local),
            visual.hasSameTarget(as: current),
-           let (media, message) = ChatLoomDrawnRowActions.draggableVisual(current, item: target.item, owner: owner) {
+           let (media, message) = ChatLoomDrawnRowActions.draggableVisual(current, item: target.item, owner: host.drawnRows) {
             candidate = (media, message, current.frame)
         } else if press.region == .media, let sticker = target.item as? ChatCompactStickerItem,
                   let file = sticker.staticSticker, let message = sticker.message {
             candidate = (file, message, sticker.geometry.content)
-        } else if let attachment = ChatLoomDrawnAudioLive.live(for: owner)?.draggableAttachment(key: press.key, at: press.local) {
+        } else if let attachment = ChatLoomDrawnAudioLive.live(for: host.drawnRows)?.draggableAttachment(key: press.key, at: press.local) {
             candidate = attachment
         } else if let rich = target.item as? ChatCompactTextItem,
                   let export = ChatLoomDrawnRichText.draggableFile(in: rich, anchors: target.anchors, at: press.local) {
@@ -671,7 +642,7 @@ final class ChatLoomDrawnRowNative {
         mediaDrag = drag
         let started = drag.begin(media, message: message, cachedData: target.item.chatInteraction.presentation.cachedData,
                                  context: target.item.context,
-                                 frame: target.rootRect(frame), root: root, event: event)
+                                 frame: target.rootRect(frame), root: host.root, event: event)
         if started {
             press.canDragMedia = false
             press.dragged = true
@@ -879,8 +850,8 @@ final class ChatLoomDrawnRowNative {
             if LoomSpinnerBinding.during(progress, perform: { ChatLoomDrawnRegionActions.perform(region, target: target, local: local, root: root, host: host) }) { return }
         }
         if let pressedVisual = press.visual, let visual = host.drawnVisualRegion(key: target.key, local: local),
-           pressedVisual.hasSameTarget(as: visual), let owner = host.drawnOwner {
-            _ = ChatLoomDrawnRowActions.visual(visual, item: item, owner: owner)
+           pressedVisual.hasSameTarget(as: visual) {
+            _ = ChatLoomDrawnRowActions.visual(visual, item: item, owner: host.drawnRows)
         } else if Self.tapOpensMenu {
             showRowMenu(target, local: local, event: event, root: root)
         }
@@ -1661,14 +1632,6 @@ final class ChatLoomDrawnRowNative {
         toggle.rowWidth = size.width
         if let until = checkSlides[key], until > now { toggle.enter = true }
         return ChatLoomDrawnRecord.placed(frame, toggle)
-    }
-
-    func textSelections(for target: ChatLoomDrawnRowTarget) -> [ChatLoomDrawnTextSelection] {
-        guard let root = host?.drawnRoot else { return [] }
-        return target.selectables.map { text in
-            let frame = target.rootRect(text.frame)
-            return ChatLoomDrawnTextSelection(layout: text.layout, frameInRoot: frame, root: root, changed: { [weak self] in self?.scheduleRefresh() })
-        }
     }
 }
 

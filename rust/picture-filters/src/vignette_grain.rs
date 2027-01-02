@@ -1,3 +1,6 @@
+use std::sync::LazyLock;
+
+use crate::power::Power;
 use crate::{
     BYTE_TO_F32, Ink, Rect, byte, ink_to_rgba, rgba_to_ink, swift_max_f32, swift_max_f64, swift_min_f32, swift_min_f64,
     thread_count, valid_rgba_layout,
@@ -5,6 +8,26 @@ use crate::{
 
 const CACHE_SIZE: usize = 1024;
 const CACHE_MASK: usize = CACHE_SIZE - 1;
+const LANES: usize = 8;
+const UNSURE: f32 = 0.001;
+const VIGNETTE_POWER: f32 = 1.0_f32 / (1.0_f32 - 0.62_f32);
+
+static VIGNETTE_CURVE: LazyLock<Power> = LazyLock::new(|| Power::new(VIGNETTE_POWER));
+static LOG2_BYTE: LazyLock<[f32; 256]> = LazyLock::new(|| {
+    std::array::from_fn(|i| if i == 0 { -1000.0 } else { f64::from(BYTE_TO_F32[i]).log2() as f32 })
+});
+
+#[inline(always)]
+fn exp2_near(asked: f32) -> f32 {
+    let low = if asked < 125.0 { asked } else { 125.0 };
+    let clamped = if low > -126.0 { low } else { -126.0 };
+    let shifted = clamped + 12_582_912.0;
+    let nearest = shifted.to_bits().wrapping_sub(12_582_912.0_f32.to_bits()) as i32;
+    let r = (clamped - (shifted - 12_582_912.0)) * std::f32::consts::LN_2;
+    let tail = 1.0 + r * (1.0 + r * (0.5 + r * (1.0 / 6.0 + r * (1.0 / 24.0 + r * (1.0 / 120.0 + r * (1.0 / 720.0))))));
+    let found = tail * f32::from_bits(((nearest + 127) as u32) << 23);
+    if asked <= -126.0 { 0.0 } else { found }
+}
 
 #[derive(Clone, Debug)]
 struct GrainState {
@@ -100,14 +123,30 @@ struct VignetteParams {
 
 impl VignetteParams {
     #[inline(always)]
+    fn grain_delta(&self, state: &mut GrainState, color: [f32; 3], u: f32, v: f32) -> f32 {
+        let luminance =
+            swift_min_f32(1.0, swift_max_f32(0.0, (color[0] * 0.299 + color[1] * 0.587) + color[2] * 0.114));
+        let t = swift_min_f32(1.0, luminance / 0.2);
+        let base = swift_min_f32(1.0, swift_max_f32(0.0, (1.0 - (t * t) * (3.0 - 2.0 * t)) + luminance));
+        let weight = 1.0 - ((base * base) * base) * base;
+        if weight > 0.0 {
+            let rx = u * self.cosine - v * self.sine;
+            let ry = u * self.sine + v * self.cosine;
+            let noise = state.noise(((rx + 0.5) * self.size_x) / 2.3, ((ry + 0.5) * self.size_y) / 2.3);
+            ((noise * weight) * self.grain) * 0.04
+        } else {
+            0.0
+        }
+    }
+
+    #[inline(always)]
     fn apply_uv(&self, state: &mut GrainState, mut color: [f32; 3], u: f32, v: f32) -> [f32; 3] {
         if self.vignette != 0.0 {
             let distance = ((u * u + v * v).sqrt() / self.inv_sqrt_half) * 0.7;
-            let power = 1.0_f32 / (1.0_f32 - 0.62_f32);
             let curve = if distance > 0.5 {
-                1.0 - (2.0 - 2.0 * distance).powf(power) * 0.5
+                1.0 - (2.0 - 2.0 * distance).powf(VIGNETTE_POWER) * 0.5
             } else {
-                (2.0 * distance).powf(power) * 0.5
+                (2.0 * distance).powf(VIGNETTE_POWER) * 0.5
             };
             let amount = (curve * self.vignette.abs()) * 0.645;
             let exponent = 1.0 / (1.0 - amount);
@@ -120,26 +159,115 @@ impl VignetteParams {
             }
         }
         if self.grain > 0.0 {
-            let luminance =
-                swift_min_f32(1.0, swift_max_f32(0.0, (color[0] * 0.299 + color[1] * 0.587) + color[2] * 0.114));
-            let t = swift_min_f32(1.0, luminance / 0.2);
-            let base = swift_min_f32(1.0, swift_max_f32(0.0, (1.0 - (t * t) * (3.0 - 2.0 * t)) + luminance));
-            let weight = 1.0 - ((base * base) * base) * base;
-            if weight > 0.0 {
-                let rx = u * self.cosine - v * self.sine;
-                let ry = u * self.sine + v * self.cosine;
-                let noise = state.noise(((rx + 0.5) * self.size_x) / 2.3, ((ry + 0.5) * self.size_y) / 2.3);
-                let delta = ((noise * weight) * self.grain) * 0.04;
-                color[0] += delta;
-                color[1] += delta;
-                color[2] += delta;
-            }
+            let delta = self.grain_delta(state, color, u, v);
+            color[0] += delta;
+            color[1] += delta;
+            color[2] += delta;
         }
         [
             swift_min_f32(1.0, swift_max_f32(0.0, color[0])),
             swift_min_f32(1.0, swift_max_f32(0.0, color[1])),
             swift_min_f32(1.0, swift_max_f32(0.0, color[2])),
         ]
+    }
+
+    #[inline(always)]
+    fn apply_pixel(&self, state: &mut GrainState, px: &mut [u8], u: f32, x_ok: bool, v: f32) {
+        let a = px[3];
+        if !x_ok || a == 0 {
+            px[0] = 0;
+            px[1] = 0;
+            px[2] = 0;
+            px[3] = 0;
+        } else if a == 255 {
+            let out = self.apply_uv(
+                state,
+                [BYTE_TO_F32[px[0] as usize], BYTE_TO_F32[px[1] as usize], BYTE_TO_F32[px[2] as usize]],
+                u,
+                v,
+            );
+            px[0] = byte(out[0] * 255.0);
+            px[1] = byte(out[1] * 255.0);
+            px[2] = byte(out[2] * 255.0);
+        } else {
+            let ink = rgba_to_ink(px[0], px[1], px[2], a);
+            let w = ink[3];
+            let out = self.apply_uv(state, [ink[0] / w, ink[1] / w, ink[2] / w], u, v);
+            px.copy_from_slice(&ink_to_rgba([out[0] * w, out[1] * w, out[2] * w, w]));
+        }
+    }
+
+    fn apply_vignette_block(
+        &self,
+        curve_power: &Power,
+        log2_byte: &[f32; 256],
+        state: &mut GrainState,
+        block: &mut [u8],
+        us: &[(f32, bool)],
+        v: f32,
+    ) {
+        let v_sq = v * v;
+        let vig_abs = self.vignette.abs();
+        let neg = self.vignette < 0.0;
+        let has_grain = self.grain > 0.0;
+        let (mut outer, mut bases) = ([false; LANES], [0.0_f32; LANES]);
+        for lane in 0..LANES {
+            let u = us[lane].0;
+            let distance = ((u * u + v_sq).sqrt() / self.inv_sqrt_half) * 0.7;
+            outer[lane] = distance > 0.5;
+            bases[lane] = if outer[lane] { 2.0 - 2.0 * distance } else { 2.0 * distance };
+        }
+        let halves = curve_power.raise(&bases);
+        let (mut exponents, mut scales) = ([0.0_f32; LANES], [0.0_f32; LANES]);
+        let mut unsure = [0_u32; LANES];
+        for lane in 0..LANES {
+            let curve = if outer[lane] { 1.0 - halves[lane] * 0.5 } else { halves[lane] * 0.5 };
+            let amount = (curve * vig_abs) * 0.645;
+            exponents[lane] = 1.0 / (1.0 - amount);
+            scales[lane] = 1.0 - amount * amount;
+            unsure[lane] = u32::from(!(amount >= 0.0 && amount <= 0.645));
+        }
+        let mut colors = [[0.0_f32; LANES]; 3];
+        let pixels = block.as_chunks_mut::<4>().0;
+        for ch in 0..3 {
+            let mut logs = [0.0_f32; LANES];
+            for lane in 0..LANES {
+                let raw = pixels[lane][ch] as usize;
+                logs[lane] = log2_byte[if neg { 255 - raw } else { raw }];
+            }
+            for lane in 0..LANES {
+                let shaded = exp2_near(logs[lane] * exponents[lane]) * scales[lane];
+                colors[ch][lane] = if neg { 1.0 - shaded } else { shaded };
+            }
+        }
+        if has_grain {
+            for lane in 0..LANES {
+                let delta = self.grain_delta(state, [colors[0][lane], colors[1][lane], colors[2][lane]], us[lane].0, v);
+                colors[0][lane] += delta;
+                colors[1][lane] += delta;
+                colors[2][lane] += delta;
+            }
+        }
+        let mut bytes = [[0_u8; LANES]; 3];
+        for ch in 0..3 {
+            for lane in 0..LANES {
+                let held = swift_min_f32(1.0, swift_max_f32(0.0, colors[ch][lane])) * 255.0;
+                let raised = held + 0.5;
+                let whole = raised as i32;
+                let part = raised - whole as f32;
+                unsure[lane] |= u32::from(part < UNSURE) | u32::from(part > 1.0 - UNSURE);
+                bytes[ch][lane] = whole as u8;
+            }
+        }
+        for (lane, px) in pixels.iter_mut().enumerate() {
+            if unsure[lane] == 0 {
+                px[0] = bytes[0][lane];
+                px[1] = bytes[1][lane];
+                px[2] = bytes[2][lane];
+            } else {
+                self.apply_pixel(state, px, us[lane].0, true, v);
+            }
+        }
     }
 
     #[inline(always)]
@@ -220,6 +348,8 @@ impl VignetteAndGrain {
             })
             .collect();
         let u_ref = &u_vals;
+        let curve_power_ref = (params.vignette != 0.0).then(|| &*VIGNETTE_CURVE);
+        let log2_byte_ref = (params.vignette != 0.0).then(|| &*LOG2_BYTE);
         let strip_width = if params.grain > 0.0 { 256usize } else { width };
         let threads = thread_count(width * height, height);
         let rows = &mut pixels[..height * row_bytes];
@@ -239,30 +369,27 @@ impl VignetteAndGrain {
                         row_slice.fill(0);
                         continue;
                     }
-                    for (dx, px) in row_slice.chunks_exact_mut(4).enumerate() {
-                        let (u, x_ok) = u_ref[strip + dx];
-                        let a = px[3];
-                        if !x_ok || a == 0 {
-                            px[0] = 0;
-                            px[1] = 0;
-                            px[2] = 0;
-                            px[3] = 0;
-                        } else if a == 255 {
-                            let out = params.apply_uv(
-                                &mut state,
-                                [BYTE_TO_F32[px[0] as usize], BYTE_TO_F32[px[1] as usize], BYTE_TO_F32[px[2] as usize]],
-                                u,
-                                v,
-                            );
-                            px[0] = byte(out[0] * 255.0);
-                            px[1] = byte(out[1] * 255.0);
-                            px[2] = byte(out[2] * 255.0);
-                        } else {
-                            let ink = rgba_to_ink(px[0], px[1], px[2], a);
-                            let w = ink[3];
-                            let out = params.apply_uv(&mut state, [ink[0] / w, ink[1] / w, ink[2] / w], u, v);
-                            px.copy_from_slice(&ink_to_rgba([out[0] * w, out[1] * w, out[2] * w, w]));
+                    let mut dx = 0usize;
+                    if let (Some(curve_power), Some(log2_byte)) = (curve_power_ref, log2_byte_ref) {
+                        let (blocks, _) = row_slice.as_chunks_mut::<{ LANES * 4 }>();
+                        for block in blocks {
+                            let us = &u_ref[strip + dx..strip + dx + LANES];
+                            let fast = block
+                                .chunks_exact(4)
+                                .zip(us)
+                                .fold(true, |ok, (px, &(_, x_ok))| ok & x_ok & (px[3] == 255));
+                            if fast {
+                                params.apply_vignette_block(curve_power, log2_byte, &mut state, block, us, v);
+                            } else {
+                                for (px, &(u, x_ok)) in block.chunks_exact_mut(4).zip(us) {
+                                    params.apply_pixel(&mut state, px, u, x_ok, v);
+                                }
+                            }
+                            dx += LANES;
                         }
+                    }
+                    for (px, &(u, x_ok)) in row_slice[dx * 4..].chunks_exact_mut(4).zip(&u_ref[strip + dx..strip_end]) {
+                        params.apply_pixel(&mut state, px, u, x_ok, v);
                     }
                 }
                 strip = strip_end;
@@ -281,5 +408,85 @@ impl VignetteAndGrain {
             });
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fast_vignette_rgba_matches_pixel_by_pixel_exactly() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+        let mut next_u8 = || -> u8 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 24) as u8
+        };
+        let cases = [
+            (1, 1, 4, Rect::new(0.0, 0.0, 1.0, 1.0), 1.0, 0.0),
+            (8, 3, 36, Rect::new(0.0, 0.0, 8.0, 3.0), -1.0, 0.0),
+            (17, 13, 72, Rect::new(-4.0, 7.0, 17.0, 13.0), 0.7, 0.0),
+            (33, 21, 140, Rect::new(0.0, 0.0, 33.0, 21.0), 0.73, 0.65),
+            (33, 21, 140, Rect::new(0.0, 0.0, 33.0, 21.0), -0.82, 0.45),
+            (33, 21, 140, Rect::new(0.0, 0.0, 33.0, 21.0), 0.99, 1.0),
+            (33, 21, 140, Rect::new(0.0, 0.0, 33.0, 21.0), -0.99, 1.0),
+            (25, 9, 100, Rect::new(5.0, 2.0, 14.0, 6.0), 0.9, 0.2),
+            (16, 8, 64, Rect::new(0.0, 0.0, 16.0, 8.0), 0.0, 0.8),
+        ];
+        for (width, height, row_bytes, extent, vignette, grain) in cases {
+            let mut src = vec![0_u8; height * row_bytes];
+            for row in 0..height {
+                for col in 0..width {
+                    let i = row * row_bytes + col * 4;
+                    src[i] = next_u8();
+                    src[i + 1] = next_u8();
+                    src[i + 2] = next_u8();
+                    src[i + 3] = match (row * width + col) % 11 {
+                        0 => 0,
+                        1 => 127,
+                        _ => 255,
+                    };
+                }
+            }
+            let filter = VignetteAndGrain::new(extent, vignette, grain).unwrap();
+            let mut got = src.clone();
+            assert!(filter.apply_rgba(&mut got, width, height, row_bytes));
+            let mut want = src;
+            let mut state = GrainState::new();
+            let max_y = filter.params.bounds.y + height as f64;
+            for row in 0..height {
+                let y = (max_y - row as f64) - 0.5;
+                for col in 0..width {
+                    let x = (filter.params.bounds.x + col as f64) + 0.5;
+                    let i = row * row_bytes + col * 4;
+                    let px = &mut want[i..i + 4];
+                    let out = filter.params.apply_with_state(
+                        &mut state,
+                        rgba_to_ink(px[0], px[1], px[2], px[3]),
+                        x,
+                        y,
+                    );
+                    px.copy_from_slice(&ink_to_rgba(out));
+                }
+            }
+            assert_eq!(got, want, "mismatch for {width}x{height} v={vignette} g={grain}");
+        }
+        for amount_step in 0..=645_u32 {
+            let amount = amount_step as f32 / 1000.0;
+            let exponent = 1.0 / (1.0 - amount);
+            let scale = 1.0 - amount * amount;
+            for byte_val in 0..=255_u8 {
+                let tone = BYTE_TO_F32[byte_val as usize];
+                let exact = tone.powf(exponent) * scale * 255.0;
+                let approx = exp2_near(LOG2_BYTE[byte_val as usize] * exponent) * scale * 255.0;
+                assert!(
+                    (exact - approx).abs() < UNSURE,
+                    "err={} at amount={amount} byte={byte_val}",
+                    (exact - approx).abs()
+                );
+            }
+        }
     }
 }

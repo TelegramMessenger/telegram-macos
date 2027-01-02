@@ -1,5 +1,6 @@
 import Foundation
 import PlatformServices
+import TelegramRust
 @_exported import ImageDecodeValidation
 
 public struct ImageDecodeColorSpace: Hashable {
@@ -118,10 +119,17 @@ public struct ImageDecodeOptions: Hashable {
         sourceBytes + slotBytes + (profileBytes ?? displayColorSpace?.profile.count ?? 0)
     }
 
-    public func hasValidPluginImage(hasProfile: Bool) -> Bool {
-        maxPixelSize <= ImageDecodeLimits.maximumPluginImageSide && frameIndex == 0 && !incremental &&
-            !gifSession && !webPSession && !preserveSourceColorSpace && !preserveSourceBitDepth &&
-            !hasProfile && svgSlots.isEmpty
+    public func accepts(hasProfile: Bool, pluginOnly: Bool) -> Bool {
+        let size = outputSize
+        var fields = SIMD16<Int64>(
+            Int64(maxPixelSize), Int64(frameIndex), Int64(format.rawValue), Int64(svgSlots.count),
+            Int64(pluginOnly ? 0 : slotBytes), incremental ? 1 : 0, gifSession ? 1 : 0, webPSession ? 1 : 0,
+            preserveSourceColorSpace ? 1 : 0, preserveSourceBitDepth ? 1 : 0, hasProfile ? 1 : 0,
+            Int64(bitPattern: Double(size.width).bitPattern), Int64(bitPattern: Double(size.height).bitPattern),
+            Int64(bitPattern: scale.bitPattern), Int64(bitPattern: (stickerSide ?? 512).bitPattern), pluginOnly ? 1 : 0
+        )
+        var valid: UInt8 = 0
+        return telegram_image_wire_decode_reply(3, &fields, 128, &valid, 1) == TELEGRAM_RUST_DONE && valid != 0
     }
 }
 
@@ -171,7 +179,7 @@ struct ImageDecodeLayout {
               ImageDecodeLimits.validSource(width: reply.width, height: reply.height), ImageDecodeLimits.validFrameCount(reply.count),
               (1 ... 8).contains(reply.orientation), expectsPixels.map({ $0 == hasPixels }) ?? true,
               reply.type.map({ $0.utf8.count <= 256 }) ?? true, !options.preserveSourceColorSpace || profile == nil,
-              reply.properties.count <= 128, var properties = ImageDecodeLimits.filteredProperties(reply.properties) else { return nil }
+              var properties = ImageDecodeLimits.filteredProperties(reply.properties) else { return nil }
         if properties["PixelWidth"] != nil { properties["PixelWidth"] = reply.width }
         if properties["PixelHeight"] != nil { properties["PixelHeight"] = reply.height }
         if properties["Orientation"] != nil { properties["Orientation"] = reply.orientation }
@@ -216,10 +224,11 @@ extension ImageDecodeLimits {
     }
 
     public static func thumbnailMaximum(width: Int, height: Int, requested: Int, bytesPerPixel: Int = 4) -> Int? {
-        guard bytesPerPixel == 4 || bytesPerPixel == 8, validSource(width: width, height: height), requested > 0, requested <= maximumSide else { return nil }
+        var input = SIMD8<Int64>(Int64(width), Int64(height), Int64(requested), Int64(bytesPerPixel), Int64(maximumCarriedBytes), 0, 0, 0)
+        var side: Int64 = 0
+        guard telegram_image_wire_decode_reply(3, &input, 40, &side, 8) == TELEGRAM_RUST_DONE else { return nil }
         let larger = max(width, height)
-        let areaScale = min(1, sqrt(Double(maximumCarriedBytes / bytesPerPixel) / Double(width * height)))
-        var maximum = max(1, min(requested, Int(Double(larger) * areaScale)))
+        var maximum = Int(side)
         while true {
             let outputWidth = max(1, (width * maximum + larger - 1) / larger)
             let outputHeight = max(1, (height * maximum + larger - 1) / larger)
@@ -246,55 +255,42 @@ extension ImageDecodeLimits {
                 return .some(string)
             }
             if let dictionary = value as? NSDictionary {
-                guard dictionary.count <= 128, let fields = dictionary as? [String: Any], let filtered = filter(fields, depth: depth + 1) else { return nil }
+                guard dictionary.count <= 128, let fields = dictionary as? [String: Any], let filtered = filter(fields, depth: depth + 1, skipping: false) else { return nil }
                 return .some(filtered)
             }
             return .some(nil)
         }
-        func filter(_ properties: [String: Any], depth: Int) -> [String: Any]? {
-            guard depth < maximumPropertyDepth, properties.count <= 128 else { return nil }
-            var result: [String: Any] = [:]
-            for (key, value) in properties {
-                let keyBytes = key.utf8.count
-                nodes -= 1
-                bytes -= keyBytes
-                guard nodes >= 0, bytes >= 0, keyBytes <= 256 else { return nil }
-                if let array = value as? NSArray {
-                    guard array.count <= 256 else { return nil }
-                    nodes -= array.count
-                    guard nodes >= 0 else { return nil }
-                    var values: [Any] = []
-                    for element in array {
-                        guard let filtered = filterItem(element, depth: depth), let item = filtered else { return nil }
-                        values.append(item)
-                    }
-                    result[key] = values
-                } else {
-                    guard let filtered = filterItem(value, depth: depth) else { return nil }
-                    if let item = filtered { result[key] = item }
-                }
-                guard nodes >= 0, bytes >= 0 else { return nil }
+        func filterField(_ key: String, _ value: Any, depth: Int) -> Any?? {
+            let keyBytes = key.utf8.count
+            nodes -= 1
+            bytes -= keyBytes
+            guard nodes >= 0, bytes >= 0, keyBytes <= 256 else { return nil }
+            guard let array = value as? NSArray else { return filterItem(value, depth: depth) }
+            guard array.count <= 256 else { return nil }
+            nodes -= array.count
+            guard nodes >= 0 else { return nil }
+            var values: [Any] = []
+            for element in array {
+                guard let filtered = filterItem(element, depth: depth), let item = filtered else { return nil }
+                values.append(item)
             }
-            return result
+            return .some(values)
         }
-        if skippingInvalidProperties {
-            if let filtered = filter(properties, depth: depth) { return filtered }
-            nodes = maximumPropertyNodes
-            bytes = 256 * 1024
+        func filter(_ properties: [String: Any], depth: Int, skipping: Bool) -> [String: Any]? {
             guard depth < maximumPropertyDepth, properties.count <= 128 else { return nil }
             var result: [String: Any] = [:]
             for (key, value) in properties {
-                let previousNodes = nodes
-                let previousBytes = bytes
-                if let filtered = filter([key: value], depth: depth) {
-                    result[key] = filtered[key]
+                let previous = (nodes, bytes)
+                if let filtered = filterField(key, value, depth: depth), nodes >= 0, bytes >= 0 {
+                    result[key] = filtered
+                } else if skipping {
+                    (nodes, bytes) = previous
                 } else {
-                    nodes = previousNodes
-                    bytes = previousBytes
+                    return nil
                 }
             }
             return result
         }
-        return filter(properties, depth: depth)
+        return filter(properties, depth: depth, skipping: skippingInvalidProperties)
     }
 }

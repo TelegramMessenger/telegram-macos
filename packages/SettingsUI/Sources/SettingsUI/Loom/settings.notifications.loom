@@ -21,6 +21,12 @@ state previousReactionAudience = "contacts" from store.watch("previousAudience",
 state focus = ""
 
 on appeared() { if focus != "" { ui.reveal(focus) } }
+on change(name) {
+    if name == "prefs" && prefs.loaded && (prefs.reactionMessages ?? "nobody") != "nobody" && prefs.reactionMessages != previousReactionAudience {
+        previousReactionAudience = prefs.reactionMessages
+        store.set("previousAudience", previousReactionAudience)
+    }
+}
 state resetExceptions = nil
 on resetConfirmed() {
     let requested = resetExceptions

@@ -94,10 +94,10 @@ final class DesktopCaptureSession {
         return lists.flatMap { ($0.screens + $0.windows).first { Self.id($0) == id } }.map(DesktopCaptureSelection.desktop)
     }
 
-    private func capture(_ element: any LoomMediaSlot) -> (id: String, tile: Bool)? {
+    private func capture(_ element: LoomMediaSlot) -> (id: String, tile: Bool)? {
         let name = element.image, preview = "desktopCapturer:preview:", tile = "desktopCapture:"
         if name.hasPrefix(preview) { return (String(name.dropFirst(preview.count)), false) }
-        guard element.isMedia, name.hasPrefix(tile) else { return nil }
+        guard element.kind == .media, name.hasPrefix(tile) else { return nil }
         return (String(name.dropFirst(tile.count)), true)
     }
 
@@ -114,7 +114,7 @@ final class DesktopCaptureSession {
     var layers: LoomHostedLayerFactory {
         { [weak self] element in
             guard let self else { return nil }
-            if element.style.image.hasPrefix(DesktopCapturerMicrophoneLayer.prefix) { return microphone }
+            if element.image.hasPrefix(DesktopCapturerMicrophoneLayer.prefix) { return microphone }
             guard let (id, tile) = capture(element), let camera = cameras.first(where: { Self.id($0) == id }) else { return nil }
             return DesktopCaptureCameraLayer(cameraID: camera.device.uniqueID, fills: tile, visibility: visibility.get(), startDelay: tile ? 0.07 : 0)
         }

@@ -5,31 +5,19 @@ import XCTest
 import RichTextEditorCore
 
 @available(macOS 12, *)
-private final class ResizableMediaView: TestHostView, RichTextMediaBlockResizing {
+private final class ResizableMediaView: TestHostView {
     let content = TestHostView()
     var widths: [CGFloat] = []
     var maximumHeights: [CGFloat] = []
     var resizedWhileAttached: [Bool] = []
     var acceptsResize = true
-    private var sizeForWidth: (CGFloat) -> NSSize = { _ in .zero }
+    var sizeForWidth: (CGFloat) -> NSSize = { _ in .zero }
 
     convenience init(width: CGFloat, sizeForWidth: @escaping (CGFloat) -> NSSize) {
         self.init(frame: CGRect(origin: .zero, size: sizeForWidth(width)))
         self.sizeForWidth = sizeForWidth
         content.frame = bounds
         addSubview(content)
-    }
-
-    func resizeMediaBlock(toWidth width: CGFloat, maxHeight: CGFloat) -> Bool {
-        widths.append(width)
-        maximumHeights.append(maxHeight)
-        resizedWhileAttached.append(superview != nil)
-        guard acceptsResize else { return false }
-        var size = sizeForWidth(width)
-        size.height = min(size.height, maxHeight)
-        setFrameSize(size)
-        content.frame = bounds
-        return true
     }
 }
 
@@ -38,7 +26,19 @@ final class CanvasSingleMediaResizeTests: AppKitTestCase {
     private func canvas(kind: RichTextEditorViews.MediaKind = .image, spoiler: Bool = false,
                         provider: @escaping (String, String, Bool, CGFloat) -> TestHostView?) -> DocumentCanvasSession {
         let c = DocumentCanvasSession()
-        c.mediaBlockViewProvider = hostedBlocks(provider)
+        c.mediaBlockViewProvider = provider
+        c.mediaBlockViewResize = { view, width, height in
+            guard let media = view as? ResizableMediaView else { return false }
+            media.widths.append(width)
+            media.maximumHeights.append(height)
+            media.resizedWhileAttached.append(media.superview != nil)
+            guard media.acceptsResize else { return false }
+            var size = media.sizeForWidth(width)
+            size.height = min(size.height, height)
+            media.setFrameSize(size)
+            media.content.frame = media.bounds
+            return true
+        }
         c.setModelBlocks([
             .media(MediaBlock(id: BlockID("media"), kind: kind, mediaID: "asset", caption: [TextRun(text: "caption")], spoiler: spoiler)),
             .core(para("after", "following text")),
@@ -106,8 +106,8 @@ final class CanvasSingleMediaResizeTests: AppKitTestCase {
         XCTAssertGreaterThan(box.textOrigin.y, view.frame.maxY)
 
         relayout(c, width: 800)
-        XCTAssertEqual(view.frame.height, CanvasMetrics.maxMediaHeight, accuracy: 0.01)
-        XCTAssertEqual(view.maximumHeights, [CanvasMetrics.maxMediaHeight, CanvasMetrics.maxMediaHeight])
+        XCTAssertEqual(view.frame.height, 320, accuracy: 0.01)
+        XCTAssertEqual(view.maximumHeights, [320, 320])
         let frameAt800 = c.boxes[1].frame
         for _ in 0..<4 { relayout(c, width: 800) }
         XCTAssertEqual(c.boxes[1].frame, frameAt800)
@@ -155,7 +155,7 @@ final class CanvasSingleMediaResizeTests: AppKitTestCase {
         let cl = canvas { _, _, _, w in TestHostView(frame: CGRect(x: 0, y: 0, width: w, height: 80)) }
         let orig = try XCTUnwrap(cl.mediaBlockViews["media"])
         var removed: [TestHostView] = []
-        cl.mediaBlockViewWillRemove = { removed.append($0.view.appKitView!) }
+        cl.mediaBlockViewWillRemove = { removed.append($0.appKitView!) }
         relayout(cl, width: 300)
         XCTAssertEqual(removed.count, 1); XCTAssertTrue(removed.first === orig.view && orig.view.appKitView?.superview == nil)
         XCTAssertNotNil(cl.mediaSelectionSurface?.selectionFrame("single:media"))
@@ -187,7 +187,7 @@ final class CanvasSingleMediaResizeTests: AppKitTestCase {
             return ResizableMediaView(width: w) { NSSize(width: $0, height: 80) }
         }
         var removed: [TestHostView] = [], attached: [Bool] = []
-        c.mediaBlockViewWillRemove = { removed.append($0.view.appKitView!); attached.append($0.view.appKitView?.superview != nil) }
+        c.mediaBlockViewWillRemove = { removed.append($0.appKitView!); attached.append($0.appKitView?.superview != nil) }
         let v0 = try XCTUnwrap(c.mediaBlockViews["media"])
         relayout(c, width: 300); relayout(c, width: 640)
 

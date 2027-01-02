@@ -47,3 +47,14 @@ fn png_cut_inside_the_pixels_is_still_a_picture() {
     let data = png(&[], &[]);
     assert!(FileHeader::parse(&data[..data.len() - 20]).is_some());
 }
+
+#[test]
+fn png_exif_with_the_jpeg_marker_in_front_keeps_its_rotation() {
+    let prefixed = [&b"Exif\0\0"[..], &exif(6)].concat();
+    let data = png(&[chunk(b"eXIf", &prefixed)], &[]);
+    let header = FileHeader::parse(&data).unwrap();
+    assert_eq!(header.orientation, 6);
+    assert_eq!(&data[header.exif_blocks()[0]..][..4], b"Exif");
+    let data = png(&[chunk(b"eXIf", b"Exif\0\0")], &[]);
+    assert_eq!(FileHeader::parse(&data).unwrap().orientation, 1);
+}

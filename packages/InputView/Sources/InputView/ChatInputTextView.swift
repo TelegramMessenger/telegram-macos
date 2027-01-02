@@ -379,7 +379,7 @@ public final class ChatInputTextView: PlatformTextEditorHost {
         guard let placeholder else { return }
         let view = placeholder.view
         let wasVisible = placeholder.isVisible
-        placeholder.setContent(hasPlaceholder: placeholderString != nil, textLength: customTextStorage.length,
+        placeholder.setContent(hasPlaceholder: placeholderString?.string.isEmpty == false, textLength: customTextStorage.length,
                                animated: animated, rightToLeft: rightToLeftInterface, immediate: alignsCaretToText)
         if placeholder.isVisible, let placeholderString {
             if view.superview == nil {
@@ -730,7 +730,7 @@ extension ChatInputTextView {
     private func validateEmojies() {
 
         let textStorage = self.customTextStorage
-        var rects: [(CGRect, TextInputTextCustomEmojiAttribute)] = []
+        var rects: [(CGRect, TextInputTextCustomEmojiAttribute, String)] = []
 
         var pending: (emoji: TextInputTextCustomEmojiAttribute, range: NSRange, hidden: Bool)?
         func appendPendingEmoji() {
@@ -738,7 +738,7 @@ extension ChatInputTextView {
             var boundingRect = layout.rect(of: range)
             boundingRect.origin.x += self.textView.textContainerOrigin.x
             boundingRect.origin.y += self.textView.textContainerOrigin.y
-            rects.append((boundingRect, emoji))
+            rects.append((boundingRect, emoji, (textStorage.string as NSString).substring(with: range)))
         }
 
         textStorage.enumerateAttribute(TextInputAttributes.customEmoji, in: NSRange(location: 0, length: textStorage.length), options: .longestEffectiveRangeNotRequired) { value, range, _ in

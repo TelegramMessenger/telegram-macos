@@ -32,11 +32,9 @@ extension AutoplayMediaPreferences {
 }
 
 public func updateAutoplayMediaSettingsInteractively(engine: TelegramEngine, _ f: @escaping (AutoplayMediaPreferences) -> AutoplayMediaPreferences) -> Signal<Void, NoError> {
-    return engine.preferences.update(id: ApplicationSpecificPreferencesKeys.autoplayMedia) { EnginePreferencesEntry(f($0?.get(AutoplayMediaPreferences.self) ?? .defaultSettings)) }
-    |> map { _ -> Void in } |> then(.single(()))
+    return engine.updateSetting(ApplicationSpecificPreferencesKeys.autoplayMedia, default: .defaultSettings, f)
 }
 
 public func autoplayMediaSettings(engine: TelegramEngine) -> Signal<AutoplayMediaPreferences, NoError> {
-    return engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: ApplicationSpecificPreferencesKeys.autoplayMedia))
-    |> map { $0?.get(AutoplayMediaPreferences.self) ?? AutoplayMediaPreferences.defaultSettings }
+    return engine.observeSetting(ApplicationSpecificPreferencesKeys.autoplayMedia, default: AutoplayMediaPreferences.defaultSettings)
 }

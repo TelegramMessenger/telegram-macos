@@ -23,10 +23,10 @@ public final class MediaDecodeStream {
     private let token: UUID
     private let replyQueue: DispatchQueue
     private let explicitReplyQueue: DispatchQueue?
-    private let audioBuffer: MediaDecodeAudioReadBuffer<MediaDecodeAudioFrame, MediaTime>?
+    private let audioBuffer: MediaDecodeAudioReadBuffer?
     let readAhead: MediaDecodeBufferedReader<MediaDecodeOutput, MediaTime>?
 
-    init(client: MediaDecodeClient, token: UUID, info: MediaDecodeInfo, replyQueue: DispatchQueue? = nil, audioBuffer: MediaDecodeAudioReadBuffer<MediaDecodeAudioFrame, MediaTime>? = nil, prefetchVideo: Bool = false) {
+    init(client: MediaDecodeClient, token: UUID, info: MediaDecodeInfo, replyQueue: DispatchQueue? = nil, audioBuffer: MediaDecodeAudioReadBuffer? = nil, prefetchVideo: Bool = false) {
         self.client = client; self.token = token; self.info = info
         self.explicitReplyQueue = replyQueue; self.audioBuffer = audioBuffer
         self.replyQueue = replyQueue ?? DispatchQueue(label: "org.telegram.MediaDecode.stream-replies", qos: .userInteractive, autoreleaseFrequency: .workItem)
@@ -220,7 +220,7 @@ public final class MediaDecodeClient {
     private var waitingPictures: [Entry] = []
     private var fingerprintsBeingAttributed = Set<String>()
     private let admissions = MediaDecodeStreamBudget(maximum: MediaDecodeLimits.maximumStreams, reservedForAudio: MediaDecodeLimits.audioReservedStreams)
-    private let metadataCache = MediaDecodeMetadataCache()
+    private let metadataCache = MemoryCache<String, MediaDecodeMetadata>(maximumCount: 32)
     private var metadataWaiters: [String: [(Result<MediaDecodeMetadata, MediaDecodeError>) -> Void]] = [:]
     private var isMakingRoom = false
     private var roomsMade = 0
@@ -882,16 +882,16 @@ public final class MediaDecodeClient {
         let fileExtension = URL(fileURLWithPath: path).pathExtension.lowercased()
         guard fileExtension.utf8.count <= 16 else { return completion(.failure(.rejected)) }
         queue.async {
-            let cached = self.metadataCache.lookup(path)
-            if let value = cached.value { return completion(.success(value)) }
-            let waiting = "\(cached.key ?? UUID().uuidString)|\(fileExtension)"
+            let key = MediaDecodeMetadata.cacheKey(path)
+            if let key, let value = self.metadataCache.value(forKey: key) { return completion(.success(value)) }
+            let waiting = "\(key ?? UUID().uuidString)|\(fileExtension)"
             guard self.metadataWaiters[waiting] == nil else { return self.metadataWaiters[waiting, default: []].append(completion) }
             self.metadataWaiters[waiting] = [completion]
             self.probe(.metadata(fileExtension: fileExtension), path: path) { result in
                 let metadata = result.flatMap { reply in
                     MediaDecodeMetadata(values: reply.values, title: reply.title, performer: reply.performer).map { .success($0) } ?? .failure(MediaDecodeError.invalidReply)
                 }
-                if let key = cached.key, case let .success(value) = metadata { self.metadataCache.store(value, key: key) }
+                if let key, case let .success(value) = metadata { self.metadataCache.insert(value, forKey: key) }
                 for waiter in self.metadataWaiters.removeValue(forKey: waiting) ?? [] { waiter(metadata) }
             }
         }

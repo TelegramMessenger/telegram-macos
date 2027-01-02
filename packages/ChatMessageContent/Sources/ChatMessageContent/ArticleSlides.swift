@@ -21,7 +21,7 @@ public final class ArticleSlides {
     public init?(frame: CGRect) {
         guard let document = Self.document else { return nil }
         page = LoomApplicationPage(id: "chat.article.slides", document: document, context: articleEnvironment.context, initialState: ["w": .int(Int(frame.width)), "h": .int(Int(frame.height))],
-                                   frame: frame, media: { [weak self] element, _ in self?.slide(element.style.image) }, trust: .app)
+                                   frame: frame, media: { [weak self] element, _ in self?.slide(element.image) }, trust: .app)
         guard page.platformView != nil else { return nil }
         (view.backgroundToken, view.acceptsFocus) = ("clear", false)
         view.horizontalScrollClaim = { [weak page] _ in page?.value(of: "canPage")?.isTruthy == true }
@@ -50,11 +50,12 @@ public final class ArticleSlides {
         var previous = slides
         slides.removeAll()
         medias = next.filter { media in
-            guard let (parent, parameters) = config(EngineMedia(media.media), size, media.index, false) else { return false }
+            let value = EngineMedia(media.media)
+            guard let (parent, parameters) = config(value, size, media.index, false) else { return false }
             let slide = previous.removeValue(forKey: media.index) ?? ChatMessageContentHooks.makeMediaView(CGRect(origin: .zero, size: size)).map {
                 Slide($0.view, $0, followsAncestorMotion: true, clean: { $0.clear() })
             }
-            slide?.content.update(with: EngineMedia(media.media), size: size, context: context, parent: parent, parameters: parameters,
+            slide?.content.update(with: value, size: size, context: context, parent: parent, parameters: parameters,
                                   spoiler: parameters.forceSpoiler, payAmount: nil, squareCorners: cornerRadius <= 0, isFile: false)
             slide?.content.view.setFrameSize(size)
             slides[media.index] = slide

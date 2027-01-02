@@ -669,3 +669,378 @@ fn inline_and_hidden_neighbours_stay_on_their_line() {
         assert_eq!(String::from_utf8(html.text).unwrap(), text, "{input}");
     }
 }
+
+#[test]
+fn word_clipboard_keeps_bullets_numbers_and_levels_of_list_paragraphs() {
+    let data = "<html><body><!--StartFragment-->\
+<p class=MsoListParagraphCxSpFirst style='text-indent:-18.0pt;mso-list:l0 level1 lfo1'><![if !supportLists]><span style='font-family:Symbol;mso-fareast-font-family:Symbol;mso-bidi-font-family:Symbol'><span style='mso-list:Ignore'>·<span style='font:7.0pt \"Times New Roman\"'>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; </span></span></span><![endif]>Apples<o:p></o:p></p>\
+<p class=MsoListParagraphCxSpMiddle style='margin-left:72.0pt;text-indent:-18.0pt;mso-list:l0 level2 lfo1'><!--[if !supportLists]--><span style='font-family:\"Courier New\"'><span style='mso-list:Ignore'>o<span style='font:7.0pt \"Times New Roman\"'>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; </span></span></span><!--[endif]-->Green <b>pears</b><o:p></o:p></p>\
+<p class=MsoListParagraphCxSpLast style='margin-left:108.0pt;mso-list:l0 level3 lfo1'><!--[if !supportLists]--><span style='font-family:Wingdings'><span style='mso-list:Ignore'>§<span style='font:7.0pt \"Times New Roman\"'>&nbsp;&nbsp; </span></span></span><!--[endif]-->Square<o:p></o:p></p>\
+<p class=MsoListParagraphCxSpFirst style='text-indent:-18.0pt;mso-list:l1 level1 lfo2'><!--[if !supportLists]--><span><span style='mso-list:Ignore'>1.<span style='font:7.0pt \"Times New Roman\"'>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; </span></span></span><!--[endif]-->One<o:p></o:p></p>\
+<p class=MsoListParagraphCxSpLast style='text-indent:-18.0pt;mso-list:l1 level1 lfo2'><!--[if !supportLists]--><span><span style='mso-list:Ignore'>2.<span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; </span></span></span><!--[endif]-->Two<o:p></o:p></p>\
+<!--EndFragment--></body></html>";
+    for sanitized in [false, true] {
+        let result = html::read(data.as_bytes(), sanitized, |_| false).unwrap();
+        assert_eq!(result.text, "• Apples\n  ◦ Green pears\n    ▪ Square\n1. One\n2. Two\n".as_bytes());
+    }
+}
+
+#[test]
+fn word_clipboard_turns_wingdings_bullets_into_symbols_and_keeps_long_labels_as_text() {
+    let data = "<p class=MsoListParagraph style='mso-list:l0 level1 lfo1'><![if !supportLists]><span style='font-family:Wingdings'><span style='mso-list:Ignore'>Ø</span></span><![endif]>Arrow</p>\
+<p class=MsoListParagraph style='mso-list:l0 level1 lfo1'><![if !supportLists]><span><span style='mso-list:Ignore'>(a)<span>&nbsp;&nbsp;</span></span></span><![endif]>Clause</p>\
+<p class=MsoNormal><span style='mso-list:Ignore'>This sentence is not a list label at all</span> tail</p>";
+    for sanitized in [false, true] {
+        let result = html::read(data.as_bytes(), sanitized, |_| false).unwrap();
+        assert_eq!(result.text, "➢ Arrow\n(a) Clause\nThis sentence is not a list label at all tail\n".as_bytes());
+    }
+}
+
+#[test]
+fn word_checklists_keep_open_checked_and_crossed_boxes() {
+    let mut data = String::new();
+    for (marker, task) in [("&#xF0FE;", "Paid"), ("\u{f0a8}", "Due"), ("\u{f0fd}", "Marked"), ("\u{f0fe}", "Sent")] {
+        data.push_str(&format!(
+            "<p class=MsoListParagraph style='mso-list:l0 level1 lfo1'><span style='font-family:Wingdings'><span style='mso-list:Ignore'>{marker}<span>&nbsp;</span></span></span>{task}</p>"
+        ));
+    }
+    data.push_str("<p>Text: þ \u{f0fe}</p>");
+    for sanitized in [false, true] {
+        let value = html::read(data.as_bytes(), sanitized, |_| false).unwrap();
+        assert_eq!(value.text, "☑ Paid\n☐ Due\n☒ Marked\n☑ Sent\nText: þ \u{f0fe}\n".as_bytes());
+    }
+}
+
+#[test]
+fn word_tab_spans_become_tab_characters() {
+    let data = "<p class=MsoNormal><span lang=RU>Привет</span><span style='mso-tab-count:1'>            </span>Tab\
+<span style='mso-tab-count:2'>&nbsp;</span>two</p>\
+<p class=MsoNormal>a<span style='mso-tab-count:1'>b</span>c</p>";
+    for sanitized in [false, true] {
+        let result = html::read(data.as_bytes(), sanitized, |_| false).unwrap();
+        assert_eq!(result.text, "Привет\tTab\t\ttwo\nabc\n".as_bytes());
+    }
+}
+
+#[test]
+fn lists_numbered_with_the_digits_of_another_script_keep_those_digits() {
+    for (name, first, tenth) in [
+        ("arabic-indic", "١", "١٠"),
+        ("persian", "۱", "۱۰"),
+        ("devanagari", "१", "१०"),
+        ("bengali", "১", "১০"),
+        ("gurmukhi", "੧", "੧੦"),
+        ("gujarati", "૧", "૧૦"),
+        ("oriya", "୧", "୧୦"),
+        ("tamil", "௧", "௧௦"),
+        ("telugu", "౧", "౧౦"),
+        ("kannada", "೧", "೧೦"),
+        ("malayalam", "൧", "൧൦"),
+        ("thai", "๑", "๑๐"),
+        ("lao", "໑", "໑໐"),
+        ("tibetan", "༡", "༡༠"),
+        ("myanmar", "၁", "၁၀"),
+        ("khmer", "១", "១០"),
+        ("mongolian", "᠑", "᠑᠐"),
+    ] {
+        let data = format!(
+            "<ol style=\"list-style-type:{name}\"><li>A<li>B<li>C<li>D<li>E<li>F<li>G<li>H<li>I<li>J</ol>"
+        );
+        for sanitized in [false, true] {
+            let result = html::read(data.as_bytes(), sanitized, |_| false).unwrap();
+            let text = String::from_utf8(result.text).unwrap();
+            assert!(text.starts_with(&format!("{first}. A\n")), "{name}: {text}");
+            assert!(text.ends_with(&format!("{tenth}. J\n")), "{name}: {text}");
+        }
+    }
+}
+
+#[test]
+fn pasted_white_space_follows_nested_styles_and_pre_line_endings() {
+    for (source, expected) in [
+        ("<meta charset='utf-8'><div style=\"color: #ccc;white-space: pre;\"><div>func a() {</div><div><span>    return</span><span>  1</span></div><br><div>}</div></div>", "func a() {\n    return  1\n\n}\n"),
+        ("<p style=\"white-space: PRE-WRAP\">a  b\n\tc</p>", "a  b\n\tc\n"),
+        ("<p style=\"white-space: pre-line\">a\nb</p>", "a\nb\n"),
+        ("<span style=\"white-space-collapse: preserve;\">a  b</span>", "a  b"),
+        ("<div style=\"white-space: pre\">a  <b>b  </b><i style=\"white-space: normal\">c  d</i>  e</div>", "a  b  c d  e\n"),
+        ("<div style=\"white-space: pre\"><p style=\"white-space: nowrap\">a  b</p><p>c  d</p></div>e  f", "a b\nc  d\ne f"),
+        ("<pre style=\"white-space: normal\">a  b\nc</pre>", "a b c\n"),
+        ("<p style=\"white-space: pre; white-space: wrong\">a  b</p>", "a  b\n"),
+        ("<p style=\"white-space: normal; white-space: pre !important; white-space: normal\">a  b</p>", "a  b\n"),
+        ("x <span style=\"white-space: pre\"> a </span> y", "x  a  y"),
+        ("a <span style=\"white-space: pre\">\nb </span>", "a\nb"),
+        ("<pre>\r\na\r\n\rb</pre>", "a\n\nb\n"),
+        ("<div style=\"white-space: pre\"><div>a</div>\n<div>b</div>\n\n<div>c</div></div>", "a\nb\n\nc\n"),
+        ("a<pre>\n</pre>b", "a\n\nb"),
+        ("<pre>&#10;a</pre>", "a\n"),
+        ("<pre>&#10;\na</pre>", "\na\n"),
+        ("<pre><br>a</pre>", "\na\n"),
+        ("<pre>a ", "a "),
+        ("<div>x<span style=\"white-space: pre\">a  ", "xa  "),
+        ("<span style=\"white-space: pre\">a </span>", "a"),
+        ("<p style=\"white-space:/*;*/pre\">a  b</p>", "a  b\n"),
+        ("<table style=\"white-space: pre\">\n<tr>\n<td>a  b</td>\n<td>c</td>\n</tr>\n</table>", "a  b\tc\n"),
+    ] {
+        let html = html::read(source.as_bytes(), true, |_| false).unwrap();
+        assert_eq!(html.text, expected.as_bytes(), "{source:?}");
+    }
+}
+
+#[test]
+fn pasted_indentation_is_collapsed_outside_preformatted_text() {
+    for (source, expected) in [
+        ("<div>\n  one\n</div>\n<div>\n  two\n</div>\n", "one\ntwo\n"),
+        ("one<br>\ntwo<br />\r\n\tthree", "one\ntwo\nthree"),
+        ("<table>\n <tr>\n  <td> a </td>\n  <td> b </td>\n </tr>\n</table>", "a\tb\n"),
+        ("<p>one <b> two </b> three</p>", "one two three\n"),
+        ("<p>one</p><p>&nbsp;two</p>", "one\n\u{a0}two\n"),
+        ("<pre>  one\n  two</pre> three", "  one\n  two\nthree"),
+    ] {
+        let html = html::read(source.as_bytes(), true, |_| false).unwrap();
+        assert_eq!(html.text, expected.as_bytes(), "{source:?}");
+    }
+}
+
+#[test]
+fn pasted_breaks_distinguish_blank_lines_from_clipboard_markers() {
+    for (source, expected) in [
+        ("one<br>two<br><br/>three", "one\ntwo\n\nthree"),
+        ("<div>one</div><div><br></div><div>two</div>", "one\n\ntwo\n"),
+        ("<br><p>one<br></p>\n<p>two</p>", "one\ntwo\n"),
+        ("<!--StartFragment--><p>one</p><p>two</p><!--EndFragment--><br class=\"Apple-interchange-newline\">", "one\ntwo\n"),
+        ("<div>one</div><div><br></div><br class=\"Apple-interchange-newline\">", "one\n\n"),
+        ("<span>one</span><br class=\"Apple-interchange-newline\">", "one\n"),
+        ("<p>one</p><br class=\"other\">", "one\n\n"),
+    ] {
+        let html = html::read(source.as_bytes(), true, |_| false).unwrap();
+        assert_eq!(html.text, expected.as_bytes(), "{source:?}");
+    }
+}
+
+#[test]
+fn hidden_markup_obeys_display_and_implicit_closing_tags() {
+    for (source, expected) in [
+        ("a<div style=\"display:none\">s<p style=\"display:block\">s</p></div>b", "ab"),
+        ("a <span hidden>s<br>s &amp; s</span> b", "a b"),
+        ("<div>x<span style=\"DISPLAY: None !important\">s</div>y", "x\ny"),
+        ("<div style=\"display:none\"><p>s</div>b", "b"),
+        ("a<br hidden>b<hr style=\"display:none\">c", "abc"),
+        ("<p>a<p hidden>s<p>b</p>", "a\nb\n"),
+        ("<table><tr><td>a<td style=\"display:none\">s<td>b</table>", "a\tb\n"),
+        ("<div hidden style=\"display:block\">a</div><p hidden=\"until-found\">b</p>", "a\nb\n"),
+        ("<p data-hidden aria-hidden=\"true\" title=\"hidden\">a</p><p style=\"display:none;display:block\">b</p>", "a\nb\n"),
+        ("a<p hidden><b>s<p>b</p>c", "a\nb\nc"),
+        ("<a hidden><b>s<a>b</a>c", "bc"),
+        ("<div hidden><p><b>s<p>s</div>c", "c"),
+        ("a<span style=\"display:none;display:invalid\">s</span>b", "ab"),
+        ("a<span hidden style=\"display:invalid\">s</span>b", "ab"),
+        ("a<span style=\"display:/**/none\">s</span>b", "ab"),
+        ("a<span style=\"/*;*/display:none/* ! */\">s</span>b", "ab"),
+        ("a<span style=\"/*/ display:block; */display:none\">s</span>b", "ab"),
+        ("a<span style=\"background:url(/*x);display:none\">s</span>b", "ab"),
+        ("a<span style=\"font-family:'/*';display:none\">s</span>b", "ab"),
+        ("a<span style=\"color:red/*;display:none\">b</span>", "ab"),
+        ("a<span style='font-family:\"a;display:none;b\"'>x</span>b", "axb"),
+        ("a<span style='font-family:\"a\\\";display:none;b\"'>x</span>b", "axb"),
+        ("a<span style='background:url(a;display:none;b)'>x</span>b", "axb"),
+        ("a<span style='background:url(\"a);display:none;b\")'>x</span>b", "axb"),
+        ("a<span style='color:{;display:none;}'>x</span>b", "axb"),
+        ("a<span style='display:none;background:url(a;display:block;b)'>s</span>b", "ab"),
+        ("a<span style='content:\"/*\";display:none'>s</span>b", "ab"),
+        ("a<span style='display:n\\6fne'>s</span>b", "ab"),
+        ("a<span style='display:none;display:table-bogus'>s</span>b", "ab"),
+        ("a<span style='display:none;display:flex grid'>s</span>b", "ab"),
+        ("a<span style='display:none;display:inline block'>s</span>b", "ab"),
+        ("a<span style='display:none;display:inline flex'>x</span>b", "axb"),
+        ("a<span style='display:none;display:inline-table'>x</span>b", "axb"),
+        ("<table><tr><td>a<td hidden><b>s<tr><td>b</table>c", "a\nb\nc"),
+        ("<table><tr hidden><td>s<td>s<tr><td>b</table>c", "b\nc"),
+        ("<table hidden><tr><td>s</table>c", "c"),
+        ("<p><b hidden><b hidden><b hidden><b hidden>s</p></b></b></b>b", "b"),
+        ("<p style=white-space:pre hidden>s<p>a  b", "a b"),
+        ("<table><tr style=white-space:pre><td hidden>s<td>a  b<tr><td>c  d</table>e  f", "a  b\nc d\ne f"),
+    ] {
+        let html = html::read(source.as_bytes(), true, |_| false).unwrap();
+        assert_eq!(html.text, expected.as_bytes(), "{source:?}");
+    }
+}
+
+#[test]
+fn attribute_quotes_inside_unquoted_values_are_literal() {
+    for (source, expected) in [
+        ("<p title=it's>a</p><p>b</p>", "a\nb\n"),
+        ("<p title=5\">a</p><p x'y \"z>b</p>", "a\nb\n"),
+        ("<p title = \"a>b\">a</p><p title='\">'>b</p>", "a\nb\n"),
+        ("<br title=it's>a</p x=it's>b", "a\nb"),
+    ] {
+        let html = html::read(source.as_bytes(), true, |_| false).unwrap();
+        assert_eq!(html.text, expected.as_bytes(), "{source:?}");
+    }
+}
+
+#[test]
+fn office_fragments_ignore_declarations_and_keep_body_text() {
+    for (source, expected) in [
+        ("<html xmlns:o=\"urn:schemas-microsoft-com:office:office\"><head><!--[if gte mso 9]><xml></xml><![endif]--></head><body><!--StartFragment--><p class=MsoListParagraph><![if !supportLists]><span>1.</span><![endif]>First<o:p></o:p></p><p>Second</p><!--EndFragment--></body></html>", "1.First\nSecond\n"),
+        ("<?xml:namespace prefix = o ns = \"urn:schemas-microsoft-com:office:office\" /><p>Kept</p>", "Kept\n"),
+        ("one<!-- open <p>two", "one"),
+        ("1 <2 <- <3 </", "1 <2 <- <3 </"),
+    ] {
+        let html = html::read(source.as_bytes(), true, |_| false).unwrap();
+        assert_eq!(html.text, expected.as_bytes(), "{source:?}");
+    }
+}
+
+#[test]
+fn comments_and_broken_declarations_do_not_swallow_the_next_word() {
+    for comment in ["<!-->", "<!--->", "<!---->", "<!-- a > b -->", "<!-- a --!>", "<!-- a ---->", "<!>", "</>", "</ p>", "<!DOCTYPE html>", "<![CDATA[a]]>"] {
+        let body = format!("one{comment}two");
+        let head = format!("<head>{comment}<title>T</title></head>two");
+        assert_eq!(html::read(body.as_bytes(), true, |_| false).unwrap().text, b"onetwo", "{comment}");
+        assert_eq!(html::read(head.as_bytes(), true, |_| false).unwrap().text, b"two", "{comment}");
+    }
+}
+
+#[test]
+fn head_content_stays_hidden_even_with_a_missing_end_tag() {
+    for hidden in ["<script>if (a<b) { /* don't */ }</script>", "<script>var s = \"<div>x</div>\";</script>", "<script>var s = \"</head>\";</script>", "<style>/* a<b don't */</style>",
+                   "<title>a<b don't</title>", "<template><p>x</p></template>", "<noscript><p>x</p></noscript>", "<SCRIPT>\"<body>\"</SCRIPT ><meta charset=utf-8><style>p > a {}</style>"] {
+        let closed = format!("<html><head>{hidden}</head><body><p>Hello</p></body></html>");
+        let open = format!("<html><head>{hidden}<body>Hello");
+        assert_eq!(html::read(closed.as_bytes(), true, |_| false).unwrap().text, b"Hello\n", "{hidden}");
+        assert_eq!(html::read(open.as_bytes(), true, |_| false).unwrap().text, b"Hello", "{hidden}");
+    }
+    assert!(html::read(b"<head><script>a</head><body>Hello", true, |_| false).unwrap().text.is_empty());
+    assert_eq!(html::read(b"<html><head><title>T</title><body>Hello", true, |_| false).unwrap().text, b"Hello");
+}
+
+#[test]
+fn paragraph_references_decode_invalid_scalars_and_legacy_numbers() {
+    for (source, expected) in [
+        ("&laquo;Привет&raquo;&nbsp;&mdash; caf&eacute;&hellip; 5&nbsp;&euro; &rarr; &hearts;", "«Привет»\u{a0}— café… 5\u{a0}€ → ♥"),
+        ("&#8212;&#x2014;&#X1f600;", "——😀"),
+        ("&#147;Word&#148; &#150; it&#146;s&#133; &#x80;", "“Word” – it’s… €"),
+        ("&#0; &#xD800; &#1114112; &#99999999999999999999;", "\u{fffd} \u{fffd} \u{fffd} \u{fffd}"),
+        ("&copy 2026, Q&ampA, &#8364 5, &lt;b&gt;", "© 2026, Q&A, € 5, <b>"),
+        ("R&D &unknown; &ltimes; &mdash &Mdash; &#; &#x; &#xyz; &", "R&D &unknown; ⋉ &mdash &Mdash; &#; &#x; &#xyz; &"),
+    ] {
+        let html = html::read(format!("<p>{source}</p>").as_bytes(), true, |_| false).unwrap();
+        assert_eq!(html.text, format!("{expected}\n").as_bytes(), "{source:?}");
+    }
+}
+
+#[test]
+fn large_styled_fragments_keep_their_text() {
+    let deep = "<div style=\"white-space:pre\">".repeat(60) + &" \n".repeat(30_000) + "a";
+    let styled = "<b style=\"font:italic 12px a;white-space:pre\">a </b>".repeat(3_900);
+    assert_eq!(html::read(deep.as_bytes(), true, |_| false).unwrap().text.len(), 60_001);
+    assert_eq!(html::read(styled.as_bytes(), true, |_| false).unwrap().text.len(), 7_799);
+    let hidden = format!("<div hidden>{}</div>b", "a \n&amp;".repeat(100_000));
+    let attributes = format!("<a {}>b", "x='".repeat(200_000));
+    for source in [hidden, attributes] {
+        assert_eq!(html::read(source.as_bytes(), true, |_| false).unwrap().text, b"b");
+    }
+}
+
+#[test]
+fn unclosed_formatting_does_not_exhaust_the_nesting_limit() {
+    for fragment in [
+        "<div><b>x</div>",
+        "<p><b>x</p>",
+        "<p><font color=red>x",
+        "<li><i><u>x</li>",
+        "<table><tr><td><b>x</table>",
+    ] {
+        let html = html::read(fragment.repeat(200).as_bytes(), true, |_| false).unwrap();
+        assert_eq!(html.text.iter().filter(|&&c| c == b'x').count(), 200, "{fragment}");
+    }
+    let weights: String = (1..=200).map(|n| format!("<p><font style=\"font-weight:{n}\">x</p>")).collect();
+    let font = format!("<b style='font:{}'>", "normal ".repeat(1_000)).repeat(8);
+    let long = format!("<p>{font}x{}", "<p>x".repeat(3_900));
+    for (source, count) in [(weights, 200), (long, 3_901)] {
+        let html = html::read(source.as_bytes(), true, |_| false).unwrap();
+        assert_eq!(html.text.iter().filter(|&&c| c == b'x').count(), count);
+    }
+}
+
+#[test]
+fn optional_list_end_tags_do_not_exhaust_the_nesting_limit() {
+    let source: String = (1..=65).map(|n| format!("<li>item{n}")).collect();
+    let text = String::from_utf8(html::read(source.as_bytes(), true, |_| false).unwrap().text).unwrap();
+    assert!(text.contains("item1"));
+    assert!(text.contains("item65"));
+}
+
+#[test]
+fn inline_font_and_decoration_rules_respect_resets_and_precedence() {
+    use style::{BOLD, ITALIC, STRIKETHROUGH, UNDERLINE};
+    let cases: &[(&str, &[(&str, u8)])] = &[
+        (
+            "<b>a<span style=\"font-weight: Normal!important\">b</span>c</b>",
+            &[("a", BOLD), ("b", 0), ("c", BOLD)],
+        ),
+        (
+            "<span style='FONT-WEIGHT:BOLD'>a</span><span style=font-weight:599>b</span><span style=font-weight:600>c</span>",
+            &[("a", BOLD), ("b", 0), ("c", BOLD)],
+        ),
+        (
+            "<i style=\"font-style:normal\">a</i><p style=\"margin: 0; font-style: oblique\">b</p><p style=\"font-style: inherit\">c</p>",
+            &[("a", 0), ("b", ITALIC), ("c", 0)],
+        ),
+        (
+            "<u>a<s style=\"text-decoration:none\">b</s></u><u style=\"text-decoration-line: none\">c</u>",
+            &[("ab", UNDERLINE), ("c", 0)],
+        ),
+        (
+            "<s>a<span style=\"text-decoration: underline\">b</span></s><span style=\"text-decoration: underline line-through red\">c</span>",
+            &[("a", STRIKETHROUGH), ("b", UNDERLINE | STRIKETHROUGH), ("c", UNDERLINE | STRIKETHROUGH)],
+        ),
+        (
+            "<b style=\"mso-bidi-font-weight:normal;font-weight\">a</b><b style=\"font-weight:heavy\">b</b>",
+            &[("a", BOLD), ("b", BOLD)],
+        ),
+        (
+            "<p style=\"font: bold 12px Arial\">a</p><p style=\"font: italic 600 12px/1.5 'Segoe UI',sans-serif\">b</p><p style=\"font: 500 small serif\">c</p>",
+            &[("a", BOLD), ("b", BOLD | ITALIC), ("c", 0)],
+        ),
+        (
+            "<b>a<i style=\"font: 12px / 2 Arial\">b</i><i style=\"font: inherit\">c</i></b>",
+            &[("a", BOLD), ("b", 0), ("c", BOLD)],
+        ),
+        (
+            "<b style=\"font: 12px\">a</b><b style=\"font: bold bold 12px Arial\">b</b><b style=\"font: 12 Arial\">c</b>",
+            &[("a", BOLD), ("b", BOLD), ("c", BOLD)],
+        ),
+        (
+            "<p style=\"font-weight: bold; font: 12px Arial\">a</p><p style=\"font: 12px Arial; font-weight: bold\">b</p>",
+            &[("a", 0), ("b", BOLD)],
+        ),
+        (
+            "<p style=\"font: bold 12px Arial !important; font-weight: normal\">a</p>",
+            &[("a", BOLD)],
+        ),
+    ];
+    for &(source, expected) in cases {
+        let html = html::read(source.as_bytes(), true, |_| false).unwrap();
+        let text = std::str::from_utf8(&html.text).unwrap();
+        assert!(text.is_ascii());
+        let mut runs = Vec::new();
+        for run in html.runs {
+            let part = text[run.location as usize..(run.location + run.length) as usize].trim();
+            if !part.is_empty() {
+                runs.push((part, run.style));
+            }
+        }
+        assert_eq!(runs, expected, "{source}");
+    }
+}
+
+#[test]
+fn stray_closing_tags_do_not_end_bold_text() {
+    for source in ["<b>one</p> two</b>", "<b>one</hr>two</b>", "<b>one</wbr>two</b>"] {
+        let html = html::read(source.as_bytes(), true, |_| false).unwrap();
+        let text = String::from_utf8(html.text).unwrap();
+        assert!(text.contains("one") && text.contains("two"), "{source}");
+        assert!(html.runs.iter().all(|run| run.style & style::BOLD != 0), "{source}");
+    }
+}

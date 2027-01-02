@@ -122,10 +122,10 @@ public final class BubbleColors {
     public let activityForeground: PlatformColor
     public let waveformBackground: PlatformColor
     public let waveformForeground: PlatformColor
-    public let monospacedPre: PlatformColor
-    public let monospacedCode: PlatformColor
     public let bubbleBackground: PlatformColor
     public let pollOptionBorder: PlatformColor
+    private let preInk: PlatformColor
+    private let codeInk: PlatformColor
     private let opaqueBackground: PlatformColor
     private let isBubbled: Bool
 
@@ -141,13 +141,16 @@ public final class BubbleColors {
         activityForeground = variant.pick(p.fileActivityForegroundBubble_incoming, p.fileActivityForegroundBubble_outgoing, p.fileActivityForeground)
         waveformBackground = variant.pick(p.waveformBackgroundBubble_incoming, p.waveformBackgroundBubble_outgoing, p.waveformBackground)
         waveformForeground = variant.pick(p.waveformForegroundBubble_incoming, p.waveformForegroundBubble_outgoing, p.waveformForeground)
-        monospacedPre = variant.pick(p.textBubble_incoming, p.textBubble_outgoing, p.monospacedPre)
-        monospacedCode = variant.pick(p.textBubble_incoming, p.textBubble_outgoing, p.monospacedCode)
+        preInk = variant.pick(p.monospacedPreBubble_incoming, p.monospacedPreBubble_outgoing, p.monospacedPre)
+        codeInk = variant.pick(p.monospacedCodeBubble_incoming, p.monospacedCodeBubble_outgoing, p.monospacedCode)
         bubbleBackground = variant.pick(p.bubbleBackground_incoming, p.blendedOutgoingColors, .clear)
         pollOptionBorder = grayText.withAlphaComponent(0.2)
         isBubbled = variant != .plain
         opaqueBackground = isBubbled ? bubbleBackground : p.chatBackground
     }
+
+    public var monospacedPre: PlatformColor { isBubbled && !MessageBubbleStyle.current.colorsCode ? text : preInk }
+    public var monospacedCode: PlatformColor { isBubbled && !MessageBubbleStyle.current.colorsCode ? text : codeInk }
 
     public var strokeLinks: Bool { link == text || isBubbled && MessageBubbleStyle.current.underlinesLinks }
 

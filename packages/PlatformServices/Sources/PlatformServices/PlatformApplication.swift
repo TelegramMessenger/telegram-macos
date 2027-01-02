@@ -167,45 +167,34 @@ public enum PlatformScrollPhase: Equatable, Sendable {
     case none, mayBegin, began, active, ended, cancelled
 }
 
-public enum PlatformEventKind: Hashable {
-    case mouseDown, mouseDragged, mouseUp, rightMouseDown, rightMouseDragged, rightMouseUp, otherMouseDown, otherMouseDragged, otherMouseUp
-    case mouseMoved, mouseEntered, mouseExited, pressure, scroll, swipe, magnify, rotate, keyDown, keyUp, modifiersChanged, other
+public enum PlatformEventKind: UInt, Hashable {
+    case other = 0
+    case mouseDown = 1
+    case mouseUp = 2
+    case rightMouseDown = 3
+    case rightMouseUp = 4
+    case mouseMoved = 5
+    case mouseDragged = 6
+    case rightMouseDragged = 7
+    case mouseEntered = 8
+    case mouseExited = 9
+    case keyDown = 10
+    case keyUp = 11
+    case modifiersChanged = 12
+    case rotate = 18
+    case scroll = 22
+    case otherMouseDown = 25
+    case otherMouseUp = 26
+    case otherMouseDragged = 27
+    case magnify = 30
+    case swipe = 31
+    case pressure = 34
+
+    public static let clicksAndKeys: [PlatformEventKind] = [.mouseUp, .rightMouseUp, .otherMouseUp, .keyDown]
 
     public var mask: UInt64 {
-        switch self {
-        case .mouseDown: return 1 << 1
-        case .mouseUp: return 1 << 2
-        case .rightMouseDown: return 1 << 3
-        case .rightMouseUp: return 1 << 4
-        case .mouseMoved: return 1 << 5
-        case .mouseDragged: return 1 << 6
-        case .rightMouseDragged: return 1 << 7
-        case .mouseEntered: return 1 << 8
-        case .mouseExited: return 1 << 9
-        case .keyDown: return 1 << 10
-        case .keyUp: return 1 << 11
-        case .modifiersChanged: return 1 << 12
-        case .rotate: return 1 << 18
-        case .scroll: return 1 << 22
-        case .otherMouseDown: return 1 << 25
-        case .otherMouseUp: return 1 << 26
-        case .otherMouseDragged: return 1 << 27
-        case .magnify: return 1 << 30
-        case .swipe: return 1 << 31
-        case .pressure: return 1 << 34
-        case .other: return 0
-        }
+        self == .other ? 0 : 1 << rawValue
     }
-}
-
-public protocol PlatformWidgetSurface: PlatformHost {
-    func acceptsWidgetInput(_ event: PlatformInputEvent) -> Bool
-    func resignWidgetFocus()
-    func onWidgetWindowChange(_ leave: (() -> Void)?)
-    func routeWidgetPointer(_ event: PlatformInputEvent) -> Bool
-    func capturesWidgetGesture(_ event: PlatformInputEvent) -> Bool
-    func deliverWidgetGesture(_ event: PlatformInputEvent)
-    func routeWidgetKey(_ event: PlatformInputEvent, down: Bool)
 }
 
 public protocol PlatformInputEvent: AnyObject {
@@ -213,6 +202,7 @@ public protocol PlatformInputEvent: AnyObject {
     var timestamp: TimeInterval { get }
     var hostWindow: PlatformWindow? { get }
     var clickCount: Int { get }
+    var buttonNumber: Int { get }
     var stage: Int { get }
     var isARepeat: Bool { get }
     var characters: String? { get }
@@ -237,6 +227,17 @@ public protocol PlatformInputEvent: AnyObject {
 public extension PlatformInputEvent {
     func removingModifiers(_ removed: PlatformModifierFlags) -> PlatformInputEvent? { modifiers.isDisjoint(with: removed) ? self : nil }
     var isFromHardware: Bool { false }
+    var buttonNumber: Int { 0 }
+
+    var keyOrMouseShortcut: PlatformShortcutEvent? {
+        switch kind {
+        case .keyDown: return keyPress.map { .keyDown($0, isRepeat: isARepeat) }
+        case .keyUp: return keyPress.map { .keyUp($0) }
+        case .otherMouseDown where buttonNumber > 1: return .mouseDown(buttonNumber)
+        case .otherMouseUp where buttonNumber > 1: return .mouseUp(buttonNumber)
+        default: return nil
+        }
+    }
 
     func isReturn(withCommand: Bool) -> Bool {
         guard keyPress == 0x24 || keyPress == 0x4C else { return false }
@@ -276,18 +277,14 @@ public extension PlatformInput {
     func latinCharacter(forKeyCode keyCode: UInt16) -> String? { nil }
     var hasMonitoringPermission: Bool { false }
     func requestMonitoringPermission() {}
-}
 
-public extension PlatformInput {
     var typingLanguages: [String] { keyboardLanguages }
     var interactionIdleTime: TimeInterval { idleTime }
     var hardwareClickOrKeyIdleTime: TimeInterval { .infinity }
     var keyboardLocale: String {
         keyboardLanguage.map { language in SystemLanguage.formats.regionCode.map { language + "-" + $0 } ?? language } ?? "Unknown"
     }
-}
 
-public extension PlatformInput {
     func monitorLocal(_ kinds: Set<PlatformEventKind>, handler: @escaping (PlatformInputEvent) -> PlatformInputEvent?) -> PlatformObservation? {
         monitorLocal(mask: kinds.reduce(0) { $0 | $1.mask }, handler: handler)
     }

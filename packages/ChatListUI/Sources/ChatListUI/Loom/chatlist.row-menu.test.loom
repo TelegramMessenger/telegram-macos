@@ -1,3 +1,35 @@
+test "search only offers mute for another peer with an existing chat" {
+    expect(rowMenu(["kind": "searchPeer", "own": true, "hasChatIndex": true, "folders": []]) == [])
+    expect(rowMenu(["kind": "searchPeer", "own": false, "hasChatIndex": false, "folders": []]) == [profileItem(["user": false])])
+    expect(rowMenu(["kind": "searchPeer", "own": false, "hasChatIndex": true, "muted": true, "folders": []]) == [profileItem(["user": false]), muteToggle(true)])
+}
+
+test "Saved Messages in Popular offers only the available read action" {
+    expect(rowMenu(["kind": "read", "readable": false]) == [])
+    expect(rowMenu(["kind": "read", "readable": true, "unread": true]) == [
+        ["title": "Mark As Read", "icon": "menu_read", "id": ["read"]]
+    ])
+    expect(rowMenu(["kind": "read", "readable": true, "unread": false]) == [
+        ["title": "Mark As Unread", "icon": "menu_unread", "id": ["unread"]]
+    ])
+    expect(removeItems(["remove": "popular"])[0].id == ["remove"])
+    expect(removeItems(["remove": "recent"])[0].id == ["remove"])
+}
+
+test "AI chat menu keeps profile first and hide last, with read only for unread chats" {
+    expect(rowMenu(["kind": "aiChat", "pinned": true, "unread": 3]) == [
+        ["title": "Profile", "icon": "menu_open_profile", "id": ["profile"]],
+        ["title": "Unpin", "icon": "menu_unpin", "id": ["pin"]],
+        ["title": "Mark As Read", "icon": "menu_read", "id": ["read"]],
+        ["title": "Hide from Chat List", "icon": "menu_hide", "id": ["hide"]]
+    ])
+    expect(rowMenu(["kind": "aiChat", "pinned": false, "unread": 0]) == [
+        ["title": "Profile", "icon": "menu_open_profile", "id": ["profile"]],
+        ["title": "Pin", "icon": "menu_pin", "id": ["pin"]],
+        ["title": "Hide from Chat List", "icon": "menu_hide", "id": ["hide"]]
+    ])
+}
+
 test "Folder menu applies custom emoji at UTF-16 offsets and keeps the frame source" {
     expect(foldersItem([["title": "😀 x", "id": 24, "entities": [["type": "customEmoji", "offset": 3, "length": 1, "fileId": "123"]]]])[0].items[0].spans[1].emoji == "123")
     expect(foldersItem([["title": "😀 x", "id": 24, "entities": [["type": "customEmoji", "offset": 3, "length": 1, "fileId": "frames:a:still:rate=30:tint"]]]])[0].items[0].spans[1].emoji == "frames:a:still:rate=30:tint")
@@ -42,6 +74,12 @@ test "topics, Saved Messages chats and ordinary chats are still pinned" {
     expect(count(where(rowMenu(["kind": "topic", "manageTopics": true]), "title", "Pin")) == 1)
     expect(count(where(rowMenu(["kind": "savedPeer", "direct": true]), "title", "Pin")) == 0)
     expect(count(where(rowMenu(["kind": "savedPeer", "direct": false]), "title", "Pin")) == 1)
+}
+
+test "the sound submenu keeps an extension when it is the only visible part of the name" {
+    expect(soundItems("cloud:7", [["id": "cloud:7", "name": "  .mp3", "voice": false]])[3].title == "  .mp3")
+    expect(soundItems("cloud:7", [["id": "cloud:7", "name": "  .mp3", "voice": false]])[3].checked)
+    expect(soundItems("default", [["id": "cloud:7", "name": "  Bell.mp3", "voice": false]])[3].title == "  Bell")
 }
 
 test "a muted chat is unmuted with one click, a chat with sound offers for how long" {

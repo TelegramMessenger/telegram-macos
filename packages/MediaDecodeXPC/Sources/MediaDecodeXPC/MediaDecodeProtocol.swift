@@ -14,8 +14,6 @@ extension MediaDecodeInfo {
 
 extension MediaTime {
     var sampleTime: PlatformSampleTime { PlatformSampleTime(value: value, timescale: isNumeric ? timescale : 0) }
-
-    init(_ time: PlatformSampleTime) { self.init(value: time.value, timescale: time.timescale) }
 }
 
 extension MediaDecodeTimestamp {
@@ -106,22 +104,6 @@ public struct MediaDecodeAudioFrame {
     public init(data: Data, sampleCount: Int, sampleRate: Int, channels: Int, pts: MediaTime, duration: MediaTime) {
         self.data = data; self.sampleCount = sampleCount; self.sampleRate = sampleRate; self.channels = channels
         self.pts = pts; self.duration = duration
-    }
-}
-
-extension MediaDecodeAudioBatch {
-    public static func decode(_ data: Data, count: Int, sampleRate: Int, channels: Int) -> [MediaDecodeAudioFrame]? {
-        decode(data, count: count, sampleRate: sampleRate, channels: channels) { packet in
-            MediaDecodeAudioFrame(data: packet.data, sampleCount: packet.sampleCount, sampleRate: sampleRate, channels: channels,
-                                  pts: MediaTime(value: packet.ptsValue, timescale: packet.ptsTimescale),
-                                  duration: MediaTime(value: Int64(packet.sampleCount), timescale: Int32(sampleRate)))
-        }
-    }
-}
-
-extension MediaDecodeAudioReadBuffer where Frame == MediaDecodeAudioFrame, Position == MediaTime {
-    convenience init() {
-        self.init(position: .zero) { $0.pts + $0.duration }
     }
 }
 

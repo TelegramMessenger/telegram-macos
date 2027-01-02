@@ -10,20 +10,11 @@ enum L {
         static func messageApp(_ p1: String) -> String { Localization.translate(key: "AuthSessions.MessageApp", hash: 0x51a60cb73bb060c9, [p1]) }
     }
 
-    enum bot {
-        static func invitationServiceTextInvitedUser(_ p1: String) -> String { Localization.translate(key: "Bot.InvitationServiceText.InvitedUser", hash: 0x3b191d2f626d0bb2, [p1]) }
-        static func invitationServiceTextInvitedYou(_ p1: String) -> String { Localization.translate(key: "Bot.InvitationServiceText.InvitedYou", hash: 0x409c34c5e168a767, [p1]) }
-        static var invitationServiceTextUserInvited: String { Localization.translate(key: "Bot.InvitationServiceText.UserInvited", hash: 0xac514c33d7a6a663) }
-        static var invitationServiceTextYouInvited: String { Localization.translate(key: "Bot.InvitationServiceText.YouInvited", hash: 0x98a499dbb531518e) }
-    }
-
     enum channelBoost {
         static func boosterStars(_ p1: Int) -> String { Localization.translate(key: "ChannelBoost.Booster.Stars_other", pluralHashes: .init(zeroHolder: 0x1f76ad3c27f4d3c7, zero: 0x5bacacdcea31e908, one: 0x156161de77eeca02, two: 0x171c2acccf3d9fce, few: 0x22455ba8ea91c63e, many: 0x1943f1f77ad87daf, other: 0x739ada7dbaed526b), [p1]) }
     }
 
     enum chat {
-        static func autoremoveTimerSetUserGlobal(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Chat.AutoremoveTimerSetUserGlobal", hash: 0xfbf60ac17b0f4263, [p1, p2]) }
-        static func autoremoveTimerSetUserGlobalYou(_ p1: String) -> String { Localization.translate(key: "Chat.AutoremoveTimerSetUserGlobalYou", hash: 0x791d58c1a61589d4, [p1]) }
         static var listContact: String { Localization.translate(key: "Chat.List.Contact", hash: 0x45b3bc682d95d5c9) }
         static var listGIF: String { Localization.translate(key: "Chat.List.GIF", hash: 0x9dc0a6b38d860c86) }
         static var listInstantVideo: String { Localization.translate(key: "Chat.List.InstantVideo", hash: 0xf156125e7b5e5ce2) }
@@ -36,8 +27,6 @@ enum L {
         static var messageUnsupported: String { Localization.translate(key: "Chat.Message.Unsupported", hash: 0x6a42bb1b0aee7593) }
         static func serviceBotPermissionAllowed(_ p1: String) -> String { Localization.translate(key: "Chat.Service.BotPermissionAllowed", hash: 0x57b41871c5ff6503, [p1]) }
         static var serviceBotWriteAllowed: String { Localization.translate(key: "Chat.Service.BotWriteAllowed", hash: 0x94fb95cd67cfd91f) }
-        static var serviceChannelDisabledTimer: String { Localization.translate(key: "Chat.Service.Channel.DisabledTimer", hash: 0x70bd162f9bde2bb5) }
-        static func serviceChannelSetTimer(_ p1: String) -> String { Localization.translate(key: "Chat.Service.Channel.SetTimer", hash: 0xb2f25f04bc1b1f36, [p1]) }
         static var serviceGiftLink: String { Localization.translate(key: "Chat.Service.GiftLink", hash: 0xe24ea42fdd57cc13) }
         static var serviceGiftLinkSent: String { Localization.translate(key: "Chat.Service.GiftLink.Sent", hash: 0xe498191a97bdfd2d) }
         static func serviceGiveawayStarted(_ p1: String) -> String { Localization.translate(key: "Chat.Service.GiveawayStarted", hash: 0xc2f6baa3b4d7c8f7, [p1]) }
@@ -47,9 +36,7 @@ enum L {
         static func serviceGramTransferReceived(_ p1: String) -> String { Localization.translate(key: "Chat.Service.GramTransferReceived", hash: 0xd08e67a2ba94ae34, [p1]) }
         static func serviceGramTransferUnknown(_ p1: String) -> String { Localization.translate(key: "Chat.Service.GramTransferUnknown", hash: 0x9b684f615cbcc32f, [p1]) }
         static func serviceGramTransferYou(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Chat.Service.GramTransferYou", hash: 0xe32e5c185363417e, [p1, p2]) }
-        static var serviceGroupDisabledTimer: String { Localization.translate(key: "Chat.Service.Group.DisabledTimer", hash: 0x7f10dab9589f624a) }
         static var serviceGroupMigratedToSupergroup: String { Localization.translate(key: "Chat.Service.Group.MigratedToSupergroup", hash: 0x374208a53d657c71) }
-        static func serviceGroupSetTimer(_ p1: String) -> String { Localization.translate(key: "Chat.Service.Group.SetTimer", hash: 0x6850f93320c0f90c, [p1]) }
         static func serviceGroupTookScreenshot(_ p1: String) -> String { Localization.translate(key: "Chat.Service.Group.TookScreenshot", hash: 0x289dc83b4a595448, [p1]) }
         static func serviceGroupTopicCreated(_ p1: String) -> String { Localization.translate(key: "Chat.Service.Group.TopicCreated", hash: 0xb6f40334cdfe61ac, [p1]) }
         static func serviceGroupTopicCreatedIcon(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Chat.Service.Group.TopicCreated.Icon", hash: 0x5fc6fe6831375c27, [p1, p2]) }
@@ -71,18 +58,11 @@ enum L {
         static func serviceItemBoughtViaProvider(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Chat.ServiceItem.BoughtViaProvider", hash: 0x2a7821d73c08e120, [p1, p2]) }
         static var serviceOfferExpired: String { Localization.translate(key: "Chat.Service.Offer.Expired", hash: 0x6d8c58b96f2832da) }
         static var serviceOfferRejected: String { Localization.translate(key: "Chat.Service.Offer.Rejected", hash: 0x11ae05746bbeb64e) }
-        static func servicePeerRequested(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Chat.Service.PeerRequested", hash: 0x628476de2bfdbf94, [p1, p2]) }
-        static func servicePeerRequestedMultiple(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Chat.Service.PeerRequested.Multiple", hash: 0x162bde17ed6ed61b, [p1, p2]) }
         static var servicePinnedMessage: String { Localization.translate(key: "Chat.Service.PinnedMessage", hash: 0xfd2fd78bfe47abe0) }
         static func servicePremiumGiftSent(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Chat.Service.PremiumGift.Sent", hash: 0x9d11ff34e7c563c9, [p1, p2]) }
         static func servicePremiumGiftSentYou(_ p1: String) -> String { Localization.translate(key: "Chat.Service.PremiumGift.SentYou", hash: 0x0ef27e1b398e6910, [p1]) }
         static var servicePremiumUnknown: String { Localization.translate(key: "Chat.Service.Premium.Unknown", hash: 0xb3df64a10802f4cf) }
         static func serviceRefundedBack(_ p1: String, _ p2: String, _ p3: Int) -> String { Localization.translate(key: "Chat.Service.RefundedBack_other", pluralHashes: .init(zeroHolder: 0xc1493e10ef170625, zero: 0xf80df85344d70c24, one: 0xe34631bf95b0ef6a, two: 0x6462e251d190b439, few: 0x0a7efb7d2b6f3392, many: 0x87da06e5273949a3, other: 0x51dceed4d767b858), [p1, p2, p3]) }
-        static func serviceSecretChatDisabledTimer1(_ p1: String) -> String { Localization.translate(key: "Chat.Service.SecretChat.DisabledTimer1", hash: 0xd172322d07ce22b0, [p1]) }
-        static var serviceSecretChatDisabledTimerSelf1: String { Localization.translate(key: "Chat.Service.SecretChat.DisabledTimer.Self1", hash: 0x5e293aa145be8114) }
-        static func serviceSecretChatSetTimer1(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Chat.Service.SecretChat.SetTimer1", hash: 0xdd6bea236f77656d, [p1, p2]) }
-        static func serviceSecretChatSetTimerSelf1(_ p1: String) -> String { Localization.translate(key: "Chat.Service.SecretChat.SetTimer.Self1", hash: 0x7a071d8755f3898e, [p1]) }
-        static func serviceSecureIdAccessGranted(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Chat.Service.SecureId.AccessGranted", hash: 0x4af1612bdb2f7cd7, [p1, p2]) }
         static var serviceStoryExpiredMentionTextIncoming: String { Localization.translate(key: "Chat.Service.StoryExpiredMentionTextIncoming", hash: 0xed3bdef5ada6026b) }
         static func serviceStoryExpiredMentionTextOutgoing(_ p1: String) -> String { Localization.translate(key: "Chat.Service.StoryExpiredMentionTextOutgoing", hash: 0xe99918de78bc2faf, [p1]) }
         static func serviceStoryMentioned(_ p1: String) -> String { Localization.translate(key: "Chat.Service.StoryMentioned", hash: 0x574e059af17808fd, [p1]) }
@@ -184,8 +164,6 @@ enum L {
         static func boostTimes(_ p1: Int, _ p2: String) -> String { Localization.translate(key: "Notification.Boost.Times_other", pluralHashes: .init(zeroHolder: 0x02340ed82dd850cf, zero: 0x10fcc94bae9b764b, one: 0x45321fdf609aefbb, two: 0x0eb69cef888d51e0, few: 0xc96231ff296bb0a3, many: 0x7c735a1bc5dbd042, other: 0x78a1cb7b75151a7c), [p1, p2]) }
         static var groupCallIncoming: String { Localization.translate(key: "Notification.GroupCall.Incoming", hash: 0x45aded7c17ad0c5b) }
         static var groupCallOutgoing: String { Localization.translate(key: "Notification.GroupCall.Outgoing", hash: 0x60a17c7fa10afaf3) }
-        static func noPaidMessagesTokenUsed(_ p1: String) -> String { Localization.translate(key: "Notification.NoPaidMessagesTokenUsed", hash: 0x7fe26fab4af6388b, [p1]) }
-        static func noPaidMessagesTokenUsedYou(_ p1: String) -> String { Localization.translate(key: "Notification.NoPaidMessagesTokenUsedYou", hash: 0x79fef602c5c8e413, [p1]) }
         static func paidMessagePriceChanged(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Notification.PaidMessagePriceChanged", hash: 0x0bf749873f180eee, [p1, p2]) }
         static func paidMessagePriceChangedYou(_ p1: String) -> String { Localization.translate(key: "Notification.PaidMessagePriceChangedYou", hash: 0x6cb87b2e3eedc343, [p1]) }
         static func paidMessageRefund(_ p1: String, _ p2: String) -> String { Localization.translate(key: "Notification.PaidMessageRefund", hash: 0x95632110d90812ad, [p1, p2]) }
@@ -198,22 +176,6 @@ enum L {
 
     enum peer {
         static var deletedUser: String { Localization.translate(key: "Peer.DeletedUser", hash: 0x156478dca6a4dab2) }
-    }
-
-    enum secureId {
-        static var requestPermissionBankStatement: String { Localization.translate(key: "SecureId.Request.Permission.BankStatement", hash: 0x3d0f9b0fa56dd3c0) }
-        static var requestPermissionDriversLicense: String { Localization.translate(key: "SecureId.Request.Permission.DriversLicense", hash: 0x2a1dadc9f5abc581) }
-        static var requestPermissionEmail: String { Localization.translate(key: "SecureId.Request.Permission.Email", hash: 0x09f39b690a8b1720) }
-        static var requestPermissionIDCard: String { Localization.translate(key: "SecureId.Request.Permission.IDCard", hash: 0xf6c02a534489fe4c) }
-        static var requestPermissionInternalPassport: String { Localization.translate(key: "SecureId.Request.Permission.InternalPassport", hash: 0x23353c3ff1b49554) }
-        static var requestPermissionPassport: String { Localization.translate(key: "SecureId.Request.Permission.Passport", hash: 0xae1e44f2a006980c) }
-        static var requestPermissionPassportRegistration: String { Localization.translate(key: "SecureId.Request.Permission.PassportRegistration", hash: 0xc93f8173ed28b936) }
-        static var requestPermissionPersonalDetails: String { Localization.translate(key: "SecureId.Request.Permission.PersonalDetails", hash: 0x837c51e4c04b0e6e) }
-        static var requestPermissionPhone: String { Localization.translate(key: "SecureId.Request.Permission.Phone", hash: 0x5b342612539cf1b0) }
-        static var requestPermissionResidentialAddress: String { Localization.translate(key: "SecureId.Request.Permission.ResidentialAddress", hash: 0x10952dbc66245899) }
-        static var requestPermissionTemporaryRegistration: String { Localization.translate(key: "SecureId.Request.Permission.TemporaryRegistration", hash: 0x14556db0c5943586) }
-        static var requestPermissionTenancyAgreement: String { Localization.translate(key: "SecureId.Request.Permission.TenancyAgreement", hash: 0x498bebbb02589c60) }
-        static var requestPermissionUtilityBill: String { Localization.translate(key: "SecureId.Request.Permission.UtilityBill", hash: 0xfe99b24699c068f5) }
     }
 
     enum serviceMessage {

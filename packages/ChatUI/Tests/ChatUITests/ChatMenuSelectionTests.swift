@@ -90,7 +90,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     private func withSelectableHistory(_ context: MediaModeTestContext, _ interaction: ChatInteraction, _ frame: CGRect, _ items: [HostedRowItem],
-                                       _ body: (TestWindow, ChatLoomHistoryModel, ChatLoomHistoryListHost, LoomView) throws -> Void) throws {
+                                       _ body: (TestWindow, ChatLoomHistoryModel, ChatLoomHistoryListHost, any LoomPageView) throws -> Void) throws {
         let window = UITestBootstrap.pointerWindow(size: frame.size)
         context.playbackWindow = window
         let presenter = LoomAppMenuHooks.customPresenter
@@ -176,9 +176,7 @@ extension ChatHistoryMediaModeTests {
     }
 
     func testAHeldWholeMessageSelectionStartsWhereItBeganAfterAMessageArrives() throws {
-        let previous = theme
-        defer { telegramUpdateTheme(previous, animated: false) }
-        telegramUpdateTheme(generateTheme(palette: previous.colors, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: previous.wallpaper, liquidGlass: false), animated: false)
+        showTheme(bubbled: true)
         try withRows(5141, (1 ... 6).map { Line(text: "message \($0)") }, held: 1) { rows in
             let start = try rows.point(1, 300), end = try rows.point(4, 300)
             func selected() -> Set<EngineMessage.Id>? { rows.interaction.presentation.selectionState?.selectedIds }

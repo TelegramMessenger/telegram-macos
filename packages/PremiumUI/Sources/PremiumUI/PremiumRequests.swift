@@ -91,8 +91,8 @@ extension PremiumBoardingSession: LoomPageBackend {
         case let .profile(id):
             return engine.data.get(EngineItem.Peer.Peer(id: id)) |> mapToSignal { value in
                 guard let peer = value, let status = peer.emojiStatus else { return .single((value, nil)) }
-                return engine.stickers.resolveInlineStickers(fileIds: [status.fileId]) |> mapToSignal { files in
-                    guard let file = files[status.fileId],
+                return EmojiFrames.file(id: status.fileId, engine: engine) |> take(1) |> mapToSignal { file in
+                    guard let file,
                           let reference = file.attributes.lazy.compactMap({ if case let .CustomEmoji(_, _, _, pack) = $0 { pack } else { nil } }).first else { return .single((peer, nil)) }
                     if isDefaultStatusesPackId(reference) { return .single((peer, (nil, file.fileId.id))) }
                     return engine.stickers.loadedStickerPack(reference: reference, forceActualized: false) |> map { pack in

@@ -1,6 +1,7 @@
 use loom_bridge::border;
 use telegram_rich_rows::{
-    Alignment, Block, TableCell, column_widths, hugging_buttons, justified_buttons, spacing,
+    Alignment, Block, TableCell, column_widths, hugging_buttons, item_spacing, justified_buttons,
+    media_frame, spacing,
 };
 
 border! {
@@ -134,6 +135,12 @@ pub fn fill_justified_buttons(_: u64, input: &[u8], output: &mut [u8]) -> bool {
         return false;
     }
     let count = count_f as usize;
+    let Some(expected) = count.checked_mul(32).and_then(|n| n.checked_add(8)) else {
+        return false;
+    };
+    if output.len() != expected {
+        return false;
+    }
     write_buttons(output, count, justified_buttons(count, available, inset, rtl != 0.0))
 }
 
@@ -192,19 +199,59 @@ fn decode_block(code: u8) -> Option<Option<Block>> {
     })
 }
 
-pub fn fill_spacing(_: u64, input: &[u8], output: &mut [u8]) -> bool {
+/// Operation 0 is the gap between blocks of a page, 1 between blocks inside a list item.
+pub fn fill_spacing(operation: u64, input: &[u8], output: &mut [u8]) -> bool {
+    if operation == 2 {
+        let (words, rest) = input.as_chunks::<8>();
+        let (result, tail) = output.as_chunks_mut::<8>();
+        let ([w, h, column, inset, bleed, cap, compact, radius], [x, width, height, corner]) = (words, result) else {
+            return false;
+        };
+        if !rest.is_empty() || !tail.is_empty() {
+            return false;
+        }
+        let (frame, radius) = media_frame(
+            [f64::from_le_bytes(*w), f64::from_le_bytes(*h)],
+            f64::from_le_bytes(*column),
+            f64::from_le_bytes(*inset),
+            f64::from_le_bytes(*bleed),
+            f64::from_le_bytes(*cap) != 0.0,
+            f64::from_le_bytes(*compact) != 0.0,
+            f64::from_le_bytes(*radius),
+        );
+        *x = frame.x.to_le_bytes();
+        *width = frame.width.to_le_bytes();
+        *height = frame.height.to_le_bytes();
+        *corner = radius.to_le_bytes();
+        return true;
+    }
     if input.len() != 2 || output.len() != 8 {
         return false;
     }
     let (Some(upper), Some(lower)) = (decode_block(input[0]), decode_block(input[1])) else {
         return false;
     };
-    write_f64(output, 0, spacing(upper, lower)).is_some()
+    let gap = match operation {
+        0 => spacing(upper, lower),
+        1 => item_spacing(upper, lower),
+        _ => return false,
+    };
+    write_f64(output, 0, gap).is_some()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn media_spacing_returns_the_frame_and_corner_radius() {
+        let input = [1080.0_f64, 2400.0, 320.0, 5.0, 10.0, 1.0, 0.0, 8.0].map(f64::to_le_bytes);
+        let mut output = [[0; 8]; 4];
+        assert!(fill_spacing(2, input.as_flattened(), output.as_flattened_mut()));
+        assert_eq!(output.map(f64::from_le_bytes), [93.0, 144.0, 320.0, 8.0]);
+        assert!(!fill_spacing(2, &input.as_flattened()[1..], output.as_flattened_mut()));
+        assert!(!fill_spacing(2, input.as_flattened(), &mut output.as_flattened_mut()[1..]));
+    }
 
     #[test]
     fn rich_rows_border_computes_tables_buttons_and_spacing() {
@@ -227,5 +274,20 @@ mod tests {
         let mut sp_out = [0u8; 8];
         assert!(fill_spacing(0, &[3, 3], &mut sp_out));
         assert_eq!(read_f64(&sp_out, 0), Some(1.0));
+        assert!(fill_spacing(1, &[3, 3], &mut sp_out));
+        assert_eq!(read_f64(&sp_out, 0), Some(8.0));
+        assert!(!fill_spacing(2, &[3, 3], &mut sp_out));
+    }
+
+    #[test]
+    fn justified_buttons_refuses_count_exceeding_output_without_allocating() {
+        let mut output = [0u8; 8];
+        for count in [f64::MAX, 1_000_000.0] {
+            let mut input = Vec::new();
+            for v in [count, 200.0, 10.0, 0.0] {
+                input.extend_from_slice(&v.to_le_bytes());
+            }
+            assert!(!fill_justified_buttons(0, &input, &mut output));
+        }
     }
 }

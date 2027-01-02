@@ -8,18 +8,7 @@ let portableOnly = Context.environment["LOOM_PORTABLE"] == "1" && ((Context.envi
 let portableOnly = true
 #endif
 
-let hasEngine = Context.environment["TELEGRAM_ENGINE"]?.isEmpty == false
-
-let package: Package
-if portableOnly && !hasEngine {
-package = Package(
-    name: "ChatModeTypes",
-    targets: [
-        .target(name: "PreviewRanges"),
-        .testTarget(name: "PreviewRangesTests", dependencies: ["PreviewRanges"]),
-    ])
-} else {
-package = Package(
+let package = Package(
     name: "ChatModeTypes",
     platforms: [.macOS(.v10_13)],
     products: [
@@ -37,8 +26,6 @@ package = Package(
         .package(path: "../TelegramRust"),
     ] + (portableOnly ? [] : [.package(name: "PlatformMac", path: "../PlatformMac")]),
     targets: [
-        .target(name: "PreviewRanges"),
-        .testTarget(name: "PreviewRangesTests", dependencies: ["PreviewRanges"]),
         .target(name: "MessageTypes", dependencies: ["SharedCore", .product(name: "LocalizedDateFormatting", package: "TelegramUtils"), "TelegramRust"]),
         .testTarget(name: "MessageTypesTests", dependencies: ["MessageTypes", "SharedCore"]),
         .target(name: "ChatPermissions", dependencies: [
@@ -48,7 +35,7 @@ package = Package(
         ]),
         .testTarget(name: "ChatPermissionsTests", dependencies: ["ChatPermissions", .product(name: "AccountTestSupport", package: "TelegramContext"), "SharedCore", .product(name: "RepliesPeerIds", package: "TelegramUtils")]),
         .target(name: "ChatModeTypes", dependencies: [
-            "ChatPermissions", "MessageTypes", "PreviewRanges", "SharedCore", "TelegramUtils", "TelegramLinks",
+            "ChatPermissions", "MessageTypes", "SharedCore", "TelegramUtils", "TelegramLinks",
             "TelegramContext", "TelegramTheme", "TelegramMediaImages", "OnDeviceSpeech", "AppAnalytics", "InputDataUI",
             .product(name: "LoomApp", package: "Loom"), .product(name: "LoomCore", package: "Loom"),
             .product(name: "LoomUI", package: "Loom"),
@@ -60,4 +47,3 @@ package = Package(
                     exclude: ["MessageDateFormatting/FormattingGolden.txt"]),
     ]
 )
-}

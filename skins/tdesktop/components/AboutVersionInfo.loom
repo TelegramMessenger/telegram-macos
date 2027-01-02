@@ -1,0 +1,7 @@
+component AboutVersionInfo(name, version, description) {
+    VStack(spacing: 0, alignment: .leading) {
+        Text(name).font(size: 16, weight: "semibold").color("boxTitle").lineLimit(1).frame(height: 26)
+        Text { Span(version).font(size: 13).color("secondary").link("copy") }.font(size: 13).lineLimit(1).frame(height: 18).onLink { emit("copyVersion") }
+        Text(description).font(size: 13).color("text").lineHeight(points: 22).fillWidth(alignment: .leading).margin(top: 19)
+    }.fillWidth()
+}

@@ -1,12 +1,8 @@
-public struct RowKey: Hashable, Comparable, Codable {
+public struct RowKey: Hashable, Codable {
     public let raw: Int64
 
     public init(_ raw: Int64) {
         self.raw = raw
-    }
-
-    public static func < (a: RowKey, b: RowKey) -> Bool {
-        a.raw < b.raw
     }
 }
 
@@ -35,7 +31,7 @@ public struct HistoryOrder: Hashable, Codable {
     }
 }
 
-public struct RowSpec: Hashable, Codable {
+public struct RowSpec: Hashable {
     public static let maxHeightPx: Px = Px(Int32.max)
 
     public var key: RowKey
@@ -54,27 +50,6 @@ public struct RowSpec: Hashable, Codable {
         self.flags = flags
         self.order = order
         self.location = location
-    }
-
-    private enum CodingKeys: String, CodingKey {
-        case key
-        case heightPx
-        case flags
-        case order
-        case location
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        let decodedHeight = try container.decode(Px.self, forKey: .heightPx)
-        guard (0...RowSpec.maxHeightPx).contains(decodedHeight) else {
-            throw DecodingError.dataCorruptedError(forKey: .heightPx, in: container, debugDescription: "row height \(decodedHeight) px is outside 0...\(RowSpec.maxHeightPx)")
-        }
-        key = try container.decode(RowKey.self, forKey: .key)
-        heightPx = decodedHeight
-        flags = try container.decode(RowFlags.self, forKey: .flags)
-        order = try container.decodeIfPresent(HistoryOrder.self, forKey: .order)
-        location = try container.decode(ChangeLocation.self, forKey: .location)
     }
 
     public static func storableHeight(_ heightPx: Px) -> Px {

@@ -4,25 +4,22 @@ import TelegramCore
 import Colors; import FoundationUtils; import PlatformServices
 #if !SHARE
 import AppWiring
+import ChatListUI
 import FeatureScreensUI
 import InputDataUI
-import TelegramMedia
 import TelegramContext
-import ChatHistoryModel
-import TelegramCallsCore
-import ChatHeaderPanels
-import ChatMessageContent
-import ChatModeTypes
 import TelegramUtils
 import WalletContext
 import WalletUI
 import TelegramCoreBackend
+
+typealias AccountContextBase = AppContext<SharedAccountContext>
+extension AccountContext: AppAccountContext {}
 #else
 import TelegramContextShare
-#endif
-#if !SHARE
-import DataUsageUI
-import ChatListUI
+
+typealias AccountContextBase = AccountContextCore<SharedAccountContext>
+extension AccountContext: AccountContextProtocol {}
 #endif
 
 final class AccountContext: AccountContextBase {
@@ -165,12 +162,6 @@ final class AccountContext: AccountContextBase {
     }
     #endif
 
-    func focus() {
-        #if !SHARE
-        window.makeKeyAndOrderFront(nil)
-        #endif
-    }
-    
     var debug: Bool {
         #if DEBUG
         return true

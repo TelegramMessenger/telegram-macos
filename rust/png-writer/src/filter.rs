@@ -11,7 +11,7 @@ const RECIPROCALS: [u64; 256] = {
 };
 
 fn opaque(row: &[u8]) -> bool {
-    row.as_chunks::<4>().0.iter().all(|v| v[3] == 255)
+    row.as_chunks::<4>().0.chunks(16).all(|chunk| chunk.iter().fold(0xFFu8, |acc, v| acc & v[3]) == 0xFF)
 }
 
 fn straighten(row: &[u8], target: &mut [u8]) {
@@ -76,11 +76,19 @@ pub fn rows(bytes: &[u8], stride: usize, compressed: bool, mut write: impl FnMut
 
 #[inline]
 fn paeth(left: u8, above: u8, corner: u8) -> u8 {
-    let down = i16::from(above) - i16::from(corner);
-    let across = i16::from(left) - i16::from(corner);
-    let delta = (down + across).abs();
-    let other = if across.abs() <= delta { above } else { corner };
-    if down.abs() <= across.abs().min(delta) { left } else { other }
+    let a = i16::from(left);
+    let b = i16::from(above);
+    let c = i16::from(corner);
+    let down = (b - c).unsigned_abs();
+    let across = (a - c).unsigned_abs();
+    let delta = (a + b - 2 * c).unsigned_abs();
+    if down <= across && down <= delta {
+        left
+    } else if across <= delta {
+        above
+    } else {
+        corner
+    }
 }
 
 fn apply(filter: u8, row: &[u8], above: &[u8], out: &mut [u8]) {
@@ -88,21 +96,35 @@ fn apply(filter: u8, row: &[u8], above: &[u8], out: &mut [u8]) {
     assert_eq!(row.len(), n);
     if filter == 1 {
         out[..4].copy_from_slice(&row[..4]);
-        for i in 4..n {
-            out[i] = row[i].wrapping_sub(row[i - 4]);
+        for ((dst, &cur), &left) in out[4..].iter_mut().zip(&row[4..]).zip(&row[..n - 4]) {
+            *dst = cur.wrapping_sub(left);
         }
     } else {
         assert_eq!(above.len(), n);
         if filter == 2 {
-            for i in 0..n {
-                out[i] = row[i].wrapping_sub(above[i]);
+            for ((dst, &cur), &up) in out.iter_mut().zip(row).zip(above) {
+                *dst = cur.wrapping_sub(up);
             }
         } else {
-            for i in 0..4 {
-                out[i] = row[i].wrapping_sub(above[i]);
+            for ((dst, &cur), &up) in out[..4].iter_mut().zip(&row[..4]).zip(&above[..4]) {
+                *dst = cur.wrapping_sub(up);
             }
-            for i in 4..n {
-                out[i] = row[i].wrapping_sub(paeth(row[i - 4], above[i], above[i - 4]));
+            let (out_chunks, out_tail) = out[4..].as_chunks_mut::<16>();
+            let (cur_chunks, cur_tail) = row[4..].as_chunks::<16>();
+            let (left_chunks, left_tail) = row[..n - 4].as_chunks::<16>();
+            let (up_chunks, up_tail) = above[4..].as_chunks::<16>();
+            let (corner_chunks, corner_tail) = above[..n - 4].as_chunks::<16>();
+            for ((((dst, cur), left), up), corner) in
+                out_chunks.iter_mut().zip(cur_chunks).zip(left_chunks).zip(up_chunks).zip(corner_chunks)
+            {
+                for i in 0..16 {
+                    dst[i] = cur[i].wrapping_sub(paeth(left[i], up[i], corner[i]));
+                }
+            }
+            for ((((dst, &cur), &left), &up), &corner) in
+                out_tail.iter_mut().zip(cur_tail).zip(left_tail).zip(up_tail).zip(corner_tail)
+            {
+                *dst = cur.wrapping_sub(paeth(left, up, corner));
             }
         }
     }
@@ -114,24 +136,36 @@ fn cost(value: u8, base: u8) -> u32 {
 }
 
 fn best(row: &[u8], above: &[u8]) -> u8 {
-    let mut sum = [[0u32; 4]; 4];
     let rows = row.as_chunks::<4>().0;
-    let above = above.as_chunks::<4>().0;
-    let first = above.is_empty();
-    for i in (0..rows.len()).step_by(SAMPLE_STEP) {
-        let current = rows[i];
-        let a = if i == 0 { [0; 4] } else { rows[i - 1] };
-        let b = if first { [0; 4] } else { above[i] };
-        let c = if first || i == 0 { [0; 4] } else { above[i - 1] };
-        for j in 0..4 {
-            let v = current[j];
-            sum[0][j] += cost(v, 0);
-            sum[1][j] += cost(v, a[j]);
-            sum[2][j] += cost(v, b[j]);
-            sum[3][j] += cost(v, paeth(a[j], b[j], c[j]));
+    let Some(&first_pixel) = rows.first() else {
+        return 0;
+    };
+    let mut plain = cost(first_pixel[0], 0) + cost(first_pixel[1], 0) + cost(first_pixel[2], 0);
+    let mut left = plain;
+    if above.is_empty() {
+        for pair in rows[1..].chunks_exact(SAMPLE_STEP) {
+            let [r, g, b, _] = pair[SAMPLE_STEP - 1];
+            let [ar, ag, ab, _] = pair[SAMPLE_STEP - 2];
+            plain += cost(r, 0) + cost(g, 0) + cost(b, 0);
+            left += cost(r, ar) + cost(g, ag) + cost(b, ab);
         }
+        return if plain <= left { 0 } else { 1 };
     }
-    let [plain, left, up, predicted] = sum.map(|v| v[0] + v[1] + v[2]);
+    let above_pixels = above.as_chunks::<4>().0;
+    assert_eq!(above_pixels.len(), rows.len());
+    let [b0, b1, b2, _] = above_pixels[0];
+    let mut up = cost(first_pixel[0], b0) + cost(first_pixel[1], b1) + cost(first_pixel[2], b2);
+    let mut predicted = up;
+    for (cur_chunk, up_chunk) in rows[1..].chunks_exact(SAMPLE_STEP).zip(above_pixels[1..].chunks_exact(SAMPLE_STEP)) {
+        let [r, g, b, _] = cur_chunk[SAMPLE_STEP - 1];
+        let [ar, ag, ab, _] = cur_chunk[SAMPLE_STEP - 2];
+        let [br, bg, bb, _] = up_chunk[SAMPLE_STEP - 1];
+        let [cr, cg, cb, _] = up_chunk[SAMPLE_STEP - 2];
+        plain += cost(r, 0) + cost(g, 0) + cost(b, 0);
+        left += cost(r, ar) + cost(g, ag) + cost(b, ab);
+        up += cost(r, br) + cost(g, bg) + cost(b, bb);
+        predicted += cost(r, paeth(ar, br, cr)) + cost(g, paeth(ag, bg, cg)) + cost(b, paeth(ab, bb, cb));
+    }
     let min = plain.min(up).min(left).min(predicted);
     if plain == min {
         0
@@ -207,6 +241,104 @@ mod tests {
                 let channel =
                     if a == 0 { 0 } else { ((u32::from(v) * 255 + u32::from(a / 2)) / u32::from(a)).min(255) as u8 };
                 assert_eq!(pixel, [channel, 0, channel, a]);
+            }
+        }
+    }
+
+    #[test]
+    fn fast_filter_helpers_match_reference() {
+        fn ref_paeth(left: u8, above: u8, corner: u8) -> u8 {
+            let down = i16::from(above) - i16::from(corner);
+            let across = i16::from(left) - i16::from(corner);
+            let delta = (down + across).abs();
+            let other = if across.abs() <= delta { above } else { corner };
+            if down.abs() <= across.abs().min(delta) { left } else { other }
+        }
+        fn ref_best(row: &[u8], above: &[u8]) -> u8 {
+            let mut sum = [[0u32; 4]; 4];
+            let rows = row.as_chunks::<4>().0;
+            let above = above.as_chunks::<4>().0;
+            let first = above.is_empty();
+            for i in (0..rows.len()).step_by(SAMPLE_STEP) {
+                let current = rows[i];
+                let a = if i == 0 { [0; 4] } else { rows[i - 1] };
+                let b = if first { [0; 4] } else { above[i] };
+                let c = if first || i == 0 { [0; 4] } else { above[i - 1] };
+                for j in 0..4 {
+                    let v = current[j];
+                    sum[0][j] += cost(v, 0);
+                    sum[1][j] += cost(v, a[j]);
+                    sum[2][j] += cost(v, b[j]);
+                    sum[3][j] += cost(v, ref_paeth(a[j], b[j], c[j]));
+                }
+            }
+            let [plain, left, up, predicted] = sum.map(|v| v[0] + v[1] + v[2]);
+            let min = plain.min(up).min(left).min(predicted);
+            if plain == min {
+                0
+            } else if up == min {
+                2
+            } else if left == min {
+                1
+            } else {
+                4
+            }
+        }
+        fn ref_apply(filter: u8, row: &[u8], above: &[u8], out: &mut [u8]) {
+            let n = out.len();
+            if filter == 1 {
+                out[..4].copy_from_slice(&row[..4]);
+                for i in 4..n {
+                    out[i] = row[i].wrapping_sub(row[i - 4]);
+                }
+            } else if filter == 2 {
+                for i in 0..n {
+                    out[i] = row[i].wrapping_sub(above[i]);
+                }
+            } else {
+                for i in 0..4 {
+                    out[i] = row[i].wrapping_sub(above[i]);
+                }
+                for i in 4..n {
+                    out[i] = row[i].wrapping_sub(ref_paeth(row[i - 4], above[i], above[i - 4]));
+                }
+            }
+        }
+        let edges = [0u8, 1, 2, 63, 64, 127, 128, 129, 191, 192, 253, 254, 255];
+        for &a in &edges {
+            for &b in &edges {
+                for &c in &edges {
+                    assert_eq!(paeth(a, b, c), ref_paeth(a, b, c));
+                }
+            }
+        }
+        let mut state = 0x1357_9bdfu32;
+        let mut next = || {
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            (state >> 24) as u8
+        };
+        for width in [0usize, 1, 2, 3, 4, 5, 6, 8, 9, 16, 17, 19, 20, 21, 33] {
+            let row: Vec<u8> = (0..width * 4).map(|_| next()).collect();
+            let above: Vec<u8> = (0..width * 4).map(|_| next()).collect();
+            assert_eq!(best(&row, &[]), ref_best(&row, &[]));
+            assert_eq!(best(&row, &above), ref_best(&row, &above));
+            if width > 0 {
+                for filter in [1u8, 2, 4] {
+                    let mut actual = vec![0u8; width * 4];
+                    let mut expected = vec![0u8; width * 4];
+                    apply(filter, &row, &above, &mut actual);
+                    ref_apply(filter, &row, &above, &mut expected);
+                    assert_eq!(actual, expected, "width={width} filter={filter}");
+                }
+            }
+            let mut solid = vec![255u8; width * 4];
+            assert!(opaque(&solid));
+            if width > 0 {
+                solid[3] = 254;
+                assert!(!opaque(&solid));
+                solid[3] = 255;
+                solid[width * 4 - 1] = 0;
+                assert!(!opaque(&solid));
             }
         }
     }

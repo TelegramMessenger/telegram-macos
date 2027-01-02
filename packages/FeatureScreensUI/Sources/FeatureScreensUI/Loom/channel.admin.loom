@@ -155,7 +155,7 @@ component Rights(list, current, enabled, all, guardRow) {
 component RankField() {
     SectionGap()
     Header(text: l10n("Channel.Admin.Role.Header"))
-    Card { InputRow(text: $rankText, id: "rank", placeholder: l10n(participant.kind == "creator" ? "Channel.Admin.Role.Placeholder.Owner" : "Channel.Admin.Role.Placeholder.Admin"), limit: 16) }
+    Card { InputRow(text: $rankText, id: "rank", placeholder: l10n(participant.kind == "creator" ? "Channel.Admin.Role.Placeholder.Owner" : "Channel.Admin.Role.Placeholder.Admin"), limit: 16, disabled: updating) }
     Footer(text: l10n(participant.kind == "creator" ? "Channel.Admin.Role.Owner.Desc" : "Channel.Admin.Role.Admin.Desc"))
 }
 
@@ -170,6 +170,7 @@ on change(name) {
 
 on input(id, raw) {
     if id == "rank" {
+        if updating { rankText = rank ?? ""; return }
         rankText = text.withoutEmoji(raw)
         rank = trim(rankText) == "" && initialRank == nil ? nil : trim(rankText)
     }
@@ -247,8 +248,9 @@ on transferConfirmed() {
     if busy == "" && !updating {
         busy = "transfer"
         try {
-            await channelAdmin.checkTransfer(adminId)
+            let late = await race(channelAdmin.checkTransfer(adminId), time.sleep(saveReplyTimeout))
             busy = ""
+            if late != nil { ui.info(refusal("timeout")) }
         } catch e {
             if e != "cancelled" { emit("transferChecked", e) } else { busy = "" }
         }

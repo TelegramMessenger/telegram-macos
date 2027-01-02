@@ -119,7 +119,8 @@ on key(name, modifiers, repeated) {
 on showVenues() {
     venues = venueResult
     if isStory() || !venues.loading {
-        venueRows = map(filterEq(venues.items, "reference", "external"), v => [...v, "color": venueColor(v)])
+        venueRows = map(filterEq(venues.items, "reference", "external"), v => [...v, "color": venueColor(v),
+            "title": v.message == "mapLocation" && trim(v.title ?? "") == "" ? l10n("Location.ModalController.Location") : v.title])
     }
 }
 
@@ -288,7 +289,8 @@ on trySend() {
 }
 
 on storyResolved(title, placemark) {
-    ui.done(["kind": "story", "title": title ?? placemark?.street ?? placemark?.city ?? placemark?.country ?? l10n("Location.ModalController.Location")])
+    let name = trim(title ?? "") == "" ? nil : title
+    ui.done(["kind": "story", "title": name ?? placemark?.street ?? placemark?.city ?? placemark?.country ?? l10n("Location.ModalController.Location")])
 }
 
 on pickChoice(id) {

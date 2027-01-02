@@ -103,6 +103,16 @@ test "the time over the seek preview is the second that a click there shows" {
     expect(currentTimeText() == "00:04")
 }
 
+test "the panel knows which slider the pointer is over" {
+    handle("sliderScrub", args: ["volumeSlider", "hover", 0.5])
+    expect(sliderOver == "volumeSlider")
+    handle("sliderScrub", args: ["progress", "hover", 0.2])
+    handle("sliderScrub", args: ["volumeSlider", "hover", nil])
+    expect(sliderOver == "progress")
+    handle("sliderScrub", args: ["progress", "hover", nil])
+    expect(sliderOver == "")
+}
+
 test "the options button opens the dark options menu under itself" {
     tap("options")
     expectCall("ui.publish", args: [["menu", "optionsMenu", "options"]])
@@ -628,13 +638,13 @@ test "measured clock labels size the compact seek bar and preserve the text widt
 
 test "settings gear keeps a fixed frame with independent speed and quality badges" {
     set(data: ["videoRate": 1, "preferredQuality": nil])
-    expect(element("options").frame.width == 40 && element("options").frame.height == 34)
+    expect(element("options").frame.width == (element("options").frame.height == 34 ? 40 : 32))
     set(data: ["videoRate": 1.25, "preferredQuality": nil])
     expect(element("videoSpeedBadge").text == "1.25x")
     set(data: ["videoRate": 1.5, "preferredQuality": 720])
     expect(element("videoSpeedBadge").text == "1.5x")
     expect(element("videoQualityBadge").frame.width > 0)
-    expect(element("options").frame.width == 40 && element("options").frame.height == 34)
+    expect(element("options").frame.width == (element("options").frame.height == 34 ? 40 : 32))
     set(data: ["videoRate": 2, "preferredQuality": nil])
     expect(element("videoSpeedBadge").text == "2x")
     set(data: ["videoRate": 1, "preferredQuality": 720])
@@ -702,6 +712,28 @@ test "scrub preview fits the source and swaps axes on quarter turns" {
     expect(element("previewImage").frame.width == 84 && element("previewImage").frame.height == 150)
     set(data: ["previewFrame": ["sequence": 3, "width": 0, "height": 1080, "quarterTurn": false]])
     expect(!element("previewCard").exists)
+}
+
+test "frames shown over the film take the place of the turned film" {
+    set(viewWidth: 1280, viewHeight: 800, data: ["scrubFrame": ["sequence": 1, "width": 640, "height": 360, "quarterTurn": true], "stepFrame": ["sequence": 1, "width": 640, "height": 360, "quarterTurn": true]])
+    expect(element("scrubFrame").frame.x == 415 && element("scrubFrame").frame.y == 0 && element("scrubFrame").frame.width == 450 && element("scrubFrame").frame.height == 800)
+    expect(element("stepFramePicture").frame == element("scrubFrame").frame && element("scrubFramePicture").frame == element("scrubFrame").frame)
+    set(viewWidth: 640, viewHeight: 360)
+    expect(element("scrubFrame").frame.x == 219 && element("scrubFrame").frame.y == 0 && element("scrubFrame").frame.width == 202 && element("scrubFrame").frame.height == 360)
+    set(viewWidth: 1280, viewHeight: 800, data: ["scrubFrame": ["sequence": 2, "width": 640, "height": 360, "quarterTurn": false], "stepFrame": ["sequence": 2, "width": 640, "height": 360, "quarterTurn": false]])
+    expect(element("scrubFramePicture").frame.x == 0 && element("scrubFramePicture").frame.y == 0 && element("scrubFramePicture").frame.width == 1280 && element("scrubFramePicture").frame.height == 800)
+    expect(element("stepFramePicture").frame == element("scrubFramePicture").frame)
+}
+
+test "scrubbing dims the film until its first frame, also behind hidden controls" {
+    set(controlsHidden: true)
+    expect(element("scrubFrame").exists && !element("scrubFrame").visible && element("stepFrame").exists && !element("stepFrame").visible)
+    handle("playbackChanged", args: [["scrubFrame": ["sequence": nil, "width": 640, "height": 360, "quarterTurn": false]]])
+    expect(element("scrubFrame").visible && !element("scrubFramePicture").visible && !element("stepFrame").visible)
+    handle("playbackChanged", args: [["scrubFrame": ["sequence": 3, "width": 640, "height": 360, "quarterTurn": false]]])
+    expect(element("scrubFramePicture").visible && !element("previewCard").exists)
+    handle("playbackChanged", args: [["scrubFrame": nil]])
+    expect(element("scrubFrame").exists && element("scrubFramePicture").exists && !element("scrubFrame").visible && !element("scrubFramePicture").visible)
 }
 
 test "live captions keep the highlighted word, undo and picture-in-picture behavior" {

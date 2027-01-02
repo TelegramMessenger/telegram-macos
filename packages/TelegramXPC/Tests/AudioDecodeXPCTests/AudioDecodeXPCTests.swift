@@ -1,4 +1,5 @@
 import AudioDecodeCore
+import AudioDecodeHelperCore
 @testable import AudioDecodeServer
 import AudioDecodeXPC
 import PlatformServices
@@ -38,7 +39,7 @@ final class AudioDecodeXPCTests: XCTestCase {
         files += [(CompressedFiles.aacStereoM4A, "m4a"), (CompressedFiles.monoADTS, "aac"), (CompressedFiles.pcmMonoCAF, "caf"), (CompressedFiles.alacStereoCAF, "CAF")]
         #endif
         for (data, ext) in files {
-            XCTAssertEqual(try client.decodeSync(data, fileExtension: ext), try AudioDecoder.decode(data, fileExtension: ext))
+            XCTAssertEqual(try client.decodeSync(data, fileExtension: ext), try PortableAudioDecoder.decode(data, fileExtension: ext))
         }
         assertFailure(client, Fixtures.wav, "caf", is: .rejected(.unsupportedInput))
         assertFailure(client, Data([0, 0, 0, 0x18]) + Data("ftypM4A ".utf8) + Data(repeating: 0x41, count: 200), "m4a", is: .rejected(.malformedInput))

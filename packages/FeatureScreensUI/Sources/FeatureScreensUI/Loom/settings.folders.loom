@@ -133,7 +133,7 @@ component FolderEntry(f) {
     let countText = f.count == 0 ? l10n("Folders.List.Empty") : f.count == 1 ? l10n("Folders.List.One") : counts.grouped(l10n("SharedMedia.SavedMessagesCount_other", f.count), f.count)
     let status = f.shared ? countText + " • " + l10n("Folders.List.Shared") : countText
     Row(id: f.id, height: 56) {
-        Icon(f.icon, size: 24).margin(trailing: 14)
+        Icon(actions.settingsIcon(f), size: 24).margin(trailing: 14)
         VStack(spacing: 2, alignment: .leading) {
             RichLabel(spans: folderRuns(f), role: .headline).lineLimit(1)
             Label(status, role: .secondary).lineLimit(1)
@@ -153,7 +153,7 @@ component FolderRow(f, last) {
     let title = f.all ? l10n("ChatList.Filter.AllChats") : f.title
     ZStack(alignment: .bottom) {
         Row(id: f.id) {
-            Icon(f.icon, size: f.iconWidth).margin(trailing: 10)
+            Icon(actions.settingsIcon(f), size: f.iconWidth).margin(trailing: 10)
             if f.all { RowTitle(text: title) } else { RichLabel(spans: folderRuns(f), role: .text).lineLimit(1).padding(bottom: 1).id("title." + f.id) }
             Spacer()
             if !f.all {

@@ -52,7 +52,7 @@ struct WalletCollectibleArtwork {
     var pattern: LoomPixelImage?
     fileprivate(set) var revision = 0
 
-    struct Shades: Encodable { let outer, inner: Int32 }
+    struct Shades: Encodable, Hashable { let outer, inner: Int32 }
     var shades: Shades? { styleSource.map { Shades(outer: $0.outer, inner: $0.inner) } }
 }
 
@@ -317,6 +317,10 @@ extension WalletCollectibleArtwork {
         return CollectibleContent(colors: colors, pattern: symbol, filter: theme.contentFilter).image(
             style: kind == "backdrop" ? .header(patternCenterY: argument) : .item(giftCenterY: argument / 2, cornerRadius: 0, patternOnly: kind == "pattern"),
             size: kind == "backdrop" ? size : CGSize(width: argument, height: argument), scale: scale, patternImage: pattern, revision: revision)
+    }
+
+    var hasCardBackground: Bool {
+        styleSource != nil && pattern != nil
     }
 
     var style: WalletContext.CardGiftStyle? {

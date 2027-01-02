@@ -76,6 +76,72 @@ impl Message {
         self.state == State::Open
     }
 
+    pub fn is_finished(&self) -> bool {
+        self.state == State::Finished
+    }
+
+    pub fn is_failed(&self) -> bool {
+        self.state == State::Failed
+    }
+
+    pub fn take_frames(&mut self, pcm: &[u8], frames: &mut Vec<u8>) -> bool {
+        if !self.is_open() || pcm.len() % 2 != 0 {
+            return false;
+        }
+        let pairs = pcm.as_chunks::<2>().0;
+        self.total += pairs.len() as i64;
+        let samples: Vec<i16> = pairs.iter().map(|&pair| i16::from_le_bytes(pair)).collect();
+        let mut rest = samples.as_slice();
+        while !rest.is_empty() {
+            let (taken, frame) = self.sound.next(rest);
+            if let Some(frame) = frame {
+                for &sample in frame {
+                    frames.extend_from_slice(&sample.to_le_bytes());
+                }
+            }
+            rest = &rest[taken..];
+        }
+        true
+    }
+
+    pub fn push_packet(&mut self, packet: Option<&[u8]>, output: &mut Vec<u8>) -> bool {
+        self.track.submit(self.track.encoded, false, output);
+        self.track.encoded += FRAME as i64;
+        if let Some(bytes) = packet.filter(|bytes| bytes.len() <= LARGEST_PACKET) {
+            self.track.packet[..bytes.len()].copy_from_slice(bytes);
+            self.track.size = Some(bytes.len());
+            true
+        } else {
+            self.track.size = None;
+            self.state = State::Failed;
+            false
+        }
+    }
+
+    pub fn take_finish_frames(&mut self, frames: &mut Vec<u8>) -> Option<bool> {
+        if !self.is_open() {
+            return (self.state == State::Finished).then_some(true);
+        }
+        let end = self.total + self.skipped;
+        let mut encoded = self.track.encoded;
+        while encoded < end {
+            for &sample in self.sound.padded() {
+                frames.extend_from_slice(&sample.to_le_bytes());
+            }
+            encoded += FRAME as i64;
+        }
+        Some(false)
+    }
+
+    pub fn complete_finish(&mut self, output: &mut Vec<u8>) -> bool {
+        if !self.is_open() {
+            return self.state == State::Finished;
+        }
+        self.track.submit(self.total + self.skipped, true, output);
+        self.state = State::Finished;
+        true
+    }
+
     pub fn write(&mut self, mut sound: &[i16], encoder: &mut impl Encoder, output: &mut Vec<u8>) -> bool {
         if !self.is_open() {
             return false;

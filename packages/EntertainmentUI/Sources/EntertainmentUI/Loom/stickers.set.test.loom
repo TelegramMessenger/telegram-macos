@@ -7,6 +7,25 @@ test "removing an installed mask set uses its collection even in a sticker previ
     expectCall("stickers.remove", args: ["masks", "42", true])
 }
 
+test "a sticker set that gets no answer can be asked for again" {
+    set(didResolve: false)
+    handle("appear")
+    expect(!state("didResolve"))
+    advance(29999)
+    expect(!element("try_again").exists)
+    advance(1)
+    expect(element("try_again").exists)
+    set(requested: 5)
+    tap("try_again")
+    expect(state("revision") == 1 && state("requested") == nil)
+    expect(!element("try_again").exists)
+    advance(30000)
+    expect(element("try_again").exists)
+    set(didResolve: true)
+    handle("appear")
+    expect(!element("try_again").exists)
+}
+
 test "premium preview defaults to a square and omits the missing effect" {
     set(premium: ["preview": "packPremium:1/10", "effect": "packEffect:1/10"])
     expect(element("premiumSticker").frame.width == 159 && element("premiumSticker").frame.height == 159)
@@ -415,4 +434,20 @@ test "an answer that comes in time stops the wait" {
     handle("deletedPack", args: [false])
     advance(30000)
     expectCall("ui.alert", count: 1)
+}
+
+test "holding Return does not switch the editing of an own pack on and off again" {
+    set(requested: 1, presented: ["id": 1, "packs": [["id": "1", "title": "Mine", "installed": true, "own": true,
+        "files": [["id": "7", "stickerText": "🦊", "dimensions": ["width": 256, "height": 512]]]
+    ]]])
+    handle("change", args: ["presented"])
+    handle("key", args: ["return", [], false])
+    expect(state("editing"))
+    handle("key", args: ["return", [], true])
+    expect(state("editing"))
+    handle("key", args: ["return", [], true])
+    handle("key", args: ["return", [], true])
+    expect(state("editing"))
+    handle("key", args: ["return", [], false])
+    expect(!state("editing"))
 }

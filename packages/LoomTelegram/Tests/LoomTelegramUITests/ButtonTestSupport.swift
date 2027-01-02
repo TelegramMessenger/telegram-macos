@@ -4,8 +4,8 @@ import LoomCore
 import LoomUI
 
 extension WindowTestCase {
-    func assertPressedViewReleased(file: StaticString = #filePath, line: UInt = #line, makeView: () throws -> LoomView) throws {
-        weak var weakView: LoomView?
+    func assertPressedViewReleased(file: StaticString = #filePath, line: UInt = #line, makeView: () throws -> any LoomPageView) throws {
+        weak var weakView: (any LoomPageView)?
         try autoreleasepool {
             let view = try makeView()
             let button = try firstElement(view, .button, file: file, line: line)
@@ -21,9 +21,9 @@ extension WindowTestCase {
         XCTAssertNil(weakView, file: file, line: line)
     }
 
-    func mountWindow(_ view: LoomView, titled: Bool = false) { windows.append(makeTestWindow(showing: view, titled: titled)) }
+    func mountWindow(_ view: any LoomPageView, titled: Bool = false) { windows.append(makeTestWindow(showing: view, titled: titled)) }
 
-    func mountTitled(_ view: LoomView) -> LoomView {
+    func mountTitled(_ view: any LoomPageView) -> any LoomPageView {
         mountWindow(view, titled: true)
         view.updateNow()
         return view
@@ -41,18 +41,18 @@ func mouse(_ type: NSEvent.EventType, location: CGPoint, windowNumber: Int, clic
                        windowNumber: windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: pressure)
 }
 
-func mouse(_ type: NSEvent.EventType, at element: Element, in view: LoomView, dx: CGFloat = 0, clicks: Int = 1) -> NSEvent {
+func mouse(_ type: NSEvent.EventType, at element: Element, in view: any LoomPageView, dx: CGFloat = 0, clicks: Int = 1) -> NSEvent {
     let rect = view.rect(of: element)
     let point = view.convert(CGPoint(x: rect.midX + dx, y: rect.midY), to: nil)
     return mouse(type, location: point, windowNumber: view.window!.windowNumber, clicks: clicks)!
 }
 
-func sendMouse(_ type: NSEvent.EventType, _ view: LoomView, _ element: Element, x: CGFloat, clicks: Int = 1) {
+func sendMouse(_ type: NSEvent.EventType, _ view: any LoomPageView, _ element: Element, x: CGFloat, clicks: Int = 1) {
     let rect = view.rect(of: element)
     sendMouse(type, CGPoint(x: rect.minX + x, y: rect.midY), in: view, clicks: clicks)
 }
 
-func sendMouse(_ type: NSEvent.EventType, _ point: CGPoint, in view: LoomView, clicks: Int = 1) {
+func sendMouse(_ type: NSEvent.EventType, _ point: CGPoint, in view: any LoomPageView, clicks: Int = 1) {
     let event = mouse(type, location: view.convert(point, to: nil), windowNumber: view.window?.windowNumber ?? 0, clicks: clicks)!
     switch type {
     case .leftMouseDown: view.mouseDown(with: event)
@@ -63,13 +63,13 @@ func sendMouse(_ type: NSEvent.EventType, _ point: CGPoint, in view: LoomView, c
     }
 }
 
-func sendClick(_ view: LoomView, _ p: CGPoint) {
+func sendClick(_ view: any LoomPageView, _ p: CGPoint) {
     let flipped = view.isFlipped ? p : CGPoint(x: p.x, y: view.bounds.height - p.y)
     sendMouse(.leftMouseDown, flipped, in: view)
     sendMouse(.leftMouseUp, flipped, in: view)
 }
 
-func sendScrollWheel(_ view: LoomView, dx: Int32, dy: Int32 = 0, phase: Int64) {
+func sendScrollWheel(_ view: any LoomPageView, dx: Int32, dy: Int32 = 0, phase: Int64) {
     let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0)!
     cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
     cg.setIntegerValueField(.scrollWheelEventPointDeltaAxis1, value: Int64(dy))

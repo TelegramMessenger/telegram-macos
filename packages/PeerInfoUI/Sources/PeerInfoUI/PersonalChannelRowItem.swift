@@ -1,11 +1,12 @@
 import Foundation; import PlatformServices
 import FoundationUtils
+import InputView
 import TelegramCore
 import SwiftSignalKit
 import TelegramContext
 import ChatModeTypes
 import InlineText
-final class PersonalChannelRowItem: PeerInfoButtonRowItem {
+final class PersonalChannelRowItem: PeerInfoRowItem {
     let subscribers: Int32?
     let preview: ChatListPreviewText
     let date: String?
@@ -17,26 +18,17 @@ final class PersonalChannelRowItem: PeerInfoButtonRowItem {
         self.preview = chatListPreviewText(context: context, for: item.message?._asMessage())
         self.isLoading = item.isLoading
         date = item.message.flatMap { DateUtils.string(forMessageListDate: Int32(TimeInterval($0.timestamp) - context.timeDifference)) }
-        super.init(initialSize, height: 98, stableId: stableId, viewType: viewType, action: action,
+        super.init(initialSize, height: 98, stableId: stableId, viewType: viewType, cardLayout: PeerInfoCardAppearance.cardLayout, action: action,
                    inset: PlatformEdgeInsets(top: 29))
     }
 
     var spokenPreview: String {
-        let text = NSMutableString(string: preview.text)
-        let emoji = preview.marks.filter {
-            switch $0.style {
-            case .emoji, .icon: return true
-            default: return false
+        SpokenText.spokenText(preview.text, embedded: preview.marks.compactMap { mark -> (range: NSRange, spoken: String?)? in
+            switch mark.style {
+            case .emoji, .icon: return (NSRange(location: mark.location, length: mark.length), nil)
+            default: return nil
             }
-        }
-        for mark in emoji.sorted(by: { $0.location > $1.location }) {
-            text.replaceExactly(in: NSRange(location: mark.location, length: mark.length), with: "")
-        }
-        var spoken = text as String
-        if !emoji.isEmpty {
-            spoken = spokenTextCleanup(spoken)
-        }
-        return spoken.trimmingCharacters(in: .whitespacesAndNewlines)
+        })
     }
 
     var previewEmoji: [InlineStickerItem] {

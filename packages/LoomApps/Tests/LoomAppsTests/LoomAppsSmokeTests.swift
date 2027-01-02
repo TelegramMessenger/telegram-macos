@@ -9,6 +9,7 @@ import Glibc
 import LoomApp
 @testable import LoomAppsBridge
 @testable import LoomAppsCore
+@testable import LoomAppsHost
 import LoomCompilerServer
 import LoomCompilerXPC
 import LoomTelegramAPI
@@ -16,6 +17,29 @@ import PlatformServices
 import XCTest
 
 final class LoomAppsSmokeTests: XCTestCase {
+    private final class Writes: TelegramWriteBackend, TelegramWriteConfirmer {
+        var approve = false
+        private(set) var proposals: [TelegramWriteProposal] = []
+        private(set) var executed: [[Value]] = []
+
+        func resolvePeerTitle(_ peerId: TelegramReadPeerID) -> String? { nil }
+        func canPinMessages(in peerId: TelegramReadPeerID) -> Bool { false }
+
+        func confirmWrite(_ proposal: TelegramWriteProposal, authority: TelegramWriteHostAuthority, completion: @escaping (TelegramWriteConfirmationReceipt?) -> Void) {
+            proposals.append(proposal)
+            completion(approve ? proposal.approve(hostAuthority: authority) : nil)
+        }
+
+        func executeWrite(_ operation: TelegramWriteOperation, arguments: TelegramReadArguments, completion: @escaping (Result<TelegramWriteExecutionResult, TelegramAPIError>) -> Void) {
+            executed.append(arguments.rawValues)
+            completion(.success(TelegramWriteExecutionResult(result: .null)))
+        }
+
+        func executeUndo(originalOperation: TelegramWriteOperation, undoPayload: Value, completion: @escaping (Result<Value, TelegramAPIError>) -> Void) {
+            completion(.failure(TelegramAPIError(.undoUnavailable)))
+        }
+    }
+
     private final class Recorder {
         var opened: [String] = []
         var consents: [Set<String>] = []
@@ -90,12 +114,12 @@ final class LoomAppsSmokeTests: XCTestCase {
         }
     }
 
-    private func makeManager(_ recorder: Recorder, consent: Bool = true, engine: TelegramMockEngine? = nil,
+    private func makeManager(_ recorder: Recorder, consent: Bool = true, writes: Writes? = nil,
                              readBackend: TelegramReadBackend? = nil,
-                             confirmer: TelegramMockConfirmer? = nil, helper: URL? = nil) -> LoomAppsManager {
+                             helper: URL? = nil) -> LoomAppsManager {
         let backend = TelegramReadMockBackend(mode: .populated)
-        let hooks = LoomAppsHooks(readBackend: { readBackend ?? engine ?? backend }, writeBackend: { engine },
-                                  confirmer: { _ in confirmer }, isPeerVisible: { _ in true },
+        let hooks = LoomAppsHooks(readBackend: { readBackend ?? backend }, writeBackend: { writes },
+                                  confirmer: { _ in writes }, isPeerVisible: { _ in true },
                                   openChat: { peer, _ in
                                       recorder.opened.append(peer)
                                       return true
@@ -162,6 +186,12 @@ final class LoomAppsSmokeTests: XCTestCase {
         process.standardError = FileHandle.nullDevice
         try process.run()
         return process
+    }
+
+    func testANoticeShowsItsWordsAsTheyAre() {
+        for words in [#"Expected ")" after "\(count)""#, #"a\n"b" ${c} {d}"#, ""] {
+            XCTAssertEqual(LoomAppHost.notice(words, dark: false, width: 300).value(of: "message"), .string(words))
+        }
     }
 
     func testHeadlessHostReportsItsPIDAndClosesInheritedFiles() throws {
@@ -418,10 +448,8 @@ final class LoomAppsSmokeTests: XCTestCase {
 
     func testWritesWaitForTelegramsConfirmation() throws {
         let recorder = Recorder()
-        let engine = TelegramMockEngine(preset: .standard)
-        var approve = false
-        let confirmer = TelegramMockConfirmer { _ in approve }
-        let manager = makeManager(recorder, engine: engine, confirmer: confirmer)
+        let writes = Writes()
+        let manager = makeManager(recorder, writes: writes)
         let manifest = try LoomAppManifest(id: "sender", title: "Sender", permissions: ["messages.write"])
         try manager.store.save(manifest, source: """
         import telegram
@@ -441,7 +469,6 @@ final class LoomAppsSmokeTests: XCTestCase {
             }
         }
         """)
-        let before = engine.messages(in: "peer:0:42").count
         let session = try start(manager, "sender")
         XCTAssertTrue(waitFor(10) { elements(probe(session)).contains { $0.id == "status" && $0.text == "idle" } })
 
@@ -451,24 +478,24 @@ final class LoomAppsSmokeTests: XCTestCase {
             fields = probe(session)
             return elements(fields).contains { $0.id == "attempts" && $0.text == "1" }
         }, "log: \(session.log) \(fields)")
-        XCTAssertEqual(confirmer.proposals.count, 1)
-        XCTAssertEqual(confirmer.proposals.first?.operation, .sendText)
-        XCTAssertEqual(confirmer.proposals.first?.pluginId, "app.sender")
-        XCTAssertEqual(confirmer.proposals.first?.exactPreviewText, "From a Loom app")
-        XCTAssertEqual(engine.messages(in: "peer:0:42").count, before)
+        XCTAssertEqual(writes.proposals.count, 1)
+        XCTAssertEqual(writes.proposals.first?.operation, .sendText)
+        XCTAssertEqual(writes.proposals.first?.pluginId, "app.sender")
+        XCTAssertEqual(writes.proposals.first?.exactPreviewText, "From a Loom app")
+        XCTAssertTrue(writes.executed.isEmpty)
         XCTAssertFalse(elements(fields).contains { $0.id == "status" && ($0.text == "idle" || $0.text == "sent") }, "\(fields)")
 
-        approve = true
+        writes.approve = true
         session.tap("send")
         XCTAssertTrue(waitFor(20) { elements(probe(session)).contains { $0.id == "attempts" && $0.text == "2" } }, "log: \(session.log)")
         XCTAssertTrue(elements(probe(session)).contains { $0.id == "status" && $0.text == "ERR_RATE_LIMITED" })
-        XCTAssertEqual(confirmer.proposals.count, 1)
+        XCTAssertEqual(writes.proposals.count, 1)
 
         waitFor(2.2) { false }
         session.tap("send")
         XCTAssertTrue(waitFor(20) { elements(probe(session)).contains { $0.id == "attempts" && $0.text == "3" } }, "log: \(session.log)")
-        XCTAssertEqual(confirmer.proposals.count, 2)
-        XCTAssertEqual(engine.messages(in: "peer:0:42").count, before + 1)
+        XCTAssertEqual(writes.proposals.count, 2)
+        XCTAssertEqual(writes.executed, [["peer:0:42", "From a Loom app"]])
         print("LoomAppsSmoke write statuses: \(elements(probe(session)).filter { $0.id == "status" }.map(\.text))")
         manager.stopAll()
         XCTAssertTrue(waitFor(10) { manager.running.isEmpty })

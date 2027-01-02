@@ -1,0 +1,93 @@
+title "Business.Hours.Timezone"
+meta presentation = "modal"
+meta closeButton = true
+meta width = 370
+meta height = 0
+meta modalBackground = "card"
+meta background = "card"
+meta analytics = "settings.business.timezone"
+meta ready = "data"
+
+import searchField from "telegram:searchfield"
+import ui
+import names from "telegram:names"
+
+state data = ["ready": false, "timezones": [], "selected": nil]
+state query = ""
+state mark = nil
+
+func utc(zone, prefix, clock) {
+    let seconds = zone.utcOffset
+    let hours = str(seconds / 60 / 60)
+    let offset = prefix + (seconds >= 0 ? "+" : "") + (seconds % 3600 == 0 ? hours : replace(halfHourOffset(hours), ".0", ""))
+    return clock && seconds % 1800 != 0 ? quarterHourOffset(offset) : offset
+}
+
+func halfHourOffset(text) = replace(replace(text, ".50", ":30"), ".5", ":30")
+func quarterHourOffset(text) = replace(replace(text, ".75", ":45"), ".25", ":15")
+
+func result(zone) = ["id": zone.id, "title": zone.title, "offset": zone.utcOffset, "utc": utc(zone, l10n("Business.Hours.UTC"), false)]
+
+func paddedClock(zone, prefix) = prefix + (zone.utcOffset < 0 ? "-" : "+") + padStart(str(floor(abs(zone.utcOffset) / 3600)), 2, "0") + ":" + padStart(str(floor(abs(zone.utcOffset) % 3600 / 60)), 2, "0")
+
+func found() {
+    let typed = names.typed(quarterHourOffset(halfHourOffset(query)))
+    let prefix = l10n("Business.Hours.UTC")
+    let matches = filter(data.timezones, zone => names.fits(zone.title + ", " + utc(zone, prefix, true) + " " + paddedClock(zone, prefix), typed))
+    let offset = lower(trim(quarterHourOffset(halfHourOffset(query))))
+    let wanted = startsWith(offset, "+") || startsWith(offset, "-") ? lower(prefix) + offset : offset
+    return startsWith(wanted, lower(prefix)) ? sortBy(matches, zone => lower(utc(zone, prefix, true)) == wanted || lower(paddedClock(zone, prefix)) == wanted + ":00" ? 0 : 1) : matches
+}
+
+on key(name, modifiers, repeated) {
+    let zones = found()
+    let hit = data.ready ? searchField.pressResult(name, modifiers, repeated, map(zones, "id"), mark, query) : nil
+    let zone = hit?.open != nil ? find(zones, zone => zone.id == hit.open) : name == "return" && hit == nil && data.ready ? data.selected : nil
+    if zone != nil {
+        ui.done(result(zone))
+    } else if hit?.mark != nil {
+        mark = hit.mark
+        ui.revealMinimal("timezone." + mark.id, hit.edge)
+    } else if name == "escape" && query != "" {
+        query = ""
+    } else if name != "return" {
+        ui.pass()
+    }
+}
+
+component TimezoneRow(zone, checked) {
+    let offset = utc(zone, l10n("Business.Hours.UTC"), true)
+    ZStack(alignment: .bottom) {
+        Separator().padding(h: 40)
+        Row(id: "timezone.\(zone.id)") {
+            ZStack(alignment: .topLeading) {
+                Label(text: zone.title, role: .row).lineLimit(1).padding(top: 10)
+                Label(text: offset, role: .secondary).padding(top: 34, bottom: 6)
+            }
+            Spacer()
+            if checked { Icon(name: "icon.pollSelected") }
+        }.padding(h: infoInset).margin(h: pageInset).pixelCenter("round")
+            .accessibility(zone.title, role: "radioButton", value: checked, help: offset)
+            .onTap { ui.done(result(zone)) }
+    }
+}
+
+FillScreen(surface: "card") {
+    if data.ready {
+        let matches = found()
+        InputCard(variant: .searchBar) {
+            SearchInput(text: $query).id("search").fillWidth()
+        }
+        if count(matches) == 0 {
+            SearchEmpty(query: query).id("empty")
+        } else {
+            List(spacing: 0) {
+                for zone in matches key zone.id {
+                    Surface(role: searchField.marksResult(mark, query, zone.id) ? "selection" : "plain") {
+                        TimezoneRow(zone: zone, checked: zone == data.selected)
+                    }
+                }
+            }
+        }
+    }
+}.onChange(of: query) { mark = nil }

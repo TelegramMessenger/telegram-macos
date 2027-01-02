@@ -1,7 +1,9 @@
+mod rules;
+
 use std::collections::HashMap;
 
 use telegram_images::pdf_budget::{
-    Ask, Entry, Key, LIST_PART, Measured, Message, Object, PdfBudget, Refusal, Value, WorkingSet,
+    Ask, Entry, Key, LIST_PART, Measured, Message, Object, PARSED_OBJECT_FACTOR, PdfBudget, Refusal, Value, WorkingSet,
 };
 use telegram_images::pdf_image::PdfImageHeader;
 use telegram_images::pdf_scan::{PdfStreamScan, hides_filter};
@@ -33,6 +35,8 @@ struct Reader<'a> {
     objects: &'a Objects,
     encoded: &'a HashMap<usize, Vec<u8>>,
     content: Vec<u64>,
+    inflated: Option<Measured>,
+    missing_is_listed_as_null: bool,
 }
 
 impl Reader<'_> {
@@ -79,7 +83,7 @@ impl Reader<'_> {
                 if hides_filter(data) {
                     return Ok(Vec::new());
                 }
-                let measured = set.measure(2, |_| measured(data))?;
+                let measured = set.measure(2, |_| self.inflated.unwrap_or_else(|| measured(data)))?;
                 if measured.complete { numbers(&[measured.length, measured.consumed]) } else { Vec::new() }
             }
             Ask::Image(at) => {
@@ -113,7 +117,11 @@ impl Reader<'_> {
             "Parent" => Key::Parent,
             _ => Key::Other,
         };
-        self.objects.dictionaries[dictionary].iter().map(|(name, value)| (key(name), self.counted(value))).collect()
+        let value = |value: &Value| match value {
+            Value::Missing | Value::Unreadable if self.missing_is_listed_as_null => Value::Null,
+            value => self.counted(value),
+        };
+        self.objects.dictionaries[dictionary].iter().map(|(name, entry)| (key(name), value(entry))).collect()
     }
 }
 
@@ -164,6 +172,33 @@ fn outcome(result: Result<(), Refusal>) -> &'static str {
         Ok(()) => "ok",
         Err(Refusal::Limit) => "limit",
         Err(Refusal::Busy) => "busy",
+    }
+}
+
+fn structures(data: &[u8], set: &mut WorkingSet, inflated: Option<Measured>) -> Result<(), Refusal> {
+    let mut budget = PdfBudget::new(data.len() as i64);
+    let mut message = Message::structures(data);
+    loop {
+        let mut reply = Vec::new();
+        for ask in budget.step(message).ok_or(Refusal::Limit)? {
+            match ask {
+                Ask::Done => return Ok(()),
+                Ask::Reserve(bytes) => set.reserve(bytes)?,
+                Ask::Inflate(start, end) => {
+                    assert!(start <= end && end <= data.len());
+                    let measured =
+                        set.measure(PARSED_OBJECT_FACTOR, |_| inflated.unwrap_or_else(|| measured(&data[start..])))?;
+                    let numbers = [measured.length, measured.consumed].map(Value::Integer);
+                    reply = numbers
+                        .into_iter()
+                        .chain([Value::Boolean(measured.complete)])
+                        .map(|value| (Key::Other, value))
+                        .collect();
+                }
+                _ => return Err(Refusal::Limit),
+            }
+        }
+        message = Message::Reply(reply);
     }
 }
 
@@ -222,13 +257,16 @@ impl Case {
         });
         match &self.kind {
             Kind::Structures(data) => {
-                let Some(scan) = PdfStreamScan::parse(data) else { return "noscan".to_owned() };
-                let result = set.reserve_structures(&scan, data, |structure, _| measured(&data[structure.start..]));
+                if PdfStreamScan::parse(data).is_none() {
+                    return "noscan".to_owned();
+                }
+                let result = structures(data, &mut set, None);
                 format!("{} {}", outcome(result), set.bytes())
             }
             Kind::Page { input, objects, encoded, page, inline } => {
                 let mut budget = PdfBudget::new(*input);
-                let mut reader = Reader { objects, encoded, content: Vec::new() };
+                let mut reader =
+                    Reader { objects, encoded, content: Vec::new(), inflated: None, missing_is_listed_as_null: false };
                 let mut result = reader.run(&mut budget, &mut set, Message::Page(reader.dictionary(*page)));
                 for &(stream, bytes) in inline {
                     let message = Message::InlineImage(Value::Stream(object(stream)), bytes);

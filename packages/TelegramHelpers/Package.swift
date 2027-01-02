@@ -36,8 +36,7 @@ let package = Package(
                 .product(name: "ZipArchive", package: "BoundedInflate"),
                 .product(name: "TelegramRust", package: "TelegramRust"),
             ],
-            path: "Sources/TelegramHelpers",
-            resources: [.copy("EmojiReplacements/Shortcuts.json")]),
+            path: "Sources/TelegramHelpers"),
         .testTarget(
             name: "TelegramHelpersTests",
             dependencies: [
