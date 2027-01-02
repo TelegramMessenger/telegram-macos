@@ -255,14 +255,16 @@ on openAcquired(id) {
 
 func auctionGift(d) = (d.giftKey ?? "") == "" ? (d.sticker ?? "auctionBidGift") : "frames:" + d.giftKey + (d.still || env.reduceMotion ? ":still" : ":loop")
 
+func statHeight() = count(filter([l10n("Star.Auction.ActiveList.Minimum"), isBeforeStart ? l10n("Star.Auction.ActiveList.BeforeStart") : l10n("Star.Auction.ActiveList.UntilNextDrop"), l10n("Star.Auction.ActiveList.Left")], label => text.measure(label, 12, 98)[1] > text.measure(label, 12)[1])) > 0 ? 66 : 50
+
 component Stat(icon, value, label) {
     Surface(role: .page, shape: .button) {
         VStack(spacing: 0) {
             AuctionMetric(icon: icon, value: value, gift: icon == "gift" ? auctionGift(data) : "").frame(height: 19).fillWidth().margin(top: 8)
             Spacer()
-            Label(text: label, role: .small).padding(bottom: 8)
-        }.fillWidth().frame(height: 50)
-    }.fillWidth().frame(height: 50).pixelCenter("round")
+            Label(text: label, role: .small).textAlign(.center).padding(bottom: 8)
+        }.fillWidth().frame(height: statHeight())
+    }.fillWidth().frame(height: statHeight()).pixelCenter("round").id("stat.\(icon)")
         .accessibility(value + " " + label)
 }
 
@@ -354,9 +356,9 @@ component AuctionContent() {
                 Stat(icon: "stars", value: format.number(data.minimum), label: l10n("Star.Auction.ActiveList.Minimum"))
                 CountdownStat()
                 Stat(icon: "gift", value: format.number(giftsLeft()), label: l10n("Star.Auction.ActiveList.Left"))
-            }.padding(horizontal: 20).frame(height: 50).offset(y: 113)
+            }.padding(horizontal: 20).frame(height: statHeight()).offset(y: 113)
         }
-    }.fillWidth().frame(height: 165).id("bidControls")
+    }.fillWidth().frame(height: 115 + statHeight()).id("bidControls")
     if data.acquired > 0 {
         AuctionAcquiredLink(title: l10n("Star.Auction.ItemsBought_other", data.acquired), pending: sweeping("acquired"), gift: auctionGift(data)).busy(opening == "acquired")
             .id("acquired").onTap { emit("openAcquired", "acquired") }.onLink { emit("openAcquired", "acquired") }
