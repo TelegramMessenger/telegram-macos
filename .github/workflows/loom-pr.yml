@@ -156,7 +156,7 @@ jobs:
         run: |
           git diff --name-only --diff-filter=d -z origin/loom HEAD -- '*.loom' > "$RUNNER_TEMP/looms"
           echo "count=$(tr -cd '\0' < "$RUNNER_TEMP/looms" | wc -c | tr -d ' ')" >> "$GITHUB_OUTPUT"
-          paths="packages/Loom packages/LoomStore packages/LoomTelegram packages/LoomTelegramCLI packages/LoomCompilerXPC packages/LoomTelegramAPI packages/BoundedInflate tools/loom tools/loom-bindings tools/loom_app_data.py"
+          paths="packages/Loom packages/LoomStore packages/LoomTelegram packages/LoomTelegramCLI packages/LoomCompilerXPC packages/LoomTelegramAPI packages/BoundedInflate tools/loom tools/loom-bindings tools/loom_app_data.py rust/developer-protocol"
           echo "key=loom-cli-$(xcodebuild -version | shasum | cut -c1-8)-$(git ls-tree HEAD $paths | shasum -a 256 | cut -c1-20)" >> "$GITHUB_OUTPUT"
       - &cli
         id: cli

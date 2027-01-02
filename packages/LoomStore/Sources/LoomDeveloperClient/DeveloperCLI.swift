@@ -2,13 +2,7 @@ import Foundation
 import LoomDeveloperBridge
 
 public enum DeveloperCLI {
-    private static let commands: [String: String] = DeveloperMCP.resource("Commands")
-    public static let usage = (["loom dev pair --name <name>"] + commands.keys.sorted().map { command in
-        let fields = (commands[command] ?? "").split(separator: " ").dropFirst().map { field in
-            field.hasSuffix("?") ? "[\(field.dropLast())]" : "<\(field)>"
-        }
-        return (["loom dev", command] + fields).joined(separator: " ")
-    } + ["Source, edits and base64 take file paths. Add --dry-run to check an edit, --fix to check for the certain repairs, --json for JSON and --name to select a paired tool.", "loom mcp [--name <name>]"]).joined(separator: "\n")
+    public static let usage = DeveloperWire.rules(3) as? String ?? ""
 
     public static func run(_ arguments: [String]) -> Int32 {
         let json = arguments.contains("--json")
@@ -44,16 +38,11 @@ public enum DeveloperCLI {
     private static var usageError: DeveloperBridgeError { DeveloperBridgeError("usage", usage) }
 
     static func arguments(_ args: [String], flags: [String]) throws -> (DeveloperMethod, [String: String]) {
-        guard let first = args.first else { throw usageError }
-        let head = args.count > 1 && commands[args.prefix(2).joined(separator: " ")] != nil ? 2 : 1
-        guard first.allSatisfy({ !$0.isWhitespace }), let spec = commands[args.prefix(head).joined(separator: " ")] else { throw usageError }
-        let words = spec.split(separator: " ").map(String.init)
-        let fields = words.dropFirst(), values = args.dropFirst(head)
-        guard let method = words.first.flatMap(DeveloperMethod.init(rawValue:)), values.count <= fields.count,
-              fields.dropFirst(values.count).allSatisfy({ $0.hasSuffix("?") }) else { throw usageError }
+        guard let command = DeveloperWire.rules(2, args) as? [String: Any], let method = (command["method"] as? String).flatMap(DeveloperMethod.init(rawValue:)),
+              let fields = command["fields"] as? [[String]] else { throw usageError }
         var params: [String: String] = [:]
-        for (field, value) in zip(fields, values) {
-            let key = String(field.prefix { $0 != "?" })
+        for field in fields {
+            let key = field[0], value = field[1]
             switch key {
             case "output": continue
             case "folder": params["path"] = URL(fileURLWithPath: value).standardizedFileURL.path

@@ -93,6 +93,7 @@ telegram-host-names = { path = "../host-names" }
 telegram-draft-blocks = { path = "../draft-blocks" }
 
 loom-mini-app-rules = { path = "../mini-app-rules" }
+telegram-developer-protocol = { path = "../developer-protocol" }
 telegram-message-search = { path = "../message-search" }
 telegram-text-runs = { path = "../text-runs" }
 telegram-emoji-glyphs = { path = "../emoji-glyphs" }
