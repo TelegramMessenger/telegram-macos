@@ -426,7 +426,7 @@ final class LibraryWiringTests: WiringTestCase {
         follow(.business(focus: "toggle_ads"))
         XCTAssertEqual(opened, [])
         XCTAssertEqual(toasts.count, 2)
-        configure(context, ["premium_purchase_blocked": false])
+        configure(context, ["premium_purchase_blocked": .bool(false)])
         waitUntil("Purchases are allowed") { !context.premiumIsBlocked }
         follow(.business(focus: "toggle_ads"))
         XCTAssertEqual(opened, ["premium.boarding"])
