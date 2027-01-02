@@ -179,6 +179,9 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
                 is_checkbox |= decoded(value).trim_ascii().eq_ignore_ascii_case(b"checkbox");
             } else if tag.name.written.eq_ignore_ascii_case(b"input") && key.eq_ignore_ascii_case(b"checked") {
                 is_checked = true;
+            } else if tag.name.written.eq_ignore_ascii_case(b"en-todo") && key.eq_ignore_ascii_case(b"checked") {
+                is_checkbox = true;
+                is_checked = decoded(value).trim_ascii().eq_ignore_ascii_case(b"true");
             } else if css.is_none() && key.eq_ignore_ascii_case(b"style") {
                 css = Some(value);
             } else if key.eq_ignore_ascii_case(b"class") {
@@ -192,6 +195,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
         tag.is_hidden = displayed.map(|display| display == Display::Hidden).or(hidden).or(is_extra_copy.then_some(true)).unwrap_or(false);
         tag.display = displayed.unwrap_or(Display::Inline);
         tag.makes_marker = makes_marker;
+        is_checkbox |= tag.name.written.eq_ignore_ascii_case(b"en-todo");
         tag.checkbox = is_checkbox.then_some(is_checked);
         Some(cursor + 1)
     }
