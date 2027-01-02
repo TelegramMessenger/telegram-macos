@@ -81,6 +81,11 @@ test "The open sticker picker selects sticker mode" {
     expectCall("ui.publish", args: [["showStickers", "plus"]], count: 1)
 }
 
+test "a long mode title widens the mode bar" {
+    scenario("french")
+    expect(element("mode-sticker").frame.width >= 93)
+}
+
 test "Shapes expose the fill control" {
     set(data: ["selectedKind": "shape", "isEditingText": false, "isStickerPickerShown": false, "isZoomed": false, "currentColor": "#FFFFFF", "currentColorAlpha": 1, "drawType": "fill", "vectorType": "oneSidedArrow"])
     expect(element("toggle-draw-type").exists && !element("flip").exists && !element("cycle-vector-type").exists && !element("zoom-out").exists)

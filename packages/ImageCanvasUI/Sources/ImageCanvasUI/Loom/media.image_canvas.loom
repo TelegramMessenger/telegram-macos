@@ -13,6 +13,7 @@ meta width = 720
 meta height = 600
 meta sizeToWindow = "modalSize"
 
+import text
 import ui
 import shades from "telegram:colors"
 
@@ -199,7 +200,8 @@ func sliderValueAtY(y) = 1 - clamp((y - 12) / max(1, sliderTrackH()), 0, 1)
 func swatchAvailable() = max(0, controlsWidth() - 88)
 func swatchSide() = min(30, floor(swatchAvailable() / 9))
 func swatchSpacing() = (swatchAvailable() - 8 * swatchSide()) / 9
-func modePillWidth() = min(254, max(1, controlsWidth() - 96))
+func modeTitleWidth(key) = text.measure(l10n(key), ["style": "row", "weight": "medium"], 200, 1)[0]
+func modePillWidth() = min(max(254, 3 * (max(modeTitleWidth("EditImage.CanvasControls.Draw"), modeTitleWidth("EditImage.CanvasControls.Sticker"), modeTitleWidth("EditImage.CanvasControls.Text")) + 20)), max(1, controlsWidth() - 96))
 func nextVectorType(type) = type == "oneSidedArrow" ? "twoSidedArrow" : (type == "twoSidedArrow" ? "line" : "oneSidedArrow")
 func nextDrawType(type) = type == "fill" ? "stroke" : "fill"
 func nextTextStyle(style) = style == "regular" ? "filled" : (style == "filled" ? "semi" : "regular")
