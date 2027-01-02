@@ -186,6 +186,9 @@ fn recorded_answers_of_swift() {
         let [width, height, size] = [(); 3].map(|()| u32::from_le_bytes(take(&mut rest)) as usize);
         let recorded = u64::from_le_bytes(take(&mut rest));
         let wanted = match count {
+            157 => 0x3cc7_3e18_eb72_354f,
+            162 => 0x590b_b2b6_c2c6_2993,
+            163 => 0x0227_644d_84eb_f49b,
             272 => 0x7c75_8705_ea9b_df0e,
             456 => 0x0288_c7ae_f53e_ef8a,
             587 => 0x0dfd_4e02_226d_29f3,

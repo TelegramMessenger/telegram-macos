@@ -155,6 +155,21 @@ fn a_short_palette_gives_the_colors_it_has() {
 }
 
 #[test]
+fn a_run_past_the_end_of_a_row_stops_there() {
+    let palette = [0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0, 0];
+    let [red, green, blue, _] = PRIMARIES;
+    for (bits, compression, rows) in [
+        (8, 1, &[1, 0, 1, 1, 2, 0, 0, 0, 1, 2, 3, 0, 0, 0, 0, 1][..]),
+        (8, 1, &[0, 4, 0, 1, 0, 0, 0, 0, 0, 4, 2, 0, 0, 0, 0, 0, 0, 1]),
+        (4, 2, &[4, 0x01, 0, 0, 0, 4, 0x20, 0, 0, 0, 0, 1]),
+    ] {
+        let writer = Writer::new(40, bits, compression, &[], rows);
+        let file = Writer { height: 2, palette: &palette, used: 3, ..writer }.file();
+        assert_eq!(drawn(&file, None).map(|drawn| drawn.0), Some(vec![blue, red, red, green]), "{rows:?}");
+    }
+}
+
+#[test]
 fn a_smaller_bitmap_takes_the_mean_of_its_pixels() {
     let rows: Vec<u8> =
         [0, 100, 50, 250, 200, 100, 50, 50].into_iter().flat_map(|gray| [gray, gray, gray, 0]).collect();
