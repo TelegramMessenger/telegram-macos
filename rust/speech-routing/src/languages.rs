@@ -1,9 +1,5 @@
 use std::borrow::Cow;
-use std::collections::HashMap;
-use std::sync::LazyLock;
 use telegram_screen_updates::json::Document;
-
-const UNOFFERED: [&str; 3] = ["zh-CN", "iw", "fil"];
 
 const USER_AGENTS: [&str; 6] = [
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/96.0.4664.45 Safari/537.36",
@@ -127,31 +123,153 @@ pub const LANGUAGES: [(&str, &[&str]); 108] = [
 ];
 
 pub fn language_key(name: &str) -> String {
-    let words: Vec<&str> = name.split(|c: char| !c.is_ascii_alphanumeric()).filter(|word| !word.is_empty()).collect();
-    format!("Translate.Language.{}", words.join("_"))
+    const PREFIX: &str = "Translate.Language.";
+    let mut out = String::with_capacity(PREFIX.len() + name.len());
+    out.push_str(PREFIX);
+    let mut need_sep = false;
+    let mut start = None;
+    for (i, b) in name.bytes().enumerate() {
+        if b.is_ascii_alphanumeric() {
+            if start.is_none() {
+                if need_sep {
+                    out.push('_');
+                }
+                start = Some(i);
+            }
+        } else if let Some(s) = start.take() {
+            out.push_str(&name[s..i]);
+            need_sep = true;
+        }
+    }
+    if let Some(s) = start {
+        out.push_str(&name[s..]);
+    }
+    out
 }
 
-static PLACES: LazyLock<HashMap<&str, usize>> = LazyLock::new(|| {
-    let places = LANGUAGES.iter().enumerate();
-    places.flat_map(|(place, (_, codes))| codes.iter().map(move |code| (*code, place))).collect()
-});
+const fn eq_bytes(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+const fn find_code(code: &[u8]) -> usize {
+    let mut place = 0;
+    while place < LANGUAGES.len() {
+        let codes = LANGUAGES[place].1;
+        let mut i = 0;
+        while i < codes.len() {
+            if eq_bytes(codes[i].as_bytes(), code) {
+                return place;
+            }
+            i += 1;
+        }
+        place += 1;
+    }
+    panic!("missing code")
+}
+
+const CEB_PLACE: usize = find_code(b"ceb");
+const FIL_PLACE: usize = find_code(b"fil");
+const HAW_PLACE: usize = find_code(b"haw");
+const HMN_PLACE: usize = find_code(b"hmn");
+const ZH_CN_PLACE: usize = find_code(b"zh-CN");
+const ZH_TW_PLACE: usize = find_code(b"zh-TW");
+
+const PLACES_2: [[u8; 26]; 26] = {
+    let mut table = [[0u8; 26]; 26];
+    let mut place = 0;
+    while place < LANGUAGES.len() {
+        let codes = LANGUAGES[place].1;
+        let mut i = 0;
+        while i < codes.len() {
+            let b = codes[i].as_bytes();
+            if b.len() == 2 {
+                table[(b[0] - b'a') as usize][(b[1] - b'a') as usize] = (place + 1) as u8;
+            } else {
+                assert!(
+                    eq_bytes(b, b"ceb")
+                        || eq_bytes(b, b"fil")
+                        || eq_bytes(b, b"haw")
+                        || eq_bytes(b, b"hmn")
+                        || eq_bytes(b, b"zh-CN")
+                        || eq_bytes(b, b"zh-TW")
+                );
+            }
+            i += 1;
+        }
+        place += 1;
+    }
+    table
+};
 
 fn place(code: &str) -> Option<usize> {
-    PLACES.get(code).copied()
+    let bytes = code.as_bytes();
+    match bytes.len() {
+        2 => {
+            let a = bytes[0].wrapping_sub(b'a');
+            let b = bytes[1].wrapping_sub(b'a');
+            if a < 26 && b < 26 {
+                let entry = PLACES_2[usize::from(a)][usize::from(b)];
+                if entry != 0 {
+                    return Some(usize::from(entry - 1));
+                }
+            }
+            None
+        }
+        3 => match bytes {
+            b"ceb" => Some(CEB_PLACE),
+            b"fil" => Some(FIL_PLACE),
+            b"haw" => Some(HAW_PLACE),
+            b"hmn" => Some(HMN_PLACE),
+            _ => None,
+        },
+        5 => match bytes {
+            b"zh-CN" => Some(ZH_CN_PLACE),
+            b"zh-TW" => Some(ZH_TW_PLACE),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 pub fn is_offered(code: &str) -> bool {
-    place(code).is_some() && !UNOFFERED.contains(&code)
+    !matches!(code, "zh-CN" | "iw" | "fil") && place(code).is_some()
 }
 
 pub fn normalized(code: &str) -> &str {
     if place(code).is_some() {
         return code;
     }
-    let has = |names: &[&str]| code.split('-').any(|part| names.iter().any(|name| part.eq_ignore_ascii_case(name)));
-    let base = code.split('-').next().unwrap_or(code);
-    if base.eq_ignore_ascii_case("zh") && !has(&["hans"]) && has(&["hant", "tw", "hk", "mo"]) {
-        return "zh-TW";
+    let mut parts = code.split('-');
+    let base = parts.next().unwrap_or(code);
+    if base.eq_ignore_ascii_case("zh") {
+        let mut is_hant = false;
+        let mut is_hans = false;
+        for part in parts {
+            if part.eq_ignore_ascii_case("hans") {
+                is_hans = true;
+                break;
+            }
+            if part.eq_ignore_ascii_case("hant")
+                || part.eq_ignore_ascii_case("tw")
+                || part.eq_ignore_ascii_case("hk")
+                || part.eq_ignore_ascii_case("mo")
+            {
+                is_hant = true;
+            }
+        }
+        if !is_hans && is_hant {
+            return "zh-TW";
+        }
     }
     if base == "nb" { "no" } else { base }
 }
@@ -185,6 +303,51 @@ pub fn guessed<'a>(guesses: &[(&'a str, f64)]) -> Option<&'a str> {
     best.map(|(code, _)| code)
 }
 
+const SAFE_URL_BYTE: [bool; 256] = {
+    let mut table = [false; 256];
+    let mut b = 0usize;
+    while b < 256 {
+        let byte = b as u8;
+        table[b] = byte.is_ascii_alphanumeric()
+            || matches!(
+                byte,
+                b'-' | b'.'
+                    | b'_'
+                    | b'~'
+                    | b'!'
+                    | b'$'
+                    | b'\''
+                    | b'('
+                    | b')'
+                    | b'*'
+                    | b','
+                    | b':'
+                    | b'@'
+                    | b'/'
+                    | b'?'
+            );
+        b += 1;
+    }
+    table
+};
+
+const HEX_UPPER: [u8; 16] = *b"0123456789ABCDEF";
+const PCT_BYTES: [u8; 256 * 3] = {
+    let mut table = [0u8; 256 * 3];
+    let mut b = 0usize;
+    while b < 256 {
+        table[b * 3] = b'%';
+        table[b * 3 + 1] = HEX_UPPER[b >> 4];
+        table[b * 3 + 2] = HEX_UPPER[b & 15];
+        b += 1;
+    }
+    table
+};
+const PCT_STR: &str = match std::str::from_utf8(&PCT_BYTES) {
+    Ok(s) => s,
+    Err(_) => unreachable!(),
+};
+
 /// The address that translates a text, and the browser to ask it as.
 pub fn translation_request(text: &str, from: &str, to: &str, chance: usize) -> (String, &'static str) {
     let question = [
@@ -198,14 +361,25 @@ pub fn translation_request(text: &str, from: &str, to: &str, chance: usize) -> (
         to,
         "&dt=t&ie=UTF-8&oe=UTF-8&otf=1&ssel=0&tsel=0&kc=7&dt=at&dt=bd&dt=ex&dt=ld&dt=md&dt=qca&dt=rw&dt=rm&dt=ss&q=",
     ];
-    let mut address = question.concat();
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-._~!$'()*,:@/?".contains(&byte) {
-            address.push(byte.into());
-        } else {
-            address.push('%');
-            address.extend([byte >> 4, byte & 15].map(|half| char::from(b"0123456789ABCDEF"[usize::from(half)])));
+    let total = question.iter().map(|s| s.len()).sum::<usize>() + text.len();
+    let mut address = String::with_capacity(total);
+    for part in question {
+        address.push_str(part);
+    }
+    let bytes = text.as_bytes();
+    let mut run_start = 0;
+    for (i, &byte) in bytes.iter().enumerate() {
+        if !SAFE_URL_BYTE[usize::from(byte)] {
+            if run_start < i {
+                address.push_str(&text[run_start..i]);
+            }
+            let at = usize::from(byte) * 3;
+            address.push_str(&PCT_STR[at..at + 3]);
+            run_start = i + 1;
         }
+    }
+    if run_start < bytes.len() {
+        address.push_str(&text[run_start..]);
     }
     (address, USER_AGENTS[chance % USER_AGENTS.len()])
 }
