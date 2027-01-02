@@ -52,3 +52,17 @@ test "a row shows the whole line about the bid" {
     set(data: [...data, "items": [[...data.items[0], "amount": 1250000, "place": 1204, "perRound": 5000], data.items[1]]])
     expect(element("auction-1").frame.height > 105 && element("auction-2").frame.height == 105)
 }
+
+test "a bid sheet that never shows says so after 30 seconds and the row can be tried again" {
+    scenario("silent")
+    handle("bid", args: ["1"])
+    advance(29999)
+    expectCall("ui.info", count: 0)
+    expect(opening == "1")
+    advance(1)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expect(opening == nil && !closing)
+    handle("bid", args: ["1"])
+    expectCall("navigate.giftAuction", count: 2)
+    expectCall("ui.done", count: 0)
+}

@@ -10,6 +10,7 @@
     "app.now": {"value": 1765900000}
   },
   "scenarios": {
+    "silentSheet": {"libraries": {"navigate.giftAuction": {"value": null, "delayMs": 45000}}},
     "silentLock": {"libraries": {"gifts.checkLock": {"value": "locked", "delayMs": 45000}}},
     "silentBid": {"libraries": {"gifts.bidStatus": {"value": {"giftId": 25, "active": true, "hasVariants": true, "bidPeerId": "7"}, "delayMs": 45000}}},
     "slowAttributes": {"libraries": {"gifts.prepareUpgrade": {"value": true, "delayMs": 45000}}},

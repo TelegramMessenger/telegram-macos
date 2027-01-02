@@ -17,6 +17,7 @@ import gifts
 import peers
 import app
 import navigate
+import time
 import ui
 import "telegram:refusals"
 import markdown from "telegram:markdown"
@@ -198,7 +199,8 @@ on lockChecked(id, status) {
                         let recipient = await peers.snapshot(auction.bidPeerId)
                         emit("confirmRecipient", id, recipient)
                     } else if auction.active {
-                        await navigate.giftAuction(g.giftId, catalog.peerId)
+                        let late = await race(navigate.giftAuction(g.giftId, catalog.peerId), time.sleep(saveReplyTimeout))
+                        if late == true && checkRound == own { ui.info(refusal("timeout")) }
                     } else {
                         navigate.giftItem("auctionPreview", id)
                     }

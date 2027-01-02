@@ -1,5 +1,6 @@
 {
   "scenarios": {
+    "silentVariants": {"libraries": {"navigate.giftAuction": {"value": null, "delayMs": 45000}}},
     "pending": {"state": {"joining": true, "button": {"loading": true, "title": "Star.Auction.Preview.Join"}}},
     "error": {"state": {}},
     "cancelled": {"libraries": {"navigate.giftAuction": {"error": "cancelled"}}},

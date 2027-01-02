@@ -13,6 +13,7 @@ import gifts
 import navigate
 import time
 import ui
+import "telegram:refusals"
 import "telegram:giftcard"
 import "telegram:timer"
 import counts from "telegram:counts"
@@ -82,7 +83,9 @@ on change(slot) {
 on primary() {
     if ended() { ui.done() } else if button.enabled && !opening {
         opening = true
-        try { await navigate.giftAuction(giftId, nil) } catch err {
+        try {
+            if await race(navigate.giftAuction(giftId, nil), time.sleep(saveReplyTimeout)) == true { ui.info(refusal("timeout")) }
+        } catch err {
             if err != "cancelled" { ui.toast(l10n(err == "notExists" ? "Auction.Error.NotExists" : "UnknownError")) }
         }
         opening = false
