@@ -22,7 +22,7 @@ These were refused before, so a formula with one of them was shown as its source
 - `\middle` between `\left` and `\right`, as tall as both.
 - Plain TeX `\matrix{..}` and `\pmatrix{..}` with `&` between columns and `\cr` or `\\` between rows. An empty row after the last `\cr` is not drawn.
 - `\not` before a letter, a sign without a negated form or a group draws a slash over it. Narrow spaces and `~` between them are skipped, as in `\not\!\!D`. A relation in braces, as in `\not{=}`, becomes its negated sign.
-- `\hline` at the start of a row of an environment and after its last row.
+- `\hline` at the start of a row of an environment and after its last row. `\toprule`, `\midrule` and `\bottomrule` of booktabs draw the same rule.
 - A `\\` or `\cr` before `\end{..}` ends the last row and adds no empty one, as in TeX and KaTeX. Swift drew the empty row, and `compare.py` counts these formulas apart.
 - `dcases`, `rcases` and `drcases`.
 - The bars in the column letters of an `array`, such as `{cc|c}` or `{|c||c|}`, draw vertical rules. Swift read them and drew nothing.
