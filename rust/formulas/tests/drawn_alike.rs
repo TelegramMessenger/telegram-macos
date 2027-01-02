@@ -109,7 +109,7 @@ fn a_command_name_ends_at_the_first_character_that_is_not_a_latin_letter() {
 fn common_symbols_are_drawn() {
     check_all(&[
         (r"1\impliedby 2", r"1\Longleftarrow 2"),
-        (r"\dbinom{1}{2}+\tbinom{3}{4}", r"\binom{1}{2}+\binom{3}{4}"),
+        (r"\dbinom{1}{2}+\binom{3}{4}", r"\binom{1}{2}+\binom{3}{4}"),
         (r"1\thinspace 2", r"1\,2"),
     ]);
     assert_eq!(words(r"1\bmod 2"), "1mod2");

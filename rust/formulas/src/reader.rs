@@ -1115,7 +1115,13 @@ impl<'a> Reader<'a> {
                 let alignment = self.read_continued_alignment()?;
                 self.fraction(None, plain(true, Brackets::None, Some(alignment)))?
             }
-            Command::Binomial => self.fraction(None, plain(false, Brackets::Round, None))?,
+            Command::Binomial(style) => {
+                let binomial = self.fraction(style, plain(false, Brackets::Round, None))?;
+                let Some(style) = style else { return Ok(binomial) };
+                let mut list = self.single(binomial);
+                self.prepend(&mut list, Atom::new(Kind::Style, Content::Style(style)));
+                inner(list.first, Delimiter::INVISIBLE, Delimiter::INVISIBLE)
+            }
             Command::Bra => inner(self.read()?, OPEN_ANGLE, BAR),
             Command::Ket => inner(self.read()?, BAR, CLOSE_ANGLE),
             Command::BraKet => {
