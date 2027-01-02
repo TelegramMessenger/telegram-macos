@@ -126,12 +126,6 @@ final class PDFLimitTests: XCTestCase {
         let shades = "/Shading<</S<</ShadingType 2/ColorSpace/DeviceGray/Coords[0 0 1 1]/Function 6 0 R>>>>", part = "<</FunctionType 3/Domain[0 1]/Encode 5 0 R/Bounds"
         let parts = [("[\(String(repeating: "0 ", count: 1 << 19))]", nil as [UInt8]?), ("\(part)[\(String(repeating: "0 ", count: 399))]/Functions[\(String(repeating: "7 0 R ", count: 400))]>>", nil), ("\(part)[]/Functions[8 0 R]>>", nil), ("<</FunctionType 2/Domain[0 1]/N 1>>", nil)]
         try checkRest(PDFSample.file("/S sh" + rest, resources: shades, parts))
-        let head = String(repeating: "a", count: 127)
-        for (body, expected) in [("\(head)#42#43\(name.dropFirst())", head + "B"), ("\(head)x#42rest", head + "x"), ("\(head)#C3#A9", head + "\u{FFFD}")] {
-            var lexer = PDFLexer(Array("/\(body) 1".utf8))
-            XCTAssertEqual(lexer.next()?.name, expected)
-            XCTAssertEqual(lexer.next()?.integer, 1)
-        }
     }
 
     func testFormsThatDrawThemselvesAreDrawnOnce() throws {
@@ -202,16 +196,5 @@ final class PDFLimitTests: XCTestCase {
         XCTAssertNotNil(document.pixels(ofPage: 0, width: 40, height: 20))
         isCancelled = true
         XCTAssertNil(PDFSample.open(PDFSample.file(rest)) { isCancelled })
-    }
-
-    func testASCII85Limit() {
-        let budget = PDFBudget(1 << 20) { false }
-        let cases: [(String, Int, [UInt8]?)] = [
-            ("z", 3, nil), ("!!!!!", 3, nil), ("z", 4, [0, 0, 0, 0]),
-            ("!!", 0, nil), ("!!", 1, [0]), ("", -1, nil), ("z!!!!", 6, nil), ("z!!", 4, nil),
-            ("9jqo^", 4, Array("Man ".utf8)), ("9jqo^", 3, nil)]
-        for (input, limit, expected) in cases {
-            XCTAssertEqual(PDFFilters.unpack("ASCII85Decode", Array(input.utf8), [:], budget, limit), expected, "\(input) @ \(limit)")
-        }
     }
 }

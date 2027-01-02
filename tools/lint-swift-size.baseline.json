@@ -52,7 +52,7 @@
   "packages/ColorPalette:tests": 1256,
   "packages/CurrencyFormat:sources": 200,
   "packages/CurrencyFormat:tests": 117,
-  "packages/DocumentXPC:sources": 10597,
+  "packages/DocumentXPC:sources": 5968,
   "packages/DocumentXPC:tests": 8831,
   "packages/EmojiCatalog:sources": 289,
   "packages/EmojiCatalog:tests": 99,

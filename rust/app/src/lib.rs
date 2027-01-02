@@ -198,7 +198,6 @@ loom_bridge::border! {
     answer telegram_document_records_cards = document_records::contact_cards;
     answer telegram_document_records_crop = document_records::crop_subject;
     answer telegram_markdown_article = markdown_article::article;
-    answer telegram_pdf_names_tables = pdf::names_tables;
     answer telegram_pdf_open = pdf::open;
     answer telegram_pdf_step = pdf::step;
     answer telegram_html_rules = html_preview::rules;
