@@ -29,10 +29,56 @@ fn a_saved_file_is_read_back() {
 #[test]
 fn a_foreign_path_or_a_cut_file_is_refused() {
     assert!(decode(&snapshot("documents/../plugin.json", b"")).is_none());
+    assert!(decode(&snapshot("../plugin.json", b"")).is_none());
     let bytes = snapshot("plugin.json", b"{}");
     assert!(decode(&bytes).is_some());
     for length in 0..bytes.len() {
         assert!(decode(&bytes[..length]).is_none(), "{length}");
+    }
+}
+
+fn pair(files: &[(&str, &[u8])]) -> Vec<u8> {
+    let count = files.len() as u8;
+    let mut objects = vec![[vec![0xd0 | count], (1..=2 * count).collect()].concat()];
+    for (name, _) in files {
+        objects.push([&[0x5f, 0x10, name.len() as u8], name.as_bytes()].concat());
+    }
+    for (_, data) in files {
+        objects.push([&[0x4f, 0x10, data.len() as u8], *data].concat());
+    }
+    let mut bytes = b"bplist00".to_vec();
+    let mut starts = Vec::new();
+    for object in &objects {
+        starts.push(bytes.len() as u8);
+        bytes.extend(object);
+    }
+    let table = bytes.len() as u64;
+    bytes.extend(starts);
+    bytes.extend([0, 0, 0, 0, 0, 0, 1, 1]);
+    for word in [objects.len() as u64, 0, table] {
+        bytes.extend(word.to_be_bytes());
+    }
+    bytes
+}
+
+#[test]
+fn every_cut_and_changed_byte_is_refused_or_read_the_same_again() {
+    let bytes = pair(&[("documents/main.loom", b"Text(1)"), ("plugin.json", &[3, 4, 5])]);
+    assert_eq!(decode(&bytes).map(|files| files.len()), Some(2));
+    for end in 0..bytes.len() {
+        assert!(decode(&bytes[..end]).is_none(), "{end}");
+    }
+    for index in 0..bytes.len() {
+        for byte in [0, 127, 128, 255] {
+            let mut changed = bytes.clone();
+            changed[index] = byte;
+            if let Some(files) = decode(&changed) {
+                let files: Vec<_> = files.into_iter().collect();
+                let again = pair(&files);
+                let read = decode(&again).map(|files| files.into_iter().collect::<Vec<_>>());
+                assert_eq!(read, Some(files), "{index} {byte}");
+            }
+        }
     }
 }
 

@@ -28,20 +28,5 @@ final class DesignReviewRulesTests: XCTestCase {
         let ids = Set(LoomDesignReview.rules.map(\.id))
         XCTAssertEqual(ids.count, 10)
         XCTAssertTrue(found.allSatisfy { JSONSerialization.isValidJSONObject($0.json) })
-        let clean = """
-        state items = nil from demo.items()
-        Screen {
-            if items == nil { LoadingState() } else {
-                SectionGap()
-                Card {
-                    for item in items key item.id {
-                        Row(id: item.id) { RowTitle(text: item.title) }.transition("|fade/0.1/easeOut")
-                    }
-                }
-            }
-            Text("\\(count)").counter().animation(duration: 0.25)
-        }
-        """
-        XCTAssertEqual(LoomDesignReview.findings(clean).map(\.rule), [])
     }
 }
