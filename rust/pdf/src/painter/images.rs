@@ -189,21 +189,62 @@ fn draw(canvas: &mut Canvas, state: &State<'_>, picture: &Picture, budget: &mut 
     }
 }
 
-fn levels(pixels: &[u8], output: &mut [u8], backdrop: Option<f32>, curve: &[u8; 256]) {
-    let rows = pixels.as_chunks::<4>().0;
-    if let Some(backdrop) = backdrop {
-        let empty = curve[usize::from((backdrop + 0.5).min(255.) as u8)];
-        for (pixel, out) in rows.iter().zip(output) {
-            *out = if *pixel == [0; 4] {
-                empty
+const fn channel_lut(factor: f32) -> [f32; 256] {
+    let mut table = [0.0; 256];
+    let mut i = 0;
+    while i < 256 {
+        table[i] = factor * i as f32;
+        i += 1;
+    }
+    table
+}
+
+const RED: [f32; 256] = channel_lut(0.3);
+const GREEN: [f32; 256] = channel_lut(0.59);
+const BLUE: [f32; 256] = channel_lut(0.11);
+
+struct Luminosity {
+    alpha: [f32; 256],
+    empty: u8,
+}
+
+impl Luminosity {
+    fn new(backdrop: f32, curve: &[u8; 256]) -> Self {
+        Self {
+            alpha: std::array::from_fn(|i| backdrop * (1. - i as f32 / 255.)),
+            empty: curve[usize::from((backdrop + 0.5).min(255.) as u8)],
+        }
+    }
+
+    fn pixel(&self, pixel: &[u8; 4], curve: &[u8; 256]) -> u8 {
+        let value = ((RED[usize::from(pixel[0])] + GREEN[usize::from(pixel[1])]) + BLUE[usize::from(pixel[2])])
+            + self.alpha[usize::from(pixel[3])];
+        curve[usize::from((value + 0.5).min(255.) as u8)]
+    }
+
+    fn map(&self, pixels: &[u8], output: &mut [u8], curve: &[u8; 256]) {
+        let mut last_px = 0;
+        let mut last_out = self.empty;
+        for (pixel, dst) in pixels.as_chunks::<4>().0.iter().zip(output) {
+            let bits = u32::from_ne_bytes(*pixel);
+            if bits == 0 {
+                *dst = self.empty;
             } else {
-                let [r, g, b, a] = pixel.map(f32::from);
-                let value = 0.3 * r + 0.59 * g + 0.11 * b + backdrop * (1. - a / 255.);
-                curve[usize::from((value + 0.5).min(255.) as u8)]
+                if bits != last_px {
+                    last_px = bits;
+                    last_out = self.pixel(pixel, curve);
+                }
+                *dst = last_out;
             }
         }
+    }
+}
+
+fn levels(pixels: &[u8], output: &mut [u8], backdrop: Option<f32>, curve: &[u8; 256]) {
+    if let Some(backdrop) = backdrop {
+        Luminosity::new(backdrop, curve).map(pixels, output, curve);
     } else {
-        for (pixel, out) in rows.iter().zip(output) {
+        for (pixel, out) in pixels.as_chunks::<4>().0.iter().zip(output) {
             *out = curve[usize::from(pixel[3])];
         }
     }
@@ -385,14 +426,18 @@ impl<'a> Painter<'_, 'a> {
             return None;
         }
         let backdrop = luminosity.then_some(backdrop);
-        let mut empty = [0];
-        levels(&[0; 4], &mut empty, backdrop, &curve);
-        let mut mask = vec![empty[0]; count];
+        let table = backdrop.map(|backdrop| Luminosity::new(backdrop, &curve));
+        let empty = table.as_ref().map_or(curve[0], |table| table.empty);
+        let mut mask = vec![empty; count];
         let width = self.canvas.width;
         if !frame.is_empty() {
             for y in frame.top..frame.bottom {
                 let row = y * width + frame.left..y * width + frame.right;
-                levels(&layer.values()[row.start * 4..row.end * 4], &mut mask[row], backdrop, &curve);
+                let pixels = &layer.values()[row.start * 4..row.end * 4];
+                match &table {
+                    Some(table) => table.map(pixels, &mut mask[row], &curve),
+                    None => levels(pixels, &mut mask[row], None, &curve),
+                }
             }
         }
         self.canvas.reuse(layer, &frame);
@@ -461,6 +506,49 @@ mod tests {
         assert_eq!(output, [178, 130, 155, 0]);
         levels(&pixels, &mut output, None, &curve);
         assert_eq!(output, [0, 127, 255, 0]);
+    }
+
+    #[test]
+    fn luminosity_table_matches_scalar_formula_exactly() {
+        let reference = |pixels: &[u8], out: &mut [u8], backdrop: f32, curve: &[u8; 256]| {
+            let empty = curve[usize::from((backdrop + 0.5).min(255.) as u8)];
+            for (pixel, dst) in pixels.as_chunks::<4>().0.iter().zip(out) {
+                *dst = if *pixel == [0; 4] {
+                    empty
+                } else {
+                    let [r, g, b, a] = pixel.map(f32::from);
+                    let value = 0.3 * r + 0.59 * g + 0.11 * b + backdrop * (1. - a / 255.);
+                    curve[usize::from((value + 0.5).min(255.) as u8)]
+                };
+            }
+        };
+        let curve = std::array::from_fn(|i| (i.wrapping_mul(37).wrapping_add(13)) as u8);
+        let samples = [0u8, 1, 127, 128, 254, 255];
+        let mut pixels = vec![0; 16];
+        for &r in &samples {
+            for &g in &samples {
+                for &b in &samples {
+                    for &a in &samples {
+                        pixels.extend_from_slice(&[r, g, b, a]);
+                    }
+                }
+            }
+        }
+        pixels.extend_from_slice(&[10, 20, 30, 40, 0, 0, 0, 0, 255, 128, 64, 32]);
+        for backdrop in [0., -0., 0.5, 1., 63.75, 100., 127.5, 255., -10., 300., f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            for count in [0, 1, 3, 4, 5, 17, pixels.len() / 4] {
+                let mut expected = vec![0; count];
+                let mut actual = vec![0; count];
+                reference(&pixels[..count * 4], &mut expected, backdrop, &curve);
+                levels(&pixels[..count * 4], &mut actual, Some(backdrop), &curve);
+                assert_eq!(actual, expected, "{backdrop:?} {count}");
+            }
+            let mut short_out = [0xAA; 3];
+            let mut short_ref = [0xAA; 3];
+            reference(&pixels[..20], &mut short_ref, backdrop, &curve);
+            levels(&pixels[..20], &mut short_out, Some(backdrop), &curve);
+            assert_eq!(short_out, short_ref, "short out {backdrop:?}");
+        }
     }
 
     #[test]
