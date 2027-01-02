@@ -38,13 +38,13 @@ fn expand_quotes(text: &[u16], quotes: &[Span]) -> Vec<Span> {
             continue;
         }
         scanned = end;
-        while start < end && line_break(text[start]) {
+        while start < end && line_break(text, start) {
             start += 1;
         }
         if start == end {
             continue;
         }
-        while line_break(text[end - 1]) {
+        while line_break(text, end - 1) {
             end -= 1;
         }
         end = line_end(text, end);
@@ -54,7 +54,7 @@ fn expand_quotes(text: &[u16], quotes: &[Span]) -> Vec<Span> {
         {
             last.range.end = end;
         } else {
-            while start > 0 && !line_break(text[start - 1]) {
+            while start > 0 && !line_break(text, start - 1) {
                 start -= 1;
             }
             result.push(Span { range: start..end, identity: group[0].identity });
@@ -64,7 +64,7 @@ fn expand_quotes(text: &[u16], quotes: &[Span]) -> Vec<Span> {
 }
 
 fn line_end(text: &[u16], mut end: usize) -> usize {
-    while end < text.len() && !line_break(text[end]) {
+    while end < text.len() && !line_break(text, end) {
         end += 1;
     }
     end
