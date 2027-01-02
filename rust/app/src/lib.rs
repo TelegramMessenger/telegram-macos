@@ -372,6 +372,7 @@ mod avatar_video;
 mod isolated_session;
 mod broadcast_timeline;
 mod chunk_playback;
+mod media_player;
 mod drop_target;
 mod map_camera;
 mod link_parts;

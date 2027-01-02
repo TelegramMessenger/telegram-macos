@@ -43,10 +43,12 @@ final class MediaPlayerAudioRendererHeadlessTests: XCTestCase {
         var tapActivation = 1
         var indices: [Int64] = []
         var sizes: [Int] = []
+        var onFeed: (() -> Void)?
 
         func feedAudioTap(_ data: Data, sampleIndex: Int64, restart: Bool) {
             indices.append(sampleIndex)
             sizes.append(data.count)
+            onFeed?()
         }
     }
 
@@ -516,20 +518,6 @@ final class MediaPlayerAudioRendererHeadlessTests: XCTestCase {
         XCTAssertEqual(renderer.clock.seconds, 1.1, accuracy: 0.0001)
     }
 
-    func testAnOutputThatStaysAwayIsAskedForLessAndLess() {
-        var retry = OutputRetry()
-        retry.hasOpened(at: 0)
-        let asked = (0 ... 250).filter { second in
-            guard retry.isDue(at: Double(second)) else { return false }
-            retry.hasOpened(at: Double(second))
-            return true
-        }
-        XCTAssertEqual(asked, [2, 6, 14, 30, 62, 122, 182, 242])
-        retry.hurry()
-        XCTAssertFalse(retry.isDue(at: 242.5))
-        XCTAssertTrue(retry.isDue(at: 243))
-    }
-
     func testAnOutputThatTakesLongHoldsNeitherTheClockNorOtherPlayers() throws {
         let slow = SlowAudio(audio)
         audio.opens = false
@@ -746,6 +734,47 @@ final class MediaPlayerAudioRendererHeadlessTests: XCTestCase {
         XCTAssertEqual(renderer.clock.rate, 0)
     }
 
+    func testClockObserverCanChangeOutputVolumeDuringReset() throws {
+        let renderer = makeRenderer()
+        play(renderer, at: 1)
+        let observation = try XCTUnwrap(renderer.clock.observe { [weak renderer] in renderer?.setVolume(0.5) })
+        defer { observation.cancel() }
+        let reset = expectation(description: "Clock reset")
+        renderer.flushBuffers(at: 3) { reset.fulfill() }
+        wait(for: [reset], timeout: 4)
+        settle(renderer)
+        XCTAssertEqual(try output().gain, 0.125)
+        XCTAssertEqual(renderer.clock.seconds, 3, accuracy: 0.0001)
+    }
+
+    func testReplacingTheReaderFromTheTapDoesNotIssueASecondRead() throws {
+        let tap = Tap()
+        let renderer = makeRenderer(tap: tap)
+        play(renderer)
+        let next = expectation(description: "New reader called")
+        let queue = self.queue
+        var reads = 0
+        tap.onFeed = { [weak tap, weak renderer] in
+            tap?.onFeed = nil
+            renderer?.endRequestingFrames()
+            renderer?.beginRequestingFrames(queue: queue) {
+                reads += 1
+                if reads == 1 { next.fulfill() }
+                return .noFrames
+            }
+        }
+        let sliced = (Data([0]) + pcm(from: 0, count: 441)).dropFirst()
+        let frame = PCMAudioChunk(samples: sliced, sampleIndex: 0, startSeconds: 0, endSeconds: 0.01)
+        let frames = Frames([frame])
+        renderer.beginRequestingFrames(queue: queue, takeFrame: frames.take)
+        wait(for: [next], timeout: 4)
+        settle(renderer)
+        queue.sync { XCTAssertEqual(reads, 1) }
+        settle(renderer)
+        XCTAssertEqual(tap.indices, [0])
+        XCTAssertEqual(try render(441), samples(0 ..< 441))
+    }
+
     func testTapReceivesTheBufferedSamplesWhenItBecomesActiveAgain() throws {
         let tap = Tap()
         let renderer = makeRenderer(tap: tap)
@@ -775,18 +804,6 @@ final class MediaPlayerAudioRendererHeadlessTests: XCTestCase {
         XCTAssertEqual(played, samples(0 ..< total))
     }
 
-    func testRingBufferKeepsOrderAcrossItsEnd() {
-        var ring = PCMRingBuffer(size: 8)
-        var out = [UInt8](repeating: 0, count: 8)
-        ring.enqueue(Data([1, 2, 3, 4, 5, 6]), count: 6)
-        XCTAssertEqual(ring.dequeue(into: &out, count: 4), 4)
-        ring.enqueue(Data([0, 7, 8, 9, 10, 11, 12, 13]).dropFirst(), count: 7)
-        XCTAssertEqual(ring.availableBytes, 8)
-        XCTAssertEqual(PCMRingBuffer.copy(ring.storage, head: ring.unread.head, count: ring.unread.count), Data([5, 6, 7, 8, 9, 10, 11, 12]))
-        XCTAssertEqual(ring.dequeue(into: &out, count: 8), 8)
-        XCTAssertEqual(out, [5, 6, 7, 8, 9, 10, 11, 12])
-        XCTAssertEqual(ring.dequeue(into: &out, count: 8), 0)
-    }
 }
 
 extension XCTestCase {

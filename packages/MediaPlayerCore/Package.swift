@@ -13,7 +13,7 @@ let linuxOnly: [String] = []
 let audio: [Target] = [
     .target(
         name: "MediaPlayerAudio",
-        dependencies: [.product(name: "PlatformServices", package: "PlatformServices")],
+        dependencies: [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramRust", package: "TelegramRust")],
         path: "Sources/MediaPlayerAudio"),
     .testTarget(
         name: "MediaPlayerAudioTests",
@@ -49,6 +49,7 @@ package = Package(
     ],
     dependencies: [
         .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
         .package(name: "SharedCore", path: "../SharedCore"), .package(name: "TelegramContext", path: "../TelegramContext"),
         .package(name: "LottiePlayer", path: "../LottiePlayer"),
         .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
@@ -60,6 +61,7 @@ package = Package(
             dependencies: [
                 "MediaPlayerAudio",
                 .product(name: "PlatformServices", package: "PlatformServices"),
+                .product(name: "TelegramRust", package: "TelegramRust"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "LottiePlayer", package: "LottiePlayer"),
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
@@ -74,6 +76,7 @@ package = Package(
                 "MediaPlayerAudio", .product(name: "AccountTestSupport", package: "TelegramContext"),
                 .product(name: "PlatformServices", package: "PlatformServices"),
                 .product(name: "LottiePlayer", package: "LottiePlayer"),
+                .product(name: "TelegramRust", package: "TelegramRust"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "MediaDecodeXPC", package: "MediaDecodeXPC"),
             ] + native,
@@ -88,6 +91,7 @@ package = Package(
     ],
     dependencies: [
         .package(name: "PlatformServices", path: "../PlatformServices"),
+        .package(name: "TelegramRust", path: "../TelegramRust"),
         .package(name: "MediaDecodeXPC", path: "../MediaDecodeXPC"),
         .package(name: "Loom", path: "../Loom"),
     ],

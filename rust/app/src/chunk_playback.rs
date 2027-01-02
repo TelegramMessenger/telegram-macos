@@ -10,7 +10,7 @@ border! {
     fill telegram_chunk_step = step;
 }
 
-const ENDS: [EndAction; 4] = [
+pub(super) const ENDS: [EndAction; 4] = [
     EndAction::Stop,
     EndAction::Act,
     EndAction::Loop,
