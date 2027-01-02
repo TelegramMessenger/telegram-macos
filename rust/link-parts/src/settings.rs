@@ -127,7 +127,7 @@ pub(crate) fn destination(path: &str) -> Settings {
         "language" if item == "translate-chats" => Page("settings.language", Some("translateChats")),
         "language" => Page("settings.language", None),
         "translation" => Page("settings.language", Some("")),
-        "ton" => Stars { ton: true, top_up: false },
+        "ton" | "grams" => Stars { ton: true, top_up: false },
         "data" => match item {
             "storage" => Page("storage.usage", None),
             "network" | "usage" => Page("settings.network_usage", None),

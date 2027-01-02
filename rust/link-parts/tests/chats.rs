@@ -190,6 +190,14 @@ fn a_draft_that_starts_with_a_mention_gets_a_space() {
 }
 
 #[test]
+fn a_contact_link_with_a_slash_after_its_token_is_not_a_mini_app() {
+    let contact = |free: Option<&str>| Some(Link::Contact { token: "A_b-1".into(), free: free.map(str::to_owned) });
+    assert_eq!(web("contact/A_b-1/"), contact(None));
+    assert_eq!(web("contact/A_b-1/?free=1"), contact(Some("1")));
+    assert_eq!(web("contact/A_b-1/?free="), contact(None));
+}
+
+#[test]
 fn an_attach_link_opens_the_named_bot() {
     let with_foo = attach("bot", Some("foo"), Some("bot"));
     assert_eq!(web("alice?attach=bot&startattach=foo"), chat("alice", with_foo.clone()));

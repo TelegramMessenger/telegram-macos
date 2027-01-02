@@ -89,6 +89,14 @@ fn command_link(link: &str, options: Options) -> Option<Link> {
         return None;
     }
     let path = until(address, &['?']);
+    if let Some(token) = after(path, "contact/").and_then(without_last_slash)
+        && options.has_open_info
+        && !token.is_empty()
+        && find(token, "/").is_none()
+    {
+        let free = Query::read(address, false).filled("free").map(str::to_owned);
+        return Some(Link::Contact { token: token.to_owned(), free });
+    }
     if without_last_slash(path).unwrap_or(path) == "confirmphone" {
         let query = Query::read(address, false);
         return Some(Link::ConfirmPhone { phone: query.owned("phone")?, hash: query.owned("hash")? });
