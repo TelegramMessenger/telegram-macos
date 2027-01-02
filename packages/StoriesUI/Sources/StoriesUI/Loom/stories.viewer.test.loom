@@ -447,6 +447,34 @@ test "a horizontal swipe opens the next peer's page and selects it once" {
     expectCall("ui.publish", args: [["transition", false]], count: 1)
 }
 
+test "a fast return toward the current story is not a flick to the next peer" {
+    set(data: ["ready": true, "hasNextSlice": true, "hasPrevSlice": true])
+    handle("stageScroll", args: [-40, 0, "began"])
+    handle("stageScroll", args: [-50, 0, "changed"])
+    handle("stageScroll", args: [80, 0, "changed"])
+    handle("stageScroll", args: [0, 0, "ended"])
+    handle("stageScroll", args: [0, 0, "ended"])
+    advance(300)
+    expectCall("ui.publish", args: [["nextPeer"]], count: 0)
+    expect(stagePages() == [1] && !closing)
+    handle("stageScroll", args: [100, 0, "began"])
+    handle("stageScroll", args: [-140, 0, "changed"])
+    handle("stageScroll", args: [0, 0, "ended"])
+    advance(300)
+    expectCall("ui.publish", args: [["previousPeer"]], count: 0)
+    expect(stagePages() == [1] && !closing)
+}
+
+test "a quick outward flick still selects a neighbor before half way" {
+    set(data: ["ready": true, "hasNextSlice": true])
+    handle("stageScroll", args: [-10, 0, "began"])
+    handle("stageScroll", args: [-80, 0, "changed"])
+    handle("stageScroll", args: [0, 0, "ended"])
+    advance(300)
+    expectCall("ui.publish", args: [["nextPeer"]], count: 1)
+    expect(stagePages() == [2])
+}
+
 test "a swipe released half way selects the page only when a peer is behind it" {
     set(data: ["ready": true, "hasPrevSlice": true])
     handle("stageScroll", args: [100, 0, "began"])

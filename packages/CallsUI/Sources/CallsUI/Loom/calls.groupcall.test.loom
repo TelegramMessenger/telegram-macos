@@ -3448,6 +3448,24 @@ test "losing the right to speak stops the shared camera and screen" {
     expectCall("ui.publish", args: [["cancelShareScreencast"]], count: 1)
 }
 
+test "time spent in a scheduled room does not time out the stream at startup" {
+    fixture("live-facts")
+    set(call: mergeRecord(state("call"), ["isStream": true, "activeVideos": [], "callStartedAt": 1765799800, "scheduleTimestamp": 1765800000, "canManageCall": false]))
+    handle("change", args: ["call"])
+    expect(!waitingForStream(data))
+    set(call: mergeRecord(state("call"), ["scheduleTimestamp": nil, "networkState": "connected"]))
+    handle("change", args: ["call"])
+    expect(waitingForStream(data) && !streamTimedOut(data))
+    expect(!element("no-stream-error").visible)
+    handle("change", args: ["call"])
+    set(clock: 1765800010)
+    handle("change", args: ["clock"])
+    expect(!streamTimedOut(data))
+    set(clock: 1765800011)
+    handle("change", args: ["clock"])
+    expect(streamTimedOut(data) && element("no-stream-error").visible)
+}
+
 test "a started scheduled call waits for the connection before it leaves the countdown" {
     fixture("live-facts")
     set(call: mergeRecord(state("call"), ["scheduleTimestamp": 1765800100, "canManageCall": false]))
