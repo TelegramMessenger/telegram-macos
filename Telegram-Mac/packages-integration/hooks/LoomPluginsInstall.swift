@@ -20,7 +20,7 @@ extension TelegramLoomPlugins {
         activate(application?.context, passcode: passcode, host: TelegramLoomPluginHost(
             publisherKey: Bundle.main.object(forInfoDictionaryKey: "LoomPluginPublisherKey") as? String,
             repositoryURL: Bundle.main.object(forInfoDictionaryKey: "LoomPluginRepositoryURL") as? String,
-            previousRunCrashed: AppDelegate.previousRunCrashed, loadsAtStart: watchesDevelopmentFolder,
+            previousRunCrashed: AppDelegate.previousRunCrashed,
             dock: { [weak application] content, peer in application?.setLoomPluginDock(content, peer: peer) ?? false },
             refreshSurfaces: { [weak application] in application?.updatePluginEmptyChat(); application?.panes.refreshPluginSurfaces() },
             overlayColumns: { [weak application] in application?.panes.pluginColumns },
@@ -42,14 +42,6 @@ extension TelegramLoomPlugins {
                     if let application { account.companion = TelegramLoomPluginStudio(account, context: application.context, root: root, prepared: studio) }
                 }
             }))
-    }
-
-    private static var watchesDevelopmentFolder: Bool {
-        #if DEBUG
-        return ProcessInfo.processInfo.environment["TG_PLUGIN_DEV_FOLDER"]?.isEmpty == false
-        #else
-        return false
-        #endif
     }
 
     static func addonTool(_ name: String, _ params: [String: Any], context: AccountContext, completion: @escaping ([String: Any]) -> Void) {
@@ -238,9 +230,6 @@ private final class TelegramLoomPluginStudio {
     private let presenter: TelegramStudioPresenter
     private weak var account: TelegramLoomPluginAccount?
     private weak var context: AccountContext?
-    #if DEBUG
-    private var developmentFolderWatch: LoomDeveloperFolderWatch?
-    #endif
 
     init(_ account: TelegramLoomPluginAccount, context: AccountContext, root: URL, prepared: AssistantStudio.Prepared) {
         let registry = account.runtime.registry, pluginRuntime = account.runtime, pluginInterface = account.interface
@@ -291,14 +280,7 @@ private final class TelegramLoomPluginStudio {
             }
             self.editInDeveloper(id, completion: completion)
         }
-        #if DEBUG
-        watchDevelopmentFolder()
-        #endif
     }
-
-    #if DEBUG
-    deinit { developmentFolderWatch?.stop() }
-    #endif
 
     func editInDeveloper(_ id: String, completion: ((Result<LoomDeveloperProject, Error>) -> Void)?) {
         guard let context, let account, account.runtime.available else {
@@ -356,26 +338,6 @@ private final class TelegramLoomPluginStudio {
             }
         }
     }
-
-    #if DEBUG
-    private func watchDevelopmentFolder() {
-        let environment = ProcessInfo.processInfo.environment
-        guard developmentFolderWatch == nil, let context, let path = environment["TG_PLUGIN_DEV_FOLDER"], !path.isEmpty else { return }
-        let watch = LoomDeveloperFolderWatch(folder: URL(fileURLWithPath: path, isDirectory: true),
-                                             access: environment["TG_PLUGIN_DEV_ACCESS"] == "app" ? .app : .full,
-                                             host: TelegramLoomDevelopmentHost(context: context),
-                                             projects: LoomDeveloperProjects(root: LoomDeveloperHooks.root()))
-        let folder = watch.folder.path
-        watch.report = { text, error in
-            let line = "TG_PLUGIN_DEV_FOLDER \(error ? "error" : "info") \(folder): \(text)"
-            NSLog("%@", line)
-            Logger.shared.log("LoomPluginDev", line)
-        }
-        developmentFolderWatch = watch
-        watch.report("Watching with \(watch.access.rawValue) access", false)
-        watch.startPolling()
-    }
-    #endif
 }
 
 private extension TelegramLoomPluginAccount {

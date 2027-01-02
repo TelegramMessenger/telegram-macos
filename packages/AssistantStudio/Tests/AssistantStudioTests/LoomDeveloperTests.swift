@@ -93,7 +93,7 @@ final class LoomDeveloperTests: StudioTestCase {
         }
     }
 
-    func testRunFolderWatchAndDuplicateSkip() throws {
+    func testRunReloadAndUninstall() throws {
         let project = try projects.create(kind: "panel", name: "Unread")
         runner.run(project.key)
         wait { self.runner.phase == .running }
@@ -113,24 +113,6 @@ final class LoomDeveloperTests: StudioTestCase {
         XCTAssertEqual(registry.record(project.pluginID)?.enabled, false)
         runner.uninstall(project.key)
         XCTAssertNil(registry.record(project.pluginID))
-
-        try projects.write(project.key, path: "documents/main.loom", text: source)
-        let watch = LoomDeveloperFolderWatch(folder: project.folder, access: .full, host: host, projects: projects, compile: LoomPluginPackage.compileInProcess)
-        var lines: [String] = []
-        watch.report = { text, _ in lines.append(text) }
-        watch.startPolling(every: 0.05)
-        wait { self.registry.record(project.pluginID) != nil && lines.contains { $0.hasPrefix("Installed") } }
-        watch.stop()
-
-        let copy = root.appendingPathComponent("watched-copy", isDirectory: true)
-        try FileManager.default.copyItem(at: project.folder, to: copy)
-        let other = LoomDeveloperFolderWatch(folder: copy, access: .full, host: host, compile: LoomPluginPackage.compileInProcess)
-        var skipped: [String] = []
-        other.report = { text, _ in skipped.append(text) }
-        other.startPolling(every: 0.05)
-        wait { skipped.contains { $0.hasPrefix("Skipped: \(project.pluginID) is installed from") } }
-        other.stop()
-        XCTAssertEqual(registry.record(project.pluginID)?.developmentFolder?.standardizedFileURL.path, project.key)
     }
 
     func testPairedToolCannotInheritFullGrantsOrChangeAccess() throws {

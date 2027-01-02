@@ -24,7 +24,7 @@ import TelegramUtils
 
 public struct TelegramLoomPluginHost {
     let publisherKey, repositoryURL: String?
-    let previousRunCrashed, loadsAtStart: Bool
+    let previousRunCrashed: Bool
     let dock: LoomPluginPanels.Dock
     let refreshSurfaces: () -> Void
     let overlayColumns: () -> (left: PlatformHost, right: PlatformHost)?
@@ -33,12 +33,12 @@ public struct TelegramLoomPluginHost {
     let telegramLinkAllowed: ((URL) -> Bool)?
     let prepare: (URL) throws -> (TelegramLoomPluginAccount) -> Void
 
-    public init(publisherKey: String?, repositoryURL: String?, previousRunCrashed: Bool = true, loadsAtStart: Bool = false, dock: @escaping LoomPluginPanels.Dock = { _, _ in false },
+    public init(publisherKey: String?, repositoryURL: String?, previousRunCrashed: Bool = true, dock: @escaping LoomPluginPanels.Dock = { _, _ in false },
                 refreshSurfaces: @escaping () -> Void = {}, overlayColumns: @escaping () -> (left: PlatformHost, right: PlatformHost)? = { nil },
                 selectTab: @escaping (LoomPluginContribution) -> Bool = { _ in false }, telegramLinkAllowed: ((URL) -> Bool)? = nil, checkForUpdates: (() -> Void)? = nil,
                 prepare: @escaping (URL) throws -> (TelegramLoomPluginAccount) -> Void = { _ in { _ in } }) {
         self.checkForUpdates = checkForUpdates
-        (self.publisherKey, self.repositoryURL, self.previousRunCrashed, self.loadsAtStart) = (publisherKey, repositoryURL, previousRunCrashed, loadsAtStart)
+        (self.publisherKey, self.repositoryURL, self.previousRunCrashed) = (publisherKey, repositoryURL, previousRunCrashed)
         (self.dock, self.refreshSurfaces) = (dock, refreshSurfaces)
         (self.overlayColumns, self.selectTab, self.telegramLinkAllowed, self.prepare) = (overlayColumns, selectTab, telegramLinkAllowed, prepare)
     }
@@ -62,7 +62,7 @@ public enum TelegramLoomPlugins {
         installHooks()
         passcodeSignal = context.map { _ in passcode }
         refreshHooks()
-        if let context, host.loadsAtStart || LoomPluginRegistry.hasInstallations(at: storage(for: context)) {
+        if let context, LoomPluginRegistry.hasInstallations(at: storage(for: context)) {
             surfacesPending = LoomPlatform.supportsUntrustedContent
             load(for: context) { service in
                 if service == nil { surfacesReady() }
