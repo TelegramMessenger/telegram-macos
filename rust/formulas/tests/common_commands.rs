@@ -71,3 +71,21 @@ fn a_grave_accent_command_in_text_draws_the_marked_letter() {
         assert_eq!(shapes(latex), shapes(same), "{latex:?}");
     }
 }
+
+#[test]
+fn a_row_end_before_the_end_of_an_environment_adds_no_row() {
+    for (environment, rows) in [
+        ("matrix", "a\\\\b"),
+        ("pmatrix", "a&b\\\\c&d"),
+        ("cases", "1&x>0\\\\0&x\\le0"),
+        ("aligned", "a&=b\\\\c&=d"),
+        ("align*", "a&=b"),
+        ("gather", "a\\\\b"),
+    ] {
+        let plain = format!("\\begin{{{environment}}}{rows}\\end{{{environment}}}");
+        for end in ["\\\\", "\\\\ ", "\\\\[4pt]\n", "\\cr "] {
+            let latex = format!("\\begin{{{environment}}}{rows}{end}\\end{{{environment}}}");
+            assert_eq!(shapes(&latex), shapes(&plain), "{latex:?}");
+        }
+    }
+}

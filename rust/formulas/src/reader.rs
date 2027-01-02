@@ -1430,7 +1430,7 @@ impl<'a> Reader<'a> {
         starts_new_row: bool,
     ) -> Fallible<Atom> {
         let outer = self.environment;
-        self.environment = Some(Environment { name, has_ended: false, row_breaks: starts_new_row.into(), drops_empty_row: false });
+        self.environment = Some(Environment { name, has_ended: false, row_breaks: starts_new_row.into(), drops_empty_row: name.is_some() });
         let separates_pairs = matches!(name, Some("eqalign" | "split" | "aligned" | "align" | "align*" | "alignat" | "alignat*" | "alignedat" | "flalign" | "flalign*" | "xalignat" | "xalignat*" | "xxalignat" | "xxalignat*"));
         let table = self.read_cells(first, separates_pairs)?;
         let has_ended = self.environment.is_some_and(|environment| environment.has_ended);
