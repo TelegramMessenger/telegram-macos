@@ -138,6 +138,7 @@
   "LocalizedDateFormatting -> SharedCore": "Formats precise dates using Telegram's localized month strings.",
   "LoomApps -> small package": "The Telegram Apps helper process links only LoomAppsHost, with no TelegramCore, Postbox or app hubs, so its code can't live in LoomPlugins or the app target",
   "LoomAppsBridge -> LoomCompilerXPC": "Compiles a Loom app's source in the compile XPC service with the plugin profile",
+  "LoomAppsBridge -> TelegramRust": "Session state machine runs in the crate app-manifest in the one Rust library of the app",
   "LoomCompilerContract -> LoomTelegram": "Declares the store library of the plugin profile for the compile service and the app",
   "LoomCompilerContract -> LoomTelegramAPI": "Declares the telegram library of the plugin profile for the compile service and the app",
   "LoomCompilerCore -> LoomCompiler": "Compiles external source for the sandboxed compile service; the app links only LoomCompilerContract",

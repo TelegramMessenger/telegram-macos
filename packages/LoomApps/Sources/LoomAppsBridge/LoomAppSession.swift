@@ -1,311 +1,216 @@
 import Foundation
-import LoomAppsCore
 import LoomApp
+import LoomAppsCore
 import LoomTelegramAPI
+import TelegramRust
 
 public final class LoomAppSession {
-    public enum Phase: Equatable {
-        case starting
-        case running
-        case ended(String)
-    }
+    public enum Phase: Equatable { case starting, running, ended(String) }
 
     public static let reloadInterval: TimeInterval = 0.5
     public static let stopGrace: TimeInterval = 2
     public static let maximumLog = 64
 
-    public let id: String
     public private(set) var manifest: LoomAppManifest
-    public private(set) var phase: Phase = .starting
-    public private(set) var log: [String] = []
-    public private(set) var lastDiagnostic: LoomAppCompileFailure?
-    public private(set) var documentsSent = 0
-    public var processIdentifier: Int32 { process?.processIdentifier ?? 0 }
+    public var id: String { manifest.id }
     public var onEnd: ((LoomAppSession) -> Void)?
     public var onLog: ((LoomAppSession, String) -> Void)?
 
+    private let handle: UInt64
     private let store: LoomAppStore
     private let hooks: LoomAppsHooks
     private let helper: URL
     private let extraArguments: [String]
-    private let policy: LoomAppPolicy
     private let compileQueue = DispatchQueue(label: "loomapps.compile", qos: .userInitiated)
     private var process: LoomAppProcess?
-    private var channel: LoomAppChannel?
+    private var channel: LoomAppChannel? { process?.channel }
     private var subscriptions: [Int: () -> Void] = [:]
     private var calls: [Int: LoomCallToken] = [:]
     private var broker: TelegramWriteBroker?
     private var confirmer: TelegramWriteConfirmer?
-    private var stamp: String?
     private var reloadTimer: Timer?
-    private var compileGeneration = 0
     private var probes: [([String: Value]) -> Void] = []
 
     init(manifest: LoomAppManifest, approved: Set<String>, store: LoomAppStore, hooks: LoomAppsHooks, helper: URL, extraArguments: [String] = []) {
-        self.id = manifest.id
         self.manifest = manifest
         self.store = store
         self.hooks = hooks
         self.helper = helper
         self.extraArguments = extraArguments
-        self.policy = LoomAppPolicy(manifest: manifest, approved: approved)
+        self.handle = LoomAppPolicy.openSession(manifest, approved: approved)
     }
 
-    public var grants: Set<String> { policy.grants }
+    deinit { _ = loom_bridge_free(handle) }
+
+    public var phase: Phase { snapshot().phase }
+    public var log: [String] { snapshot().log }
+    public var lastDiagnostic: LoomAppCompileFailure? { snapshot().diagnostic }
+    public var documentsSent: Int { snapshot().documentsSent }
+    public var grants: Set<String> { snapshot().grants }
+    public var processIdentifier: Int32 {
+        guard let process else { return 0 }
+        return process.processIdentifier
+    }
 
     func start() throws {
-        guard FileManager.default.isExecutableFile(atPath: helper.path) else {
-            throw LoomAppStoreError("helper_missing", "Telegram Apps is missing from this build.")
-        }
+        guard FileManager.default.isExecutableFile(atPath: helper.path) else { throw LoomAppStoreError("helper_missing", "Telegram Apps is missing from this build.") }
         let process = try LoomAppProcess(helper: helper, arguments: ["--app", id] + extraArguments, label: "loomapps.session." + id) { [weak self] reason in
-            DispatchQueue.main.async { self?.ended(reason) }
+            DispatchQueue.main.async { self?.step(Self.pack(10) { $0.append(counted: reason.utf8) }) }
         }
-        let channel = process.channel
-        channel.onFrame = { [weak self] frame in self?.handle(frame) }
-        channel.onEnd = { [weak self] reason in
-            guard let self, reason != .closed else { return }
-            self.record("channel ended: \(reason)")
-            self.terminate()
+        process.channel.onFrame = { [weak self] frame in
+            guard let self, var input = frame.pack(op: 12 | (self.process?.isContained == true ? 2 : 0) | (self.hooks.isDark() ? 1 : 0)) else { return }
+            LoomAppPolicy.appendTarget(for: frame, to: &input)
+            self.step(input, frame: frame)
         }
+        process.channel.onEnd = { [weak self] reason in self?.step([1, reason.rawValue]) }
         self.process = process
-        self.channel = channel
-        channel.start()
-        record("started pid \(process.processIdentifier)")
+        process.channel.start()
+        step(Self.pack(0) { $0.append(littleEndian: Int64(process.processIdentifier)) })
     }
 
     public func stop() {
-        if case .ended = phase { return }
+        guard control([5]) else { return }
         channel?.send(LoomAppFrame(.quit))
         channel?.close()
         let process = self.process
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.stopGrace) {
-            if process?.isRunning == true { process?.terminate() }
-        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.stopGrace) { if process?.isRunning == true { process?.terminate() } }
     }
 
     public func reload() {
-        guard phase == .running else { return }
-        stamp = store.stamp(id)
-        let source: String
-        do {
-            source = try store.source(id)
-        } catch {
-            return diagnose(LoomAppCompileFailure(message: error.localizedDescription))
-        }
-        compileGeneration += 1
-        let generation = compileGeneration
-        let compile = hooks.compile
-        let sourceID = "app:" + id + "/main.loom"
-        compileQueue.async { [weak self] in
-            let result = compile(source, sourceID)
-            DispatchQueue.main.async {
-                guard let self, generation == self.compileGeneration, self.phase == .running else { return }
-                switch result {
-                case let .success(bytes):
-                    self.lastDiagnostic = nil
-                    self.documentsSent += 1
-                    self.channel?.send(LoomAppFrame(.document, ["version": .int(self.documentsSent)], blob: bytes))
-                case let .failure(failure):
-                    self.diagnose(failure)
-                }
-            }
-        }
+        guard control([0]) else { return }
+        let stamp = store.stamp(id) ?? ""
+        let loaded = Result { try store.source(id) }
+        step(Self.pack(3) {
+            if case let .failure(error) = loaded { $0.append(strings: [stamp, error.localizedDescription]) } else { $0.append(strings: [stamp]) }
+        }, source: try? loaded.get())
     }
 
-    public func setDark(_ dark: Bool) {
-        channel?.send(LoomAppFrame(.theme, ["dark": .bool(dark)]))
-    }
+    public func setDark(_ dark: Bool) { step([5, dark ? 1 : 0]) }
+    func tap(_ elementID: String) { step(Self.pack(6) { $0.append(counted: elementID.utf8) }) }
 
     public func probe(options: [String: Value] = [:], _ completion: @escaping ([String: Value]) -> Void) {
-        guard phase == .running, let channel, probes.count < 4 else { return completion([:]) }
+        guard let channel, control([1]) else { return completion([:]) }
         probes.append(completion)
         channel.send(LoomAppFrame(.probe, options))
     }
 
-    func tap(_ elementID: String) {
-        channel?.send(LoomAppFrame(.tap, ["id": .string(elementID)]))
-    }
-
-    private func diagnose(_ failure: LoomAppCompileFailure) {
-        lastDiagnostic = failure
-        record(failure.text)
-        channel?.send(LoomAppFrame(.diagnostic, ["message": .string(failure.text)]))
-    }
-
-    private func handle(_ frame: LoomAppFrame) {
-        guard !frame.message.fromTelegram else {
-            record("unexpected \(frame.message.rawValue) from the app")
-            return terminate()
-        }
-        switch frame.message {
-        case .ready:
-            guard phase == .starting else { return }
-            guard process?.isContained == true else {
-                record("the app is not in a protected process")
-                return terminate()
-            }
-            phase = .running
-            let hello = LoomAppFrame(.hello, [
-                "app": .string(id), "title": .string(manifest.title),
-                "width": .int(manifest.width), "height": .int(manifest.height),
-                "grants": .list(policy.grants.sorted().map(Value.string)),
-                "dark": .bool(hooks.isDark()),
-            ], blob: store.icon(id) ?? Data())
-            channel?.send(hello)
-            reload()
-            startWatching()
-        case .subscribe:
-            subscribe(frame)
-        case .unsubscribe:
-            if let sub = frame.int("sub") { subscriptions.removeValue(forKey: sub)?() }
-        case .call:
-            call(frame)
-        case .cancel:
-            if let id = frame.int("call") { calls.removeValue(forKey: id)?.cancel() }
-        case .probeResult:
-            guard !probes.isEmpty else { return }
-            probes.removeFirst()(frame.fields)
-        case .log:
-            if let text = frame.string("text") { record("app: " + String(text.prefix(512))) }
-        default:
-            break
-        }
-    }
-
-    private func subscribe(_ frame: LoomAppFrame) {
-        guard phase == .running, let sub = frame.int("sub"), subscriptions[sub] == nil, let name = frame.string("name") else { return }
-        let arguments = frame.list("args") ?? []
-        guard subscriptions.count < LoomAppPolicy.maximumSubscriptions else {
-            record("refused \(name): too many reads")
-            return complete(sub)
-        }
-        switch policy.subscribe(name, arguments: arguments) {
-        case let .deny(reason):
-            record("refused \(name): \(reason)")
-            complete(sub)
-        case let .allow(.read(source)):
-            guard let backend = hooks.readBackend(), let validated = TelegramReadArguments(validating: source, values: arguments) else {
-                return complete(sub)
-            }
-            subscriptions[sub] = {}
-            let cancel = backend.start(source, arguments: validated, emit: { [weak self] value in
-                DispatchQueue.main.async { self?.emit(sub, value) }
-            }, complete: { [weak self] in
-                DispatchQueue.main.async { self?.completeIfActive(sub) }
-            })
-            if subscriptions[sub] == nil {
-                cancel()
-            } else {
-                subscriptions[sub] = cancel
-            }
-        case .allow:
-            complete(sub)
-        }
-    }
-
-    private func emit(_ sub: Int, _ value: Value) {
-        guard subscriptions[sub] != nil, let channel else { return }
-        guard channel.send(LoomAppFrame(.emit, ["sub": .int(sub), "value": value])) else {
-            record("dropped a read result that is too large")
-            completeIfActive(sub)
-            return
-        }
-    }
-
-    private func completeIfActive(_ sub: Int) {
-        guard let cancel = subscriptions.removeValue(forKey: sub) else { return }
-        cancel()
-        complete(sub)
-    }
-
-    private func complete(_ sub: Int) {
-        channel?.send(LoomAppFrame(.complete, ["sub": .int(sub)]))
-    }
-
-    private func call(_ frame: LoomAppFrame) {
-        guard phase == .running, let callID = frame.int("call"), let name = frame.string("name") else { return }
-        let arguments = frame.list("args") ?? []
-        guard calls[callID] == nil, calls.count < LoomAppPolicy.maximumPendingCalls else {
-            return reply(callID, ok: false, TelegramAPIError(.rateLimited, operation: name).value)
-        }
-        switch policy.call(name, arguments: arguments) {
-        case let .deny(reason):
-            record("refused \(name): \(reason)")
-            reply(callID, ok: false, TelegramAPIError(reason == "permissionDenied" ? .permissionDenied : .invalidArguments, operation: name).value)
-        case .allow(.openChat):
-            let peer = arguments[0].asString ?? ""
-            let message = arguments.count > 1 ? arguments[1].asString : nil
-            reply(callID, ok: true, .bool(hooks.openChat(peer, message)))
-        case let .allow(.write(operation)):
-            let token = LoomCallToken { [weak self] result in
-                DispatchQueue.main.async {
-                    guard let self, self.calls.removeValue(forKey: callID) != nil else { return }
-                    switch result {
-                    case let .success(value): self.reply(callID, ok: true, value)
-                    case let .failure(error): self.reply(callID, ok: false, error.value)
+    private func step(_ input: [UInt8], frame: LoomAppFrame? = nil, source: String? = nil, bytes: Data? = nil) {
+        guard let output = telegram_loom_app_manifest((handle << 3) | 6, input, input.count).bytes else { return }
+        var reader = TelegramRustReader(output)
+        guard let count = reader.count() else { return }
+        for _ in 0 ..< count {
+            guard let tag = reader.u8() else { return }
+            switch tag {
+            case 0: if let text = reader.string() { onLog?(self, text) }
+            case 1:
+                channel?.close()
+                if process?.isRunning == true { process?.terminate() }
+            case 3:
+                guard let packed = reader.slice(), let message = packed.dropFirst().first else { return }
+                let blob = message == 0 ? (store.icon(id) ?? Data()) : (message == 1 ? (bytes ?? Data()) : Data())
+                channel?.sendPacked(Array(packed) + blob)
+            case 4:
+                reload()
+                reloadTimer?.invalidate()
+                let timer = Timer(fire: Date(timeIntervalSinceNow: Self.reloadInterval), interval: Self.reloadInterval, repeats: true) { [weak self] _ in
+                    if let self, self.control(Self.pack(4) { $0.append(counted: (self.store.stamp(self.id) ?? "").utf8) }) { self.reload() }
+                }
+                RunLoop.main.add(timer, forMode: .common)
+                reloadTimer = timer
+            case 5:
+                guard let generation = reader.u64(), let sourceID = reader.string(), let source else { return }
+                compileQueue.async { [weak self, compile = hooks.compile] in
+                    let result = compile(source, sourceID)
+                    DispatchQueue.main.async { [weak self] in
+                        self?.step(Self.pack(4) {
+                            $0.append(littleEndian: generation)
+                            if case let .failure(failure) = result {
+                                $0.append(counted: failure.message.utf8)
+                                $0.append(littleEndian: Int64(failure.line))
+                                $0.append(littleEndian: Int64(failure.column))
+                            }
+                        }, bytes: try? result.get())
                     }
                 }
+            case 6:
+                guard let sub = reader.word(Int64.self), let name = reader.string() else { return }
+                startRead(Int(sub), name: name, arguments: frame?.list("args") ?? [])
+            case 7: if let sub = reader.word(Int64.self) { subscriptions.removeValue(forKey: Int(sub))?() }
+            case 8:
+                guard let callID = reader.word(Int64.self) else { return }
+                let parts = reader.strings()
+                if let peer = parts.first { reply(Int(callID), ok: true, .bool(hooks.openChat(peer, parts.count > 1 ? parts[1] : nil))) }
+            case 9:
+                guard let callID = reader.word(Int64.self), let name = reader.string() else { return }
+                startWrite(Int(callID), name: name, arguments: frame?.list("args") ?? [])
+            case 10: if let callID = reader.word(Int64.self) { calls.removeValue(forKey: Int(callID))?.cancel() }
+            case 11: if let frame, !probes.isEmpty { probes.removeFirst()(frame.fields) }
+            case 12:
+                reloadTimer?.invalidate()
+                reloadTimer = nil
+                probes.forEach { $0([:]) }
+                probes.removeAll()
+                channel?.close()
+                onEnd?(self)
+            default: return
             }
-            calls[callID] = token
-            let call = LoomCall(trust: .user, token: token, send: { _, _ in })
-            writeBroker().invoke(operation, values: arguments, trust: .user, grants: policy.readPermissions, call: call)
-        case .allow(.read):
-            reply(callID, ok: false, TelegramAPIError(.invalidArguments, operation: name).value)
         }
     }
 
-    private func writeBroker() -> TelegramWriteBroker {
-        if let broker { return broker }
-        let confirmer = hooks.confirmer(manifest)
-        self.confirmer = confirmer
-        let broker = TelegramWriteBroker(pluginId: "app." + id, pluginName: manifest.title, backend: hooks.writeBackend(),
-                                         confirmer: confirmer, isPeerVisible: hooks.isPeerVisible)
-        self.broker = broker
-        return broker
-    }
-
-    private func reply(_ callID: Int, ok: Bool, _ value: Value) {
-        channel?.send(LoomAppFrame(.reply, ["call": .int(callID), "ok": .bool(ok), "value": value]))
-    }
-
-    private func startWatching() {
-        reloadTimer?.invalidate()
-        let timer = Timer(fire: Date(timeIntervalSinceNow: Self.reloadInterval), interval: Self.reloadInterval, repeats: true) { [weak self] _ in
-            guard let self else { return }
-            let current = self.store.stamp(self.id)
-            if current != self.stamp { self.reload() }
+    private func startRead(_ sub: Int, name: String, arguments: [Value]) {
+        guard let source = TelegramReadSource(rawValue: name), let backend = hooks.readBackend(), let validated = TelegramReadArguments(validating: source, values: arguments) else {
+            return step(Self.pack(9) { $0.append(littleEndian: Int64(sub)) })
         }
-        RunLoop.main.add(timer, forMode: .common)
-        reloadTimer = timer
+        subscriptions[sub] = {}
+        let cancel = backend.start(source, arguments: validated, emit: { [weak self] value in
+            DispatchQueue.main.async {
+                guard let self, self.control(Self.pack(2) { $0.append(littleEndian: Int64(sub)) }), let channel = self.channel else { return }
+                if !channel.send(LoomAppFrame(.emit, ["sub": .int(sub), "value": value])) { self.step(Self.pack(8) { $0.append(littleEndian: Int64(sub)) }) }
+            }
+        }, complete: { [weak self] in
+            DispatchQueue.main.async { self?.step(Self.pack(9) { $0.append(littleEndian: Int64(sub)) }) }
+        })
+        if subscriptions[sub] == nil { cancel() } else { subscriptions[sub] = cancel }
     }
 
-    private func record(_ text: String) {
-        log.append(text)
-        if log.count > Self.maximumLog { log.removeFirst(log.count - Self.maximumLog) }
-        onLog?(self, text)
+    private func startWrite(_ callID: Int, name: String, arguments: [Value]) {
+        guard let operation = TelegramWriteOperation(rawValue: name) else { return }
+        let token = LoomCallToken { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self, self.control(Self.pack(3) { $0.append(littleEndian: Int64(callID)) }) else { return }
+                self.calls.removeValue(forKey: callID)
+                if case let .success(value) = result { self.reply(callID, ok: true, value) }
+                else if case let .failure(error) = result { self.reply(callID, ok: false, error.value) }
+            }
+        }
+        calls[callID] = token
+        if broker == nil {
+            confirmer = hooks.confirmer(manifest)
+            broker = TelegramWriteBroker(pluginId: "app." + id, pluginName: manifest.title, backend: hooks.writeBackend(), confirmer: confirmer, isPeerVisible: hooks.isPeerVisible)
+        }
+        broker?.invoke(operation, values: arguments, trust: .user, grants: Set(grants.map(TelegramReadPermission.init(rawValue:))), call: LoomCall(trust: .user, token: token, send: { _, _ in }))
     }
 
-    private func terminate() {
-        channel?.close()
-        if process?.isRunning == true { process?.terminate() }
+    private func reply(_ callID: Int, ok: Bool, _ value: Value) { channel?.send(LoomAppFrame(.reply, ["call": .int(callID), "ok": .bool(ok), "value": value])) }
+
+    private func control(_ input: [UInt8]) -> Bool {
+        var empty: UInt8 = 0
+        return telegram_loom_app_id((handle << 3) | 7, input, input.count, &empty, 0) == TELEGRAM_RUST_DONE
     }
 
-    private func ended(_ reason: String) {
-        if case .ended = phase { return }
-        phase = .ended(reason)
-        record(reason)
-        reloadTimer?.invalidate()
-        reloadTimer = nil
-        let cancels = subscriptions.values
-        subscriptions.removeAll()
-        for cancel in cancels { cancel() }
-        let pending = calls.values
-        calls.removeAll()
-        for token in pending { token.cancel() }
-        let waiting = probes
-        probes.removeAll()
-        for probe in waiting { probe([:]) }
-        channel?.close()
-        onEnd?(self)
+    private func snapshot() -> (phase: Phase, documentsSent: Int, diagnostic: LoomAppCompileFailure?, grants: Set<String>, log: [String]) {
+        guard let bytes = telegram_loom_app_manifest((handle << 3) | 6, [11], 1).bytes else { preconditionFailure() }
+        var reader = TelegramRustReader(bytes)
+        guard let tag = reader.u8() else { preconditionFailure() }
+        let phase: Phase = tag == 0 ? .starting : (tag == 1 ? .running : .ended(reader.string()!))
+        guard let sent = reader.word(Int64.self), let hasDiag = reader.u8() else { preconditionFailure() }
+        let diag = hasDiag != 0 ? LoomAppCompileFailure(message: reader.string()!, line: Int(reader.word(Int64.self)!), column: Int(reader.word(Int64.self)!)) : nil
+        return (phase, Int(sent), diag, Set(reader.strings()), reader.strings())
+    }
+
+    private static func pack(_ code: UInt8, _ fill: (inout [UInt8]) -> Void) -> [UInt8] {
+        var out: [UInt8] = [code]
+        fill(&out)
+        return out
     }
 }

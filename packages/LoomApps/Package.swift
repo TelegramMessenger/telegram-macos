@@ -47,6 +47,7 @@ let package = Package(
             name: "LoomAppsBridge",
             dependencies: [
                 "LoomAppsCore",
+                .product(name: "TelegramRust", package: "TelegramRust"),
                 .product(name: "LoomApp", package: "Loom"),
                 .product(name: "LoomTools", package: "Loom"),
                 .product(name: "LoomCompilerXPC", package: "LoomCompilerXPC"),

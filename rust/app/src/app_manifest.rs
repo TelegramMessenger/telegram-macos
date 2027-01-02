@@ -1,9 +1,10 @@
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::sync::{Mutex, PoisonError};
 use telegram_app_manifest::{
-    CallTarget, Channel, ChannelEnd, ChannelFinish, Decision, DenyReason, Failure, Frame, Manifest,
-    Message, Policy, ReadTarget, Reader, ReceiveAction, RequestKind, SendAction, WireError,
-    encode_fields, filter_grants, icon_size, valid_id, valid_source, valid_title,
+    CallTarget, Catalog, Channel, ChannelEnd, ChannelFinish, CompileFailure, Decision, DenyReason,
+    Failure, Frame, Manifest, Message, Policy, ReadTarget, Reader, ReceiveAction, RequestKind,
+    SendAction, Session, SessionEffect, SessionPhase, TargetLookup, WireError, encode_fields,
+    filter_grants, icon_size, valid_id, valid_source, valid_title,
 };
 use telegram_script_arguments::{Kind, Parameter};
 
@@ -78,6 +79,64 @@ fn read_tail_params(rest: &[u8]) -> Option<Vec<Parameter>> {
     Some(out)
 }
 
+enum SingleTarget<'a> {
+    None,
+    Read { permission: &'a str, parameters: Vec<Parameter> },
+    Write(Vec<&'a str>),
+    ReadCall,
+}
+
+impl TargetLookup for SingleTarget<'_> {
+    fn read_target(&self, _name: &str) -> Option<ReadTarget<'_>> {
+        match self {
+            Self::Read { permission, parameters } => Some(ReadTarget { permission, parameters }),
+            _ => None,
+        }
+    }
+
+    fn write_permissions(&self, _name: &str) -> Option<Vec<&str>> {
+        match self {
+            Self::Write(accepted) => Some(accepted.clone()),
+            _ => None,
+        }
+    }
+
+    fn has_read(&self, _name: &str) -> bool {
+        matches!(self, Self::ReadCall)
+    }
+}
+
+fn read_frame_target<'a>(message: Message, mut input: &'a [u8]) -> Option<SingleTarget<'a>> {
+    if input.is_empty() {
+        return Some(SingleTarget::None);
+    }
+    match message.name() {
+        "subscribe" => {
+            let permission = read_strings(&mut input)?;
+            let parameters = read_tail_params(input)?;
+            match permission.as_slice() {
+                [] if parameters.is_empty() => Some(SingleTarget::None),
+                [perm] => Some(SingleTarget::Read { permission: perm, parameters }),
+                _ => None,
+            }
+        }
+        "call" => {
+            let accepted = read_strings(&mut input)?;
+            let kind = read_u8(&mut input)?;
+            if !input.is_empty() {
+                return None;
+            }
+            match kind {
+                0 if accepted.is_empty() => Some(SingleTarget::None),
+                1 => Some(SingleTarget::Write(accepted)),
+                2 if accepted.is_empty() => Some(SingleTarget::ReadCall),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
 fn read_allowed(rest: &[u8]) -> Option<Vec<&str>> {
     Some(std::str::from_utf8(rest).ok()?.split_terminator('\0').collect())
 }
@@ -85,6 +144,9 @@ fn read_allowed(rest: &[u8]) -> Option<Vec<&str>> {
 fn app_op(op: u64, input: &[u8], out: &mut [u8]) -> bool {
     if op & 7 == 6 && op != 6 {
         return out.is_empty() && channel_control(op >> 3, input).unwrap_or(false);
+    }
+    if op & 7 == 7 && op != 7 {
+        return out.is_empty() && session_control(op >> 3, input).unwrap_or(false);
     }
     match op {
         0 => out.is_empty() && std::str::from_utf8(input).is_ok_and(valid_id),
@@ -184,6 +246,9 @@ fn manifest(id: u64, mut input: &[u8]) -> LoomBridgeAnswer {
     if id == 5 && input == [0] {
         return keep(|_: &Mutex<Channel>| 0, || Some(Mutex::new(Channel::new())));
     }
+    if id == 6 {
+        return keep(|_: &Mutex<Session>| 0, || open_session(input));
+    }
     bytes(|| match id & 7 {
         0 => {
             let length = usize::try_from(id >> 3).ok()?;
@@ -230,6 +295,7 @@ fn manifest(id: u64, mut input: &[u8]) -> LoomBridgeAnswer {
         }
         4 => wire_op(id >> 3, input),
         5 => channel_op(id >> 3, input),
+        6 => session_op(id >> 3, input),
         _ => None,
     })
 }
@@ -298,6 +364,279 @@ fn channel_op(handle: u64, mut input: &[u8]) -> Option<Vec<u8>> {
         }
         _ => None,
     }
+}
+
+fn open_session(mut input: &[u8]) -> Option<Mutex<Session>> {
+    let width = read_i64(&mut input)?;
+    let height = read_i64(&mut input)?;
+    let strings = read_strings(&mut input)?;
+    let (&app_id, rest) = strings.split_first()?;
+    let (&title, permissions) = rest.split_first()?;
+    let approved = read_strings(&mut input)?;
+    let allowed_bytes = read_bytes(&mut input)?;
+    let allowed = read_allowed(allowed_bytes)?;
+    if !input.is_empty() {
+        return None;
+    }
+    let app = Manifest {
+        id: app_id.to_owned(),
+        title: title.to_owned(),
+        permissions: permissions.iter().map(|&p| p.to_owned()).collect(),
+        width,
+        height,
+    };
+    Some(Mutex::new(Session::new(&app, &approved, &allowed, Catalog::default())))
+}
+
+fn session_control(handle: u64, mut input: &[u8]) -> Option<bool> {
+    let kept = find::<Mutex<Session>>(handle)?;
+    let mut session = kept.lock().unwrap_or_else(PoisonError::into_inner);
+    match read_u8(&mut input)? {
+        0 if input.is_empty() => Some(session.is_running()),
+        1 if input.is_empty() => Some(session.request_probe()),
+        2 => {
+            let sub = read_i64(&mut input)?;
+            if !input.is_empty() {
+                return None;
+            }
+            Some(session.has_subscription(sub))
+        }
+        3 => {
+            let call_id = read_i64(&mut input)?;
+            if !input.is_empty() {
+                return None;
+            }
+            Some(session.finish_call(call_id))
+        }
+        4 => {
+            let stamp = read_str(&mut input)?;
+            if !input.is_empty() {
+                return None;
+            }
+            Some(session.stamp_changed((!stamp.is_empty()).then_some(stamp)))
+        }
+        5 if input.is_empty() => Some(!session.stop().is_empty()),
+        _ => None,
+    }
+}
+
+fn session_op(handle: u64, mut input: &[u8]) -> Option<Vec<u8>> {
+    if handle == 0 {
+        return None;
+    }
+    let kept = find::<Mutex<Session>>(handle)?;
+    let mut session = kept.lock().unwrap_or_else(PoisonError::into_inner);
+    let effects = match read_u8(&mut input)? {
+        0 => {
+            let pid = i32::try_from(read_i64(&mut input)?).ok()?;
+            if !input.is_empty() {
+                return None;
+            }
+            session.started(pid)
+        }
+        1 => {
+            let reason = ChannelEnd::from_code(read_u8(&mut input)?)?;
+            if !input.is_empty() {
+                return None;
+            }
+            session.channel_ended(reason)
+        }
+        2 if input.is_empty() => session.stop(),
+        3 => {
+            let parts = read_strings(&mut input)?;
+            if !input.is_empty() || parts.is_empty() || parts.len() > 2 {
+                return None;
+            }
+            let stamp = (!parts[0].is_empty()).then(|| parts[0].to_owned());
+            let error = parts.get(1).map(|&text| text.to_owned());
+            session.begin_reload(stamp, error)
+        }
+        4 => {
+            let generation = read_u64(&mut input)?;
+            let outcome = if input.is_empty() {
+                Ok(())
+            } else {
+                let message = read_str(&mut input)?.to_owned();
+                let line = read_i64(&mut input)?;
+                let column = read_i64(&mut input)?;
+                if !input.is_empty() {
+                    return None;
+                }
+                Err(CompileFailure { message, line, column })
+            };
+            session.finish_compile(generation, outcome)
+        }
+        5 => {
+            let dark = read_u8(&mut input)? != 0;
+            if !input.is_empty() {
+                return None;
+            }
+            session.set_dark(dark)
+        }
+        6 => {
+            let element = read_str(&mut input)?;
+            if !input.is_empty() {
+                return None;
+            }
+            session.tap(element)
+        }
+        op @ 12..=15 => {
+            let message = Message::from_index(read_u8(&mut input)?)?;
+            let fields = read_bytes(&mut input)?;
+            let target = read_frame_target(message, input)?;
+            session.handle_frame_bytes_with(message, fields, (op & 2) != 0, (op & 1) != 0, &target)
+        }
+        8 => {
+            let sub = read_i64(&mut input)?;
+            if !input.is_empty() {
+                return None;
+            }
+            session.emit_failed(sub)
+        }
+        9 => {
+            let sub = read_i64(&mut input)?;
+            if !input.is_empty() {
+                return None;
+            }
+            session.complete_subscription(sub)
+        }
+        10 => {
+            let reason = read_str(&mut input)?;
+            if !input.is_empty() {
+                return None;
+            }
+            session.end(reason)
+        }
+        11 if input.is_empty() => return encode_snapshot(&session),
+        _ => return None,
+    };
+    encode_effects(&effects)
+}
+
+fn write_str(out: &mut Vec<u8>, text: &str) -> Option<()> {
+    out.extend_from_slice(&u32::try_from(text.len()).ok()?.to_le_bytes());
+    out.extend_from_slice(text.as_bytes());
+    Some(())
+}
+
+fn write_strings<'a>(out: &mut Vec<u8>, items: impl ExactSizeIterator<Item = &'a str>) -> Option<()> {
+    out.extend_from_slice(&u32::try_from(items.len()).ok()?.to_le_bytes());
+    for item in items {
+        write_str(out, item)?;
+    }
+    Some(())
+}
+
+fn encode_effects(effects: &[SessionEffect]) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut count = 0usize;
+    for effect in effects {
+        match effect {
+            SessionEffect::StartWatching => {}
+            SessionEffect::Ended { cancel_reads, cancel_calls, .. } => {
+                count += cancel_reads.len() + cancel_calls.len() + 1;
+            }
+            _ => count += 1,
+        }
+    }
+    out.extend_from_slice(&u32::try_from(count).ok()?.to_le_bytes());
+    for effect in effects {
+        if let Some((code, fields)) = effect.encode_outbound_frame() {
+            out.push(3);
+            out.extend_from_slice(&u32::try_from(6 + fields.len()).ok()?.to_le_bytes());
+            out.push(1);
+            out.push(code);
+            out.extend_from_slice(&u32::try_from(fields.len()).ok()?.to_le_bytes());
+            out.extend_from_slice(&fields);
+            continue;
+        }
+        match effect {
+            SessionEffect::Log(text) => {
+                out.push(0);
+                write_str(&mut out, text)?;
+            }
+            SessionEffect::Terminate => out.push(1),
+            SessionEffect::Stop => out.push(2),
+            SessionEffect::Reload => out.push(4),
+            SessionEffect::StartWatching => {}
+            SessionEffect::Compile { generation, source_id } => {
+                out.push(5);
+                out.extend_from_slice(&generation.to_le_bytes());
+                write_str(&mut out, source_id)?;
+            }
+            SessionEffect::StartRead { sub, name } => {
+                out.push(6);
+                out.extend_from_slice(&sub.to_le_bytes());
+                write_str(&mut out, name)?;
+            }
+            SessionEffect::CancelRead(sub) => {
+                out.push(7);
+                out.extend_from_slice(&sub.to_le_bytes());
+            }
+            SessionEffect::OpenChat { call_id, peer, message } => {
+                out.push(8);
+                out.extend_from_slice(&call_id.to_le_bytes());
+                match message {
+                    Some(text) => write_strings(&mut out, [peer.as_str(), text.as_str()].into_iter())?,
+                    None => write_strings(&mut out, [peer.as_str()].into_iter())?,
+                }
+            }
+            SessionEffect::StartWrite { call_id, name } => {
+                out.push(9);
+                out.extend_from_slice(&call_id.to_le_bytes());
+                write_str(&mut out, name)?;
+            }
+            SessionEffect::CancelCall(call_id) => {
+                out.push(10);
+                out.extend_from_slice(&call_id.to_le_bytes());
+            }
+            SessionEffect::DeliverProbe => out.push(11),
+            SessionEffect::Ended { cancel_reads, cancel_calls, .. } => {
+                for sub in cancel_reads {
+                    out.push(7);
+                    out.extend_from_slice(&sub.to_le_bytes());
+                }
+                for call_id in cancel_calls {
+                    out.push(10);
+                    out.extend_from_slice(&call_id.to_le_bytes());
+                }
+                out.push(12);
+            }
+            SessionEffect::SendHello { .. }
+            | SessionEffect::SendDocument { .. }
+            | SessionEffect::SendDiagnostic(_)
+            | SessionEffect::SendComplete(_)
+            | SessionEffect::SendTheme(_)
+            | SessionEffect::SendTap(_)
+            | SessionEffect::ReplyError { .. } => unreachable!(),
+        }
+    }
+    Some(out)
+}
+
+fn encode_snapshot(session: &Session) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    match session.phase() {
+        SessionPhase::Starting => out.push(0),
+        SessionPhase::Running => out.push(1),
+        SessionPhase::Ended(reason) => {
+            out.push(2);
+            write_str(&mut out, reason)?;
+        }
+    }
+    out.extend_from_slice(&session.documents_sent().to_le_bytes());
+    match session.last_diagnostic() {
+        Some(failure) => {
+            out.push(1);
+            write_str(&mut out, &failure.message)?;
+            out.extend_from_slice(&failure.line.to_le_bytes());
+            out.extend_from_slice(&failure.column.to_le_bytes());
+        }
+        None => out.push(0),
+    }
+    write_strings(&mut out, session.grants().iter().map(String::as_str))?;
+    write_strings(&mut out, session.log().iter().map(String::as_str))?;
+    Some(out)
 }
 
 fn wire_error_tag(error: WireError) -> u8 {
@@ -448,6 +787,70 @@ mod tests {
         assert!(!app_op((id << 3) | 6, &[1], &mut []));
         assert_eq!(channel_op(id, &[3, 0]).unwrap(), [2]);
         assert_eq!(channel_op(id, &send_in).unwrap(), [2]);
+        assert!(loom_bridge::loom_bridge_free(id));
+    }
+
+    #[test]
+    fn session_ops_lifecycle_and_controls() {
+        let mut open_in = Vec::new();
+        open_in.extend_from_slice(&360i64.to_le_bytes());
+        open_in.extend_from_slice(&520i64.to_le_bytes());
+        write_strings(&mut open_in, ["glance", "Glance", "chats.read"].into_iter()).unwrap();
+        write_strings(&mut open_in, ["chats.read"].into_iter()).unwrap();
+        let allowed = b"chats.read\0messages.write\0";
+        open_in.extend_from_slice(&(allowed.len() as u32).to_le_bytes());
+        open_in.extend_from_slice(allowed);
+
+        let opened = manifest(6, &open_in);
+        assert_eq!(opened.state, 0);
+        let id = opened.id;
+
+        assert!(!app_op((id << 3) | 7, &[0], &mut []));
+        assert!(!app_op((id << 3) | 7, &[1], &mut []));
+        assert!(app_op((id << 3) | 7, &[5], &mut []));
+
+        let ready_in = [15, 10, 2, 0, 0, 0, 7, 0];
+        let ready_effects = session_op(id, &ready_in).unwrap();
+        assert_eq!(u32::from_le_bytes(ready_effects[0..4].try_into().unwrap()), 2);
+        assert_eq!(ready_effects[4], 3);
+        assert_eq!(ready_effects[9], 1);
+        assert_eq!(ready_effects[10], 0);
+        assert!(app_op((id << 3) | 7, &[0], &mut []));
+        assert!(app_op((id << 3) | 7, &[1], &mut []));
+
+        let mut reload_in = vec![3];
+        write_strings(&mut reload_in, ["1:10"].into_iter()).unwrap();
+        let reload_effects = session_op(id, &reload_in).unwrap();
+        assert_eq!(u32::from_le_bytes(reload_effects[0..4].try_into().unwrap()), 1);
+        assert_eq!(reload_effects[4], 5);
+
+        let mut same_stamp = vec![4];
+        write_str(&mut same_stamp, "1:10").unwrap();
+        assert!(!app_op((id << 3) | 7, &same_stamp, &mut []));
+        let mut new_stamp = vec![4];
+        write_str(&mut new_stamp, "2:12").unwrap();
+        assert!(app_op((id << 3) | 7, &new_stamp, &mut []));
+
+        let mut compile_ok = vec![4];
+        compile_ok.extend_from_slice(&1u64.to_le_bytes());
+        let compiled = session_op(id, &compile_ok).unwrap();
+        assert_eq!(u32::from_le_bytes(compiled[0..4].try_into().unwrap()), 1);
+        assert_eq!(compiled[4], 3);
+        assert_eq!(compiled[9], 1);
+        assert_eq!(compiled[10], 1);
+
+        let snap = session_op(id, &[11]).unwrap();
+        assert_eq!(snap[0], 1);
+        assert_eq!(i64::from_le_bytes(snap[1..9].try_into().unwrap()), 1);
+
+        let mut end_in = vec![10];
+        write_str(&mut end_in, "exited (0)").unwrap();
+        let ended = session_op(id, &end_in).unwrap();
+        assert_eq!(u32::from_le_bytes(ended[0..4].try_into().unwrap()), 2);
+        assert_eq!(ended[4], 0);
+        assert_eq!(*ended.last().unwrap(), 12);
+        assert!(!app_op((id << 3) | 7, &[0], &mut []));
+        assert!(!app_op((id << 3) | 7, &[5], &mut []));
         assert!(loom_bridge::loom_bridge_free(id));
     }
 }

@@ -52,7 +52,7 @@ public struct LoomAppManifest: Equatable {
         telegram_loom_app_manifest(op, input, input.count).bytes
     }
 
-    private static func pack(_ id: String, _ title: String, _ permissions: [String], _ width: Int, _ height: Int) -> [UInt8] {
+    static func pack(_ id: String, _ title: String, _ permissions: [String], _ width: Int, _ height: Int) -> [UInt8] {
         var input: [UInt8] = []
         input.append(littleEndian: Int64(width))
         input.append(littleEndian: Int64(height))
@@ -79,12 +79,5 @@ public struct LoomAppManifest: Equatable {
 
     public func json() -> Data {
         Data(Self.answer(2, Self.pack(id, title, permissions, width, height)) ?? [])
-    }
-}
-
-extension [UInt8] {
-    mutating func append(strings: [String]) {
-        append(littleEndian: UInt32(strings.count))
-        for text in strings { append(counted: text.utf8) }
     }
 }

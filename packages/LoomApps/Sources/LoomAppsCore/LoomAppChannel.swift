@@ -59,8 +59,11 @@ public final class LoomAppChannel {
     }
 
     @discardableResult
-    public func send(_ frame: LoomAppFrame) -> Bool {
-        guard let input = LoomAppWire.pack(frame, op: 1), let result = step(input), result.first == 0 else { return false }
+    public func send(_ frame: LoomAppFrame) -> Bool { LoomAppWire.pack(frame, op: 1).map(sendPacked) == true }
+
+    @discardableResult
+    public func sendPacked(_ input: [UInt8]) -> Bool {
+        guard let result = step(input), result.first == 0 else { return false }
         let bytes = Array(result.dropFirst())
         writeQueue.async { [weak self] in self?.flush(bytes) }
         return true
