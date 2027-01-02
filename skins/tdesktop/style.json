@@ -297,6 +297,8 @@
     "reactionAvatarStep": 13,
     "reactionOutset": 3,
     "servicePhotoSize": 100,
+    "linkCardPadding": 2,
+    "quoteRadius": 5,
     "serviceTopMargin": 7,
     "inlineButtonHeight": 36,
     "inlineButtonInset": 10,

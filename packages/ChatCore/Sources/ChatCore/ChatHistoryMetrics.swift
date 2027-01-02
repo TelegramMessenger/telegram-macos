@@ -18,12 +18,11 @@ public struct ChatHistoryMetrics: Equatable {
     public let reactionLayout: LoomRecord
     public let servicePhotoSize: CGFloat
     public let inlineButtonHeight, inlineButtonInset: CGFloat
-    public let servicePillInset: CGFloat
+    public let servicePillInset, linkCardPadding: CGFloat
     public let bubbleGap, bubbleGroupGap: CGFloat
     public let avatarSize: CGFloat
     public let avatarLeft, avatarLift: CGFloat
-    public let fileButton: CGFloat
-    public let fileButtonGap: CGFloat
+    public let fileButton, fileButtonGap: CGFloat
     public let wideAvatars: CGFloat
     public let textLayout: Value
     public let pollLayout: Value
@@ -143,6 +142,7 @@ public struct ChatHistoryMetrics: Equatable {
         reactionLayout = reaction
         servicePhotoSize = try measure("servicePhotoSize")
         servicePillInset = try overrides["servicePillHorizontalInset"] == nil ? 10 : measure("servicePillHorizontalInset")
+        linkCardPadding = try measure("linkCardPadding")
         inlineButtonHeight = try measure("inlineButtonHeight")
         inlineButtonInset = try measure("inlineButtonInset")
         bubbleGap = try measure("bubbleGap")

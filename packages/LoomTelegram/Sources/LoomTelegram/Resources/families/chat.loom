@@ -1119,7 +1119,7 @@ component MediaBubble(b, hovered = false, x = null, ins = 0, upd = null) {
             }
         }
         for m, i in b.marks key i {
-            Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y).animation(upd).aboveNatives(b.widget != null)
+            MessageTick(name: m.n, width: m.w, height: m.h, selected: !b.pill && x && x.ck && x.ck.s == true).offset(x: m.x, y: m.y).animation(upd).aboveNatives(b.widget != null)
         }
         if b.chrome {
             BubbleChrome(c: b.chrome, hovered: hovered, ins: ins, upd: upd)
@@ -4184,8 +4184,8 @@ component MessageRevealBody(height, dx, opacity, duration, delay, mask, wipe, pe
         .animation(duration: duration, curve: "easeOut", delay: delay)
         .mask(mask).keyframes(path: wipe, duration: pen, delay: penDelay, curve: "easeIn")
 }
-component MessageMark(m, motion) {
-    Image(m.n).frame(width: m.w, height: m.h).offset(x: m.x, y: m.y).animation(motion)
+component MessageMark(m, motion, selected = false) {
+    MessageTick(name: m.n, width: m.w, height: m.h, selected: selected).offset(x: m.x, y: m.y).animation(motion)
 }
 component TranscriptText(p, motion) {
     if p.panel && !p.sh {
@@ -4224,6 +4224,9 @@ component TranscriptText(p, motion) {
 }
 component MessageMetaText(spans, x, y, motion, selected = false, out = false) {
     Text(spans: spans).offset(x: x, y: y).animation(motion).contentTransition("textMorph")
+}
+component MessageTick(name, width, height, selected = false) {
+    Icon(name: name).frame(width: width, height: height)
 }
 component RichImage(e) {
     if e.u {

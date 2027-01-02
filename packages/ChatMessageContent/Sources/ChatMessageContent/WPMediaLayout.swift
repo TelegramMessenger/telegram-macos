@@ -65,7 +65,7 @@ public class WPMediaLayout: WPLayout {
     public override func measure(width: CGFloat) {
         super.measure(width: width)
         
-        var contentSize = ChatLayoutUtils.contentSize(for: media, with: width, hasText: hasText && theme.bubbled)
+        var contentSize = ChatLayoutUtils.contentSize(for: media, with: max(1, width - insets.left - insets.right), hasText: hasText && theme.bubbled)
         
         
         if uniqueGift != nil {
