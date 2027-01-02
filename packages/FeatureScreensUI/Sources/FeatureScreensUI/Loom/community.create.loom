@@ -41,6 +41,7 @@ on primary() {
         let name = typedName.title(title)
         if name == "" {
             ui.shake("title")
+            ui.focus("title")
         } else {
             phase = "creating"
             button = ["loading": true]
