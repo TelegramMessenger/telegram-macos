@@ -187,7 +187,9 @@ impl<'a> Reading<'a> {
                 let [organization, ..] = property.encoded_parts::<4>(version, true).unwrap_or_else(|| split_up(decoded()));
                 self.contact.organization = organization;
             }
-            "TITLE" => self.contact.job_title = trimmed_value(),
+            "TITLE" => {
+                self.contact.job_title = property.encoded_parts(version, false).map_or_else(trimmed_value, |[title]| title);
+            }
             "BDAY" => {
                 let date = birthday(&value(), property);
                 if date.is_some() || property.parameter("ALTID").is_none() {
