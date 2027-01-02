@@ -87,6 +87,58 @@ struct EditorLineSearchTests {
         #expect(search.resolve(index: { $0 }, caretAt: { _ in CGRect() }) == 0)
     }
 
+    @Test func candidatesKeepTheirOrderAndBothSidesOfTheTolerance() {
+        let over = CGFloat(1).nextUp
+        let cases: [([CGFloat], [Int])] = [
+            ([8, 3, 1, 0, 0.5, 1, over], [2, 3, 4, 5]),
+            ([over, 0, 1, 0.5], [1, 2, 3]),
+            ([0, 5, 1, 0, 0.5], [0, 2, 3, 4]),
+            ([3, 2, 1, 0], [2, 3]),
+            ([0, .nan, .infinity, -.infinity, 1, over], [0, 1, 4]),
+            ([.greatestFiniteMagnitude, 0, -0.0, 1], [1, 2, 3]),
+            ([.infinity, -.infinity], []),
+        ]
+        for (distances, kept) in cases {
+            var search = EditorClosestOffset<Int>(to: .zero)
+            for (index, distance) in distances.enumerated() {
+                let offset = distances.count - 1 - index
+                search.visit(EditorTextLine(location: offset, length: 0, textLength: distances.count,
+                                            minY: distance, maxY: distance + 20), offset)
+            }
+            var seen: [Int] = []
+            let found = search.resolve(index: { seen.append($0); return $0 },
+                                       caretAt: { _ in CGRect(x: 0, y: 0, width: 2, height: 20) })
+            let expected = kept.map { distances.count - 1 - $0 }
+            #expect(seen == expected)
+            #expect(found == (expected.min() ?? 0))
+        }
+    }
+
+    @Test func aLongPageDoesNotRetainTheDistantFragments() {
+        final class Fragment {
+            let row: Int
+            let release: () -> Void
+            init(row: Int, release: @escaping () -> Void) { self.row = row; self.release = release }
+            deinit { release() }
+        }
+        let count = 10_000
+        var live = 0, peak = 0
+        var search = EditorClosestOffset<Fragment>(to: CGPoint(x: 1, y: CGFloat(count) * 20 - 10))
+        for row in 0 ..< count {
+            live += 1
+            let line = EditorTextLine(location: row * 2, length: 1, textLength: count * 2,
+                                      minY: CGFloat(row) * 20, maxY: CGFloat(row + 1) * 20)
+            search.visit(line, Fragment(row: row) { live -= 1 })
+            peak = max(peak, live)
+        }
+        #expect(peak == 1)
+        #expect(live == 1)
+        let found = search.resolve(index: { $0.row * 2 }, caretAt: { offset in
+            CGRect(x: CGFloat(offset % 2) * 10, y: CGFloat(offset / 2) * 20, width: 2, height: 20)
+        })
+        #expect(found == (count - 1) * 2)
+    }
+
     @Test func aLongLineMeasuresOnlyTheNeighboursOfTheHit() {
         let long = Page(lines: [0..<10_000])
         var search = EditorClosestOffset<Void>(to: CGPoint(x: 50_000, y: 10))

@@ -87,6 +87,7 @@ public struct EditorClosestOffset<Fragment> {
     public mutating func visit(_ line: EditorTextLine, _ fragment: Fragment) {
         let distance = Self.distance(from: point.y, minY: line.minY, maxY: max(line.maxY, line.minY + Self.minimumLineHeight))
         guard distance <= nearest + Self.lineTolerance else { return }
+        if distance + Self.lineTolerance < nearest { candidates.removeAll(keepingCapacity: true) }
         nearest = min(nearest, distance)
         candidates.append(Candidate(line: line, fragment: fragment, distance: distance))
     }
