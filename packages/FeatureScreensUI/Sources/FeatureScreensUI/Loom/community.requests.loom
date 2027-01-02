@@ -27,12 +27,19 @@ state reviewed = []
 state pending = 0
 state reviewingAll = false
 state closed = false
+state slowLoad = false
+state loadWait = nil
 
 func currentPage() = data.hasLoadedOnce && (data.revision ?? 0) == revision
 func requests() = reviewingAll || !currentPage() ? [] : filter(data.requests, request => !contains(reviewed, request.id))
 func loaded() = count(requests()) > 0
 func canReviewAll() = pending == 0 && loaded()
 func updateButton() { button = ["collapsed": !canReviewAll()] }
+func watchLoad() {
+    loadWait.cancel()
+    slowLoad = false
+    if !currentPage() { loadWait = after(saveReplyTimeout / 1000) { if !currentPage() { slowLoad = true } } }
+}
 
 func showError(error) {
     let key = ["peersTooMuch": "CommunityAdd.ErrorLimitReached", "adminRequired": "CommunityAdd.ErrorAdminRequired"][error]
@@ -54,7 +61,19 @@ func requesterName(peer) {
 }
 
 on change(slot) {
-    if slot == "data" { updateButton() }
+    if slot == "data" {
+        if currentPage() { slowLoad = false }
+        updateButton()
+    }
+}
+
+on appear() { watchLoad() }
+
+on retryLoad() {
+    if !currentPage() && slowLoad && !reviewingAll {
+        revision += 1
+        watchLoad()
+    }
 }
 
 on primary() {
@@ -194,6 +213,9 @@ FormPage(sections: [
             Footer(text: l10n("CommunityRequests.ApprovalInfo")).id("approval")
         } else if !currentPage() {
             Card { LoadingRow().accessibility(l10n("CommunityRequests.Loading")).id("loading") }
+            if slowLoad {
+                TextButton(title: l10n("AppDelegate.TryAgain"), padH: 12, padV: 8).id("try_again").onTap { emit("retryLoad") }
+            }
         } else if !loaded() && (reviewingAll || pending > 0) {
             Card { LoadingRow().accessibility(l10n("CommunityRequests.Loading")).id("loading") }.id("empty")
         } else if !loaded() {
