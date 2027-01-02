@@ -15,6 +15,16 @@ const FARTHEST: f64 = 1_099_511_627_776.0;
 const LARGEST_HALF: f32 = 65_504.0;
 const MOST_TILES: usize = 2048;
 
+const UNIT_BYTES: [f32; 256] = {
+    let mut table = [0.0; 256];
+    let mut i = 0;
+    while i < 256 {
+        table[i] = i as f32 / 255.0;
+        i += 1;
+    }
+    table
+};
+
 type Places = [f64; BATCH];
 
 pub struct Work {
@@ -102,8 +112,69 @@ impl Bitmap<'_> {
 
     fn read(&self, first: usize, y: usize, line: &mut [Ink]) {
         let row = self.row(first, y, line.len());
-        for (ink, pixel) in line.iter_mut().zip(row) {
-            *ink = self.space.pixel(*pixel, self.conversion);
+        match (self.space.linear, self.conversion) {
+            (false, Conversion::Unchanged) => {
+                for (ink, &pixel) in line.iter_mut().zip(row) {
+                    *ink = if pixel[3] == 255 {
+                        [
+                            UNIT_BYTES[usize::from(pixel[0])],
+                            UNIT_BYTES[usize::from(pixel[1])],
+                            UNIT_BYTES[usize::from(pixel[2])],
+                            1.0,
+                        ]
+                    } else {
+                        self.space.pixel(pixel, Conversion::Unchanged)
+                    };
+                }
+            }
+            (true, Conversion::Unchanged) => {
+                let levels = decoded();
+                for (ink, &pixel) in line.iter_mut().zip(row) {
+                    *ink = if pixel[3] == 255 {
+                        [
+                            levels[usize::from(pixel[0])],
+                            levels[usize::from(pixel[1])],
+                            levels[usize::from(pixel[2])],
+                            1.0,
+                        ]
+                    } else {
+                        self.space.pixel(pixel, Conversion::Unchanged)
+                    };
+                }
+            }
+            (true, Conversion::ToSrgb) => {
+                let levels = decoded();
+                for (ink, &pixel) in line.iter_mut().zip(row) {
+                    *ink = if pixel[3] == 255 {
+                        Conversion::ToSrgb.apply(
+                            levels[usize::from(pixel[0])],
+                            levels[usize::from(pixel[1])],
+                            levels[usize::from(pixel[2])],
+                        )
+                    } else {
+                        self.space.pixel(pixel, Conversion::ToSrgb)
+                    };
+                }
+            }
+            (true, Conversion::ToP3) => {
+                let levels = decoded();
+                for (ink, &pixel) in line.iter_mut().zip(row) {
+                    *ink = if pixel[3] == 255 {
+                        Conversion::ToP3.apply(
+                            levels[usize::from(pixel[0])],
+                            levels[usize::from(pixel[1])],
+                            levels[usize::from(pixel[2])],
+                        )
+                    } else {
+                        self.space.pixel(pixel, Conversion::ToP3)
+                    };
+                }
+            }
+            (false, conversion) => {
+                for (ink, &pixel) in line.iter_mut().zip(row) {
+                    *ink = self.space.pixel(pixel, conversion);
+                }
+            }
         }
     }
 
@@ -112,6 +183,24 @@ impl Bitmap<'_> {
             let row = self.row(first, y, line.len());
             for (ink, pixel) in line.iter_mut().zip(row) {
                 *ink = pixel.map(|part| f32::from(part.min(pixel[3])));
+            }
+            return;
+        }
+        if self.is_unchanged() && self.space.linear {
+            let row = self.row(first, y, line.len());
+            let levels = decoded();
+            for (ink, &pixel) in line.iter_mut().zip(row) {
+                let value = if pixel[3] == 255 {
+                    [
+                        levels[usize::from(pixel[0])],
+                        levels[usize::from(pixel[1])],
+                        levels[usize::from(pixel[2])],
+                        1.0,
+                    ]
+                } else {
+                    self.space.pixel(pixel, Conversion::Unchanged)
+                };
+                *ink = times(value, Reduction::SCALE);
             }
             return;
         }
@@ -471,7 +560,26 @@ impl Source<'_> {
     pub fn row(&mut self, first: f64, y: f64, line: &mut [Ink], work: &Work) {
         match self {
             Self::Color(ink) => line.fill(*ink),
+            Self::Gradient(colors, fraction) => fraction.row(colors, first, y, line),
+            Self::RoundedRect(shape) => shape.row(first, y, line),
             Self::Bitmap(bitmap) if bitmap.holds(first, y, line.len()) => bitmap.read(first as usize, y as usize, line),
+            Self::Blurred(blurred) => {
+                let Blurred { pixels, width, height, step, border, area } = blurred;
+                if !(y >= area.y && y < area.max_y()) {
+                    line.fill(CLEAR);
+                    return;
+                }
+                let vy = (y - area.y) / *step + *border;
+                let mut grid = Grid::new(*width, *height, |x, y| pixels[y * *width + x]);
+                for (i, ink) in line.iter_mut().enumerate() {
+                    let x = first + i as f64 + 0.5;
+                    *ink = if x >= area.x && x < area.max_x() {
+                        grid.sample((x - area.x) / *step + *border, vy)
+                    } else {
+                        CLEAR
+                    };
+                }
+            }
             Self::Levels { bitmap, levels, otherwise } => {
                 let count = line.len();
                 if bitmap.holds(first, y, count) {
@@ -521,15 +629,32 @@ impl Source<'_> {
                 front_line.resize(line.len(), CLEAR);
                 mask_line.resize(line.len(), CLEAR);
                 mask.row(first, y, mask_line, work);
-                let coverage = |ink: &Ink| coverage(ink, *by_alpha);
-                if !mask_line.iter().all(|ink| coverage(ink) >= 1.0) {
+                let by_alpha = *by_alpha;
+                let mut need_base = false;
+                let mut need_front = false;
+                for ink in mask_line.iter() {
+                    let amount = coverage(ink, by_alpha);
+                    need_base |= !(amount >= 1.0);
+                    need_front |= !(amount <= 0.0);
+                    if need_base && need_front {
+                        break;
+                    }
+                }
+                if !need_base && !need_front {
+                    return;
+                }
+                if !need_front {
                     base.row(first, y, line, work);
+                    return;
                 }
-                if !mask_line.iter().all(|ink| coverage(ink) <= 0.0) {
-                    front.row(first, y, front_line, work);
+                if !need_base {
+                    front.row(first, y, line, work);
+                    return;
                 }
+                base.row(first, y, line, work);
+                front.row(first, y, front_line, work);
                 for ((ink, front), mask) in line.iter_mut().zip(front_line).zip(mask_line) {
-                    *ink = masked(*ink, *front, coverage(mask));
+                    *ink = masked(*ink, *front, coverage(mask, by_alpha));
                 }
             }
             _ => {
