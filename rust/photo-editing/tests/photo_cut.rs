@@ -119,7 +119,10 @@ fn testDrawingWithTheTransformShowsTheSamePixels() {
     let source = picture(width, height);
     for turn in TURNS {
         for is_mirrored in [false, true] {
-            let full = PhotoCut::size(Size::new(width as f64, height as f64), turn);
+            let full = match turn {
+                Some(Turn::Right | Turn::Left) => Size::new(height as f64, width as f64),
+                Some(Turn::Down) | None => Size::new(width as f64, height as f64),
+            };
             let crops = [None, Some(Rect::new(1.0, 2.0, 2.0, 1.0)), Some(Rect::new(0.0, 1.0, full.width, 2.0))];
             for crop in crops {
                 let cut = PhotoCut::new(width as i64, height as i64, turn, is_mirrored, crop).unwrap();
@@ -127,6 +130,7 @@ fn testDrawingWithTheTransformShowsTheSamePixels() {
                 let frame = cut.frame();
                 assert_eq!(Size::new(frame.width, frame.height), Size::new(cut.columns as f64, cut.rows as f64));
                 let part = crop.unwrap_or(Rect::new(0.0, 0.0, full.width, full.height));
+                assert_eq!(frame, Rect::new(part.x, full.height - (part.y + part.height), part.width, part.height));
                 let wanted = expected(&source, (width, height), turn, is_mirrored, part);
                 assert_eq!(drawn(&cut, &source, width, height), Some(wanted));
             }
