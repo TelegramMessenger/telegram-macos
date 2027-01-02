@@ -107,59 +107,126 @@ impl Polyphase {
     }
 
     fn write_blocks(&mut self, limit: usize, output: &mut Vec<f32>) {
-        const LANES: usize = 32;
         let width = self.reach * 2;
         let Some(last) = self.input.len().checked_sub(width) else { return };
         let available = ((last + 1) * self.up).saturating_sub(self.position).div_ceil(self.down);
-        let block = LANES * self.up;
-        let count = available.min(limit - self.produced) / block * block;
-        if count == 0 {
+        let remaining = available.min(limit.saturating_sub(self.produced));
+        let Some(block32) = self.up.checked_mul(32) else { return };
+        let count32 = remaining / block32 * block32;
+        let count16 = if self.up > 2 {
+            let Some(block16) = self.up.checked_mul(16) else { return };
+            (remaining - count32) / block16 * block16
+        } else {
+            0
+        };
+        let total = count32 + count16;
+        if total == 0 {
             return;
         }
         let stride = self.input.len().div_ceil(self.down);
-        let planes = if self.down == 1 {
-            &self.input
-        } else {
+        if self.down > 1 {
             self.planes.resize(stride * self.down, 0.0);
-            for (offset, plane) in self.planes.chunks_exact_mut(stride).enumerate() {
-                for (dst, src) in plane.iter_mut().zip(self.input[offset..].iter().step_by(self.down)) {
-                    *dst = *src;
-                }
-            }
-            &self.planes
-        };
-        let start = output.len();
-        output.resize(start + count, 0.0);
-        for samples in output[start..].chunks_exact_mut(block) {
-            for phase in 0..self.up {
-                let position = self.position + phase * self.down;
-                let first = position / self.up;
-                let taps = position % self.up * width;
-                let mut sums = [0.0; LANES];
-                let mut at = first % self.down * stride + first / self.down;
-                for &tap in &self.phases[taps..taps + width] {
-                    let values = &planes[at..at + LANES];
-                    at += stride;
-                    if at >= planes.len() {
-                        at -= planes.len() - 1;
-                    }
-                    for i in 0..LANES {
-                        sums[i] += tap * values[i];
+            if self.down <= 8 {
+                for (offset, plane) in self.planes.chunks_exact_mut(stride).enumerate() {
+                    for (dst, src) in plane.iter_mut().zip(self.input[offset..].iter().step_by(self.down)) {
+                        *dst = *src;
                     }
                 }
-                for (dst, value) in samples[phase..].iter_mut().step_by(self.up).zip(sums) {
-                    *dst = value;
+            } else {
+                for (col, chunk) in self.input.chunks(self.down).enumerate() {
+                    let mut at = col;
+                    for &value in chunk {
+                        self.planes[at] = value;
+                        at += stride;
+                    }
                 }
             }
-            self.position += block * self.down;
         }
+        let start = output.len();
+        output.resize(start + total, 0.0);
+        let (part32, part16) = output[start..].split_at_mut(count32);
+        let planes = if self.down == 1 { &self.input } else { &self.planes };
+        let mut position = self.position;
+        if self.down > 8 {
+            if count32 > 0 {
+                position = filter_lanes::<32, true>(self.up, self.down, width, &self.phases, planes, stride, position, part32);
+            }
+            if count16 > 0 {
+                position = filter_lanes::<16, true>(self.up, self.down, width, &self.phases, planes, stride, position, part16);
+            }
+        } else {
+            if count32 > 0 {
+                position = filter_lanes::<32, false>(self.up, self.down, width, &self.phases, planes, stride, position, part32);
+            }
+            if count16 > 0 {
+                position = filter_lanes::<16, false>(self.up, self.down, width, &self.phases, planes, stride, position, part16);
+            }
+        }
+        self.position = position;
+        self.produced += total;
+    }
+
+    fn write_batch4(&mut self, limit: usize, output: &mut Vec<f32>) {
+        let width = self.reach * 2;
+        let Some(last) = self.input.len().checked_sub(width) else { return };
+        let available = ((last + 1) * self.up).saturating_sub(self.position).div_ceil(self.down);
+        let remaining = available.min(limit.saturating_sub(self.produced));
+        let count = remaining / 4 * 4;
+        if count == 0 {
+            return;
+        }
+        let Some(end_position) = count.checked_mul(self.down).and_then(|delta| self.position.checked_add(delta)) else {
+            return;
+        };
+        output.reserve(remaining);
+        let up = self.up;
+        let down = self.down;
+        let step_q = down / up;
+        let step_r = down % up;
+        let mut pos_start = self.position / up;
+        let mut pos_phase = self.position % up;
+        for _ in 0..count / 4 {
+            let mut starts = [0usize; 4];
+            let mut offsets = [0usize; 4];
+            for k in 0..4 {
+                starts[k] = pos_start;
+                offsets[k] = pos_phase * width;
+                pos_start += step_q;
+                pos_phase += step_r;
+                if pos_phase >= up {
+                    pos_phase -= up;
+                    pos_start += 1;
+                }
+            }
+            let t0 = &self.phases[offsets[0]..offsets[0] + width];
+            let t1 = &self.phases[offsets[1]..offsets[1] + width];
+            let t2 = &self.phases[offsets[2]..offsets[2] + width];
+            let t3 = &self.phases[offsets[3]..offsets[3] + width];
+            let s0 = &self.input[starts[0]..starts[0] + width];
+            let s1 = &self.input[starts[1]..starts[1] + width];
+            let s2 = &self.input[starts[2]..starts[2] + width];
+            let s3 = &self.input[starts[3]..starts[3] + width];
+            let mut sum0 = 0.0f32;
+            let mut sum1 = 0.0f32;
+            let mut sum2 = 0.0f32;
+            let mut sum3 = 0.0f32;
+            for j in 0..width {
+                sum0 += t0[j] * s0[j];
+                sum1 += t1[j] * s1[j];
+                sum2 += t2[j] * s2[j];
+                sum3 += t3[j] * s3[j];
+            }
+            output.extend_from_slice(&[sum0, sum1, sum2, sum3]);
+        }
+        self.position = end_position;
         self.produced += count;
     }
 
     fn write(&mut self,limit:usize,output:&mut Vec<f32>)->bool {
         let width=self.reach*2;
-        if self.up <= 2 {
-            self.write_blocks(limit, output);
+        self.write_blocks(limit, output);
+        if self.up > 2 {
+            self.write_batch4(limit, output);
         }
         while self.produced<limit && self.position/self.up + width<=self.input.len() {
             let start=self.position/self.up;
@@ -178,6 +245,65 @@ impl Polyphase {
         self.position-=used*self.up;
         true
     }
+}
+
+#[inline(always)]
+fn filter_lanes<const LANES: usize, const SPLIT_WRAP: bool>(
+    up: usize,
+    down: usize,
+    width: usize,
+    phases: &[f32],
+    planes: &[f32],
+    stride: usize,
+    mut position: usize,
+    output: &mut [f32],
+) -> usize {
+    let block = LANES * up;
+    let planes_len = planes.len();
+    for samples in output.chunks_exact_mut(block) {
+        for phase in 0..up {
+            let pos = position + phase * down;
+            let first = pos / up;
+            let taps = pos % up * width;
+            let mut sums = [0.0f32; LANES];
+            let mut at = first % down * stride + first / down;
+            if SPLIT_WRAP {
+                let mut tap_slice = &phases[taps..taps + width];
+                while !tap_slice.is_empty() {
+                    let row = at / stride;
+                    let take = (down - row).min(tap_slice.len());
+                    let (head, tail) = tap_slice.split_at(take);
+                    for &tap in head {
+                        let values = &planes[at..at + LANES];
+                        at += stride;
+                        for i in 0..LANES {
+                            sums[i] += tap * values[i];
+                        }
+                    }
+                    if at >= planes_len {
+                        at -= planes_len - 1;
+                    }
+                    tap_slice = tail;
+                }
+            } else {
+                for &tap in &phases[taps..taps + width] {
+                    let values = &planes[at..at + LANES];
+                    at += stride;
+                    if at >= planes_len {
+                        at -= planes_len - 1;
+                    }
+                    for i in 0..LANES {
+                        sums[i] += tap * values[i];
+                    }
+                }
+            }
+            for (dst, value) in samples[phase..].iter_mut().step_by(up).zip(sums) {
+                *dst = value;
+            }
+        }
+        position += block * down;
+    }
+    position
 }
 
 #[cfg(test)]
@@ -210,8 +336,85 @@ mod tests {
         }
     }
     #[test]
+    fn high_up_rates_match_scalar_reference_bits() {
+        fn scalar_resample(rate: usize, pcm: &[u8], channels: usize) -> Vec<u32> {
+            let mut stream = VoicePrepared::from_rate(rate).unwrap();
+            let mut out = Vec::new();
+            let VoicePrepared::General(general) = &mut stream else { panic!("expected general") };
+            let width = general.reach * 2;
+            if channels == 1 {
+                general.input.extend(pcm.as_chunks::<2>().0.iter().map(|&p| f32::from(i16::from_le_bytes(p)) / 32768.0));
+            } else {
+                general.input.extend(pcm.as_chunks::<4>().0.iter().map(|&[a, b, c, d]| {
+                    (f32::from(i16::from_le_bytes([a, b])) + f32::from(i16::from_le_bytes([c, d]))) / 65536.0
+                }));
+            }
+            let received = pcm.len() / (2 * channels);
+            let limit = (received * general.up + general.down - 1) / general.down;
+            general.input.resize(general.input.len() + general.reach + 1, 0.0);
+            let mut position = 0usize;
+            while out.len() < limit && position / general.up + width <= general.input.len() {
+                let start = position / general.up;
+                let phase = (position % general.up) * width;
+                let mut sum = 0.0f32;
+                for (&tap, &sample) in general.phases[phase..phase + width].iter().zip(&general.input[start..start + width]) {
+                    sum += tap * sample;
+                }
+                out.push(sum.to_bits());
+                position += general.down;
+            }
+            out
+        }
+
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next_sample = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 48) as i16
+        };
+        for &(rate, frames, chunk_frames) in &[
+            (11025usize, 11025usize, 11025usize),
+            (12000, 12000, 257),
+            (22050, 22050, 22050),
+            (22050, 22050, 4099),
+            (44100, 44100, 44100),
+            (44100, 44100, 882),
+            (44100, 44100, 4410),
+            (44100, 882, 882),
+            (44100, 3, 3),
+            (88200, 88200, 88200),
+            (24000, 24000, 24000),
+            (32000, 32000, 32000),
+        ] {
+            for channels in [1, 2] {
+                let pcm: Vec<u8> = (0..frames * channels)
+                    .flat_map(|i| {
+                        let s = match i % 251 {
+                            0 => i16::MIN,
+                            1 => i16::MAX,
+                            2 => 0,
+                            3 => 1,
+                            4 => -1,
+                            _ => next_sample(),
+                        };
+                        s.to_le_bytes()
+                    })
+                    .collect();
+                let expected = scalar_resample(rate, &pcm, channels);
+                let mut stream = VoicePrepared::from_rate(rate).unwrap();
+                let mut actual = Vec::new();
+                for chunk in pcm.chunks(chunk_frames * channels * 2) {
+                    assert!(stream.append(chunk, channels, &mut actual), "rate {rate} ch {channels}");
+                }
+                assert!(stream.finish(&mut actual), "rate {rate} ch {channels}");
+                let actual_bits: Vec<u32> = actual.into_iter().map(f32::to_bits).collect();
+                assert_eq!(actual_bits, expected, "rate {rate} frames {frames} chunk {chunk_frames} ch {channels}");
+            }
+        }
+    }
+
+    #[test]
     fn long_frames_only_filter_the_tail_one_sample_at_a_time() {
-        for rate in [8000, 16000, 24000, 32000, 96000, 192000] {
+        for rate in [8000, 12000, 16000, 22050, 24000, 32000, 44100, 88200, 96000, 192000] {
             let mut stream = state(rate);
             let mut out = Vec::new();
             SCALAR_WINDOWS.set(0);
