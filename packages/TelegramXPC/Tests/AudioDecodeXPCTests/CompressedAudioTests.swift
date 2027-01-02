@@ -107,8 +107,8 @@ final class CompressedAudioTests: XCTestCase {
 
     func testTooLongSoundsAndWrongRatesOrChannelsAreRefused() {
         assertFailure(CompressedFiles.longStream, "aac", .tooLong)
-        let rate96k: [UInt8] = [0x40, 0xf7, 0x70, 0, 0, 0, 0, 0], rate7k: [UInt8] = [0x40, 0xbb, 0x58, 0, 0, 0, 0, 0]
-        assertFailure(CompressedFiles.patched(CompressedFiles.pcmMonoCAF, "desc", at: 4 + 8, rate96k), "caf", .malformed)
+        let rate192001: [UInt8] = [0x41, 0x07, 0x70, 0x08, 0, 0, 0, 0], rate7k: [UInt8] = [0x40, 0xbb, 0x58, 0, 0, 0, 0, 0]
+        assertFailure(CompressedFiles.patched(CompressedFiles.pcmMonoCAF, "desc", at: 4 + 8, rate192001), "caf", .malformed)
         assertFailure(CompressedFiles.patched(CompressedFiles.pcmMonoCAF, "desc", at: 4 + 8, rate7k), "caf", .malformed)
         assertFailure(CompressedFiles.patched(CompressedFiles.pcmMonoCAF, "desc", at: 4 + 8 + 24, [0, 0, 0, 6]), "caf", .malformed)
         assertFailure(CompressedFiles.patched(CompressedFiles.pcmMonoCAF, "desc", at: 4 + 8 + 24, [0, 0, 0, 9]), "caf", .malformed)

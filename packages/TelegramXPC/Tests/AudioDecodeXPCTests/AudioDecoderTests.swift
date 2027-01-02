@@ -2,7 +2,6 @@
 import AVFoundation
 import AudioDecodeCore
 import AudioDecodeHelperCore
-import AudioDecodeServer
 import XCTest
 
 extension Fixtures {
@@ -58,7 +57,7 @@ final class AudioDecoderTests: XCTestCase {
             (Fixtures.m4a, "m4a", 44100, 2, 0.6), (Fixtures.alac, "caf", 48000, 2, 0.3), (Fixtures.surround, "wav", 48000, 2, 0.2),
         ]
         for (data, ext, rate, channels, seconds) in cases {
-            let p = try XCTUnwrap(SoundBytes(AudioDecoder.decode(data, fileExtension: ext)))
+            let p = try XCTUnwrap(SoundBytes(PortableAudioDecoder.decode(data, fileExtension: ext)))
             XCTAssertEqual(p.sampleRate, rate, ext)
             XCTAssertEqual(p.channels, channels, ext)
             XCTAssertEqual(p.duration, seconds, accuracy: 0.06, ext)
@@ -68,8 +67,8 @@ final class AudioDecoderTests: XCTestCase {
 
     func testDecodesAdtsWhenTheSystemCanWriteIt() throws {
         guard let adts = try? Fixtures.make("f.aac", settings: Fixtures.aac(channels: 1), seconds: 0.5, rate: 44100, channels: 1),
-              (try? PortableAudioDecoder.container(adts, fileExtension: "aac")) != nil else { throw XCTSkip("AVAudioFile does not write ADTS here") }
-        let p = try XCTUnwrap(SoundBytes(AudioDecoder.decode(adts, fileExtension: "aac")))
+              adts.first == 0xff else { throw XCTSkip("AVAudioFile does not write ADTS here") }
+        let p = try XCTUnwrap(SoundBytes(PortableAudioDecoder.decode(adts, fileExtension: "aac")))
         XCTAssertEqual(p.channels, 1)
         XCTAssertEqual(p.duration, 0.5, accuracy: 0.08)
     }
@@ -84,19 +83,19 @@ final class AudioDecoderTests: XCTestCase {
             (Fixtures.wavHeader(format: 7, bits: 8, dataBytes: 8000) + Data(repeating: 0x7f, count: 8000), "wav", .unsupported),
         ]
         for (data, ext, failure) in rejected {
-            XCTAssertThrowsError(try AudioDecoder.decode(data, fileExtension: ext)) { XCTAssertEqual($0 as? AudioDecodeFailure, failure) }
+            XCTAssertThrowsError(try PortableAudioDecoder.decode(data, fileExtension: ext)) { XCTAssertEqual($0 as? AudioDecodeFailure, failure) }
         }
-        XCTAssertThrowsError(try AudioDecoder.decode(Data([0, 0, 0, 0x18]) + Data("ftypM4A ".utf8) + Data(repeating: 0x41, count: 200), fileExtension: "m4a"))
-        XCTAssertNoThrow(try AudioDecoder.decode(Fixtures.wavHeader(dataBytes: 4000) + Data((0..<4000).map { UInt8(truncatingIfNeeded: $0 &* 31) }), fileExtension: "wav"))
-        XCTAssertThrowsError(try AudioDecoder.decode(Fixtures.wav.prefix(12) + Data(repeating: 0xee, count: 500), fileExtension: "wav"))
+        XCTAssertThrowsError(try PortableAudioDecoder.decode(Data([0, 0, 0, 0x18]) + Data("ftypM4A ".utf8) + Data(repeating: 0x41, count: 200), fileExtension: "m4a"))
+        XCTAssertNoThrow(try PortableAudioDecoder.decode(Fixtures.wavHeader(dataBytes: 4000) + Data((0..<4000).map { UInt8(truncatingIfNeeded: $0 &* 31) }), fileExtension: "wav"))
+        XCTAssertThrowsError(try PortableAudioDecoder.decode(Fixtures.wav.prefix(12) + Data(repeating: 0xee, count: 500), fileExtension: "wav"))
     }
 
     func testRejectsTooLongBeforeDecoding() {
         let long = Fixtures.wavHeader(rate: 8000, dataBytes: UInt32(8000 * 2 * 61)) + Data(count: 8000 * 2 * 61)
         XCTAssertLessThan(long.count, AudioDecodeRequest.maximumFileBytes)
-        XCTAssertThrowsError(try AudioDecoder.decode(long, fileExtension: "wav")) { XCTAssertEqual($0 as? AudioDecodeFailure, .tooLong) }
-        XCTAssertThrowsError(try AudioDecoder.decode(Fixtures.make("g.m4a", settings: Fixtures.aac(channels: 1), seconds: 61.5, rate: 44100, channels: 1), fileExtension: "m4a")) { XCTAssertEqual($0 as? AudioDecodeFailure, .tooLong) }
-        if let p = (try? AudioDecoder.decode(Fixtures.wavHeader(rate: 8000, dataBytes: 0xffff_fff0) + Data(count: 16000), fileExtension: "wav")).flatMap(SoundBytes.init) {
+        XCTAssertThrowsError(try PortableAudioDecoder.decode(long, fileExtension: "wav")) { XCTAssertEqual($0 as? AudioDecodeFailure, .tooLong) }
+        XCTAssertThrowsError(try PortableAudioDecoder.decode(Fixtures.make("g.m4a", settings: Fixtures.aac(channels: 1), seconds: 61.5, rate: 44100, channels: 1), fileExtension: "m4a")) { XCTAssertEqual($0 as? AudioDecodeFailure, .tooLong) }
+        if let p = (try? PortableAudioDecoder.decode(Fixtures.wavHeader(rate: 8000, dataBytes: 0xffff_fff0) + Data(count: 16000), fileExtension: "wav")).flatMap(SoundBytes.init) {
             XCTAssertLessThanOrEqual(p.duration, 1.01)
         }
     }
@@ -125,7 +124,7 @@ final class AudioDecoderTests: XCTestCase {
                 data.replaceSubrange(o..<(o + n), with: Data((0..<n).map { _ in UInt8(truncatingIfNeeded: next()) }))
             }
             do {
-                let payload = try AudioDecoder.decode(data, fileExtension: ext)
+                let payload = try PortableAudioDecoder.decode(data, fileExtension: ext)
                 XCTAssertLessThanOrEqual(SoundBytes(payload)?.duration ?? .infinity, 60)
                 accepted += 1
             } catch {

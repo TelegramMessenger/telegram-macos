@@ -24,6 +24,7 @@ public struct LoomPluginPackage {
 
     public static var isolatedModelImporter: ImportModel?
     public static var isolatedAudioDecoder: DecodeAudio?
+    public static let undecodedSound = "could not be decoded (AAC and Apple Lossless must be mono or stereo)"
 
     public let manifest: LoomPluginManifest
     public let digest: String
@@ -451,8 +452,9 @@ public struct LoomPluginPackage {
         for asset in assets {
             let payload: Data
             do { payload = try decoder(asset.data, asset.ext, asset.hash) }
+            catch let LoomPluginError.invalid(reason) { throw LoomPluginError.invalid("Sound \(asset.path) \(reason)") }
             catch let error as LoomPluginError { throw error }
-            catch { throw LoomPluginError.invalid("Sound \(asset.path) could not be decoded") }
+            catch { throw LoomPluginError.invalid("Sound \(asset.path) \(undecodedSound)") }
             guard payload.count <= maxImportedAudioPayloadBytes else { throw LoomPluginError.budget("Decoded sound \(asset.path) exceeds size limit") }
             totalPayload += payload.count
             guard totalPayload <= budget.decodedAudioBytes else {
