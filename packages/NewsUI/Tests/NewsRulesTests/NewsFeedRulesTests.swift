@@ -7,35 +7,14 @@ final class NewsFeedRulesTests: XCTestCase {
         var text = 0
     }
 
-    private func applied(_ left: [Entry], _ right: [Entry]) -> (result: [Entry], diff: NewsStableDiff<Entry>) {
-        let diff = newsChanges(left: left, right: right, scroll: .initial, preservesPrepends: false) { .album(peer: 0, key: Int64($0.id)) }.diff
-        var result = left
-        for index in diff.deleted.sorted(by: >) { result.remove(at: index) }
-        for (index, entry) in diff.inserted { result.insert(entry, at: index) }
-        for (index, entry) in diff.updated { result[index] = entry }
-        return (result, diff)
-    }
-
-    func testTheDifferenceTurnsOneFeedIntoTheOther() {
-        var seed: UInt64 = 7
-        func random(_ limit: Int) -> Int {
-            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
-            return Int(seed >> 33) % limit
-        }
-        for _ in 0 ..< 500 {
-            let left = (0 ..< 12).filter { _ in random(3) > 0 }.map { Entry(id: $0) }
-            var right = (0 ..< 12).filter { _ in random(3) > 0 }.map { Entry(id: $0, text: random(2)) }
-            for _ in 0 ..< random(4) where right.count > 1 { right.swapAt(random(right.count), random(right.count)) }
-            XCTAssertEqual(applied(left, right).result, right)
-        }
-    }
-
-    func testAMovedPostKeepsTheOthersInPlace() {
-        let left = (0 ..< 5).map { Entry(id: $0) }
-        let (_, diff) = applied(left, [left[4], left[0], left[1], left[2], left[3]])
-        XCTAssertEqual(diff.deleted, [4])
-        XCTAssertEqual(diff.inserted.map(\.0), [0])
-        XCTAssertTrue(diff.updated.isEmpty)
+    func testFeedChangesBridgeAppliesMoveAndUpdate() {
+        let left = [Entry(id: 0), Entry(id: 1), Entry(id: 2)]
+        let result = newsChanges(left: left, right: [left[2], left[0], Entry(id: 1, text: 1)], scroll: .keep, preservesPrepends: true) { .album(peer: 0, key: Int64($0.id)) }
+        XCTAssertEqual(result.diff.deleted, [2])
+        XCTAssertEqual(result.diff.inserted.map(\.0), [0])
+        XCTAssertEqual(result.diff.updated.map(\.0), [2])
+        XCTAssertEqual(result.diff.updated.map(\.1), [Entry(id: 1, text: 1)])
+        guard case .saveVisible = result.scroll else { return XCTFail("expected saveVisible") }
     }
 
     func testThePartitionIndexIsTheFirstRowThatIsNotBefore() {
