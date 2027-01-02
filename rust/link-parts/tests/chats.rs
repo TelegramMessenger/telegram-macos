@@ -268,6 +268,13 @@ fn a_share_link_decodes_its_values_once() {
 }
 
 #[test]
+fn a_phone_link_may_have_its_plus_turned_into_an_encoded_space() {
+    assert_eq!(web("%2012345678901"), peer("12345678901"));
+    assert_eq!(web("%2012345678901/"), peer("12345678901"));
+    assert_eq!(web("%20AbCdEf"), named(Named::JoinChat, "AbCdEf"));
+}
+
+#[test]
 fn a_web_login_link_carries_its_code() {
     for path in ["login/12345", "login/12345/", "login/12345?a=b"] {
         assert_eq!(web(path), named(Named::LoginCode, "12345"), "{path}");
