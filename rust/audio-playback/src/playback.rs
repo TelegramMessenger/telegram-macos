@@ -981,24 +981,3 @@ impl Playback {
         StepResult { accepted: true, cancel_pending, effects }
     }
 }
-
-/// Cheap multiplicative hasher for the small integer track ids kept in the
-/// shuffle history; the history never holds untrusted, attacker-chosen keys.
-#[derive(Default)]
-struct IdHasher(u64);
-
-impl Hasher for IdHasher {
-    fn finish(&self) -> u64 {
-        self.0
-    }
-
-    fn write(&mut self, bytes: &[u8]) {
-        for &byte in bytes {
-            self.write_u64(u64::from(byte));
-        }
-    }
-
-    fn write_u64(&mut self, value: u64) {
-        self.0 = (self.0.rotate_left(5) ^ value).wrapping_mul(0x517c_c1b7_2722_0a95);
-    }
-}
