@@ -405,7 +405,7 @@ on searchOpen(id) {
         if next == "ask" { emit("ask", id, true) }
     }
 }
-on ask(anchor, fromSearch) {
+exclusive on ask(anchor, fromSearch) {
     if opening == "" {
         let choice = await ui.choose(l10n("Account.Confirm.AskQuestion"), l10n("Account.Confirm.GoToFaq"))
         if choice != nil && opening == "" {

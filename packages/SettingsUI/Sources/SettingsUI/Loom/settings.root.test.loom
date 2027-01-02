@@ -1185,3 +1185,12 @@ test "a second press of the search icon focuses the field again and opens nothin
     handle("open", args: ["searchFocus"])
     expectCall("ui.focus", args: ["search"], count: 2)
 }
+
+test "asking for help again while the choice is open does not open a second one" {
+    scenario("help-slow-choice")
+    handle("ask", args: ["ask", false])
+    handle("ask", args: ["ask", true])
+    advance(100)
+    expectCall("ui.choose", count: 1)
+    expectCall("settingsRoot.openHelp", count: 1)
+}
