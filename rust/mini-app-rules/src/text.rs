@@ -82,15 +82,23 @@ fn quote_into(out: &mut String, value: &str, serialized: bool) {
 }
 
 pub fn ends_with(value: &str, suffix: &str) -> bool {
+    ends_with_any(value, &[suffix])
+}
+
+/// Whether `value` ends with one of `suffixes`, each starting at a cluster boundary; the text is put
+/// in canonical form once, not once for each suffix.
+pub fn ends_with_any(value: &str, suffixes: &[&str]) -> bool {
     let value = canonical(value);
-    let Some(rest) = value.strip_suffix(suffix) else {
-        return false;
-    };
-    let mut end = 0;
-    while end < rest.len() {
-        end = cluster_end(&value, end);
-    }
-    end == rest.len()
+    suffixes.iter().any(|suffix| {
+        let Some(rest) = value.strip_suffix(suffix) else {
+            return false;
+        };
+        let mut end = 0;
+        while end < rest.len() {
+            end = cluster_end(&value, end);
+        }
+        end == rest.len()
+    })
 }
 
 pub fn clusters(value: &str) -> impl Iterator<Item = &str> {
