@@ -24,7 +24,18 @@ pub fn stored(bytes: &[u8]) -> Vec<u8> {
 fn checksum(bytes: &[u8]) -> u32 {
     let (mut low, mut high) = (1u32, 0u32);
     for part in bytes.chunks(MOST_SUMS) {
-        for &byte in part {
+        let (lanes, tail) = part.as_chunks::<16>();
+        let (mut sums, mut totals) = ([0u32; 16], [0u32; 16]);
+        for lane in lanes {
+            for ((sum, total), &byte) in sums.iter_mut().zip(&mut totals).zip(lane) {
+                *sum += u32::from(byte);
+                *total += *sum;
+            }
+        }
+        let weighted = totals.iter().sum::<u32>() * 16 - sums.iter().zip(0..).map(|(sum, place)| sum * place).sum::<u32>();
+        high += lanes.len() as u32 * 16 * low + weighted;
+        low += sums.iter().sum::<u32>();
+        for &byte in tail {
             low += u32::from(byte);
             high += low;
         }
@@ -37,6 +48,21 @@ fn checksum(bytes: &[u8]) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_checksum_matches_the_plain_sums() {
+        for length in [0, 1, 15, 16, 17, 5551, 5552, 5553, 11_104, 20_000] {
+            for byte in [0u8, 1, 255] {
+                let bytes: Vec<u8> = (0..length).map(|index| if byte == 1 { (index % 251) as u8 } else { byte }).collect();
+                let (mut low, mut high) = (1u32, 0u32);
+                for &byte in &bytes {
+                    low = (low + u32::from(byte)) % 65_521;
+                    high = (high + low) % 65_521;
+                }
+                assert_eq!(checksum(&bytes), high << 16 | low, "{length} {byte}");
+            }
+        }
+    }
 
     #[test]
     fn blocks_end_at_the_limit() {
