@@ -125,6 +125,9 @@ pub(crate) fn ranking_key(text: &str) -> Cow<'_, str> {
     if key.contains('ς') {
         key = key.replace('ς', "σ").into();
     }
+    if key.contains('µ') {
+        key = key.replace('µ', "μ").into();
+    }
     if key.contains("i\u{307}") {
         key = key.replace("i\u{307}", "i").into();
     }
@@ -132,8 +135,8 @@ pub(crate) fn ranking_key(text: &str) -> Cow<'_, str> {
 }
 
 impl<'a> Body<'a> {
-    pub fn new(text: &'a str, buffer: &'a mut String, has_sigma: bool) -> Self {
-        let key = if has_sigma { lowered::<true>(text, buffer) } else { lowered::<false>(text, buffer) };
+    pub fn new(text: &'a str, buffer: &'a mut String, fold_greek: bool) -> Self {
+        let key = if fold_greek { lowered::<true>(text, buffer) } else { lowered::<false>(text, buffer) };
         match key {
             Some(lowered) => Self { text: lowered.text.into(), stand_alone: lowered.stand_alone, original: None },
             None => {

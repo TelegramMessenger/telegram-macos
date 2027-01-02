@@ -59,7 +59,7 @@ impl<'a> Batch<'a> {
         let mut page = Page::default();
         let lower_query = lower(search.query.trim_matches(|c: char| c.is_whitespace() || c == '\u{200b}'));
         let query = ranking_key(&lower_query);
-        let has_sigma = query.contains('σ');
+        let fold_greek = query.contains(['σ', 'μ']);
         let mut terms: Vec<_> = ranking_words(&lower_query).map(|word| (ranking_key(word), word)).collect();
         terms.sort_by(|a, b| a.0.cmp(&b.0));
         terms.dedup_by(|a, b| a.0 == b.0);
@@ -91,7 +91,7 @@ impl<'a> Batch<'a> {
             page.scanned += 1;
             newest = newest.max(message.timestamp);
 
-            let body = Body::new(text, &mut buffer, has_sigma);
+            let body = Body::new(text, &mut buffer, fold_greek);
             let mut hits = needles
                 .iter()
                 .enumerate()
@@ -145,7 +145,7 @@ impl<'a> Batch<'a> {
                 score += 1.5;
             }
             if last_title != Some(message.title) {
-                title_match = Body::new(message.title, &mut buffer, has_sigma).position(&phrase).is_some();
+                title_match = Body::new(message.title, &mut buffer, fold_greek).position(&phrase).is_some();
                 last_title = Some(message.title);
             }
             if title_match {
