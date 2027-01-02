@@ -294,13 +294,27 @@ test "an edited style that gets no answer can be saved again after 30 seconds" {
     expectCall("aiStyles.edit", args: ["11", "22", "Pirate", "Arr!", true, "5"], count: 2)
 }
 
-test "a style whose deletion gets no answer stays and can be deleted again after 30 seconds" {
+test "a style whose deletion gets no answer says so after 30 seconds and is not deleted a second time" {
     scenario("noAnswer")
     handle("deleteConfirmed", args: [true])
-    advance(30000)
-    expect(!saving && !deleting && !button.loading)
+    advance(29999)
+    expectCall("ui.alert", count: 0)
+    advance(1)
     expectCall("ui.alert", args: ["Please check your internet connection and try again."], count: 1)
-    expectCall("ui.done", count: 0)
+    expect(saving && deleting && button.loading)
+    handle("deleteConfirmed", args: [true])
+    expectCall("aiStyles.delete", args: ["11", "22", true], count: 1)
+    advance(15000)
+    expectCall("ui.done", args: [["saved": true, "deleted": true]], count: 1)
+    expectCall("ui.alert", count: 1)
+}
+
+test "a refusal after the message of a style deletion frees the style and can be deleted again" {
+    scenario("noAnswerDeleteFails")
+    handle("deleteConfirmed", args: [true])
+    advance(45000)
+    expect(!saving && !deleting && !button.loading)
+    expectCall("ui.alert", count: 2)
     handle("deleteConfirmed", args: [true])
     expectCall("aiStyles.delete", args: ["11", "22", true], count: 2)
 }

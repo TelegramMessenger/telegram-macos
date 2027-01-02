@@ -130,13 +130,14 @@ on deleteConfirmed(forAll) {
     if saving || closed || !canDelete() { return }
     deleting = true
     setSaving(true)
+    let limit = after(saveReplyTimeout / 1000) { ui.alert(refusal("timeout")) }
     try {
-        let late = await race(aiStyles.delete(styleId, accessHash, forAll), time.sleep(saveReplyTimeout))
-        if late == true { unanswered() } else {
-            closed = true
-            ui.done(["saved": true, "deleted": true])
-        }
+        await aiStyles.delete(styleId, accessHash, forAll)
+        limit.cancel()
+        closed = true
+        ui.done(["saved": true, "deleted": true])
     } catch err {
+        limit.cancel()
         deleting = false
         setSaving(false)
         if err != "cancelled" { ui.alert(l10n("UnknownError")) }
