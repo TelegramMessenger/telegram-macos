@@ -363,7 +363,6 @@ on escape() {
 }
 
 ZStack(alignment: .bottom) {
-    if directoryId == 2 || directoryId == 6 { ProfileSectionSurface(part: "section", height: directoryHeight) }
     if !data.profile && loaded && count(data.ids) == 0 {
         EmptyState(variant: .media, icon: "icon.peerMediaEmpty", text: l10n("Peer.Media.ShareMedia.SavedMessages"), width: width).id("empty")
     }
