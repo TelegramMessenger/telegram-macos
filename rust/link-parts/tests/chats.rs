@@ -238,6 +238,18 @@ fn a_message_share_link_shares_its_address() {
 }
 
 #[test]
+fn a_share_link_may_carry_only_a_text() {
+    for query in ["text=Hello+world%21", "url=&text=Hello+world%21"] {
+        let expected = share("", Some("Hello world!"));
+        assert_eq!(web(&format!("share/url?{query}")), expected, "{query}");
+        assert_eq!(web(&format!("share?{query}")), expected, "{query}");
+        assert_eq!(tg(&format!("msg_url?{query}")), expected, "{query}");
+    }
+    assert_eq!(web("share/url?text="), Some(Link::External { confirms: false }));
+    assert_eq!(tg("msg_url?text="), Some(Link::Nothing));
+}
+
+#[test]
 fn a_share_link_decodes_its_values_once() {
     let query = "url=https%3A%2F%2Fexample.org%2Fa%2Bb&text=C%2B%2B+100%25+%252B";
     let expected = share("https://example.org/a+b", Some("C++ 100% %2B"));

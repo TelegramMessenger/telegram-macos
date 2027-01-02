@@ -31,8 +31,8 @@ pub fn web_link(whole: &str, start: usize, options: Options) -> Option<Link> {
 }
 
 pub(crate) fn share(query: &Query, options: Options) -> Option<Link> {
-    let url = query.owned("url").filter(|_| options.has_context)?;
-    Some(Link::Share { url, text: query.owned("text") })
+    let url = query.get("url").or(query.filled("text").map(|_| "")).filter(|_| options.has_context)?;
+    Some(Link::Share { url: url.to_owned(), text: query.owned("text") })
 }
 
 fn command_link(link: &str, options: Options) -> Option<Link> {
