@@ -9,7 +9,7 @@ import LoomNavigation
 @_exported import Colors
 @_exported import Foundation
 @_exported import FoundationUtils
-@_exported import InlineStickerLayer
+@_exported import InlineText
 @_exported import InputView
 @_exported import LoomCore
 @_exported import LoomSignalBridge

@@ -7,8 +7,6 @@ import ChatCore
 import ChatInputPanel
 import ChatModeTypes
 import InputView
-import LottiePlayer
-import TelegramMediaResources
 import FoundationUtils
 import InAppSettings
 import InputTextView
@@ -35,7 +33,6 @@ final class StoryInputComposer {
     let contextRelative = LoomHostView()
     private(set) lazy var contextHolder = LoomHostedControl(contextContainer, motion: true)
     private let richTextImportDisposable = ChatDocumentPasteCoordinator()
-    private var effectView: LottiePlayerView?
     private(set) var inputState: StoryInputState = .none {
         didSet {
             if oldValue != inputState {
@@ -317,7 +314,7 @@ final class StoryInputComposer {
         case "reactStars":
             let immediate = values.first?.isTruthy == true
             arguments.actions?.reactStars(immediate)
-            if immediate { playEffect() }
+            if immediate, !isLite(.emoji_effects) { _ = bar.view.dispatch("playStars", []) }
         case "setPrice":
             arguments.actions?.setMessagePrice()
         case "emoji":
@@ -333,30 +330,5 @@ final class StoryInputComposer {
         default:
             break
         }
-    }
-
-    private func playEffect() {
-        guard !isLite(.emoji_effects), let rect = bar.inputFrame(id: isLive ? "live.action" : "reply.action"),
-              let resource = storiesBundleStickerFile("premium_reaction_effect_5").resource as? LocalBundleResource, let path = resource.path,
-              let data = EngineMediaResource.ResourceData(path: path, availableSize: 0, isComplete: true).read() else { return }
-        let size = CGSize(width: rect.width + 10, height: rect.height + 10)
-        runEffect(LottieAnimation(compressed: data, key: .init(key: .bundle("_live_stream_effect"), size: size), cachePurpose: .none, playPolicy: .once), in: rect)
-    }
-
-    private func runEffect(_ animation: LottieAnimation, in rect: CGRect) {
-        let player = LottiePlayerView(frame: CGRect(origin: CGPoint(x: rect.midX - animation.size.width / 2, y: rect.midY - animation.size.height / 2), size: animation.size))
-        player.set(animation, reset: true)
-        effectView = player
-        player.isEventLess = true
-        player.userInteractionEnabled = false
-        bar.view.addSubview(player)
-        animation.triggerOn = (LottiePlayerTriggerFrame.last, { [weak self, weak player] in
-            if let player {
-                player.removeFromSuperview()
-                if self?.effectView == player {
-                    self?.effectView = nil
-                }
-            }
-        }, {})
     }
 }

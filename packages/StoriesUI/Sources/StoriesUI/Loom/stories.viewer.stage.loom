@@ -1,8 +1,12 @@
+import effects
+import haptic
+
 meta background = "clear"
 meta acceptsFocus = false
 
 state contentPlacement = nil
 state reactions = []
+state reactionRun = 0
 state areaMenuPlacement = nil
 
 state inputKind = ""
@@ -34,14 +38,43 @@ on placeContent(v) {
     ]
 }
 
-let reactionSide = 300
+func reactionPlace(v) = v.button == nil
+    ? ["side": 300, "flight": 50, "around": 600, "x": round((v.width - 300) / 2), "y": round((v.height - 300) / 2) - 50]
+    : ["side": 80, "flight": 25, "around": 80, "x": v.button[0] + (v.button[2] - 80) / 2, "y": v.button[1] + (v.button[3] - 80) / 2]
 
-on showReaction(id, width, height) {
-    reactions = reactions + [["id": id, "x": round((width - reactionSide) / 2), "y": round((height - reactionSide) / 2) - 50]]
+func reactionPath(r) {
+    let x = r.from[0] + r.from[2] / 2 - r.x - r.side / 2
+    let y = r.from[1] + r.from[3] / 2 - r.y - r.side / 2
+    let top = abs(x) < 5 && abs(y) < 5 ? y / 2 : y + (y > 0 ? 50 : -50)
+    return ["x": [x, 0], "y": map(range(10), i => (1 - i / 9.0) * (y * (1 - i / 4.5) + top * i / 2.25))]
 }
 
-on hideReaction(id) {
-    withAnimation(0.2) { reactions = filter(reactions, reaction => reaction.id != id) }
+on react(v) {
+    reactionRun += 1
+    let r = [...v, ...reactionPlace(v), "id": "reaction-" + str(reactionRun), "landed": false]
+    reactions = reactions + [r]
+    if r.from == nil { landReaction(r) } else { after(0.2) { landReaction(r) } }
+}
+
+func landReaction(landed) {
+    if landed.button == nil { haptic.tap("levelChange") }
+    reactions = map(reactions, r => r.id == landed.id ? [...r, "landed": true] : r)
+    if landed.fileId != nil {
+        effects.play("around:" + landed.fileId, landed.id, ["size": landed.around, "duration": 10, "then": "aroundEnded"])
+    } else if landed.button != nil && landed.effect == "" {
+        endReaction(landed.id)
+    }
+}
+
+on unlike() { reactions = filter(reactions, r => r.button == nil) }
+
+on aroundEnded() {
+    let around = filter(reactions, r => r.landed && r.fileId != nil)
+    if count(around) > 0 { endReaction(around[0].id) }
+}
+
+func endReaction(id) {
+    withAnimation(0.2) { reactions = filter(reactions, r => r.id != id) }
 }
 
 on placeAreaMenu(width, height, x, y, areaHeight) {
@@ -50,11 +83,30 @@ on placeAreaMenu(width, height, x, y, areaHeight) {
 }
 
 ZStack(alignment: .topLeading) {
-    for reaction in slice(reactions, 0, 32) key reaction.id {
-        Media(reaction.id).frame(width: reactionSide, height: reactionSide)
-            .offset(x: reaction.x, y: reaction.y)
-            .transition("|shrink@0.01")
-            .id(reaction.id)
+    for r in slice(reactions, 0, 32) key r.id {
+        ZStack {
+            if !r.landed {
+                let path = reactionPath(r)
+                Media("frames:\(r.sticker):still:tint").color("accent").frame(width: r.flight, height: r.flight)
+                    .keyframes(x: path.x, y: path.y, scale: [1, 2, 1], duration: 0.2, curve: "linear")
+                    .accessibility(role: "none").id(r.id + ".flight")
+            }
+            if r.landed && r.button == nil {
+                Media("frames:\(r.sticker):once:end=first:rate=30:tint").color("accent").frame(width: 100, height: 100)
+                    .keyframes(scale: r.from == nil ? [0.1, 1] : [], duration: 0.25, curve: "easeInOut")
+                    .transition("none").accessibility(role: "none").id(r.id + ".sticker")
+                    .onChange { if newValue.event != "load" && r.effect == "" && r.fileId == nil { endReaction(r.id) } }
+            }
+            if r.landed && r.effect != "" {
+                Media("frames:\(r.effect):once:rate=30").frame(width: r.side, height: r.side)
+                    .transition("none").accessibility(role: "none").id(r.id + ".effect")
+                    .onChange { if newValue.event != "load" { endReaction(r.id) } }
+            }
+        }.frame(width: r.side, height: r.side)
+            .offset(x: r.x, y: r.y)
+            .transition(r.button == nil ? "|shrink@0.01" : "none")
+            .hitThrough()
+            .id(r.id)
     }
 }.fillWidth().fillHeight()
 

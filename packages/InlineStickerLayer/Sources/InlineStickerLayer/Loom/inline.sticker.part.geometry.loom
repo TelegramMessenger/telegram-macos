@@ -1,1 +1,0 @@
-func shimmerRadius(radius, width, height) = max(0, min(radius == null ? 4 : radius, min(width, height) / 2))

@@ -45,7 +45,6 @@ state avatarMenuRows = nil
 state swipeX = 0
 state swipeY = 0
 state stageY = 0
-state reactionPopRun = 0
 state pageAppearRun = 0
 state page = 1
 state lastPage = 1
@@ -267,8 +266,6 @@ func avatarMenu(peer) = [["custom": "avatar"], storyMenuEntry(peer.title, "profi
 on planAvatarMenu(peer) {
     avatarMenuRows = avatarMenu(peer)
 }
-
-on reactionPop() { reactionPopRun += 1 }
 
 on pageAppear() { pageAppearRun += 1 }
 
@@ -862,7 +859,6 @@ StoryViewerCanvas(width: vw(), height: vh()) {
             .onTap { ui.publish(["closeLikePanel"]) }
     }
 
-    ZStack {}.frame(width: 0, height: 0).keyframes(scale: reactionPopRun > 0 ? [0.1, 1] : [], duration: 0.25, curve: "easeInOut", restart: reactionPopRun).accessibility(role: "none").id("reaction.pop")
     ZStack {}.frame(width: 0, height: 0).keyframes(scale: pageAppearRun > 0 ? motion.springSamples(0.94, 1, 13.416407864998739, 0.6559, 121, 0.8560375970676437) : [], duration: 0.4, restart: pageAppearRun).accessibility(role: "none").id("page.appear")
 
     for layer in slice(tooltips, 0, 257) key layer.tooltip.revision {

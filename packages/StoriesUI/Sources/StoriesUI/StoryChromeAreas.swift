@@ -59,8 +59,9 @@ extension StoryChromeView {
                 switch reaction {
                 case let .custom(fileId): sticker = frameKey(fileId); fields["tint"] = .bool(true)
                 case .builtin:
-                    let file = state.reactions?.reactions.first { $0.value == reaction }?.selectAnimation._parse()
-                    sticker = file.map { frameKey($0.fileId.id, $0) } ?? ""
+                    let found = state.reactions?.reactions.first { $0.value == reaction }
+                    sticker = found.map { frameKey($0.selectAnimation.fileId.id, $0.selectAnimation._parse()) } ?? ""
+                    fields["effect"] = found?.aroundAnimation.map { .string(frameKey($0.fileId.id, $0._parse())) }
                 case .stars: sticker = ""
                 }
                 fields["dark"] = .bool(dark)

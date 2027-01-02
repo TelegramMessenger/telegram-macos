@@ -271,6 +271,8 @@ func placeInputToggle(t, frame) = [...t, ...frame,
 
 state composerField = nil
 state composerLayout = nil
+state starsPlayed = 0
+state starsEffects = []
 
 on prepareField(v) {
     let size = composerSize(v)
@@ -340,6 +342,11 @@ on actionError(reason, name) {
     ui.tooltip("reply.action", reason == "voice" ? l10n("Chat.SendVoice.PrivacyError", name) : l10n("Story.ListView.CannotBeShared"))
 }
 
+on playStars() {
+    starsPlayed = starsPlayed + 1
+    starsEffects = slice(starsEffects, max(0, count(starsEffects) - 31), 32) + [starsPlayed]
+}
+
 on animateAppearing() {
     appearMotion = ["key": appearMotion.key + 1, "y": motion.springSamples(storyInputAppearRise, 0.0, storyInputAppearOmega, storyInputAppearDamping, storyInputAppearSamples, storyInputAppearDuration)]
 }
@@ -381,8 +388,12 @@ component StoryInputLikeReaction(reaction, animated, leaving, id) {
     ZStack {
         for r in slice(leaving + (reaction == nil ? [] : [reaction]), 0, 4) key r.key {
             ZStack {
-                Media(r.media).frame(width: 50, height: 50).accessibility(role: "none")
-            }
+                if r.media == "" {
+                    Icon("theme:Icon_StoryLike_Holder:red", size: 30)
+                } else {
+                    Media("frames:\(r.media):\(r.appear ? "once:end=last" : "still"):rate=30:tint").color(r.color).frame(width: 25, height: 25).accessibility(role: "none").id(id + ".sticker." + r.key)
+                }
+            }.pixelCenter("round")
                 .frame(width: 50, height: 50)
                 .opacity(r.exit == nil ? 1 : 0)
                 .scale(r.exit == "shrink" ? 0.01 : 1)
@@ -635,6 +646,11 @@ component StoryInputLive(l) {
             .offset(x: l.action.x, y: l.action.y)
             .animation(duration: 0.2, curve: "easeOut")
             .id("live.action")
+        for n in slice(starsEffects, 0, 32) key n {
+            Media("frames:app.premium_reaction_effect_5:once").frame(width: l.action.w + 10, height: l.action.h + 10)
+                .offset(x: l.action.x - 5, y: l.action.y - 5).hitThrough().accessibility(role: "none").id("live.stars.\(n)")
+                .onChange { if newValue.event == "end" { starsEffects = filter(starsEffects, e => e != n) } }
+        }
     }.frame(width: l.w, height: l.h)
         .offset(x: l.shift ?? 0)
         .animation(duration: inputSlide(l), curve: "easeOut")

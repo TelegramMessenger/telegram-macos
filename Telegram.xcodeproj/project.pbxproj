@@ -574,7 +574,6 @@
 		203539E61CF29A531AFDC6B6 /* CallsUI in Frameworks */ = {isa = PBXBuildFile; productRef = B8A8E44F7300232B017AAAB2 /* CallsUI */; };
 		29B9B2CF4D64B3C4CF4AEA48 /* SettingsUI in Frameworks */ = {isa = PBXBuildFile; productRef = F31F9758C68E1A13DB8606A5 /* SettingsUI */; };
 		4814A4962B44210D05A4FD0F /* SettingsHooksInstall.swift in Sources */ = {isa = PBXBuildFile; fileRef = B82B79FE406ED26EC2F7FE23 /* SettingsHooksInstall.swift */; };
-		07EF0922DAB1D45FDCF8AF9E /* InlineStickerLayer in Frameworks */ = {isa = PBXBuildFile; productRef = 4C61EB52D2B03822EFD5263F /* InlineStickerLayer */; };
 		0559C406EB7D21559190974E /* SkinWindowTitlebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = A16885A86FE5BC9FC9354D78 /* SkinWindowTitlebar.swift */; };
 		0D5921F9B5563A1D0CEC7240 /* MemoryPressureMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC0C8FD904616523A51200FD /* MemoryPressureMonitor.swift */; };
 		E568F0911A11424B5B985A64 /* AccountManagerSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 726D2C319EBD3AB2BA2C237F /* AccountManagerSetup.swift */; };
@@ -1862,7 +1861,6 @@
 				8DB367124BEBE088BD184605 /* DocumentXPC in Frameworks */,
 				57705980F57E5C049A51F5CE /* MediaDecodeXPC in Frameworks */,
 				179E9277EEDF6EE57D278A28 /* MTProtoRustEngine in Frameworks */,
-				07EF0922DAB1D45FDCF8AF9E /* InlineStickerLayer in Frameworks */,
 				A991A1B1000000000000A001 /* AppWiring in Frameworks */,
 				1A5020AA2A29D601CE328725 /* HostedRows in Frameworks */,
 				07E195F08B8C18D68CE5D54E /* LoomUI in Frameworks */,
@@ -3493,7 +3491,6 @@
 				91E631E43B3EF257A01A0378 /* DocumentXPC */,
 				ADCBB96B64CE7D91A7F25C09 /* MediaDecodeXPC */,
 				65444FEC9F6C1C634AC14116 /* MTProtoRustEngine */,
-				4C61EB52D2B03822EFD5263F /* InlineStickerLayer */,
 				A991A1B1000000000000A002 /* AppWiring */,
 				203CEE96C94DA8D9DB43739E /* HostedRows */,
 				7584E442167FCA79F55010D1 /* LoomUI */,
@@ -7328,10 +7325,6 @@
 		F31F9758C68E1A13DB8606A5 /* SettingsUI */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = SettingsUI;
-		};
-		4C61EB52D2B03822EFD5263F /* InlineStickerLayer */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = InlineStickerLayer;
 		};
 		C0DEBACC1000000000000003 /* AccountResetSupport */ = {
 			isa = XCSwiftPackageProductDependency;

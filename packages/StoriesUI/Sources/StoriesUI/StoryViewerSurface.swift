@@ -20,7 +20,6 @@ import MediaRecorder
 import TelegramCallsCore
 import TelegramContext
 import TelegramEngineBackend
-import InlineStickerLayer
 import TelegramMediaImages
 import TelegramMedia
 
@@ -935,80 +934,6 @@ public enum StoryViewerLoomLibrary {
             publishState()
         }
 
-        private func playReaction(_ reaction: StoryReactionAction) {
-            guard let arguments else { return }
-            let context = arguments.context
-
-            var file: TelegramMediaFile?
-            var effectFileId: Int64?
-            var effectFile: TelegramMediaFile?
-            switch reaction.item {
-            case let .custom(_, f):
-                file = f
-                effectFileId = f?.fileId.id
-            case let .builtin(string):
-                let found = context.reactions.available?.reactions.first(where: { $0.value.string.withoutColorizer == string.withoutColorizer })
-                file = found?.selectAnimation._parse()
-                effectFile = found?.aroundAnimation?._parse()
-            case .stars:
-                break
-            }
-
-            guard let icon = file, let (overlay, finish) = current?.showReactionOverlay() else { return }
-
-            let parabollic = makeParabollic
-            let play: (LoomHostView, TelegramMediaFile) -> Void = { [weak self] container, icon in
-                let layer = InlineStickerItemLayer(account: context.account, file: icon, size: NSMakeSize(100, 100), playPolicy: .once)
-                layer.isPlayable = true
-                layer.frame = NSMakeRect((container.frame.width - layer.frame.width) / 2, (container.frame.height - layer.frame.height) / 2, layer.frame.width, layer.frame.height)
-                container.layer?.addSublayer(layer)
-
-                if let effectFileId {
-                    if let player = FeatureSceneEffectsHooks.reactionSlot(frame: NSMakeSize(600, 600).bounds, context: context, fileId: effectFileId, onFinish: finish)?.view {
-                        player.frame = CGRect(origin: CGPoint(x: (container.frame.width - player.frame.width) / 2, y: (container.frame.height - player.frame.height) / 2), size: player.frame.size)
-                        container.addSubview(player)
-                    }
-                } else if let effectFile {
-                    let player = InlineStickerItemLayer(account: context.account, file: effectFile, size: NSMakeSize(300, 300), playPolicy: .playCount(1))
-                    player.isPlayable = true
-                    player.frame = NSMakeRect((container.frame.width - player.frame.width) / 2, (container.frame.height - player.frame.height) / 2, player.frame.width, player.frame.height)
-                    container.layer?.addSublayer(player)
-                    player.triggerOnState = (.finished, { [weak player] _ in
-                        player?.removeFromSuperlayer()
-                        finish()
-                    })
-                }
-                if !parabollic {
-                    self?.playReactionPop(on: layer)
-                }
-            }
-
-            let layer = InlineStickerItemLayer(account: context.account, file: icon, size: NSMakeSize(50, 50))
-            let completed: (Bool) -> Void = { [weak overlay] _ in
-                DispatchQueue.main.async {
-                    Platform.current.haptics.perform(.levelChange, performanceTime: .default)
-                    DispatchQueue.main.async {
-                        if let container = overlay {
-                            play(container, icon)
-                        }
-                    }
-                }
-            }
-            if let fromRect = reaction.fromRect, makeParabollic, let window = (context.hostWindow as? HandlerWindow) {
-                let toRect = overlay.convert(overlay.frame.size.bounds, to: nil)
-                let from = fromRect.origin.offsetBy(dx: fromRect.width / 2, dy: fromRect.height / 2)
-                let to = toRect.origin.offsetBy(dx: toRect.width / 2, dy: toRect.height / 2)
-                _ = window.fly(layer, from: from, to: to, completion: completed)
-            } else {
-                completed(true)
-            }
-            makeParabollic = true
-        }
-
-        private func playReactionPop(on layer: LoomKeyframeTarget) {
-            if let view = hostScreen?.platformView, view.handleTaking("reactionPop") { view.playKeyframes(of: "reaction.pop", onto: layer) }
-        }
-
         private func animateDisappear(_ initialId: StoryInitialIndex?) {
             guard let current else { return }
             let control = current.id.flatMap { id in initialId?.transitionSlot?(id, initialId?.messageId, current.storyId?.base as? Int32) }
@@ -1651,7 +1576,8 @@ public enum StoryViewerLoomLibrary {
             case let .apply((text, custom)):
                 let input = custom.map { ChatTextInputState(inputText: text, selectionRange: 0..<0, attributes: [.animated(0..<text.length, text, $0.id, $0.file, nil)]) }
                 handleSendText(input: input ?? .init(inputText: text.normalizedEmoji), peerId: entryId, id: id, source: .reaction(reaction), stars: nil, inheritedContext: analyticsContext)
-                playReaction(reaction)
+                current?.react(reaction, flies: makeParabollic)
+                makeParabollic = true
             case .offerPremium:
                 let premiumAction = interactions.captureReplyAction()
                 let premiumPresentation = analyticsContext.beginPresentation()
