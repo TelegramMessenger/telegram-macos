@@ -744,6 +744,11 @@ test "the name of a medium in a chosen message has the ink of the chosen row" {
     expect(dialogPreview(searchMessage(["chat": [...results[0], "text": [["text": "Photo", "color": "chatListService"], ["text": ", hello"]]]], 350), true)[0].color == "listSelectionGray" && dialogPreview(searchMessage(["chat": [...results[0], "text": [["text": "Photo", "color": "chatListService"], ["text": ", hello"]]]], 350), false)[0].color == "chatListService")
 }
 
+test "a found message says how it was sent and leaves out the lock of its topic" {
+    expect(dialogMark(["messageState": "icon.chatListRead"]) == "icon.chatListRead")
+    expect(dialogMark(["messageState": "icon.chatListTopicClosed"]) == "" && dialogMark([:]) == "")
+}
+
 test "five and six global peers expand and collapse by section" {
     handle("applyRaw", args: [[
         "mode": "active",
