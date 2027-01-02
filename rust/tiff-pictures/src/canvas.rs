@@ -460,34 +460,49 @@ pub fn enlarged(pixels: Vec<u8>, from: Size, to: Size) -> Vec<u8> {
     }
     let columns: Vec<Step> = steps(from.width, to.width).collect();
     let row_bytes = from.width * 4;
-    let mut lines = [(usize::MAX, Vec::new()), (usize::MAX, Vec::new())];
-    let mut output = vec![0; to.width * to.height * 4];
-    for (step, target) in steps(from.height, to.height).zip(output.chunks_exact_mut(to.width * 4)) {
+    let line_len = to.width * 4;
+    let mut lines = [(usize::MAX, vec![0u16; line_len]), (usize::MAX, vec![0u16; line_len])];
+    let mut output = vec![0; line_len * to.height];
+    for (step, target) in steps(from.height, to.height).zip(output.chunks_exact_mut(line_len)) {
         if lines[1].0 == step.first {
             lines.swap(0, 1);
         }
-        for ((row, line), wanted) in lines.iter_mut().zip([step.first, step.second]) {
-            if *row != wanted {
-                *row = wanted;
-                spread(&pixels[wanted * row_bytes..(wanted + 1) * row_bytes], &columns, line);
+        if lines[0].0 != step.first {
+            lines[0].0 = step.first;
+            spread(&pixels[step.first * row_bytes..(step.first + 1) * row_bytes], &columns, &mut lines[0].1);
+        }
+        if step.weight == 0 || step.first == step.second {
+            for (target, &top) in target.iter_mut().zip(&lines[0].1) {
+                *target = ((u32::from(top) + 128) >> 8) as u8;
             }
+            continue;
+        }
+        if lines[1].0 != step.second {
+            lines[1].0 = step.second;
+            spread(&pixels[step.second * row_bytes..(step.second + 1) * row_bytes], &columns, &mut lines[1].1);
         }
         let weight = step.weight as u32;
-        for ((target, top), bottom) in target.iter_mut().zip(&lines[0].1).zip(&lines[1].1) {
-            *target = ((u32::from(*top) * (256 - weight) + u32::from(*bottom) * weight + 32768) >> 16) as u8;
+        let inverse = 256 - weight;
+        for ((target, &top), &bottom) in target.iter_mut().zip(&lines[0].1).zip(&lines[1].1) {
+            *target = ((u32::from(top) * inverse + u32::from(bottom) * weight + 32768) >> 16) as u8;
         }
     }
     output
 }
 
-fn spread(row: &[u8], columns: &[Step], line: &mut Vec<u16>) {
-    line.clear();
+fn spread(row: &[u8], columns: &[Step], line: &mut [u16]) {
     let row = row.as_chunks::<4>().0;
-    for column in columns {
-        let (left, right, weight) = (row[column.first], row[column.second], column.weight as u16);
-        line.extend(
-            (0..4).map(|channel| u16::from(left[channel]) * (256 - weight) + u16::from(right[channel]) * weight),
-        );
+    let out = line.as_chunks_mut::<4>().0;
+    for (column, out) in columns.iter().zip(out) {
+        let left = row[column.first];
+        let right = row[column.second];
+        let weight = column.weight as i32;
+        *out = [
+            (i32::from(left[0]) * 256 + (i32::from(right[0]) - i32::from(left[0])) * weight) as u16,
+            (i32::from(left[1]) * 256 + (i32::from(right[1]) - i32::from(left[1])) * weight) as u16,
+            (i32::from(left[2]) * 256 + (i32::from(right[2]) - i32::from(left[2])) * weight) as u16,
+            (i32::from(left[3]) * 256 + (i32::from(right[3]) - i32::from(left[3])) * weight) as u16,
+        ];
     }
 }
 
