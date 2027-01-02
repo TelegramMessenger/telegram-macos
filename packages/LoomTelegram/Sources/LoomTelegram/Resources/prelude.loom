@@ -1089,6 +1089,7 @@ component ErrorLabel(text, shown = true) {
     HStack(spacing: 0) { if text != "" { Text(text).font(.body).color("#ff3b30").lineLimit(1).padding(leading: 2, trailing: 2) } }.justify(.center).pixelCenter("round").fillWidth().frame(height: 16).opacity(shown ? 1 : 0).animation(duration: 0.2, curve: "easeOut")
 }
 let themePreviewHeight = 55
+let similarChannelsLayout = 0
 component ThemeCard(id, title, image, selected = false, loading = false, platform = false, isNew = false) {
     VStack(spacing: 0, alignment: .center) {
         ZStack(alignment: .topTrailing) {

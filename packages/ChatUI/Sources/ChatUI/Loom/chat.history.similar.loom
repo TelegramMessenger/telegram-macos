@@ -1,14 +1,15 @@
-let similarAvatar = 60
-let similarTile = 80
+let similarAvatar = similarChannelsLayout == 1 ? 50 : 60
+let similarTile = similarChannelsLayout == 1 ? 66 : 80
+let similarHeader = similarChannelsLayout == 1 ? 32 : 40
 
 component SimilarChannels(s, k) {
     ContentCard(width: s.w, fill: "background", radius: 10, variant: "storyGrid") {
         HStack(spacing: 8, alignment: .center) {
-            TintedLabel(text: l10n("PeerMedia.SimilarChannels"), font: 13, ink: "text", weight: "medium").lineLimit(1)
+            TintedLabel(text: l10n("PeerMedia.SimilarChannels"), font: 13, ink: "text", weight: similarChannelsLayout == 1 ? "semibold" : "medium").lineLimit(1)
             Spacer()
             ImageButton(image: "icon.stickerPanelClear", width: 24, height: 24, radius: 12)
                 .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("similar.close.\(k)").onTap { emit("similarChannels", k, "toggle") }
-        }.padding(leading: 12, trailing: 8).frame(height: 40).fillWidth()
+        }.padding(leading: similarChannelsLayout == 1 ? 15 : 12, trailing: similarChannelsLayout == 1 ? 4 : 8).frame(height: similarHeader).fillWidth()
         ScrollView(.horizontal, wheel: "pass") {
             List(.horizontal, spacing: 0) {
                 for channel in s.channels key channel.id {
@@ -19,25 +20,25 @@ component SimilarChannels(s, k) {
                     SimilarChannelTile(s: s, k: k, id: "premium", image: last(s.channels).image, title: l10n("PeerMedia.SimilarChannels.MoreChannels"), count: "+" + str(s.more), icon: "theme:Icon_Monoforum_Lock:white")
                         .accessibility(l10n("PeerMedia.SimilarChannels.MoreChannels") + ", +" + str(s.more), role: "button")
                 }
-            }.padding(h: 10)
-        }.frame(width: s.w, height: s.h - 40)
+            }.padding(h: similarChannelsLayout == 1 ? 8 : 10)
+        }.frame(width: s.w, height: s.h - similarHeader)
     }.frame(height: s.h).offset(x: s.x, y: s.y).id("similar.\(k)")
 }
 
 component SimilarChannelTile(s, k, id, image, title, count, icon) {
-    VStack(spacing: 9, alignment: .center) {
+    VStack(spacing: similarChannelsLayout == 1 ? 4 : 9, alignment: .center) {
         ZStack(alignment: .bottom) {
             Avatar(image: image, size: similarAvatar, shape: "circle").opacity(icon == "" ? 1 : 0.4)
             ContentPill(fill: "background", variant: "tinted") {
                 ContentPill(fill: "chatBadgeMuted", variant: "tinted") {
                     HStack(spacing: 2, alignment: .center) {
-                        if icon != "" { Glyph(name: icon, color: "card").frame(width: 10, height: 10) }
-                        TintedLabel(text: count, font: 10, ink: "card", weight: "medium").lineLimit(1)
-                    }.padding(h: 5).frame(height: 16)
+                        if icon != "" { Glyph(name: icon, color: similarChannelsLayout == 1 ? "#ffffff" : "card").frame(width: 10, height: 10) }
+                        TintedLabel(text: count, font: 10, ink: similarChannelsLayout == 1 ? "#ffffff" : "card", weight: similarChannelsLayout == 1 ? "bold" : "medium").lineLimit(1)
+                    }.padding(h: similarChannelsLayout == 1 ? 4 : 5).frame(height: similarChannelsLayout == 1 ? 14 : 16)
                 }.margin(2)
             }.offset(y: 5)
-        }.frame(width: similarAvatar, height: similarAvatar)
-        TintedLabel(text: title, font: 12, ink: icon == "" ? "text" : "secondary").textAlign(.center).lineLimit(2).frame(width: similarTile - 8)
-    }.justify(.start).frame(width: similarTile, height: s.h - 40).pressScale(0.97)
+        }.frame(width: similarAvatar, height: similarAvatar).margin(top: similarChannelsLayout == 1 ? 5 : 0)
+        TintedLabel(text: title, font: 12, ink: icon == "" ? "text" : "secondary").textAlign(.center).lineLimit(2).frame(width: similarTile - (similarChannelsLayout == 1 ? 4 : 8))
+    }.justify(.start).frame(width: similarTile, height: s.h - similarHeader).pressScale(0.97)
         .id("similar.\(k)." + id).onTap { emit("similarChannels", k, id) }
 }
