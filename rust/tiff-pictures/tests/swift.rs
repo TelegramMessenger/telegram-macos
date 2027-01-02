@@ -193,6 +193,11 @@ fn recorded_answers_of_swift() {
             456 => 0x0288_c7ae_f53e_ef8a,
             587 => 0x0dfd_4e02_226d_29f3,
             588 => 0xe225_2bd3_2039_eb91,
+            682 => 0xf039_890d_4c05_0d3a,
+            684 => 0x4f22_aeee_f0eb_3826,
+            762 => 0x8980_51b3_24a9_11e1,
+            765 => 0x4a37_62be_c10a_f5ca,
+            769 | 772 => 0xd16e_4485_57f8_f401,
             _ => recorded,
         };
         let (bytes, tail) = rest.split_at(size);
@@ -564,4 +569,16 @@ fn a_list_of_bit_depths_longer_than_the_channels_opens() {
     let picture = TiffPicture::new(&file, 0).expect("a picture");
     let pixels = picture.premultiplied_bgra(Size { width: 2, height: 1 }, false, &Fake::new(0..0)).unwrap();
     assert_eq!(pixels, [30, 20, 10, 255, 60, 50, 40, 255]);
+}
+
+#[test]
+fn white_is_white_in_16_bit_bitmaps_without_masks() {
+    let mut file = b"BM".to_vec();
+    file.extend([58, 0, 54, 40, 2, 1].into_iter().flat_map(u32::to_le_bytes));
+    file.extend([1, 16].into_iter().flat_map(u16::to_le_bytes));
+    file.resize(54, 0);
+    file.extend([0x7fff_u16, 0x4210].into_iter().flat_map(u16::to_le_bytes));
+    let size = Size { width: 2, height: 1 };
+    let (pixels, _) = WindowsBitmap::new(&file).unwrap().premultiplied_bgra(size, &Fake::new(0..0)).unwrap();
+    assert_eq!(pixels, [255, 255, 255, 255, 132, 132, 132, 255]);
 }

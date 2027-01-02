@@ -279,7 +279,7 @@ impl<'a> WindowsBitmap<'a> {
             }),
             Format::Rgb555 => each(row, output, |pixel| {
                 let word = u16::from_le_bytes(pixel);
-                let level = |value: u16| ((value & 31) << 3) as u8;
+                let level = |value: u16| (((value & 31) * 255 + 15) / 31) as u8;
                 [level(word), level(word >> 5), level(word >> 10), 255]
             }),
             Format::Rgb => each(row, output, |[blue, green, red]| [blue, green, red, 255]),
