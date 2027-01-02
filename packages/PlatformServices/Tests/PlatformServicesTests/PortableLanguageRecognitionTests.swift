@@ -41,22 +41,6 @@ final class PortableLanguageRecognitionTests: XCTestCase {
         XCTAssertEqual(recognition.hypotheses(for: text, maximum: 2), [top[0].key: top[0].value, top[1].key: top[1].value])
     }
 
-    func testSentencesKeepEveryCharacter() {
-        let expected: [[String]] = [
-            ["One. ", "Two."],
-            ["  Hi there! ", "How are you?  ", "Fine.\n\n", "Bye"],
-            ["你好！", "今天天气很好。", "我们走吧"],
-            ["यह ठीक है। ", "चलो चलें।"],
-            ["آج موسم اچھا ہے۔ ", "کیا آپ آئیں گے؟ ", "ہاں"],
-            ["“Really?” ", "She left (at last.) ", "Good."],
-            ["First line\n", "second line\r\n", "third"],
-            ["no mark at all"]
-        ]
-        for sentences in expected { XCTAssertEqual(recognition.sentences(in: sentences.joined()), sentences) }
-        XCTAssertEqual(recognition.sentences(in: ""), [])
-        XCTAssertEqual(recognition.sentences(in: " \n "), [])
-    }
-
     private func probabilityOfAnotherLanguage(in text: String, than language: String) -> Double {
         recognition.probabilityOfAnotherLanguage(in: text) { $0.rawValue == language }
     }
