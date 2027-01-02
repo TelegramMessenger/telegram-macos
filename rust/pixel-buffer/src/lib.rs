@@ -182,7 +182,30 @@ impl Layout {
         match self.format {
             Format::Rgba8 => self.map(rows, output, |[r, g, b, a]| apply([r, g, b, a | alpha])),
             Format::Bgra8 => self.map(rows, output, |[b, g, r, a]| apply([r, g, b, a | alpha])),
-            Format::Rgba16 => self.map(rows, output, |[_, r, _, g, _, b, _, a]| apply([r, g, b, a | alpha])),
+            Format::Rgba16 => {
+                let opaque = u32::from_le_bytes([0, 0, 0, alpha]);
+                for (source, target) in
+                    rows.chunks_exact(self.bytes_per_row).zip(output.chunks_exact_mut(self.width * 4))
+                {
+                    // Gather the high bytes 1, 3, 5 and 7 of four 16-bit channels into one word.
+                    let narrow = |pixel: &[u8; 8]| {
+                        let mut x = (u64::from_le_bytes(*pixel) >> 8) & 0x00ff_00ff_00ff_00ff;
+                        x = (x | (x >> 8)) & 0x0000_ffff_0000_ffff;
+                        x = (x | (x >> 16)) & 0xffff_ffff;
+                        (x as u32 | opaque).to_le_bytes()
+                    };
+                    let (quads, rest) = source[..self.width * 8].as_chunks::<32>();
+                    let (into_quads, into_rest) = target.as_chunks_mut::<16>();
+                    for (quad, into) in quads.iter().zip(into_quads) {
+                        for (pixel, into) in quad.as_chunks::<8>().0.iter().zip(into.as_chunks_mut::<4>().0) {
+                            *into = apply(narrow(pixel));
+                        }
+                    }
+                    for (pixel, into) in rest.as_chunks::<8>().0.iter().zip(into_rest.as_chunks_mut::<4>().0) {
+                        *into = apply(narrow(pixel));
+                    }
+                }
+            }
             Format::Rgba16Float => unreachable!(),
         }
     }
