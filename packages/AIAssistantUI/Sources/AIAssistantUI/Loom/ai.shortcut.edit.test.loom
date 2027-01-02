@@ -169,3 +169,10 @@ test "spaces typed in the name or the description are not an unsaved change" {
     set(name: " Digest ")
     expect(hasDraft())
 }
+
+test "a script the server refuses moves the keyboard to the script" {
+    handle("saved", args: ["Unknown step"])
+    expectCall("ui.shake", args: ["script"], count: 1)
+    expectCall("ui.focus", args: ["script"], count: 1)
+    expectCall("ui.done", count: 0)
+}

@@ -21,6 +21,7 @@ on primary() {
     if !finished {
         if trim(text) == "" {
             ui.shake("name")
+            ui.focus("name")
         } else {
             finished = true
             ui.done(trim(text))
