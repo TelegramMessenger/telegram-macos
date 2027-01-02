@@ -161,6 +161,7 @@ SUITES = [
     {"package": "WebAppUI", "suite": "BrowserFindTests", "submodules": []},
     {"package": "WebAppUI", "suite": "MiniAppSecurityTests", "rust_bridge": True, "submodules": []},
     {"package": "SceneEffects", "suite": "SceneEffectsCoreTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
+    {"crate": "particles", "suite": "telegram-particles", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"package": "CurrencyFormat", "suite": "CurrencyFormatTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatExportUI", "suite": "ExportArchiveTests", "rust_bridge": True, "submodules": []},
     {"package": "LoomTelegramAPI", "suite": "LoomTelegramAPITests", "rust_bridge": True, "submodules": ["packages/Loom"], "optimized": False},
