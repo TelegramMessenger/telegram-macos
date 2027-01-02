@@ -334,3 +334,8 @@ test "A refused moderation after the no answer message frees the form again" {
     expect(button.enabled)
     expect(button.title != "Close")
 }
+
+test "A long translation of the restriction link takes a second line" {
+    scenario("box-long-restriction")
+    expect(element("restrictTitle").frame.height > 30)
+}

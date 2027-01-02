@@ -156,3 +156,10 @@ scenario "boxRestrict" {
     height(900)
     state(pageLayout: "checklist", banned: ["90"], banFully: false, expanded: ["history": true, "ban": false, "media": true])
 }
+
+scenario "box-long-restriction" {
+    width(364)
+    height(330)
+    state(pageLayout: "checklist", banned: ["90"])
+    strings(["Chat.ManageMessages.RestrictPartially_other": "Restrict the selected members only partially, not fully"])
+}
