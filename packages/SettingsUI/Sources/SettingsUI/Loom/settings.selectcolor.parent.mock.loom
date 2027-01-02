@@ -76,3 +76,13 @@ scenario "tonOnly" {
     library("selectColor.prepareBuy", ["value": ["gift": "Plush Pepe", "onlyTon": true, "prices": ["ton": ["currency": "ton", "value": 2500000000]]]])
     library("selectColor.pay", ["value": nil])
 }
+
+scenario "silentForm" {
+    library("selectColor.apply", ["value": "gift"])
+    library("selectColor.prepareBuy", ["value": ["gift": "Plush Pepe", "onlyTon": false, "prices": ["stars": ["currency": "stars", "value": 500], "ton": ["currency": "ton", "value": 2500000000]], "attributes": []], "delayMs": 90000])
+}
+
+scenario "silentPay" {
+    library("selectColor.apply", ["value": "gift"])
+    library("selectColor.pay", ["delayMs": 45000, "value": ["gift": "Plush Pepe", "price": ["currency": "stars", "value": 500]]])
+}
