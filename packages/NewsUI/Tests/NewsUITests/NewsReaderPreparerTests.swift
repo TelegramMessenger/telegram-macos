@@ -63,6 +63,14 @@ final class NewsReaderPreparerTests: XCTestCase {
         XCTAssertEqual(compact.entities.last?.range, 10 + time.utf16.count ..< 13 + time.utf16.count)
     }
 
+    func testASpoilerIsCutWithItsPost() {
+        let compact = newsPostText(Self.post(1, text: String(repeating: "The word ", count: 200), [.init(range: 4 ..< 1800, type: .Spoiler)]))
+        XCTAssertEqual(compact.entities, [.init(range: 4 ..< 1000, type: .Spoiler)])
+        var found = Self.post(2, text: String(repeating: "word ", count: 6) + "\u{FF9E}" + String(repeating: "\u{301}", count: 1100) + " needle", [.init(range: 0 ..< 1100, type: .Spoiler)])
+        found.searchQuery = "needle"
+        XCTAssertEqual(newsPostText(found).entities, [])
+    }
+
     func testAPostLeavesOutThePicturesThatTheChatCovers() throws {
         let peer = Self.channel
         let photo = TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: 1), representations: [.init(dimensions: .init(width: 40, height: 40), resource: LocalFileMediaResource(fileId: 1), progressiveSizes: [], immediateThumbnailData: nil)], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])

@@ -83,24 +83,16 @@ func newsPostText(_ post: NewsPost) -> NewsCompactText {
     let firstKept = snippetStart > 0 ? (ellipsis as NSString).length : 0
 
     let entities = shown.entities.compactMap { entity -> MessageTextEntity? in
+        let whole = entity.range.lowerBound + shift ..< entity.range.upperBound + shift
+        let kept = whole.clamped(to: firstKept ..< max(firstKept, cut.length))
         switch entity.type {
-        case .Spoiler, .CustomEmoji, .FormattedDate, .Strikethrough, .Underline:
-            break
+        case .Spoiler, .Strikethrough, .Underline:
+            return kept.isEmpty ? nil : MessageTextEntity(range: kept, type: entity.type)
+        case .CustomEmoji, .FormattedDate:
+            return kept.isEmpty || kept != whole ? nil : MessageTextEntity(range: kept, type: entity.type)
         default:
             return nil
         }
-        var lower = entity.range.lowerBound + shift
-        let upper = entity.range.upperBound + shift
-        guard upper > firstKept, upper <= cut.length else { return nil }
-        if lower < firstKept {
-            switch entity.type {
-            case .CustomEmoji, .FormattedDate:
-                return nil
-            default:
-                lower = firstKept
-            }
-        }
-        return MessageTextEntity(range: lower ..< upper, type: entity.type)
     }
     return NewsCompactText(text: cut.text, entities: entities, matches: query.isEmpty ? [] : newsSearchMatches(cut.text, query: query))
 }
