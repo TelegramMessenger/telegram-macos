@@ -325,6 +325,13 @@ impl Typesetter<'_> {
                 *correction = self.italic_correction(glyph, size);
             }
         }
+        if let Some(base) = base
+            && upper.is_some()
+            && let Part::Text { text, first_letter, .. } = self.nodes[base].part
+            && let Some(last) = self.formula.text[text.start as usize..text.end as usize].chars().count().checked_sub(1)
+        {
+            *correction = self.italic_correction(self.letters[first_letter as usize + last].glyph, size);
+        }
         let bottom = upper.map(|upper| self.nodes[upper].descent);
         let top = lower.map(|lower| self.nodes[lower].ascent);
         if let Some(bottom) = bottom {
