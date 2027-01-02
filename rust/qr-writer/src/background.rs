@@ -1,4 +1,4 @@
-use crate::colors::{gamma, linear_rgb};
+use crate::colors::{gamma_byte, linear_rgb};
 use std::sync::Mutex;
 use std::thread;
 
@@ -55,7 +55,7 @@ fn inverse(points: &[[f64; 2]; 9], x: f64, y: f64) -> [f64; 2] {
 }
 
 fn bgra(lab: [f64; 3]) -> [u8; 4] {
-    let [r, g, b] = linear_rgb(lab).map(|c| (gamma(c) * 255.) as u8);
+    let [r, g, b] = linear_rgb(lab).map(gamma_byte);
     [b, g, r, 255]
 }
 
