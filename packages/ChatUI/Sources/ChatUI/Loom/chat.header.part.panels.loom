@@ -157,6 +157,8 @@ component HeaderRemovePaid(p, width, ns, feePhase) {
                 .onTap(exclusive: true) {
                     if feePhase == "" && p.scopeId != nil && p.targetId != nil {
                         feePhase = "loading"
+                        let scope = p.scopeId
+                        let target = p.targetId
                         let spinner = after(0.1) { feePhase = "waiting" }
                         try {
                             let request = await race(peers.prepareFeeException(p.scopeId, p.targetId), time.sleep(30000))
@@ -164,6 +166,8 @@ component HeaderRemovePaid(p, width, ns, feePhase) {
                             feePhase = "confirming"
                             if request == true {
                                 ui.info(l10n("Email.NetworkError"))
+                            } else if request != nil && (p?.scopeId != scope || p?.targetId != target) {
+                                peers.finishFeeException(request.token, false, false)
                             } else if request != nil {
                                 try {
                                     let answer = await ui.ask(headerRemoveFeeQuestion([...request, "title": p.title ?? p.peerTitle, "monoforum": p.monoforum]))
