@@ -652,10 +652,16 @@ impl<'a> Reader<'a> {
                             let text = self.added_sign(sign);
                             self.append_text(&mut list, kind, text);
                         }
-                        Command::Font { .. } | Command::Emphasis | Command::Colored | Command::Tag => {
+                        Command::Font { .. } | Command::Emphasis | Command::Colored | Command::Tag | Command::Described => {
                             if command == Command::Colored {
                                 self.read_color()?;
                             }
+                            let command = if command == Command::Described {
+                                self.read_label()?;
+                                Command::Font { style: self.font, keeps_spaces: self.keeps_spaces }
+                            } else {
+                                command
+                            };
                             let group =
                                 if command == Command::Tag { self.read_tag()? } else { self.read_styled(command)? };
                             self.link(&mut list, group);

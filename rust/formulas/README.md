@@ -40,6 +40,7 @@ These were refused before, so a formula with one of them was shown as its source
 - `displaymath`, `math`, `subequations` and `multlined` hold one column of lines like `equation` and `multline`. A `subequations` block can wrap `align` and the other environments. The position letter of an array, as in `\begin{array}[t]{cc}`, is read and not drawn.
 - `\newcommand`, `\renewcommand`, `\providecommand`, `\def`, `\gdef`, `\let` and `\DeclareMathOperator` define commands of the formula. They are expanded in the text before it is read, within limits: 64 definitions, 4,096 bytes per body, 4,096 uses, 16 levels of macros in macros, 1 MiB of expanded text and 8 MiB of bytes looked at. `\def` parameters must be `#1` to `#9` in order, and a definition holds until the end of the formula, whatever groups surround it.
 - `\celsius`, `\ohm`, `\micro`, `\perthousand` and `\euro` draw their sign, as `\degree` does.
+- `\href`, `\class`, `\cssId`, `\style` and `\htmlClass` of MathJax and KaTeX draw only their last group. The first argument, a link or a style, is skipped up to its closing brace.
 - `\cancel`, `\bcancel` and `\xcancel`.
 - `\phantom`, `\hphantom` and `\vphantom`.
 - `\hspace`, `\mspace`, `\hskip`, `\mskip`, `\kern` and `\mkern` in `em`, `ex`, `mu`, `pt`, `bp`, `pc`, `mm`, `cm` and `in`. A point is a tenth of the size of the text, 100 em are the longest space.
