@@ -20,12 +20,22 @@ extension TelegramRustReader {
         offset = 1
     }
 
-    fileprivate mutating func files() throws -> [LoomUpdateManifest.File] {
+    mutating func files() throws -> [(id: String, sha256: String, added: Bool)] {
         guard let count = items(of: 17) else { throw invalidUpdateReply }
         return try (0 ..< count).map { _ in
-            guard let id = string(), let sha256 = string(), let size = u64(), let added = u8() else { throw invalidUpdateReply }
-            return LoomUpdateManifest.File(id: id, sha256: sha256, size: Int(size), added: added != 0)
+            guard let id = string(), let sha256 = string(), u64() != nil, let added = u8() else { throw invalidUpdateReply }
+            return (id: id, sha256: sha256, added: added != 0)
         }
+    }
+
+    mutating func pairs() throws -> [String: String] {
+        guard let count = items(of: 8) else { throw invalidUpdateReply }
+        var pairs = [String: String](minimumCapacity: count)
+        for _ in 0 ..< count {
+            guard let key = string(), let value = string() else { throw invalidUpdateReply }
+            pairs[key] = value
+        }
+        return pairs
     }
 
     fileprivate mutating func signedFile() throws -> (Int32, Int, String, Data) {
@@ -36,6 +46,13 @@ extension TelegramRustReader {
 }
 
 extension [UInt8] {
+    mutating func append(counted texts: [String]) {
+        append(littleEndian: UInt32(texts.count))
+        for text in texts {
+            append(counted: text.utf8)
+        }
+    }
+
     mutating func append(path url: URL) {
         append(counted: url.withUnsafeFileSystemRepresentation { $0.map { String(cString: $0) } ?? "" }.utf8)
     }
@@ -70,34 +87,12 @@ public enum LoomUpdateFormat {
         return (data.subdata(in: data.startIndex ..< data.startIndex + Int(length)), Data(reader.bytes.suffix(64)))
     }
 
-    static func object(_ data: Data, limit: Int) throws -> [String: Any] {
-        guard data.count <= limit, let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw LoomUpdateError("not a JSON object of at most \(limit) bytes")
-        }
-        return object
-    }
-
     static func readDownload(_ url: URL, size expected: Int, limit: Int, what: String) throws -> Data {
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
         guard let size = (attributes[.size] as? NSNumber)?.intValue, size == expected, size <= limit else {
             throw LoomUpdateError("the downloaded \(what) is not \(expected) bytes")
         }
         return try Data(contentsOf: url)
-    }
-
-    static func writeJSON(_ object: Any, to url: URL, options: JSONSerialization.WritingOptions = [.sortedKeys], atomic: Bool = true, createDirectory: Bool = false) throws {
-        let data = try JSONSerialization.data(withJSONObject: object, options: options)
-        if createDirectory { try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true) }
-        try data.write(to: url, options: atomic ? .atomic : [])
-    }
-
-    static func integer(_ object: [String: Any], _ key: String) throws -> Int64 {
-        guard let raw = object[key], type(of: raw) != Bool.self, let number = raw as? NSNumber,
-              let code = Optional(String(cString: number.objCType)), code != "c", code != "B",
-              let value = Int64(exactly: number.doubleValue), value >= 0 else {
-            throw LoomUpdateError("\(key) is not a whole number")
-        }
-        return value
     }
 }
 
@@ -185,37 +180,5 @@ public struct LoomUpdateIndex {
             return nil
         }
         return build
-    }
-}
-
-public struct LoomUpdateManifest {
-    public struct File: Equatable {
-        public let id: String
-        public let sha256: String
-        public let size: Int
-        public var added = false
-    }
-
-    public let flavour: String
-    public let appBuild: String
-    public let abi: String
-    public let revision: Int64
-    public let files: [File]
-    public var strings: [String: String] = [:]
-    public var skins: [File] = []
-
-    public static func parse(_ data: Data) throws -> LoomUpdateManifest {
-        let input = Array(data)
-        var reader = try TelegramRustReader(update: telegram_screen_updates_manifest_parse(0, input, input.count).bytes)
-        guard let flavour = reader.string(), let appBuild = reader.string(), let abi = reader.string(),
-              let revision = reader.word(Int64.self) else { throw invalidUpdateReply }
-        let files = try reader.files()
-        guard let stringCount = reader.items(of: 8) else { throw invalidUpdateReply }
-        var strings = [String: String](minimumCapacity: stringCount)
-        for _ in 0 ..< stringCount {
-            guard let key = reader.string(), let value = reader.string() else { throw invalidUpdateReply }
-            strings[key] = value
-        }
-        return LoomUpdateManifest(flavour: flavour, appBuild: appBuild, abi: abi, revision: revision, files: files, strings: strings, skins: try reader.files())
     }
 }

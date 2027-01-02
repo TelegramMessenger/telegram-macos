@@ -404,9 +404,8 @@ public final class LoomBaselineSources {
         input.append(revision == nil ? 0 : 1)
         input.append(littleEndian: revision ?? 0)
         input.append(path: buildDirectory)
-        for text in [name, configuration.flavour, configuration.appBuild, configuration.abi] {
-            input.append(counted: text.utf8)
-        }
+        input.append(counted: name.utf8)
+        configuration.appendTarget(to: &input)
         input.append(littleEndian: UInt32(bundled.count))
         for (id, binary) in bundled {
             input.append(counted: id.utf8)

@@ -41,6 +41,12 @@ public final class LoomUpdateStore {
             buildDirectory(in: directory)
         }
 
+        func appendTarget(to input: inout [UInt8]) {
+            for text in [flavour, appBuild, abi] {
+                input.append(counted: text.utf8)
+            }
+        }
+
         func verifyArchive(_ archive: Data, size: Int, sha256: String, signature: Data, verify: Verify, what: String, plural: Bool = false) throws {
             let verb = plural ? "are" : "is", possessive = plural ? "'" : "'s"
             guard archive.count == size, archive.count <= LoomUpdateFormat.maxArchive else { throw LoomUpdateError("the \(what) \(verb) \(archive.count) bytes, not \(size)") }
@@ -52,13 +58,6 @@ public final class LoomUpdateStore {
             let archive = try Data(contentsOf: url, options: .mappedIfSafe)
             guard archive.count <= LoomUpdateFormat.maxArchive, verify(archive, signature, publicKey) else { throw LoomUpdateError("the \(what) signature does not verify") }
             return archive
-        }
-
-        func verifyTarget(flavour: String, appBuild: String, abi: String, revision: Int64, expectedRevision: Int64, what: String, plural: Bool = false) throws {
-            let verb = plural ? "are" : "is", built = plural ? "were" : "was"
-            guard flavour == self.flavour, appBuild == self.appBuild else { throw LoomUpdateError("the \(what) \(verb) for \(flavour) \(appBuild), not \(self.flavour) \(self.appBuild)") }
-            guard abi == self.abi else { throw LoomUpdateError("the \(what) \(built) built for another Loom ABI") }
-            guard revision == expectedRevision else { throw LoomUpdateError("the \(what) \(verb) revision \(revision), not \(expectedRevision)") }
         }
     }
 
@@ -191,20 +190,11 @@ public final class LoomUpdateStore {
     }
 
     public func noteIndex(sequence: Int64) -> Bool {
-        let url = configuration.buildDirectory.appendingPathComponent(LoomUpdateStore.indexRecord)
-        return locked {
-            var kept: Int64 = 0
-            if let data = try? Data(contentsOf: url), let object = try? LoomUpdateFormat.object(data, limit: 4096), let value = try? LoomUpdateFormat.integer(object, "sequence") {
-                kept = value
-            }
-            guard sequence >= kept else { return false }
-            guard sequence > kept else { return true }
-            try? LoomUpdateFormat.writeJSON(["sequence": NSNumber(value: sequence)], to: url, options: [], createDirectory: true)
-            return true
-        }
+        var input = [UInt8]()
+        input.append(path: configuration.buildDirectory)
+        input.append(littleEndian: sequence)
+        return locked { telegram_screen_updates_store(0, input, input.count).bytes == [0, 1] }
     }
-
-    static let indexRecord = "index.json"
 
     public var status: (flavour: String, appBuild: String, revision: Int64, screenCount: Int, rejected: [String: String]) {
         locked { (configuration.flavour, configuration.appBuild, active.revision, active.served.count, active.rejected) }
@@ -259,9 +249,6 @@ public final class LoomUpdateStore {
         return data
     }
 
-    static let openingRecord = "opening.json"
-    static let crashedRecord = "crashed.json"
-
     private func arm(id: String) {
         guard let state = locked({ () -> ([String], Int64)? in
             guard guardSeconds > 0, !armed.contains(id) else { return nil }
@@ -290,20 +277,11 @@ public final class LoomUpdateStore {
     }
 
     private func writeOpening(_ ids: [String], revision: Int64) {
-        let url = configuration.buildDirectory.appendingPathComponent(LoomUpdateStore.openingRecord)
-        guard !ids.isEmpty else {
-            try? FileManager.default.removeItem(at: url)
-            return
-        }
-        try? LoomUpdateFormat.writeJSON(["revision": NSNumber(value: revision), "ids": ids], to: url, createDirectory: true)
-    }
-
-    private func screensOpenAtCrash(revision: Int64) -> [String] {
-        let url = configuration.buildDirectory.appendingPathComponent(LoomUpdateStore.openingRecord)
-        defer { try? FileManager.default.removeItem(at: url) }
-        guard let data = try? Data(contentsOf: url), let object = try? LoomUpdateFormat.object(data, limit: 1 << 16),
-              (try? LoomUpdateFormat.integer(object, "revision")) == revision else { return [] }
-        return (object["ids"] as? [String] ?? []).filter(LoomUpdateFormat.isValidScreenId)
+        var input = [UInt8]()
+        input.append(path: configuration.buildDirectory)
+        input.append(littleEndian: revision)
+        input.append(counted: ids)
+        _ = telegram_screen_updates_store(1, input, input.count)
     }
 
     public func report(id: String, problem: String) {
@@ -323,81 +301,67 @@ public final class LoomUpdateStore {
         try configuration.verifyArchive(archive, size: update.size, sha256: update.sha256, signature: update.signature, verify: verify, what: "archive")
         guard let current = revisionForUpdate else { throw LoomUpdateError("the installed revision is still loading") }
         guard update.revision > current else { throw LoomUpdateError("revision \(update.revision) is not newer than the installed \(current)") }
-        let files = try LoomUpdateArchive.files(archive)
-        guard let manifestData = files[LoomUpdateArchive.manifestName] else { throw LoomUpdateError("the archive has no manifest") }
-        let manifest = try LoomUpdateManifest.parse(manifestData)
-        try configuration.verifyTarget(flavour: manifest.flavour, appBuild: manifest.appBuild, abi: manifest.abi, revision: manifest.revision, expectedRevision: update.revision, what: "update")
-        let skinMembers = manifest.skins.flatMap { [LoomUpdateArchive.skinName($0.id), LoomUpdateArchive.skinSignatureName($0.id)] }
-        guard Set(files.keys) == Set(manifest.files.map { $0.id + ".loomb" } + skinMembers + [LoomUpdateArchive.manifestName]) else {
-            throw LoomUpdateError("the archive's files are not the manifest's")
-        }
+        var input = [UInt8]()
+        configuration.appendTarget(to: &input)
+        input.append(littleEndian: update.revision)
+        input.append(contentsOf: archive)
+        var reader = try TelegramRustReader(update: telegram_screen_updates_store(2, input, input.count).bytes)
+        let strings = try reader.pairs()
         let folder = configuration.buildDirectory
         let target = folder.appendingPathComponent(String(update.revision), isDirectory: true)
-        var next = Loaded(revision: update.revision, strings: manifest.strings)
-        var acceptedSkins: [String: (data: Data, signature: Data)] = [:]
-        for skin in manifest.skins {
-            guard let data = files[LoomUpdateArchive.skinName(skin.id)], data.count == skin.size, LoomUpdateFormat.sha256(data) == skin.sha256,
-                  let signature = files[LoomUpdateArchive.skinSignatureName(skin.id)] else {
-                throw LoomUpdateError("the \(skin.id) skin does not match its manifest entry")
-            }
-            guard signature.count == 64 else {
-                next.rejected["skin " + skin.id] = "its signature is not 64 bytes"
-                continue
-            }
-            if let problem = validateSkin.map({ $0(skin.id, data, signature) }) ?? "this app takes no skins from updates" {
-                next.rejected["skin " + skin.id] = problem
+        var next = Loaded(revision: update.revision, strings: strings)
+        var accepted: [String] = []
+        var added: [String] = []
+        guard let fileCount = reader.items(of: 13) else { throw invalidUpdateReply }
+        for _ in 0 ..< fileCount {
+            guard let id = reader.string(), let sha256 = reader.string(), let isAdded = reader.u8(), let data = reader.slice() else { throw invalidUpdateReply }
+            if let problem = validate(id: id, data: Data(data), added: isAdded != 0) {
+                next.rejected[id] = problem
             } else {
-                acceptedSkins[skin.id] = (data, signature)
-                next.skins[skin.id] = Served(url: target.appendingPathComponent(LoomUpdateArchive.skinName(skin.id)), sha256: skin.sha256)
+                accepted.append(id)
+                let isNew = isAdded != 0 && bundledScreen(id) == nil
+                if isNew { added.append(id) }
+                next.served[id] = Served(url: target.appendingPathComponent("screens").appendingPathComponent(id + ".loomb"), sha256: sha256, added: isNew)
             }
         }
-        var accepted: [String: Data] = [:]
-        var added: [String] = []
-        for file in manifest.files {
-            guard let data = files[file.id + ".loomb"], data.count == file.size, LoomUpdateFormat.sha256(data) == file.sha256 else {
-                throw LoomUpdateError("\(file.id) does not match its manifest entry")
+        var skinIDs: [String] = []
+        guard let skinCount = reader.items(of: 16) else { throw invalidUpdateReply }
+        for _ in 0 ..< skinCount {
+            guard let id = reader.string(), let sha256 = reader.string(), let data = reader.slice(), let signature = reader.slice() else { throw invalidUpdateReply }
+            guard signature.count == 64 else {
+                next.rejected["skin " + id] = "its signature is not 64 bytes"
+                continue
             }
-            if let problem = validate(id: file.id, data: data, added: file.added) {
-                next.rejected[file.id] = problem
+            if let problem = validateSkin.map({ $0(id, Data(data), Data(signature)) }) ?? "this app takes no skins from updates" {
+                next.rejected["skin " + id] = problem
             } else {
-                accepted[file.id] = data
-                let isNew = file.added && bundledScreen(file.id) == nil
-                if isNew { added.append(file.id) }
-                next.served[file.id] = Served(url: target.appendingPathComponent("screens").appendingPathComponent(file.id + ".loomb"), sha256: file.sha256, added: isNew)
+                skinIDs.append(id)
+                next.skins[id] = Served(url: target.appendingPathComponent("skins").appendingPathComponent(id + ".tgskin"), sha256: sha256)
             }
         }
         locked { bundledScreens = nil }
-        let acceptedIDs = accepted.keys.sorted()
-        let skinIDs = acceptedSkins.keys.sorted()
+        accepted.sort()
+        skinIDs.sort()
         added.sort()
-        let manager = FileManager.default
-        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
-        let staging = folder.appendingPathComponent(".staging-\(UUID().uuidString)", isDirectory: true)
-        let screens = staging.appendingPathComponent("screens", isDirectory: true)
+        input = []
+        input.append(path: folder)
+        input.append(littleEndian: update.revision)
+        input.append(counted: update.signature.base64EncodedString().utf8)
+        for ids in [accepted, skinIDs, added] {
+            input.append(counted: ids)
+        }
+        input.append(littleEndian: UInt32(next.rejected.count))
+        for (id, problem) in next.rejected {
+            input.append(counted: id.utf8)
+            input.append(counted: problem.utf8)
+        }
+        input.append(contentsOf: archive)
         folders.lock()
         do {
-            try manager.createDirectory(at: screens, withIntermediateDirectories: true)
-            try archive.write(to: staging.appendingPathComponent("archive.zip"))
-            try Data(update.signature.base64EncodedString().utf8).write(to: staging.appendingPathComponent("signature"))
-            for (id, data) in accepted {
-                try data.write(to: screens.appendingPathComponent(id + ".loomb"))
-            }
-            if !acceptedSkins.isEmpty {
-                let skinFolder = staging.appendingPathComponent("skins", isDirectory: true)
-                try manager.createDirectory(at: skinFolder, withIntermediateDirectories: true)
-                for (id, skin) in acceptedSkins {
-                    try skin.data.write(to: skinFolder.appendingPathComponent(id + ".tgskin"))
-                    try skin.signature.write(to: skinFolder.appendingPathComponent(id + ".tgskin.sig"))
-                }
-            }
-            try LoomUpdateFormat.writeJSON(["accepted": acceptedIDs, "added": added, "skins": skinIDs, "rejected": next.rejected], to: staging.appendingPathComponent("accepted.json"), atomic: false)
-            try? manager.removeItem(at: target)
-            try manager.moveItem(at: staging, to: target)
-            try LoomUpdateFormat.writeJSON(["revision": NSNumber(value: update.revision)], to: folder.appendingPathComponent("active.json"), options: [])
+            _ = try TelegramRustReader(update: telegram_screen_updates_store(3, input, input.count).bytes)
         } catch {
             folders.unlock()
-            try? manager.removeItem(at: staging)
-            throw LoomUpdateError("can't store revision \(update.revision): \(error.localizedDescription)")
+            throw error
         }
         let previous = locked {
             let previous = active
@@ -425,7 +389,7 @@ public final class LoomUpdateStore {
         if !changed.isEmpty {
             onChange?(changed)
         }
-        return Installation(revision: update.revision, changed: changed, accepted: acceptedIDs, rejected: next.rejected, added: added,
+        return Installation(revision: update.revision, changed: changed, accepted: accepted, rejected: next.rejected, added: added,
                             stringsChanged: stringsChanged, skins: skinIDs, skinsChanged: skinsChanged)
     }
 
@@ -479,68 +443,51 @@ public final class LoomUpdateStore {
 
     private func loadActive() -> Loaded {
         let folder = configuration.buildDirectory
-        let activeURL = folder.appendingPathComponent("active.json")
-        guard FileManager.default.fileExists(atPath: activeURL.path) else {
-            try? FileManager.default.removeItem(at: folder.appendingPathComponent(LoomUpdateStore.openingRecord))
-            return Loaded()
-        }
         do {
-            let active = try LoomUpdateFormat.object(try Data(contentsOf: activeURL), limit: 4096)
-            let revision = try LoomUpdateFormat.integer(active, "revision")
-            let base = folder.appendingPathComponent(String(revision), isDirectory: true)
-            guard let text = String(data: try Data(contentsOf: base.appendingPathComponent("signature")), encoding: .utf8),
-                  let signature = Data(base64Encoded: text.trimmingCharacters(in: .whitespacesAndNewlines)), signature.count == 64 else {
+            var input = [UInt8]()
+            input.append(path: folder)
+            var reader = try TelegramRustReader(update: telegram_screen_updates_store(4, input, input.count).bytes)
+            guard let isInstalled = reader.u8() else { throw invalidUpdateReply }
+            guard isInstalled != 0 else { return Loaded() }
+            guard let revision = reader.word(Int64.self), let text = reader.string() else { throw invalidUpdateReply }
+            guard let signature = Data(base64Encoded: text), signature.count == 64 else {
                 throw LoomUpdateError("the installed archive's signature does not verify")
             }
+            let base = folder.appendingPathComponent(String(revision), isDirectory: true)
             let archive = try configuration.loadSignedArchive(at: base.appendingPathComponent("archive.zip"), signature: signature, verify: verify, what: "installed archive's")
-            guard let manifestData = try LoomUpdateArchive.files(archive, only: [LoomUpdateArchive.manifestName])[LoomUpdateArchive.manifestName] else {
-                throw LoomUpdateError("the installed archive has no manifest")
+            configuration.appendTarget(to: &input)
+            input.append(littleEndian: revision)
+            input.append(contentsOf: archive)
+            reader = try TelegramRustReader(update: telegram_screen_updates_store(5, input, input.count).bytes)
+            var loaded = Loaded(revision: revision)
+            for file in try reader.files() {
+                let url = base.appendingPathComponent("screens").appendingPathComponent(file.id + ".loomb")
+                loaded.served[file.id] = Served(url: url, sha256: file.sha256, added: file.added)
             }
-            let manifest = try LoomUpdateManifest.parse(manifestData)
-            try configuration.verifyTarget(flavour: manifest.flavour, appBuild: manifest.appBuild, abi: manifest.abi, revision: manifest.revision, expectedRevision: revision, what: "update")
-            let record = try LoomUpdateFormat.object(try Data(contentsOf: base.appendingPathComponent("accepted.json")), limit: LoomUpdateFormat.maxManifest)
-            let accepted = Set(record["accepted"] as? [String] ?? [])
-            let added = Set(record["added"] as? [String] ?? [])
-            let acceptedSkins = Set(record["skins"] as? [String] ?? [])
-            var rejected = record["rejected"] as? [String: String] ?? [:]
-            let crashedURL = base.appendingPathComponent(LoomUpdateStore.crashedRecord)
-            var crashed = Set((try? LoomUpdateFormat.object(try Data(contentsOf: crashedURL), limit: 1 << 16))?["ids"] as? [String] ?? [])
-            let fresh = Set(screensOpenAtCrash(revision: revision)).subtracting(crashed)
-            if !fresh.isEmpty {
-                crashed.formUnion(fresh)
-                try? LoomUpdateFormat.writeJSON(["ids": crashed.sorted()], to: crashedURL)
-                for id in fresh.sorted() {
-                    onProblem?("Loom update r\(revision): \(id) falls back to the app's screen: the app quit while it was opening")
-                }
+            for skin in try reader.files() {
+                loaded.skins[skin.id] = Served(url: base.appendingPathComponent("skins").appendingPathComponent(skin.id + ".tgskin"), sha256: skin.sha256)
             }
-            var served: [String: Served] = [:]
-            for file in manifest.files where accepted.contains(file.id) {
-                if crashed.contains(file.id) {
-                    rejected[file.id] = "the app quit while it was opening"
-                    continue
-                }
-                served[file.id] = Served(url: base.appendingPathComponent("screens").appendingPathComponent(file.id + ".loomb"), sha256: file.sha256, added: added.contains(file.id))
+            loaded.rejected = try reader.pairs()
+            loaded.strings = try reader.pairs()
+            guard let freshCount = reader.items(of: 4) else { throw invalidUpdateReply }
+            for _ in 0 ..< freshCount {
+                guard let id = reader.string() else { throw invalidUpdateReply }
+                onProblem?("Loom update r\(revision): \(id) falls back to the app's screen: the app quit while it was opening")
             }
-            var skins: [String: Served] = [:]
-            for skin in manifest.skins where acceptedSkins.contains(skin.id) {
-                skins[skin.id] = Served(url: base.appendingPathComponent("skins").appendingPathComponent(skin.id + ".tgskin"), sha256: skin.sha256)
-            }
-            return Loaded(served: served, revision: revision, rejected: rejected, strings: manifest.strings, skins: skins)
+            return loaded
         } catch {
             onProblem?("Loom update: the installed revision is not used: \(error)")
-            try? FileManager.default.removeItem(at: activeURL)
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent("active.json"))
             return Loaded()
         }
     }
 
     private func removeOldRevisions(keeping revision: Int64, keepStaging: Bool = false) {
-        let folder = configuration.buildDirectory
-        let manager = FileManager.default
-        for item in (try? manager.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] {
-            let name = item.lastPathComponent
-            if name == "active.json" || name == LoomUpdateStore.indexRecord || name == LoomUpdateStore.openingRecord || name == String(revision) || (keepStaging && name.hasPrefix(".staging-")) { continue }
-            try? manager.removeItem(at: item)
-        }
+        var input = [UInt8]()
+        input.append(path: configuration.buildDirectory)
+        input.append(littleEndian: revision)
+        input.append(keepStaging ? 1 : 0)
+        _ = telegram_screen_updates_store(6, input, input.count)
     }
 
     func removeOtherBuilds() {

@@ -414,10 +414,8 @@ TELEGRAM_RUST_RAW_FILL(telegram_video_captions_kept);
 
 TELEGRAM_RUST_ANSWER(telegram_screen_updates_signed_content);
 TELEGRAM_RUST_ANSWER(telegram_screen_updates_index_parse);
-TELEGRAM_RUST_ANSWER(telegram_screen_updates_manifest_parse);
 TELEGRAM_RUST_ANSWER(telegram_screen_updates_sources);
-TELEGRAM_RUST_ANSWER(telegram_screen_updates_archive_names);
-TELEGRAM_RUST_ANSWER(telegram_screen_updates_archive_files);
+TELEGRAM_RUST_ANSWER(telegram_screen_updates_store);
 TELEGRAM_RUST_FILL(telegram_screen_updates_check_name);
 TELEGRAM_RUST_ANSWER(telegram_message_preview);
 uint32_t telegram_message_preview_conceal(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);

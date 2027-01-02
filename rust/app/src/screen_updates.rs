@@ -1,12 +1,10 @@
 use loom_bridge::{LoomBridgeAnswer, bytes};
 use loom_compiler::changes::record::sha256_hex;
-use std::collections::HashSet;
+use std::collections::BTreeMap;
 use std::path::Path;
 use telegram_screen_updates::sources::{Bundled, Kept, Sources, Target, keep, read_record, record_text};
-use telegram_screen_updates::{
-    ArchiveKind, Error, File, Index, Manifest, SignedFile, SourcesKind, archive_files, archive_names, disk,
-    names, signed_content,
-};
+use telegram_screen_updates::store::{self, Install};
+use telegram_screen_updates::{Error, File, Index, SignedFile, SourcesKind, disk, names, signed_content};
 
 fn put_u32(out: &mut Vec<u8>, value: usize) {
     out.extend_from_slice(&(value as u32).to_le_bytes());
@@ -132,28 +130,6 @@ fn index_parse(_: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
-fn manifest_parse(_: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| match Manifest::parse(input) {
-        Ok(manifest) => {
-            let mut out = Vec::with_capacity(128 + manifest.files.len() * 96);
-            out.push(0);
-            put_str(&mut out, &manifest.flavour);
-            put_str(&mut out, &manifest.app_build);
-            put_str(&mut out, &manifest.abi);
-            put_i64(&mut out, manifest.revision);
-            put_files(&mut out, &manifest.files);
-            put_u32(&mut out, manifest.strings.len());
-            for (key, value) in &manifest.strings {
-                put_str(&mut out, key);
-                put_str(&mut out, value);
-            }
-            put_files(&mut out, &manifest.skins);
-            Some(out)
-        }
-        Err(error) => Some(put_error(&error.to_string())),
-    })
-}
-
 fn take<'a>(input: &mut &'a [u8]) -> Option<&'a str> {
     let (length, rest) = input.split_first_chunk::<4>()?;
     let (text, rest) = rest.split_at_checked(u32::from_le_bytes(*length) as usize)?;
@@ -171,7 +147,7 @@ fn unpack(mut input: &[u8]) -> Option<Vec<u8>> {
     input = rest;
     let folder = Path::new(take(&mut input)?);
     let name = take(&mut input)?;
-    let target = Target { flavour: take(&mut input)?, app_build: take(&mut input)?, abi: take(&mut input)? };
+    let target = target(&mut input)?;
     let (count, rest) = input.split_first_chunk::<4>()?;
     input = rest;
     let mut bundled = Vec::new();
@@ -239,82 +215,146 @@ fn sources(operation: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
-fn archive_kind(id: u64) -> Option<ArchiveKind> {
-    match id {
-        0 => Some(ArchiveKind::Update),
-        1 => Some(ArchiveKind::Sources),
-        _ => None,
+fn integer(input: &mut &[u8]) -> Option<i64> {
+    let (bytes, rest) = input.split_first_chunk::<8>()?;
+    *input = rest;
+    Some(i64::from_le_bytes(*bytes))
+}
+
+fn texts<'a>(input: &mut &'a [u8]) -> Option<Vec<&'a str>> {
+    let (count, rest) = input.split_first_chunk::<4>()?;
+    *input = rest;
+    (0..u32::from_le_bytes(*count)).map(|_| take(input)).collect()
+}
+
+fn pairs<'a>(input: &mut &'a [u8]) -> Option<BTreeMap<&'a str, &'a str>> {
+    let (count, rest) = input.split_first_chunk::<4>()?;
+    *input = rest;
+    (0..u32::from_le_bytes(*count)).map(|_| Some((take(input)?, take(input)?))).collect()
+}
+
+fn target<'a>(input: &mut &'a [u8]) -> Option<Target<'a>> {
+    Some(Target { flavour: take(input)?, app_build: take(input)?, abi: take(input)? })
+}
+
+fn put_pairs(out: &mut Vec<u8>, pairs: &BTreeMap<String, String>) {
+    put_u32(out, pairs.len());
+    for (key, value) in pairs {
+        put_str(out, key);
+        put_str(out, value);
     }
 }
 
-fn archive_names_border(id: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let kind = archive_kind(id)?;
-        match archive_names(input, kind) {
-            Ok(list) => {
-                let mut out = Vec::with_capacity(5 + list.iter().map(|s| 4 + s.len()).sum::<usize>());
-                out.push(0);
-                put_u32(&mut out, list.len());
-                for name in list {
-                    put_str(&mut out, name);
-                }
-                Some(out)
-            }
-            Err(error) => Some(put_error(&error.to_string())),
-        }
-    })
+fn put_data(out: &mut Vec<u8>, data: &[u8]) {
+    put_u32(out, data.len());
+    out.extend_from_slice(data);
 }
 
-fn archive_files_border(id: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let kind = archive_kind(id)?;
-        let (&has_only, mut rest) = input.split_first()?;
-        let (count_bytes, after) = rest.split_first_chunk::<4>()?;
-        let only_count = u32::from_le_bytes(*count_bytes) as usize;
-        rest = after;
-        let only = if has_only != 0 {
-            let mut set = HashSet::with_capacity(only_count.min(1024));
-            for _ in 0..only_count {
-                let (len_bytes, after) = rest.split_first_chunk::<4>()?;
-                let len = u32::from_le_bytes(*len_bytes) as usize;
-                let (name_bytes, next) = after.split_at_checked(len)?;
-                set.insert(std::str::from_utf8(name_bytes).ok()?);
-                rest = next;
-            }
-            Some(set)
-        } else {
-            None
-        };
-        match archive_files(
-            rest,
-            kind,
-            |name| only.as_ref().is_none_or(|set| set.contains(name)),
-            |compressed, expected| loom_wire_bytes::inflate_raw(compressed, expected),
-        ) {
-            Ok(files) => {
-                let total: usize = files.iter().map(|(k, v)| 8 + k.len() + v.len()).sum();
-                let mut out = Vec::with_capacity(5 + total);
-                out.push(0);
-                put_u32(&mut out, files.len());
-                for (name, data) in files {
-                    put_str(&mut out, name);
-                    put_u32(&mut out, data.len());
-                    out.extend_from_slice(&data);
-                }
-                Some(out)
-            }
-            Err(error) => Some(put_error(&error.to_string())),
+fn note_index(mut input: &[u8]) -> Option<Vec<u8>> {
+    let folder = Path::new(take(&mut input)?);
+    Some(vec![0, u8::from(store::note_index(folder, integer(&mut input)?))])
+}
+
+fn write_opening(mut input: &[u8]) -> Option<Vec<u8>> {
+    let folder = Path::new(take(&mut input)?);
+    let revision = integer(&mut input)?;
+    store::write_opening(folder, revision, &texts(&mut input)?);
+    Some(vec![0])
+}
+
+fn open_update(mut input: &[u8]) -> Option<Vec<u8>> {
+    let target = target(&mut input)?;
+    let revision = integer(&mut input)?;
+    Some(reply(store::open(&target, revision, input, loom_wire_bytes::inflate_raw, sha256_hex).map(|(manifest, files)| {
+        let member = |name: String| files.get(name.as_str()).map(|data| data.as_ref()).unwrap_or_default();
+        let mut out = vec![0];
+        put_pairs(&mut out, &manifest.strings);
+        put_u32(&mut out, manifest.files.len());
+        for file in &manifest.files {
+            put_str(&mut out, &file.id);
+            put_str(&mut out, &file.sha256);
+            out.push(u8::from(file.is_added));
+            put_data(&mut out, member(format!("{}.loomb", file.id)));
         }
+        put_u32(&mut out, manifest.skins.len());
+        for skin in &manifest.skins {
+            put_str(&mut out, &skin.id);
+            put_str(&mut out, &skin.sha256);
+            put_data(&mut out, member(names::skin_name(&skin.id)));
+            put_data(&mut out, member(names::skin_signature_name(&skin.id)));
+        }
+        out
+    })))
+}
+
+fn store_update(mut input: &[u8]) -> Option<Vec<u8>> {
+    let folder = Path::new(take(&mut input)?);
+    let install = Install {
+        revision: integer(&mut input)?,
+        signature: take(&mut input)?,
+        accepted: texts(&mut input)?,
+        skins: texts(&mut input)?,
+        added: texts(&mut input)?,
+        rejected: pairs(&mut input)?,
+    };
+    Some(reply(install.store(folder, input, loom_wire_bytes::inflate_raw).map(|()| vec![0])))
+}
+
+fn active(mut input: &[u8]) -> Option<Vec<u8>> {
+    let folder = Path::new(take(&mut input)?);
+    Some(reply(store::active(folder).map(|active| {
+        let mut out = vec![0, u8::from(active.is_some())];
+        if let Some((revision, signature)) = active {
+            put_i64(&mut out, revision);
+            put_str(&mut out, &signature);
+        }
+        out
+    })))
+}
+
+fn load(mut input: &[u8]) -> Option<Vec<u8>> {
+    let folder = Path::new(take(&mut input)?);
+    let target = target(&mut input)?;
+    let revision = integer(&mut input)?;
+    Some(reply(store::load(folder, revision, &target, input, loom_wire_bytes::inflate_raw).map(|loaded| {
+        let mut out = vec![0];
+        put_files(&mut out, &loaded.served);
+        put_files(&mut out, &loaded.skins);
+        put_pairs(&mut out, &loaded.rejected);
+        put_pairs(&mut out, &loaded.strings);
+        put_u32(&mut out, loaded.fresh.len());
+        for id in &loaded.fresh {
+            put_str(&mut out, id);
+        }
+        out
+    })))
+}
+
+fn remove_old(mut input: &[u8]) -> Option<Vec<u8>> {
+    let folder = Path::new(take(&mut input)?);
+    let revision = integer(&mut input)?;
+    store::remove_old_revisions(folder, revision, input.first() == Some(&1));
+    Some(vec![0])
+}
+
+fn update_store(operation: u64, input: &[u8]) -> LoomBridgeAnswer {
+    bytes(|| match operation {
+        0 => note_index(input),
+        1 => write_opening(input),
+        2 => open_update(input),
+        3 => store_update(input),
+        4 => active(input),
+        5 => load(input),
+        6 => remove_old(input),
+        _ => None,
     })
 }
 
 loom_bridge::border! {
     answer telegram_screen_updates_signed_content = signed;
     answer telegram_screen_updates_index_parse = index_parse;
-    answer telegram_screen_updates_manifest_parse = manifest_parse;
     answer telegram_screen_updates_sources = sources;
-    answer telegram_screen_updates_archive_names = archive_names_border;
-    answer telegram_screen_updates_archive_files = archive_files_border;
+    answer telegram_screen_updates_store = update_store;
 }
 
 loom_bridge::border! {
@@ -335,6 +375,6 @@ mod tests {
         assert!(check_name(4, b"sources/a.loom", &mut []));
         assert!(!check_name(99, b"chat.row", &mut []));
         assert!(signed(0, b"unsigned").state == 0);
-        assert!(manifest_parse(0, b"{}").state == 0);
+        assert!(update_store(2, b"{}").state != 0);
     }
 }

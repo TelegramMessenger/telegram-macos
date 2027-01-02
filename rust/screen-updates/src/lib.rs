@@ -10,6 +10,7 @@ mod manifest;
 pub mod names;
 mod signed;
 pub mod sources;
+pub mod store;
 
 pub use archive::{ArchiveKind, archive_files, archive_names};
 pub use error::Error;
