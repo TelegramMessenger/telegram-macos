@@ -1,8 +1,6 @@
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::str;
-use telegram_draft_edits::{
-    Draft, Kind, Mark, Shortcuts, expand_shortcuts, fence_for_attributes, fix_undefined_emoji,
-};
+use telegram_draft_edits::{Draft, Kind, Mark, Shortcuts, expand_shortcuts, fence_for_attributes, fix_undefined_emoji, Replacement, replace_selection};
 
 struct Reader<'a> {
     rest: &'a [u8],
@@ -190,10 +188,40 @@ fn fix_symbols(input: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
+fn replace(input: &[u8]) -> Option<Vec<u8>> {
+    let mut reader = Reader { rest: input };
+    let text = reader.str()?;
+    let mut marks = reader.marks()?;
+    let own = reader.len()?;
+    if own > marks.len() {
+        return None;
+    }
+    let incoming = marks.split_off(own);
+    let fragment = reader.str()?;
+    let range = reader.i64()? as isize..reader.i64()? as isize;
+    let mode = reader.u8()?;
+    let at = reader.i64()? as isize;
+    let allowed: Vec<bool> = reader.rest.iter().map(|&flag| flag != 0).collect();
+    if allowed.len() != if mode == 3 { marks.len() } else { 0 } {
+        return None;
+    }
+    let replacement = match mode {
+        0 => Replacement::Selection(&incoming),
+        1 => Replacement::Characters,
+        2 => Replacement::Insertion(&incoming),
+        3 => Replacement::Inheriting { marks: &incoming, at, allowed: &allowed },
+        _ => return None,
+    };
+    Some(encode_draft(replace_selection(text, &marks, range, fragment, replacement)))
+}
+
 pub fn fence(id: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
         if id == 1 {
             return fix_symbols(input);
+        }
+        if id == 2 {
+            return replace(input);
         }
         let mut reader = Reader { rest: input };
         let text = reader.str()?;
@@ -318,6 +346,30 @@ mod tests {
         let mut fr = Reader { rest: &f_data };
         assert_eq!(fr.str(), Some("```swift\ncode```"));
         assert!(answer_id(fence(0, &f[..f.len() - 1])).is_none());
+    }
+
+    #[test]
+    fn an_edit_inside_a_surrogate_pair_moves_the_marks_behind_it_by_its_length() {
+        let mut input = Vec::new();
+        push_bytes(&mut input, "a\u{1f600}bc".as_bytes());
+        push_u64(&mut input, 1);
+        input.push(0);
+        for value in [3, 5, 0, 1] {
+            push_i64(&mut input, value);
+        }
+        push_bytes(&mut input, b"xy");
+        push_i64(&mut input, 2);
+        push_i64(&mut input, 3);
+        input.push(1);
+        push_i64(&mut input, 0);
+        let data = find::<Vec<u8>>(answer_id(fence(2, &input)).unwrap()).unwrap();
+        let mut reader = Reader { rest: &data };
+        assert_eq!(reader.str(), Some("a\u{fffd}xybc"));
+        assert_eq!((reader.u64(), reader.u64()), (Some(4), Some(4)));
+        assert_eq!(reader.marks(), Some(vec![Mark { kind: Kind::Bold, start: 4, end: 6, payload: 0 }]));
+        assert!(answer_id(fence(2, &input[..input.len() - 1])).is_none());
+        input.push(0);
+        assert!(answer_id(fence(2, &input)).is_none());
     }
 
     #[test]

@@ -87,47 +87,30 @@ public struct Updated_ChatTextInputState: Equatable {
     }
 
     public func replacing(_ range: Range<Int>, with fragment: Updated_ChatTextInputState) -> Updated_ChatTextInputState {
-        replace(range, with: fragment, inheritingAt: nil, where: { _ in false })
+        replace(range, with: fragment, mode: 0)
     }
 
     public func replacingCharacters(in range: Range<Int>, with text: String) -> Updated_ChatTextInputState {
-        let range = range.clamped(to: 0 ..< length)
-        guard !text.isEmpty else { return replacing(range, with: Updated_ChatTextInputState()) }
-        let source = !range.isEmpty || range.lowerBound == 0 ? range.lowerBound : range.lowerBound - 1
-        return replacing(range, with: Updated_ChatTextInputState(string: text), inheritingAt: source) { _ in true }
+        replace(range, with: Updated_ChatTextInputState(string: text), mode: 1)
     }
 
     public func replacing(_ range: Range<Int>, with fragment: Updated_ChatTextInputState, inheritingAt source: Int, where inherits: (ChatTextInputAttribute) -> Bool) -> Updated_ChatTextInputState {
-        replace(range, with: fragment, inheritingAt: fragment.length > 0 ? source : nil, where: inherits)
+        replace(range, with: fragment, mode: 3, at: source, allowed: attributes.map { inherits($0) ? 1 : 0 })
     }
 
-    private func replace(_ range: Range<Int>, with fragment: Updated_ChatTextInputState, inheritingAt source: Int?, where inherits: (ChatTextInputAttribute) -> Bool) -> Updated_ChatTextInputState {
-        let range = range.clamped(to: 0 ..< length)
-        let inserted = fragment.length
-        let delta = inserted - range.count
-        var result: [ChatTextInputAttribute] = []
-        result.reserveCapacity(attributes.count + fragment.attributes.count)
-        for attribute in attributes {
-            let bounds = attribute.range
-            if let source, bounds.contains(source), inherits(attribute) {
-                let upper = bounds.upperBound > range.upperBound ? bounds.upperBound + delta : range.lowerBound + inserted
-                result.append(attribute.updateRange(min(bounds.lowerBound, range.lowerBound) ..< upper))
-            } else if bounds.upperBound <= range.lowerBound {
-                result.append(attribute)
-            } else if bounds.lowerBound >= range.upperBound {
-                result.append(attribute.updateRange(bounds.lowerBound + delta ..< bounds.upperBound + delta))
-            } else if inserted == 0, bounds.lowerBound < range.lowerBound, bounds.upperBound > range.upperBound {
-                result.append(attribute.updateRange(bounds.lowerBound ..< bounds.upperBound + delta))
-            } else {
-                attribute.appendParts(outside: range, shift: delta, to: &result)
-            }
-        }
-        for attribute in fragment.attributes {
-            result.append(attribute.updateRange(attribute.range.lowerBound + range.lowerBound ..< attribute.range.upperBound + range.lowerBound))
-        }
-        let updated = string.replacingUnits(in: range, with: fragment.string)
-        let end = range.lowerBound + inserted
-        return Updated_ChatTextInputState(string: updated, attributes: result, selectionRange: end ..< end)
+    private func replace(_ range: Range<Int>, with fragment: Updated_ChatTextInputState, mode: UInt8, at source: Int = 0, allowed: [UInt8] = []) -> Updated_ChatTextInputState {
+        let all = attributes + fragment.attributes
+        var input: [UInt8] = []
+        draftEditsPut(string, &input)
+        draftEditsPutMarks(all, for: .normalize, &input)
+        draftEditsPut(UInt64(attributes.count), &input)
+        draftEditsPut(fragment.string, &input)
+        draftEditsPut(range, &input)
+        input.append(mode)
+        draftEditsPut(UInt64(bitPattern: Int64(source)), &input)
+        input += allowed
+        guard let bytes = telegram_draft_fence(2, input, input.count).bytes, let edited = draftEditsDecode(bytes, attributes: all, reply: .normalize) else { return self }
+        return Updated_ChatTextInputState(normalized: edited.text, attributes: edited.attributes, selectionRange: edited.selection)
     }
 
     init(normalized string: String, attributes: [ChatTextInputAttribute], selectionRange: Range<Int>) { (self.string, self.attributes, self.selectionRange) = (string, attributes, selectionRange) }
@@ -140,24 +123,7 @@ public struct Updated_ChatTextInputState: Equatable {
     }
 
     public func inserting(_ text: Updated_ChatTextInputState, replacing range: Range<Int>) -> Updated_ChatTextInputState {
-        let inherits = range.lowerBound - 1 >= 0 && text.attributes.allSatisfy { attribute in
-            switch attribute {
-            case .animated, .uid, .url, .date: return true
-            default: return false
-            }
-        }
-        guard inherits else { return replacing(range, with: text) }
-        return replacing(range, with: text, inheritingAt: range.lowerBound - 1) { attribute in
-            switch attribute {
-            case .animated:
-                return false
-            case .uid, .url, .date:
-                let insertedHasKind = text.attributes.contains { $0.weight == attribute.weight && $0.range.contains(0) }
-                return range.lowerBound > attribute.range.lowerBound && range.lowerBound < attribute.range.upperBound && range.upperBound <= attribute.range.upperBound && !insertedHasKind
-            default:
-                return true
-            }
-        }
+        replace(range, with: text, mode: 2)
     }
 
     public func replacingSelection(with fragment: Updated_ChatTextInputState, range: Range<Int>? = nil) -> Updated_ChatTextInputState {
