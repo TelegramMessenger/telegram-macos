@@ -69,7 +69,7 @@ extension ChatServiceContent {
     private func appendTodo(_ plan: LoomRecord?, todoId: EngineMessage.Id, items: [TelegramMediaTodo.Item]) {
         if let plan {
             let result = Self.decodeTodo(plan, items: items)
-            composer.append(string: result.text, color: grayTextColor, font: .normal(theme.fontSize))
+            composer.append(string: result.text, color: grayTextColor, font: plainFont)
             if let range = result.valuesRange { linkServiceValue(range, messageId: todoId) }
             composer.embedCustomEmoji(result.entities, associatedMedia: [:])
         }

@@ -60,7 +60,7 @@ public struct MessageBubbleStyle: Hashable {
     public let fontSize: CGFloat?
     public let metaFontSize: CGFloat?
     let underlinesLinks: Bool
-    let servicePill: Bool
+    public let servicePill: Bool
     let colorsCode: Bool
 
     public init(tokens: [String: Int], tail: String?) {

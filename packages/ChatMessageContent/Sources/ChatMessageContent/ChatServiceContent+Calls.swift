@@ -44,7 +44,7 @@ extension ChatServiceContent {
     }
 
     private func appendGroupCall(_ runs: Value?, join: @escaping () -> Void) {
-        composer.append(runs: runs, body: (.normal(theme.fontSize), grayTextColor), link: (.medium(theme.fontSize), linkColor)) {
+        composer.append(runs: runs, body: (plainFont, grayTextColor), link: (.medium(theme.fontSize), linkColor)) {
             inAppLink.callback("", { _ in join() })
         }
     }
