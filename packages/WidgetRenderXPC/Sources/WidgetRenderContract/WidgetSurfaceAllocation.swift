@@ -1,11 +1,6 @@
 import Foundation
 import PlatformServices
 
-private enum SurfaceBudget {
-    static let lock = NSLock()
-    static var retainedBytes = 0
-}
-
 public final class WidgetSurfaceAllocation {
     public let surface: PlatformFrameSurface
     public let width: Int
@@ -13,39 +8,35 @@ public final class WidgetSurfaceAllocation {
     public let bytesPerRow: Int
     public let bytes: Int
 
-    private static func layout(_ surface: PlatformFrameSurface) -> (width: Int, height: Int, stride: Int, bytes: Int)? {
+    private static func descriptor(_ surface: PlatformFrameSurface) -> (width: Int, height: Int, stride: Int, bytes: Int, words: [UInt64]) {
         let width = surface.width
         let height = surface.height
         let stride = surface.bytesPerRow
         let bytes = surface.allocationSize
-        guard surface.pixelFormat == WidgetSurfaceLayout.bgraPixelFormat, surface.bytesPerElement == 4, surface.planeCount == 0,
-              WidgetSurfaceLayout.acceptable(width: width, height: height, stride: stride, allocation: bytes) else { return nil }
-        return (width, height, stride, bytes)
+        let words = [
+            UInt64(surface.pixelFormat), WidgetRustRule.u(surface.bytesPerElement), WidgetRustRule.u(surface.planeCount),
+            WidgetRustRule.u(width), WidgetRustRule.u(height), WidgetRustRule.u(stride), WidgetRustRule.u(bytes),
+        ]
+        return (width, height, stride, bytes, words)
     }
 
     public static func acceptable(_ surface: PlatformFrameSurface) -> Bool {
-        return layout(surface) != nil
+        WidgetRustRule.ok(.acceptableSurfaceDescriptor, descriptor(surface).words)
     }
 
     public init?(_ surface: PlatformFrameSurface, received: Bool = false) {
-        guard let layout = Self.layout(surface) else { return nil }
-        let bytes = layout.bytes
-        SurfaceBudget.lock.lock()
-        guard bytes <= WidgetSurfaceLayout.maximumRetainedBytes - SurfaceBudget.retainedBytes else { SurfaceBudget.lock.unlock(); return nil }
-        SurfaceBudget.retainedBytes += bytes
-        SurfaceBudget.lock.unlock()
+        let info = Self.descriptor(surface)
+        guard WidgetRustRule.ok(.surfaceBudgetTake, info.words) else { return nil }
         if received { surface.removeAllAttachments() }
         surface.tagSRGB()
         self.surface = surface
-        self.width = layout.width
-        self.height = layout.height
-        self.bytesPerRow = layout.stride
-        self.bytes = bytes
+        self.width = info.width
+        self.height = info.height
+        self.bytesPerRow = info.stride
+        self.bytes = info.bytes
     }
 
     deinit {
-        SurfaceBudget.lock.lock()
-        SurfaceBudget.retainedBytes -= bytes
-        SurfaceBudget.lock.unlock()
+        _ = WidgetRustRule.ok(.surfaceBudgetGive, [WidgetRustRule.u(bytes)])
     }
 }

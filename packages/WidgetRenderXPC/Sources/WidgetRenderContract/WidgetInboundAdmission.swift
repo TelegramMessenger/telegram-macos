@@ -90,8 +90,8 @@ public enum WidgetInboundAdmission {
 public struct WidgetHeldSizes<Message> {
     public static var limit: Int { 64 }
 
-    private var received = 0
-    private var sizes: [(index: Int, message: Message)] = []
+    private var state = [UInt8](repeating: 0, count: 16)
+    private var sizes: [Message] = []
     private var answers: [Message] = []
 
     public init() {}
@@ -99,11 +99,9 @@ public struct WidgetHeldSizes<Message> {
     public var isEmpty: Bool { sizes.isEmpty }
 
     public mutating func hold(size message: Message) {
-        received += 1
-        sizes.append((received, message))
-        if sizes.count > Self.limit {
-            sizes.removeFirst(sizes.count - Self.limit)
-        }
+        guard let drop = WidgetRustRule.decide(.heldSizesHold, &state, []) else { return }
+        sizes.append(message)
+        if drop { sizes.removeFirst() }
     }
 
     public mutating func hold(answer message: Message) -> Bool {
@@ -113,9 +111,10 @@ public struct WidgetHeldSizes<Message> {
     }
 
     public mutating func releaseSizes(upTo index: Int = .max) -> [Message] {
-        let ready = sizes.filter { $0.index <= index }
-        sizes.removeAll { $0.index <= index }
-        return ready.map(\.message)
+        guard let count = WidgetRustRule.stepCount(.heldSizesRelease, &state, [WidgetRustRule.u(index)]), count <= sizes.count else { return [] }
+        let ready = Array(sizes.prefix(count))
+        sizes.removeFirst(count)
+        return ready
     }
 
     public mutating func releaseAnswers() -> [Message] {
