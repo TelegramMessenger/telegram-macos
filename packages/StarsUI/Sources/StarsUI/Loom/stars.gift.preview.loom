@@ -58,6 +58,7 @@ state messageEntities = []
 state unsaved = false from ui.unsaved(hasDraft())
 state auctionClosed = false
 state previewing = false
+state previewRound = 0
 state sweepTick = 0 from time.tick(100, 1, previewing, previewing)
 state countButton = ["title": "1x", "hidden": true]
 
@@ -430,12 +431,26 @@ on link(url) {
     if url == "previewUpgrade" {
         if !previewing {
             previewing = true
+            previewRound += 1
+            let own = previewRound
+            let limit = after(saveReplyTimeout / 1000) {
+                if previewRound == own {
+                    previewRound += 1
+                    previewing = false
+                    ui.info(refusal("timeout"))
+                }
+            }
             try {
                 let shown = await gifts.previewUpgrade()
+                limit.cancel()
+                if previewRound != own { return }
                 if shown == false { ui.info(l10n("UnknownError")) }
             } catch err {
+                limit.cancel()
+                if previewRound != own { return }
                 if err != "cancelled" { ui.info(l10n("UnknownError")) }
             }
+            previewRound += 1
             previewing = false
         }
     } else if url == "auctionInfo" {

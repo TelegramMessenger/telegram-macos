@@ -438,3 +438,20 @@ test "a Premium gift message that no longer fits moves the keyboard back to the 
     expectCall("ui.focus", args: ["message"], count: 1)
     expectCall("gifts.buyPremiumWithStars", count: 0)
 }
+
+test "Learn More that gets no answer comes back after 30 seconds, says so and can be tapped again" {
+    scenario("previewSilent")
+    handle("link", args: ["previewUpgrade"])
+    advance(29999)
+    expect(state("previewing") == true)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(state("previewing") == false)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("link", args: ["previewUpgrade"])
+    advance(25)
+    expectCall("gifts.previewUpgrade", count: 2)
+    expect(state("previewing") == false)
+    advance(90000)
+    expectCall("ui.info", count: 1)
+}

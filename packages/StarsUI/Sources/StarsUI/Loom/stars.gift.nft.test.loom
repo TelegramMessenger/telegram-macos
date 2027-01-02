@@ -1144,3 +1144,34 @@ test "an upgrade already waiting for its answer says so and gives the button bac
     expectCall("ui.toast", args: ["Pending"], count: 1)
     expectCall("ui.confetti", count: 0)
 }
+
+test "a next upgrade that gets no answer gives the button back after 30 seconds and says so" {
+    scenario("next-upgrade-silent")
+    handle("upgradeNext")
+    advance(29999)
+    expect(loadingNext)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expect(!loadingNext)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expectCall("ui.done", count: 0)
+    advance(70000)
+    expectCall("ui.info", count: 1)
+    expect(!loadingNext)
+}
+
+test "a wear that gets no answer gives the button back after 30 seconds and says so" {
+    scenario("wear-silent")
+    handle("primary")
+    advance(25)
+    expectCall("gifts.wear", count: 1)
+    expect(working == "wear")
+    advance(29974)
+    expect(working == "wear")
+    advance(1)
+    expect(working == "")
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    advance(70000)
+    expectCall("ui.confetti", count: 0)
+    expectCall("ui.info", count: 1)
+}
