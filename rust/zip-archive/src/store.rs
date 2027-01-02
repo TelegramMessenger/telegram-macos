@@ -7,7 +7,7 @@ pub fn store(entries: &[(&str, &[u8])], limit: usize) -> Result<Vec<u8>, Error> 
     let limit = limit.min(u32::MAX as usize);
     let mut size = 22usize;
     let mut directory_size = 0;
-    if entries.len() > usize::from(u16::MAX) || limit < size {
+    if entries.len() >= usize::from(u16::MAX) || limit < size {
         return Err(Error::SizeLimit);
     }
     for (name, bytes) in entries {

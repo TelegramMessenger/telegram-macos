@@ -60,6 +60,10 @@ fn stored_archives_have_the_bytes_that_swift_writes() {
     assert_eq!(store(&files, archive.len() - 1), Err(Error::SizeLimit));
     assert_eq!(store(&[], 21), Err(Error::SizeLimit));
     assert_eq!(
+        store(&vec![("", &[][..]); 65535], usize::MAX),
+        Err(Error::SizeLimit)
+    );
+    assert_eq!(
         store(&vec![("", &[][..]); 65536], usize::MAX),
         Err(Error::SizeLimit)
     );
