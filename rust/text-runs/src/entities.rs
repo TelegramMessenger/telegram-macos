@@ -171,10 +171,30 @@ fn delimiter(unit: u16, punctuation: Punctuation) -> bool {
     if unit < 128 {
         return matches!(unit, 9..=13 | 32..=35 | 37..=42 | 44..=47 | 58..=59 | 63..=64 | 91..=93 | 95 | 123 | 125);
     }
+    wide_delimiter(unit, punctuation)
+}
+
+#[inline(never)]
+fn wide_delimiter(unit: u16, punctuation: Punctuation) -> bool {
     space(unit)
         || (punctuation == Punctuation::Unicode16 && matches!(unit, 0x1b4e | 0x1b4f | 0x1b7f))
-        || PUNCTUATION.partition_point(|&boundary| boundary <= unit) % 2 == 1
+        || PUNCTUATION_BITS[usize::from(unit) / 64] >> (unit % 64) & 1 != 0
 }
+
+static PUNCTUATION_BITS: [u64; 1024] = {
+    let mut bits = [0; 1024];
+    let mut pair = 0;
+    while pair * 2 < PUNCTUATION.len() {
+        let mut unit = PUNCTUATION[pair * 2] as usize;
+        let end = if pair * 2 + 1 < PUNCTUATION.len() { PUNCTUATION[pair * 2 + 1] as usize } else { 0x10000 };
+        while unit < end {
+            bits[unit / 64] |= 1 << (unit % 64);
+            unit += 1;
+        }
+        pair += 1;
+    }
+    bits
+};
 
 const PUNCTUATION: &[u16] = &[
     161, 162, 167, 168, 171, 172, 182, 184, 187, 188, 191, 192, 894, 895, 903, 904, 1370, 1376, 1417, 1419, 1470, 1471,
