@@ -152,7 +152,7 @@ fn name_link(name: &str, query: &Query, options: Options) -> Option<Link> {
         .iter()
         .find_map(|plus| name.strip_prefix(plus))
         .or_else(|| name.strip_prefix("%20").filter(|rest| !rest.is_empty()))
-        .filter(|phone| phone.chars().all(is_digit))
+        .filter(|phone| !phone.is_empty() && phone.chars().all(is_digit))
     {
         return paid_token(phone).or_else(|| Some(resolved(phone, action)));
     }

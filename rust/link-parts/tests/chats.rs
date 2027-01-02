@@ -572,6 +572,14 @@ fn a_link_to_a_live_story_opens_its_chat() {
 }
 
 #[test]
+fn a_bare_plus_is_not_a_phone_number() {
+    for path in ["+", "+/", "%2B", "%2b"] {
+        assert_eq!(web(path), peer(path.trim_end_matches('/')), "{path}");
+    }
+    assert_eq!(web("+?free=TOKEN"), Some(Link::PaidToken { name: "+".into(), token: "TOKEN".into() }));
+}
+
+#[test]
 fn a_scheme_query_names_a_thread_a_story_or_an_invitation() {
     let private = "_private_123";
     let invite = Some(Link::InviteBot {
