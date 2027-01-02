@@ -87,6 +87,11 @@ pub(super) struct Tags<'a, Ask> {
     css: Css,
 }
 
+// KaTeX and MathJax 2 draw a formula and put a second, visually clipped copy of it next to the drawing.
+fn is_extra_copy_class(class: &[u8]) -> bool {
+    class == b"katex-mathml" || class == b"MJX_Assistive_MathML"
+}
+
 impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
     pub fn new(bytes: &'a [u8], is_sanitized: bool, ask: Ask) -> Self {
         Self { bytes, is_sanitized, ask, can_close: true, css: Css::default() }
@@ -108,6 +113,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
         let bytes = self.bytes;
         let mut css = None;
         let mut hidden = None;
+        let mut is_extra_copy = false;
         let (mut is_checkbox, mut is_checked) = (false, false);
         let mut is_short = true;
         let mut cursor = start;
@@ -175,13 +181,15 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
                 is_checked = true;
             } else if css.is_none() && key.eq_ignore_ascii_case(b"style") {
                 css = Some(value);
+            } else if key.eq_ignore_ascii_case(b"class") {
+                is_extra_copy |= decoded(value).split(|&byte| is_space(byte)).any(is_extra_copy_class);
             } else if hidden.is_none() && key.eq_ignore_ascii_case(b"hidden") {
                 hidden = Some(!decoded(value).eq_ignore_ascii_case(b"until-found"));
             }
         }
         let (displayed, makes_marker) =
             css.map(|css| self.css.apply(&decoded(css), &mut tag.look, &mut tag.marker)).unwrap_or((None, true));
-        tag.is_hidden = displayed.map(|display| display == Display::Hidden).or(hidden).unwrap_or(false);
+        tag.is_hidden = displayed.map(|display| display == Display::Hidden).or(hidden).or(is_extra_copy.then_some(true)).unwrap_or(false);
         tag.display = displayed.unwrap_or(Display::Inline);
         tag.makes_marker = makes_marker;
         tag.checkbox = is_checkbox.then_some(is_checked);
