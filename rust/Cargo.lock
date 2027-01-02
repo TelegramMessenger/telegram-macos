@@ -1106,6 +1106,7 @@ dependencies = [
  "telegram-album-grid",
  "telegram-analytics-rules",
  "telegram-animation-catalog",
+ "telegram-animation-upload",
  "telegram-app-manifest",
  "telegram-assistant-motion",
  "telegram-audio-playback",
