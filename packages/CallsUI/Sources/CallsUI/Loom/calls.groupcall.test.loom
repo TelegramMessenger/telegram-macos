@@ -3948,3 +3948,26 @@ test "Unpin Video on Ada cannot unpin a new presenter" {
     handle("peerMenuPicked", args: ["unpinVideo", "101"])
     expect(pin.permanent == "s102")
 }
+
+test "a second Leave tap while the question is open does not ask or leave again" {
+    fixture("recording-late-yes")
+    tap("leave-btn")
+    tap("leave-btn")
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("calls.leave", args: [false], count: 1)
+    advance(100)
+    expectCall("ui.ask", count: 1)
+    expectCall("calls.leave", count: 1)
+}
+
+test "a second tap on the recording dot while the question is open does not ask or stop again" {
+    fixture("recording-late-yes")
+    tap("recording-dot")
+    tap("recording-dot")
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("calls.stopRecording", count: 1)
+    advance(100)
+    expectCall("calls.stopRecording", count: 1)
+}
