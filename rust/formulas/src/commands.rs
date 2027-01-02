@@ -187,6 +187,8 @@ const SIGNS: &[(Kind, &[(&str, char)])] = &[
         ("sphericalangle", '\u{2222}'), ("complement", '\u{2201}'), ("eth", '\u{F0}'), ("lozenge", '\u{25CA}'),
         ("triangledown", '\u{25BD}'), ("blacktriangle", '\u{25B2}'), ("blacktriangledown", '\u{25BC}'),
         ("S", '\u{A7}'), ("P", '\u{B6}'), ("copyright", '\u{A9}'), ("pounds", '\u{A3}'), ("yen", '\u{A5}'),
+        ("celsius", '\u{2103}'), ("ohm", '\u{2126}'), ("micro", '\u{B5}'), ("perthousand", '\u{2030}'),
+        ("euro", '\u{20AC}'),
         ("backprime", '\u{2035}'), ("surd", '\u{221A}'), ("circledR", '\u{AE}'), ("Bbbk", '\u{1D55C}'),
         ("iddots", '\u{22F0}'), ("varGamma", '\u{1D6E4}'), ("varDelta", '\u{1D6E5}'), ("varTheta", '\u{1D6E9}'),
         ("varLambda", '\u{1D6EC}'), ("varXi", '\u{1D6EF}'), ("varPi", '\u{1D6F1}'), ("varSigma", '\u{1D6F4}'),
