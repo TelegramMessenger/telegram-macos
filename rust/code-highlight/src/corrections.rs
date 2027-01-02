@@ -47,6 +47,10 @@ pub(crate) fn corrected(source: &[u8]) -> Option<Vec<u8>> {
     for (_, old, new) in CORRECTIONS.iter().filter(|(pattern, ..)| *pattern == original) {
         text = Some(text.as_deref().unwrap_or(original).replace(old, new));
     }
+    if [r#""(?:`[\s\S]|[^`"])*""#, r#"'(?:[^']|'')*'"#].contains(&original) {
+        let quote = &original[..1];
+        text = Some(format!(r#"@{quote}[ \t]*\r?\n(?:[\s\S]*?\r?\n)??{quote}@|{original}"#));
+    }
     for (_, class) in ONE_CHARACTER.iter().filter(|(pattern, _)| *pattern == original) {
         text = Some(original.replace(class, &format!("(?:{OUTSIDE_ASCII}|{class})")));
     }
