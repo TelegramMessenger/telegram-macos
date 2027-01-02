@@ -382,3 +382,130 @@ fn solid_lut_matches_put_bit_for_bit_across_edges_and_all_bytes() {
     }
     assert_eq!(nan_px, nan_expected);
 }
+
+#[test]
+fn canvas_lay_normal_matches_scalar_reference_bit_for_bit() {
+    use super::blend::put;
+    let reference = |dst: &mut [[u8; 4]], src: &[[u8; 4]], alpha: f32, level: u8| {
+        for (pixel, &color) in dst.iter_mut().zip(src) {
+            if color[3] == 0 {
+                continue;
+            }
+            let a = f32::from(color[3]);
+            let share = (alpha * a / 255.0) * (f32::from(level) / 255.0);
+            if share > 0.0 {
+                if share == 1.0 && color[3] == 255 {
+                    *pixel = color;
+                } else {
+                    put(pixel, color.map(|v| f32::from(v) / a), share);
+                }
+            }
+        }
+    };
+    let mut budget = Budget::new(PAGE_WORK, &|| false);
+    for len in [1usize, 2, 3, 4, 5, 7, 16, 33, 100] {
+        let mut src = Vec::with_capacity(len);
+        let mut dst_init = Vec::with_capacity(len);
+        for i in 0..len {
+            let a = match i % 8 {
+                0 => 0,
+                1 => 255,
+                2 => 1,
+                3 => 254,
+                _ => ((i * 53 + 17) % 256) as u8,
+            };
+            let c0 = ((i * 97 + 11) % 256) as u8;
+            let c1 = ((i * 31 + 200) % 256) as u8;
+            let c2 = ((i * 7 + a as usize) % 256) as u8;
+            src.push([c0, c1, c2, a]);
+            dst_init.push([(i * 19) as u8, (255 - (i * 13) % 256) as u8, (i * 41) as u8, (i * 29) as u8]);
+        }
+        let mut canvas = Canvas::new(len, 1, &mut budget).unwrap();
+        assert!(canvas.begin(&mut budget));
+        for (px, &s) in canvas.pixels.as_chunks_mut::<4>().0.iter_mut().zip(&src) {
+            *px = s;
+        }
+        let layer = canvas.end();
+        let clip = canvas.whole();
+        for &alpha in &[
+            0.0f32,
+            -0.0,
+            f32::from_bits(1),
+            1.0 / 255.0,
+            0.25,
+            0.5,
+            0.7,
+            0.99,
+            1.0,
+            1.25,
+            -0.5,
+            f32::NAN,
+            f32::INFINITY,
+        ] {
+            for (px, &d) in canvas.pixels.as_chunks_mut::<4>().0.iter_mut().zip(&dst_init) {
+                *px = d;
+            }
+            canvas.lay(&layer, alpha, Blend::Normal, &clip, None, &mut budget);
+            let mut expected = dst_init.clone();
+            reference(&mut expected, &src, alpha, 255);
+            assert_eq!(canvas.pixels.as_chunks::<4>().0, expected.as_slice(), "len={len} alpha={alpha}");
+        }
+    }
+    let (w, h) = (96usize, 8usize);
+    let mut canvas = Canvas::new(w, h, &mut budget).unwrap();
+    let mut run_shape = polygon([[8.0, 1.0], [88.0, 1.0], [88.0, 7.0], [8.0, 7.0]]);
+    run_shape.push([[20.0, 2.0], [76.0, 2.0], [76.0, 6.0], [20.0, 6.0]]);
+    let base_clip = canvas.clip(&run_shape, true, &canvas.whole(), &mut budget);
+    let soft_shape = polygon([[4.0, 0.5], [92.0, 0.5], [92.0, 7.5], [4.0, 1.5]]);
+    let dense_clip = canvas.clip(&soft_shape, false, &base_clip, &mut budget);
+    let mut dst_init = vec![[0u8; 4]; w * h];
+    let mut src_init = vec![[0u8; 4]; w * h];
+    for i in 0..w * h {
+        let a = match i % 7 {
+            0 => 0,
+            1 | 2 => 255,
+            _ => 1 + ((i * 37) % 254) as u8,
+        };
+        src_init[i] = [((i * 73) % 256) as u8, ((i * 41) % 256) as u8, ((i * 19) % 256) as u8, a];
+        dst_init[i] = [((i * 11) % 256) as u8, ((i * 23) % 256) as u8, ((i * 29) % 256) as u8, ((i * 31) % 256) as u8];
+    }
+    assert!(canvas.begin(&mut budget));
+    for (px, &s) in canvas.pixels.as_chunks_mut::<4>().0.iter_mut().zip(&src_init) {
+        *px = s;
+    }
+    let layer = canvas.end();
+    for clip in [&base_clip, &dense_clip] {
+        for &alpha in &[0.0f32, 0.35, 0.5, 0.85, 1.0] {
+            for (px, &d) in canvas.pixels.as_chunks_mut::<4>().0.iter_mut().zip(&dst_init) {
+                *px = d;
+            }
+            canvas.lay(&layer, alpha, Blend::Normal, clip, None, &mut budget);
+            let mut expected = dst_init.clone();
+            for y in clip.top..clip.bottom {
+                clip.segments(clip.left, y, clip.width(), |offset, len, opacity| {
+                    let start = y * w + clip.left + offset;
+                    for i in 0..len {
+                        let level = match opacity {
+                            super::clip::Opacity::Level(v) => v,
+                            super::clip::Opacity::Samples(s) => s[i],
+                        };
+                        reference(&mut expected[start + i..start + i + 1], &src_init[start + i..start + i + 1], alpha, level);
+                    }
+                });
+            }
+            assert_eq!(canvas.pixels.as_chunks::<4>().0, expected.as_slice(), "clip alpha={alpha}");
+        }
+    }
+    for &a in &[1u8, 2, 17, 64, 127, 128, 191, 253, 254] {
+        for c in (0..=255u8).step_by(3).chain([255]) {
+            for d in (0..=255u8).step_by(5).chain([255]) {
+                let mut got = [d, d, d, d];
+                let mut exp = [d, d, d, d];
+                let src = [c, 255 - c, a, a];
+                super::blend::lay_over_pixel(&mut got, src);
+                reference(std::slice::from_mut(&mut exp), std::slice::from_ref(&src), 1.0, 255);
+                assert_eq!(got, exp, "a={a} c={c} d={d}");
+            }
+        }
+    }
+}

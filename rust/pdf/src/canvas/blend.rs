@@ -321,6 +321,134 @@ fn over(pixels: &mut [Pixel], colors: &[Color]) {
     }
 }
 
+#[inline(always)]
+pub(super) fn lay_over_pixel(pixel: &mut Pixel, color: Pixel) {
+    let a = color[3];
+    if a == 0 {
+        return;
+    }
+    if a == 255 {
+        *pixel = color;
+        return;
+    }
+    let inv = 255 - u32::from(a);
+    let blend = |c: u8, d: u8| ((u32::from(c) * 255 + u32::from(d) * inv + 127) / 255).min(255) as u8;
+    *pixel = [blend(color[0], pixel[0]), blend(color[1], pixel[1]), blend(color[2], pixel[2]), blend(a, pixel[3])];
+}
+
+fn lay_normal_opaque_alpha(row: &mut [Pixel], above: &[Pixel]) {
+    let (dst_chunks, dst_tail) = row.as_chunks_mut::<4>();
+    let (src_chunks, src_tail) = above.as_chunks::<4>();
+    for (dst, src) in dst_chunks.iter_mut().zip(src_chunks) {
+        if src[0][3] | src[1][3] | src[2][3] | src[3][3] == 0 {
+            continue;
+        }
+        if src[0][3] & src[1][3] & src[2][3] & src[3][3] == 255 {
+            *dst = *src;
+            continue;
+        }
+        for (pixel, &color) in dst.iter_mut().zip(src) {
+            lay_over_pixel(pixel, color);
+        }
+    }
+    for (pixel, &color) in dst_tail.iter_mut().zip(src_tail) {
+        lay_over_pixel(pixel, color);
+    }
+}
+
+struct NormalLayerLut {
+    level: u8,
+    weight: [f32; 256],
+    rest: [f32; 256],
+    src255: [f32; 256],
+    dst255: [f32; 256],
+}
+
+impl NormalLayerLut {
+    fn new() -> Self {
+        Self { level: 0, weight: [0.0; 256], rest: [0.0; 256], src255: [0.0; 256], dst255: [0.0; 256] }
+    }
+
+    fn prepare(&mut self, alpha: f32, level: u8) {
+        if self.level == level {
+            return;
+        }
+        let level_share = f32::from(level) / 255.0;
+        for a in 1..=255usize {
+            let share = (alpha * f32::from(a as u8) / 255.0) * level_share;
+            self.weight[a] = if share > 0.0 { share * 255.0 } else { 0.0 };
+            self.rest[a] = 1.0 - share;
+        }
+        let w255 = self.weight[255];
+        let r255 = self.rest[255];
+        for v in 0..=255usize {
+            let vf = f32::from(v as u8);
+            self.src255[v] = (vf / 255.0) * w255;
+            self.dst255[v] = vf * r255;
+        }
+        self.level = level;
+    }
+
+    #[inline(always)]
+    fn blend_opaque(&self, pixel: &mut Pixel, color: Pixel, w255: f32) {
+        *pixel = [
+            truncated(self.src255[usize::from(color[0])] + self.dst255[usize::from(pixel[0])] + 0.5),
+            truncated(self.src255[usize::from(color[1])] + self.dst255[usize::from(pixel[1])] + 0.5),
+            truncated(self.src255[usize::from(color[2])] + self.dst255[usize::from(pixel[2])] + 0.5),
+            truncated(w255 + self.dst255[usize::from(pixel[3])] + 0.5),
+        ];
+    }
+
+    #[inline(always)]
+    fn blend_pixel(&self, pixel: &mut Pixel, color: Pixel, w255: f32) {
+        let a = color[3];
+        if a == 0 {
+            return;
+        }
+        if a == 255 {
+            if w255 > 0.0 {
+                self.blend_opaque(pixel, color, w255);
+            }
+            return;
+        }
+        let idx = usize::from(a);
+        let w = self.weight[idx];
+        if w > 0.0 {
+            let af = f32::from(a);
+            let r = self.rest[idx];
+            *pixel = [
+                truncated((f32::from(color[0]) / af) * w + f32::from(pixel[0]) * r + 0.5),
+                truncated((f32::from(color[1]) / af) * w + f32::from(pixel[1]) * r + 0.5),
+                truncated((f32::from(color[2]) / af) * w + f32::from(pixel[2]) * r + 0.5),
+                truncated(w + f32::from(pixel[3]) * r + 0.5),
+            ];
+        }
+    }
+
+    fn paint(&self, row: &mut [Pixel], above: &[Pixel]) {
+        let w255 = self.weight[255];
+        let (dst_chunks, dst_tail) = row.as_chunks_mut::<4>();
+        let (src_chunks, src_tail) = above.as_chunks::<4>();
+        for (dst, src) in dst_chunks.iter_mut().zip(src_chunks) {
+            if src[0][3] | src[1][3] | src[2][3] | src[3][3] == 0 {
+                continue;
+            }
+            if w255 > 0.0 && src[0][3] & src[1][3] & src[2][3] & src[3][3] == 255 {
+                for (pixel, &color) in dst.iter_mut().zip(src) {
+                    self.blend_opaque(pixel, color, w255);
+                }
+                continue;
+            }
+            for (pixel, &color) in dst.iter_mut().zip(src) {
+                self.blend_pixel(pixel, color, w255);
+            }
+        }
+        for (pixel, &color) in dst_tail.iter_mut().zip(src_tail) {
+            self.blend_pixel(pixel, color, w255);
+        }
+    }
+}
+
 impl Canvas {
     pub fn lay(
         &mut self,
@@ -339,6 +467,45 @@ impl Canvas {
         let layer = layer.values().as_chunks::<4>().0;
         let below = self.pixels.as_chunks_mut::<4>().0;
         let mask = mask.map(Sheet::values);
+        if blend == Blend::Normal && mask.is_none() && alpha.is_finite() && (0.0..=1.0).contains(&alpha) {
+            if alpha == 0.0 {
+                return;
+            }
+            let mut lut = NormalLayerLut::new();
+            for y in clip.top..clip.bottom {
+                let line = y * self.width + clip.left;
+                clip.segments(clip.left, y, clip.width(), |offset, len, opacity| {
+                    let start = line + offset;
+                    let above = &layer[start..start + len];
+                    let row = &mut below[start..start + len];
+                    match opacity {
+                        Opacity::Level(0) => {}
+                        Opacity::Level(255) if alpha == 1.0 => lay_normal_opaque_alpha(row, above),
+                        Opacity::Level(level) => {
+                            lut.prepare(alpha, level);
+                            lut.paint(row, above);
+                        }
+                        Opacity::Samples(samples) => {
+                            for (i, (pixel, &color)) in row.iter_mut().zip(above).enumerate() {
+                                if color[3] == 0 {
+                                    continue;
+                                }
+                                let a = f32::from(color[3]);
+                                let share = (alpha * a / 255.0) * (f32::from(samples[i]) / 255.0);
+                                if share > 0.0 {
+                                    if share == 1.0 && color[3] == 255 {
+                                        *pixel = color;
+                                    } else {
+                                        put(pixel, color.map(|v| f32::from(v) / a), share);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+            return;
+        }
         for y in clip.top..clip.bottom {
             let line = y * self.width + clip.left;
             clip.segments(clip.left, y, clip.width(), |offset, len, opacity| {
