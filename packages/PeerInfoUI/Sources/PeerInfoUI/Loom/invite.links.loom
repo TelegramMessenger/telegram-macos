@@ -138,10 +138,13 @@ on deleteLink(url) {
     let link = selected(url)
     if link != nil && link.revoked && url != data.primary.url && busy == "" {
         busy = link.url
+        let limit = after(saveReplyTimeout / 1000) { ui.info(refusal("timeout")) }
         try {
-            let late = await race(peers.deleteInviteLink(peerId, link.url), time.sleep(saveReplyTimeout))
-            if late == true { ui.info(refusal("timeout")) } else { ui.success(1.5) }
+            await peers.deleteInviteLink(peerId, link.url)
+            limit.cancel()
+            ui.success(1.5)
         } catch e {
+            limit.cancel()
             if e != "cancelled" { ui.info(l10n("UnknownError")) }
         }
         busy = ""
@@ -152,10 +155,13 @@ on revoke(url) {
     let link = selected(url)
     if link != nil && !link.revoked && !adminIsBot() && busy == "" {
         busy = link.url
+        let limit = after(saveReplyTimeout / 1000) { ui.info(refusal("timeout")) }
         try {
-            let late = await race(peers.revokeInviteLink(peerId, link.url), time.sleep(saveReplyTimeout))
-            if late == true { ui.info(refusal("timeout")) } else { ui.success(1.5) }
+            await peers.revokeInviteLink(peerId, link.url)
+            limit.cancel()
+            ui.success(1.5)
         } catch e {
+            limit.cancel()
             if e != "cancelled" { ui.info(l10n("UnknownError")) }
         }
         busy = ""
@@ -180,10 +186,13 @@ on deleteAllConfirmed() {
             return
         }
         busy = "deleteAll"
+        let limit = after(saveReplyTimeout / 1000) { ui.info(refusal("timeout")) }
         try {
-            let late = await race(peers.deleteRevokedInviteLinks(peerId, adminId), time.sleep(saveReplyTimeout))
-            if late == true { ui.info(refusal("timeout")) } else { ui.success(1.5) }
+            await peers.deleteRevokedInviteLinks(peerId, adminId)
+            limit.cancel()
+            ui.success(1.5)
         } catch e {
+            limit.cancel()
             if e != "cancelled" { ui.info(l10n("UnknownError")) }
         }
         busy = ""
