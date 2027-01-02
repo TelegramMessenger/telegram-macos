@@ -270,3 +270,12 @@ test "a second offer for a gift whose offer waits is not reported as sent" {
     expectCall("ui.info", args: ["Pending"], count: 1)
     expectCall("ui.done", count: 0)
 }
+
+test "an offer without a valid amount moves the keyboard to the amount" {
+    scenario("ready")
+    set(currency: "XTR", amountText: "")
+    handle("primary")
+    expectCall("ui.shake", args: ["amount"], count: 1)
+    expectCall("ui.focus", args: ["amount"], count: 1)
+    expectCall("ui.confirmTable", count: 0)
+}
