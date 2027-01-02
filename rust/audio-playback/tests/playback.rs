@@ -228,6 +228,32 @@ fn deleted_current_track_recovers_neighbor_circle_or_completes() {
 }
 
 #[test]
+fn completing_a_voice_download_restores_the_paused_position_once() {
+    let mut queue = make_queue(2, Kind::Voice, 1);
+    let open = queue.reduce(Event::Select(1), None, 0);
+    authorize_latest(&mut queue, &open.effects, true);
+    let session = queue.session();
+    queue.reduce(Event::Pause, None, 0);
+    let paused = status(0., 12., 60., 1., PlaybackStatus::Paused);
+    queue.reduce(Event::Status(paused), session, 0);
+    let progress = queue.reduce(Event::Fetching(0.75), session, 0);
+    assert_eq!(progress.effects, [Effect::Display(DisplayState::Fetching(0.75))]);
+    let prefetch = Effect::Prefetch(vec![0]);
+    assert_eq!(
+        queue.reduce(Event::Fetched, session, 0).effects,
+        [Effect::Display(paused.audio_state()), prefetch.clone()]
+    );
+    assert_eq!(queue.reduce(Event::Fetched, session, 0).effects, [prefetch.clone()]);
+    queue.reduce(Event::Fetching(0.9), session, 0);
+    queue.reduce(Event::Status(paused), session, 0);
+    assert_eq!(queue.reduce(Event::Fetched, session, 0).effects, [prefetch]);
+    queue.reduce(Event::Fetching(0.95), session, 0);
+    queue.reduce(Event::Select(0), None, 0);
+    assert!(!queue.reduce(Event::Fetched, session, 0).accepted);
+    assert_eq!(queue.reduce(Event::Fetched, queue.session(), 0).effects, [Effect::Prefetch(vec![1])]);
+}
+
+#[test]
 fn seeking_a_paused_voice_note_to_the_end_does_not_start_the_next_one() {
     for paused in [true, false] {
         let mut queue = make_queue(2, Kind::Voice, 1);

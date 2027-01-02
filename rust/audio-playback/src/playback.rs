@@ -318,6 +318,7 @@ pub struct Playback {
     base_rate: f64,
     session: Option<u64>,
     position: Option<PlayerStatus>,
+    showing_fetch: bool,
     current: Option<usize>,
     tracks: Vec<Track>,
     played: Vec<u64>,
@@ -339,6 +340,7 @@ impl Playback {
             base_rate: rate,
             session: None,
             position: None,
+            showing_fetch: false,
             current: None,
             tracks: Vec::new(),
             played: Vec::new(),
@@ -553,6 +555,7 @@ impl Playback {
         }
         self.session = Some(request);
         self.position = None;
+        self.showing_fetch = false;
         self.phase = Phase::Completing;
         self.subscription = None;
         vec![
@@ -567,6 +570,7 @@ impl Playback {
         let notify = self.session.is_some() && self.phase.status() != Status::Stopped;
         self.session = Some(request);
         self.position = None;
+        self.showing_fetch = false;
         self.phase = Phase::Stopped;
         let mut effects = vec![Effect::Detach];
         if notify {
@@ -876,6 +880,7 @@ impl Playback {
                         Some(Vec::new())
                     } else {
                         self.position = Some(status);
+                        self.showing_fetch = false;
                         Some(vec![
                             Effect::Display(status.audio_state()),
                             Effect::Timer(status.moves()),
@@ -906,6 +911,7 @@ impl Playback {
                 if self.position.is_some_and(PlayerStatus::moves) {
                     Some(Vec::new())
                 } else {
+                    self.showing_fetch = true;
                     Some(vec![Effect::Display(DisplayState::Fetching(progress))])
                 }
             }
@@ -917,7 +923,12 @@ impl Playback {
                 if current + 1 < self.tracks.len() {
                     indices.push(current + 1);
                 }
-                vec![Effect::Prefetch(indices)]
+                if std::mem::take(&mut self.showing_fetch) {
+                    let state = self.position.map_or(DisplayState::Waiting, PlayerStatus::audio_state);
+                    vec![Effect::Display(state), Effect::Prefetch(indices)]
+                } else {
+                    vec![Effect::Prefetch(indices)]
+                }
             }),
             Event::BeginPending
             | Event::ResolvePendingFailed
