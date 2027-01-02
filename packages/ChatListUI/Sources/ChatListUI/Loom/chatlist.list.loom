@@ -172,7 +172,8 @@ on openAuction() {
     if !openingAuction && count(bids) == 1 {
         openingAuction = true
         try {
-            await navigate.giftAuction(bids[0].id, bids[0].bidPeerId)
+            let late = await race(navigate.giftAuction(bids[0].id, bids[0].bidPeerId), time.sleep(saveReplyTimeout))
+            if late == true { ui.info(refusal("timeout")) }
         } catch err {
             if err != "cancelled" { ui.toast(l10n("Auction.Error.NotExists")) }
         }
