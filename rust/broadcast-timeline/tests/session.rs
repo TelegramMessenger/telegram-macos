@@ -159,6 +159,28 @@ fn the_speakers_of_a_late_answer_go_away_with_it() {
 }
 
 #[test]
+fn a_play_shows_only_the_channels_told_since_the_last_one() {
+    for (is_told_again, videos) in [(true, 1), (false, 0)] {
+        let mut call = Call::playing();
+        call.channel();
+        call.mode(Mode::None);
+        call.player(0, Told::Name { place: 0 });
+        if is_told_again {
+            call.player(0, Told::Channel { name: 0, min: Quality::Thumbnail, max: Quality::Thumbnail });
+            call.player(0, Told::Channels);
+        }
+        call.mode(Mode::Broadcast);
+        let sounds = call.edge(1);
+        call.player(1, Told::Speaker { name: 0, channel: 1 });
+        let orders = call.player(1, loaded(sounds[0]));
+        let asked = orders.iter().filter(
+            |order| matches!(order, Order::Player { order: Asked::Load { part, .. }, .. } if part.channel == 1),
+        );
+        assert_eq!(asked.count(), videos);
+    }
+}
+
+#[test]
 fn a_part_is_kept_before_it_is_given() {
     let mut call = Call::playing();
     let parts = call.edge(0);

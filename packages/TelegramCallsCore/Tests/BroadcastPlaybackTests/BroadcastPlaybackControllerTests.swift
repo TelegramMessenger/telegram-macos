@@ -187,7 +187,8 @@ final class BroadcastPlaybackControllerTests: XCTestCase {
 
         part = NSObject()
         weak var again = part
-        listener.loads[0].answer(ready, part)
+        listener.loads[1].answer(.resyncNeeded(responseTimestamp: 200), nil)
+        listener.loads[1].answer(ready, part)
         part = nil
         XCTAssertNotNil(again)
         session?.stop()

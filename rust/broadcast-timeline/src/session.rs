@@ -132,6 +132,7 @@ impl Session {
                     self.play = self.play.wrapping_add(1);
                     self.is_rejoining = false;
                     self.names.clear();
+                    self.channels.clear();
                     return Order::Clear;
                 }
                 Work::State => {
