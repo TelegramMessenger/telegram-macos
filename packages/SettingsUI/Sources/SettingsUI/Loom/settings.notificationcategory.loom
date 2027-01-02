@@ -80,9 +80,11 @@ func muteItems() = [
     ["title": l10n("ChatList.Mute.Until"), "id": "muteUntil", "icon": "menu_schedule_message"],
     ["title": l10n("ChatList.Mute.Forever"), "id": "muteForever", "icon": "menu_mute"]
 ]
+func storyAlertsOn(e) = e.automatic || e.storyMute == "unmuted" || (e.storyMute == "default" &&
+    (settings.storyMute == "unmuted" || (settings.storyMute == "default" && suggested(e.id))))
 func storyItems(e) = [
-    ["title": l10n("NotificationSettings.Exceptions.AlwaysOn"), "id": "storyOn", "icon": e.storyMute == "unmuted" || e.automatic || (e.storyMute == "default" && settings.storyMute == "default" && suggested(e.id)) ? "menu_check_selected" : "menu_unmuted"],
-    ["title": l10n("NotificationSettings.Exceptions.AlwaysOff"), "id": "storyOff", "icon": e.storyMute == "muted" ? "menu_check_selected" : "menu_mute"],
+    ["title": l10n("NotificationSettings.Exceptions.AlwaysOn"), "id": "storyOn", "icon": storyAlertsOn(e) ? "menu_check_selected" : "menu_unmuted"],
+    ["title": l10n("NotificationSettings.Exceptions.AlwaysOff"), "id": "storyOff", "icon": storyAlertsOn(e) ? "menu_mute" : "menu_check_selected"],
     ["title": menuHidesContent ? l10n("NotificationSettings.Exceptions.HideName") : l10n("NotificationSettings.Exceptions.ShowName"), "id": "sender", "icon": "menu_eye"]
 ]
 func messageItems(e) = [mutedNow(e) ? ["title": l10n("ChatList.Context.Unmute"), "id": "unmute", "icon": "menu_unmuted"] : ["title": l10n("ChatList.Context.Mute"), "icon": "menu_mute", "items": muteItems()], ["title": menuHidesContent ? l10n("NotificationSettings.Exceptions.HidePreview") : l10n("NotificationSettings.Exceptions.ShowPreview"), "id": "previews", "icon": "menu_eye"]]

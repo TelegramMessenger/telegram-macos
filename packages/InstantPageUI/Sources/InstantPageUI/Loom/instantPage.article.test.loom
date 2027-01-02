@@ -320,6 +320,16 @@ test "dates are formatted from raw timestamps in the app language" {
     expect(articleDate(1766000000) != formatDate(1766000000, "long", "en"))
 }
 
+test "Instant View opens channel streams and embedded players without inventing a watch URL" {
+    handle("openTile", args: [["kind": "cover", "url": "https://www.youtube.com/embed/live_stream?channel=UCnews"]])
+    expectCall("ui.publish", args: [["openExternalUrl", "https://www.youtube.com/embed/live_stream?channel=UCnews"]], count: 1)
+    handle("openTile", args: [["kind": "cover", "url": "https://www.youtube-nocookie.com/embed/abc?start=90"]])
+    expectCall("ui.publish", args: [["openExternalUrl", "https://www.youtube-nocookie.com/embed/abc?start=90"]], count: 1)
+    expect(watchUrl("https://www.youtube.com/embed/") == "https://www.youtube.com/embed/")
+    expect(watchUrl("https://www.youtube.com/embed/abc-123_X") == "https://www.youtube.com/watch?v=abc-123_X")
+    expect(watchUrl("https://www.youtube.com/embed/live_stream?channel=UCnews") == "https://www.youtube.com/embed/live_stream?channel=UCnews")
+}
+
 test "an embedded playlist keeps its list and starting index" {
     handle("openTile", args: [["kind": "cover", "url": "https://www.youtube.com/embed/videoseries?list=PLabc&index=3"]])
     expectCall("ui.publish", args: [["openExternalUrl", "https://www.youtube.com/embed/videoseries?list=PLabc&index=3"]], count: 1)
