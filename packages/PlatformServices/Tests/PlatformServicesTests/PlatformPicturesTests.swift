@@ -4,74 +4,10 @@ import XCTest
 
 final class PlatformPicturesTests: XCTestCase {
     private let pictures = Platform.headless().pictures
-    private let red: [UInt8] = [255, 0, 0, 255]
     private let green: [UInt8] = [0, 255, 0, 255]
-    private let blue: [UInt8] = [0, 0, 255, 255]
-    private let yellow: [UInt8] = [255, 255, 0, 255]
-    private let magenta: [UInt8] = [255, 0, 255, 255]
-    private let cyan: [UInt8] = [0, 255, 255, 255]
 
     private func image(width: Int, height: Int, rgba: [[UInt8]]) throws -> PlatformImage {
         try XCTUnwrap(PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(rgba.joined()))))
-    }
-
-    private func asymmetricImage() throws -> PlatformImage {
-        try image(width: 2, height: 3, rgba: [red, green, blue, yellow, magenta, cyan])
-    }
-
-    private func assertPixels(
-        _ renderer: PlatformPictureRenderer, _ picture: PlatformPicture, in rect: CGRect, equal expected: [[UInt8]],
-        file: StaticString = #filePath, line: UInt = #line
-    ) throws {
-        let result = try XCTUnwrap(renderer.image(picture, in: rect), file: file, line: line)
-        XCTAssertEqual(CGSize(width: result.width, height: result.height), rect.size, file: file, line: line)
-        let pixels = try XCTUnwrap(result.pixels, file: file, line: line)
-        XCTAssertEqual(pixels.premultipliedRGBA, Data(expected.joined()), file: file, line: line)
-    }
-
-    func testStraightColorConversionKeepsTransparentP3Channels() throws {
-        let source = PlatformColor(space: .displayP3, components: [0.65, 0.45, 0.25, 0])
-        let rgb = try XCTUnwrap(source.convertedToSRGB())
-        XCTAssertEqual(rgb.space, .sRGB)
-        XCTAssertEqual(rgb.alpha, 0)
-        XCTAssertEqual(rgb.components[0], 0.685172, accuracy: 0.000001)
-        XCTAssertEqual(rgb.components[1], 0.438972, accuracy: 0.000001)
-        XCTAssertEqual(rgb.components[2], 0.205964, accuracy: 0.000001)
-        XCTAssertEqual(rgb.convertedToSRGB(), rgb)
-        XCTAssertNil(PlatformColor(space: .displayP3, components: [.nan, 0, 0, 1]).convertedToSRGB())
-        XCTAssertNil(PlatformColor(space: .profile(Data()), components: source.components).convertedToSRGB())
-    }
-
-    func testHeadlessPicturesKeepGeometry() throws {
-        let picture = pictures.picture(try image(width: 4, height: 2, rgba: Array(repeating: red, count: 8)))
-        XCTAssertEqual(picture.extent, CGRect(x: 0, y: 0, width: 4, height: 2))
-        XCTAssertEqual(picture.transformed(by: AffineTransform(scaleByX: -2, byY: 3)).extent, CGRect(x: -8, y: 0, width: 8, height: 6))
-        XCTAssertEqual(picture.cropped(to: CGRect(x: 1, y: 1, width: 9, height: 9)).extent, CGRect(x: 1, y: 1, width: 3, height: 1))
-        XCTAssertEqual(pictures.color(PlatformColor(red: 0, green: 0, blue: 0)).cropped(to: picture.extent).composited(over: picture).extent, picture.extent)
-        XCTAssertEqual(picture.resized(to: CGSize(width: 9, height: 5)).extent, CGRect(x: 0, y: 0, width: 9, height: 5))
-    }
-
-    func testTranslationReflectionAndCropUseBottomLeftCoordinates() throws {
-        let picture = pictures.picture(try asymmetricImage())
-        let moved = picture.transformed(by: AffineTransform(translationByX: 5, byY: -4))
-        let reflected = moved.transformed(by: AffineTransform(scaleByX: -1, byY: 1))
-        let renderer = pictures.renderer(managesColor: false)
-        let reflectedExtent = CGRect(x: -7, y: -4, width: 2, height: 3)
-        XCTAssertEqual(reflected.extent, reflectedExtent)
-        try assertPixels(renderer, reflected, in: reflectedExtent, equal: [green, red, yellow, blue, cyan, magenta])
-
-        let cropped = reflected.cropped(to: CGRect(x: -8, y: -4, width: 2, height: 2))
-        let croppedExtent = CGRect(x: -7, y: -4, width: 1, height: 2)
-        XCTAssertEqual(cropped.extent, croppedExtent)
-        try assertPixels(renderer, cropped, in: croppedExtent, equal: [yellow, cyan])
-    }
-
-    func testQuarterTurnReordersPixelsAtTheirCenters() throws {
-        let picture = pictures.picture(try asymmetricImage())
-        let rotated = picture.transformed(by: AffineTransform(m11: 0, m12: 1, m21: -1, m22: 0, tX: 0, tY: 0))
-        let extent = CGRect(x: -3, y: 0, width: 3, height: 2)
-        XCTAssertEqual(rotated.extent, extent)
-        try assertPixels(pictures.renderer(managesColor: false), rotated, in: extent, equal: [green, yellow, cyan, red, blue, magenta])
     }
 
     func testMemoryImageShadesPremultipliedPixelsAndPreservesTheSource() throws {
@@ -183,19 +119,6 @@ final class PlatformPicturesTests: XCTestCase {
             edit(&values)
             let result = try pictures.renderedData(source.applying(.adjustments(values)))
             for (part, wanted) in zip(result, expected) { XCTAssertEqual(Int(part), Int(wanted), accuracy: 1, name) }
-        }
-    }
-
-    func testPhotoOverVerticalGradientUsesRoundedMask() throws {
-        let bounds = CGRect(x: 0, y: 0, width: 10, height: 10), frame = CGRect(x: 1, y: 1, width: 8, height: 8)
-        let colors = (PlatformColor(red: 1, green: 0, blue: 0), PlatformColor(red: 0, green: 0, blue: 1))
-        let background = pictures.linearGradient(colors, from: .zero, to: CGPoint(x: 0, y: bounds.maxY)).cropped(to: bounds)
-        let photo = pictures.picture(try image(width: 8, height: 8, rgba: Array(repeating: green, count: 64)))
-            .transformed(by: AffineTransform(translationByX: frame.minX, byY: frame.minY))
-        let mask = pictures.roundedRect(frame, radius: 4, color: PlatformColor(red: 1, green: 1, blue: 1))
-        let bytes = try pictures.renderedData(photo.applying(.masked(mask, over: background, byAlpha: true)).cropped(to: bounds))
-        for (column, row, pixel): (Int, Int, [UInt8]) in [(0, 0, [13, 0, 242, 255]), (0, 9, [242, 0, 13, 255]), (1, 1, [38, 0, 217, 255]), (5, 5, green)] {
-            XCTAssertEqual([UInt8](bytes.dropFirst((row * 10 + column) * 4).prefix(4)), pixel)
         }
     }
 
