@@ -52,25 +52,133 @@ pub fn lag(onsets: &[f32], rate: f64) -> Option<usize> {
 pub fn comb(onsets: &[f32], lag: usize) -> (f64, f64) {
     let middle = lag as f64;
     let (mut best, mut found) = (-1.0, (middle, 0.0));
-    let mut sums = vec![[0.0; 2]; (lag + 2).next_multiple_of(LANES)];
+    let cap = (lag + 2).next_multiple_of(LANES);
+    let mut whole_sums = vec![0.0; cap];
+    let mut half_sums = vec![0.0; cap];
+    let mut places = Vec::new();
     let mut period = middle - 1.0;
     while period <= middle + 1.0 {
         let phases = (period * 2.0).ceil() as usize;
-        for (index, sums) in sums.chunks_exact_mut(LANES).enumerate().take(phases.div_ceil(LANES * 2)) {
-            let first = (index * LANES) as f64;
-            let (whole, half) = (teeth(onsets, first, period), teeth(onsets, first + 0.5, period));
-            for lane in 0..LANES {
-                sums[lane] = [whole[lane], half[lane]];
+        let whole_count = phases.div_ceil(2);
+        let half_count = phases / 2;
+        if period > 0.0 && onsets.len() >= 2 && onsets.len() - 1 <= i32::MAX as usize && whole_count > 0 {
+            whole_sums[..whole_count].fill(0.0);
+            eval_comb(onsets, 0.0, period, &mut whole_sums[..whole_count], &mut places);
+            if half_count > 0 {
+                half_sums[..half_count].fill(0.0);
+                eval_comb(onsets, 0.5, period, &mut half_sums[..half_count], &mut places);
             }
-        }
-        for (phase, sum) in sums.as_flattened()[..phases].iter().enumerate() {
-            if *sum > best {
-                (best, found) = (*sum, (period, phase as f64 * 0.5));
+            let mut phase = 0;
+            for p in 0..half_count {
+                let sum = whole_sums[p];
+                if sum > best {
+                    (best, found) = (sum, (period, phase as f64 * 0.5));
+                }
+                phase += 1;
+                let sum = half_sums[p];
+                if sum > best {
+                    (best, found) = (sum, (period, phase as f64 * 0.5));
+                }
+                phase += 1;
+            }
+            if whole_count > half_count {
+                let sum = whole_sums[half_count];
+                if sum > best {
+                    (best, found) = (sum, (period, phase as f64 * 0.5));
+                }
+            }
+        } else {
+            let mut sums = vec![[0.0; 2]; cap];
+            for (index, sums) in sums.chunks_exact_mut(LANES).enumerate().take(phases.div_ceil(LANES * 2)) {
+                let first = (index * LANES) as f64;
+                let (whole, half) = (teeth(onsets, first, period), teeth(onsets, first + 0.5, period));
+                for lane in 0..LANES {
+                    sums[lane] = [whole[lane], half[lane]];
+                }
+            }
+            for (phase, sum) in sums.as_flattened()[..phases].iter().enumerate() {
+                if *sum > best {
+                    (best, found) = (*sum, (period, phase as f64 * 0.5));
+                }
             }
         }
         period += 0.01;
     }
     found
+}
+
+fn eval_comb(onsets: &[f32], offset: f64, period: f64, sums: &mut [f64], places: &mut Vec<f64>) {
+    let len = onsets.len();
+    let count = sums.len();
+    let end = (len - 1) as f64;
+    let exact_step = (period * 4.0).fract() == 0.0 && end + period + (count as f64) < (1u64 << 50) as f64;
+    let step_err = if exact_step { 0.0 } else { f64::EPSILON * (end + period + (count as f64)) * 2.0 };
+    if period <= step_err {
+        for (p, sum) in sums.iter_mut().enumerate() {
+            let mut place = offset + p as f64;
+            while place < end {
+                *sum += f64::from(between(onsets, place));
+                place += period;
+            }
+        }
+        return;
+    }
+    let mut base = offset;
+    let mut err = 0.0;
+    let mut step = 0usize;
+    let mut place_step = 0usize;
+    let mut places_ready = false;
+    while base - err < end {
+        let mut fast = None;
+        if base >= err && base + err < end {
+            let idx_f = base.floor();
+            if (base - err).floor() == idx_f && (base + err).floor() == idx_f {
+                let frac = base - idx_f;
+                let share = frac as f32;
+                if ((frac - err) as f32).to_bits() == share.to_bits()
+                    && ((frac + err) as f32).to_bits() == share.to_bits()
+                {
+                    let idx = idx_f as usize;
+                    let avail = (len - 1).saturating_sub(idx);
+                    let n = count.min(avail);
+                    let n_ok = n == 0 || base + (n - 1) as f64 + err < end;
+                    let tail_ok = count <= avail || base + avail as f64 - err >= end;
+                    if n_ok && tail_ok {
+                        fast = Some((idx, 1.0 - share, share, n));
+                    }
+                }
+            }
+        }
+        if let Some((idx, inv, share, n)) = fast {
+            if n > 0 {
+                let src = &onsets[idx..idx + n + 1];
+                let (low, high) = (&src[..n], &src[1..]);
+                for ((sum, &a), &b) in sums[..n].iter_mut().zip(low).zip(high) {
+                    *sum += f64::from(a * inv + b * share);
+                }
+            }
+        } else {
+            if !places_ready {
+                places.clear();
+                places.extend((0..count).map(|p| offset + p as f64));
+                places_ready = true;
+            }
+            while place_step < step {
+                for place in places.iter_mut() {
+                    *place += period;
+                }
+                place_step += 1;
+            }
+            for (sum, &place) in sums.iter_mut().zip(places.iter()) {
+                if place < end {
+                    *sum += f64::from(between(onsets, place));
+                }
+            }
+        }
+        base += period;
+        err += step_err;
+        step += 1;
+    }
 }
 
 fn teeth(onsets: &[f32], first: f64, period: f64) -> [f64; LANES] {
