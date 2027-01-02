@@ -32,10 +32,12 @@ on primary() {
         if value == "" {
             emit("titleBlocked")
             ui.shake("title")
+            ui.focus("title")
         } else if renaming == true && openedName != nil && value == trim(openedName) {
             ui.done()
         } else if utf16(value) > titleLimit {
             ui.shake("title")
+            ui.focus("title")
         } else {
             saving = true
             button = ["loading": true]

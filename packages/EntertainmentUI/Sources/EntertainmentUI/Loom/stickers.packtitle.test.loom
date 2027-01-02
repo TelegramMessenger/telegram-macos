@@ -91,3 +91,14 @@ test "a set name saved after the limit still closes the window" {
     advance(20000)
     expectCall("ui.done", args: ["Loom"], count: 1)
 }
+
+test "a refused set title moves the keyboard back to the title" {
+    handle("primary")
+    expectCall("ui.shake", args: ["title"], count: 1)
+    expectCall("ui.focus", args: ["title"], count: 1)
+    set(name: padEnd("", 65, "a"))
+    handle("primary")
+    expectCall("ui.shake", args: ["title"], count: 2)
+    expectCall("ui.focus", args: ["title"], count: 2)
+    expectCall("ui.request", count: 0)
+}
