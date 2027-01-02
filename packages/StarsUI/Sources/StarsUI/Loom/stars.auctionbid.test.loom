@@ -5,6 +5,13 @@ test "the auction gift respects sticker playback" {
     expect(auctionGift([:]) == "auctionBidGift")
 }
 
+test "a long caption of a number takes a second line and the three tiles grow together" {
+    scenario("longStat")
+    expect(element("bidControls").frame.height == 181)
+    expect(element("stat.time").frame.height == 66)
+    expect(element("stat.stars").frame.height == 66 && element("stat.gift").frame.height == 66)
+}
+
 test "an empty auction uses the original limit" {
     set(data: ["round": 1, "rounds": 4, "dropSize": 3, "minimum": 500, "myBid": 0, "accountPeer": "7",
                "top": [],

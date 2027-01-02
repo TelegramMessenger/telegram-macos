@@ -1,5 +1,6 @@
 {
   "scenarios": {
+    "longStat": {"libraries": {"gifts.bidding": {"value": {"ready": true, "finished": false, "round": 1, "dropSize": 3, "balance": 4000, "minimum": 700, "myMinimum": 700, "myBid": 0, "top": []}}}, "strings": {"Star.Auction.ActiveList.UntilNextDrop": "jusqu'au prochain tour"}},
     "silent": {
       "libraries": {
         "gifts.bidding": {
