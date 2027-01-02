@@ -512,6 +512,27 @@ fn a_waiting_request_is_withdrawn_without_replacing_the_helper() {
 }
 
 #[test]
+fn cancel_if_waiting_does_not_replay_a_discarded_decode_after_helper_loss() {
+    let mut harness = Harness::filled(1, 2, 4);
+    harness.session.scheduler().cancel(2, true, harness.now);
+    harness.collect();
+    assert!(!harness.results.contains_key(&2));
+    harness.disconnect(1, &[]);
+    harness.ready();
+    assert_eq!(harness.sent_payloads(), [1, 2, 3, 3, 4]);
+    assert_eq!(harness.errors([1, 2]), [Some(ServiceError::ConnectionLost); 2]);
+    harness.reply(4, &[3]);
+    harness.reply(5, &[4]);
+    assert!(harness.all_succeeded([3, 4]) && harness.is_released());
+
+    let mut live = Harness::filled(1, 1, 2);
+    live.session.scheduler().cancel(2, true, live.now);
+    live.reply(1, &[1]);
+    live.reply(2, &[2]);
+    assert!(live.all_succeeded([1, 2]) && live.is_released());
+}
+
+#[test]
 fn a_lost_helper_returns_its_waiting_requests_to_the_next_one_once() {
     let mut harness = Harness::filled(2, 2, 5);
     harness.disconnect(1, &[]);
