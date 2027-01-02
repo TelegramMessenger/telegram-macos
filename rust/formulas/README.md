@@ -104,6 +104,10 @@ A Latin or Greek letter with one combining mark that has no composed form in the
 
 Swift dropped `%` and drew the rest of the line, so `x = 1 % note` showed the letters of the note. As in TeX, the crate skips a `%` and the rest of its line. Two cases differ from TeX, so that users do not lose text: a `%` directly after a digit, as in `50% of x`, and a `%` in `\text` are read as before. `compare.py` makes the same change in the old Swift. This changes 42 of the 42,595 entries in `tests/layout.hashes` and 51 of the 30,753 entries in `tests/reading.hashes`, all with a `%`.
 
+## A sign at the start
+
+Swift spaced the first minus of a matrix cell like a subtraction, so `\begin{pmatrix}-1&0\\0&-1\end{pmatrix}` showed `− 1`, and so did `\dfrac{-1}{2}`. As in TeX, a space or a style in front of a sign does not count as a part of the formula, so this minus stands at its number. `compare.py` makes the same change in the old Swift. This changes 15 of the 42,667 entries in `tests/layout.hashes`, all with a sign at the start of a cell or behind a style.
+
 ## Tests
 
 `cargo test --release` compares 30,000 formulas with the trees and 42,000 with the layouts of Swift recorded in `tests`.

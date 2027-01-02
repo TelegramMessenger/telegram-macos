@@ -530,6 +530,10 @@ def build_swift(out, revision):
                             "previous.type == .number, previous.scaledSize == atom.scaledSize, previous.subScript")
             text = replaced(text, "createLineForMathList(degree, font: font, style: .script)", "createLineForMathList(degree, font: font.scaled(for: .scriptOfScript), style: .scriptOfScript)")
             text = replaced(text, "var limits: Bool = false", "var limits: Bool = false\n    var explicitLimits = false")
+            text = replaced(text, "var count = 0\n", "var before: MTMathAtomType?\n        var count = 0\n")
+            text = replaced(text, "atom.type.isUnary(after: previous?.type)", "atom.type.isUnary(after: before)")
+            text = replaced(text, "            if count != index {",
+                            "            if atom.type != .space, atom.type != .style { before = atom.type }\n            if count != index {")
             text = replaced(text, "limits && (base != nil || style == .display || style == .text)",
                             "limits && (explicitLimits || style == .display)")
             text = replaced(text, "self.limits = true\n        if spacing", "self.limits = true\n        self.explicitLimits = true\n        if spacing")
@@ -705,6 +709,10 @@ def build_swift(out, revision):
                             '            if env == "gathered" { table.cellStyle = .display }')
         if path.endswith("/MTTypesetter.swift"):
             text = "#if canImport(CoreGraphics)\nimport CoreGraphics\n#endif\nimport Foundation\n" + text
+            text = replaced(text, "var prevNode:MTMathAtom! = nil\n", "var prevNode:MTMathAtom! = nil\n        var before: MTMathAtomType?\n")
+            text = replaced(text, "atom.type.isUnary(after: prevNode?.type ?? prefix)", "atom.type.isUnary(after: before)")
+            text = replaced(text, "            if atom.type == .ordinary {\n                // This is Rule 14",
+                            "            if atom.type != .space, atom.type != .style { before = atom.type }\n            if atom.type == .ordinary {\n                // This is Rule 14")
             text = replaced(text, "func constructGlyph(_ glyph: UInt16, withHeight requestedHeight: CGFloat)",
                             "func constructGlyph(_ glyph: UInt16, withHeight requestedHeight: CGFloat, horizontal: Bool = false)")
             text = replaced(text, "let target = min(requestedHeight, font.fontSize * Self.maximumConstructedGlyphHeightInEms)",
