@@ -150,6 +150,26 @@ test "a new collection from the menu of a gift asks for the name again and keeps
     expectCall("gifts.createCollection", args: ["Rare", "card"], count: 1)
 }
 
+test "a collection renamed during the delete question needs a fresh confirmation" {
+    set(data: [...data, "ownProfile": true, "collections": [["id": 7, "title": "Travel"]]])
+    handle("collectionMenu", args: ["collection", 7])
+    handle("collectionMenuPicked", args: ["delete"])
+    set(data: [...data, "collections": [["id": 7, "title": "Family"]]])
+    handle("deleteCollectionConfirmed")
+    expectCall("gifts.deleteCollection", count: 0)
+    handle("collectionMenuPicked", args: ["delete"])
+    set(data: [...data, "collections": []])
+    handle("deleteCollectionConfirmed")
+    expectCall("gifts.deleteCollection", count: 0)
+    set(data: [...data, "collections": [["id": 7, "title": "Family"]]])
+    handle("collectionMenu", args: ["collection", 7])
+    handle("collectionMenuPicked", args: ["delete"])
+    set(data: [...data, "collections": [["id": 8, "title": "Travel"], ["id": 7, "title": "Family"]]])
+    handle("deleteCollectionConfirmed")
+    handle("deleteCollectionConfirmed")
+    expectCall("gifts.deleteCollection", args: [7], count: 1)
+}
+
 test "a collection is not renamed to only spaces" {
     scenario("blankName")
     set(menuCollectionId: 7, data: [...data, "collections": [["id": 7, "title": "Favourites"]]])
