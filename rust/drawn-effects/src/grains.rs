@@ -16,6 +16,8 @@ pub struct Grains {
     pub image: Image,
 }
 
+const CHUNK: usize = 32;
+
 struct Grain {
     x: f32,
     y: f32,
@@ -57,25 +59,32 @@ impl Grain {
             let y = (self.y - row as f32 - 0.5) / self.radius;
             let high = (y + 1.0) / 2.0;
             let line = (row - start[1]) as usize * width;
-            for column in columns.clone() {
-                let x = (column as f32 + 0.5 - self.x) / self.radius;
-                let distance = x * x + y * y;
-                if distance >= 1.0 {
-                    continue;
+            let mut column = columns.start;
+            while column < columns.end {
+                let count = ((columns.end - column) as usize).min(CHUNK);
+                let mut alphas = [0.0f32; CHUNK];
+                for (step, slot) in alphas[..count].iter_mut().enumerate() {
+                    let x = (((column + step as i64) as i32) as f32 + 0.5 - self.x) / self.radius;
+                    let distance = x * x + y * y;
+                    let right = (x + 1.0) / 2.0;
+                    let fade = if right + high <= 1.0 {
+                        near_left + (near_right - near_left) * right + (far_left - near_left) * high
+                    } else {
+                        far_right + (far_left - far_right) * (1.0 - right) + (near_right - far_right) * (1.0 - high)
+                    };
+                    let alpha = fade * (1.0 - smoothstep(0.4, 1.0, distance.sqrt()));
+                    *slot = if distance >= 1.0 { 0.0 } else { alpha };
                 }
-                let right = (x + 1.0) / 2.0;
-                let fade = if right + high <= 1.0 {
-                    near_left + (near_right - near_left) * right + (far_left - near_left) * high
-                } else {
-                    far_right + (far_left - far_right) * (1.0 - right) + (near_right - far_right) * (1.0 - high)
-                };
-                let alpha = fade * (1.0 - smoothstep(0.4, 1.0, distance.sqrt()));
-                if alpha > 0.0 {
-                    let pixel = &mut pixels[line + (column - start[0]) as usize];
-                    let over = |level: f32, under: u8| byte(level * alpha * 255.0 + f32::from(under) * (1.0 - alpha));
-                    let gray = over(self.gray, pixel[0]);
-                    *pixel = [gray, gray, gray, over(1.0, pixel[3])];
+                let first = line + (column - start[0]) as usize;
+                for (pixel, &alpha) in pixels[first..first + count].iter_mut().zip(&alphas) {
+                    if alpha > 0.0 {
+                        let over =
+                            |level: f32, under: u8| byte(level * alpha * 255.0 + f32::from(under) * (1.0 - alpha));
+                        let gray = over(self.gray, pixel[0]);
+                        *pixel = [gray, gray, gray, over(1.0, pixel[3])];
+                    }
                 }
+                column += count as i64;
             }
         }
     }
