@@ -19,7 +19,11 @@ final class RemoteAnimationsTests: XCTestCase {
         {"version": 1, "channelId": 7, "username": "test", "entries": [{"name": "Duck", "remote": true, "messageId": 3, "size": 5,
         "sha256": "\(digest)"}]}
         """
-        return RemoteAnimations(catalog: try XCTUnwrap(RemoteAnimationManifest.readCatalog(from: Data(json.utf8))), cachesDirectory: caches.path)
+        let catalog = try XCTUnwrap(RemoteAnimationManifest.readCatalog(from: Data(json.utf8)))
+        XCTAssertEqual(catalog.username, "test")
+        XCTAssertNotNil(catalog.channelPeerId)
+        XCTAssertEqual(catalog.entries, ["Duck.tgs": RemoteAnimationManifest.Entry(name: "Duck", ext: "tgs", sha256: digest, size: 5, remote: true, messageId: 3)])
+        return RemoteAnimations(catalog: catalog, cachesDirectory: caches.path)
     }
 
     private func store(_ text: String) throws {
@@ -29,10 +33,31 @@ final class RemoteAnimationsTests: XCTestCase {
     }
 
     func testThePackageFindsItsManifest() throws {
-        XCTAssertFalse(try JSONDecoder().decode(RemoteAnimationManifest.self, from: XCTUnwrap(RemoteAnimationManifest.bundledData)).downloads.isEmpty)
         let catalog = try XCTUnwrap(RemoteAnimationManifest.bundledCatalog)
+        XCTAssertFalse(catalog.entries.isEmpty)
         XCTAssertNotNil(catalog.channelPeerId)
         XCTAssertTrue(RemoteAnimations(catalog: catalog, cachesDirectory: caches.path).isEnabled)
+    }
+
+    func testTheNativeDownloadQueueThroughTheHostAdapter() throws {
+        let animations = try remote()
+        XCTAssertNotNil(animations.downloadCommand([2, 0], names: ["a", "b", "a"]))
+        XCTAssertNotNil(animations.downloadCommand([2, 1], names: ["b"]))
+        var pending = try XCTUnwrap(animations.downloadCommand([3]))
+        XCTAssertEqual(pending.count(), 2)
+        XCTAssertEqual(pending.string(), "b")
+        XCTAssertEqual(pending.string(), "a")
+        XCTAssertNotNil(animations.downloadCommand([4], names: ["b"]))
+        var waiting = try XCTUnwrap(animations.downloadCommand([5, 0] + [UInt8](repeating: 0, count: 16)))
+        XCTAssertEqual(waiting.u8(), 2)
+        pending = try XCTUnwrap(animations.downloadCommand([3]))
+        XCTAssertEqual(pending.count(), 1)
+        XCTAssertEqual(pending.string(), "a")
+        var started = try XCTUnwrap(animations.downloadCommand([5, 1] + [UInt8](repeating: 0, count: 16)))
+        XCTAssertEqual(started.u8(), 3)
+        XCTAssertEqual(started.string(), "a")
+        pending = try XCTUnwrap(animations.downloadCommand([3]))
+        XCTAssertEqual(pending.count(), 0)
     }
 
     func testAnAnimationInTheCacheIsDelivered() throws {

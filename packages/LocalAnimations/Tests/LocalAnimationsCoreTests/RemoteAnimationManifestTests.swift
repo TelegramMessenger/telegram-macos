@@ -15,7 +15,6 @@ final class RemoteAnimationManifestTests: XCTestCase {
         let manifest = try JSONDecoder().decode(RemoteAnimationManifest.self, from: bytes)
         XCTAssertEqual(manifest.formatted, bytes)
         XCTAssertEqual(Set(manifest.entries.map { $0.fileName }).count, manifest.entries.count)
-        XCTAssertFalse(manifest.downloads.isEmpty)
     }
 
     func testAnOmittedExtensionMeansTgs() throws {
@@ -36,33 +35,5 @@ final class RemoteAnimationManifestTests: XCTestCase {
     func testFormattingEscapesNames() throws {
         let manifest = try self.manifest(["name": "a \"b\" \\ ж 😀\n"])
         XCTAssertEqual(try JSONDecoder().decode(RemoteAnimationManifest.self, from: manifest.formatted), manifest)
-    }
-
-    func testOnlyValidRemoteEntriesAreDownloaded() throws {
-        XCTAssertEqual(try self.manifest(["size": RemoteAnimationManifest.maximumSize]).downloads.count, 1)
-        let invalid: [[String: Any]] = [
-            ["remote": false], ["messageId": 0], ["size": 0], ["size": RemoteAnimationManifest.maximumSize + 1],
-            ["sha256": String(repeating: "a", count: 63)], ["sha256": String(repeating: "A", count: 64)],
-            ["ext": ""], ["ext": "../x"], ["ext": "toolongext"],
-        ]
-        for change in invalid {
-            XCTAssertTrue(try self.manifest(change).downloads.isEmpty, "\(change)")
-        }
-    }
-
-    func testLastValidEntryWinsForTheSameFile() throws {
-        var manifest = try self.manifest()
-        manifest.entries += try self.manifest(["messageId": 8]).entries
-        manifest.entries += try self.manifest(["messageId": 9, "remote": false]).entries
-        XCTAssertEqual(manifest.downloads["duck.tgs"]?.messageId, 8)
-    }
-
-    func testNothingIsDownloadedWithoutAChannel() throws {
-        var manifest = try self.manifest()
-        manifest.channelId = 0
-        XCTAssertTrue(manifest.downloads.isEmpty)
-        manifest.channelId = 1
-        manifest.username = ""
-        XCTAssertTrue(manifest.downloads.isEmpty)
     }
 }

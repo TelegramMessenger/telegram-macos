@@ -77,16 +77,4 @@ public struct RemoteAnimationManifest: Codable, Equatable {
     }
 
     public static let maximumSize: Int64 = 2 * 1024 * 1024
-    public var hasChannel: Bool { channelId != 0 && !username.isEmpty }
-
-    public var downloads: [String: Entry] {
-        guard hasChannel else { return [:] }
-        var result: [String: Entry] = [:]
-        for entry in entries where entry.remote && entry.messageId > 0 && entry.size > 0 && entry.size <= Self.maximumSize
-            && entry.sha256.count == 64 && entry.sha256.allSatisfy({ "0123456789abcdef".contains($0) })
-            && !entry.ext.isEmpty && entry.ext.count <= 8 && entry.ext.allSatisfy({ "abcdefghijklmnopqrstuvwxyz0123456789".contains($0) }) {
-            result[entry.fileName] = entry
-        }
-        return result
-    }
 }

@@ -3,6 +3,8 @@
 use std::collections::{HashMap, hash_map::Entry};
 use telegram_characters::canonical;
 use telegram_screen_updates::json::Document;
+mod queue;
+pub use queue::{DownloadQueue, Next};
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Download {
