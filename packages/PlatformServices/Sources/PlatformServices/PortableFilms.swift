@@ -19,7 +19,9 @@ public final class PortableFilms {
     public func makeMediaPlayer() -> PlatformMediaPlayer { PortableMediaPlayer(surface: makeSurface(), decoder: decoder, pictures: pictures) }
 
     public func makeLoopingVideoPlayer(url: URL, range: PlatformMediaRange?) -> PlatformLoopingVideoPlayer {
-        PortableLoopingVideoPlayer(url: url, range: range, player: makeMediaPlayer())
+        let player = PortableMediaPlayer(surface: makeSurface(), decoder: decoder, pictures: pictures)
+        player.loop(url, range)
+        return player
     }
 
     public func makeVideoEditSession(url: URL) -> PlatformVideoEditSession? {

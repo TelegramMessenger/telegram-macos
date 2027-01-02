@@ -76,7 +76,7 @@ final class PortableSoundClockTests: XCTestCase {
         XCTAssertEqual(clock.seconds, 3)
         XCTAssertFalse(sound.hasRoom)
         for _ in 0 ..< 50 {
-            _ = output.render(frames: 480)
+            XCTAssertEqual(output.render(frames: 480), [UInt8](repeating: 1, count: 960))
             XCTAssertEqual(output.filled, 960)
             time.value += 0.01
         }

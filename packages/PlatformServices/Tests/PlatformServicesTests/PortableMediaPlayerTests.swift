@@ -180,19 +180,6 @@ final class PortableMediaPlayerTests: XCTestCase {
         XCTAssertEqual(bench.ends, 0)
     }
 
-    func testOnlyTheNewestOfManySeeksReachesTheFilm() {
-        let bench = Bench()
-        bench.load()
-        bench.start()
-        bench.player.pause()
-        var answers: [Int: Bool] = [:]
-        for index in 1 ... 9 { bench.player.seek(to: Double(index), tolerance: 0) { answers[index] = $0 } }
-        XCTAssertEqual(bench.player.currentTime, 9)
-        bench.wait { answers[9] != nil }
-        XCTAssertEqual(answers, [1: false, 2: false, 3: false, 4: false, 5: false, 6: false, 7: false, 8: false, 9: true])
-        XCTAssertEqual(bench.levels, [level(0), level(1), level(9)])
-    }
-
     func testAnotherFilmTakesThePlaceOfTheFirst() {
         let bench = Bench()
         bench.load("first")
@@ -508,15 +495,17 @@ final class PortableMediaPlayerTests: XCTestCase {
     func testALoopPlaysItsRangeAgainAndAgainWithoutSound() {
         let audio = HeadlessAudio(), loud = Bench(audio: audio), bench = Bench(), url = FixtureMovies.url("film")
         loud.movies.movies["film"] = FixtureMovies.Movie(frames: 10, step: (1, 1), sounds: [(48000, 1, 10, { _, _ in 0.5 })])
-        let silent = PortableLoopingVideoPlayer(url: url, range: nil, player: loud.player)
+        let silent = loud.player
+        silent.loop(url, nil)
         silent.play()
         loud.wait { audio.outputs.last != nil }
         XCTAssertEqual(audio.outputs.last?.gain, 0)
         silent.invalidate()
         bench.movies.movies["film"] = FixtureMovies.Movie(frames: 10, step: (1, 1))
-        var loop: PortableLoopingVideoPlayer? = PortableLoopingVideoPlayer(url: url, range: PlatformMediaRange(start: 2, duration: 1.5), player: bench.player)
-        XCTAssertTrue(loop?.videoLayer === bench.screen)
-        loop?.play()
+        let loop = bench.player
+        loop.loop(url, PlatformMediaRange(start: 2, duration: 1.5))
+        XCTAssertTrue(loop.videoLayer === bench.screen)
+        loop.play()
         XCTAssertFalse(bench.isRunning)
         for round in 1 ... 4 {
             bench.wait { bench.isRunning }
@@ -526,36 +515,18 @@ final class PortableMediaPlayerTests: XCTestCase {
             bench.clock.run(0.5)
             XCTAssertEqual(bench.ends, round)
         }
-        loop?.pause()
+        loop.pause()
         bench.clock.run(5)
         bench.drain()
         XCTAssertFalse(bench.isRunning)
-        loop?.play()
+        loop.play()
         bench.wait { bench.isRunning }
-        loop?.invalidate()
+        loop.invalidate()
         bench.wait { bench.isClosed }
-        loop?.play()
+        loop.play()
         XCTAssertFalse(bench.player.isLoaded || bench.player.isPlaying)
-        loop = nil
         bench.clock.run(5)
         XCTAssertTrue(bench.clock.timers.isEmpty)
-    }
-
-    func testALoopWithoutARangePlaysTheWholeFilm() {
-        for range in [nil, PlatformMediaRange(start: 3, duration: 0), PlatformMediaRange(start: 0, duration: .infinity)] {
-            let bench = Bench()
-            bench.movies.movies["film"] = FixtureMovies.Movie(frames: 2, step: (1, 1))
-            let loop = PortableLoopingVideoPlayer(url: FixtureMovies.url("film"), range: range, player: bench.player)
-            loop.play()
-            for round in 1 ... 3 {
-                bench.wait { bench.isRunning }
-                XCTAssertEqual(bench.player.currentTime, 0, accuracy: 1e-6)
-                bench.clock.run(1)
-                XCTAssertEqual(bench.player.currentTime, 1, accuracy: 1e-6)
-                bench.clock.run(1)
-                bench.wait { bench.ends == round }
-            }
-        }
     }
 
     func testBothPlayersFollowTheSameRules() {

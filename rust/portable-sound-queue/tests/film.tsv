@@ -1,0 +1,763 @@
+scene opening
+play	0.0	T0.0	w	1	0.0
+pause	0.0	T0.0	p	0	0.0
+load	0.0	V1.0		0	0.0
+play	0.0	T0.0	w	1	0.0
+seek 3.0 1	0.0			1	3.0
+ready 10.0	0.0	S M3.0		1	3.0
+sought 1	3.0	P D1+ T3.0	r	1	3.0
+pause	4.0	S T4.0	p	0	4.0
+clear	4.0			0	0.0
+play	0.0	T0.0	w	1	0.0
+scene play to the end
+load	0.0	V1.0		0	0.0
+ready 10.0	0.0			0	0.0
+play	0.0	P T0.0	r	1	0.0
+ended	10.0	S T10.0 E	p	0	10.0
+play	10.0			0	10.0
+seek 10.0 1	10.0	S M10.0		0	10.0
+play	10.0	T10.0	w	1	10.0
+sought 1	10.0	P D1+ T10.0	r	1	10.0
+ended	10.0	S T10.0 E	p	0	10.0
+seek 0.0 2	10.0	S M0.0		0	0.0
+play	10.0	T0.0	w	1	0.0
+sought 1	0.0	P D2+ T0.0	r	1	0.0
+ended	0.0	S T10.0 E	p	0	10.0
+clear	0.0			0	0.0
+play	0.0	T0.0	w	1	0.0
+scene seek during a seek
+load	0.0	V1.0		0	0.0
+ready 10.0	0.0			0	0.0
+play	0.0	P T0.0	r	1	0.0
+seek 1.0 1	0.0	S M1.0	w	1	1.0
+seek 2.0 2	0.0			1	2.0
+seek 3.0 3	0.0		D2-	1	3.0
+sought 1	1.0	S M3.0 D1-		1	3.0
+sought 1	3.0	P D3+ T3.0	r	1	3.0
+pause	3.0	S T3.0	p	0	3.0
+seek 4.0 4	3.0	S M4.0		0	4.0
+ended	3.0			0	4.0
+seek 5.0 5	3.0			0	5.0
+sought 0	3.0	S M5.0 D4-		0	5.0
+sought 0	3.0	D5- T3.0		0	3.0
+clear	3.0			0	0.0
+play	0.0	T0.0	w	1	0.0
+scene seek past the end
+load	0.0	V1.0		0	0.0
+ready 10.0	0.0			0	0.0
+seek 99.0 1	0.0	S M10.0		0	10.0
+sought 1	10.0	D1+ T10.0		0	10.0
+play	10.0			0	10.0
+seek -4.0 2	10.0	S M0.0		0	0.0
+sought 1	0.0	D2+ T0.0		0	0.0
+play	0.0	P T0.0	r	1	0.0
+seek nan 3	0.0		D3-	1	0.0
+seek inf 4	0.0		D4-	1	0.0
+clear	0.0	S T0.0	p	0	0.0
+play	0.0	T0.0	w	1	0.0
+scene a range
+load	0.0	V1.0		0	0.0
+ready 10.0	0.0			0	0.0
+end 2.5	0.0			0	0.0
+play	0.0	P W2.5 T0.0	r	1	0.0
+due	2.0	W0.5		1	2.0
+due	2.4985	S T2.5 E	p	0	2.5
+end inf	2.4985			0	2.4985
+play	2.4985	P T2.4985	r	1	2.4985
+end -3.0	2.4985	W0.0		1	2.4985
+due	2.4985	S T0.0 E	p	0	0.0
+end 40.0	2.4985			0	2.4985
+end inf	2.4985			0	2.4985
+clear	2.4985			0	0.0
+play	0.0	T0.0	w	1	0.0
+scene a loop of a range
+loop 2.0 3.5	0.0	V0.0		0	2.0
+play	0.0	T2.0	w	1	2.0
+ready 10.0	0.0	S M2.0		1	2.0
+sought 1	2.0	P W1.5 T2.0	r	1	2.0
+due	3.5	S T3.5 E S M2.0 T2.0	p w	1	2.0
+sought 1	2.0	P W1.5 T2.0	r	1	2.0
+due	3.5	S T3.5 E S M2.0 T2.0	p w	1	2.0
+pause	3.5	S T2.0	p	0	2.0
+sought 1	2.0	T2.0		0	2.0
+play	2.0	P W1.5 T2.0	r	1	2.0
+clear	2.0	S C T2.0	p	0	0.0
+play	0.0			0	0.0
+clear	0.0			0	0.0
+load	0.0	V0.0		0	0.0
+ready 4.0	0.0			0	0.0
+play	0.0	P T0.0	r	1	0.0
+ended	4.0	S T4.0 E	p	0	4.0
+clear	4.0			0	0.0
+play	0.0	T0.0	w	1	0.0
+scene a loop of the whole film
+loop 0.0 inf	0.0	V0.0		0	0.0
+ready 2.0	0.0			0	0.0
+play	0.0	P T0.0	r	1	0.0
+ended	2.0	S T2.0 E S M0.0 T0.0	p w	1	0.0
+sought 1	0.0	P T0.0	r	1	0.0
+ended	2.0	S T2.0 E S M0.0 T0.0	p w	1	0.0
+failed	2.0	S T2.0	p	0	2.0
+play	2.0			0	2.0
+clear	2.0			0	0.0
+play	0.0			0	0.0
+scene sound
+volume 0.5	0.0			0	0.0
+load	0.0	V0.5		0	0.0
+ready 10.0	0.0			0	0.0
+play	0.0	P T0.0	r	1	0.0
+muted 1	0.0	V0.0		1	0.0
+muted 0	0.0	V0.5		1	0.0
+mix 0.5	0.0	V0.25		1	0.0
+volume nan	0.0	V0.0		1	0.0
+volume 3.0	0.0	V1.0		1	0.0
+mix -1.0	0.0	V0.0		1	0.0
+mix 0	0.0	V0.0		1	0.0
+mix 1	0.0	V1.0		1	0.0
+load	0.0	V1.0	w	1	0.0
+clear	0.0	S T0.0	p	0	0.0
+play	0.0	T0.0	w	1	0.0
+scene closing during a seek
+load	0.0	V1.0		0	0.0
+ready 10.0	0.0			0	0.0
+play	0.0	P T0.0	r	1	0.0
+seek 1.0 1	0.0	S M1.0	w	1	1.0
+seek 2.0 2	0.0			1	2.0
+clear	0.0	S T2.0	p D1- D2-	0	0.0
+seek 3.0 3	0.0		D3-	0	0.0
+end 2.0	0.0			0	0.0
+mix 0.5	0.0			0	0.0
+load	0.0	V1.0		0	0.0
+ready 5.0	0.0			0	0.0
+clear	0.0			0	0.0
+play	0.0	T0.0	w	1	0.0
+scene a failure
+load	0.0	V1.0		0	0.0
+ready 10.0	0.0			0	0.0
+play	0.0	P T0.0	r	1	0.0
+seek 1.0 1	0.0	S M1.0	w	1	1.0
+seek 2.0 2	0.0			1	2.0
+failed	0.0	S T0.0 D1- D2-	p	0	0.0
+play	0.0			0	0.0
+seek 3.0 3	0.0		D3-	0	0.0
+load	0.0	V1.0		0	0.0
+failed	0.0			0	0.0
+clear	0.0			0	0.0
+play	0.0	T0.0	w	1	0.0
+scene nine seeks at rest
+load	0.0	V1.0		0	0.0
+ready 10.0	0.0			0	0.0
+play	0.0	P T0.0	r	1	0.0
+pause	0.0	S T0.0	p	0	0.0
+seek 1.0 1	0.0	S M1.0		0	1.0
+seek 2.0 2	0.0			0	2.0
+seek 3.0 3	0.0		D2-	0	3.0
+seek 4.0 4	0.0		D3-	0	4.0
+seek 5.0 5	0.0		D4-	0	5.0
+seek 6.0 6	0.0		D5-	0	6.0
+seek 7.0 7	0.0		D6-	0	7.0
+seek 8.0 8	0.0		D7-	0	8.0
+seek 9.0 9	0.0		D8-	0	9.0
+sought 1	1.0	S M9.0 D1-		0	9.0
+sought 1	9.0	D9+ T9.0		0	9.0
+clear	9.0			0	0.0
+play	0.0	T0.0	w	1	0.0
+scene an end that comes during a seek
+load	0.0	V1.0		0	0.0
+ready 10.0	0.0			0	0.0
+play	0.0	P T0.0	r	1	0.0
+seek 2.0 1	10.0	S M2.0	w	1	2.0
+ended	10.0			1	2.0
+sought 1	2.0	P D1+ T2.0	r	1	2.0
+clear	2.0	S T2.0	p	0	0.0
+play	0.0	T0.0	w	1	0.0
+scene a loop of a range without length
+loop 3.0 3.0	0.0	V0.0		0	0.0
+play	0.0	T0.0	w	1	0.0
+ready 2.0	0.0	P	r	1	0.0
+ended	2.0	S T2.0 E S M0.0 T0.0	p w	1	0.0
+sought 1	0.0	P T0.0	r	1	0.0
+ended	2.0	S T2.0 E S M0.0 T0.0	p w	1	0.0
+sought 1	0.0	P T0.0	r	1	0.0
+clear	0.0	S T0.0	p	0	0.0
+play	0.0			0	0.0
+scene a loop of a range without an end
+loop 0.0 inf	0.0	V0.0		0	0.0
+play	0.0	T0.0	w	1	0.0
+ready 2.0	0.0	P	r	1	0.0
+ended	2.0	S T2.0 E S M0.0 T0.0	p w	1	0.0
+sought 1	0.0	P T0.0	r	1	0.0
+ended	2.0	S T2.0 E S M0.0 T0.0	p w	1	0.0
+sought 1	0.0	P T0.0	r	1	0.0
+clear	0.0	S T0.0	p	0	0.0
+play	0.0			0	0.0
+scene random 335
+play	0.0	T0.0	w	1	0.0
+play	0.0			1	0.0
+pause	0.0	T0.0	p	0	0.0
+play	0.0	T0.0	w	1	0.0
+play	0.0			1	0.0
+end 9.31	0.0			1	0.0
+pause	0.0	T0.0	p	0	0.0
+loop 1.0 2.0	0.0	V0.0		0	1.0
+play	0.0	T1.0	w	1	1.0
+ready 2.5	0.0	S M1.0		1	1.0
+sought 1	1.0	P W1.0 T1.0	r	1	1.0
+due	3.9	S T2.0 E S M1.0 T1.0	p w	1	1.0
+clear	3.9	S T1.0	p	0	0.0
+loop 1.0 4.0	0.0	V0.0		0	1.0
+play	0.0	T1.0	w	1	1.0
+ready 7.25	0.0	S M1.0		1	1.0
+sought 1	1.0	P W3.0 T1.0	r	1	1.0
+due	2.5	W1.5		1	2.5
+due	2.6	W1.4		1	2.6
+due	6.5	S T4.0 E S M1.0 T1.0	p w	1	1.0
+sought 1	1.0	P W3.0 T1.0	r	1	1.0
+due	2.8	W1.2000000000000002		1	2.8
+due	6.1	S T4.0 E S M1.0 T1.0	p w	1	1.0
+sought 0	6.1	P W0.0 T6.1	r	1	6.1
+due	9.1	S T4.0 E S M1.0 T1.0	p w	1	1.0
+sought 1	1.0	P W3.0 T1.0	r	1	1.0
+pause	1.0	S C T1.0	p	0	1.0
+play	1.0	P W3.0 T1.0	r	1	1.0
+due	3.1799999999999997	W0.8200000000000003		1	3.1799999999999997
+due	5.68	S T4.0 E S M1.0 T1.0	p w	1	1.0
+ready 2.5	5.68			1	1.0
+sought 1	1.0	P T1.0	r	1	1.0
+play	2.32			1	2.32
+clear	2.9899999999999998	S T2.5	p	0	0.0
+play	0.0			0	0.0
+scene random 105
+play	0.0	T0.0	w	1	0.0
+end inf	0.0			1	0.0
+play	0.0			1	0.0
+seek 10.61 1	0.0		D1-	1	0.0
+pause	0.0	T0.0	p	0	0.0
+loop 0.0 1.0	0.0	V0.0		0	0.0
+pause	0.0			0	0.0
+play	0.0	T0.0	w	1	0.0
+play	0.0			1	0.0
+play	0.0			1	0.0
+play	0.0			1	0.0
+play	0.0			1	0.0
+ready 2.5	0.0	P W1.0	r	1	0.0
+due	1.18	S T1.0 E S M0.0 T0.0	p w	1	0.0
+sought 1	0.0	P W1.0 T0.0	r	1	0.0
+due	1.0	S T1.0 E S M0.0 T0.0	p w	1	0.0
+sought 1	0.0	P W1.0 T0.0	r	1	0.0
+ready 2.5	0.0	P C W1.0		1	0.0
+due	0.97	W0.030000000000000027		1	0.97
+due	0.97	W0.030000000000000027		1	0.97
+due	4.109999999999999	S T1.0 E S M0.0 T0.0	p w	1	0.0
+sought 0	4.109999999999999	P W0.0 T2.5	r	1	2.5
+due	4.409999999999999	S T1.0 E S M0.0 T0.0	p w	1	0.0
+sought 1	0.0	P W1.0 T0.0	r	1	0.0
+ready 7.25	2.6799999999999997	P C W0.0		1	2.6799999999999997
+due	3.1199999999999997	S T1.0 E S M0.0 T0.0	p w	1	0.0
+sought 1	0.0	P W1.0 T0.0	r	1	0.0
+due	3.8	S T1.0 E S M0.0 T0.0	p w	1	0.0
+sought 1	0.0	P W1.0 T0.0	r	1	0.0
+due	4.24	S T1.0 E S M0.0 T0.0	p w	1	0.0
+clear	4.24	S T0.0	p	0	0.0
+play	0.0			0	0.0
+scene random 254
+seek 1.81 1	0.0		D1-	0	0.0
+play	0.0	T0.0	w	1	0.0
+seek 7.4 2	0.0		D2-	1	0.0
+play	0.0			1	0.0
+play	0.0			1	0.0
+play	0.0			1	0.0
+play	0.0			1	0.0
+play	0.0			1	0.0
+clear	0.0	T0.0	p	0	0.0
+play	0.0	T0.0	w	1	0.0
+mix 0.800000011920929	0.0			1	0.0
+end inf	0.0			1	0.0
+play	0.0			1	0.0
+pause	0.0	T0.0	p	0	0.0
+loop 2.5 3.5	0.0	V0.0		0	2.5
+play	0.0	T2.5	w	1	2.5
+ready 2.5	0.0	S M2.5		1	2.5
+ready 7.25	0.0			1	2.5
+sought 1	2.5	P W1.0 T2.5	r	1	2.5
+due	4.5	S T3.5 E S M2.5 T2.5	p w	1	2.5
+sought 1	2.5	P W1.0 T2.5	r	1	2.5
+due	2.9	W0.6000000000000001		1	2.9
+due	3.5999999999999996	S T3.5 E S M2.5 T2.5	p w	1	2.5
+sought 1	2.5	P W1.0 T2.5	r	1	2.5
+due	6.4	S T3.5 E S M2.5 T2.5	p w	1	2.5
+sought 1	2.5	P W1.0 T2.5	r	1	2.5
+due	2.8	W0.7000000000000002		1	2.8
+due	3.9	S T3.5 E S M2.5 T2.5	p w	1	2.5
+sought 1	2.5	P W1.0 T2.5	r	1	2.5
+due	3.2	W0.2999999999999998		1	3.2
+ended	3.2	S C T7.25 E S M2.5 T2.5	p w	1	2.5
+sought 1	2.5	P W1.0 T2.5	r	1	2.5
+due	3.4	W0.10000000000000009		1	3.4
+clear	3.4	S C T3.4	p	0	0.0
+play	0.0			0	0.0
+scene random 304
+play	0.0	T0.0	w	1	0.0
+play	0.0			1	0.0
+pause	0.0	T0.0	p	0	0.0
+loop 1.0 2.0	0.0	V0.0		0	1.0
+pause	0.0			0	1.0
+ready 2.5	0.0	S M1.0		0	1.0
+sought 1	1.0	T1.0		0	1.0
+play	1.0	P W1.0 T1.0	r	1	1.0
+due	4.8	S T2.0 E S M1.0 T1.0	p w	1	1.0
+ended	4.8			1	1.0
+play	4.8			1	1.0
+sought 1	1.0	P W1.0 T1.0	r	1	1.0
+ready 10.0	1.02	P C W0.98		1	1.02
+due	4.91	S T2.0 E S M1.0 T1.0	p w	1	1.0
+sought 0	4.91	P W0.0 T4.91	r	1	4.91
+ready 7.25	4.91	P C W0.0		1	4.91
+due	5.91	S T2.0 E S M1.0 T1.0	p w	1	1.0
+sought 1	1.0	P W1.0 T1.0	r	1	1.0
+pause	1.0	S C T1.0	p	0	1.0
+play	1.0	P W1.0 T1.0	r	1	1.0
+due	3.8	S T2.0 E S M1.0 T1.0	p w	1	1.0
+play	3.8			1	1.0
+play	3.8			1	1.0
+sought 1	1.0	P W1.0 T1.0	r	1	1.0
+due	3.1	S T2.0 E S M1.0 T1.0	p w	1	1.0
+sought 0	3.1	P W0.0 T3.1	r	1	3.1
+play	3.1			1	3.1
+play	3.75			1	3.75
+due	5.83	S T2.0 E S M1.0 T1.0	p w	1	1.0
+play	5.83			1	1.0
+sought 1	1.0	P W1.0 T1.0	r	1	1.0
+due	1.25	W0.75		1	1.25
+ready 7.25	1.8399999999999999	P C W0.16000000000000014		1	1.8399999999999999
+clear	2.33	S C T2.33	p	0	0.0
+play	0.0			0	0.0
+scene random 382
+play	0.0	T0.0	w	1	0.0
+play	0.0			1	0.0
+play	0.0			1	0.0
+load	0.0	V1.0		1	0.0
+ready 10.0	0.0	P	r	1	0.0
+play	0.55			1	0.55
+end 5.68	1.07	W4.609999999999999		1	1.07
+due	2.2600000000000002	W3.4199999999999995		1	2.2600000000000002
+due	2.2600000000000002	W3.4199999999999995		1	2.2600000000000002
+due	2.4600000000000004	W3.2199999999999993		1	2.4600000000000004
+due	4.460000000000001	W1.2199999999999989		1	4.460000000000001
+due	4.960000000000001	W0.7199999999999989		1	4.960000000000001
+muted 1	4.960000000000001	V0.0		1	4.960000000000001
+due	9.100000000000001	S T5.68 E	p	0	5.68
+load	9.100000000000001	V0.0		0	0.0
+clear	0.0			0	0.0
+seek 7.9399999999999995 1	0.0		D1-	0	0.0
+seek 6.77 2	0.0		D2-	0	0.0
+pause	0.0			0	0.0
+loop 1.0 2.0	0.0	V0.0		0	1.0
+pause	0.0			0	1.0
+ready 7.25	0.0	S M1.0		0	1.0
+sought 1	1.0	T1.0		0	1.0
+play	1.0	P W1.0 T1.0	r	1	1.0
+due	6.27	S T2.0 E S M1.0 T1.0	p w	1	1.0
+sought 0	6.27	P W0.0 T6.27	r	1	6.27
+due	8.17	S T2.0 E S M1.0 T1.0	p w	1	1.0
+sought 1	1.0	P W1.0 T1.0	r	1	1.0
+ready 10.0	1.0	P C W1.0		1	1.0
+pause	1.63	S C T1.63	p	0	1.63
+play	1.63	P W0.3700000000000001 T1.63	r	1	1.63
+due	2.3099999999999996	S T2.0 E S M1.0 T1.0	p w	1	1.0
+clear	2.3099999999999996	S T1.0	p	0	0.0
+play	0.0			0	0.0
+scene random 255
+play	0.0	T0.0	w	1	0.0
+play	0.0			1	0.0
+load	0.0	V1.0		1	0.0
+failed	0.0	S T0.0	p	0	0.0
+load	0.0	V1.0		0	0.0
+play	0.0	T0.0	w	1	0.0
+seek 5.77 1	0.0			1	5.77
+seek -0.45999999999999996 2	0.0		D1-	1	0.0
+end 6.92	0.0			1	0.0
+ready 10.0	0.0	S M0.0		1	0.0
+sought 1	0.0	P W6.92 D2+ T0.0	r	1	0.0
+due	3.52	W3.4		1	3.52
+due	5.42	W1.5		1	5.42
+due	7.32	S T6.92 E	p	0	6.92
+loop 0.0 3.0	7.32	V0.0 V0.0		0	0.0
+play	0.0	T0.0	w	1	0.0
+play	0.0			1	0.0
+play	0.0			1	0.0
+pause	0.0	S T0.0	p	0	0.0
+play	0.0	T0.0	w	1	0.0
+ready 7.25	0.0	P W3.0	r	1	0.0
+ready 7.25	0.32	P C W2.68		1	0.32
+due	2.49	W0.5099999999999998		1	2.49
+due	8.73	S T3.0 E S M0.0 T0.0	p w	1	0.0
+play	8.73			1	0.0
+sought 0	8.73	P W0.0 T7.25	r	1	7.25
+due	9.73	S T3.0 E S M0.0 T0.0	p w	1	0.0
+ready 7.25	9.73			1	0.0
+sought 1	0.0	P W3.0 T0.0	r	1	0.0
+clear	0.0	S C T0.0	p	0	0.0
+play	0.0			0	0.0
+scene random 260
+play	0.0	T0.0	w	1	0.0
+seek 11.23 1	0.0		D1-	1	0.0
+play	0.0			1	0.0
+seek 8.91 2	0.0		D2-	1	0.0
+pause	0.0	T0.0	p	0	0.0
+loop 0.0 3.0	0.0	V0.0		0	0.0
+volume 0.699999988079071	0.0	V0.0		0	0.0
+play	0.0	T0.0	w	1	0.0
+mix 0.8999999761581421	0.0	V0.0		1	0.0
+play	0.0			1	0.0
+play	0.0			1	0.0
+ready 10.0	0.0	P W3.0	r	1	0.0
+due	2.16	W0.8399999999999999		1	2.16
+play	2.16			1	2.16
+due	2.95	W0.04999999999999982		1	2.95
+ready 7.25	2.95	P C W0.04999999999999982		1	2.95
+due	6.5	S T3.0 E S M0.0 T0.0	p w	1	0.0
+sought 0	6.5	P W0.0 T6.5	r	1	6.5
+due	7.18	S T3.0 E S M0.0 T0.0	p w	1	0.0
+sought 1	0.0	P W3.0 T0.0	r	1	0.0
+due	3.69	S T3.0 E S M0.0 T0.0	p w	1	0.0
+sought 1	0.0	P W3.0 T0.0	r	1	0.0
+play	0.0			1	0.0
+due	4.17	S T3.0 E S M0.0 T0.0	p w	1	0.0
+play	4.17			1	0.0
+play	4.17			1	0.0
+play	4.17			1	0.0
+ready 2.5	4.17			1	0.0
+sought 1	0.0	P T0.0	r	1	0.0
+clear	0.36	S T0.36	p	0	0.0
+load	0.0	V0.0		0	0.0
+play	0.0	T0.0	w	1	0.0
+muted 0	0.0	V0.699999988079071		1	0.0
+clear	0.0	S T0.0	p	0	0.0
+play	0.0	T0.0	w	1	0.0
+scene random 326
+seek 11.5 1	0.0		D1-	0	0.0
+play	0.0	T0.0	w	1	0.0
+play	0.0			1	0.0
+play	0.0			1	0.0
+load	0.0	V1.0		1	0.0
+ended	0.0	S T0.0 E	p	0	0.0
+play	0.0	T0.0	w	1	0.0
+pause	0.0	S T0.0	p	0	0.0
+play	0.0	T0.0	w	1	0.0
+play	0.0			1	0.0
+ended	0.0	S T0.0 E	p	0	0.0
+play	0.0	T0.0	w	1	0.0
+ready 7.25	0.0	P	r	1	0.0
+ready 10.0	0.01	P		1	0.01
+seek 1.75 2	0.08	S M1.75	w	1	1.75
+sought 1	1.75	P D2+ T1.75	r	1	1.75
+seek 4.4 3	1.84	S M4.4	w	1	4.4
+sought 0	1.84	P D3- T1.84	r	1	1.84
+ready 2.5	1.84	P		1	1.84
+pause	2.6100000000000003	S T2.5	p	0	2.5
+loop 0.0 inf	2.6100000000000003	V0.0 V0.0		0	0.0
+pause	0.0			0	0.0
+play	0.0	T0.0	w	1	0.0
+clear	0.0	S T0.0	p	0	0.0
+loop 2.5 3.5	0.0	V0.0		0	2.5
+play	0.0	T2.5	w	1	2.5
+ready 10.0	0.0	S M2.5		1	2.5
+sought 1	2.5	P W1.0 T2.5	r	1	2.5
+ready 7.25	2.7	P C W0.7999999999999998		1	2.7
+ready 10.0	2.99	P C W0.5099999999999998		1	2.99
+due	5.890000000000001	S T3.5 E S M2.5 T2.5	p w	1	2.5
+play	5.890000000000001			1	2.5
+pause	5.890000000000001	S T2.5	p	0	2.5
+ready 10.0	5.890000000000001			0	2.5
+play	5.890000000000001	T2.5	w	1	2.5
+sought 1	2.5	P W1.0 T2.5	r	1	2.5
+due	2.7	W0.7999999999999998		1	2.7
+clear	2.7	S C T2.7	p	0	0.0
+play	0.0			0	0.0
+scene random 332
+end 9.95	0.0			0	0.0
+seek 9.56 1	0.0		D1-	0	0.0
+load	0.0	V1.0		0	0.0
+ended	0.0			0	0.0
+end inf	0.0			0	0.0
+ready 10.0	0.0			0	0.0
+ready 7.25	0.0			0	0.0
+play	0.0	P T0.0	r	1	0.0
+end 6.04	0.14	W5.9		1	0.14
+volume 0.4000000059604645	0.67	V0.4000000059604645		1	0.67
+due	3.25	W2.79		1	3.25
+due	5.75	W0.29000000000000004		1	5.75
+due	7.42	S T6.04 E	p	0	6.04
+ready 2.5	7.42			0	2.5
+seek 11.92 2	7.42	S M2.5		0	2.5
+sought 1	2.5	D2+ T2.5		0	2.5
+ready 7.25	2.5			0	2.5
+ready 2.5	2.5			0	2.5
+play	2.5			0	2.5
+play	2.5			0	2.5
+seek 11.91 3	2.5	S M2.5		0	2.5
+seek 0.15999999999999992 4	2.5			0	0.15999999999999992
+sought 1	2.5	S M0.15999999999999992 D3-		0	0.15999999999999992
+sought 1	0.15999999999999992	D4+ T0.15999999999999992		0	0.15999999999999992
+ready 10.0	0.15999999999999992			0	0.15999999999999992
+play	0.15999999999999992	P W5.88 T0.15999999999999992	r	1	0.15999999999999992
+due	2.66	W3.38		1	2.66
+due	5.16	W0.8799999999999999		1	5.16
+due	6.46	S T6.04 E	p	0	6.04
+play	6.46			0	6.04
+play	6.46			0	6.04
+play	6.46			0	6.04
+play	6.46			0	6.04
+load	6.46	V0.4000000059604645		0	0.0
+play	0.0	T0.0	w	1	0.0
+play	0.0			1	0.0
+clear	0.0	S T0.0	p	0	0.0
+play	0.0	T0.0	w	1	0.0
+scene random 381
+play	0.0	T0.0	w	1	0.0
+play	0.0			1	0.0
+play	0.0			1	0.0
+seek 0.74 1	0.0		D1-	1	0.0
+play	0.0			1	0.0
+play	0.0			1	0.0
+pause	0.0	T0.0	p	0	0.0
+play	0.0	T0.0	w	1	0.0
+seek -0.54 2	0.0		D2-	1	0.0
+play	0.0			1	0.0
+pause	0.0	T0.0	p	0	0.0
+play	0.0	T0.0	w	1	0.0
+pause	0.0	T0.0	p	0	0.0
+loop 2.5 5.5	0.0	V0.0		0	2.5
+play	0.0	T2.5	w	1	2.5
+ready 10.0	0.0	S M2.5		1	2.5
+sought 0	0.0	P W5.5 T0.0	r	1	0.0
+due	1.9	W3.6		1	1.9
+due	4.699999999999999	W0.8000000000000007		1	4.699999999999999
+due	5.1	W0.40000000000000036		1	5.1
+play	5.1			1	5.1
+due	5.949999999999999	S T5.5 E S M2.5 T2.5	p w	1	2.5
+sought 0	5.949999999999999	P W0.0 T5.949999999999999	r	1	5.949999999999999
+due	7.35	S T5.5 E S M2.5 T2.5	p w	1	2.5
+ready 2.5	7.35			1	2.5
+sought 1	2.5	P T2.5	r	1	2.5
+volume 0.800000011920929	3.02	V0.0		1	2.5
+clear	3.55	S T2.5	p	0	0.0
+play	0.0			0	0.0
+scene random 2
+play	0.0	T0.0	w	1	0.0
+load	0.0	V1.0		1	0.0
+ready 10.0	0.0	P	r	1	0.0
+seek 0.1399999999999999 1	0.27	S M0.1399999999999999	w	1	0.1399999999999999
+sought 0	0.27	P D1- T0.27	r	1	0.27
+play	0.27			1	0.27
+seek 6.52 2	1.04	S M6.52	w	1	6.52
+sought 1	6.52	P D2+ T6.52	r	1	6.52
+pause	6.52	S T6.52	p	0	6.52
+ready 10.0	6.52			0	6.52
+seek -0.28 3	6.52	S M0.0		0	0.0
+sought 1	0.0	D3+ T0.0		0	0.0
+play	0.0	P T0.0	r	1	0.0
+play	0.0			1	0.0
+seek 5.2 4	0.48000000000000004	S M5.2	w	1	5.2
+sought 1	5.2	P D4+ T5.2	r	1	5.2
+ended	5.2	S T10.0 E	p	0	10.0
+play	5.2			0	10.0
+play	5.2			0	10.0
+ready 2.5	5.2			0	2.5
+play	5.2			0	2.5
+pause	5.2			0	2.5
+ready 2.5	5.2			0	2.5
+play	5.2			0	2.5
+end inf	5.2			0	2.5
+seek 7.949999999999999 5	5.2	S M2.5		0	2.5
+sought 0	5.2	D5- T2.5		0	2.5
+play	5.2			0	2.5
+seek 9.79 6	5.2	S M2.5		0	2.5
+sought 1	2.5	D6+ T2.5		0	2.5
+play	2.5			0	2.5
+ended	2.5			0	2.5
+play	2.5			0	2.5
+clear	2.5			0	0.0
+play	0.0	T0.0	w	1	0.0
+scene random 66
+load	0.0	V1.0		0	0.0
+pause	0.0			0	0.0
+pause	0.0			0	0.0
+ready 10.0	0.0			0	0.0
+ready 10.0	0.0			0	0.0
+play	0.0	P T0.0	r	1	0.0
+seek 5.95 1	0.37	S M5.95	w	1	5.95
+sought 1	5.95	P D1+ T5.95	r	1	5.95
+end inf	5.95			1	5.95
+ready 10.0	6.5200000000000005	P		1	6.5200000000000005
+play	6.5600000000000005			1	6.5600000000000005
+mix 0.6000000238418579	6.7	V0.6000000238418579		1	6.7
+seek 0.31000000000000005 2	6.9	S M0.31000000000000005	w	1	0.31000000000000005
+sought 1	0.31000000000000005	P D2+ T0.31000000000000005	r	1	0.31000000000000005
+ended	0.31000000000000005	S T10.0 E	p	0	10.0
+end inf	0.31000000000000005			0	0.31000000000000005
+pause	0.31000000000000005			0	0.31000000000000005
+play	0.31000000000000005	P T0.31000000000000005	r	1	0.31000000000000005
+seek 0.6200000000000001 3	0.31000000000000005	S M0.6200000000000001	w	1	0.6200000000000001
+sought 1	0.6200000000000001	P D3+ T0.6200000000000001	r	1	0.6200000000000001
+seek 10.75 4	0.6200000000000001	S M10.0	w	1	10.0
+sought 1	10.0	P D4+ T10.0	r	1	10.0
+ended	10.0	S T10.0 E	p	0	10.0
+load	10.0	V1.0		0	0.0
+ready 7.25	0.0			0	0.0
+ended	0.0			0	0.0
+play	0.0	P T0.0	r	1	0.0
+ready 2.5	0.0	P		1	0.0
+pause	0.3	S T0.3	p	0	0.3
+loop 1.0 2.0	0.3	V0.0 V0.0		0	1.0
+play	0.0	T1.0	w	1	1.0
+play	0.0			1	1.0
+play	0.0			1	1.0
+clear	0.0	S T1.0	p	0	0.0
+play	0.0			0	0.0
+scene random 89
+load	0.0	V1.0		0	0.0
+load	0.0	V1.0		0	0.0
+end 3.46	0.0			0	0.0
+ready 10.0	0.0			0	0.0
+play	0.0	P W3.46 T0.0	r	1	0.0
+ready 10.0	0.0	P C W3.46		1	0.0
+due	0.8899999999999999	W2.5700000000000003		1	0.8899999999999999
+due	2.09	W1.37		1	2.09
+due	2.09	W1.37		1	2.09
+due	3.73	S T3.46 E	p	0	3.46
+seek 6.52 1	3.73	S M6.52		0	6.52
+sought 1	6.52	D1+ T6.52		0	6.52
+seek 7.050000000000001 2	6.52	S M7.050000000000001		0	7.050000000000001
+sought 1	7.050000000000001	D2+ T7.050000000000001		0	7.050000000000001
+play	7.050000000000001			0	7.050000000000001
+play	7.050000000000001			0	7.050000000000001
+play	7.050000000000001			0	7.050000000000001
+pause	7.050000000000001			0	7.050000000000001
+play	7.050000000000001			0	7.050000000000001
+load	7.050000000000001	V1.0		0	0.0
+play	0.0	T0.0	w	1	0.0
+play	0.0			1	0.0
+play	0.0			1	0.0
+ready 7.25	0.0	P	r	1	0.0
+play	0.27			1	0.27
+load	1.0	V1.0	w	1	0.0
+pause	0.0	S T0.0	p	0	0.0
+ended	0.0			0	0.0
+end 0.59	0.0			0	0.0
+ready 10.0	0.0			0	0.0
+ready 7.25	0.0			0	0.0
+play	0.0	P W0.59 T0.0	r	1	0.0
+due	3.16	S T0.59 E	p	0	0.59
+play	3.16			0	0.59
+load	3.16	V1.0		0	0.0
+clear	0.0			0	0.0
+play	0.0	T0.0	w	1	0.0
+scene random 96
+pause	0.0			0	0.0
+seek 0.27 1	0.0		D1-	0	0.0
+pause	0.0			0	0.0
+load	0.0	V1.0		0	0.0
+end 5.49	0.0			0	0.0
+play	0.0	T0.0	w	1	0.0
+volume 1.2000000476837158	0.0	V1.0		1	0.0
+ready 7.25	0.0	P W5.49	r	1	0.0
+due	1.02	W4.470000000000001		1	1.02
+due	2.3200000000000003	W3.17		1	2.3200000000000003
+due	4.0200000000000005	W1.4699999999999998		1	4.0200000000000005
+due	7.92	S T5.49 E	p	0	5.49
+play	7.92			0	5.49
+pause	7.92			0	5.49
+play	7.92			0	5.49
+play	7.92			0	5.49
+seek 0.6100000000000001 2	7.92	S M0.6100000000000001		0	0.6100000000000001
+sought 1	0.6100000000000001	D2+ T0.6100000000000001		0	0.6100000000000001
+play	0.6100000000000001	P W4.88 T0.6100000000000001	r	1	0.6100000000000001
+due	3.12	W2.37		1	3.12
+due	7.02	S T5.49 E	p	0	5.49
+mix 0.6000000238418579	7.02	V0.7200000286102295		0	5.49
+play	7.02			0	5.49
+play	7.02			0	5.49
+load	7.02	V1.0		0	0.0
+play	0.0	T0.0	w	1	0.0
+pause	0.0	S T0.0	p	0	0.0
+loop 1.0 inf	0.0	V0.0 V0.0		0	0.0
+clear	0.0			0	0.0
+play	0.0			0	0.0
+scene random 264
+play	0.0	T0.0	w	1	0.0
+play	0.0			1	0.0
+seek 1.6400000000000001 1	0.0		D1-	1	0.0
+seek 5.65 2	0.0		D2-	1	0.0
+play	0.0			1	0.0
+pause	0.0	T0.0	p	0	0.0
+loop 2.5 3.5	0.0	V0.0		0	2.5
+play	0.0	T2.5	w	1	2.5
+play	0.0			1	2.5
+ready 2.5	0.0	S M2.5		1	2.5
+sought 1	2.5	P T2.5	r	1	2.5
+ready 2.5	2.5	P		1	2.5
+ready 7.25	3.14	P W0.3599999999999999		1	3.14
+due	4.71	S T3.5 E S M2.5 T2.5	p w	1	2.5
+sought 1	2.5	P W1.0 T2.5	r	1	2.5
+due	2.7	W0.7999999999999998		1	2.7
+clear	3.0900000000000003	S C T3.0900000000000003	p	0	0.0
+load	0.0	V0.0		0	0.0
+ended	0.0			0	0.0
+seek 4.09 3	0.0			0	4.09
+play	0.0	T4.09	w	1	4.09
+play	0.0			1	4.09
+ready 2.5	0.0	S M2.5		1	2.5
+sought 1	2.5	P D3+ T2.5	r	1	2.5
+pause	2.5	S T2.5	p	0	2.5
+play	2.5			0	2.5
+play	2.5			0	2.5
+play	2.5			0	2.5
+ready 2.5	2.5			0	2.5
+seek 6.17 4	2.5	S M2.5		0	2.5
+sought 0	2.5	D4- T2.5		0	2.5
+play	2.5			0	2.5
+play	2.5			0	2.5
+load	2.5	V0.0		0	0.0
+clear	0.0			0	0.0
+play	0.0	T0.0	w	1	0.0
+scene random 276
+seek 4.72 1	0.0		D1-	0	0.0
+play	0.0	T0.0	w	1	0.0
+play	0.0			1	0.0
+play	0.0			1	0.0
+play	0.0			1	0.0
+pause	0.0	T0.0	p	0	0.0
+loop 0.0 inf	0.0	V0.0		0	0.0
+failed	0.0			0	0.0
+play	0.0			0	0.0
+play	0.0			0	0.0
+ready 2.5	0.0			0	0.0
+ended	0.0			0	0.0
+play	0.0			0	0.0
+clear	0.0			0	0.0
+load	0.0	V0.0		0	0.0
+end 0.71	0.0			0	0.0
+ready 2.5	0.0			0	0.0
+play	0.0	P W0.71 T0.0	r	1	0.0
+ready 2.5	0.0	P C W0.71		1	0.0
+due	3.02	S T0.71 E	p	0	0.71
+play	3.02			0	0.71
+pause	3.02			0	0.71
+pause	3.02			0	0.71
+seek 6.89 2	3.02	S M2.5		0	2.5
+end 7.46	3.02			0	2.5
+sought 1	2.5	D2+ T2.5		0	2.5
+seek 2.03 3	2.5	S M2.03		0	2.03
+sought 0	2.5	D3- T2.5		0	2.5
+play	2.5			0	2.5
+play	2.5			0	2.5
+mix 0.5	2.5	V0.0		0	2.5
+ready 10.0	2.5			0	2.5
+play	2.5	P W4.96 T2.5	r	1	2.5
+due	3.6	W3.86		1	3.6
+end 7.1	3.6	C W3.4999999999999996		1	3.6
+due	4.470000000000001	W2.629999999999999		1	4.470000000000001
+clear	4.470000000000001	S C T4.470000000000001	p	0	0.0
+play	0.0	T0.0	w	1	0.0

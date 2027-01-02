@@ -1,6 +1,9 @@
 #![forbid(unsafe_code)]
 
+pub mod film;
+mod sound;
 
+pub use sound::Sound;
 use std::collections::VecDeque;
 
 const DEVICE_BUFFER: f64 = 0.5;
