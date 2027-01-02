@@ -147,3 +147,13 @@ fn links_have_their_bounds() {
     assert!(!text(Kind::ReactionKey, "custom:abc"));
     assert!(text(Kind::ReactionKey, "custom:123"));
 }
+
+#[test]
+fn message_links_check_fragment_grapheme_boundaries() {
+    let expected = message_link("t.me/abc/1").unwrap();
+    for refused in ["t.me/abc/1#\u{301}x", "t.me/abc/1#\u{301}", "t.me/abc/1#\u{200D}x", "t.me/abc/1#\u{301}x#note", "t.me/abc/1/2#\u{301}"] {
+        assert!(message_link(refused).is_none(), "{refused:?}");
+    }
+    assert_eq!(message_link("t.me/abc/1#note#\u{301}"), Some(expected));
+    assert_eq!(message_link("t.me/abc/1?a#\u{301}x"), Some(expected));
+}
