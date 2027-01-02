@@ -82,7 +82,8 @@ impl Declarations {
             let end = mark.map_or(part.len(), |mark| colon + 1 + mark);
             let (skipped, value) = without_variable(&part[colon + 1..end]);
             let needs_a_unit = is_of_a_sheet && matches!(name, Name::Width | Name::Height);
-            if name.is_of_a_shape() && !is_a_length(value, needs_a_unit) {
+            let allows_negative = matches!(name, Name::X | Name::Y | Name::Cx | Name::Cy);
+            if name.is_of_a_shape() && !is_a_length(value, needs_a_unit, allows_negative) {
                 continue;
             }
             let declaration = Declaration::new(name, place.part(from + colon + 1 + skipped, value));
@@ -129,12 +130,15 @@ fn without_variable(text: &[u8]) -> (usize, &[u8]) {
     (start, value)
 }
 
-fn is_a_length(value: &[u8], needs_a_unit: bool) -> bool {
-    let end = value.iter().position(|&byte| !matches!(byte, b'0'..=b'9' | b'.' | b'+'));
+fn is_a_length(value: &[u8], needs_a_unit: bool, allows_negative: bool) -> bool {
+    let end = value.iter().position(|&byte| !matches!(byte, b'0'..=b'9' | b'.' | b'+' | b'-'));
     let (number, unit) = value.split_at(end.unwrap_or(value.len()));
-    let number = number.strip_prefix(b"+").unwrap_or(number);
+    let number = number
+        .strip_prefix(b"+")
+        .or_else(|| allows_negative.then(|| number.strip_prefix(b"-")).flatten())
+        .unwrap_or(number);
     let is_a_number = number.last().is_some_and(u8::is_ascii_digit)
-        && !number.contains(&b'+')
+        && !number.iter().any(|&byte| matches!(byte, b'+' | b'-'))
         && number.iter().filter(|&&byte| byte == b'.').count() <= 1;
     let is_zero = number.iter().all(|&byte| matches!(byte, b'0' | b'.'));
     let units: [&[u8]; 9] = [b"px", b"pt", b"pc", b"mm", b"cm", b"in", b"%", b"em", b"ex"];
