@@ -145,7 +145,9 @@ func listRows() = filtersByTitle() ? names.matching(items.rows, "title", query)
     : count(items.assistants ?? []) == 0 ? additionRows() + items.rows
     : additionRows() + filter(items.rows, r => r.isSelf) + assistantRows() + filter(items.rows, r => !r.isSelf)
 func needsPremium(row) = (items.premiumRequired ?? [:])[row.peerId] == true
-func shareCells() = map(listRows(), r => ["id": r.id, "kind": r.kind, "avatar": recipientAvatar(r), "title": r.kind == "separator" ? "" : recipientTitle(r, r.title), "picked": isPicked(r), "list": isForward, "row": r])
+func photoBadge(row) = needsPremium(row) ? "icon.premiumRequiredForward" : ""
+func paidStars(row) = row.isSelf || messagesCount == 0 ? 0 : row.paidStars ?? 0
+func shareCells() = map(listRows(), r => ["id": r.id, "kind": r.kind, "avatar": recipientAvatar(r), "title": r.kind == "separator" ? "" : recipientTitle(r, r.title), "picked": isPicked(r), "list": isForward, "photoBadge": photoBadge(r), "paidStars": paidStars(r), "row": r])
 func tokenItems() = map(tokens, t => ["id": t.id, "title": t.title, "avatar": t.isSelf == true ? "peerLook:saved" : "peer:" + t.id])
 func headerHeight() = 50 + (showFolders() ? 30 : 0)
 func destinationScope() = inDestination() ? last(destinations).kind + ":" + last(destinations).peerId : ""
@@ -655,7 +657,7 @@ component ShareListRow(row, metrics = nil) {
     } else {
         VStack(spacing: 0) {
             let mark = rowMarks(row)
-            PeerRow(id: row.id, avatar: recipientAvatar(row), title: recipientTitle(row, row.title), status: rowStatus(row), statusColor: rowStatusColor(row), nameMarks: mark, height: metrics.row ?? recipientHeight - 1, photo: metrics.photo ?? 36, inset: metrics.inset ?? 10, select: row.selectable && multipleSelection ? "right" : "", picked: isPicked(row), photoBadge: needsPremium(row) ? "icon.premiumRequiredForward" : "", paidStars: row.isSelf || messagesCount == 0 ? 0 : row.paidStars, monoforum: row.isMonoforum, pending: opening(row))
+            PeerRow(id: row.id, avatar: recipientAvatar(row), title: recipientTitle(row, row.title), status: rowStatus(row), statusColor: rowStatusColor(row), nameMarks: mark, height: metrics.row ?? recipientHeight - 1, photo: metrics.photo ?? 36, inset: metrics.inset ?? 10, select: row.selectable && multipleSelection ? "right" : "", picked: isPicked(row), photoBadge: photoBadge(row), paidStars: paidStars(row), monoforum: row.isMonoforum, pending: opening(row))
             if metrics == nil { if row.separator != false { Separator().padding(leading: 56) } else { Spacer().frame(height: 1) } }
         }.fillWidth()
     }

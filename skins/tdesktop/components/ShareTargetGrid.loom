@@ -27,6 +27,14 @@ component ShareTargetGrid(cells, highlighted = "") {
                                 Circle().background("accentFill").border("card", 2).frame(width: 20, height: 20)
                                 Path("M0 4 L3.5 7.5 L11 0").border("accentText", 2).lineCap("round").lineJoin("round").frame(width: 11, height: 7.5)
                             }.frame(width: 20, height: 20).margin(leading: 39, top: 39).opacity(cell.picked ? 1 : 0)
+                            if cell.paidStars > 0 {
+                                ZStack(alignment: .topTrailing) { PaidStarsBadge(text: compact(cell.paidStars)) }.frame(width: 60, height: 60)
+                            } else if cell.photoBadge != "" {
+                                ZStack {
+                                    Circle().background("card").frame(width: 20, height: 20)
+                                    Image(cell.photoBadge).frame(width: 16, height: 16)
+                                }.frame(width: 20, height: 20).margin(leading: 39, top: 39)
+                            }
                         }.frame(width: 56, height: 56).animation(duration: 0.15, curve: "easeOut")
                         Text(cell.title).font(size: 11).color(cell.picked ? "accent" : "text").textAlign(.center).lineLimit(2).lineBreak(.tail)
                             .padding(h: 3, top: 6).fillWidth()

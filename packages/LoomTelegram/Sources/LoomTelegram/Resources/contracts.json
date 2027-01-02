@@ -7892,10 +7892,10 @@
     },
     "ShareTargetGrid": {
       "family": "list", "version": 1, "protected": false,
-      "summary": "The recipients of the share and forward sheet. cells are records with id, kind (peer, secret, ai, topic or separator), avatar, title (resolved for display), picked, list (a forward, which Telegram Desktop shows as a list) and row; the caller fills slot row(cell) with its list row, sized by cell.metrics when the skin adds one. The built-in shows the rows as a list with the keyboard highlight; a skin may lay peers out as a grid and emit open(id) on a tap and menu(id) on a secondary click.",
+      "summary": "The recipients of the share and forward sheet. cells are records with id, kind (peer, secret, ai, topic or separator), avatar, title (resolved for display), picked, list (a forward, which Telegram Desktop shows as a list), photoBadge (an icon on the photo, or empty), paidStars (the price of a message, 0 when free) and row; the caller fills slot row(cell) with its list row, sized by cell.metrics when the skin adds one. The built-in shows the rows as a list with the keyboard highlight; a skin may lay peers out as a grid and emit open(id) on a tap and menu(id) on a secondary click.",
       "parameters": ["cells", "highlighted = \"\""],
       "events": {"open": [1], "menu": [1]}, "ids": [], "roles": [], "sizes": {},
-      "sample": "cells: [[\"id\": \"p1\", \"kind\": \"peer\", \"avatar\": \"\", \"title\": \"Alex\", \"picked\": true, \"row\": [:]], [\"id\": \"p2\", \"kind\": \"peer\", \"avatar\": \"\", \"title\": \"Sam\", \"picked\": false, \"row\": [:]]], highlighted: \"p2\""
+      "sample": "cells: [[\"id\": \"p1\", \"kind\": \"peer\", \"avatar\": \"\", \"title\": \"Alex\", \"picked\": true, \"photoBadge\": \"\", \"paidStars\": 50, \"row\": [:]], [\"id\": \"p2\", \"kind\": \"peer\", \"avatar\": \"\", \"title\": \"Sam\", \"picked\": false, \"photoBadge\": \"icon.premiumRequiredForward\", \"paidStars\": 0, \"row\": [:]]], highlighted: \"p2\""
     },
     "MemberPickerCard": {
       "family": "list", "version": 1, "protected": false,
