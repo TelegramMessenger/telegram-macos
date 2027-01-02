@@ -2,10 +2,10 @@
 
 Dev Inspector is a local developer channel into a running **Debug** Telegram build. Agents and scripts use it to open screens, take screenshots, read the Loom element tree and, when allowed, click and type. It works on whatever session the app has logged in, so the screens show that account's real data.
 
-- Server: `packages/Loom/Sources/LoomTools/Inspector/` (protocol, tree serializer, Unix socket server)
+- Server: `packages/Loom/rust/tools/src/inspector/` (protocol, Unix socket server); its Swift side and the tree serializer are the `DevInspector*.swift` files in `packages/Loom/Sources/LoomTools/Portable/` and `Mac/`
 - App commands: `Telegram-Mac/packages-integration/hooks/DevInspectorInstall.swift`
 - CLI: `tools/tgdev/tgdev` (Python 3, no dependencies)
-- Tests: `packages/LoomTelegram/Tests/LoomTelegramUITests/DevInspectorTests.swift`
+- Tests: `packages/Loom/Tests/LoomToolsPortableTests/DevInspectorServerTests.swift` and `DevInspectorTreeModelTests.swift`, `tools/tgdev/test_navigation.py` for the CLI
 
 ## Screen driver
 
@@ -52,7 +52,7 @@ When the server starts it writes `~/Library/Application Support/Telegram Desktop
 
 ## Safety
 
-- The server and all its commands are compiled only with `DEBUG`. Release, beta and App Store builds contain no server code. `DevInspectorBuildTests` checks that every inspector source is wrapped in `#if DEBUG` and that the server class exists only in Debug builds.
+- The Swift side of the server and all its commands are compiled only with `DEBUG`, so nothing starts the server in Release, beta and App Store builds.
 - Off by default. Nothing listens until the Developer switch is on.
 - Every request must carry the token from `inspector.json`. Connections from another user id are dropped before reading.
 - Read-only by default: `click`, `key`, `type`, `scroll` and `fling` fail with `input_disabled` until **Allow Input** is on. `open`, `back` and `close` navigate but never send messages or change settings by themselves.
