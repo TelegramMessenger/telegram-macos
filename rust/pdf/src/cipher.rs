@@ -58,6 +58,10 @@ impl Cipher {
             }
             (Method::Rc4, Method::Rc4, length as usize)
         };
+        let in_the_clear = |key: &str| values.get(key).is_none_or(|filter| filter.name() == Some("Identity"));
+        if version >= 4 && in_the_clear("StmF") && in_the_clear("StrF") {
+            return Some(Self { keeps_metadata, key: Vec::new(), strings, streams });
+        }
         let key = if version == 5 {
             let wrapped = values.get("UE")?.string()?.get(..32)?;
             if user.len() < 48 || hash(&user[32..40], revision)? != user[..32] {
