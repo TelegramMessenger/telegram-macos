@@ -93,7 +93,7 @@ FormPage(sections: [["id": "apps", "header": l10n("Wallet.ConnectedAppsControlle
                     Icon(name: "theme:Wallet_DisconnectAll:red").padding(top: 2, trailing: 10)
                     RowTitle(text: l10n("Wallet.ConnectedAppsController.DisconnectAllApps"), color: "red")
                     Spacer()
-                }.onTap {
+                }.onTap(exclusive: true) {
                     if idle { confirmDisconnectAll() }
                 }
                 RowSeparator(inset: 40)

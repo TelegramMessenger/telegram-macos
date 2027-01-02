@@ -67,3 +67,13 @@ test "a late disconnect answer does not close the list under an open app" {
     handle("infoClosed", args: [nil])
     expectCall("ui.done", count: 1)
 }
+
+test "a second tap on Disconnect All while the question is open does not ask again" {
+    scenario("slowQuestion")
+    set(data: ["ready": true, "items": [["id": "7", "name": "Fragment"], ["id": "8", "name": "Getgems"]]])
+    tap("disconnectAll")
+    tap("disconnectAll")
+    advance(100)
+    expectCall("ui.ask", count: 1)
+    expectCall("payments.disconnectWallet", count: 1)
+}
