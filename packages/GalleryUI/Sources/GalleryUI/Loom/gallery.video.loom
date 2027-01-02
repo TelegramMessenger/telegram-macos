@@ -5,6 +5,7 @@ import motion
 import store
 import text
 import entities from "telegram:entities"
+import "telegram:refusals"
 import "./gallery.geometry.loom"
 
 meta background = "clear"
@@ -225,6 +226,27 @@ on rewindBackward() {
 
 on rewindForward() {
     if data.duration > 0 { seekTo(position() + 15) }
+}
+
+on disableAds() {
+    if !disablingAds {
+        disablingAds = true
+        let limit = after(saveReplyTimeout / 1000) {
+            disablingAds = false
+            ui.info(refusal("timeout"))
+        }
+        try {
+            await messages.setSponsoredEnabled(false)
+            limit.cancel()
+            disablingAds = false
+            ui.publish(["hideAd"])
+            ui.toast(l10n("Chat.DisableAd.Tooltip"))
+        } catch err {
+            limit.cancel()
+            disablingAds = false
+            if err != "cancelled" { ui.info(l10n("UnknownError")) }
+        }
+    }
 }
 
 on adMenu() {
@@ -660,18 +682,7 @@ ZStack(alignment: .topLeading) {
             .onTap(exclusive: true) {
                 if adCountdownActive() {
                     if data.isPremium {
-                        if !disablingAds {
-                            disablingAds = true
-                            try {
-                                await messages.setSponsoredEnabled(false)
-                                disablingAds = false
-                                ui.publish(["hideAd"])
-                                ui.toast(l10n("Chat.DisableAd.Tooltip"))
-                            } catch err {
-                                disablingAds = false
-                                if err != "cancelled" { ui.info(l10n("UnknownError")) }
-                            }
-                        }
+                        emit("disableAds")
                     } else {
                         ui.publish(["showPremiumNoAds"])
                     }
