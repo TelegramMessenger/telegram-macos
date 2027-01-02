@@ -128,9 +128,7 @@ LocationPreviewPage {
         VStack(spacing: 0) {
             HStack(spacing: 10, alignment: .center) {
                 MapCircleButton(image: "icon.modalClose", label: "Navigation.Close", id: "close").onTap { ui.done() }
-                Spacer()
-                VenuePill().frame(maxWidth: 260)
-                Spacer()
+                HStack(spacing: 0) { VenuePill().frame(maxWidth: 292) }.justify(.center).fillWidth()
                 MapCircleButton(image: locateButton.image, label: locateButton.label, id: "locate").onTap { emit("rightButton") }
                     .disabled(userLocation == nil)
                     .opacity(userLocation == nil ? 0.5 : 1)

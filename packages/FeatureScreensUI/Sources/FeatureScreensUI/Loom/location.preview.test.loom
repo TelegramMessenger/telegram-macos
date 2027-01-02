@@ -82,6 +82,13 @@ test "a long right to left name leaves both map buttons reachable" {
     expectCall("ui.done")
 }
 
+test "a long distance line widens the pill up to the map buttons" {
+    scenario("dutch")
+    expect(element("map_data").frame.width > 280)
+    expect(element("map_data").frame.x >= element("close").frame.x + element("close").frame.width + 10)
+    expect(element("map_data").frame.x + element("map_data").frame.width <= element("locate").frame.x - 10)
+}
+
 test "a business address stays attached to the business when locating myself" {
     scenario("located")
     set(venue: ["latitude": 40, "longitude": 10, "title": "Workshop", "address": "  Main Street  "])
