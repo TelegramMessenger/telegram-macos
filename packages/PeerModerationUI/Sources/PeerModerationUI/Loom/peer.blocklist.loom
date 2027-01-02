@@ -86,12 +86,16 @@ on closeDirectory() { navigate.back() }
 on key(name, modifiers, repeated) {
     if name == "search" && profileMediaList == 1 {
         ui.focus("directorySearch")
-    } else if name == "escape" && profileMediaList == 1 && query != "" {
+    } else if name == "escape" && (profileMediaList == 1 || searching) && query != "" {
         query = ""
     } else if name == "search" && canSearch() {
-        searching = !searching
-        query = ""
-        bar = barState()
+        if searching {
+            emit("focusSearch")
+        } else {
+            searching = true
+            query = ""
+            bar = barState()
+        }
     } else {
         let found = (measuresDirectory || profileMediaList == 1) && !(banned?.loading == true) ? map(filter(data.peers, p => !waiting(p.id)), "id") : []
         let hit = searchField.pressResult(name, modifiers, repeated, found, mark, query)
