@@ -12,6 +12,7 @@ meta structuralAnimation = 0
 meta pageTransition = "morph"
 meta aboveNativesInScrolls = true
 
+import text
 import gifts
 import navigate
 import account
@@ -863,7 +864,8 @@ func craftWait(r) = (r.value ?? 0) > 1000000000 ? max(0, r.value - (r.now ?? 0))
 func has(i) = i >= 0 && i < count(giftList) && giftList[i] != nil
 state shown = nil
 func shownH() = min(mh(), shown == nil || shown.height <= 0 ? mh() : shown.height)
-func mh() = modalH + ((phase == "idle" || clock - craftAt < 0.8) && dialRows() == 2 ? 66 : 0)
+func mh() = modalH + (phase == "idle" || clock - craftAt < 0.8 ? (dialRows() == 2 ? 66 : 0) + descGrowth() : 0)
+func descGrowth() = sum(slice(descLines(), 0, 4), line => text.measure(replace(line, "**", ""), 15, (modalW - 32 - (contains(line, "**") ? 28 : 0)) * 0.95)[1] > text.measure("A", 15)[1] ? 20 : 0)
 func giftCount() = count(filter(giftList, g => g != nil))
 func busy() = requesting || crafting()
 func locked() = busy() && !overdue
@@ -1950,10 +1952,10 @@ component IdleInfo(ghost) {
             if contains(line, "**") {
                 HStack(spacing: 6) {
                     ModelIcon(g: subject(), size: 22, live: !ghost)
-                    TintedLabel(text: replace(line, "**", ""), font: 15, ink: "#FFFFFF", weight: "semibold").lineLimit(1)
-                }.frame(height: 24).margin(top: 2)
+                    TintedLabel(text: replace(line, "**", ""), font: 15, ink: "#FFFFFF", weight: "semibold").textAlign(.center).lineLimit(2).id("craft.hint.\(k)")
+                }.frame(minHeight: 24).margin(top: 2)
             } else {
-                TintedLabel(text: line, font: 15, ink: "#FFFFFFA6").textAlign(.center).lineLimit(1).frame(height: 20)
+                TintedLabel(text: line, font: 15, ink: "#FFFFFFA6").textAlign(.center).lineLimit(2).frame(minHeight: 20).id("craft.hint.\(k)")
             }
         }
         if descTail() != "" {

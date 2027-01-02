@@ -14,6 +14,12 @@ test "four gifts sum their chances, group dials by attribute id and grow the win
     expect(element("craft.remove1").exists && element("craft.remove3").exists && !element("craft.remove0").exists)
 }
 
+test "a long request for gifts takes a second line and the window grows" {
+    scenario("longHint")
+    expect(element("craft.root").frame.height == 557)
+    expect(element("craft.hint.1").frame.height == 32)
+}
+
 test "gifts sharing a backdrop make one dial with the shared permille" {
     scenario("pinkPair")
     expect(count(state("dials")) == 5)

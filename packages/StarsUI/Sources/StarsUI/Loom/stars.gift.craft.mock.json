@@ -223,6 +223,7 @@
     }
   },
   "scenarios": {
+    "longHint": {"strings": {"StarGift.Craft.Description": "새로운\n%1$@**%2$@**을(를) 제작하려면 선물을 최대 4개까지 추가하세요.\n\n제작에 실패하면 이 선물들은 사라집니다."}},
     "four": {
       "height": 603,
       "actions": [
