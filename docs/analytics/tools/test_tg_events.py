@@ -154,7 +154,7 @@ class RegistryTests(unittest.TestCase):
         reg.raw["flows"] = {"chat.compose": {"steps": ["prepare"], "timing_resolution_ms": 1000}}
         self.assertTrue(reg.lint(), reg.errors)
         self.assertEqual(reg.resolved()["flows"]["chat.compose"]["timing_resolution_ms"], 1000)
-        self.assertRegex(tg_events.gen_swift(reg), r'"chat.compose": .init\(.*resolution: 1000\),')
+        self.assertRegex(tg_events.gen_rust(reg), r'\("chat.compose", Rules \{.*resolution: 1000 \}\),')
         for invalid in [0, -1, 60001, 1.5, True, "1000", None]:
             reg.errors = []
             reg.raw["flows"]["chat.compose"]["timing_resolution_ms"] = invalid
@@ -235,7 +235,7 @@ class RegistryTests(unittest.TestCase):
             self.assertFalse(reg.lint())
             self.assertIn("registered flow outcomes", "\n".join(reg.errors))
 
-    def test_swift_validation_generation_preserves_constraints(self):
+    def test_rust_generation_preserves_constraints(self):
         reg = self.registry()
         reg.raw["platforms"].append("ios")
         reg.raw["events"]["chat.hidden.send"] = {"platforms": ["ios"], "params": {}}
@@ -243,23 +243,22 @@ class RegistryTests(unittest.TestCase):
         reg.raw["flow_outcomes"] = {"success": "Done"}
         reg.raw["flows"] = {"chat.compose": {"steps": ["prepare"], "params": {"peer_type": {"values": ["group"]}, "result": {"type": "bool", "outcomes": ["success"], "required": True}}}}
         self.assertTrue(reg.lint(), reg.errors)
-        lines = []
-        tg_events.gen_swift_validation(lines, reg.resolved())
-        generated = "\n".join(lines)
-        self.assertNotIn("chatHidden", generated)
-        self.assertNotIn('"chat.hidden"', generated)
-        self.assertIn('"peer_type": .values(["group"])', generated)
-        self.assertIn('"chat.compose": .init(params: ["peer_type": .values(["group"]), "result": .boolean], required: ["result"], steps: rawValues(AnalyticsFlows.ChatCompose.Step.self), outcomes: ["result": ["success"]]),', generated)
-        self.assertIn('static let screens: Set<String> = ["chat", "settings.privacy"]', generated)
-        self.assertIn('.chatMessageSend: .init(params: ["peer_type": .values(rawValues(AnalyticsValues.PeerType.self))]),', generated)
-        self.assertIn('static let menuItems: [String: Set<String>] = [:]', generated)
+        generated = tg_events.gen_rust(reg)
+        self.assertNotIn('"chat.hidden', generated)
+        self.assertIn('("peer_type", Rule::Values(&["group"]))', generated)
+        self.assertIn('("chat.compose", Rules { params: &[("peer_type", Rule::Values(&["group"])), ("result", Rule::Boolean)], required: &["result"], steps: &["prepare"], outcomes: &[("result", &["success"])], resolution: 1 }),', generated)
+        self.assertIn('pub(crate) const SCREENS: &[&str] = &[\n    "chat",\n    "settings.privacy",\n];', generated)
+        self.assertIn('("chat.message.send", Rules { params: &[("peer_type", Rule::Values(', generated)
+        self.assertIn('pub(crate) const MENUS: &[(&str, &[&str])] = &[\n];', generated)
 
-    def test_checked_in_registry_reproduces_generated_validation(self):
+    def test_checked_in_files_reproduce_the_registry(self):
         reg = tg_events.Registry(tg_events.DEFAULT_REGISTRY)
         self.assertTrue(reg.lint(), reg.errors)
-        path = os.path.join(HERE, "..", "..", "..", "packages", "AppAnalytics", "Sources", "AppAnalytics", "AnalyticsRegistry.swift")
-        with open(path, encoding="utf-8") as source:
-            self.assertEqual(source.read(), tg_events.gen_swift(reg))
+        root = os.path.join(HERE, "..", "..", "..")
+        for path, generate in [("packages/AppAnalytics/Sources/AppAnalytics/AnalyticsRegistry.swift", tg_events.gen_swift),
+                               ("rust/analytics-rules/src/tables.rs", tg_events.gen_rust)]:
+            with open(os.path.join(root, path), encoding="utf-8") as source:
+                self.assertEqual(source.read(), generate(reg))
 
 
 class TagInheritanceTests(unittest.TestCase):

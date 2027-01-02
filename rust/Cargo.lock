@@ -379,6 +379,10 @@ name = "telegram-album-grid"
 version = "0.1.0"
 
 [[package]]
+name = "telegram-analytics-rules"
+version = "0.1.0"
+
+[[package]]
 name = "telegram-animation-catalog"
 version = "0.1.0"
 dependencies = [
@@ -1100,6 +1104,7 @@ dependencies = [
  "portable-sound-queue",
  "telegram-agent-markup",
  "telegram-album-grid",
+ "telegram-analytics-rules",
  "telegram-animation-catalog",
  "telegram-app-manifest",
  "telegram-assistant-motion",
