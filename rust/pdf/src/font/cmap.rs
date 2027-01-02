@@ -287,6 +287,10 @@ impl CharacterMap {
         self.spaces.len()
     }
 
+    pub fn has_encoding(&self) -> bool {
+        self.encoding.is_some()
+    }
+
     pub fn cost(&self) -> usize {
         self.parts.len() + self.text_parts.len() + 256
     }
