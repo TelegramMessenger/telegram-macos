@@ -32,6 +32,7 @@ final class ParticleStage: LoomSlotLayer {
     private var started = false
     var onLayout: ((CGSize) -> Void)?
     var onFinish: () -> Void = {}
+    var artwork: [LoomHostedArtwork] = []
     var nativeContent: LoomHostLayer { surface }
 
     func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
@@ -97,5 +98,6 @@ final class ParticleStage: LoomSlotLayer {
         link?.invalidate()
         link = nil
         onLayout = nil
+        artwork = []
     }
 }

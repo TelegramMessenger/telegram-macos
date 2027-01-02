@@ -1,8 +1,8 @@
 import Foundation
-import InlineStickerLayer
 import LoomApp
 import LoomUI
 import TelegramCore
+import TelegramUtils
 
 struct PeerMediaTabsGift: Equatable {
     let id: String
@@ -22,18 +22,14 @@ final class PeerMediaTabsImages: LoomImageSource {
 
     func handles(_ name: String) -> Bool { name.hasPrefix(Self.prefix) }
 
-    func loadImage(_ name: String, size: CGSize, scale _: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
+    func loadImage(_ name: String, size: CGSize, scale: CGFloat, update: @escaping (LoomPixelImage?, Bool) -> Void) -> LoomImageRequest? {
         let parts = name.dropFirst(Self.prefix.count).split(separator: ":")
         guard let account, let fileId = parts.first.flatMap({ Int64($0) }), let file = files[fileId] else {
             update(nil, true)
             return nil
         }
-        var sticker: InlineStickerItemLayer? = InlineStickerItemLayer(account: account, file: file, size: size, playPolicy: .playCount(1), contentDidUpdate: { image in
-            update(image, false)
-        })
-        sticker?.isPlayable = true
-        return LoomImageRequest {
-            sticker = nil
-        }
+        guard let frames = EmojiFrames.register(file: file, engine: TelegramEngine(account: account)),
+              let request = EmojiFrames.firstFrame(key: frames.key, size: size, scale: scale, completion: { update($0, true) }) else { return nil }
+        return LoomImageRequest { request.cancel(); frames.cancel() }
     }
 }

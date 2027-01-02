@@ -33,7 +33,7 @@ let package: Package
 if !portableOnly || !engine.isEmpty {
 let deps = [
     "AppAnalytics", "ChatCore", "ChatHistoryModel", "ChatInputPanel", "ChatMessageContent", "ChatModeTypes", "FeatureNavigation", "HiddenChats", "TelegramMedia", 
-    "InlineStickerLayer", "InputDataUI", "InputView", "InstantPageRendering", "LocalAnimations", "LoomTelegram", "LoomTelegramAPI", "MediaRecorder", "SharedCore", "TelegramContext",
+    "InputDataUI", "InputView", "InstantPageRendering", "LocalAnimations", "LoomTelegram", "LoomTelegramAPI", "MediaRecorder", "SharedCore", "TelegramContext",
     "TelegramMediaImages", "TelegramRust", "TelegramTheme", "TelegramUtils", "OnDeviceSpeech", "PlatformServices",
 ]
 let notificationDeps = ["ApiCredentials", "ChatModeTypes", "HiddenChats", "SharedCore", "TelegramContext", "TelegramTheme", "TelegramUtils"]

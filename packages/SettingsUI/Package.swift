@@ -61,7 +61,6 @@ let deps: [(String, String)] = [
     ("TelegramUtils", "../TelegramUtils"),
     ("FeatureNavigation", "../FeatureNavigation"),
     ("HiddenChats", "../HiddenChats"),
-    ("InlineStickerLayer", "../InlineStickerLayer"),
 ]
 
 package = Package(

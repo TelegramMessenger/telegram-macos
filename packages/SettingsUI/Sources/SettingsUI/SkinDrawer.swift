@@ -1,6 +1,6 @@
+import Colors
 import FeatureNavigation
 import Foundation
-import InlineStickerLayer
 import InputDataUI
 import LoomCompilerXPC
 import LoomApp
@@ -13,6 +13,32 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 import PlatformServices
+
+private final class DrawerStatus: LoomHostedArtwork {
+    private let page: LoomLayerHost
+    private let frames: EmojiFrameRegistration?
+
+    init?(_ peer: TelegramUser, context: any AccountContextProtocol, size: CGSize) {
+        guard let entry = LoomScreenRegistry.entry("peer.status.badge", trust: .app),
+              let document = try? entry.source.bundledDocument(),
+              let provider = context as? LoomUIContextProviding else { return nil }
+        frames = peer.emojiStatus.flatMap { EmojiFrames.register(fileId: $0.fileId, context: context) }
+        var fields = LoomPeerRecord.marks(peer)
+        fields["statusKey"] = frames.map { .string($0.key) }
+        fields["still"] = .bool(context.isLite(.emoji) || Platform.current.accessibility.reduceMotion)
+        fields["selected"] = .bool(false)
+        if case let .starGift(_, _, _, _, _, color, _, _, _)? = peer.emojiStatus?.content {
+            fields["giftColor"] = .string(theme.contentFilter.apply(PlatformColor(UInt32(color))).loomSRGBHex(uppercase: true))
+        }
+        page = LoomLayerHost(document: document, context: provider.loomUI.context, size: size, images: provider.loomImages,
+                             trust: .app, startsSources: false, rendersInitially: false)
+        super.init(page.layer)
+        page.handle("peerBadge", [.record(fields), .bool(false)])
+        page.updateNow()
+    }
+
+    override func playbackChanged() { page.playsMedia = isPlayable }
+}
 
 final class SkinDrawer {
     private weak var context: (any AccountContextProtocol)?
@@ -62,14 +88,19 @@ final class SkinDrawer {
             let disposable = (combineLatest(peer, context.sharedContext.activeAccountsWithInfo, appearanceSignal, unread) |> deliverOnMainQueue).start(next: { [weak self, weak context] current, accounts, appearance, unread in
                 guard let self, let context else { return }
                 let themeID = ObjectIdentifier(appearance.presentation)
-                if self.appliedTheme != themeID {
+                let changedTheme = self.appliedTheme != themeID
+                if changedTheme {
                     self.appliedTheme = themeID
                     self.drawer?.content.update(theme: TelegramSkins.shared.drawerContext(environment.refreshTheme(), package: self.package))
                 }
                 let picker = SettingsRootAccountPicker(accounts: accounts.accounts, current: context.account.id, support: context.isSupport,
                                                        hiddenChatsPrivate: false, premiumBlocked: context.premiumIsBlocked)
                 self.picker = picker
+                let previous = self.peer
                 self.peer = current?._asPeer() as? TelegramUser
+                if let page = self.drawer?.content, changedTheme || self.peer.map({ previous?.isEqual($0) != true }) ?? (previous != nil) {
+                    page.hostedLayers = page.hostedLayers
+                }
                 self.avatarNames = ["skin.avatar": SettingsRootImages.avatarName(account: context.account.id.int64, peerId: context.peerId)]
                 if let peer = self.peer { self.avatars.avatars(for: context.account).update([peer]) }
                 let choices: [Value] = accounts.accounts.map { info in
@@ -101,7 +132,8 @@ final class SkinDrawer {
             return self.avatars.loadImage(avatar, size: size, scale: scale, update: update)
         }
         return LoomView.openPage(id: "skin.drawer", document: document, context: base, frame: .init(x: 0, y: 0, width: width, height: height), images: images, layers: { [weak self, weak context] element in
-            element.style.image != "skin.status" ? nil : self?.peer.flatMap { peer in context.map { LoomEmojiStatusLayer(peer: peer, account: $0.account, context: $0, isBig: false, selected: false) } }
+            guard element.style.image == "skin.status", let context, let peer = self?.peer else { return nil }
+            return DrawerStatus(peer, context: context, size: element.frame.size)
         }, trust: .user)
     }
 

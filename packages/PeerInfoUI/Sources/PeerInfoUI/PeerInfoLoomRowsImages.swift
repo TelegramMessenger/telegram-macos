@@ -3,8 +3,9 @@ import PlatformServices
 import SwiftSignalKit
 import TelegramTheme
 import TelegramContext
-import InlineStickerLayer
+import InlineText
 import TelegramMediaImages
+import TelegramMediaResources
 import InputDataUI
 import LoomApp; import LoomCore
 import LoomUI
@@ -49,10 +50,11 @@ final class PeerInfoLoomRowsImages: LoomImageSource {
     func inlineMedia(_ id: String, size: CGSize, tint: LoomColor) -> LoomInlineMedia? {
         guard size.width > 10, size.height > 0, let context, let fileId = Int64(id),
               let sticker = inlineStickers[fileId], let emoji = sticker.item.customEmojiAttribute else { return nil }
-        let layer = InlineStickerItemLayer(account: context.account, inlinePacksContext: .shared(for: context.engine),
-                                           emoji: emoji, size: size, playPolicy: sticker.item.playPolicy ?? .loop, textColor: sticker.textColor,
-                                           isSelected: profileLabelTint != nil && emoji.file?.mimeType == "bundle/jpeg")
-        return LoomAnimatedEmoji(layer)
+        if emoji.file?.mimeType == "bundle/jpeg", let icon = emoji.file?.resource as? LocalBundleResource {
+            let ink = profileLabelTint == nil ? icon.color ?? sticker.textColor : sticker.textColor
+            return (context as? LoomUIContextProviding)?.loomImages?.inlineMedia("image:" + icon.name, size: size, tint: ink.cgColor)
+        }
+        return LoomFrameEmoji(fileId, file: emoji.file, size: size, ink: emoji.color ?? sticker.textColor, context: context, tinted: emoji.color != nil)
     }
 
     func handles(_ name: String) -> Bool {
