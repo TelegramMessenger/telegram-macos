@@ -18,6 +18,8 @@ const LARGEST_COVER: f64 = MODEL_SIDE * COVER;
 #[allow(clippy::approx_constant)]
 const ROUNDED_TURN: f64 = 6.283;
 const SCATTER: [f64; 2] = [38.0, 32.0];
+const SWEEP_BOUND: f64 = 1e9;
+const ORBIT_EPS: f64 = 0.01;
 
 const SYMBOLS: Lattice = Lattice { step: [44.0, 38.0], velocity: DRIFT_VELOCITY, orbit: [2.0, 7.0], margin: MARGIN };
 const MODELS: Lattice =
@@ -119,9 +121,12 @@ struct Spot {
     hash: f64,
 }
 
+#[derive(Clone, Copy)]
 struct Circle {
     center: [f64; 2],
     radius: f64,
+    edge: f64,
+    tol: f64,
 }
 
 struct Pose {
@@ -154,15 +159,40 @@ pub fn place(frame: &Frame) -> Option<Placement> {
     let band_at = 0.5 + frame.tilt[0] * 1.6 + frame.tilt[1] * 1.2;
     let spots = spots(&MODELS.cells(size, frame.time, frame.offset, &frame.models)?);
     let cells = SYMBOLS.cells(size, frame.time, frame.offset, &frame.symbols)?;
+    let max_distance = if size[0] >= 2.0 * BAND && size[1] >= 2.0 * BAND {
+        let dx = frame.reveal_center[0].abs().max((size[0] - frame.reveal_center[0]).abs());
+        let dy = frame.reveal_center[1].abs().max((size[1] - frame.reveal_center[1]).abs());
+        let distance = dx.hypot(dy);
+        if distance.is_finite() { Some(distance * (1.0 + 1e-12) + 1e-9) } else { None }
+    } else {
+        None
+    };
+    let time_safe = (frame.time * TAU).is_finite();
+    let all_entered = time_safe && max_distance.is_some_and(|d| (since - d / FRONT_SPEED) / 0.45 >= 1.0);
+    let no_flash = max_distance.is_some_and(|d| (shader_since - d / FRONT_SPEED - 0.18) / 0.14 > 28.0);
+    let steady = all_entered && no_flash;
     let mut placement = Placement::default();
+    if since >= 0.0 {
+        let rows = (cells.rows[1] - cells.rows[0] + 1).max(0) as usize;
+        let cols = ((size[0] + cells.lattice.margin * 2.0) / cells.lattice.step[0] + 2.0).max(0.0) as usize;
+        placement.symbols.reserve(rows.saturating_mul(cols).min(CELLS_LIMIT as usize));
+    }
     each_symbol(&cells, &spots, |key, hash, raw| {
         let (point, squeeze) = squeezed(raw, size);
-        let alpha = visibility(squeeze);
-        let distance = (point[0] - frame.reveal_center[0]).hypot(point[1] - frame.reveal_center[1]);
-        let enter = entrance(distance, since);
-        if alpha > 0.0 && enter > 0.01 {
+        let alpha = if squeeze == 1.0 { 1.0 } else { visibility(squeeze) };
+        if alpha <= 0.0 {
+            return;
+        }
+        let (enter, mut shine) = if steady {
+            (1.0, 0.0)
+        } else {
+            let distance = (point[0] - frame.reveal_center[0]).hypot(point[1] - frame.reveal_center[1]);
+            let enter = if all_entered { 1.0 } else { entrance(distance, since) };
+            let shine = if no_flash { 0.0 } else { flash(distance, shader_since) };
+            (enter, shine)
+        };
+        if enter > 0.01 {
             let pose = Pose::new(hash, shader_time);
-            let mut shine = flash(distance, shader_since);
             if strength != 0.0 {
                 let across = point[0] / size[0] * 0.55 + point[1] / size[1] * 0.45;
                 let away = (across - band_at) / 0.11;
@@ -182,7 +212,8 @@ pub fn place(frame: &Frame) -> Option<Placement> {
     });
     if let Some(shown_at) = frame.shown_at {
         let appear = clamp((frame.time - shown_at) / 0.4);
-        placement.models.extend(spots.iter().filter_map(|spot| spot.model(frame, since, appear)));
+        placement.models.reserve(spots.len());
+        placement.models.extend(spots.iter().filter_map(|spot| spot.model(frame, since, appear, all_entered)));
     }
     Some(placement)
 }
@@ -223,33 +254,122 @@ fn is_usable(frame: &Frame) -> bool {
 fn each_symbol(cells: &Cells, spots: &[Spot], mut found: impl FnMut(i64, f64, [f64; 2])) {
     let highest = cells.past.iter().map(|past| past[1]).fold(f64::INFINITY, f64::min);
     let lowest = cells.past.iter().map(|past| past[1]).fold(f64::NEG_INFINITY, f64::max);
-    let reach = LARGEST_COVER + cells.lattice.orbit[1] + SCATTER[1] / 2.0 + 1.0;
-    let mut circles = Vec::new();
+    let left_past = cells.past.iter().map(|past| past[0]).fold(f64::INFINITY, f64::min);
+    let right_past = cells.past.iter().map(|past| past[0]).fold(f64::NEG_INFINITY, f64::max);
+    let reach_y = LARGEST_COVER + cells.lattice.orbit[1] + SCATTER[1] / 2.0 + 1.0;
+    let reach_x = LARGEST_COVER + cells.lattice.orbit[1] + SCATTER[0] / 2.0 + 1.0;
+    let mut all: Vec<Circle> = spots.iter().map(Spot::circle).collect();
+    all.sort_unstable_by(|a, b| a.center[1].total_cmp(&b.center[1]));
+    let mut y_lo = 0usize;
+    let mut y_hi = 0usize;
+    let mut row_circles: Vec<Circle> = Vec::new();
+    let [step_x, step_y] = cells.lattice.step;
+    let [least, most] = cells.lattice.orbit;
+    let orbit_span = most - least;
+    let max_reach_x = LARGEST_COVER + most + 2.0 * ORBIT_EPS;
+    let past_safe = (cells.time * TAU).is_finite()
+        && left_past.abs() < SWEEP_BOUND
+        && right_past.abs() < SWEEP_BOUND
+        && highest.abs() < SWEEP_BOUND
+        && lowest.abs() < SWEEP_BOUND
+        && all.iter().all(|c| c.center[0].abs() < SWEEP_BOUND && c.center[1].abs() < SWEEP_BOUND);
     for row in cells.rows() {
-        let base = row.index as f64 * cells.lattice.step[1];
-        let reach = reach + (base.abs() + highest.abs() + lowest.abs()) * 1e-12;
-        let near = (base + highest - reach)..=(base + lowest + reach);
-        circles.clear();
-        circles.extend(spots.iter().filter(|spot| near.contains(&spot.point[1])).map(Spot::circle));
+        let base = row.index as f64 * step_y;
+        let reach = reach_y + (base.abs() + highest.abs() + lowest.abs()) * 1e-12;
+        let y_min = base + highest - reach;
+        let y_max = base + lowest + reach;
+        while y_lo < all.len() && all[y_lo].center[1] < y_min {
+            y_lo += 1;
+        }
+        if y_hi < y_lo {
+            y_hi = y_lo;
+        }
+        while y_hi < all.len() && all[y_hi].center[1] <= y_max {
+            y_hi += 1;
+        }
+        row_circles.clear();
+        row_circles.extend_from_slice(&all[y_lo..y_hi]);
+        let row_safe = past_safe && base.abs() < SWEEP_BOUND;
+        if row_safe && row_circles.len() > 1 {
+            row_circles.sort_unstable_by(|a, b| a.center[0].total_cmp(&b.center[0]));
+        }
+        let mut x_lo = 0usize;
         for column in row.columns[0]..=row.columns[1] {
             let hash = hash(row.index, column);
             if fraction(hash * 23.17) <= 0.24 {
                 continue;
             }
-            let point = cells.point(&row, column, hash);
-            let raw = [
-                point[0] + (fraction(hash * 3.1) - 0.5) * SCATTER[0],
-                point[1] + (fraction(hash * 6.7) - 0.5) * SCATTER[1],
-            ];
-            if !circles.iter().any(|circle| circle.contains(raw)) {
-                found(key(row.index, column), hash, raw);
+            let col_x = column as f64 * step_x + row.shift;
+            if row_safe && !row_circles.is_empty() && col_x.abs() < SWEEP_BOUND {
+                let sweep_min = col_x + left_past - reach_x;
+                while x_lo < row_circles.len() && row_circles[x_lo].center[0] < sweep_min {
+                    x_lo += 1;
+                }
+                let past = cells.past[((fraction(hash * 29.3) * 8.0) as usize).min(PAST - 1)];
+                let radius = least + orbit_span * fraction(hash * 31.7);
+                let sx = (fraction(hash * 3.1) - 0.5) * SCATTER[0];
+                let sy = (fraction(hash * 6.7) - 0.5) * SCATTER[1];
+                let base_x = col_x + past[0];
+                let base_y = base + past[1];
+                let ox = base_x + sx;
+                let oy = base_y + sy;
+                let mut covered = false;
+                let mut first_cand = usize::MAX;
+                let mut last_cand = 0usize;
+                let limit_x = ox + max_reach_x;
+                let mut idx = x_lo;
+                while idx < row_circles.len() {
+                    let c = &row_circles[idx];
+                    if c.center[0] > limit_x {
+                        break;
+                    }
+                    let dx = c.center[0] - ox;
+                    let dy = c.center[1] - oy;
+                    let max_r = c.radius + radius + ORBIT_EPS;
+                    if dx.abs() < max_r && dy.abs() < max_r {
+                        let d2 = dx * dx + dy * dy;
+                        let inner = c.radius - radius - ORBIT_EPS;
+                        if inner > 0.0 && d2 < inner * inner {
+                            covered = true;
+                            break;
+                        }
+                        if d2 < max_r * max_r {
+                            if first_cand == usize::MAX {
+                                first_cand = idx;
+                            }
+                            last_cand = idx + 1;
+                        }
+                    }
+                    idx += 1;
+                }
+                if covered {
+                    continue;
+                }
+                let period = 9.0 + 11.0 * fraction(hash * 37.1);
+                let turn = if fraction(hash * 43.3) < 0.5 { -TAU } else { TAU };
+                let (sin, cos) = (turn * cells.time / period + hash * ROUNDED_TURN).sin_cos();
+                let raw = [base_x + radius * cos + sx, base_y + radius * sin + sy];
+                if first_cand == usize::MAX || !row_circles[first_cand..last_cand].iter().any(|c| c.contains(raw)) {
+                    found(key(row.index, column), hash, raw);
+                }
+            } else {
+                let point = cells.point(&row, column, hash);
+                let raw = [
+                    point[0] + (fraction(hash * 3.1) - 0.5) * SCATTER[0],
+                    point[1] + (fraction(hash * 6.7) - 0.5) * SCATTER[1],
+                ];
+                if !row_circles.iter().any(|circle| circle.contains(raw)) {
+                    found(key(row.index, column), hash, raw);
+                }
             }
         }
     }
 }
 
 fn spots(cells: &Cells) -> Vec<Spot> {
-    let mut spots = Vec::new();
+    let rows = (cells.rows[1] - cells.rows[0] + 1).max(0) as usize;
+    let cols = ((cells.width + cells.lattice.margin * 2.0) / cells.lattice.step[0] + 3.0).max(0.0) as usize;
+    let mut spots = Vec::with_capacity(rows.saturating_mul(cols).min(CELLS_LIMIT as usize));
     for row in cells.rows() {
         for column in row.columns[0]..=row.columns[1] {
             let hash = hash(row.index, column);
@@ -315,19 +435,28 @@ impl Cells {
 
 impl Spot {
     fn circle(&self) -> Circle {
-        Circle { center: self.point, radius: self.side * COVER }
+        let radius = self.side * COVER;
+        let edge = radius * radius;
+        Circle { center: self.point, radius, edge, tol: edge * 1e-12 }
     }
 
     fn floating(&self, time: f64) -> [f64; 2] {
         [self.point[0], self.point[1] + 3.0 * (time * 0.35 + self.hash * 2.0 * PI).sin()]
     }
 
-    fn model(&self, frame: &Frame, since: f64, appear: f64) -> Option<Model> {
+    fn model(&self, frame: &Frame, since: f64, appear: f64, all_entered: bool) -> Option<Model> {
         let (point, squeeze) = squeezed(self.floating(frame.time), frame.size);
-        let alpha = visibility(squeeze) * appear;
-        let distance = (point[0] - frame.reveal_center[0]).hypot(point[1] - frame.reveal_center[1]);
-        let enter = entrance(distance, since);
-        (alpha > 0.0 && enter > 0.01).then(|| Model {
+        let alpha = (if squeeze == 1.0 { 1.0 } else { visibility(squeeze) }) * appear;
+        if alpha <= 0.0 {
+            return None;
+        }
+        let enter = if all_entered {
+            1.0
+        } else {
+            let distance = (point[0] - frame.reveal_center[0]).hypot(point[1] - frame.reveal_center[1]);
+            entrance(distance, since)
+        };
+        (enter > 0.01).then(|| Model {
             key: self.key,
             point,
             scale: self.side * squeeze * enter / MODEL_SIDE,
@@ -339,10 +468,14 @@ impl Spot {
 }
 
 impl Circle {
+    #[inline]
     fn contains(&self, point: [f64; 2]) -> bool {
         let [x, y] = [self.center[0] - point[0], self.center[1] - point[1]];
-        let (square, edge) = (x * x + y * y, self.radius * self.radius);
-        if (square - edge).abs() > edge * 1e-12 { square < edge } else { x.hypot(y) < self.radius }
+        if !(x.abs() < self.radius && y.abs() < self.radius) {
+            return false;
+        }
+        let square = x * x + y * y;
+        if (square - self.edge).abs() > self.tol { square < self.edge } else { x.hypot(y) < self.radius }
     }
 }
 
