@@ -244,30 +244,87 @@ fn add_columns<const N: usize>(sums: &mut [f32], columns: &[f32], stride: usize,
     }
 }
 
+fn group_overlapping(glyphs: &mut [Placed]) -> Vec<Range<usize>> {
+    let mut visited = vec![false; glyphs.len()];
+    let mut order = Vec::with_capacity(glyphs.len());
+    let mut ranges = Vec::new();
+    let mut stack = Vec::new();
+    for start in 0..glyphs.len() {
+        if visited[start] {
+            continue;
+        }
+        let begin = order.len();
+        visited[start] = true;
+        stack.push(start);
+        while let Some(current) = stack.pop() {
+            order.push(current);
+            for next in 0..glyphs.len() {
+                if !visited[next] && glyphs[current].overlaps(&glyphs[next]) {
+                    visited[next] = true;
+                    stack.push(next);
+                }
+            }
+        }
+        order[begin..].sort_unstable();
+        ranges.push(begin..order.len());
+    }
+    if ranges.len() == 1 {
+        return ranges;
+    }
+    let mut placed: Vec<Option<Placed>> = glyphs.iter().map(|g| Some(Placed {
+        left: g.left,
+        top: g.top,
+        width: g.width,
+        height: g.height,
+        columns: g.columns.clone(),
+        rows: g.rows.clone(),
+    })).collect();
+    for (slot, index) in glyphs.iter_mut().zip(order) {
+        if let Some(item) = placed[index].take() {
+            *slot = item;
+        }
+    }
+    ranges
+}
+
 pub fn pattern(bgra: &mut [u8], bytes_per_row: usize, canvas: &Canvas, pattern: &Pattern, tint: &Tint) {
     let Some(source) = Source::new(&pattern.glyph) else { return };
-    let glyphs: Vec<Placed> = pattern.frames.iter().filter_map(|frame| Placed::new(frame, tint, canvas)).collect();
+    let mut glyphs: Vec<Placed> = pattern.frames.iter().filter_map(|frame| Placed::new(frame, tint, canvas)).collect();
+    if glyphs.is_empty() {
+        return;
+    }
     let overlapping = glyphs.iter().enumerate().any(|(index, glyph)| glyphs[..index].iter().any(|other| glyph.overlaps(other)));
     let mut resampler = Resampler::default();
     let mut mask = Mask { columns: 0..0, rows: 0..0, stride: 0, values: Vec::new() };
     let mut steps = Vec::new();
-    for group in glyphs.chunks(if overlapping { glyphs.len() } else { 1 }) {
+    let ranges: Vec<Range<usize>> = if overlapping { group_overlapping(&mut glyphs) } else { Vec::new() };
+    let range_count = if overlapping { ranges.len() } else { glyphs.len() };
+    for idx in 0..range_count {
+        let range = if overlapping { ranges[idx].clone() } else { idx..idx + 1 };
+        let group = &glyphs[range];
         mask.reset(group);
         for glyph in group {
             resampler.screen(&source, glyph, pattern.glyph_alpha as f32, &mut mask);
         }
+        let col_start = mask.columns.start;
+        let col_end = mask.columns.end;
         for (row, coverage) in mask.rows.clone().zip(mask.values.chunks_exact_mut(mask.stride)) {
             let corners = canvas.corners.row(row);
             let part = tint.field.area.row(row, &corners);
-            for column in
-                (mask.columns.start..part.solid.start.min(mask.columns.end)).chain(part.solid.end.max(mask.columns.start)..mask.columns.end)
-            {
-                let value = &mut coverage[column - mask.columns.start];
-                *value = *value * part.vertical * corners.coverage(column) * tint.field.area.horizontal(column);
+            if part.vertical == 0.0 {
+                continue;
+            }
+            if part.solid.start > col_start || part.solid.end < col_end {
+                let left_end = part.solid.start.min(col_end);
+                let right_start = part.solid.end.max(col_start);
+                for column in (col_start..left_end).chain(right_start..col_end) {
+                    let value = &mut coverage[column - col_start];
+                    *value = *value * part.vertical * corners.coverage(column) * tint.field.area.horizontal(column);
+                }
             }
             let Some(first) = coverage.iter().position(|value| *value > 0.0) else { continue };
             let last = coverage.iter().rposition(|value| *value > 0.0).unwrap_or(first);
-            let start = mask.columns.start + first;
+            let start = col_start + first;
             let count = (last + 1 - first).next_multiple_of(GROUP).min(coverage.len() - first).min(canvas.width - start);
             let (pixels, _) = bgra[row * bytes_per_row..][..canvas.width * 4].as_chunks_mut::<4>();
             tint.blend(&mut pixels[start..start + count], start, tint.field.square(row), &coverage[first..first + count], &mut steps);

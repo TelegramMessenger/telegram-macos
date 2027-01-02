@@ -68,6 +68,12 @@ fn fill_steps(steps: &mut [u32], distances: &[f32], square: f32) {
     }
 }
 
+fn fill_steps_inside(steps: &mut [u32], distances: &[f32], square: f32) {
+    for (slot, &distance) in steps.iter_mut().zip(distances) {
+        *slot = whole::<{ TABLE as u32 }>((distance + square).sqrt() * STEPS as f32 + 0.5);
+    }
+}
+
 fn step(distance: f32, square: f32) -> u32 {
     let length = (distance + square).sqrt();
     let inside = if length < 1.0 { length } else { 1.0 };
@@ -113,10 +119,55 @@ impl Radial {
     }
 
     fn line(&self, pixels: &mut [Pixel], start: usize, square: f32, steps: &mut [u32]) {
-        let steps = &mut steps[..pixels.len()];
-        fill_steps(steps, &self.field.distances[start..], square);
-        for (pixel, step) in pixels.iter_mut().zip(steps) {
-            *pixel = self.table[*step as usize % TABLE];
+        let edge = self.table[STEPS];
+        if !(square < 1.0) || pixels.is_empty() {
+            pixels.fill(edge);
+            return;
+        }
+        let distances = &self.field.distances[start..start + pixels.len()];
+        if self.field.slope[0].is_finite() && self.field.center[0].is_finite() {
+            let last = distances.len() - 1;
+            if distances[0] + square < 1.0 && distances[last] + square < 1.0 {
+                let steps = &mut steps[..distances.len()];
+                fill_steps_inside(steps, distances, square);
+                for (pixel, &step) in pixels.iter_mut().zip(steps.iter()) {
+                    *pixel = self.table[step as usize % TABLE];
+                }
+                return;
+            }
+            let max_col = self.field.distances.len() - 1;
+            let mid_abs = (self.field.center[0] - 0.5).round().clamp(0.0, max_col as f32) as usize;
+            let mut mid = mid_abs.saturating_sub(start).min(last);
+            if mid < last && distances[mid + 1] < distances[mid] {
+                mid += 1;
+            }
+            if !(distances[mid] + square < 1.0) {
+                pixels.fill(edge);
+                return;
+            }
+            let left = if distances[0] + square < 1.0 {
+                0
+            } else {
+                distances[..mid].partition_point(|&distance| !(distance + square < 1.0))
+            };
+            let right = if distances[last] + square < 1.0 {
+                distances.len()
+            } else {
+                mid + distances[mid..].partition_point(|&distance| distance + square < 1.0)
+            };
+            pixels[..left].fill(edge);
+            pixels[right..].fill(edge);
+            let steps = &mut steps[..right - left];
+            fill_steps_inside(steps, &distances[left..right], square);
+            for (pixel, &step) in pixels[left..right].iter_mut().zip(steps.iter()) {
+                *pixel = self.table[step as usize % TABLE];
+            }
+        } else {
+            let steps = &mut steps[..pixels.len()];
+            fill_steps(steps, distances, square);
+            for (pixel, &step) in pixels.iter_mut().zip(steps.iter()) {
+                *pixel = self.table[step as usize % TABLE];
+            }
         }
     }
 }
@@ -186,18 +237,36 @@ impl Tint {
     }
 
     pub fn blend(&self, pixels: &mut [Pixel], start: usize, square: f32, coverage: &[f32], steps: &mut Vec<u32>) {
+        if !(square < 1.0) {
+            let edge = &self.table[STEPS];
+            let (pixel_blocks, pixel_rest) = pixels.as_chunks_mut::<BLOCK>();
+            let (coverage_blocks, coverage_rest) = coverage.as_chunks::<BLOCK>();
+            for (pixels, coverage) in pixel_blocks.iter_mut().zip(coverage_blocks) {
+                if *coverage == [0.0; BLOCK] {
+                    continue;
+                }
+                let mixed: [Color; BLOCK] = std::array::from_fn(|index| mix(&pixels[index], edge, coverage[index]));
+                *pixels = mixed.map(pack);
+            }
+            for (pixel, &coverage) in pixel_rest.iter_mut().zip(coverage_rest) {
+                if coverage > 0.0 {
+                    *pixel = pack(mix(pixel, edge, coverage));
+                }
+            }
+            return;
+        }
         steps.resize(pixels.len(), 0);
         fill_steps(steps, &self.field.distances[start..], square);
         let (pixel_blocks, pixel_rest) = pixels.as_chunks_mut::<BLOCK>();
         let (step_blocks, step_rest) = steps.as_chunks::<BLOCK>();
         let (coverage_blocks, coverage_rest) = coverage.as_chunks::<BLOCK>();
-        let mix = |pixel: &Pixel, step: u32, coverage: f32| mix(pixel, &self.table[step as usize % TABLE], coverage);
+        let mix_step = |pixel: &Pixel, step: u32, coverage: f32| mix(pixel, &self.table[step as usize % TABLE], coverage);
         for ((pixels, steps), coverage) in pixel_blocks.iter_mut().zip(step_blocks).zip(coverage_blocks) {
-            let mixed: [Color; BLOCK] = std::array::from_fn(|index| mix(&pixels[index], steps[index], coverage[index]));
+            let mixed: [Color; BLOCK] = std::array::from_fn(|index| mix_step(&pixels[index], steps[index], coverage[index]));
             *pixels = mixed.map(pack);
         }
         for ((pixel, step), coverage) in pixel_rest.iter_mut().zip(step_rest).zip(coverage_rest) {
-            *pixel = pack(mix(pixel, *step, *coverage));
+            *pixel = pack(mix_step(pixel, *step, *coverage));
         }
     }
 }
