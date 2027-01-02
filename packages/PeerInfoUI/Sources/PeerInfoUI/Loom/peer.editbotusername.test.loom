@@ -169,3 +169,33 @@ test "a new order with no answer is put back after 30 seconds" {
     expect(state("items")[0].username == "weather_bot" && state("pending") == nil)
     expectCall("ui.info", count: 1)
 }
+
+test "a refresh of the username list while a change is on its way keeps the shown change" {
+    scenario("silent")
+    tap("external_rain_bot")
+    handle("toggleConfirmed")
+    expect(state("items")[2].active == true && state("pending").saving)
+    set(data: [...state("data"), "revision": 2])
+    handle("change", args: ["data"])
+    expect(state("items")[2].active == true)
+    advance(30000)
+    expect(state("items")[2].active == false && state("pending") == nil)
+}
+
+test "a new order that gets no answer is not reported after Back" {
+    scenario("silent")
+    handle("reordered", args: [1, 0])
+    handle("willDisappear")
+    advance(30000)
+    expect(state("items")[0].username == "weather_bot" && state("pending") == nil)
+    expectCall("ui.info", count: 0)
+}
+
+test "a refused username change is not reported after Back" {
+    scenario("failing")
+    tap("external_rain_bot")
+    handle("willDisappear")
+    handle("toggleConfirmed")
+    expect(state("items")[2].active == false)
+    expectCall("ui.info", count: 0)
+}

@@ -22,6 +22,7 @@ state official = true
 state totalStringCount = nil
 state translatedStringCount = nil
 state applying = false
+state visible = true
 state button = ["loading": false]
 
 func roundToFloat32(value) {
@@ -42,6 +43,9 @@ func translatedPercent(translated, total) {
 
 func translationProgress(translated, total) = total == nil || translated == nil ? "" : amounts.percentArgument(l10n("ApplyLanguage.ChangeLanguageUnofficialText1"), total > 0 ? translatedPercent(translated, total) : "0")
 
+on willAppear() { visible = true }
+on willDisappear() { visible = false }
+
 on primary() {
     if !applying && code != nil && code != "" {
         applying = true
@@ -49,11 +53,11 @@ on primary() {
         var reply = nil
         try { reply = await race(language.apply(code), time.sleep(saveReplyTimeout)) } catch err { reply = err }
         if reply == nil {
-            ui.done()
+            if visible { ui.done() }
         } else {
             applying = false
             button = ["loading": false]
-            if saveReplyMessage(reply) != "" { ui.info(saveReplyMessage(reply)) }
+            if visible && saveReplyMessage(reply) != "" { ui.info(saveReplyMessage(reply)) }
         }
     }
 }

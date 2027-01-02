@@ -14,3 +14,21 @@ test "a missing bot gives Verify back with the error" {
     expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
     expectCall("ui.done", count: 0)
 }
+
+test "an age check that is answered after Back does not close the next page" {
+    scenario("slow")
+    handle("primary")
+    handle("willDisappear")
+    advance(45000)
+    expectCall("navigate.verifyAge", count: 1)
+    expectCall("ui.done", count: 0)
+}
+
+test "a missing bot after Back is not reported on the next page" {
+    scenario("slowFails")
+    handle("primary")
+    handle("willDisappear")
+    advance(45000)
+    expectCall("ui.info", count: 0)
+    expect(!submitted)
+}

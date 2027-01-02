@@ -10,7 +10,11 @@ import ui
 
 state country = ""
 state submitted = false
+state visible = true
 state button = ["loading": false]
+
+on willAppear() { visible = true }
+on willDisappear() { visible = false }
 
 on primary() {
     if !submitted {
@@ -18,12 +22,12 @@ on primary() {
         button = ["loading": true]
         try {
             await navigate.verifyAge()
-            ui.done()
+            if visible { ui.done() }
         } catch err {
             if err != "cancelled" {
                 submitted = false
                 button = ["loading": false]
-                ui.info(l10n("UnknownError"))
+                if visible { ui.info(l10n("UnknownError")) }
             }
         }
     }
