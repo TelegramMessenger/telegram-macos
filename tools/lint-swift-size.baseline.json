@@ -110,7 +110,7 @@
   "packages/LoomStore:tests": 2544,
   "packages/LoomTelegram:sources": 1873,
   "packages/LoomTelegram:tests": 16443,
-  "packages/LoomTelegramAPI:sources": 8481,
+  "packages/LoomTelegramAPI:sources": 8388,
   "packages/LoomTelegramAPI:tests": 4502,
   "packages/LoomTelegramCLI:sources": 321,
   "packages/LoomWidgets:sources": 636,
