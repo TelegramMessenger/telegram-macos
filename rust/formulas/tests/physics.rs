@@ -57,6 +57,17 @@ fn brackets_of_quantum_mechanics_are_written_out() {
 }
 
 #[test]
+fn a_general_fraction_takes_its_brackets_rule_and_style() {
+    same(r"\genfrac{}{}{}{}{a}{b}", r"\frac{a}{b}");
+    same(r"\genfrac(){0pt}{}{n}{k}", r"\left({n\atop k}\right)");
+    same(r"\genfrac{\{}{\}}{0pt}{0}{n}{k}", r"{\displaystyle\left\{{n\atop k}\right\}}");
+    same(r"\genfrac[.{ 0 em }{2}ab", r"{\scriptstyle\left[{a\atop b}\right.}");
+    same(r"x\genfrac{}{\rangle}{}{1}{a}{b}", r"x{\textstyle\left.\frac{a}{b}\right\rangle}");
+    assert!(error(r"\genfrac{}{}{2pt}{}{a}{b}").is_some());
+    assert!(error(r"\genfrac{}{}{}{4}{a}{b}").is_some());
+}
+
+#[test]
 fn derivatives_and_vectors_of_physics_are_written_out() {
     same(r"\dv{f}{x}", r"\frac{\mathrm{d}f}{\mathrm{d}x}");
     same(r"\dv{x}", r"\frac{\mathrm{d}}{\mathrm{d}x}");
