@@ -88,12 +88,12 @@ enum PortableImageDecodeService {
 
     private static func icon(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet, isCancelled: () -> Bool) throws -> ImageDecodeReply? {
         guard let options = allowedPortableOptions(request, anyFrame: true), !isCancelled(),
-              let icon = PortableIcon(request.source), ImageDecodeLimits.validFrame(options.frameIndex, count: icon.count) else { return nil }
+              let icon = PortableIcon(request.source) else { return nil }
         let type = "com.microsoft.ico", pixelLimit = 256 * 256
         try workingSet.reserve(ImageDecodeWorkingSet.parserBytes(inputBytes: request.source.count, type: type) + pixelLimit * 32)
-        guard let frame = icon.preview(pixelLimit: pixelLimit, frameIndex: options.frameIndex), !isCancelled(),
+        guard let (frame, count) = icon.preview(pixelLimit: pixelLimit, frameIndex: options.frameIndex), ImageDecodeLimits.validFrame(options.frameIndex, count: count), !isCancelled(),
               let maximum = ImageDecodeLimits.thumbnailMaximum(width: frame.width, height: frame.height, requested: options.maxPixelSize) else { return nil }
-        let reply = ImageDecodeReply.described(type: type, width: frame.width, height: frame.height, count: icon.count)
+        let reply = ImageDecodeReply.described(type: type, width: frame.width, height: frame.height, count: count)
         if options.probeOnly { return reply }
         let side = max(frame.width, frame.height)
         guard let original = PlatformImage(width: frame.width, height: frame.height, pixels: PlatformPixels(premultipliedRGBA: frame.data)),

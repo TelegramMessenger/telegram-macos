@@ -52,7 +52,7 @@ struct PortableDocumentPicture: DocumentPicture {
     static func icon(_ input: DocumentFaviconInput, failure: (IsolatedFailureCode) -> Void) -> DocumentImagePreview? {
         if let icon = PortableIcon(input.data) {
             let limit = min(DocumentTextAttachment.maximumBytes, IsolatedMessage.maximumInlineBytes - DocumentImageWire.previewHeaderBytes)
-            return icon.preview(pixelLimit: limit / 4)
+            return icon.preview(pixelLimit: limit / 4)?.image
         }
         guard isSVGMarkup(input.data) else {
             failure(.unsupportedInput)

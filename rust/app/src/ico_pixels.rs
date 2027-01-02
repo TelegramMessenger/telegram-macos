@@ -5,14 +5,6 @@ const FLAG_FRAME_INDEX: u64 = 1 << 63;
 const FLAG_TARGET_SIZE: u64 = 1 << 62;
 const LIMIT_MASK: u64 = (1 << 62) - 1;
 
-fn count(_flags: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let [a, b, c, d] = output else { return false };
-    let Some(total) = frame_count(input) else { return false };
-    let Ok(total) = u32::try_from(total) else { return false };
-    [*a, *b, *c, *d] = total.to_le_bytes();
-    true
-}
-
 fn preview(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
         let pixel_limit = usize::try_from(flags & LIMIT_MASK).ok()?;
@@ -32,18 +24,16 @@ fn preview(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
         } else {
             (None, None, input)
         };
+        let count = u32::try_from(frame_count(payload)?).ok()?;
         let mut picture = decode(payload, target, pixel_limit, frame_index, loom_wire_bytes::inflate_zlib)?;
         let width = u32::try_from(picture.width).ok()?;
         let height = u32::try_from(picture.height).ok()?;
-        picture.rgba.reserve_exact(8);
+        picture.rgba.reserve_exact(12);
         picture.rgba.extend_from_slice(&width.to_le_bytes());
         picture.rgba.extend_from_slice(&height.to_le_bytes());
+        picture.rgba.extend_from_slice(&count.to_le_bytes());
         Some(picture.rgba)
     })
-}
-
-loom_bridge::border! {
-    fill telegram_ico_frame_count = count;
 }
 
 loom_bridge::border! {
@@ -61,12 +51,12 @@ mod tests {
         icon.extend_from_slice(&[0; 24]);
         icon.extend_from_slice(&[0, 0, 255, 255, 255, 0, 0, 128]);
         icon.extend_from_slice(&[0; 8]);
-        let mut out = [0u8; 4];
-        assert!(count(0, &icon, &mut out));
-        assert_eq!(out, [1, 0, 0, 0]);
-        assert!(!count(0, &icon, &mut out[..3]));
-        assert!(!count(0, b"nope", &mut out));
         let refused = bytes(|| None);
+        assert_eq!(preview(1 << 20, b"nope"), refused);
+        let text = format!("{:?}", preview(4, &icon));
+        let id: u64 = text.split(['{', ':', ',']).nth(2).unwrap().trim().parse().unwrap();
+        let reply = loom_bridge::find::<Vec<u8>>(id).unwrap();
+        assert_eq!(&reply[reply.len() - 12..], [2, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
         assert_eq!(preview(0, &icon), refused);
         assert_eq!(preview(1, &icon), refused);
         assert_eq!(preview(FLAG_FRAME_INDEX | FLAG_TARGET_SIZE | 4, &icon), refused);
