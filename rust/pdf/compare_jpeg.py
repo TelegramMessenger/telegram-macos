@@ -51,9 +51,9 @@ def photo(width, height):
 
 
 def samples(root):
-    tests = root / "packages/DocumentXPC/Tests/DocumentPDFTests/PDFDocumentTests.swift"
+    tests = root / "rust/pdf/tests/document.rs"
     source = tests.read_text(encoding="utf-8")
-    fixture = re.search(r'base64Encoded:\s*"(/9j/[^"]+)"', source)
+    fixture = re.search(r'"(/9j/[^"]+)"', source)
     if not fixture:
         raise ValueError(f"No JPEG fixture in {tests}")
     yield "swift-photo", base64.b64decode(fixture[1], validate=True)

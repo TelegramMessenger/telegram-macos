@@ -133,9 +133,10 @@ def compact(original, program, sub=b""):
 
 
 def fixtures():
-    tests = ROOT / "packages/DocumentXPC/Tests/DocumentPDFTests/PDFFontTests.swift"
-    return {name: base64.b64decode(data) for name, data in
-            re.findall(r'private static let (\w+) = "([^"]+)"', tests.read_text(encoding="utf-8"))}
+    tests = HERE / "tests/document_fonts.rs"
+    names = {"TYPE_ONE": "typeOne", "COMPACT": "compact", "KEYED": "keyed", "TRUE_TYPE": "trueType"}
+    return {names[name]: base64.b64decode(data) for name, data in
+            re.findall(r'const (\w+): &str = "([^"]+)"', tests.read_text(encoding="utf-8")) if name in names}
 
 
 def cases():
