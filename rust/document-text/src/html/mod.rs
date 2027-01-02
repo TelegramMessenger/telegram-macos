@@ -231,6 +231,12 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         if let Some(after) = office::paragraph_mark(self.bytes, tag.name.written, start, end) {
             return Ok(after);
         }
+        if element == Element::Div
+            && let Some(is_checked) = tasks::box_item(&self.bytes[start..end])
+        {
+            self.checkbox(is_checked, &tag)?;
+            return Ok(self.tags.hidden_end(&tag, end, &mut self.tree.output.links));
+        }
         let is_part = tag.has(PART);
         if is_part && !tree.is_inside(|open| open.name.element == Element::Table)
             || element == Element::Select && tree.close_select()?
@@ -260,6 +266,9 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Reader<'a, Ask> {
         if tag.reversed && tag.ordinal.is_none() {
             let counts = self.reversed.get_or_insert_with(|| list::reversed_counts(self.bytes, start));
             tag.ordinal = counts.get(&start).copied();
+        }
+        if element == Element::Ul && tasks::is_to_do_list(&self.bytes[start..end]) {
+            tag.marker.get_or_insert(list::Marker::None);
         }
         tag.indent = slack::indent(element, &self.bytes[start..end]);
         tree.open(tag)?;
