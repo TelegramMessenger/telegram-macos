@@ -1,5 +1,5 @@
 use telegram_instant_page_source::{
-    Block, Caption, Item, ItemBody, Link, Paragraph, Style, Text, TooDeep, Value, document, runs,
+    Article, Block, Caption, Fields, Item, ItemBody, Link, Paragraph, Style, Text, TooDeep, Value, document, runs,
 };
 
 fn get<'a>(value: &'a Value<'_>, key: &str) -> &'a Value<'a> {
@@ -191,4 +191,357 @@ fn a_link_never_spills_into_the_following_period() {
         }
         assert_eq!(last.0, [("text", Value::String(".".into()))]);
     }
+}
+
+const NONE: Option<Value<'static>> = None;
+const NULL: Option<Value<'static>> = Some(Value::Null);
+
+fn word(text: &str) -> Option<Value<'_>> {
+    Some(Value::String(text.into()))
+}
+
+fn number(value: i64) -> Option<Value<'static>> {
+    Some(Value::Int(value))
+}
+
+fn flag(value: bool) -> Option<Value<'static>> {
+    Some(Value::Bool(value))
+}
+
+fn blocks<'a>(page: &'a Value<'_>) -> &'a [Value<'a>] {
+    list(get(page, "blocks"))
+}
+
+fn column<'a>(rows: &'a [Value<'_>], key: &str) -> Vec<Option<Value<'a>>> {
+    let find = |row: &'a Value<'_>| {
+        let Value::Record(fields) = row else { panic!("expected a record") };
+        fields.0.iter().find(|(name, _)| *name == key).map(|(_, value)| value.clone())
+    };
+    rows.iter().map(find).collect()
+}
+
+fn kinds<'a>(page: &'a Value<'_>) -> Vec<&'a str> {
+    let kind = |row| {
+        let Value::String(kind) = get(row, "kind") else { panic!() };
+        kind.as_ref()
+    };
+    blocks(page).iter().map(kind).collect()
+}
+
+fn plain(runs: &Value<'_>) -> String {
+    let text = |run| {
+        let Value::String(text) = get(run, "text") else { panic!() };
+        text.as_ref()
+    };
+    list(runs).iter().map(text).collect()
+}
+
+fn ancestors<'a>(row: &'a Value<'_>, key: &str) -> Vec<Option<Value<'a>>> {
+    column(list(get(row, "path")), key)
+}
+
+fn item<'a>(number: &'a str, checked: Option<bool>, body: ItemBody<'a>) -> Item<'a> {
+    Item { number, checked, body }
+}
+
+fn line(text: &str) -> ItemBody<'_> {
+    ItemBody::Text(Text::Plain(text))
+}
+
+fn linked<'a>(text: &'a str, target: &'a str, webpage_id: &'a str) -> Text<'a> {
+    Text::Link(
+        Link { target, webpage_id, misnamed: false, contact: false, partial: false },
+        Box::new(Text::Plain(text)),
+    )
+}
+
+fn anchored<'a>(name: &'a str, text: Text<'a>) -> Text<'a> {
+    Text::Anchor(name, Box::new(text))
+}
+
+fn anchor<'a>(name: &'a str, block: &'a str, empty: bool) -> (&'a str, Value<'a>) {
+    (name, Value::Record([("block", Value::String(block.into())), ("empty", Value::Bool(empty))].into()))
+}
+
+#[test]
+fn an_empty_page_and_empty_blocks_make_no_content() {
+    let empty = document(&[]).unwrap();
+    for key in ["blocks", "lists", "drawn"] {
+        assert_eq!(get(&empty, key), &Value::List(vec![]), "{key}");
+    }
+    for key in ["links", "anchors"] {
+        assert_eq!(get(&empty, key), &Value::Record(Fields::default()), "{key}");
+    }
+    assert_eq!(get(&empty, "partial"), &Value::Bool(false));
+    let input = [
+        Block::Text(Paragraph::Body, Text::Empty),
+        Block::Text(Paragraph::Body, Text::Parts(vec![Text::Empty, Text::Plain("")])),
+        Block::List { items: vec![], ordered: true },
+        Block::Author(Text::Empty, 0),
+        Block::Collage(vec![], Caption::default()),
+        Block::Slideshow(vec![], Caption::default()),
+        paragraph("last"),
+    ];
+    let blank = document(&input).unwrap();
+    assert_eq!(kinds(&blank), ["text", "text", "text"]);
+    assert_eq!(column(blocks(&blank), "id"), [word("block_0"), word("block_1"), word("block_2")]);
+    assert_eq!(column(blocks(&blank), "upper")[2], word(""));
+    assert_eq!(column(blocks(&blank), "after")[2], word("media"));
+    assert_eq!(get(&blank, "lists"), &Value::List(vec![]));
+}
+
+#[test]
+fn author_and_date_remember_the_text_above() {
+    let input = [
+        Block::Text(Paragraph::Subtitle, Text::Plain("Above")),
+        Block::Author(Text::Plain("Author"), 0),
+        Block::Author(Text::Empty, 77),
+    ];
+    let page = document(&input).unwrap();
+    assert_eq!(kinds(&page), ["text", "authorDate", "authorDate"]);
+    assert_eq!(column(blocks(&page), "previous"), [NONE, word("Above"), word("Author")]);
+    assert_eq!(column(blocks(&page), "date"), [NONE, number(0), number(77)]);
+}
+
+#[test]
+fn anchors_keep_their_first_block_and_skip_empty_names() {
+    let input = [
+        Block::Anchor("top"),
+        Block::Text(Paragraph::Body, anchored("text", Text::Plain("text"))),
+        Block::Text(Paragraph::Body, anchored("mark", Text::Empty)),
+        Block::Anchor("text"),
+        Block::Anchor(""),
+    ];
+    let page = document(&input).unwrap();
+    assert_eq!(kinds(&page), ["anchor", "text", "text", "anchor", "anchor"]);
+    let anchors = [anchor("top", "block_0", true), anchor("text", "block_1", false), anchor("mark", "block_2", true)];
+    assert_eq!(get(&page, "anchors"), &Value::Record(anchors.into()));
+}
+
+#[test]
+fn lists_number_their_items_and_nested_blocks_point_at_them() {
+    let deep = Block::List { items: vec![item("a", Some(false), line("deep"))], ordered: true };
+    let items = vec![
+        item("1.", Some(true), line("one")),
+        item("", None, line("two")),
+        item("", None, ItemBody::Blocks(vec![paragraph("three"), Block::Divider, deep])),
+        item("", None, ItemBody::Blocks(vec![])),
+    ];
+    let input = [Block::List { items, ordered: true }];
+    let page = document(&input).unwrap();
+    let text = |text: &'static str| Value::String(text.into());
+    assert_eq!(
+        list(get(&page, "lists")),
+        [Value::List(vec![text("1."), Value::Null, Value::Null, Value::Null]), Value::List(vec![text("a")])]
+    );
+    let rows = blocks(&page);
+    assert_eq!(kinds(&page), ["item", "item", "item", "divider", "item", "item"]);
+    assert_eq!(column(rows, "checked"), [flag(true), NULL, NULL, NONE, flag(false), NULL]);
+    assert_eq!(column(rows, "continued"), [NONE, NONE, flag(true), NONE, NONE, flag(false)]);
+    assert_eq!(column(rows, "index")[3], number(1));
+    assert_eq!(column(rows, "upper")[3], word("paragraph"));
+    assert_eq!(ancestors(&rows[4], "item"), [number(2)]);
+    assert_eq!(ancestors(&rows[4], "kind"), [word("item")]);
+    assert_eq!(plain(get(&rows[5], "runs")), " ");
+    let input =
+        [Block::List { items: vec![item("7.", Some(true), ItemBody::Blocks(vec![paragraph("one")]))], ordered: true }];
+    let page = document(&input).unwrap();
+    assert_eq!(list(get(&page, "lists")), [Value::List(vec![text("7.")])]);
+    assert_eq!(column(blocks(&page), "checked"), [flag(true)]);
+}
+
+#[test]
+fn a_list_item_holding_blocks_keeps_its_marker() {
+    let nested = Block::List { items: vec![item("", None, line("nested"))], ordered: false };
+    let code = Block::Code { text: Text::Plain("code"), language: "", tokens: None };
+    let items = vec![
+        item("", None, line("one")),
+        item("", None, ItemBody::Blocks(vec![paragraph("two"), nested])),
+        item("", None, ItemBody::Blocks(vec![code])),
+    ];
+    let input = [Block::List { items, ordered: true }];
+    let page = document(&input).unwrap();
+    let rows = blocks(&page);
+    assert_eq!(kinds(&page), ["item", "item", "item", "item", "code"]);
+    assert_eq!(column(rows, "list"), [number(0), number(0), number(1), number(0), NONE]);
+    assert_eq!(column(rows, "item"), [number(0), number(1), number(0), number(2), NONE]);
+    assert_eq!(column(rows, "continued"), [NONE, flag(true), NONE, flag(true), NONE]);
+}
+
+#[test]
+fn quotes_keep_their_parts_and_caption() {
+    let quote = |children, caption, collapsed| Block::Quote { children, caption, collapsed };
+    let heading = Block::Text(Paragraph::Heading(3), Text::Plain("two"));
+    let input = [
+        quote(vec![paragraph("one"), heading], Text::Plain("by"), true),
+        quote(vec![paragraph("text"), Block::Divider], Text::Plain("caption"), false),
+        Block::PullQuote(Text::Plain("pull"), Text::Plain("who")),
+    ];
+    let page = document(&input).unwrap();
+    let rows = blocks(&page);
+    assert_eq!(kinds(&page), ["quote", "text", "divider", "text", "pullQuote"]);
+    assert_eq!(list(get(&rows[0], "parts")).iter().map(plain).collect::<Vec<_>>(), ["one", "two"]);
+    assert_eq!(plain(get(&rows[0], "caption")), "by");
+    assert_eq!(get(&rows[0], "collapsed"), &Value::Bool(true));
+    assert_eq!(column(rows, "style")[3], word("footer"));
+    assert_eq!(ancestors(&rows[3], "kind"), [word("quote")]);
+    assert_eq!(plain(get(&rows[4], "runs")), "pull");
+    assert_eq!(plain(get(&rows[4], "caption")), "who");
+    assert_eq!(get(&page, "partial"), &Value::Bool(true));
+    let input = [quote(vec![paragraph("open")], Text::Empty, false)];
+    assert_eq!(column(blocks(&document(&input).unwrap()), "collapsed"), [flag(false)]);
+}
+
+#[test]
+fn a_quote_of_paragraphs_is_one_block_and_a_list_or_quote_inside_opens_it() {
+    let quote = |children| Block::Quote { children, caption: Text::Empty, collapsed: false };
+    let steps =
+        Block::List { items: vec![item("", None, line("first")), item("", None, line("second"))], ordered: false };
+    let input = [quote(vec![paragraph("Steps:"), steps, quote(vec![paragraph("nested")])])];
+    let page = document(&input).unwrap();
+    assert_eq!(kinds(&page), ["text", "item", "item", "quote"]);
+    assert!(blocks(&page).iter().all(|row| list(get(row, "path")).len() == 1));
+    let input = [quote(vec![paragraph("one"), paragraph("two")])];
+    assert_eq!(kinds(&document(&input).unwrap()), ["quote"]);
+}
+
+#[test]
+fn nested_details_number_themselves_in_reading_order() {
+    let inner = section("inner", vec![paragraph("deep")]);
+    let input = [
+        Block::Details { title: Text::Plain("outer"), children: vec![inner], expanded: true },
+        section("next", vec![]),
+    ];
+    let page = document(&input).unwrap();
+    let rows = blocks(&page);
+    assert_eq!(kinds(&page), ["details", "details", "text", "details"]);
+    assert_eq!(column(rows, "details"), [number(0), number(1), NONE, number(2)]);
+    assert_eq!(column(rows, "expanded"), [flag(true), flag(false), NONE, flag(false)]);
+    assert_eq!(path(&rows[2]), [0, 1]);
+}
+
+#[test]
+fn deep_nesting_keeps_the_path_of_every_level() {
+    let open = |child, _| Block::Details { title: Text::Plain("level"), children: vec![child], expanded: true };
+    let input = [(0..40).fold(paragraph("deep"), open)];
+    let page = document(&input).unwrap();
+    assert_eq!(blocks(&page).len(), 41);
+    assert_eq!(path(&blocks(&page)[40]), (0..40).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_post_shows_its_author_blocks_and_caption() {
+    let post = |author, avatar, text, credit| Block::Post {
+        avatar,
+        author,
+        date: 5,
+        children: vec![paragraph("post")],
+        caption: Caption { text, credit },
+    };
+    let input = [
+        post("Author", Some(0), Text::Plain("text"), Text::Plain("credit")),
+        post("", Some(1), Text::Empty, Text::Empty),
+        post("Author", None, Text::Empty, Text::Empty),
+    ];
+    let page = document(&input).unwrap();
+    let rows = blocks(&page);
+    assert_eq!(kinds(&page), ["post", "text", "text", "text", "post", "text", "post", "text"]);
+    assert_eq!(get(get(&rows[0], "avatar"), "key"), &Value::String("avatar_0".into()));
+    assert_eq!(get(&rows[0], "date"), &Value::Int(5));
+    assert_eq!(ancestors(&rows[1], "kind"), [word("post")]);
+    assert_eq!(get(&rows[2], "credited"), &Value::Bool(true));
+    assert_eq!(get(&rows[3], "captioned"), &Value::Bool(true));
+    assert_eq!(get(&rows[4], "avatar"), &Value::Null);
+    assert_eq!(get(&rows[6], "avatar"), &Value::Null);
+    let input = [post("Author", None, Text::Empty, Text::Plain("credit"))];
+    let page = document(&input).unwrap();
+    assert_eq!(column(blocks(&page), "style"), [NONE, word("paragraph"), word("credit")]);
+    assert_eq!(get(&blocks(&page)[2], "captioned"), &Value::Bool(false));
+}
+
+#[test]
+fn related_articles_keep_their_order_across_blocks() {
+    let bare =
+        || Article { photo: None, title: "", description: "", author: None, date: None, url: "", webpage_id: "0:0" };
+    let full = Article {
+        photo: Some(0),
+        title: "A",
+        description: "About",
+        author: Some("Author"),
+        date: Some(9),
+        url: "https://example.com/a",
+        webpage_id: "4:6",
+    };
+    let input = [Block::Related(Text::Plain("More"), vec![full, bare()]), Block::Related(Text::Empty, vec![bare()])];
+    let page = document(&input).unwrap();
+    let rows = blocks(&page);
+    assert_eq!(kinds(&page), ["relatedHeader", "relatedArticle", "relatedArticle", "relatedHeader", "relatedArticle"]);
+    assert_eq!(column(rows, "article"), [NONE, number(0), number(1), NONE, number(2)]);
+    assert_eq!(column(rows, "item"), [NONE, number(0), number(1), NONE, number(0)]);
+    for (key, first, second) in [
+        ("webpageId", word("4:6"), word("0:0")),
+        ("url", word("https://example.com/a"), word("")),
+        ("title", word("A"), word("")),
+        ("description", word("About"), word("")),
+        ("author", word("Author"), NULL),
+        ("date", number(9), NULL),
+    ] {
+        assert_eq!(column(&rows[1..3], key), [first, second], "{key}");
+    }
+    assert_eq!(get(get(&rows[1], "tile"), "kind"), &Value::String("cover".into()));
+    assert_eq!(get(&rows[2], "tile"), &Value::Null);
+}
+
+#[test]
+fn a_table_keeps_the_text_links_and_anchors_of_its_cells() {
+    let cells =
+        vec![linked("link", "https://example.com/cell", "1:2"), Text::Empty, anchored("cell", Text::Plain("x"))];
+    let input = [
+        Block::Table { table: 0, title: Text::Plain("Table"), cells },
+        Block::Table { table: 1, title: Text::Empty, cells: vec![] },
+    ];
+    let page = document(&input).unwrap();
+    assert_eq!(kinds(&page), ["table", "table"]);
+    assert_eq!(plain(get(&blocks(&page)[0], "runs")), "Table");
+    let [Value::List(first), Value::List(second)] = list(get(&page, "tables")) else { panic!() };
+    assert_eq!(first[..2], [Value::String("block_0".into()), Value::Int(0)]);
+    assert_eq!(list(&first[2]).iter().map(plain).collect::<Vec<_>>(), ["link", "", "x"]);
+    assert_eq!(second[..], [Value::String("block_1".into()), Value::Int(1), Value::List(vec![])]);
+    let links = [("https://example.com/cell", Value::String("1:2".into()))];
+    assert_eq!(get(&page, "links"), &Value::Record(links.into()));
+    assert_eq!(get(&page, "anchors"), &Value::Record([anchor("cell", "block_0", false)].into()));
+}
+
+#[test]
+fn the_first_block_decides_which_article_a_link_opens() {
+    let input = ["1:1", "1:2"].map(|id| Block::Text(Paragraph::Body, linked("link", "https://example.com", id)));
+    let links = [("https://example.com", Value::String("1:1".into()))];
+    assert_eq!(get(&document(&input).unwrap(), "links"), &Value::Record(links.into()));
+}
+
+#[test]
+fn equal_neighbours_join_and_custom_emoji_stays_alone() {
+    let bold = |text| Text::Styled(Style::Bold, Box::new(Text::Plain(text)));
+    let run = |text: &'static str| ("text", Value::String(text.into()));
+    let emoji = |text, file: &'static str| Value::Record([run(text), ("emoji", Value::String(file.into()))].into());
+    let input =
+        Text::Parts(vec![Text::Plain("a"), Text::Empty, Text::Plain("b"), bold("c"), bold("d"), Text::Plain("e")]);
+    assert_eq!(
+        runs(&input).unwrap().values,
+        [
+            Value::Record([run("ab")].into()),
+            Value::Record([run("cd"), ("bold", Value::Bool(true))].into()),
+            Value::Record([run("e")].into()),
+        ]
+    );
+    let input = Text::Parts(vec![Text::Emoji(7, "🙂"), Text::Emoji(7, "🙂"), Text::Plain("a"), Text::Emoji(8, "")]);
+    assert_eq!(
+        runs(&input).unwrap().values,
+        [emoji("🙂", "7"), emoji("🙂", "7"), Value::Record([run("a")].into()), emoji(" ", "8")]
+    );
+    let input = Text::Parts(vec![Text::Plain("a"), Text::Emoji(7, "🙂"), Text::Plain("b")]);
+    let plain_run = |text| Value::Record([run(text)].into());
+    assert_eq!(runs(&input).unwrap().values, [plain_run("a"), emoji("🙂", "7"), plain_run("b")]);
+    let input = Text::Parts(vec![Text::Plain("a"), bold("b")]);
+    assert_eq!(plain(&Value::List(runs(&input).unwrap().values)), "ab");
 }

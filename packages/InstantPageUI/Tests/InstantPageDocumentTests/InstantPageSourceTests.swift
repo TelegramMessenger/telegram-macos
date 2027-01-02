@@ -54,16 +54,50 @@ final class InstantPageSourceTests: XCTestCase {
         XCTAssertEqual(partial(source), false)
     }
 
-    func testAnEmptyPageAndEmptyBlocksMakeNoContent() {
-        let empty = source([])
-        XCTAssertTrue(empty.blocks.isEmpty && empty.lists.isEmpty && empty.links.isEmpty && empty.anchors.isEmpty && empty.drawn.isEmpty)
-        XCTAssertEqual(partial(empty), false)
-        let blank = source([.paragraph(.empty), .paragraph(.concat([.empty, .plain("")])), .list(items: [], ordered: true), .authorDate(author: .empty, date: 0),
-                            .collage(items: [], caption: none), .slideshow(items: [], caption: none), .paragraph(.plain("last"))])
-        XCTAssertEqual(kinds(blank), ["text", "text", "text"])
-        XCTAssertEqual(rows(blank).last?["upper"], "")
-        XCTAssertEqual(rows(blank).last?["after"], "media")
-        XCTAssertTrue(blank.lists.isEmpty)
+    func testListsQuotesPostsAndRelatedArticlesKeepTheirFields() {
+        func runs(_ text: String) -> Value { .list([.record(["text": .string(text)])]) }
+        let photo = image(1)
+        let articles = [
+            InstantPageRelatedArticle(url: "https://example.com/a", webpageId: EngineMedia.Id(namespace: 4, id: 6), title: "A", description: "About", photoId: photo.imageId, author: "Writer", date: 9),
+            InstantPageRelatedArticle(url: "", webpageId: EngineMedia.Id(namespace: 0, id: 0), title: nil, description: nil, photoId: missing, author: nil, date: nil),
+        ]
+        for (flag, collapsed) in [(true, true), (false, false), (false, nil)] as [(Bool, Bool?)] {
+            let source = source([
+                .anchor("top"), .authorDate(author: .plain("Author"), date: 77),
+                .list(items: [.text(.plain("one"), "1.", flag), .blocks([.paragraph(.anchor(text: .plain("two"), name: "two")), .divider], "7.", !flag), .text(.textCustomEmoji(fileId: 7, alt: "🙂"), nil, nil)], ordered: flag),
+                .blockQuote(blocks: [.paragraph(.plain("quote"))], caption: .plain("by"), collapsed: collapsed), .pullQuote(text: .plain("pull"), caption: .plain("who")),
+                .details(title: .plain("title"), blocks: [.list(items: [.blocks([.paragraph(.anchor(text: .empty, name: "mark"))], nil, nil)], ordered: true)], expanded: flag),
+                .postEmbed(url: "", webpageId: nil, avatarId: photo.imageId, author: "Poster", date: 5, blocks: [.divider], caption: InstantPageCaption(text: .plain("text"), credit: .plain("credit"))),
+                .relatedArticles(title: .plain("More"), articles: articles),
+            ], images: [photo])
+            let expected: [(kind: String, fields: [String: Value])] = [
+                ("anchor", [:]),
+                ("authorDate", ["runs": runs("Author"), "date": 77]),
+                ("item", ["runs": runs("one"), "checked": .bool(flag), "ordered": .bool(flag)]),
+                ("item", ["runs": runs("two"), "checked": .bool(!flag)]),
+                ("divider", [:]),
+                ("item", ["runs": .list([.record(["text": "🙂", "emoji": "7"])]), "checked": .null]),
+                ("quote", ["parts": .list([runs("quote")]), "caption": runs("by"), "collapsed": .bool(flag)]),
+                ("pullQuote", ["runs": runs("pull"), "caption": runs("who")]),
+                ("details", ["runs": runs("title"), "expanded": .bool(flag)]),
+                ("item", ["checked": .null, "ordered": true]),
+                ("post", ["author": "Poster", "date": 5]),
+                ("divider", [:]),
+                ("text", ["runs": runs("text")]),
+                ("text", ["runs": runs("credit")]),
+                ("relatedHeader", ["runs": runs("More")]),
+                ("relatedArticle", ["url": "https://example.com/a", "webpageId": "4:6", "title": "A", "description": "About", "author": "Writer", "date": 9]),
+                ("relatedArticle", ["url": "", "title": "", "description": "", "author": .null, "date": .null, "tile": .null]),
+            ]
+            XCTAssertEqual(kinds(source), expected.map(\.kind))
+            for (row, (kind, fields)) in zip(rows(source), expected) {
+                for (key, value) in fields { XCTAssertEqual(row[key], value, "\(kind) \(key)") }
+            }
+            XCTAssertEqual(source.lists, [.list(flag ? ["1.", "7.", .null] : []), .list([.null])])
+            XCTAssertEqual(source.anchors, ["top": .record(["block": "block_0", "empty": true]), "two": .record(["block": "block_3", "empty": false]), "mark": .record(["block": "block_9", "empty": true])])
+            XCTAssertEqual(source.drawn.mapValues(\.role), ["avatar_0": .thumbnail, "cover_1": .thumbnail])
+            XCTAssertEqual(partial(source), false)
+        }
     }
 
     func testTheDocumentTakesColorsFontsAndScaleReady() {
@@ -88,81 +122,6 @@ final class InstantPageSourceTests: XCTestCase {
             XCTAssertEqual(partial(source), true)
         }
         XCTAssertEqual(partial(source([.list(items: [.unknown, .text(.plain("known"), nil, nil)], ordered: false)])), true)
-    }
-
-    func testAuthorAndDateRememberTheTextAbove() {
-        let source = source([.subtitle(.plain("Above")), .authorDate(author: .plain("Author"), date: 0), .authorDate(author: .empty, date: 77)])
-        XCTAssertEqual(kinds(source), ["text", "authorDate", "authorDate"])
-        XCTAssertEqual(rows(source).map { $0["previous"] }, [nil, "Above", "Author"])
-        XCTAssertEqual(rows(source).map { $0["date"] }, [nil, 0, 77])
-    }
-
-    func testAnchorsKeepTheirFirstBlockAndSkipEmptyNames() {
-        let source = source([.anchor("top"), .paragraph(.anchor(text: .plain("text"), name: "text")), .paragraph(.anchor(text: .empty, name: "mark")), .anchor("text"), .anchor("")])
-        XCTAssertEqual(kinds(source), ["anchor", "text", "text", "anchor", "anchor"])
-        XCTAssertEqual(source.anchors, [
-            "top": .record(["block": "block_0", "empty": true]), "text": .record(["block": "block_1", "empty": false]), "mark": .record(["block": "block_2", "empty": true]),
-        ])
-    }
-
-    func testListsNumberTheirItemsAndNestedBlocksPointAtThem() {
-        let source = source([.list(items: [
-            .text(.plain("one"), "1.", true), .text(.plain("two"), "", nil),
-            .blocks([.paragraph(.plain("three")), .divider, .list(items: [.text(.plain("deep"), "a", false)], ordered: true)], nil, nil), .blocks([], nil, nil),
-        ], ordered: true)])
-        XCTAssertEqual(source.lists, [.list(["1.", .null, .null, .null]), .list(["a"])])
-        let rows = rows(source)
-        XCTAssertEqual(kinds(source), ["item", "item", "item", "divider", "item", "item"])
-        XCTAssertEqual(rows.map { $0["checked"] }, [true, .null, .null, nil, false, .null])
-        XCTAssertEqual(rows.map { $0["continued"] }, [nil, nil, true, nil, nil, false])
-        XCTAssertEqual(rows[3]["index"], 1)
-        XCTAssertEqual(rows[3]["upper"], "paragraph")
-        XCTAssertEqual(rows[4]["path"]?.asList?.first?.asRecord?["item"], 2)
-        XCTAssertEqual(rows[4]["path"]?.asList?.first?.asRecord?["kind"], "item")
-        XCTAssertEqual(plain(rows[5]["runs"]), " ")
-        let numbered = self.source([.list(items: [.blocks([.paragraph(.plain("one"))], "7.", true)], ordered: true)])
-        XCTAssertEqual(numbered.lists, [.list(["7."])])
-        XCTAssertEqual(self.rows(numbered).map { $0["checked"] }, [true])
-    }
-
-    func testQuotesKeepTheirPartsAndCaption() {
-        let source = source([
-            .blockQuote(blocks: [.paragraph(.plain("one")), .heading(text: .plain("two"), level: 3)], caption: .plain("by"), collapsed: true),
-            .blockQuote(blocks: [.paragraph(.plain("text")), .divider], caption: .plain("caption"), collapsed: nil),
-            .pullQuote(text: .plain("pull"), caption: .plain("who")),
-        ])
-        let rows = rows(source)
-        XCTAssertEqual(kinds(source), ["quote", "text", "divider", "text", "pullQuote"])
-        XCTAssertEqual(rows[0]["parts"]?.asList?.map(plain), ["one", "two"])
-        XCTAssertEqual(plain(rows[0]["caption"]), "by")
-        XCTAssertEqual(rows[0]["collapsed"], true)
-        XCTAssertEqual(rows[3]["style"], "footer")
-        XCTAssertEqual(rows[3]["path"]?.asList?.first?.asRecord?["kind"], "quote")
-        XCTAssertEqual(plain(rows[4]["runs"]), "pull")
-        XCTAssertEqual(plain(rows[4]["caption"]), "who")
-        let open = self.source([.blockQuote(blocks: [.paragraph(.plain("open"))], caption: .empty, collapsed: false)])
-        XCTAssertEqual(self.rows(open).map { $0["collapsed"] }, [false])
-        XCTAssertEqual(partial(source), true)
-    }
-
-    func testNestedDetailsNumberThemselvesInReadingOrder() {
-        let source = source([
-            .details(title: .plain("outer"), blocks: [.details(title: .plain("inner"), blocks: [.paragraph(.plain("deep"))], expanded: false)], expanded: true),
-            .details(title: .plain("next"), blocks: [], expanded: false),
-        ])
-        let rows = rows(source)
-        XCTAssertEqual(kinds(source), ["details", "details", "text", "details"])
-        XCTAssertEqual(rows.map { $0["details"] }, [0, 1, nil, 2])
-        XCTAssertEqual(rows.map { $0["expanded"] }, [true, false, nil, false])
-        XCTAssertEqual(rows[2]["path"]?.asList?.map { $0.asRecord?["details"] }, [0, 1])
-    }
-
-    func testDeepNestingKeepsThePathOfEveryLevel() {
-        var block = InstantPageBlock.paragraph(.plain("deep"))
-        for _ in 0 ..< 40 { block = .details(title: .plain("level"), blocks: [block], expanded: true) }
-        let rows = rows(source([block]))
-        XCTAssertEqual(rows.count, 41)
-        XCTAssertEqual(rows.last?["path"]?.asList?.map { $0.asRecord?["details"] }, (0 ..< 40).map { .int($0) })
     }
 
     func testBlocksStopWhereRustStopsAndTheRestStays() {
@@ -282,49 +241,10 @@ final class InstantPageSourceTests: XCTestCase {
         XCTAssertEqual(source.embeds["embed_1"]?.enableScrolling, true)
     }
 
-    func testAPostShowsItsAuthorBlocksAndCaption() {
-        let avatar = image(1)
-        func post(_ author: String, _ avatarId: EngineMedia.Id?, _ caption: InstantPageCaption) -> InstantPageBlock {
-            .postEmbed(url: "", webpageId: nil, avatarId: avatarId, author: author, date: 5, blocks: [.paragraph(.plain("post"))], caption: caption)
-        }
-        let source = source([post("Author", avatar.imageId, InstantPageCaption(text: .plain("text"), credit: .plain("credit"))), post("", avatar.imageId, none), post("Author", missing, none)], images: [avatar])
-        let rows = rows(source)
-        XCTAssertEqual(kinds(source), ["post", "text", "text", "text", "post", "text", "post", "text"])
-        XCTAssertEqual(rows[0]["avatar"]?.asRecord?["key"], "avatar_0")
-        XCTAssertEqual(rows[0]["date"], 5)
-        XCTAssertEqual(rows[1]["path"]?.asList?.first?.asRecord?["kind"], "post")
-        XCTAssertEqual(rows[2]["credited"], true)
-        XCTAssertEqual(rows[3]["captioned"], true)
-        XCTAssertEqual(rows[4]["avatar"], .null)
-        XCTAssertEqual(rows[6]["avatar"], .null)
-        let credited = self.rows(self.source([post("Author", nil, InstantPageCaption(text: .empty, credit: .plain("credit")))]))
-        XCTAssertEqual(credited.map { $0["style"]?.asString }, [nil, "paragraph", "credit"])
-        XCTAssertEqual(credited.last?["captioned"], false)
-    }
-
-    func testRelatedArticlesKeepTheirOrderAcrossBlocks() {
-        let photo = image(1)
-        let full = InstantPageRelatedArticle(url: "https://example.com/a", webpageId: EngineMedia.Id(namespace: 4, id: 6), title: "A", description: "About", photoId: photo.imageId, author: "Author", date: 9)
-        let bare = InstantPageRelatedArticle(url: "", webpageId: EngineMedia.Id(namespace: 0, id: 0), title: nil, description: nil, photoId: missing, author: nil, date: nil)
-        let source = source([.relatedArticles(title: .plain("More"), articles: [full, bare]), .relatedArticles(title: .empty, articles: [bare])], images: [photo])
-        let rows = rows(source)
-        XCTAssertEqual(kinds(source), ["relatedHeader", "relatedArticle", "relatedArticle", "relatedHeader", "relatedArticle"])
-        XCTAssertEqual(rows.map { $0["article"] }, [nil, 0, 1, nil, 2])
-        XCTAssertEqual(rows.map { $0["item"] }, [nil, 0, 1, nil, 0])
-        XCTAssertEqual(rows[1]["webpageId"], "4:6")
-        XCTAssertEqual(["url", "title", "description", "author", "date"].map { rows[1][$0] }, ["https://example.com/a", "A", "About", "Author", 9])
-        XCTAssertEqual(rows[1]["tile"]?.asRecord?["kind"], "cover")
-        XCTAssertEqual(rows[2]["tile"], .null)
-        XCTAssertEqual(rows[2]["author"], .null)
-        XCTAssertEqual(rows[2]["date"], .null)
-        XCTAssertEqual(rows[2]["title"], "")
-    }
-
-    func testATableKeepsItsRowsLinksAndAnchorsForTheLayout() {
+    func testATableKeepsItsRowsForTheLayout() {
         func cell(_ text: RichText?) -> InstantPageTableCell { InstantPageTableCell(text: text, header: false, alignment: .left, verticalAlignment: .top, colspan: 1, rowspan: 1) }
-        let link = RichText.url(text: .plain("link"), url: "https://example.com/cell", webpageId: EngineMedia.Id(namespace: 1, id: 2))
         let source = source([
-            .table(title: .plain("Table"), rows: [InstantPageTableRow(cells: [cell(link), cell(nil)]), InstantPageTableRow(cells: [cell(.anchor(text: .plain("x"), name: "cell"))])], bordered: true, striped: false, compact: false),
+            .table(title: .plain("Table"), rows: [InstantPageTableRow(cells: [cell(.plain("link")), cell(nil)]), InstantPageTableRow(cells: [cell(.plain("x"))])], bordered: true, striped: false, compact: false),
             .table(title: .empty, rows: [], bordered: false, striped: true, compact: false),
         ])
         XCTAssertEqual(kinds(source), ["table", "table"])
@@ -335,8 +255,6 @@ final class InstantPageSourceTests: XCTestCase {
         XCTAssertEqual(source.tables["block_0"]?.striped, false)
         XCTAssertEqual(source.tables["block_1"]?.bordered, false)
         XCTAssertEqual(source.tables["block_0"]?.runs.map { plain($0) }, ["link", "", "x"])
-        XCTAssertEqual(source.links["https://example.com/cell"], "1:2")
-        XCTAssertEqual(source.anchors["cell"], .record(["block": "block_0", "empty": false]))
     }
 
     func testCodeAsksForColorsOnlyWithALanguage() {
@@ -355,11 +273,6 @@ final class InstantPageSourceTests: XCTestCase {
         let page = InstantPage(blocks: [.image(id: preview.imageId, caption: none, url: nil, webpageId: nil, spoiler: false)], media: [:], isComplete: true, rtl: false, url: "", views: nil)
         XCTAssertEqual(InstantPageSource(page: page, webPage: TelegramMediaWebpage(webpageId: EngineMedia.Id(namespace: 0, id: 1), content: .Loaded(content))).drawn.count, 1)
         XCTAssertTrue(InstantPageSource(page: page, webPage: webpage).drawn.isEmpty)
-    }
-
-    func testTheFirstBlockDecidesWhichArticleALinkOpens() {
-        func link(_ id: Int64) -> InstantPageBlock { .paragraph(.url(text: .plain("link"), url: "https://example.com", webpageId: EngineMedia.Id(namespace: 1, id: id))) }
-        XCTAssertEqual(source([link(1), link(2)]).links, ["https://example.com": "1:1"])
     }
 
     func testTheSameImageInAnotherRoleOrAnotherImageIsNotTheSame() {
