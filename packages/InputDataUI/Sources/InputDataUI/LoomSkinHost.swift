@@ -108,7 +108,7 @@ public enum LoomSkinHost {
         guard let id, styles(screen: id), let box = ownPresentation(for: presentations[id] == nil ? pushPresentationKey : id) else { return nil }
         return dim(box.spec)
     }
-    static func dim(_ placement: LoomRecord) -> PlatformColor? { placement["dim"]?.asString.flatMap(LoomSkinMenuStyle.color).map { PlatformColor($0) } }
+    static func dim(_ placement: LoomRecord) -> PlatformColor? { placement["dim"]?.asString.flatMap { LoomSkinMenuStyle.color(String(presentation.colors.isDark ? $0.suffix(9) : $0.prefix(9))) }.map { PlatformColor($0) } }
     public static func applyMotion(curve: String?, layer: Int?, section: Int?, sectionShift: Int?, header: Int?, menuShow: Int?, menuHide: Int?) {
         LoomDocumentModal.layerDuration = layer.map(Double.init)
         LoomNavigationStage.sectionMotion = section.map { LoomSectionMotion(duration: Double($0) / 1000, timing: LoomDrawerMotion.named(curve).enter, shift: sectionShift.map { CGFloat($0) }) }

@@ -1105,7 +1105,7 @@ test "the avatar and the name stand in place before the peer is known" {
 }
 
 test "the peer avatar asks for 17 point letters for a peer without a photo" {
-    expect(peerLetters("peer:42") == "peer:42:letters:17" && peerLetters("") == "")
+    expect(peerLetters("peer:42") == "peer:42:letters:" + (desktopCall() ? "63" : "17") && peerLetters("") == "")
 }
 
 test "accept changes to connected controls and reconnect keeps each command single" {

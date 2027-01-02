@@ -167,7 +167,7 @@ FillScreen(bottom: 0) {
                     }.frame(width: pickerWidth(), height: 30).id("time")
                 }.pixelCenter().frame(height: 30).id("pickers")
                 if mode == "schedule" {
-                    RepeatRow(title: periodTitle(period), locked: !premium).offset(x: -0.5).margin(top: 20)
+                    RepeatRow(title: periodTitle(period), locked: !premium).offset(x: -0.5).margin(top: chatDateCalendar == 1 ? -4 : 20)
                     GlassWideButton(title: sendTitle, color: "accentText", height: 40, tint: .accent).id("send")
                         .onTap { emit("primary") }.margin(top: 10)
                 }

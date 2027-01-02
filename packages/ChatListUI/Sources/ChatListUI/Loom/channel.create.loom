@@ -170,10 +170,11 @@ on link(url) {
 }
 
 SettingsPage(ready: options.ready, sections: [
-    ["gap": sectionGap, "header": labeledFields() ? nil : l10n("Channel.NameHeader"), "trailing": 0, "rows": [["kind": "photoName", "id": "name"]]],
+    ["gap": sectionGap, "header": labeledFields() ? nil : l10n("Channel.NameHeader"), "trailing": 0, "rows": [["kind": "photoName", "id": "name"],
+        ["kind": "input", "id": "about", "value": $about, "placeholder": l10n("Channel.DescriptionHolder"), "limit": utf16(about) + descriptionRemaining(), "counter": true, "multiline": true, "hidden": !labeledFields()]]],
     ["id": "revoke", "hidden": !needsSlot()],
     ["id": "username", "hidden": !canEditUsername(), "header": l10n("CreateGroup.Requires.Username.Header"), "footer": hasValidation() ? nil : l10n("CreateGroup.Requires.Username.Info")],
-    ["header": labeledFields() ? nil : l10n("Channel.DescHeader"), "footer": l10n("Channel.DescriptionHolderDescrpiton"), "rows": [
+    ["hidden": labeledFields(), "header": l10n("Channel.DescHeader"), "footer": l10n("Channel.DescriptionHolderDescrpiton"), "rows": [
         ["kind": "input", "id": "about", "value": $about, "placeholder": l10n("Channel.DescriptionHolder"), "limit": utf16(about) + descriptionRemaining(), "counter": true, "multiline": true]]]
 ]) {
     slot row(r) {

@@ -27,7 +27,7 @@ component TokenFieldTokens(tokens, failed = []) {
                 }.background("#F1F1F1|#1F2C39").cornerRadius(16).clip().pressScale(1).pressOpacity(1)
                     .accessibility(t.title, role: "button")
                     .onTap { if t.avatar == nil { emit("removeToken", t.id) } }
-                    .transition(.fade)
+                    .transition("springGrow@0.1|shrink@0.1")
             }
             ZStack(alignment: .topLeading) {
                 slot input([]) {}

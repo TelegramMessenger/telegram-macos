@@ -69,7 +69,7 @@ func leavesBars(v) {
 func largeVideo() = any(visibleVideos(data), v => v.incoming != videosSwapped)
 func chromeHidden() = !keyRevealed() && largeVideo() && !data.mouseInside && callIsActive(data.callStatus)
 func chromeOpacity() = chromeHidden() ? 0 : 1
-func peerLetters(name) = startsWith(name, "peer:") ? name + ":letters:17" : name
+func peerLetters(name) = startsWith(name, "peer:") ? name + ":letters:" + str(desktopCall() ? 63 : 17) : name
 func peerAvatar() = largeVideo() ? "" : peerLetters(data.avatar)
 func statusTooltipText(kind, compactTitle) = kind == "weakNetwork" ? l10n("Call.Toast.WeakNetwork")
     : kind == "lowBattery" ? l10n("Call.Toast.LowBattery", compactTitle) : ""
