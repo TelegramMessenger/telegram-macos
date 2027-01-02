@@ -77,12 +77,176 @@ impl<'a> Node<'a> {
     }
 }
 
+const NAME_START: [bool; 256] = {
+    let mut table = [false; 256];
+    let mut i = 0;
+    while i < 256 {
+        let b = i as u8;
+        table[i] = b.is_ascii_alphabetic() || b == b'_';
+        i += 1;
+    }
+    table
+};
+
+const NAME_CONT: [bool; 256] = {
+    let mut table = [false; 256];
+    let mut i = 0;
+    while i < 256 {
+        let b = i as u8;
+        table[i] = NAME_START[i] || matches!(b, b'0'..=b':' | b'-' | b'.');
+        i += 1;
+    }
+    table
+};
+
+const SPACE: [bool; 256] = {
+    let mut table = [false; 256];
+    let mut i = 0;
+    while i < 256 {
+        table[i] = (i as u8).is_ascii_whitespace();
+        i += 1;
+    }
+    table
+};
+
+const ASCII_ALLOWED: [bool; 128] = {
+    let mut table = [false; 128];
+    let mut i = 0;
+    while i < 128 {
+        let b = i as u8;
+        table[i] = matches!(b, b'\t' | b'\r' | b'\n' | b' '..=0x7f);
+        i += 1;
+    }
+    table
+};
+
 fn allowed(c: char) -> bool {
     matches!(c, '\t' | '\r' | '\n') || (c >= ' ' && c != '\u{fffe}' && c != '\u{ffff}')
 }
 
+#[inline(always)]
+fn has_byte(word: u64, byte: u8) -> u64 {
+    let x = word ^ u64::from_le_bytes([byte; 8]);
+    x.wrapping_sub(0x0101_0101_0101_0101) & !x & 0x8080_8080_8080_8080
+}
+
+#[inline(always)]
+fn eq_byte(word: u64, byte: u8) -> u64 {
+    let x = word ^ u64::from_le_bytes([byte; 8]);
+    let t = (x & 0x7f7f_7f7f_7f7f_7f7f).wrapping_add(0x7f7f_7f7f_7f7f_7f7f);
+    !(t | x | 0x7f7f_7f7f_7f7f_7f7f)
+}
+
+fn all_allowed(source: &[u8]) -> bool {
+    const HIGH: u64 = 0x8080_8080_8080_8080;
+    const LOW: u64 = 0x2020_2020_2020_2020;
+    let mut i = 0;
+    while i < source.len() {
+        if let Some(chunk) = source[i..].first_chunk::<8>() {
+            let w = u64::from_le_bytes(*chunk);
+            if (w & HIGH) == 0 {
+                if (w.wrapping_sub(LOW) & HIGH) == 0 {
+                    i += 8;
+                    continue;
+                }
+                let m = w | ((eq_byte(w, b'\n') | eq_byte(w, b'\r') | eq_byte(w, b'\t')) >> 2);
+                if (m.wrapping_sub(LOW) & HIGH) == 0 {
+                    i += 8;
+                    continue;
+                }
+            }
+        }
+        let b = source[i];
+        if b < 0x80 {
+            if !ASCII_ALLOWED[b as usize] {
+                return false;
+            }
+            i += 1;
+        } else {
+            let width = match b {
+                0xc2..=0xdf => 2,
+                0xe0..=0xef => 3,
+                0xf0..=0xf4 => 4,
+                _ => return false,
+            };
+            let Some(seq) = source.get(i..i + width) else {
+                return false;
+            };
+            let Ok(s) = str::from_utf8(seq) else {
+                return false;
+            };
+            if !s.chars().all(allowed) {
+                return false;
+            }
+            i += width;
+        }
+    }
+    true
+}
+
+#[inline]
+fn find_text_special(bytes: &[u8]) -> usize {
+    let mut i = 0;
+    let (chunks, tail) = bytes.as_chunks::<8>();
+    for chunk in chunks {
+        let w = u64::from_le_bytes(*chunk);
+        let mask = has_byte(w, b'<') | has_byte(w, b']') | has_byte(w, b'&') | has_byte(w, b'\r');
+        if mask != 0 {
+            return i + (mask.trailing_zeros() as usize >> 3);
+        }
+        i += 8;
+    }
+    for &b in tail {
+        if matches!(b, b'<' | b']' | b'&' | b'\r') {
+            return i;
+        }
+        i += 1;
+    }
+    i
+}
+
+#[inline]
+fn find_attr_special(bytes: &[u8], quote: u8) -> usize {
+    let mut i = 0;
+    let (chunks, tail) = bytes.as_chunks::<8>();
+    for chunk in chunks {
+        let w = u64::from_le_bytes(*chunk);
+        let mask = has_byte(w, quote)
+            | has_byte(w, b'<')
+            | has_byte(w, b'&')
+            | has_byte(w, b'\r')
+            | has_byte(w, b'\n')
+            | has_byte(w, b'\t');
+        if mask != 0 {
+            return i + (mask.trailing_zeros() as usize >> 3);
+        }
+        i += 8;
+    }
+    for &b in tail {
+        if b == quote || matches!(b, b'<' | b'&' | b'\r' | b'\n' | b'\t') {
+            return i;
+        }
+        i += 1;
+    }
+    i
+}
+
+#[inline]
+fn find_byte(bytes: &[u8], needle: u8) -> Option<usize> {
+    let mut i = 0;
+    let (chunks, tail) = bytes.as_chunks::<8>();
+    for chunk in chunks {
+        let mask = has_byte(u64::from_le_bytes(*chunk), needle);
+        if mask != 0 {
+            return Some(i + (mask.trailing_zeros() as usize >> 3));
+        }
+        i += 8;
+    }
+    tail.iter().position(|&b| b == needle).map(|j| i + j)
+}
+
 fn name_start(b: u8) -> bool {
-    b.is_ascii_alphabetic() || b == b'_'
+    NAME_START[b as usize]
 }
 
 struct Reader<'a> {
@@ -104,39 +268,56 @@ impl<'a> Reader<'a> {
     }
 
     fn spaces(&mut self) -> bool {
-        let start = self.position;
-        while self.rest().first().is_some_and(u8::is_ascii_whitespace) {
-            self.position += 1;
+        let bytes = &self.input[self.position..];
+        let mut len = 0;
+        while let Some(&byte) = bytes.get(len) {
+            if !SPACE[byte as usize] {
+                break;
+            }
+            len += 1;
         }
-        self.position != start
+        self.position += len;
+        len != 0
     }
 
     fn name(&mut self) -> Option<&'a [u8]> {
-        let start = self.position;
-        if !name_start(*self.rest().first()?) {
+        let bytes = &self.input[self.position..];
+        if !NAME_START[*bytes.first()? as usize] {
             return None;
         }
-        while let Some(&byte) = self.rest().first() {
-            if !name_start(byte) && !matches!(byte, b'0'..=b':' | b'-' | b'.') {
+        let mut len = 1;
+        while let Some(&byte) = bytes.get(len) {
+            if !NAME_CONT[byte as usize] {
                 break;
             }
-            self.position += 1;
+            len += 1;
         }
-        Some(&self.input[start..self.position])
+        self.position += len;
+        Some(&bytes[..len])
     }
 
     fn through(&mut self, token: &[u8]) -> Option<&'a [u8]> {
         let rest = self.rest();
-        let end = rest
-            .windows(token.len())
-            .position(|window| window == token)?;
-        self.position += end + token.len();
-        Some(&rest[..end])
+        let first = token[0];
+        let tail = &token[1..];
+        let mut offset = 0;
+        loop {
+            let rel = find_byte(&rest[offset..], first)?;
+            let pos = offset + rel;
+            let after = rest.get(pos + 1..)?;
+            if after.starts_with(tail) {
+                self.position += pos + token.len();
+                return Some(&rest[..pos]);
+            }
+            offset = pos + 1;
+        }
     }
 
     fn reference(&mut self) -> Option<char> {
-        let end = self.rest().iter().take(17).position(|&b| b == b';')?;
-        let name = &self.rest()[..end];
+        let rest = self.rest();
+        let limit = rest.len().min(17);
+        let end = rest[..limit].iter().position(|&b| b == b';')?;
+        let name = &rest[..end];
         self.position += end + 1;
         let c = match name {
             b"lt" => '<',
@@ -159,28 +340,70 @@ impl<'a> Reader<'a> {
         allowed(c).then_some(c)
     }
 
-    fn value(&mut self, output: &mut Vec<u8>, terminator: u8) -> Option<()> {
+    fn value(&mut self, output: &mut Vec<u8>, terminator: u8, store: bool) -> Option<()> {
         let attribute = terminator != b'<';
-        while let Some(&byte) = self.rest().first() {
+        let input = self.input;
+        let mut pos = self.position;
+        let mut start = pos;
+        loop {
+            let rest = &input[pos..];
+            let skip = if attribute {
+                find_attr_special(rest, terminator)
+            } else {
+                find_text_special(rest)
+            };
+            let idx = pos + skip;
+            let &byte = input.get(idx)?;
             if byte == terminator {
+                if store && idx > start {
+                    output.extend_from_slice(&input[start..idx]);
+                }
+                self.position = idx;
                 return Some(());
             }
-            self.position += 1;
             match byte {
                 b'<' => return None,
-                b']' if !attribute && self.rest().starts_with(b"]>") => return None,
+                b']' => {
+                    if input.get(idx + 1..idx + 3) == Some(b"]>") {
+                        return None;
+                    }
+                    pos = idx + 1;
+                }
                 b'&' => {
-                    output.extend_from_slice(self.reference()?.encode_utf8(&mut [0; 4]).as_bytes())
+                    if store && idx > start {
+                        output.extend_from_slice(&input[start..idx]);
+                    }
+                    self.position = idx + 1;
+                    let ch = self.reference()?;
+                    if store {
+                        output.extend_from_slice(ch.encode_utf8(&mut [0; 4]).as_bytes());
+                    }
+                    pos = self.position;
+                    start = pos;
                 }
                 b'\r' => {
-                    self.take(b"\n");
-                    output.push(if attribute { b' ' } else { b'\n' });
+                    if store {
+                        if idx > start {
+                            output.extend_from_slice(&input[start..idx]);
+                        }
+                        output.push(if attribute { b' ' } else { b'\n' });
+                    }
+                    pos = idx + 1 + usize::from(input.get(idx + 1) == Some(&b'\n'));
+                    start = pos;
                 }
-                b'\n' | b'\t' if attribute => output.push(b' '),
-                _ => output.push(byte),
+                b'\n' | b'\t' => {
+                    if store {
+                        if idx > start {
+                            output.extend_from_slice(&input[start..idx]);
+                        }
+                        output.push(b' ');
+                    }
+                    pos = idx + 1;
+                    start = pos;
+                }
+                _ => pos = idx + 1,
             }
         }
-        None
     }
 
     fn attributes(
@@ -222,7 +445,8 @@ impl<'a> Reader<'a> {
             }
             self.position += 1;
             let start = output.len();
-            self.value(output, quote)?;
+            let store = declaration || name == wanted;
+            self.value(output, quote, store)?;
             self.position += 1;
             if declaration {
                 let value = &output[start..];
@@ -238,7 +462,7 @@ impl<'a> Reader<'a> {
             }
             if name == wanted {
                 found = Span::new(start, output.len());
-            } else {
+            } else if store {
                 output.truncate(start);
             }
             count += 1;
@@ -259,7 +483,11 @@ impl<'a> Table<'a> {
     }
 
     pub fn parse(source: &'a [u8]) -> Option<Self> {
-        if source.len() >= u32::MAX as usize || !str::from_utf8(source).ok()?.chars().all(allowed) {
+        if source.len() >= u32::MAX as usize {
+            return None;
+        }
+        let body = source.strip_prefix(b"\xef\xbb\xbf").unwrap_or(source);
+        if !all_allowed(body) {
             return None;
         }
         let mut table = Self {
@@ -267,12 +495,11 @@ impl<'a> Table<'a> {
             ..Self::default()
         };
         let mut reader = Reader {
-            input: source,
+            input: body,
             position: 0,
         };
-        reader.take(b"\xef\xbb\xbf");
         if reader.rest().starts_with(b"<?xml")
-            && reader.rest().get(5).is_some_and(u8::is_ascii_whitespace)
+            && reader.rest().get(5).is_some_and(|&b| SPACE[b as usize])
         {
             reader.position += 5;
             reader.attributes(&mut table.attributes, b"", true)?;
@@ -280,86 +507,110 @@ impl<'a> Table<'a> {
                 return None;
             }
         }
+        let bom_offset = source.len() - body.len();
         let mut stack: Vec<usize> = Vec::new();
-        while !reader.rest().is_empty() {
-            if !reader.take(b"<") {
+        while reader.position < reader.input.len() {
+            if reader.input[reader.position] != b'<' {
                 if stack.is_empty() {
                     if !reader.spaces() {
                         return None;
                     }
                 } else {
-                    reader.value(&mut table.text, b'<')?;
+                    reader.value(&mut table.text, b'<', true)?;
                 }
-            } else if reader.take(b"!--") {
-                reader.through(b"--")?;
-                if !reader.take(b">") {
-                    return None;
+                continue;
+            }
+            reader.position += 1;
+            match reader.input.get(reader.position).copied()? {
+                b'/' => {
+                    reader.position += 1;
+                    let next = table.elements.len() as u32;
+                    let element = &mut table.elements[stack.pop()?];
+                    if reader.name()? != element.name.get(source) {
+                        return None;
+                    }
+                    reader.spaces();
+                    if !reader.take(b">") {
+                        return None;
+                    }
+                    element.text.end = table.text.len() as u32;
+                    element.next = next;
                 }
-            } else if reader.take(b"?") {
-                if reader.name()?.eq_ignore_ascii_case(b"xml") {
-                    return None;
-                }
-                if !reader.spaces() && !reader.rest().starts_with(b"?>") {
-                    return None;
-                }
-                reader.through(b"?>")?;
-            } else if reader.take(b"![CDATA[") {
-                stack.last()?;
-                let mut data = reader.through(b"]]>")?;
-                while let Some((&byte, rest)) = data.split_first() {
-                    if byte == b'\r' {
-                        table.text.push(b'\n');
-                        data = rest.strip_prefix(b"\n").unwrap_or(rest);
+                b'!' => {
+                    reader.position += 1;
+                    if reader.take(b"--") {
+                        reader.through(b"--")?;
+                        if !reader.take(b">") {
+                            return None;
+                        }
+                    } else if reader.take(b"[CDATA[") {
+                        stack.last()?;
+                        let mut data = reader.through(b"]]>")?;
+                        while let Some(pos) = find_byte(data, b'\r') {
+                            table.text.extend_from_slice(&data[..pos]);
+                            table.text.push(b'\n');
+                            let after = &data[pos + 1..];
+                            data = after.strip_prefix(b"\n").unwrap_or(after);
+                        }
+                        table.text.extend_from_slice(data);
                     } else {
-                        table.text.push(byte);
-                        data = rest;
+                        return None;
                     }
                 }
-            } else if reader.take(b"/") {
-                let next = table.elements.len() as u32;
-                let element = &mut table.elements[stack.pop()?];
-                if reader.name()? != element.name.get(source) {
-                    return None;
+                b'?' => {
+                    reader.position += 1;
+                    if reader.name()?.eq_ignore_ascii_case(b"xml") {
+                        return None;
+                    }
+                    if !reader.spaces() && !reader.rest().starts_with(b"?>") {
+                        return None;
+                    }
+                    reader.through(b"?>")?;
                 }
-                reader.spaces();
-                if !reader.take(b">") {
-                    return None;
+                _ => {
+                    let index = table.elements.len();
+                    if (stack.is_empty() && index != 0)
+                        || index >= MAX_ELEMENTS
+                        || stack.len() >= MAX_DEPTH
+                    {
+                        return None;
+                    }
+                    let start = reader.position;
+                    let name = reader.name()?;
+                    if name.contains(&b':') {
+                        return None;
+                    }
+                    let attribute = match reader.input.get(reader.position).copied() {
+                        Some(b'/' | b'>') => Span {
+                            start: u32::MAX,
+                            end: 0,
+                        },
+                        _ => {
+                            let wanted: &[u8] = match name {
+                                b"subdoc" => b"subdoc_name",
+                                b"name" => b"enctype",
+                                b"archived-checksum" | b"extracted-checksum" | b"encoding" => {
+                                    b"style"
+                                }
+                                _ => b"",
+                            };
+                            reader.attributes(&mut table.attributes, wanted, false)?
+                        }
+                    };
+                    if !reader.take(b"/") {
+                        stack.push(index);
+                    }
+                    if !reader.take(b">") {
+                        return None;
+                    }
+                    let pos = table.text.len();
+                    table.elements.push(Element {
+                        name: Span::new(bom_offset + start, bom_offset + start + name.len()),
+                        text: Span::new(pos, pos),
+                        attribute,
+                        next: index as u32 + 1,
+                    });
                 }
-                element.text.end = table.text.len() as u32;
-                element.next = next;
-            } else {
-                let index = table.elements.len();
-                if (stack.is_empty() && index != 0)
-                    || index >= MAX_ELEMENTS
-                    || stack.len() >= MAX_DEPTH
-                {
-                    return None;
-                }
-                let start = reader.position;
-                let name = reader.name()?;
-                if name.contains(&b':') {
-                    return None;
-                }
-                let wanted: &[u8] = match name {
-                    b"subdoc" => b"subdoc_name",
-                    b"name" => b"enctype",
-                    b"archived-checksum" | b"extracted-checksum" | b"encoding" => b"style",
-                    _ => b"",
-                };
-                let attribute = reader.attributes(&mut table.attributes, wanted, false)?;
-                if !reader.take(b"/") {
-                    stack.push(index);
-                }
-                if !reader.take(b">") {
-                    return None;
-                }
-                let pos = table.text.len();
-                table.elements.push(Element {
-                    name: Span::new(start, start + name.len()),
-                    text: Span::new(pos, pos),
-                    attribute,
-                    next: index as u32 + 1,
-                });
             }
         }
         (stack.is_empty() && !table.elements.is_empty()).then_some(table)
@@ -407,6 +658,9 @@ mod tests {
             "<xar><!--",
             "<xar a='",
             "<?xml version='1.0'?>",
+            "<x>\t\x08 </x>",
+            "<x>\n\x00 </x>",
+            "<x>\r\x1f </x>",
         ] {
             assert!(Table::parse(text.as_bytes()).is_none(), "{text}")
         }
