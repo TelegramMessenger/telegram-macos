@@ -228,6 +228,32 @@ fn deleted_current_track_recovers_neighbor_circle_or_completes() {
 }
 
 #[test]
+fn an_empty_history_snapshot_does_not_consume_the_requested_message() {
+    for kind in [Kind::Music, Kind::Voice] {
+        let snapshot = |count, preferred| Event::Playlist {
+            tracks: tracks(count),
+            preferred,
+            updated: false,
+            selecting: false,
+        };
+        for stopped in [false, true] {
+            let mut queue = Playback::new(kind, 1.0, 1.0);
+            queue.reduce(Event::Start, None, 0);
+            let sub = queue.subscription();
+            assert_eq!(queue.reduce(snapshot(0, None), sub, 0).effects, [Effect::Ready]);
+            assert!(queue.reduce(snapshot(1, None), sub, 0).effects.is_empty());
+            if stopped {
+                queue.reduce(Event::Stop, None, 0);
+            }
+            let arrived = queue.reduce(snapshot(3, Some(1)), sub, 0);
+            assert_eq!(queue.current(), (!stopped).then_some(1));
+            assert_eq!(arrived.effects.contains(&Effect::Bind), !stopped);
+            assert!(queue.reduce(snapshot(3, Some(1)), sub, 0).effects.is_empty());
+        }
+    }
+}
+
+#[test]
 fn deleting_the_playing_song_respects_shuffle_history() {
     for circle in [false, true] {
         let mut queue = make_queue(3, Kind::Music, 0);

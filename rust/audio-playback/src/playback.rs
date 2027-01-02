@@ -492,7 +492,7 @@ impl Playback {
             };
             return self.select(preferred.unwrap_or(default_index), request);
         }
-        if selecting
+        if (selecting || self.phase == Phase::Waiting)
             && let Some(preferred) = preferred
             && preferred < self.tracks.len()
         {
