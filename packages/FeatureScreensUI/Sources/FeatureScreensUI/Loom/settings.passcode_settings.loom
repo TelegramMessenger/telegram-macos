@@ -69,10 +69,14 @@ SettingsPage(ready: data.ready, sections: [
         ["kind": "action", "id": "turnOff", "title": l10n("Passcode.TurnOff")],
         ["kind": "action", "id": "change", "title": l10n("Passcode.Change")]]],
     ["hidden": !data.hasPasscode, "tight": true, "header": l10n("Passcode.SettingsViewController.LockTelegram"), "rows": [
-        ["kind": "value", "id": "autoLock", "title": l10n("Passcode.Autolock"), "value": autoLock(data.timeout), "arrow": false],
+        ["kind": "lock", "id": "autoLock", "title": l10n("Passcode.Autolock"), "value": autoLock(data.timeout)],
         ["kind": "switch", "id": "touchId", "title": l10n("Passcode.UseTouchId"), "on": data.useTouchId, "hidden": !data.biometric]]],
     ["hidden": !data.hasPasscode || !data.walletAvailable, "tight": true, "header": l10n("Passcode.SettingsViewController.LockWallet"), "footer": l10n("Passcode.SettingsViewController.WalletInfo"), "rows": [
         ["kind": "switch", "id": "walletProtection", "title": l10n("Passcode.SettingsViewController.ConfirmWithPasscode"), "on": walletProtected(), "enabled": walletEditable(), "controlled": true],
         ["kind": "switch", "id": "walletBiometrics", "title": l10n("Passcode.SettingsViewController.ConfirmWithTouchId"), "on": walletBiometricsEnabled(), "enabled": walletEditable(), "controlled": true,
          "hidden": !(walletProtected() && (data.walletBiometricsAvailable || walletBiometricsEnabled()))]]]
-])
+]) {
+    slot row(r) {
+        Row(id: r.id) { RowTitle(text: r.title).padding(top: 5, bottom: 6); Spacer(); RowValue(text: r.value).lineLimit(2).textAlign(.trailing).padding(leading: 16).id("autoLockValue") }
+    }
+}
