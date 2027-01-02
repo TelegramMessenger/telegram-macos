@@ -87,8 +87,10 @@ on primary() {
         ui.shake("url")
     } else if trim(text) == "" {
         ui.shake("text")
+        ui.focus("text")
     } else if candidate != "" && link.url == nil {
         ui.shake("url")
+        ui.focus("url")
     } else if !answered {
         answered = true
         ui.done(["text": text, "url": link.url])
