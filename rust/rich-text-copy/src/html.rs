@@ -70,7 +70,7 @@ impl Html {
             self.empty = true;
             self.line_break = if marks[1].is_some() { "\n" } else { "<br>" };
         }
-        if self.held && self.block_has_text && link.is_some() && self.open[1..].iter().all(Option::is_none) {
+        if self.held && self.block_has_text && link.is_some() && self.open[1].is_none() && self.open[2].is_none() {
             self.out.push_str(self.line_break);
             self.held = false;
         }
