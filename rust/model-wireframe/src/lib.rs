@@ -96,7 +96,11 @@ pub fn wireframe(
                 continue;
             }
         } else if is_split(&mesh) {
-            wire.zero();
+            if wire.positions.capacity() >= 1_000_000 {
+                wire.zero_parallel();
+            } else {
+                wire.zero();
+            }
         }
         result.push(wire);
     }
@@ -128,11 +132,14 @@ pub fn wireframe(
             }
             work();
         });
-        let kept = jobs.iter().filter_map(|job| match job {
-            Job::Whole(..) => None,
-            Job::Part(part) => Some(part.kept),
-        });
-        let kept: Vec<usize> = kept.collect::<Result<_, _>>()?;
+        let kept: Vec<usize> = jobs
+            .iter()
+            .filter_map(|job| match job {
+                Job::Whole(..) => None,
+                Job::Part(part) => Some(part.kept),
+            })
+            .collect();
+        drop(jobs);
         let mut kept = kept.into_iter();
         for (mesh, wire) in meshes.iter().zip(&mut result) {
             if is_split(mesh) {
@@ -178,6 +185,59 @@ impl Mesh {
         self.indices.resize(self.indices.capacity(), 0);
     }
 
+    fn zero_parallel(&mut self) {
+        let positions = &mut self.positions;
+        let normals = &mut self.normals;
+        let texcoords = &mut self.texcoords;
+        let indices = &mut self.indices;
+        let mut fallback = [false; 3];
+        thread::scope(|scope| {
+            if normals.capacity() > 0
+                && thread::Builder::new()
+                    .spawn_scoped(scope, || {
+                        normals.clear();
+                        normals.resize(normals.capacity(), 0.0);
+                    })
+                    .is_err()
+            {
+                fallback[0] = true;
+            }
+            if texcoords.capacity() > 0
+                && thread::Builder::new()
+                    .spawn_scoped(scope, || {
+                        texcoords.clear();
+                        texcoords.resize(texcoords.capacity(), 0.0);
+                    })
+                    .is_err()
+            {
+                fallback[1] = true;
+            }
+            if thread::Builder::new()
+                .spawn_scoped(scope, || {
+                    indices.clear();
+                    indices.resize(indices.capacity(), 0);
+                })
+                .is_err()
+            {
+                fallback[2] = true;
+            }
+            positions.clear();
+            positions.resize(positions.capacity(), 0.0);
+        });
+        if fallback[0] {
+            normals.clear();
+            normals.resize(normals.capacity(), 0.0);
+        }
+        if fallback[1] {
+            texcoords.clear();
+            texcoords.resize(texcoords.capacity(), 0.0);
+        }
+        if fallback[2] {
+            indices.clear();
+            indices.resize(indices.capacity(), 0);
+        }
+    }
+
     fn close_gaps(&mut self, kept: impl Iterator<Item = usize>) {
         let mut lists = [
             (&mut self.positions, 18),
@@ -187,9 +247,11 @@ impl Mesh {
         let mut end = 0;
         for (number, kept) in kept.enumerate() {
             let start = number * PART;
-            for (values, size) in &mut lists {
-                if end < start && !values.is_empty() {
-                    values.copy_within(start * *size..(start + kept) * *size, end * *size);
+            if end < start && kept > 0 {
+                for (values, size) in &mut lists {
+                    if !values.is_empty() {
+                        values.copy_within(start * *size..(start + kept) * *size, end * *size);
+                    }
                 }
             }
             end += kept;
@@ -213,7 +275,7 @@ struct Part<'a> {
     normals: &'a mut [f32],
     texcoords: &'a mut [f32],
     indices: &'a mut [u32],
-    kept: Result<usize, WireframeError>,
+    kept: usize,
 }
 
 fn parts<'a>(
@@ -240,23 +302,119 @@ fn parts<'a>(
                 normals: normals.next().unwrap_or_default(),
                 texcoords: texcoords.next().unwrap_or_default(),
                 indices,
-                kept: Ok(0),
+                kept: 0,
             })
         })
 }
 
 impl Part<'_> {
-    fn fill(&mut self, step: usize, half_width: f32) -> Result<usize, WireframeError> {
-        let mut wire = allocate(self.mesh, step)?;
-        expand(self.mesh, step, half_width, &mut wire);
-        self.positions[..wire.positions.len()].copy_from_slice(&wire.positions);
-        self.normals[..wire.normals.len()].copy_from_slice(&wire.normals);
-        self.texcoords[..wire.texcoords.len()].copy_from_slice(&wire.texcoords);
+    fn fill(&mut self, step: usize, half_width: f32) -> usize {
+        let kept = match (self.mesh.has_normals(), self.mesh.has_texcoords()) {
+            (true, true) => expand_slices::<true, true>(
+                self.mesh,
+                step,
+                half_width,
+                self.positions,
+                self.normals,
+                self.texcoords,
+            ),
+            (true, false) => expand_slices::<true, false>(
+                self.mesh,
+                step,
+                half_width,
+                self.positions,
+                self.normals,
+                self.texcoords,
+            ),
+            (false, true) => expand_slices::<false, true>(
+                self.mesh,
+                step,
+                half_width,
+                self.positions,
+                self.normals,
+                self.texcoords,
+            ),
+            (false, false) => expand_slices::<false, false>(
+                self.mesh,
+                step,
+                half_width,
+                self.positions,
+                self.normals,
+                self.texcoords,
+            ),
+        };
         for (face, base) in self.indices.as_chunks_mut().0.iter_mut().zip(self.first..) {
             *face = INDICES.map(|index| base * 6 + index);
         }
-        Ok(wire.indices.len() / INDICES.len())
+        kept
     }
+}
+
+fn expand_slices<const HAS_NORMALS: bool, const HAS_TEXCOORDS: bool>(
+    mesh: MeshInput<'_>,
+    step: usize,
+    half_width: f32,
+    out_positions: &mut [f32],
+    out_normals: &mut [f32],
+    out_texcoords: &mut [f32],
+) -> usize {
+    let (positions, _) = mesh.positions.as_chunks::<3>();
+    let count = positions.len();
+    let (normals, _) = mesh.normals.as_chunks::<3>();
+    let normals = if HAS_NORMALS { &normals[..count] } else { normals };
+    let (texcoords, _) = mesh.texcoords.as_chunks::<2>();
+    let texcoords = if HAS_TEXCOORDS {
+        &texcoords[..count]
+    } else {
+        texcoords
+    };
+    let (triangles, _) = mesh.indices.as_chunks::<3>();
+    let (pos_out, _) = out_positions.as_chunks_mut::<18>();
+    let (nrm_out, _) = out_normals.as_chunks_mut::<18>();
+    let (uv_out, _) = out_texcoords.as_chunks_mut::<12>();
+    let mut kept = 0usize;
+    for triangle in triangles.iter().step_by(step) {
+        let [a, b, c] = [triangle[0] as usize, triangle[1] as usize, triangle[2] as usize];
+        if a >= count || b >= count || c >= count {
+            continue;
+        }
+        let corners = [positions[a], positions[b], positions[c]];
+        let Some(inner) = inner_weights(corners, half_width) else {
+            continue;
+        };
+        write_frame(&mut pos_out[kept], outer_positions(corners), corners, inner);
+        if HAS_NORMALS {
+            let corners = [normals[a], normals[b], normals[c]];
+            write_frame(
+                &mut nrm_out[kept],
+                BASIS.map(|weight| mix(corners, weight)),
+                corners,
+                inner,
+            );
+        }
+        if HAS_TEXCOORDS {
+            let corners = [texcoords[a], texcoords[b], texcoords[c]];
+            write_frame(
+                &mut uv_out[kept],
+                BASIS.map(|weight| mix(corners, weight)),
+                corners,
+                inner,
+            );
+        }
+        kept += 1;
+    }
+    kept
+}
+
+#[inline(always)]
+fn write_frame<const N: usize, const M: usize>(
+    output: &mut [f32; M],
+    [a, b, c]: [[f32; N]; 3],
+    corners: [[f32; N]; 3],
+    weights: [[f32; 3]; 3],
+) {
+    let [d, e, f] = weights.map(|weight| mix(corners, weight));
+    output.copy_from_slice([a, b, c, d, e, f].as_flattened());
 }
 
 fn expand(mesh: MeshInput<'_>, step: usize, half_width: f32, wire: &mut Mesh) {
@@ -306,6 +464,7 @@ fn expand(mesh: MeshInput<'_>, step: usize, half_width: f32, wire: &mut Mesh) {
     }
 }
 
+#[inline(always)]
 fn outer_positions(corners: [[f32; 3]; 3]) -> [[f32; 3]; 3] {
     let zero = std::array::from_fn::<_, 3, _>(|i| {
         let bits = corners[0][i].to_bits() & corners[1][i].to_bits() & corners[2][i].to_bits();
@@ -314,6 +473,7 @@ fn outer_positions(corners: [[f32; 3]; 3]) -> [[f32; 3]; 3] {
     corners.map(|corner| std::array::from_fn(|i| corner[i] + zero[i]))
 }
 
+#[inline(always)]
 fn inner_weights([a, b, c]: [[f32; 3]; 3], half_width: f32) -> Option<[[f32; 3]; 3]> {
     let ab = sub(b, a);
     let ac = sub(c, a);
@@ -338,6 +498,7 @@ fn inner_weights([a, b, c]: [[f32; 3]; 3], half_width: f32) -> Option<[[f32; 3];
     Some(inner)
 }
 
+#[inline(always)]
 fn append_frame<const N: usize>(
     output: &mut Vec<f32>,
     [a, b, c]: [[f32; N]; 3],
@@ -348,6 +509,7 @@ fn append_frame<const N: usize>(
     output.extend_from_slice([a, b, c, d, e, f].as_flattened());
 }
 
+#[inline(always)]
 fn mix<const N: usize>(corners: [[f32; N]; 3], weights: [f32; 3]) -> [f32; N] {
     std::array::from_fn(|i| {
         sum([
@@ -358,14 +520,17 @@ fn mix<const N: usize>(corners: [[f32; N]; 3], weights: [f32; 3]) -> [f32; N] {
     })
 }
 
+#[inline(always)]
 fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     std::array::from_fn(|i| a[i] - b[i])
 }
 
+#[inline(always)]
 fn length(v: [f32; 3]) -> f32 {
     sum(v.map(|value| value * value)).sqrt()
 }
 
+#[inline(always)]
 fn sum([x, y, z]: [f32; 3]) -> f32 {
     (x + y) + z
 }
