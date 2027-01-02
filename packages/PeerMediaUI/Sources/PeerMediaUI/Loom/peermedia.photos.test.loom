@@ -202,6 +202,11 @@ test "placeholder and sensitive labels follow the media and account flags" {
     expect(sensitiveLabel(["sensitive": false], false) == nil)
 }
 
+test "a long unsupported note takes a second line in a narrow tile" {
+    scenario("narrow-long-unsupported")
+    expect(element("unsupported.g5").frame.height >= 32)
+}
+
 test "month sections start at the newest photo and retain older breaks" {
     set(data: ["ready": true, "items": [
         ["id": "a", "image": true, "timestamp": 1794744000, "month": 1795996800],

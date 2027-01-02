@@ -318,8 +318,8 @@ component Tile(item, tile, art, labels, preview = thumbnail(item)) {
                 }.frame(width: art, height: tile)
             }.frame(width: art, height: tile)
         } else {
-            UnsupportedMediaNote(text: l10n("MediaCell.Unsupported")).lineLimit(1)
-                .frame(maxWidth: tile - 10).alignSelf(.center)
+            UnsupportedMediaNote(text: l10n("MediaCell.Unsupported")).lineLimit(2).textAlign(.center)
+                .frame(maxWidth: tile - 4).alignSelf(.center).id("unsupported.\(item.id)")
         }
         if data.selected != nil && (preview || item.seconds != nil || item.spoilerWidth != nil) {
             if marksBelow() && data.selected[item.id] == true {
