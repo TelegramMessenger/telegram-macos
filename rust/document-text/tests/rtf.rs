@@ -160,6 +160,17 @@ fn text_box_labels_stay_between_the_surrounding_paragraphs() {
 }
 
 #[test]
+fn a_text_box_is_not_repeated_by_its_copy_for_older_readers() {
+    let data = document(concat!(
+        r"\pard before\par{\shp{\*\shpinst{\sp{\sn shapeType}{\sv 202}}{\shptxt \pard box\par}}",
+        r"{\shprslt\par\pard\pvpara\posx100 box\par}}after",
+    ));
+    for sanitized in [false, true] {
+        assert_eq!(rtf::read(&data, sanitized, |_| false).unwrap().text, "before\nbox\nafter");
+    }
+}
+
+#[test]
 fn text_box_labels_in_a_group_stay_on_separate_lines() {
     let data = document(concat!(
         r"{\shpgrp{\*\shpinst{\sp{\sn groupLeft}{\sv 288}}",
