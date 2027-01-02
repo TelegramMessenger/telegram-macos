@@ -142,7 +142,40 @@ fn readable_bubbles(colors: &[u32]) -> Vec<u32> {
             *color = darkened(*color);
         }
     }
+    if text == 0.0 {
+        lift_dips(&mut bubbles);
+    }
     bubbles
+}
+
+/// Between two colours the mix of the channels can be darker than both, so black text is lost in the middle of a gradient.
+fn lift_dips(bubbles: &mut [u32]) {
+    let dips = |from: u32, to: u32| {
+        (0..=20).any(|step| {
+            let mix = |shift: u32, weight: f64| {
+                let (a, b) = (f64::from(from >> shift & 0xff), f64::from(to >> shift & 0xff));
+                weight * linear((a + (b - a) * f64::from(step) / 20.0) / 255.0)
+            };
+            (mix(16, 0.2126) + mix(8, 0.7152) + mix(0, 0.0722) + 0.05) / 0.05 < 3.0
+        })
+    };
+    for _ in 0..8 {
+        let mut lifted = false;
+        for at in 1..bubbles.len() {
+            let mut tries = 0;
+            while dips(bubbles[at - 1], bubbles[at]) && tries < 50 {
+                let lower = if weighted(bubbles[at - 1], linear) <= weighted(bubbles[at], linear) { at - 1 } else { at };
+                let mut value = Oklch::from_rgb(bubbles[lower]);
+                value.l += 0.02;
+                bubbles[lower] = value.rgb();
+                lifted = true;
+                tries += 1;
+            }
+        }
+        if !lifted {
+            break;
+        }
+    }
 }
 
 fn weighted(color: u32, channel: impl Fn(f64) -> f64) -> f64 {

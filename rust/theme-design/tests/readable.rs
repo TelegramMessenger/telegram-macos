@@ -17,7 +17,7 @@ fn assert_readable(colors: &[u32]) {
     let drawn = bubbles(colors);
     let text = if weighted(channels(drawn[0]), |c| c) > 0.75 { 0.0 } else { 1.0 };
     for pair in drawn.windows(2).chain([&[drawn[0], drawn[0]][..]]) {
-        for step in [0.0, 0.5, 1.0] {
+        for step in (0..=20).map(|at| f64::from(at) / 20.0) {
             let (a, b) = (channels(pair[0]), channels(pair[1]));
             let mix = [0, 1, 2].map(|i| a[i] + (b[i] - a[i]) * step);
             let light = weighted(mix, |c| if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) });
@@ -41,6 +41,12 @@ fn white_text_is_readable_to_the_pale_end_of_a_gradient() {
 #[test]
 fn black_text_is_readable_to_the_dark_end_of_a_gradient() {
     assert_readable(&[0xf0faff, 0x004080]);
+}
+
+#[test]
+fn black_text_is_readable_where_a_gradient_dips_between_two_colours() {
+    assert_readable(&[0x33ff00, 0x6600ff]);
+    assert_readable(&[0xf0faff, 0xc00000, 0x3c3cff]);
 }
 
 #[test]
