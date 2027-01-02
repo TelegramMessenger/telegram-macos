@@ -1,14 +1,16 @@
 use telegram_widget_render_wire::{
-    ClientFrame, ClientFrames, DiagGate, Geometry, Header, InboundRate, Input, Kind, MainBudgetState, Request,
-    ServiceFrame, acceptable_dimensions, acceptable_surface, admitted_message_cost, allows_inbound_message,
-    ascii_menu_title_wire, bounded_text_window, encode_decode_header, encode_page_header, menu_reply,
-    open_reply_header, pixel_size, snapshot_rows, valid_page_reply_header, valid_payload_length,
+    ClientFrame, ClientFrames, DiagGate, Geometry, Header, InboundRate, Input, InputTrust, Kind, MAX_MENU_ITEMS,
+    MAX_MENU_TITLE_BYTES, MAX_MENU_WIRE_BYTES, MAX_SURFACES, MAX_SURFACE_TOKEN_BYTES, MainBudgetState, Rect, Request,
+    Resize, ServiceFrame, Verdict, acceptable_dimensions, acceptable_surface, admit_surface, admitted_message_cost,
+    allows_inbound_message, bounded_text_window, clean_menu_title, encode_decode_header, encode_page_header,
+    menu_accepts, menu_presentation_rect, menu_reply, open_reply_header, pixel_size, snapshot_rows,
+    valid_page_reply_header, valid_payload_length,
 };
 
 #[repr(u8)]
 enum RuleOp {
     PayloadHeader = 1,
-    MenuAsciiTitles = 2,
+    MenuCleanTitle = 2,
     AcceptableSurface = 3,
     AcceptableDimensions = 4,
     PixelSize = 5,
@@ -34,13 +36,20 @@ enum RuleOp {
     InboundMessageAllows = 25,
     InboundMessageCost = 26,
     BoundedTextLen = 27,
+    MenuBound = 28,
+    MenuAccepts = 29,
+    InputTrustStep = 30,
+    InputTrustAllowsMenu = 31,
+    InputTrustAdmit = 32,
+    BoundSurface = 33,
+    BoundResizeDiff = 34,
 }
 
 impl RuleOp {
     fn parse(id: u64) -> Option<Self> {
         match id {
             1 => Some(Self::PayloadHeader),
-            2 => Some(Self::MenuAsciiTitles),
+            2 => Some(Self::MenuCleanTitle),
             3 => Some(Self::AcceptableSurface),
             4 => Some(Self::AcceptableDimensions),
             5 => Some(Self::PixelSize),
@@ -66,6 +75,13 @@ impl RuleOp {
             25 => Some(Self::InboundMessageAllows),
             26 => Some(Self::InboundMessageCost),
             27 => Some(Self::BoundedTextLen),
+            28 => Some(Self::MenuBound),
+            29 => Some(Self::MenuAccepts),
+            30 => Some(Self::InputTrustStep),
+            31 => Some(Self::InputTrustAllowsMenu),
+            32 => Some(Self::InputTrustAdmit),
+            33 => Some(Self::BoundSurface),
+            34 => Some(Self::BoundResizeDiff),
             _ => None,
         }
     }
@@ -111,6 +127,13 @@ impl<'a> BufReader<'a> {
         Some(f64::from_le_bytes(self.take()?))
     }
 
+    fn slice(&mut self, len: usize) -> Option<&'a [u8]> {
+        let end = self.pos.checked_add(len)?;
+        let slice = self.data.get(self.pos..end)?;
+        self.pos = end;
+        Some(slice)
+    }
+
     fn rest(&self) -> &'a [u8] {
         &self.data[self.pos..]
     }
@@ -134,6 +157,14 @@ impl<'a> BufWriter<'a> {
         let dst = self.data.get_mut(self.pos..self.pos + src.len())?;
         dst.copy_from_slice(src);
         self.pos += src.len();
+        Some(())
+    }
+
+    fn zeros(&mut self, len: usize) -> Option<()> {
+        let end = self.pos.checked_add(len)?;
+        let dst = self.data.get_mut(self.pos..end)?;
+        dst.fill(0);
+        self.pos = end;
         Some(())
     }
 
@@ -208,6 +239,33 @@ fn write_geometry(w: &mut BufWriter<'_>, g: Geometry) -> Option<()> {
     w.f64(g.surface[1])
 }
 
+fn read_input_trust(r: &mut BufReader<'_>) -> Option<InputTrust> {
+    InputTrust::from_raw(r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.u8()?, r.u8()?, r.u8()?)
+}
+
+fn write_input_trust(w: &mut BufWriter<'_>, trust: &InputTrust) -> Option<()> {
+    let (input, last_press, grant, press_time, has_press, position, gestured) = trust.to_raw();
+    w.f64(input)?;
+    w.f64(last_press)?;
+    w.f64(grant)?;
+    w.f64(press_time)?;
+    w.u8(has_press)?;
+    w.u8(position)?;
+    w.u8(gestured)
+}
+
+fn write_cleaned_title(w: &mut BufWriter<'_>, raw: &[u8]) -> Option<()> {
+    let text = std::str::from_utf8(raw).ok()?;
+    let slot = raw.len().min(MAX_MENU_TITLE_BYTES);
+    let cleaned = clean_menu_title(text);
+    if cleaned.len() > slot {
+        return None;
+    }
+    w.u32(u32::try_from(cleaned.len()).ok()?)?;
+    w.bytes(cleaned.as_bytes())?;
+    w.zeros(slot - cleaned.len())
+}
+
 fn dispatch_rule(id: u64, input: &[u8], output: &mut [u8]) -> Option<bool> {
     let op = RuleOp::parse(id)?;
     let mut r = BufReader::new(input);
@@ -222,9 +280,12 @@ fn dispatch_rule(id: u64, input: &[u8], output: &mut [u8]) -> Option<bool> {
             }
             Some(flag <= 1 && valid_payload_length(size) && body_count == 5 + size as u64)
         }
-        RuleOp::MenuAsciiTitles => {
-            let count = u64::from(r.u16()?);
-            Some(ascii_menu_title_wire(count, r.rest(), w.data))
+        RuleOp::MenuCleanTitle => {
+            if input.len() > MAX_MENU_WIRE_BYTES {
+                return None;
+            }
+            write_cleaned_title(&mut w, input)?;
+            Some(w.done())
         }
         RuleOp::AcceptableSurface => {
             let (width, height, stride, alloc) = (r.i64()?, r.i64()?, r.i64()?, r.i64()?);
@@ -645,6 +706,135 @@ fn dispatch_rule(id: u64, input: &[u8], output: &mut [u8]) -> Option<bool> {
             w.i64(i64::try_from(len).ok()?)?;
             Some(w.done())
         }
+        RuleOp::MenuBound => {
+            let (host_w, host_h, x, top, width, height) =
+                (r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?);
+            let count = r.i64()?;
+            let flipped = r.u8()?;
+            if !r.done() || flipped > 1 || w.data.len() != 40 {
+                return None;
+            }
+            let Ok(count) = usize::try_from(count) else {
+                return Some(false);
+            };
+            if !(1..=MAX_MENU_ITEMS).contains(&count) {
+                return Some(false);
+            }
+            let (rect, anchor_y) =
+                menu_presentation_rect(Rect { x, y: top, width, height }, host_w, host_h, flipped != 0)?;
+            w.f64(rect.x)?;
+            w.f64(rect.y)?;
+            w.f64(rect.width)?;
+            w.f64(rect.height)?;
+            w.f64(anchor_y)?;
+            Some(w.done())
+        }
+        RuleOp::MenuAccepts => {
+            let choice = r.i64()?;
+            if !w.done() {
+                return None;
+            }
+            Some(menu_accepts(choice, r.rest()))
+        }
+        RuleOp::InputTrustStep => {
+            let mut trust = read_input_trust(&mut r)?;
+            let action = r.u64()?;
+            let now = r.f64()?;
+            if !r.done() || w.data.len() != 35 {
+                return None;
+            }
+            match action {
+                1..=6 => trust.receive(kind_from_tag(action as u8)?, now),
+                7 => trust.keys(now),
+                8 => trust.grant_menu(now),
+                9 => trust.revoke_menu(),
+                _ => return None,
+            }
+            write_input_trust(&mut w, &trust)?;
+            Some(w.done())
+        }
+        RuleOp::InputTrustAllowsMenu => {
+            let trust = read_input_trust(&mut r)?;
+            let now = r.f64()?;
+            if !r.done() || !w.done() {
+                return None;
+            }
+            Some(trust.allows_menu(now))
+        }
+        RuleOp::InputTrustAdmit => {
+            let mut trust = read_input_trust(&mut r)?;
+            let trusted = r.u8()?;
+            let now = r.f64()?;
+            let kind_len = usize::from(r.u8()?);
+            if trusted > 1 || kind_len > 16 {
+                return None;
+            }
+            let kind_raw = r.slice(kind_len)?;
+            let event_raw = r.rest();
+            if event_raw.len() > 16 || w.data.len() != 36 {
+                return None;
+            }
+            let kind = (!kind_raw.is_empty()).then(|| std::str::from_utf8(kind_raw).ok()).flatten();
+            let event = (!event_raw.is_empty()).then(|| std::str::from_utf8(event_raw).ok()).flatten();
+            if (!kind_raw.is_empty() && kind.is_none()) || (!event_raw.is_empty() && event.is_none()) {
+                return None;
+            }
+            let verdict = match trust.admit(kind, event, trusted != 0, now) {
+                Verdict::Deliver => 0u8,
+                Verdict::DeliverUntrusted => 1u8,
+                Verdict::Drop => 2u8,
+            };
+            write_input_trust(&mut w, &trust)?;
+            w.u8(verdict)?;
+            Some(w.done())
+        }
+        RuleOp::BoundSurface => {
+            let mut seen = [0u64; MAX_SURFACES];
+            for slot in &mut seen {
+                let value = r.u64()?;
+                if value != 0 && !(1..=MAX_SURFACE_TOKEN_BYTES as u64).contains(&(value >> 40)) {
+                    return None;
+                }
+                *slot = value;
+            }
+            let (host_w, host_h, x, y, width, height) =
+                (r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?);
+            let token = r.rest();
+            if token.len() > MAX_SURFACE_TOKEN_BYTES || w.data.len() != 65 {
+                return None;
+            }
+            let ok = admit_surface(&mut seen, token, Rect { x, y, width, height }, host_w, host_h);
+            for slot in seen {
+                w.u64(slot)?;
+            }
+            w.u8(u8::from(ok))?;
+            Some(w.done())
+        }
+        RuleOp::BoundResizeDiff => {
+            let (old, new, top, bottom, from, to) =
+                (r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?);
+            let flags = r.u8()?;
+            if !r.done() || flags > 3 || w.data.len() != 48 {
+                return None;
+            }
+            let bounded = Resize {
+                old,
+                new,
+                top,
+                bottom,
+                from: (flags & 1 != 0).then_some(from),
+                to: (flags & 2 != 0).then_some(to),
+                keeps_bottom: false,
+            }
+            .bounded();
+            w.f64(bounded.old)?;
+            w.f64(bounded.new)?;
+            w.f64(bounded.top)?;
+            w.f64(bounded.bottom)?;
+            w.f64(bounded.from.unwrap_or(0.0))?;
+            w.f64(bounded.to.unwrap_or(0.0))?;
+            Some(w.done())
+        }
     }
 }
 
@@ -692,15 +882,37 @@ mod tests {
     }
 
     #[test]
-    fn menu_ascii_titles_rule_round_trip() {
-        let mut inp = Vec::new();
-        inp.extend_from_slice(&1u16.to_le_bytes());
-        inp.extend_from_slice(&4u16.to_le_bytes());
-        inp.extend_from_slice(b"A\x07\nB");
-        let mut out = vec![0u8; 258];
-        assert!(widget_render_rule(RuleOp::MenuAsciiTitles as u64, &inp, &mut out));
-        let len = u16::from_le_bytes([out[0], out[1]]) as usize;
-        assert_eq!(&out[2..2 + len], b"AB");
+    fn menu_clean_title_bound_and_accepts_round_trip() {
+        let raw = "A\u{202E}\x07\u{2028}\u{E000}B";
+        let mut out = vec![0u8; 4 + raw.len()];
+        assert!(widget_render_rule(RuleOp::MenuCleanTitle as u64, raw.as_bytes(), &mut out));
+        let len = u32::from_le_bytes(out[0..4].try_into().unwrap()) as usize;
+        assert_eq!(&out[4..4 + len], b"AB");
+        assert!(!widget_render_rule(RuleOp::MenuCleanTitle as u64, raw.as_bytes(), &mut [0u8; 4]));
+
+        let mut bound_in = Vec::new();
+        for v in [25.0f64, 20.0, -5.0, 3.25, 99.0, 5.5] {
+            bound_in.extend_from_slice(&v.to_le_bytes());
+        }
+        bound_in.extend_from_slice(&1i64.to_le_bytes());
+        bound_in.push(0);
+        let mut bound_out = [0u8; 40];
+        assert!(widget_render_rule(RuleOp::MenuBound as u64, &bound_in, &mut bound_out));
+        assert_eq!(f64::from_le_bytes(bound_out[0..8].try_into().unwrap()), 0.0);
+        assert_eq!(f64::from_le_bytes(bound_out[8..16].try_into().unwrap()), 3.25);
+        assert_eq!(f64::from_le_bytes(bound_out[16..24].try_into().unwrap()), 25.0);
+        assert_eq!(f64::from_le_bytes(bound_out[24..32].try_into().unwrap()), 5.5);
+        assert_eq!(f64::from_le_bytes(bound_out[32..40].try_into().unwrap()), 11.25);
+        assert!(!widget_render_rule(RuleOp::MenuBound as u64, &bound_in, &mut [0u8; 39]));
+
+        let mut acc_in = Vec::new();
+        acc_in.extend_from_slice(&1i64.to_le_bytes());
+        acc_in.extend_from_slice(&[3, 1, 0]);
+        assert!(widget_render_rule(RuleOp::MenuAccepts as u64, &acc_in, &mut []));
+        acc_in[0] = 0;
+        assert!(!widget_render_rule(RuleOp::MenuAccepts as u64, &acc_in, &mut []));
+        acc_in[0] = 2;
+        assert!(!widget_render_rule(RuleOp::MenuAccepts as u64, &acc_in, &mut []));
     }
 
     #[test]
@@ -833,5 +1045,69 @@ mod tests {
         let mut text_out = [0u8; 8];
         assert!(widget_render_rule(RuleOp::BoundedTextLen as u64, &text_in, &mut text_out));
         assert_eq!(i64::from_le_bytes(text_out), 2);
+    }
+
+    #[test]
+    fn trust_surface_and_resize_rules_round_trip() {
+        let mut trust = Vec::with_capacity(35);
+        for _ in 0..4 {
+            trust.extend_from_slice(&f64::NEG_INFINITY.to_le_bytes());
+        }
+        trust.extend_from_slice(&[0, 0xFF, 0]);
+
+        let mut step_in = trust.clone();
+        step_in.extend_from_slice(&1u64.to_le_bytes());
+        step_in.extend_from_slice(&10.0f64.to_le_bytes());
+        let mut step_out = [0u8; 35];
+        assert!(widget_render_rule(RuleOp::InputTrustStep as u64, &step_in, &mut step_out));
+        trust = step_out.to_vec();
+
+        let mut menu_in = trust.clone();
+        menu_in.extend_from_slice(&11.0f64.to_le_bytes());
+        assert!(widget_render_rule(RuleOp::InputTrustAllowsMenu as u64, &menu_in, &mut []));
+        let mut menu_late = trust.clone();
+        menu_late.extend_from_slice(&11.0001f64.to_le_bytes());
+        assert!(!widget_render_rule(RuleOp::InputTrustAllowsMenu as u64, &menu_late, &mut []));
+
+        let mut admit_in = trust.clone();
+        admit_in.push(1);
+        admit_in.extend_from_slice(&10.5f64.to_le_bytes());
+        admit_in.push(5);
+        admit_in.extend_from_slice(b"event");
+        admit_in.extend_from_slice(b"pointerdown");
+        let mut admit_out = [0u8; 36];
+        assert!(widget_render_rule(RuleOp::InputTrustAdmit as u64, &admit_in, &mut admit_out));
+        assert_eq!(admit_out[35], 0);
+        assert!(!widget_render_rule(RuleOp::InputTrustAdmit as u64, &admit_in, &mut [0u8; 35]));
+
+        let mut seen = [0u8; 64];
+        let mut surf_in = seen.to_vec();
+        for v in [100.0f64, 100.0, 0.0, 0.0, 10.0, 10.0] {
+            surf_in.extend_from_slice(&v.to_le_bytes());
+        }
+        surf_in.extend_from_slice(b"42");
+        let mut surf_out = [0u8; 65];
+        assert!(widget_render_rule(RuleOp::BoundSurface as u64, &surf_in, &mut surf_out));
+        assert_eq!(surf_out[64], 1);
+        seen.copy_from_slice(&surf_out[..64]);
+        let mut dup_in = seen.to_vec();
+        dup_in.extend_from_slice(&surf_in[64..]);
+        assert!(widget_render_rule(RuleOp::BoundSurface as u64, &dup_in, &mut surf_out));
+        assert_eq!(surf_out[64], 0);
+
+        let mut diff_in = Vec::new();
+        for v in [50000.0f64, f64::INFINITY, f64::NAN, 20000.0, -2.0, 500.0] {
+            diff_in.extend_from_slice(&v.to_le_bytes());
+        }
+        diff_in.push(3);
+        let mut diff_out = [0u8; 48];
+        assert!(widget_render_rule(RuleOp::BoundResizeDiff as u64, &diff_in, &mut diff_out));
+        assert_eq!(f64::from_le_bytes(diff_out[0..8].try_into().unwrap()), 16384.0);
+        assert_eq!(f64::from_le_bytes(diff_out[8..16].try_into().unwrap()), 0.0);
+        assert_eq!(f64::from_le_bytes(diff_out[16..24].try_into().unwrap()), 0.0);
+        assert_eq!(f64::from_le_bytes(diff_out[24..32].try_into().unwrap()), 16384.0);
+        assert_eq!(f64::from_le_bytes(diff_out[32..40].try_into().unwrap()), 0.0);
+        assert_eq!(f64::from_le_bytes(diff_out[40..48].try_into().unwrap()), 500.0);
+        assert!(!widget_render_rule(RuleOp::BoundResizeDiff as u64, &diff_in, &mut [0u8; 47]));
     }
 }

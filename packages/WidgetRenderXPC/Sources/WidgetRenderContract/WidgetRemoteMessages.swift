@@ -1,5 +1,6 @@
-import Foundation; import TelegramRust
+import Foundation
 import PlatformServices
+import TelegramRust
 
 public typealias WidgetRemoteInput = PlatformRemoteWidgetInput
 
@@ -50,22 +51,14 @@ public struct WidgetRemoteSurface: Codable, Equatable {
     }
 
     public static func bounded(_ surfaces: [WidgetRemoteSurface], within size: CGSize) -> [WidgetRemoteSurface] {
-        var seen = Set<String>()
+        var seen = [UInt8](repeating: 0, count: 64)
         var result: [WidgetRemoteSurface] = []
-        for surface in surfaces {
-            guard result.count < WidgetRenderLimits.maxSurfaces, !surface.token.isEmpty, surface.token.utf8.count <= 12, surface.token.allSatisfy({ $0.isASCII && $0.isNumber }), !seen.contains(surface.token) else {
-                continue
+        for surface in surfaces where result.count < WidgetRenderLimits.maxSurfaces {
+            let token = surface.token.utf8.count <= 12 ? Array(surface.token.utf8) : []
+            let args = [Double(size.width).bitPattern, Double(size.height).bitPattern, surface.x.bitPattern, surface.y.bitPattern, surface.width.bitPattern, surface.height.bitPattern]
+            if WidgetRustRule.decide(.boundSurface, &seen, args, tail: token) == true {
+                result.append(surface)
             }
-            let values = [surface.x, surface.y, surface.width, surface.height]
-            guard values.allSatisfy({ $0.isFinite }), surface.width >= 1, surface.height >= 1 else {
-                continue
-            }
-            let clipped = NSIntersectionRect(surface.rect, CGRect(origin: CGPoint(), size: size))
-            guard clipped.size.width >= 1, clipped.size.height >= 1, surface.width <= Double(size.width) + 1, surface.height <= Double(size.height) + 1 else {
-                continue
-            }
-            seen.insert(surface.token)
-            result.append(surface)
         }
         return result
     }
@@ -89,6 +82,15 @@ public struct WidgetRemoteResizeDiff: Codable, Equatable {
         self.pointerTo = pointerTo
         self.keepsBottom = keepsBottom
     }
+
+    var bounded: WidgetRemoteResizeDiff {
+        let flags: UInt8 = (pointerFrom != nil ? 1 : 0) | (pointerTo != nil ? 2 : 0)
+        let args = [oldHeight, newHeight, unchangedTop, unchangedBottom, pointerFrom ?? .zero, pointerTo ?? .zero].map(\.bitPattern)
+        guard let v = WidgetRustRule.f64s(.boundResizeDiff, WidgetRustRule.words(args) + [flags], count: 6) else {
+            return WidgetRemoteResizeDiff(oldHeight: 0, newHeight: 0, unchangedTop: 0, unchangedBottom: 0, pointerFrom: nil, pointerTo: nil, keepsBottom: keepsBottom)
+        }
+        return WidgetRemoteResizeDiff(oldHeight: v[0], newHeight: v[1], unchangedTop: v[2], unchangedBottom: v[3], pointerFrom: pointerFrom != nil ? v[4] : nil, pointerTo: pointerTo != nil ? v[5] : nil, keepsBottom: keepsBottom)
+    }
 }
 
 private struct WidgetScrollRegions: Codable, Equatable {
@@ -101,7 +103,8 @@ private struct WidgetScrollRegions: Codable, Equatable {
         frames = []
         while !regions.isAtEnd {
             var rect = try regions.nestedUnkeyedContainer()
-            var origin = try rect.nestedUnkeyedContainer(), size = try rect.nestedUnkeyedContainer()
+            var origin = try rect.nestedUnkeyedContainer()
+            var size = try rect.nestedUnkeyedContainer()
             frames.append(try NSMakeRect(origin.decode(Double.self), origin.decode(Double.self), size.decode(Double.self), size.decode(Double.self)))
         }
     }
@@ -149,19 +152,7 @@ public struct WidgetRenderState: Codable, Equatable {
 
     public var bounded: WidgetRenderState {
         var copy = self
-        if var diff = copy.resizeDiff {
-            func clamp(_ value: Double, _ limit: Double) -> Double {
-                return value.isFinite ? min(max(0, value), limit) : 0
-            }
-            let limit = 16384.0
-            diff.oldHeight = clamp(diff.oldHeight, limit)
-            diff.newHeight = clamp(diff.newHeight, limit)
-            diff.unchangedTop = clamp(diff.unchangedTop, max(diff.oldHeight, diff.newHeight))
-            diff.unchangedBottom = clamp(diff.unchangedBottom, max(diff.oldHeight, diff.newHeight))
-            diff.pointerFrom = diff.pointerFrom.map { clamp($0, limit) }
-            diff.pointerTo = diff.pointerTo.map { clamp($0, limit) }
-            copy.resizeDiff = diff
-        }
+        copy.resizeDiff = copy.resizeDiff.map(\.bounded)
         copy.selectedText = selectedText.map { WidgetRenderLimits.boundedText($0, bytes: WidgetRenderLimits.maxSelectedText) }
         copy.horizontalScrollRegions = Array(copy.horizontalScrollRegions.prefix(WidgetRenderLimits.maxRegions))
         copy.verticalScrollRegions = Array(copy.verticalScrollRegions.prefix(WidgetRenderLimits.maxRegions))
@@ -192,18 +183,16 @@ public struct WidgetRemoteMenu: Codable, Equatable {
 
     public static let maxItems = 256
     public static let maxTitle = 256
+    private static let maxTitleBytes = maxTitle * 3
+    private static let maxWireBytes = 256 << 10
 
     public static func cleanTitle(_ title: String) -> String {
-        var scalars = String.UnicodeScalarView(), units = 0
-        for scalar in title.unicodeScalars {
-            switch scalar.properties.generalCategory {
-            case .control, .format, .lineSeparator, .paragraphSeparator, .privateUse, .surrogate, .unassigned: continue; default: break
-            }
-            let width = scalar.utf16.count
-            guard units + width <= maxTitle else { break }
-            units += width; scalars.append(scalar)
-        }
-        return String(scalars)
+        let source = title.utf8.count > maxWireBytes ? WidgetRenderLimits.boundedText(title, bytes: maxWireBytes) : title
+        let cap = min(source.utf8.count, maxTitleBytes)
+        guard let out = WidgetRustRule.call(.menuCleanTitle, Array(source.utf8), 4 + cap) else { return "" }
+        var r = TelegramRustReader(out)
+        guard let cleaned = r.paddedString(cap), r.offset == out.count else { return "" }
+        return cleaned
     }
 
     public var items: [Item]
@@ -221,26 +210,24 @@ public struct WidgetRemoteMenu: Codable, Equatable {
     }
 
     public func bounded(within size: CGSize) -> WidgetRemoteMenu? {
-        guard !items.isEmpty, items.count <= WidgetRemoteMenu.maxItems, [x, top, width, height].allSatisfy({ $0.isFinite }), size.width > 0, size.height > 0 else {
+        boundPresentation(within: size, flipped: true)?.menu
+    }
+
+    func boundPresentation(within size: CGSize, flipped: Bool) -> (menu: WidgetRemoteMenu, anchor: CGRect)? {
+        guard !items.isEmpty, items.count <= Self.maxItems, items.reduce(0, { $0 + $1.title.utf8.count }) <= Self.maxWireBytes else {
             return nil
         }
-        let (left, upper) = (min(max(x, 0), Double(size.width)), min(max(top, 0), Double(size.height)))
-        let (wide, tall) = (min(max(width, 0), Double(size.width) - left), min(max(height, 0), Double(size.height) - upper))
-        if (items.count > 1 || items[0].title.utf8.count > 4), items.allSatisfy({ $0.title.utf8.count <= 4096 && $0.title.utf8.allSatisfy { $0 < 128 } }) {
-            var input: [UInt8] = [UInt8(truncatingIfNeeded: items.count), UInt8(items.count >> 8)], output = [UInt8](repeating: 0, count: items.count * 258); input.reserveCapacity(2 + items.count * 64)
-            for item in items { let n = item.title.utf8.count; input.append(UInt8(truncatingIfNeeded: n)); input.append(UInt8(n >> 8)); input.append(contentsOf: item.title.utf8) }
-            if WidgetRustRule.run(.menuAsciiTitles, input, &output) {
-                return WidgetRemoteMenu(items: items.enumerated().map { index, item in
-                    let start = 258 * index, n = min(256, Int(output[258 * index]) + Int(output[258 * index + 1]) * 256)
-                    return Item(kind: item.kind, title: String(decoding: output[start + 2..<start + 2 + n], as: UTF8.self), enabled: item.enabled, selected: item.selected)
-                }, x: left, top: upper, width: wide, height: tall)
-            }
-        }
-        return WidgetRemoteMenu(items: items.map { Item(kind: $0.kind, title: Self.cleanTitle($0.title), enabled: $0.enabled, selected: $0.selected) }, x: left, top: upper, width: wide, height: tall)
+        let args = [Double(size.width), Double(size.height), x, top, width, height].map(\.bitPattern)
+        let input = WidgetRustRule.words(args + [WidgetRustRule.u(items.count)]) + [flipped ? 1 : 0]
+        guard let v = WidgetRustRule.f64s(.menuBound, input, count: 5) else { return nil }
+        let cleaned = items.map { Item(kind: $0.kind, title: Self.cleanTitle($0.title), enabled: $0.enabled, selected: $0.selected) }
+        return (WidgetRemoteMenu(items: cleaned, x: v[0], top: v[1], width: v[2], height: v[3]), NSMakeRect(v[0], v[4], v[2], v[3]))
     }
 
     public func accepts(_ choice: Int) -> Bool {
-        return choice >= 0 && choice < items.count && items[choice].kind == .option && items[choice].enabled
+        guard items.count <= Self.maxItems else { return false }
+        let flags = items.map { ($0.kind == .option ? UInt8(0) : $0.kind == .header ? 2 : 4) | ($0.enabled ? 1 : 0) }
+        return WidgetRustRule.check(.menuAccepts, WidgetRustRule.words([WidgetRustRule.u(choice)]) + flags)
     }
 }
 
