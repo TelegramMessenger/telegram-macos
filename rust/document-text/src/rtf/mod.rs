@@ -680,6 +680,7 @@ impl<F: FnMut(&[u8]) -> bool> Reader<'_, F> {
                 self.enter(Destination::Skip);
                 self.state.picture = true
             }
+            b"shprslt" => self.enter(Destination::Skip),
             b"cs" => return Ok(()),
             b"ansicpg" => self.page = CodePage::new(value.unwrap_or(1252).into()),
             b"ansi" => self.page = CodePage::new(1252),
