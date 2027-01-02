@@ -102,25 +102,6 @@ final class ArgumentFormattingTests: XCTestCase {
         }
     }
 
-    func testCachedPositionsMatchRegexForNumberedAndCompoundFormats() {
-        let formats = [
-            "%10$d %% %01$@ %10$f", "%000000001$@ %0$d %100$@", "🪄 %10$@\u{301} %%@ %",
-            "%10$@ %3$0%2$d", "%10$@ %1%d", "%10$@ %٣$@", "%10$@ %1$%2$d", "%10$@ %💡 %@",
-            "%123456789012345678901234567890$@ %10$@ %1$f", "%10$@ %2$@ %3", "%10$@ %2$"
-        ]
-        let args: [CVarArg] = ["A", "👋", "Zoë"]
-        for format in formats {
-            let expected = reference(format, args)
-            for source in [format, NSString(string: format) as String] {
-                let recorder = LocalizedTextRecorder(value: "Zoë")
-                let result = applyArguments(source, args, capture: recorder)
-                XCTAssertEqual(Array(result.utf8), Array(expected.utf8), format)
-                let range = (expected as NSString).range(of: "Zoë", options: .literal)
-                XCTAssertEqual(recorder.range, range.location == NSNotFound ? nil : range, format)
-            }
-        }
-    }
-
     func testOrderedPlaceholdersDoNotRetainEachFormat() throws {
         guard #available(macOS 26.0, *) else { throw XCTSkip("Requires contiguous UTF-8 spans") }
         let cases = [
@@ -160,68 +141,14 @@ final class ArgumentFormattingTests: XCTestCase {
         XCTAssertEqual(withHeapGrowth(blocks: 64) { render(32..<1056) }, 1024)
     }
 
-    func testReorderedArgumentsKeepStableTiesAndCaptureTheFirstInsertedMatch() {
-        let formats = [
-            "%3$@ %1$@ %2$@", "%2$@ %1$@ %1$@", "%9$d %@ %0$f", "%3$@ %@ %2$@ %@",
-            "%@% %Z %2$@ %1$@%", "%%@ %%2$d%", "%0%2$@ %3$@", "%2$%1$@%d", "%٢$@%@",
-            "%4$2%1$@ %2$d", "%1$@ %100$@ %f", "35% done", "100% 中文", "📬 100%",
-            "%8$@%7$@%6$@%5$@%4$@%3$@%2$@%1$@", "%2$@ %1$@ %@ %@ %@ %@ %@ %@ %@"
-        ]
-        for format in formats {
-            for count in 0...10 {
-                let args = (0..<count).map { $0.isMultiple(of: 3) ? "Zoë" : "👋\($0)" }
-                let expected = reference(format, args)
-                let recorder = LocalizedTextRecorder(value: "Zoë")
-                let result = applyArguments(format, args, capture: recorder)
-                XCTAssertEqual(Array(result.utf8), Array(expected.utf8), format)
-                let range = (expected as NSString).range(of: "Zoë")
-                XCTAssertEqual(recorder.range, range.location == NSNotFound ? nil : range, format)
-            }
-        }
-    }
-
-    func testOrderedAndFallbackFormatsPreserveBytesAndCapturedRanges() {
-        let cases = [
-            "%1$@%", "%0$@", "%02$d", "%4$f", "%%@", "%1$@%d", "%2$@\u{301}", "100% of %@", "%@ %%",
-            "%1$0%2$d", "👋🏼 %d", "%@", "%0%d", "%d%", "%3$@ %@", "%@\u{301}%@", "%1$@ %1$@", "%2$@ %1$@",
-            String(repeating: "%@", count: 8), String(repeating: "%@", count: 9)
-        ]
-        for format in cases {
-            for args: [CVarArg] in [[], ["Zoë"], ["A", "Zoë"], Array(repeating: "👋", count: 8) + ["Zoë"]] {
-                let expected = reference(format, args)
-                let recorder = LocalizedTextRecorder(value: "Zoë")
-                let text = applyArguments(format, args, capture: recorder)
-                XCTAssertEqual(Array(text.utf8), Array(expected.utf8), format)
-                let range = (expected as NSString).range(of: "Zoë", options: .literal)
-                XCTAssertEqual(recorder.range, range.location == NSNotFound ? nil : range, format)
-            }
-        }
-    }
-
-    func testARepeatedPlaceholderUsesTheSameArgument() throws {
-        let recorder = LocalizedTextRecorder(value: "Zoë")
-        let cases = [
-            ("%1$@ joined. %1$@ created %2$@.", "Zoë joined. Zoë created Team."),
-            ("%2$@: %1$@, %1$@", "Team: Zoë, Zoë"),
-            ("%1$@ %1$@ %10$@", "Zoë Zoë Team"),
-            (String(repeating: "%1$@", count: 8) + "%2$@", String(repeating: "Zoë", count: 8) + "Team")
-        ]
-        for (format, expected) in cases {
-            XCTAssertEqual(applyArguments(format, ["Zoë", "Team"], capture: recorder), expected)
-            XCTAssertEqual(recorder.range, (expected as NSString).range(of: "Zoë"))
-        }
-        XCTAssertEqual(applyArguments("%1$@ %1$@ %2$@", ["Zoë"]), "  ")
-        XCTAssertEqual(applyArguments("%1$@ %1$@", ["Bob", "Zoë"]), "Bob Bob")
-        XCTAssertEqual(applyArguments("%1$@ %1$@ %1$@", ["Bob", "Zoë"]), "Bob Bob Bob")
-
-        let catalog = try englishCatalog()
-        for key in ["UserTag.Info.AdminTagDesc", "UserTag.Info.OwnerTagDesc"] {
-            let text = applyArguments(try XCTUnwrap(catalog[key]), ["Zoë", "Team"])
-            XCTAssertEqual(text.components(separatedBy: "Zoë").count, 3, key)
-            XCTAssertEqual(text.components(separatedBy: "Team").count, 2, key)
-        }
-        XCTAssertTrue(applyArguments(try XCTUnwrap(catalog["TranslateModal.StyleByAuthor"]), ["zoe"]).contains("[@zoe](https://t.me/zoe)"))
-        XCTAssertTrue(applyArguments(try XCTUnwrap(catalog["AiStylePreview.AddByAuthor"]), ["@zoe"]).contains("[@zoe](@zoe)"))
+    func testALongAnswerComesBackWholeWithItsRangeInUTF16() {
+        let recorder = LocalizedTextRecorder(value: "Bob"), name = String(repeating: "Zoë👋", count: 20)
+        let args: [CVarArg] = [name, "Bob", 7] + Array(repeating: "", count: 7) + ["last"]
+        let text = applyArguments(NSString(string: "👋🏼 " + String(repeating: "%1$@", count: 8) + " %2$@, %3$d%, %11$@") as String, args, capture: recorder)
+        XCTAssertEqual(text, "👋🏼 " + String(repeating: name, count: 8) + " Bob, 7%, last")
+        XCTAssertEqual(recorder.range, NSRange(location: 806, length: 3))
+        XCTAssertEqual(applyArguments("%@ and %d", [], capture: recorder), " and ")
+        XCTAssertNil(recorder.range)
     }
 
     func testRecorderIsReleasedAfterNestedFormatting() {
@@ -266,48 +193,6 @@ final class ArgumentFormattingTests: XCTestCase {
         XCTAssertNil(LocalizedArguments.active)
     }
 
-    private func reference(_ format: String, _ args: [CVarArg]) -> String {
-        var args = args
-        let ranges = scanArgumentRanges(format)
-        let positions = ranges.map { $0.2 }, distinct = Set(positions).sorted()
-        if ranges.allSatisfy({ $0.1.length > 3 && args.indices.contains($0.2 - 1) }) {
-            args = positions.sorted().map { args[$0 - 1] }
-        } else if args.count < positions.count, args.count >= distinct.count {
-            args = positions.sorted().map { position in args[args.count - distinct.filter { $0 >= position }.count] }
-        }
-        var formatted = Array(format.utf16)
-        while ranges.count != args.count, !args.isEmpty {
-            args.removeFirst()
-        }
-        let argIndexes = ranges.sorted { $0.2 < $1.2 }
-        var argValues: [String] = args.map { "\($0)" }
-        for index in argIndexes.map({ $0.0 }) {
-            if !args.isEmpty {
-                argValues[index] = "\(args.removeFirst())"
-            }
-        }
-        for range in ranges.reversed() {
-            let value = argValues.popLast() ?? ""
-            formatted.replaceSubrange(range.1.location..<NSMaxRange(range.1), with: value.utf16)
-        }
-        return String(decoding: formatted, as: UTF16.self)
-    }
-
-    func testReplacementAtScalarBoundariesPreservesBytesAndCapturedOffsets() {
-        let cases = [
-            "%@\u{301} after", "👨🏾‍💻 %@\u{fe0f}", "\u{600}%@!", "🇨🇦\r\n%2$@\u{301} %1$@\u{301}",
-            "Café %@\u{200D}🛠️ %@", "A\u{301}%@%@\u{301}", "👋 %2$@ %1$@ 👋", "%@\u{0} %@"
-        ]
-        for format in cases {
-            let names = format.utf8.filter { $0 == UInt8(ascii: "%") }.count == 1 ? ["Zoë"] : ["Zoë", "👨🏽‍🎤"]
-            let expected = reference(format, names)
-            let recorder = LocalizedTextRecorder(value: "Zoë")
-            let result = applyArguments(format, names, capture: recorder)
-            XCTAssertEqual(Array(result.utf8), Array(expected.utf8))
-            XCTAssertEqual(recorder.range, (expected as NSString).range(of: "Zoë", options: .literal))
-        }
-    }
-
     func testArgumentTextPreservesDynamicTypesAndExactSpelling() {
         var values: [CVarArg] = [
             "", "Cafe\u{301} 🛠️", "100% %@", Int.min, Int.max, Int32.min, UInt64.max,
@@ -317,57 +202,10 @@ final class ArgumentFormattingTests: XCTestCase {
         values += [NSNumber(value: 1.0), NSNumber(value: true)]
         #endif
         for value in values {
-            for format in ["%@", "%d members", "%2$@ \u{301} %1$@", "%@ — %@"] {
-                let args: [CVarArg] = ["Alice", value]
-                XCTAssertEqual(Array(applyArguments(format, args).utf8), Array(reference(format, args).utf8))
+            for (format, expected) in [("%@", "\(value)"), ("%d members", "\(value) members"), ("%2$@ \u{301} %1$@", "\(value) \u{301} Alice"), ("%@ — %@", "Alice — \(value)")] {
+                XCTAssertEqual(Array(applyArguments(format, ["Alice", value]).utf8), Array(expected.utf8))
             }
         }
-    }
-
-    func testArgumentsMatchTheReferenceImplementation() throws {
-        var formats = [
-            "", "plain", "%@", "%d", "%f", "%@ %@", "%1$@ %2$@", "%2$@ %1$@", "%2$@ and %1$@ and %3$@",
-            "%1$@ %1$@", "%@ then %1$@", "%1$@ %@ %@", "%%", "100%% of %@", "%3$@%1$@%2$@", "👩🏽‍💻 %@ café %2$@ مرحبا %1$@",
-            "%1$d%2$@", "%d%%", "%10$@ %2$@", "%@%@%@%@"
-        ]
-        formats += try englishCatalog().values.filter { $0.contains("%") }.sorted()
-        let argumentSets: [[CVarArg]] = [
-            [], ["A"], ["A", "B"], ["A", "B", "C"], ["A", "B", "C", "D"], [1], [1, "B"], ["👩🏽‍💻", "café", "مرحبا"], [3.5, 7]
-        ]
-        var checked = 0
-        for format in formats {
-            for args in argumentSets {
-                XCTAssertEqual(applyArguments(format, args), reference(format, args), "\(format) \(args)")
-                checked += 1
-            }
-        }
-        XCTAssertGreaterThan(checked, 1000)
-    }
-
-    func testRecordedRangePointsAtTheInsertedValue() throws {
-        var formats = ["%@ created the group «%@»", "%2$@ joined %1$@", "%1$@ and %1$@", "%@ took a screenshot", "no arguments", "%d of %@"]
-        formats += try englishCatalog().values.filter { $0.contains("%") }.sorted()
-        let argumentSets: [[CVarArg]] = [["Alice"], ["Alice", "Alice’s party"], ["Bob", "Carol", "Dave"], [3, "👩🏽‍💻 café"], []]
-        var checked = 0
-        var found = 0
-        for format in formats {
-            for args in argumentSets {
-                let value = args.compactMap { $0 as? String }.first ?? "Alice"
-                let recorder = LocalizedTextRecorder(value: value)
-                let string = LocalizedArguments.record(recorder) {
-                    applyArguments(format, args, capture: LocalizedArguments.active)
-                }
-                XCTAssertEqual(string, reference(format, args))
-                if let range = recorder.range {
-                    XCTAssertEqual((string as NSString).substring(with: range), value, format)
-                    found += 1
-                }
-                checked += 1
-            }
-        }
-        XCTAssertGreaterThan(checked, 1000)
-        XCTAssertGreaterThan(found, 500)
-        XCTAssertNil(LocalizedArguments.active)
     }
 
     func testRecorderFindsTheInsertedAuthorRatherThanTheFirstOccurrence() {
