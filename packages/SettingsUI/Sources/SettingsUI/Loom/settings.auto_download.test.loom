@@ -107,3 +107,14 @@ test "non-video categories reject preload toggles, unknown fields, and photo siz
     handle("select", args: ["other", 0])
     expectCall("autoDownload.setSize", count: 0)
 }
+
+test "a source row opens a sheet and a media row opens a page" {
+    handle("openingMeta")
+    expectEvent("presentation", args: ["push"], count: 1)
+    set(sourceField: "groupChats")
+    handle("openingMeta")
+    expectEvent("presentation", args: ["modal"], count: 1)
+    set(sourceField: "")
+    handle("openingMeta")
+    expectEvent("presentation", args: ["push"], count: 2)
+}

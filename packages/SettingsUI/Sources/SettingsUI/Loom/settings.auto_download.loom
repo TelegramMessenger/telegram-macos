@@ -1,4 +1,7 @@
 meta host = "SettingsUI.DataStoragePage"
+meta presentation = sourceField != "" ? "modal" : "push"
+meta closeButton = true
+meta headerContentInset = 56
 meta titleState = "heading"
 meta navigationTitleState = "heading"
 meta ready = "data"
