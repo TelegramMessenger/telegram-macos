@@ -201,7 +201,7 @@ let package = Package(
         ], exclude: ["Fixtures"]),
 
         .target(name: "LottieRenderCore", dependencies: [.product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramRust", package: "TelegramRust")]),
-        .testTarget(name: "LottieRenderCoreTests", dependencies: ["LottieRenderCore", "LottieRenderXPC", .product(name: "PlatformServices", package: "PlatformServices")]),
+        .testTarget(name: "LottieRenderCoreTests", dependencies: ["LottieRenderCore", "LottieRenderXPC", .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "TelegramRust", package: "TelegramRust")]),
         .target(
             name: "LottieRenderXPC",
             dependencies: [
@@ -222,7 +222,6 @@ let package = Package(
             name: "LottieRenderXPCTests",
             dependencies: [
                 "LottieRenderXPC",
-                "LottieRenderServer",
                 "LottieRenderCore",
                 .product(name: "PlatformServices", package: "PlatformServices"),
             ],
