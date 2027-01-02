@@ -304,3 +304,12 @@ test "a style whose deletion gets no answer stays and can be deleted again after
     handle("deleteConfirmed", args: [true])
     expectCall("aiStyles.delete", args: ["11", "22", true], count: 2)
 }
+
+test "Next moves the keyboard to the field that refuses the style" {
+    handle("appear")
+    handle("submit", args: ["instructions"])
+    expectCall("ui.focus", args: ["name"], count: 1)
+    set(name: "Pirate")
+    handle("submit", args: ["name"])
+    expectCall("ui.focus", args: ["instructions"], count: 1)
+}
