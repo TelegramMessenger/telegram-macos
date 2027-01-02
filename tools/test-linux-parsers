@@ -191,6 +191,8 @@ SUITES = [
     {"crate": "draft-format", "suite": "telegram-draft-format", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "pdf-writer", "suite": "telegram-pdf-writer", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "drawn-effects", "suite": "telegram-drawn-effects", "submodules": ["packages/Loom", "submodules/tlottie"]},
+    {"crate": "open-type", "suite": "telegram-open-type", "submodules": ["packages/Loom", "submodules/tlottie"]},
+    {"crate": "installed-fonts", "suite": "telegram-installed-fonts", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "localized-format", "suite": "telegram-localized-format", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "video-captions", "suite": "video-captions", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"crate": "caption-wire", "suite": "telegram-caption-wire", "submodules": ["packages/Loom", "submodules/tlottie"]},

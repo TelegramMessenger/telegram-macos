@@ -162,3 +162,23 @@ fn a_broken_file_hides_only_itself() {
     fs::write(folder.0.join("c.ttf"), &whole[..200]).unwrap();
     assert!(fonts.open(fonts.file(Some("Spare"), false, PLAIN).unwrap()).is_some_and(|font| font.tables().len() < 400));
 }
+
+#[test]
+fn the_faces_of_a_collection_are_found_by_their_names() {
+    let (first, second) = (font("Body", "", "ab"), font("Own Emoji", "", "a😀"));
+    let start = |index: usize| 20 + index * first.len();
+    let mut faces = [&b"ttcf"[..], &[0, 1, 0, 0, 0, 0, 0, 2]].concat();
+    faces.extend([start(0), start(1)].into_iter().flat_map(|start| (start as u32).to_be_bytes()));
+    for (index, face) in [&first, &second].into_iter().enumerate() {
+        let mut face = face.clone();
+        for record in face.clone()[12..].chunks(16).take(face[5].into()).enumerate() {
+            let place = u32::from_be_bytes(record.1[8..12].try_into().unwrap()) + start(index) as u32;
+            face[20 + record.0 * 16..][..4].copy_from_slice(&place.to_be_bytes());
+        }
+        faces.extend(face);
+    }
+    let folder = Folder::new("collection", &[("own/fonts/all.ttc", faces)]);
+    let fonts = folder.fonts(&["own/fonts"]);
+    assert_eq!(fonts.text(None, "ab").unwrap().runs, [("Body", vec![1, 2])]);
+    assert_eq!(fonts.text(Some("AppleColorEmoji"), "😀").unwrap().runs, [("AppleColorEmoji", vec![2])]);
+}

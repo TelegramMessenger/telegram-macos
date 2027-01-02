@@ -629,20 +629,120 @@ fn test_a_short_answer_is_no_font() {
     assert_eq!(Face::faces(&[]).len(), 0);
 }
 
+fn emoji_bytes(is_extended: bool, change: impl FnOnce(&mut TestFont)) -> Vec<u8> {
+    let mut font = TestFont { is_extended, ..TestFont::new("Noto Color Emoji", "NotoColorEmoji", 1250) };
+    "😀👍🏽👩\u{200D}🚀🇦🇨🇺🇳❤🔥1\u{20E3}".chars().for_each(|scalar| font.add(scalar));
+    for sequence in ["👍🏽", "👩\u{200D}🚀", "👩🏽\u{200D}🚀", "🇦🇺", "🇦🇨", "❤\u{200D}🔥", "1\u{20E3}"]
+    {
+        font.join(sequence, None);
+    }
+    change(&mut font);
+    font.bytes()
+}
+
+fn text_bytes(family: &str, format: i32) -> Vec<u8> {
+    let post_script = family.replace(' ', "") + "-Book";
+    let mut text = TestFont { style: "Book".to_owned(), format, ..TestFont::new(family, &post_script, 500) };
+    "ab1 ❤".chars().for_each(|scalar| text.add(scalar));
+    text.bytes()
+}
+
+fn names(font: &Font<'_>, text: &str) -> Option<Vec<String>> {
+    let glyphs = font.shape(text)?.glyphs;
+    glyphs.iter().map(|&glyph| font.glyph_names().get(usize::from(glyph)).map(str::to_owned)).collect()
+}
+
+#[test]
+fn test_an_emoji_is_one_glyph_only_when_the_font_has_it() {
+    for is_extended in [false, true] {
+        let bytes = emoji_bytes(is_extended, |_| {});
+        let font = open_font(&bytes).unwrap();
+        for (emoji, expected) in [
+            ("😀", &["u1F600"][..]),
+            ("👍🏽", &["u1F44D.3"]),
+            ("👩\u{200D}🚀", &["u1F469_u1F680"]),
+            ("👩🏽\u{200D}🚀", &["u1F469_u1F680.3"]),
+            ("🇦🇨", &["u1F1E6_u1F1E8"]),
+            ("1\u{FE0F}\u{20E3}", &["u0031_u20E3"]),
+            ("❤\u{FE0F}\u{200D}🔥", &["u2764_u1F525"]),
+            ("😀🏽", &["u1F600", "u1F3FD"]),
+            ("🇨🇦", &["u1F1E8", "u1F1E6"]),
+        ] {
+            assert_eq!(names(&font, emoji).unwrap(), expected, "{emoji}");
+        }
+        assert_eq!(font.shape("👩🏽\u{200D}🚀").unwrap().width, 1.25);
+        assert!(font.shape("🍕").is_none());
+    }
+}
+
+#[test]
+fn test_every_name_of_a_shared_glyph_is_listed_in_its_reading_order() {
+    let bytes = emoji_bytes(false, |font| {
+        font.join("🇺🇳", Some("🇦🇺"));
+        font.glyphs.insert(0xFE4E5, font.glyph("🇦🇺"));
+        font.join("🚀\u{200D}👩", Some("👩\u{200D}🚀"));
+        font.join("🔥\u{200D}❤", Some("❤\u{200D}🔥"));
+        font.join("👩\u{200D}👩", None);
+    });
+    let listed = open_font(&bytes).unwrap().glyph_names().to_vec();
+    let found: Vec<&str> = listed.iter().map(String::as_str).filter(|name| !name.is_empty()).collect();
+    assert_eq!(found.iter().collect::<BTreeSet<_>>().len(), found.len());
+    for name in ["u1F600", "u1F1E6_u1F1FA", "u1F1FA_u1F1F3", "u1F469_u1F680", "u2764_u1F525"] {
+        assert!(found.contains(&name), "{name}");
+    }
+    assert!(!found.iter().any(|name| name.contains("FE4E5") || name.contains("200D")));
+    for name in ["u1F680_u1F469", "u1F525_u2764", "u1F469_u1F469"] {
+        assert!(!found.contains(&name), "{name}");
+    }
+    assert_eq!(listed[0], "");
+}
+
+#[test]
+fn test_both_character_maps_are_read() {
+    for format in [4, 12] {
+        let bytes = text_bytes("DejaVu Sans", format);
+        let font = open_font(&bytes).unwrap();
+        for (glyph, character) in (1..).zip(["a", "b", "1", " ", "❤"]) {
+            assert_eq!(font.shape(character).unwrap().glyphs, [glyph], "{format} {character}");
+        }
+        assert!(font.shape("c").is_none());
+    }
+}
+
+#[test]
+fn test_every_font_of_a_collection_is_read() {
+    let mut header = [&b"ttcf"[..], &TestFont::words(&[1, 0, 0, 2])].concat();
+    let mut body = Vec::new();
+    for mut font in [text_bytes("Noto Sans", 12), emoji_bytes(true, |_| {})] {
+        let start = 20 + body.len();
+        header.extend(TestFont::number(start as i64, 4));
+        for record in 0..usize::from(font[5]) {
+            let place = &mut font[20 + record * 16..][..4];
+            let moved = u32::from_be_bytes((&*place).try_into().unwrap()) + start as u32;
+            place.copy_from_slice(&moved.to_be_bytes());
+        }
+        body.extend(font);
+    }
+    let bytes = [header, body].concat();
+    let faces = Face::faces(&bytes);
+    let families: Vec<_> = faces.iter().map(|face| face.names().family).collect();
+    assert_eq!(families, [["Noto Sans"], ["Noto Color Emoji"]]);
+    assert_eq!(Font::new(&faces[0]).unwrap().shape("ab").unwrap().glyphs, [1, 2]);
+    assert_eq!(names(&Font::new(&faces[1]).unwrap(), "👩🏽\u{200D}🚀").unwrap(), ["u1F469_u1F680.3"]);
+}
+
+#[test]
+fn test_a_cut_font_is_no_font() {
+    let whole = text_bytes("DejaVu Sans", 4);
+    assert!(open_font(&whole).is_some());
+    assert!(open_font(&whole[..200]).is_none() && open_font(&[]).is_none());
+}
+
 #[test]
 fn test_damaged_rules_are_read_within_their_bounds() {
-    let emoji = |is_extended| {
-        let mut font = TestFont { is_extended, ..TestFont::new("Noto Color Emoji", "NotoColorEmoji", 1250) };
-        "😀👍🏽👩\u{200D}🚀🇦🇨🇺🇳❤🔥1\u{20E3}".chars().for_each(|scalar| font.add(scalar));
-        for sequence in ["👍🏽", "👩\u{200D}🚀", "👩🏽\u{200D}🚀", "🇦🇺", "🇦🇨", "❤\u{200D}🔥", "1\u{20E3}"]
-        {
-            font.join(sequence, None);
-        }
-        font.bytes()
-    };
-    let mut text = TestFont { format: 4, ..TestFont::new("DejaVu Sans", "DejaVuSans-Book", 500) };
-    "ab1 ❤".chars().for_each(|scalar| text.add(scalar));
-    for original in [couples_bytes(), emoji(false), emoji(true), text.bytes()] {
+    for original in
+        [couples_bytes(), emoji_bytes(false, |_| {}), emoji_bytes(true, |_| {}), text_bytes("DejaVu Sans", 4)]
+    {
         assert!(open_font(&original).is_some());
         for index in 0..original.len() {
             let mut damaged = original.clone();
