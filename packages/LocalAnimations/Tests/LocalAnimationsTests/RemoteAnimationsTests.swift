@@ -19,7 +19,11 @@ final class RemoteAnimationsTests: XCTestCase {
         {"version": 1, "channelId": 7, "username": "test", "entries": [{"name": "Duck", "remote": true, "messageId": 3, "size": 5,
         "sha256": "\(digest)"}]}
         """
-        return RemoteAnimations(catalog: try XCTUnwrap(RemoteAnimationManifest.readCatalog(from: Data(json.utf8))), cachesDirectory: caches.path)
+        let catalog = try XCTUnwrap(RemoteAnimationManifest.readCatalog(from: Data(json.utf8)))
+        XCTAssertEqual(catalog.username, "test")
+        XCTAssertNotNil(catalog.channelPeerId)
+        XCTAssertEqual(catalog.entries, ["Duck.tgs": RemoteAnimationManifest.Entry(name: "Duck", ext: "tgs", sha256: digest, size: 5, remote: true, messageId: 3)])
+        return RemoteAnimations(catalog: catalog, cachesDirectory: caches.path)
     }
 
     private func store(_ text: String) throws {
@@ -29,8 +33,8 @@ final class RemoteAnimationsTests: XCTestCase {
     }
 
     func testThePackageFindsItsManifest() throws {
-        XCTAssertFalse(try JSONDecoder().decode(RemoteAnimationManifest.self, from: XCTUnwrap(RemoteAnimationManifest.bundledData)).downloads.isEmpty)
         let catalog = try XCTUnwrap(RemoteAnimationManifest.bundledCatalog)
+        XCTAssertFalse(catalog.entries.isEmpty)
         XCTAssertNotNil(catalog.channelPeerId)
         XCTAssertTrue(RemoteAnimations(catalog: catalog, cachesDirectory: caches.path).isEnabled)
     }
