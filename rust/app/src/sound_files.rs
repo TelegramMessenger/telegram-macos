@@ -1,8 +1,33 @@
-use loom_audio_payload::{Container, Error, Limits, Pcm, decode_file};
+use loom_audio_payload::{Container, Error, Limits, Payload, Pcm, decode_file};
 use loom_bridge::{LoomBridgeAnswer, bytes};
+use telegram_media_mix::Resampler;
 use telegram_wav_pcm::{Failure, decode_wav};
 
 const PLUGIN: telegram_wav_pcm::Limits = telegram_wav_pcm::Limits::PLUGIN;
+const OUTPUT_RATE: i64 = PLUGIN.max_sample_rate;
+const SOURCE_RATE: i64 = 192_000;
+const SOURCE_CHANNELS: i64 = 8;
+const CHUNK: usize = 4096;
+const WAVE: telegram_wav_pcm::Limits = telegram_wav_pcm::Limits {
+    max_sample_rate: SOURCE_RATE,
+    max_channels: SOURCE_CHANNELS,
+    ..PLUGIN
+};
+const SOURCE: Limits = Limits {
+    max_sample_rate: SOURCE_RATE,
+    max_channels: SOURCE_CHANNELS,
+    max_payload_bytes: 16 + 60 * SOURCE_RATE * 2 * 4,
+    high_efficiency_core: true,
+    ..Limits::PLUGIN
+};
+const LAYOUTS: [&[u8]; 6] = [
+    b"LRC",
+    b"LRlr",
+    b"LRClr",
+    b"LRC-lr",
+    b"LRC-clr",
+    b"LRC-lrlr",
+];
 
 pub fn payload(mode: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| (mode == 0).then(|| decode(input).unwrap_or_else(|failure| vec![code(failure)])))
@@ -61,11 +86,93 @@ fn container(input: &[u8]) -> Result<(Container, &[u8]), Failure> {
 
 fn decode(input: &[u8]) -> Result<Vec<u8>, Failure> {
     let (container, file) = container(input)?;
-    if container == Container::Wav {
-        return decode_wav(file, "wav", PLUGIN);
+    let sound = if container == Container::Wav {
+        let payload = decode_wav(file, "wav", WAVE)?;
+        if Pcm::parse(&payload, Limits::PLUGIN).is_ok() {
+            return Ok(payload);
+        }
+        let sound = Pcm::parse(&payload, SOURCE).and_then(|sound| sound.decode());
+        sound.map_err(failure)?
+    } else {
+        decode_file(file, SOURCE).map_err(failure)?
+    };
+    convert(sound)
+}
+
+fn convert(sound: Payload) -> Result<Vec<u8>, Failure> {
+    let rate = sound.rate.min(OUTPUT_RATE);
+    let channels = sound.channels.min(PLUGIN.max_channels) as usize;
+    let mut samples = sound.samples;
+    if sound.channels > PLUGIN.max_channels {
+        samples = fold(&samples, sound.channels as usize)?;
     }
-    let sound = decode_file(file, Limits::PLUGIN).map_err(failure)?;
-    encode(sound.rate as u32, sound.channels as u32, &sound.samples)
+    if sound.rate > OUTPUT_RATE {
+        samples = resample(&samples, channels, sound.rate as u32)?;
+    }
+    encode(rate as u32, channels as u32, &samples)
+}
+
+fn weights(role: u8) -> [f32; 2] {
+    const HALF_POWER: f32 = std::f32::consts::FRAC_1_SQRT_2;
+    match role {
+        b'L' => [1., 0.],
+        b'R' => [0., 1.],
+        b'C' => [HALF_POWER, HALF_POWER],
+        b'l' => [HALF_POWER, 0.],
+        b'r' => [0., HALF_POWER],
+        b'c' => [0.5, 0.5],
+        _ => [0., 0.],
+    }
+}
+
+fn fold(samples: &[f32], channels: usize) -> Result<Vec<f32>, Failure> {
+    let layout = channels.checked_sub(3).and_then(|index| LAYOUTS.get(index));
+    let layout = layout.ok_or(Failure::Unsupported)?;
+    let frames = samples.len() / channels;
+    let mut stereo = vec![0.; frames * 2];
+    for (side, output) in stereo.chunks_exact_mut(frames.max(1)).enumerate() {
+        let total: f32 = layout.iter().map(|&role| weights(role)[side]).sum();
+        for (plane, &role) in samples.chunks_exact(frames.max(1)).zip(*layout) {
+            let weight = weights(role)[side] / total;
+            for (value, sample) in output.iter_mut().zip(plane) {
+                if sample.is_finite() {
+                    *value += sample * weight;
+                }
+            }
+        }
+    }
+    Ok(stereo)
+}
+
+fn resample(samples: &[f32], channels: usize, rate: u32) -> Result<Vec<f32>, Failure> {
+    let mut resampler = Resampler::new(rate, OUTPUT_RATE as u32).ok_or(Failure::Unsupported)?;
+    let frames = samples.len() / channels;
+    let length = (frames as u64 * OUTPUT_RATE as u64 + u64::from(rate) / 2) / u64::from(rate);
+    let length = usize::try_from(length).map_err(|_| Failure::TooLong)?;
+    let mut output = vec![0.; length * channels];
+    let (left, right) = samples.split_at(frames);
+    let right = if channels == 2 { right } else { left };
+    let mut written = 0;
+    let mut store = |chunk: &mut Vec<[f32; 2]>| {
+        for (side, plane) in output.chunks_exact_mut(length.max(1)).enumerate() {
+            for (value, frame) in plane.iter_mut().skip(written).zip(chunk.iter()) {
+                *value = frame[side];
+            }
+        }
+        written += chunk.len();
+        chunk.clear();
+    };
+    let mut input = Vec::with_capacity(CHUNK);
+    let mut chunk = Vec::new();
+    for (left, right) in left.chunks(CHUNK).zip(right.chunks(CHUNK)) {
+        input.clear();
+        input.extend(left.iter().zip(right).map(|(&left, &right)| [left, right]));
+        resampler.write(&input, &mut chunk);
+        store(&mut chunk);
+    }
+    resampler.finish(&mut chunk);
+    store(&mut chunk);
+    Ok(output)
 }
 
 fn encode(rate: u32, channels: u32, samples: &[f32]) -> Result<Vec<u8>, Failure> {
@@ -122,6 +229,142 @@ mod tests {
         let mut out = [9];
         assert!(check(mode, input, &mut out));
         out[0]
+    }
+
+    fn pcm(rate: u32, channels: u16, samples: &[i16]) -> Vec<u8> {
+        let size = samples.len() as u32 * 2;
+        let head = [
+            &b"RIFF"[..],
+            &(36 + size).to_le_bytes(),
+            b"WAVEfmt \x10\0\0\0\x01\0",
+            &channels.to_le_bytes(),
+        ];
+        let mut file = head.concat();
+        file.extend(
+            [rate, rate * u32::from(channels) * 2]
+                .map(u32::to_le_bytes)
+                .as_flattened(),
+        );
+        file.extend([channels * 2, 16].map(u16::to_le_bytes).as_flattened());
+        file.extend(b"data");
+        file.extend(size.to_le_bytes());
+        file.extend(samples.iter().flat_map(|sample| sample.to_le_bytes()));
+        file
+    }
+
+    fn sine(index: usize, rate: u32) -> f32 {
+        (index as f32 * 1000. * std::f32::consts::TAU / rate as f32).sin() * 0.5
+    }
+
+    fn planes(file: &[u8]) -> (u32, u8, Vec<f32>) {
+        let payload = decode(&request(b"wav", file)).unwrap();
+        let sound = Pcm::parse(&payload, Limits::PLUGIN).unwrap();
+        (
+            sound.sample_rate(),
+            sound.channels(),
+            sound.decode().unwrap().samples,
+        )
+    }
+
+    #[test]
+    fn a_tone_above_the_output_rate_keeps_its_pitch_its_start_and_its_length() {
+        for (rate, frames, length) in [
+            (96_000, 9_601, 4_801),
+            (192_000, 19_201, 4_800),
+            (88_200, 44_100, 24_000),
+            (48_001, 48_001, 48_000),
+        ] {
+            let tone: Vec<_> = (0..frames)
+                .flat_map(|i| {
+                    let sample = (sine(i, rate) * 32768.) as i16;
+                    [sample, -sample]
+                })
+                .collect();
+            let (out_rate, channels, samples) = planes(&pcm(rate, 2, &tone));
+            assert_eq!(
+                (out_rate, channels, samples.len()),
+                (48_000, 2, length * 2),
+                "{rate}"
+            );
+            let (left, right) = samples.split_at(length);
+            for i in 200..length - 200 {
+                assert!((left[i] - sine(i, 48_000)).abs() < 0.002, "{rate} {i}");
+                assert_eq!(right[i], -left[i], "{rate} {i}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_rate_up_to_the_output_rate_is_left_as_it_is() {
+        for rate in [8_000, 44_100, 48_000] {
+            let (out_rate, _, samples) = planes(&pcm(rate, 1, &[16_384, -32_768, 8_192]));
+            assert_eq!((out_rate, samples), (rate, vec![0.5, -1., 0.25]));
+        }
+    }
+
+    #[test]
+    fn more_than_two_channels_are_mixed_down_without_clipping() {
+        for (count, layout) in (3..=8).zip(LAYOUTS) {
+            assert_eq!(layout.len(), count);
+            let loud = vec![i16::MIN; count * 4];
+            let (_, channels, samples) = planes(&pcm(48_000, count as u16, &loud));
+            assert_eq!(channels, 2);
+            assert!(
+                samples.iter().all(|&value| (value + 1.).abs() < 1e-6),
+                "{count} {samples:?}"
+            );
+            for source in 0..count {
+                let mut one = vec![0; count];
+                one[source] = 16_384;
+                let (_, _, samples) = planes(&pcm(48_000, count as u16, &one));
+                let heard = [samples[0] > 0., samples[1] > 0.];
+                let expected = weights(layout[source]).map(|weight| weight > 0.);
+                assert_eq!(heard, expected, "{count} {source}");
+            }
+        }
+        let mut surround = vec![0; 6];
+        surround[2] = 16_384;
+        let (_, _, samples) = planes(&pcm(48_000, 6, &surround));
+        let centre =
+            0.5 * std::f32::consts::FRAC_1_SQRT_2 / (1. + 2. * std::f32::consts::FRAC_1_SQRT_2);
+        assert!(
+            samples.iter().all(|value| (value - centre).abs() < 1e-6),
+            "{samples:?}"
+        );
+        let (rate, channels, samples) = planes(&pcm(192_000, 8, &vec![8_192; 8 * 1_920]));
+        assert_eq!((rate, channels, samples.len()), (48_000, 2, 960));
+        assert!((samples[240] - 0.25).abs() < 0.001);
+    }
+
+    #[test]
+    fn a_source_past_a_limit_or_with_a_damaged_header_is_refused() {
+        let refused = |rate, channels, frames: usize| {
+            let file = pcm(rate, channels, &vec![0; frames * usize::from(channels)]);
+            decode(&request(b"wav", &file)).err()
+        };
+        for (rate, channels) in [(8_000, 1), (192_000, 1), (192_000, 8), (48_000, 8)] {
+            assert_eq!(refused(rate, channels, 192), None, "{rate} {channels}");
+        }
+        for (rate, channels) in [(7_999, 1), (192_001, 1), (48_000, 0), (48_000, 9)] {
+            assert_eq!(
+                refused(rate, channels, 192),
+                Some(Failure::Malformed),
+                "{rate} {channels}"
+            );
+        }
+        assert_eq!(refused(8_000, 1, 480_000), None);
+        assert_eq!(refused(8_000, 1, 480_001), Some(Failure::TooLong));
+        let mut largest = pcm(192_000, 2, &vec![0; ((2 << 20) - 44) / 2]);
+        assert_eq!(largest.len(), 2 << 20);
+        assert!(decode(&request(b"wav", &largest)).is_ok());
+        largest.push(0);
+        assert_eq!(decode(&request(b"wav", &largest)), Err(Failure::TooLarge));
+        let file = pcm(96_000, 6, &[0; 60]);
+        for (offset, byte) in [(16, 15), (20, 7), (22, 5), (32, 1), (34, 12), (40, 200)] {
+            let mut damaged = file.clone();
+            damaged[offset] = byte;
+            assert!(decode(&request(b"wav", &damaged)).is_err(), "{offset}");
+        }
     }
 
     #[test]
@@ -218,5 +461,44 @@ mod tests {
             assert_eq!(verdict(0, broken), 2);
         }
         assert!(!check(2, &valid, &mut [0]) && !check(0, &valid, &mut []));
+    }
+
+    #[test]
+    fn an_add_on_sound_marked_high_efficiency_plays_its_core() {
+        let chunk =
+            |name: &[u8], body: &[u8]| [name, &(body.len() as u64).to_be_bytes(), body].concat();
+        let description = [
+            &44100f64.to_be_bytes()[..],
+            b"aac \0\0\0\0\0\0\0\0\0\0\x04\0\0\0\0\x01\0\0\0\0",
+        ]
+        .concat();
+        let cookie = [
+            &[3, 22, 0, 0, 0, 4, 19, 0x40, 0x15][..],
+            &[0; 11],
+            &[5, 4, 0x2a, 0x09, 0x88, 0],
+        ]
+        .concat();
+        let table = [
+            &2u64.to_be_bytes()[..],
+            &2048u64.to_be_bytes(),
+            &[0; 8],
+            &[4, 4],
+        ]
+        .concat();
+        let file = [
+            &b"caff\0\x01\0\0"[..],
+            &chunk(b"desc", &description),
+            &chunk(b"kuki", &cookie),
+            &chunk(b"pakt", &table),
+            &chunk(b"data", &[0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 7]),
+        ]
+        .concat();
+        let payload = decode(&request(b"caf", &file)).unwrap();
+        let sound = Pcm::parse(&payload, Limits::PLUGIN).unwrap();
+        assert_eq!(
+            (sound.sample_rate(), sound.channels(), sound.frames()),
+            (44_100, 1, 2048)
+        );
+        assert!(decode_file(&file, Limits::PLUGIN).is_err());
     }
 }

@@ -347,7 +347,7 @@ public enum TelegramLoomPlugins {
         LoomPluginPackage.isolatedAudioDecoder = { data, fileExtension, _ in
             try Result { try helper(data, fileExtension) }.mapError { error -> LoomPluginError in
                 switch error as? IsolatedServiceError {
-                case .rejected, .invalidRequest: .invalid("Sound could not be decoded")
+                case .rejected, .invalidRequest: .invalid(LoomPluginPackage.undecodedSound)
                 default: .unavailable("Audio decode service failed")
                 }
             }.get()

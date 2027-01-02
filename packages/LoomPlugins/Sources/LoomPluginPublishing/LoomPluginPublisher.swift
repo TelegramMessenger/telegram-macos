@@ -1,10 +1,4 @@
-#if canImport(AudioDecodeServer)
-import AudioDecodeServer
-#else
 import AudioDecodeHelperCore
-
-private typealias AudioDecoder = PortableAudioDecoder
-#endif
 import ContentDigest
 import Foundation
 import LoomAssetCore
@@ -266,6 +260,6 @@ public struct LoomPluginPublisher {
     }
 
     public static func decodeAudio(_ data: Data, _ fileExtension: String, _ sha256: String) throws -> Data {
-        try AudioDecoder.decode(data, fileExtension: fileExtension)
+        try PortableAudioDecoder.decode(data, fileExtension: fileExtension)
     }
 }
