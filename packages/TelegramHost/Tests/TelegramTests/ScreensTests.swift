@@ -24,9 +24,9 @@ final class ScreensTests: FolderTestCase {
 
     private func page(_ arguments: String..., shows text: String) throws -> Set<String> { try page(arguments, shows: text) }
 
-    private func page(_ arguments: [String], shows text: String) throws -> Set<String> {
+    private func page(_ arguments: [String], shows text: String, waits: [Int] = [3, 10, 30]) throws -> Set<String> {
         var page: Set<String> = []
-        for seconds in [3, 10, 30] where !page.contains(text) {
+        for seconds in waits where !page.contains(text) {
             page = try texts(run(["--day", "--wait", String(seconds)] + arguments).elements)
         }
         XCTAssertTrue(page.contains(text), "\(page)")
@@ -43,11 +43,7 @@ final class ScreensTests: FolderTestCase {
     }
 
     private func afterKeys(_ keys: [String], showing marker: String, _ arguments: String...) throws -> Set<String> {
-        var page: Set<String> = []
-        for seconds in [9, 20, 40] where !page.contains(marker) {
-            page = try texts(run(["--day", "--sample", folder.path, "--wait", String(seconds)] + arguments + keys.flatMap { ["--key", $0] } + ["--wait", "3"]).elements)
-        }
-        return page
+        try page(["--sample", folder.path] + arguments + keys.flatMap { ["--key", $0, "--wait", "3"] }, shows: marker, waits: [9, 20, 40])
     }
 
     func testAnArrowAfterEscapeGoesOnFromTheClosedChat() throws {
@@ -70,7 +66,9 @@ final class ScreensTests: FolderTestCase {
 
     func testTheKeysOfTheMainWindowOpenTheSwitcherTheAccountsAndTheChats() throws {
         let switcher = "**TAB** or **↑ ↓** to navigate, **⮐** to select, **ESC** to dismiss"
-        for keys in [["\(Self.mainKey)+k"], ["\(Self.mainKey)+shift+m"]] { XCTAssertTrue(try afterKeys(keys, showing: switcher).contains(switcher), "\(keys)") }
+        let accounts = "\(Self.mainKey)+shift+m"
+        for keys in [["\(Self.mainKey)+k"], [accounts]] { XCTAssertTrue(try afterKeys(keys, showing: switcher).contains(switcher), "\(keys)") }
+        XCTAssertFalse(try afterKeys([accounts, accounts, "escape"], showing: "Saved Messages").contains(switcher))
         let chat = try afterKeys(["\(Self.mainKey)+1"], showing: "Leave a Comment")
         XCTAssertTrue(chat.contains("Leave a Comment") && !chat.contains(switcher), "\(chat)")
         XCTAssertTrue(try afterKeys(["\(Self.mainKey)+2"], showing: "Send Message").contains("Send Message"))
@@ -78,8 +76,10 @@ final class ScreensTests: FolderTestCase {
     }
 
     func testControlKDoesNothingWhileAWindowIsOpen() throws {
-        let page = try afterKeys(["\(Self.mainKey)+k"], showing: "Add another account", "--open", "settings.logout")
-        XCTAssertTrue(page.contains("Add another account") && !page.contains { $0.hasPrefix("**TAB**") }, "\(page)")
+        for key in ["\(Self.mainKey)+k", "\(Self.mainKey)+shift+m"] {
+            let page = try afterKeys([key], showing: "Add another account", "--open", "settings.logout")
+            XCTAssertTrue(page.contains("Add another account") && !page.contains { $0.hasPrefix("**TAB**") }, "\(key) \(page)")
+        }
     }
 
     func testTheListOfCountriesIsFoundNextToTheProgram() {
