@@ -24,7 +24,7 @@ final class CanvasMediaGroupTests: AppKitTestCase {
 
         let vNoM = seeded(mosaic: nil)
         vNoM.insertMediaGroup(kind: .collage, mediaIDs: ["a", "b"])
-        XCTAssertEqual(groups(vNoM).first?.mediaAreaHeight ?? 0, MediaGroupBlockBox.placeholderHeight, accuracy: 0.5)
+        XCTAssertEqual(groups(vNoM).first?.mediaAreaHeight ?? 0, 200, accuracy: 0.5)
 
         let v = seeded()
         v.insertMediaGroup(kind: .collage, mediaIDs: ["a", "b", "c"])

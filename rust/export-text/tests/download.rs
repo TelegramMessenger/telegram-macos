@@ -320,3 +320,53 @@ fn extension_checks_match_regardless_of_case() {
     assert!(saved_file_verdict(Some("attachment.txt"), Some("HTML"), "d", true, true, SystemKind::Mac).needs_preview_warning);
     assert!(saved_file_verdict(Some("attachment.txt"), Some("SH"), "d", true, true, SystemKind::Linux).needs_preview_warning);
 }
+
+#[test]
+fn non_ascii_and_mixed_case_extension_paths_match_lowercase_rules() {
+    assert!(is_preview_warning_extension("ap\u{212a}"));
+    assert!(is_preview_warning_extension("\u{212a}sh"));
+    assert!(is_risky_for_linux("\u{212a}delnk"));
+    assert!(is_risky_for_windows("xn\u{212a}"));
+    assert!(!is_preview_warning_extension("\u{0130}so"));
+    assert!(!is_preview_warning_extension("пдф"));
+    assert!(!is_preview_warning_extension(""));
+    assert!(!is_risky_for_windows("пдф"));
+    assert!(!is_risky_for_linux("пдф"));
+    assert!(is_document("отчёт.PDF", false));
+    assert!(is_document("отчёт.DOCX", true));
+    assert!(!is_document("отчёт.пдф", false));
+    assert!(is_danger_auto_download_extension("CACTION", SystemKind::Mac));
+    assert!(is_danger_auto_download_extension("\u{212a}delnk", SystemKind::Linux));
+    assert!(!is_danger_auto_download_extension("пдф", SystemKind::Mac));
+    assert!(can_open_risky_extension("XHTM"));
+    assert!(!can_open_risky_extension("пдф"));
+
+    let kelv = saved_file_verdict(Some("file.ap\u{212a}"), Some("txt"), "d", true, false, SystemKind::Mac);
+    assert!(kelv.needs_preview_warning);
+    assert_eq!(kelv.saved_extension, "apk");
+
+    let kelv_hidden = saved_file_verdict(Some("a.ap\u{212a}\u{200b}"), Some("txt"), "d", true, false, SystemKind::Mac);
+    assert!(kelv_hidden.needs_preview_warning);
+    assert_eq!(kelv_hidden.saved_extension, "apk");
+
+    let dot_leading = saved_file_verdict(Some(".SH"), Some("txt"), "d", true, false, SystemKind::Mac);
+    assert!(dot_leading.needs_preview_warning);
+
+    let trailing_dot = saved_file_verdict(Some("file.command."), Some("txt"), "d", true, false, SystemKind::Mac);
+    assert!(trailing_dot.needs_preview_warning);
+
+    let plain_trailing_dot = saved_file_verdict(Some("file."), Some("sh"), "d", true, false, SystemKind::Mac);
+    assert!(plain_trailing_dot.needs_preview_warning);
+
+    let folder_dot = saved_file_verdict(Some("folder.command/file.txt"), Some("txt"), "d", true, false, SystemKind::Mac);
+    assert!(!folder_dot.needs_preview_warning);
+
+    let none_name = saved_file_verdict(None, Some("HTML"), "2027-01-01", true, false, SystemKind::Mac);
+    assert!(none_name.needs_preview_warning);
+
+    let no_ext = saved_file_verdict(Some("readme"), None, "d", false, false, SystemKind::Mac);
+    assert!(no_ext.needs_preview_warning);
+
+    let cyr_safe = saved_file_verdict(Some("отчёт.TXT"), Some("txt"), "d", true, false, SystemKind::Linux);
+    assert!(!cyr_safe.needs_preview_warning);
+}

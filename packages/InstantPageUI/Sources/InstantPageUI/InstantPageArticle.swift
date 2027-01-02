@@ -192,14 +192,14 @@ final class InstantPageSession {
 
     var hostedLayers: LoomHostedLayerFactory {
         return { [weak self] element in
-            guard let self, let file = self.source?.drawn.first(where: { $1.gifName(key: $0) == element.style.image })?.value.file else { return nil }
+            guard let self, let file = self.source?.drawn.first(where: { $1.gifName(key: $0) == element.image })?.value.file else { return nil }
             return InstantPageGifLayer(engine: self.context.engine, file: file)
         }
     }
 
     var mediaFactory: LoomNativeControlFactory {
         return { [weak self] element, changed in
-            guard let key = Self.itemKey(from: element.style.image), let embed = self?.source?.embeds[key] else { return nil }
+            guard let key = Self.itemKey(from: element.image), let embed = self?.source?.embeds[key] else { return nil }
             return embed.control(changed)
         }
     }

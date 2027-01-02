@@ -129,3 +129,17 @@ test "a code that answers in time is still taken" {
     advance(29500)
     expect(state("asking") == false && state("info").hash == "slow" && state("error") == "")
 }
+
+test "a refused code moves the keyboard back to the code" {
+    handle("primary")
+    expectCall("ui.shake", args: ["code"], count: 1)
+    expectCall("ui.focus", args: ["code"], count: 1)
+}
+
+test "a wrong code moves the keyboard back to the code" {
+    scenario("wrong")
+    handle("input", args: ["code", 5])
+    advance(10)
+    expectCall("ui.shake", args: ["code"], count: 1)
+    expectCall("ui.focus", args: ["code"], count: 1)
+}

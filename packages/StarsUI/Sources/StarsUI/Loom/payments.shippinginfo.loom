@@ -62,7 +62,7 @@ func info() = [
 func hasDraft() = !finished && request == nil && opened != nil && info() != opened
 func missingField() =
     address1 != nil && typed(address1) == "" ? "address1" :
-    address1 != nil && count(typed(city)) < 2 ? "city" :
+    address1 != nil && typed(city) == "" ? "city" :
     address1 != nil && lower(country) == "us" && count(typed(region)) < 2 ? "region" :
     address1 != nil && country == "" ? "country" :
     address1 != nil && count(typed(postcode)) < 2 ? "postcode" :
@@ -139,6 +139,7 @@ on toggle(id) {
 on shakeField(id) {
     ui.shake(id == "country" ? "countryValue" : id)
     ui.reveal(id, false)
+    if id != "country" { ui.focus(id) }
 }
 
 on shakeLimits(fields, index) {

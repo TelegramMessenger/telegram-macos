@@ -160,7 +160,7 @@ on deleteConfirmed() {
 
 on togglePin(id) {
     let next = togglePinned(data.pinnedIds, id)
-    if count(next) > data.pinLimit {
+    if count(next) > count(data.pinnedIds) && count(next) > data.pinLimit {
         ui.toast(l10n("StoryMedia.Tooltip.Limit_other", data.pinLimit))
     } else {
         stories.mediaSetPinned(contains(data.pinnedIds, id) ? "unpinned" : "pinned", next, [])

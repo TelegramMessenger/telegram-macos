@@ -2,6 +2,15 @@ import Foundation
 import XCTest
 @testable import ChatInputText
 
+private struct Dice {
+    var state: UInt64
+
+    mutating func roll(_ sides: Int) -> Int {
+        state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+        return Int(state >> 33) % sides
+    }
+}
+
 final class ComposerRandomEditsTests: XCTestCase {
     private struct Letters: Equatable {
         var pieces: [(text: String, marks: Set<Int>)] = []
@@ -39,6 +48,24 @@ final class ComposerRandomEditsTests: XCTestCase {
         XCTAssertEqual(edited.length, 6)
         XCTAssertEqual(edited.attributes, [.bold(4 ..< 6)])
         XCTAssertTrue(edited.string.utf16.suffix(4).elementsEqual("xybc".utf16))
+    }
+
+    func testEveryValueComesBackOnItsOwnLetters() {
+        let attributes: [ChatTextInputAttribute] = [
+            .code(0 ..< 9), .url(2 ..< 6, "a"), .url(0 ..< 4, "b"), .url(6 ..< 8, "a"), .uid(0 ..< 3, 8), .uid(3 ..< 5, 7), .uid(5 ..< 8, 7),
+            .date(1 ..< 4, 6), .date(4 ..< 6, 5), .date(6 ..< 8, 5), .pre(0 ..< 2, "swift"), .pre(2 ..< 5, "c"), .pre(5 ..< 6, "c"), .bold(0 ..< 6)
+        ]
+        let marks: [ChatTextInputAttribute] = [
+            .pre(0 ..< 2, "swift"), .pre(2 ..< 6, "c"), .code(6 ..< 9), .uid(0 ..< 3, 8), .uid(3 ..< 8, 7),
+            .url(0 ..< 4, "b"), .url(4 ..< 8, "a"), .date(1 ..< 4, 6), .date(4 ..< 8, 5)
+        ]
+        XCTAssertEqual(chatTextInputNormalizedAttributes(attributes, length: 9), [.bold(0 ..< 6)] + marks)
+        XCTAssertEqual(chatTextInputNormalizedAttributes([], length: 9), [])
+        let results: [(Range<Int>, [ChatTextInputAttribute])] = [(2 ..< 5, [.bold(0 ..< 2), .bold(5 ..< 6)]), (4 ..< 8, [.bold(0 ..< 8)]), (2 ..< 2, [.bold(0 ..< 6)])]
+        for (selection, bold) in results {
+            let state = Updated_ChatTextInputState(string: "abcdefghi", attributes: attributes, selectionRange: selection)
+            XCTAssertEqual(chatTextInputAddFormattingAttribute(state, style: .bold).attributes, bold + marks)
+        }
     }
 
     func testRandomEditsMatchLettersThatCarryTheirOwnMarks() throws {

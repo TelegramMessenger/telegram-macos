@@ -38,6 +38,22 @@ test "an exact UTC offset comes before longer prefixes" {
     expect(count(found()) == 2 && first(found()).id == "Atlantic/Azores")
 }
 
+test "Return on a signed offset picks minus one rather than minus ten" {
+    set(data: ["ready": true, "selected": nil, "timezones": [
+        ["id": "Pacific/Honolulu", "title": "Honolulu", "utcOffset": -36000],
+        ["id": "Atlantic/Azores", "title": "Azores", "utcOffset": -3600]]])
+    type("search", "-1")
+    handle("key", args: ["return"])
+    expectCall("ui.done", args: [["id": "Atlantic/Azores", "offset": -3600, "title": "Azores", "utc": "UTC-1"]], count: 1)
+}
+
+test "a padded hour ranks the whole hour before a half hour and keeps both" {
+    set(query: "UTC-03", data: ["ready": true, "selected": nil, "timezones": [
+        ["id": "America/St_Johns", "title": "St. John's", "utcOffset": -12600],
+        ["id": "America/Sao_Paulo", "title": "São Paulo", "utcOffset": -10800]]])
+    expect(count(found()) == 2 && first(found()).id == "America/Sao_Paulo")
+}
+
 test "a time zone search that matches nothing says so in words" {
     set(data: ["ready": false, "timezones": [], "selected": nil], query: "harbour")
     expect(!element("empty").exists)

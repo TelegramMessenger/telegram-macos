@@ -53,9 +53,7 @@ public enum TelegramLoomApps {
             openChat(peer, message, visibility: visibility)
         }, isDark: {
             theme.colors.isDark
-        }, consent: { manifest, missing, done in
-            askConsent(manifest, missing, done)
-        })
+        }, consent: askConsent)
         let manager = LoomAppsManager(store: LoomAppStore(root: root), hooks: hooks)
         manager.onChange = { self.menuChanged() }
         self.manager = manager

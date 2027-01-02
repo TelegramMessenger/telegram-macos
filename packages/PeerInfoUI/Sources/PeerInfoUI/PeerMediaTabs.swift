@@ -10,7 +10,7 @@ import TelegramLinks
 
 typealias PeerMediaTabAvailability = PeerMediaTabEntry<PeerMediaCollectionMode>
 
-func peerMediaAvailableTabs(context: any AccountContextProtocol, peerId: EnginePeer.Id, threadInfo: ThreadInfo?, owner: PeerMediaOwner, hasLoom: Bool, hasCommonGroupsPage: Bool, storyListContext: @autoclosure () -> StoryListContext, archiveStoryListContext: StoryListContext?, tagsList: [PeerMediaCollectionMode]) -> Signal<[PeerMediaTabAvailability], NoError> {
+func peerMediaAvailableTabs(context: any AccountContextProtocol, peerId: EnginePeer.Id, threadInfo: ThreadInfo?, owner: PeerMediaOwner, hasLoom: Bool, hasCommonGroupsPage: Bool, storyListContext: @autoclosure () -> StoryListContext, archiveStoryListContext: StoryListContext?) -> Signal<[PeerMediaTabAvailability], NoError> {
     let engine = context.engine, cachedDataId: Signal<EnginePeer.Id, NoError> = peerId.namespace == Namespaces.Peer.SecretChat ? engine.data.subscribe(EngineItem.Peer.MainPeer(id: peerId)) |> map { $0?.id ?? peerId } |> distinctUntilChanged : .single(peerId)
     let peerView = cachedDataId |> map { engine.data.subscribe(EngineItem.Peer.MainPeer(id: peerId), EngineItem.Peer.CachedData(id: $0)) } |> switchToLatest
     let opensWithoutHistory = HiddenChatsContext.context(for: context.account).current.opensWithoutHistory(peerId)
@@ -58,7 +58,8 @@ func peerMediaAvailableTabs(context: any AccountContextProtocol, peerId: EngineP
         : absent(.polls)
     let location = threadInfo.map { context.chatLocationInput(for: .thread($0.message), contextHolder: $0.contextHolder) }
         ?? .peer(peerId: peerId, threadId: nil)
-    let general = tagsList.filter { !$0.tagsValue.isEmpty }.map { mode in
+    let historyModes: [PeerMediaCollectionMode] = [.photoOrVideo, .file, .webpage, .music, .voice, .gifs]
+    let general = historyModes.map { mode in
         plan.needsTaggedHistory ? historyTab(mode, location: location, tag: .tag(mode.tagsValue)) : absent(mode)
     }
     let mainTab = engine.data.subscribe(EngineItem.Peer.ProfileMainTab(id: peerId))

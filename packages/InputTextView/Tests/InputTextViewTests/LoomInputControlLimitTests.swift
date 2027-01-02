@@ -12,10 +12,10 @@ final class LoomInputControlLimitTests: XCTestCase {
         UITestBootstrap.install()
         changes.removeAll()
         let document = try LoomCompiler.compile("state text = \"\"\nstate prefix = \"\"\n" + field)
-        let element = LoomRustSession(document: document, initialState: ["text": .string(text), "prefix": .string(prefix)]).root
-        let control = LoomInputControl(element) { [weak self] in self?.changes.append($0) }
+        let element = try XCTUnwrap(LoomRustSession(document: document, initialState: ["text": .string(text), "prefix": .string(prefix)]).root)
+        let control = LoomInputControl(element.slot) { [weak self] in self?.changes.append($0) }
         control.allowsTextMutation = permission
-        control.update(element, theme: .light, animated: false)
+        control.update(element.slot, theme: .light, animated: false)
         return (control, try XCTUnwrap(control.native as? LoomPlainInputField))
     }
 
@@ -80,9 +80,9 @@ final class LoomInputControlLimitTests: XCTestCase {
         UITestBootstrap.install()
         changes.removeAll()
         let element = try XCTUnwrap(LoomRustSession(document: LoomCompiler.compile("TextField().secure(true).prefix(\"t.me/\")")).root)
-        let control = LoomInputControl(element) { [weak self] in self?.changes.append($0) }
+        let control = LoomInputControl(element.slot) { [weak self] in self?.changes.append($0) }
         control.view.frame = control.frame(for: CGRect(x: 0, y: 0, width: 300, height: 40))
-        control.update(element, theme: .light, animated: false)
+        control.update(element.slot, theme: .light, animated: false)
         let field = try XCTUnwrap(control.view.subviews.compactMap { $0 as? NSSecureTextField }.first)
         var submissions: [String] = []
         control.onSubmit = { submissions.append($0) }

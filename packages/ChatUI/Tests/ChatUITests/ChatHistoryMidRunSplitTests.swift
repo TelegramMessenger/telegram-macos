@@ -57,6 +57,6 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(split.last?["id"], whole["id"])
         XCTAssertNotEqual(split.first?["id"], whole["id"])
         let id = try XCTUnwrap(whole["id"]?.asString)
-        XCTAssertNotNil(view.element(id: "photo:" + id))
+        XCTAssertNotNil(view.element(withId: "photo:" + id))
     }
 }

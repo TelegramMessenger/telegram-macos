@@ -8,7 +8,7 @@ use crate::{
     utf16,
 };
 pub use lockdown::{Labels, mask as mask_unclosed_links, sanitize as sanitize_lockdown};
-pub use page::{has_formula, inline_formula, wants_page};
+pub use page::{has_formula, wants_page};
 use std::{borrow::Cow, collections::HashMap};
 use telegram_characters::cluster_end;
 

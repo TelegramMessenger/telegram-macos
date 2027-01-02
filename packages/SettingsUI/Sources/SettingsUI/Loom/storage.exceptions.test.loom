@@ -12,6 +12,20 @@ test "remove all keeps new exceptions and timers edited during confirmation" {
     expectCall("storage.removeExceptions", count: 1)
 }
 
+test "a menu for an old timer cannot remove or replace a new one" {
+    handle("menu", args: ["7"])
+    set(data: [...data, "items": [["id": "7", "kind": "user", "timeout": 604800]]])
+    handle("keepPicked", args: [0])
+    expectCall("storage.removeExceptions", count: 0)
+    handle("menu", args: ["7"])
+    set(data: [...data, "items": [["id": "7", "kind": "user", "timeout": 86400]]])
+    handle("keepPicked", args: [2678400])
+    expectCall("storage.setExceptionTimeout", count: 0)
+    handle("menu", args: ["7"])
+    handle("keepPicked", args: [2678400])
+    expectCall("storage.setExceptionTimeout", args: ["7", 2678400], count: 1)
+}
+
 test "exceptions are filtered by the screen's category" {
     expect(inCategory(["kind": "user"]))
     expect(!inCategory(["kind": "group"]))

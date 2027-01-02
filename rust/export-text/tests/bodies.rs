@@ -227,3 +227,103 @@ fn rejects_a_repeated_long_link_without_leaking_partial_output() {
     assert_eq!(result.messages[1].as_ref().unwrap().html, 0..4);
     assert_eq!(result.bytes, b"next");
 }
+
+fn marked(text: &str, entities: &[(i32, i32, u8)]) -> Vec<u8> {
+    let mut row = record(text.as_bytes());
+    for (start, end, kind) in entities {
+        row.extend(start.to_le_bytes());
+        row.extend(end.to_le_bytes());
+        row.push(*kind);
+    }
+    row
+}
+
+fn marked_html(text: &str, entities: &[(i32, i32, u8)]) -> String {
+    String::from_utf8(single_message_html(&marked(text, entities)).unwrap()).unwrap()
+}
+
+fn targets(html: &str) -> Vec<&str> {
+    let mut places: Vec<_> = ["href=\"", "ShowHashtag('", "ShowBotCommand('"]
+        .iter()
+        .flat_map(|start| html.match_indices(start).map(|(at, _)| at + start.len()))
+        .collect();
+    places.sort_unstable();
+    places.into_iter().map(|at| html[at..].split(['"', '\'']).next().unwrap()).collect()
+}
+
+const BOLD: u8 = 0;
+const ITALIC: u8 = 1;
+const UNDERLINE: u8 = 2;
+const QUOTE: u8 = 5;
+const URL: u8 = 9;
+const EMAIL: u8 = 10;
+const PHONE: u8 = 11;
+const MENTION: u8 = 12;
+const HASHTAG: u8 = 14;
+const COMMAND: u8 = 15;
+
+#[test]
+fn a_mention_split_by_formatting_links_every_piece_to_the_whole_username() {
+    let html = marked_html("ask @durov", &[(4, 10, MENTION), (4, 7, BOLD)]);
+    assert_eq!(targets(&html), ["https://t.me/durov"; 2]);
+}
+
+#[test]
+fn a_url_split_by_formatting_keeps_the_whole_address() {
+    let html = marked_html("https://telegram.org/blog", &[(0, 25, URL), (8, 16, ITALIC)]);
+    assert_eq!(targets(&html), ["https://telegram.org/blog"; 3]);
+}
+
+#[test]
+fn hashtags_commands_emails_and_phones_use_the_whole_entity() {
+    let html = marked_html(
+        "#telegram /start me@example.com +1 555 0100",
+        &[(0, 9, HASHTAG), (10, 16, COMMAND), (17, 31, EMAIL), (32, 43, PHONE), (3, 37, UNDERLINE)],
+    );
+    let mut targets = targets(&html);
+    targets.sort_unstable();
+    targets.dedup();
+    assert_eq!(targets, ["#", "mailto:me@example.com", "start", "tel:+15550100", "telegram"]);
+}
+
+#[test]
+fn a_cashtag_is_not_a_hashtag_even_when_formatting_splits_it() {
+    let html = marked_html("$TON #ad", &[(0, 4, HASHTAG), (5, 8, HASHTAG), (2, 4, BOLD)]);
+    assert_eq!(html.matches("ShowCashtag('TON')").count(), 2);
+    assert_eq!(html.matches("ShowHashtag('ad')").count(), 1);
+    let row = marked("$TON #ad", &[(2, 4, BOLD), (0, 4, HASHTAG), (5, 8, HASHTAG)]);
+    let json = String::from_utf8(message_bodies(&record(&row), BodyFormat::Json).unwrap().bytes).unwrap();
+    let kinds: Vec<_> = json.split("\"type\" : \"").skip(1).map(|part| part.split('"').next().unwrap()).collect();
+    assert_eq!(kinds, ["cashtag", "cashtag", "plain", "hashtag"]);
+}
+
+#[test]
+fn an_address_without_a_scheme_is_absolute_even_if_it_carries_another() {
+    for (text, target) in [
+        ("example.com/?u=https://telegram.org", "http://example.com/?u=https://telegram.org"),
+        ("example.com", "http://example.com"),
+        ("https://example.com/?u=http://telegram.org", "https://example.com/?u=http://telegram.org"),
+        ("tg://resolve?domain=durov", "tg://resolve?domain=durov"),
+    ] {
+        assert_eq!(targets(&marked_html(text, &[(0, text.len() as i32, URL)])), [target]);
+    }
+}
+
+#[test]
+fn unsplit_entities_are_unchanged() {
+    assert_eq!(marked_html("hi @user", &[(3, 8, MENTION)]), "hi <a href=\"https://t.me/user\">@user</a>");
+}
+
+#[test]
+fn a_formatted_quote_stays_in_one_blockquote() {
+    let mut row = marked("see this pagenext end", &[(0, 13, QUOTE), (4, 8, BOLD), (9, 13, 8)]);
+    row.extend(record(b"https://t.me/a"));
+    row.extend(&marked("", &[(13, 17, QUOTE)])[4..]);
+    assert_eq!(
+        String::from_utf8(single_message_html(&row).unwrap()).unwrap(),
+        concat!(
+            "<blockquote>see <strong>this</strong> <a href=\"https://t.me/a\">page</a></blockquote>",
+            "<blockquote>next</blockquote> end"
+        )
+    );
+}

@@ -15,7 +15,7 @@ final class CanvasKeyInputTests: AppKitTestCase {
         let input: any LoomDocumentTextInput = canvas
         XCTAssertFalse(input.handleKey(event))
         canvas.view.keyDown(with: event)
-        XCTAssertEqual(canvas.text(inGlobalRange: 0, canvas.documentSizeValue), "A")
+        XCTAssertEqual(canvas.text(inGlobalRange: 0, canvas.documentSize), "A")
     }
 
     func test_documentInputConsumesReturnAndKeypadEnter() {
@@ -27,7 +27,7 @@ final class CanvasKeyInputTests: AppKitTestCase {
             XCTAssertTrue(canvas.view.documentTextInput === input)
             let event = keyEvent(characters, code: code, in: win)
             XCTAssertTrue(input.handleKey(event))
-            XCTAssertEqual(canvas.text(inGlobalRange: 0, canvas.documentSizeValue), "One\n")
+            XCTAssertEqual(canvas.text(inGlobalRange: 0, canvas.documentSize), "One\n")
         }
     }
 

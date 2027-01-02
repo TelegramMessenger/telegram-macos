@@ -128,10 +128,8 @@ public final class PeerChannelMemberCategoriesContextsManager {
     private let impl: QueueLocalObject<PeerChannelMemberCategoriesContextsManagerImpl>
     
     private let engine: TelegramEngine
-    private let account: Account
-    public init(_ engine: TelegramEngine, account: Account) {
+    public init(_ engine: TelegramEngine) {
         self.engine = engine
-        self.account = account
         self.impl = QueueLocalObject(queue: Queue.mainQueue(), generate: PeerChannelMemberCategoriesContextsManagerImpl.init)
     }
 
@@ -348,7 +346,7 @@ extension PeerChannelMemberCategoriesContextsManager: SmallChannelPresenceSource
     }
 
     func memberPresenceCounts(for ids: Set<EnginePeer.Id>) -> Signal<Int32, NoError> {
-        let account = self.account
+        let account = engine.account
         return self.engine.peers.presences(peerIds: ids)
         |> map { presences -> Int32 in
             let timestamp = Date().timeIntervalSince1970

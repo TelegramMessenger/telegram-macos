@@ -59,15 +59,15 @@ final class BlockStackTests: AppKitTestCase {
             .core(para("a", "Hi")), .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x", caption: [TextRun(text: "Cap")])),
             .core(.table(TableBlock(id: BlockID("t"), columns: [ColumnSpec(width: 100), ColumnSpec(width: 100)], rows: [Row(id: BlockID("r0"), isHeader: true, cells: [cell("a", "Name"), cell("b", "Role")]), Row(id: BlockID("r1"), cells: [cell("c", "Ada"), cell("d", "Eng")])])))
         ], width: 390, height: 600)
-        XCTAssertEqual((v.boxes[0] as! BlockBox).textOrigin.x, CanvasMetrics.pageMargin, accuracy: 0.5)
+        XCTAssertEqual((v.boxes[0] as! BlockBox).textOrigin.x, 16, accuracy: 0.5)
         let img = try XCTUnwrap(v.boxes[1] as? MediaBlockBox)
         XCTAssertTrue(img.mediaBleeds)
         XCTAssertEqual(img.mediaAreaFrame.minX, 0, accuracy: 0.5)
         XCTAssertEqual(img.mediaAreaFrame.width, 390, accuracy: 0.5)
-        XCTAssertEqual(img.textOrigin.x, CanvasMetrics.pageMargin, accuracy: 0.5)
+        XCTAssertEqual(img.textOrigin.x, 16, accuracy: 0.5)
         let t = v.boxes[2] as! TableBlockBox
         let r0c0 = t.cellRect(row: 0, column: 0)!
-        XCTAssertGreaterThanOrEqual(r0c0.minX, CanvasMetrics.pageMargin)
+        XCTAssertGreaterThanOrEqual(r0c0.minX, 16)
         XCTAssertLessThanOrEqual((t.cells[0][0].boxes[0] as! BlockBox).textOrigin.x - r0c0.minX, TableBlockBox.cellPadding + 2)
 
         let vh = makeCanvas([para("a", "First", list: ListMembership(marker: .bullet, level: 0))], width: 400, host: true)

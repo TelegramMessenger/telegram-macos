@@ -321,7 +321,7 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.media = { [weak self] element, _ in
-            guard let self, RichTextEditorCanvasControl.clipTop(element.style.image) != nil else { return nil }
+            guard let self, RichTextEditorCanvasControl.clipTop(element.image) != nil else { return nil }
             let slot = RichTextEditorCanvasControl(editor: editor)
             canvasSlot = slot
             return slot
@@ -759,7 +759,7 @@ final class EditorSession: LoomPageBackend, LoomScreenLibrary {
 }
 
 @available(macOS 12, *)
-final class RichTextEditorCanvasControl: LoomSlotView {
+final class RichTextEditorCanvasControl: LoomHostedControl {
     static func clipTop(_ name: String) -> CGFloat? {
         let source = "richTextEditor.canvas:"
         return name.hasPrefix(source) ? Double(name.dropFirst(source.count)).map { CGFloat($0) } : nil
@@ -772,7 +772,7 @@ final class RichTextEditorCanvasControl: LoomSlotView {
         super.init(editor.view)
     }
 
-    override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+    override func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         clipTop = RichTextEditorCanvasControl.clipTop(slot.image)
     }
 

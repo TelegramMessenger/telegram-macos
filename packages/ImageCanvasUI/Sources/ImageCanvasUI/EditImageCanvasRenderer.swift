@@ -18,15 +18,6 @@ func editImageCanvasBlurredImage(_ image: LoomPixelImage) -> LoomPixelImage? {
     return pictures.renderer(matching: source, blendsInLinearLight: true).image(picture, in: bounds)?.cgImage
 }
 
-func editImageCanvasArrowHead(points: [CGPoint], lineWidth: CGFloat, canvasSize: CGSize) -> [CGPoint]? {
-    CanvasVectorGeometry.arrowHead(
-        points: points.map { (x: Double($0.x), y: Double($0.y)) },
-        lineWidth: Double(lineWidth),
-        canvasWidth: Double(canvasSize.width),
-        canvasHeight: Double(canvasSize.height)
-    )?.map { CGPoint(x: $0.x, y: $0.y) }
-}
-
 enum EditImageCanvasPaint {
     enum Part: String { case all, ink, blur, glow }
     private static let brush = editCanvasImage("Icon_EditImageMarkerBrush")?.cgImage
@@ -57,17 +48,17 @@ enum EditImageCanvasPaint {
         func list(_ points: [CGPoint]) -> Value { .list(points.map { [.double($0.x), .double($0.y)] }) }
         var mark: LoomRecord = ["action": .string(touch.action.rawValue), "ink": .string("#" + color.hexString), "alpha": .double(color.alpha),
             "lightness": .double(color.lightness), "weight": .double(weight), "points": list(points)]
-        if touch.action == .drawArrow { mark["tip"] = editImageCanvasArrowHead(points: points, lineWidth: weight, canvasSize: size).map(list) }
+        if touch.action == .drawArrow { mark["tip"] = CanvasVectorGeometry.arrowHead(points: points, lineWidth: weight, canvasSize: size).map(list) }
         let name = "brush.\(images.count)"
         if touch.action == .neon {
             images[name] = render([.record(mark)], size: size, scale: min(1, 220 / min(size.width, size.height)), part: .glow, images: [:], space: LoomRasterSpace.sRGB)
             mark["brush"] = .string(name)
         }
         guard touch.action == .marker, let brush else { return [.record(mark)] }
-        let tintAlpha = CGFloat(CanvasVectorGeometry.markerBrushAlpha(alpha: Double(color.alpha), weight: Double(weight)))
+        let tintAlpha = CanvasVectorGeometry.markerBrushAlpha(alpha: color.alpha, weight: weight)
         images[name] = LoomImageTransform.tinted(brush, color: color.withAlpha(tintAlpha).cgColor, space: LoomRasterSpace.sRGB)
         mark["brush"] = .string(name)
-        let stamps = CanvasVectorGeometry.markerStamps(points: points.map { (x: Double($0.x), y: Double($0.y)) }, weight: Double(weight)).map { CGPoint(x: $0.x, y: $0.y) }
+        let stamps = CanvasVectorGeometry.markerStamps(points: points, weight: weight)
         return stride(from: 0, to: stamps.count, by: 1024).map { start in
             mark["stamps"] = list(Array(stamps[start ..< min(stamps.count, start + 1024)]))
             return .record(mark)

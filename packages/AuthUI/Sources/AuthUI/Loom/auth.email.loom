@@ -31,18 +31,30 @@ func nextLastError(current, previous) = current != nil ? current : previous
 
 VStack(spacing: 0) {
     if data.ready {
-        AuthHeader(title: l10n("Login.New.Email.Header"), animation: "lottie:email_recovery:once")
-        Label(text: l10n("Login.New.Email.Info"), role: "authInfo").textAlign(.center).padding(top: 10)
-        CodeInput(count: 6).secretField("auth.email").frame(width: 300, height: 40).margin(top: 20).disabled(data.locked).id("code")
-            .accessibility(l10n("Login.New.Email.Header"))
-            .onChange { if newValue.kind != "delete" { auth.clearError("email") } }
-        ZStack(alignment: .top) {
-            ErrorLabel(text: refusals.refusal(nextLastError(data.error, lastError)), shown: data.error != nil).id("error")
-        }.padding(top: 10).frame(height: 40).fillWidth()
-        AuthButton(title: l10n("Login.Next"), enabled: !data.locked, loading: data.locked)
-            .id("next")
-            .onTap { if !data.locked { auth.submitSecret("email") } }
-        Label(text: l10n("Login.New.Email.Footer", data.pattern), role: "lead", tone: "secondary").accessibility(role: "").markdown("links").lineLimit(1).textAlign(.center)
-            .padding(top: 20).id("footer").onLink { auth.requestEmailReset() }
+        AuthStep {
+            slot head {
+                AuthHeader(title: l10n("Login.New.Email.Header"), animation: "lottie:email_recovery:once")
+                Label(text: l10n("Login.New.Email.Info"), role: "authInfo").textAlign(authLayout == 1 ? nil : "center").padding(top: 10)
+            }
+            slot field {
+                CodeInput(count: 6).secretField("auth.email").frame(width: 300, height: 40).margin(top: 20).disabled(data.locked).id("code")
+                    .accessibility(l10n("Login.New.Email.Header"))
+                    .onChange { if newValue.kind != "delete" { auth.clearError("email") } }
+            }
+            slot error {
+                ZStack(alignment: .top) {
+                    ErrorLabel(text: refusals.refusal(nextLastError(data.error, lastError)), shown: data.error != nil).id("error")
+                }.padding(top: 10).frame(height: 40).fillWidth()
+            }
+            slot action {
+                AuthButton(title: l10n("Login.Next"), enabled: !data.locked, loading: data.locked)
+                    .id("next")
+                    .onTap { if !data.locked { auth.submitSecret("email") } }
+            }
+            slot more {
+                Label(text: l10n("Login.New.Email.Footer", data.pattern), role: "lead", tone: "secondary").accessibility(role: "").markdown("links").lineLimit(1).textAlign(.center)
+                    .padding(top: 20).id("footer").onLink { auth.requestEmailReset() }
+            }
+        }
     }
 }.pixelCenter("round").fillWidth().fillHeight()

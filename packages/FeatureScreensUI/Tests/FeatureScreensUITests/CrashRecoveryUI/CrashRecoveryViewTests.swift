@@ -6,6 +6,31 @@ import XCTest
 final class CrashRecoveryViewTests: XCTestCase {
     override func setUp() { super.setUp(); FeatureScreensTestTheme.install() }
 
+    func testUpdateSourcesAndStatusFieldsReachThePage() throws {
+        let view = try XCTUnwrap(CrashRecoveryView(palette: whitePalette))
+        let updater = CrashRecoveryUpdate.updater(CrashRecoveryUpdater(state: .never(), check: {}, install: {}))
+        for (source, key) in [(updater, "updater"), (.appStore, "appStore"), (.website, "website")] {
+            view.update(update: source, state: .checking, openedExternal: false, animated: false)
+            XCTAssertEqual(view.page.value(of: "updateKind")?.asString, key)
+        }
+        for (state, kind) in [(CrashRecoveryUpdateState.checking, "checking"), (.installing, "installing"), (.upToDate, "upToDate"), (.failed, "failed")] {
+            view.update(update: updater, state: state, openedExternal: false, animated: false)
+            XCTAssertEqual(view.page.value(of: "status"), ["kind": .string(kind)])
+        }
+        for (state, kind) in [(CrashRecoveryUpdateState.preparing(version: "11.2"), "preparing"), (.readyToInstall(version: "11.2"), "readyToInstall")] {
+            view.update(update: updater, state: state, openedExternal: false, animated: false)
+            XCTAssertEqual(view.page.value(of: "status"), ["kind": .string(kind), "version": "11.2"])
+        }
+        for total in [1024, 0, -1] {
+            view.update(update: updater, state: .downloading(version: "11.3", current: 512, total: total), openedExternal: false, animated: false)
+            XCTAssertEqual(view.page.value(of: "status"), [
+                "kind": "downloading", "version": "11.3", "current": 512, "total": .int(total),
+                "currentSize": .string(total > 0 ? ByteCountFormatter.string(fromByteCount: 512, countStyle: .file) : ""),
+                "totalSize": .string(total > 0 ? ByteCountFormatter.string(fromByteCount: 1024, countStyle: .file) : "")
+            ])
+        }
+    }
+
     func testTheRecoveryWindowFindsItsDocumentAndFollowsTheUpdate() throws {
         let view = try XCTUnwrap(CrashRecoveryView(palette: whitePalette), "the package's resources are next to the program")
         var events: [String] = []

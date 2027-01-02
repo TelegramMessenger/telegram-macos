@@ -60,7 +60,7 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
         guard let page = LoomScreens.controller("channel.visibility", context: context, state: ["peerId": .string(String(peerId.toInt64())), "isChannel": false, "canOpenLink": .bool(linksManager.raw != nil)]) as? LoomScreenController else { return }
         page.onResult = { [weak self, weak page] result in
             guard let self else { return }
-            let upgraded: Signal<EngineRawPeer?, NoError> = Int64(result.text).map { self.context.engine.profileLoadedPeer(EnginePeer.Id($0)) |> map(Optional.init) } ?? .single(nil)
+            let upgraded: Signal<EngineRawPeer?, NoError> = Int64(result.text).map { self.context.engine.loadedChatPeer(EnginePeer.Id($0)) |> map(Optional.init) } ?? .single(nil)
             self.visibilitySetupDisposable.set((upgraded |> deliverOnMainQueue).start(next: { [weak self, weak page] peer in
                 if let peer { self?.changeControllers(peer) }
                 page?.navigationController?.back()
@@ -103,7 +103,7 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
         manageStep?(.toggleHistoryVisible)
         pushLoomScreen("peerinfo.prehistory", state: ["group": .bool(peerId.namespace == Namespaces.Peer.CloudGroup)], native: ["peerId": peerId]) { [weak self] result in
             guard let self, let upgraded = EnginePeer.Id(loomArgument: result) else { return }
-            _ = (context.engine.profileLoadedPeer(upgraded) |> deliverOnMainQueue).start(next: { [weak self] in self?.changeControllers($0) })
+            _ = (context.engine.loadedChatPeer(upgraded) |> deliverOnMainQueue).start(next: { [weak self] in self?.changeControllers($0) })
         }
     }
 
@@ -140,7 +140,7 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
         return { [weak self] upgradedPeerId, f in
             guard let self, let navigation = self.pullNavigation() else { return }
             let context = self.context
-            _ = (context.engine.profileLoadedPeer(upgradedPeerId) |> deliverOnMainQueue).start(next: { [navigation] peer in
+            _ = (context.engine.loadedChatPeer(upgradedPeerId) |> deliverOnMainQueue).start(next: { [navigation] peer in
                 prepareChatAndInfo(peer: peer, context: context, navigation: navigation) { nav, chat, info in
                     guard let nav else { return }
                     nav.removeAll()
@@ -163,7 +163,7 @@ final class GroupInfoArguments<Context: AccountContextProtocol>: PeerInfoManaged
                 LoomAppUI.confirmed(text, ok: L.peerInfo.confirmAdd, for: context.window)
             }
             if memberIds.count == 1, let first = memberIds.first {
-                return context.engine.profileLoadedPeer(first) |> deliverOnMainQueue |> mapToSignal { ask(L.peerInfo.confirmAddMember($0.displayTitle)) }
+                return context.engine.loadedChatPeer(first) |> deliverOnMainQueue |> mapToSignal { ask(L.peerInfo.confirmAddMember($0.displayTitle)) }
             }
             return ask(L.peerInfo.confirmAddMembers1(memberIds.count))
         }
@@ -224,7 +224,7 @@ func groupInfoEntries<Context: AccountContextProtocol>(
     let access = group.groupAccess
     let draft = state.editingState
     let configuredForumMinimum = (arguments.context.appConfiguration.data?["forum_upgrade_participants_min"] as? Double).map(Int.init)
-    let stars = revenueState?.stats?.balances.availableBalance
+    let usernames = peerInfoProfileUsernames(group)
     let basicAdmin = basic.flatMap { group -> TelegramChatAdminRights? in
         if case let .admin(rights, _) = group.role { return rights }
         return nil
@@ -232,14 +232,14 @@ func groupInfoEntries<Context: AccountContextProtocol>(
 
     let plan = PeerInfoStructure.record("groupProfile", [
         "fieldLayout": .int(LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") ?? 0),
-        "hasAddress": .bool(basic.map { $0.usernames.contains(where: \.isActive) || $0.username != nil } ?? (group.addressName != nil)),
+        "hasAddress": .bool(basic.map { $0.usernames.contains(where: \.isActive) || $0.username != nil } ?? !usernames.isEmpty),
         "welcomeText": draft?.welcomeText.map(Value.string) ?? .null, "hasWelcome": .bool(cachedGroup?.flags.contains(.hasWelcomeMessages) ?? cachedChannel?.flags.contains(.hasWelcomeMessages) ?? false),
         "linkedAddress": linked?.addressName.map(Value.string) ?? .null, "linkedTitle": linked.map { .string($0.displayTitle) } ?? .null,
         "historyVisible": .bool(basic == nil && cachedChannel?.flags.contains(.preHistoryEnabled) == true),
         "stickerTitle": cachedChannel?.stickerPack.map { .string($0.title) } ?? .null,
         "adminCount": summary?.adminCount.map { .int(Int($0)) } ?? .null, "blockedCount": summary?.kickedCount.map { .int(Int($0)) } ?? .null,
         "displayTitle": .string(group.displayTitle),
-        "reactions": draft == nil ? .null : .string(peerInfoReactionTitle((cachedGroup?.reactionSettings.knownValue ?? cachedChannel?.reactionSettings.knownValue)?.allowedReactions, availableReactions: availableReactions)),
+        "reactions": draft == nil ? .null : peerInfoReactionFacts((cachedGroup?.reactionSettings.knownValue ?? cachedChannel?.reactionSettings.knownValue)?.allowedReactions, availableReactions: availableReactions),
         "inviteCount": .int(Int(inviteLinksCount)), "level": .int(Int(channel?.approximateBoostLevel ?? 0)),
         "editName": draft?.editingName.map(Value.string) ?? .null, "editDescription": draft.map { .string($0.editingDescriptionText) } ?? .null,
         "basic": .bool(basic != nil), "cached": .bool(basic != nil ? cachedGroup != nil : channel != nil && cachedChannel != nil),
@@ -255,11 +255,12 @@ func groupInfoEntries<Context: AccountContextProtocol>(
         "memberCount": summary?.memberCount.map { .int(Int($0)) } ?? .null, "requests": .int(Int(joinRequestsCount)),
         "gigagroup": .bool(channel?.flags.contains(.isGigagroup) == true), "scam": .bool(group.isScam), "fake": .bool(group.isFake),
         "basicAbout": cachedGroup?.about.map(Value.string) ?? .null, "channelAbout": cachedChannel?.about.map(Value.string) ?? .null,
-        "usernames": .bool(!peerInfoProfileUsernames(group).isEmpty), "showId": .bool(DeviceSettings.canViewPeerId),
+        "usernames": .bool(!usernames.isEmpty), "showId": .bool(DeviceSettings.canViewPeerId),
         "verified": .bool(group.isVerified || cachedChannel?.verification != nil),
-        "stars": .bool(cachedChannel?.flags.contains(.canViewStarsRevenue) == true && stars != nil),
+        "starsAllowed": .bool(cachedChannel?.flags.contains(.canViewStarsRevenue) == true),
+        "starsBalance": .optionalString(revenueState?.stats?.balances.availableBalance.fullyFormatted),
         "loaded": .bool(mediaTabsData.loaded && arguments.profileSession?.mediaController != nil), "collections": .int(mediaTabsData.collections.count)
     ], environment: LoomStrings.shared)
-    return managedInfoEntries(plan, view: view, peer: group, arguments: arguments, media: mediaTabsData, availableReactions: availableReactions,
-                                 stars: stars?.fullyFormatted, mutedByDefault: mutedByDefault)
+    return managedInfoEntries(plan, view: view, peer: group, usernames: usernames, arguments: arguments, media: mediaTabsData, availableReactions: availableReactions,
+                                 mutedByDefault: mutedByDefault)
 }

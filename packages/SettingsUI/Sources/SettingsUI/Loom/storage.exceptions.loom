@@ -16,7 +16,7 @@ state category = "privateChats"
 state data = ["ready": false, "items": []] from storage.exceptions()
 state editing = false
 state bar = ["hidden": true]
-state menuId = ""
+state menuTarget = nil
 state picking = false
 state removing = [:]
 
@@ -46,15 +46,15 @@ on key(name) { if name == "escape" && editing { setEditing(false) } else { ui.pa
 on menu(id) {
     let row = first(data.items, e => e.id == id && inCategory(e))
     if row != nil {
-        menuId = id
+        menuTarget = [id, row.timeout]
         ui.menu("keepPicked", keepMenu(row.timeout))
     }
 }
 on keepPicked(seconds) {
-    let target = menuId
-    menuId = ""
-    if any(data.items, e => e.id == target && inCategory(e)) {
-        if seconds == 0 { storage.removeExceptions([target]) } else { storage.setExceptionTimeout(target, seconds) }
+    let target = menuTarget
+    menuTarget = nil
+    if target != nil && any(data.items, e => [e.id, e.timeout] == target && inCategory(e)) {
+        if seconds == 0 { storage.removeExceptions([target[0]]) } else { storage.setExceptionTimeout(target[0], seconds) }
     }
 }
 on remove(id) {

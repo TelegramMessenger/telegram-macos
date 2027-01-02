@@ -6,42 +6,81 @@ test "muted unread counts use the badge foreground in dark themes" {
 
 test "paging the loaded results skips the active chat and stops at each end" {
     set(viewportHeight: 100, selected: "b", highlighted: "a", results: [
-        ["id": "a", "height": 50], ["id": "c", "height": 50], ["id": "d", "height": 50]
+        ["id": "a", "kind": "peer", "height": 50], ["id": "b", "kind": "peer", "height": 50],
+        ["id": "c", "kind": "peer", "height": 50], ["id": "d", "kind": "peer", "height": 50]
     ])
-    handle("moveResult", args: ["pageDown", ["a", "b", "c", "d"]])
+    handle("moveResult", args: ["pageDown"])
     expect(highlighted == "d")
-    handle("moveResult", args: ["pageDown", ["a", "b", "c", "d"]])
+    handle("moveResult", args: ["pageDown"])
     expect(highlighted == "d")
-    handle("moveResult", args: ["pageUp", ["a", "b", "c", "d"]])
+    handle("moveResult", args: ["pageUp"])
     expect(highlighted == "a")
     set(viewportHeight: 85)
-    handle("moveResult", args: ["pageDown", ["a", "b", "c", "d"]])
+    handle("moveResult", args: ["pageDown"])
     expect(highlighted == "c")
 }
 
 test "Page Up with nothing highlighted chooses nothing, as Up does" {
-    set(results: [["id": "a", "height": 50], ["id": "b", "height": 50]])
-    handle("moveResult", args: ["pageUp", ["a", "b"]])
+    set(results: [["id": "a", "kind": "peer", "height": 50], ["id": "b", "kind": "peer", "height": 50]])
+    handle("moveResult", args: ["pageUp"])
     expect(highlighted == "")
 }
 
 test "a page jump scrolls to the row it highlights" {
     set(viewportHeight: 1500, results: [["id": "r0", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r1", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r2", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r3", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r4", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r5", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r6", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r7", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r8", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r9", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r10", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r11", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r12", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r13", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r14", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r15", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r16", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r17", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r18", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r19", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r20", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r21", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r22", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r23", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r24", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r25", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r26", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r27", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r28", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r29", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r30", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r31", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r32", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r33", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r34", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r35", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r36", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r37", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r38", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r39", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r40", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r41", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r42", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r43", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r44", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r45", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r46", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r47", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r48", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r49", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r50", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r51", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r52", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r53", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r54", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r55", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r56", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r57", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r58", "height": 50, "kind": "peer", "title": "Chat", "token": 1], ["id": "r59", "height": 50, "kind": "peer", "title": "Chat", "token": 1]])
-    handle("moveResult", args: ["down", ["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", "r16", "r17", "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "r26", "r27", "r28", "r29", "r30", "r31", "r32", "r33", "r34", "r35", "r36", "r37", "r38", "r39", "r40", "r41", "r42", "r43", "r44", "r45", "r46", "r47", "r48", "r49", "r50", "r51", "r52", "r53", "r54", "r55", "r56", "r57", "r58", "r59"]])
-    handle("moveResult", args: ["pageDown", ["r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", "r16", "r17", "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "r26", "r27", "r28", "r29", "r30", "r31", "r32", "r33", "r34", "r35", "r36", "r37", "r38", "r39", "r40", "r41", "r42", "r43", "r44", "r45", "r46", "r47", "r48", "r49", "r50", "r51", "r52", "r53", "r54", "r55", "r56", "r57", "r58", "r59"]])
+    handle("moveResult", args: ["down"])
+    handle("moveResult", args: ["pageDown"])
     expect(highlighted == "r30")
     advance(1000)
     expect(element("r30").visible)
 }
 
 test "arrows skip popular and the open chat and stop at the ends" {
-    handle("moveResult", args: ["up", ["popular", "a"]])
+    set(results: [["id": "popular", "kind": "popular"], ["id": "a", "kind": "peer"]])
+    handle("moveResult", args: ["up"])
     expect(highlighted == "")
-    set(selected: "b")
-    handle("moveResult", args: ["down", ["popular", "b", "c"]])
+    set(selected: "b", results: [["id": "popular", "kind": "popular"], ["id": "b", "kind": "peer"], ["id": "c", "kind": "peer"]])
+    handle("moveResult", args: ["down"])
     expect(highlighted == "c")
-    handle("moveResult", args: ["up", ["popular", "b", "c"]])
+    handle("moveResult", args: ["up"])
     expect(highlighted == "c")
+}
+
+test "Return respects the highlight and never opens a loading row or section" {
+    set(results: [["id": "loading", "kind": "loading"]])
+    handle("chooseResult", args: [nil, false, true])
+    expect(keyboardTarget == "")
+    set(results: [["id": "s", "kind": "separator"], ["id": "popular", "kind": "popular"], ["id": "m", "kind": "message"]])
+    handle("chooseResult", args: [nil, false, true])
+    expect(keyboardTarget == "popular")
+    handle("chooseResult", args: [nil, false, false])
+    expect(keyboardTarget == "")
+    set(highlighted: "m")
+    handle("chooseResult", args: [nil, false, false])
+    expect(keyboardTarget == "m")
+}
+
+test "switching results wraps only forward and skips nonselectable rows" {
+    set(results: [["id": "a", "kind": "peer"], ["id": "s", "kind": "separator"], ["id": "b", "kind": "topic"], ["id": "c", "kind": "stories"]])
+    handle("chooseResult", args: [-1, true, true])
+    expect(keyboardTarget == "")
+    handle("chooseResult", args: [-1, false, true])
+    expect(keyboardTarget == "c")
+    set(selected: "a")
+    handle("chooseResult", args: [-1, true, true])
+    expect(keyboardTarget == "")
+    handle("chooseResult", args: [1, false, true])
+    expect(keyboardTarget == "b")
+    set(selected: "c")
+    handle("chooseResult", args: [1, false, true])
+    expect(keyboardTarget == "")
+    handle("chooseResult", args: [1, true, true])
+    expect(keyboardTarget == "a")
+    set(selected: "missing")
+    handle("chooseResult", args: [-1, false, true])
+    expect(keyboardTarget == "")
+    handle("chooseResult", args: [1, false, true])
+    expect(keyboardTarget == "a")
 }
 
 test "a keyed result refreshes its caption and action token" {
@@ -302,6 +341,24 @@ test "hidden chats move matching public peers to global and filter private space
     expect(count(state("results")) == 2)
     expect(state("results")[0].id == "separator.0" && state("results")[0].section == "recent")
     expect(state("results")[1].id == "recent.10")
+}
+
+test "Popular tiles keep Saved Messages separate from badges and online peers" {
+    handle("applyRaw", args: [[
+        "mode": "recent", "target": "common", "query": "", "accountPeerId": "1",
+        "accountPeer": ["id": "1", "title": "Me"],
+        "topPeers": [
+            ["id": "1", "title": "Me"],
+            ["id": "2", "title": "Lin", "online": true, "unread": 2],
+            ["id": "3", "title": "Ana", "muted": true, "unread": 3],
+            ["id": "4", "title": "Bo"]
+        ], "recentPeers": []
+    ]])
+    expect(count(state("results")[0].tiles) == 4)
+    expect(state("results")[0].tiles[0].saved && state("results")[0].tiles[0].id == "1")
+    expect(state("results")[0].tiles[1].online && !state("results")[0].tiles[1].muted && state("results")[0].tiles[1].unread == 2)
+    expect(!state("results")[0].tiles[2].online && state("results")[0].tiles[2].muted && state("results")[0].tiles[2].unread == 3)
+    expect(!state("results")[0].tiles[3].saved && state("results")[0].tiles[3].unread == 0)
 }
 
 test "Recent has no heading when only Saved Messages was opened" {

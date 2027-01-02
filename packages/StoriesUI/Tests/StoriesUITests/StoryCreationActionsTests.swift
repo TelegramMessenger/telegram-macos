@@ -108,8 +108,8 @@ final class StoryCreationActionsTests: XCTestCase {
             var hosted: [String: LoomHostedLayer] = [:]
             let source = "ZStack { Media(\"storyCreation:stage\").frame(width: 270, height: 480); Media(\"storyCreation:overlay\").frame(width: 270, height: 480) }"
             let view = LoomPlatformView.openPage(document: try Document(data: LoomCompiler.compile(source).encoded()), frame: bounds, layers: { element in
-                hosted[element.style.image] = bundle.layers(element)
-                return hosted[element.style.image]
+                hosted[element.image] = bundle.layers(element)
+                return hosted[element.image]
             })
             view.updateNow()
             bundle.publish(.list([.string("selectCollage"), .string(rows)]), nil)

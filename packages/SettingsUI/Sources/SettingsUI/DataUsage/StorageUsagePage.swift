@@ -84,7 +84,7 @@ final class StorageUsagePage: LoomAppDataHost, LoomBoundLibrary {
         screen.images = avatars
     }
 
-    private func media(_ element: any LoomMediaSlot) -> LoomNativeControl? {
+    private func media(_ element: LoomMediaSlot) -> LoomNativeControl? {
         guard let outer, let tab = StorageUsageTabRoute.tab(from: element.image) else { return nil }
         if pages[tab] == nil {
             guard let page = LoomScreens.controller(tab == "peers" ? "storage.chats" : "storage.medialist", context: context, native: ["host": StorageUsageTab(self, tab), "tab": tab]) as? LoomScreenController else { return nil }
@@ -274,7 +274,7 @@ final class StorageUsageTab: LoomAppDataHost, LoomScreenLibrary {
         screen.images = avatars
     }
 
-    private func layer(for element: any LoomMediaSlot) -> (any LoomHostedLayer)? {
+    private func layer(for element: LoomMediaSlot) -> (any LoomHostedLayer)? {
         guard let message = StorageUsageTabRoute.videoKey(from: element.image).flatMap({ messages[$0] }),
               let file = message.anyMedia as? TelegramMediaFile, file.isInstantVideo else { return nil }
         return StorageUsageInstantVideo(engine: context.engine, message: message, file: file)

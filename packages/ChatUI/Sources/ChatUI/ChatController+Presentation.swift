@@ -66,7 +66,7 @@ extension ChatController {
         }
 
         if let filter = selection?["historyFilter"]?.asString {
-            let content: ChatHistoryLocation = .Scroll(index: .upperBound, anchorIndex: .upperBound, sourceIndex: .upperBound, scrollPosition: .down(true), count: requestCount, animated: true)
+            let content: ChatHistoryLocation = .Scroll(index: .upperBound, scrollPosition: .down(true), count: requestCount, animated: true)
             showHistory(content, tag: filter == "tag" ? value.searchMode.tag : nil)
         }
 

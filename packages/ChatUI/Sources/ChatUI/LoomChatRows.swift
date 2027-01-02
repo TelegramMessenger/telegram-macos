@@ -11,7 +11,7 @@ import TelegramTheme
 public final class LoomChatRows {
     var eventLog: ChatEventLogHistoryHandle<LoomScreenConfiguration> {
         ChatEventLogHistoryHandle(configuration: configuration, bind: { [self] open, reveal, focus, audio in
-            setActive(true)
+            view = screen?.platformView
             _ = drawnList?.bindAttached()
             interaction.openInfo = { id, _, _, _ in open(id) }
             interaction.revealMedia = { [weak self] message in
@@ -24,7 +24,10 @@ public final class LoomChatRows {
                 guard let view = self?.view else { return .zero }
                 return CGRect(origin: CGPoint(x: 0, y: view.pageScroll?.scrollOffset.y ?? 0), size: view.bounds.size)
             }
-            return selectText(in: interaction.interactionContext.window)
+            let window = interaction.interactionContext.window
+            let selection = ChatSelectText(source: self)
+            selection.initializeHandlers(for: window, chatInteraction: interaction)
+            return { selection.removeHandlers(for: window) }
         }, update: { [self] entries in
             if referencePresentation !== theme { referencePresentation = theme; drawnCache.removeAll() }
             update(entries)
@@ -52,7 +55,7 @@ public final class LoomChatRows {
     private var drawnEpoch = 0
     private var pageEvents: ((String, [Value]) -> Void)??
     private var drawnWidth: CGFloat = 0
-    public var referencePresentation: TelegramPresentationTheme?
+    private var referencePresentation: TelegramPresentationTheme?
 
     public init(interaction: ChatInteraction) {
         self.interaction = interaction
@@ -72,16 +75,15 @@ public final class LoomChatRows {
         screen?.onEvent = { [weak self] in self?.drawnList?.onEmit?($0, $1) }
         view.onFrameSizeChange = { [weak self] _, _ in
             guard let self, let view = self.view, view.bounds.width != self.drawnWidth, !self.drawnRowsList.isEmpty else { return }
-            _ = self.update(self.drawnRowsList)
+            self.update(self.drawnRowsList)
         }
     }
 
-    @discardableResult
-    public func update(_ list: [ChatHistoryEntry]) -> [Value] {
+    private func update(_ list: [ChatHistoryEntry]) {
         drawnRowsList = list
-        guard let view, let drawnList else { return [] }
+        guard let view, let drawnList else { return }
         let width = view.bounds.width
-        guard width > 0 else { return [] }
+        guard width > 0 else { return }
         if width != drawnWidth {
             drawnWidth = width
             drawnEpoch += 1
@@ -111,7 +113,6 @@ public final class LoomChatRows {
         } else {
             scheduleDrawnBinding()
         }
-        return items.map { .int(drawnList.key(for: $0)) }
     }
 
     private var bindingScheduled = false
@@ -125,26 +126,16 @@ public final class LoomChatRows {
             guard let view = self.view, let drawnList = self.drawnList, !drawnList.isBound else { return }
             view.updateNow()
             guard drawnList.bindAttached() else { return }
-            _ = self.update(self.drawnRowsList)
+            self.update(self.drawnRowsList)
         }
     }
 
     public static var bundle: Bundle { .module }
 
-    public var configuration: LoomScreenConfiguration {
+    private var configuration: LoomScreenConfiguration {
         LoomScreenConfiguration(title: " ", libraries: LoomLibraries.rowData(drawnOwner), media: { [weak self] element, _ in
             self?.drawnList?.mediaControl(element)
         }, hostTextRegistry: drawnOwner.registry, configure: { [weak self] in self?.screen = $0 as? LoomScreenController })
-    }
-
-    public func setActive(_ active: Bool) {
-        view = active ? screen?.platformView : nil
-    }
-
-    public func selectText(in window: HandlerWindow) -> () -> Void {
-        let selection = ChatSelectText(source: self)
-        selection.initializeHandlers(for: window, chatInteraction: interaction)
-        return { selection.removeHandlers(for: window) }
     }
 
     private final class ScrollListenerToken {}

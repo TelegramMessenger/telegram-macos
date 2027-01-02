@@ -201,7 +201,7 @@ final class ChatLoomVisualPlayerConfig {
     }
 }
 
-final class ChatLoomVisualPlayerLayer: LoomSlotArtwork {
+final class ChatLoomVisualPlayerLayer: LoomHostedArtwork {
     private weak var store: ChatLoomVisualStore?
     private var config: ChatLoomVisualPlayerConfig
     private var surface: MediaPlayerSurface?
@@ -327,7 +327,7 @@ final class ChatLoomVisualPlayerLayer: LoomSlotArtwork {
         }
     }
 
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrange(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         if let next = store?.playerConfig(config.source), next !== config {
             if next.file.fileId != config.file.fileId || next.fill != config.fill || next.mode != config.mode {
                 let existed = player != nil

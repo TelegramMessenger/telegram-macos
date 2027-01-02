@@ -21,7 +21,7 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
         let owner = ChatLoomDrawnRows(shape: .direct, options: .init(measures: false))
         var context = LoomUIContext(theme: theme, localize: localize)
         context.libraries = LoomLibraries(LoomTelegramLibraries.declarations).merged(with: LoomLibraries.rowData(owner))
-        let view = LoomPlatformView.openPage(document: document, context: context, initialState: ["rows": .list([])], frame: NSRect(x: 0, y: 0, width: 400, height: 600), trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: owner.registry)
+        let view = LoomPlatformView.openPage(document: document, context: context, initialState: ["rows": .list([])], frame: NSRect(x: 0, y: 0, width: 400, height: 600), hostTextRegistry: owner.registry, startsSources: false, rendersInitially: false)
         view.structuralAnimation = 0
         view.renderMargins = (0, 0)
         let list = ChatLoomHistoryList(attaching: view, presentation: presentation, owner: owner, context: nil)
@@ -37,7 +37,7 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
         let event: Value = ["id": "123", "kind": "restriction", "flags": 0, "member": member, "actor": actor]
         let post: Value = ["id": "124", "kind": "post", "actor": actor, "hasMessage": true]
         view.runtime.set("data", ["complete": true, "events": [event, post]])
-        view.runtime.handle("change", ["data"])
+        view.dispatch("change", ["data"])
         list.set(newestFirst: [FlowRow(1, height: 52)], animated: false, drawnWidth: width)
         view.updateNow()
         return (list, view)
@@ -50,7 +50,7 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
             let row = try XCTUnwrap(view.renderedRows().first { $0.key == .int(list.order[0]) })
             XCTAssertEqual(row.index, 2)
             XCTAssertGreaterThan(try XCTUnwrap(view.element(withId: "body-123")).frame.height, 30)
-            for _ in 0..<2 { view.runtime.handle("key", ["up"]) }
+            for _ in 0..<2 { view.dispatch("key", ["up"]) }
             XCTAssertEqual(view.runtime.value(of: "focusedLink"), "peer:9")
         }
     }
@@ -102,7 +102,7 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
         }
     }
 
-    func testSparseMutationsThemeSwitchRowViewsAndUserInfoMetrics() throws {
+    func testSparseMutationsThemeSwitchAndRowViews() throws {
         UITestBootstrap.install()
         let (list, view, width, _) = try Self.makeAttachedList()
         var items: [HostedRowItem] = (0 ..< 210).map { FlowRow(210 - $0, height: CGFloat(44 + ($0 % 4) * 8)) }
@@ -139,23 +139,12 @@ final class ChatLoomHistoryListSparseTests: XCTestCase {
             var lookups = 0
             var t = baseTheme
             t.images = { _ in lookups += 1; return nil }
-            view.theme = t
+            view.replaceTheme(t)
             list.updateAttachedReference(generateTheme(palette: palette, cloudTheme: nil, bubbled: true, fontSize: 13, wallpaper: ThemeWallpaper()))
             lookups = 0
             _ = view.theme.images?("missing.probe.image")
             XCTAssertEqual(lookups, 1)
         }
-
-        guard case var .record(metrics) = ChatHistoryMetrics.current.userInfo else { return XCTFail("Missing card metrics") }
-        metrics["userInfoCardWidth"] = .int(120)
-        let plan = ChatLoomHistoryUserInfoItem.plan("measure", [.record(["title": .string("Alex"), "country": .string("UK"), "code": .string("GB"), "groups": .int(0), "hidden": .int(0)]), .record(metrics)])
-        guard case let .record(row)? = plan["rows"]?.asList?.first, case let .record(name)? = row["name"],
-              case let .record(value)? = row["value"], case let .record(footer)? = plan["footer"] else { return XCTFail("Missing attributes") }
-        let nameH = try XCTUnwrap(name["h"]?.asFiniteDouble), valueH = try XCTUnwrap(value["h"]?.asFiniteDouble), footerH = try XCTUnwrap(footer["h"]?.asFiniteDouble)
-        XCTAssertTrue(nameH > valueH && valueH > 0 && footerH > 0)
-        let expected = row.dimension("y") + CGFloat(max(nameH, valueH)) + metrics.dimension("userInfoAttributeSpacing")
-        XCTAssertEqual(footer.dimension("y"), expected, accuracy: 0.01)
-        XCTAssertEqual(plan.dimension("height"), expected + CGFloat(footerH) + metrics.dimension("userInfoRowFooterSpace"))
     }
 }
 

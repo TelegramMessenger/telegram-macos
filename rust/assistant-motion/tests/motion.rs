@@ -89,7 +89,10 @@ fn testReducedRateShowsTheSameSimulation() {
                 assert!((a.x - b.x).abs() <= 1e-6);
                 assert!((a.y - b.y).abs() <= 1e-6);
             }
-            for (a, b) in full.avatar_screen_positions().iter().zip(slow.avatar_screen_positions().iter()) {
+            let (full_positions, slow_positions) = (full.avatar_screen_positions(), slow.avatar_screen_positions());
+            assert_eq!(full_positions.len(), 3);
+            assert_eq!(full_positions.len(), slow_positions.len());
+            for (a, b) in full_positions.iter().zip(slow_positions.iter()) {
                 assert!((a.x - b.x).abs() <= 1e-6);
                 assert!((a.y - b.y).abs() <= 1e-6);
             }

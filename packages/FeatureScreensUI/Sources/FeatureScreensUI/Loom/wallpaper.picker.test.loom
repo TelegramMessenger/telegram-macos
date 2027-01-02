@@ -69,6 +69,20 @@ test "a wallpaper goes after a yes" {
     expect(!element("cloud-color-4090761-0").exists)
 }
 
+test "a wallpaper saved again after removal can be previewed in the same picker" {
+    scenario("confirmed")
+    set(gallery: ["ready": true, "phase": 0, "items": [["id": "cloud-color-4090761-0", "kind": "color", "cloud": true, "selected": false, "colors": [4090761], "rotation": 0, "thumb": ""]]])
+    handle("deleteWallpaper", args: ["cloud-color-4090761-0"])
+    set(gallery: [...gallery, "phase": 1])
+    expect(count(visibleItems()) == 0)
+    set(gallery: ["ready": false, "phase": 0, "items": []])
+    expect(count(removedIds) == 1)
+    set(gallery: [...gallery, "ready": true])
+    set(gallery: [...gallery, "items": [["id": "cloud-color-4090761-0", "kind": "color", "cloud": true, "selected": false, "colors": [4090761], "rotation": 0, "thumb": ""]]])
+    handle("pickWallpaper", args: ["cloud-color-4090761-0"])
+    expectCall("themes.previewWallpaper", args: ["cloud-color-4090761-0"], count: 1)
+}
+
 test "tile colours are written from the raw wallpaper colours" {
     expect(hexColor(4281115135) == "#2ca1ff")
     expect(hexColor(4090761) == "#3e6b89")

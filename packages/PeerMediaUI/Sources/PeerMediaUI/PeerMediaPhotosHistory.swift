@@ -52,8 +52,8 @@ final class PeerMediaPhotosHistory: PeerMediaScope, LoomPageBackend {
         let analytics = tags.contains(.gif) ? "peer_info.media.gifs" : "peer_info.media.photos"
         return configuration(title: " ", meta: ["analytics": .string(analytics)], layers: { [self] element in
             let prefix = "peermedia:"
-            guard element.style.image.hasPrefix(prefix) else { return nil }
-            let key = String(element.style.image.dropFirst(prefix.count))
+            guard element.image.hasPrefix(prefix) else { return nil }
+            let key = String(element.image.dropFirst(prefix.count))
             guard let message = indexed[key], let file = message.media.first as? TelegramMediaFile else { return nil }
             return GifPreviewPlaybackLayer(account: context.account, reference: .message(message: MessageReference(message), media: file), playbackVisibleAncestorID: key)
         }, publish: publishAction)
@@ -197,7 +197,7 @@ final class PeerMediaPhotosHistory: PeerMediaScope, LoomPageBackend {
                 return searchMessages(search.request, photos: true) |> map { [weak self] messages in self?.apply(messages, loading: messages == nil) }
             }
             return self.location.get() |> mapToSignal { location in
-                chatHistoryViewForLocation(location, context: context, chatLocation: .peer(peerId), fixedCombinedReadStates: nil, tag: .tag(tags), chatLocationInput: chatLocationInput)
+                chatHistoryViewForLocation(location, context: context, chatLocation: .peer(peerId), tag: .tag(tags), chatLocationInput: chatLocationInput)
                 |> deliverOnMainQueue
             } |> map { [weak self] update in
                 guard let self else { return }

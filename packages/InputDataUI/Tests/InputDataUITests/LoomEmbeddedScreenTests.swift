@@ -1,7 +1,7 @@
 import XCTest
 import Localization
 import LoomCompiler; import LoomTelegram
-@_spi(LoomDiagnostics) import LoomUI
+import LoomUI
 import SwiftSignalKit
 import TelegramTheme; import ColorPalette; import ThemeSettings
 @testable import InputDataUI
@@ -16,15 +16,15 @@ final class LoomEmbeddedScreenTests: XCTestCase {
     private let frame = NSRect(x: 7, y: 9, width: 320, height: 180)
     private let root = FileManager.default.temporaryDirectory.appendingPathComponent("loom-embedded-\(UUID().uuidString)")
     private let id = "test.embedded", bundledSource = "Screen { Text(\"Embedded\") }"
-    private lazy var plainSource = LoomScreenSource.binary(try! LoomCompiler.compile("Text(\"Embedded\")").encoded())
+    private lazy var plainSource = try! bundled(LoomCompiler.compile("Text(\"Embedded\").id(\"label\")"), id: "test.plain")
     override func setUp() { UITestBootstrap.install() }
     override func tearDown() { try? FileManager.default.removeItem(at: root) }
     private func makeEnvironment(overrides: URL? = nil) -> LoomUIEnvironment { LoomUIEnvironment(overrides: overrides, overrideTrust: .untrusted) { LoomUIContext(theme: .light, localize: { $0 }) } }
     private func bundled(_ document: Document, id: String = "test.embedded") throws -> LoomScreenSource {
         .bundled(id: id, bundle: try LoomTestFixtures.bundle(at: root.appendingPathComponent("Embedded.bundle"), id: id, binary: document.encoded(), source: bundledSource))
     }
-    private func embed(_ source: LoomScreenSource, environment: LoomUIEnvironment? = nil, state: [String: Value] = [:], libraries: LoomLibraries? = nil, allowed: [String] = []) throws -> LoomEmbeddedScreen {
-        let screen = try XCTUnwrap(LoomEmbeddedScreen(source, environment: environment ?? makeEnvironment(), account: nil, frame: frame, state: state, libraries: libraries))
+    private func embed(_ source: LoomScreenSource, environment: LoomUIEnvironment? = nil, state: [String: Value] = [:], libraries: LoomLibraries? = nil, allowed: [String] = [], media: LoomNativeControlFactory? = nil) throws -> LoomEmbeddedScreen {
+        let screen = try XCTUnwrap(LoomEmbeddedScreen(source, environment: environment ?? makeEnvironment(), account: nil, frame: frame, state: state, libraries: libraries, media: media))
         assertOwnLibraryOnly(screen.document, allowed: allowed)
         return screen
     }
@@ -39,7 +39,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
 
     private func openInnerPage() throws -> (LoomInnerPage, LoomScreenController, Window) {
         let host = UITestBootstrap.window(frame.width, frame.height)
-        let controller = try LoomScreenController(.binary(LoomCompiler.compile("on key(name) {}\nText(\"Embedded\")").encoded()), environment: makeEnvironment())
+        let controller = try LoomScreenController(bundled(LoomCompiler.compile("on key(name) {}\nText(\"Embedded\")")), environment: makeEnvironment())
         controller.storedWindow = host
         let page = LoomInnerPage()
         page.open(controller, animated: true)
@@ -225,7 +225,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         let screen = try embed(.binary(compiled.encoded()), libraries: fixtures, allowed: ["embeddedFixture"])
         XCTAssertEqual(starts, 1)
         XCTAssertEqual(screen.platformView.runtime.value(of: "message"), .string("ready"))
-        XCTAssertEqual(screen.platformView.runtime.root.style.text, "ready")
+        XCTAssertEqual(screen.platformView.elements(where: { $0.kind == .text }).map(\.style.text), ["ready"])
         XCTAssertEqual(screen.trust, .user)
         XCTAssertEqual(screen.platformView.trust, .user)
     }
@@ -241,7 +241,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
     }
     private final class MediaControl: LoomNativeControl {
         let view = LoomPlatformView(); var mountHost: LoomHost { view }
-        func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
+        func update(_ element: LoomMediaSlot, theme: LoomTheme, animated: Bool) {}
     }
 
     func testAccountLookupResolvesEachEmbeddedScreensAccount() throws {
@@ -278,9 +278,9 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         state hasAccount = false from embeddedAccount.owner()
         on appear { embeddedAccount.tap("appear") }
         on tap { embeddedAccount.tap("tap") }
-        Text("Embedded")
+        Media("embedded").id("sample")
         """, libraries: libraries)
-        let source = LoomScreenSource.binary(document.encoded())
+        let source = try bundled(document)
         let first = try XCTUnwrap(LoomEmbeddedScreen(source, environment: environment, account: firstAccount, frame: frame, libraries: libraries))
         let second = try XCTUnwrap(LoomEmbeddedScreen(source, environment: environment, account: nil, frame: frame, libraries: libraries, images: images))
         second.account = secondAccount
@@ -293,7 +293,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         XCTAssertNil(LoomScreenController.owner(of: first.platformView))
         XCTAssertNil(LoomScreenController.owner(of: second.platformView))
         XCTAssertTrue(first.platformView.images === firstAccount.loomImages)
-        XCTAssertTrue(first.platformView.media?(first.platformView.runtime.root, { _ in }) === media)
+        XCTAssertTrue(first.platformView.media?(try XCTUnwrap(first.platformView.element(withId: "sample")).slot, { _ in }) === media)
         XCTAssertTrue(second.platformView.images === images)
         XCTAssertNil(second.platformView.media)
         XCTAssertNil(LoomScreenController.account(of: LoomPlatformView()))
@@ -401,7 +401,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
             return { withExtendedLifetime(account) { cancellations += 1 } }
         }
         let document = try LoomCompiler.compile("import embeddedAccount\nstate owner = nil from embeddedAccount.owner()\nText(\"Embedded\")", libraries: libraries)
-        let source = LoomScreenSource.binary(document.encoded())
+        let source = try bundled(document)
         weak var releasedAccount: Account?
         try autoreleasepool {
             var account: Account? = Account(environment: environment)
@@ -429,7 +429,8 @@ final class LoomEmbeddedScreenTests: XCTestCase {
             return fallback
         })
         var hostedLayerRequests = 0
-        let screen = try XCTUnwrap(LoomEmbeddedScreen(plainSource, environment: environment, account: account, frame: frame, media: { _, _ in
+        let source = try bundled(LoomCompiler.compile("state show = false\nif show { Media(\"embedded\") }\nText(\"Embedded\").id(\"label\")"))
+        let screen = try XCTUnwrap(LoomEmbeddedScreen(source, environment: environment, account: account, frame: frame, media: { _, _ in
             calls.append("explicit")
             return calls.count == 1 ? explicit : nil
         }, mediaMeasure: { _, width in
@@ -441,19 +442,20 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         assertOwnLibraryOnly(screen.document, allowed: [])
         XCTAssertTrue(screen.platformView.images === account.loomImages)
         let factory = try XCTUnwrap(screen.platformView.media)
-        XCTAssertTrue(factory(screen.platformView.runtime.root, { _ in }) === explicit)
+        let label = try XCTUnwrap(screen.platformView.element(withId: "label")).slot
+        XCTAssertTrue(factory(label, { _ in }) === explicit)
         XCTAssertEqual(calls, ["explicit"])
-        XCTAssertTrue(factory(screen.platformView.runtime.root, { _ in }) === fallback)
+        XCTAssertTrue(factory(label, { _ in }) === fallback)
         XCTAssertEqual(calls, ["explicit", "explicit", "account"])
-        XCTAssertEqual(screen.platformView.mediaMeasure?(screen.platformView.runtime.root, 100), CGSize(width: 100, height: 16))
+        XCTAssertEqual(screen.platformView.mediaMeasure?(label, 100), CGSize(width: 100, height: 16))
         let layers = try XCTUnwrap(screen.platformView.hostedLayers)
-        XCTAssertNil(layers(screen.platformView.runtime.root))
+        XCTAssertNil(layers(label))
         XCTAssertEqual(hostedLayerRequests, 1)
         let images = LoomPickedImages()
-        let fallbackScreen = try XCTUnwrap(LoomEmbeddedScreen(plainSource, environment: environment, account: account, frame: frame, images: images))
+        let fallbackScreen = try XCTUnwrap(LoomEmbeddedScreen(source, environment: environment, account: account, frame: frame, images: images))
         assertOwnLibraryOnly(fallbackScreen.document, allowed: [])
         XCTAssertTrue(fallbackScreen.platformView.images === images)
-        XCTAssertTrue(fallbackScreen.platformView.media?(fallbackScreen.platformView.runtime.root, { _ in }) === fallback)
+        XCTAssertTrue(fallbackScreen.platformView.media?(try XCTUnwrap(fallbackScreen.platformView.element(withId: "label")).slot, { _ in }) === fallback)
     }
 
     func testPrefetchUsesDocumentIconNamesBeforeRender() throws {
@@ -466,7 +468,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         }
         let environment = LoomUIEnvironment { LoomUIContext(theme: theme, localize: { $0 }) }
         let document = try LoomCompiler.compile("Image(\"icon.embedded\")")
-        _ = try embed(.binary(document.encoded()), environment: environment)
+        _ = try embed(bundled(document), environment: environment)
         XCTAssertEqual(prefetched, [["icon.embedded"]])
     }
     private final class AppearanceFeed {
@@ -543,26 +545,19 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         state appeared = 0
         on appear { appeared = width }
         on forward(value) { emit("forwarded", value) }
-        Text("\\(appeared)")
+        Text("\\(appeared)").id("label")
         """)
-        let screen = try embed(.binary(document.encoded()), state: ["width": .int(1), "height": .int(1)]), view = screen.platformView
+        let screen = try embed(bundled(document), state: ["width": .int(1), "height": .int(1)]), view = screen.platformView
         XCTAssertFalse(view.acceptsFocus)
         XCTAssertEqual(view.backgroundToken, "clear")
         XCTAssertEqual(view.structuralAnimation, 0)
-        XCTAssertTrue(view.hostedViewsFollowScroll)
         XCTAssertEqual(["width", "height", "appeared"].map { view.runtime.value(of: $0) }, [.int(320), .int(180), .int(320)])
+        XCTAssertEqual(view.renderPasses, 1)
         XCTAssertEqual(view.elements(where: { $0.kind == .text }).map(\.style.text), ["320"])
-        XCTAssertEqual(view.hostedPageRevision ?? view.renderPasses, 1)
-        #if DEBUG
-        if view.hostedPageRevision != nil {
-            XCTAssertEqual(view.renderedTextSnapshot().matches("320").count, 1)
-            XCTAssertNotNil(view.attachmentLayer(for: view.runtime.root)?.superlayer)
-        } else {
-            let installed = try XCTUnwrap(view.installedTextForLab(view.runtime.root))
-            XCTAssertEqual(installed.text, "320")
-            XCTAssertTrue(installed.submitted)
-        }
-        #endif
+        XCTAssertEqual(view.shownTexts, ["320"])
+        let label = try XCTUnwrap(view.attachmentLayer(id: "label"))
+        XCTAssertNotNil(label.superlayer)
+        XCTAssertNotNil(view.snapshot(id: "label", scale: nil))
         var events: [(String, [Value])] = []
         screen.onEvent = { events.append(($0, $1)) }
         XCTAssertTrue(screen.handle("forward", [.string("payload")]))
@@ -592,7 +587,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         let screen = try embed(plainSource), view = screen.platformView
         XCTAssertNil(view.window)
         XCTAssertNil(view.superview)
-        let before = try XCTUnwrap(view.attachmentLayer(for: view.runtime.root)).contentsScale
+        let before = try XCTUnwrap(view.attachmentLayer(id: "label")).contentsScale
         let window = BackingWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.scale = before == 1 ? 2 : 1
@@ -600,7 +595,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         window.contentView?.addSubview(view)
         XCTAssertTrue(view.window === window)
         view.viewDidChangeBackingProperties()
-        XCTAssertEqual(view.attachmentLayer(for: view.runtime.root)?.contentsScale, window.backingScaleFactor)
+        XCTAssertEqual(view.attachmentLayer(id: "label")?.contentsScale, window.backingScaleFactor)
         XCTAssertNotEqual(before, window.backingScaleFactor)
     }
     func testAppearanceRefreshesThemeAndLanguageIndependently() throws {
@@ -614,15 +609,15 @@ final class LoomEmbeddedScreenTests: XCTestCase {
             LoomUIContext(theme: .light, localize: { [label] _ in label })
         }
         themeKey = 1
-        let document = try LoomCompiler.compile("Text(l10n(\"key\"))")
-        let screen = try XCTUnwrap(LoomEmbeddedScreen(.binary(document.encoded()), environment: environment, account: nil, frame: frame, initialAppearance: feed.initial, appearance: feed.signal))
+        let document = try LoomCompiler.compile("Text(l10n(\"key\")).id(\"label\")")
+        let screen = try XCTUnwrap(LoomEmbeddedScreen(bundled(document), environment: environment, account: nil, frame: frame, initialAppearance: feed.initial, appearance: feed.signal))
         assertOwnLibraryOnly(screen.document, allowed: [])
         XCTAssertEqual(feed.subscriberCount, 1)
         XCTAssertEqual(environment.contextBuilds, 1)
         XCTAssertEqual(environment.themeBuilds, 1)
         XCTAssertTrue(screen.platformView.theme.isDark)
         let session = screen.platformView.runtime
-        XCTAssertEqual(screen.platformView.runtime.root.style.text, "Before")
+        XCTAssertEqual(screen.platformView.element(withId: "label")?.style.text, "Before")
         themeKey = 2
         activeTheme = .light
         feed.promise.set(Appearance(language: feed.initial.language, presentation: changedTheme))
@@ -630,19 +625,19 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         XCTAssertEqual(environment.contextBuilds, 1)
         XCTAssertFalse(screen.platformView.theme.isDark)
         XCTAssertTrue(screen.platformView.runtime === session)
-        XCTAssertEqual(screen.platformView.runtime.root.style.text, "Before")
+        XCTAssertEqual(screen.platformView.element(withId: "label")?.style.text, "Before")
         label = "After"
         feed.promise.set(Appearance(language: language, presentation: changedTheme))
         XCTAssertEqual(environment.themeBuilds, 2)
         XCTAssertEqual(environment.contextBuilds, 2)
         XCTAssertTrue(screen.platformView.runtime === session)
-        XCTAssertEqual(screen.platformView.runtime.root.style.text, "After")
+        XCTAssertEqual(screen.platformView.element(withId: "label")?.style.text, "After")
         let passes = screen.platformView.renderPasses
         feed.promise.set(Appearance(language: language, presentation: changedTheme))
         XCTAssertEqual(environment.themeBuilds, 2)
         XCTAssertEqual(environment.contextBuilds, 2)
         XCTAssertEqual(screen.platformView.renderPasses, passes)
-        XCTAssertEqual(screen.platformView.runtime.root.style.text, "After")
+        XCTAssertEqual(screen.platformView.element(withId: "label")?.style.text, "After")
     }
     #endif
     func testLeakAfterStatePushesAndThemeChange() throws { try assertReleased(in: nil) }
@@ -662,7 +657,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
             let environment = makeEnvironment()
             let libraries = LoomLibraries()
             var account: Account? = Account(environment: environment)
-            let screen = try XCTUnwrap(LoomEmbeddedScreen(.binary(document.encoded()), environment: environment, account: account, frame: frame, libraries: libraries, initialAppearance: feed.initial, appearance: feed.signal))
+            let screen = try XCTUnwrap(LoomEmbeddedScreen(bundled(document), environment: environment, account: account, frame: frame, libraries: libraries, initialAppearance: feed.initial, appearance: feed.signal))
             assertOwnLibraryOnly(screen.document, allowed: [])
             releasedScreen = screen
             releasedView = screen.platformView

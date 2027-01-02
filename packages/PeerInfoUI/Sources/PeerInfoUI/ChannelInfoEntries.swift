@@ -123,12 +123,8 @@ func channelInfoEntries<Context: AccountContextProtocol>(
     } else { (flags, directMessages) = ([], false) }
     let cached = view.cachedData as? CachedChannelData
     let creator = channel?.flags.contains(.isCreator) == true
-    let canSeeTon = cached?.flags.contains(.canViewRevenue) == true
-    let canSeeStars = cached?.flags.contains(.canViewStarsRevenue) == true
-    let stars = revenueState?.stats?.balances.availableBalance
-    let ton = tonRevenueState?.stats?.balances.availableBalance
     let discussion = cached?.linkedDiscussionPeerId.peerId.flatMap { view.peers[$0] }
-    let address = channel?.usernames.first(where: \.isActive)?.username ?? channel?.username
+    let usernames = channel.map(peerInfoProfileUsernames) ?? []
     let plan = PeerInfoStructure.record("channelProfile", [
         "connectAllowed": .bool(arguments.context.appConfiguration.getBoolValue("starref_connect_allowed", orElse: false)),
         "broadcast": .bool(channel?.isChannel == true), "canPost": .bool(channel?.groupAccess.canPostMessages == true),
@@ -137,12 +133,12 @@ func channelInfoEntries<Context: AccountContextProtocol>(
         "memberCount": cached?.participantsSummary.memberCount.map { .int(Int($0)) } ?? .null, "adminCount": cached?.participantsSummary.adminCount.map { .int(Int($0)) } ?? .null,
         "addMembers": .bool(channel?.groupAccess.canAddMembers == true), "sidebar": .bool(arguments.sidebar), "member": .bool(channel?.participationStatus == .member), "canReport": .bool(channel?.groupAccess.canReport == true),
         "fieldLayout": .int(LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") ?? 0),
-        "community": .bool(channel?.linkedCommunityId != nil), "address": address.map(Value.string) ?? .null, "linkedMonoforum": .bool(directMessages),
+        "community": .bool(channel?.linkedCommunityId != nil), "address": .optionalString(usernames.first), "linkedMonoforum": .bool(directMessages),
         "welcomeText": draft?.welcomeText.map(Value.string) ?? .null, "hasWelcome": .bool(cached?.flags.contains(.hasWelcomeMessages) == true),
         "linkedAddress": discussion?.addressName.map(Value.string) ?? .null, "linkedTitle": discussion.map { .string($0.displayTitle) } ?? .null,
         "inviteCount": .int(Int(inviteLinksCount)), "level": .int(Int(channel?.approximateBoostLevel ?? 0)),
         "editName": draft?.editingName.map(Value.string) ?? .null, "editDescription": draft.map { .string($0.editingDescriptionText) } ?? .null,
-        "reactions": draft == nil ? .null : .string(peerInfoReactionTitle(cached?.reactionSettings.knownValue?.allowedReactions, availableReactions: availableReactions, showsAllWhenEverythingEnabled: true)),
+        "reactions": draft == nil ? .null : peerInfoReactionFacts(cached?.reactionSettings.knownValue?.allowedReactions, availableReactions: availableReactions),
         "translated": .bool(draft?.autoTranslate ?? channel?.flags.contains(.autoTranslateEnabled) == true), "translateLevel": .int(Int(arguments.context.appConfiguration.channelAutotranslationLevel)),
         "datacenter": .int(Int(cached?.statsDatacenterId ?? 0)), "missing": .bool(channel == nil), "editing": .bool(draft != nil),
         "creator": .bool(creator), "admin": .bool(channel?.adminRights != nil),
@@ -151,12 +147,15 @@ func channelInfoEntries<Context: AccountContextProtocol>(
         "invite": .bool(channel?.canInviteUsers == true), "requests": .int(Int(joinRequestsCount)),
         "welcome": .bool(channel?.hasPermission(.manageWelcomeMessages) == true),
         "scam": .bool(channel?.isScam == true), "fake": .bool(channel?.isFake == true),
-        "about": cached?.about.map(Value.string) ?? .null, "usernames": .bool(channel.map { !peerInfoProfileUsernames($0).isEmpty } == true),
+        "about": cached?.about.map(Value.string) ?? .null, "usernames": .bool(!usernames.isEmpty),
         "showId": .bool(DeviceSettings.canViewPeerId), "verified": .bool(channel != nil && (channel?.isVerified == true || cached?.verification != nil)),
         "stats": .bool(cached?.flags.contains(.canViewStats) == true),
-        "tonAllowed": .bool(canSeeTon), "starsAllowed": .bool(canSeeStars), "hasRevenue": .bool(stars != nil || ton != nil),
+        "tonAllowed": .bool(cached?.flags.contains(.canViewRevenue) == true),
+        "starsAllowed": .bool(cached?.flags.contains(.canViewStarsRevenue) == true),
+        "tonBalance": .optionalString(tonRevenueState?.stats?.balances.availableBalance.fullyFormatted),
+        "starsBalance": .optionalString(revenueState?.stats?.balances.availableBalance.fullyFormatted),
         "loaded": .bool(mediaTabsData.loaded && arguments.profileSession?.mediaController != nil), "collections": .int(mediaTabsData.collections.count)
     ], environment: LoomStrings.shared)
-    return managedInfoEntries(plan, view: view, peer: channel, arguments: arguments, media: mediaTabsData, availableReactions: availableReactions, stories: stories,
-                                 ton: ton?.fullyFormatted, stars: stars?.fullyFormatted, mutedByDefault: mutedByDefault)
+    return managedInfoEntries(plan, view: view, peer: channel, usernames: usernames, arguments: arguments, media: mediaTabsData, availableReactions: availableReactions, stories: stories,
+                                 mutedByDefault: mutedByDefault)
 }

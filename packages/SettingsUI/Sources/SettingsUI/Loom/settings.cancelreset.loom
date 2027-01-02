@@ -103,6 +103,7 @@ on fieldKey(name, id, send) {
 on primary() {
     if codeLength == 0 {
         ui.shake("code")
+        ui.focus("code")
     } else if !checking {
         checking = true
         button = ["loading": true]
@@ -113,6 +114,7 @@ on primary() {
                 button = ["loading": false]
                 error = refusals.refusal("timeout")
                 ui.shake("code")
+                ui.focus("code")
             } else {
                 ui.done()
                 ui.info(l10n("CancelResetAccount.Success", shownPhone()))
@@ -123,6 +125,7 @@ on primary() {
                 button = ["loading": false]
                 error = refusals.refusal(err)
                 ui.shake("code")
+                ui.focus("code")
             }
         }
     }

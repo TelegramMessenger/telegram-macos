@@ -373,7 +373,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         self.spoilerRevealed = interaction.presentation.interfaceState.revealedSpoilers.contains(message.id)
         self.appUpdate = isPreview || restricted != nil ? nil
             : AppUpdateMessage.text(of: message).map { ChatCompactAppUpdate(messageId: message.id, text: $0, presentation: presentation, isIncoming: isIncoming, bubbled: !isList) }
-        self.highlight = entry.additionalData.highlightFoundText.flatMap { body.range(of: $0.query, options: .caseInsensitive) }.map { NSRange($0, in: body) }
+        self.highlight = entry.additionalData.highlightFoundText.flatMap { body.range(of: $0, options: .caseInsensitive) }.map { NSRange($0, in: body) }
         let contents = interaction.mode.customChatContents
         let assistantAnswer = !isPreview && self.richPage == nil && isIncoming && contents?.kind.isAIAssistant == true
         let thinking = assistantAnswer && contents?.isThinking(message) == true
@@ -658,7 +658,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                 richCostMap = reveal ? layout.computeRevealCostMap() : nil
                 richLayoutWidth = blockWidth
             }
-            let layout = richLayout ?? InstantPageV2Layout(contentSize: .zero, items: [], detailsIndices: [])
+            let layout = richLayout ?? InstantPageV2Layout(contentSize: .zero, items: [])
             if richShowsMore {
                 if showMoreText?.width != blockWidth {
                     let title = ChatTextSpans(L.chat.richTextShowMore, color: chat.bubble(isIncoming, !isList).link, font: .normal(richTheme.textCategories.paragraph.font.size))
@@ -1670,7 +1670,7 @@ extension ChatCompactTextItem {
 }
 
 extension ChatCompactTextItem {
-    var richDocumentLayout: InstantPageV2Layout { richLayout ?? InstantPageV2Layout(contentSize: .zero, items: [], detailsIndices: []) }
+    var richDocumentLayout: InstantPageV2Layout { richLayout ?? InstantPageV2Layout(contentSize: .zero, items: []) }
     var richDocumentDownload: AutomaticMediaDownloadSettings { entry.additionalData.automaticDownload.settings }
     var richDocumentAutoplay: AutoplayMediaPreferences { entry.autoplayMedia }
     var richDocumentMediaCorners: LoomImageOptions? { isList ? nil : messageBubbleCorners(incoming: leading, neighbors: neighbors, inset: 1) }

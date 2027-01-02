@@ -60,16 +60,6 @@ final class AudioPluginTests: XCTestCase {
         return view
     }
 
-    func testAppliesOnlyToAudioDocuments() throws {
-        let plain = try LoomCompiler.compile(#"Text("hi")"#)
-        XCTAssertFalse(plain.uses(.sound, .audio))
-        XCTAssertFalse(plain.functions.contains { $0.hasPrefix("audio.") })
-        XCTAssertTrue(try LoomCompiler.compile(#"Text("hi").sound("builtin:blip")"#).uses(.sound))
-        XCTAssertTrue(try LoomCompiler.compile("VStack {}.audio(volume: 0.5)").uses(.audio))
-        let action = try LoomCompiler.compile("import audio\non key(code) { audio.play(\"builtin:coin\") }\nText(\"x\")")
-        XCTAssertTrue(action.functions.contains("audio.play"))
-    }
-
     func testAppearanceOneShotAndTrigger() throws {
         let view = try page(fixture("audio-trigger"))
         check(view, 0, "builtin:blip", false)
@@ -373,13 +363,5 @@ final class AudioGalleryTests: XCTestCase {
                 XCTAssertEqual(option("loop", of: engine.style.sound), .bool(true))
             }
         }
-    }
-
-    func testTheHapticsPageCompiles() throws {
-        let document = try LoomCompiler.compile(fixture("haptics"), prelude: LoomPrelude.telegram)
-        XCTAssertTrue(document.functions.contains("haptic.tap"))
-        XCTAssertTrue(document.functions.contains("haptic.pattern"))
-        XCTAssertTrue(document.functions.allSatisfy { !$0.hasPrefix("audio.") })
-        XCTAssertFalse(document.uses(.sound, .audio))
     }
 }

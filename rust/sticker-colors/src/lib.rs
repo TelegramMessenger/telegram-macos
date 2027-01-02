@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+use std::borrow::Cow;
+
 pub mod key_paths;
 mod unicode;
 
@@ -50,62 +52,104 @@ pub fn prepare_lottie_input(
     if options.color.is_none() && options.fitz_modifier.is_none() {
         return Some(text.to_owned());
     }
-    let indented = many_spaces(text);
     let text = compact(text);
     if let Some(rgb) = options.color {
         let fixed = replacement(rgb);
-        replace(text, indented, limit, fixed.len(), |_| Some(&fixed))
+        replace(text, limit, fixed.len(), |_| Some(&fixed))
     } else {
         let palette = PALETTES[options.fitz_modifier? as usize].map(|value| replacement(components(value)));
         let longest = palette.iter().map(String::len).max()?;
-        replace(text, indented, limit, longest, |fields| Some(&palette[original(fields)?]))
+        replace(text, limit, longest, |fields| Some(&palette[original(fields)?]))
     }
 }
 
-fn many_spaces(text: &str) -> bool {
-    let blocks = text.as_bytes().chunks(1024);
-    let count = blocks.len();
-    let mut spaces = 0;
-    for block in blocks {
-        let sample = &block[..block.len().min(64)];
-        let found = sample.iter().filter(|&&b| b == b' ').count();
-        spaces += found;
-        if found >= 16 || spaces > 4 * count {
-            return true;
-        }
-    }
-    false
+const EACH: u64 = 0x0101_0101_0101_0101;
+const HIGH: u64 = EACH * 0x80;
+
+#[inline(always)]
+fn has_byte(word: u64, byte: u8) -> u64 {
+    let low = !HIGH;
+    let other = word ^ (EACH * u64::from(byte));
+    !(((other & low) + low) | other | low)
 }
 
-fn compact(text: &str) -> String {
-    let object = text.trim_start_matches([' ', '\t', '\r', '\n']).starts_with('{');
-    let mut result = String::with_capacity(text.len());
+#[inline(always)]
+fn has_at_most_space(word: u64) -> u64 {
+    word.wrapping_sub(EACH * 0x21) & !word & HIGH
+}
+
+#[inline(always)]
+fn is_removable(byte: u8, object: bool) -> bool {
+    byte == b' ' || (object && matches!(byte, b'\t' | b'\r' | b'\n'))
+}
+
+fn compact(text: &str) -> Cow<'_, str> {
+    let bytes = text.as_bytes();
+    let object = bytes.iter().find(|b| !matches!(b, b' ' | b'\t' | b'\r' | b'\n')) == Some(&b'{');
+    let mut result = String::new();
     let mut start = 0;
     let mut quoted = false;
-    let mut escaped_at = None;
-    for (i, matched) in text.match_indices(['"', '\\', ' ', '\t', '\r', '\n']) {
-        if escaped_at == Some(i) {
+    let mut i = 0;
+    while i < bytes.len() {
+        let mut byte = bytes[i];
+        if quoted {
+            if byte == b'"' {
+                quoted = false;
+            } else if byte == b'\\' {
+                i += 1;
+            }
+            i += 1;
             continue;
         }
-        match matched {
-            "\"" => quoted = !quoted,
-            "\\" if quoted => escaped_at = Some(i + 1),
-            "\\" => {}
-            _ if !quoted && (object || matched == " ") => {
-                if matched == " "
-                    && text.as_bytes().get(i + 1).is_some_and(|byte| !byte.is_ascii())
-                    && text[i + 1..].chars().next().is_some_and(unicode::preserves_space)
-                {
+        if byte > b' ' && byte != b'"' {
+            i += 1;
+            while let Some(chunk) = bytes.get(i..).and_then(|slice| slice.first_chunk::<8>()) {
+                let word = u64::from_le_bytes(*chunk);
+                let hit = has_byte(word, b'"') | has_at_most_space(word);
+                if hit != 0 {
+                    i += (hit.trailing_zeros() / 8) as usize;
+                    break;
+                }
+                i += 8;
+            }
+            if i >= bytes.len() {
+                break;
+            }
+            byte = bytes[i];
+        }
+        if byte == b'"' {
+            quoted = true;
+            i += 1;
+        } else if is_removable(byte, object) {
+            let drop_start = i;
+            i += 1;
+            while i < bytes.len() && is_removable(bytes[i], object) {
+                i += 1;
+            }
+            let mut drop_end = i;
+            if bytes[i - 1] == b' '
+                && bytes.get(i).is_some_and(|next| !next.is_ascii())
+                && text[i..].chars().next().is_some_and(unicode::preserves_space)
+            {
+                drop_end = i - 1;
+                if drop_end == drop_start {
                     continue;
                 }
-                result.push_str(&text[start..i]);
-                start = i + 1;
             }
-            _ => {}
+            if result.is_empty() {
+                result.reserve(text.len());
+            }
+            result.push_str(&text[start..drop_start]);
+            start = drop_end;
+        } else {
+            i += 1;
         }
     }
+    if start == 0 {
+        return Cow::Borrowed(text);
+    }
     result.push_str(&text[start..]);
-    result
+    Cow::Owned(result)
 }
 
 const KEY: &str = "\"k\":[";
@@ -149,36 +193,51 @@ fn fields(text: &str) -> Option<([&str; 4], usize)> {
 }
 
 fn replace<'a>(
-    text: String,
-    indented: bool,
+    text: Cow<'_, str>,
     limit: usize,
     longest: usize,
     select: impl Fn([&str; 4]) -> Option<&'a str>,
 ) -> Option<String> {
+    let bytes = text.as_bytes();
     let mut output = String::new();
     let mut cursor = 0;
-    let (needle, offset) = if indented { ('[', 0) } else { ('k', 3) };
-    for (i, _) in text.match_indices(needle) {
-        let bracket = i + offset;
-        if !text.as_bytes().get(..=bracket).is_some_and(|prefix| prefix.ends_with(KEY.as_bytes())) {
+    let mut i = KEY.len() - 1;
+    while i < bytes.len() {
+        while let Some(chunk) = bytes.get(i..).and_then(|slice| slice.first_chunk::<8>()) {
+            let hit = has_byte(u64::from_le_bytes(*chunk), b'[');
+            if hit != 0 {
+                i += (hit.trailing_zeros() / 8) as usize;
+                break;
+            }
+            i += 8;
+        }
+        if i >= bytes.len() {
+            break;
+        }
+        if bytes[i] == b'['
+            && bytes[i - 4..i] == *b"\"k\":"
+            && let Some((values, length)) = fields(&text[i + 1..])
+            && let Some(color) = select(values)
+        {
+            let start = i - 4;
+            let prefix = &text[cursor..start];
+            if prefix.len() + color.len() > limit - output.len() {
+                return None;
+            }
+            if cursor == 0 {
+                let shortest = KEY.len() + 8;
+                output.reserve(limit.min(text.len() + text.len() / shortest * (longest - shortest)));
+            }
+            output.push_str(prefix);
+            output.push_str(color);
+            cursor = i + 1 + length;
+            i = cursor + KEY.len() - 1;
             continue;
         }
-        let Some((values, length)) = fields(&text[bracket + 1..]) else { continue };
-        let Some(color) = select(values) else { continue };
-        let prefix = &text[cursor..bracket + 1 - KEY.len()];
-        if prefix.len() + color.len() > limit - output.len() {
-            return None;
-        }
-        if cursor == 0 {
-            let shortest = KEY.len() + 8;
-            output.reserve(limit.min(text.len() + text.len() / shortest * (longest - shortest)));
-        }
-        output.push_str(prefix);
-        output.push_str(color);
-        cursor = bracket + 1 + length;
+        i += 1;
     }
     if cursor == 0 {
-        return Some(text);
+        return Some(text.into_owned());
     }
     if text.len() - cursor > limit - output.len() {
         return None;
@@ -232,4 +291,42 @@ fn swift_double(value: f64) -> String {
 fn replacement(rgb: [f64; 3]) -> String {
     let [r, g, b] = rgb.map(swift_double);
     format!("{KEY}{r},{g},{b},1]")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compact_preserves_and_strips_expected_bytes() {
+        assert!(matches!(compact("{\"a\":1,\"b\":\"x y\"}"), Cow::Borrowed(_)));
+        assert!(matches!(compact("0123456789abcdef0123456789"), Cow::Borrowed(_)));
+        assert!(matches!(compact("{\"k\":[1,2,3,4],\"long\":\"a \\\"b\\\\c\"}"), Cow::Borrowed(_)));
+        assert_eq!(
+            compact("{\n\t  \"nm\": \"keep  spaces \\\"here\\\"\",\r\n  \"a\": 1  }").as_ref(),
+            "{\"nm\":\"keep  spaces \\\"here\\\"\",\"a\":1}"
+        );
+        assert_eq!(compact("[\n\t \"a\": 1  ]").as_ref(), "[\n\t\"a\":1]");
+        assert_eq!(compact("{ \u{0301}").as_ref(), "{ \u{0301}");
+        assert_eq!(compact("{\n  \u{0301}").as_ref(), "{ \u{0301}");
+        assert_eq!(compact("{ \u{00e9}").as_ref(), "{\u{00e9}");
+        assert_eq!(compact("{\"x\":\x012345678,\"k\":1}").as_ref(), "{\"x\":\x012345678,\"k\":1}");
+        assert_eq!(compact("\"trailing\\").as_ref(), "\"trailing\\");
+        assert_eq!(compact("{   ").as_ref(), "{");
+        assert_eq!(compact("").as_ref(), "");
+    }
+
+    #[test]
+    fn replace_handles_short_and_adjacent_keys() {
+        let fixed = Options { color: Some([0.5, 0.5, 0.5]), ..Options::default() };
+        assert_eq!(prepare_lottie_input(b"{\"a\":1}", fixed, |_, _| None).as_deref(), Some("{\"a\":1}"));
+        assert_eq!(prepare_lottie_input(b"[]", fixed, |_, _| None).as_deref(), Some("[]"));
+        let adjacent = b"{\"k\":[0,0,0,1],\"x\":[1,2,3],\"k\":[1,1,1,1]}";
+        assert_eq!(
+            prepare_lottie_input(adjacent, fixed, |_, _| None).as_deref(),
+            Some("{\"k\":[0.5,0.5,0.5,1],\"x\":[1,2,3],\"k\":[0.5,0.5,0.5,1]}")
+        );
+        let tiny_limit = Options { color: Some([0.25, 0.5, 0.75]), maximum_output_size: 16, ..Options::default() };
+        assert_eq!(prepare_lottie_input(b"{\"k\":[0,0,0,1]}", tiny_limit, |_, _| None), None);
+    }
 }

@@ -212,10 +212,10 @@ The account's studio (`assistant-studio/` beside `loom-plugins/`) owns the assis
 
 | ID | Impact | Status | Summary | Regression test |
 |---|---|---|---|---|
-| CALL-B1 | High | Fixed | Accepting an incoming conference invite republishes `.ringing`, so the ringtone loops for the whole conference | `CallToneTests.testAcceptingConferenceInviteStopsRingtone` |
+| CALL-B1 | High | Fixed | Accepting an incoming conference invite republishes `.ringing`, so the ringtone loops for the whole conference | `accepting_conference_invite_stops_ringtone` |
 | CALL-B2 | High | Fixed | Push-to-talk on Space: releasing Space in another window or app is never seen, so the mic keeps transmitting | `PushToTalkReleaseTests` |
 | CALL-B3 | Medium-High | Fixed | A push-to-talk release during a network reconnect is dropped, so the mic stays open after reconnect | `PushToTalkTransitionTests.testReleaseWhileReconnectingClosesMic` |
-| CALL-B4 | Medium | Fixed | A call that ended "disconnected" cannot be hung up from code; `endCurrentCall()` never completes | `CallRemovalTests.testHangingUpADisconnectedCallMakesItRemovable` |
+| CALL-B4 | Medium | Fixed | A call that ended "disconnected" cannot be hung up from code; `endCurrentCall()` never completes | `hanging_up_a_disconnected_call_makes_it_removable` |
 | CALL-B5 | Medium | Fixed | A private call becoming removable clears the group-call slot too, orphaning a live voice chat | `CallRemovalTests.testRemovingACallClearsOnlyItsOwnSlot` |
 | CALL-B6 | Medium | Fixed | A failed start of a scheduled voice chat leaves it on "Connecting…" and blind to a remote start | `ScheduledCallUpdateTests` (decision only) |
 | CALL-B7 | Low | Fixed | The mic level preview freezes after the input device is unplugged and plugged back | [micro-listener-lifecycle](https://github.com/TelegramMessenger/telegram-macos/tree/9a404110bc87975a38ad11dca176aff56005938f/tools/tests/micro-listener-lifecycle): `testMeterKeepsItsRenderHolderWhenTheMicComesBack` |
@@ -314,7 +314,7 @@ TelegramCore `CallSessionManager.swift` and SwiftSignalKit `Queue.swift` / `Sign
 #### CALL-M1. `PCallSession`: one private (1:1) call
 File: `packages/TelegramCallsCore/Sources/TelegramCallsCore/PCallSession.swift`
 
-The decisions below that depend only on the session and the engine (what is shown, when the engine starts and stops, when a failed engine drops the call, when the window may close) are `CallStep` in [CallState.swift](../packages/TelegramCallsCore/Sources/CallRules/CallState.swift). It needs only TelegramCore, so the rules are the same on every system. Tests: [CallStepTests](../packages/TelegramCallsCore/Tests/CallRulesTests/CallStepTests.swift).
+The decisions below that depend only on the session and the engine (what is shown, when the engine starts and stops, when a failed engine drops the call, when the window may close) are `CallStep` in [CallState.swift](../packages/TelegramCallsCore/Sources/CallRules/CallState.swift). The rules are in [rust/call-state](../rust/call-state/src/lib.rs), so they are the same on every system. Tests: [rules.rs](../rust/call-state/tests/rules.rs).
 
 **States.** The session mirrors TelegramCore's `CallSessionState` (`ringing`, `accepting`, `requesting`, `active`, `switchedToConference`, `dropping`, `terminated`) into a presentation `CallState.State`: `waiting`, `ringing`, `requesting`, `connecting`, `active`, `reconnecting`, `terminating`, `terminated`.
 Several side flags and objects also encode lifecycle:
@@ -359,7 +359,7 @@ Several side flags and objects also encode lifecycle:
 ##### CALL-M1a. Call tone (sub-machine of CALL-M1)
 - `callTone(for:isReconnecting:previous:hasCallContext:isOutgoing:)` in `CallState.swift` is a pure function. It is driven by `updateTone` (`:1154-1165`) after every published presentation state (`:1146-1150`).
 - `playTone` is a no-op when the same file is already playing (`:1384-1389`). Ring, ringback and connecting tones loop forever (`loops = -1`, `:1365-1381`).
-- Tests: `packages/TelegramCallsCore/Tests/CallRulesTests/CallToneTests.swift`.
+- The rules are in `rust/call-state`. Tests: `rust/call-state/tests/rules.rs`.
 - Key rule, added in commit `e28f427d6` ("Pressing Mute while an incoming call rang stopped the ringtone"): `previous == .ringing && state == .ringing → .ringing` (`:78-82`). Before that commit this case returned `nil` and stopped the tone.
 
 #### CALL-M2. App call registry and screen ownership
@@ -490,12 +490,12 @@ The shared context holds the live screen in `peerCall`. On success or redial, `c
 #### CALL-B1. Accepting an incoming conference invite leaves the ringtone looping for the whole conference
 **Impact: High.** An audible loop plays throughout the conference call. **Status: FIXED** (regression from `e28f427d6`).
 
-**Fix.** `callTone` takes `isAcceptingIncomingConference` and returns `nil` while it is set, so the accept republish of `.ringing`, and any later `setIsMuted` republish, stop the tone instead of keeping it. Regression test: `CallToneTests.testAcceptingConferenceInviteStopsRingtone`. The strong `upgradedConferenceCall` reference is unchanged.
+**Fix.** `callTone` takes `isAcceptingIncomingConference` and returns `nil` while it is set, so the accept republish of `.ringing`, and any later `setIsMuted` republish, stop the tone instead of keeping it. Regression test: `accepting_conference_invite_stops_ringtone`. The strong `upgradedConferenceCall` reference is unchanged.
 
 Evidence:
 1. **Before accept, the ringtone starts.** The invite PCallSession publishes `.ringing` from the message subscription (`PCallSession.swift:585-629`). The first `updateTone` has `previous == nil`, `hasCallContext == false` and incoming, so `callTone` returns `.ringing` (`:39-44`). `playTone` loads `opening.m4a` with `loops = -1` (`:1353-1354, 1377-1378`).
 2. **Accept republishes `.ringing`.** `acceptCallSession` → `acceptAfterAccess` (`:691-695`). For a conference invite (`:671-684`) it disposes the message subscription (`:674`) and calls `updateSessionState` with `state: .ringing` again (`:676-684`).
-3. **The tone is kept.** `updateSessionState` sets presentation `.ringing` (`:853-854`) and calls `updateTone(previous: .ringing session)` (`:1149`). `callTone(.ringing, previous: .ringing)` returns `.ringing` (`:78-82`; locked in by `CallToneTests.testRepublishingRingingKeepsRingtone`). `playTone` sees the same path and does nothing (`:1385`), so the loop keeps playing.
+3. **The tone is kept.** `updateSessionState` sets presentation `.ringing` (`:853-854`) and calls `updateTone(previous: .ringing session)` (`:1149`). `callTone(.ringing, previous: .ringing)` returns `.ringing` (`:78-82`; locked in by `republishing_ringing_keeps_ringtone`). `playTone` sees the same path and does nothing (`:1385`), so the loop keeps playing.
 4. **No later transition stops it.** The conference join (`:924-1031`) never touches `updateSessionState` on success. `sessionStateDisposable` is gone (step 2), there is no engine, and the only remaining caller is `setIsMuted` (`:734-735`), which republishes `.ringing` again.
 5. **The session outlives the hand-off.** `conferenceCall.upgradedConferenceCall = self` is a strong reference (`:984`; `PresentationGroupCall.swift:949`). `presentUpgradedConferenceCall` drops every other reference (`CallsCoreHooksInstall.swift:16-17`). The PCallSession, and its `player`, therefore live exactly as long as the conference; the tone stops only when its `PlatformSound` is released.
 6. **Before `e28f427d6`, accept stopped the tone.** The old `updateTone` returned `nil` for `previous == .ringing` (removed lines `-} else if let previous … default: break`).
@@ -507,7 +507,7 @@ Evidence:
 
 Also clear `upgradedConferenceCall` once the conference is `.ready`.
 
-**Testability:** Yes, for the tone decision. `callTone` is internal and already covered by `CallRulesTests/CallToneTests.swift`. Add an `accepted`/`isAcceptingConference` parameter and a test that `callTone(.ringing, previous: .ringing, accepted: true) == nil`. `PCallSession` itself cannot be built in XCTest (it needs `Account`, `SharedAccountContextProtocol` and installed `CallsCoreHooks`).
+**Testability:** Yes, for the tone decision. `callTone` is internal and already covered by `rust/call-state/tests/rules.rs`. Add an `accepted`/`isAcceptingConference` parameter and a test that `callTone(.ringing, previous: .ringing, accepted: true) == nil`. `PCallSession` itself cannot be built in XCTest (it needs `Account`, `SharedAccountContextProtocol` and installed `CallsCoreHooks`).
 
 
 #### CALL-B2. Push-to-talk on Space keeps the mic open if Space is released outside the call window
@@ -566,7 +566,7 @@ Alternatively, when `networkState` returns to `.connected` with `pushToTalkIsAct
 - "End call and start new one?" → Yes silently does nothing;
 - `endCurrentCall()` never completes.
 
-**Status: FIXED.** `hangUpCurrentCall` now makes the session removable at once when the call is already terminated (`hangUpMakesCallRemovable`, `CallRules/CallRemoval.swift`), and records `hangUpRequested`, so a hang-up that races a busy or disconnected termination no longer leaves the recall screen up (`terminationKeepsCallForRecall`). A recall state the user did not hang up still keeps Redial. Regression tests: `CallRemovalTests.testHangingUpADisconnectedCallMakesItRemovable`, `testRecallScreenStaysOnlyWhenTheUserDidNotHangUp`.
+**Status: FIXED.** `hangUpCurrentCall` now makes the session removable at once when the call is already terminated (`hangUpMakesCallRemovable`, `CallRules/CallRemoval.swift`), and records `hangUpRequested`, so a hang-up that races a busy or disconnected termination no longer leaves the recall screen up (`terminationKeepsCallForRecall`). A recall state the user did not hang up still keeps Redial. Regression tests: `hanging_up_a_disconnected_call_makes_it_removable`, `testRecallScreenStaysOnlyWhenTheUserDidNotHangUp`.
 
 Evidence:
 1. **Reaching the recall state.** An established call fails: engine `.failed` → `drop(.disconnect)` (`PCallSession.swift:881-883`). TelegramCore maps `.disconnect` on `.active` to `.error(.disconnected)` (`CallSessionManager.swift:849-859` maps `.disconnect` on `.active` to `.disconnect(duration)`, then `:901-902` maps it to `.error(.disconnected)`). The remote side's network failing produces the same reason.
@@ -3421,7 +3421,7 @@ Each client admits at most 128 requests and 128 MiB of encoded data plus SVG slo
 
 Direct display requests may capture an immutable `ImageDecodeColorSpace` once on main from the destination window/screen and set `ImageDecodeOptions.displayColorSpace`; intermediate requests retain the sRGB default. The descriptor holds the trusted original CGColorSpace and an RGB ICC profile capped at 1 MiB. Profile bytes participate in request/cache identity and byte accounting. The service validates profiles and caches at most eight/4 MiB for 120 seconds, then performs its final bitmap draw into the requested color space. The host validates the echoed profile bytes against the request and tags pixels using the trusted original object, without parsing a returned profile. Surface and byte-buffer outputs share premultiplied BGRA 8/32-bit little-endian format and row alignment of at least 64 bytes plus the platform IOSurface requirement. A display change requires a new descriptor; its distinct cache key cannot return pixels converted for the old display. Wallpaper and editor paths instead request source-profile preservation. The service converts source RGB pixels into an enumerated named space: sRGB, Display-P3, Adobe RGB, Rec.2020, or extended-linear sRGB when the source does not exactly match a named space. The host constructs that space with CGColorSpace(name:) and rejects returned ICC data. Wide spaces use 16-bit RGBA; the extended-linear fallback uses half-float RGBA to retain negative and above-one components. These high-precision outputs use bounded aligned byte buffers, with working-set, output and cache costs based on their eight bytes per pixel. This mode has its own cache identity and cannot be combined with an explicit display profile. Wallpaper preprocessing requests this mode, keeps float originals intact during eight-bit migration, and uses the image space/depth for dark composition. Float dark variants use TIFF because PNG/JPEG encoding clamps extended values; ordinary variants retain PNG/JPEG encoding.
 
-`ImageDecodeConsumer` is an idempotent lifetime lease. Chat appearance plus actual window visibility acquires a lease; disappearance, occlusion, minimization, closing, hiding the app and controller teardown release it. Multiple chats share the same connection, and reconnect restores the aggregate visibility state. App launch initializes and prewarms the shared client on a background queue.
+`acquireVisibleConsumer()` returns an `ImageDecodeTask`. Cancelling or releasing the task ends the lease once. Chat appearance plus actual window visibility acquires a lease; disappearance, occlusion, minimization, closing, hiding the app and controller teardown release it. Multiple chats share the same connection, and reconnect restores the aggregate visibility state. App launch initializes and prewarms the shared client on a background queue.
 
 | Service state/event | Transition and invariant |
 |---|---|

@@ -159,7 +159,7 @@ public final class NewsHomeFeeds {
     var media: LoomNativeControlFactory {
         return { [weak self] element, changed in
             guard let self else { return nil }
-            let source = element.style.image
+            let source = element.image
             let owner: NewsFeedRows?
             if source.hasPrefix("news-body:") {
                 owner = source.split(separator: ":").last.flatMap { Int($0) }.flatMap { self.rows(forKey: $0) }

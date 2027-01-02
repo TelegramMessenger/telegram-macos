@@ -20,7 +20,7 @@ final class CanvasTableCommandTests: AppKitTestCase {
         v.selectedGlobalRange = (pos, pos)
     }
     private func assertSpans(_ v: DocumentCanvasSession) {
-        XCTAssertEqual(v.documentSizeValue, DocumentTree.documentSize(Document(blocks: v.currentBlocks())))
+        XCTAssertEqual(v.documentSize, DocumentTree.documentSize(Document(blocks: v.currentBlocks())))
     }
     private func tableModel(_ v: DocumentCanvasSession) -> TableBlock? { tables(v).first }
 

@@ -219,6 +219,7 @@ on primary() {
             ui.shake("title")
         } else if feeOn && !isEditing && (feeAmount() <= 0 || feeAmount() > maxFee()) {
             ui.shake("fee")
+            ui.focus("fee")
             if amounts.isFraction(fee) || feeAmount() > maxFee() { ui.info(wholeFeeNote()) }
         } else {
             submitted = ["name": name, "fee": fee]

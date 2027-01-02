@@ -145,7 +145,7 @@ func pickTimezone() {
     }
 }
 on zoneResult(r) {
-    if r != nil && r.utc != nil && any(zones ?? [], z => z.id == r.id && z.title == r.title && z.offset == r.offset) { emit("zonePicked", r.id) }
+    if r != nil && r.utc != nil && any(zones ?? [], z => z.id == r.id) { emit("zonePicked", r.id) }
 }
 on dayOpened(day) {
     if openDay >= 0 { emit("dayChanged", openDay, day) }

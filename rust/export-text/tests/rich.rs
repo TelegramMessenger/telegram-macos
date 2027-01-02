@@ -253,3 +253,38 @@ fn raised_and_lowered_digits_stay_raised_and_lowered_in_rich_text() {
         assert_eq!(&page.bytes[ranges.text.clone()], expected_text.as_bytes());
     }
 }
+
+#[test]
+fn ordered_lists_keep_their_own_numbers() {
+    let list = |is_ordered: bool, items: &[Vec<u8>]| {
+        let mut body = vec![1, 1, 0, 0, 0, b'L', u8::from(is_ordered)];
+        body.extend((items.len() as u32).to_le_bytes());
+        body.extend(items.concat());
+        single_rich_body(&body).unwrap().0
+    };
+    let item = |kind: u8, number: &str, mark: u8, content: Vec<u8>| {
+        [vec![kind], record(number.as_bytes()), vec![mark], content].concat()
+    };
+    let blocks = item(2, "6", 0, paragraph(plain("B"))[1..].to_vec());
+    assert_eq!(
+        list(true, &[item(1, "5", 0, plain("A")), blocks]),
+        "<ol>\n<li value=\"5\">A</li>\n<li value=\"6\"><p>B</p>\n</li>\n</ol>\n"
+    );
+    assert_eq!(
+        list(true, &[item(1, "", 0, plain("A")), item(1, "b", 2, plain("B"))]),
+        "<ol>\n<li>A</li>\n<li>&#9745; B</li>\n</ol>\n"
+    );
+    assert_eq!(list(false, &[item(1, "5", 0, plain("A"))]), "<ul>\n<li>A</li>\n</ul>\n");
+}
+
+#[test]
+fn auto_detected_links_without_a_scheme_get_one() {
+    for (text, target) in [
+        ("example.com/x", "http://example.com/x"),
+        ("example.com:8080/x", "http://example.com:8080/x"),
+        ("https://t.me/a", "https://t.me/a"),
+    ] {
+        let (html, _) = single_rich_body(&paragraph(wrapped(b'L', plain(text)))).unwrap();
+        assert_eq!(html, format!("<p><a href=\"{target}\">{text}</a></p>\n"));
+    }
+}

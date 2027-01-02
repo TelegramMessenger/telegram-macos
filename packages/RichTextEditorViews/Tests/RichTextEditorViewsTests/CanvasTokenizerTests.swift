@@ -35,7 +35,7 @@ final class CanvasTokenizerTests: XCTestCase {
             tableBlock([cell("c", "Ada"), cell("d", "Lovelace")]),
             para("b", "End word here"),
         ])
-        for pos in 0...v.documentSizeValue {
+        for pos in 0...v.documentSize {
             XCTAssertTrue(v.isRenderablePosition(wordFwd(v, pos)), "fwd from \(pos)")
             XCTAssertTrue(v.isRenderablePosition(wordBack(v, pos)), "back from \(pos)")
         }

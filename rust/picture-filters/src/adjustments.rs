@@ -75,7 +75,14 @@ impl<'a> Colors<'a> {
         let mut colors = [[0.0_f32; 3]; LANES];
         if self.places.is_empty() {
             for (color, px) in colors.iter_mut().zip(block.chunks_exact(4)) {
-                *color = self.filter.apply_color(Self::source(px));
+                *color = Self::source(px);
+            }
+            if self.filter.has_tone || self.filter.exposure != 0.0 {
+                self.filter.apply_colors(self.powers, &mut colors);
+            } else {
+                for color in &mut colors {
+                    *color = self.filter.apply_color(*color);
+                }
             }
             return colors;
         }
@@ -596,6 +603,26 @@ impl AdjustmentFilter {
         }
     }
 
+    #[inline(never)]
+    fn apply_uniform_opaque(&self, first: [u8; 4], block: &mut [u8]) {
+        let out = Self::opaque_bytes(self.apply_color(Colors::source(&first)));
+        block.as_chunks_mut::<4>().0.fill([out[0], out[1], out[2], 255]);
+    }
+
+    fn apply_opaque_bytes(&self, colors: &mut Colors, block: &mut [u8]) {
+        if colors.places.is_empty() {
+            let first = [block[0], block[1], block[2], 255];
+            if block.as_chunks::<4>().0[1..].iter().all(|&px| px == first) {
+                self.apply_uniform_opaque(first, block);
+                return;
+            }
+        }
+        let found = colors.block(block);
+        for (color, px) in found.into_iter().zip(block.chunks_exact_mut(4)) {
+            px[..3].copy_from_slice(&Self::opaque_bytes(color));
+        }
+    }
+
     pub fn apply_rgba(&self, pixels: &mut [u8], width: usize, height: usize, row_bytes: usize) -> bool {
         if !valid_rgba_layout(pixels.len(), width, height, row_bytes) {
             return false;
@@ -630,9 +657,9 @@ impl AdjustmentFilter {
                     0.0
                 };
                 let active = &mut row_slice[..width * 4];
-                if !has_vig && colors.places.is_empty() {
+                if !has_vig && colors.places.is_empty() && !self.has_tone && self.exposure == 0.0 {
                     let mut rest = active;
-                    if !self.has_tone && self.exposure == 0.0 && self.warmth == 0.0 {
+                    if self.warmth == 0.0 {
                         let (blocks, after) = rest.as_chunks_mut::<{ LANES * 4 }>();
                         for block in blocks {
                             if !self.grade_block(block) {
@@ -666,10 +693,7 @@ impl AdjustmentFilter {
                         let found = colors.block(block);
                         self.vignette_block(&found, &u_sq_ref[start..start + LANES], v_sq, block);
                     } else {
-                        let found = colors.block(block);
-                        for (color, px) in found.into_iter().zip(block.chunks_exact_mut(4)) {
-                            px[..3].copy_from_slice(&Self::opaque_bytes(color));
-                        }
+                        self.apply_opaque_bytes(&mut colors, block);
                     }
                     start += LANES;
                 }
@@ -691,5 +715,93 @@ impl AdjustmentFilter {
             });
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn single_heavy_fast_path_matches_pixel_by_pixel_on_edge_cases() {
+        let mut seed = 0x517c_c1b7_2722_0a95_u64;
+        let mut next_u8 = || -> u8 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 24) as u8
+        };
+        let layouts = [
+            (1, 1, 4, Rect::new(0.0, 0.0, 1.0, 1.0)),
+            (7, 1, 32, Rect::new(0.0, 0.0, 7.0, 1.0)),
+            (8, 2, 36, Rect::new(-3.0, 2.0, 8.0, 2.0)),
+            (37, 10, 37 * 4 + 12, Rect::new(4.5, -1.5, 37.0, 10.0)),
+        ];
+        let edits: [PictureAdjustments; 10] = [
+            PictureAdjustments { shadows: 0.75, ..Default::default() },
+            PictureAdjustments { shadows: -0.9, ..Default::default() },
+            PictureAdjustments { highlights: 0.8, ..Default::default() },
+            PictureAdjustments { highlights: -0.7, ..Default::default() },
+            PictureAdjustments { exposure: 0.55, ..Default::default() },
+            PictureAdjustments { exposure: -0.85, ..Default::default() },
+            PictureAdjustments { shadows: 0.6, vignette: 0.75, contrast: 0.3, saturation: 0.4, ..Default::default() },
+            PictureAdjustments { exposure: 0.45, vignette: -0.65, fade: 0.5, ..Default::default() },
+            PictureAdjustments { warmth: 0.7, ..Default::default() },
+            PictureAdjustments { shadows: 0.5, exposure: 0.4, ..Default::default() },
+        ];
+        for (width, height, row_bytes, extent) in layouts {
+            let mut src = vec![0xaa_u8; height * row_bytes];
+            for row in 0..height {
+                for col in 0..width {
+                    let i = row * row_bytes + col * 4;
+                    let pixel = if width == 37 {
+                        match (row, col) {
+                            (0, 0..8) => [0, 0, 0, 255],
+                            (0, 8..16) => [255, 255, 255, 255],
+                            (0, 16..24) => [128, 128, 128, 255],
+                            (0, 24) => [0, 0, 0, 255],
+                            (0, 25) => [1, 0, 0, 255],
+                            (0, 26) => [255, 255, 255, 255],
+                            (0, 27) => [0, 1, 0, 255],
+                            (0, 28) => [0, 0, 1, 255],
+                            (2, 1) => [next_u8(), next_u8(), next_u8(), 0],
+                            (2, 5) => [next_u8(), next_u8(), next_u8(), 127],
+                            (2, 8..16) => [0, 0, 0, 255],
+                            (2, 16..24) => [255, 255, 255, 255],
+                            _ => [next_u8(), next_u8(), next_u8(), 255],
+                        }
+                    } else if width == 8 && row == 0 {
+                        [128, 128, 128, 255]
+                    } else if width == 8 && row == 1 && col == 0 {
+                        [0, 0, 0, 255]
+                    } else if width == 8 && row == 1 && col == 1 {
+                        [1, 0, 0, 255]
+                    } else if width == 8 && row == 1 && col == 2 {
+                        [255, 255, 255, 255]
+                    } else {
+                        [next_u8(), next_u8(), next_u8(), 255]
+                    };
+                    src[i..i + 4].copy_from_slice(&pixel);
+                }
+            }
+            for values in edits {
+                let filter = AdjustmentFilter::new(extent, values).unwrap();
+                let mut got = src.clone();
+                assert!(filter.apply_rgba(&mut got, width, height, row_bytes));
+                let mut want = src.clone();
+                let max_y = filter.origin_y + height as f64;
+                for row in 0..height {
+                    let y = (max_y - row as f64) - 0.5;
+                    for col in 0..width {
+                        let x = (filter.origin_x + col as f64) + 0.5;
+                        let i = row * row_bytes + col * 4;
+                        let px = &mut want[i..i + 4];
+                        let out = filter.apply(rgba_to_ink(px[0], px[1], px[2], px[3]), x, y);
+                        px.copy_from_slice(&ink_to_rgba(out));
+                    }
+                }
+                assert_eq!(got, want, "mismatch for {width}x{height} rb={row_bytes} values={values:?}");
+            }
+        }
     }
 }

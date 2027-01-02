@@ -94,7 +94,7 @@ public final class PickerMediaSession: LoomBoundLibrary, LoomAppDataHost {
         if let releaseDelay { screen.state["releaseDelay"] = .double(releaseDelay) }
         screen.media = { [weak self] element, _ in
             guard let self else { return nil }
-            return gifFiles.media(element.style.image).map { AnimationPlayback(context: self.context, file: $0) }
+            return gifFiles.media(element.image).map { AnimationPlayback(context: self.context, file: $0) }
         }
     }
 
@@ -177,11 +177,11 @@ private final class AnimationPlayback: EntertainmentHostedPageControl, LoomNativ
         gif.setPlayable(playable)
     }
 
-    override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+    override func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         let size = slot.frame.size
         guard size.width > 0, size.height > 0, size != self.size else { return }
         self.size = size
-        gif.updateSlot(slot, size: size, scale: surface.view.backingScaleFactor, space: deviceColorSpace, theme: theme)
+        gif.update(slot, size: size, scale: surface.view.backingScaleFactor, space: deviceColorSpace, theme: theme)
         (gif.content.cornerRadius, gif.content.masksToBounds) = (0, false)
         layout()
     }

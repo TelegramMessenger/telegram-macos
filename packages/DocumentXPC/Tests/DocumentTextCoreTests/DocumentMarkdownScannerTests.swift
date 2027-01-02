@@ -6,73 +6,8 @@ import XCTest
 final class DocumentMarkdownScannerTests: XCTestCase {
     func testLockdownAnswerOverTheByteLimitIsNotCopied() {
         let text = Array("[a](".utf8)
-        XCTAssertNil(DocumentLockdownMarkdown.bytes(telegram_document_text_inline(17, text, text.count), maximum: text.count - 1))
-        XCTAssertEqual(DocumentLockdownMarkdown.bytes(telegram_document_text_inline(17, text, text.count), maximum: text.count)?.count, text.count)
-    }
-
-    func testEveryResultIsTheSameAsBefore() throws {
-        let patterns = [Former.imageRegex, Former.linkRegex]
-        var random = SeededGenerator(state: 2994)
-        var positive: [String: Int] = [:]
-        func compare<T: Equatable>(_ name: String, _ text: String, _ new: T, _ old: T, isPositive: Bool) {
-            XCTAssertEqual(new, old, "\(name) \(text.debugDescription)")
-            positive[name, default: 0] += isPositive ? 1 : 0
-        }
-        func compareAll(_ text: String) {
-            let hasFormula = Former.hasFormula(text)
-            var result: UInt8 = 0
-            XCTAssertEqual(telegram_document_text_inline_check(2, text, text.utf8.count, &result, 1), TELEGRAM_RUST_DONE)
-            compare("formula", text, result == 1, hasFormula, isPositive: hasFormula)
-            guard let raw = telegram_document_text_inline(17, text, text.utf8.count).bytes else { return XCTFail(text.debugDescription) }
-            let masked = String(decoding: raw, as: UTF8.self)
-            for pattern in patterns {
-                let links = Former.ranges(pattern, text)
-                compare("links", text, Former.ranges(pattern, masked), links, isPositive: !links.isEmpty)
-            }
-        }
-        var shared = [" ", "\t", "\n", "\r", "\r\n", "a", "1", "x^2", "\\", "`", "é", "\u{301}", "\u{FE0F}", "\u{A0}", "\u{2028}", "\u{2029}", "\u{85}", "👨‍👩‍👧", "🙂", "٣", "ß", "\u{0}"]
-        #if canImport(Darwin)
-        shared.append("\u{200D}")
-        #endif
-        let marks = [
-            ["<", "</", "<a", "</a>", "<br/>", "<a-", ">", ">", ":", "-", "_", "\u{E33}", "\u{600}", "\u{AD}", "‿"],
-            ["\\(", "\\)", "\\(", "\\)", "$", "$", "$", "_", "{", "``"],
-            ["$$", "$$\n", "\\[", "\\[\n", "\\]", "\\]\n", "\n", "\n"],
-            ["|", "---|", "|---", ":---", "----:|", "--", ":", " "],
-            ["[a](", "![b](", "](", "(", ")", ")", "\\>", "\\)", "\\(", "<", ">", "\"", " \"t\"", "http://a.b", "```"],
-        ]
-        for index in 0 ..< 30_000 {
-            let parts = marks[index % marks.count] + (0 ..< Int.random(in: 0 ... 4, using: &random)).compactMap { _ in shared.randomElement(using: &random) }
-            compareAll((0 ..< Int.random(in: 1 ... (index % 50 < 5 ? 200 : 12), using: &random)).compactMap { _ in parts.randomElement(using: &random) }.joined())
-        }
-        let documents = ["# Title\n\nText with $x^2$, \\(y\\) and <b>bold</b>.\n\n| a | b |\n|---|:-:|\n| 1 | 2 |\n\n$$\n\\sum x\n$$\n\n\\[\n  a = b\n\\]\n\n```\n$$\n```\n[A](https://a.org/(b) \"c\") ![](http://d.org)\n"]
-        for document in documents.flatMap({ [$0, $0.replacingOccurrences(of: "\n", with: "\r\n"), $0.replacingOccurrences(of: "\n", with: "\r")] }) {
-            var scalars = Array(document.unicodeScalars)
-            for _ in 0 ..< 200 {
-                compareAll(String(String.UnicodeScalarView(scalars)))
-                scalars.swapAt(Int.random(in: scalars.indices, using: &random), Int.random(in: scalars.indices, using: &random))
-            }
-        }
-        for length in 250 ... 260 {
-            compareAll("\\(\\(🙂\\(" + String(repeating: "x", count: length) + "\\) $" + String(repeating: "y", count: length) + "$")
-        }
-        for (name, least) in ["formula": 1000, "links": 1000] {
-            XCTAssertGreaterThan(positive[name] ?? 0, least, name)
-        }
-    }
-
-    func testWorkGrowsInStepWithTheText() {
-        for part in ["\\(", "$_", "$a ", "\\(a", "$$", "\\\\(", "\\)\\("] {
-            let counts = [500, 1000, 2000].map { count -> Int in
-                let input = Counted(Array(String(repeating: part, count: count).utf16))
-                let text = String(decoding: input, as: UTF16.self)
-                var result: UInt8 = 0
-                XCTAssertEqual(telegram_document_text_inline_check(2, text, text.utf8.count, &result, 1), TELEGRAM_RUST_DONE)
-                return input.reads.count
-            }
-            XCTAssertLessThan(counts[2], 2000 * part.utf16.count * 12 + 60_000, part.debugDescription)
-            XCTAssertLessThan(Double(counts[2] - counts[1]), 2.2 * Double(counts[1] - counts[0]) + 600, part.debugDescription)
-        }
+        XCTAssertNil(DocumentLockdownMarkdown.bytes(telegram_document_text_inline(0, text, text.count), maximum: 8))
+        XCTAssertEqual(DocumentLockdownMarkdown.bytes(telegram_document_text_inline(0, text, text.count), maximum: 9)?.count, 9)
     }
 
     func testSlowHTMLTakesAboutAsLongAsOrdinary() {
@@ -109,48 +44,4 @@ final class DocumentMarkdownScannerTests: XCTestCase {
         XCTAssertEqual(prepared.formulasByPlaceholder.count, 3)
         XCTAssertTrue(prepared.text.contains("$ignored$"))
     }
-}
-
-private struct SeededGenerator: RandomNumberGenerator {
-    var state: UInt64
-    mutating func next() -> UInt64 {
-        state &+= 0x9E37_79B9_7F4A_7C15
-        var value = (state ^ (state >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
-        return value ^ (value >> 31)
-    }
-}
-
-private struct Counted<Element>: RandomAccessCollection {
-    final class Reads { var count = 0 }
-    let elements: [Element]
-    let reads = Reads()
-    init(_ elements: [Element]) { self.elements = elements }
-    var startIndex: Int { 0 }
-    var endIndex: Int { elements.count }
-    subscript(index: Int) -> Element {
-        reads.count += 1
-        return elements[index]
-    }
-}
-
-private enum Former {
-    private static let target: String = {
-        let plain = #"(?>[^()\\\s>]+)|\\\S"#
-        let nested = #"\((?:\#(plain)|\((?:\#(plain)){0,99}\)){0,99}\)"#
-        return #"\(\s*<?((?:\#(plain)|\#(nested)){1,99}|[^)\s>]+)>?(?:\s+"[^"]*")?\s*\)"#
-    }()
-    private static let code = #"|((?<![^\n])[ \t]*```(?:[\s\S]*?```|[\s\S]*)|```[\s\S]*?```|`[^`\n]+`)"#
-    static let imageRegex = try! NSRegularExpression(pattern: #"!\[([^\[\]]*)\]"# + target + code, options: [.caseInsensitive])
-    static let linkRegex = try! NSRegularExpression(pattern: #"(?<!!)\[([^\[\]]+)\]"# + target + code, options: [.caseInsensitive])
-    static let parenthesis = try! NSRegularExpression(pattern: #"(?<!\\)\\\(.+?\\\)"#)
-    static let dollar = try! NSRegularExpression(pattern: #"(?<![\\$])\$(?=\S)[^$]*?(?:\\[A-Za-z]+|[\^_{}])[^$]*?(?<=\S)\$(?!\$)"#)
-
-    static func all(_ text: String) -> NSRange { NSRange(location: 0, length: text.utf16.count) }
-
-    static func ranges(_ pattern: NSRegularExpression, _ text: String) -> [NSRange] {
-        pattern.matches(in: text, range: all(text)).flatMap { match in (0 ..< match.numberOfRanges).map(match.range(at:)) }
-    }
-
-    static func hasFormula(_ text: String) -> Bool { !ranges(parenthesis, text).isEmpty || !ranges(dollar, text).isEmpty }
 }

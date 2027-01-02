@@ -323,6 +323,19 @@ test "a skin can be renamed to its own name in other letters, but not to another
     expectCall("app.manageSkin", args: ["rename", "paper", "PAPER"])
 }
 
+test "reset asks again when only the wallpaper changes during confirmation" {
+    scenario("single")
+    set(data: [...data, "background": ["kind": "plain"]])
+    handle("rightButton")
+    handle("moreMenu", args: ["reset"])
+    set(data: [...data, "background": ["kind": "color", "color": 4090761, "palette": 0]])
+    handle("resetConfirmed")
+    expectCall("themes.reset", count: 0)
+    expectCall("ui.confirm", count: 2)
+    handle("resetConfirmed")
+    expectCall("themes.reset", count: 1)
+}
+
 test "reset asks again for a replacement theme" {
     scenario("single")
     handle("moreMenu", args: ["reset"])

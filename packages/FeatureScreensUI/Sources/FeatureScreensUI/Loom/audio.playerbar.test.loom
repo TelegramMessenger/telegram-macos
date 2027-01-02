@@ -404,6 +404,37 @@ test "playback updates do not move the thumb while it is dragged" {
     expect(progress == 0.22)
 }
 
+test "a drag cannot seek the song that starts under the pointer" {
+    set(compact: false, facts: ["track": ["trackId": "a", "title": "First"], "timeline": ["phase": "playing", "length": 60, "fraction": 0.98]])
+    handle("change", args: ["facts"])
+    set(scrubbing: true, progress: 0.8)
+    set(facts: ["track": ["trackId": "b", "title": "Next"], "timeline": ["phase": "playing", "length": 90, "fraction": 0.01]])
+    handle("change", args: ["facts"])
+    expect(progress == 0.01 && element("progress").disabled)
+    set(facts: ["track": ["trackId": "a", "title": "First"], "timeline": ["phase": "playing", "length": 60, "fraction": 0.02]])
+    handle("change", args: ["facts"])
+    expect(progress == 0.02 && element("progress").disabled)
+    expectCall("audioPlayer.seek", count: 0)
+    handle("scrub", args: ["end", nil])
+    expect(!element("progress").disabled && !scrubbing)
+    focus("progress")
+    key("right")
+    expectCall("audioPlayer.seek", count: 1)
+}
+
+test "removing the compact slider ends its drag without waiting for a release" {
+    set(compact: true, player: ["track": ["trackId": "song"], "timeline": ["progress": 0.6]])
+    handle("playerUpdated")
+    set(scrubbing: true)
+    handle("playerChanged")
+    set(player: ["track": ["trackId": "voice", "voice": true], "timeline": ["progress": 0.1]])
+    handle("playerUpdated")
+    expect(!scrubbing && !element("progress").exists)
+    set(player: ["track": ["trackId": "song"], "timeline": ["progress": 0.7]])
+    handle("playerUpdated")
+    expect(progress == 0.7 && !element("progress").disabled)
+}
+
 test "an interrupted turn of the play glyph starts from the mirrored frame" {
     expect(glyphMotion([:], ["canPause": true], true, 100) == ["paused": false, "since": nil])
     expect(glyphMotion([:], [:], true, 100) == [:])

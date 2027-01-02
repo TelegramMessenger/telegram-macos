@@ -33,9 +33,7 @@ private extension LoomMediaImages {
         guard let photo = invoice.photo else { return (state, images) }
         let dimensions = photo.dimensions?.size ?? CGSize(width: 200, height: 200)
         let key = "checkoutInvoice"
-        images.update([key: .init(media: invoice, dimensions: dimensions, signal: { [account = context.account] scale in
-            starsWebPhoto(account: account, photo: photo, scale: scale)
-        })])
+        images.update([key: starsWebPhotoItem(account: context.account, photo: photo, media: invoice, dimensions: dimensions)])
         state["photo"] = ["image": .string(LoomMediaImages.name(key)), "width": .double(dimensions.width), "height": .double(dimensions.height)]
         return (state, images)
     }
@@ -193,7 +191,8 @@ public final class PaymentSheet: LoomBoundLibrary, LoomPageBackend {
                 call.send("offerSave", [.int(version), .bool(form.canSaveCredentials), .bool(form.passwordMissing)])
             })
         }
-        guard let (key, fields, provider) = parseRequestedPaymentMethod(paymentForm: form) else {
+        guard let native = form.nativeProvider,
+              let (key, fields, provider) = requestedPaymentMethod(provider: native.name, params: native.params) else {
             if let url = form.url { openWeb(url) }
             return
         }
@@ -212,8 +211,8 @@ public final class PaymentSheet: LoomBoundLibrary, LoomPageBackend {
                 if let index, rows.indices.contains(index), index >= saved.count { openWeb(form.additionalPaymentMethods[index - saved.count].url) }
             case "addNew":
                 let state: [String: Value] = [
-                    "hasHolder": .bool(fields.contains(.cardholderName)), "hasCountry": .bool(fields.contains(.country)),
-                    "hasZip": .bool(fields.contains(.zipCode)), "passwordMissing": .bool(form.passwordMissing)
+                    "hasHolder": .bool(fields.cardholderName), "hasCountry": .bool(fields.country),
+                    "hasZip": .bool(fields.zipCode), "passwordMissing": .bool(form.passwordMissing)
                 ]
                 guard let modal = LoomScreens.controller("payments.card", context: context, state: state, onResult: { [weak self] result in
                     guard case let .record(fields) = result, let title = fields["title"]?.asString, let data = fields["data"]?.asString else { return }

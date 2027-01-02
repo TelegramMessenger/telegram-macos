@@ -314,6 +314,7 @@ final class ChatHistoryMediaModeTests: ChatHistoryHooksTestCase {
                 let rows = prepareRows([photoEntry(1, peer: peer, author: author, namespace: ns, timestamp: ts, flags: flags, renderType: render, attributes: attrs), .groupedPhotos([2, 3].map { photoEntry($0, peer: peer, author: author, namespace: ns, timestamp: ts, flags: flags, renderType: render, group: g, attributes: attrs) }, groupInfo: g)], interaction: interaction).compactMap { $0 as? ChatCompactMediaItem }
                 XCTAssertEqual(rows.map { $0.visualCells.count }.sorted(), [1, 2])
                 for row in rows {
+                    XCTAssertEqual(row.allowsMarginSelection, mode == .history && render == .bubble)
                     XCTAssertTrue(row.visualCells.allSatisfy { $0.parameters.automaticDownloadFunc($0.message) })
                     if !attrs.isEmpty, render == .bubble || row.visualCells.count == 1 {
                         XCTAssertEqual(row.reactionsLayout?.reactions.map(\.value.value), [reaction])
@@ -418,7 +419,7 @@ class MediaModeTestContext: AccountContextProtocol, SharedAccountContextProtocol
     weak var navigation: LoomNavigationHost?
     lazy var bindings = AccountContextBindings(rootNavigation: { [unowned self] in navigation! })
     var isFrozen: Bool { false }; var cloudThemeList: Signal<[TelegramTheme], NoError> { .single([]) }
-    lazy var peerChannelMemberCategoriesContextsManager = PeerChannelMemberCategoriesContextsManager(engine, account: account)
+    lazy var peerChannelMemberCategoriesContextsManager = PeerChannelMemberCategoriesContextsManager(engine)
     var premiumLimits: PremiumLimitConfig { PremiumLimitConfig(appConfiguration: appConfiguration) }
     var premiumOrder: PremiumPromoOrder { fatalError() }
     lazy var diceCache = DiceCache(engine: engine)

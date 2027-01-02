@@ -447,7 +447,7 @@ enum ChatLoomDrawnWebpageMedia {
     }
 }
 
-final class ChatLoomDrawnWebpageLiveLayer: LoomSlotArtwork {
+final class ChatLoomDrawnWebpageLiveLayer: LoomHostedArtwork {
     private static let live = NSHashTable<ChatLoomDrawnWebpageLiveLayer>.weakObjects()
 
     static func pointerMoved() {
@@ -510,7 +510,7 @@ final class ChatLoomDrawnWebpageLiveLayer: LoomSlotArtwork {
         updatePlayer()
     }
 
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrange(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         if let item = ChatLoomDrawnWebpage.trackedItem(token), let layout = item.webpageLayout, layout !== shown {
             _ = apply(layout)
         }

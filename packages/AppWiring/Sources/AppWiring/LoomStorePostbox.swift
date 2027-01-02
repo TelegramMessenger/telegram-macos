@@ -78,11 +78,6 @@ public func installLoomStoreHooks() {
         }
         let store = context.loomStore
         store.prepare(namespace)
-        return controller.hostObject("loom.store.\(namespace.kind.rawValue)") { LoomStoreLibraryHolder(LoomStoreLibrary.make(store.session(namespace))) }.libraries
+        return controller.hostObject("loom.store.\(namespace.kind.rawValue)") { LoomStoreLibrary.make(store.session(namespace)) }
     }
-}
-
-private final class LoomStoreLibraryHolder<Libraries> {
-    let libraries: Libraries
-    init(_ libraries: Libraries) { self.libraries = libraries }
 }

@@ -47,13 +47,13 @@ final class ChatInputChipsGrowthTests: XCTestCase {
         let env = composerEnvironment(), host = try ChatInputDocumentHost.inScene(env, size: content.bounds.size, frame: NSRect(x: 0, y: 500, width: 600, height: 100)); content.addSubview(host.view)
         window.orderFrontRegardless()
         let chips = [ChatCustomInputChip(id: "model", title: "GPT 6.2 Sol"), ChatCustomInputChip(id: "effort", title: "Medium")]
-        let part = try XCTUnwrap(ChatInputPartScreen.chips(environment: env, size: NSMakeSize(200, ChatInputChipsView.height), items: { chips }))
+        let part = ChatInputPartScreen.chips(items: { chips })
         part.attach(to: host, role: "chips")
         return Rig(window: window, host: host, part: part)
     }
 
     private func place(_ rig: Rig, textHeight: CGFloat, width: CGFloat = 600, hasChips: Bool = true, resize: Bool = true, motion: Value = .null) {
-        let contentHeight = textHeight + (hasChips ? ChatInputChipsView.height : 0)
+        let contentHeight = textHeight + (hasChips ? 38 : 0)
         if resize { rig.host.composerFrame = NSRect(x: 0, y: 588 - contentHeight, width: width, height: contentHeight + 12) }
         rig.host.planningRuntime.handle("compose", [["w": loomD(width), "h": loomD(rig.host.composerBounds.height), "attach": 40, "chips": .bool(hasChips), "kind": "normal", "draft": 0, "minimum": 0, "maximum": 500, "measured": loomD(textHeight), "accessoryH": 0], motion, .null])
         rig.host.place(motion: motion)

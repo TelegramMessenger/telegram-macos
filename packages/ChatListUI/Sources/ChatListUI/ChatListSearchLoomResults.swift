@@ -32,7 +32,7 @@ struct ChatListSearchPayload {
     var messagesByKey: [String: ChatListSearchMessageRef] = [:]
     var adsById: [String: AdPeer] = [:]
     var topicsByKey: [String: EngineChatList.Item] = [:]
-    var topPeers: (selfPeer: EngineRawPeer, peers: [EngineRawPeer], unread: [EnginePeer.Id: UnreadSearchBadge], online: [EnginePeer.Id: Bool])? = nil
+    var topPeers: (selfPeer: EngineRawPeer, peers: [EngineRawPeer])?
     var storyState: StoryListContext.State? = nil
     var cachedHashtag: CachedSearchMessages? = nil
     var postState: TelegramGlobalPostSearchState? = nil
@@ -47,7 +47,6 @@ struct ChatListSearchEvaluated {
     let showingPrevious: Bool
     let placements: [String: ChatListSearchLoomResults.Placement]
     let adPlacements: [String: Data]
-    let selectable: [String]
 }
 
 enum ChatListSearchRaw {
@@ -219,7 +218,6 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         let key: String
         let token: Int
         let kind: String
-        let selectable: Bool
         let peerId: Int64?
         let adId: String?
     }
@@ -259,7 +257,6 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     private var currentPayload: ChatListSearchPayload?
     private var placements: [String: Placement] = [:]
     private var adPlacements: [String: Data] = [:]
-    private var selectable: [String] = []
     private(set) var lastSelected = ""
     private var highlighted: String { screen?.slotValue("highlighted")?.asString ?? "" }
     private var impressions: [String: Data] = [:]
@@ -447,7 +444,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
 
     func evaluateOnPrepareQueue(_ payload: ChatListSearchPayload) -> ChatListSearchEvaluated {
         guard let state = worker.with({ $0 }) else {
-            return ChatListSearchEvaluated(payload: payload, records: [], showingPrevious: false, placements: [:], adPlacements: [:], selectable: [])
+            return ChatListSearchEvaluated(payload: payload, records: [], showingPrevious: false, placements: [:], adPlacements: [:])
         }
         state.lastShowingPrevious = false
         state.lastBuilt = []
@@ -468,7 +465,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     private static func extractEvaluated(from state: WorkerState, payload: ChatListSearchPayload) -> ChatListSearchEvaluated {
         if state.lastShowingPrevious {
             state.lastBuilt = []
-            return ChatListSearchEvaluated(payload: payload, records: [], showingPrevious: true, placements: [:], adPlacements: [:], selectable: [])
+            return ChatListSearchEvaluated(payload: payload, records: [], showingPrevious: true, placements: [:], adPlacements: [:])
         }
         var built: [Value] = []
         swap(&built, &state.lastBuilt)
@@ -480,8 +477,6 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         var nextPrev = [String: (record: LoomRecord, stamped: Value, token: Int)](minimumCapacity: count)
         var next = [String: Placement](minimumCapacity: count)
         var nextAds: [String: Data] = [:]
-        var nextSelectable: [String] = []
-        nextSelectable.reserveCapacity(count)
         let hasAds = !payload.adsById.isEmpty
         var cachedShape: LoomShape?
         var idIdx: Int?
@@ -530,15 +525,13 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
             }
             stamped.append(outValue)
             nextPrev[key] = (record: outRecord, stamped: outValue, token: token)
-            let isSelectable = kind == "peer" || kind == "message" || kind == "topic" || kind == "popular" || kind == "stories"
-            next[key] = Placement(key: key, token: token, kind: kind, selectable: isSelectable, peerId: peerId, adId: adId)
+            next[key] = Placement(key: key, token: token, kind: kind, peerId: peerId, adId: adId)
             if let adId, !adId.isEmpty, let ad = payload.adsById[adId] {
                 nextAds[key] = ad.opaqueId
             }
-            if isSelectable { nextSelectable.append(key) }
         }
         state.prevRows = nextPrev
-        return ChatListSearchEvaluated(payload: payload, records: stamped, showingPrevious: false, placements: next, adPlacements: nextAds, selectable: nextSelectable)
+        return ChatListSearchEvaluated(payload: payload, records: stamped, showingPrevious: false, placements: next, adPlacements: nextAds)
     }
 
     func showRowMenu(_ menu: ChatListRowMenu, event: PlatformInputEvent) {
@@ -583,7 +576,6 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
             currentPayload = nil
             placements.removeAll()
             avatars.replacePeers([EngineRawPeer]())
-            selectable.removeAll()
             clearSelection()
             screen?.platformView?.publish("results", .list([]))
         }
@@ -648,7 +640,6 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
         let adsChanged = evaluated.adPlacements != adPlacements || !evaluated.adPlacements.isEmpty
         placements = evaluated.placements
         adPlacements = evaluated.adPlacements
-        selectable = evaluated.selectable
         impressions = impressions.filter { adPlacements[$0.key] == $0.value }
         if placements[highlighted] == nil { clearHighlight() }
         if placements[lastSelected] == nil || (!keepSelection && location == nil) { clearSelection() }
@@ -660,7 +651,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
                 clearSelection()
             }
         }
-        _ = shownPage.swap(placements.contains { $0.value.kind != "loading" } ? evaluated.payload.page : nil)
+        _ = shownPage.swap(placements.isEmpty || isAllLoading ? nil : evaluated.payload.page)
         frames.retain { placements[$0] != nil }
         _ = screen?.handle("setResults", [.list(evaluated.records.map(withFrames)), .bool(context?.isLite(.emoji) == true)])
         if resetScroll { self.scrollToTop() }
@@ -675,11 +666,7 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
     }
 
     var isAllLoading: Bool {
-        let records = screen?.slotValue("results")?.asList ?? []
-        return !records.isEmpty && records.allSatisfy { item in
-            if case let .record(fields) = item { return fields["id"]?.asString == "loading" }
-            return false
-        }
+        placements.count == 1 && placements["loading"] != nil
     }
 
     private func updateApprovalCountdown() {
@@ -785,25 +772,15 @@ final class ChatListSearchLoomResults: LoomScreenLibrary {
 
     func moveHighlight(_ name: String) {
         guard !showingPreviousResults, let screen else { return }
-        _ = screen.handle("moveResult", [.string(name), .list(selectable.map(Value.string))])
+        _ = screen.handle("moveResult", [.string(name)])
         if !highlighted.isEmpty { screen.platformView?.revealWhenReady(id: highlighted, flash: false) }
     }
 
     func keyboardSelection(direction: Int? = nil, wraps: Bool = false, first: Bool = true) -> Placement? {
-        guard !showingPreviousResults else { return nil }
-        if let direction {
-            if direction < 0 && lastSelected.isEmpty {
-                return wraps ? nil : selectable.last.flatMap { placements[$0] }
-            }
-            guard let index = selectable.firstIndex(of: lastSelected) else {
-                return direction > 0 ? selectable.first.flatMap { placements[$0] } : nil
-            }
-            let next = index + direction
-            if selectable.indices.contains(next) { return placements[selectable[next]] }
-            return wraps && direction > 0 ? selectable.first.flatMap { placements[$0] } : nil
-        }
-        if let placement = placements[highlighted] { return placement }
-        return first ? selectable.first.flatMap { placements[$0] } : nil
+        guard !showingPreviousResults, let screen,
+              screen.handle("chooseResult", [direction.map(Value.int) ?? .null, .bool(wraps), .bool(first)]),
+              let key = screen.slotValue("keyboardTarget")?.asString, !key.isEmpty else { return nil }
+        return placements[key]
     }
 
     private func messageContent(key: String, token: Int) -> Value {

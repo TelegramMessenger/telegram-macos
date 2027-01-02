@@ -20,7 +20,7 @@ public struct InstantPageTableLayout {
     public let height: CGFloat
     public let borderWidth: CGFloat
     public let cells: [InstantPageTableCellLayout]
-    public let anchors: [String: (CGFloat, Bool)]
+    public let anchors: [String: CGFloat]
 
     static let empty = InstantPageTableLayout(totalWidth: 0.0, height: 0.0, borderWidth: 0.0, cells: [], anchors: [:])
 }
@@ -38,7 +38,7 @@ extension TableHorizontalAlignment {
 public let instantPageTableCellInsets = PlatformEdgeInsets(top: 14.0, left: 12.0, bottom: 14.0, right: 12.0)
 let instantPageTableBorderWidth: CGFloat = 1.0
 
-public func layoutInstantPageTable(rtl: Bool, rows unclampedRows: [InstantPageTableRow], styleStack: InstantPageTextStyleStack, bordered: Bool, striped: Bool, boundingWidth: CGFloat, media: [EngineMedia.Id: EngineMedia], webpage: TelegramMediaWebpage) -> InstantPageTableLayout {
+public func layoutInstantPageTable(rtl: Bool, rows unclampedRows: [InstantPageTableRow], styleStack: InstantPageTextStyleStack, bordered: Bool, striped: Bool, boundingWidth: CGFloat, media: [EngineMedia.Id: EngineMedia]) -> InstantPageTableLayout {
     guard !unclampedRows.isEmpty, let placed = InstantPagePlacedTable(unclampedRows) else { return .empty }
 
     let insets = instantPageTableCellInsets
@@ -109,7 +109,7 @@ public func layoutInstantPageTable(rtl: Bool, rows unclampedRows: [InstantPageTa
         if let text = cell.text {
             let width = placed.spanWidth(input, widthsStart: widthsStart, columns: placed.cells[index].columns) - totalCellPadding
             let spans = instantPageText(text, styleStack: styleStack, boundingWidth: width)
-            let result = layoutTextItemWithString(spans, boundingWidth: width, alignment: cell.alignment.textAlignment, offset: .zero, media: media, webpage: webpage)
+            let result = layoutTextItemWithString(spans, boundingWidth: width, alignment: cell.alignment.textAlignment, offset: .zero, media: media)
             item = result.0
             images = result.1
         }
@@ -146,7 +146,7 @@ public func layoutInstantPageTable(rtl: Bool, rows unclampedRows: [InstantPageTa
 
     var finalizedCells: [InstantPageTableCellLayout] = []
     finalizedCells.reserveCapacity(flatCells.count)
-    var anchors: [String: (CGFloat, Bool)] = [:]
+    var anchors: [String: CGFloat] = [:]
     let lastRow = unclampedRows.count - 1
     for base in stride(from: 1, to: layout.count, by: fieldsPerCell) {
         let i = Int(layout[base])
@@ -156,8 +156,8 @@ public func layoutInstantPageTable(rtl: Bool, rows unclampedRows: [InstantPageTa
         let cell = flatCells[i]
         let p = placed.cells[i]
         if let item = measuredItems[i] {
-            for (anchor, (lineIndex, empty)) in item.anchors where anchors[anchor] == nil {
-                anchors[anchor] = (frame.minY + textY + item.lines[lineIndex].frame.minY, empty)
+            for (anchor, (lineIndex, _)) in item.anchors where anchors[anchor] == nil {
+                anchors[anchor] = frame.minY + textY + item.lines[lineIndex].frame.minY
             }
         }
         var sides: InstantPageTableSides = []

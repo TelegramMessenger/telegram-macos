@@ -40,12 +40,8 @@ enum PeerMediaMyStories {
         return LoomMenuHost.menu(items, betterInside: true)
     }
 
-    final class Marker {
-        var isMyStories = false
-    }
-
-    static func isCurrentPage(screenId: String?, screenAccount: AnyObject?, account: AnyObject, marker: @autoclosure () -> Marker) -> Bool {
-        screenId == self.screenId && screenAccount === account && marker().isMyStories
+    static func isCurrentPage(screenId: String?, screenAccount: AnyObject?, account: AnyObject, myStoriesOnly: @autoclosure () -> Bool) -> Bool {
+        screenId == self.screenId && screenAccount === account && myStoriesOnly()
     }
 
     enum Destination<Page> {
@@ -73,19 +69,5 @@ func peerMediaSelectionSurface(inProfile: Bool, rowTheme: PeerInfoRowTheme?) -> 
 func peerMediaProfileReadiness(peerView: Signal<Bool, NoError>, pageData: Signal<Bool, NoError>, tabsLoaded: Signal<Bool, NoError>) -> Signal<Bool, NoError> {
     combineLatest(queue: .mainQueue(), peerView |> take(1), pageData |> map { _ in true }, tabsLoaded) |> map { peerViewReady, dataReady, loaded in
         peerViewReady && dataReady && loaded
-    }
-}
-
-func peerMediaGiftIconFile(_ gift: ProfileGiftsContext.State.StarGift) -> TelegramMediaFile? {
-    switch gift.gift {
-    case let .generic(gift):
-        return gift.file
-    case let .unique(gift):
-        for attribute in gift.attributes {
-            if case let .model(_, file, _, _) = attribute {
-                return file
-            }
-        }
-        return nil
     }
 }

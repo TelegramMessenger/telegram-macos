@@ -23,11 +23,11 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
     }
 
     private func mount(_ element: Element, changed: @escaping (Value) -> Void = { _ in }) throws -> (LoomRichInputControl, EditorWindow, any LoomPageView) {
-        let control = LoomRichInputControl(element, changed: changed)
+        let control = LoomRichInputControl(element.slot, changed: changed)
         let window = EditorWindow(size: CGSize(width: 300, height: 100))
         control.view.frame = control.frame(for: CGRect(x: 5, y: 10, width: 280, height: 42))
         window.add(control.view)
-        control.update(element, theme: .light, animated: false)
+        control.update(element.slot, theme: .light, animated: false)
         let editor = try XCTUnwrap(control.focusTarget as? any LoomPageView)
         window.focus(editor)
         return (control, window, editor)
@@ -94,7 +94,7 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
         XCTAssertEqual(input.inputTheme.indicatorColor, input.inputTheme.accentColor)
         XCTAssertEqual(input.inputTheme.backgroundColor.alphaComponent, 0)
         for (appearance, look) in [(LoomTheme.light, theme.inputTheme), (.dark, darkAppearance.inputTheme)] {
-            control.update(field("Reset"), theme: appearance, animated: false)
+            control.update(field("Reset").slot, theme: appearance, animated: false)
             XCTAssertEqual([input.inputTheme.textColor, input.inputTheme.selectingColor], [look.textColor, look.selectingColor])
         }
     }
@@ -133,7 +133,7 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
         var drafts: [(InputEditingSession, String)] = []
         var shown: LoomRichInputControl?
         let corrected = field("abcd")
-        let (control, window, editor) = try mount(initial, changed: { _ in shown?.update(corrected, theme: .light, animated: false) })
+        let (control, window, editor) = try mount(initial, changed: { _ in shown?.update(corrected.slot, theme: .light, animated: false) })
         control.onResponderChange = { responders.append($0) }
         control.onInputStateChange = { drafts.append(($0, $1.string)) }
         let session = try XCTUnwrap(ChatInputTextView.owner(of: editor)?.delegate as? InputEditingSession)
@@ -201,11 +201,11 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
         XCTAssertEqual(input.string, "👍")
         type("")
         XCTAssertEqual(input.string, "")
-        control.update(filtered("digits"), theme: .light, animated: false)
+        control.update(filtered("digits").slot, theme: .light, animated: false)
         try paste("12", into: editor)
         type("3a")
         XCTAssertEqual(input.string, "12")
-        control.update(field(""), theme: .light, animated: false)
+        control.update(field("").slot, theme: .light, animated: false)
         type("abc")
         XCTAssertEqual(input.string, "abc")
     }
@@ -224,7 +224,7 @@ final class LoomRichInputCounterTests: InputEditorTestCase {
         let label = try XCTUnwrap(page.counter)
         XCTAssertEqual(label.style.text, "1")
         XCTAssertEqual(label.style.accessibilityRole, "none")
-        XCTAssertNil(page.view.nativeView(for: label))
+        XCTAssertNil(page.view.nativeView(id: label.style.id))
         XCTAssertFalse(page.control.view.subviews.contains { $0 is LoomAttributedText })
         XCTAssertTrue(page.window.focused === page.editor)
     }

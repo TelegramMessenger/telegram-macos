@@ -73,6 +73,15 @@ impl Source<'_> {
 }
 
 const BACKGROUND: usize = 256;
+const FIXED_SCALE: f64 = (1u64 << 32) as f64;
+const HALF_FIXED: i64 = 1i64 << 31;
+const MAX_FIXED: i64 = (255i64 << 32) + HALF_FIXED;
+
+enum LinePlan {
+    Const(usize),
+    InUnit { acc: i64, inc: i64, margin: u32, limit: u32 },
+    Full { acc: i64, inc: i64, margin: u32, limit: u32, low: i64, high: i64, under: i64, over: i64 },
+}
 
 struct Gradient {
     start: Point,
@@ -244,6 +253,119 @@ impl<'a> Shading<'a> {
     fn contains(&self, [x, y]: Point) -> bool {
         self.bounds.is_none_or(|b| x >= b.left && x <= b.right && y >= b.bottom && y <= b.top)
     }
+
+    fn line_plan(&self, gradient: &Gradient, size: f64, left: f64, center: f64, len: usize) -> Option<LinePlan> {
+        if self.bounds.is_some() || len < 8 || !size.is_normal() || size <= 0.0 {
+            return None;
+        }
+        let [a, b, c, d, e, f] = self.back.0;
+        let [sx, sy] = gradient.start;
+        let [wx, wy] = gradient.way;
+        let last_x = left + len as f64;
+        if ![a, b, c, d, e, f, sx, sy, wx, wy, left, center, last_x].into_iter().all(f64::is_finite) {
+            return None;
+        }
+        let max_x = left.abs().max(last_x.abs());
+        let max_px = a.abs() * max_x + (c * center).abs() + e.abs();
+        let max_py = b.abs() * max_x + (d * center).abs() + f.abs();
+        if !(max_px + sx.abs()).is_finite() || !(max_py + sy.abs()).is_finite() {
+            return None;
+        }
+        if (a == 0.0 || wx == 0.0) && (b == 0.0 || wy == 0.0) {
+            return Some(LinePlan::Const(gradient.line(self.back.apply([left, center]), size)));
+        }
+        let p0 = self.back.apply([left, center]);
+        let dot0 = (p0[0] - sx) * wx + (p0[1] - sy) * wy;
+        let ddot = a * wx + b * wy;
+        let scale = 255.0 / size;
+        let pos0 = dot0 * scale + 0.5;
+        let step = ddot * scale;
+        let pos_end = pos0 + (len - 1) as f64 * step;
+        let mag = ((max_px + sx.abs()) * wx.abs() + (max_py + sy.abs()) * wy.abs()) * scale;
+        let err_pos = 32.0 * f64::EPSILON * mag.max(256.0);
+        if ![pos0, step, pos_end, scale, err_pos].into_iter().all(f64::is_finite)
+            || pos0.abs().max(pos_end.abs()) + err_pos >= 1e7
+            || err_pos >= 1e-4
+        {
+            return None;
+        }
+        let margin_f = err_pos * FIXED_SCALE + len as f64 + 2.0;
+        if !(margin_f < (1u32 << 30) as f64) {
+            return None;
+        }
+        let margin = margin_f.ceil() as u32;
+        let limit = u32::MAX - margin;
+        let err_q = margin as i64;
+        let acc = (pos0 * FIXED_SCALE) as i64;
+        let inc = (step * FIXED_SCALE) as i64;
+        let acc_end = acc.checked_add(((len - 1) as i64).checked_mul(inc)?)?;
+        let low = HALF_FIXED + err_q;
+        let high = MAX_FIXED - err_q;
+        if acc >= low && acc <= high && acc_end >= low && acc_end <= high {
+            return Some(LinePlan::InUnit { acc, inc, margin, limit });
+        }
+        Some(LinePlan::Full {
+            acc,
+            inc,
+            margin,
+            limit,
+            low,
+            high,
+            under: HALF_FIXED - err_q,
+            over: MAX_FIXED + err_q,
+        })
+    }
+
+    #[inline(never)]
+    fn visit_line<T>(
+        &self,
+        gradient: &Gradient,
+        size: f64,
+        left: f64,
+        center: f64,
+        out: &mut [T],
+        mut one: impl FnMut(&mut T, usize),
+        mut all: impl FnMut(&mut [T], usize),
+    ) -> bool {
+        let len = out.len();
+        let Some(plan) = self.line_plan(gradient, size, left, center, len) else {
+            return false;
+        };
+        match plan {
+            LinePlan::Const(idx) => all(out, idx),
+            LinePlan::InUnit { mut acc, inc, margin, limit } => {
+                for (i, slot) in out.iter_mut().enumerate() {
+                    let frac = acc as u32;
+                    let idx = if frac > margin && frac < limit {
+                        (acc >> 32) as usize
+                    } else {
+                        gradient.line(self.back.apply([left + i as f64, center]), size)
+                    };
+                    one(slot, idx);
+                    acc = acc.wrapping_add(inc);
+                }
+            }
+            LinePlan::Full { mut acc, inc, margin, limit, low, high, under, over } => {
+                let below = if gradient.extend[0] { 0 } else { BACKGROUND };
+                let above = if gradient.extend[1] { 255 } else { BACKGROUND };
+                for (i, slot) in out.iter_mut().enumerate() {
+                    let frac = acc as u32;
+                    let idx = if acc >= low && acc <= high && frac > margin && frac < limit {
+                        (acc >> 32) as usize
+                    } else if acc < under {
+                        below
+                    } else if acc > over {
+                        above
+                    } else {
+                        gradient.line(self.back.apply([left + i as f64, center]), size)
+                    };
+                    one(slot, idx);
+                    acc = acc.wrapping_add(inc);
+                }
+            }
+        }
+        true
+    }
 }
 
 impl Brush for Shading<'_> {
@@ -288,6 +410,20 @@ impl Brush for Shading<'_> {
                 }
             }
             Kind::Line(gradient, size) => {
+                if colors.len() >= 8
+                    && *size > 0.0
+                    && self.visit_line(
+                        gradient,
+                        *size,
+                        left,
+                        center,
+                        colors,
+                        |slot, idx| *slot = gradient.colors[idx],
+                        |row, idx| row.fill(gradient.colors[idx]),
+                    )
+                {
+                    return;
+                }
                 for (i, pixel) in colors.iter_mut().enumerate() {
                     let point = self.back.apply([left + i as f64, center]);
                     *pixel = if !self.contains(point) {
@@ -326,11 +462,33 @@ impl Brush for Shading<'_> {
         let center = y as f64 + 0.5;
         match &self.kind {
             Kind::Line(gradient, size) if *size > 0.0 => {
-                for (i, pixel) in out.iter_mut().enumerate() {
-                    let point = self.back.apply([left + i as f64, center]);
-                    let value = gradient.pixels[gradient.line(point, *size)];
-                    if value[3] == 255 {
-                        *pixel = value;
+                if out.len() < 8
+                    || !self.visit_line(
+                        gradient,
+                        *size,
+                        left,
+                        center,
+                        out,
+                        |slot, idx| {
+                            let value = gradient.pixels[idx];
+                            if value[3] == 255 {
+                                *slot = value;
+                            }
+                        },
+                        |row, idx| {
+                            let value = gradient.pixels[idx];
+                            if value[3] == 255 {
+                                row.fill(value);
+                            }
+                        },
+                    )
+                {
+                    for (i, pixel) in out.iter_mut().enumerate() {
+                        let point = self.back.apply([left + i as f64, center]);
+                        let value = gradient.pixels[gradient.line(point, *size)];
+                        if value[3] == 255 {
+                            *pixel = value;
+                        }
                     }
                 }
             }

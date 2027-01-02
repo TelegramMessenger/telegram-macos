@@ -77,7 +77,7 @@ for target in package.targets where target.name == "DocumentXPC" {
         return package == "PlatformMac"
     }
 }
-package.targets.append(.target(name: "DocumentPDF", dependencies: ["Svg", .product(name: "BoundedInflate", package: "BoundedInflate"), .product(name: "PathRaster", package: "PlatformServices"), .product(name: "PictureCompression", package: "BoundedInflate"), .product(name: "TelegramRust", package: "TelegramRust")]))
+package.targets.append(.target(name: "DocumentPDF", dependencies: ["Svg", .product(name: "TelegramRust", package: "TelegramRust")]))
 package.targets.append(.testTarget(name: "DocumentPDFTests", dependencies: ["DocumentPDF", "Svg"]))
 package.targets.append(.target(name: "DocumentPortableServer", dependencies: [
     "DocumentIcons",

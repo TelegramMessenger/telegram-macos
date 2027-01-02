@@ -240,7 +240,7 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
             let task = client.decodeWithRetry(Data([2])) { XCTAssertNil($0) }
             RunLoop.current.run(until: Date().addingTimeInterval(0.3)); XCTAssertEqual(client.admittedRequestCount, 1)
             task.cancel(); waitUntil { client.admittedRequestCount == 0 }; XCTAssertEqual(client.admittedRequestCount, 0)
-            consumer.invalidate()
+            consumer.cancel()
         }
     }
 
@@ -294,11 +294,11 @@ final class ImageDecodeClientLifecycleTests: XCTestCase {
             XCTAssertEqual(service.connectionCount, 2); XCTAssertEqual(service.callCount, ImageDecodeLimits.maximumPending * 2)
         }
         fixture(.disconnect(1), limits: { $0.idleTime = 0.1 }) { client, service in
-            let first = client.acquireVisibleConsumer(); var second: ImageDecodeConsumer? = client.acquireVisibleConsumer()
+            let first = client.acquireVisibleConsumer(); var second: ImageDecodeTask? = client.acquireVisibleConsumer()
             waitUntil { service.warmUpCount == 1 }; XCTAssertEqual(service.warmUpCount, 1); XCTAssertEqual(service.callCount, 0)
             XCTAssertNotNil(decodeSync(client, Data([1]), timeout: 2)?.image)
             waitUntil { service.warmUpCount == 2 }; XCTAssertEqual(service.connectionCount, 2)
-            first.invalidate(); first.invalidate()
+            first.cancel(); first.cancel()
             RunLoop.current.run(until: Date().addingTimeInterval(0.4)); XCTAssertNotNil(decodeSync(client, Data([2]))); XCTAssertEqual(service.connectionCount, 2)
             second = nil
             RunLoop.current.run(until: Date().addingTimeInterval(0.4)); XCTAssertNotNil(decodeSync(client, Data([3]))); XCTAssertEqual(service.connectionCount, 3)

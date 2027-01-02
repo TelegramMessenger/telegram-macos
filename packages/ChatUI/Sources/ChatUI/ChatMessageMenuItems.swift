@@ -510,8 +510,12 @@ func buildChatMenuItems(
         }
         let canForwardReplacement = canForwardMessage(replacementMessage, chatInteraction: data.chatInteraction)
         if canForwardReplacement {
-            let forwardingAction = ChatForwardMenuAction(chatInteraction: data.chatInteraction, sources: [data.message, replacementMessage].map(EngineMessage.init))
-            actions["replacementForward"] = { forwardingAction.openPicker(messages: [EngineMessage(replacementMessage)], entry: .replacementMenu) }
+            let action = chatInteraction.captureDeferredSendAction()
+            let origin = chatInteraction.captureAnalyticsContext().restricting(messages: [message, replacementMessage])
+            actions["replacementForward"] = { [weak chatInteraction] in
+                guard let chatInteraction, action.takeIfCurrent() else { return }
+                chatInteraction.forwardMessagesObserved([replacementMessage], analyticsContext: origin, entry: .replacementMenu)
+            }
         }
         actions["revert"] = {
             let _ = context.engine.messages.revertAnchoredEphemeralMessage(messageId: data.message.id).startStandalone()
@@ -844,7 +848,7 @@ private func buildChatMenuGeneralFacts(_ facts: inout [String: Value], actions: 
         actions["addTask"] = { data.chatInteraction.appendTask(data.message) }
     }
 
-    buildChatMenuPinFacts(&facts, actions: &actions, data: data, peer: peer, isService: isService)
+    buildChatMenuPinFacts(&facts, actions: &actions, data: data, peer: peer)
 
     if canForwardMessage(data.message, chatInteraction: data.chatInteraction), !isService {
         buildChatMenuForwardFacts(&facts, actions: &actions, customRows: &customRows, data: data, message: message, chatInteraction: chatInteraction, useGroupIfNeeded: useGroupIfNeeded, source: source)
@@ -1127,36 +1131,26 @@ private func buildChatMenuMediaFacts(_ facts: inout [String: Value], actions: in
     }
 }
 
-private func buildChatMenuPinFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], data: ChatMenuItemsData, peer: EngineRawPeer?, isService: Bool) {
+private func buildChatMenuPinFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], data: ChatMenuItemsData, peer: EngineRawPeer?) {
     let context = data.chatInteraction.interactionContext
     guard let peer else { return }
     let messageId = data.message.id
     let channel = peer as? TelegramChannel
-    let presentation = messageMenuPresentation([
-        "scheduled": .bool(data.message.isScheduledMessage),
-        "deleted": .bool(peer.isDeleted),
-        "sent": .bool(data.message.isDelivered),
-        "samePeer": .bool(data.peerId == messageId.peerId),
-        "service": .bool(isService),
-        "custom": .bool(data.chatInteraction.mode.customChatContents != nil),
-        "ephemeralNoReply": facts["ephemeralNoReply"] ?? .bool(false),
+    let pin: Value = .record([
         "pinned": .bool(data.message.tags.contains(.pinned)),
         "older": .bool(data.pinnedMessage?.others.last.map { $0 > data.message.id } ?? false),
         "canPin": .bool(data.chatInteraction.presentation.canPinMessageInPeer),
         "channel": .bool(channel != nil),
         "supergroup": .bool(channel?.isSupergroup == true),
-        "thread": .bool(data.chatMode.isThreadMode),
-        "pinnedMode": .bool(data.chatMode == .pinned),
         "isSelf": .bool(messageId.peerId == context.peerId),
         "group": .bool(peer is TelegramGroup),
         "hasDialogPeer": .bool(data.peer != nil),
         "peerTitle": .string(data.peer?.displayTitle ?? "")
     ])
-    guard case let .record(plan)? = presentation else { return }
-    let unpin = plan["unpin"] == .bool(true)
-    facts["pinned"] = .bool(unpin)
-    facts["pinRule"] = plan["rule"]
+    facts["pin"] = pin
     actions["pin"] = {
+        guard case let .record(plan)? = messageMenuPresentationDocument.format(pin) else { return }
+        let unpin = plan["unpin"] == .bool(true)
         guard case .record? = plan["spec"] else {
             data.chatInteraction.updatePinned(messageId, unpin, plan["silent"] == .bool(true), false)
             return
@@ -1172,20 +1166,29 @@ private func buildChatMenuPinFacts(_ facts: inout [String: Value], actions: inou
 private func buildChatMenuForwardFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], customRows: inout [String: (LoomRecord) -> [ContextMenuItem]], data: ChatMenuItemsData, message: EngineRawMessage, chatInteraction: ChatInteraction, useGroupIfNeeded: Bool, source: ChatMenuItemSource) {
     let context = data.chatInteraction.interactionContext
     let msgs = useGroupIfNeeded ? (data.groupedMessages ?? [data.message]) : [data.message]
-    let forwardingAction = ChatForwardMenuAction(chatInteraction: chatInteraction, sources: ([data.message] + msgs).map(EngineMessage.init))
-    actions["forward"] = { forwardingAction.openPicker(messages: msgs.map(EngineMessage.init), entry: .messageMenu) }
-    actions["forwardMore"] = { forwardingAction.openPicker(messages: msgs.map(EngineMessage.init), entry: .moreMenu) }
+    let action = chatInteraction.captureDeferredSendAction()
+    let origin = chatInteraction.captureAnalyticsContext().restricting(messages: [data.message] + msgs)
+    actions["forward"] = { [weak chatInteraction] in
+        guard let chatInteraction, action.takeIfCurrent() else { return }
+        chatInteraction.forwardMessagesObserved(msgs, analyticsContext: origin, entry: .messageMenu)
+    }
     let lookup = source.forwardMessageLookup(chatInteraction.getMessages)
-    let forwardObject = ChatHistoryUIHooks.makeForwardMessagesObjectObserved(context, [data.message], useGroupIfNeeded, lookup, analyticsContext: forwardingAction.analyticsContext)
+    let forwardObject = ChatHistoryUIHooks.makeForwardMessagesObjectObserved(context, [data.message], useGroupIfNeeded, lookup, analyticsContext: origin)
     guard let forwardObject, data.chatInteraction.mode.customChatContents?.canForwardMessages != true else {
         facts["forward"] = .record(["submenu": .bool(false)])
         return
     }
 
-    let destination = ChatPeerMenuItem.Forward(perform: { forwardingAction.forward(forwardObject, peerId: $0, threadId: $1) }, allows: forwardObject.possibilityPerformTo)
+    actions["forwardMore"] = { [weak chatInteraction] in
+        guard let chatInteraction, action.takeIfCurrent() else { return }
+        chatInteraction.forwardMessagesObserved(msgs, analyticsContext: origin, entry: .moreMenu)
+    }
+    let destination = ChatPeerMenuItem.Forward(perform: { [weak chatInteraction] peerId, threadId in
+        chatInteraction?.quickForward(forwardObject, peerId: peerId, threadId: threadId, analyticsContext: origin, action: action)
+    }, allows: forwardObject.possibilityPerformTo)
     func makeItem(_ peer: EngineRawPeer) -> ContextMenuItem {
         ChatPeerMenuItem(peer, context: context, selfSaved: true, message: message, forward: destination) {
-            forwardingAction.forward(forwardObject, peerId: peer.id, threadId: nil)
+            destination.perform(peer.id, nil)
         }
     }
 

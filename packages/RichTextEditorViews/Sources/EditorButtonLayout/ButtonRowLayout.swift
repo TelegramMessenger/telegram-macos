@@ -3,7 +3,8 @@ import Foundation
 package struct ButtonRowLayout {
     package enum Alignment { case justify, left, center, right }
 
-    private let height, spacing, padding, minimumPadding: CGFloat
+    package let height, spacing, padding: CGFloat
+    private let minimumPadding: CGFloat
     private let limit: Int
 
     package init(height: CGFloat, spacing: CGFloat, limit: Int, padding: CGFloat, minimumPadding: CGFloat) {

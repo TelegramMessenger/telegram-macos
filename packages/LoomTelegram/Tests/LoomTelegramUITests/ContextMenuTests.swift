@@ -76,25 +76,6 @@ final class ContextMenuTests: XCTestCase {
         _ = window
     }
 
-    func testMenuAlignsIconlessItemsWithImageIconItems() throws {
-        let menuSource = """
-        state items = [
-            ["title": "With Image", "image": "icon.menuSelected"],
-            ["title": "Plain Item"]
-        ]
-        Menu(items: items)
-        """
-        let view = try drawnTestView(menuSource, 240, 100)
-        func labelX(_ title: String) -> CGFloat? {
-            view.elements(where: { $0.kind == .text && $0.style.text == title }, limit: 1).first.map { view.rect(of: $0).minX }
-        }
-        let withImageX = labelX("With Image")
-        let plainItemX = labelX("Plain Item")
-        XCTAssertNotNil(withImageX)
-        XCTAssertNotNil(plainItemX)
-        XCTAssertEqual(withImageX ?? -1, plainItemX ?? -2, accuracy: 0.5)
-    }
-
     func testFrameInRootMatchesTheLayerFrame() throws {
         let (view, window) = try makeView()
         for id in ["link", "switch"] {

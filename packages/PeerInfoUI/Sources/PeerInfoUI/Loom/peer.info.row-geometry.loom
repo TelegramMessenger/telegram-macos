@@ -17,6 +17,7 @@ export func profileActionWidth(row, width) {
 export func profileAccessory(row) {
     let role = row.role
     return role.swatches != nil ? "swatches" : role.loading == true ? "loading" : role.on != nil ? "switch" : role.selected != nil ? "check"
-        : role.context != nil ? "context" : role.badge != nil ? "badge" : role.detail != nil ? "detail" : role.amount != nil || row.balance != nil ? "balance"
+        : role.context != nil ? "context" : role.badge != nil ? "badge" : role.detail != nil ? "detail"
+        : role.amount != nil || role.parts != nil || row.balance != nil ? "balance"
         : role.count != nil ? "count" : role.tone != nil || role.plain == true ? "" : "next"
 }

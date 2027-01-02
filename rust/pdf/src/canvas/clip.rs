@@ -34,6 +34,28 @@ pub(super) enum Opacity<'a> {
     Samples(&'a [u8]),
 }
 
+fn run_end(row: &[u8], start: usize, alpha: u8) -> usize {
+    let mut right = start + 1;
+    for _ in 0..4 {
+        if right >= row.len() || row[right] != alpha {
+            return right;
+        }
+        right += 1;
+    }
+    let target = u128::from_le_bytes([alpha; 16]);
+    while let Some(chunk) = row[right..].first_chunk::<16>() {
+        let diff = u128::from_le_bytes(*chunk) ^ target;
+        if diff != 0 {
+            return right + (diff.trailing_zeros() >> 3) as usize;
+        }
+        right += 16;
+    }
+    while right < row.len() && row[right] == alpha {
+        right += 1;
+    }
+    right
+}
+
 impl Data {
     fn pack(bytes: Vec<u8>, width: usize) -> Self {
         if width < 64 {
@@ -46,10 +68,7 @@ impl Data {
             let mut left = 0;
             while left < width {
                 let alpha = row[left];
-                let mut right = left + 1;
-                while right < width && row[right] == alpha {
-                    right += 1;
-                }
+                let right = run_end(row, left, alpha);
                 if alpha != 0 {
                     spans.push(Run { left: left as u32, right: right as u32, alpha });
                     if spans.len() > bytes.len() / 24 {
@@ -211,5 +230,107 @@ impl Canvas {
             });
         });
         part.with_mask(values, hold)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Data, Run, run_end};
+
+    fn pack_reference(bytes: &[u8], width: usize) -> Result<(Vec<u32>, Vec<(u32, u32, u8)>), &[u8]> {
+        if width < 64 {
+            return Err(bytes);
+        }
+        let mut rows = Vec::with_capacity(bytes.len() / width + 1);
+        let mut spans = Vec::new();
+        rows.push(0);
+        for row in bytes.chunks_exact(width) {
+            let mut left = 0;
+            while left < width {
+                let alpha = row[left];
+                let mut right = left + 1;
+                while right < width && row[right] == alpha {
+                    right += 1;
+                }
+                if alpha != 0 {
+                    spans.push((left as u32, right as u32, alpha));
+                    if spans.len() > bytes.len() / 24 {
+                        return Err(bytes);
+                    }
+                }
+                left = right;
+            }
+            rows.push(spans.len() as u32);
+        }
+        Ok((rows, spans))
+    }
+
+    #[test]
+    fn run_end_and_pack_match_byte_scan_across_prefix_chunk_and_tail_boundaries() {
+        for alpha in [0u8, 1, 127, 254, 255] {
+            let other = alpha.wrapping_add(1);
+            for len in 1..=64 {
+                let full = vec![alpha; len];
+                assert_eq!(run_end(&full, 0, alpha), len, "full alpha={alpha} len={len}");
+                for run_len in 1..=len {
+                    let mut row = vec![alpha; len];
+                    if run_len < len {
+                        row[run_len] = other;
+                    }
+                    assert_eq!(run_end(&row, 0, alpha), run_len, "alpha={alpha} len={len} run={run_len}");
+                    if run_len + 1 < len {
+                        row[run_len + 1] = alpha;
+                        assert_eq!(run_end(&row, 0, alpha), run_len, "gap alpha={alpha} len={len} run={run_len}");
+                    }
+                }
+            }
+        }
+        let mut masks = vec![
+            (63, vec![255u8; 63 * 4]),
+            (64, vec![0u8; 64 * 8]),
+            (64, vec![255u8; 64 * 8]),
+            (103, {
+                let mut v = vec![0u8; 103 * 16];
+                for y in 0..16 {
+                    let row = &mut v[y * 103..(y + 1) * 103];
+                    row[..y].fill(0);
+                    let mid = y + 1 + (y * 3) % 45;
+                    row[y..mid].fill(1 + (y as u8).wrapping_mul(17) % 254);
+                    let tail = (mid + y % 12).min(103);
+                    row[mid..tail].fill(255);
+                }
+                v
+            }),
+            (128, (0..128 * 8).map(|i| if i % 2 == 0 { 1 } else { 255 }).collect()),
+        ];
+        masks.push((
+            97,
+            (0..97 * 20)
+                .map(|i| {
+                    let x = i % 97;
+                    let y = i / 97;
+                    if x < 10 || x >= 87 {
+                        0
+                    } else if x == 10 + (y % 5) {
+                        (y * 13 + 7) as u8
+                    } else {
+                        255
+                    }
+                })
+                .collect(),
+        ));
+        for (width, bytes) in masks {
+            let expected = pack_reference(&bytes, width);
+            match (Data::pack(bytes.clone(), width), expected) {
+                (Data::Dense(actual), Err(expected)) => assert_eq!(actual.as_slice(), expected, "width={width}"),
+                (Data::Runs { rows, spans }, Ok((exp_rows, exp_spans))) => {
+                    let actual_spans: Vec<_> =
+                        spans.into_iter().map(|Run { left, right, alpha }| (left, right, alpha)).collect();
+                    assert_eq!(rows, exp_rows, "rows width={width}");
+                    assert_eq!(actual_spans, exp_spans, "spans width={width}");
+                }
+                _ => panic!("variant mismatch for width={width}"),
+            }
+        }
     }
 }

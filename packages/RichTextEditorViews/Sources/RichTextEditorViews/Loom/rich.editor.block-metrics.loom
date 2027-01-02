@@ -19,6 +19,13 @@ on measure(kinds) {
     metrics = [
         "root": map(kinds, block => map(kinds, neighbor => spacing(block, neighbor, 8))),
         "nested": map(kinds, block => map(kinds, neighbor => spacing(block, neighbor, 0))),
+        "pageMargin": 16, "maxMediaHeight": 320,
+        "mediaPlaceholder": 60, "groupPlaceholder": 200,
+        "mediaInset": 8, "captionGap": 4,
+        "buttonHeight": 32, "buttonSpacing": 6, "buttonLimit": 8,
+        "buttonPadding": 7, "buttonMinimumPadding": 6, "buttonVerticalPadding": 1,
+        "buttonFont": 14, "inlineButtonFont": 13, "buttonMenuSide": 28,
+        "buttonBadge": 28, "buttonProfileBadge": 30,
         "quoteLeading": 16, "quoteTrailing": 8, "quoteLines": 3,
         "codeLeading": 16, "codeTrailing": 8, "codeLanguage": 4,
         "pullQuoteSide": 12, "pullQuoteEdge": 8, "pullQuoteAuthor": 2

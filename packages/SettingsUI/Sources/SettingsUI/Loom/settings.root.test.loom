@@ -1107,6 +1107,25 @@ test "help that gets no answer from Telegram says so and can be asked for again"
     expect(opening == "")
 }
 
+test "a stalled Settings result lets another result in the same search open" {
+    scenario("search-delayed")
+    set(searching: true, query: "privacy", results: ["query": "privacy", "items": [["id": "7", "at": 3], ["id": "8", "at": 5]], "faq": []])
+    handle("searchOpen", args: ["7"])
+    advance(29999)
+    handle("searchOpen", args: ["7"])
+    expectCall("account.openSetting", args: ["7", 3], count: 1)
+    advance(1)
+    expect(opening == "" && query == "privacy")
+    expectCall("ui.info", count: 1)
+    handle("searchOpen", args: ["8"])
+    expectCall("account.openSetting", args: ["8", 5], count: 1)
+    advance(15000)
+    expect(opening == "8")
+    advance(5000)
+    expect(opening == "")
+    expectCall("ui.info", count: 1)
+}
+
 test "a found setting that gets no answer from Telegram says so" {
     scenario("help-unanswered")
     handle("searchOpen", args: ["7"])

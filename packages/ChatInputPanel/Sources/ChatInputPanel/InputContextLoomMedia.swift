@@ -18,7 +18,7 @@ import TelegramUtils
 import FoundationUtils
 
 final class InputContextLoomMedia: LoomSuggestionTarget {
-    private static let document = try? LoomScreenSource.bundled(id: "chat.inputcontext.placement", bundle: ChatInputPanelBundle.bundle).bundledDocument()
+    private static let document = try? LoomScreenSource.bundled(id: "chat.inputcontext.placement", bundle: ChatCoreBundle.bundle).bundledDocument()
     private let viewport = InputContextLoomMedia.document.map(LoomSuggestionViewport.init)
     private var rows = InputContextLoomRows(value: .null, kind: "", entries: [:], peers: [])
     private var offset: Value { view?.pageScroll.map { loomD($0.scrollOffset.y) } ?? .null }
@@ -246,7 +246,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
 
     static func layers(session: InputContextLoomMedia, context: any AccountContextProtocol) -> LoomHostedLayerFactory {
         { [weak session] element in
-            guard let session, let key = Self.key(element.style.image), let (id, entry, cell) = session.entryAndCell(key) else { return nil }
+            guard let session, let key = Self.key(element.image), let (id, entry, cell) = session.entryAndCell(key) else { return nil }
             switch entry {
             case let .contextMediaResult(_, _, row):
                 guard let cell, row.entries.indices.contains(cell) else { return nil }
@@ -271,7 +271,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
 
     static func factory(session: InputContextLoomMedia) -> LoomNativeControlFactory {
         { [weak session] element, _ in
-            guard let session, let mediaKey = Self.key(element.style.image),
+            guard let session, let mediaKey = Self.key(element.image),
                   let (id, entry, _) = session.entryAndCell(mediaKey), case let .contextResult(collection, result, _) = entry,
                   let widget = session.widget(for: id, result: result) else { return nil }
             return InputContextLoomWidgetCell(widget: widget, reportedHeight: session.widgetHeights.height(InputContextLoomWidgetHeights.key(collection, result)),
@@ -288,7 +288,7 @@ final class InputContextLoomMedia: LoomSuggestionTarget {
     }
 }
 
-final class InputContextThumbnailLayer: LoomSlotArtwork {
+final class InputContextThumbnailLayer: LoomHostedArtwork {
     private let image = LoomImageLoad()
     private let account: Account
     private let photo: TelegramMediaImage
@@ -314,7 +314,7 @@ final class InputContextThumbnailLayer: LoomSlotArtwork {
         image.didDisplay = { [weak host] image in if let host { LoomScopedImageCache.noteDisplayed(image, in: host) } }
     }
 
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrange(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         guard size.width > 0, size.height > 0, size != self.size || scale != self.scale else { return }
         let reference = ImageMediaReference.standalone(media: photo)
         if let thumbnail {

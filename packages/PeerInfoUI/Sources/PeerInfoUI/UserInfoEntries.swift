@@ -54,6 +54,8 @@ enum UserInfoArgumentsSetPhotoType: Int, Equatable { case suggest, set }
 
 enum UpdateError { case generic }
 
+private let moderationDocument = "peer.info.moderation"
+
 class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Context> {
 
     typealias SetPhotoType = UserInfoArgumentsSetPhotoType
@@ -239,7 +241,10 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                     guard let peer = peer?._asPeer() else { return }
                     let limit = context.appConfiguration.getGeneralValue("bot_verification_description_length_limit", orElse: 70)
                     let removing = currentVerification?.botId == botId
-                    let spec = peerInfoVerificationPrompt(peer, removing: removing, limit: Int(limit))
+                    let spec = PeerInfoStructure.resolve("verification", .record([
+                        "bot": .bool(peer.isBot), "channel": .bool(peer.isChannel), "supergroup": .bool(peer.isSupergroup),
+                        "removing": .bool(removing), "limit": .int(Int(limit)),
+                    ]), document: moderationDocument, environment: LoomStrings.shared)
                     let avatars = LoomPeerAvatars.make(account: context.account, fallback: nil, placeholderFont: { _ in .avatar(10) })
                     avatars.update([peer])
                     let footer = LoomAskRegion(
@@ -252,7 +257,9 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
                     let question = LoomQuestion(footer: footer, account: context)
                     LoomAppUI.ask(spec: spec, question: question, for: context.window) { answer in
                         guard answer.ok else { return }
-                        let fields = PeerInfoModerationPolicy.record("verificationDraft", ["text": .string(answer.text), "entities": answer.entities])
+                        let fields = PeerInfoStructure.record("verificationDraft", [
+                            "text": .string(answer.text), "entities": answer.entities,
+                        ], document: moderationDocument, environment: LoomStrings.shared)
                         let description = fields["description"]?.asString
                         let entities = ChatTextRecords.messageEntities(answer.text, fields["entities"])
                         let update = removing ? UpdateCustomVerificationValue.disabled : .enabled(description: description, descriptionEntities: entities.isEmpty ? nil : entities)
@@ -500,7 +507,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let result = LoomPeerPicker.present(window: context.window, context: context, title: L.selectPeers.titleSelectGroupOrChannel, source: .chats(settings: [.groups, .channels]), limit: 1)
         |> mapToSignal { selection -> Signal<(dest: EngineRawPeer, source: EngineRawPeer), NoError> in
             guard let sourceId = selection.first else { return .complete() }
-            return combineLatest(context.engine.profileLoadedPeer(peerId), context.engine.profileLoadedPeer(sourceId)) |> map {
+            return combineLatest(context.engine.loadedChatPeer(peerId), context.engine.loadedChatPeer(sourceId)) |> map {
                 (dest: $0, source: $1)
             }
         } |> deliverOnMainQueue
@@ -585,7 +592,7 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
         let notice = self.notice
         let peerId = self.peerId
         let pendingWork = PeerInfoWork.current
-        let peer = context.engine.profileLoadedPeer(peerId)
+        let peer = context.engine.loadedChatPeer(peerId)
         let premiumRequired = context.engine.data.get(TelegramEngine.EngineData.Item.Peer.IsPremiumRequiredForMessaging(id: peerId))
         let signal = combineLatest(peer, premiumRequired) |> castError(CreateSecretChatError.self) |> deliverOnMainQueue |> mapToSignal { peer, premiumRequired -> Signal<EnginePeer.Id?, CreateSecretChatError> in
             if !context.isPremium && premiumRequired {
@@ -649,18 +656,20 @@ class UserInfoArguments<Context: AccountContextProtocol> : PeerInfoArguments<Con
     }
 
     func confirmBlocked(peer: EngineRawPeer, _ blocked: Bool, _ answer: @escaping (Bool) -> Void) {
-        let confirmation = PeerInfoModerationPolicy.record("block", ["blocked": .bool(blocked), "title": .string(peer.displayTitle)])
+        let confirmation = PeerInfoStructure.record("block", [
+            "blocked": .bool(blocked), "title": .string(peer.displayTitle),
+        ], document: moderationDocument, environment: LoomStrings.shared)
         guard case let .bool(needsDialog)? = confirmation["confirm"] else { return answer(false) }
         guard needsDialog else { return answer(true) }
         LoomAppUI.ask(confirmation["body"]?.asString ?? "", title: confirmation["title"]?.asString ?? "",
                       ok: confirmation["button"]?.asString ?? "", for: context.window) { answer($0.ok) }
     }
 
-    func blockedRequest(peer: EngineRawPeer, _ blocked: Bool) -> Signal<Never, PeerInfoHeaderActionError> {
+    func blockedRequest(peer: EngineRawPeer, _ blocked: Bool) -> Signal<Never, UpdateError> {
         let peerId = (peer as? TelegramSecretChat)?.regularPeerId ?? peer.id
         return blocked
-            ? context.blockedPeersContext.add(peerId: peerId) |> mapError { _ in .failed }
-            : context.blockedPeersContext.remove(peerId: peerId) |> mapError { _ in .failed }
+            ? context.blockedPeersContext.add(peerId: peerId) |> mapError { _ in .generic }
+            : context.blockedPeersContext.remove(peerId: peerId) |> mapError { _ in .generic }
     }
 
     func openRestartedBot(peer: EngineRawPeer, _ blocked: Bool, _ isBot: Bool) {

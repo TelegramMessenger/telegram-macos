@@ -80,10 +80,10 @@ final class LockdownConfirmationSession: LoomAppDataHost, LoomScreenLibrary {
         let warning = Self.warningData
         screen.state["hasWarning"] = .bool(warning != nil)
         screen.media = { element, _ in
-            guard element.style.image == "lockdownConfirm:warning" else { return nil }
+            guard element.image == "lockdownConfirm:warning" else { return nil }
             return warning.flatMap { LoomNativeSlots.slot("lottie.once", ("LockdownWarning", $0, CGSize(width: 104, height: 104), Platform.current.accessibility.reduceMotion)) }
         }
-        screen.layers = { [slider] in slider.layer(for: $0.style.image) }
+        screen.layers = { [slider] in slider.layer(for: $0.image) }
     }
 
     func attach(_ screen: LoomScreenController) {

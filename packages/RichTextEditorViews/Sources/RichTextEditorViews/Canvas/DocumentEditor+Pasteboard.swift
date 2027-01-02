@@ -26,7 +26,7 @@ struct PlatformPasteboardAdapter: TextPasteboard {
 @available(macOS 12, *)
 extension DocumentEditor {
     func placeCaretForContextClick(at point: NSPoint) {
-        guard selFrom == selTo else { return }
+        guard !hasSelection else { return }
         let pos = closestGlobalPosition(to: point)
         if formulaLatex(atGlobal: pos) != nil { setCaret(global: pos + 1); return }
         if pos > 0, formulaLatex(atGlobal: pos - 1) != nil { setCaret(global: pos); return }

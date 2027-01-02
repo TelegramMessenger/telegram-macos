@@ -51,3 +51,10 @@ test "spaces and empty lines added around the instructions are not an unsaved ch
     set(instructions: "Be very brief.")
     expect(hasDraft())
 }
+
+test "a refused Save moves the keyboard to the instructions" {
+    set(instructions: " ")
+    tap("save")
+    expectCall("ui.shake", args: ["instructions"], count: 1)
+    expectCall("ui.focus", args: ["instructions"], count: 1)
+}

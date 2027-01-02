@@ -427,6 +427,30 @@ test "Down and Up before the answer cancel, and an edit drops the queued move" {
     expect(highlighted == "c")
 }
 
+test "Down during an empty local answer moves before Return opens a remote chat" {
+    set(query: "Lab", list: ["ready": true, "query": "Lab", "complete": false, "recent": [], "peers": []])
+    handle("change", args: ["list"])
+    handle("key", args: ["down"])
+    handle("key", args: ["return"])
+    handle("change", args: ["list"])
+    expectCall("navigate.pushChat", count: 0)
+    set(list: [...list, "complete": true, "peers": [["id": "c", "peerId": "c", "title": "Lab Channel"], ["id": "g", "peerId": "g", "title": "Lab Group"]]])
+    handle("change", args: ["list"])
+    handle("change", args: ["list"])
+    expectCall("navigate.pushChat", args: ["g", "Lab"], count: 1)
+}
+
+test "an empty final answer retires arrows even if the same search later finds chats" {
+    handle("queryChanged", args: ["Lab"])
+    handle("key", args: ["up"])
+    set(list: ["ready": true, "query": "Lab", "complete": true, "recent": [], "peers": []])
+    handle("change", args: ["list"])
+    handle("key", args: ["down"])
+    set(list: [...list, "peers": [["id": "c", "peerId": "c", "title": "Lab Channel"], ["id": "g", "peerId": "g", "title": "Lab Group"]]])
+    handle("change", args: ["list"])
+    expect(highlighted == "c")
+}
+
 test "a queued move waits through an empty local answer" {
     set(query: "", list: ["ready": true, "query": "", "complete": true, "recent": [], "peers": []])
     handle("change", args: ["list"])

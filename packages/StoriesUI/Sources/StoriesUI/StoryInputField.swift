@@ -4,7 +4,7 @@ import LoomCore
 import LoomUI
 import TelegramTheme
 
-final class StoryInputField: LoomNativeMotionControl, LoomSlotControl {
+final class StoryInputField: LoomNativeMotionControl, LoomHostProvider {
     let textInteractions = TextView_Interactions()
     let textView: InputEditingSession
     var textHeight: CGFloat = 26 {
@@ -46,7 +46,7 @@ final class StoryInputField: LoomNativeMotionControl, LoomSlotControl {
         return textView.height(for: width)
     }
 
-    func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+    func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         let size = slot.frame.size
         guard textView.scrollView.frame.size != size else { return }
         textView.view.updateLayout(size: size, textHeight: textHeight)

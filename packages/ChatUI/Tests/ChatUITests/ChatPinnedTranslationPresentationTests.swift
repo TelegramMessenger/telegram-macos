@@ -22,20 +22,19 @@ final class ChatPinnedTranslationPresentationTests: XCTestCase {
     func testPinnedTranslationEligibilityVersioningContentEditsAndIncomingPins() {
         let pinned = message()
         var source = state(for: pinned)
-        let before = ChatPresentationInterfaceState.TranslateState(source)
+        let before = source.header
         XCTAssertNil(before.pinnedTranslationResult(for: pinned, accountPeerId: accountId))
         source.translationEligibility[.init(id: pinned.id, toLang: "en")] = ChatTranslationSource(pinned)
-        let after = ChatPresentationInterfaceState.TranslateState(source)
+        let after = source.header
         XCTAssertTrue(before != after && after.translationEligibility == source.translationEligibility && after.pinnedTranslationResult(for: pinned, accountPeerId: accountId) == .loading(toLang: "en"))
 
         for res: ChatLiveTranslateContext.State.Result in [.loading(toLang: "en"), .complete(toLang: "en")] {
             source.result[.init(id: pinned.id, toLang: "en")] = res
-            let proj = ChatPresentationInterfaceState.TranslateState(source)
-            XCTAssertTrue(proj.pinnedTranslationResult(for: message(version: 1), accountPeerId: accountId) == res && proj.pinnedTranslationResult(for: message(version: 9), accountPeerId: accountId) == res)
+            XCTAssertTrue(source.header.pinnedTranslationResult(for: message(version: 1), accountPeerId: accountId) == res && source.header.pinnedTranslationResult(for: message(version: 9), accountPeerId: accountId) == res)
         }
 
         source.result[.init(id: pinned.id, toLang: "en")] = .loading(toLang: "en")
-        var proj = ChatPresentationInterfaceState.TranslateState(source)
+        var proj = source.header
         XCTAssertNil(proj.pinnedTranslationResult(for: message("Edited text", version: 1), accountPeerId: accountId))
         proj.to = "ru"; proj.result[.init(id: pinned.id, toLang: "ru")] = .complete(toLang: "ru")
         XCTAssertNil(proj.pinnedTranslationResult(for: pinned, accountPeerId: accountId))
@@ -45,9 +44,9 @@ final class ChatPinnedTranslationPresentationTests: XCTestCase {
         XCTAssertNil(proj.pinnedTranslationResult(for: pinned, accountPeerId: accountId))
 
         let entityEdited = message(version: 1, attributes: [TextEntitiesMessageAttribute(entities: [.init(range: 0..<6, type: .Bold)])])
-        XCTAssertNil(ChatPresentationInterfaceState.TranslateState(source).pinnedTranslationResult(for: entityEdited, accountPeerId: accountId))
+        XCTAssertNil(source.header.pinnedTranslationResult(for: entityEdited, accountPeerId: accountId))
         source.translationEligibility[.init(id: entityEdited.id, toLang: "en")] = ChatTranslationSource(entityEdited)
-        XCTAssertEqual(ChatPresentationInterfaceState.TranslateState(source).pinnedTranslationResult(for: entityEdited, accountPeerId: accountId), .loading(toLang: "en"))
+        XCTAssertEqual(source.header.pinnedTranslationResult(for: entityEdited, accountPeerId: accountId), .loading(toLang: "en"))
 
         func rich(_ text: String, views: Int32) -> EngineRawMessage {
             message("", version: UInt32(views), attributes: [RichTextMessageAttribute(instantPage: InstantPage(blocks: [.paragraph(.plain(text))], media: [:], isComplete: true, rtl: false, url: "", views: views), fullInstantPage: nil)])
@@ -55,11 +54,11 @@ final class ChatPinnedTranslationPresentationTests: XCTestCase {
         let richPin = rich("Original rich text", views: 1)
         var richSrc = state(for: richPin)
         richSrc.translationEligibility[.init(id: richPin.id, toLang: "en")] = ChatTranslationSource(richPin)
-        let richProj = ChatPresentationInterfaceState.TranslateState(richSrc)
+        let richProj = richSrc.header
         XCTAssertEqual(richProj.pinnedTranslationResult(for: rich("Original rich text", views: 2), accountPeerId: accountId), .loading(toLang: "en"))
         XCTAssertNil(richProj.pinnedTranslationResult(for: rich("Edited rich text", views: 2), accountPeerId: accountId))
 
-        let inc = message(incoming: true), incProj = ChatPresentationInterfaceState.TranslateState(state(for: inc))
+        let inc = message(incoming: true), incProj = state(for: inc).header
         XCTAssertTrue(incProj.translationEligibility.isEmpty && incProj.pinnedTranslationResult(for: inc, accountPeerId: accountId) == .loading(toLang: "en") && incProj.pinnedTranslationResult(for: message(incoming: true, version: 1), accountPeerId: accountId) == .loading(toLang: "en"))
     }
 }

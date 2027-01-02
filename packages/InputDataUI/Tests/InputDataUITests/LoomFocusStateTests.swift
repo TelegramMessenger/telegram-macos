@@ -1,5 +1,5 @@
 @testable import InputDataUI
-import LoomCompiler
+import LoomTools
 import XCTest
 
 final class LoomFocusStateTests: XCTestCase {
@@ -19,7 +19,8 @@ final class LoomFocusStateTests: XCTestCase {
 
     private func screen(_ source: String, in window: Window? = nil) throws -> LoomScreenController {
         UITestBootstrap.install()
-        let screen = try LoomScreenController(.binary(LoomCompiler.compile(source, trust: .app).encoded()), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
+        LoomCompilation.useInProcessCompiler()
+        let screen = try LoomScreenController(.screen(id: "test.focus", bundled: source), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
         if let window { screen.loadViewIfNeeded(NSRect(x: 0, y: 0, width: 300, height: 200)); window.contentView?.addSubview(screen.view) }
         return screen
     }
@@ -38,7 +39,9 @@ final class LoomFocusStateTests: XCTestCase {
     func testAClosedPanelGivesTheKeyboardBackToTheFieldThatHadIt() throws {
         let window = UITestBootstrap.window(300, 200, titled: true)
         defer { LoomPopovers.closeAll(in: window); window.close() }
-        let loom = try XCTUnwrap(screen(fields, in: window).platformView)
+        let owner = try screen(fields, in: window)
+        defer { withExtendedLifetime(owner) {} }
+        let loom = try XCTUnwrap(owner.platformView)
         XCTAssertTrue(loom.focusField(id: "second", selectAll: false))
         let field = try XCTUnwrap(window.focusTarget)
         for dropped in [false, true] {
@@ -93,7 +96,6 @@ final class LoomFocusStateTests: XCTestCase {
     }
 
     func testReturnBelongsToAFocusedEditorBeforeThePage() throws {
-        UITestBootstrap.install()
         let window = UITestBootstrap.window(300, 200, titled: true)
         defer { window.close() }
         let screen = try screen("""
@@ -122,7 +124,9 @@ final class LoomFocusStateTests: XCTestCase {
     func testAPanelThatTakesNoFocusLeavesTheKeyboardInTheField() throws {
         let window = UITestBootstrap.window(300, 200, titled: true, key: true)
         defer { LoomPopovers.closeAll(in: window); window.close() }
-        let loom = try XCTUnwrap(screen(fields, in: window).platformView), panel = try screen("title \"Panel\"\nmeta autoFocus = false\nText(\"Panel\")")
+        let owner = try screen(fields, in: window)
+        defer { withExtendedLifetime(owner) {} }
+        let loom = try XCTUnwrap(owner.platformView), panel = try screen("title \"Panel\"\nmeta autoFocus = false\nText(\"Panel\")")
         XCTAssertTrue(loom.focusField(id: "first", selectAll: false))
         let field = try XCTUnwrap(window.focusTarget)
         XCTAssertNotNil(LoomPopovers.show(panel, in: loom, element: "first", isStatic: true))

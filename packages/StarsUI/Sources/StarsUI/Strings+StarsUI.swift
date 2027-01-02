@@ -91,8 +91,6 @@ enum L {
         static var actionLockedText: String { Localization.translate(key: "StarGift.ActionLockedText", hash: 0xc9c4b2ed210ad106) }
         static var actionLockedTitle: String { Localization.translate(key: "StarGift.ActionLockedTitle", hash: 0xe803a0b7c1ee6c64) }
         static var actionLockedURL: String { Localization.translate(key: "StarGift.ActionLocked.URL", hash: 0xb252f9afcbef2d06) }
-        static var nftControllerChangePrice: String { Localization.translate(key: "StarGift.Nft.Controller.ChangePrice", hash: 0x5a4568ab4e3b70da) }
-        static var nftControllerListOnBlockchain: String { Localization.translate(key: "StarGift.Nft.Controller.ListOnBlockchain", hash: 0x0bc2d636c4cc53ef) }
         static func removeDescriptionConfirm(_ p1: String) -> String { Localization.translate(key: "StarGift.RemoveDescriptionConfirm", hash: 0x6c2348180014dafe, [p1]) }
         static var removeDescriptionInfo: String { Localization.translate(key: "StarGift.RemoveDescriptionInfo", hash: 0xc2652a1f74220909) }
         static var removeDescriptionTitle: String { Localization.translate(key: "StarGift.RemoveDescriptionTitle", hash: 0xe7e4fa033e231f29) }

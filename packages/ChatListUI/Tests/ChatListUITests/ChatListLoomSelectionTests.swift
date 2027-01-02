@@ -18,7 +18,7 @@ final class ChatListLoomSelectionTests: XCTestCase {
         show(nil); XCTAssertNil(view.element(withId: "chatlist-activity:chat-1"))
         show(.uploadingFile(progress: 1))
         let id = "chatlist-activity:chat-1", first = try XCTUnwrap(view.element(withId: id))
-        func animated() -> [Element] { view.elements(in: id, where: { $0.style.keyframes != nil }) }
+        func animated() -> [Element] { view.elements(where: { $0.style.keyframes != nil && sequence(first: $0, next: \.parent).contains { $0.style.id == id } }) }
         let bar = try XCTUnwrap(animated().first)
         for progress: Int32 in [15, 50, 98] { show(.uploadingFile(progress: progress)) }
         XCTAssertTrue(view.element(withId: id) === first && animated().first === bar)
@@ -31,7 +31,7 @@ final class ChatListLoomSelectionTests: XCTestCase {
 
     func testKeyboardSelectionScrollsTheViewport() throws {
         let list = try KeyboardList(selected: 5, height: 1_050)
-        var offsets: [CGFloat] = []; list.view.onScroll = { offsets.append($0.scrollOffset.y) }
+        var offsets: [CGFloat] = []; list.view.followPageScroll { offsets.append($0.scrollOffset.y) }
         for row in 6...15 { try list.expectMove(1, to: row, offset: 0) }
         XCTAssertTrue(offsets.isEmpty)
         try list.expectMove(1, to: 16, offset: 70)
@@ -78,7 +78,9 @@ final class ChatListLoomSelectionTests: XCTestCase {
         let chats = ChatListLoomBench.sampleItems(users, base: 1_700_000_000)
         items = Dictionary(uniqueKeysWithValues: zip(list.keys, chats))
         XCTAssertEqual(visible(), Set(chats[2...4].map { .init(peerId: $0.renderedPeer.peerId, threadId: nil) }))
-        list.view.scrollerInsets.top = 35
+        #if !os(macOS)
+        (list.view as? LoomView)?.scrollerInsets.top = 35
+        #endif
         list.view.setScrollInsets(top: 0, bottom: 35)
         list.view.updateNow()
         XCTAssertEqual(visible(), [.init(peerId: chats[3].renderedPeer.peerId, threadId: nil)])

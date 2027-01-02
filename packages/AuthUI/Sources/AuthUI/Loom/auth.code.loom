@@ -61,34 +61,46 @@ func nextText() = data.nextType == nil ? base() : (remaining() < 0 ? l10n("Login
 VStack(spacing: 0) {
     if data.ready {
         let length = data.length ?? 0
-        for animation in [data.kind == "fragment" ? "lottie:pirate_flag" : "lottie:code_note:once"] key animation {
-            AuthHeader(title: header(), animation: animation)
+        AuthStep {
+            slot head {
+                for animation in [data.kind == "fragment" ? "lottie:pirate_flag" : "lottie:code_note:once"] key animation {
+                    AuthHeader(title: header(), animation: animation)
+                }
+                RichLabel(spans: infoSpans(), role: "authInfo").accessibility(role: "").textAlign(authLayout == 1 ? nil : "center").padding(top: 10).id("info")
+                    .onLink { if url == "edit" { auth.changeNumber() } else { navigate.external(url) } }
+            }
+            slot field {
+                CodeInput(count: length).secretField("auth.code").frame(width: length * 48 + 12, height: 40).anchor(x: 0, y: 0).scale(authLayout == 1 ? min(1.25, 300 / max(1, length * 48 - 8)) : 1).margin(leading: authLayout == 1 ? -12 : 0, top: 20).disabled(data.locked).id("code")
+                    .accessibility(header())
+                    .onChange { if newValue.kind != "delete" { auth.clearError("code") } }
+            }
+            slot error {
+                ZStack(alignment: .top) {
+                    ErrorLabel(text: refusals.refusal(lastError), shown: data.error != nil).id("error")
+                }.padding(top: 10).frame(height: 40).fillWidth()
+            }
+            slot action {
+                AuthButton(title: l10n(data.kind == "fragment" ? "Login.Next.Fragment" : "Login.Next"), enabled: !data.locked, loading: data.locked)
+                    .id("next")
+                    .onTap {
+                        if !data.locked {
+                            if data.kind == "fragment" { navigate.external(data.fragmentUrl ?? "") } else { auth.submitSecret("code") }
+                        }
+                    }
+            }
+            slot more {
+                ZStack(alignment: authLayout == 1 ? .topLeading : .top) {
+                    if nextText() != "" {
+                        if data.kind == "otherSession" {
+                            RichLabel(spans: [["text": nextText(), "link": "resend", "color": remaining() <= 0 ? "link" : "secondary"]], role: "list").accessibility(role: "").id("resend").transition("|fade").animation(duration: 0.2, curve: "easeOut")
+                                .onLink { auth.resendCode() }
+                        } else {
+                            Label(text: nextText(), role: "list", tone: "secondary").id("resend")
+                                .transition("|fade").animation(duration: 0.2, curve: "easeOut")
+                        }
+                    }
+                }.pixelCenter("round").padding(h: authLayout == 1 ? 0 : infoInset, top: authLayout == 1 ? 0 : 20).frame(height: 80).margin(bottom: -80).fillWidth()
+            }
         }
-        RichLabel(spans: infoSpans(), role: "authInfo").accessibility(role: "").textAlign(.center).padding(top: 10).id("info")
-            .onLink { if url == "edit" { auth.changeNumber() } else { navigate.external(url) } }
-        CodeInput(count: length).secretField("auth.code").frame(width: length * 48 + 12, height: 40).margin(top: 20).disabled(data.locked).id("code")
-            .accessibility(header())
-            .onChange { if newValue.kind != "delete" { auth.clearError("code") } }
-        ZStack(alignment: .top) {
-            ErrorLabel(text: refusals.refusal(lastError), shown: data.error != nil).id("error")
-        }.padding(top: 10).frame(height: 40).fillWidth()
-        AuthButton(title: l10n(data.kind == "fragment" ? "Login.Next.Fragment" : "Login.Next"), enabled: !data.locked, loading: data.locked)
-            .id("next")
-            .onTap {
-                if !data.locked {
-                    if data.kind == "fragment" { navigate.external(data.fragmentUrl ?? "") } else { auth.submitSecret("code") }
-                }
-            }
-        ZStack(alignment: .top) {
-            if nextText() != "" {
-                if data.kind == "otherSession" {
-                    RichLabel(spans: [["text": nextText(), "link": "resend", "color": remaining() <= 0 ? "link" : "secondary"]], role: "list").accessibility(role: "").id("resend").transition("|fade").animation(duration: 0.2, curve: "easeOut")
-                        .onLink { auth.resendCode() }
-                } else {
-                    Label(text: nextText(), role: "list", tone: "secondary").id("resend")
-                        .transition("|fade").animation(duration: 0.2, curve: "easeOut")
-                }
-            }
-        }.pixelCenter("round").padding(h: infoInset, top: 20).frame(height: 80).margin(bottom: -80).fillWidth()
     }
 }.pixelCenter("round").fillWidth().fillHeight()

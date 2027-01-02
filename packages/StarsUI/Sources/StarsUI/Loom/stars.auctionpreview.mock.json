@@ -8,6 +8,10 @@
     "slow": {"libraries": {"navigate.giftAuction": {"value": null, "delayMs": 1000}}},
     "slow-failure": {"libraries": {"navigate.giftAuction": {"error": "failed", "delayMs": 1000}}},
     "done": {"state": {}},
+    "late-reads": {"libraries": {
+      "gifts.prepareUpgrade": {"sequence": [{"value": true, "delayMs": 45000}, {"value": true}]},
+      "gifts.acquired": {"sequence": [{"value": [{"round": 1}], "delayMs": 45000}, {"value": [{"round": 2}]}]}
+    }},
     "prepared": {"libraries": {"gifts.prepareUpgrade": {"value": true}, "gifts.acquired": {"value": [{"round": 1}, {"round": 2}]}}},
     "refused": {"libraries": {"gifts.prepareUpgrade": {"value": false}, "gifts.acquired": {"value": []}}},
     "japanese": {"strings": {"Format.TimeoutShort.day": "日", "Format.TimeoutShort.hour": "時間", "Format.TimeoutShort.minute": "分"}}

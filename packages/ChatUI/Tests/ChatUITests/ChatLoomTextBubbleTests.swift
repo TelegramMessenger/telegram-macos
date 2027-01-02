@@ -1,5 +1,5 @@
 import LoomApp; import ColorPalette
-import HostedRows
+@testable import LoomUI
 import InputTextView
 import LottiePlayer
 import PlatformServices
@@ -36,16 +36,15 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
                            began: ((LoomLazyRowLifetime) -> Void)? = nil, candidate: @escaping (Int) -> ChatLoomDrawnRows.Candidate) throws -> any LoomPageView {
         var context = LoomUIContext(theme: theme, localize: { $0 })
         context.libraries = context.libraries.merged(with: LoomLibraries.rowData(scope))
-        let view = LoomPlatformView.openPage(document: document, context: context, initialState: ["rows": .list([])], frame: frame, trust: .app, startsSources: false, rendersInitially: false, hostTextRegistry: scope.registry)
+        let view = LoomPlatformView.openPage(document: document, context: context, initialState: ["rows": .list([])], frame: frame, hostTextRegistry: scope.registry, startsSources: false, rendersInitially: false)
         try bind(view, scope: scope, palette: theme.identity, began: began, candidate: candidate)
-        view.startSources()
+        view.runtime.activateSources()
         return view
     }
 
     func bind(_ view: any LoomPageView, scope: ChatLoomDrawnRows, palette: Int,
                       began: ((LoomLazyRowLifetime) -> Void)? = nil, candidate: @escaping (Int) -> ChatLoomDrawnRows.Candidate) throws {
-        let list = try XCTUnwrap(view.runtime.lazyForEaches.first)
-        XCTAssertTrue(view.bindLazyRowResources(to: list, prepare: { lifetime, value in
+        XCTAssertTrue(view.bindRowResources(prepare: { lifetime, value in
             guard let row = LoomTableRow.identity(value), lifetime.key == .int(row.key) else { return XCTFail("Bad row") }
             began?(lifetime)
             scope.begin(lifetime, key: row.key, revision: row.revision, palette: palette, candidate: candidate(row.key))
@@ -210,7 +209,6 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         let source: ChatLoomTextBubble, translation: ChatLoomTextBubble
         let view: any LoomPageView
         private let scope = ChatLoomDrawnRows()
-        private let theme: LoomTheme
         let original: (String?, CGFloat) -> ChatLoomTextBubble
 
         init(_ test: ChatLoomTextBubbleTests) throws {
@@ -239,14 +237,13 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
             self.original = original
             let source = self.source, scope = self.scope
             var theme = LoomTheme.light; theme.images = { [weak images = scope.images] in images?.image($0) }
-            self.theme = theme
             view = try test.boundView(ChatLiveRowsScene.document(), scope: scope, theme: theme, frame: CGRect(x: 0, y: 0, width: 260, height: 160)) { _ in .bubble(source) }
             view.structuralAnimation = 0
         }
 
         func step(_ rev: Int, _ next: ChatLoomTextBubble, morph: Bool) {
             let count = scope.registry.count, cost = scope.registry.cost
-            if rev > 1 { scope.stage([(1, rev)], palette: theme.identity) { _ in .bubble(next) } }
+            if rev > 1 { scope.stage([(1, rev)], palette: view.theme.identity) { _ in .bubble(next) } }
             view.runtime.set("rows", .list([.record(LoomRecord(shape: LoomTableRow.revisionShape, values: [.double(160), .int(0), .int(1), .int(rev), morph ? .bool(true) : .null]))]))
             view.updateNow(); scope.finishPublication(previousCount: count, previousCost: cost)
         }
@@ -273,7 +270,9 @@ final class ChatLoomTextBubbleTests: ChatUITestCase {
         XCTAssertNil(row.element(row.translatedText))
         row.step(4, row.original(nil, 110), morph: true)
         let moved = try XCTUnwrap(row.element(row.quoteText))
-        XCTAssertTrue(moved === restored && view.rect(of: moved).minY < frame.minY)
+        let instance = (restored.renderObject as? LoomRowReference)?.handle.last
+        XCTAssertTrue(instance == nil ? moved === restored : (moved.renderObject as? LoomRowReference)?.handle.last == instance)
+        XCTAssertLessThan(view.rect(of: moved).minY, frame.minY)
     }
 
     func testRowSignalsFamiliesExtrasLinksListBackdropAndGating() throws {

@@ -4,23 +4,57 @@ meta priority = "medium"
 requires account
 
 import messages
+import "./statistics.overview.loom"
 
 state peerId = ""
 state id = 0
-state stats = nil from messages.pollTimeline(str(peerId), id)
+state active = true
+state overdue = false
+state deadline = nil
+state stats = nil from messages.pollTimeline(active ? str(peerId) : "", id)
 
 func timelineChart(stats) = stats.chart ?? (stats.graphState == nil
     ? ["id": "votes", "state": "skeleton", "seriesCount": 2]
     : ["id": "votes", "state": "unavailable"])
 
+func waiting() = stats.graphState == nil || stats.graphState == "onDemand"
+func failed() = overdue || stats.chart.state == "error"
+func watchTimeline() {
+    if active && waiting() && !overdue && deadline == nil {
+        deadline = after(20) {
+            deadline = nil
+            overdue = waiting()
+        }
+    }
+}
+
+on appear() { watchTimeline() }
+on retryStatistics() {
+    if !active || !failed() { return }
+    active = false
+    overdue = false
+    stats = nil
+    after(0.05) {
+        active = true
+        watchTimeline()
+    }
+}
 on change(slot) {
-    if slot == "stats" && stats.graphState == "onDemand" {
-        messages.loadPollTimeline(str(peerId), id)
+    if slot != "stats" || !active { return }
+    if !waiting() {
+        deadline.cancel()
+        deadline = nil
+        overdue = false
+    } else {
+        watchTimeline()
+        if stats.graphState == "onDemand" { messages.loadPollTimeline(str(peerId), id) }
     }
 }
 
 FillScreen(bottom: 0) {
-    if stats != nil {
+    if failed() {
+        StatisticsLoadError().fillHeight()
+    } else if stats != nil {
         let chart = timelineChart(stats)
         VStack(spacing: 0) {
             VStack(spacing: 0, alignment: .leading) {

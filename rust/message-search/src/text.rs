@@ -1,5 +1,6 @@
 use crate::letters::{Needle, lowered, words};
 use std::borrow::Cow;
+use std::cell::OnceCell;
 use telegram_characters::{canonical, cluster_end, combining_class};
 
 pub fn lower(text: &str) -> String {
@@ -89,6 +90,7 @@ pub(crate) struct Body<'a> {
     pub text: Cow<'a, str>,
     pub stand_alone: bool,
     original: Option<String>,
+    offsets: Option<OnceCell<Vec<usize>>>,
 }
 
 pub(crate) fn ranking_words(text: &str) -> impl Iterator<Item = &str> {
@@ -138,16 +140,28 @@ impl<'a> Body<'a> {
     pub fn new(text: &'a str, buffer: &'a mut String, fold_greek: bool) -> Self {
         let key = if fold_greek { lowered::<true>(text, buffer) } else { lowered::<false>(text, buffer) };
         match key {
-            Some(lowered) => Self { text: lowered.text.into(), stand_alone: lowered.stand_alone, original: None },
+            Some(lowered) => Self {
+                text: lowered.text.into(),
+                stand_alone: lowered.stand_alone,
+                original: None,
+                offsets: None,
+            },
             None => {
                 let original = lower(text);
                 let (text, original) = match ranking_key(&original) {
                     Cow::Borrowed(_) => (original, None),
                     Cow::Owned(key) => (key, Some(original)),
                 };
-                Self { text: text.into(), stand_alone: false, original }
+                Self { text: text.into(), stand_alone: false, original, offsets: None }
             }
         }
+    }
+
+    pub fn for_terms(mut self, count: usize) -> Self {
+        if count >= 4 && !self.stand_alone && self.text.len() <= 16 * 1024 {
+            self.offsets = Some(OnceCell::new());
+        }
+        self
     }
 
     pub fn word_keys(&self) -> impl Iterator<Item = Cow<'_, str>> {
@@ -158,18 +172,16 @@ impl<'a> Body<'a> {
 
     pub fn position(&self, needle: &Needle) -> Option<usize> {
         let text = self.text.as_ref();
-        self.place(text, needle).or_else(|| {
-            if !needle.has_double_s() {
-                return None;
-            }
-            let has_sharp_s = text.contains('ß');
-            if !has_sharp_s && !needle.text().contains('ß') {
-                return None;
-            }
-            let folded = needle.text().replace('ß', "ss");
-            let haystack = if has_sharp_s { Cow::Owned(text.replace('ß', "ss")) } else { Cow::Borrowed(text) };
-            self.place(&haystack, &Needle::new(&folded))
-        })
+        if !needle.has_double_s() {
+            return self.place(text, needle);
+        }
+        let has_sharp_s = text.contains('ß');
+        if !has_sharp_s && !needle.text().contains('ß') {
+            return self.place(text, needle);
+        }
+        let folded = needle.text().replace('ß', "ss");
+        let haystack = if has_sharp_s { Cow::Owned(text.replace('ß', "ss")) } else { Cow::Borrowed(text) };
+        self.place(&haystack, &Needle::new(&folded))
     }
 
     fn place(&self, haystack: &str, needle: &Needle) -> Option<usize> {
@@ -177,6 +189,18 @@ impl<'a> Body<'a> {
         let mut found = needle.find(haystack)?;
         if self.stand_alone && std::ptr::eq(haystack, text) {
             return Some(text[..found].chars().count());
+        }
+        if let Some(offsets) = &self.offsets {
+            let offsets = offsets.get_or_init(|| std::iter::once(0).chain(boundaries(text)).collect());
+            loop {
+                let index = offsets.partition_point(|&offset| offset < found);
+                let aligned = *offsets.get(index)? == found;
+                if aligned && offsets[index..].binary_search(&(found + needle.text().len())).is_ok() {
+                    return Some(index);
+                }
+                let start = *offsets.get(index + usize::from(aligned))?;
+                found = start + needle.find(&haystack[start..])?;
+            }
         }
         let mut end = 0;
         for (position, start) in std::iter::once(0).chain(boundaries(text)).enumerate() {
@@ -211,13 +235,17 @@ fn matches_start_and_end_on_character_boundaries() {
         ("\u{301}q", "\u{301}", Some(0)),
         ("\r\n", "\n", None),
         ("a\u{200d}a", "a", Some(1)),
+        ("👨‍👩‍👧👩", "👩", Some(1)),
+        ("q\u{301}q", "q", Some(1)),
     ] {
         let needle = normalized(needle);
-        assert_eq!(
-            Body::new(text, &mut String::new(), false).position(&Needle::new(&needle)),
-            expected,
-            "{needle:?} in {text:?}"
-        );
+        for terms in [1, 60] {
+            assert_eq!(
+                Body::new(text, &mut String::new(), false).for_terms(terms).position(&Needle::new(&needle)),
+                expected,
+                "{needle:?} in {text:?}"
+            );
+        }
     }
 }
 

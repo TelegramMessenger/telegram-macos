@@ -586,6 +586,15 @@ impl FrameSource {
             entry.state = EntryState::OpeningHelper { generation, attempt: 2, tintable };
             self.enqueue_open(key, generation);
             self.pump(&mut out);
+        } else if entry.is_resolved {
+            let Ok(parsed) = parse_named_key(key) else {
+                self.fail_open_entry(key, FailureReason::InvalidRequest, &mut out);
+                return out;
+            };
+            entry.state = EntryState::Resolving { generation };
+            out.actions.push(Action::ResolveName {
+                key: key.to_owned(), generation, prefix: parsed.prefix, name: parsed.name,
+            });
         } else {
             entry.state = EntryState::FetchingBytes { generation };
             out.actions.push(Action::LoadBytes { key: key.to_owned(), generation });
@@ -935,7 +944,7 @@ impl FrameSource {
                     generation,
                     handle: None,
                     batch,
-                    retried: true,
+                    retried: false,
                     waiting_reopen: true,
                     dispatched: false,
                 },
@@ -1245,8 +1254,8 @@ impl FrameSource {
                 let meta = CachedMeta { info, start, end, kind: saved_kind, webm_estimate: entry.webm_estimate };
                 self.cached_meta.insert(key.to_owned(), meta);
                 if self.cached_meta.len() > 256 {
-                    let cache = &self.cache;
-                    self.cached_meta.retain(|k, _| cache.has_any_for(k));
+                    let cached: HashSet<_> = self.cache.cached_sources().collect();
+                    self.cached_meta.retain(|k, _| cached.contains(k.as_str()));
                 }
             }
         } else {
@@ -2618,6 +2627,30 @@ mod tests {
     }
 
     #[test]
+    fn closing_a_cached_emoji_does_not_probe_every_saved_loop() {
+        let mut source = FrameSource::with_max_in_flight(8);
+        let mut keys: Vec<String> = Vec::new();
+        for index in 0..258 {
+            let key = source.register(lottie(&format!("emoji/{index}"), false)).unwrap();
+            let opened = source.open(&key);
+            let Action::LoadBytes { generation, .. } = opened.actions[0] else { panic!() };
+            source.bytes_loaded(&key, generation, 256, None);
+            source.helper_opened(&key, generation, index + 1, 64, 64, 0, 4, 30);
+            source.cache_put(&key, 0, 1, 1, 2, 2, &[0; 16]).unwrap();
+            if index == 256 {
+                source.cache.evict_key(&keys[0]);
+            }
+            crate::cache::PROBES.set(0);
+            source.close(&key);
+            assert_eq!(crate::cache::PROBES.get(), 1);
+            keys.push(key);
+        }
+        assert_eq!(source.cached_meta.len(), 257);
+        assert!(!source.cached_meta.contains_key(&keys[0]));
+        assert!(keys[1..].iter().all(|key| source.cached_meta.contains_key(key)));
+    }
+
+    #[test]
     fn cache_hits_parks_reopens_on_eviction_and_respects_uncached_reader() {
         let mut source = FrameSource::with_limits(8, 8192);
         let mut desc = lottie("emoji/cached", false);
@@ -2825,6 +2858,28 @@ mod tests {
     }
 
     #[test]
+    fn a_reader_joining_a_reopen_still_has_its_first_render_retry() {
+        let mut source = FrameSource::with_max_in_flight(2);
+        let key = source.register(lottie("shared/recovery", false)).unwrap();
+        source.open(&key);
+        source.bytes_loaded(&key, 1, 128, None);
+        source.helper_opened(&key, 1, 10, 64, 64, 0, 10, 30);
+        source.frames(1, &key, 0, 1, 1, 16, 16);
+        source.helper_frames_failed(1, FailureReason::HelperLost, true, true);
+        assert!(source.frames(2, &key, 0, 1, 1, 32, 32).actions.is_empty());
+        let reopened = source.helper_opened(&key, 1, 20, 64, 64, 0, 10, 30);
+        assert_eq!(reopened.actions.len(), 2);
+        let spent = source.helper_frames_failed(1, FailureReason::HelperLost, true, true);
+        assert_eq!(spent.replies, [Reply::FramesFailed { request: 1, reason: FailureReason::HelperLost }]);
+        let fresh = source.helper_frames_failed(2, FailureReason::HelperLost, true, true);
+        assert_eq!(fresh.actions, [Action::HelperOpen { key: key.clone(), generation: 1 }]);
+        assert!(fresh.replies.is_empty());
+        let ready = source.helper_opened(&key, 1, 30, 64, 64, 0, 10, 30);
+        assert!(matches!(ready.actions[..], [Action::HelperRender { request: 2, handle: 30, .. }]));
+        assert!(matches!(source.helper_frames_ok(2, 128, 4096).replies[..], [Reply::FramesReady { request: 2, .. }]));
+    }
+
+    #[test]
     fn a7_late_failure_of_old_handle_does_not_drop_new_handle() {
         let mut source = FrameSource::with_max_in_flight(4);
         let key = source.register(lottie("a7/handle", false)).unwrap();
@@ -2847,6 +2902,33 @@ mod tests {
 
         let r3 = source.frames(3, &key, 2, 1, 1, 16, 16);
         assert!(matches!(r3.actions.as_slice(), [Action::HelperRender { request: 3, handle: 20, .. }]));
+    }
+
+    #[test]
+    fn a_status_retry_obtains_a_new_loader_for_the_waiting_readers() {
+        let mut source = FrameSource::default();
+        let key = "status.40";
+        let descriptor = Descriptor { kind: SourceKind::Auto, ..lottie("emoji/40", false) };
+        let resolve = source.open(key).actions;
+        assert!(matches!(resolve[..], [Action::ResolveName { generation: 1, .. }]));
+        for delay_ms in [200, 400] {
+            let load = source.resolved(key, 1, descriptor.clone());
+            assert_eq!(load.actions, [Action::LoadBytes { key: key.into(), generation: 1 }]);
+            let failed = source.bytes_failed(key, 1);
+            assert_eq!(failed.actions, [Action::RetryOpen { key: key.into(), generation: 1, delay_ms }]);
+            assert!(source.retry_ready(key, 2).actions.is_empty());
+            assert_eq!(source.retry_ready(key, 1).actions, resolve);
+            assert!(source.retry_ready(key, 1).actions.is_empty());
+        }
+        assert!(source.open(key).actions.is_empty());
+        source.frames(1, key, 0, 1, 1, 16, 16);
+        source.resolved(key, 1, descriptor);
+        source.bytes_loaded_with_kind(key, 1, 128, None, Some(SourceKind::Lottie), &[]);
+        let ready = source.helper_opened(key, 1, 10, 64, 64, 0, 10, 30);
+        assert!(matches!(ready.actions[..], [Action::HelperRender { request: 1, .. }]));
+        assert!(source.close(key).actions.is_empty());
+        assert!(matches!(source.helper_frames_ok(1, 64, 1024).replies[..], [Reply::FramesReady { .. }]));
+        assert!(source.close(key).actions.contains(&Action::HelperClose { handle: 10 }));
     }
 
     #[test]

@@ -147,7 +147,7 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
         return openedChat
     }
 
-    func page(_ element: any LoomMediaSlot) -> LoomNativeControl? {
+    func page(_ element: LoomMediaSlot) -> LoomNativeControl? {
         guard let feature, !innerPage.isOpen else { return nil }
         let presentationScope = analyticsContext.beginPresentation()
         defer { presentationScope.end() }
@@ -207,8 +207,8 @@ public final class PremiumBoardingSession: LoomBoundLibrary {
         }
     }
 
-    func media(_ element: any LoomMediaSlot) -> LoomNativeControl? {
-        guard element.isMedia, !element.frame.isEmpty else { return nil }
+    func media(_ element: LoomMediaSlot) -> LoomNativeControl? {
+        guard element.kind == .media, !element.frame.isEmpty else { return nil }
         return element.image == "premiumBoarding:page" ? page(element) : nil
     }
 }

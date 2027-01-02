@@ -273,6 +273,17 @@ pub fn path_extension(path: &str, windows: bool) -> &str {
     if ext.is_empty() || ext.contains(|c| c == ' ' || is_bidi_control(c)) { "" } else { ext }
 }
 
+fn contains_extension(table: &[&str], extension: &str) -> bool {
+    if extension.is_ascii() {
+        table
+            .binary_search_by(|entry| entry.bytes().cmp(extension.bytes().map(|b| b.to_ascii_lowercase())))
+            .is_ok()
+    } else {
+        let lower = extension.to_lowercase();
+        table.binary_search(&lower.as_str()).is_ok()
+    }
+}
+
 pub fn is_document(name: &str, windows: bool) -> bool {
     let mut end = name.len();
     while ends_with_cluster(&name[..end], b". ") {
@@ -282,18 +293,15 @@ pub fn is_document(name: &str, windows: bool) -> bool {
     if trimmed.chars().any(is_bidi_control) {
         return false;
     }
-    let ext = path_extension(trimmed, windows).to_lowercase();
-    DOCUMENT_EXTENSIONS.binary_search(&ext.as_str()).is_ok()
+    contains_extension(DOCUMENT_EXTENSIONS, path_extension(trimmed, windows))
 }
 
 pub fn is_risky_for_windows(extension: &str) -> bool {
-    let lower = extension.to_lowercase();
-    RISKY_FOR_WINDOWS.binary_search(&lower.as_str()).is_ok()
+    contains_extension(RISKY_FOR_WINDOWS, extension)
 }
 
 pub fn is_risky_for_linux(extension: &str) -> bool {
-    let lower = extension.to_lowercase();
-    RISKY_FOR_LINUX.binary_search(&lower.as_str()).is_ok()
+    contains_extension(RISKY_FOR_LINUX, extension)
 }
 
 pub fn is_risky_for_system(extension: &str, system: SystemKind) -> bool {
@@ -305,8 +313,7 @@ pub fn is_risky_for_system(extension: &str, system: SystemKind) -> bool {
 }
 
 pub fn is_preview_warning_extension(extension: &str) -> bool {
-    let lower = extension.to_lowercase();
-    PREVIEW_WARNING_EXTENSIONS.binary_search(&lower.as_str()).is_ok()
+    contains_extension(PREVIEW_WARNING_EXTENSIONS, extension)
 }
 
 pub fn is_risky_file_extension(extension: &str, system: SystemKind) -> bool {
@@ -314,13 +321,11 @@ pub fn is_risky_file_extension(extension: &str, system: SystemKind) -> bool {
 }
 
 pub fn is_danger_auto_download_extension(extension: &str, system: SystemKind) -> bool {
-    let lower = extension.to_lowercase();
-    DANGER_AUTO_DOWNLOAD_EXTENSIONS.binary_search(&lower.as_str()).is_ok() || is_risky_for_system(extension, system)
+    contains_extension(DANGER_AUTO_DOWNLOAD_EXTENSIONS, extension) || is_risky_for_system(extension, system)
 }
 
 pub fn can_open_risky_extension(extension: &str) -> bool {
-    let lower = extension.to_lowercase();
-    LOCKDOWN_OPEN_EXTENSIONS.binary_search(&lower.as_str()).is_ok()
+    contains_extension(LOCKDOWN_OPEN_EXTENSIONS, extension)
 }
 
 pub fn saved_file_verdict(
@@ -345,15 +350,13 @@ pub fn saved_file_verdict(
         Some(ext) => ext.to_owned(),
         None => mime_ext.unwrap_or("file").to_owned(),
     };
-    let lower_raw = raw_name.unwrap_or("").to_lowercase();
-    let has_warning_suffix = PREVIEW_WARNING_EXTENSIONS.iter().any(|ext| {
-        lower_raw.len() > ext.len()
-            && lower_raw.ends_with(ext)
-            && lower_raw.as_bytes()[lower_raw.len() - ext.len() - 1] == b'.'
-    });
+    let raw = raw_name.unwrap_or("");
+    let has_warning_suffix = raw
+        .rsplit_once('.')
+        .is_some_and(|(_, ext)| contains_extension(PREVIEW_WARNING_EXTENSIONS, ext));
     let needs_preview_warning = if is_risky_file_extension(&saved_extension, system) || has_warning_suffix {
         true
-    } else if !path_extension(&lower_raw, windows).is_empty() && !lockdown_risky_not_allow {
+    } else if !path_extension(raw, windows).is_empty() && !lockdown_risky_not_allow {
         false
     } else {
         mime_ext.map_or(!has_mime_types, |ext| is_risky_file_extension(ext, system))

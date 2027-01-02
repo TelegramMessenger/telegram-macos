@@ -19,7 +19,7 @@ final class EditableSpoilerPresentation {
         view.backgroundToken = "clear"
         view.hostedLayers = { [weak self] element in
             let prefix = "spoiler-dust:"
-            guard let self, element.style.image.hasPrefix(prefix), let index = Int(element.style.image.dropFirst(prefix.count)),
+            guard let self, element.image.hasPrefix(prefix), let index = Int(element.image.dropFirst(prefix.count)),
                   self.layers.indices.contains(index) else { return nil }
             return self.layers[index]
         }

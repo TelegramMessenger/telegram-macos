@@ -53,7 +53,7 @@ on done() {
     if checking {
         ui.beep()
     } else {
-        if code == "" { ui.shake("code") } else { checking = true; error = ""; wait(true); account.twoStepRecover("recovered", code) }
+        if code == "" { ui.shake("code"); ui.focus("code") } else { checking = true; error = ""; wait(true); account.twoStepRecover("recovered", code) }
     }
     bar = doneBar()
 }
@@ -65,6 +65,7 @@ on recovered(e) {
     } else {
         error = refusals.refusal(e)
         ui.shake("code")
+        ui.focus("code")
     }
     bar = doneBar()
 }

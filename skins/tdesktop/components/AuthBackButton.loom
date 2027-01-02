@@ -1,0 +1,5 @@
+component AuthBackButton(enabled = true) {
+    Button {
+        HeaderGlyph(variant: .back, icon: "", width: 40, height: 40).flipsForRightToLeft()
+    }.spacing(0).frame(width: 40, height: 40).cornerRadius(20).ripple("highlight").pressScale(1).pressOpacity(1).disabled(!enabled)
+}

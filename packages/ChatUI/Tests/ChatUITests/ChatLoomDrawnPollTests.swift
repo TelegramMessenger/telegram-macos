@@ -8,7 +8,7 @@ final class ChatLoomDrawnPollTests: ChatUITestCase {
         var mountHost: LoomHost { view }
         let isRevealed: Bool?
         init(parameters: ChatMediaLayoutParameters) { isRevealed = parameters.isRevealed }
-        func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
+        func update(_ element: LoomMediaSlot, theme: LoomTheme, animated: Bool) {}
     }
 
     private func makeDrawnView() throws -> (any LoomPageView, ChatLoomDrawnRows) {
@@ -46,7 +46,7 @@ final class ChatLoomDrawnPollTests: ChatUITestCase {
         var parameters: ChatMediaLayoutParameters?
         var mounted: [MountedPollMedia] = []
         view.media = { element, _ in
-            guard element.style.image == "chatrich:\(key):poll:explnode", let parameters else { return nil }
+            guard element.image == "chatrich:\(key):poll:explnode", let parameters else { return nil }
             let control = MountedPollMedia(parameters: parameters)
             mounted.append(control)
             return control

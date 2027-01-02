@@ -12,23 +12,11 @@ extension TelegramRustReader {
 }
 
 public enum DocumentRTFParser {
-    static let maximumDepth = 256
-    static let maximumFonts = 4_096
-    static let maximumColors = 4_096
-    static let maximumLinkBytes = 2_097_152
-
     public static func importText(data: Data, sanitized: Bool, flat: Bool = false) -> DocumentAttributedText? {
-        var work = 0
-        return importText(data: data, sanitized: sanitized, flat: flat, work: &work)
-    }
-
-    static func importText(data: Data, sanitized: Bool, flat: Bool = false, work: inout Int) -> DocumentAttributedText? {
         guard !data.isEmpty, data.count <= (sanitized && !flat ? DocumentTextPolicy.maximumInputBytes : DocumentLimits.maximumRichTextBytes) else { return nil }
         let source = [UInt8](data)
         guard let raw = telegram_document_text_rtf(flat ? 2 : sanitized ? 1 : 0, source, source.count).bytes else { return nil }
         var reader = TelegramRustReader(raw)
-        guard let measured = reader.u64(), let count = Int(exactly: measured) else { return nil }
-        work = count
         guard let text = reader.slice(), let fonts = reader.strings(), let links = reader.strings(),
               let runCount = reader.items(of: 30), runCount <= DocumentLimits.maximumRuns else { return nil }
         var runs: [DocumentTextRun] = []

@@ -1,4 +1,7 @@
-use crate::{model_rules as model, models, preview_ranges as preview, widget_priority, widget_recovery};
+use crate::{
+    call_rules as call, model_rules as model, models, preview_ranges as preview, wallet_rules as wallet, widget_priority,
+    widget_recovery,
+};
 use code_highlight::{Recovery, check_counted_reply};
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::sync::{Mutex, PoisonError};
@@ -42,6 +45,8 @@ pub fn rules(id: u64, input: &[u8]) -> LoomBridgeAnswer {
         [61, event @ ..] => bytes(|| widget_priority::step(id, event)),
         [73, edits @ ..] => bytes(|| preview::edit(edits)),
         [74, cuts @ ..] => bytes(|| preview::delete(cuts)),
+        [operation @ 64..=72, message @ ..] => wallet::rules(id, *operation, message),
+        [operation @ 75..=78, message @ ..] => bytes(|| call::answer(*operation, message)),
         _ => bytes(|| None),
     }
 }

@@ -123,3 +123,9 @@ test "spaces around the address are not an edit of the link" {
     set(address: " ")
     expect(!hasDraft())
 }
+
+test "an invalid link moves the keyboard back to the address" {
+    handle("primary")
+    expectCall("ui.shake", args: ["address"], count: 1)
+    expectCall("ui.focus", args: ["address"], count: 1)
+}

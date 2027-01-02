@@ -266,3 +266,13 @@ test "escape clears the search for an action before it leaves the page" {
     key("escape")
     expectCall("ui.pass", count: 1)
 }
+
+test "Add shortcut gives the keyboard to the search for an action, and closing it does not" {
+    set(stored: ["overrides": [], "custom": [], "commands": [["id": "settings.devices", "title": "AccountSettings.ActiveSessions", "section": "settings", "scope": "app"]]])
+    tap("add_shortcut")
+    expect(picking)
+    expectCall("ui.focus", args: ["command_search"], count: 1)
+    tap("add_shortcut")
+    expect(!picking)
+    expectCall("ui.focus", args: ["command_search"], count: 1)
+}

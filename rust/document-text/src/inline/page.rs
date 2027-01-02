@@ -77,7 +77,7 @@ pub fn has_formula(line: &str) -> bool {
     false
 }
 
-pub fn inline_formula(line: &str) -> bool {
+fn inline_formula(line: &str) -> bool {
     if !line.contains('$') && !(line.contains('\\') && line.contains('(')) {
         return false;
     }

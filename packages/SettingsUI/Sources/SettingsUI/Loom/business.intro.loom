@@ -71,8 +71,10 @@ on done() {
         let sent = draft()
         if utf16(sent.title) > titleLimit() {
             ui.shake("title")
+            ui.focus("title")
         } else if utf16(sent.message) > messageLimit() {
             ui.shake("message")
+            ui.focus("message")
         } else {
             if (await send(sent.title, sent.message, sent.sticker)) == nil {
                 saved = sent

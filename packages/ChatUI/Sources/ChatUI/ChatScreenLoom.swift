@@ -46,9 +46,9 @@ final class ChatScreenLoomHost {
         headerSources = composerSources.map { [pins] in ChatHeaderSceneSources(scene: $0, fallback: pins) }
         let source: LoomImageSource = headerSources ?? images
         let media: LoomNativeControlFactory = { [slots, headerSources, composerSources] element, changed in
-            slots.control(named: element.style.image) ?? headerSources?.media(element) ?? composerSources?.media(element) ?? fallback?(element, changed)
+            slots.control(named: element.image) ?? headerSources?.media(element) ?? composerSources?.media(element) ?? fallback?(element, changed)
         }
-        let layers: LoomHostedLayerFactory = { [pins, headerSources] in pins?.pins?.photos.layer($0.style.image) ?? headerSources?.layer($0) }
+        let layers: LoomHostedLayerFactory = { [pins, headerSources] in pins?.pins?.photos.layer($0.image) ?? headerSources?.layer($0) }
         if let page {
             embedded = nil
             guard let pageView = page.platformView else { return nil }

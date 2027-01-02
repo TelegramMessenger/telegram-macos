@@ -337,3 +337,43 @@ fn streamed_malformed_rows_leave_state_unchanged() {
     assert_eq!(writer.step(&next), baseline.step(&next));
     assert_eq!(writer.step(&[3]), baseline.step(&[3]));
 }
+
+#[test]
+fn a_reply_link_opens_the_page_of_the_target_message() {
+    let day = "14 November 2023";
+    let reply = |id| message_row(id, 0, day, None, None, 2, 1, "");
+    let pages = stream_pages(&[service_row(0, day, Some(1), "Service"), reply(2), reply(3)], 2);
+    let [first, second] = [0, 1].map(|page| std::str::from_utf8(&pages[page]).unwrap());
+    assert!(first.contains("<a href=\"#go_to_message1\" onclick=\"return GoToMessage(1)\">this message</a>"));
+    assert!(second.contains("<a href=\"messages.html#go_to_message1\">this message</a>"));
+}
+
+#[test]
+fn animated_stickers_show_their_preview_image() {
+    let sticker = |name: &str, preview: Option<&str>| {
+        let mut media = vec![0, 4, 1];
+        field(&mut media, name);
+        media.push(u8::from(preview.is_some()));
+        if let Some(preview) = preview {
+            field(&mut media, preview);
+        }
+        for side in [512_i64; 2] {
+            media.push(1);
+            media.extend(side.to_le_bytes());
+        }
+        media.push(0);
+        String::from_utf8(telegram_export_text::chat_media(&media).unwrap()).unwrap()
+    };
+    for (name, wrap, image) in [
+        ("stickers/a.tgs", "sticker_file_wrap", "thumbs/a.jpg"),
+        ("stickers/b.webm", "sticker_wrap", "thumbs/b.jpg"),
+        ("stickers/c.webp", "sticker_wrap", "stickers/c.webp"),
+    ] {
+        let preview = format!("thumbs/{}.jpg", &name[9..10]);
+        let html = sticker(name, Some(&preview));
+        let start = format!("<a class=\"{wrap} clearfix pull_left\" href=\"{name}\"><img class=\"sticker\" src=\"{image}\"");
+        assert!(html.contains(&start), "{html}");
+    }
+    let html = sticker("stickers/d.tgs", None);
+    assert!(html.contains("href=\"stickers/d.tgs\"") && !html.contains("src=\"stickers/d.tgs\""), "{html}");
+}

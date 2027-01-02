@@ -191,16 +191,6 @@ enum PeerMediaHistorySupport {
         threadInfo.map { .thread(mode: .topic(origin: $0.message.effectiveTopId)) } ?? .history
     }
 
-    static func isLocationAtUpperBound(_ location: ChatHistoryLocation) -> Bool {
-        switch location {
-        case .Navigation(index: .upperBound, anchorIndex: .upperBound, count: _, side: _),
-             .Scroll(index: .upperBound, anchorIndex: .upperBound, sourceIndex: _, scrollPosition: _, count: _, animated: _):
-            return true
-        default:
-            return false
-        }
-    }
-
     static func nextLocation(
         direction: PeerMediaHistoryDirection,
         laterId: EngineMessage.Index?,
@@ -214,14 +204,14 @@ enum PeerMediaHistorySupport {
     ) -> ChatHistoryLocation? {
         let index: EngineMessageHistoryAnchorIndex
         if direction == .newer, laterId == nil {
-            guard !holeLater, let currentLocation, !isLocationAtUpperBound(currentLocation), anchorIndex != .upperBound else { return nil }
+            guard !holeLater, let currentLocation, !currentLocation.isAtUpperBound, anchorIndex != .upperBound else { return nil }
             index = .upperBound
         } else {
             guard direction == .newer || earlierId != nil,
                   let messageIndex = anchorMessageIndex() else { return nil }
             index = .message(messageIndex)
         }
-        let next = ChatHistoryLocation.Navigation(index: index, anchorIndex: index, count: count, side: side)
+        let next = ChatHistoryLocation.Navigation(index: index, count: count, side: side)
         return next != currentLocation ? next : nil
     }
 }

@@ -78,19 +78,19 @@ final class CanvasNavigationTests: AppKitTestCase {
                 ("moveWordRight:", 1, 0, "one two\nthree| four\nfive six"), ("moveWordRight:", 1, 10, "one two\nthree four\nfive| six"),
             ]
             for (command, line, offset, expected) in forward + common {
-                let view = makeCanvas(blocks.enumerated().map { para("\($0.offset)", $0.element) }), manager = UndoManager()
+                let view = makeCanvas(blocks.enumerated().map { para("\($0.offset)", $0.element) })
                 func content() throws -> String { try view.boxes.map { try XCTUnwrap($0.textLayout).attributedString.string }.joined(separator: "\n") }
                 let start = blocks.count == 1 ? view.boxes[0].textStart + lines[..<line].reduce(0) { $0 + $1.count + 1 } : view.boxes[line].textStart
                 view.tokenizer.system = system
-                manager.groupsByEvent = false
-                view.undoManagerOverride = manager
+                let original = view.undoManager
+                let manager = undoManager(view)
                 view.setCaret(global: start + offset)
                 manager.beginUndoGrouping()
                 XCTAssertTrue(view.performCommand(command), command)
                 manager.endUndoGrouping()
                 let target = view.head, deletes = command.hasPrefix("delete")
                 if deletes { manager.undo() }
-                view.undoManagerOverride = nil
+                view.undoManager = original
                 if deletes {
                     XCTAssertEqual(try content(), text, command)
                     XCTAssertEqual(view.head, start + offset, command)

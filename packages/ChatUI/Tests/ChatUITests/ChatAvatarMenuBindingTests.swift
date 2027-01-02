@@ -185,22 +185,22 @@ extension ChatHistoryMediaModeTests {
         interaction.toggleUnderMouseMessage = { toggled += 1 }
         interaction.update(animated: false) { $0.withSelectionState() }
         list.set(newestFirst: [text], animated: false, drawnWidth: .init(points: width, epoch: 1, isSettled: true))
-        let key = list.key(for: text), picture = try XCTUnwrap(root.element(id: "sender-image:\(key)"))
-        XCTAssertEqual(root.rect(of: try XCTUnwrap(root.element(id: "ring:\(key)"))).size, side)
-        XCTAssertTrue(root.rect(of: picture).size == CGSize(width: 30, height: 30) && root.nativeView(for: picture) == nil)
-        try root.pressForScreenReader(try XCTUnwrap(root.element(id: "photo:\(key)")).style.accessibilityLabel)
+        let key = list.key(for: text), picture = try XCTUnwrap(root.element(withId: "sender-image:\(key)"))
+        XCTAssertEqual(root.rect(of: try XCTUnwrap(root.element(withId: "ring:\(key)"))).size, side)
+        XCTAssertTrue(root.rect(of: picture).size == CGSize(width: 30, height: 30) && root.nativeView(id: picture.style.id) == nil)
+        try root.pressForScreenReader(try XCTUnwrap(root.element(withId: "photo:\(key)")).style.accessibilityLabel)
         XCTAssertEqual(opened, [try XCTUnwrap(text.message?.id)]); XCTAssertEqual(toggled, 0)
         list.set(newestFirst: [sticker], animated: false, drawnWidth: .init(points: width, epoch: 1, isSettled: true))
         let next = list.key(for: sticker)
-        XCTAssertNil(root.element(id: "ring:\(key)")); XCTAssertNil(root.element(id: "ring:\(next)"))
-        let image = try XCTUnwrap(root.element(id: "sender-image:\(next)"))
-        XCTAssertTrue(root.rect(of: image).size == side && root.nativeView(for: image) == nil && root.element(id: "live:\(next)") == nil)
-        let label = try XCTUnwrap(root.element(id: "photo:\(next)")).style.accessibilityLabel
+        XCTAssertNil(root.element(withId: "ring:\(key)")); XCTAssertNil(root.element(withId: "ring:\(next)"))
+        let image = try XCTUnwrap(root.element(withId: "sender-image:\(next)"))
+        XCTAssertTrue(root.rect(of: image).size == side && root.nativeView(id: image.style.id) == nil && root.element(withId: "live:\(next)") == nil)
+        let label = try XCTUnwrap(root.element(withId: "photo:\(next)")).style.accessibilityLabel
         try root.pressForScreenReader(label); XCTAssertEqual(toggled, 1)
         LiteMode.current = { (.standart, 100) }
         list.set(newestFirst: [sticker], animated: false, drawnWidth: .init(points: width, epoch: 2, isSettled: true))
-        let movie = try XCTUnwrap(root.element(id: "live:\(next)"))
-        XCTAssertTrue(root.nativeView(for: movie) == nil && root.rect(of: movie) == root.rect(of: image))
+        let movie = try XCTUnwrap(root.element(withId: "live:\(next)"))
+        XCTAssertTrue(root.nativeView(id: movie.style.id) == nil && root.rect(of: movie) == root.rect(of: image))
         try root.pressForScreenReader(label); XCTAssertEqual(toggled, 2)
     }
 }

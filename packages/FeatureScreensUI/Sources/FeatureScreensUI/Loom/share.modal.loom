@@ -325,7 +325,13 @@ func selectPeerRow(row, forceMultiple, activation) {
     if row.isCommunity && selectTopics {
         emit("pushDest", "community", row.peerId, title, false)
     } else if row.isForum && selectTopics && !((forceMultiple || multipleSelection) && isPicked(row)) {
-        if forceMultiple { multipleSelection = true }
+        if forceMultiple && !multipleSelection {
+            multipleSelection = true
+            if showCaption() {
+                tokenText = searchText
+                searchText = ""
+            }
+        }
         emit("pushDest", "forum", row.peerId, title, row.isMonoforum)
     } else if needsPremium(row) {
         emit("premiumRequired", row)

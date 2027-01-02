@@ -80,7 +80,7 @@ final class ChatListPluginBadgesTests: ChatListTestCase {
     }
 
     private func expectBadge(_ badge: any LoomPageView, on key: String, in view: any LoomPageView, file: StaticString = #filePath, line: UInt = #line) throws {
-        let rect = view.renderedFrame(try XCTUnwrap(view.element(withId: key), file: file, line: line))
+        let rect = view.rect(of: try XCTUnwrap(view.element(withId: key), file: file, line: line))
         XCTAssertTrue(badge.superview === view, file: file, line: line)
         XCTAssertEqual(badge.frame.origin.x, rect.maxX - badge.frame.width - 12, accuracy: 0.5, file: file, line: line)
         XCTAssertEqual(badge.frame.origin.y, rect.minY + 5, accuracy: 0.5, file: file, line: line)

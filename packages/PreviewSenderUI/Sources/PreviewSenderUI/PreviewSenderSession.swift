@@ -166,7 +166,7 @@ private struct PreviewSenderRowEntry {
     let item: any PreviewSenderItem
 }
 
-private final class PreviewSenderRowControl: LoomSlotControl {
+private final class PreviewSenderRowControl: LoomHostProvider {
     let key: String
     weak var session: PreviewSenderSession?
     let nativeHost: LoomHost
@@ -186,8 +186,8 @@ private final class PreviewSenderRowControl: LoomSlotControl {
             nativeHost = host.view
         } else if item is MediaGroupPreviewRowItem, let provider = session.context as? LoomUIContextProviding {
             let media: LoomNativeControlFactory = { [weak session] element, _ in
-                guard let session, element.style.image.hasPrefix("previewSender.row:") else { return nil }
-                return PreviewSenderRowControl(key: String(element.style.image.dropFirst("previewSender.row:".count)), session: session)
+                guard let session, element.image.hasPrefix("previewSender.row:") else { return nil }
+                return PreviewSenderRowControl(key: String(element.image.dropFirst("previewSender.row:".count)), session: session)
             }
             guard let screen = LoomEmbeddedScreen(.bundled(id: "media.preview_album", bundle: .module), environment: provider.loomUI,
                 account: session.context, frame: .zero, images: session.images, media: media) else { return nil }
@@ -220,7 +220,7 @@ private final class PreviewSenderRowControl: LoomSlotControl {
 
     func shake() { view.shake(beep: false) }
 
-    func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+    func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         if let item = session?.rowItemsByKey[key], item !== appliedItem || size != slot.frame.size {
             size = slot.frame.size
             apply(item: item)
@@ -228,7 +228,7 @@ private final class PreviewSenderRowControl: LoomSlotControl {
     }
 }
 
-final class PreviewSenderCaptionControl: LoomSlotControl {
+final class PreviewSenderCaptionControl: LoomHostProvider {
     private static let document = try? LoomScreenSource.bundled(id: "media.preview_sender.caption", bundle: .module).bundledDocument()
 
     private let textView: InputEditingSession, surface: any LoomPageView
@@ -273,7 +273,7 @@ final class PreviewSenderCaptionControl: LoomSlotControl {
         session?.updateHelperLayout()
     }
 
-    func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+    func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         surface.needsLayout = true
     }
 }
@@ -2226,7 +2226,7 @@ public final class AttachmentComposer: LoomBoundLibrary, LoomAppDataHost {
 
         (screen.environment, screen.libraries, screen.images) = (environment, libraries, session.images)
         screen.media = { element, _ in
-            let name = element.style.image
+            let name = element.image
             for prefix in [Self.rowPrefix, "previewSender.photo:", "previewSender.thumb:"] where name.hasPrefix(prefix) {
                 return PreviewSenderRowControl(key: String(name.dropFirst(prefix.count)), session: session, thumbnail: prefix == "previewSender.thumb:")
             }

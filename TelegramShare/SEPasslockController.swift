@@ -32,7 +32,7 @@ final class SEPasslockScreen {
             initialState: ["smoothText": .bool(ShareExtensionDocumentLoader.shareSmoothText)],
             frame: NSMakeRect(0, 0, 340, 310),
             media: { element, _ in
-                element.style.image == "shareExtension:passcodeAnimation" ? animation : nil
+                element.image == "shareExtension:passcodeAnimation" ? animation : nil
             },
             trust: .app
         )

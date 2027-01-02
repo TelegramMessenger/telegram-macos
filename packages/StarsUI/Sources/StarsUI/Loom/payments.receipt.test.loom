@@ -16,6 +16,40 @@ test "a receipt that Telegram can't give says so and doesn't go on loading" {
     expect(!element("checkout_total").exists)
 }
 
+test "a silent receipt stops spinning and a late reply replaces the error" {
+    scenario("loading")
+    handle("appear")
+    advance(30000)
+    expect(!element("loading").exists && element("retryReceipt").exists)
+    set(receipt: ["currency": "USD", "prices": [["label": "Coffee", "amount": 450]]])
+    handle("change", args: ["receipt"])
+    expect(element("checkout_total").exists && !element("retryReceipt").exists)
+}
+
+test "retry reconnects once to the same receipt and starts a fresh deadline" {
+    scenario("failed")
+    set(peerId: "42", messageId: 7)
+    tap("retryReceipt")
+    handle("retryReceipt")
+    advance(50)
+    expectCall("messages.receipt", args: ["42", 7], count: 2)
+    expect(element("loading").exists && !element("retryReceipt").exists)
+    advance(30000)
+    expect(element("retryReceipt").exists)
+}
+
+test "a refused receipt retries once and Done prevents a restart" {
+    scenario("failed")
+    expect(element("retryReceipt").exists)
+    tap("retryReceipt")
+    handle("retryReceipt")
+    expect(element("loading").exists && !element("failed").exists)
+    handle("primary")
+    advance(31000)
+    expect(!active && !element("retryReceipt").exists)
+    expectCall("ui.done", count: 1)
+}
+
 test "a receipt shows the total and only the requested customer fields" {
     expect(element("checkout_total").exists)
     expect(element("checkout_phone_number").exists)

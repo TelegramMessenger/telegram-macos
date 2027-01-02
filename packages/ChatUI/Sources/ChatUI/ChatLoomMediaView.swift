@@ -42,7 +42,7 @@ public final class ChatLoomMediaView: ChatMediaHostView {
         self.owner = owner
         page = LoomApplicationPage(id: Self.documentId, document: document, context: ChatLoomMediaArtwork.imageContext(base, images: owner.images),
                                    initialState: [:], frame: frameRect, layers: { [weak owner] element in
-                                       owner?.hostedLayer(source: element.style.image, size: element.frame.size)
+                                       owner?.hostedLayer(source: element.image, size: element.frame.size)
                                    }, trust: .app, hostTextRegistry: owner.registry)
         view.backgroundToken = "clear"
         view.acceptsFocus = false

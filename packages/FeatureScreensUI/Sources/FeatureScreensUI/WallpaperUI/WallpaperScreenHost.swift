@@ -319,11 +319,11 @@ final class WallpaperPreviewHost: LoomAppDataHost, LoomImageSource, LoomBoundLib
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.images = self
         screen.meta.merge(["width": .double(Double(modalSize.width)), "height": .double(Double(modalSize.height))]) { $1 }
-        screen.media = { [weak self] element, _ in element.style.image.hasPrefix("wpPreview:") ? self?.chatPreview?.makeControl() : nil }
+        screen.media = { [weak self] element, _ in element.image.hasPrefix("wpPreview:") ? self?.chatPreview?.makeControl() : nil }
         screen.mediaMeasure = { [weak self] element, maxWidth in
-            guard let self, element.style.image.hasPrefix("wpPreview:"), let chatPreview = self.chatPreview else { return nil }
+            guard let self, element.image.hasPrefix("wpPreview:"), let chatPreview = self.chatPreview else { return nil }
             let width = maxWidth.isFinite ? maxWidth : self.modalSize.width
-            let sample = element.style.embedState
+            let sample = element.embedState
             if self.previewSample != sample {
                 self.previewSample = sample
                 chatPreview.update(messages: settingsPreviewMessages(sample), bubbled: true, presentation: theme)

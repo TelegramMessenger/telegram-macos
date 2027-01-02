@@ -238,3 +238,11 @@ test "spaces and empty lines around a business address are not saved" {
     handle("done")
     expectCall("business.setLocation", args: ["Tashkent", nil, nil], count: 1)
 }
+
+test "a blank business address moves the keyboard back to the address" {
+    set(loc: ["enabled": false], address: "    ")
+    handle("edited")
+    handle("done")
+    expectCall("ui.shake", args: ["address"], count: 1)
+    expectCall("ui.focus", args: ["address"], count: 1)
+}

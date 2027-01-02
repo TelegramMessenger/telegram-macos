@@ -13,7 +13,7 @@ import ui
 import amounts from "telegram:amounts"
 
 state titleKey = "FragmentGift.Price.ListOnFragment"
-state changing = false
+state changing = nil
 state amountText = ""
 state accepted = ""
 state button = ["title": "Star.Nft.Sell.Button.Sell", "enabled": false, "destructive": false]
@@ -72,6 +72,7 @@ func buttonFor(text) = ["title": changing ? "FragmentGift.Price.SavePrice" : "St
 func hasDraft() = openedText != nil && amountText != openedText
 
 on appear() {
+    titleKey = changing == nil ? "FragmentGift.Price.ListOnFragment" : changing ? "StarGift.Nft.Controller.ChangePrice" : "StarGift.Nft.Controller.ListOnBlockchain"
     if initialAmount != nil && amountText == "" {
         amountText = inputText(initialAmount)
     }

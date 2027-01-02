@@ -133,7 +133,7 @@ public final class ChatInputView {
     private var animatesInputLayout = true
     private var customSetupPanel: ChatCustomSetupPanel?
 
-    public var chatState: ChatState { setupState(container.chatState) }
+    public var chatState: ChatState { setupState(container.chatInteraction.presentation.state) }
     public var currentActionRegion: InteractionContentAnchor.Region? { sendButton.currentActionRegion }
     public func showEmojiTooltip(_ text: String) {
         let actions = container.actions
@@ -506,7 +506,13 @@ public final class ChatInputView {
     }
 
     private func applyPresentationUpdate(_ value: ChatPresentationInterfaceState, oldValue: ChatPresentationInterfaceState, animated: Bool) {
-        container.actions.applyPresentation(value, oldValue: oldValue, animated: animated)
+        let keyboard = value.replyKeyboard(in: document)
+        let previousKeyboard = oldValue.replyKeyboard(in: document)
+        let wasShown = previousKeyboard["shown"] == .bool(true)
+        let visibilityChanged = (keyboard["shown"] == .bool(true)) != wasShown
+        let toggle = keyboard["toggle"] == .bool(true)
+        container.actions.applyPresentation(value, oldValue: oldValue, animated: animated, toggle: toggle,
+                                            keyboardChanged: visibilityChanged || toggle != (previousKeyboard["toggle"] == .bool(true)))
         let lhs = value.interfaceState, rhs = oldValue.interfaceState
         let keyboardMessageChanged = value.keyboardButtonsMessage?.id != oldValue.keyboardButtonsMessage?.id
             || value.keyboardButtonsMessage?.stableVersion != oldValue.keyboardButtonsMessage?.stableVersion
@@ -542,7 +548,7 @@ public final class ChatInputView {
             "peer": .bool(value.peer.flatMap(EnginePeer.init) != oldValue.peer.flatMap(EnginePeer.init)),
             "suggestedPost": .bool(lhs.suggestPost != rhs.suggestPost),
             "keyboardMessage": .bool(keyboardMessageChanged),
-            "keyboardVisibility": .bool(!keyboardMessageChanged && ChatInputReplyKeyboardAppearance(value, document: document).shown != ChatInputReplyKeyboardAppearance(oldValue, document: document).shown),
+            "keyboardVisibility": .bool(!keyboardMessageChanged && visibilityChanged),
             "effect": .bool(lhs.messageEffect != rhs.messageEffect)
         ]
         let plan = ChatInputRootPlanner.shared.resolve("root", [["presentationChanges": changes]], document: document)
@@ -580,7 +586,7 @@ public final class ChatInputView {
         if plan["refreshState"] == .bool(true) { needUpdateChatState(with: value.state, animated) }
 
         if plan["refreshKeyboard"] == .bool(true) {
-            needUpdateReplyMarkup(with: value, animated, previous: oldValue)
+            needUpdateReplyMarkup(with: value, animated, previous: oldValue, keyboardPlan: keyboard, wasShown: wasShown)
             inputDidUpdateLayout(animated: animated)
         }
         if plan["switchLocation"] == .bool(true) { updateMessageEffect(nil, animated: false) }
@@ -733,13 +739,12 @@ public final class ChatInputView {
         }))
     }
 
-    public func needUpdateReplyMarkup(with state: ChatPresentationInterfaceState, _ animated: Bool, previous: ChatPresentationInterfaceState? = nil) {
+    private func needUpdateReplyMarkup(with state: ChatPresentationInterfaceState, _ animated: Bool, previous: ChatPresentationInterfaceState? = nil, keyboardPlan: LoomRecord? = nil, wasShown: Bool = false) {
         guard let keyboardMessage = state.keyboardButtonsMessage, let attribute = keyboardMessage.replyMarkup else { return }
-        let appearance = ChatInputReplyKeyboardAppearance(state, document: document)
-        let oldAppearance = previous.map { ChatInputReplyKeyboardAppearance($0, document: document) }
+        let appearance = keyboardPlan ?? state.replyKeyboard(in: document)
         let oldRows = previous?.keyboardButtonsMessage?.replyMarkup?.rows
         let plan = ChatInputRootPlanner.shared.resolve("replyMarkup", [
-            .bool(oldAppearance?.shown == true), .bool(appearance.shown), .bool(attribute.flags.contains(.persistent)),
+            .bool(wasShown), appearance["shown"] ?? .bool(false), .bool(attribute.flags.contains(.persistent)),
             .bool(oldRows.map { $0 != attribute.rows } == true), .bool(animated), .bool(window != nil), .bool(replyMarkupLoom?.isAttached == true)
         ], document: document)
         guard plan["load"] == .bool(true) else { return }
@@ -754,8 +759,8 @@ public final class ChatInputView {
             keyboard.attach(to: document, role: "keyboard", animated: fade > 0)
             replyMarkupLoom = keyboard
         }
-        container.keyboardHeight = appearance.height
-        if reuse { document.view.scrollRows(in: keyboard.prefix + "scroll", to: 0, animated: false) }
+        container.keyboardHeight = appearance.length("height")
+        if reuse { document.view.dispatch("keyboardToTop", [.string(keyboard.prefix + "scroll")]) }
     }
 
     private func replyMarkupWidth(for width: CGFloat) -> CGFloat {
@@ -919,7 +924,7 @@ public final class ChatInputView {
         if textView.selectedRange != range { textView.select(range) }
     }
 
-    public func updateInput(_ state: ChatPresentationInterfaceState, prevState: ChatPresentationInterfaceState, animated: Bool = true, updatesLoomActions: Bool = true) {
+    private func updateInput(_ state: ChatPresentationInterfaceState, prevState: ChatPresentationInterfaceState, animated: Bool, updatesLoomActions: Bool = true) {
         let plan = ChatInputRootPlanner.shared.resolve("editorState", [
             .string(Self.stateKind(state.state)), .bool(Self.emptyBlock(state.state)), .bool(sendButton.isDictating), .bool(state.textRestriction != nil)
         ], document: document)
@@ -946,7 +951,9 @@ public final class ChatInputView {
             }))
         }
         markNextTextChangeToFalseActivity = false
-        if updatesLoomActions { container.actions.applyPresentation(state, oldValue: prevState, animated: animated) }
+        if updatesLoomActions {
+            container.actions.applyPresentation(state, oldValue: prevState, animated: animated, toggle: state.replyKeyboard(in: document)["toggle"] == .bool(true))
+        }
     }
 
     public func updateAdditions(_ state: ChatPresentationInterfaceState, _ animated: Bool = true) {

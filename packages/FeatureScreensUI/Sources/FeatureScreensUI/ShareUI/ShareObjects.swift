@@ -83,7 +83,7 @@ private extension ShareObject {
 
     func forward(_ messageIds: [EngineMessage.Id], with comment: ChatTextInputState?, to peerId: EnginePeer.Id, threadId: Int64?, paidStars: StarsAmount?, options: ChatForwardOptions = .init(), origin: AnalyticsContext) -> Signal<ShareRecipientDelivery, NoError> {
         let context = self.context, date = scheduleDate, repeatPeriod = scheduleRepeatPeriod, withoutSound = self.withoutSound
-        return context.engine.loadedPeer(peerId) |> map { $0._asPeer() } |> mapToSignal { peer in
+        return context.engine.peers.loadedPeer(id: peerId) |> map { $0._asPeer() } |> mapToSignal { peer in
             let origin = origin.restricting(peerId: peer.id)
             return origin.withPresentation {
                 let forward = Sender.forwardMessages(messageIds: messageIds, context: context, peerId: peerId, threadId: threadId, hideNames: options.hideNames, hideCaptions: options.hideCaptions, silent: AccountPreferences(context.account.id.int64).isChannelMessagesMuted(peerId) || withoutSound, atDate: date, repeatPeriod: repeatPeriod, sendPaidMessageStars: paidStars)
@@ -357,7 +357,7 @@ public class ShareStoryObject: ShareObject {
         let targetPeerIds = peerIds.filter { $0.id._internalGetInt64Value() != 1000 && $0.namespace._internalGetInt32Value() != 7 }
         return shareDeliverBatch(context: context, origin: shareAnalyticsContext(context, inherited: nil, restricting: targetPeerIds), peerIds: targetPeerIds) { _, peerId in
             let resolvedThreadId = threadIds[peerId] ?? threadId
-            return context.engine.loadedPeer(peerId) |> map { $0._asPeer() } |> mapToSignal { peer in
+            return context.engine.peers.loadedPeer(id: peerId) |> map { $0._asPeer() } |> mapToSignal { peer in
                 let replyId = makeThreadReplySubject(peerId: peerId, threadId: resolvedThreadId, isMonoforum: peer.isMonoForum)
                 let forward = Sender.enqueue(media: media, context: context, peerId: peerId, replyId: replyId, threadId: resolvedThreadId, silent: withoutSound, atDate: date, repeatPeriod: repeatPeriod, sendPaidMessageStars: sendPaidMessageStars[peerId])
                 let caption = peer.canSendMessage() ? self.sendComment(comment, to: peerId, threadId: resolvedThreadId, replyId: replyId, stars: sendPaidMessageStars[peerId]) : .single(nil)

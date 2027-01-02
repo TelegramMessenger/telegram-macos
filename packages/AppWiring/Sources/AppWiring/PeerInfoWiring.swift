@@ -35,10 +35,6 @@ public extension AppHooks {
             let store = InviteLinkStore.shared(context, peerId)
             return (store, store.state |> map { LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") == 1 ? $0.totalCount : $0.effectiveCount })
         }
-        installFragments()
-    }
-
-    private static func installFragments() {
         var loading = Set<EnginePeer.Id>()
         register(.peerInfoOpenFragment, or: ()) { context, input in
             let peerId = input.0

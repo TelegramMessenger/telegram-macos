@@ -68,6 +68,7 @@ on done() {
         let name = typedName.title(title)
         if name == "" {
             ui.shake("title")
+            ui.focus("title")
         } else if data.community == nil || !edited(name, adminsOnly, savedTitle, savedAdminsOnly) {
             ui.done()
         } else {

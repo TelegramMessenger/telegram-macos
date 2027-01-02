@@ -38,8 +38,8 @@ final class ChatLoomHistoryRowHoverTests: XCTestCase {
     func testOnlyARowWithAShareButtonHearsThePointer() throws {
         let hoverView = try ChatDrawnHistoryScene.open(shareKey: 2, count: 2)
         func hoverTarget(_ id: String) throws -> Element {
-            let row = try XCTUnwrap(hoverView.element(withId: id))
-            return try XCTUnwrap(hoverView.elements(in: row.style.id, where: { $0.style.onHover != nil }, limit: 1).first)
+            let hits = hoverView.elements(where: { $0.style.onHover != nil && sequence(first: $0, next: \.parent).contains { $0.style.id == id } }, limit: 1)
+            return try XCTUnwrap(hits.first)
         }
         let noShare = try hoverTarget("m1"), share = try hoverTarget("m2")
         hoverView.runtime.perform(action: try XCTUnwrap(noShare.style.onHover), on: noShare, arguments: [.bool(true)])

@@ -351,7 +351,7 @@ func instantPageFirstFont(_ string: InstantPageText) -> LoomFont? {
     string.spans.lazy.compactMap(\.font).first
 }
 
-func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat, alignment: LoomTextAlignment = .natural, offset: CGPoint, media: [EngineMedia.Id: EngineMedia] = [:], webpage: TelegramMediaWebpage? = nil, minimizeWidth: Bool = false, fitToWidth: Bool = false, maxNumberOfLines: Int = 0, computeRevealCharacterRects: Bool = false, trueLineBox: Bool = false, lineMetrics: InstantPageTextLineMetrics? = nil) -> (InstantPageTextItem?, [CGFloat], CGSize) {
+func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat, alignment: LoomTextAlignment = .natural, offset: CGPoint, media: [EngineMedia.Id: EngineMedia] = [:], minimizeWidth: Bool = false, fitToWidth: Bool = false, maxNumberOfLines: Int = 0, computeRevealCharacterRects: Bool = false, trueLineBox: Bool = false, lineMetrics: InstantPageTextLineMetrics? = nil) -> (InstantPageTextItem?, [CGFloat], CGSize) {
     if string.length == 0 {
         return (nil, [], CGSize())
     }
@@ -684,7 +684,7 @@ func layoutTextItemWithString(_ string: InstantPageText, boundingWidth: CGFloat,
     let textWidth = requiresScroll || (fitToWidth && alignment == .natural) ? maxLineWidth : boundingWidth
     let size = CGSize(width: textWidth, height: height)
     var inlineImageHeights: [CGFloat] = []
-    if webpage != nil && hasImages {
+    if hasImages && !media.isEmpty {
         for line in lines {
             for image in line.imageItems {
                 if case .file? = media[image.id] { inlineImageHeights.append(image.frame.height) }

@@ -380,3 +380,12 @@ test "the star stands in the middle of its box, clear of the title" {
     expect(element("star.scene").frame.width == 340 && element("star.scene").frame.height == 180)
     expect(element("star.scene").frame.y == -40)
 }
+
+test "a giveaway with an empty additional prize moves the keyboard to the prize" {
+    scenario("deadline")
+    set(additionalPrizes: true, prize: " ")
+    handle("primary")
+    expectCall("ui.shake", args: ["prize"], count: 1)
+    expectCall("ui.focus", args: ["prize"], count: 1)
+    expectCall("giveaway.purchase", count: 0)
+}

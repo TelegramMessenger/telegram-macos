@@ -1027,7 +1027,7 @@ extension ChatController {
 }
 
 func chatSendMenuItems(facts: [String: Value], actions: [String: () -> Void]) -> [ContextMenuItem] {
-    return LoomMenuHost.items("chat.input.send.menu", bundle: ChatInputPanelBundle.bundle, data: .record(LoomRecord(facts)), handler: "rows", pick: { value in
+    return LoomMenuHost.items("chat.input.send.menu", bundle: ChatCoreBundle.bundle, data: .record(LoomRecord(facts)), handler: "rows", pick: { value in
         guard let id = value.asString else { return }
         actions[id]?()
     })

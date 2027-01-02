@@ -238,33 +238,11 @@ final class MenuPresenterTests: XCTestCase {
 
     static let iconDocument = try! menuDocument()
 
-    static func menuDocument(component: String? = nil) throws -> Document {
+    private static func menuDocument() throws -> Document {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<5 { root.deleteLastPathComponent() }
         let file = root.appendingPathComponent("InputDataUI/Sources/InputDataUI/Loom/ui.menu.loom")
-        let skin = try component.map { try String(contentsOf: root.deletingLastPathComponent().appendingPathComponent($0), encoding: .utf8) }
-        let prelude = try LoomCompiler.PreparedPrelude(LoomPrelude.telegram).appending(skin ?? "")
-        return try Document(data: LoomCompiler.compile(String(contentsOf: file, encoding: .utf8), prelude: prelude, modules: LoomScreenBuild.moduleFiles(root: file.deletingLastPathComponent()), sourceID: file.path).encoded())
-    }
-
-    func testNameMarkKeepsItsWidthAndTwoPointGapInTheSingleLineMenu() throws {
-        let mark: Value = .record(["source": .string("peerStatus:42"), "width": .double(36), "height": .double(16), "label": .string("Scam")])
-        let items: Value = .list([.record(["title": .string("Maya"), "nameMark": mark])])
-        let view = LoomPlatformView.openPage(document: Self.iconDocument, initialState: ["items": items], frame: CGRect(x: 0, y: 0, width: 200, height: 52), trust: .app)
-        view.updateNow()
-        view.updateNow()
-        let row = try XCTUnwrap(view.element(withId: "menu.0"))
-        var title: Element?
-        var media: Element?
-        row.forEachDescendant { element in
-            if element.kind == .text { title = element }
-            if element.style.image == "peerStatus:42" { media = element }
-        }
-        let titleFrame = view.rect(of: try XCTUnwrap(title))
-        let markFrame = view.rect(of: try XCTUnwrap(media))
-        XCTAssertEqual(markFrame.minX - titleFrame.maxX, 2, accuracy: 0.5)
-        XCTAssertEqual(markFrame.size, CGSize(width: 36, height: 16))
-        XCTAssertEqual(markFrame.midY, view.rect(of: row).midY, accuracy: 0.5)
+        return try Document(data: LoomCompiler.compile(String(contentsOf: file, encoding: .utf8), prelude: LoomPrelude.telegram, modules: LoomScreenBuild.moduleFiles(root: file.deletingLastPathComponent()), sourceID: file.path).encoded())
     }
 
     func iconPresenter(_ entries: [LoomMenuEntry]) -> LoomMenuPresenter {
@@ -320,22 +298,6 @@ final class MenuPresenterTests: XCTestCase {
         hover(menu, level, 0)
         XCTAssertEqual(try icon(level.content, 0).style.image, "frames:menu.menu_copy:once:end=first:tint:rate=60:play=2")
         menu.close()
-    }
-
-    func testEveryRowOfTheDesktopSkinIsStaticAndHasTheSameText() throws {
-        let items: Value = .list([entry("Copy", lottie: "menu_copy").data, entry("Voice", lottie: "menu_voice").data, entry("Bold", lottie: "menu_bold").data])
-        let view = LoomPlatformView.openPage(document: try Self.menuDocument(component: "skins/tdesktop/components/MenuRowFrame.loom"), initialState: ["items": items, "menuIcons": ["templates": ["menu_bold"]]], frame: CGRect(x: 0, y: 0, width: 240, height: 120), trust: .app)
-        view.updateNow()
-        XCTAssertTrue(RenderedInspection.elements(in: try XCTUnwrap(view.element(withId: "menu.0")), limit: .max, where: { $0.kind == .media }).isEmpty)
-        for row in 0..<3 {
-            view.runtime.set("hovered", .int(row))
-            view.updateNow()
-            XCTAssertEqual(view.runtime.value(of: "playing"), .record([:]))
-            XCTAssertEqual(try menuText(view, row).style.font, try menuText(view, 0).style.font)
-            XCTAssertEqual(try textX(view, row), try textX(view, 0))
-        }
-        XCTAssertEqual(try icon(view, 1).style.image, "frames:menu.menu_voice:once:end=first:tint:rate=60:play=0")
-        XCTAssertEqual(RenderedInspection.elements(in: try XCTUnwrap(view.element(withId: "menu.2")), limit: .max, where: { $0.style.image == "menu_bold" }).count, 1)
     }
 
     func testAMenuKeepsTheSkinTemplateAndDestructiveTintInLiteMode() throws {

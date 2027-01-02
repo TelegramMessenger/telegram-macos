@@ -25,6 +25,7 @@ telegram-linux-mime = { path = "../linux-mime" }
 telegram-broadcast-timeline = { path = "../broadcast-timeline" }
 telegram-call-parts = { path = "../call-parts" }
 telegram-call-pixels = { path = "../call-pixels" }
+telegram-call-state = { path = "../call-state" }
 telegram-frame-pixels = { path = "../frame-pixels" }
 telegram-frame-source = { path = "../frame-source" }
 telegram-image-blur = { path = "../image-blur" }
@@ -118,6 +119,7 @@ telegram-reveal-plan = { path = "../reveal-plan" }
 telegram-chart-columns = { path = "../chart-columns" }
 telegram-gift-background = { path = "../gift-background" }
 telegram-characters = { path = "../characters" }
+telegram-wallet-rules = { path = "../wallet-rules" }
 telegram-formulas = { path = "../formulas" }
 telegram-formula-raster = { path = "../formula-raster" }
 telegram-design-review = { path = "../design-review" }
@@ -179,3 +181,4 @@ telegram-audio-playback = { path = "../audio-playback" }
 
 [dev-dependencies]
 loom-motion = { path = "../../packages/Loom/rust/motion" }
+loom-tools = { path = "../../packages/Loom/rust/tools" }

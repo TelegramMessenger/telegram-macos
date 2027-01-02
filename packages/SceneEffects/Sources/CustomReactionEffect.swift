@@ -208,7 +208,7 @@ public final class CustomReactionEffect {
         screen.handle("artwork", [.string(artwork?.frames.key ?? ""), .bool(animation?.playPolicy == .once)])
     }
 
-    private func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
+    private func hostedLayer(_ element: LoomMediaSlot) -> LoomHostedLayer? {
         guard element.image == "layer:reaction.strike", let file else { return nil }
         strike.prepare(context: context, fileId: file.fileId.id, file: file)
         return strike

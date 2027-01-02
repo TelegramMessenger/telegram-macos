@@ -1259,7 +1259,7 @@ final class ChatLoomDrawnRows: LoomRowDataSource {
         if hostedBase?.view != ObjectIdentifier(view) { hostedBase = (ObjectIdentifier(view), view.hostedLayers) }
         let previousLayers = hostedBase?.layers
         view.hostedLayers = { [weak self] element in
-            if Self.hostsLayer(element.style.image) { return self?.hostedLayer(source: element.style.image, size: element.frame.size) }
+            if Self.hostsLayer(element.image) { return self?.hostedLayer(source: element.image, size: element.frame.size) }
             return previousLayers?(element)
         }
         #if !os(macOS) || LOOM_PORTABLE

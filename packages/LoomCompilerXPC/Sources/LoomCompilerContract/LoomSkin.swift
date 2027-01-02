@@ -191,7 +191,7 @@ public struct LoomSkinStyle: Codable {
             return Self.kinds.contains(kind) && (240...720).contains(width ?? 392) && (240...1200).contains(height ?? 700)
                 && (0...120).contains(margin ?? 48) && (0...120).contains(verticalMargin ?? 28) && topValid
                 && ["top", "bottom"].contains(anchor ?? "top") && ["slide", "fade"].contains(animation ?? "slide")
-                && (dim.map { $0.utf8.count == 9 && LoomSkinPackage.isPaletteColor($0) } ?? true)
+                && (dim.map { [9, 19].contains($0.utf8.count) && $0.split(separator: "|").allSatisfy { $0.utf8.count == 9 && LoomSkinPackage.isPaletteColor(String($0)) } } ?? true)
         }
     }
 
@@ -336,7 +336,7 @@ public struct LoomSkinPackage: Codable {
         "emojiPanelOverhang": -40...80, "emojiPanelGap": -40...40, "emojiPanelReveal": 0...1, "emojiSidebarInset": 0...16, "emojiCellWidth": 30...64, "emojiCellHeight": 30...64, "emojiGridInset": 0...24, "stickerCellSize": 0...120,
         "bubbleMaxWidth": 320...600, "avatarColumn": 28...56, "historyWideWidth": 0...1600, "historyColumn": 0...1200, "servicePill": 0...1, "servicePillHorizontalInset": 4...20, "forwardHeaderAccent": 0...1, "reactionFileTint": 0...1, "reactionIcon": 14...24, "reactionLeading": 2...16, "reactionTrailing": 2...16, "reactionPadding": 1...8, "reactionCounterGap": 0...10,
         "reactionGap": 0...12, "reactionAvatarStep": 8...20, "reactionOutset": 0...8, "servicePhotoSize": 60...240, "linkCardPadding": 0...8, "quoteRadius": 0...10, "serviceTopMargin": 0...20, "inlineButtonHeight": 28...44, "inlineButtonInset": 2...16, "dateRowHeight": 24...48, "datePillTop": 0...20, "datePillBottomInset": 0...20, "unreadRowHeight": 24...64, "historyBottomInset": 0...40, "suggestionsLayout": 0...1, "pickerLayout": 0...1,
-        "statusGap": 0...12, "statusIconGap": 0...12, "statusViewsGap": 0...16, "statusIconRise": 0...6, "selectionInHeader": 0...1, "searchInHeader": 0...1, "chatThemePanelHeight": 160...320, "chatThemePreviewWidth": 60...120, "chatThemePreviewHeight": 60...140, "groupNamePalette": 0...1, "themePreviewHeight": 55...120, "similarChannelsLayout": 0...1,
+        "statusGap": 0...12, "statusIconGap": 0...12, "statusViewsGap": 0...16, "statusIconRise": 0...6, "selectionInHeader": 0...1, "searchInHeader": 0...1, "chatThemePanelHeight": 160...320, "chatThemePreviewWidth": 60...120, "chatThemePreviewHeight": 60...140, "groupNamePalette": 0...1, "themePreviewHeight": 55...120, "similarChannelsLayout": 0...1, "callWindowLayout": 0...1, "authLayout": 0...1,
         "bubbleGap": 2...16, "bubbleGroupGap": 2...32, "avatarSize": 24...48, "avatarLeft": 0...32, "avatarLift": 0...8,
         "fileButton": 32...56, "fileButtonGap": 4...20, "wideAvatars": 0...2,
         "visibilityIcon": 12...22, "visibilityInset": 0...12, "visibilityGap": 0...10, "visibilityHeight": 16...32,

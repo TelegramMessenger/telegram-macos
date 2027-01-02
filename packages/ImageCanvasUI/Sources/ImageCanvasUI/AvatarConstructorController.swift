@@ -78,7 +78,7 @@ private final class AvatarConstructorSession: LoomScreenLibrary {
     var media: LoomNativeControlFactory {
         { [weak self] element, changed in
             guard let self else { return nil }
-            let name = element.style.image
+            let name = element.image
             guard name.hasPrefix("avatarConstructor:") else { return nil }
             let kind = String(name.dropFirst("avatarConstructor:".count))
             guard kind == "emojis" || kind == "stickers" else { return nil }

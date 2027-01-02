@@ -53,14 +53,14 @@ public enum LoomDeveloperHooks {
     }
 }
 
-private final class LoomDeveloperAssistantControl: LoomSlotControl {
+private final class LoomDeveloperAssistantControl: LoomHostProvider {
     var nativeHost: LoomHost { controller.view }
     private let controller: LoomScreenHost
     private var didRequestFocus = false
 
     init(_ controller: LoomScreenHost) { self.controller = controller }
 
-    func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+    func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         guard !didRequestFocus else { return }
         didRequestFocus = true
         controller.focusHostedInput()
@@ -704,7 +704,7 @@ extension LoomDeveloperWorkspace: LoomWorkspaceEditing {
     var controls: LoomNativeControlFactory {
         { [weak self] element, _ in
             guard let workspace = self else { return nil }
-            switch element.style.image {
+            switch element.image {
             case "loomdev:editor": return LoomHostedControl(workspace.editor)
             case "loomdev:assistant": return workspace.assistantController.map(LoomDeveloperAssistantControl.init)
             case "loomdev:preview": return workspace.previewPane.map { LoomHostedControl($0) }

@@ -188,3 +188,20 @@ test "a start page reset without a reply gives the page back and keeps the field
     expectCall("ui.info", count: 1)
     expectCall("ui.toast", count: 0)
 }
+
+test "a refused Done moves the keyboard to the title or to the message it refuses" {
+    set(ready: false)
+    set(intro: ["enabled": false, "title": "", "text": "", "sticker": ""])
+    handle("change", args: ["intro"])
+    set(title: padStart("", 33, "a"))
+    handle("input", args: ["title", title])
+    handle("done")
+    expectCall("ui.shake", args: ["title"], count: 1)
+    expectCall("ui.focus", args: ["title"], count: 1)
+    set(title: "Hi", message: padStart("", 71, "b"))
+    handle("input", args: ["message", message])
+    handle("done")
+    expectCall("ui.shake", args: ["message"], count: 1)
+    expectCall("ui.focus", args: ["message"], count: 1)
+    expectCall("business.setIntro", count: 0)
+}

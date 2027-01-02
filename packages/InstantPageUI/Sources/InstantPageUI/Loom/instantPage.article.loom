@@ -268,8 +268,8 @@ func parseLink(url) {
     let idx = indexOf(s, "#")
     return idx < 0 ? ["base": s, "anchor": ""] : ["base": substring(s, 0, idx), "anchor": percentDecode(substring(s, idx + 1))]
 }
-func linksToTop(url, parsed) = contains(url ?? "", "#") && (parsed.base == "" || parsed.base == doc.pageUrl)
-    && (parsed.anchor == "" || (lower(parsed.anchor) == "top" && doc.anchors[parsed.anchor] == nil))
+func topFragment(anchor) = anchor == "" || (lower(anchor) == "top" && doc.anchors[anchor] == nil)
+func linksToTop(url, parsed) = contains(url ?? "", "#") && (parsed.base == "" || parsed.base == doc.pageUrl) && topFragment(parsed.anchor)
 
 on change(slot) {
     if slot == "slideTicks" && slideTicks > 0 {
@@ -296,7 +296,7 @@ on change(slot) {
                 emit("scrollToAnchor", target, true)
             }
         }
-        if !resumed && doc.anchor == "" && doc.read != nil && any(doc.blocks, b => b.id == "block_\(doc.read.block)") {
+        if !resumed && pendingAnchor == "" && doc.anchor == "" && doc.read != nil && any(doc.blocks, b => b.id == "block_\(doc.read.block)") {
             resumed = true
             scroll.to("block_\(doc.read.block)", "top", false, doc.read.offset)
         }
@@ -338,12 +338,14 @@ on openAnchor(anchor) {
 }
 
 on scrollToAnchor(anchor, animated) {
-    if anchor == "" {
+    if anchor == "" || (doc.isComplete && topFragment(anchor)) {
+        resumed = true
         pendingAnchor = ""
         scroll.to("articleScroll", "top", animated)
     } else {
         let info = doc.anchors[anchor]
         if info != nil {
+            resumed = true
             pendingAnchor = ""
             for p in find(doc.blocks, b => b.id == info.block)?.path ?? [] {
                 if p.kind == "details" { expanded["\(p.details)"] = true }

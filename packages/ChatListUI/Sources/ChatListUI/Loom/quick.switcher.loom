@@ -49,6 +49,7 @@ func accountPeers() = sortBy(names.matching(list.peers, "title", query), p => p.
 func searchPeers() = names.savedMessages(query) && list.me != nil ? [list.me] + list.peers : list.peers
 func listed() = list.ready && list.query == usernames.searched(query)
 func answered() = list.complete && listed()
+func waitingForRows() = forum == "" && (!listed() || (query != "" && !list.complete && highlighted == ""))
 func listedPeers() = mode == "accounts" ? accountPeers() : searchPeers()
 func accountsRoom() = list.premiumBlocked ? list.accountsLimit : list.accountsLimit + 1
 func peerItem(p) {
@@ -87,6 +88,7 @@ on change(name) {
             if highlightedQuery != nil && highlighted != "" && !inForum() { ui.scrollTop(false) }
         }
         highlightedQuery = list.query
+        if answered() && highlighted == "" { pendingMoves = 0 }
         if pendingMoves != 0 && listed() && highlighted != "" && !inForum() {
             let n = count(items)
             highlighted = items[((findIndex(items, item => item.id == highlighted) + pendingMoves) % n + n) % n].id
@@ -120,7 +122,7 @@ on queryChanged(text) {
 on key(name, modifiers, repeated) {
     if name == "return" && repeated { return }
     let digit = findIndex(digits(), d => d == name)
-    returned = name == "return" && forum == "" && (!listed() || (query != "" && !list.complete && highlighted == "")) ? query : nil
+    returned = name == "return" && waitingForRows() ? query : nil
     if name == "return" {
         if returned == nil && (forum == "" || inForum()) { emit("activate", current()) }
     } else if name == "down" || name == "tab" {
@@ -149,7 +151,7 @@ func nextId(delta) {
 }
 
 on move(delta) {
-    if forum == "" && !listed() { pendingMoves += delta }
+    if waitingForRows() { pendingMoves += delta }
     let id = nextId(delta)
     if id != nil { emit("highlight", id, delta > 0 ? "top" : "bottom") }
 }

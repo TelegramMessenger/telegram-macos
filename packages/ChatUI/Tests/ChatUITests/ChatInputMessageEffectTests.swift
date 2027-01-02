@@ -13,7 +13,7 @@ import XCTest
 final class ChatInputMessageEffectTests: XCTestCase {
     func testVoiceOverEffectMenuBadgeFrameFlightAndRequestMatching() throws {
         UITestBootstrap.install()
-        let view = LoomPlatformView.openPage(document: try LoomScreenSource.bundled(id: "chat.screen", bundle: ChatInputPanelBundle.bundle).bundledDocument(),
+        let view = LoomPlatformView.openPage(document: try LoomScreenSource.bundled(id: "chat.screen", bundle: ChatCoreBundle.bundle).bundledDocument(),
                             initialState: ["s": ["w": 360, "h": 56], "composerDoc": ["on": true, "w": 360, "h": 56], "messageEffect": "effect:sample", "effectVisible": true],
                             frame: CGRect(x: 0, y: 0, width: 360, height: 56), trust: .app)
         let window = TestWindow.hosting(view); defer { window.close() }
@@ -26,9 +26,6 @@ final class ChatInputMessageEffectTests: XCTestCase {
         _ = view.dispatch("playEffect", [.string(media)]); view.updateNow()
         let artwork = try XCTUnwrap(view.element(withId: "chat.input.effect.playback"))
         XCTAssertTrue(view.rect(of: artwork).contains(over) && view.interactiveRegion(at: over)?.id == target)
-
-        let wide = ChatInputView.messageEffectBadgeFrame(composerWidth: 560), narrow = ChatInputView.messageEffectBadgeFrame(composerWidth: 320)
-        XCTAssertTrue(wide == CGRect(x: 534, y: 5, width: 16, height: 20) && narrow == CGRect(x: 294, y: 5, width: 16, height: 20) && !wide.contains(CGPoint(x: narrow.midX, y: narrow.midY)) && !narrow.contains(CGPoint(x: wide.midX, y: wide.midY)))
 
         let flyWin = UITestBootstrap.window(size: CGSize(width: 100, height: 100)); defer { flyWin.close() }
         let layer = SimpleLayer(); layer.frame = CGRect(x: 0, y: 0, width: 16, height: 16)

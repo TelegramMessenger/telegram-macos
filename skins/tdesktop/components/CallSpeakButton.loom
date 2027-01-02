@@ -1,0 +1,12 @@
+component CallSpeakButton(colors, connecting = false) {
+    ZStack(alignment: .center) {
+        Circle().frame(width: 42, height: 42).clip()
+            .gradient(colors: colors, start: [0, 1], end: [1, 0])
+            .id("speak-background").accessibility(role: "none")
+        if connecting {
+            CallProgress(tone: "speak").frame(width: 42, height: 42)
+                .id("speak-progress").accessibility(role: "none")
+        }
+        Circle().frame(width: 42, height: 42).background("#FFFFFF00").accessibility(role: "none").id("speak-rim")
+    }
+}

@@ -470,3 +470,51 @@ test "the backdrop behind the AI Tools sheet says Close and closes the sheet" {
     tap("aiToolsScrim")
     expect(!element("aiToolsSheet").exists)
 }
+
+test "a click on another manifest field keeps the one being typed" {
+    set(ws: ["templates": [], "projects": [], "project": ["key": "/tmp/one", "file": "plugin.json", "manifestName": "One", "version": "1.0", "phase": "stopped", "access": "full"], "diagnostics": [], "log": [], "journal": [], "notice": ""])
+    tap("field:name")
+    type("fieldEditor", " Weather")
+    tap("field:name")
+    expect(element("fieldEditor").text == "One Weather")
+    expectCall("loomdev.setManifestField", count: 0)
+    tap("field:version")
+    expectCall("loomdev.setManifestField", args: ["name", "One Weather", "Change Name"], count: 1)
+    expect(element("fieldEditor").text == "1.0")
+    tap("field:author")
+    expectCall("loomdev.setManifestField", count: 1)
+    type("fieldEditor", " Too")
+    handle("shortcut", args: ["escape"])
+    tap("field:name")
+    expectCall("loomdev.setManifestField", count: 1)
+    tap("field:author")
+    type("fieldEditor", "Me")
+    tap("field:version")
+    expectCall("loomdev.setManifestField", args: ["author", "Me", "Change Author"], count: 1)
+}
+
+test "a click on another manifest field leaves a value that changed meanwhile" {
+    set(ws: ["templates": [], "projects": [], "project": ["key": "/tmp/one", "file": "plugin.json", "manifestName": "One", "version": "1.0", "author": "Me", "phase": "stopped", "access": "full"], "diagnostics": [], "log": [], "journal": [], "notice": ""])
+    tap("field:name")
+    type("fieldEditor", " Weather")
+    set(ws: ["templates": [], "projects": [], "project": ["key": "/tmp/one", "file": "plugin.json", "manifestName": "Two", "version": "1.0", "author": "Me", "phase": "stopped", "access": "full"], "diagnostics": [], "log": [], "journal": [], "notice": ""])
+    tap("field:name")
+    expect(element("fieldEditor").text == "Two")
+    type("fieldEditor", " Weather")
+    set(ws: ["templates": [], "projects": [], "project": ["key": "/tmp/one", "file": "plugin.json", "manifestName": "Three", "version": "1.0", "author": "Me", "phase": "stopped", "access": "full"], "diagnostics": [], "log": [], "journal": [], "notice": ""])
+    tap("field:version")
+    type("fieldEditor", " ")
+    tap("field:author")
+    expectCall("loomdev.setManifestField", count: 0)
+    expect(element("fieldEditor").text == "Me")
+}
+
+test "a click on another preview value keeps the one being typed" {
+    set(debugOpen: true, scope: "state", ws: ["templates": [], "projects": [], "project": ["key": "/tmp/one", "file": "main.loom", "phase": "running", "access": "full"], "preview": ["available": true, "state": [["name": "days", "value": "3"], ["name": "city", "value": "\"Rome\""]]], "diagnostics": [], "log": [], "journal": [], "notice": ""])
+    tap("slot:days")
+    type("slotEditor", "0")
+    tap("slot:city")
+    expectCall("loomdev.setPreviewState", args: ["days", "30"], count: 1)
+    tap("slot:days")
+    expectCall("loomdev.setPreviewState", count: 1)
+}

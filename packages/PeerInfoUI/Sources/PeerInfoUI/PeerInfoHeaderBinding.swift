@@ -82,7 +82,7 @@ protocol PeerInfoHeaderBindingHost: AnyObject {
     func update(_ item: HostedRowItem, animated: Bool)
     func layout()
     func windowChanged()
-    func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer?
+    func hostedLayer(_ element: LoomMediaSlot) -> LoomHostedLayer?
     func interactionPhoto(animateIn: Bool) -> String
     func interactionFinished()
     func detach()
@@ -308,7 +308,7 @@ final class PeerInfoHeaderBinding<Context: AccountContextProtocol>: PeerInfoHead
         (item.scrollHost?.profileOwner as? PeerInfoView<Context>)?.refreshProfileIdentity(for: item)
     }
 
-    func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
+    func hostedLayer(_ element: LoomMediaSlot) -> LoomHostedLayer? {
         if let topicIcon, element.image == topicIcon.source { return topicIcon.artwork }
         if element.image == Self.patternSource, emojiSpawn != nil { return patternSlot }
         return nil

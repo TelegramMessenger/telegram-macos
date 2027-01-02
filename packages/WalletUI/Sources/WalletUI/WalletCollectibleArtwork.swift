@@ -319,6 +319,10 @@ extension WalletCollectibleArtwork {
             size: kind == "backdrop" ? size : CGSize(width: argument, height: argument), scale: scale, patternImage: pattern, revision: revision)
     }
 
+    var hasCardBackground: Bool {
+        styleSource != nil && pattern != nil
+    }
+
     var style: WalletContext.CardGiftStyle? {
         guard let styleSource else {
             return nil

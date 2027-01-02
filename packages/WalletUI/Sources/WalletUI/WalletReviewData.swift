@@ -50,7 +50,7 @@ extension LoomAppDataAccountBackend {
             let review = slot.state, prepared = review.preparedTransfer
             var fields: LoomRecord = [
                 "previewOperation": .string(review.previewOperation.rawValue), "scale": .double(Double(System.backingScale)),
-                "openWalletOnFinish": .bool(slot.origin == .chat), "decryptOnOpen": .bool(slot.decryptCommentOnOpen),
+                "decryptOnOpen": .bool(slot.decryptCommentOnOpen),
                 "explorerBase": .string(config.explorerUrl), "transactionHash": .optionalString(slot.transactionHash),
                 "comment": .string(review.comment), "encryptComment": .bool(review.encryptComment), "isAuthorizingComment": .bool(review.isAuthorizingComment),
                 "decryptedComment": .optionalString(review.decryptedComment), "isDecryptingComment": .bool(review.isDecryptingComment)

@@ -10,7 +10,7 @@ import TelegramTheme
 import TelegramUtils
 import PlatformServices; import FoundationUtils; import Colors
 
-final class QuickPreviewImageLayer: LoomSlotArtwork {
+final class QuickPreviewImageLayer: LoomHostedArtwork {
     private let image = LoomImageLoad()
     private var load: (LoomImageLoad, CGSize, CGFloat) -> Void
     private var renderedSize: CGSize?
@@ -30,7 +30,7 @@ final class QuickPreviewImageLayer: LoomSlotArtwork {
         image.didDisplay = { [weak host = host] image in if let host { LoomScopedImageCache.noteDisplayed(image, in: host) } }
     }
 
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrange(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         guard size.width > 0, size.height > 0, size != renderedSize || scale != renderedScale else { return }
         renderedSize = size
         renderedScale = scale
@@ -38,7 +38,7 @@ final class QuickPreviewImageLayer: LoomSlotArtwork {
     }
 }
 
-final class QuickPreviewVideoLayer: LoomSlotArtwork {
+final class QuickPreviewVideoLayer: LoomHostedArtwork {
     private let surface = MediaPlayerSurface()
     private let player: MediaPlayer
 
@@ -50,7 +50,7 @@ final class QuickPreviewVideoLayer: LoomSlotArtwork {
         player.play()
     }
 
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
+    override func arrange(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         surface.bounds = CGRect(origin: .zero, size: size)
     }
 }
@@ -176,7 +176,7 @@ public enum QuickPreviewPlayback {
         }
 
         func bind(_ screen: inout LoomScreenConfiguration) {
-            screen.layers = { [weak self] in self?.artwork(named: $0.style.image) }
+            screen.layers = { [weak self] in self?.artwork(named: $0.image) }
         }
 
         func artwork(named name: String) -> LoomHostedLayer? {

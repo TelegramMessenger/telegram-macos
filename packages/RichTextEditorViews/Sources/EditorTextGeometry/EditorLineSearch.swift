@@ -42,7 +42,7 @@ public struct EditorLineBoundary {
     public func resolve(caretAt: (Int) -> CGRect) -> Int {
         func onSameLine(_ offset: Int) -> Bool {
             let rect = caretAt(offset)
-            return overlapsCaret(minY: rect.top, maxY: rect.bottom)
+            return overlapsCaret(minY: NSMinY(rect), maxY: NSMaxY(rect))
         }
         let direction = forward ? 1 : -1
         var boundary = match ?? offset
@@ -60,7 +60,7 @@ public struct EditorLineBoundary {
     }
 
     private func overlapsCaret(minY: CGFloat, maxY: CGFloat) -> Bool {
-        minY < caret.bottom - 0.5 && maxY > caret.top + 0.5
+        minY < NSMaxY(caret) - 0.5 && maxY > NSMinY(caret) + 0.5
     }
 }
 
@@ -87,6 +87,7 @@ public struct EditorClosestOffset<Fragment> {
     public mutating func visit(_ line: EditorTextLine, _ fragment: Fragment) {
         let distance = Self.distance(from: point.y, minY: line.minY, maxY: max(line.maxY, line.minY + Self.minimumLineHeight))
         guard distance <= nearest + Self.lineTolerance else { return }
+        if distance + Self.lineTolerance < nearest { candidates.removeAll(keepingCapacity: true) }
         nearest = min(nearest, distance)
         candidates.append(Candidate(line: line, fragment: fragment, distance: distance))
     }
@@ -101,8 +102,8 @@ public struct EditorClosestOffset<Fragment> {
             if evaluated.contains(offset) { return }
             evaluated.append(offset)
             let caret = caretAt(offset)
-            let dy = Self.distance(from: point.y, minY: caret.top, maxY: caret.bottom)
-            let dx = abs(caret.middleX - point.x)
+            let dy = Self.distance(from: point.y, minY: NSMinY(caret), maxY: NSMaxY(caret))
+            let dx = abs(NSMidX(caret) - point.x)
             let sameLine = dy <= bestDy + Self.caretTolerance
             if dy < bestDy - Self.caretTolerance || sameLine && (dx < bestDx || dx == bestDx && offset < best) {
                 bestDy = dy

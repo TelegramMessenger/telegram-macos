@@ -11,6 +11,20 @@ test "retry asks for a fresh catalog" {
     expect(reload == 1)
 }
 
+test "a catalog that gets no answer can be asked for again" {
+    handle("appear")
+    expect(element("loading").exists)
+    advance(29999)
+    expect(element("loading").exists && !element("retry").exists)
+    advance(1)
+    expect(!element("loading").exists && element("retry").exists)
+    tap("retry")
+    expect(reload == 1)
+    expect(element("loading").exists && !element("retry").exists)
+    advance(30000)
+    expect(element("retry").exists)
+}
+
 test "the logo of a provider keeps its distance from the name" {
     scenario("ready")
     expect(element("name.openai").frame.x >= element("icon.openai").frame.x + 40)

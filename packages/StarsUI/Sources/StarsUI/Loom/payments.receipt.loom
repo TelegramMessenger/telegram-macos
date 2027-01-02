@@ -16,6 +16,7 @@ import navigate
 import ui
 import format
 import "./payments.shared.loom"
+import "telegram:refusals"
 
 state active = true
 state width = 340
@@ -24,7 +25,40 @@ state invoiceDescription = ""
 state photo = nil
 state peerId = nil
 state messageId = 0
-state receipt = nil from messages.receipt(active ? peerId : nil, messageId)
+state reconnecting = false
+state overdue = false
+state deadline = nil
+state receipt = nil from messages.receipt(active && !reconnecting ? peerId : nil, messageId)
+
+func watchReceipt() {
+    if deadline == nil && receipt == nil && active && !reconnecting {
+        deadline = after(saveReplyTimeout / 1000) {
+            deadline = nil
+            overdue = active && receipt == nil
+        }
+    }
+}
+
+on appear() { watchReceipt() }
+on change(name) {
+    if name != "receipt" { return }
+    if receipt == nil { watchReceipt(); return }
+    deadline.cancel()
+    deadline = nil
+    overdue = false
+}
+on retryReceipt() {
+    if !active || reconnecting || (!overdue && receipt.failed != true) { return }
+    reconnecting = true
+    overdue = false
+    receipt = nil
+    after(0.05) {
+        if active {
+            reconnecting = false
+            watchReceipt()
+        }
+    }
+}
 
 func receiptDetails(receipt) = paymentDetails(receipt.requested, receipt.info, receipt.credentialsTitle, receipt.shipping != nil, receipt.shipping.title,
     ["method": "checkout_payment_method", "address": "checkout_shipping_info", "shipping": "checkout_flex_shipping",
@@ -32,11 +66,11 @@ func receiptDetails(receipt) = paymentDetails(receipt.requested, receipt.info, r
 
 on primary() {
     active = false
+    deadline.cancel()
     ui.done()
 }
 on close() {
-    active = false
-    ui.done()
+    emit("primary")
 }
 
 component ReceiptDetail(detail) {
@@ -57,10 +91,13 @@ Screen {
             RichLabel(spans: invoicePreviewSpans(invoiceTitle, invoiceDescription, receipt?.botTitle)).accessibility(role: "").selectable().onLink { navigate.url(url) }.id("preview")
         }
         SectionGap()
-        if receipt == nil {
+        if overdue || receipt.failed == true {
+            Card {
+                Row(id: "failed", enabled: false) { RowTitle(text: l10n("UnknownError"), enabled: false) }
+                ActionRow(title: l10n("AppDelegate.TryAgain"), id: "retryReceipt").onTap { emit("retryReceipt") }
+            }
+        } else if receipt == nil {
             Card { LoadingRow().id("loading") }
-        } else if receipt.failed == true {
-            Card { Row(id: "failed", enabled: false) { RowTitle(text: l10n("UnknownError"), enabled: false) } }
         } else {
             let tip = receipt.tip == nil ? [] : [["label": l10n("Payments.Receipt.Tip"), "amount": receipt.tip]]
             let prices = receipt.prices + (receipt.shipping?.prices ?? []) + tip

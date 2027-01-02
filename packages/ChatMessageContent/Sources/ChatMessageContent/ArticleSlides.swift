@@ -21,7 +21,7 @@ public final class ArticleSlides {
     public init?(frame: CGRect) {
         guard let document = Self.document else { return nil }
         page = LoomApplicationPage(id: "chat.article.slides", document: document, context: articleEnvironment.context, initialState: ["w": .int(Int(frame.width)), "h": .int(Int(frame.height))],
-                                   frame: frame, media: { [weak self] element, _ in self?.slide(element.style.image) }, trust: .app)
+                                   frame: frame, media: { [weak self] element, _ in self?.slide(element.image) }, trust: .app)
         guard page.platformView != nil else { return nil }
         (view.backgroundToken, view.acceptsFocus) = ("clear", false)
         view.horizontalScrollClaim = { [weak page] _ in page?.value(of: "canPage")?.isTruthy == true }

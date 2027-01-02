@@ -254,7 +254,7 @@ public final class DocumentCanvasSession: DocumentEditor {
             refreshDocumentTheme()
             prepareDecorations(in: viewport)
             var paint = [decorations.quotes.paint, decorations.code.paint]
-            if selFrom != selTo {
+            if hasSelection {
                 let focused = window?.focusTarget === view
                 let color = focused ? editorAppearance.selectionFocused : editorAppearance.selectionUnfocused
                 let rectangles = selectionRects(globalFrom: selFrom, globalTo: selTo).filter { $0.intersects(viewport) }

@@ -30,6 +30,11 @@ struct SurfaceState {
     frame_count: usize,
 }
 
+#[cfg(test)]
+thread_local! {
+    pub(crate) static PROBES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 pub struct FrameCache {
     budget: usize,
     used: usize,
@@ -72,7 +77,13 @@ impl FrameCache {
     }
 
     pub fn has_any_for(&self, source: &str) -> bool {
+        #[cfg(test)]
+        PROBES.set(PROBES.get() + 1);
         self.entries.keys().any(|k| k.source == source)
+    }
+
+    pub(crate) fn cached_sources(&self) -> impl Iterator<Item = &str> {
+        self.surfaces.keys().map(|(source, _, _)| source.as_str())
     }
 
     pub fn can_accept(&self, is_open: impl Fn(&str) -> bool) -> bool {

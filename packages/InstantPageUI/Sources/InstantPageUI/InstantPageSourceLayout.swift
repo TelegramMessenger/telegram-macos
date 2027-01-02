@@ -12,23 +12,17 @@ extension InstantPageSource {
     func layout(_ widths: Value, theme: InstantPageTheme) -> Value {
         let attributes = theme.textCategories.table
         let style = InstantPageTextStyleStack()
-        style.push(.textColor(attributes.color))
-        style.push(.markerColor(theme.markerColor))
-        style.push(.linkColor(theme.linkColor))
-        style.push(.linkMarkerColor(theme.linkHighlightColor))
-        style.push(.fontSerif(attributes.font.style == .serif))
-        style.push(.fontSize(attributes.font.size))
-        style.push(.lineSpacingFactor(attributes.font.lineSpacingFactor))
+        setupInstantPageTextStyle(style, theme: theme, attributes: attributes)
         var result: [String: Value] = [:]
         for request in widths.asList ?? [] {
             guard case let .record(request) = request, let id = request["id"]?.asString, let width = request["width"]?.asDouble, let table = tables[id] else { continue }
             let layout = layoutInstantPageTable(rtl: page.rtl, rows: table.rows, styleStack: style, bordered: table.bordered, striped: table.striped,
-                                                boundingWidth: CGFloat(width), media: media, webpage: webPage)
+                                                boundingWidth: CGFloat(width), media: media)
             let border = layout.borderWidth, half = border / 2
             func points(_ value: CGFloat) -> Value { .double(Double(value)) }
             result[id] = .record([
                 "width": points(layout.totalWidth), "height": points(layout.height), "border": points(border),
-                "anchors": .record(layout.anchors.mapValues { points($0.0) }),
+                "anchors": .record(layout.anchors.mapValues(points)),
                 "cells": .list(layout.cells.map { cell in
                     let align = switch cell.alignment { case .left: "leading"; case .center: "center"; case .right: "trailing" }
                     return .record([
@@ -103,7 +97,7 @@ extension InstantPageTheme {
             "mono": Self.font(categories.paragraph, serif: false),
         ]
         for level in 3 ... 6 {
-            result["h\(level)"] = Self.font(headingTextAttributes(level: Int32(level), link: false))
+            result["h\(level)"] = Self.font(headingTextAttributes(level: Int32(level)))
         }
         return .record(result)
     }

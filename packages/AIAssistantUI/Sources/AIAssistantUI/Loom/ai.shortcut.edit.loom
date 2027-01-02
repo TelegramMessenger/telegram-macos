@@ -51,7 +51,7 @@ on primary() {
 }
 on saved(problem) {
     let message = scriptProblemText(problem)
-    if message == "" { ui.done() } else { error = message; ui.shake("script") }
+    if message == "" { ui.done() } else { error = message; ui.shake("script"); ui.focus("script") }
 }
 on emoji(text, fileId) { icon = text; pickedIcon = text; iconFileId = fileId }
 on write() {

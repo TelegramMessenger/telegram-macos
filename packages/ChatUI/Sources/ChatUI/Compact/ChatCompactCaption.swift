@@ -48,7 +48,7 @@ enum ChatCompactCaption {
             self.interactions = interactions
             self.text = text
             self.decorations = ChatCompactCaption.decorations(text, presentation: presentation, incoming: incoming, bubbled: bubbled,
-                                                              interactions: interactions, searchQuery: entry.additionalData.highlightFoundText?.query)
+                                                              interactions: interactions, searchQuery: entry.additionalData.highlightFoundText)
             self.rich = ChatCompactCaption.Rich.make(text, message: message, entry: entry, interaction: interaction, presentation: presentation,
                                                      incoming: incoming, bubbled: bubbled, interactions: interactions)
         }
@@ -105,9 +105,9 @@ enum ChatCompactCaption {
         }
 
         func body(_ text: Text, width: CGFloat) -> Layout? {
+            let spoilerColor = spoilerRevealed ? nil : spoilerColor
             switch rules.body(hasBlocks: text.spans.hasBlocks) {
             case .folded:
-                let spoilerColor = spoilerRevealed ? nil : spoilerColor
                 let layout = ChatLoomFoldedText(spans: text.spans, revealed: revealedQuotes, interactions: interactions, strokeLinks: strokeLinks,
                                                 spoilerColor: spoilerColor, mayItems: mayItems, selectText: selectText, width: width)
                 guard !layout.blocks.isEmpty else { return nil }
@@ -120,12 +120,14 @@ enum ChatCompactCaption {
                                      messageId: messageId, value: text.spans, interactions: interactions, mayItems: mayItems, selectText: selectText,
                                      families: layout.families))
             case .spans:
-                guard let rich = ChatCompactRichBody(text.spans, width: width, selectText: selectText, strokeLinks: strokeLinks, mayItems: mayItems,
-                                                     spoilerColor: spoilerColor, spoilerRevealed: spoilerRevealed, interactions: interactions) else { return nil }
+                guard let rich = ChatHostSelectableText(text.spans, width: width, mode: .textView, interactions: interactions,
+                                                       mayItems: mayItems, alwaysStaticItems: true, selectText: selectText,
+                                                       strokeLinks: strokeLinks, spoilerColor: spoilerColor) else { return nil }
                 return .rich(rich, messageId: messageId)
             case .paragraph:
-                guard let rich = ChatCompactRichBody(paragraph: text.spans.paragraph, width: width, selectText: selectText, strokeLinks: strokeLinks, mayItems: mayItems,
-                                                     spoilerColor: spoilerColor, spoilerRevealed: spoilerRevealed, interactions: interactions) else { return nil }
+                let prepared = ChatLoomPreparedText(text.spans.paragraph.layout(width: width), interactions: interactions,
+                                                    strokeLinks: strokeLinks, spoilerColor: spoilerColor)
+                guard let rich = prepared.selectable(mayItems: mayItems, selectText: selectText) else { return nil }
                 return .rich(rich, messageId: messageId)
             }
         }
@@ -157,7 +159,7 @@ enum ChatCompactCaption {
 
     enum Layout {
         case host(LoomHostTextLayout, spans: ChatTextSpans)
-        case rich(ChatCompactRichBody, messageId: EngineMessage.Id)
+        case rich(ChatHostSelectableText, messageId: EngineMessage.Id)
         case folded(Folded)
 
         var host: LoomHostTextLayout? {
@@ -211,7 +213,7 @@ enum ChatCompactCaption {
                 selectable = ChatHostSelectableText(host: host, value: spans, interactions: interactions, mayItems: mayItems,
                                                      alwaysStaticItems: true, selectText: selectText)
             case let .rich(rich, _):
-                selectable = rich.selectable
+                selectable = rich
             case .folded:
                 return nil
             }
@@ -244,7 +246,7 @@ enum ChatCompactCaption {
             case .host:
                 return []
             case let .rich(rich, messageId):
-                return rich.runs(origin: origin, part: unfoldedPart, messageId: messageId)
+                return ChatLoomDrawnHostText.runs(part: unfoldedPart, layout: rich, origin: origin, fold: nil, messageId: messageId)
             case let .folded(layout):
                 return layout.blocks.flatMap { block in
                     ChatLoomDrawnHostText.runs(part: "\(prefix)\(block.fold.index)", layout: block.text, origin: origin.offsetBy(dx: 0, dy: block.y),

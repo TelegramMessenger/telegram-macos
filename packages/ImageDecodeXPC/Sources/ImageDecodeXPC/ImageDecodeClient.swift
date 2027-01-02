@@ -378,13 +378,13 @@ public final class ImageDecodeClient {
         }
     }
 
-    public func acquireVisibleConsumer() -> ImageDecodeConsumer {
+    public func acquireVisibleConsumer() -> ImageDecodeTask {
         let id = UUID()
         queue.async { [weak self] in
             self?.visibleConsumers.insert(id)
             self?.updateVisibility()
         }
-        return ImageDecodeConsumer { [weak self] in
+        return ImageDecodeTask { [weak self] in
             self?.queue.async { [weak self] in
                 self?.visibleConsumers.remove(id)
                 self?.updateVisibility()

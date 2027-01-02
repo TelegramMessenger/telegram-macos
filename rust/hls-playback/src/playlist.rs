@@ -197,7 +197,7 @@ impl Playlist {
         if playlist.resource != format!("mtproto:{file}") {
             return Err(PlaylistError::AnotherFile(playlist.resource));
         }
-        if playlist.segments.last().is_some_and(|segment| segment.bytes.end > size) {
+        if playlist.init.end > size || playlist.segments.iter().any(|segment| segment.bytes.end > size) {
             return Err(PlaylistError::PastEndOfFile);
         }
         Ok(playlist)

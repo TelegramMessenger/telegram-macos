@@ -6,12 +6,13 @@ public struct CallTerminationOutcome: Equatable {
 }
 
 public func callTerminationOutcome(_ state: CallSessionState) -> CallTerminationOutcome? {
-    guard case let .terminated(id, reason, options) = state else {
+    guard case let .terminated(id, reason, _) = state else {
         return nil
     }
+    let answer = callRule(77, callSessionBytes(state) + [id == nil ? 0 : 1])
     var error: CallSessionError?
-    if case let .error(value) = reason {
+    if answer[0] == 1, case let .error(value) = reason {
         error = value
     }
-    return CallTerminationOutcome(error: error, ratingCallId: options.contains(.reportRating) ? id : nil)
+    return CallTerminationOutcome(error: error, ratingCallId: answer[1] == 1 ? id : nil)
 }

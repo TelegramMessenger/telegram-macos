@@ -341,9 +341,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
                 self.pendingReturn = true
                 return .invoked
             }
-            if self.marked, self.loomSearch.keyboardSelection(first: false) == nil { return .rejected }
-            self.openKeyboardSelection()
-            return .invoked
+            return self.openKeyboardSelection() || !self.marked ? .invoked : .rejected
         }
     }
 
@@ -351,9 +349,11 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
         loomSearch.isInteractive && searchFieldIsFirstResponder && event.modifiers.isDisjoint(with: [.option, .command, .control, .shift])
     }
 
-    func openKeyboardSelection() {
-        guard let placement = loomSearch.keyboardSelection(first: !marked) else { return }
+    @discardableResult
+    func openKeyboardSelection() -> Bool {
+        guard let placement = loomSearch.keyboardSelection(first: !marked) else { return false }
         handleLoomResult("open", key: placement.key, token: placement.token, detail: "", forceClose: true)
+        return true
     }
 
     private var searchFieldIsFirstResponder: Bool {
@@ -376,11 +376,8 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
 
     private func searchPeerRowMenu(peer: EngineRawPeer, chatPeerId: EnginePeer.Id? = nil, isRecent: Bool, adPeer: AdPeer? = nil) -> Signal<ChatListRowMenu?, NoError> {
         let context = self.context
-        let remove = isRecent ? SearchPeerMenuRemoval(kind: "recent", perform: {
-            _ = context.engine.peers.removeRecentlySearchedPeer(peerId: peer.id).start()
-        }) : nil
         let openInWindow = target.isForum ? nil : openPeerInWindow(peer, chatPeerId: chatPeerId, adPeer: adPeer)
-        return searchPeerMenu(peer: EnginePeer(peer), context: context, target: target, canPin: true, remove: remove, adPeer: adPeer, openInWindow: openInWindow)
+        return searchPeerMenu(peer: EnginePeer(peer), context: context, target: target, canPin: true, remove: isRecent ? .recent : nil, adPeer: adPeer, openInWindow: openInWindow)
     }
 
     private func openPeerInWindow(_ peer: EngineRawPeer, chatPeerId: EnginePeer.Id?, adPeer: AdPeer?) -> () -> Void {
@@ -405,7 +402,7 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
 
         switch action {
         case "open":
-            guard row.selectable else { return }
+            guard row.kind == "peer" || row.kind == "message" || row.kind == "topic" || row.kind == "popular" || row.kind == "stories" else { return }
             if row.kind == "stories", payload.storyState != nil {
                 if let query {
                     LoomScreens.present("stories.search_results", context: context, native: ["source": SearchStoryListContext.Source.hashtag(searchTags?.peerTag, query), "presentation": theme, "list": globalStorySearchContext as Any])
@@ -471,9 +468,9 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
             }
             if let menu { showLoomSearchRowMenu(menu, event: event, valid: valid) }
         case "popular", "popularMenu":
-            guard let top = payload.topPeers, let rawId = Int64(detail),
-                  let peer = ([top.selfPeer] + top.peers).first(where: { $0.id.toInt64() == rawId }) else { return }
-            let saved = peer.id == top.selfPeer.id
+            guard let top = payload.topPeers, let rawId = Int64(detail) else { return }
+            let saved = rawId == top.selfPeer.id.toInt64()
+            guard let peer = saved ? top.selfPeer : top.peers.first(where: { $0.id.toInt64() == rawId }) else { return }
             if action == "popular" {
                 Analytics.shared.send(AnalyticsEvents.searchResultSelect(resultKind: .recent))
                 open(.chatId(.chatList(peer.id), peer.id, -1), nil, false, {})
@@ -481,8 +478,8 @@ final class ChatListSearchSession<Context: AccountContextProtocol> {
                     _ = context.engine.peers.addRecentlySearchedPeer(peerId: peer.id).start()
                 }
             } else {
-                let type: PopularItemType = saved ? .savedMessages(EnginePeer(peer)) : .peer(EnginePeer(peer), top.unread[peer.id], top.online[peer.id] == true)
-                showLoomSearchRowMenu(popularPeerMenu(for: type, context: context), event: event, valid: valid)
+                let menu = searchPeerMenu(peer: EnginePeer(peer), context: context, remove: .popular)
+                showLoomSearchRowMenu(menu, event: event, valid: valid)
             }
         case "ad":
             if let ad = loomSearch.adForKey(key) {

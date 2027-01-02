@@ -63,3 +63,15 @@ test "submitting clears draft and ignores late edits" {
     handle("input", args: ["name", "late"])
     expect(name == "hellos")
 }
+
+test "a refused shortcut moves the keyboard back to the name" {
+    handle("primary")
+    expectCall("ui.shake", args: ["name"], count: 1)
+    expectCall("ui.focus", args: ["name"], count: 1)
+    set(names: ["hours"])
+    type("name", "hours")
+    handle("primary")
+    expectCall("ui.shake", args: ["name"], count: 2)
+    expectCall("ui.focus", args: ["name"], count: 2)
+    expectCall("ui.done", count: 0)
+}

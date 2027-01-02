@@ -26,6 +26,8 @@ state finished = false
 state canClose = true
 state limit = nil
 state paying = false
+state invoiceDeadline = nil
+state invoiceOverdue = false
 
 func badgeSize(count) {
     let measured = text.measure(amounts.stars(count, 0), ["size": 11, "weight": "bold", "design": "rounded"])
@@ -86,8 +88,23 @@ func payTitle(p, icon) =
     p.kind == "botSubscription" ? l10n("Stars.Purchase.BotSubscribe.Accept.Month", icon + "  " + amounts.stars(p.count, 0)) :
     l10n("Star.Purchase.Pay", icon + "  " + amounts.stars(p.count, 0))
 
+func watchInvoice() {
+    if checkout != nil || paying || finished || detached {
+        invoiceDeadline.cancel()
+        invoiceDeadline = nil
+        invoiceOverdue = false
+    } else if invoiceDeadline == nil && !invoiceOverdue {
+        invoiceDeadline = after(saveReplyTimeout / 1000) {
+            invoiceDeadline = nil
+            invoiceOverdue = checkout == nil && !paying && !finished && !detached
+        }
+    }
+}
+
+on appear() { watchInvoice() }
 on change(name) {
     if name == "checkout" {
+        watchInvoice()
         if checkout.status == "pending" || checkout.status == "unresolved" {
             attempt = "pay"
             paying = true
@@ -150,6 +167,7 @@ on payment(result) {
                 ui.toast(paymentError(result))
             }
         }
+        watchInvoice()
     }
 }
 
@@ -202,14 +220,17 @@ component PurchaseArtwork(p) {
 ScrollPage(role: .card) {
     VStack(spacing: 0) {
         Spacer().frame(height: 10)
-        if checkout == nil {
-            ZStack { BusyIndicator(variant: .standard).frame(width: 20, height: 20).accessibility(l10n("VoiceOver.Common.Loading")) }
-                .frame(height: 219).fillWidth().pixelCenter("round").id("loading")
-        } else if checkout.unavailable || checkout.status != nil {
+        if checkout == nil || checkout.unavailable || checkout.status != nil {
             ZStack(alignment: .topLeading) {
                 if paying {
                     ZStack { BusyIndicator(variant: .standard).frame(width: 20, height: 20).accessibility(l10n("Monetization.Transaction.Pending")) }
                         .frame(height: 219).fillWidth().pixelCenter("round").id("waiting")
+                } else if invoiceOverdue || checkout.unavailable {
+                    Label(text: invoiceOverdue ? refusal("timeout") : l10n("Checkout.ErrorPaymentFailed"), role: .body)
+                        .textAlign(.center).padding(h: infoInset).frame(height: 219).fillWidth().id("invoice-error")
+                } else if checkout == nil {
+                    ZStack { BusyIndicator(variant: .standard).frame(width: 20, height: 20).accessibility(l10n("VoiceOver.Common.Loading")) }
+                        .frame(height: 219).fillWidth().pixelCenter("round").id("loading")
                 }
                 PurchaseClose().offset(x: 10, y: -3)
             }.frame(height: 219).fillWidth()

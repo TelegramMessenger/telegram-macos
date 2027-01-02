@@ -70,7 +70,7 @@ private final class VideoAvatarSession: LoomScreenLibrary {
             call.reply(.null)
         }
         screen.layers = { [video] element in
-            element.style.image == "videoAvatar:player" ? video.playerLayer() : nil
+            element.image == "videoAvatar:player" ? video.playerLayer() : nil
         }
         screen.images = LoomChainedImageSource(.matching(VideoAvatarImages<LoomPixelImage>.handles)) { [weak self] name, _, _, _, update in
             if let found = self?.images.image(named: name) { update(found.image, found.animated) }
@@ -87,8 +87,8 @@ private final class VideoAvatarSession: LoomScreenLibrary {
         case let .thumbnails(crop, count, tile):
             thumbnails(crop: crop, count: count, tile: tile)
         case let .preview(request, frame, crop, trim, small, animated):
-            preview(frame: frame, crop: crop, trim: trim, small: small, animated: animated) { answer in
-                reply(answer.event.name, [.int(request), .bool(answer.event.flag)])
+            preview(frame: frame, crop: crop, trim: trim, small: small) { ready in
+                reply(ready ? "previewReady" : "previewDone", [.int(request), .bool(ready && animated)])
             }
         case let .export(request, crop, trim, frame):
             export(request: request, crop: crop, trim: trim, frame: frame) { reply("exportApproved", [.int(request)]) }
@@ -124,7 +124,7 @@ private final class VideoAvatarSession: LoomScreenLibrary {
         }))
     }
 
-    private func preview(frame: Double?, crop: VideoAvatarCrop, trim: VideoAvatarTrim, small: Double, animated: Bool, reply: @escaping (VideoAvatarPreviewReply) -> Void) {
+    private func preview(frame: Double?, crop: VideoAvatarCrop, trim: VideoAvatarTrim, small: Double, reply: @escaping (Bool) -> Void) {
         let request = requests.begin(.preview)
         previewDisposable.set(nil)
         guard let frame else {
@@ -133,7 +133,7 @@ private final class VideoAvatarSession: LoomScreenLibrary {
             return
         }
         guard let covers = video.preview(at: frame, in: trim, crop: crop, small: small) else {
-            reply(.done(success: false))
+            reply(false)
             return
         }
         let firstCover = covers |> then(.single((nil, nil))) |> take(1)
@@ -143,7 +143,7 @@ private final class VideoAvatarSession: LoomScreenLibrary {
                 self.images.cover = high
                 self.images.coverSmall = low
             }
-            VideoAvatarPreviewReply.received(images: high != nil && low != nil, animated: animated).forEach(reply)
+            reply(high != nil && low != nil)
         }))
     }
 

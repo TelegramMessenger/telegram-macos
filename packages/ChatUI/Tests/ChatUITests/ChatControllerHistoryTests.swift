@@ -835,12 +835,12 @@ extension ChatHistoryMediaModeTests {
                 tab.assertReachesAndSettles { tab.shown.last != tab.ids.last }
                 XCTAssertEqual(tab.top(restored), restoredTop, accuracy: 0.5)
             }
-            guard let older = tab.chat.loader?.machine.request, case .Navigation(_, _, _, .upper) = older.content else { return XCTFail("Restoration paged toward newer rows") }
+            guard let older = tab.chat.loader?.machine.request, case .Navigation(_, _, .upper) = older.content else { return XCTFail("Restoration paged toward newer rows") }
             let anchor = try XCTUnwrap(tab.ids.first), target: CGFloat = 32
             let expectedTop = tab.top(anchor) + target - tab.scroll.scrollOffset.y
             wheel(target - tab.scroll.scrollOffset.y)
             tab.assertReachesAndSettles {
-                guard let request = tab.chat.loader?.machine.request, case .Navigation(_, _, _, .lower) = request.content else { return false }
+                guard let request = tab.chat.loader?.machine.request, case .Navigation(_, _, .lower) = request.content else { return false }
                 return request.id != older.id
             }
             XCTAssertEqual(tab.shown.first, anchor)
@@ -1032,7 +1032,7 @@ extension ChatHistoryMediaModeTests {
         profile.readyOnce()
         chat.navigation.view.addSubview(beside)
         for (returning, searching, outside) in [(true, false, false), (true, true, false), (true, true, true), (false, false, false), (false, true, false), (false, true, true)] {
-            if outside { chat.window.makeFirstResponder(nil) } else { XCTAssertTrue(beside.focusField(id: "field")) }
+            if outside { chat.window.makeFirstResponder(nil) } else { XCTAssertTrue(beside.focusField(id: "field", selectAll: false)) }
             if returning {
                 chat.navigation.push(profile, false)
                 chat.navigation.back(animated: true)
@@ -1040,7 +1040,7 @@ extension ChatHistoryMediaModeTests {
                 chat.close()
                 chat.push(anna, animated: true)
             }
-            if outside { XCTAssertTrue(chat.reach { chat.navigation.isLocked } && beside.focusField(id: "field")) } else { chat.chat.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: searching)) } }
+            if outside { XCTAssertTrue(chat.reach { chat.navigation.isLocked } && beside.focusField(id: "field", selectAll: false)) } else { chat.chat.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: searching)) } }
             for sliding in [true, false] {
                 XCTAssertTrue(chat.reach(within: 3) { chat.navigation.isLocked == sliding && chat.window.hasEditableTextResponder })
                 chat.reach(within: 0.1) { false }

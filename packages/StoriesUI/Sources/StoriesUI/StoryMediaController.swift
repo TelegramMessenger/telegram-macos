@@ -421,7 +421,7 @@ public final class StoryMediaSession: LoomAppDataHost, LoomBoundLibrary {
         libraries.bindAction("storyGrid.perform") { [weak self] (command: Value, _: LoomCall) in self?.perform(command, on: self?.screen) }
         screen.media = { [weak self] element, _ in
             guard let self else { return nil }
-            switch element.style.image {
+            switch element.image {
             case "storyMedia:panel":
                 return self.panel.map { LoomHostedControl($0.view) }
             case "storyMedia:albums":

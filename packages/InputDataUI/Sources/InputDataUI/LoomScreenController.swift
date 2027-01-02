@@ -12,7 +12,7 @@ import LoomUI
 @_exported import protocol LoomUI.LoomHostedLayer
 @_exported import typealias LoomUI.LoomHostedLayerFactory
 @_exported import struct LoomUI.LoomImage
-@_exported import protocol LoomUI.LoomMediaSlot
+@_exported import typealias LoomUI.LoomMediaSlot
 @_exported import protocol LoomUI.LoomNativeControl
 @_exported import typealias LoomUI.LoomNativeControlFactory
 @_exported import enum LoomUI.LoomModalMorphContext
@@ -885,7 +885,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
             self.appliedAppearance = appearance
             self.applyAppearance(appearance.presentation)
         }))
-        hosted.onEvent = { [weak self] in self?.onEvent?($0, $1) }
+        hosted.onEvent = { [weak self] in $0 == "focusSearch" && self?.searchShown == true ? self?.searchBand?.focus() : self?.onEvent?($0, $1) }
         mount.sounds = sounds
         mount.onUpdate = { [weak self] metrics in
             guard let self else { return }

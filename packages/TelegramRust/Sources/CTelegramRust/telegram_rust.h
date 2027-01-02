@@ -179,7 +179,6 @@ uint32_t telegram_photo_cut_crop(uint64_t id, const double *_Nonnull input, size
 TELEGRAM_RUST_ANSWER(telegram_document_text_rtf);
 TELEGRAM_RUST_ANSWER(telegram_document_text_html);
 TELEGRAM_RUST_ANSWER(telegram_document_text_inline);
-TELEGRAM_RUST_FILL(telegram_document_text_inline_check);
 TELEGRAM_RUST_ANSWER(telegram_document_text_markdown);
 TELEGRAM_RUST_ANSWER(telegram_document_text_prepare);
 TELEGRAM_RUST_ANSWER(telegram_document_text_html_blocks);
@@ -229,7 +228,6 @@ TELEGRAM_RUST_ANSWER(telegram_media_mix_circle_open);
 TELEGRAM_RUST_RAW_FILL(telegram_media_mix_circle_aim);
 TELEGRAM_RUST_FILL(telegram_media_mix_circle_draw);
 
-TELEGRAM_RUST_ANSWER(telegram_pdf_names_tables);
 TELEGRAM_RUST_ANSWER(telegram_pdf_open);
 TELEGRAM_RUST_ANSWER(telegram_pdf_step);
 

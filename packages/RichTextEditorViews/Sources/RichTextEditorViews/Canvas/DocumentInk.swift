@@ -40,7 +40,7 @@ struct DocumentMarkedText: DocumentFacts {
 }
 
 final class DocumentInk<Facts: DocumentFacts> {
-    let ink = LoomContextInk(document: Facts.document)
+    let ink = LoomPictureDrawing.Page(document: Facts.document)
     private var prepared: (facts: Facts, size: CGSize, theme: Int)?
 
     func update(_ facts: Facts, size: CGSize, theme: LoomTheme) {

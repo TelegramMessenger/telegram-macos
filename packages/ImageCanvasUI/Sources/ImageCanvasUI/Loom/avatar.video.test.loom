@@ -204,6 +204,24 @@ test "The shortest selection can loop again at the end of the video" {
     expectCall("ui.request", args: [["playback", 0.75, 1, 0.75, true]], count: 2)
 }
 
+test "A preview that does not animate finishes immediately and resumes at the cover" {
+    set(previewRequest: 2, preview: "loading", paused: true, seeking: true, resumeAfterPreview: true, videoDuration: 10, still: 0.4)
+    handle("previewReady", args: [1, false])
+    expect(preview == "loading" && paused)
+    handle("previewReady", args: [2, false])
+    expect(previewRevision == 2 && preview == "settled" && !paused)
+    expectCall("ui.request", args: [["playback", rangeStart, currentRangeEnd(), 0.4, true]], count: 1)
+}
+
+test "An animated preview waits for its animation before resuming" {
+    set(previewRequest: 3, preview: "loading", paused: true, seeking: true, resumeAfterPreview: true, videoDuration: 10, still: 0.4)
+    handle("previewReady", args: [3, true])
+    expect(previewRevision == 3 && preview == "flash" && paused)
+    advance(1150)
+    expect(preview == "settled" && !paused)
+    expectCall("ui.request", args: [["playback", rangeStart, currentRangeEnd(), 0.4, true]], count: 1)
+}
+
 test "Playback ending while a cover loads waits for its own preview" {
     set(previewRequest: 2, preview: "loading", paused: true, seeking: true, resumeAfterPreview: true, videoDuration: 10, playheadSeconds: 3, still: 0.4)
     handle("playbackEnded")

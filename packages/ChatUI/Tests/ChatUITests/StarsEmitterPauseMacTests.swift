@@ -20,7 +20,7 @@ extension StarsEmitterPauseTests {
     func testStarReactionChipDrawsItsSparkles() throws {
         let view = try starChip()
         let star = themeImage(.starReactionParticle).precomposed(.white, scale: 2)
-        view.theme = LoomTheme(colors: [:], isDark: false, images: { $0 == "theme:star_reaction_particle:white" ? star : nil })
+        view.replaceTheme(LoomTheme(colors: [:], isDark: false, images: { $0 == "theme:star_reaction_particle:white" ? star : nil }))
         view.updateNow()
         let emitter = try XCTUnwrap(emitters(try XCTUnwrap(view.layer)).first), cell = try XCTUnwrap(emitter.emitterCells?.first)
         XCTAssertTrue(emitter.frame.size == CGSize(width: 68, height: 38) && emitter.emitterSize.width == 68 * 0.7 && emitter.emitterShape == .circle)
@@ -30,7 +30,7 @@ extension StarsEmitterPauseTests {
     func testGiftStatusEmitterStopsWhenNotPlaying() throws {
         let view = try giftStars()
         let star = themeImage(.starReactionParticle).precomposed(.white, scale: 2)
-        view.theme = LoomTheme(colors: [:], isDark: false, images: { $0 == "icon.statusStarParticle" ? star : nil })
+        view.replaceTheme(LoomTheme(colors: [:], isDark: false, images: { $0 == "icon.statusStarParticle" ? star : nil }))
         view.updateNow()
         let layer = try XCTUnwrap(view.layer)
         XCTAssertFalse(emitters(layer).isEmpty)

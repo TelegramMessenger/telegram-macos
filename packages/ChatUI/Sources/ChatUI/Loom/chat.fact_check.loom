@@ -35,11 +35,14 @@ func linkHost(prefix) = withoutSlash(withoutScheme(prefix ?? "https://t.me/"))
 func linkHosts() = [linkHost(urlPrefix)]
 
 on change(name) {
-    if name == "message" && message != nil && !submitted && unchanged() {
+    if name == "message" && message != nil && !submitted {
+        let keepDraft = hasDraft()
         originalText = message.factCheck?.text ?? ""
         originalEntities = message.factCheck?.entities ?? []
-        text = originalText
-        entities = originalEntities
+        if !keepDraft {
+            text = originalText
+            entities = originalEntities
+        }
         button = buttonFor()
     }
 }
@@ -62,6 +65,7 @@ on primary() {
     if !submitted {
         if unchanged() || (blank() && originalText == "") || (!blank() && utf16(text) > lengthLimit()) {
             ui.shake("factCheck")
+            ui.focus("factCheck")
         } else {
             submitted = true
             if blank() {

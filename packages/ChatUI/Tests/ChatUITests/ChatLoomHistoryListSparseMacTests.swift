@@ -18,7 +18,7 @@ final class ChatLoomHistoryListSparseMacTests: XCTestCase {
             }
             let links = elements(view.accessibilityChildren()).filter { $0.accessibilityRole() == .link }
             XCTAssertEqual(links.compactMap { $0.accessibilityLabel() }.suffix(2), ["(@ana)", "Ana 🐈"])
-            for _ in 0..<2 { view.runtime.handle("key", ["up"]) }
+            for _ in 0..<2 { view.dispatch("key", ["up"]) }
             XCTAssertEqual(view.runtime.value(of: "focusedLink"), "peer:9")
             let link = try XCTUnwrap(links.last), frame = link.accessibilityFrame()
             let hit = view.accessibilityHitTest(CGPoint(x: frame.midX, y: frame.midY)) as? NSAccessibilityElement

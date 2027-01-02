@@ -157,6 +157,7 @@ on primary() {
         let neededStars = starsRequired(currency, value, messageFee)
         if !validAmount(value) {
             ui.shake("amount")
+            ui.focus("amount")
         } else if !balancesKnown() {
             return
         } else if currency == "TON" && value > tonBalance() {
@@ -180,6 +181,10 @@ on offerConfirmed() {
     if pending != nil && !sending {
         let offer = pending
         pending = nil
+        if offer.currency != currency || offer.amount != amount(amountText, currency) || offer.duration != duration || offer.fee != messageFee || !validAmount(offer.amount) || !balancesKnown() {
+            emit("primary")
+            return
+        }
         let neededStars = starsRequired(offer.currency, offer.amount, offer.fee)
         if offer.currency == "TON" && offer.amount > tonBalance() {
             navigate.addTon(offer.amount - tonBalance())

@@ -2,13 +2,13 @@ import Foundation
 import XCTest
 @testable import InputDataUI
 import LoomTools
-@_spi(LoomDiagnostics) import LoomUI
+import LoomUI
 
 final class LoomScreenResizeTests: XCTestCase {
     private func screen(_ source: String) throws -> LoomScreenController {
         UITestBootstrap.install()
         LoomCompilation.useInProcessCompiler()
-        return try LoomScreenController(.source(source), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
+        return try LoomScreenController(.screen(id: "test.resize", bundled: source), environment: LoomUIEnvironment { LoomUIContext(theme: .light, localize: { $0 }) })
     }
 
     func testViewDidResizedUpdatesBothSlotsInOnePass() throws {
@@ -16,15 +16,14 @@ final class LoomScreenResizeTests: XCTestCase {
         screen.loadViewIfNeeded(CGRect(x: 0, y: 0, width: 300, height: 400))
         let view = try XCTUnwrap(screen.platformView), slots = { ["viewportWidth", "viewportHeight"].map { view.runtime.value(of: $0) } }
         XCTAssertEqual(slots(), [.int(300), .int(400)])
-        var completed: Int { view.hostedPageRevision ?? view.runtime.stats.flushes }
-        let passes = completed, size = CGSize(width: 420.75, height: 520.75)
+        let passes = view.renderPasses, size = CGSize(width: 420.75, height: 520.75)
         screen.viewDidResized(size)
         XCTAssertEqual(view.frame.size, size)
         XCTAssertEqual(slots(), [.int(420), .int(520)])
         XCTAssertEqual(view.elements(where: { $0.kind == .text }).map(\.style.text), ["420"])
-        XCTAssertEqual(completed, passes + 1)
+        XCTAssertEqual(view.renderPasses, passes + 1)
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-        XCTAssertEqual(completed, passes + 1)
+        XCTAssertEqual(view.renderPasses, passes + 1)
     }
 
     func testAMenuGrowsOutOfItsButtonAndGoesBackIntoIt() throws {

@@ -250,6 +250,26 @@ test "bid slider grabs the knob then snaps on the first drag only" {
     expect(slider == 2500)
 }
 
+test "raising an existing bid snaps to the full affordable amount before asking for Stars" {
+    set(data: ["round": 1, "rounds": 4, "dropSize": 3, "minimum": 500, "myBid": 500, "myMinimum": 600, "accountPeer": "7", "balance": 100, "top": []])
+    handle("change", args: ["data"])
+    handle("sliderChanged", args: [["progress": 0.2, "snap": true]])
+    expect(amount == 600)
+    expectCall("ui.balanceHaptic", count: 1)
+    handle("primary")
+    expectCall("navigate.buyStars", count: 0)
+    expectCall("gifts.submitBid", args: [600], count: 1)
+}
+
+test "a minimum bid above zero moves the balance crossing earlier on the track" {
+    set(data: ["round": 1, "minimum": 500, "myBid": 0, "myMinimum": 500, "balance": 600, "top": []])
+    handle("change", args: ["data"])
+    handle("sliderChanged", args: [["progress": 0.02, "snap": true]])
+    expect(amount == 600)
+    handle("sliderWheel", args: [0.02])
+    expect(amount > 600)
+}
+
 test "a bid with a fraction says so and waits until it is a whole number" {
     set(custom: true, data: ["round": 1, "balance": 4000, "myMinimum": 700, "myBid": 0])
     type("customAmount", "125")
@@ -309,4 +329,18 @@ test "a bid without an answer lets the window close after 30 seconds and is not 
     expectCall("gifts.submitBid", count: 1)
     handle("close")
     expectCall("ui.done", count: 1)
+}
+
+test "a refused bid moves the keyboard back to the bid" {
+    set(custom: true, data: ["round": 1, "balance": 4000, "myMinimum": 700, "myBid": 0])
+    type("customAmount", "125")
+    type("customAmount", ",")
+    type("customAmount", "5")
+    handle("submit", args: ["customAmount"])
+    expectCall("ui.shake", args: ["customAmount"], count: 1)
+    expectCall("ui.focus", args: ["customAmount"], count: 1)
+    type("customAmount", "100")
+    handle("submit", args: ["customAmount"])
+    expectCall("ui.shake", args: ["customAmount"], count: 2)
+    expectCall("ui.focus", args: ["customAmount"], count: 2)
 }

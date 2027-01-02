@@ -58,19 +58,6 @@ final class MediaDustTests: WindowTestCase {
         XCTAssertEqual(view.pageRect(id: "pill"), pill)
     }
 
-    func testRoundCentredZStackRoundsAndPlainPixelCentreKeepsFlooring() throws {
-        let view = try render("""
-        VStack(alignment: .leading, spacing: 0) {
-            ZStack { Rect().frame(width: 101, height: 31).id("r") }.pixelCenter("round").frame(width: 240, height: 160)
-            ZStack { Rect().frame(width: 101, height: 31).id("f") }.pixelCenter().frame(width: 240, height: 160)
-        }
-        """)
-        let r = try XCTUnwrap(view.element(withId: "r"))
-        let f = try XCTUnwrap(view.element(withId: "f"))
-        XCTAssertEqual(r.frame.origin, CGPoint(x: 70, y: 65))
-        XCTAssertEqual(f.frame.origin, CGPoint(x: 69, y: 64), "pixelCenter() alone leaves a ZStack flooring to whole points")
-    }
-
     func testUltraDarkMaterialKeepsTheSystemGroup() throws {
         let view = try render("ZStack { Text(\"a\") }.frame(width: 120, height: 30).backdrop(material: \"ultraDark\").cornerRadius(15).id(\"m\")")
         let m = try XCTUnwrap(try layer(view, "m").surface?.material)

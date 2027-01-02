@@ -23,3 +23,26 @@ test "Touch ID waits for the key window and an invalid passcode clears the bound
     expect(state("valueLength") == 0)
     expectCall("ui.done", count: 0)
 }
+
+test "a cooldown clears the code and blocks both ways to authorize" {
+    set(touchId: true, valueLength: 4)
+    handle("verified", args: ["cooldown", 30])
+    expectCall("app.clearSecret", count: 1)
+    expect(valueLength == 0 && remaining() == 30)
+    handle("input", args: [4])
+    handle("check")
+    handle("useTouchId")
+    expectCall("app.submitSecret", count: 0)
+    expectCall("app.authenticateBiometrics", count: 0)
+    expectCall("ui.done", count: 0)
+}
+
+test "failed verification leaves the prompt open until authorization succeeds" {
+    set(valueLength: 4)
+    handle("verified", args: ["unavailable", 0])
+    expectCall("app.clearSecret", count: 1)
+    expect(valueLength == 0 && failed() && !locked())
+    expectCall("ui.done", count: 0)
+    handle("biometricsVerified", args: ["authorized", 0])
+    expectCall("ui.done", args: [true], count: 1)
+}

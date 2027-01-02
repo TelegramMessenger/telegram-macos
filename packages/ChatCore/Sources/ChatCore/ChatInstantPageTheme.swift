@@ -48,7 +48,6 @@ public enum ChatInstantPageTheme {
         let separatorBaseAlpha: CGFloat = isDark ? 0.5 : (isIncoming ? 0.6 : 0.65)
 
         return InstantPageTheme(
-            type: isDark ? .dark : .light,
             pageBackgroundColor: .clear,
             textCategories: InstantPageTextCategories(
                 kicker: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 13.0, lineSpacingFactor: 0.85), color: secondary),
@@ -60,21 +59,17 @@ public enum ChatInstantPageTheme {
                 table: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: bodyFont.pointSize, lineSpacingFactor: 1.0), color: primary),
                 article: InstantPageTextAttributes(font: InstantPageFont(style: .sans, size: 14.0, lineSpacingFactor: 1.0), color: primary)
             ),
-            serif: false,
             codeBlockBackgroundColor: codeBg,
             linkColor: link,
-            textHighlightColor: link.withAlphaComponent(0.1),
             linkHighlightColor: link.withAlphaComponent(0.1),
             markerColor: isDark ? PlatformColor(rgb: 0xffd54f).withAlphaComponent(0.35) : PlatformColor(rgb: 0xfef3bc),
             panelBackgroundColor: buttonPanelFill,
-            panelHighlightedBackgroundColor: buttonPrimaryFill.withAlphaComponent(0.25),
             panelPrimaryColor: isIncoming ? primary : buttonAccent,
             panelSecondaryColor: secondary,
             panelAccentColor: buttonAccent,
             tableBorderColor: borderColor,
             tableHeaderColor: buttonRegularFill,
             controlColor: buttonPrimaryFill,
-            imageTintColor: nil,
             overlayPanelColor: isDark ? PlatformColor(rgb: 0x000000, alpha: 0.2) : PlatformColor(rgb: 0xffffff, alpha: 0.7),
             separatorColor: secondary.withAlphaComponent(secondary.alphaComponent * separatorBaseAlpha).blended(withFraction: 0.3, of: buttonAccent.withAlphaComponent(buttonAccent.alphaComponent * 0.2)),
             quoteAccentColor: quoteAccent,

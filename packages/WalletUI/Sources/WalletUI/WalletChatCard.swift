@@ -1,3 +1,4 @@
+import CurrencyFormat
 import ChatCore
 import Foundation
 import InputDataUI
@@ -23,7 +24,7 @@ public final class WalletChatCardView: ChatWalletCardView {
         page = LoomApplicationPage(id: nil, document: document ?? Document(),
                                    context: .init(theme: .light, localize: _NSLocalizedString),
                                    initialState: document == nil ? [:] : ["diamond": .bool(walletDrawsDiamond)], frame: frame,
-                                   layers: { $0.style.image == "walletGramDiamond" ? WalletLottieLayer() : nil }, trust: .app)
+                                   layers: { $0.image == "walletGramDiamond" ? WalletLottieLayer() : nil }, trust: .app)
         view = page.platformView
         page.startSources()
         view.backgroundToken = "clear"

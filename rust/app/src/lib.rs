@@ -31,7 +31,9 @@ mod plain_pictures;
 mod qr;
 mod code_highlight;
 mod helper_rules;
+mod call_rules;
 mod preview_ranges;
+mod wallet_rules;
 mod sound;
 mod portable_sound_queue;
 mod voice_pcm;
@@ -197,7 +199,6 @@ loom_bridge::border! {
     answer telegram_document_records_cards = document_records::contact_cards;
     answer telegram_document_records_crop = document_records::crop_subject;
     answer telegram_markdown_article = markdown_article::article;
-    answer telegram_pdf_names_tables = pdf::names_tables;
     answer telegram_pdf_open = pdf::open;
     answer telegram_pdf_step = pdf::step;
     answer telegram_html_rules = html_preview::rules;
@@ -249,7 +250,6 @@ loom_bridge::border! {
 loom_bridge::border! {
     fill telegram_code_highlight_request = code_highlight::request;
     fill telegram_code_highlight_language = code_highlight::language;
-    fill telegram_document_text_inline_check = document_text::inline_check;
     fill telegram_sound_check = sound_files::check;
     fill telegram_movie_add = movie::add;
     fill telegram_movie_finish = movie::finish;

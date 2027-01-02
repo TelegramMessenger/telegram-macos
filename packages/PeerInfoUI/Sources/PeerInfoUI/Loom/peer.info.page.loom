@@ -874,13 +874,18 @@ async func pagePressRow(index, kind, card) {
     }
 }
 
+func headerActionStill(index, id) {
+    let actions = headerPresentedActions(header, headerPresentation)
+    return actions != nil && any(headerActionButtons(actions), b => b.id == id && (b.source ?? b.index) == index)
+}
+
 on headerRun(index, id, restarts) {
     if headerBusy == "" && headerPending == -1 && !headerAsking {
         headerAsking = true
         try {
             let confirmed = await ui.request(["confirmAction", index])
             headerAsking = false
-            if confirmed {
+            if confirmed && headerActionStill(index, id) {
                 headerBusy = id
                 headerRuns = headerRuns + 1
                 let own = headerRuns

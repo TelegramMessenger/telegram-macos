@@ -21,7 +21,7 @@ struct ChatCompactPollCard {
         let option: TelegramMediaPollOption
         let name: ChatCardText
         let percent: Float?
-        let realPercent: Float
+        let realPercent: Int
         let voteCount: Int32
         let isSelected: Bool
         let isCorrect: Bool?
@@ -29,7 +29,6 @@ struct ChatCompactPollCard {
         let isLoading: Bool
         let hideResults: Bool
         let recentVoters: [EnginePeer.Id]
-        let media: EngineRawMedia?
     }
 
     struct AttachedSource {
@@ -73,7 +72,6 @@ struct ChatCompactPollCard {
         let grayColor: PlatformColor
         let identifiers: [Data]
         let isLoading: Bool
-        let isClosed: Bool
         let title: ChatCardText
         let description: ChatCompactCaption.Text?
         var descriptionRich: ChatCompactCaption.Rich? = nil
@@ -117,6 +115,7 @@ struct ChatCompactPollCard {
     let type: ChatDrawnSelectableText
     let total: ChatDrawnSelectableText?
     let options: [Option]
+    let hasOptionMedia: Bool
     let explanation: ChatLoomDrawnPoll.Explanation?
     let attached: ChatLoomDrawnPoll.Attached?
     let contentSize: CGSize
@@ -161,25 +160,16 @@ struct ChatCompactPollCard {
         let options = rules.options.map { option in
             OptionSource(option: option.source, name: ChatCardText(option.text, color: textColor, entities: option.source.entities,
                                                                    associatedMedia: message.associatedMedia),
-                         percent: option.share, realPercent: Float(option.percent ?? 0), voteCount: option.voteCount, isSelected: option.isSelected, isCorrect: option.isCorrect,
+                         percent: option.share, realPercent: option.percent ?? 0, voteCount: option.voteCount, isSelected: option.isSelected, isCorrect: option.isCorrect,
                          isMultipleSelected: option.isPicked, isLoading: state.isLoading && option.isPicked,
-                         hideResults: rules.hidesResults && rules.isVoted, recentVoters: option.recentVoters, media: option.source.media)
+                         hideResults: rules.hidesResults && rules.isVoted, recentVoters: option.recentVoters)
         }
-        let actionText = ChatLoomDrawnPoll.actionLabel(closed: isClosed, multiple: poll.isMultiple, selected: rules.hasSelected, botQuiz: isBotQuiz, isPublic: poll.publicity != .anonymous, count: poll.results.totalVoters ?? 0)
-        var total: ChatTextSpans?
-        if actionText == nil, !isBotQuiz {
-            let totalCount = poll.results.totalVoters ?? 0
-            let text: String
-            if totalCount > 0 {
-                let format = poll.isQuiz ? L.chat.quizTotalVotes(Int(totalCount)) : L.chat.pollTotalVotes1(Int(totalCount))
-                text = format.replacingOccurrences(of: "\(totalCount)", with: totalCount.formattedWithSeparator)
-            } else {
-                text = poll.isQuiz
-                    ? (isClosed ? L.chat.quizTotalVotesResultEmpty : L.chat.quizTotalVotesEmpty)
-                    : (isClosed ? L.chat.pollTotalVotesResultEmpty : L.chat.pollTotalVotesEmpty)
-            }
-            total = .init(text, color: grayColor, font: .normal(12))
-        }
+        let labels = ChatLoomDrawnPoll.footerOutput("label", [.record([
+            "closed": .bool(isClosed), "multiple": .bool(poll.isMultiple), "selected": .bool(rules.hasSelected),
+            "botQuiz": .bool(isBotQuiz), "public": .bool(poll.publicity != .anonymous),
+            "count": .int(rules.total), "quiz": .bool(poll.isQuiz)
+        ])])
+        let total = labels?["total"]?.asString.map { ChatTextSpans($0, color: grayColor, font: .normal(12)) }
         let revealed = entry.additionalData.solutionRevealed
         var explanation: ExplanationSource?
         if revealed, let solution = poll.results.solution {
@@ -200,10 +190,10 @@ struct ChatCompactPollCard {
                               mayItems: !message.isCopyProtected(cachedData: interaction.presentation.cachedData),
                               spoilerColor: isBubbled ? bubble.grayText : bubble.text,
                               spoilerRevealed: interaction.presentation.interfaceState.revealedSpoilers.contains(message.id))
-        return Source(poll: poll, message: message, isIncoming: isIncoming, isBubbled: isBubbled, grayColor: grayColor, identifiers: state.identifiers, isLoading: state.isLoading, isClosed: isClosed,
+        return Source(poll: poll, message: message, isIncoming: isIncoming, isBubbled: isBubbled, grayColor: grayColor, identifiers: state.identifiers, isLoading: state.isLoading,
                       title: title, description: description, descriptionRich: descriptionRich, style: style,
                       type: .init(isBotQuiz ? L.chat.quizTextType : poll.title, color: grayColor, font: .normal(12)),
-                      total: total, actionText: actionText, actionEnabled: rules.isButtonEnabled, options: options,
+                      total: total, actionText: labels?["action"]?.asString, actionEnabled: rules.isButtonEnabled, options: options,
                       showsSolution: rules.solution != nil, explanation: explanation,
                       showResultsIn: !message.isScheduledMessage && rules.showsTimeLeft,
                       deadlineEnd: rules.closes(sent: message.forwardInfo?.date ?? message.timestamp),
@@ -299,9 +289,10 @@ struct ChatCompactPollCard {
 
     static func make(_ source: Source, blockWidth: CGFloat) -> Self? {
         let metrics = ChatHistoryMetrics.current
+        let hasOptionMedia = source.poll.options.contains { $0.media != nil }
         guard let widths = ChatHistoryStatus.plan("pollWidths", [
             "m": metrics.pollLayout, "block": .double(blockWidth), "solution": .bool(source.showsSolution),
-            "media": .bool(source.poll.options.contains(where: { $0.media != nil }))
+            "media": .bool(hasOptionMedia)
         ]), let width = widths["width"]?.asFiniteDouble, let textWidth = widths["text"]?.asFiniteDouble,
            let headerWidth = widths["header"]?.asFiniteDouble, let mediaWidth = widths["media"]?.asFiniteDouble,
            headerWidth > 0 else { return nil }
@@ -405,7 +396,8 @@ struct ChatCompactPollCard {
             "add": source.canAddOption ? .double(ChatLoomDrawnPoll.addOptionLabel(source.grayColor, width: width).layoutSize.height) : .null, "metrics": .record(widths), "deadline": .bool(source.showResultsIn), "action": .bool(source.actionText != nil)
         ]), let contentWidth = layout["width"]?.asFiniteDouble, let height = layout["height"]?.asFiniteDouble, let addHeight = layout["add"]?.asFiniteDouble,
            let frames = layout["answers"]?.asList?.compactMap({ ChatHistoryStatus.rect($0) }), frames.count == options.count else { return nil }
-        return Self(source: source, width: width, title: title, titleShimmer: titleShimmer, description: description, foldedDescription: foldedDescription, type: type, total: total, options: options, explanation: explanation, attached: attached,
+        return Self(source: source, width: width, title: title, titleShimmer: titleShimmer, description: description, foldedDescription: foldedDescription, type: type, total: total,
+                    options: options, hasOptionMedia: hasOptionMedia, explanation: explanation, attached: attached,
                     contentSize: CGSize(width: contentWidth, height: height), answerFrames: frames, addHeight: addHeight)
     }
 
@@ -467,7 +459,7 @@ struct ChatCompactPollCard {
         var optionIndexes: [Data: Int] = [:]
         if let attached = source.poll.attachedMedia, Self.isGalleryMedia(attached) { medias.append(attached) }
         for option in options {
-            guard let media = option.source.media, Self.isGalleryMedia(media) else { continue }
+            guard let media = option.source.option.media, Self.isGalleryMedia(media) else { continue }
             optionIndexes[option.source.option.opaqueIdentifier] = medias.count
             medias.append(media)
         }
@@ -496,7 +488,7 @@ struct ChatCompactPollCard {
     }
 
     func openOptionMedia(_ identifier: Data, interaction: ChatInteraction) -> Bool {
-        guard let option = options.first(where: { $0.source.option.opaqueIdentifier == identifier }), let media = option.source.media else { return false }
+        guard let option = options.first(where: { $0.source.option.opaqueIdentifier == identifier }), let media = option.source.option.media else { return false }
         if let map = media as? TelegramMediaMap {
             openLocationPreview(context: interaction.interactionContext, map: map, message: source.message)
             return true
@@ -534,22 +526,5 @@ struct ChatCompactPollCard {
 
     func optionIndex(at point: CGPoint) -> Int? {
         answerFrames.firstIndex { $0.contains(point) }
-    }
-
-    func pollOptions(presentation: TelegramPresentationTheme) -> [ChatLoomPollOption] {
-        let poll = source.poll
-        let anyOptionHasMedia = poll.options.contains(where: { $0.media != nil })
-        let isIncoming = source.isIncoming
-        return options.map { option in
-            let value = option.source
-            return ChatLoomPollOption(identifier: value.option.opaqueIdentifier, nameText: option.name, nameShimmer: option.nameShimmer, percent: value.percent, realPercent: value.realPercent,
-                                      isSelected: value.isSelected, isIncoming: isIncoming, isBubbled: source.isBubbled, isLoading: value.isLoading, isCorrect: value.isCorrect,
-                                      isQuiz: poll.isQuiz, isMultipleSelected: value.isMultipleSelected, isMultipleChoice: poll.isMultiple,
-                                      recentVoters: value.recentVoters, voteCountText: option.voteCount, media: value.media,
-                                      anyOptionHasMedia: anyOptionHasMedia, hideResults: value.hideResults, contentHeight: option.contentSize.height,
-                                      leftOptionInset: ChatHistoryMetrics.current.pollAnswerLeading,
-                                      percentImage: presentation.chat.pollPercentAnimatedIcon(isIncoming, source.isBubbled, value: Int(value.realPercent)),
-                                      presentation: presentation)
-        }
     }
 }

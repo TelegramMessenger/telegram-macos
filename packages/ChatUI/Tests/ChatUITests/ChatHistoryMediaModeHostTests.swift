@@ -92,7 +92,7 @@ extension ChatHistoryMediaModeTests {
         final class MountedCard: LoomNativeControl {
             let view = LoomPlatformView()
             var mountHost: LoomHost { view }
-            func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
+            func update(_ element: LoomMediaSlot, theme: LoomTheme, animated: Bool) {}
         }
         let context = try sharedCardAccount(), wallet = ChatHistoryUIHooks.wallet
         ChatHistoryUIHooks.wallet = ChatHistoryWalletHooks(); defer { ChatHistoryUIHooks.wallet = wallet }
@@ -102,7 +102,7 @@ extension ChatHistoryMediaModeTests {
         let (list, window) = try UITestBootstrap.historyList(context, size: CGSize(width: 460, height: 260)); defer { window.close() }
         let content = try XCTUnwrap(window.contentView)
         let root = list.view, mountedCard = MountedCard(), origMedia = root.media
-        root.media = { el, ch in el.style.id == "walletTransfer" ? mountedCard : origMedia?(el, ch) }
+        root.media = { el, ch in el.id == "walletTransfer" ? mountedCard : origMedia?(el, ch) }
         list.set(newestFirst: [menuRow], animated: false, drawnWidth: .init(points: 460, epoch: 1, isSettled: true))
         let card = mountedCard.view; XCTAssertTrue(card.window === window)
         let prevPresenter = LoomAppMenuHooks.customPresenter; defer { LoomAppMenuHooks.customPresenter = prevPresenter }

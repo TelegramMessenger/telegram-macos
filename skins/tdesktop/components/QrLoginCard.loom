@@ -20,14 +20,15 @@ component QrLoginCard(image, cycle, revealed, matrix, loading, title, steps) {
             }
             Media("auth:qr-airplane").frame(width: 40, height: 40).accessibility(role: "none").id("qr-airplane")
         }.frame(width: 204, height: 204).background("#ffffff").cornerRadius(8, curve: "continuous").clip().id("qr")
-        Text(title).font(size: 20, weight: "semibold").color(.text).lineLimit(2).textAlign(.center).padding(top: 20)
+        Text(title).font(size: 20, weight: "semibold").color(.text).lineLimit(2).textAlign(.center).padding(top: 10)
         VStack(spacing: 8, alignment: .leading) {
             for step, index in steps key index {
                 HStack(spacing: 0, alignment: .top) {
                     Text(str(index + 1) + ".").font(size: 13, weight: "semibold").color(.text).lineLimit(1).frame(width: 14, alignment: .leading).layoutDirection(.leftToRight)
-                    Text(step).font(size: 13).color(.text).markdown("medium").lineLimit(2).padding(leading: 6, bottom: 6).frame(maxWidth: 350)
+                    Text(step).font(size: 13).color(.text).markdown("medium").lineLimit(2).padding(leading: 6).frame(maxWidth: 350)
                 }
             }
-        }.margin(top: 8).id("help")
-    }
+        }.margin(top: 17).id("help")
+        Spacer()
+    }.frame(height: 358)
 }

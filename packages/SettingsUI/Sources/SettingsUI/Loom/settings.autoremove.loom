@@ -52,7 +52,7 @@ on confirmSelect() {
     if pendingSelect != nil {
         let seconds = pendingSelect
         pendingSelect = nil
-        choose(seconds)
+        if timeout() == 0 { choose(seconds) }
     }
 }
 on link(url) {

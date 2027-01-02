@@ -38,22 +38,6 @@ private let handleNames = ["scale", "resize", "tail", "start", "end", "mid"]
 private let toolsKey = "editImageCanvasTools"
 private let selectedToolKey = "editImageCanvasSelectedTool"
 
-private extension EditImageCanvasEntity.Content {
-    var loomKind: String {
-        switch self {
-        case .shape: return "shape"
-        case .bubble: return "bubble"
-        case .vector: return "vector"
-        case .sticker: return "sticker"
-        case .reaction: return "reaction"
-        case .text: return "text"
-        case .location: return "location"
-        case .link: return "link"
-        case .weather: return "weather"
-        }
-    }
-}
-
 final class EditImageCanvasSession: LoomScreenLibrary {
     let image: LoomPixelImage
     let canvas: EditImageCanvasArea
@@ -231,10 +215,11 @@ final class EditImageCanvasSession: LoomScreenLibrary {
             let entity = answer.entity(withString: false, payloads: payloads, current: state.entity)
             if let index = state.entities.firstIndex(where: { $0.id == entity.id }) { state.entities[index] = entity }
         }
-        let released = (0 ..< answer.int()).map { _ in answer.word() }
+        let released = answer.int()
         let listChanged = flags.contains(.listChanged) || command == .typed
         if listChanged { list() }
-        for number in released {
+        for _ in 0 ..< released {
+            let number = answer.word()
             strokes[number] = nil
             payloads[number] = nil
         }
@@ -394,7 +379,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["data"] = stateValue()
-        screen.layers = { [canvas] in canvas.layer(for: $0.style.image) }
+        screen.layers = { [canvas] in canvas.layer(for: $0.image) }
         screen.images = LoomChainedImageSource(prefix: "canvas:snapshot:") { [weak self] name in
             name == self?.eyedropperSnapshotName ? self?.eyedropper?.snapshot : nil
         }
@@ -513,7 +498,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         let toolsList: [Value] = zip(toolNames, page.tools).map { name, tool in
             .record([
                 "id": .string(name),
-                "color": .string("#" + tool.color.withAlpha(1.0).hexString),
+                "color": .string("#" + tool.color.hexString),
                 "size": .double(Double(tool.size)),
             ])
         }
@@ -536,7 +521,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         return .record([
             "tool": .string(toolNames[page.tool]),
             "tools": .list(toolsList),
-            "selectedKind": .string(selected?.content.loomKind ?? "none"),
+            "selectedKind": .string(selected?.content.kind.name ?? "none"),
             "isStickerPickerShown": .bool(isStickerPickerShown),
             "canUndo": .bool(page.canUndo),
             "canRedo": .bool(page.canRedo),
@@ -753,7 +738,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         var words = EditImageCanvasWords()
         words.add(id: Int64.random(in: Int64.min ... Int64.max))
         words.words.append(keep(payload: content))
-        words.add(content.kind)
+        words.add(content.kind.index)
         words.add(content)
         words.add(measured(EditImageCanvasEntity(content: content, position: .zero, referenceSize: image.size)))
         send(.addBadge, words)
@@ -1009,7 +994,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
         }
         let facts: Value = .record([
             "id": .string(String(id)),
-            "kind": .string(entity.content.loomKind),
+            "kind": .string(entity.content.kind.name),
             "cutOut": .bool(cutOut),
             "moveForward": .bool(state.entities.last?.id != id),
         ])

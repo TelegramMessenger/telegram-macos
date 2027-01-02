@@ -290,8 +290,10 @@ on primary() {
     if data.ready && !finished {
         if data.plainField != nil && fieldText == "" {
             ui.shake("footerField")
+            ui.focus("footerField")
         } else if fieldOverLimit() {
             ui.shake("footer1Field")
+            ui.focus("footer1Field")
         } else if actionEnabled() {
             finished = true
             if visibleField() != nil {

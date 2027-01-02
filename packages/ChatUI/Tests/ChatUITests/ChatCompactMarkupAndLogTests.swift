@@ -142,7 +142,7 @@ extension ChatHistoryMediaModeTests {
                 let frame = CGRect(x: 0, y: 0, width: 460, height: item.height)
                 var ui = LoomUIContext(theme: .light, localize: { $0 })
                 ui.libraries = ui.libraries.merged(with: LoomLibraries.rowData(scope))
-                let view = LoomPlatformView.openPage(document: doc, context: ui, frame: frame, trust: .app, rendersInitially: false, hostTextRegistry: scope.registry)
+                let view = LoomPlatformView.openPage(document: doc, context: ui, frame: frame, hostTextRegistry: scope.registry, rendersInitially: false)
                 scope.setVerification(key: 1, revision: 1, value: row.value)
                 view.runtime.set("rows", .list([.record(LoomRecord(shape: LoomTableRow.revisionShape, values: [.double(item.height), .int(0), .int(1), .int(1), .null]))]))
                 view.updateNow()
@@ -344,7 +344,7 @@ extension ChatHistoryMediaModeTests {
             XCTAssertTrue(model.positionBridge.engine.rowCount == 2 && model.index(of: newer) == 0 && model.index(of: older) == 1)
 
             func hlEntry(_ msg: EngineRawMessage, query: String = "") -> ChatHistoryEntry {
-                .MessageEntry(msg, msg.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(highlightFoundText: .init(query: query, isMessage: true)), nil))
+                .MessageEntry(msg, msg.index, true, .bubble, .Full(rank: nil, rankType: .none, header: .normal), nil, .init(nil, .init(highlightFoundText: query), nil))
             }
             let poll = TelegramMediaPoll(pollId: EngineMedia.Id(namespace: Namespaces.Media.CloudPoll, id: 9_390_001), publicity: .anonymous, kind: .poll(multipleAnswers: false), text: "Pick", textEntities: [], options: [.init(text: "Red", entities: [], opaqueIdentifier: Data([0]), date: nil, addedBy: nil), .init(text: "Green", entities: [], opaqueIdentifier: Data([1]), date: nil, addedBy: nil)], correctAnswers: nil, results: .init(voters: nil, totalVoters: 4, recentVoters: [], solution: nil, hasUnseenVotes: nil, canViewStats: false), isClosed: false, deadlineTimeout: nil, deadlineDate: nil, pollHash: 0)
             let todo = TelegramMediaTodo(flags: [.othersCanComplete], text: "Plan", textEntities: [], items: [.init(text: "Book", entities: [], id: 1)], completions: [])

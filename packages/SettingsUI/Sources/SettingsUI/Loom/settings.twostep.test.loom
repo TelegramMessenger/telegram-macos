@@ -112,3 +112,18 @@ test "an answer that comes in time stops the wait" {
     advance(30000)
     expect(error == "Invalid password. Please try again.")
 }
+
+test "a refused password or email code moves the keyboard back to its field" {
+    set(mode: "access", config: passwordSet(false), pwdLength: 0)
+    handle("done")
+    expectCall("ui.shake", args: ["password"], count: 1)
+    expectCall("ui.focus", args: ["password"], count: 1)
+    handle("checked", args: [["error": "invalidPassword"]])
+    expectCall("ui.focus", args: ["password"], count: 2)
+    handle("emailConfirmed", args: ["invalidCode"])
+    expectCall("ui.focus", args: ["code"], count: 1)
+    set(config: ["set": false, "pendingEmail": ["pattern": "a***@b.c", "codeLength": 6]], code: "")
+    handle("done")
+    expectCall("ui.shake", args: ["code"], count: 2)
+    expectCall("ui.focus", args: ["code"], count: 2)
+}

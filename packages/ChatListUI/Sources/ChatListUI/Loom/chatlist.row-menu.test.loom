@@ -1,3 +1,21 @@
+test "search only offers mute for another peer with an existing chat" {
+    expect(rowMenu(["kind": "searchPeer", "own": true, "hasChatIndex": true, "folders": []]) == [])
+    expect(rowMenu(["kind": "searchPeer", "own": false, "hasChatIndex": false, "folders": []]) == [profileItem(["user": false])])
+    expect(rowMenu(["kind": "searchPeer", "own": false, "hasChatIndex": true, "muted": true, "folders": []]) == [profileItem(["user": false]), muteToggle(true)])
+}
+
+test "Saved Messages in Popular offers only the available read action" {
+    expect(rowMenu(["kind": "read", "readable": false]) == [])
+    expect(rowMenu(["kind": "read", "readable": true, "unread": true]) == [
+        ["title": "Mark As Read", "icon": "menu_read", "id": ["read"]]
+    ])
+    expect(rowMenu(["kind": "read", "readable": true, "unread": false]) == [
+        ["title": "Mark As Unread", "icon": "menu_unread", "id": ["unread"]]
+    ])
+    expect(removeItems(["remove": "popular"])[0].id == ["remove"])
+    expect(removeItems(["remove": "recent"])[0].id == ["remove"])
+}
+
 test "AI chat menu keeps profile first and hide last, with read only for unread chats" {
     expect(rowMenu(["kind": "aiChat", "pinned": true, "unread": 3]) == [
         ["title": "Profile", "icon": "menu_open_profile", "id": ["profile"]],

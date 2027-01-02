@@ -275,8 +275,10 @@ on primary() {
         if isEmpty(trim(name)) {
             invalid = true
             ui.shake("name")
+            ui.focus("name")
         } else if remainingNameUnits() < 0 {
             ui.shake("name")
+            ui.focus("name")
         } else {
             submitted = trim(name)
             creating = true

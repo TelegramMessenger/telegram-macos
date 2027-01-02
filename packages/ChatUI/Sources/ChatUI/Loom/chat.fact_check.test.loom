@@ -8,6 +8,31 @@ test "untouched fact checks follow revisions and edited ones keep the draft" {
     expect(text == "Local edit" && hasDraft())
 }
 
+test "returning to the opening text after a revision is still an edit" {
+    scenario("filled")
+    set(text: "First", originalText: "First")
+    set(text: "Local correction", message: [...message, "factCheck": ["text": "Remote correction", "entities": []]])
+    handle("change", args: ["message"])
+    expect(text == "Local correction")
+    set(text: "First")
+    handle("input", args: ["factCheck", "First", []])
+    expect(button.enabled && hasDraft())
+    handle("primary")
+    expectCall("messages.setFactCheck", args: ["-1001234567890", 42, "First", []], count: 1)
+}
+
+test "a remote removal leaves the draft but clearing it cannot delete twice" {
+    scenario("filled")
+    set(text: "Local correction", message: [...message, "factCheck": nil])
+    handle("change", args: ["message"])
+    expect(text == "Local correction" && hasDraft())
+    set(text: "")
+    handle("input", args: ["factCheck", "", []])
+    expect(!button.enabled && !button.destructive && !hasDraft())
+    handle("primary")
+    expectCall("messages.removeFactCheck", count: 0)
+}
+
 test "absent check keeps the empty editor and disabled button" {
     set(configuredLimit: nil, urlPrefix: nil)
     expect(element("factCheck").text == "")
@@ -166,4 +191,11 @@ test "spaces in a new fact check are not a draft, but a text that is cleared fro
     expect(hasDraft())
     set(text: " ", originalText: "Saved check", originalEntities: [], entities: [])
     expect(hasDraft())
+}
+
+test "a refused Done moves the keyboard to the fact check" {
+    set(configuredLimit: nil, urlPrefix: nil)
+    handle("primary")
+    expectCall("ui.shake", args: ["factCheck"], count: 1)
+    expectCall("ui.focus", args: ["factCheck"], count: 1)
 }

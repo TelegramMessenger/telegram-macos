@@ -43,8 +43,8 @@ final class EditedAvatarVideoCompositionTests: XCTestCase {
     }
 
     func testPlaybackRequiresAtLeastOneMillisecondOfVideo() {
-        XCTAssertFalse(canStartAvatarVideo(duration: .infinity))
-        XCTAssertFalse(canStartAvatarVideo(duration: 0.0009))
-        XCTAssertTrue(canStartAvatarVideo(duration: 0.001))
+        XCTAssertNil(EditedAvatarVideoRange(duration: .infinity))
+        XCTAssertNil(EditedAvatarVideoRange(duration: 0.0009))
+        XCTAssertNotNil(EditedAvatarVideoRange(duration: 0.001))
     }
 }

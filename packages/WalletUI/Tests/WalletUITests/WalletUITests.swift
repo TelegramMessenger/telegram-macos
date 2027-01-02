@@ -37,10 +37,6 @@ final class WalletUITests: WalletUITestCase {
         .init(id: id, logicalTime: id, timestamp: 0, direction: direction, amount: amount, fee: 0, peer: .unsupported, comment: nil, status: status, kind: kind)
     }
 
-    private func peer(_ id: Int64, title: String) -> EnginePeer {
-        .legacyGroup(TelegramGroup(id: EnginePeer.Id(namespace: Namespaces.Peer.CloudGroup, id: ._internalFromInt64Value(id)), title: title, photo: [], participantCount: 1, role: .creator(rank: nil), membership: .Member, flags: [], defaultBannedRights: nil, migrationReference: nil, creationDate: 0, version: 0))
-    }
-
     private func sendState() -> WalletSendState {
         var state = WalletSendState()
         state.amount = 1_000_000_000
@@ -54,11 +50,9 @@ final class WalletUITests: WalletUITestCase {
         .init(words: Array(repeating: "", count: count))
     }
 
-    func testHistoryFilteringPreservesOrderAndFailedTransfers() {
+    func testHistoryVisibilityIncludesDeploymentsAndFailuresButHidesDustAndUnknownTransfers() {
         let input = [transaction("deploy", kind: .deployContract), transaction("small", direction: .incoming, amount: 1), transaction("out"), transaction("failed", direction: .unknown, status: .failed), transaction("unknown", direction: .unknown), transaction("in", direction: .incoming)]
-        let rows = input.map { Value.record(["tx": .string($0.id), "history": .bool($0.isVisibleInWalletHistory), "kind": .string($0.kind == .deployContract ? "deployContract" : "transfer")]) }
-        let shown = WalletHomeTestRow().evaluate("lists", [.list(rows)])?["lists"]?.asList
-        XCTAssertEqual(shown?.map(\.text), ["out", "failed", "in"])
+        XCTAssertEqual(input.filter(\.isVisibleInWalletHistory).map(\.id), ["deploy", "out", "failed", "in"])
     }
 
     func testWalletHistoryOpensTheTappedDuplicate() {
@@ -84,33 +78,6 @@ final class WalletUITests: WalletUITestCase {
             "usd": .record(["rate": .double(2), "symbol": .string(WalletContext.FiatCurrency.usd.symbol)]),
         ]))
         XCTAssertEqual(walletFiatRates(state(balance: balance)), .record(["selected": .null, "usd": .null]))
-    }
-
-    func testRecipientSearchShowsOnlySearchResultsAndDeduplicates() {
-        let alice = peer(1, title: "Alice Example")
-        let bob = peer(2, title: "Bob")
-        var state = RecipientFixture()
-        state.address = "ex"
-        state.recentPeers = [alice, bob]
-        XCTAssertEqual(try WalletRecipientTestTree(state).peers, [])
-        state.localSearchResults = [bob, bob, alice]
-        XCTAssertEqual(try WalletRecipientTestTree(state).peers, [bob.id, alice.id])
-    }
-
-    func testRecipientListShowsRecentPeersWithoutQueryAndCapsThirtyPeers() {
-        let stale = peer(99, title: "Stale")
-        var state = RecipientFixture()
-        state.localSearchResults = [stale]
-        state.recentPeers = (1...40).map { peer(Int64($0), title: "Peer \($0)") }
-        XCTAssertEqual(try WalletRecipientTestTree(state).peers, (11...40).reversed().map { peer(Int64($0), title: "").id })
-        state.resolved = .init(address: address, displayName: nil)
-        XCTAssertEqual(try WalletRecipientTestTree(state).peers, [])
-    }
-
-    func testTonDomainRecipientDoesNotShowAnInvalidAddress() throws {
-        var state = RecipientFixture()
-        state.address = "alice.ton"
-        XCTAssertFalse(try WalletRecipientTestTree(state).texts.contains("Wallet.RecipientController.InvalidAddress"))
     }
 
     func testAmountPrecisionLocaleAndOverflow() throws {

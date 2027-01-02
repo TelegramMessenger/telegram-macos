@@ -48,6 +48,7 @@
     "newsPreviewLines": 2,
     "newsThumbSize": 0,
     "chatDateCalendar": 1,
+    "authLayout": 1,
     "datePillFullWidth": 1,
     "messageShareAlways": 1,
     "datePillFullDate": 1,
@@ -145,6 +146,7 @@
     "chatThemePreviewWidth": 80,
     "chatThemePreviewHeight": 108,
     "themePreviewHeight": 92,
+    "callWindowLayout": 1,
     "similarChannelsLayout": 1,
     "selectionCheckBottom": 5,
     "selectionCheckOffset": 30,
@@ -327,6 +329,7 @@
   "fontFamily": "openSans",
   "presentations": {
     "*": {"kind": "modal", "top": [24, 11, 11], "animation": "fade", "dim": "#0000007F"},
+    "media.stickerpreview": {"kind": "modal", "top": [24, 11, 11], "animation": "fade", "dim": "#FFFFFFB0|#000000B0"},
     "settings.root": {"kind": "layer", "width": 392, "margin": 48, "top": [24, 20, 40], "animation": "fade", "dim": "#0000007F"},
     "premium.boarding": {"kind": "modal", "width": 392, "margin": 48, "top": [24, 20, 40], "animation": "fade", "dim": "#0000007F"},
     "sessions.websites": {"kind": "modal", "width": 392, "margin": 48, "top": [24, 20, 40], "animation": "fade", "dim": "#0000007F"},

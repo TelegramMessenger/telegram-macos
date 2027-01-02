@@ -94,7 +94,7 @@ final class ChatInputNewsChannelActions {
         var options = LoomMenuHost.Options(betterInside: true)
         options.onShow = { presentation = origin.analyticsContext.beginPresentation() }
         options.onClose = { presentation?.end(); presentation = nil }
-        LoomMenuHost.show("chat.input.news.menu", bundle: ChatInputPanelBundle.bundle, data: data.dictionary, event: event, for: view, account: origin.context, options: options) {
+        LoomMenuHost.show("chat.input.news.menu", bundle: ChatCoreBundle.bundle, data: data.dictionary, event: event, for: view, account: origin.context, options: options) {
             [weak self, weak context = origin.context, isCurrent = origin.isCurrent, analytics = origin.analyticsContext, news = origin.data] id in
             guard !consumed, let self, let context, isCurrent(), self.menuState == selected else { return }
             let origin = ActionContext(context: context, data: news, analyticsContext: analytics, isCurrent: isCurrent)

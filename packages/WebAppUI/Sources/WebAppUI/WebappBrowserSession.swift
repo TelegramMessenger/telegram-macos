@@ -455,7 +455,7 @@ final class WebappBrowserSession: LoomPageBackend {
 
     func pageEntry(for id: String) -> WebappBrowserPageEntry? { uniqueById[id].flatMap { pages[$0] } }
 
-    func makeMedia(_ element: any LoomMediaSlot) -> LoomNativeControl? {
+    func makeMedia(_ element: LoomMediaSlot) -> LoomNativeControl? {
         let prefix = "webBrowser:content:"
         return element.image.hasPrefix(prefix) ? WebappBrowserPageControl(entry: pageEntry(for: String(element.image.dropFirst(prefix.count)))) : nil
     }
@@ -652,7 +652,7 @@ private func analyticsMiniAppEntry(_ data: BrowserTabData.Data) -> AnalyticsEven
     }
 }
 
-private final class WebappBrowserPageControl: LoomSlotControl {
+private final class WebappBrowserPageControl: LoomHostProvider {
     private let controller: LoomScreenController
     private let instantView: InstantViewPage?
     private var appeared = false
@@ -666,7 +666,7 @@ private final class WebappBrowserPageControl: LoomSlotControl {
         instantView = entry?.page as? InstantViewPage
     }
 
-    func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+    func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         guard !appeared else { return }
         appeared = true
         controller.viewWillAppear(animated)

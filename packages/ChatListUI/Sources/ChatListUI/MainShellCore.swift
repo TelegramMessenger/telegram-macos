@@ -120,7 +120,7 @@ open class MainShellCore<Context: AccountContextProtocol>: MainShell {
     private func makeRoot() -> LoomScreenHost {
         let media: LoomNativeControlFactory = { [weak self] element, _ in
             guard let self else { return nil }
-            switch element.style.image {
+            switch element.image {
             case "tabs": return LoomHostedControl(self.tabController.controller.view)
             case "update": return self.updateChrome.map { LoomHostedControl($0.view) }
             case "connecting": return self.connectingChrome.map { LoomHostedControl($0.view) }

@@ -18,8 +18,9 @@ final class ChatListFilterContainsTests: XCTestCase {
         let data = ChatListFilterData(isShared: false, hasSharedLinks: false, categories: [], excludeMuted: false, excludeRead: false, excludeArchived: true,
                                       includePeers: includePeers, excludePeers: [], color: nil)
         let folder = ChatListFilter.filter(id: 5, title: .init(text: "Folder", entities: [], enableAnimations: false), emoticon: nil, data: data)
+        let state = SearchPeerFolderState(groupId: .root, isMuted: false, isUnread: false, isContact: false, hasUnreadMention: nil, communityCategories: [:])
         XCTAssertEqual([pinned, added, other].map {
-            folder.contains($0, groupId: .root, isRemovedFromTotalUnreadCount: false, isUnread: false, isContact: false, communityCategories: [:])
+            state.contains($0, in: folder)
         }, [true, true, false])
     }
 }

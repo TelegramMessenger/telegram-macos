@@ -1,0 +1,12 @@
+component AuthField(lines = 1, focused = -1) {
+    ZStack(alignment: .topLeading) {
+        for line in range(lines) key line {
+            ZStack(alignment: .bottomLeading) {
+                Rect().background("#E0E0E0|#313C49").frame(width: 300, height: 1).hardEdges()
+                Rect().background("#37A1DE|#6396CB").frame(width: 300, height: 2).hardEdges()
+                    .scale(x: focused == line ? 1 : 0, y: 1).opacity(focused == line ? 1 : 0).animation(duration: 0.15, curve: "easeOut")
+            }.frame(width: 300, height: 2).accessibility(role: "none").margin(top: 59 + line * 67)
+        }
+        content
+    }.frame(width: 300, height: lines * 67 - 6)
+}

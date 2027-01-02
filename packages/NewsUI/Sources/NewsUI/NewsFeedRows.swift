@@ -1077,7 +1077,7 @@ final class NewsFeedRows {
     var media: LoomNativeControlFactory {
         { [weak self] element, changed in
             guard let self else { return nil }
-            let source = element.style.image
+            let source = element.image
             if source.hasPrefix("peerStatus:") || source.hasPrefix("emoji:") {
                 return self.accountMedia?(element, changed).map(NewsFollowingControl.init)
             }
@@ -1146,7 +1146,7 @@ final class NewsFollowingControl: LoomHostProvider {
 
     init(_ control: LoomNativeControl) { self.control = control }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {
+    func update(_ element: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         let layer = control.view.layer
         let followed = layer?.opacity
         control.update(element, theme: theme, animated: animated)

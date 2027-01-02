@@ -336,6 +336,28 @@ test "a bot name over 64 characters turns Create off and Return shakes it" {
     expectCall("peers.createBot", count: 1)
 }
 
+test "a stalled bot username can be checked again without creating a bot" {
+    set(botName: "Helper", premium: false, configuredEndings: [])
+    handle("input", args: ["bot_username", "helper"])
+    set(usernameCheck: ["username": "helperbot", "status": "checking"])
+    handle("change", args: ["usernameCheck"])
+    advance(29999)
+    expect(!button.enabled && !element("retryUsername").exists)
+    advance(1)
+    expect(element("retryUsername").exists && !button.enabled)
+    tap("retryUsername")
+    expectCall("peers.botUsername", args: ["helperbot", false], count: 2)
+    expectCall("peers.createBot", count: 0)
+    handle("input", args: ["bot_username", "newhelper"])
+    set(usernameCheck: ["username": "helperbot", "status": "valid"])
+    handle("change", args: ["usernameCheck"])
+    expect(!button.enabled && !element("retryUsername").exists)
+    set(usernameCheck: ["username": "newhelperbot", "status": "valid"])
+    handle("change", args: ["usernameCheck"])
+    advance(30000)
+    expect(button.enabled && !element("retryUsername").exists)
+}
+
 test "a create with no answer says so after 30 seconds and is not sent a second time" {
     scenario("silent")
     handle("appear")
@@ -395,4 +417,13 @@ test "a create answered in time shows no connection message" {
     advance(500)
     advance(30000)
     expectCall("ui.info", count: 1)
+}
+
+test "Return in the username with a name that is too long moves the keyboard to the name" {
+    scenario("typed")
+    handle("input", args: ["bot_name", "🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖🤖a"])
+    handle("submit", args: ["bot_username"])
+    expectCall("ui.shake", args: ["bot_name"], count: 1)
+    expectCall("ui.focus", args: ["bot_name"], count: 1)
+    expectCall("peers.createBot", count: 0)
 }

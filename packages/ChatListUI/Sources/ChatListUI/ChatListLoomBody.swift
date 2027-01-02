@@ -359,14 +359,14 @@ final class ChatListLoomBody {
         }
         screen.libraries = libraries
         screen.layers = { element in
-            let name = element.style.image
+            let name = element.image
             if name.hasPrefix("portrait:"), let id = Int64(name.dropFirst("portrait:".count)), let peer = avatars.peer(EnginePeer.Id(id)) { return LoomMediaPlayerLayer(context: context, peer: peer) }
             if name.hasPrefix(ChatListLoomRows.archiveLottiePrefix) { return ArchiveAvatarLayer(name: name) }
             return nil
         }
         let accountMedia = (context as? LoomUIContextProviding)?.loomMedia
         screen.media = { element, changed in
-            let name = element.style.image
+            let name = element.image
             return name.hasPrefix("portrait:") || name.hasPrefix(ChatListLoomRows.archiveLottiePrefix) ? nil : accountMedia?(element, changed)
         }
     }
@@ -623,7 +623,7 @@ final class ChatListLoomBody {
         let keys = walk.lazy.map { self.order[$0] }
         guard let key = keys.first(where: { $0 != selectedKey && isChatRow($0) && canHighlight($0) }) ?? (highlightedKey == nil ? previous : nil) else { return }
         highlight(key)
-        ChatListKeyboardSelection.reveal(key, in: view, topInset: spaceHeight, highlightDirection: direction, previous: previous)
+        view.revealRow(key, within: Self.rowScope, topInset: spaceHeight, direction: direction, previous: previous)
     }
 
     func isChatRow(_ key: String) -> Bool {
@@ -653,12 +653,14 @@ final class ChatListLoomBody {
 
     private func folderDragPeer(_ key: String) -> EnginePeer? {
         guard !isHiddenRow(key), let entry = entries[key]?.entry else { return nil }
-        if ChatListLoomRows.route(entry) == .synthetic {
+        switch entry {
+        case .aiAssistant, .aiChat:
             guard let item = item(for: key), !item.isSecret, !item.hideContent,
                   !context.isFrozen, let peer = item.peer, peer.id.namespace != Namespaces.Peer.SecretChat else { return nil }
             return EnginePeer(peer)
+        default:
+            return chatListFolderDragPeer(entry, savedMessages: preparation.cache.savedMessages, isFrozen: context.isFrozen)
         }
-        return chatListFolderDragPeer(entry, savedMessages: preparation.cache.savedMessages, isFrozen: context.isFrozen)
     }
 
     func pinnedEntry(for key: String) -> UIChatListEntry? {
@@ -974,7 +976,7 @@ final class ChatListLoomBody {
         }
     }
 
-    private final class ArchiveAvatarLayer: LoomSlotArtwork {
+    private final class ArchiveAvatarLayer: LoomHostedArtwork {
         private static let animationName = "archiveAvatar"
         private static let animationData = Bundle.main.url(forResource: animationName, withExtension: "json").flatMap { try? Data(contentsOf: $0) }
         private static let artSize = CGSize(width: 46, height: 46)
@@ -995,7 +997,7 @@ final class ChatListLoomBody {
             layer.addSublayer(art)
         }
 
-        override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme _: LoomTheme) {
+        override func arrange(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, theme _: LoomTheme) {
             layer.cornerRadius = min(size.width, size.height) / 2
             art.frame = CGRect(x: ((size.width - Self.artSize.width) / 2).rounded(), y: ((size.height - Self.artSize.height) / 2).rounded(), width: Self.artSize.width, height: Self.artSize.height)
 

@@ -36,7 +36,7 @@ public final class WalletDestination: LoomBoundLibrary {
 
     public init?(_ arguments: LoomScreenArguments) {
         guard let (context, walletContext) = arguments.walletServices else { return nil }
-        initialQuery = arguments.state["initialAddress"]?.asString.flatMap { $0.isEmpty ? nil : walletParseRecipient($0) }?.address ?? ""
+        initialQuery = arguments.state["initialAddress"]?.asString.flatMap { $0.isEmpty ? nil : LoomTransferLink($0) }?.address ?? ""
         self.context = context
         self.walletContext = walletContext
         usernameAssets = WalletCollectibleAssets(arguments)
