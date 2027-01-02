@@ -6,29 +6,9 @@ public enum DocumentHTMLParser {
     public static func importText(data: Data, sanitized: Bool) -> DocumentAttributedText? {
         guard !data.isEmpty, data.count <= (sanitized ? DocumentTextPolicy.maximumInputBytes : DocumentLimits.maximumRichTextBytes) else { return nil }
         let source = [UInt8](data)
-        let baseFlags: UInt64 = sanitized ? 1 : 0
-        guard var raw = telegram_document_text_html(baseFlags, source, source.count).bytes else { return nil }
+        guard let raw = telegram_document_text_html(sanitized ? 1 : 0, source, source.count).bytes else { return nil }
         var reader = TelegramRustReader(raw)
-        guard var tag = reader.u8() else { return nil }
-        if tag == 1 {
-            guard let count = reader.items(of: 4) else { return nil }
-            var second: [UInt8] = []
-            second.append(littleEndian: UInt32(count))
-            for _ in 0 ..< count {
-                guard let address = reader.slice() else { return nil }
-                second.append(counted: address)
-                let text = String(decoding: address, as: UTF8.self)
-                second.append(DocumentTextPolicy.safeLink(text) != nil ? 1 : 0)
-            }
-            second.append(contentsOf: source)
-            guard let retried = telegram_document_text_html(baseFlags | 2, second, second.count).bytes else { return nil }
-            raw = retried
-            reader = TelegramRustReader(raw)
-            guard let nextTag = reader.u8() else { return nil }
-            tag = nextTag
-        }
-        guard tag == 0,
-              let textBytes = reader.slice(),
+        guard let textBytes = reader.slice(),
               let linksBytes = reader.slice(),
               let runCount = reader.items(of: 18) else { return nil }
         var runs: [DocumentTextRun] = []

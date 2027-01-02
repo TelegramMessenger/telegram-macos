@@ -7,33 +7,9 @@ public enum DocumentMarkdownReader {
     public static func read(_ source: String) -> DocumentMarkdownText? {
         guard !source.isEmpty else { return nil }
         let input = Array(source.utf8)
-        guard var raw = telegram_document_text_markdown(0, input, input.count).bytes else { return nil }
+        guard let raw = telegram_document_text_markdown(0, input, input.count).bytes else { return nil }
         var reader = TelegramRustReader(raw)
-        guard var tag = reader.u8() else { return nil }
-        if tag == 1 {
-            guard let count = reader.items(of: 4) else { return nil }
-            var second: [UInt8] = []
-            second.append(littleEndian: UInt32(count))
-            for _ in 0 ..< count {
-                guard let key = reader.slice() else { return nil }
-                second.append(counted: key)
-                let text = String(decoding: key, as: UTF8.self)
-                if let url = URL(string: text)?.absoluteString {
-                    second.append(DocumentTextPolicy.safeLink(url) != nil ? 2 : 1)
-                    second.append(counted: url.utf8)
-                } else {
-                    second.append(0)
-                }
-            }
-            second.append(contentsOf: input)
-            guard let retried = telegram_document_text_markdown(1, second, second.count).bytes else { return nil }
-            raw = retried
-            reader = TelegramRustReader(raw)
-            guard let nextTag = reader.u8() else { return nil }
-            tag = nextTag
-        }
-        guard tag == 0,
-              let textBytes = reader.slice(),
+        guard let textBytes = reader.slice(),
               let stringsBytes = reader.slice(),
               let columnsBytes = reader.slice(),
               let componentCount = reader.items(of: 26) else { return nil }

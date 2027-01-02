@@ -53,10 +53,9 @@ fn read_u8<'a>(input: &mut &'a [u8]) -> Option<u8> {
 pub fn rtf(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
     use telegram_document_text::rtf;
     bytes(|| {
-        let safe = |address: &[u8]| std::str::from_utf8(address).is_ok_and(telegram_document_records::is_safe_link);
         let result = match flags {
-            0 | 1 => rtf::read(input, flags == 1, safe),
-            2 => rtf::read_rtfd(input, safe),
+            0 | 1 => rtf::read(input, flags == 1, is_safe),
+            2 => rtf::read_rtfd(input, is_safe),
             _ => return None,
         };
         let value = result?;
@@ -93,47 +92,11 @@ pub fn rtf(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
 
 pub fn html(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
-        if flags > 3 {
+        if flags > 1 {
             return None;
         }
-        let is_sanitized = flags & 1 != 0;
-        let has_known = flags & 2 != 0;
-        let mut rest = input;
-        let mut known: HashMap<&[u8], bool> = HashMap::new();
-        if has_known {
-            let count = read_u32(&mut rest)?;
-            for _ in 0..count {
-                let key = read_slice(&mut rest)?;
-                let safe = read_u8(&mut rest)?;
-                if safe > 1 {
-                    return None;
-                }
-                known.insert(key, safe == 1);
-            }
-        }
-        let mut missing: Vec<Vec<u8>> = Vec::new();
-        let mut seen: HashSet<Vec<u8>> = HashSet::new();
-        let parsed = html::read(rest, is_sanitized, |address| {
-            if let Some(&safe) = known.get(address) {
-                return safe;
-            }
-            if !has_known && seen.insert(address.to_vec()) {
-                missing.push(address.to_vec());
-            }
-            false
-        });
-        if !missing.is_empty() {
-            let mut out = Vec::new();
-            out.push(1);
-            put_u32(&mut out, missing.len())?;
-            for address in &missing {
-                put_slice(&mut out, address)?;
-            }
-            return Some(out);
-        }
-        let parsed = parsed?;
+        let parsed = html::read(input, flags == 1, is_safe)?;
         let mut out = Vec::with_capacity(parsed.text.len() + parsed.links.len() + parsed.runs.len() * 18 + 16);
-        out.push(0);
         put_slice(&mut out, &parsed.text)?;
         put_slice(&mut out, &parsed.links)?;
         put_u32(&mut out, parsed.runs.len())?;
@@ -147,57 +110,24 @@ pub fn html(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
     })
 }
 
+fn is_safe(address: &[u8]) -> bool {
+    std::str::from_utf8(address).is_ok_and(telegram_document_records::is_safe_link)
+}
+
+fn resolved(address: &[u8]) -> Option<Address> {
+    let written = std::str::from_utf8(address).ok()?;
+    let absolute = telegram_document_records::absolute_link(written);
+    let is_safe = absolute.as_deref().is_some_and(telegram_document_records::is_safe_link);
+    Some(Address { text: absolute.map_or_else(|| address.to_vec(), String::into_bytes), is_safe })
+}
+
 pub fn markdown(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
-        if flags > 1 {
+        if flags != 0 {
             return None;
         }
-        let has_known = flags == 1;
-        let mut rest = input;
-        let mut known: HashMap<&[u8], Option<(&[u8], bool)>> = HashMap::new();
-        if has_known {
-            let count = read_u32(&mut rest)?;
-            for _ in 0..count {
-                let key = read_slice(&mut rest)?;
-                let state = read_u8(&mut rest)?;
-                match state {
-                    0 => {
-                        known.insert(key, None);
-                    }
-                    1 | 2 => {
-                        let text = read_slice(&mut rest)?;
-                        known.insert(key, Some((text, state == 2)));
-                    }
-                    _ => return None,
-                }
-            }
-        }
-        let mut missing: Vec<Vec<u8>> = Vec::new();
-        let mut seen: HashSet<Vec<u8>> = HashSet::new();
-        let parsed = markdown::read(rest, |address| {
-            if let Some(found) = known.get(address) {
-                return found.map(|(text, is_safe)| Address { text: text.to_vec(), is_safe });
-            }
-            if !has_known && seen.insert(address.to_vec()) {
-                missing.push(address.to_vec());
-            }
-            None
-        })
-        .0;
+        let parsed = markdown::read(input, resolved).0?;
         let mut out = Vec::new();
-        if !missing.is_empty() {
-            out.push(1);
-            put_u32(&mut out, missing.len())?;
-            for address in &missing {
-                put_slice(&mut out, address)?;
-            }
-            return Some(out);
-        }
-        let Some(parsed) = parsed else {
-            out.push(2);
-            return Some(out);
-        };
-        out.push(0);
         put_slice(&mut out, &parsed.text)?;
         put_slice(&mut out, &parsed.strings)?;
         put_slice(&mut out, &parsed.columns)?;
@@ -407,11 +337,52 @@ mod tests {
     }
 
     #[test]
+    fn addresses_are_answered_no_looser_than_foundation() {
+        use telegram_document_text::encoded;
+        let hex = |text: &str| -> Vec<u8> {
+            (0..text.len() / 2).map(|at| u8::from_str_radix(&text[2 * at..2 * at + 2], 16).unwrap()).collect()
+        };
+        let mut differences = Vec::new();
+        let mut compared = 0;
+        for line in include_str!("../tests/foundation-addresses.txt").lines() {
+            let (written, answer) = line.split_once(' ').unwrap();
+            let written = hex(written);
+            if written.is_empty() || encoded(&written) != written {
+                continue;
+            }
+            compared += 1;
+            let foundation = answer.strip_prefix('=').map(|text| String::from_utf8(hex(text)).unwrap());
+            let ours = resolved(&written).unwrap();
+            let theirs = foundation.as_deref().filter(|link| telegram_document_records::is_safe_link(link));
+            assert!(!ours.is_safe || theirs.map(str::as_bytes) == Some(&ours.text[..]), "{}", line);
+            if !ours.is_safe && theirs.is_some() {
+                differences.push(String::from_utf8(written).unwrap());
+            }
+        }
+        assert!(compared >= 100, "{compared}");
+        assert_eq!(differences, ["http://[fe80::1%en0]/", "tg:", "tg:resolve", "tg://%/"]);
+    }
+
+    #[test]
+    fn a_rewritten_address_is_safe_up_to_the_limit_and_not_one_past_it() {
+        let address = |length: usize| {
+            let start = "https://\u{fc}/";
+            let tail = length - "https://xn--tda/".len();
+            format!("{start}{}", "a".repeat(tail))
+        };
+        let at = resolved(address(8192).as_bytes()).unwrap();
+        assert_eq!((at.is_safe, at.text.len()), (true, 8192));
+        let past = resolved(address(8193).as_bytes()).unwrap();
+        assert_eq!((past.is_safe, past.text.len()), (false, 8193));
+        assert!(is_safe(&at.text) && !is_safe(&past.text) && !is_safe(b"https://\xff/"));
+    }
+
+    #[test]
     fn html_markdown_prepare_and_blocks_round_trip() {
         let h = answer_bytes(html(1, b"<p>Hello <b>world</b></p>")).unwrap();
-        assert_eq!(h[0], 0);
+        assert_eq!(read_slice(&mut &h[..]), Some(&b"Hello world\n"[..]));
         let m = answer_bytes(markdown(0, b"# Title\n\n**bold**")).unwrap();
-        assert_eq!(m[0], 0);
+        assert!(read_slice(&mut &m[..]).unwrap().starts_with(b"Title"));
         let p = answer_bytes(prepare(0, b"See $x^2$")).unwrap();
         assert!(!p.is_empty());
         let b = answer_bytes(html_blocks(0, b"<p>One</p><pre>Two</pre>")).unwrap();

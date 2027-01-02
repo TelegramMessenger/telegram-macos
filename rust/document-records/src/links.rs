@@ -185,6 +185,53 @@ pub fn host(link: &str) -> Option<Cow<'_, str>> {
     Url::read(link)?.host
 }
 
+fn escaped(text: &str, is_allowed: impl Fn(u8) -> bool) -> Option<Cow<'_, str>> {
+    if are_escaped(text.as_bytes(), &is_allowed) {
+        return Some(text.into());
+    }
+    if text.contains('%') {
+        return None;
+    }
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        match is_allowed(byte) {
+            true => out.push(byte.into()),
+            false => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    Some(out.into())
+}
+
+pub fn absolute_link(link: &str) -> Option<String> {
+    let (scheme, rest) = link.split_once("://").filter(|(scheme, _)| has_name(&SCHEMES, scheme))?;
+    let (authority, tail) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    let (user, place) = authority.split_at(authority.rfind('@').map_or(0, |at| at + 1));
+    let end_of_address = place.find(']').filter(|_| place.starts_with('[')).map_or(0, |end| end + 1);
+    let end = place[end_of_address..].find(':').map_or(place.len(), |colon| end_of_address + colon);
+    let (name, port) = place.split_at(end);
+    if !port.bytes().skip(1).all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let host = if place.starts_with('[') {
+        let inside = name.strip_prefix('[')?.strip_suffix(']')?;
+        let is_zone_escaped = inside.find('%').is_none_or(|at| inside[at..].starts_with("%25"));
+        (is_zone_escaped && address(inside).is_some()).then_some(Cow::Borrowed(name))?
+    } else if scheme.eq_ignore_ascii_case("tg") {
+        escaped(name, is_in_a_host)?
+    } else if are_escaped(name.as_bytes(), is_in_a_host) {
+        name.into()
+    } else if name.is_ascii() || name.bytes().any(|byte| byte.is_ascii() && !is_in_a_host(byte)) {
+        return None;
+    } else {
+        to_ascii(name)?.into()
+    };
+    let user = match user.strip_suffix('@') {
+        Some(user) => format!("{}@", escaped(user, is_in_an_address)?),
+        None => String::new(),
+    };
+    Some(format!("{scheme}://{user}{host}{port}{tail}"))
+}
+
 pub fn is_safe_link(link: &str) -> bool {
     let may_be_safe = link.len() <= LINK_BYTES && matches!(link.as_bytes().first(), Some(b'h' | b'H' | b't' | b'T'));
     if !may_be_safe || is_plain_link(link.as_bytes()) {
