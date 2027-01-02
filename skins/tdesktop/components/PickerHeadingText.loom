@@ -1,0 +1,3 @@
+component PickerHeadingText(title, strong = false) {
+    Text(title).font(size: 13, weight: .semibold).color("#999999|#7C8D9E").lineLimit(1).offset(y: 2)
+}

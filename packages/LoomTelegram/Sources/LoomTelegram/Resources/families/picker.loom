@@ -1,3 +1,14 @@
+let emojiCellWidth = 40
+let emojiCellHeight = 34
+let emojiGridInset = 10
+let stickerCellSize = 0
+let pickerHeadingHeight = 0
+let pickerSearchHeight = 30
+let pickerSearchTop = 8
+let pickerSearchBottom = 8
+let pickerTabWidth = 36
+let pickerTabsInset = 4
+let pickerMoreHeight = 0
 let pickerSurfaceFills = ["card": "card", "clear": "clear", "blur": "#ffffff@0.45|card@0.35"]
 component CalendarPickerTitle(title) {
     PlainButton {
@@ -133,6 +144,9 @@ component PickerGlassPanel(kind = "picker", legacy = false) {
         ZStack { content }.fillWidth().fillHeight().cornerRadius(radius, curve: "continuous").clip()
     }.glass(radius: radius, tint: kind == "sidebar" ? "background" : "card", tintAlpha: 0.55, shadow: kind == "sidebar", border: true)
 }
+component PickerHeadingText(title, strong = false) {
+    Label(upper(title), role: strong ? "calloutStrong" : "callout", tone: "secondary").lineLimit(1)
+}
 component PickerSurface(fill = "card", footer = false) {
     ZStack { content }.background(pickerSurfaceFills[fill] ?? "card")
 }
@@ -147,13 +161,13 @@ let pickerSearchFills = ["surface": color(.surface), "picker": color(.pickerSear
 component PickerSearchPill(fill = "surface") {
     ZStack(alignment: .topLeading) {
         if fill == "window" {
-            Rect().backdrop(material: "window", tint: "clear").frame(height: 30).fillWidth().cornerRadius(15)
+            Rect().backdrop(material: "window", tint: "clear").frame(height: pickerSearchHeight).fillWidth().cornerRadius(pickerSearchHeight / 2)
         }
         if fill == "tint" || fill == "tintMenu" {
-            Rect().fill(pickerSearchFills[fill] ?? "clear").frame(height: 30).fillWidth().cornerRadius(15, curve: "continuous")
-            HStack(spacing: 0) { content }.frame(height: 30).fillWidth()
+            Rect().fill(pickerSearchFills[fill] ?? "clear").frame(height: pickerSearchHeight).fillWidth().cornerRadius(pickerSearchHeight / 2, curve: "continuous")
+            HStack(spacing: 0) { content }.frame(height: pickerSearchHeight).fillWidth()
         } else {
-            HStack(spacing: 0) { content }.frame(height: 30).fillWidth().background(pickerSearchFills[fill] ?? "clear").cornerRadius(15).clip()
+            HStack(spacing: 0) { content }.frame(height: pickerSearchHeight).fillWidth().background(pickerSearchFills[fill] ?? "clear").cornerRadius(pickerSearchHeight / 2).clip()
         }
     }
 }

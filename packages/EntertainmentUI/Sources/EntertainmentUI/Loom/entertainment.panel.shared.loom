@@ -1,8 +1,11 @@
 import catalog from "./entertainment.emoji.catalog.loom"
 
 func hasBanDeadline(personal, until) = personal && until != 0 && until != 2147483647
-func bandScrolled(offset) = min(max(offset, 0), 46)
-func bandAlpha(searching, offset) = searching ? 1 : 1 - bandScrolled(offset) / 46
+func tabWidth() = pickerTabWidth
+func searchFieldHeight() = pickerSearchHeight
+func searchBandHeight() = pickerSearchTop + pickerSearchHeight + pickerSearchBottom
+func bandScrolled(offset) = min(max(offset, 0), searchBandHeight())
+func bandAlpha(searching, offset) = searching ? 1 : 1 - bandScrolled(offset) / searchBandHeight()
 func offersMore(limits, purchaseBlocked, kind, count) = limits != nil && !limits.premium && purchaseBlocked == false && count >= limits.free[kind]
 func panelChrome() = color(.grayIcon, opacity: 0.1)
 func pickerSendItems(isSelfChat, canSchedule) = (!isSelfChat ? [["id": "silent", "title": l10n("Chat.Send.WithoutSound"), "icon": "menu_mute"]] : [])
@@ -11,10 +14,10 @@ func pickerSendItems(isSelfChat, canSchedule) = (!isSelfChat ? [["id": "silent",
 component PickerSearchBand(searching, offset, menuPanel, fill) {
     let bordered = searching && offset > 0
     ZStack(alignment: .topLeading) {
-        if !menuPanel { ColorFill(color: color(.card, opacity: 0.85)) {}.frame(height: 46).fillWidth().opacity(bordered ? 1 : 0) }
-        PickerSearchPill(fill: fill) { content }.frame(height: 30).fillWidth().margin(leading: 8, top: 8, trailing: 8)
-        ColorFill(color: panelChrome()) {}.frame(height: 1).fillWidth().margin(top: 45).opacity(bordered ? 1 : 0)
-    }.frame(height: 46).fillWidth().id("searchBand")
+        if !menuPanel { ColorFill(color: color(.card, opacity: 0.85)) {}.frame(height: searchBandHeight()).fillWidth().opacity(bordered ? 1 : 0) }
+        PickerSearchPill(fill: fill) { content }.frame(height: pickerSearchHeight).fillWidth().margin(leading: 8, top: pickerSearchTop, trailing: 8)
+        ColorFill(color: panelChrome()) {}.frame(height: 1).fillWidth().margin(top: searchBandHeight() - 1).opacity(bordered ? 1 : 0)
+    }.frame(height: searchBandHeight()).fillWidth().id("searchBand")
 }
 
 func categorySelectionFill() = pickerFillInks["tab"]
@@ -25,7 +28,7 @@ component PickerCategorySearch(text, query, category, categories, searchFocused)
     if category != nil {
         ZStack {
             TintedMedia(name: "frames:app.emoji_category_search_to_arrow:once:tint", ink: "grayIcon@0.8").frame(width: 18, height: 18)
-        }.frame(width: 30, height: 30).margin(trailing: 5).pixelCenter()
+        }.frame(width: pickerSearchHeight, height: pickerSearchHeight).margin(trailing: 5).pixelCenter()
             .id("closeCategory").accessibility(l10n("VoiceOver.Common.Back"), role: "button")
             .onTap { emit("closeSearch") }
     } else {
@@ -66,7 +69,7 @@ component PickerPanelScreen(restriction, bottomInset, searching, offset, menuPan
                             if animateSpacer {
                                 Spacer().frame(height: footer || searching ? 0 : 46).animation(duration: 0.2, curve: "easeOut")
                             } else {
-                                Spacer().frame(height: footer && !searching ? 0 : 46)
+                                Spacer().frame(height: searching ? searchBandHeight() : footer ? 0 : 46)
                             }
                             slot grid(footer)
                             if footer {
@@ -77,15 +80,15 @@ component PickerPanelScreen(restriction, bottomInset, searching, offset, menuPan
                             ScrollView {
                                 PickerSearchBand(searching: searching, offset: offset, menuPanel: menuPanel, fill: searchFill) { slot search }
                                     .margin(top: searching ? 0 : -bandScrolled(offset)).opacity(bandAlpha(searching, offset))
-                            }.frame(height: 46).fillWidth().margin(top: searching || footer ? 0 : 46)
+                            }.frame(height: searchBandHeight()).fillWidth().margin(top: searching || footer ? 0 : 46)
                                 .elastic("none").scrollIndicators(false).id("searchViewport")
                         } else {
                             PickerSearchBand(searching: searching, offset: offset, menuPanel: menuPanel, fill: searchFill) { slot search }
-                                .margin(top: searching ? 0 : bandScrolled(offset) > 0 ? -46 : footer ? 0 : 46).opacity(bandAlpha(searching, offset))
+                                .margin(top: searching ? 0 : bandScrolled(offset) > 0 ? -searchBandHeight() : footer ? 0 : 46).opacity(bandAlpha(searching, offset))
                         }
                         if emptySearch {
                             ZStack(alignment: .topLeading) { slot emptyStatus }
-                                .padding(top: 46, bottom: footer ? 37 : 56).fillWidth().fillHeight()
+                                .padding(top: searchBandHeight(), bottom: footer ? footerHeight : 56).fillWidth().fillHeight()
                         }
                         if !footer {
                             PickerTabBar(height: headerHeight, dividerTop: headerDivider, menuPanel: menuPanel, cardBacking: cardBacking) { slot tabs(false) }

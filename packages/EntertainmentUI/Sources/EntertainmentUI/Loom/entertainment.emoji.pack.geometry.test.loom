@@ -19,7 +19,7 @@ test "premium access, channel reactions and group packs preserve their exception
 }
 
 test "columns change with the panel width and the popup inset" {
-    expect(gridColumns(335, gridInset(false), 40) == 7)
+    expect(gridColumns(315 + gridInset(false), gridInset(false), 40) == 7)
     expect(gridColumns(335, gridInset(true), 40) == 8)
-    expect(gridColumns(440, gridInset(false), 40) == 10)
+    expect(gridColumns(420 + gridInset(false), gridInset(false), 40) == 10)
 }
