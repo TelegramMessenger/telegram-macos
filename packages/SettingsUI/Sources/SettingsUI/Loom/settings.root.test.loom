@@ -1150,3 +1150,18 @@ test "recent settings stay while the list of them loads again" {
     handle("change", args: ["searchInput"])
     expect(element("7").exists)
 }
+
+test "the search icon of the Desktop header puts the keyboard into the search field" {
+    handle("open", args: ["searchFocus"])
+    expectCall("ui.focus", args: ["search"], count: 1)
+    expectCall("settingsRoot.open", count: 0)
+}
+
+test "a second press of the search icon focuses the field again and opens nothing" {
+    handle("open", args: ["searchFocus"])
+    handle("searchFocusChanged", args: [true, true, false])
+    handle("searchEscape", args: [true, false, false])
+    handle("searchFocusChanged", args: [false, false, false])
+    handle("open", args: ["searchFocus"])
+    expectCall("ui.focus", args: ["search"], count: 2)
+}
