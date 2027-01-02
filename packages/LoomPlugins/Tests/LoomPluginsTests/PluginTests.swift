@@ -557,9 +557,8 @@ final class PluginTests: PluginExampleTestCase {
         """
         XCTAssertThrowsError(try LoomPluginPackage(files: files(source: program, grants: ["messages.read"])))
         let package = try LoomPluginPackage(files: files(source: program, grants: ["messages.write"]))
-        let engine = TelegramMockEngine(preset: .standard)
-        let beforeCount = engine.messages(in: "peer:0:42").count
-        let runtime = try pluginTestRuntime(package, consent: [], backend: { engine }, writeBackend: { engine })
+        let reads = TelegramReadMockBackend(), writes = PluginTestWrites()
+        let runtime = try pluginTestRuntime(package, consent: [], backend: { reads }, writeBackend: { writes })
         let interface = try pluginTestInterface(runtime, directoryPrefix: "loom-plugin-write-", dock: { _, _ in true }).interface
         interface.openPluginTestModals()
 
@@ -568,7 +567,7 @@ final class PluginTests: PluginExampleTestCase {
         let view = try XCTUnwrap(session.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 260, height: 140)))
         XCTAssertTrue(view.handle("sendNow")); pump()
         XCTAssertEqual(view.runtime.value(of: "errCode"), .string("ERR_PERMISSION_DENIED"))
-        XCTAssertEqual(engine.messages(in: "peer:0:42").count, beforeCount)
+        XCTAssertTrue(writes.executed.isEmpty)
 
         try runtime.registry.allow("messages.write", plugin: package.manifest.id, digest: package.digest)
         func confirmSheet() -> LoomView? { pluginTestModals().first { $0.onEmit != nil && $0.runtime.value(of: "heading")?.asString == "Send Message" } }
@@ -580,9 +579,9 @@ final class PluginTests: PluginExampleTestCase {
         XCTAssertEqual(firstSheet.runtime.value(of: "permission"), .string("messages.write"))
         firstSheet.onEmit?("cancel", [])
         XCTAssertTrue(waitFor { view.runtime.value(of: "status") == .string("cancelled") })
-        XCTAssertEqual(engine.messages(in: "peer:0:42").count, beforeCount)
+        XCTAssertTrue(writes.executed.isEmpty)
 
-        let runtime2 = LoomPluginRuntime(registry: runtime.registry, backend: { engine }, writeBackend: { engine }, isPeerVisible: { _ in true })
+        let runtime2 = LoomPluginRuntime(registry: runtime.registry, backend: { reads }, writeBackend: { writes }, isPeerVisible: { _ in true })
         let session2 = try runtime2.open(item, context: .settings)
         let view2 = try XCTUnwrap(session2.makeView(theme: .light, frame: CGRect(x: 0, y: 0, width: 260, height: 140)))
         XCTAssertTrue(view2.handle("sendNow")); pump()
@@ -591,8 +590,8 @@ final class PluginTests: PluginExampleTestCase {
         runtime2.confirmWrite = { proposal, authority, completion in completion(proposal.approve(hostAuthority: authority)) }
         XCTAssertTrue(view2.handle("sendNow"))
         XCTAssertTrue(waitFor { view2.runtime.value(of: "status") == .string("executed") })
-        XCTAssertEqual(engine.messages(in: "peer:0:42").count, beforeCount + 1)
-        XCTAssertEqual(engine.messages(in: "peer:0:42").last?.text, "Exact preview body")
+        XCTAssertEqual(writes.executed.count, 1)
+        XCTAssertEqual(writes.executed.last?.values, ["peer:0:42", "Exact preview body"])
         XCTAssertNotEqual(view2.runtime.value(of: "undoToken"), .string(""))
         XCTAssertTrue(runtime.registry.journal(package.manifest.id).contains { $0.allowed && $0.operation == "telegram.write.sendText" })
 
@@ -603,7 +602,7 @@ final class PluginTests: PluginExampleTestCase {
         let approveSheet = try XCTUnwrap(confirmSheet())
         approveSheet.onEmit?("confirm", []); pump()
         XCTAssertNotNil(confirmSheet())
-        XCTAssertEqual(engine.messages(in: "peer:0:42").count, beforeCount + 1)
+        XCTAssertEqual(writes.executed.count, 1)
         approveSheet.onEmit?("cancel", [])
         XCTAssertTrue(waitFor { view2.runtime.value(of: "status") == .string("cancelled") })
         session.cancel(); session2.cancel()
@@ -1191,8 +1190,8 @@ final class PluginTests: PluginExampleTestCase {
             entries: [.init(id: "ui", point: .floatingPanel, document: "ui", title: "Focus"),
                       .init(id: "tick", point: .timer, document: "timer", title: "Tick", interval: 60)]
         )
-        let engine = TelegramMockFixtures.standard()
-        let runtime = try pluginTestRuntime(package, backend: { engine }, writeBackend: { engine })
+        let reads = TelegramReadMockBackend(), writes = PluginTestWrites()
+        let runtime = try pluginTestRuntime(package, backend: { reads }, writeBackend: { writes })
         let components = DateComponents(year: 2026, month: 11, day: 24, hour: 12, minute: 0)
         runtime.nowProvider = { Calendar.current.date(from: components) ?? Date() }
         var askedPeers: [LoomPluginPeer] = []
@@ -1226,7 +1225,8 @@ final class PluginTests: PluginExampleTestCase {
         XCTAssertTrue(proposals.first?.fields.contains(.init(label: "Policy", value: "Saved quiet hours")) == true)
         try XCTUnwrap(approveWrite)(true)
         XCTAssertTrue(waitFor { uiView.runtime.value(of: "writeResult") == .string("executed") })
-        XCTAssertNotNil(engine.mutedUntil[targetPeer.id] ?? nil)
+        XCTAssertEqual(writes.executed.map(\.operation), [.mute])
+        XCTAssertEqual(writes.executed.first?.values.first, .string(targetPeer.id))
         try runtime.registry.revoke("chats.mute.scheduled", plugin: "org.example.focus-sched")
         XCTAssertNil(runtime.registry.record("org.example.focus-sched")?.scheduledMutePolicy)
     }
