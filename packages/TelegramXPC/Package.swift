@@ -334,9 +334,9 @@ let hasLottieService = androidMedia != nil
 if hasLottieService {
     let service = "LottieRenderService"
     let parts: [Target.Dependency] = ["LottieRenderCore", .product(name: "IsolatedProcess", package: "PlatformIsolation")]
-    if androidMedia != nil {
+    if let androidMedia {
         package.products.append(.library(name: service, type: .dynamic, targets: [service]))
-        package.targets.append(.target(name: service, dependencies: parts, exclude: ["main.swift"]))
+        package.targets.append(.target(name: service, dependencies: parts, exclude: ["main.swift"], linkerSettings: [.unsafeFlags(["-L" + androidMedia]), .linkedLibrary("telegram_rust")]))
     } else {
         package.products.append(.executable(name: service, targets: [service]))
         package.targets.append(.executableTarget(name: service, dependencies: parts))
