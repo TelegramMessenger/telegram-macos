@@ -690,6 +690,9 @@ impl Playback {
             return StepResult { accepted: false, cancel_pending: false, effects: Vec::new() };
         }
 
+        if matches!(event, Event::Ended) && self.status() == Status::Paused {
+            return StepResult { accepted: false, cancel_pending: false, effects: Vec::new() };
+        }
         if matches!(event, Event::Ended) && self.pending && source.is_some() && source == self.session {
             self.pending_end = source;
             return StepResult { accepted: true, cancel_pending: false, effects: Vec::new() };
