@@ -1,6 +1,7 @@
 use super::effect::{ALPHA, Effect, FIRST_STEP, GRAPHIC, Joint, Operation, Transfer};
 use super::film::PixelBox;
 use super::look::Look;
+use super::noise::Noise;
 use super::region::{Rect, Units};
 use super::tint::{self, Tint};
 use super::tree::Tree;
@@ -197,8 +198,22 @@ impl<'a> Recipe<'a> {
                     }
                 }
             }
-            Kind::Turbulence
-            | Kind::EffectImage
+            Kind::Turbulence => {
+                sources.clear();
+                let frequency = pair(raw(Name::BaseFrequency));
+                let octaves = attribute(Name::NumOctaves).and_then(first_number).unwrap_or(1.0);
+                let seed = first_number(raw(Name::Seed)).unwrap_or_default();
+                let space = [self.space.scale, self.space.origin];
+                let noise = Noise::new(raw(Name::Type) == b"fractalNoise", frequency, octaves, seed, space);
+                if octaves < 1.0 || frequency.iter().any(|&side| side < 0.0) {
+                    Operation::Merge
+                } else if raw(Name::StitchTiles) == b"stitch" {
+                    Operation::Noise(noise.stitched(self.area(&[], attribute).unwrap_or(Rect::EMPTY)))
+                } else {
+                    Operation::Noise(noise)
+                }
+            }
+            Kind::EffectImage
             | Kind::DisplacementMap
             | Kind::ConvolveMatrix
             | Kind::DiffuseLighting

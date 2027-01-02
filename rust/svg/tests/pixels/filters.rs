@@ -509,13 +509,7 @@ fn filters_that_are_not_drawn_leave_the_shape() {
     let shape = r#"<rect width="2" height="4" fill="red" filter="url(#f)"/>"#;
     let none = ["......"; 4];
     check(shape, red);
-    check(
-        format!(
-            "{}{shape}",
-            filter(r#"<feTurbulence baseFrequency=".1"/><feComposite in2="SourceGraphic" operator="in"/>"#)
-        ),
-        red,
-    );
+    check(format!("{}{shape}", filter(r#"<feDiffuseLighting/><feComposite in2="SourceGraphic" operator="in"/>"#)), red);
     check(
         format!(
             "{}{shape}",

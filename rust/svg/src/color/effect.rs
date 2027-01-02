@@ -1,5 +1,6 @@
 use super::budget::Budget;
 use super::film::{Film, PixelBox, level, tone};
+use super::noise::Noise;
 use super::pixels::Color;
 use super::tint::Tint;
 use super::words::Blend;
@@ -76,6 +77,7 @@ pub(super) enum Operation {
     Blend(Blend),
     Colors([Color; 5]),
     Levels(Box<[Transfer; 4]>),
+    Noise(Noise),
 }
 
 pub(super) struct Effect {
@@ -102,7 +104,7 @@ impl Effect {
 
     pub fn fills(&self) -> bool {
         match &self.operation {
-            Operation::Tile(_) | Operation::Flood(_) | Operation::Levels(_) => true,
+            Operation::Tile(_) | Operation::Flood(_) | Operation::Levels(_) | Operation::Noise(_) => true,
             Operation::Sum(parts) => parts[3] > 0.0,
             Operation::Colors(parts) => parts[4][3] > 0.0,
             _ => false,
@@ -219,6 +221,20 @@ impl Effect {
                     color[3] = light[3];
                     let indices = color.map(|value| (value * 255.0 + 0.5) as u8);
                     solid([0, 1, 2, 3].map(|i| tables[i][indices[i] as usize]))
+                })
+            }
+            Operation::Noise(noise) => {
+                if !budget.allows(256) {
+                    return None;
+                }
+                let grid = noise.grid();
+                Film::new(area, self.linear, budget, noise.cost(), |pixels| {
+                    for (row, y) in pixels.chunks_exact_mut(area.size()[0].max(1)).zip(area.axis(1)) {
+                        let down: Vec<_> = noise.places(1, y).collect();
+                        for (pixel, x) in row.iter_mut().zip(area.axis(0)) {
+                            *pixel = level(noise.color(&grid, x, &down));
+                        }
+                    }
                 })
             }
         }

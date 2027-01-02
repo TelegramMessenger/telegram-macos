@@ -157,6 +157,10 @@ words! {
         K2 b"k2"
         K3 b"k3"
         K4 b"k4"
+        BaseFrequency b"baseFrequency"
+        NumOctaves b"numOctaves"
+        Seed b"seed"
+        StitchTiles b"stitchTiles"
     }
 }
 

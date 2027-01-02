@@ -12,6 +12,7 @@ mod kept;
 mod letters;
 mod look;
 mod marker;
+mod noise;
 mod paint;
 mod painter;
 mod pattern;
