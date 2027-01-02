@@ -502,7 +502,6 @@ TELEGRAM_RUST_ANSWER(telegram_speech_routing_open);
 TELEGRAM_RUST_ANSWER(telegram_speech_routing_codes);
 TELEGRAM_RUST_ANSWER(telegram_speech_routing_verdict);
 TELEGRAM_RUST_FILL(telegram_speech_routing_route);
-TELEGRAM_RUST_FILL(telegram_speech_routing_policy);
 TELEGRAM_RUST_RAW_FILL(telegram_poll_rules_nice_percent);
 TELEGRAM_RUST_FILL(telegram_poll_rules_plan);
 TELEGRAM_RUST_RAW_FILL(telegram_localized_format);
