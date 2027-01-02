@@ -166,13 +166,11 @@ on playlistScrolled(previousOffset, scrollPosition) {
     }
 }
 
-on key(name) {
-    if name == "left" {
-        emit("control", "previous")
-    } else if name == "right" {
-        emit("control", "next")
-    } else {
+on key(name, modifiers, repeated) {
+    if (name != "left" && name != "right") || count(modifiers ?? []) > 0 {
         ui.pass()
+    } else if !repeated {
+        emit("control", name == "left" ? "previous" : "next")
     }
 }
 
