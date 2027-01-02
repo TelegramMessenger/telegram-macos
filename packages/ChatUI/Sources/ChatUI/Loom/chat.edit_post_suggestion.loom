@@ -157,6 +157,7 @@ on discarded() { ui.done() }
 on primary() {
     if fractional {
         ui.shake("price")
+        ui.focus("price")
     } else if changedPrice && amount() < minimum() && !isFree() {
         if isTon() {
             nanotons = minimum()
@@ -165,6 +166,7 @@ on primary() {
         }
         emit("refresh")
         ui.shake("price")
+        ui.focus("price")
     } else if !submitted && channel != nil && balance() != nil {
         if insufficient() {
             if isTon() {

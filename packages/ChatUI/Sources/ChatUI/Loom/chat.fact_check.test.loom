@@ -167,3 +167,10 @@ test "spaces in a new fact check are not a draft, but a text that is cleared fro
     set(text: " ", originalText: "Saved check", originalEntities: [], entities: [])
     expect(hasDraft())
 }
+
+test "a refused Done moves the keyboard to the fact check" {
+    set(configuredLimit: nil, urlPrefix: nil)
+    handle("primary")
+    expectCall("ui.shake", args: ["factCheck"], count: 1)
+    expectCall("ui.focus", args: ["factCheck"], count: 1)
+}
