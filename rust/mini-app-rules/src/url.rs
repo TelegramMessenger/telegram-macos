@@ -18,8 +18,21 @@ struct Authority {
     text: String,
 }
 
+const PLAIN: [bool; 256] = {
+    let mut plain = [false; 256];
+    let mut byte = 0;
+    while byte < 256 {
+        let letter = matches!(byte as u8, b'0'..=b'9' | b'A'..=b'Z' | b'a'..=b'z');
+        let mark = matches!(byte as u8, b'-' | b'.' | b'_' | b'~' | b'!' | b'$' | b'&' | b'\'' | b'(' | b')')
+            || matches!(byte as u8, b'*' | b'+' | b',' | b';' | b'=');
+        plain[byte] = letter || mark;
+        byte += 1;
+    }
+    plain
+};
+
 fn is_plain(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || b"-._~!$&'()*+,;=".contains(&byte)
+    PLAIN[usize::from(byte)]
 }
 
 fn escape_at(bytes: &[u8], at: usize) -> Option<u8> {
@@ -45,26 +58,39 @@ fn is_valid(text: &str, extra: &[u8]) -> bool {
 }
 
 fn encode_all(text: &str, extra: &[u8], out: &mut String) {
-    for &byte in text.as_bytes() {
+    const DIGITS: &[u8; 16] = b"0123456789ABCDEF";
+    let mut start = 0;
+    for (at, &byte) in text.as_bytes().iter().enumerate() {
         if is_plain(byte) || extra.contains(&byte) {
-            out.push(char::from(byte));
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
+            continue;
         }
+        // A run of plain bytes is ASCII, so it starts and ends on a character boundary.
+        if start < at {
+            out.push_str(&text[start..at]);
+        }
+        out.push('%');
+        out.push(char::from(DIGITS[usize::from(byte >> 4)]));
+        out.push(char::from(DIGITS[usize::from(byte & 15)]));
+        start = at + 1;
+    }
+    if start < text.len() {
+        out.push_str(&text[start..]);
     }
 }
 
 fn component(text: &str, extra: &[u8], out: &mut String) {
+    let bytes = text.as_bytes();
     let mut start = 0;
-    let mut at = 0;
-    while at < text.len() {
-        if escape_at(text.as_bytes(), at).is_some() {
+    let mut from = 0;
+    while let Some(offset) = bytes[from..].iter().position(|&byte| byte == b'%') {
+        let at = from + offset;
+        if escape_at(bytes, at).is_some() {
             encode_all(&text[start..at], extra, out);
             out.push_str(&text[at..at + 3]);
-            at += 3;
-            start = at;
+            start = at + 3;
+            from = start;
         } else {
-            at += 1;
+            from = at + 1;
         }
     }
     encode_all(&text[start..], extra, out);
