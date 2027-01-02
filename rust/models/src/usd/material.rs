@@ -1,4 +1,5 @@
 use super::files::resolve;
+use super::mesh::{self, Interpolation};
 use super::stage::Stage;
 use super::symbols::Sym;
 use super::value::Value;
@@ -6,6 +7,7 @@ use crate::payload::{Lighting, Material};
 use crate::{Assembly, Error};
 
 const MAX_CONNECTIONS: usize = 8;
+const MAX_FACE_COLORS: usize = 16;
 
 enum Input {
     Missing,
@@ -24,6 +26,30 @@ pub fn display_color(stage: &Stage, node: u32) -> [f32; 4] {
     let [red, green, blue] = single("primvars:displayColor", 3).unwrap_or([1.0; 3]);
     let [opacity, ..] = single("primvars:displayOpacity", 1).unwrap_or([1.0; 3]);
     [red, green, blue, opacity]
+}
+
+pub fn face_colors(stage: &Stage, node: u32, taken: &[bool]) -> Option<Vec<([f32; 4], Vec<usize>)>> {
+    let primvar = mesh::primvar(stage, node, "primvars:displayColor", 3, Interpolation::Constant)?;
+    if !matches!(primvar.interpolation, Interpolation::Uniform) {
+        return None;
+    }
+    let values = primvar.values.as_ref()?;
+    let opacity = display_color(stage, node)[3];
+    let mut groups: Vec<([f32; 4], Vec<usize>)> = Vec::new();
+    for face in (0..taken.len()).filter(|&face| !taken[face]) {
+        let at = (primvar.index(0, face, 0) as usize).checked_mul(3)?;
+        if at >= values.len() / 3 * 3 {
+            return None;
+        }
+        let [red, green, blue] = std::array::from_fn(|axis| clamped(values.get(at + axis), 1.0));
+        let color = [red, green, blue, opacity];
+        match groups.iter().position(|group| group.0 == color) {
+            Some(found) => groups[found].1.push(face),
+            None if groups.len() < MAX_FACE_COLORS => groups.push((color, vec![face])),
+            None => return None,
+        }
+    }
+    (!groups.is_empty()).then_some(groups)
 }
 
 pub fn unbound(color: [f32; 4], double_sided: bool, assembly: &mut Assembly) -> Result<i32, Error> {

@@ -28,6 +28,13 @@ impl FloatArray {
             _ => 0,
         }
     }
+
+    pub fn get(&self, index: usize) -> f32 {
+        match &*self.0 {
+            Value::Numbers(values, _) => values.get_f32(index),
+            _ => 0.0,
+        }
+    }
 }
 
 #[derive(Clone)]
