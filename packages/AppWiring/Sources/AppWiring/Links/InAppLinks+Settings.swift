@@ -69,6 +69,7 @@ extension LinkResolver {
                 DispatchQueue.main.async { account?.focusSearch(animated: true) }
             })
         case let .business(focus):
+            guard !context.premiumIsBlocked else { context.showPremium(in: window); break }
             LoomScreens.open("premium.boarding", context: context,
                 state: ["sourceName": "businessStandalone", "focus": .string(focus)], presentation: .push, navigation: navigation)
         case let .stars(ton, topUp): context.showStars(topUp ? .buy() : .account, currency: ton ? .ton : .stars, in: window)
