@@ -48,7 +48,8 @@ pub(crate) fn corrected(source: &[u8]) -> Option<Vec<u8>> {
     let original = str::from_utf8(source).ok()?;
     let mut text = None;
     if original.starts_with(r"((?:^|[^<])<<-?\s*)") {
-        text = Some(original.replace(r"(?:\r?\n|\r)\", r"(?:\r?\n|\r)\t*\"));
+        let ends = original.replace(r"(?:\r?\n|\r)\", r"(?:\r?\n|\r)\t*\");
+        text = Some(ends.replace(r"\s*)(\w", r"\s*)\\?(\w").replace(r"(\w+)", r"(\w+(?:-\w+)*)"));
     }
     for (_, old, new) in CORRECTIONS.iter().filter(|(pattern, ..)| *pattern == original) {
         text = Some(text.as_deref().unwrap_or(original).replace(old, new));
