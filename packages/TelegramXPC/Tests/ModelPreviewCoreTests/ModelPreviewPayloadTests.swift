@@ -52,15 +52,6 @@ final class ModelPreviewPayloadTests: XCTestCase {
         XCTAssertEqual(try ModelPreviewModel(data: payload).dimensions.y, 2, accuracy: 0.001)
     }
 
-    func testTooComplexModelIsRefused() throws {
-        var limits = ModelPreviewLimits.standard
-        limits.maxTriangles = 1
-        let quad = Data("v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\n".utf8)
-        XCTAssertThrowsError(try ModelPreviewImportService.payload(from: quad, format: "obj", limits: limits)) {
-            XCTAssertEqual($0 as? ModelReaderError, .tooComplex)
-        }
-    }
-
     func testRemoteWithoutServiceIsUnavailable() {
         let remote = ModelPreviewRemote()
         XCTAssertFalse(remote.isAvailable)

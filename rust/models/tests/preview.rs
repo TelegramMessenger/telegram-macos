@@ -172,3 +172,23 @@ fn a_hostile_reply_or_a_lost_helper_after_the_whole_file_blames_it() {
         assert_eq!(blames_file(failure, true), after, "{failure:?}");
     }
 }
+
+#[test]
+fn file_format_checks_extension_and_mime() {
+    assert_eq!(file_format(b"usdz", b"application/octet-stream"), Some("usdz"));
+    assert_eq!(file_format(b"stl", b""), Some("stl"));
+    assert_eq!(file_format(b"", b"model/vnd.usdz+zip"), Some("usdz"));
+    assert_eq!(file_format(b"", b"model/obj"), Some("obj"));
+    assert_eq!(file_format(b"jpg", b"model/obj"), None);
+    assert_eq!(file_format(b"glb", b"model/gltf-binary"), None);
+    assert_eq!(file_format(b"glb", b""), None);
+    for ext in ["usdz", "usd", "usda", "usdc", "obj", "stl", "ply"] {
+        assert_eq!(file_format(ext.as_bytes(), b""), Some(ext), "{ext}");
+    }
+    for format in ["glb", "gltf", "usdz", "obj"] {
+        assert!(format_limits(1, format.as_bytes()).is_some(), "{format}");
+    }
+    for format in ["glb", "gltf"] {
+        assert!(format_limits(2, format.as_bytes()).is_some(), "{format}");
+    }
+}

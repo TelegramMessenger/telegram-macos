@@ -1137,3 +1137,110 @@ fn excessive_usda_lists_stop_at_the_work_limit() {
         assert_eq!(read(file.as_bytes(), "usda", Limits::STANDARD, &NoResources).err(), Some(Error::TooComplex));
     }
 }
+
+#[test]
+fn loads_cube_in_four_formats_and_rejects_bad_inputs() {
+    let vertices: [[f32; 3]; 8] = [
+        [0.0, 0.0, 0.0],
+        [2.0, 0.0, 0.0],
+        [2.0, 4.0, 0.0],
+        [0.0, 4.0, 0.0],
+        [0.0, 0.0, 6.0],
+        [2.0, 0.0, 6.0],
+        [2.0, 4.0, 6.0],
+        [0.0, 4.0, 6.0],
+    ];
+    let triangles: [(usize, usize, usize); 12] = [
+        (0, 2, 1),
+        (0, 3, 2),
+        (4, 5, 6),
+        (4, 6, 7),
+        (0, 1, 5),
+        (0, 5, 4),
+        (3, 6, 2),
+        (3, 7, 6),
+        (0, 4, 7),
+        (0, 7, 3),
+        (1, 2, 6),
+        (1, 6, 5),
+    ];
+
+    let mut obj_lines: Vec<String> = vertices.iter().map(|v| format!("v {} {} {}", v[0], v[1], v[2])).collect();
+    obj_lines.extend(triangles.iter().map(|t| format!("f {} {} {}", t.0 + 1, t.1 + 1, t.2 + 1)));
+    let obj = format!("{}\n", obj_lines.join("\n"));
+
+    let mut stl_lines = vec!["solid cube".to_string()];
+    for &(i0, i1, i2) in &triangles {
+        let (a, b, c) = (vertices[i0], vertices[i1], vertices[i2]);
+        let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+        let cross = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        let length = (cross[0] * cross[0] + cross[1] * cross[1] + cross[2] * cross[2]).sqrt();
+        stl_lines.push(format!("facet normal {} {} {}", cross[0] / length, cross[1] / length, cross[2] / length));
+        stl_lines.push("outer loop".to_string());
+        for vertex in [a, b, c] {
+            stl_lines.push(format!("vertex {} {} {}", vertex[0], vertex[1], vertex[2]));
+        }
+        stl_lines.push("endloop".to_string());
+        stl_lines.push("endfacet".to_string());
+    }
+    stl_lines.push("endsolid cube".to_string());
+    let stl = format!("{}\n", stl_lines.join("\n"));
+
+    let mut ply_lines = vec![
+        "ply".to_string(),
+        "format ascii 1.0".to_string(),
+        format!("element vertex {}", vertices.len()),
+        "property float x".to_string(),
+        "property float y".to_string(),
+        "property float z".to_string(),
+        format!("element face {}", triangles.len()),
+        "property list uchar int vertex_indices".to_string(),
+        "end_header".to_string(),
+    ];
+    ply_lines.extend(vertices.iter().map(|v| format!("{} {} {}", v[0], v[1], v[2])));
+    ply_lines.extend(triangles.iter().map(|t| format!("3 {} {} {}", t.0, t.1, t.2)));
+    let ply = format!("{}\n", ply_lines.join("\n"));
+
+    let points = vertices.iter().map(|v| format!("({}, {}, {})", v[0], v[1], v[2])).collect::<Vec<_>>().join(", ");
+    let indices = triangles.iter().map(|t| format!("{}, {}, {}", t.0, t.1, t.2)).collect::<Vec<_>>().join(", ");
+    let counts = vec!["3"; triangles.len()].join(", ");
+    let usda = format!(
+        "#usda 1.0\n(\n    defaultPrim = \"Cube\"\n    upAxis = \"Y\"\n)\n\ndef Mesh \"Cube\"\n{{\n    int[] faceVertexCounts = [{counts}]\n    int[] faceVertexIndices = [{indices}]\n    point3f[] points = [{points}]\n}}\n"
+    );
+
+    let expected_radius = 56.0_f32.sqrt() / 2.0;
+    for (format, text) in [("obj", obj), ("stl", stl), ("ply", ply), ("usda", usda)] {
+        let stats = summary(&model(&text, format).encode());
+        assert!(stats.meshes >= 1, "{format}");
+        assert_eq!(stats.triangles, 12, "{format}");
+        assert!(stats.vertices >= 8, "{format}");
+        let dimensions =
+            [stats.upper[0] - stats.lower[0], stats.upper[1] - stats.lower[1], stats.upper[2] - stats.lower[2]];
+        let center = [
+            (stats.lower[0] + stats.upper[0]) / 2.0,
+            (stats.lower[1] + stats.upper[1]) / 2.0,
+            (stats.lower[2] + stats.upper[2]) / 2.0,
+        ];
+        let radius = (dimensions[0] * dimensions[0] + dimensions[1] * dimensions[1] + dimensions[2] * dimensions[2])
+            .sqrt()
+            / 2.0;
+        close(dimensions[0], 2.0, 0.001);
+        close(dimensions[1], 4.0, 0.001);
+        close(dimensions[2], 6.0, 0.001);
+        close(center[0], 1.0, 0.001);
+        close(center[1], 2.0, 0.001);
+        close(center[2], 3.0, 0.001);
+        close(radius, expected_radius, 0.001);
+    }
+
+    assert_eq!(read(b"hello", "txt", Limits::STANDARD, &NoResources), Err(Error::UnsupportedFormat));
+    assert!(read(b"not a model", "obj", Limits::STANDARD, &NoResources).is_err());
+}
+
+#[test]
+fn obj_quad_refused_when_max_triangles_is_one() {
+    let limits = Limits { max_triangles: 1, ..Limits::STANDARD };
+    let quad = b"v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\n";
+    assert_eq!(read(quad, "obj", limits, &NoResources), Err(Error::TooComplex));
+}
