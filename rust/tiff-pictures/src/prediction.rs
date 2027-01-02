@@ -56,11 +56,39 @@ fn undo_words<Word: Copy + Default, const SIZE: usize>(
         }
         return;
     }
-    for pixel in words.chunks_mut(step) {
-        for (word, last) in pixel.iter_mut().zip(&mut *last) {
+    match step {
+        1 => undo_pixels::<Word, SIZE, 1>(words, &from, &to, &add),
+        2 => undo_pixels::<Word, SIZE, 2>(words, &from, &to, &add),
+        4 => undo_pixels::<Word, SIZE, 4>(words, &from, &to, &add),
+        _ => {
+            for pixel in words.chunks_mut(step) {
+                for (word, last) in pixel.iter_mut().zip(&mut *last) {
+                    *last = add(*last, from(*word));
+                    *word = to(*last);
+                }
+            }
+        }
+    }
+}
+
+#[inline(always)]
+fn undo_pixels<Word: Copy + Default, const SIZE: usize, const STEP: usize>(
+    words: &mut [[u8; SIZE]],
+    from: &impl Fn([u8; SIZE]) -> Word,
+    to: &impl Fn(Word) -> [u8; SIZE],
+    add: &impl Fn(Word, Word) -> Word,
+) {
+    let mut last = [Word::default(); STEP];
+    let (pixels, rest) = words.as_chunks_mut::<STEP>();
+    for pixel in pixels {
+        for (word, last) in pixel.iter_mut().zip(&mut last) {
             *last = add(*last, from(*word));
             *word = to(*last);
         }
+    }
+    for (word, last) in rest.iter_mut().zip(&mut last) {
+        *last = add(*last, from(*word));
+        *word = to(*last);
     }
 }
 
