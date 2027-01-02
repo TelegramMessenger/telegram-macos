@@ -53,7 +53,7 @@ extension StarReceipt {
                     "peer": person(peerValue), "ownerPeer": person(ownerValue), "starrefPeer": person(affiliate),
                     "paidPeer": person(paid), "author": person(author), "backdrop": .string(backdrop), "giftModel": .optionalString(giftFrame?.themedKey), "showAnimatedScene": true,
                     "now": .int(Int(Date().timeIntervalSince1970 + clock)), "timeDifference": .int(Int(clock)),
-                    "stock": Self.giftStock(tx.starGift), "gift": receivedGift])
+                    "stock": Self.giftStock(tx.starGift), "gift": receivedGift, "waiting": .bool(reference.map { PendingPurchases.shared.run(.init(context.account, .slug("receipt/\($0)")), receive: { (_: Never?) in }) } == true)])
                 return .record(fields)
             }
         }
@@ -141,20 +141,20 @@ extension StarReceipt {
         case .affiliateProgram:
             LoomScreens.open("affiliate.programs", context: context, state: ["peerId": .string(String(fromPeerId.toInt64()))], presentation: .push)
         case .messageFee: changeFee()
-        case .convert(let event):
+        case .convert(let event), .deleteReceived(let event):
             guard let reference else { call.send(event, [false]); break }
-            if let profileContext { profileContext.convertStarGift(reference: reference) }
-            else { _ = payments.convertStarGift(reference: reference).startStandalone() }
-            PlayConfetti(for: call.window(in: context), stars: true)
-            call.send(event, [true])
+            let converts = if case .convert = action.fields { true } else { false }
+            _ = PendingPurchases.shared.payment(.init(context.account, .slug("receipt/\(reference)"), quantity: converts ? 1 : 2), blocked: Signal { _ in call.send(event, [false]); return EmptyDisposable }) { [profileContext] in
+                (converts ? payments.convertStarGift(reference: reference) : payments.deleteStarGift(reference: reference))
+                    |> afterCompleted { profileContext?.removeStarGifts(references: [reference]) }
+            }.startStandalone(completed: { [context] in
+                if converts { PlayConfetti(for: call.window(in: context), stars: true) }
+                call.send(event, [true])
+            })
         case .toggleSaved:
             guard let reference, let saved = purpose.giftDetails?.savedToProfile else { break }
             if let profileContext { profileContext.updateStarGiftAddedToProfile(reference: reference, added: !saved) }
             else { _ = payments.updateStarGiftAddedToProfile(reference: reference, added: !saved).startStandalone() }
-        case .deleteReceived:
-            guard let reference else { break }
-            if let profileContext { profileContext.deleteStarGift(reference: reference) }
-            else { _ = payments.deleteStarGift(reference: reference).startStandalone() }
         case .presentTransfer(let event): transferUnique(event: event, call: call)
         case .giftAuthor(let anchor):
             showGiftAuthorMenu(transaction.starGift?.releasedBy, context, call: call) { call.send(anchor, [.string(String($0.id.toInt64()))]) }

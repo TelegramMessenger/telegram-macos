@@ -8,6 +8,7 @@ meta ready = "tx"
 requires account
 
 import starReceipt
+import refusals from "telegram:refusals"
 import "telegram:giftcard"
 import account
 import app
@@ -27,6 +28,8 @@ state convertPeriod = nil from account.config("stargifts_convert_period_max")
 state model = nil from payments.receipt()
 state convertClosed = false from ui.after(convertWait(model))
 state upgrading = false
+state sending = false
+state limit = nil
 state tx = ["ready": false]
 
 func convertDeadline(m) = m != nil && m.hasReference && m.date > 0 && m.gift.convertStars != nil ? m.date + max(0, convertPeriod ?? 7776000) : nil
@@ -99,10 +102,35 @@ on actionPicked(choice) {
     }
 }
 
+func waiting() = sending || model?.waiting == true
+
+func pending() {
+    ui.info(l10n("Monetization.Transaction.Pending"))
+}
+
+func hold() {
+    sending = true
+    limit = after(refusals.saveReplyTimeout / 1000) { pending() }
+}
+
 on deleteConfirmed() {
-    gifts.deleteReceived()
-    ui.done()
-    ui.toast(l10n("Gift.Delete.Success"))
+    if waiting() {
+        pending()
+    } else {
+        hold()
+        gifts.deleteReceived("deleteResult")
+    }
+}
+
+on deleteResult(deleted) {
+    sending = false
+    limit.cancel()
+    if deleted {
+        ui.done()
+        ui.toast(l10n("Gift.Delete.Success"))
+    } else {
+        pending()
+    }
 }
 
 on authorPeerPicked(peerId) {
@@ -175,15 +203,22 @@ on convertStars() {
 }
 
 on convertConfirmed() {
-    gifts.convert("convertResult")
+    if waiting() {
+        pending()
+    } else {
+        hold()
+        gifts.convert("convertResult")
+    }
 }
 
 on convertResult(converted) {
+    sending = false
+    limit.cancel()
     if converted {
         ui.done()
         ui.toast(l10n("Star.Transaction.StarGift.ConvertToStars.Alert"))
     } else {
-        ui.toast(l10n("Star.Transaction.ConvertAlert.TooLate"))
+        pending()
     }
 }
 
@@ -196,7 +231,9 @@ on toggleProfile() {
 }
 
 on action() {
-    if !upgrading {
+    if waiting() {
+        pending()
+    } else if !upgrading {
         if tx.buttonAction == "upgrade" || tx.buttonAction == "giftUpgrade" {
             if tx.buttonAction == "upgrade" || tx.prepaidUpgradeHash != "" {
                 upgrading = true
@@ -382,7 +419,7 @@ ScrollPage {
                 Spacer().frame(height: 10)
             }
 
-            StarsTxActionButton(tx: tx, upgrading: upgrading)
+            StarsTxActionButton(tx: tx, upgrading: upgrading || waiting())
         }
     }
 }
