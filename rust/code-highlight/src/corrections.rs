@@ -6,7 +6,14 @@ const BASH_EXPANSION: &str = r#"\$\{[^}]+\}"#;
 
 const BASH_VARIABLE: &str = r#"\$\((?:\([^)]+\)|[^()])+\)|`[^`]+`"#;
 
-const CORRECTIONS: [(&str, &str, &str); 4] = [
+const PHP_NOWDOC: &str = r#"<<<'([^']+)'[\r\n](?:.*[\r\n])*?\1;"#;
+
+const PHP_HEREDOC: &str = r#"<<<(?:"([^"]+)"[\r\n](?:.*[\r\n])*?\1;|([a-z_]\w*)[\r\n](?:.*[\r\n])*?\2;)"#;
+
+const CORRECTIONS: &[(&str, &str, &str)] = &[
+    (PHP_NOWDOC, r"\1;", r"[ \t]*\1(?![a-zA-Z0-9_\x80-\xFF]);?"),
+    (PHP_HEREDOC, r"\1;", r"[ \t]*\1(?![a-zA-Z0-9_\x80-\xFF]);?"),
+    (PHP_HEREDOC, r"\2;", r"[ \t]*\2(?![a-zA-Z0-9_\x80-\xFF]);?"),
     (
         BASH_VARIABLE,
         r#"\$\((?:\([^)]+\)|[^()])+\)"#,
