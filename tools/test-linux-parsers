@@ -157,6 +157,7 @@ SUITES = [
     {"package": "InputTextView", "suite": "MessageSelectionTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
     {"package": "TelegramMediaImages", "suite": "ImageBoxBlurTests", "rust_bridge": True, "submodules": []},
     {"crate": "image-blur", "suite": "telegram-image-blur", "submodules": ["packages/Loom", "submodules/tlottie"]},
+    {"crate": "chart-columns", "suite": "telegram-chart-columns", "submodules": ["packages/Loom", "submodules/tlottie"]},
     {"package": "WebAppUI", "suite": "BrowserFindTests", "submodules": []},
     {"package": "WebAppUI", "suite": "MiniAppSecurityTests", "rust_bridge": True, "submodules": []},
     {"package": "SceneEffects", "suite": "SceneEffectsCoreTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
