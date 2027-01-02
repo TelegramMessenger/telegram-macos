@@ -379,7 +379,7 @@ public final class ChatInputTextView: PlatformTextEditorHost {
         guard let placeholder else { return }
         let view = placeholder.view
         let wasVisible = placeholder.isVisible
-        placeholder.setContent(hasPlaceholder: placeholderString != nil, textLength: customTextStorage.length,
+        placeholder.setContent(hasPlaceholder: placeholderString?.string.isEmpty == false, textLength: customTextStorage.length,
                                animated: animated, rightToLeft: rightToLeftInterface, immediate: alignsCaretToText)
         if placeholder.isVisible, let placeholderString {
             if view.superview == nil {
