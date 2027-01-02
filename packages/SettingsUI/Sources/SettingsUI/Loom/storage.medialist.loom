@@ -69,14 +69,15 @@ on preview(id) {
 on audioNotQueued(id) { storageMedia.startAudio(id) }
 
 on menuPicked(item) {
-    if item != nil && any(data.items, x => x.id == item.message) {
+    let current = item == nil ? nil : find(data.items, x => x.id == item.message)
+    if current != nil {
         if item.action == "preview" {
             emit("preview", item.message)
         } else if item.action == "show" {
             storageMedia.showInChat(item.message)
         } else if item.action == "select" {
             storageMedia.select(item.message, "select")
-        } else if item.action == "deselect" {
+        } else if item.action == "deselect" && data.editing && current.picked {
             storageMedia.select(item.message, "toggle")
         } else if item.action == "clear" {
             pendingClear = item.message

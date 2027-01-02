@@ -34,7 +34,7 @@ test "the menu of a selected chat offers to deselect it" {
     ]])
     menu("picked")
     expectCall("ui.menu", args: ["rowMenu", [
-        ["id": ["action": "select", "peer": "picked"], "title": "Deselect", "icon": "menu_select_messages"],
+        ["id": ["action": "deselect", "peer": "picked"], "title": "Deselect", "icon": "menu_select_messages"],
         ["separator": true],
         ["id": ["action": "clear", "peer": "picked"], "title": "Clear", "icon": "menu_delete", "destructive": true]
     ]], count: 1)
@@ -44,8 +44,21 @@ test "the menu of a selected chat offers to deselect it" {
         ["separator": true],
         ["id": ["action": "clear", "peer": "other"], "title": "Clear", "icon": "menu_delete", "destructive": true]
     ]], count: 1)
-    handle("rowMenu", args: [["action": "select", "peer": "picked"]])
+    handle("rowMenu", args: [["action": "deselect", "peer": "picked"]])
     expectCall("storageUsage.toggle", args: ["picked"], count: 1)
+    handle("rowMenu", args: [["action": "select", "peer": "other"]])
+    expectCall("storageUsage.toggle", args: ["other"], count: 1)
+}
+
+test "a chat menu cannot reverse a selection that already changed" {
+    set(chats: ["ready": true, "editing": true, "peers": [["id": "one", "selected": false]]])
+    menu("one")
+    set(chats: ["ready": true, "editing": true, "peers": [["id": "one", "selected": true]]])
+    handle("rowMenu", args: [["action": "select", "peer": "one"]])
+    menu("one")
+    set(chats: ["ready": true, "editing": false, "peers": [["id": "one", "selected": false]]])
+    handle("rowMenu", args: [["action": "deselect", "peer": "one"]])
+    expectCall("storageUsage.toggle", count: 0)
 }
 
 test "clearing one chat from its menu does not speak of the entire cache" {

@@ -54,6 +54,20 @@ test "a new name stays while the links are read from the server again" {
     expect(links.items[0].name == "Phone")
 }
 
+test "saving a second link does not discard the first link's pending name" {
+    set(source: [["link": "a", "name": "Shop"], ["link": "b", "name": "Help"]])
+    handle("change", args: ["source"])
+    set(renaming: "a")
+    handle("renamed", args: ["Orders"])
+    set(renaming: "b")
+    handle("renamed", args: ["Support"])
+    set(source: [["link": "b", "name": "Support"], ["link": "a", "name": "Shop", "clicks": 2]])
+    handle("change", args: ["source"])
+    expect(links.items[0].name == "Support" && links.items[1].name == "Orders" && links.items[1].clicks == 2)
+    handle("renameRefused", args: ["a"])
+    expect(links.items[0].name == "Support" && links.items[1].name == "Shop")
+}
+
 test "the last of two quick names stays while the first one is saved" {
     set(source: [["link": "a", "name": "Shop", "text": "", "entities": [], "clicks": 0]])
     handle("change", args: ["source"])
@@ -93,7 +107,7 @@ test "returning to the original name lets later edits on another device through"
     expect(links.items[0].name == "Shop")
     set(source: [["link": "a", "name": "Shop", "text": "", "entities": [], "clicks": 0]])
     handle("change", args: ["source"])
-    expect(given == nil)
+    expect(given["a"] == nil)
     set(source: [["link": "a", "name": "Orders", "text": "", "entities": [], "clicks": 0]])
     handle("change", args: ["source"])
     expect(links.items[0].name == "Orders")

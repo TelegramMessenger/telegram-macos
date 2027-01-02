@@ -26,14 +26,16 @@ on pick(id) { storageUsage.toggle(id) }
 on menu(id) {
     let selected = chats.editing && any(chats.peers, p => p.id == id && p.selected)
     ui.menu("rowMenu", [
-        ["id": ["action": "select", "peer": id], "title": l10n(selected ? "AudioPicker.Deselect" : "StorageUsage.Message.Context.Select"), "icon": "menu_select_messages"],
+        ["id": ["action": selected ? "deselect" : "select", "peer": id], "title": l10n(selected ? "AudioPicker.Deselect" : "StorageUsage.Message.Context.Select"), "icon": "menu_select_messages"],
         ["separator": true],
         ["id": ["action": "clear", "peer": id], "title": l10n("StorageUsage.Message.Context.Clear"), "icon": "menu_delete", "destructive": true]
     ])
 }
 on rowMenu(item) {
-    if any(chats.peers, p => p.id == item.peer) {
-        if item.action == "select" {
+    let peer = first(chats.peers, p => p.id == item.peer)
+    if peer != nil {
+        let selected = chats.editing && peer.selected
+        if (item.action == "select" && !selected) || (item.action == "deselect" && selected) {
             storageUsage.toggle(item.peer)
         } else if item.action == "clear" {
             menuPeer = item.peer
