@@ -298,3 +298,39 @@ test "An unanswered member lookup allows deletion but cannot lift a restriction"
     handle("primary")
     expectCall("messages.moderate", count: 1)
 }
+
+test "A moderation that gets no answer says so and can only be closed, never sent again" {
+    scenario("empty")
+    handle("primary")
+    expectCall("messages.moderate", count: 1)
+    advance(29999)
+    expectCall("ui.info", count: 0)
+    expect(!button.enabled)
+    advance(1)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expect(button.enabled)
+    expect(button.title == "Close")
+    handle("primary")
+    expectCall("messages.moderate", count: 1)
+    expectCall("ui.done", count: 1)
+}
+
+test "A moderation answered in time keeps the no answer message quiet" {
+    scenario("empty")
+    handle("primary")
+    advance(10000)
+    handle("applied", args: ["applied"])
+    advance(30000)
+    expectCall("ui.info", count: 0)
+    expectCall("ui.done", count: 1)
+}
+
+test "A refused moderation after the no answer message frees the form again" {
+    scenario("empty")
+    handle("primary")
+    advance(30000)
+    handle("applied", args: ["failed"])
+    expect(!submitting)
+    expect(button.enabled)
+    expect(button.title != "Close")
+}
