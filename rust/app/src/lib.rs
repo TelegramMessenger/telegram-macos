@@ -292,8 +292,6 @@ loom_bridge::border! {
     fill telegram_call_backdrop_frame = call_pixels::backdrop_frame;
     fill telegram_call_backdrop_bitmap = call_pixels::backdrop_bitmap;
     fill telegram_frame_bgra = frame_pixels::bgra;
-    fill telegram_frame_source_kind = frame_source::kind;
-    fill telegram_frame_source_mirror = frame_source::mirror;
     fill telegram_frame_source_cache_read = frame_source::cache_read;
     fill telegram_frame_source_cache_store = frame_source::cache_store;
 
@@ -351,8 +349,6 @@ loom_bridge::border! {
     answer telegram_formula_draw = formulas::draw;
     answer telegram_frame_source_open = frame_source::open;
     answer telegram_frame_source_step = frame_source::step;
-    answer telegram_render_policy_open = frame_source::policy_open;
-    answer telegram_render_policy_step = frame_source::policy_step;
 }
 
 mod design_review;

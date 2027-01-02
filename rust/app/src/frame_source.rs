@@ -1,8 +1,8 @@
 use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
 use std::sync::{Mutex, PoisonError};
 use telegram_frame_source::{
-    Action, ChargeKind, ColorValue, Descriptor, FailureReason, FrameCache, FrameSource,
-    RenderPolicy, Reply, SourceKind, StepOutput, error_outcome, mirror_rows_bgra,
+    Action, ColorValue, Descriptor, FailureReason, FrameCache, FrameSource, Reply, SourceKind,
+    StepOutput, mirror_rows_bgra,
 };
 
 struct WireReader<'a>(&'a [u8]);
@@ -68,6 +68,12 @@ impl<'a> WireReader<'a> {
             color: (flags & 8 != 0).then_some(rgb),
             key_path_colors,
         })
+    }
+
+    fn handles(&mut self) -> Option<Vec<i64>> {
+        let count = usize::try_from(self.u32()?).ok()?;
+        let handles = (self.0.len() == count.checked_mul(8)?).then(|| self.0.chunks_exact(8))?;
+        handles.map(|handle| Some(i64::from_be_bytes(handle.try_into().ok()?))).collect()
     }
 
     fn finish(&self) -> Option<()> {
@@ -176,10 +182,9 @@ fn encode_step(source: &FrameSource, output: StepOutput) -> Vec<u8> {
                 out.push(9);
                 put_string(&mut out, &key);
             }
-            Action::CleanLoop { key, since_bits } => {
+            Action::Log { text } => {
                 out.push(10);
-                put_string(&mut out, &key);
-                put_u64(&mut out, since_bits);
+                put_string(&mut out, &text);
             }
             Action::RetryOpen { key, generation, delay_ms } => {
                 out.push(11);
@@ -212,13 +217,12 @@ fn encode_step(source: &FrameSource, output: StepOutput) -> Vec<u8> {
                 put_string(&mut out, &key);
                 out.push(reason as u8);
             }
-            Reply::FramesReady { request, row_bytes, mirror, width, height, count, is_last } => {
+            Reply::FramesReady { request, row_bytes, mirror, width, count, is_last } => {
                 out.push(3);
                 put_u64(&mut out, request);
                 put_u64(&mut out, row_bytes as u64);
                 out.push(u8::from(mirror));
                 put_u32(&mut out, width);
-                put_u32(&mut out, height);
                 put_u64(&mut out, count as u64);
                 out.push(u8::from(is_last));
             }
@@ -252,6 +256,7 @@ pub(crate) fn open(_id: u64, input: &[u8]) -> LoomBridgeAnswer {
 
 fn dispatch(source: &mut FrameSource, input: &[u8]) -> Option<Vec<u8>> {
     let mut reader = WireReader(input);
+    source.advance(reader.f64()?);
     let op = reader.u8()?;
     match op {
         1 => {
@@ -278,16 +283,13 @@ fn dispatch(source: &mut FrameSource, input: &[u8]) -> Option<Vec<u8>> {
                 2 => Some(true),
                 _ => return None,
             };
-            let step = if reader.0.is_empty() {
-                source.bytes_loaded(&key, generation, byte_len, tintable)
-            } else {
-                let loaded_kind = match reader.u8()? {
-                    0 => None,
-                    raw => Some(SourceKind::from_raw(raw - 1)?),
-                };
-                reader.finish()?;
-                source.bytes_loaded_with_kind(&key, generation, byte_len, tintable, loaded_kind, &[])
+            let loaded_kind = match reader.u8()? {
+                0 => None,
+                raw => Some(SourceKind::from_raw(raw - 1)?),
             };
+            let payload = reader.i64()?;
+            reader.finish()?;
+            let step = source.bytes_loaded_with_kind(&key, generation, byte_len, tintable, loaded_kind, &[], payload);
             Some(encode_step(source, step))
         }
         4 => {
@@ -342,11 +344,10 @@ fn dispatch(source: &mut FrameSource, input: &[u8]) -> Option<Vec<u8>> {
             let byte_len = usize::try_from(reader.u64()?).ok()?;
             let step = if reader.0.is_empty() {
                 source.helper_frames_ok(request, row_bytes, byte_len)
-            } else if reader.0.len() == 9 {
-                let now = reader.f64()?;
-                let slow = reader.u8()? != 0;
+            } else if reader.0.len() == 8 {
+                let duration = reader.f64()?;
                 reader.finish()?;
-                source.helper_frames_ok_timed(request, row_bytes, byte_len, now, slow)
+                source.helper_frames_ok_timed(request, row_bytes, byte_len, duration)
             } else {
                 let delivered = usize::try_from(reader.u32()?).ok()?;
                 let has_discovered = reader.u8()? != 0;
@@ -372,16 +373,6 @@ fn dispatch(source: &mut FrameSource, input: &[u8]) -> Option<Vec<u8>> {
             reader.finish()?;
             let step = source.helper_frames_failed(request, reason, retryable, drop_handle);
             Some(encode_step(source, step))
-        }
-        10 => {
-            let count = usize::try_from(reader.u32()?).ok()?;
-            let mut handles = Vec::with_capacity(count.min(256));
-            for _ in 0..count {
-                handles.push(reader.i64()?);
-            }
-            reader.finish()?;
-            source.invalidate_handles(&handles);
-            Some(encode_step(source, StepOutput::default()))
         }
         11 => {
             let key = reader.string()?;
@@ -424,11 +415,20 @@ fn dispatch(source: &mut FrameSource, input: &[u8]) -> Option<Vec<u8>> {
             Some(encode_step(source, step))
         }
         16 => {
-            let [code, open @ (0 | 1), live @ (0 | 1), terminal @ (0 | 1)] = reader.0 else {
-                return None;
-            };
-            let (reason, retryable, drop) = error_outcome(*code, *open == 1, *live == 1, *terminal == 1)?;
-            Some(vec![reason as u8, u8::from(retryable), u8::from(drop)])
+            let key = reader.string()?;
+            let generation = reader.u64()?;
+            let error = reader.u8()?;
+            let dead = reader.handles()?;
+            let step = source.helper_open_refused(&key, generation, error, &dead);
+            Some(encode_step(source, step))
+        }
+        17 => {
+            let error = reader.u8()?;
+            let request = reader.u64()?;
+            let is_live = reader.u8()? != 0;
+            let dead = reader.handles()?;
+            let step = source.helper_frames_refused(request, error, is_live, &dead);
+            Some(encode_step(source, step))
         }
         18 => {
             let key = reader.string()?;
@@ -448,6 +448,21 @@ fn dispatch(source: &mut FrameSource, input: &[u8]) -> Option<Vec<u8>> {
             reader.finish()?;
             let step = source.park_idle(&key);
             Some(encode_step(source, step))
+        }
+        21 => {
+            let error = reader.u8()?;
+            let payload = reader.i64()?;
+            let crash = reader.i64()?;
+            let activity = reader.string()?;
+            reader.finish()?;
+            let step = source.blame(error, payload, crash, &activity);
+            Some(encode_step(source, step))
+        }
+        22 => {
+            let payload = reader.i64()?;
+            reader.finish()?;
+            let (is_poisoned, is_terminal) = source.block(payload);
+            Some(vec![u8::from(is_poisoned), u8::from(is_terminal)])
         }
         _ => None,
     }
@@ -564,142 +579,6 @@ pub(crate) fn cache_store(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     true
 }
 
-pub(crate) fn policy_open(_id: u64, input: &[u8]) -> LoomBridgeAnswer {
-    keep(|_| 0, || input.is_empty().then(|| Mutex::new(RenderPolicy::default())))
-}
-
-fn encode_policy_message(message: Option<String>) -> Vec<u8> {
-    let mut out = Vec::new();
-    match message {
-        Some(text) => {
-            out.push(1);
-            put_string(&mut out, &text);
-        }
-        None => out.push(0),
-    }
-    out
-}
-
-fn dispatch_policy(policy: &mut RenderPolicy, input: &[u8]) -> Option<Vec<u8>> {
-    let mut reader = WireReader(input);
-    let op = reader.u8()?;
-    match op {
-        2 => {
-            let key = reader.i64()?;
-            let now = reader.f64()?;
-            reader.finish()?;
-            Some(i64::from(policy.failure_count(key, now)).to_be_bytes().to_vec())
-        }
-        3 => {
-            let key = reader.i64()?;
-            let now = reader.f64()?;
-            reader.finish()?;
-            Some(i64::from(policy.suspicion_count(key, now)).to_be_bytes().to_vec())
-        }
-        4 => {
-            let key = reader.i64()?;
-            reader.finish()?;
-            Some(i64::from(policy.has_terminal_failure(key)).to_be_bytes().to_vec())
-        }
-        5 => {
-            let key = reader.i64()?;
-            let now = reader.f64()?;
-            reader.finish()?;
-            Some(i64::from(policy.is_poisoned(key, now)).to_be_bytes().to_vec())
-        }
-        6 => {
-            let kind = ChargeKind::from_raw(reader.u8()?)?;
-            let key = reader.i64()?;
-            let crash = reader.i64()?;
-            let now = reader.f64()?;
-            let activity = reader.string()?;
-            reader.finish()?;
-            Some(encode_policy_message(policy.charge(kind, key, crash, &activity, now)))
-        }
-        7 => {
-            let key = reader.i64()?;
-            let reason = reader.string()?;
-            reader.finish()?;
-            Some(encode_policy_message(Some(policy.record_culprit(key, &reason))))
-        }
-        8 => {
-            let key = reader.i64()?;
-            let has_crash = reader.u8()? != 0;
-            let crash = reader.i64()?;
-            let now = reader.f64()?;
-            let reason = reader.string()?;
-            reader.finish()?;
-            let msg = policy.record_suspicion(key, &reason, has_crash.then_some(crash), now);
-            Some(encode_policy_message(Some(msg)))
-        }
-        9 => {
-            let key = reader.i64()?;
-            let has_crash = reader.u8()? != 0;
-            let crash = reader.i64()?;
-            let now = reader.f64()?;
-            let reason = reader.string()?;
-            reader.finish()?;
-            let msg = policy.record_failure(key, &reason, has_crash.then_some(crash), now);
-            Some(encode_policy_message(Some(msg)))
-        }
-        10 => {
-            let key = reader.i64()?;
-            let duration = reader.f64()?;
-            let frames = reader.i32()?;
-            let now = reader.f64()?;
-            reader.finish()?;
-            Some(encode_policy_message(policy.record_slow_render(key, duration, frames, now)))
-        }
-        11 => {
-            let key = reader.i64()?;
-            let since = reader.f64()?;
-            let now = reader.f64()?;
-            reader.finish()?;
-            policy.record_clean_loop(key, since, now);
-            Some(vec![0])
-        }
-        _ => None,
-    }
-}
-
-pub(crate) fn policy_step(id: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| {
-        let state = find::<Mutex<RenderPolicy>>(id)?;
-        let mut guard = state.lock().unwrap_or_else(PoisonError::into_inner);
-        dispatch_policy(&mut guard, input)
-    })
-}
-
-pub(crate) fn kind(_id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let [result] = output else { return false };
-    let Some(kind) = telegram_frame_source::detect_media_kind(input) else {
-        return false;
-    };
-    *result = kind as u8;
-    true
-}
-
-pub(crate) fn mirror(_id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let mut reader = WireReader(input);
-    let (Some(width), Some(height), Some(row_bytes), Some(count)) =
-        (reader.u32(), reader.u32(), reader.u32(), reader.u32())
-    else {
-        return false;
-    };
-    let pixels = reader.0;
-    if pixels.len() != output.len() {
-        return false;
-    }
-    output.copy_from_slice(pixels);
-    mirror_rows_bgra(
-        output,
-        width as usize,
-        height as usize,
-        row_bytes as usize,
-        count as usize,
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -709,13 +588,20 @@ mod tests {
         (answer.state == 0).then_some(answer.id)
     }
 
-    fn run(handle: u64, payload: &[u8]) -> Option<Vec<u8>> {
-        let out_id = id(step(handle, payload))?;
+    fn run_at(now: f64, handle: u64, payload: &[u8]) -> Option<Vec<u8>> {
+        let mut timed = Vec::new();
+        put_f64(&mut timed, now);
+        timed.extend_from_slice(payload);
+        let out_id = id(step(handle, &timed))?;
         Some(find::<Vec<u8>>(out_id)?.to_vec())
     }
 
+    fn run(handle: u64, payload: &[u8]) -> Option<Vec<u8>> {
+        run_at(0.0, handle, payload)
+    }
+
     #[test]
-    fn register_open_render_resolve_and_mirror_through_border() {
+    fn register_open_render_and_resolve_through_border() {
         let handle = id(open(0, &[])).unwrap();
         let mut reg = vec![1u8, 0, 1 | 2 | 4 | 8];
         put_i32(&mut reg, 2);
@@ -749,6 +635,8 @@ mod tests {
         put_u64(&mut loaded, 1);
         put_u64(&mut loaded, 128);
         loaded.push(2);
+        loaded.push(0);
+        put_i64(&mut loaded, 7);
         let loaded_out = run(handle, &loaded).unwrap();
         let mut r = WireReader(&loaded_out);
         assert_eq!(r.u32(), Some(1));
@@ -771,16 +659,6 @@ mod tests {
         assert_eq!(r.u64(), Some(2));
         assert_eq!(r.string().as_deref(), Some("app"));
         assert_eq!(r.string().as_deref(), Some("duck"));
-
-        let mut mirror_in = Vec::new();
-        for v in [2u32, 1, 8, 1] {
-            put_u32(&mut mirror_in, v);
-        }
-        mirror_in.extend_from_slice(&[1, 2, 3, 4, 5, 6, 7, 8]);
-        let mut mirrored = [0u8; 8];
-        assert!(mirror(0, &mirror_in, &mut mirrored));
-        assert_eq!(mirrored, [5, 6, 7, 8, 1, 2, 3, 4]);
-        assert!(!mirror(0, &mirror_in[..4], &mut mirrored));
     }
 
     #[test]
@@ -804,7 +682,6 @@ mod tests {
                         row_bytes: 256,
                         mirror: false,
                         width: 64,
-                        height: 64,
                         count: 1,
                         is_last: false,
                     },
@@ -813,7 +690,6 @@ mod tests {
                         row_bytes: 256,
                         mirror: true,
                         width: 64,
-                        height: 64,
                         count: 1,
                         is_last: true,
                     },
@@ -833,10 +709,10 @@ mod tests {
         assert_eq!((r.u32(), r.u32(), r.u8(), r.u64(), r.u32(), r.u8()), (Some(128), Some(128), Some(0), Some(0), Some(60), Some(0)));
 
         assert_eq!(r.u8(), Some(3));
-        assert_eq!((r.u64(), r.u64(), r.u8(), r.u32(), r.u32(), r.u64(), r.u8()), (Some(1), Some(256), Some(0), Some(64), Some(64), Some(1), Some(0)));
+        assert_eq!((r.u64(), r.u64(), r.u8(), r.u32(), r.u64(), r.u8()), (Some(1), Some(256), Some(0), Some(64), Some(1), Some(0)));
 
         assert_eq!(r.u8(), Some(3));
-        assert_eq!((r.u64(), r.u64(), r.u8(), r.u32(), r.u32(), r.u64(), r.u8()), (Some(2), Some(256), Some(1), Some(64), Some(64), Some(1), Some(1)));
+        assert_eq!((r.u64(), r.u64(), r.u8(), r.u32(), r.u64(), r.u8()), (Some(2), Some(256), Some(1), Some(64), Some(1), Some(1)));
         assert!(r.finish().is_some());
     }
 
@@ -847,43 +723,131 @@ mod tests {
         assert!(run(handle, &[99]).is_none());
         assert!(run(handle, &[2, 0, 0, 0, 5, b'a']).is_none());
         assert!(run(0, &[2, 0, 0, 0, 0]).is_none());
-        assert_eq!(run(handle, &[16, 1, 1, 1, 0]), Some(vec![4, 1, 1]));
-        for input in [&[16, 1, 1, 1][..], &[16, 1, 1, 1, 0, 0], &[16, 7, 0, 1, 0], &[16, 1, 2, 1, 0], &[16, 1, 1, 1, 2]] {
+        assert!(id(step(handle, &[2, 0, 0, 0, 0])).is_none());
+        for input in [&[16, 1][..], &[17, 1, 0, 0, 0, 0, 0, 0, 0, 1], &[21, 1, 0], &[22, 0, 0, 0, 0, 0, 0, 7], &[22, 0, 0, 0, 0, 0, 0, 0, 7, 0]] {
             assert!(run(handle, input).is_none(), "{input:?}");
         }
     }
 
     #[test]
-    fn render_policy_steps_through_border() {
-        let handle = id(policy_open(0, &[])).unwrap();
-        let call = |payload: &[u8]| -> Vec<u8> {
-            let out_id = id(policy_step(handle, payload)).unwrap();
-            find::<Vec<u8>>(out_id).unwrap().to_vec()
-        };
-        let mut fail = vec![9u8];
-        put_i64(&mut fail, 7);
-        fail.push(0);
-        put_i64(&mut fail, 0);
-        put_f64(&mut fail, 100.0);
-        put_string(&mut fail, "bad");
-        for _ in 0..3 {
-            let reply = call(&fail);
-            assert_eq!(reply[0], 1);
+    fn a_refused_open_and_a_refused_frame_answer_through_border() {
+        let handle = id(open(0, &[])).unwrap();
+        for (content, refuses_open) in [("refused/open", true), ("refused/frame", false)] {
+            let mut input = vec![1u8, 0, 0];
+            put_i32(&mut input, 0);
+            for _ in 0..3 {
+                put_f64(&mut input, 0.0);
+            }
+            put_string(&mut input, content);
+            put_u32(&mut input, 0);
+            let key = WireReader(&run(handle, &input).unwrap()).string().unwrap();
+            let generation = if refuses_open { 1 } else { 2 };
+            let keyed = |op: u8, key: &str| {
+                let mut input = vec![op];
+                put_string(&mut input, key);
+                input
+            };
+            run(handle, &keyed(2, &key)).unwrap();
+            let mut loaded = keyed(3, &key);
+            put_u64(&mut loaded, generation);
+            put_u64(&mut loaded, 64);
+            loaded.extend([0, 0]);
+            put_i64(&mut loaded, 7);
+            run(handle, &loaded).unwrap();
+            if refuses_open {
+                let mut refused = keyed(16, &key);
+                put_u64(&mut refused, generation);
+                refused.push(3);
+                put_u32(&mut refused, 0);
+                let out = run(handle, &refused).unwrap();
+                let mut r = WireReader(&out);
+                assert_eq!((r.u32(), r.u8(), r.string()), (Some(1), Some(9), Some(key.clone())));
+                assert_eq!((r.u32(), r.u8(), r.string(), r.u8()), (Some(1), Some(2), Some(key), Some(FailureReason::HelperLost as u8)));
+                assert!(r.finish().is_some());
+                continue;
+            }
+            let mut opened = keyed(5, &key);
+            put_u64(&mut opened, generation);
+            put_i64(&mut opened, 99);
+            for v in [64i32, 64, 0, 2, 30] {
+                put_i32(&mut opened, v);
+            }
+            run(handle, &opened).unwrap();
+            for (request, first) in [(5u64, 0u64), (6, 1)] {
+                let mut frames = vec![7u8];
+                put_u64(&mut frames, request);
+                put_string(&mut frames, &key);
+                for v in [first, 1, 1] {
+                    put_u64(&mut frames, v);
+                }
+                put_u32(&mut frames, 16);
+                put_u32(&mut frames, 16);
+                run(handle, &frames).unwrap();
+            }
+            let mut refused = vec![17u8, 11];
+            put_u64(&mut refused, 5);
+            refused.push(0);
+            put_u32(&mut refused, 1);
+            put_i64(&mut refused, 99);
+            let out = run(handle, &refused).unwrap();
+            let mut r = WireReader(&out);
+            assert_eq!((r.u32(), r.u8(), r.string().as_deref()), (Some(1), Some(10), Some("animation 7 render refused after open (1)")));
+            assert_eq!((r.u32(), r.u8(), r.u64(), r.u8()), (Some(1), Some(4), Some(5), Some(FailureReason::HelperLost as u8)));
+            assert!(r.finish().is_some());
+            let mut refused = vec![17u8, 4];
+            put_u64(&mut refused, 6);
+            refused.push(1);
+            put_u32(&mut refused, 0);
+            let out = run(handle, &refused).unwrap();
+            let mut r = WireReader(&out);
+            assert_eq!((r.u32(), r.u32(), r.u8()), (Some(0), Some(1), Some(4)));
+            assert_eq!((r.u64(), r.u8()), (Some(6), Some(FailureReason::InvalidRequest as u8)));
+            assert!(r.finish().is_some());
         }
-        let mut check = vec![5u8];
-        put_i64(&mut check, 7);
-        put_f64(&mut check, 105.0);
-        assert_eq!(i64::from_be_bytes(call(&check).try_into().unwrap()), 1);
+    }
 
-        let mut clean = vec![11u8];
-        put_i64(&mut clean, 7);
-        put_f64(&mut clean, 120.0);
-        put_f64(&mut clean, 125.0);
-        assert_eq!(call(&clean), vec![0]);
-        let mut count = vec![2u8];
-        put_i64(&mut count, 7);
-        put_f64(&mut count, 125.0);
-        assert_eq!(i64::from_be_bytes(call(&count).try_into().unwrap()), 0);
+    #[test]
+    fn blame_blocks_and_reads_the_time_through_border() {
+        let handle = id(open(0, &[])).unwrap();
+        let blame = |now: f64, error: u8, payload: i64, crash: i64| {
+            let mut input = vec![21u8, error];
+            put_i64(&mut input, payload);
+            put_i64(&mut input, crash);
+            put_string(&mut input, "opening it");
+            let out = run_at(now, handle, &input).unwrap();
+            let mut r = WireReader(&out);
+            let text = (r.u32() == Some(1)).then(|| {
+                assert_eq!(r.u8(), Some(10));
+                r.string().unwrap()
+            });
+            assert_eq!(r.u32(), Some(0));
+            assert!(r.finish().is_some());
+            text
+        };
+        let block = |now: f64, payload: i64| {
+            let mut input = vec![22u8];
+            put_i64(&mut input, payload);
+            run_at(now, handle, &input).unwrap()
+        };
+        for error in [0, 4, 6, 7, 11, 12, 13, 14, 15] {
+            assert_eq!(blame(100.0, error, 7, 1), None, "{error}");
+        }
+        assert_eq!(blame(100.0, 1, 7, 1).as_deref(), Some("animation 7 was busy when the service died, while opening it"));
+        assert_eq!(blame(100.0, 1, 7, 1), None);
+        assert_eq!(blame(100.0, 2, 7, 2).as_deref(), Some("animation 7 busy in 2 service crashes, last while opening it (1)"));
+        for crash in 3..7 {
+            blame(100.0, 1, 7, crash);
+        }
+        assert_eq!(block(114.9, 7), [1, 0]);
+        assert_eq!(block(115.0, 7), [0, 0]);
+        for (error, payload) in [(3, 8), (5, 9)] {
+            assert_eq!(
+                blame(100.0, error, payload, 9),
+                Some(format!("animation {payload} disabled for this session after attributed service failure while opening it"))
+            );
+            assert_eq!(block(1e9, payload), [1, 1]);
+        }
+        assert_eq!(block(100.0, 10), [0, 0]);
     }
 
     #[test]
@@ -907,6 +871,8 @@ mod tests {
         put_u64(&mut loaded, 1);
         put_u64(&mut loaded, 64);
         loaded.push(0);
+        loaded.push(0);
+        put_i64(&mut loaded, 7);
         run(handle, &loaded).unwrap();
         let mut opened = vec![5u8];
         put_string(&mut opened, &key);
@@ -997,9 +963,8 @@ mod tests {
         put_u64(&mut loaded, 1);
         put_u64(&mut loaded, 1024);
         loaded.push(0);
-        let mut detected = [0];
-        assert!(kind(0, &[0x1A, 0x45, 0xDF, 0xA3], &mut detected));
-        loaded.push(detected[0] + 1);
+        loaded.push(2);
+        put_i64(&mut loaded, 0);
         let helper_open = run(handle, &loaded).unwrap();
         let mut r = WireReader(&helper_open);
         assert_eq!(r.u32(), Some(1));
@@ -1058,6 +1023,6 @@ mod tests {
         assert_eq!(r.u32(), Some(1));
         assert_eq!(r.u8(), Some(3));
         assert_eq!(r.u64(), Some(1));
-        assert_eq!((r.u64(), r.u8(), r.u32(), r.u32(), r.u64(), r.u8()), (Some(32), Some(0), Some(8), Some(8), Some(2), Some(1)));
+        assert_eq!((r.u64(), r.u8(), r.u32(), r.u64(), r.u8()), (Some(32), Some(0), Some(8), Some(2), Some(1)));
     }
 }

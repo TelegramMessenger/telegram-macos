@@ -1,7 +1,6 @@
 import Foundation
 import LottieRenderCore
 import PlatformServices
-import TelegramRust
 
 protocol FakeLottieAnimation: AnyObject {
     var lottieTiming: (start: Int32, end: Int32, fps: Int32) { get }
@@ -70,10 +69,7 @@ final class FakeLottieHelper {
             let id = Int64(bitPattern: row.u64()!)
             return lock.withLock { instances.removeValue(forKey: id) } == nil ? .failure(.malformedInput) : .success(Data())
         case .identify:
-            var kind: UInt8 = 0
-            let prefix = Array(body.dropFirst(4))
-            guard telegram_frame_source_kind(0, prefix, prefix.count, &kind, 1) == TELEGRAM_RUST_DONE else { return .failure(.unsupportedInput) }
-            return .success(Data([kind]))
+            return body.dropFirst(4).first == 0x1A ? .success(Data([FrameSourceKind.videoWebm.rawValue])) : .failure(.unsupportedInput)
         default:
             return .success(Data())
         }

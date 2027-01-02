@@ -189,59 +189,100 @@ final class LottieIsolatedTests: XCTestCase {
         for body in [Data(count: 32), Data(count: 32) + Data([0xff, 0, 0, 0, 0, 0, 0, 0]), Data(count: 41)] {
             helpers = HeadlessIsolatedHelpers()
             cores = []
-            let (compromised, _) = makeClient()
+            let (compromised, source, _) = makeSource()
             let other = try open(compromised)
             override = { _ in .unchecked(body) }
             XCTAssertEqual(error(render(compromised, other)), .invalidReply)
             XCTAssertFalse(compromised.isLive(other))
-            XCTAssertTrue(compromised.hasTerminalFailure(other.key))
+            XCTAssertEqual(source.block(other.key)?.isTerminal, true)
             override = nil
-            XCTAssertEqual(error(wait { compromised.open(Data("animation".utf8), completion: $0) }), .invalidRequest)
+            let opens = openCount
+            XCTAssertNil(makeSession(source, "again", Data("animation".utf8)))
+            XCTAssertEqual(openCount, opens)
         }
     }
 
     func testACrashDisablesOnlyTheAnimationThatCausedIt() throws {
-        let (client, _) = makeClient()
+        let (client, source, _) = makeSource()
         let culprit = try open(client)
         override = { _ in .blamedCrash }
         XCTAssertEqual(error(render(client, culprit)), .crashed)
-        XCTAssertTrue(client.hasTerminalFailure(culprit.key))
         XCTAssertFalse(client.isLive(culprit))
         override = nil
-        XCTAssertEqual(error(wait { client.open(Data("animation".utf8), completion: $0) }), .invalidRequest)
+        XCTAssertNil(makeSession(source, "again", Data("animation".utf8)))
+        XCTAssertEqual([openCount, helpers.launchCount(of: helperName)], [1, 1])
+        XCTAssertNotNil(makeSession(source, "other"))
+        XCTAssertEqual([openCount, helpers.launchCount(of: helperName)], [2, 2])
+        XCTAssertEqual(notes, ["animation \(culprit.key) disabled for this session after attributed service failure while drawing it"])
+    }
+
+    func testABlamedFileIsNotOpenedAgainForItsNextLargeFrame() throws {
+        let (client, source, sink) = makeSource()
+        let reg = try XCTUnwrap(register(source, "large"))
+        source.open(reg.key)
+        XCTAssertTrue(sink.wait(.opened(reg.key)))
+        let held = Locked<(HeadlessIsolatedHelpers.Answer) -> Void>(), sent = DispatchSemaphore(value: 0)
+        interceptRenders { _, answer in
+            held.set(answer)
+            sent.signal()
+        }
+        defer { lock.withLock { intercept = nil } }
+        for request: UInt64 in 1 ... 2 { source.frames(request, key: reg.key, first: Int(request), count: 1, step: 1, width: 4096, height: 2560) }
+        XCTAssertEqual(sent.wait(timeout: .now() + 10), .success)
+        try XCTUnwrap(held.get())(.blamedCrash)
+        for request: UInt64 in 1 ... 2 { XCTAssertTrue(sink.wait(.framesFailed(request, .loadFailed)), "\(request)") }
+        source.frames(3, key: reg.key, first: 0, count: 1, step: 1, width: 2, height: 2)
+        XCTAssertTrue(sink.wait(.framesFailed(3, .loadFailed)))
         XCTAssertNoThrow(try wait { client.warmUp(completion: $0) }.get())
-        XCTAssertEqual(helpers.launchCount(of: helperName), 2)
+        XCTAssertEqual(lock.withLock { openCount }, 1)
+        withExtendedLifetime(reg) {}
+    }
+
+    func testAHelperThatCannotStartIsNotHeldAgainstTheFile() throws {
+        var limits = IsolatedHelper.lottieRender.limits
+        limits.failedStartDelay = 0.05
+        let service = IsolatedTransport(helper: .lottieRender, backend: helpers, limits: limits), client = LottieIsolatedClient { service }
+        let source = LottieFrameSource(client: client, maxInFlight: 16), data = Data("animation-early".utf8)
+        client.log = { [unowned self] text in lock.withLock { logged.append(text) } }
+        XCTAssertNil(makeSession(source, "early", data))
+        XCTAssertEqual(notes, [])
+        helpers.handle(helperName) { [unowned self] in serve($0, $1) }
+        Thread.sleep(forTimeInterval: 0.1)
+        XCTAssertNotNil(makeSession(source, "late", data))
     }
 
     func testBlamedCrashOnOpenAndCloseDisablesAnimation() throws {
-        let (client, _) = makeClient()
+        let (client, source, _) = makeSource()
         let openData = Data("animation-blame-open".utf8)
-        let openKey = LottieIsolatedClient.policyKey(for: openData)
         override = { _ in .blamedCrash }
         XCTAssertEqual(error(wait { client.open(openData, completion: $0) }), .crashed)
-        XCTAssertTrue(client.hasTerminalFailure(openKey))
         override = nil
-        XCTAssertEqual(error(wait { client.open(openData, completion: $0) }), .invalidRequest)
+        XCTAssertNil(makeSession(source, "again/open", openData))
+        XCTAssertEqual(openCount, 0)
 
-        let closeData = Data("animation-blame-close".utf8)
         let opened = try open(client, "animation-blame-close")
         override = { _ in .blamedCrash }
         XCTAssertEqual(error(wait { client.close(opened, completion: $0) }), .crashed)
-        XCTAssertTrue(client.hasTerminalFailure(opened.key))
         override = nil
-        XCTAssertEqual(error(wait { client.open(closeData, completion: $0) }), .invalidRequest)
+        XCTAssertNil(makeSession(source, "again/close", Data("animation-blame-close".utf8)))
+        XCTAssertEqual(openCount, 1)
+        let keys = [LottieIsolatedClient.policyKey(for: openData), opened.key]
+        XCTAssertEqual(notes, zip(keys, ["opening it", "closing it"]).map {
+            "animation \($0) disabled for this session after attributed service failure while \($1)"
+        })
     }
 
     func testOneLossIsASuspicionPerAnimation() throws {
-        let (client, _) = makeClient()
-        for round in 1 ... 2 {
+        let (client, source, _) = makeSource()
+        for text in ["was busy when the service died, while drawing it", "busy in 2 service crashes, last while drawing it (1)"] {
             let animation = try open(client)
             override = { _ in .crash }
             XCTAssertEqual(error(render(client, animation)), .connectionLost)
             override = nil
-            XCTAssertEqual(client.failureCount(animation.key), round == 1 ? 0 : 1)
-            XCTAssertFalse(client.isPoisoned(animation.key))
+            XCTAssertEqual(notes.last, "animation \(animation.key) \(text)")
+            XCTAssertEqual(source.block(animation.key)?.isPoisoned, false)
         }
+        XCTAssertEqual(notes.count, 2)
     }
 
     func testOpenFinishingAfterDisableClosesHandle() throws {
@@ -250,6 +291,7 @@ final class LottieIsolatedTests: XCTestCase {
             private let lock = NSLock()
             private var holdNext = false
             private var deferred: (() -> Void)?
+            let held = DispatchSemaphore(value: 0)
 
             init(_ base: IsolatedService) { self.base = base }
             func holdNextOpen() { lock.withLock { holdNext = true } }
@@ -263,7 +305,7 @@ final class LottieIsolatedTests: XCTestCase {
 
             func submit(_ operation: IsolatedOperationID, message: IsolatedMessage, timeout: TimeInterval, priority: IsolatedRequestPriority,
                         progress: ((Double) -> Void)?, completion: @escaping (Result<IsolatedMessage, IsolatedServiceError>) -> Void) -> IsolatedRequestHandle {
-                let held = operation == LottieOperation.open.id && lock.withLock {
+                let isHeld = operation == LottieOperation.open.id && lock.withLock {
                     guard holdNext else { return false }
                     holdNext = false
                     deferred = {
@@ -271,7 +313,10 @@ final class LottieIsolatedTests: XCTestCase {
                     }
                     return true
                 }
-                if held { return base.submit(.echo, message: IsolatedMessage(Data()), timeout: 0, priority: .user) { _ in } }
+                if isHeld {
+                    held.signal()
+                    return base.submit(.echo, message: IsolatedMessage(Data()), timeout: 0, priority: .user) { _ in }
+                }
                 return base.submit(operation, message: message, timeout: timeout, priority: priority, progress: progress, completion: completion)
             }
 
@@ -282,6 +327,8 @@ final class LottieIsolatedTests: XCTestCase {
         helpers.handle(helperName) { [unowned self] in serve($0, $1) }
         let gate = HoldOneOpen(service)
         let client = LottieIsolatedClient { gate }
+        let source = LottieFrameSource(client: client, maxInFlight: 16), sink = Sink()
+        source.attach(sink)
         let data = Data("animation-late-open".utf8)
         let culprit = try open(client, "animation-late-open")
         let closeDone = DispatchSemaphore(value: 0)
@@ -302,19 +349,18 @@ final class LottieIsolatedTests: XCTestCase {
         }
         defer { lock.withLock { intercept = nil } }
 
-        let lateResult = Locked<Result<LottieIsolatedAnimation, IsolatedServiceError>>()
-        let openDone = DispatchSemaphore(value: 0)
+        let late = try XCTUnwrap(source.register(FrameSourceDescriptor(contentId: "late/open")) { done in
+            done(FrameSourceLoaded(data: data))
+            return nil
+        })
         gate.holdNextOpen()
-        client.open(data) {
-            lateResult.set($0)
-            openDone.signal()
-        }
+        source.open(late.key)
+        XCTAssertEqual(gate.held.wait(timeout: .now() + 10), .success)
         XCTAssertEqual(error(render(client, culprit)), .crashed)
-        XCTAssertTrue(client.hasTerminalFailure(culprit.key))
         gate.release()
 
-        XCTAssertEqual(openDone.wait(timeout: .now() + 30), .success)
-        XCTAssertEqual(error(try XCTUnwrap(lateResult.get())), .invalidRequest)
+        XCTAssertTrue(sink.wait(.openFailed(late.key, .loadFailed)))
+        XCTAssertFalse(sink.events.contains(.opened(late.key)))
         XCTAssertEqual(helpers.launchCount(of: helperName), 2)
         XCTAssertEqual(closeDone.wait(timeout: .now() + 30), .success)
         XCTAssertEqual(cores.last?.instanceCount, 0)
@@ -413,18 +459,22 @@ final class LottieIsolatedTests: XCTestCase {
         }
     }
 
+    private var logged: [String] = []
+    private var notes: [String] { lock.withLock { logged } }
+
     private func makeSource(end: Int32 = 30) -> (LottieIsolatedClient, LottieFrameSource, Sink) {
         animationEnd = end
         let (client, _) = makeClient()
+        client.log = { [unowned self] text in lock.withLock { logged.append(text) } }
         let source = LottieFrameSource(client: client, maxInFlight: 16)
         let sink = Sink()
         source.attach(sink)
         return (client, source, sink)
     }
 
-    private func register(_ source: LottieFrameSource, _ id: String) -> FrameSourceRegistration? {
+    private func register(_ source: LottieFrameSource, _ id: String, mirror: Bool = false) -> FrameSourceRegistration? {
         let bytes = Data("animation-\(id)".utf8)
-        return source.register(FrameSourceDescriptor(contentId: id)) { done in
+        return source.register(FrameSourceDescriptor(contentId: id, mirror: mirror)) { done in
             done(FrameSourceLoaded(data: bytes))
             return nil
         }
@@ -515,26 +565,73 @@ final class LottieIsolatedTests: XCTestCase {
         withExtendedLifetime((legacyReg, reg)) {}
     }
 
-    func testFrameSourceCleanLoopAndTemporaryPoison() throws {
-        var now: TimeInterval = 100
-        let (client, source, _) = makeSource(end: 2)
-        let data = Data("animation-a3".utf8)
-        let policyKey = LottieIsolatedClient.policyKey(for: data)
-        client.clock = { now }
-        let session = try XCTUnwrap(makeSession(source, "a3/clean", data))
-        client.recordFailure(policyKey, "slow")
-        XCTAssertEqual(client.failureCount(policyKey), 1)
-        now += 1
-        var pixels = [UInt8](repeating: 0, count: 16)
-        for frame: Int32 in [0, 1, 0] {
-            XCTAssertTrue(session.render(frame: frame, pixels: &pixels, width: 2, height: 2, bytesPerRow: 8))
+    func testAMirroredFrameIsTurnedOnceAndStaysTurnedInTheCache() throws {
+        let (_, source, sink) = makeSource(end: 2)
+        interceptRenders { _, answer in answer(.reply(renderReply(Data(0 ..< 48), duration: 0.01))) }
+        let turned = Data([2, 1, 0, 5, 4, 3, 8, 7, 6, 11, 10, 9].flatMap { pixel in (0 ..< 4).map { UInt8(pixel * 4 + $0) } })
+        for (request, cache) in [(UInt64(1), false), (2, true)] {
+            let reg = try XCTUnwrap(register(source, "mirror/\(cache)", mirror: true))
+            source.open(reg.key)
+            XCTAssertTrue(sink.wait(.opened(reg.key)))
+            source.frames(request, key: reg.key, first: 0, count: 2, step: 1, width: 3, height: 2, cache: cache)
+            XCTAssertTrue(sink.wait(.frames(request, turned)))
+            var pixels = [UInt8](repeating: 0, count: 24)
+            XCTAssertEqual(source.readCachedFrame(key: reg.key, frame: 1, width: 3, height: 2, into: &pixels), cache)
+            if cache { XCTAssertEqual(Data(pixels), turned.suffix(24)) }
         }
-        XCTAssertEqual(client.failureCount(policyKey), 0)
-        for _ in 0 ..< LottieIsolatedClient.failuresBeforePoisoned { client.recordFailure(policyKey, "slow") }
-        var bigger = [UInt8](repeating: 0, count: 32)
-        XCTAssertFalse(session.render(frame: 1, pixels: &bigger, width: 4, height: 2, bytesPerRow: 16) || session.hasTerminalFailure)
-        now += 20
-        XCTAssertTrue(session.render(frame: 0, pixels: &pixels, width: 2, height: 2, bytesPerRow: 8))
+    }
+
+    func testFrameSourceCleanLoopAndTemporaryPoison() throws {
+        var now: TimeInterval = 100, request: UInt64 = 0
+        let (_, source, sink) = makeSource(end: 2)
+        source.clock = { now }
+        let reg = try XCTUnwrap(register(source, "a3/clean")), key = LottieIsolatedClient.policyKey(for: Data("animation-a3/clean".utf8))
+        source.open(reg.key)
+        XCTAssertTrue(sink.wait(.opened(reg.key)))
+        let session = try XCTUnwrap(makeSession(source, "a3/session", Data("animation-a3/clean".utf8)))
+        var pixels = [UInt8](repeating: 0, count: 16)
+        func draw(_ frame: Int, cost: TimeInterval = 0.015625, isBlocked: Bool = false) -> Bool {
+            request += 1
+            renderCost = cost
+            source.frames(request, key: reg.key, first: frame, count: 1, step: 1, width: 2, height: 2)
+            return sink.wait(isBlocked ? .framesFailed(request, .helperLost) : .frames(request, Data(repeating: UInt8(frame), count: 16)))
+        }
+        XCTAssertTrue(draw(1, cost: 0.625))
+        now += 1
+        for frame in [0, 1, 0] { XCTAssertTrue(draw(frame)) }
+        for _ in 1 ... 3 { XCTAssertTrue(draw(1, cost: 0.625)) }
+        XCTAssertEqual(notes, ["slow render 625 ms for 1 frames (1)", "slow render 625 ms for 1 frames (1)", "slow render 625 ms for 1 frames (2)",
+                               "blocked for 15 s after 3 failures, last: slow render 625 ms for 1 frames"].map { "animation \(key) \($0)" })
+        for (wait, isBlocked) in [(0.0, true), (14.9, true), (0.1, false)] {
+            now += wait
+            XCTAssertEqual(source.isPoisoned(key: reg.key), isBlocked)
+            XCTAssertFalse(source.hasTerminalFailure(key: reg.key))
+            let opens = openCount
+            XCTAssertTrue(draw(0, isBlocked: isBlocked))
+            XCTAssertEqual(openCount, isBlocked ? opens : opens + 1)
+            XCTAssertEqual(session.render(frame: 0, pixels: &pixels, width: 2, height: 2, bytesPerRow: 8), !isBlocked)
+            XCTAssertFalse(session.hasTerminalFailure)
+        }
+    }
+
+    func testTwoSizesRefusedAtOnceCountAsOneFailure() throws {
+        let (_, source, sink) = makeSource()
+        let reg = try XCTUnwrap(register(source, "sizes")), key = LottieIsolatedClient.policyKey(for: Data("animation-sizes".utf8))
+        source.open(reg.key)
+        XCTAssertTrue(sink.wait(.opened(reg.key)))
+        var held: [(HeadlessIsolatedHelpers.Answer) -> Void] = []
+        let sent = DispatchSemaphore(value: 0)
+        interceptRenders(2) { [unowned self] _, answer in
+            lock.withLock { held.append(answer) }
+            sent.signal()
+        }
+        defer { lock.withLock { intercept = nil } }
+        for request: UInt64 in 1 ... 2 { source.frames(request, key: reg.key, first: 0, count: 1, step: 1, width: 2 * Int32(request), height: 2) }
+        for _ in 1 ... 2 { XCTAssertEqual(sent.wait(timeout: .now() + 10), .success) }
+        for answer in lock.withLock({ held }) { answer(.failure(.internalError)) }
+        for request: UInt64 in 1 ... 2 { XCTAssertTrue(sink.wait(.framesFailed(request, .helperLost)), "\(request)") }
+        XCTAssertEqual(notes, ["animation \(key) render refused after open (1)"])
+        withExtendedLifetime(reg) {}
     }
 
     func testFrameSourceIdleHelperLossReopensOnceWhileLiveInvalidRequestDoesNotRetry() throws {
@@ -557,11 +654,10 @@ final class LottieIsolatedTests: XCTestCase {
     }
 
     func testSource5ProtocolViolationAndRenderRefusalReopenWithoutPermanentDeath() throws {
-        let (client, source, _) = makeSource(end: 30)
+        let (_, source, _) = makeSource(end: 30)
         let dataA = Data("animation-pvA".utf8)
         let dataB = Data("animation-pvB".utf8)
         let keyA = LottieIsolatedClient.policyKey(for: dataA)
-        let keyB = LottieIsolatedClient.policyKey(for: dataB)
         let sA = try XCTUnwrap(makeSession(source, "s5/pvA", dataA, colors: [FrameSourceKeyPathColor(keyPath: "**", color: FrameSourceColor(red: 0.1, green: 0.5, blue: 0.9))]))
         let sB = try XCTUnwrap(makeSession(source, "s5/pvB", dataB))
         var pixels = [UInt8](repeating: 0, count: 16)
@@ -571,7 +667,7 @@ final class LottieIsolatedTests: XCTestCase {
         lock.withLock { override = { _ in .crash } }
         XCTAssertFalse(sA.render(frame: 9, pixels: &pixels, width: 2, height: 2, bytesPerRow: 8))
         XCTAssertEqual(helpers.launchCount(of: helperName), 1)
-        XCTAssertEqual(client.failureCount(keyA), 0)
+        XCTAssertEqual(notes, ["animation \(keyA) was busy when the service died, while drawing it"])
         lock.withLock { override = nil }
         XCTAssertTrue(sA.render(frame: 5, pixels: &pixels, width: 2, height: 2, bytesPerRow: 8))
         XCTAssertEqual(helpers.launchCount(of: helperName), 2)
@@ -579,8 +675,7 @@ final class LottieIsolatedTests: XCTestCase {
         interceptRenders(1) { _, ans in ans(.bytes(Data([0xff, 0xff, 0xff, 0xff]))) }
         XCTAssertFalse(sA.render(frame: 0, pixels: &pixels, width: 2, height: 2, bytesPerRow: 8))
         XCTAssertFalse(sA.hasTerminalFailure)
-        XCTAssertEqual(client.failureCount(keyA), 1)
-        XCTAssertEqual(client.failureCount(keyB), 0)
+        XCTAssertEqual(notes.dropFirst(), ["animation \(keyA) busy in 2 service crashes, last while drawing it (1)"])
         XCTAssertEqual(helpers.launchCount(of: helperName), 2)
         XCTAssertTrue(sA.render(frame: 0, pixels: &pixels, width: 2, height: 2, bytesPerRow: 8))
         XCTAssertEqual(helpers.launchCount(of: helperName), 3)
@@ -602,12 +697,12 @@ final class LottieIsolatedTests: XCTestCase {
         let fresh = try XCTUnwrap(makeSession(source, "s5/fresh", freshData))
         interceptRenders(1) { _, ans in ans(.failure(.internalError)) }
         XCTAssertFalse(fresh.render(frame: 0, pixels: &pixels, width: 2, height: 2, bytesPerRow: 8))
-        XCTAssertEqual(client.failureCount(freshKey), 1)
+        XCTAssertEqual(notes.dropFirst(2), ["animation \(freshKey) render refused after open (1)"])
         XCTAssertTrue(fresh.render(frame: 0, pixels: &pixels, width: 2, height: 2, bytesPerRow: 8))
     }
 
     func testRepeatedLossesStopTheHelperForTheMinuteThroughFrameSource() throws {
-        let (client, source, _) = makeSource(end: 30)
+        let (_, source, _) = makeSource(end: 30)
         let limit = IsolatedHelper.lottieRender.limits.maximumLossesPerMinute
         var pixels = [UInt8](repeating: 0, count: 16)
         let renderers = try (0 ... limit).map { try XCTUnwrap(makeSession(source, "lim/\($0)", timeout: 0.2)) }
@@ -620,7 +715,7 @@ final class LottieIsolatedTests: XCTestCase {
         XCTAssertFalse(renderers[limit].render(frame: 1, pixels: &pixels, width: 2, height: 2, bytesPerRow: 8, timeout: 0.2))
         XCTAssertNil(makeSession(source, "lim/new", timeout: 0.2))
         XCTAssertEqual(helpers.launchCount(of: helperName), limit)
-        XCTAssertFalse(client.isPoisoned(LottieIsolatedClient.policyKey(for: Data("animation-lim/\(limit)".utf8))))
+        XCTAssertEqual(source.block(LottieIsolatedClient.policyKey(for: Data("animation-lim/\(limit)".utf8)))?.isPoisoned, false)
     }
 
     func testSource5UncachedSessionBatchesUpToFourFramesAndAttachNil() throws {
@@ -656,13 +751,13 @@ final class LottieIsolatedTests: XCTestCase {
     }
 
     func testCancelledRunningOpenClosesLateHandleWithoutStrike() throws {
-        let (client, source, _) = makeSource()
+        let (_, source, _) = makeSource()
         let (release, closed) = holdOpen()
         XCTAssertNil(makeSession(source, "late", timeout: 0.5))
         try XCTUnwrap(release.get())()
         XCTAssertEqual(closed.wait(timeout: .now() + 5), .success)
         XCTAssertEqual(core().instanceCount, 0)
-        XCTAssertEqual(client.failureCount(LottieIsolatedClient.policyKey(for: Data("animation-late".utf8))), 0)
+        XCTAssertEqual(notes, [])
     }
 
     func testSource5RenderWaitingRetriesDeadlineLateFrameMainThreadAndCloseDuringLoad() throws {
