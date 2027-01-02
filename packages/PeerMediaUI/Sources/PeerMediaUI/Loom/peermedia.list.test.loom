@@ -326,6 +326,18 @@ test "a row whose links are all hidden leads to its message" {
     expectCall("ui.publish", args: [["action": "messageAction", "id": "site", "choice": "select"]], count: 2)
 }
 
+test "a selected row shows its circle over the picture when a skin lists the media of a profile" {
+    set(data: ["kind": "file", "ready": true, "loading": false, "selecting": false, "rows": [
+        ["id": "doc", "kind": "file", "thumb": "", "title": "Report.pdf", "status": "local", "complete": true, "fileProtected": false, "bytes": 2048, "postedAt": 1704067200],
+        ["id": "site", "kind": "link", "thumb": "", "title": "Site", "postedAt": 1704067200, "links": [["id": 1, "url": "https://example.org"]]]
+    ]])
+    expect(element("check_doc").exists == false && element("check_site").exists == false)
+    set(data: [...data, "selecting": true])
+    expect(element("check_doc").exists == marksOver() && element("check_site").exists == marksOver())
+    expect(!marksOver() || element("check_doc").frame.x + element("check_doc").frame.width == element("thumb_doc").frame.x + element("thumb_doc").frame.width - 5)
+    expect(!marksOver() || element("check_doc").frame.y + element("check_doc").frame.height == element("thumb_doc").frame.y + element("thumb_doc").frame.height - 5)
+}
+
 test "a link opens its URL or selects its message" {
     set(data: ["selecting": false, "rows": [
         ["id": "site", "kind": "link", "thumb": "", "spans": [], "links": [["id": 1, "url": "https://example.org"]]]
@@ -518,9 +530,9 @@ test "voice pause and instant view icons render from skin components in normal a
     ]])
     set(audio: ["id": "clip", "playing": true])
     expect(element("playing_clip").exists && element("thumb_clip").frame.width == 40)
-    expect(element("instant_article").exists && element("instant_article").frame.width == 8 && element("instant_article").frame.height == 10)
+    expect(element("instant_article").exists && element("instant_article").frame.width == (marksOver() ? 12 : 8) && element("instant_article").frame.height == (marksOver() ? 12 : 10))
     set(data: [...data, "tinted": true, "voiceInk": "#1c1c1eff", "secondary": "#8e8e93ff"])
-    expect(element("instant_article").exists && element("instant_article").frame.width == 8)
+    expect(element("instant_article").exists && element("instant_article").frame.width == (marksOver() ? 12 : 8))
     tap("thumb_clip")
     expectCall("media.playOrPause", args: ["clip"], count: 1)
 }
@@ -740,6 +752,19 @@ test "an Instant View article does not take over other links in the message" {
     set(data: [...data, "selecting": true])
     tap("link_article_0")
     expectCall("ui.publish", args: [["action": "messageAction", "id": "article", "choice": "select"]], count: 1)
+}
+
+test "only the link of the article has the Instant View mark in the links of a profile" {
+    set(data: ["selecting": false, "rows": [["id": "article", "kind": "link", "directory": true, "headline": "Guide", "thumb": "", "instant": true, "pageURL": "https://example.org/article", "links": [
+        ["id": 0, "url": "https://example.net/other", "webURL": "https://example.net/other"],
+        ["id": 1, "url": "https://example.org/article", "webURL": "https://example.org/article"]
+    ]]]])
+    expect(element("instant_article").frame.y > element("link_article_1").frame.y && element("instant_article").frame.y < element("link_article_1").frame.y + 18)
+}
+
+test "a selected file is tinted where the marks stand over the pictures" {
+    set(data: ["selecting": true, "rows": [["id": "f1", "kind": "file", "title": "a.pdf", "thumb": "", "status": "local", "selected": true], ["id": "f2", "kind": "file", "title": "b.pdf", "thumb": "", "status": "local"]]])
+    expect(element("shade_f1").exists == marksOver() && !element("shade_f2").exists)
 }
 
 test "an Instant View article opens from other ways to write its own link" {

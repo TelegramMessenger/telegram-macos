@@ -94,7 +94,7 @@ on appear() {
 }
 
 func resizeAnchor() {
-    let y = scrollY - (profileMonths() ? mediaTop + monthHeight + 2 : 0)
+    let y = scrollY - (profileMonths() ? mediaTop + monthHeight : 0)
     let section = last(filter(sectionOffsets(dateRows, hint.line), s => s.top <= y))
     let index = floor((y - section.top) / hint.line)
     let items = dateRows[section.line + index].items ?? []
@@ -123,7 +123,7 @@ func regroup() {
 func sectionOffsets(rows, lineHeight) {
     let firstLine = first(rows).timestamp == nil ? 0 : 1
     let starts = filter(range(count(rows)), i => rows[i].timestamp == nil && (i == 0 || rows[i - 1].timestamp != nil))
-    return map(starts, (i, n) => ["line": i, "top": (i - firstLine - n) * lineHeight + n * (monthHeight + (profileMonths() ? 2 : 0))])
+    return map(starts, (i, n) => ["line": i, "top": (i - firstLine - n) * lineHeight + n * monthHeight])
 }
 
 func topPhoto(rows, sections, lineHeight, y) {
@@ -259,8 +259,12 @@ func videoDuration(seconds) {
     return seconds >= 3600 ? "\(signedHourCount((seconds - withinHour) / 3600)):\(clock)" : clock
 }
 
+func marksBelow() = profileMediaList == 1
+func showsDuration(item) = item.seconds != nil && !(marksBelow() && data.selected != nil)
+
 component Duration(item) {
-    MediaTileDuration(text: videoDuration(item.seconds), streamable: item.streamable).margin(leading: 5, top: 5).zIndex(1).id("duration.\(item.id)")
+    MediaTileDuration(text: videoDuration(item.seconds), streamable: item.streamable)
+        .alignSelf(marksBelow() ? .bottomLeading : .topLeading).margin(leading: marksBelow() ? 3 : 5, top: 5, bottom: 3).id("duration.\(item.id)")
 }
 
 func needsPlaceholder(item) = !item.spoiler && !item.secret && (item.image || item.seconds != nil)
@@ -288,8 +292,8 @@ component Tile(item, tile, art, labels, preview = thumbnail(item)) {
                 }
             } else {
                 Picture(name: "media:\(item.id)").frame(width: art, height: tile).id("art.\(item.id)")
-                if item.seconds != nil {
-                    Duration(item: item)
+                if showsDuration(item) {
+                    Duration(item: item).zIndex(1)
                 } else if item.imageVideo && !item.spoiler && !item.secret {
                     Icon(name: "icon.storySearchLivePhoto").margin(leading: 5, top: 5)
                 }
@@ -302,9 +306,7 @@ component Tile(item, tile, art, labels, preview = thumbnail(item)) {
                     } else {
                         Picture(name: "media:\(item.id)").contentMode("fill").frame(width: tile, height: tile)
                             .anchor(.leading).scale(x: art / tile).id("art.\(item.id)")
-                        if item.seconds != nil {
-                            MediaTileDuration(text: videoDuration(item.seconds), streamable: item.streamable).margin(leading: 5, top: 5).id("duration.\(item.id)")
-                        }
+                        if showsDuration(item) { Duration(item: item) }
                     }
                     if item.spoiler || item.sensitive {
                         ContentTile(variant: .thumbnail) {
@@ -320,8 +322,11 @@ component Tile(item, tile, art, labels, preview = thumbnail(item)) {
                 .frame(maxWidth: tile - 10).alignSelf(.center)
         }
         if data.selected != nil && (preview || item.seconds != nil || item.spoilerWidth != nil) {
-            Checkbox(selected: data.selected[item.id] == true, selectedImage: "icon.chatGroupToggleSelected", unselectedImage: "icon.chatGroupToggleUnselected")
-                .alignSelf(.topTrailing).margin(top: 5, trailing: 5).transition("bounce")
+            if marksBelow() && data.selected[item.id] == true {
+                Rect().background(color(light: "#40ACE333", dark: "#3FA2E333")).frame(width: art, height: tile).accessibility(role: "none").id("shade.\(item.id)")
+            }
+            MediaTileCheck(selected: data.selected[item.id] == true)
+                .alignSelf(marksBelow() ? .bottomTrailing : .topTrailing).margin(top: 5, trailing: 5, bottom: 5).transition("bounce").id("check.\(item.id)")
         }
     }.frame(width: tile, height: tile).pressOpacity(1).tapOnPress(data.selected != nil)
         .accessibility(item.animated ? labels.gif : item.video ? labels.video : labels.photo,
@@ -383,7 +388,7 @@ ZStack {
                             }
                         }.justify(.start).align(.top).padding(leading: grid.left).frame(height: grid.line).fillWidth().clip().id(row.id)
                     }
-                }.rowHeight(row.timestamp != nil ? monthHeight + (months ? 2 : 0) : grid.line)
+                }.rowHeight(row.timestamp != nil ? monthHeight : grid.line)
             }.fillWidth()
         }
     }.fillWidth().fillHeight().id("shared")

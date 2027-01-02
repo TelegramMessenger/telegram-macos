@@ -1,3 +1,12 @@
+test "a page that counts a selection takes over the title of its box" {
+    expect(boxHeader(["depth": 2, "page": ["meta": [:], "title": "Photos", "state": ["boxMenu": ["selection": "2 photos"]], "buttons": [
+        ["id": "0", "title": "", "image": "icon.glassClose", "label": "Cancel", "hidden": false], ["id": "1", "title": "", "image": "icon.glassClose", "label": "Forward", "hidden": true], ["id": "2", "title": "", "image": "icon.glassClose", "label": "Delete", "hidden": false]
+    ]]]).title == "2 photos")
+    expect(selectionButton(["buttons": [["id": "0", "title": "", "image": "icon.glassClose", "hidden": false]]], 0).action == "0")
+    expect(selectionButton(["buttons": [["id": "0", "title": "", "image": "icon.glassClose", "hidden": true]]], 0) == nil && selectionButton(["buttons": []], 2) == nil)
+    expect(boxHeader(["depth": 2, "page": ["meta": [:], "title": "Photos", "state": ["boxMenu": ["hidden": true]]]]).title == "Photos")
+}
+
 test "a masked sheet covers the rows under its title when transparency is reduced" {
     scenario("reduced")
     set(headerH: 56)
