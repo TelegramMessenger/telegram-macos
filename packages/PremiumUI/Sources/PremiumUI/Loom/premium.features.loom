@@ -303,8 +303,8 @@ on page(id, i) {
 
 func keyForward(name, rightToLeft) = (name == "right") != rightToLeft
 
-on key(name) {
-    if name != "left" && name != "right" {
+on key(name, modifiers) {
+    if (name != "left" && name != "right") || count(modifiers ?? []) > 0 {
         ui.pass()
     } else if keyForward(name, env.rtl) {
         turn((current() + 1) % total(), current() + 1 < total() ? "pushFromRight" : "pushFromLeft")
