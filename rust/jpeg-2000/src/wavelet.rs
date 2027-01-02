@@ -65,31 +65,49 @@ impl Wave for f32 {
     }
 }
 
-fn sweep<T: Wave>(step: usize, target: &mut [T], other: &[T], after: bool) {
+fn sweep_step<T: Wave, const STEP: usize>(target: &mut [T], other: &[T], after: bool) {
     let Some(&last) = other.last() else { return };
     let (first, target) = if after { (&mut [][..], target) } else { target.split_at_mut(1) };
     for value in first {
-        *value = T::lift(step, *value, other[0], other[0]);
+        *value = T::lift(STEP, *value, other[0], other[0]);
     }
     let whole = target.len().min(other.len() - 1);
     let (inner, edge) = target.split_at_mut(whole);
     for ((value, &a), &b) in inner.iter_mut().zip(other).zip(&other[1..]) {
-        *value = T::lift(step, *value, a, b);
+        *value = T::lift(STEP, *value, a, b);
     }
     for value in edge {
-        *value = T::lift(step, *value, last, last);
+        *value = T::lift(STEP, *value, last, last);
     }
 }
 
-fn sweep_rows<T: Wave>(step: usize, target: &mut [T], other: &[T], width: usize, after: bool) {
+fn sweep<T: Wave>(step: usize, target: &mut [T], other: &[T], after: bool) {
+    match step {
+        0 => sweep_step::<T, 0>(target, other, after),
+        1 => sweep_step::<T, 1>(target, other, after),
+        2 => sweep_step::<T, 2>(target, other, after),
+        _ => sweep_step::<T, 3>(target, other, after),
+    }
+}
+
+fn sweep_rows_step<T: Wave, const STEP: usize>(target: &mut [T], other: &[T], width: usize, after: bool) {
     let count = other.len() / width;
     let row = |index: usize| &other[index.min(count - 1) * width..][..width];
     for (index, target) in target.chunks_exact_mut(width).enumerate() {
         let (a, b) = if after { (index, index + 1) } else { (index.saturating_sub(1), index) };
         let (a, b) = if index == 0 && !after { (0, 0) } else { (a, if b < count { b } else { a }) };
         for ((value, &a), &b) in target.iter_mut().zip(row(a)).zip(row(b)) {
-            *value = T::lift(step, *value, a, b);
+            *value = T::lift(STEP, *value, a, b);
         }
+    }
+}
+
+fn sweep_rows<T: Wave>(step: usize, target: &mut [T], other: &[T], width: usize, after: bool) {
+    match step {
+        0 => sweep_rows_step::<T, 0>(target, other, width, after),
+        1 => sweep_rows_step::<T, 1>(target, other, width, after),
+        2 => sweep_rows_step::<T, 2>(target, other, width, after),
+        _ => sweep_rows_step::<T, 3>(target, other, width, after),
     }
 }
 

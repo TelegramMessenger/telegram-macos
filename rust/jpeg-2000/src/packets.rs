@@ -177,6 +177,7 @@ impl<'a> Bits<'a> {
         Self { bytes, at, last: 0, left: 0 }
     }
 
+    #[inline(always)]
     fn bit(&mut self) -> Option<u32> {
         if self.left == 0 {
             self.left = if self.last == 0xff { 7 } else { 8 };
@@ -187,8 +188,22 @@ impl<'a> Bits<'a> {
         Some(u32::from(self.last >> self.left & 1))
     }
 
-    fn number(&mut self, size: u32) -> Option<u32> {
-        (0..size).try_fold(0, |sum, _| Some(sum << 1 | self.bit()?))
+    #[inline(always)]
+    fn number(&mut self, mut size: u32) -> Option<u32> {
+        let mut sum = 0u32;
+        while size > 0 {
+            if self.left == 0 {
+                self.left = if self.last == 0xff { 7 } else { 8 };
+                self.last = *self.bytes.get(self.at)?;
+                self.at += 1;
+            }
+            let take = size.min(self.left);
+            self.left -= take;
+            let mask = (1u32 << take) - 1;
+            sum = (sum << take) | (u32::from(self.last >> self.left) & mask);
+            size -= take;
+        }
+        Some(sum)
     }
 
     fn passes(&mut self) -> Option<u32> {
@@ -233,11 +248,12 @@ pub(crate) struct Packets<'a, L> {
     at: usize,
     head: usize,
     pub stopped: bool,
+    added: Vec<(usize, usize, Piece)>,
 }
 
 impl<'a, L: Limits> Packets<'a, L> {
     pub fn new(data: &'a [u8], packed: Option<&'a [u8]>, tile: Area, held: usize, limits: &'a mut L) -> Self {
-        Self { data, packed, tile, limits, held, at: 0, head: 0, stopped: false }
+        Self { data, packed, tile, limits, held, at: 0, head: 0, stopped: false, added: Vec::new() }
     }
 
     pub fn read(&mut self, planes: &mut [Vec<Level>], modes: &[u8], kept: &[usize], change: Change) -> Option<()> {
@@ -299,15 +315,17 @@ impl<'a, L: Limits> Packets<'a, L> {
             Some(packed) => Bits::new(packed, self.head),
             None => Bits::new(self.data, self.at),
         };
-        let mut added = Vec::new();
-        let size = if bits.bit()? == 1 { self.header(level, index, layer, modes, &mut bits, &mut added)? } else { 0 };
+        self.added.clear();
+        let size = if bits.bit()? == 1 { self.header(level, index, layer, modes, &mut bits)? } else { 0 };
         *(if self.packed.is_some() { &mut self.head } else { &mut self.at }) = bits.end();
         if kept {
-            self.hold(added.len() * PIECE_SIZE)?;
-            for (grid, block, mut piece) in added {
-                piece.at = piece.at.saturating_add(self.at).min(self.data.len());
-                piece.size = piece.size.min((self.data.len() - piece.at) as u32);
-                level.precincts[index].grids[grid].blocks[block].pieces.push(piece);
+            self.hold(self.added.len() * PIECE_SIZE)?;
+            let data_len = self.data.len();
+            let grids = &mut level.precincts[index].grids;
+            for (grid, block, mut piece) in self.added.drain(..) {
+                piece.at = piece.at.saturating_add(self.at).min(data_len);
+                piece.size = piece.size.min((data_len - piece.at) as u32);
+                grids[grid].blocks[block].pieces.push(piece);
             }
         }
         self.at = self.at.checked_add(size)?;
@@ -327,7 +345,6 @@ impl<'a, L: Limits> Packets<'a, L> {
         layer: usize,
         modes: u8,
         bits: &mut Bits<'_>,
-        added: &mut Vec<(usize, usize, Piece)>,
     ) -> Option<usize> {
         if level.precincts[index].grids.is_empty() {
             let sizes = level.areas(index).map(|area| {
@@ -342,17 +359,24 @@ impl<'a, L: Limits> Packets<'a, L> {
         let mut body = 0usize;
         for (at, grid) in level.precincts[index].grids.iter_mut().enumerate() {
             self.spend(grid.blocks.len())?;
+            let wide = grid.wide;
+            let (mut x, mut y) = (0, 0);
             for (place, block) in grid.blocks.iter_mut().enumerate() {
+                let (bx, by) = (x, y);
+                x += 1;
+                if x == wide {
+                    x = 0;
+                    y += 1;
+                }
                 if block.passes > 0 {
                     if bits.bit()? == 0 {
                         continue;
                     }
                 } else {
-                    let (x, y) = (place % grid.wide, place / grid.wide);
-                    if grid.included.reach(x, y, layer + 1, bits)?.is_none() {
+                    if grid.included.reach(bx, by, layer + 1, bits)?.is_none() {
                         continue;
                     }
-                    block.empty = grid.empty.reach(x, y, MOST_PLANES, bits)??;
+                    block.empty = grid.empty.reach(bx, by, MOST_PLANES, bits)??;
                 }
                 let mut passes = bits.passes()?;
                 if passes + u32::from(block.passes) > MOST_PASSES {
@@ -368,7 +392,7 @@ impl<'a, L: Limits> Packets<'a, L> {
                     let (room, first) = room(modes, block.passes.into());
                     let count = passes.min(room);
                     let size = bits.number((u32::from(block.length) + count.ilog2()).min(32))?;
-                    added.push((at, place, Piece { at: body, size, passes: count as u8, first }));
+                    self.added.push((at, place, Piece { at: body, size, passes: count as u8, first }));
                     body = body.checked_add(size as usize)?;
                     block.passes += count as u8;
                     passes -= count;
