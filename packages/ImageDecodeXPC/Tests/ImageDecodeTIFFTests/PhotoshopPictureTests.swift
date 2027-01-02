@@ -59,14 +59,4 @@ final class PhotoshopPictureTests: XCTestCase {
         large[14 ..< 22] = ArraySlice(PhotoshopWriter.number(10000, 4) + PhotoshopWriter.number(10000, 4))
         XCTAssertNil(PhotoshopPicture(large))
     }
-
-    func testTurnSizeAndDamageReachTheReader() throws {
-        let turn: [UInt8] = [0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0, 0, 0, 0, 0]
-        let file = PhotoshopWriter(planes: Self.planes, resources: [(1058, turn)]).file, picture = try XCTUnwrap(PhotoshopPicture(file))
-        XCTAssertEqual([picture.width, picture.height, picture.orientation], [4, 2, 6])
-        XCTAssertEqual(pixels(file, isTurned: true), [4, 0, 5, 1, 6, 2, 7, 3].map { Self.colors[$0] + [255] })
-        XCTAssertNil(pixels(file, width: 5))
-        XCTAssertNil(PhotoshopPicture(Array(file.dropLast())))
-        XCTAssertNil(PhotoshopPicture(Array(file.prefix(14)) + [0x7f, 0xff, 0xff, 0xff] + file.dropFirst(18)))
-    }
 }

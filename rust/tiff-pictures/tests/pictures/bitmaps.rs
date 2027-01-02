@@ -198,3 +198,16 @@ fn damaged_bitmaps_are_refused_or_drawn_without_harm() {
         }
     }
 }
+
+#[test]
+fn size_cancellation_and_damage_match_swift() {
+    let file = first_os2(2, 1, 24, &[], &ROW);
+    assert_eq!(drawn(&file, Some((1, 1))).map(|result| result.0), Some(vec![[45, 35, 25, 255]]));
+    assert!(drawn(&file, Some((3, 1))).is_none());
+    let bitmap = WindowsBitmap::new(&file).unwrap();
+    assert!(bitmap.premultiplied_bgra(Size { width: 2, height: 1 }, &Codecs::stopping_at(1)).is_none());
+    assert!(WindowsBitmap::new(&file[..file.len() - 1]).is_none());
+    let mut damaged = file.clone();
+    damaged[18..22].fill(0xff);
+    assert!(WindowsBitmap::new(&damaged).is_none());
+}

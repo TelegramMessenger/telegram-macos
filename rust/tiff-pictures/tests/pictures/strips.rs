@@ -104,3 +104,12 @@ fn jpeg_strips_get_their_tables_and_colors() {
     }
     assert_eq!(pixels(&compressed(2, 2, 7, vec![frame.to_vec()]).samples(8, 4, 5).file()), None);
 }
+
+#[test]
+fn lzw_cancellation_stops_on_early_checks() {
+    let clear = [0x80u8, 0x40, 0x20, 0x10, 0x08, 0x04, 0x02, 0x01, 0x00].repeat(1 << 15);
+    let file = compressed(8, 1, 5, vec![clear]).file();
+    for last in [1, 2, 4] {
+        assert!(stops(&file, 1, 1, last), "{last}");
+    }
+}

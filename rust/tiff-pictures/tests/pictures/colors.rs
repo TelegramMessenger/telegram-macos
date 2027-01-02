@@ -136,3 +136,31 @@ fn a_palette_has_full_colors() {
     assert_eq!(pixels(&palette.file()).unwrap(), [255, 0, 0, 255, 0, 255, 0, 255]);
     assert_eq!(pixels(&palette.with(320, &[1 << 20, 0, 0, 65535, 0, 0]).file()), None);
 }
+
+#[test]
+fn alpha_extra_samples_and_cmyk_match_swift() {
+    let color = [200u8, 100, 50, 128];
+    for (extra, expected) in [
+        (Some(1), [128, 100, 50, 128]),
+        (Some(2), [100, 50, 25, 128]),
+        (Some(0), [100, 50, 25, 128]),
+        (None, [100, 50, 25, 128]),
+    ] {
+        let mut writer = Writer::new(1, 1, vec![color.to_vec()]).samples(8, 4, 2);
+        if let Some(value) = extra {
+            writer = writer.with(338, &[value]);
+        }
+        let file = writer.file();
+        assert_eq!(pixels(&file).as_deref(), Some(&expected[..]));
+        assert!(telegram_tiff_pictures::TiffPicture::new(&file, 0).unwrap().has_alpha);
+        let planar = writer.with(284, &[2]);
+        let planar = Writer { cells: color.into_iter().map(|byte| vec![byte]).collect(), ..planar }.file();
+        assert_eq!(pixels(&planar).as_deref(), Some(&expected[..]));
+    }
+    let five = Writer::new(1, 1, vec![vec![200, 100, 50, 128, 9]]).samples(8, 5, 2);
+    assert_eq!(pixels(&five.file()).as_deref(), Some(&[200, 100, 50, 255][..]));
+    assert_eq!(pixels(&five.clone().with(338, &[2, 0]).file()).as_deref(), Some(&[100, 50, 25, 128][..]));
+    assert_eq!(pixels(&five.with(338, &[2]).file()), None);
+    let cmyk = Writer::new(1, 1, vec![vec![255, 0, 128, 51]]).samples(8, 4, 5).file();
+    assert_eq!(pixels(&cmyk).as_deref(), Some(&[0, 204, 102, 255][..]));
+}

@@ -120,3 +120,14 @@ fn a_missing_strip_of_ycbcr_is_black() {
     let file = writer.with_all(&[(259, &[8]), (278, &[1]), (317, &[2]), (530, &[1, 1])]).file();
     assert_eq!(pixels(&file).unwrap()[16..32], [0, 0, 0, 255].repeat(4));
 }
+
+#[test]
+fn size_and_turn_reject_invalid_target_dimensions() {
+    let file = Writer::gray(3, &[10, 20, 30, 40, 50, 60]).with(274, &[6]).file();
+    assert_eq!(reds(&file).as_deref(), Some(&[10, 20, 30, 40, 50, 60][..]));
+    assert_eq!(scaled(&file, 3, 2, true).map(first_channel).as_deref(), Some(&[40, 10, 50, 20, 60, 30][..]));
+    assert_eq!(scaled(&file, 1, 2, false).map(first_channel).as_deref(), Some(&[20, 50][..]));
+    for (width, height) in [(0, 2), (3, 0), (4, 2), (3, 65537), (65536, 65536)] {
+        assert_eq!(scaled(&file, width, height, false), None, "{width}x{height}");
+    }
+}

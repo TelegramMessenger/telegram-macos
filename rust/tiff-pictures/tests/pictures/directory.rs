@@ -79,3 +79,38 @@ fn big_tiff_rejects_invalid_sizes_links_and_addresses() {
         }
     }
 }
+
+#[test]
+fn every_fact_of_a_multipage_tiff_is_reported() {
+    let turned = Writer::new(3, 2, vec![vec![1, 2, 3, 4, 5, 6]]).with_all(&[
+        (266, &[2]),
+        (274, &[6]),
+        (282, &[200, 1]),
+        (283, &[100, 1]),
+    ]);
+    let clear = Writer::new(1, 1, vec![vec![200, 100, 50, 128]]).samples(8, 4, 2).with(338, &[2]);
+    let all = file(&[turned, clear], 0, false);
+    let first = TiffPicture::new(&all, 0).unwrap();
+    let second = TiffPicture::new(&all, 1).unwrap();
+    assert_eq!(
+        [first.width, first.height, first.orientation, first.page_count, first.buffer_bytes()],
+        [3, 2, 6, 2, 390]
+    );
+    assert_eq!(
+        [second.width, second.height, second.orientation, second.page_count, second.buffer_bytes()],
+        [1, 1, 1, 2, 128]
+    );
+    assert_eq!([first.has_alpha, second.has_alpha], [false, true]);
+    assert_eq!(first.corrected_size(), Some((2.25, 3.0)));
+    assert_eq!(second.corrected_size(), None);
+    let bgra = second.premultiplied_bgra(
+        telegram_tiff_pictures::Size { width: 1, height: 1 },
+        false,
+        &crate::Codecs::stopping_at(usize::MAX),
+    );
+    assert_eq!(bgra.as_deref(), Some(&[25, 50, 100, 128][..]));
+    for page in [2, 4096] {
+        assert!(!opens_page(&all, page), "{page}");
+    }
+    assert!(!opens(&all[..100]));
+}
