@@ -36,7 +36,7 @@ final class ChatLoomHistoryListHost: ChatLoomHistorySurface {
         viewport.autoresizingMask = []
         model.attachViewport(viewport)
         list.onLiveScroll = { [weak self] started in
-            guard let self, !started || list.root.shownScroll(in: list.scope)?.touched == true else { return }
+            guard let self, !started || self.list.root.shownScroll(in: self.list.scope)?.touched == true else { return }
             self.model.surfaceLiveScroll(started: started)
             self.motionChanged?(started)
         }

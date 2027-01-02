@@ -1,6 +1,5 @@
 import Foundation; import InputDataUI
-import TelegramCore
-import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
+import TelegramCore; import LoomCore; import LoomUI; import PlatformServices; import LoomSignalBridge; import Colors
 import XCTest
 @testable import ChatUI
 
@@ -19,6 +18,7 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(controller.chatInteraction.presentation.interfaceState.dismissedPinnedMessageId, [id])
     }
 
+    func testAClosedHistoryHostFreesItsList() throws { weak var freed: AnyObject?; try autoreleasepool { freed = try UITestBootstrap.historyHost(try sharedCardAccount(), in: UITestBootstrap.window(), size: CGSize(width: 320, height: 480)).host.surfaceView }; RunLoop.main.run(until: Date().addingTimeInterval(0.5)); XCTAssertNil(freed) }
     func testAChatControllerReleasedBeforeItsViewLoadsDeallocatesWithoutLoadingTheView() throws {
         let context = try sharedCardAccount()
         let peerId = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: ._internalFromInt64Value(2))
