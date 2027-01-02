@@ -34,7 +34,13 @@ func fields() = [trim(name), trim(instructions), draftAvatar()]
 func hasDraft() = opened != nil && fields() != opened
 
 func saveAgent() {
-    if trim(name) == "" { ui.shake("name") } else if trim(instructions) == "" { ui.shake("instructions") } else if !saving {
+    if trim(name) == "" {
+        ui.shake("name")
+        ui.focus("name")
+    } else if trim(instructions) == "" {
+        ui.shake("instructions")
+        ui.focus("instructions")
+    } else if !saving {
         submitted = fields()
         saving = true
         ai.saveAgent("saved", agentId, trim(name), trim(instructions), changedAvatar())
