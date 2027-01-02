@@ -918,3 +918,15 @@ test "a join that succeeds after the message still says so" {
     advance(45000)
     expectCall("ui.toast", count: 1)
 }
+
+test "News search drops the No Results of the previous words while the next ones are searched" {
+    set(standalone: false, searchShown: true)
+    handle("search", args: ["zzz"])
+    set(searchResponse: ["attempt": 1, "postCount": 0])
+    handle("change", args: ["searchResponse"])
+    expect(element("statusDescription").exists)
+    handle("search", args: ["music"])
+    expect(state("searchTerm") == "music")
+    expect(state("searchBusy"))
+    expect(!element("statusDescription").exists)
+}

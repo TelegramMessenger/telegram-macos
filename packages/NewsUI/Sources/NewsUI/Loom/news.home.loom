@@ -659,10 +659,8 @@ on search(text) {
             searchBusy = false
             newsSearch.present(nil)
         } else {
-            if standalone {
-                searchStatus = "idle"
-                newsSearch.present(nil)
-            }
+            searchStatus = "idle"
+            if standalone { newsSearch.present(nil) }
             requestSearch(false)
         }
     }
