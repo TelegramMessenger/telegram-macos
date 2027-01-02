@@ -416,3 +416,13 @@ test "an answer that comes in time stops the wait" {
     advance(30000)
     expectCall("ui.alert", count: 1)
 }
+
+test "a held Return toggles the editing of an own pack only once" {
+    set(packs: [["id": "7", "own": true, "installed": true, "title": "Mine", "files": [["id": "1"]]]])
+    handle("key", args: ["return", [], false])
+    expect(state("editing"))
+    handle("key", args: ["return", [], true])
+    expect(state("editing"))
+    handle("key", args: ["return", [], false])
+    expect(!state("editing"))
+}
