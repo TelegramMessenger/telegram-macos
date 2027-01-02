@@ -15,7 +15,7 @@ on close() { ui.done() }
 
 state id = 0
 state group = ["ready": false, "name": "", "avatar": "", "members": [], "ids": [], "custom": [], "maximum": 8, "discuss": false, "summary": false, "saving": false, "chat": false, "chatList": false] from aiProfile.group(id)
-state picked = ["id": 0, "asLead": [], "without": []]
+state picked = nil
 
 func confirmDeleteGroup() {
     ui.confirm("deleteGroup", l10n("AIConversation.ProfileController.DeleteGroup"), l10n("AIConversation.ProfileController.DeleteGroupConfirm", group.name), l10n("AIConversation.ProfileController.Delete"))
@@ -28,11 +28,16 @@ on more(choice) {
 }
 on deleteGroup() { aiProfile.deleteGroup(id) }
 on groupError(error) { ui.info(assistantErrorText(error)) }
-on addMember(agent) { if !group.saving { aiProfile.setMembers(id, group.ids + [agent]) } }
+on addMember(agent) {
+    if canAdd() && any(candidates(), item => item.id == agent) { aiProfile.setMembers(id, group.ids + [agent]) }
+}
 on memberMenu(choice) {
-    if group.saving { return }
-    if choice == "lead" { aiProfile.setMembers(id, picked.asLead) }
-    if choice == "remove" { aiProfile.setMembers(id, picked.without) }
+    let target = picked
+    picked = nil
+    if group.saving || target == nil || !contains(group.ids, target) { return }
+    let remaining = filter(group.ids, candidate => candidate != target)
+    if choice == "lead" && first(group.ids) != target { aiProfile.setMembers(id, [target] + remaining) }
+    if choice == "remove" && count(remaining) > 0 { aiProfile.setMembers(id, remaining) }
 }
 
 func candidates() = profileCandidates(group.custom, group.ids)
@@ -75,14 +80,12 @@ InfoColumn(bottom: 20, blocks: [
         }
     }
     slot section(s) {
-        let memberIds = group.ids
         Card {
             for member, i in group.members key member.id {
                 let lead = i == 0
                 ProfileMemberRow(id: "member." + str(member.id), avatar: member.avatar, title: member.known ? member.name : l10n("AIConversation.ProfileController.AgentWithId", str(member.id)), detail: lead ? l10n("AIConversation.ProfileController.Lead") : member.role, showsDetail: lead || member.known, showsNext: member.known)
                     .onTap { if member.known { aiProfile.openMember(id, member.id) } }.onMenu {
-                        let remaining = filter(memberIds, candidate => candidate != member.id)
-                        picked = ["id": member.id, "asLead": [member.id] + remaining, "without": remaining]
+                        picked = member.id
                         ui.menu("memberMenu", (i > 0 ? [aiMenuEntry(l10n("AIConversation.ProfileController.MakeLead"), "lead", "menu_edit")] : []) + (count(group.ids) > 1 ? (i > 0 ? [aiMenuSep()] : []) + [aiMenuDanger(l10n("AIConversation.ProfileController.RemoveFromGroup"), "remove", "menu_delete")] : []))
                     }
                 RowSeparator(inset: member.avatar != "" ? 40 : 0)
