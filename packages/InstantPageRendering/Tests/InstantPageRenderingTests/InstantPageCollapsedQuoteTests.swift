@@ -43,6 +43,16 @@ final class InstantPageCollapsedQuoteTests: XCTestCase {
         }
     }
 
+    private func disclosureIndices(in layout: InstantPageV2Layout) -> [Int] {
+        layout.items.compactMap { item in
+            switch item {
+            case let .details(details): return details.index
+            case let .blockQuoteDecoration(quote): return quote.disclosure?.index
+            default: return nil
+            }
+        }
+    }
+
     func testCollapsedBlockQuoteRevealsOriginalChildrenAndCaption() throws {
         let quote = InstantPageBlock.blockQuote(blocks: [
             .paragraph(.plain("First paragraph")),
@@ -51,7 +61,7 @@ final class InstantPageCollapsedQuoteTests: XCTestCase {
             .paragraph(.plain("Hidden fourth paragraph"))
         ], caption: .plain("Attribution"), collapsed: true)
         let collapsed = instantPageTestLayout([quote])
-        XCTAssertEqual(collapsed.detailsIndices, [0])
+        XCTAssertEqual(disclosureIndices(in: collapsed), [0])
         guard case let .blockQuoteDecoration(folded)? = collapsed.items.first,
               case let .text(preview)? = collapsed.items.last else {
             return XCTFail("Expected the folded quote decoration and preview")
@@ -65,10 +75,7 @@ final class InstantPageCollapsedQuoteTests: XCTestCase {
         }
         XCTAssertEqual(open.disclosure?.isExpanded, true)
         XCTAssertGreaterThan(expanded.contentSize.height, collapsed.contentSize.height)
-        let paragraphs = expanded.items.compactMap { item -> String? in
-            guard case let .text(text) = item else { return nil }
-            return text.textItem.text.string
-        }
+        let paragraphs = expanded.items.compactMap { $0.text?.textItem.text.string }
         XCTAssertEqual(paragraphs.suffix(2), ["Hidden fourth paragraph", "Attribution"])
     }
 
@@ -77,8 +84,8 @@ final class InstantPageCollapsedQuoteTests: XCTestCase {
         let outer = InstantPageBlock.blockQuote(blocks: [inner], caption: .empty, collapsed: true)
         let following = InstantPageBlock.details(title: .plain("Following disclosure"), blocks: [], expanded: false)
         let blocks = [outer, following]
-        XCTAssertEqual(instantPageTestLayout(blocks).detailsIndices, [0, 2])
-        XCTAssertEqual(instantPageTestLayout(blocks, toggled: [0]).detailsIndices, [0, 1, 2])
+        XCTAssertEqual(disclosureIndices(in: instantPageTestLayout(blocks)), [0, 2])
+        XCTAssertEqual(disclosureIndices(in: instantPageTestLayout(blocks, toggled: [0])), [0, 1, 2])
     }
 
     func testDetailsBodyAppearsAfterExpansion() throws {
@@ -87,11 +94,7 @@ final class InstantPageCollapsedQuoteTests: XCTestCase {
         XCTAssertNil(try XCTUnwrap(details(in: collapsed).first).innerLayout)
         let expanded = instantPageTestLayout(blocks, toggled: [0])
         let body = try XCTUnwrap(details(in: expanded).first?.innerLayout)
-        let texts = body.items.compactMap { item -> InstantPageText? in
-            if case let .text(text) = item { return text.textItem.text }
-            return nil
-        }
-        XCTAssertEqual(texts.map(\.string), ["before quoted passage after"])
+        XCTAssertEqual(body.items.compactMap { $0.text?.textItem.text.string }, ["before quoted passage after"])
     }
 
     func testNestedParentsExpandInOrder() throws {

@@ -6,7 +6,7 @@ import LoomUI
 import TelegramCore
 import SwiftSignalKit
 
-final class ChatLoomDrawnActivityBlackHole: LoomSlotView {
+final class ChatLoomDrawnActivityBlackHole: LoomHostedControl {
     private static let document = try? LoomScreenSource.bundled(id: "chat.activity.black-hole", bundle: .module).bundledDocument()
 
     private let currentItem: () -> HostedRowItem?
@@ -39,7 +39,7 @@ final class ChatLoomDrawnActivityBlackHole: LoomSlotView {
         if let id { parts.forEach { ChatLoomDrawnActivityMotion.remove($0, id) } }
     }
 
-    override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+    override func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         guard let item = currentItem() as? ChatCompactActivityItem else { return }
         let size = slot.frame.size
         guard shown != ObjectIdentifier(item) || shownSize != size else { return }

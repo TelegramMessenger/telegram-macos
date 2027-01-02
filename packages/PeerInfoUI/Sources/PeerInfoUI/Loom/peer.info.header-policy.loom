@@ -232,17 +232,8 @@ func headerCommandButtons(d) {
     return ["buttons": buttons, "tileH": tileH]
 }
 
-func reactionSummary(d) {
-    let available = count(filter(d.available ?? [], enabled => enabled))
-    return d.selection == nil || d.available == nil || d.selection == "all" ? l10n("PeerInfo.Reactions.All")
-        : d.selection == "empty" ? l10n("PeerInfo.Reactions.Disabled")
-        : d.allWhenFull && d.selection == available ? l10n("PeerInfo.Reactions.All")
-        : l10n("PeerInfo.Reactions.Part", str(d.selection), str(available))
-}
-
 on commands(data) { result = headerCommands(data) }
 on buttons(data) { result = headerCommandButtons(data) }
 on translate(data) { result = allowHeaderTranslate(data) }
-on reactions(data) { result = reactionSummary(data) }
 
 Spacer()

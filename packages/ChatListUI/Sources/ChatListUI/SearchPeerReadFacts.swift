@@ -3,9 +3,8 @@ import TelegramCore
 import TelegramContext
 import LoomApp
 
-func searchPeerReadFacts(context: any AccountContextProtocol, peerId: EnginePeer.Id, target: SearchControllerTarget = .common(.root)) -> Signal<[String: Value], NoError> {
+func searchPeerReadFacts(context: any AccountContextProtocol, peerId: EnginePeer.Id) -> Signal<[String: Value], NoError> {
     let unreadable: [String: Value] = ["readable": .bool(false)]
-    if case .savedMessages = target { return .single(unreadable) }
     guard peerId.namespace != Namespaces.Peer.SecretChat else {
         return .single(unreadable)
     }
@@ -20,7 +19,7 @@ func searchPeerReadFacts(context: any AccountContextProtocol, peerId: EnginePeer
         let displaysAsMessages = (peer._asPeer() as? TelegramChannel)?.flags.contains(.displayForumAsTabs) == true || (cachedData as? CachedChannelData)?.viewForumAsMessages.knownValue == true
         let readState: Signal<Bool, NoError>
         if forum && displaysAsMessages {
-            readState = context.engine.searchCombinedReadStateIsUnread(peerId)
+            readState = context.engine.data.get(TelegramEngine.EngineData.Item.Messages.PeerReadCounters(id: peerId, handleThreads: false)) |> map(\.isUnread)
         } else {
             readState = .single(state.isUnread)
         }

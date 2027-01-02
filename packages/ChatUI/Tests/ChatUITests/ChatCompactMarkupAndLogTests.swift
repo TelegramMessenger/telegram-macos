@@ -142,7 +142,7 @@ extension ChatHistoryMediaModeTests {
                 let frame = CGRect(x: 0, y: 0, width: 460, height: item.height)
                 var ui = LoomUIContext(theme: .light, localize: { $0 })
                 ui.libraries = ui.libraries.merged(with: LoomLibraries.rowData(scope))
-                let view = LoomPlatformView.openPage(document: doc, context: ui, frame: frame, trust: .app, rendersInitially: false, hostTextRegistry: scope.registry)
+                let view = LoomPlatformView.openPage(document: doc, context: ui, frame: frame, hostTextRegistry: scope.registry, rendersInitially: false)
                 scope.setVerification(key: 1, revision: 1, value: row.value)
                 view.runtime.set("rows", .list([.record(LoomRecord(shape: LoomTableRow.revisionShape, values: [.double(item.height), .int(0), .int(1), .int(1), .null]))]))
                 view.updateNow()

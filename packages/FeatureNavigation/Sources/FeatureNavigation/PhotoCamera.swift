@@ -20,7 +20,7 @@ final class PhotoCamera: LoomScreenLibrary {
 
     func bind(_ screen: inout LoomScreenConfiguration) {
         let preview = (camera?.previewLayer as? LoomHostLayer).map { LoomHostedArtwork($0, playsMedia: false) }
-        screen.layers = { $0.style.image == "camera" ? preview : nil }
+        screen.layers = { $0.image == "camera" ? preview : nil }
     }
 
     func attach(_ screen: LoomScreenController) {

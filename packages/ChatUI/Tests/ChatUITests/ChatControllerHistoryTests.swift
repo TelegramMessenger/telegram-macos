@@ -1032,7 +1032,7 @@ extension ChatHistoryMediaModeTests {
         profile.readyOnce()
         chat.navigation.view.addSubview(beside)
         for (returning, searching, outside) in [(true, false, false), (true, true, false), (true, true, true), (false, false, false), (false, true, false), (false, true, true)] {
-            if outside { chat.window.makeFirstResponder(nil) } else { XCTAssertTrue(beside.focusField(id: "field")) }
+            if outside { chat.window.makeFirstResponder(nil) } else { XCTAssertTrue(beside.focusField(id: "field", selectAll: false)) }
             if returning {
                 chat.navigation.push(profile, false)
                 chat.navigation.back(animated: true)
@@ -1040,7 +1040,7 @@ extension ChatHistoryMediaModeTests {
                 chat.close()
                 chat.push(anna, animated: true)
             }
-            if outside { XCTAssertTrue(chat.reach { chat.navigation.isLocked } && beside.focusField(id: "field")) } else { chat.chat.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: searching)) } }
+            if outside { XCTAssertTrue(chat.reach { chat.navigation.isLocked } && beside.focusField(id: "field", selectAll: false)) } else { chat.chat.chatInteraction.update { $0.updatedSearchMode(.init(inSearch: searching)) } }
             for sliding in [true, false] {
                 XCTAssertTrue(chat.reach(within: 3) { chat.navigation.isLocked == sliding && chat.window.hasEditableTextResponder })
                 chat.reach(within: 0.1) { false }

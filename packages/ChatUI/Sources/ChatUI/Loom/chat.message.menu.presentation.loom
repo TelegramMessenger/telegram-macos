@@ -15,21 +15,11 @@ func forwardMenu(input) {
         + [["kind": "more", "title": l10n("Chat.Context.Forward.More")]]
 }
 
-func pinKind(v) = v.scheduled || v.deleted || !v.sent || !v.samePeer || v.service || v.custom || v.ephemeralNoReply ? ""
-    : v.isSelf ? "self"
-    : !v.canPin ? ""
-    : v.channel ? (!v.thread && (v.pinned || !v.pinnedMode) ? (v.supergroup ? "supergroup" : "channel") : "")
-    : (!v.pinned && v.pinnedMode) ? ""
-    : v.group ? "group"
-    : v.hasDialogPeer ? "dialog" : ""
-
 func asksPin(kind, pinned) = !pinned && (kind == "supergroup" || kind == "group" || kind == "dialog")
 func pinOption(kind, older, peer) = kind == "dialog" ? l10n("Chat.Confirm.PinFor", peer)
     : older ? nil : l10n("Message.Context.Confirm.NotifyPin")
 
 func pinPlan(v, kind) = kind == "" ? nil : [
-    "title": l10n(v.pinned ? "Message.Context.Unpin" : "Message.Context.Pin"),
-    "rule": kind == "supergroup" ? "channel" : kind == "dialog" ? "user" : kind,
     "unpin": v.pinned,
     "silent": kind == "supergroup" || kind == "channel" || kind == "self",
     "spec": asksPin(kind, v.pinned) ? [

@@ -507,23 +507,35 @@ final class ChatListLoomRowsTests: ChatListTestCase {
     }
 
     func testRoutingAndSyntheticRows() throws {
+        let context = SearchCaptionTestContext(peerId: EnginePeer.Id(1))
+        func kind(_ entry: UIChatListEntry) -> String? {
+            let rows = ChatListLoomBench.entries([], leadingEntry: entry)
+            let batch = ChatListLoomRows.prepare(rows, cache: .init(), width: 380, groupId: .root, context: context)
+            guard case let .record(row)? = batch.head.first ?? batch.pinned.first ?? batch.rest.first else { return nil }
+            return row["kind"]?.asString
+        }
         let users = ChatListLoomBench.sampleUsers(4), items = ChatListLoomBench.sampleItems(users, base: 1_700_000_000)
         let first = items[0], peer = EnginePeer(users[0])
         let anonymous = try XCTUnwrap(ChatListLoomBench.sampleItems(users, base: 1_700_000_000, mix: "anonSaved").first { $0.renderedPeer.peerId.isAnonymousSavedMessages })
         let noPeer = try XCTUnwrap(ChatListLoomBench.sampleItems(users, base: 1_700_000_000, mix: "noPeer").first { $0.renderedPeer.chatMainPeer == nil })
         for entry in [ChatListLoomBench.sampleEntry(first, index: 0, mix: ""), ChatListLoomBench.sampleEntry(first, index: 0, mix: "shortChats"), ChatListLoomBench.sampleEntry(noPeer, index: 1, mix: "noPeer"), ChatListLoomBench.sampleEntry(anonymous, index: 1, mix: "anonSaved")] {
-            XCTAssertTrue(ChatListLoomRows.isNative(entry)); XCTAssertEqual(ChatListLoomRows.route(entry), .chat)
+            XCTAssertTrue(ChatListLoomRows.isNative(entry))
+            XCTAssertEqual(kind(entry), "chat")
         }
         for mix in ["aiAssistant", "aiChat"] {
             let entry = try XCTUnwrap(ChatListLoomBench.sampleArchive(items, mix: mix))
-            XCTAssertEqual(ChatListLoomRows.route(entry), .synthetic); XCTAssertNotNil(ChatListLoomRows.synthesized(entry))
+            XCTAssertNotNil(ChatListLoomRows.synthesized(entry))
+            XCTAssertEqual(kind(entry), "chat")
         }
-        XCTAssertEqual(ChatListLoomRows.route(try XCTUnwrap(ChatListLoomBench.sampleArchive(items, mix: "archive"))), .archive)
-        XCTAssertEqual(ChatListLoomRows.route(.space), .space)
-        for state: UIChatListEntry in [.empty(.allChats, .plain, .dual, nil, hideContent: false), .loading(.allChats), .grace(true), .birthdays([]), .systemDeprecated(.allChats), .suspicious(NewSessionReview(id: 1, device: "Mac", location: "Here", timestamp: 0))] {
-            XCTAssertEqual(ChatListLoomRows.route(state), .state)
-        }
-        XCTAssertEqual(ChatListLoomRows.route(.group(0, EngineChatList.GroupItem(id: .root, topMessage: nil, items: [], unreadCount: 0), false, .normal, .normal, false, nil)), .none)
+        XCTAssertEqual(kind(try XCTUnwrap(ChatListLoomBench.sampleArchive(items, mix: "archive"))), "archive")
+        XCTAssertEqual(kind(.space), "space")
+        XCTAssertEqual(kind(.empty(.allChats, .plain, .dual, nil, hideContent: false)), "empty")
+        XCTAssertEqual(kind(.loading(.allChats)), "loading")
+        XCTAssertEqual(kind(.grace(true)), "graceBanner")
+        XCTAssertEqual(kind(.birthdays([])), "birthday")
+        XCTAssertEqual(kind(.systemDeprecated(.allChats)), "deprecated")
+        XCTAssertEqual(kind(.suspicious(NewSessionReview(id: 1, device: "Mac", location: "Here", timestamp: 0))), "session")
+        XCTAssertNil(kind(.group(0, EngineChatList.GroupItem(id: .root, topMessage: nil, items: [], unreadCount: 0), false, .normal, .normal, false, nil)))
 
         let assistant = try XCTUnwrap(ChatListLoomRows.synthesized(.aiAssistant(ChatListAIAssistantItem(peer: peer, preview: "Ask me", timestamp: 1_700_000_000, unread: 2))))
         XCTAssertEqual(assistant.synthetic, ChatListLoomRows.Synthetic(title: nil, pinned: true, card: true))

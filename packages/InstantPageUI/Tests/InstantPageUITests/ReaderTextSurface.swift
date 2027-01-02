@@ -22,7 +22,7 @@ private final class ReaderTextSurface: LoomViewSurface {
     }
 
     private final class Measurer: TextMeasurer {
-        var measuresMedia: LoomNativeControlMeasure?
+        var measuresMedia: ((Element, CGFloat) -> CGSize?)?
 
         func measureText(_ element: Element, maxWidth: CGFloat) -> CGSize {
             let text = element.textRuns.string, count = text.utf16.count
@@ -41,7 +41,7 @@ private final class ReaderTextSurface: LoomViewSurface {
     var inputCaptureHint: String?
     private let measurer = Measurer()
 
-    var measuresMedia: LoomNativeControlMeasure? {
+    var measuresMedia: ((Element, CGFloat) -> CGSize?)? {
         get { measurer.measuresMedia }
         set { measurer.measuresMedia = newValue }
     }

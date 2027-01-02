@@ -14,21 +14,15 @@ final class StarsEmitterPauseTests: ChatUITestCase {
                  frame: CGRect(x: 0, y: 0, width: 120, height: 60), trust: .app)
     }
 
-    private func particles(_ runtime: LoomRustSession) -> [Element] {
-        var found: [Element] = []
-        runtime.root.forEachDescendant { if $0.kind == .particles { found.append($0) } }
-        return found
-    }
-
-    private func asked(_ runtime: LoomRustSession) throws -> LoomRecord {
-        guard case let .record(values) = try XCTUnwrap(particles(runtime).first).style.particles else { return try XCTUnwrap(nil) }
+    private func asked(_ sparkles: Element) throws -> LoomRecord {
+        guard case let .record(values) = sparkles.style.particles else { return try XCTUnwrap(nil) }
         return values
     }
 
     func testStarReactionChipAsksForItsSparkles() throws {
         let view = try starChip()
         view.updateNow()
-        let sparkles = try XCTUnwrap(particles(view.runtime).first), values = try asked(view.runtime)
+        let sparkles = try XCTUnwrap(view.elements(where: { $0.kind == .particles }).first), values = try asked(sparkles)
         XCTAssertEqual(view.rect(of: sparkles).size, CGSize(width: 68, height: 38))
         XCTAssertEqual(try XCTUnwrap(values["width"]?.asDouble), 0.7, accuracy: 0.001)
         XCTAssertEqual(["birthRate", "lifetime", "velocity"].map { values[$0]?.asDouble }, [20, 1.5, 10])
@@ -46,7 +40,7 @@ final class StarsEmitterPauseTests: ChatUITestCase {
 
     func testGiftStatusStarsAreBornOnlyWhilePlaying() throws {
         let view = try giftStars()
-        func births() throws -> Double { try XCTUnwrap(asked(view.runtime)["birthRate"]?.asDouble) }
+        func births() throws -> Double { try XCTUnwrap(asked(XCTUnwrap(view.elements(where: { $0.kind == .particles }).first))["birthRate"]?.asDouble) }
         XCTAssertGreaterThan(try births(), 0)
         view.publish("playing", .bool(false)); view.updateNow()
         XCTAssertEqual(try births(), 0)

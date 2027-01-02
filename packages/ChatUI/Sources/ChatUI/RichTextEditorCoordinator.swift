@@ -521,7 +521,7 @@ final class RichTextEditorCoordinator {
         let fields = ChatRichTextButtonDraft.fields(button, block: isBlockPill, delete: showsDelete)
         LoomScreens.open("chat.rich_editor.inline_button", context: context, state: fields, native: [
             "media": { element, _ in RichTextButtonPreview.control(element, button: button) } as LoomNativeControlFactory,
-            "mediaMeasure": { element, width in RichTextButtonPreview.parse(element.style.image) == nil ? nil : CGSize(width: width, height: 32) } as LoomNativeControlMeasure
+            "mediaMeasure": { element, width in RichTextButtonPreview.parse(element.image) == nil ? nil : CGSize(width: width, height: 32) } as LoomNativeControlMeasure
         ]) { [weak editor] result in
             let updated = ChatRichTextButtonDraft.applying(result, to: button)
             completion(updated)

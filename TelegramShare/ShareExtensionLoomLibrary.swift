@@ -389,7 +389,7 @@ final class ShareExtensionLoomLibrary {
     func makeMediaFactory() -> LoomNativeControlFactory {
         return { [weak self] element, _ in
             guard let self else { return nil }
-            let source = element.style.image
+            let source = element.image
             let topicPrefix = "shareExt:topic:"
             if source.hasPrefix(topicPrefix) {
                 return Int64(source.dropFirst(topicPrefix.count)).map { ShareExtensionTopicMediaControl(fileId: $0, context: self.context) }

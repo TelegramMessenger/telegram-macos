@@ -4,7 +4,7 @@ import LoomUI
 import LottiePlayer
 import PlatformServices
 
-final class WalletLottieLayer: LoomSlotLayer {
+final class WalletLottieLayer: LoomLayerProvider {
     private static let lock = Bundle.module.url(forResource: "WalletCommentLock", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }
     private static let gram = Bundle.module.url(forResource: "GramDiamondLight", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }
     private static let staking = Bundle.module.url(forResource: "WalletStakingOk", withExtension: "tgs").flatMap { try? Data(contentsOf: $0) }
@@ -17,7 +17,7 @@ final class WalletLottieLayer: LoomSlotLayer {
         layer.contentsGravity = .resize
     }
 
-    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    func update(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         let lock = slot.image == "walletCommentLock", gram = slot.image == "walletGramDiamond"
         guard size.width > 0, size.height > 0, let data = gram ? Self.gram : lock ? Self.lock : Self.staking else { return }
         let policy: LottiePlayPolicy

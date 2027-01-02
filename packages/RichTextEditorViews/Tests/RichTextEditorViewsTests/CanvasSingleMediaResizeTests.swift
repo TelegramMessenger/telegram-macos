@@ -106,8 +106,8 @@ final class CanvasSingleMediaResizeTests: AppKitTestCase {
         XCTAssertGreaterThan(box.textOrigin.y, view.frame.maxY)
 
         relayout(c, width: 800)
-        XCTAssertEqual(view.frame.height, CanvasMetrics.maxMediaHeight, accuracy: 0.01)
-        XCTAssertEqual(view.maximumHeights, [CanvasMetrics.maxMediaHeight, CanvasMetrics.maxMediaHeight])
+        XCTAssertEqual(view.frame.height, 320, accuracy: 0.01)
+        XCTAssertEqual(view.maximumHeights, [320, 320])
         let frameAt800 = c.boxes[1].frame
         for _ in 0..<4 { relayout(c, width: 800) }
         XCTAssertEqual(c.boxes[1].frame, frameAt800)

@@ -60,15 +60,15 @@ public enum ThemeInk: String, CaseIterable {
         renderIfPossible(state: state, theme: theme, images: images) { $0.renderedImage(scale: scale, colorSpace: deviceColorSpace) }
     }
 
-    package func render<Result>(state: [String: Value], theme: LoomTheme, _ make: (LoomContextInk) -> Result?) -> Result {
+    package func render<Result>(state: [String: Value], theme: LoomTheme, _ make: (LoomPictureDrawing.Page) -> Result?) -> Result {
         renderIfPossible(state: state, theme: theme, make)!
     }
 
-    public func renderIfPossible<Result>(state: [String: Value], theme: LoomTheme, images: [String: LoomPixelImage] = [:], labels: [String: LoomCoreTextBackend.Label] = [:], size: CGSize = CGSize(width: CGFloat.infinity, height: CGFloat.infinity), _ make: (LoomContextInk) -> Result?) -> Result? {
+    public func renderIfPossible<Result>(state: [String: Value], theme: LoomTheme, images: [String: LoomPixelImage] = [:], labels: [String: LoomCoreTextBackend.Label] = [:], size: CGSize = CGSize(width: CGFloat.infinity, height: CGFloat.infinity), _ make: (LoomPictureDrawing.Page) -> Result?) -> Result? {
         func render(_ document: Document, trust: LoomTrust) -> Result? {
             let viewport = size.width.isFinite && size.height.isFinite ? size :
                 LoomLayerHost(document: document, theme: theme, initialState: state, trust: trust, startsSources: false, rendersInitially: false).fittingSize(for: size)
-            let ink = LoomContextInk(document: document, trust: trust)
+            let ink = LoomPictureDrawing.Page(document: document, trust: trust)
             ink.prepare(state: state, size: viewport, theme: theme, images: images, labels: labels)
             guard trust == .app || ink.size == size || (ink.size.width <= 512 && ink.size.height <= 512) else { return nil }
             return make(ink)

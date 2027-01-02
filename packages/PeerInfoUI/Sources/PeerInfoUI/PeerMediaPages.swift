@@ -238,7 +238,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             giftIconsDisposable.set(gifts.start(next: { [weak self] gifts in
                 guard let self else { return }
                 self.giftIcons = gifts.enumerated().compactMap { index, gift in
-                    guard let file = peerMediaGiftIconFile(gift) else { return nil }
+                    guard let file = gift.gift.generic?.file ?? gift.gift.unique?.itemFile else { return nil }
                     return PeerMediaTabsGift(id: gift.reference.map { String(UInt(bitPattern: $0.hashValue), radix: 36) } ?? "\(index)", file: file)
                 }
                 if self.usesMediaDirectory {
@@ -252,7 +252,7 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         let hasCommonGroupsHook = LoomScreenRegistry.entry("profile.groupsincommon") != nil
         let tabs = peerMediaAvailableTabs(
             context: context, peerId: peerId, threadInfo: threadInfo, owner: owner, hasLoom: hasLoom, hasCommonGroupsPage: hasCommonGroupsHook,
-            storyListContext: storyListContext, archiveStoryListContext: archiveStoryListContext, tagsList: Self.tagsList
+            storyListContext: storyListContext, archiveStoryListContext: archiveStoryListContext
         )
         let counters = peerMediaCounters(context: context, peerId: peerId, threadInfo: threadInfo, owner: owner, storyListContext: storyListContext, archiveStoryListContext: archiveStoryListContext, splitMedia: usesMediaDirectory) |> deliverOnMainQueue
         if accountDirectory || usesMediaDirectory {
@@ -906,10 +906,6 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
         default:
             return nil
         }
-    }
-
-    static var tagsList: [PeerMediaCollectionMode] {
-        return [.members, .stories, .archiveStories, .photoOrVideo, .saved, .file, .webpage, .music, .voice, .gifs, .commonGroups, .similarChannels, .similarBots, .gifts]
     }
 
     func controller(for id: String) -> LoomScreenHost? {

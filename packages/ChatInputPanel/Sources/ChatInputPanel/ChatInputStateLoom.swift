@@ -36,7 +36,6 @@ final class ChatInputStateProvider {
     }
 
     private(set) weak var chatInteraction: ChatInteraction?
-    private let context: any AccountContextProtocol
     private weak var document: ChatInputDocumentHost?
     private(set) var panel: ChatInputPartScreen?
     private(set) var content: ChatState?
@@ -67,7 +66,6 @@ final class ChatInputStateProvider {
 
     init(chatInteraction: ChatInteraction, document: ChatInputDocumentHost) {
         self.chatInteraction = chatInteraction
-        self.context = chatInteraction.interactionContext
         self.document = document
     }
 
@@ -117,10 +115,10 @@ final class ChatInputStateProvider {
     private func makePanelIfNeeded(kind: String, animated: Bool) -> Bool {
         if let panel, panel.kind == kind { return false }
         removePanel(animated: false)
-        guard let document, let environment = (context as? LoomUIContextProviding)?.loomUI else { return false }
+        guard let document else { return false }
         let images = ChatInputLoomImageMap(prefix: "chatInputStateChrome", unique: true)
         let frame = NSRect(origin: .zero, size: size)
-        guard let screen = ChatInputPartScreen(.bundled(id: kind == "news" ? "chat.input.news" : "chat.input.state", bundle: ChatInputPanelBundle.bundle), environment: environment, frame: frame, images: images) else { return false }
+        let screen = ChatInputPartScreen(kind: kind, state: ["pressed": false], images: images)
         screen.onEvent = { [weak self, weak screen] name, args in
             guard let self, let screen, self.panel === screen, let interaction = self.chatInteraction else { return }
             switch name {
@@ -196,7 +194,7 @@ final class ChatInputStateProvider {
         let plan = ChatInputRootPlanner.shared.resolve("stateLayout", [
             .record(facts), style, .list(icons), .record(newsActions?.news ?? [:]), input
         ], document: document, cache: false)
-        guard let value = plan["panel"], let box = ChatInputRootPlanner.rect(plan["container"]) else { return }
+        guard let value = plan["panel"] else { return }
         if let actions = newsActions, case let .record(news)? = plan["news"] {
             newsAppliedPalette = colors
             actions.news = news

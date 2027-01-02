@@ -78,7 +78,7 @@ final class WebGameSession: BrowserPage {
 
     var mediaFactory: LoomNativeControlFactory {
         { [weak self] element, changed in
-            guard let self, element.style.image == "webGame:page" else { return nil }
+            guard let self, element.image == "webGame:page" else { return nil }
             self.show(changed)
             return self.slot
         }

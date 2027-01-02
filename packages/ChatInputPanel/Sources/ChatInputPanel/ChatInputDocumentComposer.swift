@@ -59,9 +59,6 @@ final class ChatInputDocumentComposer {
     private var size: NSSize
     private weak var document: ChatInputDocumentHost?
 
-    var hasChips: Bool { chipsProvider != nil }
-    var chatState: ChatState { chatInteraction.presentation.state }
-
     init?(frame frameRect: NSRect, chatInteraction: ChatInteraction, textInteractions: TextView_Interactions) {
         guard chatInteraction.context is LoomUIContextProviding else { return nil }
         self.actions = ChatInputActionsModel(chatInteraction: chatInteraction)
@@ -125,7 +122,7 @@ final class ChatInputDocumentComposer {
     func setSize(_ size: NSSize) { self.size = size }
 
     private func setChips(_ chips: [ChatCustomInputChip]) {
-        let hadChips = hasChips
+        let hadChips = chipsProvider != nil
         let changed = self.chips != chips
         self.chips = chips
         if chips.isEmpty {
@@ -133,9 +130,8 @@ final class ChatInputDocumentComposer {
             chipsProvider = nil
         } else if let chipsProvider {
             if changed { chipsProvider.handle("update", [ChatInputPartScreen.chipRecords(chips)]) }
-        } else if let environment = (chatInteraction.context as? LoomUIContextProviding)?.loomUI {
-            chipsProvider = .chips(environment: environment, size: NSMakeSize(200, ChatInputChipsView.height),
-                                   items: { [weak self] in self?.chips ?? [] }, attachMenu: attach.contextMenu)
+        } else {
+            chipsProvider = .chips(items: { [weak self] in self?.chips ?? [] }, attachMenu: attach.contextMenu)
             if let document { chipsProvider?.attach(to: document, role: "chips") }
         }
         if hadChips != (chipsProvider != nil) { richDraftHeightChanged?() }
@@ -167,8 +163,8 @@ final class ChatInputDocumentComposer {
         } ?? .null
         return [
             "w": loomD(width), "h": loomD(size.height), "bottomHeight": loomD(bottomHeight),
-            "keyboardShown": .bool(ChatInputReplyKeyboardAppearance(presentation, document: document).shown),
-            "menu": menu, "link": .bool(chatInteraction.mode.customChatLink != nil), "chips": .bool(hasChips),
+            "keyboardShown": presentation.replyKeyboard(in: document)["shown"] ?? .bool(false),
+            "menu": menu, "link": .bool(chatInteraction.mode.customChatLink != nil), "chips": .bool(chipsProvider != nil),
             "kind": .string(ChatInputView.stateKind(presentation.state)),
             "loading": .bool(presentation.interfaceState.editState.map { $0.loadingState != .none } ?? false),
             "transcribing": .bool((chatInteraction.voiceTranscriptionStorage as? ChatVoiceTranscription)?.isActive == true), "dictating": .bool(isTranscribing),
@@ -243,20 +239,22 @@ final class ChatInputDocumentComposer {
 
     func updateLayout(motion: Value) {
         guard let document else { return }
-        var measured = facts(width: size.width)
-        let text = measure(&measured, lines: true)
+        var input = facts(width: size.width)
+        let text = measure(&input, lines: true)
         accessory.measureSize(text.length("field") - 20)
+        input["accessoryH"] = loomD(accessory.size.height)
         if let preview = richDraftPreview {
             let height = preview.relayout(width: text.length("text"))
+            input["inset"] = loomD(preview.richDraftVInset)
             if height != richDraftPreviewHeight {
                 richDraftPreviewHeight = height
+                input["draft"] = loomD(height)
                 DispatchQueue.main.async { [weak self] in self?.richDraftHeightChanged?() }
             }
         }
-        let input = facts(width: size.width).merging([
-            "measured": measured["measured"] ?? .null, "lines": measured["lines"] ?? .null,
-            "spring": .bool(springsFieldMerge), "merges": .bool(rootGlass.mergesGlass), "buttons": actions.settings
-        ])
+        input["spring"] = .bool(springsFieldMerge)
+        input["merges"] = .bool(rootGlass.mergesGlass)
+        input["buttons"] = actions.settings
         let plan = ChatInputRootPlanner.shared.resolve("compose", [.record(input), motion], document: document, cache: false)
         guard case let .record(field)? = plan["field"] else { return }
         let curve = LoomCurve.parse(motion).1

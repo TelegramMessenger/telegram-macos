@@ -15,31 +15,6 @@ import TelegramTheme
 import TelegramUtils
 import Colors
 
-struct ChatLoomPollOption {
-    let identifier: Data
-    let nameText: ChatDrawnSelectableText
-    let nameShimmer: LoomPixelImage?
-    let percent: Float?
-    let realPercent: Float
-    let isSelected: Bool
-    let isIncoming: Bool
-    let isBubbled: Bool
-    let isLoading: Bool
-    let isCorrect: Bool?
-    let isQuiz: Bool
-    let isMultipleSelected: Bool
-    let isMultipleChoice: Bool
-    let recentVoters: [EnginePeer.Id]
-    let voteCountText: ChatDrawnSelectableText?
-    let media: EngineRawMedia?
-    let anyOptionHasMedia: Bool
-    let hideResults: Bool
-    let contentHeight: CGFloat
-    let leftOptionInset: CGFloat
-    let percentImage: LoomPixelImage?
-    let presentation: TelegramPresentationTheme
-}
-
 extension ChatLoomDrawnPoll {
     static let avatarKind = "pollAvatar"
     static let optionInset: CGFloat = 13
@@ -177,7 +152,7 @@ extension ChatLoomDrawnPoll {
 
     static func draw(_ card: ChatCompactPollCard, presentation: TelegramPresentationTheme, chrome: inout ChatLoomDrawnChrome, listScale: CGFloat? = nil) -> ChatLoomTextBubble? {
         let source = card.source
-        let options = card.pollOptions(presentation: presentation)
+        let options = card.options
         let message = source.message
         let poll = source.poll
         let bubble = chrome.frame
@@ -196,7 +171,6 @@ extension ChatLoomDrawnPoll {
         var explanationShown = false
         var explanationHeight: CGFloat = 0
         if let explanation = card.explanation {
-            let scale = listScale ?? presentation.scaleFactor
             for candidate in [explanation, explanation.fallback?.value].compactMap({ $0 }) {
                 let frame = CGRect(x: origin.x + inset, y: origin.y, width: candidate.size.width, height: candidate.size.height)
                 let snapshot = chrome
@@ -245,13 +219,13 @@ extension ChatLoomDrawnPoll {
         var optionsHeight: CGFloat = 0
         let now = Date().timeIntervalSinceReferenceDate
         let scale = listScale ?? System.backingScale
-        guard let plans = optionChromePlans(options, width: viewWidth, scale: scale), plans.count == options.count else { return nil }
+        guard let plans = optionChromePlans(card, width: viewWidth, scale: scale), plans.count == options.count else { return nil }
         for (option, plan) in zip(options, plans) {
-            let rect = CGRect(x: origin.x, y: origin.y + optionsTop + optionsHeight, width: viewWidth, height: option.contentHeight)
+            let rect = CGRect(x: origin.x, y: origin.y + optionsTop + optionsHeight, width: viewWidth, height: option.contentSize.height)
             guard case let .record(plan) = plan,
-                  addOption(option, plan: plan, rect: rect, message: message, account: source.account, token: token, now: now, scale: scale,
+                  addOption(option, card: card, presentation: presentation, plan: plan, rect: rect, token: token, now: now, scale: scale,
                             to: &chrome) else { return nil }
-            optionsHeight += option.contentHeight
+            optionsHeight += option.contentSize.height
         }
 
         let colors = presentation.chat.bubble(source.isIncoming, source.isBubbled)
@@ -267,9 +241,6 @@ extension ChatLoomDrawnPoll {
             return (icon: addOptionIcon(color), label: addOptionLabel(color, width: width))
         }
         let action = source.actionText.map { actionStyle($0, color: tint(colors.activity, prepared["actionAlpha"])) }
-        func measure(_ size: CGSize?) -> Value {
-            size.map { .list([.double($0.width), .double($0.height)]) } ?? .null
-        }
         guard let footer = footerOutput("place", [
             .record([
                 "x": .double(origin.x), "y": .double(origin.y), "width": .double(viewWidth), "inset": .double(optionInset), "leading": .double(ChatHistoryMetrics.current.pollAnswerLeading),
@@ -277,8 +248,8 @@ extension ChatLoomDrawnPoll {
                 "optionsHeight": .double(optionsHeight), "typeEnd": .double(typeFrame.maxY - origin.y),
                 "addHeight": .double(card.addHeight), "deadlineHeight": .double(resultsInHeight)
             ]),
-            .record(["icon": measure(add?.icon.backingSize), "add": measure(add?.label.layoutSize), "total": measure(card.total?.layoutSize),
-                     "button": measure(action?.size), "action": measure(action?.text.layoutSize)])
+            .record(["icon": ChatHistoryStatus.size(add?.icon.backingSize), "add": ChatHistoryStatus.size(add?.label.layoutSize), "total": ChatHistoryStatus.size(card.total?.layoutSize),
+                     "button": ChatHistoryStatus.size(action?.size), "action": ChatHistoryStatus.size(action?.text.layoutSize)])
         ]) else { return nil }
 
         if let add {
@@ -341,7 +312,7 @@ extension ChatLoomDrawnPoll {
 
     private static let footerEvaluator = ChatPresentationDocument("chat.history.poll.footer-presentation", bundle: .module)
 
-    private static func footerOutput(_ handler: String, _ arguments: [Value]) -> LoomRecord? {
+    static func footerOutput(_ handler: String, _ arguments: [Value]) -> LoomRecord? {
         guard case let .record(output)? = footerEvaluator.value(handler, arguments, slot: "output") else { return nil }
         return output
     }
@@ -349,10 +320,6 @@ extension ChatLoomDrawnPoll {
     static func resultsIn(until end: Int32, now: Int32, hidden: Bool) -> ChatLoomDrawnCountdown.Reading {
         let reading = footerOutput("read", [.int(Int(end)), .int(Int(now)), .bool(hidden)])
         return .init(text: reading?["title"]?.asString ?? "", live: reading?["live"]?.isTruthy == true)
-    }
-
-    static func actionLabel(closed: Bool, multiple: Bool, selected: Bool, botQuiz: Bool, isPublic: Bool, count: Int32) -> String? {
-        footerEvaluator.value("label", [.record(["closed": .bool(closed), "multiple": .bool(multiple), "selected": .bool(selected), "botQuiz": .bool(botQuiz), "public": .bool(isPublic), "count": .int(Int(count))])], slot: "output")?.asString
     }
 
     static func addAttached(_ attached: Attached, frame: CGRect, account: Account?, presentation: TelegramPresentationTheme, token: String,
@@ -499,14 +466,16 @@ extension ChatLoomDrawnPoll {
     private static let optionEvaluator = LoomDocumentEvaluator(id: "chat.history.poll.option-presentation",
         document: optionChromeDocument, trust: .app)
 
-    private static func optionChromePlans(_ options: [ChatLoomPollOption], width: CGFloat, scale: CGFloat) -> [Value]? {
-        let facts = options.map { option -> Value in
+    private static func optionChromePlans(_ card: ChatCompactPollCard, width: CGFloat, scale: CGFloat) -> [Value]? {
+        let source = card.source
+        let leading = ChatHistoryMetrics.current.pollAnswerLeading
+        let facts = source.options.map { option -> Value in
             .record([
                 "fraction": option.percent.map { .double($0.isNaN ? 1 : Double($0)) } ?? .null,
-                "leftInset": .double(option.leftOptionInset), "hasMedia": .bool(option.anyOptionHasMedia),
+                "leftInset": .double(leading), "hasMedia": .bool(card.hasOptionMedia),
                 "selected": .bool(option.isSelected), "correct": option.isCorrect.map(Value.bool) ?? .null,
-                "quiz": .bool(option.isQuiz), "hidden": .bool(option.hideResults), "pending": .bool(option.isMultipleSelected),
-                "loading": .bool(option.isLoading), "incoming": .bool(option.isIncoming), "bubbled": .bool(option.isBubbled)
+                "quiz": .bool(source.poll.isQuiz), "hidden": .bool(option.hideResults), "pending": .bool(option.isMultipleSelected),
+                "loading": .bool(option.isLoading), "incoming": .bool(source.isIncoming), "bubbled": .bool(source.isBubbled)
             ])
         }
         let metrics: Value = .record(["width": .double(width), "scale": .double(scale), "barHeight": .double(progressHeight),
@@ -514,18 +483,19 @@ extension ChatLoomDrawnPoll {
         return optionEvaluator.value("place", [.list(facts), metrics], slot: "options")?.asList
     }
 
-    private static func addOption(_ option: ChatLoomPollOption, plan: LoomRecord, rect: CGRect, message: EngineRawMessage, account: Account?,
-                                  token: String, now: TimeInterval, scale: CGFloat, to chrome: inout ChatLoomDrawnChrome) -> Bool {
-        let optionKey = option.identifier.base64EncodedString()
+    private static func addOption(_ option: ChatCompactPollCard.Option, card: ChatCompactPollCard, presentation: TelegramPresentationTheme,
+                                  plan: LoomRecord, rect: CGRect, token: String, now: TimeInterval, scale: CGFloat, to chrome: inout ChatLoomDrawnChrome) -> Bool {
+        let message = card.source.message
+        let optionKey = option.source.option.opaqueIdentifier.base64EncodedString()
         let anchor = "poll:option:\(optionKey)"
         chrome.anchor(anchor, rect)
         let id = "poll.o\(optionKey)"
-        let chat = option.presentation.chat
-        let incoming = option.isIncoming
-        let bubbled = option.isBubbled
-        let icons = option.presentation.icons
+        let chat = presentation.chat
+        let incoming = card.source.isIncoming
+        let bubbled = card.source.isBubbled
+        let icons = presentation.icons
         let colors = chat.bubble(incoming, bubbled)
-        let isMultiple = option.isMultipleChoice
+        let isMultiple = card.source.poll.isMultiple
         func selectedIcon() -> LoomPixelImage {
             isMultiple ? chat.pollSquareSelected(incoming, bubbled, icons: icons) : chat.pollSelected(incoming, bubbled, icons: icons)
         }
@@ -536,17 +506,18 @@ extension ChatLoomDrawnPoll {
             isMultiple ? chat.pollSquareUnselected(incoming, bubbled, icons: icons) : chat.pollOptionUnselectedImage(incoming, bubbled, icons: icons)
         }
 
-        let name = option.nameText
+        let name = option.name
         let shownSelection = plan["selector"]?.asString == "selected" ? selectionIcon() : unselectedIcon()
-        let voters = option.recentVoters.compactMap { message.peers[$0] }
+        let voters = option.source.recentVoters.compactMap { message.peers[$0] }
+        let metrics = ChatHistoryMetrics.current
         guard let frames = ChatHistoryStatus.plan("pollOptionFrames", [
-            "m": ChatHistoryMetrics.current.pollLayout, "scale": .double(scale), "border": .double(CGFloat.borderSize),
+            "m": metrics.pollLayout, "scale": .double(scale), "border": .double(CGFloat.borderSize),
             "x": .double(rect.minX), "y": .double(rect.minY), "w": .double(rect.width), "h": .double(rect.height),
-            "left": .double(option.leftOptionInset), "nameHeight": .double(name.layoutSize.height),
+            "left": .double(metrics.pollAnswerLeading), "nameHeight": .double(name.layoutSize.height),
             "progress": plan["tw"] ?? .null, "busy": plan["busy"] ?? .null,
             "inset": .double(optionInset), "mediaSize": .double(optionMediaSize), "mediaGap": .double(optionMediaGap),
-            "hasMedia": .bool(option.anyOptionHasMedia), "voters": .int(voters.count),
-            "selection": ChatHistoryStatus.size(shownSelection.backingSize), "countSize": ChatHistoryStatus.size(option.voteCountText?.layoutSize)
+            "hasMedia": .bool(card.hasOptionMedia), "voters": .int(voters.count),
+            "selection": ChatHistoryStatus.size(shownSelection.backingSize), "countSize": ChatHistoryStatus.size(option.voteCount?.layoutSize)
         ]), let namePoint = ChatScreenLoomLayout.point(frames["name"]),
            let percentFrame = ChatScreenLoomLayout.rect(frames["percent"]),
            case let .record(geometry)? = frames["fields"],
@@ -564,8 +535,8 @@ extension ChatLoomDrawnPoll {
         case "incorrect": poppedImage = chat.pollSelectedIncorrect(incoming, bubbled, icons: icons)
         default: poppedImage = selectedIcon()
         }
-        let percentValue = Int(option.realPercent)
-        let animation = option.percent == nil ? nil : percentAnimation("\(token).\(optionKey)", value: percentValue, now: now)
+        let percentValue = option.source.realPercent
+        let animation = option.source.percent == nil ? nil : percentAnimation("\(token).\(optionKey)", value: percentValue, now: now)
 
         var fields = Dictionary(uniqueKeysWithValues: geometry.map { ($0.key, $0.value) })
         fields["bc"] = ChatLoomDrawnRecord.color(colors.pollOptionBorder)
@@ -579,10 +550,10 @@ extension ChatLoomDrawnPoll {
         }
         if let animation {
             let frames = percentFrames("\(id).percentCount", from: animation.from, to: animation.to, incoming: incoming, bubbled: bubbled,
-                                       presentation: option.presentation, frame: percentFrame)
+                                       presentation: presentation, frame: percentFrame)
             fields["qf"] = frames.extra["fr"] ?? .list([])
         } else {
-            let image = option.percent == nil ? chat.pollPercentAnimatedIcon(incoming, bubbled, value: 0) : (option.percentImage ?? chat.pollPercentAnimatedIcon(incoming, bubbled, value: percentValue))
+            let image = chat.pollPercentAnimatedIcon(incoming, bubbled, value: option.source.percent == nil ? 0 : percentValue)
             fields["qn"] = .string(ChatLoomDrawnGeneratedImages.name(image))
         }
         if plan["busy"]?.isTruthy == true {
@@ -590,7 +561,7 @@ extension ChatLoomDrawnPoll {
         }
         guard chrome.element(custom(optionKind, id: id, frame: rect, extra: fields)) else { return false }
 
-        if let media = option.media, let account {
+        if let media = option.source.option.media, let account = card.source.account {
             guard let mediaFrame = ChatScreenLoomLayout.rect(frames["media"]) else { return false }
             if addOptionMedia(media, id: "\(id).media", frame: mediaFrame, message: message, account: account, token: token, to: &chrome) {
                 chrome.anchor(anchor + ":media", mediaFrame)
@@ -600,7 +571,7 @@ extension ChatLoomDrawnPoll {
             guard let frame = ChatScreenLoomLayout.rect(frames["voters"]),
                   addAvatars(voters, at: frame.origin, id: "\(id).voters", message: message, to: &chrome) else { return false }
         }
-        if let count = option.voteCountText {
+        if let count = option.voteCount {
             guard let point = ChatScreenLoomLayout.point(frames["count"]),
                   addText("\(id).c", count, at: point, to: &chrome) else { return false }
         }

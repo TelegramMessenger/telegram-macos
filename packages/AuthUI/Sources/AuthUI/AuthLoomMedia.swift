@@ -14,11 +14,11 @@ enum AuthLoomMedia {
     private static let animations = ["keychain", "code_note", "email_recovery", "login_airplane", "login_word", "pirate_flag"]
 
     static let layers: LoomHostedLayerFactory = { element in
-        switch element.style.image {
+        switch element.image {
         case "auth:qr-matrix": return layer("qrcode_matrix") { [LottieColor(keyPath: "", color: dayClassicPalette.text)] }
         case "auth:qr-airplane": return layer("login_airplane")
         default:
-            let parts = element.style.image.components(separatedBy: ":")
+            let parts = element.image.components(separatedBy: ":")
             guard parts.count > 1, parts[0] == "lottie", animations.contains(parts[1]) else { return nil }
             return layer(parts[1], loops: !parts.contains("once"), colors: parts[1] == "code_note" ? noteColors : { [] })
         }

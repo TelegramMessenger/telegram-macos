@@ -45,7 +45,7 @@ final class ChatHeaderTitleLoomView: ChatHeaderLoomPanelView {
         push(.record(fields))
     }
 
-    override func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
+    override func hostedLayer(_ element: LoomMediaSlot) -> LoomHostedLayer? {
         switch element.image {
         case let name where name.hasPrefix("title:video:"): return videoPeer.map { LoomMediaPlayerLayer(context: chatInteraction.interactionContext, peer: $0._asPeer()) }
         default: return nil

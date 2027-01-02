@@ -125,10 +125,10 @@ public final class GroupCallLoomSession: LoomScreenLibrary, LoomPageBackend {
     public func bind(_ screen: inout LoomScreenConfiguration) {
         screen.libraries = LoomTelegramLibraries.windowControls(pointer: { [weak self] in self?.pointerState(for: $0) ?? .null }, hasScreencastPicker: { [weak self] in self?.sharing?.mode == .screencast })
         screen.media = { [weak self] element, _ in
-            element.kind == .media && element.style.image.hasPrefix("gcVideo:") ? self?.makeVideoControl(source: element.style.image) : nil
+            element.kind == .media && element.image.hasPrefix("gcVideo:") ? self?.makeVideoControl(source: element.image) : nil
         }
         screen.layers = { [weak self] element in
-            let source = element.style.image
+            let source = element.image
             if source.hasPrefix(GroupCallLottieLayer.prefix) { return GroupCallLottieLayer() }
             return self?.picture(source)?.layer
         }

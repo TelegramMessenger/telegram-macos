@@ -129,7 +129,7 @@ final class ShareHost: LoomBoundLibrary, LoomPageBackend {
 
     func makeTopicLayers() -> LoomHostedLayerFactory {
         { [weak self] element in
-            guard let self, element.style.image.hasPrefix("share:topic:"), let spec = self.topicIcons[String(element.style.image.dropFirst("share:topic:".count))] else { return nil }
+            guard let self, element.image.hasPrefix("share:topic:"), let spec = self.topicIcons[String(element.image.dropFirst("share:topic:".count))] else { return nil }
             if let fileId = spec.fileId { return LoomFrameEmoji(fileId, size: element.frame.size, ink: theme.colors.accent, context: self.context, still: true) }
             let layer = SimpleLayer()
             layer.bounds = CGRect(origin: .zero, size: element.frame.size)

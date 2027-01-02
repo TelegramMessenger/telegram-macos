@@ -28,7 +28,7 @@ final class ReorderTests: WindowTestCase {
 
     private final class OffsetControl: LoomNativeControl {
         let view = makeTestPlatformView()
-        func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
+        func update(_ element: LoomMediaSlot, theme: LoomTheme, animated: Bool) {}
         func frame(for rect: CGRect) -> CGRect { rect.insetBy(dx: 2, dy: 3) }
     }
 

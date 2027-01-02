@@ -1,9 +1,12 @@
 import Colors
 import Foundation
 import LoomApp; import LoomCore
-import LoomSignalBridge
+@_exported import LoomSignalBridge
 import LoomTelegram
 import LoomUI
+#if os(macOS) && !LOOM_PORTABLE
+import PlatformMac
+#endif
 import PlatformServices
 import SwiftSignalKit
 import TelegramContext
@@ -11,8 +14,8 @@ import TelegramCore
 import TelegramTheme
 import TelegramUtils
 
-enum LoomAlertsBackend {
-    static func present(_ screen: LoomScreenController, element: String, for window: PlatformWindow, clickable: Bool = true, fades: Bool = false, isNotice: Bool = true) -> (() -> Void)? {
+public enum LoomAlertsBackend {
+    public static func present(_ screen: LoomScreenController, element: String, for window: PlatformWindow, clickable: Bool = true, fades: Bool = false, isNotice: Bool = true) -> (() -> Void)? {
         guard let window = window as? HandlerWindow else { return nil }
         let target = LoomDocumentModal.windowRedirect?(window) ?? window
         let sizeInWindow = LoomSkinHost.token("toastMeasureInWindow", screen: "alerts.toast") == 1
@@ -228,12 +231,12 @@ public final class LoomQuestion: LoomScreenLibrary {
         libraries.linkValue = { [weak self] in self?.resolve($0) }
         (screen.account, screen.title, screen.libraries, screen.images) = (spec["field"] == nil ? nil : account, nonEmpty(spec["title"]) ?? "", libraries, images)
         screen.media = { [weak self] element, _ in
-            let placed = self?.mount(element.style.image, size: element.frame.size)
+            let placed = self?.mount(element.image, size: element.frame.size)
             placed?.isPlaced = true
             placed?.screen.platformView.updateNow()
             return placed?.control
         }
-        screen.mediaMeasure = { [weak self] element, width in self?.height(element.style.image, width: width).map { CGSize(width: width, height: $0) } }
+        screen.mediaMeasure = { [weak self] element, width in self?.height(element.image, width: width).map { CGSize(width: width, height: $0) } }
         screen.presentation = look
         screen.state.merge(["ask": .record(LoomRecord(spec)), "regions": .record(LoomRecord(regions)), "look": lookRecord]) { $1 }
         if spec["fullHeader"]?.isTruthy == true { screen.meta["horizontalInset"] = 0 }

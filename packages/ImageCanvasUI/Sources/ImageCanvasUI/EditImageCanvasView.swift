@@ -494,9 +494,9 @@ final class EditImageCanvasAnimatedPhoto: LoomHostedArtwork {
     override func playbackChanged() { media.animator.isActive = isPlayable }
 }
 
-private final class EditImageCanvasStage: LoomSlotArtwork {
+private final class EditImageCanvasStage: LoomHostedArtwork {
     var resized: ((CGSize) -> Void)?, played: ((Bool) -> Void)?
 
     override func playbackChanged() { played?(isPlayable) }
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) { resized?(size) }
+    override func arrange(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) { resized?(size) }
 }

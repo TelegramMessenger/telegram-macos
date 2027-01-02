@@ -8,7 +8,7 @@ private final class PaddedNative: LoomNativeControl {
     let view = makeTestPlatformView()
     let kind: NodeKind
     init(_ kind: NodeKind) { self.kind = kind }
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
+    func update(_ element: LoomMediaSlot, theme: LoomTheme, animated: Bool) {}
 }
 
 final class NativePaddingTests: WindowTestCase {

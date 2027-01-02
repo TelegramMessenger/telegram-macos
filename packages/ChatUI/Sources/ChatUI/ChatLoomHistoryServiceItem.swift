@@ -149,18 +149,13 @@ final class ChatLoomHistoryServiceItem: ChatHistoryMessageItem, ChatCompactActio
         return media is TelegramMediaExpiredContent || message.hasVanishingMedia ? message : nil
     }
 
-    static func storyMentionMessage(in entry: ChatHistoryEntry) -> EngineRawMessage? {
-        guard case let .MessageEntry(message, _, _, _, _, _, _) = entry, message.media.count == 1,
-              let story = message.media.first as? TelegramMediaStory, story.isMention else { return nil }
-        return message
-    }
-
     static func make(_ size: CGSize, entry: ChatHistoryEntry, interaction: ChatInteraction, presentation: TelegramPresentationTheme, channelCommentButton: Bool? = nil, anyAction: Bool = false) -> ChatLoomHistoryServiceItem? {
-        let actionMedia = action(in: entry)
+        guard anyAction || !Thread.isMainThread, case let .MessageEntry(message, _, _, renderType, _, _, _) = entry,
+              message.media.count == 1, let media = message.media.first else { return nil }
+        let actionMedia = media as? TelegramMediaAction
         let lifetime = actionMedia == nil ? lifetimeMessage(in: entry) : nil
-        let storyMention = actionMedia == nil && lifetime == nil ? storyMentionMessage(in: entry) : nil
-        guard anyAction || !Thread.isMainThread, actionMedia != nil || lifetime != nil || storyMention != nil,
-              case let .MessageEntry(message, _, _, renderType, _, _, _) = entry else { return nil }
+        let story = actionMedia == nil && lifetime == nil ? media as? TelegramMediaStory : nil
+        guard actionMedia != nil || lifetime != nil || story?.isMention == true else { return nil }
         let isSyntheticText: Bool
         if case .customText? = actionMedia?.action {
             isSyntheticText = entry.isFakeMessage
@@ -191,8 +186,8 @@ final class ChatLoomHistoryServiceItem: ChatHistoryMessageItem, ChatCompactActio
             if #available(macOS 10.15, *), let transfer = content.walletTransferData, transfer.isIncoming || ChatHistoryUIHooks.wallet != nil {
                 walletTransferData = transfer
             }
-        } else if storyMention != nil, let story = message.media.first as? TelegramMediaStory {
-            let loading = message.associatedStories[story.storyId] == nil && context.account.viewTracker.pendingMessageReferences.hasLoadingReferences(messageId: message.id)
+        } else if let story {
+            let loading = ChatCompactStoryMentionItem.isLoading(message, story: story, context: context)
             let line = ChatCompactServiceTexts.storyMention(EngineMessage(message), isIncoming: message.isIncoming(context.account, renderType == .bubble), isLoading: loading)
             _ = text.append(string: line, color: presentation.chatServiceItemTextColor, font: .normal(presentation.fontSize))
             if message.isExpiredStory && !loading {

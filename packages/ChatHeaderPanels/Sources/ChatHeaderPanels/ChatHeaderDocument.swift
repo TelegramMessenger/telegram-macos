@@ -183,8 +183,8 @@ public final class ChatHeaderDocumentView {
         parts.imageSources
     }
 
-    func media(_ element: any LoomMediaSlot) -> LoomNativeControl? { parts.media(element) }
-    func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? { parts.hostedLayer(element) }
+    func media(_ element: LoomMediaSlot) -> LoomNativeControl? { parts.media(element) }
+    func hostedLayer(_ element: LoomMediaSlot) -> LoomHostedLayer? { parts.hostedLayer(element) }
 
     func set(_ part: ChatHeaderLoomPanelView, _ value: Value) {
         let key = part.documentKey

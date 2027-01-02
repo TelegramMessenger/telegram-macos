@@ -8,7 +8,7 @@ enum ChatRecordingOverlayState: String { case voice, video, fixed }
 
 public struct ChatDictationButtonOrigin {
     public let screenFrame: CGRect
-    public let icon: LoomPixelImage?
+    let icon: Value
 }
 
 struct ChatRecordingConvertTooltip {
@@ -44,8 +44,8 @@ final class ChatInputRecordingPanel {
 
     private let isVideoRecorder: Bool
     var chatTheme: TelegramPresentationTheme? { didSet { pushBoth() } }
-    private var theme: TelegramPresentationTheme { chatInputResolvedTheme(chatTheme) }
-    private let images: ChatInputLoomImageMap
+    private var theme: TelegramPresentationTheme { chatTheme ?? TelegramTheme.theme }
+    private let images = ChatInputLoomImageMap(prefix: "chatRecPanel")
     private var waveform: Value = .null { didSet { if waveform != oldValue { push() } } }
     private var overlayWindow: OverlayWindow?, convertTooltip = ChatRecordingConvertTooltip()
     private(set) var overlayScreen: ChatInputPartScreen?
@@ -94,10 +94,8 @@ final class ChatInputRecordingPanel {
         self.recorder = recorder
         self.isVideoRecorder = recorder.isRoundVideo
         self.state = recorder.isRoundVideo ? .video : .voice
-        let images = ChatInputLoomImageMap(prefix: "chatRecPanel")
-        self.images = images
         screen = ChatInputPartScreen(kind: "recording.panel", state: [:], images: images)
-        screen.onEvent = { [weak self] name, args in self?.perform(name, Array(args.dropFirst())) }
+        screen.onEvent = { [weak self] name, args in self?.perform(name, args) }
         submissionDisposable.set((recorder.submissionState.get() |> deliverOnMainQueue).start(next: { [weak self] in self?.updateSubmissionState($0) }))
         lockDisposable.set((chatInteraction.context.sharedContext.isPasscodeLocked |> distinctUntilChanged |> deliverOnMainQueue).start(next: { [weak self] in self?.setLocked($0) }))
     }
@@ -328,14 +326,6 @@ final class ChatInputRecordingPanel {
         pushOverlay(didUpdateSendButtonCenter ? motion : .null)
     }
 
-    private var stateGlyph: LoomPixelImage? {
-        switch state {
-        case .voice: return theme.icons[.chatOverlayVoiceRecording]
-        case .video: return theme.icons[.chatOverlayVideoRecording]
-        case .fixed: return theme.icons[.send_message_large]
-        }
-    }
-
     func pushOverlay(_ motion: Value = .null) {
         guard let overlayScreen, let content = overlayWindow?.contentHost else { return }
         let center = sendButtonCenterInOverlaySpace
@@ -357,20 +347,21 @@ final class ChatInputRecordingPanel {
     }
 
     private func perform(_ name: String, _ args: [Value]) {
+        let payload = args.dropFirst()
         switch name {
         case "partDelete":
             if isTranscribing { chatInteraction.voiceTranscription?.perform(.cancel) } else { discardRecording() }
         case "partPlay": previewPlayer?.toggle()
         case "partSeek":
-            if let time = args.first?.asDouble { previewPlayer?.seek(to: time) }
-        case "partTrimCommit": updateTimeline("commit", ["isEnd": args.first ?? .null])
+            if let time = payload.first?.asDouble { previewPlayer?.seek(to: time) }
+        case "partTrimCommit": updateTimeline("commit", ["isEnd": payload.first ?? .null])
         case "partTrimDrag":
-            guard args.count > 4 else { return }
-            updateTimeline("drag", ["isEnd": args[0], "from": args[1], "to": args[2], "ended": args[3], "w": args[4]])
+            guard args.count >= 6 else { return }
+            updateTimeline("drag", ["isEnd": args[1], "from": args[2], "to": args[3], "ended": args[4], "w": args[5]])
         case "partRound":
-            switch args.first?.asString {
+            switch payload.first?.asString {
             case "shape":
-                if isVideoRecorder, args.count == 2 { _ = VideoRecorderModal.current?.screen.handle("selectVideoShape", [args[1]], directInput: true) }
+                if isVideoRecorder, let shape = payload.last, payload.count == 2 { _ = VideoRecorderModal.current?.screen.handle("selectVideoShape", [shape], directInput: true) }
             case "pause": togglePause()
             case "once": toggleViewOnce()
             case "transcribe":
@@ -381,7 +372,7 @@ final class ChatInputRecordingPanel {
             guard state != .fixed, !isDismissing else { return }
             if name == "partLock" { hold() } else { startTranscribing() }
         case "partMenu":
-            let id = args.first?.asString ?? ""
+            let id = payload.first?.asString ?? ""
             guard id == "transcribe" || (id == "blob" && canTranscribe), let anchor = overlayScreen?.menuView,
                   let event = overlayScreen?.menuEvent ?? Platform.current.input.currentEvent else { return }
             ChatInputSendModel.showSendMenu(chatInteraction, dictating: true, recordedAudio: isPaused, event: event, anchor: anchor)
@@ -397,11 +388,11 @@ final class ChatInputRecordingPanel {
         guard let overlayWindow = Hosts.current.overlayWindow(over: window, margin: 120) else { return }
         self.overlayWindow = overlayWindow
         if let environment = (chatInteraction.context as? LoomUIContextProviding)?.loomUI {
-            if let screen = ChatInputPartScreen(.bundled(id: "chat.input.recording.overlay", bundle: ChatInputPanelBundle.bundle), environment: environment, frame: CGRect(origin: .zero, size: overlayWindow.frame.size)) {
+            if let screen = ChatInputPartScreen(.bundled(id: "chat.input.recording.overlay", bundle: ChatCoreBundle.bundle), environment: environment, frame: CGRect(origin: .zero, size: overlayWindow.frame.size)) {
                 screen.view.layer?.masksToBounds = false
                 screen.presenter?.view.tracksPointerInActiveApp = self.isVideoRecorder
                 overlayWindow.show(screen.view)
-                screen.onEvent = { [weak self] name, args in self?.perform(name, Array(args.dropFirst())) }
+                screen.onEvent = { [weak self] name, args in self?.perform(name, args) }
                 overlayScreen = screen
                 lastOverlay = .null
             }
@@ -494,7 +485,8 @@ final class ChatInputRecordingPanel {
 
     func dragged(dx: CGFloat, dy: CGFloat) {
         guard state != .fixed, !isDismissing, let overlayScreen else { return }
-        inRunLoopTransaction { _ = overlayScreen.handle("drag", [loomD(dx), loomD(dy)] + overlayPointer) }
+        Platform.current.compositor.openImplicit()
+        _ = overlayScreen.handle("drag", [loomD(dx), loomD(dy)] + overlayPointer)
     }
 
     private func hold(_ motion: Value = "spring") {
@@ -570,8 +562,10 @@ final class ChatInputRecordingPanel {
 
     private func dictationButtonOrigin() -> ChatDictationButtonOrigin? {
         guard let overlayWindow, overlayWindow.isAttached else { return nil }
-        guard let circle = elementWindowRect("overlay.disc", in: overlayScreen) else { return nil }
-        return ChatDictationButtonOrigin(screenFrame: overlayWindow.convertToScreen(circle), icon: stateGlyph)
+        guard let circle = elementWindowRect("overlay.disc", in: overlayScreen),
+              case let .record(overlay)? = overlayScreen?.value(of: "o"),
+              case let .record(blob)? = overlay["blob"] else { return nil }
+        return ChatDictationButtonOrigin(screenFrame: overlayWindow.convertToScreen(circle), icon: blob["state"] ?? "")
     }
 
     private func fadeDictationControls(_ duration: Double) {

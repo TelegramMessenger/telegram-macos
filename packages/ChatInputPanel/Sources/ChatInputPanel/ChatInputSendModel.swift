@@ -59,7 +59,7 @@ public enum ChatInputSendModel {
             chatInteraction?.sendMessage(silent, schedule, chatInteraction?.presentation.messageEffect)
         })
         guard let menu, let schedule = menu.actions["schedule"],
-              LoomMenuHost.evaluate("chat.input.send.menu", bundle: ChatInputPanelBundle.bundle, handler: "schedules", arguments: [.record(LoomRecord(menu.facts))]) == .bool(true) else { return false }
+              LoomMenuHost.evaluate("chat.input.send.menu", bundle: ChatCoreBundle.bundle, handler: "schedules", arguments: [.record(LoomRecord(menu.facts))]) == .bool(true) else { return false }
         schedule()
         return true
     }
@@ -67,7 +67,7 @@ public enum ChatInputSendModel {
     static func showSendMenu(_ chatInteraction: ChatInteraction, dictating: Bool, recordedAudio: Bool = false, event: PlatformInputEvent, anchor: PlatformHost) {
         if dictating {
             guard let transcription = chatInteraction.voiceTranscription else { return }
-            LoomMenuHost.show("chat.input.dictation.menu", bundle: ChatInputPanelBundle.bundle, data: transcription.languageMenuData(recordedAudio: recordedAudio), event: event, for: anchor, account: chatInteraction.interactionContext) { [weak transcription] id in
+            LoomMenuHost.show("chat.input.dictation.menu", bundle: ChatCoreBundle.bundle, data: transcription.languageMenuData(recordedAudio: recordedAudio), event: event, for: anchor, account: chatInteraction.interactionContext) { [weak transcription] id in
                 ChatVoiceTranscription.pickMenu(id, in: transcription)
             }
             return
@@ -81,7 +81,7 @@ public enum ChatInputSendModel {
     static func presentSendMenu(_ menu: ChatSendMenuFacts, chatInteraction: ChatInteraction, event: PlatformInputEvent, anchor: PlatformHost) {
         var options = LoomMenuHost.Options(bottomAnchor: true)
         options.topWindow = menu.topWindow
-        LoomMenuHost.show("chat.input.send.menu", bundle: ChatInputPanelBundle.bundle, data: menu.facts, event: event, for: anchor, account: chatInteraction.interactionContext, options: options) { [actions = menu.actions] id in
+        LoomMenuHost.show("chat.input.send.menu", bundle: ChatCoreBundle.bundle, data: menu.facts, event: event, for: anchor, account: chatInteraction.interactionContext, options: options) { [actions = menu.actions] id in
             if !ChatDictationShortcut.pick(id) { actions[id]?() }
         }
     }

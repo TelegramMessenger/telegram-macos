@@ -25,14 +25,14 @@ final class ChatHeaderDocumentParts {
     }
     func remove(_ key: String) { parts[key] = nil }
     var imageSources: [LoomImageSource] { parts.keys.sorted().compactMap { parts[$0]?.value?.images } }
-    func media(_ element: any LoomMediaSlot) -> LoomNativeControl? { resolve(element) { $0.media(element) } }
-    func hostedLayer(_ element: any LoomMediaSlot) -> LoomHostedLayer? { resolve(element) { $0.hostedLayer(element) } }
-    private func resolve<Result>(_ element: any LoomMediaSlot, _ value: (ChatHeaderLoomPanelView) -> Result?) -> Result? {
+    func media(_ element: LoomMediaSlot) -> LoomNativeControl? { resolve(element) { $0.media(element) } }
+    func hostedLayer(_ element: LoomMediaSlot) -> LoomHostedLayer? { resolve(element) { $0.hostedLayer(element) } }
+    private func resolve<Result>(_ element: LoomMediaSlot, _ value: (ChatHeaderLoomPanelView) -> Result?) -> Result? {
         func find(_ id: String) -> Result? {
             guard id.hasPrefix("slot."), let part = parts[String(id.dropFirst(5))]?.value else { return nil }
             return value(part)
         }
-        if let result = find(element.slotId) ?? element.ancestorValue(find) { return result }
+        if let result = find(element.id) ?? element.ancestorValue(find) { return result }
         for key in parts.keys.sorted() {
             if let part = parts[key]?.value, let result = value(part) {
                 return result

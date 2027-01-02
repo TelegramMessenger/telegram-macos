@@ -85,7 +85,7 @@ final class WebbotShareMessage: LoomScreenLibrary {
     }
 }
 
-private final class WebbotShareMessagePreviewMedia: LoomSlotControl {
+private final class WebbotShareMessagePreviewMedia: LoomHostProvider {
     static func previewMessage(context: any AccountContextProtocol, bot: EnginePeer, result: ChatContextResult) -> EngineMessage {
         var text = ""
         var textAttributes: EngineMessage.Attribute?
@@ -133,12 +133,12 @@ private final class WebbotShareMessagePreviewMedia: LoomSlotControl {
     var hitPolicy: LoomNativeHitPolicy { message.media.first is TelegramMediaWidget ? .none : .view }
 
     var media: LoomNativeControlFactory {
-        return { element, _ in element.style.image == Self.source && self.mount(width: element.frame.width) ? self : nil }
+        return { element, _ in element.image == Self.source && self.mount(width: element.frame.width) ? self : nil }
     }
 
     var measure: LoomNativeControlMeasure {
         return { element, width in
-            guard element.style.image == Self.source, width > 0, width.isFinite else { return nil }
+            guard element.image == Self.source, width > 0, width.isFinite else { return nil }
             let preview = self.sizedPreview(width: width)
             return CGSize(width: width, height: preview.height)
         }
@@ -169,7 +169,7 @@ private final class WebbotShareMessagePreviewMedia: LoomSlotControl {
         return host != nil
     }
 
-    func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) { _ = mount(width: slot.frame.width) }
+    func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) { _ = mount(width: slot.frame.width) }
 
     func frame(for rect: CGRect) -> CGRect { host.frame(for: rect) }
 }

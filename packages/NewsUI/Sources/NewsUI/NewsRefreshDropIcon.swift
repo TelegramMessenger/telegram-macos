@@ -6,7 +6,7 @@ import TelegramTheme
 
 enum NewsRefreshDropMedia {
     static let layers: LoomHostedLayerFactory = { element in
-        switch element.style.image {
+        switch element.image {
         case "news-drop:rest":
             return NewsRefreshDropLayer(popping: false)
         case "news-drop:pop":
@@ -17,7 +17,7 @@ enum NewsRefreshDropMedia {
     }
 }
 
-private final class NewsRefreshDropLayer: LoomSlotArtwork {
+private final class NewsRefreshDropLayer: LoomHostedArtwork {
     private let player = LottieLayerPlayer(frame: .zero)
     private let popping: Bool
     private var playback = NewsDropPlayback<PlatformColor>()
@@ -27,7 +27,7 @@ private final class NewsRefreshDropLayer: LoomSlotArtwork {
         super.init(player.layer)
     }
 
-    override func arrangeSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, theme loomTheme: LoomTheme) {
+    override func arrange(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, theme loomTheme: LoomTheme) {
         let tint = slot.foreground.flatMap { PlatformColor(loomTheme.color($0, default: "accent")) } ?? theme.colors.accent
         playback.configure(size: size, scale: scale, tint: tint)
         playbackChanged()

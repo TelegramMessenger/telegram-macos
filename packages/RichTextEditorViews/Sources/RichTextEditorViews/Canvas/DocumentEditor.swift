@@ -85,7 +85,7 @@ public class DocumentEditor {
     var openUndoRun: (kind: UndoCoalescing, caret: Int)?
     func breakUndoCoalescing() { openUndoRun = nil }
 
-    var contentMargin: CGFloat = CanvasMetrics.pageMargin {
+    var contentMargin: CGFloat = BlockMetrics.pageMargin {
         didSet { guard oldValue != contentMargin else { return }; needsLayout = true }
     }
 

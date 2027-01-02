@@ -21,7 +21,7 @@ private final class PasscodeTestInput: LoomSecretInput {
         self.changed = changed
     }
 
-    func update(_ element: Element, theme: LoomTheme, animated: Bool) {}
+    func update(_ element: LoomMediaSlot, theme: LoomTheme, animated: Bool) {}
 
     func shake() {}
 

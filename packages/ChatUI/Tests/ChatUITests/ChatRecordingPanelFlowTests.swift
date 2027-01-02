@@ -207,7 +207,7 @@ extension ChatHistoryMediaModeTests {
 
     func testTheClockRunsInTheDocumentAndFollowsTheRecorderAfterAJump() throws {
         try recording { stage, _ in
-            func drawn(_ key: String) -> Value? { Stage.field(key, of: stage.host.loom.runtime.value(of: "recorder")) }
+            func drawn(_ key: String) -> Value? { Stage.field(key, of: stage.host.view.runtime.value(of: "recorder")) }
             func clock(_ key: String) -> Double? { Stage.field(key, of: drawn("clock"))?.asDouble }
             let started = try XCTUnwrap(clock("at"))
             XCTAssertEqual(clock("duration"), 1)

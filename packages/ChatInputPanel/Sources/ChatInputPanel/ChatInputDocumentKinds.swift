@@ -1,3 +1,4 @@
+import ChatCore
 import Foundation
 import InputDataUI
 import LoomApp
@@ -16,7 +17,7 @@ public enum ChatInputDocumentKinds {
         if let document = bundled[id] { return document }
         guard !missing.contains(id) else { return nil }
         do {
-            let document = try LoomScreenSource.bundled(id: id, bundle: ChatInputPanelBundle.bundle).bundledDocument()
+            let document = try LoomScreenSource.bundled(id: id, bundle: ChatCoreBundle.bundle).bundledDocument()
             bundled[id] = document
             return document
         } catch {

@@ -9,6 +9,18 @@ import InputDataUI
 import LoomApp
 import TelegramUtils
 
+extension ChatPresentationInterfaceState {
+    func replyKeyboard(in document: ChatInputDocumentHost?) -> LoomRecord {
+        guard let message = keyboardButtonsMessage, let markup = message.replyMarkup else { return LoomRecord() }
+        return ChatInputRootPlanner.shared.resolve("replyKeyboardAppearance", [
+            .int(markup.rows.count), .bool(markup.flags.contains(.persistent)),
+            .string(message.id.description),
+            interfaceState.messageActionsState.closedButtonKeyboardMessageId.map { .string($0.description) } ?? .null,
+            .bool(state == .normal)
+        ], document: document)
+    }
+}
+
 extension ChatInputPartScreen {
     private static func actionKind(_ action: ReplyMarkupButtonAction) -> (String, Bool) {
         switch action {
@@ -23,7 +35,7 @@ extension ChatInputPartScreen {
         }
     }
 
-    static func keyboardContent(_ rows: [ReplyMarkupRow], theme: TelegramPresentationTheme, images: KeyboardImages?) -> Value {
+    static func keyboardContent(_ rows: [ReplyMarkupRow], theme chatTheme: TelegramPresentationTheme, images: KeyboardImages?) -> Value {
         var hasActionAssets = false
         var frames: [Int64: EmojiFrameRegistration] = [:]
         defer { images?.frames = frames }
@@ -44,20 +56,20 @@ extension ChatInputPartScreen {
         }
         guard rows.contains(where: { !$0.buttons.isEmpty }) else { return .record(["rows": .list(rawRows)]) }
 
-        let colors = theme.colors
-        let globalColors = chatInputResolvedTheme(nil).colors
+        let colors = chatTheme.colors
+        let globalColors = appAppearance.presentation.colors
         typealias StyleColor = ReplyMarkupButton.Style.Color
         func ink(_ token: String, _ color: PlatformColor, _ global: PlatformColor) -> Value {
             ["token": .string(token), "hex": .string(color.loomSRGBHex(uppercase: false)),
              "global": .string(global.loomSRGBHex(uppercase: false)), "ink": .string(color.readableInk.loomSRGBHex(uppercase: false))]
         }
         var icons: [String: Value] = [:]
-        let prefix = hasActionAssets ? "chatKeyboard:\(UInt(bitPattern: ObjectIdentifier(theme).hashValue)):" : ""
+        let prefix = hasActionAssets ? "chatKeyboard:\(UInt(bitPattern: ObjectIdentifier(chatTheme).hashValue)):" : ""
         images?.icons.removeAll(keepingCapacity: true)
         if hasActionAssets {
-            let assets = ["url": theme.chat.serviceIcon(.actionUrl, theme: theme), "payment": theme.chat.serviceIcon(.invoice, theme: theme),
-                          "share": theme.chat.serviceIcon(.actionShare, theme: theme), "profile": theme.chat.serviceIcon(.actionProfile, theme: theme),
-                          "webapp": theme.chat.serviceIcon(.actionWebUrl, theme: theme), "copy": theme.chat.serviceIcon(.actionCopy, theme: theme)]
+            let assets = ["url": chatTheme.chat.serviceIcon(.actionUrl, theme: chatTheme), "payment": chatTheme.chat.serviceIcon(.invoice, theme: chatTheme),
+                          "share": chatTheme.chat.serviceIcon(.actionShare, theme: chatTheme), "profile": chatTheme.chat.serviceIcon(.actionProfile, theme: chatTheme),
+                          "webapp": chatTheme.chat.serviceIcon(.actionWebUrl, theme: chatTheme), "copy": chatTheme.chat.serviceIcon(.actionCopy, theme: chatTheme)]
             for (name, image) in assets { images?.icons[prefix + name] = image }
             icons = assets.mapValues { ["width": loomD($0.systemSize.width), "height": loomD($0.systemSize.height)] }
         }
@@ -93,7 +105,7 @@ extension ChatInputPartScreen {
         local.context = context
         let images = ChatComposerSceneSources(scene: local)
         images.images = [provider.loomImages].compactMap { $0 }
-        return ChatInputPartScreen(.bundled(id: "chat.input.keyboard", bundle: ChatInputPanelBundle.bundle), environment: provider.loomUI, frame: .zero, images: images)
+        return ChatInputPartScreen(kind: "keyboard", state: [:], images: images)
     }
 
     func updateKeyboard(messageId: EngineMessage.Id, stableVersion: UInt32, rows: [ReplyMarkupRow], interactions: @escaping (ReplyMarkupButton) -> Void, theme: TelegramPresentationTheme, width: CGFloat, scale: CGFloat) {

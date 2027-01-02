@@ -55,7 +55,7 @@ final class InstantPageStack {
     var media: LoomNativeControlFactory {
         { [weak self] element, _ in
             let prefix = "instantView:page:"
-            let name = element.style.image
+            let name = element.image
             guard name.hasPrefix(prefix), let self, let page = self.history[String(name.dropFirst(prefix.count))] else { return nil }
             self.prepare(page)
             return InstantPageStackPageControl(controller: page.controller)
@@ -175,7 +175,7 @@ final class InstantPageStack {
     }
 }
 
-private final class InstantPageStackPageControl: LoomSlotControl {
+private final class InstantPageStackPageControl: LoomHostProvider {
     private let controller: LoomScreenController
 
     var nativeHost: LoomHost { controller.view }
@@ -187,7 +187,7 @@ private final class InstantPageStackPageControl: LoomSlotControl {
         view.autoresizingMask = []
     }
 
-    func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+    func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         view.layer?.backgroundColor = theme.colors["background"]
     }
 }

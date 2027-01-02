@@ -150,7 +150,7 @@ class PeerInfoArguments<Context: AccountContextProtocol> {
 
     func showBoostModal(infoOnly: Bool = false, autotranslationLevel: Int32? = nil) {
         let context = self.context
-        let signal: Signal<(EngineRawPeer, ChannelBoostStatus?, MyBoostStatus?)?, NoError> = context.engine.profileLoadedPeer(peerId) |> mapToSignal { value in
+        let signal: Signal<(EngineRawPeer, ChannelBoostStatus?, MyBoostStatus?)?, NoError> = context.engine.loadedChatPeer(peerId) |> mapToSignal { value in
             combineLatest(context.engine.peers.getChannelBoostStatus(peerId: value.id), context.engine.peers.getMyBoostStatus()) |> map { (value, $0, $1) }
         }
         let notice = self.notice
@@ -635,7 +635,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
             return LoomScreenHost()
         }
         surface.list.attach(environment: environment, account: context)
-        let media: LoomNativeControlFactory = { [weak self] element, _ in self?.surface.slot(element.style.image) }
+        let media: LoomNativeControlFactory = { [weak self] element, _ in self?.surface.slot(element.image) }
         guard let page = LoomScreens.controller("peerinfo.root", context: context, state: ["pushedManagement": .bool(pushedManagement)], native: ["media": media]) as? LoomScreenController else { return LoomScreenHost() }
         self.page = page
         page.sizingSection = surface.list.screen
@@ -647,7 +647,6 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
         page.analyticsPeer = AnalyticsValues.PeerType(peer: peer, accountPeerId: context.peerId)
         page.hostedAgentPeerID = peerId.toInt64()
         page.hostedNavigationBackdrop = surface.pushBackdrop.screen.map { LoomHostedControl($0.platformView) }
-        page.hostedTransitionLock = { [weak list = surface.list] in list?.isDynamicContentLocked = $0 }
         page.hostedNavigation = { [weak self] _ in self?.mediaController?.navigationController = self?.navigationController }
         page.hostedHeaderOffset = { [weak self] overflow, _ in
             guard let self else { return }
@@ -1041,18 +1040,14 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
         let view = surface
         let table = view.list
         var gradient: [PlatformColor]?
-        var mediaPane: PeerMediaBlockRowItem?
         var editingContact = false
-        table.enumerateItems { item in
+        let mediaPane: PeerMediaBlockRowItem? = table.firstRowValue { item in
             if let header = item as? PeerInfoProfileHeader<Context> {
                 editingContact = header.usesProfileEditLayout
                 if header.usesProfileCover, header.colorfulProfile { gradient = PeerInfoHeaderInk.colors(header.palette["gradient"]) }
             }
-            if let pane = item as? PeerMediaBlockRowItem, pane.isMediaVisible {
-                mediaPane = pane
-                return false
-            }
-            return true
+            guard let pane = item as? PeerMediaBlockRowItem, pane.isMediaVisible else { return nil }
+            return pane
         }
         let isPinned = mediaPane.map {
             PeerInfoMediaLayout.pane(top: table.rectOf(item: $0).minY, offset: table.liveDocumentOffset.y, navigation: PeerInfoView<Context>.navigationHeight)["pinned"]?.isTruthy == true
@@ -1164,7 +1159,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
         let threadId = threadInfo?.message.threadId
         if mediaMode != nil { startMediaControllerLoadIfNeeded() } else { mediaTabsPromise.set(.single(PeerMediaTabsData(collections: [], loaded: false))) }
 
-        arguments.set(context.engine.profileLoadedPeer(peerId) |> deliverOnMainQueue |> mapToSignal { [weak self] peer in
+        arguments.set(context.engine.loadedChatPeer(peerId) |> deliverOnMainQueue |> mapToSignal { [weak self] peer in
             guard let self else { return .never() }
             let avatarExpandedDidChange: () -> Void = { [weak self] in
                 self?.updateProfileScrollState(animated: true)
@@ -1210,7 +1205,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
             let joinRequestsCount = managed.map { $0.requestManager.state |> map { Int32($0.waitingCount) } } ?? .single(0)
 
             let availableReactions: Signal<AvailableReactions?, NoError> = context.reactions.stateValue
-            let globalNotificationSettings = context.engine.profileNotificationSettings()
+            let globalNotificationSettings = context.engine.data.subscribe(TelegramEngine.EngineData.Item.NotificationSettings.Global())
             let threadData: Signal<MessageHistoryThreadData?, NoError>
             let threadPeer: Signal<EnginePeer?, NoError>
             if let threadId {
@@ -1221,7 +1216,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
                 threadPeer = .single(nil)
             }
 
-            return combineLatest(queue: prepareQueue, context.account.viewTracker.peerView(peerId, updateData: true), arguments.statePromise, appearanceSignal, mediaTabsData, inviteLinksCount, joinRequestsCount, availableReactions, threadData, threadPeer, storiesSignal, personalChannelSignal, revenueState, tonRevenueState, webAppPermissionsState(engine: context.engine, peerId: peerId) |> map { $0?.location?.isAllowed }, savedMuicProfileState, globalNotificationSettings)
+            return combineLatest(queue: prepareQueue, context.engine.peers.peerView(id: peerId, updateData: true), arguments.statePromise, appearanceSignal, mediaTabsData, inviteLinksCount, joinRequestsCount, availableReactions, threadData, threadPeer, storiesSignal, personalChannelSignal, revenueState, tonRevenueState, webAppPermissionsState(engine: context.engine, peerId: peerId) |> map { $0?.location?.isAllowed }, savedMuicProfileState, globalNotificationSettings)
             |> mapToQueue { view, state, appearance, mediaTabsData, inviteLinksCount, joinRequestsCount, availableReactions, threadData, threadPeer, stories, personalChannel, revenueState, tonRevenueState, webAppLocationAllowed, savedMuicProfileState, globalNotificationSettings -> Signal<(EngineRawPeerView, PeerInfoTransition, MessageHistoryThreadData?, EnginePeer?), NoError> in
                 let isEditing = (state as? UserInfoState)?.editingState != nil || (state as? PeerInfoManagedState)?.editingState != nil
                 let entries = peerInfoEntries(view: view, threadData: threadData, threadPeer: threadPeer, arguments: arguments, mediaTabsData: mediaTabsData, inviteLinksCount: inviteLinksCount, joinRequestsCount: joinRequestsCount, availableReactions: availableReactions, source: source, stories: stories, personalChannel: personalChannel, revenueState: revenueState, tonRevenueState: tonRevenueState, webAppLocationAllowed: webAppLocationAllowed, savedMuicProfileState: savedMuicProfileState, globalNotificationSettings: globalNotificationSettings)
@@ -1273,7 +1268,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
             if let mediaMode = self.mediaMode, !scrollToMedia,
                let stableId = self.surface.list.firstRow(of: PeerMediaBlockRowItem.self)?.stableId {
                 scrollToMedia = true
-                self.surface.list.peerInfoScroll(to: .top(id: stableId, innerId: nil, animated: false, focus: .init(focus: false), inset: 0))
+                self.surface.list.peerInfoScroll(to: stableId)
                 if let albumId = self.albumId {
                     if mediaMode == .stories { self.mediaController?.library.selectStoryAlbum(albumId) }
                     else if mediaMode == .gifts { self.mediaController?.library.selectGiftsAlbum(albumId) }
@@ -1309,24 +1304,21 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
             let table = self.surface.list
             if !updateState, state == .Normal, let item = self.loomEditItem(session: arguments.loomEditSession), item.editSession?.refusedField != nil {
                 table.peerInfoApplyValidationShake()
-                table.peerInfoScroll(to: .top(id: item.stableId, innerId: nil, animated: true, focus: .init(focus: false), inset: 0), toVisible: true) { [weak table] completed in
+                table.peerInfoScroll(to: item.stableId, animated: true, toVisible: true) { [weak table] completed in
                     if completed { DispatchQueue.main.async { [weak table] in table?.peerInfoApplyValidationShake() } }
                 }
             } else {
-                table.peerInfoScroll(to: .up(true))
+                table.peerInfoScroll(animated: true)
             }
             if updateState && !(self.pushedManagement && arguments.isLoomEditSaving) { self.state = state }
         }
     }
 
     private func loomEditItem(session: Int) -> PeerInfoLoomEditItem? {
-        var result: PeerInfoLoomEditItem?
-        surface.list.enumerateItems { item in
-            guard let item = item as? PeerInfoLoomEditItem, item.session == session, !item.isStandaloneFooter else { return true }
-            result = item
-            return false
+        surface.list.firstRowValue { item in
+            guard let item = item as? PeerInfoLoomEditItem, item.session == session, !item.isStandaloneFooter else { return nil }
+            return item
         }
-        return result
     }
 
     func loomEditSaveFailureHandler(_ arguments: PeerInfoArguments<Context>) -> (() -> Void)? {
@@ -1356,7 +1348,7 @@ public final class PeerInfoSession<Context: AccountContextProtocol>: LoomPageBac
         guard let item = loomEditItem(session: target.session), item.expectedFields.contains(target.field) else { return }
         table.peerInfoCancelScrollAnimation()
         if table.peerInfoFocusEditField(target.field, in: item) { loomEditFocusToRestore = nil; return }
-        table.peerInfoScroll(to: .top(id: item.stableId, innerId: nil, animated: false, focus: .init(focus: false), inset: 0))
+        table.peerInfoScroll(to: item.stableId)
         table.screen?.view.layoutSubtreeIfNeeded()
         if table.peerInfoFocusEditField(target.field, in: item) { loomEditFocusToRestore = nil }
     }

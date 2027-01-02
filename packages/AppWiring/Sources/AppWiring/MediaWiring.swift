@@ -17,7 +17,7 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 
-public final class LoomMediaControl: LoomSlotControl, LoomMediaPlaybackControl, LoomNativePlaybackControl {
+public final class LoomMediaControl: LoomHostProvider, LoomMediaPlaybackControl, LoomNativePlaybackControl {
     public static var bundledAnimations: [String: () -> URL?] = [:]
     public static let menuIcons = MenuIconFrames()
 
@@ -45,7 +45,7 @@ public final class LoomMediaControl: LoomSlotControl, LoomMediaPlaybackControl, 
         { element, _ in context.flatMap { make(element, context: $0) } }
     }
 
-    public static func make(_ element: any LoomMediaSlot, context: any AppAccountContext) -> LoomNativeControl? {
+    public static func make(_ element: LoomMediaSlot, context: any AppAccountContext) -> LoomNativeControl? {
         let control = make(element.image, context: context)
         (control as? LoomMediaControl)?.followsAncestorOpacity = element.animatesOpacity
         (control as? LoomFrameMedia)?.followsAncestorOpacity = element.animatesOpacity
@@ -73,7 +73,7 @@ public final class LoomMediaControl: LoomSlotControl, LoomMediaPlaybackControl, 
         }
     }
 
-    public func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+    public func update(_ element: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         let tint = element.foreground.flatMap { PlatformColor(theme.color($0, default: "text")) }
         if let source = LoomMediaSource(element.image) { updateData(source) }
         update(size: element.frame.size, tint: tint)
@@ -149,7 +149,7 @@ public final class LoomMediaControl: LoomSlotControl, LoomMediaPlaybackControl, 
     }
 }
 
-private final class LoomFrameMedia: LoomSlotControl, LoomNativePlaybackControl {
+private final class LoomFrameMedia: LoomHostProvider, LoomNativePlaybackControl {
     private let screen: LoomEmbeddedScreen
     private var frames: FrameSourceRegistration?
     private var file: TelegramMediaFile?
@@ -182,7 +182,7 @@ private final class LoomFrameMedia: LoomSlotControl, LoomNativePlaybackControl {
 
     func setPlayable(_ playable: Bool) { screen.platformView.publish("playing", .bool(playable)) }
 
-    func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+    func update(_ element: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         view.alphaValue = element.opacity
         if playsInBackgroundWindow { screen.handle("hovered", [.bool(element.image.hasSuffix(":hot"))]) }
         guard !isEmoji, let context = screen.account as? any AppAccountContext else { return }
@@ -226,7 +226,7 @@ private struct LoomStickerSource: Equatable {
     }
 }
 
-private final class LoomPeerStatusMedia: LoomSlotControl {
+private final class LoomPeerStatusMedia: LoomHostProvider {
     private let peerId: EnginePeer.Id
     private let left: Bool
     private let selected: Bool
@@ -253,7 +253,7 @@ private final class LoomPeerStatusMedia: LoomSlotControl {
 
     deinit { disposable.dispose() }
 
-    func updateSlot(_ element: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+    func update(_ element: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         if view.alphaValue != element.opacity { view.alphaValue = element.opacity }
         guard !resolved, view.superview != nil, let context = screen.account as? any AppAccountContext else { return }
         resolved = true

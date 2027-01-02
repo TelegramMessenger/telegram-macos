@@ -9,7 +9,6 @@ import XCTest
 @testable import ChatInputPanel
 
 extension ChatInputDocumentHost {
-    var loom: any LoomPageView { view as! any LoomPageView }
     static func inScene(_ environment: LoomUIEnvironment, size: NSSize, frame: NSRect, textView: InputEditingSession = InputEditingSession(size: .zero)) throws -> ChatInputDocumentHost {
         let sources = ChatComposerSceneSources(scene: LoomMediaImages())
         let app = LoomApplicationPage(id: "chat.screen", document: try XCTUnwrap(ChatInputDocumentKinds.document("chat.screen")), context: environment.context,

@@ -164,7 +164,7 @@ public final class AppearanceThemeDraft: LoomBoundLibrary, LoomPageBackend {
             update(self?.pattern, false)
             return nil
         }
-        (screen.images, screen.media) = (images, { [prefix, preview] element, _ in element.style.image.hasPrefix(prefix) ? preview?.makeControl() : nil })
+        (screen.images, screen.media) = (images, { [prefix, preview] element, _ in element.image.hasPrefix(prefix) ? preview?.makeControl() : nil })
     }
 
     public func attach(_ screen: LoomScreenController) {
@@ -263,7 +263,7 @@ extension AppearanceThemeDraft {
     private func bindEditor(_ screen: inout LoomScreenConfiguration) {
         guard let environment else { return }
         var shown: Int?
-        func rows(_ element: any LoomMediaSlot) -> (any ChatPagePreview)? {
+        func rows(_ element: LoomMediaSlot) -> (any ChatPagePreview)? {
             guard element.image.hasPrefix("editThemePreview:"), let prepared, let preview else { return nil }
             if shown != revision {
                 preview.update(messages: settingsPreviewMessages(element.embedState), bubbled: prepared.bubbled, presentation: prepared)

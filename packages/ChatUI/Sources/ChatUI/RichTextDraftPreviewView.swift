@@ -29,7 +29,7 @@ class ChatRichDraftMount {
             LoomUIContext(theme: .light, localize: { translate(key: $0, []) })
         }
         guard let screen = LoomEmbeddedScreen(.bundled(id: id, bundle: .module), environment: environment, account: nil, frame: .zero, media: { element, _ in
-            element.style.image == image ? control : nil
+            element.image == image ? control : nil
         }, automaticallyUpdatesAppearance: false, prefetchImages: false, rendersInitially: false) else { return nil }
         self.screen = screen
     }

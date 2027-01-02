@@ -41,7 +41,7 @@ final class DesktopCapturerNativePreview: LoomFixedControl, LoomNativePlaybackCo
     func setPlayable(_ playable: Bool) { gate.setPlayable(playable) }
 }
 
-final class DesktopCapturerMicrophoneLayer: LoomSlotLayer {
+final class DesktopCapturerMicrophoneLayer: LoomLayerProvider {
     static let prefix = "desktopCapturer:microphone:"
 
     private let player = LottieLayerPlayer(frame: .zero)
@@ -55,7 +55,7 @@ final class DesktopCapturerMicrophoneLayer: LoomSlotLayer {
         return (options[0], .toEnd(from: options[1] == "play" ? 0 : .max))
     }
 
-    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    func update(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         guard size.width > 0, size.height > 0, let (sticker, policy) = Self.request(slot.image),
               let data = stickers[sticker] ?? LocalBundleResources.bytes(name: sticker, ext: "tgs") else { return }
         stickers[sticker] = data

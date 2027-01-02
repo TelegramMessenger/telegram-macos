@@ -12,7 +12,7 @@ import LoomUI
 @_exported import protocol LoomUI.LoomHostedLayer
 @_exported import typealias LoomUI.LoomHostedLayerFactory
 @_exported import struct LoomUI.LoomImage
-@_exported import protocol LoomUI.LoomMediaSlot
+@_exported import typealias LoomUI.LoomMediaSlot
 @_exported import protocol LoomUI.LoomNativeControl
 @_exported import typealias LoomUI.LoomNativeControlFactory
 @_exported import enum LoomUI.LoomModalMorphContext

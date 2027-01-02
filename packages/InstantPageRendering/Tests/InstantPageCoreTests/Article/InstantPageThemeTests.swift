@@ -21,11 +21,14 @@ final class InstantPageThemeTests: XCTestCase {
     func testReaderThemeCategoriesKeepSizesAndSerifPreference() {
         for type: InstantPageThemeType in [.light, .sepia, .gray, .dark] {
             let theme = instantPageThemeForType(type, settings: InstantViewAppearance.defaultSettings.with(\.fontSerif, true))
-            let categories: [InstantPageTextCategoryType] = [.kicker, .header, .subheader, .paragraph, .caption, .credit, .table, .article]
-            let text = categories.map { theme.textCategories.attributes(type: $0, link: true) }
+            let categories = theme.textCategories
+            let text = [
+                categories.kicker, categories.header, categories.subheader, categories.paragraph,
+                categories.caption, categories.credit, categories.table, categories.article
+            ]
             XCTAssertEqual(text.map { $0.font.size }, [15, 24, 19, 17, 15, 13, 15, 18])
             XCTAssertEqual(text.map { $0.font.lineSpacingFactor }, [0.685, 0.685, 0.685, 1, 1, 1, 1, 1])
-            XCTAssertTrue(text.allSatisfy { ($0.font.style == .serif) && $0.underline })
+            XCTAssertTrue(text.allSatisfy { $0.font.style == .serif })
             XCTAssertEqual(text[0].color, text[3].color)
             XCTAssertEqual(text[4].color, text[5].color)
         }

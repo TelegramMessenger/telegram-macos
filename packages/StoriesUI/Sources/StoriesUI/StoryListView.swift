@@ -33,7 +33,7 @@ extension MediaArea {
     }
 }
 
-final class StoryViewerPageControl: LoomSlotView {
+final class StoryViewerPageControl: LoomHostedControl {
     static let prefix = "storyViewer:page:"
     let key: String
     let list: StoryListView
@@ -48,7 +48,7 @@ final class StoryViewerPageControl: LoomSlotView {
 
     override func frame(for rect: CGRect) -> CGRect { rect.offsetBy(dx: 0, dy: list.containerBox.minY) }
 
-    override func updateSlot(_ mediaSlot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+    override func update(_ mediaSlot: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         let size = mediaSlot.frame.size
         guard size != slot else { return }
         slot = size
@@ -132,7 +132,7 @@ final class StoryListView {
     func overlaySurface() -> (any LoomPageView)? {
         if let view = stageSurface?.platformView { return view }
         guard let environment = InputDataUIHooks.loomEnvironment(theme),
-              let screen = LoomEmbeddedScreen(.bundled(id: "stories.viewer.stage", bundle: .module), environment: environment, account: nil, frame: surfaceFrame, media: { [weak self] element, _ in self?.reactionOverlays[element.style.image] }) else { return nil }
+              let screen = LoomEmbeddedScreen(.bundled(id: "stories.viewer.stage", bundle: .module), environment: environment, account: nil, frame: surfaceFrame, media: { [weak self] element, _ in self?.reactionOverlays[element.image] }) else { return nil }
         screen.platformView.passesThroughUnpainted = true
         screen.platformView.layer?.masksToBounds = false
         container.addSubview(screen.platformView)

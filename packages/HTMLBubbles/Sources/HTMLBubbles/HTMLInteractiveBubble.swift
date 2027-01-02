@@ -30,12 +30,12 @@ public final class HTMLInteractiveBubble: HTMLBubbleVisibility, HTMLBubbleRender
     public init?() {
         weak var owner: HTMLInteractiveBubble?
         guard let screen = HTMLBubbleView.makeScreen(frame: .zero, placeholder: false, directRenderer: true, media: { element, _ in
-            owner?.rendererLeaf(for: element.style.image)
+            owner?.rendererLeaf(for: element.image)
         }) else { return nil }
         self.screen = screen
         owner = self
 
-        view.hostedLayers = { [snapshot] in $0.style.image == "layer:html.snapshot" ? snapshot : nil }
+        view.hostedLayers = { [snapshot] in $0.image == "layer:html.snapshot" ? snapshot : nil }
         view.acceptsFocus = true
         view.pointerTrackingRects = []
         view.claimsHitBeforeSubviews = { [weak self] point in

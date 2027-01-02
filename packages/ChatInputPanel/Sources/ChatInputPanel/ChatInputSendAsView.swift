@@ -26,7 +26,7 @@ public final class ChatInputSendAsModel {
         if let size = standaloneSize {
             let initial: Value = ["w": loomD(size.width), "h": loomD(size.height), "off": true, "items": [], "interactiveStandalone": true]
             guard let environment = (context as? LoomUIContextProviding)?.loomUI,
-                  let screen = ChatInputPartScreen(.bundled(id: "chat.input.sendas", bundle: ChatInputPanelBundle.bundle), environment: environment, frame: NSRect(origin: .zero, size: size), state: ["s": initial], images: avatars) else { return nil }
+                  let screen = ChatInputPartScreen(.bundled(id: "chat.input.sendas", bundle: ChatCoreBundle.bundle), environment: environment, frame: NSRect(origin: .zero, size: size), state: ["s": initial], images: avatars) else { return nil }
             self.screen = screen
         } else {
             screen = ChatInputPartScreen(kind: "sendas", state: [:], images: avatars)
@@ -47,7 +47,7 @@ public final class ChatInputSendAsModel {
         avatars.update(peers.map { $0.peer._asPeer() })
         var options = LoomMenuHost.Options(presentation: (menuPresentation ?? theme).colors, betterInside: true)
         options.images = avatars
-        LoomMenuHost.show("chat.input.sendas.menu", bundle: ChatInputPanelBundle.bundle, data: ["peers": panel["peers"] ?? [], "current": panel["current"] ?? .null, "premium": .bool(context.isPremium)], event: event, for: view, account: context, options: options) { [weak chatInteraction, peers] id in
+        LoomMenuHost.show("chat.input.sendas.menu", bundle: ChatCoreBundle.bundle, data: ["peers": panel["peers"] ?? [], "current": panel["current"] ?? .null, "premium": .bool(context.isPremium)], event: event, for: view, account: context, options: options) { [weak chatInteraction, peers] id in
             guard let chatInteraction, let peer = peers.first(where: { String($0.peer.id.toInt64()) == id }) else { return }
             let context = chatInteraction.interactionContext
             let plan = ChatInputRootPlanner.shared.resolve("sendAsPicked", [.bool(peer.isPremiumRequired), .bool(context.isPremium)], document: nil)

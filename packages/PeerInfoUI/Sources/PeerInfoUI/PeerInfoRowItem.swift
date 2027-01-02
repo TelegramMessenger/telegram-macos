@@ -107,14 +107,6 @@ class PeerInfoRowItem: HostedRowItem {
         ["id": .string(id), "index": .int(index), "kind": .string(kind), "enabled": .bool(enabled), "height": .double(height), "position": viewType.documentPosition]
     }
 
-    override var instantlyResize: Bool {
-        return true
-    }
-
-    override var canBeAnchor: Bool {
-        return false
-    }
-
     func setCardLayout(_ layout: PeerInfoCardLayout) {
         let previousWidth = blockWidth
         cardLayout = layout
@@ -130,18 +122,17 @@ class PeerInfoRowItem: HostedRowItem {
 }
 
 final class PeerInfoActionRowItem: PeerInfoRowItem {
-    let role: LoomRecord, avatarPeer: EnginePeer?, balance: [PeerInfoBalancePart]?
+    let role: LoomRecord, avatarPeer: EnginePeer?
     var name: String { role["title"]?.asString ?? "" }
     let inviteMember: (() -> Void)?
     let identicon: SecretChatKeyFingerprint?
     private let menuItems: (() -> [ContextMenuItem])?
 
-    init(_ initialSize: CGSize, stableId: AnyHashable = UInt32.random(in: .min ... .max), role: LoomRecord, avatarPeer: EnginePeer? = nil, balance: [PeerInfoBalancePart]? = nil, viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, menuItems: (() -> [ContextMenuItem])? = nil, inviteMember: (() -> Void)? = nil, identicon: SecretChatKeyFingerprint? = nil) {
+    init(_ initialSize: CGSize, stableId: AnyHashable = UInt32.random(in: .min ... .max), role: LoomRecord, avatarPeer: EnginePeer? = nil, viewType: PeerInfoViewType = .legacy, action: @escaping () -> Void = {}, menuItems: (() -> [ContextMenuItem])? = nil, inviteMember: (() -> Void)? = nil, identicon: SecretChatKeyFingerprint? = nil) {
         self.identicon = identicon
         self.inviteMember = inviteMember
         self.role = role
         self.avatarPeer = avatarPeer
-        self.balance = balance
         self.menuItems = menuItems
         super.init(initialSize, height: 0, stableId: stableId, viewType: viewType, action: action, enabled: role["enabled"] != .bool(false))
     }
@@ -149,7 +140,6 @@ final class PeerInfoActionRowItem: PeerInfoRowItem {
     override func record(id: String, index: Int, kind: String) -> LoomRecord {
         var record = super.record(id: id, index: index, kind: kind)
         (record["role"], record["name"]) = (.record(role), .string(name))
-        record["balance"] = balance.map { .list($0.map { .record(["currency": .string($0.currency.rawValue), "text": .string($0.text)]) }) }
         return record
     }
 

@@ -205,8 +205,8 @@ final class ImageCanvasHost: LoomBoundLibrary {
         }
         screen.libraries = libraries
         screen.media = { [weak self] element, _ in
-            guard let self, element.style.image == "editImage.canvas" else { return nil }
-            return LoomHostedControl(self.surface.platformView) { [weak self] element in self?.surface.set("hidden", .bool(element.style.hidden)); self?.surface.platformView.updateNow() }
+            guard let self, element.image == "editImage.canvas" else { return nil }
+            return LoomHostedControl(self.surface.platformView) { [weak self] element in self?.surface.set("hidden", .bool(element.hidden)); self?.surface.platformView.updateNow() }
         }
     }
 

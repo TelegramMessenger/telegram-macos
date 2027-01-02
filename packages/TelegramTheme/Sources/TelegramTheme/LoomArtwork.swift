@@ -65,7 +65,7 @@ public enum LoomArtwork {
     private static let documents = PlatformCache<NSString, DocumentBox>()
     private final class DocumentBox {
         let document: Document
-        let idle = Atomic<[LoomContextInk]>(value: [])
+        let idle = Atomic<[LoomPictureDrawing.Page]>(value: [])
         init(_ document: Document) { self.document = document }
     }
 
@@ -83,9 +83,9 @@ public enum LoomArtwork {
 
     public static func drawing(_ id: String, bundle: Bundle, state: [String: Value], size: CGSize, images: [String: LoomPixelImage] = [:], scale: CGFloat, space: LoomColorSpace, over previous: LoomPixelImage? = nil, clearing: [String: Value] = [:]) -> LoomPixelImage? {
         guard let box = box(id, bundle: bundle) else { return nil }
-        var known: LoomContextInk?
+        var known: LoomPictureDrawing.Page?
         _ = box.idle.modify { known = $0.last; return Array($0.dropLast()) }
-        let ink = known ?? LoomContextInk(document: box.document, trust: .app)
+        let ink = known ?? LoomPictureDrawing.Page(document: box.document)
         ink.prepare(state: state, size: size, theme: .light, images: images)
         defer {
             if !images.isEmpty { ink.prepare(state: clearing, size: size, theme: .light) }

@@ -61,7 +61,7 @@ final class EditableEmojiOverlay {
 
     init(editorMount: LoomHostFramedControl) {
         page = LoomApplicationPage(id: "input.editable.emoji", document: Self.document, context: .init(theme: .light, localize: { $0 }), initialState: [:], frame: .zero,
-                                   media: { element, _ in element.style.image == "editableTextKit" ? editorMount : nil }, trust: .app)
+                                   media: { element, _ in element.image == "editableTextKit" ? editorMount : nil }, trust: .app)
         page.startSources()
         documentView.acceptsFocus = false
         documentView.passesThroughUnpainted = true

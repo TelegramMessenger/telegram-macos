@@ -28,10 +28,6 @@ final class PeerMediaBlockRowItem: PeerInfoRowItem {
         super.init(initialSize, height: initialSize.height, stableId: stableId, viewType: viewType, inset: PlatformEdgeInsets())
     }
 
-    override var instantlyResize: Bool {
-        return false
-    }
-
     override var height: CGFloat {
         directory?.dimension("height") ?? PeerInfoMediaLayout.pane(height: scrollHost?.bounds.height ?? initialSize.height, shown: isMediaVisible).dimension("height")
     }

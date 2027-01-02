@@ -33,13 +33,13 @@ final class UnicodeDraftTests: InputEditorTestCase {
         let decomposed = "e\u{301}Z"
         let initial = try field(composed)
         var updates: [Value] = []
-        let control = LoomRichInputControl(initial, changed: { updates.append($0) })
+        let control = LoomRichInputControl(initial.slot, changed: { updates.append($0) })
         control.view.frame = CGRect(x: 0, y: 0, width: 300, height: 80)
-        control.update(initial, theme: .light, animated: false)
+        control.update(initial.slot, theme: .light, animated: false)
         let view = try XCTUnwrap(control.focusTarget.flatMap(ChatInputTextView.owner(of:))?.textView)
         view.history.undo()
         XCTAssertEqual(Array(view.string.utf16), Array(composed.utf16))
-        control.update(try field(decomposed), theme: .light, animated: false)
+        control.update(try field(decomposed).slot, theme: .light, animated: false)
         XCTAssertEqual(Array(view.string.utf16), Array(decomposed.utf16))
         XCTAssertEqual(view.selectedRange(), NSRange(location: 3, length: 0))
         XCTAssertTrue(updates.isEmpty)

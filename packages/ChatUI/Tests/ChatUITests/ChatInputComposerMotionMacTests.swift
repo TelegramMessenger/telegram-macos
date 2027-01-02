@@ -16,15 +16,17 @@ extension LoomMacPageView {
 final class ChatInputComposerMotionMacTests: XCTestCase {
     func testTypingErasingAndRetypingKeepTheComposerMotionInPlace() throws {
         let scene = try ComposerMotionScene(), document = scene.document, sendPrefix = scene.send.prefix, btnPrefix = scene.buttons.prefix
-        let view = document.loom, page = try XCTUnwrap(view as? LoomMacPageView), layer = view.attachmentLayer(id:)
+        let view = document.view, page = try XCTUnwrap(view as? LoomMacPageView), layer = view.attachmentLayer(id:)
         let boxID = sendPrefix + "box", fieldID = sendPrefix + "field", giftID = btnPrefix + "fade.gift", emojiID = btnPrefix + "fade.entertainments"
         page.advanceMotion(by: 0); XCTAssertNil(layer(fieldID))
-        let box = try XCTUnwrap(view.element(withId: boxID)), emoji = try XCTUnwrap(layer(emojiID)), gift = try XCTUnwrap(layer(giftID))
+        let original = try XCTUnwrap(view.element(withId: boxID)?.renderObject as? LoomRowReference)
+        let emoji = try XCTUnwrap(layer(emojiID)), gift = try XCTUnwrap(layer(giftID))
         let emojiPos = emoji.position, giftPos = gift.position, update = view.onUpdate
         var frames: [CGRect] = []
         view.onUpdate = { [unowned view] in update?($0); if let frame = view.pageRect(id: boxID) { frames.append(frame) } }
         scene.update(inField: true, animated: true); view.onUpdate = update
-        XCTAssertTrue(view.element(withId: boxID) === box)
+        let box = try XCTUnwrap(view.element(withId: boxID))
+        XCTAssertEqual(try XCTUnwrap(box.renderObject as? LoomRowReference).handle.last, original.handle.last)
         XCTAssertEqual(frames.suffix(2).map { [$0.midX, $0.width] }, [[569 - 8, 40], [569, 50]]); XCTAssertEqual(box.style.animation, 0.5)
         XCTAssertEqual(box.style.animationCurve?.kind, .bezier(0.35, 1.35, 0.5, 1))
         let field = try XCTUnwrap(layer(fieldID)), clip = try XCTUnwrap(layer(btnPrefix + "clip"))

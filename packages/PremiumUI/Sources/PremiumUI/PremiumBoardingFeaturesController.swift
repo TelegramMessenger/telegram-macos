@@ -42,8 +42,8 @@ public final class PremiumFeaturePages: LoomBoundLibrary {
             call.reply(.null)
         }
         screen.media = { [context, configuration] element, changed in
-            let name = element.style.image
-            guard name.hasPrefix("premiumVideo:"), case let .record(options) = element.style.playback else { return nil }
+            let name = element.image
+            guard name.hasPrefix("premiumVideo:"), case let .record(options) = element.playback else { return nil }
             let control = PremiumFeatureNativeControl(timestamp: options["clock"]?.isTruthy == true ? changed : nil)
             control.play(context: context, file: configuration.videos[String(name.dropFirst("premiumVideo:".count))])
             return control

@@ -4,26 +4,20 @@ import ChatHistoryModel
 import HostedRows
 import InputDataUI
 import LoomCore
-@_spi(LoomBench) import LoomUI
+@testable import LoomUI
 import TelegramTheme
 import XCTest
 @testable import ChatUI
 
 final class WheelReplay {
-    private let view: any LoomPageView, scroll: Element
-    private var time = CACurrentMediaTime()
+    private let view: LoomMacPageView
 
-    init(_ view: any LoomPageView, _ scroll: Element) {
-        (self.view, self.scroll) = (view, scroll)
-        view.setGlideReplayClock { [unowned self] in time }
+    init(_ page: any LoomPageView) throws {
+        view = try XCTUnwrap(page as? LoomMacPageView)
+        view.frameClock.drive(period: 1.0 / 120, from: CACurrentMediaTime())
     }
 
-    func end() { view.setGlideReplayClock(nil) }
-
-    func step() {
-        time += 1.0 / 120
-        view.stepGlideReplay(1.0 / 120)
-    }
+    func step() { view.advanceMotion(by: 1.0 / 120) }
 
     static func event(_ delta: Int32, at point: CGPoint = .zero, phase: Int64 = 0, momentum: Int64 = 0) throws -> NSEvent {
         let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: delta, wheel2: 0, wheel3: 0))
@@ -36,7 +30,8 @@ final class WheelReplay {
     }
 
     func wheel(_ delta: Int32, phase: Int64 = 0, momentum: Int64 = 0) throws {
-        view.scrollWheel(with: try Self.event(delta, phase: phase, momentum: momentum), scrolling: scroll)
+        let point = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+        view.scrollWheel(with: try Self.event(delta, at: point, phase: phase, momentum: momentum))
         step()
     }
 }
@@ -56,16 +51,15 @@ extension ChatHistoryMediaModeTests {
         }
         let rows = try (1 ... 12).reversed().map { try row(Int32($0)) }
         model.merge(with: ChatHistoryTransition(deleted: [], inserted: rows.enumerated().map { ($0.offset, $0.element) }, updated: [], state: .down(false)))
-        let scroll = try XCTUnwrap(host.list.scrollElement)
+        let scroll = try XCTUnwrap(view.scrollView(host.list.scope))
         XCTAssertEqual(scroll.scrollOffset.y, scroll.maxScrollOffset, accuracy: 0.5)
 
-        let replay = WheelReplay(view, scroll)
-        defer { replay.end() }
+        let replay = try WheelReplay(view)
         try replay.wheel(0, phase: 1)
         for _ in 0 ..< 8 { try replay.wheel(-62, phase: 2) }
         try replay.wheel(0, phase: 4)
         for _ in 0 ..< 7 { replay.step() }
-        let stretch = view.overscroll(of: scroll)
+        let stretch = view.overscroll(in: host.list.scope)
         XCTAssertGreaterThan(stretch, 15)
         XCTAssertTrue(model.liveScrolling)
 
@@ -73,9 +67,9 @@ extension ChatHistoryMediaModeTests {
         XCTAssertEqual(updated.height, rows[0].height)
         model.merge(with: ChatHistoryTransition(deleted: [], inserted: [], updated: [(0, updated)]))
         XCTAssertTrue(model.item(at: 0) === updated)
-        XCTAssertEqual(view.overscroll(of: scroll), stretch, accuracy: 0.5)
+        XCTAssertEqual(view.overscroll(in: host.list.scope), stretch, accuracy: 0.5)
         for _ in 0 ..< 120 { replay.step() }
-        XCTAssertEqual(view.overscroll(of: scroll), 0, accuracy: 0.5)
+        XCTAssertEqual(view.overscroll(in: host.list.scope), 0, accuracy: 0.5)
         XCTAssertFalse(model.liveScrolling)
         XCTAssertTrue(model.positionBridge.isPinned)
     }
@@ -113,14 +107,13 @@ extension ChatHistoryMediaModeTests {
 
     func testAPageArrivingWhileAFlickBouncesAtTheTopKeepsTheMessagesInPlace() throws {
         let chat = try openAnna(in: UITestBootstrap.environment()), oldest = try XCTUnwrap(chat.ids.first)
-        let view = try XCTUnwrap(chat.list as? any LoomPageView), scroll = try XCTUnwrap(view.firstScroll())
-        let replay = WheelReplay(view, scroll)
-        defer { replay.end() }
+        let view = try XCTUnwrap(chat.list as? any LoomPageView)
+        let replay = try WheelReplay(view)
         try replay.wheel(0, phase: 1)
         for _ in 0 ..< 6 { try replay.wheel(500, phase: 2) }
         try replay.wheel(0, phase: 4)
         try replay.wheel(400, momentum: 1)
-        let stretch = view.overscroll(of: scroll), top = chat.top(oldest)
+        let stretch = view.overscroll(in: "history.rows"), top = chat.top(oldest)
         XCTAssertLessThan(stretch, -20)
         XCTAssertTrue(chat.reach { chat.ids[0] < oldest })
         XCTAssertEqual(chat.top(oldest), top, accuracy: 1)

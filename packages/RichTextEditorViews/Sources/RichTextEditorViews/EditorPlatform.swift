@@ -56,7 +56,3 @@ extension LoomImage {
         #endif
     }
 }
-
-extension LoomContextInk {
-    var attachmentPicture: AnyObject? { attachmentImage()?.attachmentPicture }
-}

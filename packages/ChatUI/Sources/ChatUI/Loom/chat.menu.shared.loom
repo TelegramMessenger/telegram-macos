@@ -6,6 +6,12 @@ export func present(list) = filter(list, item => item != nil)
 export func groups(lists) = reduce(filter(lists, list => count(list) > 0), [],
     (out, list) => count(out) == 0 ? list : out + [separator()] + list)
 
+export func pinKind(v) = v.isSelf ? "self"
+    : !v.canPin ? ""
+    : v.channel ? (v.supergroup ? "supergroup" : "channel")
+    : v.group ? "group"
+    : v.hasDialogPeer ? "dialog" : ""
+
 export func forwardPlan(recentIn, favoriteIn, dialogsIn) {
     let recent = slice(recentIn, 0, 5)
     let recentIds = map(recent, p => p.id)

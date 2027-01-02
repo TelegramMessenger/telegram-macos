@@ -5,29 +5,23 @@ import LoomApp
 import PlatformServices
 import LoomUI
 
-enum LoomContextInkDrawing {
-    static func document(_ id: String) -> Document? {
-        try? LoomScreenSource.bundled(id: id, bundle: .module).bundledDocument()
-    }
-}
-
 public final class QuoteFadeInk {
-    private static let document = LoomContextInkDrawing.document("input.quote-fade.ink")
+    private static let document = try? LoomScreenSource.bundled(id: "input.quote-fade.ink", bundle: .module).bundledDocument()
 
     public let rect: CGRect
-    public let ink: LoomContextInk
+    public let ink: LoomPictureDrawing.Page
 
     public init?(size: CGSize, origin: CGFloat) {
         guard let document = Self.document, size.width > 0, size.height > 0 else { return nil }
         rect = CGRect(origin: .zero, size: size)
-        ink = LoomContextInk(document: document)
+        ink = LoomPictureDrawing.Page(document: document)
         ink.prepare(state: ["size": .list([.double(Double(size.width)), .double(Double(size.height))]), "origin": .double(Double(origin))],
                     size: size, theme: .light)
     }
 }
 
 public final class CaptionBlocksInk {
-    private static let document = LoomContextInkDrawing.document("input.caption-blocks.ink")
+    private static let document = try? LoomScreenSource.bundled(id: "input.caption-blocks.ink", bundle: .module).bundledDocument()
     private static let headerFont = "captionBlockHeader"
     private static let fallbackHeaderFont = LoomFont.systemFont(ofSize: 13, weight: .medium)
     private static let quoteIcon = LoomImageNames.named("Icon_Quote")?.precomposed()
@@ -44,7 +38,7 @@ public final class CaptionBlocksInk {
         return theme
     }()
 
-    public let ink: LoomContextInk
+    public let ink: LoomPictureDrawing.Page
 
     public convenience init?(blocks: [(frame: CGRect, data: TextViewBlockQuoteData)], size: CGSize) {
         self.init(quotes: blocks.map { .init(frame: $0.frame, range: .init(), colors: $0.data.colors, isCode: $0.data.isCode, header: $0.data.header) }, size: size)
@@ -73,7 +67,7 @@ public final class CaptionBlocksInk {
                 "header": header ?? .null,
             ])
         }
-        ink = LoomContextInk(document: document)
+        ink = LoomPictureDrawing.Page(document: document)
         ink.prepare(state: [
             "blocks": .list(records),
             "icons": .record(["quote": Self.iconSize(Self.quoteIcon), "copy": Self.iconSize(Self.copyIcon)]),

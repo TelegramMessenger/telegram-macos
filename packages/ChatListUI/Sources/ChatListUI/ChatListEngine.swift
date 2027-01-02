@@ -4,10 +4,6 @@ import TelegramCore
 import TelegramUtils
 
 extension TelegramEngine {
-    func chatListAccountPeer(_ id: EnginePeer.Id) -> Signal<EnginePeer?, NoError> {
-        data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: id))
-    }
-
     func protectingPreviews(of list: EngineChatList) -> Signal<EngineChatList, NoError> {
         let pictured = list.items.flatMap(\.messages).filter { $0.media.contains { $0 is TelegramMediaImage || $0 is TelegramMediaFile } }
         return copyProtectedChats(Set(pictured.map(\.id.peerId))) |> map { chats in
@@ -26,10 +22,6 @@ extension TelegramEngine {
             let activeCall = call.map { CachedChannelData.ActiveCall(id: $0.id, accessHash: $0.accessHash, title: $0.title, scheduleTimestamp: $0.scheduleTimestamp, subscribedToScheduled: $0.subscribedToScheduled, isStream: $0.isStream) }
             return .init(peer: channel, memberCount: count.map(Int32.init(clamping:)), activeCall: activeCall, callJoinPeerId: callJoinPeerId, online: 0)
         }
-    }
-
-    func chatListConfiguration() -> Signal<AppConfiguration, NoError> {
-        data.subscribe(TelegramEngine.EngineData.Item.Configuration.App())
     }
 
     func chatListBirthdays(_ birthdays: [EnginePeer.Id: TelegramBirthday], dismissed: [String]) -> Signal<[UIChatListBirthday], NoError> {

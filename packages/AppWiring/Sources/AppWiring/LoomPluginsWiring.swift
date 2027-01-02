@@ -559,7 +559,7 @@ public final class PluginMount: LoomScreenLibrary {
         page?.close()
     }
 
-    private func content(_ element: any LoomMediaSlot) -> LoomNativeControl? {
+    private func content(_ element: LoomMediaSlot) -> LoomNativeControl? {
         guard element.image == "plugin:content" else { return nil }
         if let widgets, let item {
             if let view = session?.liveView { return LoomHostedControl(view) }

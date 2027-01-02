@@ -104,7 +104,7 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
         let users = ChatListLoomBench.sampleUsers(16)
         let story = EngineStorySubscriptions.Item(peer: EnginePeer(users[0]), hasUnseen: true, hasUnseenCloseFriends: false, hasLiveItems: false, hasPending: false, storyCount: 1, unseenCount: 1, lastTimestamp: 0)
         state.stories = EngineStorySubscriptions(accountItem: nil, items: [story], hasMoreToken: nil)
-        let args = PeerListActions(context: context, openStory: { _, _, _ in }, storyReveal: driver.model, revealStoriesState: {}, setupFilter: { _ in }, tabsMenuItems: { _, _, _ in [] }, getController: { nil }, navigationBarLeftPosition: { 72 }, contextMenu: { fatalError() }, selectSearchTag: { _ in }, setPeerAsTag: { _ in })
+        let args = PeerListActions(context: context, openStory: { _, _, _ in }, storyReveal: driver.model, revealStoriesState: {}, setupFilter: { _ in }, getController: { nil }, navigationBarLeftPosition: { 72 }, contextMenu: { fatalError() }, selectSearchTag: { _ in }, setPeerAsTag: { _ in })
         host.onListInsets = { height, bottom, animated in body.setSpace(height: height, animated: animated); body.setBottomInset(bottom) }
         host.updateState(state, arguments: args, animated: false)
         fill(body, users, context)

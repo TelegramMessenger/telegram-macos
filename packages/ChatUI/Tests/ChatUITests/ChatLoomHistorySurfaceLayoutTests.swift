@@ -1,7 +1,7 @@
 import Foundation; import PlatformServices
 import ChatHistoryModel
 import InputDataUI
-@_spi(LoomTools) import LoomUI; import LoomApp
+@testable import LoomUI; import LoomApp
 import TelegramCore
 import TelegramTheme
 import ThemeSettings
@@ -116,14 +116,14 @@ extension ChatHistoryMediaModeTests {
     func testGroupHistoryDrawsEveryBubbleAtEveryInterfaceScale() throws {
         let (window, host, _, _) = try history(width: 631, height: 600, count: 4)
         defer { window.close() }
-        let view = host.list.view, rows = host.model.list
+        let view = try XCTUnwrap(host.list.view as? LoomMacPageView), rows = host.model.list
         for density: CGFloat in [1, 1.1, 1.25, 1.5, 1.75, 2, 2.2, 2.5, 3, 3.5, 4, 1] {
-            view.setDeveloperRasterScale(density)
-            view.updateNow()
+            _ = view.prepareScale(LoomInterfaceScale(percent: 100, backing: density))
+            view.renderAtNewScale()
             XCTAssertTrue(rows.elementsEqual(host.model.list, by: { $0 === $1 }))
             XCTAssertEqual(host.list.drawnKeys.count, 4)
             for key in host.list.drawnKeys { XCTAssertFalse(host.list.drawnRows.registration(for: key)?.texts.isEmpty ?? true) }
-            XCTAssertNotNil(view.renderedImage(of: view.bounds, scale: density))
+            XCTAssertNotNil(view.snapshotImage(scale: density))
         }
     }
     #endif
@@ -131,13 +131,13 @@ extension ChatHistoryMediaModeTests {
     func testDirectHistoryViewportResizeInsetsAndZeroDurationGlide() throws {
         let (window, host, row, _) = try history(height: 300, count: 30)
         defer { window.close() }
-        let model = host.model, view = host.list.view, scroll = try XCTUnwrap(host.list.scrollElement)
+        let model = host.model, view = host.list.view
         let initialStructural = view.structuralAnimation
         XCTAssertTrue(model.container === view && view.superview === window.contentHost && view.enclosingChatHistoryModel === model)
         #if canImport(AppKit)
         XCTAssertEqual(view.accessibilityRole(), .list)
         #endif
-        XCTAssertGreaterThan(scroll.maxScrollOffset, 100)
+        XCTAssertGreaterThan(try XCTUnwrap(view.pageScroll).maxScrollOffset, 100)
         host.surfaceAnimate(distance: 50, from: nil, duration: 0.5, timing: .easeInOut, completion: { _ in })
         XCTAssertTrue(host.hasActiveScrollGlide)
         host.surfaceAnimate(distance: 50, from: nil, duration: 0, timing: .linear, completion: { _ in })
@@ -146,10 +146,10 @@ extension ChatHistoryMediaModeTests {
         view.frame = NSRect(x: 0, y: 19, width: 520, height: 400)
         XCTAssertTrue(model.frame == NSRect(x: 0, y: 19, width: 520, height: 400) && model.twidgetViewport.size == NSSize(width: 520, height: 400) && view.bounds == NSRect(x: 0, y: 0, width: 520, height: 400))
         model.contentInsets = PlatformEdgeInsets(top: 48, left: 0, bottom: 56, right: 0)
-        XCTAssertTrue(scroll.contentInsetTop == 48 && scroll.contentInsetBottom == 56 && view.structuralAnimation == initialStructural && host.hasPendingDrawnResizeRefresh)
+        XCTAssertTrue(view.pageScroll?.contentInsetTop == 48 && view.pageScroll?.contentInsetBottom == 56 && view.structuralAnimation == initialStructural && host.hasPendingDrawnResizeRefresh)
 
         view.setFrameSize(NSSize(width: 580, height: 340))
-        XCTAssertTrue(model.frame == NSRect(x: 0, y: 19, width: 580, height: 340) && scroll.contentInsetBottom == 56)
+        XCTAssertTrue(model.frame == NSRect(x: 0, y: 19, width: 580, height: 340) && view.pageScroll?.contentInsetBottom == 56)
         let passes = view.renderPasses
         host.surfaceLayout(frame: view.frame, insets: model.contentInsets)
         XCTAssertEqual(view.renderPasses, passes)
@@ -166,7 +166,7 @@ extension ChatHistoryMediaModeTests {
     func testMessagesThatFollowEachOtherQuicklyKeepTheHistoryAtItsEnd() throws {
         let (window, host, row, _) = try history(height: 300, count: 30)
         defer { window.close() }
-        let model = host.model, view = host.list.view, scroll = try XCTUnwrap(host.list.scrollElement)
+        let model = host.model, view = host.list.view
         func pass(_ interval: Double) {
             #if !canImport(AppKit)
             Thread.sleep(forTimeInterval: interval)
@@ -175,9 +175,9 @@ extension ChatHistoryMediaModeTests {
         }
         XCTAssertTrue(model.positionBridge.isPinned)
         for id in 31 ... 33 {
-            let before = scroll.maxScrollOffset
+            let before = try XCTUnwrap(view.pageScroll).maxScrollOffset
             model.merge(with: ChatHistoryTransition(deleted: [], inserted: [(0, try row(id, 460))], updated: [], animated: true, state: .none(liveUpdate: true)))
-            XCTAssertGreaterThan(scroll.maxScrollOffset, before)
+            XCTAssertGreaterThan(try XCTUnwrap(view.pageScroll).maxScrollOffset, before)
             for _ in 0 ..< 2 { pass(0.01) }
             XCTAssertEqual(host.surfaceDistance ?? -1, 0, accuracy: 0.01)
             XCTAssertTrue(model.positionBridge.isPinned)
@@ -185,7 +185,8 @@ extension ChatHistoryMediaModeTests {
         }
         XCTAssertTrue(host.hasActiveScrollGlide)
         pass(0.3)
-        XCTAssertEqual(view.restingScrollOffset(of: scroll), scroll.maxScrollOffset, accuracy: 0.01)
+        let scroll = try XCTUnwrap(view.pageScroll)
+        XCTAssertEqual(try XCTUnwrap(view.shownScroll(in: host.list.scope)).rest, scroll.maxScrollOffset, accuracy: 0.01)
         XCTAssertEqual(scroll.scrollOffset.y, scroll.maxScrollOffset, accuracy: 0.01)
     }
 

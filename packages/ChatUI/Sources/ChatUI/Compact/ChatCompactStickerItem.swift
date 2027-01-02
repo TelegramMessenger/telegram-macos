@@ -1,4 +1,3 @@
-import InputDataUI
 import ChatCore; import FeatureNavigation
 import ChatHistoryModel
 import ChatMessageContent
@@ -30,7 +29,6 @@ final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatReactions
     override var forwardHeight: CGFloat { bubbleForward?.height ?? listForward?.height ?? 0 }
     private var approximateSynchronousValue = Thread.isMainThread
     let isLockdownPlaceholder: Bool
-    private static let pendingPremiumPacks = NSHashTable<ChatCompactStickerItem>.weakObjects()
 
     var drawnStickerPlays: Bool { media != nil && staticSticker == nil && !isLockdownPlaceholder }
     var staticSticker: TelegramMediaFile? {
@@ -177,9 +175,6 @@ final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatReactions
     }()
 
     override func activateMedia() -> Bool {
-        if let file = staticSticker {
-            return activateStaticSticker(file)
-        }
         guard media != nil else { return false }
         return ChatLoomDrawnStickerActions.activate(self)
     }
@@ -205,36 +200,5 @@ final class ChatCompactStickerItem: ChatCompactStickerLocationRow, ChatReactions
     override var accessibilityValue: String? {
         guard let lockdown = lockdownPlaceholderAccessibility else { return super.accessibilityValue }
         return [super.accessibilityValue, lockdown].compactMap { $0 }.joined(separator: "\n")
-    }
-
-    private func activateStaticSticker(_ file: TelegramMediaFile) -> Bool {
-        if Self.pendingPremiumPacks.contains(self), let reference = file.stickerReference {
-            Self.pendingPremiumPacks.remove(self)
-            let title: String?
-            if case let .name(name) = reference { title = name } else { title = nil }
-            LoomAppUI.toast(L.sticker.premiumClickInfo, title: title, for: context.window, callback: { [weak self] _ in
-                self?.openStaticStickerPack(file)
-            })
-            return true
-        }
-        if file.isPremiumSticker, !context.premiumIsBlocked {
-            Self.pendingPremiumPacks.add(self)
-            if !file.noPremium {
-                parameters?.runPremiumScreenEffect(parent)
-                return true
-            }
-        }
-        return openStaticStickerPack(file)
-    }
-
-    @discardableResult
-    private func openStaticStickerPack(_ file: TelegramMediaFile) -> Bool {
-        if let reference = file.stickerReference {
-            return context.showStickerPacks([.stickers(reference)], peerId: parent.id.peerId)
-        } else if let reference = file.emojiReference {
-            return context.showStickerPacks([.emoji(reference)], peerId: parent.id.peerId)
-        } else {
-            return false
-        }
     }
 }

@@ -34,7 +34,7 @@ extension DocumentCanvasSession {
             if let h = mediaBlockViews[key], h.mediaID == box.mediaID, h.spoiler == box.spoiler, h.kind == box.kind,
                let availableWidth = h.availableWidth,
                abs(availableWidth - contentWidth) < 0.5 ||
-                mediaBlockViewResize?(h.view, contentWidth, CanvasMetrics.maxMediaHeight) == true {
+                mediaBlockViewResize?(h.view, contentWidth, BlockMetrics.maxMediaHeight) == true {
                 if abs(availableWidth - contentWidth) >= 0.5 {
                     h.availableWidth = contentWidth
                 }

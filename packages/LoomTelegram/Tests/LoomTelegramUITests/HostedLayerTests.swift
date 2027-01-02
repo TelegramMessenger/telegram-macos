@@ -15,7 +15,7 @@ private final class TestHost: LoomHostedLayer {
     init() { TestHost.live += 1 }
     deinit { TestHost.live -= 1 }
 
-    func update(_ element: Element, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
+    func update(_ element: LoomMediaSlot, size: CGSize, scale: CGFloat, space: CGColorSpace, theme: LoomTheme) {
         updates.append(size)
         self.space = space
     }
@@ -50,7 +50,7 @@ final class HostedLayerTests: XCTestCase {
         }
         """) { element in
             let host = TestHost()
-            made[element.style.image] = host
+            made[element.image] = host
             return host
         }
         defer { window.contentView = nil; window.close() }
@@ -73,7 +73,7 @@ final class HostedLayerTests: XCTestCase {
         state source = "host:a"
         Media(source).frame(width: 40, height: 40).id("m")
         """) { element in
-            guard element.style.image.hasPrefix("host:") else { return nil }
+            guard element.image.hasPrefix("host:") else { return nil }
             let host = TestHost()
             made.append(host)
             return host

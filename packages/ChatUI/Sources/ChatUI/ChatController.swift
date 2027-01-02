@@ -182,7 +182,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         let documents = DocumentClient.shared.keepWarm()
         let contacts = DocumentClient.fast.keepWarm(prewarm: false)
         return {
-            images.invalidate()
+            images.cancel()
             documents.cancel()
             contacts.cancel()
         }

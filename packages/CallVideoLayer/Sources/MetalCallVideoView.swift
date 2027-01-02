@@ -6,7 +6,7 @@ import LoomCore
 import LoomUI
 import SwiftSignalKit
 
-public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer, LoomSlotLayer {
+public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer, LoomLayerProvider {
     let layers = CallVideoLayers()
     private let subscription = CallVideoSubscription()
     private var playback = CallVideoPlayback()
@@ -44,7 +44,7 @@ public final class MetalCallVideo: CallVideo, LoomHostedMotionLayer, LoomSlotLay
         updateSubscription(redraw: true)
     }
 
-    public func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    public func update(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         isCovered = slot.value > 0
     }
 

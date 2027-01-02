@@ -47,7 +47,7 @@ enum ChatLoomDrawnDicePlay: Equatable {
     }
 }
 
-final class ChatLoomDrawnStickerPlayer: LoomSlotLayer {
+final class ChatLoomDrawnStickerPlayer: LoomLayerProvider {
     let nativeContent: LoomHostLayer = SimpleLayer()
     private weak var owner: ChatLoomDrawnRows?
     private let key: Int
@@ -88,7 +88,7 @@ final class ChatLoomDrawnStickerPlayer: LoomSlotLayer {
 
     var playsMedia: Bool { true }
 
-    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    func update(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         guard let item = owner?.rowItem?(key) as? ChatCompactStickerItem, item !== shown || size != shownSize else { return }
         apply(item, size: size)
     }
@@ -398,25 +398,31 @@ enum ChatLoomDrawnStickerActions {
             return activateDice(dice, item: item)
         }
         guard let file = item.media as? TelegramMediaFile else { return false }
+        let isStatic = item.staticSticker != nil
         if pendingPremiumPacks.contains(item), let reference = file.stickerReference {
             pendingPremiumPacks.remove(item)
             let title: String?
             if case let .name(name) = reference { title = name } else { title = nil }
-            LoomAppUI.toast(L.sticker.premiumClickInfo, title: title, for: context.window, callback: { _ in
-                context.showStickerPacks([.stickers(reference)], peerId: parent.id.peerId)
+            let peerId = parent.id.peerId
+            LoomAppUI.toast(L.sticker.premiumClickInfo, title: title, for: context.window, callback: { [weak item, playbackContext = isStatic ? nil : context] _ in
+                (playbackContext ?? item?.context)?.showStickerPacks([.stickers(reference)], peerId: peerId)
             })
             return true
         }
         if file.isPremiumSticker, !context.premiumIsBlocked {
             pendingPremiumPacks.add(item)
+            if !file.noPremium {
+                if !isStatic { list(for: item)?.replaySticker(item) }
+                item.parameters?.runPremiumScreenEffect(parent)
+                return true
+            }
         }
-        if file.isPremiumSticker, !file.noPremium, !context.premiumIsBlocked {
-            list(for: item)?.replaySticker(item)
-            item.parameters?.runPremiumScreenEffect(parent)
-            return true
-        }
-        if let reference = file.stickerReference, file.fileName != "telegram-animoji.tgs" {
+        if let reference = file.stickerReference, isStatic || file.fileName != "telegram-animoji.tgs" {
             return context.showStickerPacks([.stickers(reference)], peerId: parent.id.peerId)
+        }
+        if isStatic {
+            guard let reference = file.emojiReference else { return false }
+            return context.showStickerPacks([.emoji(reference)], peerId: parent.id.peerId)
         }
         guard let sticker = file.stickerText, !sticker.isEmpty else { return false }
         _ = (context.diceCache.animationEffect(for: sticker.emojiUnmodified) |> take(1) |> deliverOnMainQueue).start(next: { [weak item] files in

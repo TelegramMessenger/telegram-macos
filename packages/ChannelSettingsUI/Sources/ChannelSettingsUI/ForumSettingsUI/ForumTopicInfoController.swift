@@ -81,7 +81,7 @@ final class ForumTopicSession: LoomBoundLibrary, LoomPageBackend {
             screen.set("pickerReady", .bool(true))
         }
         screen.media = { [weak self] element, changed in
-            guard element.style.image == "forumTopic:picker", let self, let picker = self.picker else { return nil }
+            guard element.image == "forumTopic:picker", let self, let picker = self.picker else { return nil }
             self.onPick = changed
             return LoomViewSlot(picker.controller.view, owner: picker.controller)
         }

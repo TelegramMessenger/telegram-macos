@@ -8,7 +8,7 @@ final class MediaGroupBlockBox: CaptionedMediaBlock {
     var spoilers: [Bool]
     var mosaicProvider: (([String], CGFloat) -> [CGRect])?
 
-    static let placeholderHeight: CGFloat = 200
+    static let placeholderHeight = BlockMetrics.shared["groupPlaceholder"]
 
     init(group block: MediaGroupBlock, mapper: AttributedStringMapper, width: CGFloat) {
         kind = block.kind
@@ -27,11 +27,10 @@ final class MediaGroupBlockBox: CaptionedMediaBlock {
     override var mediaAreaHeight: CGFloat {
         switch kind {
         case .collage:
-            let frames = tileFrames()
-            guard !frames.isEmpty else { return MediaGroupBlockBox.placeholderHeight }
-            return min(frames.map { $0.maxY }.max() ?? MediaGroupBlockBox.placeholderHeight, CanvasMetrics.maxMediaHeight)
+            let bottom = tileFrames().lazy.map { $0.maxY }.max()
+            return min(bottom ?? MediaGroupBlockBox.placeholderHeight, BlockMetrics.maxMediaHeight)
         case .slideshow:
-            return min(hostHeight ?? MediaGroupBlockBox.placeholderHeight, CanvasMetrics.maxMediaHeight)
+            return min(hostHeight ?? MediaGroupBlockBox.placeholderHeight, BlockMetrics.maxMediaHeight)
         }
     }
 

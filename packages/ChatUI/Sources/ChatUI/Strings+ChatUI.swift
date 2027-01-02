@@ -95,13 +95,7 @@ enum L {
         static var messageVia: String { Localization.translate(key: "Chat.Message.Via", hash: 0x58b8b8b6f2c3fd5c) }
         static var openMessageNotExist: String { Localization.translate(key: "Chat.Open.MessageNotExist", hash: 0x7255546afa46b759) }
         static var pollSubmitVote: String { Localization.translate(key: "Chat.Poll.SubmitVote", hash: 0x948ac4781053948a) }
-        static func pollTotalVotes1(_ p1: Int) -> String { Localization.translate(key: "Chat.Poll.TotalVotes1_other", pluralHashes: .init(zeroHolder: 0x83d06bd2d391b3ac, zero: 0x548c6899c5f6f8ff, one: 0xb8fdf71fe1f1735b, two: 0xa686a9826bbd5a16, few: 0x3da41b8df0c47972, many: 0x56e2df188c2f9de3, other: 0xe12fc76fa7187cf9), [p1]) }
-        static var pollTotalVotesEmpty: String { Localization.translate(key: "Chat.Poll.TotalVotesEmpty", hash: 0xebb953e4eb652efe) }
-        static var pollTotalVotesResultEmpty: String { Localization.translate(key: "Chat.Poll.TotalVotesResultEmpty", hash: 0xf643064dcb31b7a3) }
         static var quizTextType: String { Localization.translate(key: "Chat.Quiz.TextType", hash: 0xc053d8a4dd9f2e82) }
-        static func quizTotalVotes(_ p1: Int) -> String { Localization.translate(key: "Chat.Quiz.TotalVotes_other", pluralHashes: .init(zeroHolder: 0x1da4a956bea0b5b7, zero: 0xf0121ae1c7cc257f, one: 0xaf03905d00a4d4e4, two: 0xe9ebf536d69d5533, few: 0xb6744416c800b485, many: 0xf04d533cf95523a9, other: 0xa2f4bb49eb31c138), [p1]) }
-        static var quizTotalVotesEmpty: String { Localization.translate(key: "Chat.Quiz.TotalVotesEmpty", hash: 0x9942989c01db2368) }
-        static var quizTotalVotesResultEmpty: String { Localization.translate(key: "Chat.Quiz.TotalVotesResultEmpty", hash: 0x1f7453c65848df33) }
         static var recordingCancel: String { Localization.translate(key: "Chat.Recording.Cancel", hash: 0xd0287b771733e51a) }
         static var richTextShowMore: String { Localization.translate(key: "Chat.RichText.ShowMore", hash: 0x50e1a5f1a9fced6f) }
         static func rowItemSharesCount(_ p1: Int) -> String { Localization.translate(key: "Chat.RowItem.SharesCount_other", pluralHashes: .init(zeroHolder: 0x58f9e36dc20680ef, zero: 0xef4df1f7da1ae2db, one: 0xa83834906b427d90, two: 0x58068f4471060315, few: 0x16a5086976c3d780, many: 0xfc93a90e0734fb7d, other: 0xf919370ff52bd0e6), [p1]) }

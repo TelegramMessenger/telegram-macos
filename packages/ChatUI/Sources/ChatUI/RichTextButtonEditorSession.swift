@@ -12,7 +12,7 @@ import TelegramTheme
 import Colors
 
 @available(macOS 12, *)
-final class RichTextButtonPreview: LoomSlotView {
+final class RichTextButtonPreview: LoomHostedControl {
     static let colors: [String: ButtonColor] = ["primary": .primary, "danger": .danger, "success": .success]
     struct Spec: Equatable {
         let actionKind: String
@@ -26,7 +26,7 @@ final class RichTextButtonPreview: LoomSlotView {
         return Spec(actionKind: String(parts[1]), style: String(parts[2]), label: String(parts[3]))
     }
 
-    static func control(_ element: any LoomMediaSlot, button: ButtonRef) -> RichTextButtonPreview? {
+    static func control(_ element: LoomMediaSlot, button: ButtonRef) -> RichTextButtonPreview? {
         parse(element.image).flatMap { RichTextButtonPreview(spec: $0, button: button) }
     }
 
@@ -56,7 +56,7 @@ final class RichTextButtonPreview: LoomSlotView {
         loom.acceptsFocus = false
     }
 
-    override func updateSlot(_ slot: any LoomMediaSlot, theme: LoomTheme, animated: Bool) {
+    override func update(_ slot: LoomMediaSlot, theme: LoomTheme, animated: Bool) {
         if let next = Self.parse(slot.image), next != spec {
             spec = next
             page.set(["actionKind": .string(next.actionKind), "style": .string(next.style), "label": .string(next.label)])

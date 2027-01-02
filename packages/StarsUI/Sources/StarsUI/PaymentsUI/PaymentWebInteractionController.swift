@@ -21,7 +21,7 @@ final class PaymentWebSession: LoomScreenLibrary {
     func bind(_ screen: inout LoomScreenConfiguration) {
         screen.state["blocked"] = .bool(LockdownMode.blocksWebPages || LockdownMode.effectiveRule(for: .webPayments) == .never)
         screen.media = { [weak self] element, changed in
-            guard let self, element.style.image == "paymentWeb:page" else { return nil }
+            guard let self, element.image == "paymentWeb:page" else { return nil }
             page?.finish()
             page = PaymentWebPage(session: self, verification: verification, changed: changed)
             guard let host = page?.web?.host as? LoomHost else { changed("failed"); return nil }

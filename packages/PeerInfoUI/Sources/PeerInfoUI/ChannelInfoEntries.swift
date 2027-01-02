@@ -142,7 +142,7 @@ func channelInfoEntries<Context: AccountContextProtocol>(
         "linkedAddress": discussion?.addressName.map(Value.string) ?? .null, "linkedTitle": discussion.map { .string($0.displayTitle) } ?? .null,
         "inviteCount": .int(Int(inviteLinksCount)), "level": .int(Int(channel?.approximateBoostLevel ?? 0)),
         "editName": draft?.editingName.map(Value.string) ?? .null, "editDescription": draft.map { .string($0.editingDescriptionText) } ?? .null,
-        "reactions": draft == nil ? .null : .string(peerInfoReactionTitle(cached?.reactionSettings.knownValue?.allowedReactions, availableReactions: availableReactions, showsAllWhenEverythingEnabled: true)),
+        "reactions": draft == nil ? .null : peerInfoReactionFacts(cached?.reactionSettings.knownValue?.allowedReactions, availableReactions: availableReactions),
         "translated": .bool(draft?.autoTranslate ?? channel?.flags.contains(.autoTranslateEnabled) == true), "translateLevel": .int(Int(arguments.context.appConfiguration.channelAutotranslationLevel)),
         "datacenter": .int(Int(cached?.statsDatacenterId ?? 0)), "missing": .bool(channel == nil), "editing": .bool(draft != nil),
         "creator": .bool(creator), "admin": .bool(channel?.adminRights != nil),
@@ -155,8 +155,9 @@ func channelInfoEntries<Context: AccountContextProtocol>(
         "showId": .bool(DeviceSettings.canViewPeerId), "verified": .bool(channel != nil && (channel?.isVerified == true || cached?.verification != nil)),
         "stats": .bool(cached?.flags.contains(.canViewStats) == true),
         "tonAllowed": .bool(canSeeTon), "starsAllowed": .bool(canSeeStars), "hasRevenue": .bool(stars != nil || ton != nil),
+        "tonBalance": .optionalString(ton?.fullyFormatted), "starsBalance": .optionalString(stars?.fullyFormatted),
         "loaded": .bool(mediaTabsData.loaded && arguments.profileSession?.mediaController != nil), "collections": .int(mediaTabsData.collections.count)
     ], environment: LoomStrings.shared)
     return managedInfoEntries(plan, view: view, peer: channel, arguments: arguments, media: mediaTabsData, availableReactions: availableReactions, stories: stories,
-                                 ton: ton?.fullyFormatted, stars: stars?.fullyFormatted, mutedByDefault: mutedByDefault)
+                                 mutedByDefault: mutedByDefault)
 }

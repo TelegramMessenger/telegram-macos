@@ -46,7 +46,7 @@ final class ProfileGiftOrbitPlanes {
         onAvatarRim?(.record(["scale": .double(1), "rim": .list(["x", "y", "w", "h"].map { fields[$0] ?? .null }), "beats": fields["beats"] ?? .null]))
     }
 
-    func layer(_ element: any LoomMediaSlot) -> LoomHostedLayer? {
+    func layer(_ element: LoomMediaSlot) -> LoomHostedLayer? {
         switch element.image {
         case "peerHeader:giftOrbit:front": return front
         case "peerHeader:giftOrbit:back": return back

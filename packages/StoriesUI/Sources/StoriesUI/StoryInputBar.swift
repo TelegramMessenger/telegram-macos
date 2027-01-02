@@ -64,10 +64,10 @@ final class StoryInputBar {
             frame: frameRect,
             images: source,
             media: { [weak self] element, _ in
-                self?.nativeControl(for: element.style.image)
+                self?.nativeControl(for: element.image)
             },
             layers: { [weak self] element in
-                guard let reaction = self?.reaction, element.style.image == reaction.media else { return nil }
+                guard let reaction = self?.reaction, element.image == reaction.media else { return nil }
                 return reaction
             }
         ) else {

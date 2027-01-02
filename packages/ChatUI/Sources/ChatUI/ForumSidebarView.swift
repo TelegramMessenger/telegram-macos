@@ -42,7 +42,7 @@ final class ForumSidebarSession<Context: AccountContextProtocol>: LoomPageConten
         self.presented = directory
         self.context = context
         self.page = page
-        page.media = { [weak self] element, _ in self?.rows?.control(for: element.style.image) }
+        page.media = { [weak self] element, _ in self?.rows?.control(for: element.image) }
         page.hostedEscape = { [weak self] in self?.key("escape", hosted: true) ?? .rejected }
         page.onEvent = { [weak self] event, args in
             guard let self else { return }

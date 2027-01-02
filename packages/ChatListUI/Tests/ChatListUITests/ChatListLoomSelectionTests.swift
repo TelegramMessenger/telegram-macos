@@ -18,7 +18,7 @@ final class ChatListLoomSelectionTests: XCTestCase {
         show(nil); XCTAssertNil(view.element(withId: "chatlist-activity:chat-1"))
         show(.uploadingFile(progress: 1))
         let id = "chatlist-activity:chat-1", first = try XCTUnwrap(view.element(withId: id))
-        func animated() -> [Element] { view.elements(in: id, where: { $0.style.keyframes != nil }) }
+        func animated() -> [Element] { view.elements(where: { $0.style.keyframes != nil && sequence(first: $0, next: \.parent).contains { $0.style.id == id } }) }
         let bar = try XCTUnwrap(animated().first)
         for progress: Int32 in [15, 50, 98] { show(.uploadingFile(progress: progress)) }
         XCTAssertTrue(view.element(withId: id) === first && animated().first === bar)

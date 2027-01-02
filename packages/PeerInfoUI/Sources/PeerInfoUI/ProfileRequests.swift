@@ -70,7 +70,7 @@ final class PeerInfoRequests: LoomBoundLibrary, LoomPageBackend {
                 if let screen = call.ownerScreen {
                     _ = screen.hostObject(source) {
                         let current = screen.layers, layer = LoomMediaPlayerLayer(context: context, peer: peer, video: video)
-                        screen.layers = { element in element.style.image == source ? layer : current?(element) }
+                        screen.layers = { element in element.image == source ? layer : current?(element) }
                         return layer
                     }
                 }

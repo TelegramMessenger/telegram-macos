@@ -7,3 +7,18 @@ test "neighbours decide the space around a block" {
     expect(metrics.nested[1] == [0, 0, 0, 0, 8, 8, 0] && metrics.nested[5] == [0, 0, 0, 0, 8, 0, 0])
     expect(metrics.quoteLeading == 16 && metrics.pullQuoteSide == 12)
 }
+
+test "media blocks keep their full bleed margins and caption spacing" {
+    handle("measure", args: [["media"]])
+    expect(metrics.pageMargin == 16 && metrics.maxMediaHeight == 320)
+    expect(metrics.mediaPlaceholder == 60 && metrics.groupPlaceholder == 200)
+    expect(metrics.mediaInset == 8 && metrics.captionGap == 4)
+}
+
+test "button rows keep their wrapping, type and badge sizes" {
+    handle("measure", args: [["buttons"]])
+    expect(metrics.buttonHeight == 32 && metrics.buttonSpacing == 6 && metrics.buttonLimit == 8)
+    expect(metrics.buttonPadding == 7 && metrics.buttonMinimumPadding == 6 && metrics.buttonVerticalPadding == 1)
+    expect(metrics.buttonFont == 14 && metrics.inlineButtonFont == 13)
+    expect(metrics.buttonMenuSide == 28 && metrics.buttonBadge == 28 && metrics.buttonProfileBadge == 30)
+}

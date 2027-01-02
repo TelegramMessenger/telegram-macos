@@ -20,7 +20,7 @@ final class RichEditorSpoilerEffect: SpoilerEffect {
         self.dust = dust
         let page = LoomApplicationPage(id: "chat.rich-editor.spoiler", document: document,
                                        context: LoomUIContext(theme: .light, localize: { $0 }), initialState: [:], frame: .zero,
-                                       layers: { $0.style.image == "rich-editor-spoiler" ? dust : nil }, trust: .app)
+                                       layers: { $0.image == "rich-editor-spoiler" ? dust : nil }, trust: .app)
         self.page = page
         let surface = page.platformView!
         (surface.backgroundToken, surface.acceptsFocus, surface.passesThroughUnpainted) = ("clear", false, true)

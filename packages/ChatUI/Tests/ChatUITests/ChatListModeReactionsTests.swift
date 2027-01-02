@@ -82,7 +82,7 @@ extension ChatHistoryMediaModeTests {
                 let key = list.key(for: item), row = try XCTUnwrap(list.realizedRowElement(key: key)), rowRect = try XCTUnwrap(list.realizedRowRect(key: key))
                 var drawn = Set<String>()
                 row.forEachDescendant { el in
-                    guard expected.contains(el.style.id), list.view.isRendered(el) else { return }
+                    guard expected.contains(el.style.id), el.rendered else { return }
                     XCTAssertTrue(el.frame.width > 0 && el.frame.height > 0 && el.frame.maxY <= rowRect.height + 0.5)
                     drawn.insert(el.style.id)
                 }
@@ -202,7 +202,7 @@ extension ChatHistoryMediaModeTests {
             let key = list.key(for: item), row = try XCTUnwrap(list.realizedRowElement(key: key))
             var reactions: CGRect?, buttons: CGRect?
             row.forEachDescendant { el in
-                guard list.view.isRendered(el) else { return }
+                guard el.rendered else { return }
                 if el.style.id.hasPrefix("reaction-") { reactions = list.view.rect(of: el) }
                 if el.style.id.hasSuffix("mk0_0") { buttons = list.view.rect(of: el) }
             }

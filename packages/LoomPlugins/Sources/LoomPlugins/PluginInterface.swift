@@ -1144,7 +1144,7 @@ public final class LoomPluginInterface {
             }
             return action == "accept" && !consent.canInstall(phrase: confirmationPhrase())
         }
-        return ReviewSheet(state: state, media: { element, _ in element.style.image == "plugin:confirmation" ? confirmation : nil },
+        return ReviewSheet(state: state, media: { element, _ in element.image == "plugin:confirmation" ? confirmation : nil },
                            attach: { sheet in
                                view = sheet
                                guard confirmationPhrase() != nil else { return }

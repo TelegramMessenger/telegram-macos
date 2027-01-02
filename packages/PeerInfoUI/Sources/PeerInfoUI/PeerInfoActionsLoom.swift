@@ -1,3 +1,0 @@
-enum PeerInfoHeaderActionError {
-    case failed
-}

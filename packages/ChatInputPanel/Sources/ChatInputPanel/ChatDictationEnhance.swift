@@ -128,7 +128,7 @@ final class ChatDictationEnhancer {
             self.isMenuOpen = false
             if !self.isEnded, !self.view.isWorking { self.scheduleHide(after: 4) }
         }
-        let shown = LoomMenuHost.show("chat.input.enhance.menu", bundle: ChatInputPanelBundle.bundle, data: data, event: event, for: anchor, account: context, options: options) { [weak self] id in
+        let shown = LoomMenuHost.show("chat.input.enhance.menu", bundle: ChatCoreBundle.bundle, data: data, event: event, for: anchor, account: context, options: options) { [weak self] id in
             if id == "editor" {
                 self?.openEditor()
             } else if id.hasPrefix("style:") {

@@ -8,7 +8,6 @@ import LoomTelegram
 import TelegramUtils
 
 public protocol LoomMenuSizingAccessory: AnyObject { func panelWidth(for menuWidth: @autoclosure () -> CGFloat) -> CGFloat? }
-private weak var shownLoomMenu: LoomMenuHost?
 
 final class LoomDocumentMenuLevel {
     let id: Value
@@ -30,16 +29,6 @@ final class LoomDocumentMenuSession {
     }
 
     func levelId(_ source: AnyObject?) -> Value { (source as? LoomDocumentMenuLevel)?.id ?? .null }
-
-    func update(_ entries: [LoomMenuEntry], in presenter: LoomMenuPresenter) {
-        presenter.update(source: self, entries: entries)
-        func walk(_ entry: LoomMenuEntry) {
-            guard !entry.submenu.isEmpty else { return }
-            if let source = entry.source { presenter.update(source: source, entries: entry.submenu) }
-            entry.submenu.forEach(walk)
-        }
-        entries.forEach(walk)
-    }
 
     func rowEvent(_ args: [Value], pick: (LoomMenuItem) -> Void, slide: ((LoomMenuItem, Double, Bool) -> Void)?) -> Bool {
         guard args.count >= 2 else { return false }
@@ -276,11 +265,9 @@ public extension LoomPageView {
         body()
     }
 
-    private var menuIsShown: Bool { shownLoomMenu?.isShown == true || LoomMenuPresenter.isShown }
-
     func showMenu(_ items: [ContextMenuItem], event: PlatformInputEvent? = nil, appearance: ColorPalette? = nil,
                   topWindow: PlatformWindow? = nil, sideWindow: PlatformWindow? = nil, onClose: (() -> Void)? = nil) {
-        guard !items.isEmpty, !menuIsShown else { return }
+        guard !items.isEmpty, !LoomMenuPresenter.isShown else { return }
         let menu = LoomMenuHost.menu(items, presentation: appearance, topWindow: topWindow)
         (menu.options.sideWindow, menu.options.onClose) = (sideWindow, onClose)
         showMenu(menu, event: event)
@@ -288,7 +275,6 @@ public extension LoomPageView {
     func showMenu(_ menu: LoomMenuHost, event: PlatformInputEvent? = nil) {
         guard let presentation = event.map({ ($0, self as PlatformHost) }) ?? menuPresentation else { return }
         if event == nil, let id = menuAnchor?.glassID { menu.options.glassAnchor = id }
-        shownLoomMenu = menu
         LoomMenuHost.present(menu, event: presentation.event, for: presentation.view)
     }
 
@@ -300,7 +286,7 @@ public extension LoomPageView {
         let host = anchor?.view ?? options?.anchor ?? self
         let source = host as? any LoomPageView ?? host.parentHost as? any LoomPageView ?? self
         let explicit = glassAnchor.flatMap { source.pageRect(id: $0) }
-        guard !items.isEmpty, !menuIsShown || options?.allowsNestedPresentation == true,
+        guard !items.isEmpty, !LoomMenuPresenter.isShown || options?.allowsNestedPresentation == true,
               let presentation = event.map({ (event: $0, view: options?.anchor ?? self) }) ?? menuPresentation ?? explicit.flatMap({ source.centeredMenuEvent(in: $0) }).map({ (event: $0, view: source as PlatformHost) }),
               let document = LoomMenuDocument.document else { return nil }
         let button = glassAnchor == nil ? LoomMenuButton(source, event: presentation.event) : nil, buttonFrame = explicit ?? button?.frame
@@ -340,7 +326,7 @@ public extension LoomPageView {
         if let more { presenter.onLoadMore = { [weak session] source in if let session { more(session.levelId(source)) } } }
         shownMenuSession = session
         return presenter.bindAndShow(
-            event: trigger, entries: entries, window: window, surface: glass ? source : nil, glassAnchor: glassAnchor, button: button,
+            event: trigger, window: window, surface: glass ? source : nil, glassAnchor: glassAnchor, button: button,
             onShow: { [shown = options?.onShow] in shown?(); open?() }, onClose: { [closed = options?.onClose] in closed?(); close?() },
             shouldPick: { index in session.leaves.indices.contains(index) ? session.leaves[index].picks : true },
             onPick: { index in if session.leaves.indices.contains(index) { pick(session.leaves[index]) } },
@@ -353,7 +339,7 @@ public extension LoomPageView {
         guard let session = shownMenuSession, session.view === self, let presenter = session.presenter, !presenter.isClosed else { return false }
         let menu = LoomMenuDocument.entries(items, hasIcon: hasIcon, level: session.level)
         session.leaves = menu.leaves
-        session.update(menu.entries, in: presenter)
+        presenter.update(entries: menu.entries)
         return true
     }
 }

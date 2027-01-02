@@ -47,10 +47,7 @@ final class InstantPageV2MediaSizingTests: XCTestCase {
 
     func testHeadingAndThinkingRetainTheirTypographyAndRevealPolicy() throws {
         let result = layout([.heading(text: .plain("Heading"), level: 4), .thinking(.plain("Thinking")), .paragraph(.plain("Paragraph"))])
-        let text = result.items.compactMap { item -> InstantPageV2TextItem? in
-            guard case let .text(text) = item else { return nil }
-            return text
-        }
+        let text = result.items.compactMap(\.text)
         XCTAssertEqual(text.map { $0.textItem.text.string }, ["Heading", "Thinking", "Paragraph"])
         XCTAssertEqual(text.map(\.isThinking), [false, true, false])
         let fonts = text.compactMap { $0.textItem.text.spans.first?.font }

@@ -18,7 +18,7 @@ func chatListFolderDropIsEligible(_ filter: ChatListFilter, peer: EnginePeer, st
     guard let data = filter.data, !(raw is TelegramCommunity && data.isShared) else {
         return false
     }
-    return !data.includePeers.peers.contains(peer.id) && !data.includePeers.pinnedPeers.contains(peer.id) && !searchPeerFolderContains(filter, peer: peer, state: state)
+    return !data.includePeers.peers.contains(peer.id) && !state.contains(raw, in: filter)
 }
 
 func chatListFolderDropUpdate(_ filter: ChatListFilter, peer: EnginePeer, state: SearchPeerFolderState, limit: Int) -> SearchPeerFolderUpdate {
@@ -60,9 +60,9 @@ final class ChatListFolderDragSource {
         self.validSurface = validSurface
         self.presentation = presentation
         Self.current = self
-        let state = combineLatest(searchPeerContextMenuSnapshot(peer: peer, context: context, canPin: false), context.engine.peers.updatedChatListFilters())
+        let state = combineLatest(searchPeerFolderStateSignal(peerId: peer.id, fallbackPeer: peer, context: context), context.engine.peers.updatedChatListFilters())
         membershipDisposable.set((state |> deliverOnMainQueue).start(next: { [weak self] snapshot, filters in
-            guard let self, self.isActive else { return }
+            guard let self, self.isActive, let snapshot else { return }
             self.membership = (snapshot.peer, snapshot.folders, filters)
             self.revision += 1
             self.follower?.update(self)
@@ -122,11 +122,11 @@ enum ChatListFolderDrop {
     static func perform(_ source: ChatListFolderDragSource, context: any AccountContextProtocol, filter: ChatListFilter, destinationFrame: @escaping () -> CGRect?, completed: @escaping (Bool) -> Void) -> Bool {
         guard accepts(source, context: context, filter: filter) else { return false }
         source.accept(destination: destinationFrame)
+        let membership = searchPeerFolderStateSignal(peerId: source.peer.id, fallbackPeer: source.peer, context: context) |> take(1)
         if filter == .allChats {
-            _ = (searchPeerContextMenuSnapshot(peer: source.peer, context: context, canPin: false)
-            |> take(1)
+            _ = (membership
             |> mapToSignal { snapshot -> Signal<Bool, NoError> in
-                guard !context.isFrozen, chatListFolderDropIsEligible(.allChats, peer: snapshot.peer, state: snapshot.folders) else {
+                guard let snapshot, !context.isFrozen, chatListFolderDropIsEligible(.allChats, peer: snapshot.peer, state: snapshot.folders) else {
                     return .single(false)
                 }
                 return context.engine.peers.updatePeersGroupIdInteractively(peerIds: [snapshot.peer.id], groupId: .root)
@@ -139,11 +139,10 @@ enum ChatListFolderDrop {
             return true
         }
         let filterId = filter.folderId
-        _ = (searchPeerContextMenuSnapshot(peer: source.peer, context: context, canPin: false)
-        |> take(1)
+        _ = (membership
         |> deliverOnMainQueue
         |> mapToSignal { snapshot -> Signal<SearchPeerFolderUpdate, NoError> in
-            guard !context.isFrozen else {
+            guard let snapshot, !context.isFrozen else {
                 return .single(.unchanged)
             }
             let limit = context.limit(.folderChats)

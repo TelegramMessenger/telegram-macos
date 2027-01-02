@@ -21,7 +21,7 @@ enum AIAgentAvatarArtwork {
 
     static func render(_ state: [String: Value], images: [String: LoomPixelImage] = [:], theme: LoomTheme = .light, scale: CGFloat = 1) -> LoomPixelImage? {
         guard let document, let space = LoomColorSpace(name: LoomColorSpace.sRGB) else { return nil }
-        let ink = LoomContextInk(document: document, trust: .app)
+        let ink = LoomPictureDrawing.Page(document: document)
         ink.prepare(state: state, size: CGSize(width: CGFloat.infinity, height: CGFloat.infinity), theme: theme, images: images)
         return ink.renderedImage(scale: scale, colorSpace: space)
     }

@@ -70,7 +70,7 @@ private final class VideoAvatarSession: LoomScreenLibrary {
             call.reply(.null)
         }
         screen.layers = { [video] element in
-            element.style.image == "videoAvatar:player" ? video.playerLayer() : nil
+            element.image == "videoAvatar:player" ? video.playerLayer() : nil
         }
         screen.images = LoomChainedImageSource(.matching(VideoAvatarImages<LoomPixelImage>.handles)) { [weak self] name, _, _, _, update in
             if let found = self?.images.image(named: name) { update(found.image, found.animated) }

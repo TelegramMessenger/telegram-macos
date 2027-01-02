@@ -44,8 +44,7 @@ final class ChatHistoryContentFallbackItem: ChatHistoryMessageItem, ChatHistoryM
             guard !ChatMessageEligibility.isUnsupported(engineMessage) else { continue }
             let restricted = message.restrictedText(context.contentSettings)
             let loadingStory = (message.media.first as? TelegramMediaStory).map { story in
-                !story.isMention && message.associatedStories[story.storyId] == nil
-                    && context.account.viewTracker.pendingMessageReferences.hasLoadingReferences(messageId: message.id)
+                !story.isMention && ChatCompactStoryMentionItem.isLoading(message, story: story, context: context)
             } ?? false
             var text = summary(for: message, restrictedText: restricted, album: messages, loadingStory: loadingStory)
             let hasMessageText = restricted == nil && !loadingStory && !message.containsSecretMedia && !message.text.isEmpty && !text.isEmpty

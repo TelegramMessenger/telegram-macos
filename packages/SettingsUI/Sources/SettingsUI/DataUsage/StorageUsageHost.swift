@@ -35,7 +35,7 @@ final class StorageUsageSegmentsControl: LoomNativePlaybackControl, LoomFixedCon
         }
     }
 }
-final class StorageUsageInstantVideo: LoomSlotLayer {
+final class StorageUsageInstantVideo: LoomLayerProvider {
     let nativeContent: LoomHostLayer = SimpleLayer(), playsMedia = true, playbackVisibleAncestorID: String?
     private let player = GIFPlayer(), disposable = MetaDisposable()
     private let thumbnail: Signal<ImageDataTransformation, NoError>
@@ -49,7 +49,7 @@ final class StorageUsageInstantVideo: LoomSlotLayer {
             self?.data = data; self?.player.set(data: self?.playable == true ? data : nil)
         }))
     }
-    func updateSlot(_ slot: any LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
+    func update(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, space: LoomColorSpace, theme: LoomTheme) {
         guard size.width > 0, size.height > 0, size != self.size else { return }
         self.size = size; player.resize(size)
         player.thumbnailLayer.display(thumbnail, arguments: TransformImageArguments(corners: LoomImageOptions(radius: 20), imageSize: size, boundingSize: size))

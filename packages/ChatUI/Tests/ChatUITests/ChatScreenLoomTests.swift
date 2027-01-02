@@ -90,7 +90,7 @@ final class ChatScreenLoomTests: XCTestCase {
         XCTAssertTrue(root.hitTest(NSPoint(x: 150, y: 40)) === header && root.hitTest(NSPoint(x: 250, y: 100)) === popup && root.hitTest(NSPoint(x: 50, y: 300)) === upper)
 
         root.setFrameSize(NSSize(width: 500, height: 440))
-        _ = root.handle("open", [.double(500), .double(440), .record(["colors": .list([])])]); root.updateNow()
+        root.dispatch("open", [.double(500), .double(440), .record(["colors": .list([])])]); root.updateNow()
         XCTAssertTrue(slots.viewportFrame == NSMakeRect(0, 0, 500, 440) && floating.frame == slots.viewportFrame)
         XCTAssertTrue(history.frame == historyFrame && header.frame == headerFrame && upper.frame == inputFrame)
 
@@ -155,7 +155,7 @@ func chatScreenSlotRoot(_ frame: NSRect, slots: ChatScreenSlots) throws -> any L
     for name in context.libraries.unimplemented where context.libraries.function(name, kind: .source) != nil { context.libraries.implementSource(name) { _, _, _ in {} } }
     let root = LoomPlatformView.openPage(document: try LoomScreenSource.bundled(id: "chat.screen", bundle: LoomChatRows.bundle).bundledDocument(), context: context, frame: frame, trust: .app)
     root.backgroundToken = "clear"; root.passesThroughUnpainted = true
-    root.media = { [slots] element, _ in slots.control(named: element.style.image) }
-    _ = root.handle("open", [.double(frame.width), .double(frame.height), .record(["colors": .list([])])])
+    root.media = { [slots] element, _ in slots.control(named: element.image) }
+    root.dispatch("open", [.double(frame.width), .double(frame.height), .record(["colors": .list([])])])
     return root
 }

@@ -5,16 +5,13 @@ import InputDataUI
 import LoomApp
 import LoomTelegram
 
-public enum ChatInputChipsView { public static let height: CGFloat = 38 }
-
 private struct ChatInputChipFacts: LoomEncodableRecord {
     let id, title: String, on: Bool, icon: String, iconW, iconH: CGFloat, toggle: Bool
 }
 
 extension ChatInputPartScreen {
-    static func chips(environment: LoomUIEnvironment, size: NSSize, items: @escaping () -> [ChatCustomInputChip], attachMenu: @escaping () -> LoomMenuHost? = { nil }) -> ChatInputPartScreen? {
-        let source = LoomScreenSource.bundled(id: "chat.input.chips", bundle: ChatInputPanelBundle.bundle)
-        guard let screen = ChatInputPartScreen(source, environment: environment, frame: NSRect(origin: .zero, size: size), state: ["c": chipRecords(items())]) else { return nil }
+    static func chips(items: @escaping () -> [ChatCustomInputChip], attachMenu: @escaping () -> LoomMenuHost? = { nil }) -> ChatInputPartScreen {
+        let screen = ChatInputPartScreen(kind: "chips", state: ["c": chipRecords(items())], images: nil)
         screen.onEvent = { [weak screen] name, args in
             guard let screen, let view = screen.menuView else { return }
             if name == "partAttach" {

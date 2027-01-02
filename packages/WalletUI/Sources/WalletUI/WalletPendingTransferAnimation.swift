@@ -16,7 +16,7 @@ final class WalletPendingTransferAnimation {
     weak var home: (any LoomPageView)?
     private var controls: [String: PremiumScene] = [:]
     private var flights: [String: LoomWindowOverlay] = [:]
-    var scene: (any LoomMediaSlot) -> PremiumScene? = { _ in nil }
+    var scene: (LoomMediaSlot) -> PremiumScene? = { _ in nil }
 
     deinit {
         invalidate()
@@ -28,7 +28,7 @@ final class WalletPendingTransferAnimation {
         return "shown"
     }
 
-    func rowControl(_ id: String, _ element: any LoomMediaSlot) -> LoomNativeControl? {
+    func rowControl(_ id: String, _ element: LoomMediaSlot) -> LoomNativeControl? {
         guard place(id) != "flying" else { return nil }
         let control = controls[id] ?? scene(element)
         controls[id] = control

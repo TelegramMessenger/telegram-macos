@@ -40,6 +40,7 @@ state viewportWidth = 350
 state viewportHeight = 350
 state selected = ""
 state highlighted = ""
+state keyboardTarget = ""
 state reportingAd = ""
 state hovered = ""
 state countdown = ""
@@ -79,16 +80,35 @@ on reappear() { emit("enter") }
 on willDisappear() { emit("leave") }
 on scrollToTop() { emit("top") }
 
-on moveResult(name, ids) {
-    let choices = filter(ids, id => id != "popular" && id != selected)
+func selectableResult(r) = r.kind == "peer" || r.kind == "message" || r.kind == "topic" || r.kind == "popular" || r.kind == "stories"
+
+on chooseResult(direction, wraps, useFirst) {
+    if direction == nil {
+        keyboardTarget = highlighted != "" ? highlighted : useFirst ? (first(results, r => selectableResult(r))?.id ?? "") : ""
+        return
+    }
+    let choices = filter(results, r => selectableResult(r))
     let n = count(choices)
-    let i = indexOf(choices, highlighted)
+    let i = findIndex(choices, r => r.id == selected)
+    if n == 0 {
+        keyboardTarget = ""
+    } else if i < 0 {
+        keyboardTarget = direction > 0 ? choices[0].id : direction < 0 && selected == "" && !wraps ? choices[n - 1].id : ""
+    } else {
+        let next = i + direction
+        keyboardTarget = next >= 0 && next < n ? choices[next].id : wraps && direction > 0 ? choices[0].id : ""
+    }
+}
+
+on moveResult(name) {
+    let choices = filter(results, r => r.id != "popular" && r.id != selected && selectableResult(r))
+    let n = count(choices)
+    let i = findIndex(choices, r => r.id == highlighted)
     let down = name == "down" || name == "pageDown"
     if n == 0 || (i < 0 && !down) { return }
-    let start = i >= 0 ? i : down ? -1 : n
-    let row = first(results, r => r.id == (i >= 0 ? highlighted : choices[down ? 0 : n - 1]))
+    let row = choices[max(i, 0)]
     let step = name == "down" || name == "up" ? 1 : max(1, floor(viewportHeight / max(1, row.height)))
-    highlighted = choices[clamp(start + (down ? step : -step), 0, n - 1)]
+    highlighted = choices[clamp(i + (down ? step : -step), 0, n - 1)].id
     if name == "pageUp" || name == "pageDown" { scroll.reveal(highlighted) }
 }
 
