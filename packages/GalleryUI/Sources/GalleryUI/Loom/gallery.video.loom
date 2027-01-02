@@ -172,6 +172,7 @@ state reduceMotion = false from motion.reduced()
 state reportingAd = false
 state disablingAds = false
 state scrubbing = false
+state sliderOver = ""
 state scrubTime = nil
 state panelDragBaseX = 0
 state panelDragBaseY = 0
@@ -535,6 +536,7 @@ on sliderChange(id, value) {
 }
 
 on sliderScrub(id, phase, value) {
+    if phase == "hover" { sliderOver = value != nil ? id : sliderOver == id ? "" : sliderOver }
     if id == "progress" {
         if phase == "start" {
             scrubbing = true
@@ -711,7 +713,7 @@ ZStack(alignment: .topLeading) {
             }
         }
 
-        VideoPlayerBar(width: panelWidth, position: progressFraction(), elapsed: currentTimeText(), remaining: remainingText(), volume: data.volume, ranges: data.bufferingRanges, playback: clock, playing: playActive(), enabled: canPlay(), pip: data.isPip, fullscreen: data.isFullscreen, compact: isCompact(), limited: data.isControlsLimited, speed: speedBadge(data.videoRate), quality: qualityBadge(data.preferredQuality)) {
+        VideoPlayerBar(width: panelWidth, position: progressFraction(), elapsed: currentTimeText(), remaining: remainingText(), volume: data.volume, ranges: data.bufferingRanges, playback: clock, playing: playActive(), enabled: canPlay(), pip: data.isPip, fullscreen: data.isFullscreen, compact: isCompact(), limited: data.isControlsLimited, speed: speedBadge(data.videoRate), quality: qualityBadge(data.preferredQuality), over: scrubbing ? "progress" : sliderOver) {
             if !data.isControlsLimited && !isCompact() {
                 HStack(spacing: 16, alignment: .center) {
                     ImageButton(image: data.volume == 0 ? "icon.videoPlayerVolumeOff" : "icon.videoPlayerVolume", scale: 1.03, animated: false)
