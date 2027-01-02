@@ -143,6 +143,7 @@
     "chatThemePanelHeight": 213,
     "chatThemePreviewWidth": 80,
     "chatThemePreviewHeight": 108,
+    "themePreviewHeight": 92,
     "selectionCheckBottom": 5,
     "selectionCheckOffset": 30,
     "pinnedContentInset": 12,
