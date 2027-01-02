@@ -91,6 +91,19 @@ impl Shades {
     }
 }
 
+const fn levels() -> [f32; 256] {
+    let mut levels = [0.0; 256];
+    let mut i = 0;
+    while i < 256 {
+        levels[i] = i as f32 / 255.;
+        i += 1;
+    }
+    levels
+}
+
+/// Every 8-bit sample as a share of 1, so a pixel is read without dividing.
+static LEVELS: [f32; 256] = levels();
+
 fn byte(x: f32) -> u8 {
     truncated(x + 0.5)
 }
@@ -249,7 +262,7 @@ impl Picture {
 
     fn pixel(&self, x: usize, y: usize, premultiply: bool) -> Color {
         let start = (y * self.width + x) * 4;
-        let mut color: Color = std::array::from_fn(|i| f32::from(self.pixels[start + i]) / 255.);
+        let mut color: Color = std::array::from_fn(|i| LEVELS[usize::from(self.pixels[start + i])]);
         if premultiply && self.alpha {
             let alpha = color[3];
             for x in &mut color[..3] {
@@ -885,6 +898,13 @@ impl<'a> Plate<'a> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn sample_levels_are_the_quotients_of_255() {
+        for (sample, level) in LEVELS.iter().enumerate() {
+            assert_eq!(level.to_bits(), (sample as u8 as f32 / 255.).to_bits());
+        }
+    }
+
     use super::*;
 
     #[test]
