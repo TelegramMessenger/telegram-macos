@@ -1,5 +1,3 @@
-use std::mem::take;
-
 const LEADS: usize = 0xff - 0x81;
 const TRAILS: usize = 0xff - 0x40;
 const UNKNOWN: u16 = 0xfffd;
@@ -138,12 +136,12 @@ fn extra_bytes(unit: u16) -> u16 {
 }
 
 #[derive(Clone, Copy)]
-struct Letter(u32);
+pub(crate) struct Letter(pub(crate) u32);
 
 impl Letter {
-    const UNKNOWN: Self = Self::new(UNKNOWN);
+    pub(crate) const UNKNOWN: Self = Self::new(UNKNOWN);
 
-    const fn new(unit: u16) -> Self {
+    pub(crate) const fn new(unit: u16) -> Self {
         let unit = unit as u32;
         let last = 0x80 | unit & 0x3f;
         let two = 2 << 24 | 0xc0 | unit >> 6 | last << 8;
@@ -156,6 +154,20 @@ impl Letter {
             three
         })
     }
+}
+
+#[inline(always)]
+pub(crate) fn ascii_prefix(bytes: &[u8]) -> usize {
+    const MASK: u128 = 0x8080_8080_8080_8080_8080_8080_8080_8080;
+    let (chunks, tail) = bytes.as_chunks::<16>();
+    for (index, chunk) in chunks.iter().enumerate() {
+        let word = u128::from_le_bytes(*chunk) & MASK;
+        if word != 0 {
+            return index * 16 + (word.trailing_zeros() as usize / 8);
+        }
+    }
+    let base = chunks.len() * 16;
+    base + tail.iter().position(|&b| b >= 0x80).unwrap_or(tail.len())
 }
 
 struct Text {
@@ -203,14 +215,42 @@ enum Page {
     Wide(&'static WidePage),
 }
 
-struct NarrowPage {
-    utf8: [Letter; 256],
-    utf16: [u16; 256],
+pub(crate) struct NarrowPage {
+    pub(crate) utf8: [Letter; 256],
+    pub(crate) utf16: [u16; 256],
 }
 
-struct WidePage {
-    singles: &'static [(u8, u8, u16)],
+pub(crate) struct WidePage {
+    leads: [bool; 256],
+    single_utf8: [Letter; 256],
     pairs: [u16; LEADS * TRAILS],
+}
+
+#[inline(always)]
+fn narrow_by_number(number: i64) -> &'static NarrowPage {
+    match number {
+        1252 => &NARROW[0].1,
+        1250 => &NARROW[1].1,
+        1251 => &NARROW[2].1,
+        1253 => &NARROW[3].1,
+        1254 => &NARROW[4].1,
+        1255 => &NARROW[5].1,
+        1256 => &NARROW[6].1,
+        1257 => &NARROW[7].1,
+        1258 => &NARROW[8].1,
+        874 => &NARROW[9].1,
+        437 => &NARROW[10].1,
+        850 => &NARROW[11].1,
+        852 => &NARROW[12].1,
+        866 => &NARROW[13].1,
+        10000 => &NARROW[14].1,
+        10007 => &NARROW[15].1,
+        _ => &NARROW[0].1,
+    }
+}
+
+pub(crate) fn narrow_page(number: i64) -> &'static NarrowPage {
+    narrow_by_number(number)
 }
 
 impl CodePage {
@@ -221,7 +261,7 @@ impl CodePage {
             936 => Page::Wide(&PAGE_936),
             949 => Page::Wide(&PAGE_949),
             950 => Page::Wide(&PAGE_950),
-            _ => Page::Narrow(NARROW.iter().find(|page| page.0 == number).map_or(&NARROW[0].1, |page| &page.1)),
+            _ => Page::Narrow(narrow_by_number(number)),
         })
     }
 
@@ -260,59 +300,96 @@ impl CodePage {
 
     pub fn opens_pair(self, byte: u8) -> bool {
         match self.0 {
-            Page::Wide(page) => (0x81..0xff).contains(&byte) && page.single(byte).is_none(),
+            Page::Wide(page) => page.leads[usize::from(byte)],
             _ => false,
         }
-    }
-
-    pub(crate) fn pair(self, lead: u8, trail: u8) -> Option<char> {
-        let Page::Wide(page) = self.0 else { return None };
-        char::from_u32(page.pair(lead, trail).into()).filter(|&letter| letter != char::REPLACEMENT_CHARACTER)
     }
 
     pub fn decode(self, bytes: &[u8], text: &mut Vec<u8>) {
         match self.0 {
             Page::Utf8 => text.extend_from_slice(String::from_utf8_lossy(bytes).as_bytes()),
-            Page::Narrow(page) => {
-                let mut target = Text::with_room(take(text), bytes.len() * 3);
-                for &byte in bytes {
-                    target.push_letter(page.utf8[usize::from(byte)]);
-                }
-                *text = target.finish();
-            }
-            Page::Wide(page) => {
-                let mut target = Text::with_room(take(text), bytes.len() * 3);
-                let mut rest = bytes;
-                while let [first, after @ ..] = rest {
-                    rest = after;
-                    target.push_letter(Letter::new(match after {
-                        [second, after @ ..] if self.opens_pair(*first) => {
-                            rest = after;
-                            page.pair(*first, *second)
-                        }
-                        _ if first.is_ascii() => u16::from(*first),
-                        _ => page.single(*first).unwrap_or(UNKNOWN),
-                    }));
-                }
-                *text = target.finish();
-            }
+            Page::Narrow(page) => decode_narrow(page, bytes, text),
+            Page::Wide(page) => decode_wide(page, bytes, text),
         }
     }
 }
 
-impl WidePage {
-    fn single(&self, byte: u8) -> Option<u16> {
-        self.singles
-            .iter()
-            .find(|single| (single.0..=single.1).contains(&byte))
-            .map(|single| single.2 + u16::from(byte - single.0))
+fn decode_narrow(page: &NarrowPage, mut rest: &[u8], text: &mut Vec<u8>) {
+    text.reserve(rest.len());
+    let mut scratch = [0u8; 256];
+    while !rest.is_empty() {
+        if rest.first_chunk::<8>().is_some_and(|chunk| chunk.is_ascii()) {
+            let ascii = ascii_prefix(rest);
+            text.extend_from_slice(&rest[..ascii]);
+            rest = &rest[ascii..];
+            if rest.is_empty() {
+                break;
+            }
+        }
+        let mut pos = 0;
+        while pos <= 224 && !rest.is_empty() {
+            if rest.first_chunk::<8>().is_some_and(|chunk| chunk.is_ascii()) {
+                break;
+            }
+            let step = rest.len().min(8);
+            for &byte in &rest[..step] {
+                let letter = page.utf8[usize::from(byte)];
+                *scratch[pos..].first_chunk_mut::<4>().unwrap() = letter.0.to_le_bytes();
+                pos += (letter.0 >> 24) as usize;
+            }
+            rest = &rest[step..];
+        }
+        text.extend_from_slice(&scratch[..pos]);
     }
+}
 
-    fn pair(&self, lead: u8, trail: u8) -> u16 {
+fn decode_wide(page: &WidePage, mut rest: &[u8], text: &mut Vec<u8>) {
+    text.reserve(rest.len());
+    let mut scratch = [0u8; 256];
+    while !rest.is_empty() {
+        if rest.first_chunk::<8>().is_some_and(|chunk| chunk.is_ascii()) {
+            let ascii = ascii_prefix(rest);
+            text.extend_from_slice(&rest[..ascii]);
+            rest = &rest[ascii..];
+            if rest.is_empty() {
+                break;
+            }
+        }
+        let mut pos = 0;
+        while pos <= 240
+            && let [first, after @ ..] = rest
+        {
+            if *first < 0x80 && rest.first_chunk::<8>().is_some_and(|chunk| chunk.is_ascii()) {
+                break;
+            }
+            rest = after;
+            let letter = match after {
+                [second, after_pair @ ..] if page.leads[usize::from(*first)] => {
+                    rest = after_pair;
+                    Letter::new(page.pair(*first, *second))
+                }
+                _ => page.single_utf8[usize::from(*first)],
+            };
+            *scratch[pos..].first_chunk_mut::<4>().unwrap() = letter.0.to_le_bytes();
+            pos += (letter.0 >> 24) as usize;
+        }
+        text.extend_from_slice(&scratch[..pos]);
+    }
+}
+
+impl WidePage {
+    #[inline(always)]
+    pub(crate) fn pair(&self, lead: u8, trail: u8) -> u16 {
         if !(0x40..0xff).contains(&trail) {
             return UNKNOWN;
         }
         self.pairs[usize::from(lead - 0x81) * TRAILS + usize::from(trail - 0x40)]
+    }
+
+    #[inline(always)]
+    pub(crate) fn pair_char(&self, lead: u8, trail: u8) -> Option<char> {
+        let unit = self.pair(lead, trail);
+        (unit != UNKNOWN).then(|| char::from_u32(u32::from(unit))).flatten()
     }
 }
 
@@ -348,6 +425,18 @@ const fn narrow(text: &str) -> NarrowPage {
     page
 }
 
+const fn find_single(singles: &[(u8, u8, u16)], byte: u8) -> Option<u16> {
+    let mut i = 0;
+    while i < singles.len() {
+        let s = singles[i];
+        if byte >= s.0 && byte <= s.1 {
+            return Some(s.2 + (byte - s.0) as u16);
+        }
+        i += 1;
+    }
+    None
+}
+
 const fn wide(singles: &'static [(u8, u8, u16)], text: &str) -> WidePage {
     let mut pairs = [UNKNOWN; LEADS * TRAILS];
     let (mut index, mut row, mut place) = (0, 0, 0);
@@ -362,25 +451,39 @@ const fn wide(singles: &'static [(u8, u8, u16)], text: &str) -> WidePage {
             place += 1;
         }
     }
-    WidePage { singles, pairs }
+    let mut leads = [false; 256];
+    let mut single_utf8 = [Letter::UNKNOWN; 256];
+    let mut b = 0usize;
+    while b < 256 {
+        let byte = b as u8;
+        if byte < 0x80 {
+            single_utf8[b] = Letter::new(byte as u16);
+        } else if let Some(unit) = find_single(singles, byte) {
+            single_utf8[b] = Letter::new(unit);
+        } else if byte >= 0x81 && byte < 0xff {
+            leads[b] = true;
+        }
+        b += 1;
+    }
+    WidePage { leads, single_utf8, pairs }
 }
 
 const HALF_WIDTH: (u8, u8, u16) = (0xa1, 0xdf, 0xff61);
 const NEVER_OPENS: (u8, u8, u16) = (0xa0, 0xa0, UNKNOWN);
 
-static PAGE_932: WidePage = wide(
+pub(crate) static PAGE_932: WidePage = wide(
     if cfg!(windows) { &[HALF_WIDTH, NEVER_OPENS, (0x80, 0x80, 0x80)] } else { &[HALF_WIDTH, NEVER_OPENS] },
     include_str!("tables/932.txt"),
 );
-static PAGE_936: WidePage = wide(
+pub(crate) static PAGE_936: WidePage = wide(
     if cfg!(windows) { &[(0x80, 0x80, 0x20ac)] } else { &[(0x80, 0x80, 0x20ac), (0xff, 0xff, 0xf8f5)] },
     include_str!("tables/936.txt"),
 );
-static PAGE_949: WidePage = wide(
+pub(crate) static PAGE_949: WidePage = wide(
     if cfg!(windows) { &[(0x80, 0x80, 0x80)] } else { &[(0x80, 0x80, 0x80), (0xff, 0xff, 0xf8f7)] },
     include_str!("tables/949.txt"),
 );
-static PAGE_950: WidePage = wide(
+pub(crate) static PAGE_950: WidePage = wide(
     if cfg!(windows) { &[(0x80, 0x80, 0x80)] } else { &[(0x80, 0x80, 0x80), (0xff, 0xff, 0xf8f8)] },
     include_str!("tables/950.txt"),
 );
