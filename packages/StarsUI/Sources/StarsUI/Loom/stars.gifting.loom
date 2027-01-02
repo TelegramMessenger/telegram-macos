@@ -18,6 +18,7 @@ import peers
 import app
 import navigate
 import ui
+import "telegram:refusals"
 import markdown from "telegram:markdown"
 import "telegram:giftcard"
 import "./stars.shared.loom"
@@ -37,6 +38,7 @@ state pendingAuction = ""
 state auction = nil
 state activeGift = ""
 state checking = ""
+state checkRound = 0
 state closing = false
 
 let introPeerMarker = "{gifting-peer}"
@@ -115,12 +117,25 @@ on gift(id) {
             navigate.giftItem("premiumGift", id)
         } else if gift(id) != nil {
             checking = id
+            checkRound += 1
+            let own = checkRound
+            let limit = after(saveReplyTimeout / 1000) {
+                if checkRound == own {
+                    checkRound += 1
+                    checking = ""
+                    ui.info(refusal("timeout"))
+                }
+            }
             try {
                 let status = await gifts.checkLock(id)
-                emit("lockChecked", id, status)
+                limit.cancel()
+                if checkRound == own { emit("lockChecked", id, status) }
             } catch err {
-                checking = ""
-                if err != "cancelled" { ui.info(l10n("UnknownError")) }
+                limit.cancel()
+                if checkRound == own {
+                    checking = ""
+                    if err != "cancelled" { ui.info(l10n("UnknownError")) }
+                }
             }
         }
     }
@@ -156,8 +171,20 @@ on lockChecked(id, status) {
                 navigate.giftItem("limitedPremium", id)
             } else if g.auction && !g.resale {
                 checking = id
+                checkRound += 1
+                let own = checkRound
+                let limit = after(saveReplyTimeout / 1000) {
+                    if checkRound == own {
+                        checkRound += 1
+                        checking = ""
+                        ui.info(refusal("timeout"))
+                    }
+                }
                 try {
-                    auction = await gifts.bidStatus(g.giftId)
+                    let bid = await gifts.bidStatus(g.giftId)
+                    limit.cancel()
+                    if checkRound != own { return }
+                    auction = bid
                     if auction == nil {
                         ui.toast(l10n("Auction.Error.NotExists"))
                     } else if changingRecipient(auction, catalog.peerId) {
@@ -170,8 +197,11 @@ on lockChecked(id, status) {
                     }
                     checking = ""
                 } catch err {
-                    checking = ""
-                    if err != "cancelled" { ui.toast(l10n("Auction.Error.NotExists")) }
+                    limit.cancel()
+                    if checkRound == own {
+                        checking = ""
+                        if err != "cancelled" { ui.toast(l10n("Auction.Error.NotExists")) }
+                    }
                 }
             } else if (g.total != nil || g.limited) && (g.unavailable || limitReached || catalog.channel) {
                 navigate.giftItem(g.resale ? "marketplace" : "unavailable", id)

@@ -10,6 +10,8 @@
     "app.now": {"value": 1765900000}
   },
   "scenarios": {
+    "silentLock": {"libraries": {"gifts.checkLock": {"value": "locked", "delayMs": 45000}}},
+    "silentBid": {"libraries": {"gifts.bidStatus": {"value": {"giftId": 25, "active": true, "hasVariants": true, "bidPeerId": "7"}, "delayMs": 45000}}},
     "refused": {"libraries": {"gifts.prepareUpgrade": {"value": false}}},
     "pending": {"state": {"catalog": {"ready": true, "gifts": [{"id": "gift.auction", "key": "auction", "surface": "card", "label": "Gift", "backdrop": "", "locked": true}], "collectibles": [], "products": [], "peerName": "Alice"}, "checking": "auction"}},
     "error": {"state": {"catalog": {"ready": true, "gifts": [{"id": "gift.auction", "key": "auction", "surface": "card", "label": "Gift", "backdrop": "", "locked": true}], "collectibles": [], "products": [], "peerName": "Alice"}}},
