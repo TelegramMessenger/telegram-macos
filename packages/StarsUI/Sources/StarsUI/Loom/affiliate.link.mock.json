@@ -83,6 +83,8 @@
         "connecting": true
       }
     },
+    "noAnswerLinks": {"libraries": {"peers.connectAffiliate": {"value": {"url": "https://t.me/weatherbot?start=_tgr_late", "participants": 3, "commission": 150, "months": 6}, "delayMs": 45000}}},
+    "noAnswerFails": {"libraries": {"peers.connectAffiliate": {"error": "failed", "delayMs": 45000}}},
     "noAnswer": {
       "libraries": {
         "peers.connectAffiliate": {

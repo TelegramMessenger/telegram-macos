@@ -14,7 +14,7 @@ state openedLanguage = nil
 state submitted = false
 state unsaved = false from ui.unsaved(hasDraft())
 
-func hasDraft() = !submitted && openedLanguage != nil && language != openedLanguage
+func hasDraft() = !submitted && openedLanguage != nil && trim(language) != trim(openedLanguage)
 
 on appear() { if openedLanguage == nil { openedLanguage = language } }
 
@@ -26,6 +26,7 @@ on primary() {
     if !submitted {
         if utf16(language) > 30 {
             ui.shake("language")
+            ui.focus("language")
         } else {
             submitted = true
             ui.done(language)

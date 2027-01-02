@@ -156,9 +156,9 @@ public enum Hosts {
 #if os(macOS) && !LOOM_PORTABLE
 public func makeFloatingOverlay(frame: CGRect, title: String) -> FloatingOverlayWindow { Hosts.current.floatingOverlay(frame: frame, title: title) }
 
-public extension AssistantContextResolver {
-    static func resolve(in window: PlatformWindow, atWindowPoint point: CGPoint) -> AssistantDropTarget? {
-        (window as? LoomPlatformWindow).flatMap { resolve(in: $0, atWindowPoint: point) }
+public extension PlatformWindow {
+    func assistantTarget(at point: CGPoint) -> AssistantDropTarget? {
+        (self as? LoomPlatformWindow).flatMap { AssistantContextResolver.resolve(in: $0, atWindowPoint: point) }
     }
 }
 #endif

@@ -1,6 +1,7 @@
 // swift-tools-version:5.9
 
 import PackageDescription
+import Foundation
 
 #if os(macOS)
 let portableOnly = Context.environment["LOOM_PORTABLE"] == "1"
@@ -21,6 +22,8 @@ let macCrashSignalMarker: [Target] = [
     .target(name: "CrashSignalMarkerTestSupport", dependencies: ["CrashSignalMarker"], path: "Tests/CrashSignalMarkerTestSupport"),
 ]
 
+let hostLibrary = Context.environment["LOOM_HOST_LIBRARY"] ?? Context.packageDirectory + "/../Loom/Devkit/gpui/target/release"
+let drawsPictures = portableOnly && ["libloom_gpui.so", "libloom_gpui.dylib", "loom_gpui.lib"].contains { FileManager.default.fileExists(atPath: hostLibrary + "/" + $0) }
 let package: Package
 if !portableOnly || !engine.isEmpty {
 let deps = [
@@ -78,9 +81,10 @@ let screens: [Target] = [
             .product(name: "TelegramEngineBackend", package: "TelegramCoreBackend"),
             .product(name: "TelegramUtils", package: "TelegramUtils"),
             .product(name: "UITestSupport", package: "TelegramUtils"),
-        ] + macTests + sharedInTests,
+        ] + macTests + sharedInTests + (drawsPictures ? [.product(name: "LoomDesktopHost", package: "LoomDesktop"), .product(name: "LoomRenderer", package: "Loom")] : []),
         path: "Tests/FeatureScreensUITests",
         exclude: portableOnly ? ["CrashRecoveryUI/CrashMarkerTests.swift", "MediaRecorderUI/VideoRecorderPreviewTests.swift"] : [],
+        swiftSettings: drawsPictures ? [.define("DRAWS_PICTURES")] : [],
         linkerSettings: [.unsafeFlags(["-Xlinker", "/STACK:8388608"], .when(platforms: [.windows]))] + (portableOnly ? [] : [.unsafeFlags(["-L", Context.packageDirectory + "/../../core-xprojects/libopus/build/libopus/lib"]), .linkedLibrary("opus")])),
 ]
 
@@ -96,7 +100,7 @@ package = Package(
         .package(name: "Loom", path: "../Loom"),
         editor,
         .package(name: "TelegramCoreBackend", path: "../TelegramCoreBackend"),
-    ] + named,
+    ] + named + (drawsPictures ? [.package(name: "LoomDesktop", path: "../Loom/Devkit/desktop")] : []),
     targets: (portableOnly ? crashSignalMarker : macCrashSignalMarker) + rules + screens
 )
 } else {

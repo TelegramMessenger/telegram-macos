@@ -6,7 +6,7 @@ package struct BoxBlurPlan {
     package var isIdentity: Bool { boxSize == 1 || iterations == 0 }
 
     package init?(radius: Double, iterations: Int) {
-        let input: [Int64] = [Int64(bitPattern: radius.bitPattern), Int64(iterations)]
+        let input: [Int64] = [0, Int64(bitPattern: radius.bitPattern), Int64(iterations)]
         var size: UInt64 = 0
         guard telegram_image_blur_plan(0, input, input.count * 8, &size, 8) == TELEGRAM_RUST_DONE else { return nil }
         (self.boxSize, self.iterations) = (Int(size), iterations)

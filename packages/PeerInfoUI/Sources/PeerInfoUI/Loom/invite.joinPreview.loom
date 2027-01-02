@@ -13,7 +13,6 @@ requires account
 import app
 import format
 import peers
-import time
 import "telegram:refusals"
 import ui
 
@@ -71,10 +70,13 @@ on primary() {
     if phase == "preview" && preview != nil {
         phase = "joining"
         button = ["loading": true]
+        let limit = after(saveReplyTimeout / 1000) { if phase == "joining" { ui.info(refusal("timeout")) } }
         try {
-            let result = await race(peers.joinInvite(hash), time.sleep(saveReplyTimeout))
-            joinFinished(result == true ? ["status": "timeout"] : result)
+            let result = await peers.joinInvite(hash)
+            limit.cancel()
+            joinFinished(result)
         } catch err {
+            limit.cancel()
             joinFinished(["status": "generic"])
         }
     }
@@ -101,7 +103,6 @@ func joinFinished(result) {
             if status == "tooMuchUsers" { ui.info(l10n("Group.UsersTooMuchError")) }
             if status == "flood" { ui.info(l10n("JoinLink.FloodError")) }
             if status == "generic" { ui.info(l10n("UnknownError")) }
-            if status == "timeout" { ui.info(refusal("timeout")) }
         }
     }
 }

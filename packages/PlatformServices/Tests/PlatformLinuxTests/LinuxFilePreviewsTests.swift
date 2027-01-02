@@ -8,7 +8,7 @@ final class LinuxFilePreviewsTests: XCTestCase {
     private let bus = PreviewerBus()
     private var files: [URL] = []
     private var closed: [String] = []
-    private lazy var workspace = PortalWorkspace(bus: bus, base: Platform.current.workspace)
+    private lazy var workspace = FolderWorkspace(base: Platform.current.workspace)
     private lazy var previews = LinuxFilePreviews(bus: bus, workspace: workspace, deliver: { $0() })
 
     override func setUpWithError() throws {
@@ -51,9 +51,8 @@ final class LinuxFilePreviewsTests: XCTestCase {
         show(files[0], "a")
         previews.hide()
         bus.replies[0](false)
-        workspace.fileViewer.sync {}
         XCTAssertEqual(bus.hides, 1)
-        XCTAssertEqual(bus.revealed, [])
+        XCTAssertEqual(workspace.revealed, [])
         XCTAssertEqual(closed, ["a"])
     }
 
@@ -87,7 +86,7 @@ final class LinuxFilePreviewsTests: XCTestCase {
         show(files[1], "b")
         XCTAssertEqual(closed, ["a"])
         bus.replies[0](false)
-        XCTAssertEqual(bus.revealed, [])
+        XCTAssertEqual(workspace.revealed, [])
         bus.changeVisibility(false)
         XCTAssertEqual(closed, ["a", "b"])
         XCTAssertEqual(bus.hides, 0)
@@ -115,8 +114,7 @@ final class LinuxFilePreviewsTests: XCTestCase {
         show(files[1], "b")
         bus.replies[1](false)
         bus.replies[1](false)
-        workspace.fileViewer.sync {}
-        XCTAssertEqual(bus.revealed, [[files[1].absoluteString]])
+        XCTAssertEqual(workspace.revealed, [[files[1]]])
         XCTAssertEqual(closed, [])
     }
 
@@ -138,7 +136,6 @@ private final class PreviewerBus: LinuxPreviewerBus {
     }
     var uris: [String] = []
     var replies: [(Bool) -> Void] = []
-    var revealed: [[String]] = []
     var changeVisibility: (Bool) -> Void = { _ in }
 
     func showPreview(uri: String, reply: @escaping (Bool) -> Void) {
@@ -150,10 +147,10 @@ private final class PreviewerBus: LinuxPreviewerBus {
         changeVisibility = isVisible
         return PlatformBlockObservation {}
     }
+}
 
-    override func showItems(_ uris: [String]) -> Bool {
-        revealed.append(uris)
-        return true
-    }
+private final class FolderWorkspace: DesktopWorkspace {
+    var revealed: [[URL]] = []
+    override func activateFileViewerSelecting(_ urls: [URL]) { revealed.append(urls) }
 }
 #endif

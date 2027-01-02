@@ -81,7 +81,7 @@ public struct PathStroke {
         return used
     }
 
-    public static func area(_ polygon: [PathPoint]) -> Double {
+    private static func area(_ polygon: [PathPoint]) -> Double {
         polygon.indices.reduce(0) { sum, index in
             let next = polygon[(index + 1) % polygon.count]
             return sum + polygon[index].x * next.y - next.x * polygon[index].y
@@ -115,13 +115,13 @@ public struct PathCoverage {
         func crossing(_ y: Double) -> Double { x + (y - top) * slope }
     }
 
-    private let width: Int, height: Int, lines: Int
+    private let width: Int, height: Int, lines = 16
     private var isEvenOdd = false
     private var edges: [Edge] = [], active: [Edge] = [], crossings: [(x: Double, winding: Int)] = []
     private var parts: [Float], spans: [Float]
 
-    public init(width: Int, height: Int, lines: Int = 16) {
-        (self.width, self.height, self.lines) = (width, height, lines)
+    public init(width: Int, height: Int) {
+        (self.width, self.height) = (width, height)
         parts = [Float](repeating: 0, count: width + 2)
         spans = parts
     }

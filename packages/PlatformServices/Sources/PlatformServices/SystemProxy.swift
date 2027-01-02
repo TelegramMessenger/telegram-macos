@@ -28,15 +28,6 @@ public struct SystemProxyEndpoint: Hashable, Sendable {
         let port = UInt16(raw[1]) | (UInt16(raw[2]) << 8)
         self.init(host: String(decoding: raw[3...], as: UTF8.self), port: port)
     }
-
-    package static func strippingUserInfo(_ value: String) -> String {
-        guard !value.isEmpty else { return value }
-        let utf8 = Array(value.utf8)
-        guard let raw = telegram_proxy_rules_endpoint(2, utf8, utf8.count).bytes, !raw.isEmpty, raw[0] == 1 else {
-            return value
-        }
-        return String(decoding: raw[1...], as: UTF8.self)
-    }
 }
 
 package struct SystemProxyTarget: Sendable {
@@ -107,7 +98,6 @@ public struct SystemProxySettings: Equatable, Sendable {
 }
 
 public protocol PlatformSystemProxy: Sendable {
-    func currentSettings() -> SystemProxySettings
     func resolve(for url: URL) -> SystemProxyResolution
     func resolve(for url: URL, completion: @escaping @Sendable (SystemProxyResolution) -> Void)
     func observeSettings(_ changed: @escaping @Sendable () -> Void) -> PlatformObservation?
@@ -150,10 +140,6 @@ public extension PlatformSystemProxy {
 
 public struct NoopSystemProxy: PlatformSystemProxy, Sendable {
     public init() {}
-
-    public func currentSettings() -> SystemProxySettings {
-        SystemProxySettings()
-    }
 
     public func resolve(for url: URL) -> SystemProxyResolution {
         .direct

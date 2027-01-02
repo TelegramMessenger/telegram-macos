@@ -110,6 +110,20 @@ fn message_links_ignore_fragments() {
 }
 
 #[test]
+fn every_address_of_telegram_opens_a_message_link() {
+    let expected = message_link("https://t.me/telegram/123").unwrap();
+    for host in ["t.me", "telegram.me", "telegram.dog", "T.ME", "Telegram.Dog", "www.t.me"] {
+        for scheme in ["https://", "http://", ""] {
+            assert_eq!(message_link(&format!("{scheme}{host}/telegram/123")), Some(expected), "{scheme}{host}");
+        }
+    }
+    let channel = message_link("t.me/c/42/7/9").unwrap();
+    assert_eq!(message_link("telegram.dog/c/42/7/9"), Some(channel));
+    assert!(message_link("telegram.dogs/telegram/123").is_none());
+    assert!(message_link("xtelegram.dog/telegram/123").is_none());
+}
+
+#[test]
 fn links_have_their_bounds() {
     let user = |name: &str| message_link(&format!("t.me/{name}/1")).is_some();
     assert!(!user("ab") && user("abc") && user(&"a".repeat(64)) && !user(&"a".repeat(65)));

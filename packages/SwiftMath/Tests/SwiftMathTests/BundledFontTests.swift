@@ -27,17 +27,16 @@ final class BundledFontTests: XCTestCase {
 
     func testLargeSignsUseTheirOwnGlyphs() throws {
         for (latex, expected) in [
-            ("\\sum_{i=0}^{n} i^2", [["summation.v1"]]),
-            ("\\int_0^\\infty e^{-x}dx", [["integral.v1"]]),
-            ("\\left(\\frac{\\frac{a}{b}}{c}\\right)", [["uni239D", "uni239C", "uni239C", "uni239B"], ["uni23A0", "uni239F", "uni239F", "uni239E"]]),
-            (#"\left/\begin{matrix}1\\2\\3\\4\\5\\6\\7\\8\\9\\0\end{matrix}\right/"#, [["slash.v7"], ["slash.v7"]]),
-        ] {
-            let drawing = try formula(latex).drawing
-            let names = drawing.marks.compactMap { mark -> [String]? in
+            ("\\sum_{i=0}^{n} i^2", [[2308]]),
+            ("\\int_0^\\infty e^{-x}dx", [[2297]]),
+            ("\\left(\\frac{\\frac{a}{b}}{c}\\right)", [[1781, 1782, 1782, 1783], [1784, 1785, 1785, 1786]]),
+            (#"\left/\begin{matrix}1\\2\\3\\4\\5\\6\\7\\8\\9\\0\end{matrix}\right/"#, [[1980], [1980]]),
+        ] as [(String, [[UInt16]])] {
+            let signs = try formula(latex).drawing.marks.compactMap { mark -> [UInt16]? in
                 guard case let .glyphs(glyphs, _, _, _, _) = mark else { return nil }
-                return glyphs.map(drawing.font.name(of:))
+                return glyphs
             }
-            XCTAssertEqual(names, expected, latex)
+            XCTAssertEqual(signs, expected, latex)
         }
     }
 }

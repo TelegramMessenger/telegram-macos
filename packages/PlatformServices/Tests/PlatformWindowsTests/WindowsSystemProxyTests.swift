@@ -324,7 +324,6 @@ final class WindowsSystemProxyTests: XCTestCase {
 
     func testNoopSystemProxyAlwaysDirect() {
         let noop = NoopSystemProxy()
-        XCTAssertEqual(noop.currentSettings(), SystemProxySettings())
         XCTAssertEqual(noop.resolve(for: telegramURL), .direct)
         XCTAssertEqual(noop.resolve(host: "149.154.167.50", port: 443), .direct)
 

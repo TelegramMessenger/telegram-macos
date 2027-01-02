@@ -33,23 +33,22 @@ final class DesktopWorkspaceTests: XCTestCase {
     }
 
     func testSessionEventsOverrideBaseLockAndObservation() {
-        let bus = FakeChangeBus()
-        let session = DesktopSessionEventStream(bus: bus, observe: bus.observe, translate: { $0 }, deliver: { $0() })
+        let session = StandInSession()
         let workspace = DesktopWorkspace(base: base, sessionEvents: session)
         var events: [PlatformWorkspaceEvent] = []
 
         XCTAssertEqual(workspace.isScreenLocked, true)
         XCTAssertEqual(base.calls, ["locked"])
         base.calls.removeAll()
-        bus.emit(.locked(false))
+        session.isScreenLocked = false
         XCTAssertEqual(workspace.isScreenLocked, false)
         let obs = workspace.observe(.screenDidLock) { events.append(.screenDidLock) }
-        bus.emit(.locked(true))
+        session.send(.screenDidUnlock)
+        session.send(.screenDidLock)
         XCTAssertEqual(events, [.screenDidLock])
         XCTAssertEqual(base.calls, [])
         obs.cancel()
-        bus.emit(.locked(false))
-        bus.emit(.locked(true))
+        session.send(.screenDidLock)
         XCTAssertEqual(events, [.screenDidLock])
     }
 

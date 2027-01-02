@@ -135,6 +135,28 @@ test "repost2 retains the native layout" {
     expect(element("captionRepost").frame.y == 510)
 }
 
+test "a repost quotes a story while it loads" {
+    handle("setCaption", args: [["on": false, "animated": false, "repost": ["name": "Channel", "channel": true, "group": false, "loads": true]], 360])
+    expect(state("cap").repost.textOn == true)
+    expect(state("cap").repost.textSpans[0].text != "")
+}
+
+test "a repost shows the loaded text" {
+    handle("setCaption", args: [["on": false, "animated": false, "repost": ["name": "Channel", "channel": true, "group": false, "loads": false, "loaded": "Text"]], 360])
+    expect(state("cap").repost.textSpans[0].text == "Text")
+    expect(state("cap").repost.tall == true)
+}
+
+test "a repost of an empty story is one line" {
+    handle("setCaption", args: [["on": false, "animated": false, "repost": ["name": "Channel", "channel": true, "group": false, "loads": false, "loaded": ""]], 360])
+    expect(state("cap").repost.tall == false)
+}
+
+test "a repost of a missing story is one line" {
+    handle("setCaption", args: [["on": false, "animated": false, "repost": ["name": "Channel", "channel": true, "group": false, "loads": false, "loaded": nil]], 360])
+    expect(state("cap").repost.textOn == false)
+}
+
 test "plain retains the native header layout" {
     set(head: ["animated": false, "author": ["dateLabel": "", "h": 32, "label": "Alice", "value": "5 minutes ago", "w": 242, "x": 12, "y": 16], "avatar": "peer:1", "byline": ["on": false, "w": 0, "nameH": 13, "spans": [["text": ""]], "avatar": ""], "date": ["h": 13, "press": false, "spans": [["text": "5 minutes ago"]], "w": 80], "live": ["h": 0, "on": false, "w": 0], "more": ["h": 0, "on": false, "w": 0, "x": 0, "y": 0], "muted": ["h": 0, "on": false, "w": 0, "x": 0, "y": 0], "privacy": ["h": 0, "kind": "", "on": false, "w": 0, "x": 0, "y": 0], "repost": ["avatar": "", "iconH": 0, "iconW": 0, "on": false, "w": 0], "ring": "", "title": ["bot": false, "h": 17, "spans": [["text": "Alice"]]], "visible": true], width: 360, height: 640, mute: ["noSound": false, "silent": true])
     expect(!element("more").exists)
@@ -1082,7 +1104,7 @@ test "music reads title and artist without premeasured host text" {
 }
 
 test "reposts and weather use the original plain values in spans" {
-    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "", "entities": [], "emoji": [:], "size": 14, "spoken": "", "repost": ["name": "Alice", "channel": true, "text": "Story", "textVisible": true]], 320])
+    handle("setCaption", args: [["on": true, "revealed": false, "animated": false, "text": "", "entities": [], "emoji": [:], "size": 14, "spoken": "", "repost": ["name": "Alice", "channel": true, "loads": true]], 320])
     expect(cap.repost.nameSpans[0].image == "theme:Icon_Reply_Channel:white")
     expect(cap.repost.label == "Alice" && cap.repost.textSpans[0].text == "Story")
     expect(cap.repost.limit == 285 && cap.repost.tall)

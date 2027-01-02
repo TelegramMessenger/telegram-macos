@@ -153,16 +153,28 @@ test "the auto-delete timer recovers at the save deadline" {
     expectCall("ui.done", count: 1)
 }
 
-test "a history clearing that gets no answer can be asked again after 30 seconds" {
+test "a history clearing with no answer says so after 30 seconds and is not sent a second time" {
     scenario("clearNoAnswer")
     tap("clear")
     expectCall("chats.clearHistory", count: 1)
     advance(29999)
-    expect(clearing)
+    expectCall("ui.info", count: 0)
     advance(1)
-    expect(!clearing)
+    expect(clearing)
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
-    expectCall("ui.done", count: 0)
+    tap("clear")
+    expectCall("chats.clearHistory", count: 1)
+    advance(15000)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.info", count: 1)
+}
+
+test "a refusal after the connection message lets the clearing be asked again" {
+    scenario("clearNoAnswerFails")
+    tap("clear")
+    advance(45000)
+    expect(!clearing)
+    expectCall("ui.info", count: 2)
     tap("clear")
     expectCall("chats.clearHistory", count: 2)
 }

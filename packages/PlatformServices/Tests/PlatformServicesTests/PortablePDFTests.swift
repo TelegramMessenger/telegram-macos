@@ -4,19 +4,25 @@ import XCTest
 @testable import PlatformServices
 
 final class PortablePDFTests: FolderTestCase {
-    private func file(_ font: PDFTestFont, _ name: String = "font.ttf") throws -> String {
-        try writeFile(name, font.bytes()).path
+    private func fonts(_ fonts: PDFTestFont...) throws -> InstalledFonts {
+        try folder(Dictionary(uniqueKeysWithValues: fonts.enumerated().map { ("\($0.offset).ttf", $0.element.bytes()) }))
     }
 
-    private func make(_ text: NSAttributedString, _ fonts: PDFTestFonts, width: CGFloat = 612, height: CGFloat = 792,
+    private func folder(_ files: [String: [UInt8]]) throws -> InstalledFonts {
+        let folder = root.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for (name, bytes) in files { try Data(bytes).write(to: folder.appendingPathComponent(name)) }
+        return InstalledFonts(directories: [folder.path], emoji: [], text: ["Test"], printed: ["Test"], monospaced: ["Test"])
+    }
+
+    private func make(_ text: NSAttributedString, _ fonts: InstalledFonts, width: CGFloat = 612, height: CGFloat = 792,
                       pages: Int = 100, bytes: Int = 1 << 24) -> [UInt8]? {
         let layout = PlatformPDFLayout(page: CGSize(width: width, height: height), margin: 36, maximumPages: pages, maximumBytes: bytes)
-        return PortablePDF.document(of: text, layout: layout, fonts: fonts, files: PlatformRegularFiles()).map { [UInt8]($0) }
+        return PortablePDF.document(of: text, layout: layout, fonts: fonts).map { [UInt8]($0) }
     }
 
     private func make(_ text: String, _ characters: String) throws -> [UInt8] {
-        let fonts = PDFTestFonts(regular: try file(PDFTestFont(characters: characters)))
-        return try XCTUnwrap(make(NSAttributedString(string: text), fonts))
+        try XCTUnwrap(make(NSAttributedString(string: text), fonts(PDFTestFont(characters: characters))))
     }
 
     private func streams(_ pdf: [UInt8]) throws -> [[UInt8]] {
@@ -69,7 +75,7 @@ final class PortablePDFTests: FolderTestCase {
     }
 
     func testPagesBreakAndTheLimitsGiveNothing() throws {
-        let fonts = PDFTestFonts(regular: try file(PDFTestFont(characters: "word ")))
+        let fonts = try fonts(PDFTestFont(characters: "word "))
         let long = NSAttributedString(string: String(repeating: "word ", count: 600))
         let pdf = try XCTUnwrap(make(long, fonts, width: 200, height: 300))
         let pages = count("/Type /Page /", in: pdf)
@@ -82,12 +88,12 @@ final class PortablePDFTests: FolderTestCase {
     }
 
     func testAnEmptyTextIsOneBlankPage() throws {
-        let pdf = try XCTUnwrap(make(NSAttributedString(string: ""), PDFTestFonts()))
+        let pdf = try XCTUnwrap(make(NSAttributedString(string: ""), fonts()))
         XCTAssertEqual(count("/Type /Page /", in: pdf), 1)
     }
 
     func testTextThatNeedsShapingGivesNoPDF() throws {
-        let fonts = PDFTestFonts(regular: try file(PDFTestFont(characters: "a")))
+        let fonts = try fonts(PDFTestFont(characters: "a"))
         for value in ["a שלום", "مرحبا", "नमस्ते", "สวัสดี", "ab\u{202E}cd", "\u{10900}"] {
             XCTAssertNil(make(NSAttributedString(string: value), fonts), value)
         }
@@ -95,8 +101,7 @@ final class PortablePDFTests: FolderTestCase {
     }
 
     func testAMissingLetterComesFromAnotherFont() throws {
-        var fonts = PDFTestFonts(regular: try file(PDFTestFont(characters: "a")))
-        fonts.others["я"] = try file(PDFTestFont(characters: "я"), "other.ttf")
+        let fonts = try fonts(PDFTestFont(characters: "a"), PDFTestFont(family: "Other", characters: "я"))
         let content = try text(try XCTUnwrap(make(NSAttributedString(string: "aя"), fonts)))
         XCTAssertTrue(content.contains("/F1 12 Tf"))
         XCTAssertTrue(content.contains("/F2 12 Tf"))
@@ -111,31 +116,28 @@ final class PortablePDFTests: FolderTestCase {
 
     func testAFontThatForbidsEmbeddingIsLeftAlone() throws {
         for type in [2, 0x100, 0x200] {
-            let closed = try file(PDFTestFont(characters: "a", embedding: type), "closed-\(type).ttf")
-            XCTAssertNil(make(NSAttributedString(string: "a"), PDFTestFonts(regular: closed)), "\(type)")
+            XCTAssertNil(try make(NSAttributedString(string: "a"), fonts(PDFTestFont(characters: "a", embedding: type))), "\(type)")
         }
         for type in [0, 4, 8] {
-            let open = try file(PDFTestFont(characters: "a", embedding: type), "open-\(type).ttf")
-            XCTAssertNotNil(make(NSAttributedString(string: "a"), PDFTestFonts(regular: open)), "\(type)")
+            XCTAssertNotNil(try make(NSAttributedString(string: "a"), fonts(PDFTestFont(characters: "a", embedding: type))), "\(type)")
         }
     }
 
     func testTheChosenFaceOfACollectionIsWritten() throws {
-        let faces = ["a", "b"].map { PDFTestFont(characters: $0).bytes() }, size = faces[0].count, path = root.path + "/faces.ttc"
+        let faces = [PDFTestFont(family: "Next", characters: "a"), PDFTestFont(characters: "b")].map { $0.bytes() }, size = faces[0].count
         let collection = TestFont.collectionHeader(count: 2, size: size) + TestFont.moved(faces[0], by: 20) + TestFont.moved(faces[1], by: 20 + size)
-        try Data(collection).write(to: URL(fileURLWithPath: path))
-        let pdf = make(NSAttributedString(string: "b"), PDFTestFonts(regular: path, face: 1))
-        XCTAssertEqual(try XCTUnwrap(pdf), try make("b", "b"))
+        XCTAssertEqual(try make(NSAttributedString(string: "b"), folder(["faces.ttc": collection])), try make("b", "b"))
     }
 
     func testAFontReachedThroughALinkIsRead() throws {
-        let link = root.appendingPathComponent("link.ttf").path, font = try file(PDFTestFont(characters: "a"))
-        guard (try? FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: font)) != nil else { throw XCTSkip("Creating symbolic links is unavailable on this host") }
-        XCTAssertNotNil(make(NSAttributedString(string: "a"), PDFTestFonts(regular: link)))
+        let fonts = try fonts(), font = try writeFile("font.data", PDFTestFont(characters: "a").bytes()).path
+        let folder = try XCTUnwrap(FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil).first { $0.pathExtension.isEmpty })
+        guard (try? FileManager.default.createSymbolicLink(atPath: folder.appendingPathComponent("link.ttf").path, withDestinationPath: font)) != nil else { throw XCTSkip("Creating symbolic links is unavailable on this host") }
+        XCTAssertNotNil(make(NSAttributedString(string: "a"), fonts))
     }
 
     func testStylesAreDrawn() throws {
-        let fonts = PDFTestFonts(regular: try file(PDFTestFont(characters: "ab")), bold: try file(PDFTestFont(characters: "ab", advance: 700), "bold.ttf"))
+        let fonts = try fonts(PDFTestFont(characters: "ab"), PDFTestFont(style: "Bold", characters: "ab", advance: 700))
         func key(_ name: String) -> NSAttributedString.Key { NSAttributedString.Key(name) }
         let text = NSMutableAttributedString(string: "ab\nab", attributes: [key("NSColor"): PlatformColor(red: 1, green: 0, blue: 0)])
         text.addAttributes([key("NSUnderline"): 1, key("NSBackgroundColor"): PlatformColor(red: 0, green: 1, blue: 0), key("NSKern"): 2.0,
@@ -149,7 +151,7 @@ final class PortablePDFTests: FolderTestCase {
     }
 
     func testAnItalicTheSystemLacksIsSlanted() throws {
-        let fonts = PDFTestFonts(regular: try file(PDFTestFont(characters: "ab")))
+        let fonts = try fonts(PDFTestFont(characters: "ab"))
         let text = NSMutableAttributedString(string: "a\nb")
         text.addAttribute(NSAttributedString.Key("NSFont"), value: PlatformPDFFont(size: 12, isItalic: true), range: NSRange(location: 2, length: 1))
         let content = try self.text(try XCTUnwrap(make(text, fonts)))
@@ -166,8 +168,7 @@ final class PortablePDFTests: FolderTestCase {
     }
 
     private func survives(_ bytes: [UInt8], _ text: String = "abяab") throws {
-        let url = try writeFile("damaged.ttf", bytes)
-        _ = make(NSAttributedString(string: text), PDFTestFonts(regular: url.path), pages: 10, bytes: 1 << 20)
+        _ = make(NSAttributedString(string: text), try folder(["damaged.ttf": bytes]), pages: 10, bytes: 1 << 20)
     }
 
     private func whole() -> [UInt8] {
@@ -233,7 +234,7 @@ final class PortablePDFTests: FolderTestCase {
     }
 
     func testMixedTextNeverCrashes() throws {
-        let fonts = PDFTestFonts(regular: try file(PDFTestFont(characters: "ab я-.")))
+        let fonts = try fonts(PDFTestFont(characters: "ab я-."))
         let pieces = ["a", "b", " ", "я", "-", ".", "\n", "\r\n", "\t", "漢", "\u{301}", "\u{200D}", "\u{FEFF}", "\u{0}", "\u{FFFC}", "👨‍👩‍👧", "e\u{301}", "\u{A0}", "한"]
         var random = SystemSeed(state: 11)
         for _ in 0 ..< rounds("PDF_MIXED_ROUNDS", 60) {
@@ -253,24 +254,9 @@ private struct SystemSeed {
     }
 }
 
-private struct PDFTestFonts: PlatformFonts {
-    var regular: String?
-    var bold: String?
-    var others: [Unicode.Scalar: String] = [:]
-    var face = 0
-
-    func typeface(named name: String?, size: CGFloat) -> PlatformTypeface { Platform.headless().fonts.typeface(named: name, size: size) }
-
-    func fontFile(for font: PlatformPDFFont) -> PlatformFontFile? {
-        (font.isBold ? bold ?? regular : regular).map { PlatformFontFile(path: $0, face: face) }
-    }
-
-    func fontFile(containing scalar: Unicode.Scalar, for font: PlatformPDFFont) -> PlatformFontFile? {
-        others[scalar].map { PlatformFontFile(path: $0, face: 0) }
-    }
-}
-
 private struct PDFTestFont {
+    var family = "Test"
+    var style = "Book"
     let characters: String
     var advance = 500
     var embedding = 0
@@ -301,12 +287,12 @@ private struct PDFTestFont {
         sorted.sort { $0.0 < $1.0 }
         let groups = sorted.flatMap { TestFont.number($0.0, 4) + TestFont.number($0.0, 4) + TestFont.number($0.1, 4) }
         let map = TestFont.words([0, 1, 3, 10]) + TestFont.number(12, 4) + TestFont.words([12, 0]) + TestFont.number(16 + groups.count, 4) + TestFont.number(0, 4) + TestFont.number(sorted.count, 4) + groups
-        let family = TestFont.words("Test".utf16.map { Int($0) })
-        let names = TestFont.words([0, 2, 30]) + TestFont.words([3, 1, 0x409, 1, family.count, 0]) + TestFont.words([3, 1, 0x409, 6, family.count, 0]) + family
+        let texts = [family, style].map { TestFont.words($0.utf16.map { Int($0) }) }
+        let names = TestFont.words([0, 3, 42]) + TestFont.words([3, 1, 0x409, 1, texts[0].count, 0]) + TestFont.words([3, 1, 0x409, 2, texts[1].count, texts[0].count]) + TestFont.words([3, 1, 0x409, 6, texts[0].count, 0]) + texts.joined()
         let tables: [(String, [UInt8])] = [
-            ("OS/2", metrics), ("cmap", map), ("glyf", glyphs), ("head", head), ("hhea", hhea),
+            ("name", names), ("OS/2", metrics), ("cmap", map), ("glyf", glyphs), ("head", head), ("hhea", hhea),
             ("hmtx", (0 ..< count).flatMap { _ in TestFont.words([advance, 0]) }), ("loca", TestFont.words(places.map { $0 / 2 })),
-            ("maxp", TestFont.number(0x5000, 4) + TestFont.words([count])), ("name", names),
+            ("maxp", TestFont.number(0x5000, 4) + TestFont.words([count])),
         ]
         return TestFont.sfnt(tables)
     }

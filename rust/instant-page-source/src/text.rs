@@ -1,5 +1,5 @@
 use super::*;
-use telegram_characters::{canonical, is_same};
+use telegram_characters::{canonical, is_same, shifted};
 
 #[derive(Debug, Default, PartialEq)]
 pub enum Text<'a> {
@@ -44,7 +44,8 @@ pub enum Style {
     Fixed,
     Marked,
     Spoiler,
-    Script,
+    Subscript,
+    Superscript,
     Card,
 }
 
@@ -76,6 +77,7 @@ struct Format {
 struct Attributes<'a> {
     format: Format,
     link: Option<&'a str>,
+    raised: Option<bool>,
 }
 
 impl<'a> Attributes<'a> {
@@ -87,9 +89,9 @@ impl<'a> Attributes<'a> {
             }
     }
 
-    fn fields(self, text: &'a str) -> Fields<'a> {
+    fn fields(self, text: impl Into<Cow<'a, str>>) -> Fields<'a> {
         let mut run = Fields::default();
-        run.insert("text", string(text));
+        run.insert("text", Value::String(text.into()));
         for (key, set) in [
             ("bold", self.format.bold),
             ("italic", self.format.italic),
@@ -116,6 +118,20 @@ impl<'a> Attributes<'a> {
     }
 }
 
+fn shifts(text: &Text<'_>, raised: bool, depth: usize) -> bool {
+    check_depth(depth).is_ok()
+        && match text {
+            Text::Empty => true,
+            Text::Plain(text) => shifted(text, raised).is_some(),
+            Text::Parts(parts) => parts.iter().all(|part| shifts(part, raised, depth + 1)),
+            Text::Styled(Style::Subscript | Style::Superscript, _) => false,
+            Text::Styled(_, inner) | Text::Link(_, inner) | Text::Anchor(_, inner) | Text::Button(inner) => {
+                shifts(inner, raised, depth + 1)
+            }
+            Text::Emoji(..) | Text::Formula(_) | Text::Image(_) => false,
+        }
+}
+
 #[derive(Default)]
 pub struct Runs<'a> {
     pub values: Vec<Value<'a>>,
@@ -127,7 +143,8 @@ pub struct Runs<'a> {
 }
 
 impl<'a> Runs<'a> {
-    fn append(&mut self, text: &'a str, style: Attributes<'a>) {
+    fn append(&mut self, text: impl Into<Cow<'a, str>>, style: Attributes<'a>) {
+        let text = text.into();
         if text.is_empty() {
             return;
         }
@@ -136,7 +153,7 @@ impl<'a> Runs<'a> {
             && let Some(Record(run)) = self.values.last_mut()
             && let Some(Value::String(previous)) = run.place("text")
         {
-            previous.to_mut().push_str(text);
+            previous.to_mut().push_str(&text);
             if style.link != old.link
                 && let Some(link) = style.link
                 && let Some(old) = run.place("link")
@@ -153,7 +170,10 @@ impl<'a> Runs<'a> {
         check_depth(depth)?;
         match text {
             Text::Empty => (),
-            Text::Plain(text) => self.append(text, style),
+            Text::Plain(text) => match style.raised.and_then(|raised| shifted(text, raised)) {
+                Some(shifted) => self.append(shifted, style),
+                None => self.append(*text, style),
+            },
             Text::Parts(parts) => {
                 for part in parts {
                     self.walk(part, style, depth + 1)?;
@@ -169,7 +189,14 @@ impl<'a> Runs<'a> {
                     Style::Marked => style.format.marked = true,
                     Style::Spoiler => style.format.spoiler = true,
                     Style::Card => style.format.card = true,
-                    Style::Script => style.format.script += 1,
+                    Style::Subscript | Style::Superscript => {
+                        let raised = *kind == Style::Superscript;
+                        if style.format.script == 0 && shifts(inner, raised, depth + 1) {
+                            style.raised = Some(raised);
+                        } else {
+                            style.format.script += 1;
+                        }
+                    }
                 }
                 self.walk(inner, style, depth + 1)?;
             }
@@ -202,7 +229,7 @@ impl<'a> Runs<'a> {
             }
             Text::Formula(latex) | Text::Image(latex) => {
                 self.partial = true;
-                self.append(latex, style);
+                self.append(*latex, style);
             }
         }
         Ok(())

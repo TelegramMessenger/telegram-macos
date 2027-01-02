@@ -3,30 +3,44 @@ import ImageDecodeValidation
 import TelegramRust
 
 extension ImageDecodeWorkingSet {
-    static let flateFactor = 1032
-
     @usableFromInline func measure(factor: Int, _ inflate: (_ limit: Int) -> (length: Int, consumed: Int, complete: Bool)) throws -> (length: Int, consumed: Int, complete: Bool) {
         let limit = remainingBytes / factor, measured = inflate(limit)
         guard !measured.complete || measured.length <= limit else { throw Failure.limit }
         return measured
     }
 
-    public func reserve(structuresOf scan: ImageDecodePDFStreamScan, in data: Data, inflate: (_ structure: ImageDecodePDFStreamScan.Structure, _ limit: Int) -> (length: Int, consumed: Int, complete: Bool)) throws {
-        let parsedObjectFactor = 256
-        var structureEnd = 0
-        for structure in scan.structures {
-            guard structure.start >= structureEnd else { throw Failure.limit }
-            switch structure.filter {
-            case .none: continue
-            case .other: throw Failure.limit
-            case .flate:
-                let measured = try measure(factor: parsedObjectFactor) { inflate(structure, $0) }
-                structureEnd = structure.start + measured.consumed
-                guard !scan.hides(within: structure.start ..< structureEnd) else { throw Failure.limit }
-                let expanded = measured.complete ? measured.length : max(measured.length, ImageDecodePDFStreamScan.encodedBytes(structure, in: data) * Self.flateFactor)
-                try reserve(expanded * parsedObjectFactor + 4096)
+    public func reserve(structuresOf data: Data, inflate: (_ encoded: Range<Int>, _ limit: Int) -> (length: Int, consumed: Int, complete: Bool)) throws {
+        let session = telegram_images_pdf_budget_open(UInt64(data.count), [], 0).object ?? 0
+        defer { _ = loom_bridge_free(session) }
+        try reserve(structuresOf: data, session: session, inflate: inflate)
+    }
+
+    @usableFromInline func reserve(structuresOf data: Data, session: UInt64, inflate: (_ encoded: Range<Int>, _ limit: Int) -> (length: Int, consumed: Int, complete: Bool)) throws {
+        try run(session, [2] + data) { _, start, end, message in
+            let measured = try measure(factor: 256) { inflate(start ..< end, $0) }
+            for number in [measured.length, measured.consumed] {
+                message.append(0)
+                message.append(7, number)
+            }
+            message += [0, measured.complete ? 6 : 5]
+        }
+    }
+
+    @usableFromInline func run(_ session: UInt64, _ start: [UInt8], answer: (_ ask: UInt8, _ start: Int, _ argument: Int, _ message: inout [UInt8]) throws -> Void) throws {
+        var message = start, asks = [UInt8](repeating: 0, count: 128)
+        while telegram_images_pdf_budget_step(session, message, message.count, &asks, asks.count) == TELEGRAM_RUST_DONE {
+            message.removeAll(keepingCapacity: message.count < 4096)
+            message.append(0)
+            for offset in stride(from: 0, to: asks.count, by: 16) where asks[offset] != 0 {
+                let argument = ImageDecodeBytes.i64(asks, offset + 8)
+                switch asks[offset] {
+                case 1: return
+                case 2: try reserve(argument)
+                default: try answer(asks[offset], ImageDecodeBytes.i64(asks, offset) >> 8, argument, &message)
+                }
             }
         }
+        throw Failure.limit
     }
 }
 
@@ -52,8 +66,19 @@ public final class ImageDecodePDFBudget<Reader: ImageDecodePDFReader> where Read
 
     @inlinable deinit { _ = loom_bridge_free(session) }
 
-    @inlinable public func reserve(structuresOf scan: ImageDecodePDFStreamScan, in data: Data) throws {
-        try workingSet.reserve(structuresOf: scan, in: data) { reader.measure(data, offset: $0.start, limit: $1) }
+    @inlinable public func reserve(structuresOf data: Data) throws {
+        try workingSet.reserve(structuresOf: data, session: session) { reader.measure(data, offset: $0.lowerBound, limit: $1) }
+    }
+
+    public func hidden(_ data: Data) -> Data? {
+        guard let names = telegram_images_pdf_filter_names(session, [], 0).bytes else { return nil }
+        var hidden = Data(data)
+        for offset in stride(from: 0, to: names.count, by: 8) {
+            let last = ImageDecodeBytes.i64(names, offset) + 5
+            guard hidden.indices.contains(last) else { return nil }
+            hidden[last] = UInt8(ascii: "X")
+        }
+        return hidden
     }
 
     @inlinable public func reserve(page: Reader.Dictionary, encodedStreams: [UInt: Data]) throws {
@@ -67,21 +92,11 @@ public final class ImageDecodePDFBudget<Reader: ImageDecodePDFReader> where Read
 
     @inlinable func run(_ start: [Reader.Value]) throws {
         opened = []
-        var message: [UInt8] = [1], asks = [UInt8](repeating: 0, count: 128)
+        var message: [UInt8] = [1]
         for value in start { append(value, to: &message) }
-        while telegram_images_pdf_budget_step(session, message, message.count, &asks, asks.count) == TELEGRAM_RUST_DONE {
-            message.removeAll(keepingCapacity: true)
-            message.append(0)
-            for offset in stride(from: 0, to: asks.count, by: 16) where asks[offset] != 0 {
-                let argument = ImageDecodeBytes.i64(asks, offset + 8)
-                switch asks[offset] {
-                case 1: return
-                case 2: try workingSet.reserve(argument)
-                default: try answer(asks[offset], from: ImageDecodeBytes.i64(asks, offset) >> 8, opened.indices.contains(argument) ? opened[argument] : .missing, &message)
-                }
-            }
+        try workingSet.run(session, message) { ask, start, argument, message in
+            try answer(ask, from: start, opened.indices.contains(argument) ? opened[argument] : .missing, &message)
         }
-        throw ImageDecodeWorkingSet.Failure.limit
     }
 
     @inlinable func answer(_ ask: UInt8, from start: Int, _ value: Reader.Value, _ message: inout [UInt8]) throws {

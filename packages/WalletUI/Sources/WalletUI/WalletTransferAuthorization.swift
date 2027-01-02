@@ -262,7 +262,7 @@ public final class WalletTransferAuthorization: LoomBoundLibrary {
 
     var transactionHash: String? {
         guard let tx = transaction else { return nil }
-        return [tx.transactionHash, tx.id, tx.externalMessageHash].lazy.compactMap { $0.flatMap(walletNormalizedTransactionHash) }.first
+        return [tx.transactionHash, tx.id, serverTransactionMessageHash(id: tx.id)].lazy.compactMap { $0.flatMap(walletNormalizedTransactionHash) }.first
     }
 
     func subscribe(_ update: @escaping () -> Void) -> () -> Void {

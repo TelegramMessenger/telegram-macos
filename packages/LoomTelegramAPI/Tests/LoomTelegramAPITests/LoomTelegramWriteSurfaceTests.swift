@@ -11,17 +11,16 @@ final class LoomTelegramWriteSurfaceTests: XCTestCase {
     }
 
     private final class Session {
-        let engine = TelegramMockFixtures.standard()
-        let confirmer: TelegramMockConfirmer
+        let writes = RecordingWrites()
+        let confirmer: RecordingConfirmer
         let broker: TelegramWriteBroker
         var grants: Set<TelegramReadPermission>
 
         init(grants: Set<TelegramReadPermission> = TelegramWritePermission.all, approve: Bool = true, isBackground: Bool = false) {
             self.grants = grants
-            confirmer = TelegramMockConfirmer(approve: approve)
+            confirmer = RecordingConfirmer(approve: approve)
             broker = TelegramWriteBroker(
-                pluginId: "org.example.writes", pluginName: "Writes", backend: engine, confirmer: confirmer,
-                journal: engine.journal,
+                pluginId: "org.example.writes", pluginName: "Writes", backend: writes, confirmer: confirmer,
                 limits: TelegramWriteLimits(burst: 100, writesPerSecond: 100, minCooldownAfterCancel: 0, maxPendingConfirmations: 4),
                 isBackground: isBackground
             )
@@ -74,118 +73,46 @@ final class LoomTelegramWriteSurfaceTests: XCTestCase {
     func testChatFolderMessageOwnershipAndAdminOperations() {
         let session = Session()
         let archived = session.run(.archiveChat, ["peer:2:42"])
-        XCTAssertTrue(archived.field("ok") == .bool(true) && archived.proposal?.exactPreviewText == "Move Design Systems to the archive" && archived.proposal?.isUndoable == true && session.engine.archivedPeers.contains("peer:2:42"))
+        XCTAssertTrue(archived.field("ok") == .bool(true) && archived.proposal?.exactPreviewText == "Move Design Systems to the archive" && archived.proposal?.isUndoable == true)
+        XCTAssertEqual(session.writes.executed, [.init(operation: .archiveChat, values: ["peer:2:42"])])
         XCTAssertEqual(session.undo(archived).field("status"), .string("undone"))
-        XCTAssertFalse(session.engine.archivedPeers.contains("peer:2:42"))
+        XCTAssertEqual(session.writes.undone, session.writes.executed)
 
         let pinned = session.run(.pinChat, ["peer:2:88"])
-        XCTAssertTrue(pinned.proposal?.exactPreviewText == "Pin Loom Releases in the chat list" && session.engine.pinnedChats.contains("peer:2:88"))
-        XCTAssertTrue(session.undo(pinned).proposal?.isDestructive == true && !session.engine.pinnedChats.contains("peer:2:88"))
+        XCTAssertEqual(pinned.proposal?.exactPreviewText, "Pin Loom Releases in the chat list")
+        XCTAssertTrue(session.undo(pinned).proposal?.isDestructive == true && session.writes.undone.last == .init(operation: .pinChat, values: ["peer:2:88"]))
         XCTAssertEqual(session.undo(pinned).errorCode, TelegramAPIErrorCode.undoUnavailable.rawValue)
 
         let removed = session.run(.removeFromFolder, [.int(2), "peer:2:88"])
-        XCTAssertTrue(removed.proposal?.exactPreviewText == "Remove Loom Releases from folder #2" && !(session.engine.folderPeers[2]?.contains("peer:2:88") ?? true))
+        XCTAssertEqual(removed.proposal?.exactPreviewText, "Remove Loom Releases from folder #2")
         _ = session.undo(removed)
-        XCTAssertTrue(session.engine.folderPeers[2]?.contains("peer:2:88") ?? false)
+        XCTAssertEqual(session.writes.undone.last, .init(operation: .removeFromFolder, values: [.int(2), "peer:2:88"]))
 
         let edited = session.run(.editMessage, ["message:2:42:0:6", "Verified on every chart."])
         XCTAssertTrue(edited.field("ok") == .bool(true) && edited.proposal?.exactPreviewText == "Verified on every chart.")
-        XCTAssertEqual(edited.proposal?.fields.first { $0.label == "Current text" }?.value, "Verified 0 px diff on PieChart and LazyGrid release notes.")
+        XCTAssertEqual(edited.proposal?.fields.first { $0.label == "Current text" }?.value, "Verified on PieChart.")
         _ = session.undo(edited)
-        XCTAssertEqual(session.engine.messages(in: "peer:2:42").first { $0.id == "message:2:42:0:6" }?.text, "Verified 0 px diff on PieChart and LazyGrid release notes.")
+        XCTAssertEqual(session.writes.undone.last, .init(operation: .editMessage, values: ["message:2:42:0:6", "Verified on every chart."]))
         XCTAssertEqual(session.run(.editMessage, ["message:2:42:0:7", "Not mine"]).errorCode, TelegramAPIErrorCode.confirmationUnavailable.rawValue)
 
         XCTAssertEqual(session.run(.deleteMessages, ["peer:2:42", .list(["message:2:42:0:6", "message:2:42:0:7"])]).errorCode, TelegramAPIErrorCode.confirmationUnavailable.rawValue)
         XCTAssertEqual(session.run(.deleteMessages, ["peer:2:88", .list(["message:2:42:0:6"])]).errorCode, TelegramAPIErrorCode.invalidArguments.rawValue)
         let deleted = session.run(.deleteMessages, ["peer:2:42", .list(["message:2:42:0:6"])])
         XCTAssertTrue(deleted.field("ok") == .bool(true) && deleted.proposal?.isDestructive == true && deleted.proposal?.isUndoable == false && deleted.field("undoToken") == .null)
-        XCTAssertNil(session.engine.messages(in: "peer:2:42").first { $0.id == "message:2:42:0:6" })
+        XCTAssertEqual(session.writes.executed.filter { $0.operation == .deleteMessages }.map(\.values), [["peer:2:42", .list(["message:2:42:0:6"])]])
 
         let renamed = session.run(.setChatTitle, ["peer:2:42", "Release Crew"])
-        XCTAssertEqual(session.engine.chatTitles["peer:2:42"], "Release Crew")
+        XCTAssertEqual(session.writes.executed.last, .init(operation: .setChatTitle, values: ["peer:2:42", "Release Crew"]))
         _ = session.undo(renamed)
-        XCTAssertEqual(session.engine.chatTitles["peer:2:42"], "Design Systems")
+        XCTAssertEqual(session.writes.undone.last, .init(operation: .setChatTitle, values: ["peer:2:42", "Release Crew"]))
         XCTAssertEqual(session.run(.setChatTitle, ["peer:0:9", "Nope"]).errorCode, TelegramAPIErrorCode.adminRequired.rawValue)
 
         let topic = session.run(.createTopic, ["peer:2:42", "Release 3.0"])
-        guard case let .record(result)? = topic.field("result"), let tid = result["threadId"]?.asString else { return XCTFail() }
-        let closed = session.run(.closeTopic, ["peer:2:42", .string(tid)])
-        XCTAssertEqual(session.engine.topics["peer:2:42"]?[tid]?.isClosed, true)
-        _ = session.undo(closed)
-        XCTAssertEqual(session.engine.topics["peer:2:42"]?[tid]?.isClosed, false)
-        _ = session.undo(topic)
-        XCTAssertNil(session.engine.topics["peer:2:42"]?[tid])
-    }
-
-    private final class LiveList {
-        private(set) var rows: [Value] = []
-        private var lists: [[Value]] = []
-        private var stop: (() -> Void)?
-
-        init(_ engine: TelegramMockEngine, _ peer: String) throws {
-            let arguments = try XCTUnwrap(TelegramReadArguments(TelegramReadSource.chatsLastMessages.parameters, [.string(peer), .int(30)]))
-            stop = engine.start(.chatsLastMessages, arguments: arguments, emit: { [weak self] in
-                self?.rows = $0.asList ?? []
-                self?.lists.append($0.asList ?? [])
-            }, complete: {})
-            lists = []
+        guard case let .record(result)? = topic.field("result"), let threadId = result["threadId"] else { return XCTFail() }
+        for (write, outcome) in [(RecordingWrites.Write(operation: .closeTopic, values: ["peer:2:42", threadId]), session.run(.closeTopic, ["peer:2:42", threadId])), (.init(operation: .createTopic, values: ["peer:2:42", "Release 3.0"]), topic)] {
+            XCTAssertEqual(session.undo(outcome).field("status"), .string("undone"))
+            XCTAssertEqual(session.writes.undone.last, write)
         }
-
-        deinit { stop?() }
-
-        func take() -> [[Value]] {
-            defer { lists = [] }
-            return lists
-        }
-    }
-
-    func testEveryMessageWriteAndItsUndoKeepsTheLiveListCurrent() throws {
-        let session = Session(), peer = "peer:2:42", linked = "message:2:42:0:8", own = "message:2:42:0:6"
-        let live = try LiveList(session.engine, peer)
-        func check(_ name: String, _ outcome: Outcome, _ count: Int, line: UInt = #line) {
-            XCTAssertNil(outcome.errorCode, name, line: line)
-            XCTAssertEqual(live.take().count, count == 0 ? 0 : 1, name, line: line)
-            XCTAssertEqual(live.rows, session.engine.messages(in: peer).map(\.value), name, line: line)
-        }
-        let writes: [(TelegramWriteOperation, [Value], Int)] = [
-            (.sendText, [.string(peer), .string("one")], 1),
-            (.reply, [.string(peer), .string(linked), .string("two")], 1),
-            (.createPoll, [.string(peer), .string("Which?"), .list([.string("a"), .string("b")])], 1),
-            (.react, [.string(own), .string("🔥")], 1),
-            (.pin, [.string(peer), .string(linked)], 1),
-            (.editMessage, [.string(own), .string("Edited")], 1),
-        ]
-        for (operation, values, count) in writes {
-            let outcome = session.run(operation, values)
-            check(operation.rawValue, outcome, count)
-            check("undo \(operation.rawValue)", session.undo(outcome), count)
-        }
-        for (operation, values) in [(TelegramWriteOperation.react, [.string(own), .string("🔥")]), (.pin, [.string(peer), .string(linked)]),
-                                    (.editMessage, [.string(own), .string("Edited")]), (.unpin, [.string(peer), .string(linked)])] as [(TelegramWriteOperation, [Value])] {
-            check(operation.rawValue, session.run(operation, values), 1)
-            check("repeated \(operation.rawValue)", session.run(operation, values), 0)
-        }
-        session.engine.pushIncrementalInsert(peerId: peer, message: TelegramMockEngine.StoredMessage(
-            id: "message:2:42:0:900", peerId: peer, authorId: nil, author: .null, text: "new", timestamp: 1_795_500_000, isIncoming: true, isRead: false))
-        _ = live.take()
-        check("markRead", session.run(.markRead, [.string(peer)]), 1)
-        check("repeated markRead", session.run(.markRead, [.string(peer)]), 0)
-        check("unpinAllMessages", session.run(.unpinAllMessages, [.string(peer)]), 1)
-        check("repeated unpinAllMessages", session.run(.unpinAllMessages, [.string(peer)]), 0)
-    }
-
-    func testListsOfWritesArriveInTheOrderOfServerUpdates() throws {
-        let peer = "peer:2:42", written = Session(), served = TelegramMockFixtures.standard()
-        let writes = try LiveList(written.engine, peer), updates = try LiveList(served, peer)
-        for text in ["one", "two"] { XCTAssertNil(written.run(.sendText, [.string(peer), .string(text)]).errorCode) }
-        let (first, second) = (written.engine.messages(in: peer)[1], written.engine.messages(in: peer)[0])
-        XCTAssertNil(written.run(.pin, [.string(peer), .string(first.id)]).errorCode)
-        XCTAssertNil(written.run(.deleteMessages, [.string(peer), .list([.string(second.id)])]).errorCode)
-        for message in [first, second] { served.pushIncrementalInsert(peerId: peer, message: message) }
-        served.pushIncrementalPatch(peerId: peer, messageId: first.id, fields: ["isPinned": .bool(true)])
-        served.pushIncrementalRemove(peerId: peer, messageId: second.id)
-        XCTAssertEqual(writes.take(), updates.take())
-        XCTAssertEqual(writes.rows, updates.rows)
     }
 
     func testPermissionsBackgroundCancelledAndSecretRefusals() {
@@ -195,7 +122,7 @@ final class LoomTelegramWriteSurfaceTests: XCTestCase {
 
         let contacts = Session(grants: [TelegramWritePermission.contactsWrite])
         let added = contacts.run(.addContact, ["peer:0:9", "Avery", "C."])
-        XCTAssertTrue(added.field("ok") == .bool(true) && added.proposal?.permission == TelegramWritePermission.contactsWrite && contacts.engine.contacts["peer:0:9"] == "Avery C.")
+        XCTAssertTrue(added.field("ok") == .bool(true) && added.proposal?.permission == TelegramWritePermission.contactsWrite && contacts.writes.executed == [.init(operation: .addContact, values: ["peer:0:9", "Avery", "C."])])
 
         let markRead = Session(grants: [TelegramWritePermission.messagesMarkRead])
         XCTAssertEqual(markRead.run(.markTopicRead, ["peer:2:42", "7"]).proposal?.permission, TelegramWritePermission.messagesMarkRead)
@@ -203,15 +130,15 @@ final class LoomTelegramWriteSurfaceTests: XCTestCase {
 
         let bg = Session(isBackground: true)
         XCTAssertEqual(bg.run(.archiveChat, ["peer:2:42"]).errorCode, TelegramAPIErrorCode.confirmationUnavailable.rawValue)
-        XCTAssertTrue(bg.engine.archivedPeers.isEmpty && bg.engine.generatedWrites.isEmpty)
+        XCTAssertTrue(bg.writes.executed.isEmpty)
 
         let declined = Session(approve: false)
         let out = declined.run(.unpinAllMessages, ["peer:2:42"])
-        XCTAssertTrue(out.field("status") == .string("cancelled") && out.proposal?.isDestructive == true && declined.engine.generatedWrites.isEmpty)
+        XCTAssertTrue(out.field("status") == .string("cancelled") && out.proposal?.isDestructive == true && declined.writes.executed.isEmpty)
 
         let secret = Session()
         XCTAssertNotNil(secret.run(.archiveChat, ["peer:3:5"]).errorCode)
         XCTAssertNotNil(secret.run(.deleteMessages, ["peer:2:42", .list(["message:2:42:2:6"])]).errorCode)
-        XCTAssertTrue(secret.engine.generatedWrites.isEmpty)
+        XCTAssertTrue(secret.writes.executed.isEmpty)
     }
 }

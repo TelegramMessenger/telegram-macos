@@ -54,8 +54,11 @@ pub(super) enum Marker {
     Disc,
     Circle,
     Square,
+    Checked,
+    Unchecked,
     Decimal,
     DecimalLeadingZero,
+    Numerals(u32),
     Alpha(bool),
     LowerGreek,
     Roman(bool),
@@ -81,6 +84,23 @@ impl Marker {
             b"square" => Self::Square,
             b"decimal" => Self::Decimal,
             b"decimal-leading-zero" => Self::DecimalLeadingZero,
+            b"arabic-indic" => Self::Numerals(0x660),
+            b"persian" | b"urdu" => Self::Numerals(0x6F0),
+            b"devanagari" => Self::Numerals(0x966),
+            b"bengali" => Self::Numerals(0x9E6),
+            b"gurmukhi" => Self::Numerals(0xA66),
+            b"gujarati" => Self::Numerals(0xAE6),
+            b"oriya" => Self::Numerals(0xB66),
+            b"tamil" => Self::Numerals(0xBE6),
+            b"telugu" => Self::Numerals(0xC66),
+            b"kannada" => Self::Numerals(0xCE6),
+            b"malayalam" => Self::Numerals(0xD66),
+            b"thai" => Self::Numerals(0xE50),
+            b"lao" => Self::Numerals(0xED0),
+            b"tibetan" => Self::Numerals(0xF20),
+            b"myanmar" => Self::Numerals(0x1040),
+            b"khmer" | b"cambodian" => Self::Numerals(0x17E0),
+            b"mongolian" => Self::Numerals(0x1810),
             b"lower-alpha" | b"lower-latin" => Self::Alpha(false),
             b"upper-alpha" | b"upper-latin" => Self::Alpha(true),
             b"lower-greek" => Self::LowerGreek,
@@ -96,10 +116,22 @@ impl Marker {
             Self::Disc => '•',
             Self::Circle => '◦',
             Self::Square => '▪',
-            Self::Decimal | Self::DecimalLeadingZero | Self::Alpha(_) | Self::LowerGreek | Self::Roman(_) => {
+            Self::Checked => '☑',
+            Self::Unchecked => '☐',
+            Self::Decimal
+            | Self::DecimalLeadingZero
+            | Self::Numerals(_)
+            | Self::Alpha(_)
+            | Self::LowerGreek
+            | Self::Roman(_) => {
                 let number = number?;
                 let label = match self {
                     Self::DecimalLeadingZero => format!("{number:02}"),
+                    Self::Numerals(zero) => number
+                        .to_string()
+                        .chars()
+                        .map(|digit| digit.to_digit(10).and_then(|digit| char::from_u32(zero + digit)).unwrap_or(digit))
+                        .collect(),
                     Self::Alpha(upper) if number > 0 => {
                         let base = if upper { b'A' } else { b'a' };
                         alpha(number, 26, |index| char::from(base + index as u8))

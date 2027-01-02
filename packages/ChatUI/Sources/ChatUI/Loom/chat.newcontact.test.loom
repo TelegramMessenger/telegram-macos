@@ -203,3 +203,12 @@ test "the note's emoji button opens the picker at itself" {
     tap("note.emoji")
     expectCall("ui.insertEmoji", args: ["note", "note.emoji", true], count: 1)
 }
+
+test "spaces around an unchanged name are not an edit of the contact" {
+    set(person: ["id": "7", "kind": "user", "firstName": "Nora", "lastName": "Quinn"], initialized: false, note: "")
+    handle("change", args: ["person"])
+    set(firstName: "Nora ", lastName: " Quinn")
+    expect(!hasDraft())
+    set(lastName: " Quinn2")
+    expect(hasDraft())
+}

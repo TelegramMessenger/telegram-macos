@@ -43,6 +43,7 @@ func privacyLoading() = !privacyUnavailable() && (!data.loaded || data.privacy =
 func revealFocus() {
     if ready == true && focus != "" {
         ui.reveal(focus)
+        advanced = showAdvanced()
         focus = ""
     }
 }

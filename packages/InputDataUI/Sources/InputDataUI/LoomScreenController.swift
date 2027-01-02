@@ -23,6 +23,7 @@ import LoomUI
 @_exported import class LoomUI.LoomSections
 @_exported import struct LoomUI.LoomTheme
 @_exported import struct LoomUI.LoomUIContext
+@_exported import class LoomUI.LoomViewSlot
 @_exported import enum LoomUI.NavigationBarStyle
 @_exported import enum LoomUI.ViewControllerStyle
 import FoundationUtils; import Colors

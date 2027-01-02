@@ -891,8 +891,7 @@ final class EditImageCanvasSession: LoomScreenLibrary {
 
     private func presentMenu(_ handler: String, data: Value, event: PlatformInputEvent, anchor: PlatformHost) {
         guard let view = page else { return }
-        var options = LoomMenuOptions(event: event, anchor: anchor)
-        options.style = LoomMenuDocument.style(nightAccentPalette)
+        var options = LoomMenuOptions(event: event, presentation: nightAccentPalette, anchor: anchor)
         options.context = menuContext()
         view.withMenu(options) {
             _ = view.handleTaking(handler, [data])

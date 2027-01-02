@@ -45,6 +45,7 @@
   "title": "Makers"
  },
  "scenarios": {
+  "silentDeleteFails": {"libraries": {"community.delete": {"error": "failed", "delayMs": 45000}}},
   "silent": {"libraries": {"community.save": {"sequence": [{"value": null, "delayMs": 45000}, {"value": null}]}, "community.delete": {"value": null, "delayMs": 45000}, "community.setLink": {"value": null, "delayMs": 45000}}},
   "pending": {
    "state": {

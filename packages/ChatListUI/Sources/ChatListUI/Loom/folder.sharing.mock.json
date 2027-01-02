@@ -1,5 +1,6 @@
 {
   "scenarios": {
+    "silentFails": {"libraries": {"folders.joinInvite": {"sequence": [{"value": {"folderId": 10, "name": "Work", "joinedCount": 2}, "delayMs": 45000}, {"value": {"folderId": 10, "name": "Work", "joinedCount": 2}}]}, "folders.exportLink": {"error": "generic", "delayMs": 45000}, "folders.removeLink": {"value": null, "delayMs": 45000}}},
     "vietnamese": {
       "strings": {
         "SharedFolder.Tooltip.Added.Title": "Đã thêm thư mục **%@**"

@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 mod action;
+mod address;
 mod outside;
 mod query;
 mod scheme;
@@ -11,13 +12,14 @@ mod web;
 mod wire;
 
 pub use action::Action;
+pub use address::{Address, SITES, telegram_address, without_subdomain};
 pub use outside::outside_address;
 pub use query::Query;
 pub use scheme::scheme_link;
 pub use send_grams::SendGrams;
 pub use wallpaper::Wallpaper;
 pub use web::web_link;
-pub use wire::{encode_link, encode_query};
+pub use wire::{encode_address, encode_link, encode_query, fields};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Options {
@@ -74,6 +76,8 @@ pub enum Link {
     CreateBot { manager: String, bot: String, title: Option<String> },
     PaidToken { name: String, token: String },
     Peer { peer: i64, is_group: bool, message: Option<i32>, opens_chat: bool },
+    BotInvite { name: String },
+    Contact { token: String, free: Option<String> },
 }
 
 pub(crate) const PRIVATE_PEER: &str = "_private_";

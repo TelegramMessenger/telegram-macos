@@ -48,7 +48,7 @@ on appear() {
 }
 on submit(id) { emit("save") }
 on save() {
-    if trim(name) == "" || utf16(name) > 80 { ui.shake("title") } else if trim(instructions) == "" || utf16(instructions) > 8000 { ui.shake("instructions") } else if !saving {
+    if trim(name) == "" || utf16(trim(name)) > 80 { ui.shake("title") } else if trim(instructions) == "" || utf16(trim(instructions)) > 8000 { ui.shake("instructions") } else if !saving {
         if routine.kind == "hook" && !includesEveryChat() && count(chats) == 0 {
             ui.info(l10n("AIRoutine.EditorController.ChooseChats"))
         } else {

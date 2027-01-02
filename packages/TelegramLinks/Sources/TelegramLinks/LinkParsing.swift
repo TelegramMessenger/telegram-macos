@@ -56,67 +56,17 @@ public func passportUnavailableRoute(_ link: String) -> (link: String, cancellat
     return (link, nil)
 }
 
-public func normalizeURLScheme(_ url: NSString) -> NSString {
-    let string = url as String
-    guard let colon = string.firstIndex(of: ":") else { return url }
-    let scheme = String(string[..<colon])
-    guard let first = scheme.first, first.isLetter, scheme.count > 1,
-          scheme.allSatisfy({ $0.isLetter || $0.isNumber || $0 == "+" || $0 == "-" }) else {
-        return url
-    }
-    let lowered = scheme.lowercased()
-    return lowered == scheme ? url : (lowered + string[colon...]) as NSString
+private extension InAppLinkParsingOptions {
+    var flags: Int { (hasContext ? 1 : 0) | (hasOpenInfo ? 2 : 0) | (messageId != nil ? 4 : 0) }
 }
 
-private func completeTelegramScheme(_ url: NSString) -> NSString {
-    let string = url as String
-    guard string.hasPrefix("tg:"), !string.dropFirst(3).hasPrefix("/") else { return url }
-    return (telegram_scheme + string.dropFirst(3)) as NSString
-}
-
-private func lowercaseTelegramHost(_ url: NSString) -> NSString {
-    let string = url as String
-    var start = string.startIndex
-    if let separator = string.range(of: "://") {
-        guard ["http", "https"].contains(String(string[..<separator.lowerBound])) else { return url }
-        start = separator.upperBound
+private func ask(_ question: Int, _ parts: [String?], _ options: InAppLinkParsingOptions) -> LinkFields {
+    var input: [UInt8] = []
+    for part in parts.map({ $0.map { Array($0.utf8) } }) {
+        input.append(littleEndian: part.map { UInt32($0.count) } ?? .max)
+        input += part ?? []
     }
-    let authority = string[start...].prefix { $0 != "/" && $0 != "?" && $0 != "#" }
-    let hostPort = authority.lastIndex(of: "@").map { authority[authority.index(after: $0)...] } ?? authority
-    let host = hostPort.prefix { $0 != ":" }
-    let lowered = host.lowercased()
-    let isDomain = isTelegramWebHost(lowered)
-    guard isDomain || lowered.hasSuffix(".t.me") else { return url }
-    let domain = isDomain ? host : host.suffix(".t.me".count)
-    return string.replacingCharacters(in: domain.startIndex..<domain.endIndex, with: domain.lowercased()) as NSString
-}
-
-private let reservedSubdomains: Set<String> = [
-    "addemoji", "addlist", "addstickers", "addstyle", "addtheme", "auction", "auth", "boost", "call", "confirmphone", "contact", "giftcode",
-    "invoice", "joinchat", "login", "m", "nft", "proxy", "setlanguage", "share", "socks", "web", "a", "k", "z"
-]
-
-private func isSubdomainUsername(_ name: String) -> Bool {
-    name.utf8.count > 1 && !reservedSubdomains.contains(name.lowercased())
-}
-
-private func rewriteTelegramSubdomain(_ url: NSString) -> NSString {
-    guard url.range(of: ".t.me").location != NSNotFound, var subdomain = URL(string: url as String), subdomain.scheme != "tonsite" else {
-        return url
-    }
-    let string = url as String
-    let start = subdomain.scheme == nil ? string.startIndex : string.range(of: "://")?.upperBound ?? string.startIndex
-    if subdomain.scheme == nil, let domain = URL(string: "https://" + subdomain.path) {
-        subdomain = domain
-    }
-    guard let host = subdomain.host else { return url }
-    let parts = host.components(separatedBy: ".")
-    guard parts.count == 3, parts[1] == "t", parts[2] == "me" else { return url }
-    let isMainSite = parts[0].lowercased() == "www"
-    guard isMainSite || isSubdomainUsername(parts[0]) else { return url }
-    let rewritten = isMainSite ? "https://t.me" : "https://t.me/\(parts[0])"
-    let suffix = string[start...].drop(while: { $0 != "/" && $0 != "?" && $0 != "#" })
-    return (rewritten + (suffix.hasPrefix("/?") ? suffix.dropFirst() : suffix)) as NSString
+    return LinkFields(telegram_link_parts(UInt64(options.flags | question), input, input.count))
 }
 
 private func parseTonSite(_ initialURL: URL?, urlString: String, options: InAppLinkParsingOptions) -> ParsedInAppLink? {
@@ -149,10 +99,13 @@ private let namedLinks: [(String, String) -> ParsedInAppLink] = [
     ParsedInAppLink.loginCode, ParsedInAppLink.oauth, ParsedInAppLink.boost, ParsedInAppLink.unsupportedScheme
 ]
 
-private func parseTelegramLink(_ link: String, webPath: String? = nil, options: InAppLinkParsingOptions) -> ParsedInAppLink? {
-    let flags = (options.hasContext ? 1 : 0) | (options.hasOpenInfo ? 2 : 0) | (options.messageId != nil ? 4 : 0)
-    let id = UInt64(flags | (webPath.map { $0.utf8.count + 1 } ?? 0) << 8)
-    var fields = LinkFields(telegram_link_parts(id, Array(link.utf8), link.utf8.count))
+private func parseTelegramLink(_ link: String, webPath: Int? = nil, options: InAppLinkParsingOptions) -> ParsedInAppLink? {
+    let id = UInt64(options.flags | (webPath.map { $0 + 1 } ?? 0) << 8)
+    return readLink(link, LinkFields(telegram_link_parts(id, Array(link.utf8), link.utf8.count)), isWeb: webPath != nil, options: options)
+}
+
+private func readLink(_ link: String, _ answer: LinkFields, isWeb: Bool = false, options: InAppLinkParsingOptions) -> ParsedInAppLink? {
+    var fields = answer
     guard let kind: Int = fields.maybeNumber() else { return nil }
     switch kind {
     case 1: return .external(link: link, fields.flag())
@@ -162,7 +115,7 @@ private func parseTelegramLink(_ link: String, webPath: String? = nil, options: 
     case 5: return .topic(link: link, username: fields.text(), threadId: fields.number(), commentId: fields.maybeNumber())
     case 6: return .inviteBotToGroup(link: link, username: fields.text(), action: fields.action(messageId: nil), rights: fields.maybeText(), isChannel: fields.flag())
     case 7: return .shareUrl(link: link, fields.text(), fields.maybeText())
-    case 8: return .stickerPack(link: link, fields.flag() ? .emoji(fields.text()) : .stickers(fields.text()), peerId: webPath == nil ? nil : options.peerId)
+    case 8: return .stickerPack(link: link, fields.flag() ? .emoji(fields.text()) : .stickers(fields.text()), peerId: isWeb ? options.peerId : nil)
     case 9: return .confirmPhone(link: link, phone: fields.text(), hash: fields.text())
     case 10:
         let isMtp = fields.flag()
@@ -190,24 +143,26 @@ private func parseTelegramLink(_ link: String, webPath: String? = nil, options: 
         let id = EnginePeer.Id.Id._internalFromInt64Value(fields.number())
         let peerId = EnginePeer.Id(namespace: fields.flag() ? Namespaces.Peer.CloudGroup : Namespaces.Peer.CloudUser, id: id)
         return .peer(link: link, peerId: peerId, messageId: fields.maybeNumber(), openChat: fields.flag())
+    case 27: return .botInvite(link: link, username: fields.text())
+    case 28: return .contactToken(link: link, token: fields.text(), freeToken: fields.maybeText())
     default: return .nothing
     }
 }
 
 public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = InAppLinkParsingOptions()) -> ParsedInAppLink {
-    let url = lowercaseTelegramHost(completeTelegramScheme(normalizeURLScheme(url)))
-    let value = rewriteTelegramSubdomain(url)
-    let urlString = value as String
-
-    let components = URLComponents(string: urlString.contains("://") ? urlString : "https://" + urlString)
-    if let components, let botInvite = parseBotInviteLink(urlString, components: components, hasContext: options.hasContext, hasOpenInfo: options.hasOpenInfo, confirm: options.confirm) {
-        return botInvite
+    var address = ask(16, [url as String], options), urlString = address.text()
+    if address.flag(), let url = URL(string: urlString), url.scheme != "tonsite" {
+        let site = url.scheme == nil ? URL(string: "https://" + url.path) ?? url : url
+        address = ask(32, [urlString, site.host, url.scheme], options)
+        urlString = address.text()
+        _ = address.flag()
     }
-    if let components, let contact = parseContactTokenLink(components) {
-        guard options.hasOpenInfo, options.hasContext else {
-            return urlString.lowercased().hasPrefix("tg://") ? .nothing : .external(link: urlString, options.confirm)
-        }
-        return .contactToken(link: urlString, token: contact.token, freeToken: contact.freeToken)
+    let webPath: Int? = address.maybeNumber()
+    if let components = URLComponents(string: urlString.contains("://") ? urlString : "https://" + urlString) {
+        let isBare = components.user == nil && components.password == nil && components.port == nil
+        let items = components.queryItems?.flatMap { [$0.name, $0.value] } ?? []
+        let named = ask(options.confirm ? 192 : 64, [components.scheme, components.host, components.path, isBare ? "" : nil] + items, options)
+        if let link = readLink(urlString, named, options: options) { return link }
     }
 
     let initialURL = URL(string: urlString)
@@ -226,17 +181,12 @@ public func parseInAppLink(_ url: NSString, options: InAppLinkParsingOptions = I
         return .urlAuth(link: urlString)
     }
 
-    if value.range(of: "t.me").location != NSNotFound || value.range(of: "telegram.").location != NSNotFound {
-        for domain in telegram_me {
-            let range = value.range(of: domain)
-            if range.location != NSNotFound && ["", "//", "tg://", "http://", "https://"].contains(value.substring(to: range.location)) {
-                let path = value.substring(from: range.location + range.length)
-                if let settings = parseWebProxy(path, options: options) { return .socks(link: urlString, settings) }
-                if let parsed = parseTelegramLink(urlString, webPath: path, options: options) { return parsed }
-            }
-        }
+    if let webPath {
+        if let settings = parseWebProxy(String(decoding: urlString.utf8.suffix(webPath), as: UTF8.self), options: options) { return .socks(link: urlString, settings) }
+        if let parsed = parseTelegramLink(urlString, webPath: webPath, options: options) { return parsed }
     }
 
+    let value = urlString as NSString
     if value.hasPrefix("@"), options.hasOpenInfo, options.hasContext {
         return .followResolvedName(link: urlString, username: value.substring(from: 1), postId: nil, forceProfile: false, action: nil)
     }

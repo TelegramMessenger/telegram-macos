@@ -184,3 +184,18 @@ test "group reactions recovers at the save deadline" {
     expectCall("ui.info", count: 1)
     expectCall("navigate.back", count: 1)
 }
+
+test "removing the last reaction survives a trip through None" {
+    set(peer: "100", mode: "group", hasPicker: true, limited: ["👍"], catalog: [
+        ["id": "👍", "fileId": "10", "isEnabled": true], ["id": "👎", "fileId": "11", "isEnabled": true], ["id": "🔥", "fileId": "12", "isEnabled": true]
+    ])
+    handle("appear")
+    tap("👍")
+    expect(pickerIds() == [])
+    tap("none")
+    tap("some")
+    tap("add")
+    handle("picked", args: ["12", "🔥"])
+    handle("done")
+    expectCall("peers.setReactions", args: ["100", ["allowed": [["builtin": "🔥"]]]], count: 1)
+}

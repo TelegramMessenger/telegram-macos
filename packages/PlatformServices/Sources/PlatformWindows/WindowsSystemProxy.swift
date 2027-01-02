@@ -39,7 +39,7 @@ public final class WindowsSystemProxy: PlatformSystemProxy, Sendable {
         self.queue = queue
     }
 
-    public func currentSettings() -> SystemProxySettings {
+    private func currentSettings() -> SystemProxySettings {
         host.currentUserProxyConfig() ?? SystemProxySettings()
     }
 

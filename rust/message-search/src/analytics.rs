@@ -1,6 +1,6 @@
 use crate::Batch;
-use crate::letters::{Lowered, lowered, words};
-use crate::text::{count, long_enough, lower, normalized};
+use crate::letters::{Lowered, lowered};
+use crate::text::{count, long_enough, lower, normalized, statistics_words};
 use std::collections::HashMap;
 use std::ops::RangeInclusive;
 
@@ -68,10 +68,10 @@ impl<'a> Batch<'a> {
                 }
             };
             if let Some(Lowered { text, .. }) = lowered {
-                words(text).for_each(|word| add_word(word, word));
+                statistics_words(text).for_each(|word| add_word(word, word));
             } else {
                 let lowercase = lower(text);
-                for word in words(&lowercase) {
+                for word in statistics_words(&lowercase) {
                     add_word(&normalized(word), word);
                 }
             }

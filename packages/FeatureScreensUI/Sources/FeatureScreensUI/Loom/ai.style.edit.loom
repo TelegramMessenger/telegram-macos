@@ -68,8 +68,10 @@ on primary() {
     let trimmedInstructions = trim(instructions)
     if trimmedName == "" || utf16(trimmedName) > (titleMax ?? 12) {
         ui.shake("name")
+        ui.focus("name")
     } else if trimmedInstructions == "" || utf16(trimmedInstructions) > (promptMax ?? 1024) {
         ui.shake("instructions")
+        ui.focus("instructions")
     } else if fileId == "" {
         ui.shake("icon")
     } else if styleId != "" && opened == fields() {
@@ -77,6 +79,7 @@ on primary() {
         ui.done()
     } else {
         setSaving(true)
+        var limit = nil
         try {
             if styleId != "" {
                 let late = await race(aiStyles.edit(styleId, accessHash, trim(submitted.name), trim(submitted.instructions), submitted.displayAuthor, submitted.fileId), time.sleep(saveReplyTimeout))
@@ -85,13 +88,14 @@ on primary() {
                     ui.done(["saved": true])
                 }
             } else {
-                let id = await race(aiStyles.create(trim(submitted.name), trim(submitted.instructions), submitted.displayAuthor, submitted.fileId, savedLimit()), time.sleep(saveReplyTimeout))
-                if id == true { unanswered() } else {
-                    closed = true
-                    ui.done(["saved": true, "id": id])
-                }
+                limit = after(saveReplyTimeout / 1000) { ui.alert(refusal("timeout")) }
+                let id = await aiStyles.create(trim(submitted.name), trim(submitted.instructions), submitted.displayAuthor, submitted.fileId, savedLimit())
+                limit.cancel()
+                closed = true
+                ui.done(["saved": true, "id": id])
             }
         } catch err {
+            if limit != nil { limit.cancel() }
             setSaving(false)
             if err != "cancelled" {
                 if err == "savedLimit" {
@@ -126,13 +130,14 @@ on deleteConfirmed(forAll) {
     if saving || closed || !canDelete() { return }
     deleting = true
     setSaving(true)
+    let limit = after(saveReplyTimeout / 1000) { ui.alert(refusal("timeout")) }
     try {
-        let late = await race(aiStyles.delete(styleId, accessHash, forAll), time.sleep(saveReplyTimeout))
-        if late == true { unanswered() } else {
-            closed = true
-            ui.done(["saved": true, "deleted": true])
-        }
+        await aiStyles.delete(styleId, accessHash, forAll)
+        limit.cancel()
+        closed = true
+        ui.done(["saved": true, "deleted": true])
     } catch err {
+        limit.cancel()
         deleting = false
         setSaving(false)
         if err != "cancelled" { ui.alert(l10n("UnknownError")) }

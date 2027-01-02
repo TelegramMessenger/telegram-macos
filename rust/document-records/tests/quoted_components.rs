@@ -37,3 +37,21 @@ fn a_name_encoded_as_one_value_still_splits_at_its_encoded_separators() {
     assert_eq!(cards[0].family_name, "Léa");
     assert_eq!(cards[0].given_name, "Sam");
 }
+
+#[test]
+fn android_contacts_keeps_an_encoded_semicolon_inside_a_company_name() {
+    let data = b"BEGIN:VCARD\r\nVERSION:2.1\r\nFN:Sam\r\nTEL;CELL:+12025550123\r\n\
+        ORG;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=41=63=6D=65=3B=20=43=6F;=53=61=6C=65=73\r\n\
+        END:VCARD\r\n";
+    let cards = cards(data).unwrap();
+    assert_eq!(cards[0].organization, "Acme; Co");
+}
+
+#[test]
+fn android_contacts_keeps_the_backslash_in_a_company_name() {
+    let data = b"BEGIN:VCARD\r\nVERSION:2.1\r\nFN:Sam\r\nTEL;CELL:+12025550123\r\n\
+        ORG;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:=41=5C=42=20=C5=81=C3=B3=64=C5=BA\r\n\
+        END:VCARD\r\n";
+    let cards = cards(data).unwrap();
+    assert_eq!(cards[0].organization, "A\\B Łódź");
+}

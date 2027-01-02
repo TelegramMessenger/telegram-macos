@@ -3,68 +3,84 @@ import PlatformServices
 
 package enum WidgetEngineInput {
     case open(features: String, backend: String)
-    case message(WidgetEngineMessage<WidgetEngineConfiguration>)
+    case message(WidgetEngineMessage)
     case call(WidgetEngineCall)
+}
 
-    private enum Tag: UInt8 {
-        case open = 1, prewarm, start, event, activationEvent, frame, viewport, resize, theme, contentSafeArea, data, visible, press
-        case stop, answer, collectGarbage, morph, evaluate
-    }
+private enum Tag: UInt8, WidgetWireValue {
+    case open = 1, prewarm, start, event, activationEvent, frame, viewport, resize, theme, contentSafeArea, data, visible, press
+    case stop, answer, collectGarbage, morph, evaluate
+
+    func write(to writer: inout IsolatedWriter) { writer.put(rawValue) }
 }
 
 extension WidgetEngineInput: WidgetWireValue {
     package func write(to writer: inout IsolatedWriter) {
-        func put(_ tag: Tag, _ values: WidgetWireValue...) { writer.put([tag.rawValue] + values) }
         switch self {
-        case let .open(features, backend): put(.open, features, backend)
-        case .message(.prewarm): put(.prewarm)
-        case let .message(.start(html, configuration)): put(.start, html, configuration)
-        case let .message(.event(json)): put(.event, json)
-        case let .message(.activationEvent(json, gesture)): put(.activationEvent, json, gesture)
-        case let .message(.frame(time)): put(.frame, time)
-        case let .message(.viewport(width, height, dpr)): put(.viewport, width, height, dpr)
-        case let .message(.resize(json)): put(.resize, json)
-        case let .message(.theme(name, params)): put(.theme, name, params)
-        case let .message(.contentSafeArea(values)): put(.contentSafeArea, values)
-        case let .message(.data(chat, shared)): put(.data, chat, shared)
-        case let .message(.visible(isVisible)): put(.visible, isVisible)
-        case let .message(.press(began)): put(.press, began)
-        case let .message(.stop(reason)): put(.stop, reason)
-        case let .message(.answer(request, answered, result, failure)): put(.answer, request, answered, result, failure)
-        case .message(.collectGarbage): put(.collectGarbage)
-        case let .call(.morph(html)): put(.morph, html)
-        case let .call(.evaluate(code)): put(.evaluate, code)
+        case let .open(features, backend): writer.put([Tag.open, features, backend])
+        case let .message(message): message.write(to: &writer)
+        case let .call(call): call.write(to: &writer)
         }
     }
 
-    init(_ reader: inout IsolatedReader) throws {
-        self = try Self.read(&reader)
-        if case let .message(message) = self { try reader.check(message.isAdmitted) }
-    }
-
-    private static func read(_ reader: inout IsolatedReader) throws -> Self {
-        typealias Limits = WidgetEngineLimits
-        switch try reader.raw(Tag.self) {
-        case .open: return .open(features: try reader.string(maximum: Limits.field), backend: try reader.string(maximum: Limits.name))
-        case .prewarm: return .message(.prewarm)
-        case .start: return .message(.start(html: try reader.string(maximum: Limits.page), config: try WidgetEngineConfiguration(&reader)))
-        case .event: return .message(.event(try reader.string(maximum: Limits.message)))
-        case .activationEvent: return .message(.activationEvent(try reader.string(maximum: Limits.message), gesture: try reader.number()))
-        case .frame: return .message(.frame(try reader.double()))
-        case .viewport: return .message(.viewport(width: try reader.double(), height: try reader.double(), dpr: try reader.double()))
-        case .resize: return .message(.resize(try reader.string(maximum: Limits.message)))
-        case .theme: return .message(.theme(try reader.string(maximum: Limits.name), params: try reader.strings()))
-        case .contentSafeArea: return .message(.contentSafeArea(try reader.array(maximum: 6) { try $0.double() }))
-        case .data: return .message(.data(chat: try reader.text(maximum: Limits.message), public: try reader.text(maximum: Limits.message)))
-        case .visible: return .message(.visible(try reader.bool()))
-        case .press: return .message(.press(began: try reader.bool()))
-        case .stop: return .message(.stop(try reader.string(maximum: Limits.field)))
+    init?(_ row: inout WidgetRow) {
+        guard let tag = UInt8(exactly: row.word()).flatMap(Tag.init(rawValue:)) else { return nil }
+        switch tag {
+        case .open: self = .open(features: row.text(), backend: row.text())
+        case .prewarm: self = .message(.prewarm)
+        case .start: self = .message(.start(html: row.text(), config: WidgetEngineConfiguration(&row)))
+        case .event: self = .message(.event(row.text()))
+        case .activationEvent: self = .message(.activationEvent(row.text(), gesture: row.number()))
+        case .frame: self = .message(.frame(row.double()))
+        case .viewport: self = .message(.viewport(width: row.double(), height: row.double(), dpr: row.double()))
+        case .resize: self = .message(.resize(row.text()))
+        case .theme: self = .message(.theme(row.text(), params: Dictionary(row.list { ($0.text(), $0.text()) }) { first, _ in first }))
+        case .contentSafeArea: self = .message(.contentSafeArea((0 ..< 6).map { _ in row.double() }))
+        case .data: self = .message(.data(chat: row.optional { $0.text() }, public: row.optional { $0.text() }))
+        case .visible: self = .message(.visible(row.flag()))
+        case .press: self = .message(.press(began: row.flag()))
+        case .stop: self = .message(.stop(row.text()))
         case .answer:
-            return .message(.answer(request: try reader.number(), answered: try reader.bool(), result: try reader.text(maximum: Limits.message),
-                                    failure: try reader.text(maximum: Limits.name)))
-        case .collectGarbage: return .message(.collectGarbage)
-        case .morph: return .call(.morph(try reader.string(maximum: Limits.page)))
-        case .evaluate: return .call(.evaluate(try reader.string(maximum: Limits.message)))
+            self = .message(.answer(request: row.number(), answered: row.flag(), result: row.optional { $0.text() }, failure: row.optional { $0.text() }))
+        case .collectGarbage: self = .message(.collectGarbage)
+        case .morph: self = .call(.morph(row.text()))
+        case .evaluate: self = .call(.evaluate(row.text()))
         }
     }
+}
+
+extension WidgetEngineMessage: WidgetWireValue {
+    package func write(to writer: inout IsolatedWriter) {
+        func put(_ tag: Tag, _ values: WidgetWireValue...) { writer.put([tag] + values) }
+        switch self {
+        case .prewarm: put(.prewarm)
+        case let .start(html, config): put(.start, html, config)
+        case let .event(json): put(.event, json)
+        case let .activationEvent(json, gesture): put(.activationEvent, json, gesture)
+        case let .frame(time): put(.frame, time)
+        case let .viewport(width, height, dpr): put(.viewport, width, height, dpr)
+        case let .resize(json): put(.resize, json)
+        case let .theme(name, params): put(.theme, name, params)
+        case let .contentSafeArea(values): put(.contentSafeArea, values)
+        case let .data(chat, shared): put(.data, chat, shared)
+        case let .visible(isVisible): put(.visible, isVisible)
+        case let .press(began): put(.press, began)
+        case let .stop(reason): put(.stop, reason)
+        case let .answer(request, answered, result, failure): put(.answer, request, answered, result, failure)
+        case .collectGarbage: put(.collectGarbage)
+        }
+    }
+
+    package var isAdmitted: Bool { WidgetEngineWire.admits(IsolatedWriter.payload([self])) }
+}
+
+extension WidgetEngineCall: WidgetWireValue {
+    package func write(to writer: inout IsolatedWriter) {
+        switch self {
+        case let .morph(html): writer.put([Tag.morph, html])
+        case let .evaluate(code): writer.put([Tag.evaluate, code])
+        }
+    }
+
+    package var isAdmitted: Bool { WidgetEngineWire.admits(IsolatedWriter.payload([self])) }
 }

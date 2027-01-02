@@ -36,6 +36,7 @@ on primary() {
     let changed = hasDraft()
     if changed && remainingUnits() < 0 {
         ui.shake("label")
+        ui.focus("label")
         return
     }
     submitted = true

@@ -70,7 +70,7 @@ component MenuRowFrame(title, pick = -1, enabled = true, selected = false, heigh
     let simple = plain != nil && (plain.spans == nil || folder) && (plain.image ?? "") == ""
     let ink = !enabled ? "#CCCCCC|#3D4E5C" : orderIcon != nil && plain.checked ? "accent" : plain.destructive ? "red" : plain.ink ?? "text"
     let iconInk = plain.destructive ? ink : plain.iconInk ?? "text"
-    let hover = "#F1F1F1|#232E3C"
+    let hover = "menuHover"
     let rowHeight = orderIcon != nil ? 39 : height
     Button {
         if simple {

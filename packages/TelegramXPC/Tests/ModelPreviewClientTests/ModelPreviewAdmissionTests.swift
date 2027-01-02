@@ -3,25 +3,9 @@ import XCTest
 import PlatformServices
 
 final class ModelPreviewAdmissionTests: XCTestCase {
-    func testEightFailedConnectionsStopRestartsUntilTheWindowExpires() {
-        var policy = ModelPreviewFailurePolicy(file: nil)
-        for _ in 0 ..< 8 {
-            XCTAssertTrue(policy.allowsConnection(now: 100))
-            policy.recordFailure(now: 100)
-        }
-        XCTAssertFalse(policy.allowsConnection(now: 100))
-        XCTAssertTrue(policy.allowsConnection(now: 161))
-
-        policy = ModelPreviewFailurePolicy(file: nil)
-        for i in 0 ..< 8 {
-            XCTAssertTrue(policy.allowsConnection(now: Double(i)))
-            policy.recordFailure(now: Double(i))
-        }
-        XCTAssertFalse(policy.allowsConnection(now: 59.99))
-        XCTAssertTrue(policy.allowsConnection(now: 60))
-        policy.recordFailure(now: 60)
-        XCTAssertFalse(policy.allowsConnection(now: 60))
-        XCTAssertTrue(policy.allowsConnection(now: 61))
+    func testAnAbandonedTicketReturnsBothBudgets() {
+        let remote = ModelPreviewRemote(replyBudget: 4, service: { Platform.current.isolatedService(ModelPreviewRequest.helper) })
+        for _ in 0 ..< 10 { XCTAssertEqual(remote.take()?.reserve(4), true) }
     }
 
     func testDigestIsOnlyReadForAMatchingSizeAndFormat() {

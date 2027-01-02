@@ -1,114 +1,15 @@
 import Foundation
-import PlatformLinux
 import PlatformServices
 import PlatformTestSupport
 import XCTest
 
 final class LinuxAccessibilityTests: XCTestCase {
-    private typealias Source = StandInAccessibility
-    private typealias Node = Source.Node
+    private typealias Node = StandInAccessibility.Node
 
-    private let labels = Source.labels
-
-    func testReadsChangesMadeWhileInstallingSourceObserver() {
-        let source = Source()
-        source.beforeObserving = { [weak source] in
-            source?.state = LinuxAccessibilityState(reduceMotion: true, screenReaderEnabled: true)
-        }
-        let accessibility = LinuxAccessibility(source: source)
-        XCTAssertTrue(accessibility.reduceMotion)
-        XCTAssertTrue(accessibility.voiceOverEnabled)
-        accessibility.announce("Ready")
-        XCTAssertEqual(source.announcements, ["Ready"])
-    }
-
-    func testNotifiesDisplayAndAssistiveChannelsIndependently() {
-        let source = Source()
-        var displayCalls = 0
-        var assistiveCalls = 0
-
-        do {
-            let accessibility = LinuxAccessibility(source: source, deliver: { $0() })
-            let displayObs = accessibility.observeDisplayOptions { displayCalls += 1 }
-            let assistiveObs = accessibility.observeAssistiveTechnology { assistiveCalls += 1 }
-
-            source.emitChange()
-            XCTAssertEqual(displayCalls, 0)
-            XCTAssertEqual(assistiveCalls, 0)
-
-            source.state.reduceMotion = true
-            source.emitChange()
-            XCTAssertEqual(displayCalls, 1)
-            XCTAssertEqual(assistiveCalls, 0)
-            XCTAssertTrue(accessibility.reduceMotion)
-
-            source.state.screenReaderEnabled = true
-            source.emitChange()
-            XCTAssertEqual(displayCalls, 1)
-            XCTAssertEqual(assistiveCalls, 1)
-            XCTAssertTrue(accessibility.voiceOverEnabled)
-
-            source.emitChange()
-            XCTAssertEqual(displayCalls, 1)
-            XCTAssertEqual(assistiveCalls, 1)
-
-            displayObs.cancel()
-            assistiveObs.cancel()
-            source.state.reduceTransparency = true
-            source.state.switchControlEnabled = true
-            source.emitChange()
-            XCTAssertEqual(displayCalls, 1)
-            XCTAssertEqual(assistiveCalls, 1)
-            XCTAssertEqual(source.cancelled, 0)
-        }
-
-        XCTAssertEqual(source.cancelled, 1)
-    }
-
-    func testAnnouncesOnlyWhenScreenReaderEnabledAndSanitizes() {
-        let source = Source()
-        let accessibility = LinuxAccessibility(source: source, maxAnnouncementUTF16Units: 6, deliver: { $0() })
-
-        accessibility.announce("Hello")
-        XCTAssertTrue(source.announcements.isEmpty)
-
-        source.state.screenReaderEnabled = true
-        accessibility.refresh()
-        accessibility.announce("  \t\0  ")
-        XCTAssertTrue(source.announcements.isEmpty)
-
-        accessibility.announce("  hi\0there!  ")
-        accessibility.announce("12345🦋")
-        XCTAssertEqual(source.announcements, ["hither", "12345"])
-    }
-
-    func testCancellingObserverCanReleaseAnotherObservation() {
-        let accessibility = LinuxAccessibility(source: Source(), deliver: { $0() })
-        let observation = accessibility.observeAssistiveTechnology { [other = accessibility.observeDisplayOptions({})] in
-            other.cancel()
-        }
-        let cancelled = expectation(description: "nested observation cancelled")
-        DispatchQueue.global().async {
-            observation.cancel()
-            cancelled.fulfill()
-        }
-        withExtendedLifetime(accessibility) {
-            wait(for: [cancelled], timeout: 2)
-        }
-    }
-
-    func testRemovesNullsBeforeTrimmingAndLimitingAnnouncements() {
-        let source = Source(LinuxAccessibilityState(screenReaderEnabled: true))
-        let accessibility = LinuxAccessibility(source: source, maxAnnouncementUTF16Units: 4)
-        accessibility.announce("\0 \n \0")
-        accessibility.announce("\0   test  \0")
-        accessibility.announce("ok \0")
-        accessibility.announce("abcx\0\u{301}")
-        XCTAssertEqual(source.announcements, ["test", "ok", "abc"])
-    }
+    private let labels = StandInAccessibility.labels
 
     func testReadingOrderPrependsHeader() {
-        let accessibility = LinuxAccessibility(source: Source(), deliver: { $0() })
+        let accessibility = StandInAccessibility()
         XCTAssertEqual(accessibility.readingOrder(["a", "b"], header: nil) as? [String], ["a", "b"])
         XCTAssertEqual(accessibility.readingOrder(["a", "b"], header: (items: ["h"], frame: .zero)) as? [String], ["h", "a", "b"])
     }
@@ -127,7 +28,7 @@ final class LinuxAccessibilityTests: XCTestCase {
         let menu = Node("menu", screenFrame: frame(left: 312, top: 8, width: 40, height: 28))
         let list = Node("list", screenFrame: frame(left: 0, top: 44, width: 360, height: 500))
         let header = (items: [menu, back] as [Any], frame: frame(left: 0, top: 0, width: 360, height: 44))
-        let accessibility = LinuxAccessibility(source: Source())
+        let accessibility = StandInAccessibility()
         for (isRightToLeft, expected) in [(false, ["back", "title", "badge", "menu", "list"]), (true, ["menu", "title", "badge", "back", "list"])] {
             windows.applicationIsRightToLeft = isRightToLeft
             XCTAssertEqual(labels(accessibility.readingOrder([list, menu, badge, title, back], header: nil)), expected)
@@ -136,7 +37,7 @@ final class LinuxAccessibilityTests: XCTestCase {
     }
 
     func testReadingOrderIsKeptWhenTheLayoutGivesNone() {
-        let accessibility = LinuxAccessibility(source: Source())
+        let accessibility = StandInAccessibility()
         let upwards = (0..<65).map { Node("\($0)", screenFrame: CGRect(x: 0, y: CGFloat($0) * 30, width: 100, height: 20)) }
         XCTAssertEqual(labels(accessibility.readingOrder(Array(upwards.prefix(64)), header: nil)), (0..<64).reversed().map(String.init))
         XCTAssertEqual(labels(accessibility.readingOrder(upwards, header: nil)), (0..<65).map(String.init))
@@ -162,12 +63,12 @@ final class LinuxAccessibilityTests: XCTestCase {
             Node("largest", screenFrame: CGRect(x: 10, y: -2, width: 40, height: 44)),
         ]
         let header = (items: [Node("menu", screenFrame: CGRect(x: 280, y: 10, width: 40, height: 20))] as [Any], frame: CGRect(x: 0, y: 0, width: 320, height: 40))
-        let order = LinuxAccessibility(source: Source()).readingOrder(children, header: header)
+        let order = StandInAccessibility().readingOrder(children, header: header)
         XCTAssertEqual(labels(order), ["largest", "top edge", "menu", "tall", "below", "flat"])
     }
 
     func testFramesThatAreNotFiniteCountAsEmpty() {
-        let accessibility = LinuxAccessibility(source: Source())
+        let accessibility = StandInAccessibility()
         let low = Node("low", screenFrame: CGRect(x: 0, y: 0, width: 40, height: 20))
         let high = Node("high", screenFrame: CGRect(x: 300, y: 40, width: 40, height: 20))
         let higher = Node("higher", screenFrame: CGRect(x: 10, y: 40, width: 40, height: 20))
@@ -189,7 +90,7 @@ final class LinuxAccessibilityTests: XCTestCase {
             send, Node("Back", .button), Node(nil, .button, isElement: false), Node(nil, isElement: false) { [Node(nil, .checkBox)] },
             Node(nil, .staticText, value: "12:30"), Node(nil, .staticText, value: " "), "text",
         ] }
-        let accessibility = LinuxAccessibility(source: Source())
+        let accessibility = StandInAccessibility()
         XCTAssertEqual(accessibility.audit(window), [
             "unlabeledControl: Node(Chats) > Node",
             "unlabeledImage: Node(Chats) > Node > Node",
@@ -199,11 +100,11 @@ final class LinuxAccessibilityTests: XCTestCase {
         for role in [.button, .checkBox, .incrementor, .link, .radioButton, .slider] as [PlatformAccessibilityRole] {
             XCTAssertEqual(accessibility.audit(Node(nil, role)), ["unlabeledControl: Node"])
         }
-        XCTAssertEqual(accessibility.audit(Node(nil, .busyIndicator)) + accessibility.audit(Node(nil)) + accessibility.audit(Source()), [])
+        XCTAssertEqual(accessibility.audit(Node(nil, .busyIndicator)) + accessibility.audit(Node(nil)) + accessibility.audit(accessibility), [])
     }
 
     func testAuditReachesNodesMadeOnDemandAndStopsInAnEndlessTree() {
-        let accessibility = LinuxAccessibility(source: Source())
+        let accessibility = StandInAccessibility()
         XCTAssertEqual(accessibility.audit(Node("list") { (0..<5).map { _ in Node("row") { [Node(nil, .button)] } } }).count, 5)
         func endless() -> Node { Node(nil, .button) { [endless()] } }
         XCTAssertEqual(accessibility.audit(endless()).count, 64)

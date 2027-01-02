@@ -7,6 +7,7 @@ meta confirmLayout = "fullHeader"
 requires account
 
 import account
+import app
 import exceptions from "./notification.exceptions.loom"
 import tones from "./notification.tones.loom"
 import dates from "telegram:dates"
@@ -15,6 +16,7 @@ import ui
 import "./settings.peer-title.shared.loom"
 
 state stories = false
+state appLocale = nil from app.locale()
 state category = "privateChats"
 state focus = ""
 state settings = ["ready": false, "loaded": false, "enabled": true, "storyMute": "default", "displayPreviews": true, "hideSender": "default", "exceptions": [], "automatic": []] from notifications.category(category)
@@ -38,7 +40,7 @@ func categoryTitle(category) = ["privateChats": "NotificationSettings.PrivateCha
 
 func notifying() = stories ? settings.storyMute != "muted" : settings.enabled
 func unmatched(peers, ids) = filter(peers, p => !contains(ids, p.id))
-func explicitExceptions() = exceptions.orderedExceptions(settings.exceptions, settings.category ?? (stories ? "stories" : "privateChats"))
+func explicitExceptions() = exceptions.orderedExceptions(settings.exceptions, settings.category ?? (stories ? "stories" : "privateChats"), appLocale.language)
 func exceptionIds() = map(explicitExceptions(), "id")
 func unavailable() = exceptionIds() + (me == nil ? [] : [me.id])
 func suggestedPeers() = slice(settings.automatic ?? [], 0, 5)
@@ -89,6 +91,7 @@ func exceptionMenu(e) = (stories ? storyItems(e) : messageItems(e)) + [["title":
 on change(name) {
     if name == "settings" {
         if settings.category != nil { barTitle = categoryTitle(settings.category) }
+        if (settings.tone ?? "none") != "none" { previousTone = settings.tone }
         lastExpiry = 0
         emit("scheduleExpiry")
     }

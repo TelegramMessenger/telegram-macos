@@ -19,6 +19,7 @@ mod jpeg_writer;
 mod markdown_article;
 mod media_checks;
 mod media_mix;
+mod model_rules;
 mod models;
 mod morph_plan;
 mod movie;
@@ -28,6 +29,7 @@ mod picture_color;
 mod plain_pictures;
 mod qr;
 mod code_highlight;
+mod helper_rules;
 mod sound;
 mod portable_sound_queue;
 mod voice_pcm;
@@ -157,16 +159,14 @@ loom_bridge::border! {
     answer telegram_qr_codes = qr::codes;
     answer telegram_code_highlight_open = code_highlight::open;
     answer telegram_code_highlight_tokenize = code_highlight::tokenize;
-    answer telegram_code_highlight_languages = code_highlight::languages;
+    answer telegram_helper_rules = helper_rules::rules;
     answer telegram_images_file_header = images::file_header;
     answer telegram_images_icns_elements = images::icns_elements;
-    answer telegram_images_pdf_stream_scan = images::pdf_stream_scan;
     answer telegram_images_heif_parse = images::heif_parse;
     answer telegram_inflate = inflate::decompress;
     answer telegram_models_read = models::read_sync;
     answer telegram_models_start = models::start;
     answer telegram_models_step = models::step;
-    answer telegram_model_picture = models::picture;
     answer telegram_model_shown = models::shown;
     answer telegram_model_wireframe = models::wireframe;
     answer telegram_svg_prepare = svg::prepare_svg;
@@ -201,13 +201,6 @@ loom_bridge::border! {
     answer telegram_html_preview_plain_text = html_preview::plain_text;
 
     answer telegram_pixel_open = pixel::open;
-    answer telegram_open_type_names = open_type::names;
-    answer telegram_open_type_font_create = open_type::font_create;
-    answer telegram_open_type_font_names = open_type::font_names;
-    answer telegram_open_type_font_coverage = open_type::font_coverage;
-    answer telegram_open_type_formula_create = open_type::formula_create;
-    answer telegram_open_type_formula_name = open_type::formula_name;
-    answer telegram_open_type_formula_outline = open_type::formula_outline;
     answer telegram_open_type_outlines_create = open_type::outlines_create;
     answer telegram_open_type_outlines_outline = open_type::outlines_outline;
 
@@ -253,7 +246,6 @@ loom_bridge::border! {
 
 loom_bridge::border! {
     fill telegram_code_highlight_request = code_highlight::request;
-    fill telegram_code_highlight_validate = code_highlight::validate;
     fill telegram_code_highlight_language = code_highlight::language;
     fill telegram_document_text_inline_check = document_text::inline_check;
     fill telegram_sound_check = sound_files::check;
@@ -290,12 +282,6 @@ loom_bridge::border! {
 
     fill telegram_pixel_rows = pixel::rows;
     fill telegram_pixel_mirror = pixel::mirror;
-    fill telegram_open_type_font_shape = open_type::font_shape;
-    fill telegram_open_type_formula_glyph_named = open_type::formula_glyph_named;
-    fill telegram_open_type_formula_glyph_index = open_type::formula_glyph_index;
-    fill telegram_open_type_formula_glyph_char = open_type::formula_glyph_char;
-    fill telegram_open_type_formula_advance = open_type::formula_advance;
-    fill telegram_open_type_formula_metrics = open_type::formula_metrics;
     fill telegram_open_type_outlines_header = open_type::outlines_header;
     fill telegram_open_type_outlines_glyph = open_type::outlines_glyph;
     fill telegram_open_type_outlines_advance = open_type::outlines_advance;
@@ -327,7 +313,6 @@ loom_bridge::border! {
     fill telegram_compact_stream_prefix = compact_stream::map;
     fill telegram_storage_rows_order = storage_order::map;
     fill telegram_text_emoji_ranges = text_runs::emoji_ranges;
-    fill telegram_widget_menu_ascii_titles = telegram_widget_render_wire::ascii_menu_title_wire;
     fill telegram_caption_offsets = caption_offsets::map;
     fill telegram_caption_wire_encode_samples = caption_wire::encode_samples;
     fill telegram_caption_wire_decode_samples = caption_wire::decode_samples;
@@ -389,5 +374,6 @@ mod isolated_session;
 mod broadcast_timeline;
 mod chunk_playback;
 mod drop_target;
+mod map_camera;
 mod link_parts;
 mod instant_page_source;

@@ -19,11 +19,6 @@ public final class ImageDecodeServiceAdmission {
         }
     }
 
-    private struct Usage {
-        var count = 0
-        var bytes = 0
-    }
-
     private struct Waiter {
         let owner: AnyHashable
         var bytes: Int
@@ -34,9 +29,10 @@ public final class ImageDecodeServiceAdmission {
     private let maximumCount: Int
     private let maximumBytes: Int
     private let clock: () -> TimeInterval
-    private var usage: [AnyHashable: Usage] = [:]
+    private var counts: [AnyHashable: Int] = [:]
     private var waiters: [Waiter] = []
-    private var total = Usage()
+    private var totalCount = 0
+    private var totalBytes = 0
 
     public init(maximumCount: Int = ImageDecodeLimits.maximumPending, maximumBytes: Int = ImageDecodeLimits.maximumPendingBytes, clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.maximumCount = maximumCount
@@ -56,12 +52,10 @@ public final class ImageDecodeServiceAdmission {
         defer { lock.unlock() }
         let now = clock()
         waiters.removeAll { now - $0.seen > 5 }
-        let owners = Set(usage.keys).union(waiters.map { $0.owner }).union([owner]).count
+        let owners = Set(counts.keys).union(waiters.map { $0.owner }).union([owner]).count
         let countShare = max(1, maximumCount / owners)
-        let current = usage[owner] ?? Usage()
-        var admitted = total.count < maximumCount && total.bytes <= maximumBytes - bytes
-        admitted = admitted && current.count < countShare
-        guard admitted else {
+        let count = counts[owner] ?? 0
+        guard totalCount < maximumCount, totalBytes <= maximumBytes - bytes, count < countShare else {
             if let index = waiters.firstIndex(where: { $0.owner == owner }) {
                 waiters[index].bytes = max(waiters[index].bytes, bytes)
                 waiters[index].seen = now
@@ -71,20 +65,18 @@ public final class ImageDecodeServiceAdmission {
             return nil
         }
         waiters.removeAll { $0.owner == owner && bytes >= $0.bytes }
-        usage[owner] = Usage(count: current.count + 1, bytes: current.bytes + bytes)
-        total.count += 1
-        total.bytes += bytes
+        counts[owner] = count + 1
+        totalCount += 1
+        totalBytes += bytes
         return Ticket { [weak self] in self?.release(owner: owner, bytes: bytes) }
     }
 
     private func release(owner: AnyHashable, bytes: Int) {
         lock.lock()
-        if var current = usage[owner] {
-            current.count -= 1
-            current.bytes -= bytes
-            usage[owner] = current.count == 0 ? nil : current
-            total.count -= 1
-            total.bytes -= bytes
+        if let count = counts[owner] {
+            counts[owner] = count == 1 ? nil : count - 1
+            totalCount -= 1
+            totalBytes -= bytes
         }
         lock.unlock()
     }

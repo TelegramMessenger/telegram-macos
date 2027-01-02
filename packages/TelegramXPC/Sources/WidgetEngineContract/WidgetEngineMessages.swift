@@ -2,12 +2,6 @@ import Foundation
 import LoomWireBytes
 
 public enum WidgetEngineXPCInterface {
-    package static let maxParams = 4096
-
-    package static func admits(params: [String: String]) -> Bool {
-        return params.count <= maxParams && params.allSatisfy { $0.key.utf8.count <= WidgetEngineLimits.field && $0.value.utf8.count <= WidgetEngineLimits.message }
-    }
-
     public static func encode(doubles: [Double]) -> Data {
         var bytes = Data(capacity: doubles.count * 8)
         for value in doubles { LoomWireBytes.append(value.bitPattern, to: &bytes) }
@@ -35,9 +29,9 @@ public enum WidgetEngineXPCInterface {
     }
 }
 
-package enum WidgetEngineMessage<Config> {
+package enum WidgetEngineMessage {
     case prewarm
-    case start(html: String, config: Config)
+    case start(html: String, config: WidgetEngineConfiguration)
     case event(String)
     case activationEvent(String, gesture: Int)
     case frame(Double)
@@ -51,34 +45,9 @@ package enum WidgetEngineMessage<Config> {
     case stop(String)
     case answer(request: Int, answered: Bool, result: String?, failure: String?)
     case collectGarbage
-
-    package var isAdmitted: Bool {
-        typealias Limits = WidgetEngineLimits
-        switch self {
-        case .prewarm, .visible, .press, .collectGarbage: return true
-        case let .start(html, _): return html.utf8.count <= Limits.page
-        case let .event(json), let .activationEvent(json, _), let .resize(json): return json.utf8.count <= Limits.message
-        case let .frame(time): return time.isFinite
-        case let .viewport(width, height, dpr):
-            return width.isFinite && height.isFinite && dpr.isFinite && width > 0 && width <= 4096 && height > 0 && height <= 16384 && dpr >= 1 && dpr <= 4
-        case let .theme(theme, params): return theme.utf8.count <= Limits.name && WidgetEngineXPCInterface.admits(params: params)
-        case let .contentSafeArea(values): return values.count == 6 && values.allSatisfy { $0.isFinite }
-        case let .data(chat, shared): return (chat?.utf8.count ?? 0) <= Limits.message && (shared?.utf8.count ?? 0) <= Limits.message
-        case let .stop(reason): return reason.utf8.count <= Limits.field
-        case let .answer(_, answered, result, failure):
-            return (answered ? failure == nil : result == nil) && (result?.utf8.count ?? 0) <= Limits.message && (failure?.utf8.count ?? 0) <= Limits.name
-        }
-    }
 }
 
 package enum WidgetEngineCall {
     case morph(String)
     case evaluate(String)
-
-    package var isAdmitted: Bool {
-        switch self {
-        case let .morph(html): return html.utf8.count <= WidgetEngineLimits.page
-        case let .evaluate(code): return code.utf8.count <= WidgetEngineLimits.message
-        }
-    }
 }

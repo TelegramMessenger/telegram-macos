@@ -62,7 +62,7 @@ final class DraftTests: XCTestCase {
         XCTAssertTrue(wait { start.app?.context != nil })
         let context = try XCTUnwrap(start.app?.context)
         XCTAssertTrue(start.open("chat.screen", state: ["peerId": .int(Int(friend.toInt64()))]))
-        XCTAssertTrue(wait { ChatController<StartContext>.binding(start.app?.main?.pages.controller)?.isLoaded() == true })
+        XCTAssertTrue(wait { ChatController<StartContext>.binding(start.app?.main?.pages.controller)?.isLoaded() == true && context.recentlyPeerUsed == [friend] }, "an open chat is the latest of the recent ones")
         let interaction = try XCTUnwrap(ChatController<StartContext>.binding(start.app?.main?.pages.controller)).chatInteraction
         func change(_ change: (ChatInterfaceState) -> ChatInterfaceState) { interaction.update { $0.updatedInterfaceState(change) } }
         func type(_ text: String) { change { $0.withUpdatedInputState(.init(inputText: text)) } }

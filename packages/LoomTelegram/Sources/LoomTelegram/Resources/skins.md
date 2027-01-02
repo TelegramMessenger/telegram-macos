@@ -181,6 +181,8 @@ The integer keys in `style.tokens` follow these ranges.
 | modalCornerRadius | 0–24 | Corner radius of modals such as confirmations, pickers, boxes and settings or profile opened as a modal |
 | modalHeaderHeight | 40–72 | Height of the title bar of a modal whose header the modal chrome draws, 56 by default; density doesn't scale it. `modal.chrome` publishes it as `meta headerHeight`, and the modal host lays the content out under it |
 | modalFooterHeight | 44–72 | Height of the button bar of a modal, 60 by default; density doesn't scale it. `modal.chrome` publishes it as `meta footerHeight`; a screen's own `meta buttonHeight` still wins |
+| viewerArrowReach | 60–120 | How near to the left or right edge of the media viewer the pointer wakes its arrow. Defaults to 80 points. |
+| viewerThumbWidth, viewerThumbGap, viewerThumbRoom | 24–80, 0–12, 0–24 | In the album strip of the media viewer: the width of a picture other than the current one, the gap between two such pictures and the gap on either side of the current one. Default to 40, 4 and 4 points. |
 | viewerDirect | 0–1 | Present the full-screen viewer directly without waiting for a thumbnail transition. Defaults to 0. |
 | viewerControlsHeight, viewerContentInset | 120–200, 54–200 | Media viewer control height and space below the media, defaulting to 150 and 95 points. |
 | viewerBackdropWhite, viewerBackdropAlpha | 0–255, 128–255 | Grayscale backdrop and opacity. The default is black at 90% opacity. |
@@ -339,6 +341,7 @@ These keys sit next to `tokens` in `style`. Each one is optional. Leave a key ou
 | `menu.padding` | 0–16 | Space above the first and below the last item, 5 by default |
 | `menu.itemHeight` | 22–44 | Height of a plain menu item, 26 by default |
 | `menu.day`, `menu.night` | `background`, `separator`, `text`, `icon` | Menu fill, separator, item title and item glyph colours as `#RRGGBB` or `#RRGGBBAA`; titles and glyphs are the text colour at 85 percent by default |
+| `menu.stage` | The same keys and `hover` | Colours of a menu over the media viewer or a story, by day and by night; the night colours without it. `hover` takes the place of the theme colour `menuHover` there |
 | `scrollbar.width` | 2–12 | Width of the scroll indicator in Loom screens, 3 by default |
 | `scrollbar.radius` | 0–6 | Corner radius of the indicator, half the width by default |
 | `scrollbar.inset` | 0–8 | Gap between the indicator and the edge, 2 by default |

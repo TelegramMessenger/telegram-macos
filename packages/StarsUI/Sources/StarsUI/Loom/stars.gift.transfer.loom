@@ -101,6 +101,7 @@ on recipientUnavailable() {
 }
 on reappear() { confirming = false }
 on transferAccepted() { ui.done() }
+on transferPending() { ui.toast(l10n("Monetization.Transaction.Pending")); ui.done() }
 
 on closeButton() { ui.done() }
 on willDisappear() { ui.publish("leave") }

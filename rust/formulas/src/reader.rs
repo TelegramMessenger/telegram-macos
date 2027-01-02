@@ -4,6 +4,7 @@ use std::num::NonZeroU32;
 use crate::clusters::sorts_within;
 use crate::commands::{self, Command};
 use crate::formula::*;
+use crate::macros;
 use telegram_characters::{cluster_end, joins_the_next};
 
 pub const MAXIMUM_DEPTH: u32 = 64;
@@ -72,6 +73,8 @@ fn read_checking_lines(latex: &str) -> Fallible<(Formula, bool)> {
         return Err(error(ErrorCode::TooLong, "The formula is too long."));
     }
     let (source, is_inline) = without_delimiters(latex);
+    let expanded = macros::expand(source).map_err(|(code, message)| error(code, message))?;
+    let source = expanded.as_ref();
     let mut reader = Reader::new(source);
     let mut list = reader.read_list(Until::End)?;
     if reader.at < source.len() {
@@ -301,6 +304,19 @@ impl<'a> Reader<'a> {
             }
         }
         self.expects(b'}', "Missing }")
+    }
+
+    /// Skips the optional `[t]`, `[b]` or `[c]` that sets how an array sits on the line.
+    fn skip_vertical_position(&mut self) {
+        self.skip_whitespace();
+        let Some(rest) = self.source[self.at..].strip_prefix('[') else { return };
+        let rest = rest.trim_start_matches(' ');
+        if !rest.starts_with(['t', 'b', 'c']) {
+            return;
+        }
+        if let Some(rest) = rest[1..].trim_start_matches(' ').strip_prefix(']') {
+            self.at = self.source.len() - rest.len();
+        }
     }
 
     fn read_column_letter(&mut self) -> Option<Alignment> {
@@ -636,10 +652,16 @@ impl<'a> Reader<'a> {
                             let text = self.added_sign(sign);
                             self.append_text(&mut list, kind, text);
                         }
-                        Command::Font { .. } | Command::Emphasis | Command::Colored | Command::Tag => {
+                        Command::Font { .. } | Command::Emphasis | Command::Colored | Command::Tag | Command::Described => {
                             if command == Command::Colored {
                                 self.read_color()?;
                             }
+                            let command = if command == Command::Described {
+                                self.read_label()?;
+                                Command::Font { style: self.font, keeps_spaces: self.keeps_spaces }
+                            } else {
+                                command
+                            };
                             let group =
                                 if command == Command::Tag { self.read_tag()? } else { self.read_styled(command)? };
                             self.link(&mut list, group);
@@ -1224,17 +1246,31 @@ impl<'a> Reader<'a> {
             };
             return self.read_table(Some(name), alignment, None, false);
         }
+        self.skip_vertical_position();
         self.expects(b'{', "Missing {")?;
         let start = self.at;
         while self.at < self.source.len() && !self.next_is(b'}') {
             self.take();
         }
-        let columns = Span { start: start as u32, end: self.at as u32 };
-        let letters = &self.source[start..self.at];
-        if !self.takes(b'}') || !letters.bytes().all(|letter| b"lcr| ".contains(&letter)) {
-            let message = format!("Unsupported columns of an array: {letters}");
-            return Err(error(ErrorCode::InvalidEnvironment, message));
-        }
+        let simple = &self.source[start..self.at];
+        let is_simple = simple.bytes().all(|letter| b"lcr| ".contains(&letter));
+        let listed = braced(&self.source[start - 1..])
+            .filter(|&(list, after)| list.is_ascii() && after.bytes().next().is_none_or(|byte| byte < 0x80))
+            .and_then(|(list, _)| Some((column_letters(list, 0)?, list.len())));
+        let columns = match listed {
+            Some((letters, length)) if !is_simple => {
+                self.at = start + length + 1;
+                self.added_text(&letters)
+            }
+            _ => {
+                let columns = Span { start: start as u32, end: self.at as u32 };
+                if !self.takes(b'}') || !is_simple {
+                    let message = format!("Unsupported columns of an array: {simple}");
+                    return Err(error(ErrorCode::InvalidEnvironment, message));
+                }
+                columns
+            }
+        };
         let table = self.read_table(Some(name), None, None, false)?;
         if let Content::Table(id) = table.content {
             self.formula.tables[id.0 as usize].alignments = Columns::Letters(columns);
@@ -1453,7 +1489,8 @@ impl<'a> Reader<'a> {
                 limited(name != "split" || table.columns <= 2, "have at most 2 columns")?;
                 Table { row_spacing: 1, alignments: Columns::Alternating, ..table }
             }
-            "displaylines" | "gather" | "gather*" | "gathered" | "equation" | "equation*" | "multline" | "multline*" => {
+            "displaylines" | "gather" | "gather*" | "gathered" | "equation" | "equation*" | "multline" | "multline*" | "multlined"
+            | "displaymath" | "math" | "subequations" => {
                 limited(table.columns == 1, "only have 1 column")?;
                 let cell_style = (name == "gathered").then_some(LineStyle::Display);
                 Table { row_spacing: 1, cell_style, ..table }
@@ -1571,4 +1608,57 @@ fn accented_letter(cluster: &str) -> Option<(char, Option<Mark>)> {
     };
     let (_, _, letters) = MARKED.iter().find(|row| row.0 == mark)?;
     letters.contains(first).then_some((first, Some(mark)))
+}
+
+const MAX_COLUMN_LETTERS: usize = 256;
+const MAX_COLUMN_DEPTH: usize = 8;
+
+fn column_letters(spec: &str, depth: usize) -> Option<String> {
+    if depth > MAX_COLUMN_DEPTH {
+        return None;
+    }
+    let mut letters = String::new();
+    let mut rest = spec;
+    while let Some(first) = rest.chars().next() {
+        rest = &rest[first.len_utf8()..];
+        match first {
+            'l' | 'c' | 'r' | '|' | ' ' => letters.push(first),
+            ':' => letters.push('|'),
+            '@' | '!' | '>' | '<' => rest = braced(rest)?.1,
+            '*' => {
+                let (count, after) = braced(rest)?;
+                let (group, after) = braced(after)?;
+                let count: usize = count.trim().parse().ok().filter(|&count| count <= 64)?;
+                let group = column_letters(group, depth + 1)?;
+                if letters.len().checked_add(group.len().checked_mul(count)?)? > MAX_COLUMN_LETTERS {
+                    return None;
+                }
+                letters.push_str(&group.repeat(count));
+                rest = after;
+            }
+            _ => return None,
+        }
+        if letters.len() > MAX_COLUMN_LETTERS {
+            return None;
+        }
+    }
+    Some(letters)
+}
+
+fn braced(text: &str) -> Option<(&str, &str)> {
+    let text = text.trim_start().strip_prefix('{')?;
+    let mut depth = 0;
+    let mut characters = text.char_indices();
+    while let Some((at, character)) = characters.next() {
+        match character {
+            '\\' => {
+                characters.next();
+            }
+            '{' => depth += 1,
+            '}' if depth == 0 => return Some((&text[..at], &text[at + 1..])),
+            '}' => depth -= 1,
+            _ => {}
+        }
+    }
+    None
 }

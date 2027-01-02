@@ -185,7 +185,7 @@ final class LinkParsingTests: XCTestCase {
                 XCTFail("Expected a free message link: \(value)")
                 continue
             }
-            XCTAssertEqual(link, normalizeURLScheme(value as NSString) as String)
+            XCTAssertEqual(link, value.replacingOccurrences(of: "TG:", with: "tg:"))
             XCTAssertEqual(target, expectedTarget, value)
             XCTAssertEqual(token, expectedToken, value)
         }
@@ -1237,7 +1237,7 @@ final class LinkParsingTests: XCTestCase {
         XCTAssertEqual(flags, ["flag"])
         XCTAssertEqual(urlVars(with: "text=a%2520b").0["text"], "a%20b")
         XCTAssertEqual(escape(with: "a%20b", addPercent: false), "a b")
-        XCTAssertEqual(normalizeURLScheme("TG://resolve?domain=Alice"), "tg://resolve?domain=Alice")
+        guard case .followResolvedName("tg://resolve?domain=Alice", "Alice", nil, false, nil) = parse("TG://resolve?domain=Alice") else { return XCTFail("The scheme keeps its case") }
         for address in ["example.com", "httpbin.org/get", "http-server.dev", "HTTPbin.org/get"] {
             XCTAssertEqual(explicitUrl(address), "https://\(address)")
         }

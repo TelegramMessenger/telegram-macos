@@ -7,6 +7,7 @@ import account
 import business
 import navigate
 import ui
+import "telegram:refusals"
 import entities from "telegram:entities"
 import counts from "telegram:counts"
 import "./business.shared.loom"
@@ -49,11 +50,16 @@ on open(id) {
         if links.ready && !creating {
             if count(links.items) < links.limit {
                 creating = true
+                let limit = after(saveReplyTimeout / 1000) {
+                    if creating { ui.info(refusal("timeout")) }
+                }
                 try {
                     let link = await business.createLink()
+                    limit.cancel()
                     creating = false
                     if link != nil { navigate.businessLink(link) }
                 } catch e {
+                    limit.cancel()
                     creating = false
                     if e == "limit" { ui.toast(l10n("Premium.Limit.Reached")) } else if e != "cancelled" { ui.info(l10n("UnknownError")) }
                 }

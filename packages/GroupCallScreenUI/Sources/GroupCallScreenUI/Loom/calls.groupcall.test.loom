@@ -3893,3 +3893,17 @@ test "a yes to replace a presenter opens the screen picker while the presenter s
     advance(100)
     expectCall("ui.publish", args: [["shareScreencast", false]], count: 1)
 }
+
+test "Unpin Video on Ada cannot unpin a new presenter" {
+    fixture("live-facts")
+    set(call: mergeRecord(state("call"), ["participants": [["peerId": "101", "compactTitle": "Ada", "audioSource": 1, "joined": 10, "camera": "c101"], ["peerId": "102", "compactTitle": "Ben", "audioSource": 2, "joined": 10]], "activeVideos": [["endpoint": "c101", "mode": "main", "order": 1]]]))
+    handle("change", args: ["call"])
+    handle("pinVideo", args: ["c101"])
+    handle("peerMenu", args: ["101"])
+    expect(pin.permanent == "c101" && menuMember.peerId == "101")
+    set(call: mergeRecord(state("call"), ["participants": [call.participants[0], [...call.participants[1], "screen": "s102"]], "activeVideos": call.activeVideos + [["endpoint": "s102", "mode": "main", "order": 2]]]))
+    handle("change", args: ["call"])
+    expect(pin.permanent == "s102")
+    handle("peerMenuPicked", args: ["unpinVideo", "101"])
+    expect(pin.permanent == "s102")
+}

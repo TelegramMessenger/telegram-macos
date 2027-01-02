@@ -70,6 +70,7 @@ telegram-pixel-buffer = { path = "../pixel-buffer" }
 telegram-particles = { path = "../particles" }
 telegram-drawn-effects = { path = "../drawn-effects" }
 open-type = { path = "../open-type" }
+path-raster = { path = "../path-raster" }
 
 telegram-rich-text-copy = { path = "../rich-text-copy" }
 telegram-tiff-pictures = { path = "../tiff-pictures" }
@@ -114,6 +115,7 @@ telegram-text-reveal = { path = "../text-reveal" }
 telegram-reveal-plan = { path = "../reveal-plan" }
 telegram-chart-columns = { path = "../chart-columns" }
 telegram-gift-background = { path = "../gift-background" }
+telegram-characters = { path = "../characters" }
 telegram-formulas = { path = "../formulas" }
 telegram-formula-raster = { path = "../formula-raster" }
 telegram-design-review = { path = "../design-review" }
@@ -142,6 +144,7 @@ telegram-poll-rules = { path = "../poll-rules" }
 telegram-proxy-rules = { path = "../proxy-rules" }
 telegram-localized-format = { path = "../localized-format" }
 telegram-drop-target = { path = "../drop-target" }
+telegram-map-camera = { path = "../map-camera" }
 telegram-language-model = { path = "../language-model" }
 telegram-update-feed = { path = "../update-feed" }
 telegram-news-reader-plan = { path = "../news-reader-plan" }
@@ -154,6 +157,8 @@ telegram-studio-lookup = { path = "../studio-lookup" }
 telegram-compact-rows = { path = "../compact-rows" }
 telegram-storage-usage = { path = "../storage-usage" }
 telegram-widget-render-wire = { path = "../widget-render-wire" }
+telegram-widget-engine-messages = { path = "../widget-engine-messages" }
+telegram-widget-wire = { path = "../widget-wire" }
 
 telegram-caption-offsets = { path = "../caption-offsets" }
 telegram-caption-wire = { path = "../caption-wire" }

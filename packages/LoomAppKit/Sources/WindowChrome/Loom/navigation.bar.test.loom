@@ -1,3 +1,27 @@
+test "a floating title has an opaque backing when transparency is reduced" {
+    scenario("reduced")
+    expect(element("navigation.backing").exists)
+    expect(element("navigation.backing").frame.width == 420 && element("navigation.backing").frame.height == 64)
+    set(surface: false)
+    expect(!element("navigation.backing").exists)
+    set(surface: true)
+    expect(element("navigation.backing").exists)
+}
+
+test "a narrow right-to-left bar covers the rows only while it floats" {
+    scenario("reducedRTL")
+    expect(element("navigation.backing").frame.width == 320)
+    set(blur: false)
+    expect(!element("navigation.backing").exists)
+    set(blur: true, h: 56)
+    expect(element("navigation.backing").frame.height == 56)
+}
+
+test "normal transparency keeps the navigation fade" {
+    set(blur: true, blurEnabled: true)
+    expect(element("navigation.edge").exists && !element("navigation.backing").exists)
+}
+
 test "Desktop profile header omits the Edit text button while builtin keeps it for editable profiles" {
     set(w: 400, h: 62, barW: 400, barH: 62, surface: false, bar: [
         "profileRoot": true, "back": ["kind": "close", "label": "Close"], "title": "dashboard", "status": "bot",

@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 LOOM = Path(__file__).resolve().parents[1] / "loom"
-TOOLS = ("bash", "sh", "git", "sed", "dirname", "mkdir", "cat", "sort", "cut", "mktemp", "rm", "mv", "cp", "python3")
+TOOLS = ("bash", "sh", "git", "sed", "dirname", "mkdir", "cat", "sort", "cut", "mktemp", "rm", "mv", "cp", "touch", "python3")
 
 
 def write_script(path, body):
@@ -332,8 +332,9 @@ mkdir -p "$2" && echo '{}' > "$2/profile.json"
             bridge.write_text("bridge")
             archive.write_text("archive")
             report = root / "inputs"
+            started = root / "packages/LoomTelegram/.build/devtools/loomc-telegram.stamp.key"
             with (root / "rust/app/build.sh").open("a") as build:
-                build.write(f'if [ -f "{report}" ]; then cp "{report}" "{deps}"; fi\n')
+                build.write(f'if [ -f "{report}" ]; then touch -c -t 200001010000 "{started}"; cp "{report}" "{deps}"; fi\n')
 
             def rule(*inputs):
                 return str(archive) + ": " + " ".join(str(p).replace(" ", "\\ ") for p in inputs) + "\n"
@@ -411,6 +412,12 @@ mkdir -p "$2" && echo '{}' > "$2/profile.json"
                     cached(0)
                     test.write_text("third")
                     cached(3)
+            test.write_text("second")
+            deps.write_text(complete)
+            self.assertEqual(self.run_wrapper(root, path, LOOM_FORCE_BUILD="1").returncode, 0)
+            cached(0)
+            test.write_text("third")
+            cached(3)
 
     def test_cache_follows_the_native_mac_color_target(self):
         for system, library, environment, native in (

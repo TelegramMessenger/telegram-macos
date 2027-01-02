@@ -112,13 +112,16 @@ on primary() {
     if submitted { return }
     if utf16(trim(label)) > 64 || (trim(label) == "" && contains(["url", "copyText", "userProfile"], actionKind)) {
         ui.shake("label")
+        ui.focus("label")
     } else if hasActionText() && utf16(actionText) > actionLimit() {
         ui.shake("url")
+        ui.focus("url")
     } else if actionKind == "url" {
         let raw = trim(actionText)
         let valid = app.urlDetect(raw) ?? app.urlDetect(app.urlNormalize(raw))
         if valid == nil {
             ui.shake("url")
+            ui.focus("url")
         } else {
             submitted = true
             ui.done(["label": trim(label), "actionKind": "url", "actionText": valid, "profileId": "", "style": style])
@@ -126,6 +129,7 @@ on primary() {
     } else if actionKind == "copyText" {
         if actionText == "" {
             ui.shake("url")
+            ui.focus("url")
         } else {
             submitted = true
             ui.done(["label": trim(label), "actionKind": "copyText", "actionText": actionText, "profileId": "", "style": style])

@@ -1110,3 +1110,19 @@ test "scrolling past the collectible header stops its preview until it returns" 
     set(data: [...data, "header": ["assets": ["models": ["sticker:1"], "patterns": ["11"], "colors": [["center": 1, "edge": 2, "pattern": 3]]]]])
     expect(!rotatesPreview())
 }
+
+test "a resale already waiting for its answer says so and gives the window back" {
+    handle("resaleState", args: ["paying", nil])
+    handle("resaleState", args: ["idle", nil])
+    handle("resaleState", args: ["pending", nil])
+    expect(state("canClose") && !state("resalePending"))
+    expectCall("ui.toast", args: ["Pending"], count: 1)
+}
+
+test "an upgrade already waiting for its answer says so and gives the button back" {
+    scenario("upgrade-waiting")
+    expectCall("gifts.upgrade", args: [true], count: 1)
+    expect(state("button").loading == false && state("canClose") == true)
+    expectCall("ui.toast", args: ["Pending"], count: 1)
+    expectCall("ui.confetti", count: 0)
+}

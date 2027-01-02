@@ -4,14 +4,14 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll, Waker};
 
-use crate::pdf_scan::{Filter, PdfStreamScan, Structure, encoded_bytes};
+use crate::pdf_scan::{Filter, PdfStreamScan, encoded_after};
 
 pub const MAXIMUM_BYTES: i64 = 512 * 1024 * 1024;
 pub const MAXIMUM_OBJECTS: usize = 16384;
 pub const MAXIMUM_DEPTH: usize = 64;
 pub const LIST_PART: usize = 256;
 const FLATE_FACTOR: i64 = 1032;
-const PARSED_OBJECT_FACTOR: i64 = 256;
+pub const PARSED_OBJECT_FACTOR: i64 = 256;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
@@ -64,13 +64,26 @@ pub enum Ask {
     Ancestor(u64),
     Measure(u64),
     Image(u64),
+    Inflate(usize, usize),
 }
 
 #[derive(Debug)]
 pub enum Message {
     Page(Value),
     InlineImage(Value, i64),
+    Structures(Option<(PdfStreamScan, Vec<usize>)>),
     Reply(Vec<Entry>),
+}
+
+impl Message {
+    pub fn structures(data: &[u8]) -> Self {
+        Self::Structures(PdfStreamScan::parse(data).map(|scan| {
+            let mut terminator = 0;
+            let encoded = scan.structures.iter().map(|&structure| encoded_after(structure, data, &mut terminator));
+            let encoded = encoded.collect();
+            (scan, encoded)
+        }))
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -116,40 +129,6 @@ impl<'a> WorkingSet<'a> {
             return Err(Refusal::Limit);
         }
         Ok(measured)
-    }
-
-    pub fn reserve_structures(
-        &mut self,
-        scan: &PdfStreamScan,
-        data: &[u8],
-        mut inflate: impl FnMut(Structure, i64) -> Measured,
-    ) -> Result<(), Refusal> {
-        let mut end = 0;
-        for &structure in &scan.structures {
-            if structure.start < end {
-                return Err(Refusal::Limit);
-            }
-            match structure.filter {
-                Filter::None => continue,
-                Filter::Other => return Err(Refusal::Limit),
-                Filter::Flate => {
-                    let measured = self.measure(PARSED_OBJECT_FACTOR, |limit| inflate(structure, limit))?;
-                    let consumed = usize::try_from(measured.consumed).map_err(|_| Refusal::Limit)?;
-                    end = structure.start.checked_add(consumed).ok_or(Refusal::Limit)?;
-                    if scan.hides(structure.start..end) {
-                        return Err(Refusal::Limit);
-                    }
-                    let expanded = if measured.complete {
-                        measured.length
-                    } else {
-                        let encoded = encoded_bytes(structure, data) as i64;
-                        measured.length.max(encoded.saturating_mul(FLATE_FACTOR))
-                    };
-                    self.reserve(expanded.saturating_mul(PARSED_OBJECT_FACTOR).saturating_add(4096))?;
-                }
-            }
-        }
-        Ok(())
     }
 }
 
@@ -211,8 +190,14 @@ impl PdfBudget {
             streams: HashSet::new(),
             visited: 0,
             waiting: 0,
+            scan: PdfStreamScan::default(),
         };
         Self { host, state: State::Idle(budget) }
+    }
+
+    pub fn filter_names(&self) -> Option<&[usize]> {
+        let State::Idle(budget) = &self.state else { return None };
+        Some(budget.scan.filter_names())
     }
 
     pub fn step(&mut self, message: Message) -> Option<Vec<Ask>> {
@@ -222,6 +207,13 @@ impl PdfBudget {
             }
             (State::Idle(mut budget), Message::InlineImage(Value::Stream(stream), bytes)) => {
                 Box::pin(async move { budget.stream(stream, 0, false, Some(bytes)).await.map(|()| budget) })
+            }
+            (State::Idle(mut budget), Message::Structures(Some((scan, encoded)))) => {
+                Box::pin(async move { budget.structures(scan, encoded).await.map(|()| budget) })
+            }
+            (State::Idle(_), Message::Structures(None)) => {
+                self.host.tell(Ask::Refuse);
+                return Some(std::mem::take(&mut self.host.mail().asks));
             }
             (State::Running(work), Message::Reply(entries)) => {
                 self.host.mail().reply = Some(entries);
@@ -250,6 +242,7 @@ struct Budget {
     streams: HashSet<u64>,
     visited: usize,
     waiting: usize,
+    scan: PdfStreamScan,
 }
 
 impl Budget {
@@ -259,6 +252,33 @@ impl Budget {
 
     fn reserve(&self, bytes: i64) {
         self.host.tell(Ask::Reserve(bytes));
+    }
+
+    async fn structures(&mut self, scan: PdfStreamScan, encoded: Vec<usize>) -> Result<(), Refusal> {
+        self.scan = scan;
+        let mut end = 0;
+        for (&structure, encoded) in self.scan.structures.iter().zip(encoded) {
+            if structure.start < end {
+                return Err(Refusal::Limit);
+            }
+            match structure.filter {
+                Filter::None => continue,
+                Filter::Other => return Err(Refusal::Limit),
+                Filter::Flate => {}
+            }
+            let measured = self.host.values(Ask::Inflate(structure.start, structure.start + encoded)).await?;
+            let [Value::Integer(length), Value::Integer(consumed), Value::Boolean(complete)] = measured else {
+                return Err(Refusal::Limit);
+            };
+            let consumed = usize::try_from(consumed).map_err(|_| Refusal::Limit)?;
+            end = structure.start.checked_add(consumed).ok_or(Refusal::Limit)?;
+            if self.scan.hides(structure.start..end) {
+                return Err(Refusal::Limit);
+            }
+            let expanded = if complete { length } else { length.max((encoded as i64).saturating_mul(FLATE_FACTOR)) };
+            self.reserve(expanded.saturating_mul(PARSED_OBJECT_FACTOR).saturating_add(4096));
+        }
+        Ok(())
     }
 
     async fn page(&mut self, page: Object) -> Result<(), Refusal> {

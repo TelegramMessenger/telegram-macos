@@ -20,6 +20,7 @@ pub(super) struct Html {
     line_break: &'static str,
     held: bool,
     ends_text: bool,
+    block_has_text: bool,
     empty: bool,
     broken: bool,
 }
@@ -36,6 +37,7 @@ impl Html {
             line_break: "<br>",
             held: false,
             ends_text: false,
+            block_has_text: false,
             empty: true,
             broken: false,
         }
@@ -64,10 +66,11 @@ impl Html {
             self.broken = !self.held && !self.empty;
             self.held = false;
             self.ends_text = false;
+            self.block_has_text = false;
             self.empty = true;
             self.line_break = if marks[1].is_some() { "\n" } else { "<br>" };
         }
-        if self.held && self.ends_text && link.is_some() && self.open[1..].iter().all(Option::is_none) {
+        if self.held && self.block_has_text && link.is_some() && self.open[1..].iter().all(Option::is_none) {
             self.out.push_str(self.line_break);
             self.held = false;
         }
@@ -108,6 +111,7 @@ impl Html {
                 self.held = false;
             }
             self.empty = false;
+            self.block_has_text = true;
             match c {
                 '&' => self.out.push_str("&amp;"),
                 '<' => self.out.push_str("&lt;"),

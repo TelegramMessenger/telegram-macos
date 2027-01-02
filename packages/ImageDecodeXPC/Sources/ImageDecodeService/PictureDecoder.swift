@@ -24,10 +24,7 @@ enum PictureDecoder {
     }
 
     static func picture(_ pixels: [UInt8], width: Int, height: Int, maximumSide: Int) -> PlatformImage? {
-        shrunk(pixels, width: width, height: height, to: ImageDecodeLimits.scaledSize(width: width, height: height, maximum: maximumSide))
-    }
-
-    private static func shrunk(_ pixels: [UInt8], width: Int, height: Int, to size: (width: Int, height: Int)) -> PlatformImage? {
+        let size = ImageDecodeLimits.scaledSize(width: width, height: height, maximum: maximumSide)
         guard size != (width, height) else { return PlatformImage(width: width, height: height, pixels: PlatformPixels(premultipliedRGBA: Data(pixels))) }
         var output = [UInt8](repeating: 0, count: size.width * size.height * 4)
         guard loom_picture_shrink(pixels, pixels.count, UInt32(width), UInt32(height), &output, output.count, UInt32(size.width), UInt32(size.height)) else { return nil }

@@ -111,6 +111,10 @@ def hosted(d):
                 and abs(e.frame[1] - y) < 6 for e in p.children(sender)), "sender status emoji missing")
 
 
+def over_row(p, target):
+    return target and (target.data.get("hovered") or any(e.data.get("hovered") for e in p.children(target)))
+
+
 def context(d, text, action):
     p = d.page
     target = next(e for e in p.children(row(p, text)) if e.text == text)
@@ -173,7 +177,16 @@ def reply(d):
     if d.native:
         d.press(row(d.page, LAST), "double")
     else:
-        d.press(context(d, LAST, "Reply"))
+        item = context(d, LAST, "Reply")
+        d.press(item, "hover")
+
+        def ready(p):
+            target = p.find(item.id)
+            return (target and target.text == "Reply" and target.data.get("role") == "menuItem"
+                    and target.data.get("tappable") and over_row(p, target))
+
+        d.expect(ready, "pointer did not reach the Reply menu item")
+        d.press(item.id)
     d.expect(lambda p: p.find("accessory.panel") and LAST in p.find("accessory.panel").text,
              "reply accessory did not show the selected message")
     compose(d, "response")
@@ -365,7 +378,11 @@ def switch(d):
             if d.read(lambda p: not p.find("header-back")).find("header-back"):
                 d.press("header-back")
             d.expect(lambda p: not p.find("header-back") and p.find(name), "could not return from topics")
-            d.wait(.3)
+            if d.native:
+                d.wait(.3)
+            else:
+                d.press(name, "hover")
+                d.expect(lambda p: over_row(p, p.find(name)), f"pointer did not reach {title} after closing topics")
         d.press(name)
         d.expect(ready, f"did not switch to {title} with its latest message", 3)
         if step == 1:

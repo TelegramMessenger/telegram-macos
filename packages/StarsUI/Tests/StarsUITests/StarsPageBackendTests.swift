@@ -5,6 +5,8 @@ import InputDataUI
 import LoomCore
 import LoomTelegram
 import LoomTelegramAPI
+import SwiftSignalKit
+import TelegramContext
 import TelegramCore
 import TelegramEngineBackend
 import XCTest
@@ -45,7 +47,10 @@ final class StarsPageBackendTests: XCTestCase {
         XCTAssertTrue(subscription.perform(try XCTUnwrap(LoomActionRequest(.cancelStarsSubscription, ["sub-1", true])), call, backend))
         XCTAssertFalse(subscription.perform(try XCTUnwrap(LoomActionRequest(.dismissNotice, ["setupBirthday"])), call, backend))
         let fulfilled = expectation(description: "fulfil")
-        XCTAssertTrue(subscription.write(try XCTUnwrap(LoomWriteRequest(.fulfilStarsSubscription, ["sub-1"])), makeCall { _ in fulfilled.fulfill() }, backend))
+        var finish: ((Signal<Never, String>) -> Void)?
+        PendingPurchases.shared.run(.init(backend.engine.account, .slug("renew/sub-1")), receive: { (_: Signal<Never, String>?) in }) { finish = $0 }
+        XCTAssertTrue(subscription.write(try XCTUnwrap(LoomWriteRequest(.fulfilStarsSubscription, ["sub-1"])), makeCall { if case .failure = $0 { fulfilled.fulfill() } }, backend))
+        finish?(.fail("failed"))
         wait(for: [fulfilled], timeout: 5)
 
         let preview = GiftUpgradePreview(id: 42) { _ in false }
@@ -76,6 +81,11 @@ final class StarsPageBackendTests: XCTestCase {
         }, backend))
         wait(for: [failed], timeout: 5)
         XCTAssertEqual(offerError, "failed")
+        var finish: ((Signal<Never, String>) -> Void)?
+        PendingPurchases.shared.run(.init(backend.engine.account, .slug("offer/slug")), receive: { (_: Signal<Never, String>?) in }) { finish = $0 }
+        XCTAssertTrue(offer.write(valid, makeCall { if case let .failure(error) = $0 { offerError = error.value } }, backend))
+        XCTAssertEqual(offerError, "pending")
+        finish?(.complete())
         XCTAssertFalse(offer.write(try XCTUnwrap(LoomWriteRequest(.fulfilStarsSubscription, ["sub-1"])), makeCall(), backend))
     }
 

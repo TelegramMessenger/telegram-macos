@@ -213,6 +213,61 @@ fn arrow_and_math_names_of_the_glyph_list_are_read() {
 }
 
 #[test]
+fn box_and_sign_names_of_the_glyph_list_are_read() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/Arial/Encoding<</Differences[192/SF100000/SF110000/SF010000/SF440000/blacksquare/triagup/whitecircle/invbullet/blackstar/whitesmilingface/house/onecircle/aparen/Acircle]>>>>";
+    let mut simple = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| simple.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (192..=205).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|letter| &**letter).collect::<String>(), "\u{2500}\u{2502}\u{250c}\u{256c}\u{25a0}\u{25b2}\u{25cb}\u{25d8}\u{2605}\u{263a}\u{2302}\u{2460}\u{249c}\u{24b6}");
+}
+
+#[test]
+fn hebrew_letter_names_of_the_glyph_list_are_read() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/Arial/Encoding<</Differences[192/etnahtafoukhhebrew/merkhahebrew/hatafsegol30/hiriqquarterhebrew/qamats10/qubutshebrew/vavhebrew/finalpe/shinsindot/finalkafdageshhebrew/kafrafehebrew]>>>>";
+    let mut simple = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| simple.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (192..=202).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|letter| &**letter).collect::<String>(), "\u{591}\u{5a5}\u{5b1}\u{5b4}\u{5b8}\u{5bb}\u{5d5}\u{5e3}\u{fb2b}\u{fb3a}\u{fb4d}");
+}
+
+#[test]
+fn arabic_letter_names_of_the_glyph_list_are_read() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/Arial/Encoding<</Differences[192/commaarabic/dadarabic/dammalowarabic/decimalseparatorarabic/sixpersian/hehfinalaltonearabic/lamjeeminitialarabic/tehfinalarabic/sadfinalarabic/kafinitialarabic/lamalefhamzaabovefinalarabic]>>>>";
+    let mut simple = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| simple.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (192..=202).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|letter| &**letter).collect::<String>(), "\u{60c}\u{636}\u{64f}\u{66b}\u{6f6}\u{fba7}\u{fcc9}\u{fe96}\u{feba}\u{fedb}\u{fef8}");
+}
+
+#[test]
+fn thai_letter_names_of_the_glyph_list_are_read() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/Arial/Encoding<</Differences[192/kokaithai/chochingthai/thonangmonthothai/nonuthai/momathai/sorusithai/maihanakatthai/sarauuthai/lakkhangyaothai/nikhahitthai/fivethai]>>>>";
+    let mut simple = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| simple.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (192..=202).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|letter| &**letter).collect::<String>(), "\u{e01}\u{e09}\u{e11}\u{e19}\u{e21}\u{e29}\u{e31}\u{e39}\u{e45}\u{e4d}\u{e55}");
+}
+
+#[test]
+fn kana_letter_names_of_the_glyph_list_are_read() {
+    let mut file = File::open(PDF).unwrap();
+    let mut fonts = Fonts::new(&());
+    let names = b"<</BaseFont/Arial/Encoding<</Differences[192/asmallhiragana/kohiragana/duhiragana/puhiragana/rahiragana/ismallkatakana/sakatakana/dekatakana/bekatakana/rukatakana/iterationkatakana]>>>>";
+    let mut simple = font(names, &mut file, &mut fonts).unwrap();
+    let text = |code| simple.letter(&[code], &mut 0, &mut file.budget).unwrap().text;
+    let found = (192..=202).map(text).collect::<Vec<_>>();
+    assert_eq!(found.iter().flatten().map(|letter| &**letter).collect::<String>(), "\u{3041}\u{3053}\u{3065}\u{3077}\u{3089}\u{30a3}\u{30b5}\u{30c7}\u{30d9}\u{30eb}\u{30fd}");
+}
+
+#[test]
 fn type_three_procedures_and_matrix() {
     let data = b"%PDF-\n1 0 obj<</Type/Catalog/Pages<<>>>>endobj\n2 0 obj<</Length 3>>stream\nq Q\nendstream\nendobj";
     let mut file = File::open(data).unwrap();

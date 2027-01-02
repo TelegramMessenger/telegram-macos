@@ -109,6 +109,7 @@ scenario "live-facts" {
     ]])
     library("calls.levels", ["value": ["own": 0.4, "peers": ["100": 0.4, "101": 0.2]]])
     library("ui.ask", ["value": ["button": "ok", "ok": true, "checked": false]])
+    library("effects.fly", ["value": nil])
 }
 
 scenario "live-facts-wide" {

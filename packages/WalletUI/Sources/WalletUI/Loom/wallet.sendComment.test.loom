@@ -84,3 +84,23 @@ test "without a comment there is nothing to lose" {
     tap("public")
     expect(!hasDraft())
 }
+
+test "spaces around an unchanged comment are not an edit" {
+    scenario("filled")
+    handle("appear")
+    set(comment: "Dinner at Luigi's, split three ways  ")
+    handle("input", args: ["comment", comment])
+    expect(!hasDraft())
+    expectCall("ui.unsaved", args: [true], count: 0)
+    handle("primary")
+    expectCall("ui.done", args: [["comment": "Dinner at Luigi's, split three ways", "isPublic": true]], count: 1)
+}
+
+test "a comment made only of spaces is not an edit of an empty one" {
+    handle("appear")
+    set(comment: "   ")
+    handle("input", args: ["comment", comment])
+    expect(!hasDraft())
+    tap("public")
+    expect(!hasDraft())
+}

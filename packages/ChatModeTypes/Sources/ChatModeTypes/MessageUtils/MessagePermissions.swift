@@ -14,7 +14,7 @@ public func canDeleteMessage(_ message: EngineRawMessage, account: Account, chat
 }
 
 public func canForwardMessage(_ sourceMessage: EngineRawMessage, chatInteraction: any MessagePermissionSource) -> Bool {
-    let message = messageForForwarding(sourceMessage)
+    let message = sourceMessage.activeEphemeralReplacementMessage ?? sourceMessage
     let peer = message.peers[message.id.peerId]
     guard message.flags.isDisjoint(with: [.Failed, .Unsent]), !(peer is TelegramSecretChat) else { return false }
     if let attribute = message.attributes.lazy.compactMap({ $0 as? EphemeralMessageAttribute }).first, attribute.isForwardingDisabled {

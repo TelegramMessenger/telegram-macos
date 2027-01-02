@@ -184,3 +184,13 @@ test "limits of a thousand or more are written with a separator" {
     expect(limitRows()[6].free == "1,024")
     expect(limitRows()[6].premium == "4,096")
 }
+
+test "Option or Command with the arrow keys does not turn the page and is left to the window" {
+    set(page: 1)
+    handle("key", args: ["right", ["alt"]])
+    handle("key", args: ["left", ["cmd"]])
+    expect(current() == 1)
+    expectCall("ui.pass", count: 2)
+    handle("key", args: ["right", []])
+    expect(current() == 2)
+}

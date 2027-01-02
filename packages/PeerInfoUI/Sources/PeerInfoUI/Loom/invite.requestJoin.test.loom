@@ -47,13 +47,25 @@ test "the description calls a supergroup a group and a channel a channel" {
     expect(element("description").text == "This group accepts new members only after they are approved by its admins.")
 }
 
-test "a join request with no answer can be sent again after 30 seconds" {
+test "a join request with no answer says so after 30 seconds and is not sent a second time" {
     scenario("silent")
     handle("primary")
     advance(29999)
-    expect(state("phase") == "submitted")
+    expectCall("ui.info", count: 0)
     advance(1)
-    expect(state("phase") == "preview" && button.loading == false)
+    expect(state("phase") == "submitted" && button.loading == true)
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
-    expectCall("ui.done", count: 0)
+    handle("primary")
+    expectCall("peers.joinInvite", count: 1)
+    advance(15000)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.info", count: 1)
+}
+
+test "a refusal after the connection message finishes the join request page" {
+    scenario("silentRefused")
+    handle("primary")
+    advance(45000)
+    expectCall("ui.info", count: 2)
+    expectCall("peers.joinInvite", count: 1)
 }

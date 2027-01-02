@@ -43,9 +43,9 @@ on monthsChosen(steps) {
     year = (chosen - chosen % 12) / 12
     month = chosen % 12 + 1
 }
-on key(name) {
-    let steps = ["up": -1, "down": 1, "pageUp": -12, "pageDown": 12][name]
-    if steps == nil { ui.pass() } else { emit("monthsChosen", steps) }
+on key(name, modifiers) {
+    let steps = ["up": -1, "down": 1, "pageUp": -12, "pageDown": 12, "home": -1000000, "end": 1000000][name]
+    if steps == nil || count(modifiers ?? []) > 0 { ui.pass() } else { emit("monthsChosen", steps) }
 }
 on primary() { ui.done(time.dayStart(year, month, 1)) }
 on cancel() { ui.done() }

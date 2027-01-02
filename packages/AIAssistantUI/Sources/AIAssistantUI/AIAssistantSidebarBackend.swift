@@ -141,12 +141,7 @@ final class AIAssistantSidebarState {
         guard let host else { return }
         let missing = Set(host.chats.hooks.flatMap { $0.chats ?? [] }).subtracting(snapshot.hookTitles.keys)
         guard !missing.isEmpty else { return }
-        hookTitles.set((engine.data.get(EngineDataMap(missing.map { TelegramEngine.EngineData.Item.Peer.Peer(id: EnginePeer.Id($0)) })) |> deliverOnMainQueue).start(next: { [weak self] peers in
-            guard let self else { return }
-            var resolved: [Int64: String] = [:]
-            for (pid, peer) in peers { if let peer { resolved[pid.toInt64()] = peer._asPeer().displayTitle } }
-            self.update { $0.hookTitles.merge(resolved, uniquingKeysWith: { _, n in n }) }
-        }))
+        hookTitles.set(aiChatTitles(missing, engine: engine).start(next: { [weak self] found in self?.update { $0.hookTitles.merge(found) { $1 } } }))
     }
 
     private func prepareAvatarStickers() {

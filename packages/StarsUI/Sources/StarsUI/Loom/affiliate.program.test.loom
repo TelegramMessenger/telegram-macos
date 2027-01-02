@@ -36,17 +36,28 @@ test "the subtitle writes the commission like the list of programs" {
     expect(contains(subtitleText(["bot": ["title": "Bot"], "commission": 25, "months": 12]), "**" + formatNumber(2.5) + "%** of the revenue"))
 }
 
-test "a join that gets no answer gives the button back after 30 seconds" {
+test "a join with no answer says so after 30 seconds and is not sent a second time" {
     scenario("noAnswer")
     tap("join")
     expect(joining)
-    expectCall("peers.connectAffiliate", count: 1)
     advance(29999)
-    expect(joining)
+    expectCall("ui.info", count: 0)
     advance(1)
-    expect(!joining)
     expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
-    expectCall("ui.done", count: 0)
+    expect(joining)
+    tap("join")
+    expectCall("peers.connectAffiliate", count: 1)
+    advance(15000)
+    expectCall("ui.done", count: 1)
+    expectCall("ui.info", count: 1)
+}
+
+test "a refusal after the connection message gives the join button back" {
+    scenario("noAnswerFails")
+    tap("join")
+    advance(45000)
+    expect(!joining)
+    expectCall("ui.info", count: 2)
     tap("join")
     expectCall("peers.connectAffiliate", count: 2)
 }

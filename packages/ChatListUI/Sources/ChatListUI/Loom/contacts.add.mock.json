@@ -1,5 +1,6 @@
 {
   "scenarios": {
+    "silentFails": {"state": {"firstName": "Ada", "lastName": "Lovelace", "phone": "+44 20 7946 0958"}, "libraries": {"contacts.import": {"error": "failed", "delayMs": 45000}}},
     "silent": {"state": {"firstName": "Ada", "lastName": "Lovelace", "phone": "+44 20 7946 0958"}, "libraries": {"contacts.import": {"value": "42", "delayMs": 45000}}},
     "filled": {
       "state": {

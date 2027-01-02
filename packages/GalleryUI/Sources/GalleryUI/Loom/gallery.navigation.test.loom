@@ -1,9 +1,9 @@
 test "previous arrow shows within the leading edge only" {
     handle("pointer", args: [0, 1000, true, true, true])
     expect(state("arrows").showPrev && !state("arrows").showNext)
-    handle("pointer", args: [80, 1000, true, true, true])
+    handle("pointer", args: [arrowReach(), 1000, true, true, true])
     expect(state("arrows").showPrev)
-    handle("pointer", args: [80.5, 1000, true, true, true])
+    handle("pointer", args: [arrowReach() + 0.5, 1000, true, true, true])
     expect(!state("arrows").showPrev)
     handle("pointer", args: [0, 1000, false, true, true])
     expect(!state("arrows").showPrev && !state("arrows").prev && state("arrows").next)
@@ -13,9 +13,9 @@ test "previous arrow shows within the leading edge only" {
 test "next arrow shows within the trailing edge only" {
     handle("pointer", args: [1000, 1000, true, true, true])
     expect(state("arrows").showNext && !state("arrows").showPrev)
-    handle("pointer", args: [920, 1000, true, true, true])
+    handle("pointer", args: [1000 - arrowReach(), 1000, true, true, true])
     expect(state("arrows").showNext)
-    handle("pointer", args: [919.5, 1000, true, true, true])
+    handle("pointer", args: [999.5 - arrowReach(), 1000, true, true, true])
     expect(!state("arrows").showNext)
     handle("pointer", args: [1000, 1000, true, false, true])
     expect(!state("arrows").showNext && !state("arrows").next && state("arrows").prev)
@@ -51,8 +51,17 @@ test "availability changes without animation and keeps the visibility" {
 
 test "the arrows are drawn in the size of their icons" {
     handle("availability", args: [true, true])
-    expect(element("navigationPrevImage").frame.width == 60 && element("navigationPrevImage").frame.height == 60)
-    expect(element("navigationNextImage").frame.width == 60 && element("navigationNextImage").frame.height == 60)
+    expect(element("navigationPrevImage").frame.width == 60 && element("navigationPrevImage").frame.height == 60
+        || element("navigationPrevImage").frame.width == arrowReach() && element("navigationPrevImage").frame.height == element("navigation").frame.height)
+    expect(element("navigationNextImage").frame.width == 60 && element("navigationNextImage").frame.height == 60
+        || element("navigationNextImage").frame.width == arrowReach() && element("navigationNextImage").frame.height == element("navigation").frame.height)
+}
+
+test "the whole reach of an arrow that a skin widens takes the click" {
+    handle("availability", args: [true, true])
+    expect(element("navigationNext").frame.width == 60 || element("navigationNext").frame.width == arrowReach())
+    expect(element("navigationNext").frame.x + element("navigationNext").frame.width == element("navigation").frame.width)
+    expect(element("navigationPrev").frame.width == element("navigationNext").frame.width && element("navigationPrev").frame.x == 0)
 }
 
 test "each visible edge sends its own navigation event" {
@@ -224,14 +233,14 @@ test "a move of ten points along either axis gives the hold up" {
 
 test "the edges that turn the page do not hold" {
     scenario("live")
-    handle("pressed", args: [80, 300, 900])
+    handle("pressed", args: [arrowReach(), 300, 900])
     advance(400)
-    handle("pressed", args: [820, 300, 900])
+    handle("pressed", args: [900 - arrowReach(), 300, 900])
     advance(400)
     expectEvent("hold", count: 0)
-    handle("pressed", args: [80.5, 300, 900])
+    handle("pressed", args: [arrowReach() + 0.5, 300, 900])
     advance(400)
-    handle("pressed", args: [819.5, 300, 900])
+    handle("pressed", args: [899.5 - arrowReach(), 300, 900])
     advance(400)
     expectEvent("hold", count: 2)
 }

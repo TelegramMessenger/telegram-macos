@@ -291,6 +291,34 @@ class CheckTests(unittest.TestCase):
                 with self.subTest(targets=targets, page=p.summary()), self.assertRaisesRegex(live.Failure, "last row"):
                     checks.verify_deletion(p, targets, {130, 131}, tail)
 
+    def test_reply_waits_for_the_pointer_on_the_reply_item(self):
+        item = node("menu.0", 10, 28, "@2", "Reply", role="menuItem", tappable=True)
+        menu = history(item)
+        other = history(item, node("", 41, 26, "@3.0", hovered=True))
+        other.meta["loom"][1]["elements"].append(node("", 11, 26, "@2.0", hovered=True))
+        wrong = history(dict(item, text="Copy", hovered=True))
+        inactive = history(dict(item, tappable=False, hovered=True))
+        ready = history(dict(item, frame=[0, 20, 300, 28]), node("", 21, 26, "@2.0", hovered=True))
+        accessory = history(node("accessory.panel", 100, 38, "@3", checks.LAST))
+        sent = history(node("", 76, 15, "@0.2.2", checks.LAST), message="response", flights={"5": [42, 18, 0]})
+        for driver in (live.Desktop, live.Mac):
+            d = driver(None, None)
+            d.page = history(message=checks.LAST)
+            d.wait = Mock()
+            d.pointer = Mock()
+            d.type, d.submit = Mock(), Mock()
+            frames = [] if d.native else [menu, other, wrong, inactive, ready]
+            frames.extend([accessory, history(node("k7.send.tap", 106, 20, "@4")), sent, sent])
+            d.tree = Mock(side_effect=[p.meta for p in frames])
+            with patch.object(live, "time") as clock:
+                clock.monotonic.side_effect = (i / 10 for i in range(40))
+                checks.reply(d)
+            d.type.assert_called_once_with("response")
+            d.submit.assert_called_once_with()
+            gestures = [(e.id, g, e.frame[1]) for (e, g), _ in d.pointer.call_args_list]
+            self.assertEqual(gestures, [("m5", "double", 50)] if d.native else
+                             [("", "menu", 65), ("menu.0", "hover", 10), ("menu.0", "press", 20)])
+
     def check_forward(self, driver, *destinations):
         d = driver(None, None)
         d.page = history(message=checks.LAST)
@@ -456,7 +484,7 @@ class CheckTests(unittest.TestCase):
         self.check_viewer("photo", 129, ["Probe 129"])
         self.check_viewer("video", 127, ["", "Probe 127"], native=True)
 
-    def check_switch(self, *, bad_stop=None, wrong_probe=False, arrival=False, sent=False, topics=False):
+    def check_switch(self, *, bad_stop=None, wrong_probe=False, arrival=False, sent=False, topics=False, native=False):
         def page(lab, text, comments):
             controls = [node("title|title", 0, 30, "@0", "Stress Lab" if lab else "Stress Channel"),
                         node("editable-content", 108, 40, "@1") if lab else node("action", 108, 40, "@1", "Mute")]
@@ -469,6 +497,7 @@ class CheckTests(unittest.TestCase):
         probe = "Probe 1" if arrival else checks.LAST
         text = "plain" if sent else "staysafe" if arrival else probe
         d = live.Driver(None, None)
+        d.native = native
         d.page = live.Page(page(True, text, False))
         d.wait = lambda delay: None
         if arrival:
@@ -480,11 +509,18 @@ class CheckTests(unittest.TestCase):
             with self.assertRaisesRegex(live.Failure, "no field-to-row flight"):
                 checks.landed(d, lambda p: p.messages("plain"), "text")
         visits, reads, back = [], [], []
+        hover = []
 
-        def press(name):
+        def press(name, gesture="press"):
             if name == "header-back":
                 back.append(name)
+            elif gesture == "hover":
+                self.assertFalse(d.native)
+                self.assertEqual(name, checks.CHANNEL)
+                hover.append(len(reads))
             else:
+                if topics and len(visits) == 2 and not d.native:
+                    self.assertTrue(hover and len(reads) >= hover[-1] + 2, "channel still covered by topics")
                 visits.append(name)
 
         def tree():
@@ -501,6 +537,9 @@ class CheckTests(unittest.TestCase):
                 controls.append(node(checks.CHANNEL, 160, 70, "@2"))
                 if len(back) < 2:
                     controls.extend([node("header-back", 50, 30, "@3"), node("header-forum", 0, 50, "@4")])
+                elif hover:
+                    path = "@2.0" if len(reads) >= hover[-1] + 2 else "@3.0"
+                    controls.append(node("", 170, 20, path, probe, "text", hovered=True))
             return raw
 
         d.press = press
@@ -526,3 +565,4 @@ class CheckTests(unittest.TestCase):
 
     def test_switch_handles_topics_opening_after_the_lab_rows(self):
         self.check_switch(topics=True)
+        self.check_switch(topics=True, native=True)

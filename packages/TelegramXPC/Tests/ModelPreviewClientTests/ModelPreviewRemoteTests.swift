@@ -199,8 +199,8 @@ final class ModelPreviewRemoteTests: XCTestCase {
 
     func testAReplyOverTheSharedBudgetIsBusyAndHarmless() throws {
         let remote = Imports { _ in Data([42]) }.remote()
-        let tickets = try (0 ..< 2).map { _ in try XCTUnwrap(remote.admission.take()) }
-        for ticket in tickets { XCTAssertTrue(ticket.reserve(ModelPreviewAdmission.maximumReplyBytesPerRequest)) }
+        let tickets = try (0 ..< 2).map { _ in try XCTUnwrap(remote.take()) }
+        for ticket in tickets { XCTAssertTrue(ticket.reserve(128 << 20)) }
         XCTAssertEqual(try outcome(remote), .failure(.busy))
         tickets.forEach { $0.finish() }
         XCTAssertEqual(try outcome(remote), .success(Data([42])))
@@ -254,7 +254,7 @@ final class ModelPreviewRemoteTests: XCTestCase {
 
     func testCancellingWithdrawsWaitingModelsAndKeepsTheRunningOne() throws {
         let imports = Imports(paused: true) { Data($0.utf8) }, remote = imports.remote(), results = Results()
-        let names = (0 ..< ModelPreviewAdmission.maximumRequests).map(String.init)
+        let names = (0 ..< ModelPreviewRemote.maximumRequests).map(String.init)
         var ids: [UUID] = []
         for name in names { ids.append(remote.importModel(path: try path(name), fileExtension: "obj") { results.add(name, $0) }) }
         wait { imports.started == ["0"] }
@@ -273,7 +273,7 @@ final class ModelPreviewRemoteTests: XCTestCase {
     func testARemoteIsBusyUntilItsModelsAreReleasedAndNamesARefusal() throws {
         let remote = Imports { $0 == "model" ? Data([1]) : Data() }.remote()
         var held: [() -> Void] = []
-        for _ in 0 ..< ModelPreviewAdmission.maximumRequests {
+        for _ in 0 ..< ModelPreviewRemote.maximumRequests {
             let done = expectation(description: "held")
             remote.importModel(path: try path("model"), fileExtension: "obj") { _, release in
                 held.append(release)
@@ -355,6 +355,6 @@ final class ModelPreviewRemoteTests: XCTestCase {
         for _ in 0 ..< 200 { remote.importModel(path: path, fileExtension: "obj") { _ in } }
         let after = try openFiles()
         unblock.signal()
-        XCTAssertLessThanOrEqual(after - before, ModelPreviewAdmission.maximumRequests)
+        XCTAssertLessThanOrEqual(after - before, ModelPreviewRemote.maximumRequests)
     }
 }

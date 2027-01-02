@@ -37,3 +37,11 @@ test "a pending cooldown starts the clock before the first timestamp arrives and
     expect(finished && !clockRunning)
     expectCall("ui.done", args: [true], count: 1)
 }
+
+test "a held Return opens Premium once for a free account" {
+    scenario("free")
+    handle("key", args: ["return", [], false])
+    handle("key", args: ["return", [], true])
+    handle("key", args: ["return", [], true])
+    expectCall("navigate.premium", count: 1)
+}

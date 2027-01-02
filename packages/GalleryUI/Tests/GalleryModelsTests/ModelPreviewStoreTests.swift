@@ -11,7 +11,7 @@ final class ModelPreviewStoreTests: XCTestCase {
         private let lock = NSCondition()
         var paused = true
         var error: IsolatedFailureCode?
-        private var tickets: [ModelPreviewAdmission.Ticket] = []
+        private var tickets: [ModelPreviewRemote.Ticket] = []
         private var imports = 0
         private let helpers = HeadlessIsolatedHelpers()
         private(set) lazy var remote: ModelPreviewRemote = {
@@ -21,7 +21,7 @@ final class ModelPreviewStoreTests: XCTestCase {
 
         var isBusy: Bool {
             get { !tickets.isEmpty }
-            set { tickets = newValue ? (0 ..< ModelPreviewAdmission.maximumRequests).compactMap { _ in remote.admission.take() } : [] }
+            set { tickets = newValue ? (0 ..< ModelPreviewRemote.maximumRequests).compactMap { _ in remote.take() } : [] }
         }
 
         init() {

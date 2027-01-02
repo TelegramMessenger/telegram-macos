@@ -1,6 +1,7 @@
 {
   "state": {"peerId": "100"},
   "scenarios": {
+    "silentRefused": {"libraries": {"chats.convertToBroadcastGroup": {"error": "failed", "delayMs": 45000}}},
     "silent": {"libraries": {"chats.convertToBroadcastGroup": {"value": null, "delayMs": 45000}}}
   }
 }

@@ -1,28 +1,22 @@
-use loom_bridge::{LoomBridgeAnswer, bytes};
-use std::collections::{BTreeMap, HashMap};
-use telegram_pdf_writer::{
-    Alignment, Host, Layout, MAXIMUM_OUTLINE_BYTES, Run, Style, document, is_usable, needs_shaping,
-};
+use crate::installed_fonts::string;
+use loom_bridge::{LoomBridgeAnswer, bytes, find};
+use std::borrow::Cow;
+use std::cell::OnceCell;
+use telegram_installed_fonts::{InstalledFonts, OpenFont, Style as FontStyle};
+use telegram_pdf_writer::{Alignment, Host, Layout, Run, Style, document, needs_shaping};
 
 loom_bridge::border! {
     answer telegram_pdf_write = write;
 }
 
-const OWN: u32 = u32::MAX;
-const PLAIN: u32 = u32::MAX - 1;
-const NO_FILE: u32 = u32::MAX;
-const OUTLINE: u32 = u32::MAX - 1;
-
-fn write(id: u64, input: &[u8]) -> LoomBridgeAnswer {
-    bytes(|| match id {
-        0 => written(input),
-        1 => needs_shaping(std::str::from_utf8(input).ok()?).then(Vec::new),
-        2 => is_usable(input).then(Vec::new),
-        _ => None,
+fn write(fonts: u64, input: &[u8]) -> LoomBridgeAnswer {
+    bytes(|| match fonts {
+        0 => needs_shaping(std::str::from_utf8(input).ok()?).then(Vec::new),
+        _ => written(&*find::<InstalledFonts>(fonts)?, input),
     })
 }
 
-fn written(mut input: &[u8]) -> Option<Vec<u8>> {
+fn written(installed: &InstalledFonts, mut input: &[u8]) -> Option<Vec<u8>> {
     let [width, height, margin] = numbers(&mut input)?;
     let (maximum_pages, maximum_bytes, length) = (size(&mut input)?, size(&mut input)?, size(&mut input)?);
     let layout = Layout { width, height, margin, maximum_pages, maximum_bytes };
@@ -36,24 +30,13 @@ fn written(mut input: &[u8]) -> Option<Vec<u8>> {
         }
         runs.push(next);
     }
-    let fonts = runs.iter().map(|run| run.style.font as u32 + 1).max().unwrap_or(0);
-    let mut answers = Answers { fonts, ..Answers::default() };
-    while !input.is_empty() {
-        answers.add(&mut input)?;
+    let count = runs.iter().map(|run| run.style.font + 1).max().unwrap_or(0);
+    let wanted = (0..count).map(|_| wanted(&mut input)).collect::<Option<Vec<_>>>()?;
+    if !input.is_empty() {
+        return None;
     }
-    let has_outlines = !answers.outlines.is_empty();
-    for is_dry in [true, false].into_iter().skip(usize::from(has_outlines)) {
-        answers.is_dry = is_dry;
-        let file = document(text, &runs, &layout, &mut answers);
-        let questions = answers.questions();
-        if !questions.is_empty() {
-            return Some([0].into_iter().chain(questions.into_iter().flatten().flat_map(u32::to_le_bytes)).collect());
-        }
-        if !is_dry || file.is_none() {
-            return file;
-        }
-    }
-    None
+    let opened: Vec<_> = if units > 0 { (0..installed.len()).map(|_| OnceCell::new()).collect() } else { Vec::new() };
+    document(text, &runs, &layout, &mut Fonts { installed, wanted, opened: &opened })
 }
 
 fn take<'a>(input: &mut &'a [u8], count: usize) -> Option<&'a [u8]> {
@@ -100,120 +83,65 @@ fn run(input: &mut &[u8]) -> Option<Run> {
     Some(Run { end, style })
 }
 
-#[derive(Default)]
-struct Answers<'a> {
-    fonts: u32,
-    is_dry: bool,
-    known: HashMap<[u32; 2], Option<usize>>,
-    files: Vec<&'a [u8]>,
-    questions: Vec<[u32; 2]>,
-    outlines: BTreeMap<[u32; 2], &'a [u8]>,
-    outline_bytes: usize,
-    ranges: Vec<[u32; 3]>,
+struct Wanted<'a> {
+    name: Option<&'a str>,
+    is_monospaced: bool,
+    style: FontStyle,
 }
 
-impl<'a> Answers<'a> {
-    fn add(&mut self, input: &mut &'a [u8]) -> Option<()> {
-        let question = [word(input)?, word(input)?];
-        let (file, count) = (word(input)?, word(input)? as usize);
-        let (bytes, index) = (take(input, count)?, file as usize);
-        if file == OUTLINE {
-            self.outline_bytes += count;
-            let limit = self.files.len() * MAXIMUM_OUTLINE_BYTES;
-            if self.outline_bytes > limit || self.known_outline(question, count).is_some() {
-                return None;
-            }
-            let end = question[1] as usize + count;
-            let is_inside = |(range, known): &(&[u32; 2], &&[u8])| {
-                range[0] == question[0] && range[1] as usize + known.len() <= end
-            };
-            let inside: Vec<_> =
-                self.outlines.range(question..).take_while(is_inside).map(|(&range, _)| range).collect();
-            for range in inside {
-                self.outlines.remove(&range);
-            }
-            self.outlines.insert(question, bytes);
-            return Some(());
-        }
-        if file != NO_FILE && index == self.files.len() {
-            self.files.push(bytes);
-        } else if count > 0 || file != NO_FILE && index > self.files.len() {
-            return None;
-        }
-        self.known.insert(question, (file != NO_FILE).then_some(index)).is_none().then_some(())
-    }
+fn wanted<'a>(input: &mut &'a [u8]) -> Option<Wanted<'a>> {
+    let flags = word(input)?;
+    let name = string(input)?;
+    (flags < 16).then_some(Wanted {
+        name: (flags & 8 != 0).then_some(name),
+        is_monospaced: flags & 4 != 0,
+        style: FontStyle { bold: flags & 1 != 0, italic: flags & 2 != 0 },
+    })
+}
 
-    fn questions(&mut self) -> Vec<[u32; 3]> {
-        if !self.questions.is_empty() {
-            return self.questions.iter().map(|&[font, question]| [font, question, 0]).collect();
-        }
-        self.ranges.sort_unstable();
-        let mut joined: Vec<[u32; 3]> = Vec::new();
-        for &[file, start, count] in &self.ranges {
-            match joined.last_mut() {
-                Some(last) if last[0] == file && start <= last[1] + last[2] => {
-                    last[2] = last[2].max(start + count - last[1]);
-                }
-                _ => joined.push([file, start, count]),
-            }
-        }
-        joined
-    }
+type Opened = OnceCell<Option<(OpenFont, Vec<u8>)>>;
 
-    fn known_outline(&self, place: [u32; 2], count: usize) -> Option<&'a [u8]> {
-        let (range, bytes) = self.outlines.range(..=place).next_back().filter(|(range, _)| range[0] == place[0])?;
-        bytes.get((place[1] - range[1]) as usize..)?.get(..count)
+struct Fonts<'a> {
+    installed: &'a InstalledFonts,
+    wanted: Vec<Wanted<'a>>,
+    opened: &'a [Opened],
+}
+
+impl<'a> Fonts<'a> {
+    fn opened(&self, file: usize) -> Option<&'a (OpenFont, Vec<u8>)> {
+        let open = || {
+            let font = self.installed.open(file)?;
+            let tables = font.tables();
+            Some((font, tables))
+        };
+        self.opened.get(file)?.get_or_init(open).as_ref()
     }
 }
 
-impl<'a> Host<'a> for Answers<'a> {
+impl<'a> Host<'a> for Fonts<'a> {
     fn font_file(&mut self, font: usize) -> Option<usize> {
-        if let Some(&known) = self.known.get(&[font as u32, OWN]) {
-            return known;
-        }
-        self.questions =
-            (0..self.fonts).map(|font| [font, OWN]).filter(|font| !self.known.contains_key(font)).collect();
-        None
+        let &Wanted { name, is_monospaced, style } = self.wanted.get(font)?;
+        self.installed.file(name, is_monospaced, style)
     }
 
     fn plain_font_file(&mut self, font: usize) -> Option<usize> {
-        if let Some(&known) = self.known.get(&[font as u32, PLAIN]) {
-            return known;
-        }
-        if self.known.contains_key(&[font as u32, OWN]) {
-            let has_none = |&other: &u32| other == font as u32 || self.known.get(&[other, OWN]) == Some(&None);
-            let plain = (0..self.fonts).filter(has_none).map(|font| [font, PLAIN]);
-            self.questions = plain.filter(|question| !self.known.contains_key(question)).collect();
-        }
-        None
+        self.installed.file(None, self.wanted.get(font)?.is_monospaced, FontStyle::default())
     }
 
     fn font_file_containing(&mut self, character: char, font: usize) -> Option<usize> {
-        let question = [font as u32, character.into()];
-        let known = self.known.get(&question).copied();
-        if known.is_none() {
-            self.questions.push(question);
-        }
-        known?
+        let wanted = self.wanted.get(font)?;
+        self.installed.covering(character, wanted.is_monospaced, wanted.style)
     }
 
     fn open(&mut self, file: usize) -> Option<&'a [u8]> {
-        self.files.get(file).copied()
+        self.opened(file).map(|(_, tables)| &tables[..])
     }
 
-    fn outline(&mut self, file: usize, start: usize, count: usize) -> Option<&'a [u8]> {
-        let place = [file as u32, start as u32];
-        let outline = self.known_outline(place, count);
-        if outline.is_none() {
-            self.ranges.push([place[0], place[1], count as u32]);
-        }
-        outline.or(Some(&[]))
+    fn outline(&mut self, file: usize, start: usize, count: usize) -> Option<Cow<'a, [u8]>> {
+        self.opened(file)?.0.outline(start, count).map(Cow::Owned)
     }
 
     fn compressed(&mut self, bytes: &[u8]) -> Option<Vec<u8>> {
-        if self.is_dry {
-            return Some(Vec::new());
-        }
         telegram_png_writer::compress(bytes, false, false)
     }
 }
@@ -225,9 +153,38 @@ mod font;
 #[cfg(test)]
 mod tests {
     use super::{font::TestFont, *};
-    use open_type::Face;
+    use std::path::PathBuf;
+    use telegram_installed_fonts::Preferences;
 
-    fn input(text: &str, fonts: &[u32]) -> Vec<u8> {
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new(name: &str, fonts: &[Vec<u8>]) -> Self {
+            let root = std::env::temp_dir().join(format!("pdf-writer-{name}-{}", std::process::id()));
+            std::fs::create_dir_all(&root).unwrap();
+            for (index, font) in fonts.iter().enumerate() {
+                std::fs::write(root.join(format!("{index}.ttf")), font).unwrap();
+            }
+            Self(root)
+        }
+
+        fn fonts(&self) -> InstalledFonts {
+            InstalledFonts::new(Preferences {
+                directories: vec![self.0.to_str().unwrap().to_owned()],
+                printed: vec!["Test".to_owned()],
+                monospaced: vec!["Mono".to_owned()],
+                ..Preferences::default()
+            })
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn input(text: &str, fonts: &[u32], wanted: &[(u32, &str)]) -> Vec<u8> {
         let mut input: Vec<u8> = [612.0f64, 792.0, 36.0].into_iter().flat_map(f64::to_le_bytes).collect();
         input.extend([9, 1 << 24, text.len() as i64].into_iter().flat_map(i64::to_le_bytes));
         input.extend_from_slice(text.as_bytes());
@@ -236,90 +193,30 @@ mod tests {
             input.extend([end as u32, font, 0].into_iter().flat_map(u32::to_le_bytes));
             input.extend([12.0f64, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0].into_iter().flat_map(f64::to_le_bytes));
         }
+        for (flags, name) in wanted {
+            input.extend([*flags, name.len() as u32].into_iter().flat_map(u32::to_le_bytes));
+            input.extend_from_slice(name.as_bytes());
+        }
         input
     }
 
-    fn answer(question: [u32; 2], file: u32, bytes: &[u8]) -> Vec<u8> {
-        let words = [question[0], question[1], file, bytes.len() as u32];
-        [&words.map(u32::to_le_bytes).concat(), bytes].concat()
-    }
-
-    fn questions(input: &[u8]) -> Vec<[u32; 3]> {
-        let output = written(input).expect("questions");
-        let (words, rest) = output[1..].as_chunks::<4>();
-        assert_eq!((output[0], rest.len(), words.len() % 3), (0, 0, 0));
-        words.as_chunks::<3>().0.iter().map(|question| question.map(u32::from_le_bytes)).collect()
-    }
-
-    fn outlines(input: &[u8], fonts: &[&[u8]]) -> Option<Vec<u8>> {
-        let mut answers = Vec::new();
-        for [file, start, count] in questions(input) {
-            let faces = Face::faces(fonts[file as usize]);
-            answers.extend(answer([file, start], OUTLINE, faces[0].bytes(b"glyf", start as usize, count as usize)?));
-        }
-        Some(answers)
-    }
-
-    fn is_file(input: &[u8]) -> bool {
-        written(input).is_some_and(|file| file.starts_with(b"%PDF-1.7\n") && file.ends_with(b"%%EOF\n"))
-    }
-
-    #[test]
-    fn a_file_is_made_when_every_question_has_its_answer() {
-        let [first, second] = ["ab", "漢"].map(|characters| TestFont::new(characters).bytes());
-        let mut input = input("ab漢漢", &[0, 1, 0]);
-        assert_eq!(questions(&input), [[0, OWN, 0], [1, OWN, 0]]);
-        input.extend(answer([0, OWN], 0, &first));
-        assert_eq!(questions(&input), [[1, OWN, 0]]);
-        input.extend(answer([1, OWN], NO_FILE, &[]));
-        assert_eq!(questions(&input), [[1, PLAIN, 0]]);
-        input.extend(answer([1, PLAIN], 0, &[]));
-        assert_eq!(questions(&input), [[0, '漢' as u32, 0]]);
-        for (file, bytes) in [(1, &second[..]), (NO_FILE, &[])] {
-            let mut whole = [&input[..], &answer([0, '漢' as u32], file, bytes)].concat();
-            let outlines = outlines(&whole, &[&first, &second]).expect("outlines");
-            whole.extend(&outlines);
-            assert!(is_file(&whole));
-            for repeated in [answer([0, '漢' as u32], file, &[]), outlines] {
-                assert!(written(&[&whole[..], &repeated].concat()).is_none());
-            }
-            for end in 0..whole.len() {
-                assert!(!is_file(&whole[..end]), "{end}");
-            }
-        }
-    }
-
-    #[test]
-    fn outlines_are_asked_for_in_joined_ranges_and_their_parts_after_them() {
-        let font = TestFont { is_composite: true, ..TestFont::new("abcd") }.bytes();
-        let mut input = [input("dc", &[0]), answer([0, OWN], 0, &font)].concat();
-        assert_eq!(questions(&input), [[0, 0, 34], [0, 102, 60]]);
-        let short = answer([0, 102], OUTLINE, &font[..9]);
-        assert_eq!(questions(&[&input[..], &short].concat()), [[0, 0, 34], [0, 102, 60]]);
-        assert!(written(&[&input[..], &short, &short].concat()).is_none());
-        input.extend(outlines(&input, &[&font]).expect("outlines"));
-        assert_eq!(questions(&input), [[0, 34, 68]]);
-        input.extend(outlines(&input, &[&font]).expect("parts"));
-        assert!(is_file(&input));
-    }
-
-    struct Whole<'a>(&'a [u8]);
+    struct Whole<'a>(Vec<&'a [u8]>);
 
     impl<'a> Host<'a> for Whole<'a> {
-        fn font_file(&mut self, _: usize) -> Option<usize> {
-            Some(0)
+        fn font_file(&mut self, font: usize) -> Option<usize> {
+            Some(font)
         }
 
         fn plain_font_file(&mut self, _: usize) -> Option<usize> {
             None
         }
 
-        fn font_file_containing(&mut self, _: char, _: usize) -> Option<usize> {
-            None
+        fn font_file_containing(&mut self, character: char, _: usize) -> Option<usize> {
+            Some(if character == '漢' { 3 } else { 0 })
         }
 
-        fn open(&mut self, _: usize) -> Option<&'a [u8]> {
-            Some(self.0)
+        fn open(&mut self, file: usize) -> Option<&'a [u8]> {
+            self.0.get(file).copied()
         }
 
         fn compressed(&mut self, bytes: &[u8]) -> Option<Vec<u8>> {
@@ -327,122 +224,82 @@ mod tests {
         }
     }
 
-    fn ranges_until_the_file(text: &str, font: &[u8]) -> Vec<Vec<[u32; 2]>> {
-        let mut input = [input(text, &[0]), answer([0, OWN], 0, font)].concat();
-        let mut rounds = Vec::new();
-        while written(&input).expect("an answer")[0] == 0 {
-            rounds.push(questions(&input).iter().map(|&[_, start, count]| [start, count]).collect());
-            input.extend(outlines(&input, &[font]).expect("outlines"));
-        }
-        let layout = Layout { width: 612.0, height: 792.0, margin: 36.0, maximum_pages: 9, maximum_bytes: 1 << 24 };
-        let style = Style { font: 0, size: 12.0, ..Style::default() };
-        let runs = [Run { end: text.encode_utf16().count(), style }];
-        assert_eq!(written(&input), document(text, &runs, &layout, &mut Whole(font)));
-        rounds
-    }
-
     #[test]
-    fn every_outline_is_asked_for_once_however_the_ranges_overlap() {
-        let glyphs: [(usize, usize, &[u16]); 8] = [
-            (500, 26, &[3, 11]),
-            (0, 1000, &[5]),
-            (600, 100, &[7]),
-            (700, 100, &[9]),
-            (780, 120, &[]),
-            (980, 100, &[13]),
-            (1060, 100, &[15]),
-            (1140, 100, &[]),
-        ];
-        let (mut outlines, mut places) = (vec![0; 1240], vec![250u16]);
-        for (start, count, parts) in glyphs {
-            places.extend([(start / 2) as u16, ((start + count) / 2) as u16]);
-            let mut at = start + 10;
-            outlines[start..start + 2].copy_from_slice(&(if parts.is_empty() { 0u16 } else { 0xFFFF }).to_be_bytes());
-            for (index, part) in parts.iter().enumerate() {
-                let flags = if index + 1 < parts.len() { 0x20u16 } else { 0 };
-                outlines[at..at + 4].copy_from_slice([flags, *part].map(u16::to_be_bytes).as_flattened());
-                at += 6;
+    fn the_file_has_the_fonts_that_the_text_asks_for() {
+        let fonts = [("Test", "", "abcd"), ("Test", "Bold", "ab"), ("Mono", "", "ab"), ("Other", "Italic", "漢語")]
+            .map(|(name, style, characters)| {
+                TestFont { name, style, is_composite: true, ..TestFont::new(characters) }.bytes()
+            });
+        let folder = Folder::new("fonts", &fonts);
+        let installed = folder.fonts();
+        for (text, used) in [("abc", [0, 1, 0]), ("bad", [0, 1, 2]), ("漢b漢", [0, 1, 2]), ("dddd", [0, 0, 0])] {
+            let wanted = [(0, ""), (9, "Nobody"), (4, "")];
+            let input = input(text, &used, &wanted[..=used.into_iter().max().unwrap() as usize]);
+            let style = |font| Style { font, size: 12.0, ..Style::default() };
+            let ends = [1, 2, text.encode_utf16().count()];
+            let runs = [0, 1, 2].map(|index| Run { end: ends[index], style: style(used[index] as usize) });
+            let layout = Layout { width: 612.0, height: 792.0, margin: 36.0, maximum_pages: 9, maximum_bytes: 1 << 24 };
+            let file = written(&installed, &input).expect("a file");
+            assert!(file.starts_with(b"%PDF-1.7\n") && file.ends_with(b"%%EOF\n"));
+            assert_eq!(Some(file), document(text, &runs, &layout, &mut Whole(fonts.iter().map(|font| &font[..]).collect())));
+            for end in 0..input.len() {
+                assert!(written(&installed, &input[..end]).is_none(), "{end}");
             }
-        }
-        places.push(620);
-        let mut font = TestFont::new("abcdefghijklmnopq").bytes();
-        for (tag, table) in [(b"glyf", outlines), (b"loca", places.into_iter().flat_map(u16::to_be_bytes).collect())] {
-            let record = (12..).step_by(16).find(|&at| font[at..at + 4] == *tag).expect("a record");
-            let place = [font.len() as u32, table.len() as u32].map(u32::to_be_bytes);
-            font[record + 8..record + 16].copy_from_slice(place.as_flattened());
-            font.extend(table);
-        }
-        let rounds = ranges_until_the_file("a", &font);
-        assert_eq!(rounds, [vec![[500, 26]], vec![[0, 1080]], vec![[1060, 100]], vec![[1140, 100]]]);
-    }
-
-    #[test]
-    fn the_file_is_the_one_of_the_whole_font() {
-        for (text, letters, rounds) in
-            [("a", "abcd", 1), ("db", "abcd", 2), ("hfca", "abcdefgh", 2), ("ea\ne", "abcde", 2)]
-        {
-            let font = TestFont { is_composite: true, ..TestFont::new(letters) }.bytes();
-            assert_eq!(ranges_until_the_file(text, &font).len(), rounds, "{text}");
+            assert!(written(&installed, &[&input[..], &[0]].concat()).is_none());
         }
     }
 
     #[test]
     fn a_damaged_font_gives_no_file() {
         let font = TestFont { is_composite: true, ..TestFont::new("ab") }.bytes();
-        let input = input("b", &[0]);
+        let input = input("b", &[0], &[(0, "")]);
+        let file = |font: &[u8]| written(&Folder::new("damaged", &[font.to_vec()]).fonts(), &input);
+        assert!(file(&font).is_some());
         for damaged in [&font[..font.len() / 2], &font[..12], &[0; 64], &[]] {
-            let mut input = [&input[..], &answer([0, OWN], 0, damaged)].concat();
-            assert_eq!(questions(&input), [[0, PLAIN, 0]]);
-            input.extend(answer([0, PLAIN], 0, &[]));
-            assert!(written(&input).is_none());
+            assert!(file(damaged).is_none());
         }
+        assert!(file(&TestFont { embedding: 2, ..TestFont::new("ab") }.bytes()).is_none());
         for place in 0..font.len() {
             let mut font = font.clone();
             font[place] = 0xFF;
-            let mut input = [&input[..], &answer([0, OWN], 0, &font)].concat();
-            let mut rounds = 0;
-            while written(&input).is_some_and(|output| output[0] == 0) && questions(&input)[0][2] > 0 {
-                let Some(outlines) = outlines(&input, &[&font]) else { break };
-                input.extend(outlines);
-                rounds += 1;
-                assert!(rounds < 10, "{place}");
-            }
+            file(&font);
         }
+    }
+
+    #[test]
+    fn a_font_that_may_not_be_used_gives_way_to_the_plain_one() {
+        let fonts = ["Own", "Test"].map(|name| TestFont { name, embedding: 2, ..TestFont::new("a") }.bytes());
+        let plain = TestFont::new("a").bytes();
+        let input = input("a", &[0], &[(8, "Own")]);
+        assert!(written(&Folder::new("refused", &fonts).fonts(), &input).is_none());
+        assert!(written(&Folder::new("given", &[fonts[0].clone(), plain]).fonts(), &input).is_some());
     }
 
     #[test]
     fn numbers_from_the_caller_are_never_trusted() {
-        let start = input("a", &[0]);
-        assert!(written(&input("a", &[1])).is_none());
-        assert_eq!(questions(&input("ab", &[0, 1])), [[0, OWN, 0], [1, OWN, 0]]);
-        let missing: Vec<u8> = (0..3).flat_map(|font| answer([font, OWN], NO_FILE, &[])).collect();
-        let plain = questions(&[input("abc", &[0, 1, 2]), missing].concat());
-        assert_eq!(plain, [[0, PLAIN, 0], [1, PLAIN, 0], [2, PLAIN, 0]]);
-        assert!(written(&input("ab", &[NO_FILE])).is_none());
-        for (place, count) in [(24, 8), (32, 8), (40, 8), (start.len() - 80, 4)] {
+        let folder = Folder::new("numbers", &[TestFont::new("ab").bytes()]);
+        let fonts = folder.fonts();
+        let start = input("a", &[0], &[(0, "")]);
+        assert!(written(&fonts, &start).is_some());
+        assert!(written(&fonts, &input("a", &[1], &[(0, ""), (0, "")])).is_none());
+        assert!(written(&fonts, &input("ab", &[u32::MAX], &[(0, "")])).is_none());
+        assert!(written(&fonts, &input("a", &[0], &[(16, "")])).is_none());
+        for (place, count) in [(24, 8), (32, 8), (40, 8), (start.len() - 88, 4), (start.len() - 4, 4)] {
             let mut input = start.clone();
             input[place..place + count].fill(0xFF);
-            assert!(written(&input).is_none(), "{place}");
+            assert!(written(&fonts, &input).is_none(), "{place}");
         }
-        for words in [[0, OWN, 1, 0], [0, OWN, 0, NO_FILE], [0, OWN, NO_FILE, 1]] {
-            assert!(written(&[&start[..], &words.map(u32::to_le_bytes).concat(), &[0]].concat()).is_none());
-        }
-    }
-
-    #[test]
-    fn the_small_tables_of_a_font_say_whether_it_is_usable() {
-        let state = |embedding| write(2, &TestFont { embedding, ..TestFont::new("a") }.bytes()).state;
-        assert_eq!([0, 4, 8, 2, 0x100, 0x200].map(state), [0, 0, 0, 1, 1, 1]);
-        assert_eq!(write(2, &[]).state, 1);
     }
 
     #[test]
     fn an_empty_text_and_the_question_of_shaping_need_no_font() {
-        assert!(is_file(&input("", &[])));
-        assert!(written(&input("ש", &[0])).is_none());
-        for (id, text, state) in [(1, "ש", 0), (1, "a", 1), (1, "", 1), (3, "ש", 1)] {
-            assert_eq!(write(id, text.as_bytes()).state, state, "{id} {text}");
+        let fonts = InstalledFonts::new(Preferences::default());
+        assert!(written(&fonts, &input("", &[], &[])).is_some());
+        assert!(written(&fonts, &input("ש", &[0], &[(0, "")])).is_none());
+        for (text, state) in [("ש", 0), ("a", 1), ("", 1)] {
+            assert_eq!(write(0, text.as_bytes()).state, state, "{text}");
         }
-        assert_eq!(write(1, &[0xFF]).state, 1);
+        assert_eq!(write(0, &[0xFF]).state, 1);
+        assert_eq!(write(u64::MAX, &input("", &[], &[])).state, 1);
     }
 }

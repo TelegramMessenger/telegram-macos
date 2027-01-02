@@ -70,7 +70,7 @@ public extension PlatformScreens {
             return screen(containing: frame.origin)
         }
         let shared = all.map { screen in (screen, NSIntersectionRect(screen.frame.normalized, bounds)) }.filter { !NSIsEmptyRect($0.1) }
-        return shared.max { $0.1.width * $0.1.height < $1.1.width * $1.1.height }?.0
+        return shared.max { $0.1.size.width * $0.1.size.height < $1.1.size.width * $1.1.size.height }?.0
     }
 
     func screen(displayID: UInt32?) -> PlatformScreen? {

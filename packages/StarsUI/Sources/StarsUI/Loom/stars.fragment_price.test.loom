@@ -76,3 +76,9 @@ test "a refused price can be corrected and is then answered once" {
     handle("primary")
     expectCall("ui.done", args: [12500000000], count: 1)
 }
+
+test "a refused price moves the keyboard back to the field" {
+    set(amountText: "0")
+    handle("primary")
+    expectCall("ui.focus", args: ["price"], count: 1)
+}

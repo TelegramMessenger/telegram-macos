@@ -202,3 +202,37 @@ test "category sound picks from its own current files before the separate picker
     set(settings: [...settings, "tone": "default"])
     expect(soundTitle() == "Default (Raindrop)")
 }
+
+test "exceptions are listed by their names without the accents, and Swedish keeps its letters after Z" {
+    set(settings: [...settings, "category": "privateChats", "exceptions": [
+        ["id": "1", "kind": "user", "title": "Zoe", "mute": "muted", "muteUntil": 2147483647],
+        ["id": "2", "kind": "user", "title": "Émile", "mute": "muted", "muteUntil": 2147483647],
+        ["id": "3", "kind": "user", "title": "Ann", "mute": "muted", "muteUntil": 2147483647],
+        ["id": "4", "kind": "user", "title": "Çağlar", "mute": "muted", "muteUntil": 2147483647]]])
+    handle("change", args: ["settings"])
+    expect(exceptionIds() == ["3", "4", "2", "1"])
+    set(appLocale: ["language": "sv"])
+    expect(exceptionIds() == ["3", "1", "4", "2"])
+}
+
+test "Sound restores the last tone when silenced through the tone chooser" {
+    set(category: "groupChats", settings: ["ready": true, "loaded": true, "category": "groupChats", "enabled": true, "tone": "modern.2", "exceptions": []])
+    handle("change", args: ["settings"])
+    handle("open", args: ["sound"])
+    set(settings: ["ready": true, "loaded": true, "category": "groupChats", "enabled": true, "tone": "none", "exceptions": []])
+    handle("change", args: ["settings"])
+    handle("toggle", args: ["audible"])
+    expectCall("notifications.setTone", args: [["kind": "category", "category": "groupChats"], "modern.2"], count: separateSound() ? 1 : 0)
+}
+
+test "Sound restores the tone chosen last, not an earlier one" {
+    set(category: "groupChats", settings: ["ready": true, "loaded": true, "category": "groupChats", "enabled": true, "tone": "modern.2", "exceptions": []])
+    handle("change", args: ["settings"])
+    set(settings: ["ready": true, "loaded": true, "category": "groupChats", "enabled": true, "tone": "modern.3", "exceptions": []])
+    handle("change", args: ["settings"])
+    set(settings: ["ready": true, "loaded": true, "category": "groupChats", "enabled": true, "tone": "none", "exceptions": []])
+    handle("change", args: ["settings"])
+    handle("change", args: ["settings"])
+    handle("toggle", args: ["audible"])
+    expectCall("notifications.setTone", args: [["kind": "category", "category": "groupChats"], "modern.3"], count: separateSound() ? 1 : 0)
+}

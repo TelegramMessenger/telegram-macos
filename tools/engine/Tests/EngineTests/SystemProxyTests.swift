@@ -15,7 +15,6 @@ final class SystemProxyTests: XCTestCase {
 
         var questions: Int { lock.withLock { count } }
 
-        func currentSettings() -> SystemProxySettings { SystemProxySettings() }
         func resolve(for url: URL) -> SystemProxyResolution { .unavailable }
         func resolve(for url: URL, completion: @escaping @Sendable (SystemProxyResolution) -> Void) {
             let ready: SystemProxyResolution? = lock.withLock {

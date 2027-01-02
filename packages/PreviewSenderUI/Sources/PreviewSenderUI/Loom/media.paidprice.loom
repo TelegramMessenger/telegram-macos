@@ -57,6 +57,7 @@ on primary() {
             ui.done(text.number(str(price)))
         } else {
             ui.shake("amount")
+            ui.focus("amount")
             if amounts.isFraction(amount) { ui.info(wholePriceNote()) }
         }
     }

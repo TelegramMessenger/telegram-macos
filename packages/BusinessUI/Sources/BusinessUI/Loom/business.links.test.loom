@@ -98,3 +98,60 @@ test "returning to the original name lets later edits on another device through"
     handle("change", args: ["source"])
     expect(links.items[0].name == "Orders")
 }
+
+test "a link creation with no answer says so after 30 seconds and is not sent twice" {
+    scenario("silent")
+    handle("open", args: ["add"])
+    advance(29999)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    expect(creating)
+    handle("open", args: ["add"])
+    expectCall("business.createLink", count: 1)
+}
+
+test "a link created after the message still opens" {
+    scenario("late")
+    handle("open", args: ["add"])
+    advance(30000)
+    expectCall("ui.info", count: 1)
+    advance(1000)
+    expect(!creating)
+    expectCall("navigate.businessLink", count: 1)
+}
+
+test "a link creation answered in time shows no connection message" {
+    scenario("answered")
+    handle("open", args: ["add"])
+    advance(100)
+    advance(30000)
+    expect(!creating)
+    expectCall("ui.info", count: 0)
+}
+
+test "a second link creation after a refusal has its own limit" {
+    scenario("refused")
+    handle("open", args: ["add"])
+    advance(20000)
+    expect(!creating)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    handle("open", args: ["add"])
+    advance(29999)
+    expectCall("ui.info", count: 1)
+    advance(1)
+    expectCall("ui.info", count: 2)
+}
+
+test "a refusal after the message frees the row and is said" {
+    scenario("lateRefusal")
+    handle("open", args: ["add"])
+    advance(30000)
+    expect(creating)
+    advance(1000)
+    expect(!creating)
+    expectCall("ui.info", args: ["An error occurred, please try again later."], count: 1)
+    expectCall("ui.info", count: 2)
+    handle("open", args: ["add"])
+    expectCall("business.createLink", count: 2)
+}

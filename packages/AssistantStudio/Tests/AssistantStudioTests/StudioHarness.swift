@@ -237,7 +237,6 @@ class StudioTestCase: XCTestCase {
     var registry: LoomPluginRegistry!
     var runtime: LoomPluginRuntime!
     var fixtureBackend: StudioFixtureBackend!
-    var writeEngine: TelegramMockEngine!
     var user: ScriptedUser!
     var presenter: TestPresenter!
     var studio: AssistantStudio!
@@ -252,9 +251,7 @@ class StudioTestCase: XCTestCase {
         let store = self.store!
         registry = try LoomPluginRegistry(root: root.appendingPathComponent("plugins"), store: { store }, requireTrustedInstall: requiresTrustedInstall)
         fixtureBackend = StudioFixtureBackend()
-        writeEngine = TelegramMockEngine(preset: .standard)
-        writeEngine.peerTitles = [StudioFixtureBackend.workChat: "Design Team", "peer:2:43": "Backend", StudioFixtureBackend.friendChat: "Anna", StudioFixtureBackend.familyChat: "Mom", "peer:2:50": "Rust News"]
-        runtime = LoomPluginRuntime(registry: registry, backend: { [weak self] in self?.fixtureBackend }, writeBackend: { [weak self] in self?.writeEngine }, isPeerVisible: { _ in true })
+        runtime = LoomPluginRuntime(registry: registry, backend: { [weak self] in self?.fixtureBackend }, isPeerVisible: { _ in true })
         user = ScriptedUser()
         presenter = TestPresenter(runtime: runtime, user: user)
         studio = AssistantStudio(environment: AssistantStudioEnvironment(
@@ -266,7 +263,7 @@ class StudioTestCase: XCTestCase {
 
     override func tearDownWithError() throws {
         for panel in presenter?.panels ?? [] { panel.session.cancel() }
-        studio = nil; agent = nil; writeEngine = nil
+        studio = nil; agent = nil
         if let root { try? FileManager.default.removeItem(at: root) }
     }
 

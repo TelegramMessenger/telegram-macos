@@ -3,6 +3,55 @@ import LoomCore
 @testable import LoomTelegramAPI
 import XCTest
 
+final class RecordingConfirmer: TelegramWriteConfirmer {
+    private let approve: Bool
+    private(set) var proposals: [TelegramWriteProposal] = []
+
+    init(approve: Bool = true) { self.approve = approve }
+
+    func confirmWrite(_ proposal: TelegramWriteProposal, authority: TelegramWriteHostAuthority, completion: @escaping (TelegramWriteConfirmationReceipt?) -> Void) {
+        proposals.append(proposal)
+        completion(approve ? proposal.approve(hostAuthority: authority) : nil)
+    }
+}
+
+final class RecordingWrites: TelegramWriteBackend {
+    struct Write: Equatable {
+        let operation: TelegramWriteOperation
+        let values: [Value]
+    }
+
+    private static let previous: Value = "the value before the write"
+    private let admins: Set<String>
+    private(set) var executed: [Write] = []
+    private(set) var undone: [Write] = []
+
+    init(admins: Set<String> = ["peer:2:42", "peer:2:88"]) { self.admins = admins }
+
+    func resolvePeerTitle(_ peerId: TelegramReadPeerID) -> String? {
+        ["peer:2:42": "Design Systems", "peer:2:88": "Loom Releases", "peer:0:9": "Avery Chen"][peerId.string]
+    }
+
+    func canPinMessages(in peerId: TelegramReadPeerID) -> Bool { admins.contains(peerId.string) }
+    func hasAdminRight(_ right: TelegramWriteAdminRight, in peerId: TelegramReadPeerID) -> Bool { canPinMessages(in: peerId) }
+    func ownMessageTexts(_ ids: [TelegramReadMessageID]) -> [String]? {
+        ids.allSatisfy { $0.string == "message:2:42:0:6" } ? ids.map { _ in "Verified on PieChart." } : nil
+    }
+
+    func executeWrite(_ operation: TelegramWriteOperation, arguments: TelegramReadArguments, completion: @escaping (Result<TelegramWriteExecutionResult, TelegramAPIError>) -> Void) {
+        executed.append(Write(operation: operation, values: arguments.rawValues))
+        completion(.success(TelegramWriteExecutionResult(
+            result: TelegramWriteUndoPayload.result(operation, arguments: arguments, extra: operation == .createTopic ? ["threadId": "7"] : [:]),
+            undoPayload: operation.isUndoable ? TelegramWriteUndoPayload.make(operation, arguments: arguments, previous: Self.previous) : nil)))
+    }
+
+    func executeUndo(originalOperation: TelegramWriteOperation, undoPayload: Value, completion: @escaping (Result<Value, TelegramAPIError>) -> Void) {
+        guard let original = TelegramWriteUndoPayload.restore(originalOperation, from: undoPayload), original.previous == Self.previous else { return completion(.failure(TelegramAPIError(.undoUnavailable))) }
+        undone.append(Write(operation: originalOperation, values: original.arguments.rawValues))
+        completion(.success(.record([:])))
+    }
+}
+
 final class LoomTelegramRound3Tests: XCTestCase {
     private final class CustomConfirmer: TelegramWriteConfirmer {
         let handler: (TelegramWriteProposal, TelegramWriteHostAuthority, @escaping (TelegramWriteConfirmationReceipt?) -> Void) -> Void
@@ -18,6 +67,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
 
     private final class TenKDirectBackend: TelegramReadBackend {
         let messages: [Value]
+        private(set) var starts = 0
         private var emitSnapshot: ((Value) -> Void)?
 
         init(count: Int) {
@@ -37,6 +87,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
         }
 
         func start(_ source: TelegramReadSource, arguments: TelegramReadArguments, emit: @escaping (Value) -> Void, complete: @escaping () -> Void) -> () -> Void {
+            starts += 1
             emitSnapshot = emit
             emit(.list(messages))
             return { [weak self] in self?.emitSnapshot = nil }
@@ -69,6 +120,19 @@ final class LoomTelegramRound3Tests: XCTestCase {
         let deadline = Date(timeIntervalSinceNow: timeout)
         while !condition(), Date() < deadline { pump(0.01) }
         return condition()
+    }
+
+    private static let allGrants = Set(TelegramReadSource.allCases.map(\.permission)).union(TelegramWritePermission.all)
+
+    private func writeLibraries(
+        _ pluginId: String, _ writes: RecordingWrites, _ confirmer: TelegramWriteConfirmer?, grants: Set<TelegramReadPermission> = allGrants,
+        limits: TelegramWriteLimits = TelegramWriteLimits(), journal: TelegramWriteJournal = TelegramWriteJournal(), isBackground: Bool = false,
+        visibility: @escaping () -> TelegramReadVisibility = { TelegramReadVisibility(hiddenPeerIds: ["peer:0:777"], isPrivate: false) },
+        scheduledMutePolicy: ((TelegramReadPeerID, TelegramWriteOperation, Int?) -> Bool)? = nil
+    ) -> LoomLibraries {
+        TelegramReadLibrary.make(
+            backend: TelegramReadMockBackend(), writeBackend: writes, confirmer: confirmer, journal: journal, pluginId: pluginId,
+            isBackground: isBackground, visibility: visibility, scheduledMutePolicy: scheduledMutePolicy, grants: grants, writeLimits: limits)
     }
 
     private func recordField(_ value: Value?, _ key: String) -> Value? {
@@ -265,15 +329,9 @@ final class LoomTelegramRound3Tests: XCTestCase {
     }
 
     func testConfirmedWritesAllOperationsUndoAndJournal() throws {
-        let engine = TelegramMockFixtures.standard()
-        let confirmer = TelegramMockConfirmer(approve: true)
-        let writeLimits = TelegramWriteLimits(burst: 50, writesPerSecond: 50, minCooldownAfterCancel: 0.01, maxPendingConfirmations: 2, undoWindowSeconds: 300)
-        let libs = engine.makeLibraries(
-            pluginId: "org.example.writer",
-            pluginName: "Writer Plugin",
-            confirmer: confirmer,
-            writeLimits: writeLimits
-        )
+        let writes = RecordingWrites(), confirmer = RecordingConfirmer(), journal = TelegramWriteJournal()
+        let libs = writeLibraries("org.example.writer", writes, confirmer,
+                                  limits: TelegramWriteLimits(burst: 50, writesPerSecond: 50, minCooldownAfterCancel: 0.01, maxPendingConfirmations: 2), journal: journal)
         let futureTs = Int(Date().timeIntervalSince1970) + 3600
         let handlers: [(String, String, String)] = [
             ("runSend", "", #"telegram.write.sendText("peer:2:42", "Hello confirmed world")"#),
@@ -311,71 +369,48 @@ final class LoomTelegramRound3Tests: XCTestCase {
             return res
         }
 
-        let initialCount42 = engine.messages(in: "peer:2:42").count
         let sendRes = try invokeAndExpect("runSend")
         XCTAssertEqual(confirmer.proposals.last?.exactPreviewText, "Hello confirmed world")
         XCTAssertEqual(confirmer.proposals.last?.targetTitle, "Design Systems")
-        XCTAssertEqual(engine.messages(in: "peer:2:42").count, initialCount42 + 1)
+        XCTAssertEqual(writes.executed, [.init(operation: .sendText, values: ["peer:2:42", "Hello confirmed world"])])
         let sendUndoToken = try XCTUnwrap(recordField(sendRes, "undoToken")?.asString)
         let undoRes = try invokeAndExpect("runUndo", args: [.string(sendUndoToken)])
         XCTAssertEqual(recordField(undoRes, "status"), .string("undone"))
-        XCTAssertEqual(engine.messages(in: "peer:2:42").count, initialCount42)
+        XCTAssertEqual(writes.undone, writes.executed)
 
         rt.set("lastResult", .null)
         rt.set("lastError", .string(""))
         rt.handle("runUndo", [.string(sendUndoToken)])
         XCTAssertTrue(waitFor(1.0) { rt.value(of: "lastError") == .string("ERR_UNDO_UNAVAILABLE") })
 
-        let replyRes = try invokeAndExpect("runReply")
-        XCTAssertEqual(confirmer.proposals.last?.exactPreviewText, "Replying cleanly")
-        _ = try invokeAndExpect("runUndo", args: [try XCTUnwrap(recordField(replyRes, "undoToken"))])
-        XCTAssertEqual(engine.messages(in: "peer:2:42").count, initialCount42)
-
-        let reactRes = try invokeAndExpect("runReact")
-        _ = try invokeAndExpect("runUndo", args: [try XCTUnwrap(recordField(reactRes, "undoToken"))])
+        let undoable: [(String, TelegramWriteOperation)] = [
+            ("runReply", .reply), ("runReact", .react), ("runDraft", .saveDraft), ("runPin", .pin), ("runUnpin", .unpin),
+            ("runFolder", .addToFolder), ("runMute", .mute), ("runUnmute", .unmute), ("runSchedule", .scheduleMessage), ("runPoll", .createPoll),
+        ]
+        let values: [TelegramWriteOperation: [Value]] = [.saveDraft: ["peer:2:42", "Draft message text"], .addToFolder: [.int(2), "peer:0:9"], .mute: ["peer:2:42", .int(3600)], .scheduleMessage: ["peer:2:42", "Scheduled note", .int(futureTs)]]
+        for (action, operation) in undoable {
+            let result = try invokeAndExpect(action)
+            XCTAssertEqual(writes.executed.last?.operation, operation)
+            if operation == .reply { XCTAssertEqual(confirmer.proposals.last?.exactPreviewText, "Replying cleanly") }
+            if let expected = values[operation] { XCTAssertEqual(writes.executed.last?.values, expected) }
+            _ = try invokeAndExpect("runUndo", args: [try XCTUnwrap(recordField(result, "undoToken"))])
+            XCTAssertEqual(writes.undone.last, writes.executed.last)
+        }
+        XCTAssertEqual(writes.undone, writes.executed)
 
         let markReadRes = try invokeAndExpect("runMarkRead", expectUndoable: false)
         XCTAssertEqual(recordField(markReadRes, "undoToken"), .null)
+        XCTAssertEqual(writes.executed.last?.operation, .markRead)
 
-        let draftRes = try invokeAndExpect("runDraft")
-        XCTAssertEqual(engine.drafts["peer:2:42"], "Draft message text")
-        _ = try invokeAndExpect("runUndo", args: [try XCTUnwrap(recordField(draftRes, "undoToken"))])
-        XCTAssertEqual(engine.drafts["peer:2:42"], "")
-
-        let pinRes = try invokeAndExpect("runPin")
-        _ = try invokeAndExpect("runUndo", args: [try XCTUnwrap(recordField(pinRes, "undoToken"))])
-
-        let unpinRes = try invokeAndExpect("runUnpin")
-        _ = try invokeAndExpect("runUndo", args: [try XCTUnwrap(recordField(unpinRes, "undoToken"))])
-
-        let folderRes = try invokeAndExpect("runFolder")
-        XCTAssertTrue(engine.folderPeers[2]?.contains("peer:0:9") == true)
-        _ = try invokeAndExpect("runUndo", args: [try XCTUnwrap(recordField(folderRes, "undoToken"))])
-        XCTAssertFalse(engine.folderPeers[2]?.contains("peer:0:9") == true)
-
-        let muteRes = try invokeAndExpect("runMute")
-        XCTAssertNotNil(engine.mutedUntil["peer:2:42"] ?? nil)
-        _ = try invokeAndExpect("runUndo", args: [try XCTUnwrap(recordField(muteRes, "undoToken"))])
-
-        _ = try invokeAndExpect("runUnmute")
-
-        let schedRes = try invokeAndExpect("runSchedule")
-        XCTAssertEqual(engine.scheduledMessages["peer:2:42"]?.count, 1)
-        _ = try invokeAndExpect("runUndo", args: [try XCTUnwrap(recordField(schedRes, "undoToken"))])
-        XCTAssertEqual(engine.scheduledMessages["peer:2:42"]?.count, 0)
-
-        let pollRes = try invokeAndExpect("runPoll")
-        _ = try invokeAndExpect("runUndo", args: [try XCTUnwrap(recordField(pollRes, "undoToken"))])
-
-        let journalEntries = engine.journal.entries(for: "org.example.writer")
-        XCTAssertEqual(journalEntries.count, 23)
+        let journalEntries = journal.entries(for: "org.example.writer")
+        XCTAssertEqual(journalEntries.count, 24)
         XCTAssertTrue(journalEntries.contains { $0.operation == .sendText && $0.decision == .executed })
         XCTAssertTrue(journalEntries.contains { $0.operation == .undo && $0.decision == .undone })
     }
 
     func testForwardIsAnUnknownFunction() {
         let source = "import telegram\non go() { try { await telegram.write.forward(\"peer:2:42\", [], \"peer:2:88\") } catch e { } }\nText(\"x\")"
-        XCTAssertThrowsError(try LoomCompiler.compile(source, libraries: TelegramMockFixtures.standard().makeLibraries(), trust: .user)) { error in
+        XCTAssertThrowsError(try LoomCompiler.compile(source, libraries: writeLibraries("p.forward", RecordingWrites(), nil), trust: .user)) { error in
             XCTAssertTrue("\(error)".contains("unknown function telegram.write.forward"), "\(error)")
         }
     }
@@ -501,7 +536,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
     }
 
     func testConfirmationIsSingleUseAndWriteQuotaSpansSessions() throws {
-        let engine = TelegramMockFixtures.standard()
+        let writes = RecordingWrites(), journal = TelegramWriteJournal()
         let grant = TelegramWritePermission.messagesWrite
         var grants: Set<TelegramReadPermission> = [grant]
         var confirm: (() -> Void)?
@@ -512,8 +547,8 @@ final class LoomTelegramRound3Tests: XCTestCase {
             confirm = { done(receipt); done(receipt) }
         }
         func broker() -> TelegramWriteBroker {
-            TelegramWriteBroker(pluginId: "org.example.confirmation", backend: engine, confirmer: confirmer,
-                                journal: engine.journal, limits: TelegramWriteLimits(burst: 1, writesPerSecond: 1),
+            TelegramWriteBroker(pluginId: "org.example.confirmation", backend: writes, confirmer: confirmer,
+                                journal: journal, limits: TelegramWriteLimits(burst: 1, writesPerSecond: 1),
                                 visibility: { visibility }, now: { time })
         }
         let first = broker()
@@ -524,49 +559,48 @@ final class LoomTelegramRound3Tests: XCTestCase {
             broker.invoke(.sendText, values: ["peer:2:42", "approved text"], trust: .user, grants: grants,
                           call: LoomCall(trust: .user, token: token, send: { _, _ in }), currentGrants: { grants })
         }
-        let before = engine.messages(in: "peer:2:42").count
         send(first)
         send(second)
         XCTAssertEqual(results.count, 1)
         XCTAssertNil(results.first.flatMap { try? $0.get() })
         confirm?()
         XCTAssertEqual(results.count, 2)
-        XCTAssertEqual(engine.messages(in: "peer:2:42").count, before + 1)
+        XCTAssertEqual(writes.executed.count, 1)
 
         time += 2
         send(second)
         grants.remove(grant)
         confirm?()
-        XCTAssertEqual(engine.messages(in: "peer:2:42").count, before + 1)
+        XCTAssertEqual(writes.executed.count, 1)
 
         time += 2
         grants.insert(grant)
         send(second)
         visibility = TelegramReadVisibility(hiddenPeerIds: ["peer:2:42"], isPrivate: false)
         confirm?()
-        XCTAssertEqual(engine.messages(in: "peer:2:42").count, before + 1)
+        XCTAssertEqual(writes.executed.count, 1)
     }
 
     func testWriteSecurityPermissionsAdminRateLimitsAndAntiAutoConfirm() throws {
         let sendDocSource = try loomFixture("WriteSecurityPermissionsAdminRateLimitsAndAntiAutoConfirm")
 
-        let engine = TelegramMockFixtures.withHiddenChats(["peer:0:777"])
-        let approveConfirmer = TelegramMockConfirmer(approve: true)
+        let writes = RecordingWrites(), approveConfirmer = RecordingConfirmer()
+        var isPrivate = false
 
-        let noGrantLibs = engine.makeLibraries(pluginId: "p.nogrant", confirmer: approveConfirmer, grants: [TelegramReadPermission(rawValue: "messages.read")])
+        let noGrantLibs = writeLibraries("p.nogrant", writes, approveConfirmer, grants: [TelegramReadPermission(rawValue: "messages.read")])
         let noGrantDoc = try LoomCompiler.compile(sendDocSource, libraries: noGrantLibs, trust: .user)
         let noGrantRt = LoomRustSession(document: noGrantDoc, libraries: noGrantLibs, trust: .user)
         noGrantRt.handle("go", [.string("peer:2:42"), .string("blocked")])
         XCTAssertTrue(waitFor(1.0) { noGrantRt.value(of: "errCode") == .string("ERR_PERMISSION_DENIED") })
         XCTAssertTrue(approveConfirmer.proposals.isEmpty)
 
-        let bgLibs = engine.makeLibraries(pluginId: "p.bg", confirmer: approveConfirmer, isBackground: true)
+        let bgLibs = writeLibraries("p.bg", writes, approveConfirmer, isBackground: true)
         let bgRt = LoomRustSession(document: noGrantDoc, libraries: bgLibs, trust: .user)
         bgRt.handle("go", [.string("peer:2:42"), .string("bg blocked")])
         XCTAssertTrue(waitFor(1.0) { bgRt.value(of: "errCode") == .string("ERR_CONFIRMATION_UNAVAILABLE") })
         XCTAssertTrue(approveConfirmer.proposals.isEmpty)
 
-        let nilConfirmerLibs = engine.makeLibraries(pluginId: "p.nil", confirmer: nil)
+        let nilConfirmerLibs = writeLibraries("p.nil", writes, nil)
         let nilRt = LoomRustSession(document: noGrantDoc, libraries: nilConfirmerLibs, trust: .user)
         nilRt.handle("go", [.string("peer:2:42"), .string("no sheet")])
         XCTAssertTrue(waitFor(1.0) { nilRt.value(of: "errCode") == .string("ERR_CONFIRMATION_UNAVAILABLE") })
@@ -575,17 +609,16 @@ final class LoomTelegramRound3Tests: XCTestCase {
             let wrongAuthority = TelegramWriteHostAuthority()
             done(proposal.approve(hostAuthority: wrongAuthority))
         }
-        let forgedLibs = engine.makeLibraries(pluginId: "p.forged", confirmer: forgedConfirmer)
+        let forgedLibs = writeLibraries("p.forged", writes, forgedConfirmer)
         let forgedRt = LoomRustSession(document: noGrantDoc, libraries: forgedLibs, trust: .user)
-        let beforeForged = engine.messages(in: "peer:2:42").count
         forgedRt.handle("go", [.string("peer:2:42"), .string("forged")])
         XCTAssertTrue(waitFor(1.0) { forgedRt.value(of: "out") != .null })
         XCTAssertEqual(recordField(forgedRt.value(of: "out"), "status"), .string("cancelled"))
         XCTAssertEqual(recordField(forgedRt.value(of: "out"), "errorCode"), .string("ERR_CONFIRMATION_CANCELLED"))
-        XCTAssertEqual(engine.messages(in: "peer:2:42").count, beforeForged)
+        XCTAssertTrue(writes.executed.isEmpty)
 
-        let (cancelEngine, cancelConfirmer) = TelegramMockFixtures.scenario(.writeConfirmCancel)
-        let cancelLibs = cancelEngine.makeLibraries(pluginId: "p.cancel", confirmer: cancelConfirmer, writeLimits: TelegramWriteLimits(burst: 5, writesPerSecond: 5, minCooldownAfterCancel: 5.0))
+        let cancelConfirmer = RecordingConfirmer(approve: false)
+        let cancelLibs = writeLibraries("p.cancel", writes, cancelConfirmer, limits: TelegramWriteLimits(burst: 5, writesPerSecond: 5, minCooldownAfterCancel: 5.0))
         let cancelRt = LoomRustSession(document: noGrantDoc, libraries: cancelLibs, trust: .user)
         cancelRt.handle("go", [.string("peer:2:42"), .string("cancelled text")])
         XCTAssertTrue(waitFor(1.0) { cancelRt.value(of: "out") != .null })
@@ -594,14 +627,14 @@ final class LoomTelegramRound3Tests: XCTestCase {
         cancelRt.handle("go", [.string("peer:2:42"), .string("cooldown test")])
         XCTAssertTrue(waitFor(1.0) { cancelRt.value(of: "errCode") == .string("ERR_RATE_LIMITED") })
 
-        let (nonAdminEngine, nonAdminConfirmer) = TelegramMockFixtures.scenario(.adminPinDenied)
-        let nonAdminLibs = nonAdminEngine.makeLibraries(pluginId: "p.pin", confirmer: nonAdminConfirmer)
+        let nonAdminConfirmer = RecordingConfirmer()
+        let nonAdminLibs = writeLibraries("p.pin", RecordingWrites(admins: []), nonAdminConfirmer)
         let nonAdminRt = LoomRustSession(document: noGrantDoc, libraries: nonAdminLibs, trust: .user)
         nonAdminRt.handle("tryPin", [.string("peer:2:42"), .string("message:2:42:0:7")])
         XCTAssertTrue(waitFor(1.0) { nonAdminRt.value(of: "errCode") == .string("ERR_ADMIN_REQUIRED") })
         XCTAssertTrue(nonAdminConfirmer.proposals.isEmpty)
 
-        let hiddenLibs = engine.makeLibraries(pluginId: "p.hidden", confirmer: approveConfirmer)
+        let hiddenLibs = writeLibraries("p.hidden", writes, approveConfirmer, visibility: { TelegramReadVisibility(hiddenPeerIds: ["peer:0:777"], isPrivate: isPrivate) })
         let hiddenRt = LoomRustSession(document: noGrantDoc, libraries: hiddenLibs, trust: .user)
         hiddenRt.handle("go", [.string("peer:0:777"), .string("hidden")])
         XCTAssertTrue(waitFor(1.0) { hiddenRt.value(of: "errCode") == .string("ERR_HIDDEN_PEER") })
@@ -609,12 +642,12 @@ final class LoomTelegramRound3Tests: XCTestCase {
         hiddenRt.handle("go", [.string("peer:3:99"), .string("secret")])
         XCTAssertTrue(waitFor(1.0) { hiddenRt.value(of: "errCode") == .string("ERR_INVALID_ARGUMENTS") || hiddenRt.value(of: "errCode") == .string("ERR_SECRET_CHAT_FORBIDDEN") })
 
-        engine.updateVisibility(TelegramReadVisibility(hiddenPeerIds: ["peer:0:777"], isPrivate: true))
+        isPrivate = true
         hiddenRt.handle("go", [.string("peer:2:42"), .string("private space")])
         XCTAssertTrue(waitFor(1.0) { hiddenRt.value(of: "errCode") == .string("ERR_PRIVATE_SPACE_SUSPENDED") })
-        engine.updateVisibility(TelegramReadVisibility(hiddenPeerIds: ["peer:0:777"], isPrivate: false))
+        XCTAssertTrue(writes.executed.isEmpty)
 
-        let tightLibs = engine.makeLibraries(pluginId: "p.tight", confirmer: approveConfirmer, writeLimits: TelegramWriteLimits(burst: 1, writesPerSecond: 0.01, minCooldownAfterCancel: 0, maxPendingConfirmations: 1))
+        let tightLibs = writeLibraries("p.tight", writes, approveConfirmer, limits: TelegramWriteLimits(burst: 1, writesPerSecond: 0.01, minCooldownAfterCancel: 0, maxPendingConfirmations: 1))
         let tightRt = LoomRustSession(document: noGrantDoc, libraries: tightLibs, trust: .user)
         tightRt.handle("go", [.string("peer:2:42"), .string("first")])
         XCTAssertTrue(waitFor(1.0) { tightRt.value(of: "out") != .null })
@@ -898,20 +931,11 @@ final class LoomTelegramRound3Tests: XCTestCase {
     }
 
     func testPowerQueriesAnalyticsRankedSearchThreadsAndInsights() throws {
-        let engine = TelegramMockFixtures.highVolume(messageCount: 600)
-        var offMainThread = false
-        let statsExp = expectation(description: "off-main stats")
-        let samples = engine.messages(in: "peer:2:42").map {
-            TelegramAnalyticsSample(authorId: $0.authorId, authorTitle: $0.authorId == "peer:0:9" ? "Avery Chen" : "Sam Patel", text: $0.text, timestamp: $0.timestamp, mediaKinds: $0.mediaKinds, hasLink: $0.linkUrl != nil)
+        let samples = (0..<600).map { index in
+            TelegramAnalyticsSample(authorId: index % 2 == 0 ? "peer:0:9" : "peer:0:12", authorTitle: index % 2 == 0 ? "Avery Chen" : "Sam Patel",
+                                    text: "Release note \(index)", timestamp: 1_795_000_000 + index * 60, mediaKinds: index % 5 == 0 ? ["photo"] : [])
         }
-        var statsValue: Value?
-        TelegramMessageAnalyticsEngine.computeAsync(peerId: "peer:2:42", samples: samples, maxMessages: 250, topWordsLimit: 10) { value in
-            offMainThread = !Thread.isMainThread
-            statsValue = value
-            statsExp.fulfill()
-        }
-        wait(for: [statsExp], timeout: 3.0)
-        XCTAssertTrue(offMainThread)
+        let statsValue = TelegramMessageAnalyticsEngine.computeSync(peerId: "peer:2:42", samples: samples, maxMessages: 250, topWordsLimit: 10)
         XCTAssertEqual(recordField(statsValue, "scannedCount"), .int(250))
         XCTAssertEqual(recordField(statsValue, "truncated"), .bool(true))
         XCTAssertGreaterThan(recordField(statsValue, "countsByDay")?.asList?.count ?? 0, 0)
@@ -924,8 +948,7 @@ final class LoomTelegramRound3Tests: XCTestCase {
             XCTFail("Expected mediaBreakdown record")
         }
 
-        let std = TelegramMockFixtures.standard()
-        let libs = std.makeLibraries(pluginId: "org.example.power")
+        let libs = TelegramReadLibrary.make(backend: TelegramReadMockBackend(), grants: Set(TelegramReadSource.allCases.map(\.permission)))
         let docSource = try loomFixture("PowerQueriesAnalyticsRankedSearchThreadsAndInsights")
         let doc = try LoomCompiler.compile(docSource, libraries: libs, trust: .user)
         let rt = LoomRustSession(document: doc, libraries: libs, trust: .user)
@@ -934,13 +957,13 @@ final class LoomTelegramRound3Tests: XCTestCase {
         XCTAssertTrue(waitFor(2.0) { rt.value(of: "stats") != .null && rt.value(of: "ranked") != .null })
         _ = rt.flush()
 
-        XCTAssertEqual(recordField(rt.value(of: "stats"), "scannedCount"), .int(5))
+        XCTAssertEqual(recordField(rt.value(of: "stats"), "scannedCount"), .int(3))
         let rankedHits = recordField(rt.value(of: "ranked"), "items")?.asList ?? []
         XCTAssertGreaterThanOrEqual(rankedHits.count, 1)
         XCTAssertEqual(recordField(recordField(rankedHits.first, "message"), "id"), .string("message:2:42:0:7"))
-        XCTAssertEqual(recordField(rt.value(of: "ctx"), "before")?.asList?.count, 2)
-        XCTAssertEqual(recordField(rt.value(of: "ctx"), "after")?.asList?.count, 2)
-        XCTAssertEqual(recordField(rt.value(of: "tree"), "totalNodes"), .int(4))
+        XCTAssertEqual(recordField(rt.value(of: "ctx"), "before")?.asList?.count, 1)
+        XCTAssertEqual(recordField(rt.value(of: "ctx"), "after")?.asList?.count, 1)
+        XCTAssertEqual(recordField(rt.value(of: "tree"), "totalNodes"), .int(3))
         XCTAssertEqual(recordField(rt.value(of: "tree"), "maxDepthReached"), .int(2))
         XCTAssertGreaterThanOrEqual(recordField(rt.value(of: "reactors"), "totalCount")?.asInt ?? 0, 1)
         XCTAssertEqual(recordField(rt.value(of: "receipts"), "available"), .bool(true))
@@ -972,35 +995,34 @@ final class LoomTelegramRound3Tests: XCTestCase {
     }
 
     func testPerformanceSharedHubListsPaginationAndMemoryCaps() throws {
-        let engine = TelegramMockFixtures.standard()
+        let backend = TenKDirectBackend(count: 20)
         let hub = TelegramSharedSubscriptionHub()
         let raw: [Value] = ["peer:2:42", 20]
         let arguments = try XCTUnwrap(TelegramReadArguments(TelegramReadSource.chatsLastMessages.parameters, raw))
         var lists = Array(repeating: [Value](), count: 10)
         var cancels: [() -> Void] = []
         for i in 0..<10 {
-            cancels.append(hub.subscribe(source: .chatsLastMessages, rawArgs: raw, arguments: arguments, backend: engine,
+            cancels.append(hub.subscribe(source: .chatsLastMessages, rawArgs: raw, arguments: arguments, backend: backend,
                                          onSnapshot: { lists[i] = $0.asList ?? [] }, onComplete: {}))
         }
-        XCTAssertEqual(engine.upstreamStartCount, 1)
+        XCTAssertEqual(backend.starts, 1)
         XCTAssertEqual(hub.metrics.activeUpstreamCount, 1)
         XCTAssertEqual(hub.metrics.activeSubscriberCount, 10)
         XCTAssertEqual(hub.metrics.dedupeHits, 9)
 
-        let newMsg = TelegramMockEngine.StoredMessage(
-            id: "message:2:42:0:999", peerId: "peer:2:42", authorId: "peer:0:9",
-            author: TelegramReadRecords.peer(id: "peer:0:9", kind: "user", title: "Avery Chen"),
-            text: "Incremental insert!", timestamp: 1_795_500_000, isIncoming: true, isRead: false
-        )
-        engine.pushIncrementalInsert(peerId: "peer:2:42", message: newMsg, at: 0)
-        engine.pushIncrementalPatch(peerId: "peer:2:42", messageId: "message:2:42:0:999", fields: ["text": .string("Incremental patched!")])
+        let id: Value = "message:2:42:0:999", messages = backend.messages
+        func message(_ text: String) -> Value {
+            TelegramReadRecords.message(id: id, peerId: "peer:2:42", text: text, timestamp: 1_795_500_000, isIncoming: true, isRead: false)
+        }
+        backend.pushSnapshot([message("Incremental insert!")] + messages)
+        backend.pushSnapshot([message("Incremental patched!")] + messages)
         for list in lists {
             let first = list.first
             XCTAssertEqual(recordField(first, "id"), .string("message:2:42:0:999"))
             XCTAssertEqual(recordField(first, "text"), .string("Incremental patched!"))
         }
-        engine.pushIncrementalMove(peerId: "peer:2:42", messageId: "message:2:42:0:999", to: 2)
-        engine.pushIncrementalRemove(peerId: "peer:2:42", messageId: "message:2:42:0:999")
+        backend.pushSnapshot(messages[..<2] + [message("Incremental patched!")] + messages[2...])
+        backend.pushSnapshot(messages)
         for list in lists {
             let ids = list.compactMap { recordField($0, "id")?.asString }
             XCTAssertFalse(ids.contains("message:2:42:0:999"))
@@ -1105,30 +1127,24 @@ final class LoomTelegramRound3Tests: XCTestCase {
         let sig = LoomCompletion.signatureHelp(sigSource, cursor: sigSource.utf16.count, data: completionData)?.signature
         XCTAssertTrue(sig?.contains("telegram.write.sendText") == true)
         XCTAssertTrue(sig?.contains("text") == true)
-
-        let emptyEngine = TelegramMockFixtures.empty()
-        XCTAssertTrue(emptyEngine.messages(in: "peer:2:42").isEmpty)
-        let hvEngine = TelegramMockFixtures.highVolume(messageCount: 100)
-        XCTAssertEqual(hvEngine.messages(in: "peer:2:42").count, 100)
     }
 
     func testScopedWriteGrantsAndScheduledMutePolicy() throws {
-        let engine = TelegramMockFixtures.standard()
-        let confirmer = TelegramMockConfirmer(approve: true)
+        let writes = RecordingWrites(), confirmer = RecordingConfirmer()
         let writeLimits = TelegramWriteLimits(burst: 20, writesPerSecond: 20, minCooldownAfterCancel: 0)
         let source = try loomFixture("ScopedWriteGrantsAndScheduledMutePolicy")
 
-        let draftLibs = engine.makeLibraries(pluginId: "p.draft", confirmer: confirmer, grants: [TelegramWritePermission.draftsWrite], writeLimits: writeLimits)
+        let draftLibs = writeLibraries("p.draft", writes, confirmer, grants: [TelegramWritePermission.draftsWrite], limits: writeLimits)
         let doc = try LoomCompiler.compile(source, libraries: draftLibs, trust: .user)
         let draftRt = LoomRustSession(document: doc, libraries: draftLibs, trust: .user)
         draftRt.handle("doDraft")
         XCTAssertTrue(waitFor(1.0) { draftRt.value(of: "out") != .null })
         XCTAssertEqual(recordField(draftRt.value(of: "out"), "ok"), .bool(true))
-        XCTAssertEqual(engine.drafts["peer:2:42"], "Narrow draft")
+        XCTAssertEqual(writes.executed, [.init(operation: .saveDraft, values: ["peer:2:42", "Narrow draft"])])
         draftRt.handle("doSend")
         XCTAssertTrue(waitFor(1.0) { draftRt.value(of: "errCode") == .string("ERR_PERMISSION_DENIED") })
 
-        let markLibs = engine.makeLibraries(pluginId: "p.mark", confirmer: confirmer, grants: [TelegramWritePermission.messagesMarkRead], writeLimits: writeLimits)
+        let markLibs = writeLibraries("p.mark", writes, confirmer, grants: [TelegramWritePermission.messagesMarkRead], limits: writeLimits)
         let markRt = LoomRustSession(document: doc, libraries: markLibs, trust: .user)
         markRt.handle("doMarkRead")
         XCTAssertTrue(waitFor(1.0) { markRt.value(of: "out") != .null })
@@ -1136,12 +1152,11 @@ final class LoomTelegramRound3Tests: XCTestCase {
         markRt.handle("doSend")
         XCTAssertTrue(waitFor(1.0) { markRt.value(of: "errCode") == .string("ERR_PERMISSION_DENIED") })
 
-        let scheduledEngine = TelegramMockFixtures.withHiddenChats(["peer:0:777"])
-        let bgLibs = scheduledEngine.makeLibraries(
-            pluginId: "p.focus",
-            confirmer: nil,
+        let scheduledWrites = RecordingWrites()
+        let bgLibs = writeLibraries(
+            "p.focus", scheduledWrites, nil,
             grants: [TelegramWritePermission.chatsMuteScheduled],
-            writeLimits: writeLimits,
+            limits: writeLimits,
             isBackground: true,
             scheduledMutePolicy: { peer, op, _ in
                 peer.string == "peer:2:42" && (op == .mute || op == .unmute)
@@ -1150,19 +1165,19 @@ final class LoomTelegramRound3Tests: XCTestCase {
         let bgRt = LoomRustSession(document: doc, libraries: bgLibs, trust: .user)
         bgRt.handle("doMute", [.string("peer:2:42")])
         XCTAssertTrue(waitFor(1.0) { bgRt.value(of: "errCode") == .string("ERR_CONFIRMATION_UNAVAILABLE") })
-        XCTAssertNil(scheduledEngine.mutedUntil["peer:2:42"] ?? nil)
 
         bgRt.handle("doMute", [.string("peer:2:88")])
         XCTAssertTrue(waitFor(1.0) { bgRt.value(of: "errCode") == .string("ERR_CONFIRMATION_REQUIRED") })
 
         bgRt.handle("doMute", [.string("peer:0:777")])
         XCTAssertTrue(waitFor(1.0) { bgRt.value(of: "errCode") == .string("ERR_HIDDEN_PEER") })
+        XCTAssertTrue(scheduledWrites.executed.isEmpty)
     }
 
     func testAsyncReadOverloadsFanOutAIRateLimitAndStructuredReadErrors() throws {
         var fakeTime: TimeInterval = 1_000
-        let engine = TelegramMockFixtures.standard()
-        let libs = engine.makeLibraries(
+        let libs = TelegramReadLibrary.make(
+            backend: TelegramReadMockBackend(),
             pluginId: "p.async",
             grants: [
                 TelegramReadPermission(rawValue: "messages.read"),
@@ -1182,11 +1197,11 @@ final class LoomTelegramRound3Tests: XCTestCase {
         let replies = recordField(rt.value(of: "unseenReplies"), "items")?.asList ?? []
         XCTAssertFalse(replies.isEmpty)
         let msgs = rt.value(of: "msgs")?.asList ?? []
-        let msg8 = msgs.first { recordField($0, "id") == .string("message:2:42:0:8") }
-        XCTAssertEqual(recordField(recordField(msg8, "webPage"), "siteName"), .string("Telegram Blog"))
-        XCTAssertEqual(recordField(msg8, "entities")?.asList?.count, 1)
-        let msg9 = msgs.first { recordField($0, "id") == .string("message:2:42:0:9") }
-        XCTAssertEqual(recordField(msg9, "replyToAuthorId"), .string("peer:0:9"))
+        let msg7 = msgs.first { recordField($0, "id") == .string("message:2:42:0:7") }
+        XCTAssertEqual(recordField(recordField(msg7, "webPage"), "siteName"), .string("Telegram Blog"))
+        XCTAssertEqual(recordField(msg7, "entities")?.asList?.count, 1)
+        let msg6 = msgs.first { recordField($0, "id") == .string("message:2:42:0:6") }
+        XCTAssertEqual(recordField(msg6, "replyToAuthorId"), .string("peer:0:9"))
 
         let gifts = rt.value(of: "catalog")?.asList ?? []
         let plush = gifts.first { recordField($0, "id") == .string("9001") }
@@ -1220,8 +1235,8 @@ final class LoomTelegramRound3Tests: XCTestCase {
     }
 
     func testStructuredReadErrorOnBudgetExceeded() throws {
-        let engine = TelegramMockFixtures.standard()
-        let libs = engine.makeLibraries(
+        let libs = TelegramReadLibrary.make(
+            backend: TelegramReadMockBackend(),
             pluginId: "p.budget",
             grants: [TelegramReadPermission(rawValue: "messages.read"), TelegramReadPermission(rawValue: "chats.read")],
             limits: TelegramReadLimits(concurrent: 1, burst: 5, startsPerSecond: 5)

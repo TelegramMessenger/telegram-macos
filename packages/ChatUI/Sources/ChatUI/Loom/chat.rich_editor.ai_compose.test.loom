@@ -94,3 +94,9 @@ test "an over-limit prompt shakes instead of sending and late input after finish
     handle("input", args: ["prompt", "Late edit"])
     expect(prompt == "Short" && result == 7 && button.enabled == false)
 }
+
+test "an over-limit prompt moves the keyboard back to the field" {
+    handle("input", args: ["prompt", padEnd("", 1025, "a")])
+    handle("primary")
+    expectCall("ui.focus", args: ["prompt"], count: 1)
+}

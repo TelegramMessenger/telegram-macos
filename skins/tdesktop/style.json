@@ -242,6 +242,10 @@
     "viewerBackdropWhite": 34,
     "viewerBackdropAlpha": 235,
     "viewerDirect": 1,
+    "viewerArrowReach": 90,
+    "viewerThumbWidth": 56,
+    "viewerThumbGap": 3,
+    "viewerThumbRoom": 12,
     "viewerFade": 150,
     "viewerIdleDelay": 1100,
     "viewerHideDuration": 600,
@@ -390,7 +394,8 @@
     "padding": 5,
     "itemHeight": 34,
     "day": {"background": "#FFFFFF", "separator": "#F1F1F1", "text": "#000000", "icon": "#222222"},
-    "night": {"background": "#17212B", "separator": "#232F39", "text": "#F5F5F5", "icon": "#E9E8E8"}
+    "night": {"background": "#17212B", "separator": "#232F39", "text": "#F5F5F5", "icon": "#E9E8E8"},
+    "stage": {"background": "#292D33", "separator": "#343940", "text": "#FFFFFF", "icon": "#FFFFFF", "hover": "#343940"}
   },
   "scrollbar": {"width": 4, "radius": 2, "inset": 3, "top": 3, "bottom": 3, "hoverWidth": 4, "hold": 1000, "fade": 150, "day": "#00000053", "night": "#FFFFFF53"},
   "accents": {

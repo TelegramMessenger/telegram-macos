@@ -441,3 +441,11 @@ test "a refusal that comes after Close leaves no error for the next visit" {
     advance(5000)
     expect(!unlistedError && !fetchingUnlisted)
 }
+
+test "a resale already waiting for its answer says so and gives the window back" {
+    handle("resaleState", args: ["paying", nil])
+    handle("resaleState", args: ["idle", nil])
+    handle("resaleState", args: ["pending", nil])
+    expect(state("closable") && !state("resalePending"))
+    expectCall("ui.toast", args: ["Pending"], count: 1)
+}

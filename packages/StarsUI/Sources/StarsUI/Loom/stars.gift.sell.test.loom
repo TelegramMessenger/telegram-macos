@@ -259,3 +259,15 @@ test "a pasted TON price with two thousands marks keeps its value" {
     handle("input", args: ["amount", "1,234,567"])
     expect(amountText == "1234567")
 }
+
+test "a price written another way but equal to the opening one is not a change" {
+    set(sale: ["tonOnly": true, "prices": [["currency": "ton", "amount": 2500000000]]])
+    handle("appear")
+    expect(amountText == "2.5")
+    handle("input", args: ["amount", "2.50"])
+    expect(!hasDraft())
+    handle("input", args: ["amount", "02.5"])
+    expect(!hasDraft())
+    handle("input", args: ["amount", "2.6"])
+    expect(hasDraft())
+}

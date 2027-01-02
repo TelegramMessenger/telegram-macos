@@ -10,65 +10,49 @@ final class StoryPlaybackAndGlitchTests: XCTestCase {
         return false
     }
 
-    func testPausedVideoSeekUpdatesStateTimestamp() {
-        let view = StoryVideoView(frame: CGRect(x: 0, y: 0, width: 200, height: 360))
-        view.play()
-        view.pause()
-        let before = view.state.status?.timestamp ?? 0
-        view.seek(toProgress: 0.6)
-        XCTAssertGreaterThan(view.state.status?.timestamp ?? 0, before + 2.0)
-        XCTAssertEqual(view.state.status?.timestamp ?? 0, view.duration * 0.6, accuracy: 0.05)
+    private func wait(seconds: Double) {
+        let waited = expectation(description: "clock")
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { waited.fulfill() }
+        wait(for: [waited], timeout: seconds + 1)
+    }
 
-        view.play()
-        XCTAssertTrue(isPlaying(view.state), "Expected playing state after resume")
-        XCTAssertEqual(view.state.status?.timestamp ?? 0, view.duration * 0.6, accuracy: 0.05)
+    func testAFilmStandsWhereItsPlayerStandsAndEndsOnlyWithIt() {
+        let view = StoryVideoView(frame: CGRect(x: 0, y: 0, width: 200, height: 360))
+        view.apply(.init(generationTimestamp: 100, duration: 5, dimensions: .zero, timestamp: 0, baseRate: 1, volume: 1, seekId: 0, status: .buffering(initial: true, whilePlaying: true)))
+        XCTAssertFalse(isPlaying(view.state))
+        view.apply(.init(generationTimestamp: 0, duration: 5, dimensions: .zero, timestamp: 1, baseRate: 1, volume: 1, seekId: 0, status: .playing))
+        XCTAssertFalse(isPlaying(view.state), "The bar must stand until the player reports its rate")
+        view.apply(.init(generationTimestamp: 100, duration: 5, dimensions: .zero, timestamp: view.duration, baseRate: 1, volume: 1, seekId: 0, status: .playing))
+        XCTAssertTrue(isPlaying(view.state))
+        wait(seconds: 0.2)
+        XCTAssertNotEqual(view.state, .finished, "No clock of the viewer's own ends a film")
+        view.apply(.init(generationTimestamp: 100, duration: 5, dimensions: .zero, timestamp: 2, baseRate: 1, volume: 1, seekId: 0, status: .paused))
+        XCTAssertEqual(view.state.status?.timestamp, 2)
         view.disappear()
     }
 
-    func testPlayingSeekInvalidatesPreviousFinishTimer() {
+    func testAFilmThatDidNotOpenStillEnds() {
         let view = StoryVideoView(frame: CGRect(x: 0, y: 0, width: 200, height: 360))
-        view.play()
-        view.seek(toProgress: 0.97)
-        view.seek(toProgress: 0.0)
-
-        let waited = expectation(description: "old finish timer window elapsed")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            waited.fulfill()
-        }
-        wait(for: [waited], timeout: 1.0)
-
-        XCTAssertNotEqual(view.state, .finished, "Previous finish timer was not invalidated on seek")
+        view.apply(.init(generationTimestamp: 100, duration: 5, dimensions: .zero, timestamp: view.duration - 0.05, baseRate: 1, volume: 1, seekId: 0, status: .paused, isFailed: true))
+        wait(seconds: 0.3)
+        XCTAssertEqual(view.state, .finished)
         view.disappear()
     }
 
-    func testPlaybackAndBufferingKeepTheirClocksAndResumeVolumes() throws {
+    func testAPhotoClockStandsWhilePausedAndStartsAgain() {
         let view = StoryLayoutView(frame: CGRect(x: 0, y: 0, width: 200, height: 360))
-        defer { view.disappear() }
         view.play()
-        let initial = try XCTUnwrap(view.state.status)
-        XCTAssertEqual(initial.timestamp, 0)
+        wait(seconds: 0.2)
         view.pause()
-        let paused = try XCTUnwrap(view.state.status)
-        XCTAssertEqual(paused.generationTimestamp, initial.generationTimestamp)
-        XCTAssertGreaterThanOrEqual(paused.timestamp, initial.timestamp)
-        XCTAssertEqual(paused.volume, initial.volume)
-        view.pause()
-        XCTAssertEqual(view.state.status, paused)
-
-        view.bufferingPlay()
-        let buffered = try XCTUnwrap(view.state.status)
-        XCTAssertEqual(buffered.timestamp, paused.timestamp)
-        XCTAssertEqual(buffered.volume, initial.volume)
-        view.bufferingPause()
-        let bufferingPaused = try XCTUnwrap(view.state.status)
-        XCTAssertEqual(bufferingPaused.generationTimestamp, buffered.generationTimestamp)
-        XCTAssertEqual(bufferingPaused.volume, 1)
+        let paused = view.state.status?.timestamp ?? 0
+        XCTAssertEqual(paused, 0.2, accuracy: 0.15)
+        wait(seconds: 0.2)
         view.play()
-        XCTAssertEqual(view.state.status?.timestamp, bufferingPaused.timestamp)
-        XCTAssertEqual(view.state.status?.volume, 1)
+        XCTAssertTrue(isPlaying(view.state))
+        XCTAssertEqual(view.state.status?.timestamp, paused)
         view.restart()
         XCTAssertEqual(view.state.status?.timestamp, 0)
-        XCTAssertEqual(view.state.status?.volume, initial.volume)
+        view.disappear()
     }
 
     func testPhotoStoryPlaysWhenHighQualityCacheCompletesBeforeLocalStatus() {

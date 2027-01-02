@@ -93,7 +93,7 @@ public struct LoomSkinStyle: Codable {
 
     public struct Menu: Codable {
         public let radius, padding, itemHeight: Int?
-        public let day, night: [String: String]?
+        public let day, night, stage: [String: String]?
     }
 
     public struct Scrollbar: Codable {
@@ -310,7 +310,7 @@ public struct LoomSkinPackage: Codable {
         "pickerRowHeight": 32...72, "pickerRowPhoto": 24...56, "pickerRowInset": 0...24, "menuIconGap": 4...24, "tooltipPadH": 2...24, "tooltipPadV": 0...16, "tooltipGap": 0...24, "tooltipEdge": 0...40, "profileCardWidth": 320...1600, "profileCardRadius": 0...36, "profileColoredBody": 0...1,
         "profileValueLeading": 0...100, "alertShowsAppName": 0...1, "profileValueSize": 10...24, "profileCompactHeader": 0...1, "profileAvatarSize": 60...120, "profileMediaList": 0...1, "fileRowPhoto": 32...80, "fileRowGap": 4...24, "fileRowTop": 0...20, "fileRowBottom": 0...20, "fileRowTitleTop": 0...12, "memberRowHeight": 48...80, "memberPhoto": 32...56, "memberRowInset": 8...28, "memberRowGap": 8...24, "memberHeaderHeight": 48...72, "memberHeaderIcon": 20...40, "profileFieldLayout": 0...1, "profileContactDialog": 0...1, "profileGiftGlass": 0...1, "walletCardFlight": 0...1, "walletCardInset": 0...80, "walletCardFold": 0...1, "walletActionInset": 0...80, "walletRowInset": 8...30, "walletRowAvatar": 32...48, "walletRowText": 12...15, "walletRowGap": 0...6, "giftDetailWidth": 0...480, "modalCloseTrailing": 0...1, "toastMeasureInWindow": 0...1, "chatStackBack": 0...1, "messageMenuLayout": 0...1, "compactPlayer": 0...1, "chatDateCalendar": 0...1, "datePillFullWidth": 0...1, "messageShareAlways": 0...1, "datePillFullDate": 0...1, "folderSettingsLayout": 0...1, "proxySettingsLayout": 0...1, "languagePackLayout": 0...1, "accountInfoLayout": 0...1, "dataStorageLayout": 0...1, "notificationSettingsLayout": 0...1, "mediaSendDialog": 0...1,
         "fontSize": 11...20, "rowFontSize": 12...22, "density": 80...125,
-        "viewerControlsHeight": 120...200, "viewerContentInset": 54...200, "viewerFade": 0...500, "viewerDirect": 0...1,
+        "viewerControlsHeight": 120...200, "viewerContentInset": 54...200, "viewerFade": 0...500, "viewerDirect": 0...1, "viewerArrowReach": 60...120, "viewerThumbWidth": 24...80, "viewerThumbGap": 0...12, "viewerThumbRoom": 0...24,
         "viewerIdleDelay": 0...10000, "viewerHideDuration": 0...1000, "viewerShowDuration": 0...1000,
         "viewerBackdropWhite": 0...255, "viewerBackdropAlpha": 128...255,
         "menuStartWidth": 0...100, "menuStartHeight": 0...100, "menuStartOpacity": 0...100, "menuFadeBand": 0...100, "menuRim": 0...1, "menuConsumeOutsideClick": 0...1, "menuAtPointer": 0...1, "menuKeyboardSubmenus": 0...1, "menuFolderMaxHeight": 100...600, "buttonPointer": 0...1, "buttonFeedback": 0...1, "buttonHoverFallback": 0...1, "buttonPressScale": 0...1,
@@ -376,7 +376,7 @@ public struct LoomSkinPackage: Codable {
     public static let scrollbarRanges = ["width": 2...12, "radius": 0...6, "inset": 0...8, "top": 0...16, "bottom": 0...16, "hoverWidth": 2...12, "hold": 300...5000, "fade": 0...1000]
     public static let toastRanges = ["fadeIn": 0...1000, "fadeOut": 0...2000, "duration": 1000...10000]
     public static let motionRanges = ["duration": 0...350, "layer": 0...600, "section": 0...600, "sectionShift": 0...400, "header": 0...600, "menuShow": 0...600, "menuHide": 0...600]
-    public static let menuColors: Set<String> = ["background", "separator", "text", "icon"]
+    public static let menuColors: Set<String> = ["background", "separator", "text", "icon", "hover"]
 
     public static let paletteKeys: Set<String> = [
         "basicAccent", "background", "text", "grayText", "link", "accent", "redUI", "greenUI", "blackTransparent", "grayTransparent", "grayUI", "darkGrayText",
@@ -549,8 +549,8 @@ public struct LoomSkinPackage: Codable {
         if let menu = style?.menu {
             let values = ["radius": menu.radius, "padding": menu.padding, "itemHeight": menu.itemHeight]
             guard values.allSatisfy({ key, value in value.map { Self.menuRanges[key]?.contains($0) == true } ?? true }),
-                  [menu.day, menu.night].allSatisfy({ ($0 ?? [:]).allSatisfy { Self.menuColors.contains($0.key) && Self.isPaletteColor($0.value) } }) else {
-                throw LoomCompilationFailure(message: "Use menu.radius 0–16, menu.padding 0–16, menu.itemHeight 22–44 and day or night background, separator, text and icon as #RRGGBB or #RRGGBBAA.")
+                  menu.day?["hover"] == nil, menu.night?["hover"] == nil, [menu.day, menu.night, menu.stage].allSatisfy({ ($0 ?? [:]).allSatisfy { Self.menuColors.contains($0.key) && Self.isPaletteColor($0.value) } }) else {
+                throw LoomCompilationFailure(message: "Use menu.radius 0–16, menu.padding 0–16, menu.itemHeight 22–44 and day, night or stage background, separator, text and icon as #RRGGBB or #RRGGBBAA; stage also takes hover.")
             }
         }
         if let bar = style?.scrollbar {

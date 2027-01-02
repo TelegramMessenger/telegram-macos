@@ -52,7 +52,7 @@ func chatListMediaPreviewItem(context: any AccountContextProtocol, message: Engi
     if let file = media as? TelegramMediaFile, let dimensions = file.dimensions {
         let reference = FileMediaReference.message(message: MessageReference(message), media: file)
         return LoomMediaImages.Item(media: file, dimensions: dimensions.size, signal: { scale in
-            mediaGridMessageVideo(account: account, fileReference: reference, scale: scale)
+            chatMessageVideo(account: account, fileReference: reference, scale: scale, autoFetchFullSize: true)
         })
     }
     return nil

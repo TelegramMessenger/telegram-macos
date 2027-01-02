@@ -245,3 +245,58 @@ fn restore_folder_paths_timestamps_and_auto_download_rules() {
     assert!(!auto_download_allowed(AutoDownloadRule { media_kind: 3, file_size: 1024 * 1024 + 1, ..base }, false));
     assert!(!auto_download_allowed(AutoDownloadRule { media_kind: 2, file_size: 501, ..base }, false));
 }
+
+const WARNED_TYPES: &str = "\
+    7z action alias apk app appex appimage applescript bash bat bin bundle bz2 class cmd com command \
+    conf cpgz cpio csh deb desktop dmg docm dylib exe fileloc fish framework gz htm html img inetloc \
+    ini ipa iso jar js jse kext ksh lnk lua lz lzma md mdimporter mhtml mjs mobileconfig mpkg msi osax \
+    out php pkg pl plist plugin pm pptm prefpane ps1 psm1 py pyc pyw pyz pyzw qlgenerator rar rb rpm \
+    run saver scpt scptd scr sh shtml so sparseimage svg tar tbz tcl tcsh terminal tgz tool txz url vbe \
+    vbs webarchive webloc workflow wsf xhtm xhtml xip xlsm xpc xz zip zsh zst";
+
+#[test]
+fn a_file_name_that_ends_with_an_invisible_character_keeps_its_warning() {
+    let verdict = |name: &str, mime: Option<&str>| {
+        saved_file_verdict(Some(name), mime, "d", true, false, SystemKind::Mac)
+    };
+    for extension in WARNED_TYPES.split_whitespace() {
+        for extension in [extension.to_owned(), extension.to_uppercase()] {
+            let clean = verdict(&format!("a.txt.{extension}"), Some("txt"));
+            let hidden = verdict(&format!("a.txt.{extension}\u{200b}"), Some("txt"));
+            assert!(clean.needs_preview_warning && hidden.needs_preview_warning, "{extension}");
+            assert_eq!(hidden.saved_extension, clean.saved_extension, "{extension}");
+            assert_eq!(hidden.is_danger_auto_download, clean.is_danger_auto_download, "{extension}");
+            assert_eq!(hidden.can_open_in_lockdown, clean.can_open_in_lockdown, "{extension}");
+        }
+    }
+    let marks = [
+        '\u{61c}', '\u{200e}', '\u{200f}', '\u{202a}', '\u{202b}', '\u{202c}', '\u{202d}', '\u{202e}', '\u{2066}',
+        '\u{2067}', '\u{2068}', '\u{2069}',
+    ];
+    for mark in marks {
+        assert_eq!(path_extension(&format!("a.dmg{mark}"), false), "", "{mark:?}");
+        let marked = verdict(&format!("a.dmg{mark}"), Some("dmg"));
+        assert!(marked.needs_preview_warning, "{mark:?}");
+        assert_eq!(marked.save_panel_extension, "dmg", "{mark:?}");
+    }
+    for name in ["\u{200b}", "\u{200b}\u{200b}", "\u{200e}"] {
+        let only = saved_file_verdict(Some(name), None, "d", false, false, SystemKind::Mac);
+        assert!(only.needs_preview_warning, "{name:?}");
+        assert!(!only.is_danger_auto_download, "{name:?}");
+    }
+    let plain = verdict("a.txt", Some("txt"));
+    assert!(!plain.needs_preview_warning && !plain.is_danger_auto_download && !plain.can_open_in_lockdown);
+    assert_eq!((plain.saved_extension.as_str(), plain.save_panel_extension.as_str()), ("txt", "txt"));
+}
+
+#[test]
+fn every_type_kept_from_auto_download_also_warns_before_opening() {
+    const BLOCKED: &str =
+        "action app bin caction command csh mpkg osx pkg terminal url webarchive workflow xhtm";
+    for extension in BLOCKED.split_whitespace() {
+        assert!(is_danger_auto_download_extension(extension, SystemKind::Mac), "{extension}");
+        assert!(is_preview_warning_extension(extension), "{extension}");
+        let verdict = saved_file_verdict(Some(&format!("a.{extension}")), None, "d", true, false, SystemKind::Mac);
+        assert!(verdict.is_danger_auto_download && verdict.needs_preview_warning, "{extension}");
+    }
+}

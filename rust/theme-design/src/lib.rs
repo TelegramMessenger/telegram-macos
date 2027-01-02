@@ -123,15 +123,35 @@ fn bubbles(accent: u32, dark: bool) -> Vec<u32> {
 }
 
 fn readable_bubbles(colors: &[u32]) -> Vec<u32> {
-    let readable = |&color: &u32| {
+    let darkened = |color: u32| {
         let mut value = Oklch::from_rgb(color);
-        if !(0.64..=0.82).contains(&value.l) {
-            return color;
-        }
         value.l = 0.6;
         value.rgb()
     };
-    colors.iter().map(readable).collect()
+    let readable = |&color: &u32| {
+        if (0.64..=0.82).contains(&Oklch::from_rgb(color).l) { darkened(color) } else { color }
+    };
+    let mut bubbles: Vec<u32> = colors.iter().map(readable).collect();
+    let Some(&first) = bubbles.first() else {
+        return bubbles;
+    };
+    let text = if weighted(first, |channel| channel) > 0.75 { 0.0 } else { 1.0 };
+    for color in &mut bubbles {
+        let light = weighted(*color, linear);
+        if (light.max(text) + 0.05) / (light.min(text) + 0.05) < 3.0 {
+            *color = darkened(*color);
+        }
+    }
+    bubbles
+}
+
+fn weighted(color: u32, channel: impl Fn(f64) -> f64) -> f64 {
+    let part = |shift: u32| channel(f64::from(color >> shift & 0xff) / 255.0);
+    0.2126 * part(16) + 0.7152 * part(8) + 0.0722 * part(0)
+}
+
+fn linear(channel: f64) -> f64 {
+    if channel <= 0.04045 { channel / 12.92 } else { ((channel + 0.055) / 1.055).powf(2.4) }
 }
 
 fn tinted(color: u32, hue: f64, level: f64) -> Option<u32> {

@@ -2,8 +2,7 @@ import Foundation
 import WidgetEngineContract
 
 package protocol WidgetEngineRunner: AnyObject {
-    associatedtype Config
-    func apply(_ message: WidgetEngineMessage<Config>)
+    func apply(_ message: WidgetEngineMessage)
     func close()
 }
 
@@ -31,7 +30,7 @@ package final class WidgetEngineCore<Engine: WidgetEngineRunner> {
     }
 
     package func open<Backend: RawRepresentable>(features: String, backend: String, make: (Set<String>, Backend) -> Engine) -> String? where Backend.RawValue == String {
-        guard features.utf8.count <= 4096, backend.utf8.count <= 64 else { return "invalid widget options" }
+        guard WidgetEngineWire.admits(WidgetEngineWire.encodeOpen(features: features, backend: backend)) else { return "invalid widget options" }
         guard sandboxed else { return "the widget engine service is not sandboxed" }
         guard let known = Backend(rawValue: backend) else { return "unknown widget engine backend" }
         if let requiredBackend, backend != requiredBackend { return "the widget engine service runs only \(requiredBackend)" }
@@ -44,15 +43,15 @@ package final class WidgetEngineCore<Engine: WidgetEngineRunner> {
     }
 
     @discardableResult
-    package func send(_ message: WidgetEngineMessage<Engine.Config>) -> Refusal? {
-        guard message.isAdmitted else { return .invalid }
+    package func send(_ message: WidgetEngineMessage, checked: Bool = false) -> Refusal? {
+        guard checked || message.isAdmitted else { return .invalid }
         guard let engine = current else { return .notOpen }
         engine.apply(message)
         return nil
     }
 
-    package func engine(for call: WidgetEngineCall) -> Engine? {
-        return call.isAdmitted ? current : nil
+    package func engine(for call: WidgetEngineCall, checked: Bool = false) -> Engine? {
+        return checked || call.isAdmitted ? current : nil
     }
 
     package func close() {

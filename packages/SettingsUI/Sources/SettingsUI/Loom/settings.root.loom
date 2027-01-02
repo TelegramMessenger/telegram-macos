@@ -254,6 +254,8 @@ on change(name) {
             if searchInput.items != nil {
                 results = searchInput.recentIds != nil ? searchInput : matchedSearchInput(searchInput)
                 resultRounds = resultRounds + 1
+            } else if query == "" && results.recentIds == nil {
+                results = nil
             }
         }
     }
@@ -302,6 +304,8 @@ on open(id) {
         if data.ready { settingsRoot.openScreen("settings.folders") }
     } else if id == "passport" {
         ui.info(l10n("Passport.NotSupported"))
+    } else if id == "searchFocus" {
+        ui.focus("search")
     } else if id == "addAccount" && data.accountPicker != nil {
         if !data.support && canAddAccount() { settingsRoot.open(accountAdditionAction()) }
     } else if id == "calls" || id == "power" || id == "shortcuts" {

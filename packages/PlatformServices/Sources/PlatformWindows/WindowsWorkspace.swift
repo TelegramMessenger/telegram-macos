@@ -21,12 +21,12 @@ public final class WindowsWorkspace: DesktopWorkspace {
     private let shell: WindowsShellBus
     private let downloadMark: WindowsDownloadMark?
 
-    public init(shell: WindowsShellBus, events: WindowsSessionEvents? = nil, base: PlatformWorkspace,
+    public init(shell: WindowsShellBus, base: PlatformWorkspace,
                 downloadMark: WindowsDownloadMark? = .system,
                 deliver: @escaping (@escaping () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) }) {
         self.shell = shell
         self.downloadMark = downloadMark
-        super.init(base: base, browserScheme: "windows-browser", sessionEvents: events, deliver: deliver)
+        super.init(base: base, browserScheme: "windows-browser", deliver: deliver)
     }
 
     public override func openLocalFile(_ url: URL) -> Bool { WindowsFilePath.windowsPath(from: url).map(shell.openFile) ?? false }
