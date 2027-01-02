@@ -643,6 +643,20 @@ fn reads_cyrillic_and_japanese_text_without_a_named_character_set() {
 }
 
 #[test]
+fn reads_half_width_and_kanji_japanese_without_a_named_character_set() {
+    let cases: [(&[u8], &str); 5] = [
+        (b"*\xC3\xDE\xBB\xDE\xB2\xDDQR*", "*ﾃﾞｻﾞｲﾝQR*"),
+        (b"\x8A\xBF\x8E\x9A\x8F\xEE\x95\xF1", "漢字情報"),
+        (b"ID 7: \x93\xFA\x96{\x8C\xEA", "ID 7: 日本語"),
+        (b"\xC9T\xC9 \xC0 \xC9vian", "ÉTÉ À Évian"),
+        (b"l\x92\xE9t\xE9, l\x92\xE9cole", "l\u{92}été, l\u{92}école"),
+    ];
+    for (bytes, text) in cases {
+        assert_eq!(drawn(&[Part::Bytes(bytes)]), vec![text.to_string()]);
+    }
+}
+
+#[test]
 fn follows_turned_tilted_and_mirrored_codes() {
     for (version, turn, tilt, module, is_mirrored) in [
         (2, 0.0, 0.0, 6.0, false),

@@ -140,12 +140,23 @@ impl QrMessage {
         let likely = match bytes.first_chunk() {
             Some(b"ST00011") => Some(Encoding::WindowsCp1251),
             Some(b"ST00013") => Some(Encoding::Named(Charset::Koi8R)),
-            _ if has_characters || has_letters() => Some(Encoding::ShiftJis),
+            _ if has_characters || has_letters() || Self::has_japanese(bytes) => Some(Encoding::ShiftJis),
             _ => None,
         };
         encoding::decode(bytes, Encoding::Utf8)
             .or_else(|| encoding::decode(bytes, likely?))
             .or_else(|| encoding::decode(bytes, Encoding::IsoLatin1))
+    }
+
+    fn has_japanese(bytes: &[u8]) -> bool {
+        let is_voiced =
+            bytes.windows(2).any(|pair| matches!(pair, [0xB6..=0xC4 | 0xCA..=0xCE, 0xDE] | [0xCA..=0xCE, 0xDF]));
+        let has_kanji = || {
+            bytes.windows(6).any(|run| {
+                run.as_chunks::<2>().0.iter().all(|&[lead, trail]| (0x88..=0x9F).contains(&lead) && trail >= 0x40)
+            })
+        };
+        is_voiced || has_kanji()
     }
 
     fn separated(letters: &[u8]) -> Vec<u8> {
