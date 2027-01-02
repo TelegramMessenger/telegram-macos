@@ -499,6 +499,28 @@ test "a limit reply cannot send the original as a rewrite" {
     expect(primaryButton().extraImage == nil && primaryButton().enabled)
 }
 
+test "late chat settings do not replace the chosen correction or save it as a new default" {
+    scenario("style")
+    tap("tab_fix")
+    handle("restore", args: ["translate", "es", true, nil])
+    expect(data.mode == "fix" && data.hasAlwaysUse && data.alwaysUse)
+    expectCall("translate.request", count: 1)
+    expectCall("translate.save", count: 0)
+    handle("translated", args: [1, "Corrected", [], false, nil])
+    expect(data.translated == "Corrected" && !data.isTranslating)
+    handle("toggle", args: ["always_use_ai"])
+    expectCall("translate.save", args: ["", "", "", false], count: 1)
+}
+
+test "an empty settings reply does not restart a completed translation" {
+    scenario("style")
+    tap("tab_translate")
+    handle("translated", args: [1, "Done", [], false, nil])
+    handle("restore", args: ["", nil, false, nil])
+    expectCall("translate.request", count: 1)
+    expect(!data.isTranslating && data.translated == "Done" && !data.alwaysUse)
+}
+
 test "the editor restores a saved slug before its style catalog arrives" {
     scenario("style")
     handle("restore", args: ["style", nil, false, ["kind": "slug", "slug": "travel"]])

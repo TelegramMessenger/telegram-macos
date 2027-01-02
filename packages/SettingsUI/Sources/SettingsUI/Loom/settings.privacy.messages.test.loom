@@ -167,6 +167,31 @@ test "a price is saved when the slider is let go, and with the keys after the la
     expectCall("account.setMessagePrivacy", args: [["mode": "paid", "price": priceAt(0.8, maximumPrice()), "nanos": 0]], count: groupedCharges ? 0 : 1)
 }
 
+test "a fee above the new limit stays editable on slider release and confirmation" {
+    scenario("paid")
+    handle("appear")
+    set(priceHeld: true, premium: true, paidAvailable: true)
+    handle("manualPrice", args: [700])
+    set(priceCap: 600)
+    handle("removed")
+    handle("primary")
+    expectCall("account.setMessagePrivacy", count: 0)
+    expectCall("navigate.back", count: 0)
+    expect(!saved && hasDraft() && selection.price == 700)
+    handle("manualPrice", args: [600])
+    handle("primary")
+    expectCall("account.setMessagePrivacy", args: [["mode": "paid", "price": 600, "nanos": 0]], count: 1)
+}
+
+test "a lower cap does not block saving exceptions without a new fee" {
+    scenario("paid")
+    handle("appear")
+    set(priceCap: 100, premium: true, paidAvailable: true)
+    handle("exceptionsUpdated", args: [[3, 4], true])
+    handle("primary")
+    expectCall("account.setMessagePrivacy", args: [nil], count: 1)
+}
+
 test "a price that was typed is saved" {
     scenario("paid")
     handle("appear")

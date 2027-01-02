@@ -109,6 +109,11 @@ on done() {
     if editedEnabled == nil && editedStars == nil {
         ui.done()
     } else if loaded() && !bar.loading {
+        if enabled() && stars() > maximumStars() {
+            ui.shake("price")
+            return
+        }
+        let charge = stars() > maximumStars() ? min(monoforum?.paidMessageStars ?? 0, maximumStars()) : stars()
         bar = ["loading": true]
         attempt += 1
         let mine = attempt
@@ -121,7 +126,7 @@ on done() {
             ui.info(refusal("timeout"))
         }
         try {
-            await chats.setDirectMessages(peerId, enabled(), stars())
+            await chats.setDirectMessages(peerId, enabled(), charge)
             pendingSaves -= 1
             limit.cancel()
             if started == mine && editRevision == sent { ui.done() }

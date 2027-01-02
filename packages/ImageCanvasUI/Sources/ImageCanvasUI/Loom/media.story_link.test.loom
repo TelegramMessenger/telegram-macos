@@ -18,6 +18,32 @@ test "A new caption draws the preview again" {
     expectCall("ui.publish")
 }
 
+test "returning to a story link restores its own preview choices" {
+    scenario("preview")
+    handle("appear")
+    handle("toggle", args: ["media"])
+    handle("toggle", args: ["position"])
+    set(address: "example.org", preview: ["url": "https://example.org", "revision": 2, "page": ["visible": true, "below": false, "large": true, "hasImage": true]])
+    handle("change", args: ["preview"])
+    expect(visible && !below && large)
+    handle("toggle", args: ["visibility"])
+    set(address: "telegram.org", preview: ["url": "https://telegram.org", "revision": 3, "page": ["visible": true, "below": false, "large": true, "hasImage": true]])
+    handle("change", args: ["preview"])
+    expect(visible && below && !large && hasDraft())
+    handle("primary")
+    expectCall("ui.done", args: [["address": "telegram.org", "title": "Telegram", "visible": true, "below": true, "large": false]])
+}
+
+test "saving before the returning preview arrives never takes another link's visibility" {
+    scenario("preview")
+    handle("toggle", args: ["visibility"])
+    set(address: "example.org", preview: ["url": "https://example.org", "revision": 2, "page": ["visible": true, "below": false, "large": true, "hasImage": true]])
+    handle("change", args: ["preview"])
+    set(address: "telegram.org")
+    handle("primary")
+    expectCall("ui.done", args: [["address": "telegram.org", "title": "Telegram", "visible": false, "below": false, "large": true]])
+}
+
 test "a temporary invalid address does not reset the same preview" {
     set(shownUrl: "https://telegram.org", visible: false)
     handle("input", args: ["address", ""])

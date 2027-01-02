@@ -97,6 +97,8 @@ on done() {
             ui.shake("name")
             scroll.to("name")
             ui.focus("name")
+        } else if !supergroup && !requiresUsername && !requiresForum && (limits?.maxGroupMembers ?? 0) > 0 && count(peerIds) > limits.maxGroupMembers {
+            ui.info(l10n("Compose.CreateGroup.LimitError"))
         } else if needsSlot() {
             ui.alert(l10n("CreateGroup.Username.Error"))
         } else if requiresUsername && (!hasValidation() || validation.availability != "available") {
