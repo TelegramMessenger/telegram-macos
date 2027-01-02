@@ -125,6 +125,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
         let (mut is_checkbox, mut is_checked) = (false, false);
         let mut is_short = true;
         let mut is_numbered_code = false;
+        let mut geshi_classes = None;
         let mut cursor = start;
         loop {
             cursor = skip(bytes, cursor, |byte| is_space(byte) || byte == b'/');
@@ -206,6 +207,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
                 is_gutter |= gutters::has_gutter_class(&classes);
                 if matches!(tag.name.element, Element::Ol | Element::Li) {
                     is_numbered_code |= super::numbered::is_code_number(tag.name.element, &classes);
+                    geshi_classes = (tag.name.element == Element::Li).then_some(value);
                 }
                 for class in classes.split(|&byte| is_space(byte)) {
                     is_extra_copy |= is_extra_copy_class(class);
@@ -244,6 +246,8 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
         tag.makes_marker = makes_marker;
         is_checkbox |= tag.name.written.eq_ignore_ascii_case(b"en-todo");
         tag.checkbox = is_checkbox.then_some(is_checked);
+        is_numbered_code |= geshi_classes
+            .is_some_and(|classes| super::numbered::is_geshi_line(&decoded(classes), &bytes[cursor + 1..]));
         if is_numbered_code {
             match tag.name.element {
                 Element::Li => tag.makes_marker = false,

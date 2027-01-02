@@ -28,3 +28,22 @@ fn ordinary_lists_keep_their_numbers() {
     assert_eq!(text("<ol><li>a<li class=item>b</ol>"), "1. a\n2. b\n");
     assert_eq!(text(r#"<ol class="steps"><li class="L">a</li><li class="li10">b</li></ol>"#), "1. a\n2. b\n");
 }
+
+#[test]
+fn lists_copied_from_notes_and_pages_keep_their_markers() {
+    let data = concat!(
+        r#"<ul class="ul1">"#,
+        "\n",
+        r#"<li class="li1">milk</li>"#,
+        "\n",
+        r#"<li class="li2"><span class="s1">bread</span></li>"#,
+        "\n</ul>\n",
+        r#"<ol class="ol1">"#,
+        "\n",
+        r#"<li class="li1">first</li>"#,
+        "\n",
+        r#"<li class="li1">second</li>"#,
+        "\n</ol>"
+    );
+    assert_eq!(text(data), "• milk\n• bread\n1. first\n2. second\n");
+}
