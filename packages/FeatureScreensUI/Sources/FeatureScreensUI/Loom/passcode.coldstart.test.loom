@@ -120,3 +120,8 @@ test "the lock of the Desktop skin has a wide button and the link right under it
     tap("submit")
     expectEvent("command", args: ["submit"])
 }
+
+test "a long title of the Touch ID button widens the block" {
+    fixture("long-touch-id")
+    expect(element("touchId").frame.width > 240)
+}
