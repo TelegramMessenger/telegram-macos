@@ -1,3 +1,4 @@
+use crate::call_captions;
 use loom_bridge::{LoomBridgeAnswer, border, bytes, find, keep};
 use telegram_speech_routing::{
     Route, Routing, Verdict, allows_download, labels, language_code, ordered, resolve,
@@ -15,13 +16,13 @@ border! {
     fill telegram_speech_routing_policy = run_policy;
 }
 
-fn read_u8(rest: &mut &[u8]) -> Option<u8> {
+pub(crate) fn read_u8(rest: &mut &[u8]) -> Option<u8> {
     let (&head, tail) = rest.split_first()?;
     *rest = tail;
     Some(head)
 }
 
-fn read_u32(rest: &mut &[u8]) -> Option<usize> {
+pub(crate) fn read_u32(rest: &mut &[u8]) -> Option<usize> {
     let (head, tail) = rest.split_first_chunk::<4>()?;
     *rest = tail;
     usize::try_from(u32::from_le_bytes(*head)).ok()
@@ -33,13 +34,13 @@ fn read_f32(rest: &mut &[u8]) -> Option<f32> {
     Some(f32::from_le_bytes(*head))
 }
 
-fn read_f64(rest: &mut &[u8]) -> Option<f64> {
+pub(crate) fn read_f64(rest: &mut &[u8]) -> Option<f64> {
     let (head, tail) = rest.split_first_chunk::<8>()?;
     *rest = tail;
     Some(f64::from_le_bytes(*head))
 }
 
-fn read_str<'a>(rest: &mut &'a [u8]) -> Option<&'a str> {
+pub(crate) fn read_str<'a>(rest: &mut &'a [u8]) -> Option<&'a str> {
     let len = read_u32(rest)?;
     let (head, tail) = rest.split_at_checked(len)?;
     *rest = tail;
@@ -58,7 +59,7 @@ fn read_strs<'a>(rest: &mut &'a [u8]) -> Option<Vec<&'a str>> {
     Some(out)
 }
 
-fn read_pairs<'a>(rest: &mut &'a [u8]) -> Option<Vec<(&'a str, &'a str)>> {
+pub(crate) fn read_pairs<'a>(rest: &mut &'a [u8]) -> Option<Vec<(&'a str, &'a str)>> {
     let count = read_u32(rest)?;
     if count > rest.len() / 8 {
         return None;
@@ -72,18 +73,18 @@ fn read_pairs<'a>(rest: &mut &'a [u8]) -> Option<Vec<(&'a str, &'a str)>> {
     Some(out)
 }
 
-fn push_u32(out: &mut Vec<u8>, value: usize) -> Option<()> {
+pub(crate) fn push_u32(out: &mut Vec<u8>, value: usize) -> Option<()> {
     out.extend_from_slice(&u32::try_from(value).ok()?.to_le_bytes());
     Some(())
 }
 
-fn push_str(out: &mut Vec<u8>, text: &str) -> Option<()> {
+pub(crate) fn push_str(out: &mut Vec<u8>, text: &str) -> Option<()> {
     push_u32(out, text.len())?;
     out.extend_from_slice(text.as_bytes());
     Some(())
 }
 
-fn push_strs<S: AsRef<str>>(out: &mut Vec<u8>, items: &[S]) -> Option<()> {
+pub(crate) fn push_strs<S: AsRef<str>>(out: &mut Vec<u8>, items: &[S]) -> Option<()> {
     push_u32(out, items.len())?;
     for item in items {
         push_str(out, item.as_ref())?;
@@ -116,14 +117,25 @@ fn write_strs<S: AsRef<str>>(out: &mut [u8], at: &mut usize, items: &[S]) -> boo
     items.iter().all(|s| write_str(out, at, s.as_ref()))
 }
 
-fn read_route(rest: &mut &[u8]) -> Option<Route> {
+pub(crate) fn read_route(rest: &mut &[u8]) -> Option<Route> {
     let key = read_str(rest)?.to_owned();
     let candidates = read_strs(rest)?.into_iter().map(str::to_owned).collect();
     let languages = read_strs(rest)?.into_iter().map(str::to_owned).collect();
     Some(Route { key, candidates, languages, variants: Vec::new() })
 }
 
-pub fn open_routing(_: u64, mut input: &[u8]) -> LoomBridgeAnswer {
+pub(crate) fn read_shares<'a>(rest: &mut &'a [u8]) -> Option<Vec<(&'a str, f32)>> {
+    let count = read_u32(rest)?;
+    if count > rest.len() / 8 {
+        return None;
+    }
+    (0..count).map(|_| Some((read_str(rest)?, read_f32(rest)?))).collect()
+}
+
+pub fn open_routing(kind: u64, mut input: &[u8]) -> LoomBridgeAnswer {
+    if kind == 1 {
+        return call_captions::open(input);
+    }
     keep(|_| 0, || {
         let group_count = read_u32(&mut input)?;
         if group_count > input.len() / 8 {
@@ -191,16 +203,7 @@ pub fn run_route(id: u64, mut input: &[u8], out: &mut [u8]) -> bool {
         4 => {
             let Some(live) = read_u8(&mut input) else { return false };
             let Some(current) = read_route(&mut input) else { return false };
-            let Some(count) = read_u32(&mut input) else { return false };
-            if count > input.len() / 8 {
-                return false;
-            }
-            let mut probs = Vec::with_capacity(count);
-            for _ in 0..count {
-                let Some(lang) = read_str(&mut input) else { return false };
-                let Some(val) = read_f32(&mut input) else { return false };
-                probs.push((lang, val));
-            }
+            let Some(probs) = read_shares(&mut input) else { return false };
             if !input.is_empty() {
                 return false;
             }
@@ -274,6 +277,9 @@ pub fn run_policy(op: u64, mut input: &[u8], out: &mut [u8]) -> bool {
 }
 
 pub fn run_codes(op: u64, mut input: &[u8]) -> LoomBridgeAnswer {
+    if op == 4 {
+        return call_captions::step(input);
+    }
     bytes(|| match op {
         0 => {
             let id = std::str::from_utf8(input).ok()?;
@@ -344,16 +350,7 @@ pub fn run_verdict(_: u64, mut input: &[u8]) -> LoomBridgeAnswer {
         let min_val = read_f32(&mut input)?;
         let has_prev = read_u8(&mut input)? != 0;
         let prev = if has_prev { Some(read_str(&mut input)?) } else { None };
-        let count = read_u32(&mut input)?;
-        if count > input.len() / 8 {
-            return None;
-        }
-        let mut probs = Vec::with_capacity(count);
-        for _ in 0..count {
-            let lang = read_str(&mut input)?;
-            let val = read_f32(&mut input)?;
-            probs.push((lang, val));
-        }
+        let probs = read_shares(&mut input)?;
         if !input.is_empty() {
             return None;
         }

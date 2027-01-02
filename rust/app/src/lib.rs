@@ -7,6 +7,7 @@ mod blur;
 mod call_part_header;
 mod call_film_validation;
 mod call_sound_validation;
+mod call_captions;
 mod call_pixels;
 mod film;
 mod frame_pixels;

@@ -420,14 +420,14 @@ public final class SpeechModels: @unchecked Sendable {
     }
 
     @available(macOS 10.15, *)
-    public func callCaptionFiles(for route: SpeechRoute, explicit: Bool = true) async -> SpeechModelFiles? {
+    public func callCaptionFiles(for key: String, explicit: Bool = true) async -> SpeechModelFiles? {
         guard !Task.isCancelled else { return nil }
-        if let files = queue.sync(execute: { callCaptionFiles(key: route.key) }) {
+        if let files = queue.sync(execute: { callCaptionFiles(key: key) }) {
             return files
         }
-        guard await asset(route.key, explicit: explicit, wait: true, seconds: 300) != nil,
+        guard await asset(key, explicit: explicit, wait: true, seconds: 300) != nil,
               !Task.isCancelled else { return nil }
-        return queue.sync { callCaptionFiles(key: route.key) }
+        return queue.sync { callCaptionFiles(key: key) }
     }
 
     public func callCaptionDownloadProgress(for route: SpeechRoute) -> Signal<Double?, NoError> {
@@ -500,6 +500,8 @@ public final class SpeechModels: @unchecked Sendable {
     private var available: Bool {
         return libraryVersion > 0 && account != nil && entries[SpeechModelKeys.vad] != nil && entries.values.contains { Self.isRecognizer($0.key) }
     }
+
+    var captionRouting: SpeechRouting? { queue.sync { available ? routing : nil } }
 
     private var routing: SpeechRouting {
         let languages = entries.filter { Self.isRecognizer($0.key) }.mapValues(\.languages)

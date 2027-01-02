@@ -90,6 +90,7 @@ let package = Package(
             name: "OnDeviceSpeechTests",
             dependencies: [
                 .product(name: "LoomApp", package: "Loom"), "OnDeviceSpeech", .product(name: "AccountTestSupport", package: "TelegramContext"),
+                "SpeechRoutingCore", .product(name: "LiveCaptions", package: "LiveCaptions"),
                 .product(name: "SharedCore", package: "SharedCore"),
                 .product(name: "PlatformServices", package: "PlatformServices"), .product(name: "NamedPipeFixtures", package: "PlatformServices"),
             ] + documentProducts + macTestProducts + portableProducts,
