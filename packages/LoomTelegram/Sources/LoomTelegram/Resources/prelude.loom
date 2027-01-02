@@ -57,6 +57,7 @@ let chatStackBack = 0
 let alertShowsAppName = 1
 let messageMenuLayout = 0
 let compactPlayer = 0
+let storyFilesFirst = 0
 let chatDateCalendar = 0
 let datePillFullWidth = 0
 let folderSettingsLayout = 0

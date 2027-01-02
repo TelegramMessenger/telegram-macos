@@ -35,6 +35,7 @@
     "alertShowsAppName": 0,
     "messageMenuLayout": 1,
     "compactPlayer": 1,
+    "storyFilesFirst": 1,
     "newsInterestLeading": 10,
     "newsInterestSemibold": 1,
     "newsInterestGap": 8,

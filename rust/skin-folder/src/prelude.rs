@@ -40,6 +40,7 @@ const FIXED: &[(&str, i64)] = &[
     ("chatStackBack", 0),
     ("messageMenuLayout", 0),
     ("compactPlayer", 0),
+    ("storyFilesFirst", 0),
     ("chatDateCalendar", 0),
     ("datePillFullWidth", 0),
     ("messageShareAlways", 0),
