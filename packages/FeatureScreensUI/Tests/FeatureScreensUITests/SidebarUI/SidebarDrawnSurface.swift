@@ -1,5 +1,6 @@
 import Foundation
 import LoomApp
+import LoomCore
 import LoomUI
 import XCTest
 

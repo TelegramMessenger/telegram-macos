@@ -86,7 +86,7 @@ final class PaymentWebLockdownTests: XCTestCase {
             var screen = LoomScreenConfiguration(), answers: [Value] = []
             session.bind(&screen)
             XCTAssertEqual(screen.state["blocked"], .bool(isEnabled))
-            withExtendedLifetime(session) { XCTAssertNil(screen.media?(form) { answers.append($0) }) }
+            withExtendedLifetime(session) { XCTAssertNil(screen.media?(form.slot) { answers.append($0) }) }
             XCTAssertEqual(answers, ["failed"])
         }
     }

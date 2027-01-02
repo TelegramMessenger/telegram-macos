@@ -115,7 +115,7 @@ final class ImageCanvasCompactionTests: XCTestCase {
 
         XCTAssertNil(screen.configuration.media)
         let layers = try XCTUnwrap(screen.configuration.layers)
-        let area = try XCTUnwrap(layers(XCTUnwrap(element)))
+        let area = try XCTUnwrap(layers(XCTUnwrap(element).slot))
         XCTAssertTrue(area.layer.masksToBounds)
         XCTAssertNotNil(screen.canvas.layer(for: "canvas:caption"))
         XCTAssertNil(screen.canvas.layer(for: "canvas:eyedropper"))

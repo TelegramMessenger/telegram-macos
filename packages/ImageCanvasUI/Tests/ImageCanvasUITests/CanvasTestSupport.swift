@@ -3,6 +3,8 @@
 @_exported import LoomAppKit
 #else
 @_exported import LoomSignalBridge
+@_exported import LoomCore
+@_exported import LoomUI
 #endif
 @_exported import Colors
 @_exported import FoundationUtils

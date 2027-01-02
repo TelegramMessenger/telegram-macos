@@ -19,12 +19,11 @@ final class PortableTextFocusTests: XCTestCase {
         return (editor, view)
     }
 
-    private final class Rules: PlatformTextEditorHost {}
-
     func testTheCaretTakesTheSpeedOfTheSystemAtEachFocusAndEachReturnToTheProgram() {
-        let system = StandInAccessibility(), input = LoomPortableInput.shared, rules = Rules()
-        install(Platform.headless(accessibility: system))
-        let window = PortableWindow(size: CGSize(width: 200, height: 100)), editor = PortableTextEditor(size: CGSize(width: 200, height: 40), attributes: [:], rules: rules)
+        let previous = Platform.current, system = StandInAccessibility(), input = LoomPortableInput.shared
+        Platform.install(Platform.headless(accessibility: system))
+        defer { Platform.install(previous) }
+        let window = PortableWindow(size: CGSize(width: 200, height: 100)), editor = PortableTextEditor(size: CGSize(width: 200, height: 40), attributes: [:], rules: .none)
         editor.view.frame = CGRect(x: 0, y: 0, width: 200, height: 40)
         window.root.addSubview(editor.view)
         window.isKeyWindow = true
