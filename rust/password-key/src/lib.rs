@@ -8,17 +8,6 @@ pub use blake2b::blake2b;
 use blake2b::digest;
 use memory::Memory;
 
-const QUARTETS: [[usize; 4]; 8] = [
-    [0, 4, 8, 12],
-    [1, 5, 9, 13],
-    [2, 6, 10, 14],
-    [3, 7, 11, 15],
-    [0, 5, 10, 15],
-    [1, 6, 11, 12],
-    [2, 7, 8, 13],
-    [3, 4, 9, 14],
-];
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
     SaltLength,
