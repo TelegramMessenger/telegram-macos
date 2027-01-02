@@ -1,4 +1,44 @@
+import text
+
 let maxSpans = 512
+
+export func fontMetrics(f, mono) = f.ascender != nil ? f
+    : text.font(mono ? ["size": f.size, "name": "Menlo"] : (f.serif ? ["size": f.size, "name": "Georgia"] : ["size": f.size]))
+
+export func lineBox(f, m) {
+    let fontHeight = floor(m.ascender + m.descender)
+    let spacing = floor(fontHeight * f.factor)
+    let below = max(0, 0 - m.descender)
+    let inset = max(0, m.ascender - fontHeight)
+    let advance = fontHeight + spacing
+    let top = inset + fontHeight - (advance - m.ascender - below) / 2 - m.ascender
+    return [
+        "height": advance,
+        "top": top,
+        "bottom": inset - spacing + below - top,
+        "baseline": inset + fontHeight,
+        "overTop": max(0, m.ascender - m.capHeight),
+        "overBottom": below
+    ]
+}
+
+component ArticleFlowText(spans, font, ink, align, box = nil, selectable = false, lineHeight = 1.32, design = "default", blockId = nil) {
+    if box != nil {
+        ArticleRichParagraph(spans: spans, size: font.size, weight: font.weight, design: design, lineHeight: box.height, ink: ink, align: align)
+            .selectable(selectable).fillWidth().margin(top: box.top, bottom: box.bottom).id(blockId).onLink { emit("link", url) }
+    } else {
+        ArticleBodyText(spans: spans, size: font.size, lineHeight: lineHeight, ink: ink, align: align, design: design)
+            .selectable(selectable).fillWidth().onLink { emit("link", url) }
+    }
+}
+
+component ArticleFlowBlock(b, fonts, colors, rtl, selectable = false) {
+    let f = fonts[textStyle(b.style, b.level)]
+    ArticleFlowText(spans: styled(b.runs, f, colors, false), font: f, ink: f.color, align: rtl ? "trailing" : "leading",
+        box: lineBox(f, fontMetrics(f, false)), selectable: selectable, design: fontDesign(f, false), blockId: b.id)
+}
+
+export func fitsFlow(runs) = count(runs ?? []) <= maxSpans
 
 export func isOpen(expanded, index, initial) = expanded["\(index)"] == nil ? initial : expanded["\(index)"]
 export func isShown(expanded, path) = all(path, p => p.kind != "details" || isOpen(expanded, p.details, p.expanded))

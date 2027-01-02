@@ -142,6 +142,18 @@ test "article emoji uses the registered source and first frame for reduced motio
     expect(articleEmojiSource(["key": "color"], false) == "frames:color:still:rate=30")
 }
 
+test "switching between a measured page and attachments does not leave two hit targets" {
+    set(mediaReady: true, attachments: [["key": "image", "index": 0, "x": 0, "y": 0, "w": 120, "h": 80, "radius": 8, "spoiler": true]])
+    expect(element("image/spoiler").visible && !element("inlineArticle").exists)
+    set(inlinePage: 1)
+    expect(element("inlineArticle").visible && !element("image/spoiler").exists)
+    expect(element("inlineArticle").frame.width == 340 && element("inlineArticle").frame.height == 680)
+    set(inlinePage: 2)
+    expect(element("inlineArticle").visible && !element("image").exists)
+    set(inlinePage: nil)
+    expect(!element("inlineArticle").exists && element("image/spoiler").visible)
+}
+
 test "a spoiler cover over article media says Spoiler and reveals the media on tap" {
     set(mediaReady: true, attachments: [["key": "photo.0", "index": 0, "x": 10, "y": 20, "w": 120, "h": 80, "radius": 8, "spoiler": true]])
     expect(element("photo.0/spoiler").exists)

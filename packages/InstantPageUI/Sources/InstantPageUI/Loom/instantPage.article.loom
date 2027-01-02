@@ -2,7 +2,7 @@ meta barHeight = 0
 requires account
 import app
 import articles
-import "./instantPage.content.loom"
+import "telegram:articleFlow"
 import scroll
 import text
 import time
@@ -410,16 +410,8 @@ on scrollPage(direction) {
 
 component ArticleText(spans, style, lineHeight = 1.32, color = nil, align = "leading", mono = false, selectable = true) {
     let font = doc.fonts[style]
-    if selectable {
-        ArticleBodyText(spans: spans, size: font.size, lineHeight: lineHeight, ink: color ?? font.color, align: align, design: fontDesign(doc.fonts.paragraph, mono))
-            .selectable()
-            .fillWidth()
-            .onLink { emit("link", url) }
-    } else {
-        ArticleBodyText(spans: spans, size: font.size, lineHeight: lineHeight, ink: color ?? font.color, align: align, design: fontDesign(doc.fonts.paragraph, mono))
-            .fillWidth()
-            .onLink { emit("link", url) }
-    }
+    ArticleFlowText(spans: spans, font: font, ink: color ?? font.color, align: align, selectable: selectable,
+        lineHeight: lineHeight, design: fontDesign(doc.fonts.paragraph, mono))
 }
 
 component BlockCaption(b) {

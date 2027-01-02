@@ -53,7 +53,7 @@ public final class RichMessageDraft: LoomScreenLibrary, LoomPageBackend {
         }
         screen.mediaMeasure = { [weak self] element, width in
             guard let slot = RichTextPreviewControl.slot(element), let layout = self?.preview(slot.id, width) else { return nil }
-            return CGSize(width: width, height: slot.inline == (layout.inlineHeight != nil) ? ceil(layout.height) : 0)
+            return CGSize(width: width, height: slot.inline == (layout.layout == nil) ? ceil(layout.bottom) : 0)
         }
     }
 
@@ -62,7 +62,7 @@ public final class RichMessageDraft: LoomScreenLibrary, LoomPageBackend {
         screen.hostModal?.analyticsContext = origin
     }
 
-    private func preview(_ key: Int, _ width: CGFloat) -> RichTextPreviewLayout? {
+    private func preview(_ key: Int, _ width: CGFloat) -> ArticlePreviewLayout? {
         guard let (id, value) = page.with({ $0 }), key == id else { return nil }
         return cache.layout(key: key, width: width) { value }
     }

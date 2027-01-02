@@ -3,6 +3,8 @@ import TelegramCore
 
 public protocol InstantPageInlineSurface: AnyObject {
     var view: any LoomPageView { get }
+    var canCopy: Bool { get set }
+    var openUrl: ((InstantPageUrlItem) -> Void)? { get set }
     func update(page: InstantPage, theme: InstantPageTheme, width: CGFloat) -> CGFloat?
 }
 

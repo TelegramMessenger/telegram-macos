@@ -13,6 +13,26 @@ test "Nested details open and close from their raw path" {
     expect(count(rows()) == 3)
 }
 
+test "selection does not change the measured RTL paragraph or its link and spoiler runs" {
+    set(page: mergeRecord(page, ["rtl": true, "blocks": [["id": "rtl", "kind": "text", "block": "paragraph", "style": "paragraph", "after": "", "path": [], "index": 0, "count": 1,
+        "runs": [["text": "שלום ", "link": "https://telegram.org/"], ["text": "خفي", "spoiler": true]]]]]))
+    expect(element("rtl").frame.height > 0 && element("rtl").frame.width == 320)
+    set(expanded: ["original": element("rtl").frame])
+    set(canCopy: true)
+    expect(element("rtl").frame == expanded.original)
+    expect(inlineSpans(rows()[0].runs, page.fonts.paragraph)[0].link == "https://telegram.org/")
+    expect(inlineSpans(rows()[0].runs, page.fonts.paragraph)[1].spoiler)
+    set(canCopy: false)
+    expect(element("rtl").frame == expanded.original)
+}
+
+test "an overlong styled block falls back whole instead of losing the last spoiler" {
+    expect(fitsFlow(range(512)))
+    expect(!isInline(["kind": "text", "path": [], "runs": range(513)]))
+    expect(!isInline(["kind": "quote", "path": [], "parts": [range(513)]]))
+    expect(isInline(["kind": "text", "path": [], "runs": []]))
+}
+
 test "A page the preview cannot show whole renders nothing" {
     set(page: mergeRecord(page, ["partial": true]))
     expect(count(rows()) == 0)
@@ -33,8 +53,11 @@ test "Spacing follows the neighbouring blocks" {
 }
 
 test "A link is passed to the host once" {
+    set(page: mergeRecord(page, ["links": ["https://telegram.org/": "1:23"]]))
+    handle("link", args: [""])
     handle("link", args: ["https://telegram.org/"])
     expectEvent("openUrl", count: 1)
+    expectEvent("openUrl", args: ["https://telegram.org/", "1:23"])
 }
 
 test "A list is one row with its items inside" {
