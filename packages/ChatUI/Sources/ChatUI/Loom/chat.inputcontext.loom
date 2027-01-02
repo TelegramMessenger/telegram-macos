@@ -37,6 +37,7 @@ state dismissed = false
 state leaving = nil
 state outdated = false
 state returned = ""
+state shownText = nil
 state unanswered = nil
 state paginationHeights = []
 state inlineAudioRows = []
@@ -242,8 +243,10 @@ on update(newRows, newKind, selectIndex, resetToTop, inputText, schedulable, toS
     let refreshingMentions = newKind == "mentions" && !resetToTop && selectIndex < 0 && !dismissed && escapedText == nil
     let sameRows = (refreshingMentions || (outdated && newKind != "emoji")) && kind == newKind
         && count(displayed) == count(rows) && all(rows, (row, i) => displayed[i].id == row.id)
-    let keepMention = refreshingMentions && !outdated && kind == newKind
+    let keepMarked = !outdated && kind == newKind && newKind != "emoji" && (newKind == "mentions" || inputText == shownText)
+        && !resetToTop && selectIndex < 0 && !dismissed && escapedText == nil
         && any(displayed, row => row.id == (selected != "" ? selected : highlighted))
+    shownText = inputText
     let keepEmoji = kind == "emoji" && newKind == kind && !outdated && !dismissed && !resetToTop && selectIndex < 0 && cell >= 0
     let previousEmoji = keepEmoji ? first(rows, row => row.id == selected) : nil
     let clue = previousEmoji != nil && cell != initialEmojiCell(previousEmoji) ? previousEmoji.cells[cell] : nil
@@ -294,7 +297,7 @@ on update(newRows, newKind, selectIndex, resetToTop, inputText, schedulable, toS
             }
         }
     }
-    if !sameRows && !keepMention {
+    if !sameRows && !keepMarked {
         selected = nextSelected
         highlighted = nextHighlighted
         cell = nextCell
