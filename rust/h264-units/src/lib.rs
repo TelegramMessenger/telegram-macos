@@ -1,47 +1,61 @@
 #![forbid(unsafe_code)]
 
 fn units<'a>(stream: &'a [u8], mut visit: impl FnMut(&'a [u8]) -> bool) {
-    let mut start = None;
-    let mut zeros = 0;
-    let mut read = |index: usize, byte: u8, zeros: &mut usize| -> bool {
-        if byte == 0 {
-            *zeros += 1;
-            return true;
+    const LOW: u64 = 0x7f7f_7f7f_7f7f_7f7f;
+    const ONES: u64 = 0x0101_0101_0101_0101;
+    // 0x80 in every byte of the word that is zero, with no carry from a neighbour.
+    let zero_bytes = |word: u64| !(((word & LOW) + LOW) | word | LOW);
+    let mut start: Option<usize> = None;
+    let mut before = 0u64;
+    let mut base = 0;
+    let mut chunks = stream.chunks_exact(8);
+    let mut boundary = |index: usize, start: &mut Option<usize>| -> bool {
+        let mut zeros = 2;
+        while zeros < index && stream[index - zeros - 1] == 0 {
+            zeros += 1;
         }
-        if byte == 1 && *zeros >= 2 {
-            if let Some(first) = start {
-                let end = index - *zeros;
-                if first < end && !visit(&stream[first..end]) {
-                    return false;
-                }
+        if let Some(first) = *start {
+            let end = index - zeros;
+            if first < end && !visit(&stream[first..end]) {
+                return false;
             }
-            start = Some(index + 1);
         }
-        *zeros = 0;
+        *start = Some(index + 1);
         true
     };
-    let mut chunks = stream.chunks_exact(8);
-    for (block, bytes) in chunks.by_ref().enumerate() {
-        let word = u64::from_ne_bytes(bytes.try_into().unwrap());
-        if zeros == 0
-            && (word.wrapping_sub(0x0101_0101_0101_0101) & !word & 0x8080_8080_8080_8080) == 0
-        {
-            continue;
-        }
-        for (i, &byte) in bytes.iter().enumerate() {
-            if !read(block * 8 + i, byte, &mut zeros) {
+    for bytes in chunks.by_ref() {
+        let word = u64::from_le_bytes(bytes.try_into().unwrap());
+        let zeros = zero_bytes(word);
+        let mut found = zero_bytes(word ^ ONES)
+            & ((zeros << 8) | (before >> 56))
+            & ((zeros << 16) | (before >> 48));
+        before = zeros;
+        while found != 0 {
+            let index = base + found.trailing_zeros() as usize / 8;
+            found &= found - 1;
+            if !boundary(index, &mut start) {
                 return;
             }
         }
+        base += 8;
     }
     let tail = chunks.remainder();
     for (i, &byte) in tail.iter().enumerate() {
-        if !read(stream.len() - tail.len() + i, byte, &mut zeros) {
+        let index = base + i;
+        if byte == 1
+            && index >= 2
+            && stream[index - 1] == 0
+            && stream[index - 2] == 0
+            && !boundary(index, &mut start)
+        {
             return;
         }
     }
     if let Some(first) = start {
-        let end = stream.len() - zeros;
+        let mut end = stream.len();
+        while end > first && stream[end - 1] == 0 {
+            end -= 1;
+        }
         if first < end {
             visit(&stream[first..end]);
         }
@@ -136,7 +150,7 @@ fn format_of(sequence: &[u8]) -> Option<(u8, u8, u8)> {
 }
 
 pub fn sample(stream: &[u8]) -> Vec<u8> {
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(stream.len() + 16);
     units(stream, |unit| {
         if !matches!(kind(unit), 7..=9) {
             out.extend_from_slice(&(unit.len() as u32).to_be_bytes());
