@@ -3,6 +3,32 @@ import DocumentTextCore
 import XCTest
 
 final class DocumentTextCoreTests: XCTestCase {
+    func testTheRichTextAnswerIsReadIntoRuns() throws {
+        let source = #"{\rtf1{\fonttbl{\f0\fmodern Courier;}}{\colortbl;\red255;\red0\green0\blue255;}\f0\fs20\qc\b\i\ul\strike\cf1\cb2{\field{\*\fldinst{HYPERLINK "https://t.me/x"}}{\fldrslt a}}}"#
+        let value = try XCTUnwrap(DocumentRTFParser.importText(data: Data(source.utf8), sanitized: true))
+        XCTAssertEqual(value.text, "a")
+        let run = try XCTUnwrap(value.runs.first)
+        XCTAssertEqual([run.location, run.length, run.underline, run.strikethrough, run.alignment], [0, 1, 1, 1, 1])
+        XCTAssertEqual([run.bold, run.italic, run.monospaced], [true, true, true])
+        XCTAssertEqual([run.fontName, run.link], ["Courier", "https://t.me/x"])
+        XCTAssertEqual(run.fontSize, 10)
+        XCTAssertEqual([run.foreground, run.background], [[1, 0, 0, 1], [0, 0, 1, 1]])
+        let large = Data(("{\\rtf1 {\\pict " + String(repeating: "a", count: DocumentTextPolicy.maximumInputBytes) + "}x}").utf8)
+        XCTAssertNil(DocumentRTFParser.importText(data: large, sanitized: true))
+        XCTAssertEqual(DocumentRTFParser.importText(data: large, sanitized: false)?.text, "x")
+    }
+
+    func testTheHTMLAnswerIsReadIntoRuns() throws {
+        let source = Data("<b><i><u><s><a href=\"https://example.org/ж\">a</a></s></u></i></b><a href=\"file:///x\">!</a>".utf8)
+        let value = try XCTUnwrap(DocumentHTMLParser.importText(data: source, sanitized: true))
+        XCTAssertEqual(value.text, "a!")
+        let run = try XCTUnwrap(value.runs.first)
+        XCTAssertEqual([run.location, run.length, run.underline, run.strikethrough], [0, 1, 1, 1])
+        XCTAssertEqual([run.bold, run.italic], [true, true])
+        XCTAssertEqual(value.runs.map(\.link), ["https://example.org/ж", nil])
+        XCTAssertNil(value.runs.last?.underline)
+    }
+
     func testLockdownRewritesImagesAndHosts() throws {
         let labels = DocumentMarkdownLockdown(imageWithAlt: "{alt} (image from {host})", image: "(image from {host})")
         let sanitized = try XCTUnwrap(DocumentLockdownMarkdown.sanitize("[Example](https://www.example.org) ![Cat](https://images.org/cat.png) ![](https://images.org/a) <img src='https://evil.org'> [Unsafe](file:///tmp/a)", labels: labels))
