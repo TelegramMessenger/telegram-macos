@@ -157,7 +157,9 @@ impl Recovery {
         let is_new = previous.is_none();
         let suspect = match previous {
             Some(previous) => previous.suspect.clone(),
-            None => sole(&self.live, &key).and(sole(&self.work, &key)).cloned(),
+            None => sole(&self.live, &key)
+                .filter(|attempt| sole(&self.work, &key) == Some(*attempt))
+                .cloned(),
         };
         self.work.remove(&key);
         self.live.remove(&key);
@@ -440,6 +442,8 @@ mod tests {
         assert_eq!(run(&["a"], &[]), 0);
         assert_eq!(run(&[], &["a"]), 0);
         assert_eq!(run(&["b"], &["b"]), 0);
+        assert_eq!(run(&["b"], &["a"]), 0);
+        assert_eq!(run(&["a"], &["b"]), 0);
         let id = open();
         for generation in [1, 2] {
             for name in ["a", "b"] {
