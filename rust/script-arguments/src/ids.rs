@@ -138,8 +138,15 @@ pub fn chat_cursor(text: &str) -> Option<ChatCursor> {
     Some(ChatCursor { peer, pin_index: (pin >= 0).then_some(pin), namespace, message, timestamp })
 }
 
-pub(crate) fn canonical<T: std::str::FromStr + ToString>(text: &str) -> Option<T> {
-    text.parse::<T>().ok().filter(|value| value.to_string() == text)
+/// An integer written exactly as its `Display` would write it: no `+`, no leading zeros, no `-0`.
+pub(crate) fn canonical<T: std::str::FromStr>(text: &str) -> Option<T> {
+    let digits = text.strip_prefix('-').unwrap_or(text).as_bytes();
+    let shaped = match digits {
+        [b'0'] => digits.len() == text.len(),
+        [b'1'..=b'9', rest @ ..] => rest.iter().all(u8::is_ascii_digit),
+        _ => false,
+    };
+    if shaped { text.parse::<T>().ok() } else { None }
 }
 
 pub fn media_id(text: &str) -> Option<MediaId> {
@@ -249,4 +256,58 @@ pub fn message_link(text: &str) -> Option<MessageLink<'_>> {
         None => (None, one),
     };
     segments.next().is_none().then_some(MessageLink { target, message, thread })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::canonical;
+
+    fn reference<T: std::str::FromStr + ToString>(text: &str) -> Option<T> {
+        text.parse::<T>().ok().filter(|value| value.to_string() == text)
+    }
+
+    #[test]
+    fn canonical_matches_the_written_back_number() {
+        let mut texts: Vec<String> =
+            ["", "-", "+", "+5", "-0", "0", "00", "-00", "007", "-007", " 1", "1 ", "1_0", "١٢٣", "-٣"]
+                .into_iter()
+                .map(String::from)
+                .collect();
+        for value in [
+            i64::MIN,
+            i64::MIN + 1,
+            -4_294_967_297,
+            i64::from(i32::MIN) - 1,
+            i64::from(i32::MIN),
+            -10,
+            -9,
+            -1,
+            0,
+            1,
+            9,
+            10,
+            99,
+            100,
+        ] {
+            texts.push(value.to_string());
+        }
+        for value in [i64::from(i32::MAX), i64::from(i32::MAX) + 1, 4_294_967_296, i64::MAX - 1, i64::MAX] {
+            texts.push(value.to_string());
+            texts.push(format!("-{value}"));
+            texts.push(format!("0{value}"));
+            texts.push(format!("+{value}"));
+        }
+        texts.push("9223372036854775808".into());
+        texts.push("-9223372036854775809".into());
+        texts.push("99999999999999999999".into());
+        for number in -1200..1200 {
+            texts.push(number.to_string());
+            texts.push(format!("{number}0"));
+            texts.push(format!("0{number}"));
+        }
+        for text in &texts {
+            assert_eq!(canonical::<i32>(text), reference::<i32>(text), "{text:?}");
+            assert_eq!(canonical::<i64>(text), reference::<i64>(text), "{text:?}");
+        }
+    }
 }
