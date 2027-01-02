@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::hash::{BuildHasherDefault, Hasher};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -302,6 +303,27 @@ impl Phase {
     }
 }
 
+/// Hashes a track id with one multiplication; the ids come from the player's own list.
+#[derive(Default)]
+struct IdHasher(u64);
+
+impl Hasher for IdHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.write_u64(u64::from(byte));
+        }
+    }
+
+    fn write_u64(&mut self, id: u64) {
+        let hash = (self.0 ^ id).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        self.0 = hash ^ (hash >> 32);
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct StepResult {
     pub accepted: bool,
@@ -444,19 +466,22 @@ impl Playback {
     }
 
     fn shuffled_index(&mut self, choice: usize, wrap: bool) -> Option<usize> {
-        let others: Vec<usize> = (0..self.tracks.len()).filter(|&i| Some(i) != self.current).collect();
-        let history: HashSet<u64> = self.played.iter().copied().collect();
-        let mut candidates: Vec<usize> = others
-            .iter()
-            .copied()
-            .filter(|&i| !history.contains(&self.tracks[i].id))
+        let history: HashSet<u64, BuildHasherDefault<IdHasher>> =
+            self.played.iter().copied().collect();
+        let mut candidates: Vec<usize> = (0..self.tracks.len())
+            .filter(|&i| Some(i) != self.current && !history.contains(&self.tracks[i].id))
             .collect();
         if candidates.is_empty() {
-            if !wrap || others.is_empty() {
+            if !wrap {
+                return None;
+            }
+            candidates = (0..self.tracks.len())
+                .filter(|&i| Some(i) != self.current)
+                .collect();
+            if candidates.is_empty() {
                 return None;
             }
             self.played.clear();
-            candidates = others;
         }
         Some(candidates[choice % candidates.len()])
     }
