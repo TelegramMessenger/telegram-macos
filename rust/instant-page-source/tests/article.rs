@@ -545,3 +545,377 @@ fn equal_neighbours_join_and_custom_emoji_stays_alone() {
     let input = Text::Parts(vec![Text::Plain("a"), bold("b")]);
     assert_eq!(plain(&Value::List(runs(&input).unwrap().values)), "ab");
 }
+
+#[test]
+fn text_blocks_carry_their_style_neighbours_and_level() {
+    let input = [
+        Block::Text(Paragraph::Title, Text::Plain("Title")),
+        Block::Text(Paragraph::Subtitle, Text::Plain("Subtitle")),
+        Block::Text(Paragraph::Kicker, Text::Plain("Kicker")),
+        Block::Text(Paragraph::Header, Text::Plain("Header")),
+        Block::Text(Paragraph::Subheader, Text::Plain("Subheader")),
+        Block::Text(Paragraph::Heading(4), Text::Plain("Heading")),
+        paragraph("Paragraph"),
+        Block::Divider,
+        Block::Text(Paragraph::Footer, Text::Plain("Footer")),
+    ];
+    let page = document(&input).unwrap();
+    let rows = blocks(&page);
+    assert_eq!(
+        column(rows, "id"),
+        (0..9).map(|i| Some(Value::String(format!("block_{i}").into()))).collect::<Vec<_>>()
+    );
+    assert_eq!(
+        column(rows, "style"),
+        [
+            word("title"),
+            word("subtitle"),
+            word("kicker"),
+            word("header"),
+            word("subheader"),
+            word("heading"),
+            word("paragraph"),
+            NONE,
+            word("footer"),
+        ]
+    );
+    assert_eq!(
+        column(rows, "upper"),
+        [
+            word(""),
+            word("title"),
+            word("subtitle"),
+            word("kicker"),
+            word("header"),
+            word("subheader"),
+            word("heading"),
+            word("paragraph"),
+            word("divider"),
+        ]
+    );
+    assert_eq!(column(rows, "index"), (0..9).map(number).collect::<Vec<_>>());
+    assert!(rows.iter().all(|row| {
+        get(row, "count") == &Value::Int(9)
+            && get(row, "path") == &Value::List(vec![])
+            && get(row, "cover") == &Value::Bool(false)
+    }));
+    assert_eq!(get(&rows[5], "level"), &Value::Int(4));
+    assert_eq!(plain(get(&rows[6], "runs")), "Paragraph");
+    assert_eq!(get(&page, "partial"), &Value::Bool(false));
+}
+
+#[test]
+fn lists_quotes_posts_and_related_articles_keep_their_fields() {
+    let text_runs = |s: &'static str| Value::List(vec![Value::Record([("text", Value::String(s.into()))].into())]);
+    let articles = || {
+        vec![
+            Article {
+                photo: Some(1),
+                title: "A",
+                description: "About",
+                author: Some("Writer"),
+                date: Some(9),
+                url: "https://example.com/a",
+                webpage_id: "4:6",
+            },
+            Article { photo: None, title: "", description: "", author: None, date: None, url: "", webpage_id: "0:0" },
+        ]
+    };
+    for ordered in [true, false] {
+        let input = [
+            Block::Anchor("top"),
+            Block::Author(Text::Plain("Author"), 77),
+            Block::List {
+                items: vec![
+                    item("1.", Some(ordered), line("one")),
+                    item(
+                        "7.",
+                        Some(!ordered),
+                        ItemBody::Blocks(vec![
+                            Block::Text(Paragraph::Body, anchored("two", Text::Plain("two"))),
+                            Block::Divider,
+                        ]),
+                    ),
+                    item("", None, ItemBody::Text(Text::Emoji(7, "🙂"))),
+                ],
+                ordered,
+            },
+            Block::Quote { children: vec![paragraph("quote")], caption: Text::Plain("by"), collapsed: ordered },
+            Block::PullQuote(Text::Plain("pull"), Text::Plain("who")),
+            Block::Details {
+                title: Text::Plain("title"),
+                children: vec![Block::List {
+                    items: vec![item(
+                        "",
+                        None,
+                        ItemBody::Blocks(vec![Block::Text(Paragraph::Body, anchored("mark", Text::Empty))]),
+                    )],
+                    ordered: true,
+                }],
+                expanded: ordered,
+            },
+            Block::Post {
+                avatar: Some(0),
+                author: "Poster",
+                date: 5,
+                children: vec![Block::Divider],
+                caption: Caption { text: Text::Plain("text"), credit: Text::Plain("credit") },
+            },
+            Block::Related(Text::Plain("More"), articles()),
+        ];
+        let page = document(&input).unwrap();
+        let expected: Vec<(&str, Vec<(&str, Value<'_>)>)> = vec![
+            ("anchor", vec![]),
+            ("authorDate", vec![("runs", text_runs("Author")), ("date", Value::Int(77))]),
+            (
+                "item",
+                vec![("runs", text_runs("one")), ("checked", Value::Bool(ordered)), ("ordered", Value::Bool(ordered))],
+            ),
+            ("item", vec![("runs", text_runs("two")), ("checked", Value::Bool(!ordered))]),
+            ("divider", vec![]),
+            (
+                "item",
+                vec![
+                    (
+                        "runs",
+                        Value::List(vec![Value::Record(
+                            [("text", Value::String("🙂".into())), ("emoji", Value::String("7".into()))].into(),
+                        )]),
+                    ),
+                    ("checked", Value::Null),
+                ],
+            ),
+            (
+                "quote",
+                vec![
+                    ("parts", Value::List(vec![text_runs("quote")])),
+                    ("caption", text_runs("by")),
+                    ("collapsed", Value::Bool(ordered)),
+                ],
+            ),
+            ("pullQuote", vec![("runs", text_runs("pull")), ("caption", text_runs("who"))]),
+            ("details", vec![("runs", text_runs("title")), ("expanded", Value::Bool(ordered))]),
+            ("item", vec![("checked", Value::Null), ("ordered", Value::Bool(true))]),
+            ("post", vec![("author", Value::String("Poster".into())), ("date", Value::Int(5))]),
+            ("divider", vec![]),
+            ("text", vec![("runs", text_runs("text"))]),
+            ("text", vec![("runs", text_runs("credit"))]),
+            ("relatedHeader", vec![("runs", text_runs("More"))]),
+            (
+                "relatedArticle",
+                vec![
+                    ("url", Value::String("https://example.com/a".into())),
+                    ("webpageId", Value::String("4:6".into())),
+                    ("title", Value::String("A".into())),
+                    ("description", Value::String("About".into())),
+                    ("author", Value::String("Writer".into())),
+                    ("date", Value::Int(9)),
+                ],
+            ),
+            (
+                "relatedArticle",
+                vec![
+                    ("url", Value::String("".into())),
+                    ("title", Value::String("".into())),
+                    ("description", Value::String("".into())),
+                    ("author", Value::Null),
+                    ("date", Value::Null),
+                    ("tile", Value::Null),
+                ],
+            ),
+        ];
+        assert_eq!(kinds(&page), expected.iter().map(|(kind, _)| *kind).collect::<Vec<_>>());
+        for (row, (kind, fields)) in blocks(&page).iter().zip(expected) {
+            for (key, value) in fields {
+                assert_eq!(get(row, key), &value, "{kind} {key}");
+            }
+        }
+        let first_list = if ordered {
+            Value::List(vec![Value::String("1.".into()), Value::String("7.".into()), Value::Null])
+        } else {
+            Value::List(vec![])
+        };
+        assert_eq!(list(get(&page, "lists")), [first_list, Value::List(vec![Value::Null])]);
+        let anchors =
+            [anchor("top", "block_0", true), anchor("two", "block_3", false), anchor("mark", "block_9", true)];
+        assert_eq!(get(&page, "anchors"), &Value::Record(anchors.into()));
+        assert_eq!(
+            list(get(&page, "drawn")),
+            [
+                Value::List(vec![Value::String("avatar_0".into()), Value::Int(0)]),
+                Value::List(vec![Value::String("cover_1".into()), Value::Int(1)]),
+            ]
+        );
+        assert_eq!(get(&page, "partial"), &Value::Bool(false));
+    }
+}
+
+#[test]
+fn unknown_blocks_mark_the_page_as_partial() {
+    let input = [paragraph("before"), Block::Unsupported, paragraph("after")];
+    let page = document(&input).unwrap();
+    assert_eq!(kinds(&page), ["text", "text"]);
+    assert_eq!(get(&blocks(&page)[1], "upper"), &Value::String("paragraph".into()));
+    assert_eq!(get(&blocks(&page)[1], "index"), &Value::Int(2));
+    assert_eq!(get(&page, "partial"), &Value::Bool(true));
+    let input =
+        [Block::List { items: vec![item("", None, ItemBody::Unknown), item("", None, line("known"))], ordered: false }];
+    assert_eq!(get(&document(&input).unwrap(), "partial"), &Value::Bool(true));
+}
+
+#[test]
+fn images_open_the_gallery_and_missing_ones_leave_the_page_partial() {
+    let photo = Block::Image {
+        drawing: 0,
+        picture: 0,
+        size: (1280, 720),
+        url: Some("https://example.com/photo"),
+        webpage_id: "3:9",
+        caption: Caption { text: Text::Plain("caption"), credit: Text::Plain("credit") },
+    };
+    let input = [Block::Cover(Box::new(photo)), Block::Unsupported, Block::Unsupported, paragraph("after")];
+    let page = document(&input).unwrap();
+    assert_eq!(kinds(&page), ["media", "text"]);
+    let row = &blocks(&page)[0];
+    assert_eq!(get(row, "cover"), &Value::Bool(true));
+    assert_eq!(get(row, "size"), &Value::List(vec![Value::Double(1280.0), Value::Double(720.0)]));
+    assert_eq!(plain(get(row, "caption")), "caption");
+    assert_eq!(plain(get(row, "credit")), "credit");
+    let tile = get(row, "tile");
+    assert_eq!(get(tile, "key"), &Value::String("image_0".into()));
+    assert_eq!(get(tile, "kind"), &Value::String("photo".into()));
+    assert_eq!(get(tile, "image"), &Value::String("media:image_0".into()));
+    assert_eq!(get(tile, "gif"), &Value::Null);
+    assert_eq!(get(tile, "index"), &Value::Int(0));
+    assert_eq!(get(tile, "url"), &Value::String("https://example.com/photo".into()));
+    assert_eq!(get(tile, "webpageId"), &Value::String("3:9".into()));
+    assert_eq!(get(&blocks(&page)[1], "upper"), &Value::String("cover".into()));
+    assert_eq!(list(get(&page, "drawn")), [Value::List(vec![Value::String("image_0".into()), Value::Int(0)])]);
+    assert_eq!(list(get(&page, "gallery")), [Value::Int(0)]);
+    assert_eq!(get(&page, "partial"), &Value::Bool(true));
+}
+
+#[test]
+fn videos_need_a_file_and_a_size() {
+    let sized = || Block::Video {
+        drawing: 0,
+        picture: 0,
+        size: Some((640, 360)),
+        file: 1,
+        autoplay: false,
+        caption: Caption::default(),
+    };
+    let bare =
+        || Block::Video { drawing: 1, picture: 1, size: None, file: 2, autoplay: false, caption: Caption::default() };
+    let single_input = [sized(), bare(), Block::Unsupported];
+    let single = document(&single_input).unwrap();
+    assert_eq!(kinds(&single), ["media"]);
+    assert_eq!(get(&blocks(&single)[0], "size"), &Value::List(vec![Value::Double(640.0), Value::Double(360.0)]));
+    assert_eq!(list(get(&single, "gallery")), [Value::Int(0)]);
+    assert_eq!(get(&single, "partial"), &Value::Bool(true));
+    let collage_input = [Block::Collage(vec![sized(), bare(), Block::Unsupported, Block::Divider], Caption::default())];
+    let collage = document(&collage_input).unwrap();
+    let row = &blocks(&collage)[0];
+    assert_eq!(list(get(row, "tiles")).len(), 2);
+    assert_eq!(get(row, "total"), &Value::Int(4));
+    assert_eq!(list(get(&collage, "gallery")), [Value::Int(0), Value::Int(1)]);
+}
+
+#[test]
+fn a_slideshow_shows_only_its_images() {
+    let picture = |drawing, pic| Block::Image {
+        drawing,
+        picture: pic,
+        size: (1280, 720),
+        url: None,
+        webpage_id: "",
+        caption: Caption::default(),
+    };
+    let clip =
+        Block::Video { drawing: 2, picture: 1, size: None, file: 2, autoplay: true, caption: Caption::default() };
+    let input = [Block::Slideshow(vec![picture(0, 0), clip, picture(1, 2)], Caption::default())];
+    let page = document(&input).unwrap();
+    assert_eq!(kinds(&page), ["slideshow"]);
+    assert_eq!(
+        list(get(&blocks(&page)[0], "slides")).iter().map(|slide| get(get(slide, "tile"), "key")).collect::<Vec<_>>(),
+        [&Value::String("slide_0".into()), &Value::String("slide_1".into())]
+    );
+    assert_eq!(list(get(&page, "gallery")), [Value::Int(0), Value::Int(2)]);
+    assert_eq!(
+        list(get(&page, "drawn")),
+        [
+            Value::List(vec![Value::String("slide_0".into()), Value::Int(0)]),
+            Value::List(vec![Value::String("slide_1".into()), Value::Int(1)]),
+        ]
+    );
+}
+
+#[test]
+fn code_asks_for_colors_only_with_a_language() {
+    let input = [
+        Block::Code { text: Text::Plain("let a = 1"), language: "Swift", tokens: None },
+        Block::Code { text: Text::Plain("plain"), language: "", tokens: None },
+        Block::Code { text: Text::Empty, language: "swift", tokens: None },
+    ];
+    let page = document(&input).unwrap();
+    let rows = blocks(&page);
+    assert_eq!(kinds(&page), ["code", "code", "code"]);
+    assert_eq!(column(rows, "language"), [word("Swift"), word(""), word("swift")]);
+    assert_eq!(column(rows, "code"), [word("let a = 1"), NONE, NONE]);
+    assert_eq!(column(rows, "syntax"), [Some(Value::List(vec![])), NONE, NONE]);
+    assert_eq!(
+        list(get(&page, "highlights")),
+        [Value::List(vec![Value::String("let a = 1".into()), Value::String("Swift".into())])]
+    );
+}
+
+#[test]
+fn every_style_marks_its_run() {
+    for (style, key) in [
+        (Style::Bold, "bold"),
+        (Style::Italic, "italic"),
+        (Style::Underline, "underline"),
+        (Style::Strike, "strike"),
+        (Style::Fixed, "mono"),
+        (Style::Marked, "marked"),
+        (Style::Spoiler, "spoiler"),
+        (Style::Card, "card"),
+    ] {
+        let output = runs(&Text::Styled(style, Box::new(Text::Plain("a")))).unwrap();
+        assert_eq!(
+            output.values,
+            [Value::Record([("text", Value::String("a".into())), (key, Value::Bool(true))].into())]
+        );
+    }
+    let nested = Text::Styled(Style::Superscript, Box::new(Text::Styled(Style::Subscript, Box::new(Text::Plain("a")))));
+    assert_eq!(
+        runs(&nested).unwrap().values,
+        [Value::Record([("text", Value::String("a".into())), ("script", Value::Int(2))].into())]
+    );
+    let both = Text::Styled(Style::Bold, Box::new(Text::Styled(Style::Italic, Box::new(Text::Plain("a")))));
+    assert_eq!(
+        runs(&both).unwrap().values,
+        [Value::Record(
+            [("text", Value::String("a".into())), ("bold", Value::Bool(true)), ("italic", Value::Bool(true))].into()
+        )]
+    );
+    assert_eq!(runs(&Text::Plain("a")).unwrap().values, [Value::Record([("text", Value::String("a".into()))].into())]);
+}
+
+#[test]
+fn what_cannot_be_drawn_leaves_its_text_and_a_partial_mark() {
+    for (text, expected) in
+        [(Text::Button(Box::new(Text::Plain("Open"))), "Open"), (Text::Formula("x^2"), "x^2"), (Text::Image(""), "")]
+    {
+        let input = [Block::Text(Paragraph::Body, text)];
+        let page = document(&input).unwrap();
+        assert_eq!(plain(get(&blocks(&page)[0], "runs")), expected);
+        assert_eq!(get(&page, "partial"), &Value::Bool(true));
+    }
+    let plain_input = [paragraph("text")];
+    let plain_page = document(&plain_input).unwrap();
+    assert_eq!(get(&plain_page, "partial"), &Value::Bool(false));
+    let empty_input = [Block::Text(Paragraph::Body, Text::Empty)];
+    let empty_page = document(&empty_input).unwrap();
+    assert_eq!(get(&blocks(&empty_page)[0], "runs"), &Value::List(vec![]));
+}

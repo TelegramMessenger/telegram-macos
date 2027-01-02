@@ -23,15 +23,6 @@ final class InstantPageRunsTests: XCTestCase {
         source.document(scale: 1, ring: "", colors: .null, fonts: .null)["partial"]
     }
 
-    func testEveryStyleMarksItsRun() {
-        let styles: [(RichText, String)] = [(.bold(.plain("a")), "bold"), (.italic(.plain("a")), "italic"), (.underline(.plain("a")), "underline"), (.strikethrough(.plain("a")), "strike"),
-                                            (.fixed(.plain("a")), "mono"), (.marked(.plain("a")), "marked"), (.textSpoiler(text: .plain("a")), "spoiler"), (.textBankCard(text: .plain("a")), "card")]
-        for (text, key) in styles { XCTAssertEqual(runs(text), [["text": "a", key: true]]) }
-        XCTAssertEqual(runs(.superscript(.subscript(.plain("a")))), [["text": "a", "script": 2]])
-        XCTAssertEqual(runs(.bold(.italic(.plain("a")))), [["text": "a", "bold": true, "italic": true]])
-        XCTAssertEqual(runs(.textDate(text: .plain("a"), date: 1, format: nil)), [["text": "a"]])
-    }
-
     func testLinksOfEveryKind() {
         let plain = RichText.plain("a b")
         let links: [(RichText, String, Bool)] = [
@@ -70,16 +61,5 @@ final class InstantPageRunsTests: XCTestCase {
                 XCTAssertEqual(partial(source), .bool(index == 6 || depth > 127))
             }
         }
-    }
-
-    func testWhatCannotBeDrawnLeavesItsTextAndAPartialMark() {
-        let button = InstantPageButton(text: .plain("Open"), action: .url("https://example.com"), color: nil)
-        for (text, expected) in [(RichText.textButton(button), "Open"), (.formula(latex: "x^2"), "x^2"), (.image(id: EngineMedia.Id(namespace: 0, id: 1), dimensions: PixelDimensions(width: 1, height: 1)), "")] {
-            let source = source(text)
-            XCTAssertEqual(plainText(source), expected)
-            XCTAssertEqual(partial(source), true)
-        }
-        XCTAssertEqual(partial(source(.plain("text"))), false)
-        XCTAssertEqual(source(.empty).blocks.first?.asRecord?["runs"], .list([]))
     }
 }
