@@ -12,14 +12,20 @@ const COEFFICIENT: [u64; 4] =
 const BASE_X: [u64; 4] = [0xf4a1_3945_d898_c296, 0x7703_7d81_2deb_33a0, 0xf8bc_e6e5_63a4_40f2, 0x6b17_d1f2_e12c_4247];
 const BASE_Y: [u64; 4] = [0xcbb6_4068_37bf_51f5, 0x2bce_3357_6b31_5ece, 0x8ee7_eb4a_7c0f_9e16, 0x4fe3_42e2_fe1a_7f9b];
 
-const CHUNKS: usize = 16;
-const DIGITS: usize = 15;
+const CHUNKS: usize = 43;
+const DIGITS: usize = 32;
+const TOP_DIGITS: usize = 16;
 
 static BASE_TABLES: LazyLock<Vec<Affine>> = LazyLock::new(|| {
     let base = Point { x: Field::new(BASE_X), y: Field::new(BASE_Y), z: Field::ONE };
-    let steps = std::iter::successors(Some(base), |point| Some(point.doubled_times(16)));
+    let steps = std::iter::successors(Some(base), |point| Some(point.doubled_times(6)));
     let bases = affine(&steps.take(CHUNKS).collect::<Vec<_>>());
-    affine(&bases.iter().flat_map(|base| multiples(base, DIGITS)).collect::<Vec<_>>())
+    let points = bases
+        .iter()
+        .enumerate()
+        .flat_map(|(chunk, base)| multiples(base, if chunk + 1 == CHUNKS { TOP_DIGITS } else { DIGITS }))
+        .collect::<Vec<_>>();
+    affine(&points)
 });
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -289,16 +295,29 @@ impl Point {
     }
 
     fn base_by_secret(scalar: &[u8; 32]) -> Self {
-        let mut sum = Self::IDENTITY;
-        for step in 0..4 {
-            sum = sum.doubled_times(if step == 0 { 0 } else { 4 });
-            for (chunk, table) in BASE_TABLES.chunks_exact(DIGITS).enumerate() {
-                let byte = scalar[(CHUNKS - 1 - chunk) * 2 + step / 2];
-                let digit = if step % 2 == 0 { byte >> 4 } else { byte & 15 };
-                let (point, is_zero) = entry(u64::from(digit), table);
-                sum = sum.adding(&point, is_zero);
-            }
+        let mut words = words(scalar);
+        let tables = &BASE_TABLES[..];
+        let raw = (words[0] << 1) & 127;
+        let sign = black_box((raw >> 6).wrapping_neg());
+        let (mut first, is_zero) = entry(((raw ^ (sign & 127)) + 1) >> 1, &tables[..DIGITS]);
+        first.y = first.y.selecting(Field::ZERO - first.y, sign);
+        let mut sum = Self { x: first.x, y: first.y, z: Field::ONE }.selecting(&Self::IDENTITY, is_zero);
+        for chunk in 1..CHUNKS {
+            let place = chunk * 6 - 1;
+            let (word, shift) = (place / 64, place % 64);
+            let next = if word < 3 && shift > 0 { words[word + 1] << (64 - shift) } else { 0 };
+            let raw = ((words[word] >> shift) | next) & 127;
+            let sign = black_box((raw >> 6).wrapping_neg());
+            let table = if chunk + 1 == CHUNKS {
+                &tables[(CHUNKS - 1) * DIGITS..]
+            } else {
+                &tables[chunk * DIGITS..(chunk + 1) * DIGITS]
+            };
+            let (mut point, is_zero) = entry(((raw ^ (sign & 127)) + 1) >> 1, table);
+            point.y = point.y.selecting(Field::ZERO - point.y, sign);
+            sum = sum.adding(&point, is_zero);
         }
+        wipe(&mut words);
         sum
     }
 
