@@ -765,6 +765,19 @@ fn a_long_text_is_cut_at_a_break_that_costs_little() {
 }
 
 #[test]
+fn a_blank_line_with_windows_line_ends_is_a_paragraph_break() {
+    let text = format!(
+        "{}\r\n\r\n{}\r\n{}",
+        "a".repeat(3000),
+        "b".repeat(500),
+        "c".repeat(2500)
+    );
+    let parts = split(&text, &[], &[], 4096).parts;
+    let ends: Vec<_> = parts.iter().map(|part| part.source_end).collect();
+    assert_eq!(ends, [3004, 6006]);
+}
+
+#[test]
 fn adjacent_formatted_and_existing_marks_merge_into_one() {
     let draft = "**a** **c**";
     let existing = Mark {
