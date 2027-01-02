@@ -321,6 +321,7 @@ fn testIgnoredDuplicateDoesNotMoveTheFocusedRowOnWindowReplacement() {
         &PositionTransaction { ops: vec![RowOp::ReplaceWindow(rows.clone())], ..PositionTransaction::new() },
         test_snapshot(1_000.0, before.offset_px, None, true),
     );
+    assert_eq!(after.sequence, before.sequence + 1);
     assert_eq!(engine.row_count(), rows.len() - 1);
     assert_eq!(engine.geometry().height_px(target.key), Some(target.height_px()));
     let hits = super::support::harness::row_hits(&engine);
@@ -334,4 +335,5 @@ fn testIgnoredDuplicateDoesNotMoveTheFocusedRowOnWindowReplacement() {
         test_snapshot(1_000.0, after.offset_px, None, true),
     );
     assert_eq!(next.mode.anchor.map(|a| a.key), Some(rows[151].key));
+    assert_eq!(engine.top_px(target.key), None);
 }

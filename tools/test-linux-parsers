@@ -75,6 +75,7 @@ SUITES = [
     {"package": "PlatformServices", "suite": "PlatformWindowsTests", "rust_bridge": True, "submodules": [], "optimized": PLATFORM != "windows"},
     {"package": "LockdownMode", "suite": "LockdownModeTests", "rust_bridge": True, "submodules": []},
     {"package": "ChatHistoryPosition", "suite": "ChatHistoryPositionTests", "rust_bridge": True, "submodules": []},
+    {"crate": "chat-position", "suite": "telegram-chat-position", "submodules": []},
     {"package": "ColorPalette", "suite": "ColorPaletteTests", "rust_bridge": True, "submodules": ["packages/Loom"]},
     {"package": "TelegramMediaImages", "suite": "VideoThumbnailTimingTests", "submodules": [], "optimized": False},
     {"package": "LottiePlayer", "suite": "LottieFrameStorageTests", "rust_bridge": True, "submodules": []},
