@@ -11,6 +11,9 @@ import DocumentPDF
 #endif
 
 extension PortableImageDecodeService {
+    #if os(Linux)
+    private static let pdfFonts = PDFFonts(PortableFonts.fontFiles)
+    #endif
     #if os(Windows) || os(Linux)
     static func pdf(_ request: ImageDecodeRequest, workingSet: ImageDecodeWorkingSet, isCancelled: () -> Bool) throws -> ImageDecodeReply? {
         guard !isCancelled(), let options = allowedPortableOptions(request, anyFrame: true) else { return nil }
@@ -44,7 +47,7 @@ extension PortableImageDecodeService {
         let deadline = ProcessInfo.processInfo.systemUptime + 5
         return try withoutActuallyEscaping(isCancelled) { isCancelled -> ImageDecodeReply? in
             let isStopped = { isCancelled() || ProcessInfo.processInfo.systemUptime > deadline }
-            guard !isStopped(), let document = PDFDocument(data, isCancelled: isStopped, fonts: PortableFonts.fonts),
+            guard !isStopped(), let document = PDFDocument(data, isCancelled: isStopped, fonts: pdfFonts),
                   ImageDecodeLimits.validFrame(options.frameIndex, count: document.pageCount),
                   let size = document.size(ofPage: options.frameIndex),
                   size.width > 0, size.height > 0, size.width <= 65536, size.height <= 65536 else { return nil }
@@ -55,8 +58,8 @@ extension PortableImageDecodeService {
             let (rasterWidth, rasterHeight) = ImageDecodeLimits.scaledSize(width: width, height: height, maximum: maximum)
             guard ImageDecodeLimits.validOutput(width: rasterWidth, height: rasterHeight), !isStopped() else { return nil }
             try workingSet.reserve(rasterWidth * rasterHeight * 16)
-            guard let output = document.pixels(ofPage: options.frameIndex, width: rasterWidth, height: rasterHeight), !isStopped() else { return nil }
-            return reply.withPixels(ImageDecodeReply.swapRedAndBlue(Data(output)), width: rasterWidth, height: rasterHeight, opaque: true, preserveSourceColorSpace: options.preserveSourceColorSpace)
+            guard let output = document.bgraPixels(ofPage: options.frameIndex, width: rasterWidth, height: rasterHeight), !isStopped() else { return nil }
+            return reply.withPixels(output, width: rasterWidth, height: rasterHeight, opaque: true, preserveSourceColorSpace: options.preserveSourceColorSpace)
         }
         #endif
     }

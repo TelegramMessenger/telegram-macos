@@ -229,7 +229,6 @@ TELEGRAM_RUST_ANSWER(telegram_media_mix_circle_open);
 TELEGRAM_RUST_RAW_FILL(telegram_media_mix_circle_aim);
 TELEGRAM_RUST_FILL(telegram_media_mix_circle_draw);
 
-TELEGRAM_RUST_ANSWER(telegram_pdf_names_tables);
 TELEGRAM_RUST_ANSWER(telegram_pdf_open);
 TELEGRAM_RUST_ANSWER(telegram_pdf_step);
 

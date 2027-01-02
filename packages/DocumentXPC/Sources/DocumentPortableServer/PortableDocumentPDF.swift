@@ -12,9 +12,10 @@ import DocumentWindowsPDFNative
 
 final class PortableDocumentPDF: DocumentPicture {
     private static let mostPixels = CGFloat(IsolatedMessage.maximumInlineBytes / 4 - 1 << 15)
+    private static let fonts = PDFFonts(PortableFonts.fontFiles)
     #if os(Windows)
     private let handle: OpaquePointer
-    private lazy var reader = PDFDocument(data, isCancelled: isCancelled, fonts: PortableFonts.fonts)
+    private lazy var reader = PDFDocument(data, isCancelled: isCancelled, fonts: Self.fonts)
     private let data: Data, isCancelled: () -> Bool
     #else
     private let reader: PDFDocument
@@ -39,7 +40,7 @@ final class PortableDocumentPDF: DocumentPicture {
         }
         (handle, self.data, self.isCancelled, totalPages, size) = (opened, data, isCancelled, pages, initialSize)
         #else
-        guard let reader = PDFDocument(data, isCancelled: isCancelled, fonts: PortableFonts.fonts), let initialSize = reader.size(ofPage: 0) else { return nil }
+        guard let reader = PDFDocument(data, isCancelled: isCancelled, fonts: Self.fonts), let initialSize = reader.size(ofPage: 0) else { return nil }
         (self.reader, totalPages, size) = (reader, reader.pageCount, initialSize)
         #endif
     }
@@ -64,7 +65,7 @@ final class PortableDocumentPDF: DocumentPicture {
     private func pageSize(of page: Int) -> CGSize? { reader.size(ofPage: page) }
     private func text(ofPage page: Int) -> String { reader.text(ofPage: page) ?? "" }
     private func renderBGRA(width: Int, height: Int) -> Data? {
-        reader.pixels(ofPage: selectedPage, width: width, height: height).map { Data(PortableDocumentPicture.swapRedBlue($0)) }
+        reader.bgraPixels(ofPage: selectedPage, width: width, height: height)
     }
     #endif
 

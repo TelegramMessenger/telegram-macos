@@ -64,9 +64,17 @@ public enum PortableFonts {
     public static func prepare() { _ = installed }
 
     public static func fonts(for style: SvgFontStyle) -> [SvgFont] {
-        let choices = [style, SvgFontStyle(style.family, isBold: style.isBold), SvgFontStyle(style.family), SvgFontStyle(.sans)]
-        return choices.enumerated().filter { choices.firstIndex(of: $1) == $0 }.flatMap { _, choice in
+        choices(for: style).flatMap { choice in
             (installed[choice] ?? []).compactMap { PortableFont($0, isItalic: choice.isItalic) }
         }
+    }
+
+    public static func fontFiles(for style: SvgFontStyle) -> [Data] {
+        choices(for: style).flatMap { installed[$0] ?? [] }
+    }
+
+    private static func choices(for style: SvgFontStyle) -> [SvgFontStyle] {
+        let choices = [style, SvgFontStyle(style.family, isBold: style.isBold), SvgFontStyle(style.family), SvgFontStyle(.sans)]
+        return choices.enumerated().filter { choices.firstIndex(of: $1) == $0 }.map(\.element)
     }
 }

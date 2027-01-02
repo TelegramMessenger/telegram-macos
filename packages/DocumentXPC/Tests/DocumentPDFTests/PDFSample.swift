@@ -4,13 +4,24 @@ import Svg
 import XCTest
 
 enum PDFSample {
-    private struct Blocks: SvgFont {
-        let isItalic = false, ascent: Float = 1, descent: Float = 0, xHeight: Float = 0.5
-        func glyph(for scalar: Unicode.Scalar) -> Int? { scalar == " " ? nil : Int(scalar.value) }
-        func advance(of _: Int) -> Float { 1 }
-        func kerning(_: Int, _: Int) -> Float { 0 }
-        func outline(of _: Int) -> [[SIMD2<Float>]] { [[SIMD2(0, 0), SIMD2(0, 0), SIMD2(1, 0), SIMD2(1, 0), SIMD2(1, 0), SIMD2(1, 1), SIMD2(1, 1), SIMD2(1, 1), SIMD2(0, 1), SIMD2(0, 1)]] }
-    }
+    private static let blocks: Data = {
+        func words(_ values: [Int]) -> [UInt8] { values.flatMap { [UInt8(truncatingIfNeeded: $0 >> 8), UInt8(truncatingIfNeeded: $0)] } }
+        func zeros(_ count: Int) -> [Int] { [Int](repeating: 0, count: count) }
+        let first = 0x21, last = 0x4FF, letters = [Int](repeating: 1, count: last - first + 1)
+        let codes = [4, 32 + letters.count * 2, 0, 4, 0, 0, 0, last, 0xFFFF, 0, first, 0xFFFF, 0, 1, 4, 0] + letters
+        let block = words([1, 0, 0, 1000, 1000, 3, 0]) + [1, 1, 1, 1] + words([0, 1000, 0, -1000, 0, 0, 1000, 0])
+        let tables: [(String, [UInt8])] = [
+            ("cmap", words([0, 1, 3, 1, 0, 12] + codes)), ("glyf", block), ("head", words(zeros(9) + [1000] + zeros(17))),
+            ("hhea", words(zeros(17) + [1])), ("hmtx", words([1000, 0, 0])), ("loca", words([0, 0, block.count / 2])), ("maxp", words([1, 0, 2])),
+        ]
+        var head = words([1, 0, tables.count, 0, 0, 0]), body: [UInt8] = []
+        for (name, table) in tables {
+            let place = 12 + tables.count * 16 + body.count
+            head += Array(name.utf8) + words([0, 0, place >> 16, place, 0, table.count])
+            body += table
+        }
+        return Data(head + body)
+    }()
 
     static let white: [UInt8] = [255, 255, 255, 255], red: [UInt8] = [255, 0, 0, 255], green: [UInt8] = [0, 255, 0, 255], blue: [UInt8] = [0, 0, 255, 255], black: [UInt8] = [0, 0, 0, 255]
 
@@ -35,7 +46,7 @@ enum PDFSample {
 
     static func bytes(_ hex: String) -> [UInt8] { stride(from: 0, to: hex.count, by: 2).compactMap { UInt8(hex.dropFirst($0).prefix(2), radix: 16) } }
 
-    static func open(_ data: Data, isCancelled: @escaping () -> Bool = { false }) -> PDFDocument? { PDFDocument(data, isCancelled: isCancelled) { _ in [Blocks()] } }
+    static func open(_ data: Data, isCancelled: @escaping () -> Bool = { false }) -> PDFDocument? { PDFDocument(data, isCancelled: isCancelled, fonts: PDFFonts { _ in [blocks] }) }
 
     static func check(_ data: Data, _ points: [(Int, Int, [UInt8])], tolerance: Int = 3, line: UInt = #line) throws {
         let document = try XCTUnwrap(open(data), line: line), size = try XCTUnwrap(document.size(ofPage: 0), line: line), width = Int(size.width)
@@ -45,5 +56,14 @@ enum PDFSample {
             let color = Array(pixels[(y * width + x) * 4 ..< (y * width + x) * 4 + 4])
             XCTAssertTrue(zip(color, expected).allSatisfy { abs(Int($0) - Int($1)) <= tolerance }, "\(x), \(y): \(color), not \(expected)", line: line)
         }
+    }
+}
+
+extension PDFDocument {
+    func pixels(ofPage index: Int, width: Int, height: Int) -> [UInt8]? {
+        guard let data = bgraPixels(ofPage: index, width: width, height: height) else { return nil }
+        var pixels = [UInt8](data)
+        for start in stride(from: 0, to: pixels.count, by: 4) { pixels.swapAt(start, start + 2) }
+        return pixels
     }
 }
