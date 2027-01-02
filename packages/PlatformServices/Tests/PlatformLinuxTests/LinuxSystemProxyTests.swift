@@ -614,31 +614,4 @@ final class LinuxSystemProxyTests: XCTestCase {
         XCTAssertEqual(resolveWithEnv("https://example.com:443/", env: env("example.com:99999")), proxy)
         XCTAssertEqual(resolveWithEnv("https://example.com:443/", env: env("example.com:abc")), proxy)
     }
-
-    func testCurrentSettingsWithoutBus() {
-        func check(_ env: [String: String], proxy: String? = nil, bypass: String? = nil, line: UInt = #line) {
-            let expected = SystemProxySettings(proxy: proxy, proxyBypass: bypass)
-            XCTAssertEqual(makeProxy(env: env).currentSettings(), expected, line: line)
-        }
-        check(["https_proxy": " socks5://user:pass@proxy:1080 ", "no_proxy": " localhost, .example.com "],
-              proxy: "socks5://proxy:1080", bypass: "localhost, .example.com")
-        check(["HTTPS_PROXY": "http://upper:8080", "all_proxy": "http://all:8080"], proxy: "http://upper:8080")
-        check(["all_proxy": "http://all:8080"], proxy: "http://all:8080")
-        check(["http_proxy": "http://http:8080"])
-        check([:])
-        check(["https_proxy": "   ", "no_proxy": "  "])
-        check(["https_proxy": "http://user:secret@proxy:8080/path"], proxy: "http://proxy:8080/path")
-        check(["https_proxy": "socks5://user:pass@[::1]:1080"], proxy: "socks5://[::1]:1080")
-        check(["https_proxy": "socks5://proxy:1080", "no_proxy": "   ", "NO_PROXY": "localhost"],
-              proxy: "socks5://proxy:1080", bypass: "localhost")
-    }
-
-    func testCurrentSettingsWithBusIsEmpty() {
-        let env = [
-            "https_proxy": "socks5://proxy:1080",
-            "no_proxy": "localhost",
-        ]
-        XCTAssertEqual(makeProxy(bus: FakeBus.never(), env: env).currentSettings(), SystemProxySettings())
-        XCTAssertEqual(makeProxy(bus: FakeBus.immediate(.proxies(["direct://"])), env: env).currentSettings(), SystemProxySettings())
-    }
 }

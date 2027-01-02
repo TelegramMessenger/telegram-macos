@@ -152,7 +152,6 @@ final class LoomAppDataAppBackendTests: XCTestCase {
     private final class QuietSystem: PlatformSystemProxy, PlatformNetwork, @unchecked Sendable {
         private(set) var questions = 0
 
-        func currentSettings() -> SystemProxySettings { SystemProxySettings() }
         func resolve(for url: URL) -> SystemProxyResolution { questions += 1; return .direct }
         func observeSettings(_ changed: @escaping @Sendable () -> Void) -> PlatformObservation? { questions += 1; return nil }
         func observePath(on queue: DispatchQueue, _ handler: @escaping (PlatformNetworkPath) -> Void) -> PlatformObservation {
