@@ -102,6 +102,7 @@ pub fn compress(bytes: &[u8], stores: bool, raw: bool) -> Option<Vec<u8>> {
     if !raw {
         file.extend_from_slice(&[0x78, 1]);
     }
+    let tagged = bytes.len() < (1 << POSITION_BITS) - WINDOW - 1;
     let mut stream = Stream { raw, ..Stream::default() };
     let mut heads = if stores { Vec::new() } else { vec![MISSING; WINDOW] };
     let mut part = Block::<&[u8]>::default();
@@ -114,7 +115,11 @@ pub fn compress(bytes: &[u8], stores: bool, raw: bool) -> Option<Vec<u8>> {
         part.dropped = base as u32;
         part.last = end == bytes.len();
         if !stores && start < end {
-            part.matches::<false>(&mut heads);
+            if tagged {
+                part.matches::<true>(&mut heads);
+            } else {
+                part.matches::<false>(&mut heads);
+            }
         }
         stream.write(&mut file, &part, bytes.len());
         if part.last {
@@ -379,7 +384,7 @@ impl<Data: AsRef<[u8]>> Block<Data> {
         let start = self.start;
         let dropped = self.dropped;
         let end = input.len();
-        debug_assert!(!TAGGED || dropped + (end as u32) < (1 << POSITION_BITS) - WINDOW as u32);
+        debug_assert!(!TAGGED || dropped + (end as u32) < (1 << POSITION_BITS) - WINDOW as u32 - 1);
         let entry = |hash: u32, i: usize| {
             let position = dropped + i as u32;
             if TAGGED { (hash << POSITION_BITS) | position } else { position }
@@ -469,4 +474,61 @@ fn length_code(n: usize) -> (usize, u32, u32) {
 fn distance_code(offset: u16) -> u8 {
     let bits = offset.max(2).ilog2() - 1;
     (2 * bits + u32::from(offset >> bits)) as u8
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn token_tuples<const TAGGED: bool>(data: &[u8], dropped: u32) -> Vec<(u16, u16, u16, u8)> {
+        let mut heads = vec![MISSING; WINDOW];
+        let mut block = Block { data, start: 0, dropped, tokens: Vec::new(), last: true };
+        block.matches::<TAGGED>(&mut heads);
+        block.tokens.into_iter().map(|t| (t.run, t.length, t.offset, t.slot)).collect()
+    }
+
+    #[test]
+    fn tagged_matches_untagged_including_high_boundary() {
+        let mut seed = 1u32;
+        let data: Vec<u8> = (0..70_000)
+            .map(|i| {
+                if i % 4 == 3 {
+                    0
+                } else {
+                    seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    (seed >> 24) as u8 & 63
+                }
+            })
+            .collect();
+        assert_eq!(token_tuples::<true>(&data, 0), token_tuples::<false>(&data, 0));
+        let limit = (1 << POSITION_BITS) - WINDOW - 2;
+        let dropped = (limit - data.len()) as u32;
+        assert_eq!(token_tuples::<true>(&data, dropped), token_tuples::<false>(&data, dropped));
+    }
+
+    #[test]
+    fn tagged_matches_avoid_missing_sentinel() {
+        let mut seed = 7u32;
+        let data: Vec<u8> = (0..512)
+            .map(|_| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (seed >> 24) as u8
+            })
+            .collect();
+        let mut word_bytes = [0u8; 4];
+        for candidate in 0u32..256 {
+            let w = candidate | 0x1234_0000;
+            if match_hash(w) & 31 == 31 {
+                word_bytes = w.to_le_bytes();
+                break;
+            }
+        }
+        assert_eq!(match_hash(u32::from_le_bytes(word_bytes)) & 31, 31);
+        let mut input = data;
+        input.extend_from_slice(&word_bytes);
+        input.extend_from_slice(&word_bytes);
+        let limit = (1 << POSITION_BITS) - WINDOW - 2;
+        let dropped = (limit - input.len()) as u32;
+        assert_eq!(token_tuples::<true>(&input, dropped), token_tuples::<false>(&input, dropped));
+    }
 }
