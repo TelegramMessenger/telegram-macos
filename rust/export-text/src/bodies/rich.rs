@@ -3,6 +3,7 @@ use crate::{Marks, escape};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::ops::Range;
+use telegram_characters::shifted;
 
 #[derive(Debug)]
 pub struct CaptionRanges {
@@ -133,8 +134,13 @@ impl Reader<'_> {
                     b'u' => item.wrap("u"),
                     b's' => item.wrap("s"),
                     b'c' => item.wrap("code"),
-                    b'd' => item.wrap("sub"),
-                    b'p' => item.wrap("sup"),
+                    b'd' | b'p' => {
+                        let raised = kind == b'p';
+                        if let Some(shifted) = shifted(&item.text, raised) {
+                            item.text = shifted;
+                        }
+                        item.wrap(if raised { "sup" } else { "sub" });
+                    }
                     b'm' => item.wrap("mark"),
                     b'h' => {
                         item.html = format!(

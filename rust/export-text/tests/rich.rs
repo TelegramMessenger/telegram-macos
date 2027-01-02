@@ -200,3 +200,56 @@ fn nested_lists_keep_media_order_and_original_numbers() {
         assert_eq!(&page.bytes[caption.as_ref().unwrap().text.clone()], value);
     }
 }
+
+fn concat(parts: &[Vec<u8>]) -> Vec<u8> {
+    let mut body = vec![b'+'];
+    body.extend((parts.len() as u32).to_le_bytes());
+    for part in parts {
+        body.extend(part);
+    }
+    body
+}
+
+fn plain(text: &str) -> Vec<u8> {
+    let mut body = vec![b't'];
+    body.extend(record(text.as_bytes()));
+    body
+}
+
+fn wrapped(tag: u8, inner: Vec<u8>) -> Vec<u8> {
+    let mut body = vec![tag];
+    body.extend(inner);
+    body
+}
+
+fn paragraph(inline: Vec<u8>) -> Vec<u8> {
+    let mut body = vec![1, 1, 0, 0, 0, b'P'];
+    body.extend(inline);
+    body
+}
+
+#[test]
+fn raised_and_lowered_digits_stay_raised_and_lowered_in_rich_text() {
+    let cases = [
+        (concat(&[plain("10"), wrapped(b'p', plain("6"))]), "<p>10<sup>6</sup></p>\n", "10⁶"),
+        (
+            concat(&[plain("H"), wrapped(b'd', plain("2")), plain("O")]),
+            "<p>H<sub>2</sub>O</p>\n",
+            "H₂O",
+        ),
+        (wrapped(b'p', plain("(n+1)")), "<p><sup>(n+1)</sup></p>\n", "⁽ⁿ⁺¹⁾"),
+        (wrapped(b'd', plain("x1")), "<p><sub>x1</sub></p>\n", "x1"),
+        (wrapped(b'p', plain("TM")), "<p><sup>TM</sup></p>\n", "TM"),
+        (wrapped(b'p', wrapped(b'd', plain("2"))), "<p><sup><sub>2</sub></sup></p>\n", "₂"),
+    ];
+    for (inline, expected_html, expected_text) in cases {
+        let body = paragraph(inline);
+        let (html, text) = single_rich_body(&body).unwrap();
+        assert_eq!(html, expected_html);
+        assert_eq!(text, expected_text);
+        let page = rich_bodies(&record(&body)).unwrap();
+        let ranges = page.messages[0].as_ref().unwrap();
+        assert_eq!(&page.bytes[ranges.html.clone()], expected_html.as_bytes());
+        assert_eq!(&page.bytes[ranges.text.clone()], expected_text.as_bytes());
+    }
+}
