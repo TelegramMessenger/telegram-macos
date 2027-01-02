@@ -70,6 +70,7 @@ SUITES = [
     {"package": "ChatInputPanel", "suite": "ChatDictationTests", "rust_bridge": True, "submodules": []},
     {"package": "ApiCredentials", "suite": "ApiCredentialsTests", "submodules": []},
     {"package": "PlatformServices", "suite": "PlatformServicesTests", "rust_bridge": True, "submodules": []},
+    {"crate": "isolated-session", "suite": "telegram-isolated-session", "submodules": []},
     {"package": "PlatformServices", "suite": "PlatformLinuxTests", "rust_bridge": True, "submodules": [], "platform": "linux"},
     {"package": "PlatformServices", "suite": "PlatformWindowsTests", "rust_bridge": True, "submodules": [], "optimized": PLATFORM != "windows"},
     {"package": "LockdownMode", "suite": "LockdownModeTests", "rust_bridge": True, "submodules": []},
