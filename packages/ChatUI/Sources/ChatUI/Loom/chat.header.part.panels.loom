@@ -7,6 +7,7 @@ import counts from "telegram:counts"
 import ui
 import time
 import removals from "telegram:removals"
+import "telegram:refusals"
 import "./chat.header.part.common.loom"
 import "./chat.header.part.panelcontent.loom"
 import "./chat.header.part.paneldata.loom"
@@ -353,9 +354,12 @@ component HeaderBotAd(p, status, width, ns) {
                 .onTap(exclusive: true) {
                     if p.premium && p.hasAdId {
                         try {
-                            await messages.setSponsoredEnabled(false)
-                            ui.toast(l10n("Chat.DisableAd.Tooltip"))
-                            emit("dismissBotAd", ns)
+                            if await race(messages.setSponsoredEnabled(false), time.sleep(saveReplyTimeout)) == true {
+                                ui.info(refusal("timeout"))
+                            } else {
+                                ui.toast(l10n("Chat.DisableAd.Tooltip"))
+                                emit("dismissBotAd", ns)
+                            }
                         } catch err { if err != "cancelled" { ui.info(l10n("UnknownError")) } }
                     } else {
                         navigate.premium("noAds", true)
