@@ -1,6 +1,7 @@
-use crate::{QUARTETS, clear};
+use crate::clear;
 
 #[derive(Clone, Copy)]
+#[repr(C, align(16))]
 pub(crate) struct Block(pub [u64; 128]);
 
 impl Block {
@@ -25,53 +26,115 @@ impl Block {
     }
 
     pub fn mix(&mut self, other: &Self) {
+        let mut work = Self::ZERO;
         self.xor(other);
-        let mut work = *self;
-        let rows = work.0.as_chunks_mut::<16>().0;
-        for row in rows.iter_mut() {
-            permute(row);
-        }
-        let mut column = [0; 16];
-        for pair in (0..16).step_by(2) {
-            for (row, chunk) in rows.iter().zip(column.as_chunks_mut::<2>().0) {
-                chunk.copy_from_slice(&row[pair..pair + 2]);
-            }
-            permute(&mut column);
-            for (row, chunk) in rows.iter_mut().zip(column.as_chunks::<2>().0) {
-                row[pair..pair + 2].copy_from_slice(chunk);
-            }
-        }
+        work.0.copy_from_slice(&self.0);
+        permute_block(&mut work.0);
         self.xor(&work);
-        clear(&mut column, 0);
         clear(&mut work.0, 0);
+    }
+
+    pub fn fill_from(&mut self, previous: &Self, other: &Self, work: &mut Self, xor_existing: bool) {
+        if xor_existing {
+            for (((slot, dst), &prev), &rhs) in
+                work.0.iter_mut().zip(&mut self.0).zip(&previous.0).zip(&other.0)
+            {
+                let x = prev ^ rhs;
+                *slot = x;
+                *dst ^= x;
+            }
+        } else {
+            for (((slot, dst), &prev), &rhs) in
+                work.0.iter_mut().zip(&mut self.0).zip(&previous.0).zip(&other.0)
+            {
+                let x = prev ^ rhs;
+                *slot = x;
+                *dst = x;
+            }
+        }
+        permute_block(&mut work.0);
+        self.xor(work);
     }
 }
 
 #[inline(always)]
-fn permute(row: &mut [u64; 16]) {
-    quarter(row, QUARTETS[0]);
-    quarter(row, QUARTETS[1]);
-    quarter(row, QUARTETS[2]);
-    quarter(row, QUARTETS[3]);
-    quarter(row, QUARTETS[4]);
-    quarter(row, QUARTETS[5]);
-    quarter(row, QUARTETS[6]);
-    quarter(row, QUARTETS[7]);
+fn permute_block(data: &mut [u64; 128]) {
+    for row in data.as_chunks_mut::<16>().0.iter_mut() {
+        permute_row(row);
+    }
+    let mut col = [0u64; 16];
+    for p in (0..16).step_by(2) {
+        col = [
+            data[p],
+            data[p + 1],
+            data[16 + p],
+            data[16 + p + 1],
+            data[32 + p],
+            data[32 + p + 1],
+            data[48 + p],
+            data[48 + p + 1],
+            data[64 + p],
+            data[64 + p + 1],
+            data[80 + p],
+            data[80 + p + 1],
+            data[96 + p],
+            data[96 + p + 1],
+            data[112 + p],
+            data[112 + p + 1],
+        ];
+        permute_row(&mut col);
+        for r in 0..8 {
+            data[r * 16 + p] = col[r * 2];
+            data[r * 16 + p + 1] = col[r * 2 + 1];
+        }
+    }
+    clear(&mut col, 0);
 }
 
 #[inline(always)]
-fn quarter(row: &mut [u64; 16], [a, b, c, d]: [usize; 4]) {
-    row[a] = sum(row[a], row[b]);
-    row[d] = (row[d] ^ row[a]).rotate_right(32);
-    row[c] = sum(row[c], row[d]);
-    row[b] = (row[b] ^ row[c]).rotate_right(24);
-    row[a] = sum(row[a], row[b]);
-    row[d] = (row[d] ^ row[a]).rotate_right(16);
-    row[c] = sum(row[c], row[d]);
-    row[b] = (row[b] ^ row[c]).rotate_right(63);
+fn permute_row(r: &mut [u64; 16]) {
+    let mut a = [r[0], r[1], r[2], r[3]];
+    let mut b = [r[4], r[5], r[6], r[7]];
+    let mut c = [r[8], r[9], r[10], r[11]];
+    let mut d = [r[12], r[13], r[14], r[15]];
+    quarter_row(&mut a, &mut b, &mut c, &mut d);
+    let mut b2 = [b[1], b[2], b[3], b[0]];
+    let mut c2 = [c[2], c[3], c[0], c[1]];
+    let mut d2 = [d[3], d[0], d[1], d[2]];
+    quarter_row(&mut a, &mut b2, &mut c2, &mut d2);
+    r[0..4].copy_from_slice(&a);
+    r[4..8].copy_from_slice(&[b2[3], b2[0], b2[1], b2[2]]);
+    r[8..12].copy_from_slice(&[c2[2], c2[3], c2[0], c2[1]]);
+    r[12..16].copy_from_slice(&[d2[1], d2[2], d2[3], d2[0]]);
 }
 
-fn sum(x: u64, y: u64) -> u64 {
-    let product = u64::from(x as u32) * u64::from(y as u32);
-    x.wrapping_add(y).wrapping_add(product.wrapping_mul(2))
+#[inline(always)]
+fn quarter_row(a: &mut [u64; 4], b: &mut [u64; 4], c: &mut [u64; 4], d: &mut [u64; 4]) {
+    add_mul(a, b);
+    for i in 0..4 {
+        d[i] = (d[i] ^ a[i]).rotate_right(32);
+    }
+    add_mul(c, d);
+    for i in 0..4 {
+        b[i] = (b[i] ^ c[i]).rotate_right(24);
+    }
+    add_mul(a, b);
+    for i in 0..4 {
+        d[i] = (d[i] ^ a[i]).rotate_right(16);
+    }
+    add_mul(c, d);
+    for i in 0..4 {
+        b[i] = (b[i] ^ c[i]).rotate_right(63);
+    }
+}
+
+#[inline(always)]
+fn add_mul(a: &mut [u64; 4], b: &[u64; 4]) {
+    let mut products = [0u64; 4];
+    for i in 0..4 {
+        products[i] = u64::from(a[i] as u32) * u64::from(b[i] as u32);
+    }
+    for i in 0..4 {
+        a[i] = a[i].wrapping_add(b[i]).wrapping_add(products[i] << 1);
+    }
 }

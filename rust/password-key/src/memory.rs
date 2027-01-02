@@ -95,14 +95,26 @@ impl History<'_> {
         });
     }
 
-    fn block<'a>(&'a self, row: &'a [Block], lane: usize, position: usize) -> &'a Block {
-        let slice = position / row.len();
-        let offset = position % row.len();
-        let index = (slice * self.lanes + lane) * row.len() + offset;
+    fn block<'a>(&'a self, row: &'a [Block], segment: usize, lane: usize, position: usize) -> &'a Block {
+        let mut offset = position;
+        let mut slice = 0;
+        if offset >= segment {
+            slice += 1;
+            offset -= segment;
+        }
+        if offset >= segment {
+            slice += 1;
+            offset -= segment;
+        }
+        if offset >= segment {
+            slice += 1;
+            offset -= segment;
+        }
+        let index = (slice * self.lanes + lane) * segment + offset;
         if slice < self.slice {
             &self.before[index]
         } else if slice > self.slice {
-            &self.after[index - self.before.len() - self.lanes * row.len()]
+            &self.after[index - self.before.len() - self.lanes * segment]
         } else {
             &row[offset]
         }
@@ -127,13 +139,15 @@ impl History<'_> {
         let start = if first { 2 } else { 0 };
         let finished = if pass == 0 { slice * segment } else { width - segment };
         let oldest = if pass == 0 { 0 } else { (slice + 1) * segment };
-        let mut mixed = Block::ZERO;
+        let mut work = Block::ZERO;
         for index in start..segment {
             let current = slice * segment + index;
+            let (done, rest) = row.split_at_mut(index);
+            let dst = &mut rest[0];
             let previous = if index > 0 {
-                &row[index - 1]
+                &done[index - 1]
             } else {
-                self.block(row, lane, if current == 0 { width - 1 } else { current - 1 })
+                self.block(done, segment, lane, if current == 0 { width - 1 } else { current - 1 })
             };
             let random = if independent {
                 if index == start || index % 128 == 0 {
@@ -146,18 +160,14 @@ impl History<'_> {
             } else {
                 previous.0[0]
             };
-            let other = if first { lane } else { (random >> 32) as usize % self.lanes };
+            let other = if first || self.lanes == 1 { lane } else { (random >> 32) as usize % self.lanes };
             let candidates = if other == lane { finished + index - 1 } else { finished - usize::from(index == 0) };
             let low = random & 0xffff_ffff;
             let distance = ((candidates as u64 * ((low * low) >> 32)) >> 32) as usize;
             let reference = (oldest + candidates - 1 - distance) % width;
-            mixed = *previous;
-            mixed.mix(self.block(row, other, reference));
-            if pass != 0 {
-                mixed.xor(&row[index]);
-            }
-            row[index] = mixed;
+            let ref_block = self.block(done, segment, other, reference);
+            dst.fill_from(previous, ref_block, &mut work, pass != 0);
         }
-        clear(&mut mixed.0, 0);
+        clear(&mut work.0, 0);
     }
 }
