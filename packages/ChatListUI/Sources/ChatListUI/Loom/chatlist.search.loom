@@ -84,7 +84,7 @@ func selectableResult(r) = r.kind == "peer" || r.kind == "message" || r.kind == 
 
 on chooseResult(direction, wraps, useFirst) {
     if direction == nil {
-        keyboardTarget = highlighted != "" ? highlighted : useFirst ? (first(results, r => selectableResult(r))?.id ?? "") : ""
+        keyboardTarget = any(results, r => r.id == highlighted) ? highlighted : useFirst ? (first(results, r => selectableResult(r))?.id ?? "") : ""
         return
     }
     let choices = filter(results, r => selectableResult(r))
