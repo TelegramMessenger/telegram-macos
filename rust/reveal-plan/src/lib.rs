@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod costs;
 mod geometry;
 use geometry::{State, valid};
 use telegram_text_reveal::{Line, Reveal, reveal};

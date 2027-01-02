@@ -290,18 +290,11 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
             let shown = isIncoming && !entry.additionalData.canHighlightLinks ? instantPageForSuspiciousSender(page) : page
             let accent = presentation.chat.webPreviewActivity(context.peerNameColors, message: message, account: context.account, bubbled: !isList).main
             let theme = ChatInstantPageTheme.buildInstantPageTheme(for: presentation, isIncoming: isIncoming, isBubbled: !isList, quoteAccentColor: accent)
-            let probe = Self.layoutRich(shown, width: 320, theme: theme, presentation: presentation, isIncoming: isIncoming, bubbled: !isList, entry: entry)
-            guard Self.richDrawable(probe, page: shown, theme: theme, presentation: presentation, isIncoming: isIncoming, bubbled: !isList, entry: entry,
-                                    photo: .init(message: message, account: context.account, copyProtected: false)) else { return nil }
             self.richPage = shown
             self.richShowsMore = document.showsMore
             self.richStreaming = document.streaming
             self.richDraftGroups = document.draftGroups
             self.richTheme = theme
-            if !document.streaming && document.draftGroups.isEmpty {
-                self.richLayout = probe
-                self.richLayoutWidth = 320
-            }
         } else {
             self.richPage = nil
         }
@@ -427,6 +420,13 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         }
         super.init(initialSize, entry: entry, interaction: interaction, presentation: presentation,
                    incoming: isIncoming, itemType: itemType, look: statusLook, delivery: delivery, reply: compactReply, neighbors: neighbors)
+        if let page = self.richPage, let theme = self.richTheme {
+            guard initialSize.width.isFinite else { return nil }
+            measure(initialSize.width > 0 ? initialSize.width : 320)
+            guard let layout = richLayout, let width = richLayoutWidth, geometry != nil,
+                  Self.richDrawable(layout, width: width, page: page, theme: theme, presentation: presentation, isIncoming: isIncoming, streaming: isRevealAnimationActive,
+                                    bubbled: !isList, entry: entry, photo: .init(message: message, account: context.account, copyProtected: false)) else { return nil }
+        }
         if isNewsPreview {
             restrictCopying(interactions, message: EngineMessage(message), chatInteraction: interaction, isBlocked: { [weak self] in
                 self?.newsMayItems == false
@@ -445,16 +445,16 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
         message?.isScheduledMessage != true && (chrome.channel?.share == true || chrome.forwardShare || chrome.reviewsShare || webpageLayout?.content.type == "proxy")
     }
 
-    static func richDrawable(_ probe: InstantPageV2Layout, page: InstantPage, theme: InstantPageTheme, presentation: TelegramPresentationTheme, isIncoming: Bool, bubbled: Bool,
+    static func richDrawable(_ probe: InstantPageV2Layout, width: CGFloat, page: InstantPage, theme: InstantPageTheme, presentation: TelegramPresentationTheme, isIncoming: Bool, streaming: Bool, bubbled: Bool,
                              entry: ChatHistoryEntry, photo: ChatLoomDrawnRichTextContent.PhotoSource) -> Bool {
         var layouts = [probe]
         var toggled = entry.additionalData.detailsExpanded
         var current = probe
-        for _ in 0 ..< 4 {
+        for depth in 1 ... 4 {
             let collapsed = collapsedIndices(current)
             guard !collapsed.isEmpty else { break }
             toggled.formSymmetricDifference(collapsed)
-            current = layoutRich(page, width: 320, theme: theme, presentation: presentation, isIncoming: isIncoming, bubbled: bubbled, entry: entry, toggled: toggled)
+            current = layoutRich(page, width: width, theme: theme, presentation: presentation, isIncoming: isIncoming, bubbled: bubbled, entry: entry, toggled: toggled, validation: streaming ? depth : 0)
             layouts.append(current)
         }
         for layout in layouts {
@@ -491,7 +491,7 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
     }
 
     static func layoutRich(_ page: InstantPage, width: CGFloat, theme: InstantPageTheme, presentation: TelegramPresentationTheme, isIncoming: Bool, bubbled: Bool,
-                           entry: ChatHistoryEntry, toggled: Set<Int>? = nil, reveal: Bool = false, draftGroups: [TypingDraftBlockGroup] = []) -> InstantPageV2Layout {
+                           entry: ChatHistoryEntry, toggled: Set<Int>? = nil, reveal: Bool = false, draftGroups: [TypingDraftBlockGroup] = [], validation: Int = 0) -> InstantPageV2Layout {
         let collageMosaic: (([EngineMedia], CGFloat) -> [CGRect])? = entry.message.map { parent in
             { medias, maxWidth in
                 let messages = medias.enumerated().map { i, media in
@@ -503,14 +503,15 @@ final class ChatCompactTextItem: ChatCompactBubbleItem, ChatCompactActionRow, Ch
                 return (0 ..< grouped.count).map { grouped.frame(at: $0) }
             }
         }
-        return layoutInstantPageV2(webpage: TelegramMediaWebpage(page: page), instantPage: page, boundingWidth: width, horizontalInset: 0, theme: theme,
+        return measureRichMessage(webpage: TelegramMediaWebpage(page: page), instantPage: page, boundingWidth: width, horizontalInset: 0, theme: theme,
                                    toggledDetails: toggled ?? entry.additionalData.detailsExpanded, fitToWidth: true, computeRevealCharacterRects: reveal,
                                    codeSyntaxThemeKeys: generateSyntaxThemeParams(presentation, bubbled: bubbled, isIncoming: isIncoming),
                                    codeTextColor: presentation.chat.bubble(isIncoming, bubbled).monospacedPre,
                                    collageMosaic: collageMosaic,
                                    mediaBleed: bubbled ? ChatCompactRowGeometry.bubbleInset - 1 : 0,
                                    unsupportedStyle: ChatUnsupportedPapercutStyle.make(presentation: presentation, isBubbled: bubbled, tornEdges: true),
-                                   buttonsEnabled: entry.additionalData.canHighlightLinks || !isIncoming, draftBlockGroups: draftGroups)
+                                   buttonsEnabled: entry.additionalData.canHighlightLinks || !isIncoming, draftBlockGroups: draftGroups,
+                                   streamID: reveal || validation > 0 ? entry.message.map { Int64($0.stableId) * 8 + Int64(validation) } : nil, presentation: presentation)
     }
 
     private func openWebpageMedia(_ message: EngineRawMessage) {
