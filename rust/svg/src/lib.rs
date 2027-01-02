@@ -4,6 +4,7 @@ mod bounds;
 pub mod color;
 mod data_uri;
 mod document;
+mod entities;
 mod line;
 mod markup;
 mod matrix;

@@ -1,6 +1,7 @@
 use super::sheet::Rules;
 use super::timing::{Animation, show_end_shapes, show_end_transforms};
 use super::words::{Kind, Name};
+use crate::entities::with_style_entities;
 use crate::markup::{Attribute, Visitor, decoded, read};
 use crate::memory::Error;
 use crate::number::starts_number;
@@ -243,6 +244,7 @@ impl Tree {
         if file.len() > MOST_BYTES {
             return Err(Error::Refused);
         }
+        let file = with_style_entities(&file, MOST_BYTES)?.unwrap_or(file);
         let mut builder = Builder::new(&file);
         read(&file, &mut builder)?;
         let Builder {
