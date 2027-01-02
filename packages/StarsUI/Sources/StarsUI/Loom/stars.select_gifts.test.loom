@@ -93,6 +93,30 @@ test "gifts that are already in the collection count toward the limit" {
     expectCall("ui.done", args: [[["c"], ["a"]]], count: 1)
 }
 
+test "a later inventory page can fill the collection before Done" {
+    set(collectionId: 42, collectionLimit: 2, data: ["gifts": [["key": "a"], ["key": "b"]]])
+    handle("gift", args: ["a"])
+    handle("gift", args: ["b"])
+    set(data: ["gifts": [["key": "a"], ["key": "b"], ["key": "c", "collectionIds": [42]]]])
+    handle("change", args: ["data"])
+    handle("primary")
+    key("return")
+    expectCall("ui.done", count: 0)
+    expectCall("ui.toast", args: [l10n("Select.Gifts.LimitReached")], count: 2)
+    expect(!answered && selected == ["a", "b"])
+    handle("gift", args: ["c"])
+    key("return")
+    handle("primary")
+    expectCall("ui.done", args: [[["a", "b"], ["c"]]], count: 1)
+}
+
+test "a lower limit still allows a removal from an oversized collection" {
+    set(collectionId: 42, collectionLimit: 1, data: ["gifts": [["key": "a", "collectionIds": [42]], ["key": "b", "collectionIds": [42]], ["key": "c", "collectionIds": [42]]]])
+    handle("gift", args: ["a"])
+    handle("primary")
+    expectCall("ui.done", args: [[[], ["a"]]], count: 1)
+}
+
 test "a gift of the collection that a filter hides still counts toward the limit" {
     set(collectionId: 42, collectionLimit: 2)
     set(data: ["gifts": [["key": "a", "collectionIds": [42]], ["key": "b", "collectionIds": [42]], ["key": "c"]]])

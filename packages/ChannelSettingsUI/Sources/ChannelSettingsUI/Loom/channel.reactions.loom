@@ -258,7 +258,8 @@ on primary() {
         try { await ui.request(["closePicker"]) } catch _ {}
         let originalLimit = boundedLimit(opened.maximum)
         let saveLimit = enabled ? reactionLimit() : originalLimit
-        let own = ["allowed": chosen(), "maxReactionCount": saveLimit, "starsAllowed": paidSetting(enabled ? selected() : [])]
+        let submitted = choices()
+        let own = ["allowed": submitted.allowed, "maxReactionCount": saveLimit, "starsAllowed": submitted.paid]
         let amount = customCount()
         var reply = nil
         try {
@@ -266,7 +267,10 @@ on primary() {
             reply = await race(peers.setReactions(peerId, own), time.sleep(saveReplyTimeout))
         } catch err { reply = err }
         let outcome = saveReplyOutcome(reply)
-        if outcome.saved {
+        if outcome.saved && choices() != submitted {
+            opened = submitted
+            setSaving(false)
+        } else if outcome.saved {
             canSave = true
             ui.toast(l10n("ChannelReactions.Success"))
             ui.done()

@@ -15,6 +15,8 @@ let groupedDownloads = dataStorageLayout == 1
 state category = "photo"
 state heading = "DataAndStorage.AutomaticDownload.Photo"
 state data = ["ready": false] from autoDownload.state(category)
+state videos = nil from autoDownload.state("video")
+state files = nil from autoDownload.state("file")
 state sizeLimits = [1_048_576, 5_242_880, 10_485_760, 52_428_800, 104_857_600, 314_572_800, 524_288_000, 2_097_152_000]
 
 func sizeLabel(bytes) = sizes.text(bytes)
@@ -106,4 +108,10 @@ SettingsPage(ready: data.ready, sections: [
             Footer(text: l10n("DataAndStorage.Category.PreloadLargeVideosDesc", str(wholeMegabytes(data.fileSize))), tight: true)
         }
     }
+}.onChange(of: data) {
+    if sourceField != "" && data.ready { choices["photo"] = data[sourceField] }
+}.onChange(of: videos) {
+    if sourceField != "" && videos.ready { choices["video"] = videos[sourceField] }
+}.onChange(of: files) {
+    if sourceField != "" && files.ready { choices["file"] = files[sourceField] }
 }
