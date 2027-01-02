@@ -57,7 +57,7 @@ impl Typesetter<'_> {
             x: 0.0,
             has_content: list.is_empty(),
         };
-        let mut previous = style.map(|_| Kind::Style);
+        let mut previous = None;
         let mut waiting = None;
         let mut next = list.first();
         while let Some(index) = next {
@@ -67,7 +67,9 @@ impl Typesetter<'_> {
             let needs_style = self.settle(index, previous, line.is_final);
             let atom = self.formula.atoms[index];
             next = atom.rest.first();
-            previous = Some(atom.kind);
+            if !matches!(atom.kind, Kind::Space | Kind::Style) {
+                previous = Some(atom.kind);
+            }
             let fused = waiting.filter(|waiting: &usize| {
                 let waiting = &self.formula.atoms[*waiting];
                 waiting.font == atom.font

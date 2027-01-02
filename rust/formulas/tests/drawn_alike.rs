@@ -307,7 +307,7 @@ fn every_part_of_a_nested_formula_keeps_its_place() {
         (r"\underline{\hat{1-}^{2-}}_{3-}", "1−@0 2−@256 3−@435"),
         (r"1^23^4-\frac{1-}{2-}", "1@0 2@100 3@181 4@281 −@407 1−@607 2−@607"),
         (r"\sqrt[3-]{1-}+\left(-2-\right)", "1−@239 3−@56 +@539 −2−@839"),
-        (r"\begin{matrix}-1&2-\\3-4&f'\end{matrix}", "−@94 1@294 2@644 −@789 3@0 −@144 4@344 𝑓'@718"),
+        (r"\begin{matrix}-1&2-\\3-4&f'\end{matrix}", "−1@94 2@644 −@789 3@0 −@144 4@344 𝑓'@718"),
     ] {
         let found: Vec<_> =
             texts(latex).iter().map(|(text, x, _)| format!("{text}@{:.0}", (x * 10.0).round())).collect();
