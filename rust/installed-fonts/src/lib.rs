@@ -165,19 +165,22 @@ impl<'a> Catalog<'a> {
     }
 
     pub fn file(&self, name: Option<&str>, families: &[&str], style: Style) -> Option<usize> {
+        let upright = Style { italic: false, ..style };
         for name in name.into_iter().chain(families.iter().copied()) {
             let mut best = None;
-            let mut rank = 4;
+            let mut rank = 5;
             for face in self.family(name) {
                 let candidate = if face.style == style {
                     if face.plain {
                         return Some(face.index);
                     }
                     1
-                } else if face.style == Style::default() && face.plain {
+                } else if face.style == upright && face.plain {
                     2
-                } else {
+                } else if face.style == Style::default() && face.plain {
                     3
+                } else {
+                    4
                 };
                 if candidate < rank {
                     best = Some(face.index);
