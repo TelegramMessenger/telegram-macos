@@ -360,3 +360,22 @@ test "the sender menu keeps the full names of two channels with a long common na
     expect(senderMenu()[1].title == "International Office East" && senderMenu()[3].title == "International Office West")
     expect(senderMenu()[2].title == "Personal account")
 }
+
+test "the caption of a repost is locked after Done until Telegram answers" {
+    scenario("choosing")
+    set(mode: "share", caption: "short")
+    expect(!element("caption").disabled && !element("emoji").disabled)
+    handle("send")
+    expectCall("stories.post", count: 1)
+    tap("emoji")
+    expectCall("ui.publish", count: 0)
+    set(caption: "short and late")
+    handle("captionInput", args: [[["kind": "bold", "from": 0, "to": 5]]])
+    expect(element("caption").disabled && caption == "short" && entities == [])
+    handle("submitted", args: ["weekly"])
+    expect(!element("caption").disabled && caption == "short")
+    tap("emoji")
+    expectCall("ui.publish", count: 1)
+    handle("captionInput", args: [[["kind": "bold", "from": 0, "to": 5]]])
+    expect(count(entities) == 1)
+}
