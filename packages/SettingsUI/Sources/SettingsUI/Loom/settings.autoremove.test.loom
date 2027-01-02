@@ -89,3 +89,53 @@ test "reverting to the current timer is sent, too, and apply link ignores off ti
     handle("link", args: ["apply"])
     expectCall("globalAutoremove.applyToExisting", count: 0)
 }
+
+test "Apply to existing chats pressed twice while the first request waits is sent once" {
+    scenario("silent")
+    set(current: ["seconds": 604800])
+    handle("link", args: ["apply"])
+    handle("link", args: ["apply"])
+    expectCall("globalAutoremove.applyToExisting", args: [604800], count: 1)
+}
+
+test "Apply to existing chats with no answer says so after 30 seconds and is not sent a second time" {
+    scenario("silent")
+    set(current: ["seconds": 604800])
+    handle("link", args: ["apply"])
+    advance(29999)
+    expectCall("ui.info", count: 0)
+    advance(1)
+    expectCall("ui.info", args: ["Please check your internet connection and try again."], count: 1)
+    handle("link", args: ["apply"])
+    expectCall("globalAutoremove.applyToExisting", count: 1)
+}
+
+test "Apply to existing chats answered after the message shows success and can be sent again" {
+    scenario("silent")
+    set(current: ["seconds": 604800])
+    handle("link", args: ["apply"])
+    advance(45000)
+    expectCall("ui.success", count: 1)
+    expectCall("ui.info", count: 1)
+    handle("link", args: ["apply"])
+    expectCall("globalAutoremove.applyToExisting", count: 2)
+}
+
+test "Apply to existing chats that fails after the message frees the link" {
+    scenario("silentFails")
+    set(current: ["seconds": 604800])
+    handle("link", args: ["apply"])
+    advance(45000)
+    expectCall("ui.info", count: 2)
+    handle("link", args: ["apply"])
+    expectCall("globalAutoremove.applyToExisting", count: 2)
+}
+
+test "Apply to existing chats answered in time shows no connection message" {
+    scenario("applied")
+    set(current: ["seconds": 604800])
+    handle("link", args: ["apply"])
+    advance(30000)
+    expectCall("ui.success", count: 1)
+    expectCall("ui.info", count: 0)
+}
