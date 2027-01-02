@@ -82,6 +82,14 @@ fn samples_are_written_as_little_endian_floats() {
         assert_eq!(output, expected);
         assert_eq!(encode_samples(samples), expected);
     }
+    let whole = [0x00, 0x00, 0x80, 0x3f, 0x00, 0x00, 0x00, 0x3f];
+    assert_eq!(encode_samples(&[1.0, 0.5]), whole);
+    assert_eq!(decode_samples(&whole), Some(vec![1.0, 0.5]));
+    for extra in 1..=3 {
+        let mut bad = whole.to_vec();
+        bad.resize(whole.len() + extra, 0x3f);
+        assert_eq!(decode_samples(&bad), None, "{extra}");
+    }
 }
 
 #[test]

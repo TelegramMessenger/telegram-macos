@@ -26,6 +26,7 @@ fn the_byte_limit_includes_tags_and_counts() {
     words[0] = word(&text[9..]);
     let bytes = encode_events(&[Event::Commit(words.clone())]).unwrap();
     assert_eq!(bytes.len(), MAXIMUM_EVENT_BYTES);
+    assert_eq!(decode_events(&bytes), Some(vec![Event::Commit(words.clone())]));
     words[0] = word(&text[8..]);
     assert_eq!(encode_events(&[Event::Commit(words)]), None);
 }
@@ -60,7 +61,10 @@ fn events_outside_the_limits_are_rejected() {
     let written = |events: &[Event]| encode_events(events).is_some();
     assert!(written(&[Event::Commit(words(MAXIMUM_WORDS, 0))]));
     assert!(!written(&[Event::Commit(words(1, 0)), Event::Partial { open: words(MAXIMUM_WORDS - 1, 0), tail: words(1, 0) }]));
-    assert!(written(&[Event::Commit(words(1, MAXIMUM_TEXT_BYTES))]));
+    let exact_text = [Event::Commit(words(1, MAXIMUM_TEXT_BYTES))];
+    assert_eq!(decode_events(&encode_events(&exact_text).unwrap()).as_deref(), Some(exact_text.as_slice()));
+    let exact_languages = vec![Event::Language("en".into()); MAXIMUM_EVENTS];
+    assert_eq!(decode_events(&encode_events(&exact_languages).unwrap()), Some(exact_languages));
     assert!(!written(&[Event::Commit(words(1, MAXIMUM_TEXT_BYTES + 1))]));
     assert!(!written(&[Event::Commit(words(300, 4000))]));
     assert!(!written(&vec![Event::Language("en".into()); MAXIMUM_EVENTS + 1]));
@@ -79,4 +83,27 @@ fn forged_events_are_rejected() {
         assert_eq!(decode_events(&forged), None, "{index}");
     }
     assert_eq!(decode_events(&[255, 255, 255, 255, 1]), None);
+}
+
+#[test]
+fn events_keep_their_order_and_values() {
+    let unit = Word { text: "Привіт".into(), start: 0.25, end: 0.5, join: true };
+    let events = vec![
+        Event::Language("uk".into()),
+        Event::Partial {
+            open: vec![unit.clone()],
+            tail: vec![Word { text: "b".into(), start: 1.0, end: 2.0, join: false }],
+        },
+        Event::Commit(vec![unit, Word { text: "".into(), start: 0.0, end: 0.0, join: false }]),
+        Event::EndOfTurn { at: 1.5, probability: 0.75 },
+    ];
+    let data = encode_events(&events).unwrap();
+    assert_eq!(decode_events(&data), Some(events));
+    for count in 0..data.len() {
+        assert_eq!(decode_events(&data[..count]), None);
+    }
+    let mut extended = data;
+    extended.push(0);
+    assert_eq!(decode_events(&extended), None);
+    assert_eq!(decode_events(&encode_events(&[]).unwrap()), Some(vec![]));
 }

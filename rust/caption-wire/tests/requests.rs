@@ -1,6 +1,6 @@
 use telegram_caption_wire::{
-    Call, ModelPart, Operation, Request, MAXIMUM_APPEND_SAMPLES, MAXIMUM_LANGUAGES_LENGTH, MAXIMUM_MODEL_BYTES,
-    MAXIMUM_PART_BYTES, MAXIMUM_VOICE_DETECTOR_BYTES,
+    Call, MAXIMUM_APPEND_SAMPLES, MAXIMUM_LANGUAGES_LENGTH, MAXIMUM_MODEL_BYTES, MAXIMUM_PART_BYTES, MAXIMUM_THREADS,
+    MAXIMUM_VOICE_DETECTOR_BYTES, ModelPart, Operation, Request, encode_samples,
 };
 
 fn both(operation: Operation, data: &[u8], expected: Option<Request>) {
@@ -86,6 +86,7 @@ fn requests_outside_the_budgets_are_never_written() {
         load(1, 1, 9),
         part(0),
         part(MAXIMUM_PART_BYTES + 1),
+        Request::ModelPart { part: ModelPart::Recognizer, offset: MAXIMUM_MODEL_BYTES + 1, bytes: encode_samples(&[0.5]) },
         open(0, 2),
         open(1, 0),
         open(1, 257),
@@ -110,5 +111,72 @@ fn forged_requests_are_rejected() {
         both(request.operation(), &forged, Some(request.clone()));
         forged[index] = byte;
         both(request.operation(), &forged, None);
+    }
+}
+
+#[test]
+fn requests_keep_their_values_and_reject_every_truncation() {
+    let half = encode_samples(&[0.5]);
+    let requests = [
+        Request::BeginLoad { recognizer_bytes: MAXIMUM_MODEL_BYTES, voice_detector_bytes: 1, threads: 8 },
+        Request::ModelPart { part: ModelPart::VoiceDetector, offset: 7, bytes: vec![1, 2, 3] },
+        Request::FinishLoad,
+        Request::Open { stream: 1, languages: "ru,en".into() },
+        Request::Append { stream: i64::MAX, sequence: 3, samples: half.clone() },
+        Request::Finish { stream: 2, sequence: u32::MAX },
+        Request::Close { stream: 9 },
+        Request::Release,
+    ];
+    let ops: Vec<_> = requests.iter().map(Request::operation).collect();
+    assert_eq!(ops.len(), 8);
+    for (index, op) in ops.iter().enumerate() {
+        assert!(!ops[..index].contains(op));
+    }
+    for request in &requests {
+        let data = request.encode().unwrap();
+        assert!(data.len() <= request.operation().maximum_request_bytes());
+        assert_eq!(Request::decode(request.operation(), &data), Some(request.clone()));
+        for count in 0..data.len() {
+            assert_eq!(Request::decode(request.operation(), &data[..count]), None, "{request:?} {count}");
+        }
+        let mut extended = data;
+        extended.push(0);
+        assert_eq!(Request::decode(request.operation(), &extended), None);
+    }
+    let append = Request::Append { stream: 258, sequence: 1, samples: half };
+    assert_eq!(append.encode().unwrap(), [0, 0, 0, 0, 0, 0, 1, 2, 0, 0, 0, 1, 0, 0, 0, 4, 0, 0, 0, 0x3f]);
+}
+
+#[test]
+fn a_call_carries_its_session_and_rejects_a_forged_one() {
+    let call = Call { session: 0x0102_0304_0506_0708, request: Request::Close { stream: 9 } };
+    let data = call.encode().unwrap();
+    assert_eq!(data, [1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 0, 0, 0, 0, 0, 9]);
+    assert_eq!(Call::decode(Operation::Close, &data), Some(call));
+    for count in 0..data.len() {
+        assert_eq!(Call::decode(Operation::Close, &data[..count]), None);
+    }
+    let mut extended = data.clone();
+    extended.push(0);
+    assert_eq!(Call::decode(Operation::Close, &extended), None);
+    let mut zeroed = data;
+    zeroed[..8].fill(0);
+    assert_eq!(Call::decode(Operation::Close, &zeroed), None);
+    assert_eq!(Call { session: 1, request: Request::Close { stream: -1 } }.encode(), None);
+}
+
+#[test]
+fn exact_budget_requests_roundtrip() {
+    for request in [
+        Request::BeginLoad {
+            recognizer_bytes: MAXIMUM_MODEL_BYTES,
+            voice_detector_bytes: MAXIMUM_VOICE_DETECTOR_BYTES,
+            threads: MAXIMUM_THREADS,
+        },
+        Request::ModelPart { part: ModelPart::Recognizer, offset: MAXIMUM_MODEL_BYTES, bytes: encode_samples(&[0.5]) },
+        Request::Open { stream: 1, languages: "e".repeat(MAXIMUM_LANGUAGES_LENGTH) },
+    ] {
+        let data = request.encode().unwrap();
+        assert_eq!(Request::decode(request.operation(), &data), Some(request));
     }
 }
