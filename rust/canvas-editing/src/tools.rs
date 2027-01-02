@@ -30,7 +30,14 @@ impl Color {
             let least = if rounded < 255.0 { rounded } else { 255.0 };
             (if least >= 0.0 { least } else { 0.0 }) as u32
         };
-        format!("{:02X}{:02X}{:02X}", byte(self.red), byte(self.green), byte(self.blue))
+        const DIGITS: &[u8; 16] = b"0123456789ABCDEF";
+        let mut hex = String::with_capacity(6);
+        for value in [self.red, self.green, self.blue] {
+            let value = byte(value);
+            hex.push(char::from(DIGITS[(value >> 4) as usize]));
+            hex.push(char::from(DIGITS[(value & 15) as usize]));
+        }
+        hex
     }
 
     pub fn with_alpha(&self, alpha: f64) -> Self {
