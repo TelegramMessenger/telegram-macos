@@ -1190,7 +1190,6 @@ dependencies = [
  "telegram-source-diff",
  "telegram-speech-features",
  "telegram-speech-routing",
- "telegram-sticker-colors",
  "telegram-sticker-helper",
  "telegram-sticker-outline",
  "telegram-storage-usage",

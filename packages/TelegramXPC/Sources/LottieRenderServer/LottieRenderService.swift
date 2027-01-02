@@ -1,20 +1,17 @@
-import BoundedInflateNative
 import Foundation
 import IsolatedXPC
 import HelperBootstrap
 import LottieRenderCore
-import LottieRenderHelper
 import PlatformServices
-import TLottie
 
 public enum LottieRenderService {
     public static func run() -> Never {
-        let core = LottieHelperCore.tlottie()
+        let helper = LottieHelper()
         XPCIsolatedHelper.run(.lottieRender, prepare: warmUp, willServe: { _ = helper_bootstrap_drop() }) { request, isCancelled in
             #if DEBUG
             if LottieOperation(request.operation) == .bootstrapStatus { return .success(bootstrapStatus()) }
             #endif
-            return core.answer(request, isCancelled: isCancelled)
+            return helper.answer(request, isCancelled: isCancelled)
         }
     }
 
@@ -29,25 +26,4 @@ public enum LottieRenderService {
         return Data(buffer.prefix(length).map { UInt8(bitPattern: $0) })
     }
     #endif
-}
-
-extension LottieHelperCore {
-    static func tlottie() -> LottieHelperCore {
-        LottieHelperCore(load: { TLottieBridge(json: $0) }, inflateGzip: {
-            NativeBoundedInflate.decompress($0, format: .gzip, maximumOutputSize: $1)
-        })
-    }
-}
-
-extension TLottieBridge: LottieAnimationRendering {
-    package var lottieTiming: (start: Int32, end: Int32, fps: Int32) { (startFrame(), endFrame(), fps()) }
-    package var lottieSize: (width: Int32, height: Int32) { (width(), height()) }
-
-    package func setColor(_ color: LottieColorValue) {
-        setColor(red: color.red, green: color.green, blue: color.blue, forKeyPath: color.keyPath)
-    }
-
-    package func renderedFrame(_ index: Int32, width: Int32, height: Int32, bytesPerRow: Int32) -> Data? {
-        frameData(index: index, width: width, height: height, bytesPerRow: bytesPerRow)
-    }
 }

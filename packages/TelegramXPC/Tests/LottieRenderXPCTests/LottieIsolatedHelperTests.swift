@@ -1,21 +1,18 @@
 import Foundation
 import LottieRenderCore
-import LottieRenderHelper
-@testable import LottieRenderServer
 import PlatformServices
-import TLottie
 import XCTest
 
 final class LottieIsolatedHelperTests: XCTestCase {
     private let helpers = HeadlessIsolatedHelpers()
     private let lock = NSLock()
-    private var cores: [LottieHelperCore] = []
+    private var cores: [CountingLottieHelper] = []
 
     private func makeClient() -> LottieIsolatedClient {
         let name = IsolatedHelper.lottieRender.name
         helpers.handle(name) { [unowned self] request, answer in
-            let core = lock.withLock { () -> LottieHelperCore in
-                while cores.count < helpers.launchCount(of: name) { cores.append(.tlottie()) }
+            let core = lock.withLock { () -> CountingLottieHelper in
+                while cores.count < helpers.launchCount(of: name) { cores.append(CountingLottieHelper()) }
                 return cores[cores.count - 1]
             }
             switch core.answer(request) {
@@ -35,16 +32,16 @@ final class LottieIsolatedHelperTests: XCTestCase {
         return outcome
     }
 
-    private func localFrame(_ bridge: TLottieBridge, _ frame: Int32, _ w: Int32, _ h: Int32, _ bpr: Int32) throws -> Data {
-        try XCTUnwrap(bridge.frameData(index: frame, width: w, height: h, bytesPerRow: bpr))
+    private func localFrame(_ local: LocalLottie, _ frame: Int32, _ w: Int32, _ h: Int32, _ bpr: Int32) throws -> Data {
+        try XCTUnwrap(local.renderedFrame(frame, width: w, height: h, bytesPerRow: bpr))
     }
 
     func testAReferenceAnimationMatchesTheLocalRendererAtTwoFrames() throws {
         let client = makeClient()
         let compressed = try Data(contentsOf: LottieTestAssets.root.appendingPathComponent("Resources/tgs/menu_bookmark.tgs"))
-        let local = try XCTUnwrap(TLottieBridge(json: try LottieTestAssets.animation("menu_bookmark")))
+        let local = try XCTUnwrap(LocalLottie(json: try LottieTestAssets.animation("menu_bookmark")))
         let animation = try wait { client.open(compressed, completion: $0) }.get()
-        XCTAssertEqual([animation.start, animation.end, animation.fps], [local.startFrame(), local.endFrame(), local.fps()])
+        XCTAssertEqual([animation.start, animation.end, animation.fps], [local.lottieTiming.start, local.lottieTiming.end, local.lottieTiming.fps])
         let w: Int32 = 48, h: Int32 = 40, bpr: Int32 = 208
         let batch = { LottieFrameBatch(frame: $0, count: $1, step: $2, width: w, height: h, bytesPerRow: bpr)! }
         let middle = (animation.start + animation.end) / 2

@@ -3,7 +3,6 @@ import Foundation
 import IsolatedProcess
 import IsolatedServiceChecks
 import LottieRenderCore
-import LottieRenderPortable
 @testable import LottieRenderXPC
 import PlatformServices
 import XCTest
@@ -38,8 +37,8 @@ final class LottieRenderProcessTests: XCTestCase {
 
     private func json(_ data: Data) throws -> Data { try XCTUnwrap(NativeBoundedInflate.decompress(data, format: .gzip, maximumOutputSize: 8 << 20)) }
 
-    private func local(_ data: Data) throws -> PortableLottieAnimation {
-        try XCTUnwrap(PortableLottieAnimation(json: String(decoding: json(data), as: UTF8.self)))
+    private func local(_ data: Data) throws -> LocalLottie {
+        try XCTUnwrap(LocalLottie(json: String(decoding: json(data), as: UTF8.self)))
     }
 
     private func service(_ backend: IsolatedBackend? = nil) -> IsolatedService {
@@ -67,7 +66,7 @@ final class LottieRenderProcessTests: XCTestCase {
         return renderer.render(frame: index, pixels: &pixels, width: size.width, height: size.height, bytesPerRow: size.row, timeout: 30) ? Data(pixels) : nil
     }
 
-    private func frame(_ animation: PortableLottieAnimation, _ index: Int32, _ size: Size) throws -> Data {
+    private func frame(_ animation: LocalLottie, _ index: Int32, _ size: Size) throws -> Data {
         try XCTUnwrap(animation.renderedFrame(index, width: size.width, height: size.height, bytesPerRow: size.row))
     }
 

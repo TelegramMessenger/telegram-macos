@@ -210,9 +210,6 @@ uint32_t telegram_assistant_bubble_step(uint64_t id, const void *_Nonnull input,
 uint32_t telegram_assistant_bubble_members(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_assistant_bubble_query(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 
-TELEGRAM_RUST_RAW_ANSWER(telegram_sticker_open);
-TELEGRAM_RUST_ANSWER(telegram_sticker_prepare);
-
 TELEGRAM_RUST_ANSWER(telegram_document_records_cards);
 TELEGRAM_RUST_ANSWER(telegram_document_records_crop);
 TELEGRAM_RUST_FILL(telegram_document_records_units);
@@ -550,7 +547,6 @@ TELEGRAM_RUST_RAW_FILL(telegram_map_place);
 TELEGRAM_RUST_RAW_FILL(telegram_map_coordinate);
 
 TELEGRAM_RUST_ANSWER(telegram_language_codes);
-TELEGRAM_RUST_ANSWER(telegram_sticker_key_paths);
 TELEGRAM_RUST_ANSWER(telegram_frame_source_open);
 TELEGRAM_RUST_ANSWER(telegram_frame_source_step);
 TELEGRAM_RUST_ANSWER(telegram_render_policy_open);
@@ -744,7 +740,6 @@ TELEGRAM_RUST_RAW_FILL(telegram_caption_wire_decode_reply);
 
 
 TELEGRAM_RUST_FILL(telegram_lottie_chroma_ranges);
-TELEGRAM_RUST_FILL(telegram_lottie_open_validate);
 
 TELEGRAM_RUST_ANSWER(telegram_instant_page_source);
 TELEGRAM_RUST_ANSWER(telegram_audio_playback);
