@@ -15,6 +15,30 @@ fn levels(pixels: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn identity_matrix_respects_the_rgb_range_of_the_picture() {
+    let tile = Planes {
+        chroma_width: 2,
+        chroma_height: 2,
+        blue: &[16, 235, 16, 255],
+        red: &[16, 235, 235, 0],
+        matrix: 0,
+        ..gray(&[16, 235, 126, 16])
+    };
+    for (full, expected) in [
+        (false, [0, 0, 0, 255, 255, 255, 255, 255, 0, 128, 255, 255, 255, 0, 0, 255]),
+        (true, [16, 16, 16, 255, 235, 235, 235, 255, 16, 126, 235, 255, 255, 16, 0, 255]),
+    ] {
+        let mut picture = layout(2, 2, 1);
+        picture.colour.columns = 1;
+        picture.colour.matrix = Some(0);
+        picture.colour.is_full_range = Some(full);
+        let mut canvas = Canvas::new(picture, 2, 2, false, Space::Srgb).expect("a canvas");
+        assert!(canvas.draw(&[tile], &[], &mut || false));
+        assert_eq!(canvas.finish().expect("pixels"), expected);
+    }
+}
+
+#[test]
 fn tiles_side_by_side_are_cut_to_the_area_and_turned() {
     let (left, right) = ([1, 2, 4, 5], [3, 0, 6, 0]);
     let tiles = [gray(&left), gray(&right)];

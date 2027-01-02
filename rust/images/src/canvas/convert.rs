@@ -85,8 +85,16 @@ impl Conversion {
         let blue = &chroma.blue[from..][..count];
         let red = &chroma.red[from..][..count];
         if self.is_identity {
-            for ((pixel, &luma), (&blue, &red)) in output.iter_mut().zip(luma).zip(blue.iter().zip(red)) {
-                *pixel = [blue, luma, red, 255];
+            let pixels = output.iter_mut().zip(luma).zip(blue.iter().zip(red));
+            if self.black == 0 {
+                for ((pixel, &green), (&blue, &red)) in pixels {
+                    *pixel = [blue, green, red, 255];
+                }
+            } else {
+                let expand = |value: u8| byte(self.level[usize::from(value)]);
+                for ((pixel, &green), (&blue, &red)) in pixels {
+                    *pixel = [expand(blue), expand(green), expand(red), 255];
+                }
             }
             return;
         }
