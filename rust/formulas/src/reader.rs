@@ -303,6 +303,19 @@ impl<'a> Reader<'a> {
         self.expects(b'}', "Missing }")
     }
 
+    /// Skips the optional `[t]`, `[b]` or `[c]` that sets how an array sits on the line.
+    fn skip_vertical_position(&mut self) {
+        self.skip_whitespace();
+        let Some(rest) = self.source[self.at..].strip_prefix('[') else { return };
+        let rest = rest.trim_start_matches(' ');
+        if !rest.starts_with(['t', 'b', 'c']) {
+            return;
+        }
+        if let Some(rest) = rest[1..].trim_start_matches(' ').strip_prefix(']') {
+            self.at = self.source.len() - rest.len();
+        }
+    }
+
     fn read_column_letter(&mut self) -> Option<Alignment> {
         let rest = self.source[self.at..].strip_prefix('[')?.trim_start_matches(' ');
         let alignment = match rest.as_bytes().first()? {
@@ -1224,6 +1237,7 @@ impl<'a> Reader<'a> {
             };
             return self.read_table(Some(name), alignment, None, false);
         }
+        self.skip_vertical_position();
         self.expects(b'{', "Missing {")?;
         let start = self.at;
         while self.at < self.source.len() && !self.next_is(b'}') {
@@ -1466,7 +1480,8 @@ impl<'a> Reader<'a> {
                 limited(name != "split" || table.columns <= 2, "have at most 2 columns")?;
                 Table { row_spacing: 1, alignments: Columns::Alternating, ..table }
             }
-            "displaylines" | "gather" | "gather*" | "gathered" | "equation" | "equation*" | "multline" | "multline*" => {
+            "displaylines" | "gather" | "gather*" | "gathered" | "equation" | "equation*" | "multline" | "multline*" | "multlined"
+            | "displaymath" | "math" | "subequations" => {
                 limited(table.columns == 1, "only have 1 column")?;
                 let cell_style = (name == "gathered").then_some(LineStyle::Display);
                 Table { row_spacing: 1, cell_style, ..table }
