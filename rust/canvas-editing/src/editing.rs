@@ -210,6 +210,7 @@ impl<S: Clone, E: Element> Editing<S, E> {
             HistoryDirection::Redo => self.redo.pop(),
         };
         let Some(restored) = restored else { return false };
+        self.is_continuous = false;
         match direction {
             HistoryDirection::Undo => self.redo.push(self.snapshot()),
             HistoryDirection::Redo => self.undo.push_back(self.snapshot()),

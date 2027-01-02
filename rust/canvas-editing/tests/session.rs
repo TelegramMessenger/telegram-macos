@@ -289,6 +289,48 @@ fn undo_during_a_sticker_drag_retires_the_old_pointer() {
 }
 
 #[test]
+fn undo_during_a_pinch_retires_the_old_gesture() {
+    let mut s = open(vec![], vec![]);
+    s.step(Command::AddSticker { id: 1, payload: 1, image: [512.0, 512.0], point: None });
+    let before = s.editing.entities[0].scale;
+    s.step(Command::Pinch { magnification: 0.5, point: [250.0, 250.0], ended: false });
+    let pinched = s.editing.entities[0].scale;
+    assert_ne!(pinched, before);
+    s.step(Command::Undo);
+    assert_eq!(s.editing.entities[0].scale, before);
+    assert!(s.editing.can_redo());
+    s.step(Command::Pinch { magnification: 0.25, point: [250.0, 250.0], ended: true });
+    let again = s.editing.entities[0].scale;
+    assert_ne!(again, before);
+    assert!(!s.editing.can_redo());
+    s.step(Command::Undo);
+    assert_eq!(s.editing.entities[0].scale, before);
+    s.step(Command::Redo);
+    assert_eq!(s.editing.entities[0].scale, again);
+}
+
+#[test]
+fn undo_during_a_size_scrub_retires_the_old_gesture() {
+    let mut s = open(vec![], vec![]);
+    s.step(Command::AddShape { id: 1, kind: 0, size: [200.0, 200.0], line_width: 0.3, tail: [0.0, 0.0], half: 0.0 });
+    let width = |s: &Session| match &s.editing.entities[0].content {
+        Content::Shape(shape) => shape.line_width,
+        _ => unreachable!(),
+    };
+    s.step(Command::Size { value: 0.5, last: false });
+    assert_eq!(width(&s), 0.5);
+    s.step(Command::Undo);
+    assert_eq!(width(&s), 0.3);
+    s.step(Command::Size { value: 0.7, last: true });
+    assert_eq!(width(&s), 0.7);
+    assert!(!s.editing.can_redo());
+    s.step(Command::Undo);
+    assert_eq!(width(&s), 0.3);
+    s.step(Command::Redo);
+    assert_eq!(width(&s), 0.7);
+}
+
+#[test]
 fn a_step_that_changes_nothing_answers_with_the_flag_alone() {
     let mut s = open(vec![], vec![]);
     let (words, flags) = answered(&mut s, 8, &[500.0, 500.0]);
