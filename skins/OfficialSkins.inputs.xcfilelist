@@ -323,6 +323,7 @@ $(SRCROOT)/skins/tdesktop/components/NftValueValuationHeader.loom
 $(SRCROOT)/skins/tdesktop/components/NotificationCategoryRow.loom
 $(SRCROOT)/skins/tdesktop/components/PaidChatCard.loom
 $(SRCROOT)/skins/tdesktop/components/PaidChatPriceChip.loom
+$(SRCROOT)/skins/tdesktop/components/PasscodeField.loom
 $(SRCROOT)/skins/tdesktop/components/PeerColorsStrip.loom
 $(SRCROOT)/skins/tdesktop/components/PeerGiftsCollectionChip.loom
 $(SRCROOT)/skins/tdesktop/components/PeerGiftsCollectionStrip.loom
