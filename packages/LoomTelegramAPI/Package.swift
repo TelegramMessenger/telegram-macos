@@ -21,7 +21,7 @@ let package = Package(
         ),
         .plugin(name: "AppDataPlugin", capability: .buildTool()),
         .target(name: "TextDetection", dependencies: [.product(name: "LoomApp", package: "Loom", condition: .when(platforms: [.linux, .windows, .android]))]),
-        .testTarget(name: "TextDetectionTests", dependencies: ["TextDetection", "TelegramRust"]),
+        .testTarget(name: "TextDetectionTests", dependencies: ["TextDetection"]),
         .testTarget(
             name: "LoomTelegramAPITests",
             dependencies: [

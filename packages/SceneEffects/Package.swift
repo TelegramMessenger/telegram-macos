@@ -79,7 +79,6 @@ let package = Package(
 
 if portableOnly && hasEngine {
     package.dependencies.removeAll { ["PlatformMac", "LoomAppKit"].contains($0.name ?? "") }
-    package.targets.first { $0.name == "SceneEffects" }?.dependencies.append(.product(name: "LoomSignalBridge", package: "SharedCore"))
 } else if portableOnly {
     package.products = []
     package.dependencies = [.package(name: "Loom", path: "../Loom"), .package(name: "TelegramRust", path: "../TelegramRust")]
