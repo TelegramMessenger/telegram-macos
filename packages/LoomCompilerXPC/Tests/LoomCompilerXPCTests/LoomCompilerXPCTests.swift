@@ -265,7 +265,7 @@ final class LoomCompilerXPCTests: XCTestCase {
         XCTAssertEqual(try edit(source, ["op": "set", "element": "title", "parameter": "0", "value": #""new""#]), #"Text("new").id("title")"#)
         XCTAssertThrowsError(try edit(source, ["op": "unwrap", "element": "title"]))
         let doc = try LoomCompilation.document("Text(\"hi\")", prelude: nil, libraries: nil, trust: .untrusted)
-        XCTAssertEqual(doc.nodes.count, 1)
+        XCTAssertEqual(doc.nodeCount, 1)
         XCTAssertEqual(try LoomCompilation.encoded("Text(\"hi\")", prelude: nil, libraries: nil, trust: .untrusted), doc.encoded(), "the user prelude warm-up gets the service's bytes without a decode in the app")
         XCTAssertThrowsError(try LoomCompilation.document("Nope()", prelude: nil, libraries: nil, trust: .untrusted))
     }

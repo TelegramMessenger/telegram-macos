@@ -154,56 +154,36 @@ final class GlassGroupTests: WindowTestCase {
     }
 
     func testDeclaredBlockersKindsClippingAndNesting() throws {
-        let matrix: Value = .list([.int(2), .int(0), .int(0), .int(1), .int(0), .int(0)])
-        let tracks: Value = .list([.int(0), .int(1)])
-        let colors: Value = .list([.string("#ff0000"), .string("#00ff00")])
-        let props: [(PropKey, Value)] = [
-            (.clip, .bool(true)), (.corners, .record(["topLeading": .int(7), "curve": .string("drawn")])),
-            (.mask, .string("group")), (.maskContent, .bool(true)), (.shader, .record(["name": .string("identity")])),
-            (.opacity, .double(0.5)), (.keyframes, .record(["opacity": tracks])),
-            (.scale, .double(0.9)), (.scaleX, .double(0.9)), (.scaleY, .double(0.9)),
-            (.rotation, .int(10)), (.rotation3D, .record(["angle": .int(10)])),
-            (.transform, .record(["matrix": matrix])), (.anchor, .string("leading")),
-            (.cube, .record(["progress": .double(0.5)])), (.keyframes, .record(["rotation": tracks])),
-            (.keyframes, .record(["x": tracks])), (.keyframes, .record(["y": tracks])),
-            (.background, .string("clear")), (.background, .string("#0000ff00")),
-            (.keyframes, .record(["background": colors])),
-            (.gradient, .record(["colors": .list([.string("red"), .string("blue")])])),
-            (.gradient, .record(["type": .string("shimmer"), "colors": .list([.string("red"), .string("blue")])])),
-            (.gradient, .record(["type": .string("wallpaper"), "colors": .list([.string("red"), .string("blue")])])),
-            (.blur, .int(3)), (.keyframes, .record(["blur": tracks])), (.blend, .string("multiply")),
-            (.borderWidth, .int(1)), (.borderSides, .record(["leading": .int(1)])),
-            (.dash, .list([.int(2), .int(1)])), (.stroke, .record(["end": .double(0.5)])),
-            (.shadow, .int(2)), (.shadowStyle, .record(["radius": .int(2)])),
-            (.keyframes, .record(["shadowOpacity": tracks])),
-            (.hoverColor, .string("accent")), (.pressColor, .string("accent")),
-            (.rasterize, .bool(true)), (.particles, .record(["birthRate": .int(1)])),
-            (.replicate, .record(["count": .int(1)])), (.pathData, .string("M0 0 L10 10")),
-            (.aboveNatives, .bool(true)), (.physics, .record(["gravity": .int(0)])),
-            (.body, .record(["type": .string("static")])), (.pager, .bool(true)),
+        let modifiers = [
+            #".clip()"#, #".cornerRadius(topLeading: 7, curve: "drawn")"#, #".mask("group")"#, #".maskContent()"#, #".shader("identity")"#,
+            #".opacity(0.5)"#, #".keyframes(opacity: [0, 1])"#, #".scale(0.9)"#, #".scaleX(0.9)"#, #".scaleY(0.9)"#, #".rotation(10)"#, #".rotation3D(angle: 10)"#,
+            #".transform(matrix: [2, 0, 0, 1, 0, 0])"#, #".anchor("leading")"#, #".cube(progress: 0.5)"#, #".keyframes(rotation: [0, 1])"#, #".keyframes(x: [0, 1])"#, #".keyframes(y: [0, 1])"#,
+            #".background("clear")"#, ##".background("#0000ff00")"##, ##".keyframes(background: ["#ff0000", "#00ff00"])"##, #".gradient(colors: ["red", "blue"])"#,
+            #".gradient(type: "shimmer", colors: ["red", "blue"])"#, #".gradient(type: "wallpaper", colors: ["red", "blue"])"#,
+            #".blur(3)"#, #".keyframes(blur: [0, 1])"#, #".blend("multiply")"#, #".borderWidth(1)"#, #".border(leading: 1)"#, #".dash([2, 1])"#, #".stroke(end: 0.5)"#,
+            #".shadow(2)"#, #".shadow(radius: 2)"#, #".keyframes(shadowOpacity: [0, 1])"#, #".hoverColor("accent")"#, #".pressColor("accent")"#,
+            #".rasterize()"#, #".particles(birthRate: 1)"#, #".replicate(count: 1)"#, #".pathData("M0 0 L10 10")"#, #".aboveNatives()"#, #".body(type: "static")"#, #".pager()"#,
         ]
-        let base = try LoomCompiler.compile("""
-        ZStack { ZStack { ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id("member") }.id("wrapper"); ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id("control") }.frame(width: 160, height: 120).glassGroup(spacing: 5).id("group")
-        """, prelude: LoomPrelude.telegram)
-        try assertOrder(["member", "control"], in: makeView(base))
-        let ancestorOnly: [(PropKey, Value)] = [(.backdrop, .record(["material": .string("window")])), (.backdrop, .record(["blur": .int(3)]))]
-        for id in ["member", "wrapper"] {
-            let idx = try XCTUnwrap(base.nodes.firstIndex { $0.prop(.id) == .constant(.string(id)) })
-            for (key, value) in props + (id == "wrapper" ? ancestorOnly : []) {
-                var doc = base; doc.nodes[idx].props.append(Prop(key, .constant(value)))
-                let v = try makeView(doc)
-                XCTAssertNil(try glass(v, "member").group, "\(id): \(key)")
-                try assertOrder(["control"], in: v)
-                windows.removeLast().close(); groups.removeAll()
-            }
+        func page(member: String = "ZStack", _ memberModifier: String = "", wrapper: String = "ZStack", _ wrapperModifier: String = "") throws -> LoomView {
+            try makeView("""
+            ZStack { \(wrapper) { \(member) {}.frame(width: 40, height: 40).glass(radius: 16).id("member")\(memberModifier) }.id("wrapper")\(wrapperModifier)
+                ZStack {}.frame(width: 40, height: 40).glass(radius: 16).id("control") }.frame(width: 160, height: 120).glassGroup(spacing: 5).id("group")
+            """)
         }
-        let wrapIdx = try XCTUnwrap(base.nodes.firstIndex { $0.prop(.id) == .constant(.string("wrapper")) })
-        for kind: NodeKind in [.rect, .circle, .divider, .image, .svg, .scroll, .hscroll, .list, .hlist] {
-            var doc = base; doc.nodes[wrapIdx].kind = kind
-            let v = try makeView(doc)
-            XCTAssertNil(try glass(v, "member").group, "\(kind)")
-            try assertOrder(["control"], in: v)
+        func leavesTheGroup(_ view: LoomView, _ change: String) throws {
+            XCTAssertNil(try glass(view, "member").group, change)
+            try assertOrder(["control"], in: view)
             windows.removeLast().close(); groups.removeAll()
+        }
+        try assertOrder(["member", "control"], in: page())
+        for modifier in modifiers {
+            try leavesTheGroup(page(modifier), "member\(modifier)")
+            try leavesTheGroup(page(wrapper: "ZStack", modifier), "wrapper\(modifier)")
+        }
+        for modifier in [#".backdrop(material: "window")"#, ".backdrop(blur: 3)"] { try leavesTheGroup(page(wrapper: "ZStack", modifier), "wrapper\(modifier)") }
+        try leavesTheGroup(page(member: "Physics(gravity: 0)"), "member physics")
+        for kind in ["Physics(gravity: 0)", "Rect()", "Circle()", "Divider()", #"Image("")"#, "Svg()", "ScrollView", "ScrollView(.horizontal)", "List", "HList"] {
+            try leavesTheGroup(page(wrapper: kind), kind)
         }
 
         let clipView = try makeView(uiFixture("glass-clipping"))

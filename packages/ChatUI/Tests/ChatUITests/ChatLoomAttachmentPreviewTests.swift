@@ -34,7 +34,7 @@ extension ChatHistoryMediaModeTests {
             preview.update(media: photo, size: size, parameters: nil)
             XCTAssertEqual(preview.view.slotName, ChatLoomAttachmentPreview.identifier)
             XCTAssertEqual(row.convert(preview.view.bounds, from: preview.view), NSRect(origin: origin, size: size))
-            XCTAssertTrue(preview.view.pageDocument?.nodes.first?.kind == .spacer && preview.view.hitTest(NSPoint(x: 30, y: 30)) == nil && !preview.view.acceptsFocus)
+            XCTAssertTrue(preview.view.pageDocument == Document() && preview.view.hitTest(NSPoint(x: 30, y: 30)) == nil && !preview.view.acceptsFocus)
             XCTAssertEqual(preview.media?.id, photo.id)
             XCTAssertTrue(preview.canResizeEditorBlock)
 
@@ -54,7 +54,7 @@ extension ChatHistoryMediaModeTests {
             let size = NSSize(width: 260, height: 160)
             preview.update(media: photo, size: size, parameters: ChatMediaLayoutParameters(presentation: .Empty, media: photo, automaticDownload: false))
             let view = preview.view
-            XCTAssertTrue(view.pageDocument?.nodes.first?.kind == .spacer && view.pageRect(id: "mediaPreview") == nil)
+            XCTAssertTrue(view.pageDocument == Document() && view.pageRect(id: "mediaPreview") == nil)
 
             ChatLoomHistoryList.themeContext = { _ in .init(theme: .dark, localize: { $0 }) }
             let window = UITestBootstrap.window(size: size, deferred: false)

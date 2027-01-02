@@ -163,7 +163,7 @@ extension ChatHistoryMediaModeTests {
             layout(280)
             XCTAssertTrue(editableTiles(in: ev).contains { $0 === top } && top.frame.size == NSSize(width: 280, height: 140))
             if startsBlank {
-                XCTAssertEqual(top.pageDocument?.nodes.first?.kind, .spacer)
+                XCTAssertEqual(top.pageDocument, Document())
                 ChatLoomHistoryList.themeContext = { _ in .init(theme: .dark, localize: { $0 }) }
                 layout(300)
                 XCTAssertTrue(editableTiles(in: ev).contains { $0 === top } && top.frame.size == NSSize(width: 300, height: 150) && top.runtime.value(of: "media")?.isTruthy == true)

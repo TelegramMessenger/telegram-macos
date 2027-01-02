@@ -32,7 +32,7 @@ final class SelectorRowTests: WindowTestCase {
 
     func testTapOnPressSurvivesTheBinaryRoundTrip() throws {
         let doc = try LoomCompiler.compile("Text(\"x\").tapOnPress().onTap { emit(\"a\") }")
-        XCTAssertTrue(doc.nodes.contains { $0.props.contains { $0.key == .tapOnPress } })
+        XCTAssertTrue(doc.uses(.tapOnPress))
         let decoded = try Document(data: doc.encoded())
         XCTAssertEqual(decoded, doc)
         let runtime = LoomRustSession(document: decoded)

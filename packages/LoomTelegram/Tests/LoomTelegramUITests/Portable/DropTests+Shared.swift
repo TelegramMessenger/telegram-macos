@@ -38,7 +38,6 @@ final class DropTests: WindowTestCase {
     func testDropPropsSurviveTheBinaryRoundTrip() throws {
         let doc = try LoomCompiler.compile("Rect().dropKinds(\"text\").onDropHover { emit(\"h\", hovering, kinds, files, text) }.onDrop { emit(\"d\", kinds, files, text, pasteboard) }")
         let decoded = try Document(data: doc.encoded())
-        let keys = Set(decoded.nodes.flatMap { $0.props.map(\.key) })
-        XCTAssertTrue(keys.isSuperset(of: [.dropKinds, .onDropHover, .onDrop]))
+        XCTAssertTrue(decoded.uses(.dropKinds) && decoded.uses(.onDropHover) && decoded.uses(.onDrop))
     }
 }
