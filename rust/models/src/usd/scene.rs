@@ -29,6 +29,7 @@ struct Placement {
 
 struct Scene<'a, 'r> {
     stage: Stage<'r>,
+    has_render_purpose: bool,
     assembly: Assembly<'a>,
     placements: Vec<Placement>,
     skeletons: Vec<(u32, Mat4)>,
@@ -51,6 +52,7 @@ pub fn payload<'a>(
     let stage = Stage::new(layer, name, symbols, files)?;
     let scene = Scene {
         stage,
+        has_render_purpose: false,
         assembly: Assembly::new(limits, resources),
         placements: Vec::new(),
         skeletons: Vec::new(),
@@ -71,6 +73,7 @@ impl Scene<'_, '_> {
             .and_then(|value| value.text())
             .is_some_and(|axis| self.stage.text(axis) == "Z");
         let root = z_up.then_some(Z_UP_TO_Y_UP);
+        self.has_render_purpose = (1..self.stage.nodes.len()).any(|node| self.purpose(node as u32) == Some("render"));
         self.visit(0, root.unwrap_or(IDENTITY), root.as_ref(), None, None)?;
         let limits = *self.assembly.limits();
         let mut skeleton: Option<Skeleton> = None;
@@ -110,6 +113,11 @@ impl Scene<'_, '_> {
         self.assembly.finish(skeleton.map(|skeleton| skeleton.joints), clips)
     }
 
+    fn purpose(&self, node: u32) -> Option<&str> {
+        let value = self.stage.value(node, self.stage.symbols.known.purpose)?;
+        value.text().map(|text| self.stage.text(text))
+    }
+
     fn visit(
         &mut self,
         node: u32,
@@ -132,12 +140,12 @@ impl Scene<'_, '_> {
                 .value(node, known.visibility)
                 .and_then(Value::text)
                 .is_some_and(|text| self.stage.text(text) == "invisible");
-            let guide = self
-                .stage
-                .value(node, known.purpose)
-                .and_then(Value::text)
-                .is_some_and(|text| self.stage.text(text) == "guide");
-            if invisible || guide {
+            let hidden = match self.purpose(node) {
+                Some("guide") => true,
+                Some("proxy") => self.has_render_purpose,
+                _ => false,
+            };
+            if invisible || hidden {
                 return Ok(());
             }
             let (local, resets) = transform::local(&self.stage, node)?;

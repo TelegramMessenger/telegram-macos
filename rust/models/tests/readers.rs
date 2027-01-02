@@ -747,6 +747,20 @@ fn usd_subsets_of_other_families_keep_the_material_faces() {
     }
 }
 
+#[test]
+fn a_proxy_is_not_drawn_over_the_render_geometry() {
+    let mesh = |name: &str, purpose: &str| {
+        format!(
+            "def Mesh \"{name}\" {{ {purpose}\n int[] faceVertexCounts = [3]\n int[] faceVertexIndices = [0, 1, 2]\n point3f[] points = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]\n }}\n"
+        )
+    };
+    let proxy = mesh("proxy", "uniform token purpose = \"proxy\"");
+    let render = mesh("render", "uniform token purpose = \"render\"");
+    let triangles = |text: &str| usda(text).meshes.iter().map(|mesh| mesh.indices.len() / 3).sum::<usize>();
+    assert_eq!(triangles(&format!("{proxy}{render}")), 1);
+    assert_eq!(triangles(&proxy), 1);
+}
+
 const TEXTURED_QUAD: &str = r#"#usda 1.0
 def Mesh "Quad" {
     point3f[] points = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]
