@@ -561,6 +561,14 @@ fn bitmaps_with_a_device_color_space_or_a_photoshop_header_open() {
 }
 
 #[test]
+fn a_windows_color_space_written_in_reverse_byte_order_opens() {
+    for info in [108, 124] {
+        assert_eq!(bitmap(info, 3, 0x206e_6957, 0xff00_0000), Some((vec![10, 20, 100, 128], false)), "{info}");
+        assert_eq!(bitmap(info, 3, 0x206e_6957, 0), Some((vec![20, 40, 200, 255], true)), "{info}");
+    }
+}
+
+#[test]
 fn a_list_of_bit_depths_longer_than_the_channels_opens() {
     let entries = [(256, 2), (257, 1), (259, 1), (262, 2), (277, 3)];
     let mut entries: Vec<Entry> = entries.map(|(tag, value)| Entry(tag, 4, vec![value])).into();
