@@ -108,6 +108,9 @@ fn numbers_are_read_as_foundation_reads_them() {
     };
     for (number, expected) in [
         ("0", 0),
+        ("1", 1),
+        ("42", 42),
+        ("127", 127),
         ("7.0", 7),
         ("1e3", 1000),
         ("-0", 0),
@@ -247,6 +250,12 @@ fn an_archive_gives_only_the_files_that_are_wanted() {
         let wants = |name: &str| name.starts_with(wanted);
         archive_files(&archive, ArchiveKind::Update, wants, |_, _| None).unwrap()
     };
+    let mut commented = archive.clone();
+    let comment = b"archive comment";
+    let length = commented.len() - 2;
+    commented[length] = comment.len() as u8;
+    commented.extend_from_slice(comment);
+    assert_eq!(archive_names(&commented, ArchiveKind::Update).unwrap(), ["manifest.json", "chat.row.loomb"]);
     assert_eq!(files("").len(), 2);
     assert_eq!(files("manifest.json").into_keys().collect::<Vec<_>>(), ["manifest.json"]);
     let refused = refusal(archive_names(&archive, ArchiveKind::Sources));

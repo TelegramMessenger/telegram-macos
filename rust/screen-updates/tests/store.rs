@@ -191,6 +191,19 @@ fn an_update_that_is_not_its_manifest_is_refused() {
 }
 
 #[test]
+fn a_target_is_this_flavour_abi_and_revision() {
+    let refusal = |flavour, abi, revision, what, is_plural| {
+        let found = Target { flavour, app_build: "100", abi };
+        target("100").verify(found, revision, 5, what, is_plural).unwrap_err().to_string()
+    };
+    let this = Target { flavour: "beta", app_build: "100", abi: "a" };
+    assert!(target("100").verify(this, 5, 5, "update", false).is_ok());
+    assert_eq!(refusal("stable", "a", 5, "sources", true), "the sources are for stable 100, not beta 100");
+    assert_eq!(refusal("beta", "b", 5, "update", false), "the update was built for another Loom ABI");
+    assert_eq!(refusal("beta", "a", 4, "update", false), "the update is revision 4, not 5");
+}
+
+#[test]
 fn source_archives_take_only_source_paths() {
     let named = |name: &str| archive(&[(name, b"x")]);
     let good = "sources/packages/A/Sources/A/Loom/a.loom";
