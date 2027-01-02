@@ -21,6 +21,7 @@ state renaming = ""
 state editedProject = nil
 state renameText = ""
 state fieldText = ""
+state openedField = ""
 state navFilter = ""
 state logFilter = ""
 state menuKey = ""
@@ -33,6 +34,7 @@ state docQuery = ""
 state previewOpen = true
 state editingSlot = ""
 state slotText = ""
+state openedSlot = ""
 state openGroup = ""
 state menuFile = ""
 state renamingFile = ""
@@ -595,9 +597,11 @@ on openScreen(id) { loomdev.openScreen(id) }
 on screenGroup(group) { openGroup = openGroup == group ? "" : group }
 on scope(id) { scope = id }
 on editSlot(name, value) {
+    if slotText != openedSlot { emit("commitSlot") }
     editedProject = ws.project.key
     editingSlot = name
     slotText = value
+    openedSlot = value
 }
 on commitSlot() {
     if editingSlot != "" { loomdev.setPreviewState(editingSlot, slotText) }
@@ -625,10 +629,15 @@ on add(id) {
     if id == "project" { creating = true; newName = "" }
 }
 
+func shownField() = (renaming == "field:name" ? ws.project.manifestName : (renaming == "field:version" ? ws.project.version : ws.project.author)) ?? ""
+
 on editField(id, value) {
+    if renaming == "field:\(id)" && value == openedField { return }
+    if trim(fieldText) != trim(openedField) && shownField() == openedField { emit("commitField") }
     editedProject = ws.project.key
     renaming = "field:\(id)"
     fieldText = value
+    openedField = value
 }
 
 on commitField() {
