@@ -1,7 +1,7 @@
 component DocumentFile(a, v) {
     ZStack(alignment: .topLeading) {
         if a.model {
-            Media(a.model.s).frame(width: a.cw, height: a.model.h)
+            Media(a.model.s).frame(width: a.cw, height: a.model.h).onDrag { }
         }
         if a.thumb {
             Image(a.ts).contentMode("fill").cornerRadius(4).frame(width: 72, height: 72).margin(top: a.top)

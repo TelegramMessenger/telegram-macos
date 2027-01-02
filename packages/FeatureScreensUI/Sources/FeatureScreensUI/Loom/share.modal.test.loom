@@ -292,6 +292,19 @@ test "saved messages uses the skin bookmark and other recipients keep their avat
     expect(recipientAvatar(["isSelf": false, "avatar": "photo"]) == "photo")
 }
 
+test "a cell says the price of a message and that the chat needs Premium" {
+    set(items: ["premiumRequired": ["3": true], "rows": [
+        ["id": "peer:1", "kind": "peer", "peerId": "1", "title": "Me", "isSelf": true, "paidStars": 50],
+        ["id": "peer:2", "kind": "peer", "peerId": "2", "title": "Ada", "paidStars": 50],
+        ["id": "peer:3", "kind": "peer", "peerId": "3", "title": "Sam"]
+    ]])
+    expect(shareCells()[0].paidStars == 0 && shareCells()[1].paidStars == 50 && shareCells()[2].paidStars == 0)
+    expect(shareCells()[1].photoBadge == "" && shareCells()[2].photoBadge == "icon.premiumRequiredForward")
+    expect(contains(element("peer:2").text, "50") && !contains(element("peer:3").text, "50"))
+    set(messagesCount: 0)
+    expect(shareCells()[1].paidStars == 0 && !contains(element("peer:2").text, "50"))
+}
+
 test "delivery and premium notices use the document strings" {
     handle("premiumRequired", args: [["peerId": "28", "tokenTitle": "Sam"]])
     expectCall("share.premiumRequired", count: 1)
