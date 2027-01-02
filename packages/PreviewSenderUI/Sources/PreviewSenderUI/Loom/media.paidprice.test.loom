@@ -22,3 +22,9 @@ test "a price with a fraction is refused and not taken for ten times as much" {
     handle("primary")
     expectCall("ui.done", args: [1250], count: 1)
 }
+
+test "a refused price moves the keyboard back to the field" {
+    handle("input", args: ["amount", "125,5"])
+    handle("primary")
+    expectCall("ui.focus", args: ["amount"], count: 1)
+}
