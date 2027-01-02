@@ -48,6 +48,9 @@ class ChatCompactMediaItem: ChatCompactMediaHostedItem, ChatCompactMediaHostedRo
 
     override var hasBubble: Bool { geometry.hasBubble }
     var chromeHeaderLeading: CGFloat { ChatCompactMediaGeometry.headerLeading(hasBubble: hasBubble) }
+    var allowsMarginSelection: Bool {
+        isBubbled && chatInteraction.mode == .history && parent.id.namespace == Namespaces.Message.Cloud && captionMessage == nil && paid == nil
+    }
     override var isSelectable: Bool { super.isSelectable && !Namespaces.Message.allEphemeral.contains(parent.id.namespace) }
     static func hasReactions(_ message: EngineRawMessage) -> Bool {
         message.attributes.contains {

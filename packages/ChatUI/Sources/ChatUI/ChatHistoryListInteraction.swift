@@ -307,12 +307,8 @@ extension ChatLoomHistoryList {
         if let widget = item as? ChatCompactWidgetMediaItem, widget.geometry.media.contains(target.local(root.convert(location, from: nil))) {
             return false
         }
-        if let photo = item as? ChatCompactMediaItem, photo.isBubbled, photo.chatInteraction.mode == .history,
-           photo.parent.id.namespace == Namespaces.Message.Cloud, photo.messages.count == 1,
-           photo.captionMessage == nil, photo.media is TelegramMediaImage,
-           let cell = drawnRows.visual.regions[target.key]?.first(where: { $0.kind == .media }) {
-            let point = target.local(root.convert(location, from: nil))
-            return !cell.frame.contains(point)
+        if let row = item as? ChatCompactMediaItem, row.allowsMarginSelection {
+            return row.message(at: target.local(root.convert(location, from: nil))) == nil
         }
         return target.body != nil && !root.hitsDrag(at: root.convert(location, from: nil))
     }
