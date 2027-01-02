@@ -103,19 +103,35 @@ impl Globs {
         if name.len() > 260 {
             return None;
         }
+        let ascii = name.is_ascii() && !name.contains("\r\n");
         let mut best = None;
         let mut result = None;
-        let mut consider = |pattern: &str| {
-            let Some(rules) = self.rules.get(&folded(pattern)) else {
+        let mut key = String::new();
+        let mut consider = |star: bool, text: &str| {
+            let length = usize::from(star) + text.len();
+            let rules = if text.is_ascii() {
+                key.clear();
+                key.push_str(if star { "*" } else { "" });
+                key.push_str(text);
+                key.make_ascii_lowercase();
+                self.rules.get(&key)
+            } else {
+                let pattern = if star { format!("*{text}") } else { text.to_owned() };
+                self.rules.get(&folded(&pattern))
+            };
+            let Some(rules) = rules else {
                 return false;
             };
             let mut matched = false;
             for rule in rules {
-                if rule.exact.as_ref().is_some_and(|exact| !is_same(exact, pattern)) {
-                    continue;
+                if let Some(exact) = &rule.exact {
+                    let is_equal = if star { is_same(exact, &format!("*{text}")) } else { is_same(exact, text) };
+                    if !is_equal {
+                        continue;
+                    }
                 }
                 matched = true;
-                let rank = (rule.weight, pattern.len(), rule.exact.is_some(), Reverse(rule.directory));
+                let rank = (rule.weight, length, rule.exact.is_some(), Reverse(rule.directory));
                 if Some(rank) > best {
                     best = Some(rank);
                     result = Some(rule.mime.as_str());
@@ -125,13 +141,28 @@ impl Globs {
             }
             matched
         };
-        if literal && !name.contains('*') && consider(name) {
+        if literal && !name.contains('*') && consider(false, name) {
+            return result;
+        }
+        if ascii {
+            let bytes = name.as_bytes();
+            let mut from = 0;
+            while let Some(dot) = bytes[from..].iter().position(|&byte| byte == b'.') {
+                let index = from + dot;
+                consider(true, &name[index..]);
+                from = index + 1;
+            }
+            if literal {
+                for length in &self.lengths {
+                    consider(true, &name[name.len().saturating_sub(*length)..]);
+                }
+            }
             return result;
         }
         let mut starts = Vec::new();
         for (index, ch) in characters(name) {
             if ch == "." {
-                consider(&format!("*{}", &name[index..]));
+                consider(true, &name[index..]);
             }
             if literal && !self.lengths.is_empty() {
                 starts.push(index);
@@ -140,7 +171,7 @@ impl Globs {
         if literal {
             for length in &self.lengths {
                 let start = starts.get(starts.len().saturating_sub(*length)).copied().unwrap_or(0);
-                consider(&format!("*{}", &name[start..]));
+                consider(true, &name[start..]);
             }
         }
         result
