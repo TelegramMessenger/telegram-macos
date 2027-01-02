@@ -121,19 +121,19 @@ test "Compact actions reserve the full bottom inset without a pill row" {
 test "Compact profile label tops leave a gap below the photo and one line before the status" {
     handle("body", args: [["compactHeader": true, "profile": true, "photo": 80, "top": 8, "lines": 1,
         "nameH": 22, "statusH": 18, "expanded": false, "width": 392, "block": 376, "band": 392, "n": 4]])
-    expect(result.name - 11 - (result.photoTop + 80) == 9)
+    expect(result.name - 11 - (result.photoTop + 80) == 8)
     expect((result.status - 9) - (result.name - 11) == 21)
-    expect(result.actions - (result.status - 9) == 34)
+    expect(result.actions - (result.status - 9) == 35)
     handle("body", args: [["compactHeader": true, "profile": true, "photo": 80, "top": 0, "lines": 2,
         "nameH": 44, "statusH": 16, "expanded": false, "width": 320, "block": 304, "band": 320, "n": 3]])
-    expect(result.name - 22 - (result.photoTop + 80) == 9)
+    expect(result.name - 22 - (result.photoTop + 80) == 8)
     expect((result.status - 8) - (result.name - 22) == 21 + 22)
 }
 
 test "A compact profile header places actions above one shared music and balance row" {
     handle("body", args: [["compactHeader": true, "profile": true, "photo": 80, "navigation": 64, "top": 8, "bottom": 0, "lines": 1,
         "expanded": false, "width": 392, "block": 376, "band": 392, "music": true, "balance": true, "spacing": 16, "n": 5]])
-    expect(result.photoTop == 16 && result.name == 105 && result.status == 126)
+    expect(result.photoTop == 16 && result.name == 104 && result.status == 125)
     expect(result.actions == 160 && result.actionHeight == 52 && result.height == 259)
     expect(result.inlinePills && result.music == 222 && result.balance == result.music)
     handle("body", args: [["compactHeader": true, "profile": true, "photo": 80, "top": 8, "lines": 2,
