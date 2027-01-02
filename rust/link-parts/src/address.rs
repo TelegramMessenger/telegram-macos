@@ -103,7 +103,9 @@ pub fn without_subdomain(link: &str, host: Option<&str>, has_scheme: bool) -> Op
         return None;
     };
     let small = lowercased_cow(name);
-    let start = find(link, "://").filter(|_| has_scheme).map_or(0, |at| at + 3);
+    let start = find(link, "://")
+        .filter(|&at| has_scheme && cut_at(link, &['/', '?', '#']).is_none_or(|end| at < end))
+        .map_or(0, |at| at + 3);
     let page = &link[start + until(&link[start..], &['/', '?', '#']).len()..];
     let page = if after(page, "/?").is_some() { &page[1..] } else { page };
     if small == "www" {
