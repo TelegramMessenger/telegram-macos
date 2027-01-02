@@ -151,13 +151,53 @@ pub struct File<'a> {
 }
 
 pub(crate) fn find(bytes: &[u8], word: &[u8]) -> Option<usize> {
-    let mut at = 0;
-    while at + word.len() <= bytes.len() {
-        at += bytes[at..=bytes.len() - word.len()].iter().position(|&b| b == word[0])?;
-        if bytes[at..].starts_with(word) {
+    let len = word.len();
+    if len == 0 || len > bytes.len() {
+        return None;
+    }
+    let first = word[0];
+    let limit = bytes.len() - len + 1;
+    if len == 1 {
+        let (chunks, tail) = bytes[..limit].as_chunks::<32>();
+        for (idx, chunk) in chunks.iter().enumerate() {
+            let mut any = false;
+            for &b in chunk {
+                any |= b == first;
+            }
+            if any {
+                return Some(idx * 32 + chunk.iter().position(|&b| b == first)?);
+            }
+        }
+        return tail.iter().position(|&b| b == first).map(|i| chunks.len() * 32 + i);
+    }
+    let last_idx = len - 1;
+    let last = word[last_idx];
+    let mid = &word[1..last_idx];
+    let first_chunks = bytes[..limit].as_chunks::<32>().0;
+    let last_chunks = bytes[last_idx..].as_chunks::<32>().0;
+    for (idx, (a, b)) in first_chunks.iter().zip(last_chunks).enumerate() {
+        let mut any = false;
+        for i in 0..32 {
+            any |= (a[i] == first) & (b[i] == last);
+        }
+        if any {
+            for i in 0..32 {
+                if a[i] == first && b[i] == last {
+                    let pos = idx * 32 + i;
+                    if mid.is_empty() || &bytes[pos + 1..pos + last_idx] == mid {
+                        return Some(pos);
+                    }
+                }
+            }
+        }
+    }
+    for at in first_chunks.len() * 32..limit {
+        if bytes[at] == first
+            && bytes[at + last_idx] == last
+            && (mid.is_empty() || &bytes[at + 1..at + last_idx] == mid)
+        {
             return Some(at);
         }
-        at += 1;
     }
     None
 }
@@ -634,5 +674,65 @@ mod kept_tests {
         file.budget = Budget::new(costs[0].0, &|| false);
         file.kept_data(&stream);
         assert_eq!(file.budget.left(), 0);
+    }
+
+    #[test]
+    fn find_matches_reference_across_lengths_alignments_and_overlaps() {
+        fn reference(bytes: &[u8], word: &[u8]) -> Option<usize> {
+            let mut at = 0;
+            while at + word.len() <= bytes.len() {
+                at += bytes[at..=bytes.len() - word.len()].iter().position(|&b| b == word[0])?;
+                if bytes[at..].starts_with(word) {
+                    return Some(at);
+                }
+                at += 1;
+            }
+            None
+        }
+
+        assert_eq!(find(b"", b""), None);
+        assert_eq!(find(b"", b"a"), None);
+        assert_eq!(find(b"abc", b"abcd"), None);
+        assert_eq!(find(b"abc", b"abc"), Some(0));
+
+        let needles: &[&[u8]] = &[b"x", b"ab", b"aba", b"end", b"eexec", b"endobj", b"endstream", b"/FontMatrix", b"aaab"];
+        for &needle in needles {
+            for hay_len in 0..=80 {
+                let mut miss = vec![b'a'; hay_len];
+                assert_eq!(find(&miss, needle), reference(&miss, needle), "miss len={hay_len} needle={needle:?}");
+                if hay_len >= needle.len() {
+                    for pos in 0..=hay_len - needle.len() {
+                        miss.fill(needle[0]);
+                        if needle.len() > 1 {
+                            for i in (0..hay_len).step_by(3) {
+                                miss[i] = needle[needle.len() - 1];
+                            }
+                        }
+                        miss[pos..pos + needle.len()].copy_from_slice(needle);
+                        assert_eq!(
+                            find(&miss, needle),
+                            reference(&miss, needle),
+                            "hit len={hay_len} pos={pos} needle={needle:?}"
+                        );
+                    }
+                }
+            }
+        }
+
+        let mut state = 0x2545_f491_4f6c_dd1du64;
+        let alphabet = b"abcefdmnsrt/() ";
+        for len in [31, 32, 33, 63, 64, 65, 200] {
+            let data: Vec<u8> = (0..len)
+                .map(|_| {
+                    state ^= state << 13;
+                    state ^= state >> 7;
+                    state ^= state << 17;
+                    alphabet[(state >> 16) as usize % alphabet.len()]
+                })
+                .collect();
+            for &needle in needles {
+                assert_eq!(find(&data, needle), reference(&data, needle), "rand len={len} needle={needle:?}");
+            }
+        }
     }
 }
