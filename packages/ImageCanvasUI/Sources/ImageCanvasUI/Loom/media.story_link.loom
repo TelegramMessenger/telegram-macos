@@ -80,6 +80,7 @@ on primary() {
         }
     } else {
         ui.shake("address")
+        ui.focus("address")
     }
 }
 
