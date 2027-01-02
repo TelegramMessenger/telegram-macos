@@ -1245,7 +1245,6 @@ Surface(role: .page, shape: .rectangle) { VStack(spacing: 0, alignment: .leading
                                             Spacer().frame(width: row.depth * 12)
                                             CodeLabel(text: row.id != "" ? "\(row.kind) #\(row.id)" : row.kind, size: 11, ink: row.flags != "" ? "secondary" : "text").lineLimit(1).grow(1)
                                             CodeLabel(text: frameText(row.frame), size: 11, ink: "secondary").lineLimit(1)
-                                            CodeLabel(text: "\(row.layers)", size: 11, ink: "secondary").frame(width: 36, alignment: .trailing)
                                             TintedLabel(text: row.flags, font: 10, ink: "secondary").lineLimit(1).frame(width: 80, alignment: .leading)
                                         }.id("tree:\(row.index)")
                                     }
