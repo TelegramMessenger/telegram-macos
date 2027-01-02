@@ -156,7 +156,7 @@
   "packages/StoriesUI:sources": 16599,
   "packages/StoriesUI:tests": 4532,
   "packages/Strings:sources": 879,
-  "packages/Strings:tests": 756,
+  "packages/Strings:tests": 345,
   "packages/Svg:sources": 614,
   "packages/Svg:tests": 171,
   "packages/SwiftMath:sources": 182,
