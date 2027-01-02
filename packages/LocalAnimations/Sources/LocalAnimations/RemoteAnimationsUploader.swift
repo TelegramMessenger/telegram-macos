@@ -170,9 +170,10 @@ private final class RemoteAnimationsUploadJob {
         }
         self.write("channel \(channelId) resolved")
 
-        let missing = manifest.entries.map { RemoteAnimationsUploadPlan.uploadKey(name: $0.name, ext: $0.ext) }.sorted().compactMap { key -> (name: String, bytes: Data)? in
+        var missing = manifest.entries.map { RemoteAnimationsUploadPlan.uploadKey(name: $0.name, ext: $0.ext) }.sorted().compactMap { key -> (name: String, bytes: Data)? in
             return contents[key].map { (key, $0) }
         }
+        contents.removeAll(keepingCapacity: false)
         let animations = Set(manifest.entries.filter { $0.ext == "tgs" }.map { $0.name })
         let peerId = channel.id
         let plan = RemoteAnimationsUploadPlan(files: missing, send: { [unowned self] name, bytes in
@@ -185,7 +186,8 @@ private final class RemoteAnimationsUploadJob {
         }, log: { [unowned self] line in
             self.write(line)
         })
-        let outcome = plan.run()
+        missing.removeAll(keepingCapacity: false)
+        guard let outcome = plan.run() else { return .incomplete }
         let posted = outcome.posted
         let failures = outcome.unconfirmed.count
         let mismatches = outcome.mismatched.count
