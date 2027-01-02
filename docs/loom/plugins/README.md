@@ -13,7 +13,7 @@ swift run --package-path packages/LoomPlugins loom-plugin shot tools/loom-plugin
 swift run --package-path packages/LoomPlugins loom-plugin pack tools/loom-plugins/template /tmp/hello.loomplugin
 ```
 
-The runner uses an in-memory store and `TelegramReadMockBackend` (`--mode populated|empty|loading|error`, `--locale en|ru`, `--deny <grant>`, `--deny-all`, `--tap <id>`). `shot <package> <entry> <day|night> <png>` captures a document with that fixture. Use `panel-shot`, `settings-shot`, and `consent-shot` to capture the native panel, Settings and the install review. `drag-bench` sends window position updates at 120 Hz and counts additional layouts of its parent view. The **Plugins** section of the Loom **Demo** gallery also contains the sample plugins. Use [the signing instructions](manifest.md#signing-a-local-developer-package) to install a developer package in Telegram.
+The runner uses an in-memory store and `TelegramReadMockBackend` (`--locale en|ru`, `--deny <grant>`, `--deny-all`, `--tap <id>`). `shot <package> <entry> <day|night> <png>` captures a document with that fixture. Use `panel-shot`, `settings-shot`, and `consent-shot` to capture the native panel, Settings and the install review. `drag-bench` sends window position updates at 120 Hz and counts additional layouts of its parent view. The **Plugins** section of the Loom **Demo** gallery also contains the sample plugins. Use [the signing instructions](manifest.md#signing-a-local-developer-package) to install a developer package in Telegram.
 
 ## Views and native components
 
