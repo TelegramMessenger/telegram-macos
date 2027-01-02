@@ -1,6 +1,7 @@
 //! Which analytics events may leave the app. The tables come from `docs/analytics/events.yaml`.
 
 mod journey;
+mod media;
 mod media_edit;
 mod recording;
 mod sticker;
@@ -249,6 +250,7 @@ const DEPTH: u8 = 4;
 /// 3: the state of a recording journey and what happened to it, see `recording`.
 /// 4: the same for the journey of a sticker, see `sticker`.
 /// 5: the same for the journey of a media edit, see `media_edit`.
+/// 6: the same for the journey of media being sent, see `media`.
 pub fn answer(message: &[u8]) -> Option<Vec<u8>> {
     let mut reader = Reader(message);
     match reader.byte()? {
@@ -288,6 +290,7 @@ pub fn answer(message: &[u8]) -> Option<Vec<u8>> {
         3 => recording::answer(reader),
         4 => sticker::answer(reader),
         5 => media_edit::answer(reader),
+        6 => media::answer(reader),
         _ => None,
     }
 }
