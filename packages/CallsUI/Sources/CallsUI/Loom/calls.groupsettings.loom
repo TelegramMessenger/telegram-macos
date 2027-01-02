@@ -173,7 +173,8 @@ on open(id) {
         if call.recordingStart == nil {
             if (await ui.ask(["title": l10n("VoiceChat.Recording.Start.Title"), "text": l10n("VoiceChat.Recording.Start.Text1"), "ok": l10n("VoiceChat.Recording.Start.OK"), "palette": "call"])).ok { emit("startRecording") }
         } else {
-            if (await ui.ask(["title": l10n("VoiceChat.Recording.Stop.Title"), "text": l10n("VoiceChat.Recording.Stop.Text"), "ok": l10n("VoiceChat.Recording.Stop.OK"), "palette": "call"])).ok && call.recordingStart != nil { emit("stopRecording") }
+            let started = call.recordingStart
+            if (await ui.ask(["title": l10n("VoiceChat.Recording.Stop.Title"), "text": l10n("VoiceChat.Recording.Stop.Text"), "ok": l10n("VoiceChat.Recording.Stop.OK"), "palette": "call"])).ok && call.recordingStart == started { emit("stopRecording") }
         }
     }
 }

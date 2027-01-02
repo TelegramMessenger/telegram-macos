@@ -326,6 +326,22 @@ test "a yes to stop says nothing when the recording has already stopped" {
     expectCall("ui.toast", count: 0)
 }
 
+test "a yes to stop does not end a replacement recording" {
+    scenario("confirmedLate")
+    set(call: [...call, "recordingStart": 100])
+    handle("open", args: ["recording"])
+    set(call: [...call, "recordingStart": nil])
+    set(call: [...call, "recordingStart": 200])
+    advance(100)
+    expectCall("calls.recordGroup", count: 0)
+    expectCall("ui.toast", count: 0)
+    handle("open", args: ["recording"])
+    set(call: [...call, "title": "Afternoon"])
+    advance(100)
+    expectCall("calls.recordGroup", args: [false, "", nil], count: 1)
+    expectCall("ui.toast", count: 1)
+}
+
 test "a yes to stop ends a recording that still runs" {
     scenario("confirmedLate")
     set(call: [...call, "recordingStart": 100])

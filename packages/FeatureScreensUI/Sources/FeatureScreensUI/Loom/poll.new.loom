@@ -104,6 +104,15 @@ func deadlineText() = deadlineDate != nil
     : (deadlineTimeout == 86400 || deadlineTimeout == nil ? l10n("NewPoll.Duration.24Hours")
     : l10n("NewPoll.Duration.Hours_other", floor(deadlineTimeout / 3600)))))))
 
+func countryLimit() = countriesLimit ?? 12
+func invalidCountries() = preset.isChannel && limitByCountry && (count(countries) == 0 || count(countries) > countryLimit())
+
+on checkCountries() {
+    ui.reveal("allowedCountries", false)
+    ui.shake("allowedCountries")
+    if count(countries) > countryLimit() { ui.toast(l10n("GlobalSearch.Empty.Title.LimitReached")) }
+}
+
 func countrySummary() = count(countries) == 0
     ? l10n("NewPoll.CountriesNone")
     : (count(countries) == 1 ? countries[0].name : l10n("NewPoll.CountriesCount_other", count(countries)))
@@ -437,9 +446,8 @@ on primary() {
         if mode == "quiz" && !hasSelectedQuizOption() {
             ui.reveal(options[0].id, false, false)
             emit("quizHint")
-        } else if preset.isChannel && limitByCountry && count(countries) == 0 {
-            ui.reveal("allowedCountries", false)
-            ui.shake("allowedCountries")
+        } else if invalidCountries() {
+            emit("checkCountries")
         } else if expiredDeadline() {
             emit("expired")
         } else if pendingRewrite != nil {
@@ -466,7 +474,9 @@ on rewriteFinished(replacement) {
     let requested = pendingRewrite
     pendingRewrite = nil
     if requested != nil && requested.draft == pollDraft() && requested.media == rewriteMedia() && canSubmit() && !isUploading() && (mode != "quiz" || hasSelectedQuizOption()) {
-        if expiredDeadline() { emit("expired") } else { messages.sendPoll(applyRewrite(requested.draft, replacement)) }
+        if invalidCountries() { emit("checkCountries") }
+        else if expiredDeadline() { emit("expired") }
+        else { messages.sendPoll(applyRewrite(requested.draft, replacement)) }
     }
 }
 
@@ -606,7 +616,7 @@ on open(id) {
     } else if id == "limitByCountry" {
         emit("toggleLimitByCountry")
     } else if id == "allowedCountries" {
-        ui.modal("app.country_picker", ["selected": countries, "limit": countriesLimit ?? 12], "countriesPicked")
+        ui.modal("app.country_picker", ["selected": countries, "limit": countryLimit()], "countriesPicked")
     } else if id == "hideResults" {
         hideResults.toggle()
     }

@@ -78,6 +78,7 @@ on choose(option) {
         } catch _ {}
         limit.cancel()
         if mine == attempt { choice = nil }
+        if page.kind == "comment" && hasDraft() && trim(comment) != option.text { return }
         if !finished && started == mine && response != nil && response.received {
             let nextPage = response.page
             if nextPage == nil {

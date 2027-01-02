@@ -158,6 +158,10 @@ on primary() {
 
 on save(amount, saleCurrency) {
     if !submitted {
+        if saleCurrency != currency || quoteFor(amountText, currency).amount != amount {
+            ui.shake("amount")
+            return
+        }
         acceptedText = amountText
         submitted = true
         canClose = false
