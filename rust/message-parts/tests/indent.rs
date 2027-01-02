@@ -76,3 +76,31 @@ fn inline_code_and_a_block_with_a_note_beside_it_keep_their_first_indent() {
     let marks: Vec<_> = typed.marks.iter().map(|m| (m.kind, m.start, m.end)).collect();
     assert_eq!(marks, [(Kind::Code, 0, 12)]);
 }
+
+#[test]
+fn an_indent_outside_code_is_removed_after_code_of_spaces_only() {
+    for (draft, text, code) in [
+        ("` `\n    hello", "hello", None),
+        ("`  `  hello", "hello", None),
+        ("```\n \n```\n    hello", "hello", None),
+        ("` `\n  `  x` y", "  x y", Some((0, 3))),
+    ] {
+        let sent = split(draft, &[], &[], 4096);
+        assert_eq!(String::from_utf16_lossy(&sent.text), text, "{draft:?}");
+        let marks: Vec<_> = sent.marks.iter().map(|m| (m.start, m.end)).collect();
+        assert_eq!(marks, Vec::from_iter(code), "{draft:?}");
+    }
+}
+
+#[test]
+fn code_of_spaces_after_a_split_makes_no_empty_message() {
+    let mark = Mark {
+        kind: Kind::Code,
+        start: 12,
+        end: 14,
+        payload: 0,
+    };
+    let sent = split("`a b c d ef`  ", &[mark], &[], 12);
+    assert_eq!(sent.parts.len(), 1);
+    assert_eq!(String::from_utf16_lossy(&sent.text), "a b c d ef");
+}

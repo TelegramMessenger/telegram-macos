@@ -271,7 +271,7 @@ fn split_parts<'a>(
         let next_code = |at: usize| {
             groups
                 .iter()
-                .filter(|group| group.first().is_some_and(|m| is_code(m)))
+                .filter(|group| group.first().is_some_and(is_code))
                 .filter_map(|group| group.get(group.partition_point(|m| m.end <= at as isize)))
                 .min_by_key(|m| m.start)
         };
@@ -291,7 +291,7 @@ fn split_parts<'a>(
                             .take_while(|&&unit| whitespace(unit))
                             .count();
                     end =
-                        next_code(end).map_or(content, |m| (m.start as usize).clamp(end, content));
+                        next_code(content).map_or(content, |m| (m.start as usize).clamp(end, content));
                     indent = content - end;
                 }
             } else {
@@ -351,11 +351,17 @@ fn split_parts<'a>(
         }
         let applied = &messages.text[text_start..];
         let mut keep = trim(applied);
-        if !keep.is_empty() && formatted.iter().any(|m| is_code(m) && m.start == 0) {
-            keep.start = applied[..keep.start]
+        if !keep.is_empty()
+            && let Some(code) = formatted
+                .iter()
+                .filter(|m| is_code(m) && (m.start..m.end).contains(&(keep.start as isize)))
+                .map(|m| m.start as usize)
+                .min()
+        {
+            keep.start = applied[code..keep.start]
                 .iter()
                 .rposition(|&u| newline(u))
-                .map_or(0, |i| i + 1);
+                .map_or(code, |i| code + i + 1);
         }
         if let Some(i) = applied[keep.end..]
             .windows(2)
