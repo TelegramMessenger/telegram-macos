@@ -6,7 +6,7 @@ Mockups are Loom files that a designer or an agent drops into the checkout to se
 - Core: `packages/Loom/Sources/LoomTools/Mockups/LoomMockups.swift` (discovery, compiling, the `mock` library, images, folder watching, presentation routing)
 - App: `Telegram-Mac/packages-integration/hooks/LoomDebugPreview+Mockups.swift` (opening, live reload, the Developer menu, the `mock` inspector command)
 - CLI: `tools/tgdev/tgdev mock …` through the [Dev Inspector](dev-inspector.md)
-- Tests: `packages/LoomTelegram/Tests/LoomTelegramUITests/MockupsTests.swift`
+- Tests: `packages/Loom/Tests/LoomTests/LoomMockupsCompileTests.swift`, `packages/Loom/rust/mockups/tests/mockups.rs`
 
 All of it is compiled only with `DEBUG`.
 
@@ -32,7 +32,7 @@ The rule above all others: a mockup uses what the app already has. Colours, font
 Most design pictures are iOS screenshots. Build what the macOS app would show, not a copy of the phone:
 - Grouped blocks (info tables, cards, rows) have an opaque `card` background, as in the app's screens. Only the modal or page background shows between them. In a key/value table, the key column is `surface` with a `separator` border.
 - iOS context menus and popovers in a screenshot (a floating "Delete" pill) are a `…` header button: `meta rightButton = "more"`, `state more = ["image": "icon.chatActions", "label": "VoiceOver.Common.More", "hidden": false]`, `on rightButton() { ui.menu(...) }`.
-- Colours come from the theme, never from the picture or made-up hex/alpha values: `text`, `secondary`, `muted`, `accent`, `accentText`, `background`, `groupedBackground`, `surface`, `card`, `separator`, `red`, `green`, … (`packages/Loom/Sources/LoomUI/Theme.swift`). A tint of a token (`.background("accent", opacity: 0.12)`) is fine; a raw `#rrggbb` is only for designs that have no theme equivalent (gift backdrops, brand art).
+- Colours come from the theme, never from the picture or made-up hex/alpha values: `text`, `secondary`, `muted`, `accent`, `accentText`, `background`, `groupedBackground`, `surface`, `card`, `separator`, `red`, `green`, … (`packages/Loom/Sources/LoomCore/ThemeDefaults.swift`). A tint of a token (`.background("accent", opacity: 0.12)`) is fine; a raw `#rrggbb` is only for designs that have no theme equivalent (gift backdrops, brand art).
 - Every context menu item has an animated (Lottie) icon on the left: `"icon": "menu_<name>"` (`menu_delete`, `menu_edit`, `menu_copy`, `menu_share`, …; see `ui.menu` calls in `packages/*/Sources` for the names). Destructive items add `"destructive": true`.
 - Drop iOS-only chrome: the status bar, the sheet grabber, the home indicator. Sheets become a centred modal with the close button on the left and the wide button from `meta button`.
 - Keep the app's sizes: 13 pt body text, 18–20 pt titles, the modal's own button, not the larger iOS metrics.
