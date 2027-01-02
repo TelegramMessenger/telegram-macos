@@ -228,6 +228,37 @@ fn deleted_current_track_recovers_neighbor_circle_or_completes() {
 }
 
 #[test]
+fn deleting_the_playing_song_respects_shuffle_history() {
+    for circle in [false, true] {
+        let mut queue = make_queue(3, Kind::Music, 0);
+        let sub = queue.subscription();
+        if circle {
+            queue.reduce(Event::CycleRepeat { one_first: false }, None, 0);
+        }
+        let first = queue.reduce(Event::Select(0), None, 0);
+        authorize_latest(&mut queue, &first.effects, true);
+        let end = queue.reduce(Event::Ended, queue.session(), 0);
+        assert!(end.effects.contains(&Effect::Advance(1)));
+        let second = queue.reduce(Event::Select(1), None, 0);
+        authorize_latest(&mut queue, &second.effects, true);
+        let update = |tracks| Event::Playlist { tracks, preferred: Some(0), updated: false, selecting: false };
+        let remaining = vec![tracks(3)[0], tracks(3)[2]];
+        let next = queue.reduce(update(remaining.clone()), sub, 0);
+        assert_eq!(queue.current(), Some(1));
+        authorize_latest(&mut queue, &next.effects, true);
+        assert!(queue.reduce(update(remaining), sub, 0).effects.is_empty());
+        let last = queue.reduce(update(tracks(1)), sub, 0);
+        if circle {
+            assert_eq!(queue.current(), Some(0));
+            assert!(last.effects.contains(&Effect::Bind));
+        } else {
+            assert_eq!(queue.current(), None);
+            assert!(last.effects.contains(&Effect::Notify(Notice::Completed)));
+        }
+    }
+}
+
+#[test]
 fn pending_row_selection_holds_track_end_until_resolved() {
     let mut queue = Playback::new(Kind::Music, 1.0, 1.0);
     let _ = queue.reduce(Event::Start, None, 0);

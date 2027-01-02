@@ -434,7 +434,15 @@ impl Playback {
                 }
             }
         }
-        let others: Vec<usize> = (0..self.tracks.len()).filter(|&i| i != current).collect();
+        let index = self.shuffled_index(choice, true)?;
+        if forward {
+            self.played.push(self.tracks[current].id);
+        }
+        Some(index)
+    }
+
+    fn shuffled_index(&mut self, choice: usize, wrap: bool) -> Option<usize> {
+        let others: Vec<usize> = (0..self.tracks.len()).filter(|&i| Some(i) != self.current).collect();
         let history: HashSet<u64> = self.played.iter().copied().collect();
         let mut candidates: Vec<usize> = others
             .iter()
@@ -442,11 +450,11 @@ impl Playback {
             .filter(|&i| !history.contains(&self.tracks[i].id))
             .collect();
         if candidates.is_empty() {
+            if !wrap || others.is_empty() {
+                return None;
+            }
             self.played.clear();
             candidates = others;
-        }
-        if forward {
-            self.played.push(self.tracks[current].id);
         }
         Some(candidates[choice % candidates.len()])
     }
@@ -514,7 +522,10 @@ impl Playback {
             return self.complete_session(request);
         }
         if self.order == OrderState::Random {
-            return self.select(choice % self.tracks.len(), request);
+            return match self.shuffled_index(choice, self.repeat == RepeatState::Circle) {
+                Some(index) => self.select(index, request),
+                None => self.complete_session(request),
+            };
         }
         let ids: HashSet<u64> = self.tracks.iter().map(|t| t.id).collect();
         let normal = self.order == OrderState::Normal;
