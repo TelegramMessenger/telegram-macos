@@ -90,7 +90,7 @@ impl<'a> Rules<'a> {
         let hidden = poll.hides_results_until_close && !poll.is_closed;
         let show_results = !hidden && (is_voted || poll.is_closed) && poll.total_voters.is_some();
         let show_empty = !hidden && (poll.is_closed || is_voted && poll.total_voters.unwrap_or(0) != 0);
-        let need_voters = show_results || hidden && is_voted;
+        let need_voters = show_results || is_voted && (hidden || poll.voters.iter().all(|voter| voter.count.is_none()));
         let voter_index = (need_voters && poll.voters.len() > LINEAR_LIMIT).then(|| {
             let mut index = HashMap::with_capacity(poll.voters.len());
             for (place, voter) in poll.voters.iter().enumerate() {
