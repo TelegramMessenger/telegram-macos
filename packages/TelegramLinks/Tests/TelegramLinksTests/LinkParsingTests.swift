@@ -237,124 +237,31 @@ final class LinkParsingTests: XCTestCase {
         XCTAssertTrue(isChannel)
     }
 
-    func testSettingsDestinationsAndUnknownSections() {
+    func testSettingsCrossToSwift() {
         let cases: [(String, InAppSettingsSection)] = [
             ("tg://settings", .general),
-            ("tg://settings/themes", .page("settings.appearance")),
+            ("tg://settings/appearance/text-size", .page("settings.appearance", focus: "theme_text_size")),
+            ("tg://settings/notifications/stories/show-sender", .category("stories", focus: "previews", stories: true)),
+            ("tg://settings/privacy/phone", .selectivePrivacy("phoneNumber")),
+            ("tg://settings/business/do-not-hide-ads", .business(focus: "toggle_ads")),
+            ("tg://settings/edit/username", .editProfile(focus: "username")),
             ("tg://settings/devices", .devices(nil)),
             ("tg://settings/devices/terminate-sessions", .devices(.terminate_sessions)),
-            ("tg://settings/devices/auto-terminate", .page("settings.sessions", focus: "ttl")),
-            ("tg://settings/folders", .shortcut(.folders)),
-            ("tg://settings/folders/new", .shortcut(.newFolder)),
-            ("tg://settings/folders/edit", .shortcut(.folders)),
             ("tg://settings/privacy", .privacy(nil)),
-            ("tg://settings/privacy/phone", .selectivePrivacy("phoneNumber")),
-            ("tg://settings/privacy/calls", .selectivePrivacy("voiceCalls")),
-            ("tg://settings/privacy/p2p", .selectivePrivacy("voiceCalls")),
-            ("tg://settings/privacy/forwards", .selectivePrivacy("forwards")),
-            ("tg://settings/privacy/profile-photos", .selectivePrivacy("profilePhoto")),
-            ("tg://settings/privacy/bio", .selectivePrivacy("bio")),
-            ("tg://settings/privacy/birthday", .selectivePrivacy("birthday")),
-            ("tg://settings/privacy/gifts", .selectivePrivacy("gifts")),
-            ("tg://settings/privacy/blocked", .page("settings.blocked")),
             ("tg://settings/privacy/passcode", .privacy(.passcode)),
             ("tg://settings/privacy/two-step", .privacy(.two_step)),
             ("tg://settings/privacy/email", .privacy(.email)),
-            ("tg://settings/privacy/auto-delete", .shortcut(.autoDelete)),
-            ("tg://settings/privacy/auto-delete/delete-all", .shortcut(.autoDelete)),
-            ("tg://settings/privacy/data-settings", .page("sessions.websites")),
-            ("tg://settings/privacy/saved-music", .selectivePrivacy("savedMusic")),
-            ("tg://settings/privacy/unknown", .privacy(nil)),
-            ("tg://settings/phone_privacy", .selectivePrivacy("phoneNumber")),
-            ("tg://settings/enable_log", .enable_log),
             ("tg://settings/password", .password),
-            ("tg://settings/send-gift", .sendGift(stars: false)),
-            ("tg://settings/send-gift/self", .shortcut(.giftToSelf)),
-            ("tg://settings/ask-question", .shortcut(.askQuestion)),
-            ("tg://settings/faq", .shortcut(.faq)),
-            ("tg://settings/privacy-policy", .shortcut(.privacyPolicy)),
-            ("tg://settings/search", .shortcut(.search)),
-            ("tg://settings/business", .business(focus: "")),
-            ("tg://settings/business/do-not-hide-ads", .business(focus: "toggle_ads")),
-            ("tg://settings/stars", .stars(ton: false, topUp: false)),
-            ("tg://settings/stars/top-up", .stars(ton: false, topUp: true)),
-            ("tg://settings/stars/stats", .shortcut(.starStats)),
-            ("tg://settings/stars/gift", .sendGift(stars: true)),
-            ("tg://settings/stars/earn", .shortcut(.earnStars)),
-            ("tg://settings/premium", .premium),
-            ("tg://settings/language", .page("settings.language")),
-            ("tg://settings/translation", .page("settings.language", focus: "")),
-            ("tg://settings/translation/do-not-translate", .page("settings.language", focus: "doNotTranslate")),
-            ("tg://settings/ton", .stars(ton: true, topUp: false)),
-            ("tg://settings/appearance", .page("settings.appearance")),
-            ("tg://settings/appearance/text-size", .page("settings.appearance", focus: "theme_text_size")),
-            ("tg://settings/appearance/wallpapers", .shortcut(.wallpapers)),
-            ("tg://settings/appearance/themes", .page("settings.appearance", focus: "theme_list")),
-            ("tg://settings/appearance/color-theme", .page("settings.appearance", focus: "theme_accent_list")),
-            ("tg://settings/appearance/stickers-and-emoji", .page("stickers.installed")),
-            ("tg://settings/appearance/stickers-and-emoji/emoji", .page("stickers.installed")),
-            ("tg://settings/data", .page("settings.data_storage")),
-            ("tg://settings/data/storage", .page("storage.usage")),
-            ("tg://settings/data/network", .page("settings.network_usage")),
-            ("tg://settings/data/auto-download", .page("settings.data_storage", focus: "reset")),
-            ("tg://settings/data/proxy", .shortcut(.proxy)),
-            ("tg://settings/data/proxy/add", .shortcut(.addProxy)),
-            ("tg://settings/notifications", .page("settings.notifications", focus: "")),
-            ("tg://settings/notifications/include-channels", .page("settings.notifications", focus: "includeChannels")),
-            ("tg://settings/notifications/include-muted-chats", .page("settings.notifications", focus: "includeMutedChats")),
-            ("tg://settings/notifications/count-unread-messages", .page("settings.notifications", focus: "unreadCountCategory")),
-            ("tg://settings/notifications/sound", .page("settings.notifications", focus: "tone")),
-            ("tg://settings/notifications/message-effect", .page("settings.notifications", focus: "messageEffect")),
-            ("tg://settings/notifications/badge", .page("settings.notifications", focus: "badgeEnabled")),
-            ("tg://settings/notifications/show", .page("settings.notifications", focus: "messagePreviews")),
-            ("tg://settings/notifications/accounts", .page("settings.notifications", focus: "allAccounts")),
-            ("tg://settings/notifications/new-contacts", .page("settings.notifications", focus: "joinedNotifications")),
-            ("tg://settings/notifications/reset", .page("settings.notifications", focus: "reset")),
-            ("tg://settings/notifications/groups/sound", .category("groupChats", focus: "sound", stories: false)),
-            ("tg://settings/notifications/private-chats/add-exception", .category("privateChats", focus: "addException", stories: false)),
-            ("tg://settings/notifications/channels/preview", .category("channels", focus: "previews", stories: false)),
-            ("tg://settings/notifications/stories/show-sender", .category("stories", focus: "previews", stories: true)),
-            ("tg://settings/notifications/reactions", .page("settings.reactionnotifications", focus: "")),
-            ("tg://settings/notifications/reactions/messages", .page("settings.reactionnotifications", focus: "messages")),
-            ("tg://settings/calls", .shortcut(.calls)),
-            ("tg://settings/calls/start-call", .shortcut(.startCall)),
-            ("tg://settings/edit-profile", .editProfile(focus: "")),
-            ("tg://settings/edit/username", .editProfile(focus: "username")),
             ("tg://settings/change-number", .change_number),
-            ("tg://settings/my-stories", .shortcut(.myStories)),
-            ("tg://settings/chat", .shortcut(.chat)),
-            ("tg://settings/privacy/phone-number", .selectivePrivacy("phoneNumber")),
-            ("tg://settings/privacy/active-websites", .page("sessions.websites")),
-            ("tg://settings/privacy/last-seen", .selectivePrivacy("presence")),
-            ("tg://settings/privacy/last-seen/never", .selectivePrivacy("presence")),
-            ("tg://settings/privacy/voice/always", .selectivePrivacy("voiceMessages")),
-            ("tg://settings/privacy/invites", .selectivePrivacy("groupInvitations")),
-            ("tg://settings/privacy/2sv/change-email", .privacy(.two_step)),
-            ("tg://settings/privacy/login-email", .privacy(.email)),
-            ("tg://settings/login_email", .privacy(.email)),
-            ("tg://settings/profile-color/name/use-gift", .editProfile(focus: "")),
-            ("tg://settings/profile-photo/use-emoji", .editProfile(focus: "")),
-            ("tg://settings/emoji-status", .general),
-            ("tg://settings/unknown", .general),
-            ("tg://settings/unknown/page", .general),
-            ("tg://settings/", .general),
-            ("tg://settings?source=site", .general),
-            ("tg://settings/devices?source=site", .devices(nil)),
-            ("tg://settings/auto_delete", .shortcut(.autoDelete)),
-            ("tg://settings/folders/create", .shortcut(.newFolder)),
-            ("tg://settings/language/do-not-translate", .page("settings.language", focus: "doNotTranslate")),
-            ("tg://settings/data/usage", .page("settings.network_usage")),
-            ("tg://settings/data/proxy/add-proxy", .shortcut(.addProxy)),
-            ("tg://settings/edit_profile", .editProfile(focus: "")),
-            ("tg://settings/edit/change-number", .change_number),
-            ("tg://settings/change_number", .change_number),
-            ("tg://settings/my-profile", .shortcut(.myProfile)),
-            ("tg://settings/qr-code", .shortcut(.qrCode)),
-            ("tg://settings/power-saving", .page("settings.litemode"))
+            ("tg://settings/enable_log", .enable_log),
+            ("tg://settings/premium", .premium),
+            ("tg://settings/stars/top-up", .stars(ton: false, topUp: true)),
+            ("tg://settings/send-gift/self", .shortcut(.giftToSelf)),
+            ("tg://settings/stars/gift", .sendGift(stars: true)),
         ]
         for (url, expected) in cases {
             guard case let .settings(_, section) = parse(url) else { return XCTFail("Expected settings: \(url)") }
-            XCTAssertEqual(section, expected)
+            XCTAssertEqual(section, expected, url)
         }
         guard case .nothing = parse("tg://settingsunknown") else { return XCTFail("Expected nothing") }
     }
@@ -404,7 +311,7 @@ final class LinkParsingTests: XCTestCase {
         guard case .socks = parse("tg://webproxy?server=example.com&secret=\(secret)") else {
             return XCTFail("Expected web proxy")
         }
-        for url in ["tg://socks?server=localhost&port=bad", "tg://proxy?server=localhost&port=443&secret=invalid"] {
+        for url in ["tg://socks?server=localhost&port=bad", "tg://proxy?server=localhost&port=443&secret=invalid", "tg://proxy?bad=1", "tg://socks?bad=1"] {
             guard case .nothing = parse(url) else { return XCTFail("Malformed proxy must not be accepted") }
         }
         assertNothing("tg://socks?server=localhost&port=1080", options: InAppLinkParsingOptions(hasContext: true))
@@ -511,6 +418,11 @@ final class LinkParsingTests: XCTestCase {
             XCTAssertEqual(value, expected, input)
         }
         if case .tonsite = parse("TG://TON") { return XCTFail("tg://TON is not a TON Site") }
+        for suffix in ["/", "?arg", "#part"] {
+            guard case let .tonsite(site) = parse("tg://ton\(suffix)") else { return XCTFail("Expected TON Site for tg://ton\(suffix)") }
+            XCTAssertEqual(site, "tonsite://ton\(suffix)")
+            assertNothing("tg://ton\(suffix)", options: InAppLinkParsingOptions(confirm: true))
+        }
         var options = enabled
         options.urlAuthDomains = ["t.me"]
         guard case .urlAuth = parse("https://t.me/alice", options: options) else { return XCTFail("Authentication precedes peer parsing") }

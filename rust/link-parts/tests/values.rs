@@ -299,9 +299,194 @@ fn settings_paths_only_select_known_destinations() {
         ("settings.sessions", General),
         ("terminateSessions", General),
         ("page/settings.sessions", General),
+        ("", General),
+        ("/", General),
+        ("themes", Page("settings.appearance", None)),
+        ("devices", Devices),
+        ("devices/auto-terminate", Page("settings.sessions", Some("ttl"))),
+        ("folders", Folders),
+        ("folders/new", NewFolder),
+        ("folders/edit", Folders),
+        ("folders/create", NewFolder),
+        ("privacy", Privacy),
+        ("privacy/phone", SelectivePrivacy("phoneNumber")),
+        ("privacy/phone-number", SelectivePrivacy("phoneNumber")),
+        ("privacy/forwards", SelectivePrivacy("forwards")),
+        ("privacy/profile-photos", SelectivePrivacy("profilePhoto")),
+        ("privacy/bio", SelectivePrivacy("bio")),
+        ("privacy/birthday", SelectivePrivacy("birthday")),
+        ("privacy/gifts", SelectivePrivacy("gifts")),
+        ("privacy/blocked", Page("settings.blocked", None)),
+        ("privacy/auto-delete", AutoDelete),
+        ("privacy/data-settings", Page("sessions.websites", None)),
+        ("privacy/active-websites", Page("sessions.websites", None)),
+        ("privacy/saved-music", SelectivePrivacy("savedMusic")),
+        ("privacy/last-seen", SelectivePrivacy("presence")),
+        ("privacy/last-seen/never", SelectivePrivacy("presence")),
+        ("privacy/voice/always", SelectivePrivacy("voiceMessages")),
+        ("privacy/invites", SelectivePrivacy("groupInvitations")),
+        ("privacy/2sv/change-email", TwoStep),
+        ("privacy/unknown", Privacy),
+        ("phone_privacy", SelectivePrivacy("phoneNumber")),
+        ("auto_delete", AutoDelete),
+        ("send-gift", SendGift { stars: false }),
+        ("send-gift/self", GiftToSelf),
+        ("ask-question", AskQuestion),
+        ("faq", Faq),
+        ("privacy-policy", PrivacyPolicy),
+        ("search", Search),
+        ("business", Business("")),
+        ("business/do-not-hide-ads", Business("toggle_ads")),
+        ("stars", Stars { ton: false, top_up: false }),
+        ("stars/top-up", Stars { ton: false, top_up: true }),
+        ("stars/stats", StarStats),
+        ("stars/gift", SendGift { stars: true }),
+        ("stars/earn", EarnStars),
+        ("premium", Premium),
+        ("language", Page("settings.language", None)),
+        ("language/do-not-translate", Page("settings.language", Some("doNotTranslate"))),
+        ("translation", Page("settings.language", Some(""))),
+        ("translation/do-not-translate", Page("settings.language", Some("doNotTranslate"))),
+        ("ton", Stars { ton: true, top_up: false }),
+        ("appearance", Page("settings.appearance", None)),
+        ("appearance/text-size", Page("settings.appearance", Some("theme_text_size"))),
+        ("appearance/wallpapers", Wallpapers),
+        ("appearance/themes", Page("settings.appearance", Some("theme_list"))),
+        ("appearance/color-theme", Page("settings.appearance", Some("theme_accent_list"))),
+        ("appearance/stickers-and-emoji", Page("stickers.installed", None)),
+        ("appearance/stickers-and-emoji/emoji", Page("stickers.installed", None)),
+        ("data", Page("settings.data_storage", None)),
+        ("data/storage", Page("storage.usage", None)),
+        ("data/network", Page("settings.network_usage", None)),
+        ("data/usage", Page("settings.network_usage", None)),
+        ("data/auto-download", Page("settings.data_storage", Some("reset"))),
+        ("data/proxy", Proxy),
+        ("data/proxy/add", AddProxy),
+        ("data/proxy/add-proxy", AddProxy),
+        ("notifications", Page("settings.notifications", Some(""))),
+        ("notifications/include-channels", Page("settings.notifications", Some("includeChannels"))),
+        ("notifications/include-muted-chats", Page("settings.notifications", Some("includeMutedChats"))),
+        ("notifications/count-unread-messages", Page("settings.notifications", Some("unreadCountCategory"))),
+        ("notifications/sound", Page("settings.notifications", Some("tone"))),
+        ("notifications/message-effect", Page("settings.notifications", Some("messageEffect"))),
+        ("notifications/badge", Page("settings.notifications", Some("badgeEnabled"))),
+        ("notifications/show", Page("settings.notifications", Some("messagePreviews"))),
+        ("notifications/accounts", Page("settings.notifications", Some("allAccounts"))),
+        ("notifications/new-contacts", Page("settings.notifications", Some("joinedNotifications"))),
+        ("notifications/reset", Page("settings.notifications", Some("reset"))),
+        ("notifications/groups/sound", Category { name: "groupChats", focus: "sound", stories: false }),
+        (
+            "notifications/private-chats/add-exception",
+            Category { name: "privateChats", focus: "addException", stories: false },
+        ),
+        ("notifications/channels/preview", Category { name: "channels", focus: "previews", stories: false }),
+        ("notifications/stories/show-sender", Category { name: "stories", focus: "previews", stories: true }),
+        ("notifications/reactions", Page("settings.reactionnotifications", Some(""))),
+        ("notifications/reactions/messages", Page("settings.reactionnotifications", Some("messages"))),
+        ("calls", Calls),
+        ("calls/start-call", StartCall),
+        ("edit-profile", EditProfile("")),
+        ("edit_profile", EditProfile("")),
+        ("edit/username", EditProfile("username")),
+        ("edit/change-number", ChangeNumber),
+        ("change-number", ChangeNumber),
+        ("my-stories", MyStories),
+        ("my-profile", MyProfile),
+        ("qr-code", QrCode),
+        ("power-saving", Page("settings.litemode", None)),
+        ("chat", Chat),
+        ("profile-color/name/use-gift", EditProfile("")),
+        ("profile-photo/use-emoji", EditProfile("")),
+        ("emoji-status", General),
+        ("unknown", General),
+        ("unknown/page", General),
+        ("devices?source=site", Devices),
     ] {
         let address = format!("settings/{path}");
         assert_eq!(tg(&address), Some(Link::Settings(destination)), "{path}");
         assert_eq!(scheme_link(&format!("tg://{address}"), NONE), Some(Link::Nothing), "{path}");
+    }
+    assert_eq!(tg("settings?source=site"), Some(Link::Settings(General)));
+    assert_eq!(scheme_link("tg://settings?source=site", NONE), Some(Link::Nothing));
+    assert_eq!(tg("settingsunknown"), nothing());
+}
+
+#[test]
+fn slug_aliases_and_fallbacks() {
+    let routes = [
+        ("addtheme", "addtheme", true, Named::Theme),
+        ("invoice", "invoice", true, Named::Invoice),
+        ("addlist", "addlist", true, Named::Folder),
+        ("giftcode", "giftcode", false, Named::Gift),
+        ("message", "m", false, Named::BusinessLink),
+        ("nft", "nft", false, Named::Nft),
+        ("call", "call", false, Named::JoinCall),
+        ("stargift_auction", "auction", false, Named::Auction),
+        ("addstyle", "addstyle", false, Named::AddStyle),
+    ];
+    for (command, path, external, route) in routes {
+        for suffix in ["", "Extra", "/path", "#part"] {
+            let address = format!("{command}{suffix}?slug=AbC");
+            assert_eq!(tg(&address), Some(Link::Named(route, "AbC".into())), "{address}");
+            assert_eq!(scheme_link(&format!("tg://{address}"), NONE), nothing(), "{address}");
+            assert_eq!(tg(&format!("{command}{suffix}")), nothing(), "{command}{suffix}");
+        }
+        for domain in ["t.me", "telegram.me", "telegram.dog"] {
+            for (slug, query) in [("", ""), ("AbC", ""), ("a%2Fb", "?x=1"), ("AbC", "?from=a/b?c#d"), ("AbC", "#top")] {
+                let tail = format!("{path}/{slug}{query}");
+                let url = format!("https://{domain}/{tail}");
+                let start = url.len() - tail.len();
+                assert_eq!(web_link(&url, start, ALL), Some(Link::Named(route, slug.into())), "{url}");
+                let fallback = external.then_some(Link::External { confirms: false });
+                assert_eq!(web_link(&url, start, NONE), fallback, "{url}");
+            }
+            let tail = format!("{path}/abc/42");
+            let extra = format!("https://{domain}/{tail}");
+            let expected = if external {
+                Link::External { confirms: false }
+            } else {
+                Link::Resolved { name: path.into(), post: Some(42), opens_profile: false, action: None }
+            };
+            assert_eq!(web_link(&extra, extra.len() - tail.len(), ALL), Some(expected), "{extra}");
+        }
+    }
+}
+
+#[test]
+fn scheme_boundaries() {
+    for command in
+        ["companion", "agent", "dictator", "user", "openmessage", "socks", "proxy", "webproxy", "confirmphone"]
+    {
+        for suffix in ["name", "_", "42"] {
+            let path = format!("{command}{suffix}");
+            let address = format!("{path}?id=1");
+            assert_eq!(tg(&address), Some(Link::Named(Named::UnsupportedScheme, path)), "{address}");
+            assert_eq!(scheme_link(&format!("tg://{address}"), NONE), None, "{address}");
+        }
+    }
+    for suffix in ["", "/", "?arg", "#part", "extra"] {
+        let sep = if suffix == "?arg" { "&" } else { "?" };
+        let login = format!("login{suffix}{sep}code=0012");
+        assert_eq!(
+            scheme_link(&format!("tg://{login}"), NONE),
+            Some(Link::Named(Named::LoginCode, "0012".into())),
+            "{login}"
+        );
+        for command in ["stars", "ton", "grams"] {
+            let address = format!("{command}{suffix}");
+            assert_eq!(tg(&address), Some(Link::Stars { is_ton: command != "stars" }), "{address}");
+            assert_eq!(scheme_link(&format!("tg://{address}"), NONE), nothing(), "{address}");
+        }
+    }
+    assert_eq!(tg("stars_topup"), nothing());
+    assert_eq!(tg("stars_topup?balance=5&purpose=x"), Some(Link::TopUp { amount: 5, purpose: "x".into() }));
+    for (command, has_secret) in [("proxy", true), ("socks", false)] {
+        let address = format!("tg://{command}?bad=1");
+        assert_eq!(tg(&format!("{command}?bad=1")), Some(Link::Proxy { address, has_secret }), "{command}");
+    }
+    for command in
+        ["webproxy", "confirmphone", "passport", "sendgramsExtra", "newbot", "oauth", "resolve", "privatepost"]
+    {
+        assert_eq!(tg(&format!("{command}?bad=1")), nothing(), "{command}");
     }
 }
