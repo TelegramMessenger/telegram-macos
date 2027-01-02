@@ -333,7 +333,11 @@ fn unfilter<const SIZE: usize>(filter: u8, row: &mut [u8], source: &[u8], up: &[
             }
         }
         3 => walk::<SIZE>(row, source, up, |left, top, _| ((u16::from(left) + u16::from(top)) / 2) as u8),
-        4 => walk::<SIZE>(row, source, up, paeth),
+        4 => if SIZE == 4 {
+            walk::<SIZE>(row, source, up, paeth_wide)
+        } else {
+            walk::<SIZE>(row, source, up, paeth)
+        },
         _ => row.copy_from_slice(source),
     }
 }
@@ -371,17 +375,40 @@ fn unfilter_from(filter: u8, row: &mut [u8], source: &[u8], up: &[u8], size: usi
     }
 }
 
+#[inline(always)]
 fn paeth(left: u8, up: u8, corner: u8) -> u8 {
-    let sum = i16::from(left) + i16::from(up) - i16::from(corner);
-    let distances = [left, up, corner].map(|n| (sum - i16::from(n)).abs());
-    let [a, b, c] = distances;
-    if a <= b && a <= c {
-        left
-    } else if b <= c {
-        up
-    } else {
-        corner
-    }
+    let a = i16::from(left);
+    let b = i16::from(up);
+    let c = i16::from(corner);
+    let da = b - c;
+    let db = a - c;
+    let dc = da + db;
+    let ma = da >> 15;
+    let mb = db >> 15;
+    let mc = dc >> 15;
+    let pa = (da ^ ma) - ma;
+    let pb = (db ^ mb) - mb;
+    let pc = (dc ^ mc) - mc;
+    let (d, p) = if pa <= pb { (pa, left) } else { (pb, up) };
+    if d <= pc { p } else { corner }
+}
+
+#[inline(always)]
+fn paeth_wide(left: u8, up: u8, corner: u8) -> u8 {
+    let a = i32::from(left);
+    let b = i32::from(up);
+    let c = i32::from(corner);
+    let da = b - c;
+    let db = a - c;
+    let dc = da + db;
+    let ma = da >> 31;
+    let mb = db >> 31;
+    let mc = dc >> 31;
+    let pa = (da ^ ma) - ma;
+    let pb = (db ^ mb) - mb;
+    let pc = (dc ^ mc) - mc;
+    let (d, p) = if pa <= pb { (pa, a) } else { (pb, b) };
+    (if d <= pc { p } else { c }) as u8
 }
 
 fn tiff(row: &mut [u8], colors: usize, bits: usize) {
@@ -442,6 +469,36 @@ fn sums<const COLORS: usize>(row: &mut [u8]) {
 mod tests {
     use super::{ascii_hex, ascii85, tiff, unfilter, unfilter_from};
     use crate::hex;
+
+    #[test]
+    fn paeth_variants_match_reference_formula() {
+        let reference = |left: u8, up: u8, corner: u8| {
+            let sum = i16::from(left) + i16::from(up) - i16::from(corner);
+            let distances = [left, up, corner].map(|n| (sum - i16::from(n)).abs());
+            let [a, b, c] = distances;
+            if a <= b && a <= c {
+                left
+            } else if b <= c {
+                up
+            } else {
+                corner
+            }
+        };
+        for left in (0..=255u8).step_by(5) {
+            for up in (0..=255u8).step_by(5) {
+                for corner in (0..=255u8).step_by(5) {
+                    let expected = reference(left, up, corner);
+                    assert_eq!(super::paeth(left, up, corner), expected);
+                    assert_eq!(super::paeth_wide(left, up, corner), expected);
+                }
+            }
+        }
+        for &(left, up, corner) in &[(0, 0, 0), (255, 255, 255), (0, 255, 128), (128, 128, 0), (128, 0, 128), (0, 128, 128), (10, 20, 15), (20, 10, 15), (255, 0, 255), (0, 255, 255)] {
+            let expected = reference(left, up, corner);
+            assert_eq!(super::paeth(left, up, corner), expected);
+            assert_eq!(super::paeth_wide(left, up, corner), expected);
+        }
+    }
 
     #[test]
     fn rows_of_whole_pixels_give_the_bytes_of_the_walk_byte_by_byte() {
