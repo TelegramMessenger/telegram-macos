@@ -110,6 +110,8 @@ struct Decoding<'a> {
 struct Visited {
     ordinary: Vec<u64>,
     other: HashSet<Reference>,
+    open: Vec<Reference>,
+    counted: usize,
 }
 
 impl Visited {
@@ -301,7 +303,9 @@ impl<'a> File<'a> {
         self.pages.clear();
         self.nodes = 0;
         self.page_items = 0;
-        self.collect(root.get("Pages"), [None; 4], 0, &mut Visited::default());
+        let counted = self.dictionary(root.get("Pages")).and_then(|tree| self.integer(tree.get("Count")));
+        let counted = counted.and_then(|count| usize::try_from(count).ok()).unwrap_or_default();
+        self.collect(root.get("Pages"), [None; 4], 0, &mut Visited { counted, ..Visited::default() });
         if self.pages.is_empty() && self.repaired {
             for n in self.entries.numbers() {
                 if self.budget.left() == 0 || self.pages.len() >= MOST_PAGES {
@@ -337,8 +341,10 @@ impl<'a> File<'a> {
         if depth >= 64 || self.pages.len() >= MOST_PAGES || self.nodes > MOST_PAGES * 2 || !self.budget.spend(64) {
             return;
         }
-        if let Some(reference) = node.and_then(Object::reference)
+        let reference = node.and_then(Object::reference);
+        if let Some(reference) = reference
             && !seen.insert(reference)
+            && (self.pages.len() >= seen.counted || seen.open.contains(&reference))
         {
             return;
         }
@@ -347,11 +353,15 @@ impl<'a> File<'a> {
         if let Some(children) = self.array(dict.get("Kids"))
             && self.resolve(dict.get("Type")).name() != Some("Page")
         {
+            seen.open.extend(reference);
             for child in children.iter() {
                 if self.nodes > MOST_PAGES * 2 {
                     break;
                 }
                 self.collect(Some(child), attributes, depth + 1, seen)
+            }
+            if reference.is_some() {
+                seen.open.pop();
             }
         } else {
             self.add_page(&dict, attributes)

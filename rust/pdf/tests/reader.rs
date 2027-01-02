@@ -61,6 +61,18 @@ fn reference_and_stream_cycles_terminate() {
 }
 
 #[test]
+fn a_page_listed_twice_is_shown_twice_when_the_tree_counts_it() {
+    let mut data = ROOT.to_vec();
+    data.extend_from_slice(b"2 0 obj<</Type/Pages/Count 5/Kids[3 0 R 3 0 R 2 0 R 4 0 R]>>endobj\n");
+    data.extend_from_slice(b"3 0 obj<</Type/Page/MediaBox[0 0 10 20]>>endobj\n");
+    data.extend_from_slice(b"4 0 obj<</Type/Pages/Kids[5 0 R 4 0 R 3 0 R 5 0 R]>>endobj\n");
+    data.extend_from_slice(b"5 0 obj<</Type/Page/MediaBox[0 0 30 40]>>endobj\n");
+    let file = File::open(&data).expect("repeated pages");
+    let sizes: Vec<_> = (0..file.pages.len()).filter_map(|index| file.size(index)).collect();
+    assert_eq!(sizes, [(10., 20.), (10., 20.), (30., 40.), (10., 20.), (30., 40.)]);
+}
+
+#[test]
 fn sizes_arithmetic_and_memory_guards() {
     assert_eq!(MAX_INPUT, 64 << 20);
     assert_eq!(MAX_PIXELS, 1 << 24);
