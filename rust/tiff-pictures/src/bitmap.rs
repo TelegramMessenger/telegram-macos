@@ -42,6 +42,7 @@ impl Channel {
         Some(Self { shift, most, levels })
     }
 
+    #[inline(always)]
     fn byte(&self, pixel: u32) -> u8 {
         let value = pixel >> self.shift & self.most;
         self.levels.get(value as usize).copied().unwrap_or_else(|| level(value, self.most))
@@ -414,6 +415,7 @@ fn fields(masks: [usize; 4], bits: usize) -> Option<Option<Format>> {
 }
 
 impl Fields {
+    #[inline(always)]
     fn color(&self, pixel: u32) -> [u8; 4] {
         [
             self.blue.byte(pixel),
