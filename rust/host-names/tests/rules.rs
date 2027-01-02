@@ -50,3 +50,23 @@ fn a_name_and_its_labels_have_a_length() {
     assert!(to_ascii(&"é".repeat(2049)).is_none() && to_ascii(&"é.".repeat(1 << 20)).is_none());
     assert!(to_ascii(&"a.".repeat(1 << 20)).is_none() && to_ascii(&"\u{AD}".repeat(1 << 20)).is_none());
 }
+
+#[test]
+fn a_wide_delimiter_does_not_become_a_real_one() {
+    // A URL typed on a Japanese keyboard keeps its full-width signs: they must not become the delimiters of a host.
+    for name in [
+        "ｅｘａｍｐｌｅ．ｃｏｍ／ｐａｔｈ",
+        "ｅｘａｍｐｌｅ．ｃｏｍ：８０８０",
+        "ａ＠ｅｖｉｌ．ｃｏｍ",
+        "ｅｘａｍｐｌｅ．ｃｏｍ？ｑ",
+        "ｅｘａｍｐｌｅ．ｃｏｍ＃ｆ",
+        "ｅｘａｍｐｌｅ．ｃｏｍ＼ａ",
+        "\u{2100}.com",
+        "か\u{309B}.jp",
+        "a\u{FE70}.com",
+    ] {
+        assert_eq!(to_ascii(name), None, "{name:?}");
+    }
+    assert_eq!(to_ascii("ｅｘａｍｐｌｅ．ｃｏｍ").as_deref(), Some("example.com"));
+    assert_eq!(to_ascii("ｅｘａｍｐｌｅ＿ｎｅｔ。ｃｏｍ").as_deref(), Some("example_net.com"));
+}
