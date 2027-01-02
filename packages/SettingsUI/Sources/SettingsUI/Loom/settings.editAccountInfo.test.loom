@@ -490,3 +490,25 @@ test "a birthday with no answer gives the row back after 30 seconds" {
     expect(savingBirthday == "")
     expectCall("ui.alert", args: ["Please check your internet connection and try again."], count: 1)
 }
+
+test "spaces after a bio of the full length do not count against the limit" {
+    set(layout: 0)
+    set(about: "12345678901234567890123456789012  ")
+    handle("input", args: ["about", "12345678901234567890123456789012  "])
+    expect(!bioTooLong())
+    handle("done")
+    expectCall("ui.shake", args: ["about"], count: 0)
+    expectCall("account.profileLimit", count: 0)
+    expectCall("account.updateProfile", args: [nil, nil, "12345678901234567890123456789012"], count: 1)
+}
+
+test "a bio that is over the limit without its spaces is still refused" {
+    set(layout: 0)
+    set(about: " 123456789012345678901234567890123 ")
+    handle("input", args: ["about", " 123456789012345678901234567890123 "])
+    expect(bioTooLong())
+    handle("done")
+    expectCall("ui.shake", args: ["about"])
+    expectCall("account.profileLimit", args: ["about", 33])
+    expectCall("account.updateProfile", count: 0)
+}
