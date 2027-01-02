@@ -34,6 +34,10 @@ scenario "blockSlow" {
     library("blockedPeers.block", ["value": nil, "delayMs": 45000])
 }
 
+scenario "slowAsk" {
+    library("ui.ask", ["value": ["ok": true], "delayMs": 100])
+}
+
 scenario "blockDeclined" {
     library("ui.ask", ["value": ["ok": false]])
 }

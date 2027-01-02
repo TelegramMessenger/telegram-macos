@@ -255,6 +255,19 @@ test "a replacement saved proxy needs its own confirmation" {
     expectCall("proxy.remove", args: ["p5"], count: 1)
 }
 
+test "a second Delete of the same proxy during the question does not ask or remove again" {
+    scenario("slowConfirmed")
+    set(measureButtons: false)
+    handle("askRemove", args: ["p1"])
+    handle("askRemove", args: ["p1"])
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("proxy.remove", args: ["p1"], count: 1)
+    advance(100)
+    expectCall("ui.ask", count: 1)
+    expectCall("proxy.remove", count: 1)
+}
+
 test "the saved proxy list explains that the last server is gone" {
     scenario("confirmed")
     set(measureButtons: false)

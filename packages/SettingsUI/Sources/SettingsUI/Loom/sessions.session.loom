@@ -38,6 +38,7 @@ state renamedHere = false
 state updating = ""
 state locating = false
 state terminating = false
+state asking = false
 state terminations = 0
 state closed = false
 state titleState = shared.emptyTitleScramble
@@ -110,12 +111,15 @@ on rename() {
 }
 
 on primary() {
-    if !closed && !terminating {
+    if !closed && !terminating && !asking {
         if current {
             emit("close")
         } else {
-            let answer = await ui.ask(removals.session())
-            if answer.ok { emit("terminate") }
+            asking = true
+            var answer = nil
+            try { answer = await ui.ask(removals.session()) } catch _ {}
+            asking = false
+            if answer != nil && answer.ok { emit("terminate") }
         }
     }
 }

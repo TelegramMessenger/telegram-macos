@@ -77,6 +77,19 @@ test "another session goes after a yes" {
     expectCall("session.terminate", args: ["17"], count: 1)
 }
 
+test "a second Terminate during the question does not ask or terminate again" {
+    scenario("slowConfirmed")
+    set(sessionId: "17", current: false, closed: false, terminating: false)
+    handle("primary")
+    handle("primary")
+    expectCall("ui.ask", count: 1)
+    advance(100)
+    expectCall("session.terminate", args: ["17"], count: 1)
+    advance(100)
+    expectCall("ui.ask", count: 1)
+    expectCall("session.terminate", count: 1)
+}
+
 test "the location of a session can be clicked only where it can be looked up" {
     scenario("other")
     tap("location-preview")
