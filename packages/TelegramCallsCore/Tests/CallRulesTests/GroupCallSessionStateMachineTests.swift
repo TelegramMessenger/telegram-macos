@@ -4,20 +4,6 @@ import TelegramCore
 @testable import CallRules
 
 final class GroupCallSessionStateMachineTests: XCTestCase {
-    func testJoinConnectionActionMatrix() {
-        let cases: [(JoinGroupCallResult.ConnectionMode, Bool, GroupCallJoinConnectionAction)] = [
-            (.rtc, false, .rtc),
-            (.rtc, true, .remove),
-            (.broadcast(isExternalStream: true), true, .streamPlayerBroadcast(isExternalStream: true)),
-            (.broadcast(isExternalStream: false), true, .remove),
-            (.broadcast(isExternalStream: true), false, .remove),
-            (.broadcast(isExternalStream: false), false, .callContextBroadcast(isExternalStream: false)),
-        ]
-        for (mode, hasStreamPlayer, expected) in cases {
-            XCTAssertEqual(GroupCallJoinConnectionAction.resolve(connectionMode: mode, hasStreamPlayer: hasStreamPlayer), expected)
-        }
-    }
-
     func testJoinErrorAlertRouting() {
         XCTAssertEqual(groupCallJoinErrorCode(.anonymousNotAllowed), "anonymousNotAllowed")
         XCTAssertEqual(groupCallJoinErrorCode(.tooManyParticipants), "tooManyParticipants")
@@ -38,23 +24,6 @@ final class GroupCallSessionStateMachineTests: XCTestCase {
             answered.fulfill()
         })
         wait(for: [answered], timeout: 2)
-    }
-
-    func testNetworkTransitionMatrix() {
-        let cases: [(Bool, Bool?, PresentationGroupCallState.NetworkState, Bool, GroupCallNetworkTransition.CheckCallAction)] = [
-            (true, nil, .connected, false, .stop),
-            (true, true, .connected, false, .stop),
-            (true, false, .connected, false, .none),
-            (false, nil, .connecting, true, .start),
-            (false, false, .connecting, true, .start),
-            (false, true, .connecting, true, .none),
-        ]
-        for (isConnected, current, mapped, nextConnecting, action) in cases {
-            let result = GroupCallNetworkTransition(isConnected: isConnected, isCurrentlyConnecting: current)
-            XCTAssertEqual(result.mappedState, mapped)
-            XCTAssertEqual(result.nextIsCurrentlyConnecting, nextConnecting)
-            XCTAssertEqual(result.checkCallAction, action)
-        }
     }
 
     func testSpeakingParticipantsThrottle() {

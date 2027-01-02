@@ -1,6 +1,5 @@
 import Foundation
 import TelegramCore
-import TelegramRust
 
 package enum CallTone {
     case undefined
@@ -22,12 +21,6 @@ package enum CallTone {
         case .undefined: nil
         }
     }
-}
-
-func callRule(_ operation: UInt8, _ input: [UInt8]) -> [UInt8] {
-    let message = [operation] + input
-    guard let answer = telegram_helper_rules(0, message, message.count).bytes else { preconditionFailure() }
-    return answer
 }
 
 private func callReasonByte(_ reason: CallSessionTerminationReason?) -> UInt8 {

@@ -1,5 +1,5 @@
 use crate::{
-    call_rules as call, model_rules as model, models, preview_ranges as preview, wallet_rules as wallet, widget_priority,
+    call_rules as call, group_call_rules as group_call, model_rules as model, models, preview_ranges as preview, wallet_rules as wallet, widget_priority,
     widget_recovery,
 };
 use code_highlight::{Recovery, check_counted_reply};
@@ -51,6 +51,7 @@ pub fn rules(id: u64, input: &[u8]) -> LoomBridgeAnswer {
         [74, cuts @ ..] => bytes(|| preview::delete(cuts)),
         [operation @ 64..=72, message @ ..] => wallet::rules(id, *operation, message),
         [operation @ 75..=78, message @ ..] => bytes(|| call::answer(*operation, message)),
+        [operation @ 79..=86, message @ ..] => bytes(|| group_call::answer(*operation, message)),
         _ => bytes(|| None),
     }
 }

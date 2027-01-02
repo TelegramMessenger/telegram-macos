@@ -114,8 +114,7 @@ final class GroupCallDredWeightsSettlingTests: XCTestCase {
         let loader = self.makeLoader()
         let fetch = ManualFetch()
         var gate = GroupCallDredJoinGate()
-        let request = GroupCallDredJoinGate.Request(wantsJoin: true, usesStreamPlayer: false, hasEngine: false, waitsForWeights: loader.inMemoryWeights() == nil)
-        XCTAssertEqual(gate.decide(request), .hold(startSettling: true))
+        XCTAssertEqual(gate.decide(wantsJoin: true, hasStreamPlayer: false, isStream: false, isConference: false, hasEngine: false, waitsForWeights: loader.inMemoryWeights() == nil), .hold(startSettling: true))
         var resumed = false
         let disposable = GroupCallDredWeightsSettling.weights(loader: loader, deadline: Deadline().signal, fetch: { fetch.signal() }, event: { _ in }).start(next: { _ in
             resumed = gate.settle()
@@ -123,7 +122,7 @@ final class GroupCallDredWeightsSettlingTests: XCTestCase {
         XCTAssertFalse(resumed)
         fetch.deliver(self.blob)
         XCTAssertTrue(resumed)
-        XCTAssertEqual(gate.decide(GroupCallDredJoinGate.Request(wantsJoin: false, usesStreamPlayer: false, hasEngine: false, waitsForWeights: loader.inMemoryWeights() == nil)), .join)
+        XCTAssertEqual(gate.decide(wantsJoin: false, hasStreamPlayer: false, isStream: false, isConference: false, hasEngine: false, waitsForWeights: loader.inMemoryWeights() == nil), .join)
         disposable.dispose()
     }
 
@@ -131,7 +130,7 @@ final class GroupCallDredWeightsSettlingTests: XCTestCase {
         let loader = self.makeLoader()
         let fetch = ManualFetch()
         var gate = GroupCallDredJoinGate()
-        XCTAssertEqual(gate.decide(GroupCallDredJoinGate.Request(wantsJoin: true, usesStreamPlayer: false, hasEngine: false, waitsForWeights: true)), .hold(startSettling: true))
+        XCTAssertEqual(gate.decide(wantsJoin: true, hasStreamPlayer: false, isStream: false, isConference: false, hasEngine: false, waitsForWeights: true), .hold(startSettling: true))
         var resumed: Bool?
         let disposable = GroupCallDredWeightsSettling.weights(loader: loader, deadline: Deadline().signal, fetch: { fetch.signal() }, event: { _ in }).start(next: { _ in
             resumed = gate.settle()

@@ -36,23 +36,24 @@ package func groupCallUsers(of ssrcs: Set<UInt32>, in participants: [GroupCallPa
 }
 
 package final class SpeakingParticipantsContext {
-    private var participants: [EnginePeer.Id: (ssrc: UInt32, timestamp: Int32)] = [:]
+    private var table: [UInt8] = []
     private let speakingParticipants = ValuePromise<[EnginePeer.Id: UInt32]>(ignoreRepeated: true)
     private let audioLevels = Promise<[(EnginePeer.Id, UInt32, Float, Bool)]>()
 
     package init() {}
 
     package func update(levels: [(EnginePeer.Id, UInt32, Float, Bool)], at timestamp: Int32 = Int32(Date.timeIntervalSinceReferenceDate)) {
-        let heard = Set(levels.map(\.0))
-        var speakers: [EnginePeer.Id: (ssrc: UInt32, timestamp: Int32)] = [:]
-        for (peerId, ssrc, level, hasVoice) in levels where level > 0.1 && hasVoice {
-            speakers[peerId] = (ssrc, timestamp)
+        var input = littleEndian(timestamp) + littleEndian(UInt32(levels.count))
+        for (peerId, ssrc, level, hasVoice) in levels {
+            input += littleEndian(peerId.toInt64()) + littleEndian(ssrc) + littleEndian(level.bitPattern) + [hasVoice ? 1 : 0]
         }
-        for (peerId, participant) in self.participants where speakers[peerId] == nil && timestamp - participant.timestamp < (heard.contains(peerId) ? 2 : 3) {
-            speakers[peerId] = participant
+        self.table = callRule(86, input + self.table)
+        var speakers: [EnginePeer.Id: UInt32] = [:]
+        for start in stride(from: 0, to: self.table.count, by: 16) {
+            let peerId = EnginePeer.Id(Int64(bitPattern: littleEndianWord(self.table[start ..< start + 8])))
+            speakers[peerId] = UInt32(truncatingIfNeeded: littleEndianWord(self.table[start + 8 ..< start + 12]))
         }
-        self.participants = speakers
-        self.speakingParticipants.set(speakers.mapValues(\.ssrc))
+        self.speakingParticipants.set(speakers)
         self.audioLevels.set(.single(levels.filter { $0.2 > 0.001 }))
     }
 

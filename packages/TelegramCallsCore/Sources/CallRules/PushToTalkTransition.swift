@@ -10,7 +10,7 @@ public enum PresentationGroupCallMuteAction: Equatable {
    }
 }
 
-public enum PushToTalkEvent {
+public enum PushToTalkEvent: UInt8 {
     case speaking
     case waiting
     case toggle
@@ -22,24 +22,12 @@ public struct PushToTalkTransition: Equatable {
 }
 
 public func pushToTalkTransition(_ event: PushToTalkEvent, isConnected: Bool, isMuted: Bool, canUnmute: Bool?, isActive: Bool) -> PushToTalkTransition {
-    switch event {
-    case .speaking:
-        if isConnected, isMuted, canUnmute == true {
-            return PushToTalkTransition(action: .muted(isPushToTalkActive: true), isActive: true)
-        }
-        return PushToTalkTransition(action: nil, isActive: isActive)
-    case .waiting:
-        if isActive, !isMuted {
-            return PushToTalkTransition(action: .muted(isPushToTalkActive: false), isActive: false)
-        }
-        return PushToTalkTransition(action: nil, isActive: false)
-    case .toggle:
-        guard isConnected else {
-            return PushToTalkTransition(action: nil, isActive: isActive)
-        }
-        if let canUnmute {
-            return PushToTalkTransition(action: canUnmute ? .unmuted : nil, isActive: isActive)
-        }
-        return PushToTalkTransition(action: .muted(isPushToTalkActive: false), isActive: isActive)
+    let answer = callRule(85, [event.rawValue, isConnected ? 1 : 0, isMuted ? 1 : 0, canUnmute.map { $0 ? 2 : 1 } ?? 0, isActive ? 1 : 0])
+    let action: PresentationGroupCallMuteAction? = switch answer[0] {
+    case 1: .muted(isPushToTalkActive: true)
+    case 2: .muted(isPushToTalkActive: false)
+    case 3: .unmuted
+    default: nil
     }
+    return PushToTalkTransition(action: action, isActive: answer[1] == 1)
 }

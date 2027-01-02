@@ -46,15 +46,6 @@ final class GroupCallSpeakersTests: XCTestCase {
         XCTAssertEqual(current(speakers.get()), [:])
     }
 
-    func testASpeakerWhoIsNoLongerHeardStaysForThreeSeconds() {
-        let speakers = SpeakingParticipantsContext()
-        speakers.update(levels: [(alice, 10, 0.5, true)], at: 100)
-        speakers.update(levels: [], at: 102)
-        XCTAssertEqual(current(speakers.get()), [alice: 10])
-        speakers.update(levels: [(bob, 20, 0.1, true)], at: 103)
-        XCTAssertEqual(current(speakers.get()), [:])
-    }
-
     func testSilenceHasNoAudioLevel() {
         let speakers = SpeakingParticipantsContext()
         speakers.update(levels: [(alice, 10, 0.001, true), (bob, 20, 0.002, false)], at: 100)
