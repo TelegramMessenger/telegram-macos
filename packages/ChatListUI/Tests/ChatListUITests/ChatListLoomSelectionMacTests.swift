@@ -33,24 +33,29 @@ final class ChatListLoomSelectionMacTests: XCTestCase {
     func testARowFollowsTheTrackpadAndStaysOpen() throws {
         let swipeList = try KeyboardList(selected: 2, height: 700, swipeable: true), sview = swipeList.view
         var sample = 0.0, translation: CGFloat = 0, content: CALayer?
-        sview.revealScrollInverted = { true }; sview.revealSampleClock = { sample += 0.012; return sample }
-        let row = try XCTUnwrap(sview.element(withId: "chat-1")), frame = sview.rect(of: row), point = CGPoint(x: frame.midX, y: frame.midY)
+        let window = TestWindow.hosting(sview)
+        defer { window.close() }
+        let row = try XCTUnwrap(sview.element(withId: "chat-1")), frame = sview.rect(of: row), spot = sview.convert(CGPoint(x: frame.midX, y: frame.midY), to: nil)
         func wheel(_ phase: Int64, x: Int32 = 0, y: Int32 = 0, momentum: Int64 = 0) throws -> NSEvent {
             let event = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: y, wheel2: x, wheel3: 0))
             event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
             event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
             event.setIntegerValueField(.scrollWheelEventMomentumPhase, value: momentum)
+            event.setIntegerValueField(try XCTUnwrap(CGEventField(rawValue: 137)), value: 1)
+            sample += 0.012
+            event.timestamp = CGEventTimestamp(sample * 1_000_000_000)
+            event.location = CGPoint(x: spot.x, y: CGDisplayBounds(CGMainDisplayID()).height - spot.y)
             return try XCTUnwrap(NSEvent(cgEvent: event))
         }
-        sview.scrollWheel(with: try wheel(1), at: point)
+        sview.scrollWheel(with: try wheel(1))
         for (x, y) in [(Int32(-17), Int32(3)), (-24, -30), (-8, 4), (-12, -2), (9, 3)] {
             let event = try wheel(2, x: x, y: y); translation += event.scrollingDeltaX
-            sview.scrollWheel(with: event, at: point)
+            sview.scrollWheel(with: event)
             let layers = sview.attachmentLayers(id: "chat-1"); content = content ?? layers.last
             XCTAssertEqual(try XCTUnwrap(content).convert(CGPoint.zero, to: sview.layer).x, frame.minX + translation, accuracy: 0.01); XCTAssertEqual(swipeList.scroll.scrollOffset.y, 0)
         }
-        sview.scrollWheel(with: try wheel(4), at: point)
-        for phase in [Int64(1), 2, 3] { sview.scrollWheel(with: try wheel(0, x: -4, y: -20, momentum: phase), at: point) }
+        sview.scrollWheel(with: try wheel(4))
+        for phase in [Int64(1), 2, 3] { sview.scrollWheel(with: try wheel(0, x: -4, y: -20, momentum: phase)) }
         XCTAssertTrue(sview.isRevealOpen); XCTAssertEqual(swipeList.scroll.scrollOffset.y, 0)
     }
 

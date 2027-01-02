@@ -293,7 +293,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         XCTAssertNil(LoomScreenController.owner(of: first.platformView))
         XCTAssertNil(LoomScreenController.owner(of: second.platformView))
         XCTAssertTrue(first.platformView.images === firstAccount.loomImages)
-        XCTAssertTrue(first.platformView.media?(try XCTUnwrap(first.platformView.element(withId: "sample")), { _ in }) === media)
+        XCTAssertTrue(first.platformView.media?(try XCTUnwrap(first.platformView.element(withId: "sample")).slot, { _ in }) === media)
         XCTAssertTrue(second.platformView.images === images)
         XCTAssertNil(second.platformView.media)
         XCTAssertNil(LoomScreenController.account(of: LoomPlatformView()))
@@ -442,7 +442,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         assertOwnLibraryOnly(screen.document, allowed: [])
         XCTAssertTrue(screen.platformView.images === account.loomImages)
         let factory = try XCTUnwrap(screen.platformView.media)
-        let label = try XCTUnwrap(screen.platformView.element(withId: "label"))
+        let label = try XCTUnwrap(screen.platformView.element(withId: "label")).slot
         XCTAssertTrue(factory(label, { _ in }) === explicit)
         XCTAssertEqual(calls, ["explicit"])
         XCTAssertTrue(factory(label, { _ in }) === fallback)
@@ -455,7 +455,7 @@ final class LoomEmbeddedScreenTests: XCTestCase {
         let fallbackScreen = try XCTUnwrap(LoomEmbeddedScreen(source, environment: environment, account: account, frame: frame, images: images))
         assertOwnLibraryOnly(fallbackScreen.document, allowed: [])
         XCTAssertTrue(fallbackScreen.platformView.images === images)
-        XCTAssertTrue(fallbackScreen.platformView.media?(try XCTUnwrap(fallbackScreen.platformView.element(withId: "label")), { _ in }) === fallback)
+        XCTAssertTrue(fallbackScreen.platformView.media?(try XCTUnwrap(fallbackScreen.platformView.element(withId: "label")).slot, { _ in }) === fallback)
     }
 
     func testPrefetchUsesDocumentIconNamesBeforeRender() throws {
