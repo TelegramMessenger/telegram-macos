@@ -247,3 +247,8 @@ fn a_long_word_stays_on_the_page_in_service_lines_and_tables() {
     let table = "\n    display: block;\n    max-width: 100%;\n    overflow-x: auto;\n";
     assert_has(&text(style(None)), &[service, table]);
 }
+
+#[test]
+fn the_text_of_a_link_preview_keeps_the_text_colour() {
+    assert_has(&text(style(None)), &["\n.page_wrap a.webpage_preview {\n    color: inherit;\n}\n"]);
+}

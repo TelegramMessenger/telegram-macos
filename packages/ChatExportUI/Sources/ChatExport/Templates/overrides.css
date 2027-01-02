@@ -294,6 +294,9 @@ body {
     overflow: hidden;
     border-radius: 0 4px 4px 0;
 }
+.page_wrap a.webpage_preview {
+    color: inherit;
+}
 .webpage_preview:hover {
     background-color: rgba(127, 127, 127, 0.06);
 }
