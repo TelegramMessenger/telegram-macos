@@ -1,4 +1,5 @@
 import AudioDecodeCore
+import AudioDecodeHelperCore
 @testable import AudioDecodeServer
 import AudioDecodeXPC
 import PlatformServices
