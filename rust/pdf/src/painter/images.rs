@@ -390,6 +390,7 @@ impl<'a> Painter<'_, 'a> {
         let luminosity = self.file.name(values.get("S")).as_deref() == Some(b"Luminosity");
         let matrix = Matrix(self.file.matrix(dict.get("Matrix"))) * self.state.matrix;
         let outer = std::mem::replace(&mut self.state, State::new(matrix, self.canvas.whole()));
+        let parent = std::mem::replace(&mut self.base, matrix);
         if let Some(bounds) = self.file.bounds(dict.get("BBox")) {
             let shape = polygon(bounds.corners().map(|p| matrix.apply(p)));
             self.state.clip = self.canvas.clip(&shape, false, &self.state.clip, &mut self.file.budget);
@@ -399,6 +400,7 @@ impl<'a> Painter<'_, 'a> {
         self.run(data, &own);
         let layer = self.canvas.end();
         self.state = outer;
+        self.base = parent;
         let mut backdrop = 0.;
         if luminosity && let Some(color) = self.file.numbers(values.get("BC")) {
             let space = self
