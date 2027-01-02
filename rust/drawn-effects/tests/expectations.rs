@@ -85,16 +85,22 @@ fn grains_lie_over_each_other_and_fade_at_the_border() {
         draw_grains(&Dust { grains: &grains.collect::<Vec<_>>(), background, canvas, origin: [10.0, 20.0] })
     };
     let pair = grains(&[[40.0, 20.0, 0.8, 0.5], [42.0, 20.0, 0.5, 1.0]], 0.9).expect("two grains");
+    assert!(pair.left <= 47 && pair.left + pair.image.width >= 55 && pair.image.width < 12);
+    assert!(pair.top <= 37 && pair.top + pair.image.height >= 43 && pair.image.height < 10);
     let at = |x: usize, y: usize| pixel(&pair.image, x - pair.left, y - pair.top);
     let row = (48..54).flat_map(|x| at(x, 40)[2..].to_vec()).collect::<Vec<_>>();
     check(&row, &[127, 179, 142, 206, 138, 225, 130, 217, 77, 142, 58, 112], 1);
     check(&(38..43).map(|y| at(50, y)[3]).collect::<Vec<_>>(), &[195, 225, 225, 197, 33], 1);
     for (x, y, shown) in [(0.0, 20.0, 84), (-4.0, 20.0, 31), (40.0, -10.0, 45), (40.0, 30.0, 159), (84.0, 20.0, 31)] {
         let alone = grains(&[[x, y, 0.8, 0.5]], 0.9).expect("a grain");
+        let (across, down) = (x as isize + 10, 60 - y as isize);
+        assert!((alone.left as isize..(alone.left + alone.image.width) as isize).contains(&across));
+        assert!((alone.top as isize..(alone.top + alone.image.height) as isize).contains(&down));
         let most = alone.image.pixels.iter().skip(3).step_by(4).max().copied();
         check(most.as_slice(), &[shown], 1);
     }
     let dark = grains(&[[40.0, 20.0, 1.0, 0.5]], 0.2).expect("a grain");
     check(dark.image.pixels.iter().max().copied().as_slice(), &[252], 1);
+    assert!(grains(&[], 0.9).is_none());
     assert!(grains(&[[-10.0, 20.0, 1.0, 1.0], [40.0, 20.0, 0.0, 1.0]], 0.9).is_none());
 }
