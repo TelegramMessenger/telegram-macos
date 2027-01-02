@@ -1,6 +1,8 @@
 //! Which analytics events may leave the app. The tables come from `docs/analytics/events.yaml`.
 
+mod journey;
 mod recording;
+mod sticker;
 #[rustfmt::skip]
 mod tables;
 #[cfg(test)]
@@ -232,6 +234,7 @@ const DEPTH: u8 = 4;
 /// 2: a flow and a step; the answer is empty for an unknown flow, else the timing resolution and whether
 ///    the step is one of the flow's.
 /// 3: the state of a recording journey and what happened to it, see `recording`.
+/// 4: the same for the journey of a sticker, see `sticker`.
 pub fn answer(message: &[u8]) -> Option<Vec<u8>> {
     let mut reader = Reader(message);
     match reader.byte()? {
@@ -269,6 +272,7 @@ pub fn answer(message: &[u8]) -> Option<Vec<u8>> {
             Some(answer)
         }
         3 => recording::answer(reader),
+        4 => sticker::answer(reader),
         _ => None,
     }
 }
