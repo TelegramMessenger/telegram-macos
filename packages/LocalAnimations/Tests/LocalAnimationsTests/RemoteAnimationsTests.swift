@@ -39,6 +39,27 @@ final class RemoteAnimationsTests: XCTestCase {
         XCTAssertTrue(RemoteAnimations(catalog: catalog, cachesDirectory: caches.path).isEnabled)
     }
 
+    func testTheNativeDownloadQueueThroughTheHostAdapter() throws {
+        let animations = try remote()
+        XCTAssertNotNil(animations.downloadCommand([2, 0], names: ["a", "b", "a"]))
+        XCTAssertNotNil(animations.downloadCommand([2, 1], names: ["b"]))
+        var pending = try XCTUnwrap(animations.downloadCommand([3]))
+        XCTAssertEqual(pending.count(), 2)
+        XCTAssertEqual(pending.string(), "b")
+        XCTAssertEqual(pending.string(), "a")
+        XCTAssertNotNil(animations.downloadCommand([4], names: ["b"]))
+        var waiting = try XCTUnwrap(animations.downloadCommand([5, 0] + [UInt8](repeating: 0, count: 16)))
+        XCTAssertEqual(waiting.u8(), 2)
+        pending = try XCTUnwrap(animations.downloadCommand([3]))
+        XCTAssertEqual(pending.count(), 1)
+        XCTAssertEqual(pending.string(), "a")
+        var started = try XCTUnwrap(animations.downloadCommand([5, 1] + [UInt8](repeating: 0, count: 16)))
+        XCTAssertEqual(started.u8(), 3)
+        XCTAssertEqual(started.string(), "a")
+        pending = try XCTUnwrap(animations.downloadCommand([3]))
+        XCTAssertEqual(pending.count(), 0)
+    }
+
     func testAnAnimationInTheCacheIsDelivered() throws {
         try store("hello")
         let animations = try remote()
