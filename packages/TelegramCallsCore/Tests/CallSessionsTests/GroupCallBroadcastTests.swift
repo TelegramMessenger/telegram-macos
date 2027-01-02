@@ -9,7 +9,7 @@ private final class QuitAfterTests: NSObject, XCTestObservation {
     func testBundleDidFinish(_: Bundle) { CallInstance.prepareToQuit() }
 }
 
-final class BroadcastListenerSessionTests: XCTestCase {
+final class GroupCallBroadcastTests: XCTestCase {
     override class func setUp() { XCTestObservationCenter.shared.addTestObserver(QuitAfterTests()) }
 
     private final class Token: BroadcastCancellable {

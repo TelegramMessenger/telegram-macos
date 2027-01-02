@@ -710,6 +710,51 @@ mod tests {
     }
 
     #[test]
+    fn the_last_numbers_are_numbers_like_the_others() {
+        let times = [
+            0.0,
+            -1.0,
+            1e300,
+            f64::MIN,
+            f64::MAX,
+            f64::INFINITY,
+            f64::NAN,
+        ]
+        .map(f64::to_bits);
+        let values = [0, 1, i64::MIN, i64::MAX].map(i64::cast_unsigned);
+        let lives = [LISTENER, STREAM].into_iter().flat_map(|kind| {
+            let times = times.iter().flat_map(|time| times.map(|now| (*time, now)));
+            times.flat_map(move |times| values.map(|value| (kind, times, value)))
+        });
+        for (kind, (time, now), value) in lives {
+            let id = opened(kind, "bridge last numbers");
+            let hears = |mut call: [u64; 9]| {
+                for _ in 0..1000 {
+                    let mut order = [0; 56];
+                    if !step(id, &pack(&call), &mut order) || order[..8] == [0; 8] {
+                        return;
+                    }
+                    call = [0, 0, 0, 0, 0, 0, 0, 0, call[8]];
+                }
+                panic!("orders without an end");
+            };
+            hears([1, 0, 0, 0, 0, 0, 0, 0, WHOLE.to_bits()]);
+            hears([6, 0, 0, 0, 0, 2, 0, 0, WHOLE.to_bits()]);
+            hears([8, EDGE, 1, 0, 0, 99_000, 0, 0, WHOLE.to_bits()]);
+            let events = (0..=18).filter(|event| *event != 2);
+            for (event, of) in
+                events.flat_map(|event| [0, EDGE, 6, 7, u64::MAX].map(|of| (event, of)))
+            {
+                for (is_on, limit) in [(1, 2), (0, 0), (u64::MAX, u64::MAX)] {
+                    hears([event, of, is_on, limit, limit, value, !value, time, now]);
+                }
+            }
+            hears([2, 0, 0, 0, 0, 0, 0, 0, now]);
+            assert_eq!(look(id).2, 0);
+        }
+    }
+
+    #[test]
     fn a_wrong_call_is_refused() {
         let (id, mut order) = (opened(STREAM, "bridge wrong"), [0; 56]);
         let call = |event, min| pack(&[event, 0, 1, min, 0, 0, 0, 0, 0]);

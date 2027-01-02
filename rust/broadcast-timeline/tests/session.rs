@@ -142,9 +142,9 @@ fn an_answer_to_the_last_play_says_nothing_to_the_next_one() {
 fn the_speakers_of_a_late_answer_go_away_with_it() {
     let asks_video = |has_late_answer: bool| {
         let mut call = Call::playing();
-        call.channel();
         let old = call.edge(0);
         call.mode(Mode::None);
+        call.channel();
         call.mode(Mode::Broadcast);
         let new = call.edge(1);
         call.player(0, Told::Speaker { name: 0, channel: 1 });
@@ -239,14 +239,16 @@ fn a_play_that_ended_waits_for_no_join() {
 
 #[test]
 fn every_play_gives_the_videos_in_the_order_of_their_names() {
-    let mut call = Call::playing();
+    let mut call = Call::default();
+    call.hears(Event::Open);
     call.now = 1.0;
-    for name in 0..2 {
-        call.player(0, Told::Name { place: 0 });
-        call.player(0, Told::Channel { name, min: Quality::Thumbnail, max: Quality::Thumbnail });
-    }
-    call.player(0, Told::Channels);
-    for play in 0..2 {
+    for (play, places, order) in [(0, [0, 0], [1, 0]), (1, [0, 1], [0, 1])] {
+        for (name, place) in places.into_iter().enumerate() {
+            call.player(0, Told::Name { place });
+            call.player(0, Told::Channel { name, min: Quality::Thumbnail, max: Quality::Thumbnail });
+        }
+        call.player(0, Told::Channels);
+        call.mode(Mode::Broadcast);
         let mut asked = call.edge(play);
         let mut orders = Vec::new();
         while orders.iter().filter_map(video).count() < 2 {
@@ -256,9 +258,8 @@ fn every_play_gives_the_videos_in_the_order_of_their_names() {
             orders = call.player(play, loaded(asked.remove(0)));
             asked.extend(loads(&orders));
         }
-        assert_eq!(orders.iter().filter_map(video).collect::<Vec<_>>(), [1, 0], "play {play}");
+        assert_eq!(orders.iter().filter_map(video).collect::<Vec<_>>(), order, "play {play}");
         call.mode(Mode::None);
-        call.mode(Mode::Broadcast);
     }
 }
 

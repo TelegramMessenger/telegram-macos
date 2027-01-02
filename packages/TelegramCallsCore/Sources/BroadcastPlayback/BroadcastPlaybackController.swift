@@ -18,6 +18,7 @@ public final class BroadcastPlaybackController<Environment: BroadcastPlaybackEnv
     private var requests: [UInt64: Task] = [:]
     private var timers: [UInt64: Task] = [:]
     private var endpoints: [String] = []
+    private var channels: [BroadcastVideoChannelRequest] = []
     private var held: [BroadcastPartRequest: Environment.Part] = [:]
 
     public init(format: BroadcastFormat, environment: Environment) {
@@ -59,6 +60,7 @@ public final class BroadcastPlaybackController<Environment: BroadcastPlaybackEnv
     }
 
     public func setRequestedVideoChannels(_ channels: [BroadcastVideoChannelRequest]) {
+        self.channels = channels
         for channel in channels {
             let qualities = (channel.minQuality.rawValue, channel.maxQuality.rawValue)
             self.take(TelegramBroadcastChannel, id: self.number(of: channel.endpointId), qualities: qualities)
@@ -141,6 +143,8 @@ public final class BroadcastPlaybackController<Environment: BroadcastPlaybackEnv
                 if let part = self.held.removeValue(forKey: parts.removeLast().request) { environment.read(part, id: order.id) }
             case TelegramBroadcastClear:
                 self.held.removeAll()
+                self.endpoints.removeAll()
+                self.setRequestedVideoChannels(self.channels)
             case TelegramBroadcastPlaying:
                 environment.setPlaying(order.id != 0)
             case TelegramBroadcastState:

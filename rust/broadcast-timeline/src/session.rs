@@ -129,8 +129,9 @@ impl Session {
                 Work::Start => told = Told::Start,
                 Work::Stop => told = Told::Stop,
                 Work::Clear => {
-                    self.play += 1;
+                    self.play = self.play.wrapping_add(1);
                     self.is_rejoining = false;
+                    self.names.clear();
                     return Order::Clear;
                 }
                 Work::State => {
@@ -175,5 +176,26 @@ impl Session {
         if std::mem::take(&mut self.is_tick_set) {
             self.works.push(Work::CancelTick);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn after_the_last_number_the_plays_are_counted_from_the_start() {
+        let mut session = Session { play: u32::MAX, ..Session::default() };
+        let mut asks = |event| {
+            let first = session.step(event, Look::default());
+            std::iter::successors(Some(first), |_| {
+                Some(session.step(Event::Player { play: 0, event: GO_ON }, Look::default()))
+            })
+            .take_while(|order| *order != Order::Rest)
+            .any(|order| order == Order::Player { play: 0, order: Asked::AskEdge })
+        };
+        assert!(!asks(Event::Mode { mode: Mode::Broadcast, keeps: false }));
+        assert!(!asks(Event::Mode { mode: Mode::None, keeps: false }));
+        assert!(asks(Event::Mode { mode: Mode::Broadcast, keeps: false }));
     }
 }

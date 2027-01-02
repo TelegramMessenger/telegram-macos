@@ -185,7 +185,13 @@ final class BroadcastPlaybackControllerTests: XCTestCase {
         XCTAssertEqual(listener.log, ["start", "stop", "start", "audio 127000", "play 127000"])
         XCTAssertEqual(listener.loads.count, 3)
 
+        part = NSObject()
+        weak var again = part
+        listener.loads[0].answer(ready, part)
+        part = nil
+        XCTAssertNotNil(again)
         session?.stop()
+        XCTAssertNil(again)
         session = nil
         XCTAssertNil(gone)
         listener.loads[1].answer(ready, NSObject())
@@ -264,9 +270,10 @@ final class BroadcastPlaybackControllerTests: XCTestCase {
         }
         var live: Live? = Live()
         func answer(_ outcome: BroadcastPartOutcome) { live?.loads.removeFirst().answer(outcome, "part") }
-        let sound = BroadcastPartOutcome.data(bytes: 10, responseTimestamp: 100, info: .init(videoChannels: ["two": 7], audioDurationMs: 1000))
+        let sound = BroadcastPartOutcome.data(bytes: 10, responseTimestamp: 100, info: .init(videoChannels: ["one": 8, "two": 7], audioDurationMs: 1000))
+        let second = ["sound 95000", "sound 96000", "sound 97000", "part of one", "part of two"]
         live?.player = BroadcastPlaybackController(format: .listener, environment: live!)
-        live?.player?.setRequestedVideoChannels(["one", "two"].map { .init(endpointId: $0, minQuality: .full, maxQuality: .full) })
+        live?.player?.setRequestedVideoChannels(["two", "one"].map { .init(endpointId: $0, minQuality: .full, maxQuality: .full) })
         live?.player?.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
         live?.timers[0].fire()
         XCTAssertEqual(live?.log, ["start", "state false false", "state true false"])
@@ -277,21 +284,24 @@ final class BroadcastPlaybackControllerTests: XCTestCase {
         let set = live?.timers.count
         live?.timers.first { $0.task.isCancelled }?.fire()
         XCTAssertEqual(live?.timers.count, set)
-        answer(sound)
-        answer(sound)
-        XCTAssertEqual(live?.log, ["sound 95000", "sound 96000", "sound 97000", "part of two"])
+        for _ in 0 ..< 3 { answer(sound) }
+        XCTAssertEqual(live?.log, second)
         XCTAssertNil(live?.asked)
         live?.log = []
         live?.player?.setMode(.rtc, keepBroadcastIfWasEnabled: true)
         live?.player?.setRtcConnected(true)
         XCTAssertEqual(live?.log, ["state true true", "stop", "state true false"])
         live?.player?.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
+        for _ in 0 ..< 5 { answer(sound) }
+        XCTAssertEqual(live?.log.suffix(7), ["start", "state false false"] + second)
+        live?.player?.setMode(.none, keepBroadcastIfWasEnabled: false)
+        live?.player?.setMode(.broadcast, keepBroadcastIfWasEnabled: false)
         answer(sound)
         answer(sound)
         live?.loads.swapAt(0, 1)
         answer(sound)
         answer(.data(bytes: 10, responseTimestamp: 100, info: .init(audioDurationMs: 1000)))
-        XCTAssertEqual(live?.log.suffix(5), ["start", "state false false", "sound 95000", "sound 96000", "sound 97000"])
+        XCTAssertEqual(live?.log.suffix(3), ["sound 95000", "sound 96000", "sound 97000"])
 
         weak var gone = live
         live = Live()

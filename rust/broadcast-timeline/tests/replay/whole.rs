@@ -60,6 +60,7 @@ pub struct Replay<'a> {
     networks: Vec<&'a str>,
     network: usize,
     names: Vec<&'a str>,
+    channels: &'a str,
     things: Vec<Thing>,
     requests: BTreeMap<(u32, u64), usize>,
     timers: BTreeMap<(u32, u64), usize>,
@@ -90,6 +91,7 @@ impl<'a> Replay<'a> {
             networks: vec!["unknown"],
             network: 0,
             names: Vec::new(),
+            channels: "-",
             things: Vec::new(),
             requests: BTreeMap::new(),
             timers: BTreeMap::new(),
@@ -187,12 +189,8 @@ impl<'a> Replay<'a> {
                 return Ok(());
             }
             "channels" => {
-                for channel in list(rest[0]) {
-                    let name = self.name(channel[0])?;
-                    let (min, max) = (quality(channel[1]).expect("a level"), quality(channel[2]).expect("a level"));
-                    self.tell(told(Told::Channel { name, min, max }))?;
-                }
-                told(Told::Channels)
+                self.channels = rest[0];
+                return self.tell_channels();
             }
             _ => {
                 let answer = self.answer(kind, &rest);
@@ -210,6 +208,15 @@ impl<'a> Replay<'a> {
             return Err(format!("line {}: {:?} are held after the stop", self.at, self.held));
         }
         Ok(())
+    }
+
+    fn tell_channels(&mut self) -> Result<(), String> {
+        for channel in list(self.channels) {
+            let name = self.name(channel[0])?;
+            let (min, max) = (quality(channel[1]).expect("a level"), quality(channel[2]).expect("a level"));
+            self.tell(told(Told::Channel { name, min, max }))?;
+        }
+        self.tell(told(Told::Channels))
     }
 
     fn stop_viewer(&mut self) -> Result<(), String> {
@@ -400,7 +407,8 @@ impl<'a> Replay<'a> {
             Order::Clear => {
                 self.held.clear();
                 self.loads.clear();
-                return Ok(());
+                self.names.clear();
+                return self.tell_channels();
             }
             Order::Read { id } => {
                 let (_, part) = self.parts.remove(0);
