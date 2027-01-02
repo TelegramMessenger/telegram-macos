@@ -36,6 +36,15 @@ fn a_rule_is_a_filled_box_of_the_given_size() {
 }
 
 #[test]
+fn the_rules_of_booktabs_are_drawn_as_hline() {
+    let booktabs = r"\begin{array}{cc}\toprule a&b\\ \midrule c&d\\ \bottomrule\end{array}";
+    let plain = r"\begin{array}{cc}\hline a&b\\ \hline c&d\\ \hline\end{array}";
+    assert_eq!(bars(booktabs), bars(plain));
+    assert_eq!(size(booktabs), size(plain));
+    assert_eq!(bars(plain).len(), 3);
+}
+
+#[test]
 fn an_empty_rule_keeps_its_space_and_draws_nothing() {
     assert_eq!(size(r"\rule{0pt}{2em}"), [0.0, 40.0, 0.0]);
     assert!(bars(r"\rule{0pt}{2em}").is_empty());

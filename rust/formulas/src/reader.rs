@@ -437,7 +437,7 @@ impl<'a> Reader<'a> {
         loop {
             let start = self.at;
             self.skip_whitespace();
-            if self.take() != Some(Sign::Ascii(b'\\')) || self.read_command() != "hline" {
+            if self.take() != Some(Sign::Ascii(b'\\')) || !matches!(self.read_command(), "hline" | "toprule" | "midrule" | "bottomrule") {
                 self.at = start;
                 return has_rule;
             }
