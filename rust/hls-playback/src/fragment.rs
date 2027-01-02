@@ -1,3 +1,4 @@
+use crate::MAX_HOLE;
 use std::collections::HashMap;
 
 const MAX_SAMPLES: usize = 1 << 16;
@@ -39,13 +40,15 @@ pub struct Timing {
     pub codec: Option<Codec>,
 }
 
-/// The time that a part covers. It starts with its sound, because the sound runs on from part to part, and ends with
-/// the later track: the sound of a video can stop before the picture does.
+/// The time that a part covers. It starts with its sound, because the sound runs on from part to part, or with the
+/// picture where the sound comes late. It ends with the later track: the sound can stop before the picture does.
 pub fn part_range(audio: Option<Track>, video: Option<Track>) -> Option<(f64, f64)> {
     let mut tracks = [audio, video].into_iter().flatten().filter(|track| track.duration > 0.0);
     let first = tracks.next()?;
-    let end = tracks.map(|track| track.start + track.duration).fold(first.start + first.duration, f64::max);
-    Some((first.start, end))
+    Some(tracks.fold((first.start, first.start + first.duration), |(start, end), track| {
+        let start = if start - track.start > MAX_HOLE { track.start } else { start };
+        (start, end.max(track.start + track.duration))
+    }))
 }
 
 struct Header {

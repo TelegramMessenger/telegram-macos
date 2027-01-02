@@ -373,11 +373,27 @@ fn a_part_starts_with_its_sound_and_ends_with_its_last_track() {
         (track(65.039093, 4.99229), track(65.0, 5.0), Some((65.039093, 65.039093 + 4.99229))),
         (None, track(75.0, 0.95), Some((75.0, 75.95))),
         (track(80.0, 0.0), track(75.0, 0.95), Some((75.0, 75.95))),
+        (track(10.2, 4.8), track(10.0, 5.0), Some((10.2, 15.0))),
+        (track(12.0, 3.0), track(10.0, 5.0), Some((10.0, 15.0))),
         (track(10.0, 5.0), None, Some((10.0, 15.0))),
         (track(0.0, 0.0), None, None),
         (None, None, None),
     ] {
         assert_eq!(part_range(audio, video), expected);
+    }
+}
+
+#[test]
+fn a_video_plays_on_where_its_sound_comes_late() {
+    let track = |start, end| Some(Track { start, duration: end - start });
+    for sound in [3.0, 12.0] {
+        let parts = (0..4).filter_map(|index| {
+            let (start, end) = (index as f64 * 5.0, (index + 1) as f64 * 5.0);
+            let audio = if sound < end { track(f64::max(start, sound), end) } else { None };
+            part_range(audio, track(start, end)).map(|(start, end)| part(0, index, start, end))
+        });
+        let buffer = buffer(&parts.collect::<Vec<_>>());
+        assert_eq!(buffer.runs().collect::<Vec<_>>(), [0.0..20.0], "sound from {sound}");
     }
 }
 
