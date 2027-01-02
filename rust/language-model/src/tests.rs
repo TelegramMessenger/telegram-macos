@@ -326,6 +326,18 @@ fn long_text_without_spaces_is_read_in_one_pass() {
 }
 
 #[test]
+fn a_link_fragment_is_not_a_foreign_sentence() {
+    for link in [
+        "example.org#see-you-tomorrow-at-the-station",
+        "example.org:8080/see-you-tomorrow-at-the-station",
+        "https://example.org#see-you-tomorrow-at-the-station",
+    ] {
+        assert!(hides_a_language(link, "ru"), "{link}");
+        assert!(prepare(Sample::Simple(link)).words.is_empty());
+    }
+}
+
+#[test]
 fn only_whole_addresses_are_left_out() {
     for (text, expected) in [
         ("one http://two three", "one three"),
@@ -354,6 +366,9 @@ fn only_whole_addresses_are_left_out() {
         ("one two+three.four five", "one two five"),
         ("one two.three_four five", "one two three four five"),
         ("one two.three?four five", "one five"),
+        ("one two.three#four five", "one five"),
+        ("one two.three:8080/four five", "one five"),
+        ("one two.three:four five", "one four five"),
     ] {
         let prepared = prepare(Sample::Simple(text));
         let joined = prepared.words.iter().map(|w| &prepared.text[w.range.clone()]).collect::<Vec<_>>().join(" ");
