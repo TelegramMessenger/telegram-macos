@@ -1,5 +1,5 @@
 use super::*;
-use telegram_characters::{canonical, is_same};
+use telegram_characters::{canonical, is_same, shifted};
 
 #[derive(Debug, Default, PartialEq)]
 pub enum Text<'a> {
@@ -116,22 +116,6 @@ impl<'a> Attributes<'a> {
         }
         run
     }
-}
-
-fn shifted(text: &str, raised: bool) -> Option<String> {
-    text.chars()
-        .map(|c| {
-            let (digits, signs) = if raised {
-                ("⁰¹²³⁴⁵⁶⁷⁸⁹", "⁺⁻⁻⁼⁽⁾ⁿⁱ")
-            } else {
-                ("₀₁₂₃₄₅₆₇₈₉", "₊₋₋₌₍₎")
-            };
-            match c.to_digit(10) {
-                Some(digit) => digits.chars().nth(digit as usize),
-                None => "+-−=()ni".chars().zip(signs.chars()).find(|pair| pair.0 == c).map(|pair| pair.1),
-            }
-        })
-        .collect()
 }
 
 fn shifts(text: &Text<'_>, raised: bool, depth: usize) -> bool {
