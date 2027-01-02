@@ -225,7 +225,7 @@ impl Machine {
             (Trim(range, path), Paused) => {
                 if let Some(t) = &self.result
                     && range.start >= 0.
-                    && range.start < range.end
+                    && range.end - range.start >= SHORTEST
                     && range.end <= t.seconds
                 {
                     self.start_join(vec![t.path.clone()], Some(range), path.into(), &mut out)

@@ -380,6 +380,17 @@ fn a_trim_replaces_the_recording() {
 }
 
 #[test]
+fn a_trim_shorter_than_a_message_can_be_is_refused_and_the_take_stays() {
+    let mut m = recording_seconds(3.);
+    run(&mut m, [Pause, Ended(3.)]);
+    assert_eq!(m.handle(Trim(1.0..1.3, "t")), []);
+    assert!(!m.trimming());
+    assert_eq!(m.completed(), 3.);
+    assert_eq!(m.handle(Stop), [Publish(Phase::Stopping), AbandonJoin, Publish(Phase::Finished), CloseCapture]);
+    assert_eq!(m.result(), Some(&take("a", 3.)));
+}
+
+#[test]
 fn sending_a_missing_movie_after_reported_progress_is_a_write_error() {
     for pause_first in [false, true] {
         let mut m = recording_after(&[3.]);
