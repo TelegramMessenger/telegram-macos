@@ -136,6 +136,12 @@ impl<'a> Builder<'a> {
         Ok(List(r.values))
     }
 
+    fn disclosure(&mut self) -> Value<'a> {
+        let index = self.disclosure;
+        self.disclosure += 1;
+        Int(index as i64)
+    }
+
     fn id(&mut self) -> usize {
         let id = self.block;
         self.block += 1;
@@ -279,10 +285,18 @@ impl<'a> Builder<'a> {
             }
             Block::List { items, ordered } => return self.list(items, *ordered, place, depth),
             Block::Quote { children, caption, collapsed } => {
+                let mut fields = Fields::default();
+                if *collapsed {
+                    fields.insert("disclosure", self.disclosure());
+                }
                 if children.iter().any(|child| child.quote_text().is_none()) {
-                    self.partial = true;
+                    let nested = *collapsed && matches!(caption, Text::Empty) && matches!(children.as_slice(),
+                        [Block::Quote { children: inner, collapsed: true, .. }]
+                            if !inner.is_empty() && inner.iter().all(|b| matches!(b, Block::Text(Paragraph::Body, _)))
+                    );
+                    self.partial |= !nested;
                     let count = self.blocks.len();
-                    self.path.push(Record(place.fields("quote", Fields::default())));
+                    self.path.push(Record(place.fields("quote", fields)));
                     let footer = (!matches!(caption, Text::Empty)).then_some(caption);
                     self.children(children, 0, footer, depth + 1)?;
                     self.path.pop();
@@ -297,12 +311,10 @@ impl<'a> Builder<'a> {
                     }
                 }
                 let caption = self.runs(caption, id)?;
-                self.row(
-                    "quote",
-                    id,
-                    place,
-                    Fields::from([("parts", List(parts)), ("caption", caption), ("collapsed", Bool(*collapsed))]),
-                );
+                fields.insert("parts", List(parts));
+                fields.insert("caption", caption);
+                fields.insert("collapsed", Bool(*collapsed));
+                self.row("quote", id, place, fields);
             }
             Block::PullQuote(text, caption) => {
                 let id = self.id();
@@ -313,6 +325,7 @@ impl<'a> Builder<'a> {
                 let id = self.id();
                 let mut state = Fields::from([("details", Int(self.details as i64)), ("expanded", Bool(*expanded))]);
                 self.details += 1;
+                state.insert("disclosure", self.disclosure());
                 let path = Record(place.fields("details", state.clone()));
                 state.insert("runs", self.runs(title, id)?);
                 self.row("details", id, place, state);

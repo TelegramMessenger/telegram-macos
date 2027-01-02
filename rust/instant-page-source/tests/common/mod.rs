@@ -187,7 +187,7 @@ fn wire(v: &Value, out: &mut String) {
         Value::Record(r) => {
             let fields: BTreeMap<_, _> = r.0.iter().map(|(key, v)| (*key, v)).collect();
             assert_eq!(fields.len(), r.0.len());
-            record(fields.into_iter(), out)
+            record(fields.into_iter().filter(|(key, _)| *key != "disclosure"), out)
         }
     }
 }

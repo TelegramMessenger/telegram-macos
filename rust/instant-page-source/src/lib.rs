@@ -223,6 +223,7 @@ struct Builder<'a> {
     block: usize,
     item: usize,
     details: usize,
+    disclosure: usize,
     article: usize,
     previous: Option<&'a Text<'a>>,
     anchor_keys: BTreeSet<Cow<'a, str>>,

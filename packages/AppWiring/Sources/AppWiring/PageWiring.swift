@@ -12,7 +12,7 @@ import GalleryUI
 import ImageCanvasUI
 import InAppSettings
 import InputDataUI
-import InstantPageUI
+import InstantPageRendering; import InstantPageUI
 import LocalAnimations
 import LockdownDialogs
 import LoomApp
@@ -54,7 +54,7 @@ public extension AppHooks {
         FeatureNavigationHooks.hasFeatureModal = hasFeatureModal
         connectBrowser()
         WebAppLoomScreens.register()
-        InstantPageInlineViews.install()
+        InstantPageInlineHooks.makeSurface = { InstantPageInlineView(account: $0) }
         GalleryHooks.savedGifs = { $0.loomReadOrderedMedia(listId: Namespaces.OrderedItemList.CloudRecentGifs, limit: Int.max) }
         GalleryHooks.install()
         connectGroupCalls()

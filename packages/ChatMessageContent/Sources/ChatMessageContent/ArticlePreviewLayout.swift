@@ -5,7 +5,8 @@ import TelegramCore
 import TelegramTheme
 
 public final class ArticlePreviewLayout {
-    public let width: CGFloat, height: CGFloat, bottom: CGFloat
+    public let width: CGFloat, height: CGFloat
+    public var bottom: CGFloat { inline?.height ?? layout?.items.lazy.map(\.frame.maxY).max() ?? height }
     public let theme: InstantPageTheme
     public let layout: InstantPageV2Layout?
     let inline: (any InstantPageInlineSurface)?
@@ -15,11 +16,10 @@ public final class ArticlePreviewLayout {
         theme = ChatInstantPageTheme.buildInstantPageTheme(for: presentation, isIncoming: true, isBubbled: false)
         if let account, let surface = InstantPageInlineHooks.makeSurface(account),
            let measured = surface.update(page: page, theme: theme, width: width), measured <= (limit ?? .infinity) {
-            (inline, layout, height, bottom) = (surface, nil, measured, measured)
+            (inline, layout, height) = (surface, nil, measured)
         } else {
             let result = layoutInstantPageV2(webpage: TelegramMediaWebpage(page: page), instantPage: page, boundingWidth: width, horizontalInset: 0, theme: theme)
             (inline, layout, height) = (nil, result, result.contentSize.height)
-            bottom = result.items.lazy.map(\.frame.maxY).max() ?? result.contentSize.height
         }
     }
 
