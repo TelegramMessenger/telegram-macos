@@ -79,7 +79,6 @@ The publisher is typed (`"sig"` or `"hash"` is its own hashed part), so a conten
 | Write operations | 64/s sustained, burst 256, per namespace; widgets and documents also share 256/s, burst 1024 |
 | Batches queued while a namespace loads | 64 |
 | Flush delay | 250 ms for app screens and overrides, 2 s for widgets and documents |
-| XPC requests | 32/s sustained, burst 128, ≤ 2 MiB, ≤ 256 operations each |
 
 A write over a limit is refused as a whole (a batch is all-or-nothing) and the document's `on storeError(reason, key)` runs, with `reason` one of `quota`, `keys`, `key`, `value`, `rate`, `account`.
 
@@ -90,26 +89,16 @@ A write over a limit is refused as a whole (a batch is all-or-nothing) and the d
 - **Writes.** `set`, `remove` and `clear` validate the key and encode the value on the calling thread (bounded by the value limits; for documents in the app that is main), update the cache at once (so `get` and watchers see them in the same turn) and mark the namespace dirty. A serial utility queue builds the blobs and flushes dirty namespaces after the flush delay, in one Postbox transaction per flush (blobs + registry), and also when the app resigns active or hides, and synchronously (up to 1 s) when it terminates. A namespace is created only by its first write that stores something.
 - **Watching.** `state x = initial from store.watch(key, default?)` follows a key: it emits the stored value, or `default` when the key is missing (no emission at all when it is missing and there is no default), and again after every change to that key from any document of the namespace, on main. `store.get` is not reactive: an expression using it is not re-evaluated when the key changes. Watchers are told on the next main-thread turn, so a read-modify-write in an action reads with `store.get`, which already sees every earlier write of the same turn.
 
-## Widgets over XPC
-
-Widgets draw in a sandboxed process, which has no Postbox. The app runs a `LoomStoreBroker`; each XPC connection gets one `LoomStoreBrokerSession` created by the app with the namespace it assigned when it launched that widget. Requests carry no namespace and no identity, so a widget process can't ask for another one.
-
-- `LoomStoreXPC` (`@objc`): `store(_ request: Data, reply: (Data) -> Void)`. Any service interface can adopt it.
-- Requests are the store codec: `load`, or a batch of `set`/`remove`/`clear` operations. Every request is untrusted input: size first, then a bounded decode, then the operation count, the rate limit, the key and value rules and the quotas, all on the store's queue.
-- Replies: the snapshot for `load` (at most the namespace quota), `ok` with the usage, or an error. A broken or oversized request is a protocol error; the 8th ends the session (the connection is invalidated).
-- **The boundary is the connection, not the process.** One `WidgetService.xpc` instance hosts every widget session of the app. A widget interpreter can only use the channel its session was given, but a compromised service process holds the channels of every live widget session in it, so it can reach those namespaces (never app screens', never other tables). Giving each untrusted publisher its own process or endpoint closes that; until then, the quotas and the untrusted budget bound the damage.
-- The widget side, `LoomStoreRemote`, keeps a local mirror, applies writes optimistically, sends them in batches every 100 ms and reloads the snapshot when the broker refuses one.
-
 ## Hosts
 
 - **App screens.** `installLoomStoreHooks()` sets `LoomScreenController.storeLibraries`. A screen whose document imports `store` and has an id gets `LoomStoreLibrary.make(session)` merged last into its libraries, with `.app(screen:)` for the bundled document and `.override(screen:, signer: "local")` while an override shows; `meta sensitive` screens get none.
-- **Anything else.** `LoomStoreLibrary.make(store.session(namespace))` (or a `LoomStoreRemote` in a widget process) merged last over the host's libraries; the store library must never go through the process-wide plugin tables.
-- **Tests.** `packages/LoomStore` (`swift test`): isolation, quotas, persistence across a relaunch on a directory backend, uninstall, `store.watch` in a real runtime, the broker over a real anonymous `NSXPCListener`, fuzzing of the codec and the broker, and the audit of the app backend.
+- **Anything else.** `LoomStoreLibrary.make(store.session(namespace))` merged last over the host's libraries; the store library must never go through the process-wide plugin tables.
+- **Tests.** `packages/LoomStore` (`swift test`): isolation, quotas, persistence across a relaunch on a directory backend, uninstall, `store.watch` in a real runtime, fuzzing of the codec, and the audit of the app backend.
 
 ## Lifetime
 
 - Per account: the store is owned by the `AccountContext` and writes to its Postbox; logging out deletes the data with the account.
-- Uninstall: `LoomStore.remove(namespace)` drops the cache entry, the blob and the registry row in one transaction, and revokes every open session and XPC broker session of that namespace (they answer `unavailable`), so a running widget can't write it back. A reinstall gets a fresh session. `sweep(kinds:keeping:)` removes namespaces of the given kinds that are no longer installed.
+- Uninstall: `LoomStore.remove(namespace)` drops the cache entry, the blob and the registry row in one transaction, and revokes every open session of that namespace (they answer `unavailable`), so a running widget can't write it back. A reinstall gets a fresh session. `sweep(kinds:keeping:)` removes namespaces of the given kinds that are no longer installed.
 
 ## Threats and answers
 
@@ -117,18 +106,16 @@ Widgets draw in a sandboxed process, which has no Postbox. The app runs a `LoomS
 |---|---|
 | A document reads another document's data | The namespace is captured in the library closure by the host; no API takes a namespace or lists them. Tested with two namespaces on one store. |
 | A user override reads what the bundled screen stored | Overrides get their own `override` namespace with the signer fingerprint. |
-| A compromised widget process asks for another namespace | The session's namespace is fixed when the app creates it for the connection; requests carry none. Tested over a real anonymous `NSXPCListener`. |
 | Reaching other Postbox tables | The package has no Postbox; the backend only builds ids in collection -76. `LoomStoreIsolationTests` checks the sources. |
 | Key or namespace collisions through separators | Keys stay inside the blob; namespace ids hash a length-prefixed encoding. |
 | Filling the disk or the database | Per-namespace bytes and keys, an account total and a namespace count. |
-| Write storms, main-thread or disk DoS | Token buckets per namespace and per XPC session; writes are coalesced; validation and encoding run off main. |
+| Write storms, main-thread or disk DoS | Token buckets per namespace; writes are coalesced; validation and encoding run off main. |
 | Huge or deep values, NaN, non-data values | Bounded encoder and decoder (depth, nodes, string size), finite doubles only, spans stored as text. Fuzzed. |
 | Corrupted or hostile blob on disk | Bounded decode; on failure the namespace loads empty and the error is logged without data. |
 | Secrets end up in storage | `meta sensitive` documents get no store; nothing is logged with values; data stays in the encrypted account database. |
 | Data outlives the widget or the account | Uninstall removes the namespace; logout removes the Postbox. |
 | A future TelegramCore change evicts the collection | Audit test and this note. |
 | The whole database is wiped (downgrade, open failures, Clear Database) | Accepted: the store is local; documents keep nothing they can't lose. |
-| A compromised widget service process | Reaches only the sessions it hosts (above); quotas and the untrusted budget bound it. |
 | Untrusted documents exhaust account limits | A separate untrusted budget (bytes, namespaces, shared write rate). |
 | A widget writes its namespace back after uninstall | Sessions carry a generation; removal revokes them. |
 | A content hash poses as a signer | Typed publisher parts. |
