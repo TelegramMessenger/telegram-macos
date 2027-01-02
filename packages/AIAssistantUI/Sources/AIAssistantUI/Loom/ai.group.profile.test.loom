@@ -20,7 +20,7 @@ test "group profile actions retain the group, member and lead IDs" {
     expectCall("aiProfile.reloadGroup", args: [4])
 }
 
-test "pending member menus keep their original order after a source update" {
+test "member menus apply to the current group after a source update" {
     set(id: 4, group: ["ids": [10, 79, 10, 22], "ready": true, "name": "Crew", "avatar": "", "chat": false, "custom": [], "maximum": 8, "saving": false, "chatList": false, "summary": false, "discuss": false, "members": [
             ["id": 10, "known": true, "name": "Last", "role": "", "avatar": ""],
             ["id": 79, "known": false, "name": "", "role": "", "avatar": ""],
@@ -34,9 +34,31 @@ test "pending member menus keep their original order after a source update" {
             ["id": 22, "known": true, "name": "", "role": "", "avatar": ""],
         ]])
     handle("memberMenu", args: ["lead"])
-    expectCall("aiProfile.setMembers", args: [4, [22, 10, 79, 10]])
+    expectCall("aiProfile.setMembers", args: [4, [22, 50]])
+    menu("member.22")
     handle("memberMenu", args: ["remove"])
-    expectCall("aiProfile.setMembers", args: [4, [10, 79, 10]])
+    expectCall("aiProfile.setMembers", args: [4, [50]])
+}
+
+test "a refreshed group cannot lose its last member or restore a departed lead" {
+    set(id: 4, group: ["ready": true, "ids": [1, 2], "members": [["id": 1], ["id": 2]]])
+    menu("member.2")
+    set(group: ["ready": true, "ids": [1], "members": [["id": 1]]])
+    handle("memberMenu", args: ["lead"])
+    set(group: ["ready": true, "ids": [1, 2], "members": [["id": 1], ["id": 2]]])
+    menu("member.2")
+    set(group: ["ready": true, "ids": [2], "members": [["id": 2]]])
+    handle("memberMenu", args: ["remove"])
+    expectCall("aiProfile.setMembers", count: 0)
+}
+
+test "a pending Add checks the refreshed membership and limit" {
+    set(id: 4, group: ["ids": [1, 2], "maximum": 3, "custom": [["id": 2], ["id": 3]]])
+    handle("addMember", args: [2])
+    handle("addMember", args: [4])
+    set(group: ["ids": [1, 2], "maximum": 2, "custom": [["id": 3]]])
+    handle("addMember", args: [3])
+    expectCall("aiProfile.setMembers", count: 0)
 }
 
 test "unknown members use the member count in the header" {

@@ -34,6 +34,7 @@ state starFunds = nil from account.stars()
 state premium = false from account.isPremium()
 state filterId = "all"
 state pendingTransfer = ""
+state transferCost = 0
 state pendingAuction = ""
 state auction = nil
 state activeGift = ""
@@ -106,6 +107,7 @@ on gift(id) {
                 navigate.buyStars(owned.cost)
             } else {
                 pendingTransfer = id
+                transferCost = owned.cost ?? 0
                 let giftName = literalName(owned.title) + " #" + str(owned.number)
                 let recipient = literalName(catalog.peerName)
                 let info = owned.cost > 0 ? l10n("Gift.Transfer.Confirmation.Text", giftName, recipient, amounts.starsLabel(owned.cost)) : l10n("Gift.Transfer.Confirmation.TextFree", giftName, recipient)
@@ -145,6 +147,11 @@ on transferConfirmed(accepted) {
     let id = pendingTransfer
     pendingTransfer = ""
     if accepted == true && !closing && id != "" && activeGift == id {
+        let current = collectible(id)
+        if current == nil || (current.cost ?? 0) != transferCost {
+            ui.toast(l10n("Gift.Unavailable"))
+            return
+        }
         closing = true
         gifts.transfer(id)
         ui.done()

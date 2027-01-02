@@ -1,3 +1,26 @@
+test "the boost link menu belongs to the address it showed" {
+    set(data: ["link": "https://t.me/lab?boost"])
+    handle("linkMenu", args: ["https://t.me/lab?boost"])
+    expectCall("ui.menu", args: ["linkAction", [["id": "https://t.me/lab?boost", "title": "Copy", "icon": "menu_copy"]]])
+    set(data: ["link": "https://t.me/c/1001?boost"])
+    handle("linkAction", args: ["https://t.me/lab?boost"])
+    expectCall("ui.copy", count: 0)
+    handle("linkAction", args: ["https://t.me/c/1001?boost"])
+    expectCall("ui.copy", args: ["https://t.me/c/1001?boost", l10n("Share.Link.Copied")])
+}
+
+test "a delayed boost link click cannot copy or share a replacement address" {
+    set(data: ["link": "https://t.me/c/1001?boost"])
+    handle("linkCopy", args: ["https://t.me/lab?boost"])
+    handle("linkShare", args: ["https://t.me/lab?boost"])
+    handle("linkMenu", args: ["https://t.me/lab?boost"])
+    expectCall("ui.copy", count: 0)
+    expectCall("ui.share", count: 0)
+    expectCall("ui.menu", count: 0)
+    handle("linkShare", args: ["https://t.me/c/1001?boost"])
+    expectCall("ui.share", args: ["https://t.me/c/1001?boost"])
+}
+
 test "boost stats computes premium percentage, prepaid artwork and anonymous months" {
     set(data: [
         "status": [
