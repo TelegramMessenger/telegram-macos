@@ -126,11 +126,31 @@ impl<'a> Batch<'a> {
             .filter(|n| n.has_double_s())
             .map(|n| (whole_word(Cow::Borrowed(n.text())), 0))
             .collect();
+        let mut len_mask = 0u64;
+        let mut first_bytes = [0u64; 4];
+        for (k, _) in &terms {
+            let l = k.len();
+            if l < 64 {
+                len_mask |= 1u64 << l;
+            }
+            if let Some(&b) = k.as_bytes().first() {
+                first_bytes[usize::from(b >> 6)] |= 1u64 << (b & 63);
+            }
+        }
+        let all_short = terms.iter().all(|(k, _)| k.len() < 64);
+        let term_map = (terms.len() >= 4).then(|| {
+            let mut map = HashMap::with_capacity_and_hasher(terms.len(), BuildHasherDefault::<PeerHasher>::default());
+            for (i, (key, _)) in terms.iter().enumerate() {
+                map.insert(key.as_ref(), i);
+            }
+            map
+        });
+        let filter = Filter::parse(search.filter);
         for (index, message) in self.messages.iter().enumerate() {
             let text = self.body(message);
             if !search.dates.contains(&message.timestamp)
                 || peers.as_ref().is_some_and(|ids| !ids.contains(&normalized(message.peer)))
-                || !matches_filter(message, text, search.filter)
+                || !filter.matches(message, text)
             {
                 continue;
             }
@@ -150,19 +170,46 @@ impl<'a> Batch<'a> {
             let Some(&(_, position)) = hits.peek() else { continue };
             let mut length = 0;
             frequencies.fill(0);
-            alternatives.values_mut().for_each(|n| *n = 0);
-            for word in body.word_keys() {
+            let has_alternatives = !alternatives.is_empty();
+            if has_alternatives {
+                alternatives.values_mut().for_each(|n| *n = 0);
+            }
+            let mut tally = |word: &str| {
                 length += 1;
-                if let [(key, _)] = terms.as_slice() {
-                    frequencies[0] += usize::from(word == *key);
-                } else if let Ok(i) = terms.binary_search_by(|(key, _)| key.cmp(&word)) {
-                    frequencies[i] += 1;
+                let wlen = word.len();
+                let len_ok = if wlen < 64 {
+                    len_mask & (1u64 << wlen) != 0
+                } else {
+                    !all_short
+                };
+                if len_ok {
+                    let b = word.as_bytes()[0];
+                    if first_bytes[usize::from(b >> 6)] & (1u64 << (b & 63)) != 0 {
+                        if let [(key, _)] = terms.as_slice() {
+                            frequencies[0] += usize::from(word == key.as_ref());
+                        } else if let Some(map) = &term_map {
+                            if let Some(&i) = map.get(word) {
+                                frequencies[i] += 1;
+                            }
+                        } else if let Some(i) = terms.iter().position(|(key, _)| key.as_ref() == word) {
+                            frequencies[i] += 1;
+                        }
+                    }
                 }
-                if !alternatives.is_empty()
+                if has_alternatives
                     && (word.contains('ß') || word.contains("ss"))
-                    && let Some(n) = alternatives.get_mut(whole_word(word).as_ref())
+                    && let Some(n) = alternatives.get_mut(whole_word(Cow::Borrowed(word)).as_ref())
                 {
                     *n += 1;
+                }
+            };
+            if let Some(words) = body.original_words() {
+                for word in words {
+                    tally(word.as_ref());
+                }
+            } else {
+                for word in body.direct_words() {
+                    tally(word);
                 }
             }
             let start = matches.len();
@@ -253,18 +300,50 @@ fn whole_word(word: Cow<'_, str>) -> Cow<'_, str> {
     if word.contains('ß') { Cow::Owned(word.replace('ß', "ss")) } else { word }
 }
 
-fn matches_filter(message: &Message, text: &str, filter: &str) -> bool {
-    let has = |kind| message.kinds.contains(&kind);
-    match filter {
-        "photos" => has("photo"),
-        "videos" => has("video"),
-        "media" => has("photo") || has("video"),
-        "files" => has("file"),
-        "music" => has("music"),
-        "voice" | "voiceOrVideo" => has("voice"),
-        "links" => message.link || text.contains("http://") || text.contains("https://"),
-        "gifs" => has("gif"),
-        "polls" => has("poll"),
-        _ => true,
+#[derive(Clone, Copy)]
+enum Filter {
+    All,
+    Photos,
+    Videos,
+    Media,
+    Files,
+    Music,
+    Voice,
+    Links,
+    Gifs,
+    Polls,
+}
+
+impl Filter {
+    fn parse(filter: &str) -> Self {
+        match filter {
+            "photos" => Self::Photos,
+            "videos" => Self::Videos,
+            "media" => Self::Media,
+            "files" => Self::Files,
+            "music" => Self::Music,
+            "voice" | "voiceOrVideo" => Self::Voice,
+            "links" => Self::Links,
+            "gifs" => Self::Gifs,
+            "polls" => Self::Polls,
+            _ => Self::All,
+        }
+    }
+
+    #[inline]
+    fn matches(self, message: &Message, text: &str) -> bool {
+        let has = |kind| message.kinds.contains(&kind);
+        match self {
+            Self::Photos => has("photo"),
+            Self::Videos => has("video"),
+            Self::Media => has("photo") || has("video"),
+            Self::Files => has("file"),
+            Self::Music => has("music"),
+            Self::Voice => has("voice"),
+            Self::Links => message.link || text.contains("http://") || text.contains("https://"),
+            Self::Gifs => has("gif"),
+            Self::Polls => has("poll"),
+            Self::All => true,
+        }
     }
 }
