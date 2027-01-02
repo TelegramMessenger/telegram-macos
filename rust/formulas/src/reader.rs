@@ -902,7 +902,8 @@ impl<'a> Reader<'a> {
             b':' => return Some((Kind::Relation, self.added_sign('\u{2236}'))),
             b'-' => return Some((Kind::BinaryOperator, self.added_sign('\u{2212}'))),
             b'\'' => return Some((Kind::Ordinary, self.added_sign('\u{2032}'))),
-            b'+' | b'*' => Kind::BinaryOperator,
+            b'+' => Kind::BinaryOperator,
+            b'*' => return Some((Kind::BinaryOperator, self.added_sign('\u{2217}'))),
             b'.' => Kind::Number,
             _ => Kind::Ordinary,
         };
