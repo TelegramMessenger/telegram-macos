@@ -107,3 +107,40 @@ fn the_extension_named_like_the_type_goes_before_its_neighbours_of_equal_weight(
     let db = Database::load(&[Directory { globs: equal, ..Directory::default() }]).unwrap();
     assert_eq!(db.filename_extension("video/mp4"), Some("mp4"));
 }
+
+#[test]
+fn unicode_crlf_alias_cycles_and_long_suffixes() {
+    let long_suffix = format!("50:text/long:*{}\n", "a".repeat(261));
+    let mut globs = "50:text/kelvin:*.K:cs\n50:text/kelvin-ci:*.\u{212a}\n".to_owned();
+    globs.push_str("50:text/comb:*\u{0301}x\n");
+    globs.push_str("50:text/crlf:*a\r\nb\n");
+    globs.push_str("50:text/dot:*.txt\n");
+    globs.push_str("50:text/nondot:*~\n");
+    globs.push_str("50:text/dup:*.dup\n50:text/dup:*.dup\n");
+    globs.push_str("50:text/tie:*.tie\n50:text/tie2:*.tie\n");
+    globs.push_str(&long_suffix);
+    let aliases = b"text/self text/self\n\
+text/c1 text/c2\ntext/c2 text/c1\n\
+text/d1 text/d2\ntext/d2 text/d3\ntext/d3 text/d2\n\
+text/chain1 text/chain2\ntext/chain2 text/dot\n";
+    let db = Database::load(&[Directory { globs: globs.as_bytes(), aliases, ..Directory::default() }]).unwrap();
+    assert_eq!(db.mime_type("file.K"), Some("text/kelvin"));
+    assert_eq!(db.mime_type("file.k"), Some("text/kelvin-ci"));
+    assert_eq!(db.mime_type("file.\u{212a}"), Some("text/kelvin"));
+    assert_eq!(db.mime_type_for_extension("K"), Some("text/kelvin"));
+    assert_eq!(db.mime_type_for_extension("k"), Some("text/kelvin-ci"));
+    assert_eq!(db.mime_type("a\u{0301}x"), None);
+    assert_eq!(db.mime_type("notes.txt~"), Some("text/nondot"));
+    assert_eq!(db.mime_type("a.dup"), Some("text/dup"));
+    assert_eq!(db.mime_type("a.tie"), None);
+    assert_eq!(db.mime_type("xa"), Some("text/crlf"));
+    assert_eq!(db.mime_type(&"z".repeat(260)), None);
+    assert_eq!(db.mime_type_for_extension("\u{0301}"), None);
+    assert_eq!(db.mime_type_for_extension("a\r\n.txt"), Some("text/dot"));
+    assert_eq!(db.filename_extension("text/self"), None);
+    assert_eq!(db.filename_extension("text/c1"), None);
+    assert_eq!(db.filename_extension("text/d1"), None);
+    assert_eq!(db.filename_extension("text/chain1"), Some("txt"));
+    assert_eq!(db.filename_extension("TEXT/CHAIN1"), Some("txt"));
+    assert_eq!(db.icon_names("text/d1")[0], "text-d1");
+}
