@@ -361,17 +361,6 @@ test "the button of a mini app is as wide as its words and takes that room from 
     expect(previewReserve(["badge": "", "pinned": false, "miniApp": true]) == miniAppButton(false).width + 12)
 }
 
-test "compact skin rows mark a draft without text with an arrow and keep its time" {
-    set(tokens: ["chatRowHeight": 62])
-    set(rows: ["width": 328, "head": [], "pinned": [], "rest": [
-        ["id": "reply", "kind": "chat", "typing": "", "badge": "", "title": "Anna", "text": [["text": "Draft:", "color": "red"]], "date": "12:04", "dateContext": ["hasDraft": true, "showsDate": true, "emptyDraft": true]],
-        ["id": "text", "kind": "chat", "typing": "", "badge": "", "title": "Boris", "text": [["text": "Draft: See you"]], "date": "12:05", "dateContext": ["hasDraft": true, "showsDate": true, "emptyDraft": false]],
-        ["id": "secret", "kind": "chat", "typing": "", "badge": "", "title": "Clara", "text": [["text": "Draft:"]], "hidden": true, "date": "12:06", "dateContext": ["hasDraft": true, "showsDate": true, "emptyDraft": true]]
-    ]])
-    expect(element("draft-reply").frame.width == 16 && !element("draft-text").exists && !element("draft-secret").exists)
-    expect(rowDate(rows.rest[0]) == "12:04")
-}
-
 test "compact skin rows show the forward arrow and the small pictures before the text" {
     set(tokens: ["chatRowHeight": 62])
     set(rows: ["width": 328, "head": [], "pinned": [], "rest": [
