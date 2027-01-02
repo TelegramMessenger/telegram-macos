@@ -181,7 +181,7 @@ component MediaThumb(row) {
         } else if row.thumb != "" {
             RoundedPicture(name: row.thumb, radius: thumbnailRadius(row)).frame(width: side, height: side)
         }
-        if shadesFile(row) { Rect().background("#358CD44C|#3585D44C").cornerRadius(thumbnailRadius(row)).frame(width: side, height: side).id("shade_" + row.id) }
+        if shadesFile(row) { MediaTileShade(width: side, height: side, radius: thumbnailRadius(row), small: true).id("shade_" + row.id) }
         if row.kind == "voice" {
             if row.hasVideo && data.onStage { RoundMedia(name: "peerMediaVideo:\(row.id)", size: 40) }
             if row.status != "" && !(row.instantVideo && audio.id == row.id && audio.playing) {
