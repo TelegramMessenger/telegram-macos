@@ -9,7 +9,7 @@ state value = ""
 state unsaved = false from ui.unsaved(trim(value) != "")
 
 on submit(id) { emit("primary") }
-on primary() { if trim(value) == "" || utf16(value) > 1000 { ui.shake("value") } else { ui.done(trim(value)) } }
+on primary() { if trim(value) == "" || utf16(trim(value)) > 1000 { ui.shake("value") } else { ui.done(trim(value)) } }
 
 FormPage(sections: [
     ["gap": sectionGap, "header": prompt, "rows": [["kind": "input", "id": "value", "value": $value, "placeholder": prompt, "limit": 1000, "counter": true, "multiline": true]]]
