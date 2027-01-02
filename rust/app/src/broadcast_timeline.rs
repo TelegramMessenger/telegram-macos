@@ -97,7 +97,20 @@ impl Live {
         self.network = place as u64;
     }
 
-    fn told(&mut self, mut event: Event, now: f64) -> Order {
+    fn told(&mut self, event: Event, now: f64) -> (Order, bool) {
+        let order = self.next(event, now);
+        if order != Order::Keep {
+            return (order, false);
+        }
+        let go_on = Told::Continue { quality: None };
+        let go_on = Event::Player {
+            play: 0,
+            event: go_on,
+        };
+        (self.next(go_on, now), true)
+    }
+
+    fn next(&mut self, mut event: Event, now: f64) -> Order {
         if let Event::Player { play, event } = &mut event {
             match event {
                 Told::Loaded { id, charged, .. } => {
@@ -199,10 +212,10 @@ fn network(id: u64, input: &[u8], _: &mut [u8]) -> bool {
 fn step(id: u64, input: &[u8], output: &mut [u8]) -> bool {
     let row = with(id, |live| {
         let (event, now) = read(words(input)?)?;
-        let row = row(live.told(event, now));
-        Some((row, live.side.is_done()))
+        let (order, keeps) = live.told(event, now);
+        Some((row(order), live.side.is_done(), keeps))
     });
-    row.is_some_and(|(row, is_last)| {
+    row.is_some_and(|(row, is_last, keeps)| {
         write(
             output,
             [
@@ -214,6 +227,7 @@ fn step(id: u64, input: &[u8], output: &mut [u8]) -> bool {
                 row.value.cast_unsigned(),
                 row.time.to_bits(),
                 is_last.into(),
+                keeps.into(),
             ],
         )
     })
@@ -289,9 +303,8 @@ fn row(order: Order) -> Row {
         ..Row::default()
     };
     match order {
-        Order::Rest => Row::default(),
+        Order::Rest | Order::Keep => Row::default(),
         Order::Player { play, order } => asked(play, order),
-        Order::Keep => new(11, 0),
         Order::Playing { is_playing } => new(12, is_playing.into()),
         Order::State(state) => Row {
             level: state.is_transitioning_from_broadcast_to_rtc.into(),
@@ -367,6 +380,7 @@ mod tests {
     use super::*;
 
     const WHOLE: f64 = 100.0;
+    const KEEPS: u64 = 11;
 
     fn pack(words: &[u64]) -> Vec<u8> {
         words.iter().flat_map(|word| word.to_ne_bytes()).collect()
@@ -383,11 +397,12 @@ mod tests {
         let mut call = [event, of, is_on, 0, 2, value, 1000, seconds, now.to_bits()];
         let (mut orders, mut is_done) = (Vec::new(), false);
         loop {
-            let mut order = [9; 64];
+            let mut order = [9; 72];
             assert!(step(id, &pack(&call), &mut order), "{call:?}");
-            let order: [u64; 8] = words(&order).expect("eight words");
-            let [.., is_last] = order;
+            let order: [u64; 9] = words(&order).expect("nine words");
+            let [.., is_last, keeps] = order;
             assert!(!is_done || order[0] == 0, "{order:?} after the last one");
+            orders.extend((keeps == 1).then_some([KEEPS, 0, 0, 0, 0, 0, 0]));
             if order[0] == 0 {
                 return orders;
             }
@@ -701,7 +716,7 @@ mod tests {
             let has_sound = sound.is_some().into();
             let sound = sound.unwrap_or_default().to_bits();
             let call = [17, of, is_film, has_sound, 0, 0, 0, sound, WHOLE.to_bits()];
-            let mut order = [9; 64];
+            let mut order = [9; 72];
             assert!(step(id, &pack(&call), &mut order));
             let mut orders = vec![words(&order[..56]).expect("seven words")];
             orders.extend(told(id, WHOLE, [0, 0, 0, 0]));
@@ -747,7 +762,7 @@ mod tests {
             let id = opened(kind, "bridge last numbers");
             let hears = |mut call: [u64; 9]| {
                 for _ in 0..1000 {
-                    let mut order = [0; 64];
+                    let mut order = [0; 72];
                     if !step(id, &pack(&call), &mut order) || order[..8] == [0; 8] {
                         return;
                     }
@@ -773,7 +788,7 @@ mod tests {
 
     #[test]
     fn a_wrong_call_is_refused() {
-        let (id, mut order) = (opened(STREAM, "bridge wrong"), [0; 64]);
+        let (id, mut order) = (opened(STREAM, "bridge wrong"), [0; 72]);
         let call = |event, min| pack(&[event, 0, 1, min, 0, 0, 0, 0, 0]);
         assert!(!step(id, &call(18, 0), &mut order));
         assert!(!step(id, &call(4, 3), &mut order));

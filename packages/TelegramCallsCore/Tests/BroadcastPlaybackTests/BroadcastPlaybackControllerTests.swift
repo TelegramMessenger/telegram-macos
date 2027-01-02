@@ -181,7 +181,11 @@ final class BroadcastPlaybackControllerTests: XCTestCase {
         XCTAssertEqual(listener.loads.map(\.request.timestampMs), [127_000, 128_000])
         late(ready, NSObject())
         XCTAssertEqual(listener.log, ["start", "stop", "start"])
-        listener.loads[0].answer(ready, NSObject())
+        part = NSObject()
+        weak var given = part
+        listener.loads[0].answer(ready, part)
+        part = nil
+        XCTAssertNil(given)
         XCTAssertEqual(listener.log, ["start", "stop", "start", "audio 127000", "play 127000"])
         XCTAssertEqual(listener.loads.count, 3)
 

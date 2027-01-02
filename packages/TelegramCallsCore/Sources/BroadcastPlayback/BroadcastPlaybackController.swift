@@ -3,6 +3,8 @@ import TelegramRust
 private final class BroadcastTask {
     var work: BroadcastCancellable?
     var isCancelled = false
+    var isAsking = true
+    var early: (() -> Void)?
 
     func cancel() {
         self.isCancelled = true
@@ -103,34 +105,33 @@ public final class BroadcastPlaybackController<Environment: BroadcastPlaybackEnv
             var order = TelegramBroadcastOrder()
             let status = telegram_broadcast_step(self.id, &call, MemoryLayout<TelegramBroadcastCall>.size, &order, MemoryLayout<TelegramBroadcastOrder>.size)
             precondition(status == TELEGRAM_RUST_DONE)
+            if order.keeps != 0 { keep() }
             switch order.kind {
             case TelegramBroadcastAskEdge:
                 self.ask(order.id) { then in
-                    environment.requestLiveEdge { [weak self] outcome in
-                        then {
-                            guard case let .edge(reportedMs) = outcome else { self?.take(TelegramBroadcastEdge, id: order.id); return }
-                            self?.take(TelegramBroadcastEdge, id: order.id, value: reportedMs, isOn: true)
+                    environment.requestLiveEdge { outcome in
+                        then { controller in
+                            guard case let .edge(reportedMs) = outcome else { return controller.take(TelegramBroadcastEdge, id: order.id) }
+                            controller.take(TelegramBroadcastEdge, id: order.id, value: reportedMs, isOn: true)
                         }
                     }
                 }
             case TelegramBroadcastLoad:
                 let request = order.request
                 self.ask(order.id) { then in
-                    environment.loadPart(request) { [weak self] outcome, part in
-                        then { self?.answer(outcome, part: part, to: request, id: order.id) }
+                    environment.loadPart(request) { outcome, part in
+                        then { $0.answer(outcome, part: part, to: request, id: order.id) }
                     }
                 }
             case TelegramBroadcastWait:
                 self.ask(order.id, isTimer: true) { then in
-                    environment.schedule(after: order.time) { [weak self] in then { self?.take(TelegramBroadcastTimer, id: order.id) } }
+                    environment.schedule(after: order.time) { then { $0.take(TelegramBroadcastTimer, id: order.id) } }
                 }
             case TelegramBroadcastCancel:
                 self.requests.removeValue(forKey: order.id)?.cancel()
                 self.timers.removeValue(forKey: order.id)?.cancel()
             case TelegramBroadcastAddPart:
                 parts.append((Int(order.value), order.request))
-            case TelegramBroadcastKeep:
-                keep()
             case TelegramBroadcastDeliver:
                 if let audio = self.held[parts[0].request] { environment.addAudio(audio, at: parts[0].request.timestampMs) }
                 for (endpoint, request) in parts.dropFirst() {
@@ -176,23 +177,21 @@ public final class BroadcastPlaybackController<Environment: BroadcastPlaybackEnv
         if isTimer { self.timers[id] = task } else { self.requests[id] = task }
     }
 
-    private func ask(_ id: UInt64, isTimer: Bool = false, _ request: (@escaping (@escaping () -> Void) -> Void) -> BroadcastCancellable) {
+    private func ask(_ id: UInt64, isTimer: Bool = false, _ request: (@escaping (@escaping (BroadcastPlaybackController) -> Void) -> Void) -> BroadcastCancellable) {
         let task = BroadcastTask()
-        var isAsking = true
-        var early: (() -> Void)?
         task.work = request { [weak self] work in
             guard let self, !task.isCancelled else { return }
-            if isAsking {
-                early = work
+            if task.isAsking {
+                task.early = { work(self) }
             } else {
                 self.set(nil, id, isTimer: isTimer)
-                work()
+                work(self)
             }
         }
-        isAsking = false
-        self.set(early == nil ? task : nil, id, isTimer: isTimer)
-        guard let work = early else { return }
-        early = nil
+        task.isAsking = false
+        self.set(task.early == nil ? task : nil, id, isTimer: isTimer)
+        guard let work = task.early else { return }
+        task.early = nil
         work()
     }
 

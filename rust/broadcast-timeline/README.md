@@ -45,7 +45,7 @@ The speed of the link belongs to all players of the app, and the time of an answ
 
 - Every play has a new player and a number. The orders of the player carry the number, and its answers bring it back. For Swift both are one id: the number in the upper 32 bits, the id of the player in the lower. An answer with the number of an earlier play says nothing, and the speakers told before it go with it. Names, channels and `Event::Continue` are heard with any number.
 - The names and the channels told before a play are told again to its player. `Order::Clear` forgets them, and the app tells its channels anew.
-- `Order::Keep` comes first after a part that is heard: the app keeps what the part brought until it is given or thrown away. `Order::Clear` throws away all that is kept. It comes after a play has cancelled its requests.
+- `Order::Keep` comes first after a part that is heard: the app keeps what the part brought until it is given or thrown away. The bridge does not hand it out alone, it marks the order after it with `keeps`. `Order::Clear` throws away all that is kept. It comes after a play has cancelled its requests.
 - The tick of the handoff is a timer with the id 0. The player counts from 1.
 - `Order::State` comes last, and only when the state is not the one told before.
 - After the player asked to join again, a `none` without keep is not heard. The next mode ends the wait: `broadcast` goes on with the same player, any other mode goes to the handoff.

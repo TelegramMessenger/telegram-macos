@@ -633,7 +633,7 @@ typedef enum : uint64_t {
 typedef enum : uint64_t {
     TelegramBroadcastRest, TelegramBroadcastAskEdge, TelegramBroadcastLoad, TelegramBroadcastWait, TelegramBroadcastCancel, TelegramBroadcastAddPart,
     TelegramBroadcastDeliver, TelegramBroadcastDiscard, TelegramBroadcastPlay, TelegramBroadcastSeek, TelegramBroadcastRejoin,
-    TelegramBroadcastKeep, TelegramBroadcastPlaying, TelegramBroadcastState, TelegramBroadcastClear, TelegramBroadcastRead, TelegramBroadcastFilm, TelegramBroadcastShow,
+    TelegramBroadcastPlaying = 12, TelegramBroadcastState, TelegramBroadcastClear, TelegramBroadcastRead, TelegramBroadcastFilm, TelegramBroadcastShow,
     TelegramBroadcastFree
 } TelegramBroadcastOrderKind;
 typedef struct {
@@ -647,7 +647,7 @@ typedef struct {
     uint64_t id, level;
     int64_t channel, timestamp, value;
     double time;
-    uint64_t is_last;
+    uint64_t is_last, keeps;
 } TelegramBroadcastOrder;
 
 TELEGRAM_RUST_RAW_ANSWER(telegram_broadcast_open);
