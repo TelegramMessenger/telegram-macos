@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 use std::collections::{BTreeMap, HashSet};
+use std::hash::{BuildHasherDefault, Hash, Hasher};
 use std::ops::Range;
 
 const MOST_FILES: usize = 192;
@@ -16,6 +17,70 @@ const DICTIONARY: u8 = 13;
 const ASSET_EXTENSIONS: [&str; 11] = ["png", "jpg", "jpeg", "usdz", "obj", "glb", "gltf", "wav", "caf", "m4a", "aac"];
 
 pub const MOST_BYTES: usize = MOST_TOTAL_BYTES + (64 << 10);
+
+/// A path that is the same as another one when ASCII case is ignored, hashed without a lowercase copy.
+struct CaseFolded<'a>(&'a str);
+
+impl PartialEq for CaseFolded<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.eq_ignore_ascii_case(other.0)
+    }
+}
+
+impl Eq for CaseFolded<'_> {}
+
+impl Hash for CaseFolded<'_> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        let mut folded = [0_u8; MOST_NAME_BYTES];
+        let Some(buffer) = folded.get_mut(..self.0.len()) else {
+            self.0.bytes().for_each(|byte| state.write_u8(byte.to_ascii_lowercase()));
+            return;
+        };
+        buffer.copy_from_slice(self.0.as_bytes());
+        buffer.make_ascii_lowercase();
+        state.write(buffer);
+        state.write_u8(0xff);
+    }
+}
+
+/// Multiply-rotate hasher over 8-byte words for the path set of one decode.
+#[derive(Default)]
+struct PathHasher(u64);
+
+const MULTIPLIER: u64 = 0x517c_c1b7_2722_0a95;
+
+impl PathHasher {
+    #[inline(always)]
+    fn add(&mut self, word: u64) {
+        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(MULTIPLIER);
+    }
+}
+
+impl Hasher for PathHasher {
+    #[inline]
+    fn write(&mut self, bytes: &[u8]) {
+        let mut words = bytes.chunks_exact(8);
+        for word in &mut words {
+            self.add(u64::from_le_bytes(word.try_into().unwrap_or_default()));
+        }
+        let rest = words.remainder();
+        if !rest.is_empty() {
+            let mut tail = [0_u8; 8];
+            tail[..rest.len()].copy_from_slice(rest);
+            self.add(u64::from_le_bytes(tail) ^ ((rest.len() as u64) << 56));
+        }
+    }
+
+    #[inline]
+    fn write_u8(&mut self, byte: u8) {
+        self.add(u64::from(byte));
+    }
+
+    #[inline]
+    fn finish(&self) -> u64 {
+        (self.0 ^ (self.0 >> 32)).wrapping_mul(MULTIPLIER)
+    }
+}
 
 struct Object {
     start: usize,
@@ -130,7 +195,8 @@ pub fn decode_ranges(bytes: &[u8]) -> Option<Vec<(Range<usize>, Range<usize>)>> 
     }
     let values = dictionary.start + dictionary.count * reference_width;
     let mut files = Vec::with_capacity(dictionary.count);
-    let mut names = HashSet::with_capacity(dictionary.count);
+    let mut names: HashSet<CaseFolded, BuildHasherDefault<PathHasher>> =
+        HashSet::with_capacity_and_hasher(dictionary.count, BuildHasherDefault::default());
     let mut remaining = MOST_TOTAL_BYTES;
     for index in 0..dictionary.count {
         let offset = index * reference_width;
@@ -141,7 +207,7 @@ pub fn decode_ranges(bytes: &[u8]) -> Option<Vec<(Range<usize>, Range<usize>)>> 
             return None;
         }
         let path = std::str::from_utf8(&bytes[name.start..name.end]).ok()?;
-        if !allowed_path(path) || !names.insert(path.to_ascii_lowercase()) {
+        if !allowed_path(path) || !names.insert(CaseFolded(path)) {
             return None;
         }
         let limit = if path.starts_with("assets/") { MOST_ASSET_BYTES } else { MOST_FILE_BYTES };
