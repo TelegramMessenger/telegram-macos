@@ -121,6 +121,7 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
         let (mut task_class, mut task, mut task_checked) = (false, false, false);
         let (mut is_checkbox, mut is_checked) = (false, false);
         let mut is_short = true;
+        let mut is_numbered_code = false;
         let mut cursor = start;
         loop {
             cursor = skip(bytes, cursor, |byte| is_space(byte) || byte == b'/');
@@ -151,7 +152,9 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
                 continue;
             }
             let is_link = tag.name.element == Element::A && tag.target == Target::Unchanged;
-            if is_link && key.eq_ignore_ascii_case(b"href") {
+            if key.eq_ignore_ascii_case(b"class") && matches!(tag.name.element, Element::Ol | Element::Li) {
+                is_numbered_code |= super::numbered::is_code_number(tag.name.element, &decoded(value));
+            } else if is_link && key.eq_ignore_ascii_case(b"href") {
                 tag.target = Target::To(self.link(value, links));
             } else if tag.alt.is_none()
                 && key.eq_ignore_ascii_case(b"alt")
@@ -225,6 +228,12 @@ impl<'a, Ask: FnMut(&[u8]) -> bool> Tags<'a, Ask> {
         tag.makes_marker = makes_marker;
         is_checkbox |= tag.name.written.eq_ignore_ascii_case(b"en-todo");
         tag.checkbox = is_checkbox.then_some(is_checked);
+        if is_numbered_code {
+            match tag.name.element {
+                Element::Li => tag.makes_marker = false,
+                _ => tag.marker = Some(Marker::None),
+            }
+        }
         Some(cursor + 1)
     }
 
