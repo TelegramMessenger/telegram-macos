@@ -211,12 +211,13 @@ fn split_parts<'a>(
     if limit != 0
         && units.len() > limit
         && units.len() <= telegram_draft_marks::LIMIT
-        && (draft.contains("```") || draft.contains("||"))
+        && (draft.contains('`') || draft.contains("||"))
     {
         let mut matches = scan(&units).peekable();
         while let Some(found) = matches.next() {
             if found.full.len() > limit
-                || !matches!(found.kind, Kind::Pre | Kind::Spoiler)
+                || !matches!(found.kind, Kind::Pre | Kind::Code | Kind::Spoiler)
+                || (found.kind == Kind::Code && !units[found.body.clone()].iter().any(|&u| space(u)))
                 || !markdown::accepts(&found, &groups)
             {
                 continue;
@@ -273,7 +274,9 @@ fn split_parts<'a>(
             if span.end - start <= limit || units[start..span.start].iter().all(|&u| whitespace(u))
             {
                 end = span.end;
-                if *kind == Kind::Spoiler && units.get(end).is_some_and(|&unit| whitespace(unit)) {
+                if matches!(kind, Kind::Spoiler | Kind::Code)
+                    && units.get(end).is_some_and(|&unit| whitespace(unit))
+                {
                     let content = end
                         + units[end..]
                             .iter()
