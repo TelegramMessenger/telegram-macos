@@ -36,6 +36,9 @@ state data = [
     "loadError": "",
 ] from aiAgentProfile.state()
 state pickedRoutine = ["key": "", "title": "", "isHook": false]
+state routineRemoval = nil
+state agentRemoval = nil
+state deletingAgent = false
 state reportedLoadError = false
 state loadedAvatar = nil
 state finishedAvatar = nil
@@ -70,6 +73,7 @@ func speedMenu() {
     return map(speeds, id => ["title": speedTitle(id), "id": id, "checked": id == selected])
 }
 
+func canDeleteAgent() = data.loaded && !deletingAgent
 func removalText() {
     let hooks = count(filterEq(data.routines, "kind", "hook"))
     return agentRemovalConfirmation(profileAgent().name, count(data.routines) - hooks, hooks, data.groups)
@@ -127,17 +131,35 @@ on routineMenu(choice) {
     if choice == "edit" { aiAgentProfile.openRoutine(pickedRoutine.key) }
     if choice == "toggle" { aiAgentProfile.toggleRoutine("actionFailed", pickedRoutine.key) }
     if choice == "delete" {
+        routineRemoval = pickedRoutine
         ui.confirm("deleteRoutineConfirmed", pickedRoutine.isHook ? l10n("AIAgent.ProfileController.DeleteHook") : l10n("AIAgent.ProfileController.DeleteRoutine"), l10n("AIAgent.ProfileController.RoutineStops", pickedRoutine.title), l10n("AIAgent.ProfileController.Delete"))
     }
 }
 on deleteRoutineConfirmed() {
-    aiAgentProfile.removeRoutine("actionFailed", pickedRoutine.key)
+    let request = routineRemoval
+    routineRemoval = nil
+    let current = find(data.routines, r => r.key == request.key)
+    if current != nil && routineTitle(current) == request.title && (current.kind == "hook") == request.isHook {
+        aiAgentProfile.removeRoutine("actionFailed", request.key)
+    }
 }
 on confirmDeleteAgent() {
-    ui.confirm("deleteAgentConfirmed", l10n("AIAgent.ProfileController.DeleteAgent"), removalText(), l10n("AIAgent.ProfileController.Delete"))
+    if canDeleteAgent() {
+        agentRemoval = ["id": profileAgent().id, "text": removalText()]
+        ui.confirm("deleteAgentConfirmed", l10n("AIAgent.ProfileController.DeleteAgent"), agentRemoval.text, l10n("AIAgent.ProfileController.Delete"))
+    }
 }
 on deleteAgentConfirmed() {
-    aiAgentProfile.delete("actionFailed")
+    let request = agentRemoval
+    agentRemoval = nil
+    if request != nil && canDeleteAgent() && request.id == profileAgent().id && request.text == removalText() {
+        deletingAgent = true
+        aiAgentProfile.delete("deleteFailed")
+    }
+}
+on deleteFailed(error) {
+    deletingAgent = false
+    emit("actionFailed", error)
 }
 
 on open(row) {
@@ -157,7 +179,7 @@ InfoColumn(bottom: 20, ready: data.ready, blocks: [
         ["kind": "value", "id": "access", "title": l10n("AIAgent.ProfileController.Access"), "value": accessSummary(data.accessLevel, data.folderCount)],
         ["kind": "switch", "id": "chat_list", "title": l10n("AIAgent.ProfileController.ShowInChatList"), "on": data.chatList]]]],
     ["kind": "section", "gap": sectionGap, "hidden": count(data.groups) == 0, "section": ["id": "groups", "header": l10n("AIAgent.ProfileController.Groups")]],
-    ["kind": "section", "gap": sectionGap, "section": ["rows": [
+    ["kind": "section", "gap": sectionGap, "hidden": !canDeleteAgent(), "section": ["rows": [
         ["kind": "action", "id": "delete", "title": l10n("AIAgent.ProfileController.DeleteAgent"), "color": "red"]]]]
 ]) {
     slot custom(b) {
@@ -178,9 +200,7 @@ InfoColumn(bottom: 20, ready: data.ready, blocks: [
                 ui.menu("more", [
                     aiMenuEntry(l10n("AIAgent.ProfileController.AgentAccess"), "access", "menu_lock"),
                     aiMenuEntry(data.chatList ? l10n("AIAgent.ProfileController.HideFromChatList") : l10n("AIAgent.ProfileController.ShowInChatList"), "chatList", "menu_folder"),
-                    aiMenuSep(),
-                    aiMenuDanger(l10n("AIAgent.ProfileController.DeleteAgent"), "delete", "menu_delete"),
-                ])
+                ] + (canDeleteAgent() ? [aiMenuSep(), aiMenuDanger(l10n("AIAgent.ProfileController.DeleteAgent"), "delete", "menu_delete")] : []))
             }
         }
     }
