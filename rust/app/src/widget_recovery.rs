@@ -369,6 +369,23 @@ mod tests {
             );
         }
         assert_eq!(poisoned(id, 5, 7), 1);
+        let kills = open();
+        for i in 0..8u32 {
+            send(
+                kills,
+                Sent {
+                    kind: 6,
+                    attempt: "k",
+                    bytes: 7,
+                    digest: &digest(100 + i),
+                    ..BASE
+                },
+            );
+        }
+        assert_eq!(
+            (send(kills, BASE), send(kills, Sent { kind: 1, ..BASE })),
+            (0, 1)
+        );
     }
 
     #[test]
@@ -444,6 +461,126 @@ mod tests {
         assert_eq!(run(&["b"], &["b"]), 0);
         assert_eq!(run(&["b"], &["a"]), 0);
         assert_eq!(run(&["a"], &["b"]), 0);
+        assert_eq!(run(&["a", "b", "c"], &["a", "b", "c"]), 0);
+        for (live, work, order) in [
+            (&["a", "b"][..], &["a", "b"][..], &["b", "a"][..]),
+            (&["a", "b"][..], &["a", "b"][..], &["a", "b"][..]),
+            (&["a", "b"][..], &["a"][..], &["b", "a"][..]),
+        ] {
+            let id = open();
+            for generation in [1, 2] {
+                for name in live {
+                    send(
+                        id,
+                        Sent {
+                            kind: 4,
+                            flag: 1,
+                            generation,
+                            attempt: name,
+                            ..BASE
+                        },
+                    );
+                }
+                for name in work {
+                    send(
+                        id,
+                        Sent {
+                            kind: 3,
+                            flag: 1,
+                            generation,
+                            attempt: name,
+                            ..BASE
+                        },
+                    );
+                }
+                for (index, name) in order.iter().enumerate() {
+                    let digest = digest(index as u32 + 1);
+                    send(
+                        id,
+                        Sent {
+                            kind: 5,
+                            flag: 1,
+                            generation,
+                            attempt: name,
+                            bytes: 7,
+                            digest: &digest,
+                            ..BASE
+                        },
+                    );
+                }
+            }
+            assert_eq!((poisoned(id, 1, 7), poisoned(id, 2, 7)), (0, 0));
+        }
+        let attr = open();
+        for kind in [4, 3] {
+            send(
+                attr,
+                Sent {
+                    kind,
+                    flag: 1,
+                    generation: 1,
+                    attempt: "h",
+                    ..BASE
+                },
+            );
+        }
+        for name in ["x", "y"] {
+            send(
+                attr,
+                Sent {
+                    kind: 6,
+                    attempt: name,
+                    bytes: 7,
+                    digest: &digest(9),
+                    ..BASE
+                },
+            );
+        }
+        assert_eq!(poisoned(attr, 9, 7), 1);
+        for _ in 0..2 {
+            send(
+                attr,
+                Sent {
+                    kind: 5,
+                    flag: 1,
+                    generation: 1,
+                    attempt: "h",
+                    bytes: 7,
+                    digest: &digest(10),
+                    ..BASE
+                },
+            );
+        }
+        assert_eq!(poisoned(attr, 10, 7), 0);
+        let deferred = open();
+        for generation in [1, 2] {
+            for (kind, flag) in [(4, 1), (3, 1), (3, 1)] {
+                send(
+                    deferred,
+                    Sent {
+                        kind,
+                        flag,
+                        generation,
+                        attempt: "d",
+                        ..BASE
+                    },
+                );
+            }
+            let digest = digest(11);
+            send(
+                deferred,
+                Sent {
+                    kind: 5,
+                    flag: 1,
+                    generation,
+                    attempt: "d",
+                    bytes: 7,
+                    digest: &digest,
+                    ..BASE
+                },
+            );
+        }
+        assert_eq!(poisoned(deferred, 11, 7), 1);
         let id = open();
         for generation in [1, 2] {
             for name in ["a", "b"] {
