@@ -108,6 +108,24 @@ fn shuffle_previous_skips_the_reselected_song() {
 }
 
 #[test]
+fn shuffle_previous_returns_to_the_song_left_by_a_click() {
+    let click = |index| Event::SelectOrToggle { index, has_song: true };
+    let back = Event::Step { forward: false };
+    let mut queue = make_queue(5, Kind::Music, 4);
+    let songs: Vec<_> = [click(2), click(3), back.clone(), back.clone()]
+        .into_iter()
+        .map(|event| play_event(event, &mut queue))
+        .collect();
+    assert_eq!(songs, vec![Some(2), Some(3), Some(2), Some(4)]);
+
+    let mut queue = make_queue(5, Kind::Music, 4);
+    let list = Event::Playlist { tracks: tracks(6), preferred: Some(5), updated: false, selecting: true };
+    let _ = queue.reduce(list, queue.subscription(), 0);
+    assert_eq!(queue.current(), Some(5));
+    assert_eq!(play_event(back, &mut queue), Some(4));
+}
+
+#[test]
 fn shuffle_ends_after_every_song_was_played_once() {
     let mut queue = make_queue(4, Kind::Music, 0);
     let mut seq = vec![queue.current()];
