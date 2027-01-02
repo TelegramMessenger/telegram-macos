@@ -6,7 +6,7 @@ final class ChatLoomDrawnRichTextTests: ChatUITestCase {
     private func layout(_ blocks: [InstantPageBlock], width: CGFloat = 280) -> (InstantPageV2Layout, InstantPageTheme) {
         let pageTheme = ChatInstantPageTheme.buildInstantPageTheme(for: theme, isIncoming: true, isBubbled: true)
         let page = InstantPage(blocks: blocks, media: [:], isComplete: true, rtl: false, url: "", views: nil)
-        return (layoutInstantPageV2(webpage: TelegramMediaWebpage(page: page), instantPage: page, boundingWidth: width, horizontalInset: 0, theme: pageTheme), pageTheme)
+        return (measureRichMessage(webpage: TelegramMediaWebpage(page: page), instantPage: page, boundingWidth: width, horizontalInset: 0, theme: pageTheme), pageTheme)
     }
 
     private func content(_ blocks: [InstantPageBlock], origin: CGPoint = CGPoint(x: 10, y: 20), spoilersRevealed: Bool = false) -> ChatLoomDrawnRichTextContent? {
