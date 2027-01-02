@@ -54,6 +54,7 @@ on toggle(id) {
 on primary() {
     if remainingCommentUnits() < 0 {
         ui.shake("comment")
+        ui.focus("comment")
     } else if !submitted {
         submitted = true
         calls.rate(call, stars, message(), userInitiated, logs)
