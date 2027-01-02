@@ -656,7 +656,8 @@ impl<'a> Font<'a> {
             Program::Compact(font) => Some(font.outline(glyph.or_else(|| font.keyed(id))?, budget)),
             Program::Type1(font) => Some(font.outline(font.keyed(id)?, budget)),
             Program::System(fonts) => {
-                let ch = match self.text(code, budget) {
+                let numbered = self.encoding.is_identity && self.unicode.is_none();
+                let ch = match self.text(if numbered { id as i64 } else { code }, budget) {
                     Some(text) => text.chars().next()?,
                     None if self.encoding.is_identity => {
                         let known = id.checked_sub(3).and_then(|index| self.order.chars().nth(index));
