@@ -5,6 +5,17 @@ const HELD: [usize; 16] = [2, 3, 4, 4, 4, 4, 4, 2, 2, 2, 2, 4, 0, 0, 0, 0];
 const FARTHEST: usize = 4;
 const NON_JOINER: char = '\u{200C}';
 
+#[inline(always)]
+fn ascii_bits(byte: u8) -> u16 {
+    if byte <= 0x20 || byte == 0x7F {
+        HIDDEN
+    } else if byte.is_ascii_alphabetic() {
+        LETTER
+    } else {
+        0
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct Letter {
     pub value: char,
@@ -99,12 +110,27 @@ pub(crate) struct Walk<'a> {
 fn plain_blocks(text: &[u8], room: usize) -> (usize, usize) {
     let (mut length, mut shown) = (0, 0);
     while let Some(block) = text.get(length..=length + BLOCK) {
-        let count = usize::from(block[..BLOCK].iter().map(|byte| u8::from(byte.is_ascii_graphic())).sum::<u8>());
-        if !block.is_ascii() || shown + count >= room {
+        let mut not_ascii = block[BLOCK] >= 0x80;
+        let mut count = 0u8;
+        for &byte in &block[..BLOCK] {
+            not_ascii |= byte >= 0x80;
+            count += u8::from(byte.is_ascii_graphic());
+        }
+        let count = usize::from(count);
+        if not_ascii || shown + count >= room {
             break;
         }
         length += BLOCK;
         shown += count;
+    }
+    let len = text.len();
+    while length < len && shown < room {
+        let byte = text[length];
+        if byte >= 0x80 || (length + 1 < len && text[length + 1] >= 0x80) {
+            break;
+        }
+        shown += usize::from(byte.is_ascii_graphic());
+        length += 1;
     }
     (length, shown)
 }
@@ -179,32 +205,54 @@ impl<'a> Walk<'a> {
         if self.unit < self.held {
             return 0;
         }
+        let bytes = self.text.as_bytes();
         let (start, mut shown, mut last) = (self.at, 0, None);
-        let Some(mut letter) = self.letter(start) else { return 0 };
-        while shown < room && !letter.has(!(LETTER | HIDDEN | KOREAN)) {
-            let mut next = self.letter(letter.end);
-            if let Some(next) = next
-                && next.has(MARK | JOINER | COMBINING | KOREAN | HIDDEN)
-                && (next.has(MARK | JOINER | COMBINING) || letter.joins_korean(next) || self.leads_to_mark(next))
-            {
-                break;
+        if bytes.get(start).is_some_and(|&b| b < 0x80) {
+            let (length, count) = plain_blocks(&bytes[start..], room);
+            if length > 0 {
+                let last_at = start + length - 1;
+                let last_byte = bytes[last_at];
+                self.at = start + length;
+                self.unit += length;
+                shown = count;
+                last = Some(Letter { value: char::from(last_byte), bits: ascii_bits(last_byte), end: self.at });
             }
-            if letter.value.is_ascii() && next.is_some_and(|next| next.value.is_ascii()) {
-                let (length, count) = plain_blocks(&self.text.as_bytes()[self.at..], room - shown);
-                if length > 0 {
-                    self.at += length - 1;
-                    self.unit += length - 1;
-                    shown += count - usize::from(self.text.as_bytes()[self.at].is_ascii_graphic());
-                    letter = self.letter(self.at).unwrap_or(letter);
-                    next = self.letter(letter.end);
+        }
+        if shown < room
+            && let Some(mut letter) = self.letter(self.at)
+        {
+            while shown < room && !letter.has(!(LETTER | HIDDEN | KOREAN)) {
+                let mut next = self.letter(letter.end);
+                if let Some(next) = next
+                    && next.has(MARK | JOINER | COMBINING | KOREAN | HIDDEN)
+                    && (next.has(MARK | JOINER | COMBINING) || letter.joins_korean(next) || self.leads_to_mark(next))
+                {
+                    break;
                 }
+                if letter.value.is_ascii() && next.is_some_and(|next| next.value.is_ascii()) {
+                    let (length, count) = plain_blocks(&bytes[self.at..], room - shown);
+                    if length > 0 {
+                        let last_at = self.at + length - 1;
+                        let last_byte = bytes[last_at];
+                        self.at += length;
+                        self.unit += length;
+                        shown += count;
+                        last = Some(Letter { value: char::from(last_byte), bits: ascii_bits(last_byte), end: self.at });
+                        if shown >= room {
+                            break;
+                        }
+                        let Some(after) = self.letter(self.at) else { break };
+                        letter = after;
+                        continue;
+                    }
+                }
+                shown += usize::from(!letter.has(HIDDEN));
+                self.at = letter.end;
+                self.unit += letter.value.len_utf16();
+                last = Some(letter);
+                let Some(next_letter) = next.take() else { break };
+                letter = next_letter;
             }
-            shown += usize::from(!letter.has(HIDDEN));
-            self.at = letter.end;
-            self.unit += letter.value.len_utf16();
-            last = Some(letter);
-            let Some(next) = next else { break };
-            letter = next;
         }
         if let Some(last) = last {
             self.unit -= last.value.len_utf16();

@@ -31,14 +31,26 @@ const DOTS: [u16; 255] = {
     dots
 };
 
+#[inline(always)]
+fn mask_unit(unit: u16) -> u16 {
+    let x = usize::from(unit);
+    let r = (x >> 8) + (x & 0xff);
+    let r = (r >> 8) + (r & 0xff);
+    DOTS[if r == 255 { 0 } else { r }]
+}
+
 fn mask(units: &mut [u16]) {
     for unit in units {
-        *unit = DOTS[usize::from(*unit) % DOTS.len()];
+        *unit = mask_unit(*unit);
     }
 }
 
 pub fn conceal(text: &str, ranges: &[Range<i64>]) -> Vec<u16> {
-    let mut units: Vec<_> = text.encode_utf16().collect();
+    let mut units: Vec<u16> = if text.is_ascii() {
+        text.bytes().map(u16::from).collect()
+    } else {
+        text.encode_utf16().collect()
+    };
     for range in ranges {
         let Ok(start) = usize::try_from(range.start) else { continue };
         let end = usize::try_from(range.end.max(0)).unwrap_or(usize::MAX).min(units.len());
@@ -64,21 +76,63 @@ pub struct Mark {
 }
 
 pub fn coalesced(mut marks: Vec<Mark>) -> Vec<Mark> {
+    if marks.len() <= 1 {
+        return marks;
+    }
     marks.sort_by_key(|m| m.range.start);
+    let mut inline = [(0u32, 0usize); 16];
+    let mut inline_len = 0usize;
     let mut last = HashMap::<u32, usize>::new();
+    let mut use_map = false;
     let mut used = 0;
     for i in 0..marks.len() {
-        let mark = &marks[i];
-        if !mark.emoji {
-            if let Some(&j) = last.get(&mark.style)
-                && marks[j].range.end >= mark.range.start
-            {
-                marks[j].range.end = marks[j].range.end.max(mark.range.end);
-                continue;
+        let style = marks[i].style;
+        let start = marks[i].range.start;
+        let end = marks[i].range.end;
+        if !marks[i].emoji {
+            if use_map {
+                if let Some(&j) = last.get(&style)
+                    && marks[j].range.end >= start
+                {
+                    if end > marks[j].range.end {
+                        marks[j].range.end = end;
+                    }
+                    continue;
+                }
+                last.insert(style, used);
+            } else {
+                let mut found = None;
+                for (slot_style, slot_idx) in &mut inline[..inline_len] {
+                    if *slot_style == style {
+                        found = Some(slot_idx);
+                        break;
+                    }
+                }
+                if let Some(slot_idx) = found {
+                    let j = *slot_idx;
+                    if marks[j].range.end >= start {
+                        if end > marks[j].range.end {
+                            marks[j].range.end = end;
+                        }
+                        continue;
+                    }
+                    *slot_idx = used;
+                } else if inline_len < inline.len() {
+                    inline[inline_len] = (style, used);
+                    inline_len += 1;
+                } else {
+                    use_map = true;
+                    last.reserve(inline_len + 8);
+                    for &(s, idx) in &inline[..inline_len] {
+                        last.insert(s, idx);
+                    }
+                    last.insert(style, used);
+                }
             }
-            last.insert(mark.style, used);
         }
-        marks.swap(i, used);
+        if i != used {
+            marks.swap(i, used);
+        }
         used += 1;
     }
     marks.truncate(used);
