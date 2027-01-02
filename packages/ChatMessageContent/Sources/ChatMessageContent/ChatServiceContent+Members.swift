@@ -51,7 +51,7 @@ extension ChatServiceContent {
                 list.insert(ChatTextComposer(leading), at: range.location)
             }
             if let trailing = member["trailing"]?.asString, !trailing.isEmpty {
-                list.append(string: trailing, color: grayTextColor, font: .normal(theme.fontSize))
+                list.append(string: trailing, color: grayTextColor, font: plainFont)
             }
         }
         return list

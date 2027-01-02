@@ -65,13 +65,13 @@ public struct ChatServiceContent {
         case .walletTonConnectRequest, .gramTransfer:
             walletText(action)
         case .phoneNumberRequest, .suggestedPostApprovalStatus:
-            composer.append(string: serviceMessageText(message, context: context).0, color: grayTextColor, font: .normal(theme.fontSize))
+            composer.append(string: serviceMessageText(message, context: context).0, color: grayTextColor, font: plainFont)
         case let .suggestedBirthday(birthday):
             append(ChatServicePresentation.resolve("suggestedBirthday", [
                 "author": .string(authorName), "byAccount": .bool(authorId == context.peerId), "peer": .string(message.peers[message.id.peerId]?.compactDisplayTitle ?? "")
             ]))
             guard let date = birthday.dateForPicker else { return }
-            composer.append(string: ": ", color: grayTextColor, font: .normal(theme.fontSize))
+            composer.append(string: ": ", color: grayTextColor, font: plainFont)
             let range = composer.append(string: birthday.formatted, color: grayTextColor, font: .medium(theme.fontSize))
             guard authorId != context.peerId else { return }
             composer.add(link: inAppLink.callback("", { [context] _ in context.addBirthday(height: 394, suggested: date) }), for: range, color: linkColor)
@@ -85,9 +85,9 @@ public struct ChatServiceContent {
     }
 
     func append(_ text: Value?, size: CGFloat? = nil, people: [EnginePeer.Id] = [], openChat: Bool = false, link: (String, NSRange) -> Void = { _, _ in }) {
-        let size = size ?? theme.fontSize
+        let plain = size.map(LoomFont.normal) ?? plainFont, size = size ?? theme.fontSize
         for case let .record(run) in text?.asList ?? [] {
-            let range = composer.append(string: run["text"]?.asString ?? "", color: grayTextColor, font: run["bold"]?.isTruthy == true ? .medium(size) : .normal(size))
+            let range = composer.append(string: run["text"]?.asString ?? "", color: grayTextColor, font: run["bold"]?.isTruthy == true ? .medium(size) : plain)
             guard range.length > 0, let target = run["link"]?.asString else { continue }
             let number = Int(target)
             if let peerId = target == "author" ? authorId : number.flatMap({ people.indices.contains($0) ? people[$0] : nil }) {
@@ -99,10 +99,10 @@ public struct ChatServiceContent {
     }
 
     func linkAuthorName() {
-        if let authorId {
-            linkPeer(authorId, range: composer.string.nsstring.range(of: authorName))
-        }
+        authorId.map { linkPeer($0, range: composer.string.nsstring.range(of: authorName)) }
     }
+
+    var plainFont: LoomFont { MessageBubbleStyle.current.servicePill ? .medium(theme.fontSize) : .normal(theme.fontSize) }
 
     func linkPeer(_ peerId: EnginePeer.Id, range: NSRange, openChat: Bool = false) {
         guard range.location != NSNotFound else { return }

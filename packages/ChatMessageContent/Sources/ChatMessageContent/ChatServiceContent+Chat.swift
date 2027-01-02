@@ -30,7 +30,7 @@ extension ChatServiceContent {
             if ChatServicePresentation.resolve("customText", ["text": .string(text)])?.isTruthy == true {
                 suggestPostHeader = .init(suggestedPost: text, senderName: isIncoming ? authorName : nil)
             } else {
-                composer.append(string: text, color: grayTextColor, font: .normal(theme.fontSize))
+                composer.append(string: text, color: grayTextColor, font: plainFont)
             }
         case .pinnedMessageUpdated:
             let reply = message.attributes.reversed().lazy.compactMap { [message] attribute in
