@@ -212,6 +212,7 @@ SUITES = [
     {"crate": "password-key", "suite": "telegram-password-key", "submodules": []},
     {"crate": "markdown-article", "suite": "telegram-markdown-article", "submodules": []},
     {"crate": "message-preview", "suite": "telegram-message-preview", "submodules": []},
+    {"crate": "update-delta", "suite": "update-delta", "submodules": []},
 ]
 
 OPTIMIZED = ["-c", "release", "-Xswiftc", "-enable-testing"]
