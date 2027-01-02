@@ -40,6 +40,12 @@ test "attachment menu bots" {
     expect(state("spec") == "\"Shop\" added to your attachment menu.")
 }
 
+test "right to left keeps the at sign before the name of a missing bot" {
+    scenario("rtl")
+    handle("attachMissing", args: [["bot": "shopbot"]])
+    expect(contains(state("spec"), fromCodepoints([8206]) + "@shopbot"))
+}
+
 test "editing and links" {
     handle("editCancel", args: [[:]])
     expect(state("spec") == ["text": "Are you sure you want to discard all changes?", "ok": "Discard", "cancel": "No"])
