@@ -403,6 +403,23 @@ fn a_telegram_address_gets_a_small_scheme_and_host() {
 }
 
 #[test]
+fn a_scheme_in_a_query_or_fragment_does_not_hide_a_telegram_host() {
+    for (link, address) in [
+        ("T.ME/share/url?url=https://example.com", "t.me/share/url?url=https://example.com"),
+        ("TELEGRAM.ME/share/url?url=https://example.com", "telegram.me/share/url?url=https://example.com"),
+        ("TELEGRAM.DOG/iv?url=https://example.com", "telegram.dog/iv?url=https://example.com"),
+        ("Durov.T.ME/?next=https://example.com", "Durov.t.me/?next=https://example.com"),
+        ("T.ME#https://example.com", "t.me#https://example.com"),
+        ("T.ME:443?url=https://example.com", "t.me:443?url=https://example.com"),
+        ("HTTP://T.ME/share/url?url=https://example.com", "http://t.me/share/url?url=https://example.com"),
+        ("FTP://T.ME/A?url=https://example.com", "ftp://T.ME/A?url=https://example.com"),
+        ("example.com/a?url=https://T.ME/durov", "example.com/a?url=https://T.ME/durov"),
+    ] {
+        assert_eq!(telegram_address(link), address, "{link}");
+    }
+}
+
+#[test]
 fn a_reserved_short_or_foreign_subdomain_keeps_its_address() {
     for host in ["web.t.me", "Share.t.me", "k.t.me", "b.t.me", "a.b.t.me", "durov.t.me1", "t.me", "durov.telegram.me"] {
         assert_eq!(without_subdomain("https://durov.t.me", Some(host), true), None);
