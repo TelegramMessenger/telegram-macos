@@ -21,7 +21,8 @@ private func chatMessageVideoDatas(account: Account, fileReference: FileMediaRef
         |> take(1)
         |> mapToSignal { maybeData -> Signal<ImageRenderData, NoError> in
             if maybeData.complete {
-                let loadedData = maybeData.read()
+                let loadedData: Data?
+                loadedData = maybeData.read()
                 return .single(ImageRenderData(nil, loadedData, true, fullSizeIdentity: mediaDecodeIdentity(resource, representation: representation, data: loadedData)))
             } else {
                 let decodedThumbnailData = fileReference.media.immediateThumbnailData.flatMap(decodeTinyThumbnail)
@@ -32,7 +33,7 @@ private func chatMessageVideoDatas(account: Account, fileReference: FileMediaRef
                     fetchedThumbnail = .complete()
                 }
                 
-                let thumbnail = Signal<ImageRenderData, NoError> { subscriber in
+                let mainThumbnail = Signal<ImageRenderData, NoError> { subscriber in
                     if let decodedThumbnailData = decodedThumbnailData {
                         subscriber.putNext(ImageRenderData(decodedThumbnailData, nil, true))
                     }
@@ -47,13 +48,19 @@ private func chatMessageVideoDatas(account: Account, fileReference: FileMediaRef
                     } else if decodedThumbnailData == nil {
                         subscriber.putNext(ImageRenderData(nil, nil, true))
                     }
+                   
+                    
                     return ActionDisposable {
                         fetchedDisposable.dispose()
                         thumbnailDisposable?.dispose()
                     }
                 }
                 
-                let fullSizeData = fetchedFullSize
+                let thumbnail = mainThumbnail
+                
+                let fullSizeData: Signal<ImageRenderData, NoError>
+                
+                fullSizeData = fetchedFullSize
                     |> map { next -> ImageRenderData in
                         let data = next.size == 0 ? nil : next.read()
                         return ImageRenderData(nil, data, next.complete, fullSizeIdentity: mediaDecodeIdentity(resource, representation: representation, data: data, complete: next.complete))
@@ -71,10 +78,8 @@ private func chatMessageVideoDatas(account: Account, fileReference: FileMediaRef
             }
     }
     return signal
-}
-
-public func chatMessageVideo(account: Account, fileReference: FileMediaReference, scale: CGFloat, synchronousLoad: Bool = false, noVideoCover: Bool = false, autoFetchFullSize: Bool = false) -> Signal<ImageDataTransformation, NoError> {
-    return mediaGridMessageVideo(account: account, fileReference: fileReference, scale: scale, synchronousLoad: synchronousLoad, noVideoCover: noVideoCover, autoFetchFullSize: autoFetchFullSize)
+    
+    
 }
 
 private func chatSecretMessageVideoData(account: Account, fileReference: FileMediaReference, synchronousLoad: Bool = false) -> Signal<ImageRenderData, NoError> {
@@ -107,12 +112,8 @@ func drawChatSecretMessageVideo(arguments: TransformImageArguments, data: ImageR
 }
 
 public func chatMessageVideoThumbnail(account: Account, fileReference: FileMediaReference, scale: CGFloat, synchronousLoad: Bool = false) -> Signal<ImageDataTransformation, NoError> {
-    chatMessageVideoDatas(account: account, fileReference: fileReference, synchronousLoad: synchronousLoad) |> map { data in
-        return ImageDataTransformation(data: data, prepare: { arguments, data, completion in
-            prefetchMediaImages(data, fittedSize: snappedToBoundingSize(arguments.imageSize, arguments), scale: scale, includeThumbnail: prefetchNeedsThumbnail(data, arguments), completion: completion)
-        }, execute: { arguments, data in
-            drawChatMessageVideoThumbnail(arguments: arguments, data: data, scale: scale)
-        })
+    return chatMessageVideoDatas(account: account, fileReference: fileReference, synchronousLoad: synchronousLoad) |> map { data in
+        prefetchedTransformation(data, scale: scale, size: { snappedToBoundingSize($0.imageSize, $0) }) { drawChatMessageVideoThumbnail(arguments: $0, data: $1, scale: scale) }
     }
 }
 
@@ -123,7 +124,7 @@ func drawChatMessageVideoThumbnail(arguments: TransformImageArguments, data: Ima
                               isHighQuality: data.fullSizeComplete && image != nil, coversThumbnail: covered && data.thumbnailData != nil, arguments: arguments, scale: scale)
 }
 
-public func mediaGridMessageVideo(account: Account, fileReference: FileMediaReference, scale: CGFloat, synchronousLoad: Bool = false, noVideoCover: Bool = false, autoFetchFullSize: Bool = true) -> Signal<ImageDataTransformation, NoError> {
+public func chatMessageVideo(account: Account, fileReference: FileMediaReference, scale: CGFloat, synchronousLoad: Bool = false, noVideoCover: Bool = false, autoFetchFullSize: Bool = false) -> Signal<ImageDataTransformation, NoError> {
     
     
     if let image = fileReference.media.videoCover, !noVideoCover {
@@ -161,7 +162,7 @@ func drawMediaGridMessageVideo(arguments: TransformImageArguments, data: ImageRe
     let size = mediaGridVideoSize(arguments)
     let image = decodeDisplayImage(data, fitting: size, scale: scale)
     let thumbnail = image == nil ? decodeMediaThumbnail(data.thumbnailData, identity: data.thumbnailIdentity) : nil
-    return arguments.composed(PictureRule(under: .backdrop, blending: .overOnBackdrop), size: size, scale: scale, blurred: thumbnail.flatMap { blurredMediaThumbnail($0, strong: true) },
-                              image: image, isHighQuality: data.fullSizeComplete && image != nil, backdrop: thumbnail ?? image)
+    return arguments.composed(PictureRule(under: .backdrop, blending: .overOnBackdrop), size: size, scale: scale,
+                              blurred: thumbnail.flatMap { blurredMediaThumbnail($0, strong: true) }, image: image, isHighQuality: data.fullSizeComplete && image != nil, backdrop: thumbnail ?? image)
 }
 

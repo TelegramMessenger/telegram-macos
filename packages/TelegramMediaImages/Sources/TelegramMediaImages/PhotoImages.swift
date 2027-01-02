@@ -11,32 +11,6 @@ import TelegramUtils
 import TelegramTheme
 import TelegramRust
 
-private final class ProgressiveEmissionState {
-    private let lock = NSLock()
-    private var imageBytes: Int = 0
-    private var miniThumbnail: Bool = false
-
-    func shouldEmitImage(byteCount: Int) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        guard byteCount > imageBytes else {
-            return false
-        }
-        imageBytes = byteCount
-        return true
-    }
-
-    func shouldEmitMiniThumbnail() -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        if miniThumbnail {
-            return false
-        }
-        miniThumbnail = true
-        return true
-    }
-}
-
 public func chatMessagePhotoDatas(engine: TelegramEngine, imageReference: ImageMediaReference, fullRepresentationSize: CGSize = CGSize(width: 1280.0, height: 1280.0), autoFetchFullSize: Bool = false, synchronousLoad: Bool = false, peer: EngineRawPeer? = nil, useMiniThumbnailIfAvailable: Bool = false, onlyThumbnail: Bool = false) -> Signal<ImageRenderData, NoError> {
     
     if let progressiveRepresentation = progressiveImageRepresentation(imageReference.media.representations), progressiveRepresentation.progressiveSizes.count > 1, !onlyThumbnail {
@@ -89,7 +63,7 @@ public func chatMessagePhotoDatas(engine: TelegramEngine, imageReference: ImageM
                 }
             }
             
-            let emission = ProgressiveEmissionState()
+            let emittedBytes = Atomic(value: 0), emittedMiniThumbnail = Atomic(value: false)
             let dataDisposable = combineLatest(signals).start(next: { results in
                 var foundData = false
                 loop: for i in (0 ..< results.count).reversed() {
@@ -99,7 +73,9 @@ public func chatMessagePhotoDatas(engine: TelegramEngine, imageReference: ImageM
                         if let data = results[i].1, data.count != 0 {
                             foundData = true
                             let isComplete = isLastSize || (size == largestByteSize && Int64(data.count) >= size)
-                            if emission.shouldEmitImage(byteCount: data.count) {
+                            var hasGrown = false
+                            _ = emittedBytes.modify { hasGrown = data.count > $0; return max($0, data.count) }
+                            if hasGrown {
                                 subscriber.putNext(ImageRenderData(nil, data, isComplete, fullSizeIdentity: mediaDecodeIdentity(progressiveRepresentation.resource, data: data, complete: Int64(data.count) >= size)))
                                 if isComplete {
                                     subscriber.putCompletion()
@@ -109,7 +85,7 @@ public func chatMessagePhotoDatas(engine: TelegramEngine, imageReference: ImageM
                         }
                     case let .miniThumbnail(thumbnailData):
                         foundData = true
-                        if emission.shouldEmitMiniThumbnail() {
+                        if !emittedMiniThumbnail.swap(true) {
                             subscriber.putNext(ImageRenderData(thumbnailData, nil, false))
                         }
                         break loop
@@ -128,11 +104,10 @@ public func chatMessagePhotoDatas(engine: TelegramEngine, imageReference: ImageM
                     subscriber.putNext(ImageRenderData(nil, nil, false))
                 }
             })
-            var fetchDisposable: Disposable?
-            if autoFetchFullSize {
-                fetchDisposable = engine.resources.fetch(reference: imageReference.resourceReference(progressiveRepresentation.resource), userLocation: imageReference.userLocation, userContentType: imageReference.userContentType, range: (0 ..< largestByteSize, .default), statsCategory: .image).start()
-            } else if useMiniThumbnailIfAvailable {
-                fetchDisposable = engine.resources.fetch(reference: imageReference.resourceReference(progressiveRepresentation.resource), userLocation: imageReference.userLocation, userContentType: imageReference.userContentType, range: (0 ..< thumbnailByteSize, .default), statsCategory: .image).start()
+            let fetchedByteSize = autoFetchFullSize ? largestByteSize : useMiniThumbnailIfAvailable ? thumbnailByteSize : nil
+            let fetchDisposable = fetchedByteSize.map {
+                engine.resources.fetch(reference: imageReference.resourceReference(progressiveRepresentation.resource), userLocation: imageReference.userLocation,
+                                       userContentType: imageReference.userContentType, range: (0 ..< $0, .default), statsCategory: .image).start()
             }
             
             return ActionDisposable {
@@ -195,6 +170,14 @@ public func chatMessagePhotoDatas(engine: TelegramEngine, imageReference: ImageM
     } else {
         return .never()
     }
+}
+
+func prefetchedTransformation(_ data: ImageRenderData, scale: CGFloat, transform: Bool = false, size: @escaping (TransformImageArguments) -> CGSize,
+                              draw: @escaping (TransformImageArguments, ImageRenderData) -> LoomPicture?) -> ImageDataTransformation {
+    ImageDataTransformation(data: data, prepare: { arguments, data, completion in
+        prefetchMediaImages(data, fittedSize: size(arguments), scale: scale, transform: transform,
+                            includeThumbnail: prefetchNeedsThumbnail(data, arguments), completion: completion)
+    }, execute: draw)
 }
 
 func chatMessageWebFilePhotoDatas(_ data: Signal<EngineMediaResource.ResourceData, NoError>) -> Signal<ImageRenderData, NoError> {
@@ -268,11 +251,7 @@ public func chatMessagePhoto(account: Account, imageReference: ImageMediaReferen
 }
 
 func photoTransformation(data: ImageRenderData, scale: CGFloat, isOriginal: Bool) -> ImageDataTransformation {
-    ImageDataTransformation(data: data, prepare: { arguments, data, completion in
-        prefetchMediaImages(data, fittedSize: arguments.mediaSize, scale: scale, transform: isOriginal, includeThumbnail: prefetchNeedsThumbnail(data, arguments), completion: completion)
-    }, execute: { arguments, data in
-        drawChatMessagePhoto(arguments: arguments, data: data, scale: scale, isOriginal: isOriginal)
-    })
+    prefetchedTransformation(data, scale: scale, transform: isOriginal, size: \.mediaSize) { drawChatMessagePhoto(arguments: $0, data: $1, scale: scale, isOriginal: isOriginal) }
 }
 
 func drawChatMessagePhoto(arguments: TransformImageArguments, data: ImageRenderData, scale: CGFloat, isOriginal: Bool = false) -> LoomPicture? {
@@ -336,11 +315,9 @@ public func chatWebpageSnippetPhoto(account: Account, imageReference: ImageMedia
     let fullRepresentationSize = small ? CGSize(width: 240.0, height: 240.0) : CGSize(width: 1280.0, height: 1280.0)
     let signal = chatMessagePhotoDatas(engine: TelegramEngine(account: account), imageReference: imageReference, fullRepresentationSize: fullRepresentationSize, autoFetchFullSize: autoFetchFullSize, synchronousLoad: synchronousLoad)
     return signal |> map { data in
-        return ImageDataTransformation(data: data, prepare: { arguments, data, completion in
-            prefetchMediaImages(data, fittedSize: arguments.mediaSize, scale: scale, transform: applyOrientation, includeThumbnail: prefetchNeedsThumbnail(data, arguments), completion: completion)
-        }, execute: { arguments, data in
-            return drawChatWebpageSnippetPhoto(arguments: arguments, data: data, scale: scale, applyOrientation: applyOrientation)
-        })
+        prefetchedTransformation(data, scale: scale, transform: applyOrientation, size: \.mediaSize) {
+            drawChatWebpageSnippetPhoto(arguments: $0, data: $1, scale: scale, applyOrientation: applyOrientation)
+        }
     }
 }
 
@@ -360,12 +337,9 @@ public func mediaGridMessagePhoto(account: Account, imageReference: ImageMediaRe
     let images = drawsPlaceholder ? signal : signal |> filter { $0.fullSizeData != nil || $0.thumbnailData != nil }
 
     return images |> map { data in
-        return ImageDataTransformation(data: data, prepare: { arguments, data, completion in
-            let fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
-            prefetchMediaImages(data, fittedSize: fittedSize, scale: scale, includeThumbnail: prefetchNeedsThumbnail(data, arguments), completion: completion)
-        }, execute: { arguments, data in
-            return drawMediaGridMessagePhoto(arguments: arguments, data: data, scale: scale, drawsPlaceholder: drawsPlaceholder)
-        })
+        prefetchedTransformation(data, scale: scale, size: { $0.imageSize.aspectFilled($0.boundingSize).fitted($0.imageSize) }) {
+            drawMediaGridMessagePhoto(arguments: $0, data: $1, scale: scale, drawsPlaceholder: drawsPlaceholder)
+        }
     }
 }
 
@@ -413,7 +387,9 @@ private func chatMessagePhotoThumbnailDatas(account: Account, imageReference: Im
 }
 
 public func chatMessagePhotoThumbnail(account: Account, imageReference: ImageMediaReference, scale: CGFloat = System.backingScale) -> Signal<ImageDataTransformation, NoError> {
-    chatMessagePhotoThumbnailDatas(account: account, imageReference: imageReference) |> map { data in
+    let signal = chatMessagePhotoThumbnailDatas(account: account, imageReference: imageReference)
+    
+    return signal |> map { data in
         return ImageDataTransformation(data: data, prepare: { _, data, completion in
             let needsThumbnail = !(data.fullSizeComplete && data.fullSizeData != nil)
             let inputs = [(needsThumbnail ? data.thumbnailData : nil, data.thumbnailIdentity), (data.fullSizeComplete ? data.fullSizeData : nil, data.fullSizeIdentity)]
@@ -425,7 +401,7 @@ public func chatMessagePhotoThumbnail(account: Account, imageReference: ImageMed
             }
             ImageDecodeClient.shared.prefetchBatch(requests, completion: completion)
         }, execute: { arguments, data in
-            drawChatMessagePhotoThumbnail(arguments: arguments, data: data, scale: scale)
+            return drawChatMessagePhotoThumbnail(arguments: arguments, data: data, scale: scale)
         })
     }
 }
@@ -471,8 +447,9 @@ struct PictureRule {
 }
 
 extension TransformImageArguments {
-    func composed(_ rule: PictureRule, size: CGSize, scale: CGFloat, blurred: LoomPixelImage? = nil, image: LoomPixelImage? = nil, isHighQuality: Bool = true, complete: Bool = false, covers: Bool = false,
-                  backdrop: LoomPixelImage? = nil, fallback: LoomColor? = nil, picture draw: ((inout LoomPictureDrawing, LoomPixelImage, CGRect) -> Void)? = nil) -> LoomPicture? {
+    func composed(_ rule: PictureRule, size: CGSize, scale: CGFloat, blurred: LoomPixelImage? = nil, image: LoomPixelImage? = nil,
+                  isHighQuality: Bool = true, complete: Bool = false, covers: Bool = false, backdrop: LoomPixelImage? = nil, fallback: LoomColor? = nil,
+                  picture draw: ((inout LoomPictureDrawing, LoomPixelImage, CGRect) -> Void)? = nil) -> LoomPicture? {
         let (mode, color): (Double, LoomColor?) = switch resizeMode {
         case .none: (0, nil)
         case .blurBackground: (1, nil)
@@ -513,9 +490,9 @@ public extension TransformImageArguments {
         return resizeMode == .none ? filled : filled.fitted(imageSize)
     }
 
-    var underfills: Bool { imageSize.width < boundingSize.width || imageSize.height < boundingSize.height }
-
     var blursBackground: Bool { boundingSize != imageSize && resizeMode == .blurBackground }
+
+    var underfills: Bool { imageSize.width < boundingSize.width || imageSize.height < boundingSize.height }
 
     func centered(_ size: CGSize, scale: CGFloat) -> CGRect {
         CGRect(origin: CGPoint(x: floorToScreenPixels(scale, (boundingSize.width - size.width) / 2), y: floorToScreenPixels(scale, (boundingSize.height - size.height) / 2)), size: size)
@@ -534,7 +511,8 @@ public extension TransformImageArguments {
             return
         }
         let filled = source.size.aspectFilled(boundingSize)
-        drawing.draw(blurred, in: CGRect(origin: CGPoint(x: (boundingSize.width - filled.width) / 2, y: (boundingSize.height - filled.height) / 2), size: filled), quality: strong ? .medium : .low, blend: .copy)
+        drawing.draw(blurred, in: CGRect(origin: CGPoint(x: (boundingSize.width - filled.width) / 2, y: (boundingSize.height - filled.height) / 2), size: filled),
+                     quality: strong ? .medium : .low, blend: .copy)
         drawing.fill(drawingRect, theme.colors.background.withAlphaComponent(0.5).cgColor)
     }
 }
