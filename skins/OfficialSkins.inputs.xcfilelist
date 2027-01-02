@@ -256,6 +256,7 @@ $(SRCROOT)/skins/tdesktop/components/MediaPreviewFile.loom
 $(SRCROOT)/skins/tdesktop/components/MediaStripThumb.loom
 $(SRCROOT)/skins/tdesktop/components/MediaTileCheck.loom
 $(SRCROOT)/skins/tdesktop/components/MediaTileDuration.loom
+$(SRCROOT)/skins/tdesktop/components/MediaTileShade.loom
 $(SRCROOT)/skins/tdesktop/components/MediaVisualPill.loom
 $(SRCROOT)/skins/tdesktop/components/MenuIcon.loom
 $(SRCROOT)/skins/tdesktop/components/MenuReader.loom

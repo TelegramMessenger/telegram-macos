@@ -323,7 +323,7 @@ component Tile(item, tile, art, labels, preview = thumbnail(item)) {
         }
         if data.selected != nil && (preview || item.seconds != nil || item.spoilerWidth != nil) {
             if marksBelow() && data.selected[item.id] == true {
-                Rect().background(color(light: "#40ACE333", dark: "#3FA2E333")).frame(width: art, height: tile).accessibility(role: "none").id("shade.\(item.id)")
+                MediaTileShade(width: art, height: tile).accessibility(role: "none").id("shade.\(item.id)")
             }
             MediaTileCheck(selected: data.selected[item.id] == true)
                 .alignSelf(marksBelow() ? .bottomTrailing : .topTrailing).margin(top: 5, trailing: 5, bottom: 5).transition("bounce").id("check.\(item.id)")
