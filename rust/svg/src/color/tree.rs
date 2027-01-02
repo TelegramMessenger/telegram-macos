@@ -141,7 +141,7 @@ fn is_a_length(value: &[u8], needs_a_unit: bool, allows_negative: bool) -> bool 
         && !number.iter().any(|&byte| matches!(byte, b'+' | b'-'))
         && number.iter().filter(|&&byte| byte == b'.').count() <= 1;
     let is_zero = number.iter().all(|&byte| matches!(byte, b'0' | b'.'));
-    let units: [&[u8]; 9] = [b"px", b"pt", b"pc", b"mm", b"cm", b"in", b"%", b"em", b"ex"];
+    let units: [&[u8]; 11] = [b"px", b"pt", b"pc", b"mm", b"cm", b"in", b"q", b"%", b"em", b"ex", b"rem"];
     let is_known = units.iter().any(|known| unit.eq_ignore_ascii_case(known));
     is_a_number && (is_known || unit.is_empty() && (is_zero || !needs_a_unit))
 }

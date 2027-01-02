@@ -25,7 +25,7 @@ fn css_sets_the_shape_of_a_rectangle_a_circle_and_an_ellipse() {
 fn css_wins_over_the_attribute_and_a_value_that_is_not_a_length_does_not() {
     let wide = shape("<rect width='30' height='10'/>");
     assert_eq!(painted(".a{width:30px}", "<rect class='a' width='10' height='10'/>"), wide);
-    for value in ["auto", "abc", "-5px", "calc(1px + 2px)", "3rem", "inherit"] {
+    for value in ["auto", "abc", "-5px", "calc(1px + 2px)", "3xx", "inherit"] {
         let style = format!(".a{{width:{value}}}");
         assert_eq!(painted(&style, "<rect class='a' width='30' height='10'/>"), wide, "{value}");
     }
