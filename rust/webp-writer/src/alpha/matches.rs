@@ -2,6 +2,10 @@ use super::{Frequencies, Token, distance_code, prefix};
 use std::array;
 
 const LONGEST: usize = 4096;
+const RING: usize = (LONGEST + 1).next_power_of_two();
+const RING_MASK: usize = RING - 1;
+const INDEX_MASK: u32 = (1 << 23) - 1;
+const TAG_MASK: u32 = !INDEX_MASK;
 const WINDOW: usize = 1 << 20;
 
 fn common(left: &[u8], right: &[u8]) -> usize {
@@ -52,8 +56,12 @@ fn runs(values: &[u8], distances: [usize; 4], mut visit: impl FnMut(usize, u8, [
                 const HIGH_BITS: u64 = 0x8080_8080_8080_8080;
                 let diff = u64::from_ne_bytes(*a) ^ u64::from_ne_bytes(*b);
                 if diff == 0 {
-                    *out = array::from_fn(|i| (n + 8 - i as u16).min(LONGEST as u16));
-                    n += 8;
+                    if n >= LONGEST as u16 {
+                        *out = [LONGEST as u16; 8];
+                    } else {
+                        *out = array::from_fn(|i| (n + 8 - i as u16).min(LONGEST as u16));
+                        n = (n + 8).min(LONGEST as u16);
+                    }
                 } else if diff.wrapping_sub(LOW_BITS) & !diff & HIGH_BITS == 0 {
                     n = 0;
                 } else {
@@ -85,6 +93,7 @@ struct History<const DEPTH: usize> {
     heads: Vec<[u32; DEPTH]>,
     previous: Vec<u32>,
     flat: usize,
+    packed: bool,
 }
 
 impl<const DEPTH: usize> History<DEPTH> {
@@ -93,6 +102,7 @@ impl<const DEPTH: usize> History<DEPTH> {
             heads: vec![[u32::MAX; DEPTH]; BUCKETS],
             previous: if DEPTH == 1 { vec![u32::MAX; len] } else { Vec::new() },
             flat: 0,
+            packed: len < INDEX_MASK as usize,
         }
     }
 
@@ -101,16 +111,21 @@ impl<const DEPTH: usize> History<DEPTH> {
         let limit = (values.len() - index).min(256);
         let Some(&bytes) = values[index..].first_chunk() else { return found };
         let word = u32::from_le_bytes(bytes);
-        let slot = (word.wrapping_mul(0x9e37_79b1) >> 18) as usize;
+        let hash = word.wrapping_mul(0x9e37_79b1);
+        let slot = (hash >> 18) as usize;
+        let tag = if self.packed { (hash << 14) & TAG_MASK } else { 0 };
+        let index_mask = if self.packed { INDEX_MASK } else { u32::MAX };
+        let tag_mask = if self.packed { TAG_MASK } else { 0 };
         let entries = &mut self.heads[slot];
         let recent = *entries;
-        let mut candidate = recent[0] as usize;
+        let mut entry = recent[0];
+        let candidate = (entry & index_mask) as usize;
         if DEPTH == 1 {
-            self.previous[index] = recent[0];
+            self.previous[index] = entry;
         } else {
             entries.rotate_right(1);
         }
-        entries[0] = index as u32;
+        entries[0] = tag | index as u32;
         let inside = self.flat >= 8 && lengths[0] >= 4;
         self.flat = if index > 0 && values[index] == values[index - 1] { self.flat + 1 } else { 1 };
         let mut best = lengths.into_iter().max().unwrap_or(0).max(3) as usize;
@@ -123,27 +138,58 @@ impl<const DEPTH: usize> History<DEPTH> {
         {
             return Token::copy(limit, previous.distance());
         }
-        for &position in recent.iter().cycle().take(PROBES) {
-            if DEPTH > 1 {
-                candidate = position as usize;
+        if DEPTH > 1 && self.packed {
+            let mut matches = 0u32;
+            for (k, &item) in recent.iter().enumerate() {
+                matches |= u32::from((item & TAG_MASK) == tag) << k;
             }
-            if candidate >= index || index - candidate > WINDOW - 120 {
-                break;
-            }
-            if values[candidate + best] == values[index + best] && values[candidate] == values[index] {
-                let known = if previous.distance() == index - candidate { previous.len() - 1 } else { 0 };
-                let length = known
-                    + common(&values[index + known..index + limit], &values[candidate + known..candidate + limit]);
-                if length > best {
-                    best = length;
-                    found = Token::copy(length, index - candidate);
-                    if best == limit {
-                        break;
+            while matches != 0 {
+                let k = matches.trailing_zeros() as usize;
+                matches &= matches - 1;
+                let candidate = (recent[k] & INDEX_MASK) as usize;
+                if candidate >= index || index - candidate > WINDOW - 120 {
+                    break;
+                }
+                if values[candidate + best] == values[index + best] && values[candidate] == values[index] {
+                    let known = if previous.distance() == index - candidate { previous.len() - 1 } else { 0 };
+                    let length = known
+                        + common(&values[index + known..index + limit], &values[candidate + known..candidate + limit]);
+                    if length > best {
+                        best = length;
+                        found = Token::copy(length, index - candidate);
+                        if best == limit {
+                            break;
+                        }
                     }
                 }
             }
-            if DEPTH == 1 {
-                candidate = self.previous[candidate] as usize;
+        } else {
+            for &position in recent.iter().cycle().take(PROBES) {
+                if DEPTH > 1 {
+                    entry = position;
+                }
+                let candidate = (entry & index_mask) as usize;
+                if candidate >= index || index - candidate > WINDOW - 120 {
+                    break;
+                }
+                if (entry & tag_mask) == tag
+                    && values[candidate + best] == values[index + best]
+                    && values[candidate] == values[index]
+                {
+                    let known = if previous.distance() == index - candidate { previous.len() - 1 } else { 0 };
+                    let length = known
+                        + common(&values[index + known..index + limit], &values[candidate + known..candidate + limit]);
+                    if length > best {
+                        best = length;
+                        found = Token::copy(length, index - candidate);
+                        if best == limit {
+                            break;
+                        }
+                    }
+                }
+                if DEPTH == 1 {
+                    entry = self.previous[candidate];
+                }
             }
         }
         found
@@ -187,8 +233,8 @@ struct Path {
     distance: [f32; 40],
     lengths: Vec<f32>,
     parts: [usize; 23],
-    costs: Vec<f32>,
-    pending: Vec<Token>,
+    costs: Box<[f32; RING]>,
+    pending: Box<[Token; RING]>,
 }
 
 impl Path {
@@ -203,9 +249,12 @@ impl Path {
             let code = i + 1;
             if code < 4 { code + 1 } else { (3 + code % 2) << ((code - 2) / 2) }
         });
-        let mut costs = vec![f32::INFINITY; len.min(LONGEST) + 1];
+        let mut costs: Box<[f32; RING]> =
+            vec![f32::INFINITY; RING].into_boxed_slice().try_into().unwrap_or_else(|_| unreachable!());
+        let pending: Box<[Token; RING]> =
+            vec![Token::default(); RING].into_boxed_slice().try_into().unwrap_or_else(|_| unreachable!());
         costs[0] = 0.;
-        Self { distance, lengths, parts, costs, pending: vec![Token::default(); len.min(LONGEST) + 1] }
+        Self { distance, lengths, parts, costs, pending }
     }
 
     fn price(&self, distance: usize, width: usize) -> f32 {
@@ -213,9 +262,9 @@ impl Path {
         self.distance[code] + bits as f32
     }
 
-    #[inline]
+    #[inline(always)]
     fn improve(&mut self, index: usize, cost: f32, token: Token) {
-        let slot = index % (LONGEST + 1);
+        let slot = index & RING_MASK;
         if cost < self.costs[slot] {
             self.costs[slot] = cost;
             self.pending[slot] = token;
@@ -240,8 +289,9 @@ impl Path {
         }
     }
 
+    #[inline(always)]
     fn take(&mut self, index: usize) -> (f32, Token) {
-        let slot = index % (LONGEST + 1);
+        let slot = index & RING_MASK;
         let total = self.costs[slot];
         self.costs[slot] = f32::INFINITY;
         (total, self.pending[slot])
