@@ -29,18 +29,18 @@ Pages, panels, tabs and other foreground entries may use `Physics { … }` (with
 
 | Limit | Value | Enforced in |
 |---|---|---|
-| Run length | 2 s of visible time, 240 solver steps or 240 ms of frame time, whichever comes first; then the world freezes where it is | `LoomPhysicsPlugin.accountRun` (Loom2D) |
-| Starting a run | the first run of a view is free; every later run needs a click, key, command or drag handled by that view after the previous run started; one during a run replaces it with a fresh 2 s | `LoomUserActionGate`, `LoomRuntime.userActions` |
-| Size | 300 bodies, 100 joints, 300 `p2d.burst` pieces | `applyConfig`, `jointLimit`, `emit` |
-| Frame rate and steps | 60 fps, 120 Hz solver, 4 substeps, 4 steps per frame, `timeScale` ≤ 1 | `applyConfig`, `applyGameConfig`, `LoomView.loomFrames` |
-| CPU | 8 frames in a row over 4 ms end the run | `accountRun` |
+| Run length | 2 s of visible time, 240 solver steps or 480 ms of frame time, whichever comes first; then the world freezes where it is | `Run::account` (`physics/budget.rs`, engine runtime) |
+| Starting a run | the first run of a view is free; every later run needs a click, key, command or drag handled by that view after the previous run started; one during a run replaces it with a fresh 2 s | `Run::admit`, `LoomRustSession.userActions` |
+| Size | 300 bodies, 100 joints, 300 `p2d.burst` pieces | `Budget::apply`, `LoomEffectBudget.plugin` |
+| Frame rate and steps | 60 fps, 120 Hz solver, 4 substeps, 4 steps per frame, `timeScale` ≤ 1 | `Budget::apply`, `Config::timing` |
+| CPU | 8 frames in a row over 4 ms end the run | `Run::account` |
 | Visibility | the clock stops while the view is hidden, minimised or occluded | `LoomFrameClock` |
-| Containers | up to 4 `Physics` containers per view, each its own world; all of them share the 300 body and 300 piece caps | `LoomPhysicsPlugin.assignContainers`, `admitsBody`, `emit` |
+| Containers | up to 4 `Physics` containers per view, each its own world; all of them share the 300 body and 300 piece caps | `container_limit`, `admits_body`, `LoomEffectBudget.containers` |
 | Particles | every emitter fires once: at most 0.5 s of emission, lifetime + lifetimeRange ≤ 2 s, 300 particles per burst, 4 bursts per user action (the first 4 are free) | `Renderer.applyEmitter` (LoomUI) |
 
-So a document can't keep a simulation or an emitter going on its own: a timer, a source or a re-shown container gets no new run, and the drain per user action is bounded (about 2 s × 30 frames × 4 ms).
+So a document can't keep a simulation or an emitter going on its own: a timer, a source or a re-shown container gets no new run, and the drain per user action is bounded (about 2 s × 60 frames × 4 ms).
 
-`LoomSandboxEffects.violation` (called from `LoomSandboxViews.violation(_, profile: .plugin)`) refuses at install the forms that only make sense continuously, with a clear message: `on tick` and `on fixedTick` handlers next to `Physics` when no container is `continuous: true`, `Physics(camera:, world:, timeScale:, tickHz:)` on a container that isn't continuous, `maxBodies` over 300 (320 in a continuous container), `hz` over 120 (60 in a continuous container), more than 4 substeps, more than 4 `Physics` containers or one inside a `for` loop, and `Particles` whose options aren't literal, whose lifetime + lifetimeRange is over 2 s, whose `duration` is over 0.5 s, whose burst (birthRate × duration summed over cells) is over 300, more than 4 emitters, emitters in loops and images other than the SF Symbol list. Dictator's guide reads `LoomSandboxViews.effectsGuide`.
+`LoomSandboxViews.violation(_, profile: .plugin)` (the rules are in `rust/page-rules/src/effects.rs` of the engine) refuses at install the forms that only make sense continuously, with a clear message: `on tick` and `on fixedTick` handlers next to `Physics` when no container is `continuous: true`, `Physics(camera:, world:, timeScale:, tickHz:)` on a container that isn't continuous, `maxBodies` over 300 (320 in a continuous container), `hz` over 120 (60 in a continuous container), more than 4 substeps, more than 4 `Physics` containers or one inside a `for` loop, and `Particles` whose options aren't literal, whose lifetime + lifetimeRange is over 2 s, whose `duration` is over 0.5 s, whose burst (birthRate × duration summed over cells) is over 300, more than 4 emitters, emitters in loops and images other than the SF Symbol list. Dictator's guide reads `LoomSandboxViews.effectsGuide`.
 
 Screen overlays keep their own continuous `Particles` profile (snow, sparkles) and no physics; message widgets keep continuous physics under the untrusted limits.
 
@@ -50,16 +50,16 @@ A game (Terminal's farm) needs characters that walk and react all the time. `Phy
 
 | Limit | Value | Enforced in |
 |---|---|---|
-| Where | only views with `LoomEffectBudget.pluginGame` (`LoomPluginPoint.hostsGames`: page, chatListMenu, tab, emptyChat); elsewhere the container runs one-shot runs | `LoomPluginSession.makeView`, `LoomPhysicsPlugin.applyConfig` |
-| Visibility and focus | runs only while the view is on screen (not hidden, minimised or occluded) and Telegram is active with the view's window key; resumes when focus returns | `LoomFrameClock`, `LoomPhysicsPlugin.admitContinuous`, `observeFocus` |
-| Idle | pauses after 60 s without a click, key, command or drag handled by the view; the next one resumes it | `accountContinuous` |
-| CPU | pauses after 3 seconds in a row over 40 ms of main-thread time per second (solver, handlers and `on tick`; 16 × in Debug builds); the next user action resumes it | `accountContinuous` |
-| Size | 64 dynamic or kinematic bodies and 256 static ones over all containers; 300 confetti pieces | `admitsBody`, `emit` |
-| Rate | 60 fps, 60 Hz solver, at most 4 substeps and 2 steps per frame, `timeScale` ≤ 1, `on tick` ≤ 30 Hz | `applyConfig`, `applyGameConfig`, `runTick` |
+| Where | only views with `LoomEffectBudget.pluginGame` (`LoomPluginPoint.hostsGames`: page, chatListMenu, tab, emptyChat); elsewhere the container runs one-shot runs | `LoomPluginSession.makeView`, `Budget::apply` |
+| Visibility and focus | runs only while the view is on screen (not hidden, minimised or occluded) and Telegram is active with the view's window key; resumes when focus returns | `LoomFrameClock`, `Run::admit` |
+| Idle | pauses after 60 s without a click, key, command or drag handled by the view; the next one resumes it | `Run::account` |
+| CPU | pauses after 3 seconds in a row over 40 ms of main-thread time per second (solver, handlers and `on tick`; 16 × in Debug builds); the next user action resumes it | `Run::account` |
+| Size | 64 dynamic or kinematic bodies and 256 static ones over all containers; 300 confetti pieces | `admits_body`, `LoomContinuousBudget.plugin` |
+| Rate | 60 fps, 60 Hz solver, at most 4 substeps and 2 steps per frame, `timeScale` ≤ 1, `on tick` ≤ 30 Hz | `Budget::apply`, `Config::timing` |
 
 Motion that the engine runs costs the document nothing per frame: `p2d.steer` and `p2d.glide` walk bodies, sprite clips play on the physics clock, and `.keyframes(…, restart: n)` hops and pulses run in Core Animation. A document that still integrates something per frame keeps that state in its own slot, driven by `time.frame()` and read only by the view that moves: an update re-evaluates only the subtrees that read a changed slot, so one record holding the whole game (`FarmScreen(f: farm)`) re-evaluates the whole screen every frame while `state hop = 0 from time.frame(30, 0, hopping)` read by one `Text` re-evaluates that `Text`. Per-component frame state (a slot owned by a component instance) isn't available yet.
 
-`Sprite("name")` frame strips work inside a document that has a continuous container (engine 1.5.0). The sheet must come from a `pixels` declaration in the document (text the checker and the engine can bound), never an image file: at most 65536 pixels and 64 frames per sheet, 262144 pixels of sheets and 64 sprites per view (`LoomSandboxEffects.gameViolation` at install, `LoomPhysicsPlugin.admitsSprite` at run time). A sprite is one layer whose `contentsRect` moves over a shared atlas, animated on the physics clock, so it costs no document work per frame. `Tilemap` stays a widget-only view.
+`Sprite("name")` frame strips work inside a document that has a continuous container (engine 1.5.0). The sheet must come from a `pixels` declaration in the document (text the checker and the engine can bound), never an image file: at most 65536 pixels and 64 frames per sheet, 262144 pixels of sheets and 64 sprites per view (`game` in `page-rules/src/effects.rs` at install, `SpriteBudget::admits` at run time). A sprite is one layer whose `contentsRect` moves over a shared atlas, animated on the physics clock, so it costs no document work per frame. `Tilemap` stays a widget-only view.
 
 The worst case per page is about 40 ms of main-thread time per second for at most 60 s after the last input, and nothing at all while the page is hidden, the window isn't key or Telegram is in the background. Characters walk with `p2d.steer(id, x, y, speed)`, which the engine integrates every step (no per-frame document work), and `on arrive(id)` tells the document when one gets there.
 
@@ -85,10 +85,10 @@ Physics(continuous: true, gravity: [0, 0]) {
 
 | Limit | Value | Enforced in |
 |---|---|---|
-| User action | only within 2 s of a click, key or command the view handled (`LoomRuntime.userActionUptime`), so a level-up computed from an awaited `bot.call` reply or an `on arrive` right after the click still plays; a timer, a source or a background entry gets nothing | `LoomHapticGate.admitCall` (LoomUI) |
-| Calls | 4 `haptic.tap` or `haptic.pattern` calls per user action | `admitCall` |
-| Rate | 8 taps in any second, pattern steps included; taps over it are dropped | `LoomHapticGate.admitTap` |
-| Patterns | at most 8 taps within 1 s, taps at least 20 ms apart; a new pattern replaces the one playing | `LoomHapticGate.steps`, `LoomView.playHapticPattern` |
+| User action | only within 2 s of a click, key or command the view handled (`LoomRustSession.userActionUptime`), so a level-up computed from an awaited `bot.call` reply or an `on arrive` right after the click still plays; a timer, a source or a background entry gets nothing | `Gate::admit` (`controls/haptics.rs`, engine runtime) |
+| Calls | 4 `haptic.tap` or `haptic.pattern` calls per user action | `Gate::admit` |
+| Rate | 8 taps in any second, pattern steps included; taps over it are dropped | `Gate::play` |
+| Patterns | at most 8 taps within 1 s, taps at least 20 ms apart; a new pattern replaces the one playing | `Budget::steps`, `Gate::play` |
 | Visibility | nothing plays while the view is hidden, occluded or minimised or Telegram isn't the active app, checked again before every pattern step | `LoomHaptics.isPresented` |
 
 Message widgets can't import `haptic` (`LoomWidgetProfile.libraries`); a screen overlay or a background entry may call it, but without a user action the view handled nothing plays. `loom-plugin check` asks for `"minimumEngineVersion": "1.6.0"` when a document calls `haptic.`. Terminal's farm, for example, taps `generic` on a harvest, `alignment` on a purchase, a short pattern on a level-up and `levelChange` when the dog catches the player stealing (`bitten`):
