@@ -85,7 +85,7 @@ fn extract_runs(runs: &mut Vec<Json>) -> Option<()> {
         }
         let attributes = attributes.written();
         let part = |text: &str, formula: Option<&str>| {
-            let mut copy = parse(attributes.as_bytes())?;
+            let mut copy = read(attributes.as_bytes())?;
             let Json::Object(pairs) = &mut copy else {
                 return None;
             };
@@ -112,13 +112,21 @@ fn extract_runs(runs: &mut Vec<Json>) -> Option<()> {
     Some(())
 }
 
+fn escaped(json: &str) -> String {
+    json.replace('\u{feff}', "\\ufeff")
+}
+
+fn read(json: &[u8]) -> Option<Json> {
+    parse(escaped(std::str::from_utf8(json).ok()?).as_bytes())
+}
+
 fn formulas(input: &[u8]) -> Option<Vec<u8>> {
-    let mut blocks = parse(input)?;
+    let mut blocks = read(input)?;
     let Json::Array(list) = &mut blocks else {
         return None;
     };
     extract_blocks(list)?;
-    Some(blocks.written().into_bytes())
+    Some(escaped(&blocks.written()).into_bytes())
 }
 
 fn whole(value: Option<&Json>) -> Option<i64> {
@@ -287,7 +295,7 @@ impl Writer<'_> {
 }
 
 fn document(input: &[u8]) -> Option<Vec<u8>> {
-    let input = parse(input)?;
+    let input = read(input)?;
     let units: Vec<u16> = input.get("text")?.string()?.encode_utf16().collect();
     let Json::Array(entities) = input.get("entities")? else {
         return None;
@@ -343,7 +351,7 @@ fn document(input: &[u8]) -> Option<Vec<u8>> {
         writer.blocks(0..count)?;
     }
     writer.out.push(']');
-    Some(writer.out.into_bytes())
+    Some(escaped(&writer.out).into_bytes())
 }
 
 #[cfg(test)]
@@ -359,6 +367,17 @@ mod tests {
         }
         let id = text.split(['{', ':', ',']).nth(2)?.trim().parse().ok()?;
         Some(find::<Vec<u8>>(id)?.to_vec())
+    }
+
+    #[test]
+    fn a_typed_byte_order_mark_is_kept() {
+        let mark = "\u{feff}";
+        let input = format!(r#"{{"text":"{mark}{mark}a\n{mark}b","entities":[]}}"#);
+        let blocks = String::from_utf8(answer(0, input.as_bytes()).unwrap()).unwrap();
+        assert_eq!(blocks.matches("\\ufeff").count(), 3);
+        assert!(!blocks.contains(mark));
+        let out = String::from_utf8(answer(1, blocks.as_bytes()).unwrap()).unwrap();
+        assert_eq!(out.matches("\\ufeff").count(), 3);
     }
 
     #[test]
