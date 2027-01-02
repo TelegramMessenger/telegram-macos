@@ -223,3 +223,111 @@ fn empty_list_item_rolls_back_utf8_and_utf16_together() {
     assert_eq!(r.text, "α. 文, Ⅱ. 🎁");
     assert_eq!(r.emoji[0].range, 9..11);
 }
+
+#[test]
+fn ordered_list_preview_keeps_explicit_item_numbers() {
+    let explicit = [
+        Item { number: Some("3"), checked: None, body: Text("Eggs") },
+        Item { number: Some("4"), checked: None, body: Text("Milk") },
+    ];
+    assert_eq!(preview(&[List { ordered: true, items: &explicit }], false, false).text, "3. Eggs, 4. Milk");
+    let implicit = [
+        Item { number: None, checked: None, body: Text("Eggs") },
+        Item { number: Some(""), checked: None, body: Text("Milk") },
+    ];
+    assert_eq!(preview(&[List { ordered: true, items: &implicit }], false, false).text, "1. Eggs, 2. Milk");
+    let partly = [
+        Item { number: Some("2"), checked: None, body: Text("") },
+        Item { number: Some("3"), checked: None, body: Text("Eggs") },
+        Item { number: None, checked: None, body: Text("Milk") },
+    ];
+    assert_eq!(preview(&[List { ordered: true, items: &partly }], false, false).text, "3. Eggs, Milk");
+    let bullets = [Item { number: Some("3"), checked: None, body: Text("Eggs") }];
+    assert_eq!(preview(&[List { ordered: false, items: &bullets }], false, false).text, "• Eggs");
+}
+
+#[test]
+fn spoilers_are_concealed_on_request() {
+    let parts = [Text("Code "), Spoiler(&Text("1234"))];
+    let blocks = [Concat(&parts)];
+    assert_eq!(preview(&blocks, false, false).text, "Code 1234");
+    let concealed = preview(&blocks, true, true).text;
+    assert!(concealed.starts_with("Code "));
+    assert!(!concealed.contains("1234"));
+    assert_eq!(concealed.encode_utf16().count(), 9);
+}
+
+#[test]
+fn table_cells_and_buttons_have_separators_and_keep_emoji_ranges() {
+    let cells = [Text("Name"), Text("Age"), Text("Alice"), Text("30")];
+    let table = [Text(""), Blocks(&cells)];
+    assert_eq!(preview(&[First(&table)], false, false).text, "Name Age Alice 30");
+    let buttons = [Text("Yes"), Text(""), Text("No")];
+    assert_eq!(preview(&[Blocks(&buttons)], false, false).text, "Yes No");
+    let titled = [Text("Title"), Blocks(&[Text("Cell")])];
+    assert_eq!(preview(&[First(&titled)], false, false).text, "Title");
+    let emoji_cells = [Text("Name"), Emoji(42, "😀"), Text("Age")];
+    let emoji_table = [Text(""), Blocks(&emoji_cells)];
+    let result = preview(&[First(&emoji_table)], false, true);
+    assert_eq!(result.text, "Name 😀 Age");
+    assert_eq!(result.emoji.len(), 1);
+    assert_eq!(result.emoji[0].range, 5..7);
+    assert_eq!(result.emoji[0].file, 42);
+}
+
+#[test]
+fn empty_blocks_and_nested_children_skip_empty_separators() {
+    assert_eq!(preview(&[Text("First"), Text(""), Text("Last")], false, false).text, "First Last");
+    assert_eq!(preview(&[Text("Covered")], false, false).text, "Covered");
+    let table = [Text(""), Blocks(&[Text("Name"), Text("Alice")])];
+    let children = [Text(""), First(&table), Text("Answer")];
+    let quote = [Blocks(&children), Text("")];
+    assert_eq!(preview(&[First(&quote)], false, false).text, "Name Alice Answer");
+    let items = [Item { number: None, checked: None, body: Blocks(&children) }];
+    assert_eq!(preview(&[List { ordered: false, items: &items }], false, false).text, "• Name Alice Answer");
+}
+
+#[test]
+fn first_fallbacks_cover_embed_and_media_captions() {
+    let body = [Text("Body")];
+    let with_body = [Blocks(&body), Text("Caption"), Text("Author")];
+    assert_eq!(preview(&[First(&with_body)], false, false).text, "Body");
+    let with_caption = [Blocks(&[]), Text("Caption"), Text("Author")];
+    assert_eq!(preview(&[First(&with_caption)], false, false).text, "Caption");
+    let with_author = [Blocks(&[]), Text(""), Text("Author")];
+    assert_eq!(preview(&[First(&with_author)], false, false).text, "Author");
+    let collage = [Blocks(&[Text("Photo")]), Text("Collection")];
+    assert_eq!(preview(&[First(&collage)], false, false).text, "Photo");
+    let slideshow = [Blocks(&[]), Text("Slides")];
+    assert_eq!(preview(&[First(&slideshow)], false, false).text, "Slides");
+    assert_eq!(preview(&[Text(""), Text("")], false, false).text, "");
+}
+
+#[test]
+fn trimmed_fragments_shift_emoji_ranges_and_handle_lists_and_budget() {
+    let first = [Text("  \n\t "), Emoji(7, "🚀"), Text(" Launch \u{00A0} ")];
+    let last = [Text("Go "), Emoji(8, "✨")];
+    let trimmed = preview(&[Concat(&first), Text("   \n  "), Concat(&last)], false, true);
+    assert_eq!(trimmed.text, "🚀 Launch Go ✨");
+    assert_eq!(trimmed.emoji.iter().map(|e| e.range.clone()).collect::<Vec<_>>(), [0..2, 13..14]);
+    assert_eq!(trimmed.emoji.iter().map(|e| e.file).collect::<Vec<_>>(), [7, 8]);
+
+    let nested = [Text("Nested")];
+    let list = [
+        Item { number: Some("\u{1f}tg-md-task:checked"), checked: None, body: Text("Done") },
+        Item { number: None, checked: None, body: Text("") },
+        Item { number: Some("\u{1f}tg-md-task:unchecked"), checked: None, body: Text("Todo") },
+        Item { number: None, checked: Some(true), body: Text("Explicit") },
+        Item { number: None, checked: None, body: Blocks(&nested) },
+    ];
+    assert_eq!(
+        preview(&[List { ordered: true, items: &list }], false, false).text,
+        "☑ Done, ☐ Todo, ☑ Explicit, 4. Nested"
+    );
+
+    let pull = [Text(""), Text("Caption")];
+    assert_eq!(preview(&[Formula, First(&pull)], false, false).text, "𝑓𝑥 Caption");
+
+    let long_a = "a".repeat(145);
+    assert_eq!(preview(&[Text(&long_a), Text("should-not-appear")], false, false).text, long_a);
+}
