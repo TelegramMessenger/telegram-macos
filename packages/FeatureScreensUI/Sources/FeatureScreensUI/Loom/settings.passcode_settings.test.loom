@@ -11,6 +11,13 @@ test "the passcode hint follows the lock shortcut and its reset" {
     expect(contains(info(), keyLabel("⌘ + L")) == !usesLockIcon)
 }
 
+test "a long auto-lock time takes a second line instead of losing its number" {
+    scenario("long-lock")
+    expect(element("autoLockValue").frame.height > 30)
+    tap("autoLock")
+    expectCall("ui.menu", count: 1)
+}
+
 test "turning on installs a passcode" {
     scenario("default")
     tap("turnOn")
