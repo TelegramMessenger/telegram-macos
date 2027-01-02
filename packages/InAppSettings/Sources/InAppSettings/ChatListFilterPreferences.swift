@@ -1,6 +1,5 @@
 import SwiftSignalKit
 import TelegramCore
-import Foundation
 
 public struct ChatListFilterBadge : Equatable {
     public let filter: ChatListFilter
@@ -85,7 +84,7 @@ private func makeChatListFilterItems(engine: TelegramEngine, accountManager: Acc
             guard inAppSettings.badgeEnabled else { return .single(ChatListFilterBadges(filters: [])) }
             let counted = ([allUnarchivedChats] + filters.filter { $0 != .allChats }).map { excludingPeers($0, excluded) }
             return chatListFilterBadgeCounts(engine: engine, filters: counted) |> map { _, counts in
-                let badges = counts.map { ChatListFilterBadge(filter: $0.0, count: max(0, $0.1), hasUnmutedUnread: $0.2) }
+                let badges = counts.map { ChatListFilterBadge(filter: $0.0, count: $0.1, hasUnmutedUnread: $0.2) }
                 return ChatListFilterBadges(all: badges.first, filters: Array(badges.dropFirst()))
             }
         }
@@ -113,27 +112,6 @@ public struct ExcludedUnreadCount: Equatable {
     public let tags: EnginePeerSummaryCounterTags
 }
 
-private func excludedSummaryTags(_ peer: EngineRawPeer, isContact: Bool) -> EnginePeerSummaryCounterTags {
-    if let user = peer as? TelegramUser {
-        if user.botInfo != nil {
-            return .bot
-        }
-        return isContact ? .contact : .nonContact
-    } else if peer is TelegramGroup {
-        return .group
-    } else if peer is TelegramSecretChat {
-        return isContact ? .contact : .nonContact
-    } else if let channel = peer as? TelegramChannel {
-        switch channel.info {
-        case .broadcast:
-            return .channel
-        case .group:
-            return .group
-        }
-    }
-    return .nonContact
-}
-
 public func excludedUnreadCounts(account: Account, peerIds: Set<EnginePeer.Id>) -> Signal<[ExcludedUnreadCount], NoError> {
     if peerIds.isEmpty {
         return .single([])
@@ -153,7 +131,7 @@ public func excludedUnreadCounts(account: Account, peerIds: Set<EnginePeer.Id>) 
                     return nil
                 }
                 let contactPeerId = (peer as? TelegramSecretChat)?.regularPeerId ?? peerId
-                let tags = excludedSummaryTags(peer, isContact: data.isContact(contactPeerId))
+                let tags = telegramPostboxSeedConfiguration.peerSummaryCounterTags(peer, data.isContact(contactPeerId))
                 let isRemoved = PeerMuteRules.isMuted(data.notificationSettings(peerId) as? TelegramPeerNotificationSettings, byDefault: !globalSettings.defaultIncludePeer(peer), serverNow: PeerMuteRules.serverNow())
                 return ExcludedUnreadCount(count: count, isRemovedFromTotal: isRemoved, tags: tags)
             }
@@ -168,21 +146,8 @@ public func excludedUnreadValue(_ counts: [ExcludedUnreadCount], inAppSettings: 
         if !item.tags.isEmpty && inAppSettings.totalUnreadCountIncludeTags.intersection(item.tags).isEmpty {
             continue
         }
-        let removable: Bool
-        switch inAppSettings.totalUnreadCountDisplayStyle {
-        case .raw:
-            removable = true
-        case .filtered:
-            removable = !item.isRemovedFromTotal
-        }
-        if removable {
-            switch inAppSettings.totalUnreadCountDisplayCategory {
-            case .chats:
-                value += 1
-            case .messages:
-                value += item.count
-            }
-        }
+        if inAppSettings.totalUnreadCountDisplayStyle == .filtered && item.isRemovedFromTotal { continue }
+        value += inAppSettings.totalUnreadCountDisplayCategory == .chats ? 1 : item.count
     }
     return value
 }
