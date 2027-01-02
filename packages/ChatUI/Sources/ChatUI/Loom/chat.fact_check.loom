@@ -62,6 +62,7 @@ on primary() {
     if !submitted {
         if unchanged() || (blank() && originalText == "") || (!blank() && utf16(text) > lengthLimit()) {
             ui.shake("factCheck")
+            ui.focus("factCheck")
         } else {
             submitted = true
             if blank() {
