@@ -565,6 +565,10 @@ on auctionBidOpened(opened) {
 on confirmPremStars() {
     if sending && canClose { ui.info(l10n("Monetization.Transaction.Pending")); return }
     if !sending && !buyingPremium {
+        if utf16(messageText) > messageLimit(live) {
+            ui.shake("message")
+            return
+        }
         pendingWish = messageText
         sending = true
         canClose = false
