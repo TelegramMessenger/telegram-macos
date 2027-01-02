@@ -89,7 +89,6 @@
 		2718FF8227BFB28900196BC4 /* login_airplane.tgs in Resources */ = {isa = PBXBuildFile; fileRef = 2718FF8127BFB28900196BC4 /* login_airplane.tgs */; };
 		271D4F3427689DF0004FD034 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 271D4F3327689DF0004FD034 /* WebKit.framework */; };
 		271F78CE280AD9520040EE8F /* durgerking.placeholder in Resources */ = {isa = PBXBuildFile; fileRef = 271F78CD280AD9520040EE8F /* durgerking.placeholder */; };
-		2728991926CBC0D100F4D288 /* UNUserNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2728991826CBC0D100F4D288 /* UNUserNotifications.swift */; };
 		272C1830267D00350030B5FB /* CoreMediaIO.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 272C182F267D00350030B5FB /* CoreMediaIO.framework */; };
 		AB00BA0000000000000000A2 /* banned.tgs in Resources */ = {isa = PBXBuildFile; fileRef = AB00BA0000000000000000A1 /* banned.tgs */; };
 		2739A4B02CABC52A0065186B /* libopenh264.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 2739A4AF2CABC4260065186B /* libopenh264.a */; };
@@ -1094,7 +1093,6 @@
 		271F78CD280AD9520040EE8F /* durgerking.placeholder */ = {isa = PBXFileReference; lastKnownFileType = file; path = durgerking.placeholder; sourceTree = "<group>"; };
 		272448AD2E2680BF00C9E013 /* menu_folder_add.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_folder_add.tgs; sourceTree = "<group>"; };
 		2726BDDC286B082C0044D260 /* menu_gift.tgs */ = {isa = PBXFileReference; lastKnownFileType = file; path = menu_gift.tgs; sourceTree = "<group>"; };
-		2728991826CBC0D100F4D288 /* UNUserNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UNUserNotifications.swift; sourceTree = "<group>"; };
 		2729340F2778DFF900F10D3C /* menu_file.tgs */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = menu_file.tgs; sourceTree = "<group>"; };
 		272934132778E03E00F10D3C /* menu_voice.tgs */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = menu_voice.tgs; sourceTree = "<group>"; };
 		272934152778E05000F10D3C /* menu_music.tgs */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text; path = menu_music.tgs; sourceTree = "<group>"; };
@@ -2776,7 +2774,6 @@
 			children = (
 				A16885A86FE5BC9FC9354D78 /* SkinWindowTitlebar.swift */,
 				AC0C8FD904616523A51200FD /* MemoryPressureMonitor.swift */,
-				2728991826CBC0D100F4D288 /* UNUserNotifications.swift */,
 			);
 			path = utils;
 			sourceTree = "<group>";
@@ -4786,7 +4783,6 @@
 				C24949141E5B763F00D7ED5D /* ApplicationContext.swift in Sources */,
 				FA0FFF123456789A00000102 /* AccountTonConnect.swift in Sources */,
 				FA0FFF123456789A00000002 /* ApplicationServices.swift in Sources */,
-				2728991926CBC0D100F4D288 /* UNUserNotifications.swift in Sources */,
 				27E6DB0A2689C71E003D6164 /* MetalFunctions.metal in Sources */,
 				B7C60499C94EB15189815018 /* LockdownParticles.metal in Sources */,
 				9F7D422C222415C9007B68BB /* SharedAccountContext.swift in Sources */,

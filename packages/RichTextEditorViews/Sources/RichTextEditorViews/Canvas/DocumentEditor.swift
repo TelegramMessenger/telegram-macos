@@ -77,9 +77,7 @@ public class DocumentEditor {
     }
     var pasteboard: TextPasteboard = PlatformPasteboardAdapter()
     lazy var tokenizer = DocumentTokenizer(canvas: self)
-    var undoManagerOverride: UndoManager?
-    private let ownUndoManager = UndoManager()
-    public var undoManager: UndoManager? { undoManagerOverride ?? ownUndoManager }
+    public internal(set) var undoManager: UndoManager? = UndoManager()
 
     enum UndoCoalescing { case typing, deleting, none }
     var openUndoRun: (kind: UndoCoalescing, caret: Int)?
@@ -94,7 +92,7 @@ public class DocumentEditor {
     public var hostPasteFallback: (() -> Void)?
 
     var pendingFormatToggles: Set<PendingFormatToggle> = []
-    var isCollapsedTextCaret: Bool { tableSelection == nil && selFrom == selTo }
+    var isCollapsedTextCaret: Bool { tableSelection == nil && !hasSelection }
     public var onSelectionOrFormatChange: (() -> Void)?
     var onCaretMoved: (() -> Void)?
 
@@ -112,7 +110,7 @@ public class DocumentEditor {
     init(mapper: AttributedStringMapper = AttributedStringMapper()) {
         self.mapper = mapper
         self.editorAppearance = mapper.appearance
-        ownUndoManager.levelsOfUndo = 100
+        undoManager?.levelsOfUndo = 100
     }
 
     var hostWidth: CGFloat { 0 }
@@ -319,7 +317,6 @@ public class DocumentEditor {
         needsDisplay = true; notifySelectionChanged()
     }
 
-    var documentSizeValue: Int { documentSize }
     var documentHeight: CGFloat { root.currentHeight }
 
     func notifySelectionChanged(caretMoved: Bool = true) {

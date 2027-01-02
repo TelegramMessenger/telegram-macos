@@ -180,7 +180,7 @@ public final class RichTextEditorView {
     public func isMediaSpoiler(blockID: String, tileIndex: Int?) -> Bool { canvas.isMediaSpoiler(blockID: BlockID(blockID), tileIndex: tileIndex) }
     public func setMediaSpoiler(blockID: String, tileIndex: Int?, spoiler: Bool) { canvas.setMediaSpoiler(blockID: BlockID(blockID), tileIndex: tileIndex, spoiler: spoiler) }
 
-    public func selectAll() { canvas.selectedGlobalRange = (0, canvas.documentSizeValue) }
+    public func selectAll() { canvas.selectedGlobalRange = (0, canvas.documentSize) }
 
     public func makeEditorFirstResponder() { _ = view.window?.makeFirstResponder(canvas.view) }
 

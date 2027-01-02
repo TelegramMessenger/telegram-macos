@@ -224,7 +224,7 @@ func groupInfoEntries<Context: AccountContextProtocol>(
     let access = group.groupAccess
     let draft = state.editingState
     let configuredForumMinimum = (arguments.context.appConfiguration.data?["forum_upgrade_participants_min"] as? Double).map(Int.init)
-    let stars = revenueState?.stats?.balances.availableBalance
+    let usernames = peerInfoProfileUsernames(group)
     let basicAdmin = basic.flatMap { group -> TelegramChatAdminRights? in
         if case let .admin(rights, _) = group.role { return rights }
         return nil
@@ -232,7 +232,7 @@ func groupInfoEntries<Context: AccountContextProtocol>(
 
     let plan = PeerInfoStructure.record("groupProfile", [
         "fieldLayout": .int(LoomSkinHost.token("profileFieldLayout", screen: "peerinfo.root") ?? 0),
-        "hasAddress": .bool(basic.map { $0.usernames.contains(where: \.isActive) || $0.username != nil } ?? (group.addressName != nil)),
+        "hasAddress": .bool(basic.map { $0.usernames.contains(where: \.isActive) || $0.username != nil } ?? !usernames.isEmpty),
         "welcomeText": draft?.welcomeText.map(Value.string) ?? .null, "hasWelcome": .bool(cachedGroup?.flags.contains(.hasWelcomeMessages) ?? cachedChannel?.flags.contains(.hasWelcomeMessages) ?? false),
         "linkedAddress": linked?.addressName.map(Value.string) ?? .null, "linkedTitle": linked.map { .string($0.displayTitle) } ?? .null,
         "historyVisible": .bool(basic == nil && cachedChannel?.flags.contains(.preHistoryEnabled) == true),
@@ -255,12 +255,12 @@ func groupInfoEntries<Context: AccountContextProtocol>(
         "memberCount": summary?.memberCount.map { .int(Int($0)) } ?? .null, "requests": .int(Int(joinRequestsCount)),
         "gigagroup": .bool(channel?.flags.contains(.isGigagroup) == true), "scam": .bool(group.isScam), "fake": .bool(group.isFake),
         "basicAbout": cachedGroup?.about.map(Value.string) ?? .null, "channelAbout": cachedChannel?.about.map(Value.string) ?? .null,
-        "usernames": .bool(!peerInfoProfileUsernames(group).isEmpty), "showId": .bool(DeviceSettings.canViewPeerId),
+        "usernames": .bool(!usernames.isEmpty), "showId": .bool(DeviceSettings.canViewPeerId),
         "verified": .bool(group.isVerified || cachedChannel?.verification != nil),
-        "stars": .bool(cachedChannel?.flags.contains(.canViewStarsRevenue) == true && stars != nil),
-        "starsBalance": .optionalString(stars?.fullyFormatted),
+        "starsAllowed": .bool(cachedChannel?.flags.contains(.canViewStarsRevenue) == true),
+        "starsBalance": .optionalString(revenueState?.stats?.balances.availableBalance.fullyFormatted),
         "loaded": .bool(mediaTabsData.loaded && arguments.profileSession?.mediaController != nil), "collections": .int(mediaTabsData.collections.count)
     ], environment: LoomStrings.shared)
-    return managedInfoEntries(plan, view: view, peer: group, arguments: arguments, media: mediaTabsData, availableReactions: availableReactions,
+    return managedInfoEntries(plan, view: view, peer: group, usernames: usernames, arguments: arguments, media: mediaTabsData, availableReactions: availableReactions,
                                  mutedByDefault: mutedByDefault)
 }

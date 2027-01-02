@@ -9,16 +9,7 @@ import TelegramEngineBackend
 import TelegramContext
 import TelegramUtils
 
-struct WalletDecodedAppIcon: Equatable {
-    let data: Data
-    let image: LoomPixelImage
-
-    static func == (lhs: WalletDecodedAppIcon, rhs: WalletDecodedAppIcon) -> Bool {
-        return lhs.data == rhs.data
-    }
-}
-
-func walletFetchAppIcon(context: any AccountContextProtocol, icon: WalletTonConnectIcon?) -> Signal<WalletDecodedAppIcon?, NoError> {
+func walletFetchAppIcon(context: any AccountContextProtocol, icon: WalletTonConnectIcon?) -> Signal<LoomPixelImage?, NoError> {
     guard let icon, icon.size > 0, icon.size <= 2 * 1024 * 1024, icon.mimeType.lowercased().hasPrefix("image/") else {
         return .single(nil)
     }
@@ -26,11 +17,11 @@ func walletFetchAppIcon(context: any AccountContextProtocol, icon: WalletTonConn
     let resource = EngineMediaResource(WebFileReferenceMediaResource(url: icon.url, size: Int64(icon.size), accessHash: icon.accessHash))
     return resources.completeData(resource)
     |> deliverOn(Queue(queue: ImageDecodeClient.synchronousQueue))
-    |> map { data -> WalletDecodedAppIcon? in
-        guard let value = data.read(), value.count <= 2 * 1024 * 1024, let image = isolatedCGImage(data: value, maxPixelSize: 256) else {
+    |> map { data -> LoomPixelImage? in
+        guard let value = data.read(), value.count <= 2 * 1024 * 1024 else {
             return nil
         }
-        return WalletDecodedAppIcon(data: value, image: image)
+        return isolatedCGImage(data: value, maxPixelSize: 256)
     }
     |> whileFetching(resources.fetchStandalone(resource, content: .image, stats: .image))
 }
@@ -63,10 +54,10 @@ public final class WalletAppIcons: LoomBoundLibrary {
                 return nil
             }
             deliver(nil, false)
-            return (walletFetchAppIcon(context: context, icon: file) |> deliverOnMainQueue).start(next: { [weak self] decoded in
+            return (walletFetchAppIcon(context: context, icon: file) |> deliverOnMainQueue).start(next: { [weak self] image in
                 guard let self, files[id] == file else { return deliver(nil, true) }
-                cache[file.url] = decoded?.image
-                deliver(decoded?.image, true)
+                cache[file.url] = image
+                deliver(image, true)
                 loaded.set(Set(cache.keys))
             }).dispose
         }

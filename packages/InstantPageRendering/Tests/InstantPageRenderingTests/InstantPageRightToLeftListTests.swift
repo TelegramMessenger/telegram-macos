@@ -12,7 +12,7 @@ final class InstantPageRightToLeftListTests: XCTestCase {
     private func markersAndLines(_ layout: InstantPageV2Layout) throws -> [(marker: CGRect, line: CGRect)] {
         let markers = markers(layout)
         let lines = try layout.items.compactMap { item -> CGRect? in
-            guard case let .text(text) = item else { return nil }
+            guard let text = item.text else { return nil }
             let line = try XCTUnwrap(text.textItem.lines.first)
             return text.textItem.alignedLineFrame(line).offsetBy(dx: text.frame.minX, dy: text.frame.minY)
         }
@@ -121,10 +121,7 @@ final class InstantPageRightToLeftListTests: XCTestCase {
         ], ordered: false)
         let result = instantPageTestLayout([block])
         let markers = markers(result).sorted { $0.minY < $1.minY }
-        let texts = result.items.compactMap { item -> InstantPageV2TextItem? in
-            if case let .text(text) = item { return text }
-            return nil
-        }.sorted { $0.frame.minY < $1.frame.minY }
+        let texts = result.items.compactMap(\.text).sorted { $0.frame.minY < $1.frame.minY }
         XCTAssertEqual(markers.count, 5)
         XCTAssertEqual(texts.count, 5)
         for (marker, text) in zip(markers, texts) {

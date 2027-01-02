@@ -3,15 +3,15 @@ import XCTest
 
 final class CheckoutPaymentTypesTests: XCTestCase {
     func testStripeAsksOnlyForTheFieldsOfTheInvoice() throws {
-        let cases: [(String, PaymentsPaymentMethodAdditionalFields)] = [
-            (#"{"publishable_key":"pk"}"#, []),
-            (#"{"publishable_key":"pk","need_country":true,"need_zip":false}"#, .country),
-            (#"{"publishable_key":"pk","need_cardholder_name":1,"need_country":1,"need_zip":1}"#, [.cardholderName, .country, .zipCode]),
+        let cases: [(String, [Bool])] = [
+            (#"{"publishable_key":"pk"}"#, [false, false, false]),
+            (#"{"publishable_key":"pk","need_country":true,"need_zip":false}"#, [false, true, false]),
+            (#"{"publishable_key":"pk","need_cardholder_name":1,"need_country":1,"need_zip":1}"#, [true, true, true]),
         ]
         for (params, fields) in cases {
             let method = try XCTUnwrap(requestedPaymentMethod(provider: "stripe", params: params))
             XCTAssertEqual(method.0, "pk")
-            XCTAssertEqual(method.1, fields, params)
+            XCTAssertEqual([method.1.cardholderName, method.1.country, method.1.zipCode], fields, params)
             XCTAssertEqual(method.2, .stripe)
         }
     }

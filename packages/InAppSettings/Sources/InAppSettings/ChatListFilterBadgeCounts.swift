@@ -202,11 +202,3 @@ private struct FolderBadgeBatch {
         return output
     }
 }
-
-func chatListFilterBadgeCorrection(data: ChatListFilterData, unreadChats: [EnginePeer.Id: ChatListFilterBadgeChat], secretChatsByUserId: [EnginePeer.Id: [EnginePeer.Id]], userIdBySecretChatId: [EnginePeer.Id: EnginePeer.Id]) -> (count: Int, unmuted: Int) {
-    let ids = Set(data.includePeers.peers + data.includePeers.pinnedPeers + data.excludePeers)
-        .union(userIdBySecretChatId.keys).union(userIdBySecretChatId.values).union(secretChatsByUserId.values.joined())
-    let batch = FolderBadgeBatch([data], peers: ids, children: secretChatsByUserId, owners: userIdBySecretChatId)
-    guard let values = batch.corrections(unreadChats, count: 1) else { return (0, 0) }
-    return (Int(values[0]), Int(values[1]))
-}

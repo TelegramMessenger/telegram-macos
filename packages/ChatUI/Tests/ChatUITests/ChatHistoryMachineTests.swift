@@ -43,10 +43,9 @@ private struct StoredHistory {
         let anchor: Int32
         switch input.content {
         case .Initial: anchor = read ?? .max
-        case let .InitialSearch(.id(id, _, _), _, _): anchor = id.id
-        case let .InitialSearch(.index(index, _, _), _, _): anchor = index.id.id
-        case let .Navigation(.message(index), _, _, _), let .Scroll(.message(index), _, _, _, _, _): anchor = index.id.id
-        case .Navigation(.lowerBound, _, _, _), .Scroll(.lowerBound, _, _, _, _, _): anchor = 0
+        case let .InitialSearch(id, _, _, _, _): anchor = id.id
+        case let .Navigation(.message(index), _, _), let .Scroll(.message(index), _, _, _): anchor = index.id.id
+        case .Navigation(.lowerBound, _, _), .Scroll(.lowerBound, _, _, _): anchor = 0
         case .Navigation, .Scroll: anchor = .max
         }
         if holes.contains(where: { $0.contains(anchor) }) { return ChatHistoryWindow(holeEarlier: true, holeLater: true, isLoading: true) }
@@ -161,11 +160,11 @@ private final class HistoryDriver {
         answer.change = ChatHistoryChange(type: .Generic(type: type ?? .Generic), side: subscription.input.content.side)
         if !window.isLoading {
             answer.window = window
-            if case let .InitialSearch(.id(id, _, _), _, _) = subscription.input.content { answer.target = window.messages.first { $0.id == id } }
+            if case let .InitialSearch(id, _, _, _, _) = subscription.input.content { answer.target = window.messages.first { $0.id == id } }
             if isFirst, type != .FillHole {
                 switch subscription.input.content {
                 case .Initial, .InitialSearch: answer.change.type = .Initial(fadeIn: false)
-                case let .Scroll(index, _, _, position, _, animated):
+                case let .Scroll(index, position, _, animated):
                     answer.change.type = .Generic(type: .UpdateVisible)
                     answer.change.scroll = .index(index: index, position: position, directionHint: .Up, animated: animated)
                 default: answer.change.type = .Generic(type: .UpdateVisible)
@@ -439,7 +438,7 @@ final class ChatHistoryMachineTests: ChatUITestCase {
             for id in 340 ... 359 as ClosedRange<Int32> { stored.threads[id] = 0 }
         }
         driver.settle()
-        XCTAssertEqual(driver.loads.last?.content, .Navigation(index: .message(stored.index(368)), anchorIndex: .message(stored.index(368)), count: 30, side: .upper))
+        XCTAssertEqual(driver.loads.last?.content, .Navigation(index: .message(stored.index(368)), count: 30, side: .upper))
         XCTAssertTrue(driver.shown.contains(359) && driver.lost.isEmpty)
         XCTAssertEqual(driver.visible, Array(362 ... 373))
     }

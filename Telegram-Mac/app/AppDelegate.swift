@@ -163,7 +163,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         ApiEnvironment.migrate()
         self.containerUrl = containerUrl.path
         setupLogger(containerPath: containerUrl.path)
-        language = AppLanguage(in: containerUrl) { UNUserNotifications.current?.registerCategories() }
+        language = AppLanguage(in: containerUrl) { SharedNotificationManager.notifications?.registerCategories() }
         if case let .newerFormat(recorded) = profileDataAccess(rootPath: containerUrl.path) {
             Logger.shared.log("ProfileFormat", "data format \(recorded) is newer than \(ProfileDataFormat.current); not opening it")
             refuseNewerProfile()
@@ -666,9 +666,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         services.observeAppearance(accountManager: accountManager, launchTheme: launchTheme, localization: localization, window: window)
         LaunchTimeline.mark("launchApp.themeApplied")
         let sharedContext = makeSharedContext(accountManager, encryptionParameters, appEncryption, rootPath)
-        let notificationsBindings = notificationBindings(sharedContext, window: window)
+        let navigate = notificationNavigation(sharedContext, window: window)
         let presence = AccountPresence(sharedContext.openAccounts, isLocked: { [unowned sharedContext] in sharedContext.lock.state.isLocked }, isSupport: { appDelegate?.supportAccountContextValue?.find($0) != nil })
-        let sharedNotificationManager = SharedNotificationManager(sharedContext, bindings: notificationsBindings, presence: presence)
+        let sharedNotificationManager = SharedNotificationManager(sharedContext, navigate: navigate, presence: presence)
         let sharedApplicationContext = SharedApplicationContext(sharedContext: sharedContext, notificationManager: sharedNotificationManager, presence: presence)
         self.sharedApplicationContextValue = sharedApplicationContext
         self.supportAccountContextValue = .init(applicationContext: sharedApplicationContext) { [weak self] in self?.updateActiveContexts() }
@@ -707,8 +707,8 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
         return sharedContext
     }
 
-    private func notificationBindings(_ sharedContext: SharedAccountContext, window: Window) -> SharedNotificationBindings {
-        SharedNotificationBindings(navigate: { [weak self] id, action in
+    private func notificationNavigation(_ sharedContext: SharedAccountContext, window: Window) -> (AccountRecordId, LaunchNavigation) -> Void {
+        { [weak self] id, action in
             guard let self else { return }
             guard let context = self.accountContext(for: id) else {
                 sharedContext.switchToAccount(id: id, action: action)
@@ -719,7 +719,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate, NSWindowDelegate {
             guard NotificationNavigation.perform(action, in: context) else { return }
             Platform.current.application.activate(ignoringOtherApps: true)
             context.window.deminiaturize(nil)
-        })
+        }
     }
 
     private func observePresence(_ application: SharedApplicationContext, window: Window) {

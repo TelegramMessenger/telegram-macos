@@ -155,7 +155,7 @@ final class ChatCompactAttachmentItem: ChatCompactBubbleItem, ChatCompactMediaCh
         let context = interaction.interactionContext
         guard interaction.mode.customChatContents?.kind.isAIAssistant != true, canTranscribeMessage(EngineMessage(message), context: context) else { return nil }
         let background = (incoming || !bubbled ? presentation.colors.accent : presentation.chat.bubble(false, true).grayText).withAlphaComponent(0.1)
-        let result = message.audioTranscription, query = entry.additionalData.highlightFoundText?.query
+        let result = message.audioTranscription, query = entry.additionalData.highlightFoundText
         let finished = result.map { !$0.isPending && $0.error == nil && !$0.text.isEmpty } == true
         let explicit = entry.additionalData.transribeState
         let color = explicit == .revealed(false) ? grayText : presentation.chat.bubble(incoming, bubbled).text

@@ -64,7 +64,7 @@ final class SpoilerTests: AppKitTestCase {
 
         canvas.commitText("X")
 
-        XCTAssertEqual(canvas.text(inGlobalRange: 0, canvas.documentSizeValue), "Xsecret text",
+        XCTAssertEqual(canvas.text(inGlobalRange: 0, canvas.documentSize), "Xsecret text",
                        "edit before a hidden spoiler run must not drop/corrupt characters")
         guard case let .paragraph(p) = view.document.blocks[0] else { return XCTFail("expected paragraph") }
         XCTAssertTrue(p.runs.contains { $0.attributes.spoiler && $0.text == "text" },

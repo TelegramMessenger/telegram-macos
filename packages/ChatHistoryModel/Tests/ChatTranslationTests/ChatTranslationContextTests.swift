@@ -175,8 +175,8 @@ final class ChatTranslationContextTests: XCTestCase {
         let context = try enabled(), stored = try messages(1 ... 2)
         context.translate([stored[0].withUpdatedAttributes([TranslationMessageAttribute(text: "The first ferry leaves at ten.", entities: [], toLang: "en")]), stored[1]])
         let state = try state(context, "both") { $0.result.count == 2 }
-        XCTAssertEqual(state.result[.Key(id: id(1), toLang: "en")], .complete(toLang: "en"))
-        XCTAssertEqual(state.result[.Key(id: id(2), toLang: "en")], .loading(toLang: "en"))
+        XCTAssertEqual(state.result[.init(id: id(1), toLang: "en")], .complete(toLang: "en"))
+        XCTAssertEqual(state.result[.init(id: id(2), toLang: "en")], .loading(toLang: "en"))
         XCTAssertEqual(requestedIds(1), [[2]])
     }
 
@@ -218,7 +218,7 @@ final class ChatTranslationContextTests: XCTestCase {
         context.summarize(message)
         wait(for: [completed], timeout: 10)
         disposable.dispose()
-        XCTAssertEqual(try state(context, "summary") { !$0.summarizeResult.isEmpty }.summarizeResult, [.Key(id: message.id): .complete(toLang: "en")])
+        XCTAssertEqual(try state(context, "summary") { !$0.summarizeResult.isEmpty }.summarizeResult, [message.id: .complete(toLang: "en")])
         XCTAssertEqual(try messages(1 ... 1)[0].attributes.summarizeAttribute?.summaryForLang("en")?.text, "Fog over the harbour")
         XCTAssertEqual(server.requests, Array(repeating: .init(subject: .summary(1), language: "en"), count: 2))
     }

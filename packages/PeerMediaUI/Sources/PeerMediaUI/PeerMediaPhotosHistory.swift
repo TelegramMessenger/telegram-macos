@@ -197,7 +197,7 @@ final class PeerMediaPhotosHistory: PeerMediaScope, LoomPageBackend {
                 return searchMessages(search.request, photos: true) |> map { [weak self] messages in self?.apply(messages, loading: messages == nil) }
             }
             return self.location.get() |> mapToSignal { location in
-                chatHistoryViewForLocation(location, context: context, chatLocation: .peer(peerId), fixedCombinedReadStates: nil, tag: .tag(tags), chatLocationInput: chatLocationInput)
+                chatHistoryViewForLocation(location, context: context, chatLocation: .peer(peerId), tag: .tag(tags), chatLocationInput: chatLocationInput)
                 |> deliverOnMainQueue
             } |> map { [weak self] update in
                 guard let self else { return }

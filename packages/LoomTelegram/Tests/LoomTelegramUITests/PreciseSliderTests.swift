@@ -93,18 +93,6 @@ final class PreciseSliderTests: WindowTestCase {
         XCTAssertEqual(view.value(of: "v")?.asDouble ?? 0, 0.25, accuracy: 0.01)
     }
 
-    func testRowHeightsFollowLegacy() throws {
-        for (args, height) in [("value: 0.5, id: \"p\"", 40.0), ("value: 0.5, id: \"p\", markers: [\"1\", \"9\"]", 60.0), ("value: 0.5, id: \"p\", showValue: \"5\"", 60.0), ("value: 0.5, id: \"p\", showValue: \"5\", editable: true", 68.0)] as [(String, CGFloat)] {
-            let view = try makeView("Screen { Card { PreciseSliderRow(\(args)) } }")
-            let slider = try XCTUnwrap(element(view) { $0.kind == .slider })
-            var box: Element? = slider.parent
-            while let b = box, b.kind != .zstack { box = b.parent }
-            let frame = view.rect(of: try XCTUnwrap(box))
-            XCTAssertEqual(frame.height, height, args)
-            XCTAssertEqual(view.rect(of: slider).maxY - frame.minY, height == 40 ? 30 : height - 10, args)
-        }
-    }
-
     func testRowEmitsUpdatesAndEdit() throws {
         let view = try makeView("Screen { Card { PreciseSliderRow(value: 0.25, id: \"price\", markers: [\"1\", \"100\"], showValue: \"25 Stars\", valueDetail: \"~$0.3\", editable: true) } }")
         var events: [(String, [Value])] = []

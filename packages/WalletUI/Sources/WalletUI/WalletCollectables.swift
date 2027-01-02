@@ -247,25 +247,21 @@ final class WalletCollectablesStage {
         self.configuration = configuration
     }
 
-    func canCustomizeCard(for id: String) -> Bool {
-        guard canEdit, let gift = placements.first(where: { $0.gift.address == id })?.gift ?? collectibles[id] else { return false }
-        return gift.kind == .gift && WalletCollectibleArtworks.shared.current(id).art != nil
+    func cardActions(for id: String) -> WalletCollectibleDetailsState.Card? {
+        guard canEdit else { return nil }
+        let sticker = placements.first { $0.gift.address == id }
+        guard let gift = sticker?.gift ?? collectibles[id], gift.kind == .gift else { return nil }
+        let artwork = WalletCollectibleArtworks.shared.current(id)
+        guard artwork.art != nil else { return nil }
+        let allowed = configuration.allowsCardBackground(giftSlug: gift.giftSlug)
+        return .init(hasSticker: sticker != nil, hasStyle: sticker?.style != nil,
+                     colorRestricted: configuration.cardBackgroundGiftCollections != nil && !allowed,
+                     canApplyColor: allowed && artwork.hasCardBackground)
     }
 
     func canApplyColor(for id: String) -> Bool {
         guard let gift = placements.first(where: { $0.gift.address == id })?.gift ?? collectibles[id] else { return false }
-        let artwork = WalletCollectibleArtworks.shared.current(id)
-        return artwork.style != nil && artwork.pattern != nil && configuration.allowsCardBackground(giftSlug: gift.giftSlug)
-    }
-
-    func isColorRestricted(for id: String) -> Bool {
-        guard configuration.cardBackgroundGiftCollections != nil,
-              let gift = placements.first(where: { $0.gift.address == id })?.gift ?? collectibles[id] else { return false }
-        return !configuration.allowsCardBackground(giftSlug: gift.giftSlug)
-    }
-
-    func cardSticker(for id: String) -> WalletContext.CardSticker? {
-        return placements.first(where: { $0.gift.address == id })
+        return WalletCollectibleArtworks.shared.current(id).hasCardBackground && configuration.allowsCardBackground(giftSlug: gift.giftSlug)
     }
 
     func showMenu(for id: String, facts: LoomRecord, event: PlatformInputEvent?, anchor: PlatformHost) {

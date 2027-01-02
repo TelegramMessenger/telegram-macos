@@ -316,11 +316,11 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         switch target {
         case .newest:
             guard view?.laterId != nil else { return false }
-            showHistory(.Scroll(index: .upperBound, anchorIndex: .upperBound, sourceIndex: .upperBound, scrollPosition: .down(true), count: requestCount, animated: true), tag: loader?.tag)
+            showHistory(.Scroll(index: .upperBound, scrollPosition: .down(true), count: requestCount, animated: true), tag: loader?.tag)
             return true
         case .oldest:
             guard view?.earlierId != nil else { return false }
-            showHistory(.Scroll(index: .lowerBound, anchorIndex: .lowerBound, sourceIndex: .lowerBound, scrollPosition: .up(true), count: requestCount, animated: true), tag: loader?.tag)
+            showHistory(.Scroll(index: .lowerBound, scrollPosition: .up(true), count: requestCount, animated: true), tag: loader?.tag)
             return true
         case .around:
             return false
@@ -505,12 +505,12 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         let location:ChatHistoryLocation
 
         if case let .thread(data) = chatLocation, case let .lowerBoundMessage(index) = data.initialAnchor {
-            location = .Scroll(index: .message(index), anchorIndex: .message(index), sourceIndex: .message(index), scrollPosition: .up(false), count: count, animated: false)
+            location = .Scroll(index: .message(index), scrollPosition: .up(false), count: count, animated: false)
         } else if case .peer = chatLocation, self.chatInteraction.hiddenChatsFloor != nil {
-            location = .Scroll(index: .upperBound, anchorIndex: .upperBound, sourceIndex: .upperBound, scrollPosition: .down(false), count: 200, animated: false)
+            location = .Scroll(index: .upperBound, scrollPosition: .down(false), count: 200, animated: false)
         } else if let focusTarget = openingFocusTarget {
             let messageId = focusTarget.messageId
-            location = .InitialSearch(location: .id(messageId, focusTarget.string, focusTarget.range), count: count, cachedAnchor: focusTarget.cachedAnchor)
+            location = .InitialSearch(messageId: messageId, text: focusTarget.string, range: focusTarget.range, count: count, cachedAnchor: focusTarget.cachedAnchor)
             genericView.history.positionBridge.openingTarget = { item in
                 (item as? ChatHistoryMessageRow)?.messages.contains(where: { $0.id == messageId }) == true
             }
@@ -1303,7 +1303,7 @@ public final class ChatController<Context: AccountContextProtocol>: LoomPageSess
         let count = isLoading ? nil : floor == nil ? originalView?.entries.count : processedView.filteredEntries.lazy.filter { $0.entry.message != nil }.count
         let keyboard = initialData.buttonKeyboardMessage, previous = presented.keyboardButtonsMessage, namespace = presented.peer?.id.namespace
         let opening: EngineMessage.Id?
-        if case let .InitialSearch(.id(id, _, _), _, _) = loader?.machine.request?.content { opening = id } else { opening = nil }
+        if case let .InitialSearch(id, _, _, _, _) = loader?.machine.request?.content { opening = id } else { opening = nil }
         let loading = genericView.screenLayout?.request("historyUpdate", [.record([
             "waiting": .bool(isLoading), "loading": .bool(originalView?.isLoading ?? true), "messages": .bool(originalView?.entries.isEmpty == false),
             "inaccessible": .bool(presented.isNotAccessible),

@@ -168,7 +168,7 @@ final class ChatHistoryProjectionTests: ChatUITestCase {
             let rows = messageEntries(searchInput, searchState: SearchMessagesResultState("term", results))
             for (entry, row) in zip(searchInput, rows) {
                 let found = !entry.message.text.isEmpty && results.contains { $0.id == entry.message.id }
-                XCTAssertEqual(row.additionalData.highlightFoundText, found ? HighlightFoundText(query: "term", isMessage: true) : nil)
+                XCTAssertEqual(row.additionalData.highlightFoundText, found ? "term" : nil)
             }
         }
 

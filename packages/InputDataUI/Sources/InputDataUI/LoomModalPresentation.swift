@@ -8,7 +8,7 @@ import PlatformServices; import Colors; import FoundationUtils; import TelegramT
 import TelegramContext; import TelegramCore; import Localization
 
 public struct LoomModalStyle: Equatable {
-    fileprivate var motion: String, source: CGRect?
+    fileprivate var motion: String, source: CGRect? = nil
     public var overlay = false, animated = true
     public static let sheet = LoomModalStyle(motion: "bottom")
     public static let alert = LoomModalStyle(motion: "scale")

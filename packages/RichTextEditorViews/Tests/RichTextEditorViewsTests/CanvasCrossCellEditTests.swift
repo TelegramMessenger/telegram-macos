@@ -28,7 +28,7 @@ final class CanvasCrossCellEditTests: XCTestCase {
         XCTAssertEqual(cellInfo(v, 0, 0)?.blocks, 2)
         XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "Al")
         XCTAssertEqual(cellInfo(v, 0, 1)?.blocks, 1)
-        XCTAssertEqual(v.documentSizeValue, DocumentTree.documentSize(Document(blocks: v.currentBlocks())))
+        XCTAssertEqual(v.documentSize, DocumentTree.documentSize(Document(blocks: v.currentBlocks())))
         v.performDeleteBackward()
         XCTAssertEqual(cellInfo(v, 0, 0)?.blocks, 1)
         XCTAssertEqual(cellInfo(v, 0, 0)?.firstText, "Alpha")
@@ -60,7 +60,7 @@ final class CanvasCrossCellEditTests: XCTestCase {
         XCTAssertTrue(hasTable(v))
         XCTAssertEqual(v.head, start)
         XCTAssertEqual(v.anchor, v.head)
-        XCTAssertEqual(v.documentSizeValue, DocumentTree.documentSize(Document(blocks: v.currentBlocks())))
+        XCTAssertEqual(v.documentSize, DocumentTree.documentSize(Document(blocks: v.currentBlocks())))
         assertUndo(um, in: v, (0...1).map { cellInfo(v, 0, $0)?.firstText }, from: ["Alpha", "Beta"], to: ["Al", "ta"])
 
         for action in ["type", "replace", "enter"] {
@@ -110,6 +110,6 @@ final class CanvasCrossCellEditTests: XCTestCase {
         XCTAssertTrue(hasTable(v2x2))
         let texts = (0...1).map { row in (0...1).map { cellInfo(v2x2, row, $0)?.firstText } }
         XCTAssertEqual(texts, [["Al", ""], ["", "lta"]])
-        XCTAssertEqual(v2x2.documentSizeValue, DocumentTree.documentSize(Document(blocks: v2x2.currentBlocks())))
+        XCTAssertEqual(v2x2.documentSize, DocumentTree.documentSize(Document(blocks: v2x2.currentBlocks())))
     }
 }

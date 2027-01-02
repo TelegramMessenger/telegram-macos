@@ -9,6 +9,7 @@ import FeatureScreensUI
 import Foundation
 import FoundationUtils
 import GalleryUI
+import ImageCanvasUI
 import InAppSettings
 import InputDataUI
 import InstantPageUI
@@ -70,7 +71,6 @@ public extension AppHooks {
         AppActions.register(.featureAnimatedEmojies) { context, codes in (context as? any AppAccountContext)?.diceCache.animatedEmojies(for: codes) ?? .single([:]) }
         CallsLoomScreens.register()
         installStars()
-        installSelectColors()
         InactiveChannelsAppActions.install()
         ReportAppActions.install()
         CommunityLoomScreens.register()
@@ -83,7 +83,7 @@ public extension AppHooks {
         }
         connectStories()
         StoriesLoomScreens.register()
-        installImageCanvasActions()
+        AppActions.register(.imageCanvasMakeStickerPicker) { context, _ in ImageCanvasStickerPickerImpl(context: context) }
         register(.qrStudioMakeEmojiPicker, or: nil) { context, input in
             guard let picker = AppEmojiPicker(context, mode: .emoji, presentation: input.0, glass: true, staticEmojiFilter: input.1, sendEmoji: { emoji, _ in input.2(nil, emoji) }, sendAnimatedEmoji: { sticker, _, _, _, _ in input.2(sticker.file._parse(), nil) }) else {
                 return nil

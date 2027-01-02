@@ -72,7 +72,7 @@ public final class WalletApproval {
             return nil
         }
         let image = bot.map { walletOwnerAvatar(context, $0) }
-            ?? (walletFetchAppIcon(context: context, icon: subject.icon) |> map { $0?.image })
+            ?? walletFetchAppIcon(context: context, icon: connection?.icon ?? operation?.icon)
         iconRequest.set((image |> deliverOnMainQueue).start(next: { [weak self] icon in
             guard let self, let icon else { return }
             self.icon = icon

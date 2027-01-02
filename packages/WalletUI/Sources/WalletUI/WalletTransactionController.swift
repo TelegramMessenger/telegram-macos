@@ -53,8 +53,3 @@ public enum WalletTransactionSubject {
         ))
     }
 }
-
-public enum WalletTransactionOrigin {
-    case wallet
-    case chat
-}

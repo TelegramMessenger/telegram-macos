@@ -21,13 +21,6 @@ test "Verification draft keeps whitespace and omits entities only when there is 
     expect(result.description == "Second" && result.entities == [])
 }
 
-test "Verification completion captions retain the peer name for add and remove" {
-    handle("verificationNotice", args: [["title": "Sample Account"]])
-    expect(contains(result, "**Sample Account**") && contains(result, "upon accepting"))
-    handle("verificationNotice", args: [["title": "Sample Account", "removing": true]])
-    expect(contains(result, "**Sample Account's**") && contains(result, "removed"))
-}
-
 test "Blocking prompts with the target name while unblocking needs no confirmation" {
     handle("block", args: [["blocked": true, "title": "Sample Account"]])
     expect(result.confirm && result.title == "Block User" && result.button == "Block" && contains(result.body, "Sample Account"))

@@ -15,7 +15,7 @@ extension SettingsScreenTests {
     }
 
     func testRowsShareBetaWidthAndDevicePixelCenterWhileResizing() throws {
-        let view = LoomPlatformView.openPage(document: try document("SettingsScreen"), frame: CGRect(x: 0, y: 0, width: 360, height: 300))
+        let view = LoomPlatformView.openPage(document: try document(), frame: CGRect(x: 0, y: 0, width: 360, height: 300))
         for scale: CGFloat in [1, 2] {
             _ = try XCTUnwrap(view as? LoomMacPageView).prepareScale(.init(percent: 100, backing: scale))
             for width: CGFloat in [360, 639, 640, 641, 650, 937, 360] {
@@ -41,7 +41,7 @@ extension SettingsScreenTests {
     }
 
     func testWideGuttersDoNotActivateRowsAndTheViewportStillScrolls() throws {
-        let view = LoomPlatformView.openPage(document: try document("SettingsScreen"), frame: CGRect(x: 0, y: 0, width: 937, height: 300))
+        let view = LoomPlatformView.openPage(document: try document(), frame: CGRect(x: 0, y: 0, width: 937, height: 300))
         mountWindow(view)
         defer { closeTestWindows(detach: true) }
         for (index, scale) in [CGFloat(1), 2].enumerated() {

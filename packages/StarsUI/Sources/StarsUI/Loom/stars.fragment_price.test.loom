@@ -1,3 +1,15 @@
+test "listing, changing and relisting show their own title and action" {
+    set(changing: false)
+    handle("appear")
+    expect(titleKey == "StarGift.Nft.Controller.ListOnBlockchain" && button.title == "Star.Nft.Sell.Button.Sell")
+    set(changing: true)
+    handle("appear")
+    expect(titleKey == "StarGift.Nft.Controller.ChangePrice" && button.title == "FragmentGift.Price.SavePrice")
+    set(changing: nil)
+    handle("appear")
+    expect(titleKey == "FragmentGift.Price.ListOnFragment" && button.title == "Star.Nft.Sell.Button.Sell")
+}
+
 test "configured limits apply only when they are whole positive nanotons" {
     set(configMin: 2000000000, configMax: 50000000000)
     expect(priceLimits() == ["min": 2000000000, "max": 50000000000])

@@ -1,32 +1,24 @@
 import Foundation
-import TelegramCore
 
 public enum PaymentProvider : Equatable {
     case stripe
     case smartglocal(String?)
 }
 
-package func parseRequestedPaymentMethod(paymentForm: BotPaymentForm?) -> (String, PaymentsPaymentMethodAdditionalFields, PaymentProvider)? {
-    paymentForm?.nativeProvider.flatMap { requestedPaymentMethod(provider: $0.name, params: $0.params) }
-}
+package typealias CardRequirements = (cardholderName: Bool, country: Bool, zipCode: Bool)
 
-package func requestedPaymentMethod(provider: String, params: String) -> (String, PaymentsPaymentMethodAdditionalFields, PaymentProvider)? {
+package func requestedPaymentMethod(provider: String, params: String) -> (String, CardRequirements, PaymentProvider)? {
     guard provider == "stripe" || provider == "smartglocal",
           let nativeParams = (try? JSONSerialization.jsonObject(with: Data(params.utf8))) as? [String: Any] else { return nil }
 
     if provider == "stripe" {
         guard let publishableKey = nativeParams["publishable_key"] as? String else { return nil }
-        
-        var additionalFields: PaymentsPaymentMethodAdditionalFields = []
-        for (key, field) in [
-            ("need_cardholder_name", PaymentsPaymentMethodAdditionalFields.cardholderName),
-            ("need_country", .country),
-            ("need_zip", .zipCode)
-        ] where (nativeParams[key] as? NSNumber)?.boolValue == true {
-            additionalFields.insert(field)
-        }
-        
-        return (publishableKey, additionalFields, .stripe)
+        let fields: CardRequirements = (
+            cardholderName: (nativeParams["need_cardholder_name"] as? NSNumber)?.boolValue == true,
+            country: (nativeParams["need_country"] as? NSNumber)?.boolValue == true,
+            zipCode: (nativeParams["need_zip"] as? NSNumber)?.boolValue == true
+        )
+        return (publishableKey, fields, .stripe)
     } else {
         guard let publishableKey = nativeParams["public_token"] as? String else { return nil }
         
@@ -35,17 +27,6 @@ package func requestedPaymentMethod(provider: String, params: String) -> (String
            let host = url.host?.lowercased(), host == "smart-glocal.com" || host.hasSuffix(".smart-glocal.com") {
             customTokenizeUrl = publishableKey
         }
-        return (publishableKey, [], .smartglocal(customTokenizeUrl))
-    }
-}
-
-public struct BotCheckoutPaymentWebToken: Equatable {
-    public let title: String
-    public let data: String
-    public var saveOnServer: Bool
-    public init(title: String, data: String, saveOnServer: Bool) {
-        self.title = title
-        self.data = data
-        self.saveOnServer = saveOnServer
+        return (publishableKey, (false, false, false), .smartglocal(customTokenizeUrl))
     }
 }

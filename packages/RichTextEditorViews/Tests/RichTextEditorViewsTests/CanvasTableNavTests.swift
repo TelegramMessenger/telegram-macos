@@ -37,21 +37,21 @@ final class CanvasTableNavTests: XCTestCase {
     func test_backspaceBoundariesAcrossCellsAndSurroundingBlocks() throws {
         let v1 = makeCanvas([sampleTable()], height: 300)
         let rA = region(v1, .paragraph(BlockID("ap")))!, rB = region(v1, .paragraph(BlockID("bp")))!
-        let size1 = v1.documentSizeValue
+        let size1 = v1.documentSize
         v1.setCaret(global: rA.globalStart); v1.performDeleteBackward()
         XCTAssertEqual(v1.head, rA.globalStart)
         v1.setCaret(global: rB.globalStart); v1.performDeleteBackward()
-        XCTAssertEqual(v1.documentSizeValue, size1)
+        XCTAssertEqual(v1.documentSize, size1)
         XCTAssertEqual(v1.head, rA.globalStart + rA.length)
 
         let v2 = canvasWithTable(sampleTable(twoRows: true), height: 700)
-        let size2 = v2.documentSizeValue
+        let size2 = v2.documentSize
         for (from, to) in [("cp", "bp"), ("ap", "top"), ("bot", "dp")] {
             let start = try XCTUnwrap(region(v2, .paragraph(BlockID(from))))
             let previous = try XCTUnwrap(region(v2, .paragraph(BlockID(to))))
             v2.setCaret(global: start.globalStart)
             v2.performDeleteBackward()
-            XCTAssertEqual(v2.documentSizeValue, size2)
+            XCTAssertEqual(v2.documentSize, size2)
             XCTAssertEqual(v2.head, previous.globalStart + previous.length)
             XCTAssertNotNil(v2.leafRegion(containingGlobal: v2.head))
         }
@@ -102,7 +102,7 @@ final class CanvasTableNavTests: XCTestCase {
         let intoTable = deleting { (2, region($0, .paragraph(BlockID("ap")))!.globalStart + 2) }
         XCTAssertTrue(hasTable(intoTable))
         XCTAssertEqual(intoTable.currentBlocks().count, 3)
-        XCTAssertFalse(hasTable(deleting { (0, $0.documentSizeValue) }))
+        XCTAssertFalse(hasTable(deleting { (0, $0.documentSize) }))
         let across = deleting { (region($0, .paragraph(BlockID("top")))!.globalStart + 1, region($0, .paragraph(BlockID("bot")))!.globalStart + 1) }
         XCTAssertFalse(hasTable(across))
         XCTAssertEqual(across.currentParagraphs().first?.text, "Tot")
@@ -110,7 +110,7 @@ final class CanvasTableNavTests: XCTestCase {
         for (index, text, expected) in [(0, "X", "XAlpha"), (1, "Y", "YBeta")] {
             let blocks = index == 0 ? [sampleTable(), para("bot", "Bot")] : [para("top", "Top"), sampleTable()]
             let view = makeCanvas(blocks, height: 500)
-            view.setCaret(global: index == 0 ? 0 : view.documentSizeValue)
+            view.setCaret(global: index == 0 ? 0 : view.documentSize)
             view.commitText(text)
             XCTAssertEqual(cellInfo(view, 0, index, table: index)?.firstText, expected)
         }

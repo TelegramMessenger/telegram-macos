@@ -315,18 +315,3 @@ public struct EditImageCanvasEntity: Equatable, Codable {
     }
 
 }
-
-struct EditImageCanvasTransform {
-    private let core: CanvasTransform
-    var size: CGSize { CGSize(width: core.width, height: core.height) }
-    var radians: CGFloat { core.radians }
-
-    init(size original: CGSize, angle: CGFloat, flipped: Bool) {
-        core = CanvasTransform(width: original.width, height: original.height, angle: angle, flipped: flipped)
-    }
-
-    func apply(_ point: CGPoint) -> CGPoint {
-        let mapped = core.apply(x: point.x, y: point.y)
-        return CGPoint(x: mapped.x, y: mapped.y)
-    }
-}

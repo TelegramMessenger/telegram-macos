@@ -38,7 +38,7 @@ extension DocumentEditor {
 
     private func currentFormulaPosition() -> (start: Int, latex: String)? {
         guard selTo - selFrom <= 1 else { return nil }
-        if selFrom == selTo, let latex = formulaLatex(atGlobal: head - 1) { return (head - 1, latex) }
+        if !hasSelection, let latex = formulaLatex(atGlobal: head - 1) { return (head - 1, latex) }
         return formulaLatex(atGlobal: selFrom).map { (selFrom, $0) }
     }
 

@@ -23,8 +23,8 @@ final class LoomEmbeddedScreenTests: XCTestCase {
     private func bundled(_ document: Document, id: String = "test.embedded") throws -> LoomScreenSource {
         .bundled(id: id, bundle: try LoomTestFixtures.bundle(at: root.appendingPathComponent("Embedded.bundle"), id: id, binary: document.encoded(), source: bundledSource))
     }
-    private func embed(_ source: LoomScreenSource, environment: LoomUIEnvironment? = nil, state: [String: Value] = [:], libraries: LoomLibraries? = nil, allowed: [String] = []) throws -> LoomEmbeddedScreen {
-        let screen = try XCTUnwrap(LoomEmbeddedScreen(source, environment: environment ?? makeEnvironment(), account: nil, frame: frame, state: state, libraries: libraries))
+    private func embed(_ source: LoomScreenSource, environment: LoomUIEnvironment? = nil, state: [String: Value] = [:], libraries: LoomLibraries? = nil, allowed: [String] = [], media: LoomNativeControlFactory? = nil) throws -> LoomEmbeddedScreen {
+        let screen = try XCTUnwrap(LoomEmbeddedScreen(source, environment: environment ?? makeEnvironment(), account: nil, frame: frame, state: state, libraries: libraries, media: media))
         assertOwnLibraryOnly(screen.document, allowed: allowed)
         return screen
     }

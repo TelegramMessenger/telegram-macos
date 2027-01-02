@@ -5,11 +5,11 @@ import XCTest
 
 final class MemberUpdateReplayTests: XCTestCase {
     private final class MemberList: ChannelMemberCategoryListContext {
-        let category: ChannelMemberListCategory
+        let category: ChannelMembersCategory
         var list: [RenderedChannelParticipant], replays = 0
         var listState: Signal<ChannelMemberListState, NoError> { .never() }
 
-        init(_ category: ChannelMemberListCategory, _ list: [RenderedChannelParticipant]) {
+        init(_ category: ChannelMembersCategory, _ list: [RenderedChannelParticipant]) {
             (self.category, self.list) = (category, list)
         }
 
@@ -32,7 +32,7 @@ final class MemberUpdateReplayTests: XCTestCase {
     }
 
     func testBatchReplaysInOrderAndOnlyReplacesFirstOccurrence() {
-        let group = ChannelMemberListCategory.recent
+        let group = ChannelMembersCategory.recent(.all)
         let a = member(1)
         let b = member(2)
         let c = member(3)
@@ -47,7 +47,7 @@ final class MemberUpdateReplayTests: XCTestCase {
     }
 
     func testAdminReplayUsesTheCurrentRoleForRemovalAndKeepsCreators() {
-        let group = ChannelMemberListCategory.admins
+        let group = ChannelMembersCategory.admins
         let owner = member(1, creator: true)
         let admin = member(2, admin: true)
         let plain = member(2)
@@ -63,34 +63,34 @@ final class MemberUpdateReplayTests: XCTestCase {
         let restricted = member(1, banned: false)
         let banned = member(1, banned: true)
         let plain = member(1)
-        let limited = ChannelMemberListCategory.restricted(nil)
-        let removed = ChannelMemberListCategory.banned(nil)
+        let limited = ChannelMembersCategory.restricted(.all)
+        let removed = ChannelMembersCategory.banned(.all)
         XCTAssertEqual(limited.replaying([(nil, restricted, nil)], on: []), [restricted])
         XCTAssertEqual(limited.replaying([(nil, banned, nil)], on: [restricted]), [])
         XCTAssertEqual(removed.replaying([(nil, banned, nil)], on: []), [banned])
         XCTAssertEqual(removed.replaying([(nil, plain, nil)], on: [banned]), [])
         XCTAssertNil(removed.replaying([(banned.participant, nil, nil)], on: [restricted]))
-        XCTAssertEqual(ChannelMemberListCategory.recent.replaying([(nil, restricted, false)], on: []), [restricted])
-        XCTAssertEqual(ChannelMemberListCategory.recent.replaying([(nil, banned, true)], on: [restricted]), [])
+        XCTAssertEqual(ChannelMembersCategory.recent(.all).replaying([(nil, restricted, false)], on: []), [restricted])
+        XCTAssertEqual(ChannelMembersCategory.recent(.all).replaying([(nil, banned, true)], on: [restricted]), [])
     }
 
     func testExistingOnlyAndFilteredListsPreserveTheirUpdateRules() {
         let original = member(1)
         let updated = member(1, title: "New")
-        let contacts = ChannelMemberListCategory.contacts
+        let contacts = ChannelMembersCategory.contacts(.all)
         XCTAssertNil(contacts.replaying([(nil, updated, true)], on: []))
         XCTAssertEqual(contacts.replaying([(nil, updated, nil)], on: [original]), [updated])
         XCTAssertEqual(contacts.replaying([(nil, updated, false)], on: [original]), [])
-        XCTAssertNil(ChannelMemberListCategory.mentions(nil, nil).replaying([(nil, updated, true), (original.participant, nil, nil)], on: [original]))
-        XCTAssertEqual(ChannelMemberListCategory.recentSearch("test").replaying([(nil, updated, true)], on: []), [updated])
-        XCTAssertEqual(ChannelMemberListCategory.recentSearch("other").replaying([(nil, updated, true)], on: [original]), [])
+        XCTAssertNil(ChannelMembersCategory.mentions(threadId: nil, filter: .all).replaying([(nil, updated, true), (original.participant, nil, nil)], on: [original]))
+        XCTAssertEqual(ChannelMembersCategory.recent(.search("test")).replaying([(nil, updated, true)], on: []), [updated])
+        XCTAssertEqual(ChannelMembersCategory.recent(.search("other")).replaying([(nil, updated, true)], on: [original]), [])
     }
 
     func testAddedMembersAreReplayedTogetherWithTheSameResult() {
         let chat = EnginePeer.Id(1_000)
-        let kinds: [(PeerChannelMemberContextKey, ChannelMemberListCategory)] = [
-            (.recent, .recent), (.recentSearch("test"), .recentSearch("test")), (.admins, .admins), (.contacts, .contacts),
-            (.restricted, .restricted(nil)), (.banned, .banned(nil)), (.mentions(threadId: nil, query: nil), .mentions(nil, nil)),
+        let kinds: [(PeerChannelMemberContextKey, ChannelMembersCategory)] = [
+            (.recent, .recent(.all)), (.recentSearch("test"), .recent(.search("test"))), (.admins, .admins), (.contacts, .contacts(.all)),
+            (.restricted, .restricted(.all)), (.banned, .banned(.all)), (.mentions(threadId: nil, query: nil), .mentions(threadId: nil, filter: .all)),
         ]
         func someone() -> RenderedChannelParticipant {
             member(.random(in: 1...12), title: ["a", "b", nil].randomElement()!, admin: .random(), banned: [true, false, nil].randomElement()!, creator: .random(in: 0..<8) == 0)

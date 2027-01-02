@@ -129,7 +129,7 @@ final class ChannelEventLogHost: LoomAppDataHost, LoomBoundLibrary {
     private func messages(_ ids: [String], revealed: Set<String>, query: String, original: String) {
         history.update(ids.compactMap { id in
             guard let entry = entries[id], let message = AdminLogItem(entry).message(original: original) else { return nil }
-            let additional = MessageEntryAdditionalData(highlightFoundText: .init(query: query, isMessage: true), eventLog: entry.event, isRevealed: revealed.contains(id))
+            let additional = MessageEntryAdditionalData(highlightFoundText: query, eventLog: entry.event, isRevealed: revealed.contains(id))
             return .MessageEntry(message, EngineMessage.Index(message), true, theme.bubbled ? .bubble : .list, .Full(rank: nil, rankType: .none, header: .normal), nil, ChatHistoryEntryData(nil, additional, AutoplayMediaPreferences.defaultSettings))
         })
     }

@@ -510,8 +510,12 @@ func buildChatMenuItems(
         }
         let canForwardReplacement = canForwardMessage(replacementMessage, chatInteraction: data.chatInteraction)
         if canForwardReplacement {
-            let forwardingAction = ChatForwardMenuAction(chatInteraction: data.chatInteraction, sources: [data.message, replacementMessage].map(EngineMessage.init))
-            actions["replacementForward"] = { forwardingAction.openPicker(messages: [EngineMessage(replacementMessage)], entry: .replacementMenu) }
+            let action = chatInteraction.captureDeferredSendAction()
+            let origin = chatInteraction.captureAnalyticsContext().restricting(messages: [message, replacementMessage])
+            actions["replacementForward"] = { [weak chatInteraction] in
+                guard let chatInteraction, action.takeIfCurrent() else { return }
+                chatInteraction.forwardMessagesObserved([replacementMessage], analyticsContext: origin, entry: .replacementMenu)
+            }
         }
         actions["revert"] = {
             let _ = context.engine.messages.revertAnchoredEphemeralMessage(messageId: data.message.id).startStandalone()
@@ -1162,20 +1166,29 @@ private func buildChatMenuPinFacts(_ facts: inout [String: Value], actions: inou
 private func buildChatMenuForwardFacts(_ facts: inout [String: Value], actions: inout [String: () -> Void], customRows: inout [String: (LoomRecord) -> [ContextMenuItem]], data: ChatMenuItemsData, message: EngineRawMessage, chatInteraction: ChatInteraction, useGroupIfNeeded: Bool, source: ChatMenuItemSource) {
     let context = data.chatInteraction.interactionContext
     let msgs = useGroupIfNeeded ? (data.groupedMessages ?? [data.message]) : [data.message]
-    let forwardingAction = ChatForwardMenuAction(chatInteraction: chatInteraction, sources: ([data.message] + msgs).map(EngineMessage.init))
-    actions["forward"] = { forwardingAction.openPicker(messages: msgs.map(EngineMessage.init), entry: .messageMenu) }
-    actions["forwardMore"] = { forwardingAction.openPicker(messages: msgs.map(EngineMessage.init), entry: .moreMenu) }
+    let action = chatInteraction.captureDeferredSendAction()
+    let origin = chatInteraction.captureAnalyticsContext().restricting(messages: [data.message] + msgs)
+    actions["forward"] = { [weak chatInteraction] in
+        guard let chatInteraction, action.takeIfCurrent() else { return }
+        chatInteraction.forwardMessagesObserved(msgs, analyticsContext: origin, entry: .messageMenu)
+    }
     let lookup = source.forwardMessageLookup(chatInteraction.getMessages)
-    let forwardObject = ChatHistoryUIHooks.makeForwardMessagesObjectObserved(context, [data.message], useGroupIfNeeded, lookup, analyticsContext: forwardingAction.analyticsContext)
+    let forwardObject = ChatHistoryUIHooks.makeForwardMessagesObjectObserved(context, [data.message], useGroupIfNeeded, lookup, analyticsContext: origin)
     guard let forwardObject, data.chatInteraction.mode.customChatContents?.canForwardMessages != true else {
         facts["forward"] = .record(["submenu": .bool(false)])
         return
     }
 
-    let destination = ChatPeerMenuItem.Forward(perform: { forwardingAction.forward(forwardObject, peerId: $0, threadId: $1) }, allows: forwardObject.possibilityPerformTo)
+    actions["forwardMore"] = { [weak chatInteraction] in
+        guard let chatInteraction, action.takeIfCurrent() else { return }
+        chatInteraction.forwardMessagesObserved(msgs, analyticsContext: origin, entry: .moreMenu)
+    }
+    let destination = ChatPeerMenuItem.Forward(perform: { [weak chatInteraction] peerId, threadId in
+        chatInteraction?.quickForward(forwardObject, peerId: peerId, threadId: threadId, analyticsContext: origin, action: action)
+    }, allows: forwardObject.possibilityPerformTo)
     func makeItem(_ peer: EngineRawPeer) -> ContextMenuItem {
         ChatPeerMenuItem(peer, context: context, selfSaved: true, message: message, forward: destination) {
-            forwardingAction.forward(forwardObject, peerId: peer.id, threadId: nil)
+            destination.perform(peer.id, nil)
         }
     }
 

@@ -434,7 +434,7 @@ func groupProfilePlan(d) {
         "community": d.editing ? (canAddCommunity ? ["addToCommunity"] : canUnlink ? ["community", "removeFromCommunity"] : [])
             : !d.community ? [] : manager ? ["community", "removeFromCommunity"] : ["community"],
         "verifiedInfo": !d.editing && d.verified,
-        "balance": !d.editing && d.stars,
+        "balance": !d.editing && d.starsAllowed && d.starsBalance != nil,
         "aboutFooter": d.editing && changeInfo,
         "forumFooter": d.editing && d.creator && (d.basic || topics != nil),
         "leave": d.editing && !d.basic && d.creator && d.member,
@@ -456,7 +456,7 @@ func channelProfilePlan(d) {
         + (d.fieldLayout == 1 && d.changeInfo ? (d.signing ? ["signatures", "signatureProfiles"] : ["signatures"]) : [])
     let admin = !manage ? [] : ["administrators", "members"]
         + (d.stats ? ["stats"] : [])
-        + (d.stats && (d.tonAllowed || d.starsAllowed) && d.hasRevenue ? ["balance"] : [])
+        + (d.stats && (d.tonAllowed || d.starsAllowed) && (d.tonBalance != nil || d.starsBalance != nil) ? ["balance"] : [])
         + ["blocked", "recentActions"]
         + (edit && d.fieldLayout == 1 && d.connectAllowed && d.broadcast && d.canPost ? ["affiliate"] : [])
     return [

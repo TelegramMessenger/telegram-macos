@@ -747,3 +747,23 @@ test "only group authors have a status beside their name" {
     handle("authorStatus", args: [["group": true, "hasEmojiStatus": true, "isFake": true]])
     expect(plan.bounds.w == 36 && plan.icon == "icon.peerFake")
 }
+
+test "Outgoing bubble checks reverse in place without shifting the timestamp" {
+    handle("frames", args: [["date": [30, 12], "state": [12, 10], "read": [12, 10], "height": 16,
+        "leading": 0, "incoming": false, "list": false, "sending": false, "hidesDate": false, "rtl": false, "m": statusBuiltIn]])
+    expect(plan == ["date": ["x": 2, "y": 2, "w": 30, "h": 12], "state": ["x": 34, "y": 3, "w": 12, "h": 10],
+        "read": ["x": 38, "y": 3, "w": 12, "h": 10], "sending": nil, "failed": nil, "width": 51])
+    handle("frames", args: [["date": [30, 12], "state": [12, 10], "read": [12, 10], "height": 16,
+        "leading": 0, "incoming": false, "list": false, "sending": false, "hidesDate": false, "rtl": true, "m": statusBuiltIn]])
+    expect(plan == ["date": ["x": 2, "y": 2, "w": 30, "h": 12], "state": ["x": 38, "y": 3, "w": 12, "h": 10],
+        "read": ["x": 34, "y": 3, "w": 12, "h": 10], "sending": nil, "failed": nil, "width": 51])
+}
+
+test "Sticker overlays put failure before the time and the sending clock after it" {
+    handle("sticker", args: [["date": [44, 12], "stateIsEnd": true, "overlay": true, "lead": 0,
+        "sending": false, "failed": [14, 14], "height": 16, "m": statusBuiltIn]])
+    expect(plan.failed == ["x": 6, "y": 1, "w": 14, "h": 14] && plan.date == ["x": 22, "y": 2, "w": 44, "h": 12])
+    handle("sticker", args: [["date": [44, 12], "stateIsEnd": true, "overlay": true, "lead": 0,
+        "sending": true, "height": 16, "m": statusBuiltIn]])
+    expect(plan.sending == ["x": 52, "y": 2, "w": 12, "h": 12] && plan.date == ["x": 6, "y": 2, "w": 44, "h": 12])
+}

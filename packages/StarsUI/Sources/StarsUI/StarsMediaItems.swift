@@ -23,9 +23,8 @@ func starsTransactionMediaItem(account: Account, transaction: StarsContext.State
     return nil
 }
 
-func starsWebPhotoItem(account: Account, photo: TelegramMediaWebFile, side: CGFloat, cacheId: Int64? = nil) -> LoomMediaImages.Item {
-    let media = cacheId.map { EngineMedia.image(TelegramMediaImage(imageId: EngineMedia.Id(namespace: 0, id: $0), representations: [], immediateThumbnailData: nil, reference: nil, partialReference: nil, flags: [])) } ?? .webFile(photo)
-    return LoomMediaImages.Item(media: media._asMedia(), dimensions: photo.dimensions?.size ?? NSMakeSize(side, side)) { scale in
+func starsWebPhotoItem(account: Account, photo: TelegramMediaWebFile, media: EngineRawMedia, dimensions: CGSize?) -> LoomMediaImages.Item {
+    LoomMediaImages.Item(media: media, dimensions: dimensions) { scale in
         starsWebPhoto(account: account, photo: photo, scale: scale)
     }
 }

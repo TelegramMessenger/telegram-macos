@@ -535,6 +535,13 @@ test "A photo morph completion leaves the editing header overlays hidden" {
     expect(headerOverlays)
 }
 
+test "Verification completion captions retain the peer name for add and remove" {
+    handle("notice", args: ["verification", [false, "Sample Account"]])
+    expectCall("ui.toast", args: ["**Sample Account** has been notified and will receive your verification mark and description upon accepting."])
+    handle("notice", args: ["verification", [true, "Sample Account"]])
+    expectCall("ui.toast", args: ["You have removed **Sample Account's** verification."])
+}
+
 test "argument notices show their toasts and alerts" {
     handle("notice", args: ["muted", [true]])
     expectCall("ui.toast", args: ["Muted"])

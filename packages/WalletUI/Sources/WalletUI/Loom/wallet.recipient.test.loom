@@ -108,6 +108,35 @@ test "the list shows recent people without a query and search results, each pers
     expect(matchingPeers(["address": "ex", "recent": [["id": "9"]], "local": [], "remote": []]) == [])
 }
 
+test "typing a query hides recents and draws each matching peer once in search order" {
+    set(showAll: true, address: "ex", query: "ex", data: ["address": "ex", "recent": [["id": "1"], ["id": "2"]], "local": [], "remote": []])
+    handle("change", args: ["data"])
+    expect(peers == [] && !element("peer.1").exists && !element("peer.2").exists)
+    set(data: [...data, "local": [["id": "2", "title": "Bob"], ["id": "2", "title": "Duplicate"], ["id": "1", "title": "Alice"]]])
+    handle("change", args: ["data"])
+    expect(peers == [["id": "2", "title": "Bob"], ["id": "1", "title": "Alice"]])
+    expect(element("peer.2").frame.y < element("peer.1").frame.y)
+}
+
+test "the newest thirty recents replace stale matches until a recipient resolves" {
+    set(showAll: true, data: ["address": "", "local": [["id": "99"]], "remote": [],
+        "recent": jsonParse("[{\"id\":\"" + join(range(1, 41), "\"},{\"id\":\"") + "\"}]")])
+    handle("change", args: ["data"])
+    expect(peers == reverse(slice(data.recent, 10, 40)))
+    expect(!element("peer.99").exists && !element("showMore").exists && element("peer.40").visible)
+    scroll(1600)
+    expect(element("peer.11").visible && !element("peer.10").exists)
+    set(data: [...data, "recipient": ["address": "0:" + padStart("", 64, "0")]])
+    handle("change", args: ["data"])
+    expect(peers == [] && !element("peer.11").exists && !element("peer.40").exists)
+    expect(element("recipient").exists)
+}
+
+test "a typed TON domain has no invalid address warning" {
+    handle("input", args: ["address", "alice.ton"])
+    expect(query == "alice.ton" && !element("invalidAddress").exists)
+}
+
 test "query syntax matches Foundation workchain and whitespace rules" {
     expect(querySyntax("0:abc") == ["workchain": true, "hasWhitespace": false])
     expect(querySyntax("-9223372036854775808:a") == ["workchain": true, "hasWhitespace": false])

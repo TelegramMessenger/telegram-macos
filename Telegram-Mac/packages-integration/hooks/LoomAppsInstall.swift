@@ -10,7 +10,7 @@ extension TelegramLoomApps {
     private static var menuItem: NSMenuItem?
 
     static func activate(_ application: AuthorizedApplicationContext?, passcode: Signal<Bool, NoError>) {
-        LoomDeveloperHooks.appTool = application.map { _ in { perform($0, $1, completion: $2) } }
+        LoomDeveloperHooks.appTool = application == nil ? nil : perform
         activate(application?.context, passcode: passcode, question: ask, menuChanged: updateMenu)
     }
 

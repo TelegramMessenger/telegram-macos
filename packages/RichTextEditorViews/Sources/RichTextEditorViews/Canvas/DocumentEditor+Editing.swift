@@ -215,7 +215,7 @@ extension DocumentEditor {
 
     func insertParagraphBreak(newParagraphAsBody: Bool = false) {
         guard !boxes.isEmpty else { return }
-        if selFrom == selTo, let row = buttonRow(containing: head), let i = boxIndex(of: row) {
+        if !hasSelection, let row = buttonRow(containing: head), let i = boxIndex(of: row) {
             editing { insertBodyParagraph(at: i + 1) }
             return
         }
@@ -291,7 +291,7 @@ extension DocumentEditor {
         guard !boxes.isEmpty, !caretIsInCodeRegion() else { return }
         editing {
             if let start { (anchor, head) = (start, start + 1) }
-            if selFrom != selTo { applySelectionReplace(globalFrom: selFrom, globalTo: selTo, text: "") }
+            if hasSelection { applySelectionReplace(globalFrom: selFrom, globalTo: selTo, text: "") }
             guard !deleting, let (region, local) = prepareInlineInsertion(), !Self.regionIsCode(region.ref) else { return }
             let typing = typingAttributeDict(region: region, atLocal: local)
             replaceInlineAtom(in: region, from: local, to: local, attributes: attributes(typing))
@@ -323,7 +323,7 @@ extension DocumentEditor {
     }
 
     private func exitQuoteFromBlankLine() -> Bool {
-        guard selFrom == selTo, !isInsideTable(head), let pos = resolveBox(at: head),
+        guard !hasSelection, !isInsideTable(head), let pos = resolveBox(at: head),
               pos.box is CodeBlockBox || pos.box is PullQuoteBox, let layout = pos.box.textLayout, pos.local == layout.length else { return false }
         let text = layout.attributedString.string as NSString
         if text.length == 0, pos.box is CodeBlockBox {
@@ -384,7 +384,7 @@ extension DocumentEditor {
         selectedCollageTile = nil
         let kind: UndoCoalescing = text == "\n" ? .none : .typing
         let inLeaf: Bool
-        if selFrom != selTo {
+        if hasSelection {
             guard let (region, _) = leafRegion(containingGlobal: selFrom), regionIsOffTheTopLevelEngine(region),
                   selTo <= region.globalStart + region.length else {
                 return editing(coalescing: kind, original: original) {
@@ -444,21 +444,16 @@ extension DocumentEditor {
             }
         }
 
-        let inTable = isInsideTable(head)
-        if inTable || isInsideBlockQuote(head) {
+        let table = activeTable()
+        if table != nil || isInsideBlockQuote(head) {
             guard let active = activeStack(at: head) else { return }
             if active.local > 0 {
-                deleteBackwardText(inLeaf: inTable)
+                deleteBackwardText(inLeaf: table != nil)
             } else if active.index > 0 {
                 editing { mergeParagraphs(in: active.stack, upperIndex: active.index - 1) }
-            } else if inTable {
-                if let table = activeTable(), table.row == 0, table.col == 0,
-                   table.box.isTextuallyEmpty {
-                    editing { deleteTableBlock(at: table.index) }
-                } else {
-                    stepBefore(head)
-                }
-            } else if active.stack.boxes.count == 1, active.box is BlockBox {
+            } else if let table, table.row == 0, table.col == 0, table.box.isTextuallyEmpty {
+                editing { deleteTableBlock(at: table.index) }
+            } else if table == nil, active.stack.boxes.count == 1, active.box is BlockBox {
                 unwrapBlockQuoteLevel()
             } else {
                 stepBefore(head)
@@ -527,7 +522,7 @@ extension DocumentEditor {
     }
 
     func moveCaretFromCodeLanguageToBody() -> Bool {
-        guard selFrom == selTo, let (region, _) = leafRegion(containingGlobal: head),
+        guard !hasSelection, let (region, _) = leafRegion(containingGlobal: head),
               case .codeLanguage(let id) = region.ref,
               let owner = stackContainingCodeBox(id: id) else { return false }
         setCaret(global: owner.box.textStart)
@@ -546,11 +541,11 @@ extension DocumentEditor {
 
     private func leaveBlockWithReturn() {
         clearTableSelection()
-        if isInsideTable(head), let table = activeTable() {
+        if let table = activeTable() {
             if let exit = positionAfterTable(at: table.index) { setCaret(global: exit) } else { editing { insertBodyParagraph(at: boxes.count) } }
-        } else if selFrom == selTo, let index = imageBox(atGap: head)?.index {
+        } else if !hasSelection, let index = imageBox(atGap: head)?.index {
             editing { insertBodyParagraph(at: index) }
-        } else if selFrom == selTo, let position = resolveBox(at: head),
+        } else if !hasSelection, let position = resolveBox(at: head),
                   position.box is CaptionedMediaBlock || position.box is CodeBlockBox || position.box is PullQuoteBox || position.box is ButtonRowBox {
             editing { insertBodyParagraph(at: position.index + 1) }
         } else {
@@ -559,7 +554,7 @@ extension DocumentEditor {
     }
 
     private func exitBlockQuoteFromBlankLine() -> Bool {
-        guard selFrom == selTo, isInsideBlockQuote(head), let active = activeStack(at: head), let child = active.box as? BlockBox,
+        guard !hasSelection, isInsideBlockQuote(head), let active = activeStack(at: head), let child = active.box as? BlockBox,
                active.local == child.textLength, let (quote, parent, index) = enclosingBlockQuote(at: head), quote.children.boxes.last === child else { return false }
         let isEmpty = child.textLength == 0, dropsQuote = isEmpty && quote.children.boxes.count == 1
         guard isEmpty || child.layout.attributedString.string.hasSuffix("\n") else { return false }
@@ -576,7 +571,7 @@ extension DocumentEditor {
         if let onReturnKey = onReturnKey, onReturnKey() { return }
         clearTableSelection()
         if moveCaretFromCodeLanguageToBody() { return }
-        if selFrom == selTo, let i = imageBox(atGap: head)?.index {
+        if !hasSelection, let i = imageBox(atGap: head)?.index {
             editing { insertBodyParagraph(at: i) }
             return
         }
@@ -585,7 +580,7 @@ extension DocumentEditor {
             if !exitQuoteFromBlankLine() { commitText("\n") }
             return
         }
-        if selFrom == selTo, let active = activeStack(at: head), let p = active.box as? BlockBox,
+        if !hasSelection, let active = activeStack(at: head), let p = active.box as? BlockBox,
            p.style.editorHeadingSize != nil, p.listMembership == nil,
            active.local >= p.textLength {
             insertParagraphBreak(newParagraphAsBody: true)

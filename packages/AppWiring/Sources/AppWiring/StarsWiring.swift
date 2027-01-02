@@ -1,6 +1,9 @@
 import PremiumUI
+import SettingsUI
 import StarsUI
 import TelegramContext
+
+extension GiftCardsLoom: @retroactive SelectColorGiftCards {}
 
 extension AppHooks {
     static func installStars() {
@@ -19,5 +22,9 @@ extension AppHooks {
         AppActions.register(.starsBuyCraftGift) { _, _ in }
         AppActions.register(.starsPerformOnchainGiftAction) { _, _ in }
         AppActions.register(.starsGiftMoveToGiftsAction) { _, _ in nil }
+        SelectColorHooks.makeGiftCards = { GiftCardsLoom(context: $0, fallback: $1) }
+        SelectColorHooks.makeBuyGiftHeader = { gift, peer, context, onlyTon, buyForSelected in
+            TransferUniqueGiftHeader.region(gift: gift, toPeer: peer, context: context, transferType: .buy(onlyTon: onlyTon), buyForSelected: buyForSelected)
+        }
     }
 }

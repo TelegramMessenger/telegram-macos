@@ -48,7 +48,7 @@ enum ChatCompactCaption {
             self.interactions = interactions
             self.text = text
             self.decorations = ChatCompactCaption.decorations(text, presentation: presentation, incoming: incoming, bubbled: bubbled,
-                                                              interactions: interactions, searchQuery: entry.additionalData.highlightFoundText?.query)
+                                                              interactions: interactions, searchQuery: entry.additionalData.highlightFoundText)
             self.rich = ChatCompactCaption.Rich.make(text, message: message, entry: entry, interaction: interaction, presentation: presentation,
                                                      incoming: incoming, bubbled: bubbled, interactions: interactions)
         }

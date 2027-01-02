@@ -12,7 +12,7 @@ import LoomUI
 
 final class PaymentWebSession: LoomScreenLibrary {
     let url: String, analytics: AnalyticsContext, verification: Bool, meUrlHost: String?
-    var token: BotCheckoutPaymentWebToken?
+    var token: (title: String, data: String)?
     var verified = false
     private var page: PaymentWebPage?
 
@@ -117,7 +117,7 @@ final class PaymentWebPage {
               let credentialsString = String(data: credentialsData, encoding: .utf8) else { return }
         let done = changed
         finish()
-        session.token = BotCheckoutPaymentWebToken(title: title, data: credentialsString, saveOnServer: false)
+        session.token = (title, credentialsString)
         done?("done")
     }
 

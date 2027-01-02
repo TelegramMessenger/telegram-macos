@@ -4,7 +4,7 @@ import XCTest
 @testable import LoomUI
 import LoomTelegram
 
-extension SegmentsTests {
+final class SegmentsTests: XCTestCase {
     func testFallbackSegmentsSelectByClickAndReportTheIndex() throws {
         let (v, window) = try hosted("""
         state picked = 1
@@ -85,7 +85,9 @@ extension SegmentsTests {
     }
 
     func hosted(_ source: String, width: CGFloat = 640) throws -> (any LoomPageView, NSWindow) {
-        let v = try view(source, width: width), window = makeTestWindow(showing: v)
+        let v = try drawnTestView(source, width)
+        v.updateNow()
+        let window = makeTestWindow(showing: v)
         addTeardownBlock { window.close() }
         return (v, window)
     }
@@ -232,9 +234,10 @@ extension SegmentsTests {
         XCTAssertNil(try selection(v).index)
         XCTAssertNil(try selection(v).frame)
 
-        let localized = try view("""
+        let localized = try drawnTestView("""
         Segments(titles: ["Unterhaltungen", "Medien", "Dateien", "Musik", "Sprachnachrichten"], selected: 4, overlapping: true).id("s")
-        """)
+        """, 640)
+        localized.updateNow()
         let localizedFrames = try strip(localized).slots
         XCTAssertEqual(localizedFrames.map(\.width), [128, 73, 75, 64, 150])
         XCTAssertEqual(localizedFrames.last?.maxX, 458)
@@ -352,9 +355,10 @@ extension SegmentsTests {
     }
 
     func testDarkAppearanceUsesWhiteTitles() throws {
-        let v = try view("""
+        let v = try drawnTestView("""
         VStack { Segments(titles: ["Photo", "Video"], selected: 0).frame(width: 200).glass(appearance: "dark").id("s") }
-        """)
+        """, 640)
+        v.updateNow()
         XCTAssertNotNil(v.element(withId: "s"))
         let tint = try XCTUnwrap(pill(v)?.backgroundColor?.components)
         XCTAssertEqual(tint[0], 1, accuracy: 0.001)
@@ -365,10 +369,12 @@ extension SegmentsTests {
         let source = """
         ViewThatFits { HStack { Text("wide").frame(minWidth: 300); Rect().frame(width: 100, height: 10) }; Text("narrow").id("n") }
         """
-        let wide = try view(source, width: 640)
+        let wide = try drawnTestView(source, 640)
+        wide.updateNow()
         XCTAssertEqual(try firstElement(wide, .text).style.text, "wide")
         XCTAssertNil(wide.attachmentLayer(id: "n"))
-        let narrow = try view(source, width: 300)
+        let narrow = try drawnTestView(source, 300)
+        narrow.updateNow()
         XCTAssertEqual(try firstElement(narrow, .text).style.text, "narrow")
         XCTAssertNotNil(narrow.attachmentLayer(id: "n"))
     }

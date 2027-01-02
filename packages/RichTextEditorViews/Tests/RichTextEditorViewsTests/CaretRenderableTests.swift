@@ -14,7 +14,7 @@ final class CaretRenderableTests: XCTestCase {
 
     func test_positionFromOffset_neverYieldsNonRenderable() {
         let v = makeCanvas([para("a", "Hello"), table, para("b", "End")])
-        let size = v.documentSizeValue
+        let size = v.documentSize
         for start in 0...size {
             for delta in [-5, -2, -1, 0, 1, 2, 5, size] {
                 let p = step(v, from: v.snapToRenderable(start, forward: delta >= 0), offset: delta)
@@ -39,7 +39,7 @@ final class CaretRenderableTests: XCTestCase {
         let v = makeCanvas([para("a", "Hello")])
         let end = v.lastRenderableGlobal()
         XCTAssertTrue(v.isRenderablePosition(end))
-        XCTAssertLessThan(end, v.documentSizeValue, "endOfDocument is not the structural documentSize slot")
+        XCTAssertLessThan(end, v.documentSize, "endOfDocument is not the structural documentSize slot")
         let last = v.allLeafRegions().last!
         XCTAssertEqual(end, last.globalStart + last.length, "endOfDocument is the end of the last text region")
     }
@@ -66,7 +66,7 @@ final class CaretRenderableTests: XCTestCase {
         let v = makeCanvas([.core(para("a", "Top")), .media(MediaBlock(id: BlockID("img"), kind: .image, mediaID: "x", caption: [TextRun(text: "Capt")]))])
         let end = v.lastRenderableGlobal()
         XCTAssertTrue(v.isRenderablePosition(end))
-        XCTAssertLessThan(end, v.documentSizeValue)
+        XCTAssertLessThan(end, v.documentSize)
     }
 
     func test_beginningOfDocument_isFirstRenderableTextPosition() {

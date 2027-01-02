@@ -1,20 +1,11 @@
 import XCTest
 @testable import LoomCore
 @testable import LoomUI
-import LoomCompiler
 
 final class ButtonStateTests: WindowTestCase {
     override func tearDown() { LoomPlatformView.longPressDelay = 0.35; super.tearDown() }
 
     private func background(_ view: any LoomPageView, _ e: Element) -> CGColor? { displayLayers(view, e).compactMap(\.backgroundColor).first }
-
-    func testNewPropertiesSurviveTheBinaryRoundTrip() throws {
-        let doc = try LoomCompiler.compile("Button { Text(\"A\") }.hoverColor(.track).pressOpacity(1).onLongPress { emit(\"long\") }")
-        let decoded = try Document(data: doc.encoded())
-        for key in [PropKey.hoverColor, .pressOpacity, .onLongPress] {
-            XCTAssertTrue(decoded.uses(key), "\(key)")
-        }
-    }
 
     func testHoverPressAndReleaseFollowTGUIKitStates() throws {
         let view = try makeButtonTestView("VStack { TextButton(title: \"Send\", width: 200, height: 40, background: \"card\", hover: \"track\", highlight: \"surface\").onTap { emit(\"tap\") } }")

@@ -27,8 +27,8 @@ extension ChatController {
         let locationInput = startOpeningHistory(location)
         return chatHistoryViewForLocation(
             .Initial(count: Self.initialHistoryCount, scrollPosition: nil), context: context, chatLocation: location,
-            fixedCombinedReadStates: { nil }, tag: nil, mode: mode, chatLocationContextHolder: chatLocationContextHolder,
-            chatLocationInput: locationInput, initialThreadView: openingView
+            tag: nil, mode: mode, chatLocationContextHolder: chatLocationContextHolder,
+            chatLocationInput: locationInput, openingView: openingView
         )
         |> filter { if case .HistoryView = $0 { return true }; return false }
         |> take(1) |> map { _ in true } |> runOn(queue)

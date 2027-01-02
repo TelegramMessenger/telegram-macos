@@ -24,15 +24,12 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
     static func pushMyStories(context: Context) {
         let navigation = context.bindings.rootNavigation()
         let showing = (navigation.controller as? LoomScreenController).map { screen in
-            PeerMediaMyStories.isCurrentPage(screenId: screen.screenId, screenAccount: screen.account, account: context, marker: myStoriesMarker(for: screen))
+            PeerMediaMyStories.isCurrentPage(screenId: screen.screenId, screenAccount: screen.account, account: context,
+                                             myStoriesOnly: (screen.hostObject("page") as PeerMediaPages<Context>?)?.myStoriesOnly == true)
         } ?? false
         if case let .loom(page) = PeerMediaMyStories.destination(isShowingMyStories: showing, makeLoomPage: {
             LoomScreens.controller("peerinfo.media", context: context, state: ["peerId": .int(Int(context.peerId.toInt64())), "myStoriesOnly": true], native: ["mode": PeerMediaMyStories.mode]) as? LoomScreenController
         }) { LoomScreens.open(page, in: navigation) }
-    }
-
-    private static func myStoriesMarker(for screen: LoomScreenController) -> PeerMediaMyStories.Marker {
-        screen.hostObject("peerMedia.myStories", make: PeerMediaMyStories.Marker.init)
     }
 
     private let context: Context
@@ -790,7 +787,6 @@ final class PeerMediaPages<Context: AccountContextProtocol>: LoomPageBackend {
             }
         }
         if myStoriesOnly {
-            Self.myStoriesMarker(for: screen).isMyStories = true
             screen.barButtonMenu = { [weak self] id in
                 guard PeerMediaMyStories.menuButtonIds.contains(id) else { return false }
                 return self?.showMyStoriesMenu() ?? false

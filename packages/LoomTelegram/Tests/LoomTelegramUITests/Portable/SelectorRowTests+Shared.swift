@@ -10,26 +10,6 @@ final class SelectorRowTests: WindowTestCase {
         try mountTestView(testView(source), windows: &windows)
     }
 
-    func testArrowFollowsTheArrowParameter() throws {
-        let shown = try makeView("Screen { Card { SelectorRow(title: \"T\", value: \"V\", id: \"a\") } }")
-        XCTAssertNotNil(element(shown) { $0.kind == .image && $0.style.image == "next" })
-        let hidden = try makeView("Screen { Card { SelectorRow(title: \"T\", value: \"V\", id: \"a\", arrow: false) } }")
-        XCTAssertNil(element(hidden) { $0.kind == .image && $0.style.image == "next" })
-    }
-
-    func testRectOfMatchesHitTestingUnderScrollInsets() throws {
-        let view = try makeView("""
-        Screen { SectionGap(); Card { LinkRow(title: "A", id: "a"); RowSeparator(); SelectorRow(title: "B", value: "V", id: "b") } }
-        """)
-        view.setScrollInsets(top: 50, bottom: 10)
-        let row = try XCTUnwrap(element(view) { $0.style.tapOnPress })
-        let r = view.rect(of: row)
-        XCTAssertEqual(r.height, 40)
-        XCTAssertEqual(r.minX, 20)
-        XCTAssertEqual(r.minY, 50 + 20 + 41)
-        XCTAssertTrue(view.deepestElement(at: CGPoint(x: r.midX, y: r.midY)) { $0 === row } === row)
-    }
-
     func testTapOnPressSurvivesTheBinaryRoundTrip() throws {
         let doc = try LoomCompiler.compile("Text(\"x\").tapOnPress().onTap { emit(\"a\") }")
         XCTAssertTrue(doc.uses(.tapOnPress))

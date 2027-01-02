@@ -110,6 +110,18 @@ extension ChatAccessoryModel {
             ?? ChatTextSpans(quote.text, color: color, font: .normal(13))
     }
 
+    public func thumbnail(of message: EngineRawMessage, round: Bool = false, scale: CGFloat) -> ChatReplyThumbnail? {
+        guard let media = updatedMedia else { return nil }
+        let reference = MessageReference(message)
+        let isCovered = context.coversMedia(of: message)
+        return ChatReplyThumbnail.make(
+            media: media, account: context.account, plate: plate, scale: scale,
+            source: "message:\(message.id):\(isCovered)", isSpoilered: isCovered, round: round, supportsStickers: true,
+            imageRef: { .message(message: reference, media: $0) },
+            fileRef: { .message(message: reference, media: $0) }
+        )
+    }
+
     fileprivate func measureReply() {
         if width > 0 {
             measureSize(width, sizeToFit: sizeToFit)
@@ -127,7 +139,6 @@ public class ReplyModel: ChatAccessoryModel {
         replyMessage.map { $0.isCopyProtected(cachedData: $0.id.peerId == parent?.id.peerId ? cachedData : nil) } == true
     }
     private let isPinned: Bool
-    private let headerAsName: Bool
     private let customHeader: String?
     private let translate: ChatLiveTranslateContext.State.Result?
     private let forceClassic: Bool
@@ -136,12 +147,10 @@ public class ReplyModel: ChatAccessoryModel {
     private let quote: EngineMessageReplyQuote?
     private let innerSubject: EngineMessageReplyInnerSubject?
 
-    public init(message: EngineRawMessage?, replyMessageId: EngineMessage.Id, context: any AccountContextProtocol, replyMessage: EngineRawMessage? = nil, quote: EngineMessageReplyQuote? = nil, innerSubject: EngineMessageReplyInnerSubject? = nil, isPinned: Bool = false, presentation: ChatAccessoryPresentation? = nil, headerAsName: Bool = false, customHeader: String? = nil, drawLine: Bool = true, dismissReply: (() -> Void)? = nil, translate: ChatLiveTranslateContext.State.Result? = nil, forceClassic: Bool = false, plainHeader: Bool = false) {
+    public init(message: EngineRawMessage?, replyMessageId: EngineMessage.Id, context: any AccountContextProtocol, replyMessage: EngineRawMessage? = nil, quote: EngineMessageReplyQuote? = nil, innerSubject: EngineMessageReplyInnerSubject? = nil, isPinned: Bool = false, presentation: ChatAccessoryPresentation? = nil, customHeader: String? = nil, drawLine: Bool = true, dismissReply: (() -> Void)? = nil, translate: ChatLiveTranslateContext.State.Result? = nil, forceClassic: Bool = false, plainHeader: Bool = false) {
         self.parent = message
         self.replyMessageId = replyMessageId
         self.isPinned = isPinned
-        self.replyMessage = replyMessage
-        self.headerAsName = headerAsName
         self.customHeader = customHeader
         self.translate = translate
         self.forceClassic = forceClassic
@@ -173,36 +182,13 @@ public class ReplyModel: ChatAccessoryModel {
     }
 
     public func thumbnail(scale: CGFloat) -> ChatReplyThumbnail? {
-        guard let message = replyMessage, let media = updatedMedia else { return nil }
-        let reference = MessageReference(message)
-        let isCovered = context.coversMedia(of: message)
-        return ChatReplyThumbnail.make(
-            media: media, account: context.account, plate: plate, scale: scale,
-            source: "message:\(message.id):\(isCovered)", isSpoilered: isCovered,
-            round: (media as? TelegramMediaFile)?.isInstantVideo == true, supportsStickers: true,
-            imageRef: { .message(message: reference, media: $0) },
-            fileRef: { .message(message: reference, media: $0) }
-        )
+        replyMessage.flatMap { thumbnail(of: $0, round: (updatedMedia as? TelegramMediaFile)?.isInstantVideo == true, scale: scale) }
     }
 
     private func make(with message: EngineRawMessage?, isLoading: Bool = true) {
         self.replyMessage = message
 
         if let message {
-            var title = message.effectiveAuthor?.displayTitle
-            if let info = message.forwardInfo, quote == nil || message.isImported || message.attributes.contains(where: { $0 is SourceReferenceMessageAttribute }) {
-                title = info.authorTitle
-            }
-            if parent?.id == message.id {
-                for case let attr as QuotedReplyMessageAttribute in message.attributes {
-                    title = attr.authorName ?? attr.peerId.flatMap { message.peers[$0]?.displayTitle } ?? ""
-                }
-            }
-            if modelType == .classic {
-                title = quote != nil ? L.chat.replyQuotePanelTitle(title ?? "") : L.chat.replyMessagePanelTitle(title ?? "")
-            }
-            if isPinned { title = L.chat.headerPinnedMessage }
-
             let enabled = presentation.enabledText
             let text: ChatTextSpans
             let isRestricted = message.restrictedText(context.contentSettings) != nil
@@ -240,7 +226,24 @@ public class ReplyModel: ChatAccessoryModel {
             if let customHeader {
                 header = ChatTextSpans(customHeader, color: main, font: .medium(.text))
             } else {
-                header = ChatTextSpans(!isPinned || headerAsName ? title ?? "" : L.chat.headerPinnedMessage, color: presentation.colors.secondary ?? main, font: .medium(.text))
+                var title: String?
+                if isPinned {
+                    title = L.chat.headerPinnedMessage
+                } else {
+                    title = message.effectiveAuthor?.displayTitle
+                    if let info = message.forwardInfo, quote == nil || message.isImported || message.attributes.contains(where: { $0 is SourceReferenceMessageAttribute }) {
+                        title = info.authorTitle
+                    }
+                    if parent?.id == message.id {
+                        for case let attr as QuotedReplyMessageAttribute in message.attributes {
+                            title = attr.authorName ?? attr.peerId.flatMap { message.peers[$0]?.displayTitle } ?? ""
+                        }
+                    }
+                    if modelType == .classic {
+                        title = quote != nil ? L.chat.replyQuotePanelTitle(title ?? "") : L.chat.replyMessagePanelTitle(title ?? "")
+                    }
+                }
+                header = ChatTextSpans(title ?? "", color: presentation.colors.secondary ?? main, font: .medium(.text))
                 if !plainHeader, let parent, parent.id.peerId != replyMessageId.peerId, let peer = message.peers[message.id.peerId] {
                     if peer.isChannel {
                         header = ChatTextSpans.icon("Icon_Reply_Channel", color: main, font: .normal(.text)).appending(header)

@@ -60,8 +60,8 @@ public func chatHistoryKeepsReadState(peer: EngineRawPeer?, chatLocation: ChatLo
 extension ChatHistoryLocation {
     public var isAtUpperBound: Bool {
         switch self {
-        case .Navigation(index: .upperBound, anchorIndex: .upperBound, count: _, side: _),
-             .Scroll(index: .upperBound, anchorIndex: .upperBound, sourceIndex: _, scrollPosition: _, count: _, animated: _):
+        case .Navigation(index: .upperBound, count: _, side: _),
+             .Scroll(index: .upperBound, scrollPosition: _, count: _, animated: _):
             return true
         default:
             return false

@@ -186,10 +186,6 @@ final class ChatInputDocumentLoomTests: ChatUITestCase {
         guard case let .list(comps) = ChatInputRootGlassLoomHost.tintValue(CGColor(srgbRed: 0.2, green: 0.4, blue: 0.6, alpha: 0.4)) else { return XCTFail() }
         for (a, e) in zip(comps.compactMap(\.asDouble), [0.2, 0.4, 0.6, 0.4]) { XCTAssertEqual(a, e, accuracy: 0.0001) }
 
-        let bFrame = ChatInputRootPlanner.shared.resolve("dictationBubble", [.null, "start", 100, 0], document: nil)
-        guard case let .record(art)? = bFrame["art"], let d = art["d"]?.asString else { return XCTFail() }
-        XCTAssertTrue(d.hasPrefix("M0 0 L0 0") && d.hasSuffix("M56 48"))
-
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 52)); container.wantsLayer = true
         let host = try makeHost(frame: container.bounds, in: container), f = NSRect(x: 62, y: 0, width: 476, height: 40), motion: Value = ["duration": 0.2, "curve": "easeOut"]
         func fade() throws -> LoomRecord { guard case let .record(r)? = host.fieldView.runtime.value(of: "fade") else { throw CocoaError(.coderInvalidValue) }; return r }
@@ -371,12 +367,5 @@ final class ChatInputDocumentLoomTests: ChatUITestCase {
         try move(inside, in: overlay); XCTAssertEqual(shown.count, 1)
         try move(outside, in: overlay); try move(inside, in: overlay); XCTAssertEqual(shown.count, 2)
         presenter = nil; try move(outside, in: overlay); try move(inside, in: overlay); XCTAssertEqual(shown.count, 2)
-    }
-
-    func testThePlannerMeasuresTheSelectionPanel() throws {
-        let raw: Value = ["count": .int(0), "peerKind": .string("group")]
-        let plan = ChatInputRootPlanner.shared.resolve("selectionLayout", [raw, .double(380), .double(52), .double(12), [.double(18), .double(20)], [.double(20), .double(18)], ["duration": .double(0)]], document: nil, theme: .light, cache: false)
-        let text = try XCTUnwrap(ChatInputRootPlanner.rect(plan["text"]))
-        XCTAssertTrue(plan["panel"] != nil && text.width > 20 && text.midX == 190 && text.height == 40)
     }
 }

@@ -14,20 +14,14 @@ import TelegramMedia
 import TelegramTheme
 import TelegramUtils
 
-func installImageCanvasActions() {
-    AppActions.register(.imageCanvasMakeStickerPicker) { context, _ in ImageCanvasStickerPickerImpl(context: context) }
-}
-
 private final class ImageCanvasEntertainment {
     private static var cached: ImageCanvasEntertainment?
 
     let entertainment: LoomScreenHost
     let chatInteraction: ChatInteraction
-    private weak var context: (any AccountContextProtocol)?
     private let accountsDisposable = MetaDisposable()
 
     private init(context: any AccountContextProtocol) {
-        self.context = context
         self.chatInteraction = ChatInteraction(chatLocation: .peer(EnginePeer.Id(0)), context: context)
         self.entertainment = EntertainmentPanel.screen(context: context, presentation: darkAppearance)
         EntertainmentPanel.binding(self.entertainment)?.update(with: chatInteraction)
@@ -38,7 +32,7 @@ private final class ImageCanvasEntertainment {
     }
 
     static func get(_ context: any AccountContextProtocol) -> ImageCanvasEntertainment {
-        if let cached = cached, cached.context === context {
+        if let cached = cached, cached.chatInteraction.context === context {
             return cached
         }
         let value = ImageCanvasEntertainment(context: context)
@@ -53,7 +47,7 @@ private final class ImageCanvasEntertainment {
     }
 }
 
-private final class ImageCanvasStickerPickerImpl: EditImageCanvasStickerPicker {
+final class ImageCanvasStickerPickerImpl: EditImageCanvasStickerPicker {
     private let context: any AccountContextProtocol
     private let entertainment: LoomScreenHost
     private let disposable = MetaDisposable()

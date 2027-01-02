@@ -37,7 +37,7 @@ extension ChatMediaVoiceLayoutParameters.TranscribeData {
 
     static func local(_ message: EngineMessage, entry: ChatHistoryEntry, interaction: ChatInteraction, theme: TelegramPresentationTheme,
                       grayText: PlatformColor, incoming: Bool, bubbled: Bool) -> ChatMediaVoiceLayoutParameters.TranscribeData {
-        let query = entry.additionalData.highlightFoundText?.query
+        let query = entry.additionalData.highlightFoundText
         let local = localState(message, entry: entry)
         let state = local.state
         let transcript = local.transcript

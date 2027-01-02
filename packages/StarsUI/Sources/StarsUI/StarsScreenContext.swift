@@ -1,4 +1,5 @@
 import ChatModeTypes
+import CurrencyFormat
 import Foundation; import PlatformServices
 import AppAnalytics
 import FeatureNavigation
@@ -215,7 +216,8 @@ public final class StarsScreenContext: LoomBoundLibrary, LoomPageBackend {
     func wallet(_ amount: Int64, _ call: LoomCall) {
         guard chooser != nil else { return }
         let window = call.window(in: context)
-        presentPassword(title: L.star.listScreenWithdrawToGramWallet, desc: L.star.listScreenWithdrawalPasswordDescription(fragmentGiftDisplayPrice(amount)), window: window) { [weak self, weak window] password in
+        let price = formatTonAmountText(amount, maxDecimalPositions: nil) + " TON"
+        presentPassword(title: L.star.listScreenWithdrawToGramWallet, desc: L.star.listScreenWithdrawalPasswordDescription(price), window: window) { [weak self, weak window] password in
             guard let self, active, let ledger, ledger.wallet, amount > 0,
                   let balance = ledger.available, balance >= amount else { return .fail(tonWalletWithdrawalPasswordError(.generic)) }
             let request = context.engine.payments.withdrawTonRevenueToWallet(password: password, amount: amount)

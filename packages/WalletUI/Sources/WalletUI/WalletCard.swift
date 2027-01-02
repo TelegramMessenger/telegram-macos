@@ -1,3 +1,4 @@
+import CurrencyFormat
 import Foundation
 import TelegramTheme
 import InputDataUI

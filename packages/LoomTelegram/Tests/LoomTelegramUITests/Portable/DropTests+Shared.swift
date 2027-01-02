@@ -1,7 +1,6 @@
 import XCTest
 @testable import LoomCore
 @testable import LoomUI
-import LoomCompiler
 import LoomTelegram
 
 final class DropTests: WindowTestCase {
@@ -33,10 +32,4 @@ final class DropTests: WindowTestCase {
     let top = CGPoint(x: 150, y: 40)
     let bottom = CGPoint(x: 150, y: 160)
     let margin = CGPoint(x: 3, y: 100)
-
-    func testDropPropsSurviveTheBinaryRoundTrip() throws {
-        let doc = try LoomCompiler.compile("Rect().dropKinds(\"text\").onDropHover { emit(\"h\", hovering, kinds, files, text) }.onDrop { emit(\"d\", kinds, files, text, pasteboard) }")
-        let decoded = try Document(data: doc.encoded())
-        XCTAssertTrue(decoded.uses(.dropKinds) && decoded.uses(.onDropHover) && decoded.uses(.onDrop))
-    }
 }

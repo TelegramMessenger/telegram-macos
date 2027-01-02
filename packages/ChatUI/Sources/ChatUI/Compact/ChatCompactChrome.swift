@@ -28,7 +28,7 @@ private extension ChatItemType {
 enum ChatCompactChrome {
     static func admitsLog(_ additional: MessageEntryAdditionalData, interaction: ChatInteraction) -> Bool {
         guard interaction.isLogInteraction else { return additional.eventLog == nil }
-        return additional.highlightFoundText.map { $0.query.isEmpty } ?? true
+        return additional.highlightFoundText?.isEmpty ?? true
     }
 
     enum Chat: Equatable { case user, group, channel }

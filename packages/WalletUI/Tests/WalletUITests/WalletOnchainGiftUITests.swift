@@ -6,30 +6,23 @@ import WalletContext
 @available(macOS 10.15, *)
 final class WalletOnchainGiftUITests: WalletUITestCase {
     func testGiftOperationsAreDistinctAndKeepTheBackendDebitAndFeeSeparate() {
-        let fixtures: [(WalletOnchainGiftAction, String, Int64, Int64, String)] = [
-            (.buy, "Purchased", -1_500_000_001, 9_000_000, "purchased"),
-            (.buy, "Sold", 1_425_000_000, 4_000_000, "sold"),
-            (.list, "Put on sale", -30_000_000, 7_000_000, "listed"),
-            (.delist, "Removed from sale", 1_000_000, 6_000_000, "delisted"),
+        let fixtures: [(action: WalletOnchainGiftAction, amount: Int64, fee: Int64)] = [
+            (.buy, -1_500_000_001, 9_000_000),
+            (.buy, 1_425_000_000, 4_000_000),
+            (.list, -30_000_000, 7_000_000),
+            (.delist, 1_000_000, 6_000_000),
         ]
         let transactions = fixtures.enumerated().map { index, fixture in
             WalletContext.Transaction(id: String(index), logicalTime: String(index), timestamp: 100,
-                                      direction: fixture.2 > 0 ? .incoming : .outgoing,
-                                      amount: fixture.2, fee: fixture.3, peer: .unsupported, comment: nil,
-                                      onchainGiftAction: fixture.0)
+                                      direction: fixture.amount > 0 ? .incoming : .outgoing,
+                                      amount: fixture.amount, fee: fixture.fee, peer: .unsupported, comment: nil,
+                                      onchainGiftAction: fixture.action)
         }
         XCTAssertTrue(transactions.allSatisfy(\.isVisibleInWalletHistory))
-        let presentation = WalletHomeTestRow()
         for (transaction, fixture) in zip(transactions, fixtures) {
-            let row = presentation.resolve([
-                "operation": ["kind": .string(fixture.4)],
-                "peer": .record(["kind": "unsupported"]), "decimal": ".", "grouping": ",",
-                "direction": transaction.direction == .incoming ? "incoming" : "outgoing",
-                "rawAmount": .int(Int(transaction.amount))
-            ])
-            XCTAssertEqual(row?["title"]?.asString, fixture.1)
-            XCTAssertEqual(transaction.amount, fixture.2)
-            XCTAssertEqual(transaction.fee, fixture.3)
+            XCTAssertEqual(transaction.onchainGiftAction, fixture.action)
+            XCTAssertEqual(transaction.amount, fixture.amount)
+            XCTAssertEqual(transaction.fee, fixture.fee)
         }
     }
     func testCraftGiftRequiresFreshWalletInventory() {

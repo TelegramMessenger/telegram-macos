@@ -3,7 +3,7 @@ import TelegramContext
 import TelegramCore
 import TelegramUtils
 
-func managedInfoEntries<Context: AccountContextProtocol>(_ plan: LoomRecord, view: EngineRawPeerView, peer: EngineRawPeer?, arguments: PeerInfoManagedArguments<Context>, media: PeerMediaTabsData, availableReactions: AvailableReactions?,
+func managedInfoEntries<Context: AccountContextProtocol>(_ plan: LoomRecord, view: EngineRawPeerView, peer: EngineRawPeer?, usernames: [String], arguments: PeerInfoManagedArguments<Context>, media: PeerMediaTabsData, availableReactions: AvailableReactions?,
                                                          stories: PeerExpiringStoryListContext.State? = nil, mutedByDefault: Bool) -> [PeerInfoEntry] {
     let state = arguments.state as! PeerInfoManagedState
     let channel = peer as? TelegramChannel
@@ -19,8 +19,7 @@ func managedInfoEntries<Context: AccountContextProtocol>(_ plan: LoomRecord, vie
             let value = cached?.verification
             return .init([value]) { PeerInfoProfileTextRow.verification($1, stableId: $0.stableId.hashValue, value: value, fallback: role["text"]?.asString ?? "", viewType: $0.viewType) }
         case "usernames":
-            guard let peer else { return nil }
-            return PeerInfoProfileTextRow.username(peerInfoProfileUsernames(peer), arguments: arguments, share: arguments.shareAddress)
+            return PeerInfoProfileTextRow.username(usernames, arguments: arguments, share: arguments.shareAddress)
         case "peerId": return peer.map { .peerId(arguments, "\($0.id.id._internalGetInt64Value())") }
         case "color":
             return channel.map { peer in

@@ -88,7 +88,7 @@ func region(_ v: DocumentCanvasSession, _ ref: TextNodeRef) -> LeafTextRegion? {
 func undoManager(_ canvas: DocumentCanvasSession) -> UndoManager {
     let manager = UndoManager()
     manager.groupsByEvent = false
-    canvas.undoManagerOverride = manager
+    canvas.undoManager = manager
     return manager
 }
 

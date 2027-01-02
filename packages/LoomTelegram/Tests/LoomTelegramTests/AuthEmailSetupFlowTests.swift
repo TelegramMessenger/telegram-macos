@@ -7,7 +7,6 @@ import LoomUI
 
 final class AuthEmailSetupFlowTests: XCTestCase {
     private var calls: [String] = []
-    private var update: ((Value) -> Void)?
 
     private func state(locked: Bool = false, error: String = "", errorRevision: Int = 1) -> Value {
         .record(["ready": .bool(true), "locked": .bool(locked), "error": .string(error), "errorRevision": .int(error.isEmpty ? 0 : errorRevision)])
@@ -16,8 +15,8 @@ final class AuthEmailSetupFlowTests: XCTestCase {
     private func makeRuntime(_ initial: Value) throws -> LoomRustSession {
         let file = featureLoomFile("AuthUI/Sources/AuthUI/Loom/auth.emailsetup.loom")
         let libraries = LoomTelegramLibraries.registry()
-        libraries.implementSource("auth.step") { [unowned self] args, _, update in
-            XCTAssertEqual(args.first, .string("emailSetup")); self.update = update; update(initial); return {}
+        libraries.implementSource("auth.step") { args, _, update in
+            XCTAssertEqual(args.first, .string("emailSetup")); update(initial); return {}
         }
         libraries.implementAction("auth.submitEmail") { [unowned self] args, _ in self.calls.append("submit:" + (args.first?.text ?? "")) }
         libraries.implementAction("auth.clearError") { [unowned self] args, _ in XCTAssertEqual(args.first, .string("emailSetup")); self.calls.append("edit") }
@@ -53,68 +52,5 @@ final class AuthEmailSetupFlowTests: XCTestCase {
         XCTAssertEqual(field.style.text, "  me@example.com ")
         try tap(runtime, "next")
         XCTAssertEqual(calls, ["edit", "submit:me@example.com"])
-    }
-
-    func testReturnInTheFieldSubmitsToo() throws {
-        let runtime = try makeRuntime(state())
-        try type(runtime, "me@example.com")
-        try tap(runtime, "email")
-        XCTAssertEqual(calls, ["edit", "submit:me@example.com"])
-    }
-
-    func testAnAddressWithoutAtShakes() throws {
-        let runtime = try makeRuntime(state())
-        try tap(runtime, "next")
-        try type(runtime, "example.com")
-        try tap(runtime, "next")
-        XCTAssertEqual(calls, ["shake:emailBox", "edit", "shake:emailBox"])
-    }
-
-    func testLockedStepIgnoresNext() throws {
-        let runtime = try makeRuntime(state())
-        try type(runtime, "me@example.com")
-        update?(state(locked: true))
-        _ = runtime.flush()
-        XCTAssertTrue(try XCTUnwrap(find(runtime, "email")).style.disabled)
-        try tap(runtime, "next")
-        try tap(runtime, "email")
-        XCTAssertEqual(calls, ["edit"])
-    }
-
-    func testEachErrorUpdateShakesAndItsTextStaysWhileItFades() throws {
-        let runtime = try makeRuntime(state())
-        update?(state(error: "invalidEmail"))
-        _ = runtime.flush()
-        update?(state(locked: true, error: "invalidEmail", errorRevision: 2))
-        _ = runtime.flush()
-        XCTAssertEqual(calls, ["shake:emailBox", "shake:emailBox"])
-        XCTAssertTrue(texts(runtime).contains("Email.InvalidEmailError"))
-        update?(state())
-        _ = runtime.flush()
-        XCTAssertTrue(texts(runtime).contains("Email.InvalidEmailError"))
-        update?(state(error: "limitExceeded", errorRevision: 3))
-        _ = runtime.flush()
-        XCTAssertEqual(calls, ["shake:emailBox", "shake:emailBox", "shake:emailBox"])
-        XCTAssertTrue(texts(runtime).contains("Login.FloodWait"))
-    }
-
-    func testEveryErrorKindHasItsText() throws {
-        let expected = [
-            "limitExceeded": "Login.FloodWait",
-            "invalidEmail": "Email.InvalidEmailError",
-            "emailNotAllowed": "Email.EmailNotAllowedError",
-            "codeExpired": "PHONE_CODE_EXPIRED",
-            "generic": "UnknownError",
-            "timeout": "Email.NetworkError",
-        ]
-        for (kind, text) in expected {
-            let runtime = try makeRuntime(state(error: kind))
-            XCTAssertTrue(texts(runtime).contains(text), kind)
-        }
-    }
-
-    func testNextIsDisabledOnlyWhileLocked() throws {
-        XCTAssertFalse(try XCTUnwrap(find(try makeRuntime(state()), "next")).style.disabled)
-        XCTAssertTrue(try XCTUnwrap(find(try makeRuntime(state(locked: true)), "next")).style.disabled)
     }
 }

@@ -46,6 +46,7 @@ import "./wallet.collectible.text.loom"
 import "./wallet.amount.hero.loom"
 import "./wallet.sticker.rules.loom"
 
+state fromChat = false
 state amountStatusOrigin = nil
 state appearance = ["fontFamily": "system"] from app.theme()
 state locale = ["decimalSeparator": ".", "groupingSeparator": ","] from app.locale()
@@ -79,7 +80,6 @@ state data = [
     "encryptComment": false,
     "explorerBase": "",
     "transactionHash": nil,
-    "openWalletOnFinish": false,
     "decryptOnOpen": false,
     "freeTransfers": 0
 ] from payments.transferReview()
@@ -216,7 +216,7 @@ func transactionButtonTitle(d) {
     let grams = l10n(amount == "1" ? "TonAmountFormat.Gram" : "TonAmountFormat.Grams", amount)
     return showsCommentInput(d)
         ? (amount == "" ? l10n("Wallet.TransactionController.SendCollectible") : l10n("Wallet.TransactionController.SendAmount", grams))
-        : l10n(!d.isPreview && d.openWalletOnFinish ? "Wallet.TransactionController.OpenMyMoney" : "Wallet.TransactionController.Ok")
+        : l10n(!d.isPreview && fromChat ? "Wallet.TransactionController.OpenMyMoney" : "Wallet.TransactionController.Ok")
 }
 
 func transactionHero(d) {
@@ -397,7 +397,7 @@ on primary() {
         payments.confirmTransfer()
     } else {
         ui.done(true)
-        if data.openWalletOnFinish {
+        if fromChat {
             app.openWallet()
         }
     }

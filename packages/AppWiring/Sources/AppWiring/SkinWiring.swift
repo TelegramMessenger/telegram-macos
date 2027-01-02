@@ -34,9 +34,9 @@ public extension AppScreenUpdates {
         install { store in
             store.validateSkin = { TelegramSkins.shared.validateDownloadedOfficial($0, data: $1, signature: $2) }
             store.onSkins = { TelegramSkins.shared.officialSkinsChanged() }
-            TelegramSkins.downloaded = { store.skin(id: $0) }
+            TelegramSkins.downloaded = store.skin
             TelegramSkins.downloadedIDs = { store.skinIDs }
-            TelegramSkins.downloadedProblem = { store.reportSkin(id: $0, problem: $1) }
+            TelegramSkins.downloadedProblem = store.reportSkin
             DeveloperLoomUpdates.status = { store.status }
         }
     }

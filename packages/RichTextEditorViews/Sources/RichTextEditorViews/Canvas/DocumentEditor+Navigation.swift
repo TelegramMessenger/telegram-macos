@@ -145,7 +145,7 @@ extension DocumentEditor {
     }
 
     func moveVertically(down: Bool) {
-        if selFrom == selTo {
+        if !hasSelection {
             if !down, let position = resolveBox(at: head), position.box is CaptionedMediaBlock,
                captionIsOnFirstLine(of: position.box) {
                 if position.index > 0 {

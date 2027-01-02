@@ -85,14 +85,7 @@ public func showWalletPeerBalance(context: any AccountContextProtocol, walletCon
     guard let controller = LoomScreens.make(.bundled(id: id, bundle: .module), environment: walletLoomEnvironment(base), account: context, state: ["cardMotion": .int(flight)],
                                            libraries: libraries, presentation: walletAlertPresentation) as? LoomScreenModal else { return }
     _ = controller.screen.hostObject("walletCard") { media }
-    controller.screen.analyticsContext = origin
-    controller.analyticsContext = origin
     _ = WalletPeerBalanceFlight(controller, source: morphSource?() as? PlatformHost, card: card)
-    let presentation = origin.beginPresentation()
-    let onDeinit = controller.onDeinit
-    controller.onDeinit = {
-        onDeinit?()
-        presentation.end()
-    }
+    controller.adoptAnalyticsPresentation(origin)
     LoomScreens.present(controller, for: context.window, style: .sheet.animated(false), source: .region { nil })
 }

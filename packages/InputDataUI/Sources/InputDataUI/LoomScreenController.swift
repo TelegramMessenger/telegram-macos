@@ -885,7 +885,7 @@ open class LoomScreenController: LoomScreenHost, TrailingOverlayAdaptable {
             self.appliedAppearance = appearance
             self.applyAppearance(appearance.presentation)
         }))
-        hosted.onEvent = { [weak self] in self?.onEvent?($0, $1) }
+        hosted.onEvent = { [weak self] in $0 == "focusSearch" && self?.searchShown == true ? self?.searchBand?.focus() : self?.onEvent?($0, $1) }
         mount.sounds = sounds
         mount.onUpdate = { [weak self] metrics in
             guard let self else { return }

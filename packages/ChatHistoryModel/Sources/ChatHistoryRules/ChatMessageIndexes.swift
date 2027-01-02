@@ -8,11 +8,7 @@ public struct QuoteMessageIndex: Hashable {
     public init(messageId: EngineMessage.Id, index: Int) { self.messageId = messageId; self.index = index }
 }
 
-public struct DetailsMessageIndex: Hashable {
-    public let messageId: EngineMessage.Id
-    public let index: Int
-    public init(messageId: EngineMessage.Id, index: Int) { self.messageId = messageId; self.index = index }
-}
+public typealias DetailsMessageIndex = QuoteMessageIndex
 
 public struct CodeSyntaxKey: Hashable {
     public let messageId: EngineMessage.Id

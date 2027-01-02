@@ -29,3 +29,12 @@ test "Long translated labels wrap without truncating the value column" {
     expect(infoRegistration("01.1970", "en_US") == "Jan 1970")
     expect(infoRegistration("12.2000", "en_US") == "Dec 2000")
 }
+
+test "A narrow UK phone row places the footer below the wrapped label" {
+    handle("measure", args: [["title": "Alex", "country": "UK", "code": "GB", "groups": 0, "hidden": 0],
+        ["userInfoCardWidth": 120, "userInfoSectionInset": 5, "userInfoTitleFont": 15, "userInfoFont": 13,
+         "userInfoAttributeSpacing": 6, "userInfoRowFooterSpace": 20]])
+    expect(plan.rows[0].name.h > plan.rows[0].value.h && plan.rows[0].value.h > 0 && plan.footer.h > 0)
+    expect(plan.footer.y == plan.rows[0].y + plan.rows[0].name.h + 6)
+    expect(plan.height == plan.rows[0].y + plan.rows[0].name.h + 6 + plan.footer.h + 20)
+}

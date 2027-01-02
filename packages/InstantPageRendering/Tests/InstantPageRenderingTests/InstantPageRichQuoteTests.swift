@@ -39,7 +39,7 @@ final class InstantPageRichQuoteTests: XCTestCase {
         style.push(.markerColor(PlatformColor(0xffff00)))
         let text: RichText = .marked(.concat([.plain("one"), .plain("two")]))
         let rendered = instantPageText(text, styleStack: style)
-        let item = try XCTUnwrap(layoutTextItemWithString(rendered, boundingWidth: 200, offset: .zero, media: [:], webpage: nil).0)
+        let item = try XCTUnwrap(layoutTextItemWithString(rendered, boundingWidth: 200, offset: .zero).0)
         let marks = try XCTUnwrap(item.lines.first).markedItems
         XCTAssertEqual(marks.count, 2)
         XCTAssertEqual(marks.map(\.color), [PlatformColor(0xffff00), PlatformColor(0xffff00)])

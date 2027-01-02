@@ -1,6 +1,54 @@
 mod line;
 
 #[test]
+fn results_appear_with_the_vote_or_the_end() {
+    use telegram_poll_rules::{Poll, Rules, Vote, Voter};
+
+    let options: &[&[u8]] = &[&[0], &[1], &[2]];
+    let answers = |counts: &[i32], chosen: Option<usize>, is_closed, total_voters| {
+        let voters: Vec<_> = counts
+            .iter()
+            .enumerate()
+            .map(|(i, &count)| Voter {
+                id: options[i],
+                selected: chosen == Some(i),
+                count: Some(count),
+                correct: false,
+            })
+            .collect();
+        let poll = Poll {
+            id: 1,
+            options: &options[..counts.len()],
+            voters: &voters,
+            total_voters,
+            deadline_timeout: None,
+            is_quiz: false,
+            is_multiple: false,
+            is_closed,
+            is_public: false,
+            hides_results_until_close: false,
+            shuffles_answers: false,
+            takes_open_answers: false,
+            is_from_the_cloud: true,
+        };
+        Rules::new(&poll, &Vote::default()).answers
+    };
+    let counts = [3, 6, 2];
+    let open = answers(&counts, None, false, Some(11));
+    assert_eq!(open.iter().map(|a| a.percent).collect::<Vec<_>>(), [None; 3]);
+    assert_eq!(open.iter().map(|a| a.share).collect::<Vec<_>>(), [None; 3]);
+    for result in [answers(&counts, Some(1), false, Some(11)), answers(&counts, None, true, Some(11))] {
+        assert_eq!(result.iter().map(|a| a.percent).collect::<Vec<_>>(), [27, 55, 18].map(Some));
+        assert_eq!(result.iter().map(|a| a.share).collect::<Vec<_>>(), [27.0 / 55.0, 1.0, 18.0 / 55.0].map(Some));
+        assert_eq!(result.iter().map(|a| a.vote_count).collect::<Vec<_>>(), counts);
+    }
+    let empty = answers(&[0, 0], None, true, Some(0));
+    assert_eq!(empty.iter().map(|a| a.share).collect::<Vec<_>>(), [Some(0.0); 2]);
+    let missing = answers(&counts, None, true, None);
+    assert_eq!(missing.iter().map(|a| a.percent).collect::<Vec<_>>(), [Some(0); 3]);
+}
+
+#[test]
 fn shuffled_options_keep_their_order_and_votes() {
     use telegram_poll_rules::{Poll, Rules, Vote, Voter};
 

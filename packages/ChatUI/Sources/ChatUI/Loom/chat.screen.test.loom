@@ -2554,6 +2554,7 @@ test "The composer returns the trailing message effect frame without a native ba
     expectEvent("composerResult", args: [["frame": [534, 5, 16, 20]]])
     handle("effectBadge", args: [320])
     expectEvent("composerResult", args: [["frame": [294, 5, 16, 20]]])
+    expect(effectRect(320)[0] + effectRect(320)[2] < effectRect(560)[0])
 }
 
 test "Four lines of text bring the AI button in and fewer lines send it away" {
@@ -3021,6 +3022,8 @@ test "The keyboard enters only from a closed viewport, accounting for composer g
 
 test "Dictation bubble responds to sound, resumes and settles in its pinned box" {
     set(composition: bubbleMotion(nil, "start", 100, 0))
+    handle("dictationBubble", args: [nil, "start", 100, 0])
+    expectEvent("composerResult", args: [composition])
     expect(composition.art.d.startsWith("M0 0 L0 0M") && composition.art.d.endsWith("ZM56 48") && count(split(composition.art.d, "C")) == 41 && composition.state.energy == 1)
     expect(composition.art.gx >= 0 && composition.art.gy >= 0 && composition.art.gx + composition.art.gw <= 56 && composition.art.gy + composition.art.gh <= 48)
     set(composition: bubbleMotion(composition.state, "level", 100, 0.5))
@@ -4740,4 +4743,12 @@ test "saved shows wallpaper only in standalone bubble mode" {
     expect(element("screen.wallpaper").exists)
     set(profileBubbled: false)
     expect(!element("screen.wallpaper").exists)
+}
+
+test "The empty group selection panel centers its count in a narrow composer" {
+    set(composition: selectionPanel(["count": 0, "peerKind": "group"], 380, 52, 12, [18, 20], [20, 18], ["duration": 0]))
+    expect(composition.panel != nil && composition.text[2] > 20 && composition.text[3] == 40)
+    expect(composition.text[0] + composition.text[2] / 2 == 190)
+    handle("selectionLayout", args: [["count": 0, "peerKind": "group"], 380, 52, 12, [18, 20], [20, 18], ["duration": 0]])
+    expectEvent("composerResult", args: [composition])
 }

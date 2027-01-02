@@ -1075,6 +1075,7 @@ dependencies = [
  "loom-model-payload",
  "loom-motion",
  "loom-runtime",
+ "loom-tools",
  "loom-wire-bytes",
  "movie-file",
  "open-type",

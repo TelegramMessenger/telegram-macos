@@ -10,67 +10,55 @@ import TelegramTheme
 import TelegramUtils
 import PlatformServices; import FoundationUtils
 
-final class ChatPeerAvatarLayer {
-    let layer = SimpleLayer()
+private final class ChatLoomAvatarArtwork: LoomHostedArtwork, LoomInteractionSnapshotSource {
+    private let layer = SimpleLayer()
     private let disposable = MetaDisposable()
-    private var account: Account?, peer: EnginePeer?, message: EngineMessage?, scale = System.backingScale
-    private(set) var stillImage: LoomPixelImage?
+    private var source: (Account, EnginePeer, EngineRawMessage?)?
+    private var scale = System.backingScale
+    private(set) var interactionSnapshot: LoomPixelImage?
 
-    init(size: CGSize) {
-        layer.bounds = CGRect(origin: .zero, size: size)
+    init() {
+        super.init(layer, playsMedia: false)
+        layer.bounds = CGRect(x: 0, y: 0, width: 36, height: 36)
         layer.contentsScale = scale
         layer.contentsGravity = .resizeAspectFill
     }
     deinit { disposable.dispose() }
 
-    func updateScale(_ scale: CGFloat) {
+    override func arrange(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
         let next = max(1, scale)
-        guard self.scale != next else { return }
-        self.scale = next
-        layer.contentsScale = next
+        let resized = size.width > 0 && size.height > 0 && layer.bounds.size != size
+        guard resized || self.scale != next else { return }
+        if resized { layer.bounds = CGRect(origin: .zero, size: size) }
+        if self.scale != next {
+            self.scale = next
+            layer.contentsScale = next
+        }
         reload()
     }
 
-    func setSize(_ size: CGSize) {
-        guard size.width > 0, size.height > 0, layer.bounds.size != size else { return }
-        layer.bounds = CGRect(origin: .zero, size: size)
-        reload()
-    }
-
-    func setPeer(account: Account, peer: EnginePeer?, message: EngineMessage? = nil) {
-        (self.account, self.peer, self.message) = (account, peer, message)
+    func setPeer(account: Account, peer: EnginePeer, message: EngineRawMessage?) {
+        source = (account, peer, message)
         reload()
     }
 
     private func reload() {
-        guard let account, let peer else { disposable.set(nil); stillImage = nil; layer.contents = nil; return }
+        guard let (account, peer, message) = source else { return }
         let size = layer.bounds.size
         guard size.width > 0, size.height > 0 else { return }
         let raw = peer._asPeer()
         let rep = raw.smallProfileImage, letters = peerDisplayLetters(raw)
         if let cached = cachedPeerAvatarImage(peer: raw, representation: rep, displayLetters: letters, displayDimensions: size, scale: scale, font: .avatar(.title)) {
             disposable.set(nil)
-            stillImage = cached
+            interactionSnapshot = cached
             layer.contents = cached
             return
         }
-        let photo = PeerPhoto.peer(raw, rep, peer.namePeerColor, letters, message?._asMessage(), nil)
+        let photo = PeerPhoto.peer(raw, rep, peer.namePeerColor, letters, message, nil)
         disposable.set((peerAvatarImage(account: account, photo: photo, displayDimensions: size, scale: scale, font: .avatar(.title), synchronousLoad: false) |> deliverOnMainQueue).start(next: { [weak self] image, _ in
-            self?.stillImage = image
+            self?.interactionSnapshot = image
             self?.layer.contents = image
         }))
-    }
-}
-
-private final class ChatLoomAvatarArtwork: LoomHostedArtwork, LoomInteractionSnapshotSource {
-    let image = ChatPeerAvatarLayer(size: CGSize(width: 36, height: 36))
-    var interactionSnapshot: LoomPixelImage? { image.stillImage }
-
-    init() { super.init(image.layer, playsMedia: false) }
-
-    override func arrange(_ slot: LoomMediaSlot, size: CGSize, scale: CGFloat, theme: LoomTheme) {
-        image.updateScale(scale)
-        image.setSize(size)
     }
 }
 
@@ -163,7 +151,7 @@ final class ChatLoomAvatar {
             page.update(context: LoomUIContext(theme: .telegram(colors, nextIcon: nil), localize: _NSLocalizedString), themeOnly: true)
         }
         let context = item.chatInteraction.interactionContext
-        artwork.image.setPeer(account: context.account, peer: peer, message: item.message.map(EngineMessage.init))
+        artwork.setPeer(account: context.account, peer: peer, message: item.message)
         let hasMenu = peer.id.id._internalGetInt64Value() != 0
         if hasMenu {
             let menuContext = ChatAvatarContextMenu.menuContext(item, peer: peer)
