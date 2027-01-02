@@ -1,6 +1,6 @@
 use loom_bridge::{LoomBridgeAnswer, bytes};
 use telegram_document_records::{
-    cards, crop_reply, is_plain_link, is_safe_link,
+    cards, crop_reply, is_safe_link,
     limits::{CONTACT_BYTES, CONTACT_CARDS, CONTACT_FIELDS, CONTACT_FIELDS_OF_A_KIND},
 };
 
@@ -94,10 +94,6 @@ pub fn safe_link(_: u64, input: &[u8], _: &mut [u8]) -> bool {
     std::str::from_utf8(input).is_ok_and(is_safe_link)
 }
 
-pub fn plain_link(_: u64, input: &[u8], _: &mut [u8]) -> bool {
-    is_plain_link(input)
-}
-
 pub fn crop_subject(packed: u64, input: &[u8]) -> LoomBridgeAnswer {
     bytes(|| {
         let width = (packed & 0xFFFF) as u32;
@@ -139,8 +135,6 @@ mod tests {
         assert_eq!(&packed[..4], &1u32.to_le_bytes());
         assert!(safe_link(0, b"https://example.org", &mut []));
         assert!(!safe_link(0, b"javascript:alert(1)", &mut []));
-        assert!(plain_link(0, b"https://example.org/a", &mut []));
-        assert!(!plain_link(0, b"https://example.org/a b", &mut []));
         let bgra = [10u8, 20, 30, 255];
         let header = 1u64 | (1u64 << 16) | (4u64 << 32);
         let cropped = answer_bytes(crop_subject(header, &bgra)).unwrap();
