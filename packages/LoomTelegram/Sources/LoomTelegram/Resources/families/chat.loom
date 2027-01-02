@@ -1871,6 +1871,7 @@ component ChatInputNewsContent(key, s) {
                 }
             }
                 .frame(width: s.tw, height: s.th)
+                .layoutDirection(.leftToRight)
                 .margin(leading: s.tx, top: s.ty)
                 .animation(s.motion)
                 .id(idp + "title")
