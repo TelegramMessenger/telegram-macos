@@ -91,6 +91,14 @@ impl Look {
         self.on = self.on & !flag | if value == Some(true) { flag } else { 0 };
     }
 
+    pub fn then(self, later: Self) -> Self {
+        Self { known: self.known | later.known, on: self.on & !later.known | later.on }
+    }
+
+    pub fn only(self, flags: u8) -> Self {
+        Self { known: self.known & flags, on: self.on & flags }
+    }
+
     pub fn change(self, flags: u8) -> u8 {
         flags & !self.known | self.on
     }

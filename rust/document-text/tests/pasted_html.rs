@@ -159,3 +159,22 @@ fn every_br_is_a_line_break() {
     }
     assert_eq!(text("a<br><br>b"), "a\n\nb");
 }
+
+#[test]
+fn styles_given_by_a_class_are_kept_as_excel_writes_them() {
+    let page = read(
+        r#"<html><head><style><!--table {mso-list-separator:"{";} td {font-weight:400;}
+.xl65 {mso-style-parent:style0; font-weight:700;}
+.xl66 {font-style:italic; text-decoration:line-through;}
+td.xl67 {text-decoration:underline;}
+@media print {.xl68 {font-weight:700;}}
+--></style></head><body><table><tr><td class=xl65>Total</td><td class="xl66">old</td></tr>
+<tr><td class=xl67>sum</td><td class=xl65 style="font-weight:400">ten</td></tr>
+<tr><td class=xl68>end</td><td><p class=xl67>two</p></td></tr></table></body></html>"#,
+        false,
+    );
+    assert_eq!(page.text, b"Total\told\nsum\tten\nend\ttwo\n");
+    let styled: Vec<(u32, u32, u8)> =
+        page.runs.iter().filter(|run| run.style != 0).map(|run| (run.location, run.length, run.style)).collect();
+    assert_eq!(styled, [(0, 5, style::BOLD), (6, 3, style::ITALIC | style::STRIKETHROUGH), (10, 3, style::UNDERLINE)]);
+}

@@ -11,6 +11,7 @@ mod gutters;
 mod tags;
 mod tasks;
 mod selects;
+mod sheet;
 mod tree;
 mod word;
 mod forms;
