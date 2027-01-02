@@ -261,7 +261,11 @@ impl<'a> TiffPicture<'a> {
     }
 
     fn tags(&self) -> (Tag, Tag) {
-        if self.is_tiled { (Tag::TileOffsets, Tag::TileByteCounts) } else { (Tag::StripOffsets, Tag::StripByteCounts) }
+        if self.is_tiled && self.directory.has(Tag::TileOffsets) {
+            (Tag::TileOffsets, Tag::TileByteCounts)
+        } else {
+            (Tag::StripOffsets, Tag::StripByteCounts)
+        }
     }
 
     fn has_room(&self) -> bool {

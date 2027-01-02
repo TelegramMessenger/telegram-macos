@@ -582,3 +582,16 @@ fn white_is_white_in_16_bit_bitmaps_without_masks() {
     let (pixels, _) = WindowsBitmap::new(&file).unwrap().premultiplied_bgra(size, &Fake::new(0..0)).unwrap();
     assert_eq!(pixels, [255, 255, 255, 255, 132, 132, 132, 255]);
 }
+
+#[test]
+fn tiles_named_by_the_tags_for_strips_open() {
+    let entries = [(256, 32), (257, 16), (258, 8), (259, 1), (262, 1), (277, 1), (322, 16), (323, 16)];
+    let tiles = [vec![40; 256], vec![200; 256]];
+    let file = tiff(entries.map(|(tag, value)| Entry(tag, 4, vec![value])).into(), &tiles, 1);
+    let picture = TiffPicture::new(&file, 0).expect("a picture");
+    let pixels = picture.premultiplied_bgra(Size { width: 32, height: 16 }, false, &Fake::new(0..0)).unwrap();
+    for (i, pixel) in pixels.as_chunks::<4>().0.iter().enumerate() {
+        let gray = if i % 32 < 16 { 40 } else { 200 };
+        assert_eq!(*pixel, [gray, gray, gray, 255], "{i}");
+    }
+}
