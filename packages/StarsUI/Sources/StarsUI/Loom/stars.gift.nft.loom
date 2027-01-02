@@ -495,7 +495,7 @@ on upgrade() {
             working = ""
             answered()
             button = buttonFor(data)
-            if err != "cancelled" { ui.toast(l10n("UnknownError")) }
+            if err != "cancelled" { ui.toast(l10n(err == "pending" ? "Monetization.Transaction.Pending" : "UnknownError")) }
         }
     }
 }
@@ -538,6 +538,7 @@ on resaleState(phase, error) {
     resalePending = phase == "lookup" || phase == "paying"
     if phase == "paying" { awaitAnswer() } else { answered() }
     if phase == "failed" { ui.toast(error ?? l10n("UnknownError")) }
+    if phase == "pending" { ui.toast(l10n("Monetization.Transaction.Pending")) }
     button = buttonFor(data)
 }
 

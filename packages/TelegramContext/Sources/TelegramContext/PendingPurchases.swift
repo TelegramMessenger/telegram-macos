@@ -71,6 +71,8 @@ public final class PendingPurchases {
         }
     }
 
+    public func waits(_ key: Key) -> Bool { run(key, receive: { (_: Never?) in }) }
+
     public func payment<T, E>(_ key: Key, blocked: Signal<T, E>, _ make: @escaping () -> Signal<T, E>) -> Signal<T, E> {
         Signal { subscriber in
             self.run(key, receive: { (reply: Signal<T, E>?) in
