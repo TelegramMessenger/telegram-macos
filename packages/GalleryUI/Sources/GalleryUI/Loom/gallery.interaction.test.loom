@@ -1,14 +1,14 @@
 test "content click uses strict margins and prefers next when margins overlap" {
-    expect(contentClick(80, 1000, true, true, false) == "dismiss")
-    expect(contentClick(920, 1000, true, true, false) == "dismiss")
-    expect(contentClick(79, 1000, true, true, true) == "prev")
-    expect(contentClick(921, 1000, true, true, true) == "next")
+    expect(contentClick(edge(), 1000, true, true, false) == "dismiss")
+    expect(contentClick(1000 - edge(), 1000, true, true, false) == "dismiss")
+    expect(contentClick(edge() - 1, 1000, true, true, true) == "prev")
+    expect(contentClick(1001 - edge(), 1000, true, true, true) == "next")
     expect(contentClick(60, 100, true, true, false) == "next")
     expect(contentClick(20, 1000, false, true, true) == "ignore")
 }
 
 test "pager sends the boundary to the media view before checking text selection and controls" {
-    handle("pagerClick", args: [80, 1000, true, true, false, true])
+    handle("pagerClick", args: [edge(), 1000, true, true, false, true])
     expect(state("decision") == "edge")
     handle("pagerClick", args: [920, 1000, true, true, false, true])
     expect(state("decision") == "edge")

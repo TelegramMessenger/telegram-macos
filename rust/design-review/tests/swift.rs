@@ -85,3 +85,47 @@ fn review_handles_all_refused_sources() {
     assert_eq!(review("Text(\"a b c\")", 0).len(), 0);
     assert_eq!(review("Text(\"a b c\")", 300).len(), 1);
 }
+
+#[test]
+fn off_scale_spacing_is_found_before_a_space_and_a_closing_bracket() {
+    use telegram_design_review::review;
+    for source in [
+        "VStack(spacing: 13 )",
+        "VStack(spacing: 13 , alignment: .leading)",
+        "VStack(spacing: 13\u{a0})",
+        "VStack(spacing: 13 ) { Text(\"é\u{301}\") }\nHStack(spacing: ２)",
+    ] {
+        let found = review(source, 60);
+        assert!(found.iter().any(|f| f.rule == "off-scale-spacing" && f.line == 1), "{source:?}: {found:?}");
+    }
+    for source in ["VStack(spacing: 12 )", "VStack(spacing: 13.5 )", "VStack(spacing: 13 + extra)", "VStack(spacing: 4 )"] {
+        assert!(review(source, 60).iter().all(|f| f.rule != "off-scale-spacing"), "{source:?}");
+    }
+}
+
+#[test]
+fn untokenized_gap_radius_and_row_height_are_found_before_a_space_and_a_comma() {
+    use telegram_design_review::review;
+    for source in [
+        "Spacer().frame(height: 20 )",
+        "Spacer().frame(height: 20\u{a0})",
+        "Spacer().frame(height: 20 , width: 1)",
+        "Card { }.background(.card).cornerRadius(20 )",
+        "Card { }.background(.card).cornerRadius(20\u{a0})",
+        "Row().padding(h: rowInset).frame(height: 40 )",
+        "Row().padding(h: rowInset).frame(height: 40 , alignment: .leading)",
+    ] {
+        let found = review(source, 60);
+        assert!(found.iter().any(|f| f.rule == "untokenized-spacing"), "{source:?}: {found:?}");
+    }
+    for source in [
+        "Spacer().frame(height: 20.5 )",
+        "Spacer().frame(height: 200 )",
+        "Spacer().frame(height: 20 + extra)",
+        ".background(.card).cornerRadius(20.5 )",
+        ".background(.card).cornerRadius(200 )",
+        "Row().padding(h: rowInset).frame(height: 400 )",
+    ] {
+        assert!(review(source, 60).iter().all(|f| f.rule != "untokenized-spacing"), "{source:?}");
+    }
+}

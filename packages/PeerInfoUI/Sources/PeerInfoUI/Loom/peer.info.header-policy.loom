@@ -204,6 +204,7 @@ func headerCommandButton(action, profile, subItems) {
     let empty = measured == nil || action.title == ""
     return ["action": action.id, "label": action.title, "icon": headerCommandIcons[action.icon] ?? "", "animation": action.animation, "destruct": action.destruct,
         "waits": action.id == "blockUser" || action.id == "blockBot",
+        "restarts": action.id == "blockBot" && action.targetBlocked == false,
         "textW": empty ? 0 : measured[0], "textH": empty ? 0 : measured[1],
         "subItems": subItems]
 }

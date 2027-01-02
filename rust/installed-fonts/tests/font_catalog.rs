@@ -12,7 +12,7 @@ fn aliases_and_outline_availability_survive_index_growth() {
         has_outlines,
     };
     let faces = [face(false), face(true)];
-    let catalog = Catalog::new(&faces).unwrap();
+    let catalog = Catalog::new(&faces);
     assert_eq!(catalog.named("DesktopSans-Regular"), Some(0));
     assert_eq!(catalog.file(None, &["Desktop Sans"], Style::default()), Some(1));
 }

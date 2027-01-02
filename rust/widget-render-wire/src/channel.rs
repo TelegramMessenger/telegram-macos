@@ -254,6 +254,20 @@ pub fn open_reply(body: &[u8]) -> Result<Option<&str>, InvalidMessage> {
     r.end(error).ok_or(InvalidMessage)
 }
 
+pub fn open_reply_header(body_len: usize, head: &[u8]) -> Result<Option<usize>, InvalidMessage> {
+    let mut r = Reader(head);
+    let has_error = r.flag().ok_or(InvalidMessage)?;
+    if !has_error {
+        return (body_len == 1 && r.0.is_empty()).then_some(None).ok_or(InvalidMessage);
+    }
+    let len = u32::from_be_bytes(r.take().ok_or(InvalidMessage)?) as usize;
+    if r.0.is_empty() && len <= 4096 && body_len == 5usize.checked_add(len).ok_or(InvalidMessage)? {
+        Ok(Some(len))
+    } else {
+        Err(InvalidMessage)
+    }
+}
+
 pub fn encode_open_reply(error: Option<&str>) -> Result<Vec<u8>, InvalidMessage> {
     if error.is_some_and(|s| s.len() > 4096) {
         return Err(InvalidMessage);
@@ -269,4 +283,141 @@ pub fn menu_reply(body: &[u8]) -> Result<i32, InvalidMessage> {
 
 pub fn encode_menu_reply(choice: i64) -> [u8; 4] {
     (choice as i32).to_be_bytes()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ServiceFrame {
+    Open { theme_len: usize, width: f64, scale: f64, settings_len: usize },
+    Prewarm(f64, f64),
+    Load,
+    Send(usize),
+    Theme(usize),
+    Visible(bool),
+    Size(f64, f64, f64),
+    Viewport(f64, f64),
+    Update(usize),
+    Input(usize),
+    Ask,
+    Shown(i64),
+    Destroy,
+}
+
+impl ServiceFrame {
+    pub fn decode(header: Header, body_len: usize, head: &[u8]) -> Result<Self, InvalidMessage> {
+        if header.files != 0
+            || header.surfaces != 0
+            || header.reply != matches!(header.kind, 1 | 11)
+            || body_len > MESSAGE
+        {
+            return Err(InvalidMessage);
+        }
+        Self::read(header.kind, body_len, head).ok_or(InvalidMessage)
+    }
+
+    fn read(kind: u16, body_len: usize, head: &[u8]) -> Option<Self> {
+        let mut r = Reader(head);
+        let value = match kind {
+            1 => {
+                let theme_len = u32::from_be_bytes(r.take()?) as usize;
+                let width = number(&mut r)?;
+                let scale = number(&mut r)?;
+                let settings_len = u32::from_be_bytes(r.take()?) as usize;
+                if theme_len > MESSAGE || settings_len > MESSAGE || body_len != 24usize.checked_add(theme_len)?.checked_add(settings_len)? {
+                    return None;
+                }
+                Self::Open { theme_len, width, scale, settings_len }
+            }
+            2 if body_len == 16 => Self::Prewarm(number(&mut r)?, number(&mut r)?),
+            3 if body_len == 0 => Self::Load,
+            4 | 5 | 9 | 10 => {
+                let len = u32::from_be_bytes(r.take()?) as usize;
+                if len > MESSAGE || body_len != 4usize.checked_add(len)? {
+                    return None;
+                }
+                match kind {
+                    4 => Self::Send(len),
+                    5 => Self::Theme(len),
+                    9 => Self::Update(len),
+                    _ => Self::Input(len),
+                }
+            }
+            6 if body_len == 1 => Self::Visible(r.flag()?),
+            7 if body_len == 24 => Self::Size(number(&mut r)?, number(&mut r)?, number(&mut r)?),
+            8 if body_len == 16 => Self::Viewport(number(&mut r)?, number(&mut r)?),
+            11 => Self::Ask,
+            12 if body_len == 8 => Self::Shown(r.integer()?),
+            13 if body_len == 0 => Self::Destroy,
+            _ => return None,
+        };
+        r.end(value)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ClientFrame {
+    Prepared(i64, usize),
+    Diagnostic(usize, usize),
+    Reset,
+    Surface(i32),
+    Frame { number: i64, slot: i32, width: f64, height: f64, top: f64, sizes: i64 },
+    State(usize),
+    Surfaces(usize),
+    Menu,
+}
+
+impl ClientFrame {
+    pub fn decode(header: Header, body_len: usize, head: &[u8]) -> Result<Self, InvalidMessage> {
+        let surface = header.kind == 4;
+        if header.files != 0
+            || header.surfaces != usize::from(surface)
+            || (surface && !header.frame_surface)
+            || header.reply != (header.kind == 8)
+            || body_len > MESSAGE
+        {
+            return Err(InvalidMessage);
+        }
+        Self::read(header.kind, body_len, head).ok_or(InvalidMessage)
+    }
+
+    fn read(kind: u16, body_len: usize, head: &[u8]) -> Option<Self> {
+        let mut r = Reader(head);
+        let value = match kind {
+            1 => {
+                let source_bytes = r.integer()?;
+                let len = u32::from_be_bytes(r.take()?) as usize;
+                if len > MESSAGE || body_len != 12usize.checked_add(len)? {
+                    return None;
+                }
+                Self::Prepared(source_bytes, len)
+            }
+            2 => {
+                let first = u32::from_be_bytes(r.take()?) as usize;
+                let second = u32::from_be_bytes(r.take()?) as usize;
+                if first > MESSAGE || second > MESSAGE || body_len != 8usize.checked_add(first)?.checked_add(second)? {
+                    return None;
+                }
+                Self::Diagnostic(first, second)
+            }
+            3 if body_len == 0 => Self::Reset,
+            4 if body_len == 4 => Self::Surface(r.i32()?),
+            5 if body_len == 44 => Self::Frame {
+                number: r.integer()?,
+                slot: r.i32()?,
+                width: number(&mut r)?,
+                height: number(&mut r)?,
+                top: number(&mut r)?,
+                sizes: r.integer()?,
+            },
+            6 | 7 => {
+                let len = u32::from_be_bytes(r.take()?) as usize;
+                if len > MESSAGE || body_len != 4usize.checked_add(len)? {
+                    return None;
+                }
+                if kind == 6 { Self::State(len) } else { Self::Surfaces(len) }
+            }
+            8 => Self::Menu,
+            _ => return None,
+        };
+        r.end(value)
+    }
 }

@@ -39,6 +39,33 @@ fn span_width(widths: &[i64], border: i64) -> i64 {
     widths.iter().sum::<i64>() + (widths.len() as i64 - 1).max(0) * border
 }
 
+fn narrow(widths: &mut [i64], floors: &[i64], spanned: &mut [&TableCell], room: i64, border: i64) {
+    spanned.sort_by_key(|c| c.columns.end);
+    let mut cells = spanned.iter().peekable();
+    let mut least = vec![0; widths.len() + 1];
+    for end in 1..=widths.len() {
+        least[end] = least[end - 1] + floors[end - 1];
+        while let Some(cell) = cells.next_if(|c| c.columns.end == end) {
+            let gaps = (cell.columns.end - cell.columns.start) as i64 - 1;
+            least[end] = least[end].max(least[cell.columns.start] + cell.minimum - gaps * border);
+        }
+    }
+    let narrowest = least[widths.len()];
+    let excess = widths.iter().sum::<i64>() - narrowest;
+    if excess <= 0 {
+        return;
+    }
+    let kept = i128::from((room - narrowest).max(0));
+    let mut before = 0;
+    let mut placed = 0;
+    for (width, &low) in widths.iter_mut().zip(&least[1..]) {
+        before += *width;
+        let end = low + (i128::from(before - low) * kept).div_euclid(i128::from(excess)) as i64;
+        *width = end - placed;
+        placed = end;
+    }
+}
+
 /// `None` for a cell outside the columns, more than 2^20 columns or cells, or a number beyond 2^32.
 pub fn column_widths(
     cells: &[TableCell],
@@ -74,6 +101,7 @@ pub fn column_widths(
         }
     }
     spanned.sort_by_key(|c| (span(c), c.row, c.columns.start));
+    let floors = widths.clone();
 
     // Keeps every sum inside i64.
     let too_wide = |widths: &[i64]| widths.iter().any(|&w| !(-LIMIT * 16..=LIMIT * 16).contains(&w));
@@ -86,6 +114,9 @@ pub fn column_widths(
     }
 
     let mut extra = available - (widths.iter().sum::<i64>() + (columns as i64 + 1) * border);
+    if extra < 0 && !spanned.is_empty() {
+        narrow(&mut widths, &floors, &mut spanned, available - (columns as i64 + 1) * border, border);
+    }
     if extra <= 0 {
         return Some(widths);
     }

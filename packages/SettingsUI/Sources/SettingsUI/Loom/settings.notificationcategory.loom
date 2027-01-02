@@ -91,6 +91,7 @@ func exceptionMenu(e) = (stories ? storyItems(e) : messageItems(e)) + [["title":
 on change(name) {
     if name == "settings" {
         if settings.category != nil { barTitle = categoryTitle(settings.category) }
+        if (settings.tone ?? "none") != "none" { previousTone = settings.tone }
         lastExpiry = 0
         emit("scheduleExpiry")
     }

@@ -404,7 +404,7 @@ test "return in the comment sends to the picked chats and adds none of the found
 test "a pasted link searches for the person in it" {
     handle("searchChanged", args: ["https://t.me/ada"])
     expect(query == "https://t.me/ada")
-    expectCall("share.items", args: ["@ada", false, 0, "", "", false, true, 50], count: 1)
+    expectCall("share.items", args: ["@ada", false, 0, "folder", "0", false, true, 50], count: 1)
 }
 
 test "the smiley puts an emoji into the comment at the caret" {
@@ -890,4 +890,49 @@ test "left to right a later folder slides in from the right" {
     expect(paneTransition() == "slideRightFade/0.3/spring|slideLeftFade/0.3/spring")
     tap("tab.folders.0")
     expect(paneTransition() == "slideLeftFade/0.3/spring|slideRightFade/0.3/spring")
+}
+
+test "a click cannot forward to a row from the previous folder" {
+    set(isForward: true, multipleSelection: false, hasFolders: true, selectTopics: false, foldersData: ["ready": true, "folders": [["id": 0], ["id": 1, "title": "Work", "entities": []]]])
+    set(items: mergeRecord(items, ["scope": "folder:0"]))
+    tap("tab.folders.1")
+    expect(folderId == 1 && shownFolder == 0 && count(keyboardRows()) == 0)
+    tap("peer:300")
+    handle("rowMenu", args: ["peer:300"])
+    key("down")
+    handle("returnPressed")
+    expect(highlighted == "")
+    expectCall("ui.menu", count: 0)
+    expectCall("share.selectRecipient", count: 0)
+}
+
+test "a folder with the same chats takes clicks and keys after it loads" {
+    set(isForward: true, multipleSelection: false, hasFolders: true, selectTopics: false, foldersData: ["ready": true, "folders": [["id": 0], ["id": 1, "title": "Work", "entities": []]]])
+    set(items: mergeRecord(items, ["scope": "folder:0"]))
+    tap("tab.folders.1")
+    expectCall("share.items", args: ["", false, 1, "folder", "1", false, false, 50], count: 1)
+    set(items: mergeRecord(items, ["scope": "folder:1"]))
+    handle("change", args: ["items"])
+    expect(shownFolder == 1 && paneScope() == "")
+    key("down")
+    expect(highlighted != "")
+    tap("peer:300")
+    expectCall("share.selectRecipient", count: 1)
+}
+
+test "a quick switch back to the shown folder keeps its rows active" {
+    set(isForward: true, multipleSelection: false, hasFolders: true, selectTopics: false, foldersData: ["ready": true, "folders": [["id": 0], ["id": 1, "title": "Work", "entities": []]]])
+    set(items: mergeRecord(items, ["scope": "folder:0"]))
+    tap("tab.folders.1")
+    tap("tab.folders.0")
+    tap("peer:300")
+    expectCall("share.selectRecipient", count: 1)
+}
+
+test "an empty folder loads with no rows" {
+    set(isForward: true, multipleSelection: false, hasFolders: true, selectTopics: false, foldersData: ["ready": true, "folders": [["id": 0], ["id": 1, "title": "Work", "entities": []]]])
+    tap("tab.folders.1")
+    set(items: ["ready": true, "scope": "folder:1", "communityChildren": [:], "rows": []])
+    handle("change", args: ["items"])
+    expect(shownFolder == 1 && count(keyboardRows()) == 0)
 }

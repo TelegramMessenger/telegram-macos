@@ -15,6 +15,7 @@ import navigate
 import peers
 
 state ids = []
+state chatOpen = true
 state modalSize = nil
 on windowSize(width, height) {
     modalSize = [min(4, count(ids)) * 80, count(ids) > 4 ? 170 : 90]
@@ -41,7 +42,7 @@ on change(name) {
     if name == "recent" && recent != nil && !peers.ready {
         peers = ["ready": true, "items": map(range(0, count(recent)), i => entry(recent[i], i))]
         if total() > 0 {
-            selected = (min(1, total() - 1) + pendingSteps % total() + total()) % total()
+            selected = (min(chatOpen ? 1 : 0, total() - 1) + pendingSteps % total() + total()) % total()
             emit("announce", peerTitle(peers.items[selected]))
         }
         if released || total() == 0 { emit("confirm") }

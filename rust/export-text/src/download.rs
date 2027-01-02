@@ -17,10 +17,10 @@ const DANGER_AUTO_DOWNLOAD_EXTENSIONS: &[&str] = &[
 
 const PREVIEW_WARNING_EXTENSIONS: &[&str] = &[
     "7z", "action", "alias", "apk", "app", "appex", "appimage", "applescript", "bash", "bat", "bin", "bundle", "bz2",
-    "class", "cmd", "com", "command", "conf", "cpgz", "cpio", "csh", "deb", "desktop", "dmg", "docm", "dylib", "exe",
+    "caction", "class", "cmd", "com", "command", "conf", "cpgz", "cpio", "csh", "deb", "desktop", "dmg", "docm", "dylib", "exe",
     "fileloc", "fish", "framework", "gz", "htm", "html", "img", "inetloc", "ini", "ipa", "iso", "jar", "js", "jse",
     "kext", "ksh", "lnk", "lua", "lz", "lzma", "md", "mdimporter", "mhtml", "mjs", "mobileconfig", "mpkg", "msi",
-    "osax", "out", "php", "pkg", "pl", "plist", "plugin", "pm", "pptm", "prefpane", "ps1", "psm1", "py", "pyc", "pyw",
+    "osax", "osx", "out", "php", "pkg", "pl", "plist", "plugin", "pm", "pptm", "prefpane", "ps1", "psm1", "py", "pyc", "pyw",
     "pyz", "pyzw", "qlgenerator", "rar", "rb", "rpm", "run", "saver", "scpt", "scptd", "scr", "sh", "shtml", "so",
     "sparseimage", "svg", "tar", "tbz", "tcl", "tcsh", "terminal", "tgz", "tool", "txz", "url", "vbe", "vbs",
     "webarchive", "webloc", "workflow", "wsf", "xhtm", "xhtml", "xip", "xlsm", "xpc", "xz", "zip", "zsh", "zst",
@@ -270,7 +270,7 @@ pub fn path_extension(path: &str, windows: bool) -> &str {
         return "";
     }
     let ext = &leaf[dot + 1..];
-    if ext.is_empty() || ext.contains(' ') { "" } else { ext }
+    if ext.is_empty() || ext.contains(|c| c == ' ' || is_bidi_control(c)) { "" } else { ext }
 }
 
 pub fn is_document(name: &str, windows: bool) -> bool {
@@ -337,7 +337,7 @@ pub fn saved_file_verdict(
         .map(|(stem, suffix)| download_candidate(&stem, &suffix, windows, 0, None))
         .unwrap_or_default();
     let prefixed = format!("_{disk_name}");
-    let saved_extension = path_extension(prefixed.trim(), windows).to_lowercase();
+    let saved_extension = path_extension(prefixed.trim_end_matches(|c: char| c.is_whitespace() || c == '\u{200b}'), windows).to_lowercase();
     let save_panel_extension = match raw_name.map(|name| path_extension(name, windows)).filter(|ext| !ext.is_empty()) {
         Some(ext) => ext.to_owned(),
         None => mime_ext.unwrap_or("file").to_owned(),

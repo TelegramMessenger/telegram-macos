@@ -706,3 +706,36 @@ fn word_tab_spans_become_tab_characters() {
         assert_eq!(result.text, "Привет\tTab\t\ttwo\nabc\n".as_bytes());
     }
 }
+
+#[test]
+fn lists_numbered_with_the_digits_of_another_script_keep_those_digits() {
+    for (name, first, tenth) in [
+        ("arabic-indic", "١", "١٠"),
+        ("persian", "۱", "۱۰"),
+        ("devanagari", "१", "१०"),
+        ("bengali", "১", "১০"),
+        ("gurmukhi", "੧", "੧੦"),
+        ("gujarati", "૧", "૧૦"),
+        ("oriya", "୧", "୧୦"),
+        ("tamil", "௧", "௧௦"),
+        ("telugu", "౧", "౧౦"),
+        ("kannada", "೧", "೧೦"),
+        ("malayalam", "൧", "൧൦"),
+        ("thai", "๑", "๑๐"),
+        ("lao", "໑", "໑໐"),
+        ("tibetan", "༡", "༡༠"),
+        ("myanmar", "၁", "၁၀"),
+        ("khmer", "១", "១០"),
+        ("mongolian", "᠑", "᠑᠐"),
+    ] {
+        let data = format!(
+            "<ol style=\"list-style-type:{name}\"><li>A<li>B<li>C<li>D<li>E<li>F<li>G<li>H<li>I<li>J</ol>"
+        );
+        for sanitized in [false, true] {
+            let result = html::read(data.as_bytes(), sanitized, |_| false).unwrap();
+            let text = String::from_utf8(result.text).unwrap();
+            assert!(text.starts_with(&format!("{first}. A\n")), "{name}: {text}");
+            assert!(text.ends_with(&format!("{tenth}. J\n")), "{name}: {text}");
+        }
+    }
+}

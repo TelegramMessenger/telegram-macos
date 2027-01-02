@@ -92,7 +92,7 @@ state foldersData = ["ready": false, "folders": []] from share.folders()
 state defaultsData = ["ready": false, "selected": []] from share.defaults()
 state paneMotion = "forward"
 state shownFolder = 0
-state items = ["ready": false, "rows": [], "communityChildren": [:], "scope": ""] from share.items(usernames.searched(query), searchFocused, folderId, count(destinations) > 0 ? last(destinations).kind : "", count(destinations) > 0 ? last(destinations).peerId : "", count(destinations) > 0 ? last(destinations).monoforum : false, multipleSelection, chatLimit)
+state items = ["ready": false, "rows": [], "communityChildren": [:], "scope": ""] from share.items(usernames.searched(query), searchFocused, folderId, count(destinations) > 0 ? last(destinations).kind : "folder", count(destinations) > 0 ? last(destinations).peerId : str(folderId), count(destinations) > 0 ? last(destinations).monoforum : false, multipleSelection, chatLimit)
 
 func purchaseAmount(amount, currency) {
     let value = format.currency(amount, currency, true)
@@ -150,7 +150,8 @@ func tokenItems() = map(tokens, t => ["id": t.id, "title": t.title])
 func headerHeight() = 50 + (showFolders() ? 30 : 0)
 func destinationScope() = inDestination() ? last(destinations).kind + ":" + last(destinations).peerId : ""
 func answersQuery() = inDestination() || filtersByTitle() || items.query == nil || items.query == usernames.searched(query)
-func findRow(id) = paneScope() == destinationScope() && answersQuery() ? first(listRows(), r => r.id == id) : nil
+func staleFolder() = startsWith(items.scope ?? "", "folder:") && items.scope != "folder:" + str(folderId)
+func findRow(id) = !staleFolder() && paneScope() == destinationScope() && answersQuery() ? first(listRows(), r => r.id == id) : nil
 func opening(row) = inDestination() && paneScope() != destinationScope() && row.peerId == last(destinations).peerId
 func keyboardRows() = (!showFolders() || shownFolder == folderId) && paneScope() == destinationScope() && (inDestination() || (items.query ?? "") == usernames.searched(query)) ? listRows() : []
 func firstActionableRow() = first(keyboardRows(), r => r.kind != "separator")
@@ -162,7 +163,7 @@ func pastSeparator(rows, index, delta, current) {
 }
 func highlightedRow() = highlighted == "" ? nil : first(keyboardRows(), r => r.id == highlighted)
 func countsForLimit(list) = count(filter(list, t => t.countsTowardLimit))
-func paneScope() = items.scope ?? ""
+func paneScope() = startsWith(items.scope ?? "", "folder:") ? "" : items.scope ?? ""
 func paneKey() = paneScope() + ":" + str(shownFolder)
 func paneTransition() = (paneMotion == "back") != env.rtl ? "slideLeftFade/0.3/spring|slideRightFade/0.3/spring" : "slideRightFade/0.3/spring|slideLeftFade/0.3/spring"
 

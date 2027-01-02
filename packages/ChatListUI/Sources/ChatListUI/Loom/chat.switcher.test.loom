@@ -37,3 +37,15 @@ test "large negative steps wrap, invalid picks do not confirm, and post-finish i
     handle("select", args: [1])
     expect(selected == 0)
 }
+
+test "one press takes the chat before the open one, and the last chat when none is open" {
+    set(peers: ["ready": false, "items": []])
+    set(recent: [["id": "1", "title": "Anna"], ["id": "2", "title": "Bob"]])
+    handle("change", args: ["recent"])
+    expect(state("selected") == 1)
+    set(peers: ["ready": false, "items": []], chatOpen: false)
+    handle("change", args: ["recent"])
+    expect(state("selected") == 0)
+    handle("confirm")
+    expectCall("navigate.chat", args: ["1"], count: 1)
+}

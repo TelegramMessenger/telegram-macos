@@ -1,5 +1,5 @@
-use loom_bridge::{LoomBridgeAnswer, find, keep};
-use telegram_installed_fonts::{Catalog, Face};
+use loom_bridge::{LoomBridgeAnswer, bytes, find, keep};
+use telegram_installed_fonts::{InstalledFonts, Preferences};
 
 fn word(input: &mut &[u8]) -> Option<usize> {
     let (value, rest) = input.split_first_chunk::<4>()?;
@@ -7,100 +7,78 @@ fn word(input: &mut &[u8]) -> Option<usize> {
     Some(u32::from_le_bytes(*value) as usize)
 }
 
+pub fn string<'a>(input: &mut &'a [u8]) -> Option<&'a str> {
+    let length = word(input)?;
+    let (part, rest) = input.split_at_checked(length)?;
+    *input = rest;
+    std::str::from_utf8(part).ok()
+}
+
 fn strings<'a>(input: &mut &'a [u8]) -> Option<Vec<&'a str>> {
     let count = word(input)?;
     if count > input.len() / 4 {
         return None;
     }
-    (0..count)
-        .map(|_| {
-            let len = word(input)?;
-            let (part, rest) = input.split_at_checked(len)?;
-            *input = rest;
-            std::str::from_utf8(part).ok()
-        })
-        .collect()
+    (0..count).map(|_| string(input)).collect()
 }
 
-fn open(id: u64, mut input: &[u8]) -> LoomBridgeAnswer {
+fn open(_: u64, mut input: &[u8]) -> LoomBridgeAnswer {
     keep(
-        |catalog: &Catalog<'static>| catalog.emoji_indices().len(),
+        |_: &InstalledFonts| 0,
         || {
-            if id != 0 {
-                return None;
-            }
-            let count = word(&mut input)?;
-            if count > input.len() / 12 {
-                return None;
-            }
-            let records = (0..count)
-                .map(|_| {
-                    Some((
-                        strings(&mut input)?,
-                        match word(&mut input)? {
-                            0 => false,
-                            1 => true,
-                            _ => return None,
-                        },
-                        strings(&mut input)?,
-                    ))
-                })
-                .collect::<Option<Vec<_>>>()?;
-            let order = strings(&mut input)?;
-            if !input.is_empty() {
-                return None;
-            }
-            let faces: Vec<_> = records
-                .iter()
-                .map(|(families, styled, post_script)| Face {
-                    families,
-                    styles: if *styled { &["Bold"] } else { &[] },
-                    post_script,
-                    true_type: false,
-                    has_outlines: false,
-                })
-                .collect();
-            Some(
-                Catalog::with_emoji_order(&faces, Some(&order))
-                    .ok()?
-                    .into_owned(),
-            )
+            let mut list = || {
+                Some(
+                    strings(&mut input)?
+                        .into_iter()
+                        .map(str::to_owned)
+                        .collect(),
+                )
+            };
+            let preferences = Preferences {
+                directories: list()?,
+                emoji: list()?,
+                text: list()?,
+                fallbacks: list()?,
+                printed: list()?,
+                monospaced: list()?,
+            };
+            input.is_empty().then(|| InstalledFonts::new(preferences))
         },
     )
 }
 
-fn named(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let Ok(name) = std::str::from_utf8(input) else {
-        return false;
-    };
-    let Some(catalog) = find::<Catalog<'static>>(id) else {
-        return false;
-    };
-    let Ok(output) = <&mut [u8; 8]>::try_from(output) else {
-        return false;
-    };
-    *output = catalog
-        .named(name)
-        .map_or(u64::MAX, |index| index as u64)
-        .to_le_bytes();
-    true
+fn text(fonts: u64, mut input: &[u8]) -> LoomBridgeAnswer {
+    bytes(|| {
+        let fonts = find::<InstalledFonts>(fonts)?;
+        let name = strings(&mut input)?;
+        let text = fonts.text(name.first().copied(), std::str::from_utf8(input).ok()?)?;
+        let mut answer = text.width.to_le_bytes().to_vec();
+        for (name, glyphs) in text.runs {
+            answer.extend((name.len() as u32).to_le_bytes());
+            answer.extend(name.bytes());
+            answer.extend((glyphs.len() as u32).to_le_bytes());
+            answer.extend(glyphs.into_iter().flat_map(u16::to_le_bytes));
+        }
+        Some(answer)
+    })
 }
 
-fn emoji(id: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let Some(catalog) = find::<Catalog<'static>>(id) else {
-        return false;
-    };
-    let (out, []) = output.as_chunks_mut::<8>() else {
-        return false;
-    };
-    if !input.is_empty() || out.len() != catalog.emoji_indices().len() {
-        return false;
-    }
-    for (out, &index) in out.iter_mut().zip(catalog.emoji_indices()) {
-        *out = (index as u64).to_le_bytes();
-    }
-    true
+fn glyph_names(fonts: u64, mut input: &[u8]) -> LoomBridgeAnswer {
+    bytes(|| {
+        let fonts = find::<InstalledFonts>(fonts)?;
+        let names = fonts.glyph_names(strings(&mut input)?.first().copied())?;
+        let mut answer = Vec::with_capacity(names.len() * 8);
+        for index in 0..names.len() {
+            let name = names.get(index)?;
+            answer.extend((name.len() as u32).to_le_bytes());
+            answer.extend(name.bytes());
+        }
+        Some(answer)
+    })
 }
 
-loom_bridge::border! { answer telegram_installed_fonts_open = open; }
-loom_bridge::border! { fill telegram_installed_fonts_named = named; fill telegram_installed_fonts_emoji = emoji; }
+loom_bridge::border! {
+    answer telegram_installed_fonts_open = open;
+    answer telegram_installed_fonts_text = text;
+    answer telegram_installed_fonts_glyph_names = glyph_names;
+}

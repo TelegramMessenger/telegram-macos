@@ -70,6 +70,7 @@ telegram-pixel-buffer = { path = "../pixel-buffer" }
 telegram-particles = { path = "../particles" }
 telegram-drawn-effects = { path = "../drawn-effects" }
 open-type = { path = "../open-type" }
+path-raster = { path = "../path-raster" }
 
 telegram-rich-text-copy = { path = "../rich-text-copy" }
 telegram-tiff-pictures = { path = "../tiff-pictures" }
@@ -114,6 +115,7 @@ telegram-text-reveal = { path = "../text-reveal" }
 telegram-reveal-plan = { path = "../reveal-plan" }
 telegram-chart-columns = { path = "../chart-columns" }
 telegram-gift-background = { path = "../gift-background" }
+telegram-characters = { path = "../characters" }
 telegram-formulas = { path = "../formulas" }
 telegram-formula-raster = { path = "../formula-raster" }
 telegram-design-review = { path = "../design-review" }

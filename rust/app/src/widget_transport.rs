@@ -1,21 +1,545 @@
-use telegram_widget_render_wire::valid_payload_length;
+use telegram_widget_render_wire::{
+    ClientFrame, ClientFrames, Geometry, Header, Input, Kind, Request, ServiceFrame, acceptable_dimensions,
+    acceptable_surface, ascii_menu_title_wire, encode_decode_header, encode_page_header, menu_reply,
+    open_reply_header, pixel_size, snapshot_rows, valid_page_reply_header, valid_payload_length,
+};
 
-fn validates_header(packed: u64, input: &[u8], output: &mut [u8]) -> bool {
-    let count = packed >> 40;
-    let flag = (packed >> 32) & 255;
-    let size = (packed & u32::MAX as u64) as usize;
-    input.is_empty() && output.is_empty() && flag <= 1 && valid_payload_length(size) && count == 5 + size as u64
+#[repr(u8)]
+enum RuleOp {
+    PayloadHeader = 1,
+    MenuAsciiTitles = 2,
+    AcceptableSurface = 3,
+    AcceptableDimensions = 4,
+    PixelSize = 5,
+    FrameGeometry = 6,
+    SnapshotRows = 7,
+    ClientFramesReset = 8,
+    ClientFramesRegister = 9,
+    ClientFramesAccept = 10,
+    EncodeInput = 11,
+    DecodeInput = 12,
+    EncodeDecodePayload = 13,
+    EncodeReplyPage = 14,
+    ValidateReplyPage = 15,
+    DecodeServiceChannel = 16,
+    DecodeClientChannel = 17,
+    DecodeOpenReply = 18,
+    DecodeMenuReply = 19,
 }
 
-loom_bridge::border! { fill telegram_widget_payload_header = validates_header; }
+impl RuleOp {
+    fn parse(id: u64) -> Option<Self> {
+        match id {
+            1 => Some(Self::PayloadHeader),
+            2 => Some(Self::MenuAsciiTitles),
+            3 => Some(Self::AcceptableSurface),
+            4 => Some(Self::AcceptableDimensions),
+            5 => Some(Self::PixelSize),
+            6 => Some(Self::FrameGeometry),
+            7 => Some(Self::SnapshotRows),
+            8 => Some(Self::ClientFramesReset),
+            9 => Some(Self::ClientFramesRegister),
+            10 => Some(Self::ClientFramesAccept),
+            11 => Some(Self::EncodeInput),
+            12 => Some(Self::DecodeInput),
+            13 => Some(Self::EncodeDecodePayload),
+            14 => Some(Self::EncodeReplyPage),
+            15 => Some(Self::ValidateReplyPage),
+            16 => Some(Self::DecodeServiceChannel),
+            17 => Some(Self::DecodeClientChannel),
+            18 => Some(Self::DecodeOpenReply),
+            19 => Some(Self::DecodeMenuReply),
+            _ => None,
+        }
+    }
+}
+
+struct BufReader<'a> {
+    data: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> BufReader<'a> {
+    fn new(data: &'a [u8]) -> Self {
+        Self { data, pos: 0 }
+    }
+
+    fn take<const N: usize>(&mut self) -> Option<[u8; N]> {
+        let slice = self.data.get(self.pos..self.pos + N)?;
+        self.pos += N;
+        slice.try_into().ok()
+    }
+
+    fn u8(&mut self) -> Option<u8> {
+        Some(self.take::<1>()?[0])
+    }
+
+    fn u16(&mut self) -> Option<u16> {
+        Some(u16::from_le_bytes(self.take()?))
+    }
+
+    fn u32(&mut self) -> Option<u32> {
+        Some(u32::from_le_bytes(self.take()?))
+    }
+
+    fn i64(&mut self) -> Option<i64> {
+        Some(i64::from_le_bytes(self.take()?))
+    }
+
+    fn u64(&mut self) -> Option<u64> {
+        Some(u64::from_le_bytes(self.take()?))
+    }
+
+    fn f64(&mut self) -> Option<f64> {
+        Some(f64::from_le_bytes(self.take()?))
+    }
+
+    fn rest(&self) -> &'a [u8] {
+        &self.data[self.pos..]
+    }
+
+    fn done(&self) -> bool {
+        self.pos == self.data.len()
+    }
+}
+
+struct BufWriter<'a> {
+    data: &'a mut [u8],
+    pos: usize,
+}
+
+impl<'a> BufWriter<'a> {
+    fn new(data: &'a mut [u8]) -> Self {
+        Self { data, pos: 0 }
+    }
+
+    fn bytes(&mut self, src: &[u8]) -> Option<()> {
+        let dst = self.data.get_mut(self.pos..self.pos + src.len())?;
+        dst.copy_from_slice(src);
+        self.pos += src.len();
+        Some(())
+    }
+
+    fn u8(&mut self, v: u8) -> Option<()> {
+        self.bytes(&[v])
+    }
+
+    fn i32(&mut self, v: i32) -> Option<()> {
+        self.bytes(&v.to_le_bytes())
+    }
+
+    fn u32(&mut self, v: u32) -> Option<()> {
+        self.bytes(&v.to_le_bytes())
+    }
+
+    fn i64(&mut self, v: i64) -> Option<()> {
+        self.bytes(&v.to_le_bytes())
+    }
+
+    fn u64(&mut self, v: u64) -> Option<()> {
+        self.bytes(&v.to_le_bytes())
+    }
+
+    fn f64(&mut self, v: f64) -> Option<()> {
+        self.bytes(&v.to_le_bytes())
+    }
+
+    fn done(&self) -> bool {
+        self.pos == self.data.len()
+    }
+}
+
+fn kind_from_tag(tag: u8) -> Option<Kind> {
+    match tag {
+        1 => Some(Kind::Down),
+        2 => Some(Kind::Drag),
+        3 => Some(Kind::Up),
+        4 => Some(Kind::Move),
+        5 => Some(Kind::Exit),
+        6 => Some(Kind::Scroll),
+        _ => None,
+    }
+}
+
+fn read_client_frames(r: &mut BufReader<'_>) -> Option<ClientFrames> {
+    let slots = [
+        (r.i64()?, r.i64()?),
+        (r.i64()?, r.i64()?),
+        (r.i64()?, r.i64()?),
+        (r.i64()?, r.i64()?),
+    ];
+    let last = r.i64()?;
+    Some(ClientFrames::from_raw(slots, last, -1))
+}
+
+fn write_client_frames(w: &mut BufWriter<'_>, frames: &ClientFrames) -> Option<()> {
+    let (slots, last, _) = frames.to_raw();
+    for (sw, sh) in slots {
+        w.i64(sw)?;
+        w.i64(sh)?;
+    }
+    w.i64(last)
+}
+
+fn write_geometry(w: &mut BufWriter<'_>, g: Geometry) -> Option<()> {
+    w.f64(g.scale)?;
+    w.f64(g.top)?;
+    w.f64(g.height)?;
+    w.f64(g.shown[0])?;
+    w.f64(g.shown[1])?;
+    w.f64(g.surface[0])?;
+    w.f64(g.surface[1])
+}
+
+fn dispatch_rule(id: u64, input: &[u8], output: &mut [u8]) -> Option<bool> {
+    let op = RuleOp::parse(id)?;
+    let mut r = BufReader::new(input);
+    let mut w = BufWriter::new(output);
+    match op {
+        RuleOp::PayloadHeader => {
+            let body_count = r.u64()?;
+            let flag = r.u8()?;
+            let size = u32::from_be_bytes(r.take()?) as usize;
+            if !r.done() || !w.done() {
+                return None;
+            }
+            Some(flag <= 1 && valid_payload_length(size) && body_count == 5 + size as u64)
+        }
+        RuleOp::MenuAsciiTitles => {
+            let count = u64::from(r.u16()?);
+            Some(ascii_menu_title_wire(count, r.rest(), w.data))
+        }
+        RuleOp::AcceptableSurface => {
+            let (width, height, stride, alloc) = (r.i64()?, r.i64()?, r.i64()?, r.i64()?);
+            if !r.done() || !w.done() {
+                return None;
+            }
+            let (Ok(width), Ok(height), Ok(stride), Ok(alloc)) =
+                (usize::try_from(width), usize::try_from(height), usize::try_from(stride), usize::try_from(alloc))
+            else {
+                return Some(false);
+            };
+            Some(acceptable_surface(width, height, stride, alloc))
+        }
+        RuleOp::AcceptableDimensions => {
+            let (width, height) = (r.i64()?, r.i64()?);
+            if !r.done() || !w.done() {
+                return None;
+            }
+            let (Ok(width), Ok(height)) = (usize::try_from(width), usize::try_from(height)) else {
+                return Some(false);
+            };
+            Some(acceptable_dimensions(width, height))
+        }
+        RuleOp::PixelSize => {
+            let (width, height, scale) = (r.f64()?, r.f64()?, r.f64()?);
+            if !r.done() || w.data.len() != 16 {
+                return None;
+            }
+            let (pw, ph) = pixel_size(width, height, scale)?;
+            w.i64(pw as i64)?;
+            w.i64(ph as i64)?;
+            Some(w.done())
+        }
+        RuleOp::FrameGeometry => {
+            let (width, height, top, pw, ph) = (r.f64()?, r.f64()?, r.f64()?, r.i64()?, r.i64()?);
+            if !r.done() || w.data.len() != 56 {
+                return None;
+            }
+            let g = Geometry::compute(width, height, top, pw, ph)?;
+            write_geometry(&mut w, g)?;
+            Some(w.done())
+        }
+        RuleOp::SnapshotRows => {
+            let (aw, ah, bpr) = (r.i64()?, r.i64()?, r.i64()?);
+            let (sw, sh, top, height, scale) = (r.f64()?, r.f64()?, r.f64()?, r.f64()?, r.f64()?);
+            if !r.done() || w.data.len() != 8 {
+                return None;
+            }
+            let rows = snapshot_rows(aw, ah, bpr, sw, sh, top, height, scale)?;
+            w.i64(rows)?;
+            Some(w.done())
+        }
+        RuleOp::ClientFramesReset => {
+            let mut frames = read_client_frames(&mut r)?;
+            if !r.done() || w.data.len() != 72 {
+                return None;
+            }
+            frames.reset();
+            write_client_frames(&mut w, &frames)?;
+            Some(w.done())
+        }
+        RuleOp::ClientFramesRegister => {
+            let mut frames = read_client_frames(&mut r)?;
+            let (slot, pw, ph, stride, alloc) = (r.i64()?, r.i64()?, r.i64()?, r.i64()?, r.i64()?);
+            if !r.done() || w.data.len() != 72 {
+                return None;
+            }
+            let (Ok(slot), Ok(pw), Ok(ph), Ok(stride), Ok(alloc)) = (
+                usize::try_from(slot),
+                usize::try_from(pw),
+                usize::try_from(ph),
+                usize::try_from(stride),
+                usize::try_from(alloc),
+            ) else {
+                return Some(false);
+            };
+            if !frames.register(slot, pw, ph, stride, alloc) {
+                return Some(false);
+            }
+            write_client_frames(&mut w, &frames)?;
+            Some(w.done())
+        }
+        RuleOp::ClientFramesAccept => {
+            let mut frames = read_client_frames(&mut r)?;
+            let (number, slot, width, height, top, sizes) =
+                (r.i64()?, r.i64()?, r.f64()?, r.f64()?, r.f64()?, r.i64()?);
+            if !r.done() || w.data.len() != 128 {
+                return None;
+            }
+            let Ok(slot) = usize::try_from(slot) else {
+                return Some(false);
+            };
+            let g = frames.accept(number, slot, width, height, top, sizes)?;
+            write_client_frames(&mut w, &frames)?;
+            write_geometry(&mut w, g)?;
+            Some(w.done())
+        }
+        RuleOp::EncodeInput => {
+            let kind = kind_from_tag(r.u8()?)?;
+            let precise_raw = r.u8()?;
+            if precise_raw > 1 {
+                return Some(false);
+            }
+            let (x, y) = (r.f64()?, r.f64()?);
+            let clicks_raw = r.i64()?;
+            let modifiers = r.u64()?;
+            let (dx, dy) = (r.f64()?, r.f64()?);
+            let (phase, momentum) = (r.u64()?, r.u64()?);
+            if !r.done() || w.data.len() != 62 {
+                return None;
+            }
+            let Ok(clicks) = i32::try_from(clicks_raw) else {
+                return Some(false);
+            };
+            let Ok((_, body)) = Request::Input(Input {
+                kind,
+                precise: precise_raw != 0,
+                x,
+                y,
+                clicks,
+                modifiers,
+                dx,
+                dy,
+                phase,
+                momentum,
+            })
+            .encode() else {
+                return Some(false);
+            };
+            w.bytes(&body)?;
+            Some(w.done())
+        }
+        RuleOp::DecodeInput => {
+            if w.data.len() != 66 {
+                return None;
+            }
+            let Ok(Request::Input(i)) = Request::decode(4, input) else {
+                return Some(false);
+            };
+            w.u8(i.kind as u8)?;
+            w.u8(u8::from(i.precise))?;
+            w.f64(i.x)?;
+            w.f64(i.y)?;
+            w.i64(i64::from(i.clicks))?;
+            w.u64(i.modifiers)?;
+            w.f64(i.dx)?;
+            w.f64(i.dy)?;
+            w.u64(i.phase)?;
+            w.u64(i.momentum)?;
+            Some(w.done())
+        }
+        RuleOp::EncodeDecodePayload => {
+            let flag = r.u8()?;
+            let len = r.u64()?;
+            if !r.done() || flag > 1 || w.data.len() != 5 {
+                return None;
+            }
+            let Ok(len) = usize::try_from(len) else {
+                return Some(false);
+            };
+            let Ok(header) = encode_decode_header(flag != 0, len) else {
+                return Some(false);
+            };
+            w.bytes(&header)?;
+            Some(w.done())
+        }
+        RuleOp::EncodeReplyPage => {
+            let len = r.u64()?;
+            if !r.done() || w.data.len() != 4 {
+                return None;
+            }
+            let Ok(len) = usize::try_from(len) else {
+                return Some(false);
+            };
+            let Ok(header) = encode_page_header(len) else {
+                return Some(false);
+            };
+            w.bytes(&header)?;
+            Some(w.done())
+        }
+        RuleOp::ValidateReplyPage => {
+            let body_len = r.u64()?;
+            let head: [u8; 4] = r.take()?;
+            if !r.done() || !w.done() {
+                return None;
+            }
+            let Ok(body_len) = usize::try_from(body_len) else {
+                return Some(false);
+            };
+            Some(valid_page_reply_header(body_len, head))
+        }
+        RuleOp::DecodeServiceChannel => {
+            let kind = r.u16()?;
+            let reply_raw = r.u8()?;
+            if reply_raw > 1 {
+                return Some(false);
+            }
+            let files = usize::try_from(r.u32()?).ok()?;
+            let surfaces = usize::try_from(r.u32()?).ok()?;
+            let Ok(body_len) = usize::try_from(r.u64()?) else {
+                return Some(false);
+            };
+            let header = Header { kind, reply: reply_raw != 0, files, surfaces, frame_surface: false };
+            let Ok(msg) = ServiceFrame::decode(header, body_len, r.rest()) else {
+                return Some(false);
+            };
+            match msg {
+                ServiceFrame::Open { theme_len, width, scale, settings_len } => {
+                    w.u32(u32::try_from(theme_len).ok()?)?;
+                    w.u32(u32::try_from(settings_len).ok()?)?;
+                    w.f64(width)?;
+                    w.f64(scale)?;
+                }
+                ServiceFrame::Prewarm(a, b) | ServiceFrame::Viewport(a, b) => {
+                    w.f64(a)?;
+                    w.f64(b)?;
+                }
+                ServiceFrame::Send(n) | ServiceFrame::Theme(n) | ServiceFrame::Update(n) | ServiceFrame::Input(n) => {
+                    w.u32(u32::try_from(n).ok()?)?;
+                }
+                ServiceFrame::Visible(v) => {
+                    w.u8(u8::from(v))?;
+                }
+                ServiceFrame::Size(width, height, scale) => {
+                    w.f64(width)?;
+                    w.f64(height)?;
+                    w.f64(scale)?;
+                }
+                ServiceFrame::Shown(frame) => {
+                    w.i64(frame)?;
+                }
+                ServiceFrame::Load | ServiceFrame::Ask | ServiceFrame::Destroy => {}
+            }
+            Some(w.done())
+        }
+        RuleOp::DecodeClientChannel => {
+            let kind = r.u16()?;
+            let reply_raw = r.u8()?;
+            let files = usize::try_from(r.u32()?).ok()?;
+            let surfaces = usize::try_from(r.u32()?).ok()?;
+            let frame_raw = r.u8()?;
+            if reply_raw > 1 || frame_raw > 1 {
+                return Some(false);
+            }
+            let Ok(body_len) = usize::try_from(r.u64()?) else {
+                return Some(false);
+            };
+            let header = Header {
+                kind,
+                reply: reply_raw != 0,
+                files,
+                surfaces,
+                frame_surface: frame_raw != 0,
+            };
+            let Ok(msg) = ClientFrame::decode(header, body_len, r.rest()) else {
+                return Some(false);
+            };
+            match msg {
+                ClientFrame::Prepared(source_bytes, len) => {
+                    w.i64(source_bytes)?;
+                    w.u32(u32::try_from(len).ok()?)?;
+                }
+                ClientFrame::Diagnostic(a, b) => {
+                    w.u32(u32::try_from(a).ok()?)?;
+                    w.u32(u32::try_from(b).ok()?)?;
+                }
+                ClientFrame::Surface(slot) => {
+                    w.i32(slot)?;
+                }
+                ClientFrame::Frame { number, slot, width, height, top, sizes } => {
+                    w.i64(number)?;
+                    w.i32(slot)?;
+                    w.f64(width)?;
+                    w.f64(height)?;
+                    w.f64(top)?;
+                    w.i64(sizes)?;
+                }
+                ClientFrame::State(n) | ClientFrame::Surfaces(n) => {
+                    w.u32(u32::try_from(n).ok()?)?;
+                }
+                ClientFrame::Reset | ClientFrame::Menu => {}
+            }
+            Some(w.done())
+        }
+        RuleOp::DecodeOpenReply => {
+            let Ok(body_len) = usize::try_from(r.u64()?) else {
+                return Some(false);
+            };
+            if w.data.len() != 5 {
+                return None;
+            }
+            let Ok(error) = open_reply_header(body_len, r.rest()) else {
+                return Some(false);
+            };
+            match error {
+                Some(len) => {
+                    w.u8(1)?;
+                    w.u32(u32::try_from(len).ok()?)?;
+                }
+                None => {
+                    w.u8(0)?;
+                    w.u32(0)?;
+                }
+            }
+            Some(w.done())
+        }
+        RuleOp::DecodeMenuReply => {
+            if w.data.len() != 4 {
+                return None;
+            }
+            let Ok(choice) = menu_reply(input) else {
+                return Some(false);
+            };
+            w.i32(choice)?;
+            Some(w.done())
+        }
+    }
+}
+
+fn widget_render_rule(id: u64, input: &[u8], output: &mut [u8]) -> bool {
+    dispatch_rule(id, input, output).unwrap_or(false)
+}
+
+loom_bridge::border! { fill telegram_widget_render_rule = widget_render_rule; }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use telegram_widget_render_wire::{PAYLOAD, Request};
+    use telegram_widget_render_wire::{Client, PAYLOAD, Request, Service, encode_open_reply};
 
     #[test]
-    fn header_agrees_with_full_wire_contract() {
+    fn payload_header_rule_agrees_with_full_wire_contract() {
         for size in [0, 1, 63, 65531, PAYLOAD, PAYLOAD + 1] {
             for flag in [0, 1, 2, 255] {
                 let mut wire = vec![flag];
@@ -24,15 +548,88 @@ mod tests {
                 for body_len in [5, wire.len().saturating_sub(1), wire.len(), wire.len() + 1] {
                     let mut full = wire.clone();
                     full.resize(body_len, 42);
-                    let packed = ((body_len as u64) << 40) | ((flag as u64) << 32) | size as u64;
-                    assert_eq!(validates_header(packed, &[], &mut []), Request::decode(1, &full).is_ok());
+                    let mut inp = Vec::with_capacity(13);
+                    inp.extend_from_slice(&(body_len as u64).to_le_bytes());
+                    inp.push(flag);
+                    inp.extend_from_slice(&(size as u32).to_be_bytes());
+                    assert_eq!(widget_render_rule(RuleOp::PayloadHeader as u64, &inp, &mut []), Request::decode(1, &full).is_ok());
                 }
             }
         }
-        let valid = (6u64 << 40) | 1;
-        assert!(validates_header(valid, &[], &mut []));
-        assert!(!validates_header(u64::MAX, &[], &mut []));
-        assert!(!validates_header(valid, &[0], &mut []));
-        assert!(!validates_header(valid, &[], &mut [0]));
+        let mut valid = Vec::with_capacity(13);
+        valid.extend_from_slice(&6u64.to_le_bytes());
+        valid.push(0);
+        valid.extend_from_slice(&1u32.to_be_bytes());
+        assert!(widget_render_rule(RuleOp::PayloadHeader as u64, &valid, &mut []));
+        assert!(!widget_render_rule(0, &valid, &mut []));
+        assert!(!widget_render_rule(255, &valid, &mut []));
+        assert!(!widget_render_rule(RuleOp::PayloadHeader as u64, &[], &mut []));
+        assert!(!widget_render_rule(RuleOp::PayloadHeader as u64, &valid, &mut [0]));
+    }
+
+    #[test]
+    fn menu_ascii_titles_rule_round_trip() {
+        let mut inp = Vec::new();
+        inp.extend_from_slice(&1u16.to_le_bytes());
+        inp.extend_from_slice(&4u16.to_le_bytes());
+        inp.extend_from_slice(b"A\x07\nB");
+        let mut out = vec![0u8; 258];
+        assert!(widget_render_rule(RuleOp::MenuAsciiTitles as u64, &inp, &mut out));
+        let len = u16::from_le_bytes([out[0], out[1]]) as usize;
+        assert_eq!(&out[2..2 + len], b"AB");
+    }
+
+    #[test]
+    fn header_only_channel_and_reply_rules_round_trip() {
+        let mut px_in = Vec::new();
+        px_in.extend_from_slice(&300.5f64.to_le_bytes());
+        px_in.extend_from_slice(&200.5f64.to_le_bytes());
+        px_in.extend_from_slice(&2.0f64.to_le_bytes());
+        let mut px_out = [0u8; 16];
+        assert!(widget_render_rule(RuleOp::PixelSize as u64, &px_in, &mut px_out));
+        assert_eq!(i64::from_le_bytes(px_out[0..8].try_into().unwrap()), 601);
+        assert_eq!(i64::from_le_bytes(px_out[8..16].try_into().unwrap()), 401);
+
+        let encoded = encode_open_reply(Some("fail")).unwrap();
+        let mut open_in = Vec::new();
+        open_in.extend_from_slice(&(encoded.len() as u64).to_le_bytes());
+        open_in.extend_from_slice(&encoded[..5]);
+        let mut open_out = [0u8; 5];
+        assert!(widget_render_rule(RuleOp::DecodeOpenReply as u64, &open_in, &mut open_out));
+        assert_eq!(open_out[0], 1);
+        assert_eq!(u32::from_le_bytes(open_out[1..5].try_into().unwrap()), 4);
+        assert!(!widget_render_rule(RuleOp::DecodeOpenReply as u64, &open_in, &mut [0u8; 4]));
+
+        let (sh, sb) = Service::Open { theme: "dark", width: 320.0, scale: 2.0, settings: &[1, 2, 3] }.encode().unwrap();
+        let mut srv_in = Vec::new();
+        srv_in.extend_from_slice(&sh.kind.to_le_bytes());
+        srv_in.push(u8::from(sh.reply));
+        srv_in.extend_from_slice(&(sh.files as u32).to_le_bytes());
+        srv_in.extend_from_slice(&(sh.surfaces as u32).to_le_bytes());
+        srv_in.extend_from_slice(&(sb.len() as u64).to_le_bytes());
+        srv_in.extend_from_slice(&sb[0..4]);
+        srv_in.extend_from_slice(&sb[8..28]);
+        let mut srv_out = [0u8; 24];
+        assert!(widget_render_rule(RuleOp::DecodeServiceChannel as u64, &srv_in, &mut srv_out));
+        assert_eq!(u32::from_le_bytes(srv_out[0..4].try_into().unwrap()), 4);
+        assert_eq!(u32::from_le_bytes(srv_out[4..8].try_into().unwrap()), 3);
+        assert_eq!(f64::from_le_bytes(srv_out[8..16].try_into().unwrap()), 320.0);
+        assert_eq!(f64::from_le_bytes(srv_out[16..24].try_into().unwrap()), 2.0);
+        assert!(!widget_render_rule(RuleOp::DecodeServiceChannel as u64, &srv_in, &mut [0u8; 20]));
+
+        let payload = vec![7u8; 1024];
+        let (ch, cb) = Client::Prepared(999, &payload).encode().unwrap();
+        let mut cli_in = Vec::new();
+        cli_in.extend_from_slice(&ch.kind.to_le_bytes());
+        cli_in.push(u8::from(ch.reply));
+        cli_in.extend_from_slice(&(ch.files as u32).to_le_bytes());
+        cli_in.extend_from_slice(&(ch.surfaces as u32).to_le_bytes());
+        cli_in.push(u8::from(ch.frame_surface));
+        cli_in.extend_from_slice(&(cb.len() as u64).to_le_bytes());
+        cli_in.extend_from_slice(&cb[0..12]);
+        let mut cli_out = [0u8; 12];
+        assert!(widget_render_rule(RuleOp::DecodeClientChannel as u64, &cli_in, &mut cli_out));
+        assert_eq!(i64::from_le_bytes(cli_out[0..8].try_into().unwrap()), 999);
+        assert_eq!(u32::from_le_bytes(cli_out[8..12].try_into().unwrap()), 1024);
     }
 }

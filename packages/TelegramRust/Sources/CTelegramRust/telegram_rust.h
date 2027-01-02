@@ -267,21 +267,8 @@ TELEGRAM_RUST_FILL(telegram_lockdown_grains_draw);
 
 
 TELEGRAM_RUST_ANSWER(telegram_installed_fonts_open);
-TELEGRAM_RUST_FILL(telegram_installed_fonts_named);
-TELEGRAM_RUST_FILL(telegram_installed_fonts_emoji);
-TELEGRAM_RUST_ANSWER(telegram_open_type_names);
-TELEGRAM_RUST_ANSWER(telegram_open_type_font_create);
-TELEGRAM_RUST_ANSWER(telegram_open_type_font_names);
-TELEGRAM_RUST_ANSWER(telegram_open_type_font_coverage);
-TELEGRAM_RUST_FILL(telegram_open_type_font_shape);
-TELEGRAM_RUST_ANSWER(telegram_open_type_formula_create);
-TELEGRAM_RUST_FILL(telegram_open_type_formula_glyph_named);
-TELEGRAM_RUST_ANSWER(telegram_open_type_formula_name);
-TELEGRAM_RUST_FILL(telegram_open_type_formula_glyph_index);
-TELEGRAM_RUST_FILL(telegram_open_type_formula_glyph_char);
-TELEGRAM_RUST_FILL(telegram_open_type_formula_advance);
-TELEGRAM_RUST_FILL(telegram_open_type_formula_metrics);
-TELEGRAM_RUST_ANSWER(telegram_open_type_formula_outline);
+TELEGRAM_RUST_ANSWER(telegram_installed_fonts_text);
+TELEGRAM_RUST_ANSWER(telegram_installed_fonts_glyph_names);
 TELEGRAM_RUST_ANSWER(telegram_open_type_outlines_create);
 TELEGRAM_RUST_FILL(telegram_open_type_outlines_header);
 TELEGRAM_RUST_FILL(telegram_open_type_outlines_glyph);
@@ -383,8 +370,7 @@ uint32_t telegram_shared_links_ranges(uint64_t id, const void *_Nonnull input, s
 uint32_t telegram_studio_rank_scores(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_compact_stream_prefix(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_text_emoji_ranges(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
-uint32_t telegram_widget_menu_ascii_titles(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
-TELEGRAM_RUST_FILL(telegram_widget_payload_header);
+TELEGRAM_RUST_FILL(telegram_widget_render_rule);
 uint32_t telegram_caption_offsets(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 uint32_t telegram_mention_prepared_order(uint64_t id, const void *_Nonnull input, size_t count, void *_Nonnull output, size_t length);
 TELEGRAM_RUST_FILL(telegram_agent_markup_encode);

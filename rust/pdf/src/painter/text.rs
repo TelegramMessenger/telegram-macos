@@ -48,6 +48,13 @@ impl Replacement {
 /// The letters of U+FB00 to U+FB06, which fonts draw as one glyph and people search for as letters.
 const LIGATURES: [&str; 7] = ["ff", "fi", "fl", "ffi", "ffl", "st", "st"];
 
+/// Scripts written without spaces between words: a gap made by kerning or letter spacing is no word break.
+fn unspaced(letter: char) -> bool {
+    matches!(u32::from(letter),
+        0x0e00..=0x0eff | 0x1000..=0x109f | 0x1780..=0x17ff | 0x2e80..=0x2fdf | 0x3000..=0x30ff | 0x3100..=0x312f
+        | 0x31f0..=0x31ff | 0x3400..=0x4dbf | 0x4e00..=0x9fff | 0xf900..=0xfaff | 0xff00..=0xffef | 0x20000..=0x2ffff)
+}
+
 fn shift(x: f64, y: f64) -> Matrix {
     Matrix([1., 0., 0., 1., x, y])
 }
@@ -255,7 +262,16 @@ impl<'a> Painter<'_, 'a> {
                 if !self.string.ends_with('\n') {
                     self.string.push('\n');
                 }
-            } else if along > width * 0.2 && !self.string.ends_with(' ') && value != " " {
+            } else if along > width * 0.2
+                && !self.string.ends_with(' ')
+                && value != " "
+                && !self
+                    .string
+                    .chars()
+                    .next_back()
+                    .zip(value.chars().next())
+                    .is_some_and(|(a, b)| unspaced(a) && unspaced(b))
+            {
                 self.string.push(' ');
             }
         }

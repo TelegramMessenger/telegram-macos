@@ -6,6 +6,7 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramEngineBackend
 import WalletContext
+import WalletRules
 
 @available(macOS 10.15, *)
 extension LoomAppDataAccountBackend {
@@ -13,7 +14,7 @@ extension LoomAppDataAccountBackend {
         if let match = items.first(where: { $0.id == tx.id }) ?? items.first(where: { $0.presentationId == tx.presentationId })
             ?? items.first(where: { $0.matchesHistoryTransaction(tx) }) { return match }
         return items.first {
-            guard $0.direction == tx.direction, $0.currency == tx.currency, $0.amount == tx.amount, walletTransactionHashMatches($0.externalMessageHash, tx.externalMessageHash) else { return false }
+            guard $0.direction == tx.direction, $0.currency == tx.currency, $0.amount == tx.amount, walletTransactionHashesMatch(serverTransactionMessageHash(id: $0.id), serverTransactionMessageHash(id: tx.id)) else { return false }
             guard let lhs = $0.peer.address, let rhs = tx.peer.address else { return true }
             guard let address = WalletContext.transferAddress(from: lhs) else { return false }
             return address == WalletContext.transferAddress(from: rhs)

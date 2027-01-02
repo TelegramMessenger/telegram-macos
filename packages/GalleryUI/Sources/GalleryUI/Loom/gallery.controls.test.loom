@@ -1,12 +1,12 @@
 test "restores image controls for instant media after an ad" {
     set(data: ["entry": ["kind": "message", "ad": true]])
     handle("controlsChanged", args: [data])
-    expect(!element("zoomIn").exists)
+    expect(!tools().zoom && !element("zoomIn").exists)
     expect(!element("rotate").exists)
     expect(!element("fastSave").exists)
     set(data: ["entry": ["kind": "instantMedia", "media": ["kind": "image"]]])
     handle("controlsChanged", args: [data])
-    expect(element("zoomIn").exists)
+    expect(tools().zoom)
     expect(element("rotate").exists)
     expect(element("fastSave").exists)
 }
@@ -349,6 +349,17 @@ test "a thumbnail of the strip is named by its place" {
     expect(thumbName(2, 3) == "3 of 3")
 }
 
+test "the current picture of an album keeps its own room in the strip" {
+    set(strip: ["items": [["id": "a"], ["id": "b"], ["id": "c"], ["id": "d"]], "selectedKey": "b", "index": 1, "total": 4])
+    expect([thumbGap(0), thumbGap(1), thumbGap(2), thumbGap(3)] == [thumbRoom(true), thumbRoom(true), thumbRoom(false), thumbRoom(false)])
+    expect(element("thumbs").frame.width == stripWidth())
+    expect(element("b").frame.width == 80 && element("a").frame.width == thumbWidth(strip.items[0]))
+    expect(element("b").frame.x - element("a").frame.x == element("a").frame.width + thumbGap(0))
+    expect(element("d").frame.x - element("c").frame.x == element("c").frame.width + thumbGap(2))
+    set(strip: [...strip, "selectedKey": nil])
+    expect([thumbGap(0), thumbGap(1), thumbGap(2), thumbGap(3)] == [thumbRoom(false), thumbRoom(false), thumbRoom(false), thumbRoom(false)])
+}
+
 test "More offers attached stickers even when saving is restricted" {
     handle("prepareMoreMenu", args: [["protected": true, "attachedStickers": true]])
     expectCall("ui.menu", args: ["controlsMenuPick", [
@@ -372,7 +383,7 @@ test "More and the context menu offer to report a profile photo" {
 
 test "the album strip clears the controls in a narrow viewer" {
     scenario("narrow")
-    expect(element("thumbs").frame.y + element("thumbs").frame.height <= element("zoomOut").frame.y)
+    expect(element("thumbs").frame.y + element("thumbs").frame.height <= element("more").frame.y)
     expect(element("thumbs").frame.y + element("thumbs").frame.height <= element("name").frame.y)
 }
 

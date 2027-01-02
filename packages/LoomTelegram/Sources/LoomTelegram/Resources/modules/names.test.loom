@@ -81,6 +81,16 @@ test "a list finds names with accents and a very long one is still searched" {
     expect(count(matching(jsonParse("[" + join(range(1000), ",{\"name\":\"Обсуждение, приём и учёт\"},") + "]"), "name", "учёт")) == 999)
 }
 
+test "German ae, oe and ue typed for the umlauts find names with the umlauts" {
+    expect(fits("Müller", typed("mueller")))
+    expect(fits("Jürgen Köhler", typed("juergen koehler")))
+    expect(fits("Bärbel", typed("baerbel")))
+    expect(fits("Mueller", typed("mueller")))
+    expect(fits("Manuel", typed("manuel")))
+    expect(!fits("Müller", typed("mueler")))
+    expect(!fits("Manuel", typed("maneul")))
+}
+
 test "Sharp s matches the uppercase spelling in either direction" {
     expect(fits("Straße", typed("STRASSE")))
     expect(fits("STRASSE", typed("Straße")))
@@ -232,4 +242,22 @@ test "Arabic-Indic, Persian and Devanagari digits are found by their Latin digit
     expect(fits("Room 12", typed("١٢")))
     expect(fits("اتاق ۱۲", typed("١٢")))
     expect(!fits("اتاق ۱۲", typed("13")))
+}
+
+test "German spellings do not widen a search for other names" {
+    expect(!fits("John Smith", typed("joe")))
+    expect(!fits("Susan Baker", typed("sue")))
+    expect(!fits("Sudan", typed("sue")))
+    expect(!fits("Michal Nowak", typed("michael")))
+    expect(!fits("Rafal", typed("rafael")))
+    expect(fits("Joe Bloggs", typed("joe")))
+    expect(fits("Müller", typed("muel")))
+    expect(fits("MÜLLER", typed("MUELLER")))
+    expect(fits("Öztürk", typed("oeztuerk")))
+    expect(fits("Müller", typed("muller")))
+    expect(fits("Müller", typed("müller")))
+    expect(fits("Jürgen Köhler", typed("juergen köhler")))
+    expect(fits("Müller", typed("mueller")))
+    expect(!fits("Muller", typed("muler")))
+    expect(!fits("", typed("joe")))
 }

@@ -1,4 +1,4 @@
-import Colors; import Foundation
+import Colors; import Foundation; import FoundationUtils
 import ColorPalette
 import LoomApp; import LoomCore; import LoomGeometry; import LoomUI
 import SwiftSignalKit
@@ -14,6 +14,14 @@ final class ThemePortableTests: ThemeInkTestCase {
         var drawing = LoomPictureDrawing(size: CGSize(width: side, height: side), space: deviceColorSpace)
         drawing.fill(drawing.bounds, PlatformColor(red: CGFloat(value) / 255, green: 0, blue: 0).cgColor)
         return drawing.image()!
+    }
+
+    private func photo(_ id: Int64) -> TelegramMediaImageRepresentation {
+        TelegramMediaImageRepresentation(dimensions: PixelDimensions(width: 20, height: 20), resource: LocalFileMediaResource(fileId: id), progressiveSizes: [], immediateThumbnailData: nil, hasVideo: false, isPersonal: false)
+    }
+
+    private func document(_ id: Int64, _ resource: Int64, _ size: Int64?) -> TelegramMediaFile {
+        TelegramMediaFile(fileId: EngineMedia.Id(namespace: 0, id: id), partialReference: nil, resource: LocalFileMediaResource(fileId: resource, size: size), previewRepresentations: [], videoThumbnails: [], immediateThumbnailData: nil, mimeType: "", size: nil, attributes: [], alternativeRepresentations: [])
     }
 
     func testPalettesAndTheirIconsHaveTheSameColorsOnEveryPlatform() throws {
@@ -87,6 +95,61 @@ final class ThemePortableTests: ThemeInkTestCase {
         cacheBackground(wallpaper, palette: darkPalette, size: CGSize(width: 300, height: 200), background: background)
         XCTAssertEqual(cachedBackground(wallpaper, palette: darkPalette, size: CGSize(width: 300, height: 200)), background)
         XCTAssertNil(cachedBackground(wallpaper, palette: darkPalette, size: CGSize(width: 900, height: 200)))
+    }
+
+    func testWallpapersThatDifferInOneFieldHaveDifferentKeys() {
+        defer { purgeImageCachesForMemoryPressure() }
+        let gift = StarGift.UniqueGift(id: 1, giftId: 1, title: "", number: 1, slug: "gift-1", owner: nil, attributes: [], availability: .init(issued: 1, total: 1), giftAddress: nil, resellAmounts: nil, resellForTonOnly: false, releasedBy: nil, valueAmount: nil, valueCurrency: nil, valueUsdAmount: nil, flags: [], themePeerId: nil, peerColor: nil, hostPeerId: nil, minOfferStars: nil, craftChancePermille: nil)
+        func file(_ slug: String = "a", _ id: Int64 = 1, _ resource: Int64 = 1, _ settings: WallpaperSettings = WallpaperSettings(), isPattern: Bool = false, gift: StarGift.UniqueGift? = nil) -> Wallpaper {
+            .file(slug: slug, file: document(id, resource, nil), settings: settings, isPattern: isPattern, gift: gift)
+        }
+        let settings = [
+            WallpaperSettings(blur: true), WallpaperSettings(motion: true), WallpaperSettings(colors: [1]), WallpaperSettings(intensity: 40), WallpaperSettings(rotation: 45), WallpaperSettings(emoticon: "a"),
+        ]
+        let wallpapers: [Wallpaper] = [
+            .none, .builtin, .color(1), .color(2), .emoticon("a"), .emoticon("b"),
+            .gradient(nil, [1, 2], nil), .gradient(1, [1, 2], nil), .gradient(nil, [1, 3], nil), .gradient(nil, [1, 2], 45),
+            .custom(photo(1), blurred: false), .custom(photo(2), blurred: false), .custom(photo(1), blurred: true),
+            .image([photo(1)], settings: WallpaperSettings()), .image([photo(2)], settings: WallpaperSettings()),
+            file(), file("b"), file("a", 2), file("a", 1, 2), file(isPattern: true), file(gift: gift),
+        ] + settings.flatMap { [.image([photo(1)], settings: $0), file("a", 1, 1, $0)] }
+        let size = CGSize(width: 300, height: 200), background = TableBackgroundMode.color(color: PlatformColor(1).cgColor)
+        for (index, wallpaper) in wallpapers.enumerated() {
+            purgeImageCachesForMemoryPressure()
+            cacheBackground(wallpaper, palette: whitePalette, size: size, background: background)
+            XCTAssertNil(cachedBackground(wallpaper, palette: darkPalette, size: size))
+            for (other, candidate) in wallpapers.enumerated() {
+                XCTAssertEqual(PhotoCacheKeyEntry.background(wallpaper, whitePalette, size) == .background(candidate, whitePalette, size), index == other, "\(index) \(other)")
+                XCTAssertEqual(cachedBackground(candidate, palette: whitePalette, size: size), index == other ? background : nil, "\(index) \(other)")
+            }
+        }
+    }
+
+    func testEveryFieldOfAPictureKeyIsInItsHash() {
+        let peer = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(7)), other = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(8))
+        func map(_ latitude: Double, _ longitude: Double) -> TelegramMediaMap { TelegramMediaMap(latitude: latitude, longitude: longitude, heading: nil, accuracyRadius: nil, venue: nil) }
+        func cloud(_ id: Int64, _ file: TelegramMediaFile?, accent: UInt32) -> TelegramTheme {
+            let settings = TelegramThemeSettings(baseTheme: .day, accentColor: accent, outgoingAccentColor: nil, messageColors: [], animateMessageColors: false, wallpaper: nil)
+            return TelegramTheme(id: id, accessHash: 0, slug: "", emoticon: nil, title: "", file: file, settings: [settings], isCreator: false, isDefault: false, installCount: nil)
+        }
+        let small = CGSize(width: 20, height: 20), wide = CGSize(width: 30, height: 20), tall = CGSize(width: 20, height: 30)
+        let arguments = TransformImageArguments(corners: LoomImageOptions(), imageSize: small, boundingSize: small), larger = TransformImageArguments(corners: LoomImageOptions(), imageSize: wide, boundingSize: small)
+        let slot = SlotMachineValue(rawValue: 1)
+        let keys: [PhotoCacheKeyEntry] = [
+            .avatar(peer, photo(1), small, 1, false, false), .avatar(other, photo(1), small, 1, false, false), .avatar(peer, photo(2), small, 1, false, false),
+            .avatar(peer, photo(1), wide, 1, false, false),
+            .avatar(peer, photo(1), tall, 1, false, false), .avatar(peer, photo(1), small, 2, false, false), .avatar(peer, photo(1), small, 1, true, false), .avatar(peer, photo(1), small, 1, false, true),
+            .emptyAvatar(peer, "A", .accent, small, 1, false, false), .emptyAvatar(peer, "B", .accent, small, 1, false, false), .emptyAvatar(peer, "A", .text, small, 1, false, false),
+            .emptyAvatar(peer, "A", .accent, wide, 1, false, false), .emptyAvatar(peer, "A", .accent, tall, 1, false, false), .emptyAvatar(peer, "A", .accent, small, 2, false, false),
+            .emptyAvatar(peer, "A", .accent, small, 1, true, false), .emptyAvatar(peer, "A", .accent, small, 1, false, true),
+            .media(map(1, 2), arguments, 1, nil), .media(map(2, 2), arguments, 1, nil), .media(map(1, 1), arguments, 1, nil), .media(document(1, 1, nil), arguments, 1, nil), .media(document(2, 1, nil), arguments, 1, nil),
+            .media(document(1, 2, nil), arguments, 1, nil), .media(document(1, 1, 0), arguments, 1, nil), .media(document(1, 1, nil), larger, 1, nil), .media(document(1, 1, nil), arguments, 2, nil), .media(document(1, 1, nil), arguments, 1, 0),
+            .slot(slot, arguments, 1), .slot(SlotMachineValue(rawValue: 2), arguments, 1), .slot(slot, larger, 1), .slot(slot, arguments, 2),
+            .theme(.local(whitePalette, nil), true, .general), .theme(.local(darkPalette, nil), true, .general), .theme(.local(whitePalette, nil), false, .general), .theme(.local(whitePalette, nil), true, .widget),
+            .theme(.local(whitePalette, cloud(1, nil, accent: 1)), true, .general), .theme(.local(whitePalette, cloud(1, nil, accent: 2)), true, .general),
+            .theme(.cloud(cloud(1, nil, accent: 1)), true, .general), .theme(.cloud(cloud(2, nil, accent: 1)), true, .general), .theme(.cloud(cloud(1, document(1, 1, nil), accent: 1)), true, .general),
+        ]
+        XCTAssertEqual(Set(keys.map(\.hashValue)).count, keys.count)
     }
 
     func testTheWallpaperThatWasOpenedLastStaysInTheCache() {

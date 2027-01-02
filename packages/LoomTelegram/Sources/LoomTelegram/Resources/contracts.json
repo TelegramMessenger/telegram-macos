@@ -3031,6 +3031,13 @@
       "events": {}, "ids": [], "roles": ["button"], "sizes": {},
       "sample": ""
     },
+    "GalleryArrow": {
+      "family": "media", "version": 1, "protected": false,
+      "summary": "The arrow to the previous or the next item of the media viewer: near is true while the pointer is within viewerArrowReach of that edge, animated whether that change fades; bar and fade are the opacity of the control bar and the seconds it takes to get there. The caller centers it at the edge, names it for screen readers and handles the tap.",
+      "parameters": ["forward", "near = false", "animated = false", "bar = 0", "fade = 0"],
+      "events": {}, "ids": [], "roles": [], "sizes": {},
+      "sample": "forward: true, near: true"
+    },
     "GalleryControlsBar": {
       "family": "media", "version": 1, "protected": false,
       "summary": "The media viewer's control bar around caller content (the album strip): author is the sender (name already shortened, full title, avatar image, optional heading and headingWidth, date text or \"\", dateLink false for a plain date), tools gives the bar width and stripWidth when available and says which tools apply (zoom with zoomIn and zoomOut enabled, rotate, save, share, more), hover is the part under the pointer (photo, name, date or \"\"). It emits galleryTool(id) for a tool, galleryAuthor and galleryDate for the sender and the date, galleryHover(part, hovering), galleryDismiss for the empty bar and galleryClose; the core performs them. The caller sizes the bar.",
@@ -3249,7 +3256,7 @@
     },
     "MediaStripThumb": {
       "family": "media", "version": 1, "protected": false,
-      "summary": "A thumbnail in the gallery strip around caller content (the picture): 80 points wide when selected, otherwise a 40 point slice dimmed with black, clipped to its rounded corners.",
+      "summary": "A thumbnail in the gallery strip around caller content (the picture): 80 points wide when selected, otherwise a slice of viewerThumbWidth points dimmed with black, clipped to its rounded corners.",
       "parameters": ["selected"],
       "events": {}, "ids": [], "roles": [], "sizes": {},
       "sample": "selected: true"

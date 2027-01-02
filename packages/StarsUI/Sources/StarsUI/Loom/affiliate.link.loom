@@ -11,7 +11,6 @@ import amounts from "telegram:amounts"
 import navigate
 import peers
 import text
-import time
 import ui
 import counts from "telegram:counts"
 import "./affiliate.shared.loom"
@@ -55,12 +54,12 @@ on recipientPicked(id) {
     let peer = first(targets ?? [], t => t.id == id)
     if !connecting && id != recipient().id && peer != nil {
         connecting = true
+        let limit = after(saveReplyTimeout / 1000) { ui.info(refusal("timeout")) }
         try {
-            let joined = await race(peers.connectAffiliate(id, botId), time.sleep(saveReplyTimeout))
+            let joined = await peers.connectAffiliate(id, botId)
+            limit.cancel()
             connecting = false
-            if joined == true {
-                ui.info(refusal("timeout"))
-            } else if joined != nil && joined.url != "" {
+            if joined != nil && joined.url != "" {
                 commission = joined.commission ?? commission
                 months = joined.months ?? months
                 selected = peer
@@ -69,6 +68,7 @@ on recipientPicked(id) {
                 ui.info(l10n("UnknownError"))
             }
         } catch err {
+            limit.cancel()
             connecting = false
             ui.info(l10n("UnknownError"))
         }

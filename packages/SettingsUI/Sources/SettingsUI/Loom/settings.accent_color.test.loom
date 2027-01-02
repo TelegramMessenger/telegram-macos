@@ -129,3 +129,31 @@ test "a single colour can't be removed" {
     tap("colors.remove")
     expect(state("colors") == [[0, 1, 0]] && !element("colors.remove").visible)
 }
+
+test "an automatic theme switch keeps an unfinished hex edit and Return blocked" {
+    set(data: ["ready": true, "bubbled": true, "supportsTransparentFontDrawing": true, "revision": 0, "backdrop": nil, "accent": [0, 0, 1], "outgoing": [[1, 0, 0]]])
+    handle("dataChanged")
+    set(hexText: "#12AB")
+    handle("hex", args: ["colors", "#12AB"])
+    set(data: [...data, "revision": 1, "accent": [0, 1, 0]])
+    handle("dataChanged")
+    handle("key", args: ["return"])
+    expectCall("ui.publish", args: ["save"], count: 0)
+    expect(hexText == "#12AB")
+}
+
+test "a theme switch still refreshes an untouched hex field" {
+    set(data: ["ready": true, "bubbled": true, "supportsTransparentFontDrawing": true, "revision": 0, "backdrop": nil, "accent": [0, 0, 1], "outgoing": [[1, 0, 0]]])
+    handle("dataChanged")
+    set(data: [...data, "revision": 1, "accent": [0, 1, 0]])
+    handle("dataChanged")
+    expect(hexText == "#00FF00")
+    handle("key", args: ["return"])
+    expectCall("ui.publish", args: ["save"], count: 1)
+}
+
+test "the first load fills the hex field" {
+    set(data: ["ready": true, "bubbled": true, "supportsTransparentFontDrawing": true, "revision": 0, "backdrop": nil, "accent": [0, 0, 1], "outgoing": [[1, 0, 0]]])
+    handle("dataChanged")
+    expect(hexText == "#0000FF")
+}

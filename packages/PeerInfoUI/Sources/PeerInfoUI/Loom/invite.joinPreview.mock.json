@@ -39,6 +39,7 @@
     }
   },
   "scenarios": {
+    "silentRefused": {"libraries": {"peers.joinInvite": {"error": "failed", "delayMs": 45000}}},
     "silent": {"libraries": {"peers.joinInvite": {"value": {"status": "joined", "peer": "42"}, "delayMs": 45000}}},
     "pending": {
       "state": {

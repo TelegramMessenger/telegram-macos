@@ -12,6 +12,8 @@
       {"error": "failed", "delayMs": 5},
       {"value": {"hash": "h2", "length": 5, "type": "call", "next": null, "timeout": null, "receivedAt": 1}, "delayMs": 500}
     ]}}},
+    "codeLate": {"libraries": {"account.nextResetCode": {"sequence": [{"value": {"hash": "late", "length": 5, "type": "call", "next": null, "timeout": null, "receivedAt": 1}, "delayMs": 45000}, {"value": {"hash": "h2", "length": 5, "type": "call", "next": null, "timeout": null, "receivedAt": 1}}]}}},
+    "codeSlow": {"libraries": {"account.nextResetCode": {"value": {"hash": "slow", "length": 5, "type": "call", "next": null, "timeout": null, "receivedAt": 1}, "delayMs": 29000}}},
     "called": {"libraries": {"account.nextResetCode": {"value": {"hash": "h2", "length": 5, "type": "call", "next": null, "timeout": null, "receivedAt": 1}}}}
   }
 }

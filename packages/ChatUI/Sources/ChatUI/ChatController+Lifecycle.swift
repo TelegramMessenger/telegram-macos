@@ -35,7 +35,6 @@ extension ChatController {
         presentationUpdatesDisposable.dispose()
         contextQueryState?.1.dispose()
         self.urlPreviewQueryState?.1.dispose()
-        if !chatInteraction.isProfileTab { context.addRecentlyUsedPeer(peerId: chatInteraction.peerId) }
         context.account.viewTracker.endMessageCounterContext(context: ObjectIdentifier(self).hashValue)
         chatInteraction.presentation.recordingState?.cancel()
         localVoiceTranscriptionRequests.values.forEach { $0.dispose() }

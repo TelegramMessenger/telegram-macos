@@ -178,7 +178,7 @@ public final class LoomAppHost {
 
     private func probe(_ request: LoomAppFrame) {
         settle()
-        let rows = view?.agentProbe(element: request.string("element"), question: request.string("question"), tokens: request.int("tokens") ?? 8000) ?? []
+        let rows = view.map { inspectionValues($0.agentTree(limit: 400, details: true, element: request.string("element"), question: request.string("question"), tokens: request.int("tokens") ?? 8000)) } ?? []
         channel.send(LoomAppFrame(.probeResult, [
             "elements": .list(rows),
             "documents": .int(documents),

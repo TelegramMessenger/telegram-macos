@@ -43,6 +43,12 @@ fn replaced(character: char) -> Option<char> {
     char::from_u32(run.2 + offset)
 }
 
+/// The signs that end or split a host: a letter of another script must not turn into one of them.
+fn is_delimiter(character: char) -> bool {
+    character.is_ascii_control()
+        || matches!(character, ' ' | '#' | '%' | '/' | ':' | '<' | '>' | '?' | '@' | '[' | '\\' | ']' | '^' | '|')
+}
+
 fn mapped(name: &str) -> Option<String> {
     let mut result = String::with_capacity(name.len());
     let mut has_parts = false;
@@ -50,8 +56,14 @@ fn mapped(name: &str) -> Option<String> {
         if character.is_ascii() {
             result.push(character.to_ascii_lowercase());
         } else if let Some(replacement) = replaced(character) {
+            if is_delimiter(replacement) {
+                return None;
+            }
             result.push(replacement);
         } else if let Some((mapping, _)) = range_of(&MAPPINGS, character, |&(first, last, _)| (first, last)) {
+            if mapping.2.contains(is_delimiter) {
+                return None;
+            }
             result.push_str(mapping.2);
         } else if !is_ignored(character) {
             let start = result.len();

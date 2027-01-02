@@ -5,6 +5,12 @@ component GalleryControlsBar(author, tools, hover = "") {
         Spacer().frame(width: 0, height: 0).onTap { emit("galleryClose") }
             .accessibility(l10n("VoiceOver.Common.Close"), role: "button").id("close")
         Spacer().frame(width: 0, height: 0).onTap { emit("galleryAuthor") }.accessibility("", role: "none").id("photo")
+        if tools.zoom {
+            Spacer().frame(width: 0, height: 0).disabled(!tools.zoomOut).onTap { emit("galleryTool", "zoomOut") }
+                .accessibility(l10n("VoiceOver.Common.ZoomOut"), role: "button").id("zoomOut")
+            Spacer().frame(width: 0, height: 0).disabled(!tools.zoomIn).onTap { emit("galleryTool", "zoomIn") }
+                .accessibility(l10n("VoiceOver.Common.ZoomIn"), role: "button").id("zoomIn")
+        }
         if (author.heading ?? "") != "" {
             Text(author.heading).font(size: 13).fontWeight(.semibold).color("#ffffff").lineLimit(1).truncation(.middle)
                 .frame(maxWidth: author.headingWidth).frame(height: 17).margin(leading: 14, bottom: 30)
@@ -29,20 +35,10 @@ component GalleryControlsBar(author, tools, hover = "") {
                     .onTap { emit("galleryDate") }
                     .accessibility(author.date, role: "button").id("date")
             }
-        }.frame(maxWidth: stacked ? max(0, tools.width - 6 * 46 - 28) : ((tools.stripWidth ?? 0) > 0 ? 320 : nil), height: 17).margin(leading: 14, bottom: 9)
+        }.frame(maxWidth: stacked ? max(0, tools.width - 4 * 46 - 28) : ((tools.stripWidth ?? 0) > 0 ? 320 : nil), height: 17).margin(leading: 14, bottom: 9)
         ZStack { content }.alignSelf(.bottom).margin(bottom: stacked ? 54 : 0)
         HStack(spacing: 0) {
             Spacer()
-            if tools.zoom {
-                ZStack {
-                    Image("viewer_zoom_out").frame(width: 24, height: 24).tint("#ffffffcc").hoverTint("#ffffff").pressTint("#ffffffff")
-                }.frame(width: 46, height: 54).disabled(!tools.zoomOut).opacity(tools.zoomOut ? 1 : 0.4)
-                    .accessibility(l10n("VoiceOver.Common.ZoomOut"), role: "button").id("zoomOut").onTap { emit("galleryTool", "zoomOut") }
-                ZStack {
-                    Image("viewer_zoom_in").frame(width: 24, height: 24).tint("#ffffffcc").hoverTint("#ffffff").pressTint("#ffffffff")
-                }.frame(width: 46, height: 54).disabled(!tools.zoomIn).opacity(tools.zoomIn ? 1 : 0.4)
-                    .accessibility(l10n("VoiceOver.Common.ZoomIn"), role: "button").id("zoomIn").onTap { emit("galleryTool", "zoomIn") }
-            }
             if tools.save {
                 ZStack {
                     Image("viewer_fast_save").frame(width: 24, height: 24).tint("#ffffffcc").hoverTint("#ffffff").pressTint("#ffffffff")

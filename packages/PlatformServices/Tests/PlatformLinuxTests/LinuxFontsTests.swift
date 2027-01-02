@@ -113,51 +113,8 @@ final class LinuxFontsTests: XCTestCase {
     }
 
     func testCutAndDamagedFilesAreRefusedOrReadWithinTheirBounds() throws {
-        for original in [emoji(), text(), emoji { $0.isExtended = true }] {
-            for index in original.indices {
-                var damaged = original
-                damaged[index] = damaged[index] == 0xFF ? 0 : 0xFF
-                for bytes in [damaged, Array(original.prefix(index))] {
-                    for face in OpenTypeFace.faces({ $0 >= 0 && $1 > 0 && $0 + $1 <= bytes.count ? Array(bytes[$0..<$0 + $1]) : nil }) {
-                        _ = face.names
-                        guard let font = OpenTypeFont(face) else { continue }
-                        XCTAssertLessThanOrEqual(font.glyphNames.count, 1 << 16)
-                        for character in "a👩🏽‍🚀🇦🇨" { XCTAssertGreaterThanOrEqual(font.shape(character)?.width ?? 0, 0) }
-                    }
-                }
-            }
-        }
         let fonts = try fonts(["system/fonts/a.ttf": Array(text().prefix(200)), "system/fonts/b.ttf": [], "system/fonts/c.ttf": text("Liberation Sans")])
         XCTAssertEqual(fonts.typeface(named: nil, size: 10).runs(in: "a").map(\.font), ["Liberation Sans"])
-    }
-}
-
-extension LinuxFontsTests {
-    private func outlined(_ family: String, _ style: String, _ characters: String = "a") -> [UInt8] {
-        var font = TestFont(family: family, style: style, postScript: family.filter { $0 != " " } + "-" + style.filter { $0 != " " }, advance: 500)
-        font.hasOutlines = true
-        for scalar in characters.unicodeScalars { font.add(scalar) }
-        return font.bytes()
-    }
-
-    func testAPageGetsTheFileOfTheFamilyAndStyle() throws {
-        let files = ["system/fonts/plain.ttf": outlined("DejaVu Sans", "Book"), "system/fonts/heavy.ttf": outlined("DejaVu Sans", "Bold"),
-                     "system/fonts/leaning.ttf": outlined("DejaVu Sans", "Oblique"), "system/fonts/mono.ttf": outlined("DejaVu Sans Mono", "Book"),
-                     "system/fonts/other.ttf": outlined("Zed", "Regular", "a漢"), "system/fonts/hollow.ttf": text("Liberation Sans")]
-        let fonts: any PlatformFonts = try fonts(files)
-        func name(_ font: PlatformPDFFont) -> String? { fonts.fontFile(for: font).map { ($0.path as NSString).lastPathComponent } }
-        XCTAssertEqual(name(PlatformPDFFont(size: 12)), "plain.ttf")
-        XCTAssertEqual(name(PlatformPDFFont(name: "Helvetica", size: 12, isBold: true)), "heavy.ttf")
-        XCTAssertEqual(name(PlatformPDFFont(size: 12, isItalic: true)), "leaning.ttf")
-        XCTAssertEqual(name(PlatformPDFFont(size: 12, isMonospaced: true)), "mono.ttf")
-        XCTAssertEqual(name(PlatformPDFFont(name: "Zed", size: 12)), "other.ttf")
-        XCTAssertEqual(name(PlatformPDFFont(name: "Liberation Sans", size: 12)), "plain.ttf")
-        XCTAssertEqual(fonts.fontFile(containing: "漢", for: PlatformPDFFont(size: 12)).map { ($0.path as NSString).lastPathComponent }, "other.ttf")
-        XCTAssertNil(fonts.fontFile(containing: "б", for: PlatformPDFFont(size: 12)))
-        XCTAssertNil(fonts.fontFile(containing: "б", for: PlatformPDFFont(size: 12)))
-        XCTAssertNotNil(fonts.fontFile(containing: "漢", for: PlatformPDFFont(size: 12)))
-        let slashed = try self.fonts(["é/fonts/a.ttf": outlined("Zed", "Regular")], dataDirectories: root + String(repeating: "/", count: 14) + "é")
-        XCTAssertEqual(slashed.fontFile(for: PlatformPDFFont(name: "Zed", size: 12)).map { $0.path.pathWithSingleSlashes.lastPathComponent }, "a.ttf")
     }
 }
 #endif

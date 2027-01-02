@@ -243,3 +243,13 @@ test "a refusal after the age question is explained and the switch can be used a
     expectCall("ui.info", count: 1)
     expect(!sensitiveOn() && !sendingSensitive)
 }
+
+test "a focused Advanced row stays on the page after it is revealed" {
+    set(groupedSecurity: true, data: nil, defaultTimer: nil, archiveState: nil, premium: nil, locale: nil, theme: nil, focus: "cloudDraft")
+    handle("appear")
+    expectCall("ui.reveal", count: 0)
+    set(data: ["loaded": true, "passcode": false, "privacy": nil], defaultTimer: ["seconds": 0], archiveState: ["automaticallyArchiveAndMuteNonContacts": false], premium: false, locale: ["dates": [:]], theme: ["monochrome": false])
+    handle("change", args: ["data"])
+    expectCall("ui.reveal", args: ["cloudDraft"], count: 1)
+    expect(element("cloudDraft").exists)
+}

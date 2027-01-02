@@ -159,3 +159,10 @@ test "spaces added around the name or the instructions of a routine are not an u
     set(instructions: instructions + "x")
     expect(hasDraft())
 }
+
+test "spaces around a name or instructions of exactly the limit are not counted" {
+    set(name: "  " + padEnd("", 80, "a") + " ", instructions: " " + padEnd("", 8000, "b") + "\n")
+    handle("save")
+    expectCall("ui.shake", count: 0)
+    expectCall("ai.saveRoutine", count: 1)
+}
