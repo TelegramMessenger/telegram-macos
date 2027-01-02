@@ -538,3 +538,16 @@ test "a bio that is over the limit without its spaces is still refused" {
     expectCall("account.profileLimit", args: ["about", 33])
     expectCall("account.updateProfile", count: 0)
 }
+
+test "a refused Done moves the keyboard to the first name or to the bio" {
+    set(firstName: "  ", lastName: "")
+    handle("done")
+    expectCall("ui.shake", args: ["first_name"], count: 1)
+    expectCall("ui.focus", args: ["first_name"], count: 1)
+    set(layout: 0, firstName: "Ada", about: "1234567890123456789012345678901🙂")
+    handle("input", args: ["about", "1234567890123456789012345678901🙂"])
+    handle("done")
+    expectCall("ui.shake", args: ["about"], count: 1)
+    expectCall("ui.focus", args: ["about"], count: 1)
+    expectCall("account.updateProfile", count: 0)
+}
