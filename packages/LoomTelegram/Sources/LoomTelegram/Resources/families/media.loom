@@ -1,3 +1,7 @@
+let viewerArrowReach = 80
+let viewerThumbWidth = 40
+let viewerThumbGap = 4
+let viewerThumbRoom = 4
 component MediaDuration(text, live = false, smooth = false, kind = "tile", variant = "standard") {
     Text(text).font(size: 10).color(.white).lineLimit(1).smoothFonts(smooth)
         .padding(leading: 6, trailing: 6, top: kind == "search" || smooth ? 4 : 3.5, bottom: kind == "search" || smooth ? 2 : 2.5).background(.black, opacity: 0.6)
@@ -84,6 +88,11 @@ component GalleryControlButton(icon, id, label, enabled = true) {
 }
 component GalleryCloseButton() {
     Spacer().frame(width: 0, height: 0).accessibility(l10n("VoiceOver.Common.Close"), role: "button")
+}
+component GalleryArrow(forward, near = false, animated = false, bar = 0, fade = 0) {
+    Icon(name: forward ? "theme:Icon_GalleryNext:white" : "theme:Icon_GalleryPrev:white").frame(width: 60, height: 60)
+        .opacity(near ? 1 : 0)
+        .animation(duration: animated ? 0.25 : 0, curve: "cubic-bezier(0.25, 0.1, 0.25, 1)")
 }
 component GalleryControlsBar(author, tools, hover = "") {
     let stacked = (tools.stripWidth ?? 0) > 0 && tools.width < tools.stripWidth + 2 * (80 + 7 * 60)
@@ -355,7 +364,7 @@ component MediaStripThumb(selected) {
         content
         Rect().frame(width: 80, height: 80).color("#000000").opacity(selected ? 0 : 0.35)
     }
-    .frame(width: selected ? 80 : 40, height: 80)
+    .frame(width: selected ? 80 : viewerThumbWidth, height: 80)
     .cornerRadius(5, curve: "continuous").clip()
 }
 component CanvasQualityBadge(label, on) {

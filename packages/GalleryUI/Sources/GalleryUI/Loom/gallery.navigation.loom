@@ -17,6 +17,7 @@ state zoomed = false
 state press = nil
 state holdTimer = nil
 
+func arrowReach() = viewerArrowReach
 func titleSpans() = (sponsored ?? "") == "" ? [] : [["text": sponsored, "size": 13, "weight": "medium", "color": "#ffffff"]]
 func titleSize() = text.measure(titleSpans(), ["size": 13, "weight": "medium", "rendered": true], nil, 1)
 
@@ -40,7 +41,7 @@ func endPress() {
 
 on pressed(x, y, width, photo) {
     endPress()
-    if live && x > 80 && x < width - 80 {
+    if live && x > arrowReach() && x < width - arrowReach() {
         press = ["x": x, "y": y]
         holdTimer = after(0.3) {
             press = nil
@@ -59,7 +60,7 @@ on leave() {
     sponsored = nil
     live = false
 }
-on pointer(x, width, prev, next, animated) { showArrows(prev, next, prev && x <= 80, next && x >= width - 80, animated) }
+on pointer(x, width, prev, next, animated) { showArrows(prev, next, prev && x <= arrowReach(), next && x >= width - arrowReach(), animated) }
 on availability(prev, next) { showArrows(prev, next, prev && arrows.showPrev, next && arrows.showNext, false) }
 on controlsChanged(value) { controls = value }
 on reset() { showArrows(arrows.prev, arrows.next, false, false, false) }
@@ -68,13 +69,11 @@ ZStack(alignment: .topTrailing) {
     HStack(spacing: 0, alignment: .top) {
         ZStack {
             if arrows.prev {
-                Icon(name: "theme:Icon_GalleryPrev:white").frame(width: 60, height: 60)
-                    .opacity(arrows.showPrev ? 1 : 0)
-                    .animation(duration: arrows.animated ? 0.25 : 0, curve: "cubic-bezier(0.25, 0.1, 0.25, 1)")
+                GalleryArrow(forward: false, near: arrows.showPrev, animated: arrows.animated, bar: controls.opacity ?? 0, fade: controls.duration ?? 0)
                     .id("navigationPrevImage")
             }
         }
-        .frame(width: 60).fillHeight()
+        .frame(minWidth: 60).fillHeight()
         .hitThrough()
         .onTap { if arrows.prev { emit("prev") } }
         .accessibility(arrows.prev ? l10n("VoiceOver.Common.Previous") : "", role: arrows.prev ? "button" : "none")
@@ -82,13 +81,11 @@ ZStack(alignment: .topTrailing) {
         Spacer()
         ZStack {
             if arrows.next {
-                Icon(name: "theme:Icon_GalleryNext:white").frame(width: 60, height: 60)
-                    .opacity(arrows.showNext ? 1 : 0)
-                    .animation(duration: arrows.animated ? 0.25 : 0, curve: "cubic-bezier(0.25, 0.1, 0.25, 1)")
+                GalleryArrow(forward: true, near: arrows.showNext, animated: arrows.animated, bar: controls.opacity ?? 0, fade: controls.duration ?? 0)
                     .id("navigationNextImage")
             }
         }
-        .frame(width: 60).fillHeight()
+        .frame(minWidth: 60).fillHeight()
         .hitThrough()
         .onTap { if arrows.next { emit("next") } }
         .accessibility(arrows.next ? l10n("VoiceOver.Common.Next") : "", role: arrows.next ? "button" : "none")

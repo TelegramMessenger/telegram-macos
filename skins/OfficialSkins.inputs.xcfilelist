@@ -176,6 +176,7 @@ $(SRCROOT)/skins/tdesktop/components/FolderTabBadge.loom
 $(SRCROOT)/skins/tdesktop/components/FolderTabButton.loom
 $(SRCROOT)/skins/tdesktop/components/FolderTabIndicator.loom
 $(SRCROOT)/skins/tdesktop/components/Footer.loom
+$(SRCROOT)/skins/tdesktop/components/GalleryArrow.loom
 $(SRCROOT)/skins/tdesktop/components/GalleryCloseButton.loom
 $(SRCROOT)/skins/tdesktop/components/GalleryControlButton.loom
 $(SRCROOT)/skins/tdesktop/components/GalleryControlsBar.loom
@@ -249,6 +250,7 @@ $(SRCROOT)/skins/tdesktop/components/MediaMeter.loom
 $(SRCROOT)/skins/tdesktop/components/MediaMonthHeader.loom
 $(SRCROOT)/skins/tdesktop/components/MediaPlate.loom
 $(SRCROOT)/skins/tdesktop/components/MediaPreviewFile.loom
+$(SRCROOT)/skins/tdesktop/components/MediaStripThumb.loom
 $(SRCROOT)/skins/tdesktop/components/MediaVisualPill.loom
 $(SRCROOT)/skins/tdesktop/components/MenuIcon.loom
 $(SRCROOT)/skins/tdesktop/components/MenuRowFrame.loom
@@ -801,8 +803,6 @@ $(SRCROOT)/skins/tdesktop/icons/viewer_fast_save.svg
 $(SRCROOT)/skins/tdesktop/icons/viewer_more.svg
 $(SRCROOT)/skins/tdesktop/icons/viewer_rotate.svg
 $(SRCROOT)/skins/tdesktop/icons/viewer_share.svg
-$(SRCROOT)/skins/tdesktop/icons/viewer_zoom_in.svg
-$(SRCROOT)/skins/tdesktop/icons/viewer_zoom_out.svg
 $(SRCROOT)/skins/tdesktop/manifest.json
 $(SRCROOT)/skins/tdesktop/palette.json
 $(SRCROOT)/skins/tdesktop/style.json
