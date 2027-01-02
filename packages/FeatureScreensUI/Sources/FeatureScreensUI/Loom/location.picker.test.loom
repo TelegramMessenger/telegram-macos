@@ -480,6 +480,22 @@ test "venue colors match base Swift palette fixtures for unknown categories" {
     expect(state("venueRows")[8].color == "#f5ba21")
 }
 
+test "unnamed map results keep a label and a blank venue does not hide the story street" {
+    set(venueResult: ["query": "", "loading": false, "items": [
+        ["reference": "external", "message": "mapLocation", "id": "pin"],
+        ["reference": "external", "message": "mapLocation", "id": "blank", "title": "  "],
+        ["reference": "external", "message": "mapLocation", "id": "cafe", "title": "Cafe"]
+    ]])
+    handle("change", args: ["venueResult"])
+    handle("change", args: ["venueResult"])
+    expect(count(venueRows) == 3 && venueRows[0].title == "Location")
+    expect(venueRows[1].title == "Location" && venueRows[2].title == "Cafe")
+    handle("storyResolved", args: ["  ", ["street": "Mint St"]])
+    expectCall("ui.done", args: [["kind": "story", "title": "Mint St"]], count: 1)
+    handle("storyResolved", args: ["", nil])
+    expectCall("ui.done", args: [["kind": "story", "title": "Location"]], count: 1)
+}
+
 test "storyResolved prefers venue title then street, city, country and default fallback" {
     handle("storyResolved", args: ["Blue Bottle", ["street": "Mint St", "city": "San Francisco", "country": "USA"]])
     expectCall("ui.done", args: [["kind": "story", "title": "Blue Bottle"]], count: 1)
