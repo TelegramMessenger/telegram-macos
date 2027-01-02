@@ -109,9 +109,9 @@ fn is_safe(address: &[u8]) -> bool {
 
 fn resolved(address: &[u8]) -> Option<Address> {
     let written = std::str::from_utf8(address).ok()?;
-    let absolute = telegram_document_records::absolute_link(written);
-    let is_safe = absolute.as_deref().is_some_and(telegram_document_records::is_safe_link);
-    Some(Address { text: absolute.map_or_else(|| address.to_vec(), String::into_bytes), is_safe })
+    let absolute = telegram_document_records::absolute_link(written)?;
+    let is_safe = telegram_document_records::is_safe_link(&absolute);
+    Some(Address { text: absolute.into_bytes(), is_safe })
 }
 
 pub fn markdown(flags: u64, input: &[u8]) -> LoomBridgeAnswer {
@@ -298,6 +298,7 @@ mod tests {
             (0..text.len() / 2).map(|at| u8::from_str_radix(&text[2 * at..2 * at + 2], 16).unwrap()).collect()
         };
         let mut differences = Vec::new();
+        let mut refusals = Vec::new();
         let mut compared = 0;
         for line in include_str!("../tests/foundation-addresses.txt").lines() {
             let (written, answer) = line.split_once(' ').unwrap();
@@ -307,7 +308,11 @@ mod tests {
             }
             compared += 1;
             let foundation = answer.strip_prefix('=').map(|text| String::from_utf8(hex(text)).unwrap());
-            let ours = resolved(&written).unwrap();
+            let answered = resolved(&written);
+            if answered.is_some() != foundation.is_some() {
+                refusals.push(String::from_utf8(written.clone()).unwrap());
+            }
+            let ours = answered.unwrap_or(Address { text: Vec::new(), is_safe: false });
             let theirs = foundation.as_deref().filter(|link| telegram_document_records::is_safe_link(link));
             assert!(!ours.is_safe || theirs.map(str::as_bytes) == Some(&ours.text[..]), "{}", line);
             if !ours.is_safe && theirs.is_some() {
@@ -315,7 +320,8 @@ mod tests {
             }
         }
         assert!(compared >= 100, "{compared}");
-        assert_eq!(differences, ["http://[fe80::1%en0]/", "tg:", "tg:resolve", "tg://%/"]);
+        assert_eq!(refusals, ["http://[fe80::1%en0]/", "tg://%/"]);
+        assert_eq!(differences, ["http://[fe80::1%en0]/", "tg://%/"]);
     }
 
     #[test]

@@ -203,7 +203,13 @@ fn escaped(text: &str, is_allowed: impl Fn(u8) -> bool) -> Option<Cow<'_, str>> 
 }
 
 pub fn absolute_link(link: &str) -> Option<String> {
-    let (scheme, rest) = link.split_once("://").filter(|(scheme, _)| has_name(&SCHEMES, scheme))?;
+    let Some((scheme, rest)) = link.split_once("://").filter(|(scheme, _)| has_name(&SCHEMES, scheme)) else {
+        let in_a_scheme = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'-' | b'.');
+        let is_named = link.find([':', '/', '?', '#']).is_none_or(|at| {
+            !link[at..].starts_with(':') || are_escaped(&link.as_bytes()[..at], in_a_scheme)
+        });
+        return (is_named && !link.is_empty() && Url::read(link).is_some()).then(|| link.into());
+    };
     let (authority, tail) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
     let (user, place) = authority.split_at(authority.rfind('@').map_or(0, |at| at + 1));
     let end_of_address = place.find(']').filter(|_| place.starts_with('[')).map_or(0, |end| end + 1);
