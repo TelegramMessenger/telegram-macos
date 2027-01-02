@@ -480,11 +480,17 @@ class CheckTests(unittest.TestCase):
             with self.assertRaisesRegex(live.Failure, "no field-to-row flight"):
                 checks.landed(d, lambda p: p.messages("plain"), "text")
         visits, reads, back = [], [], []
+        hover = []
 
-        def press(name):
+        def press(name, gesture="press"):
             if name == "header-back":
                 back.append(name)
+            elif gesture == "hover":
+                self.assertEqual(name, checks.CHANNEL)
+                hover.append(len(reads))
             else:
+                if topics and len(visits) == 2:
+                    self.assertTrue(hover and len(reads) >= hover[-1] + 2, "channel still covered by topics")
                 visits.append(name)
 
         def tree():
@@ -501,6 +507,9 @@ class CheckTests(unittest.TestCase):
                 controls.append(node(checks.CHANNEL, 160, 70, "@2"))
                 if len(back) < 2:
                     controls.extend([node("header-back", 50, 30, "@3"), node("header-forum", 0, 50, "@4")])
+                elif hover:
+                    path = "@2.0" if len(reads) >= hover[-1] + 2 else "@3.0"
+                    controls.append(node("", 170, 20, path, probe, "text", hovered=True))
             return raw
 
         d.press = press
