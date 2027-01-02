@@ -11,16 +11,46 @@ const RECIPROCALS: [u64; 256] = {
 };
 
 fn opaque(row: &[u8]) -> bool {
-    row.as_chunks::<4>().0.chunks(16).all(|chunk| chunk.iter().fold(0xFFu8, |acc, v| acc & v[3]) == 0xFF)
+    const ALPHA_MASK: u64 = 0xFF00_0000_FF00_0000;
+    let (pairs, rem) = row.as_chunks::<8>();
+    let ok = pairs.chunks(8).all(|chunk| {
+        chunk.iter().fold(ALPHA_MASK, |acc, &pair| acc & u64::from_le_bytes(pair)) == ALPHA_MASK
+    });
+    ok && rem.as_chunks::<4>().0.iter().all(|v| v[3] == 0xFF)
 }
 
-fn straighten(row: &[u8], target: &mut [u8]) {
+#[inline]
+fn straighten_pixels(row: &[u8], target: &mut [u8]) {
     for (&[r, g, b, a], out) in row.as_chunks::<4>().0.iter().zip(target.as_chunks_mut::<4>().0) {
         let reciprocal = RECIPROCALS[a as usize];
         let half = u64::from(a >> 1);
         let channel = |v: u8| (((u64::from(v) * 255 + half) * reciprocal) >> 24).min(255) as u8;
         *out = [channel(r), channel(g), channel(b), a];
     }
+}
+
+fn straighten(row: &[u8], target: &mut [u8]) {
+    const ALPHA_MASK: u64 = 0xFF00_0000_FF00_0000;
+    let (in_blocks, _) = row.as_chunks::<8>().0.as_chunks::<4>();
+    let (out_blocks, _) = target.as_chunks_mut::<8>().0.as_chunks_mut::<4>();
+    for (src, dst) in in_blocks.iter().zip(out_blocks) {
+        let mut all_opaque = ALPHA_MASK;
+        let mut any_visible = 0u64;
+        for &pair in src {
+            let word = u64::from_le_bytes(pair);
+            all_opaque &= word;
+            any_visible |= word;
+        }
+        if all_opaque == ALPHA_MASK {
+            *dst = *src;
+        } else if any_visible & ALPHA_MASK == 0 {
+            *dst = [[0; 8]; 4];
+        } else {
+            straighten_pixels(src.as_flattened(), dst.as_flattened_mut());
+        }
+    }
+    let tail_offset = in_blocks.len() * 32;
+    straighten_pixels(&row[tail_offset..], &mut target[tail_offset..]);
 }
 
 pub fn rows(bytes: &[u8], stride: usize, compressed: bool, mut write: impl FnMut(&[u8]) -> Option<()>) -> Option<()> {
@@ -340,6 +370,54 @@ mod tests {
                 solid[width * 4 - 1] = 0;
                 assert!(!opaque(&solid));
             }
+        }
+    }
+
+    #[test]
+    fn straighten_fast_paths_match_reference() {
+        let mut seed = 0x2468_ace1_1357_9bdfu64;
+        let mut next = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 56) as u8
+        };
+        let check = |src: &[u8]| {
+            let mut actual = vec![0xAAu8; src.len()];
+            let mut expected = vec![0xAAu8; src.len()];
+            straighten(src, &mut actual);
+            straighten_pixels(src, &mut expected);
+            assert_eq!(actual, expected, "width={}", src.len() / 4);
+        };
+        for width in [0usize, 1, 2, 7, 8, 9, 15, 16, 17, 33] {
+            let mut src: Vec<u8> = (0..width * 4).map(|_| next()).collect();
+            for p in src.as_chunks_mut::<4>().0 {
+                p[3] = 255;
+            }
+            check(&src);
+            assert!(opaque(&src));
+            for p in src.as_chunks_mut::<4>().0 {
+                p[3] = 0;
+            }
+            check(&src);
+            assert_eq!(opaque(&src), width == 0);
+            for (i, p) in src.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                p[3] = match i % 10 {
+                    0..=7 => 255,
+                    8 => 0,
+                    _ => 1 + (next() % 254),
+                };
+            }
+            check(&src);
+            let mut mixed: Vec<u8> = (0..width * 4).map(|_| next()).collect();
+            if width >= 16 {
+                for p in mixed[..32].as_chunks_mut::<4>().0 {
+                    p[3] = 255;
+                }
+                for p in mixed[32..64].as_chunks_mut::<4>().0 {
+                    p[3] = 0;
+                }
+                mixed[63] = 128;
+            }
+            check(&mixed);
         }
     }
 }
