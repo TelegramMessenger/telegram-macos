@@ -41,7 +41,7 @@ state data = [
     "gifts": []
 ] from gifts.inventory(peerId)
 state width = 0
-state pendingDeleteCollection = -1
+state pendingDeleteCollection = nil
 state menuGiftKey = ""
 state menuGiftState = nil
 state menuCollectionId = -1
@@ -265,8 +265,8 @@ on collectionMenuPicked(action) {
             emit("renameCollection", col.id, col.title)
         } else if action == "share" && data.addressName != nil {
             ui.share(data.linkPrefix + data.addressName + "/c/" + str(col.id))
-        } else if action == "delete" {
-            pendingDeleteCollection = col.id
+        } else if action == "delete" && hasAccess() {
+            pendingDeleteCollection = ["id": col.id, "title": col.title]
             ui.confirm("deleteCollectionConfirmed", nil, l10n("PeerMedia.Gifts.Collection.Context.Delete.Confirm", col.title))
         }
     }
@@ -279,9 +279,11 @@ on moveCollection(from, to) {
 }
 
 on deleteCollectionConfirmed() {
-    if pendingDeleteCollection != -1 {
-        gifts.deleteCollection(pendingDeleteCollection)
-        pendingDeleteCollection = -1
+    let request = pendingDeleteCollection
+    pendingDeleteCollection = nil
+    let current = request != nil && hasAccess() ? findCollection(request.id) : nil
+    if current != nil && current.title == request.title {
+        gifts.deleteCollection(request.id)
     }
 }
 
