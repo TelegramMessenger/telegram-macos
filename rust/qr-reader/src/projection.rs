@@ -94,6 +94,14 @@ impl Projection {
         })
     }
 
+    pub(crate) fn parallelogram([first, right, below]: [QrPoint; 3], size: usize) -> Self {
+        let span = size as f64 - 7.0;
+        let across = right.sub(first).div_scalar(span);
+        let down = below.sub(first).div_scalar(span);
+        let origin = first.sub(across.add(down).mul_scalar(3.5));
+        Self { x: [across.x, down.x, origin.x], y: [across.y, down.y, origin.y], w: [0.0, 0.0, 1.0] }
+    }
+
     pub(crate) fn inverse(self) -> Self {
         let cross = |a: [f64; 3], b: [f64; 3]| -> [f64; 3] {
             [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]

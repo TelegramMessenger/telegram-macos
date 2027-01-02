@@ -138,7 +138,7 @@ fn codes_in(levels: &[QrPicture], width: usize, height: usize, scan: &mut Scan) 
             continue;
         }
         scan.work -= 1000;
-        let Some(grid) = grid::Grid::new(corners, levels) else {
+        let Some(mut grid) = grid::Grid::new(corners, levels) else {
             continue;
         };
         let size = grid.version().size() as i64;

@@ -28,6 +28,7 @@ pub(crate) struct Grid<'a> {
     modules: Projection,
     places: Projection,
     shifts: Vec<QrPoint>,
+    finders: [QrPoint; 3],
 }
 
 pub(crate) struct Footprint {
@@ -187,6 +188,7 @@ impl<'a> Grid<'a> {
         if !(score >= MINIMUM_TIMING) {
             return None;
         }
+        grid.finders = patterns.map(|pattern| pattern.center);
         grid.align();
         Some(grid)
     }
@@ -204,7 +206,7 @@ impl<'a> Grid<'a> {
         if !(depths.iter().all(|&d| d > 0.0) || depths.iter().all(|&d| d < 0.0)) {
             return None;
         }
-        Some(Self { version, picture, is_light, modules, places, shifts: Vec::new() })
+        Some(Self { version, picture, is_light, modules, places, shifts: Vec::new(), finders: [QrPoint::ZERO; 3] })
     }
 
     pub(crate) fn corner(&self, x: f64, y: f64) -> QrPoint {
@@ -369,7 +371,17 @@ impl<'a> Grid<'a> {
         upper.mul_scalar(1.0 - down).add(lower.mul_scalar(down))
     }
 
-    pub(crate) fn message(&self) -> Option<(QrMessage, bool)> {
+    pub(crate) fn message(&mut self) -> Option<(QrMessage, bool)> {
+        let found = self.read();
+        if found.is_some() || !self.version.centers().is_empty() {
+            return found;
+        }
+        self.places = Projection::parallelogram(self.finders, self.version.size());
+        self.modules = self.places.inverse();
+        self.read()
+    }
+
+    fn read(&self) -> Option<(QrMessage, bool)> {
         let values = self.samples();
         if let Some(decoded) = self.decode_samples(&values) {
             return Some(decoded);

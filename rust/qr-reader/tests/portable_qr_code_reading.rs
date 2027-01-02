@@ -315,6 +315,32 @@ impl Painting {
         }
     }
 
+    fn ruffle(&mut self, reach: usize, cell: usize, seed: usize) {
+        let mut random = QrRandom::new();
+        for _ in 0..seed * 97 {
+            random.next(2);
+        }
+        let columns = self.width / cell + 2;
+        let moves: Vec<[f64; 2]> = (0..columns * (self.height / cell + 2))
+            .map(|_| [0, 1].map(|_| random.next(2 * reach + 1) as f64 - reach as f64))
+            .collect();
+        let flat = self.gray.clone();
+        for y in 0..self.height {
+            for x in 0..self.width {
+                let (across, down) = ((x % cell) as f64 / cell as f64, (y % cell) as f64 / cell as f64);
+                let at = |column: usize, row: usize| moves[(y / cell + row) * columns + x / cell + column];
+                let [sx, sy] = [0, 1].map(|axis| {
+                    let upper = at(0, 0)[axis] * (1.0 - across) + at(1, 0)[axis] * across;
+                    let lower = at(0, 1)[axis] * (1.0 - across) + at(1, 1)[axis] * across;
+                    upper * (1.0 - down) + lower * down
+                });
+                let column = ((x as f64 + sx).round().max(0.0) as usize).min(self.width - 1);
+                let row = ((y as f64 + sy).round().max(0.0) as usize).min(self.height - 1);
+                self.gray[y * self.width + x] = flat[row * self.width + column];
+            }
+        }
+    }
+
     fn rgba(&self, noise: i64) -> Vec<u8> {
         let mut random = QrRandom::new();
         let mut out = Vec::with_capacity(self.width * self.height * 4);
@@ -694,6 +720,32 @@ fn follows_bent_paper() {
         let pose = Pose::new([side / 2.0, side / 2.0], module, turn, 0.0, 100.0, false);
         painting.add(&drawing, &pose, dark, light, 1.0, bend);
         assert_eq!(texts(&painting, 0), vec![LINK], "{version}");
+    }
+}
+
+#[test]
+fn reads_version_one_codes_with_ragged_edges() {
+    for (reach, cell, seed) in [(4, 40, 1), (4, 40, 3), (4, 90, 5), (4, 90, 8), (5, 40, 0), (5, 40, 4)] {
+        let drawing = code("HELLO 1", 1, 0, 2);
+        let size = drawing.size as f64;
+        let side = drawing.size * 12 * 7 / 5;
+        let pose = Pose::new([side as f64 / 2.0, side as f64 / 2.0], 12.0, 0.0, 0.0, 100.0, false);
+        let mut painting = Painting::new(side, side, 255.0);
+        painting.add(&drawing, &pose, 0.0, 255.0, 1.0, 0.0);
+        painting.ruffle(reach, cell, seed);
+        let found = codes_in_rgba(&painting.rgba(0), side, side);
+        assert_eq!(found.len(), 1, "{reach} {cell} {seed}");
+        assert_eq!(found[0].text, "HELLO 1");
+        for (corner, x, y) in [
+            (found[0].top_left, -0.5, -0.5),
+            (found[0].top_right, 0.5, -0.5),
+            (found[0].bottom_left, -0.5, 0.5),
+            (found[0].bottom_right, 0.5, 0.5),
+        ] {
+            let place = pose.place(x * size, y * size);
+            assert!((corner.x * side as f64 - place[0]).abs() <= 12.0, "{reach} {cell} {seed}");
+            assert!(((1.0 - corner.y) * side as f64 - place[1]).abs() <= 12.0, "{reach} {cell} {seed}");
+        }
     }
 }
 
