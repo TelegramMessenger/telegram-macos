@@ -264,6 +264,7 @@ fn a_free_text_note_without_an_appearance_shows_its_text() {
     assert_eq!(inked(&format!("{look}/Contents(A)")), [true, false, false]);
     assert_eq!(inked(&format!("{look}/Contents(A\\rA)")), [true, true, false]);
     assert_eq!(inked(&format!("{look}/Contents(AA AA)")), [true, true, false]);
+    assert_eq!(inked(&format!("{look}/Contents<FEFF0416>")), [true, false, false]);
     assert_eq!(inked(&format!("{look}/Contents()")), [false; 3]);
 }
 
@@ -342,4 +343,83 @@ fn layer_rules_decide_what_is_drawn() {
         let mut doc = Document::open(&data, &()).unwrap();
         assert_eq!(doc.pixels(0, 4, 2).unwrap(), color.repeat(8), "{off} {rule}");
     }
+}
+
+fn form(widget: &str, objects: &str) -> Vec<u8> {
+    let data = page("", "", &format!("/Annots[<</Subtype/Widget{widget}>>]"), objects);
+    let data = String::from_utf8(data).unwrap();
+    let catalog = "/Pages 2 0 R/AcroForm<</DA(/Helv 0.8 Tf 1 0 0 rg)>>>>endobj";
+    data.replacen("/Pages 2 0 R>>endobj", catalog, 1).into_bytes()
+}
+
+fn red_columns(data: &[u8]) -> [Vec<usize>; 2] {
+    let mut doc = Document::open(data, &support::Blocks).unwrap();
+    let pixels = doc.pixels(0, 40, 20).unwrap();
+    [0..10, 10..20].map(|rows: std::ops::Range<usize>| {
+        (0..40)
+            .filter(|x| {
+                rows.clone().any(|y| {
+                    let at = (y * 40 + x) * 4;
+                    pixels[at] > 128 && pixels[at + 1] < 128
+                })
+            })
+            .collect()
+    })
+}
+
+fn inked(widget: &str) -> bool {
+    red_columns(&form(widget, "")).iter().any(|row| !row.is_empty())
+}
+
+const FIELD: &str = "/Rect[0 0 4 2]/FT/Tx";
+
+#[test]
+fn a_form_field_without_an_appearance_shows_its_value() {
+    assert!(inked(&format!("{FIELD}/V(A)")));
+    assert!(inked(&format!("{FIELD}/V<FEFF0416>")));
+    assert!(inked("/Rect[0 0 4 2]/Parent 5 0 R") == false);
+    let parent = "5 0 obj<</FT/Tx/V(A)>>endobj";
+    assert!(red_columns(&form("/Rect[0 0 4 2]/Parent 5 0 R", parent)).iter().any(|row| !row.is_empty()));
+    assert!(!inked(FIELD));
+    assert!(!inked("/Rect[0 0 4 2]/FT/Btn/V(A)"));
+    assert!(!inked(&format!("{FIELD}/V(A)/AP<</N 9 0 R>>")));
+    let without = page("", "", &format!("/Annots[<</Subtype/Widget{FIELD}/V(A)/DA(/Helv 0.8 Tf 1 0 0 rg)>>]"), "");
+    assert!(red_columns(&without).iter().all(Vec::is_empty));
+}
+
+#[test]
+fn a_password_hidden_or_switched_off_field_shows_nothing() {
+    for extra in ["/Ff 8192", "/F 2", "/F 32"] {
+        assert!(!inked(&format!("{FIELD}/V(A){extra}")), "{extra}");
+    }
+    let parent = "5 0 obj<</FT/Tx/Ff 8192/V(A)>>endobj";
+    assert!(red_columns(&form("/Rect[0 0 4 2]/Parent 5 0 R", parent)).iter().all(Vec::is_empty));
+    let layer = "5 0 obj<</Type/OCG/Name(A)>>endobj";
+    let data = String::from_utf8(form(&format!("{FIELD}/V(A)/OC 5 0 R"), layer)).unwrap();
+    let data = data.replacen("/Type/Catalog", "/Type/Catalog/OCProperties<</OCGs[5 0 R]/D<</OFF[5 0 R]>>>>", 1);
+    assert!(red_columns(data.as_bytes()).iter().all(Vec::is_empty));
+}
+
+#[test]
+fn a_form_field_value_is_aligned_wrapped_and_clipped() {
+    let rows = |widget: &str| red_columns(&form(widget, ""));
+    let first = |extra: &str| rows(&format!("{FIELD}/V(A){extra}")).concat().into_iter().min().unwrap();
+    assert!(first("") < first("/Q 1") && first("/Q 1") < first("/Q 2"));
+    let [top, bottom] = rows(&format!("{FIELD}/Ff 4096/V(A\\rA)"));
+    assert!(!top.is_empty() && !bottom.is_empty());
+    let one = rows(&format!("{FIELD}/V(A)"));
+    let cells = rows(&format!("{FIELD}/Ff 16777216/MaxLen 4/V(AAAA)")).concat();
+    assert!(cells.iter().any(|&x| x > 30) && !one.concat().iter().any(|&x| x > 30));
+    let clipped = rows("/Rect[0 0 2 2]/FT/Tx/V(AAAAAAAA)").concat();
+    assert!(!clipped.is_empty() && clipped.iter().all(|&x| x < 20));
+}
+
+#[test]
+fn a_choice_field_shows_the_chosen_option() {
+    let far = |widget: &str| red_columns(&form(widget, "")).concat().into_iter().max();
+    let combo = "/Rect[0 0 4 2]/FT/Ch/Ff 131072";
+    assert!(far(&format!("{combo}/V(A)")).is_some());
+    assert!(far(&format!("{combo}/V(a)/Opt[[(a)(AAAA)]]")) > far(&format!("{combo}/V(a)")));
+    let [top, bottom] = red_columns(&form("/Rect[0 0 4 2]/FT/Ch/V[(A)(A)]", ""));
+    assert!(!top.is_empty() && !bottom.is_empty());
 }
