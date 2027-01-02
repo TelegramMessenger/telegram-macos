@@ -23,22 +23,38 @@ struct Letter {
     size: u8,
 }
 
+static ASCII_WORD: [bool; 128] = {
+    let mut table = [false; 128];
+    let mut byte = 0usize;
+    while byte < 128 {
+        table[byte] = ASCII[byte].1 & WORD != 0;
+        byte += 1;
+    }
+    table
+};
+
+#[inline(always)]
+fn is_ascii_word(byte: u8) -> bool {
+    ASCII_WORD[usize::from(byte & 127)]
+}
+
 #[inline(always)]
 fn letter_at(text: &str, place: usize) -> Letter {
-    let byte = |offset: usize| text.as_bytes().get(place + offset).copied().unwrap_or(0);
-    let low = |offset: usize| usize::from(byte(offset) & 63);
-    let first = byte(0);
+    let bytes = text.as_bytes();
+    let first = bytes[place];
     if first.is_ascii() {
-        let (change, marks) = ASCII[usize::from(first & 127)];
+        let (change, marks) = ASCII[usize::from(first)];
         return Letter { change, marks, size: 1 };
     }
+    let byte = |offset: usize| bytes.get(place + offset).copied().unwrap_or(0);
+    let low = |offset: usize| usize::from(byte(offset) & 63);
     let (page, last, size) = match first {
-        ..0xe0 => (usize::from(first & 31), 1, 2),
-        0xe0..0xf0 => (usize::from(first & 15) << 6 | low(1), 2, 3),
-        _ => (usize::from(first & 7) << 12 | low(1) << 6 | low(2), 3, 4),
+        ..0xe0 => (usize::from(first & 31), low(1), 2),
+        0xe0..0xf0 => (usize::from(first & 15) << 6 | low(1), low(2), 3),
+        _ => (usize::from(first & 7) << 12 | low(1) << 6 | low(2), low(3), 4),
     };
     let (change, marks) = match PLACES.get(page) {
-        Some(&place) => KINDS[usize::from(PAGES[usize::from(place)][low(last)])],
+        Some(&place) => KINDS[usize::from(PAGES[usize::from(place)][last])],
         None if text[place..].chars().next().is_some_and(is_word) => (0, WORD),
         None => (0, 0),
     };
@@ -57,14 +73,44 @@ pub(crate) fn lowered<'a, const FOLD_GREEK: bool>(text: &'a str, buffer: &'a mut
         buffer.make_ascii_lowercase();
         return Some(Lowered { text: buffer, stand_alone: !text.contains('\r') });
     }
+    let bytes = text.as_bytes();
     let (mut copied, mut place, mut marks) = (0, 0, STEADY | ALONE);
-    while place < text.len() {
-        let mut letter = letter_at(text, place);
-        if FOLD_GREEK && text.as_bytes()[place..].starts_with("ς".as_bytes()) {
-            letter.change = 'ς' as u16 ^ 'σ' as u16;
-        } else if FOLD_GREEK && text.as_bytes()[place..].starts_with("µ".as_bytes()) {
-            letter.change = 'µ' as u16 ^ 'μ' as u16;
+    while place < bytes.len() {
+        let first = bytes[place];
+        if first.is_ascii() {
+            let (change, m) = ASCII[usize::from(first)];
+            marks &= m;
+            if change != 0 {
+                buffer.push_str(&text[copied..place]);
+                copied = place + 1;
+                buffer.push((first ^ change as u8) as char);
+            }
+            place += 1;
+            continue;
         }
+        if first < 0xe0 && let Some(&b1) = bytes.get(place + 1) {
+            let page = usize::from(first & 31);
+            if let Some(&p) = PLACES.get(page) {
+                let (mut change, m) = KINDS[usize::from(PAGES[usize::from(p)][usize::from(b1 & 63)])];
+                if FOLD_GREEK {
+                    if first == 0xcf && b1 == 0x82 {
+                        change = 'ς' as u16 ^ 'σ' as u16;
+                    } else if first == 0xc2 && b1 == 0xb5 {
+                        change = 'µ' as u16 ^ 'μ' as u16;
+                    }
+                }
+                marks &= m;
+                if change != 0 {
+                    buffer.push_str(&text[copied..place]);
+                    copied = place + 2;
+                    let upper = u32::from(text[place..].chars().next()?);
+                    buffer.push(char::from_u32(upper ^ u32::from(change))?);
+                }
+                place += 2;
+                continue;
+            }
+        }
+        let letter = letter_at(text, place);
         marks &= letter.marks;
         if letter.change != 0 {
             buffer.push_str(&text[copied..place]);
@@ -95,24 +141,93 @@ fn holds_a_conjunct(text: &str, place: usize) -> bool {
         && !joins_the_last(next)
 }
 
-pub fn words(text: &str) -> impl Iterator<Item = &str> {
-    let mut place = 0;
-    let mut next_boundary = move |has_mark: bool| {
-        while place < text.len() {
-            let at = place;
-            let letter = letter_at(text, at);
-            place += usize::from(letter.size);
-            if (letter.marks & WORD != 0 || holds_a_conjunct(text, at)) != has_mark {
-                return at;
+enum Words<'a> {
+    Ascii { text: &'a str, bytes: &'a [u8], place: usize },
+    Unicode { text: &'a str, bytes: &'a [u8], place: usize },
+}
+
+impl<'a> Iterator for Words<'a> {
+    type Item = &'a str;
+
+    #[inline]
+    fn next(&mut self) -> Option<&'a str> {
+        match self {
+            Self::Ascii { text, bytes, place } => {
+                let mut i = *place;
+                while i < bytes.len() && !is_ascii_word(bytes[i]) {
+                    i += 1;
+                }
+                let start = i;
+                while i < bytes.len() && is_ascii_word(bytes[i]) {
+                    i += 1;
+                }
+                *place = i;
+                (start < i).then(|| &text[start..i])
+            }
+            Self::Unicode { text, bytes, place } => {
+                let mut i = *place;
+                let start = loop {
+                    if i >= bytes.len() {
+                        *place = i;
+                        return None;
+                    }
+                    let at = i;
+                    let b = bytes[at];
+                    if b.is_ascii() {
+                        i += 1;
+                        if is_ascii_word(b) {
+                            break at;
+                        }
+                    } else if b < 0xe0 && let Some(&b1) = bytes.get(at + 1) && let Some(&p) = PLACES.get(usize::from(b & 31)) {
+                        i += 2;
+                        if KINDS[usize::from(PAGES[usize::from(p)][usize::from(b1 & 63)])].1 & WORD != 0 {
+                            break at;
+                        }
+                    } else {
+                        let letter = letter_at(text, at);
+                        i += usize::from(letter.size);
+                        if letter.marks & WORD != 0 || (b == 0xe2 && holds_a_conjunct(text, at)) {
+                            break at;
+                        }
+                    }
+                };
+                let end = loop {
+                    if i >= bytes.len() {
+                        break i;
+                    }
+                    let at = i;
+                    let b = bytes[at];
+                    if b.is_ascii() {
+                        if !is_ascii_word(b) {
+                            break at;
+                        }
+                        i += 1;
+                    } else if b < 0xe0 && let Some(&b1) = bytes.get(at + 1) && let Some(&p) = PLACES.get(usize::from(b & 31)) {
+                        if KINDS[usize::from(PAGES[usize::from(p)][usize::from(b1 & 63)])].1 & WORD == 0 {
+                            break at;
+                        }
+                        i += 2;
+                    } else {
+                        let letter = letter_at(text, at);
+                        if letter.marks & WORD == 0 && !(b == 0xe2 && holds_a_conjunct(text, at)) {
+                            break at;
+                        }
+                        i += usize::from(letter.size);
+                    }
+                };
+                *place = i;
+                (start < end).then(|| &text[start..end])
             }
         }
-        place
-    };
-    std::iter::from_fn(move || {
-        let start = next_boundary(false);
-        let end = next_boundary(true);
-        (start < end).then(|| &text[start..end])
-    })
+    }
+}
+
+pub fn words(text: &str) -> impl Iterator<Item = &str> {
+    if text.is_ascii() {
+        Words::Ascii { text, bytes: text.as_bytes(), place: 0 }
+    } else {
+        Words::Unicode { text, bytes: text.as_bytes(), place: 0 }
+    }
 }
 
 pub(crate) struct Needle<'a> {

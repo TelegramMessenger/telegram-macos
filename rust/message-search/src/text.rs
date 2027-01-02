@@ -95,7 +95,13 @@ pub(crate) struct Body<'a> {
 
 pub(crate) fn ranking_words(text: &str) -> impl Iterator<Item = &str> {
     words(text)
-        .map(|word| word.trim_start_matches(|c| matches!(c, '\u{fe00}'..='\u{fe0f}' | '\u{20dd}'..='\u{20e4}')))
+        .map(|word| {
+            if matches!(word.as_bytes().first(), Some(0xe2 | 0xef)) {
+                word.trim_start_matches(|c| matches!(c, '\u{fe00}'..='\u{fe0f}' | '\u{20dd}'..='\u{20e4}'))
+            } else {
+                word
+            }
+        })
         .filter(|word| !word.is_empty())
 }
 
@@ -164,10 +170,12 @@ impl<'a> Body<'a> {
         self
     }
 
-    pub fn word_keys(&self) -> impl Iterator<Item = Cow<'_, str>> {
-        ranking_words(self.original.as_deref().unwrap_or(&self.text)).map(|word| {
-            if self.original.is_some() { ranking_key(word) } else { Cow::Borrowed(word) }
-        })
+    pub fn original_words(&self) -> Option<impl Iterator<Item = Cow<'_, str>>> {
+        self.original.as_deref().map(|original| ranking_words(original).map(ranking_key))
+    }
+
+    pub fn direct_words(&self) -> impl Iterator<Item = &str> {
+        ranking_words(&self.text)
     }
 
     pub fn position(&self, needle: &Needle) -> Option<usize> {
