@@ -91,23 +91,31 @@ impl Layout {
         if self.format != Format::Bgra8 || self.width.checked_mul(self.height)? > isize::MAX as usize / 255 {
             return None;
         }
-        const MAX_PIXELS_PER_SUM: usize = (u32::MAX / 255) as usize;
+        // Two pixels per u64: the even bytes (blue, red) and the odd bytes (green, alpha) each fill
+        // four 16-bit lanes. A lane takes 257 additions of 255, so a block of 256 words never carries.
+        const LOW: u64 = 0x00ff_00ff_00ff_00ff;
         let rows = self.rows(data)?;
-        let mut sums = [0u64; 3];
+        let (mut red, mut green, mut blue) = (0u64, 0u64, 0u64);
         for row in rows.chunks_exact(self.bytes_per_row) {
-            let pixels = row[..self.width * 4].as_chunks::<4>().0;
-            for part in pixels.chunks(MAX_PIXELS_PER_SUM) {
-                let (mut red, mut green, mut blue) = (0u32, 0u32, 0u32);
-                for &[b, g, r, _] in part {
-                    red += u32::from(r);
-                    green += u32::from(g);
-                    blue += u32::from(b);
+            let (pairs, rest) = row[..self.width * 4].as_chunks::<8>();
+            for block in pairs.chunks(256) {
+                let (mut even, mut odd) = (0u64, 0u64);
+                for word in block {
+                    let word = u64::from_le_bytes(*word);
+                    even += word & LOW;
+                    odd += (word >> 8) & LOW;
                 }
-                sums[0] += u64::from(red);
-                sums[1] += u64::from(green);
-                sums[2] += u64::from(blue);
+                blue += (even & 0xffff) + ((even >> 32) & 0xffff);
+                red += ((even >> 16) & 0xffff) + (even >> 48);
+                green += (odd & 0xffff) + ((odd >> 32) & 0xffff);
+            }
+            if let &[b, g, r, _] = rest {
+                red += u64::from(r);
+                green += u64::from(g);
+                blue += u64::from(b);
             }
         }
+        let sums = [red, green, blue];
         Some(sums)
     }
 
