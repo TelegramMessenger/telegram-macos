@@ -18,6 +18,11 @@ pub(super) fn push_cells(row: &[u8], output: &mut Vec<u8>) -> Vec<Range<usize>> 
                 cells.push(trimmed(output, start..output.len()));
                 start = output.len();
             }
+            b'\\' if index + 1 < end && row[index + 1] == b'\\' => {
+                output.push(b'\\');
+                output.push(b'\\');
+                index += 1;
+            }
             b'\\' if index + 1 < end && row[index + 1] == b'|' => {
                 output.push(b'|');
                 index += 1;
@@ -35,11 +40,20 @@ pub(super) fn push_cells(row: &[u8], output: &mut Vec<u8>) -> Vec<Range<usize>> 
 
 pub(super) fn unescape_pipes(content: &mut Vec<u8>, start: usize) {
     let mut kept = start;
-    for index in start..content.len() {
+    let mut index = start;
+    while index < content.len() {
+        if content[index] == b'\\' && content.get(index + 1) == Some(&b'\\') {
+            content[kept] = b'\\';
+            content[kept + 1] = b'\\';
+            kept += 2;
+            index += 2;
+            continue;
+        }
         if content[index] != b'\\' || content.get(index + 1) != Some(&b'|') {
             content[kept] = content[index];
             kept += 1;
         }
+        index += 1;
     }
     content.truncate(kept);
 }
