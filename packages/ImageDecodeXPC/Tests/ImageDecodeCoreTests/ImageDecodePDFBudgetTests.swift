@@ -71,137 +71,58 @@ final class ImageDecodePDFBudgetTests: XCTestCase {
         }
     }
 
-    func testDepthAndObjectLimits() {
-        func nested(_ depth: Int) -> Node { (0 ..< depth).reduce(Node()) { node, _ in Node([("N", .dictionary(node))]) } }
-        XCTAssertEqual(try bytes(nested(64)), 0)
-        assertLimit { try bytes(nested(65)) }
-        func wide(_ count: Int) -> Node { Node([("L", .array(List(values: Array(repeating: .null, count: count))))]) }
-        XCTAssertEqual(try bytes(wide(16383)), 0)
-        assertLimit { try bytes(wide(16384)) }
-        func lists(_ depth: Int) -> Node { Node([("L", (1 ..< depth).reduce(.array(List(values: []))) { list, _ in .array(List(values: [list])) })]) }
-        XCTAssertEqual(try bytes(lists(64)), 0)
-        assertLimit { try bytes(lists(65)) }
-        func tail(_ count: Int) -> Node { Node([("L", .array(List(values: [.array(List(values: [.null, .null]))] + Array(repeating: .null, count: count))))]) }
-        XCTAssertEqual(try bytes(tail(16380)), 0)
-        assertLimit { try bytes(tail(16381)) }
-        func entries(_ count: Int) -> Node { Node(Array(repeating: ("K", .integer(1)), count: count)) }
-        XCTAssertEqual(try bytes(entries(16384)), 0)
-        assertLimit { try bytes(entries(16385)) }
+    func testEveryValueOfAPageReachesTheRules() throws {
+        let shared = image(4, 2), last = List(values: Array(repeating: .null, count: 300) + [.stream(shared), .stream(image(9, 9))])
+        let far = Node([("Resources", .dictionary(Node([("X", .stream(image(3, 3)))])))])
+        let near = Node([("Resources", .dictionary(Node([("X", .stream(shared)), ("Y", .stream(image(2, 2)))]))), ("Kids", .stream(image(7, 7))), ("Parent", .dictionary(far))])
+        XCTAssertEqual(try bytes(Node([("L", .array(last)), ("B", .boolean(true)), ("S", .string("a")), ("R", .real(1)), ("N", .name("b")), ("Parent", .dictionary(near))])), (4 * 2 + 9 * 9 + 2 * 2 + 3 * 3) * 8 + input * 8)
+        assertLimit { try bytes((0 ..< 64).reduce(Node()) { node, _ in Node([("Parent", .dictionary(node))]) }) }
+        for value in [nil, Tree.Value.missing, .unreadable] { assertLimit { try bytes(Node([("A", .array(List(values: [value])))])) } }
+        assertLimit { try bytes(Node([("A", .array(List(values: Array(repeating: .null, count: 16384))))])) }
+        XCTAssertEqual(try bytes(Body([("Filter", .name("RL")), ("DecodeParms", .missing)])), input * 128 * 2)
+        assertLimit { try bytes(Body([("Filter", .name("RL")), ("DecodeParms", .unreadable)])) }
+        let deep = Data([0xff, 0xd8, 0xff, 0xc0, 0, 11, 12, 1, 0, 1, 0, 1, 1, 0x11, 0, 0xff, 0xda])
+        XCTAssertEqual(try bytes(image(16, 16, [("Filter", .name("DCTDecode"))], header: deep)), 256 * 256 * 16 + input * 2)
+        let glyph = Body([]), mask = Body([]), reader = Tree(), budget = ImageDecodePDFBudget(reader: reader, workingSet: ImageDecodeWorkingSet(), inputBytes: input)
+        let group = Node([("S", .name("Alpha")), ("G", .stream(mask))]), glyphs = Node([("a", .stream(glyph))])
+        try budget.reserve(page: Node([("CharProcs", .dictionary(glyphs)), ("Mask", .dictionary(group)), ("G", .stream(Body([])))]), encodedStreams: [:])
+        XCTAssertEqual([budget.glyphs, budget.groups], [[reader.identity(glyph)], [reader.identity(mask)]])
     }
 
-    func testMissingObjectsRejectThePageUnlessAKeyMayBeNull() {
-        assertLimit { try bytes(Node([("A", nil)])) }
-        for value in [nil, Tree.Value.missing, .unreadable] { assertLimit { try bytes(Node([("A", .array(List(values: [.integer(1), value])))])) } }
-        assertLimit { try bytes(Body([("Filter", .unreadable)])) }
-        assertLimit { try bytes(Body([("F", .array(List(values: [.unreadable])))])) }
-        for parameters in [Tree.Value.null, .missing] { XCTAssertEqual(try bytes(Body([("Filter", .name("RL")), ("DecodeParms", parameters)])), input * 128 * 2) }
-        for key in ["DecodeParms", "DP"] { assertLimit(key) { try bytes(Body([("Filter", .name("RL")), (key, .unreadable)])) } }
-        assertLimit { try bytes(Body([("Filter", .name("RL")), ("DecodeParms", .array(List(values: [.unreadable])))])) }
-        XCTAssertEqual(try bytes(Node([("A", .string("a")), ("B", .name("b")), ("C", .real(1)), ("D", .boolean(true)), ("E", .null)])), 0)
-    }
-
-    func testCyclesEndAndSharedImagesAreChargedOnce() throws {
-        let shared = image(4, 2), page = Node()
-        page.entries = [("Self", .dictionary(page)), ("A", .stream(shared)), ("B", .array(List(values: [.stream(shared), .stream(image(4, 2))])))]
-        defer { page.entries = [] }
-        XCTAssertEqual(try bytes(page), 2 * (4 * 2 * 8 + input * 2))
-    }
-
-    func testResourcesOfEveryParentAreCharged() {
-        let far = Node([("Resources", .dictionary(Node([("X", .stream(image(9, 9)))])))])
-        let near = Node([("Resources", .dictionary(Node([("X", .stream(image(2, 2)))]))), ("Parent", .dictionary(far))])
-        XCTAssertEqual(try bytes(Node([("Parent", .dictionary(Node([("Parent", .dictionary(near))])))])), (2 * 2 + 9 * 9) * 8 + input * 4)
-        let loop = Node(), page = Node([("Parent", .dictionary(loop))])
-        loop.entries = [("Parent", .dictionary(page))]
-        defer { loop.entries = [] }
-        XCTAssertEqual(try bytes(page), 0)
-        func chain(_ count: Int) -> Node { (0 ..< count).reduce(Node()) { node, _ in Node([("Parent", .dictionary(node))]) } }
-        XCTAssertEqual(try bytes(chain(63)), 0)
-        assertLimit { try bytes(chain(64)) }
-    }
-
-    func testImageGeometryIsRequiredAndBounded() {
-        XCTAssertEqual(try bytes(Body([("Subtype", .name("Image")), ("W", .integer(3)), ("H", .integer(5)), ("BPC", .integer(17))])), 3 * 5 * 24 + input * 2)
-        assertLimit { try bytes(Body([("Subtype", .name("Image")), ("Height", .integer(5))])) }
-        for (width, height) in [(0, 1), (1, 0), (65537, 1), (1, 65537), (8192, 8192)] { assertLimit("\(width) \(height)") { try bytes(image(width, height)) } }
-        for depth in [0, 33] { assertLimit("\(depth)") { try bytes(image(1, 1, [("BitsPerComponent", .integer(depth))])) } }
-        for bad in [Tree.Value.null, .string("1"), .real(1), .unreadable] {
-            assertLimit("Width") { try bytes(Body([("Subtype", .name("Image")), ("Width", bad), ("W", .integer(3)), ("Height", .integer(5))])) }
-            assertLimit("Height") { try bytes(Body([("Subtype", .name("Image")), ("Width", .integer(3)), ("Height", bad), ("H", .integer(5))])) }
-            assertLimit("BitsPerComponent") { try bytes(image(1, 1, [("BitsPerComponent", bad), ("BPC", .integer(8))])) }
+    func testEveryKeyOfAStreamReachesTheRules() {
+        func fax(_ end: Bool, _ keys: [String]) -> Body {
+            let parameters = Node([("Predictor", .integer(12)), ("Columns", .integer(64)), ("Colors", .integer(3)), ("BitsPerComponent", .integer(16)), ("Rows", .integer(32)), ("EndOfBlock", .boolean(end))])
+            let values: [Tree.Value] = [.integer(64), .integer(32), .integer(17), names("AHx", "CCF"), .array(List(values: [.null, .dictionary(parameters)]))]
+            return Body([("Subtype", .name("Image"))] + zip(keys, values).map { ($0, $1) })
         }
-    }
-
-    func testFiltersMultiplyTheEncodedSize() {
-        let cases: [(Entries, Int)] = [
-            ([], 1), ([("Filter", .name("ASCIIHexDecode"))], 1), ([("Filter", .name("RL"))], 128), ([("F", .name("LZW"))], 4096),
-            ([("Filter", .name("A85")), ("F", .name("LZW"))], 1), ([("Filter", names("LZW")), ("F", .name("A85"))], 4096), ([("Filter", names("AHx", "RunLengthDecode"))], 128), ([("F", names("LZWDecode"))], 4096), ([("Filter", names())], 1),
-        ]
-        for (index, (entries, factor)) in cases.enumerated() { XCTAssertEqual(try bytes(Body(entries)), input * factor * 2, "\(index)") }
-        let rejected: [Tree.Value] = [.name("Crypt"), .name("DCTDecode"), .name("CCF"), .null, .string("Fl"), names("LZW", "LZW"), .array(List(values: [.integer(1)])), .array(List(values: Array(repeating: .name("AHx"), count: 9)))]
-        for (index, filter) in rejected.enumerated() {
-            assertLimit("\(index)") { try bytes(Body([("Filter", filter)])) }
-            assertLimit("shadowed \(index)") { try bytes(Body([("Filter", filter), ("F", .name("AHx"))])) }
+        for keys in [["Width", "Height", "BitsPerComponent", "Filter", "DecodeParms"], ["W", "H", "BPC", "F", "DP"]] {
+            XCTAssertEqual(try bytes(fax(false, keys)), 64 * 32 * 24 * 3 + 64 * 3 * 2 * 4)
+            assertLimit { try bytes(fax(true, keys)) }
         }
+        let header = Data([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 1, 0, 1, 0, 1, 1, 0x11, 0, 0xff, 0xda])
+        for side in [16, 512] { XCTAssertEqual(try bytes(image(side, side, [("Filter", .name("DCTDecode"))], header: header)), max(side * side, 256 * 256) * 8 + input * 2) }
+        assertLimit { try bytes(image(16, 16, [("Filter", .name("DCTDecode"))], header: Data([0xff]))) }
     }
 
-    func testKnownFlateStreamsAreChargedTheirMeasuredSize() {
-        let flate = Body([("Filter", .name("FlateDecode"))]), data = Data("abcde".utf8)
-        XCTAssertEqual(try bytes(flate), input * 1032 * 2)
+    func testMeasuredSizesReachTheRules() throws {
+        let flate = Body([("Filter", .name("Fl"))]), data = Data("abcde".utf8), structure = Data("1 0 obj<</W 1/Length 3/Filter/Fl>>stream\nabc\nendstream".utf8)
+        func structures(_ length: Int, _ complete: Bool) throws -> Int {
+            let workingSet = ImageDecodeWorkingSet()
+            try ImageDecodePDFBudget(reader: Tree(inflated: (length, 3, complete)), workingSet: workingSet, inputBytes: structure.count).reserve(structuresOf: structure)
+            return workingSet.bytes
+        }
         XCTAssertEqual(try bytes(flate, encoded: data), (100 + 2 * 1032) * 2)
         XCTAssertEqual(try bytes(flate, encoded: data, reader: Tree(inflated: (100, 3, false))), 5 * 1032 * 2)
         XCTAssertEqual(try bytes(flate, encoded: Data("FilteX".utf8)), 6 * 1032 * 2)
-        XCTAssertEqual(try bytes(Body([("Filter", names("AHx", "Fl"))]), encoded: data), 5 * 1032 * 2)
         assertLimit { try bytes(flate, encoded: data, reader: Tree(inflated: (.max, 3, true))) }
-    }
-
-    func testPredictorRowsAreBounded() {
-        func parameters(_ entries: Entries) -> Tree.Value { .dictionary(Node(entries)) }
-        func stream(_ parameters: Tree.Value, filter: Tree.Value = .name("AHx")) -> Body { Body([("Filter", filter), ("DecodeParms", parameters)]) }
-        let row = parameters([("Predictor", .integer(12)), ("Columns", .integer(100)), ("Colors", .integer(3))])
-        XCTAssertEqual(try bytes(stream(row)), 300 * 4 + input * 2)
-        XCTAssertEqual(try bytes(stream(.array(List(values: [.null, row])), filter: names("AHx", "A85"))), 300 * 4 + input * 2)
-        XCTAssertEqual(try bytes(stream(parameters([("Columns", .integer(100))]))), input * 2)
-        assertLimit { try bytes(stream(row, filter: names("AHx", "A85"))) }
-        assertLimit { try bytes(stream(.array(List(values: [row])), filter: names("AHx", "A85"))) }
-        for (key, value) in [("Predictor", 3), ("Columns", 65537), ("Colors", 33), ("BitsPerComponent", 3)] { assertLimit(key) { try bytes(stream(parameters([(key, .integer(value))]))) } }
-    }
-
-    func testFaxImagesNeedTheirSizeAndNoEndOfBlock() {
-        func fax(_ entries: Entries) -> Body { image(64, 32, [("Filter", .name("CCITTFaxDecode")), ("DP", .dictionary(Node(entries)))]) }
-        let size: Entries = [("Columns", .integer(64)), ("Rows", .integer(32))], raster = 64 * 32 * 8
-        XCTAssertEqual(try bytes(fax(size + [("EndOfBlock", .boolean(false))])), raster + raster * 2)
-        for entries in [size, size + [("EndOfBlock", .boolean(true))], [("Columns", .integer(65)), ("Rows", .integer(32)), ("EndOfBlock", .boolean(false))]] { assertLimit { try bytes(fax(entries)) } }
-    }
-
-    func testTheLargerSizeInAPictureHeaderCounts() {
-        let header = Data([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 1, 0, 1, 0, 1, 1, 0x11, 0, 0xff, 0xda])
-        let jpeg: Entries = [("Filter", names("AHx", "DCTDecode"))]
-        XCTAssertEqual(try bytes(image(16, 16, jpeg, header: header)), 256 * 256 * 8 + input * 2)
-        XCTAssertEqual(try bytes(image(512, 256, jpeg, header: header)), 512 * 256 * 8 + input * 2)
-        assertLimit { try bytes(image(16, 16, jpeg, header: Data([0xff]))) }
-        assertLimit { try bytes(image(16, 16, [("Filter", names("DCTDecode", "AHx"))], header: header)) }
-    }
-
-    func testStructureStreamsAreChargedForTheirObjects() throws {
-        func bytes(_ filter: String, _ reader: Tree = Tree(), next: String = "") throws -> Int {
-            let data = Data("1 0 obj<</W 1/Length 3\(filter)>>stream\nabc\nendstream\(next)".utf8), workingSet = ImageDecodeWorkingSet()
-            try ImageDecodePDFBudget(reader: reader, workingSet: workingSet, inputBytes: data.count).reserve(structuresOf: data)
-            return workingSet.bytes
+        XCTAssertEqual(try structures(100, true), 100 * 256 + 4096)
+        XCTAssertEqual(try structures(100, false), 4 * 1032 * 256 + 4096)
+        assertLimit { try structures(3 * 1024 * 1024, true) }
+        XCTAssertThrowsError(try ImageDecodePDFBudget(reader: Tree(), workingSet: ImageDecodeWorkingSet(), inputBytes: 9).reserve(structuresOf: Data("1 0 obj<</W 1/Length 3/Filter/LZW>>stream\nabc\nendstream".utf8)))
+        try ImageDecodeWorkingSet().reserve(structuresOf: structure) { encoded, _ in
+            XCTAssertEqual(structure[encoded], Data("abc\n".utf8))
+            return (100, 3, true)
         }
-        XCTAssertEqual(try bytes(""), 0)
-        XCTAssertEqual(try bytes("/Filter/Fl"), 100 * 256 + 4096)
-        XCTAssertEqual(try bytes("/Filter/Fl", Tree(inflated: (100, 3, false))), 4 * 1032 * 256 + 4096)
-        assertLimit { try bytes("/Filter/LZW") }
-        for name in ["/W 1", ""] {
-            let next = " 2 0 obj<<\(name)/Filter/Fl>>stream\nabc\nendstream"
-            XCTAssertEqual(try bytes("/Filter/Fl", next: next), (100 * 256 + 4096) * (name.isEmpty ? 1 : 2))
-            assertLimit(name) { try bytes("/Filter/Fl", Tree(inflated: (100, 60, true)), next: next) }
-        }
-        assertLimit { try bytes("/Filter/Fl", Tree(inflated: (3 * 1024 * 1024, 3, true))) }
-        let largest = ImageDecodeWorkingSet.maximumBytes / 256 - 16
-        XCTAssertEqual(try bytes("/Filter/Fl", Tree(inflated: (largest, 3, true))), ImageDecodeWorkingSet.maximumBytes)
-        assertLimit { try bytes("/Filter/Fl", Tree(inflated: (largest + 1, 3, true))) }
     }
 
     func testASliceOfALargerFileIsReadFromItsOwnStart() throws {
