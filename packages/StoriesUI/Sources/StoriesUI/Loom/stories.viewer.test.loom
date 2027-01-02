@@ -887,6 +887,18 @@ test "after deletion prefer the next item and fall back to the previous one" {
     expectCall("ui.publish", args: [["previous"]], count: 1)
 }
 
+test "a second Delete of the same story during the question does not ask or delete again" {
+    scenario("slowDeleteConfirmation")
+    handle("confirmStoryDelete", args: [42])
+    handle("confirmStoryDelete", args: [42])
+    expectCall("ui.confirm", count: 1)
+    advance(100)
+    expectCall("ui.publish", args: [["confirmDelete", 42]], count: 1)
+    advance(100)
+    expectCall("ui.confirm", count: 1)
+    expectCall("ui.publish", args: [["confirmDelete", 42]], count: 1)
+}
+
 test "cancelling a delete skips the mutation and confirming uses the requested revision" {
     scenario("deleteConfirmation")
     handle("confirmStoryDelete", args: [41])

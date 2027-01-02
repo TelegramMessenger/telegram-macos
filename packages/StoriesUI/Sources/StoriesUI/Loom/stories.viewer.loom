@@ -411,8 +411,13 @@ on captionToggle() {
     }
 }
 
+state deleteAsking = false
 on confirmStoryDelete(revision) {
-    let confirmed = await ui.confirm(nil, l10n("Story.Confirm.Delete"), l10n("Modal.Delete"))
+    if deleteAsking { return }
+    deleteAsking = true
+    var confirmed = false
+    try { confirmed = await ui.confirm(nil, l10n("Story.Confirm.Delete"), l10n("Modal.Delete")) } catch _ {}
+    deleteAsking = false
     if confirmed { ui.publish(["confirmDelete", revision]) }
 }
 
