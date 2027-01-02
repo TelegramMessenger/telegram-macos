@@ -4,7 +4,9 @@ component ChatListText(text, role = "preview", active = false, smooth = false, i
     let weights = ["forumTitle": "semibold", "title": "semibold", "titleSmall": "semibold"]
     let inks = ["topicSender": "#168ACD|#73B9F5", "forumTitle": "text", "forumStatus": "secondary", "topicDate": "#999999|#8696A8", "sender": "chatListService", "activity": "chatListService", "preview": "chatListPreview", "previewFixed": "chatListPreview",
         "date": "chatListDate", "dateDense": "chatListDate", "section": "sectionBarText"]
-    let resolvedInk = ink != "" && ink != "text" ? ink : (role == "title" || role == "titleSmall" ? "chatName" : (inks[role] ?? (ink != "" ? ink : style.ink)))
+    let overs = ["chatName": "#222222|#E9E9E9", "chatListPreview": "#919191|#91A3B5", "chatListDate": "#919191|#8495A9", "#999999|#8696A8": "#919191|#8495A9"]
+    let swaps = ["preview accent": "chatListService", "resultPreview secondary": "#999999|#677A8B", "resultPreview accent": "#168ACD|#559BE0"]
+    let resolvedInk = swaps[role + " " + ink] ?? (ink != "" && ink != "text" ? ink : (role == "title" || role == "titleSmall" ? "chatName" : (inks[role] ?? (ink != "" ? ink : style.ink))))
     Text(text).font(desktop[role] ?? style.font).fontWeight(weights[role] ?? style.weight).smoothFonts(smooth)
-        .color(active ? style.active : resolvedInk)
+        .color(active ? style.active : resolvedInk).hoverTint(active ? nil : overs[resolvedInk])
 }

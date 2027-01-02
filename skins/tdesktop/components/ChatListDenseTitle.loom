@@ -1,4 +1,6 @@
 component ChatListDenseTitle(text, monoforum = false, nameSize = 0, active = false, smooth = false, ink = "") {
+    let named = ink == "" || ink == "text"
     Text(text).font(monoforum ? "chatListSearchTitle" : (nameSize > 0 ? nameSize : 13)).fontWeight("semibold")
-        .smoothFonts(smooth).color(active ? "listSelectionText" : (ink == "" || ink == "text" ? "chatName" : ink))
+        .smoothFonts(smooth).color(active ? "listSelectionText" : (named ? "chatName" : ink))
+        .hoverTint(active ? nil : (named ? "#222222|#E9E9E9" : (ink == "chatListArchiveName" ? "#525252|#E9E9E9" : nil)))
 }

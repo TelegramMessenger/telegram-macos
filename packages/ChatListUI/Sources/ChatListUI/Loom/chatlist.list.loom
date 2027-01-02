@@ -671,7 +671,7 @@ component ChatRow(hideProgress, chat, selectedRow, highlighted = false, edge = f
     let selecting = marked != nil
     let checked = selecting && marked[chat.id] != nil
     let swipes = selecting || tokens.forumRailWidth != nil && (chat.hidden || chat.swipe.topic) ? [[], []] : rowSwipes(chat.swipe)
-    let active = tokens.forumRailWidth != nil && chat.hidden ? chat.forumOpen : selectedRow && !chat.forum
+    let active = selectedRow && !chat.forum
     let lit = highlighted || dropping == chat.id
     let peek = chat.hidden && hideProgress >= 0
     let unhiding = hideFlip && !chat.hidden && hideProgress >= 0
@@ -816,7 +816,7 @@ component ChatRow(hideProgress, chat, selectedRow, highlighted = false, edge = f
                     if !shown { ChatCompactDense(chat: chat, active: active, lit: lit, selectedRow: selectedRow, press: press, marking: selecting) }
                     else if !full { if active || lit || menuHighlighted(chat) { ListHighlight(variant: .tile, fill: rowPlateFill(active, lit)).margin(leading: 3, top: 3) } }
                     else if active || lit || menuHighlighted(chat) { ListHighlight(variant: .row, fill: rowPlateFill(active, lit)).margin(trailing: foldedPlate()) }
-                    if chat.forumOpen && tokens.forumRailWidth == nil { ChatListForumOpenMark().offset(x: -rowShift(chat)).margin(leading: -5, top: tokens.chatRowHeight == nil ? 10 : (rowHeight - denseAvatar(rowHeight)) / 2).accessibility(role: "none") }
+                    if chat.forumOpen { ChatListForumOpenMark().offset(x: -rowShift(chat)).margin(leading: -5, top: tokens.chatRowHeight == nil ? 10 : (rowHeight - denseAvatar(rowHeight)) / 2).id("forum-open-" + chat.id).accessibility(role: "none") }
                     if chat.topicIcon != "" {
                         if shown { TopicIcon(chat: chat, active: active, size: rowNarrow(chat) || chat.short != true ? 30 : 16).margin(leading: rowNarrow(chat) ? 20 : 12, top: rowNarrow(chat) ? 20 : chat.short == true ? 12 : 15) }
                     } else if shown {
